@@ -13,6 +13,12 @@ namespace Polypiler.Core.Verification.Running;
 /// active processes, measures the committed memory and the processor time of the whole tree, and
 /// kills every process of the job when it is closed. Windows offers no isolation from the network or
 /// the file system here, so the sandbox is <see cref="IsolationLevel.Limited"/>.
+/// <para>
+/// The process is started before it is put into the job, so a short program can end in between, and
+/// <c>AssignProcessToJobObject</c> refuses a process that has ended with <c>ERROR_ACCESS_DENIED</c>.
+/// That is no failed start: the program has run and its exit code and output are there to be read, so
+/// such a step is watched through its own handle instead.
+/// </para>
 /// </summary>
 [SupportedOSPlatform("windows")]
 public sealed class JobObjectSandbox : ISandbox {
@@ -25,31 +31,50 @@ public sealed class JobObjectSandbox : ISandbox {
 
   /// <inheritdoc />
   /// <exception cref="Win32Exception">The job cannot be created or the process not put into it.</exception>
-  public IProcessTreeMonitor Watch(Process process, RunLimits limits) => new JobMonitor(process, limits.Processes);
+  public IProcessTreeMonitor Watch(Process process, RunLimits limits) {
+    var job = CreateJobObjectW(IntPtr.Zero, null);
+    if (job == IntPtr.Zero)
+      throw new Win32Exception(Marshal.GetLastWin32Error());
+
+    var settings = new ExtendedLimit { Basic = { LimitFlags = LimitActiveProcess | LimitKillOnJobClose, ActiveProcessLimit = (uint)limits.Processes } };
+    if (SetInformationJobObject(job, ExtendedLimitInformation, ref settings, Marshal.SizeOf<ExtendedLimit>())
+        && AssignProcessToJobObject(job, process.Handle))
+      return new JobMonitor(job);
+
+    var error = Marshal.GetLastWin32Error();
+    CloseHandle(job);
+    // A process on its way out is refused too; it is waited for briefly, a live one is not let off.
+    if (error == AccessDenied && process.WaitForExit(_endingTime))
+      return new EndedMonitor(process);
+
+    throw new Win32Exception(error);
+  }
+
+  private const int AccessDenied = 5;
+  private static readonly TimeSpan _endingTime = TimeSpan.FromSeconds(1);
+  private const int BasicAccountingInformation = 1;
+  private const int ExtendedLimitInformation = 9;
+  private const uint LimitActiveProcess = 0x00000008;
+  private const uint LimitKillOnJobClose = 0x00002000;
+
+  /// <summary>
+  /// A process that ended before it could be put into a job: nothing of it is left to limit or kill,
+  /// and its processor time is read from its handle, which stays valid after the end.
+  /// </summary>
+  private sealed class EndedMonitor(Process process) : IProcessTreeMonitor {
+
+    public ResourceSample Sample() => new(0, process.TotalProcessorTime);
+
+    public void KillAll() { }
+
+    public void Dispose() { }
+
+  }
 
   /// <summary>One Job Object holding the step's process tree.</summary>
-  private sealed class JobMonitor : IProcessTreeMonitor {
+  private sealed class JobMonitor(IntPtr job) : IProcessTreeMonitor {
 
-    private const int BasicAccountingInformation = 1;
-    private const int ExtendedLimitInformation = 9;
-    private const uint LimitActiveProcess = 0x00000008;
-    private const uint LimitKillOnJobClose = 0x00002000;
-
-    private readonly IntPtr _job;
-
-    public JobMonitor(Process process, int processes) {
-      this._job = CreateJobObjectW(IntPtr.Zero, null);
-      if (this._job == IntPtr.Zero)
-        throw new Win32Exception(Marshal.GetLastWin32Error());
-
-      var limits = new ExtendedLimit { Basic = { LimitFlags = LimitActiveProcess | LimitKillOnJobClose, ActiveProcessLimit = (uint)processes } };
-      if (!SetInformationJobObject(this._job, ExtendedLimitInformation, ref limits, Marshal.SizeOf<ExtendedLimit>())
-          || !AssignProcessToJobObject(this._job, process.Handle)) {
-        var error = Marshal.GetLastWin32Error();
-        CloseHandle(this._job);
-        throw new Win32Exception(error);
-      }
-    }
+    private readonly IntPtr _job = job;
 
     public ResourceSample Sample() {
       QueryInformationJobObject(this._job, ExtendedLimitInformation, out ExtendedLimit limits, Marshal.SizeOf<ExtendedLimit>(), IntPtr.Zero);
