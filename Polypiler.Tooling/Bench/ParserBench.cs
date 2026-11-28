@@ -11,6 +11,7 @@ using System.Threading;
 using Polypiler.Core;
 using Polypiler.Core.Frontends.Go.Syntax;
 using Polypiler.Core.Frontends.Python.Syntax;
+using Polypiler.Core.Frontends.Rust.Syntax;
 using Polypiler.Core.Frontends.VBScript.Parsing;
 using Polypiler.Core.Frontends.VisualBasic.Parsing;
 
@@ -37,6 +38,7 @@ public static class ParserBenchLanguages {
   public static IReadOnlyDictionary<string, ParserBenchLanguage> All { get; } = new Dictionary<string, ParserBenchLanguage>(StringComparer.Ordinal) {
     ["go"] = new("go", ".go", [new("generated", Go)]),
     ["python"] = new("python", ".py", [new("generated", Python)]),
+    ["rust"] = new("rust", ".rs", [new("generated", Rust)]),
     ["vbscript"] = new("vbscript", ".vbs", [new("generated", VBScript)]),
     ["visualbasic"] = new("visualbasic", ".bas", [new("generated", VisualBasic)])
   };
@@ -57,6 +59,15 @@ public static class ParserBenchLanguages {
       VbaParser.Parse(System.Text.Encoding.UTF8.GetString(source));
       return true;
     } catch (Exception exception) when (exception is VbaSyntaxException or VbaUnsupportedException) {
+      return false;
+    }
+  }
+
+  private static bool Rust(byte[] source) {
+    try {
+      RustParser.Parse(System.Text.Encoding.UTF8.GetString(source));
+      return true;
+    } catch (RustSyntaxException) {
       return false;
     }
   }
