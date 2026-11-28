@@ -54,4 +54,12 @@ VbaModule(Declarations: [
       VbaName(Line: 47, Name: "n", Suffix: "")
       VbaCall(Arguments: [
         VbaInteger(Digits: 1, Line: 47, Radix: false, Suffix: "", Value: 3)], Line: 47, Target: VbaName(Line: 47, Name: "CInt", Suffix: ""))], Line: 47, Target: VbaName(Line: 47, Name: "Scaled", Suffix: ""))))], IsFunction: true, IsPublic: true, Line: 46, Name: "ScaledBoth", Parameters: [
-    VbaParameter(ByVal: true, Default: null, IsArray: false, Line: 46, Name: "n", Optional: false, Type: VbaTypeRef(Line: 46, Name: "Integer"))], Returns: VbaTypeRef(Line: 46, Name: "Long"), ReturnsArray: false)], Name: "Inference")
+    VbaParameter(ByVal: true, Default: null, IsArray: false, Line: 46, Name: "n", Optional: false, Type: VbaTypeRef(Line: 46, Name: "Integer"))], Returns: VbaTypeRef(Line: 46, Name: "Long"), ReturnsArray: false)
+  VbaProcedure(Body: [
+    VbaAssign(Line: 52, Target: VbaName(Line: 52, Name: "a", Suffix: ""), Value: VbaBinary(Left: VbaName(Line: 52, Name: "a", Suffix: ""), Line: 52, Operator: "&", Right: VbaString(Line: 52, Value: "!")))
+    VbaAssign(Line: 53, Target: VbaName(Line: 53, Name: "Bang", Suffix: ""), Value: VbaName(Line: 53, Name: "a", Suffix: ""))], IsFunction: true, IsPublic: false, Line: 51, Name: "Bang", Parameters: [
+    VbaParameter(ByVal: true, Default: null, IsArray: false, Line: 51, Name: "a", Optional: false, Type: null)], Returns: null, ReturnsArray: false)
+  VbaProcedure(Body: [
+    VbaAssign(Line: 57, Target: VbaName(Line: 57, Name: "Banged", Suffix: ""), Value: VbaCall(Arguments: [
+      VbaCall(Arguments: [
+        VbaInteger(Digits: 1, Line: 57, Radix: false, Suffix: "", Value: 1)], Line: 57, Target: VbaName(Line: 57, Name: "CDbl", Suffix: ""))], Line: 57, Target: VbaName(Line: 57, Name: "Bang", Suffix: "")))], IsFunction: true, IsPublic: true, Line: 56, Name: "Banged", Parameters: [], Returns: VbaTypeRef(Line: 56, Name: "String"), ReturnsArray: false)], Name: "Inference")

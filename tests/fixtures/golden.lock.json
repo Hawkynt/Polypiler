@@ -7192,19 +7192,9 @@
       "bytes": 1416
     },
     {
-      "path": "tests/fixtures/visualbasic/classic/golden/Bitwise.bas.tree.golden",
-      "sha256": "f6892527536f8da2b017fc396b41eb3f409d2b7b97dbac1450b2c35740f2538b",
-      "bytes": 16878
-    },
-    {
       "path": "tests/fixtures/visualbasic/classic/golden/Bitwise.golden",
       "sha256": "964cf0c5478688ff4f12a77cf78754bab542211423ff158363112308d3a30d92",
       "bytes": 99579
-    },
-    {
-      "path": "tests/fixtures/visualbasic/classic/golden/ClassicProbe.bas.tree.golden",
-      "sha256": "ff283771b9ca7741d1dd1d51d989eb428fdba5686ce8c8da69d086219272911f",
-      "bytes": 61041
     },
     {
       "path": "tests/fixtures/visualbasic/classic/golden/ClassicProbe.golden",
@@ -7212,19 +7202,9 @@
       "bytes": 2110
     },
     {
-      "path": "tests/fixtures/visualbasic/classic/golden/CurrencyDate.bas.tree.golden",
-      "sha256": "41a083ca87f172ceeeff427f0d09d4b300c5fcfab5f598425d7afd9fc4b9e8e2",
-      "bytes": 19736
-    },
-    {
       "path": "tests/fixtures/visualbasic/classic/golden/CurrencyDate.golden",
       "sha256": "a9e60f180490dec8d176e27b33521f751261fbe681885350d3b3e3cb5a555359",
       "bytes": 106419
-    },
-    {
-      "path": "tests/fixtures/visualbasic/classic/golden/Inference.bas.tree.golden",
-      "sha256": "1e9c63728d9238c5c96b5c0182c09f5bfa4a1ee081ef59a9c33550b53a08cde2",
-      "bytes": 7882
     },
     {
       "path": "tests/fixtures/visualbasic/classic/golden/Inference.golden",
@@ -7232,19 +7212,9 @@
       "bytes": 119668
     },
     {
-      "path": "tests/fixtures/visualbasic/classic/golden/Locale.bas.tree.golden",
-      "sha256": "ed46b243f56fd42e5ce9af2997272ad15c31856cb1d0e6ac40a695cb8a620596",
-      "bytes": 10740
-    },
-    {
       "path": "tests/fixtures/visualbasic/classic/golden/Locale.golden",
       "sha256": "150180f7af4bbaf176672eff116f531afaad95d61829959c4d9cb9bfce8e12ff",
       "bytes": 129766
-    },
-    {
-      "path": "tests/fixtures/visualbasic/classic/golden/Numeric.bas.tree.golden",
-      "sha256": "7ec79ecd6367ece3db65628f62cd7963371249e57519ad4459950656440e99ba",
-      "bytes": 20518
     },
     {
       "path": "tests/fixtures/visualbasic/classic/golden/Numeric.golden",
@@ -7252,24 +7222,54 @@
       "bytes": 67898
     },
     {
-      "path": "tests/fixtures/visualbasic/classic/golden/Records.bas.tree.golden",
-      "sha256": "42b35c8e91f0935ed0b57ca70412ae6acb93b0258b27e8604ccbb94d3206fea8",
-      "bytes": 10829
-    },
-    {
       "path": "tests/fixtures/visualbasic/classic/golden/Records.golden",
       "sha256": "fbe46922df71d28925a47c1f1f93a41ccce3edc875b7598bd6ab298cdd1e7a79",
       "bytes": 26064
     },
     {
-      "path": "tests/fixtures/visualbasic/classic/golden/Variants.bas.tree.golden",
-      "sha256": "43eba3b11ab5f9206565ef4d4aa281cd03afe66a4a119c35968b02d1b8e3d6c7",
-      "bytes": 25171
-    },
-    {
       "path": "tests/fixtures/visualbasic/classic/golden/Variants.golden",
       "sha256": "843806fe74c73fd18a0176bbbc9b7d53f3dc6587d4b60d1e789cd2dbf1f2093b",
       "bytes": 154658
+    },
+    {
+      "path": "tests/fixtures/visualbasic/classic/golden/trees/Bitwise.bas.tree.golden",
+      "sha256": "f6892527536f8da2b017fc396b41eb3f409d2b7b97dbac1450b2c35740f2538b",
+      "bytes": 16878
+    },
+    {
+      "path": "tests/fixtures/visualbasic/classic/golden/trees/ClassicProbe.bas.tree.golden",
+      "sha256": "ff283771b9ca7741d1dd1d51d989eb428fdba5686ce8c8da69d086219272911f",
+      "bytes": 61041
+    },
+    {
+      "path": "tests/fixtures/visualbasic/classic/golden/trees/CurrencyDate.bas.tree.golden",
+      "sha256": "41a083ca87f172ceeeff427f0d09d4b300c5fcfab5f598425d7afd9fc4b9e8e2",
+      "bytes": 19736
+    },
+    {
+      "path": "tests/fixtures/visualbasic/classic/golden/trees/Inference.bas.tree.golden",
+      "sha256": "38391cde587eaee3bb6a4e68e20be98a252608f537f61ea1754368b502547f04",
+      "bytes": 8970
+    },
+    {
+      "path": "tests/fixtures/visualbasic/classic/golden/trees/Locale.bas.tree.golden",
+      "sha256": "ed46b243f56fd42e5ce9af2997272ad15c31856cb1d0e6ac40a695cb8a620596",
+      "bytes": 10740
+    },
+    {
+      "path": "tests/fixtures/visualbasic/classic/golden/trees/Numeric.bas.tree.golden",
+      "sha256": "7ec79ecd6367ece3db65628f62cd7963371249e57519ad4459950656440e99ba",
+      "bytes": 20518
+    },
+    {
+      "path": "tests/fixtures/visualbasic/classic/golden/trees/Records.bas.tree.golden",
+      "sha256": "42b35c8e91f0935ed0b57ca70412ae6acb93b0258b27e8604ccbb94d3206fea8",
+      "bytes": 10829
+    },
+    {
+      "path": "tests/fixtures/visualbasic/classic/golden/trees/Variants.bas.tree.golden",
+      "sha256": "43eba3b11ab5f9206565ef4d4aa281cd03afe66a4a119c35968b02d1b8e3d6c7",
+      "bytes": 25171
     },
     {
       "path": "tests/vectors/float/THIRD-PARTY-NOTICE.CORE-MATH.txt",
