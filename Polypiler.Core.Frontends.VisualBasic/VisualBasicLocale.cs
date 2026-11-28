@@ -68,6 +68,30 @@ public sealed record VisualBasicImportOptions {
   /// <summary>Which inference types the <c>Variant</c>s of the module; the frontend's own unless stated.</summary>
   public VisualBasicInference Inference { get; init; } = VisualBasicInference.Frontend;
 
+  /// <summary>The dialect the module is written in; <see cref="VisualBasicDialect.Vba7On64Bit"/>, which has every form the others have, unless stated.</summary>
+  public VisualBasicDialect Dialect { get; init; } = VisualBasicDialect.Vba7On64Bit;
+
+}
+
+/// <summary>
+/// The dialect of classic Visual Basic a module is read in, as the guards of the grammar test it: what
+/// a dialect lacks is refused there by name. <c>LongLong</c> and its type character <c>^</c> exist on
+/// VBA 7 on a 64-bit host only; elsewhere <c>^</c> after a name is the power operator.
+/// </summary>
+public enum VisualBasicDialect {
+
+  /// <summary>Visual Basic 6.0 (<c>vb6</c>).</summary>
+  Vb6,
+
+  /// <summary>Visual Basic for Applications 6 (<c>vba6</c>).</summary>
+  Vba6,
+
+  /// <summary>Visual Basic for Applications 7 on a 32-bit host (<c>vba7</c>), without <c>LongLong</c>.</summary>
+  Vba7,
+
+  /// <summary>Visual Basic for Applications 7 on a 64-bit host (<c>vba7-64</c>), which alone has <c>LongLong</c>.</summary>
+  Vba7On64Bit
+
 }
 
 /// <summary>Which inference types the <c>Variant</c> locals, parameters and results of a module (ADR 0300).</summary>

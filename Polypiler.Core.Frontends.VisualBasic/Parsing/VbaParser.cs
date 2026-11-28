@@ -1,88 +1,85 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
-using System.Text;
+using Polypiler.Core.Syntax;
 
 namespace Polypiler.Core.Frontends.VisualBasic.Parsing;
 
-/// <summary>A syntax error of the source: its line and what is wrong.</summary>
-internal sealed class VbaSyntaxException(int line, string message) : Exception(message) {
+/// <summary>An <c>Attribute name = value</c> line of a module.</summary>
+internal sealed record VbaAttribute(string Name, VbaExpr Value);
 
-  public int Line { get; } = line;
+/// <summary>The name, type and value of a <c>Const</c>.</summary>
+internal sealed record VbaConst(string Name, VbaTypeRef? Type, VbaExpr Value);
+
+/// <summary>The <c>As</c> clause of a <c>Function</c>: its type, and whether it returns an array of it.</summary>
+internal sealed record VbaReturn(VbaTypeRef Type, bool IsArray);
+
+/// <summary>A procedure after its <c>Function</c> or <c>Sub</c>: its name, parameters, return and body.</summary>
+internal sealed record VbaProcedureParts(bool IsFunction, VbaToken Name, List<VbaParameter>? Parameters, VbaReturn? Returns, List<VbaStatement> Body);
+
+/// <summary>The parentheses after a variable's name: its bounds, or <see langword="null"/> for a dynamic array.</summary>
+internal sealed record VbaDimensions(List<VbaBound>? Bounds);
+
+/// <summary>A part of a block: the token it starts at and its lines, or the line number a single-line <c>If</c> goes to.</summary>
+internal sealed record VbaPart(VbaToken? Start, List<List<VbaStatement>> Lines, VbaToken? GoTo = null);
+
+/// <summary>An <c>ElseIf</c> of a block <c>If</c>: its condition and its part.</summary>
+internal sealed record VbaElseIfPart(VbaExpr Condition, VbaPart Part);
+
+/// <summary>What follows <c>If condition Then</c>.</summary>
+internal sealed record VbaIfShape(VbaPart Then, List<VbaElseIfPart> ElseIfs, VbaPart? Else, VbaToken? Close);
+
+/// <summary>A <c>Case</c> of a <c>Select</c>: its clauses, <see langword="null"/> for <c>Case Else</c>, and its part.</summary>
+internal sealed record VbaArm(List<VbaCaseClause>? Clauses, VbaPart Part);
+
+/// <summary>The arms of a <c>Select Case</c>.</summary>
+internal sealed record VbaSelectShape(List<VbaArm> Arms, VbaToken? Close);
+
+/// <summary>The test of a <c>Do</c> loop: <c>Until</c> or <c>While</c>, and the condition.</summary>
+internal sealed record VbaDoTest(bool Until, VbaExpr Condition);
+
+/// <summary>What follows an expression: <c>.member</c> or an argument list.</summary>
+internal sealed record VbaSuffix(string? Member, List<VbaExpr>? Arguments);
+
+/// <summary>A binary operator and its right operand.</summary>
+internal sealed record VbaOperation(string Operator, VbaExpr Right);
+
+/// <summary>How a statement that starts with an expression goes on.</summary>
+internal enum VbaCallForm {
+
+  /// <summary><c>= value</c>: an assignment.</summary>
+  Assign,
+
+  /// <summary>Nothing after a call <c>F(a)</c>: the call of <c>F</c> with its arguments.</summary>
+  Bare,
+
+  /// <summary>A call <c>F(a)</c> with one argument goes on: <c>F (a) + 1, b</c> passes <c>(a) + 1</c> first.</summary>
+  Parenthesized,
+
+  /// <summary>The arguments of the procedure, without parentheses, or none.</summary>
+  Arguments
 
 }
 
-/// <summary>A construct the grammar has but the frontend does not import, found where the parser cannot skip it: its line and name.</summary>
-internal sealed class VbaUnsupportedException(int line, string construct) : Exception(construct) {
-
-  public int Line { get; } = line;
-
-  public string Construct { get; } = construct;
-
-}
+/// <summary>What follows the expression a statement starts with.</summary>
+internal sealed record VbaCallTail(VbaCallForm Form, List<VbaExpr> Values);
 
 /// <summary>
-/// The lexer and recursive-descent parser of a classic Visual Basic standard module, written from the
-/// grammar of [MS-VBAL] section 3 (lexical) and 5 (module bodies, statements, expressions): keywords
-/// without regard to case, the line continuation <c> _</c>, <c>:</c> between statements, comments with
-/// <c>'</c> and <c>Rem</c>, the type characters of names and literals, hexadecimal (<c>&amp;H</c>) and
-/// octal (<c>&amp;O</c>) literals, single-line and block <c>If</c>, and the operator precedence of
-/// section 5.6.9. Operator and keyword spellings are made canonical, names keep their case.
+/// The parser of a classic Visual Basic standard module, generated from <c>vba.pgram</c> - the grammar of
+/// [MS-VBAL] section 5 - into <c>VbaParser.g.cs</c>. This is the hand-written half: the lexer as the token
+/// source, the tokens the grammar reads by method, the frontend's messages for a missing item, the hook
+/// of a single-line <c>If</c>, and the helpers the actions build <see cref="VbaNode"/>s with. Operator and
+/// keyword spellings are made canonical, names keep their case. The first error ends the parse with a
+/// <see cref="VbaSyntaxException"/> or, for a construct the frontend refuses by name, a
+/// <see cref="VbaUnsupportedException"/>.
 /// </summary>
-internal static class VbaParser {
+internal sealed partial class VbaParser {
 
-  private enum Kind { Name, Integer, Float, String, Symbol, End, Date }
+  /// <summary>The dialect a module is read as unless another is named: VBA 7 on a 64-bit host, which has every form the others have.</summary>
+  public const string DefaultDialect = "vba7-64";
 
-  /// <summary>
-  /// A date literal ([MS-VBAL] §3.3.3): <c>#m/d/yyyy#</c> or <c>#yyyy-mm-dd#</c>, each with an optional
-  /// time <c>h:mm[:ss] [AM|PM]</c>, or a time alone; a year of two digits is 2000-2029 or 1930-1999.
-  /// </summary>
-  private static readonly System.Text.RegularExpressions.Regex _date = new(
-    @"\G#\s*(?:(?:(?<m>\d{1,2})/(?<d>\d{1,2})/(?<y>\d{1,4})|(?<y>\d{4})-(?<m>\d{1,2})-(?<d>\d{1,2}))\s*)?(?:(?<h>\d{1,2}):(?<n>\d{1,2})(?::(?<s>\d{1,2}))?\s*(?<p>[AaPp][Mm])?\s*)?#",
-    System.Text.RegularExpressions.RegexOptions.CultureInvariant);
-
-  /// <summary>The value of a date literal at a position of a line, or <see langword="null"/> where none starts there.</summary>
-  private static (double Value, int Length)? DateLiteral(string line, int at, int number) {
-    var match = _date.Match(line, at);
-    if (!match.Success || (!match.Groups["y"].Success && !match.Groups["h"].Success))
-      return null;
-
-    int Part(string name, int otherwise) => match.Groups[name].Success ? int.Parse(match.Groups[name].Value, CultureInfo.InvariantCulture) : otherwise;
-    var year = Part("y", 1899);
-    if (match.Groups["y"].Success && match.Groups["y"].Value.Length <= 2)
-      year += year < 30 ? 2000 : 1900;
-    var (month, day) = (Part("m", 12), Part("d", 30));
-    var (hour, minute, second) = (Part("h", 0), Part("n", 0), Part("s", 0));
-    if (match.Groups["p"].Success) {
-      if (hour is < 1 or > 12)
-        throw new VbaSyntaxException(number, $"the date literal {match.Value} has no hour of the 12-hour clock");
-      hour = hour % 12 + (char.ToUpperInvariant(match.Groups["p"].Value[0]) == 'P' ? 12 : 0);
-    }
-
-    if (year is < 100 or > 9999 || month is < 1 or > 12 || day < 1 || day > DateTime.DaysInMonth(year, month) || hour > 23 || minute > 59 || second > 59)
-      throw new VbaSyntaxException(number, $"the date literal {match.Value} names no date");
-
-    var days = (new DateTime(year, month, day) - new DateTime(1899, 12, 30)).Days;
-    var time = (hour * 3600 + minute * 60 + second) / 86400.0;
-    return (days < 0 ? days - time : days + time, match.Length);
-  }
-
-  private sealed record Token(Kind Kind, string Text, int Line) {
-
-    public long Integer { get; init; }
-
-    public double Float { get; init; }
-
-    public string Suffix { get; init; } = "";
-
-    public int Digits { get; init; }
-
-    public bool Radix { get; init; }
-
-    public bool Is(string word) => this.Kind is Kind.Name or Kind.Symbol && string.Equals(this.Text, word, StringComparison.OrdinalIgnoreCase);
-
-  }
+  /// <summary>The rules a parse may nest: deeper than any module, so that a source nested past the stack is refused rather than crashing it.</summary>
+  public new const int MaxNesting = 200_000;
 
   private static readonly HashSet<string> _reserved = new(StringComparer.OrdinalIgnoreCase) {
     "And", "Or", "Xor", "Eqv", "Imp", "Not", "Mod", "Like", "Is", "To", "Step", "Then", "Else", "ElseIf", "End", "Next", "Loop", "Wend",
@@ -92,939 +89,292 @@ internal static class VbaParser {
     "Null", "Declare", "Event", "Implements", "Stop"
   };
 
+  private static readonly string[] _spellings = ["GoSub", "GoTo", "Mod", "And", "Or", "Xor", "Eqv", "Imp", "Like", "Is", "Do", "For", "Function", "Sub", "Property", "Return", "Stop", "Set", "With", "Nothing", "Empty", "Null", "New"];
+
+  private readonly Stack<(int Line, VbaExpr Subject)> _subjects = new();
+  private int _singleLine;
+
+  private VbaParser(ITokenSource<VbaToken> tokens, string dialect) : base(tokens) {
+    this.Profile = new GrammarProfile(new Dictionary<string, string> { ["dialect"] = dialect });
+    base.MaxNesting = MaxNesting;
+  }
+
   /// <summary>Reads a module.</summary>
+  /// <param name="source">The text of the module.</param>
+  /// <param name="dialect">The dialect: <c>vb6</c>, <c>vba6</c>, <c>vba7</c> or <c>vba7-64</c>.</param>
   /// <exception cref="VbaSyntaxException">The text is no module of the grammar.</exception>
-  public static VbaModule Parse(string source) => new Parser(Tokenize(source)).Module();
+  /// <exception cref="VbaUnsupportedException">The module has a construct the frontend refuses by name where it cannot be skipped.</exception>
+  public static VbaModule Parse(string source, string dialect = DefaultDialect)
+    => new VbaParser(new VbaTokenSource(VbaLexer.Tokenize(source, dialect == DefaultDialect)), dialect).ParseModule();
 
-  #region Lexer
+  /// <summary>A keyword as the Visual Basic editor spells it.</summary>
+  internal static string Canonical(string word) => _spellings.FirstOrDefault(spelling => string.Equals(spelling, word, StringComparison.OrdinalIgnoreCase))
+    ?? char.ToUpperInvariant(word[0]) + word[1..].ToLowerInvariant();
 
-  private static List<Token> Tokenize(string source) {
-    var tokens = new List<Token>();
-    var lines = source.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n');
-    for (var index = 0; index < lines.Length; ++index) {
-      var number = index + 1;
-      var line = lines[index];
-      var at = 0;
-      var continued = false;
-      while (at < line.Length) {
-        var c = line[at];
-        if (c is ' ' or '\t') {
-          ++at;
-          continue;
-        }
+  // ---------------------------------------------------------------------------------------------
+  // Tokens
 
-        if (c == '\'')
-          break;
-
-        if (c == '_' && line[(at + 1)..].Trim().Length == 0 && (at == 0 || line[at - 1] is ' ' or '\t')) {
-          continued = true;
-          break;
-        }
-
-        if (char.IsAsciiLetter(c)) {
-          var start = at;
-          while (at < line.Length && (char.IsAsciiLetterOrDigit(line[at]) || line[at] == '_'))
-            ++at;
-          var word = line[start..at];
-          if (string.Equals(word, "Rem", StringComparison.OrdinalIgnoreCase) && (at >= line.Length || line[at] is ' ' or '\t'))
-            break;
-
-          var suffix = at < line.Length && line[at] is '%' or '&' or '^' or '!' or '#' or '$' or '@' && !(at + 1 < line.Length && char.IsAsciiLetterOrDigit(line[at + 1]) && line[at] is '!' or '&')
-            ? line[at++].ToString() : "";
-          tokens.Add(new(Kind.Name, word, number) { Suffix = suffix });
-          continue;
-        }
-
-        if (c == '#' && DateLiteral(line, at, number) is { } date) {
-          tokens.Add(new(Kind.Date, line.Substring(at, date.Length), number) { Float = date.Value });
-          at += date.Length;
-          continue;
-        }
-
-        if (char.IsAsciiDigit(c) || c == '.' && at + 1 < line.Length && char.IsAsciiDigit(line[at + 1])) {
-          tokens.Add(Number(line, ref at, number));
-          continue;
-        }
-
-        if (c == '&' && at + 1 < line.Length && line[at + 1] is 'H' or 'h' or 'O' or 'o') {
-          var hex = line[at + 1] is 'H' or 'h';
-          at += 2;
-          var start = at;
-          while (at < line.Length && (hex ? char.IsAsciiHexDigit(line[at]) : line[at] is >= '0' and <= '7'))
-            ++at;
-          if (at == start)
-            throw new VbaSyntaxException(number, "a hexadecimal or octal literal has no digits");
-
-          var digits = line[start..at];
-          var suffix = at < line.Length && line[at] is '%' or '&' or '^' ? line[at++].ToString() : "";
-          ulong value;
-          try {
-            value = hex ? ulong.Parse(digits, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture) : System.Convert.ToUInt64(digits, 8);
-          } catch (OverflowException) {
-            throw new VbaSyntaxException(number, $"the literal &{(hex ? 'H' : 'O')}{digits} does not fit 64 bits");
-          }
-
-          tokens.Add(new(Kind.Integer, "&" + digits, number) { Integer = (long)value, Suffix = suffix, Digits = 64 - (int)ulong.LeadingZeroCount(value), Radix = true });
-          continue;
-        }
-
-        if (c == '"') {
-          var text = new StringBuilder();
-          ++at;
-          while (true) {
-            if (at >= line.Length)
-              throw new VbaSyntaxException(number, "a string is not closed on its line");
-            if (line[at] == '"') {
-              if (at + 1 < line.Length && line[at + 1] == '"') {
-                text.Append('"');
-                at += 2;
-                continue;
-              }
-
-              ++at;
-              break;
-            }
-
-            text.Append(line[at++]);
-          }
-
-          tokens.Add(new(Kind.String, text.ToString(), number));
-          continue;
-        }
-
-        var two = at + 1 < line.Length ? line.Substring(at, 2) : "";
-        if (two is "<>" or "<=" or ">=" or "=<" or "=>" or "><") {
-          tokens.Add(new(Kind.Symbol, two switch { "=<" => "<=", "=>" => ">=", "><" => "<>", _ => two }, number));
-          at += 2;
-          continue;
-        }
-
-        if ("()=<>+-*/\\^&,.:;#".Contains(c, StringComparison.Ordinal)) {
-          tokens.Add(new(Kind.Symbol, c.ToString(), number));
-          ++at;
-          continue;
-        }
-
-        throw new VbaSyntaxException(number, $"unexpected character '{c}'");
-      }
-
-      if (!continued)
-        tokens.Add(new(Kind.End, "", number));
+  private VbaToken? Take(bool matches) {
+    if (!matches) {
+      this.Fail();
+      return null;
     }
 
-    tokens.Add(new(Kind.End, "", lines.Length));
-    return tokens;
+    return this.TokenAt(this.Mark++);
   }
 
-  private static Token Number(string line, ref int at, int number) {
-    var start = at;
-    while (at < line.Length && char.IsAsciiDigit(line[at]))
-      ++at;
-
-    var isFloat = false;
-    if (at < line.Length && line[at] == '.') {
-      isFloat = true;
-      ++at;
-      while (at < line.Length && char.IsAsciiDigit(line[at]))
-        ++at;
-    }
-
-    if (at < line.Length && line[at] is 'E' or 'e' or 'D' or 'd' && at + 1 < line.Length && (char.IsAsciiDigit(line[at + 1]) || line[at + 1] is '+' or '-')) {
-      isFloat = true;
-      ++at;
-      if (line[at] is '+' or '-')
-        ++at;
-      while (at < line.Length && char.IsAsciiDigit(line[at]))
-        ++at;
-    }
-
-    var digits = line[start..at].Replace('D', 'E').Replace('d', 'E');
-    var suffix = at < line.Length && line[at] is '%' or '&' or '^' or '#' or '!' or '@' ? line[at++].ToString() : "";
-    if (isFloat || suffix is "#" or "!" or "@" || !long.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var integer))
-      return new(Kind.Float, digits, number) { Float = double.Parse(digits, NumberStyles.Float, CultureInfo.InvariantCulture), Suffix = suffix };
-
-    return new(Kind.Integer, digits, number) { Integer = integer, Suffix = suffix, Digits = digits.Length };
+  /// <summary>A keyword: a name spelled as it, without regard to case.</summary>
+  protected override VbaToken? ExpectKeyword(string text) {
+    var token = this.Peek();
+    return this.Take(token.Kind == VbaTokenKind.Name && string.Equals(token.Text, text, StringComparison.OrdinalIgnoreCase));
   }
 
-  #endregion
+  /// <summary>An operator or a delimiter: a symbol spelled as it.</summary>
+  protected override VbaToken? ExpectOperator(string text) {
+    var token = this.Peek();
+    return this.Take(token.Kind == VbaTokenKind.Symbol && token.Text == text);
+  }
 
-  private sealed class Parser(List<Token> tokens) {
+  private VbaToken? Identifier() => this.Take(this.Peek() is { Kind: VbaTokenKind.Name } token && !_reserved.Contains(token.Text));
 
-    private int _at;
+  private VbaToken? LineNumber() => this.Take(this.Peek() is { Kind: VbaTokenKind.Integer, Radix: false });
 
-    private Token Current => tokens[this._at];
+  private VbaToken? Zero() => this.Take(this.Peek() is { Kind: VbaTokenKind.Integer, Integer: 0 });
 
-    private Token Peek(int ahead = 1) => tokens[Math.Min(this._at + ahead, tokens.Count - 1)];
+  private VbaToken? Comparison() => this.Take(this.Peek() is { Kind: VbaTokenKind.Symbol, Text: "=" or "<>" or "<" or "<=" or ">" or ">=" });
 
-    private VbaSyntaxException Error(string message) => new(this.Current.Line, message);
+  private VbaToken? LineEnd() => this.Take(this.Peek().Kind is VbaTokenKind.End or VbaTokenKind.Eof);
 
-    private bool AtStatementEnd => this.Current.Kind == Kind.End || this.Current.Is(":") || this.Current.Is("Else") && this._singleLine > 0;
+  private VbaToken? Any() => this.Take(this.Peek().Kind is not (VbaTokenKind.End or VbaTokenKind.Eof));
 
-    private int _singleLine;
+  /// <summary>The token at the position, consumed by nothing: what a node's line and an error's place are taken from.</summary>
+  private VbaToken Here() => this.Peek();
 
-    private bool TakeWord(string word) {
-      if (this.Current.Kind == Kind.Name && this.Current.Is(word)) {
-        ++this._at;
-        return true;
-      }
+  // ---------------------------------------------------------------------------------------------
+  // Errors: the frontend's messages
 
-      return false;
+  private VbaSyntaxException Error(string message) => new(this.Peek().Line, message);
+
+  /// <summary>A keyword or a symbol that must follow.</summary>
+  protected override Exception ForcedTokenMissing(string expected) => this.Error($"expected '{expected}' but found '{this.Peek().Describe()}'");
+
+  /// <summary>A construct that must follow, by the rule that reads it.</summary>
+  protected override Exception ForcedResultMissing(string expected) => expected switch {
+    "Primary" => this.Error($"expected an expression but found '{this.Peek().Describe()}'"),
+    "TypeRef" => this.Error("expected a type"),
+    "MemberName" => this.Error("expected a member name"),
+    "ExitWord" => this.Error("expected Do, For, Function, Sub or Property"),
+    "COMPARISON" => this.Error("expected a comparison after Is"),
+    "StatementTail" or "EndStatement" => this.Error($"unexpected '{this.Peek().Describe()}'"),
+    "Declaration" => this.Error($"'{this.Peek().Describe()}' cannot start a declaration of a standard module"),
+    // Every other forced construct is a name, or a rule that never fails.
+    _ => this.Error($"expected a name but found '{this.Peek().Describe()}'")
+  };
+
+  /// <summary>A source nested past <see cref="MaxNesting"/> rules.</summary>
+  protected override Exception NestingExceeded() => this.Error($"the module nests deeper than {MaxNesting} levels");
+
+  // ---------------------------------------------------------------------------------------------
+  // Hooks and predicates
+
+  private void EnterSingle() => ++this._singleLine;
+
+  private void LeaveSingle() => --this._singleLine;
+
+  /// <summary>Whether the statement ends here: the end of the line, <c>:</c>, or <c>Else</c> in a single-line <c>If</c>.</summary>
+  private bool AtStatementEnd {
+    get {
+      var token = this.Peek();
+      return token.Kind is VbaTokenKind.End or VbaTokenKind.Eof || token.Is(":") || this._singleLine > 0 && token.Is("Else");
+    }
+  }
+
+  private bool more() => !this.AtStatementEnd;
+
+  private bool at_end() => this.AtStatementEnd;
+
+  /// <summary>Whether the declaration skipped is a block, spelled as one: <c>Property</c> or <c>Friend</c>, up to its <c>End</c>.</summary>
+  private bool block_unit() => this.TokenAt(this.Mark - 1).Text is "Property" or "Friend";
+
+  private bool subject_call() => this._subjects.Peek().Subject is VbaCall;
+
+  private bool subject_one_argument() => this._subjects.Peek().Subject is VbaCall { Arguments.Count: 1 };
+
+  // ---------------------------------------------------------------------------------------------
+  // Nodes
+
+  private VbaModule ModuleNode(List<object> items) {
+    string? name = null;
+    var declarations = new List<VbaDeclaration>();
+    foreach (var item in items) {
+      if (item is VbaDeclaration declaration)
+        declarations.Add(declaration);
+      else if (item is VbaAttribute { Value: VbaString text } attribute && string.Equals(attribute.Name, "VB_Name", StringComparison.OrdinalIgnoreCase))
+        name = text.Value;
     }
 
-    private void Word(string word) {
-      if (!this.TakeWord(word))
-        throw this.Error($"expected '{word}' but found '{this.Describe()}'");
+    return new(name, declarations);
+  }
+
+  private static bool IsPublic(VbaToken? modifier) => modifier is not null && (modifier.Is("Public") || modifier.Is("Global"));
+
+  private static bool IsPrivate(VbaToken? modifier) => modifier is not null && modifier.Is("Private");
+
+  private VbaTypeDeclaration TypeDeclaration(VbaToken start, VbaToken? modifier, VbaToken name, List<VbaVariable> fields, VbaToken end)
+    => end.Kind == VbaTokenKind.Eof ? throw new VbaSyntaxException(start.Line, "Type has no End Type") : new(!IsPrivate(modifier), name.Text, fields, start.Line);
+
+  private VbaEnumDeclaration EnumDeclaration(VbaToken start, VbaToken? modifier, VbaToken name, List<VbaEnumMember> members, VbaToken end)
+    => end.Kind == VbaTokenKind.Eof ? throw new VbaSyntaxException(start.Line, "Enum has no End Enum") : new(!IsPrivate(modifier), name.Text, members, start.Line);
+
+  private VbaProcedure Procedure(VbaToken start, VbaToken? modifier, VbaProcedureParts parts) {
+    var returns = parts.IsFunction ? parts.Returns?.Type ?? Suffixed(parts.Name.Suffix, start.Line) : null;
+    return new(!IsPrivate(modifier), parts.IsFunction, parts.Name.Text, parts.Parameters ?? [], returns, parts.Returns?.IsArray == true, parts.Body, start.Line);
+  }
+
+  private VbaVariable Variable(VbaToken start, VbaToken name, VbaDimensions? dimensions, VbaTypeRef? type)
+    => new(name.Text, type ?? Suffixed(name.Suffix, start.Line), dimensions is { Bounds: null }, dimensions?.Bounds ?? [], start.Line);
+
+  /// <summary>The type a type character declares: <c>%</c> Integer, <c>&amp;</c> Long, <c>^</c> LongLong, <c>!</c> Single, <c>#</c> Double, <c>$</c> String, <c>@</c> Currency.</summary>
+  private static VbaTypeRef? Suffixed(string suffix, int line) => suffix switch {
+    "%" => new("Integer", line),
+    "&" => new("Long", line),
+    "^" => new("LongLong", line),
+    "!" => new("Single", line),
+    "#" => new("Double", line),
+    "$" => new("String", line),
+    "@" => new("Currency", line),
+    _ => null
+  };
+
+  private static VbaTypeRef TypeName(VbaToken first, List<VbaToken> qualifiers, bool fixedLength) {
+    var name = first.Text + string.Concat(qualifiers.Select(qualifier => "." + qualifier.Text));
+    return new(fixedLength ? name + " * n" : name, first.Line);
+  }
+
+  /// <summary>The statements of a block, which ends at its closing words or, where they are missing, at the end of the module with an error at the line it starts on.</summary>
+  private static List<VbaStatement> Block(VbaToken start, List<List<VbaStatement>> lines, VbaToken end, string closer)
+    => end.Kind == VbaTokenKind.Eof ? throw new VbaSyntaxException(start.Line, $"the block has no closing {closer}") : Flatten(lines);
+
+  private static List<VbaStatement> Flatten(List<List<VbaStatement>> lines) {
+    var statements = new List<VbaStatement>();
+    foreach (var line in lines)
+      statements.AddRange(line);
+
+    return statements;
+  }
+
+  private static List<VbaStatement> Statements(VbaPart part, int line)
+    => part.GoTo is { } target ? [new VbaGoTo(target.Text, line)] : Flatten(part.Lines);
+
+  private VbaIfShape IfShape(VbaPart first, List<VbaElseIfPart> elseIfs, VbaPart? otherwise, VbaToken close) {
+    if (close.Kind == VbaTokenKind.Eof)
+      throw new VbaSyntaxException((otherwise ?? (elseIfs.Count > 0 ? elseIfs[^1].Part : first)).Start!.Line, "the block has no closing End If");
+
+    return new(first, elseIfs, otherwise, close);
+  }
+
+  private VbaIf If(VbaToken keyword, VbaExpr condition, VbaIfShape shape) {
+    var branches = new List<VbaIfBranch> { new(condition, Statements(shape.Then, keyword.Line)) };
+    foreach (var elseIf in shape.ElseIfs)
+      branches.Add(new(elseIf.Condition, Flatten(elseIf.Part.Lines)));
+
+    return new(branches, shape.Else is null ? null : Flatten(shape.Else.Lines), keyword.Line);
+  }
+
+  private VbaSelectShape SelectShape(VbaArm first, List<VbaArm> more, VbaToken close) {
+    var arms = new List<VbaArm>(more.Count + 1) { first };
+    arms.AddRange(more);
+    if (close.Kind == VbaTokenKind.Eof)
+      throw new VbaSyntaxException(arms[^1].Part.Start!.Line, "the block has no closing End Select");
+
+    return new(arms, close);
+  }
+
+  private VbaSelect Select(VbaToken keyword, VbaExpr value, VbaSelectShape shape) {
+    var cases = new List<VbaCase>();
+    List<VbaStatement>? otherwise = null;
+    foreach (var arm in shape.Arms) {
+      if (arm.Clauses is { } clauses)
+        cases.Add(new(clauses, Flatten(arm.Part.Lines)));
+      else
+        otherwise = Flatten(arm.Part.Lines);
     }
 
-    private string Describe() => this.Current.Kind == Kind.End ? "the end of the line" : this.Current.Text;
+    return new(value, cases, otherwise, keyword.Line);
+  }
 
-    private bool TakeSymbol(string symbol) {
-      if (this.Current.Kind == Kind.Symbol && this.Current.Text == symbol) {
-        ++this._at;
-        return true;
-      }
+  private VbaFor For(VbaToken variable, VbaExpr start, VbaExpr end, VbaExpr? step, List<VbaStatement> body, VbaToken? named, VbaToken keyword) {
+    if (named is not null && !string.Equals(named.Text, variable.Text, StringComparison.OrdinalIgnoreCase))
+      throw this.Error($"Next {named.Text} closes the loop of {variable.Text}");
 
-      return false;
-    }
+    return new(variable.Text, start, end, step, body, keyword.Line);
+  }
 
-    private void Symbol(string symbol) {
-      if (!this.TakeSymbol(symbol))
-        throw this.Error($"expected '{symbol}' but found '{this.Describe()}'");
-    }
+  private static VbaDo Do(VbaToken keyword, VbaDoTest? pre, List<VbaStatement> body, VbaDoTest? post) {
+    if (pre is not null && post is not null)
+      throw new VbaSyntaxException(keyword.Line, "a Do loop has a test at both ends");
 
-    private string Name() {
-      if (this.Current.Kind == Kind.Name && !_reserved.Contains(this.Current.Text))
-        return tokens[this._at++].Text;
+    return post is not null ? new(false, post.Until, post.Condition, body, keyword.Line) : new(true, pre?.Until == true, pre?.Condition, body, keyword.Line);
+  }
 
-      throw this.Error($"expected a name but found '{this.Describe()}'");
-    }
+  private static VbaStatement OnError(VbaToken target, VbaToken keyword) => target switch {
+    { Kind: VbaTokenKind.Symbol } => new VbaUnsupported("On Error GoTo -1", keyword.Line),
+    { Kind: VbaTokenKind.Integer, Integer: 0 } => new VbaOnError("0", keyword.Line),
+    _ => new VbaOnError(target.Text, keyword.Line)
+  };
 
-    /// <summary>Skips the end of the statement: <c>:</c> or the end of a line, and blank lines after it.</summary>
-    private void EndStatement() {
-      if (this.TakeSymbol(":"))
-        return;
-      if (this.Current.Kind != Kind.End)
-        throw this.Error($"unexpected '{this.Describe()}'");
-      ++this._at;
-    }
+  private static VbaCallStatement CallStatement(VbaExpr called, VbaToken keyword)
+    => called is VbaCall call ? new(call.Target, call.Arguments, keyword.Line) : new(called, [], keyword.Line);
 
-    private void SkipBlank() {
-      while (this._at < tokens.Count - 1 && (this.Current.Kind == Kind.End || this.Current.Is(":")))
-        ++this._at;
-    }
+  private VbaExpr PushSubject(VbaToken start, VbaExpr subject) {
+    this._subjects.Push((start.Line, subject));
+    return subject;
+  }
 
-    private bool AtEnd => this._at >= tokens.Count - 1;
+  /// <summary>The first argument of a call statement <c>F (a)</c>, as the operand an expression goes on from.</summary>
+  private VbaExpr ContinuedHead() {
+    var (line, subject) = this._subjects.Peek();
+    return new VbaParenthesized(((VbaCall)subject).Arguments[0], line);
+  }
 
-    public VbaModule Module() {
-      string? name = null;
-      var declarations = new List<VbaDeclaration>();
-      while (true) {
-        this.SkipBlank();
-        if (this.AtEnd)
-          break;
-
-        var line = this.Current.Line;
-        if (this.TakeWord("Attribute")) {
-          var attribute = this.Name();
-          this.Symbol("=");
-          var value = this.Expression();
-          if (string.Equals(attribute, "VB_Name", StringComparison.OrdinalIgnoreCase) && value is VbaString text)
-            name = text.Value;
-          this.EndStatement();
-          continue;
-        }
-
-        declarations.Add(this.Declaration(line));
-      }
-
-      return new(name, declarations);
-    }
-
-    private VbaDeclaration Declaration(int line) {
-      if (this.TakeWord("Option")) {
-        var words = new List<string>();
-        while (!this.AtStatementEnd)
-          words.Add(tokens[this._at++].Text);
-        this.EndStatement();
-        return new VbaOption(string.Join(' ', words), line);
-      }
-
-      var isPublic = this.TakeWord("Public") || this.TakeWord("Global");
-      var isPrivate = !isPublic && this.TakeWord("Private");
-      var isDim = !isPublic && !isPrivate && this.TakeWord("Dim");
-      if (this.Current.Is("Friend") || this.Current.Is("Declare") || this.Current.Is("Event") || this.Current.Is("Implements") || this.Current.Is("Property")) {
-        var construct = this.Current.Text;
-        this.SkipLogicalUnit(construct);
-        return new VbaUnsupportedDeclaration(construct, line);
-      }
-
-      if (this.TakeWord("Static")) {
-        this.SkipLogicalUnit("Static");
-        return new VbaUnsupportedDeclaration("Static procedure", line);
-      }
-
-      if (!isDim && this.TakeWord("Type")) {
-        var name = this.Name();
-        this.EndStatement();
-        var fields = new List<VbaVariable>();
-        while (true) {
-          this.SkipBlank();
-          if (this.AtEnd)
-            throw new VbaSyntaxException(line, "Type has no End Type");
-          if (this.TakeWord("End")) {
-            this.Word("Type");
-            this.EndStatement();
-            break;
-          }
-
-          fields.Add(this.Variable());
-          this.EndStatement();
-        }
-
-        return new VbaTypeDeclaration(!isPrivate, name, fields, line);
-      }
-
-      if (!isDim && this.TakeWord("Enum")) {
-        var name = this.Name();
-        this.EndStatement();
-        var members = new List<VbaEnumMember>();
-        while (true) {
-          this.SkipBlank();
-          if (this.AtEnd)
-            throw new VbaSyntaxException(line, "Enum has no End Enum");
-          if (this.TakeWord("End")) {
-            this.Word("Enum");
-            this.EndStatement();
-            break;
-          }
-
-          var memberLine = this.Current.Line;
-          var member = this.Name();
-          var value = this.TakeSymbol("=") ? this.Expression() : null;
-          members.Add(new(member, value, memberLine));
-          this.EndStatement();
-        }
-
-        return new VbaEnumDeclaration(!isPrivate, name, members, line);
-      }
-
-      if (!isDim && this.TakeWord("Const")) {
-        var constant = this.ConstBody();
-        this.EndStatement();
-        return new VbaConstDeclaration(isPublic, constant.Name, constant.Type, constant.Value, line);
-      }
-
-      var isFunction = !isDim && this.TakeWord("Function");
-      if (isFunction || !isDim && this.TakeWord("Sub"))
-        return this.Procedure(isPublic || !isPrivate, isFunction, line);
-
-      if (isPublic || isPrivate || isDim) {
-        var variables = new List<VbaVariable>();
-        do
-          variables.Add(this.Variable());
-        while (this.TakeSymbol(","));
-        this.EndStatement();
-        return new VbaVariableDeclaration(isPublic, variables, line);
-      }
-
-      throw this.Error($"'{this.Describe()}' cannot start a declaration of a standard module");
-    }
-
-    /// <summary>Skips a declaration the frontend does not import, a block one up to its <c>End</c> line.</summary>
-    private void SkipLogicalUnit(string construct) {
-      var block = construct is "Property" or "Static" or "Friend";
-      while (!this.AtEnd && this.Current.Kind != Kind.End)
-        ++this._at;
-      if (!block)
-        return;
-
-      while (!this.AtEnd) {
-        this.SkipBlank();
-        if (this.AtEnd)
-          return;
-        if (this.Current.Is("End") && this.Peek().Kind == Kind.Name && (this.Peek().Is("Property") || this.Peek().Is("Function") || this.Peek().Is("Sub"))) {
-          this._at += 2;
-          return;
-        }
-
-        while (!this.AtEnd && this.Current.Kind != Kind.End)
-          ++this._at;
-      }
-    }
-
-    private (string Name, VbaTypeRef? Type, VbaExpr Value) ConstBody() {
-      var name = this.Name();
-      VbaTypeRef? type = null;
-      if (this.TakeWord("As"))
-        type = this.TypeRef();
-      this.Symbol("=");
-      return (name, type, this.Expression());
-    }
-
-    private VbaTypeRef TypeRef() {
-      var line = this.Current.Line;
-      if (this.TakeWord("New"))
-        return new("New " + this.Name(), line);
-      var name = this.Current.Kind == Kind.Name ? tokens[this._at++].Text : throw this.Error("expected a type");
-      while (this.TakeSymbol("."))
-        name += "." + this.Name();
-      if (this.TakeSymbol("*")) {
-        this.Expression();
-        return new(name + " * n", line);
-      }
-
-      return new(name, line);
-    }
-
-    private VbaVariable Variable() {
-      var line = this.Current.Line;
-      this.TakeWord("WithEvents");
-      var token = this.Current;
-      var name = this.Name();
-      var dynamic = false;
-      var bounds = new List<VbaBound>();
-      if (this.TakeSymbol("(")) {
-        if (this.TakeSymbol(")")) {
-          dynamic = true;
-        } else {
-          do
-            bounds.Add(this.Bound());
-          while (this.TakeSymbol(","));
-          this.Symbol(")");
-        }
-      }
-
-      var type = this.TakeWord("As") ? this.TypeRef() : Suffixed(token.Suffix, line);
-      return new(name, type, dynamic, bounds, line);
-    }
-
-    /// <summary>The type a type character declares: <c>%</c> Integer, <c>&amp;</c> Long, <c>^</c> LongLong, <c>!</c> Single, <c>#</c> Double, <c>$</c> String, <c>@</c> Currency.</summary>
-    private static VbaTypeRef? Suffixed(string suffix, int line) => suffix switch {
-      "%" => new("Integer", line),
-      "&" => new("Long", line),
-      "^" => new("LongLong", line),
-      "!" => new("Single", line),
-      "#" => new("Double", line),
-      "$" => new("String", line),
-      "@" => new("Currency", line),
-      _ => null
+  private VbaStatement Finish(VbaCallTail tail) {
+    var (line, subject) = this._subjects.Pop();
+    return tail.Form switch {
+      VbaCallForm.Assign => new VbaAssign(subject, tail.Values[0], line),
+      VbaCallForm.Bare => new VbaCallStatement(((VbaCall)subject).Target, [.. ((VbaCall)subject).Arguments], line),
+      VbaCallForm.Parenthesized => new VbaCallStatement(((VbaCall)subject).Target, tail.Values, line),
+      _ => new VbaCallStatement(subject, tail.Values, line)
     };
+  }
 
-    private VbaBound Bound() {
-      var first = this.Expression();
-      return this.TakeWord("To") ? new(first, this.Expression()) : new(null, first);
-    }
+  private static VbaExpr Target(VbaToken name, List<VbaToken> members) {
+    VbaExpr expression = new VbaName(name.Text, "", name.Line);
+    foreach (var member in members)
+      expression = new VbaMember(expression, member.Text, name.Line);
 
-    private VbaProcedure Procedure(bool isPublic, bool isFunction, int line) {
-      var token = this.Current;
-      var name = this.Name();
-      var parameters = new List<VbaParameter>();
-      if (this.TakeSymbol("(") && !this.TakeSymbol(")")) {
-        do
-          parameters.Add(this.Parameter());
-        while (this.TakeSymbol(","));
-        this.Symbol(")");
-      }
+    return expression;
+  }
 
-      VbaTypeRef? returns = isFunction ? Suffixed(token.Suffix, line) : null;
-      var returnsArray = false;
-      if (isFunction && this.TakeWord("As")) {
-        returns = this.TypeRef();
-        if (this.TakeSymbol("(")) {
-          this.Symbol(")");
-          returnsArray = true;
-        }
-      }
+  private static string Operator(VbaToken token) => token.Kind == VbaTokenKind.Name ? Canonical(token.Text) : token.Text;
 
-      this.EndStatement();
-      var body = this.Block(isFunction ? "Function" : "Sub", out _);
-      return new VbaProcedure(isPublic, isFunction, name, parameters, returns, returnsArray, body, line);
-    }
-
-    private VbaParameter Parameter() {
-      var line = this.Current.Line;
-      var optional = this.TakeWord("Optional");
-      if (this.TakeWord("ParamArray"))
-        throw new VbaUnsupportedException(line, "ParamArray");
-      var byVal = this.TakeWord("ByVal");
-      if (!byVal)
-        this.TakeWord("ByRef");
-      var token = this.Current;
-      var name = this.Name();
-      var isArray = false;
-      if (this.TakeSymbol("(")) {
-        this.Symbol(")");
-        isArray = true;
-      }
-
-      var type = this.TakeWord("As") ? this.TypeRef() : Suffixed(token.Suffix, line);
-      var value = this.TakeSymbol("=") ? this.Expression() : null;
-      return new(byVal, optional, name, type, isArray, value, line);
-    }
-
-    /// <summary>The statements of a block up to one of its closing words, which is consumed: <c>End Function</c>, <c>Next</c>, <c>Loop</c> and the like.</summary>
-    private List<VbaStatement> Block(string closer, out string found, params string[] alternatives) {
-      var statements = new List<VbaStatement>();
-      var start = this.Current.Line;
-      while (true) {
-        this.SkipBlank();
-        if (this.AtEnd)
-          throw new VbaSyntaxException(start, $"the block has no closing {(closer.Contains(' ', StringComparison.Ordinal) || closer is "Next" or "Loop" or "Wend" ? closer : "End " + closer)}");
-
-        if (this.Current.Is("End") && this.Peek().Kind == Kind.Name && this.Peek().Is(closer)) {
-          this._at += 2;
-          found = "End";
-          return statements;
-        }
-
-        foreach (var alternative in alternatives.Prepend(closer).Where(word => word is "Next" or "Loop" or "Wend" or "ElseIf" or "Else" or "Case" || word.Contains(' ', StringComparison.Ordinal))) {
-          var parts = alternative.Split(' ');
-          if (parts.Select((part, index) => this.Peek(index).Is(part)).All(matches => matches)) {
-            this._at += parts.Length;
-            found = alternative;
-            return statements;
-          }
-        }
-
-        statements.AddRange(this.Statements());
-      }
-    }
-
-    /// <summary>The statements of one logical line: several separated by <c>:</c>, a label in front.</summary>
-    private List<VbaStatement> Statements() {
-      var statements = new List<VbaStatement>();
-      var line = this.Current.Line;
-      if (this.Current.Kind == Kind.Name && this.Peek().Is(":") && !_reserved.Contains(this.Current.Text)) {
-        statements.Add(new VbaLabel(this.Current.Text, line));
-        this._at += 2;
-        if (this.Current.Kind == Kind.End)
-          return statements;
-      } else if (this.Current.Kind == Kind.Integer && !this.Current.Radix) {
-        statements.Add(new VbaLabel(this.Current.Text, line));
-        ++this._at;
-        if (this.Current.Kind == Kind.End)
-          return statements;
-      }
-
-      statements.Add(this.Statement());
-      if (this.Current.Kind is Kind.End || this.TakeSymbol(":"))
-        return statements;
-
-      throw this.Error($"unexpected '{this.Describe()}'");
-    }
-
-    private VbaStatement Statement() {
-      var line = this.Current.Line;
-      if (this.TakeWord("Dim") || this.TakeWord("Private") || this.TakeWord("Public")) {
-        var variables = new List<VbaVariable>();
-        do
-          variables.Add(this.Variable());
-        while (this.TakeSymbol(","));
-        return new VbaDim(variables, line);
-      }
-
-      if (this.TakeWord("Static"))
-        return this.Rest(new VbaUnsupported("Static", line));
-
-      if (this.TakeWord("Const")) {
-        var constant = this.ConstBody();
-        return new VbaLocalConst(constant.Name, constant.Type, constant.Value, line);
-      }
-
-      if (this.TakeWord("If"))
-        return this.If(line);
-      if (this.TakeWord("Select")) {
-        this.Word("Case");
-        return this.Select(line);
-      }
-
-      if (this.TakeWord("For")) {
-        if (this.TakeWord("Each"))
-          return this.Rest(new VbaUnsupported("For Each", line), "Next");
-        var variable = this.Name();
-        this.Symbol("=");
-        var start = this.Expression();
-        this.Word("To");
-        var end = this.Expression();
-        var step = this.TakeWord("Step") ? this.Expression() : null;
-        var body = this.Block("Next", out _);
-        if (this.Current.Kind == Kind.Name && !this.Current.Is(":")) {
-          var named = this.Name();
-          if (!string.Equals(named, variable, StringComparison.OrdinalIgnoreCase))
-            throw this.Error($"Next {named} closes the loop of {variable}");
-        }
-
-        return new VbaFor(variable, start, end, step, body, line);
-      }
-
-      if (this.TakeWord("Do")) {
-        var preUntil = this.Current.Is("Until");
-        VbaExpr? pre = this.TakeWord("While") || this.TakeWord("Until") ? this.Expression() : null;
-        var body = this.Block("Loop", out _);
-        var postUntil = this.Current.Is("Until");
-        VbaExpr? post = this.TakeWord("While") || this.TakeWord("Until") ? this.Expression() : null;
-        if (pre is not null && post is not null)
-          throw new VbaSyntaxException(line, "a Do loop has a test at both ends");
-        return post is not null ? new VbaDo(false, postUntil, post, body, line) : new VbaDo(true, preUntil, pre, body, line);
-      }
-
-      if (this.TakeWord("While")) {
-        var condition = this.Expression();
-        var body = this.Block("Wend", out _);
-        return new VbaDo(true, false, condition, body, line);
-      }
-
-      if (this.TakeWord("Exit")) {
-        var kind = this.Current.Kind == Kind.Name ? tokens[this._at++].Text : throw this.Error("expected Do, For, Function, Sub or Property");
-        return new VbaExit(Canonical(kind), line);
-      }
-
-      if (this.TakeWord("GoTo"))
-        return new VbaGoTo(this.LabelName(), line);
-      if (this.TakeWord("GoSub") || this.TakeWord("Return") || this.TakeWord("Stop") || this.TakeWord("Set") || this.TakeWord("With")) {
-        var construct = tokens[this._at - 1].Text;
-        return this.Rest(new VbaUnsupported(Canonical(construct), line), construct.Equals("With", StringComparison.OrdinalIgnoreCase) ? "End With" : null);
-      }
-
-      if (this.TakeWord("On")) {
-        if (!this.TakeWord("Error"))
-          return this.Rest(new VbaUnsupported("On … GoTo", line));
-        if (this.TakeWord("Resume")) {
-          this.Word("Next");
-          return new VbaOnError(null, line);
-        }
-
-        this.Word("GoTo");
-        if (this.Current.Kind == Kind.Integer && this.Current.Integer == 0) {
-          ++this._at;
-          return new VbaOnError("0", line);
-        }
-
-        if (this.TakeSymbol("-")) {
-          this.Expression();
-          return new VbaUnsupported("On Error GoTo -1", line);
-        }
-
-        return new VbaOnError(this.LabelName(), line);
-      }
-
-      if (this.TakeWord("Resume")) {
-        if (this.AtStatementEnd)
-          return new VbaResume("", line);
-        return new VbaResume(this.TakeWord("Next") ? "Next" : this.LabelName(), line);
-      }
-
-      if (this.TakeWord("ReDim")) {
-        var preserve = this.TakeWord("Preserve");
-        var items = new List<VbaReDimItem>();
-        do {
-          var resized = this.Target();
-          this.Symbol("(");
-          var bounds = new List<VbaBound>();
-          do
-            bounds.Add(this.Bound());
-          while (this.TakeSymbol(","));
-          this.Symbol(")");
-          items.Add(new(resized, bounds, this.TakeWord("As") ? this.TypeRef() : null));
-        } while (this.TakeSymbol(","));
-        return new VbaReDim(preserve, items, line);
-      }
-
-      if (this.TakeWord("Erase")) {
-        var targets = new List<VbaExpr>();
-        do
-          targets.Add(this.Target());
-        while (this.TakeSymbol(","));
-        return new VbaErase(targets, line);
-      }
-
-      if (this.Current.Is("Error") && !this.Peek().Is(".")) {
-        ++this._at;
-        return new VbaError(this.Expression(), line);
-      }
-
-      if (this.TakeWord("Call")) {
-        var called = this.Postfix();
-        return called is VbaCall call ? new VbaCallStatement(call.Target, call.Arguments, line) : new VbaCallStatement(called, [], line);
-      }
-
-      this.TakeWord("Let");
-      var subject = this.Postfix();
-      if (this.TakeSymbol("="))
-        return new VbaAssign(subject, this.Expression(), line);
-
-      // A call without Call: the procedure, then its arguments without parentheses. "F (a), b" passes
-      // (a) as its first argument; "F(a)" alone is the call of F with a.
-      var arguments = new List<VbaExpr>();
-      var callee = subject;
-      if (subject is VbaCall { Target: var target } bare && this.AtStatementEnd) {
-        callee = target;
-        arguments.AddRange(bare.Arguments);
-      } else if (subject is VbaCall { Target: var head } first && first.Arguments.Count == 1) {
-        callee = head;
-        arguments.Add(this.ContinueExpression(new VbaParenthesized(first.Arguments[0], line)));
-        while (this.TakeSymbol(","))
-          arguments.Add(this.Expression());
-      } else if (!this.AtStatementEnd) {
-        do
-          arguments.Add(this.Expression());
-        while (this.TakeSymbol(","));
-      }
-
-      return new VbaCallStatement(callee, arguments, line);
-    }
-
-    private static readonly string[] _spellings = ["GoSub", "GoTo", "Mod", "And", "Or", "Xor", "Eqv", "Imp", "Like", "Is", "Do", "For", "Function", "Sub", "Property", "Return", "Stop", "Set", "With", "Nothing", "Empty", "Null", "New"];
-
-    /// <summary>A keyword as the Visual Basic editor spells it.</summary>
-    private static string Canonical(string word) => _spellings.FirstOrDefault(spelling => string.Equals(spelling, word, StringComparison.OrdinalIgnoreCase))
-      ?? char.ToUpperInvariant(word[0]) + word[1..].ToLowerInvariant();
-
-    private string LabelName() {
-      if (this.Current.Kind == Kind.Integer)
-        return tokens[this._at++].Text;
-      return this.Name();
-    }
-
-    /// <summary>Skips the rest of a statement the frontend does not import, and the block it opens.</summary>
-    private VbaStatement Rest(VbaStatement statement, string? closer = null) {
-      while (!this.AtStatementEnd)
-        ++this._at;
-      if (closer is not null)
-        this.Block(closer, out _);
-      return statement;
-    }
-
-    private VbaStatement If(int line) {
-      var condition = this.Expression();
-      this.Word("Then");
-      if (this.Current.Kind != Kind.End && !this.Current.Is(":"))
-        return this.SingleLineIf(condition, line);
-
-      var branches = new List<VbaIfBranch>();
-      List<VbaStatement>? otherwise = null;
-      while (true) {
-        var body = this.Block("If", out var found, "ElseIf", "Else", "EndIf");
-        branches.Add(new(condition, body));
-        if (found == "ElseIf") {
-          condition = this.Expression();
-          this.Word("Then");
-          continue;
-        }
-
-        if (found == "Else") {
-          otherwise = this.Block("If", out _, "EndIf");
-        }
-
-        return new VbaIf(branches, otherwise, line);
-      }
-    }
-
-    private VbaStatement SingleLineIf(VbaExpr condition, int line) {
-      ++this._singleLine;
-      try {
-        var then = new List<VbaStatement>();
-        if (this.Current.Kind == Kind.Integer)
-          then.Add(new VbaGoTo(tokens[this._at++].Text, line));
-        else
-          then.AddRange(this.InlineStatements());
-
-        List<VbaStatement>? otherwise = null;
-        if (this.TakeWord("Else"))
-          otherwise = this.InlineStatements();
-        return new VbaIf([new(condition, then)], otherwise, line);
-      } finally {
-        --this._singleLine;
-      }
-    }
-
-    /// <summary>The statements of a single-line <c>If</c> branch: up to <c>Else</c> or the end of the line.</summary>
-    private List<VbaStatement> InlineStatements() {
-      var statements = new List<VbaStatement> { this.Statement() };
-      while (this.TakeSymbol(":") && this.Current.Kind != Kind.End && !this.Current.Is("Else"))
-        statements.Add(this.Statement());
-      return statements;
-    }
-
-    private VbaStatement Select(int line) {
-      var value = this.Expression();
-      this.EndStatement();
-      var cases = new List<VbaCase>();
-      List<VbaStatement>? otherwise = null;
-      this.SkipBlank();
-      if (!this.TakeWord("Case")) {
-        this.Word("End");
-        this.Word("Select");
-        return new VbaSelect(value, cases, null, line);
-      }
-
-      while (true) {
-        if (this.TakeWord("Else")) {
-          otherwise = this.Block("Select", out _);
-          break;
-        }
-
-        var clauses = new List<VbaCaseClause>();
-        do
-          clauses.Add(this.Clause());
-        while (this.TakeSymbol(","));
-        var body = this.Block("Select", out var found, "Case");
-        cases.Add(new(clauses, body));
-        if (found == "End")
-          break;
-      }
-
-      return new VbaSelect(value, cases, otherwise, line);
-    }
-
-    private VbaCaseClause Clause() {
-      if (this.TakeWord("Is")) {
-        var comparison = this.Current.Kind == Kind.Symbol && this.Current.Text is "=" or "<>" or "<" or "<=" or ">" or ">=" ? tokens[this._at++].Text : throw this.Error("expected a comparison after Is");
-        return new(this.Expression(), null, comparison);
-      }
-
-      var value = this.Expression();
-      return this.TakeWord("To") ? new(value, this.Expression(), null) : new(value, null, null);
-    }
-
-    /// <summary>A variable or a field of one, without indexes: what <c>ReDim</c> and <c>Erase</c> name.</summary>
-    private VbaExpr Target() {
-      var line = this.Current.Line;
-      VbaExpr expression = new VbaName(this.Name(), "", line);
-      while (this.TakeSymbol("."))
-        expression = new VbaMember(expression, this.MemberName(), line);
-      return expression;
-    }
-
-    #region Expressions
-
-    private static readonly Dictionary<string, int> _binary = new(StringComparer.OrdinalIgnoreCase) {
-      ["^"] = 14, ["*"] = 12, ["/"] = 12, ["\\"] = 11, ["Mod"] = 10, ["+"] = 9, ["-"] = 9, ["&"] = 8,
-      ["="] = 7, ["<>"] = 7, ["<"] = 7, ["<="] = 7, [">"] = 7, [">="] = 7, ["Like"] = 7, ["Is"] = 7,
-      ["And"] = 5, ["Or"] = 4, ["Xor"] = 3, ["Eqv"] = 2, ["Imp"] = 1
-    };
-
-    public VbaExpr Expression() => this.Binary(1);
-
-    /// <summary>Continues an expression whose first operand is already read: the arguments of a call statement in parentheses.</summary>
-    private VbaExpr ContinueExpression(VbaExpr first) {
-      var left = first;
-      for (var strength = 14; strength >= 1; --strength) {
-        while (this.Operator(strength) is { } op) {
-          ++this._at;
-          left = new VbaBinary(left, op, this.Binary(strength + 1), left.Line);
-        }
-      }
-
+  private static VbaExpr Fold(VbaExpr left, List<VbaOperation>? operations) {
+    if (operations is null)
       return left;
-    }
 
-    private string? Operator(int strength) {
-      var token = this.Current;
-      if (token.Kind is not (Kind.Symbol or Kind.Name))
-        return null;
-      if (!_binary.TryGetValue(token.Text, out var value) || value != strength)
-        return null;
+    foreach (var operation in operations)
+      left = new VbaBinary(left, operation.Operator, operation.Right, left.Line);
 
-      return token.Kind == Kind.Name ? Canonical(token.Text) : token.Text;
-    }
+    return left;
+  }
 
-    private VbaExpr Binary(int strength) {
-      if (strength == 6)
-        return this.Not();
-      if (strength == 13)
-        return this.Negation();
-      if (strength > 14)
-        return this.Postfix();
+  private static VbaExpr Suffixes(VbaExpr primary, List<VbaSuffix>? suffixes) {
+    if (suffixes is null)
+      return primary;
 
-      var left = this.Binary(strength + 1);
-      while (this.Operator(strength) is { } op) {
-        ++this._at;
-        left = new VbaBinary(left, op, this.Binary(strength + 1), left.Line);
-      }
+    foreach (var suffix in suffixes)
+      primary = suffix.Member is { } member ? new VbaMember(primary, member, primary.Line) : new VbaCall(primary, suffix.Arguments!, primary.Line);
 
-      return left;
-    }
-
-    private VbaExpr Not() {
-      var line = this.Current.Line;
-      return this.TakeWord("Not") ? new VbaUnary("Not", this.Not(), line) : this.Binary(7);
-    }
-
-    private VbaExpr Negation() {
-      var line = this.Current.Line;
-      if (this.TakeSymbol("-"))
-        return new VbaUnary("-", this.Negation(), line);
-      if (this.TakeSymbol("+"))
-        return this.Negation();
-      return this.Binary(14);
-    }
-
-    private VbaExpr Postfix() {
-      var expression = this.Primary();
-      while (true) {
-        if (this.TakeSymbol(".")) {
-          expression = new VbaMember(expression, this.MemberName(), expression.Line);
-          continue;
-        }
-
-        if (this.TakeSymbol("(")) {
-          var arguments = new List<VbaExpr>();
-          if (!this.TakeSymbol(")")) {
-            do
-              arguments.Add(this.Expression());
-            while (this.TakeSymbol(","));
-            this.Symbol(")");
-          }
-
-          expression = new VbaCall(expression, arguments, expression.Line);
-          continue;
-        }
-
-        return expression;
-      }
-    }
-
-    private string MemberName() => this.Current.Kind == Kind.Name ? tokens[this._at++].Text : throw this.Error("expected a member name");
-
-    private VbaExpr Primary() {
-      var token = this.Current;
-      switch (token.Kind) {
-        case Kind.Integer:
-          ++this._at;
-          return new VbaInteger(token.Integer, token.Suffix, token.Digits, token.Radix, token.Line);
-        case Kind.Float:
-          ++this._at;
-          return new VbaFloat(token.Float, token.Suffix, token.Line);
-        case Kind.String:
-          ++this._at;
-          return new VbaString(token.Text, token.Line);
-        case Kind.Date:
-          ++this._at;
-          return new VbaDate(token.Float, token.Line);
-        case Kind.Name when token.Is("True") || token.Is("False"):
-          ++this._at;
-          return new VbaBoolean(token.Is("True"), token.Line);
-        case Kind.Name when token.Is("Empty") || token.Is("Null"):
-          ++this._at;
-          return token.Is("Empty") ? new VbaEmpty(token.Line) : new VbaNull(token.Line);
-        case Kind.Name when token.Is("Nothing") || token.Is("New"):
-          throw new VbaUnsupportedException(token.Line, Canonical(token.Text));
-        case Kind.Name when token.Is("Error") || token.Is("Err") || !_reserved.Contains(token.Text):
-          ++this._at;
-          return new VbaName(token.Text, token.Suffix, token.Line);
-        case Kind.Symbol when token.Text == "(":
-          ++this._at;
-          var inner = this.Expression();
-          this.Symbol(")");
-          return new VbaParenthesized(inner, token.Line);
-        default:
-          throw this.Error($"expected an expression but found '{this.Describe()}'");
-      }
-    }
-
-    #endregion
-
+    return primary;
   }
 
 }

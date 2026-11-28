@@ -125,7 +125,7 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     object? _res;
     var _mark = this.Mark;
     { // [('.' | IDENT)] STRING
-      if (Optional(this._tmp_5())
+      if (this._tmp_5() is var _
         && this.Expect(GoTokenKind.String) is not null) {
         _res = Dummy;
         goto done;
@@ -265,7 +265,7 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     var _mark = this.Mark;
     { // IdentifierList [(Type? [('=' ExpressionList)])]
       if (this.IdentifierList_rule() is not null
-        && Optional(this._tmp_7())) {
+        && this._tmp_7() is var _) {
         _res = Dummy;
         goto done;
       }
@@ -359,7 +359,7 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     { // IDENT TypeParameters '='? Type
       if (this.Expect(GoTokenKind.Ident) is not null
         && this.TypeParameters_rule() is not null
-        && Optional(this.Expect(GoTokenKind.Assign))
+        && this.Expect(GoTokenKind.Assign) is var _
         && this.Type_rule() is not null) {
         _res = Dummy;
         goto done;
@@ -370,7 +370,7 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
 
     { // IDENT '='? Type
       if (this.Expect(GoTokenKind.Ident) is not null
-        && Optional(this.Expect(GoTokenKind.Assign))
+        && this.Expect(GoTokenKind.Assign) is var _
         && this.Type_rule() is not null) {
         _res = Dummy;
         goto done;
@@ -394,7 +394,7 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
       if (this.Expect(GoTokenKind.LBrack) is not null
         && this.TypeParamDecl_rule() is not null
         && this._loop0_10()! is var _
-        && Optional(this.Expect(GoTokenKind.Comma))
+        && this.Expect(GoTokenKind.Comma) is var _
         && this.Expect(GoTokenKind.RBrack) is not null) {
         _res = Dummy;
         goto done;
@@ -509,11 +509,11 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     var _mark = this.Mark;
     { // 'func' Parameters? IDENT TypeParameters? Signature Block?
       if (this.Expect(GoTokenKind.Func) is not null
-        && Optional(this.Parameters_rule())
+        && this.Parameters_rule() is var _
         && this.Expect(GoTokenKind.Ident) is not null
-        && Optional(this.TypeParameters_rule())
+        && this.TypeParameters_rule() is var _
         && this.Signature_rule() is not null
-        && Optional(this.Block_rule())) {
+        && this.Block_rule() is var _) {
         _res = Dummy;
         goto done;
       }
@@ -534,7 +534,7 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     var _mark = this.Mark;
     { // Parameters Result?
       if (this.Parameters_rule() is not null
-        && Optional(this.Result_rule())) {
+        && this.Result_rule() is var _) {
         _res = Dummy;
         goto done;
       }
@@ -584,7 +584,7 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     var _mark = this.Mark;
     { // '(' [(ParameterDecl ((',' ParameterDecl))* ','?)] ')'
       if (this.Expect(GoTokenKind.LParen) is not null
-        && Optional(this._tmp_13())
+        && this._tmp_13() is var _
         && this.Expect(GoTokenKind.RParen) is not null) {
         _res = Dummy;
         goto done;
@@ -606,7 +606,7 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     var _mark = this.Mark;
     { // IDENT '...'? Type
       if (this.Expect(GoTokenKind.Ident) is not null
-        && Optional(this.Expect(GoTokenKind.Ellipsis))
+        && this.Expect(GoTokenKind.Ellipsis) is var _
         && this.Type_rule() is not null) {
         _res = Dummy;
         goto done;
@@ -616,7 +616,7 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     }
 
     { // '...'? Type
-      if (Optional(this.Expect(GoTokenKind.Ellipsis))
+      if (this.Expect(GoTokenKind.Ellipsis) is var _
         && this.Type_rule() is not null) {
         _res = Dummy;
         goto done;
@@ -643,7 +643,7 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     var _mark = this.Mark;
     { // TypeName TypeArgs?
       if (this.TypeName_rule() is not null
-        && Optional(this.TypeArgs_rule())) {
+        && this.TypeArgs_rule() is var _) {
         _res = Dummy;
         goto done;
       }
@@ -685,7 +685,7 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     var _mark = this.Mark;
     { // IDENT [('.' IDENT)]
       if (this.Expect(GoTokenKind.Ident) is not null
-        && Optional(this._tmp_14())) {
+        && this._tmp_14() is var _) {
         _res = Dummy;
         goto done;
       }
@@ -708,7 +708,7 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
       if (this.Expect(GoTokenKind.LBrack) is not null
         && this.Type_rule() is not null
         && this._loop0_15()! is var _
-        && Optional(this.Expect(GoTokenKind.Comma))
+        && this.Expect(GoTokenKind.Comma) is var _
         && this.Expect(GoTokenKind.RBrack) is not null) {
         _res = Dummy;
         goto done;
@@ -911,7 +911,7 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     var _mark = this.Mark;
     { // (IdentifierList Type | '*'? TypeName TypeArgs?) STRING?
       if (this._tmp_19() is not null
-        && Optional(this.Expect(GoTokenKind.String))) {
+        && this.Expect(GoTokenKind.String) is var _) {
         _res = Dummy;
         goto done;
       }
@@ -1077,7 +1077,7 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     object? _res;
     var _mark = this.Mark;
     { // '~'? Type
-      if (Optional(this.Expect(GoTokenKind.Tilde))
+      if (this.Expect(GoTokenKind.Tilde) is var _
         && this.Type_rule() is not null) {
         _res = Dummy;
         goto done;
@@ -1379,7 +1379,7 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     { // IDENT ':' Statement?
       if (this.Expect(GoTokenKind.Ident) is not null
         && this.Expect(GoTokenKind.Colon) is not null
-        && Optional(this.Statement_rule())) {
+        && this.Statement_rule() is var _) {
         _res = Dummy;
         goto done;
       }
@@ -1442,7 +1442,7 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     var _mark = this.Mark;
     { // 'return' ExpressionList?
       if (this.Expect(GoTokenKind.Return) is not null
-        && Optional(this.ExpressionList_rule())) {
+        && this.ExpressionList_rule() is var _) {
         _res = Dummy;
         goto done;
       }
@@ -1463,7 +1463,7 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     var _mark = this.Mark;
     { // 'break' IDENT?
       if (this.Expect(GoTokenKind.Break) is not null
-        && Optional(this.Expect(GoTokenKind.Ident))) {
+        && this.Expect(GoTokenKind.Ident) is var _) {
         _res = Dummy;
         goto done;
       }
@@ -1484,7 +1484,7 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     var _mark = this.Mark;
     { // 'continue' IDENT?
       if (this.Expect(GoTokenKind.Continue) is not null
-        && Optional(this.Expect(GoTokenKind.Ident))) {
+        && this.Expect(GoTokenKind.Ident) is var _) {
         _res = Dummy;
         goto done;
       }
@@ -1551,7 +1551,7 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     var _mark = this.Mark;
     { // ExpressionList [(':=' ExpressionList | AssignOp ExpressionList | '=' ExpressionList | '++' | '--' | '<-' Expression)]
       if (this.ExpressionList_rule() is not null
-        && Optional(this._tmp_25())) {
+        && this._tmp_25() is var _) {
         _res = Dummy;
         goto done;
       }
@@ -1685,7 +1685,7 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
       if (this.Expect(GoTokenKind.If) is not null
         && this._hook_26() is not null
         && this.Block_rule() is not null
-        && Optional(this._tmp_27())) {
+        && this._tmp_27() is var _) {
         _res = Dummy;
         goto done;
       }
@@ -1760,9 +1760,9 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     object? _res;
     var _mark = this.Mark;
     { // SimpleStmt? ';' SimpleStmt?
-      if (Optional(this.SimpleStmt_rule())
+      if (this.SimpleStmt_rule() is var _
         && this.Expect(GoTokenKind.Semicolon) is not null
-        && Optional(this.SimpleStmt_rule())) {
+        && this.SimpleStmt_rule() is var _) {
         _res = Dummy;
         goto done;
       }
@@ -1771,15 +1771,10 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     }
 
     { // SimpleStmt?
-      if (Optional(this.SimpleStmt_rule())) {
-        _res = Dummy;
-        goto done;
-      }
-
-      this.Mark = _mark;
+      _ = this.SimpleStmt_rule();
+      _res = Dummy;
     }
 
-    _res = null;
   done:
     this.LeaveRule();
     return _res;
@@ -1859,7 +1854,7 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     var _mark = this.Mark;
     { // 'for' nolit(ForHeader)? Block
       if (this.Expect(GoTokenKind.For) is not null
-        && Optional(this._hook_33())
+        && this._hook_33() is var _
         && this.Block_rule() is not null) {
         _res = Dummy;
         goto done;
@@ -1889,11 +1884,11 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     }
 
     { // SimpleStmt? ';' Expression? ';' SimpleStmt?
-      if (Optional(this.SimpleStmt_rule())
+      if (this.SimpleStmt_rule() is var _
         && this.Expect(GoTokenKind.Semicolon) is not null
-        && Optional(this.Expression_rule())
+        && this.Expression_rule() is var _
         && this.Expect(GoTokenKind.Semicolon) is not null
-        && Optional(this.SimpleStmt_rule())) {
+        && this.SimpleStmt_rule() is var _) {
         _res = Dummy;
         goto done;
       }
@@ -1922,7 +1917,7 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     object? _res;
     var _mark = this.Mark;
     { // [(ExpressionList ('=' | ':='))] 'range' Expression
-      if (Optional(this._tmp_34())
+      if (this._tmp_34() is var _
         && this.Expect(GoTokenKind.Range) is not null
         && this.Expression_rule() is not null) {
         _res = Dummy;
@@ -2373,10 +2368,10 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     object? _res;
     var _mark = this.Mark;
     { // Expression? ':' Expression? [(':' Expression)]
-      if (Optional(this.Expression_rule())
+      if (this.Expression_rule() is var _
         && this.Expect(GoTokenKind.Colon) is not null
-        && Optional(this.Expression_rule())
-        && Optional(this._tmp_41())) {
+        && this.Expression_rule() is var _
+        && this._tmp_41() is var _) {
         _res = Dummy;
         goto done;
       }
@@ -2387,7 +2382,7 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     { // Expression ((',' Expression))* ','?
       if (this.Expression_rule() is not null
         && this._loop0_35()! is var _
-        && Optional(this.Expect(GoTokenKind.Comma))) {
+        && this.Expect(GoTokenKind.Comma) is var _) {
         _res = Dummy;
         goto done;
       }
@@ -2407,16 +2402,10 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     object? _res;
     var _mark = this.Mark;
     { // [(Expression ((',' Expression))* '...'? ','?)]
-      if (Optional(this._tmp_42())) {
-        _res = Dummy;
-        goto done;
-      }
-
-      this.Mark = _mark;
+      _ = this._tmp_42();
+      _res = Dummy;
     }
 
-    _res = null;
-  done:
     this.LeaveRule();
     return _res;
   }
@@ -2677,7 +2666,7 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     { // 'func' Signature Block?
       if (this.Expect(GoTokenKind.Func) is not null
         && this.Signature_rule() is not null
-        && Optional(this.Block_rule())) {
+        && this.Block_rule() is var _) {
         _res = Dummy;
         goto done;
       }
@@ -2698,7 +2687,7 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     var _mark = this.Mark;
     { // '{' lit(ElementList)? '}'
       if (this.Expect(GoTokenKind.LBrace) is not null
-        && Optional(this._hook_44())
+        && this._hook_44() is var _
         && this.Expect(GoTokenKind.RBrace) is not null) {
         _res = Dummy;
         goto done;
@@ -2721,7 +2710,7 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     { // Element ((',' Element))* ','?
       if (this.Element_rule() is not null
         && this._loop0_45()! is var _
-        && Optional(this.Expect(GoTokenKind.Comma))) {
+        && this.Expect(GoTokenKind.Comma) is var _) {
         _res = Dummy;
         goto done;
       }
@@ -2741,7 +2730,7 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     object? _res;
     var _mark = this.Mark;
     { // [(Key ':')] Value
-      if (Optional(this._tmp_46())
+      if (this._tmp_46() is var _
         && this.Value_rule() is not null) {
         _res = Dummy;
         goto done;
@@ -2821,9 +2810,6 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     var _children = new List<object>();
     while (this._tmp_47() is { } _v214) {
       _children.Add(_v214!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -2839,9 +2825,6 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     var _children = new List<object>();
     while (this._tmp_48() is { } _v215) {
       _children.Add(_v215!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -2976,17 +2959,11 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     object? _res;
     var _mark = this.Mark;
     { // Type? [('=' ExpressionList)]
-      if (Optional(this.Type_rule())
-        && Optional(this._tmp_51())) {
-        _res = Dummy;
-        goto done;
-      }
-
-      this.Mark = _mark;
+      _ = this.Type_rule();
+      _ = this._tmp_51();
+      _res = Dummy;
     }
 
-    _res = null;
-  done:
     this.LeaveRule();
     return _res;
   }
@@ -2998,9 +2975,6 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     var _children = new List<object>();
     while (this._tmp_52() is { } _v226) {
       _children.Add(_v226!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -3047,9 +3021,6 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     var _children = new List<object>();
     while (this._tmp_54() is { } _v229) {
       _children.Add(_v229!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -3096,7 +3067,7 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     var _mark = this.Mark;
     { // Type [('=' ExpressionList)]
       if (this.Type_rule() is not null
-        && Optional(this._tmp_51())) {
+        && this._tmp_51() is var _) {
         _res = Dummy;
         goto done;
       }
@@ -3128,7 +3099,7 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     { // ParameterDecl ((',' ParameterDecl))* ','?
       if (this.ParameterDecl_rule() is not null
         && this._loop0_56()! is var _
-        && Optional(this.Expect(GoTokenKind.Comma))) {
+        && this.Expect(GoTokenKind.Comma) is var _) {
         _res = Dummy;
         goto done;
       }
@@ -3170,9 +3141,6 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     var _children = new List<object>();
     while (this._tmp_57() is { } _v232) {
       _children.Add(_v232!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -3217,9 +3185,6 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     var _children = new List<object>();
     while (this.FieldItem_rule() is { } _v237) {
       _children.Add(_v237!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -3273,9 +3238,9 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     }
 
     { // '*'? TypeName TypeArgs?
-      if (Optional(this.Expect(GoTokenKind.Mul))
+      if (this.Expect(GoTokenKind.Mul) is var _
         && this.TypeName_rule() is not null
-        && Optional(this.TypeArgs_rule())) {
+        && this.TypeArgs_rule() is var _) {
         _res = Dummy;
         goto done;
       }
@@ -3296,9 +3261,6 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     var _children = new List<object>();
     while (this.InterfaceItem_rule() is { } _v240) {
       _children.Add(_v240!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -3314,9 +3276,6 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     var _children = new List<object>();
     while (this._tmp_58() is { } _v241) {
       _children.Add(_v241!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -3340,9 +3299,6 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     var _children = new List<object>();
     while (this.StatementItem_rule() is { } _v242) {
       _children.Add(_v242!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -3511,9 +3467,6 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     var _children = new List<object>();
     while (this.CaseClause_rule() is { } _v249) {
       _children.Add(_v249!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -3559,9 +3512,6 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     var _children = new List<object>();
     while (this.CommClause_rule() is { } _v252) {
       _children.Add(_v252!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -3636,9 +3586,6 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     var _children = new List<object>();
     while (this._tmp_61() is { } _v255) {
       _children.Add(_v255!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -3654,9 +3601,6 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     var _children = new List<object>();
     while (this._tmp_62() is { } _v256) {
       _children.Add(_v256!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -3672,9 +3616,6 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     var _children = new List<object>();
     while (this.Suffix_rule() is { } _v257) {
       _children.Add(_v257!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -3757,8 +3698,8 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     { // Expression ((',' Expression))* '...'? ','?
       if (this.Expression_rule() is not null
         && this._loop0_35()! is var _
-        && Optional(this.Expect(GoTokenKind.Ellipsis))
-        && Optional(this.Expect(GoTokenKind.Comma))) {
+        && this.Expect(GoTokenKind.Ellipsis) is var _
+        && this.Expect(GoTokenKind.Comma) is var _) {
         _res = Dummy;
         goto done;
       }
@@ -3795,9 +3736,6 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     var _children = new List<object>();
     while (this._tmp_63() is { } _v262) {
       _children.Add(_v262!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -3876,9 +3814,6 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     var _children = new List<object>();
     while (this.ImportItem_rule() is { } _v263) {
       _children.Add(_v263!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -3894,9 +3829,6 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     var _children = new List<object>();
     while (this.ConstItem_rule() is { } _v264) {
       _children.Add(_v264!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -3954,9 +3886,6 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     var _children = new List<object>();
     while (this.TypeItem_rule() is { } _v265) {
       _children.Add(_v265!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -3993,9 +3922,6 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     var _children = new List<object>();
     while (this.VarItem_rule() is { } _v266) {
       _children.Add(_v266!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -4011,9 +3937,6 @@ partial class GoSpikeParser : ParserBase<GoSpikeToken, GoTokenKind> {
     var _children = new List<object>();
     while (this._tmp_64() is { } _v267) {
       _children.Add(_v267!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
