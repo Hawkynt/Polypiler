@@ -12,6 +12,12 @@ public static partial class DeDynamicize {
 
     private Dictionary<string, string> _names = [];
 
+    /// <summary>The locals the rewrite adds, each holding a value of a union it reads twice: declared at the start of the body.</summary>
+    private readonly List<IrLocal> _temporaries = [];
+
+    /// <summary>The boxes the rewrite made of values of a union, each with the value it boxes, so that a box made a union again is that value.</summary>
+    private readonly Dictionary<IrExpr, IrExpr> _boxed = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>
     /// The function with the walk's findings applied: the typed locals and parameters, their assignments
     /// unboxed and their reads boxed, boxes cancelled, operations of exact operands expanded, payloads
@@ -21,11 +27,13 @@ public static partial class DeDynamicize {
     public IrFunction Rewrite(string name, Dictionary<string, string> names) {
       this._names = names;
       var body = (IrBlock)this.Rewritten(this.Function.Body, this._entry);
+      if (this._temporaries.Count > 0)
+        body = body with { Statements = [.. this._temporaries.Select(local => (IrStmt)new IrDeclare(local, null)), .. body.Statements] };
       return this.Function with {
         Name = name,
         ReturnType = this.ReturnType,
         Parameters = [.. this.Function.Parameters.Select(this.Local)],
-        Locals = [.. this.Function.Locals.Select(this.Local)],
+        Locals = [.. this.Function.Locals.Select(this.Local), .. this._temporaries],
         Body = body
       };
     }
@@ -37,7 +45,9 @@ public static partial class DeDynamicize {
       DynamicFact Declared(IrType type) => DynamicFact.Proven(Program.Exact(type));
       for (var index = 0; index < this.Function.Parameters.Count; ++index) {
         var parameter = this.Function.Parameters[index];
-        var fact = this.Retyped.TryGetValue(parameter, out var typed) ? DynamicFact.Proven(typed.Type) : parameter.Type.IsVariant ? this._domain.Unknown : Declared(parameter.Type);
+        var fact = this.Retyped.TryGetValue(parameter, out var typed) ? DynamicFact.Proven(typed.Type)
+          : this.Unioned.TryGetValue(parameter, out var union) ? DynamicFact.Proven(union.Type)
+          : parameter.Type.IsVariant ? this._domain.Unknown : Declared(parameter.Type);
         yield return new(name, parameter.Name, DynamicPlaceKind.Parameter, fact,
           fact.Type is DynamicVariant ? (this.Signature is null && this.Function.IsPublic ? "a parameter of a public function, which the host may call with any value" : "a parameter whose calls pass more than one type") : null);
       }
@@ -56,7 +66,7 @@ public static partial class DeDynamicize {
       }
 
       if (this.Function.ReturnType != IrType.Void) {
-        var result = !this.ReturnType.IsVariant ? Declared(this.ReturnType) : this.Signature is null ? this._domain.Unknown : this.Returned;
+        var result = this.ResultUnion is { } union ? DynamicFact.Proven(union) : !this.ReturnType.IsVariant ? Declared(this.ReturnType) : this.Signature is null ? this._domain.Unknown : this.Returned;
         yield return new(name, name, DynamicPlaceKind.Result, result.Type is DynamicVariant ? this._domain.Unknown : result,
           this.ReturnType.IsVariant ? (this.Signature is null ? "the result of a function the host or a dynamic call may call" : "returns more than one type") : null);
       }
@@ -94,6 +104,8 @@ public static partial class DeDynamicize {
             Local = typed.Local,
             Initializer = declare.Initializer is null || !this.Stores(declare.Initializer, state, typed.Type) ? null : this.Unboxed(declare.Initializer, state, typed.Type)
           };
+        case IrReturn { Value: { } value } result when this.ResultUnion is { } union:
+          return result with { Value = this.Member(value, state, union) ?? Zero(this.ReturnType) };
         case IrReturn { Value: { } value } result when !this.ReturnType.IsVariant && this.Function.ReturnType.IsVariant:
           return result with { Value = this.Unboxed(value, state, (DynamicExact)this.Returned.Type) };
         case IrIf conditional when this._reached.TryGetValue(conditional, out var reached) && reached != (true, true) && reached != (false, false)
@@ -128,26 +140,74 @@ public static partial class DeDynamicize {
       => state is null || this.Eval(value, state).Type.Plain == type;
 
     /// <summary>
-    /// A value of a local that is a closed union, from an expression of the dynamic type proven of one
-    /// of its members: that member made of the payload; <see langword="null"/> for a value of none of
-    /// them, which no read sees.
+    /// A value of a place that is a closed union - a local, a parameter of a clone, a result - from an
+    /// expression of the dynamic type proven of one of its members, or of a union of some of them: that
+    /// member made of the payload, or the member the tag names; <see langword="null"/> for a value of
+    /// none of them, which no read sees.
     /// </summary>
-    private IrUnionOf? Member(IrExpr value, DynamicState<IrLocal>? state, DynamicUnion union) {
-      if (state is null || this.Eval(value, state).Type.Plain is not DynamicExact member || !union.Members.Contains(member))
+    private IrExpr? Member(IrExpr value, DynamicState<IrLocal>? state, DynamicUnion union) {
+      if (state is null)
         return null;
       var type = union.ToIrType()!;
-      return new IrUnionOf(type, type.UnionType!.Members.ToList().IndexOf(member.Type), this.Unboxed(value, state, member));
+      switch (this.Eval(value, state).Type.Plain) {
+        case DynamicExact member when union.Members.Contains(member):
+          return new IrUnionOf(type, type.UnionType!.Members.ToList().IndexOf(member.Type), this.Unboxed(value, state, member));
+        case DynamicUnion held when Within(held, union):
+          return this.Unboxed(this.Rewritten(value, state), held, union);
+        default:
+          return null;
+      }
     }
 
-    /// <summary>A read of a local that is a closed union where a variant is expected: the box of the member it holds, chosen by its tag.</summary>
-    private static IrExpr Boxed(IrLocal local, DynamicUnion union) {
-      var type = local.Type.UnionType!;
+    /// <summary>
+    /// A value of the dynamic type proven of one of the members of a union, as a value of a union of
+    /// those members or more: the value the rewrite boxed itself, or the member the tag names, the
+    /// value evaluated once.
+    /// </summary>
+    private IrExpr Unboxed(IrExpr boxed, DynamicUnion held, DynamicUnion union) {
+      var type = union.ToIrType()!;
+      if (this._boxed.TryGetValue(boxed, out var source) && source.Type == type)
+        return source;
+      var members = type.UnionType!.Members.ToList();
+      var (first, again) = this.Once(boxed);
+      var exact = held.Members.OfType<DynamicExact>().ToList();
+      IrExpr Member(DynamicExact member) => new IrUnionOf(type, members.IndexOf(member.Type), new IrVariantValue(again, member.BoxTag!.Value) { IsTested = true });
+      var made = Member(exact[^1]);
+      for (var index = exact.Count - 2; index >= 0; --index)
+        made = new IrConditional(new IrBinary(IrBinaryOp.Equal, new IrVariantTagOf(index == 0 ? first : again), new IrConst(IrType.I32, (long)exact[index].BoxTag!.Value)), Member(exact[index]), made);
+      return made;
+    }
+
+    /// <summary>A value read more than once, evaluated once: a variable as it is, any other value assigned to a temporary first.</summary>
+    private (IrExpr First, IrExpr Again) Once(IrExpr value) {
+      if (value is IrLocalRef)
+        return (value, value);
+      var taken = this.Function.Parameters.Concat(this.Function.Locals).Concat(this._temporaries).Select(local => local.Name).ToHashSet(System.StringComparer.Ordinal);
+      var name = "union1";
+      for (var number = 2; taken.Contains(name); ++number)
+        name = "union" + number;
+      var temporary = new IrLocal(name, value.Type);
+      this._temporaries.Add(temporary);
+      return (new IrBind(temporary, value), new IrLocalRef(temporary));
+    }
+
+    /// <summary>A value of a union where a variant is expected: the box of the member it holds, chosen by its tag, the value evaluated once.</summary>
+    private IrExpr Boxed(IrExpr value, DynamicUnion union) {
+      var type = value.Type.UnionType!;
+      var (first, again) = this.Once(value);
       IrExpr Box(int index) => new IrVariantOf(union.Members.OfType<DynamicExact>().Single(member => member.Type == type.Members[index]).BoxTag!.Value,
-        new IrUnionValue(new IrLocalRef(local), index) { IsTested = true });
+        new IrUnionValue(again, index) { IsTested = true });
       var boxed = Box(type.Members.Count - 1);
       for (var index = type.Members.Count - 2; index >= 0; --index)
-        boxed = new IrConditional(new IrBinary(IrBinaryOp.Equal, new IrUnionTagOf(new IrLocalRef(local)), new IrConst(IrType.I32, index)), Box(index), boxed);
+        boxed = new IrConditional(new IrBinary(IrBinaryOp.Equal, new IrUnionTagOf(index == 0 ? first : again), new IrConst(IrType.I32, index)), Box(index), boxed);
+      this._boxed[boxed] = value;
       return boxed;
+    }
+
+    /// <summary>A value of a union no path reaches, which only a statement the walk never reached holds: its first member's zero.</summary>
+    private static IrUnionOf Zero(IrType union) {
+      var member = union.UnionType!.Members[0];
+      return new IrUnionOf(union, 0, member.IsString ? new IrStrConst("") : new IrConst(member, 0));
     }
 
     /// <summary>A value of a typed local, parameter or result from an expression of the dynamic type: the payload of its box, which the facts prove of the tag.</summary>
@@ -167,7 +227,8 @@ public static partial class DeDynamicize {
       if (state is not null && this._table.Classify(expression) is { } call && this.Expanded(expression, call, state) is { } expanded)
         return expanded;
 
-      if (expression is IrCall direct && this.Calls.TryGetValue(direct, out var site) && site.Target is not null)
+      if (expression is IrCall direct && this.Calls.TryGetValue(direct, out var site)
+          && (site.Target is not null || this._program.Walkers[Program.Key(site.Function, null)].ReturnType != direct.Type))
         return this.Cloned(direct, site, state);
 
       var operands = IrTree.Operands(expression);
@@ -176,7 +237,7 @@ public static partial class DeDynamicize {
         case IrLocalRef reference when this.Retyped.TryGetValue(reference.Local, out var typed):
           return new IrVariantOf(typed.Type.BoxTag!.Value, new IrLocalRef(typed.Local)) { Origins = reference.Origins };
         case IrLocalRef reference when this.Unioned.TryGetValue(reference.Local, out var union):
-          return Boxed(union.Local, union.Type);
+          return this.Boxed(new IrLocalRef(union.Local), union.Type);
         case IrVariantValue { Value: IrVariantOf { Value: { } payload } box } value when box.Tag == value.Tag:
           return payload;
         case IrVariantValue { IsTested: false } value when state is not null && expression is IrVariantValue original
@@ -219,21 +280,33 @@ public static partial class DeDynamicize {
         : (new IrVariantValue(rewritten, exact.BoxTag!.Value) { IsTested = true }, exact);
     }
 
-    /// <summary>A call sent to the clone its arguments chose: the typed arguments unboxed, a typed result boxed again where a variant is expected.</summary>
+    /// <summary>
+    /// A call sent to the clone its arguments chose, or to the function itself where its result was
+    /// narrowed: the typed arguments unboxed, an argument of a union made the union, a typed result
+    /// boxed again where a variant is expected.
+    /// </summary>
     private IrExpr Cloned(IrCall call, CallSite site, DynamicState<IrLocal>? state) {
       var arguments = new List<IrExpr>();
       for (var index = 0; index < call.Arguments.Count; ++index) {
+        var parameter = site.Target?.Parameters[index];
+        if (parameter is DynamicUnion union) {
+          arguments.Add(this.Member(call.Arguments[index], state, union) ?? Zero(union.ToIrType()!));
+          continue;
+        }
+
         var rewritten = this.Rewritten(call.Arguments[index], state);
-        if (site.Target!.Parameters[index] is not { } exact)
+        if (parameter is not DynamicExact exact)
           arguments.Add(rewritten);
         else
           arguments.Add(rewritten is IrVariantOf { Value: { } payload } box && box.Tag == exact.BoxTag ? payload : new IrVariantValue(rewritten, exact.BoxTag!.Value) { IsTested = true });
       }
 
       var key = Program.Key(site.Function, site.Target);
-      var result = this._program.Walkers[key].ReturnType;
-      var target = new IrCall(this._names[key], result, arguments) { Origins = call.Origins };
-      return result == call.Type ? target : new IrVariantOf(((DynamicExact)this._program.Walkers[key].Returned.Type).BoxTag!.Value, target);
+      var walker = this._program.Walkers[key];
+      var target = new IrCall(site.Target is null ? site.Function : this._names[key], walker.ReturnType, arguments) { Origins = call.Origins };
+      return walker.ReturnType == call.Type ? target
+        : walker.ResultUnion is { } result ? this.Boxed(target, result)
+        : new IrVariantOf(((DynamicExact)walker.Returned.Type).BoxTag!.Value, target);
     }
 
     #endregion

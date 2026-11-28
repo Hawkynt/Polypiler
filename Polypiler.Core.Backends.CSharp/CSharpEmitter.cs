@@ -199,6 +199,7 @@ public static partial class CSharpEmitter {
     problems.AddRange(PointerProblems(module, profile, table));
     problems.AddRange(AsyncProblems(module, profile, table));
     problems.AddRange(BigIntProblems(module, profile, table));
+    problems.AddRange(UnionProblems(module).Select(Unknown));
     return problems.Distinct().ToList();
   }
 
@@ -394,6 +395,13 @@ public static partial class CSharpEmitter {
       return;
     }
 
+    if (scalar.UnionType is { } union) {
+      foreach (var member in union.Members)
+        Known(member, unknown);
+
+      return;
+    }
+
     if (!_types.ContainsKey(scalar.Kind) && !scalar.IsStruct && !scalar.IsObject)
       unknown.Add(type.ToString());
   }
@@ -494,6 +502,7 @@ public static partial class CSharpEmitter {
     IrAwait or IrAsync => IrTree.Operands(expression),
     IrForeignCall or IrLastError => IrTree.Operands(expression),
     IrVariantOf or IrVariantTagOf or IrVariantValue => IrTree.Operands(expression),
+    IrUnionOf or IrUnionTagOf or IrUnionValue => IrTree.Operands(expression),
     _ => null
   };
 
@@ -814,7 +823,8 @@ public static partial class CSharpEmitter {
       if (this._module.Initializer is { } initializer)
         members.Add(new CsConstructor(["static"], this._class, [], new CsBlock([new CsExpressionStatement(new CsInvocation(new CsName(this._members[initializer]), []))])));
 
-      // The delegate types are known once everything that names one is written.
+      // The structs of the unions and the delegate types are known once everything that names one is written.
+      var unions = this.Unions();
       members.InsertRange(0, this.Delegates());
 
       // The classes of the module reach its constants, globals, functions and helpers, which are then no private members of the static class.
@@ -823,6 +833,7 @@ public static partial class CSharpEmitter {
 
       var types = this.Enums();
       types.AddRange(this.Structs().Select(this.Laid));
+      types.AddRange(unions);
       types.AddRange(classes);
       types.Add(new CsTypeDeclaration(this.ClassModifiers, "class", this._class, null, [], [.. members.Select(member => member with { Leading = CsTrivia.Blank })]));
       List<string> header = [
@@ -911,6 +922,7 @@ public static partial class CSharpEmitter {
         : type.IsLazySequence ? this.SequenceTypeName(type)
         : type.IsPointer ? this.TypeName(type.Element!) + "*"
         : type.IsAsync ? this.AsyncTypeName(type)
+        : type.UnionType is { } union ? this.UnionName(union)
         : type.Element is null ? _types[type.Kind] : this.TypeName(type.Element) + "[]";
 
     /// <summary>The statements of a block, which is a block to C# as well: a declaration space of its own.</summary>
@@ -1299,6 +1311,8 @@ public static partial class CSharpEmitter {
           return this.ThrowExpression(thrown);
         case IrVariantOf or IrVariantTagOf or IrVariantValue:
           return this.Variant(expression);
+        case IrUnionOf or IrUnionTagOf or IrUnionValue:
+          return this.Union(expression);
         case IrLambda or IrFunctionRef or IrBoundMethod or IrInvoke or IrConditional { Type.IsFunction: true } or IrReferenceEquals { Left.Type.IsFunction: true }:
           return this.FunctionNode(expression);
         case IrNew or IrNull or IrMethodCall or IrReferenceEquals or IrFieldLoad { Target.Type.IsObject: true } or IrStructEquals { Left.Type.IsObject: true }:

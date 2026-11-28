@@ -171,12 +171,25 @@ Where this record is silent, the implementation of epic #1579 decided:
   dynamic, analyses it and lowers it again with that typing, so that every typed operation is its own
   lowering of the type and the output equals that of its former inference byte for byte; the
   rewriting pass (`DeDynamicize.Run`) stays for the frontends that leave the typing to the pipeline.
-- **Closed unions of locals** (#1589) are made by the rewrite where `DeDynamicizeOptions.Unions` is on:
-  a local every read of which sees two to four exact types that are distinct types of the IR, and
-  every value assigned it one of them, is their `union<…>`; an assignment makes the member, a read
-  where a variant is expected boxes the member the tag names. A Visual Basic `Double` and `Date` are
-  both `f64` and so no union. The option is off by default and in the command line while no backend
-  writes unions (#1596, #1598 to #1604); parameters and results of clones stay exact or variant.
+- **Closed unions** (#1589) are made by the rewrite where `DeDynamicizeOptions.Unions` is on: a local
+  every read of which sees two to four exact types that are distinct types of the IR, and every value
+  assigned it one of them or a union of some of them, is their `union<…>`; so is a parameter of a clone
+  whose calls pass such a union (the clone named `H_IntegerOrString`), and the result of a clone or of
+  a function only the module calls directly, which is then also narrowed to one exact type where it is
+  proven of one. A function the host reaches - public, a method or accessor, referenced, called from a
+  global's or the module's initializer - keeps its result. An assignment makes the member, a value of a
+  few of the members is made the union by its tag through a temporary declared at the start of the
+  body, a read where a variant is expected boxes the member the tag names. A Visual Basic `Double` and
+  `Date` are both `f64` and so no union. The option is off by default, for a frontend that writes the
+  typing itself (`DeDynamicize.Typing`); the command line turns it on per backend, for those that write
+  unions: C# (#1596), JavaScript (#1598) and Python (#1599).
+- **The backends' unions.** C# writes a struct per union beside the class (`Int32OrString`: a `byte`
+  `Tag`, a field per member, factories `Of<i>`, checked accessors `As<i>`, the equality operators
+  where the module compares the union), `readonly` from C# 7.2, so every profile has the same form.
+  JavaScript and Python write a member's own value where `typeof` or `type()` tells every member
+  apart, one struct or object allowed as what is none of the others, and otherwise the pair or tuple
+  of the dynamic type; an optional member always makes the pair. `==` of a union with a struct member
+  is refused by all three rather than compared by identity.
 - **Refinement** follows tests of the tag of a local, through conversions, `And`, `Or`, `Not` and a
   switch on the tag; a test of a copy of the tag (Visual Basic's `Select Case VarType(v)`) is not
   followed yet.

@@ -19,8 +19,10 @@ public sealed record DeDynamicizeOptions {
   public int MostClones { get; init; } = 4;
 
   /// <summary>
-  /// Whether a local proven to hold one of two to four exact types becomes a closed union of them
-  /// (#1589, ADR 0300 level 5) instead of staying a variant: for a target that writes unions.
+  /// Whether a place proven to hold one of two to four exact types becomes a closed union of them
+  /// (#1589, ADR 0300 level 5) instead of staying a variant: for a target that writes unions. A
+  /// local, a parameter of a clone and the result of a clone or of a function the host cannot call
+  /// become unions; such a result is also narrowed to the one exact type it is proven of.
   /// </summary>
   public bool Unions { get; init; }
 
@@ -147,8 +149,12 @@ public static partial class DeDynamicize {
     return program.Typing();
   }
 
-  /// <summary>A signature a clone is made for: the IR type and tag of every parameter it types, <see langword="null"/> for one it leaves as it is.</summary>
-  private sealed record Signature(IReadOnlyList<DynamicExact?> Parameters) {
+  /// <summary>
+  /// A signature a clone is made for: the element of every parameter it types - an exact type with a
+  /// tag, or with <see cref="DeDynamicizeOptions.Unions"/> a closed union of them - and
+  /// <see langword="null"/> for one it leaves as it is.
+  /// </summary>
+  private sealed record Signature(IReadOnlyList<DynamicType?> Parameters) {
 
     public string Key => string.Join(",", this.Parameters.Select(parameter => parameter?.ToString() ?? "-"));
 
@@ -184,9 +190,24 @@ public static partial class DeDynamicize {
     /// <summary>Whether the rounds reached a fixed point within the budget; otherwise no clone is made and every result is dynamic.</summary>
     public bool Converged { get; private set; } = true;
 
-    /// <summary>The functions reached other than by a direct call, which keep their signatures and are never replaced by a clone.</summary>
+    /// <summary>
+    /// The functions reached other than by a direct call of a function's body - a reference to one, a
+    /// method or an accessor, a call in the initializer of a global, the initializer of the module -
+    /// which keep their signatures and are never replaced by a clone.
+    /// </summary>
     public HashSet<string> Indirect { get; } = [.. module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).OfType<IrFunctionRef>().Select(reference => reference.Function)
-      .Concat(module.Types.OfType<IrClassType>().SelectMany(type => type.Methods.Select(method => method.Function)))];
+      .Concat(module.Types.OfType<IrClassType>().SelectMany(type => type.Methods.Select(method => method.Function)
+        .Concat(type.Properties.SelectMany(property => new[] { property.Getter?.Function, property.Setter?.Function }).OfType<string>())))
+      .Concat(module.Globals.Select(global => global.Initializer).OfType<IrExpr>().SelectMany(IrTree.Nodes).OfType<IrCall>().Select(call => call.Function))
+      .Concat(module.Initializer is { } initializer ? [initializer] : [])];
+
+    /// <summary>
+    /// Whether the result of a function or clone may be narrowed to what it is proven to return: a
+    /// clone's always, and with <see cref="DeDynamicizeOptions.Unions"/> that of a function only the
+    /// module calls directly, which the host cannot reach.
+    /// </summary>
+    public bool Narrows(IrFunction function, Signature? signature)
+      => signature is not null || (this.Options.Unions && !function.IsPublic && !this.Indirect.Contains(function.Name));
 
     /// <summary>Whether the functions a call goes to may be specialised: a function of the module, no helper of the language, with a variant parameter that its body never writes.</summary>
     public bool Specialisable(IrFunction function) => !this.Semantics.IsHelper(function.Name) && !this.Indirect.Contains(function.Name)
@@ -243,7 +264,7 @@ public static partial class DeDynamicize {
       if (!this.Functions.TryGetValue(name, out var function) || this.Semantics.IsHelper(name))
         return (this.Domain.Unknown, null);
 
-      if (this.Converged && this.Specialisable(function) && SignatureOf(function, arguments) is { } signature) {
+      if (this.Converged && this.Specialisable(function) && SignatureOf(function, arguments, this.Options.Unions) is { } signature) {
         var clones = this.Clones.TryGetValue(name, out var list) ? list : register ? this.Clones[name] = [] : [];
         if (clones.Contains(signature) || (register && clones.Count < this.Options.MostClones)) {
           if (!clones.Contains(signature))
@@ -255,20 +276,29 @@ public static partial class DeDynamicize {
       return (function.ReturnType.IsVariant ? this.Results.GetValueOrDefault(Key(name, null), this.Domain.Unreachable) : DynamicFact.Proven(Exact(function.ReturnType)), null);
     }
 
-    /// <summary>The signature of a call whose every specialisable argument is proven of an exact type with a tag; <see langword="null"/> otherwise.</summary>
-    private static Signature? SignatureOf(IrFunction function, IReadOnlyList<DynamicFact> arguments) {
+    /// <summary>
+    /// The signature of a call whose every specialisable argument is proven of an exact type with a
+    /// tag, or where unions are made of a closed union of such types; <see langword="null"/> otherwise.
+    /// </summary>
+    private static Signature? SignatureOf(IrFunction function, IReadOnlyList<DynamicFact> arguments, bool unions) {
       var specialisable = SpecialisableParameters(function);
-      var types = new DynamicExact?[function.Parameters.Count];
+      var types = new DynamicType?[function.Parameters.Count];
       for (var index = 0; index < types.Length; ++index) {
         if (!specialisable[index])
           continue;
-        if (arguments[index] is not { IsStatic: true, Type.Plain: DynamicExact { BoxTag: not null } exact })
+        if (arguments[index] is { IsStatic: true, Type.Plain: DynamicExact { BoxTag: not null } exact })
+          types[index] = exact;
+        else if (unions && arguments[index] is { IsStatic: true, Type.Plain: DynamicUnion union } && IsUnionOfTags(union))
+          types[index] = union;
+        else
           return null;
-        types[index] = exact;
       }
 
       return new(types);
     }
+
+    /// <summary>Whether a union of elements is one the IR can type: two to four exact types with tags, each a distinct type of the IR.</summary>
+    public static bool IsUnionOfTags(DynamicUnion union) => union.ToIrType() is not null && union.Members.All(member => member is DynamicExact { BoxTag: not null });
 
     /// <summary>The names of the clones: <c>Name_i32_str</c>, with a number where the name is taken; a private function called through one clone alone keeps its own name.</summary>
     public Dictionary<string, string> Names() {
@@ -281,7 +311,7 @@ public static partial class DeDynamicize {
         }
 
         foreach (var clone in clones) {
-          var stem = function + "_" + string.Join("_", clone.Parameters.OfType<DynamicExact>().Select(this.Semantics.Name));
+          var stem = function + "_" + string.Join("_", clone.Parameters.OfType<DynamicType>().Select(this.Name));
           var name = stem;
           for (var suffix = 2; !taken.Add(name); ++suffix)
             name = stem + "_" + suffix;
@@ -291,6 +321,10 @@ public static partial class DeDynamicize {
 
       return names;
     }
+
+    /// <summary>The name of a parameter's element in the name of a clone: the table's name of an exact type, those of a union's members joined by <c>Or</c>.</summary>
+    private string Name(DynamicType element)
+      => element is DynamicUnion union ? string.Join("Or", union.Members.OfType<DynamicExact>().Select(this.Semantics.Name)) : this.Semantics.Name((DynamicExact)element);
 
     private HashSet<string>? _roots;
 

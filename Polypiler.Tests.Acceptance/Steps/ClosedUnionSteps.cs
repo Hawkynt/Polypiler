@@ -1,6 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using Polypiler.Core;
+using Polypiler.Core.Backends.CSharp;
+using Polypiler.Core.Backends.JavaScript;
+using Polypiler.Core.Backends.Python;
 using Polypiler.Core.IR;
 using Polypiler.Tests.Acceptance.Support;
 using Reqnroll;
@@ -16,6 +21,36 @@ public sealed class ClosedUnionSteps {
   private object? _tag;
   private object? _payload;
   private IrTrapException? _trap;
+  private string? _emitted;
+  private IReadOnlyList<Diagnostic> _problems = [];
+
+  [When("^the union module is emitted for (csharp|javascript|python)$")]
+  public void Emitted(string backend) => this._emitted = backend switch {
+    "csharp" => CSharpEmitter.Emit(this._module!, CSharpProfile.Default).Single().Content,
+    "javascript" => JavaScriptEmitter.Emit(this._module!, JavaScriptProfile.Default).Single().Content,
+    _ => PythonEmitter.Emit(this._module!, PythonProfile.Default).Single().Content
+  };
+
+  [Then("^the emitted union code contains " + StepText.Quoted + "$")]
+  public void Contains(string form) => Assert.That(this._emitted, Does.Contain(form));
+
+  [Given("^a comparison of two unions with a struct member$")]
+  public void Comparison() {
+    var point = new IrStructType("Point", [new IrField("X", IrType.I32, false)]);
+    var union = IrType.Union(IrType.Struct(point), IrType.I32);
+    var (a, b) = (new IrLocal("a", union), new IrLocal("b", union));
+    this._module = new("Unions", [new IrFunction("F", true, IrType.Bool, [a, b], [], new IrBlock([new IrReturn(new IrBinary(IrBinaryOp.Equal, new IrLocalRef(a), new IrLocalRef(b)))]))]) { Types = [point] };
+  }
+
+  [When("^the union module is checked for (csharp|javascript|python)$")]
+  public void Checked(string backend) => this._problems = backend switch {
+    "csharp" => CSharpEmitter.Check(this._module!, CSharpProfile.Default),
+    "javascript" => JavaScriptEmitter.Check(this._module!, JavaScriptProfile.Default),
+    _ => PythonEmitter.Check(this._module!, PythonProfile.Default)
+  };
+
+  [Then("^the backend refuses " + StepText.Quoted + "$")]
+  public void Refuses(string what) => Assert.That(this._problems.Select(problem => problem.Message), Has.Some.Contains(what));
 
   private static IrModule Function(IrType returns, IrExpr body, params IrLocal[] parameters)
     => new("Unions", [new IrFunction("F", true, returns, parameters, [], new IrBlock([new IrReturn(body)]))]);

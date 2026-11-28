@@ -108,6 +108,12 @@ A value of the dynamic type `variant` ([variants](../reference/variants.md)) is 
 `i16` from an `f64`: the tag is `v[0]`, a payload the frontend tested `v[1]`, one it did not
 `$variant(v, tag)`, which throws the `InvalidCastError`; a date is `[7, days]`, an array of the type
 an `Array` of pairs whose new elements are `[0]`. A payload of 64 bits, a currency too, is refused.
+A closed tagged union ([unions](../reference/unions.md), #1598) is the member's own value where
+`typeof` tells every member apart (`number`, `bigint`, `string`, `boolean`, and one struct, object or
+64-bit pair of halves as `object`): its tag `$unionTag(u, kinds)`, an untested payload
+`$union(u, kinds, i)`, `==` `===`. Otherwise - two numbers, an optional member - it is the pair of the
+dynamic type, `[tag, payload]`, its payload checked by `$variant`, `==` `$unionEq`. `==` of a union
+with a struct member, or with a 64-bit integer written as its halves, is refused.
 `FormatVisualBasic`, Visual Basic's text of a number, is the helper `$fmtVb` over the exact digits of
 `$exact`.
 

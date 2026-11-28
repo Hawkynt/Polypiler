@@ -76,6 +76,7 @@ use supported syntax or helpers; they do not receive calls to APIs their framewo
 | Collections and sequences | BCL containers or helpers preserving the IR contract; iterators or lowered sequence operations |
 | Views and pointers | Profile-specific native forms or bounded emulation |
 | Arbitrary-precision integers | `System.Numerics.BigInteger` where the profile admits it |
+| A closed tagged union `union<…>` ([unions](../reference/unions.md), #1596) | a struct beside the class named after its members (`Int32OrString`): a `byte` field `Tag`, a field `Value<i>` per member, a private constructor, a factory `Of<i>(v)` and an accessor `As<i>()` per member that throws `InvalidCastException` on another member; the tag `(int)u.Tag`, a tested payload `u.Value<i>`; `operator ==`, `!=`, `Equals(object)` and `GetHashCode()` (the tag) where the module compares the union, an object member by identity; `readonly struct` from C# 7.2, a plain struct before; every profile. `==` of a union with a struct member is refused (`PLY1052`) |
 | The dynamic type `variant` ([variants](../reference/variants.md)) | `object`: `null` for `Empty`, `System.DBNull.Value` for `Null`, a currency the `decimal` of its amount, a date the nested `VariantDate` of its days, the payload boxed as its own type; arrays `object[]`; the tag by `VariantTag`, the type of the box; a payload by the unboxing cast, through `VariantPayload` where the frontend has not tested the tag; every profile |
 
 The detailed per-family forms are in [records](../reference/records.md),
