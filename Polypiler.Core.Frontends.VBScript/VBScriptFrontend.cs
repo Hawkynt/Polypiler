@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using Polypiler.Core.Frontends.VBScript.Lowering;
 using Polypiler.Core.Frontends.VBScript.Parsing;
 using Polypiler.Core.IR;
@@ -27,7 +28,8 @@ public sealed record VBScriptImportResult(IrModule? Module, IReadOnlyList<Diagno
 
 /// <summary>
 /// Imports VBScript 5.8 source code into Polypiler's structured, statically typed PolyIR using a
-/// pure C# lexer, recursive-descent parser, and type-inferring lowerer.
+/// pure C# lexer, a parser generated from <c>vbscript.pgram</c> (an overlay of the classic Visual Basic
+/// grammar), and a type-inferring lowerer.
 /// </summary>
 public static class VBScriptFrontend {
 
@@ -105,7 +107,7 @@ public static class VBScriptFrontend {
     if (diagnostics.Count > 0)
       return new(null, diagnostics);
 
-    var program = VBScriptParser.Parse(fileName, tokens, diagnostics);
+    var program = Parse(fileName, tokens, diagnostics);
     if (diagnostics.Count > 0)
       return new(null, diagnostics);
 
@@ -119,6 +121,18 @@ public static class VBScriptFrontend {
       return new(null, verifyErrors);
 
     return new(module, []);
+  }
+
+  /// <summary>The stack of the thread a parse runs on: the generated parser passes several rules for each level of nesting it follows.</summary>
+  private const int ParseStackSize = 64 * 1024 * 1024;
+
+  private static VbsProgram Parse(string fileName, IReadOnlyList<VBScriptToken> tokens, List<Diagnostic> diagnostics) {
+    // The parser reports every error as a diagnostic and throws none.
+    VbsProgram? program = null;
+    var thread = new Thread(() => program = VBScriptParser.Parse(fileName, tokens, diagnostics), ParseStackSize);
+    thread.Start();
+    thread.Join();
+    return program!;
   }
 
 }
