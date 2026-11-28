@@ -47,13 +47,17 @@ public sealed class PythonCapabilities {
   /// <summary>The <c>struct</c> module, which packs a float into its bits and back.</summary>
   public const string Struct = "struct";
 
+  /// <summary>A dataclass with <c>__slots__</c>, <c>@dataclass(slots=True)</c> (Python 3.10), which the record of a shape is.</summary>
+  public const string SlotsDataclass = "@dataclass(slots=True)";
+
   /// <summary>The table of the language as the documentation of each version states it.</summary>
   public static PythonCapabilities Standard { get; } = new([
     new(AssignmentExpression, 8),
     new(Struct, 8),
     new(BuiltinGenerics, 9, "typing.List[int]"),
     new(Match, 10, "if/elif chain"),
-    new(BitCount, 10, "the library's PopCount helper")
+    new(BitCount, 10, "the library's PopCount helper"),
+    new(SlotsDataclass, 10, "a class with __slots__ and an __init__")
   ]);
 
   /// <summary>The entries, in the order given.</summary>

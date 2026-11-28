@@ -171,3 +171,38 @@ function is called from outside: a struct parameter it writes through is copied 
 other read of a struct parameter as a value is copied, so a caller's object is never changed or
 handed back. The analysis does not follow paths: a later read keeps a variable live even where an
 assignment in between replaces it, which costs a copy and never a wrong result.
+
+## Records of structural shapes (#1588)
+
+A map of a dynamic source built with constant keys and used only through them is a record in all but
+name ([ADR 0300](../adr/0300-static-types-first.md) decision 5); the de-dynamicization makes it one
+(`Polypiler.Core.Optimize.Specialize.ShapeRecords`, run after the typing of the variants and followed
+by another typing of the fields it reads).
+
+- **What is a shape.** A local of the dynamic type - or of the map type the typing gave it - whose
+  every value is a map of the variant tag `Map` made at an allocation site, or a copy of another such
+  local. An allocation site is a new map followed at once by puts of constant string keys, as a
+  frontend lowers `{x: 1, y: 2}`, `{x => 1, y => 2}` or `{"x": 1, "y": 2}`. The locals a copy connects
+  reach one place and are one shape.
+- **Its record.** A class of the module with `IrClassType.IsShape`, sealed, a field per key in the
+  order the first site puts them, each of the payload type of the one tag every value put in it has.
+  It is a reference type, as the maps of JavaScript, Perl and Python are: a copy shares the object.
+  Two shapes of the same fields and types are one class. A record is named after its first place,
+  `<Function><Variable>Shape` (`FPShape`), the next free name where it is taken.
+- **The rewrite.** A site is the record's new object and a field store per key; a put of a known key
+  a field store; a get the field, boxed with its tag again where a variant is expected; a copy a copy
+  of the reference.
+- **Disqualifiers** (`ShapeDisqualifier`, the reason `ShapeResult.Refusals` names): a computed key; a
+  key removed or put that the sites did not build; an operation that sees the keys (a count, a
+  `containsKey`, an enumeration); an escape into a call, a result, a field, an element, a closure, a tag
+  test or any other use; two places built with different keys; a field assigned values of two tags,
+  or a missing value. A disqualified map stays the map it was. A field the program reads where two
+  kinds of a number would join to a wider one (a JavaScript `1` and `1.5`) is refused as two tags
+  until the frontends hand the framework their semantics tables.
+- **The module format** writes a shape's class as the declaration kind `Shape`, after the older ones.
+
+| Backend | A record of a shape |
+| --- | --- |
+| C# (#1596) | a `public sealed class` with a public field per key, made by `new FPShape()` |
+| JavaScript (#1598) | a plain object of every key at its default, made by a factory `function FPShape() { return { x: 0, y: 0 }; }`, at every level |
+| Python (#1599) | `@dataclass(slots=True, eq=False)` from Python 3.10, a class with `__slots__` and an `__init__` before; both compare by identity, as the dict does |

@@ -74,7 +74,10 @@ public static partial class IrModuleFormat {
 
   /// <summary>The kinds of declaration, as the byte after the name of a declaration says.</summary>
   private enum Declared : byte {
-    Struct, Enum, Class, Interface
+    Struct, Enum, Class, Interface,
+
+    /// <summary>A class that is the record of a structural shape (<see cref="IrClassType.IsShape"/>), read as a class otherwise; after the older kinds, so that every older module reads as before.</summary>
+    Shape
   }
 
   /// <summary>How a constructor is named: the constructor of <c>new T()</c>, one of a class of the library, or one of the module.</summary>
@@ -354,7 +357,7 @@ public static partial class IrModuleFormat {
 
           break;
         case IrClassType type:
-          writer.Write((byte)Declared.Class);
+          writer.Write((byte)(type.IsShape ? Declared.Shape : Declared.Class));
           writer.Write(type.IsSealed);
           writer.Write(type.IsAbstract);
           writer.Write(type.IsRecord);
@@ -1266,7 +1269,9 @@ public static partial class IrModuleFormat {
 
     private IrTypeDeclaration Header(List<IrTypeDeclaration> defined, List<IrClassType> hierarchies, List<IrClassType> classes, List<IrInterfaceType> interfaces) {
       var declared = reader.ReadString();
-      switch (reader.ReadByte()) {
+      var kind = reader.ReadByte();
+      var isShape = kind == (byte)Declared.Shape;
+      switch (kind) {
         case (byte)Declared.Struct:
           bool equatable = reader.ReadBoolean(), isDefinedStruct = reader.ReadBoolean();
           var structure = new IrStructType(declared) { IsEquatable = equatable, Layout = this.Layout() };
@@ -1279,14 +1284,14 @@ public static partial class IrModuleFormat {
           var flags = reader.ReadBoolean();
           var visible = reader.ReadBoolean();
           return new IrEnumType(declared, underlying, this.List(() => new IrEnumMember(reader.ReadString(), reader.ReadInt64())), flags) { IsPublic = visible };
-        case (byte)Declared.Class:
+        case (byte)Declared.Class or (byte)Declared.Shape:
           bool isSealed = reader.ReadBoolean(), isAbstract = reader.ReadBoolean(), isRecord = reader.ReadBoolean();
           var visibility = this.Enum<IrVisibility>();
           bool isDefined = reader.ReadBoolean(), hasHierarchy = reader.ReadBoolean(), hasMembers = reader.ReadBoolean();
           List<IrType> arguments = [];
           List<IrGenericConstraint> constraints = [];
           var origin = reader.ReadBoolean() ? new IrGenericOrigin(reader.ReadString(), this.Strings(), arguments, constraints) { ClassTemplate = this.ClassTemplate() } : null;
-          var type = new IrClassType(declared) { IsSealed = isSealed, IsAbstract = isAbstract, IsRecord = isRecord, Visibility = visibility, Origin = origin };
+          var type = new IrClassType(declared) { IsSealed = isSealed, IsAbstract = isAbstract, IsRecord = isRecord, IsShape = isShape, Visibility = visibility, Origin = origin };
           if (isDefined)
             defined.Add(type);
 

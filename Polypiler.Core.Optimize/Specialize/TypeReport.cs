@@ -91,6 +91,7 @@ public static class TypeReport {
     return type.IsVariant ? TypeLevel.Variant
       : type.IsUnion ? TypeLevel.Union
       : type.IsOptional ? TypeLevel.Optional
+      : type.ClassType is { IsShape: true } ? TypeLevel.Shape
       : type.Declaration is not null ? TypeLevel.Nominal
       : TypeLevel.Exact;
   }
