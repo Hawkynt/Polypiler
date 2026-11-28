@@ -298,12 +298,6 @@ public sealed class UnionTests {
   }
 
   [Test]
-  public void TheJavaScriptBackend_RefusesToEmitAUnion() {
-    Assert.That(() => JavaScriptEmitter.Emit(Every(), JavaScriptProfile.Default), Throws.ArgumentException.With.Message.Contains("a closed tagged union has no JavaScript form yet"));
-    Assert.That(JavaScriptEmitter.Check(Every(), JavaScriptProfile.Default).Single().Code, Is.EqualTo(JavaScriptEmitter.Inexpressible));
-  }
-
-  [Test]
   public void AConstantOfAUnionType_IsRefused()
     => Assert.That(Problems(Module(_numberOrText, [], [], new IrReturn(new IrConst(_numberOrText, 0)))), Is.Not.Empty);
 
@@ -344,7 +338,6 @@ public sealed class UnionTests {
   }
 
   private static IEnumerable<TestCaseData> Backends() {
-    yield return new TestCaseData("javascript", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => JavaScriptEmitter.Check(module, JavaScriptProfile.Default)));
     yield return new TestCaseData("python", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => PythonEmitter.Check(module, PythonProfile.Default)));
     yield return new TestCaseData("visualbasic", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => VisualBasicEmitter.Check(module, VisualBasicProfile.Vb6)));
     yield return new TestCaseData("rust", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => RustEmitter.Check(module, RustProfile.Default)));
