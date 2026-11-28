@@ -237,6 +237,7 @@ public static partial class CSharpEmitter {
       CSharpCollectionClasses.AssertionExceptionName => CSharpCollectionClasses.AssertionException,
       CSharpCollectionClasses.UninitializedName => CSharpCollectionClasses.Uninitialized,
       CSharpCollectionClasses.VariantDateName => CSharpCollectionClasses.VariantDate,
+      CSharpCollectionClasses.VariantBoxName => CSharpCollectionClasses.VariantBox,
       _ => CSharpCollectionClasses.SingleKeys
     })) with { Leading = CsTrivia.Blank });
 
