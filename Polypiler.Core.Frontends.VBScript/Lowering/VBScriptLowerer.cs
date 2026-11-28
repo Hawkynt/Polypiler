@@ -1077,7 +1077,7 @@ internal sealed partial class VBScriptLowerer {
   private void AddDiagnostic(DiagnosticDescriptor descriptor, int line, int column, params object[] args)
     => this._diagnostics.Add(Diagnostic.Create(descriptor, new(this._file, line, column, line, column), args));
 
-  private static string DeriveModuleName(string file) {
+  internal static string DeriveModuleName(string file) {
     var baseName = Path.GetFileNameWithoutExtension(file);
     if (string.IsNullOrWhiteSpace(baseName))
       return "VBScriptModule";

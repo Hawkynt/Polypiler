@@ -20,7 +20,7 @@
 #   - The hook class marks a class body: Class cannot nest there, and its Dim declares a private field.
 # Regenerate VBScriptParser.g.cs with: polypiler-tooling grammar generate <this file>
 
-@extends "../../Polypiler.Core.Frontends.VisualBasic/Parsing/vba.pgram"
+@extends "../../Polypiler.Core.Languages.VisualBasic/Parsing/vba.pgram"
 @class VBScriptParser
 @namespace "Polypiler.Core.Frontends.VBScript.Parsing"
 @token_type VBScriptToken

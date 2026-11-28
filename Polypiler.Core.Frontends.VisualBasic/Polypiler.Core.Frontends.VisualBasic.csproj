@@ -17,6 +17,7 @@
     <ProjectReference Include="..\Polypiler.Core.Analysis\Polypiler.Core.Analysis.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Optimize\Polypiler.Core.Optimize.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Syntax\Polypiler.Core.Syntax.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Languages.VisualBasic\Polypiler.Core.Languages.VisualBasic.csproj" />
   </ItemGroup>
 
 </Project>

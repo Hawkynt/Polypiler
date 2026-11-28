@@ -16,8 +16,13 @@ internal sealed class VbaRefusal(DiagnosticDescriptor descriptor, int line, stri
 
 }
 
+/// <summary>The diagnostics a frontend reports the refusals of the classic lowering with: of a construct it does not take, and of a name it cannot resolve.</summary>
+/// <param name="Unsupported">The descriptor of a construct the lowering does not take.</param>
+/// <param name="Unresolved">The descriptor of a name or a call it cannot resolve.</param>
+internal sealed record VbaReporting(DiagnosticDescriptor Unsupported, DiagnosticDescriptor Unresolved);
+
 /// <summary>Lowers a parsed standard module into the IR: the declarations first, then every procedure.</summary>
-internal sealed partial class VbaLowerer(string file, List<Diagnostic> diagnostics, VisualBasicLocale locale) {
+internal sealed partial class VbaLowerer(string file, List<Diagnostic> diagnostics, VisualBasicLocale locale, VbaReporting reporting) {
 
   /// <summary>The regional settings the module runs under.</summary>
   private readonly VisualBasicLocale _locale = locale;
@@ -50,11 +55,12 @@ internal sealed partial class VbaLowerer(string file, List<Diagnostic> diagnosti
   /// <summary>Whether the procedures lowered are the frontend's own helpers, whose floating-point arithmetic is not checked and which may name the IR's operations.</summary>
   private bool _raw;
 
-  private VbaRefusal Unsupported(int line, string construct) => new(VisualBasicFrontend.Unsupported, line, construct);
+  private VbaRefusal Unsupported(int line, string construct) => new(reporting.Unsupported, line, construct);
 
-  private VbaRefusal Unresolved(int line, string message) => new(VisualBasicFrontend.Unresolved, line, message);
+  private VbaRefusal Unresolved(int line, string message) => new(reporting.Unresolved, line, message);
 
-  private void Report(VbaRefusal refusal) => diagnostics.Add(VisualBasicFrontend.Report(refusal.Descriptor, file, refusal.Line, refusal.Message));
+  private void Report(VbaRefusal refusal)
+    => diagnostics.Add(Diagnostic.Create(refusal.Descriptor, refusal.Line > 0 ? new SourceRange(file, refusal.Line, 1, refusal.Line, 1) : null, refusal.Message));
 
   /// <summary>The global that holds <c>Err.Number</c>, made when a procedure first uses it.</summary>
   private IrGlobal Err => this._err ??= new IrGlobal("ErrNumber", IrType.I32, new IrConst(IrType.I32, 0));
