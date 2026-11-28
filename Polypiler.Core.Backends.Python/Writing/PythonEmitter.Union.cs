@@ -31,7 +31,7 @@ public static partial class PythonEmitter {
     /// </summary>
     private static IReadOnlyList<string>? PythonKinds(IrUnionType union) {
       var kinds = union.Members.Select(PythonKind).ToList();
-      return kinds.All(kind => kind is not null) && kinds.Distinct().Count() == kinds.Count ? kinds! : null;
+      return kinds.All(kind => kind is not null) && kinds.Distinct().Count() == kinds.Count ? [.. kinds.OfType<string>()] : null;
     }
 
     private static PyTuple KindTuple(IReadOnlyList<string> kinds) => new([.. kinds.Select(kind => (PyExpression)Name(kind))]);

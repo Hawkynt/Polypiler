@@ -31,7 +31,7 @@ public static partial class JavaScriptEmitter {
     /// </summary>
     private IReadOnlyList<string>? Kinds(IrUnionType union) {
       var kinds = union.Members.Select(this.TypeofKind).ToList();
-      return kinds.All(kind => kind is not null) && kinds.Distinct().Count() == kinds.Count ? kinds! : null;
+      return kinds.All(kind => kind is not null) && kinds.Distinct().Count() == kinds.Count ? [.. kinds.OfType<string>()] : null;
     }
 
     private static JsArray KindList(IReadOnlyList<string> kinds) => new([.. kinds.Select(kind => (JsExpression)new JsString(kind))]);
