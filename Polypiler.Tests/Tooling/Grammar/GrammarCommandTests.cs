@@ -242,10 +242,11 @@ public sealed class GrammarCommandTests {
   public void Check_IgnoresLineEndings() {
     this.Generated("a.pgram");
     var file = Path.Combine(this._folder.Path, "P.g.cs");
-    File.WriteAllText(file, File.ReadAllText(file).Replace("\n", "\r\n", StringComparison.Ordinal));
+    File.WriteAllText(file, File.ReadAllText(file).ReplaceLineEndings("\r\n"));
     var grammar = Path.Combine(this._folder.Path, "a.pgram");
-    File.WriteAllText(grammar, File.ReadAllText(grammar).Replace("\n", "\r\n", StringComparison.Ordinal));
-    Assert.That(this.Run("check").Exit, Is.Zero);
+    File.WriteAllText(grammar, File.ReadAllText(grammar).ReplaceLineEndings("\r\n"));
+    var (exit, _, error) = this.Run("check");
+    Assert.That(exit, Is.Zero, error);
   }
 
   /// <summary>The repository's own generated parsers are their grammars' output.</summary>
