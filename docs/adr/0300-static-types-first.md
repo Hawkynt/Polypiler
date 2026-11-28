@@ -213,6 +213,13 @@ Where this record is silent, the implementation of epic #1579 decided:
   key, an operation that sees the keys, an escape, two sets of keys at one place or a field of two
   tags keep the map, and the reason is recorded. Two sets of keys at one place make no union of two
   shapes yet; the fields of a shape stay exact or disqualify it.
+- **VBScript's migration** (#1592) lowers a program of procedures as the classic Visual Basic module it
+  is: the classic language is a component both frontends share (`Polypiler.Core.Languages.VisualBasic`,
+  #1633), so VBScript's values are VBA's `Variant`s typed by the framework, with no type nobody proved,
+  and a public procedure keeps the `Variant` signature its host calls it with. A program the classic
+  lowering does not take yet - classes, objects, `For Each`, `On Error`, code outside a procedure,
+  bounds that may be text - keeps VBScript's own lowering and its `i32` default until the classic
+  lowering takes it.
 - **Refinement** follows tests of the tag of a local, through conversions, `And`, `Or`, `Not` and a
   switch on the tag; a test of a copy of the tag (Visual Basic's `Select Case VarType(v)`) is not
   followed yet.

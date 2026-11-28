@@ -7,7 +7,21 @@ Related: [grammars](GRAMMARS.md) · [classic Visual Basic frontend](VISUALBASIC-
 `polypiler translate <file>.vbs --from vbscript --to <target> --output <directory> [--vbscript-contract <file>]`
 imports one script: `Option Explicit`, constants, `Dim`/`ReDim` (one dimension), functions, subs,
 classes with fields and `Property Get`/`Let`/`Set`, every statement of the language, and the types
-that the doc comments (`'@param`, `'@return`) or the contract file state, the rest inferred.
+that the doc comments (`'@param`, `'@return`) or the contract file state.
+
+A program of procedures, constants and variables of the module is the classic Visual Basic module it is
+([#1592](https://github.com/Hawkynt/Polypiler/issues/1592), [ADR 0300](../adr/0300-static-types-first.md)):
+VBScript's values are VBA's `Variant`s, so `Lowering/VBScriptClassic.cs` writes its syntax tree as the
+classic one and the shared component `Polypiler.Core.Languages.VisualBasic` lowers it - every value a
+`Variant` with VBA's operations, typed by the shared framework as the classic frontend types its own, a
+private procedure cloned per call signature, a public one keeping the `Variant` signature its host
+calls it with, a contract an `As` clause. No value gets a type nobody proved. A unary plus is its
+operand; VBScript's precedence is the parser's tree, kept as it is. A program with what the classic
+lowering does not take - a class, an object (`Set`, `Nothing`, `Me`, `New`, `Is`), `For Each`,
+`On Error`, code outside a procedure, a constant that is no literal, a contract of an array or a class,
+no procedure at all, or a construct the classic lowering refuses (an assigned `ByRef` parameter, a `For`
+loop over bounds that may be text, a built-in it lacks) - keeps VBScript's own lowering below, whose
+inference still types what stays unknown as `i32`.
 
 ## Pipeline
 
@@ -15,7 +29,10 @@ that the doc comments (`'@param`, `'@return`) or the contract file state, the re
 flowchart LR
   S[.vbs source] --> X[VBScriptLexer: tokens]
   X --> P[VBScriptParser, generated from vbscript.pgram: syntax tree]
-  P --> L[VBScriptLowerer: types inferred, IR]
+  P --> C{a program of procedures the classic lowering takes?}
+  C -->|yes| K[VBScriptClassic: the classic syntax tree, lowered by Polypiler.Core.Languages.VisualBasic, typed by the framework]
+  C -->|no| L[VBScriptLowerer: types inferred, IR]
+  K --> V
   L --> V[IrVerifier]
   V --> M[IR module]
 ```
@@ -23,7 +40,7 @@ flowchart LR
 ## Parsing
 
 `Parsing/vbscript.pgram` is an overlay of the classic Visual Basic grammar
-(`Polypiler.Core.Frontends.VisualBasic/Parsing/vba.pgram`, `@extends`): VBScript is VBA's statements
+(`Polypiler.Core.Languages.VisualBasic/Parsing/vba.pgram`, `@extends`): VBScript is VBA's statements
 and expressions without declared types, with `Class … End Class`, `Property Get/Let/Set` in classes,
 `Execute`/`ExecuteGlobal`, only `Option Explicit`, and its own precedence - `Not` below the
 comparisons, unary minus above `^` (`-2 ^ 2` is 4). The overlay replaces each rule of the base that
