@@ -69,6 +69,7 @@ public sealed class CSharpRunnerSteps : IDisposable {
 
   [When("^ExecuteFunction is called for the export " + StepText.Quoted + " with the signature " + StepText.Quoted + " on the input images? (.+)$")]
   public void ExecuteFunction(string export, string signature, string images) {
+    CSharpRunnerTests.RequireIsolation();
     var input = this.Input(export, CSharpRunnerTests.Signature(signature));
     var runner = this.Runner;
     var built = runner.Compile(input);

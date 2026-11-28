@@ -79,7 +79,17 @@ public sealed class CSharpRunnerTests {
     return built;
   }
 
+  /// <summary>
+  /// Ignores the test on a host whose sandbox cannot isolate a process: <c>ExecuteFunction</c> runs its
+  /// calls untrusted, which such a host refuses with <c>PLY0034</c>, as the Windows runners do.
+  /// </summary>
+  internal static void RequireIsolation() {
+    if (RunnerTesting.Host.Isolation != IsolationLevel.Isolated)
+      Assert.Ignore($"ExecuteFunction runs its calls untrusted, and the sandbox of this host does not isolate them ({Environment.OSVersion}).");
+  }
+
   private IReadOnlyList<CallOutcome> Calls(RunnerInput input, params string[] images) {
+    RequireIsolation();
     var built = this.Built(input);
     return Runner(this._workspace!.FullName).ExecuteFunction(built.Directory, input.Export, input.Signature, [.. images.Select(Convert.FromHexString)]);
   }
@@ -118,6 +128,7 @@ public sealed class CSharpRunnerTests {
   [TestCase(1)]
   [TestCase(10_000)]
   public void AnyNumberOfImages_GivesOneOutcomePerImageInOrder(int count) {
+    RequireIsolation();
     var input = Input("static class T { public static int Id(int a) => a; }", "T.Id", "(a: i32 in) -> i32");
     var built = this.Built(input);
     var images = Enumerable.Range(0, count).Select(index => BitConverter.GetBytes(index)).ToArray();
@@ -257,6 +268,7 @@ public sealed class CSharpRunnerTests {
 
   [Test]
   public void AFunctionThatWritesToStandardOutput_IsAProtocolError() {
+    RequireIsolation();
     var input = Input("static class T { public static int F(int a) { System.Console.WriteLine(a); return a; } }", "T.F", "(a: i32 in) -> i32");
     var built = this.Built(input);
     var error = Assert.Throws<LanguageRunnerException>(() => Runner(this._workspace!.FullName).ExecuteFunction(built.Directory, "T.F", input.Signature, [[1, 0, 0, 0]]));
@@ -267,6 +279,7 @@ public sealed class CSharpRunnerTests {
 
   [Test]
   public void AnExportTheDriverWasNotBuiltFor_IsAProtocolError() {
+    RequireIsolation();
     var input = FixtureInput("Add.cs", "T.F", "(a: i32 in, b: i32 in) -> i32");
     var built = this.Built(input);
     var error = Assert.Throws<LanguageRunnerException>(() => Runner(this._workspace!.FullName).ExecuteFunction(built.Directory, "T.G", input.Signature, []));
@@ -276,6 +289,7 @@ public sealed class CSharpRunnerTests {
 
   [Test]
   public void ADriverThatDiesInsideACall_IsACrash() {
+    RequireIsolation();
     var input = Input("static class T { public static int F(int a) { System.Environment.FailFast(\"gone\"); return a; } }", "T.F", "(a: i32 in) -> i32");
     var built = this.Built(input);
     var error = Assert.Throws<LanguageRunnerException>(() => Runner(this._workspace!.FullName).ExecuteFunction(built.Directory, "T.F", input.Signature, [[1, 0, 0, 0]]));
@@ -286,6 +300,7 @@ public sealed class CSharpRunnerTests {
 
   [Test]
   public void AFunctionThatNeverReturns_EndsAtTheTimeLimit() {
+    RequireIsolation();
     var runner = Runner(this._workspace!.FullName, RunnerTesting.Limits(wallTime: TimeSpan.FromSeconds(5)));
     var input = FixtureInput("Spin.cs", "T.F", "(a: i32 in) -> i32");
     var built = runner.Compile(input);
