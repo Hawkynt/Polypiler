@@ -1,13 +1,13 @@
 # Grammars and generated parsers
 
-**Status:** implemented: the runtime, the generator, the drift check, and the Python, Go, classic Visual Basic and VBScript frontends
+**Status:** implemented: the runtime, the generator, the drift check, and the Python, Go, classic Visual Basic, VBScript and Rust frontends
 ([ADR 1000](../adr/1000-grammar-described-frontends.md), epic [#1580](https://github.com/Hawkynt/Polypiler/issues/1580)).
 
 A frontend's parser is a grammar, a token source and a hand-written half of a partial class
 ([ADR 1000](../adr/1000-grammar-described-frontends.md)). `polypiler-tooling grammar generate` turns
 the grammar into the other half, which runs on `Polypiler.Core.Syntax`; the generated file is
 committed beside its grammar, and the CI job `grammar drift` fails when it is not the grammar's
-output. Related: [pipeline](PIPELINE.md) · [Python frontend](PYTHON-FRONTEND.md) · [Go frontend](GO-FRONTEND.md) · [classic Visual Basic frontend](VISUALBASIC-FRONTEND.md) · [VBScript frontend](VBSCRIPT-FRONTEND.md).
+output. Related: [pipeline](PIPELINE.md) · [Python frontend](PYTHON-FRONTEND.md) · [Go frontend](GO-FRONTEND.md) · [classic Visual Basic frontend](VISUALBASIC-FRONTEND.md) · [VBScript frontend](VBSCRIPT-FRONTEND.md) · [Rust frontend](RUST-FRONTEND.md).
 
 | Frontend | Grammar | Token source | Hand-written half | Measured against the parser it replaced |
 | --- | --- | --- | --- | --- |
@@ -15,6 +15,7 @@ output. Related: [pipeline](PIPELINE.md) · [Python frontend](PYTHON-FRONTEND.md
 | Go | `Syntax/go.pgram`: the specification's productions with go/parser's decisions | `GoScanner` | `GoParser.cs`, `GoSyntaxCheck.cs` | 0 differences on 72462 parses; 1.54–1.72× ([#1614](https://github.com/Hawkynt/Polypiler/issues/1614)) |
 | Visual Basic (VB6 / VBA) | `Parsing/vba.pgram`: [MS-VBAL] section 5, the dialects as guards | `VbaLexer` | `VbaParser.cs` | 0 differences on 195744 parses; 0.87× cold, 1.37–1.59× warm ([#1612](https://github.com/Hawkynt/Polypiler/issues/1612)) |
 | VBScript | `Parsing/vbscript.pgram`: an overlay of `vba.pgram` | `VBScriptLexer` | `VBScriptParser.cs` | 0 differences on 139737 parses; 1.51–1.60× cold, 1.43–1.87× warm ([#1613](https://github.com/Hawkynt/Polypiler/issues/1613)) |
+| Rust | `Syntax/rust.pgram`: The Rust Reference's productions for the subset, one edition (2024) | `Lexer` | `RustParser.cs` | 0 differences on 519060 parses; 0.74× cold, 1.26–1.51× warm ([#1615](https://github.com/Hawkynt/Polypiler/issues/1615)) |
 
 ```mermaid
 flowchart LR
