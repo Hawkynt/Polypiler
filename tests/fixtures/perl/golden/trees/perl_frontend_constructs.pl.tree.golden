@@ -1,0 +1,402 @@
+PerlDocument(Line: 1, Program: Unit(main), Statements: [
+  PerlUse(Line: 1, Module: "strict", Package: "main")
+  PerlUse(Line: 2, Module: "warnings", Package: "main")
+  PerlUse(Imports: PerlWords(Line: 3, Words: [
+    "try"]), Line: 3, Module: "feature", Package: "main")
+  PerlUse(Imports: PerlWords(Line: 4, Words: [
+    "experimental::try"]), Line: 4, Module: "warnings", No: true, Package: "main")
+  PerlSubDeclaration(Line: 6, Name: "main::control_and_mem", Package: "main", Sub: PerlSub(Body: PerlBlock(Line: 6, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 7, Operator: "=", Target: PerlDeclaration(Line: 7, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $arr Unit(main::control_and_mem) slot:0 main), Line: 7, Name: "arr", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $bytes Unit(main::control_and_mem) slot:1 main), Line: 7, Name: "bytes", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $s Unit(main::control_and_mem) slot:2 main), Line: 7, Name: "s", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $h Unit(main::control_and_mem) slot:3 main), Line: 7, Name: "h", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $n Unit(main::control_and_mem) slot:4 main), Line: 7, Name: "n", Sigil: $)]), Value: PerlVariable(Line: 7, Name: "_", Sigil: @)), Line: 7, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 8, Operator: "=", Target: PerlDeclaration(Line: 8, Variables: [
+      PerlVariable(Lexical: Lexical(My @list Unit(main::control_and_mem) slot:5 main), Line: 8, Name: "list", Sigil: @)]), Value: PerlList(Items: [
+      PerlNumber(Line: 8, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64()))
+      PerlNumber(Line: 8, Value: PerlNumeric(Bits: 2, Double: 2, Integer: 2, IsIntegral: true, Unsigned: UInt64()))
+      PerlNumber(Line: 8, Value: PerlNumeric(Bits: 3, Double: 3, Integer: 3, IsIntegral: true, Unsigned: UInt64()))], Line: 8, Parenthesized: true)), Line: 8, Package: "main")
+    PerlExpressionStatement(Expression: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My @list Unit(main::control_and_mem) slot:5 main), Line: 9, Name: "list", Sigil: @)
+      PerlNumber(Line: 9, Value: PerlNumeric(Bits: 4, Double: 4, Integer: 4, IsIntegral: true, Unsigned: UInt64()))], Builtin: true, Line: 9, Name: "push"), Line: 9, Package: "main")
+    PerlExpressionStatement(Expression: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My @list Unit(main::control_and_mem) slot:5 main), Line: 10, Name: "list", Sigil: @)
+      PerlNumber(Line: 10, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64()))], Builtin: true, Line: 10, Name: "unshift"), Line: 10, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 11, Operator: "=", Target: PerlDeclaration(Line: 11, Variables: [
+      PerlVariable(Lexical: Lexical(My $popped Unit(main::control_and_mem) slot:6 main), Line: 11, Name: "popped", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My @list Unit(main::control_and_mem) slot:5 main), Line: 11, Name: "list", Sigil: @)], Builtin: true, Line: 11, Name: "pop")), Line: 11, Package: "main")
+    PerlExpressionStatement(Expression: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My @list Unit(main::control_and_mem) slot:5 main), Line: 12, Name: "list", Sigil: @)], Builtin: true, Line: 12, Name: "shift"), Line: 12, Package: "main")
+    PerlExpressionStatement(Expression: PerlDeclaration(Line: 13, Variables: [
+      PerlVariable(Lexical: Lexical(My @empty Unit(main::control_and_mem) slot:7 main), Line: 13, Name: "empty", Sigil: @)]), Line: 13, Package: "main")
+    PerlExpressionStatement(Expression: PerlDeclaration(Line: 14, Variables: [
+      PerlVariable(Lexical: Lexical(My %empty_h Unit(main::control_and_mem) slot:8 main), Line: 14, Name: "empty_h", Sigil: %)]), Line: 14, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 15, Operator: "=", Target: PerlDeclaration(Line: 15, Variables: [
+      PerlVariable(Lexical: Lexical(My %local_h Unit(main::control_and_mem) slot:9 main), Line: 15, Name: "local_h", Sigil: %)]), Value: PerlList(Items: [
+      PerlString(Bareword: true, Line: 15, Value: "a")
+      PerlNumber(Line: 15, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64()))
+      PerlString(Bareword: true, Line: 15, Value: "b")
+      PerlNumber(Line: 15, Value: PerlNumeric(Bits: 2, Double: 2, Integer: 2, IsIntegral: true, Unsigned: UInt64()))], Line: 15, Parenthesized: true)), Line: 15, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 16, Operator: "=", Target: PerlElement(Aggregate: PerlVariable(Lexical: Lexical(My %local_h Unit(main::control_and_mem) slot:9 main), Line: 16, Name: "local_h", Sigil: %), Hash: true, Index: PerlString(Bareword: true, Line: 16, Value: "c"), Line: 16), Value: PerlNumber(Line: 16, Value: PerlNumeric(Bits: 3, Double: 3, Integer: 3, IsIntegral: true, Unsigned: UInt64()))), Line: 16, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 17, Operator: "=", Target: PerlDeclaration(Line: 17, Variables: [
+      PerlVariable(Lexical: Lexical(My $has_a Unit(main::control_and_mem) slot:10 main), Line: 17, Name: "has_a", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlElement(Aggregate: PerlVariable(Lexical: Lexical(My %local_h Unit(main::control_and_mem) slot:9 main), Line: 17, Name: "local_h", Sigil: %), Hash: true, Index: PerlString(Bareword: true, Line: 17, Value: "a"), Line: 17)], Builtin: true, Line: 17, Name: "exists")), Line: 17, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 18, Operator: "=", Target: PerlDeclaration(Line: 18, Variables: [
+      PerlVariable(Lexical: Lexical(My $del_b Unit(main::control_and_mem) slot:11 main), Line: 18, Name: "del_b", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlElement(Aggregate: PerlVariable(Lexical: Lexical(My %local_h Unit(main::control_and_mem) slot:9 main), Line: 18, Name: "local_h", Sigil: %), Hash: true, Index: PerlString(Bareword: true, Line: 18, Value: "b"), Line: 18)], Builtin: true, Line: 18, Name: "delete")), Line: 18, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 19, Operator: "=", Target: PerlDeclaration(Line: 19, Variables: [
+      PerlVariable(Lexical: Lexical(My $kcnt Unit(main::control_and_mem) slot:12 main), Line: 19, Name: "kcnt", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlCall(Arguments: [
+        PerlVariable(Lexical: Lexical(My %local_h Unit(main::control_and_mem) slot:9 main), Line: 19, Name: "local_h", Sigil: %)], Builtin: true, Line: 19, Name: "keys")], Builtin: true, Line: 19, Name: "scalar")), Line: 19, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 20, Operator: "=", Target: PerlDeclaration(Line: 20, Variables: [
+      PerlVariable(Lexical: Lexical(My $last_idx Unit(main::control_and_mem) slot:13 main), Line: 20, Name: "last_idx", Sigil: $)]), Value: PerlLastIndex(Array: PerlDeref(Line: 20, Reference: PerlVariable(Lexical: Lexical(My $arr Unit(main::control_and_mem) slot:0 main), Line: 20, Name: "arr", Sigil: $), Sigil: @), Line: 20)), Line: 20, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 21, Operator: "=", Target: PerlDeclaration(Line: 21, Variables: [
+      PerlVariable(Lexical: Lexical(My $neg_el Unit(main::control_and_mem) slot:14 main), Line: 21, Name: "neg_el", Sigil: $)]), Value: PerlElement(Aggregate: PerlDeref(Line: 21, Reference: PerlVariable(Lexical: Lexical(My $arr Unit(main::control_and_mem) slot:0 main), Line: 21, Name: "arr", Sigil: $), Sigil: @), Index: PerlUnary(Line: 21, Operand: PerlNumber(Line: 21, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64())), Operator: "-"), Line: 21)), Line: 21, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 22, Operator: "=", Target: PerlElement(Aggregate: PerlDeref(Line: 22, Reference: PerlVariable(Lexical: Lexical(My $arr Unit(main::control_and_mem) slot:0 main), Line: 22, Name: "arr", Sigil: $), Sigil: @), Index: PerlNumber(Line: 22, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64())), Line: 22), Value: PerlNumber(Line: 22, Value: PerlNumeric(Bits: 5, Double: 5, Integer: 5, IsIntegral: true, Unsigned: UInt64()))), Line: 22, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 23, Operator: "=", Target: PerlDeclaration(Line: 23, Variables: [
+      PerlVariable(Lexical: Lexical(My $aref Unit(main::control_and_mem) slot:15 main), Line: 23, Name: "aref", Sigil: $)]), Value: PerlUnary(Line: 23, Operand: PerlVariable(Lexical: Lexical(My @list Unit(main::control_and_mem) slot:5 main), Line: 23, Name: "list", Sigil: @), Operator: "\\")), Line: 23, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 24, Operator: "=", Target: PerlDeclaration(Line: 24, Variables: [
+      PerlVariable(Lexical: Lexical(My $lit Unit(main::control_and_mem) slot:16 main), Line: 24, Name: "lit", Sigil: $)]), Value: PerlAnonArray(Items: [
+      PerlNumber(Line: 24, Value: PerlNumeric(Bits: 10, Double: 10, Integer: 10, IsIntegral: true, Unsigned: UInt64()))
+      PerlNumber(Line: 24, Value: PerlNumeric(Bits: 20, Double: 20, Integer: 20, IsIntegral: true, Unsigned: UInt64()))], Line: 24)), Line: 24, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 25, Operator: "=", Target: PerlDeclaration(Line: 25, Variables: [
+      PerlVariable(Lexical: Lexical(My $sum Unit(main::control_and_mem) slot:17 main), Line: 25, Name: "sum", Sigil: $)]), Value: PerlNumber(Line: 25, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64()))), Line: 25, Package: "main")
+    PerlForeach(Body: PerlBlock(Line: 26, Statements: [
+      PerlExpressionStatement(Expression: PerlAssign(Line: 27, Operator: "+=", Target: PerlVariable(Lexical: Lexical(My $v Unit(main::control_and_mem) slot:18 main), Line: 27, Name: "v", Sigil: $), Value: PerlNumber(Line: 27, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64()))), Line: 27, Package: "main")
+      PerlExpressionStatement(Expression: PerlAssign(Line: 28, Operator: "+=", Target: PerlVariable(Lexical: Lexical(My $sum Unit(main::control_and_mem) slot:17 main), Line: 28, Name: "sum", Sigil: $), Value: PerlVariable(Lexical: Lexical(My $v Unit(main::control_and_mem) slot:18 main), Line: 28, Name: "v", Sigil: $)), Line: 28, Package: "main")]), Line: 26, List: PerlDeref(Line: 26, Reference: PerlVariable(Lexical: Lexical(My $arr Unit(main::control_and_mem) slot:0 main), Line: 26, Name: "arr", Sigil: $), Sigil: @), Package: "main", Variables: [
+      PerlVariable(Lexical: Lexical(My $v Unit(main::control_and_mem) slot:18 main), Line: 26, Name: "v", Sigil: $)])
+    PerlForeach(Body: PerlBlock(Line: 30, Statements: [
+      PerlExpressionStatement(Expression: PerlAssign(Line: 31, Operator: "+=", Target: PerlVariable(Lexical: Lexical(My $sum Unit(main::control_and_mem) slot:17 main), Line: 31, Name: "sum", Sigil: $), Value: PerlVariable(Line: 31, Name: "_", Sigil: $)), Line: 31, Package: "main")]), Line: 30, List: PerlBinary(Left: PerlNumber(Line: 30, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64())), Line: 30, Operator: "..", Right: PerlNumber(Line: 30, Value: PerlNumeric(Bits: 2, Double: 2, Integer: 2, IsIntegral: true, Unsigned: UInt64()))), Package: "main")
+    PerlBareBlock(Body: PerlBlock(Line: 33, Statements: [
+      PerlExpressionStatement(Expression: PerlAssign(Line: 34, Operator: "+=", Target: PerlVariable(Lexical: Lexical(My $sum Unit(main::control_and_mem) slot:17 main), Line: 34, Name: "sum", Sigil: $), Value: PerlNumber(Line: 34, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64()))), Line: 34, Package: "main")]), Line: 33, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 36, Operator: "=", Target: PerlDeclaration(Line: 36, Variables: [
+      PerlVariable(Lexical: Lexical(My $s2 Unit(main::control_and_mem) slot:19 main), Line: 36, Name: "s2", Sigil: $)]), Value: PerlBinary(Left: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $s Unit(main::control_and_mem) slot:2 main), Line: 36, Name: "s", Sigil: $), Line: 36, Operator: ".", Right: PerlString(Line: 36, Value: "!")), Line: 36, Operator: ".", Right: PerlList(Items: [
+      PerlBinary(Left: PerlVariable(Lexical: Lexical(My $s Unit(main::control_and_mem) slot:2 main), Line: 36, Name: "s", Sigil: $), Line: 36, Operator: "x", Right: PerlNumber(Line: 36, Value: PerlNumeric(Bits: 2, Double: 2, Integer: 2, IsIntegral: true, Unsigned: UInt64())))], Line: 36, Parenthesized: true))), Line: 36, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 37, Operator: "=", Target: PerlDeclaration(Line: 37, Variables: [
+      PerlVariable(Lexical: Lexical(My $interp Unit(main::control_and_mem) slot:20 main), Line: 37, Name: "interp", Sigil: $)]), Value: PerlInterpolation(Line: 37, Parts: [
+      PerlString(Line: 37, Value: "val=")
+      PerlVariable(Lexical: Lexical(My $n Unit(main::control_and_mem) slot:4 main), Line: 37, Name: "n", Sigil: $)
+      PerlString(Line: 37, Value: "!")])), Line: 37, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 38, Operator: "=", Target: PerlDeclaration(Line: 38, Variables: [
+      PerlVariable(Lexical: Lexical(My $sub1 Unit(main::control_and_mem) slot:21 main), Line: 38, Name: "sub1", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $s Unit(main::control_and_mem) slot:2 main), Line: 38, Name: "s", Sigil: $)
+      PerlNumber(Line: 38, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64()))], Builtin: true, Line: 38, Name: "substr", Parenthesized: true)), Line: 38, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 39, Operator: "=", Target: PerlDeclaration(Line: 39, Variables: [
+      PerlVariable(Lexical: Lexical(My $sub2 Unit(main::control_and_mem) slot:22 main), Line: 39, Name: "sub2", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $s Unit(main::control_and_mem) slot:2 main), Line: 39, Name: "s", Sigil: $)
+      PerlNumber(Line: 39, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64()))
+      PerlNumber(Line: 39, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64()))], Builtin: true, Line: 39, Name: "substr", Parenthesized: true)), Line: 39, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 40, Operator: "=", Target: PerlDeclaration(Line: 40, Variables: [
+      PerlVariable(Lexical: Lexical(My $o Unit(main::control_and_mem) slot:23 main), Line: 40, Name: "o", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $s Unit(main::control_and_mem) slot:2 main), Line: 40, Name: "s", Sigil: $)], Builtin: true, Line: 40, Name: "ord", Parenthesized: true)), Line: 40, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 41, Operator: "=", Target: PerlDeclaration(Line: 41, Variables: [
+      PerlVariable(Lexical: Lexical(My $ch Unit(main::control_and_mem) slot:24 main), Line: 41, Name: "ch", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlNumber(Line: 41, Value: PerlNumeric(Bits: 65, Double: 65, Integer: 65, IsIntegral: true, Unsigned: UInt64()))], Builtin: true, Line: 41, Name: "chr", Parenthesized: true)), Line: 41, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 42, Operator: "=", Target: PerlDeclaration(Line: 42, Variables: [
+      PerlVariable(Lexical: Lexical(My $vb Unit(main::control_and_mem) slot:25 main), Line: 42, Name: "vb", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $bytes Unit(main::control_and_mem) slot:1 main), Line: 42, Name: "bytes", Sigil: $)
+      PerlNumber(Line: 42, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64()))
+      PerlNumber(Line: 42, Value: PerlNumeric(Bits: 8, Double: 8, Integer: 8, IsIntegral: true, Unsigned: UInt64()))], Builtin: true, Line: 42, Name: "vec", Parenthesized: true)), Line: 42, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 43, Operator: "=", Target: PerlDeclaration(Line: 43, Variables: [
+      PerlVariable(Lexical: Lexical(My $vs Unit(main::control_and_mem) slot:26 main), Line: 43, Name: "vs", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $s Unit(main::control_and_mem) slot:2 main), Line: 43, Name: "s", Sigil: $)
+      PerlNumber(Line: 43, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64()))
+      PerlNumber(Line: 43, Value: PerlNumeric(Bits: 8, Double: 8, Integer: 8, IsIntegral: true, Unsigned: UInt64()))], Builtin: true, Line: 43, Name: "vec", Parenthesized: true)), Line: 43, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 44, Operator: "=", Target: PerlDeclaration(Line: 44, Variables: [
+      PerlVariable(Lexical: Lexical(My $pk Unit(main::control_and_mem) slot:27 main), Line: 44, Name: "pk", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlString(Line: 44, Value: "C")
+      PerlVariable(Lexical: Lexical(My $n Unit(main::control_and_mem) slot:4 main), Line: 44, Name: "n", Sigil: $)], Builtin: true, Line: 44, Name: "pack", Parenthesized: true)), Line: 44, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 45, Operator: "=", Target: PerlDeclaration(Line: 45, Variables: [
+      PerlVariable(Lexical: Lexical(My $u1 Unit(main::control_and_mem) slot:28 main), Line: 45, Name: "u1", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlString(Line: 45, Value: "C*")
+      PerlVariable(Lexical: Lexical(My $bytes Unit(main::control_and_mem) slot:1 main), Line: 45, Name: "bytes", Sigil: $)], Builtin: true, Line: 45, Name: "unpack", Parenthesized: true)), Line: 45, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 46, Operator: "=", Target: PerlDeclaration(Line: 46, Variables: [
+      PerlVariable(Lexical: Lexical(My $u2 Unit(main::control_and_mem) slot:29 main), Line: 46, Name: "u2", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlString(Line: 46, Value: "C")
+      PerlVariable(Lexical: Lexical(My $bytes Unit(main::control_and_mem) slot:1 main), Line: 46, Name: "bytes", Sigil: $)], Builtin: true, Line: 46, Name: "unpack", Parenthesized: true)), Line: 46, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 47, Operator: "=", Target: PerlDeclaration(Line: 47, Variables: [
+      PerlVariable(Lexical: Lexical(My $u3 Unit(main::control_and_mem) slot:30 main), Line: 47, Name: "u3", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlString(Line: 47, Value: "N")
+      PerlVariable(Lexical: Lexical(My $bytes Unit(main::control_and_mem) slot:1 main), Line: 47, Name: "bytes", Sigil: $)], Builtin: true, Line: 47, Name: "unpack", Parenthesized: true)), Line: 47, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 48, Operator: "=", Target: PerlDeclaration(Line: 48, Variables: [
+      PerlVariable(Lexical: Lexical(My $u4 Unit(main::control_and_mem) slot:31 main), Line: 48, Name: "u4", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlString(Line: 48, Value: "n")
+      PerlVariable(Lexical: Lexical(My $bytes Unit(main::control_and_mem) slot:1 main), Line: 48, Name: "bytes", Sigil: $)], Builtin: true, Line: 48, Name: "unpack", Parenthesized: true)), Line: 48, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 49, Operator: "=", Target: PerlDeclaration(Line: 49, Variables: [
+      PerlVariable(Lexical: Lexical(My $u5 Unit(main::control_and_mem) slot:32 main), Line: 49, Name: "u5", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlString(Line: 49, Value: "v")
+      PerlVariable(Lexical: Lexical(My $bytes Unit(main::control_and_mem) slot:1 main), Line: 49, Name: "bytes", Sigil: $)], Builtin: true, Line: 49, Name: "unpack", Parenthesized: true)), Line: 49, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 50, Operator: "=", Target: PerlDeclaration(Line: 50, Variables: [
+      PerlVariable(Lexical: Lexical(My $u6 Unit(main::control_and_mem) slot:33 main), Line: 50, Name: "u6", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlString(Line: 50, Value: "Q<")
+      PerlVariable(Lexical: Lexical(My $bytes Unit(main::control_and_mem) slot:1 main), Line: 50, Name: "bytes", Sigil: $)], Builtin: true, Line: 50, Name: "unpack", Parenthesized: true)), Line: 50, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 51, Operator: "=", Target: PerlDeclaration(Line: 51, Variables: [
+      PerlVariable(Lexical: Lexical(My $u7 Unit(main::control_and_mem) slot:34 main), Line: 51, Name: "u7", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlString(Line: 51, Value: "q>")
+      PerlVariable(Lexical: Lexical(My $bytes Unit(main::control_and_mem) slot:1 main), Line: 51, Name: "bytes", Sigil: $)], Builtin: true, Line: 51, Name: "unpack", Parenthesized: true)), Line: 51, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 52, Operator: "=", Target: PerlDeclaration(Line: 52, Variables: [
+      PerlVariable(Lexical: Lexical(My $u8 Unit(main::control_and_mem) slot:35 main), Line: 52, Name: "u8", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlString(Line: 52, Value: "s<")
+      PerlVariable(Lexical: Lexical(My $bytes Unit(main::control_and_mem) slot:1 main), Line: 52, Name: "bytes", Sigil: $)], Builtin: true, Line: 52, Name: "unpack", Parenthesized: true)), Line: 52, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 53, Operator: "=", Target: PerlDeclaration(Line: 53, Variables: [
+      PerlVariable(Lexical: Lexical(My $u9 Unit(main::control_and_mem) slot:36 main), Line: 53, Name: "u9", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlString(Line: 53, Value: "l>")
+      PerlVariable(Lexical: Lexical(My $bytes Unit(main::control_and_mem) slot:1 main), Line: 53, Name: "bytes", Sigil: $)], Builtin: true, Line: 53, Name: "unpack", Parenthesized: true)), Line: 53, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 54, Operator: "=", Target: PerlDeclaration(Line: 54, Variables: [
+      PerlVariable(Lexical: Lexical(My $cmp Unit(main::control_and_mem) slot:37 main), Line: 54, Name: "cmp", Sigil: $)]), Value: PerlBinary(Left: PerlBinary(Left: PerlBinary(Left: PerlBinary(Left: PerlBinary(Left: PerlBinary(Left: PerlList(Items: [
+      PerlBinary(Left: PerlVariable(Lexical: Lexical(My $s Unit(main::control_and_mem) slot:2 main), Line: 54, Name: "s", Sigil: $), Line: 54, Operator: "eq", Right: PerlVariable(Lexical: Lexical(My $s2 Unit(main::control_and_mem) slot:19 main), Line: 54, Name: "s2", Sigil: $))], Line: 54, Parenthesized: true), Line: 54, Operator: "||", Right: PerlList(Items: [
+      PerlBinary(Left: PerlVariable(Lexical: Lexical(My $s Unit(main::control_and_mem) slot:2 main), Line: 54, Name: "s", Sigil: $), Line: 54, Operator: "ne", Right: PerlVariable(Lexical: Lexical(My $s2 Unit(main::control_and_mem) slot:19 main), Line: 54, Name: "s2", Sigil: $))], Line: 54, Parenthesized: true)), Line: 54, Operator: "||", Right: PerlList(Items: [
+      PerlBinary(Left: PerlVariable(Lexical: Lexical(My $s Unit(main::control_and_mem) slot:2 main), Line: 54, Name: "s", Sigil: $), Line: 54, Operator: "lt", Right: PerlVariable(Lexical: Lexical(My $s2 Unit(main::control_and_mem) slot:19 main), Line: 54, Name: "s2", Sigil: $))], Line: 54, Parenthesized: true)), Line: 54, Operator: "||", Right: PerlList(Items: [
+      PerlBinary(Left: PerlVariable(Lexical: Lexical(My $s Unit(main::control_and_mem) slot:2 main), Line: 54, Name: "s", Sigil: $), Line: 54, Operator: "le", Right: PerlVariable(Lexical: Lexical(My $s2 Unit(main::control_and_mem) slot:19 main), Line: 54, Name: "s2", Sigil: $))], Line: 54, Parenthesized: true)), Line: 54, Operator: "||", Right: PerlList(Items: [
+      PerlBinary(Left: PerlVariable(Lexical: Lexical(My $s Unit(main::control_and_mem) slot:2 main), Line: 54, Name: "s", Sigil: $), Line: 54, Operator: "gt", Right: PerlVariable(Lexical: Lexical(My $s2 Unit(main::control_and_mem) slot:19 main), Line: 54, Name: "s2", Sigil: $))], Line: 54, Parenthesized: true)), Line: 54, Operator: "||", Right: PerlList(Items: [
+      PerlBinary(Left: PerlVariable(Lexical: Lexical(My $s Unit(main::control_and_mem) slot:2 main), Line: 54, Name: "s", Sigil: $), Line: 54, Operator: "ge", Right: PerlVariable(Lexical: Lexical(My $s2 Unit(main::control_and_mem) slot:19 main), Line: 54, Name: "s2", Sigil: $))], Line: 54, Parenthesized: true)), Line: 54, Operator: "||", Right: PerlList(Items: [
+      PerlBinary(Left: PerlList(Items: [
+        PerlBinary(Left: PerlVariable(Lexical: Lexical(My $s Unit(main::control_and_mem) slot:2 main), Line: 54, Name: "s", Sigil: $), Line: 54, Operator: "cmp", Right: PerlVariable(Lexical: Lexical(My $s2 Unit(main::control_and_mem) slot:19 main), Line: 54, Name: "s2", Sigil: $))], Line: 54, Parenthesized: true), Line: 54, Operator: "==", Right: PerlNumber(Line: 54, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64())))], Line: 54, Parenthesized: true))), Line: 54, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 55, Operator: "=", Target: PerlDeclaration(Line: 55, Variables: [
+      PerlVariable(Lexical: Lexical(My @words Unit(main::control_and_mem) slot:38 main), Line: 55, Name: "words", Sigil: @)]), Value: PerlList(Items: [
+      PerlString(Line: 55, Value: "x")
+      PerlString(Line: 55, Value: "y")], Line: 55, Parenthesized: true)), Line: 55, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 56, Operator: "=", Target: PerlDeclaration(Line: 56, Variables: [
+      PerlVariable(Lexical: Lexical(My $jn Unit(main::control_and_mem) slot:39 main), Line: 56, Name: "jn", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlString(Line: 56, Value: "-")
+      PerlVariable(Lexical: Lexical(My @words Unit(main::control_and_mem) slot:38 main), Line: 56, Name: "words", Sigil: @)], Builtin: true, Line: 56, Name: "join", Parenthesized: true)), Line: 56, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 57, Operator: "=", Target: PerlDeclaration(Line: 57, Variables: [
+      PerlVariable(Lexical: Lexical(My $jn2 Unit(main::control_and_mem) slot:40 main), Line: 57, Name: "jn2", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlString(Line: 57, Value: "-")
+      PerlString(Line: 57, Value: "x")
+      PerlVariable(Lexical: Lexical(My $s Unit(main::control_and_mem) slot:2 main), Line: 57, Name: "s", Sigil: $)], Builtin: true, Line: 57, Name: "join", Parenthesized: true)), Line: 57, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 58, Operator: "=", Target: PerlDeclaration(Line: 58, Variables: [
+      PerlVariable(Lexical: Lexical(My $r Unit(main::control_and_mem) slot:41 main), Line: 58, Name: "r", Sigil: $)]), Value: PerlAnonHash(Items: [
+      PerlString(Bareword: true, Line: 58, Value: "x")
+      PerlNumber(Line: 58, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64()))
+      PerlString(Bareword: true, Line: 58, Value: "y")
+      PerlNumber(Line: 58, Value: PerlNumeric(Bits: 2, Double: 2, Integer: 2, IsIntegral: true, Unsigned: UInt64()))], Line: 58)), Line: 58, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 59, Operator: "=", Target: PerlElement(Aggregate: PerlDeref(Line: 59, Reference: PerlVariable(Lexical: Lexical(My $r Unit(main::control_and_mem) slot:41 main), Line: 59, Name: "r", Sigil: $), Sigil: %), Hash: true, Index: PerlString(Bareword: true, Line: 59, Value: "x"), Line: 59), Value: PerlNumber(Line: 59, Value: PerlNumeric(Bits: 10, Double: 10, Integer: 10, IsIntegral: true, Unsigned: UInt64()))), Line: 59, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 60, Operator: "=", Target: PerlDeclaration(Line: 60, Variables: [
+      PerlVariable(Lexical: Lexical(My $exr Unit(main::control_and_mem) slot:42 main), Line: 60, Name: "exr", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlElement(Aggregate: PerlDeref(Line: 60, Reference: PerlVariable(Lexical: Lexical(My $r Unit(main::control_and_mem) slot:41 main), Line: 60, Name: "r", Sigil: $), Sigil: %), Hash: true, Index: PerlString(Bareword: true, Line: 60, Value: "x"), Line: 60)], Builtin: true, Line: 60, Name: "exists")), Line: 60, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 61, Operator: "=", Target: PerlDeclaration(Line: 61, Variables: [
+      PerlVariable(Lexical: Lexical(My $exm Unit(main::control_and_mem) slot:43 main), Line: 61, Name: "exm", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlElement(Aggregate: PerlDeref(Line: 61, Reference: PerlVariable(Lexical: Lexical(My $h Unit(main::control_and_mem) slot:3 main), Line: 61, Name: "h", Sigil: $), Sigil: %), Hash: true, Index: PerlString(Line: 61, Value: "k"), Line: 61)], Builtin: true, Line: 61, Name: "exists")), Line: 61, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 62, Operator: "=", Target: PerlElement(Aggregate: PerlDeref(Line: 62, Reference: PerlVariable(Lexical: Lexical(My $h Unit(main::control_and_mem) slot:3 main), Line: 62, Name: "h", Sigil: $), Sigil: %), Hash: true, Index: PerlString(Line: 62, Value: "k"), Line: 62), Value: PerlNumber(Line: 62, Value: PerlNumeric(Bits: 7, Double: 7, Integer: 7, IsIntegral: true, Unsigned: UInt64()))), Line: 62, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 63, Operator: "=", Target: PerlDeclaration(Line: 63, Variables: [
+      PerlVariable(Lexical: Lexical(My $hm Unit(main::control_and_mem) slot:44 main), Line: 63, Name: "hm", Sigil: $)]), Value: PerlElement(Aggregate: PerlDeref(Line: 63, Reference: PerlVariable(Lexical: Lexical(My $h Unit(main::control_and_mem) slot:3 main), Line: 63, Name: "h", Sigil: $), Sigil: %), Hash: true, Index: PerlString(Line: 63, Value: "k"), Line: 63)), Line: 63, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 64, Operator: "=", Target: PerlDeclaration(Line: 64, Variables: [
+      PerlVariable(Lexical: Lexical(My $k_local Unit(main::control_and_mem) slot:45 main), Line: 64, Name: "k_local", Sigil: $)]), Value: PerlNumber(Line: 64, Value: PerlNumeric(Bits: 3, Double: 3, Integer: 3, IsIntegral: true, Unsigned: UInt64()))), Line: 64, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 65, Operator: "=", Target: PerlDeclaration(Line: 65, Variables: [
+      PerlVariable(Lexical: Lexical(My $adder Unit(main::control_and_mem) slot:46 main), Line: 65, Name: "adder", Sigil: $)]), Value: PerlAnonSub(Line: 65, Sub: PerlSub(Body: PerlBlock(Line: 65, Statements: [
+      PerlUse(Line: 66, Module: "integer", Package: "main")
+      PerlExpressionStatement(Expression: PerlAssign(Line: 67, Operator: "=", Target: PerlDeclaration(Line: 67, Parenthesized: true, Variables: [
+        PerlVariable(Lexical: Lexical(My $a Unit(-) slot:0 main), Line: 67, Name: "a", Sigil: $)]), Value: PerlVariable(Line: 67, Name: "_", Sigil: @)), Integer: true, Line: 67, Package: "main")
+      PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 68, Value: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $a Unit(-) slot:0 main), Line: 68, Name: "a", Sigil: $), Line: 68, Operator: "+", Right: PerlVariable(Lexical: Lexical(My $k_local Unit(main::control_and_mem) slot:45 main), Line: 68, Name: "k_local", Sigil: $))), Integer: true, Line: 68, Package: "main")]), Line: 65, Unit: Unit(-)))), Line: 65, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 70, Operator: "=", Target: PerlDeclaration(Line: 70, Variables: [
+      PerlVariable(Lexical: Lexical(My $called Unit(main::control_and_mem) slot:48 main), Line: 70, Name: "called", Sigil: $)]), Value: PerlCallReference(Arguments: [
+      PerlNumber(Line: 70, Value: PerlNumeric(Bits: 5, Double: 5, Integer: 5, IsIntegral: true, Unsigned: UInt64()))], Code: PerlVariable(Lexical: Lexical(My $adder Unit(main::control_and_mem) slot:46 main), Line: 70, Name: "adder", Sigil: $), Line: 70)), Line: 70, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 71, Operator: "=", Target: PerlDeclaration(Line: 71, Variables: [
+      PerlVariable(Lexical: Lexical(My $out Unit(main::control_and_mem) slot:49 main), Line: 71, Name: "out", Sigil: $)]), Value: PerlNumber(Line: 71, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64()))), Line: 71, Package: "main")
+    PerlTry(Body: PerlBlock(Line: 72, Statements: [
+      PerlExpressionStatement(Expression: PerlCall(Arguments: [
+        PerlString(Line: 73, Value: "boom")], Builtin: true, Line: 73, Name: "die"), Line: 73, Modifier: "if", ModifierExpression: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $n Unit(main::control_and_mem) slot:4 main), Line: 73, Name: "n", Sigil: $), Line: 73, Operator: "<", Right: PerlNumber(Line: 73, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64()))), Package: "main")
+      PerlExpressionStatement(Expression: PerlAssign(Line: 74, Operator: "=", Target: PerlVariable(Lexical: Lexical(My $out Unit(main::control_and_mem) slot:49 main), Line: 74, Name: "out", Sigil: $), Value: PerlVariable(Lexical: Lexical(My $called Unit(main::control_and_mem) slot:48 main), Line: 74, Name: "called", Sigil: $)), Line: 74, Package: "main")]), Catch: PerlBlock(Line: 75, Statements: [
+      PerlExpressionStatement(Expression: PerlAssign(Line: 76, Operator: "=", Target: PerlVariable(Lexical: Lexical(My $out Unit(main::control_and_mem) slot:49 main), Line: 76, Name: "out", Sigil: $), Value: PerlUnary(Line: 76, Operand: PerlNumber(Line: 76, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64())), Operator: "-")), Line: 76, Package: "main")]), CatchVariable: PerlVariable(Lexical: Lexical(My $e Unit(main::control_and_mem) slot:50 main), Line: 75, Name: "e", Sigil: $), Finally: PerlBlock(Line: 77, Statements: [
+      PerlExpressionStatement(Expression: PerlAssign(Line: 78, Operator: "+=", Target: PerlVariable(Lexical: Lexical(My $out Unit(main::control_and_mem) slot:49 main), Line: 78, Name: "out", Sigil: $), Value: PerlNumber(Line: 78, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64()))), Line: 78, Package: "main")]), Line: 72, Package: "main")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 80, Value: PerlVariable(Lexical: Lexical(My $out Unit(main::control_and_mem) slot:49 main), Line: 80, Name: "out", Sigil: $)), Line: 80, Package: "main")]), Line: 6, Unit: Unit(main::control_and_mem)))
+  PerlExpressionStatement(Expression: PerlNumber(Line: 82, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64())), Line: 82, Package: "main")], Subs: [
+  PerlSubDeclaration(Line: 6, Name: "main::control_and_mem", Package: "main", Sub: PerlSub(Body: PerlBlock(Line: 6, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 7, Operator: "=", Target: PerlDeclaration(Line: 7, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $arr Unit(main::control_and_mem) slot:0 main), Line: 7, Name: "arr", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $bytes Unit(main::control_and_mem) slot:1 main), Line: 7, Name: "bytes", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $s Unit(main::control_and_mem) slot:2 main), Line: 7, Name: "s", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $h Unit(main::control_and_mem) slot:3 main), Line: 7, Name: "h", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $n Unit(main::control_and_mem) slot:4 main), Line: 7, Name: "n", Sigil: $)]), Value: PerlVariable(Line: 7, Name: "_", Sigil: @)), Line: 7, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 8, Operator: "=", Target: PerlDeclaration(Line: 8, Variables: [
+      PerlVariable(Lexical: Lexical(My @list Unit(main::control_and_mem) slot:5 main), Line: 8, Name: "list", Sigil: @)]), Value: PerlList(Items: [
+      PerlNumber(Line: 8, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64()))
+      PerlNumber(Line: 8, Value: PerlNumeric(Bits: 2, Double: 2, Integer: 2, IsIntegral: true, Unsigned: UInt64()))
+      PerlNumber(Line: 8, Value: PerlNumeric(Bits: 3, Double: 3, Integer: 3, IsIntegral: true, Unsigned: UInt64()))], Line: 8, Parenthesized: true)), Line: 8, Package: "main")
+    PerlExpressionStatement(Expression: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My @list Unit(main::control_and_mem) slot:5 main), Line: 9, Name: "list", Sigil: @)
+      PerlNumber(Line: 9, Value: PerlNumeric(Bits: 4, Double: 4, Integer: 4, IsIntegral: true, Unsigned: UInt64()))], Builtin: true, Line: 9, Name: "push"), Line: 9, Package: "main")
+    PerlExpressionStatement(Expression: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My @list Unit(main::control_and_mem) slot:5 main), Line: 10, Name: "list", Sigil: @)
+      PerlNumber(Line: 10, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64()))], Builtin: true, Line: 10, Name: "unshift"), Line: 10, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 11, Operator: "=", Target: PerlDeclaration(Line: 11, Variables: [
+      PerlVariable(Lexical: Lexical(My $popped Unit(main::control_and_mem) slot:6 main), Line: 11, Name: "popped", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My @list Unit(main::control_and_mem) slot:5 main), Line: 11, Name: "list", Sigil: @)], Builtin: true, Line: 11, Name: "pop")), Line: 11, Package: "main")
+    PerlExpressionStatement(Expression: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My @list Unit(main::control_and_mem) slot:5 main), Line: 12, Name: "list", Sigil: @)], Builtin: true, Line: 12, Name: "shift"), Line: 12, Package: "main")
+    PerlExpressionStatement(Expression: PerlDeclaration(Line: 13, Variables: [
+      PerlVariable(Lexical: Lexical(My @empty Unit(main::control_and_mem) slot:7 main), Line: 13, Name: "empty", Sigil: @)]), Line: 13, Package: "main")
+    PerlExpressionStatement(Expression: PerlDeclaration(Line: 14, Variables: [
+      PerlVariable(Lexical: Lexical(My %empty_h Unit(main::control_and_mem) slot:8 main), Line: 14, Name: "empty_h", Sigil: %)]), Line: 14, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 15, Operator: "=", Target: PerlDeclaration(Line: 15, Variables: [
+      PerlVariable(Lexical: Lexical(My %local_h Unit(main::control_and_mem) slot:9 main), Line: 15, Name: "local_h", Sigil: %)]), Value: PerlList(Items: [
+      PerlString(Bareword: true, Line: 15, Value: "a")
+      PerlNumber(Line: 15, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64()))
+      PerlString(Bareword: true, Line: 15, Value: "b")
+      PerlNumber(Line: 15, Value: PerlNumeric(Bits: 2, Double: 2, Integer: 2, IsIntegral: true, Unsigned: UInt64()))], Line: 15, Parenthesized: true)), Line: 15, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 16, Operator: "=", Target: PerlElement(Aggregate: PerlVariable(Lexical: Lexical(My %local_h Unit(main::control_and_mem) slot:9 main), Line: 16, Name: "local_h", Sigil: %), Hash: true, Index: PerlString(Bareword: true, Line: 16, Value: "c"), Line: 16), Value: PerlNumber(Line: 16, Value: PerlNumeric(Bits: 3, Double: 3, Integer: 3, IsIntegral: true, Unsigned: UInt64()))), Line: 16, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 17, Operator: "=", Target: PerlDeclaration(Line: 17, Variables: [
+      PerlVariable(Lexical: Lexical(My $has_a Unit(main::control_and_mem) slot:10 main), Line: 17, Name: "has_a", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlElement(Aggregate: PerlVariable(Lexical: Lexical(My %local_h Unit(main::control_and_mem) slot:9 main), Line: 17, Name: "local_h", Sigil: %), Hash: true, Index: PerlString(Bareword: true, Line: 17, Value: "a"), Line: 17)], Builtin: true, Line: 17, Name: "exists")), Line: 17, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 18, Operator: "=", Target: PerlDeclaration(Line: 18, Variables: [
+      PerlVariable(Lexical: Lexical(My $del_b Unit(main::control_and_mem) slot:11 main), Line: 18, Name: "del_b", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlElement(Aggregate: PerlVariable(Lexical: Lexical(My %local_h Unit(main::control_and_mem) slot:9 main), Line: 18, Name: "local_h", Sigil: %), Hash: true, Index: PerlString(Bareword: true, Line: 18, Value: "b"), Line: 18)], Builtin: true, Line: 18, Name: "delete")), Line: 18, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 19, Operator: "=", Target: PerlDeclaration(Line: 19, Variables: [
+      PerlVariable(Lexical: Lexical(My $kcnt Unit(main::control_and_mem) slot:12 main), Line: 19, Name: "kcnt", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlCall(Arguments: [
+        PerlVariable(Lexical: Lexical(My %local_h Unit(main::control_and_mem) slot:9 main), Line: 19, Name: "local_h", Sigil: %)], Builtin: true, Line: 19, Name: "keys")], Builtin: true, Line: 19, Name: "scalar")), Line: 19, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 20, Operator: "=", Target: PerlDeclaration(Line: 20, Variables: [
+      PerlVariable(Lexical: Lexical(My $last_idx Unit(main::control_and_mem) slot:13 main), Line: 20, Name: "last_idx", Sigil: $)]), Value: PerlLastIndex(Array: PerlDeref(Line: 20, Reference: PerlVariable(Lexical: Lexical(My $arr Unit(main::control_and_mem) slot:0 main), Line: 20, Name: "arr", Sigil: $), Sigil: @), Line: 20)), Line: 20, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 21, Operator: "=", Target: PerlDeclaration(Line: 21, Variables: [
+      PerlVariable(Lexical: Lexical(My $neg_el Unit(main::control_and_mem) slot:14 main), Line: 21, Name: "neg_el", Sigil: $)]), Value: PerlElement(Aggregate: PerlDeref(Line: 21, Reference: PerlVariable(Lexical: Lexical(My $arr Unit(main::control_and_mem) slot:0 main), Line: 21, Name: "arr", Sigil: $), Sigil: @), Index: PerlUnary(Line: 21, Operand: PerlNumber(Line: 21, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64())), Operator: "-"), Line: 21)), Line: 21, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 22, Operator: "=", Target: PerlElement(Aggregate: PerlDeref(Line: 22, Reference: PerlVariable(Lexical: Lexical(My $arr Unit(main::control_and_mem) slot:0 main), Line: 22, Name: "arr", Sigil: $), Sigil: @), Index: PerlNumber(Line: 22, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64())), Line: 22), Value: PerlNumber(Line: 22, Value: PerlNumeric(Bits: 5, Double: 5, Integer: 5, IsIntegral: true, Unsigned: UInt64()))), Line: 22, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 23, Operator: "=", Target: PerlDeclaration(Line: 23, Variables: [
+      PerlVariable(Lexical: Lexical(My $aref Unit(main::control_and_mem) slot:15 main), Line: 23, Name: "aref", Sigil: $)]), Value: PerlUnary(Line: 23, Operand: PerlVariable(Lexical: Lexical(My @list Unit(main::control_and_mem) slot:5 main), Line: 23, Name: "list", Sigil: @), Operator: "\\")), Line: 23, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 24, Operator: "=", Target: PerlDeclaration(Line: 24, Variables: [
+      PerlVariable(Lexical: Lexical(My $lit Unit(main::control_and_mem) slot:16 main), Line: 24, Name: "lit", Sigil: $)]), Value: PerlAnonArray(Items: [
+      PerlNumber(Line: 24, Value: PerlNumeric(Bits: 10, Double: 10, Integer: 10, IsIntegral: true, Unsigned: UInt64()))
+      PerlNumber(Line: 24, Value: PerlNumeric(Bits: 20, Double: 20, Integer: 20, IsIntegral: true, Unsigned: UInt64()))], Line: 24)), Line: 24, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 25, Operator: "=", Target: PerlDeclaration(Line: 25, Variables: [
+      PerlVariable(Lexical: Lexical(My $sum Unit(main::control_and_mem) slot:17 main), Line: 25, Name: "sum", Sigil: $)]), Value: PerlNumber(Line: 25, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64()))), Line: 25, Package: "main")
+    PerlForeach(Body: PerlBlock(Line: 26, Statements: [
+      PerlExpressionStatement(Expression: PerlAssign(Line: 27, Operator: "+=", Target: PerlVariable(Lexical: Lexical(My $v Unit(main::control_and_mem) slot:18 main), Line: 27, Name: "v", Sigil: $), Value: PerlNumber(Line: 27, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64()))), Line: 27, Package: "main")
+      PerlExpressionStatement(Expression: PerlAssign(Line: 28, Operator: "+=", Target: PerlVariable(Lexical: Lexical(My $sum Unit(main::control_and_mem) slot:17 main), Line: 28, Name: "sum", Sigil: $), Value: PerlVariable(Lexical: Lexical(My $v Unit(main::control_and_mem) slot:18 main), Line: 28, Name: "v", Sigil: $)), Line: 28, Package: "main")]), Line: 26, List: PerlDeref(Line: 26, Reference: PerlVariable(Lexical: Lexical(My $arr Unit(main::control_and_mem) slot:0 main), Line: 26, Name: "arr", Sigil: $), Sigil: @), Package: "main", Variables: [
+      PerlVariable(Lexical: Lexical(My $v Unit(main::control_and_mem) slot:18 main), Line: 26, Name: "v", Sigil: $)])
+    PerlForeach(Body: PerlBlock(Line: 30, Statements: [
+      PerlExpressionStatement(Expression: PerlAssign(Line: 31, Operator: "+=", Target: PerlVariable(Lexical: Lexical(My $sum Unit(main::control_and_mem) slot:17 main), Line: 31, Name: "sum", Sigil: $), Value: PerlVariable(Line: 31, Name: "_", Sigil: $)), Line: 31, Package: "main")]), Line: 30, List: PerlBinary(Left: PerlNumber(Line: 30, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64())), Line: 30, Operator: "..", Right: PerlNumber(Line: 30, Value: PerlNumeric(Bits: 2, Double: 2, Integer: 2, IsIntegral: true, Unsigned: UInt64()))), Package: "main")
+    PerlBareBlock(Body: PerlBlock(Line: 33, Statements: [
+      PerlExpressionStatement(Expression: PerlAssign(Line: 34, Operator: "+=", Target: PerlVariable(Lexical: Lexical(My $sum Unit(main::control_and_mem) slot:17 main), Line: 34, Name: "sum", Sigil: $), Value: PerlNumber(Line: 34, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64()))), Line: 34, Package: "main")]), Line: 33, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 36, Operator: "=", Target: PerlDeclaration(Line: 36, Variables: [
+      PerlVariable(Lexical: Lexical(My $s2 Unit(main::control_and_mem) slot:19 main), Line: 36, Name: "s2", Sigil: $)]), Value: PerlBinary(Left: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $s Unit(main::control_and_mem) slot:2 main), Line: 36, Name: "s", Sigil: $), Line: 36, Operator: ".", Right: PerlString(Line: 36, Value: "!")), Line: 36, Operator: ".", Right: PerlList(Items: [
+      PerlBinary(Left: PerlVariable(Lexical: Lexical(My $s Unit(main::control_and_mem) slot:2 main), Line: 36, Name: "s", Sigil: $), Line: 36, Operator: "x", Right: PerlNumber(Line: 36, Value: PerlNumeric(Bits: 2, Double: 2, Integer: 2, IsIntegral: true, Unsigned: UInt64())))], Line: 36, Parenthesized: true))), Line: 36, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 37, Operator: "=", Target: PerlDeclaration(Line: 37, Variables: [
+      PerlVariable(Lexical: Lexical(My $interp Unit(main::control_and_mem) slot:20 main), Line: 37, Name: "interp", Sigil: $)]), Value: PerlInterpolation(Line: 37, Parts: [
+      PerlString(Line: 37, Value: "val=")
+      PerlVariable(Lexical: Lexical(My $n Unit(main::control_and_mem) slot:4 main), Line: 37, Name: "n", Sigil: $)
+      PerlString(Line: 37, Value: "!")])), Line: 37, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 38, Operator: "=", Target: PerlDeclaration(Line: 38, Variables: [
+      PerlVariable(Lexical: Lexical(My $sub1 Unit(main::control_and_mem) slot:21 main), Line: 38, Name: "sub1", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $s Unit(main::control_and_mem) slot:2 main), Line: 38, Name: "s", Sigil: $)
+      PerlNumber(Line: 38, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64()))], Builtin: true, Line: 38, Name: "substr", Parenthesized: true)), Line: 38, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 39, Operator: "=", Target: PerlDeclaration(Line: 39, Variables: [
+      PerlVariable(Lexical: Lexical(My $sub2 Unit(main::control_and_mem) slot:22 main), Line: 39, Name: "sub2", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $s Unit(main::control_and_mem) slot:2 main), Line: 39, Name: "s", Sigil: $)
+      PerlNumber(Line: 39, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64()))
+      PerlNumber(Line: 39, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64()))], Builtin: true, Line: 39, Name: "substr", Parenthesized: true)), Line: 39, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 40, Operator: "=", Target: PerlDeclaration(Line: 40, Variables: [
+      PerlVariable(Lexical: Lexical(My $o Unit(main::control_and_mem) slot:23 main), Line: 40, Name: "o", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $s Unit(main::control_and_mem) slot:2 main), Line: 40, Name: "s", Sigil: $)], Builtin: true, Line: 40, Name: "ord", Parenthesized: true)), Line: 40, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 41, Operator: "=", Target: PerlDeclaration(Line: 41, Variables: [
+      PerlVariable(Lexical: Lexical(My $ch Unit(main::control_and_mem) slot:24 main), Line: 41, Name: "ch", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlNumber(Line: 41, Value: PerlNumeric(Bits: 65, Double: 65, Integer: 65, IsIntegral: true, Unsigned: UInt64()))], Builtin: true, Line: 41, Name: "chr", Parenthesized: true)), Line: 41, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 42, Operator: "=", Target: PerlDeclaration(Line: 42, Variables: [
+      PerlVariable(Lexical: Lexical(My $vb Unit(main::control_and_mem) slot:25 main), Line: 42, Name: "vb", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $bytes Unit(main::control_and_mem) slot:1 main), Line: 42, Name: "bytes", Sigil: $)
+      PerlNumber(Line: 42, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64()))
+      PerlNumber(Line: 42, Value: PerlNumeric(Bits: 8, Double: 8, Integer: 8, IsIntegral: true, Unsigned: UInt64()))], Builtin: true, Line: 42, Name: "vec", Parenthesized: true)), Line: 42, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 43, Operator: "=", Target: PerlDeclaration(Line: 43, Variables: [
+      PerlVariable(Lexical: Lexical(My $vs Unit(main::control_and_mem) slot:26 main), Line: 43, Name: "vs", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $s Unit(main::control_and_mem) slot:2 main), Line: 43, Name: "s", Sigil: $)
+      PerlNumber(Line: 43, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64()))
+      PerlNumber(Line: 43, Value: PerlNumeric(Bits: 8, Double: 8, Integer: 8, IsIntegral: true, Unsigned: UInt64()))], Builtin: true, Line: 43, Name: "vec", Parenthesized: true)), Line: 43, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 44, Operator: "=", Target: PerlDeclaration(Line: 44, Variables: [
+      PerlVariable(Lexical: Lexical(My $pk Unit(main::control_and_mem) slot:27 main), Line: 44, Name: "pk", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlString(Line: 44, Value: "C")
+      PerlVariable(Lexical: Lexical(My $n Unit(main::control_and_mem) slot:4 main), Line: 44, Name: "n", Sigil: $)], Builtin: true, Line: 44, Name: "pack", Parenthesized: true)), Line: 44, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 45, Operator: "=", Target: PerlDeclaration(Line: 45, Variables: [
+      PerlVariable(Lexical: Lexical(My $u1 Unit(main::control_and_mem) slot:28 main), Line: 45, Name: "u1", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlString(Line: 45, Value: "C*")
+      PerlVariable(Lexical: Lexical(My $bytes Unit(main::control_and_mem) slot:1 main), Line: 45, Name: "bytes", Sigil: $)], Builtin: true, Line: 45, Name: "unpack", Parenthesized: true)), Line: 45, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 46, Operator: "=", Target: PerlDeclaration(Line: 46, Variables: [
+      PerlVariable(Lexical: Lexical(My $u2 Unit(main::control_and_mem) slot:29 main), Line: 46, Name: "u2", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlString(Line: 46, Value: "C")
+      PerlVariable(Lexical: Lexical(My $bytes Unit(main::control_and_mem) slot:1 main), Line: 46, Name: "bytes", Sigil: $)], Builtin: true, Line: 46, Name: "unpack", Parenthesized: true)), Line: 46, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 47, Operator: "=", Target: PerlDeclaration(Line: 47, Variables: [
+      PerlVariable(Lexical: Lexical(My $u3 Unit(main::control_and_mem) slot:30 main), Line: 47, Name: "u3", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlString(Line: 47, Value: "N")
+      PerlVariable(Lexical: Lexical(My $bytes Unit(main::control_and_mem) slot:1 main), Line: 47, Name: "bytes", Sigil: $)], Builtin: true, Line: 47, Name: "unpack", Parenthesized: true)), Line: 47, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 48, Operator: "=", Target: PerlDeclaration(Line: 48, Variables: [
+      PerlVariable(Lexical: Lexical(My $u4 Unit(main::control_and_mem) slot:31 main), Line: 48, Name: "u4", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlString(Line: 48, Value: "n")
+      PerlVariable(Lexical: Lexical(My $bytes Unit(main::control_and_mem) slot:1 main), Line: 48, Name: "bytes", Sigil: $)], Builtin: true, Line: 48, Name: "unpack", Parenthesized: true)), Line: 48, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 49, Operator: "=", Target: PerlDeclaration(Line: 49, Variables: [
+      PerlVariable(Lexical: Lexical(My $u5 Unit(main::control_and_mem) slot:32 main), Line: 49, Name: "u5", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlString(Line: 49, Value: "v")
+      PerlVariable(Lexical: Lexical(My $bytes Unit(main::control_and_mem) slot:1 main), Line: 49, Name: "bytes", Sigil: $)], Builtin: true, Line: 49, Name: "unpack", Parenthesized: true)), Line: 49, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 50, Operator: "=", Target: PerlDeclaration(Line: 50, Variables: [
+      PerlVariable(Lexical: Lexical(My $u6 Unit(main::control_and_mem) slot:33 main), Line: 50, Name: "u6", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlString(Line: 50, Value: "Q<")
+      PerlVariable(Lexical: Lexical(My $bytes Unit(main::control_and_mem) slot:1 main), Line: 50, Name: "bytes", Sigil: $)], Builtin: true, Line: 50, Name: "unpack", Parenthesized: true)), Line: 50, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 51, Operator: "=", Target: PerlDeclaration(Line: 51, Variables: [
+      PerlVariable(Lexical: Lexical(My $u7 Unit(main::control_and_mem) slot:34 main), Line: 51, Name: "u7", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlString(Line: 51, Value: "q>")
+      PerlVariable(Lexical: Lexical(My $bytes Unit(main::control_and_mem) slot:1 main), Line: 51, Name: "bytes", Sigil: $)], Builtin: true, Line: 51, Name: "unpack", Parenthesized: true)), Line: 51, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 52, Operator: "=", Target: PerlDeclaration(Line: 52, Variables: [
+      PerlVariable(Lexical: Lexical(My $u8 Unit(main::control_and_mem) slot:35 main), Line: 52, Name: "u8", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlString(Line: 52, Value: "s<")
+      PerlVariable(Lexical: Lexical(My $bytes Unit(main::control_and_mem) slot:1 main), Line: 52, Name: "bytes", Sigil: $)], Builtin: true, Line: 52, Name: "unpack", Parenthesized: true)), Line: 52, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 53, Operator: "=", Target: PerlDeclaration(Line: 53, Variables: [
+      PerlVariable(Lexical: Lexical(My $u9 Unit(main::control_and_mem) slot:36 main), Line: 53, Name: "u9", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlString(Line: 53, Value: "l>")
+      PerlVariable(Lexical: Lexical(My $bytes Unit(main::control_and_mem) slot:1 main), Line: 53, Name: "bytes", Sigil: $)], Builtin: true, Line: 53, Name: "unpack", Parenthesized: true)), Line: 53, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 54, Operator: "=", Target: PerlDeclaration(Line: 54, Variables: [
+      PerlVariable(Lexical: Lexical(My $cmp Unit(main::control_and_mem) slot:37 main), Line: 54, Name: "cmp", Sigil: $)]), Value: PerlBinary(Left: PerlBinary(Left: PerlBinary(Left: PerlBinary(Left: PerlBinary(Left: PerlBinary(Left: PerlList(Items: [
+      PerlBinary(Left: PerlVariable(Lexical: Lexical(My $s Unit(main::control_and_mem) slot:2 main), Line: 54, Name: "s", Sigil: $), Line: 54, Operator: "eq", Right: PerlVariable(Lexical: Lexical(My $s2 Unit(main::control_and_mem) slot:19 main), Line: 54, Name: "s2", Sigil: $))], Line: 54, Parenthesized: true), Line: 54, Operator: "||", Right: PerlList(Items: [
+      PerlBinary(Left: PerlVariable(Lexical: Lexical(My $s Unit(main::control_and_mem) slot:2 main), Line: 54, Name: "s", Sigil: $), Line: 54, Operator: "ne", Right: PerlVariable(Lexical: Lexical(My $s2 Unit(main::control_and_mem) slot:19 main), Line: 54, Name: "s2", Sigil: $))], Line: 54, Parenthesized: true)), Line: 54, Operator: "||", Right: PerlList(Items: [
+      PerlBinary(Left: PerlVariable(Lexical: Lexical(My $s Unit(main::control_and_mem) slot:2 main), Line: 54, Name: "s", Sigil: $), Line: 54, Operator: "lt", Right: PerlVariable(Lexical: Lexical(My $s2 Unit(main::control_and_mem) slot:19 main), Line: 54, Name: "s2", Sigil: $))], Line: 54, Parenthesized: true)), Line: 54, Operator: "||", Right: PerlList(Items: [
+      PerlBinary(Left: PerlVariable(Lexical: Lexical(My $s Unit(main::control_and_mem) slot:2 main), Line: 54, Name: "s", Sigil: $), Line: 54, Operator: "le", Right: PerlVariable(Lexical: Lexical(My $s2 Unit(main::control_and_mem) slot:19 main), Line: 54, Name: "s2", Sigil: $))], Line: 54, Parenthesized: true)), Line: 54, Operator: "||", Right: PerlList(Items: [
+      PerlBinary(Left: PerlVariable(Lexical: Lexical(My $s Unit(main::control_and_mem) slot:2 main), Line: 54, Name: "s", Sigil: $), Line: 54, Operator: "gt", Right: PerlVariable(Lexical: Lexical(My $s2 Unit(main::control_and_mem) slot:19 main), Line: 54, Name: "s2", Sigil: $))], Line: 54, Parenthesized: true)), Line: 54, Operator: "||", Right: PerlList(Items: [
+      PerlBinary(Left: PerlVariable(Lexical: Lexical(My $s Unit(main::control_and_mem) slot:2 main), Line: 54, Name: "s", Sigil: $), Line: 54, Operator: "ge", Right: PerlVariable(Lexical: Lexical(My $s2 Unit(main::control_and_mem) slot:19 main), Line: 54, Name: "s2", Sigil: $))], Line: 54, Parenthesized: true)), Line: 54, Operator: "||", Right: PerlList(Items: [
+      PerlBinary(Left: PerlList(Items: [
+        PerlBinary(Left: PerlVariable(Lexical: Lexical(My $s Unit(main::control_and_mem) slot:2 main), Line: 54, Name: "s", Sigil: $), Line: 54, Operator: "cmp", Right: PerlVariable(Lexical: Lexical(My $s2 Unit(main::control_and_mem) slot:19 main), Line: 54, Name: "s2", Sigil: $))], Line: 54, Parenthesized: true), Line: 54, Operator: "==", Right: PerlNumber(Line: 54, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64())))], Line: 54, Parenthesized: true))), Line: 54, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 55, Operator: "=", Target: PerlDeclaration(Line: 55, Variables: [
+      PerlVariable(Lexical: Lexical(My @words Unit(main::control_and_mem) slot:38 main), Line: 55, Name: "words", Sigil: @)]), Value: PerlList(Items: [
+      PerlString(Line: 55, Value: "x")
+      PerlString(Line: 55, Value: "y")], Line: 55, Parenthesized: true)), Line: 55, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 56, Operator: "=", Target: PerlDeclaration(Line: 56, Variables: [
+      PerlVariable(Lexical: Lexical(My $jn Unit(main::control_and_mem) slot:39 main), Line: 56, Name: "jn", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlString(Line: 56, Value: "-")
+      PerlVariable(Lexical: Lexical(My @words Unit(main::control_and_mem) slot:38 main), Line: 56, Name: "words", Sigil: @)], Builtin: true, Line: 56, Name: "join", Parenthesized: true)), Line: 56, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 57, Operator: "=", Target: PerlDeclaration(Line: 57, Variables: [
+      PerlVariable(Lexical: Lexical(My $jn2 Unit(main::control_and_mem) slot:40 main), Line: 57, Name: "jn2", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlString(Line: 57, Value: "-")
+      PerlString(Line: 57, Value: "x")
+      PerlVariable(Lexical: Lexical(My $s Unit(main::control_and_mem) slot:2 main), Line: 57, Name: "s", Sigil: $)], Builtin: true, Line: 57, Name: "join", Parenthesized: true)), Line: 57, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 58, Operator: "=", Target: PerlDeclaration(Line: 58, Variables: [
+      PerlVariable(Lexical: Lexical(My $r Unit(main::control_and_mem) slot:41 main), Line: 58, Name: "r", Sigil: $)]), Value: PerlAnonHash(Items: [
+      PerlString(Bareword: true, Line: 58, Value: "x")
+      PerlNumber(Line: 58, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64()))
+      PerlString(Bareword: true, Line: 58, Value: "y")
+      PerlNumber(Line: 58, Value: PerlNumeric(Bits: 2, Double: 2, Integer: 2, IsIntegral: true, Unsigned: UInt64()))], Line: 58)), Line: 58, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 59, Operator: "=", Target: PerlElement(Aggregate: PerlDeref(Line: 59, Reference: PerlVariable(Lexical: Lexical(My $r Unit(main::control_and_mem) slot:41 main), Line: 59, Name: "r", Sigil: $), Sigil: %), Hash: true, Index: PerlString(Bareword: true, Line: 59, Value: "x"), Line: 59), Value: PerlNumber(Line: 59, Value: PerlNumeric(Bits: 10, Double: 10, Integer: 10, IsIntegral: true, Unsigned: UInt64()))), Line: 59, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 60, Operator: "=", Target: PerlDeclaration(Line: 60, Variables: [
+      PerlVariable(Lexical: Lexical(My $exr Unit(main::control_and_mem) slot:42 main), Line: 60, Name: "exr", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlElement(Aggregate: PerlDeref(Line: 60, Reference: PerlVariable(Lexical: Lexical(My $r Unit(main::control_and_mem) slot:41 main), Line: 60, Name: "r", Sigil: $), Sigil: %), Hash: true, Index: PerlString(Bareword: true, Line: 60, Value: "x"), Line: 60)], Builtin: true, Line: 60, Name: "exists")), Line: 60, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 61, Operator: "=", Target: PerlDeclaration(Line: 61, Variables: [
+      PerlVariable(Lexical: Lexical(My $exm Unit(main::control_and_mem) slot:43 main), Line: 61, Name: "exm", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlElement(Aggregate: PerlDeref(Line: 61, Reference: PerlVariable(Lexical: Lexical(My $h Unit(main::control_and_mem) slot:3 main), Line: 61, Name: "h", Sigil: $), Sigil: %), Hash: true, Index: PerlString(Line: 61, Value: "k"), Line: 61)], Builtin: true, Line: 61, Name: "exists")), Line: 61, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 62, Operator: "=", Target: PerlElement(Aggregate: PerlDeref(Line: 62, Reference: PerlVariable(Lexical: Lexical(My $h Unit(main::control_and_mem) slot:3 main), Line: 62, Name: "h", Sigil: $), Sigil: %), Hash: true, Index: PerlString(Line: 62, Value: "k"), Line: 62), Value: PerlNumber(Line: 62, Value: PerlNumeric(Bits: 7, Double: 7, Integer: 7, IsIntegral: true, Unsigned: UInt64()))), Line: 62, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 63, Operator: "=", Target: PerlDeclaration(Line: 63, Variables: [
+      PerlVariable(Lexical: Lexical(My $hm Unit(main::control_and_mem) slot:44 main), Line: 63, Name: "hm", Sigil: $)]), Value: PerlElement(Aggregate: PerlDeref(Line: 63, Reference: PerlVariable(Lexical: Lexical(My $h Unit(main::control_and_mem) slot:3 main), Line: 63, Name: "h", Sigil: $), Sigil: %), Hash: true, Index: PerlString(Line: 63, Value: "k"), Line: 63)), Line: 63, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 64, Operator: "=", Target: PerlDeclaration(Line: 64, Variables: [
+      PerlVariable(Lexical: Lexical(My $k_local Unit(main::control_and_mem) slot:45 main), Line: 64, Name: "k_local", Sigil: $)]), Value: PerlNumber(Line: 64, Value: PerlNumeric(Bits: 3, Double: 3, Integer: 3, IsIntegral: true, Unsigned: UInt64()))), Line: 64, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 65, Operator: "=", Target: PerlDeclaration(Line: 65, Variables: [
+      PerlVariable(Lexical: Lexical(My $adder Unit(main::control_and_mem) slot:46 main), Line: 65, Name: "adder", Sigil: $)]), Value: PerlAnonSub(Line: 65, Sub: PerlSub(Body: PerlBlock(Line: 65, Statements: [
+      PerlUse(Line: 66, Module: "integer", Package: "main")
+      PerlExpressionStatement(Expression: PerlAssign(Line: 67, Operator: "=", Target: PerlDeclaration(Line: 67, Parenthesized: true, Variables: [
+        PerlVariable(Lexical: Lexical(My $a Unit(-) slot:0 main), Line: 67, Name: "a", Sigil: $)]), Value: PerlVariable(Line: 67, Name: "_", Sigil: @)), Integer: true, Line: 67, Package: "main")
+      PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 68, Value: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $a Unit(-) slot:0 main), Line: 68, Name: "a", Sigil: $), Line: 68, Operator: "+", Right: PerlVariable(Lexical: Lexical(My $k_local Unit(main::control_and_mem) slot:45 main), Line: 68, Name: "k_local", Sigil: $))), Integer: true, Line: 68, Package: "main")]), Line: 65, Unit: Unit(-)))), Line: 65, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 70, Operator: "=", Target: PerlDeclaration(Line: 70, Variables: [
+      PerlVariable(Lexical: Lexical(My $called Unit(main::control_and_mem) slot:48 main), Line: 70, Name: "called", Sigil: $)]), Value: PerlCallReference(Arguments: [
+      PerlNumber(Line: 70, Value: PerlNumeric(Bits: 5, Double: 5, Integer: 5, IsIntegral: true, Unsigned: UInt64()))], Code: PerlVariable(Lexical: Lexical(My $adder Unit(main::control_and_mem) slot:46 main), Line: 70, Name: "adder", Sigil: $), Line: 70)), Line: 70, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 71, Operator: "=", Target: PerlDeclaration(Line: 71, Variables: [
+      PerlVariable(Lexical: Lexical(My $out Unit(main::control_and_mem) slot:49 main), Line: 71, Name: "out", Sigil: $)]), Value: PerlNumber(Line: 71, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64()))), Line: 71, Package: "main")
+    PerlTry(Body: PerlBlock(Line: 72, Statements: [
+      PerlExpressionStatement(Expression: PerlCall(Arguments: [
+        PerlString(Line: 73, Value: "boom")], Builtin: true, Line: 73, Name: "die"), Line: 73, Modifier: "if", ModifierExpression: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $n Unit(main::control_and_mem) slot:4 main), Line: 73, Name: "n", Sigil: $), Line: 73, Operator: "<", Right: PerlNumber(Line: 73, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64()))), Package: "main")
+      PerlExpressionStatement(Expression: PerlAssign(Line: 74, Operator: "=", Target: PerlVariable(Lexical: Lexical(My $out Unit(main::control_and_mem) slot:49 main), Line: 74, Name: "out", Sigil: $), Value: PerlVariable(Lexical: Lexical(My $called Unit(main::control_and_mem) slot:48 main), Line: 74, Name: "called", Sigil: $)), Line: 74, Package: "main")]), Catch: PerlBlock(Line: 75, Statements: [
+      PerlExpressionStatement(Expression: PerlAssign(Line: 76, Operator: "=", Target: PerlVariable(Lexical: Lexical(My $out Unit(main::control_and_mem) slot:49 main), Line: 76, Name: "out", Sigil: $), Value: PerlUnary(Line: 76, Operand: PerlNumber(Line: 76, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64())), Operator: "-")), Line: 76, Package: "main")]), CatchVariable: PerlVariable(Lexical: Lexical(My $e Unit(main::control_and_mem) slot:50 main), Line: 75, Name: "e", Sigil: $), Finally: PerlBlock(Line: 77, Statements: [
+      PerlExpressionStatement(Expression: PerlAssign(Line: 78, Operator: "+=", Target: PerlVariable(Lexical: Lexical(My $out Unit(main::control_and_mem) slot:49 main), Line: 78, Name: "out", Sigil: $), Value: PerlNumber(Line: 78, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64()))), Line: 78, Package: "main")]), Line: 72, Package: "main")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 80, Value: PerlVariable(Lexical: Lexical(My $out Unit(main::control_and_mem) slot:49 main), Line: 80, Name: "out", Sigil: $)), Line: 80, Package: "main")]), Line: 6, Unit: Unit(main::control_and_mem)))])

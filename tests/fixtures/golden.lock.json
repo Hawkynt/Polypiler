@@ -6827,6 +6827,106 @@
       "bytes": 1210
     },
     {
+      "path": "tests/fixtures/perl/golden/trees/perl_frontend_Checksum.pm.tree.golden",
+      "sha256": "3a66d5ea774f8fd0a9fc3ef950f23286b340c43e2a5e92c9297d6b307f6b8f69",
+      "bytes": 14857
+    },
+    {
+      "path": "tests/fixtures/perl/golden/trees/perl_frontend_GcdMod.pm.tree.golden",
+      "sha256": "7a0f3eb745477da93279a817f6724863817b29f8900676bb129f0916147c745c",
+      "bytes": 5553
+    },
+    {
+      "path": "tests/fixtures/perl/golden/trees/perl_frontend_Legacy56.pm.tree.golden",
+      "sha256": "652093a03c98609115e7138321746c9a584c9460b7a7592f0d3c7a972297dae9",
+      "bytes": 3276
+    },
+    {
+      "path": "tests/fixtures/perl/golden/trees/perl_frontend_Legacy58.pm.tree.golden",
+      "sha256": "5754208366e1b92a7d1af80a6c5a66685e27ec60f6fb80dbb7b04142c90cf43b",
+      "bytes": 3511
+    },
+    {
+      "path": "tests/fixtures/perl/golden/trees/perl_frontend_SampleMath.pm.tree.golden",
+      "sha256": "6388889855ba4d7433c5df111f8947ab1677bc4fa8041c84207b2f6b92cb552f",
+      "bytes": 14869
+    },
+    {
+      "path": "tests/fixtures/perl/golden/trees/perl_frontend_account.pl.tree.golden",
+      "sha256": "c53572ed2a4f393dd7d4ac78a64f655af5ec5fa4a5e88eb2de31bbe11820e068",
+      "bytes": 9620
+    },
+    {
+      "path": "tests/fixtures/perl/golden/trees/perl_frontend_blessed.pl.tree.golden",
+      "sha256": "0c2398c3505fa8cbf131f9319f68a858b3d643c76ed9e5f71ff4d4d9a9952157",
+      "bytes": 15817
+    },
+    {
+      "path": "tests/fixtures/perl/golden/trees/perl_frontend_bounds.pl.tree.golden",
+      "sha256": "c4e57342c18820686a2798093cb6d9dcaa8a0de0885ac6ef03c14f68ad51192a",
+      "bytes": 79106
+    },
+    {
+      "path": "tests/fixtures/perl/golden/trees/perl_frontend_calc.pl.tree.golden",
+      "sha256": "558ea0dc9fff7c2154f8e3c3bf9fd846554feab430eeb4ac8d452e8682d21975",
+      "bytes": 10774
+    },
+    {
+      "path": "tests/fixtures/perl/golden/trees/perl_frontend_constructs.pl.tree.golden",
+      "sha256": "2696e1deef91219a2ecbc8bb5a5d6c04fa3fdc76f5c440c98423544d117695bc",
+      "bytes": 69857
+    },
+    {
+      "path": "tests/fixtures/perl/golden/trees/perl_frontend_control.pl.tree.golden",
+      "sha256": "535bdea1e7665fb2daf8b20a165577b453f157c771c96473958801126c1710d7",
+      "bytes": 27808
+    },
+    {
+      "path": "tests/fixtures/perl/golden/trees/perl_frontend_fieldhash.pl.tree.golden",
+      "sha256": "a06d4e9bec03432c6d969b63ca5678dae7db62aa4ca1e3ac3bdb7869c6c06178",
+      "bytes": 19363
+    },
+    {
+      "path": "tests/fixtures/perl/golden/trees/perl_frontend_inside_out.pl.tree.golden",
+      "sha256": "916651d0b7a87874e313ef4cbc67d6f3d085f93d4210ebc2422c2e2497b40bb6",
+      "bytes": 18916
+    },
+    {
+      "path": "tests/fixtures/perl/golden/trees/perl_frontend_integer.pl.tree.golden",
+      "sha256": "8ae31816c265c172688c5a05dc46120f89d2ad055738cf94951e380cb978ebe5",
+      "bytes": 13594
+    },
+    {
+      "path": "tests/fixtures/perl/golden/trees/perl_frontend_memory.pl.tree.golden",
+      "sha256": "e72e1dbb0411a32091e3c5721abccfa59d16921b31850b3271968531dd8203de",
+      "bytes": 17344
+    },
+    {
+      "path": "tests/fixtures/perl/golden/trees/perl_frontend_moose.pl.tree.golden",
+      "sha256": "f9a2b2a29a2036c241c6e5e48aafbdd69018b438e9720f7dc78a6aad708a244c",
+      "bytes": 39610
+    },
+    {
+      "path": "tests/fixtures/perl/golden/trees/perl_frontend_remaining.pl.tree.golden",
+      "sha256": "c79b97ceb769e5e349bf9fb6730b10d227d167faeddef93c1294c22a291c4876",
+      "bytes": 87197
+    },
+    {
+      "path": "tests/fixtures/perl/golden/trees/perl_frontend_roles.pl.tree.golden",
+      "sha256": "092704455f2f1a01db313cce00d6beec8b8409acb51ef9b5bd26c1394ff9153d",
+      "bytes": 15643
+    },
+    {
+      "path": "tests/fixtures/perl/golden/trees/perl_frontend_scalars.pm.tree.golden",
+      "sha256": "4cfc1b6cd8afabbd57f76dcb772dbf0d0a7c2e3d140f36be84e80a2e259b5dd4",
+      "bytes": 40664
+    },
+    {
+      "path": "tests/fixtures/perl/golden/trees/perl_frontend_types.pl.tree.golden",
+      "sha256": "2dd52c6ec12e0d8723ed582b08281f5ca824a7f8fed86b1a4d69363b91ebbcc7",
+      "bytes": 15193
+    },
+    {
       "path": "tests/fixtures/prototype/js/recorded/adler32.txt",
       "sha256": "0b06b7203ec0c3e339e9e5698376add358f77ab70ef3ede33446a744c30e1717",
       "bytes": 5010

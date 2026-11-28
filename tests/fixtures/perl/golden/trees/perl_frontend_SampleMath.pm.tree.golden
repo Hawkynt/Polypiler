@@ -1,0 +1,84 @@
+PerlDocument(Line: 1, Program: Unit(main), Statements: [
+  PerlPackage(Line: 1, Name: "Sample::Math", Package: "main")
+  PerlUse(Line: 2, Module: "strict", Package: "Sample::Math")
+  PerlUse(Line: 3, Module: "warnings", Package: "Sample::Math")
+  PerlUse(Imports: PerlWords(Line: 4, Words: [
+    "import"]), Line: 4, Module: "Exporter", Package: "Sample::Math")
+  PerlUse(Imports: PerlWords(Line: 5, Words: [
+    "signatures"]), Line: 5, Module: "feature", Package: "Sample::Math")
+  PerlUse(Imports: PerlWords(Line: 6, Words: [
+    "experimental::signatures"]), Line: 6, Module: "warnings", No: true, Package: "Sample::Math")
+  PerlUse(Imports: PerlWords(Line: 7, Words: [
+    "min"
+    "max"]), Line: 7, Module: "List::Util", Package: "Sample::Math")
+  PerlUse(Imports: PerlWords(Line: 8, Words: [
+    "floor"
+    "ceil"]), Line: 8, Module: "POSIX", Package: "Sample::Math")
+  PerlExpressionStatement(Expression: PerlAssign(Line: 9, Operator: "=", Target: PerlDeclaration(Kind: Our, Line: 9, Variables: [
+    PerlVariable(Lexical: Lexical(Our @EXPORT_OK Unit(main) slot:0 Sample::Math), Line: 9, Name: "EXPORT_OK", Sigil: @)]), Value: PerlWords(Line: 9, Words: [
+    "via_list"
+    "via_shift"
+    "via_elem"
+    "via_sig"
+    "use_core"])), Line: 9, Package: "Sample::Math")
+  PerlSubDeclaration(Line: 11, Name: "Sample::Math::via_list", Package: "Sample::Math", Sub: PerlSub(Body: PerlBlock(Line: 11, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 12, Operator: "=", Target: PerlDeclaration(Line: 12, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $a Unit(Sample::Math::via_list) slot:0 Sample::Math), Line: 12, Name: "a", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $b Unit(Sample::Math::via_list) slot:1 Sample::Math), Line: 12, Name: "b", Sigil: $)]), Value: PerlVariable(Line: 12, Name: "_", Sigil: @)), Line: 12, Package: "Sample::Math")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 13, Value: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $a Unit(Sample::Math::via_list) slot:0 Sample::Math), Line: 13, Name: "a", Sigil: $), Line: 13, Operator: "+", Right: PerlVariable(Lexical: Lexical(My $b Unit(Sample::Math::via_list) slot:1 Sample::Math), Line: 13, Name: "b", Sigil: $))), Line: 13, Package: "Sample::Math")]), Line: 11, Unit: Unit(Sample::Math::via_list)))
+  PerlSubDeclaration(Line: 15, Name: "Sample::Math::via_shift", Package: "Sample::Math", Sub: PerlSub(Body: PerlBlock(Line: 15, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 16, Operator: "=", Target: PerlDeclaration(Line: 16, Variables: [
+      PerlVariable(Lexical: Lexical(My $a Unit(Sample::Math::via_shift) slot:0 Sample::Math), Line: 16, Name: "a", Sigil: $)]), Value: PerlCall(Builtin: true, Line: 16, Name: "shift")), Line: 16, Package: "Sample::Math")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 17, Operator: "=", Target: PerlDeclaration(Line: 17, Variables: [
+      PerlVariable(Lexical: Lexical(My $b Unit(Sample::Math::via_shift) slot:1 Sample::Math), Line: 17, Name: "b", Sigil: $)]), Value: PerlCall(Builtin: true, Line: 17, Name: "shift")), Line: 17, Package: "Sample::Math")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 18, Value: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $a Unit(Sample::Math::via_shift) slot:0 Sample::Math), Line: 18, Name: "a", Sigil: $), Line: 18, Operator: "-", Right: PerlVariable(Lexical: Lexical(My $b Unit(Sample::Math::via_shift) slot:1 Sample::Math), Line: 18, Name: "b", Sigil: $))), Line: 18, Package: "Sample::Math")]), Line: 15, Unit: Unit(Sample::Math::via_shift)))
+  PerlSubDeclaration(Line: 20, Name: "Sample::Math::via_elem", Package: "Sample::Math", Sub: PerlSub(Body: PerlBlock(Line: 20, Statements: [
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 21, Value: PerlBinary(Left: PerlElement(Aggregate: PerlVariable(Line: 21, Name: "_", Sigil: @), Index: PerlNumber(Line: 21, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64())), Line: 21), Line: 21, Operator: "*", Right: PerlElement(Aggregate: PerlVariable(Line: 21, Name: "_", Sigil: @), Index: PerlNumber(Line: 21, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64())), Line: 21))), Line: 21, Package: "Sample::Math")]), Line: 20, Unit: Unit(Sample::Math::via_elem)))
+  PerlSubDeclaration(Line: 23, Name: "Sample::Math::via_sig", Package: "Sample::Math", Sub: PerlSub(Body: PerlBlock(Line: 23, Statements: [
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 24, Value: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $a Unit(Sample::Math::via_sig) slot:0 Sample::Math), Line: 24, Name: "a", Sigil: $), Line: 24, Operator: "+", Right: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $b Unit(Sample::Math::via_sig) slot:1 Sample::Math), Line: 24, Name: "b", Sigil: $), Line: 24, Operator: "*", Right: PerlNumber(Line: 24, Value: PerlNumeric(Bits: 2, Double: 2, Integer: 2, IsIntegral: true, Unsigned: UInt64()))))), Line: 24, Package: "Sample::Math")]), Line: 23, Signature: [
+    PerlParameter(Line: 23, Sigil: $, Variable: PerlVariable(Lexical: Lexical(My $a Unit(Sample::Math::via_sig) slot:0 Sample::Math), Line: 23, Name: "a", Sigil: $))
+    PerlParameter(Line: 23, Sigil: $, Variable: PerlVariable(Lexical: Lexical(My $b Unit(Sample::Math::via_sig) slot:1 Sample::Math), Line: 23, Name: "b", Sigil: $))], Unit: Unit(Sample::Math::via_sig)))
+  PerlSubDeclaration(Line: 26, Name: "Sample::Math::use_core", Package: "Sample::Math", Sub: PerlSub(Body: PerlBlock(Line: 26, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 27, Operator: "=", Target: PerlDeclaration(Line: 27, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $x Unit(Sample::Math::use_core) slot:0 Sample::Math), Line: 27, Name: "x", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $y Unit(Sample::Math::use_core) slot:1 Sample::Math), Line: 27, Name: "y", Sigil: $)]), Value: PerlVariable(Line: 27, Name: "_", Sigil: @)), Line: 27, Package: "Sample::Math")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 28, Value: PerlBinary(Left: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $x Unit(Sample::Math::use_core) slot:0 Sample::Math), Line: 28, Name: "x", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $y Unit(Sample::Math::use_core) slot:1 Sample::Math), Line: 28, Name: "y", Sigil: $)], Line: 28, Name: "min", Parenthesized: true), Line: 28, Operator: "+", Right: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $x Unit(Sample::Math::use_core) slot:0 Sample::Math), Line: 28, Name: "x", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $y Unit(Sample::Math::use_core) slot:1 Sample::Math), Line: 28, Name: "y", Sigil: $)], Line: 28, Name: "max", Parenthesized: true))), Line: 28, Package: "Sample::Math")]), Line: 26, Unit: Unit(Sample::Math::use_core)))
+  PerlSubDeclaration(Line: 30, Name: "Sample::Math::_private_helper", Package: "Sample::Math", Sub: PerlSub(Body: PerlBlock(Line: 30, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 31, Operator: "=", Target: PerlDeclaration(Line: 31, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $x Unit(Sample::Math::_private_helper) slot:0 Sample::Math), Line: 31, Name: "x", Sigil: $)]), Value: PerlVariable(Line: 31, Name: "_", Sigil: @)), Line: 31, Package: "Sample::Math")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 32, Value: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $x Unit(Sample::Math::_private_helper) slot:0 Sample::Math), Line: 32, Name: "x", Sigil: $), Line: 32, Operator: "+", Right: PerlNumber(Line: 32, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64())))), Line: 32, Package: "Sample::Math")]), Line: 30, Unit: Unit(Sample::Math::_private_helper)))
+  PerlExpressionStatement(Expression: PerlNumber(Line: 34, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64())), Line: 34, Package: "Sample::Math")], Subs: [
+  PerlSubDeclaration(Line: 11, Name: "Sample::Math::via_list", Package: "Sample::Math", Sub: PerlSub(Body: PerlBlock(Line: 11, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 12, Operator: "=", Target: PerlDeclaration(Line: 12, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $a Unit(Sample::Math::via_list) slot:0 Sample::Math), Line: 12, Name: "a", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $b Unit(Sample::Math::via_list) slot:1 Sample::Math), Line: 12, Name: "b", Sigil: $)]), Value: PerlVariable(Line: 12, Name: "_", Sigil: @)), Line: 12, Package: "Sample::Math")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 13, Value: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $a Unit(Sample::Math::via_list) slot:0 Sample::Math), Line: 13, Name: "a", Sigil: $), Line: 13, Operator: "+", Right: PerlVariable(Lexical: Lexical(My $b Unit(Sample::Math::via_list) slot:1 Sample::Math), Line: 13, Name: "b", Sigil: $))), Line: 13, Package: "Sample::Math")]), Line: 11, Unit: Unit(Sample::Math::via_list)))
+  PerlSubDeclaration(Line: 15, Name: "Sample::Math::via_shift", Package: "Sample::Math", Sub: PerlSub(Body: PerlBlock(Line: 15, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 16, Operator: "=", Target: PerlDeclaration(Line: 16, Variables: [
+      PerlVariable(Lexical: Lexical(My $a Unit(Sample::Math::via_shift) slot:0 Sample::Math), Line: 16, Name: "a", Sigil: $)]), Value: PerlCall(Builtin: true, Line: 16, Name: "shift")), Line: 16, Package: "Sample::Math")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 17, Operator: "=", Target: PerlDeclaration(Line: 17, Variables: [
+      PerlVariable(Lexical: Lexical(My $b Unit(Sample::Math::via_shift) slot:1 Sample::Math), Line: 17, Name: "b", Sigil: $)]), Value: PerlCall(Builtin: true, Line: 17, Name: "shift")), Line: 17, Package: "Sample::Math")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 18, Value: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $a Unit(Sample::Math::via_shift) slot:0 Sample::Math), Line: 18, Name: "a", Sigil: $), Line: 18, Operator: "-", Right: PerlVariable(Lexical: Lexical(My $b Unit(Sample::Math::via_shift) slot:1 Sample::Math), Line: 18, Name: "b", Sigil: $))), Line: 18, Package: "Sample::Math")]), Line: 15, Unit: Unit(Sample::Math::via_shift)))
+  PerlSubDeclaration(Line: 20, Name: "Sample::Math::via_elem", Package: "Sample::Math", Sub: PerlSub(Body: PerlBlock(Line: 20, Statements: [
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 21, Value: PerlBinary(Left: PerlElement(Aggregate: PerlVariable(Line: 21, Name: "_", Sigil: @), Index: PerlNumber(Line: 21, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64())), Line: 21), Line: 21, Operator: "*", Right: PerlElement(Aggregate: PerlVariable(Line: 21, Name: "_", Sigil: @), Index: PerlNumber(Line: 21, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64())), Line: 21))), Line: 21, Package: "Sample::Math")]), Line: 20, Unit: Unit(Sample::Math::via_elem)))
+  PerlSubDeclaration(Line: 23, Name: "Sample::Math::via_sig", Package: "Sample::Math", Sub: PerlSub(Body: PerlBlock(Line: 23, Statements: [
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 24, Value: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $a Unit(Sample::Math::via_sig) slot:0 Sample::Math), Line: 24, Name: "a", Sigil: $), Line: 24, Operator: "+", Right: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $b Unit(Sample::Math::via_sig) slot:1 Sample::Math), Line: 24, Name: "b", Sigil: $), Line: 24, Operator: "*", Right: PerlNumber(Line: 24, Value: PerlNumeric(Bits: 2, Double: 2, Integer: 2, IsIntegral: true, Unsigned: UInt64()))))), Line: 24, Package: "Sample::Math")]), Line: 23, Signature: [
+    PerlParameter(Line: 23, Sigil: $, Variable: PerlVariable(Lexical: Lexical(My $a Unit(Sample::Math::via_sig) slot:0 Sample::Math), Line: 23, Name: "a", Sigil: $))
+    PerlParameter(Line: 23, Sigil: $, Variable: PerlVariable(Lexical: Lexical(My $b Unit(Sample::Math::via_sig) slot:1 Sample::Math), Line: 23, Name: "b", Sigil: $))], Unit: Unit(Sample::Math::via_sig)))
+  PerlSubDeclaration(Line: 26, Name: "Sample::Math::use_core", Package: "Sample::Math", Sub: PerlSub(Body: PerlBlock(Line: 26, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 27, Operator: "=", Target: PerlDeclaration(Line: 27, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $x Unit(Sample::Math::use_core) slot:0 Sample::Math), Line: 27, Name: "x", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $y Unit(Sample::Math::use_core) slot:1 Sample::Math), Line: 27, Name: "y", Sigil: $)]), Value: PerlVariable(Line: 27, Name: "_", Sigil: @)), Line: 27, Package: "Sample::Math")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 28, Value: PerlBinary(Left: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $x Unit(Sample::Math::use_core) slot:0 Sample::Math), Line: 28, Name: "x", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $y Unit(Sample::Math::use_core) slot:1 Sample::Math), Line: 28, Name: "y", Sigil: $)], Line: 28, Name: "min", Parenthesized: true), Line: 28, Operator: "+", Right: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $x Unit(Sample::Math::use_core) slot:0 Sample::Math), Line: 28, Name: "x", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $y Unit(Sample::Math::use_core) slot:1 Sample::Math), Line: 28, Name: "y", Sigil: $)], Line: 28, Name: "max", Parenthesized: true))), Line: 28, Package: "Sample::Math")]), Line: 26, Unit: Unit(Sample::Math::use_core)))
+  PerlSubDeclaration(Line: 30, Name: "Sample::Math::_private_helper", Package: "Sample::Math", Sub: PerlSub(Body: PerlBlock(Line: 30, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 31, Operator: "=", Target: PerlDeclaration(Line: 31, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $x Unit(Sample::Math::_private_helper) slot:0 Sample::Math), Line: 31, Name: "x", Sigil: $)]), Value: PerlVariable(Line: 31, Name: "_", Sigil: @)), Line: 31, Package: "Sample::Math")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 32, Value: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $x Unit(Sample::Math::_private_helper) slot:0 Sample::Math), Line: 32, Name: "x", Sigil: $), Line: 32, Operator: "+", Right: PerlNumber(Line: 32, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64())))), Line: 32, Package: "Sample::Math")]), Line: 30, Unit: Unit(Sample::Math::_private_helper)))])
