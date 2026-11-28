@@ -7213,13 +7213,13 @@
     },
     {
       "path": "tests/fixtures/vbscript/golden/Lexer.golden",
-      "sha256": "d0c9b0f24bcc075946e5237d200b9638930aa044980cfab70e041f69fd710509",
-      "bytes": 4591
+      "sha256": "19588d0d89a63d823cea82a59355f9921dfea202529d30494b5a89b72ca56488",
+      "bytes": 47559
     },
     {
       "path": "tests/fixtures/vbscript/golden/Operators.golden",
-      "sha256": "6a9ac92a0ec850fd204d86119d513c2b490566719cfb581640c097bd00546805",
-      "bytes": 362925
+      "sha256": "ec810c3b07cba7af9bbe2856c9958f17e44c00f96d27913415a3a6cb6f94a12b",
+      "bytes": 446959
     },
     {
       "path": "tests/fixtures/verify/adler32.vectors.json",
