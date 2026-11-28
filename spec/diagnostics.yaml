@@ -1135,6 +1135,42 @@ codes:
     area: javascript
     owner: PROTOTYPE
     surfaces: standard error of polypiler translate --to javascript
+  - code: PLY1191
+    severity: error
+    exit: TargetBuildFailure
+    title: node rejected the input
+    message: "node rejected the input: <file>:<line>: SyntaxError: <text>"
+    rule: javascript.runner.compile
+    area: javascript
+    owner: "#234"
+    surfaces: the diagnostics of NodeRunner.Compile, after PLY0030, for a module node --check rejects
+  - code: PLY1192
+    severity: error
+    exit: OracleFailure
+    title: JavaScript driver crashed
+    message: "the JavaScript driver exited with code <code>: <standard error>"
+    rule: javascript.runner.crash
+    area: javascript
+    owner: "#234"
+    surfaces: the diagnostics of NodeRunner for a module that throws while it loads, an export that does not exist, an aborted engine, or a node --test run that printed no report
+  - code: PLY1194
+    severity: error
+    exit: SemanticMismatch
+    title: JavaScript call differs from its vector
+    message: "call <index>: expected <values>, actual <values>"
+    rule: javascript.runner.mismatch
+    area: javascript
+    owner: "#234"
+    surfaces: NodeRunner.Explain, after the PLY0051 or PLY0052 of each vector that failed
+  - code: PLY1195
+    severity: error
+    exit: OracleFailure
+    title: JavaScript driver protocol error
+    message: "<reason>"
+    rule: javascript.runner.protocol
+    area: javascript
+    owner: "#234"
+    surfaces: "the diagnostics of NodeRunner: driver output that is no image or trap line or has the wrong line count, output written by the function under test, an input image the driver cannot read, a program without an entry module"
   - code: PLY1400
     severity: error
     exit: InvalidSource
@@ -1567,15 +1603,168 @@ codes:
     area: rust
     owner: "#468"
     surfaces: "the diagnostics of RustRunner.ExecuteAsync: a signature that does not fit the declaration or has no pairing, an unknown export, an answer that is no output image"
+  - code: PLY1600
+    severity: error
+    exit: InvalidSource
+    title: Kotlin syntax error
+    message: "Kotlin syntax error: <detail>"
+    rule: kotlin.frontend.syntax
+    area: kotlin
+    owner: "#424"
+    surfaces: "standard error of polypiler translate --from kotlin; stops import"
+  - code: PLY1601
+    severity: error
+    exit: UnsupportedConstruct
+    title: Kotlin number or operator outside the imported subset
+    message: "<the operator, conversion or literal and why>"
+    rule: kotlin.frontend.scalar
+    area: kotlin
+    owner: "#424"
+    surfaces: "standard error of polypiler translate --from kotlin; stops import"
+  - code: PLY1610
+    severity: error
+    exit: UnsupportedConstruct
+    title: Kotlin control construct outside the imported subset
+    message: "<the construct and why>"
+    rule: kotlin.frontend.control
+    area: kotlin
+    owner: "#421"
+    surfaces: "standard error of polypiler translate --from kotlin; stops import"
+  - code: PLY1620
+    severity: error
+    exit: UnsupportedConstruct
+    title: Kotlin array or string construct outside the imported subset
+    message: "<the construct and why>"
+    rule: kotlin.frontend.memory
+    area: kotlin
+    owner: "#423"
+    surfaces: "standard error of polypiler translate --from kotlin; stops import"
+  - code: PLY1630
+    severity: error
+    exit: UnsupportedConstruct
+    title: Kotlin function, call or name outside the imported subset or unresolved
+    message: "<the function or name and why>"
+    rule: kotlin.frontend.function
+    area: kotlin
+    owner: "#422"
+    surfaces: "standard error of polypiler translate --from kotlin; stops import"
+  - code: PLY1640
+    severity: error
+    exit: UnsupportedConstruct
+    title: Kotlin declared type outside the imported subset
+    message: "<the class, interface, object or nullable type>"
+    rule: kotlin.frontend.type
+    area: kotlin
+    owner: "#425"
+    surfaces: "standard error of polypiler translate --from kotlin; stops import"
+  - code: PLY1650
+    severity: error
+    exit: UnsupportedConstruct
+    title: type has no Kotlin representation
+    message: "type '<type>' has no Kotlin representation in profile '<profile>'"
+    rule: kotlin.backend.type
+    area: kotlin
+    owner: "#419"
+    surfaces: "standard error of polypiler translate --to kotlin; stops emission"
+  - code: PLY1651
+    severity: error
+    exit: UnsupportedConstruct
+    title: operation cannot be expressed in Kotlin
+    message: "'<operation>' cannot be expressed in Kotlin profile '<profile>'"
+    rule: kotlin.backend.operation
+    area: kotlin
+    owner: "#419"
+    surfaces: "standard error of polypiler translate --to kotlin; stops emission"
+  - code: PLY1658
+    severity: error
+    exit: UnsupportedConstruct
+    title: control construct has no Kotlin form
+    message: "<the statement or jump and why>"
+    rule: kotlin.backend.control
+    area: kotlin
+    owner: "#416"
+    surfaces: "standard error of polypiler translate --to kotlin; stops emission"
+  - code: PLY1666
+    severity: error
+    exit: UnsupportedConstruct
+    title: memory construct has no Kotlin form
+    message: "<the layout, view or pointer and why>"
+    rule: kotlin.backend.memory
+    area: kotlin
+    owner: "#418"
+    surfaces: "standard error of polypiler translate --to kotlin; stops emission"
+  - code: PLY1674
+    severity: error
+    exit: UnsupportedConstruct
+    title: Kotlin names of exports collide
+    message: "exports '<a>' and '<b>' both map to the Kotlin name '<name>'"
+    rule: kotlin.backend.names
+    area: kotlin
+    owner: "#417"
+    surfaces: "standard error of polypiler translate --to kotlin; stops emission"
+  - code: PLY1682
+    severity: error
+    exit: UnsupportedConstruct
+    title: declared type has no Kotlin form yet
+    message: "<the class, interface or struct and why>"
+    rule: kotlin.backend.types
+    area: kotlin
+    owner: "#420"
+    surfaces: "standard error of polypiler translate --to kotlin; stops emission"
+  - code: PLY1691
+    severity: error
+    exit: TargetBuildFailure
+    title: Kotlin toolchain rejected the input
+    message: "the Kotlin toolchain rejected the input: <the compiler's errors with file and line>"
+    rule: kotlin.runner.compile
+    area: kotlin
+    owner: "#426"
+    surfaces: "the diagnostics of KotlinRunner.Compile, after PLY0030"
+  - code: PLY1692
+    severity: error
+    exit: OracleFailure
+    title: Kotlin driver died
+    message: "the Kotlin driver died with exit code <code>: <standard error>"
+    rule: kotlin.runner.crash
+    area: kotlin
+    owner: "#426"
+    surfaces: "the diagnostics of KotlinRunner.ExecuteFunction for a driver that ended with an uncaught error"
+  - code: PLY1694
+    severity: error
+    exit: OracleFailure
+    title: Kotlin call outcome differs
+    message: "call <call>: expected <expected>, actual <actual>"
+    rule: kotlin.runner.mismatch
+    area: kotlin
+    owner: "#426"
+    surfaces: "the detail of a mismatching call of the Kotlin runner"
+  - code: PLY1695
+    severity: error
+    exit: OracleFailure
+    title: Kotlin driver protocol error
+    message: "<reason>"
+    rule: kotlin.runner.protocol
+    area: kotlin
+    owner: "#426"
+    surfaces: "the diagnostics of KotlinRunner: a signature that contradicts the declaration or has no Kotlin type, an export the unit does not define, an input image the driver cannot read"
   - code: PLY1700
     severity: error
     exit: InvalidSource
-    title: Perl compilation or op-tree helper failed
-    message: "Perl compilation failed: <detail>"
+    title: Perl syntax error or malformed contract
+    message: "Perl <detail>"
     rule: perl.frontend.compile
     area: perl
-    owner: "#438"
-    surfaces: "standard error of polypiler translate --from perl: syntax errors reported by perl, missing or 32-bit interpreter, or wire-format mismatch"
+    owner: "#1561"
+    surfaces: "standard error of polypiler translate --from perl, for a source that is no valid Perl as the frontend's own lexer and parser find it (Perl syntax error: ...) - an unbalanced bracket, an unterminated string or heredoc, a term where an operator belongs - or for a malformed --perl-contract (Perl compilation failed: ...); stops import"
+  - code: PLY1701
+    severity: error
+    exit: UnsupportedConstruct
+    title: Perl construct outside the parser
+    message: "Perl construct outside the parser: <construct>"
+    rule: perl.frontend.parse
+    area: perl
+    owner: "#1561"
+    surfaces: "standard error of polypiler translate --from perl, for a construct the parser does not decide without running the file - a source filter or keyword plugin, format, the class feature, a regex code block, a call whose parse depends on a sub a module or BEGIN code may define; stops import"
   - code: PLY1702
     severity: error
     exit: UnsupportedConstruct
@@ -1786,12 +1975,12 @@ codes:
   - code: PLY1800
     severity: error
     exit: InvalidSource
-    title: Python syntax error or helper failure
-    message: "<python's exception class>: <python's message>"
+    title: Python syntax or compile-time error
+    message: "<CPython's exception class>: <CPython's message>"
     rule: python.syntax
     area: python
     owner: "#452"
-    surfaces: "standard error of polypiler translate --from python: a source CPython's ast module rejects, an interpreter that cannot be started, or a helper that speaks another wire format"
+    surfaces: "standard error of polypiler translate --from python, for a source CPython refuses - a tokenizer or parser error (SyntaxError, IndentationError, TabError), an error of its compile-time checks such as 'return' outside function or no binding for nonlocal, a construct of a later version than --python-version, an undecodable source - as the frontend's own tokenizer, parser and checks find it, with CPython's message; stops import"
   - code: PLY1801
     severity: error
     exit: UnsupportedConstruct
@@ -2020,12 +2209,12 @@ codes:
   - code: PLY2100
     severity: error
     exit: InvalidSource
-    title: Go parser or type checker error
+    title: Go syntax or type error
     message: "Go <kind> error: <message>"
     rule: go.check
     area: go
     owner: "#697"
-    surfaces: "standard error of polypiler translate --from go, for what go/parser or go/types refuses (an unused variable or import, a mismatched type, a constant that overflows), and for a helper that cannot be built or run; stops import"
+    surfaces: "standard error of polypiler translate --from go, for a source that is no valid Go - a syntax error (Go syntax error) or a type error (Go type error) such as an unused variable or import, a mismatched type, a constant that overflows, a missing return - as the frontend's own parser and type checker find it; stops import"
   - code: PLY2101
     severity: error
     exit: UnsupportedConstruct
@@ -2143,6 +2332,24 @@ codes:
     area: visualbasic
     owner: "#1133"
     surfaces: standard error of polypiler translate --from vbscript; stops import
+  - code: PLY2610
+    severity: error
+    exit: InvalidSource
+    title: Visual Basic .NET compiler error
+    message: "<BC id>: <the message of the Visual Basic compiler>"
+    rule: visualbasic.net.compiler
+    area: visualbasic
+    owner: "#1083"
+    surfaces: standard error of polypiler translate --from visualbasic of a .vb file; stops import
+  - code: PLY2611
+    severity: error
+    exit: UnsupportedConstruct
+    title: unsupported Visual Basic .NET construct
+    message: "'<construct>' is not supported by the Visual Basic .NET frontend"
+    rule: visualbasic.net.construct
+    area: visualbasic
+    owner: "#1083"
+    surfaces: standard error of polypiler translate --from visualbasic of a .vb file; stops import
   - code: PLY2645
     severity: error
     exit: InvalidSource
@@ -2233,6 +2440,15 @@ codes:
     area: visualbasic
     owner: "#1086"
     surfaces: standard error of polypiler translate --to visualbasic; stops emission, no file is written
+  - code: PLY2690
+    severity: error
+    exit: TargetBuildFailure
+    title: Visual Basic .NET project rejected by dotnet-sdk
+    message: "the Visual Basic compiler of dotnet-sdk rejected the project: <what the build printed>"
+    rule: visualbasic.net.runner.compile
+    area: visualbasic
+    owner: "#1096"
+    surfaces: the diagnostics of VbNetRunner
   - code: PLY2691
     severity: error
     exit: TargetBuildFailure
@@ -2251,6 +2467,15 @@ codes:
     area: visualbasic
     owner: "#1096"
     surfaces: the diagnostics of VisualBasicRunner
+  - code: PLY2693
+    severity: error
+    exit: OracleFailure
+    title: Visual Basic .NET driver without its answer
+    message: "the Visual Basic .NET driver exited with code <code> without its answer: <standard error>"
+    rule: visualbasic.net.runner.crash
+    area: visualbasic
+    owner: "#1096"
+    surfaces: the diagnostics of VbNetRunner
   - code: PLY2695
     severity: error
     exit: OracleFailure
@@ -2260,6 +2485,15 @@ codes:
     area: visualbasic
     owner: "#1096"
     surfaces: the diagnostics of VisualBasicRunner
+  - code: PLY2696
+    severity: error
+    exit: OracleFailure
+    title: vbnet error table differs
+    message: "the recorded dialect table differs from spec/languages/visualbasic/vbnet-errors.yaml at '<entry>'"
+    rule: visualbasic.net.runner.table
+    area: visualbasic
+    owner: "#1096"
+    surfaces: the diagnostics of VbNetRunner
   - code: PLY2800
     severity: error
     exit: InvalidSource

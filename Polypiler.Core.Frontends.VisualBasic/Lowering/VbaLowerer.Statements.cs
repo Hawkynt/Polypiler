@@ -9,7 +9,12 @@ namespace Polypiler.Core.Frontends.VisualBasic.Lowering;
 internal sealed partial class VbaLowerer {
 
   /// <summary>A variable of the procedure: a local, a parameter or the function's result.</summary>
-  private sealed record Variable(IrLocal Local, VbaType Type, bool IsParameter);
+  private sealed record Variable(IrLocal Local, VbaType Type, bool IsParameter) {
+
+    /// <summary>The kinds the variable may hold when it is a <c>Variant</c>, of a fixed type or dynamic; none for a typed one.</summary>
+    public VbaTags Tags { get; init; }
+
+  }
 
   private readonly Dictionary<string, Variable> _locals = new(StringComparer.OrdinalIgnoreCase);
   private readonly Dictionary<string, VbaValue> _localConstants = new(StringComparer.OrdinalIgnoreCase);
@@ -22,6 +27,7 @@ internal sealed partial class VbaLowerer {
 
   private void BeginProcedure(string name) {
     this._procedure = name;
+    this._calls.Clear();
     this._locals.Clear();
     this._localConstants.Clear();
     this._declared.Clear();
@@ -39,14 +45,16 @@ internal sealed partial class VbaLowerer {
     return local;
   }
 
-  private IrFunction Procedure(VbaProcedure procedure) {
+  private IrFunction LowerProcedure(VbaProcedure procedure, Signature signature) {
     this.BeginProcedure(procedure.Name);
-    var signature = this._procedures[procedure.Name];
     var parameters = new List<IrLocal>();
-    foreach (var (name, type, _, _, _) in signature.Parameters) {
+    for (var index = 0; index < signature.Parameters.Count; ++index) {
+      var (name, type, _, _, _) = signature.Parameters[index];
       var local = new IrLocal(name, type.Ir);
       parameters.Add(local);
-      if (!this._locals.TryAdd(name, new(local, type, true)))
+      // A parameter declared Variant that a clone types keeps the arithmetic of a Variant.
+      var tags = type.IsVariant ? VbaTags.Any : index < signature.DeclaredVariant.Count && signature.DeclaredVariant[index] ? TagOf(type.Kind) : VbaTags.None;
+      if (!this._locals.TryAdd(name, new(local, type, true) { Tags = tags }))
         throw this.Unresolved(procedure.Line, $"the parameter '{name}' is declared twice");
     }
 
@@ -55,11 +63,15 @@ internal sealed partial class VbaLowerer {
         throw this.Unsupported(procedure.Line, $"the parameter '{name}' of '{procedure.Name}', passed by reference and {(type.IsArray ? "resized" : "assigned")} - the IR passes values; declare it ByVal or return the value");
 
     var prologue = new List<IrStmt>();
+    this._returns = signature.Returns;
     if (signature.Returns is { } returns) {
-      this._result = new IrLocal(procedure.Name, returns.Ir);
-      this._locals[procedure.Name] = new(this._result, returns, false);
+      // A result declared Variant is a local of the inference: a fixed type where it has one kind.
+      var (type, tags) = signature.DeclaredVariantResult && this._inference?.Candidates.Contains(procedure.Name) == true ? this.VariantLocal(procedure.Name)
+        : (returns, returns.IsVariant ? VbaTags.Any : VbaTags.None);
+      this._result = new IrLocal(procedure.Name, type.Ir);
+      this._locals[procedure.Name] = new(this._result, type, false) { Tags = tags };
       this._declared.Add(this._result);
-      prologue.Add(new IrDeclare(this._result, this.Default(returns, procedure.Line)));
+      prologue.Add(new IrDeclare(this._result, this.Default(type, procedure.Line)));
     }
 
     // Every variable a procedure declares exists, with its initial value, from its first statement on.
@@ -69,8 +81,11 @@ internal sealed partial class VbaLowerer {
         if (this._locals.ContainsKey(variable.Name))
           throw this.Unresolved(variable.Line, $"the variable '{variable.Name}' is declared twice");
 
+        var tags = VbaTags.None;
+        if (type.IsVariant)
+          (type, tags) = this.VariantLocal(variable.Name);
         var local = new IrLocal(variable.Name, type.Ir);
-        this._locals[variable.Name] = new(local, type, false);
+        this._locals[variable.Name] = new(local, type, false) { Tags = tags };
         this._declared.Add(local);
         this._pending = [];
         var initial = this.Initial(variable, type);
@@ -82,10 +97,24 @@ internal sealed partial class VbaLowerer {
 
     var body = this.TopLevel(procedure.Body);
     var statements = new List<IrStmt>([.. prologue, .. body]);
-    if (this._result is { } result)
-      statements.Add(new IrReturn(new IrLocalRef(result)));
+    if (this._result is not null)
+      statements.Add(this.Return());
     var returnType = signature.Returns?.Ir ?? IrType.Void;
-    return new IrFunction(procedure.Name, procedure.IsPublic && !this._raw, returnType, parameters, [.. this._declared.Distinct()], new IrBlock(statements));
+    return new IrFunction(signature.Name, signature.IsPublic && !this._raw, returnType, parameters, [.. this._declared.Distinct()], new IrBlock(statements));
+  }
+
+  /// <summary>The type the function returns, which its result is converted to.</summary>
+  private VbaType? _returns;
+
+  /// <summary>The return of a function's result: a read of it, converted to the type the function returns.</summary>
+  private IrStmt Return() {
+    var saved = this._pending;
+    this._pending = [];
+    var value = this.Name(new VbaName(this._procedure, "", 0));
+    var returned = this.Coerce(value, this._returns!, 0);
+    var statements = this._pending;
+    this._pending = saved;
+    return statements.Count == 0 ? new IrReturn(returned) : new IrBlock([.. statements, new IrReturn(returned)]);
   }
 
   /// <summary>The initial value of a declared variable: a fixed array has its elements, of the defaults of their type.</summary>
@@ -156,6 +185,7 @@ internal sealed partial class VbaLowerer {
     (IrExceptionClass.InvalidCastException, 13),
     (IrExceptionClass.NullReferenceException, 91),
     (IrExceptionClass.ArgumentException, 5),
+    (IrExceptionClass.InvalidOperationException, 94),
     (IrExceptionClass.Exception, 5)
   ];
 
@@ -167,6 +197,7 @@ internal sealed partial class VbaLowerer {
     13 => IrExceptionClass.InvalidCastException,
     91 => IrExceptionClass.NullReferenceException,
     5 => IrExceptionClass.ArgumentException,
+    94 => IrExceptionClass.InvalidOperationException,
     _ => null
   };
 
@@ -217,6 +248,8 @@ internal sealed partial class VbaLowerer {
         return result;
       }
 
+      if (this._inference is { } inference)
+        inference.Weak = resumeNext;
       result.AddRange(resumeNext ? this.Resumed(statement, []) : this.Statement(statement));
     }
 
@@ -231,6 +264,7 @@ internal sealed partial class VbaLowerer {
         throw this.Unsupported(line, "a handler with On Error, a label or GoTo of its own");
 
       var protectedBody = guarded.SelectMany(this.Statement).ToList();
+      this._inference?.Havoc();
       var handlerBody = handler.SelectMany(this.Statement).ToList();
       return [new IrTry(new IrBlock(protectedBody), this.Catches([]), null), .. handlerBody];
     }
@@ -240,7 +274,10 @@ internal sealed partial class VbaLowerer {
     if (resumes.Count != 1 || handler[^1] is not VbaResume { Target: "Next" } || guarded.Count == 0 || guarded[^1] is not VbaExit)
       throw this.Unsupported(resumes[0].Line, "Resume other than a Resume Next that ends a handler after an Exit");
 
+    this._inference?.Havoc();
     var handling = handler.Take(handler.Count - 1).SelectMany(this.Statement).Append(this.SetErr(0)).ToList();
+    if (this._inference is { } inference)
+      inference.Weak = true;
     return [.. guarded.SelectMany(statement => this.Resumed(statement, handling))];
   }
 
@@ -345,7 +382,7 @@ internal sealed partial class VbaLowerer {
   private IrStmt Raise(VbaExpr number, int line) {
     var value = this.Expression(number);
     if (value.Expr is not IrConst { Type.IsInteger: true } constant || ClassOf(constant.Value) is not { } type)
-      throw this.Unsupported(line, "Err.Raise of an error number other than the constants 5, 6, 9, 11, 13 and 91, which the IR's exception classes stand for");
+      throw this.Unsupported(line, "Err.Raise of an error number other than the constants 5, 6, 9, 11, 13, 91 and 94, which the IR's exception classes stand for");
     return Throw(type);
   }
 
@@ -355,6 +392,9 @@ internal sealed partial class VbaLowerer {
         if (variable.Global is not null && variable.Type.IsArray)
           throw this.Unsupported(line, $"the assignment of the module-level array '{name.Name}', which the IR's globals cannot replace");
         var assigned = this.Expression(value);
+        // A store of another kind to a local the framework typed is one no read sees: only its effects stay.
+        if (this.Record(name.Name, assigned))
+          return Pure(assigned.Expr) ? new IrBlock([]) : new IrExprStmt(assigned.Expr);
         var coerced = this.Coerce(this.Copied(assigned), variable.Type, line);
         return variable.Local is { } local ? new IrAssign(local, coerced) : new IrGlobalAssign(variable.Global!, coerced);
       case VbaName name:
@@ -421,17 +461,24 @@ internal sealed partial class VbaLowerer {
     var source = this.Temporary(value.Type.Ir, value.Expr);
     var length = new IrArrayLength(new IrLocalRef(source));
     var copy = this.Temporary(value.Type.Ir, new IrNewArray(value.Type.Ir, length));
-    if (value.Type.Element!.Kind == VbaKind.Record) {
-      var index = this.Temporary(IrType.I32, new IrConst(IrType.I32, 0));
-      this._pending.Add(new IrWhile(new IrBinary(IrBinaryOp.Less, new IrLocalRef(index), length), new IrBlock([
-        new IrStore(new IrLocalRef(copy), new IrLocalRef(index), new IrArrayLoad(new IrLocalRef(source), new IrLocalRef(index))),
-        new IrAssign(index, new IrBinary(IrBinaryOp.Add, new IrLocalRef(index), new IrConst(IrType.I32, 1)))
-      ])));
-    } else {
-      this._pending.Add(new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ArrayCopy, IrType.Void, [new IrLocalRef(source), new IrConst(IrType.I32, 0), new IrLocalRef(copy), new IrConst(IrType.I32, 0), length])));
-    }
-
+    this._pending.Add(this.CopyElements(value.Type, new IrLocalRef(source), new IrLocalRef(copy), length));
     return new(new IrLocalRef(copy), value.Type);
+  }
+
+  /// <summary>
+  /// The copy of the first elements of an array into another: <c>ArrayCopy</c> of numbers and of
+  /// <c>Variant</c>s, a loop of records, which the IR's copy does not take.
+  /// </summary>
+  private IrStmt CopyElements(VbaType array, IrExpr source, IrExpr target, IrExpr count) {
+    if (array.Element!.Kind != VbaKind.Record)
+      return new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ArrayCopy, IrType.Void, [source, new IrConst(IrType.I32, 0), target, new IrConst(IrType.I32, 0), count]));
+
+    var index = this.Temporary(IrType.I32, new IrConst(IrType.I32, 0));
+    var limit = this.Temporary(IrType.I32, count);
+    return new IrWhile(new IrBinary(IrBinaryOp.Less, new IrLocalRef(index), new IrLocalRef(limit)), new IrBlock([
+      new IrStore(target, new IrLocalRef(index), new IrArrayLoad(source, new IrLocalRef(index))),
+      new IrAssign(index, new IrBinary(IrBinaryOp.Add, new IrLocalRef(index), new IrConst(IrType.I32, 1)))
+    ]));
   }
 
   private IEnumerable<IrStmt> CallStatement(VbaCallStatement call) {
@@ -444,13 +491,17 @@ internal sealed partial class VbaLowerer {
         throw this.Unsupported(call.Line, $"Err.{method}");
       }
 
-      if (string.Equals(objectName, "Debug", StringComparison.OrdinalIgnoreCase) && string.Equals(method, "Print", StringComparison.OrdinalIgnoreCase) && call.Arguments.Count == 1)
-        return [new IrWriteLine(this.Text(this.Expression(call.Arguments[0]), call.Line))];
+      if (string.Equals(objectName, "Debug", StringComparison.OrdinalIgnoreCase) && string.Equals(method, "Print", StringComparison.OrdinalIgnoreCase) && call.Arguments.Count == 1) {
+        var printed = this.Expression(call.Arguments[0]);
+        if (printed.Type.IsVariant && (printed.Tags & VbaTags.Null) != VbaTags.None)
+          throw this.Unsupported(call.Line, "Debug.Print of a Variant that may be Null, which it prints as the word Null");
+        return [new IrWriteLine(this.Text(printed, call.Line))];
+      }
     }
 
     if (call.Target is VbaName name && this._procedures.TryGetValue(name.Name, out var signature)) {
       var arguments = call.Arguments.Select(argument => argument is VbaParenthesized parenthesized ? parenthesized.Inner : argument).ToList();
-      return [new IrExprStmt(this.Call(signature, arguments, call.Line))];
+      return [new IrExprStmt(this.Call(signature, arguments, call.Line, call))];
     }
 
     throw call.Target is VbaName unknown
@@ -461,7 +512,10 @@ internal sealed partial class VbaLowerer {
   private IrStmt If(IReadOnlyList<VbaIfBranch> branches, IReadOnlyList<VbaStatement>? otherwise) {
     var first = branches[0];
     var condition = this.Condition(first.Condition);
+    var entry = this.Snapshot();
     var then = new IrBlock(this.Block(first.Body));
+    var afterThen = this.Snapshot();
+    this.Restore(entry);
     IrBlock? rest = null;
     if (branches.Count > 1) {
       // An ElseIf whose condition needs statements has them inside the Else, where it is evaluated.
@@ -471,6 +525,7 @@ internal sealed partial class VbaLowerer {
       rest = new IrBlock(this.Block(otherwise));
     }
 
+    this.Join(afterThen, this.Snapshot());
     return new IrIf(condition, then, rest);
   }
 
@@ -478,8 +533,11 @@ internal sealed partial class VbaLowerer {
   private IEnumerable<IrStmt> Select(VbaSelect select) {
     var value = this.Expression(select.Value);
     var held = this.Temporary(value.Type.Ir, value.Expr);
-    var subject = new VbaValue(new IrLocalRef(held), value.Type);
+    var subject = value with { Expr = new IrLocalRef(held) };
+    var entry = this.Snapshot();
+    var ends = new List<Dictionary<string, VbaTags>?>();
     IrStmt? chain = select.Else is null ? null : new IrBlock(this.Block(select.Else));
+    ends.Add(this.Snapshot());
     for (var index = select.Cases.Count - 1; index >= 0; --index) {
       var section = select.Cases[index];
       IrExpr? test = null;
@@ -493,9 +551,13 @@ internal sealed partial class VbaLowerer {
         test = test is null ? one : new IrBinary(IrBinaryOp.LogicalOr, one, test);
       }
 
+      this.Restore(entry);
       chain = new IrIf(test!, new IrBlock(this.Block(section.Body)), chain is null ? null : chain is IrBlock block ? block : new IrBlock([chain]));
+      ends.Add(this.Snapshot());
+      this.Restore(entry);
     }
 
+    this.Join([.. ends]);
     return chain is null ? [] : [chain];
   }
 
@@ -513,13 +575,24 @@ internal sealed partial class VbaLowerer {
   /// as Visual Basic's does - also after the last pass.
   /// </summary>
   private IEnumerable<IrStmt> For(VbaFor loop) {
+    if (this.Lookup(loop.Variable) is { Local: { } dynamic, Type.IsVariant: true })
+      return this.VariantFor(loop, dynamic);
     if (this.Lookup(loop.Variable) is not { Local: { } counter, Type: var type } || !type.IsNumeric || type.Kind == VbaKind.Boolean)
       throw this.Unresolved(loop.Line, $"the counter '{loop.Variable}' is no numeric variable of the procedure");
 
-    var start = this.Temporary(type.Ir, this.Coerce(this.Expression(loop.Start), type, loop.Line));
+    if (type.IsScaled)
+      throw this.Unsupported(loop.Line, $"a For loop over the {type} counter '{loop.Variable}'");
+
+    var startValue = this.Expression(loop.Start);
+    var start = this.Temporary(type.Ir, this.Coerce(startValue, type, loop.Line));
     var statements = new List<IrStmt> { new IrAssign(counter, new IrLocalRef(start)) };
-    var end = this.Temporary(type.Ir, this.Coerce(this.Expression(loop.End), type, loop.Line));
+    var endValue = this.Expression(loop.End);
+    var end = this.Temporary(type.Ir, this.Coerce(endValue, type, loop.Line));
     var stepValue = loop.Step is null ? new VbaValue(new IrConst(type.Ir, type.IsFloat ? IrOperators.Bits(type.Ir, 1.0) : 1), type) : this.Expression(loop.Step);
+    // A Variant counter given a fixed type keeps it only where its last step cannot promote it.
+    var variant = this._inference?.Candidates.Contains(loop.Variable) == true;
+    if (variant)
+      this.Record(loop.Variable, Steady(startValue, endValue, stepValue) == type.Kind ? new(startValue.Expr, type) : new(startValue.Expr, VbaType.Variant) { Tags = VbaTags.Any });
     var step = this.Temporary(type.Ir, this.Coerce(stepValue, type, loop.Line));
     var current = new VbaValue(new IrLocalRef(counter), type);
     var limit = new VbaValue(new IrLocalRef(end), type);
@@ -528,11 +601,16 @@ internal sealed partial class VbaLowerer {
     IrExpr condition = stepValue.Expr is IrConst constant && !type.IsFloat
       ? this.Compare(constant.Value >= 0 ? "<=" : ">=", current, limit, loop.Line)
       : new IrConditional(this.Compare(">=", by, zero, loop.Line), this.Compare("<=", current, limit, loop.Line), this.Compare(">=", current, limit, loop.Line));
+    this.EnterLoop(loop);
+    var head = this.Snapshot();
     this._loops.Push("For");
     var body = this.Block(loop.Body);
     this._loops.Pop();
-    var advance = this.Statement(new VbaAssign(new VbaName(loop.Variable, "", loop.Line), new VbaBinary(new VbaName(loop.Variable, "", loop.Line), "+", new VbaName(this.HoldName(step, type), "", loop.Line), loop.Line), loop.Line));
-    statements.Add(new IrFor(condition, new IrBlock(body), new IrBlock(advance)));
+    this.LeaveLoop(loop, head);
+    var advance = variant
+      ? [new IrAssign(counter, this.Arithmetic("+", type, current, by).Expr)]
+      : this.Statement(new VbaAssign(new VbaName(loop.Variable, "", loop.Line), new VbaBinary(new VbaName(loop.Variable, "", loop.Line), "+", new VbaName(this.HoldName(step, type), "", loop.Line), loop.Line), loop.Line));
+    statements.Add(this.Lowered(loop, new IrFor(condition, new IrBlock(body), new IrBlock(advance))));
     return statements;
   }
 
@@ -543,11 +621,14 @@ internal sealed partial class VbaLowerer {
   }
 
   private IrStmt Do(VbaDo loop) {
+    this.EnterLoop(loop);
+    var head = this.Snapshot();
     this._loops.Push("Do");
     var body = this.Block(loop.Body);
     this._loops.Pop();
+    this.LeaveLoop(loop, head);
     if (loop.Condition is null)
-      return new IrWhile(new IrConst(IrType.Bool, 1), new IrBlock(body));
+      return this.Lowered(loop, new IrWhile(new IrConst(IrType.Bool, 1), new IrBlock(body)));
 
     var saved = this._pending;
     this._pending = [];
@@ -557,25 +638,26 @@ internal sealed partial class VbaLowerer {
     if (loop.Until)
       condition = new IrUnary(IrUnaryOp.LogicalNot, condition);
     if (needed.Count == 0)
-      return loop.PreTest ? new IrWhile(condition, new IrBlock(body)) : new IrDoWhile(new IrBlock(body), condition);
+      return this.Lowered<IrStmt>(loop, loop.PreTest ? new IrWhile(condition, new IrBlock(body)) : new IrDoWhile(new IrBlock(body), condition));
 
     // A test that needs statements is written into the loop, which it then leaves.
     var exit = new IrIf(new IrUnary(IrUnaryOp.LogicalNot, condition), new IrBlock([new IrBreak()]), null);
-    return loop.PreTest
+    return this.Lowered(loop, loop.PreTest
       ? new IrWhile(new IrConst(IrType.Bool, 1), new IrBlock([.. needed, exit, .. body]))
-      : new IrWhile(new IrConst(IrType.Bool, 1), new IrBlock([.. body, .. needed, exit]));
+      : new IrWhile(new IrConst(IrType.Bool, 1), new IrBlock([.. body, .. needed, exit])));
   }
 
   private IrStmt Exit(VbaExit exit) {
     switch (exit.Kind) {
       case "Do" or "For":
+        this.ExitLoop();
         if (this._loops.Count == 0)
           throw this.Unresolved(exit.Line, $"Exit {exit.Kind} outside a {exit.Kind} loop");
         if (this._loops.Peek() != exit.Kind)
           throw this.Unsupported(exit.Line, $"Exit {exit.Kind} out of a {this._loops.Peek()} loop inside it");
         return new IrBreak();
-      case "Function" when this._result is { } result:
-        return new IrReturn(new IrLocalRef(result));
+      case "Function" when this._result is not null:
+        return this.Return();
       case "Sub" when this._result is null:
         return new IrReturn(null);
       default:
@@ -609,7 +691,7 @@ internal sealed partial class VbaLowerer {
       if (variable.Type.Element!.Kind == VbaKind.Record)
         throw this.Unsupported(line, "ReDim Preserve of an array of records");
       var kept = new IrConditional(new IrBinary(IrBinaryOp.Less, new IrArrayLength(Old()), new IrLocalRef(length)), new IrArrayLength(Old()), new IrLocalRef(length));
-      statements.Add(new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ArrayCopy, IrType.Void, [Old(), new IrConst(IrType.I32, 0), new IrLocalRef(fresh), new IrConst(IrType.I32, 0), kept])));
+      statements.Add(this.CopyElements(variable.Type, Old(), new IrLocalRef(fresh), kept));
       created = new IrLocalRef(fresh);
     }
 

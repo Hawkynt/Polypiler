@@ -1,0 +1,439 @@
+# The syntax of Go - The Go Programming Language Specification, go1.27 (BSD-3-Clause), its productions
+# in the order of the specification - with the look-ahead decisions and the messages of go/parser of
+# the same distribution (BSD-3-Clause, THIRD-PARTY-NOTICE.Go.txt), over the frontend's scanner
+# (GoScanner, with its semicolon insertion). The actions build GoNodes with the node types and field
+# names of go/ast through the helpers of GoParser.cs, the hand-written half; the checks go/parser makes
+# on a construct it has parsed are in GoSyntaxCheck.cs.
+#
+# How the grammar reads:
+#   - &&(rule) is go/parser's expect: the rule must match here, and where it does not the error is
+#     "expected <what>, found <token>" at the token, <what> as go/parser names it (GoParser.Expected).
+#     The first error ends the parse, so the grammar backtracks only over the first token or two of an
+#     alternative, as go/parser looks ahead.
+#   - The hooks carry go/parser's state: lhs and rhs its inRhs (in a right-hand side '=' is an error,
+#     not an assignment), lev and nolev its exprLev (in the header of if, for and switch, nolev, a
+#     composite literal of a bare type name ends the header), params, results and tparams the list a
+#     parameter belongs to, and nest the nesting levels go/parser counts.
+#   - The precedence of the binary operators is go/parser's binaryExpr: Expr is a binary expression of
+#     precedence 1, B2 to B6 of precedence 2 to 6 (B6 a unary expression alone).
+# Regenerate GoParser.g.cs with: polypiler-tooling grammar generate <this file>
+
+@class GoParser
+@namespace "Polypiler.Core.Frontends.Go.Syntax"
+@using "Polypiler.Core.Frontends.Go.Ast"
+@token_type GoParserToken
+@token_kind GoTokenKind
+@start File
+@hooks "nest lhs rhs lev nolev params results tparams"
+@tokens """
+EOF Eof
+IDENT Ident
+STRING String
+LITERAL - BasicLiteral GoParserToken
+OP1 - Precedence1 GoParserToken
+OP2 - Precedence2 GoParserToken
+OP3 - Precedence3 GoParserToken
+OP4 - Precedence4 GoParserToken
+OP5 - Precedence5 GoParserToken
+UNARYOP - UnaryOperator GoParserToken
+ASSIGNOP - AssignOperator GoParserToken
+"""
+@literals """
++ Add
+- Sub
+* Mul
+/ Quo
+% Rem
+& And
+| Or
+^ Xor
+<< Shl
+>> Shr
+&^ AndNot
++= AddAssign
+-= SubAssign
+*= MulAssign
+/= QuoAssign
+%= RemAssign
+&= AndAssign
+|= OrAssign
+^= XorAssign
+<<= ShlAssign
+>>= ShrAssign
+&^= AndNotAssign
+&& LAnd
+|| LOr
+<- Arrow
+++ Inc
+-- Dec
+== Eql
+< Lss
+> Gtr
+= Assign
+! Not
+!= Neq
+<= Leq
+>= Geq
+:= Define
+... Ellipsis
+( LParen
+[ LBrack
+{ LBrace
+, Comma
+. Period
+) RParen
+] RBrack
+} RBrace
+; Semicolon
+: Colon
+~ Tilde
+break Break
+case Case
+chan Chan
+const Const
+continue Continue
+default Default
+defer Defer
+else Else
+fallthrough Fallthrough
+for For
+func Func
+go Go
+goto Goto
+if If
+import Import
+interface Interface
+map Map
+package Package
+range Range
+return Return
+select Select
+struct Struct
+switch Switch
+type Type
+var Var
+"""
+
+# ---------------------------------------------------------------- Source file organization
+
+File[GoNode]: p=&&'package' n=&&(Ident) &&(semi) i=ImportDecl* d=(!EOF &&(TopLevelDecl))* { this.FileNode(p, n, i, d) }
+
+TopLevelDecl[GoNode]:
+    | &'import' { throw this.Error(this.Pos, "imports must appear before other declarations") }
+    | Declaration
+
+# ---------------------------------------------------------------- Declarations
+
+Declaration[GoNode]:
+    | ConstDecl
+    | VarDecl
+    | TypeDecl
+    | FunctionDecl
+
+ImportDecl[GoNode]:
+    | k='import' '(' s=(!(')' | EOF) &&(ImportSpec))* &&')' &&(semi) { this.GenDecl(k, s, true) }
+    | k='import' s=&&(ImportSpec) { this.GenDecl(k, [s], false) }
+ImportSpec[GoNode]: n=ImportName? p=&&(ImportPath) &&(semi) { this.ImportSpecNode(n, p) }
+ImportName[GoNode]: t=IDENT { this.IdentNode(t) } | t='.' { this.IdentNode(t, ".") }
+ImportPath[GoParserToken]: STRING
+
+ConstDecl[GoNode]:
+    | k='const' '(' s=(!(')' | EOF) &&(ConstSpec))* &&')' &&(semi) { this.GenDecl(k, s, true) }
+    | k='const' s=&&(ConstSpec) { this.GenDecl(k, [s], false) }
+ConstSpec[GoNode]: n=&&(IdentifierList) r=ConstTypeAndValues? &&(semi) { this.ValueSpec(n, r?.Type, r?.Values) }
+ConstTypeAndValues[TypeAndValues]: !(EOF | ';' | ')') t=TryType? v=('=' l=&&(RhsList) { l })? { new TypeAndValues(t, v) }
+
+VarDecl[GoNode]:
+    | k='var' '(' s=(!(')' | EOF) &&(VarSpec))* &&')' &&(semi) { this.GenDecl(k, s, true) }
+    | k='var' s=&&(VarSpec) { this.GenDecl(k, [s], false) }
+VarSpec[GoNode]: n=&&(IdentifierList) t=(!'=' x=&&(Type) { x })? v=('=' l=&&(RhsList) { l })? &&(semi) { this.ValueSpec(n, t, v) }
+
+TypeDecl[GoNode]:
+    | k='type' '(' s=(!(')' | EOF) &&(TypeSpec))* &&')' &&(semi) { this.GenDecl(k, s, true) }
+    | k='type' s=&&(TypeSpec) { this.GenDecl(k, [s], false) }
+TypeSpec[GoNode]: n=&&(Ident) b=&&(TypeSpecBody) &&(semi) { this.TypeSpecNode(n, b) }
+
+# After "type T[": go/parser reads an identifier and, unless a '[' follows, the expression it starts,
+# and decides from that expression whether the brackets hold type parameters or an array length.
+TypeSpecBody[TypeSpecParts]:
+    | l='[' &IDENT h=&&(TypeHead) r=&&(TypeHeadTail) { this.TypeSpecWithHead(l, r) }
+    | l='[' r=&&(ArrayRest) { new TypeSpecParts(null, false, this.ArrayTypeNode(l, r)) }
+    | a='='? t=&&(Type) { new TypeSpecParts(null, a is not null, t) }
+TypeHead[GoNode]: &(IDENT '[') x=&&(Ident) { this.PushHead(x) } | x=&&(lev(Expr)) { this.PushHead(x) }
+TypeHeadTail[object]:
+    | ?head_is_generic p=&&(tparams(GenericParameters)) &&']' a='='? t=&&(Type) { new TypeSpecParts(p, a is not null, t) }
+    | &&(ArrayClose) e=&&(Type) { e }
+GenericParameters[List<GoNode>]: f=&&(GenericFirst) r=ParameterRest &&(ParameterListEnd) { this.ParameterList(this.HeadOffset(), f, r) }
+GenericFirst[Param]: ?head_is_typed u=OrTerms { this.HeadParameter(u) } | p=ParameterAfterName? { this.HeadParameter(p) }
+
+FunctionDecl[GoNode]: f='func' r=(&'(' x=&&(Parameters) { x })? n=&&(Ident) t=(&'[' x=&&(TypeParameters) { x })? p=&&(Parameters) s=Result? b=&&(FunctionBody) { this.FuncDecl(f, r, n, t, p, s, b) }
+FunctionBody[object]:
+    | &'{' b=&&(Block) &&(semi) { b }
+    | ';' &'{' { throw this.Error(this.Pos, "unexpected semicolon or newline before {") }
+    | ';' { Dummy }
+    | &&(semi) { Dummy }
+
+# ---------------------------------------------------------------- Identifiers and lists
+
+Ident[GoNode]: t=IDENT { this.IdentNode(t) }
+IdentifierList[List<GoNode>]: a=Ident b=(',' x=&&(Ident) { x })* { Prepend(a, b) }
+ExpressionList[List<GoNode>]: a=Expr b=(',' x=&&(Expr) { x })* { this.LastList(Prepend(a, b)) }
+LhsList[List<GoNode>]: lhs(ExpressionList)
+RhsList[List<GoNode>]: rhs(ExpressionList)
+Rhs[GoNode]: rhs(Expr)
+
+semi[object]: ';' | &(')' | '}')
+
+# ---------------------------------------------------------------- Types
+
+Type[GoNode]: TryType
+TryType[GoNode]: nest(TypeOrNone)
+TypeOrNone[GoNode]:
+    | n=TypeName a=TypeArgs? { this.Instance(n, a) }
+    | l='[' r=&&(ArrayRest) { this.ArrayTypeNode(l, r) }
+    | StructType
+    | s='*' t=&&(Type) { this.Make("StarExpr", s).With("X", t) }
+    | FunctionType
+    | InterfaceType
+    | MapType
+    | ChannelType
+    | l='(' t=&&(Type) &&')' { this.Make("ParenExpr", l).With("X", t) }
+TypeName[GoNode]: a=Ident b=('.' x=&&(Ident) { x })? { this.Selector(a, b) }
+TypeArgs[List<GoNode>]: '[' l=&&(lev(TypeList)) c=&&(CloseTypeArgs) { this.TypeArguments(l, c) }
+TypeList[List<GoNode>]:
+    | &(']' | EOF) { new List<GoNode>() }
+    | a=&&(Type) b=(',' !(']' | EOF) x=&&(Type) { x })* &&(TypeListEnd) { Prepend(a, b) }
+TypeListEnd[object]: ',' | &']'
+CloseTypeArgs[GoParserToken]: ']'
+
+# An array or slice type after its '[': the length - none, '...' or an expression - and the element type.
+ArrayRest[ArrayParts]: n=lev(ArrayLength) &&(ArrayClose) e=&&(Type) { new ArrayParts(n as GoNode, e) }
+ArrayLength[object]: t='...' { this.Make("Ellipsis", t) } | &']' { Dummy } | Rhs
+ArrayClose[object]: &',' { throw this.Error(this.Pos, "unexpected comma; expecting ]") } | &&']'
+
+# After a name and '[' in a field or parameter: an array type, or an instance of a generic type.
+ArrayOrInstance[BracketParts]:
+    | l='[' ']' e=&&(Type) { new BracketParts(l, [], e) }
+    | l='[' a=&&(lev(BracketArguments)) &&']' e=(?one_bracket_argument x=TryType { x })? { this.Bracket(l, a, e) }
+BracketArguments[BracketList]: a=&&(Rhs) b=(',' !']' x=&&(Rhs) { x })* t=','? { this.BracketArguments(a, b, t) }
+
+StructType[GoNode]: s='struct' l=&&'{' f=(?field_start x=&&(FieldDecl) { x })* &&'}' { this.StructTypeNode(s, l, f) }
+FieldDecl[GoNode]: d=&&(FieldHead) t=STRING? &&(semi) { this.FieldNode(d, t) }
+FieldHead[FieldParts]:
+    | &(IDENT ('.' | STRING | ';' | '}')) t=&&(QualifiedIdent) { new FieldParts([], t) }
+    | n=Ident a=ArrayOrInstance { this.FieldOfBracket(n, a) }
+    | n=IdentifierList t=&&(Type) { new FieldParts(n, t) }
+    | '*' &'(' { throw this.Error(this.Pos, "cannot parenthesize embedded type") }
+    | s='*' t=&&(QualifiedIdent) { new FieldParts([], this.Make("StarExpr", s).With("X", t)) }
+    | &'(' { throw this.Error(this.Pos, "cannot parenthesize embedded type") }
+QualifiedIdent[GoNode]: n=TypeName a=TypeArgs? { this.Instance(n, a) }
+
+FunctionType[GoNode]:
+    | f='func' &'[' &&(TypeParameters) { throw this.Error(f.Offset, "function type must have no type parameters") }
+    | f='func' p=&&(Parameters) r=Result? { this.FuncTypeNode(f, p, r) }
+Result[GoNode]: l='(' p=&&(ResultsBody) &&')' { this.FieldList(l, p) } | t=TryType { this.ResultOfType(t) }
+Parameters[GoNode]: l='(' p=&&(ParametersBody) &&')' { this.FieldList(l, p) }
+ParametersBody[List<GoNode>]: &')' { new List<GoNode>() } | params(ParameterList)
+ResultsBody[List<GoNode>]: &')' { new List<GoNode>() } | results(ParameterList)
+TypeParameters[GoNode]: l='[' p=&&(TypeParametersBody) r=&&']' { this.TypeParameterList(l, p, r) }
+TypeParametersBody[List<GoNode>]: &']' { new List<GoNode>() } | tparams(ParameterList)
+ParameterList[List<GoNode>]:
+    | &EOF { this.ParameterList(this.Pos, null, []) }
+    | f=&&(ParameterDecl) r=ParameterRest &&(ParameterListEnd) { this.ParameterList(this.TokenAt(_mark).Offset, f, r) }
+ParameterRest[List<Param>]: (',' ?not_at_closing x=&&(ParameterDecl) { x })*
+ParameterListEnd[object]: ',' | ?at_closing
+ParameterDecl[Param]:
+    | ?type_sets &'~' e=&&(EmbeddedElem) { new Param(null, e) }
+    | n=Ident p=ParameterAfterName? { this.Parameter(n, p) }
+    | ?parameter_type_start t=&&(Type) u=TypeSetTail? { new Param(null, this.Union(t, u)) }
+    | d=DotsType { new Param(null, d) }
+# What follows the name of a parameter - its type, or more of the type the name begins.
+ParameterAfterName[ParamPart]:
+    | ?named_parameter_type_start t=&&(Type) u=TypeSetTail? { new ParamPart(ParamPartKind.Typed, this.Union(t, u)) }
+    | a=ArrayOrInstance u=TypeSetTail? { new ParamPart(ParamPartKind.Bracket, null, a, u) }
+    | d=DotsType { new ParamPart(ParamPartKind.Typed, d) }
+    | '.' s=&&(Ident) a=TypeArgs? u=TypeSetTail? { new ParamPart(ParamPartKind.Qualified, s, null, u, a) }
+    | ?type_sets &'~' e=&&(EmbeddedElem) { new ParamPart(ParamPartKind.Typed, e) }
+    | ?type_sets &'|' u=OrTerms { new ParamPart(ParamPartKind.Union, null, null, u) }
+TypeSetTail[List<GoNode>]: ?type_sets &'|' u=OrTerms { u }
+DotsType[GoNode]: d='...' t=&&(Type) { this.Make("Ellipsis", d).With("Elt", t) }
+
+InterfaceType[GoNode]: i='interface' l=&&'{' m=InterfaceElem* &&'}' { this.InterfaceTypeNode(i, l, m) }
+InterfaceElem[GoNode]:
+    | &(IDENT '(') x=&&(Ident) p=&&(Parameters) r=Result? &&(semi) { this.Make("Field", x.Offset).With("Names", new List<GoNode> { x }).With("Type", this.FuncTypeNode(null, p, r)) }
+    | &(IDENT '[') x=&&(Ident) &&'[' &&(MethodFirst) b=&&(MethodBracket) u=OrTerms &&(semi) { this.EmbeddedField(this.Union(this.PackIndex(x, b), u)) }
+    | &IDENT x=&&(TypeName) a=TypeArgs? u=OrTerms &&(semi) { this.EmbeddedField(this.Union(this.Instance(x, a), u)) }
+    | &'~' e=&&(EmbeddedElem) &&(semi) { this.EmbeddedField(e) }
+    | t=TryType u=OrTerms &&(semi) { this.EmbeddedField(this.Union(t, u)) }
+MethodFirst[GoNode]: x=lev(Expr) { this.PushFirst(x, this.TokenAt(_mark - 1).Offset) }
+MethodBracket[List<GoNode>]:
+    | ?first_is_type_parameter &&(tparams(MethodTypeParameters)) &&']' { throw this.Error(this.FirstBracket(), "interface method must have no type parameters") }
+    | ',' l=&&(lev(TypeList)) &&(CloseTypeArgs) { this.FirstAnd(l) }
+    | &&(TypeListEnd) &&(CloseTypeArgs) { this.FirstAnd([]) }
+MethodTypeParameters[List<GoNode>]: p=ParameterAfterName? r=ParameterRest &&(ParameterListEnd) { this.ParameterList(this.FirstOffset(), this.FirstParameter(p), r) }
+EmbeddedElem[GoNode]: t=&&(EmbeddedTerm) u=OrTerms { this.Union(t, u) }
+OrTerms[List<GoNode>]: ('|' x=&&(EmbeddedTerm) { x })*
+EmbeddedTerm[GoNode]: t='~' x=&&(Type) { this.Make("UnaryExpr", t).With("Op", "~").With("X", x) } | TryType
+
+MapType[GoNode]: m='map' &&'[' k=&&(Type) &&']' v=&&(Type) { this.Make("MapType", m).With("Key", k).With("Value", v) }
+ChannelType[GoNode]:
+    | c='chan' '<-' t=&&(Type) { this.Make("ChanType", c).With("Dir", "send").With("Value", t) }
+    | c='chan' t=&&(Type) { this.Make("ChanType", c).With("Dir", "both").With("Value", t) }
+    | a='<-' &&'chan' t=&&(Type) { this.Make("ChanType", a).With("Dir", "recv").With("Value", t) }
+
+# ---------------------------------------------------------------- Blocks
+
+Block[GoNode]: l='{' s=StatementList &&'}' { this.Make("BlockStmt", l).With("List", s) }
+StatementList[List<GoNode>]: (?statement_follows x=&&(Statement) { x })*
+
+# ---------------------------------------------------------------- Expressions
+
+Operand[GoNode]:
+    | Ident
+    | t=LITERAL { this.BasicLit(t) }
+    | l='(' x=&&(lev(Rhs)) &&')' { this.Make("ParenExpr", l).With("X", x) }
+    | &'func' f=&&(FunctionType) b=(&'{' x=&&(lev(Block)) { x })? { this.FuncLit(f, b) }
+    | TryType
+
+PrimaryExpr[GoNode]: PrimaryStart s=[(?nest_more ?suffix_follows x=Suffix { x })+] { this.EndPrimary(s) }
+PrimaryStart[GoNode]: x=Operand { this.BeginPrimary(x) }
+Suffix[GoNode]:
+    | '.' x=&&(Selector) { x }
+    | '[' &']' { throw this.Expected(this.Pos, "operand") }
+    | l='[' p=&&(lev(IndexBody)) &&']' { this.IndexOrSlice(p) }
+    | '(' a=&&(lev(Arguments)) &&(CloseArguments) { this.CallNode(a) }
+    | &'{' ?composite_literal_follows l=&&(LiteralValue) { this.Composite(l) }
+Selector[GoNode]: t=IDENT { this.SelectorNode(t) } | l='(' t=&&(AssertedType) &&')' { this.TypeAssertion(t) }
+AssertedType[object]: 'type' { Dummy } | Type
+IndexBody[IndexParts]: i=(!':' x=&&(Rhs) { x })? t=IndexTail? { new IndexParts(i, t) }
+IndexTail[object]:
+    | c=':' h=SliceBound? m=(d=':' x=SliceBound? { new SliceColon(d, x) })? { new SliceParts(c, h, m) }
+    | a=(',' x=(!(']' | EOF) t=&&(Type) { t })? { Opt(x) })+ { a }
+SliceBound[GoNode]: !(':' | ']' | EOF) x=&&(Rhs) { x }
+Arguments[ArgumentList]: a=PlainArgument* s=SpreadArgument? { new ArgumentList(a, s) }
+PlainArgument[GoNode]: !(')' | EOF) x=&&(Rhs) !'...' &&(ArgumentEnd) { x }
+SpreadArgument[GoNode]: !(')' | EOF) x=&&(Rhs) '...' &&(ArgumentEnd) { x }
+ArgumentEnd[object]: ',' | &')'
+CloseArguments[GoParserToken]: ')'
+
+LiteralValue[GoNode]: nest(LiteralValueBody)
+LiteralValueBody[GoNode]: l='{' e=&&(lev(ElementList)) &&(CloseLiteral) { this.Make("CompositeLit", l).With("Type", null).With("Elts", e) }
+ElementList[List<GoNode>]:
+    | &('}' | EOF) { new List<GoNode>() }
+    | a=&&(Element) b=(',' !('}' | EOF) x=&&(Element) { x })* &&(ElementListEnd) { Prepend(a, b) }
+ElementListEnd[object]: ',' | &'}'
+CloseLiteral[GoParserToken]: '}'
+Element[GoNode]: k=Value v=(':' x=&&(Value) { x })? { this.KeyedElement(k, v) }
+Value[GoNode]: &'{' l=&&(LiteralValue) { l } | Expr
+
+UnaryExpr[GoNode]: nest(UnaryOperation)
+UnaryOperation[GoNode]:
+    | ?no_unary_operator PrimaryExpr
+    | o=UNARYOP x=&&(UnaryExpr) { this.Make("UnaryExpr", o).With("Op", o.Text).With("X", x) }
+    | a='<-' x=&&(UnaryExpr) { this.Receive(a, x) }
+    | s='*' x=&&(UnaryExpr) { this.Make("StarExpr", s).With("X", x) }
+
+Expr[GoNode]: x=UnaryExpr r=[(?nest_more ?operator_follows o=Operation1 { o })+] { this.Binary(x, r) }
+B2[GoNode]: x=UnaryExpr r=[(?nest_more ?operator_follows o=Operation2 { o })+] { this.Binary(x, r) }
+B3[GoNode]: x=UnaryExpr r=[(?nest_more ?operator_follows o=Operation3 { o })+] { this.Binary(x, r) }
+B4[GoNode]: x=UnaryExpr r=[(?nest_more ?operator_follows o=Operation4 { o })+] { this.Binary(x, r) }
+B5[GoNode]: x=UnaryExpr r=[(?nest_more ?operator_follows o=Operation5 { o })+] { this.Binary(x, r) }
+B6[GoNode]: x=UnaryExpr ?nest_more { this.Binary(x, null) }
+Operation1[Operation]: Operation2 | o=OP1 y=&&(B2) { new Operation(o, y) }
+Operation2[Operation]: Operation3 | o=OP2 y=&&(B3) { new Operation(o, y) }
+Operation3[Operation]: o=OP5 y=&&(B6) { new Operation(o, y) } | o=OP4 y=&&(B5) { new Operation(o, y) } | o=OP3 y=&&(B4) { new Operation(o, y) } | AssignInRhs
+Operation4[Operation]: o=OP5 y=&&(B6) { new Operation(o, y) } | o=OP4 y=&&(B5) { new Operation(o, y) }
+Operation5[Operation]: o=OP5 y=&&(B6) { new Operation(o, y) }
+AssignInRhs[Operation]: &'=' ?in_rhs { throw this.Expected(this.Pos, "'=='") }
+
+# ---------------------------------------------------------------- Statements
+
+Statement[GoNode]: nest(StatementBody)
+StatementBody[GoNode]:
+    | ?simple_statement_start s=&&(LabeledOrSimpleStmt) { s }
+    | &('const' | 'type' | 'var') d=&&(Declaration) { this.Make("DeclStmt", d.Offset).With("Decl", d) }
+    | GoStmt
+    | ReturnStmt
+    | BranchStmt
+    | b=Block &&(semi) { b }
+    | IfStmt
+    | SwitchStmt
+    | SelectStmt
+    | ForStmt
+    | DeferStmt
+    | t=';' { this.Make("EmptyStmt", t) }
+    | &'}' { this.Make("EmptyStmt", this.Pos) }
+
+SimpleStmt[GoNode]: x=LhsList t=&&(SimpleTail) { this.Simple(x, t) }
+SimpleTail[object]:
+    | o=ASSIGNOP y=&&(RhsList) { new Operation(o, null, y) }
+    | ?single_expression t=SingleTail? { t ?? Dummy }
+SingleTail[object]:
+    | c=':' { throw this.Error(c.Offset, "illegal label declaration") }
+    | a='<-' y=&&(Rhs) { new Operation(a, y) }
+    | t=('++' | '--') { new Operation(t, null) }
+LabeledOrSimpleStmt[GoNode]: x=LhsList t=&&(LabeledOrSimpleTail) { this.Simple(x, t) }
+LabeledOrSimpleTail[object]:
+    | o=ASSIGNOP y=&&(RhsList) &&(semi) { new Operation(o, null, y) }
+    | ?single_expression t=&&(LabeledOrSingleTail) { t }
+LabeledOrSingleTail[object]:
+    | ':' ?label_name s=&&(Statement) { new Labeled(s) }
+    | c=':' { throw this.Error(c.Offset, "illegal label declaration") }
+    | a='<-' y=&&(Rhs) &&(semi) { new Operation(a, y) }
+    | t=('++' | '--') &&(semi) { new Operation(t, null) }
+    | &&(semi) { Dummy }
+RangeOrSimpleStmt[GoNode]: x=LhsList t=&&(RangeOrSimpleTail) { this.Simple(x, t) }
+RangeOrSimpleTail[object]:
+    | o=(':=' | '=') r='range' y=&&(Rhs) { new Operation(o, this.Make("UnaryExpr", r).With("Op", "range").With("X", y)) { Range = true } }
+    | o=ASSIGNOP y=&&(RhsList) { new Operation(o, null, y) }
+    | ?single_expression t=SingleTail? { t ?? Dummy }
+
+GoStmt[GoNode]: k='go' x=&&(GoCall) &&(semi) { this.Make("GoStmt", k).With("Call", x) }
+GoCall[GoNode]: x=Rhs { this.CallOf(x, "go") }
+DeferStmt[GoNode]: k='defer' x=&&(DeferCall) &&(semi) { this.Make("DeferStmt", k).With("Call", x) }
+DeferCall[GoNode]: x=Rhs { this.CallOf(x, "defer") }
+ReturnStmt[GoNode]: r='return' x=(!(';' | '}') l=&&(RhsList) { l })? &&(semi) { this.Make("ReturnStmt", r).With("Results", x ?? []) }
+BranchStmt[GoNode]:
+    | t='goto' l=&&(Ident) &&(semi) { this.Branch(t, l) }
+    | t=('break' | 'continue') l=Ident? &&(semi) { this.Branch(t, l) }
+    | t='fallthrough' &&(semi) { this.Branch(t, null) }
+
+IfStmt[GoNode]: nest(IfStmtBody)
+IfStmtBody[GoNode]: i='if' h=&&(nolev(IfHeader)) b=&&(Block) e=&&(IfElse) { this.IfNode(i, h, b, e) }
+IfHeader[IfParts]:
+    | &'{' { throw this.Error(this.Pos, "missing condition in if statement") }
+    | 'var' { throw this.Error(this.Pos, "var declaration not allowed in if initializer") }
+    | s=(!';' x=&&(SimpleStmt) { x })? r=&&(IfHeaderRest) { this.IfHeaderParts(s, r) }
+IfHeaderRest[object]:
+    | &'{' { Dummy }
+    | t=';' c=(!'{' x=&&(SimpleStmt) { x })? { new IfCondition(t, c) }
+    | &&';'
+IfElse[object]:
+    | 'else' &'if' s=&&(IfStmt) { s }
+    | 'else' &'{' b=&&(Block) &&(semi) { b }
+    | 'else' { throw this.Expected(this.Pos, "if statement or block") }
+    | &&(semi) { Dummy }
+
+SwitchStmt[GoNode]: s='switch' h=SwitchHeader? l=&&'{' c=CaseClause* &&'}' &&(semi) { this.SwitchNode(s, h, l, c) }
+SwitchHeader[SwitchParts]: !'{' p=&&(nolev(SwitchClauses)) { this.SwitchGuard(p) }
+SwitchClauses[SwitchParts]: a=(!';' x=&&(SimpleStmt) { x })? b=(';' x=(!'{' y=&&(SimpleStmt) { y })? { Opt(x) })? { SwitchParts.Of(a, b) }
+CaseClause[GoNode]:
+    | c='case' l=&&(RhsList) &&':' b=StatementList { this.Make("CaseClause", c).With("List", l).With("Body", b) }
+    | c='default' &&':' b=StatementList { this.Make("CaseClause", c).With("List", new List<GoNode>()).With("Body", b) }
+
+SelectStmt[GoNode]: s='select' l=&&'{' c=CommClause* &&'}' &&(semi) { this.Make("SelectStmt", s).With("Body", this.Make("BlockStmt", l).With("List", c)) }
+CommClause[GoNode]:
+    | c='case' x=&&(LhsList) m=&&(CommCase) &&':' b=StatementList { this.CommClauseNode(c, x, m, b) }
+    | c='default' &&':' b=StatementList { this.CommClauseNode(c, null, null, b) }
+CommCase[object]:
+    | &'<-' ?single_expression a=&&'<-' y=&&(Rhs) { new Operation(a, y) }
+    | &('=' | ':=') ?one_or_two_expressions o=&&('=' | ':=') y=&&(Rhs) { new Operation(o, null, [y]) }
+    | ?single_expression { Dummy }
+
+ForStmt[GoNode]: f='for' h=ForHeader? b=&&(Block) &&(semi) { this.ForNode(f, h, b) }
+ForHeader[ForParts]: !'{' p=&&(nolev(ForClauses)) { p }
+ForClauses[ForParts]:
+    | r='range' y=&&(Rhs) { this.RangeWithoutKeys(r, y) }
+    | &';' c=&&(ForClause) { new ForParts(null, c.Cond, c.Post, false) }
+    | s=&&(RangeOrSimpleStmt) t=(?not_range c=ForClause { c })? { ForParts.Of(s, t) }
+ForClause[ForClauseParts]: ';' c=(!';' x=&&(SimpleStmt) { x })? &&(semi) p=(!'{' x=&&(SimpleStmt) { x })? { new ForClauseParts(c, p) }

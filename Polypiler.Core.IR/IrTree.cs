@@ -47,6 +47,12 @@ public static class IrTree {
     IrAwait awaited => [awaited.Operand],
     IrAsync operation => operation.Arguments,
     IrForeignCall call => call.Arguments,
+    IrVariantOf { Value: { } value } => [value],
+    IrVariantTagOf tag => [tag.Value],
+    IrVariantValue value => [value.Value],
+    IrUnionOf made => [made.Value],
+    IrUnionTagOf tag => [tag.Value],
+    IrUnionValue value => [value.Value],
     _ => []
   };
 
@@ -143,6 +149,12 @@ public static class IrTree {
     IrAwait => new IrAwait(operands[0]),
     IrAsync operation => operation with { Arguments = operands },
     IrForeignCall call => call with { Arguments = operands },
+    IrVariantOf { Value: not null } made => made with { Value = operands[0] },
+    IrVariantTagOf => new IrVariantTagOf(operands[0]),
+    IrVariantValue value => value with { Value = operands[0] },
+    IrUnionOf made => made with { Value = operands[0] },
+    IrUnionTagOf => new IrUnionTagOf(operands[0]),
+    IrUnionValue value => new IrUnionValue(operands[0], value.Member) { IsTested = value.IsTested },
     _ => expression
   };
 

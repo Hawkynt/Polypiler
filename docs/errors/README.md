@@ -163,6 +163,10 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY1106](PLY1106.md) | error | 3 (UnsupportedConstruct) | `<reason>` | PROTOTYPE |
 | [PLY1107](PLY1107.md) | error | 3 (UnsupportedConstruct) | `a thrown value that is not an Error reaches <place>, which observes it` | #1323 |
 | [PLY1152](PLY1152.md) | error | 3 (UnsupportedConstruct) | `'<operation>' cannot be expressed in JavaScript profile '<profile>'` | PROTOTYPE |
+| [PLY1191](PLY1191.md) | error | 6 (TargetBuildFailure) | `node rejected the input: <file>:<line>: SyntaxError: <text>` | #234 |
+| [PLY1192](PLY1192.md) | error | 7 (OracleFailure) | `the JavaScript driver exited with code <code>: <standard error>` | #234 |
+| [PLY1194](PLY1194.md) | error | 5 (SemanticMismatch) | `call <index>: expected <values>, actual <values>` | #234 |
+| [PLY1195](PLY1195.md) | error | 7 (OracleFailure) | `<reason>` | #234 |
 
 ## PLY1400–PLY1499 · cpp
 
@@ -222,11 +226,33 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY1592](PLY1592.md) | error | 7 (OracleFailure) | `the Rust driver died with exit code <code>: <standard error>` | #468 |
 | [PLY1595](PLY1595.md) | error | 7 (OracleFailure) | `<reason>` | #468 |
 
+## PLY1600–PLY1699 · kotlin
+
+| Code | Severity | Exit code | Message | Owner |
+| --- | --- | --- | --- | --- |
+| [PLY1600](PLY1600.md) | error | 4 (InvalidSource) | `Kotlin syntax error: <detail>` | #424 |
+| [PLY1601](PLY1601.md) | error | 3 (UnsupportedConstruct) | `<the operator, conversion or literal and why>` | #424 |
+| [PLY1610](PLY1610.md) | error | 3 (UnsupportedConstruct) | `<the construct and why>` | #421 |
+| [PLY1620](PLY1620.md) | error | 3 (UnsupportedConstruct) | `<the construct and why>` | #423 |
+| [PLY1630](PLY1630.md) | error | 3 (UnsupportedConstruct) | `<the function or name and why>` | #422 |
+| [PLY1640](PLY1640.md) | error | 3 (UnsupportedConstruct) | `<the class, interface, object or nullable type>` | #425 |
+| [PLY1650](PLY1650.md) | error | 3 (UnsupportedConstruct) | `type '<type>' has no Kotlin representation in profile '<profile>'` | #419 |
+| [PLY1651](PLY1651.md) | error | 3 (UnsupportedConstruct) | `'<operation>' cannot be expressed in Kotlin profile '<profile>'` | #419 |
+| [PLY1658](PLY1658.md) | error | 3 (UnsupportedConstruct) | `<the statement or jump and why>` | #416 |
+| [PLY1666](PLY1666.md) | error | 3 (UnsupportedConstruct) | `<the layout, view or pointer and why>` | #418 |
+| [PLY1674](PLY1674.md) | error | 3 (UnsupportedConstruct) | `exports '<a>' and '<b>' both map to the Kotlin name '<name>'` | #417 |
+| [PLY1682](PLY1682.md) | error | 3 (UnsupportedConstruct) | `<the class, interface or struct and why>` | #420 |
+| [PLY1691](PLY1691.md) | error | 6 (TargetBuildFailure) | `the Kotlin toolchain rejected the input: <the compiler's errors with file and line>` | #426 |
+| [PLY1692](PLY1692.md) | error | 7 (OracleFailure) | `the Kotlin driver died with exit code <code>: <standard error>` | #426 |
+| [PLY1694](PLY1694.md) | error | 7 (OracleFailure) | `call <call>: expected <expected>, actual <actual>` | #426 |
+| [PLY1695](PLY1695.md) | error | 7 (OracleFailure) | `<reason>` | #426 |
+
 ## PLY1700–PLY1799 · perl
 
 | Code | Severity | Exit code | Message | Owner |
 | --- | --- | --- | --- | --- |
-| [PLY1700](PLY1700.md) | error | 4 (InvalidSource) | `Perl compilation failed: <detail>` | #438 |
+| [PLY1700](PLY1700.md) | error | 4 (InvalidSource) | `Perl <detail>` | #1561 |
+| [PLY1701](PLY1701.md) | error | 3 (UnsupportedConstruct) | `Perl construct outside the parser: <construct>` | #1561 |
 | [PLY1702](PLY1702.md) | error | 3 (UnsupportedConstruct) | `'<construct>' is not supported by the Perl frontend` | #438 |
 | [PLY1710](PLY1710.md) | error | 3 (UnsupportedConstruct) | `'<construct>' is not supported by the Perl frontend` | #435 |
 | [PLY1711](PLY1711.md) | error | 3 (UnsupportedConstruct) | `'<construct>' does not target a loop that lexically encloses it in the same sub; dynamic loop control is not imported` | #435 |
@@ -255,7 +281,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 
 | Code | Severity | Exit code | Message | Owner |
 | --- | --- | --- | --- | --- |
-| [PLY1800](PLY1800.md) | error | 4 (InvalidSource) | `<python's exception class>: <python's message>` | #452 |
+| [PLY1800](PLY1800.md) | error | 4 (InvalidSource) | `<CPython's exception class>: <CPython's message>` | #452 |
 | [PLY1801](PLY1801.md) | error | 3 (UnsupportedConstruct) | `<reason>` | #452 |
 | [PLY1802](PLY1802.md) | error | 3 (UnsupportedConstruct) | `'<construct>' is not supported by the Python frontend` | #452 |
 | [PLY1803](PLY1803.md) | error | 3 (UnsupportedConstruct) | `<reason>` | #452 |
@@ -305,6 +331,8 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY2602](PLY2602.md) | error | 3 (UnsupportedConstruct) | `VBScript call '<call>' is not supported` | #1133 |
 | [PLY2603](PLY2603.md) | error | 4 (InvalidSource) | `unresolved VBScript symbol '<symbol>'` | #1133 |
 | [PLY2604](PLY2604.md) | error | 4 (InvalidSource) | `invalid VBScript contract: <detail>` | #1133 |
+| [PLY2610](PLY2610.md) | error | 4 (InvalidSource) | `<BC id>: <the message of the Visual Basic compiler>` | #1083 |
+| [PLY2611](PLY2611.md) | error | 3 (UnsupportedConstruct) | `'<construct>' is not supported by the Visual Basic .NET frontend` | #1083 |
 | [PLY2645](PLY2645.md) | error | 4 (InvalidSource) | `the classic Visual Basic parser reports: line <n>: <detail>` | #1090 |
 | [PLY2646](PLY2646.md) | error | 3 (UnsupportedConstruct) | `'<construct>' is not supported by the classic Visual Basic profile` | #1090 |
 | [PLY2648](PLY2648.md) | error | 4 (InvalidSource) | `<what is not declared, or the operation and the type that do not fit>` | #1090 |
@@ -315,9 +343,12 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY2656](PLY2656.md) | error | 3 (UnsupportedConstruct) | `type '<type>' has no Visual Basic representation in profile '<profile>'` | #1088 |
 | [PLY2657](PLY2657.md) | error | 3 (UnsupportedConstruct) | `'<operation>' cannot be expressed in Visual Basic profile '<profile>'` | #1088 |
 | [PLY2658](PLY2658.md) | error | 3 (UnsupportedConstruct) | `exports '<first>' and '<second>' both map to the Visual Basic name '<name>'` | #1086 |
+| [PLY2690](PLY2690.md) | error | 6 (TargetBuildFailure) | `the Visual Basic compiler of dotnet-sdk rejected the project: <what the build printed>` | #1096 |
 | [PLY2691](PLY2691.md) | error | 6 (TargetBuildFailure) | `LibreOffice Basic did not answer (<outcome>): a module it cannot compile or an uncaught run-time error stops it at a dialog` | #1096 |
 | [PLY2692](PLY2692.md) | error | 7 (OracleFailure) | `the LibreOffice Basic driver exited with code <code>: <standard error>` | #1096 |
+| [PLY2693](PLY2693.md) | error | 7 (OracleFailure) | `the Visual Basic .NET driver exited with code <code> without its answer: <standard error>` | #1096 |
 | [PLY2695](PLY2695.md) | error | 7 (OracleFailure) | `<the driver answered another number of calls, or a line that is no answer>` | #1096 |
+| [PLY2696](PLY2696.md) | error | 7 (OracleFailure) | `the recorded dialect table differs from spec/languages/visualbasic/vbnet-errors.yaml at '<entry>'` | #1096 |
 
 ## PLY2800–PLY2899 · batch
 

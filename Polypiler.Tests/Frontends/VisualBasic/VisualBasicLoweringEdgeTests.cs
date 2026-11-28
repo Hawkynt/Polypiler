@@ -49,16 +49,13 @@ public sealed class VisualBasicLoweringEdgeTests {
   [TestCase("Private Const C As Long = Len(\"a\")", "PLY2646", "no constant expression")]
   [TestCase("Option Base 2", "PLY2646", "Option Base 2")]
   [TestCase("Public Function F() As Decimal\nEnd Function", "PLY2646", "Decimal")]
-  [TestCase("Public Function F() As Variant\nEnd Function", "PLY2646", "Variant")]
   [TestCase("Public Function F() As String * 4\nEnd Function", "PLY2646", "String * n")]
   [TestCase("Public Type T\n    A() As Long\nEnd Type", "PLY2646", "array field")]
   [TestCase("Public Sub S()\n    Dim x As Long\n    x = 1 Is 2\nEnd Sub", "PLY2646", "Is")]
-  [TestCase("Public Sub S()\n    Dim s As String\n    s = -\"a\"\nEnd Sub", "PLY2648", "negation")]
-  [TestCase("Public Sub S()\n    Dim s As String\n    s = Not \"a\"\nEnd Sub", "PLY2648", "Not")]
-  [TestCase("Public Sub S()\n    Dim b As Boolean\n    b = \"a\" < 1\nEnd Sub", "PLY2648", "comparison")]
-  [TestCase("Public Sub S()\n    If \"a\" Then\n    End If\nEnd Sub", "PLY2648", "condition")]
-  [TestCase("Public Sub S()\n    Dim n As Long\n    n = \"a\" \\ 2\nEnd Sub", "PLY2648", "\\")]
-  [TestCase("Public Sub S()\n    Dim n As Long\n    n = CLng(\"5\")\nEnd Sub", "PLY2646", "of a String")]
+  [TestCase("Public Sub S()\n    Dim d As Date\n    Debug.Print d\nEnd Sub", "PLY2646", "text of a Date")]
+  [TestCase("Public Sub S()\n    Dim c As Currency\n    For c = 1 To 2\n    Next\nEnd Sub", "PLY2646", "For loop over the Currency")]
+  [TestCase("Public Sub S()\n    Dim d As Date\n    For d = 1 To 2\n    Next\nEnd Sub", "PLY2646", "For loop over the Date")]
+  [TestCase("Public Sub S()\n    Dim d As Double\n    d = Format(d)\nEnd Sub", "PLY2646", "Format")]
   [TestCase("Public Sub S()\n    Dim n As Long\n    n = Len(5)\nEnd Sub", "PLY2648", "Len")]
   [TestCase("Public Sub S()\n    Dim n As Long\n    n = Abs(\"a\")\nEnd Sub", "PLY2648", "Abs")]
   [TestCase("Public Sub S()\n    Dim n As Long\n    n = Int(\"a\")\nEnd Sub", "PLY2648", "Int")]
@@ -71,12 +68,9 @@ public sealed class VisualBasicLoweringEdgeTests {
   [TestCase("Public Sub S()\n    Dim n As Long\n    n = StrComp(\"a\", \"b\", 1)\nEnd Sub", "PLY2646", "StrComp")]
   [TestCase("Public Sub S()\n    Dim n As Long\n    n = Mid(\"a\")\nEnd Sub", "PLY2648", "Mid")]
   [TestCase("Public Sub S()\n    Dim n As Long\n    n = Left(\"a\")\nEnd Sub", "PLY2648", "Left")]
-  [TestCase("Public Sub S()\n    Dim n As Long\n    n = Val(\"a\")\nEnd Sub", "PLY2646", "Val")]
   [TestCase("Public Sub S()\n    Dim a(1) As Long\n    a(1, 2) = 3\nEnd Sub", "PLY2646", "assignment to")]
   [TestCase("Public Sub S()\n    Dim a(1) As Long, n As Long\n    n = a(1, 2)\nEnd Sub", "PLY2646", "multidimensional")]
-  [TestCase("Public Sub S()\n    Dim a(1) As Long, n As Long\n    n = a(\"x\")\nEnd Sub", "PLY2648", "Type mismatch")]
   [TestCase("Public Sub S(a() As Long)\nEnd Sub\nPublic Sub T()\n    Dim b(1 To 2) As Long\n    S b\nEnd Sub", "PLY2648", "array argument")]
-  [TestCase("Public Sub S()\n    Dim d As Double\n    Debug.Print d\nEnd Sub", "PLY2646", "text of a Double")]
   public void Refusal_NamesTheConstruct(string source, string code, string text) {
     var diagnostics = Refused(source);
     Assert.That(diagnostics, Does.Contain(code).And.Contain(text));
@@ -95,6 +89,33 @@ public sealed class VisualBasicLoweringEdgeTests {
     Assert.That(Run(module, "F", long.MaxValue), Is.EqualTo("!6"));
     Assert.That(Run(Import("Public Function F() As LongLong\n    F = &H7FFFFFFFFFFFFFFF \\ 2\nEnd Function\n"), "F"), Is.EqualTo("4611686018427387903"));
     Assert.That(Run(Import("Public Function F() As Long\n    F = 3000000000 - 2147483647\nEnd Function\n"), "F"), Is.EqualTo("852516353"));
+  }
+
+  /// <summary>Each built-in function of the subset by each of its names, with what the interpreter gives for it.</summary>
+  [TestCase("CLngLng(3.5)", "4")]
+  [TestCase("TimeSerial(1, 30, 0) * 48", "3")]
+  [TestCase("Month(DateSerial(2024, 7, 9)) * 100 + Day(DateSerial(2024, 7, 9))", "709")]
+  [TestCase("CLng(Hour(TimeSerial(13, 4, 5))) * 10000 + Minute(TimeSerial(13, 4, 5)) * 100 + Second(TimeSerial(13, 4, 5))", "130405")]
+  [TestCase("Fix(-2.5) + Int(-2.5) + Fix(7)", "2")]
+  [TestCase("Round(7) + Round(2.5)", "9")]
+  [TestCase("Asc(\"A\") + AscW(\"B\")", "131")]
+  [TestCase("Atn(0) + Cos(0) + Sin(0) + Tan(0) + Exp(0) + Log(1) + Sqr(4)", "4")]
+  [TestCase("Len(Right$(\"abc\", 2) & Left$(\"abc\", 1) & Mid$(\"abc\", 2) & Space(2) & String(3, \"x\") & ChrW(65) & Chr$(66))", "12")]
+  [TestCase("InStr(\"abc\", \"c\") + StrComp(\"a\", \"b\") + Sgn(-3) + Abs(-4)", "5")]
+  public void Builtin_ByEachName_IsLowered(string expression, string expected)
+    => Assert.That(IrRun(Import($"Public Function F() As Double\n    F = {expression}\nEnd Function\n")), Is.EqualTo(expected));
+
+  private static System.Collections.Generic.IEnumerable<string> Unsupported() => [
+    "IsMissing(x)", "IsObject(x)", "Format(x)", "UCase(\"a\")", "LCase(\"a\")", "Trim(\"a\")", "LTrim(\"a\")", "RTrim(\"a\")", "Replace(\"a\", \"b\", \"c\")",
+    "Split(\"a\")", "Join(x)", "Now", "Date", "Time", "Timer", "Rnd", "CDec(1)", "StrConv(\"a\", 1)", "StrReverse(\"a\")", "InStrRev(\"a\", \"b\")",
+    "DoEvents", "Environ(\"a\")", "Shell(\"a\")", "CreateObject(\"a\")", "GetObject(\"a\")", "MsgBox(\"a\")", "InputBox(\"a\")", "Error(1)"
+  ];
+
+  /// <summary>Each built-in function of Visual Basic outside the subset is refused by its name.</summary>
+  [TestCaseSource(nameof(Unsupported))]
+  public void Builtin_OutsideTheSubset_IsPly2646(string call) {
+    var name = call.Split('(')[0];
+    Assert.That(Refused($"Public Function F(ByVal x As Variant) As Variant\n    F = {call}\nEnd Function"), Does.Contain("PLY2646").And.Contains(name));
   }
 
   [Test]

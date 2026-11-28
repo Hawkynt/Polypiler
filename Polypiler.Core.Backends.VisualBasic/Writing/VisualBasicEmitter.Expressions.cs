@@ -165,6 +165,18 @@ public static partial class VisualBasicEmitter {
           return new VbCall(new VbName(this.StructHelper(EqualsPrefix, type)), [this.Variable(equals.Left, pair[0]), this.Variable(equals.Right, pair[1])]);
         case IrIntrinsic intrinsic:
           return this.Intrinsic(intrinsic);
+        case IrBind bind when !bind.Local.Type.IsArray && !bind.Local.Type.IsStruct:
+          // An assignment as a value - an operand a pass evaluates once and reads twice - is the
+          // assignment before the expression and the variable in it.
+          var bound = this.Expression(bind.Value);
+          this._out.Add(new VbAssign(new VbName(this.LocalName(bind.Local)), bound));
+          return new VbName(this.LocalName(bind.Local));
+        case IrVariantOf made:
+          return this.VariantOf(made);
+        case IrVariantTagOf tag:
+          return Call("VarType", this.Expression(tag.Value));
+        case IrVariantValue value:
+          return this.VariantValue(value);
         case IrThrowExpression thrown when this.Conversion(thrown.Type) is not null:
           this.Throw(thrown.Exception);
           return thrown.Type.IsString ? new VbString("") : this.Literal(thrown.Type, 0);
@@ -374,6 +386,7 @@ public static partial class VisualBasicEmitter {
         (IrBinaryOp.SubtractChecked, false) => Native("-"),
         (IrBinaryOp.MultiplyChecked, false) => Native("*"),
         (IrBinaryOp.Divide, false) => Native("\\"),
+        (IrBinaryOp.Remainder, false) => Native("Mod"),
         (IrBinaryOp.And, _) => new VbBinary(left, "And", right),
         (IrBinaryOp.Or, _) => new VbBinary(left, "Or", right),
         (IrBinaryOp.Xor, _) => new VbBinary(left, "Xor", right),
@@ -423,6 +436,62 @@ public static partial class VisualBasicEmitter {
       whenFalse.Add(new VbAssign(new VbName(held), no));
       this._out.Add(new VbIf([new(condition, whenTrue)], whenFalse));
       return new VbName(held);
+    }
+
+    /// <summary>
+    /// Whether a tag has no form here: an object reference and a decimal, which a <c>Variant</c> holds by
+    /// <c>Set</c> and as the bits of a <c>Decimal</c>, which the backend does not write yet, and every tag
+    /// of Polypiler's own, which no Visual Basic code may observe (#1583).
+    /// </summary>
+    private static bool Unwritten(IrVariantTag tag) => tag is IrVariantTag.Object or IrVariantTag.Decimal || (int)tag >= IrVariants.FirstOwnTag;
+
+    /// <summary>
+    /// A value of the dynamic type as a <c>Variant</c>: <c>Empty</c>, <c>Null</c>, or the payload through
+    /// the conversion function of its type, which gives the <c>Variant</c> that subtype also where a
+    /// literal would have another (<c>5</c> is an <c>Integer</c>, <c>CLng(5)</c> a <c>Long</c>); a date
+    /// through <c>CDate</c>, a currency's ten thousandths through <c>CCur</c> of the exact quotient.
+    /// </summary>
+    private VbExpression VariantOf(IrVariantOf made) {
+      if (Unwritten(made.Tag))
+        return this.Inexpressible($"a variant of the tag {made.Tag}");
+
+      switch (made.Tag) {
+        case IrVariantTag.Empty:
+          return new VbName("Empty");
+        case IrVariantTag.Null:
+          return new VbName("Null");
+        case IrVariantTag.String:
+          return this.Expression(made.Value!);
+        case IrVariantTag.Date:
+          return Call("CDate", this.Expression(made.Value!));
+        case IrVariantTag.Currency:
+          // The ten thousandths, a LongLong, divided exactly as a Decimal.
+          return Call("CCur", new VbBinary(Call("CDec", this.Expression(made.Value!)), "/", new VbInteger(10000)));
+        default:
+          var value = this.Expression(made.Value!);
+          return Call(this.Conversion(made.Value!.Type)!, value);
+      }
+    }
+
+    /// <summary>
+    /// The payload of a <c>Variant</c> of a tag: its conversion function, which reads a <c>Variant</c>
+    /// of that subtype exactly; where the frontend has not tested the tag, a test that raises error 13
+    /// (type mismatch) for another one first.
+    /// </summary>
+    private VbExpression VariantValue(IrVariantValue value) {
+      if (Unwritten(value.Tag))
+        return this.Inexpressible($"a variant of the tag {value.Tag}");
+
+      var variant = this.Expression(value.Value);
+      if (!value.IsTested) {
+        variant = this.Variable(value.Value, variant);
+        var raise = new VbCallStatement(new VbMember(new VbName("Err"), "Raise"), [new VbInteger(13)]);
+        this._out.Add(new VbIf([new(new VbBinary(Call("VarType", variant), "<>", new VbInteger((int)value.Tag)), [raise])], null));
+      }
+
+      if (value.Tag == IrVariantTag.Currency)
+        return Call("CLngLng", new VbBinary(Call("CDec", variant), "*", new VbInteger(10000)));
+      return Call(this.Conversion(value.Type)!, variant);
     }
 
     /// <summary>The conversion function that gives a <c>Variant</c> back its type, or <see langword="null"/> for an array or a record.</summary>
@@ -623,6 +692,11 @@ public static partial class VisualBasicEmitter {
           return this.CallHelper(VisualBasicHelpers.IndexOf, arguments[0], needle, arguments.Count == 3 ? arguments[2] : new VbInteger(0));
         case IrIntrinsicOp.StrRepeat when !intrinsic.Arguments[0].Type.IsString:
           return this.CallHelper(VisualBasicHelpers.Repeat, Call("ChrW", arguments[0]), arguments[1]);
+        case IrIntrinsicOp.FormatVisualBasic when NumberTextOperations.SeparatorOf(intrinsic) is { } separator:
+          return this.CallHelper(first == IrType.F32 ? VisualBasicHelpers.FormatSingle : VisualBasicHelpers.FormatDouble, arguments[0], new VbString(separator.ToString()));
+        case IrIntrinsicOp.ParseDotNet when intrinsic.Type.IsFloat:
+          var parsed = this.CallHelper(VisualBasicHelpers.ParseDouble, arguments[0]);
+          return intrinsic.Type == IrType.F32 ? Call("CSng", parsed) : parsed;
         case IrIntrinsicOp.FormatRadix when intrinsic.Arguments is [_, IrConst { Value: var radix }, IrConst { Value: 1 }, IrConst { Value: var upper }, IrConst { Value: var radixMode }]:
           return this.FormatRadix(intrinsic.Arguments[0].Type, arguments[0], radix, upper != 0, (RadixMode)radixMode) ?? this.Inexpressible(op.ToString());
         default:
