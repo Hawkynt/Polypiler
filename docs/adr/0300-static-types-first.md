@@ -203,6 +203,16 @@ Where this record is silent, the implementation of epic #1579 decided:
   tags but an object in a nested `VariantBox` of tag and payload, and reads the tag with
   `VariantTagWide` only in a module that uses one, so the output of every other module is unchanged;
   Visual Basic refuses them, as no Visual Basic code may observe a tag of 256 or more.
+- **Shapes** (#1588) are found after the typing of the variants, over locals holding maps of the tag
+  `Map` that are built at an allocation site - a new map followed at once by puts of constant keys -
+  or copied from another such local, and used only to get and put those keys; the locals a copy
+  connects are one shape, which has to be built with the same keys everywhere, and each field takes
+  the payload type of the one tag every value put in it has. The record is a sealed class of the
+  module (`IrClassType.IsShape`), a reference type as the maps of JavaScript, Perl and Python are;
+  shapes of the same fields are one class, named after the first place. A computed, removed or added
+  key, an operation that sees the keys, an escape, two sets of keys at one place or a field of two
+  tags keep the map, and the reason is recorded. Two sets of keys at one place make no union of two
+  shapes yet; the fields of a shape stay exact or disqualify it.
 - **Refinement** follows tests of the tag of a local, through conversions, `And`, `Or`, `Not` and a
   switch on the tag; a test of a copy of the tag (Visual Basic's `Select Case VarType(v)`) is not
   followed yet.

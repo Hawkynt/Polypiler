@@ -239,6 +239,13 @@ public sealed class IrClassType : IrTypeDeclaration {
   /// </summary>
   public bool IsLibrary { get; init; }
 
+  /// <summary>
+  /// Whether the class is the record the de-dynamicization generated for a structural shape (#1588,
+  /// ADR 0300 decision 5): a map of a dynamic source built with constant keys, each key a field. It
+  /// keeps its source's reference semantics; a backend may write it as its own record of fields.
+  /// </summary>
+  public bool IsShape { get; init; }
+
   /// <summary>Who may name the class.</summary>
   public IrVisibility Visibility { get; init; } = IrVisibility.Public;
 
