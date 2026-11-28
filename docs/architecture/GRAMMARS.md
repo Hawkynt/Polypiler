@@ -1,18 +1,20 @@
 # Grammars and generated parsers
 
-**Status:** implemented: the runtime, the generator, the drift check, and the Python and Go frontends
+**Status:** implemented: the runtime, the generator, the drift check, and the Python, Go, classic Visual Basic and VBScript frontends
 ([ADR 1000](../adr/1000-grammar-described-frontends.md), epic [#1580](https://github.com/Hawkynt/Polypiler/issues/1580)).
 
 A frontend's parser is a grammar, a token source and a hand-written half of a partial class
 ([ADR 1000](../adr/1000-grammar-described-frontends.md)). `polypiler-tooling grammar generate` turns
 the grammar into the other half, which runs on `Polypiler.Core.Syntax`; the generated file is
 committed beside its grammar, and the CI job `grammar drift` fails when it is not the grammar's
-output. Related: [pipeline](PIPELINE.md) · [Python frontend](PYTHON-FRONTEND.md) · [Go frontend](GO-FRONTEND.md).
+output. Related: [pipeline](PIPELINE.md) · [Python frontend](PYTHON-FRONTEND.md) · [Go frontend](GO-FRONTEND.md) · [classic Visual Basic frontend](VISUALBASIC-FRONTEND.md) · [VBScript frontend](VBSCRIPT-FRONTEND.md).
 
 | Frontend | Grammar | Token source | Hand-written half | Measured against the parser it replaced |
 | --- | --- | --- | --- | --- |
 | Python | `Syntax/python.pgram`: CPython 3.14.8's `python.gram` with C# actions | `PyLexer` | `PyParser.cs`, `PyParser.Actions.cs` | 0 differences on 76784 parses; 0.98–1.09× ([#1611](https://github.com/Hawkynt/Polypiler/issues/1611)) |
 | Go | `Syntax/go.pgram`: the specification's productions with go/parser's decisions | `GoScanner` | `GoParser.cs`, `GoSyntaxCheck.cs` | 0 differences on 72462 parses; 1.54–1.72× ([#1614](https://github.com/Hawkynt/Polypiler/issues/1614)) |
+| Visual Basic (VB6 / VBA) | `Parsing/vba.pgram`: [MS-VBAL] section 5, the dialects as guards | `VbaLexer` | `VbaParser.cs` | 0 differences on 195744 parses; 0.87× cold, 1.37–1.59× warm ([#1612](https://github.com/Hawkynt/Polypiler/issues/1612)) |
+| VBScript | `Parsing/vbscript.pgram`: an overlay of `vba.pgram` | `VBScriptLexer` | `VBScriptParser.cs` | 0 differences on 139737 parses; 1.51–1.60× cold, 1.43–1.87× warm ([#1613](https://github.com/Hawkynt/Polypiler/issues/1613)) |
 
 ```mermaid
 flowchart LR
@@ -75,7 +77,8 @@ The version axis compares dotted numbers (`3.9 < 3.10`), every other axis compar
 token class (an `IToken<TKind>`) and the kind enum; `@start "a b"` names the start rules, each
 generated as a public `ParseA()` (default: the rule `start`). `@tokens` lists the token names, one
 per line, as `NAME Kind`, or `NAME - Method Type` where a method of the hand-written half reads the
-token. `@literals` maps a literal's spelling to a kind (Go), `@soft_keyword "Method Type"` names the
+token, or `NAME ~ Method Type` where the method reads one without consuming it (the token at the
+position, which an action takes a line or an error's place from). `@literals` maps a literal's spelling to a kind (Go), `@soft_keyword "Method Type"` names the
 method that reads a soft keyword (Python), `@dummy "Expression Type"` is the value of an alternative
 of several items without action (pegen's dummy name; `Dummy` by default), `@unexplained "…{token}…"`
 is the message of an error no rule explains, `@using` adds namespaces and `@output` names another
@@ -86,9 +89,11 @@ Only a grammar that declares `@class` generates; the output goes beside it as `<
 
 ### What the generated code tests
 
-An item is a condition of its alternative only where it can fail: a forced item and a loop of none or
-more (`e*`) never give null, so the generated code takes their value without a test - a test that is
-never false would be a branch no input takes, counted against the coverage gate. A loop of one or more
+An item is a condition of its alternative only where it can fail: a forced item, an optional item
+(`e?`, `[e]`) and a loop of none or more (`e*`) never give null, so the generated code takes their
+value without a test - a test that is never false would be a branch no input takes, counted against
+the coverage gate - and an alternative of such items alone is written as statements, with nothing
+after it. A loop of one or more
 (`e+`) makes its list with its first item, so that where nothing matches it fails without allocating.
 
 ## The runtime
