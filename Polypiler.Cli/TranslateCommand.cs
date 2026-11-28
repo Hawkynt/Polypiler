@@ -116,6 +116,7 @@ public sealed partial class TranslateCommand : ICliCommand {
   private const string VBScriptContractOption = "--vbscript-contract";
   private const string GoModuleOption = "--go-module";
   private const string VbLocaleOption = "--vb-locale";
+  private const string VbDialectOption = "--vb-dialect";
   private const string VbLanguageVersionOption = "--vb-langversion";
   private const string VbRemoveIntegerChecksOption = "--vb-removeintchecks";
   private const string VbIntegerChecksOption = "--vb-integer-checks";
@@ -166,6 +167,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     [VBScriptContractOption] = "VBScript: file or inline contract line specifying parameter, return or field types",
     [GoModuleOption] = "Go: the module path go.mod declares, whose last element names the package",
     [VbLocaleOption] = "classic Visual Basic source: the regional settings it runs under, whose separators CStr writes and CDbl reads (default en-US)",
+    [VbDialectOption] = "classic Visual Basic source: the dialect it is read in, vb6, vba6, vba7 or vba7-64 (the default, which alone has LongLong)",
     [VbLanguageVersionOption] = "Visual Basic .NET source (.vb): the language version it is compiled as, 9 to 16.9 (the default)",
     [VbIntegerChecksOption] = "Visual Basic .NET target (vbnet/...): a project with integer checks on, its wrapping arithmetic written out, instead of RemoveIntegerChecks",
     [VbRemoveIntegerChecksOption] = "Visual Basic .NET source (.vb): integer arithmetic wraps instead of throwing an OverflowException, as /removeintchecks compiles it",
@@ -201,7 +203,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     new("jvm", [new(Export, "<name>[,<name>...]")], ExportMisuse, null, ImportJvm),
     new("cpp", [], _ => null, ImportCpp),
     new("vbscript", [new(VBScriptContractOption, "<file-or-line>")], _ => null, ImportVBScript),
-    new("visualbasic", [new(VbLocaleOption, "<" + string.Join('|', VisualBasicLocale.All.Select(locale => locale.Name)) + ">"), new(VbLanguageVersionOption, "<9..16.9>"), new(VbRemoveIntegerChecksOption, null)], VbLocaleMisuse, ImportVisualBasic),
+    new("visualbasic", [new(VbLocaleOption, "<" + string.Join('|', VisualBasicLocale.All.Select(locale => locale.Name)) + ">"), new(VbDialectOption, "<" + string.Join('|', VisualBasicFrontend.Dialects) + ">"), new(VbLanguageVersionOption, "<9..16.9>"), new(VbRemoveIntegerChecksOption, null)], VbLocaleMisuse, ImportVisualBasic),
     new("go", [], _ => null, ImportGo),
     new("kotlin", [], _ => null, ImportKotlin)
   ];
@@ -748,9 +750,10 @@ public sealed partial class TranslateCommand : ICliCommand {
   private static (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats) ImportVisualBasic(
     string file, string source, IReadOnlyDictionary<string, string> options, CliContext context) {
     VisualBasicLocale.TryParse(options.GetValueOrDefault(VbLocaleOption, VisualBasicLocale.Default.Name), out var locale);
+    VisualBasicFrontend.TryParseDialect(options.GetValueOrDefault(VbDialectOption, VisualBasicFrontend.Dialects[^1]), out var dialect);
     var imported = IsVbNet(file)
       ? VbNetFrontend.Import(file, source, new VbNetImportOptions { LanguageVersion = options.GetValueOrDefault(VbLanguageVersionOption, "16.9"), RemoveIntegerChecks = options.ContainsKey(VbRemoveIntegerChecksOption) })
-      : VisualBasicFrontend.Import(file, source, new VisualBasicImportOptions { Locale = locale! });
+      : VisualBasicFrontend.Import(file, source, new VisualBasicImportOptions { Locale = locale!, Dialect = dialect });
     foreach (var diagnostic in imported.Diagnostics)
       context.Report(diagnostic);
 
@@ -761,6 +764,8 @@ public sealed partial class TranslateCommand : ICliCommand {
   private static string? VbLocaleMisuse(IReadOnlyDictionary<string, string> options)
     => options.TryGetValue(VbLocaleOption, out var name) && !VisualBasicLocale.TryParse(name, out _)
       ? $"unknown Visual Basic locale '{name}'; expected {string.Join(", ", VisualBasicLocale.All.Select(locale => locale.Name))}"
+      : options.TryGetValue(VbDialectOption, out var dialect) && !VisualBasicFrontend.TryParseDialect(dialect, out _)
+      ? $"unknown classic Visual Basic dialect '{dialect}'; expected {string.Join(", ", VisualBasicFrontend.Dialects)}"
       : options.TryGetValue(VbLanguageVersionOption, out var version) && !VbNetFrontend.IsLanguageVersion(version)
       ? $"unknown Visual Basic language version '{version}'; expected 9 to 16.9" : null;
 

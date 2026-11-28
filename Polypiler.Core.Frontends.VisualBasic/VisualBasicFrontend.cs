@@ -87,13 +87,20 @@ public static class VisualBasicFrontend {
   /// <summary>The stack of the thread a parse runs on: the generated parser passes several rules for each level of nesting it follows.</summary>
   private const int ParseStackSize = 64 * 1024 * 1024;
 
+  /// <summary>The names of the dialects, as <c>--vb-dialect</c> takes them, oldest first.</summary>
+  public static IReadOnlyList<string> Dialects { get; } = ["vb6", "vba6", "vba7", VbaParser.DefaultDialect];
+
+  /// <summary>The dialect of a name: <c>vb6</c>, <c>vba6</c>, <c>vba7</c> or <c>vba7-64</c>.</summary>
+  /// <param name="name">The name.</param>
+  /// <param name="dialect">The dialect, where the name is one.</param>
+  public static bool TryParseDialect(string name, out VisualBasicDialect dialect) {
+    var index = Array.IndexOf([.. Dialects], name);
+    dialect = index < 0 ? VisualBasicDialect.Vba7On64Bit : (VisualBasicDialect)index;
+    return index >= 0;
+  }
+
   /// <summary>The name of a dialect as the grammar's guards test it.</summary>
-  internal static string DialectName(VisualBasicDialect dialect) => dialect switch {
-    VisualBasicDialect.Vb6 => "vb6",
-    VisualBasicDialect.Vba6 => "vba6",
-    VisualBasicDialect.Vba7 => "vba7",
-    _ => VbaParser.DefaultDialect
-  };
+  internal static string DialectName(VisualBasicDialect dialect) => Dialects[(int)dialect];
 
   private static VbaModule Parse(string source, VisualBasicDialect dialect) {
     VbaModule? module = null;
