@@ -322,7 +322,7 @@ public sealed class IrModuleFormatTests {
       writer.Write7BitEncodedInt(1);
       writer.Write7BitEncodedInt(0);
     }), "malformed").SetName("A field of a struct whose fields are not defined"),
-    new TestCaseData(Declared(writer => writer.Write((byte)4), writer => writer.Write((byte)IrTypeKind.Void)), "of no known kind").SetName("A declaration of no known kind"),
+    new TestCaseData(Declared(writer => writer.Write((byte)5), writer => writer.Write((byte)IrTypeKind.Void)), "of no known kind").SetName("A declaration of no known kind"),
     new TestCaseData(Declared(Opaque, writer => { writer.Write((byte)0xFF); writer.Write7BitEncodedInt(1); }), "An enum type names no enum").SetName("An enum type that names a struct"),
     new TestCaseData(Declared(Named, writer => { writer.Write((byte)IrTypeKind.Struct); writer.Write7BitEncodedInt(1); }), "A struct type names no struct").SetName("A struct type that names an enum"),
   ];

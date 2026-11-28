@@ -74,4 +74,35 @@ public sealed class UnionAndShapeTests {
     Assert.That(lines, Is.EqualTo(calls.Select(call => UnionCases.Expected(module, call.Function, call.Arguments))), script);
   }
 
+  [Test]
+  public void AShape_IsASlottedDataclass_OrAClassOfSlotsBefore310() {
+    var text = Emit(ShapeCases.Module());
+    Assert.That(text, Does.Contain("@dataclass(slots=True, eq=False)\nclass FPShape:").And.Contain("    x: int = 0"), text);
+    var old = Emit(ShapeCases.Module(), PythonProfile.Parse("3.8"));
+    Assert.That(old, Does.Contain("class FPShape:\n    __slots__ = (\"x\", \"y\")").And.Not.Contain("slots=True"), old);
+  }
+
+  [TestCase("3.14")]
+  [TestCase("3.8")]
+  [Category("EndToEnd")]
+  public void TheShapes_ComputeWhatTheInterpreterComputes(string version) {
+    var module = ShapeCases.Module();
+    var text = Emit(module, PythonProfile.Parse(version));
+    var names = PythonEmitter.FunctionNames(module);
+    var list = string.Join(", ", ShapeCases.Calls().Select(call => $"({names[call.Function]}, {(call.Argument is bool truth ? (truth ? "True" : "False") : UnionCases.Show(call.Argument))})"));
+    var script = text + $$"""
+
+
+      for function, argument in [{{list}}]:
+          print(function(argument))
+      """;
+    var start = new ProcessStartInfo("python3", ["-I", "-c", script]) { RedirectStandardOutput = true, RedirectStandardError = true };
+    using var process = Process.Start(start)!;
+    var output = process.StandardOutput.ReadToEnd();
+    var error = process.StandardError.ReadToEnd();
+    process.WaitForExit();
+    Assert.That(process.ExitCode, Is.Zero, error + "\n" + script);
+    Assert.That(output.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n'), Is.EqualTo(ShapeCases.Calls().Select(ShapeCases.Expected)), script);
+  }
+
 }

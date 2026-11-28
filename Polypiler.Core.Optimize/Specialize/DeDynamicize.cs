@@ -125,7 +125,15 @@ public static partial class DeDynamicize {
     var program = new Program(module, semantics, options);
     program.Solve();
     var rewritten = program.Rewrite();
-    return new(rewritten, program.Places(rewritten));
+    // The maps of constant keys become records (#1588); their fields' reads are then typed by another pass.
+    var shaped = ShapeRecords.Run(rewritten).Module;
+    if (ReferenceEquals(shaped, rewritten) || !IrVariants.Uses(shaped))
+      return new(shaped, program.Places(shaped));
+
+    var again = new Program(shaped, semantics, options);
+    again.Solve();
+    var retyped = again.Rewrite();
+    return new(retyped, again.Places(retyped));
   }
 
   /// <summary>

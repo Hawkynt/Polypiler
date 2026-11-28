@@ -49,7 +49,7 @@ public sealed class PythonProfileTests {
     foreach (var profile in PythonProfile.All)
       Assert.That(PythonCapabilities.Standard.Missing(profile).Select(name => PythonCapabilities.Standard[name].Replacement), Has.None.Null, profile.Name);
 
-    Assert.That(PythonCapabilities.Standard.Missing(PythonProfile.Parse("py3.8")), Is.EqualTo(new[] { "list[int]", "match", "int.bit_count" }));
+    Assert.That(PythonCapabilities.Standard.Missing(PythonProfile.Parse("py3.8")), Is.EqualTo(new[] { "list[int]", "match", "int.bit_count", "@dataclass(slots=True)" }));
     Assert.That(PythonCapabilities.Standard.Missing(PythonProfile.Default), Is.Empty);
   }
 
