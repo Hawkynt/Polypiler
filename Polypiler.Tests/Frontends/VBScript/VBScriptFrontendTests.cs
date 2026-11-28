@@ -21,8 +21,26 @@ public sealed class VBScriptFrontendTests {
     return result.Module!;
   }
 
-  private static object? Call(IrModule module, string function, params object[] args)
-    => IrInterpreter.Call(module, function, args);
+  /// <summary>
+  /// Calls a function of a module: an argument for a parameter of the dynamic type is the
+  /// <c>Variant</c> of its .NET type, as VBScript passes it, and a <c>Variant</c> result is its payload,
+  /// so that a program the shared framework types (#1592) is called as one VBScript typed itself.
+  /// </summary>
+  private static object? Call(IrModule module, string function, params object[] args) {
+    var parameters = module.Functions.Single(candidate => candidate.Name == function).Parameters;
+    var passed = args.Select((argument, index) => parameters[index].Type.IsVariant ? Boxed(argument) : argument).ToArray();
+    var result = IrInterpreter.Call(module, function, passed);
+    return result is IrVariant variant ? variant.Value : result;
+  }
+
+  private static IrVariant Boxed(object argument) => argument switch {
+    short value => new IrVariant(IrVariantTag.I16, value),
+    int value => new IrVariant(IrVariantTag.I32, value),
+    long value => new IrVariant(IrVariantTag.I64, value),
+    double value => new IrVariant(IrVariantTag.F64, value),
+    bool value => new IrVariant(IrVariantTag.Bool, value),
+    _ => new IrVariant(IrVariantTag.String, (string)argument)
+  };
 
   private static void AssertError(string source, string expectedCode, string? contracts = null) {
     var result = VBScriptFrontend.Import("Error.vbs", source, contracts is null ? null : new VBScriptImportOptions { Contracts = contracts });

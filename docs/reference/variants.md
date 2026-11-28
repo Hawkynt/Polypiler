@@ -139,5 +139,6 @@ instead of a variant; the command line turns it on for the backends that write u
 and Python).
 `DeDynamicize.Typing` gives the same findings without rewriting the module, for a frontend that writes
 them with its own lowering: classic Visual Basic does (#1591), so its typed output is byte for byte
-what its former inference wrote.
+what its former inference wrote, and so does VBScript for a program of procedures, which it lowers
+through the same classic component (#1592).
 `translate --type-report` counts what the translation made of every place (ADR 0300 decision 7).
