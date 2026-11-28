@@ -10,7 +10,7 @@ namespace Polypiler.Tests.Frontends.VisualBasic;
 
 /// <summary>
 /// The text of a syntax tree of the classic Visual Basic parser, every node with every property and
-/// line, one node or list per line: what the recorded trees of the fixtures (<c>golden/*.tree.golden</c>)
+/// line, one node or list per line: what the recorded trees of the fixtures (<c>golden/trees/*.tree.golden</c>)
 /// hold. Records print as their type and properties in name order, doubles with every bit.
 /// </summary>
 internal static class VbaTreeText {

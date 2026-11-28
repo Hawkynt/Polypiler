@@ -12,7 +12,7 @@ namespace Polypiler.Tests.Frontends.VisualBasic;
 
 /// <summary>
 /// The classic Visual Basic parser generated from <c>vba.pgram</c> (#1612): every fixture parses to the
-/// tree the hand-written parser it replaced gave, recorded in <c>golden/*.tree.golden</c>; every form of
+/// tree the hand-written parser it replaced gave, recorded in <c>golden/trees/*.tree.golden</c>; every form of
 /// the grammar, and every error of a missing item, gives the tree or the message the hand-written parser
 /// gave - the cases below were run on both side by side, which agreed on each; and the dialects refuse
 /// what they lack.
@@ -39,7 +39,7 @@ public sealed class VisualBasicGrammarTests {
   [TestCaseSource(nameof(FixtureNames))]
   public void EveryFixture_ParsesToTheHandParsersTree(string name) {
     var tree = VbaTreeText.Of(VbaParser.Parse(File.ReadAllText(Path.Combine(Fixtures, name))));
-    var recorded = File.ReadAllText(Path.Combine(Fixtures, "golden", name + ".tree.golden")).ReplaceLineEndings("\n");
+    var recorded = File.ReadAllText(Path.Combine(Fixtures, "golden", "trees", name + ".tree.golden")).ReplaceLineEndings("\n");
     Assert.That(tree, Is.EqualTo(recorded));
   }
 

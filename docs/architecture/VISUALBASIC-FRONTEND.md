@@ -67,7 +67,7 @@ tests that are modules, the frontend's helper modules, the Visual Basic backend'
 fixtures in every classic profile, 400 generated modules and 24386 more that both accept, with 30 or 4
 mutants of each (a cut, a run of characters deleted, a token or a line inserted, lines swapped), and
 modules nested from 1 to 3000 levels in eighteen forms: 195744 parses, 135390 of them refused, 0
-differences. The trees of the fixtures are recorded in `tests/fixtures/visualbasic/classic/golden`.
+differences. The trees of the fixtures are recorded in `tests/fixtures/visualbasic/classic/golden/trees`.
 Two crashes of the hand-written parser, on 52 of those parses, are errors now: a header line continued at the end of the module
 (`Sub S() _`, an `ArgumentOutOfRangeException`) is "the block has no closing End Sub", and an exponent
 without digits (`1e+`, a `FormatException` of the lexer) is the number, the name `e` and `+`, as `1e`
