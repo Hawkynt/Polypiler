@@ -3,3 +3,5 @@
 *.mvec.json text eol=lf
 # The gcc output of the interpreter fixtures is a sealed golden file; its hash is over LF bytes.
 tests/fixtures/native/mach-interp/golden/* text eol=lf
+# The golden translations of the classic Visual Basic fixtures compare byte for byte with LF output.
+tests/fixtures/visualbasic/classic/golden/* text eol=lf
