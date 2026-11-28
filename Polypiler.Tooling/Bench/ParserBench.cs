@@ -11,6 +11,8 @@ using System.Threading;
 using Polypiler.Core;
 using Polypiler.Core.Frontends.Go.Syntax;
 using Polypiler.Core.Frontends.Python.Syntax;
+using Polypiler.Core.Frontends.VBScript.Parsing;
+using Polypiler.Core.Frontends.VisualBasic.Parsing;
 
 namespace Polypiler.Tooling.Bench;
 
@@ -34,8 +36,30 @@ public static class ParserBenchLanguages {
   /// <summary>Every language with at least one parser, by name.</summary>
   public static IReadOnlyDictionary<string, ParserBenchLanguage> All { get; } = new Dictionary<string, ParserBenchLanguage>(StringComparer.Ordinal) {
     ["go"] = new("go", ".go", [new("generated", Go)]),
-    ["python"] = new("python", ".py", [new("generated", Python)])
+    ["python"] = new("python", ".py", [new("generated", Python)]),
+    ["vbscript"] = new("vbscript", ".vbs", [new("generated", VBScript)]),
+    ["visualbasic"] = new("visualbasic", ".bas", [new("generated", VisualBasic)])
   };
+
+  /// <summary>Whether a script lexes and parses without a diagnostic: VBScript's parser reports every error and goes on.</summary>
+  private static bool VBScript(byte[] source) {
+    var diagnostics = new List<Diagnostic>();
+    var tokens = VBScriptLexer.Tokenize("bench.vbs", System.Text.Encoding.UTF8.GetString(source), diagnostics);
+    if (diagnostics.Count > 0)
+      return false;
+
+    VBScriptParser.Parse("bench.vbs", tokens, diagnostics);
+    return diagnostics.Count == 0;
+  }
+
+  private static bool VisualBasic(byte[] source) {
+    try {
+      VbaParser.Parse(System.Text.Encoding.UTF8.GetString(source));
+      return true;
+    } catch (Exception exception) when (exception is VbaSyntaxException or VbaUnsupportedException) {
+      return false;
+    }
+  }
 
   private static bool Go(byte[] source) {
     try {

@@ -121,9 +121,10 @@ public sealed class ParserBenchTests {
     Assert.That(Assert.Throws<InvalidOperationException>(() => this.Run(broken, "--language", "toy", "--corpus", "c"))!.Message, Is.EqualTo("broken"));
   }
 
-  /// <summary>Test design 4: the parsers of this build, Go and Python, run on a fixture each.</summary>
+  /// <summary>Test design 4: the parsers of this build, Go, Python and classic Visual Basic, run on their fixtures.</summary>
   [TestCase("go", "go/syntax", 1)]
   [TestCase("python", "python/syntax", 1)]
+  [TestCase("visualbasic", "visualbasic/classic", 8)]
   public void TheBuildsParsers_Run(string language, string corpus, int accepted) {
     var folder = Path.Combine(PrototypeFixture.RepositoryRoot, "tests", "fixtures", corpus);
     var report = ParserBenchCommand.Measure(ParserBenchLanguages.All[language], folder, 0);
@@ -136,6 +137,12 @@ public sealed class ParserBenchTests {
   [TestCase("python", "# coding: bogus\nx = 1\n", false)]
   [TestCase("python", "x = 1\n", true)]
   [TestCase("go", "package p\nfunc f() { x := }\n", false)]
+  [TestCase("visualbasic", "Public Sub S()\nEnd Sub\n", true)]
+  [TestCase("vbscript", "x = 1\n", true)]
+  [TestCase("vbscript", "x = \"open\n", false)]
+  [TestCase("vbscript", "x = )\n", false)]
+  [TestCase("visualbasic", "Public Sub S()\n", false)]
+  [TestCase("visualbasic", "Public Function F(ParamArray a())\nEnd Function\n", false)]
   public void TheBuildsParsers_GiveVerdicts(string language, string source, bool accepted)
     => Assert.That(ParserBenchLanguages.All[language].Parsers[0].Accepts(System.Text.Encoding.UTF8.GetBytes(source)), Is.EqualTo(accepted));
 

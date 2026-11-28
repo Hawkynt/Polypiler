@@ -182,6 +182,29 @@ and the fixtures with thirty mutants each, and 1883 sources nested from 180 to 1
 parses, 34335 of them refused, 0 differences; the Go oracle table of #1557 stands at 0
 disagreements.
 
+Classic Visual Basic followed (#1612): `Parsing/vba.pgram` writes [MS-VBAL] section 5 over the
+lexer of the hand-written parser, which stays the token source (decision 3: line continuations, date
+literals, type characters, keywords that are names), and replaced the hand-written parser. Measured on
+24386 modules that both parsers accept (6.6 MiB: the fixtures, the tests' modules, the Visual Basic
+backend's output for the C# fixtures and generated modules; no public VBA corpus has a licence that
+allows it), ten warm rounds after a cold one:
+
+| Parser | Cold | Warm | Throughput | Allocated | Against the hand parser | Verdicts that differ |
+| --- | --- | --- | --- | --- | --- | --- |
+| hand-written (`VbaParser.cs`) | 1.02 s | 236–278 ms | 23.7–27.9 MiB/s | 377 MiB | 1× | — |
+| generated from `vba.pgram` | 0.89 s | 360–424 ms | 15.5–18.3 MiB/s | 501 MiB | **0.87× cold, 1.37–1.59× warm** | **0** |
+
+Side by side before the deletion, on those modules and every other source the corpus started from, with
+mutants of each, and on modules nested up to 3000 levels in eighteen forms: 195744 parses, 135390 of
+them refused, 0 differences in the tree or the error; the LibreOffice oracle of ADR 2600 is unchanged.
+
+VBScript followed as an overlay of that grammar (#1613): `Parsing/vbscript.pgram` `@extends` `vba.pgram`,
+replaces each rule VBScript has under its name, removes what it lacks and adds classes; its hand lexer
+stays the token source (`Rem` only at the start of a statement, doc comments as tokens). On the tests'
+scripts, the VBScript backend's output for the C# fixtures and 3000 generated scripts with 30 mutants
+each, and on nesting up to 3000 levels: 139737 parses, 0 differences in the tree or in any diagnostic;
+1.51–1.60× cold and 1.43–1.87× warm against the hand-written parser on 4497 of the scripts (3.0 MiB).
+
 Where this record was silent, the implementation decided:
 
 - **Left recursion** is found as pegen finds it (the nullable rules, the first-name graph, its
@@ -221,6 +244,22 @@ Where this record was silent, the implementation decided:
 - **The benchmark's schema** is `spec/schemas/parser-bench.schema.json`, beside the other schemas, and
   a missing corpus exits 66, sysexits' `EX_NOINPUT`, as the exit codes of ADR 0003 have no code for a
   missing input.
+- **Visual Basic's dialects are guards of one grammar checked at run time** (`@axis dialect`,
+  `@dialect != "vba7-64"`), not four generated parsers: `vb6`, `vba6`, `vba7` and `vba7-64` differ in the
+  type `LongLong` and its type character, and one parser that the tests cover is cheaper than four. The
+  type character is the lexer's, told the dialect; what is outside the frontend's subset on every
+  dialect (`Declare`, so `PtrSafe`; `LongPtr`) is refused as it was.
+- **An optional item is no condition either** (#1612): like a forced item and a loop of none or more it
+  never fails, so its value is taken without a test, and an alternative of such items alone is written
+  as statements; `PyParser.g.cs` and the spike parser are regenerated, `ParserBase.Optional` is gone.
+- **A loop's no-progress test is left out where its element always consumes a token** (#1612): a
+  token, a literal and a rule all of whose alternatives consume one never match empty, so the test
+  `Mark == _mark` would be a branch no input takes. A token a method reads without consuming it is
+  declared `NAME ~ Method Type`. Every loop of `PyParser.g.cs` and all but six of `GoParser.g.cs` lose it.
+- **VBScript goes on after an error, as its parser always did** (#1613), where decision 4 needs only
+  the first: its diagnostics list every error, so a missing item is a rule whose last alternative
+  records the error at the position and consumes nothing, and an alternative is committed to before
+  any error is recorded.
 
 ## Consequences
 
@@ -241,8 +280,8 @@ In the order they can be taken (epic [#1580](https://github.com/Hawkynt/Polypile
 - [#1609](https://github.com/Hawkynt/Polypiler/issues/1609) infra: the invalid-rule second pass and farthest-token errors of generated parsers — done
 - [#1610](https://github.com/Hawkynt/Polypiler/issues/1610) infra: parser benchmarks — generated against hand-written parsers on each oracle corpus — done
 - [#1611](https://github.com/Hawkynt/Polypiler/issues/1611) frontend(python): generate the Python parser from CPython's python.gram — done
-- [#1612](https://github.com/Hawkynt/Polypiler/issues/1612) frontend(visualbasic): generate the classic Visual Basic parser from the MS-VBAL grammar with profile overlays — ready
-- [#1613](https://github.com/Hawkynt/Polypiler/issues/1613) frontend(vbscript): VBScript as an overlay of the Visual Basic grammar — after #1612
+- [#1612](https://github.com/Hawkynt/Polypiler/issues/1612) frontend(visualbasic): generate the classic Visual Basic parser from the MS-VBAL grammar with profile overlays — done
+- [#1613](https://github.com/Hawkynt/Polypiler/issues/1613) frontend(vbscript): VBScript as an overlay of the Visual Basic grammar — done
 - [#1614](https://github.com/Hawkynt/Polypiler/issues/1614) frontend(go): generate the Go parser from the specification's grammar, with go/parser's post-parse checks in a check pass — done
 - [#1615](https://github.com/Hawkynt/Polypiler/issues/1615) frontend(rust): generate the Rust parser from the Reference's grammar — ready
 - [#1616](https://github.com/Hawkynt/Polypiler/issues/1616) frontend(perl): generate Perl's statement and expression layer over the hand lexer — ready

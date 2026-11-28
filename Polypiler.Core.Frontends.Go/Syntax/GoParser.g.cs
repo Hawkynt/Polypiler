@@ -4012,9 +4012,6 @@ partial class GoParser : ParserBase<GoParserToken, GoTokenKind> {
     var _children = new List<GoNode>();
     while (this.ImportDecl_rule() is { } _v104) {
       _children.Add(_v104!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -4048,9 +4045,6 @@ partial class GoParser : ParserBase<GoParserToken, GoTokenKind> {
     var _children = new List<GoNode>();
     while (this._tmp_81() is { } _v106) {
       _children.Add(_v106!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -4066,9 +4060,6 @@ partial class GoParser : ParserBase<GoParserToken, GoTokenKind> {
     var _children = new List<GoNode>();
     while (this._tmp_82() is { } _v107) {
       _children.Add(_v107!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -4143,9 +4134,6 @@ partial class GoParser : ParserBase<GoParserToken, GoTokenKind> {
     var _children = new List<GoNode>();
     while (this._tmp_83() is { } _v114) {
       _children.Add(_v114!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -4182,9 +4170,6 @@ partial class GoParser : ParserBase<GoParserToken, GoTokenKind> {
     var _children = new List<GoNode>();
     while (this._tmp_84() is { } _v115) {
       _children.Add(_v115!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -4279,9 +4264,6 @@ partial class GoParser : ParserBase<GoParserToken, GoTokenKind> {
     var _children = new List<GoNode>();
     while (this._tmp_85() is { } _v116) {
       _children.Add(_v116!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -4297,9 +4279,6 @@ partial class GoParser : ParserBase<GoParserToken, GoTokenKind> {
     var _children = new List<GoNode>();
     while (this._tmp_86() is { } _v117) {
       _children.Add(_v117!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -4434,9 +4413,6 @@ partial class GoParser : ParserBase<GoParserToken, GoTokenKind> {
     var _children = new List<GoNode>();
     while (this._tmp_87() is { } _v126) {
       _children.Add(_v126!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -4489,9 +4465,6 @@ partial class GoParser : ParserBase<GoParserToken, GoTokenKind> {
     var _children = new List<GoNode>();
     while (this._tmp_88() is { } _v127) {
       _children.Add(_v127!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -4570,9 +4543,6 @@ partial class GoParser : ParserBase<GoParserToken, GoTokenKind> {
     var _children = new List<Param>();
     while (this._tmp_91() is { } _v129) {
       _children.Add(_v129!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -4588,9 +4558,6 @@ partial class GoParser : ParserBase<GoParserToken, GoTokenKind> {
     var _children = new List<GoNode>();
     while (this.InterfaceElem_rule() is { } _v130) {
       _children.Add(_v130!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -4635,9 +4602,6 @@ partial class GoParser : ParserBase<GoParserToken, GoTokenKind> {
     var _children = new List<GoNode>();
     while (this._tmp_92() is { } _v131) {
       _children.Add(_v131!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -4700,9 +4664,6 @@ partial class GoParser : ParserBase<GoParserToken, GoTokenKind> {
     List<GoNode>? _children = null;
     while (this._tmp_95() is { } _v133) {
       (_children ??= new List<GoNode>()).Add(_v133!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -4781,9 +4742,6 @@ partial class GoParser : ParserBase<GoParserToken, GoTokenKind> {
     List<object>? _children = null;
     while (this._tmp_96() is { } _v134) {
       (_children ??= new List<object>()).Add(_v134!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -4842,9 +4800,6 @@ partial class GoParser : ParserBase<GoParserToken, GoTokenKind> {
     var _children = new List<GoNode>();
     while (this.PlainArgument_rule() is { } _v141) {
       _children.Add(_v141!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -4934,9 +4889,6 @@ partial class GoParser : ParserBase<GoParserToken, GoTokenKind> {
     var _children = new List<GoNode>();
     while (this._tmp_97() is { } _v150) {
       _children.Add(_v150!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -5050,9 +5002,6 @@ partial class GoParser : ParserBase<GoParserToken, GoTokenKind> {
     List<Operation>? _children = null;
     while (this._tmp_101() is { } _v154) {
       (_children ??= new List<Operation>()).Add(_v154!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -5073,9 +5022,6 @@ partial class GoParser : ParserBase<GoParserToken, GoTokenKind> {
     List<Operation>? _children = null;
     while (this._tmp_102() is { } _v155) {
       (_children ??= new List<Operation>()).Add(_v155!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -5308,9 +5254,6 @@ partial class GoParser : ParserBase<GoParserToken, GoTokenKind> {
     var _children = new List<GoNode>();
     while (this.CaseClause_rule() is { } _v174) {
       _children.Add(_v174!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -5355,9 +5298,6 @@ partial class GoParser : ParserBase<GoParserToken, GoTokenKind> {
     var _children = new List<GoNode>();
     while (this.CommClause_rule() is { } _v175) {
       _children.Add(_v175!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 

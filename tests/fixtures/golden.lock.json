@@ -7232,6 +7232,46 @@
       "bytes": 154658
     },
     {
+      "path": "tests/fixtures/visualbasic/classic/golden/trees/Bitwise.bas.tree.golden",
+      "sha256": "f6892527536f8da2b017fc396b41eb3f409d2b7b97dbac1450b2c35740f2538b",
+      "bytes": 16878
+    },
+    {
+      "path": "tests/fixtures/visualbasic/classic/golden/trees/ClassicProbe.bas.tree.golden",
+      "sha256": "ff283771b9ca7741d1dd1d51d989eb428fdba5686ce8c8da69d086219272911f",
+      "bytes": 61041
+    },
+    {
+      "path": "tests/fixtures/visualbasic/classic/golden/trees/CurrencyDate.bas.tree.golden",
+      "sha256": "41a083ca87f172ceeeff427f0d09d4b300c5fcfab5f598425d7afd9fc4b9e8e2",
+      "bytes": 19736
+    },
+    {
+      "path": "tests/fixtures/visualbasic/classic/golden/trees/Inference.bas.tree.golden",
+      "sha256": "38391cde587eaee3bb6a4e68e20be98a252608f537f61ea1754368b502547f04",
+      "bytes": 8970
+    },
+    {
+      "path": "tests/fixtures/visualbasic/classic/golden/trees/Locale.bas.tree.golden",
+      "sha256": "ed46b243f56fd42e5ce9af2997272ad15c31856cb1d0e6ac40a695cb8a620596",
+      "bytes": 10740
+    },
+    {
+      "path": "tests/fixtures/visualbasic/classic/golden/trees/Numeric.bas.tree.golden",
+      "sha256": "7ec79ecd6367ece3db65628f62cd7963371249e57519ad4459950656440e99ba",
+      "bytes": 20518
+    },
+    {
+      "path": "tests/fixtures/visualbasic/classic/golden/trees/Records.bas.tree.golden",
+      "sha256": "42b35c8e91f0935ed0b57ca70412ae6acb93b0258b27e8604ccbb94d3206fea8",
+      "bytes": 10829
+    },
+    {
+      "path": "tests/fixtures/visualbasic/classic/golden/trees/Variants.bas.tree.golden",
+      "sha256": "43eba3b11ab5f9206565ef4d4aa281cd03afe66a4a119c35968b02d1b8e3d6c7",
+      "bytes": 25171
+    },
+    {
       "path": "tests/vectors/float/THIRD-PARTY-NOTICE.CORE-MATH.txt",
       "sha256": "9b9eac96d0980bf1c20316e289818725eb9c2911286b026fdd388153e62b6a9e",
       "bytes": 1627

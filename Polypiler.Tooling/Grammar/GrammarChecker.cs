@@ -318,9 +318,10 @@ public static class GrammarChecker {
 /// <param name="Kind">The member of the token-kind enum, or <see langword="null"/> where a method reads it.</param>
 /// <param name="Method">The method of the hand-written half that reads it, or <see langword="null"/>.</param>
 /// <param name="Type">The type the method returns, where it is not the token type.</param>
-public sealed record GrammarToken(string Name, string? Kind, string? Method, string? Type);
+/// <param name="Consumes">Whether matching it consumes a token: every token does, but one declared <c>NAME ~ Method Type</c>, which a method reads without consuming it (the token at the position).</param>
+public sealed record GrammarToken(string Name, string? Kind, string? Method, string? Type, bool Consumes = true);
 
-/// <summary>Reads the <c>@tokens</c> table: one token per line, <c>NAME Kind</c> or <c>NAME - Method Type</c> or <c>NAME Kind Method Type</c>.</summary>
+/// <summary>Reads the <c>@tokens</c> table: one token per line, <c>NAME Kind</c> or <c>NAME - Method Type</c> or <c>NAME Kind Method Type</c>, or <c>NAME ~ Method Type</c> for a method that consumes nothing.</summary>
 public static class GrammarTokens {
 
   private static readonly ConditionalWeakTable<ParserGrammar, IReadOnlyDictionary<string, GrammarToken>> _cache = [];
@@ -341,10 +342,10 @@ public static class GrammarTokens {
         continue;
 
       if (words.Length is < 2 or > 4)
-        throw new GrammarException($"@tokens: '{line.Trim()}' is not 'NAME Kind', 'NAME - Method Type' or 'NAME Kind Method Type'");
+        throw new GrammarException($"@tokens: '{line.Trim()}' is not 'NAME Kind', 'NAME - Method Type', 'NAME ~ Method Type' or 'NAME Kind Method Type'");
 
-      var kind = words[1] == "-" ? null : words[1];
-      table[words[0]] = new(words[0], kind, words.Length > 2 ? words[2] : null, words.Length > 3 ? words[3] : null);
+      var kind = words[1] is "-" or "~" ? null : words[1];
+      table[words[0]] = new(words[0], kind, words.Length > 2 ? words[2] : null, words.Length > 3 ? words[3] : null, words[1] != "~");
     }
 
     return table;

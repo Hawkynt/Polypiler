@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
+using System.Threading;
 using Polypiler.Core.Frontends.VisualBasic.Lowering;
 using Polypiler.Core.Frontends.VisualBasic.Parsing;
 using Polypiler.Core.IR;
@@ -63,9 +65,10 @@ public static class VisualBasicFrontend {
   public static VisualBasicImportResult Import(string fileName, string source, VisualBasicImportOptions? options = null) {
     ArgumentNullException.ThrowIfNull(fileName);
     ArgumentNullException.ThrowIfNull(source);
+    options ??= new();
     VbaModule parsed;
     try {
-      parsed = VbaParser.Parse(source);
+      parsed = Parse(source, options.Dialect);
     } catch (VbaSyntaxException exception) {
       return new(null, [Report(SyntaxError, fileName, exception.Line, exception.Message)]);
     } catch (VbaUnsupportedException exception) {
@@ -73,13 +76,39 @@ public static class VisualBasicFrontend {
     }
 
     var diagnostics = new List<Diagnostic>();
-    options ??= new();
     var module = new VbaLowerer(fileName, diagnostics, options.Locale) { Dynamic = options.Inference == VisualBasicInference.Dynamic }.Lower(parsed);
     if (diagnostics.Count > 0 || module is null)
       return new(null, diagnostics);
 
     var problems = IrVerifier.Verify(module);
     return problems.Count > 0 ? new(null, problems) : new(module, []);
+  }
+
+  /// <summary>The stack of the thread a parse runs on: the generated parser passes several rules for each level of nesting it follows.</summary>
+  private const int ParseStackSize = 64 * 1024 * 1024;
+
+  /// <summary>The name of a dialect as the grammar's guards test it.</summary>
+  internal static string DialectName(VisualBasicDialect dialect) => dialect switch {
+    VisualBasicDialect.Vb6 => "vb6",
+    VisualBasicDialect.Vba6 => "vba6",
+    VisualBasicDialect.Vba7 => "vba7",
+    _ => VbaParser.DefaultDialect
+  };
+
+  private static VbaModule Parse(string source, VisualBasicDialect dialect) {
+    VbaModule? module = null;
+    ExceptionDispatchInfo? failure = null;
+    var thread = new Thread(() => {
+      try {
+        module = VbaParser.Parse(source, DialectName(dialect));
+      } catch (Exception exception) {
+        failure = ExceptionDispatchInfo.Capture(exception);
+      }
+    }, ParseStackSize);
+    thread.Start();
+    thread.Join();
+    failure?.Throw();
+    return module!;
   }
 
   /// <summary>A diagnostic of a descriptor at a line of the file, its one argument formatted into the message.</summary>

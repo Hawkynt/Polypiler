@@ -22,7 +22,8 @@ separator `CStr` writes and `CDbl` reads and whose digit group separator `CDbl` 
 
 ```mermaid
 flowchart LR
-  S[.bas source] --> P[VbaParser: syntax tree]
+  S[.bas source] --> X[VbaLexer: tokens]
+  X --> P[VbaParser, generated from vba.pgram: syntax tree]
   P --> D[Declarations: types, enums, constants, globals, signatures]
   D --> A[VbaLowerer: every Variant dynamic]
   A --> F[DeDynamicize.Typing: typed locals, loop heads, clones]
@@ -34,12 +35,43 @@ flowchart LR
 
 ## Parsing
 
-`Polypiler.Core.Frontends.VisualBasic/Parsing/VbaParser.cs` is a lexer and recursive-descent parser
-written from [MS-VBAL] sections 3 and 5: the grammars found (ANTLR `grammars-v4/vba`, Rubberduck) are
-GPL-3.0, so none is used (ADR 2600). It reads keywords in any case, ` _` continuations, `:` between
-statements, `'` and `Rem` comments, line labels and line numbers, type characters of names and literals
-(`%`, `&`, `^`, `!`, `#`, `$`, `@`), `&H` and `&O` literals, single-line and block `If`, and the
-operator precedence of 5.6.9. A syntax error is `PLY2645` with its line.
+The parser is generated from a grammar (ADR 1000, [grammars](GRAMMARS.md), #1612):
+`Polypiler.Core.Frontends.VisualBasic/Parsing/vba.pgram` writes the module bodies, procedures,
+statements and expressions of [MS-VBAL] section 5 with the operator precedence of 5.6.9;
+`polypiler-tooling grammar generate` makes `VbaParser.g.cs` of it. The grammars found elsewhere (ANTLR
+`grammars-v4/vba`, Rubberduck) are GPL-3.0 and were not used, not even read as code (ADR 2600). The
+lexer, `VbaLexer.cs`, stays written by hand as the token source, as ADR 1000 decision 3 keeps lexers
+that carry context: it reads keywords in any case, ` _` continuations, `:` between statements, `'` and
+`Rem` comments, the type characters of names and literals (`%`, `&`, `^`, `!`, `#`, `$`, `@`), `&H` and
+`&O` literals and date literals, the whole module before the parser starts, so that a lexical error
+anywhere is reported before every syntax error. `VbaParser.cs` is the hand-written half: the tokens the
+grammar reads by method (a name that is no reserved word, a line number, a comparison), the hook of a
+single-line `If` (in which `Else` ends a statement), the decision of a call statement on the
+expression it starts with (`F (a) + 1, b` passes `(a) + 1` first), and the frontend's message for each
+item the grammar forces where it is missing.
+
+The parser decides on the first token or two of each alternative and forces what follows, as a
+recursive descent does: the first error ends the parse, as `PLY2645` with its line, and a construct the
+frontend refuses by name where it cannot skip it as `PLY2646`. It runs on a 64 MiB stack and refuses a
+module nested deeper than 200000 rules (about 12000 parentheses) with a syntax error.
+
+The dialect is `VisualBasicImportOptions.Dialect`, a guard of the grammar: `vb6`, `vba6`, `vba7` or
+`vba7-64` (the default, which has every form the others have). `LongLong`, the 64-bit integer, exists
+on `vba7-64` alone - elsewhere it is refused by name (`PLY2646`) and `^` after a name or a number is the
+power operator, not its type character. `PtrSafe` and `LongPtr` belong to `vba7` and `vba7-64`; as
+`Declare` and `LongPtr` are outside the subset on every dialect, they are refused there as before.
+
+Before the hand-written parser was deleted, both ran side by side - the whole tree with every property
+and line, or the error with its line and message - on every `.bas` fixture, the string literals of the
+tests that are modules, the frontend's helper modules, the Visual Basic backend's output for the C#
+fixtures in every classic profile, 400 generated modules and 24386 more that both accept, with 30 or 4
+mutants of each (a cut, a run of characters deleted, a token or a line inserted, lines swapped), and
+modules nested from 1 to 3000 levels in eighteen forms: 195744 parses, 135390 of them refused, 0
+differences. The trees of the fixtures are recorded in `tests/fixtures/visualbasic/classic/golden/trees`.
+Two crashes of the hand-written parser, on 52 of those parses, are errors now: a header line continued at the end of the module
+(`Sub S() _`, an `ArgumentOutOfRangeException`) is "the block has no closing End Sub", and an exponent
+without digits (`1e+`, a `FormatException` of the lexer) is the number, the name `e` and `+`, as `1e`
+already was.
 
 ## Lowering
 

@@ -146,8 +146,6 @@ public sealed class ParserBaseTests {
 
     public object ForceGroup(object? result, string expected) => this.ForcedResult(result, expected);
 
-    public static bool Opt(object? item) => Optional(item);
-
     public bool Guarded(string axis, GuardOperator op, string value) => this.Guard(axis, op, value);
 
     public Exception GuardError(string message) => this.GuardFailed(message);
@@ -339,7 +337,6 @@ public sealed class ParserBaseTests {
     var group = ErrorOf(() => parser.ForceGroup(null, "a | b"));
     Assert.That((group.Message, group.Position.Offset), Is.EqualTo(("expected (a | b)", 2)));
     Assert.That(parser.ForceGroup("x", "a | b"), Is.EqualTo("x"));
-    Assert.That((TestParser.Opt(null), TestParser.Opt("x")), Is.EqualTo((true, true)));
   }
 
   /// <summary>The errors at the next token, at the last token read and over a range.</summary>
