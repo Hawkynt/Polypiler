@@ -6,7 +6,8 @@ public static partial class IrVerifier {
 
     /// <summary>
     /// The checks of the nodes of the dynamic type: a value is made from a tag of the enum with a
-    /// payload of the tag's type, or with none for <c>Empty</c> and <c>Null</c>; only a variant has a
+    /// payload of the tag's type - a reference of any class for <c>Object</c> - or with none for
+    /// <c>Empty</c>, <c>Null</c> and <c>Undefined</c>; only a variant has a
     /// tag and a payload, and a payload is read only of a tag that has one.
     /// </summary>
     private void Variant(IrExpr expression) {
@@ -21,7 +22,7 @@ public static partial class IrVerifier {
 
           this.Expression(made.Value);
           this.Require(payload is not null, $"a variant of the tag {made.Tag}, which has no payload, with one of the type {made.Value.Type}");
-          this.Require(payload is null || made.Value.Type == payload, $"a variant of the tag {made.Tag} with a payload of the type {made.Value.Type}, not {payload}");
+          this.Require(payload is null || IrVariants.IsPayload(made.Tag, made.Value.Type), $"a variant of the tag {made.Tag} with a payload of the type {made.Value.Type}, not {payload}");
           break;
         case IrVariantTagOf tag:
           this.Expression(tag.Value);

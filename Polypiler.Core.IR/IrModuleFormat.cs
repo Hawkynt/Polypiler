@@ -24,6 +24,9 @@ namespace Polypiler.Core.IR;
 /// </summary>
 public static partial class IrModuleFormat {
 
+  /// <summary>The classes of the library a module names by their names: the exceptions and the root object type of the variants.</summary>
+  private static readonly IReadOnlyList<IrClassType> LibraryClasses = [.. IrExceptionClass.All, IrVariants.RootObject];
+
   /// <summary>The version of the layout; bytes of another version are refused.</summary>
   public const int Version = 12;
 
@@ -624,7 +627,7 @@ public static partial class IrModuleFormat {
         return;
       }
 
-      if (declaration is not IrClassType { IsLibrary: true } || !IrExceptionClass.All.Contains(declaration))
+      if (declaration is not IrClassType { IsLibrary: true } library || !LibraryClasses.Contains(library))
         throw new ArgumentException($"The {KindOf(declaration)} '{declaration.Name}' is not one of the module's types.", nameof(module));
 
       this.Count(0);
@@ -1472,7 +1475,7 @@ public static partial class IrModuleFormat {
         return Of(this._declarations, number - 1, what);
 
       var name = reader.ReadString();
-      return IrExceptionClass.All.FirstOrDefault(type => type.Name == name) ?? throw new InvalidDataException($"No class of the library is named '{name}'.");
+      return LibraryClasses.FirstOrDefault(type => type.Name == name) ?? throw new InvalidDataException($"No class of the library is named '{name}'.");
     }
 
     private IrStructType Struct()

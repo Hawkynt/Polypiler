@@ -567,7 +567,7 @@ public static partial class DeDynamicize {
     }
 
     private DynamicState<IrLocal>? Narrow(DynamicState<IrLocal> state, IrLocal local, long tag) {
-      if (!Enum.IsDefined((IrVariantTag)tag) || IrVariants.PayloadType((IrVariantTag)tag) is null && (IrVariantTag)tag is not (IrVariantTag.Empty or IrVariantTag.Null))
+      if (!Enum.IsDefined((IrVariantTag)tag) || IrVariants.PayloadType((IrVariantTag)tag) is null && !IrVariants.IsMissing((IrVariantTag)tag))
         return state;
       var narrowed = DynamicType.Meet(state[local].Type, DynamicType.OfTag((IrVariantTag)tag), this._domain.Policy);
       return narrowed is DynamicNothing ? null : state.With(local, state[local] with { Type = narrowed, Certainty = Certainty.Proven });
