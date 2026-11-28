@@ -106,4 +106,38 @@ public sealed class UnionAndShapeTests {
     }
   }
 
+  [Test]
+  public void AShape_IsAPlainObjectOfEveryKey_MadeByItsFactory() {
+    var text = Emit(ShapeCases.Module(), JavaScriptProfile.Default);
+    Assert.That(text, Does.Contain("function FPShape() {").And.Contain("return { x: 0, y: 0 };").And.Contain("= FPShape();").And.Not.Contain("class FPShape"), text);
+  }
+
+  [TestCase("es5", "cjs", "s.cjs")]
+  [TestCase("es2022", "esm", "s.mjs")]
+  [Category("EndToEnd")]
+  public void TheShapes_ComputeWhatTheInterpreterComputes(string level, string format, string file) {
+    var profile = JavaScriptProfile.Parse(level, format);
+    var text = Emit(ShapeCases.Module(), profile);
+    Assert.That(GeneratedJavaScript.Problems(text, profile), Is.Empty, text);
+    var work = Directory.CreateTempSubdirectory("polypiler-shapes-").FullName;
+    try {
+      File.WriteAllText(Path.Combine(work, file), text);
+      var list = string.Join(", ", ShapeCases.Calls().Select(call => $"[\"{call.Function}\", {UnionCases.Show(call.Argument)}]"));
+      File.WriteAllText(Path.Combine(work, "run.mjs"), $$"""
+        const ns = await import("./{{file}}");
+        const m = ns.default ?? ns;
+        for (const [name, argument] of [{{list}}]) console.log(String(m[name](argument)));
+        """);
+      var start = new ProcessStartInfo("node", ["run.mjs"]) { WorkingDirectory = work, RedirectStandardOutput = true, RedirectStandardError = true };
+      using var process = Process.Start(start)!;
+      var output = process.StandardOutput.ReadToEnd();
+      var error = process.StandardError.ReadToEnd();
+      process.WaitForExit();
+      Assert.That(process.ExitCode, Is.Zero, error);
+      Assert.That(output.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n'), Is.EqualTo(ShapeCases.Calls().Select(ShapeCases.Expected)), text);
+    } finally {
+      Directory.Delete(work, true);
+    }
+  }
+
 }

@@ -82,4 +82,25 @@ public sealed class UnionAndShapeTests {
     Assert.That(GeneratedCSharp.ComplaintsFor(text, profile.Name, profile.LanguageVersionName), Is.Empty, $"{profile}:\n{text}");
   }
 
+  [Test]
+  public void AShape_IsASealedClassOfItsFields() {
+    var text = Emit(ShapeCases.Module(), CSharpProfile.Default);
+    Assert.That(text, Does.Contain("public sealed class FPShape").And.Contain("public int x;").And.Contain("new FPShape()"), text);
+  }
+
+  [Test, Category("Slow")]
+  public void TheShapes_ComputeWhatTheInterpreterComputes() {
+    var module = ShapeCases.Module();
+    var build = GeneratedCSharp.Compile(Emit(module, CSharpProfile.Default), false);
+    foreach (var (function, argument) in ShapeCases.Calls()) {
+      var call = new PrototypeCall(function, [argument]);
+      Assert.That(build.Outcome(call), Is.EqualTo(PrototypeFixture.InterpretedOutcome(ShapeCases.Source(), call)), $"{function}({argument})");
+    }
+
+    foreach (var profile in new[] { CSharpProfile.Net20, CSharpProfile.Net100 }) {
+      var text = Emit(module, profile);
+      Assert.That(GeneratedCSharp.ComplaintsFor(text, profile.Name, profile.LanguageVersionName), Is.Empty, $"{profile}:\n{text}");
+    }
+  }
+
 }

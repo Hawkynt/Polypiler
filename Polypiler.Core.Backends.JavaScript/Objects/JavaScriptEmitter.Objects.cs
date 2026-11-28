@@ -103,6 +103,11 @@ public static partial class JavaScriptEmitter {
     /// </summary>
     private List<JsStatement> Class(IrClassType type, IrModule module) {
       this._construct = $"the class '{type.Name}'";
+      // The record of a shape (#1588) is the plain object a literal of its source makes, every key present, made by a factory.
+      if (type.IsShape)
+        return [new JsFunctionDeclaration(this.DeclaredName(type.Name), [],
+          new JsBlock([new JsReturn(new JsObject([.. type.Fields.Select(field => new JsProperty(this.MemberName(field), this.FieldDefault(field.Type)))]))]))];
+
       this._class = type;
       var name = this.DeclaredName(type.Name);
       var functions = module.Functions.Where(function => this._owners.GetValueOrDefault(function.Name) == type).ToDictionary(function => function.Name);
@@ -305,6 +310,8 @@ public static partial class JavaScriptEmitter {
     /// <summary>The expressions of objects.</summary>
     private (JsExpression Node, bool Atomic) Object(IrExpr expression) {
       switch (expression) {
+        case IrNew { Type.ClassType.IsShape: true } creation:
+          return (new JsCall(Id(this.Name(creation.Type.ClassType!.Name)), []), true);
         case IrNew creation:
           return (new JsNew(Id(this.Name(creation.Type.ClassType!.Name)), [.. creation.Arguments.Select(this.Value)]), true);
         case IrNull:

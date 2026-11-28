@@ -113,7 +113,10 @@ A closed tagged union ([unions](../reference/unions.md), #1598) is the member's 
 64-bit pair of halves as `object`): its tag `$unionTag(u, kinds)`, an untested payload
 `$union(u, kinds, i)`, `==` `===`. Otherwise - two numbers, an optional member - it is the pair of the
 dynamic type, `[tag, payload]`, its payload checked by `$variant`, `==` `$unionEq`. `==` of a union
-with a struct member, or with a 64-bit integer written as its halves, is refused.
+with a struct member, or with a 64-bit integer written as its halves, is refused. The record of a
+structural shape ([records](../reference/records.md), #1588) is a plain object of every key, made by a
+factory function of its name, `FPShape()`, at every level; its fields are read and written as
+properties.
 `FormatVisualBasic`, Visual Basic's text of a number, is the helper `$fmtVb` over the exact digits of
 `$exact`.
 
