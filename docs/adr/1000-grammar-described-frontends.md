@@ -4,7 +4,7 @@ Area: languages
 
 | | |
 | --- | --- |
-| Status | accepted; the runtime, the generator, Python and Go implemented |
+| Status | accepted; the runtime, the generator, Python, Go, classic Visual Basic, VBScript and Rust implemented |
 | Index | [decision records](README.md) |
 | Date | 2026-11-28 |
 | Issue | [#1578](https://github.com/Hawkynt/Polypiler/issues/1578) |
@@ -205,6 +205,25 @@ scripts, the VBScript backend's output for the C# fixtures and 3000 generated sc
 each, and on nesting up to 3000 levels: 139737 parses, 0 differences in the tree or in any diagnostic;
 1.51–1.60× cold and 1.43–1.87× warm against the hand-written parser on 4497 of the scripts (3.0 MiB).
 
+Rust followed (#1615): `Syntax/rust.pgram` writes the productions of The Rust Reference for the
+subset the frontend imports over the frontend's lexer, which stays the token source, and replaced the
+hand-written recursive-descent parser `Syntax/Parser.cs`. Measured on 21433 sources both parsers accept
+(6.6 MiB: the fixtures, the tests' Rust strings, the Rust backend's output for the C# fixtures, the
+Reference's code examples and generated sources), ten warm rounds after a cold one:
+
+| Parser | Cold | Warm | Throughput | Allocated | Against the hand parser | Verdicts that differ |
+| --- | --- | --- | --- | --- | --- | --- |
+| hand-written (`Parser.cs`) | 1.43 s | 430–477 ms | 13.9–15.4 MiB/s | 504 MiB | 1× | — |
+| generated from `rust.pgram` | 1.05 s | 597–684 ms | 9.7–11.1 MiB/s | 643 MiB | **0.74× cold, 1.26–1.51× warm** | **0** |
+
+Side by side before the deletion, on those sources and every other the corpus started from (the
+tests' strings alone and inside a function, the 574 examples of The Rust Reference, the fixtures),
+thirty mutants of each, and 28 forms nested up to 3000 levels: 519060 parses, 0 differences in the
+tree with every position or in the error with its message and position; rustc 1.100's verdict
+(`--emit=metadata --crate-type lib`) on the fixtures and the Reference's examples and the frontend's
+diagnostics on each are unchanged. The only crashes were the lexer's, the same for both parsers (a
+lone surrogate in a character literal, a `\u{…}` escape that is no hexadecimal number).
+
 Where this record was silent, the implementation decided:
 
 - **Left recursion** is found as pegen finds it (the nullable rules, the first-name graph, its
@@ -256,6 +275,17 @@ Where this record was silent, the implementation decided:
   token, a literal and a rule all of whose alternatives consume one never match empty, so the test
   `Mark == _mark` would be a branch no input takes. A token a method reads without consuming it is
   declared `NAME ~ Method Type`. Every loop of `PyParser.g.cs` and all but six of `GoParser.g.cs` lose it.
+- **Rust has one edition** (#1615): the frontend reads Rust 2024 and takes no edition (`--profile` and
+  `--rust-version` are the Rust backend's), so `rust.pgram` has no edition guards and reads
+  `fn async() {}` as the hand-written parser did; the guards come with an edition of the frontend.
+- **Rust's skipped constructs are token trees, its decisions on what was read predicates** (#1615):
+  an item, a body or an attribute outside the subset is skipped as the Reference's token trees, a
+  trait or an impl whose head is refused is skipped whole (`?head_refused`, from the refusal its head's
+  action pushed), and a macro call or a struct expression is told by the path just read
+  (`?known_macro`); the struct-expression restriction of the heads of `if`, `while`, `match` and `for`
+  is the hooks `nostruct` and `structs`. `CLOSE` gives up the first half of a `>>` that closes generic
+  arguments by changing the token at the position, as the hand-written parser changed its list; no
+  alternative fails after a type, so the change is never read twice.
 - **VBScript goes on after an error, as its parser always did** (#1613), where decision 4 needs only
   the first: its diagnostics list every error, so a missing item is a rule whose last alternative
   records the error at the position and consumes nothing, and an alternative is committed to before
@@ -283,9 +313,9 @@ In the order they can be taken (epic [#1580](https://github.com/Hawkynt/Polypile
 - [#1612](https://github.com/Hawkynt/Polypiler/issues/1612) frontend(visualbasic): generate the classic Visual Basic parser from the MS-VBAL grammar with profile overlays — done
 - [#1613](https://github.com/Hawkynt/Polypiler/issues/1613) frontend(vbscript): VBScript as an overlay of the Visual Basic grammar — done
 - [#1614](https://github.com/Hawkynt/Polypiler/issues/1614) frontend(go): generate the Go parser from the specification's grammar, with go/parser's post-parse checks in a check pass — done
-- [#1615](https://github.com/Hawkynt/Polypiler/issues/1615) frontend(rust): generate the Rust parser from the Reference's grammar — ready
+- [#1615](https://github.com/Hawkynt/Polypiler/issues/1615) frontend(rust): generate the Rust parser from the Reference's grammar — parser done; the edition guards wait for an edition option of the frontend
 - [#1616](https://github.com/Hawkynt/Polypiler/issues/1616) frontend(perl): generate Perl's statement and expression layer over the hand lexer — ready
 
 Related: [ADR 0300](0300-static-types-first.md), the other half of the frontend direction ·
 [the Python frontend](../architecture/PYTHON-FRONTEND.md) · [the Go frontend](../architecture/GO-FRONTEND.md) ·
-[the classic Visual Basic frontend](../architecture/VISUALBASIC-FRONTEND.md).
+[the classic Visual Basic frontend](../architecture/VISUALBASIC-FRONTEND.md) · [the Rust frontend](../architecture/RUST-FRONTEND.md).

@@ -12,7 +12,7 @@ and bitwise `Variant`s and `Variant` arrays ([#1567](https://github.com/Hawkynt/
 ([ADR 2600](../adr/2600-classic-visual-basic-oracle.md)). Related: [classic Visual Basic backend](VISUALBASIC-BACKEND.md) ·
 [import differences](../reference/import-differences.md) · [variants](../reference/variants.md).
 
-`polypiler translate <file>.bas --from visualbasic --to <target> --output <directory> [--vb-locale <locale>]`
+`polypiler translate <file>.bas --from visualbasic --to <target> --output <directory> [--vb-locale <locale>] [--vb-dialect <dialect>]`
 imports one standard module; its name is the `Attribute VB_Name`, or the file name. `--vb-locale`
 (`VisualBasicImportOptions.Locale`) states the regional settings the module runs under - `en-US`
 (the default, the separators of the invariant culture), `en-GB`, `de-DE` or `fr-FR` - whose decimal
@@ -64,7 +64,7 @@ recursive descent does: the first error ends the parse, as `PLY2645` with its li
 frontend refuses by name where it cannot skip it as `PLY2646`. It runs on a 64 MiB stack and refuses a
 module nested deeper than 200000 rules (about 12000 parentheses) with a syntax error.
 
-The dialect is `VisualBasicImportOptions.Dialect`, a guard of the grammar: `vb6`, `vba6`, `vba7` or
+The dialect is `--vb-dialect` (`VisualBasicImportOptions.Dialect`), a guard of the grammar: `vb6`, `vba6`, `vba7` or
 `vba7-64` (the default, which has every form the others have). `LongLong`, the 64-bit integer, exists
 on `vba7-64` alone - elsewhere it is refused by name (`PLY2646`) and `^` after a name or a number is the
 power operator, not its type character. `PtrSafe` and `LongPtr` belong to `vba7` and `vba7-64`; as

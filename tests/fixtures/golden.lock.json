@@ -7182,6 +7182,136 @@
       "bytes": 732
     },
     {
+      "path": "tests/fixtures/rust/golden/trees/prototype_rust_closures.rs.tree.golden",
+      "sha256": "865954b536137201e0f464dd53d3d8ab989e0b1214214fcd985e34cd2d71e3e2",
+      "bytes": 32930
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/prototype_rust_collect.rs.tree.golden",
+      "sha256": "2134867b6e298c0c57701b921d358905cae0e57c34718a0d6a11665d58abaa2b",
+      "bytes": 17606
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/prototype_rust_collections.rs.tree.golden",
+      "sha256": "7909a3888df5705104dafa37f0ba4d893202a26ee7d8c18785a4664fd99a0deb",
+      "bytes": 25150
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/prototype_rust_control.rs.tree.golden",
+      "sha256": "3cf235c3c613445ddd3271ce85d49ffcf40e8a3a9acef3d0852cee69979b1b7c",
+      "bytes": 74454
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/prototype_rust_edges.rs.tree.golden",
+      "sha256": "650f3b9a0f035c91133cd93b42a991dda57259660688a8b1d618a817f3d0ebd7",
+      "bytes": 68168
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/prototype_rust_functions.rs.tree.golden",
+      "sha256": "69cc21a7f25d6be454389c679a8156ac68ae3c98c0076fd42ba2489aaf3ad812",
+      "bytes": 19852
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/prototype_rust_generics.rs.tree.golden",
+      "sha256": "10fb03b2ea2232a66e2a117f82e06da545eea244afe33d2c114d8d1eb5096d35",
+      "bytes": 33821
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/prototype_rust_memory.rs.tree.golden",
+      "sha256": "ae0c463c4a6deff08783652d6500018e728eaac7681669ef1afd98d9ba296566",
+      "bytes": 57616
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/prototype_rust_modgraph_src_hash.rs.tree.golden",
+      "sha256": "b38067da9da56b0adc7d65f750f85a23ad0407de58df5167a20858bb0ba58d2b",
+      "bytes": 1493
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/prototype_rust_modgraph_src_lib.rs.tree.golden",
+      "sha256": "bc5bf64e34fdb2ca0a7aecbd86c7ff9ca2e95d646804867bcd5436c44737fa6c",
+      "bytes": 2964
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/prototype_rust_modgraph_src_util_bits.rs.tree.golden",
+      "sha256": "f5fd545c933fdb1793ac075f0070cf1ed8d3e81755a0fb0af9cf301b153ac64b",
+      "bytes": 1452
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/prototype_rust_modgraph_src_util_mod.rs.tree.golden",
+      "sha256": "6559109873e50922cda7de7cad0ea737a641beae873884e5c2c60560c4ec6bf5",
+      "bytes": 91
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/prototype_rust_objects.rs.tree.golden",
+      "sha256": "1f18a6ea5e06bc5739c49e0efbe6b34938fcd0a10d83802fb2a543d66d002cb0",
+      "bytes": 31466
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/prototype_rust_outputs.rs.tree.golden",
+      "sha256": "d8fb0e43dafb3c91254841324ad88a5f32ed941117ac2df5361dfa3d7391d495",
+      "bytes": 6410
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/prototype_rust_reassign.rs.tree.golden",
+      "sha256": "94109193e4f6076efc7c5f6dac098a94d7a618d4d6b3ba1c6383d40318e5e189",
+      "bytes": 28425
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/prototype_rust_scalars.rs.tree.golden",
+      "sha256": "9c5d17543913ce2449f4bf8b37310b72643589a9aaf2d759feb0eca758d55426",
+      "bytes": 779774
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/prototype_rust_strings.rs.tree.golden",
+      "sha256": "4a625c1e2a2f9d4e8905652830ccf99439f01105bbf7180f6b258ea836269e64",
+      "bytes": 34412
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/prototype_rust_traits.rs.tree.golden",
+      "sha256": "c634247498ec850aafea2bf4e2d7803ee820934c91417d2262e67d8292cd07e1",
+      "bytes": 31872
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/prototype_rust_types.rs.tree.golden",
+      "sha256": "eef2d08d8d0d025b4b027e9e309885d5c490d05d784b5d262b045c07fd562182",
+      "bytes": 48620
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/rust_runner_abort.rs.tree.golden",
+      "sha256": "604fc0e1145265330c676ca85994e2c4e68c04f5588640f929ac7254519bd08e",
+      "bytes": 782
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/rust_runner_add.rs.tree.golden",
+      "sha256": "5d32c968a704b46e4038374b6860add617f2f4ef7b7f996296256b0c4a99cb3b",
+      "bytes": 629
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/rust_runner_broken.rs.tree.golden",
+      "sha256": "247c5434da60699a9fccaff9d9e77175bd2a725ac3378f56ec82676fb62c2bf8",
+      "bytes": 229
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/rust_runner_failing_src_lib.rs.tree.golden",
+      "sha256": "a7c7c4551b029743c27ca534aee39c011176a1715b8162972b5086d6a09ca435",
+      "bytes": 1546
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/rust_runner_ok_src_lib.rs.tree.golden",
+      "sha256": "b0deb5c602ab76b734de7ee3d6b8daa42125d700d01fd55ef0bf92fbd978c917",
+      "bytes": 1546
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/rust_runner_traps.rs.tree.golden",
+      "sha256": "14300426e6018b62713a6e52577d7f452999f14cd1f6954d5ad80d322d6b3528",
+      "bytes": 3210
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/rust_upstream_harness.rs.tree.golden",
+      "sha256": "f031788f74a93f728a11fb39464673187db840f808b77e66a21ffec9c53809a8",
+      "bytes": 88663
+    },
+    {
       "path": "tests/fixtures/vbscript/golden/Arrays.golden",
       "sha256": "30df8f147661b3c7d470614fdcf9ced139f4408b88a6b072cc4c3d11e27fe3dc",
       "bytes": 24359

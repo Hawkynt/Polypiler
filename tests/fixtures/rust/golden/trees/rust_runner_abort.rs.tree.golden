@@ -1,0 +1,9 @@
+SourceFile(Items: [
+  FunctionItem(At: 2:1, Body: Block(At: 2:25, Statements: [
+    ExpressionStatement(At: 3:5, Expression: IfExpr(At: 3:5, Condition: BinaryExpr(At: 3:10, Left: PathExpr(At: 3:8, Segments: [
+      "x"], Text: "x"), Op: "==", Right: IntegerLiteral(At: 3:13, Value: 0)), Then: Block(At: 3:15, Tail: CallExpr(At: 4:28, Callee: PathExpr(At: 4:9, Segments: [
+      "std"
+      "process"
+      "abort"], Text: "std::process::abort")))))], Tail: PathExpr(At: 6:5, Segments: [
+    "x"], Text: "x")), IsPublic: true, IsVisible: true, Name: "f", Parameters: [
+    Parameter(At: 2:10, Name: "x", Pattern: IdentifierPattern(At: 2:10, Name: "x"), Type: TypeRef(At: 2:13, Name: "u32", Text: "u32"))], ReceiverAt: 2:10, ReturnType: TypeRef(At: 2:21, Name: "u32", Text: "u32"))])
