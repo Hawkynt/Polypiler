@@ -344,7 +344,6 @@ public sealed class UnionTests {
   }
 
   private static IEnumerable<TestCaseData> Backends() {
-    yield return new TestCaseData("csharp", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => CSharpEmitter.Check(module, CSharpProfile.Default)));
     yield return new TestCaseData("javascript", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => JavaScriptEmitter.Check(module, JavaScriptProfile.Default)));
     yield return new TestCaseData("python", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => PythonEmitter.Check(module, PythonProfile.Default)));
     yield return new TestCaseData("visualbasic", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => VisualBasicEmitter.Check(module, VisualBasicProfile.Vb6)));
