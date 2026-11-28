@@ -88,6 +88,35 @@ where the source has the construct:
 | `int32(x)` of a `float32`/`float64` | `go-float-to-int` | truncates, and saturates outside the type with a NaN becoming 0, where Go leaves the result to the implementation |
 | `x*y + z`, `z - x*y` of floating-point numbers | `go-fma-unfused` | rounds the product first, as Go does on amd64 and wherever the product is converted, where Go permits one fused rounding |
 
+## Python: parsing
+
+The Python frontend ([Python frontend](../architecture/PYTHON-FRONTEND.md)) tokenizes, parses and
+checks the source itself as CPython 3.14 does, for the version `--python-version` names; where its
+verdict, its tree or its message differs from CPython's it is a defect, which the Python layer looks
+for on CPython's whole library and on every string of its tests. A source given as bytes whose
+declared encoding the frontend has no decoder for (only UTF-8, Latin-1, ASCII, cp1252, KOI8-R,
+KOI8-U and ISO 8859-2, -5 and -15 are decoded) is refused by name rather than decoded otherwise.
+
+## Perl: what perl decides only while it runs
+
+The Perl frontend ([Perl frontend](../architecture/PERL-FRONTEND.md)) parses the source itself;
+where its verdict differs from perl's it is a defect, which the Perl layer looks for on the tests
+and modules of the perl distribution. perl's grammar depends on what its BEGIN-time code defines:
+a sub a module imports changes how a call of it parses. The frontend knows the exports of the
+modules its table names and the subs of explicit import lists; where the parse of a bareword would
+depend on a sub it cannot see, it refuses the file with `PLY1701` rather than guess.
+
+The lowering makes perl's compile-time decisions itself, so the imported module no longer depends on
+the perl that would have compiled it:
+
+| Source | What the imported code does |
+| --- | --- |
+| several packages, classes or exports | in the order of the file and of their names, where perl's randomised hash order gave a different order on every run |
+| `!1`, `1 == 1` and other folded comparisons | a boolean constant, where perl 5.42's own constants were refused |
+| `$a->[0] += 1`, `$h{k} -= 1` (a compound assignment to an element) | stores the result, which the import of perl's op tree dropped |
+| `$s .= 'x'` | appends, where the import of perl's op tree assigned |
+| `do { STATEMENTS; VALUE }` with statements before the value | refused (`PLY1702`), where the import of perl's op tree dropped the statements |
+
 ## Classic Visual Basic: Variant
 
 The classic Visual Basic frontend ([frontend](../architecture/VISUALBASIC-FRONTEND.md#variant),
@@ -100,14 +129,32 @@ decision is made by the kinds the inference found:
 | --- | --- | --- |
 | integer arithmetic of a `Variant`, also of one given a fixed type | behaves like the original | promotes `Byte` → `Integer` → `Long` → `Double` (and `Single` → `Double`) where the typed operator would raise error 6 |
 | `Empty`, `Null` in operators, comparisons, conditions and conversions | behaves like the original | VBA's rules ([MS-VBAL] 5.6.9, 5.5.1.2); `Null` where a value is needed is error 94 |
-| the text of a value that may be a `Single` or a `Double` | refused (`PLY2646`) | none: Visual Basic writes it by the locale |
-| a `String` that may meet a number in arithmetic, a comparison with a typed value, a typed conversion, a condition or `IsNumeric` | refused (`PLY2646`) | none: Visual Basic reads it by the locale |
-| bitwise `And`/`Or`/`Xor`/`Not`, `Eqv`, `Imp` of a dynamic integer `Variant` | refused (`PLY2646`) | none, not modelled yet |
+| the text of a `Single` or a `Double` | behaves like the original in the locale `--vb-locale` states (default `en-US`) | 15 or 7 significant digits of the exact value, a tie to the even digit, `1E+20`, `1E-05`, the locale's decimal separator; never the culture of the machine that runs the translation |
+| a `String` read as a number: in arithmetic, a comparison with a number, a conversion, a condition, `IsNumeric` | behaves like the original in the stated locale | the locale's decimal and group separators, `E`/`D` exponents, `&H`/`&O`; error 13 for no number; currency symbols, parentheses and trailing signs, which `VarR8FromStr` also takes, are error 13 |
+| the text of a `Date` | refused (`PLY2646`) | none: Visual Basic writes it in the Short Date format of the host; in a dynamic `Variant` from outside, error 13 when it runs |
+| bitwise `And`/`Or`/`Xor`/`Eqv`/`Imp`/`Not` of a `Variant` | behaves like the original | the effective type of [MS-VBAL] 5.6.9.8 and its `Null` rules |
+| a `Currency` in a dynamic `Variant` the host passes in | error 13 | a module meets `Currency` only through its own `CCur`, `@` literals and `Currency` variables, so a module without them carries no 64-bit integer |
+| `Variant` parameters and results | typed per call signature where the calls prove one kind | the procedure as declared stays for the host (`Public`) and for calls of several kinds; the clones keep `Variant` promotion |
 
 LibreOffice Basic, the oracle, has rules of its own for `Variant`s (ADR 2600: every arithmetic
-result a `Double`, `Null & "a"` and the conversion of `Null` error 13, `Null And False` `Null`); the
-differential compares the fixture as written with the evidence file and the round trip, which writes
-VBA's rules out, with the documented values.
+result a `Double`, `Null & "a"` and the conversion of `Null` error 13, `Null And False` `Null`, every
+bitwise result a `Long`), for the text of numbers (`1E+020`, all digits of an integer below 10^16, no
+exponent for 1E-05, nine digits of a `Single`), for `Val` (`Val("1,5")` is 15), for `Currency` (four
+decimals, `Currency` for a quotient and a product with a `Double`) and for dates (negative dates
+linear, seconds truncated, no error 6 past 9999-12-31); the differential compares each fixture as
+written with its evidence file and the round trip, which writes VBA's rules out, with the documented
+values - the text of a number, which the round trip writes with the office's `CStr`, on the rows on
+which the office agrees.
+
+## Visual Basic .NET: strings and text
+
+The Visual Basic .NET frontend ([frontend](../architecture/VISUALBASIC-FRONTEND.md#visual-basic-net))
+records two caveats:
+
+| Caveat | Decision | What the imported code does |
+| --- | --- | --- |
+| `vbnet-invariant-culture` | fixed to the invariant culture | `CStr`, `ToString` and `&` of a number write it as the invariant culture does, where .NET writes it in the culture of the thread (`2,5` under de-DE) |
+| `vbnet-nothing-string` | `Nothing` is the empty string | a `String` that holds `Nothing` holds `""`: concatenation, `=`, `Len` and `Select Case` treat both alike in Visual Basic, `.Length` throws a `NullReferenceException` for `Nothing` and gives 0 for `""`; `s Is Nothing` is refused |
 
 ## Oracle differences
 

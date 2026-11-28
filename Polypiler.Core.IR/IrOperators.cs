@@ -25,11 +25,13 @@ public static class IrOperators {
   /// <param name="right">The type of the right operand.</param>
   /// <returns><see langword="true"/> when the operator applies.</returns>
   /// <remarks>
-  /// Two values of one enum are compared for equality and, of an enum of 32 or 64 bits, combined bit
+  /// Two values of one union are compared for equality only (<see cref="IrUnions"/>). Two values of one
+  /// enum are compared for equality and, of an enum of 32 or 64 bits, combined bit
   /// by bit, as their underlying values are; anything else is computed on the underlying type, which an
   /// enum converts to and from without a change.
   /// </remarks>
   public static bool Accepts(IrBinaryOp op, IrType left, IrType right) => left.IsBigInt ? IrBigInts.Accepts(op, right)
+    : left.IsUnion || right.IsUnion ? op is IrBinaryOp.Equal or IrBinaryOp.NotEqual && left == right
     : left.IsEnum || right.IsEnum
     ? right == left && (op is IrBinaryOp.Equal or IrBinaryOp.NotEqual || (op is IrBinaryOp.And or IrBinaryOp.Or or IrBinaryOp.Xor && left.IsWideInteger))
     : op switch {
@@ -79,12 +81,14 @@ public static class IrOperators {
     bool Table(IrType type) => type.IsArray && type.IsStorable;
     // Copying, filling and clearing work on elements of a number: an element that is a struct is a value that each would have to copy.
     bool Numbers(IrType type) => Table(type) && type.Element!.IsNumeric;
+    // A value of the dynamic type is immutable: copying it is copying the value (#1567).
+    bool Copied(IrType type) => Table(type) && (type.Element!.IsNumeric || type.Element.IsVariant);
     var first = arguments.Count > 0 ? arguments[0] : IrType.Void;
     bool Same(IrType type) => type == first;
     bool Float(IrType type) => type.IsFloat;
     return op switch {
       IrIntrinsicOp.ArrayOf => Table(result) && arguments.All(argument => argument == result.Element),
-      IrIntrinsicOp.ArrayCopy => result == IrType.Void && Are(Numbers, type => type.IsWord, Same, type => type.IsWord, type => type.IsWord),
+      IrIntrinsicOp.ArrayCopy => result == IrType.Void && Are(Copied, type => type.IsWord, Same, type => type.IsWord, type => type.IsWord),
       IrIntrinsicOp.ArrayFill => result == IrType.Void && Are(Numbers, type => type == first.Element),
       IrIntrinsicOp.ArrayClear => result == IrType.Void && Are(Numbers),
       IrIntrinsicOp.Abs => result == first && Are(Float),

@@ -8,6 +8,18 @@ internal static partial class PythonHelpers {
   /// <summary>The payload of a value of the dynamic type, a tuple <c>(tag, payload)</c>, of a tag: the cast trap on another tag.</summary>
   public const string Variant = "_ply_variant";
 
+  /// <summary>The tag of a value of a closed union whose members Python's types tell apart: the index of the value's type among them, of <c>object</c> for a struct or an object.</summary>
+  public const string UnionTag = "_ply_union_tag";
+
+  /// <summary>The payload of a member of such a union, which raises the cast trap for a value of another member.</summary>
+  public const string Union = "_ply_union";
+
+  /// <summary>Whether two values of such a union hold the same member with equal payloads, an object compared by its identity.</summary>
+  public const string UnionEquals = "_ply_union_eq";
+
+  /// <summary>Whether two tagged tuples of a union hold the same member with equal payloads, a member that is an object compared by its identity.</summary>
+  public const string UnionPairEquals = "_ply_union_pair_eq";
+
   /// <summary>An exception with its inner exception as its cause.</summary>
   public const string Caused = "_ply_caused";
 
@@ -74,6 +86,30 @@ internal static partial class PythonHelpers {
         if value[0] != tag:
             raise InvalidCastError("invalid cast")
         return value[1]
+
+
+    def _ply_union_tag(value: object, kinds: tuple) -> int:
+        kind = type(value)
+        return kinds.index(kind) if kind in kinds else kinds.index(object)
+
+
+    def _ply_union(value: object, kinds: tuple, member: int) -> object:
+        if _ply_union_tag(value, kinds) != member:
+            raise InvalidCastError("invalid cast")
+        return value
+
+
+    def _ply_union_eq(left: object, right: object, kinds: tuple) -> bool:
+        tag = _ply_union_tag(left, kinds)
+        if tag != _ply_union_tag(right, kinds):
+            return False
+        return left is right if kinds[tag] is object else left == right
+
+
+    def _ply_union_pair_eq(left: tuple, right: tuple, references: tuple) -> bool:
+        if left[0] != right[0]:
+            return False
+        return left[1] is right[1] if references[left[0]] else left[1] == right[1]
 
 
     def _ply_caused(error: BaseException, cause: object) -> BaseException:

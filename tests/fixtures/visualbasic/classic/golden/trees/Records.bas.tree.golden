@@ -1,0 +1,74 @@
+VbaModule(Declarations: [
+  VbaOption(Line: 4, Text: "Explicit")
+  VbaOption(Line: 5, Text: "Base 1")
+  VbaTypeDeclaration(Fields: [
+    VbaVariable(Bounds: [], IsArray: false, IsDynamicArray: false, Line: 8, Name: "X", Type: VbaTypeRef(Line: 8, Name: "Long"))
+    VbaVariable(Bounds: [], IsArray: false, IsDynamicArray: false, Line: 9, Name: "Y", Type: VbaTypeRef(Line: 9, Name: "Integer"))], IsPublic: true, Line: 7, Name: "Point")
+  VbaTypeDeclaration(Fields: [
+    VbaVariable(Bounds: [], IsArray: false, IsDynamicArray: false, Line: 13, Name: "A", Type: VbaTypeRef(Line: 13, Name: "Point"))
+    VbaVariable(Bounds: [], IsArray: false, IsDynamicArray: false, Line: 14, Name: "B", Type: VbaTypeRef(Line: 14, Name: "Point"))], IsPublic: true, Line: 12, Name: "Segment")
+  VbaEnumDeclaration(IsPublic: true, Line: 17, Members: [
+    VbaEnumMember(Line: 18, Name: "North", Value: null)
+    VbaEnumMember(Line: 19, Name: "East", Value: VbaInteger(Digits: 2, Line: 19, Radix: false, Suffix: "", Value: 90))
+    VbaEnumMember(Line: 20, Name: "South", Value: VbaInteger(Digits: 3, Line: 20, Radix: false, Suffix: "", Value: 180))
+    VbaEnumMember(Line: 21, Name: "West", Value: null)], Name: "Direction")
+  VbaConstDeclaration(IsPublic: false, Line: 24, Name: "Scale", Type: VbaTypeRef(Line: 24, Name: "Long"), Value: VbaInteger(Digits: 2, Line: 24, Radix: false, Suffix: "", Value: 10))
+  VbaConstDeclaration(IsPublic: false, Line: 25, Name: "Unit", Type: null, Value: VbaString(Line: 25, Value: "m"))
+  VbaVariableDeclaration(IsPublic: false, Line: 26, Variables: [
+    VbaVariable(Bounds: [], IsArray: false, IsDynamicArray: false, Line: 26, Name: "calls", Type: VbaTypeRef(Line: 26, Name: "Long"))])
+  VbaProcedure(Body: [
+    VbaAssign(Line: 29, Target: VbaName(Line: 29, Name: "Length", Suffix: ""), Value: VbaBinary(Left: VbaParenthesized(Inner: VbaBinary(Left: VbaCall(Arguments: [
+      VbaBinary(Left: VbaMember(Line: 29, Name: "X", Target: VbaMember(Line: 29, Name: "B", Target: VbaName(Line: 29, Name: "s", Suffix: ""))), Line: 29, Operator: "-", Right: VbaMember(Line: 29, Name: "X", Target: VbaMember(Line: 29, Name: "A", Target: VbaName(Line: 29, Name: "s", Suffix: ""))))], Line: 29, Target: VbaName(Line: 29, Name: "Abs", Suffix: "")), Line: 29, Operator: "+", Right: VbaCall(Arguments: [
+      VbaBinary(Left: VbaMember(Line: 29, Name: "Y", Target: VbaMember(Line: 29, Name: "B", Target: VbaName(Line: 29, Name: "s", Suffix: ""))), Line: 29, Operator: "-", Right: VbaMember(Line: 29, Name: "Y", Target: VbaMember(Line: 29, Name: "A", Target: VbaName(Line: 29, Name: "s", Suffix: ""))))], Line: 29, Target: VbaName(Line: 29, Name: "Abs", Suffix: ""))), Line: 29), Line: 29, Operator: "*", Right: VbaName(Line: 29, Name: "Scale", Suffix: "")))], IsFunction: true, IsPublic: false, Line: 28, Name: "Length", Parameters: [
+    VbaParameter(ByVal: false, Default: null, IsArray: false, Line: 28, Name: "s", Optional: false, Type: VbaTypeRef(Line: 28, Name: "Segment"))], Returns: VbaTypeRef(Line: 28, Name: "Long"), ReturnsArray: false)
+  VbaProcedure(Body: [
+    VbaDim(Line: 33, Variables: [
+      VbaVariable(Bounds: [], IsArray: false, IsDynamicArray: false, Line: 33, Name: "q", Type: VbaTypeRef(Line: 33, Name: "Point"))])
+    VbaAssign(Line: 34, Target: VbaName(Line: 34, Name: "q", Suffix: ""), Value: VbaName(Line: 34, Name: "p", Suffix: ""))
+    VbaAssign(Line: 35, Target: VbaMember(Line: 35, Name: "X", Target: VbaName(Line: 35, Name: "q", Suffix: "")), Value: VbaBinary(Left: VbaMember(Line: 35, Name: "X", Target: VbaName(Line: 35, Name: "q", Suffix: "")), Line: 35, Operator: "+", Right: VbaName(Line: 35, Name: "dx", Suffix: "")))
+    VbaAssign(Line: 36, Target: VbaName(Line: 36, Name: "Shifted", Suffix: ""), Value: VbaName(Line: 36, Name: "q", Suffix: ""))], IsFunction: true, IsPublic: false, Line: 32, Name: "Shifted", Parameters: [
+    VbaParameter(ByVal: false, Default: null, IsArray: false, Line: 32, Name: "p", Optional: false, Type: VbaTypeRef(Line: 32, Name: "Point"))
+    VbaParameter(ByVal: true, Default: null, IsArray: false, Line: 32, Name: "dx", Optional: false, Type: VbaTypeRef(Line: 32, Name: "Long"))], Returns: VbaTypeRef(Line: 32, Name: "Point"), ReturnsArray: false)
+  VbaProcedure(Body: [
+    VbaDim(Line: 40, Variables: [
+      VbaVariable(Bounds: [], IsArray: false, IsDynamicArray: false, Line: 40, Name: "s", Type: VbaTypeRef(Line: 40, Name: "Segment"))])
+    VbaAssign(Line: 41, Target: VbaMember(Line: 41, Name: "X", Target: VbaMember(Line: 41, Name: "A", Target: VbaName(Line: 41, Name: "s", Suffix: ""))), Value: VbaName(Line: 41, Name: "x1", Suffix: ""))
+    VbaAssign(Line: 42, Target: VbaMember(Line: 42, Name: "B", Target: VbaName(Line: 42, Name: "s", Suffix: "")), Value: VbaCall(Arguments: [
+      VbaMember(Line: 42, Name: "A", Target: VbaName(Line: 42, Name: "s", Suffix: ""))
+      VbaBinary(Left: VbaName(Line: 42, Name: "x2", Suffix: ""), Line: 42, Operator: "-", Right: VbaName(Line: 42, Name: "x1", Suffix: ""))], Line: 42, Target: VbaName(Line: 42, Name: "Shifted", Suffix: "")))
+    VbaAssign(Line: 43, Target: VbaMember(Line: 43, Name: "Y", Target: VbaMember(Line: 43, Name: "B", Target: VbaName(Line: 43, Name: "s", Suffix: ""))), Value: VbaInteger(Digits: 1, Line: 43, Radix: false, Suffix: "", Value: 3))
+    VbaAssign(Line: 44, Target: VbaName(Line: 44, Name: "calls", Suffix: ""), Value: VbaBinary(Left: VbaName(Line: 44, Name: "calls", Suffix: ""), Line: 44, Operator: "+", Right: VbaInteger(Digits: 1, Line: 44, Radix: false, Suffix: "", Value: 1)))
+    VbaAssign(Line: 45, Target: VbaName(Line: 45, Name: "Describe", Suffix: ""), Value: VbaBinary(Left: VbaBinary(Left: VbaBinary(Left: VbaCall(Arguments: [
+      VbaName(Line: 45, Name: "s", Suffix: "")], Line: 45, Target: VbaName(Line: 45, Name: "Length", Suffix: "")), Line: 45, Operator: "&", Right: VbaName(Line: 45, Name: "Unit", Suffix: "")), Line: 45, Operator: "&", Right: VbaString(Line: 45, Value: " ")), Line: 45, Operator: "&", Right: VbaName(Line: 45, Name: "calls", Suffix: "")))], IsFunction: true, IsPublic: true, Line: 39, Name: "Describe", Parameters: [
+    VbaParameter(ByVal: true, Default: null, IsArray: false, Line: 39, Name: "x1", Optional: false, Type: VbaTypeRef(Line: 39, Name: "Long"))
+    VbaParameter(ByVal: true, Default: null, IsArray: false, Line: 39, Name: "x2", Optional: false, Type: VbaTypeRef(Line: 39, Name: "Long"))], Returns: VbaTypeRef(Line: 39, Name: "String"), ReturnsArray: false)
+  VbaProcedure(Body: [
+    VbaAssign(Line: 49, Target: VbaName(Line: 49, Name: "Turn", Suffix: ""), Value: VbaBinary(Left: VbaParenthesized(Inner: VbaBinary(Left: VbaName(Line: 49, Name: "d", Suffix: ""), Line: 49, Operator: "+", Right: VbaBinary(Left: VbaName(Line: 49, Name: "quarters", Suffix: ""), Line: 49, Operator: "*", Right: VbaInteger(Digits: 2, Line: 49, Radix: false, Suffix: "", Value: 90))), Line: 49), Line: 49, Operator: "Mod", Right: VbaInteger(Digits: 3, Line: 49, Radix: false, Suffix: "", Value: 360)))], IsFunction: true, IsPublic: true, Line: 48, Name: "Turn", Parameters: [
+    VbaParameter(ByVal: true, Default: null, IsArray: false, Line: 48, Name: "d", Optional: false, Type: VbaTypeRef(Line: 48, Name: "Direction"))
+    VbaParameter(ByVal: true, Default: null, IsArray: false, Line: 48, Name: "quarters", Optional: false, Type: VbaTypeRef(Line: 48, Name: "Long"))], Returns: VbaTypeRef(Line: 48, Name: "Long"), ReturnsArray: false)
+  VbaProcedure(Body: [
+    VbaDim(Line: 53, Variables: [
+      VbaVariable(Bounds: [], IsArray: true, IsDynamicArray: true, Line: 53, Name: "points", Type: VbaTypeRef(Line: 53, Name: "Point"))
+      VbaVariable(Bounds: [], IsArray: true, IsDynamicArray: true, Line: 53, Name: "history", Type: VbaTypeRef(Line: 53, Name: "Long"))
+      VbaVariable(Bounds: [], IsArray: false, IsDynamicArray: false, Line: 53, Name: "i", Type: VbaTypeRef(Line: 53, Name: "Long"))])
+    VbaReDim(Items: [
+      VbaReDimItem(Bounds: [
+        VbaBound(Lower: VbaInteger(Digits: 1, Line: 54, Radix: false, Suffix: "", Value: 1), Upper: VbaName(Line: 54, Name: "n", Suffix: ""))], Target: VbaName(Line: 54, Name: "points", Suffix: ""), Type: null)], Line: 54, Preserve: false)
+    VbaFor(Body: [
+      VbaAssign(Line: 56, Target: VbaMember(Line: 56, Name: "X", Target: VbaCall(Arguments: [
+        VbaName(Line: 56, Name: "i", Suffix: "")], Line: 56, Target: VbaName(Line: 56, Name: "points", Suffix: ""))), Value: VbaBinary(Left: VbaName(Line: 56, Name: "i", Suffix: ""), Line: 56, Operator: "*", Right: VbaName(Line: 56, Name: "West", Suffix: "")))
+      VbaAssign(Line: 57, Target: VbaMember(Line: 57, Name: "Y", Target: VbaCall(Arguments: [
+        VbaName(Line: 57, Name: "i", Suffix: "")], Line: 57, Target: VbaName(Line: 57, Name: "points", Suffix: ""))), Value: VbaName(Line: 57, Name: "i", Suffix: ""))], End: VbaName(Line: 55, Name: "n", Suffix: ""), Line: 55, Start: VbaInteger(Digits: 1, Line: 55, Radix: false, Suffix: "", Value: 1), Step: null, Variable: "i")
+    VbaReDim(Items: [
+      VbaReDimItem(Bounds: [
+        VbaBound(Lower: VbaInteger(Digits: 1, Line: 59, Radix: false, Suffix: "", Value: 1), Upper: VbaName(Line: 59, Name: "n", Suffix: ""))], Target: VbaName(Line: 59, Name: "history", Suffix: ""), Type: null)], Line: 59, Preserve: false)
+    VbaFor(Body: [
+      VbaAssign(Line: 61, Target: VbaCall(Arguments: [
+        VbaName(Line: 61, Name: "i", Suffix: "")], Line: 61, Target: VbaName(Line: 61, Name: "history", Suffix: "")), Value: VbaBinary(Left: VbaMember(Line: 61, Name: "X", Target: VbaCall(Arguments: [
+        VbaName(Line: 61, Name: "i", Suffix: "")], Line: 61, Target: VbaName(Line: 61, Name: "points", Suffix: ""))), Line: 61, Operator: "+", Right: VbaMember(Line: 61, Name: "Y", Target: VbaCall(Arguments: [
+        VbaName(Line: 61, Name: "i", Suffix: "")], Line: 61, Target: VbaName(Line: 61, Name: "points", Suffix: "")))))
+      VbaAssign(Line: 62, Target: VbaName(Line: 62, Name: "Corners", Suffix: ""), Value: VbaBinary(Left: VbaName(Line: 62, Name: "Corners", Suffix: ""), Line: 62, Operator: "+", Right: VbaCall(Arguments: [
+        VbaName(Line: 62, Name: "i", Suffix: "")], Line: 62, Target: VbaName(Line: 62, Name: "history", Suffix: ""))))], End: VbaCall(Arguments: [
+      VbaName(Line: 60, Name: "points", Suffix: "")], Line: 60, Target: VbaName(Line: 60, Name: "UBound", Suffix: "")), Line: 60, Start: VbaCall(Arguments: [
+      VbaName(Line: 60, Name: "points", Suffix: "")], Line: 60, Target: VbaName(Line: 60, Name: "LBound", Suffix: "")), Step: null, Variable: "i")], IsFunction: true, IsPublic: true, Line: 52, Name: "Corners", Parameters: [
+    VbaParameter(ByVal: true, Default: null, IsArray: false, Line: 52, Name: "n", Optional: false, Type: VbaTypeRef(Line: 52, Name: "Long"))], Returns: VbaTypeRef(Line: 52, Name: "Long"), ReturnsArray: false)], Name: "Records")

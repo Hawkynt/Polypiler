@@ -63,7 +63,9 @@ public sealed class VBScriptOracleTests {
     Assert.That(IrVerifier.Verify(module), Is.Empty);
 
     var inst = IrInterpreter.Instantiate(module);
-    var irVal = inst.Call(entryFunction);
+    // A program the shared framework types (#1592) returns its result as a Variant, whose payload is what VBScript prints.
+    var called = inst.Call(entryFunction);
+    var irVal = called is IrVariant variant ? variant.Value : called;
     var irText = irVal switch {
       bool b => b ? "True" : "False",
       double d => d.ToString("G15", CultureInfo.InvariantCulture),

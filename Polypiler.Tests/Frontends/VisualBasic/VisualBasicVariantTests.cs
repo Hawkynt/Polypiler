@@ -35,8 +35,8 @@ public sealed class VisualBasicVariantTests {
   /// <summary>A value as the driver of the oracle prints it through <c>CStr</c>, a dynamic one by its payload.</summary>
   internal static string Text(object? value) => value switch {
     bool flag => flag ? "True" : "False",
-    double number => number.ToString("R", CultureInfo.InvariantCulture),
-    float number => number.ToString("R", CultureInfo.InvariantCulture),
+    double number => NumberTextOperations.FormatVisualBasic(number, '.'),
+    float number => NumberTextOperations.FormatVisualBasic(number, '.'),
     IrVariant { Value: null } => "",
     IrVariant variant => Text(variant.Value),
     null => "",
@@ -75,6 +75,7 @@ public sealed class VisualBasicVariantTests {
   [TestCase("Dim v\nIf F = 0 Then\nv = 1\nElse\nv = 2\nEnd If\nF = v", "i16")]
   [TestCase("Dim v\nSelect Case F\nCase 0\nv = 1\nCase Else\nv = 2\nEnd Select\nF = v", "i16")]
   [TestCase("Dim v, i As Integer\nFor i = 1 To 3\nv = i\nNext\nF = 0", "i16")]
+  [TestCase("Dim v\nv = CInt(1)\nv = v + 1\nF = v", "i16")]
   public void LocalOfOneType_BecomesThatType(string body, string type)
     => Assert.That(LocalType(Import(Function("Long", body)), "v").ToString(), Is.EqualTo(type));
 
@@ -82,7 +83,7 @@ public sealed class VisualBasicVariantTests {
   [TestCase("Dim v\nIf F = 0 Then v = 1\nF = v", "assigned in one branch only")]
   [TestCase("Dim v\nSelect Case F\nCase 0\nv = 1\nEnd Select\nF = v", "assigned in one case only")]
   [TestCase("Dim v\nv = 1\nv = \"a\"\nF = 0", "of two types")]
-  [TestCase("Dim v\nv = CInt(1)\nv = v + 1\nF = v", "promoted")]
+  [TestCase("Dim v\nv = CInt(32767)\nv = v + 1\nF = v", "promoted")]
   [TestCase("Dim v\nv = Null\nF = 0", "Null")]
   [TestCase("Dim v\nOn Error Resume Next\nv = 1\nF = v", "skipped by On Error Resume Next")]
   [TestCase("Dim v\nDo While F < 3\nF = F + 1\nv = 1\nLoop\nF = v", "assigned in a loop only")]
@@ -229,9 +230,15 @@ public sealed class VisualBasicVariantTests {
     Assert.That(LocalType(module, "i"), Is.EqualTo(IrType.I16));
     Assert.That(Run(module, "F"), Is.EqualTo("55"));
     Assert.That(LocalType(Import(Function("Long", "Dim i\nFor i = 1 To 32767\nNext")), "i"), Is.EqualTo(IrType.Variant));
-    Assert.That(LocalType(Import(Function("Long", "Dim i\nFor i = 1 To 10& Step 1\nNext")), "i"), Is.EqualTo(IrType.Variant));
+    // The counter is the start's Integer, stepped by Variant arithmetic: the ranges of the limit and the
+    // step prove that no step promotes it, whatever their types, and also where the body adds to it.
+    Assert.That(LocalType(Import(Function("Long", "Dim i\nFor i = 1 To 10& Step 1\nNext")), "i"), Is.EqualTo(IrType.I16));
     Assert.That(LocalType(Import(Function("Long", "Dim i\nFor i = 1! To 10\nNext")), "i"), Is.EqualTo(IrType.Variant));
-    Assert.That(LocalType(Import(Function("Long", "Dim i\nFor i = 1 To 10\ni = i + 1\nNext")), "i"), Is.EqualTo(IrType.Variant));
+    var stepped = Import(Function("Long", "Dim i\nFor i = 1 To 10\ni = i + 1\nF = F + i\nNext"));
+    Assert.That(LocalType(stepped, "i"), Is.EqualTo(IrType.I16));
+    Assert.That(Run(stepped, "F"), Is.EqualTo("30"));
+    Assert.That(LocalType(Import(Function("Long", "Dim i\nFor i = 1 To 10 Step 32767\nNext")), "i"), Is.EqualTo(IrType.Variant), "a step that may promote");
+    Assert.That(LocalType(Import(Function("Long", "Dim i\nFor i = 10 To 1 Step -1\nF = F + i\nNext")), "i"), Is.EqualTo(IrType.I16), "a negative step bounds it below");
   }
 
   [Test]
@@ -276,31 +283,11 @@ public sealed class VisualBasicVariantTests {
     Assert.That(Run(Import(source), "F"), Is.EqualTo("IntegerLongStringBooleanByteDoubleSingleIntegerNullDouble"));
   }
 
-  [TestCase("Dim v\nv = 1.5\nIf F = \"x\" Then v = Null\nF = v & \"\"", "the text of a Variant that may hold a Double")]
-  [TestCase("Dim v\nv = 1.5!\nIf F = \"x\" Then v = Null\nF = CStr(v)", "the text of a Variant that may hold a Single")]
-  [TestCase("Dim v\nv = 1\nv = v / 3\nF = v", "the text of a Variant that may hold a Double")]
-  [TestCase("Dim v\nv = 1\nv = v / 3\nIf F = \"x\" Then v = Null\nF = v & Null", "the text of a Variant that may hold a Double")]
-  [TestCase("Dim v\nv = \"1\"\nIf F = \"x\" Then v = 1\nF = v + 1", "'+' of a Variant that may hold a String with a number")]
-  [TestCase("Dim v\nv = 1\nIf F = \"x\" Then v = \"1\"\nF = 1 + v", "'+' of a Variant that may hold a String with a number")]
-  [TestCase("Dim v\nv = \"1\"\nIf F = \"x\" Then v = Null\nF = v * 2", "'*' of a Variant that may hold a String with a number")]
-  [TestCase("Dim v\nv = 1\nIf F = \"x\" Then v = \"a\"\nDim i As Integer\ni = v", "the conversion to Integer of a Variant that may hold a String")]
-  [TestCase("Dim v\nv = 1\nIf F = \"x\" Then v = \"a\"\nIf v Then F = \"\"", "a condition of a Variant that may hold a String")]
-  [TestCase("Dim v\nv = 1\nIf F = \"x\" Then v = Null\nF = CStr(v = \"1\")", "the comparison of a String with a Variant that may hold a Integer")]
-  [TestCase("Dim v\nv = \"a\"\nIf F = \"x\" Then v = Null\nF = CStr(v = 1)", "the comparison of a Integer with a Variant that may hold a String")]
-  [TestCase("Dim v\nv = 1\nIf F = \"x\" Then v = Null\nF = CStr(v And 1)", "And of a Variant that may hold a Integer")]
-  [TestCase("Dim v\nv = 1\nIf F = \"x\" Then v = Null\nF = CStr(Not v)", "Not of a Variant that may hold a Integer")]
-  [TestCase("Dim v\nv = True\nIf F = \"x\" Then v = Null\nF = CStr(v Eqv True)", "Eqv of a Variant")]
-  [TestCase("Dim v\nv = \"a\"\nIf F = \"x\" Then v = Null\nF = CStr(-v)", "the negation of a Variant that may hold a String")]
-  [TestCase("Dim v\nv = 1\nIf F = \"x\" Then v = \"a\"\nF = CStr(IsNumeric(v))", "IsNumeric of a String")]
-  [TestCase("F = CStr(IsNumeric(\"1\"))", "IsNumeric of a String")]
   [TestCase("Dim v\nv = 1^\nIf F = \"x\" Then v = Null\nF = \"\"", "a LongLong in a Variant")]
-  [TestCase("Dim v\nv = 1\nF = CStr((v + 1) And 1)", "And of the result of Variant arithmetic")]
   [TestCase("Dim v\nv = Null\nDebug.Print v", "Debug.Print of a Variant that may be Null")]
   [TestCase("Dim v\nv = 1\nIf F = \"x\" Then v = Null\nF = Left(v, 1)", "Left of a Variant")]
   [TestCase("Dim i\nFor i = 1 To Null\nNext", "a For loop whose bounds may be a Null")]
   [TestCase("Dim i\nFor i = 1 To n\ni = \"a\"\nNext", "a For loop whose Variant counter 'i' may hold a String")]
-  [TestCase("Dim v(3)", "the Variant array 'v'")]
-  [TestCase("Dim v() As Variant", "the Variant array 'v'")]
   [TestCase("Dim v\nv = 1\nIf F = \"x\" Then v = Null\nF = CStr(v Like \"a\")", "Like")]
   public void LocaleOrUnmodelledConstruct_IsRefused(string body, string message)
     => Assert.That(Refused(Function("String", body, "ByVal n As Integer")), Does.Contain(message));
@@ -320,12 +307,29 @@ public sealed class VisualBasicVariantTests {
 
   [Test]
   public void Assignment_ThatTheInferenceMissedBeforeARefusal_DemotesTheLocal() {
-    // The lowering with every local dynamic refuses Not of an Integer, which a typed local lowers; the
-    // String assigned after it then makes the local dynamic, and the Not is refused as it is.
-    Assert.That(Refused(Function("Long", "Dim v\nv = 5\nF = Not v\nv = \"a\"")), Does.Contain("Not of a Variant that may hold a Integer'"));
-    var module = Import(Function("Long", "Dim v\nv = 5\nF = Not v"));
-    Assert.That(LocalType(module, "v"), Is.EqualTo(IrType.I16));
-    Assert.That(Run(module, "F"), Is.EqualTo("-6"));
+    // Left of a Variant is lowered for a typed local only; the number assigned after it is a store no
+    // read sees, so the local is the String every read of it sees, and the store is dropped.
+    var stored = Import(Function("Long", "Dim v\nv = \"abc\"\nF = Len(Left(v, 1))\nv = 5"));
+    Assert.That(LocalType(stored, "v"), Is.EqualTo(IrType.String));
+    Assert.That(Run(stored, "F"), Is.EqualTo("1"));
+    Assert.That(Refused(Function("Long", "Dim v\nv = \"abc\"\nIf F = 0 Then v = 5\nF = Len(Left(v, 1))")), Does.Contain("Left of a Variant"));
+    var module = Import(Function("Long", "Dim v\nv = \"abc\"\nF = Len(Left(v, 2))"));
+    Assert.That(LocalType(module, "v"), Is.EqualTo(IrType.String));
+    Assert.That(Run(module, "F"), Is.EqualTo("2"));
+  }
+
+  [Test]
+  public void ALongLong_OfAVariant_IsTypedByTheFramework() {
+    var module = Import(Function("String", "Dim v\nv = 1^\nF = CStr(v)"));
+    Assert.That(LocalType(module, "v"), Is.EqualTo(IrType.I64));
+    Assert.That(Run(module, "F"), Is.EqualTo("1"));
+  }
+
+  [Test]
+  public void CodeAfterAnExit_IsLoweredWithoutTheFrameworksFacts() {
+    var module = Import("Option Explicit\nPrivate Function G(x)\nG = x\nEnd Function\nPublic Function F() As Long\nDim i\nF = G(CInt(1))\nExit Function\nFor i = 1 To 2\nF = G(i)\nNext\nEnd Function\n");
+    Assert.That(Run(module, "F"), Is.EqualTo("1"));
+    Assert.That(module.Functions.Select(function => function.Name), Has.Member("G"));
   }
 
   [Test]

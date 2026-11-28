@@ -116,3 +116,32 @@ budgets:
 ```
 
 Related: [verification and release gates](../quality/VERIFICATION.md) · [documentation index](../README.md).
+
+## Parser benchmarks
+
+A frontend whose parser moves to a grammar ([ADR 1000](../adr/1000-grammar-described-frontends.md),
+decision 5) may take at most twice the time of the parser it replaces on its oracle corpus.
+`polypiler-tooling bench parsers` measures that the same way for every migration:
+
+```bash
+dotnet run --project Polypiler.Tooling -c Release -- bench parsers --language go --corpus "$(go env GOROOT)/src" --out artifacts/bench/parsers-go.json
+dotnet run --project Polypiler.Tooling -c Release -- bench parsers --language python --corpus <CPython>/Lib --rounds 3
+```
+
+It runs every parser the language has in this build - `hand` and `generated` while both exist - over
+every file of the corpus in one process, a cold round and then `--rounds` warm ones (3 by default),
+and prints per parser the time, the throughput and the bytes allocated (counted for the whole
+process: run it alone), the ratio of the generated parser to the hand-written one, and the files on
+which their verdicts differ. `--out` writes the same as JSON
+([`spec/schemas/parser-bench.schema.json`](../../spec/schemas/parser-bench.schema.json)). Nothing is
+gated in CI: the pull request of the migration records the numbers, measured in Release before the
+hand-written parser is deleted. A missing corpus exits 66.
+
+Measured so far, Release, .NET 10, warm rounds after a cold one:
+
+| Language | Corpus | Hand-written | Generated | Ratio | Allocated (hand, generated) | Verdicts that differ |
+| --- | --- | --- | --- | --- | --- | --- |
+| Python | CPython 3.14.8 `Lib/`, 1870 files, 35.1 MiB | 13.8–14.1 s | 15.0–15.3 s | 0.98× cold, 1.07–1.09× warm | 12.6 GiB, 9.3 GiB | 0 |
+| Go | go1.27.4 `src/`, 8088 files, 88.4 MiB | 4.7 s | 7.9–8.0 s | 1.54× cold, 1.69–1.72× warm | 4.5 GiB, 5.9 GiB | 0 |
+| Visual Basic (VB6 / VBA) | 24386 modules both parsers accept - the `.bas` fixtures, the tests' modules, the backend's output for the C# fixtures, generated modules - 6.6 MiB (no public VBA corpus has a licence that allows it) | 236–278 ms | 360–424 ms | 0.87× cold, 1.37–1.59× warm (ten rounds) | 377 MiB, 501 MiB | 0 |
+| VBScript | 4497 scripts - the tests' scripts, the backend's output for the C# fixtures, generated scripts - 3.0 MiB, each lexed by the same lexer first | 91–107 ms | 143–200 ms | 1.51–1.60× cold, 1.43–1.87× warm (ten rounds) | 141 MiB, 200 MiB | 0 |

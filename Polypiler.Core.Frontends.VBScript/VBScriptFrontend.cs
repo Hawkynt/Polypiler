@@ -1,7 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
 using Polypiler.Core.Frontends.VBScript.Lowering;
 using Polypiler.Core.Frontends.VBScript.Parsing;
+using Polypiler.Core.Frontends.VisualBasic;
+using Polypiler.Core.Frontends.VisualBasic.Lowering;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Frontends.VBScript;
@@ -27,7 +31,8 @@ public sealed record VBScriptImportResult(IrModule? Module, IReadOnlyList<Diagno
 
 /// <summary>
 /// Imports VBScript 5.8 source code into Polypiler's structured, statically typed PolyIR using a
-/// pure C# lexer, recursive-descent parser, and type-inferring lowerer.
+/// pure C# lexer, a parser generated from <c>vbscript.pgram</c> (an overlay of the classic Visual Basic
+/// grammar), and a type-inferring lowerer.
 /// </summary>
 public static class VBScriptFrontend {
 
@@ -105,12 +110,12 @@ public static class VBScriptFrontend {
     if (diagnostics.Count > 0)
       return new(null, diagnostics);
 
-    var program = VBScriptParser.Parse(fileName, tokens, diagnostics);
+    var program = Parse(fileName, tokens, diagnostics);
     if (diagnostics.Count > 0)
       return new(null, diagnostics);
 
     var effective = options ?? VBScriptImportOptions.Default;
-    var module = VBScriptLowerer.Lower(fileName, program, effective, diagnostics);
+    var module = Classic(fileName, program, effective) ?? VBScriptLowerer.Lower(fileName, program, effective, diagnostics);
     if (diagnostics.Count > 0 || module is null)
       return new(null, diagnostics);
 
@@ -119,6 +124,38 @@ public static class VBScriptFrontend {
       return new(null, verifyErrors);
 
     return new(module, []);
+  }
+
+  /// <summary>
+  /// A program of procedures, constants and variables lowered as the classic Visual Basic module it is
+  /// (#1592, ADR 0300): every value a <c>Variant</c> with VBA's operations, typed by the shared
+  /// framework as the classic frontend types its own; a contract types a parameter or a result as an
+  /// <c>As</c> clause would. <see langword="null"/> for a program the classic lowering does not take -
+  /// a class, an object, code outside a procedure, a construct it refuses - which VBScript's own
+  /// lowering takes or refuses.
+  /// </summary>
+  private static IrModule? Classic(string fileName, VbsProgram program, VBScriptImportOptions options) {
+    var refused = new List<Diagnostic>();
+    var contracts = VBScriptContracts.Parse(fileName, options.Contracts, _ => null, refused);
+    foreach (var procedure in program.TopLevelStatements.OfType<VbsProcedureDecl>())
+      contracts.AddDocComments(fileName, procedure.Name, procedure.DocComments, procedure.Line, _ => null, refused);
+    if (refused.Count > 0 || VBScriptClassic.Module(program, contracts) is not { } classic)
+      return null;
+
+    var module = new VbaLowerer(fileName, refused, VisualBasicLocale.Default, new VbaReporting(UnsupportedConstruct, UnresolvedSymbol)).Lower(classic);
+    return refused.Count == 0 && module is not null && IrVerifier.Verify(module).Count == 0 ? module with { Name = VBScriptLowerer.DeriveModuleName(fileName) } : null;
+  }
+
+  /// <summary>The stack of the thread a parse runs on: the generated parser passes several rules for each level of nesting it follows.</summary>
+  private const int ParseStackSize = 64 * 1024 * 1024;
+
+  private static VbsProgram Parse(string fileName, IReadOnlyList<VBScriptToken> tokens, List<Diagnostic> diagnostics) {
+    // The parser reports every error as a diagnostic and throws none.
+    VbsProgram? program = null;
+    var thread = new Thread(() => program = VBScriptParser.Parse(fileName, tokens, diagnostics), ParseStackSize);
+    thread.Start();
+    thread.Join();
+    return program!;
   }
 
 }

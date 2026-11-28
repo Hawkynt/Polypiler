@@ -115,6 +115,26 @@ public sealed class GoSyntaxTests {
     Assert.That(() => GoParser.ParseFile(new GoSource(deep)), Throws.TypeOf<GoNestingException>().With.Property(nameof(GoNestingException.Offset)).GreaterThan(0));
   }
 
+  [Test]
+  public void ATokenOfTheParser_HasItsTextAndExtent() {
+    var source = new GoSource("package p\n");
+    var tokens = new GoTokenSource(source);
+    var package = tokens.Next();
+    var name = tokens.Next();
+    Assert.That((package.Text, package.Start.Column, package.End.Column, name.Text, name.Start.Offset, name.End.Offset), Is.EqualTo(("package", 1, 8, "p", 8, 9)));
+  }
+
+  /// <summary>The boundary of the limit: an operand under n unary operators nests n + 2 levels, as go/parser counts them (the unary expressions and the binary expression around them).</summary>
+  [TestCase(998, false)]
+  [TestCase(999, true)]
+  public void TheNestingLimit_IsGoParsersCount(int operators, bool refused) {
+    var source = new GoSource("package p\nvar x = " + string.Concat(Enumerable.Repeat("- ", operators)) + "1\n");
+    if (refused)
+      Assert.That(() => GoParser.ParseFile(source), Throws.TypeOf<GoNestingException>());
+    else
+      Assert.That(GoParser.ParseFile(source).Nodes("Decls"), Has.Count.EqualTo(1));
+  }
+
   [TestCase(null, null)]
   [TestCase("linux", null)]
   [TestCase("go1.22", "22")]

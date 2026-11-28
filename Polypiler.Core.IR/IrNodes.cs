@@ -1085,7 +1085,17 @@ public enum IrIntrinsicOp {
   /// anywhere in the subject. Pattern and flags are string constants as ECMAScript writes them, within
   /// the subset <see cref="RegexOperations"/> converts.
   /// </summary>
-  RegexTest
+  RegexTest,
+
+  /// <summary>
+  /// <c>(f64 | f32, i32 separator) → str</c>: Visual Basic's conversion of a <c>Double</c> or a
+  /// <c>Single</c> to text ([MS-VBAL] §5.5.1.2.4, as <c>VarBstrFromR8</c> writes it): 15 (of an
+  /// <c>f64</c>) or 7 (of an <c>f32</c>) significant digits of the exact value, a tie to the even digit,
+  /// without trailing zeros; scientific notation <c>d.dddE±nn</c> where the exponent is below -4 or not
+  /// below the digits; <c>0</c> for both zeros, <c>1.#INF</c>, <c>-1.#INF</c>, <c>-1.#IND</c>; the
+  /// separator, a constant code unit, in place of the point (#1565, docs/reference/number-text.md).
+  /// </summary>
+  FormatVisualBasic
 
 }
 
@@ -1257,6 +1267,12 @@ public sealed record IrFunction(
   /// <summary>The generic definition the function is one instantiation of; <see langword="null"/> for a function of its own.</summary>
   public IrGenericOrigin? Origin { get; init; }
 
+  /// <summary>
+  /// The function this one is a copy of, specialised to typed parameters for the calls that pass values
+  /// of those types (ADR 0300 decision 3); <see langword="null"/> for a function of its own.
+  /// </summary>
+  public string? SpecialisedFrom { get; init; }
+
   /// <summary>Whether the function is async: its result is an <see cref="IrTypeKind.Async"/>, which its body may <see cref="IrAwait"/> in (#1330).</summary>
   public bool IsAsync => this.ReturnType.IsAsync;
 
@@ -1305,6 +1321,13 @@ public sealed record IrModule(string Name, IReadOnlyList<IrFunction> Functions, 
   /// from, such as <c>cs-invariant-culture</c>, each once, which the header of a generated file names.
   /// </summary>
   public IReadOnlyList<string> Caveats { get; init; } = [];
+
+  /// <summary>
+  /// The language whose semantics table types the module's dynamic values (ADR 0300 decision 1), such
+  /// as <c>visualbasic</c>; <see langword="null"/> for a module whose variants are typed already, which
+  /// the de-dynamicization leaves as it is.
+  /// </summary>
+  public string? DynamicSemantics { get; init; }
 
   /// <summary>
   /// The function of the module that runs once when the module is loaded, after every global has its
