@@ -23,7 +23,7 @@ flowchart LR
 ## Parsing
 
 `Parsing/vbscript.pgram` is an overlay of the classic Visual Basic grammar
-(`Polypiler.Core.Frontends.VisualBasic/Parsing/vba.pgram`, `@extends`): VBScript is VBA's statements
+(`Polypiler.Core.Languages.VisualBasic/Parsing/vba.pgram`, `@extends`): VBScript is VBA's statements
 and expressions without declared types, with `Class … End Class`, `Property Get/Let/Set` in classes,
 `Execute`/`ExecuteGlobal`, only `Option Explicit`, and its own precedence - `Not` below the
 comparisons, unary minus above `^` (`-2 ^ 2` is 4). The overlay replaces each rule of the base that

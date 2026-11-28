@@ -6,5 +6,5 @@ schema: 1
 layer: visualbasic
 toolchains: [libreoffice, dotnet-sdk]
 os: [ubuntu-latest]
-paths: ["Polypiler.Core.Frontends.VisualBasic/**", "Polypiler.Core.Backends.VisualBasic/**", "Polypiler.Core.Verification/Runners/VisualBasic*", "Polypiler.Core.Verification/Runners/VbNet*", "tests/fixtures/visualbasic/**", "tooling/ci/layers/visualbasic.yaml", "tooling/ci/visualbasic/**", "Polypiler.Tests.Acceptance/VisualBasic/**", "Polypiler.Tests/Frontends/VisualBasic/**", "Polypiler.Tests/Backends/VisualBasic/**"]
+paths: ["Polypiler.Core.Frontends.VisualBasic/**", "Polypiler.Core.Languages.VisualBasic/**", "Polypiler.Core.Backends.VisualBasic/**", "Polypiler.Core.Verification/Runners/VisualBasic*", "Polypiler.Core.Verification/Runners/VbNet*", "tests/fixtures/visualbasic/**", "tooling/ci/layers/visualbasic.yaml", "tooling/ci/visualbasic/**", "Polypiler.Tests.Acceptance/VisualBasic/**", "Polypiler.Tests/Frontends/VisualBasic/**", "Polypiler.Tests/Backends/VisualBasic/**"]
 always: false

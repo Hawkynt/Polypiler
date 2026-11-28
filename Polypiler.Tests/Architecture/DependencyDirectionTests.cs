@@ -63,6 +63,7 @@ public sealed class DependencyDirectionTests {
     "Polypiler.Core.Frontends.VBScript",
     "Polypiler.Core.Frontends.VisualBasic",
     "Polypiler.Core.IR",
+    "Polypiler.Core.Languages.VisualBasic",
     "Polypiler.Core.Legalize",
     "Polypiler.Core.MachineSemantics",
     "Polypiler.Core.Optimize",
@@ -120,6 +121,7 @@ public sealed class DependencyDirectionTests {
   /// <summary>Scenario: The documented same-layer exception is allowed (test design 5).</summary>
   [TestCase("Polypiler.Core.Recovery", "Polypiler.Core.Recognize")]
   [TestCase("Polypiler.Core.Legalize", "Polypiler.Core.Optimize")]
+  [TestCase("Polypiler.Core.Languages.VisualBasic", "Polypiler.Core.Optimize")]
   [TestCase("Polypiler.Cli", "Polypiler.Tooling")]
   [Category("Acceptance")]
   public void SameLayerException_IsAllowed(string from, string to)

@@ -18,6 +18,15 @@ imports one standard module; its name is the `Attribute VB_Name`, or the file na
 (the default, the separators of the invariant culture), `en-GB`, `de-DE` or `fr-FR` - whose decimal
 separator `CStr` writes and `CDbl` reads and whose digit group separator `CDbl` skips.
 
+The classic language itself - the lexer, the parser generated from `vba.pgram`, the lowering with its
+`Variant`, locale, `Currency` and `Date` helpers, `VbaType` and the semantics table `VbaSemantics` - is
+the component `Polypiler.Core.Languages.VisualBasic` ([#1633](https://github.com/Hawkynt/Polypiler/issues/1633)),
+which this frontend and the [VBScript frontend](VBSCRIPT-FRONTEND.md) share: `tooling/ci/module-rules.yaml`
+puts it at layer 5, beside `Polypiler.Core.Optimize`, whose de-dynamicization it uses, and lets no
+frontend reference another. A frontend gives it the descriptors it reports refusals with
+(`VbaReporting`); the namespaces are those of the frontend it came from, so that the generated parser
+and the public `VisualBasicLocale` stay as they were. VB.NET's lowerer stays in the frontend.
+
 ## Pipeline
 
 ```mermaid
@@ -36,7 +45,7 @@ flowchart LR
 ## Parsing
 
 The parser is generated from a grammar (ADR 1000, [grammars](GRAMMARS.md), #1612):
-`Polypiler.Core.Frontends.VisualBasic/Parsing/vba.pgram` writes the module bodies, procedures,
+`Polypiler.Core.Languages.VisualBasic/Parsing/vba.pgram` writes the module bodies, procedures,
 statements and expressions of [MS-VBAL] section 5 with the operator precedence of 5.6.9;
 `polypiler-tooling grammar generate` makes `VbaParser.g.cs` of it. The grammars found elsewhere (ANTLR
 `grammars-v4/vba`, Rubberduck) are GPL-3.0 and were not used, not even read as code (ADR 2600). The

@@ -25,6 +25,8 @@ projects:
   - { name: Polypiler.Interop, layer: 4 }
   - { name: Polypiler.Core.Optimize, layer: 5 }
   - { name: Polypiler.Core.Legalize, layer: 5 }
+  # Classic Visual Basic, its parser, lowering, Variant helpers and semantics table, which the classic and the VBScript frontend share (#1633).
+  - { name: Polypiler.Core.Languages.VisualBasic, layer: 5 }
   - { pattern: Polypiler.Core.Frontends.*, layer: 6 }
   - { pattern: Polypiler.Core.Backends.*, layer: 6 }
   - { name: Polypiler.Core.Verification, layer: 6 }
@@ -40,6 +42,8 @@ projects:
 sameLayerExceptions:
   - { from: Polypiler.Core.Recovery, to: Polypiler.Core.Recognize }
   - { from: Polypiler.Core.Legalize, to: Polypiler.Core.Optimize }
+  # Classic Visual Basic types its Variants with the shared de-dynamicization (DeDynamicize.Typing, #1591).
+  - { from: Polypiler.Core.Languages.VisualBasic, to: Polypiler.Core.Optimize }
   # A binary image is a source of machine code and builds the address map of the machine layer.
   - { from: Polypiler.Core.BinaryFormats, to: Polypiler.Core.MachineSemantics }
   # Build order only: the executable embeds the float implementations that polypiler-tooling precomputes.
