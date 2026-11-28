@@ -1,0 +1,487 @@
+# The syntax of the subset of Rust the frontend imports - The Rust Reference (MIT or Apache-2.0,
+# THIRD-PARTY-NOTICE.RustReference.txt),
+# its chapters "Items", "Attributes", "Statements and expressions", "Patterns" and "Type system", in
+# that order - over the frontend's lexer (Lexer.cs: raw identifiers, labels, literals with their
+# suffixes, nested comments). The actions build the nodes of Ast.cs through the helpers of
+# RustParser.cs, the hand-written half; a construct outside the subset is read as far as is needed to
+# skip it and becomes a Refusal that names it.
+#
+# How the grammar reads:
+#   - The parser decides on the first token or two of an alternative and forces (&&) what follows: the
+#     first error ends the parse, as "expected 'x', found 'y'" for a missing token and with the
+#     frontend's message for a missing rule, by its name (RustParser.ForcedResultMissing). HERE is the
+#     token at the position, which it does not consume (declared with ~); &&(HERE) never fails.
+#   - Keywords are the identifiers not written raw (r#fn is a name); IDENT is any identifier.
+#   - A token tree (Tree) is skipped whole: a delimited group with everything inside it, or one token.
+#   - The hooks nostruct and structs say whether a struct expression may follow a path: not in the head
+#     of if, while, match and for (?structs_allowed), again inside a block or a delimited group.
+#   - CLOSE ends a list of generic arguments: a '>', or the first half of '>>', '>=' or '>>=', which
+#     becomes the rest of the token (RustParser.CloseAngle).
+#   - A decision on what an action has just built is a predicate reading what it pushed: the generic
+#     parameters a where clause names (?where_parameter), the refusal that skips the body of a trait or
+#     an impl (?head_refused), the path a macro call or a struct expression starts with (?known_macro).
+#   - The binary operators by precedence, loosest first, are B0 (||) to B8 (* / %), then casts.
+#   - The language has one edition here, 2024, whose keywords the parser reads as keywords.
+# Regenerate RustParser.g.cs with: polypiler-tooling grammar generate <this file>
+
+@class RustParser
+@namespace "Polypiler.Core.Frontends.Rust.Syntax"
+@token_type Token
+@token_kind TokenKind
+@start File
+@using "System.Linq"
+@hooks "nostruct structs"
+@tokens """
+INTEGER Integer
+FLOAT Float
+STRING String
+CHAR Character
+LIFETIME Lifetime
+END End
+IDENT - Identifier Token
+NOTEND - NotEnd Token
+CLOSE - CloseAngle Token
+COMPARISON - Comparison Token
+SHIFT - Shift Token
+ADDITIVE - Additive Token
+MULTIPLICATIVE - Multiplicative Token
+ASSIGNMENT - Assignment Token
+HERE ~ Here Token
+"""
+
+# ---------------------------------------------------------------- Crates and source files
+
+File[SourceFile]: a=InnerAttribute* i=FileItem* { new SourceFile(this.Items(a, i)) }
+FileItem[Item]: !END i=&&(Item) { i }
+
+# ---------------------------------------------------------------- Attributes
+
+InnerAttribute[Attribute]: h='#' '!' &'[' b=&&(AttributeBody) { b with { At = h.At } }
+OuterAttribute[Attribute]: h='#' !'!' b=&&(AttributeBody) { b with { At = h.At } }
+
+# The attribute's name is the identifier after '['; its arguments the text inside its first parentheses.
+AttributeBody[Attribute]: &&'[' n=&&(HERE) AttrPiece* c=&&(AttrClose) { this.AttributeOf(n, c) }
+AttrPiece[Token]: t='[' AttrPiece* &&(AttrClose) { t } | !']' t=NOTEND { t }
+AttrClose[Token]: ']'
+
+# ---------------------------------------------------------------- Items
+
+Item[Item]: h=&&(HERE) a=&&(Attributes) v=[Visibility] r=&&(ItemRest) { this.ItemOf(h, a, v, r) }
+Attributes[List<Attribute>]: a=OuterAttribute* { this.PushAttributes(a) }
+AttributesPlus[List<Attribute>]: a=OuterAttribute+ { this.PushAttributes(a) }
+Visibility[Visibility]: 'pub' &'(' &&(Tree) { Visibility.Restricted } | 'pub' { Visibility.Public }
+
+# The qualifiers of a function - const, unsafe, async, extern "abi" - where fn follows them.
+ItemRest[ItemRest]: q=Qualifier* k=&&(ItemKind) { new ItemRest(q, k) }
+Qualifier[Token]: ?function_qualifier t=&&(IDENT) [?after_extern STRING] { t }
+
+ItemKind[ItemBuilder]:
+    | f=Function { this.FunctionItemOf(f) }
+    | 'const' &IDENT c=&&(ConstantRest) { this.ConstantItem(c, false) }
+    | 'static' &'mut' &&(SkipItem) { Refuse(RustFrontend.UnsafeConstruct, "static mut") }
+    | 'static' c=&&(ConstantRest) { this.ConstantItem(c, true) }
+    | s=Struct { s }
+    | e=Enum { e }
+    | i=Impl { i }
+    | m=Module { m }
+    | u=Use { u }
+    | t=Trait { t }
+    | 'unsafe' h=&&(HERE) &&(SkipItem) { Refuse(RustFrontend.UnsafeConstruct, "unsafe " + h.Text) }
+    | 'union' &&(SkipItem) { Refuse(RustFrontend.UnsafeConstruct, "union") }
+    | 'macro_rules' &&(SkipItem) { Refuse(RustFrontend.UnsupportedMacro, "macro_rules!") }
+    | 'extern' &&(SkipItem) { Refuse(RustFrontend.UnsupportedFunction, "extern block") }
+    | 'type' &&(SkipItem) { Refuse(RustFrontend.Unsupported, "type alias") }
+
+ConstantRest[ConstParts]: n=&&(IDENT) &&':' t=&&(Type) &&'=' v=&&(Expression) &&';' { new ConstParts(n, t, v) }
+
+# An item outside the subset: up to its ';' or through its braced body. The keyword an item starts
+# with is a tree of one token, which the item kinds read before they skip the rest.
+SkipItem[Token]: h=&&(HERE) (!';' !'{' !END &&(Tree))* [SkipEnd] { h }
+SkipEnd[Token]: t=';' { t } | &'{' t=&&(Tree) { t }
+SkipFromHere[Token]: t=SkipEnd { t } | t=&&(Tree) &&(SkipItem) { t }
+
+Tree[Token]:
+    | o='(' (!')' !END &&(Tree))* c=[')'] { this.Closed(o, c) }
+    | o='[' (!']' !END &&(Tree))* c=[']'] { this.Closed(o, c) }
+    | o='{' (!'}' !END &&(Tree))* c=['}'] { this.Closed(o, c) }
+    | t=NOTEND { t }
+
+UnclosedBrace[Token]: '}'
+
+# ---------------------------------------------------------------- Functions
+
+Function[FunctionParts]: 'fn' n=&&(IDENT) g=&&(Generics) &&'(' p=&&(FnParams) r=['->' t=&&(Type) { t }] w=&&(Where) b=&&(FnBody) { this.Function(n, g, p, r, w, b) }
+
+FnParams[FnParams]:
+    | &SelfStart h=&&(HERE) r=&&(Receiver) t=&&(ReceiverTail) { new FnParams(h.At, r, t) }
+    | h=&&(HERE) s=[ParamSeq] &&')' { new FnParams(h.At, null, s ?? []) }
+
+SelfStart[Token]: t='self' { t } | t='mut' 'self' { t } | t='&' [LIFETIME] ['mut'] 'self' { t }
+Receiver[Receiver]:
+    | '&' l=[LIFETIME] m=['mut'] &&'self' t=[':' x=&&(Type) { x }] { Receiver.Borrowed(l, m, t) }
+    | m=['mut'] &&'self' t=[':' x=&&(Type) { x }] { new Receiver(ReceiverKind.Value, m is not null, null, t) }
+ReceiverTail[List<ParamPart>]: ',' s=[ParamSeq] &&')' { s ?? [] } | &&')' { [] }
+
+ParamSeq[List<ParamPart>]: !')' f=&&(Param) r=(',' !')' p=&&(Param) { p })* [','] { Gathered(f, r) }
+Param[ParamPart]:
+    | h='...' { new ParamPart(null, h.At) }
+    | h=&&(HERE) p=&&(PatternNoTop) &&':' t=&&(ParamType) { ParamPart.Of(h, p, t) }
+ParamType[object]: v='...' { v } | t=&&(Type) { t }
+
+FnBody[FnBody]: ';' { FnBody.None } | b=&&(Block) { new FnBody(b) }
+
+# Generic parameters: a lifetime, a const generic and a default type refuse the item they belong to.
+Generics[GenericsParts]: g=[GenericsBody] { this.PushGenerics(g) }
+GenericsBody[GenericsParts]:
+    | &LifetimeGenerics h=&&(HERE) &&(Angles) { GenericsParts.LifetimesOnly(h.At) }
+    | '<' s=[GenericSeq] &&(CLOSE) { GenericsParts.Of(s ?? []) }
+LifetimeGenerics[Token]: &'<' a=&&(Angles) ?lifetimes_only { a }
+GenericSeq[List<GenericParam>]: !'>' f=&&(GenericParam) r=(',' !'>' p=&&(GenericParam) { p })* [','] { Gathered(f, r) }
+GenericParam[GenericParam]:
+    | t=LIFETIME b=[':' x=&&(Bounds) { x }] d=[Default] { GenericParam.Lifetime(t, b, d) }
+    | t='const' &&(IDENT) &&':' &&(Type) d=[Default] { GenericParam.Const(t, d) }
+    | n=&&(IDENT) b=[':' x=&&(Bounds) { x }] d=[Default] { GenericParam.Type(n, b, d) }
+Default[Token]: '=' h=&&(HERE) &&(Type) { h }
+
+# Bounds: traits joined by '+'; ?Sized says nothing a value of the subset needs, a lifetime refuses.
+Bounds[BoundsParts]: f=&&(Bound) r=('+' b=&&(Bound) { b })* { BoundsParts.Of(Gathered(f, r)) }
+Bound[Bound]:
+    | t=LIFETIME { Bound.Refused(new Refusal(RustFrontend.UnsupportedLifetime, "'" + t.Text, t.At)) }
+    | '?' &&(Type) { Bound.None }
+    | t='for' &&(Angles) &&(Type) { Bound.Refused(new Refusal(RustFrontend.UnsupportedTrait, "higher-ranked bound", t.At)) }
+    | t=&&(Type) { new Bound(t, null) }
+
+# A where clause: the bounds of a type parameter join its own, any other refuses.
+Where[WhereParts]: 'where' s=[WhereSeq] { new WhereParts(s ?? []) } | &&(HERE) { WhereParts.None }
+WhereSeq[List<WherePart>]: !'{' !';' !END f=&&(WherePart) r=(',' !'{' !';' !END w=&&(WherePart) { w })* [','] { Gathered(f, r) }
+WherePart[WherePart]:
+    | ?where_parameter n=&&(IDENT) &&':' b=&&(Bounds) { new WherePart(n, b, null) }
+    | h=&&(HERE) WhereSkip* { new WherePart(null, null, h) }
+WhereSkip[Token]: !',' !'{' !';' !END t=&&(Tree) { t }
+
+# Skipped generic arguments: from the token they start at to the '>' that closes the first '<'.
+Angles[Token]: f=&&(AngleFirst) AngleStep* { f }
+AngleFirst[Token]: t=NOTEND { this.AngleFirst(t) }
+AngleStep[Token]: ?angles_open t=&&(AngleToken) { t }
+AngleToken[Token]: t=NOTEND { this.Angle(t) }
+
+# ---------------------------------------------------------------- Structs, enums, traits, impls, modules, use
+
+Struct[ItemBuilder]: 'struct' n=&&(IDENT) g=&&(Generics) w=&&(Where) b=&&(StructBody) { this.Struct(n, g, w, b) }
+StructBody[StructBody]:
+    | ';' { StructBody.Unit }
+    | '(' f=[TupleFields] &&')' &&';' w=&&(Where) { new StructBody(StructForm.Tuple, f ?? [], w) }
+    | &&'{' f=[NamedFields] &&'}' { new StructBody(StructForm.Named, f ?? [], null) }
+TupleFields[List<FieldPart>]: !')' f=&&(TupleField) r=(',' !')' x=&&(TupleField) { x })* [','] { Gathered(f, r) }
+TupleField[FieldPart]: h=&&(HERE) OuterAttribute* v=[Visibility] t=&&(Type) { new FieldPart(h, null, v, t) }
+NamedFields[List<FieldPart>]: !'}' f=&&(NamedField) r=(',' !'}' x=&&(NamedField) { x })* [','] { Gathered(f, r) }
+NamedField[FieldPart]: h=&&(HERE) OuterAttribute* v=[Visibility] n=&&(IDENT) &&':' t=&&(Type) { new FieldPart(h, n, v, t) }
+
+Enum[ItemBuilder]: 'enum' n=&&(IDENT) g=[EnumGenerics] &&'{' v=[Variants] &&'}' { Enum(n, g, v ?? []) }
+EnumGenerics[Token]: &'<' h=&&(HERE) &&(Angles) { h }
+Variants[List<VariantPart>]: !'}' f=&&(Variant) r=(',' !'}' x=&&(Variant) { x })* [','] { Gathered(f, r) }
+Variant[VariantPart]: h=&&(HERE) a=OuterAttribute* n=&&(IDENT) d=[VariantData] e=['=' x=&&(Expression) { x }] { new VariantPart(h, a, n, d, e) }
+VariantData[Token]: &('(' | '{') t=&&(Tree) { t }
+
+# A trait or an impl whose head is refused is skipped whole.
+Trait[ItemBuilder]: 'trait' n=&&(IDENT) h=&&(TraitHead) b=&&(TraitBody) { this.Trait(n, h, b) }
+TraitHead[TraitHead]: g=&&(Generics) s=[':' x=&&(Bounds) { x }] w=[TraitWhere] { this.PushHead(new TraitHead(g, s, w)) }
+TraitWhere[Token]: &'where' h=&&(HERE) (!'{' !END &&(Tree))* { h }
+TraitBody[List<Item>]: ?head_refused &&(Tree) { [] } | &&'{' m=TraitMember* &&(UnclosedBrace) { m }
+# A member after attributes may be nothing but the end of the file, where a member without them is a token at least.
+TraitMember[Item]:
+    | !'}' !END h=&&(HERE) a=AttributesPlus m=&&(TraitMemberAfter) { this.TraitMember(h, a, m) }
+    | !'}' !END h=&&(HERE) a=&&(Attributes) m=&&(TraitMemberBody) { this.TraitMember(h, a, m) }
+TraitMemberBody[object]: t=AssociatedType { t } | f=Function { f } | &&(SkipFromHere) { PathTail.None }
+TraitMemberAfter[object]: t=AssociatedType { t } | f=Function { f } | &&(SkipItem) { PathTail.None }
+
+AssociatedType[AssocParts]: 'type' n=&&(IDENT) r=&&(AssocRest) { r with { Name = n } }
+AssocRest[AssocParts]: &('<' | ':') &&(SkipFromHere) { AssocParts.Skipped } | t=['=' x=&&(Type) { x }] &&';' { new AssocParts(null, false, t) }
+
+Impl[ItemBuilder]: 'impl' h=&&(ImplHead) b=&&(ImplBody) { this.Impl(h, b) }
+ImplHead[ImplHead]: g=&&(Generics) n=['!'] t=&&(Type) f=['for' x=&&(Type) { x }] w=&&(Where) { this.PushHead(new ImplHead(g, n, t, f, w)) }
+ImplBody[List<Item>]: ?head_refused &&(Tree) { [] } | &&'{' m=ImplMember* &&(UnclosedBrace) { m }
+ImplMember[Item]: !'}' !END h=&&(HERE) a=&&(Attributes) v=[Visibility] m=&&(ImplMemberBody) { this.ImplMember(h, a, v, m) }
+ImplMemberBody[object]: t=AssociatedType { t } | r=&&(ItemRest) { r }
+
+Module[ItemBuilder]: 'mod' n=&&(IDENT) b=&&(ModuleBody) { Module(n, b) }
+ModuleBody[ModuleBody]: ';' { ModuleBody.File } | &&'{' a=InnerAttribute* i=ModuleMember* &&(UnclosedBrace) { new ModuleBody(this.Items(a, i)) }
+ModuleMember[Item]: !'}' !END i=&&(Item) { i }
+
+Use[ItemBuilder]: 'use' ['::'] t=&&(UseTree) &&';' { Use(t) }
+UseTree[UseNode]:
+    | h='*' { new UseNode(h, null, null, null) }
+    | h='{' s=[UseSeq] &&'}' { new UseNode(h, s ?? [], null, null) }
+    | f=&&(IDENT) s=('::' !'*' !'{' n=&&(IDENT) { n })* e=&&(UseEnd) { new UseNode(f, null, [f, .. s], e) }
+UseSeq[List<UseNode>]: !'}' f=&&(UseTree) r=(',' !'}' x=&&(UseTree) { x })* [','] { Gathered(f, r) }
+UseEnd[UseEnd]: '::' t=&&(UseTree) { new UseEnd(t, null) } | a=['as' x=&&(IDENT) { x }] { new UseEnd(null, a) }
+
+# ---------------------------------------------------------------- Statements and blocks
+
+Block[Block]: o=&&'{' b=&&(structs(BlockBody)) { new Block(o.At, b.Statements, b.Tail) }
+BlockBody[BlockParts]: s=BlockElement* &&(UnclosedBrace) { BlockParts.Of(s) }
+BlockElement[Element]: ';' { Element.Empty } | !'}' !END e=&&(Statement) { e }
+
+# An expression statement ends with ';', or without it after a block-like expression; an expression
+# that ends the block is its value.
+Statement[Element]:
+    | a=OuterAttribute+ { this.AttributeStatement(a) }
+    | l=Let { new Element(l, null) }
+    | ?const_statement k=&&'const' c=&&(ConstantRest) { new Element(new ConstStatement(new ConstItem(k.At, c.Name.Text, c.Type, c.Value)), null) }
+    | ?item_ahead h=&&(HERE) i=&&(Item) { ItemStatement(h, i) }
+    | &BlockLikeStart h=&&(HERE) p=&&(Primary) e=&&(BlockLikeEnd) { Element.Of(h, p, e) }
+    | h=&&(HERE) x=&&(Expression) e=&&(StatementEnd) { Element.Of(h, x, new Ending(null, e.Is(";") ? EndingKind.Statement : EndingKind.Tail)) }
+
+Let[Statement]: k='let' p=&&(PatternNoTop) t=[':' x=&&(Type) { x }] i=['=' x=&&(Expression) { x }] e=['else' x=&&(Block) { x }] &&';' { new LetStatement(k.At, p, t, i, e) }
+
+BlockLikeStart[Token]: t='{' { t } | t=LIFETIME ':' { t } | t=('if' | 'match' | 'loop' | 'while' | 'for' | 'unsafe') { t }
+BlockLikeEnd[Ending]:
+    | &('.' | '?') o=[PostfixOps] e=&&(StatementEnd) { new Ending(o, e.Is(";") ? EndingKind.Statement : EndingKind.Tail) }
+    | &'}' { Ending.Tail }
+    | ';' { Ending.Statement }
+    | &&(HERE) { Ending.BlockLike }
+StatementEnd[Token]: &'}' t=&&(HERE) { t } | t=';' { t }
+
+# ---------------------------------------------------------------- Expressions
+
+Expression[Expr]: l=&&(Range) r=[AssignTail] { r is null ? l : new AssignExpr(r.Op.At, r.Op.Text == "=" ? "=" : r.Op.Text[..^1], l, r.Right) }
+AssignTail[Operation]: o=ASSIGNMENT v=&&(Expression) { new Operation(o, v) }
+
+Range[Expr]:
+    | o=('..' | '..=') e=[?starts_expression x=&&(B0) { x }] { new RangeExpr(o.At, null, e, o.Text == "..=") }
+    | l=&&(B0) r=[RangeEnd] { r is null ? l : new RangeExpr(l.At, l, r.End, r.Op.Text == "..=") }
+RangeEnd[RangeEnd]: o=('..' | '..=') e=[?starts_expression x=&&(B0) { x }] { new RangeEnd(o, e) }
+
+B0[Expr]: l=&&(B1) r=[OrOps] { Fold(l, r) }
+B1[Expr]: l=&&(B2) r=[AndOps] { Fold(l, r) }
+B2[Expr]: l=&&(B3) r=[Comparison] { r is null ? l : new BinaryExpr(r.Op.At, r.Op.Text, l, r.Right) }
+B3[Expr]: l=&&(B4) r=[BitOrOps] { Fold(l, r) }
+B4[Expr]: l=&&(B5) r=[BitXorOps] { Fold(l, r) }
+B5[Expr]: l=&&(B6) r=[BitAndOps] { Fold(l, r) }
+B6[Expr]: l=&&(B7) r=[ShiftOps] { Fold(l, r) }
+B7[Expr]: l=&&(B8) r=[AddOps] { Fold(l, r) }
+B8[Expr]: l=&&(Cast) r=[MulOps] { Fold(l, r) }
+
+OrOps[List<Operation>]: (o='||' x=&&(B1) { new Operation(o, x) })+
+AndOps[List<Operation>]: (o='&&' x=&&(B2) { new Operation(o, x) })+
+# Comparisons do not associate: `a < b < c` needs parentheses.
+Comparison[Operation]: o=COMPARISON x=&&(B3) &&(NotChained) { new Operation(o, x) }
+NotChained[Token]: !COMPARISON t=&&(HERE) { t }
+BitOrOps[List<Operation>]: (o='|' x=&&(B4) { new Operation(o, x) })+
+BitXorOps[List<Operation>]: (o='^' x=&&(B5) { new Operation(o, x) })+
+BitAndOps[List<Operation>]: (o='&' x=&&(B6) { new Operation(o, x) })+
+ShiftOps[List<Operation>]: (o=SHIFT x=&&(B7) { new Operation(o, x) })+
+AddOps[List<Operation>]: (o=ADDITIVE x=&&(B8) { new Operation(o, x) })+
+MulOps[List<Operation>]: (o=MULTIPLICATIVE x=&&(Cast) { new Operation(o, x) })+
+
+Cast[Expr]: u=&&(Unary) c=[Casts] { CastAll(u, c) }
+Casts[List<CastPart>]: (k='as' t=&&(Type) { new CastPart(k, t) })+
+
+Unary[Expr]:
+    | t=('-' | '!') o=&&(Unary) { new UnaryExpr(t.At, t.Text, o) }
+    | t='*' o=&&(Unary) { new DerefExpr(t.At, o) }
+    | t=('&' | '&&') 'raw' ('const' | 'mut') &&(Unary) { new RefusedExpr(new Refusal(RustFrontend.UnsafeConstruct, "raw borrow", t.At)) }
+    | t=('&' | '&&') m=['mut'] o=&&(Unary) { Reference(t, m is not null, o) }
+    | p=&&(Primary) s=[PostfixOps] { Postfix(p, s) }
+
+# A tuple index: the lexer reads the indices of `t.0.1` as integers, never as a float after the '.'.
+PostfixOps[List<PostfixOp>]: PostfixOp+
+PostfixOp[PostfixOp]:
+    | '.' t=INTEGER { new PostfixOp(PostfixKind.Field, t) }
+    | '.' n=&&(IDENT) m=&&(MemberTail) { m with { Token = n } }
+    | a=Arguments { new PostfixOp(PostfixKind.Call, a.Open) { Arguments = a.Items } }
+    | t='[' i=&&(structs(Expression)) &&']' { new PostfixOp(PostfixKind.Index, t) { Index = i } }
+    | t='?' { new PostfixOp(PostfixKind.Try, t) }
+MemberTail[PostfixOp]:
+    | ?after_await { new PostfixOp(PostfixKind.Await, null) }
+    | g=['::' x=&&(Turbofish) { x }] a=[Arguments] { a is null ? new PostfixOp(PostfixKind.Field, null) : new PostfixOp(PostfixKind.Method, null) { Generics = g, Arguments = a.Items } }
+Arguments[ArgumentList]: o='(' s=&&(structs(ArgList)) &&')' { new ArgumentList(o, s) }
+ArgList[List<Expr>]: s=[ArgSeqP] { s ?? [] }
+ArgSeqP[List<Expr>]: !')' f=&&(Expression) r=(',' !')' x=&&(Expression) { x })* [','] { Gathered(f, r) }
+ArgSeqB[List<Expr>]: !']' f=&&(Expression) r=(',' !']' x=&&(Expression) { x })* [','] { Gathered(f, r) }
+
+# ?path_start decides between a path and the keywords of the expressions: async and gen are blocks
+# only before '{' or move, try only before '{'.
+Primary[Expr]:
+    | ?path_start p=&&(PathExpression) { p }
+    | t=INTEGER { new IntegerLiteral(t.At, t.Value, t.Suffix) }
+    | t=FLOAT { new FloatLiteral(t.At, t.Text, t.Suffix) }
+    | t=STRING { StringOf(t) }
+    | t=CHAR { new CharLiteral(t.At, char.ConvertToUtf32(t.Text, 0)) }
+    | l=Labelled { l }
+    | t='(' e=&&(structs(ParenBody)) { e.Of(t) }
+    | &'{' b=&&(Block) { new BlockExpr(b.At, b, null) }
+    | t='[' e=&&(structs(ArrayBody)) { e.Of(t) }
+    | &('|' | '||' | 'move') c=&&(Closure) { c }
+    | &'::' p=&&(PathExpression) { p }
+    | q=QualifiedPath { q }
+    | t=('true' | 'false') { new BoolLiteral(t.At, t.Text == "true") }
+    | i=If { i }
+    | k='match' s=&&(nostruct(Expression)) &&'{' a=&&(structs(MatchArms)) &&'}' { new MatchExpr(k.At, s, a) }
+    | p=LoopRest { new LoopExpr(p.Keyword.At, null, p.Body) }
+    | p=WhileRest { p.Of(null, p.Keyword.At) }
+    | p=ForRest { new ForExpr(p.Keyword.At, null, p.Pattern, p.Iterable, p.Body) }
+    | k='return' v=[?value_follows x=&&(Expression) { x }] { new ReturnExpr(k.At, v) }
+    | k='break' l=[LIFETIME] v=[?value_follows x=&&(Expression) { x }] { new BreakExpr(k.At, l?.Text, v) }
+    | k='continue' l=[LIFETIME] { new ContinueExpr(k.At, l?.Text) }
+    | k='unsafe' ['move'] &&(Tree) { new RefusedExpr(new Refusal(RustFrontend.UnsafeConstruct, "unsafe block", k.At)) }
+    | k=('async' | 'gen') ['move'] &&(Tree) { new RefusedExpr(new Refusal(RustFrontend.Coroutine, k.Text + " block", k.At)) }
+    | k='try' &&(Tree) { new RefusedExpr(new Refusal(RustFrontend.Coroutine, "try block", k.At)) }
+    | k='yield' [?yield_value &&(Expression)] { new RefusedExpr(new Refusal(RustFrontend.Coroutine, "yield", k.At)) }
+    | k='let' { throw new RustSyntaxException("expected expression, found `let` statement", k.At) }
+
+ParenBody[ParenParts]: ')' { ParenParts.Unit } | f=&&(Expression) r=&&(ParenTail) { r with { First = f } }
+ParenTail[ParenParts]: ')' { ParenParts.Single } | r=(',' !')' x=&&(Expression) { x })* [','] &&')' { new ParenParts(null, r) }
+ArrayBody[ArrayParts]: ']' { ArrayParts.Empty } | f=&&(Expression) r=&&(ArrayTail) { r with { First = f } }
+ArrayTail[ArrayParts]: ';' c=&&(Expression) &&']' { new ArrayParts(null, null, c) } | r=(',' !']' x=&&(Expression) { x })* [','] &&']' { new ArrayParts(null, r, null) }
+
+Closure[Expr]: h=&&(HERE) m=['move'] p=&&(ClosureParams) b=&&(ClosureBody) { new ClosureExpr(h.At, m is not null, p, b.Returns, b.Body) }
+ClosureParams[List<Parameter>]: '|' s=[ClosureSeq] &&'|' { s ?? [] } | &&'||' { [] }
+ClosureSeq[List<Parameter>]: !'|' f=&&(ClosureParam) r=(',' !'|' x=&&(ClosureParam) { x })* [','] { Gathered(f, r) }
+ClosureParam[Parameter]: !END h=&&(HERE) p=&&(PatternNoTop) t=[':' x=&&(Type) { x }] { new Parameter(p, t, h.At) }
+ClosureBody[ClosureBody]: '->' t=&&(Type) b=&&(Block) { new ClosureBody(t, new BlockExpr(b.At, b, null)) } | e=&&(Expression) { new ClosureBody(null, e) }
+
+# A path: a struct expression after it where one is allowed, the imported macros with their arguments.
+PathExpression[Expr]: p=&&(PathHead) t=&&(PathTail) { this.PathExpression(p, t) }
+PathHead[PathExpr]: h=&&(HERE) c=['::'] f=&&(IDENT) s=[PathSegments] { this.PushPath(h, c, f, s) }
+PathSegments[List<PathSegment>]: PathSegment+
+PathSegment[PathSegment]: '::' &'<' g=&&(Turbofish) { new PathSegment(null, g) } | '::' n=&&(IDENT) { new PathSegment(n, null) }
+PathTail[object]:
+    | '!' !'=' m=&&(MacroTail) { m }
+    | ?structs_allowed '{' f=&&(structs(StructFields)) &&'}' { f }
+    | &&(HERE) { PathTail.None }
+Turbofish[List<TypeRef>]: &&'<' s=[TurboSeq] &&(CLOSE) { s ?? [] }
+TurboSeq[List<TypeRef>]: !'>' !'>>' f=&&(Type) r=(',' !'>' !'>>' x=&&(Type) { x })* [','] { Gathered(f, r) }
+
+MacroTail[MacroArguments]:
+    | ?known_macro '(' a=&&(structs(MacroArgsP)) &&')' { a }
+    | ?known_macro '[' a=&&(structs(MacroArgsB)) &&']' { a }
+    | [MacroSkip] { MacroArguments.Refused }
+MacroSkip[Token]: &('(' | '[' | '{') t=&&(Tree) { t }
+MacroArgsP[MacroArguments]: s=[MacroSeqP] { s ?? MacroArguments.None }
+MacroSeqP[MacroArguments]: !')' f=&&(Expression) t=&&(MacroRestP) { t.After(f) }
+MacroRestP[MacroArguments]: ?vec_macro ';' r=[ArgSeqP] { new MacroArguments(r ?? [], true) } | r=(',' !')' x=&&(Expression) { x })* [','] { new MacroArguments(r, false) }
+MacroArgsB[MacroArguments]: s=[MacroSeqB] { s ?? MacroArguments.None }
+MacroSeqB[MacroArguments]: !']' f=&&(Expression) t=&&(MacroRestB) { t.After(f) }
+MacroRestB[MacroArguments]: ?vec_macro ';' r=[ArgSeqB] { new MacroArguments(r ?? [], true) } | r=(',' !']' x=&&(Expression) { x })* [','] { new MacroArguments(r, false) }
+
+StructFields[StructLiteral]:
+    | '..' b=&&(Expression) { new StructLiteral([], b) }
+    | !'}' f=&&(FieldInit) r=(',' !'}' !'..' x=&&(FieldInit) { x })* e=[StructFieldsEnd] { new StructLiteral(Gathered(f, r), e?.Base) }
+    | &&(HERE) { StructLiteral.Empty }
+StructFieldsEnd[StructLiteral]: ',' b=['..' x=&&(Expression) { x }] { new StructLiteral([], b) }
+FieldInit[FieldInit]: h=&&(HERE) n=&&(INTEGER | IDENT) v=[':' x=&&(Expression) { x }] { new FieldInit(n.Text, v ?? new PathExpr(h.At, [n.Text]), h.At) }
+
+# <T>::f is the path T::f; <T as Trait>::f and the path of a type that is no path are refused.
+QualifiedPath[Expr]: o='<' t=&&(Type) a=['as' x=&&(Type) { x }] &&(CLOSE) f=&&(QualifiedFirst) r=QualifiedNext* { QualifiedPath(o, t, a, Gathered(f, r)) }
+QualifiedFirst[PathSegment]: &&'::' s=&&(QualifiedPiece) { s }
+QualifiedNext[PathSegment]: '::' s=&&(QualifiedPiece) { s }
+QualifiedPiece[PathSegment]: &'<' g=&&(Turbofish) { new PathSegment(null, g) } | n=&&(IDENT) { new PathSegment(n, null) }
+
+Labelled[Expr]: l=LIFETIME &&':' x=&&(LabelTarget) { Labelled(l, x) }
+LabelTarget[object]: ?text_loop p=&&(LoopRest) { p } | ?text_while p=&&(WhileRest) { p } | ?text_for p=&&(ForRest) { p } | ?text_brace b=&&(Block) { b }
+LoopRest[LoopParts]: k='loop' b=&&(Block) { new LoopParts(k, b) }
+WhileRest[WhileParts]: k='while' c=&&(Condition) b=&&(Block) { new WhileParts(k, c, b) }
+ForRest[ForParts]: k='for' p=&&(Pattern) &&'in' i=&&(nostruct(Expression)) b=&&(Block) { new ForParts(k, p, i, b) }
+
+If[Expr]: k='if' c=&&(Condition) t=&&(Block) e=['else' x=&&(ElseBranch) { x }] { c.Refused is { } refused ? new RefusedExpr(refused) : new IfExpr(k.At, c.Expression, t, e) { Pattern = c.Pattern } }
+ElseBranch[Expr]: i=If { i } | b=&&(Block) { new BlockExpr(b.At, b, null) }
+
+# The condition of if and while: an expression, or let pattern = scrutinee, which binds tighter than
+# && and ||, the operators of a let chain.
+Condition[Condition]:
+    | k='let' p=&&(Pattern) &&'=' s=&&(nostruct(B2)) c=[LetChain] { new Condition(p, s, c is null ? null : new Refusal(RustFrontend.ConditionalBinding, "let chain", k.At)) }
+    | e=&&(nostruct(Expression)) { new Condition(null, e, null) }
+LetChain[Token]: &('&&' | '||') h=&&(HERE) (!'{' &&(ChainTree))* { h }
+ChainTree[Token]: !END t=&&(Tree) { t }
+
+MatchArms[List<MatchArm>]: a=MatchArm* { a }
+MatchArm[MatchArm]: !'}' h=&&(HERE) ['|'] p=&&(Pattern) g=['if' x=&&(Expression) { x }] &&'=>' b=&&(ArmBody) { new MatchArm(h.At, p, g, b) }
+ArmBody[Expr]: &'{' e=&&(Expression) [','] { e } | e=&&(Expression) &&(ArmComma) { e }
+ArmComma[Token]: t=',' { t } | &'}' t=&&(HERE) { t }
+
+# ---------------------------------------------------------------- Patterns
+
+Pattern[Pattern]: h=&&(HERE) ['|'] f=&&(PatternNoTop) r=[OrPatterns] { r is null ? f : new OrPattern(h.At, Gathered(f, r)) }
+OrPatterns[List<Pattern>]: ('|' p=&&(PatternNoTop) { p })+
+
+PatternNoTop[Pattern]:
+    | t='_' { new WildcardPattern(t.At) }
+    | t='(' e=[PatternSeqP] c=&&')' { this.TupleOf(t, e ?? [], c) }
+    | t=('&' | '&&') m=['mut'] i=&&(PatternNoTop) { ReferencePatternOf(t, m is not null, i) }
+    | t='[' [PatternSeqB] &&']' { new RefusedPattern(new Refusal(RustFrontend.UnsupportedElement, "slice pattern", t.At)) }
+    | t='..' !'=' { new RestPattern(t.At) }
+    | t='..=' b=&&(RangeBound) { new RangePattern(t.At, null, b, true) }
+    | t='const' &&(Tree) { new RefusedPattern(new Refusal(RustFrontend.UnsupportedPattern, "const block", t.At)) }
+    | ?binding_ahead h=&&(HERE) 'ref' ['mut'] n=&&(IDENT) a=['@' x=&&(PatternNoTop) { x }] { new RefusedPattern(new Refusal(RustFrontend.UnsupportedPattern, a is null ? "ref binding" : n.Text + " @ ...", h.At)) }
+    | ?binding_ahead h=&&(HERE) 'mut' n=&&(IDENT) a=['@' x=&&(PatternNoTop) { x }] { a is null ? new IdentifierPattern(h.At, n.Text, true) : new RefusedPattern(new Refusal(RustFrontend.UnsupportedPattern, n.Text + " @ ...", h.At)) }
+    | ?binding_ahead n=&&(IDENT) t=&&(BindingTail) { Binding(n, t) }
+    | ?path_pattern_ahead p=&&(PathText) t=&&(PathPatternTail) { PathPattern(p, t) }
+    | h=&&(HERE) l=&&(LiteralBound) r=[RangeFrom] { r is null ? new LiteralPattern(h.At, l) : new RangePattern(h.At, l, r.High, r.Inclusive) }
+
+BindingTail[object]: '@' x=&&(PatternNoTop) { x } | r=RangeFrom { r } | &&(HERE) { PathTail.None }
+PathPatternTail[object]:
+    | '(' e=[PatternSeqP] &&')' { e ?? [] }
+    | '{' f=&&(StructPatternFields) &&'}' { f }
+    | r=RangeFrom { r }
+    | &&(HERE) { PathTail.None }
+PatternSeqP[List<Pattern>]: !')' f=&&(Pattern) r=(',' !')' x=&&(Pattern) { x })* [','] { Gathered(f, r) }
+PatternSeqB[List<Pattern>]: !']' f=&&(Pattern) r=(',' !']' x=&&(Pattern) { x })* [','] { Gathered(f, r) }
+
+StructPatternFields[StructPatternParts]:
+    | '..' { StructPatternParts.RestOnly }
+    | !'}' f=&&(FieldPattern) r=(',' !'}' !'..' x=&&(FieldPattern) { x })* e=[StructPatternEnd] { new StructPatternParts(Gathered(f, r), e is not null && e.Rest) }
+    | &&(HERE) { StructPatternParts.Empty }
+StructPatternEnd[StructPatternParts]: ',' r=['..'] { new StructPatternParts([], r is not null) }
+FieldPattern[FieldPattern]:
+    | &('ref' | 'mut') h=&&(HERE) r=['ref'] m=['mut'] n=&&(IDENT) { FieldPattern.Binding(h, r is not null, m is not null, n) }
+    | h=&&(HERE) n=&&(INTEGER | IDENT) p=[':' x=&&(Pattern) { x }] { new FieldPattern(n.Text, p ?? new IdentifierPattern(h.At, n.Text, false)) }
+
+# A range pattern after its lower bound: an inclusive range needs an upper one.
+RangeFrom[RangeBounds]: '..=' b=&&(BoundedBound) { new RangeBounds(b, true) } | '..' b=[?range_bounded x=&&(RangeBound) { x }] { new RangeBounds(b, false) }
+BoundedBound[Expr]: ?range_bounded b=&&(RangeBound) { b }
+RangeBound[Expr]: ?path_bound p=&&(PathText) { p } | l=&&(LiteralBound) { l }
+LiteralBound[Expr]:
+    | t='-' o=&&(LiteralBound) { new UnaryExpr(t.At, "-", o) }
+    | t=INTEGER { new IntegerLiteral(t.At, t.Value, t.Suffix) }
+    | t=FLOAT { new FloatLiteral(t.At, t.Text, t.Suffix) }
+    | t=CHAR { new CharLiteral(t.At, char.ConvertToUtf32(t.Text, 0)) }
+    | t=STRING { t.Byte ? new RefusedExpr(new Refusal(RustFrontend.UnsupportedPattern, "byte string pattern", t.At)) : new StringLiteral(t.At, t.Text) }
+    | t=('true' | 'false') { new BoolLiteral(t.At, t.Text == "true") }
+PathText[PathExpr]: f=&&(IDENT) r=('::' n=&&(IDENT) { n })* { new PathExpr(f.At, [f.Text, .. r.Select(segment => segment.Text)]) }
+
+# ---------------------------------------------------------------- Types
+
+# A type and its text as the source spells it (RustParser.Recorded).
+Type[TypeRef]: h=&&(HERE) t=&&(TypeBody) { this.Recorded(h, t) }
+TypeBody[TypeRef]:
+    | o='(' s=[TypeSeq] c=&&')' { this.TupleType(o, s ?? [], c) }
+    | o='[' e=&&(Type) t=&&(ArrayTypeTail) { ArrayType(o, e, t) }
+    | o='!' { new TypeRef("!", o.At) { Shape = TypeShape.Never } }
+    | o='<' w=&&(Type) &&'as' &&(Type) &&(CLOSE) &&'::' n=&&(IDENT) { new TypeRef(w.Name + "::" + n.Text, o.At) }
+    | o=('&' | '&&') l=[LIFETIME] m=['mut'] t=&&(Type) { ReferenceType(o, l, m is not null, t) }
+    | o='*' m=[('mut' | 'const')] t=&&(Type) { PointerType(o, m is not null && m.Text == "mut", t) }
+    | &('fn' | 'unsafe' | 'extern') f=&&(FnType) { f }
+    | o=('dyn' | 'impl') f=&&(Type) r=('+' b=&&(TraitBound) { b })* { TraitType(o, f, r) }
+    | o='_' { new TypeRef("_", o.At) }
+    | h=&&(HERE) c=['::'] f=&&(IDENT) a=[GenericArgs] s=[TypeSegments] p=[TypeParens] { PathType(h, c is not null, f, a, s, p) }
+
+TypeSeq[List<TypeRef>]: !')' f=&&(Type) r=(',' !')' x=&&(Type) { x })* [','] { Gathered(f, r) }
+ArrayTypeTail[object]: ';' l=&&(structs(Expression)) &&']' { l } | t=&&']' { t }
+TraitBound[object]: t=LIFETIME { t } | t=&&(Type) { t }
+
+FnType[TypeRef]: h=&&(HERE) (!'fn' &&(FnTypeSkip))* &&'fn' &&'(' s=[FnTypeParams] &&')' r=['->' x=&&(Type) { x }] { FunctionType(h, s ?? [], r) }
+FnTypeSkip[Token]: t=NOTEND { t }
+FnTypeParams[List<TypeRef>]: !')' f=&&(FnTypeParam) r=(',' !')' x=&&(FnTypeParam) { x })* [','] { Gathered(f, r) }
+FnTypeParam[TypeRef]: [IDENT ':'] t=&&(Type) { t }
+
+# A path type: segments with generic arguments; the parenthesised form of the closure traits, Fn(u32) -> u32, after a segment without them.
+TypeSegments[List<TypeSegment>]: TypeSegment+
+TypeSegment[TypeSegment]: '::' n=&&(IDENT) a=[GenericArgs] { new TypeSegment(n, a) }
+TypeParens[Token]: ?type_parens t=&&(Tree) ['->' &&(Type)] { t }
+GenericArgs[List<TypeRef>]: '<' s=[GenericArgSeq] &&(CLOSE) { s ?? [] }
+GenericArgSeq[List<TypeRef>]: !'>' !'>>' f=&&(GenericArg) r=(',' !'>' !'>>' x=&&(GenericArg) { x })* [','] { Gathered(f, r) }
+GenericArg[TypeRef]:
+    | t=LIFETIME { new TypeRef("'" + t.Text, t.At) { Shape = TypeShape.Reference, Lifetime = t.Text } }
+    | b=IDENT '=' v=&&(Type) { new TypeRef(b.Text, b.At) { Binding = b.Text, Element = v, Text = b.Text + " = " + v.Text } }
+    | t=&&(Type) { t }

@@ -1,0 +1,20 @@
+SourceFile(Items: [
+  UseItem(At: 1:1, Paths: [
+    UsePath(At: 1:5, Segments: [
+      "crate"
+      "util"
+      "bits"])])
+  FunctionItem(At: 4:1, Body: Block(At: 4:34, Statements: [
+    LetStatement(At: 5:3, Initializer: IntegerLiteral(At: 5:15, Suffix: "u32", Value: 2166136261), Pattern: IdentifierPattern(At: 5:7, Mutable: true, Name: "h"))
+    ExpressionStatement(At: 6:3, Expression: ForExpr(At: 6:3, Body: Block(At: 6:18, Statements: [
+      ExpressionStatement(At: 7:5, Expression: AssignExpr(At: 7:7, Op: "=", Target: PathExpr(At: 7:5, Segments: [
+        "h"], Text: "h"), Value: CallExpr(Arguments: [
+        PathExpr(At: 7:19, Segments: [
+          "h"], Text: "h")
+        PathExpr(At: 7:22, Segments: [
+          "b"], Text: "b")], At: 7:18, Callee: PathExpr(At: 7:9, Segments: [
+        "bits"
+        "mix"], Text: "bits::mix"))))]), Iterable: PathExpr(At: 6:13, Segments: [
+      "data"], Text: "data"), Pattern: ReferencePattern(At: 6:7, Inner: IdentifierPattern(At: 6:8, Name: "b"))))], Tail: PathExpr(At: 9:3, Segments: [
+    "h"], Text: "h")), IsPublic: true, IsVisible: true, Name: "fnv1a", Parameters: [
+    Parameter(At: 4:14, Name: "data", Pattern: IdentifierPattern(At: 4:14, Name: "data"), Type: TypeRef(At: 4:20, Element: TypeRef(At: 4:21, Element: TypeRef(At: 4:22, Name: "u8", Text: "u8"), Name: "[u8]", Shape: Slice, Text: "[u8]"), Name: "&[u8]", Shape: Reference, Text: "&[u8]"))], ReceiverAt: 4:14, ReturnType: TypeRef(At: 4:30, Name: "u32", Text: "u32"))])
