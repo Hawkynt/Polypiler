@@ -710,7 +710,7 @@ public static partial class CSharpEmitter {
       this._outer = module.Types.OfType<IrClassType>().Any(type => type.Fields.Select(field => field.Name).Concat(type.Methods.Select(method => method.Name))
         .Concat(type.Properties.Select(property => property.Name)).Contains(this.ClassName)) ? "global::" + this._class : this._class;
       // The nested classes of the collections give way to every name of the module and its helpers.
-      this._nested = Names([CSharpCollectionClasses.KeyedSlotsName, CSharpCollectionClasses.FloatKeysName, CSharpCollectionClasses.SingleKeysName, CSharpCollectionClasses.AssertionExceptionName, CSharpCollectionClasses.UninitializedName, CSharpCollectionClasses.VariantDateName],
+      this._nested = Names([CSharpCollectionClasses.KeyedSlotsName, CSharpCollectionClasses.FloatKeysName, CSharpCollectionClasses.SingleKeysName, CSharpCollectionClasses.AssertionExceptionName, CSharpCollectionClasses.UninitializedName, CSharpCollectionClasses.VariantDateName, CSharpCollectionClasses.VariantBoxName],
         [.. this._taken, .. this._typeNames.Values]);
     }
 
@@ -808,7 +808,7 @@ public static partial class CSharpEmitter {
 
       // The table's order is the order of the helpers, whatever order the class calls them in; those of
       // the dynamic type, which every profile has, follow.
-      foreach (var helper in this._table.Rows.Select(row => row.Helper).OfType<CSharpHelper>().Distinct().Concat([CSharpVariantHelpers.Tag, CSharpVariantHelpers.Payload]).Where(this._used.Contains)) {
+      foreach (var helper in this._table.Rows.Select(row => row.Helper).OfType<CSharpHelper>().Distinct().Concat([CSharpVariantHelpers.Tag, CSharpVariantHelpers.WideTag, CSharpVariantHelpers.ObjectPayload, CSharpVariantHelpers.BoxedPayload, CSharpVariantHelpers.Payload]).Where(this._used.Contains)) {
         var called = this._helpers.GetValueOrDefault(helper.Name, helper.Name);
         members.Add(this.Nesting(helper) with { Name = called, Leading = CsTrivia.Blank, IsHelper = true });
         emitted.Add(new(helper.Symbol(called), called, helper.Licence, helper.Origin, ""));

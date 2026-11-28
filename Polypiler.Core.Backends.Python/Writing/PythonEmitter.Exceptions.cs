@@ -34,6 +34,7 @@ public static partial class PythonEmitter {
       "ArgumentException" => "ValueError",
       "ArgumentOutOfRangeException" => "ArgumentOutOfRangeError",
       "FormatException" => "FormatError",
+      "Object" => "object",
       _ => "Exception"
     };
   }

@@ -190,6 +190,19 @@ Where this record is silent, the implementation of epic #1579 decided:
   apart, one struct or object allowed as what is none of the others, and otherwise the pair or tuple
   of the dynamic type; an optional member always makes the pair. `==` of a union with a struct member
   is refused by all three rather than compared by identity.
+- **The tags beyond Visual Basic's scalars** (#1583). The variant takes COM's `Object` (9) and
+  `Decimal` (14), and from 256 Polypiler's own: `Undefined` (256), `Sequence` (257, `variant[]`), `Map`
+  (258, `map<str, variant>` in insertion order), `Function` (259, `fn(variant[]) -> variant`) and
+  `BigInt` (260). The **root object type** the ADR's `Object` needs is a class of the library,
+  `IrVariants.RootObject`, named `Object`, with no base and no members: a variant of `Object` is made
+  of a reference of any class, its payload is of the root type and `IrCast` takes it back to its
+  class, so no class of a module names a base it does not have. The **decimal type** is no new type of
+  the IR but the four words of .NET's `decimal.GetBits` as `u32[]` - coefficient low, middle and high,
+  then the scale in bits 16 to 23 and the sign in bit 31 - which is COM's `DECIMAL` and which every
+  backend that writes `u32[]` writes; its arithmetic belongs to the language's helpers. C# boxes these
+  tags but an object in a nested `VariantBox` of tag and payload, and reads the tag with
+  `VariantTagWide` only in a module that uses one, so the output of every other module is unchanged;
+  Visual Basic refuses them, as no Visual Basic code may observe a tag of 256 or more.
 - **Refinement** follows tests of the tag of a local, through conversions, `And`, `Or`, `Not` and a
   switch on the tag; a test of a copy of the tag (Visual Basic's `Select Case VarType(v)`) is not
   followed yet.

@@ -6,8 +6,10 @@ namespace Polypiler.Core.IR;
 
 /// <summary>
 /// The tag of a value of the dynamic type <see cref="IrType.Variant"/>: which kind of value it holds.
-/// The numbers are those of the COM <c>VARENUM</c> (<c>VT_EMPTY</c>, <c>VT_NULL</c>, <c>VT_I2</c>, …),
-/// which Visual Basic's <c>VarType</c> returns and every Automation client agrees on.
+/// The numbers below 256 are those of the COM <c>VARENUM</c> (<c>VT_EMPTY</c>, <c>VT_NULL</c>,
+/// <c>VT_I2</c>, …), which Visual Basic's <c>VarType</c> returns and every Automation client agrees on,
+/// copied from <c>wtypes.h</c> ([MS-OAUT] §2.2.7). The tags from 256 on are Polypiler's own, for the
+/// values of JavaScript, Python and Perl that COM has no number for; no Visual Basic code sees them.
 /// </summary>
 public enum IrVariantTag {
 
@@ -38,14 +40,35 @@ public enum IrVariantTag {
   /// <summary>A string (<c>VT_BSTR</c>), payload <c>str</c>.</summary>
   String = 8,
 
+  /// <summary>An object reference or none (<c>VT_DISPATCH</c>), payload of the root object type (<see cref="IrVariants.RootObjectType"/>): a reference of any class.</summary>
+  Object = 9,
+
   /// <summary>A truth value (<c>VT_BOOL</c>), payload <c>bool</c>.</summary>
   Bool = 11,
+
+  /// <summary>A decimal number (<c>VT_DECIMAL</c>), payload the decimal type of the IR (<see cref="IrVariants.DecimalType"/>).</summary>
+  Decimal = 14,
 
   /// <summary>An unsigned 8-bit integer (<c>VT_UI1</c>), payload <c>u8</c>.</summary>
   U8 = 17,
 
   /// <summary>A signed 64-bit integer (<c>VT_I8</c>), payload <c>i64</c>.</summary>
-  I64 = 20
+  I64 = 20,
+
+  /// <summary>JavaScript's second missing value, <c>undefined</c>, which is no <see cref="Null"/>. It has no payload.</summary>
+  Undefined = 256,
+
+  /// <summary>A sequence of dynamic values - a JavaScript array, a Perl array, a Python list - payload <c>variant[]</c>.</summary>
+  Sequence = 257,
+
+  /// <summary>A map of dynamic values by string - a JavaScript object, a Perl hash, a Python dict - payload <c>map&lt;str, variant&gt;</c>, in the order the keys were inserted.</summary>
+  Map = 258,
+
+  /// <summary>A function value, payload <c>fn(variant[]) -&gt; variant</c>: its arguments as a sequence, its result a dynamic value.</summary>
+  Function = 259,
+
+  /// <summary>An integer of any size - a JavaScript <c>BigInt</c>, a Python <c>int</c> beyond 64 bits - payload <c>bigint</c>.</summary>
+  BigInt = 260
 
 }
 
@@ -102,10 +125,42 @@ public sealed record IrVariant(IrVariantTag Tag, object? Value) {
 /// operates on a variant: no operator, no comparison and no conversion. What a language does with
 /// its dynamic values - Visual Basic's promotion of <c>Integer</c> arithmetic to <c>Long</c>, its
 /// <c>Null</c> propagation - is the frontend's code, written over these three nodes, so every backend
-/// that has them computes what the source language computes. A variant is a scalar: a local, a
-/// parameter, a result or a global; no array, field or collection holds one.
+/// that has them computes what the source language computes. A variant is a local, a parameter, a
+/// result, a global or an element of an array, and the values of the tags <see cref="IrVariantTag.Sequence"/>
+/// and <see cref="IrVariantTag.Map"/> hold more of them.
 /// </summary>
 public static class IrVariants {
+
+  /// <summary>
+  /// The root object type of the IR: the class every class derives from, of the library, with no
+  /// members, as .NET's <c>System.Object</c>, Java's <c>Object</c>, JavaScript's <c>Object</c> and
+  /// Python's <c>object</c> are. A variant of the tag <see cref="IrVariantTag.Object"/> holds a reference
+  /// of it: a reference of any class, or none; <see cref="IrCast"/> takes it back to its class.
+  /// </summary>
+  public static IrClassType RootObject { get; } = MakeRootObject();
+
+  /// <summary>The type of a reference of <see cref="RootObject"/>.</summary>
+  public static IrType RootObjectType { get; } = IrType.Object(RootObject);
+
+  /// <summary>
+  /// The decimal type of the IR, the payload of <see cref="IrVariantTag.Decimal"/>: the four 32-bit words
+  /// of .NET's <c>decimal.GetBits</c> - the low, middle and high words of the 96-bit unsigned
+  /// coefficient, then the flags with the scale (0 to 28) in bits 16 to 23 and the sign in bit 31 - as
+  /// a <c>u32[]</c> of four. The value is (-1)^sign × coefficient / 10^scale, as COM's <c>DECIMAL</c>
+  /// (<c>VT_DECIMAL</c>) holds it; its arithmetic is the language's helpers, as every variant operation is.
+  /// </summary>
+  public static IrType DecimalType { get; } = IrType.Array(IrType.U32);
+
+  private static IrClassType MakeRootObject() {
+    var root = new IrClassType("Object") { IsLibrary = true };
+    root.Inherit(null, []);
+    root.Define([]);
+    root.DefineMembers([], [], [], []);
+    return root;
+  }
+
+  /// <summary>The first tag of Polypiler's own, above every COM number a Visual Basic program can observe.</summary>
+  public const int FirstOwnTag = 256;
 
   private static readonly Dictionary<IrVariantTag, IrType> _payloads = new() {
     [IrVariantTag.I16] = IrType.I16,
@@ -117,20 +172,44 @@ public static class IrVariants {
     [IrVariantTag.String] = IrType.String,
     [IrVariantTag.Bool] = IrType.Bool,
     [IrVariantTag.U8] = IrType.U8,
-    [IrVariantTag.I64] = IrType.I64
+    [IrVariantTag.I64] = IrType.I64,
+    [IrVariantTag.Object] = RootObjectType,
+    [IrVariantTag.Decimal] = DecimalType,
+    [IrVariantTag.Sequence] = IrType.Array(IrType.Variant),
+    [IrVariantTag.Map] = IrType.Map(IrType.String, IrType.Variant, MapOrder.Insertion),
+    [IrVariantTag.Function] = IrType.Function(IrType.Variant, IrType.Array(IrType.Variant)),
+    [IrVariantTag.BigInt] = IrType.BigInt
   };
+
+  /// <summary>
+  /// Whether a value of a type is a payload of a tag: one of exactly the tag's payload type, or for
+  /// <see cref="IrVariantTag.Object"/> a reference of any class or interface, which every class derives
+  /// from the root object type for.
+  /// </summary>
+  /// <param name="tag">The tag.</param>
+  /// <param name="type">The type of the value.</param>
+  /// <returns><see langword="true"/> when a variant of the tag may be made of the value.</returns>
+  public static bool IsPayload(IrVariantTag tag, IrType type) {
+    ArgumentNullException.ThrowIfNull(type);
+    return tag == IrVariantTag.Object ? type.IsObject : PayloadType(tag) is { } payload && type == payload;
+  }
+
+  /// <summary>Whether a tag has no payload: <see cref="IrVariantTag.Empty"/>, <see cref="IrVariantTag.Null"/> and <see cref="IrVariantTag.Undefined"/>.</summary>
+  /// <param name="tag">The tag.</param>
+  /// <returns><see langword="true"/> for a tag of a missing value.</returns>
+  public static bool IsMissing(IrVariantTag tag) => tag is IrVariantTag.Empty or IrVariantTag.Null or IrVariantTag.Undefined;
 
   /// <summary>Every tag, in the order of its number.</summary>
   public static IReadOnlyList<IrVariantTag> Tags { get; } = [.. Enum.GetValues<IrVariantTag>().Order()];
 
-  /// <summary>The type of the payload of a tag, or <see langword="null"/> for <see cref="IrVariantTag.Empty"/> and <see cref="IrVariantTag.Null"/>, which have none.</summary>
+  /// <summary>The type of the payload of a tag, or <see langword="null"/> for <see cref="IrVariantTag.Empty"/>, <see cref="IrVariantTag.Null"/> and <see cref="IrVariantTag.Undefined"/>, which have none.</summary>
   /// <param name="tag">The tag.</param>
   /// <returns>The type.</returns>
   public static IrType? PayloadType(IrVariantTag tag) => _payloads.GetValueOrDefault(tag);
 
   /// <summary>The tag a value of a type is boxed with when its type is all that is known, or <see langword="null"/> for a type no tag holds.</summary>
   /// <param name="type">The type.</param>
-  /// <returns>The tag; <see cref="IrVariantTag.I64"/> for <c>i64</c>, never <see cref="IrVariantTag.Currency"/>, and <see cref="IrVariantTag.F64"/>, never <see cref="IrVariantTag.Date"/>.</returns>
+  /// <returns>The tag; <see cref="IrVariantTag.I64"/> for <c>i64</c>, never <see cref="IrVariantTag.Currency"/>, <see cref="IrVariantTag.F64"/>, never <see cref="IrVariantTag.Date"/>, <see cref="IrVariantTag.Object"/> for a reference of any class, and none for a <c>u32[]</c>, which is a decimal only where the tag says so.</returns>
   public static IrVariantTag? TagOf(IrType type) {
     ArgumentNullException.ThrowIfNull(type);
     return type.IsEnum ? null : type.Kind switch {
@@ -142,6 +221,11 @@ public static class IrVariants {
       IrTypeKind.Bool => IrVariantTag.Bool,
       IrTypeKind.U8 => IrVariantTag.U8,
       IrTypeKind.I64 => IrVariantTag.I64,
+      IrTypeKind.BigInt => IrVariantTag.BigInt,
+      IrTypeKind.Object => IrVariantTag.Object,
+      _ when type == _payloads[IrVariantTag.Sequence] => IrVariantTag.Sequence,
+      _ when type == _payloads[IrVariantTag.Map] => IrVariantTag.Map,
+      _ when type == _payloads[IrVariantTag.Function] => IrVariantTag.Function,
       _ => null
     };
   }
