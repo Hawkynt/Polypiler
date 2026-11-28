@@ -408,15 +408,69 @@ public sealed class ParserEmitter {
     text.Append(CultureInfo.InvariantCulture, $"    {method.Type}? _res;\n");
     text.Append("    var _mark = this.Mark;\n");
     var jumps = false;
-    foreach (var alt in method.Rhs.Alts)
+    foreach (var alt in method.Rhs.Alts) {
+      if (this.EmitTotalAlt(text, alt, method) is { } throws) {
+        // The alternative cannot fail: nothing after it is tried, and the rule does not fail.
+        if (throws && !jumps) {
+          text.Append("  }\n");
+          return;
+        }
+
+        text.Append(jumps ? "  done:\n" : "");
+        this.EmitEnd(text, memo, id, cleanup);
+        return;
+      }
+
       jumps |= this.EmitAlt(text, alt, method, cleanup);
+    }
 
     text.Append(jumps ? "    _res = null;\n  done:\n" : "    _res = null;\n");
+    this.EmitEnd(text, memo, id, cleanup);
+  }
+
+  private void EmitEnd(StringBuilder text, bool memo, int id, string cleanup) {
     if (memo)
       text.Append(CultureInfo.InvariantCulture, $"    this.InsertMemo({id}, _mark, _res);\n");
 
     text.Append(Indent(cleanup, 4));
     text.Append("    this.LeaveRule();\n    return _res;\n  }\n");
+  }
+
+  private const string ConditionSeparator = "\n        && ";
+
+  private static readonly Regex _total = new(@"^(?<call>.+) is var (?<name>\w+)$", RegexOptions.Singleline | RegexOptions.CultureInvariant);
+
+  /// <summary>
+  /// Emits an alternative none of whose items can fail - forced items, loops of none or more,
+  /// optional items with names - as statements, without the test that would never be false;
+  /// <see langword="null"/> where it can fail, and then nothing is emitted. Otherwise whether it throws.
+  /// </summary>
+  private bool? EmitTotalAlt(StringBuilder text, Alt alt, Method method) {
+    if (alt.IsInvalid || alt.Guards.Count > 0 || alt.Items.Count == 0)
+      return null;
+
+    var (condition, value, _) = this.Alternative(alt, method);
+    var parts = condition.Split(ConditionSeparator);
+    var matches = parts.Select(part => _total.Match(part)).ToList();
+    if (matches.Any(match => !match.Success))
+      return null;
+
+    text.Append(CultureInfo.InvariantCulture, $"    {{ // {alt.ToString().Replace('\n', ' ')}\n");
+    foreach (var match in matches) {
+      var (name, call) = (match.Groups["name"].Value, match.Groups["call"].Value);
+      if (name == "_")
+        text.Append(CultureInfo.InvariantCulture, $"      _ = {call};\n");
+      else
+        text.Append(CultureInfo.InvariantCulture, $"      var {name} = {call};\n");
+    }
+
+    var throws = value.StartsWith("throw ", StringComparison.Ordinal);
+    if (throws)
+      text.Append(CultureInfo.InvariantCulture, $"      {value};\n    }}\n\n");
+    else
+      text.Append(CultureInfo.InvariantCulture, $"      _res = {value};\n    }}\n\n");
+
+    return throws;
   }
 
   private static string Indent(string lines, int spaces) => lines.Length == 0 ? "" : string.Concat(lines.Split('\n').Where(line => line.Length > 0).Select(line => new string(' ', spaces) + line + "\n"));
@@ -465,14 +519,24 @@ public sealed class ParserEmitter {
     var element = method.Type[5..^1];
     text.Append(CultureInfo.InvariantCulture, $"  private {method.Type}? {method.Name}() {{\n");
     text.Append("    this.EnterRule();\n    var _mark = this.Mark;\n");
-    text.Append(CultureInfo.InvariantCulture, $"    var _children = new List<{element}>();\n");
+    // A loop of one or more makes its list with its first item: where nothing matches, it fails without allocating.
+    var lazy = method.Kind == ArtificialKind.Loop1;
+    if (lazy)
+      text.Append(CultureInfo.InvariantCulture, $"    List<{element}>? _children = null;\n");
+    else
+      text.Append(CultureInfo.InvariantCulture, $"    var _children = new List<{element}>();\n");
+
     var (condition, value, _) = this.Alternative(alt, method);
     text.Append(CultureInfo.InvariantCulture, $"    while ({condition}) {{\n");
 
-    text.Append(CultureInfo.InvariantCulture, $"      _children.Add({value}!);\n");
+    if (lazy)
+      text.Append(CultureInfo.InvariantCulture, $"      (_children ??= new List<{element}>()).Add({value}!);\n");
+    else
+      text.Append(CultureInfo.InvariantCulture, $"      _children.Add({value}!);\n");
+
     text.Append("      if (this.Mark == _mark)\n        break;\n\n      _mark = this.Mark;\n    }\n\n    this.Mark = _mark;\n");
     if (method.Kind == ArtificialKind.Loop1)
-      text.Append("    if (_children.Count == 0) {\n      this.LeaveRule();\n      return null;\n    }\n\n");
+      text.Append("    if (_children is null) {\n      this.LeaveRule();\n      return null;\n    }\n\n");
 
     text.Append("    this.LeaveRule();\n    return _children;\n  }\n");
   }
@@ -529,7 +593,7 @@ public sealed class ParserEmitter {
         value = $"({target}?)(object){value}";
     }
 
-    return (string.Join("\n        && ", parts), value, post);
+    return (string.Join(ConditionSeparator, parts), value, post);
   }
 
   private string Condition(NamedItem named, string? bind) {
@@ -546,6 +610,10 @@ public sealed class ParserEmitter {
           return $"Optional({this.Call(opt.Node)})";
 
         return named.Type is null ? $"{this.Call(opt.Node)} is var {bind}" : $"({named.Type}?)({this.Call(opt.Node)}) is var {bind}";
+      case Forced or Repeat { Minimum: 0 } when named.Type is null:
+        // Never null - a forced item throws where it is missing, a loop of none or more gives a list -
+        // so the item is no condition: a test of null would be a branch that is never taken.
+        return item is Forced ? $"{this.Call(item)} is var {bind ?? "_"}" : $"{this.Call(item)}! is var {bind ?? "_"}";
       default:
         var call = this.Call(item);
         if (bind is null)

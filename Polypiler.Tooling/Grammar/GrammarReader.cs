@@ -453,6 +453,17 @@ public sealed class GrammarReader {
         if (name.Text.StartsWith('_'))
           throw this.Error($"variable names cannot start with underscore: '{name.Text}'", name.Line);
 
+        // A forced item may be named (ADR 1000): its value is never null, as a rule whose expectation fails raises.
+        if (this.IsOp("&")) {
+          var first = this.Take();
+          if (this.IsOp("&") && this._token.Offset == first.EndOffset) {
+            this.Take();
+            return new(name.Text, new Forced(this.Atom()), type);
+          }
+
+          throw this.Error("a lookahead cannot be named", first.Line);
+        }
+
         return new(name.Text, this.Item(), type);
       }
 

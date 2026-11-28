@@ -77,7 +77,7 @@ public sealed class GeneratedParserTests {
 
       """,
     ["Forced"] = """
-      start: 'f' &&':' NAME $ { "f" } | 'g' &&('a' | 'b') $ { "g" }
+      start: 'f' &&':' NAME $ { "f" } | 'g' &&('a' | 'b') $ { "g" } | 'h' x=&&(NAME) y=&&':' $ { x.Text + y.Text } | 'p' a=NAME+ $ { a.Count.ToString() } | 'p' $ { "none" }
 
       """,
     ["Invalid"] = """
@@ -231,6 +231,11 @@ public sealed class GeneratedParserTests {
   [TestCase("f x", "error: expected ':' @2")]
   [TestCase("g b", "g")]
   [TestCase("g c", "error: expected ('a' | 'b') @2")]
+  [TestCase("h x :", "x:")]
+  [TestCase("h :", "error: expected (NAME) @2")]
+  [TestCase("h x", "error: expected ':' @3")]
+  [TestCase("p a b", "2")]
+  [TestCase("p", "none")]
   public void ForcedItems_AreErrorsAtOnce(string text, string expected) => Assert.That(Run("Forced", text), Is.EqualTo(expected));
 
   /// <summary>#1609: the invalid rules give their message in the second pass, which a valid source never runs.</summary>
