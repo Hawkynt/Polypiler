@@ -49,6 +49,7 @@ public sealed class ParserEmitter {
   private readonly Dictionary<string, Method> _artificialByName = new(StringComparer.Ordinal);
   private readonly List<Method> _methods = [];
   private readonly Dictionary<string, int> _ruleIds = new(StringComparer.Ordinal);
+  private readonly HashSet<string> _empty = new(StringComparer.Ordinal);
   private readonly HashSet<string> _keywords = new(StringComparer.Ordinal);
   private readonly HashSet<string> _softKeywords = new(StringComparer.Ordinal);
   private readonly string _tokenType;
@@ -99,7 +100,34 @@ public sealed class ParserEmitter {
     var id = 0;
     foreach (var rule in grammar.Rules)
       this._ruleIds[rule.Name] = id++;
+
+    // The rules that may match without consuming a token, to a fixed point.
+    for (var changed = true; changed;) {
+      changed = false;
+      foreach (var rule in grammar.Rules)
+        if (!this._empty.Contains(rule.Name) && this.MayBeEmpty(rule.Rhs) && this._empty.Add(rule.Name))
+          changed = true;
+    }
   }
+
+  /// <summary>
+  /// Whether an item may match without consuming a token: a lookahead, a predicate, a cut, an optional item
+  /// and a loop of none or more do; a token or a literal does not, but a token declared <c>NAME ~ Method Type</c>.
+  /// </summary>
+  private bool MayBeEmpty(GrammarItem item) => item switch {
+    NamedItem named => this.MayBeEmpty(named.Item),
+    NameLeaf leaf when this._grammar.Rules.Contains(leaf.Value) => this._empty.Contains(leaf.Value),
+    NameLeaf leaf => this._tokens.TryGetValue(leaf.Value, out var token) && !token.Consumes,
+    StringLeaf => false,
+    Group group => this.MayBeEmpty(group.Rhs),
+    Rhs rhs => rhs.Alts.Any(this.MayBeEmpty),
+    Alt alt => alt.Items.All(this.MayBeEmpty),
+    Repeat { Minimum: > 0 } repeat => this.MayBeEmpty(repeat.Node),
+    Gather gather => this.MayBeEmpty(gather.Node),
+    Forced forced => this.MayBeEmpty(forced.Node),
+    Hook hook => this.MayBeEmpty(hook.Node),
+    _ => true
+  };
 
   /// <summary>Generates the C# of a grammar that <see cref="GrammarChecker.Check"/> found valid.</summary>
   /// <param name="grammar">The checked grammar.</param>
@@ -442,7 +470,7 @@ public sealed class ParserEmitter {
 
   /// <summary>
   /// Emits an alternative none of whose items can fail - forced items, loops of none or more,
-  /// optional items with names - as statements, without the test that would never be false;
+  /// optional items - as statements, without the test that would never be false;
   /// <see langword="null"/> where it can fail, and then nothing is emitted. Otherwise whether it throws.
   /// </summary>
   private bool? EmitTotalAlt(StringBuilder text, Alt alt, Method method) {
@@ -534,7 +562,11 @@ public sealed class ParserEmitter {
     else
       text.Append(CultureInfo.InvariantCulture, $"      _children.Add({value}!);\n");
 
-    text.Append("      if (this.Mark == _mark)\n        break;\n\n      _mark = this.Mark;\n    }\n\n    this.Mark = _mark;\n");
+    // A loop stops where an element matched nothing, which one that always consumes a token never does.
+    if (this.MayBeEmpty(alt))
+      text.Append("      if (this.Mark == _mark)\n        break;\n\n");
+
+    text.Append("      _mark = this.Mark;\n    }\n\n    this.Mark = _mark;\n");
     if (method.Kind == ArtificialKind.Loop1)
       text.Append("    if (_children is null) {\n      this.LeaveRule();\n      return null;\n    }\n\n");
 
@@ -606,8 +638,10 @@ public sealed class ParserEmitter {
       case Cut:
         return "(_cut = true)";
       case Opt opt:
+        // An optional item matches whether or not its item does: it is no condition, as a test that is
+        // never false would be a branch no input takes.
         if (bind is null)
-          return $"Optional({this.Call(opt.Node)})";
+          return $"{this.Call(opt.Node)} is var _";
 
         return named.Type is null ? $"{this.Call(opt.Node)} is var {bind}" : $"({named.Type}?)({this.Call(opt.Node)}) is var {bind}";
       case Forced or Repeat { Minimum: 0 } when named.Type is null:

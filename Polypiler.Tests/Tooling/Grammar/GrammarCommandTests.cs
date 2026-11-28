@@ -63,6 +63,28 @@ public sealed class GrammarCommandTests {
     Assert.That(text, Does.Contain("// grammar sha256: ").And.Contain("namespace N;").And.Contain("public object ParseStart() => this.Run(this.start_rule, false);"));
   }
 
+  /// <summary>An optional item is no condition of its alternative, which it never fails: an alternative of optional and forced items alone is statements.</summary>
+  [Test]
+  public void Generate_TakesAnOptionalItemWithoutATest() {
+    this.Write("a.pgram", Header + "start: NAME? &&':' { \"x\" }\n");
+    var (exit, _, _) = this.Run("generate", "a.pgram");
+    var text = File.ReadAllText(Path.Combine(this._folder.Path, "P.g.cs"));
+    Assert.That(exit, Is.Zero);
+    Assert.That(text, Does.Contain("      _ = this.Expect(Kind.Name);\n").And.Not.Contain("Optional("));
+  }
+
+  /// <summary>A loop tests for progress only where its element may match without consuming: a lookahead, or a token declared with <c>~</c>.</summary>
+  [TestCase("start: a* $\na: NAME | '(' a* ')'\n", false)]
+  [TestCase("start: a* $\na: &NAME NAME?\n", true)]
+  [TestCase("@tokens \"\"\"\nNAME Name\nENDMARKER End\nHERE ~ Here Tok\n\"\"\"\nstart: b* $\nb: HERE\n", true)]
+  [TestCase("@tokens \"\"\"\nNAME Name\nENDMARKER End\nANY - Any Tok\n\"\"\"\nstart: b* $\nb: ANY\n", false)]
+  public void Generate_TestsALoopForProgressWhereItMayMatchEmpty(string rules, bool tested) {
+    this.Write("a.pgram", Header + rules);
+    var (exit, _, error) = this.Run("generate", "a.pgram");
+    Assert.That((exit, error), Is.EqualTo((0, "")));
+    Assert.That(File.ReadAllText(Path.Combine(this._folder.Path, "P.g.cs")).Contains("if (this.Mark == _mark)", System.StringComparison.Ordinal), Is.EqualTo(tested));
+  }
+
   /// <summary>Test design 4: a single-rule grammar with the leading bar; options override the metas.</summary>
   [Test]
   public void Generate_TakesTheOptions() {
@@ -137,7 +159,7 @@ public sealed class GrammarCommandTests {
   [TestCase("@class C\n@token_type T\n@token_kind K\n@axis version\n@guards generate\nstart: 'a'\n", "the grammar's guards are evaluated at generation (@guards generate): give a profile")]
   [TestCase("@token_type T\n@token_kind K\nstart: 'a'\n", "the grammar names no class: @class or --class")]
   [TestCase("@token_type T\n@token_kind K\n@class C\nstart: 'a'\n", "the grammar names no namespace: @namespace or --namespace")]
-  [TestCase("@tokens 'A'\nstart: 'a'\n", "@tokens: 'A' is not 'NAME Kind', 'NAME - Method Type' or 'NAME Kind Method Type'")]
+  [TestCase("@tokens 'A'\nstart: 'a'\n", "@tokens: 'A' is not 'NAME Kind', 'NAME - Method Type', 'NAME ~ Method Type' or 'NAME Kind Method Type'")]
   [TestCase("@token_type T\n@token_kind K\n@class C\n@namespace N\n@profile_output 'C version'\nstart: 'a'\n", "a.pgram: @profile_output 'C version': 'version' is not axis=value")]
   [TestCase("@class C\n@namespace N\n@token_type T\n@token_kind K\nstart: NAME\n", "token 'NAME' at line 5 is not in the @tokens table")]
   [TestCase("@class C\n@namespace N\n@token_type T\n@token_kind K\nstart: (&'a') 'a'\n", "'&'a'' has no value")]

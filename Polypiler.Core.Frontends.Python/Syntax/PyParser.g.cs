@@ -109,7 +109,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
 
     { // ';'.simple_stmt+ ';'? NEWLINE
       if (this._gather_3() is List<PyNode> a
-        && Optional(this.ExpectOperator(";"))
+        && this.ExpectOperator(";") is var _
         && this.Expect(PyTokenKind.Newline) is not null) {
         _res = a;
         goto done;
@@ -922,7 +922,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     { // '(' import_from_as_names ','? ')'
       if (this.ExpectOperator("(") is not null
         && this.import_from_as_names_rule() is { } a
-        && Optional(this.ExpectOperator(","))
+        && this.ExpectOperator(",") is var _
         && this.ExpectOperator(")") is not null) {
         _res = a;
         goto done;
@@ -1993,7 +1993,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
       if (this.ExpectKeyword("with") is not null
         && this.ExpectOperator("(") is not null
         && this._gather_34() is List<PyNode> a
-        && Optional(this.ExpectOperator(","))
+        && this.ExpectOperator(",") is var _
         && this.ExpectOperator(")") is not null
         && this.ExpectOperator(":") is not null
         && this.block_rule() is { } b) {
@@ -2021,7 +2021,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
         && this.ExpectKeyword("with") is not null
         && this.ExpectOperator("(") is not null
         && this._gather_34() is List<PyNode> a
-        && Optional(this.ExpectOperator(","))
+        && this.ExpectOperator(",") is var _
         && this.ExpectOperator(")") is not null
         && this.ExpectOperator(":") is not null
         && this.block_rule() is { } b) {
@@ -3107,7 +3107,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     var _mark = this.Mark;
     { // ','.maybe_star_pattern+ ','?
       if (this._gather_45() is { } patterns
-        && Optional(this.ExpectOperator(","))) {
+        && this.ExpectOperator(",") is var _) {
         _res = patterns;
         goto done;
       }
@@ -3205,7 +3205,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     { // '{' double_star_pattern ','? '}'
       if (this.ExpectOperator("{") is not null
         && this.double_star_pattern_rule() is { } rest
-        && Optional(this.ExpectOperator(","))
+        && this.ExpectOperator(",") is var _
         && this.ExpectOperator("}") is not null) {
         _res = PyAst.Make("MatchMapping", this.Extra(_mark), new List<PyNode?>(), new List<PyNode?>(), Id(rest));
         goto done;
@@ -3219,7 +3219,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
         && this.items_pattern_rule() is { } items
         && this.ExpectOperator(",") is not null
         && this.double_star_pattern_rule() is { } rest
-        && Optional(this.ExpectOperator(","))
+        && this.ExpectOperator(",") is var _
         && this.ExpectOperator("}") is not null) {
         _res = PyAst.Make("MatchMapping", this.Extra(_mark), PatternKeys(items), Patterns(items), Id(rest));
         goto done;
@@ -3231,7 +3231,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     { // '{' items_pattern ','? '}'
       if (this.ExpectOperator("{") is not null
         && this.items_pattern_rule() is { } items
-        && Optional(this.ExpectOperator(","))
+        && this.ExpectOperator(",") is var _
         && this.ExpectOperator("}") is not null) {
         _res = PyAst.Make("MatchMapping", this.Extra(_mark), PatternKeys(items), Patterns(items), null);
         goto done;
@@ -3329,7 +3329,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
       if (this.name_or_attr_rule() is { } cls
         && this.ExpectOperator("(") is not null
         && this.positional_patterns_rule() is { } patterns
-        && Optional(this.ExpectOperator(","))
+        && this.ExpectOperator(",") is var _
         && this.ExpectOperator(")") is not null) {
         _res = ClassPattern(this.Extra(_mark), cls, patterns, null);
         goto done;
@@ -3342,7 +3342,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
       if (this.name_or_attr_rule() is { } cls
         && this.ExpectOperator("(") is not null
         && this.keyword_patterns_rule() is { } keywords
-        && Optional(this.ExpectOperator(","))
+        && this.ExpectOperator(",") is var _
         && this.ExpectOperator(")") is not null) {
         _res = ClassPattern(this.Extra(_mark), cls, null, keywords);
         goto done;
@@ -3357,7 +3357,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
         && this.positional_patterns_rule() is { } patterns
         && this.ExpectOperator(",") is not null
         && this.keyword_patterns_rule() is { } keywords
-        && Optional(this.ExpectOperator(","))
+        && this.ExpectOperator(",") is var _
         && this.ExpectOperator(")") is not null) {
         _res = ClassPattern(this.Extra(_mark), cls, patterns, keywords);
         goto done;
@@ -3493,7 +3493,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     var _mark = this.Mark;
     { // ','.type_param+ ','?
       if (this._gather_54() is List<PyNode> a
-        && Optional(this.ExpectOperator(","))) {
+        && this.ExpectOperator(",") is var _) {
         _res = a;
         goto done;
       }
@@ -3631,7 +3631,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     { // expression ((',' expression))+ ','?
       if (this.expression_rule() is { } a
         && this._loop1_55() is { } b
-        && Optional(this.ExpectOperator(","))) {
+        && this.ExpectOperator(",") is var _) {
         _res = PyAst.Make("Tuple", this.Extra(_mark), Insert(a, b), Op("Load"));
         goto done;
       }
@@ -3770,7 +3770,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     { // star_expression ((',' star_expression))+ ','?
       if (this.star_expression_rule() is { } a
         && this._loop1_56() is { } b
-        && Optional(this.ExpectOperator(","))) {
+        && this.ExpectOperator(",") is var _) {
         _res = PyAst.Make("Tuple", this.Extra(_mark), Insert(a, b), Op("Load"));
         goto done;
       }
@@ -3846,7 +3846,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     var _mark = this.Mark;
     { // ','.star_named_expression+ ','?
       if (this._gather_58() is List<PyNode> a
-        && Optional(this.ExpectOperator(","))) {
+        && this.ExpectOperator(",") is var _) {
         _res = a;
         goto done;
       }
@@ -5049,7 +5049,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
 
     { // ','.(slice | starred_expression)+ ','?
       if (this._gather_64() is List<PyNode> a
-        && Optional(this.ExpectOperator(","))) {
+        && this.ExpectOperator(",") is var _) {
         _res = PyAst.Make("Tuple", this.Extra(_mark), Seq(a), Op("Load"));
         goto done;
       }
@@ -6086,7 +6086,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     var _mark = this.Mark;
     { // ','.double_starred_kvpair+ ','?
       if (this._gather_84() is { } a
-        && Optional(this.ExpectOperator(","))) {
+        && this.ExpectOperator(",") is var _) {
         _res = a;
         goto done;
       }
@@ -6350,7 +6350,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     var _mark = this.Mark;
     { // args ','? &')'
       if (this.args_rule() is { } a
-        && Optional(this.ExpectOperator(","))
+        && this.ExpectOperator(",") is var _
         && this.EndLookahead(this.BeginLookahead(), this.ExpectOperator(")") is not null)) {
         _res = a;
         goto done;
@@ -6559,7 +6559,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     { // star_target ((',' star_target))* ','?
       if (this.star_target_rule() is { } a
         && this._loop0_95()! is var b
-        && Optional(this.ExpectOperator(","))) {
+        && this.ExpectOperator(",") is var _) {
         _res = PyAst.Make("Tuple", this.Extra(_mark), Insert(a, b), Op("Store"));
         goto done;
       }
@@ -6580,7 +6580,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     var _mark = this.Mark;
     { // ','.star_target+ ','?
       if (this._gather_97() is List<PyNode> a
-        && Optional(this.ExpectOperator(","))) {
+        && this.ExpectOperator(",") is var _) {
         _res = a;
         goto done;
       }
@@ -6602,7 +6602,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     { // star_target ((',' star_target))+ ','?
       if (this.star_target_rule() is { } a
         && this._loop1_98() is { } b
-        && Optional(this.ExpectOperator(","))) {
+        && this.ExpectOperator(",") is var _) {
         _res = [a, .. b];
         goto done;
       }
@@ -6982,7 +6982,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     var _mark = this.Mark;
     { // ','.del_target+ ','?
       if (this._gather_101() is List<PyNode> a
-        && Optional(this.ExpectOperator(","))) {
+        && this.ExpectOperator(",") is var _) {
         _res = a;
         goto done;
       }
@@ -7119,7 +7119,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
       if (this.expression_rule() is { } a
         && this.for_if_clauses_rule() is { } b
         && this.ExpectOperator(",") is not null
-        && Optional(this._tmp_105())) {
+        && this._tmp_105() is var _) {
         throw this.ErrorAt(a, LastComprehensionItem(b[^1]), "Generator expression must be parenthesized");
       }
 
@@ -7138,7 +7138,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     }
 
     { // [(args ',')] NAME '=' &(',' | ')')
-      if (Optional(this._tmp_106())
+      if (this._tmp_106() is var _
         && this.NameToken() is { } a
         && this.ExpectOperator("=") is { } b
         && this.EndLookahead(this.BeginLookahead(), this._tmp_107() is not null)) {
@@ -7403,7 +7403,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
 
     { // 'lambda' lambda_params? ':' &FSTRING_MIDDLE
       if (this.ExpectKeyword("lambda") is { } a
-        && Optional(this.lambda_params_rule())
+        && this.lambda_params_rule() is var _
         && this.ExpectOperator(":") is { } b
         && this.EndLookahead(this.BeginLookahead(), this.Expect(PyTokenKind.FStringMiddle) is not null)) {
         throw this.ErrorAt(a, b, "f-string: lambda expressions are not allowed without parentheses");
@@ -7414,7 +7414,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
 
     { // 'lambda' lambda_params? ':' &TSTRING_MIDDLE
       if (this.ExpectKeyword("lambda") is { } a
-        && Optional(this.lambda_params_rule())
+        && this.lambda_params_rule() is var _
         && this.ExpectOperator(":") is { } b
         && this.EndLookahead(this.BeginLookahead(), this.Expect(PyTokenKind.TStringMiddle) is not null)) {
         throw this.ErrorAt(a, b, "t-string: lambda expressions are not allowed without parentheses");
@@ -7722,7 +7722,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     }
 
     { // slash_no_default? param_no_default* invalid_parameters_helper param_no_default
-      if (Optional(this.slash_no_default_rule())
+      if (this.slash_no_default_rule() is var _
         && this._loop0_27()! is var _
         && this.invalid_parameters_helper_rule() is not null
         && this.param_no_default_rule() is { } a) {
@@ -7736,7 +7736,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
       if (this._loop0_27()! is var _
         && this.ExpectOperator("(") is { } a
         && this._loop1_29() is not null
-        && Optional(this.ExpectOperator(","))
+        && this.ExpectOperator(",") is var _
         && this.ExpectOperator(")") is { } b) {
         throw this.ErrorAt(a, b, "Function parameters cannot be parenthesized");
       }
@@ -7745,7 +7745,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     }
 
     { // [(slash_no_default | slash_with_default)] param_maybe_default* '*' (',' | param_no_default) param_maybe_default* '/'
-      if (Optional(this._tmp_120())
+      if (this._tmp_120() is var _
         && this._loop0_31()! is var _
         && this.ExpectOperator("*") is not null
         && this._tmp_121() is not null
@@ -7928,7 +7928,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     }
 
     { // lambda_slash_no_default? lambda_param_no_default* invalid_lambda_parameters_helper lambda_param_no_default
-      if (Optional(this.lambda_slash_no_default_rule())
+      if (this.lambda_slash_no_default_rule() is var _
         && this._loop0_70()! is var _
         && this.invalid_lambda_parameters_helper_rule() is not null
         && this.lambda_param_no_default_rule() is { } a) {
@@ -7942,7 +7942,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
       if (this._loop0_70()! is var _
         && this.ExpectOperator("(") is { } a
         && this._gather_128() is not null
-        && Optional(this.ExpectOperator(","))
+        && this.ExpectOperator(",") is var _
         && this.ExpectOperator(")") is { } b) {
         throw this.ErrorAt(a, b, "Lambda expression parameters cannot be parenthesized");
       }
@@ -7951,7 +7951,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     }
 
     { // [(lambda_slash_no_default | lambda_slash_with_default)] lambda_param_maybe_default* '*' (',' | lambda_param_no_default) lambda_param_maybe_default* '/'
-      if (Optional(this._tmp_126())
+      if (this._tmp_126() is var _
         && this._loop0_74()! is var _
         && this.ExpectOperator("*") is not null
         && this._tmp_129() is not null
@@ -8119,7 +8119,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     object? _res;
     var _mark = this.Mark;
     { // 'async'? 'for' (bitwise_or ((',' bitwise_or))* ','?) !'in'
-      if (Optional(this.ExpectKeyword("async"))
+      if (this.ExpectKeyword("async") is var _
         && this.ExpectKeyword("for") is not null
         && this._tmp_132() is not null
         && !this.EndLookahead(this.BeginLookahead(), this.ExpectKeyword("in") is not null)) {
@@ -8140,7 +8140,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     object? _res;
     var _mark = this.Mark;
     { // 'async'? 'for' star_expressions
-      if (Optional(this.ExpectKeyword("async"))
+      if (this.ExpectKeyword("async") is var _
         && this.ExpectKeyword("for") is not null
         && this.star_expressions_rule() is { } a) {
         _res = this.RaiseInvalidTarget<object>(PyAst.Targets.For, a);
@@ -8293,7 +8293,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     object? _res;
     var _mark = this.Mark;
     { // 'async'? 'with' ','.(expression ['as' star_target])+ NEWLINE
-      if (Optional(this.ExpectKeyword("async"))
+      if (this.ExpectKeyword("async") is var _
         && this.ExpectKeyword("with") is not null
         && this._gather_137() is not null
         && this.Expect(PyTokenKind.Newline) is not null) {
@@ -8304,11 +8304,11 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     }
 
     { // 'async'? 'with' '(' ','.(expressions ['as' star_target])+ ','? ')' NEWLINE
-      if (Optional(this.ExpectKeyword("async"))
+      if (this.ExpectKeyword("async") is var _
         && this.ExpectKeyword("with") is not null
         && this.ExpectOperator("(") is not null
         && this._gather_139() is not null
-        && Optional(this.ExpectOperator(","))
+        && this.ExpectOperator(",") is var _
         && this.ExpectOperator(")") is not null
         && this.Expect(PyTokenKind.Newline) is not null) {
         throw this.Error("expected ':'");
@@ -8328,7 +8328,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     object? _res;
     var _mark = this.Mark;
     { // 'async'? 'with' ','.(expression ['as' star_target])+ ':' NEWLINE !INDENT
-      if (Optional(this.ExpectKeyword("async"))
+      if (this.ExpectKeyword("async") is var _
         && this.ExpectKeyword("with") is { } a
         && this._gather_137() is not null
         && this.ExpectOperator(":") is not null
@@ -8341,11 +8341,11 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     }
 
     { // 'async'? 'with' '(' ','.(expressions ['as' star_target])+ ','? ')' ':' NEWLINE !INDENT
-      if (Optional(this.ExpectKeyword("async"))
+      if (this.ExpectKeyword("async") is var _
         && this.ExpectKeyword("with") is { } a
         && this.ExpectOperator("(") is not null
         && this._gather_139() is not null
-        && Optional(this.ExpectOperator(","))
+        && this.ExpectOperator(",") is var _
         && this.ExpectOperator(")") is not null
         && this.ExpectOperator(":") is not null
         && this.Expect(PyTokenKind.Newline) is not null
@@ -8396,7 +8396,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
         && this.ExpectKeyword("except") is { } a
         && this.ExpectOperator("*") is { } b
         && this.expression_rule() is not null
-        && Optional(this._tmp_142())
+        && this._tmp_142() is var _
         && this.ExpectOperator(":") is not null) {
         throw this.ErrorAt(a, b, "cannot have both 'except' and 'except*' on the same 'try'");
       }
@@ -8410,7 +8410,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
         && this._loop0_141()! is var _
         && this._loop1_37() is not null
         && this.ExpectKeyword("except") is { } a
-        && Optional(this._tmp_143())
+        && this._tmp_143() is var _
         && this.ExpectOperator(":") is not null) {
         throw this.ErrorAt(a, a, "cannot have both 'except' and 'except*' on the same 'try'");
       }
@@ -8445,7 +8445,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     { // 'except' expression ['as' NAME] NEWLINE
       if (this.ExpectKeyword("except") is { } a
         && this.expression_rule() is not null
-        && Optional(this._tmp_142())
+        && this._tmp_142() is var _
         && this.Expect(PyTokenKind.Newline) is not null) {
         throw this.Error("expected ':'");
       }
@@ -8504,7 +8504,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
       if (this.ExpectKeyword("except") is { } a
         && this.ExpectOperator("*") is not null
         && this.expression_rule() is not null
-        && Optional(this._tmp_142())
+        && this._tmp_142() is var _
         && this.Expect(PyTokenKind.Newline) is not null) {
         throw this.Error("expected ':'");
       }
@@ -8570,7 +8570,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     { // 'except' expression ['as' NAME] ':' NEWLINE !INDENT
       if (this.ExpectKeyword("except") is { } a
         && this.expression_rule() is not null
-        && Optional(this._tmp_142())
+        && this._tmp_142() is var _
         && this.ExpectOperator(":") is not null
         && this.Expect(PyTokenKind.Newline) is not null
         && !this.EndLookahead(this.BeginLookahead(), this.Expect(PyTokenKind.Indent) is not null)) {
@@ -8605,7 +8605,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
       if (this.ExpectKeyword("except") is { } a
         && this.ExpectOperator("*") is not null
         && this.expression_rule() is not null
-        && Optional(this._tmp_142())
+        && this._tmp_142() is var _
         && this.ExpectOperator(":") is not null
         && this.Expect(PyTokenKind.Newline) is not null
         && !this.EndLookahead(this.BeginLookahead(), this.Expect(PyTokenKind.Indent) is not null)) {
@@ -8660,7 +8660,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     { // "case" patterns guard? NEWLINE
       if (this.SoftKeyword("case") is not null
         && this.patterns_rule() is not null
-        && Optional(this.guard_rule())
+        && this.guard_rule() is var _
         && this.Expect(PyTokenKind.Newline) is not null) {
         throw this.Error("expected ':'");
       }
@@ -8671,7 +8671,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     { // "case" patterns guard? ':' NEWLINE !INDENT
       if (this.SoftKeyword("case") is { } a
         && this.patterns_rule() is not null
-        && Optional(this.guard_rule())
+        && this.guard_rule() is var _
         && this.ExpectOperator(":") is not null
         && this.Expect(PyTokenKind.Newline) is not null
         && !this.EndLookahead(this.BeginLookahead(), this.Expect(PyTokenKind.Indent) is not null)) {
@@ -8742,7 +8742,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     List<PyNode>? _res;
     var _mark = this.Mark;
     { // [positional_patterns ','] keyword_patterns ',' positional_patterns
-      if (Optional(this._tmp_145())
+      if (this._tmp_145() is var _
         && this.keyword_patterns_rule() is not null
         && this.ExpectOperator(",") is not null
         && this.positional_patterns_rule() is { } a) {
@@ -8893,7 +8893,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     object? _res;
     var _mark = this.Mark;
     { // 'async'? 'for' star_targets 'in' star_expressions NEWLINE
-      if (Optional(this.ExpectKeyword("async"))
+      if (this.ExpectKeyword("async") is var _
         && this.ExpectKeyword("for") is not null
         && this.star_targets_rule() is not null
         && this.ExpectKeyword("in") is not null
@@ -8906,7 +8906,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     }
 
     { // 'async'? 'for' star_targets 'in' star_expressions ':' NEWLINE !INDENT
-      if (Optional(this.ExpectKeyword("async"))
+      if (this.ExpectKeyword("async") is var _
         && this.ExpectKeyword("for") is { } a
         && this.star_targets_rule() is not null
         && this.ExpectKeyword("in") is not null
@@ -8931,14 +8931,14 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     object? _res;
     var _mark = this.Mark;
     { // 'async'? 'def' NAME type_params? '(' params? ')' ['->' expression] ':' NEWLINE !INDENT
-      if (Optional(this.ExpectKeyword("async"))
+      if (this.ExpectKeyword("async") is var _
         && this.ExpectKeyword("def") is { } a
         && this.NameToken() is not null
-        && Optional(this.type_params_rule())
+        && this.type_params_rule() is var _
         && this.ExpectOperator("(") is not null
-        && Optional(this.params_rule())
+        && this.params_rule() is var _
         && this.ExpectOperator(")") is not null
-        && Optional(this._tmp_146())
+        && this._tmp_146() is var _
         && this.ExpectOperator(":") is not null
         && this.Expect(PyTokenKind.Newline) is not null
         && !this.EndLookahead(this.BeginLookahead(), this.Expect(PyTokenKind.Indent) is not null)) {
@@ -8949,14 +8949,14 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     }
 
     { // 'async'? 'def' NAME type_params? &&'(' params? ')' ['->' expression] &&':' block
-      if (Optional(this.ExpectKeyword("async"))
+      if (this.ExpectKeyword("async") is var _
         && this.ExpectKeyword("def") is not null
         && this.NameToken() is not null
-        && Optional(this.type_params_rule())
+        && this.type_params_rule() is var _
         && this.Forced(this.ExpectOperator("("), "(") is var _
-        && Optional(this.params_rule())
+        && this.params_rule() is var _
         && this.ExpectOperator(")") is not null
-        && Optional(this._tmp_146())
+        && this._tmp_146() is var _
         && this.Forced(this.ExpectOperator(":"), ":") is var _
         && this.block_rule() is not null) {
         _res = DummyName;
@@ -8980,8 +8980,8 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     { // 'class' NAME type_params? ['(' arguments? ')'] NEWLINE
       if (this.ExpectKeyword("class") is not null
         && this.NameToken() is not null
-        && Optional(this.type_params_rule())
-        && Optional(this._tmp_147())
+        && this.type_params_rule() is var _
+        && this._tmp_147() is var _
         && this.Expect(PyTokenKind.Newline) is not null) {
         throw this.Error("expected ':'");
       }
@@ -8992,8 +8992,8 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     { // 'class' NAME type_params? ['(' arguments? ')'] ':' NEWLINE !INDENT
       if (this.ExpectKeyword("class") is { } a
         && this.NameToken() is not null
-        && Optional(this.type_params_rule())
-        && Optional(this._tmp_147())
+        && this.type_params_rule() is var _
+        && this._tmp_147() is var _
         && this.ExpectOperator(":") is not null
         && this.Expect(PyTokenKind.Newline) is not null
         && !this.EndLookahead(this.BeginLookahead(), this.Expect(PyTokenKind.Indent) is not null)) {
@@ -9204,7 +9204,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     { // '{' annotated_rhs '='? invalid_fstring_conversion_character
       if (this.ExpectOperator("{") is not null
         && this.annotated_rhs_rule() is not null
-        && Optional(this.ExpectOperator("="))
+        && this.ExpectOperator("=") is var _
         && this.invalid_fstring_conversion_character_rule() is not null) {
         _res = DummyName;
         goto done;
@@ -9216,8 +9216,8 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     { // '{' annotated_rhs '='? ['!' NAME] !(':' | '}')
       if (this.ExpectOperator("{") is not null
         && this.annotated_rhs_rule() is not null
-        && Optional(this.ExpectOperator("="))
-        && Optional(this._tmp_151())
+        && this.ExpectOperator("=") is var _
+        && this._tmp_151() is var _
         && !this.EndLookahead(this.BeginLookahead(), this._tmp_152() is not null)) {
         throw this.Error("f-string: expecting ':' or '}'", next: true);
       }
@@ -9228,8 +9228,8 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     { // '{' annotated_rhs '='? ['!' NAME] ':' fstring_format_spec* !'}'
       if (this.ExpectOperator("{") is not null
         && this.annotated_rhs_rule() is not null
-        && Optional(this.ExpectOperator("="))
-        && Optional(this._tmp_151())
+        && this.ExpectOperator("=") is var _
+        && this._tmp_151() is var _
         && this.ExpectOperator(":") is not null
         && this._loop0_76()! is var _
         && !this.EndLookahead(this.BeginLookahead(), this.ExpectOperator("}") is not null)) {
@@ -9242,8 +9242,8 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     { // '{' annotated_rhs '='? ['!' NAME] !'}'
       if (this.ExpectOperator("{") is not null
         && this.annotated_rhs_rule() is not null
-        && Optional(this.ExpectOperator("="))
-        && Optional(this._tmp_151())
+        && this.ExpectOperator("=") is var _
+        && this._tmp_151() is var _
         && !this.EndLookahead(this.BeginLookahead(), this.ExpectOperator("}") is not null)) {
         throw this.Error("f-string: expecting '}'", next: true);
       }
@@ -9359,7 +9359,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     { // '{' annotated_rhs '='? invalid_tstring_conversion_character
       if (this.ExpectOperator("{") is not null
         && this.annotated_rhs_rule() is not null
-        && Optional(this.ExpectOperator("="))
+        && this.ExpectOperator("=") is var _
         && this.invalid_tstring_conversion_character_rule() is not null) {
         _res = DummyName;
         goto done;
@@ -9371,8 +9371,8 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     { // '{' annotated_rhs '='? ['!' NAME] !(':' | '}')
       if (this.ExpectOperator("{") is not null
         && this.annotated_rhs_rule() is not null
-        && Optional(this.ExpectOperator("="))
-        && Optional(this._tmp_151())
+        && this.ExpectOperator("=") is var _
+        && this._tmp_151() is var _
         && !this.EndLookahead(this.BeginLookahead(), this._tmp_152() is not null)) {
         throw this.Error("t-string: expecting ':' or '}'", next: true);
       }
@@ -9383,8 +9383,8 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     { // '{' annotated_rhs '='? ['!' NAME] ':' fstring_format_spec* !'}'
       if (this.ExpectOperator("{") is not null
         && this.annotated_rhs_rule() is not null
-        && Optional(this.ExpectOperator("="))
-        && Optional(this._tmp_151())
+        && this.ExpectOperator("=") is var _
+        && this._tmp_151() is var _
         && this.ExpectOperator(":") is not null
         && this._loop0_76()! is var _
         && !this.EndLookahead(this.BeginLookahead(), this.ExpectOperator("}") is not null)) {
@@ -9397,8 +9397,8 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     { // '{' annotated_rhs '='? ['!' NAME] !'}'
       if (this.ExpectOperator("{") is not null
         && this.annotated_rhs_rule() is not null
-        && Optional(this.ExpectOperator("="))
-        && Optional(this._tmp_151())
+        && this.ExpectOperator("=") is var _
+        && this._tmp_151() is var _
         && !this.EndLookahead(this.BeginLookahead(), this.ExpectOperator("}") is not null)) {
         throw this.Error("t-string: expecting '}'", next: true);
       }
@@ -9556,9 +9556,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     List<List<PyNode>>? _children = null;
     while (this.statement_rule() is { } _v240) {
       (_children ??= new List<List<PyNode>>()).Add(_v240!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -9580,9 +9577,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     while (this.ExpectOperator(";") is not null
         && this.simple_stmt_rule() is { } elem) {
       _children.Add(elem!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -9825,9 +9819,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     List<PyNode>? _children = null;
     while (this._tmp_156() is { } _v265) {
       (_children ??= new List<PyNode>()).Add(_v265!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -9870,9 +9861,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     while (this.ExpectOperator(",") is not null
         && this.NameToken() is { } elem) {
       _children.Add(elem!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -9959,9 +9947,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     var _children = new List<PyToken>();
     while (this._tmp_157() is { } _v270) {
       _children.Add(_v270!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -9977,9 +9962,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     List<PyToken>? _children = null;
     while (this._tmp_157() is { } _v271) {
       (_children ??= new List<PyToken>()).Add(_v271!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -10001,9 +9983,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     while (this.ExpectOperator(",") is not null
         && this.import_from_as_name_rule() is { } elem) {
       _children.Add(elem!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -10062,9 +10041,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     while (this.ExpectOperator(",") is not null
         && this.dotted_as_name_rule() is { } elem) {
       _children.Add(elem!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -10101,9 +10077,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     List<PyNode>? _children = null;
     while (this._tmp_158() is { } _v272) {
       (_children ??= new List<PyNode>()).Add(_v272!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -10167,9 +10140,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     var _children = new List<PyNode>();
     while (this.param_no_default_rule() is { } _v273) {
       _children.Add(_v273!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -10185,9 +10155,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     var _children = new List<NameDefault>();
     while (this.param_with_default_rule() is { } _v274) {
       _children.Add(_v274!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -10203,9 +10170,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     List<PyNode>? _children = null;
     while (this.param_no_default_rule() is { } _v275) {
       (_children ??= new List<PyNode>()).Add(_v275!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -10226,9 +10190,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     List<NameDefault>? _children = null;
     while (this.param_with_default_rule() is { } _v276) {
       (_children ??= new List<NameDefault>()).Add(_v276!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -10249,9 +10210,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     var _children = new List<NameDefault>();
     while (this.param_maybe_default_rule() is { } _v277) {
       _children.Add(_v277!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -10267,9 +10225,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     List<NameDefault>? _children = null;
     while (this.param_maybe_default_rule() is { } _v278) {
       (_children ??= new List<NameDefault>()).Add(_v278!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -10291,9 +10246,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     while (this.ExpectOperator(",") is not null
         && this.with_item_rule() is { } elem) {
       _children.Add(elem!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -10368,9 +10320,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     List<PyNode>? _children = null;
     while (this.except_block_rule() is { } _v285) {
       (_children ??= new List<PyNode>()).Add(_v285!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -10391,9 +10340,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     List<PyNode>? _children = null;
     while (this.except_star_block_rule() is { } _v286) {
       (_children ??= new List<PyNode>()).Add(_v286!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -10414,9 +10360,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     List<PyNode>? _children = null;
     while (this.case_block_rule() is { } _v287) {
       (_children ??= new List<PyNode>()).Add(_v287!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -10438,9 +10381,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     while (this.ExpectOperator("|") is not null
         && this.closed_pattern_rule() is { } elem) {
       _children.Add(elem!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -10583,9 +10523,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     while (this.ExpectOperator(",") is not null
         && this.maybe_star_pattern_rule() is { } elem) {
       _children.Add(elem!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -10623,9 +10560,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     while (this.ExpectOperator(",") is not null
         && this.key_value_pattern_rule() is { } elem) {
       _children.Add(elem!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -10692,9 +10626,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     while (this.ExpectOperator(",") is not null
         && this.pattern_rule() is { } elem) {
       _children.Add(elem!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -10732,9 +10663,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     while (this.ExpectOperator(",") is not null
         && this.keyword_pattern_rule() is { } elem) {
       _children.Add(elem!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -10772,9 +10700,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     while (this.ExpectOperator(",") is not null
         && this.type_param_rule() is { } elem) {
       _children.Add(elem!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -10811,9 +10736,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     List<PyNode>? _children = null;
     while (this._tmp_159() is { } _v308) {
       (_children ??= new List<PyNode>()).Add(_v308!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -10834,9 +10756,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     List<PyNode>? _children = null;
     while (this._tmp_160() is { } _v309) {
       (_children ??= new List<PyNode>()).Add(_v309!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -10858,9 +10777,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     while (this.ExpectOperator(",") is not null
         && this.star_named_expression_rule() is { } elem) {
       _children.Add(elem!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -10897,9 +10813,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     List<PyNode>? _children = null;
     while (this._tmp_161() is { } _v310) {
       (_children ??= new List<PyNode>()).Add(_v310!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -10920,9 +10833,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     List<PyNode>? _children = null;
     while (this._tmp_162() is { } _v311) {
       (_children ??= new List<PyNode>()).Add(_v311!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -10943,9 +10853,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     List<CompareOp>? _children = null;
     while (this.compare_op_bitwise_or_pair_rule() is { } _v312) {
       (_children ??= new List<CompareOp>()).Add(_v312!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -10987,9 +10894,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     while (this.ExpectOperator(",") is not null
         && this._tmp_163() is { } elem) {
       _children.Add(elem!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -11190,9 +11094,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     var _children = new List<PyNode>();
     while (this.lambda_param_no_default_rule() is { } _v335) {
       _children.Add(_v335!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -11208,9 +11109,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     var _children = new List<NameDefault>();
     while (this.lambda_param_with_default_rule() is { } _v336) {
       _children.Add(_v336!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -11226,9 +11124,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     List<PyNode>? _children = null;
     while (this.lambda_param_no_default_rule() is { } _v337) {
       (_children ??= new List<PyNode>()).Add(_v337!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -11249,9 +11144,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     List<NameDefault>? _children = null;
     while (this.lambda_param_with_default_rule() is { } _v338) {
       (_children ??= new List<NameDefault>()).Add(_v338!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -11272,9 +11164,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     var _children = new List<NameDefault>();
     while (this.lambda_param_maybe_default_rule() is { } _v339) {
       _children.Add(_v339!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -11290,9 +11179,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     List<NameDefault>? _children = null;
     while (this.lambda_param_maybe_default_rule() is { } _v340) {
       (_children ??= new List<NameDefault>()).Add(_v340!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -11313,9 +11199,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     var _children = new List<PyNode>();
     while (this.fstring_format_spec_rule() is { } _v341) {
       _children.Add(_v341!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -11331,9 +11214,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     var _children = new List<PyNode>();
     while (this.fstring_middle_rule() is { } _v342) {
       _children.Add(_v342!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -11349,9 +11229,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     var _children = new List<PyNode>();
     while (this.tstring_format_spec_rule() is { } _v343) {
       _children.Add(_v343!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -11367,9 +11244,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     var _children = new List<PyNode>();
     while (this.tstring_middle_rule() is { } _v344) {
       _children.Add(_v344!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -11385,9 +11259,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     List<PyNode>? _children = null;
     while (this._tmp_153() is { } _v345) {
       (_children ??= new List<PyNode>()).Add(_v345!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -11408,9 +11279,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     List<PyNode>? _children = null;
     while (this.tstring_rule() is { } _v346) {
       (_children ??= new List<PyNode>()).Add(_v346!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -11454,9 +11322,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     while (this.ExpectOperator(",") is not null
         && this.double_starred_kvpair_rule() is { } elem) {
       _children.Add(elem!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -11493,9 +11358,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     List<PyNode>? _children = null;
     while (this.for_if_clause_rule() is { } _v347) {
       (_children ??= new List<PyNode>()).Add(_v347!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -11516,9 +11378,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     var _children = new List<PyNode>();
     while (this._tmp_164() is { } _v348) {
       _children.Add(_v348!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -11565,9 +11424,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     while (this.ExpectOperator(",") is not null
         && this._tmp_165() is { } elem) {
       _children.Add(elem!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -11626,9 +11482,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     while (this.ExpectOperator(",") is not null
         && this.kwarg_or_starred_rule() is { } elem) {
       _children.Add(elem!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -11666,9 +11519,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     while (this.ExpectOperator(",") is not null
         && this.kwarg_or_double_starred_rule() is { } elem) {
       _children.Add(elem!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -11705,9 +11555,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     var _children = new List<PyNode>();
     while (this._tmp_166() is { } _v353) {
       _children.Add(_v353!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -11724,9 +11571,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     while (this.ExpectOperator(",") is not null
         && this.star_target_rule() is { } elem) {
       _children.Add(elem!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -11763,9 +11607,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     List<PyNode>? _children = null;
     while (this._tmp_166() is { } _v354) {
       (_children ??= new List<PyNode>()).Add(_v354!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -11808,9 +11649,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     while (this.ExpectOperator(",") is not null
         && this.del_target_rule() is { } elem) {
       _children.Add(elem!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -11877,9 +11715,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     while (this.ExpectOperator(",") is not null
         && this._tmp_168() is { } elem) {
       _children.Add(elem!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -12055,9 +11890,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     List<PyNode>? _children = null;
     while (this._tmp_169() is { } _v373) {
       (_children ??= new List<PyNode>()).Add(_v373!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -12269,9 +12101,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     var _children = new List<List<PyNode>>();
     while (this.star_named_expressions_rule() is { } _v402) {
       _children.Add(_v402!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -12287,9 +12116,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     var _children = new List<object>();
     while (this._tmp_170() is { } _v403) {
       _children.Add(_v403!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -12586,9 +12412,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     while (this.ExpectOperator(",") is not null
         && this.lambda_param_rule() is { } elem) {
       _children.Add(elem!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -12714,7 +12537,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     { // bitwise_or ((',' bitwise_or))* ','?
       if (this.bitwise_or_rule() is not null
         && this._loop0_173()! is var _
-        && Optional(this.ExpectOperator(","))) {
+        && this.ExpectOperator(",") is var _) {
         _res = DummyName;
         goto done;
       }
@@ -12736,9 +12559,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     while (this.ExpectOperator(",") is not null
         && this.dotted_name_rule() is { } elem) {
       _children.Add(elem!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -12797,9 +12617,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     while (this.ExpectOperator(",") is not null
         && this._tmp_175() is { } elem) {
       _children.Add(elem!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -12837,9 +12654,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     while (this.ExpectOperator(",") is not null
         && this._tmp_176() is { } elem) {
       _children.Add(elem!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -12905,9 +12719,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     var _children = new List<List<PyNode>>();
     while (this.block_rule() is { } _v456) {
       _children.Add(_v456!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -12944,7 +12755,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     var _mark = this.Mark;
     { // expression ['as' NAME]
       if (this.expression_rule() is not null
-        && Optional(this._tmp_142())) {
+        && this._tmp_142() is var _) {
         _res = DummyName;
         goto done;
       }
@@ -13036,7 +12847,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     var _mark = this.Mark;
     { // '(' arguments? ')'
       if (this.ExpectOperator("(") is not null
-        && Optional(this.arguments_rule())
+        && this.arguments_rule() is var _
         && this.ExpectOperator(")") is not null) {
         _res = DummyName;
         goto done;
@@ -13763,9 +13574,6 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     var _children = new List<object>();
     while (this._tmp_177() is { } _v531) {
       _children.Add(_v531!);
-      if (this.Mark == _mark)
-        break;
-
       _mark = this.Mark;
     }
 
@@ -13828,7 +13636,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     var _mark = this.Mark;
     { // expression ['as' star_target]
       if (this.expression_rule() is not null
-        && Optional(this._tmp_178())) {
+        && this._tmp_178() is var _) {
         _res = DummyName;
         goto done;
       }
@@ -13849,7 +13657,7 @@ partial class PyParser : ParserBase<PyToken, PyTokenKind> {
     var _mark = this.Mark;
     { // expressions ['as' star_target]
       if (this.expressions_rule() is not null
-        && Optional(this._tmp_178())) {
+        && this._tmp_178() is var _) {
         _res = DummyName;
         goto done;
       }
