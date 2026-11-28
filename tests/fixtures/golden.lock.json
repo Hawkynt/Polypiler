@@ -7152,6 +7152,21 @@
       "bytes": 1746
     },
     {
+      "path": "tests/fixtures/runner-csharp/Add.vectors.json",
+      "sha256": "c6a9c8989e5d694d6fce9e003a856807e8ee44bf9f511051ceb99ffdc5e91025",
+      "bytes": 813
+    },
+    {
+      "path": "tests/fixtures/runner-csharp/CheckedAdd.vectors.json",
+      "sha256": "8896a25724bdff659b127930e298b3fb8c5b7c09d334947bda8534834cdd9e79",
+      "bytes": 996
+    },
+    {
+      "path": "tests/fixtures/runner-csharp/Mismatch.vectors.json",
+      "sha256": "d18833b4d18828cd8dc14ad5711462d6f20e62d1c86779bc821a6ec5b69af008",
+      "bytes": 672
+    },
+    {
       "path": "tests/fixtures/runner-javascript/add.vectors.json",
       "sha256": "9c785456325e0237a042995a985ef16c0f64c700e30c7009f19b054f401c266f",
       "bytes": 893
