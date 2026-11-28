@@ -23,3 +23,25 @@ Feature: Closed tagged unions
       | count |
       | 1     |
       | 5     |
+
+  Scenario Outline: A backend writes a union in its own type
+    Given a function returning union<i32, str> that returns the union member 1 of "a"
+    When the union module is emitted for <backend>
+    Then the emitted union code contains "<form>"
+
+    Examples:
+      | backend    | form                                 |
+      | csharp     | public readonly struct Int32OrString |
+      | javascript | F(): number \| string               |
+      | python     | -> int \| str:                       |
+
+  Scenario Outline: A backend refuses to compare a union with a struct member
+    Given a comparison of two unions with a struct member
+    When the union module is checked for <backend>
+    Then the backend refuses "== of union<Point, i32>"
+
+    Examples:
+      | backend    |
+      | csharp     |
+      | javascript |
+      | python     |
