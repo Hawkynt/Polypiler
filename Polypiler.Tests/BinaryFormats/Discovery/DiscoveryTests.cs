@@ -299,10 +299,13 @@ public sealed class DiscoveryTests {
     Assert.That(first.GetHashCode(), Is.EqualTo(second.GetHashCode()));
     Assert.That(first.Functions[0].GetHashCode(), Is.EqualTo(second.Functions[0].GetHashCode()));
     Assert.That(first.Functions[0].Blocks[0].GetHashCode(), Is.EqualTo(second.Functions[0].Blocks[0].GetHashCode()));
+    var function = first.Functions[0];
+    var block = function.Blocks[0];
+    var bytes = first.Bytes;
     Assert.That(first.Equals(null), Is.False);
-    Assert.That(first.Functions[0].Equals(null), Is.False);
-    Assert.That(first.Functions[0].Blocks[0].Equals(null), Is.False);
-    Assert.That(first.Bytes.Equals(null), Is.False);
+    Assert.That(function.Equals(null), Is.False);
+    Assert.That(block.Equals(null), Is.False);
+    Assert.That(bytes.Equals(null), Is.False);
     Assert.That(first, Is.Not.EqualTo(Run("01", [0x1000])));
   }
 
