@@ -64,7 +64,7 @@ public static partial class DeDynamicize {
         if (!parameter.Type.IsVariant)
           continue;
         this._tracked.Add(parameter);
-        facts.Add(new(parameter, signature?.Parameters[index] is { } exact ? DynamicFact.Proven(exact) : this._domain.Unknown));
+        facts.Add(new(parameter, signature?.Parameters[index] is { } typed ? DynamicFact.Proven(typed) : this._domain.Unknown));
       }
 
       foreach (var local in function.Locals.Where(local => local.Type.IsVariant && !function.Parameters.Contains(local))) {
@@ -93,6 +93,9 @@ public static partial class DeDynamicize {
 
     /// <summary>The type the function or clone returns.</summary>
     private IrType ReturnType { get; set; } = IrType.Void;
+
+    /// <summary>The union the function or clone returns where its result is one (#1589), else <see langword="null"/>.</summary>
+    public DynamicUnion? ResultUnion { get; private set; }
 
     /// <summary>The locals the body binds, steps, captures or iterates with, or writes in a statement the walk does not model: they stay as they are.</summary>
     private static HashSet<IrLocal> Escaping(IrBlock body) {
@@ -141,25 +144,39 @@ public static partial class DeDynamicize {
           this.Retyped[local] = (local with { Type = exact.Type }, exact);
         else if (this._program.Options.Unions && fact is { IsStatic: true, Type.Plain: DynamicUnion union } && union.ToIrType() is { } type
             && union.Members.All(member => member is DynamicExact { BoxTag: not null })
-            && values.All(value => union.Members.Contains(value.Plain) || DynamicType.Meet(value.Plain, union, this._domain.Policy) is DynamicNothing))
-          // A local of two to four exact types, each value it is assigned one of them, is their union.
+            && values.All(value => union.Members.Contains(value.Plain) || Within(value.Plain, union) || DynamicType.Meet(value.Plain, union, this._domain.Policy) is DynamicNothing))
+          // A local of two to four exact types, each value it is assigned one of them or a union of some of them, is their union.
           this.Unioned[local] = (local with { Type = type }, union);
       }
 
       if (this.Signature is { } signature)
-        for (var index = 0; index < this.Function.Parameters.Count; ++index)
-          if (signature.Parameters[index] is { } exact)
-            this.Retyped[this.Function.Parameters[index]] = (this.Function.Parameters[index] with { Type = exact.Type }, exact);
+        for (var index = 0; index < this.Function.Parameters.Count; ++index) {
+          var parameter = this.Function.Parameters[index];
+          if (signature.Parameters[index] is DynamicExact exact)
+            this.Retyped[parameter] = (parameter with { Type = exact.Type }, exact);
+          else if (signature.Parameters[index] is DynamicUnion union)
+            this.Unioned[parameter] = (parameter with { Type = union.ToIrType()! }, union);
+        }
 
-      this.ReturnType = this.Signature is not null && this.Function.ReturnType.IsVariant && this.Returned is { IsStatic: true, Type.Plain: DynamicExact { BoxTag: not null } result }
-        ? result.Type : this.Function.ReturnType;
+      this.ResultUnion = null;
+      var narrows = this.Function.ReturnType.IsVariant && this._program.Narrows(this.Function, this.Signature);
+      if (narrows && this.Returned is { IsStatic: true, Type.Plain: DynamicExact { BoxTag: not null } result })
+        this.ReturnType = result.Type;
+      else if (narrows && this._program.Options.Unions && this.Returned is { IsStatic: true, Type.Plain: DynamicUnion returned } && Program.IsUnionOfTags(returned)) {
+        this.ResultUnion = returned;
+        this.ReturnType = returned.ToIrType()!;
+      } else
+        this.ReturnType = this.Function.ReturnType;
     }
+
+    /// <summary>Whether an element is a union whose every member is a member of another union.</summary>
+    private static bool Within(DynamicType element, DynamicUnion union) => element is DynamicUnion inner && inner.Members.All(union.Members.Contains);
 
     /// <summary>What the walk found, for a frontend that writes the typing itself.</summary>
     public DynamicFunctionTyping Typing(string name, bool kept, Dictionary<string, string> names) {
       IReadOnlyDictionary<IrLocal, DynamicType> Plain(DynamicState<IrLocal> state)
         => this._tracked.ToDictionary(local => local, local => state[local].Certainty == Certainty.Dynamic ? DynamicType.Variant : state[local].Type.Plain);
-      return new(this.Function.Name, name, this.Signature?.Parameters, kept,
+      return new(this.Function.Name, name, this.Signature is { } signature ? [.. signature.Parameters.Select(parameter => parameter as DynamicExact)] : null, kept,
         this.Retyped.ToDictionary(pair => pair.Key, pair => pair.Value.Type),
         this._tracked.ToDictionary(local => local, local => this._escaping.Contains(local) ? DynamicType.Variant : this._assigned.GetValueOrDefault(local, this._domain.Unreachable).Type.Plain),
         this._heads.ToDictionary<KeyValuePair<IrStmt, DynamicState<IrLocal>>, IrStmt, IReadOnlyDictionary<IrLocal, DynamicType>>(pair => pair.Key, pair => Plain(pair.Value), ReferenceEqualityComparer.Instance),
