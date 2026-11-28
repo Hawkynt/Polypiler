@@ -136,3 +136,10 @@ which their verdicts differ. `--out` writes the same as JSON
 ([`spec/schemas/parser-bench.schema.json`](../../spec/schemas/parser-bench.schema.json)). Nothing is
 gated in CI: the pull request of the migration records the numbers, measured in Release before the
 hand-written parser is deleted. A missing corpus exits 66.
+
+Measured so far, Release, .NET 10, warm rounds after a cold one:
+
+| Language | Corpus | Hand-written | Generated | Ratio | Allocated (hand, generated) | Verdicts that differ |
+| --- | --- | --- | --- | --- | --- | --- |
+| Python | CPython 3.14.8 `Lib/`, 1870 files, 35.1 MiB | 13.8–14.1 s | 15.0–15.3 s | 0.98× cold, 1.07–1.09× warm | 12.6 GiB, 9.3 GiB | 0 |
+| Go | go1.27.4 `src/`, 8088 files, 88.4 MiB | 4.7 s | 7.9–8.0 s | 1.54× cold, 1.69–1.72× warm | 4.5 GiB, 5.9 GiB | 0 |

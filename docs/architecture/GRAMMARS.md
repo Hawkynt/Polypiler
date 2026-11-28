@@ -1,13 +1,18 @@
 # Grammars and generated parsers
 
-**Status:** implemented: the runtime, the generator, the drift check and the Python frontend
+**Status:** implemented: the runtime, the generator, the drift check, and the Python and Go frontends
 ([ADR 1000](../adr/1000-grammar-described-frontends.md), epic [#1580](https://github.com/Hawkynt/Polypiler/issues/1580)).
 
 A frontend's parser is a grammar, a token source and a hand-written half of a partial class
 ([ADR 1000](../adr/1000-grammar-described-frontends.md)). `polypiler-tooling grammar generate` turns
 the grammar into the other half, which runs on `Polypiler.Core.Syntax`; the generated file is
 committed beside its grammar, and the CI job `grammar drift` fails when it is not the grammar's
-output. Related: [pipeline](PIPELINE.md) · [Python frontend](PYTHON-FRONTEND.md).
+output. Related: [pipeline](PIPELINE.md) · [Python frontend](PYTHON-FRONTEND.md) · [Go frontend](GO-FRONTEND.md).
+
+| Frontend | Grammar | Token source | Hand-written half | Measured against the parser it replaced |
+| --- | --- | --- | --- | --- |
+| Python | `Syntax/python.pgram`: CPython 3.14.8's `python.gram` with C# actions | `PyLexer` | `PyParser.cs`, `PyParser.Actions.cs` | 0 differences on 76784 parses; 0.98–1.09× ([#1611](https://github.com/Hawkynt/Polypiler/issues/1611)) |
+| Go | `Syntax/go.pgram`: the specification's productions with go/parser's decisions | `GoScanner` | `GoParser.cs`, `GoSyntaxCheck.cs` | 0 differences on 72462 parses; 1.54–1.72× ([#1614](https://github.com/Hawkynt/Polypiler/issues/1614)) |
 
 ```mermaid
 flowchart LR
@@ -59,6 +64,7 @@ the second pass, and a rule whose name ends in `without_invalid` turns them off 
 | `\| @version >= 3.10 items` | an alternative tried only where the profile satisfies the guard |
 | `\| @version >= 3.10 @message "…" items` | the alternative matches, then the message is raised where the guard fails (pegen's `CHECK_VERSION`) |
 | `@guards runtime` (default), `@guards generate` | guards checked against `Profile` at run time, or evaluated at generation: one parser per `@profile_output "Class axis=value…"` |
+| `n=&&(rule)`, `n=&&'x'` | a forced item may be named: its value is never null, as its absence raises at once; a grammar written so that only the first token or two of an alternative may fail is a recursive descent whose errors are the forced items' (Go) |
 | `@extends "base.pgram"` | an overlay: the base's rules and metas, then `@replace rule: …`, `@add rule: …` (alternatives appended, or a new rule), `@remove rule`, `@remove rule: alt` |
 
 The version axis compares dotted numbers (`3.9 < 3.10`), every other axis compares text.
@@ -77,6 +83,13 @@ output file. A name an alternative gives twice reads as `name_1` the second time
 it: the action sees the first.
 
 Only a grammar that declares `@class` generates; the output goes beside it as `<class>.g.cs`.
+
+### What the generated code tests
+
+An item is a condition of its alternative only where it can fail: a forced item and a loop of none or
+more (`e*`) never give null, so the generated code takes their value without a test - a test that is
+never false would be a branch no input takes, counted against the coverage gate. A loop of one or more
+(`e+`) makes its list with its first item, so that where nothing matches it fails without allocating.
 
 ## The runtime
 

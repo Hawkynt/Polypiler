@@ -4,7 +4,7 @@ Area: languages
 
 | | |
 | --- | --- |
-| Status | accepted; the runtime, the generator and Python implemented |
+| Status | accepted; the runtime, the generator, Python and Go implemented |
 | Index | [decision records](README.md) |
 | Date | 2026-11-28 |
 | Issue | [#1578](https://github.com/Hawkynt/Polypiler/issues/1578) |
@@ -167,6 +167,21 @@ as sources and on the 3263 syntax cases of `tests/fixtures/python/syntax`: the t
 classes, the messages and every position were the same in all of them, so the Python oracle table of
 #1560 stands at 0 disagreements.
 
+Go followed (#1614): `Syntax/go.pgram` writes the specification's productions with go/parser's
+look-ahead decisions over the existing scanner, and replaced the conversion of go/parser. Measured on
+go1.27.4's `src/` (8088 files, 88.4 MiB) as above:
+
+| Parser | Cold | Warm | Throughput | Allocated | Against the hand parser | Verdicts that differ |
+| --- | --- | --- | --- | --- | --- | --- |
+| hand-written (`GoParser.cs`, go/parser converted) | 5.4 s | 4.7 s | 16.5–19.0 MiB/s | 4.5 GiB | 1× | — |
+| generated from `go.pgram` | 8.3 s | 7.9–8.0 s | 10.7–11.2 MiB/s | 5.9 GiB | **1.54× cold, 1.69–1.72× warm** | **0** |
+
+Side by side before the deletion - the whole tree with every position, or the error with its message
+and offset - on every `.go` file of `src/` and `test/` and four mutants of each, the 388 checker cases
+and the fixtures with thirty mutants each, and 1883 sources nested from 180 to 1009 levels: 72462
+parses, 34335 of them refused, 0 differences; the Go oracle table of #1557 stands at 0
+disagreements.
+
 Where this record was silent, the implementation decided:
 
 - **Left recursion** is found as pegen finds it (the nullable rules, the first-name graph, its
@@ -189,6 +204,20 @@ Where this record was silent, the implementation decided:
 - **Dead alternatives are left out of the grammar, not out of coverage**: `python.pgram` has no
   start rules but `file` and none of the alternatives that need a `TYPE_COMMENT` token, which the
   tokenizer never gives; the generated parser is counted by the coverage gate like any other code.
+- **Go is a recursive descent written as a grammar.** go/parser decides with one token of look-ahead
+  and stops at its first error with a message of its own, so `go.pgram` lets an alternative fail only
+  over its first token or two and forces (`&&`) what follows: a forced item that does not match is
+  go/parser's `expect`, `expected type, found …` at that token, by the name of the rule. Forced items
+  may therefore be named (`x=&&(Type)`), and the generator no longer tests forced items and `e*` loops
+  for null, which they never are.
+- **go/parser's checks run where go/parser makes them**, not in a pass after the parse: the calls of
+  `go` and `defer`, conditions, type switch guards (`GoSyntaxCheck.cs`) and parameter lists are
+  checked as their construct ends, so that a file with two errors reports go/parser's first; more
+  than two `range` variables are refused after the loop's body, where go/parser refuses them.
+- **go/parser's state is in hooks**: `exprLev` (`lev`, `nolev`), `inRhs` (`lhs`, `rhs`), the
+  parameter list being read (`params`, `results`, `tparams`) and the nesting it counts (`nest`, and a
+  predicate per pass of the loops it counts each pass of), with the limit of 1000 levels at the same
+  places as before; the runtime's count of rules is no limit of Go's.
 - **The benchmark's schema** is `spec/schemas/parser-bench.schema.json`, beside the other schemas, and
   a missing corpus exits 66, sysexits' `EX_NOINPUT`, as the exit codes of ADR 0003 have no code for a
   missing input.
@@ -214,7 +243,7 @@ In the order they can be taken (epic [#1580](https://github.com/Hawkynt/Polypile
 - [#1611](https://github.com/Hawkynt/Polypiler/issues/1611) frontend(python): generate the Python parser from CPython's python.gram — done
 - [#1612](https://github.com/Hawkynt/Polypiler/issues/1612) frontend(visualbasic): generate the classic Visual Basic parser from the MS-VBAL grammar with profile overlays — ready
 - [#1613](https://github.com/Hawkynt/Polypiler/issues/1613) frontend(vbscript): VBScript as an overlay of the Visual Basic grammar — after #1612
-- [#1614](https://github.com/Hawkynt/Polypiler/issues/1614) frontend(go): generate the Go parser from the specification's grammar, with go/parser's post-parse checks in a check pass — ready
+- [#1614](https://github.com/Hawkynt/Polypiler/issues/1614) frontend(go): generate the Go parser from the specification's grammar, with go/parser's post-parse checks in a check pass — done
 - [#1615](https://github.com/Hawkynt/Polypiler/issues/1615) frontend(rust): generate the Rust parser from the Reference's grammar — ready
 - [#1616](https://github.com/Hawkynt/Polypiler/issues/1616) frontend(perl): generate Perl's statement and expression layer over the hand lexer — ready
 
