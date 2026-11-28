@@ -5,8 +5,10 @@ Polypiler.Core.Frontends.Go converts, from the Go distribution, https://go.dev, 
 licence:
 - Syntax/GoScanner.cs: the scanner of src/go/scanner/scanner.go (next, scanComment, scanIdentifier,
   digits, scanNumber, invalidSep, scanEscape, scanRune, scanString, scanRawString, Scan);
-- Syntax/GoParser.cs: the parser of src/go/parser/parser.go (every parse function, its look-ahead
-  decisions and error messages, extractName, isTypeElem, packIndexExpr);
+- Syntax/go.pgram, Syntax/GoParser.cs and Syntax/GoSyntaxCheck.cs: the grammar of The Go Programming
+  Language Specification (doc/go_spec.html) with the look-ahead decisions and error messages of the
+  parser of src/go/parser/parser.go (every parse function, parseParameterList, extractName,
+  isTypeElem, packIndexExpr, makeExpr, isTypeSwitchGuard, parseCallExpr);
 - Syntax/GoBuildConstraint.cs: minVersion of src/go/build/constraint/vers.go;
 - Checking/GoConstant.cs: the representation and operations of src/go/constant/value.go (makeRat,
   makeFloatFromLiteral, smallFloat, ToInt, ToFloat, match, BinaryOp, UnaryOp, Shift, Compare,

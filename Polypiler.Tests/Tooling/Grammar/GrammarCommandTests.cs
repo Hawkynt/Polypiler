@@ -104,6 +104,8 @@ public sealed class GrammarCommandTests {
   [TestCase("start:\n", "a.pgram:1: rule 'start' has no alternatives")]
   [TestCase("start: 'a' |\n", "a.pgram:1: expected an item, found the end of the line")]
   [TestCase("start: _a='a'\n", "a.pgram:1: variable names cannot start with underscore: '_a'")]
+  [TestCase("start: a=&NAME\n", "a.pgram:1: a lookahead cannot be named")]
+  [TestCase("start: a=& NAME\n", "a.pgram:1: a lookahead cannot be named")]
   [TestCase("start (mem): 'a'\n", "a.pgram:1: expected 'memo', found 'mem'")]
   [TestCase("  start: 'a'\n", "a.pgram:1: expected a rule or a meta at the start of a line, found 'start'")]
   [TestCase("start: @version > x 'a'\n", "a.pgram:1: 'x' is no version")]

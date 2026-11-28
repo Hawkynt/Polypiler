@@ -527,3 +527,35 @@ func F(x, y any) {
 package p
 
 func F() }
+-- missing_parameters --
+// want: syntax "expected '(', found '{'"
+package p
+
+func F {}
+-- missing_block --
+// want: syntax "expected '{', found y"
+package p
+
+func F(x int) {
+	for x y
+}
+-- type_argument_missing_comma --
+// want: syntax "missing ',' in type argument list"
+package p
+
+var x T[int string]
+-- type_argument_closing --
+// want: syntax "expected ']', found 'EOF'"
+package p
+
+var x T[int,
+-- union_without_name --
+// want: syntax "missing type parameter name"
+package p
+
+func F[A | B]() {}
+-- unnamed_type_parameters --
+// want: syntax "missing type parameter name"
+package p
+
+func F[*A, B]() {}
