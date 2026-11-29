@@ -82,6 +82,9 @@ BUILTIN_TERM - ReadTermBuiltinWord PerlToken
 BUILTIN_REQUIRE - ReadRequireWord PerlToken
 BUILTIN_REFUSED - ReadRefusedBuiltinWord PerlToken
 MODULE_WORD - ReadModuleWord PerlToken
+BUILTIN_BLOCK - ReadBlockBuiltinWord PerlToken
+SORT_WORD_HANDLE - ReadSortWordHandle PerlToken
+SORT_VAR_HANDLE - ReadSortVarHandle PerlToken
 """
 
 File[PerlDocument] (memo): s=Statements &&(END) { this.MakeDocument(s) }
@@ -277,6 +280,7 @@ Primary[PerlExpr]:
   | x=term(BUILTIN_REFUSED) { this.RefuseBuiltin(x) }
   | c=UnaryBuiltinCall { c }
   | c=ListBuiltinCall { c }
+  | c=BlockBuiltinCall { c }
   | c=TermBuiltinCall { c }
   | c=RequireCall { c }
   | n=term(NUMBER) { new PerlNumber(n.Number) { Line = n.Line } }
@@ -326,6 +330,27 @@ RequireCall[PerlExpr] (memo): w=term(BUILTIN_REQUIRE) m=term(MODULE_WORD) { this
   | w=term(BUILTIN_REQUIRE) o='(' b=ArgsBody { this.BuiltinCall(w, b, false) }
   | w=term(BUILTIN_REQUIRE) ?can_start_term e=B16 { this.BuiltinCall(w, this.Singleton(e), false) }
   | w=term(BUILTIN_REQUIRE) { this.BuiltinCall(w, [], false) }
+
+# The list-with-block builtins `sort`/`map`/`grep`/`any`/`all`. The head is a block, a `sort` sub-name,
+# or (for map/grep) a first expression ending in a comma; `sort`/`any`/`all` read `{` always as a block,
+# while `map`/`grep` reach the guarded block that backs out of an anonymous hash. After the head the
+# rest is one expression in the parenthesized form or a comma list in the command form.
+BlockBuiltinCall[PerlExpr] (memo): c=BlockBuiltinParen { c } | c=BlockBuiltinCommand { c }
+BlockBuiltinParen[PerlExpr] (memo): w=term(BUILTIN_BLOCK) o='(' h=[BlockHeadParen] r=[ParenRest] &&(')') { this.BlockCall(w, h, r, true) }
+BlockBuiltinCommand[PerlExpr] (memo): w=term(BUILTIN_BLOCK) h=[BlockHeadCommand] r=[CommandRest] { this.BlockCall(w, h, r, false) }
+BlockHeadParen[BlockHeadInfo] (memo): ?name_is_sort_any_all b=Block { new BlockHeadInfo(b, null, null) }
+  | b=GuardedBlock { new BlockHeadInfo(b, null, null) }
+  | h=term(SORT_WORD_HANDLE) { new BlockHeadInfo(null, new PerlString(h.Text) { Line = h.Line, Bareword = true }, null) }
+  | v=term(SORT_VAR_HANDLE) { new BlockHeadInfo(null, this.VarLeaf('$', v), null) }
+  | ?map_grep_first e=Assignment s=[MapSep] { new BlockHeadInfo(null, null, e) }
+BlockHeadCommand[BlockHeadInfo] (memo): ?name_is_sort_any_all b=Block { new BlockHeadInfo(b, null, null) }
+  | b=GuardedBlock { new BlockHeadInfo(b, null, null) }
+  | h=term(SORT_WORD_HANDLE) { new BlockHeadInfo(null, new PerlString(h.Text) { Line = h.Line, Bareword = true }, null) }
+  | v=term(SORT_VAR_HANDLE) { new BlockHeadInfo(null, this.VarLeaf('$', v), null) }
+  | ?map_grep_first e=Assignment &&(MapSep) { new BlockHeadInfo(null, null, e) }
+MapSep[PerlToken] (memo): m=',' { m } | m='=>' { m }
+ParenRest[List<PerlExpr>] (memo): ?before_paren_close e=Expression { this.ArgItems(e) }
+CommandRest[List<PerlExpr>] (memo): ?has_command_term e=CommaList { this.ArgItems(e) }
 
 # The items between `(`, `[` or `{` and their close: one expression whose commas become the items,
 # as ParseItemsUntil and ParseParenArguments flatten the list.

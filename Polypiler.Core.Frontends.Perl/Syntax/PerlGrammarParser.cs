@@ -340,6 +340,7 @@ internal sealed partial class PerlGrammarParser {
     "NoSecondRange" => this.RaiseSyntaxErrorOnNextToken("expected an operator"),
     "SOFT_SEMI" => this.RaiseSyntaxErrorOnNextToken("expected an operator or ';'"),
     "DeclForm" => this.RaiseSyntaxErrorOnNextToken("expected a variable to declare"),
+    "MapSep" => this.RaiseSyntaxErrorOnNextToken("expected ',' after the first argument of map/grep"),
     _ => this.RaiseSyntaxErrorOnNextToken($"expected ({expected})")
   };
 
@@ -834,6 +835,50 @@ internal sealed partial class PerlGrammarParser {
     return this.ConsumeBuiltin(name);
   }
 
+  /// <summary>
+  /// The list-with-block keyword <c>sort</c>, <c>map</c>, <c>grep</c>, <c>any</c>, <c>all</c>. <c>sort</c>
+  /// runs perl's <c>checkcomma</c> for a sub name, which the hand runs before the block or sub-name head.
+  /// </summary>
+  private PerlToken? ReadBlockBuiltinWord() {
+    if (!this.BuiltinWord(out var name) || !BlockBuiltins.Contains(name))
+      return null;
+    var saved = this._builtinName;
+    var result = this.ConsumeBuiltin(name);
+    this._builtinName = name;
+    if (name == "sort")
+      this.CheckCommaAfterWord("subroutine name", result.Line);
+    this.Record(() => this._builtinName = saved);
+    return result;
+  }
+
+  /// <summary>The sub-name head of <c>sort SUBNAME LIST</c>: a plain word with a term after it.</summary>
+  private PerlToken? ReadSortWordHandle() {
+    var token = this.Peek();
+    if (this._builtinName != "sort" || token is not { Kind: PerlTokenKind.Word, AutoQuoted: false }
+        || PerlBuiltins.IsBuiltin(token.Text) || !this.StartsTermAfter(token.End))
+      return null;
+    return this.TokenAt(this.Mark++);
+  }
+
+  /// <summary>The scalar sub-name head of <c>sort $sub LIST</c>: a scalar with a term after it.</summary>
+  private PerlToken? ReadSortVarHandle() {
+    var token = this.Peek();
+    if (this._builtinName != "sort" || token is not { Kind: PerlTokenKind.Variable, Sigil: '$' } || !this.StartsTermAfter(token.End))
+      return null;
+    return this.TokenAt(this.Mark++);
+  }
+
+  /// <summary>Whether a term begins right after <c>position</c>, as the hand <c>StartsTermAfter</c> reads it.</summary>
+  private bool StartsTermAfter(int position) {
+    var lexer = this.ActiveLexer;
+    var after = lexer.SkipSpace(position);
+    if (after == position)
+      return false;
+    var c = lexer.At(after);
+    return "$@(%\"'".Contains(c) || char.IsAsciiDigit(c)
+        || PerlLexer.IsIdentifierStart(c, this._scope.Utf8) && !(c == 'x' && !PerlLexer.IsWordChar(lexer.At(after + 1), this._scope.Utf8));
+  }
+
   /// <summary>The module name of <c>require Foo::Bar</c>: a plain word that is no builtin and no known sub.</summary>
   private PerlToken? ReadModuleWord() {
     var token = this.Peek();
@@ -917,6 +962,31 @@ internal sealed partial class PerlGrammarParser {
 
   /// <summary>Whether the declaration keyword read as <c>local</c>, whose operand is a plain unary, not a list.</summary>
   private bool is_local_kw() => this._declName == "local";
+
+  /// <summary>Whether the list-with-block keyword reads <c>{</c> always as a block (never an anonymous hash).</summary>
+  private bool name_is_sort_any_all() => this._builtinName is "sort" or "any" or "all";
+
+  /// <summary>Whether <c>map</c>/<c>grep</c> take their expression-first head here: a term that is not the close paren.</summary>
+  private bool map_grep_first() {
+    if (this._builtinName is not ("map" or "grep"))
+      return false;
+    this.EnterTerm();
+    var token = this.Peek();
+    var result = !token.Is(")") && this.CanStartTermOf(token);
+    this.LeaveTerm();
+    return result;
+  }
+
+  /// <summary>Whether a parenthesized list has more before its close.</summary>
+  private bool before_paren_close() {
+    this.EnterTerm();
+    var result = !this.Peek().Is(")");
+    this.LeaveTerm();
+    return result;
+  }
+
+  /// <summary>Whether a command-form list has arguments: a term begins at the position.</summary>
+  private bool has_command_term() => this.can_start_term();
 
   /// <summary>Whether what follows the declaration keyword is what the hand refuses: a lexical sub or a declared reference.</summary>
   private bool decl_refused() {
@@ -1137,6 +1207,15 @@ internal sealed partial class PerlGrammarParser {
 
   private List<PerlExpr> Singleton(PerlExpr? expression) => expression is null ? [] : [expression];
 
+  private PerlExpr BlockCall(PerlToken word, BlockHeadInfo? head, List<PerlExpr>? rest, bool parenthesized) {
+    var arguments = new List<PerlExpr>();
+    if (head?.First is not null)
+      arguments.Add(head.First);
+    if (rest is not null)
+      arguments.AddRange(rest);
+    return new PerlCall(word.Text, arguments) { Line = word.Line, Builtin = true, Block = head?.Block, Handle = head?.Handle, Parenthesized = parenthesized };
+  }
+
   private PerlExpr RefuseBuiltin(PerlToken word)
     => throw new PerlSyntaxException($"syntax error: unexpected '{word.Text}'", word.Line);
 
@@ -1282,3 +1361,6 @@ internal sealed record ModifierInfo(PerlToken Word, PerlExpr Expression);
 
 /// <summary>The variable list of a declaration: the variables and whether they wore parentheses.</summary>
 internal sealed record DeclFormInfo(List<PerlVariable> Variables, bool Parenthesized);
+
+/// <summary>The head of a list-with-block call: its block, its sub-name handle, or its first expression.</summary>
+internal sealed record BlockHeadInfo(PerlBlock? Block, PerlExpr? Handle, PerlExpr? First);

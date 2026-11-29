@@ -501,4 +501,34 @@ internal sealed class PerlGrammarParserTests {
     Assert.That(error.Message, Does.Contain("unexpected 'format'"));
   }
 
+  /// <summary>Scenario: <c>sort</c> takes a block, a sub name or just the list; <c>map</c>/<c>grep</c> take a head expression.</summary>
+  [Test]
+  public void TheListBlockBuiltins_Parse() {
+    var document = new PerlGrammarParser("sort { $a } @x;\nmap { $_ } @y;\ngrep $f, @z;\nsort SUB @w;\nsort($c);").ParseFile();
+    Assert.Multiple(() => {
+      var sort = (PerlCall)((PerlExpressionStatement)document.Statements[0]).Expression;
+      Assert.That(sort.Block, Is.Not.Null);
+      Assert.That(sort.Arguments, Has.Count.EqualTo(1));
+      var map = (PerlCall)((PerlExpressionStatement)document.Statements[1]).Expression;
+      Assert.That(map.Block, Is.Not.Null);
+      Assert.That(map.Arguments, Has.Count.EqualTo(1));
+      var grep = (PerlCall)((PerlExpressionStatement)document.Statements[2]).Expression;
+      Assert.That(grep.Block, Is.Null);
+      Assert.That(grep.Arguments, Has.Count.EqualTo(2));
+      var named = (PerlCall)((PerlExpressionStatement)document.Statements[3]).Expression;
+      Assert.That(named.Handle, Is.EqualTo(new PerlString("SUB") { Line = 4, Bareword = true }));
+      Assert.That(named.Arguments, Has.Count.EqualTo(1));
+      var parenthesized = (PerlCall)((PerlExpressionStatement)document.Statements[4]).Expression;
+      Assert.That(parenthesized.Parenthesized, Is.True);
+      Assert.That(parenthesized.Arguments, Has.Count.EqualTo(1));
+    });
+  }
+
+  /// <summary>Error path: a comma after a <c>sort</c> sub name is perl's refused <c>checkcomma</c>.</summary>
+  [Test]
+  public void ACommaAfterTheSortSub_Refuses() {
+    var error = Assert.Throws<PerlSyntaxException>(() => new PerlGrammarParser("sort foo, @x;").ParseFile())!;
+    Assert.That(error.Message, Does.Contain("No comma allowed after subroutine name"));
+  }
+
 }
