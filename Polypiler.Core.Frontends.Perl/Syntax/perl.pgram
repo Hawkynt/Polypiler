@@ -90,6 +90,8 @@ BARE_WORD - ReadBareWord PerlToken
 INDIRECT_CLASS - ReadIndirectClassWord PerlToken
 INDIRECT_VAR - ReadIndirectVarWord PerlToken
 STATEMENT_HEAD - ReadStatementHead PerlToken
+IF_HEAD - ReadIfHead PerlToken
+WHILE_HEAD - ReadWhileHead PerlToken
 PACKAGE_WORD - ReadPackageKeyword PerlToken
 PACKAGE_NAME - ReadPackageName PerlToken
 PACKAGE_VERSION - ReadPackageVersionTerm PerlToken
@@ -121,6 +123,8 @@ StatementBody[PerlStatement] (memo): t=term(SEMI) { this.EmptyStatement(t) }
   | o=term('...') &&(SOFT_SEMI) { this.Untouched(o) }
   | p=PackageStatement { p }
   | u=UseStatement { u }
+  | i=IfStatement { i }
+  | w=WhileStatement { w }
   | e=Expression m=[ModifierTail] &&(SOFT_SEMI) { this.PlainModified(e, m) }
 
 # The package statement. Keyword and name read bare, with no mode switch between them: a switch would
@@ -147,6 +151,21 @@ UseStatement[PerlStatement] (memo): w=USE_WORD v=term(USE_VERSION) &&(SOFT_SEMI)
   | w=USE_WORD m=&&(USE_MODULE) v=[term(USE_IMPORT_VERSION)] i=[UseImports] &&(SOFT_SEMI) { this.UseModuleStatement(w, m.Text, v, i) }
 UseImports[PerlExpr]: o=OpenUseImports e=Expression { this.EndImports(o, e) }
 OpenUseImports[PerlUnit]: t=term(USE_IMPORT_HEAD) { this.BeginImports(t) }
+
+# The control statements. One scope opens with the statement and closes with its action: the lexicals a
+# condition declares live through the body and through the elsif and else clauses alike, for the hand
+# wraps the whole if in a single InScope. The close paren of a condition introduces those lexicals, the
+# hand's ParseCondition; a while-condition may be empty, for `while (;)` runs forever. The clause words
+# read in the operator reading, where the hand peeks them.
+OpenScope[PerlToken]: h=term(STATEMENT_HEAD) { this.EnterScopeOn(h) }
+CloseParen[PerlToken]: c=')' { this.IntroduceOn(c) }
+Condition[PerlExpr] (memo): o=term('(') e=Expression c=CloseParen { e }
+IfStatement[PerlStatement] (memo): w=term(IF_HEAD) o=OpenScope f=IfClause r=[ElsifTails] e=[ElseClause] { this.IfStatement(w, f, r, e) }
+IfClause[IfClause] (memo): c=Condition b=Block { new IfClause(c, b) }
+ElsifTails[List<IfClause>] (memo): (t=ElsifClause)+
+ElsifClause[IfClause] (memo): 'elsif' c=Condition b=Block { new IfClause(c, b) }
+ElseClause[PerlBlock] (memo): 'else' b=Block { b }
+WhileStatement[PerlStatement] (memo): w=term(WHILE_HEAD) o=OpenScope p=term('(') e=[Expression] c=CloseParen b=Block cc=[ContinueBlock] { this.WhileStatement(w, e, b, cc) }
 
 # A block opens a scope and closes it again; the guard at a statement start tells the anonymous hash
 # from the block the way perl guesses (LooksLikeAnonHash), and the open rule carries the scope effect

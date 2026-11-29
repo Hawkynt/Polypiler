@@ -1092,6 +1092,14 @@ internal sealed partial class PerlGrammarParser {
   private PerlToken? ReadUseVersionTerm()
     => this.Peek().Kind is PerlTokenKind.Number or PerlTokenKind.Version ? this.TokenAt(this.Mark++) : null;
 
+  /// <summary>The word <c>if</c> or <c>unless</c> where a statement begins.</summary>
+  private PerlToken? ReadIfHead()
+    => this.Peek() is { Kind: PerlTokenKind.Word, AutoQuoted: false } word && (word.Text == "if" || word.Text == "unless") ? this.TokenAt(this.Mark++) : null;
+
+  /// <summary>The word <c>while</c> or <c>until</c> where a statement begins.</summary>
+  private PerlToken? ReadWhileHead()
+    => this.Peek() is { Kind: PerlTokenKind.Word, AutoQuoted: false } word && (word.Text == "while" || word.Text == "until") ? this.TokenAt(this.Mark++) : null;
+
   /// <summary>
   /// The version after a module name — a version only while no comma follows it, for a number that
   /// starts a comma list is the first import and not a version.
@@ -1536,6 +1544,35 @@ internal sealed partial class PerlGrammarParser {
     this._pragmaGeneration++;
     this.BumpState();
     return imports;
+  }
+
+  // ---- the control statements ----
+
+  /// <summary>Makes the lexicals a condition declared visible at its close paren, the hand's <c>ParseCondition</c>.</summary>
+  private PerlToken IntroduceOn(PerlToken close) {
+    this.Introduce();
+    return close;
+  }
+
+  /// <summary>
+  /// The if statement: the clauses the head and its elsif tails grew, and the else clause — all under
+  /// the one scope the statement opened, for a lexical a condition declares lives through every clause.
+  /// </summary>
+  private PerlStatement IfStatement(PerlToken head, IfClause first, List<IfClause>? tails, PerlBlock? otherwise) {
+    var clauses = new List<(PerlExpr Condition, PerlBlock Body)> { (first.Condition, first.Body) };
+    if (tails is not null)
+      foreach (var tail in tails)
+        clauses.Add((tail.Condition, tail.Body));
+    var statement = new PerlIf(clauses, otherwise, head.Text == "unless");
+    this.ExitScope();
+    return statement;
+  }
+
+  /// <summary>The loop statement: the condition may be absent, and the continue block belongs to the loop, not to its body.</summary>
+  private PerlStatement WhileStatement(PerlToken head, PerlExpr? condition, PerlBlock body, PerlBlock? continueBlock) {
+    var statement = new PerlWhile(condition, body, continueBlock, head.Text == "until");
+    this.ExitScope();
+    return statement;
   }
 
   /// <summary>
@@ -2073,3 +2110,6 @@ internal sealed record BlockHeadInfo(PerlBlock? Block, PerlExpr? Handle, PerlExp
 /// package it begins in, and whether <c>use integer</c> holds there.
 /// </summary>
 internal sealed record HeadInfo(int Line, string Package, bool Integer);
+
+/// <summary>One clause of an if statement: its condition and the block it guards.</summary>
+internal sealed record IfClause(PerlExpr Condition, PerlBlock Body);

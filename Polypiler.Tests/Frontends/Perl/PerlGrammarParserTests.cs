@@ -888,4 +888,57 @@ internal sealed class PerlGrammarParserTests {
     });
   }
 
+  /// <summary>Scenario: the if statement grows its clauses, and the unless head negates the first test.</summary>
+  [Test]
+  public void TheIfStatement_GrowsItsClauses() {
+    var document = new PerlGrammarParser("if ($x) { 1 } elsif ($y) { 2 } else { 3 }\nunless ($z) { 4 }").ParseFile();
+    Assert.Multiple(() => {
+      var iff = (PerlIf)document.Statements[0];
+      Assert.That(iff.Clauses, Has.Count.EqualTo(2));
+      Assert.That(iff.Else, Is.Not.Null);
+      Assert.That(iff.Unless, Is.False);
+      var unless = (PerlIf)document.Statements[1];
+      Assert.That(unless.Clauses, Has.Count.EqualTo(1));
+      Assert.That(unless.Else, Is.Null);
+      Assert.That(unless.Unless, Is.True);
+    });
+  }
+
+  /// <summary>Scenario: the loop statement takes its continue block beside the body, and until negates the test.</summary>
+  [Test]
+  public void TheWhileStatement_TakesItsContinueBlock() {
+    var document = new PerlGrammarParser("while ($x) { 1 } continue { 2 }\nuntil ($y) { 3 }").ParseFile();
+    Assert.Multiple(() => {
+      var loop = (PerlWhile)document.Statements[0];
+      Assert.That(loop.Condition, Is.Not.Null);
+      Assert.That(loop.Continue, Is.Not.Null);
+      Assert.That(loop.Until, Is.False);
+      var until = (PerlWhile)document.Statements[1];
+      Assert.That(until.Continue, Is.Null);
+      Assert.That(until.Until, Is.True);
+    });
+  }
+
+  /// <summary>Scenario: a condition introduces its lexical, and the lexical lives through the body and the clauses alike.</summary>
+  [Test]
+  public void ACondition_IntroducesItsLexicals() {
+    var document = new PerlGrammarParser("if (my $x = 1) { $x } elsif ($x) { $x }").ParseFile();
+    var clause = ((PerlIf)document.Statements[0]).Clauses[0];
+    var declared = ((PerlDeclaration)((PerlAssign)clause.Condition).Target).Variables[0];
+    var inBody = (PerlVariable)((PerlExpressionStatement)clause.Body.Statements[0]).Expression;
+    var inTail = (PerlVariable)((PerlIf)document.Statements[0]).Clauses[1].Condition;
+    Assert.Multiple(() => {
+      Assert.That(declared.Lexical, Is.Not.Null);
+      Assert.That(inBody.Lexical, Is.SameAs(declared.Lexical));
+      Assert.That(inTail.Lexical, Is.SameAs(declared.Lexical));
+    });
+  }
+
+  /// <summary>Error path: a clause word after the else is no longer a clause, and the keyword refuses where a term belongs.</summary>
+  [Test]
+  public void ATrailingClauseWord_Refuses() {
+    var error = Assert.Throws<PerlSyntaxException>(() => new PerlGrammarParser("if (1) { } else { } elsif (2) { }").ParseFile())!;
+    Assert.That(error.Message, Does.Contain("unexpected 'elsif'"));
+  }
+
 }
