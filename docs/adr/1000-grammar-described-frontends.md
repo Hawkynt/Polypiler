@@ -7,6 +7,7 @@ Area: languages
 | Status | accepted; the runtime, the generator, Python, Go, classic Visual Basic, VBScript and Rust implemented |
 | Index | [decision records](README.md) |
 | Date | 2026-11-28 |
+| Revised | 2026-11-29 — decision 6 retracts its Batch and C++ exemptions; Batch, C++ and Kotlin join the migrations ([#1642](https://github.com/Hawkynt/Polypiler/issues/1642)) |
 | Issue | [#1578](https://github.com/Hawkynt/Polypiler/issues/1578) |
 | Evidence | [`evidence/1000`](evidence/1000): the spike's generator, grammar, harnesses and recorded output |
 | Implemented by | epic [#1580](https://github.com/Hawkynt/Polypiler/issues/1580) |
@@ -57,9 +58,9 @@ only read as a specification; constants and keyword tables are copied on every r
 | PHP | `zend_language_parser.y` (PHP-3.01) | grammars-v4 `php` (MIT), tree-sitter-php (MIT) | 1 (MIT grammars), 2 for php-src |
 | VBA, VB6 | [MS-VBAL] grammar in ABNF (Open Specification Promise) | grammars-v4 `vba/vba7_1` (MIT), `vb6` (MIT), `vba/vba6` (GPL-3.0, rung 2) | 3, normative |
 | VBScript | none published; Microsoft's language reference | — | 3 (an overlay of the VB grammar) |
-| Batch | none: `cmd.exe` parses in phases (percent expansion, delayed expansion, special characters), not by a context-free grammar | — | keep the hand parser |
+| Batch | none normative: the command forms are documented (the cmd and `COMMAND.COM` references); `cmd.exe` parses in phases (percent expansion, delayed expansion, special characters) — phase work for the token source, as Perl's context-sensitivity is (#1644) | — | 3 |
 | C | ISO C Annex A | grammars-v4 `c` (BSD) | 3 |
-| C++ | ISO C++ Annex A, ambiguous without name lookup | grammars-v4 `cpp` 14/20/23 (MIT) | keep the hand subset; decided again with a full C++ frontend |
+| C++ | ISO C++ Annex A, ambiguous without name lookup; the supported subset refuses what needs lookup, and that boundary is the grammar's predicates (#1645) | grammars-v4 `cpp` 14/20/23 (MIT) | 1 for the subset |
 | Java (source) | JLS chapter 19 | grammars-v4 `java/java20` (MIT) | 3 |
 | Lua | the manual's §9, complete syntax in EBNF (MIT) | grammars-v4 `lua` (MIT) | 1, normative |
 
@@ -73,7 +74,7 @@ the notice at the head of the grammar file, as grammars-v4 has no licence of its
 | 1. ANTLR 4, C# target | Java tool at development time, generated code committed; runtime `Antlr4.Runtime.Standard` (BSD-3-Clause) | an untyped parse tree, a visitor per language to our tree | one grammar file per dialect, or predicates | ANTLR's own messages, adaptive LL(\*) decides differently from the reference parser | rejected: measured below |
 | 2. Our own PEG generator | `polypiler-tooling grammar generate`, C#, generated code committed | typed nodes declared in the grammar | overlays per version and dialect | ordered choice reproduces a recursive-descent reference; a second pass with `invalid_*` rules gives its messages, as pegen does | **chosen** |
 | 3. tree-sitter | grammar in JavaScript, tables and external scanners in C | an untyped concrete tree | one grammar per dialect | built for editors: it recovers and accepts more than the compiler | rejected: a native runtime per platform, no compiler verdicts |
-| 4. Keep converting by hand | — | ours | `if`s in the code | exact | rejected as the default; kept where no grammar exists |
+| 4. Keep converting by hand | — | ours | `if`s in the code | exact | rejected (#1642 leaves no frontend on it) |
 
 ## Spike: the Go grammar, generated both ways
 
@@ -134,8 +135,12 @@ the full output are in [`evidence/1000`](evidence/1000).
    `polypiler-tooling bench`; above it the migration does not merge.
 6. **What is kept.** Roslyn for C# and VB.NET: it is the reference compiler. Acornima for JavaScript:
    a maintained port of acorn whose verdicts are the reference's and which covers every ECMAScript
-   version the profiles name. The Batch parser: `cmd.exe` has no grammar. The C++ subset parser,
-   until a full C++ frontend decides between a grammar with name-lookup hooks and a library.
+   version the profiles name. Nothing else is exempt: every hand-written parser is replaced by a
+   generated one and retired (#1642). The two former exemptions no longer hold — the Batch parser's
+   phase objection is token-source work, which decision 3's hooks answer as they answer Perl's, and
+   the C++ subset parser's ambiguity is confined to constructs outside the supported subset, so its
+   boundary becomes the grammar's predicates; Batch ([#1644](https://github.com/Hawkynt/Polypiler/issues/1644))
+   and the C++ subset ([#1645](https://github.com/Hawkynt/Polypiler/issues/1645)) migrate like the rest.
 7. **What migrates, in this order**, each in its own pull request that deletes the hand parser it
    replaces and keeps the language's oracle comparison at its current count of disagreements (0
    for Python and Go), the trees identical and the showcase unchanged:
@@ -146,7 +151,10 @@ the full output are in [`evidence/1000`](evidence/1000).
    3. Go, from the specification's EBNF, with the post-parse checks of `go/parser` in a check pass.
    4. Rust, from the Reference's grammar.
    5. Perl's statements and expressions, over the hand lexer.
-   New languages — Lua, Kotlin, TypeScript, PHP, Java source, Dart — start on the generator.
+   6. Kotlin, from the Kotlin specification's grammar; then Batch's command layer over a token source
+      that runs the expansion phases, and the C++ subset with its refusal boundary as predicates
+      (#1643, #1644, #1645 — added with the exemptions retracted, #1642).
+   New languages — Lua, TypeScript, PHP, Java source, Dart — start on the generator.
 
 ## Implementation
 
