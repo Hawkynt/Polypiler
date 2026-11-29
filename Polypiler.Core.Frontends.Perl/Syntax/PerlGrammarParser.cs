@@ -62,6 +62,7 @@ internal sealed partial class PerlGrammarParser {
   private readonly PerlLexer _operatorLexer;
   private readonly List<PerlToken> _termJournal = [];
   private readonly List<PerlToken> _operatorJournal = [];
+  private int _rawAfter;
   private readonly Stack<int> _savedState = new();
   private PerlUnit _unit = new("main", null);
 
@@ -651,13 +652,16 @@ internal sealed partial class PerlGrammarParser {
 
   /// <summary>
   /// The raw position the next read resumes at: the end of the token before the mark, over the active
-  /// journal. A peek reader that consumes characters no token reads scans here, not at the lexer's
+  /// journal, or the end of the last raw span when one lies past that token. A raw name consumes without
+  /// a journal entry, so the token before the mark can stand before it — what was consumed raw is gone
+  /// from both readings and no read may resume inside it. A peek reader scans here, not at the lexer's
   /// own position, which a replay may have carried past the mark.
   /// </summary>
   private int RawStart() {
     var journal = this.Mode == TermMode ? this._termJournal : this._operatorJournal;
     var mark = base.Mark;
-    return this.ActiveLexer.SkipSpace(mark == 0 ? 0 : journal[mark - 1].End);
+    var at = mark == 0 ? 0 : journal[mark - 1].End;
+    return this.ActiveLexer.SkipSpace(Math.Max(at, this._rawAfter));
   }
 
   /// <summary>
@@ -665,9 +669,17 @@ internal sealed partial class PerlGrammarParser {
   /// each lexer stands at its end, so neither reading ever asks the tokenizer to read what the grammar
   /// has already consumed raw — a term reading of <c>@*</c>, for one, is a syntax error in itself.
   /// </summary>
+  /// <summary>
+  /// Seeks past a raw span and states it: the span belongs to no journal entry, so the end is recorded
+  /// as an effect for a mark restored below it to take the span back — raw text can be read again, and
+  /// a reader at a rolled-back mark must see the span's start, not its end.
+  /// </summary>
   private void SeekRaw(int spanStart, int target) {
     this.SeekRawOne(this._termLexer, this._termJournal, spanStart, target);
     this.SeekRawOne(this._operatorLexer, this._operatorJournal, spanStart, target);
+    var saved = this._rawAfter;
+    this._rawAfter = target;
+    this._effects.Add((target, () => this._rawAfter = saved));
   }
 
   private void SeekRawOne(PerlLexer lexer, List<PerlToken> journal, int spanStart, int target) {
@@ -804,6 +816,15 @@ internal sealed partial class PerlGrammarParser {
 
   /// <summary>The word the known-sub call rules run for; their guards read the sub its reader found.</summary>
   private KnownSub? _knownSub;
+
+  /// <summary>The raw name the sub head's reader scanned, for the alias guard and the qualification.</summary>
+  private string _subName = "";
+
+  /// <summary>The attribute names the sub head's readers scanned, in the order they were read.</summary>
+  private List<string> _subAttrs = [];
+
+  /// <summary>The sub definitions the file carries, in the order perl hoists them.</summary>
+  private readonly List<PerlSubDeclaration> _defined = [];
 
   /// <summary>Whether a builtin is a keyword where it stands: feature keywords only with their feature; <c>CORE::</c> always.</summary>
   private bool IsActiveBuiltin(string name, bool core)
@@ -1260,6 +1281,118 @@ internal sealed partial class PerlGrammarParser {
   /// <summary>Whether the next raw character at the position is the given one, as the hand's <c>NextIs</c> reads it.</summary>
   private bool NextIsBrace(int position) => this.ActiveLexer.At(this.ActiveLexer.SkipSpace(position)) == '{';
 
+  /// <summary>Whether an identifier — or a global root — starts at the position, as the hand's <c>NextIsIdentifier</c> reads it.</summary>
+  private bool NextIsIdentifierRaw(int position) {
+    var lexer = this.ActiveLexer;
+    var at = lexer.SkipSpace(position);
+    var c = lexer.At(at);
+    return PerlLexer.IsIdentifierStart(c, this._scope.Utf8) || c == ':' && lexer.At(at + 1) == ':';
+  }
+
+  /// <summary>The word <c>sub</c> at a statement head, where a name follows it.</summary>
+  private PerlToken? ReadSubHead()
+    => this.Peek() is { Kind: PerlTokenKind.Word, Text: "sub", AutoQuoted: false } word && this.NextIsIdentifierRaw(word.End) ? this.TokenAt(this.Mark++) : null;
+
+  /// <summary>The name of a sub, scanned raw as the package name is; it states the name for the head's rules.</summary>
+  private PerlToken? ReadSubName() {
+    if (!this.TryScanRawName(out var name, out var start, out var end))
+      return null;
+
+    var saved = this._subName;
+    var token = this.RawWordAs(name, start, end);
+    this._subName = name;
+    this.Record(() => this._subName = saved);
+    return token;
+  }
+
+  /// <summary>The word <c>sub</c> where no name follows it: an anonymous sub stands there.</summary>
+  private PerlToken? ReadSubAnonWord()
+    => this.Peek() is { Kind: PerlTokenKind.Word, Text: "sub", AutoQuoted: false } word && !this.NextIsIdentifierRaw(word.End) ? this.TokenAt(this.Mark++) : null;
+
+  /// <summary>The word <c>AUTOLOAD</c> or <c>DESTROY</c> at a statement head, where the brace of its body follows.</summary>
+  private PerlToken? ReadAutoloadWord() {
+    var token = this.Peek();
+    return token.Kind == PerlTokenKind.Word && !token.AutoQuoted
+      && (token.Text == "AUTOLOAD" || token.Text == "DESTROY") && this.NextIsBrace(token.End) ? this.TokenAt(this.Mark++) : null;
+  }
+
+  /// <summary>The attributes of a sub, scanned as the declaration's are; each name keeps its argument list.</summary>
+  private PerlToken? ReadSubAttributesTerm() {
+    var lexer = this.ActiveLexer;
+    var start = this.RawStart();
+    var at = start;
+    var names = new List<string>();
+    while (true) {
+      at = lexer.SkipSpace(at);
+      if (!(lexer.At(at) == ':' && lexer.At(at + 1) != ':'))
+        break;
+
+      ++at;
+      while (true) {
+        var nameStart = lexer.SkipSpace(at);
+        if (!PerlLexer.IsIdentifierStart(lexer.At(nameStart), this._scope.Utf8))
+          break;
+
+        var end = nameStart;
+        while (PerlLexer.IsWordChar(lexer.At(end), this._scope.Utf8))
+          ++end;
+
+        at = end;
+        var name = lexer.Text.Value[nameStart..end];
+        if (lexer.At(at) == '(') {
+          var (body, after) = lexer.ScanDelimited(at);
+          name += "(" + body.Value + ")";
+          at = after;
+        }
+
+        names.Add(name);
+        var next = lexer.SkipSpace(at);
+        if (lexer.At(next) == ':' && lexer.At(next + 1) != ':')
+          at = next + 1;
+      }
+    }
+
+    if (names.Count == 0)
+      return null;
+
+    var saved = this._subAttrs;
+    this._subAttrs = [.. saved, .. names];
+    this.Record(() => this._subAttrs = saved);
+    this.SeekRaw(start, at);
+    return new PerlToken(PerlTokenKind.Word, "attributes", start, at, lexer.LineAt(start));
+  }
+
+  /// <summary>
+  /// The prototype: the paren's slots read raw with their whitespace dropped — only while the signature
+  /// feature keeps the paren from being one.
+  /// </summary>
+  private PerlToken? ReadPrototypeTerm() {
+    if (this.Feature("signatures"))
+      return null;
+
+    var lexer = this.ActiveLexer;
+    var spanStart = this.RawStart();
+    var at = lexer.SkipSpace(spanStart);
+    if (lexer.At(at) != '(')
+      return null;
+
+    var (body, after) = lexer.ScanDelimited(at);
+    this.SeekRaw(spanStart, after);
+    var prototype = new string([.. body.Value.Where(c => !char.IsWhiteSpace(c))]);
+    return new PerlToken(PerlTokenKind.Word, prototype, at, after, lexer.LineAt(at));
+  }
+
+  /// <summary>A signature variable: any sigil's token, judged after the hand judges it.</summary>
+  private PerlToken? ReadSigVarTerm()
+    => this.VariablePeek('$') || this.VariablePeek('@') || this.VariablePeek('%') ? this.TokenAt(this.Mark++) : null;
+
+  /// <summary>The bare sigil of a slurpy signature parameter.</summary>
+  private PerlToken? ReadSigSigilTerm()
+    => this.Peek() is { Kind: PerlTokenKind.Cast, Text: "$" or "@" or "%" } ? this.TokenAt(this.Mark++) : null;
+
+  /// <summary>The hand's refusal of a sub without a body, at the token where the body should stand.</summary>
+  private PerlToken? RefuseSubBodyPeek() => throw this.UnexpectedAt(this.Peek(), "a sub body");
+
   /// <summary>
   /// The version after a module name — a version only while no comma follows it, for a number that
   /// starts a comma list is the first import and not a version.
@@ -1547,7 +1680,7 @@ internal sealed partial class PerlGrammarParser {
     return part;
   }
 
-  private PerlDocument MakeDocument(List<PerlStatement> statements) => new(statements, this._unit) { Line = 1 };
+  private PerlDocument MakeDocument(List<PerlStatement> statements) => new(statements, this._unit) { Line = 1, Subs = this._defined };
 
   private PerlStatement Plain(PerlExpr expression) => new PerlExpressionStatement(expression) { Line = expression.Line };
 
@@ -1856,6 +1989,178 @@ internal sealed partial class PerlGrammarParser {
   private PerlStatement RefuseFeatureWord(PerlToken word)
     => throw new PerlUnsupportedException(
       (word.Text is "given" or "when" or "default" ? "the switch feature (" : "the class feature (") + word.Text + ")", word.Line);
+
+  // ---- the sub definitions ----
+
+  /// <summary>Whether the name after <c>sub</c> is the old phase handler: the phase word with the brace of its block behind it.</summary>
+  private bool sub_phase_alias()
+    => this._subName is "BEGIN" or "END" or "INIT" or "CHECK" or "UNITCHECK" && this.Peek().Is("{");
+
+  /// <summary>The qualified name a raw sub name takes under the current package.</summary>
+  private string QualifyRaw(string raw)
+    => raw.Contains("::", StringComparison.Ordinal) ? raw : this.Package + "::" + raw;
+
+  /// <summary>The peek of the phase handler: the block declares in the unit of the phase its name names.</summary>
+  private PerlToken? BeginPhasePeek() {
+    var saved = this._unit;
+    this._unit = new PerlUnit(this._subName, saved);
+    this.Mutate(() => this._unit = saved);
+    var start = this.RawStart();
+    return new PerlToken(PerlTokenKind.Word, "phase", start, start, this.Peek().Line);
+  }
+
+  /// <summary>The peek of a named sub's head: its unit and scope, under the qualified name.</summary>
+  private PerlToken? OpenSubScopePeek() {
+    this.EnterSubScope(this.QualifyRaw(this._subName));
+    var start = this.RawStart();
+    return new PerlToken(PerlTokenKind.Word, "subscope", start, start, this.Peek().Line);
+  }
+
+  /// <summary>The peek of an anonymous sub's head: the same trade under a nameless unit.</summary>
+  private PerlToken? OpenSubScopeAnonPeek() {
+    this.EnterSubScope("");
+    var start = this.RawStart();
+    return new PerlToken(PerlTokenKind.Word, "subscope", start, start, this.Peek().Line);
+  }
+
+  private void EnterSubScope(string unitName) {
+    var saved = this._unit;
+    this._unit = new PerlUnit(unitName, saved);
+    this.Mutate(() => this._unit = saved);
+    this.EnterScope();
+  }
+
+  /// <summary>The brace of a sub body: it introduces what the head declared and opens the block's scope.</summary>
+  private PerlToken IntroduceEnter(PerlToken brace) {
+    this.Introduce();
+    return this.EnterScopeOn(brace);
+  }
+
+  /// <summary>The head's parts: the attributes in their order, and the prototype — the one an attribute declares wins.</summary>
+  private SubParts SubPartsOf(ProtoSigInfo? p) {
+    var prototype = p?.Prototype;
+    if (this._subAttrs.FirstOrDefault(a => a.StartsWith("prototype(", StringComparison.Ordinal)) is { } declared)
+      prototype = declared[10..^1].Replace(" ", "", StringComparison.Ordinal);
+    return new SubParts(prototype, p?.Signature, [.. this._subAttrs]);
+  }
+
+  /// <summary>The named sub's head: its registry entry lands before the body reads, so the definition answers its own calls.</summary>
+  private SubParts RegisterSubParts(ProtoSigInfo? p) {
+    var parts = this.SubPartsOf(p);
+    this.PutSub(this.QualifyRaw(this._subName), new KnownSub(parts.Prototype, false));
+    return parts;
+  }
+
+  private SubParts AnonSubParts(ProtoSigInfo? p) => this.SubPartsOf(p);
+
+  private PerlBlock? ForwardSub() => null;
+
+  /// <summary>The finished named sub: the declaration for the pad, and the constant's value for the constants.</summary>
+  private PerlStatement FinishNamedSub(PerlToken name, SubParts parts, PerlBlock? body) {
+    var unit = this._unit;
+    var sub = new PerlSub(parts.Prototype, parts.Signature, parts.Attributes, body, unit) { Line = name.Line };
+    var qualified = this.QualifyRaw(name.Text);
+    this.ExitScope();
+    this._unit = unit.Outer!;
+    this._pragmaGeneration++;
+    this.BumpState();
+    if (body is not null) {
+      var declaration = new PerlSubDeclaration(qualified, sub) { Line = name.Line, Package = this.Package };
+      this._defined.RemoveAll(d => d.Name == qualified);
+      if (!IsConstantSub(sub))
+        this._defined.Add(declaration);
+      else
+        this.Constants[qualified] = ((PerlExpressionStatement)sub.Body!.Statements[0]).Expression;
+    }
+
+    return new PerlSubDeclaration(qualified, sub);
+  }
+
+  /// <summary>The finished anonymous sub: its unit rides the outer pad, unless perl folds the body to a constant.</summary>
+  private PerlExpr FinishAnonSub(PerlToken word, SubParts parts, PerlBlock? body) {
+    var unit = this._unit;
+    var sub = new PerlSub(parts.Prototype, parts.Signature, parts.Attributes, body, unit) { Line = word.Line };
+    this.ExitScope();
+    this._unit = unit.Outer!;
+    this._pragmaGeneration++;
+    this.BumpState();
+    if (body is not null && !(parts.Attributes.Contains("const")
+        && body.Statements is [PerlExpressionStatement { Modifier: null, Expression: var folded }] && IsConstantExpression(folded)))
+      unit.Outer!.Pad.Add(unit);
+    return new PerlAnonSub(sub);
+  }
+
+  /// <summary>The phase handler <c>sub BEGIN { }</c>: the phase block under the name the handler spelled.</summary>
+  private PerlStatement EndPhaseNamed(PerlBlock body) {
+    var unit = this._unit;
+    var phase = unit.Name;
+    if (phase is "BEGIN" or "UNITCHECK" or "CHECK")
+      this.FollowBegin(body);
+    this._unit = unit.Outer!;
+    this._pragmaGeneration++;
+    this.BumpState();
+    return new PerlPhaseBlock(phase, body);
+  }
+
+  /// <summary>Adds a signature parameter in the order perl demands: mandatory before optional, the slurpy one last and alone.</summary>
+  private void AddParameter(List<PerlParameter> parameters, PerlParameter parameter) {
+    if (parameters.Count > 0 && parameters[^1].Sigil != '$')
+      throw new PerlSyntaxException(
+        $"syntax error: {(parameter.Sigil == '$' ? "Slurpy parameter not last" : "Multiple slurpy parameters not allowed")}", parameter.Line);
+    if (parameter.Sigil == '$' && parameter.DefaultOperator is null && parameters.Exists(p => p.DefaultOperator is not null))
+      throw new PerlSyntaxException("syntax error: Mandatory parameter follows optional parameter", parameter.Line);
+    parameters.Add(parameter);
+  }
+
+  private List<PerlParameter> ConcatParams(List<List<PerlParameter>> chunks) {
+    var all = new List<PerlParameter>();
+    foreach (var chunk in chunks)
+      foreach (var parameter in chunk)
+        this.AddParameter(all, parameter);
+    return all;
+  }
+
+  /// <summary>A named signature parameter: a lexical of the sub, with the default its slot kept.</summary>
+  private PerlParameter SignatureParameter(PerlToken token, SigDefaultInfo? d) {
+    var line = token.Line;
+    if (token.Kind == PerlTokenKind.Variable && token.Sigil is '$' or '@' or '%' && IsLexicalName(token.Text)) {
+      var lexical = this.Declare(token.Sigil, token.Text, PerlDeclarator.My);
+      var variable = new PerlVariable(token.Sigil, token.Text, lexical) { Line = line };
+      var parameter = new PerlParameter(variable, token.Sigil, null, null) { Line = line };
+      if (parameter.Sigil == '$' && d is not null)
+        parameter = parameter with { DefaultOperator = d.Op, Default = d.Value };
+      this.Introduce();
+      return parameter;
+    }
+
+    if (token.Kind == PerlTokenKind.Variable && token.Text.Length == 0 && token.Sigil is '$' or '@' or '%')
+      return new PerlParameter(null, token.Sigil, d?.Op, d?.Value) { Line = line };
+    throw this.UnexpectedAt(token, "a signature parameter");
+  }
+
+  /// <summary>The slurpy parameter: the bare sigil's own.</summary>
+  private PerlParameter SignaturePlaceholder(PerlToken token, SigDefaultInfo? d)
+    => new PerlParameter(null, token.Text[0], d?.Op, d?.Value) { Line = token.Line };
+
+  /// <summary>Whether perl makes a sub a constant (perlsub, "Constant Functions"): an empty prototype and a body of one constant expression.</summary>
+  private static bool IsConstantSub(PerlSub sub)
+    => sub.Prototype == "" && sub.Body!.Statements is [PerlExpressionStatement { Modifier: null, Expression: var value }] && IsConstantExpression(value);
+
+  /// <summary>The binary operators perl does not fold even between constants: matches, the logical operators and the ranges.</summary>
+  private static readonly HashSet<string> _unfoldedOperators = new(StringComparer.Ordinal)
+    { "=~", "!~", "&&", "||", "//", "and", "or", "xor", "..", "..." };
+
+  /// <summary>The unary operators perl folds.</summary>
+  private static readonly HashSet<string> _foldedUnaryOperators = new(StringComparer.Ordinal) { "-", "!", "~" };
+
+  private static bool IsConstantExpression(PerlExpr expression) => expression switch {
+    PerlNumber or PerlString => true,
+    PerlCall { Name: "undef", Arguments.Count: 0 } => true,
+    PerlUnary { Operand: { } operand } unary when _foldedUnaryOperators.Contains(unary.Operator) => IsConstantExpression(operand),
+    PerlBinary binary when !_unfoldedOperators.Contains(binary.Operator) => IsConstantExpression(binary.Left) && IsConstantExpression(binary.Right),
+    PerlList { Items: [var only], Parenthesized: true } => IsConstantExpression(only),
+    _ => false,
+  };
 
   /// <summary>
   /// The version a <c>use</c> demands: the bundle of features from 5.10 on and the builtins from 5.39
@@ -2456,3 +2761,12 @@ internal sealed record CatchInfo(PerlVariable Variable, PerlBlock Body);
 
 /// <summary>The unit an anonymous block argument declares in, the unit it gave way to, and the brace's line.</summary>
 internal sealed record AnonBlockOpen(PerlUnit Saved, PerlUnit Unit, int Line);
+
+/// <summary>The prototype, signature and attributes a sub head read.</summary>
+internal sealed record SubParts(string? Prototype, List<PerlParameter>? Signature, List<string> Attributes);
+
+/// <summary>The paren after a sub head: a prototype or a signature, whichever the feature says it is.</summary>
+internal sealed record ProtoSigInfo(string? Prototype, List<PerlParameter>? Signature);
+
+/// <summary>The default of a signature parameter: the operator that set it and the value behind it.</summary>
+internal sealed record SigDefaultInfo(string Op, PerlExpr? Value);

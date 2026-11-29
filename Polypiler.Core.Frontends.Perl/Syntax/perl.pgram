@@ -19,7 +19,7 @@
 #     table), the operands of a collected tail forced (`&&(…)`) because the hand parser commits to
 #     the operand once it has taken the operator.
 # Still to land on this tree: the quote-like atoms and casts (the Strings.cs conversion split to serve
-# both halves), and the named `sub` with `do`, `eval` and the AUTOLOAD/DESTROY definitions.
+# both halves), and `do` and `eval`.
 # Regenerate PerlGrammarParser.g.cs with: polypiler-tooling grammar generate <this file>
 
 @class PerlGrammarParser
@@ -104,6 +104,18 @@ DEFER_WORD - ReadDeferWord PerlToken
 FEATURE_REFUSED - ReadFeatureRefusal PerlToken
 FORMAT_WORD - ReadFormatWord PerlToken
 CATCH_VAR - ReadCatchVarTerm PerlToken
+SUB_HEAD - ReadSubHead PerlToken
+SUB_NAME - ReadSubName PerlToken
+SUB_ANON_WORD - ReadSubAnonWord PerlToken
+AUTOLOAD_WORD - ReadAutoloadWord PerlToken
+BEGIN_PHASE ~ BeginPhasePeek PerlToken
+SUB_SCOPE ~ OpenSubScopePeek PerlToken
+SUB_SCOPE_ANON ~ OpenSubScopeAnonPeek PerlToken
+SUB_ATTRS ~ ReadSubAttributesTerm PerlToken
+PROTO_PAREN - ReadPrototypeTerm PerlToken
+SIG_VAR - ReadSigVarTerm PerlToken
+SIG_SIGIL - ReadSigSigilTerm PerlToken
+SUB_BODY_REFUSE ~ RefuseSubBodyPeek PerlToken
 PACKAGE_WORD - ReadPackageKeyword PerlToken
 PACKAGE_NAME - ReadPackageName PerlToken
 PACKAGE_VERSION - ReadPackageVersionTerm PerlToken
@@ -139,6 +151,8 @@ StatementBody[PerlStatement] (memo): t=term(SEMI) { this.EmptyStatement(t) }
   | w=WhileStatement { w }
   | f=ForStatement { f }
   | h=PhaseStatement { h }
+  | s=SubStatement { s }
+  | a=AutoloadStatement { a }
   | t=TryStatement { t }
   | d=DeferStatement { d }
   | r=term(FEATURE_REFUSED) { this.RefuseFeatureWord(r) }
@@ -226,6 +240,38 @@ CatchVar[PerlVariable] (memo): v=&&(CATCH_VAR) { this.DeclareCatchVariable(v) }
 OpenCatchScope[PerlToken]: o='catch' { this.EnterScopeOn(o) }
 FinallyClause[PerlBlock] (memo): 'finally' b=Block { b }
 DeferStatement[PerlStatement] (memo): w=term(DEFER_WORD) b=Block { new PerlDefer(b) }
+
+# The sub definitions. Keyword and name read bare, as the package pair does: the name scans raw and no
+# reading may lex through it. A phase name after `sub` is the old phase handler — the hand gives the
+# block to the phase machinery, name and all. Otherwise the unit and the scope open over the head with
+# its attributes and prototype (or, under the feature, the signature), and the registry learns the sub
+# before the body reads: a recursive call answers inside its own definition. A named sub without a body
+# ends the statement; an anonymous one without it is the hand's refusal. AUTOLOAD and DESTROY take the
+# same rest under their own name, and `sub` in a term takes it anonymously, its unit riding the outer
+# pad unless the body is a constant expression.
+SubStatement[PerlStatement] (memo): w=SUB_HEAD n=&&(SUB_NAME) ?sub_phase_alias p=BEGIN_PHASE b=Block { this.EndPhaseNamed(b) }
+  | w=SUB_HEAD n=&&(SUB_NAME) o=SUB_SCOPE h=SubRest e=[NamedSubEnd] { this.FinishNamedSub(n, h, e) }
+AutoloadStatement[PerlStatement] (memo): a=term(AUTOLOAD_WORD) o=SUB_SCOPE h=SubRest e=NamedSubEnd { this.FinishNamedSub(a, h, e) }
+SubRest[SubParts] (memo): a1=[SUB_ATTRS] p=[ProtoOrSig] a2=[SUB_ATTRS] { this.RegisterSubParts(p) }
+AnonSubRest[SubParts] (memo): a1=[SUB_ATTRS] p=[ProtoOrSig] a2=[SUB_ATTRS] { this.AnonSubParts(p) }
+ProtoOrSig[ProtoSigInfo] (memo): p=term(PROTO_PAREN) { new ProtoSigInfo(p.Text, null) }
+  | s=Signature { new ProtoSigInfo(null, s) }
+NamedSubEnd[PerlBlock] (memo): o=OpenSubBody s=Statements c=CloseBrace { new PerlBlock(s) { Line = o.Line } }
+  | &&(SOFT_SEMI) { this.ForwardSub() }
+AnonSubEnd[PerlBlock] (memo): o=OpenSubBody s=Statements c=CloseBrace { new PerlBlock(s) { Line = o.Line } }
+  | r=SUB_BODY_REFUSE { null }
+OpenSubBody[PerlToken]: b=term('{') { this.IntroduceEnter(b) }
+AnonSubExpr[PerlExpr] (memo): w=term(SUB_ANON_WORD) o=SUB_SCOPE_ANON h=AnonSubRest e=AnonSubEnd { this.FinishAnonSub(w, h, e) }
+Signature[List<PerlParameter>] (memo): '(' ps=[SigItems] &&')' { ps ?? [] }
+SigItems[List<PerlParameter>] (memo): c=SigChunk* { this.ConcatParams(c) }
+SigChunk[List<PerlParameter>] (memo): s=SigSep+ p=[SigParam] { p is null ? [] : [p] }
+  | p=SigParam { [p] }
+SigSep[PerlToken] (memo): m=',' { m }
+SigParam[PerlParameter] (memo): v=term(SIG_VAR) d=[SigDefault] { this.SignatureParameter(v, d) }
+  | g=term(SIG_SIGIL) d=[SigDefault] { this.SignaturePlaceholder(g, d) }
+SigDefault[SigDefaultInfo] (memo): m='=' v=[Assignment] { new SigDefaultInfo("=", v) }
+  | m='//=' v=[Assignment] { new SigDefaultInfo("//=", v) }
+  | m='||=' v=[Assignment] { new SigDefaultInfo("||=", v) }
 
 # A block opens a scope and closes it again; the guard at a statement start tells the anonymous hash
 # from the block the way perl guesses (LooksLikeAnonHash), and the open rule carries the scope effect
@@ -405,6 +451,7 @@ Primary[PerlExpr]:
   | c=BlockBuiltinCall { c }
   | c=TermBuiltinCall { c }
   | c=RequireCall { c }
+  | c=AnonSubExpr { c }
   | c=KnownSubCall { c }
   | c=BarewordCall { c }
   | c=IndirectClassCall { c }

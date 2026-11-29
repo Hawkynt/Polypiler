@@ -1170,4 +1170,119 @@ internal sealed class PerlGrammarParserTests {
     });
   }
 
+  /// <summary>Scenario: a named sub declares in a unit of its own and rides the document's definitions.</summary>
+  [Test]
+  public void ANamedSub_DeclaresItsUnit() {
+    var document = new PerlGrammarParser("sub foo { 1 }\nsub bar;").ParseFile();
+    var named = (PerlSubDeclaration)document.Statements[0];
+    var forward = (PerlSubDeclaration)document.Statements[1];
+    Assert.Multiple(() => {
+      Assert.That(named.Name, Is.EqualTo("main::foo"));
+      Assert.That(named.Sub.Body, Is.Not.Null);
+      Assert.That(named.Sub.Unit.Name, Is.EqualTo("main::foo"));
+      Assert.That(named.Sub.Unit.Outer, Is.SameAs(document.Program));
+      Assert.That(forward.Sub.Body, Is.Null);
+      Assert.That(document.Subs, Has.Count.EqualTo(1));
+      Assert.That(document.Subs[0].Name, Is.EqualTo("main::foo"));
+    });
+  }
+
+  /// <summary>Scenario: the head's attributes keep their order, and a prototype attribute outranks the paren.</summary>
+  [Test]
+  public void ANamedSub_WearsItsAttributes() {
+    var sub = ((PerlSubDeclaration)new PerlGrammarParser("sub foo :const :prototype($$) { 1 }").ParseFile().Statements[0]).Sub;
+    Assert.Multiple(() => {
+      Assert.That(sub.Attributes, Is.EqualTo(new[] { "const", "prototype($$)" }));
+      Assert.That(sub.Prototype, Is.EqualTo("$$"));
+    });
+  }
+
+  /// <summary>
+  /// Scenario: an empty prototype over a body of one constant expression folds the sub into a constant —
+  /// out of the definitions and into the constants, where its word calls it.
+  /// </summary>
+  [Test]
+  public void AConstantSub_FoldsToItsValue() {
+    var parser = new PerlGrammarParser("sub SIX :prototype() { 6 }\nmy $x = SIX;");
+    var document = parser.ParseFile();
+    var call = (PerlCall)((PerlAssign)((PerlExpressionStatement)document.Statements[1]).Expression).Value;
+    Assert.Multiple(() => {
+      Assert.That(parser.Constants.Keys, Does.Contain("main::SIX"));
+      Assert.That(document.Subs, Is.Empty);
+      Assert.That(call.Arguments, Has.Count.EqualTo(0));
+    });
+  }
+
+  /// <summary>Scenario: the registry entry lands before the body reads, so the definition answers its own call.</summary>
+  [Test]
+  public void ANamedSub_RecursesThroughItsOwnName() {
+    var body = ((PerlSubDeclaration)new PerlGrammarParser("sub fact { fact $n }").ParseFile().Statements[0]).Sub.Body!;
+    var inner = (PerlCall)((PerlExpressionStatement)body.Statements[0]).Expression;
+    Assert.Multiple(() => {
+      Assert.That(inner.Name, Is.EqualTo("fact"));
+      Assert.That(inner.Arguments, Has.Count.EqualTo(1));
+    });
+  }
+
+  /// <summary>Scenario: the anonymous sub takes its unit's place in the outer pad; Error path: without a body it is no sub.</summary>
+  [Test]
+  public void AnAnonSub_RidesTheOuterPad() {
+    var document = new PerlGrammarParser("my $f = sub { 1 };").ParseFile();
+    var anon = (PerlAnonSub)((PerlAssign)((PerlExpressionStatement)document.Statements[0]).Expression).Value;
+    Assert.Multiple(() => {
+      Assert.That(anon.Sub.Unit.Name, Is.Empty);
+      Assert.That(document.Program.Pad, Has.Some.InstanceOf<PerlUnit>());
+      Assert.That(Assert.Throws<PerlSyntaxException>(() => new PerlGrammarParser("my $f = sub 1;").ParseFile())!.Message,
+        Does.Contain("a sub body"));
+    });
+  }
+
+  /// <summary>Scenario: the old phase handler is a phase block, not a sub; AUTOLOAD and DESTROY are subs of their own name.</summary>
+  [Test]
+  public void ThePhaseHandler_AndTheSpecialNames() {
+    var document = new PerlGrammarParser("sub BEGIN { 1 }\nAUTOLOAD { 1 }\nDESTROY { }").ParseFile();
+    Assert.Multiple(() => {
+      Assert.That(((PerlPhaseBlock)document.Statements[0]).Phase, Is.EqualTo("BEGIN"));
+      Assert.That(((PerlSubDeclaration)document.Statements[1]).Name, Is.EqualTo("main::AUTOLOAD"));
+      Assert.That(((PerlSubDeclaration)document.Statements[2]).Name, Is.EqualTo("main::DESTROY"));
+    });
+  }
+
+  /// <summary>
+  /// Scenario: under the feature the paren reads as a signature — named lexicals visible in the body,
+  /// defaults kept, the slurpy last. Error paths: perl's two orders it will not accept.
+  /// </summary>
+  [Test]
+  public void TheSignature_ParametersItsSub() {
+    var document = new PerlGrammarParser("use v5.36;\nsub f ($x, $y = 2, @rest) { $x }").ParseFile();
+    var sub = ((PerlSubDeclaration)document.Statements[1]).Sub;
+    var inBody = (PerlVariable)((PerlExpressionStatement)sub.Body!.Statements[0]).Expression;
+    Assert.Multiple(() => {
+      Assert.That(sub.Signature, Has.Count.EqualTo(3));
+      Assert.That(sub.Signature![0].Variable, Is.Not.Null);
+      Assert.That(sub.Signature[1].DefaultOperator, Is.EqualTo("="));
+      Assert.That(sub.Signature[2].Variable!.Name, Is.EqualTo("rest"));
+      Assert.That(inBody.Lexical, Is.Not.Null);
+      Assert.That(Assert.Throws<PerlSyntaxException>(() => new PerlGrammarParser("use v5.36;\nsub f (@x, $y) { }").ParseFile())!.Message,
+        Does.Contain("Slurpy parameter not last"));
+      Assert.That(Assert.Throws<PerlSyntaxException>(() => new PerlGrammarParser("use v5.36;\nsub f ($x = 1, $y) { }").ParseFile())!.Message,
+        Does.Contain("Mandatory parameter follows optional parameter"));
+    });
+  }
+
+  /// <summary>
+  /// Scenario: a name already rooted keeps its package, a prototype with slots keeps the sub out of the
+  /// constants, and the anonymous form takes the signature too.
+  /// </summary>
+  [Test]
+  public void TheSub_KeepsRootedNamesAndPrototypedConstants() {
+    var document = new PerlGrammarParser("use v5.36;\nsub P::q { 1 }\nsub SEVEN :prototype($) { 7 }\nmy $f = sub ($x) { $x };").ParseFile();
+    var anon = (PerlAnonSub)((PerlAssign)((PerlExpressionStatement)document.Statements[3]).Expression).Value;
+    Assert.Multiple(() => {
+      Assert.That(((PerlSubDeclaration)document.Statements[1]).Name, Is.EqualTo("P::q"));
+      Assert.That(document.Subs, Has.Count.EqualTo(2));
+      Assert.That(anon.Sub.Signature, Has.Count.EqualTo(1));
+    });
+  }
+
 }
