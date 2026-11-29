@@ -19,8 +19,8 @@
 #     table), the operands of a collected tail forced (`&&(…)`) because the hand parser commits to
 #     the operand once it has taken the operator.
 # Still to land on this tree: the quote-like atoms and casts (the Strings.cs conversion split to
-# serve both halves), the `->` postfix and file tests, the blocks, labels and keyword statements,
-# and the scope whose lexicals the Variable nodes resolve.
+# serve both halves), the builtin and word-call layer (print-like shapes, known subs, barewords),
+# the `package`/`use` pragmas and the control statements.
 # Regenerate PerlGrammarParser.g.cs with: polypiler-tooling grammar generate <this file>
 
 @class PerlGrammarParser
@@ -60,6 +60,19 @@ UNDERSCORE - ReadUnderscoreTerm PerlToken
 ARROW_STAR ~ ReadArrowStar PerlToken
 ARROW_INDEX ~ ReadArrowIndexStar PerlToken
 ARROW_SIGIL ~ ReadArrowSigil PerlToken
+MY_WORD - ReadDeclKeyword PerlToken
+PLAIN_WORD - ReadPlainWord PerlToken
+DECL_VAR - ReadDeclVarTerm PerlToken
+UNDEF_WORD - ReadUndefWord PerlToken
+PKG_WORD - ReadPackageWord PerlToken
+FILE_WORD - ReadFileWord PerlToken
+LINE_WORD - ReadLineWord PerlToken
+RETURN_WORD - ReadReturnWord PerlToken
+GOTO_WORD - ReadGotoWord PerlToken
+JUMP_WORD - ReadJumpWord PerlToken
+LABEL_WORD - ReadLoopLabelWord PerlToken
+GOTO_LABEL - ReadGotoLabelWord PerlToken
+ATTRS ~ ReadAttributesTerm PerlToken
 """
 
 File[PerlDocument] (memo): s=Statements &&(END) { this.MakeDocument(s) }
@@ -238,10 +251,38 @@ Primary[PerlExpr]:
   | t=term(FILETEST) ?filetest_alone { this.FileTestAlone(t) }
   | t=term(FILETEST) e=B16 { this.FileTestOperand(t, e) }
   | r=term('<<>>') { new PerlReadLine("<<>>", false) { Line = r.Line } }
+  | k=term(MY_WORD) ?is_local_kw u=Unary { new PerlLocal(u) { Line = k.Line } }
+  | k=term(MY_WORD) ?decl_refused { this.RefuseDecl(k) }
+  | k=term(MY_WORD) sk=[PLAIN_WORD] f=&&(DeclForm) a=[ATTRS] { this.Declaration(k, f) }
+  | w=term(PKG_WORD) { new PerlString(this.Package) { Line = w.Line } }
+  | w=term(FILE_WORD) { new PerlString(this._file) { Line = w.Line } }
+  | w=term(LINE_WORD) { new PerlNumber(PerlNumeric.Of((long)w.Line)) { Line = w.Line } }
+  | w=term(JUMP_WORD) l=term(LABEL_WORD) { this.LoopJumpWord(w, l.Text) }
+  | w=term(JUMP_WORD) ?has_operand e=B16 { this.LoopJumpExpr(w, e) }
+  | w=term(JUMP_WORD) { new PerlJump(w.Text, null, null) { Line = w.Line } }
+  | w=term(GOTO_WORD) l=term(GOTO_LABEL) { this.GotoLabel(w, l) }
+  | w=term(GOTO_WORD) ?has_operand e=B16 { new PerlJump("goto", null, e) { Line = w.Line } }
+  | w=term(GOTO_WORD) { new PerlJump("goto", null, null) { Line = w.Line } }
+  | w=term(RETURN_WORD) v=[CommaList] { new PerlJump("return", null, v) { Line = w.Line } }
   | n=term(NUMBER) { new PerlNumber(n.Number) { Line = n.Line } }
   | v=term(VERSION) { new PerlString(VersionText(v.Text)) { Line = v.Line } }
   | r=term(READLINE) { new PerlReadLine(r.Text, false) { Line = r.Line } }
   | w=term(WORD) { this.WordValue(w) }
+
+# The variable list of a declaration. The list may wear parentheses and pile its separators (the hand
+# loop swallows a leading comma and accepts `,` and `=>` alike); `undef` holds the place of a variable.
+# The declaration itself is an effect: it declares as it reads, and a discarded span gives the
+# declarations back (PerlGrammarParser's effect journal), so every rule here rides the memo under the
+# declaration keyword's generation.
+DeclForm[DeclFormInfo] (memo): o='(' v=[DeclItems] &&(')') { new DeclFormInfo(v ?? [], true) }
+  | v=DeclVar { new DeclFormInfo([v], false) }
+DeclItems[List<PerlVariable>] (memo): c=DeclChunk* { this.Concat(c) }
+DeclChunk[List<PerlVariable>] (memo): s=DeclSep+ i=[DeclItem] { i is null ? [] : [i] }
+  | i=DeclItem { [i] }
+DeclSep[PerlToken] (memo): m=',' { m } | m='=>' { m }
+DeclItem[PerlVariable] (memo): u=term(UNDEF_WORD) { new PerlVariable('$', "", null) { Line = u.Line } }
+  | v=DeclVar { v }
+DeclVar[PerlVariable] (memo): v=term(DECL_VAR) { this.DeclareVariable(v) }
 
 # The items between `(`, `[` or `{` and their close: one expression whose commas become the items,
 # as ParseItemsUntil and ParseParenArguments flatten the list.

@@ -280,4 +280,132 @@ internal sealed class PerlGrammarParserTests {
     });
   }
 
+  /// <summary>Scenario: the declaration keeps its kind and the parenthesized shape; <c>local</c> wraps a plain unary operand.</summary>
+  [Test]
+  public void TheDeclarations_Parse() {
+    var document = new PerlGrammarParser("my $x = 1;\nour ($a, $b);\nlocal $_ = 3;").ParseFile();
+    Assert.Multiple(() => {
+      var my = (PerlDeclaration)((PerlAssign)((PerlExpressionStatement)document.Statements[0]).Expression).Target;
+      Assert.That(my.Kind, Is.EqualTo(PerlDeclarator.My));
+      Assert.That(my.Parenthesized, Is.False);
+      Assert.That(my.Variables, Has.Count.EqualTo(1));
+      var our = (PerlDeclaration)((PerlExpressionStatement)document.Statements[1]).Expression;
+      Assert.That(our.Kind, Is.EqualTo(PerlDeclarator.Our));
+      Assert.That(our.Parenthesized, Is.True);
+      Assert.That(our.Variables, Has.Count.EqualTo(2));
+      var local = (PerlLocal)((PerlAssign)((PerlExpressionStatement)document.Statements[2]).Expression).Target;
+      Assert.That(local.Target, Is.EqualTo(new PerlVariable('$', "_", null) { Line = 3 }));
+    });
+  }
+
+  /// <summary>Scenario: a declared variable is visible to the statements after the one that declares it.</summary>
+  [Test]
+  public void DeclaredVariables_BecomeVisible() {
+    var document = new PerlGrammarParser("my $x;\n$x = 1;").ParseFile();
+    var declared = (PerlVariable)((PerlDeclaration)((PerlExpressionStatement)document.Statements[0]).Expression).Variables[0];
+    var later = (PerlVariable)((PerlAssign)((PerlExpressionStatement)document.Statements[1]).Expression).Target;
+    Assert.Multiple(() => {
+      Assert.That(declared.Lexical, Is.Not.Null);
+      Assert.That(later.Lexical, Is.SameAs(declared.Lexical));
+    });
+  }
+
+  /// <summary>Scenario: <c>undef</c> holds a place in a declaration list, and the separators may pile up.</summary>
+  [Test]
+  public void AnUndefItem_KeepsItsPlace() {
+    var declaration = (PerlDeclaration)((PerlExpressionStatement)new PerlGrammarParser("my ($x, , undef => $y);").ParseFile().Statements[0]).Expression;
+    Assert.Multiple(() => {
+      Assert.That(declaration.Variables, Has.Count.EqualTo(3));
+      Assert.That(declaration.Variables[0].Lexical, Is.Not.Null);
+      Assert.That(declaration.Variables[1], Is.EqualTo(new PerlVariable('$', "", null) { Line = 1 }));
+      Assert.That(declaration.Variables[2].Name, Is.EqualTo("y"));
+      Assert.That(declaration.Variables[2].Lexical, Is.Not.Null);
+    });
+  }
+
+  /// <summary>Scenario: the declaration attributes are consumed raw and kept nowhere on the node.</summary>
+  [Test]
+  public void DeclarationAttributes_AreConsumed() {
+    var declaration = (PerlDeclaration)((PerlExpressionStatement)new PerlGrammarParser("my ($x) :legacy;").ParseFile().Statements[0]).Expression;
+    Assert.That(declaration.Variables, Has.Count.EqualTo(1));
+  }
+
+  /// <summary>Error path: what a declaration declares must be a variable.</summary>
+  [Test]
+  public void ADeclaration_NeedsAVariable() {
+    var error = Assert.Throws<SyntaxErrorException>(() => new PerlGrammarParser("my 1;").ParseFile())!;
+    Assert.That(error.Error.Message, Does.Contain("variable"));
+  }
+
+  /// <summary>Error path: a lexical sub and a declared reference are refused with the hand's wording.</summary>
+  [Test]
+  public void TheRefusedDeclarations_Throw() {
+    var sub = Assert.Throws<PerlUnsupportedException>(() => new PerlGrammarParser("my sub foo { }").ParseFile())!;
+    var reference = Assert.Throws<PerlUnsupportedException>(() => new PerlGrammarParser("my \\$x;").ParseFile())!;
+    Assert.Multiple(() => {
+      Assert.That(sub.Message, Does.Contain("lexical subs"));
+      Assert.That(reference.Message, Does.Contain("declared references"));
+    });
+  }
+
+  /// <summary>Error path: a declaration may not declare a global.</summary>
+  [Test]
+  public void AGlobal_IsNotDeclaraable() {
+    var error = Assert.Throws<PerlSyntaxException>(() => new PerlGrammarParser("my $Foo::x;").ParseFile())!;
+    Assert.That(error.Message, Does.Contain("Can't use global $Foo::x"));
+  }
+
+  /// <summary>Error path: <c>state</c> without its feature is no declaration.</summary>
+  [Test]
+  public void AStateDecl_NeedsItsFeature() {
+    var error = Assert.Throws<SyntaxErrorException>(() => new PerlGrammarParser("state $x;").ParseFile())!;
+    Assert.That(error.Error.Message, Does.Contain("operator"));
+  }
+
+  /// <summary>Scenario: the context literals say the package, the parsed file and the line.</summary>
+  [Test]
+  public void TheContextLiterals_Parse() {
+    var document = new PerlGrammarParser("__PACKAGE__;\n__FILE__;\n__LINE__;", "t.pl").ParseFile();
+    Assert.Multiple(() => {
+      Assert.That(((PerlExpressionStatement)document.Statements[0]).Expression, Is.EqualTo(new PerlString("main") { Line = 1 }));
+      Assert.That(((PerlExpressionStatement)document.Statements[1]).Expression, Is.EqualTo(new PerlString("t.pl") { Line = 2 }));
+      Assert.That(((PerlExpressionStatement)document.Statements[2]).Expression, Is.EqualTo(new PerlNumber(PerlNumeric.Of(3L)) { Line = 3 }));
+    });
+  }
+
+  /// <summary>Scenario: the loop jumps take a label, an expression, or nothing.</summary>
+  [Test]
+  public void TheLoopJumps_Parse() {
+    var document = new PerlGrammarParser("last;\nnext LINE;\nredo $n;").ParseFile();
+    Assert.Multiple(() => {
+      Assert.That(((PerlExpressionStatement)document.Statements[0]).Expression, Is.EqualTo(new PerlJump("last", null, null) { Line = 1 }));
+      Assert.That(((PerlExpressionStatement)document.Statements[1]).Expression, Is.EqualTo(new PerlJump("next", "LINE", null) { Line = 2 }));
+      Assert.That(((PerlExpressionStatement)document.Statements[2]).Expression,
+        Is.EqualTo(new PerlJump("redo", null, new PerlVariable('$', "n", null) { Line = 3 }) { Line = 3 }));
+    });
+  }
+
+  /// <summary>Scenario: <c>goto</c> names a bareword label, takes an expression, or stands alone.</summary>
+  [Test]
+  public void TheGotos_Parse() {
+    var document = new PerlGrammarParser("goto done;\ngoto $target;").ParseFile();
+    Assert.Multiple(() => {
+      Assert.That(((PerlExpressionStatement)document.Statements[0]).Expression,
+        Is.EqualTo(new PerlJump("goto", null, new PerlString("done") { Line = 1, Bareword = true }) { Line = 1 }));
+      Assert.That(((PerlExpressionStatement)document.Statements[1]).Expression,
+        Is.EqualTo(new PerlJump("goto", null, new PerlVariable('$', "target", null) { Line = 2 }) { Line = 2 }));
+    });
+  }
+
+  /// <summary>Scenario: <c>return</c> stands alone or carries the comma list.</summary>
+  [Test]
+  public void TheReturns_Parse() {
+    var document = new PerlGrammarParser("return;\nreturn 1, 2;").ParseFile();
+    Assert.Multiple(() => {
+      Assert.That(((PerlExpressionStatement)document.Statements[0]).Expression, Is.EqualTo(new PerlJump("return", null, null) { Line = 1 }));
+      var withList = (PerlJump)((PerlExpressionStatement)document.Statements[1]).Expression;
+      Assert.That(((PerlList)withList.Value!).Items, Has.Count.EqualTo(2));
+    });
+  }
+
 }

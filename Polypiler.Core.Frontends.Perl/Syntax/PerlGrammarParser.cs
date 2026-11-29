@@ -87,6 +87,12 @@ internal sealed partial class PerlGrammarParser {
 
   private GrammarScope _scope = new(null);
 
+  /// <summary>The file <c>__FILE__</c> says; the entry passes the parsed path like the hand parser does.</summary>
+  private readonly string _file = "";
+
+  /// <summary>The name a declaration keyword was read as, stripped of <c>CORE::</c>: the keyword reader states it, the items read it.</summary>
+  private string _declName = "";
+
   /// <summary>Whether the feature is on here: feature keywords only count with their feature.</summary>
   private bool Feature(string name) => this._scope.Features.Contains(name);
 
@@ -161,10 +167,14 @@ internal sealed partial class PerlGrammarParser {
     this._unit.Lexicals.Add(lexical);
     this._unit.Pad.Add(lexical);
     scope.Pending.Add(lexical);
+    this._pragmaGeneration++;
+    this.BumpState();
     this.Record(() => {
       this._unit.Lexicals.Remove(lexical);
       this._unit.Pad.Remove(lexical);
       scope.Pending.Remove(lexical);
+      this._pragmaGeneration++;
+      this.BumpState();
     });
     return lexical;
   }
@@ -204,8 +214,9 @@ internal sealed partial class PerlGrammarParser {
   private static bool IsLexicalName(string name)
     => name.Length > 0 && (char.IsLetter(name[0]) || name[0] == '_' && name.Length > 1) && !name.Contains("::", StringComparison.Ordinal);
 
-  /// <summary>Prepares a parse of a file.</summary>
-  public PerlGrammarParser(string source) : this(new GrammarHost(), source) {
+  /// <summary>Prepares a parse of a file; the path is what <c>__FILE__</c> says, as the hand entry passes it.</summary>
+  public PerlGrammarParser(string source, string file = "") : this(new GrammarHost(), source) {
+    this._file = file;
   }
 
   private PerlGrammarParser(GrammarHost host, string source) : base(new NeverSource()) {
@@ -314,6 +325,7 @@ internal sealed partial class PerlGrammarParser {
   protected override Exception ForcedResultMissing(string expected) => expected switch {
     "NoSecondRange" => this.RaiseSyntaxErrorOnNextToken("expected an operator"),
     "SOFT_SEMI" => this.RaiseSyntaxErrorOnNextToken("expected an operator or ';'"),
+    "DeclForm" => this.RaiseSyntaxErrorOnNextToken("expected a variable to declare"),
     _ => this.RaiseSyntaxErrorOnNextToken($"expected ({expected})")
   };
 
@@ -457,6 +469,116 @@ internal sealed partial class PerlGrammarParser {
     => this.Peek() is { Kind: PerlTokenKind.Word, Text: "_", AutoQuoted: false } ? this.TokenAt(this.Mark++) : null;
 
   /// <summary>
+  /// The keyword of a declaration, the <c>CORE::</c> spelling included. The reader states which kind the
+  /// items declare under, as an effect the discarded alternative gives back; <c>state</c> is its
+  /// feature's, except behind <c>CORE::</c>, which needs none, as the hand parser reads it.
+  /// </summary>
+  private PerlToken? ReadDeclKeyword() {
+    var token = this.Peek();
+    if (token.Kind != PerlTokenKind.Word || token.AutoQuoted)
+      return null;
+
+    var core = token.Text.StartsWith("CORE::", StringComparison.Ordinal);
+    var name = core ? token.Text[6..] : token.Text;
+    if (name.Contains("::", StringComparison.Ordinal)
+        || !(name is "my" or "our" or "local" || name == "state" && (core || this.Feature("state"))))
+      return null;
+
+    var saved = this._declName;
+    var result = this.TokenAt(this.Mark++);
+    this._declName = name;
+    this.Record(() => this._declName = saved);
+    return result;
+  }
+
+  private PerlToken? ReadPlainWord() => this.Peek() is { Kind: PerlTokenKind.Word, AutoQuoted: false } ? this.TokenAt(this.Mark++) : null;
+
+  /// <summary>The <c>undef</c> of a declaration list. As in the hand parser, the word counts even where it autoquotes.</summary>
+  private PerlToken? ReadUndefWord() => this.Peek() is { Kind: PerlTokenKind.Word, Text: "undef" } ? this.TokenAt(this.Mark++) : null;
+
+  private PerlToken? ReadDeclVarTerm() => this.VariablePeek('$') || this.VariablePeek('@') || this.VariablePeek('%') ? this.TokenAt(this.Mark++) : null;
+
+  private PerlToken? ReadPackageWord() => this.Peek() is { Kind: PerlTokenKind.Word, Text: "__PACKAGE__", AutoQuoted: false } ? this.TokenAt(this.Mark++) : null;
+
+  private PerlToken? ReadFileWord() => this.Peek() is { Kind: PerlTokenKind.Word, Text: "__FILE__", AutoQuoted: false } ? this.TokenAt(this.Mark++) : null;
+
+  private PerlToken? ReadLineWord() => this.Peek() is { Kind: PerlTokenKind.Word, Text: "__LINE__", AutoQuoted: false } ? this.TokenAt(this.Mark++) : null;
+
+  private PerlToken? ReadReturnWord() => this.Peek() is { Kind: PerlTokenKind.Word, Text: "return", AutoQuoted: false } ? this.TokenAt(this.Mark++) : null;
+
+  private PerlToken? ReadGotoWord() => this.Peek() is { Kind: PerlTokenKind.Word, Text: "goto", AutoQuoted: false } ? this.TokenAt(this.Mark++) : null;
+
+  private PerlToken? ReadJumpWord() {
+    var token = this.Peek();
+    return token is { Kind: PerlTokenKind.Word, AutoQuoted: false } && token.Text is "last" or "next" or "redo"
+      ? this.TokenAt(this.Mark++)
+      : null;
+  }
+
+  /// <summary>The loop label of <c>next LINE</c>: a plain word that starts no term of its own, as <c>ParseLoopJump</c> guards it.</summary>
+  private PerlToken? ReadLoopLabelWord() {
+    var token = this.Peek();
+    if (token is not { Kind: PerlTokenKind.Word, AutoQuoted: false } || !this.CanStartTermOf(token)
+        || PerlBuiltins.IsBuiltin(token.Text) || this.FollowedByCallParen(token))
+      return null;
+
+    return this.TokenAt(this.Mark++);
+  }
+
+  /// <summary>The label of <c>goto done</c>, guarded as <c>ParseGotoTarget</c>: there any plain word may name the label.</summary>
+  private PerlToken? ReadGotoLabelWord() {
+    var token = this.Peek();
+    if (token is not { Kind: PerlTokenKind.Word, AutoQuoted: false } || PerlBuiltins.IsBuiltin(token.Text) || this.FollowedByCallParen(token))
+      return null;
+
+    return this.TokenAt(this.Mark++);
+  }
+
+  /// <summary>
+  /// The attributes after a declaration, consumed raw as <c>ParseAttributes</c> reads them — the lone
+  /// <c>:</c> whose name fails to follow included, which the hand lexer swallows too. The node keeps none.
+  /// </summary>
+  private PerlToken? ReadAttributesTerm() {
+    var lexer = this.ActiveLexer;
+    var start = this.RawStart();
+    var at = start;
+    var moved = false;
+    while (true) {
+      at = lexer.SkipSpace(at);
+      if (!(lexer.At(at) == ':' && lexer.At(at + 1) != ':'))
+        break;
+
+      ++at;
+      moved = true;
+      while (true) {
+        var nameStart = lexer.SkipSpace(at);
+        if (!PerlLexer.IsIdentifierStart(lexer.At(nameStart), this._scope.Utf8))
+          break;
+
+        var end = nameStart;
+        while (PerlLexer.IsWordChar(lexer.At(end), this._scope.Utf8))
+          ++end;
+
+        at = end;
+        if (lexer.At(at) == '(') {
+          var (_, after) = lexer.ScanDelimited(at);
+          at = after;
+        }
+
+        var next = lexer.SkipSpace(at);
+        if (lexer.At(next) == ':' && lexer.At(next + 1) != ':')
+          at = next + 1;
+      }
+    }
+
+    if (!moved)
+      return null;
+
+    this.SeekRaw(start, at);
+    return new PerlToken(PerlTokenKind.Word, "attributes", start, at, lexer.LineAt(start));
+  }
+
+  /// <summary>
   /// The raw position the next read resumes at: the end of the token before the mark, over the active
   /// journal. A peek reader that consumes characters no token reads scans here, not at the lexer's
   /// own position, which a replay may have carried past the mark.
@@ -568,13 +690,37 @@ internal sealed partial class PerlGrammarParser {
   private bool can_start_term() {
     this.EnterTerm();
     var token = this.Peek();
+    var result = this.CanStartTermOf(token);
     this.LeaveTerm();
-    return token.Kind switch {
-      PerlTokenKind.End => false,
-      PerlTokenKind.Word => token.AutoQuoted || token.Text == "x" || !PerlWordSets.IsOperatorWord(token.Text, this.Feature("isa")),
-      PerlTokenKind.Operator => PerlWordSets.TermOperators.Contains(token.Text),
-      _ => true,
-    };
+    return result;
+  }
+
+  private bool CanStartTermOf(PerlToken token) => token.Kind switch {
+    PerlTokenKind.End => false,
+    PerlTokenKind.Word => token.AutoQuoted || token.Text == "x" || !PerlWordSets.IsOperatorWord(token.Text, this.Feature("isa")),
+    PerlTokenKind.Operator => PerlWordSets.TermOperators.Contains(token.Text),
+    _ => true,
+  };
+
+  /// <summary>Whether the declaration keyword read as <c>local</c>, whose operand is a plain unary, not a list.</summary>
+  private bool is_local_kw() => this._declName == "local";
+
+  /// <summary>Whether what follows the declaration keyword is what the hand refuses: a lexical sub or a declared reference.</summary>
+  private bool decl_refused() {
+    this.EnterTerm();
+    var token = this.Peek();
+    var result = token.Kind == PerlTokenKind.Word && token.Text == "sub" || token.Is("\\");
+    this.LeaveTerm();
+    return result;
+  }
+
+  /// <summary>Whether a loop jump or <c>goto</c> takes an expression operand here, as <c>ParseLoopJump</c> asks it.</summary>
+  private bool has_operand() {
+    this.EnterTerm();
+    var token = this.Peek();
+    var result = this.CanStartTermOf(token) && !token.Is("{");
+    this.LeaveTerm();
+    return result;
   }
 
   // ---- actions ----
@@ -709,12 +855,57 @@ internal sealed partial class PerlGrammarParser {
   private PerlStatement Untouched(PerlToken dots)
     => new PerlExpressionStatement(new PerlCall("...", []) { Line = dots.Line, Builtin = true });
 
-  private PerlStatement PlainModified(PerlExpr expression, ModifierInfo? modifier)
-    => new PerlExpressionStatement(expression) {
+  private PerlStatement PlainModified(PerlExpr expression, ModifierInfo? modifier) {
+    this.Introduce();
+    return new PerlExpressionStatement(expression) {
       Line = expression.Line,
       Modifier = modifier?.Word.Text == "foreach" ? "for" : modifier?.Word.Text,
       ModifierExpression = modifier?.Expression,
     };
+  }
+
+  /// <summary>The refusal of the hand <c>ParseDeclaration</c> for the two forms it never builds.</summary>
+  private PerlExpr RefuseDecl(PerlToken keyword) {
+    var name = keyword.Text.StartsWith("CORE::", StringComparison.Ordinal) ? keyword.Text[6..] : keyword.Text;
+    this.EnterTerm();
+    var isSub = this.Peek() is { Kind: PerlTokenKind.Word, Text: "sub" };
+    this.LeaveTerm();
+    if (isSub)
+      throw new PerlUnsupportedException($"lexical subs ({name} sub)", keyword.Line);
+    throw new PerlUnsupportedException("declared references", keyword.Line);
+  }
+
+  /// <summary>The declarator of the keyword being read; <c>local</c> never reaches a list item (it takes a unary operand).</summary>
+  private PerlDeclarator DeclKind => this._declName switch {
+    "our" => PerlDeclarator.Our,
+    "state" => PerlDeclarator.State,
+    _ => PerlDeclarator.My,
+  };
+
+  private PerlExpr Declaration(PerlToken keyword, DeclFormInfo form)
+    => new PerlDeclaration(this.DeclKind, form.Variables, form.Parenthesized) { Line = keyword.Line };
+
+  /// <summary>Declares the variable of a declaration item, with the hand <c>DeclareVariable</c>'s one refusal.</summary>
+  private PerlVariable DeclareVariable(PerlToken token) {
+    var kind = this.DeclKind;
+    if (!IsLexicalName(token.Text) && !(kind == PerlDeclarator.Our && token.Text.Length > 0))
+      throw new PerlSyntaxException($"syntax error: Can't use global {token.Sigil}{token.Text} in \"{kind.ToString().ToLowerInvariant()}\"", token.Line);
+    return new(token.Sigil, token.Text, this.Declare(token.Sigil, token.Text, kind)) { Line = token.Line };
+  }
+
+  private List<PerlVariable> Concat(List<List<PerlVariable>> chunks) {
+    var all = new List<PerlVariable>();
+    foreach (var chunk in chunks)
+      all.AddRange(chunk);
+    return all;
+  }
+
+  private PerlExpr LoopJumpWord(PerlToken jump, string label) => new PerlJump(jump.Text, label, null) { Line = jump.Line };
+
+  private PerlExpr LoopJumpExpr(PerlToken jump, PerlExpr operand) => new PerlJump(jump.Text, null, operand) { Line = jump.Line };
+
+  private PerlExpr GotoLabel(PerlToken gotoWord, PerlToken label)
+    => new PerlJump("goto", null, new PerlString(label.Text) { Line = label.Line, Bareword = true }) { Line = gotoWord.Line };
 
   private PerlStatement WordStatement(PerlToken word)
     => new PerlExpressionStatement(new PerlCall(word.Text, []) { Line = word.Line }) { Line = word.Line };
@@ -848,3 +1039,6 @@ internal sealed record CommaPart(PerlExpr? Item);
 
 /// <summary>A statement's postfix modifier: the word and its condition.</summary>
 internal sealed record ModifierInfo(PerlToken Word, PerlExpr Expression);
+
+/// <summary>The variable list of a declaration: the variables and whether they wore parentheses.</summary>
+internal sealed record DeclFormInfo(List<PerlVariable> Variables, bool Parenthesized);
