@@ -61,4 +61,116 @@ internal sealed class PerlGrammarParserTests {
     Assert.That(error.Error.Message, Does.Contain("expected"));
   }
 
+  /// <summary>Scenario: the expression tiers parse an addition statement to its binary node.</summary>
+  [Test]
+  public void AnAddition_ParsesToItsBinary() {
+    var statement = (PerlExpressionStatement)new PerlGrammarParser("$x + 1;").ParseFile().Statements[0];
+    var binary = (PerlBinary)statement.Expression;
+    Assert.Multiple(() => {
+      Assert.That(binary.Operator, Is.EqualTo("+"));
+      Assert.That(binary.Left, Is.EqualTo(new PerlVariable('$', "x", null) { Line = 1 }));
+      Assert.That(binary.Right, Is.TypeOf<PerlNumber>());
+      Assert.That(statement.Line, Is.EqualTo(1));
+    });
+  }
+
+  /// <summary>Scenario: power binds right, as ParsePower hands its operand back to the unary tier.</summary>
+  [Test]
+  public void Power_IsRightAssociative() {
+    var statement = (PerlExpressionStatement)new PerlGrammarParser("2 ** 3 ** 2;").ParseFile().Statements[0];
+    var outer = (PerlBinary)statement.Expression;
+    Assert.Multiple(() => {
+      Assert.That(outer.Operator, Is.EqualTo("**"));
+      Assert.That(outer.Right, Is.InstanceOf<PerlBinary>().With.Property("Operator").EqualTo("**"));
+    });
+  }
+
+  /// <summary>Scenario: the relational operators chain into one node, as ParseComparisons gathers them.</summary>
+  [Test]
+  public void Comparisons_Chain() {
+    var statement = (PerlExpressionStatement)new PerlGrammarParser("1 < 2 < 3;").ParseFile().Statements[0];
+    var chain = (PerlComparisonChain)statement.Expression;
+    Assert.Multiple(() => {
+      Assert.That(chain.Operators, Is.EqualTo(new[] { "<", "<" }));
+      Assert.That(chain.Operands, Has.Count.EqualTo(3));
+    });
+  }
+
+  /// <summary>Error path: an operator that does not combine with its neighbours' level refuses, not re-groups.</summary>
+  [Test]
+  public void ANonCombiningComparison_Refuses() {
+    var error = Assert.Throws<PerlSyntaxException>(() => new PerlGrammarParser("1 <=> 2 <=> 3;").ParseFile())!;
+    Assert.That(error.Message, Does.Contain("another precedence"));
+  }
+
+  /// <summary>Scenario: assignment takes the whole ternary tier as target and recurses right.</summary>
+  [Test]
+  public void AnAssignment_Parses() {
+    var statement = (PerlExpressionStatement)new PerlGrammarParser("$x = 3;").ParseFile().Statements[0];
+    var assign = (PerlAssign)statement.Expression;
+    Assert.Multiple(() => {
+      Assert.That(assign.Operator, Is.EqualTo("="));
+      Assert.That(assign.Target, Is.EqualTo(new PerlVariable('$', "x", null) { Line = 1 }));
+    });
+  }
+
+  /// <summary>Scenario: the conditional, the range, and their nodes.</summary>
+  [Test]
+  public void ATernaryAndARange_Parse() {
+    var document = new PerlGrammarParser("1 ? 2 : 3;\n1 .. 9;").ParseFile();
+    Assert.Multiple(() => {
+      Assert.That(((PerlExpressionStatement)document.Statements[0]).Expression, Is.InstanceOf<PerlTernary>());
+      Assert.That(((PerlExpressionStatement)document.Statements[1]).Expression, Is.InstanceOf<PerlBinary>().With.Property("Operator").EqualTo(".."));
+    });
+  }
+
+  /// <summary>Error path: a second range after a range refuses rather than chaining, as ParseRange throws.</summary>
+  [Test]
+  public void ASecondRange_Refuses() {
+    var error = Assert.Throws<SyntaxErrorException>(() => new PerlGrammarParser("1 .. 2 .. 3;").ParseFile())!;
+    Assert.That(error.Error.Message, Does.Contain("expected an operator"));
+  }
+
+  /// <summary>Scenario: the sigil decides subscript from slice; a comma index makes the list.</summary>
+  [Test]
+  public void Subscripts_AndSlices_ParseBySigil() {
+    var document = new PerlGrammarParser("$a[1];\n@x[1, 2];\n%h{key};").ParseFile();
+    Assert.Multiple(() => {
+      Assert.That(((PerlExpressionStatement)document.Statements[0]).Expression, Is.InstanceOf<PerlElement>());
+      var slice = (PerlSlice)((PerlExpressionStatement)document.Statements[1]).Expression;
+      Assert.That(((PerlList)slice.Indexes).Items, Has.Count.EqualTo(2));
+      var hash = (PerlSlice)((PerlExpressionStatement)document.Statements[2]).Expression;
+      Assert.That(hash.Hash, Is.True);
+      Assert.That(hash.KeyValue, Is.True);
+      Assert.That(hash.Indexes, Is.EqualTo(new PerlString("key") { Line = 3, Bareword = true }));
+    });
+  }
+
+  /// <summary>Scenario: the ampersand call without a list, the last index, and the anonymous aggregates.</summary>
+  [Test]
+  public void TheSmallerPrimaries_Parse() {
+    var document = new PerlGrammarParser("&foo;\n$#arr;\n[1, 2];\n{a => 1};").ParseFile();
+    Assert.Multiple(() => {
+      Assert.That(((PerlExpressionStatement)document.Statements[0]).Expression,
+        Is.EqualTo(new PerlCall("foo", null) { Line = 1, Ampersand = true }).With.Property("Parenthesized").False);
+      Assert.That(((PerlExpressionStatement)document.Statements[1]).Expression, Is.InstanceOf<PerlLastIndex>());
+      Assert.That(((PerlAnonArray)((PerlExpressionStatement)document.Statements[2]).Expression).Items, Has.Count.EqualTo(2));
+      var hash = (PerlAnonHash)((PerlExpressionStatement)document.Statements[3]).Expression;
+      Assert.That(hash.Items[0], Is.EqualTo(new PerlString("a") { Line = 4, Bareword = true }));
+    });
+  }
+
+  /// <summary>Scenario: the named low operators, the symbolic unaries, the minus bareword and the postfix step.</summary>
+  [Test]
+  public void TheOperatorsAroundTerms_Parse() {
+    var document = new PerlGrammarParser("not 1;\n!$x;\n-foo;\n$x++;").ParseFile();
+    Assert.Multiple(() => {
+      Assert.That(((PerlExpressionStatement)document.Statements[0]).Expression, Is.InstanceOf<PerlUnary>().With.Property("Operator").EqualTo("not"));
+      Assert.That(((PerlExpressionStatement)document.Statements[1]).Expression, Is.InstanceOf<PerlUnary>().With.Property("Operator").EqualTo("!"));
+      Assert.That(((PerlExpressionStatement)document.Statements[2]).Expression, Is.EqualTo(new PerlString("-foo") { Line = 3, Bareword = true }));
+      Assert.That(((PerlExpressionStatement)document.Statements[3]).Expression, Is.InstanceOf<PerlStep>());
+    });
+  }
+
+
 }

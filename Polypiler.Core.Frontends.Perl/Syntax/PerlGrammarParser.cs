@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using Polypiler.Core.Frontends.Perl.Ast;
 using Polypiler.Core.Syntax;
 
@@ -10,21 +11,36 @@ namespace Polypiler.Core.Frontends.Perl.Syntax;
 /// mode-keyed runtime of #1647. The lexer decides <c>/</c> as division or pattern, here-documents,
 /// quote-words and file tests from the parser's expectation, so the same position has two tokenizations
 /// with different index spaces: two journals, one per mode, each lexed lazily from its own lexer over
-/// the same text. <see cref="ParserBase{Token,Kind}.ReadAt"/> serves the active journal, the hooks
-/// <c>term</c> and <c>operator</c> switch the mode, and <see cref="ParserBase{Token,Kind}.Mark"/>
-/// translates a mark between the journals by raw position, so a rewind across a mode change lands on
-/// the same raw position. <see cref="ParserBase{Token,Kind}.MemoState"/> carries the mode in its low
-/// bit and the pragma generation above it, so no rule result crosses a mode or a pragma boundary.
-/// Nothing runs this until the frontend switches; <see cref="PerlParser"/> stays in production until
-/// the trees and the oracle agree.
+/// the same text. <see cref="ParserBase{Token,Kind}.ReadAt"/> serves the active journal; the default
+/// mode is the operator reading, as XOPERATOR is Perl's, and the <c>term</c> hook wraps each single
+/// expectation of an operand, where the reading of the next token changes.
+/// <see cref="ParserBase{Token,Kind}.Mark"/> translates a mark between the journals by raw position, so
+/// a rewind across a mode change lands on the same raw position.
+/// <see cref="ParserBase{Token,Kind}.MemoState"/> carries the mode in its low bit and the pragma
+/// generation above it, so no rule result crosses a mode or a pragma boundary. Nothing runs this until
+/// the frontend switches; <see cref="PerlParser"/> stays in production until the trees and the oracle
+/// agree.
 /// </summary>
 internal sealed partial class PerlGrammarParser {
 
-  /// <summary>The mode of the term reading; the lexer's <c>term: true</c>.</summary>
-  private const int TermMode = 0;
+  /// <summary>The mode of the operator reading, the default: the lexer's <c>term: false</c>.</summary>
+  private const int OperatorMode = 0;
 
-  /// <summary>The mode of the operator reading; the lexer's <c>term: false</c>.</summary>
-  private const int OperatorMode = 1;
+  /// <summary>The mode of the term reading; the lexer's <c>term: true</c>.</summary>
+  private const int TermMode = 1;
+
+  /// <summary>The assignment operators, as the hand table.</summary>
+  private static readonly HashSet<string> _assignments = new(StringComparer.Ordinal) {
+    "=", "**=", "+=", "-=", "*=", "/=", ".=", "%=", "x=", "&=", "|=", "^=", "<<=", ">>=", "&&=", "||=", "//=", "&.=", "|.=", "^.=", "^^="
+  };
+
+  /// <summary>The operators of level 12, by token kind: symbolic, and the named with their word face.</summary>
+  private static readonly HashSet<string> _equalityOperators = new(StringComparer.Ordinal) { "==", "!=", "<=>", "~~" };
+  private static readonly HashSet<string> _equalityWords = new(StringComparer.Ordinal) { "eq", "ne", "cmp" };
+
+  /// <summary>The operators of level 13, by token kind.</summary>
+  private static readonly HashSet<string> _relationalOperators = new(StringComparer.Ordinal) { "<", ">", "<=", ">=" };
+  private static readonly HashSet<string> _relationalWords = new(StringComparer.Ordinal) { "lt", "gt", "le", "ge" };
 
   /// <summary>The lexer's host: the pragmas that change lexing report through it as their rules arrive.</summary>
   private sealed class GrammarHost : IPerlLexerHost {
@@ -43,8 +59,11 @@ internal sealed partial class PerlGrammarParser {
   private readonly List<PerlToken> _operatorJournal = [];
   private readonly Stack<int> _savedState = new();
   private readonly PerlUnit _unit = new("main", null);
+
+  /// <summary>The features the grammar consults; constant until the <c>use</c> rules rebuild it and bump the generation.</summary>
+  private readonly HashSet<string> _features = new(PerlPragmas.DefaultFeatures, StringComparer.Ordinal);
   private int _pragmaGeneration;
-  private int _markMode = TermMode;
+
 
   /// <summary>Prepares a parse of a file.</summary>
   public PerlGrammarParser(string source)
@@ -58,7 +77,7 @@ internal sealed partial class PerlGrammarParser {
 
   /// <summary>
   /// The buffer is never read: every token comes from a journal through <see cref="ReadAt"/>, and the
-  /// error paths raise Perl's own exceptions below, so the runtime source is never asked for a token.
+  /// forced-group error below asks the next journal token, so the runtime source is never asked for one.
   /// </summary>
   private sealed class NeverSource : ITokenSource<PerlToken> {
 
@@ -66,68 +85,85 @@ internal sealed partial class PerlGrammarParser {
 
   }
 
+  /// <summary>The lexer whose reads the active mode names.</summary>
+  private PerlLexer ActiveLexer => this.Mode == TermMode ? this._termLexer : this._operatorLexer;
+
   /// <summary>The journal of the active mode, filled to the index.</summary>
   protected override PerlToken ReadAt(int index) {
-    var journal = this.Mode == OperatorMode ? this._operatorJournal : this._termJournal;
-    var lexer = this.Mode == OperatorMode ? this._operatorLexer : this._termLexer;
+    var journal = this.Mode == TermMode ? this._termJournal : this._operatorJournal;
+    var lexer = this.Mode == TermMode ? this._termLexer : this._operatorLexer;
     while (index >= journal.Count)
       journal.Add(lexer.Next(term: this.Mode == TermMode));
+
 
     return journal[index];
   }
 
-  /// <summary>The position, translated between the journals when the active mode differs from the stored one.</summary>
-  protected override int Mark {
-    get {
-      if (this._markMode != this.Mode)
-        (base.Mark, this._markMode) = (this.Translate(base.Mark, this._markMode), this.Mode);
-
-      return base.Mark;
-    }
-    set {
-      if (this._markMode != this.Mode)
-        (base.Mark, this._markMode) = (this.Translate(value, this._markMode), this.Mode);
-      else
-        base.Mark = value;
-    }
-  }
-
-  /// <summary>The index in the active mode of the raw position of a mark expressed in another: the last token starting at or before it.</summary>
+  /// <summary>
+  /// The index in the active mode where the mark of another mode resumes: the first token of the
+  /// active reading that ends after the raw position the other reading reads next — the token covering
+  /// that position, or the one starting at it, so a rewind lands on a whole token and a mark set
+  /// between two tokens on the token after. Both journals are lazy, so both are read on to the
+  /// position here: the source to state it, the target to find it.
+  /// </summary>
   private int Translate(int mark, int from) {
-    var source = from == OperatorMode ? this._operatorJournal : this._termJournal;
-    var raw = mark < source.Count ? source[mark].Start : source.Count > 0 ? source[^1].End : 0;
-    var target = this.Mode == OperatorMode ? this._operatorJournal : this._termJournal;
-    var index = 0;
-    for (var i = 0; i < target.Count && target[i].Start <= raw; i++)
-      index = i;
+    var source = from == TermMode ? this._termJournal : this._operatorJournal;
+    var sourceLexer = from == TermMode ? this._termLexer : this._operatorLexer;
+    while (mark >= source.Count)
+      source.Add(sourceLexer.Next(term: from == TermMode));
 
-    return index;
+
+    var raw = source[mark].Start;
+    var target = this.Mode == TermMode ? this._termJournal : this._operatorJournal;
+    var targetLexer = this.Mode == TermMode ? this._termLexer : this._operatorLexer;
+    var index = 0;
+    while (true) {
+      while (index >= target.Count)
+        target.Add(targetLexer.Next(term: this.Mode == TermMode));
+
+
+      var token = target[index];
+      if (token.Kind == PerlTokenKind.End || token.End > raw) {
+        return index;
+      }
+
+      ++index;
+    }
   }
 
-  /// <summary>Reads the wrapped span in term mode; the memo state follows the mode and the pragma generation.</summary>
+  /// <summary>
+  /// Moves the position between the journals of two modes: the mark expressed in one reading becomes
+  /// the resume point of the other, at the same raw position. Done at the hook boundaries alone, so a
+  /// mark a rule saved in a mode is restored in that same mode, whatever the hooks did in between.
+  /// </summary>
+  private void SwitchMode(int to) {
+    var from = this.Mode;
+    var mark = base.Mark;
+    this.Mode = to;
+    base.Mark = from == to ? mark : this.Translate(mark, from);
+  }
+
+  /// <summary>Reads the wrapped operand in term mode; the memo state follows the mode and the pragma generation.</summary>
   private void EnterTerm() {
     this._savedState.Push(this.MemoState);
-    this.Mode = TermMode;
+    this.SwitchMode(TermMode);
     this.MemoState = (this._pragmaGeneration << 1) | TermMode;
   }
 
   /// <inheritdoc cref="EnterTerm"/>
   private void LeaveTerm() {
     this.MemoState = this._savedState.Pop();
-    this.Mode = this.MemoState & 1;
+    this.SwitchMode(this.MemoState & 1);
   }
 
-  /// <summary>Reads the wrapped span in operator mode, where <c>/</c> is division and a quote-word is not read.</summary>
-  private void EnterOperator() {
-    this._savedState.Push(this.MemoState);
-    this.Mode = OperatorMode;
-    this.MemoState = (this._pragmaGeneration << 1) | OperatorMode;
-  }
-
-  /// <inheritdoc cref="EnterOperator"/>
-  private void LeaveOperator() {
-    this.MemoState = this._savedState.Pop();
-    this.Mode = this.MemoState & 1;
+  /// <summary>
+  /// Invalidates the memoized rules the pragmas change, bumping the generation above the mode bit.
+  /// The <c>use</c> rules call it for <c>utf8</c> and the features, whose effect the lexer and the
+  /// readers consult live but the memo tables may not.
+  /// </summary>
+  private void InvalidateMemo() {
+    this._pragmaGeneration++;
+    this.MemoState = (this._pragmaGeneration << 1) | this.Mode;
   }
 
   /// <summary>
@@ -135,34 +171,289 @@ internal sealed partial class PerlGrammarParser {
   /// last token from the buffer; this parser has no buffer, so the same error goes on the next journal
   /// token instead (<c>RAISE_SYNTAX_ERROR_ON_NEXT_TOKEN</c>).
   /// </summary>
-  protected override Exception ForcedResultMissing(string expected) => this.RaiseSyntaxErrorOnNextToken($"expected ({expected})");
+  protected override Exception ForcedResultMissing(string expected) => expected switch {
+    "NoSecondRange" => this.RaiseSyntaxErrorOnNextToken("expected an operator"),
+    _ => this.RaiseSyntaxErrorOnNextToken($"expected ({expected})")
+  };
 
-  /// <summary>
-  /// Invalidates the memoized rules the pragmas change, bumping the generation above the mode bit.
-  /// The <c>use</c> rules call it for <c>utf8</c> and the apostrophe feature, whose effect the lexer
-  /// reads live from the host but the memo tables may not.
-  /// </summary>
-  private void InvalidateMemo() {
-    this._pragmaGeneration++;
-    this.MemoState = (this._pragmaGeneration << 1) | this.Mode;
+  /// <summary>An autoquoted word is a string, never the keyword a literal names (<c>BinaryLevel</c> refusing <c>AutoQuoted</c>).</summary>
+  protected override PerlToken? ExpectKeyword(string text) {
+    if (this.Peek() is { Kind: PerlTokenKind.Word, AutoQuoted: true }) {
+      this.Fail();
+      return null;
+    }
+
+    return base.ExpectKeyword(text);
   }
+
+  // ---- token readers ----
 
   private PerlToken? ReadEnd() => this.Peek().Kind == PerlTokenKind.End ? this.TokenAt(this.Mark++) : null;
 
-  private PerlToken? ReadScalarTerm() => this.Peek() is { Kind: PerlTokenKind.Variable, Sigil: '$' } ? this.TokenAt(this.Mark++) : null;
-
-  private PerlToken? ReadWordTerm() => this.Peek() is { Kind: PerlTokenKind.Word, AutoQuoted: false } ? this.TokenAt(this.Mark++) : null;
+  private PerlToken? ReadWordAny() => this.Peek().Kind == PerlTokenKind.Word ? this.TokenAt(this.Mark++) : null;
 
   private PerlToken? ReadSemicolonTerm() => this.Peek().Is(";") ? this.TokenAt(this.Mark++) : null;
 
+  private PerlToken? ReadVarScalar() => this.VariablePeek('$') ? this.TokenAt(this.Mark++) : null;
+
+  private PerlToken? ReadVarArray() => this.VariablePeek('@') ? this.TokenAt(this.Mark++) : null;
+
+  private PerlToken? ReadVarHash() => this.VariablePeek('%') ? this.TokenAt(this.Mark++) : null;
+
+  private PerlToken? ReadVarIndex() => this.VariablePeek('#') ? this.TokenAt(this.Mark++) : null;
+
+  private PerlToken? ReadVarCode() => this.VariablePeek('&') ? this.TokenAt(this.Mark++) : null;
+
+  private PerlToken? ReadVarGlob() => this.VariablePeek('*') ? this.TokenAt(this.Mark++) : null;
+
+  private bool VariablePeek(char sigil) => this.Peek() is { Kind: PerlTokenKind.Variable, Sigil: char s } && s == sigil;
+
+  private PerlToken? ReadNumberToken() => this.Peek().Kind == PerlTokenKind.Number ? this.TokenAt(this.Mark++) : null;
+
+  private PerlToken? ReadVersionToken() => this.Peek().Kind == PerlTokenKind.Version ? this.TokenAt(this.Mark++) : null;
+
+  private PerlToken? ReadReadLineToken() => this.Peek().Kind == PerlTokenKind.ReadLine ? this.TokenAt(this.Mark++) : null;
+
+  /// <summary>
+  /// The bareword that swallows the minus of <c>-foo</c>: not separated by space, not a builtin, not
+  /// <c>CORE::</c>, not a call. The hand parser also refuses a known sub — that check needs the
+  /// declarations the sub rules record; until they land there are none, as in a file without <c>sub</c>.
+  /// </summary>
+  private PerlToken? ReadMinusWord() {
+    var token = this.Peek();
+    if (token is { Kind: PerlTokenKind.Word, AutoQuoted: false, SpaceBefore: false }
+        && !PerlBuiltins.IsBuiltin(token.Text)
+        && !token.Text.StartsWith("CORE::", StringComparison.Ordinal)
+        && !this.FollowedByCallParen(token))
+      return this.TokenAt(this.Mark++);
+
+    return null;
+  }
+
+  private bool FollowedByCallParen(PerlToken word) {
+    var lexer = this.ActiveLexer;
+    return lexer.At(lexer.SkipSpace(word.End)) == '(';
+  }
+
+  private PerlToken? ReadStep() {
+    var token = this.Peek();
+    return token.Is("++") || token.Is("--") ? this.TokenAt(this.Mark++) : null;
+  }
+
+  private PerlToken? ReadAssignOp() {
+    var token = this.Peek();
+    return token.Kind == PerlTokenKind.Operator && _assignments.Contains(token.Text) ? this.TokenAt(this.Mark++) : null;
+  }
+
+  private PerlToken? ReadEqualityOp() {
+    var token = this.Peek();
+    if (token.Kind == PerlTokenKind.Operator && _equalityOperators.Contains(token.Text)
+        || token.IsWord("eq") && _equalityWords.Contains(token.Text)
+        || token.Kind == PerlTokenKind.Word && _equalityWords.Contains(token.Text) && !token.AutoQuoted)
+      return this.TokenAt(this.Mark++);
+
+    return null;
+  }
+
+  private PerlToken? ReadRelationalOp() {
+    var token = this.Peek();
+    if (token.Kind == PerlTokenKind.Operator && _relationalOperators.Contains(token.Text)
+        || token.Kind == PerlTokenKind.Word && _relationalWords.Contains(token.Text) && !token.AutoQuoted)
+      return this.TokenAt(this.Mark++);
+
+    return null;
+  }
+
+  private PerlToken? ReadIsaOp() => this.Peek().IsWord("isa") && this._features.Contains("isa") ? this.TokenAt(this.Mark++) : null;
+
+  private PerlToken? ReadClassWord() {
+    var token = this.Peek();
+    return token.Kind == PerlTokenKind.Word && !token.AutoQuoted ? this.TokenAt(this.Mark++) : null;
+  }
+
+  private PerlToken? ReadNotOp() => this.Peek().IsWord("not") ? this.TokenAt(this.Mark++) : null;
+
+  /// <summary>The peek that refuses a second range: the token, where it is not another <c>..</c>.</summary>
+  private PerlToken? ReadNotRange() {
+    var token = this.Peek();
+    return token.Kind == PerlTokenKind.Operator && token.Text is ".." or "..." ? null : token;
+  }
+
+  /// <summary>
+  /// The bareword key of a hash subscript, scanned raw up to its <c>}</c> (<c>ParseHashKey</c>): the
+  /// lexer rewinds to stand before the bracket, which the grammar then consumes as the tail's own
+  /// token, so the journal sees only the key that was never a token of its own.
+  /// </summary>
+  private PerlToken? ReadHashKey() {
+    var lexer = this.ActiveLexer;
+    var journal = this.Mode == TermMode ? this._termJournal : this._operatorJournal;
+    var mark = base.Mark;
+    var start = lexer.SkipSpace(mark == 0 ? 0 : journal[mark - 1].End);
+    var at = lexer.At(start) == '-' ? start + 1 : start;
+    if (PerlLexer.IsIdentifierStart(lexer.At(at), _host.Utf8)) {
+      var end = at;
+      while (PerlLexer.IsWordChar(lexer.At(end), _host.Utf8))
+        ++end;
+
+      var close = lexer.SkipSpace(end);
+      if (lexer.At(close) == '}') {
+        // The key is raw text the tokenizer never reads: the journal is cut at the read and the
+        // lexer seeks there again, so the same position reads the same way whenever it replays.
+        if (journal.Count > mark)
+          journal.RemoveRange(mark, journal.Count - mark);
+
+        lexer.Position = close;
+        return new PerlToken(PerlTokenKind.Word, lexer.Text.Value[start..end], start, end, lexer.LineAt(start));
+      }
+    }
+
+    return null;
+  }
+
+  // ---- predicates ----
+
+  private bool var_hash_tight() {
+    var token = this.Peek();
+    return (token.Is("[") || token.Is("{")) && !token.SpaceBefore;
+  }
+
+  private bool var_glob_brace() {
+    var token = this.Peek();
+    return token.Is("{") && !token.SpaceBefore;
+  }
+
+  // ---- actions ----
+
   private PerlDocument MakeDocument(List<PerlStatement> statements) => new(statements, this._unit) { Line = 1 };
 
-  private PerlStatement ExpressionStatement(PerlToken scalar)
-    => new PerlExpressionStatement(new PerlVariable('$', scalar.Text, null) { Line = scalar.Line }) { Line = scalar.Line };
+  private PerlStatement Plain(PerlExpr expression) => new PerlExpressionStatement(expression) { Line = expression.Line };
 
   private PerlStatement WordStatement(PerlToken word)
     => new PerlExpressionStatement(new PerlCall(word.Text, []) { Line = word.Line }) { Line = word.Line };
 
   private PerlStatement EmptyStatement() => new PerlEmpty { Line = this.Peek().Line };
 
+  /// <summary>An autoquoted bareword is its string, bareword-marked like the hand parser's; a bare bareword joins the grammar with the call forms.</summary>
+  private PerlExpr? WordValue(PerlToken word)
+    => word.AutoQuoted ? new PerlString(word.Text) { Line = word.Line, Bareword = true } : null;
+
+  /// <summary>A left fold of one tier's operators; the chain of the comparison tiers is <see cref="FoldChain"/>.</summary>
+  private PerlExpr FoldLeft(PerlExpr left, List<Op>? operations) {
+    if (operations is null)
+      return left;
+
+    foreach (var operation in operations)
+      left = new PerlBinary(operation.Operator.Text, left, operation.Right) { Line = operation.Operator.Line };
+
+    return left;
+  }
+
+  /// <summary>
+  /// The comparisons of one tier (perlop, "Operator Precedence and Associativity"): the relational and
+  /// the equality operators chain, <c>&lt;=&gt;</c>, <c>cmp</c> and <c>~~</c> do not combine with any
+  /// operator of their tier — the same refusal <c>ParseComparisons</c> raises.
+  /// </summary>
+  private PerlExpr FoldChain(PerlExpr left, List<Op>? operations) {
+    static bool Chains(string op) => op is not ("<=>" or "cmp" or "~~");
+    if (operations is null)
+      return left;
+
+    if (operations.Count == 1)
+      return new PerlBinary(operations[0].Operator.Text, left, operations[0].Right) { Line = operations[0].Operator.Line };
+
+    var operators = new List<string>();
+    var operands = new List<PerlExpr> { left };
+    foreach (var operation in operations) {
+      var text = operation.Operator.Text;
+      if (operators.Count > 0 && (!Chains(text) || !Chains(operators[^1])))
+        throw this.UnexpectedAt(operation.Operator, "an operator of another precedence level");
+
+      operators.Add(text);
+      operands.Add(operation.Right);
+    }
+
+    return new PerlComparisonChain(operators, operands) { Line = operations[0].Operator.Line };
+  }
+
+  /// <summary>The binding tier: a pattern with no target takes the left side into itself, else the binary form.</summary>
+  private PerlExpr FoldBind(PerlExpr left, List<Op>? operations) {
+    if (operations is null)
+      return left;
+
+    foreach (var operation in operations)
+      left = operation.Right is PerlPattern { Target: null } bound
+        ? bound with { Target = left, Negated = operation.Operator.Text == "!~", Line = operation.Operator.Line }
+        : new PerlBinary(operation.Operator.Text, left, operation.Right) { Line = operation.Operator.Line };
+
+    return left;
+  }
+
+  /// <summary>The comma list: separators without an item after them still make the list, as ParseCommaList returns it.</summary>
+  private PerlExpr CommaList(PerlExpr first, List<CommaPart>? rest) {
+    if (rest is null)
+      return first;
+
+    var items = new List<PerlExpr> { first };
+    foreach (var part in rest)
+      if (part.Item is { } item)
+        items.Add(item);
+
+    return new PerlList(items) { Line = first.Line };
+  }
+
+  /// <summary>The list a parenthesis makes: the flattened items of its expression, marked as the parenthesis's own.</summary>
+  private PerlExpr ParenList(PerlExpr? items, int line)
+    => items is null
+      ? new PerlList([]) { Line = line, Parenthesized = true }
+      : items is PerlList { Parenthesized: false } list
+        ? list with { Parenthesized = true }
+        : new PerlList([items]) { Line = line, Parenthesized = true };
+
+  private PerlExpr ParenSlice(PerlExpr? items, PerlExpr index, int open, int bracket)
+    => new PerlSlice(ParenList(items, open), index, false, false) { Line = bracket };
+
+  /// <summary>The items of an argument list: the flattened commas of its one expression.</summary>
+  private List<PerlExpr> ArgItems(PerlExpr expression)
+    => expression is PerlList { Parenthesized: false } list ? new(list.Items) : [expression];
+
+  private List<PerlExpr> ArgItemsOf(PerlExpr? items) => items is null ? [] : ArgItems(items);
+
+  /// <summary>The call of <c>&amp;name</c>; a name that starts at the global package reads as rooted there.</summary>
+  private PerlCall CodeCall(PerlToken token, List<PerlExpr>? arguments)
+    => new(token.Text.StartsWith("::", StringComparison.Ordinal) ? "main" + token.Text : token.Text, arguments) {
+      Line = token.Line, Ampersand = true, Parenthesized = arguments is not null
+    };
+
+  /// <summary>
+  /// A variable before its subscript. The lexical resolution reads null: no declaration rule has run
+  /// yet, and where none can, the unresolved name is exactly what the hand parser's scope lookup
+  /// answers; the scope lands with <c>my</c> and <c>sub</c>.
+  /// </summary>
+  private PerlVariable VarLeaf(char sigil, PerlToken token)
+    => new(sigil, token.Text, null) { Line = token.Line };
+
+  /// <summary>The version string a <c>v5.36.0</c> token says, as <c>PerlParser.VersionString</c>.</summary>
+  private string VersionText(string text) {
+    var parts = text.TrimStart('v').Replace("_", "", StringComparison.Ordinal).Split('.');
+    var chars = new System.Text.StringBuilder();
+    foreach (var part in parts)
+      chars.Append(char.ConvertFromUtf32(Math.Min(int.Parse(part, CultureInfo.InvariantCulture), 0x10FFFF)));
+
+    return chars.ToString();
+  }
+
+  /// <summary>The refusal of the hand parser, same words, same token.</summary>
+  private PerlSyntaxException UnexpectedAt(PerlToken token, string wanted)
+    => new(token.Kind == PerlTokenKind.End
+      ? $"syntax error: missing {wanted} at end of file"
+      : $"syntax error near \"{Near(token)}\", expected {wanted}", token.Line);
+
+  private static string Near(PerlToken token) => token.Text.Length > 20 ? token.Text[..20] : token.Text;
+
 }
+
+/// <summary>An operator with the operand that followed it, one step of a binary tier.</summary>
+internal sealed record Op(PerlToken Operator, PerlExpr Right);
+
+/// <summary>One comma-separated part of a comma list; null where the separator ran to the end.</summary>
+internal sealed record CommaPart(PerlExpr? Item);

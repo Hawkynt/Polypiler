@@ -9,13 +9,18 @@
 # How the grammar reads:
 #   - No token is a plain kind: every kind arrives through a reader method of the hand half (`-`), or
 #     is peeked without consuming (`~`), because the kind of a position depends on the mode.
-#   - `term(...)` wraps a span the lexer must read in term mode; `operator(...)` a span in operator
-#     mode; the hook is the parser state Perl's `expect` is (XTERM, XOPERATOR of toke.c as the
-#     specification, rung 2).
+#   - The default mode is the OPERATOR reading, as XOPERATOR is in toke.c: every expectation of an
+#     OPERAND wraps its single token in `term(...)`, the hook of the parser's `expect`; operator
+#     literals then peek in the default reading, where `/` divides and `<<` shifts.
 #   - Side effects (declaring a lexical, introducing pending ones, recording a sub) happen only at
 #     points the grammar cuts (~), where the hand parser commits today; what only reads state is a
 #     predicate, memoized under the pragma generation.
-# The seed carries the metas and the statement skeleton; rules are added with the adapter (#1616).
+#   - The binary layers mirror PerlParser.Expressions.cs one level per rule (levels 8..19 of its
+#     table), the operands of a collected tail forced (`&&(…)`) because the hand parser commits to
+#     the operand once it has taken the operator.
+# Still to land on this tree: the quote-like atoms and casts (the Strings.cs conversion split to
+# serve both halves), the `->` postfix and file tests, the blocks, labels and keyword statements,
+# and the scope whose lexicals the Variable nodes resolve.
 # Regenerate PerlGrammarParser.g.cs with: polypiler-tooling grammar generate <this file>
 
 @class PerlGrammarParser
@@ -28,22 +33,170 @@
 @hooks "term operator"
 @tokens """
 END - ReadEnd PerlToken
-SCALAR - ReadScalarTerm PerlToken
-WORD - ReadWordTerm PerlToken
+WORD - ReadWordAny PerlToken
 SEMI - ReadSemicolonTerm PerlToken
+VAR_SCALAR - ReadVarScalar PerlToken
+VAR_ARRAY - ReadVarArray PerlToken
+VAR_HASH - ReadVarHash PerlToken
+VAR_INDEX - ReadVarIndex PerlToken
+VAR_CODE - ReadVarCode PerlToken
+VAR_GLOB - ReadVarGlob PerlToken
+NUMBER - ReadNumberToken PerlToken
+VERSION - ReadVersionToken PerlToken
+READLINE - ReadReadLineToken PerlToken
+MINUS_WORD - ReadMinusWord PerlToken
+STEP - ReadStep PerlToken
+ASSIGN - ReadAssignOp PerlToken
+EQUALITY - ReadEqualityOp PerlToken
+RELATIONAL - ReadRelationalOp PerlToken
+ISA - ReadIsaOp PerlToken
+CLASS_WORD - ReadClassWord PerlToken
+NOT - ReadNotOp PerlToken
+HASH_KEY ~ ReadHashKey PerlToken
+NOT_RANGE - ReadNotRange PerlToken
 """
 
-File[PerlDocument]: s=Statements &&(END) { this.MakeDocument(s) }
+File[PerlDocument] (memo): s=Statements &&(END) { this.MakeDocument(s) }
 
 # A file is statements until the end or, inside a block, until `}`; the loop refuses `}` where a block
 # is not open exactly as ParseStatements does, in the hand half's check.
-Statements[List<PerlStatement>]: s=Statement* { s }
+Statements[List<PerlStatement>] (memo): s=Statement* { s }
 
-# The seed's statements: a scalar or a word alone, or an empty statement; the expression grammar,
-# labels and the keyword statements join with the adapter.
-# The empty alternative is not forced: it is how the loop ends - where no statement starts, Statement
-# fails and the file's &&(END) decides whether that was the end or a stray token, as ParseStatements
-# peeks End or `}` before parsing one.
-Statement[PerlStatement]: s=term(SCALAR) &&(SEMI) { this.ExpressionStatement(s) }
+# An expression statement now parses through the full expression grammar; the bareword statement and
+# the empty statement keep their seed forms until the keyword statements make the bareword's call
+# form (the list-operator reading) part of the grammar proper.
+Statement[PerlStatement] (memo): e=Expression &&(SEMI) { this.Plain(e) }
   | w=term(WORD) &&(SEMI) { this.WordStatement(w) }
   | term(SEMI) { this.EmptyStatement() }
+
+# ---------------------------------------------------------------- expressions (perlop precedence)
+
+# The lowest tiers: `or` and `xor`, then `and`, then `not` — the named operators of perlop, left
+# associative except `not`, which recurses as ParseLowNot does.
+Expression[PerlExpr] (memo): l=LowAnd r=[LowOrTail] { this.FoldLeft(l, r) }
+LowOrTail[List<Op>] (memo): (o=('or' | 'xor') x=&&(LowAnd) { new Op(o, x) })+
+
+LowAnd[PerlExpr] (memo): l=LowNot r=[LowAndTail] { this.FoldLeft(l, r) }
+LowAndTail[List<Op>] (memo): (o='and' x=&&(LowNot) { new Op(o, x) })+
+
+LowNot[PerlExpr] (memo): t=term(NOT) o=LowNot { new PerlUnary("not", o) { Line = t.Line } }
+  | CommaList
+
+# The comma list of perlop, where `,` and `=>` both separate; extra separators swallow and a list
+# with one item is still a list, as ParseCommaList returns it.
+CommaList[PerlExpr] (memo): f=Assignment r=[CommaTails] { this.CommaList(f, r) }
+CommaTails[List<CommaPart>] (memo): ((',' | '=>') (',' | '=>')* e=Assignment? { new CommaPart(e) })+
+
+# Assignment is right associative; the operand after the operator is forced, since the hand parser
+# commits once it has taken the `=`.
+Assignment[PerlExpr] (memo): l=Ternary a=AssignTail? { a is null ? l : new PerlAssign(a.Operator.Text, l, a.Right) { Line = a.Operator.Line } }
+AssignTail[Op] (memo): o=ASSIGN x=&&(Assignment) { new Op(o, x) }
+
+# The conditional: the branch after `?` forced, the `:` expected as ExpectOperator does, and the
+# else tier the same shape again (ParseTernaryElse is ParseTernary with nothing before it).
+Ternary[PerlExpr] (memo): c=Range q='?' a=&&(Assignment) &&':' e=Ternary { new PerlTernary(c, a, e) { Line = q.Line } }
+  | c=Range { c }
+
+# The range, once; a second `..` after it refuses rather than combining, as ParseRange throws.
+Range[PerlExpr] (memo): l=B8 o='..' r=&&(B8) &&(NoSecondRange) { new PerlBinary("..", l, r) { Line = o.Line } }
+  | l=B8 o='...' r=&&(B8) &&(NoSecondRange) { new PerlBinary("...", l, r) { Line = o.Line } }
+  | l=B8 { l }
+NoSecondRange[PerlToken] (memo): NOT_RANGE
+
+# The binary tiers of PerlParser's table, one rule per level: `FoldChain` at the comparison levels
+# chains like ParseComparisons and refuses to combine `<=>`, `cmp` and `~~`; `FoldBind` at `=~`
+# absorbs a pattern with no target and takes only a unary operand, as the table's level 19 does.
+B8[PerlExpr] (memo): l=B9 r=[Or8Tail] { this.FoldLeft(l, r) }
+Or8Tail[List<Op>] (memo): (o=('||' | '//' | '^^') x=&&(B9) { new Op(o, x) })+
+
+B9[PerlExpr] (memo): l=B10 r=[And9Tail] { this.FoldLeft(l, r) }
+And9Tail[List<Op>] (memo): (o='&&' x=&&(B10) { new Op(o, x) })+
+
+B10[PerlExpr] (memo): l=B11 r=[Bit10Tail] { this.FoldLeft(l, r) }
+Bit10Tail[List<Op>] (memo): (o=('|' | '^' | '|.' | '^.') x=&&(B11) { new Op(o, x) })+
+
+B11[PerlExpr] (memo): l=B12 r=[Bit11Tail] { this.FoldLeft(l, r) }
+Bit11Tail[List<Op>] (memo): (o=('&' | '&.') x=&&(B12) { new Op(o, x) })+
+
+B12[PerlExpr] (memo): l=B13 r=[EqualityTail] { this.FoldChain(l, r) }
+EqualityTail[List<Op>] (memo): (o=EQUALITY x=&&(B13) { new Op(o, x) })+
+
+B13[PerlExpr] (memo): l=B14 r=[RelationalTail] { this.FoldChain(l, r) }
+RelationalTail[List<Op>] (memo): (o=RELATIONAL x=&&(B14) { new Op(o, x) })+
+
+# `isa` (level 14) takes a class word or a unary; its reader refuses where the feature is off, as
+# BinaryLevel consults Feature("isa").
+B14[PerlExpr] (memo): l=B16 r=[IsaTail] { this.FoldLeft(l, r) }
+IsaTail[List<Op>] (memo): (o=ISA x=IsaTarget { new Op(o, x) })+
+IsaTarget[PerlExpr] (memo): w=term(CLASS_WORD) { new PerlString(w.Text.TrimEnd(':')) { Line = w.Line, Bareword = true } }
+  | Unary
+
+B16[PerlExpr] (memo): l=B17 r=[ShiftTail] { this.FoldLeft(l, r) }
+ShiftTail[List<Op>] (memo): (o=('<<' | '>>') x=&&(B17) { new Op(o, x) })+
+
+B17[PerlExpr] (memo): l=B18 r=[AddTail] { this.FoldLeft(l, r) }
+AddTail[List<Op>] (memo): (o=('+' | '-' | '.') x=&&(B18) { new Op(o, x) })+
+
+B18[PerlExpr] (memo): l=B19 r=[MulTail] { this.FoldLeft(l, r) }
+MulTail[List<Op>] (memo): (o=('*' | '/' | '%' | 'x') x=&&(B19) { new Op(o, x) })+
+
+B19[PerlExpr] (memo): l=Unary r=[BindTail] { this.FoldBind(l, r) }
+BindTail[List<Op>] (memo): (o=('=~' | '!~') x=&&(Unary) { new Op(o, x) })+
+
+# The unary operators bind tighter than everything but `**`: the symbolic ones peeked in term
+# reading; `-` takes a bareword as its string where ReadMinusWord's guards agree, else an operand.
+Unary[PerlExpr]:
+    | t=term('!') o=Unary { new PerlUnary("!", o) { Line = t.Line } }
+  | t=term('~') o=Unary { new PerlUnary("~", o) { Line = t.Line } }
+  | t=term('~.') o=Unary { new PerlUnary("~.", o) { Line = t.Line } }
+  | t=term('\\') o=Unary { new PerlUnary("\\", o) { Line = t.Line } }
+  | t=term('+') o=Unary { new PerlUnary("+", o) { Line = t.Line } }
+  | m=term('-') w=MINUS_WORD { new PerlString("-" + w.Text) { Line = m.Line, Bareword = true } }
+  | m=term('-') o=Unary { new PerlUnary("-", o) { Line = m.Line } }
+  | Power
+
+# `**` is right associative with a unary operand, as ParsePower.
+Power[PerlExpr] (memo): l=Increment o='**' r=Unary { new PerlBinary("**", l, r) { Line = o.Line } }
+  | l=Increment { l }
+
+Increment[PerlExpr]:
+    | t=term('++') i=Increment { new PerlStep(true, true, i) { Line = t.Line } }
+  | t=term('--') i=Increment { new PerlStep(false, true, i) { Line = t.Line } }
+  | e=Primary s=STEP? { s is null ? e : new PerlStep(s.Text == "++", false, e) { Line = s.Line } }
+
+# The primaries of ParsePrimary. Subscripts appear as the bracket forms of the variable atoms (the
+# sigil deciding which aggregate the subscripted node reads); their chains land with the postfix
+# rule and the arrow. The dereference casts and the quote-like atoms join from Strings.cs.
+Primary[PerlExpr]:
+    | ob='(' b=Items? sb='[' i=Expression &&(']') { this.ParenSlice(b, i, ob.Line, sb.Line) }
+  | o='(' b=Items? &&')' { this.ParenList(b, o.Line) }
+  | o='[' b=Items? &&']' { new PerlAnonArray(this.ArgItemsOf(b)) { Line = o.Line } }
+  | o='{' b=Items? &&'}' { new PerlAnonHash(this.ArgItemsOf(b)) { Line = o.Line } }
+  | v=term(VAR_SCALAR) lb='[' i=Expression &&(']') { new PerlElement(this.VarLeaf('@', v), i, false) { Line = lb.Line } }
+  | v=term(VAR_SCALAR) lb='{' k=HashKey &&'}' { new PerlElement(this.VarLeaf('%', v), k, true) { Line = lb.Line } }
+  | v=term(VAR_SCALAR) { this.VarLeaf('$', v) }
+  | v=term(VAR_ARRAY) lb='[' i=Expression &&(']') { new PerlSlice(this.VarLeaf('@', v), i, false, false) { Line = lb.Line } }
+  | v=term(VAR_ARRAY) lb='{' k=HashKey &&'}' { new PerlSlice(this.VarLeaf('%', v), k, true, false) { Line = lb.Line } }
+  | v=term(VAR_ARRAY) { this.VarLeaf('@', v) }
+  | v=term(VAR_HASH) ?var_hash_tight lb='[' i=Expression &&(']') { new PerlSlice(this.VarLeaf('@', v), i, false, true) { Line = lb.Line } }
+  | v=term(VAR_HASH) ?var_hash_tight lb='{' k=HashKey &&'}' { new PerlSlice(this.VarLeaf('%', v), k, true, true) { Line = lb.Line } }
+  | v=term(VAR_HASH) { this.VarLeaf('%', v) }
+  | v=term(VAR_INDEX) { new PerlLastIndex(this.VarLeaf('@', v)) { Line = v.Line } }
+  | v=term(VAR_CODE) '(' b=ArgsBody { this.CodeCall(v, b) }
+  | v=term(VAR_CODE) { this.CodeCall(v, null) }
+  | v=term(VAR_GLOB) ?var_glob_brace lb='{' k=HashKey &&'}' { new PerlElement(this.VarLeaf('*', v), k, true) { Line = lb.Line } }
+  | v=term(VAR_GLOB) { this.VarLeaf('*', v) }
+  | n=term(NUMBER) { new PerlNumber(n.Number) { Line = n.Line } }
+  | v=term(VERSION) { new PerlString(VersionText(v.Text)) { Line = v.Line } }
+  | r=term(READLINE) { new PerlReadLine(r.Text, false) { Line = r.Line } }
+  | w=term(WORD) { this.WordValue(w) }
+
+# The items between `(`, `[` or `{` and their close: one expression whose commas become the items,
+# as ParseItemsUntil and ParseParenArguments flatten the list.
+Items[PerlExpr] (memo): e=Expression { e }
+ArgsBody[List<PerlExpr>] (memo): ')' { [] } | e=Expression &&')' { this.ArgItems(e) }
+
+# The key of a hash subscript: the bareword (and `-` bareword) that the reader scans raw up to the
+# `}` (ParseHashKey), else an expression.
+HashKey[PerlExpr] (memo): k=HASH_KEY { new PerlString(k.Text) { Line = k.Line, Bareword = true } }
+  | e=Expression { e }
