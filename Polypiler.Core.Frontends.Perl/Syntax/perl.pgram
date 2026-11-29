@@ -25,6 +25,7 @@
 @start File
 @using "System.Collections.Generic"
 @using "Polypiler.Core.Frontends.Perl.Ast"
+@hooks "term operator"
 @tokens """
 END - ReadEnd PerlToken
 SCALAR - ReadScalarTerm PerlToken
@@ -43,6 +44,6 @@ Statements[List<PerlStatement>]: s=Statement* { s }
 # The empty alternative is not forced: it is how the loop ends - where no statement starts, Statement
 # fails and the file's &&(END) decides whether that was the end or a stray token, as ParseStatements
 # peeks End or `}` before parsing one.
-Statement[PerlStatement]: s=SCALAR &&(SEMI) { this.ExpressionStatement(s) }
-  | w=WORD &&(SEMI) { this.WordStatement(w) }
-  | SEMI { this.EmptyStatement() }
+Statement[PerlStatement]: s=term(SCALAR) &&(SEMI) { this.ExpressionStatement(s) }
+  | w=term(WORD) &&(SEMI) { this.WordStatement(w) }
+  | term(SEMI) { this.EmptyStatement() }
