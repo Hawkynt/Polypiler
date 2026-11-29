@@ -1086,6 +1086,75 @@ internal sealed class PerlGrammarParserTests {
     Assert.That(defer.Body.Statements, Has.Count.EqualTo(1));
   }
 
+  /// <summary>Scenario: a constant sub is a known sub, and its word calls with nothing wherever it stands.</summary>
+  [Test]
+  public void AConstantSub_CallsWithoutArguments() {
+    var document = new PerlGrammarParser("use constant SIX => 6;\nmy $x = SIX + 1;\nSIX;").ParseFile();
+    var assign = (PerlAssign)((PerlExpressionStatement)document.Statements[1]).Expression;
+    var call = (PerlCall)((PerlBinary)assign.Value).Left;
+    var bare = (PerlCall)((PerlExpressionStatement)document.Statements[2]).Expression;
+    Assert.Multiple(() => {
+      Assert.That(call.Name, Is.EqualTo("SIX"));
+      Assert.That(call.Arguments, Has.Count.EqualTo(0));
+      Assert.That(bare.Name, Is.EqualTo("SIX"));
+    });
+  }
+
+  /// <summary>Scenario: an exported sub without a prototype takes the command list perl would hand it.</summary>
+  [Test]
+  public void AnExportedSub_TakesItsCommandList() {
+    var call = (PerlCall)((PerlExpressionStatement)new PerlGrammarParser("use Cwd;\ncwd $path, $flags;").ParseFile().Statements[1]).Expression;
+    Assert.Multiple(() => {
+      Assert.That(call.Name, Is.EqualTo("cwd"));
+      Assert.That(call.Arguments, Has.Count.EqualTo(2));
+    });
+  }
+
+  /// <summary>Scenario: the <c>&amp;</c> at a prototype's head turns the brace into a block argument, the list behind it.</summary>
+  [Test]
+  public void APrototypedExport_TakesItsBlockArgument() {
+    var document = new PerlGrammarParser("use List::Util reduce;\nreduce { $a + $b } @x;\nreduce { $a };").ParseFile();
+    var blocky = (PerlCall)((PerlExpressionStatement)document.Statements[1]).Expression;
+    var alone = (PerlCall)((PerlExpressionStatement)document.Statements[2]).Expression;
+    Assert.Multiple(() => {
+      Assert.That(blocky.Name, Is.EqualTo("reduce"));
+      Assert.That(blocky.Arguments, Has.Count.EqualTo(2));
+      Assert.That(blocky.Arguments![0], Is.InstanceOf<PerlAnonSub>());
+      Assert.That(alone.Arguments, Has.Count.EqualTo(1));
+    });
+  }
+
+  /// <summary>
+  /// Error path and shapes: an export of unknown prototype refuses a block call, a spaceless arrow makes
+  /// the prototyped word the class name it calls, and a word before a comma stays a bareword.
+  /// </summary>
+  [Test]
+  public void TheKnownWord_RefusesTheUnknownBlockAndYieldsToTheArrow() {
+    Assert.Multiple(() => {
+      Assert.That(Assert.Throws<PerlUnsupportedException>(() => new PerlGrammarParser("use Storable;\nstore { };").ParseFile())!.Message,
+        Does.Contain("whose prototype is not known"));
+      var chain = (PerlMethodCall)((PerlExpressionStatement)new PerlGrammarParser("use List::Util reduce;\nreduce->file;").ParseFile().Statements[1]).Expression;
+      Assert.That(((PerlString)chain.Invocant).Bareword, Is.True);
+      Assert.That(((PerlString)chain.Invocant).Value, Is.EqualTo("reduce"));
+    });
+  }
+
+  /// <summary>
+  /// Scenario: once the builtins arrive as subs, the word stops being an indirect method and takes
+  /// the unary call its prototype says; before them the only reading there is the invocant one.
+  /// </summary>
+  [Test]
+  public void ARegisteredBuiltin_CallsAsASub() {
+    var indirect = (PerlMethodCall)((PerlExpressionStatement)new PerlGrammarParser("weaken $y;").ParseFile().Statements[0]).Expression;
+    var known = (PerlCall)((PerlExpressionStatement)new PerlGrammarParser("use v5.42;\nweaken $y;").ParseFile().Statements[1]).Expression;
+    Assert.Multiple(() => {
+      Assert.That(indirect.Name, Is.EqualTo("weaken"));
+      Assert.That(known.Builtin, Is.False);
+      Assert.That(known.Name, Is.EqualTo("weaken"));
+      Assert.That(known.Arguments, Has.Count.EqualTo(1));
+    });
+  }
+
   /// <summary>Error paths: the switch and class feature words and format refuse at the statement head.</summary>
   [Test]
   public void TheFeatureWords_Refuse() {

@@ -19,8 +19,7 @@
 #     table), the operands of a collected tail forced (`&&(…)`) because the hand parser commits to
 #     the operand once it has taken the operator.
 # Still to land on this tree: the quote-like atoms and casts (the Strings.cs conversion split to serve
-# both halves), the prototype-driven call of a known sub (the registry fills as named subs and the phase
-# blocks arrive), and the named `sub` with `do`, `eval` and the AUTOLOAD/DESTROY definitions.
+# both halves), and the named `sub` with `do`, `eval` and the AUTOLOAD/DESTROY definitions.
 # Regenerate PerlGrammarParser.g.cs with: polypiler-tooling grammar generate <this file>
 
 @class PerlGrammarParser
@@ -87,6 +86,7 @@ SORT_WORD_HANDLE - ReadSortWordHandle PerlToken
 SORT_VAR_HANDLE - ReadSortVarHandle PerlToken
 CORE_REFUSED - ReadCoreRefusal PerlToken
 BARE_WORD - ReadBareWord PerlToken
+KNOWN_WORD - ReadKnownWord PerlToken
 INDIRECT_CLASS - ReadIndirectClassWord PerlToken
 INDIRECT_VAR - ReadIndirectVarWord PerlToken
 STATEMENT_HEAD - ReadStatementHead PerlToken
@@ -405,6 +405,7 @@ Primary[PerlExpr]:
   | c=BlockBuiltinCall { c }
   | c=TermBuiltinCall { c }
   | c=RequireCall { c }
+  | c=KnownSubCall { c }
   | c=BarewordCall { c }
   | c=IndirectClassCall { c }
   | c=IndirectVarCall { c }
@@ -487,6 +488,24 @@ CommandRest[List<PerlExpr>] (memo): ?has_command_term e=CommaList { this.ArgItem
 # with nothing after it is still consumed, with no list. What is none of these is the word's own string,
 # or the refusal the hand reads in its place, and that is the hand half's `WordValue` in the last
 # alternative.
+# The call of a known sub. The word reads only where the registry knows it — a declared constant, an
+# exported sub, a named sub once they land — and the call's shape follows its prototype exactly as the
+# hand's ParseSubCall decides it: parentheses always, nothing for the empty prototype, a block for the
+# `&` at a prototype's head with the list after it when the prototype carries more, one unary operand
+# where the shape says unary, the comma list while a term starts, and nothing at all. A weak builtin
+# word the registry knows yields its builtin reading to the call, and a word before a spaceless `->`
+# stays a class name wherever its prototype is no empty one.
+KnownSubCall[PerlExpr] (memo): c=KnownCallParens { c } | c=KnownCallBlock { c } | c=KnownCallPlain { c }
+KnownCallParens[PerlExpr] (memo): w=term(KNOWN_WORD) '(' a=[Items] &&')' { this.KnownCallParens(w, this.ArgItemsOf(a)) }
+KnownCallBlock[PerlExpr] (memo): w=term(KNOWN_WORD) ?known_block_head b=AnonBlockArg t=[KnownBlockTail] { this.KnownCallBlock(w, b, t) }
+KnownBlockTail[PerlExpr] (memo): ?known_block_tail e=CommaList { e }
+KnownCallPlain[PerlExpr] (memo): w=term(KNOWN_WORD) ?proto_empty { this.KnownCallEmpty(w) }
+  | w=term(KNOWN_WORD) ?proto_unary e=[UnaryBuiltinOperand] { this.KnownCallUnary(w, e) }
+  | w=term(KNOWN_WORD) ?known_can_start_term e=CommaList { this.KnownCallList(w, e) }
+  | w=term(KNOWN_WORD) { this.KnownCallEmpty(w) }
+AnonBlockArg[PerlExpr]: o=OpenAnonBlock s=Statements c=CloseBrace { this.CloseAnonBlock(o, s) }
+OpenAnonBlock[AnonBlockOpen]: t=term('{') { this.BeginAnonBlock(t) }
+
 BarewordCall[PerlExpr] (memo): w=term(BARE_WORD) '(' a=[Items] &&')' { this.BarewordCall(w, this.ArgItemsOf(a)) }
 IndirectClassCall[PerlExpr] (memo): c=IndirectClassParens { c } | c=IndirectClassList { c }
 IndirectClassParens[PerlExpr] (memo): w=term(BARE_WORD) ?indirect_class_head k=term(INDIRECT_CLASS) '(' a=[Items] &&')' { this.IndirectClassCall(w, k, this.ArgItemsOf(a), true) }

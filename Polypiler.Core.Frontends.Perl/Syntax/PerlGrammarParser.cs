@@ -782,6 +782,29 @@ internal sealed partial class PerlGrammarParser {
 
   private bool IsKnownSub(string name) => this._subs.ContainsKey(this.Qualify(name.StartsWith("::", StringComparison.Ordinal) ? "main" + name : name));
 
+  /// <summary>
+  /// The known sub behind a word: the registry first, then the exports of a module the file used —
+  /// a module's exported prototypes answer even for names the import did not list.
+  /// </summary>
+  private KnownSub? FindSub(string name) {
+    var qualified = this.Qualify(Rooted(name));
+    if (this._subs.TryGetValue(qualified, out var known))
+      return known;
+    if (!name.Contains("::", StringComparison.Ordinal))
+      return null;
+    var split = qualified.LastIndexOf("::", StringComparison.Ordinal);
+    var module = qualified[..split];
+    if (!this._usedModules.Contains(module))
+      return null;
+    var shortName = qualified[(split + 2)..];
+    if (PerlPragmas.ExportedPrototype(module, shortName) is { } prototype)
+      return new KnownSub(prototype, true);
+    return PerlPragmas.DefaultExports(module) is { } exports && exports.Contains(shortName) ? new KnownSub(null, true) : null;
+  }
+
+  /// <summary>The word the known-sub call rules run for; their guards read the sub its reader found.</summary>
+  private KnownSub? _knownSub;
+
   /// <summary>Whether a builtin is a keyword where it stands: feature keywords only with their feature; <c>CORE::</c> always.</summary>
   private bool IsActiveBuiltin(string name, bool core)
     => core || !PerlWordSets.FeatureKeywords.TryGetValue(name, out var feature) || this.Feature(feature);
@@ -840,6 +863,9 @@ internal sealed partial class PerlGrammarParser {
     core = token.Text.StartsWith("CORE::", StringComparison.Ordinal);
     var stripped = core ? token.Text[6..] : token.Text;
     if (core && stripped.Contains("::", StringComparison.Ordinal) || !PerlBuiltins.IsBuiltin(stripped) || !this.IsActiveBuiltin(stripped, core))
+      return false;
+    // A weak builtin word the registry knows is a sub call, not a builtin (ParseWord's `known is null || IsStrong`).
+    if (!core && !PerlBuiltins.IsStrong(stripped) && this.FindSub(stripped) is not null)
       return false;
     name = stripped;
     return true;
@@ -993,6 +1019,47 @@ internal sealed partial class PerlGrammarParser {
 
   /// <summary>Whether the word is a keyword no word rule may read: the pending ones and the terms that refuse.</summary>
   private bool IsRefusedKeyword(string name) => PendingKeywords.Contains(name) || KeywordStatements.Contains(name) || name == "dump";
+
+  /// <summary>
+  /// The word of a known sub, kept in <c>_knownSub</c> for the shape guards as an effect the discarded
+  /// alternative gives back. A strong builtin stays a builtin; a word before a spaceless <c>-&gt;</c>
+  /// is a class name while its prototype is no empty one, and reads no call.
+  /// </summary>
+  private PerlToken? ReadKnownWord() {
+    var token = this.Peek();
+    if (token.Kind != PerlTokenKind.Word || token.AutoQuoted || this.IsRefusedKeyword(token.Text))
+      return null;
+    var known = this.FindSub(token.Text);
+    if (known is null || PerlBuiltins.IsBuiltin(token.Text) && PerlBuiltins.IsStrong(token.Text))
+      return null;
+
+    var mark = this.Mark;
+    this.Mark++;
+    var classArrow = this.Peek().Is("->") && !this.Peek().SpaceBefore && known.Prototype != "";
+    this.Mark = mark;
+    if (classArrow)
+      return null;
+
+    var saved = this._knownSub;
+    var result = this.TokenAt(this.Mark++);
+    this._knownSub = known;
+    this.Record(() => this._knownSub = saved);
+    return result;
+  }
+
+  private bool proto_empty() => this._knownSub!.Prototype == "";
+
+  private bool proto_unary()
+    => this._knownSub!.Prototype is { } prototype && PerlBuiltins.ShapeOf(prototype) == PerlBuiltinShape.Unary && !prototype.StartsWith("&", StringComparison.Ordinal);
+
+  private bool known_block_head()
+    => this._knownSub!.Prototype is { } prototype && prototype.StartsWith("&", StringComparison.Ordinal)
+      || this._knownSub!.Prototype is null && this._knownSub!.Imported;
+
+  /// <summary>What a block argument may be followed by: the prototype's remaining slots, with a term to fill them.</summary>
+  private bool known_block_tail() => this._knownSub!.Prototype is { Length: > 1 } && this.can_start_term();
+
+  private bool known_can_start_term() => this.can_start_term();
 
   /// <summary>The class of an indirect object: a plain word that could name a class where the hand's <c>IndirectClass</c> agrees.</summary>
   private PerlToken? ReadIndirectClassWord() {
@@ -2143,6 +2210,55 @@ internal sealed partial class PerlGrammarParser {
   private PerlExpr IndirectVarCall(PerlToken word, PerlToken invocant, List<PerlExpr>? arguments, bool parenthesized)
     => new PerlMethodCall(this.VarLeaf('$', invocant), Rooted(word.Text), null, arguments ?? []) { Line = word.Line, Parenthesized = parenthesized };
 
+  // ---- the calls of known subs ----
+
+  private PerlExpr KnownCallParens(PerlToken word, List<PerlExpr>? arguments)
+    => new PerlCall(Rooted(word.Text), arguments ?? []) { Line = word.Line, Parenthesized = true };
+
+  private PerlExpr KnownCallEmpty(PerlToken word)
+    => new PerlCall(Rooted(word.Text), []) { Line = word.Line };
+
+  private PerlExpr KnownCallUnary(PerlToken word, PerlExpr? operand)
+    => new PerlCall(Rooted(word.Text), operand is null ? [] : [operand]) { Line = word.Line };
+
+  private PerlExpr KnownCallList(PerlToken word, PerlExpr items)
+    => new PerlCall(Rooted(word.Text), this.ArgItems(items)) { Line = word.Line };
+
+  /// <summary>
+  /// The block form of a prototype headed by <c>&amp;</c>: the anonymous block first and the rest of the
+  /// prototype's slots after it. A known export whose prototype is not known cannot answer what its
+  /// brace means — the hand's refusal of the call with a block.
+  /// </summary>
+  private PerlExpr KnownCallBlock(PerlToken word, PerlExpr block, PerlExpr? rest) {
+    var known = this._knownSub!;
+    if (known.Prototype is null && known.Imported)
+      throw new PerlUnsupportedException($"a call of {Rooted(word.Text)} with a block, whose prototype is not known", word.Line);
+    var arguments = new List<PerlExpr> { block };
+    if (rest is not null)
+      arguments.AddRange(this.ArgItems(rest));
+    return new PerlCall(Rooted(word.Text), arguments) { Line = word.Line };
+  }
+
+  /// <summary>Opens the unit an anonymous block argument declares in: a nameless unit under the current one, a scope of its own.</summary>
+  private AnonBlockOpen BeginAnonBlock(PerlToken brace) {
+    var saved = this._unit;
+    var unit = new PerlUnit("", saved);
+    this._unit = unit;
+    this.Mutate(() => this._unit = saved);
+    this.EnterScope();
+    return new AnonBlockOpen(saved, unit, brace.Line);
+  }
+
+  /// <summary>Closes the anonymous block argument: its unit rides the outer pad, as the block sub perl builds.</summary>
+  private PerlExpr CloseAnonBlock(AnonBlockOpen open, List<PerlStatement> statements) {
+    var body = new PerlBlock(statements) { Line = open.Line };
+    this._unit = open.Saved;
+    this._unit.Pad.Add(open.Unit);
+    this._pragmaGeneration++;
+    this.BumpState();
+    return new PerlAnonSub(new PerlSub(null, null, [], body, open.Unit) { Line = open.Line });
+  }
+
   /// <summary>
   /// The word where no call form fits, answering as the tail of the hand's <c>ParseBareword</c> does —
   /// its string where the hand returns one, and the hand's own refusal where it throws. Nothing is
@@ -2337,3 +2453,6 @@ internal sealed record PhaseOpenInfo(string Phase, PerlUnit Saved);
 
 /// <summary>The variable a catch binds and the block it guards.</summary>
 internal sealed record CatchInfo(PerlVariable Variable, PerlBlock Body);
+
+/// <summary>The unit an anonymous block argument declares in, the unit it gave way to, and the brace's line.</summary>
+internal sealed record AnonBlockOpen(PerlUnit Saved, PerlUnit Unit, int Line);
