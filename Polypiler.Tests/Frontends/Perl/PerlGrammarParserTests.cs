@@ -784,4 +784,108 @@ internal sealed class PerlGrammarParserTests {
     });
   }
 
+  /// <summary>Scenario: the use and no statements, the module named or the perl demanded.</summary>
+  [Test]
+  public void TheUseStatements_Parse() {
+    var document = new PerlGrammarParser("use Foo;\nno Bar;\nuse v5.36;\nuse 5.010;").ParseFile();
+    Assert.Multiple(() => {
+      Assert.That(document.Statements[0], Is.EqualTo(new PerlUse(false, "Foo", null, null) { Line = 1 }));
+      Assert.That(document.Statements[1], Is.EqualTo(new PerlUse(true, "Bar", null, null) { Line = 2 }));
+      Assert.That(document.Statements[2], Is.EqualTo(new PerlUse(false, null, "v5.36", null) { Line = 3 }));
+      Assert.That(document.Statements[3], Is.EqualTo(new PerlUse(false, null, "5.010", null) { Line = 4 }));
+    });
+  }
+
+  /// <summary>Scenario: the version after a module rides with it, and a version a comma follows opens the import list instead.</summary>
+  [Test]
+  public void AModuleVersion_RidesUnlessACommaFollows() {
+    var document = new PerlGrammarParser("use Foo 1.2;\nuse Bar v2.3;\nuse Baz 1.4, 3;").ParseFile();
+    Assert.Multiple(() => {
+      Assert.That(((PerlUse)document.Statements[0]).Version, Is.EqualTo("1.2"));
+      Assert.That(((PerlUse)document.Statements[1]).Version, Is.EqualTo("v2.3"));
+      Assert.That(((PerlUse)document.Statements[2]).Version, Is.Null);
+      Assert.That(((PerlUse)document.Statements[2]).Imports, Is.InstanceOf<PerlList>());
+    });
+  }
+
+  /// <summary>Scenario: an import list of nothing is the empty import; one item more is not.</summary>
+  [Test]
+  public void TheEmptyImportList_IsEmpty() {
+    var document = new PerlGrammarParser("use Foo ();\nuse Bar (1);").ParseFile();
+    Assert.Multiple(() => {
+      Assert.That(((PerlUse)document.Statements[0]).EmptyImports, Is.True);
+      Assert.That(((PerlUse)document.Statements[1]).EmptyImports, Is.False);
+    });
+  }
+
+  /// <summary>Scenario: the features the pragmas turn on reach the statements after them, and <c>no feature</c> gives the defaults back.</summary>
+  [Test]
+  public void TheFeaturePragmas_TurnTheirFeaturesOn() {
+    var named = new PerlGrammarParser("use feature say;\nsay;").ParseFile();
+    var bundled = new PerlGrammarParser("use v5.10;\nsay;").ParseFile();
+    var givenBack = new PerlGrammarParser("use v5.36;\nno feature;\nsay;").ParseFile();
+    Assert.Multiple(() => {
+      Assert.That(((PerlExpressionStatement)named.Statements[1]).Expression, Is.InstanceOf<PerlCall>());
+      Assert.That(((PerlExpressionStatement)bundled.Statements[1]).Expression, Is.InstanceOf<PerlCall>());
+      Assert.That(((PerlExpressionStatement)givenBack.Statements[2]).Expression,
+        Is.EqualTo(new PerlString("say") { Line = 3, Bareword = true }));
+    });
+  }
+
+  /// <summary>Error paths: a name the feature list does not carry refuses, save where experimental keeps it out instead.</summary>
+  [Test]
+  public void TheFeatureNames_RefuseUnknownOnes() {
+    Assert.Multiple(() => {
+      Assert.That(Assert.Throws<PerlSyntaxException>(() => new PerlGrammarParser("use feature nosuch;").ParseFile())!.Message,
+        Does.Contain("Feature \"nosuch\" is not supported"));
+      Assert.DoesNotThrow(() => new PerlGrammarParser("use experimental nosuch;").ParseFile());
+    });
+  }
+
+  /// <summary>Scenario: the integer pragma rides the statements between its use and its no.</summary>
+  [Test]
+  public void APragma_RidesTheStatementsAfterIt() {
+    var document = new PerlGrammarParser("use integer;\n$x = 1;\nno integer;\n$y = 2;").ParseFile();
+    Assert.Multiple(() => {
+      Assert.That(document.Statements[1].Integer, Is.True);
+      Assert.That(document.Statements[3].Integer, Is.False);
+    });
+  }
+
+  /// <summary>Scenario: use constant declares its name and its value, the pair or the hash of pairs.</summary>
+  [Test]
+  public void AConstantImport_DeclaresItsNames() {
+    var parser = new PerlGrammarParser("use constant FOO => 1;\nuse constant { BAR => 2, BAZ => 3 };");
+    parser.ParseFile();
+    Assert.That(parser.Constants.Keys, Is.EquivalentTo(new[] { "main::FOO", "main::BAR", "main::BAZ" }));
+  }
+
+  /// <summary>Error paths: a grammar-changing module refuses, and so does a statement that trails past its version.</summary>
+  [Test]
+  public void TheUseStatements_Refuse() {
+    Assert.Multiple(() => {
+      Assert.That(Assert.Throws<PerlUnsupportedException>(() => new PerlGrammarParser("use Switch;").ParseFile())!.Message,
+        Does.Contain("the module Switch, which changes the grammar of the file"));
+      Assert.That(Assert.Throws<SyntaxErrorException>(() => new PerlGrammarParser("use;").ParseFile())!.Error.Message,
+        Does.Contain("expected a module name or version"));
+      Assert.That(Assert.Throws<SyntaxErrorException>(() => new PerlGrammarParser("use 5.10 trailing;").ParseFile())!.Error.Message,
+        Does.Contain("expected an operator or ';'"));
+      Assert.That(Assert.Throws<SyntaxErrorException>(() => new PerlGrammarParser("use Foo 1.2, qw(x);").ParseFile())!.Error.Message,
+        Does.Contain("expected an operator or ';'"));
+    });
+  }
+
+  /// <summary>Error paths: an unknown import stops every reading whose call hinges on a sub the parser cannot see.</summary>
+  [Test]
+  public void AnUnknownImport_StopsTheIndirectReadings() {
+    Assert.Multiple(() => {
+      Assert.That(Assert.Throws<PerlUnsupportedException>(() => new PerlGrammarParser("use Foo;\nmunge $x;").ParseFile())!.Message,
+        Does.Contain("a call only if a module"));
+      Assert.That(Assert.Throws<PerlUnsupportedException>(() => new PerlGrammarParser("use Foo;\nmunge - 1;").ParseFile())!.Message,
+        Does.Contain("whose parse depends on whether a module"));
+      Assert.That(Assert.Throws<PerlUnsupportedException>(() => new PerlGrammarParser("use Foo;\nnew Bar;").ParseFile())!.Message,
+        Does.Contain("a call only if a module"));
+    });
+  }
+
 }

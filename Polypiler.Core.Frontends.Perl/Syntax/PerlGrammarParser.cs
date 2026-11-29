@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using Polypiler.Core.Frontends.Perl.Ast;
 using Polypiler.Core.Syntax;
 
@@ -62,7 +63,7 @@ internal sealed partial class PerlGrammarParser {
   private readonly List<PerlToken> _termJournal = [];
   private readonly List<PerlToken> _operatorJournal = [];
   private readonly Stack<int> _savedState = new();
-  private readonly PerlUnit _unit = new("main", null);
+  private PerlUnit _unit = new("main", null);
 
   /// <summary>The scope the position parses in: lexicals, features and the pragmas, as the hand Scope reads them.</summary>
   private sealed class GrammarScope(GrammarScope? parent) {
@@ -102,6 +103,19 @@ internal sealed partial class PerlGrammarParser {
   /// <summary>The package the name reader consumed: the block rule enters its scope under that name.</summary>
   private string _packageName = "";
 
+  /// <summary>The modules this file has taken; what a taken module exports turns on this list.</summary>
+  private readonly HashSet<string> _usedModules = new(StringComparer.Ordinal);
+
+  /// <summary>
+  /// The imports whose exports the parser does not know. Whether a word names a sub decides the
+  /// indirect and ambiguous readings, and an unknown module could define it: where the hand's
+  /// <c>MayImport</c> stops, the guards stop. BEGIN code joins with the phase blocks.
+  /// </summary>
+  private readonly HashSet<string> _unknownImporters = new(StringComparer.Ordinal);
+
+  /// <summary>The constants <c>use constant</c> declared, keyed by qualified name, as the frontend captures them.</summary>
+  public Dictionary<string, PerlExpr?> Constants { get; } = new(StringComparer.Ordinal);
+
   /// <summary>The builtins whose argument is a block-or-list head, read by the block-shape rules.</summary>
   private static readonly HashSet<string> BlockBuiltins = new(StringComparer.Ordinal) { "sort", "map", "grep", "any", "all" };
 
@@ -135,6 +149,13 @@ internal sealed partial class PerlGrammarParser {
   private string Package => this._scope.Package;
 
   /// <summary>
+  /// Whether an import the parser does not know could define the word the reading turns on: the indirect
+  /// and ambiguous readings stop here exactly as the hand's <c>MayImport</c> does. BEGIN code joins the
+  /// answer with the phase blocks.
+  /// </summary>
+  private bool MayImport => this._unknownImporters.Count > 0;
+
+  /// <summary>
   /// The side effects taken during the parse, with the raw position each was taken past: a failed
   /// alternative restores its mark, and everything taken past that mark is undone — the single pass
   /// of the hand parser never takes an effect a later decision would discard, and the grammar may not
@@ -153,6 +174,21 @@ internal sealed partial class PerlGrammarParser {
   }
 
   private void Record(Action undo) => this._effects.Add((this.RawOf(base.Mark), undo));
+
+  /// <summary>
+  /// Takes a state change: the memo turns over with it, for what the guards read depends on the pragmas
+  /// and no rule result may cross the change, and it is recorded so a discarded alternative gives it
+  /// back — the undo turns the memo over again, for what the discarded span read after it is stale too.
+  /// </summary>
+  private void Mutate(Action undo) {
+    this._pragmaGeneration++;
+    this.BumpState();
+    this.Record(() => {
+      undo();
+      this._pragmaGeneration++;
+      this.BumpState();
+    });
+  }
 
   /// <summary>Restoring the mark below where it stands discards the effects the discarded span took.</summary>
   protected override int Mark {
@@ -176,41 +212,26 @@ internal sealed partial class PerlGrammarParser {
   private void EnterScope() {
     var saved = this._scope;
     this._scope = new GrammarScope(this._scope);
-    this._pragmaGeneration++;
-    this.BumpState();
-    this.Record(() => {
-      this._scope = saved;
-      this._pragmaGeneration++;
-      this.BumpState();
-    });
+    this.Mutate(() => this._scope = saved);
   }
 
   private void ExitScope() {
     var saved = this._scope;
     this._scope = this._scope.Parent!;
-    this._pragmaGeneration++;
-    this.BumpState();
-    this.Record(() => {
-      this._scope = saved;
-      this._pragmaGeneration++;
-      this.BumpState();
-    });
+    this.Mutate(() => this._scope = saved);
   }
 
   private PerlLexical Declare(char sigil, string name, PerlDeclarator kind) {
     var lexical = new PerlLexical(sigil, name, kind, this._unit, this.Package);
+    var unit = this._unit;
     var scope = this._scope;
-    this._unit.Lexicals.Add(lexical);
-    this._unit.Pad.Add(lexical);
+    unit.Lexicals.Add(lexical);
+    unit.Pad.Add(lexical);
     scope.Pending.Add(lexical);
-    this._pragmaGeneration++;
-    this.BumpState();
-    this.Record(() => {
-      this._unit.Lexicals.Remove(lexical);
-      this._unit.Pad.Remove(lexical);
+    this.Mutate(() => {
+      unit.Lexicals.Remove(lexical);
+      unit.Pad.Remove(lexical);
       scope.Pending.Remove(lexical);
-      this._pragmaGeneration++;
-      this.BumpState();
     });
     return lexical;
   }
@@ -226,15 +247,11 @@ internal sealed partial class PerlGrammarParser {
       scope.Names[lexical.PadName] = lexical;
 
     scope.Pending.Clear();
-    this._pragmaGeneration++;
-    this.BumpState();
-    this.Record(() => {
+    this.Mutate(() => {
       foreach (var lexical in pending)
         scope.Names.Remove(lexical.PadName);
 
       scope.Pending.InsertRange(0, pending);
-      this._pragmaGeneration++;
-      this.BumpState();
     });
   }
 
@@ -246,13 +263,7 @@ internal sealed partial class PerlGrammarParser {
     var scope = this._scope;
     var saved = scope.Package;
     scope.Package = name;
-    this._pragmaGeneration++;
-    this.BumpState();
-    this.Record(() => {
-      scope.Package = saved;
-      this._pragmaGeneration++;
-      this.BumpState();
-    });
+    this.Mutate(() => scope.Package = saved);
   }
 
   private PerlLexical? Lookup(char sigil, string name) {
@@ -381,6 +392,7 @@ internal sealed partial class PerlGrammarParser {
     "DeclForm" => this.RaiseSyntaxErrorOnNextToken("expected a variable to declare"),
     "MapSep" => this.RaiseSyntaxErrorOnNextToken("expected ',' after the first argument of map/grep"),
     "PACKAGE_NAME" => this.RaiseSyntaxErrorOnNextToken("package name expected"),
+    "USE_MODULE" => this.RaiseSyntaxErrorOnNextToken("expected a module name or version"),
     _ => this.RaiseSyntaxErrorOnNextToken($"expected ({expected})")
   };
 
@@ -1003,39 +1015,105 @@ internal sealed partial class PerlGrammarParser {
     => this.Peek() is { Kind: PerlTokenKind.Word, Text: "package", AutoQuoted: false } ? this.TokenAt(this.Mark++) : null;
 
   /// <summary>
-  /// The package or module name, read raw exactly as the hand's <c>ReadIdentifier</c> reads it: the
-  /// lexer is never asked, for a name is nothing the two readings disagree about. A name rooted at the
-  /// apostrophe or at the double colon belongs to the global package. The block rule enters its scope
-  /// under the name, so the reader states it as an effect the discarded alternative gives back.
+  /// The package or module name, read raw: a name is nothing the two readings disagree about, so the
+  /// lexer is never asked. The block rule enters its scope under the name, so the reader states it as an
+  /// effect the discarded alternative gives back.
   /// </summary>
-  private PerlToken? ReadPackageName() {
+  private PerlToken? ReadPackageName()
+    => this.TryScanRawName(out var name, out var start, out var end) ? this.PackageNameAs(name, start, end) : null;
+
+  /// <summary>
+  /// The module name of a <c>use</c> or <c>no</c>, read raw exactly as the package name is. A module
+  /// that rewrites the grammar of the rest of the file refuses here, at the point the hand refuses it —
+  /// the words after it would parse under rules the module had already changed.
+  /// </summary>
+  private PerlToken? ReadUseModule() {
+    if (!this.TryScanRawName(out var name, out var start, out var end))
+      return null;
+    if (PerlPragmas.ChangesGrammar(name))
+      throw new PerlUnsupportedException($"the module {name}, which changes the grammar of the file", this.ActiveLexer.LineAt(start));
+    return this.RawWordAs(name, start, end);
+  }
+
+  /// <summary>
+  /// Scans a package or module name at the raw position exactly as the hand's <c>ReadIdentifier</c>
+  /// scans it. A name rooted at the apostrophe or at the double colon belongs to the global package.
+  /// </summary>
+  private bool TryScanRawName(out string name, out int start, out int end) {
     var lexer = this.ActiveLexer;
-    var start = this.RawStart();
+    start = this.RawStart();
     var c = lexer.At(start);
     if (c == '\'' && this.Feature("apostrophe_as_package_separator") && PerlLexer.IsIdentifierStart(lexer.At(start + 1), this._scope.Utf8)) {
-      var rest = lexer.ScanIdentifier(start + 1);
-      return this.PackageNameAs("main::" + lexer.IdentifierText(start + 1, rest), start, rest);
+      end = lexer.ScanIdentifier(start + 1);
+      name = "main::" + lexer.IdentifierText(start + 1, end);
+      return true;
     }
 
-    if (!(PerlLexer.IsIdentifierStart(c, this._scope.Utf8) || c == ':' && lexer.At(start + 1) == ':'))
-      return null;
-    var end = lexer.ScanIdentifier(start);
+    if (!(PerlLexer.IsIdentifierStart(c, this._scope.Utf8) || c == ':' && lexer.At(start + 1) == ':')) {
+      end = 0;
+      name = "";
+      return false;
+    }
+
+    end = lexer.ScanIdentifier(start);
     var text = lexer.IdentifierText(start, end);
-    return this.PackageNameAs(text.StartsWith("::", StringComparison.Ordinal) ? "main" + text : text, start, end);
+    name = text.StartsWith("::", StringComparison.Ordinal) ? "main" + text : text;
+    return true;
+  }
+
+  /// <summary>Makes a word of a raw span: both readings stand past it, for neither may ever lex what raw consumed.</summary>
+  private PerlToken RawWordAs(string name, int start, int end) {
+    var line = this.ActiveLexer.LineAt(start);
+    this.SeekRaw(start, end);
+    return new PerlToken(PerlTokenKind.Word, name, start, end, line);
   }
 
   private PerlToken PackageNameAs(string name, int start, int end) {
-    var line = this.ActiveLexer.LineAt(start);
-    this.SeekRaw(start, end);
+    var token = this.RawWordAs(name, start, end);
     var saved = this._packageName;
     this._packageName = name;
     this.Record(() => this._packageName = saved);
-    return new PerlToken(PerlTokenKind.Word, name, start, end, line);
+    return token;
   }
 
   /// <summary>The version of a package or module: a number or a v-string, as the hand takes either.</summary>
   private PerlToken? ReadPackageVersionTerm()
     => this.Peek().Kind is PerlTokenKind.Number or PerlTokenKind.Version ? this.TokenAt(this.Mark++) : null;
+
+  /// <summary>
+  /// The word <c>use</c> or <c>no</c> where a statement begins. Read bare like the package keyword: the
+  /// module name it introduces consumes raw, and a mode switch before that would fill a reading through
+  /// it — an apostrophe-rooted name would ask the term lexer for a quote that has no end.
+  /// </summary>
+  private PerlToken? ReadUseKeyword()
+    => this.Peek() is { Kind: PerlTokenKind.Word, AutoQuoted: false } word && (word.Text == "use" || word.Text == "no") ? this.TokenAt(this.Mark++) : null;
+
+  /// <summary>The perl a <c>use</c> demands: a number or a v-string, as the hand takes either.</summary>
+  private PerlToken? ReadUseVersionTerm()
+    => this.Peek().Kind is PerlTokenKind.Number or PerlTokenKind.Version ? this.TokenAt(this.Mark++) : null;
+
+  /// <summary>
+  /// The version after a module name — a version only while no comma follows it, for a number that
+  /// starts a comma list is the first import and not a version.
+  /// </summary>
+  private PerlToken? ReadUseImportVersionTerm()
+    => this.Peek() is { Kind: PerlTokenKind.Number or PerlTokenKind.Version } token && !this.FollowedByComma(token.End) ? this.TokenAt(this.Mark++) : null;
+
+  /// <summary>Whether a comma or a fat comma follows the position, read raw as the hand reads it.</summary>
+  private bool FollowedByComma(int position) {
+    var lexer = this.ActiveLexer;
+    var at = lexer.SkipSpace(position);
+    return lexer.At(at) == ',' || lexer.At(at) == '=' && lexer.At(at + 1) == '>';
+  }
+
+  /// <summary>
+  /// The token an import expression starts on: neither the end of the statement nor the end of the
+  /// file, where the hand takes the module with no imports at all.
+  /// </summary>
+  private PerlToken? ReadUseImportHead() {
+    var token = this.Peek();
+    return token.Kind == PerlTokenKind.End || token.Is(";") || token.Is("}") ? null : token;
+  }
 
   /// <summary>
   /// Refuses a comma after the word that follows <c>print</c>, <c>printf</c>, <c>say</c> or <c>sort</c>
@@ -1182,6 +1260,18 @@ internal sealed partial class PerlGrammarParser {
     return !this.IsOperatorAfterBareword(c, at) && !this.IsAmbiguousAfterBareword(c, at)
         && !this._bareName.Contains("::", StringComparison.Ordinal);
   }
+
+  /// <summary>
+  /// Whether the word can head an indirect class: an unknown import could define the word or export the
+  /// class, which is where the hand stops reading <c>new Foo</c> as a call.
+  /// </summary>
+  private bool indirect_class_head() => this.indirect_head() && !this.MayImport;
+
+  /// <summary>
+  /// Whether <c>word $var</c> with nothing after the variable is still an indirect call: without an
+  /// invocant shape after it, only the certainty that no import defines the word settles it.
+  /// </summary>
+  private bool indirect_var_bare() => !this.MayImport;
 
   /// <summary>The operators after a word whose reading turns on whether the word is a sub — which, as long as no module is in play, it is not.</summary>
   private bool IsAmbiguousAfterBareword(char c, int at)
@@ -1405,6 +1495,297 @@ internal sealed partial class PerlGrammarParser {
     return statement;
   }
 
+  // ---- the use and no statements ----
+
+  /// <summary>
+  /// The version form: the perl the file demands, taken as a bundle of features and builtins. A
+  /// <c>no</c> of a version changes nothing, as the hand says, and is still the statement it is.
+  /// </summary>
+  private PerlStatement UseVersionStatement(PerlToken keyword, PerlToken version) {
+    var no = keyword.Text == "no";
+    var statement = new PerlUse(no, null, version.Text, null);
+    if (!no)
+      this.UseVersion(version.Text, keyword.Line);
+    return statement;
+  }
+
+  /// <summary>The module form: the pragma lands where the hand lands it, once the statement has ended.</summary>
+  private PerlStatement UseModuleStatement(PerlToken keyword, string module, PerlToken? version, PerlExpr? imports) {
+    var no = keyword.Text == "no";
+    var empty = imports is PerlList { Items.Count: 0, Parenthesized: true };
+    var statement = new PerlUse(no, module, version?.Text, imports) { EmptyImports = empty };
+    this.ApplyPragma(no, module, imports, empty, keyword.Line);
+    return statement;
+  }
+
+  /// <summary>
+  /// Opens the import expression: perl evaluates an import in a BEGIN of its own, so a lexical declared
+  /// in one belongs to that BEGIN and not to the file. The unit the open leaves is the one the close
+  /// gives back; a discarded alternative gives it back through the effect.
+  /// </summary>
+  private PerlUnit BeginImports(PerlToken head) {
+    var saved = this._unit;
+    this._unit = new PerlUnit("BEGIN", saved);
+    this.Mutate(() => this._unit = saved);
+    return saved;
+  }
+
+  /// <summary>Closes the import BEGIN: what follows the statement declares in the unit that surrounded it.</summary>
+  private PerlExpr EndImports(PerlUnit saved, PerlExpr imports) {
+    this._unit = saved;
+    this._pragmaGeneration++;
+    this.BumpState();
+    return imports;
+  }
+
+  /// <summary>
+  /// The version a <c>use</c> demands: the bundle of features from 5.10 on and the builtins from 5.39
+  /// on; a perl beyond the one this parser reads is the hand's error.
+  /// </summary>
+  private void UseVersion(string version, int line) {
+    var minor = PerlPragmas.MinorVersion(version);
+    if (minor < 0 || minor > 42)
+      throw new PerlSyntaxException($"syntax error: Perl {version} required--this is only v5.42", line);
+    if (minor >= 10)
+      this.SetFeatures(new HashSet<string>(PerlPragmas.Bundle(minor), StringComparer.Ordinal));
+    if (minor >= 39)
+      foreach (var name in PerlPragmas.BuiltinBundle)
+        this.ImportBuiltin(name);
+  }
+
+  /// <summary>
+  /// The pragma a <c>use</c> or <c>no</c> carries, applied as the hand applies it: the features, the
+  /// integer and utf8 lexemes, the constants, the builtins, the declared subs, and what a module of
+  /// its own accord exports. Every change is taken as an effect, so a discarded alternative gives it
+  /// back and the memo turns over with it — the guards read what a word may become.
+  /// </summary>
+  private void ApplyPragma(bool no, string module, PerlExpr? imports, bool empty, int line) {
+    var words = ConstantWords(imports);
+    switch (module) {
+      case "feature" or "experimental":
+        this.ApplyFeatures(no, words ?? [], module == "experimental", line);
+        return;
+      case "integer":
+        this.SetInteger(!no);
+        return;
+      case "utf8":
+        this.SetUtf8(!no);
+        return;
+      case "constant" when !no:
+        this.DeclareConstants(imports, line);
+        return;
+      case "builtin" when !no:
+        foreach (var name in words ?? []) {
+          if (name.StartsWith(':') && PerlPragmas.MinorVersion(name[1..]) >= 39) {
+            foreach (var bundled in PerlPragmas.BuiltinBundle)
+              this.ImportBuiltin(bundled);
+            continue;
+          }
+
+          if (name.Length == 0 || name[0] == ':' || char.IsAsciiDigit(name[0]))
+            continue;
+          this.ImportBuiltin(name);
+        }
+
+        return;
+      case "subs" when !no:
+        foreach (var name in words ?? [])
+          this.PutSub(this.Qualify(name), new KnownSub(null, false));
+        return;
+    }
+
+    this.AddTo(this._usedModules, module);
+    if (no || PerlPragmas.IsQuiet(module) || empty)
+      return;
+    var defaults = PerlPragmas.DefaultExports(module);
+    if (module is "Test::More" or "Test::Simple" && defaults is not null) {
+      foreach (var name in defaults)
+        this.PutSub(this.Qualify(name), new KnownSub(PerlPragmas.ExportedPrototype(module, name), true));
+      return;
+    }
+
+    if (imports is null) {
+      if (defaults is null) {
+        this.AddTo(this._unknownImporters, module);
+        return;
+      }
+
+      foreach (var name in defaults)
+        this.PutSub(this.Qualify(name), new KnownSub(PerlPragmas.ExportedPrototype(module, name), true));
+      return;
+    }
+
+    if (words is null) {
+      this.AddTo(this._unknownImporters, module);
+      return;
+    }
+
+    foreach (var word in words) {
+      if (word.Length == 0)
+        continue;
+      if (word[0] is ':' or '-' or '!' or '/' || char.IsAsciiDigit(word[0])) {
+        this.AddTo(this._unknownImporters, module);
+        continue;
+      }
+
+      if (word[0] is '$' or '@' or '%' or '*')
+        continue;
+      var name = word[0] == '&' ? word[1..] : word;
+      this.PutSub(this.Qualify(name), new KnownSub(PerlPragmas.ExportedPrototype(module, name), true));
+    }
+  }
+
+  private void SetFeatures(HashSet<string> features) {
+    var scope = this._scope;
+    var saved = scope.Features;
+    scope.Features = features;
+    this.Mutate(() => scope.Features = saved);
+  }
+
+  private void SetInteger(bool value) {
+    var scope = this._scope;
+    var saved = scope.Integer;
+    scope.Integer = value;
+    this.Mutate(() => scope.Integer = saved);
+  }
+
+  private void SetUtf8(bool value) {
+    var scope = this._scope;
+    var saved = scope.Utf8;
+    scope.Utf8 = value;
+    this.Mutate(() => scope.Utf8 = saved);
+  }
+
+  /// <summary>The features a <c>use feature</c> or <c>use experimental</c> names, bundles included; an experimental name the list does not carry is simply kept out.</summary>
+  private void ApplyFeatures(bool no, IReadOnlyList<string> names, bool experimental, int line) {
+    var features = new HashSet<string>(this._scope.Features, StringComparer.Ordinal);
+    foreach (var name in names) {
+      if (name.StartsWith(':')) {
+        var bundle = PerlPragmas.NamedBundle(name[1..])
+            ?? throw new PerlSyntaxException($"syntax error: Feature bundle \"{name[1..]}\" is not supported by Perl 5.42", line);
+        if (no)
+          features.ExceptWith(bundle);
+        else
+          features.UnionWith(bundle);
+        continue;
+      }
+
+      if (!PerlPragmas.AllFeatures.Contains(name)) {
+        if (experimental || name is "postderef" or "lexical_subs" or "array_base")
+          continue;
+        throw new PerlSyntaxException($"syntax error: Feature \"{name}\" is not supported by Perl 5.42", line);
+      }
+
+      if (no)
+        features.Remove(name);
+      else
+        features.Add(name);
+    }
+
+    if (no && names.Count == 0)
+      features = new HashSet<string>(PerlPragmas.DefaultFeatures, StringComparer.Ordinal);
+    this.SetFeatures(features);
+  }
+
+  /// <summary>The constants <c>use constant</c> declares: the name and its value, as a pair, an anon hash of pairs, or a list.</summary>
+  private void DeclareConstants(PerlExpr? imports, int line) {
+    if (imports is PerlAnonHash hash) {
+      for (var i = 0; i + 1 < hash.Items.Count; i += 2)
+        if (ConstantString(hash.Items[i]) is { } name)
+          this.DeclareConstant(name, hash.Items[i + 1]);
+      return;
+    }
+
+    var items = imports is PerlList list ? list.Items : imports is null ? [] : [imports];
+    if (items.Count == 0)
+      return;
+    if (ConstantString(items[0]) is not { } first)
+      return;
+    this.DeclareConstant(first, items.Count == 2 ? items[1] : items.Count > 2 ? new PerlList([.. items.Skip(1)]) { Line = line } : null);
+  }
+
+  private void DeclareConstant(string name, PerlExpr? value) {
+    var qualified = this.Qualify(name);
+    var had = this._subs.TryGetValue(qualified, out var saved);
+    var hadConstant = this.Constants.TryGetValue(qualified, out var savedValue);
+    this._subs[qualified] = new KnownSub("", false);
+    this.Constants[qualified] = value;
+    this.Mutate(() => {
+      if (had)
+        this._subs[qualified] = saved!;
+      else
+        this._subs.Remove(qualified);
+      if (hadConstant)
+        this.Constants[qualified] = savedValue;
+      else
+        this.Constants.Remove(qualified);
+    });
+  }
+
+  /// <summary>A function of <c>builtin</c> imported lexically, as <c>use builtin</c> and <c>use v5.40</c> do: a <c>state &amp;name</c> in the pad.</summary>
+  private void ImportBuiltin(string name) {
+    var lexical = this.Declare('&', name, PerlDeclarator.State);
+    var scope = this._scope;
+    var had = scope.Names.TryGetValue(lexical.PadName, out var shadow);
+    scope.Names[lexical.PadName] = lexical;
+    scope.Pending.Remove(lexical);
+    this.Mutate(() => {
+      if (had)
+        scope.Names[lexical.PadName] = shadow!;
+      else
+        scope.Names.Remove(lexical.PadName);
+      scope.Pending.Add(lexical);
+    });
+    this.PutSub(this.Qualify(name), new KnownSub(name is "true" or "false" or "inf" or "nan" ? "" : "$", false));
+  }
+
+  private void PutSub(string qualified, KnownSub sub) {
+    var had = this._subs.TryGetValue(qualified, out var saved);
+    this._subs[qualified] = sub;
+    this.Mutate(() => {
+      if (had)
+        this._subs[qualified] = saved!;
+      else
+        this._subs.Remove(qualified);
+    });
+  }
+
+  private void AddTo(HashSet<string> set, string item) {
+    if (set.Add(item))
+      this.Mutate(() => set.Remove(item));
+  }
+
+  private static string? ConstantString(PerlExpr expression) => expression switch {
+    PerlString s => s.Value,
+    _ => null,
+  };
+
+  /// <summary>The words of a constant import list (<c>qw(...)</c>, strings, lists of them); <see langword="null"/> if it is not constant.</summary>
+  private static List<string>? ConstantWords(PerlExpr? expression) {
+    var words = new List<string>();
+    bool Collect(PerlExpr? e) {
+      switch (e) {
+        case null:
+          return true;
+        case PerlWords w:
+          words.AddRange(w.Words);
+          return true;
+        case PerlString s:
+          words.Add(s.Value);
+          return true;
+        case PerlNumber n:
+          words.Add(n.Value.ToString());
+          return true;
+        case PerlList l:
+          return l.Items.All(Collect);
+        default:
+          return false;
+      }
+    }
+
+    return Collect(expression) ? words : null;
+  }
+
   private PerlStatement BareBlock(PerlBlock body, PerlBlock? continueBlock) => new PerlBareBlock(body, continueBlock);
 
   private PerlStatement Untouched(PerlToken dots)
@@ -1539,7 +1920,7 @@ internal sealed partial class PerlGrammarParser {
     if (at == word.End || this.IsOperatorAfterBareword(lexer.At(at), at))
       return new PerlString(qualified) { Line = word.Line, Bareword = true };
     if (this.IsAmbiguousAfterBareword(lexer.At(at), at)) {
-      if (isQualified)
+      if (isQualified || this.MayImport)
         throw new PerlUnsupportedException($"'{name} {lexer.At(at)}', whose parse depends on whether a module or BEGIN code defines {name}", word.Line);
       return new PerlString(qualified) { Line = word.Line, Bareword = true };
     }
@@ -1550,7 +1931,7 @@ internal sealed partial class PerlGrammarParser {
     this.LeaveTerm();
     if (!startsTerm)
       return new PerlString(qualified) { Line = word.Line, Bareword = true };
-    if (isQualified)
+    if (isQualified || this.MayImport)
       throw new PerlUnsupportedException($"'{name}' followed by a term: a call only if a module or BEGIN code defines {name}", word.Line);
     if (next.Is("{") || next.Is("[") || next.Is("("))
       throw new PerlUnsupportedException($"the bareword {name} followed by '{next.Text}'", word.Line);

@@ -19,8 +19,8 @@
 #     table), the operands of a collected tail forced (`&&(…)`) because the hand parser commits to
 #     the operand once it has taken the operator.
 # Still to land on this tree: the quote-like atoms and casts (the Strings.cs conversion split to serve
-# both halves), the prototype-driven call of a known sub (the registry fills as named subs arrive), the
-# `use`/`no` statements with their pragmas and imports, and the control statements.
+# both halves), the prototype-driven call of a known sub (the registry fills as named subs and the phase
+# blocks arrive), the control statements, and `sub`/`do`/`eval` with their rules.
 # Regenerate PerlGrammarParser.g.cs with: polypiler-tooling grammar generate <this file>
 
 @class PerlGrammarParser
@@ -93,6 +93,11 @@ STATEMENT_HEAD - ReadStatementHead PerlToken
 PACKAGE_WORD - ReadPackageKeyword PerlToken
 PACKAGE_NAME - ReadPackageName PerlToken
 PACKAGE_VERSION - ReadPackageVersionTerm PerlToken
+USE_WORD - ReadUseKeyword PerlToken
+USE_VERSION - ReadUseVersionTerm PerlToken
+USE_IMPORT_VERSION - ReadUseImportVersionTerm PerlToken
+USE_MODULE - ReadUseModule PerlToken
+USE_IMPORT_HEAD - ReadUseImportHead PerlToken
 """
 
 File[PerlDocument] (memo): s=Statements &&(END) { this.MakeDocument(s) }
@@ -115,6 +120,7 @@ StatementBody[PerlStatement] (memo): t=term(SEMI) { this.EmptyStatement(t) }
   | b=GuardedBlock cc=[ContinueBlock] { this.BareBlock(b, cc) }
   | o=term('...') &&(SOFT_SEMI) { this.Untouched(o) }
   | p=PackageStatement { p }
+  | u=UseStatement { u }
   | e=Expression m=[ModifierTail] &&(SOFT_SEMI) { this.PlainModified(e, m) }
 
 # The package statement. Keyword and name read bare, with no mode switch between them: a switch would
@@ -128,6 +134,19 @@ PackageStatement[PerlStatement] (memo): w=PACKAGE_WORD n=&&(PACKAGE_NAME) v=[ter
   | w=PACKAGE_WORD n=&&(PACKAGE_NAME) v=[term(PACKAGE_VERSION)] &&(SOFT_SEMI) { this.PackageSwitchStatement(n, v) }
 PackageBlock[PerlBlock] (memo): o=OpenPackage s=Statements c=CloseBrace { new PerlBlock(s) { Line = o.Line } }
 OpenPackage[PerlToken]: o=term('{') { this.EnterPackageOn(o) }
+
+# The use and no statements. Keyword and module name read bare for the reason the package pair reads
+# bare: the name consumes raw and no reading may lex through it. The version of the version form is
+# taken whole — with a forced end, for a demand that trails into more words is the hand's error — while
+# the version after a module name is optional and only a version while no comma follows it, for a number
+# that starts a list is the first import. The import expression parses in a BEGIN of its own, the hand's
+# unit wrap, given back by the close and by the effect. The pragma itself lands in the action, once the
+# statement has ended: features, integer, utf8, constants, builtins, declared subs and a module's own
+# exports, every one of them an effect the memo turns over with.
+UseStatement[PerlStatement] (memo): w=USE_WORD v=term(USE_VERSION) &&(SOFT_SEMI) { this.UseVersionStatement(w, v) }
+  | w=USE_WORD m=&&(USE_MODULE) v=[term(USE_IMPORT_VERSION)] i=[UseImports] &&(SOFT_SEMI) { this.UseModuleStatement(w, m.Text, v, i) }
+UseImports[PerlExpr]: o=OpenUseImports e=Expression { this.EndImports(o, e) }
+OpenUseImports[PerlUnit]: t=term(USE_IMPORT_HEAD) { this.BeginImports(t) }
 
 # A block opens a scope and closes it again; the guard at a statement start tells the anonymous hash
 # from the block the way perl guesses (LooksLikeAnonHash), and the open rule carries the scope effect
@@ -382,18 +401,22 @@ CommandRest[List<PerlExpr>] (memo): ?has_command_term e=CommaList { this.ArgItem
 # The words of their own — the tail of ParseWord once the keyword and builtin rules have declined the
 # token. A word with its parentheses calls a sub; a word whose next token is neither an operator after
 # a plain word nor one whose reading turns on the word (`indirect_head`) may head an indirect object,
-# over a class bareword or over the object in a scalar, in the parenthesized or the command form. The
-# operand lives inside its own rule so a word with nothing after it is still consumed, with no list.
-# What is none of these is the word's own string, or the refusal the hand reads in its place, and that
-# is the hand half's `WordValue` in the last alternative.
+# over a class bareword or over the object in a scalar, in the parenthesized or the command form. An
+# unknown import stops the class reading outright and the bare scalar reading with it (`MayImport`), for
+# the call would hinge on a sub the parser cannot see; the scalar keeps its reading wherever an invocant
+# shape follows it, which no call of the word could take. The operand lives inside its own rule so a word
+# with nothing after it is still consumed, with no list. What is none of these is the word's own string,
+# or the refusal the hand reads in its place, and that is the hand half's `WordValue` in the last
+# alternative.
 BarewordCall[PerlExpr] (memo): w=term(BARE_WORD) '(' a=[Items] &&')' { this.BarewordCall(w, this.ArgItemsOf(a)) }
 IndirectClassCall[PerlExpr] (memo): c=IndirectClassParens { c } | c=IndirectClassList { c }
-IndirectClassParens[PerlExpr] (memo): w=term(BARE_WORD) ?indirect_head k=term(INDIRECT_CLASS) '(' a=[Items] &&')' { this.IndirectClassCall(w, k, this.ArgItemsOf(a), true) }
-IndirectClassList[PerlExpr] (memo): w=term(BARE_WORD) ?indirect_head k=term(INDIRECT_CLASS) a=[IndirectClassItems] { this.IndirectClassCall(w, k, a, false) }
+IndirectClassParens[PerlExpr] (memo): w=term(BARE_WORD) ?indirect_class_head k=term(INDIRECT_CLASS) '(' a=[Items] &&')' { this.IndirectClassCall(w, k, this.ArgItemsOf(a), true) }
+IndirectClassList[PerlExpr] (memo): w=term(BARE_WORD) ?indirect_class_head k=term(INDIRECT_CLASS) a=[IndirectClassItems] { this.IndirectClassCall(w, k, a, false) }
 IndirectClassItems[List<PerlExpr>] (memo): ?can_start_term e=CommaList { this.ArgItems(e) }
-IndirectVarCall[PerlExpr] (memo): c=IndirectVarParens { c } | c=IndirectVarList { c }
+IndirectVarCall[PerlExpr] (memo): c=IndirectVarParens { c } | c=IndirectVarList { c } | c=IndirectVarBare { c }
 IndirectVarParens[PerlExpr] (memo): w=term(BARE_WORD) ?indirect_head v=term(INDIRECT_VAR) '(' a=[Items] &&')' { this.IndirectVarCall(w, v, this.ArgItemsOf(a), true) }
-IndirectVarList[PerlExpr] (memo): w=term(BARE_WORD) ?indirect_head v=term(INDIRECT_VAR) a=[IndirectVarItems] { this.IndirectVarCall(w, v, a, false) }
+IndirectVarList[PerlExpr] (memo): w=term(BARE_WORD) ?indirect_head v=term(INDIRECT_VAR) a=IndirectVarItems { this.IndirectVarCall(w, v, a, false) }
+IndirectVarBare[PerlExpr] (memo): w=term(BARE_WORD) ?indirect_head ?indirect_var_bare v=term(INDIRECT_VAR) { this.IndirectVarCall(w, v, null, false) }
 IndirectVarItems[List<PerlExpr>] (memo): ?indirect_var_list e=CommaList { this.ArgItems(e) }
 
 # The items between `(`, `[` or `{` and their close: one expression whose commas become the items,
