@@ -5,10 +5,13 @@ using System.Diagnostics.CodeAnalysis;
 namespace Polypiler.Core.BinaryFormats;
 
 /// <summary>
-/// The diagnostics of the binary input manifest and the image model, <c>PLY4055</c>–<c>PLY4059</c> of
-/// the machine block of <c>spec/diagnostics.yaml</c>.
+/// Diagnostics of executable containers, binary input manifests and loaded images.
 /// </summary>
 public static class BinaryDiagnostics {
+
+  /// <summary><c>PLY3646</c>: an image outside the DOS COM input profile. Argument: the reason.</summary>
+  [Diagnostic]
+  public static readonly DiagnosticDescriptor InvalidCom = new("PLY3646", DiagnosticSeverity.Error, ExitCode.InvalidSource, "invalid DOS COM file: {0}", "dos.com.input");
 
   /// <summary><c>PLY4055</c>: a manifest that breaks a rule. Arguments: the manifest file, the rule.</summary>
   [Diagnostic]

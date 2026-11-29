@@ -27,12 +27,13 @@ public sealed class BinaryCodecRegistry {
 
   private readonly List<IBinaryCodec> _codecs = [];
 
-  /// <summary>A registry with the raw and ELF codecs.</summary>
+  /// <summary>A registry with the built-in raw, ELF and explicit DOS COM codecs.</summary>
   /// <returns>The registry.</returns>
   public static BinaryCodecRegistry CreateDefault() {
     var registry = new BinaryCodecRegistry();
     registry.Register(new RawBinaryCodec());
     registry.Register(new ElfCodec());
+    registry.Register(new ComCodec());
     return registry;
   }
 
