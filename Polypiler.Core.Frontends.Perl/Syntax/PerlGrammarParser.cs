@@ -93,6 +93,20 @@ internal sealed partial class PerlGrammarParser {
   /// <summary>The name a declaration keyword was read as, stripped of <c>CORE::</c>: the keyword reader states it, the items read it.</summary>
   private string _declName = "";
 
+  /// <summary>The name the unary-builtin reader consumed: its <c>//</c> guard reads it before the operand.</summary>
+  private string _builtinName = "";
+
+  /// <summary>The builtins whose argument is a block-or-list head, read by the block-shape rules.</summary>
+  private static readonly HashSet<string> BlockBuiltins = new(StringComparer.Ordinal) { "sort", "map", "grep", "any", "all" };
+
+  /// <summary>The builtins that take a named-unary operand whatever their prototype says.</summary>
+  private static readonly HashSet<string> UnaryBuiltins = new(StringComparer.Ordinal) { "defined", "undef", "exists", "delete", "scalar", "pos", "glob", "study", "prototype", "lock" };
+
+  /// <summary>The words that became reserved operations: as terms of their own they refuse, as the hand <c>ParseBuiltin</c> throws.</summary>
+  private static readonly HashSet<string> RefusedBuiltins = new(StringComparer.Ordinal) {
+    "given", "when", "default", "try", "catch", "finally", "defer", "class", "field", "method", "ADJUST", "isa", "__DATA__", "__END__", "format",
+  };
+
   /// <summary>Whether the feature is on here: feature keywords only count with their feature.</summary>
   private bool Feature(string name) => this._scope.Features.Contains(name);
 
@@ -757,6 +771,84 @@ internal sealed partial class PerlGrammarParser {
   }
 
   /// <summary>
+  /// The word read as a builtin of the shape that follows it: active where it stands (its feature on,
+  /// or <c>CORE::</c>), with the <c>CORE::</c> stripped as <c>ParseWord</c> strips it.
+  /// </summary>
+  private bool BuiltinWord(out string name) {
+    var token = this.Peek();
+    name = "";
+    if (token.Kind != PerlTokenKind.Word || token.AutoQuoted)
+      return false;
+    var core = token.Text.StartsWith("CORE::", StringComparison.Ordinal);
+    var stripped = core ? token.Text[6..] : token.Text;
+    if (core && stripped.Contains("::", StringComparison.Ordinal) || !PerlBuiltins.IsBuiltin(stripped) || !this.IsActiveBuiltin(stripped, core))
+      return false;
+    name = stripped;
+    return true;
+  }
+
+  /// <summary>The builtin word consumed, re-spelled when the prefix was stripped.</summary>
+  private PerlToken ConsumeBuiltin(string name) {
+    var token = this.Peek();
+    return token.Text == name ? this.TokenAt(this.Mark++) : this.ConsumedAs(token, name);
+  }
+
+  /// <summary>A builtin of the named-unary shape: the hand's explicit group, or a one-slot prototype.</summary>
+  private PerlToken? ReadUnaryBuiltinWord() {
+    if (!this.BuiltinWord(out var name) || !(UnaryBuiltins.Contains(name) || PerlBuiltins.Shape(name) == PerlBuiltinShape.Unary))
+      return null;
+    var saved = this._builtinName;
+    var result = this.ConsumeBuiltin(name);
+    this._builtinName = name;
+    this.Record(() => this._builtinName = saved);
+    return result;
+  }
+
+  /// <summary>A builtin of the term shape: no arguments, only the optional empty parentheses.</summary>
+  private PerlToken? ReadTermBuiltinWord() {
+    if (!this.BuiltinWord(out var name) || PerlBuiltins.Shape(name) != PerlBuiltinShape.Term)
+      return null;
+    return this.ConsumeBuiltin(name);
+  }
+
+  /// <summary>
+  /// A builtin of the list shape. The other shapes' rules stand before it in the grammar's order, so
+  /// the refusals, the block heads and <c>require</c> need excluding here: they would otherwise read as
+  /// list operators through their special prototypes.
+  /// </summary>
+  private PerlToken? ReadListBuiltinWord() {
+    if (!this.BuiltinWord(out var name) || RefusedBuiltins.Contains(name) || BlockBuiltins.Contains(name) || name == "require")
+      return null;
+    if (PerlBuiltins.Shape(name) is PerlBuiltinShape.Unary or PerlBuiltinShape.Term || UnaryBuiltins.Contains(name))
+      return null;
+    var saved = this._builtinName;
+    var result = this.ConsumeBuiltin(name);
+    this._builtinName = name;
+    this.Record(() => this._builtinName = saved);
+    return result;
+  }
+
+  private PerlToken? ReadRequireWord() {
+    if (!this.BuiltinWord(out var name) || name != "require")
+      return null;
+    return this.ConsumeBuiltin(name);
+  }
+
+  /// <summary>The module name of <c>require Foo::Bar</c>: a plain word that is no builtin and no known sub.</summary>
+  private PerlToken? ReadModuleWord() {
+    var token = this.Peek();
+    return token is { Kind: PerlTokenKind.Word, AutoQuoted: false } && !PerlBuiltins.IsBuiltin(token.Text) && !this.IsKnownSub(token.Text)
+      ? this.TokenAt(this.Mark++)
+      : null;
+  }
+
+  private PerlToken? ReadRefusedBuiltinWord() {
+    if (!this.BuiltinWord(out var name) || !RefusedBuiltins.Contains(name))
+      return null;
+    return this.ConsumeBuiltin(name);
+  }
+
+  /// <summary>
   /// Refuses a comma after the word that follows <c>print</c>, <c>printf</c>, <c>say</c> or <c>sort</c>
   /// (perl's <c>checkcomma</c>), read from the raw text exactly as the hand reads it.
   /// </summary>
@@ -842,6 +934,22 @@ internal sealed partial class PerlGrammarParser {
     var result = this.CanStartTermOf(token) && !token.Is("{");
     this.LeaveTerm();
     return result;
+  }
+
+  /// <summary>
+  /// Whether the builtin at the word reads an operand: <c>shift</c>, <c>pop</c>, <c>getc</c>, <c>umask</c>
+  /// and <c>undef</c> leave a <c>//</c> to the operator tiers, where it reads as defined-or — read from
+  /// the raw text, for the term reading of <c>//</c> would already lex it as the empty pattern.
+  /// </summary>
+  private bool unary_operand_coming() {
+    if (this._builtinName is "shift" or "pop" or "getc" or "umask" or "undef") {
+      var lexer = this.ActiveLexer;
+      var at = lexer.SkipSpace(this.RawStart());
+      if (lexer.At(at) == '/' && lexer.At(at + 1) == '/')
+        return false;
+    }
+
+    return this.can_start_term();
   }
 
   // ---- actions ----
@@ -1023,6 +1131,14 @@ internal sealed partial class PerlGrammarParser {
 
   private PerlExpr PrintCall(PerlToken word, PerlExpr? handle, List<PerlExpr> arguments, bool parenthesized)
     => new PerlCall(word.Text, arguments) { Line = word.Line, Builtin = true, Handle = handle, Parenthesized = parenthesized };
+
+  private PerlExpr BuiltinCall(PerlToken word, List<PerlExpr> arguments, bool parenthesized)
+    => new PerlCall(word.Text, arguments) { Line = word.Line, Builtin = true, Parenthesized = parenthesized };
+
+  private List<PerlExpr> Singleton(PerlExpr? expression) => expression is null ? [] : [expression];
+
+  private PerlExpr RefuseBuiltin(PerlToken word)
+    => throw new PerlSyntaxException($"syntax error: unexpected '{word.Text}'", word.Line);
 
   private PerlExpr LoopJumpWord(PerlToken jump, string label) => new PerlJump(jump.Text, label, null) { Line = jump.Line };
 

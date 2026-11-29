@@ -445,4 +445,60 @@ internal sealed class PerlGrammarParserTests {
     Assert.That(error.Message, Does.Contain("No comma allowed after filehandle"));
   }
 
+  /// <summary>Scenario: the named unaries take one operand, the parentheses or nothing; <c>shift // x</c> keeps the operator.</summary>
+  [Test]
+  public void TheUnaryBuiltins_Parse() {
+    var document = new PerlGrammarParser("defined $x;\nscalar @a;\ndefined();\nshift // 2;").ParseFile();
+    Assert.Multiple(() => {
+      var defined = (PerlCall)((PerlExpressionStatement)document.Statements[0]).Expression;
+      Assert.That(defined.Builtin, Is.True);
+      Assert.That(defined.Arguments, Has.Count.EqualTo(1));
+      Assert.That(defined.Parenthesized, Is.False);
+      var parens = (PerlCall)((PerlExpressionStatement)document.Statements[2]).Expression;
+      Assert.That(parens.Arguments, Has.Count.EqualTo(0));
+      Assert.That(parens.Parenthesized, Is.True);
+      var shifted = (PerlBinary)((PerlExpressionStatement)document.Statements[3]).Expression;
+      Assert.That(shifted.Operator, Is.EqualTo("//"));
+      Assert.That(((PerlCall)shifted.Left).Arguments, Has.Count.EqualTo(0));
+    });
+  }
+
+  /// <summary>Scenario: the list operators flatten what follows them; the term builtins wear their empty parentheses.</summary>
+  [Test]
+  public void TheListAndTermBuiltins_Parse() {
+    var document = new PerlGrammarParser("join $s, $a;\nlength $x;\ntime;\ntime();").ParseFile();
+    Assert.Multiple(() => {
+      var join = (PerlCall)((PerlExpressionStatement)document.Statements[0]).Expression;
+      Assert.That(join.Name, Is.EqualTo("join"));
+      Assert.That(join.Arguments, Has.Count.EqualTo(2));
+      var length = (PerlCall)((PerlExpressionStatement)document.Statements[1]).Expression;
+      Assert.That(length.Builtin, Is.True);
+      Assert.That(length.Arguments, Has.Count.EqualTo(1));
+      var bare = (PerlCall)((PerlExpressionStatement)document.Statements[2]).Expression;
+      Assert.That(bare.Arguments, Has.Count.EqualTo(0));
+      var called = (PerlCall)((PerlExpressionStatement)document.Statements[3]).Expression;
+      Assert.That(called.Arguments, Has.Count.EqualTo(0));
+      Assert.That(called.Parenthesized, Is.False);
+    });
+  }
+
+  /// <summary>Scenario: <c>require</c> names a module bareword or takes an operand.</summary>
+  [Test]
+  public void TheRequires_Parse() {
+    var document = new PerlGrammarParser("require Foo::Bar;\nrequire $module;").ParseFile();
+    Assert.Multiple(() => {
+      var named = (PerlCall)((PerlExpressionStatement)document.Statements[0]).Expression;
+      Assert.That(named.Builtin, Is.True);
+      Assert.That(named.Arguments![0], Is.EqualTo(new PerlString("Foo::Bar") { Line = 1, Bareword = true }));
+      Assert.That(((PerlCall)((PerlExpressionStatement)document.Statements[1]).Expression).Arguments, Has.Count.EqualTo(1));
+    });
+  }
+
+  /// <summary>Error path: a reserved operation in operand position refuses with the hand's words.</summary>
+  [Test]
+  public void ARefusedOperation_Throws() {
+    var error = Assert.Throws<PerlSyntaxException>(() => new PerlGrammarParser("print format;").ParseFile())!;
+    Assert.That(error.Message, Does.Contain("unexpected 'format'"));
+  }
+
 }

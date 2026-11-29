@@ -76,6 +76,12 @@ ATTRS ~ ReadAttributesTerm PerlToken
 BUILTIN_PRINT - ReadPrintWord PerlToken
 HANDLE_WORD - ReadHandleWord PerlToken
 HANDLE_VAR - ReadHandleVar PerlToken
+BUILTIN_UNARY - ReadUnaryBuiltinWord PerlToken
+BUILTIN_LIST - ReadListBuiltinWord PerlToken
+BUILTIN_TERM - ReadTermBuiltinWord PerlToken
+BUILTIN_REQUIRE - ReadRequireWord PerlToken
+BUILTIN_REFUSED - ReadRefusedBuiltinWord PerlToken
+MODULE_WORD - ReadModuleWord PerlToken
 """
 
 File[PerlDocument] (memo): s=Statements &&(END) { this.MakeDocument(s) }
@@ -268,6 +274,11 @@ Primary[PerlExpr]:
   | w=term(GOTO_WORD) { new PerlJump("goto", null, null) { Line = w.Line } }
   | w=term(RETURN_WORD) v=[CommaList] { new PerlJump("return", null, v) { Line = w.Line } }
   | c=PrintLikeCall { c }
+  | x=term(BUILTIN_REFUSED) { this.RefuseBuiltin(x) }
+  | c=UnaryBuiltinCall { c }
+  | c=ListBuiltinCall { c }
+  | c=TermBuiltinCall { c }
+  | c=RequireCall { c }
   | n=term(NUMBER) { new PerlNumber(n.Number) { Line = n.Line } }
   | v=term(VERSION) { new PerlString(VersionText(v.Text)) { Line = v.Line } }
   | r=term(READLINE) { new PerlReadLine(r.Text, false) { Line = r.Line } }
@@ -297,6 +308,24 @@ PrintLikeCall[PerlExpr] (memo): w=term(BUILTIN_PRINT) o='(' h=[PrintHandle] b=Ar
 PrintHandle[PerlExpr] (memo): b=Block { new PerlDoBlock(b) { Line = b.Line } }
   | h=term(HANDLE_WORD) { new PerlString(h.Text) { Line = h.Line, Bareword = true } }
   | v=term(HANDLE_VAR) { this.VarLeaf('$', v) }
+
+# The builtin argument shapes of ParseBuiltin. A named unary takes one operand at the shift level (the
+# `//` guard keeps `shift // x` an operator, not the empty pattern); a list operator recurses from the
+# primary down to the comma tier so it swallows everything to its right, exactly as ParseListArguments
+# parses a comma list; a term built-in takes none but may wear `()`. `require` names its module
+# bareword where a plain word follows, per `ParseRequire`.
+UnaryBuiltinCall[PerlExpr] (memo): w=term(BUILTIN_UNARY) o='(' b=ArgsBody { this.BuiltinCall(w, b, true) }
+  | w=term(BUILTIN_UNARY) e=[UnaryBuiltinOperand] { this.BuiltinCall(w, this.Singleton(e), false) }
+UnaryBuiltinOperand[PerlExpr] (memo): ?unary_operand_coming e=B16 { e }
+ListBuiltinCall[PerlExpr] (memo): w=term(BUILTIN_LIST) o='(' b=ArgsBody { this.BuiltinCall(w, b, true) }
+  | w=term(BUILTIN_LIST) a=[ListBuiltinOperand] { this.BuiltinCall(w, this.ArgItemsOf(a), false) }
+ListBuiltinOperand[PerlExpr] (memo): ?unary_operand_coming a=CommaList { a }
+TermBuiltinCall[PerlExpr] (memo): w=term(BUILTIN_TERM) o='(' &&(')') { this.BuiltinCall(w, [], false) }
+  | w=term(BUILTIN_TERM) { this.BuiltinCall(w, [], false) }
+RequireCall[PerlExpr] (memo): w=term(BUILTIN_REQUIRE) m=term(MODULE_WORD) { this.BuiltinCall(w, this.Singleton(new PerlString(m.Text) { Line = m.Line, Bareword = true }), false) }
+  | w=term(BUILTIN_REQUIRE) o='(' b=ArgsBody { this.BuiltinCall(w, b, false) }
+  | w=term(BUILTIN_REQUIRE) ?can_start_term e=B16 { this.BuiltinCall(w, this.Singleton(e), false) }
+  | w=term(BUILTIN_REQUIRE) { this.BuiltinCall(w, [], false) }
 
 # The items between `(`, `[` or `{` and their close: one expression whose commas become the items,
 # as ParseItemsUntil and ParseParenArguments flatten the list.
