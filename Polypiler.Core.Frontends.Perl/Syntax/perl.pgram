@@ -19,8 +19,8 @@
 #     table), the operands of a collected tail forced (`&&(…)`) because the hand parser commits to
 #     the operand once it has taken the operator.
 # Still to land on this tree: the quote-like atoms and casts (the Strings.cs conversion split to serve
-# both halves), the prototype-driven call of a known sub (the registry fills as named subs and `use`
-# arrive), the `package`/`use` pragmas and the control statements.
+# both halves), the prototype-driven call of a known sub (the registry fills as named subs arrive), the
+# `use`/`no` statements with their pragmas and imports, and the control statements.
 # Regenerate PerlGrammarParser.g.cs with: polypiler-tooling grammar generate <this file>
 
 @class PerlGrammarParser
@@ -89,6 +89,10 @@ CORE_REFUSED - ReadCoreRefusal PerlToken
 BARE_WORD - ReadBareWord PerlToken
 INDIRECT_CLASS - ReadIndirectClassWord PerlToken
 INDIRECT_VAR - ReadIndirectVarWord PerlToken
+STATEMENT_HEAD - ReadStatementHead PerlToken
+PACKAGE_WORD - ReadPackageKeyword PerlToken
+PACKAGE_NAME - ReadPackageName PerlToken
+PACKAGE_VERSION - ReadPackageVersionTerm PerlToken
 """
 
 File[PerlDocument] (memo): s=Statements &&(END) { this.MakeDocument(s) }
@@ -100,14 +104,30 @@ Statements[List<PerlStatement>] (memo): s=Statement* { s }
 # A statement is a body, optionally under a label; the keyword statements join the body as their rules
 # arrive. A bare word is an expression like any other — its own string, or one of the call forms the
 # word rules read — as the hand has no statement rule for it either. Scope and the lexicals are effects
-# of the block rules; a discarded alternative gives them back.
-Statement[PerlStatement] (memo): ?is_label w=term(WORD) &&(':') b=[StatementBody] { this.Labeled(w, b) }
+# of the block rules; a discarded alternative gives them back. The head is read before the body, since
+# the statement wears the line, the package and the pragma of where it began, not of where it ended.
+Statement[PerlStatement] (memo): h=HeadState s=StatementLead { this.Stamped(h, s) }
+HeadState[HeadInfo]: h=term(STATEMENT_HEAD) { new HeadInfo(h.Line, this.Package, this._scope.Integer) }
+StatementLead[PerlStatement] (memo): ?is_label w=term(WORD) &&(':') b=[StatementBody] { this.Labeled(w, b) }
   | b=StatementBody { b }
 
 StatementBody[PerlStatement] (memo): t=term(SEMI) { this.EmptyStatement(t) }
   | b=GuardedBlock cc=[ContinueBlock] { this.BareBlock(b, cc) }
   | o=term('...') &&(SOFT_SEMI) { this.Untouched(o) }
+  | p=PackageStatement { p }
   | e=Expression m=[ModifierTail] &&(SOFT_SEMI) { this.PlainModified(e, m) }
+
+# The package statement. Keyword and name read bare, with no mode switch between them: a switch would
+# fill the term journal to the name, and an apostrophe-rooted name would ask the term lexer for a quote
+# that has no end — the hand reads the name raw before its reading is ever asked again. The name is
+# forced, for a package keyword without its name is the hand's error. The version is the one term read
+# between the two, as the hand peeks it. The block form gives its scope the name and the close gives
+# the scope back; the statement form switches the package once the statement has ended — an effect the
+# discarded alternative gives back, and one that changes what a word qualifies against.
+PackageStatement[PerlStatement] (memo): w=PACKAGE_WORD n=&&(PACKAGE_NAME) v=[term(PACKAGE_VERSION)] b=PackageBlock { this.PackageBlockStatement(n, v, b) }
+  | w=PACKAGE_WORD n=&&(PACKAGE_NAME) v=[term(PACKAGE_VERSION)] &&(SOFT_SEMI) { this.PackageSwitchStatement(n, v) }
+PackageBlock[PerlBlock] (memo): o=OpenPackage s=Statements c=CloseBrace { new PerlBlock(s) { Line = o.Line } }
+OpenPackage[PerlToken]: o=term('{') { this.EnterPackageOn(o) }
 
 # A block opens a scope and closes it again; the guard at a statement start tells the anonymous hash
 # from the block the way perl guesses (LooksLikeAnonHash), and the open rule carries the scope effect
@@ -204,7 +224,7 @@ Unary[PerlExpr]:
   | t=term('~.') o=Unary { new PerlUnary("~.", o) { Line = t.Line } }
   | t=term('\\') o=Unary { new PerlUnary("\\", o) { Line = t.Line } }
   | t=term('+') o=Unary { new PerlUnary("+", o) { Line = t.Line } }
-  | m=term('-') w=MINUS_WORD { new PerlString("-" + w.Text) { Line = m.Line, Bareword = true } }
+  | m=term('-') w=term(MINUS_WORD) { new PerlString("-" + w.Text) { Line = m.Line, Bareword = true } }
   | m=term('-') o=Unary { new PerlUnary("-", o) { Line = m.Line } }
   | Power
 

@@ -705,6 +705,72 @@ internal sealed class PerlGrammarParserTests {
     });
   }
 
+  /// <summary>Scenario: the package statement names the package and switches what the rest of the file says.</summary>
+  [Test]
+  public void APackage_SwitchesThePackageOfWhatFollows() {
+    var document = new PerlGrammarParser("package Foo;\n__PACKAGE__;").ParseFile();
+    Assert.Multiple(() => {
+      Assert.That(document.Statements[0], Is.EqualTo(new PerlPackage("Foo", null, null) { Line = 1, Package = "main", Integer = false }));
+      Assert.That(((PerlExpressionStatement)document.Statements[1]).Expression, Is.EqualTo(new PerlString("Foo") { Line = 2 }));
+      Assert.That(document.Statements[1].Package, Is.EqualTo("Foo"));
+    });
+  }
+
+  /// <summary>Scenario: the block form names its package inside the block and gives it back outside.</summary>
+  [Test]
+  public void APackageBlock_ScopesItsName() {
+    var document = new PerlGrammarParser("__PACKAGE__;\npackage Bar { __PACKAGE__; }\n__PACKAGE__;").ParseFile();
+    Assert.Multiple(() => {
+      Assert.That(((PerlExpressionStatement)document.Statements[0]).Expression, Is.EqualTo(new PerlString("main") { Line = 1 }));
+      var block = (PerlPackage)document.Statements[1];
+      Assert.That(block.Name, Is.EqualTo("Bar"));
+      Assert.That(block.Body!.Statements, Has.Count.EqualTo(1));
+      Assert.That(((PerlExpressionStatement)block.Body.Statements[0]).Expression, Is.EqualTo(new PerlString("Bar") { Line = 2 }));
+      Assert.That(block.Body.Statements[0].Package, Is.EqualTo("Bar"));
+      Assert.That(document.Statements[2].Package, Is.EqualTo("main"));
+    });
+  }
+
+  /// <summary>Scenario: the version rides the package statement, in the number and in the v-string spelling.</summary>
+  [Test]
+  public void APackage_CarriesItsVersion() {
+    var document = new PerlGrammarParser("package Foo 1.2;\npackage Baz v2.3;").ParseFile();
+    Assert.Multiple(() => {
+      Assert.That(((PerlPackage)document.Statements[0]).Version, Is.EqualTo("1.2"));
+      Assert.That(((PerlPackage)document.Statements[1]).Version, Is.EqualTo("v2.3"));
+    });
+  }
+
+  /// <summary>Scenario: the name reads raw, in the apostrophe spelling and rooted at the global package.</summary>
+  [Test]
+  public void APackage_ReadsItsNameRaw() {
+    var document = new PerlGrammarParser("package Foo'Bar;\npackage ::Zork;\npackage 'Deep;").ParseFile();
+    Assert.Multiple(() => {
+      Assert.That(((PerlPackage)document.Statements[0]).Name, Is.EqualTo("Foo::Bar"));
+      Assert.That(((PerlPackage)document.Statements[1]).Name, Is.EqualTo("main::Zork"));
+      Assert.That(((PerlPackage)document.Statements[2]).Name, Is.EqualTo("main::Deep"));
+    });
+  }
+
+  /// <summary>Error path: a package statement without a name refuses with the hand's words.</summary>
+  [Test]
+  public void APackageNeedsItsName() {
+    var error = Assert.Throws<SyntaxErrorException>(() => new PerlGrammarParser("package;").ParseFile())!;
+    Assert.That(error.Error.Message, Does.Contain("package name expected"));
+  }
+
+  /// <summary>Scenario: every statement wears the package current at its head and the line of its first token.</summary>
+  [Test]
+  public void AStatement_WearsItsHead() {
+    var document = new PerlGrammarParser("package Foo;\n$x\n= 1;").ParseFile();
+    Assert.Multiple(() => {
+      Assert.That(document.Statements[0].Package, Is.EqualTo("main"));
+      Assert.That(document.Statements[0].Integer, Is.False);
+      Assert.That(document.Statements[1].Package, Is.EqualTo("Foo"));
+      Assert.That(document.Statements[1].Line, Is.EqualTo(2));
+    });
+  }
+
   /// <summary>Error paths: the refusals the hand tail answers where no call form fits the word.</summary>
   [Test]
   public void TheBarewordRefusals_Throw() {

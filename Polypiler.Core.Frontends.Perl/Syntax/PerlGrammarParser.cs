@@ -99,6 +99,9 @@ internal sealed partial class PerlGrammarParser {
   /// <summary>The name the bare-word reader consumed: its guards read the name back before the indirect forms.</summary>
   private string _bareName = "";
 
+  /// <summary>The package the name reader consumed: the block rule enters its scope under that name.</summary>
+  private string _packageName = "";
+
   /// <summary>The builtins whose argument is a block-or-list head, read by the block-shape rules.</summary>
   private static readonly HashSet<string> BlockBuiltins = new(StringComparer.Ordinal) { "sort", "map", "grep", "any", "all" };
 
@@ -235,6 +238,23 @@ internal sealed partial class PerlGrammarParser {
     });
   }
 
+  /// <summary>
+  /// Switches the package the parse belongs to, as <c>package</c> does at its statement end. What a
+  /// word qualifies against and what <c>__PACKAGE__</c> says follow it, so the memo turns over with it.
+  /// </summary>
+  private void SetPackage(string name) {
+    var scope = this._scope;
+    var saved = scope.Package;
+    scope.Package = name;
+    this._pragmaGeneration++;
+    this.BumpState();
+    this.Record(() => {
+      scope.Package = saved;
+      this._pragmaGeneration++;
+      this.BumpState();
+    });
+  }
+
   private PerlLexical? Lookup(char sigil, string name) {
     if (!IsLexicalName(name))
       return null;
@@ -360,6 +380,7 @@ internal sealed partial class PerlGrammarParser {
     "SOFT_SEMI" => this.RaiseSyntaxErrorOnNextToken("expected an operator or ';'"),
     "DeclForm" => this.RaiseSyntaxErrorOnNextToken("expected a variable to declare"),
     "MapSep" => this.RaiseSyntaxErrorOnNextToken("expected ',' after the first argument of map/grep"),
+    "PACKAGE_NAME" => this.RaiseSyntaxErrorOnNextToken("package name expected"),
     _ => this.RaiseSyntaxErrorOnNextToken($"expected ({expected})")
   };
 
@@ -968,6 +989,55 @@ internal sealed partial class PerlGrammarParser {
     => this.Peek() is { Kind: PerlTokenKind.Variable, Sigil: '$' } ? this.TokenAt(this.Mark++) : null;
 
   /// <summary>
+  /// The token a statement starts on, peeked as the hand peeks it before it decides what the statement
+  /// is. Nothing begins a statement at the end of the file, which is where the statement loop stops.
+  /// </summary>
+  private PerlToken? ReadStatementHead() => this.Peek().Kind == PerlTokenKind.End ? null : this.Peek();
+
+  /// <summary>
+  /// The word <c>package</c> where a statement begins. Read bare, in the ambient reading: the name it
+  /// introduces consumes raw, and a mode switch before that would fill the other reading through the
+  /// name — an apostrophe-rooted one would ask the term lexer for a quote that has no end.
+  /// </summary>
+  private PerlToken? ReadPackageKeyword()
+    => this.Peek() is { Kind: PerlTokenKind.Word, Text: "package", AutoQuoted: false } ? this.TokenAt(this.Mark++) : null;
+
+  /// <summary>
+  /// The package or module name, read raw exactly as the hand's <c>ReadIdentifier</c> reads it: the
+  /// lexer is never asked, for a name is nothing the two readings disagree about. A name rooted at the
+  /// apostrophe or at the double colon belongs to the global package. The block rule enters its scope
+  /// under the name, so the reader states it as an effect the discarded alternative gives back.
+  /// </summary>
+  private PerlToken? ReadPackageName() {
+    var lexer = this.ActiveLexer;
+    var start = this.RawStart();
+    var c = lexer.At(start);
+    if (c == '\'' && this.Feature("apostrophe_as_package_separator") && PerlLexer.IsIdentifierStart(lexer.At(start + 1), this._scope.Utf8)) {
+      var rest = lexer.ScanIdentifier(start + 1);
+      return this.PackageNameAs("main::" + lexer.IdentifierText(start + 1, rest), start, rest);
+    }
+
+    if (!(PerlLexer.IsIdentifierStart(c, this._scope.Utf8) || c == ':' && lexer.At(start + 1) == ':'))
+      return null;
+    var end = lexer.ScanIdentifier(start);
+    var text = lexer.IdentifierText(start, end);
+    return this.PackageNameAs(text.StartsWith("::", StringComparison.Ordinal) ? "main" + text : text, start, end);
+  }
+
+  private PerlToken PackageNameAs(string name, int start, int end) {
+    var line = this.ActiveLexer.LineAt(start);
+    this.SeekRaw(start, end);
+    var saved = this._packageName;
+    this._packageName = name;
+    this.Record(() => this._packageName = saved);
+    return new PerlToken(PerlTokenKind.Word, name, start, end, line);
+  }
+
+  /// <summary>The version of a package or module: a number or a v-string, as the hand takes either.</summary>
+  private PerlToken? ReadPackageVersionTerm()
+    => this.Peek().Kind is PerlTokenKind.Number or PerlTokenKind.Version ? this.TokenAt(this.Mark++) : null;
+
+  /// <summary>
   /// Refuses a comma after the word that follows <c>print</c>, <c>printf</c>, <c>say</c> or <c>sort</c>
   /// (perl's <c>checkcomma</c>), read from the raw text exactly as the hand reads it.
   /// </summary>
@@ -1306,8 +1376,34 @@ internal sealed partial class PerlGrammarParser {
     return close;
   }
 
-  private PerlStatement Labeled(PerlToken label, PerlStatement? body)
-    => (body ?? new PerlEmpty()) with { Line = label.Line, Label = label.Text, Package = this.Package, Integer = this._scope.Integer };
+  /// <summary>The label of a statement; its line, package and pragma are the head's, worn by every statement.</summary>
+  private PerlStatement Labeled(PerlToken label, PerlStatement? body) => (body ?? new PerlEmpty()) with { Label = label.Text };
+
+  /// <summary>
+  /// The line, package and integer pragma the hand's <c>ParseStatement</c> reads at the peek before the
+  /// statement and stamps it with — the package as it was when the statement began, which a
+  /// <c>package</c> or <c>use integer</c> statement therefore wears unchanged.
+  /// </summary>
+  private PerlStatement Stamped(HeadInfo head, PerlStatement statement)
+    => statement with { Line = head.Line, Package = head.Package, Integer = head.Integer };
+
+  /// <summary>Opens the scope of a package block, which the name the reader stated belongs to.</summary>
+  private PerlToken EnterPackageOn(PerlToken open) {
+    this.EnterScope();
+    this._scope.Package = this._packageName;
+    return open;
+  }
+
+  /// <summary>The block form: the package names the block's own scope, and the close gives it back.</summary>
+  private PerlStatement PackageBlockStatement(PerlToken name, PerlToken? version, PerlBlock body)
+    => new PerlPackage(name.Text, version?.Text, body) { Line = name.Line };
+
+  /// <summary>The statement form: the package switches for what follows, once the statement has ended.</summary>
+  private PerlStatement PackageSwitchStatement(PerlToken name, PerlToken? version) {
+    var statement = new PerlPackage(name.Text, version?.Text, null) { Line = name.Line };
+    this.SetPackage(name.Text);
+    return statement;
+  }
 
   private PerlStatement BareBlock(PerlBlock body, PerlBlock? continueBlock) => new PerlBareBlock(body, continueBlock);
 
@@ -1590,3 +1686,9 @@ internal sealed record DeclFormInfo(List<PerlVariable> Variables, bool Parenthes
 
 /// <summary>The head of a list-with-block call: its block, its sub-name handle, or its first expression.</summary>
 internal sealed record BlockHeadInfo(PerlBlock? Block, PerlExpr? Handle, PerlExpr? First);
+
+/// <summary>
+/// The state a statement is stamped with, read at the peek before it: the line of its first token, the
+/// package it begins in, and whether <c>use integer</c> holds there.
+/// </summary>
+internal sealed record HeadInfo(int Line, string Package, bool Integer);
