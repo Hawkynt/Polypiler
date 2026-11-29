@@ -408,4 +408,41 @@ internal sealed class PerlGrammarParserTests {
     });
   }
 
+  /// <summary>Scenario: the print-like call takes its list in the command form or the parenthesized one.</summary>
+  [Test]
+  public void ThePrintLikes_Parse() {
+    var document = new PerlGrammarParser("print $a, $b;\nprint($c);\nCORE::say $d;").ParseFile();
+    Assert.Multiple(() => {
+      var command = (PerlCall)((PerlExpressionStatement)document.Statements[0]).Expression;
+      Assert.That(command.Builtin, Is.True);
+      Assert.That(command.Arguments, Has.Count.EqualTo(2));
+      Assert.That(command.Parenthesized, Is.False);
+      Assert.That(((PerlCall)((PerlExpressionStatement)document.Statements[1]).Expression).Parenthesized, Is.True);
+      Assert.That(((PerlCall)((PerlExpressionStatement)document.Statements[2]).Expression).Name, Is.EqualTo("say"));
+    });
+  }
+
+  /// <summary>Scenario: the bareword, variable and block filehandles stand before the list.</summary>
+  [Test]
+  public void PrintHandles_Parse() {
+    var document = new PerlGrammarParser("print FH $x;\nprint $fh @list;\nprint { $h } $y;\nprint;").ParseFile();
+    Assert.Multiple(() => {
+      var bare = (PerlCall)((PerlExpressionStatement)document.Statements[0]).Expression;
+      Assert.That(bare.Handle, Is.EqualTo(new PerlString("FH") { Line = 1, Bareword = true }));
+      Assert.That(bare.Arguments, Has.Count.EqualTo(1));
+      var variable = (PerlCall)((PerlExpressionStatement)document.Statements[1]).Expression;
+      Assert.That(variable.Handle, Is.EqualTo(new PerlVariable('$', "fh", null) { Line = 2 }));
+      var block = (PerlCall)((PerlExpressionStatement)document.Statements[2]).Expression;
+      Assert.That(block.Handle, Is.InstanceOf<PerlDoBlock>());
+      Assert.That(((PerlCall)((PerlExpressionStatement)document.Statements[3]).Expression).Handle, Is.Null);
+    });
+  }
+
+  /// <summary>Error path: perl's checkcomma refuses the comma after a plain word that stands for its filehandle.</summary>
+  [Test]
+  public void ACommaAfterTheFilehandle_Refuses() {
+    var error = Assert.Throws<PerlSyntaxException>(() => new PerlGrammarParser("print foo, 1;").ParseFile())!;
+    Assert.That(error.Message, Does.Contain("No comma allowed after filehandle"));
+  }
+
 }

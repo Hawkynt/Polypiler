@@ -702,6 +702,127 @@ internal sealed partial class PerlGrammarParser {
     _ => true,
   };
 
+  /// <summary>The sub registry: prototypes decide a bareword's call form. Empty until the named subs land with #1616's word rules.</summary>
+  private sealed record KnownSub(string? Prototype, bool Imported);
+
+  private readonly Dictionary<string, KnownSub> _subs = new(StringComparer.Ordinal);
+
+  private string Qualify(string name) => name.Contains("::", StringComparison.Ordinal) ? name : this.Package + "::" + name;
+
+  private bool IsKnownSub(string name) => this._subs.ContainsKey(this.Qualify(name.StartsWith("::", StringComparison.Ordinal) ? "main" + name : name));
+
+  /// <summary>Whether a builtin is a keyword where it stands: feature keywords only with their feature; <c>CORE::</c> always.</summary>
+  private bool IsActiveBuiltin(string name, bool core)
+    => core || !PerlWordSets.FeatureKeywords.TryGetValue(name, out var feature) || this.Feature(feature);
+
+  /// <summary>The token at the mark, re-spelled: what a <c>CORE::</c>-stripped keyword reads as, journal left as it is.</summary>
+  private PerlToken ConsumedAs(PerlToken token, string text) {
+    this.Mark++;
+    return new PerlToken(token.Kind, text, token.Start, token.End, token.Line);
+  }
+
+  /// <summary>
+  /// The print-like keyword: <c>print</c>, <c>printf</c>, <c>say</c>, <c>exec</c>, <c>system</c>, the
+  /// <c>CORE::</c> spelling stripped as the hand parser strips it. Where it consumes, the three
+  /// printing ones run perl's <c>checkcomma</c>, which the hand runs before the arguments.
+  /// </summary>
+  private PerlToken? ReadPrintWord() {
+    var token = this.Peek();
+    if (token.Kind != PerlTokenKind.Word || token.AutoQuoted)
+      return null;
+
+    var core = token.Text.StartsWith("CORE::", StringComparison.Ordinal);
+    var name = core ? token.Text[6..] : token.Text;
+    if (core && name.Contains("::", StringComparison.Ordinal)
+        || name is not ("print" or "printf" or "say" or "exec" or "system")
+        || !this.IsActiveBuiltin(name, core))
+      return null;
+
+    var result = core ? this.ConsumedAs(token, name) : this.TokenAt(this.Mark++);
+    if (name is "print" or "printf" or "say")
+      this.CheckCommaAfterWord("filehandle", token.Line);
+    return result;
+  }
+
+  /// <summary>The bareword filehandle of a print-like call, guarded as the hand <c>IsHandleWord</c>.</summary>
+  private PerlToken? ReadHandleWord() {
+    var token = this.Peek();
+    return token is { Kind: PerlTokenKind.Word, AutoQuoted: false } && this.IsHandleWord(token) ? this.TokenAt(this.Mark++) : null;
+  }
+
+  /// <summary>The scalar filehandle of a print-like call, guarded as the hand <c>IsHandleVariable</c>.</summary>
+  private PerlToken? ReadHandleVar() {
+    var token = this.Peek();
+    return token is { Kind: PerlTokenKind.Variable, Sigil: '$' } && this.IsHandleVariable(token) ? this.TokenAt(this.Mark++) : null;
+  }
+
+  /// <summary>
+  /// Refuses a comma after the word that follows <c>print</c>, <c>printf</c>, <c>say</c> or <c>sort</c>
+  /// (perl's <c>checkcomma</c>), read from the raw text exactly as the hand reads it.
+  /// </summary>
+  private void CheckCommaAfterWord(string what, int line) {
+    var lexer = this.ActiveLexer;
+    var start = lexer.SkipSpace(this.RawStart());
+    if (lexer.At(start) == '(')
+      start = lexer.SkipSpace(start + 1);
+    if (!PerlLexer.IsIdentifierStart(lexer.At(start), this._scope.Utf8))
+      return;
+    var end = start;
+    while (PerlLexer.IsWordChar(lexer.At(end), this._scope.Utf8))
+      ++end;
+    if (lexer.At(lexer.SkipSpace(end)) != ',')
+      return;
+    var word = lexer.Text.Value[start..end];
+    if (!PerlBuiltins.IsBuiltin(word) && !StatementKeywords.Contains(word) && !this.IsKnownSub(word))
+      throw new PerlSyntaxException($"syntax error: No comma allowed after {what}", line);
+  }
+
+  private bool IsHandleWord(PerlToken token) {
+    if (PerlBuiltins.IsBuiltin(token.Text) && this.IsActiveBuiltin(token.Text, false) || this.IsKnownSub(token.Text) || token.Text.StartsWith("CORE::", StringComparison.Ordinal))
+      return false;
+    var lexer = this.ActiveLexer;
+    var after = lexer.SkipSpace(token.End);
+    var c = lexer.At(after);
+    if (c is ';' or ')' or '\0' or '}')
+      return IsUpperIdentifier(token.Text);
+    if ("(,=.?:[{".Contains(c) || c == '-' && lexer.At(after + 1) == '>')
+      return false;
+    if (after == token.End)
+      return false;
+    return "\"'`$@\\<-+%&".Contains(c) || char.IsAsciiLetterOrDigit(c) || c == '_';
+  }
+
+  private static bool IsUpperIdentifier(string text) {
+    foreach (var c in text)
+      if (!(char.IsAsciiLetterUpper(c) || char.IsAsciiDigit(c) || c is '_' or ':'))
+        return false;
+    return true;
+  }
+
+  private bool IsHandleVariable(PerlToken token) {
+    if (!IsLexicalName(token.Text) && !char.IsAsciiLetter(token.Text[0]) && token.Text[0] != '_')
+      return false;
+    var lexer = this.ActiveLexer;
+    var end = token.End;
+    var after = lexer.SkipSpace(end);
+    if (after == end)
+      return false;
+    var c = lexer.At(after);
+    var c1 = lexer.At(after + 1);
+    if (c is '"' or '\'' or '`' or '$' or '@' or '\\' or '(')
+      return true;
+    if (char.IsAsciiDigit(c))
+      return true;
+    if (c == '<')
+      return c1 == '<' ? PerlLexer.IsIdentifierStart(lexer.At(after + 2), false) || "\"'~".Contains(lexer.At(after + 2)) : c1 is '$' or '>' || PerlLexer.IsIdentifierStart(c1, false);
+    if (PerlLexer.IsIdentifierStart(c, this._scope.Utf8)) {
+      var wordEnd = lexer.ScanIdentifier(after);
+      var word = lexer.Text.Value[after..wordEnd];
+      return !PerlWordSets.IsOperatorWord(word, true);
+    }
+    return false;
+  }
+
   /// <summary>Whether the declaration keyword read as <c>local</c>, whose operand is a plain unary, not a list.</summary>
   private bool is_local_kw() => this._declName == "local";
 
@@ -900,6 +1021,9 @@ internal sealed partial class PerlGrammarParser {
     return all;
   }
 
+  private PerlExpr PrintCall(PerlToken word, PerlExpr? handle, List<PerlExpr> arguments, bool parenthesized)
+    => new PerlCall(word.Text, arguments) { Line = word.Line, Builtin = true, Handle = handle, Parenthesized = parenthesized };
+
   private PerlExpr LoopJumpWord(PerlToken jump, string label) => new PerlJump(jump.Text, label, null) { Line = jump.Line };
 
   private PerlExpr LoopJumpExpr(PerlToken jump, PerlExpr operand) => new PerlJump(jump.Text, null, operand) { Line = jump.Line };
@@ -1004,9 +1128,9 @@ internal sealed partial class PerlGrammarParser {
     };
 
   /// <summary>
-  /// A variable before its subscript. The lexical resolution reads null: no declaration rule has run
-  /// yet, and where none can, the unresolved name is exactly what the hand parser's scope lookup
-  /// answers; the scope lands with <c>my</c> and <c>sub</c>.
+  /// A variable before its subscript. The lexical resolves through the scope: declarations declare as
+  /// they read and the statement end introduces them, so the lookup answers what the hand's scope
+  /// would at the same point of the parse.
   /// </summary>
   private PerlVariable VarLeaf(char sigil, PerlToken token)
     => new(sigil, token.Text, this.Lookup(sigil, token.Text)) { Line = token.Line };

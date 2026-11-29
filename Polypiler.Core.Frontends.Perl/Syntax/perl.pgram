@@ -73,6 +73,9 @@ JUMP_WORD - ReadJumpWord PerlToken
 LABEL_WORD - ReadLoopLabelWord PerlToken
 GOTO_LABEL - ReadGotoLabelWord PerlToken
 ATTRS ~ ReadAttributesTerm PerlToken
+BUILTIN_PRINT - ReadPrintWord PerlToken
+HANDLE_WORD - ReadHandleWord PerlToken
+HANDLE_VAR - ReadHandleVar PerlToken
 """
 
 File[PerlDocument] (memo): s=Statements &&(END) { this.MakeDocument(s) }
@@ -264,6 +267,7 @@ Primary[PerlExpr]:
   | w=term(GOTO_WORD) ?has_operand e=B16 { new PerlJump("goto", null, e) { Line = w.Line } }
   | w=term(GOTO_WORD) { new PerlJump("goto", null, null) { Line = w.Line } }
   | w=term(RETURN_WORD) v=[CommaList] { new PerlJump("return", null, v) { Line = w.Line } }
+  | c=PrintLikeCall { c }
   | n=term(NUMBER) { new PerlNumber(n.Number) { Line = n.Line } }
   | v=term(VERSION) { new PerlString(VersionText(v.Text)) { Line = v.Line } }
   | r=term(READLINE) { new PerlReadLine(r.Text, false) { Line = r.Line } }
@@ -283,6 +287,16 @@ DeclSep[PerlToken] (memo): m=',' { m } | m='=>' { m }
 DeclItem[PerlVariable] (memo): u=term(UNDEF_WORD) { new PerlVariable('$', "", null) { Line = u.Line } }
   | v=DeclVar { v }
 DeclVar[PerlVariable] (memo): v=term(DECL_VAR) { this.DeclareVariable(v) }
+
+# The print-like builtins — `print`, `printf`, `say`, `exec`, `system` (the reader keeps the feature
+# gate and runs perl's checkcomma where the hand runs it): an optional filehandle, then the list, in
+# parentheses or in the command form. A brace after the word is a block handle, as the hand reads it,
+# never an anonymous hash; the bareword and variable handles guard the raw text behind them.
+PrintLikeCall[PerlExpr] (memo): w=term(BUILTIN_PRINT) o='(' h=[PrintHandle] b=ArgsBody { this.PrintCall(w, h, b, true) }
+  | w=term(BUILTIN_PRINT) h=[PrintHandle] a=[CommaList] { this.PrintCall(w, h, this.ArgItemsOf(a), false) }
+PrintHandle[PerlExpr] (memo): b=Block { new PerlDoBlock(b) { Line = b.Line } }
+  | h=term(HANDLE_WORD) { new PerlString(h.Text) { Line = h.Line, Bareword = true } }
+  | v=term(HANDLE_VAR) { this.VarLeaf('$', v) }
 
 # The items between `(`, `[` or `{` and their close: one expression whose commas become the items,
 # as ParseItemsUntil and ParseParenArguments flatten the list.
