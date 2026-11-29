@@ -17,6 +17,8 @@ output. Related: [pipeline](PIPELINE.md) · [Python frontend](PYTHON-FRONTEND.md
 | VBScript | `Parsing/vbscript.pgram`: an overlay of `vba.pgram` | `VBScriptLexer` | `VBScriptParser.cs` | 0 differences on 139737 parses; 1.51–1.60× cold, 1.43–1.87× warm ([#1613](https://github.com/Hawkynt/Polypiler/issues/1613)) |
 | Rust | `Syntax/rust.pgram`: The Rust Reference's productions for the subset, one edition (2024) | `Lexer` | `RustParser.cs` | 0 differences on 519060 parses; 0.74× cold, 1.26–1.51× warm ([#1615](https://github.com/Hawkynt/Polypiler/issues/1615)) |
 
+Perl ([#1616](https://github.com/Hawkynt/Polypiler/issues/1616)), Kotlin ([#1643](https://github.com/Hawkynt/Polypiler/issues/1643)), Batch ([#1644](https://github.com/Hawkynt/Polypiler/issues/1644)) and the C++ subset ([#1645](https://github.com/Hawkynt/Polypiler/issues/1645)) migrate on the same terms; as each lands, its hand parser is deleted here and its row joins this table. No frontend keeps a hand-written parser (ADR 1000 decision 6, revised by [#1642](https://github.com/Hawkynt/Polypiler/issues/1642)).
+
 ```mermaid
 flowchart LR
   Grammar["python.pgram<br/>(pegen's format, C# actions)"] --> Generate["polypiler-tooling<br/>grammar generate"]
