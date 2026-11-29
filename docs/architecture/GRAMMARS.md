@@ -108,6 +108,14 @@ passes: the first without the invalid rules, the second, after a failed first on
 neither explains is `UnexplainedError`, `invalid syntax` at the farthest failure unless the grammar
 or the hand-written half says otherwise. The `RaiseSyntaxError…` helpers are pegen's macros.
 
+A lexer that decides a token from what the parser expects (Perl's `/`, #1616) reads the same position
+in two modes, and the two tokenizations have different index spaces. The runtime answers with three
+virtuals the hand-written half overrides and a single-mode source never notices: every token read goes
+through `ReadAt(index)`, the hooks set `Mode`, and `Mark` is a virtual property that translates a mark
+between the per-mode journals by raw position, so a rewind across a mode change lands on the same raw
+position; `TokenBuffer.Truncate` releases entries a seeking source re-reads. The half composes the
+mode into `MemoState`, so no rule result crosses a mode boundary (#1647).
+
 ## Regenerating and checking
 
 ```bash
