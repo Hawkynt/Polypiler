@@ -41,8 +41,25 @@ public abstract class ParserBase<TToken, TKind> where TToken : class, IToken<TKi
   /// <summary>How often the second pass ran: once after a failed first pass, never after a successful one.</summary>
   public int SecondPasses { get; private set; }
 
-  /// <summary>The index of the next token.</summary>
-  protected int Mark { get; set; }
+  private int _mark;
+
+  /// <summary>
+  /// The index of the next token. Virtual for the modeful source of #1647: a hand-written half that
+  /// lexes one position in two modes overrides it to translate between its per-mode token journals by
+  /// raw position, so that a mark captured in one mode rewinds to the same raw position in the other.
+  /// A single-mode source keeps the plain index.
+  /// </summary>
+  protected virtual int Mark {
+    get => this._mark;
+    set => this._mark = value;
+  }
+
+  /// <summary>
+  /// The lexing mode the hand-written half's hooks set for the span they wrap (#1647). The default
+  /// read path never reads it; a modeful <see cref="ReadAt"/> and <see cref="Mark"/> override do, and
+  /// the half composes it into <see cref="MemoState"/> so no rule result crosses a mode boundary.
+  /// </summary>
+  protected int Mode { get; set; }
 
   /// <summary>Whether the alternatives that consist of an <c>invalid_*</c> rule are tried: only in the second pass.</summary>
   protected bool CallInvalidRules { get; set; }
@@ -62,18 +79,27 @@ public abstract class ParserBase<TToken, TKind> where TToken : class, IToken<TKi
   // ---------------------------------------------------------------------------------------------
   // Tokens
 
+  /// <summary>
+  /// The token at an index of the active mode (#1647). The default is the buffer; a modeful
+  /// hand-written half overrides it to serve its journal for <see cref="Mode"/>, which is the whole
+  /// read side of the mode-keyed seam — every token a generated rule consumes is read through here.
+  /// </summary>
+  /// <param name="index">The token index.</param>
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  protected virtual TToken ReadAt(int index) => this._tokens[index];
+
   /// <summary>The token at the position, read where it is not yet.</summary>
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  protected TToken Peek() => this._tokens[this.Mark];
+  protected TToken Peek() => this.ReadAt(this.Mark);
 
   /// <summary>The token at an index, read where it is not yet.</summary>
   /// <param name="index">The token index.</param>
-  protected TToken TokenAt(int index) => this._tokens[index];
+  protected TToken TokenAt(int index) => this.ReadAt(index);
 
   /// <summary>The token of a kind, consumed; <see langword="null"/> where another is next.</summary>
   /// <param name="kind">The kind.</param>
   protected TToken? Expect(TKind kind) {
-    var token = this._tokens[this.Mark];
+    var token = this.ReadAt(this.Mark);
     if (!EqualityComparer<TKind>.Default.Equals(token.Kind, kind)) {
       this.Fail();
       return null;
@@ -98,7 +124,7 @@ public abstract class ParserBase<TToken, TKind> where TToken : class, IToken<TKi
   /// <summary>The next token where its text is the one given, consumed.</summary>
   /// <param name="text">The text.</param>
   protected TToken? ExpectText(string text) {
-    var token = this._tokens[this.Mark];
+    var token = this.ReadAt(this.Mark);
     if (!string.Equals(token.Text, text, StringComparison.Ordinal)) {
       this.Fail();
       return null;
