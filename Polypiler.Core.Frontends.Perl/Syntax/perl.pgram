@@ -20,7 +20,8 @@
 #     the operand once it has taken the operator.
 # Still to land on this tree: the quote-like atoms and casts (the Strings.cs conversion split to serve
 # both halves), the prototype-driven call of a known sub (the registry fills as named subs and the phase
-# blocks arrive), the control statements, and `sub`/`do`/`eval` with their rules.
+# blocks arrive), the remaining control statements (`try`, `given` and the `class` refusals), and
+# `sub`/`do`/`eval` with their rules.
 # Regenerate PerlGrammarParser.g.cs with: polypiler-tooling grammar generate <this file>
 
 @class PerlGrammarParser
@@ -92,6 +93,12 @@ INDIRECT_VAR - ReadIndirectVarWord PerlToken
 STATEMENT_HEAD - ReadStatementHead PerlToken
 IF_HEAD - ReadIfHead PerlToken
 WHILE_HEAD - ReadWhileHead PerlToken
+FOR_HEAD - ReadForHead PerlToken
+FOR_PAREN - ReadForParenTerm PerlToken
+FOR_DECL_WORD - ReadForDeclWord PerlToken
+FOR_PLAIN_VAR - ReadForPlainVarTerm PerlToken
+FOR_LOOP_VAR - ReadForLoopVarTerm PerlToken
+FOR_REFALIAS - ReadRefaliasTerm PerlToken
 PACKAGE_WORD - ReadPackageKeyword PerlToken
 PACKAGE_NAME - ReadPackageName PerlToken
 PACKAGE_VERSION - ReadPackageVersionTerm PerlToken
@@ -125,6 +132,7 @@ StatementBody[PerlStatement] (memo): t=term(SEMI) { this.EmptyStatement(t) }
   | u=UseStatement { u }
   | i=IfStatement { i }
   | w=WhileStatement { w }
+  | f=ForStatement { f }
   | e=Expression m=[ModifierTail] &&(SOFT_SEMI) { this.PlainModified(e, m) }
 
 # The package statement. Keyword and name read bare, with no mode switch between them: a switch would
@@ -166,6 +174,29 @@ ElsifTails[List<IfClause>] (memo): (t=ElsifClause)+
 ElsifClause[IfClause] (memo): 'elsif' c=Condition b=Block { new IfClause(c, b) }
 ElseClause[PerlBlock] (memo): 'else' b=Block { b }
 WhileStatement[PerlStatement] (memo): w=term(WHILE_HEAD) o=OpenScope p=term('(') e=[Expression] c=CloseParen b=Block cc=[ContinueBlock] { this.WhileStatement(w, e, b, cc) }
+
+# The for statement, in the three shapes the hand's ParseFor builds. The loop spec — a declarator with
+# its variables, a plain scalar, or the backslash of a refaliasing the hand refuses — sits OUTSIDE the
+# header parens; a `my` inside the parens belongs to the C-style init and reaches the statement through
+# the expression instead. The C-style shape cuts itself out by its two semicolons, and each of them
+# introduces what the init declared, as the hand introduces after every separator; a loop list may be
+# empty, for `for my $x () {}` runs zero times. The implicit-topic shape rides when the C-style dies:
+# the same expression re-reads from the memo, then the close paren introduces.
+SemiIntroduce[PerlToken]: s=';' { this.IntroduceOn(s) }
+ForStatement[PerlStatement] (memo): w=term(FOR_HEAD) o=OpenScope v=LoopVars p=&&(FOR_PAREN) r=[Expression] e=CloseParen b=Block cc=[ContinueBlock] { this.ForeachStatement(w, v, r, b, cc) }
+  | w=term(FOR_HEAD) o=OpenScope p=&&(FOR_PAREN) c=CForTail { c }
+  | w=term(FOR_HEAD) o=OpenScope p=&&(FOR_PAREN) r=[Expression] e=CloseParen b=Block cc=[ContinueBlock] { this.ImplicitForeach(w, r, b, cc) }
+LoopVars[LoopVarSpec]: d=term(FOR_DECL_WORD) f=&&(LoopDeclForm) { new LoopVarSpec(this.DeclaratorOf(d.Text), f) }
+  | v=term(FOR_PLAIN_VAR) { new LoopVarSpec(null, [this.VarLeaf('$', v)]) }
+  | b=term(FOR_REFALIAS) { this.RefuseRefalias(b) }
+LoopDeclForm[List<PerlVariable>] (memo): o='(' v=[LoopDeclItems] &&(')') { v ?? [] }
+  | i=LoopVarItem { [i] }
+LoopDeclItems[List<PerlVariable>] (memo): c=LoopDeclChunk* { this.Concat(c) }
+LoopDeclChunk[List<PerlVariable>] (memo): s=LoopDeclSep+ i=[LoopVarItem] { i is null ? [] : [i] }
+  | i=LoopVarItem { [i] }
+LoopDeclSep[PerlToken] (memo): m=',' { m }
+LoopVarItem[PerlVariable] (memo): v=term(FOR_LOOP_VAR) { this.DeclareLoopVariable(v) }
+CForTail[PerlStatement]: i=[Expression] s1=SemiIntroduce c=[Expression] s2=SemiIntroduce p=[Expression] e=CloseParen b=Block { this.CForStatement(i, c, p, b) }
 
 # A block opens a scope and closes it again; the guard at a statement start tells the anonymous hash
 # from the block the way perl guesses (LooksLikeAnonHash), and the open rule carries the scope effect

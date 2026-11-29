@@ -941,4 +941,88 @@ internal sealed class PerlGrammarParserTests {
     Assert.That(error.Message, Does.Contain("unexpected 'elsif'"));
   }
 
+  /// <summary>Scenario: a foreach binds its loop spec, declarator or plain scalar, and takes its continue block.</summary>
+  [Test]
+  public void TheForeachLoop_BindsItsLoopVariables() {
+    var document = new PerlGrammarParser(
+      "for my $x (@a) { $x }\nforeach my ($a, $b) (@pairs) { }\nfor $i (1..3) { } continue { }").ParseFile();
+    var one = (PerlForeach)document.Statements[0];
+    var pair = (PerlForeach)document.Statements[1];
+    var plain = (PerlForeach)document.Statements[2];
+    Assert.Multiple(() => {
+      Assert.That(one.Declarator, Is.EqualTo(PerlDeclarator.My));
+      Assert.That(one.Variables, Has.Count.EqualTo(1));
+      Assert.That(one.Variables[0].Lexical, Is.Not.Null);
+      var inBody = (PerlVariable)((PerlExpressionStatement)one.Body.Statements[0]).Expression;
+      Assert.That(inBody.Lexical, Is.SameAs(one.Variables[0].Lexical));
+      Assert.That(pair.Declarator, Is.EqualTo(PerlDeclarator.My));
+      Assert.That(pair.Variables, Has.Count.EqualTo(2));
+      Assert.That(plain.Declarator, Is.Null);
+      Assert.That(plain.Variables, Has.Count.EqualTo(1));
+      Assert.That(plain.Variables[0].Lexical, Is.Null);
+      Assert.That(plain.Continue, Is.Not.Null);
+    });
+  }
+
+  /// <summary>Scenario: the C-style loop reads its three parts, and each separator introduces what ran before it.</summary>
+  [Test]
+  public void TheCStyleLoop_RunsItsThreeParts() {
+    var document = new PerlGrammarParser("for (my $i = 0; $i < 3; $i) { $i }\nfor (;;) { }").ParseFile();
+    var cfor = (PerlCFor)document.Statements[0];
+    var open = (PerlCFor)document.Statements[1];
+    var declared = ((PerlDeclaration)((PerlAssign)cfor.Init!).Target).Variables[0];
+    Assert.Multiple(() => {
+      Assert.That(((PerlVariable)((PerlBinary)cfor.Condition!).Left).Lexical, Is.SameAs(declared.Lexical));
+      Assert.That(((PerlVariable)cfor.Step!).Lexical, Is.SameAs(declared.Lexical));
+      var inBody = (PerlVariable)((PerlExpressionStatement)cfor.Body.Statements[0]).Expression;
+      Assert.That(inBody.Lexical, Is.SameAs(declared.Lexical));
+      Assert.That(open.Init, Is.Null);
+      Assert.That(open.Condition, Is.Null);
+      Assert.That(open.Step, Is.Null);
+      Assert.That(open.Body.Statements, Is.Empty);
+    });
+  }
+
+  /// <summary>Scenario: a list with no loop spec is the implicit-topic foreach, the empty list and all.</summary>
+  [Test]
+  public void TheImplicitTopicForeach_RunsOnTheList() {
+    var document = new PerlGrammarParser("for (1..10) { }\nfor () { }").ParseFile();
+    var range = (PerlForeach)document.Statements[0];
+    var empty = (PerlForeach)document.Statements[1];
+    Assert.Multiple(() => {
+      Assert.That(range.Variables, Is.Empty);
+      Assert.That(range.Declarator, Is.Null);
+      Assert.That(range.List, Is.InstanceOf<PerlBinary>());
+      Assert.That(((PerlList)empty.List).Parenthesized, Is.True);
+      Assert.That(((PerlList)empty.List).Items, Is.Empty);
+    });
+  }
+
+  /// <summary>Scenario: the loop variable list piles its separators, and an empty list runs the loop zero times.</summary>
+  [Test]
+  public void TheLoopList_PilesItsSeparators() {
+    var document = new PerlGrammarParser("for my (, $a ,, $b ,) (@x) { }\nfor my $x () { }").ParseFile();
+    var piled = (PerlForeach)document.Statements[0];
+    var zero = (PerlForeach)document.Statements[1];
+    Assert.Multiple(() => {
+      Assert.That(piled.Variables, Has.Count.EqualTo(2));
+      Assert.That(zero.Variables, Has.Count.EqualTo(1));
+      Assert.That(zero.List, Is.InstanceOf<PerlList>());
+      Assert.That(((PerlList)zero.List).Items, Is.Empty);
+    });
+  }
+
+  /// <summary>Error paths: refaliasing, a non-scalar loop variable and a header without its paren all refuse.</summary>
+  [Test]
+  public void TheLoop_RefusesWhatTheHandRefuses() {
+    Assert.Multiple(() => {
+      Assert.That(Assert.Throws<PerlUnsupportedException>(() => new PerlGrammarParser("for \\(my ($x, $y)) (%h) { }").ParseFile())!.Message,
+        Does.Contain("foreach with a reference alias (refaliasing)"));
+      Assert.That(Assert.Throws<PerlSyntaxException>(() => new PerlGrammarParser("for my $1 (@x) { }").ParseFile())!.Message,
+        Does.Contain("a scalar loop variable"));
+      Assert.That(Assert.Throws<SyntaxErrorException>(() => new PerlGrammarParser("for foo;").ParseFile())!.Error.Message,
+        Does.Contain("expected '('"));
+    });
+  }
+
 }

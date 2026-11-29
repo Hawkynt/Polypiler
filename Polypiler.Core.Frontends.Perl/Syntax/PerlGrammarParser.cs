@@ -393,6 +393,7 @@ internal sealed partial class PerlGrammarParser {
     "MapSep" => this.RaiseSyntaxErrorOnNextToken("expected ',' after the first argument of map/grep"),
     "PACKAGE_NAME" => this.RaiseSyntaxErrorOnNextToken("package name expected"),
     "USE_MODULE" => this.RaiseSyntaxErrorOnNextToken("expected a module name or version"),
+    "FOR_PAREN" => this.RaiseSyntaxErrorOnNextToken("expected '('"),
     _ => this.RaiseSyntaxErrorOnNextToken($"expected ({expected})")
   };
 
@@ -1100,6 +1101,53 @@ internal sealed partial class PerlGrammarParser {
   private PerlToken? ReadWhileHead()
     => this.Peek() is { Kind: PerlTokenKind.Word, AutoQuoted: false } word && (word.Text == "while" || word.Text == "until") ? this.TokenAt(this.Mark++) : null;
 
+  /// <summary>The word <c>for</c> or <c>foreach</c> where a statement begins.</summary>
+  private PerlToken? ReadForHead()
+    => this.Peek() is { Kind: PerlTokenKind.Word, AutoQuoted: false } word && (word.Text == "for" || word.Text == "foreach") ? this.TokenAt(this.Mark++) : null;
+
+  /// <summary>The paren of a loop header, forced at the point the hand expects it.</summary>
+  private PerlToken? ReadForParenTerm() => this.Peek().Is("(") ? this.TokenAt(this.Mark++) : null;
+
+  /// <summary>
+  /// The declarator of a loop variable — <c>my</c>, <c>our</c>, <c>state</c>, the <c>CORE::</c> spellings
+  /// included. Unlike the declaration keyword it never takes <c>local</c>, and <c>state</c> needs no
+  /// feature here, for the hand's loop set is exactly these words; it states the declarator name as the
+  /// declaration keyword's effect does, so the items declare under it.
+  /// </summary>
+  private PerlToken? ReadForDeclWord() {
+    var token = this.Peek();
+    if (token.Kind != PerlTokenKind.Word || token.AutoQuoted)
+      return null;
+
+    var core = token.Text.StartsWith("CORE::", StringComparison.Ordinal);
+    var name = core ? token.Text[6..] : token.Text;
+    if (name.Contains("::", StringComparison.Ordinal) || name is not ("my" or "our" or "state"))
+      return null;
+
+    var saved = this._declName;
+    var result = this.TokenAt(this.Mark++);
+    this._declName = name;
+    this.Record(() => this._declName = saved);
+    return result;
+  }
+
+  /// <summary>The plain scalar loop variable written without a declarator.</summary>
+  private PerlToken? ReadForPlainVarTerm() => this.VariablePeek('$') ? this.TokenAt(this.Mark++) : null;
+
+  /// <summary>
+  /// The token at a loop variable's place: the hand takes one token, whatever it is, and judges it
+  /// after — only the separators and the closing paren it breaks its list on are not its business.
+  /// </summary>
+  private PerlToken? ReadForLoopVarTerm() {
+    var token = this.Peek();
+    if (token.Kind == PerlTokenKind.End || token.Is(")") || token.Is(","))
+      return null;
+    return this.TokenAt(this.Mark++);
+  }
+
+  /// <summary>The backslash of a loop that would alias through a reference.</summary>
+  private PerlToken? ReadRefaliasTerm() => this.Peek().Is("\\") ? this.TokenAt(this.Mark++) : null;
+
   /// <summary>
   /// The version after a module name — a version only while no comma follows it, for a number that
   /// starts a comma list is the first import and not a version.
@@ -1571,6 +1619,47 @@ internal sealed partial class PerlGrammarParser {
   /// <summary>The loop statement: the condition may be absent, and the continue block belongs to the loop, not to its body.</summary>
   private PerlStatement WhileStatement(PerlToken head, PerlExpr? condition, PerlBlock body, PerlBlock? continueBlock) {
     var statement = new PerlWhile(condition, body, continueBlock, head.Text == "until");
+    this.ExitScope();
+    return statement;
+  }
+
+  /// <summary>The declarator a loop head's word names, the <c>CORE::</c> spelling stripped as the hand strips it.</summary>
+  private PerlDeclarator DeclaratorOf(string text)
+    => text.Replace("CORE::", "", StringComparison.Ordinal) switch {
+      "my" => PerlDeclarator.My,
+      "our" => PerlDeclarator.Our,
+      _ => PerlDeclarator.State,
+    };
+
+  /// <summary>The hand's <c>ParseFor</c> refusal of a loop that would bind its list through a reference.</summary>
+  private LoopVarSpec RefuseRefalias(PerlToken backslash)
+    => throw new PerlUnsupportedException("foreach with a reference alias (refaliasing)", backslash.Line);
+
+  /// <summary>Declares a loop variable, with the hand <c>ParseLoopVariable</c>'s one refusal.</summary>
+  private PerlVariable DeclareLoopVariable(PerlToken token) {
+    var kind = this.DeclKind;
+    if (token.Kind != PerlTokenKind.Variable || token.Sigil != '$' || !IsLexicalName(token.Text))
+      throw this.UnexpectedAt(token, "a scalar loop variable");
+    return new('$', token.Text, this.Declare('$', token.Text, kind)) { Line = token.Line };
+  }
+
+  /// <summary>The C-style loop: init, condition and step, each separator introducing what ran before it.</summary>
+  private PerlStatement CForStatement(PerlExpr? init, PerlExpr? condition, PerlExpr? step, PerlBlock body) {
+    var statement = new PerlCFor(init, condition, step, body);
+    this.ExitScope();
+    return statement;
+  }
+
+  /// <summary>The foreach loop over an expression list, bound to the loop spec read before the header parens.</summary>
+  private PerlStatement ForeachStatement(PerlToken head, LoopVarSpec spec, PerlExpr? list, PerlBlock body, PerlBlock? continueBlock) {
+    var statement = new PerlForeach(spec.Variables, spec.Declarator, list ?? new PerlList([]) { Parenthesized = true, Line = head.Line }, body, continueBlock);
+    this.ExitScope();
+    return statement;
+  }
+
+  /// <summary>The foreach loop over an expression with the implicit topic — a loop with no spec at all and no semicolons.</summary>
+  private PerlStatement ImplicitForeach(PerlToken head, PerlExpr? init, PerlBlock body, PerlBlock? continueBlock) {
+    var statement = new PerlForeach([], null, init ?? new PerlList([]) { Parenthesized = true, Line = head.Line }, body, continueBlock);
     this.ExitScope();
     return statement;
   }
@@ -2113,3 +2202,6 @@ internal sealed record HeadInfo(int Line, string Package, bool Integer);
 
 /// <summary>One clause of an if statement: its condition and the block it guards.</summary>
 internal sealed record IfClause(PerlExpr Condition, PerlBlock Body);
+
+/// <summary>The loop variables of a for head and the declarator they wear, read before the header parens.</summary>
+internal sealed record LoopVarSpec(PerlDeclarator? Declarator, List<PerlVariable> Variables);
