@@ -24,12 +24,12 @@ internal sealed class PerlGrammarParserTests {
     }));
   }
 
-  /// <summary>Scenario: a bareword alone parses to its call.</summary>
+  /// <summary>Scenario: a bareword alone is the string its name says, as the hand <c>ParseBareword</c> reads it.</summary>
   [Test]
   public void AWordStatement_Parses() {
     var document = new PerlGrammarParser("say;").ParseFile();
     Assert.That(document.Statements, Is.EqualTo(new PerlStatement[] {
-      new PerlExpressionStatement(new PerlCall("say", []) { Line = 1 }) { Line = 1 },
+      new PerlExpressionStatement(new PerlString("say") { Line = 1, Bareword = true }) { Line = 1 },
     }));
   }
 
@@ -355,11 +355,19 @@ internal sealed class PerlGrammarParserTests {
     Assert.That(error.Message, Does.Contain("Can't use global $Foo::x"));
   }
 
-  /// <summary>Error path: <c>state</c> without its feature is no declaration.</summary>
+  /// <summary>
+  /// Scenario: <c>state</c> without its feature declares nothing; the word is a word of its own, and
+  /// the variable after it its indirect object — which is how perl reads a keyword it has not been
+  /// given, and what the hand's <c>ParseBareword</c> answers.
+  /// </summary>
   [Test]
-  public void AStateDecl_NeedsItsFeature() {
-    var error = Assert.Throws<SyntaxErrorException>(() => new PerlGrammarParser("state $x;").ParseFile())!;
-    Assert.That(error.Error.Message, Does.Contain("operator"));
+  public void AStateWord_WithoutItsFeature_IsAnIndirectCall() {
+    var call = (PerlMethodCall)((PerlExpressionStatement)new PerlGrammarParser("state $x;").ParseFile().Statements[0]).Expression;
+    Assert.Multiple(() => {
+      Assert.That(call.Name, Is.EqualTo("state"));
+      Assert.That(call.Invocant, Is.EqualTo(new PerlVariable('$', "x", null) { Line = 1 }));
+      Assert.That(call.Arguments, Has.Count.EqualTo(0));
+    });
   }
 
   /// <summary>Scenario: the context literals say the package, the parsed file and the line.</summary>
@@ -529,6 +537,185 @@ internal sealed class PerlGrammarParserTests {
   public void ACommaAfterTheSortSub_Refuses() {
     var error = Assert.Throws<PerlSyntaxException>(() => new PerlGrammarParser("sort foo, @x;").ParseFile())!;
     Assert.That(error.Message, Does.Contain("No comma allowed after subroutine name"));
+  }
+
+  /// <summary>Scenario: a word of its own before the parentheses calls it; the call is no builtin.</summary>
+  [Test]
+  public void TheBarewordCalls_Parse() {
+    var document = new PerlGrammarParser("foo(1, 2);\nFoo::Bar();").ParseFile();
+    Assert.Multiple(() => {
+      var call = (PerlCall)((PerlExpressionStatement)document.Statements[0]).Expression;
+      Assert.That(call.Builtin, Is.False);
+      Assert.That(call.Parenthesized, Is.True);
+      Assert.That(call.Arguments, Is.EqualTo(new PerlExpr[] {
+        new PerlNumber(PerlNumeric.Of(1L)) { Line = 1 },
+        new PerlNumber(PerlNumeric.Of(2L)) { Line = 1 },
+      }));
+      Assert.That(((PerlCall)((PerlExpressionStatement)document.Statements[1]).Expression).Name, Is.EqualTo("Foo::Bar"));
+    });
+  }
+
+  /// <summary>Scenario: a class name before the arrow is its string, and the chain calls the method on it.</summary>
+  [Test]
+  public void AClassNameBeforeTheArrow_IsItsString() {
+    var document = new PerlGrammarParser("Foo::Bar->new(1);").ParseFile();
+    var call = (PerlMethodCall)((PerlExpressionStatement)document.Statements[0]).Expression;
+    Assert.Multiple(() => {
+      Assert.That(call.Invocant, Is.EqualTo(new PerlString("Foo::Bar") { Line = 1, Bareword = true }));
+      Assert.That(call.Name, Is.EqualTo("new"));
+      Assert.That(call.Arguments, Has.Count.EqualTo(1));
+    });
+  }
+
+  /// <summary>Scenario: the fat arrow autoquotes the word before it, and a qualified word is a string key too.</summary>
+  [Test]
+  public void TheAutoquotedKeys_AreStrings() {
+    var document = new PerlGrammarParser("my %h = (foo => 1, Foo::Bar => 2);").ParseFile();
+    var assign = (PerlAssign)((PerlExpressionStatement)document.Statements[0]).Expression;
+    Assert.That(((PerlList)assign.Value).Items, Is.EqualTo(new PerlExpr[] {
+      new PerlString("foo") { Line = 1, Bareword = true },
+      new PerlNumber(PerlNumeric.Of(1L)) { Line = 1 },
+      new PerlString("Foo::Bar") { Line = 1, Bareword = true },
+      new PerlNumber(PerlNumeric.Of(2L)) { Line = 1 },
+    }));
+  }
+
+  /// <summary>Scenario: an ambiguous operator after a plain word leaves the word a string.</summary>
+  [Test]
+  public void AnOperatorAfterABareword_KeepsItAString() {
+    var document = new PerlGrammarParser("$x = foo + 1;").ParseFile();
+    var sum = (PerlBinary)((PerlAssign)((PerlExpressionStatement)document.Statements[0]).Expression).Value;
+    Assert.Multiple(() => {
+      Assert.That(sum.Operator, Is.EqualTo("+"));
+      Assert.That(sum.Left, Is.EqualTo(new PerlString("foo") { Line = 1, Bareword = true }));
+    });
+  }
+
+  /// <summary>Scenario: the indirect object forms call on the class bareword or on the variable.</summary>
+  [Test]
+  public void TheIndirectCalls_Parse() {
+    var document = new PerlGrammarParser("new Foo(1);\nnew Bar 1, 2;\nmunge $x;\nmunge $y 3;").ParseFile();
+    Assert.Multiple(() => {
+      var parenthesized = (PerlMethodCall)((PerlExpressionStatement)document.Statements[0]).Expression;
+      Assert.That(parenthesized.Invocant, Is.EqualTo(new PerlString("Foo") { Line = 1, Bareword = true }));
+      Assert.That(parenthesized.Name, Is.EqualTo("new"));
+      Assert.That(parenthesized.Parenthesized, Is.True);
+      Assert.That(parenthesized.Arguments, Has.Count.EqualTo(1));
+      var command = (PerlMethodCall)((PerlExpressionStatement)document.Statements[1]).Expression;
+      Assert.That(command.Invocant, Is.EqualTo(new PerlString("Bar") { Line = 2, Bareword = true }));
+      Assert.That(command.Arguments, Has.Count.EqualTo(2));
+      Assert.That(command.Parenthesized, Is.False);
+      var bare = (PerlMethodCall)((PerlExpressionStatement)document.Statements[2]).Expression;
+      Assert.That(bare.Invocant, Is.EqualTo(new PerlVariable('$', "x", null) { Line = 3 }));
+      Assert.That(bare.Arguments, Has.Count.EqualTo(0));
+      var listed = (PerlMethodCall)((PerlExpressionStatement)document.Statements[3]).Expression;
+      Assert.That(listed.Arguments, Has.Count.EqualTo(1));
+    });
+  }
+
+  /// <summary>Scenario: the phase and subroutine words are barewords where no statement starts them.</summary>
+  [Test]
+  public void APhaseWord_IsABareword() {
+    var document = new PerlGrammarParser("BEGIN;\nEND;").ParseFile();
+    Assert.Multiple(() => {
+      Assert.That(((PerlExpressionStatement)document.Statements[0]).Expression,
+        Is.EqualTo(new PerlString("BEGIN") { Line = 1, Bareword = true }));
+      Assert.That(((PerlExpressionStatement)document.Statements[1]).Expression,
+        Is.EqualTo(new PerlString("END") { Line = 2, Bareword = true }));
+    });
+  }
+
+  /// <summary>Scenario: a builtin whose feature is off is a word like any other, and its call a plain call.</summary>
+  [Test]
+  public void AWordOfAnOffFeature_IsACall() {
+    var call = (PerlCall)((PerlExpressionStatement)new PerlGrammarParser("given(1);").ParseFile().Statements[0]).Expression;
+    Assert.Multiple(() => {
+      Assert.That(call.Builtin, Is.False);
+      Assert.That(call.Arguments, Has.Count.EqualTo(1));
+    });
+  }
+
+  /// <summary>Scenario: <c>CORE::dump</c> is the builtin the bare word no longer is.</summary>
+  [Test]
+  public void ACoreDump_Parses() {
+    var call = (PerlCall)((PerlExpressionStatement)new PerlGrammarParser("CORE::dump;").ParseFile().Statements[0]).Expression;
+    Assert.Multiple(() => {
+      Assert.That(call.Name, Is.EqualTo("dump"));
+      Assert.That(call.Builtin, Is.True);
+    });
+  }
+
+  /// <summary>Error paths: the words perl refuses at an operand refuse with the hand's own words.</summary>
+  [Test]
+  public void TheRefusedWords_Throw() {
+    Assert.Multiple(() => {
+      Assert.That(Assert.Throws<PerlSyntaxException>(() => new PerlGrammarParser("dump;").ParseFile())!.Message,
+        Does.Contain("dump() must be written as CORE::dump()"));
+      Assert.That(Assert.Throws<PerlSyntaxException>(() => new PerlGrammarParser("CORE::foo(1);").ParseFile())!.Message,
+        Does.Contain("CORE::foo is not a keyword"));
+      Assert.That(Assert.Throws<PerlUnsupportedException>(() => new PerlGrammarParser("CORE::given(1);").ParseFile())!.Message,
+        Does.Contain("the switch feature (CORE::given)"));
+      Assert.That(Assert.Throws<PerlSyntaxException>(() => new PerlGrammarParser("$x = while;").ParseFile())!.Message,
+        Does.Contain("unexpected 'while'"));
+    });
+  }
+
+  /// <summary>Error path: a bareword a term follows is the ambiguity perl refuses, not a call.</summary>
+  [Test]
+  public void ABarewordBeforeATerm_Refuses() {
+    var error = Assert.Throws<PerlSyntaxException>(() => new PerlGrammarParser("$x = foo 42;").ParseFile())!;
+    Assert.That(error.Message, Does.Contain("bareword \"foo\" followed by a term"));
+  }
+
+  /// <summary>Error path: a qualified word before an ambiguous operator needs the module answer perl cannot give.</summary>
+  [Test]
+  public void AQualifiedBareword_BeforeAnAmbiguousOperator_Refuses() {
+    var error = Assert.Throws<PerlUnsupportedException>(() => new PerlGrammarParser("$x = Foo::bar + 1;").ParseFile())!;
+    Assert.That(error.Message, Does.Contain("whose parse depends on"));
+  }
+
+  /// <summary>Error path: <c>do</c>, <c>eval</c> and <c>sub</c> have their own rules coming; the list word leaves them alone.</summary>
+  [Test]
+  public void ThePendingKeywords_AreNotListBuiltins()
+    => Assert.Throws<SyntaxErrorException>(() => new PerlGrammarParser("do { 1 };").ParseFile());
+
+  /// <summary>Scenario: the rooted spelling, the word wearing its trailing colon pair, and the list an indirect object takes.</summary>
+  [Test]
+  public void TheRootedAndTrailingWords_Parse() {
+    var document = new PerlGrammarParser("::foo(1);\n$x = Foo::;\nnew Foo::(2);\nmunge $x sum;").ParseFile();
+    Assert.Multiple(() => {
+      Assert.That(((PerlCall)((PerlExpressionStatement)document.Statements[0]).Expression).Name, Is.EqualTo("main::foo"));
+      Assert.That(((PerlAssign)((PerlExpressionStatement)document.Statements[1]).Expression).Value,
+        Is.EqualTo(new PerlString("Foo") { Line = 2, Bareword = true }));
+      var trailing = (PerlMethodCall)((PerlExpressionStatement)document.Statements[2]).Expression;
+      Assert.That(trailing.Invocant, Is.EqualTo(new PerlString("Foo") { Line = 3, Bareword = true }));
+      Assert.That(trailing.Arguments, Has.Count.EqualTo(1));
+      var listed = (PerlMethodCall)((PerlExpressionStatement)document.Statements[3]).Expression;
+      Assert.That(listed.Arguments, Is.EqualTo(new PerlExpr[] { new PerlString("sum") { Line = 4, Bareword = true } }));
+    });
+  }
+
+  /// <summary>Scenario: an operator word after the invocant ends the indirect call, leaving the operator to its own tier.</summary>
+  [Test]
+  public void AnOperatorWord_EndsTheIndirectCall() {
+    var binary = (PerlBinary)((PerlExpressionStatement)new PerlGrammarParser("munge $x and 1;").ParseFile().Statements[0]).Expression;
+    Assert.Multiple(() => {
+      Assert.That(binary.Operator, Is.EqualTo("and"));
+      Assert.That(((PerlMethodCall)binary.Left).Arguments, Has.Count.EqualTo(0));
+    });
+  }
+
+  /// <summary>Error paths: the refusals the hand tail answers where no call form fits the word.</summary>
+  [Test]
+  public void TheBarewordRefusals_Throw() {
+    Assert.Multiple(() => {
+      Assert.That(Assert.Throws<PerlUnsupportedException>(() => new PerlGrammarParser("$x = Foo::bar 42;").ParseFile())!.Message,
+        Does.Contain("followed by a term: a call only if a module"));
+      Assert.That(Assert.Throws<PerlUnsupportedException>(() => new PerlGrammarParser("$x = foo { 1 };").ParseFile())!.Message,
+        Does.Contain("the bareword foo followed by '{'"));
+      Assert.That(Assert.Throws<SyntaxErrorException>(() => new PerlGrammarParser("$x = foo$bar;").ParseFile())!.Error.Message,
+        Does.Contain("operator"));
+    });
   }
 
 }

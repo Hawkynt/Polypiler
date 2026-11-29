@@ -18,9 +18,9 @@
 #   - The binary layers mirror PerlParser.Expressions.cs one level per rule (levels 8..19 of its
 #     table), the operands of a collected tail forced (`&&(…)`) because the hand parser commits to
 #     the operand once it has taken the operator.
-# Still to land on this tree: the quote-like atoms and casts (the Strings.cs conversion split to
-# serve both halves), the builtin and word-call layer (print-like shapes, known subs, barewords),
-# the `package`/`use` pragmas and the control statements.
+# Still to land on this tree: the quote-like atoms and casts (the Strings.cs conversion split to serve
+# both halves), the prototype-driven call of a known sub (the registry fills as named subs and `use`
+# arrive), the `package`/`use` pragmas and the control statements.
 # Regenerate PerlGrammarParser.g.cs with: polypiler-tooling grammar generate <this file>
 
 @class PerlGrammarParser
@@ -85,6 +85,10 @@ MODULE_WORD - ReadModuleWord PerlToken
 BUILTIN_BLOCK - ReadBlockBuiltinWord PerlToken
 SORT_WORD_HANDLE - ReadSortWordHandle PerlToken
 SORT_VAR_HANDLE - ReadSortVarHandle PerlToken
+CORE_REFUSED - ReadCoreRefusal PerlToken
+BARE_WORD - ReadBareWord PerlToken
+INDIRECT_CLASS - ReadIndirectClassWord PerlToken
+INDIRECT_VAR - ReadIndirectVarWord PerlToken
 """
 
 File[PerlDocument] (memo): s=Statements &&(END) { this.MakeDocument(s) }
@@ -93,10 +97,10 @@ File[PerlDocument] (memo): s=Statements &&(END) { this.MakeDocument(s) }
 # is not open exactly as ParseStatements does, in the hand half's check.
 Statements[List<PerlStatement>] (memo): s=Statement* { s }
 
-# A statement is a body, optionally under a label; the keyword statements join the body as their
-# rules arrive. The bareword statement keeps its seed form until the word rules make the call forms
-# (the list-operator reading) part of the grammar proper. Scope and the lexicals are effects of the
-# block rules; a discarded alternative gives them back.
+# A statement is a body, optionally under a label; the keyword statements join the body as their rules
+# arrive. A bare word is an expression like any other — its own string, or one of the call forms the
+# word rules read — as the hand has no statement rule for it either. Scope and the lexicals are effects
+# of the block rules; a discarded alternative gives them back.
 Statement[PerlStatement] (memo): ?is_label w=term(WORD) &&(':') b=[StatementBody] { this.Labeled(w, b) }
   | b=StatementBody { b }
 
@@ -104,7 +108,6 @@ StatementBody[PerlStatement] (memo): t=term(SEMI) { this.EmptyStatement(t) }
   | b=GuardedBlock cc=[ContinueBlock] { this.BareBlock(b, cc) }
   | o=term('...') &&(SOFT_SEMI) { this.Untouched(o) }
   | e=Expression m=[ModifierTail] &&(SOFT_SEMI) { this.PlainModified(e, m) }
-  | w=term(WORD) &&(SOFT_SEMI) { this.WordStatement(w) }
 
 # A block opens a scope and closes it again; the guard at a statement start tells the anonymous hash
 # from the block the way perl guesses (LooksLikeAnonHash), and the open rule carries the scope effect
@@ -276,6 +279,7 @@ Primary[PerlExpr]:
   | w=term(GOTO_WORD) ?has_operand e=B16 { new PerlJump("goto", null, e) { Line = w.Line } }
   | w=term(GOTO_WORD) { new PerlJump("goto", null, null) { Line = w.Line } }
   | w=term(RETURN_WORD) v=[CommaList] { new PerlJump("return", null, v) { Line = w.Line } }
+  | w=term(CORE_REFUSED) { this.RefuseCoreWord(w) }
   | c=PrintLikeCall { c }
   | x=term(BUILTIN_REFUSED) { this.RefuseBuiltin(x) }
   | c=UnaryBuiltinCall { c }
@@ -283,6 +287,9 @@ Primary[PerlExpr]:
   | c=BlockBuiltinCall { c }
   | c=TermBuiltinCall { c }
   | c=RequireCall { c }
+  | c=BarewordCall { c }
+  | c=IndirectClassCall { c }
+  | c=IndirectVarCall { c }
   | n=term(NUMBER) { new PerlNumber(n.Number) { Line = n.Line } }
   | v=term(VERSION) { new PerlString(VersionText(v.Text)) { Line = v.Line } }
   | r=term(READLINE) { new PerlReadLine(r.Text, false) { Line = r.Line } }
@@ -351,6 +358,23 @@ BlockHeadCommand[BlockHeadInfo] (memo): ?name_is_sort_any_all b=Block { new Bloc
 MapSep[PerlToken] (memo): m=',' { m } | m='=>' { m }
 ParenRest[List<PerlExpr>] (memo): ?before_paren_close e=Expression { this.ArgItems(e) }
 CommandRest[List<PerlExpr>] (memo): ?has_command_term e=CommaList { this.ArgItems(e) }
+
+# The words of their own — the tail of ParseWord once the keyword and builtin rules have declined the
+# token. A word with its parentheses calls a sub; a word whose next token is neither an operator after
+# a plain word nor one whose reading turns on the word (`indirect_head`) may head an indirect object,
+# over a class bareword or over the object in a scalar, in the parenthesized or the command form. The
+# operand lives inside its own rule so a word with nothing after it is still consumed, with no list.
+# What is none of these is the word's own string, or the refusal the hand reads in its place, and that
+# is the hand half's `WordValue` in the last alternative.
+BarewordCall[PerlExpr] (memo): w=term(BARE_WORD) '(' a=[Items] &&')' { this.BarewordCall(w, this.ArgItemsOf(a)) }
+IndirectClassCall[PerlExpr] (memo): c=IndirectClassParens { c } | c=IndirectClassList { c }
+IndirectClassParens[PerlExpr] (memo): w=term(BARE_WORD) ?indirect_head k=term(INDIRECT_CLASS) '(' a=[Items] &&')' { this.IndirectClassCall(w, k, this.ArgItemsOf(a), true) }
+IndirectClassList[PerlExpr] (memo): w=term(BARE_WORD) ?indirect_head k=term(INDIRECT_CLASS) a=[IndirectClassItems] { this.IndirectClassCall(w, k, a, false) }
+IndirectClassItems[List<PerlExpr>] (memo): ?can_start_term e=CommaList { this.ArgItems(e) }
+IndirectVarCall[PerlExpr] (memo): c=IndirectVarParens { c } | c=IndirectVarList { c }
+IndirectVarParens[PerlExpr] (memo): w=term(BARE_WORD) ?indirect_head v=term(INDIRECT_VAR) '(' a=[Items] &&')' { this.IndirectVarCall(w, v, this.ArgItemsOf(a), true) }
+IndirectVarList[PerlExpr] (memo): w=term(BARE_WORD) ?indirect_head v=term(INDIRECT_VAR) a=[IndirectVarItems] { this.IndirectVarCall(w, v, a, false) }
+IndirectVarItems[List<PerlExpr>] (memo): ?indirect_var_list e=CommaList { this.ArgItems(e) }
 
 # The items between `(`, `[` or `{` and their close: one expression whose commas become the items,
 # as ParseItemsUntil and ParseParenArguments flatten the list.

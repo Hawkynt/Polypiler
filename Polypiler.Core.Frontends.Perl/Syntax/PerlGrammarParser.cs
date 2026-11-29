@@ -96,6 +96,9 @@ internal sealed partial class PerlGrammarParser {
   /// <summary>The name the unary-builtin reader consumed: its <c>//</c> guard reads it before the operand.</summary>
   private string _builtinName = "";
 
+  /// <summary>The name the bare-word reader consumed: its guards read the name back before the indirect forms.</summary>
+  private string _bareName = "";
+
   /// <summary>The builtins whose argument is a block-or-list head, read by the block-shape rules.</summary>
   private static readonly HashSet<string> BlockBuiltins = new(StringComparer.Ordinal) { "sort", "map", "grep", "any", "all" };
 
@@ -106,6 +109,22 @@ internal sealed partial class PerlGrammarParser {
   private static readonly HashSet<string> RefusedBuiltins = new(StringComparer.Ordinal) {
     "given", "when", "default", "try", "catch", "finally", "defer", "class", "field", "method", "ADJUST", "isa", "__DATA__", "__END__", "format",
   };
+
+  /// <summary>The statement keywords, refused where a term belongs (<c>ParseKeywordTerm</c>'s last case).</summary>
+  private static readonly HashSet<string> KeywordStatements = new(StringComparer.Ordinal) {
+    "if", "unless", "while", "until", "for", "foreach", "else", "elsif", "package", "use", "no",
+  };
+
+  /// <summary>The keywords whose own rules have not landed yet: no word rule reads them, so they fail rather than parse wrong.</summary>
+  private static readonly HashSet<string> PendingKeywords = new(StringComparer.Ordinal) { "sub", "do", "eval" };
+
+  /// <summary>The phase and subroutine-block words: builtins whose term form is a bareword (<c>ParseBuiltin</c>'s own case).</summary>
+  private static readonly HashSet<string> BlockWords = new(StringComparer.Ordinal) {
+    "BEGIN", "END", "INIT", "CHECK", "UNITCHECK", "AUTOLOAD", "DESTROY",
+  };
+
+  /// <summary>The switch words whose <c>CORE::</c> spelling names the feature it misses.</summary>
+  private static readonly HashSet<string> SwitchWords = new(StringComparer.Ordinal) { "given", "when", "default", "break" };
 
   /// <summary>Whether the feature is on here: feature keywords only count with their feature.</summary>
   private bool Feature(string name) => this._scope.Features.Contains(name);
@@ -775,12 +794,13 @@ internal sealed partial class PerlGrammarParser {
   /// The word read as a builtin of the shape that follows it: active where it stands (its feature on,
   /// or <c>CORE::</c>), with the <c>CORE::</c> stripped as <c>ParseWord</c> strips it.
   /// </summary>
-  private bool BuiltinWord(out string name) {
+  private bool BuiltinWord(out string name, out bool core) {
     var token = this.Peek();
     name = "";
+    core = false;
     if (token.Kind != PerlTokenKind.Word || token.AutoQuoted)
       return false;
-    var core = token.Text.StartsWith("CORE::", StringComparison.Ordinal);
+    core = token.Text.StartsWith("CORE::", StringComparison.Ordinal);
     var stripped = core ? token.Text[6..] : token.Text;
     if (core && stripped.Contains("::", StringComparison.Ordinal) || !PerlBuiltins.IsBuiltin(stripped) || !this.IsActiveBuiltin(stripped, core))
       return false;
@@ -796,7 +816,7 @@ internal sealed partial class PerlGrammarParser {
 
   /// <summary>A builtin of the named-unary shape: the hand's explicit group, or a one-slot prototype.</summary>
   private PerlToken? ReadUnaryBuiltinWord() {
-    if (!this.BuiltinWord(out var name) || !(UnaryBuiltins.Contains(name) || PerlBuiltins.Shape(name) == PerlBuiltinShape.Unary))
+    if (!this.BuiltinWord(out var name, out _) || !(UnaryBuiltins.Contains(name) || PerlBuiltins.Shape(name) == PerlBuiltinShape.Unary))
       return null;
     var saved = this._builtinName;
     var result = this.ConsumeBuiltin(name);
@@ -805,20 +825,28 @@ internal sealed partial class PerlGrammarParser {
     return result;
   }
 
-  /// <summary>A builtin of the term shape: no arguments, only the optional empty parentheses.</summary>
+  /// <summary>
+  /// A builtin of the term shape: no arguments, only the optional empty parentheses. The bare
+  /// <c>dump</c> is not one of them — only its <c>CORE::</c> spelling is the builtin today.
+  /// </summary>
   private PerlToken? ReadTermBuiltinWord() {
-    if (!this.BuiltinWord(out var name) || PerlBuiltins.Shape(name) != PerlBuiltinShape.Term)
+    if (!this.BuiltinWord(out var name, out var core) || PerlBuiltins.Shape(name) != PerlBuiltinShape.Term)
       return null;
-    return this.ConsumeBuiltin(name);
+    return name == "dump" && !core ? null : this.ConsumeBuiltin(name);
   }
 
   /// <summary>
   /// A builtin of the list shape. The other shapes' rules stand before it in the grammar's order, so
   /// the refusals, the block heads and <c>require</c> need excluding here: they would otherwise read as
-  /// list operators through their special prototypes.
+  /// list operators through their special prototypes. So do the words the hand intercepts before its
+  /// shape fallback — the statement keywords, the keywords whose rules are still coming, and the phase
+  /// and subroutine-block words, whose term form is a bareword; only <c>CORE::</c> escapes the first
+  /// two, exactly as it escapes the hand's <c>ParseKeywordTerm</c>.
   /// </summary>
   private PerlToken? ReadListBuiltinWord() {
-    if (!this.BuiltinWord(out var name) || RefusedBuiltins.Contains(name) || BlockBuiltins.Contains(name) || name == "require")
+    if (!this.BuiltinWord(out var name, out var core) || RefusedBuiltins.Contains(name) || BlockBuiltins.Contains(name) || name == "require")
+      return null;
+    if (BlockWords.Contains(name) || !core && (KeywordStatements.Contains(name) || PendingKeywords.Contains(name)))
       return null;
     if (PerlBuiltins.Shape(name) is PerlBuiltinShape.Unary or PerlBuiltinShape.Term || UnaryBuiltins.Contains(name))
       return null;
@@ -830,7 +858,7 @@ internal sealed partial class PerlGrammarParser {
   }
 
   private PerlToken? ReadRequireWord() {
-    if (!this.BuiltinWord(out var name) || name != "require")
+    if (!this.BuiltinWord(out var name, out _) || name != "require")
       return null;
     return this.ConsumeBuiltin(name);
   }
@@ -840,7 +868,7 @@ internal sealed partial class PerlGrammarParser {
   /// runs perl's <c>checkcomma</c> for a sub name, which the hand runs before the block or sub-name head.
   /// </summary>
   private PerlToken? ReadBlockBuiltinWord() {
-    if (!this.BuiltinWord(out var name) || !BlockBuiltins.Contains(name))
+    if (!this.BuiltinWord(out var name, out _) || !BlockBuiltins.Contains(name))
       return null;
     var saved = this._builtinName;
     var result = this.ConsumeBuiltin(name);
@@ -888,10 +916,56 @@ internal sealed partial class PerlGrammarParser {
   }
 
   private PerlToken? ReadRefusedBuiltinWord() {
-    if (!this.BuiltinWord(out var name) || !RefusedBuiltins.Contains(name))
+    if (!this.BuiltinWord(out var name, out _) || !RefusedBuiltins.Contains(name))
       return null;
     return this.ConsumeBuiltin(name);
   }
+
+  /// <summary>
+  /// The <c>CORE::</c> spelling of what is no keyword, or of one whose feature the parser does not
+  /// have: the hand answers both before its keyword terms, so the rule that reads this stands before
+  /// every word rule that could take the token. A name still holding a <c>::</c> behind the prefix is
+  /// no keyword attempt at all.
+  /// </summary>
+  private PerlToken? ReadCoreRefusal() {
+    var token = this.Peek();
+    if (token.Kind != PerlTokenKind.Word || token.AutoQuoted || !token.Text.StartsWith("CORE::", StringComparison.Ordinal))
+      return null;
+    var name = token.Text[6..];
+    if (name.Contains("::", StringComparison.Ordinal) || PerlBuiltins.IsBuiltin(name) && !SwitchWords.Contains(name))
+      return null;
+    return this.TokenAt(this.Mark++);
+  }
+
+  /// <summary>
+  /// A word of its own: no keyword, no autoquoted string, and none of the words with a rule of their
+  /// own. The reader states the name, as an effect the discarded alternative gives back, for the
+  /// indirect forms' guards read it after the word is gone.
+  /// </summary>
+  private PerlToken? ReadBareWord() {
+    var token = this.Peek();
+    if (token.Kind != PerlTokenKind.Word || token.AutoQuoted || this.IsRefusedKeyword(token.Text))
+      return null;
+
+    var saved = this._bareName;
+    var result = this.TokenAt(this.Mark++);
+    this._bareName = token.Text;
+    this.Record(() => this._bareName = saved);
+    return result;
+  }
+
+  /// <summary>Whether the word is a keyword no word rule may read: the pending ones and the terms that refuse.</summary>
+  private bool IsRefusedKeyword(string name) => PendingKeywords.Contains(name) || KeywordStatements.Contains(name) || name == "dump";
+
+  /// <summary>The class of an indirect object: a plain word that could name a class where the hand's <c>IndirectClass</c> agrees.</summary>
+  private PerlToken? ReadIndirectClassWord() {
+    var token = this.Peek();
+    return token is { Kind: PerlTokenKind.Word, AutoQuoted: false } && this.IndirectClass(token) ? this.TokenAt(this.Mark++) : null;
+  }
+
+  /// <summary>The invocant of an indirect object held in a scalar.</summary>
+  private PerlToken? ReadIndirectVarWord()
+    => this.Peek() is { Kind: PerlTokenKind.Variable, Sigil: '$' } ? this.TokenAt(this.Mark++) : null;
 
   /// <summary>
   /// Refuses a comma after the word that follows <c>print</c>, <c>printf</c>, <c>say</c> or <c>sort</c>
@@ -1021,6 +1095,92 @@ internal sealed partial class PerlGrammarParser {
 
     return this.can_start_term();
   }
+
+  /// <summary>
+  /// Whether the word just read can head an indirect object: something follows it, which is neither an
+  /// operator read after any word nor one whose meaning turns on how the word is defined — the checks
+  /// <c>ParseBareword</c> makes before it looks for an invocant, and answers a string when they say one.
+  /// A qualified word is never the head of an indirect object.
+  /// </summary>
+  private bool indirect_head() {
+    var lexer = this.ActiveLexer;
+    var end = this.RawOf(base.Mark);
+    var at = lexer.SkipSpace(end);
+    if (at == end)
+      return false;
+    var c = lexer.At(at);
+    return !this.IsOperatorAfterBareword(c, at) && !this.IsAmbiguousAfterBareword(c, at)
+        && !this._bareName.Contains("::", StringComparison.Ordinal);
+  }
+
+  /// <summary>The operators after a word whose reading turns on whether the word is a sub — which, as long as no module is in play, it is not.</summary>
+  private bool IsAmbiguousAfterBareword(char c, int at)
+    => c is '-' or '+' or '/' or '<' or '*' or '%' or '&' || c == '.' && char.IsAsciiDigit(this.ActiveLexer.At(at + 1));
+
+  /// <summary>Whether what follows a bareword is an operator perl would read as one after a word it does not know as a sub.</summary>
+  private bool IsOperatorAfterBareword(char c, int at) {
+    var lexer = this.ActiveLexer;
+    var c1 = lexer.At(at + 1);
+    switch (c) {
+      case '\0' or ';' or ')' or ']' or '}' or ',' or ':' or '=' or '.' or '|' or '^' or '>' or '?':
+        return true;
+      case '!' when c1 is '=' or '~':
+        return true;
+      case '~' when c1 == '~':
+        return true;
+      case '<' when c1 is '=' or '<' && !"\"'~".Contains(lexer.At(at + 2)) && !PerlLexer.IsIdentifierStart(lexer.At(at + 2), false):
+        return true;
+      case '&' when c1 == '&':
+        return true;
+      case '*' when c1 == '*':
+        return true;
+      case '|' or '/' when c1 == c:
+        return true;
+    }
+
+    if (PerlLexer.IsIdentifierStart(c, false)) {
+      var end = lexer.ScanIdentifier(at);
+      return PerlWordSets.IsOperatorWord(lexer.Text.Value[at..end], this.Feature("isa"));
+    }
+
+    return false;
+  }
+
+  /// <summary>Whether the word could be the class of an indirect object, as the hand's <c>IndirectClass</c> reads it.</summary>
+  private bool IndirectClass(PerlToken token) {
+    var text = token.Text;
+    if (PerlBuiltins.IsBuiltin(text) || this.IsKnownSub(text) || StatementKeywords.Contains(text) || text is "isa")
+      return false;
+    var lexer = this.ActiveLexer;
+    var after = lexer.SkipSpace(token.End);
+    var c = lexer.At(after);
+    if (c is '(' or ';' or ')' or ',' or '}' or '\0')
+      return true;
+    return after > token.End && ("$@\"'".Contains(c) || char.IsAsciiDigit(c)
+        || PerlLexer.IsIdentifierStart(c, this._scope.Utf8) && !this.IsOperatorAfterBareword(c, after));
+  }
+
+  /// <summary>
+  /// Whether <c>word $var</c> can only be an indirect call: the variable is followed by a parenthesized
+  /// list or a term, which no call of <c>word</c> could take. The hand's <c>IndirectInvocant</c>, read
+  /// from the raw text right after the variable the word rule just consumed.
+  /// </summary>
+  private bool indirect_invocant() {
+    var lexer = this.ActiveLexer;
+    var end = this.RawOf(base.Mark);
+    var at = lexer.SkipSpace(end);
+    if (at == end)
+      return false;
+    var c = lexer.At(at);
+    if (c is '(' or '"' or '\'' or '$' or '@' || char.IsAsciiDigit(c))
+      return true;
+    if (PerlLexer.IsIdentifierStart(c, this._scope.Utf8))
+      return !PerlWordSets.IsOperatorWord(lexer.Text.Value[at..lexer.ScanIdentifier(at)], true);
+    return false;
+  }
+
+  /// <summary>Whether the indirect call on a scalar takes the command-form list: the hand needs the invocant shape and a term after it.</summary>
+  private bool indirect_var_list() => this.indirect_invocant() && this.can_start_term();
 
   // ---- actions ----
 
@@ -1226,14 +1386,80 @@ internal sealed partial class PerlGrammarParser {
   private PerlExpr GotoLabel(PerlToken gotoWord, PerlToken label)
     => new PerlJump("goto", null, new PerlString(label.Text) { Line = label.Line, Bareword = true }) { Line = gotoWord.Line };
 
-  private PerlStatement WordStatement(PerlToken word)
-    => new PerlExpressionStatement(new PerlCall(word.Text, []) { Line = word.Line }) { Line = word.Line };
-
   private PerlStatement EmptyStatement(PerlToken semi) => new PerlEmpty { Line = semi.Line };
 
-  /// <summary>An autoquoted bareword is its string, bareword-marked like the hand parser's; a bare bareword joins the grammar with the call forms.</summary>
-  private PerlExpr? WordValue(PerlToken word)
-    => word.AutoQuoted ? new PerlString(word.Text) { Line = word.Line, Bareword = true } : null;
+  /// <summary>The name as the hand spells it: a word rooted at the double colon reads from the global package.</summary>
+  private static string Rooted(string name) => name.StartsWith("::", StringComparison.Ordinal) ? "main" + name : name;
+
+  /// <summary>The <c>CORE::</c> spelling the hand refuses: of nothing, or of a keyword whose feature is off.</summary>
+  private PerlExpr RefuseCoreWord(PerlToken word) {
+    var name = word.Text[6..];
+    if (PerlBuiltins.IsBuiltin(name))
+      throw new PerlUnsupportedException($"the switch feature (CORE::{name})", word.Line);
+    throw new PerlSyntaxException($"syntax error: CORE::{name} is not a keyword", word.Line);
+  }
+
+  /// <summary>The call a word of its own makes with its parentheses — a call of a sub, not of a builtin.</summary>
+  private PerlExpr BarewordCall(PerlToken word, List<PerlExpr>? arguments)
+    => new PerlCall(Rooted(word.Text), arguments ?? []) { Line = word.Line, Parenthesized = true };
+
+  /// <summary>The indirect call on a class bareword: <c>new Foo LIST</c>, the invocant spelled without its trailing colon pair.</summary>
+  private PerlExpr IndirectClassCall(PerlToken word, PerlToken className, List<PerlExpr>? arguments, bool parenthesized) {
+    var name = className.Text.EndsWith("::", StringComparison.Ordinal) ? className.Text[..^2] : className.Text;
+    var invocant = new PerlString(name) { Line = className.Line, Bareword = true };
+    return new PerlMethodCall(invocant, Rooted(word.Text), null, arguments ?? []) { Line = word.Line, Parenthesized = parenthesized };
+  }
+
+  /// <summary>The indirect call on the object held in a scalar: <c>method $obj LIST</c>.</summary>
+  private PerlExpr IndirectVarCall(PerlToken word, PerlToken invocant, List<PerlExpr>? arguments, bool parenthesized)
+    => new PerlMethodCall(this.VarLeaf('$', invocant), Rooted(word.Text), null, arguments ?? []) { Line = word.Line, Parenthesized = parenthesized };
+
+  /// <summary>
+  /// The word where no call form fits, answering as the tail of the hand's <c>ParseBareword</c> does —
+  /// its string where the hand returns one, and the hand's own refusal where it throws. Nothing is
+  /// consumed here: whatever still has to be parsed is a call form, and those are the rules standing
+  /// before this one. A keyword whose rule has not landed yet stays unparsed rather than a bareword.
+  /// </summary>
+  private PerlExpr? WordValue(PerlToken word) {
+    if (word.AutoQuoted)
+      return new PerlString(word.Text) { Line = word.Line, Bareword = true };
+    var name = word.Text;
+    if (KeywordStatements.Contains(name))
+      throw new PerlSyntaxException($"syntax error: unexpected '{name}'", word.Line);
+    if (name == "dump")
+      throw new PerlSyntaxException("syntax error: dump() must be written as CORE::dump() as of Perl 5.30", word.Line);
+    if (PendingKeywords.Contains(name))
+      return null;
+    if (name.EndsWith("::", StringComparison.Ordinal))
+      return new PerlString(name[..^2]) { Line = word.Line, Bareword = true };
+
+    var qualified = Rooted(name);
+    if (this.Peek().Is("->"))
+      return new PerlString(qualified) { Line = word.Line, Bareword = true };
+
+    var lexer = this.ActiveLexer;
+    var at = lexer.SkipSpace(word.End);
+    var isQualified = name.Contains("::", StringComparison.Ordinal);
+    if (at == word.End || this.IsOperatorAfterBareword(lexer.At(at), at))
+      return new PerlString(qualified) { Line = word.Line, Bareword = true };
+    if (this.IsAmbiguousAfterBareword(lexer.At(at), at)) {
+      if (isQualified)
+        throw new PerlUnsupportedException($"'{name} {lexer.At(at)}', whose parse depends on whether a module or BEGIN code defines {name}", word.Line);
+      return new PerlString(qualified) { Line = word.Line, Bareword = true };
+    }
+
+    this.EnterTerm();
+    var next = this.Peek();
+    var startsTerm = this.CanStartTermOf(next);
+    this.LeaveTerm();
+    if (!startsTerm)
+      return new PerlString(qualified) { Line = word.Line, Bareword = true };
+    if (isQualified)
+      throw new PerlUnsupportedException($"'{name}' followed by a term: a call only if a module or BEGIN code defines {name}", word.Line);
+    if (next.Is("{") || next.Is("[") || next.Is("("))
+      throw new PerlUnsupportedException($"the bareword {name} followed by '{next.Text}'", word.Line);
+    throw new PerlSyntaxException($"syntax error: bareword \"{name}\" followed by a term (\"{Near(next)}\")", word.Line);
+  }
 
   /// <summary>A left fold of one tier's operators; the chain of the comparison tiers is <see cref="FoldChain"/>.</summary>
   private PerlExpr FoldLeft(PerlExpr left, List<Op>? operations) {
