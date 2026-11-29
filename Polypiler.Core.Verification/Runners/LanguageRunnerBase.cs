@@ -112,8 +112,13 @@ public abstract class LanguageRunnerBase : ILanguageRunner {
 
 }
 
-/// <summary>A build or driver execution that failed before producing call outcomes.</summary>
-public sealed class LanguageRunnerException(string message, IReadOnlyList<Diagnostic> diagnostics) : Exception(message) {
+/// <summary>
+/// A build or driver execution that failed before producing call outcomes. Its message carries the
+/// diagnostics with their causes, so that a failure on a machine nobody can log into, such as a build
+/// that failed on a CI runner, says why it failed.
+/// </summary>
+public sealed class LanguageRunnerException(string message, IReadOnlyList<Diagnostic> diagnostics)
+  : Exception(string.Concat(message, string.Concat(diagnostics.Select(diagnostic => diagnostic.Cause is { } cause ? $"\n{diagnostic}\n{cause}" : $"\n{diagnostic}")))) {
 
   /// <summary>The diagnostics reported by the build or driver runner.</summary>
   public IReadOnlyList<Diagnostic> Diagnostics { get; } = diagnostics;

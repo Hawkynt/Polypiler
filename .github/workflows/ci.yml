@@ -622,16 +622,57 @@ jobs:
       DOTNET_NOLOGO: 'true'
       TOOLING: dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release --no-build --
       ARCHIVE: https://archive.archlinux.org/repos/2026/10/25
+      PACKAGES: git icu gcc clang llvm lld python compiler-rt bubblewrap
     defaults:
       run:
         shell: bash
     steps:
+      # archive.archlinux.org is a single host without mirrors, and from the runners it stalls: runs
+      # 46071055802, 46046997817 and 46045435768 timed out connecting for core.db, runs 46083574411,
+      # 46068182810 and 46045694980 lost gcc, llvm-libs and clang at "less than 1 byte/s for 10 s".
+      # A snapshot never changes, so its sync databases and packages are cached by the snapshot and the
+      # package list: only a cache miss downloads, and then with bounded, logged retries.
+      - name: archive cache key
+        if: runner.os == 'Linux'
+        id: pacman-key
+        run: echo "key=pacman-$(printf '%s\n%s\n' "$ARCHIVE" "$PACKAGES" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - name: archive cache
+        if: runner.os == 'Linux'
+        id: pacman-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            /var/cache/pacman/pkg
+            /var/lib/pacman/sync
+          key: ${{ steps.pacman-key.outputs.key }}
       - name: archive snapshot
         if: runner.os == 'Linux'
+        env:
+          CACHED: ${{ steps.pacman-cache.outputs.cache-hit }}
         run: |
           echo "Server = $ARCHIVE/\$repo/os/\$arch" > /etc/pacman.d/mirrorlist
-          pacman -Syyuu --noconfirm
-          pacman -S --noconfirm --needed git icu gcc clang llvm lld python compiler-rt bubblewrap
+          # The cached databases are the snapshot's own: refreshing them would only reach the server.
+          refresh=-yy
+          [ "$CACHED" = true ] && refresh=
+          attempt() {
+            for try in 1 2 3 4; do
+              "$@" && return 0
+              [ "$try" = 4 ] && break
+              echo "::warning::'$*' failed (attempt $try of 4); retrying in $((try * 20)) s"
+              sleep $((try * 20))
+            done
+            return 1
+          }
+          attempt pacman -S $refresh -uu --noconfirm
+          attempt pacman -S --noconfirm --needed $PACKAGES
+      - name: archive cache save
+        if: runner.os == 'Linux' && steps.pacman-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            /var/cache/pacman/pkg
+            /var/lib/pacman/sync
+          key: ${{ steps.pacman-key.outputs.key }}
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
