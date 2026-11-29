@@ -1,3 +1,5 @@
+using Polypiler.Core.Syntax;
+
 namespace Polypiler.Core.Frontends.VBScript.Parsing;
 
 internal enum VBScriptTokenKind {
@@ -101,10 +103,16 @@ internal sealed record VBScriptToken(
   int Column,
   long LongValue = 0,
   double DoubleValue = 0.0,
-  string? StringValue = null) {
+  string? StringValue = null) : IToken<VBScriptTokenKind> {
 
   public bool IsKeyword => this.Kind >= VBScriptTokenKind.KwOption;
 
   public bool IsStatementTerminator => this.Kind is VBScriptTokenKind.NewLine or VBScriptTokenKind.Colon or VBScriptTokenKind.EndOfFile;
+
+  /// <inheritdoc />
+  public SourcePosition Start => new(this.Line, this.Column, 0);
+
+  /// <inheritdoc />
+  public SourcePosition End => new(this.Line, this.Column + this.Text.Length, 0);
 
 }

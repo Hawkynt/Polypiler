@@ -5,7 +5,7 @@ The dynamic type of the IR: a value that carries its own tag, as Visual Basic's 
 is taken out; what a language computes with its dynamic values - Visual Basic's promotion of `Integer`
 arithmetic to `Long`, its `Null` - is the frontend's code written over those three operations, so
 every backend that has them computes what the source language computes.
-Related: [repository README](../../README.md) · [optional values](optional-values.md) ·
+Related: [repository README](../../README.md) · [ADR 0300, static types first](../adr/0300-static-types-first.md) · [closed unions](unions.md) · [optional values](optional-values.md) ·
 [exceptions](exceptions.md) · [the classic Visual Basic frontend](../architecture/VISUALBASIC-FRONTEND.md) ·
 [IR and analysis](../architecture/IR.md).
 
@@ -13,10 +13,13 @@ Related: [repository README](../../README.md) · [optional values](optional-valu
 
 - **Type.** `IrType.Variant`, written `variant`, `IrTypeKind.Variant`. A variant is a local, a
   parameter, a result, a global or an element of an array (`variant[]`, #1567), whose new elements are
-  `Empty` and which `ArrayCopy` copies as values. No struct field, record field, optional value or
-  collection holds one, and there is no constant of it; the verifier refuses each.
-- **Tags.** `IrVariantTag`, numbered as the COM `VARENUM` (copied exactly, so Visual Basic's `VarType`
-  is the tag itself):
+  `Empty` and which `ArrayCopy` copies as values, and the payload of a sequence or a map holds more of
+  them. No struct field, record field or optional value holds one, and there is no constant of it; the
+  verifier refuses each.
+- **Tags.** `IrVariantTag`, numbered as the COM `VARENUM` below 256 (copied exactly from `wtypes.h`,
+  [MS-OAUT] §2.2.7, so Visual Basic's `VarType` is the tag itself), and from 256
+  (`IrVariants.FirstOwnTag`) Polypiler's own, for values of JavaScript, Python and Perl that COM has no
+  number for (#1583); no Visual Basic code observes one, and the Visual Basic backend refuses them:
 
   | Tag | Number | Payload |
   | --- | --- | --- |
@@ -29,16 +32,35 @@ Related: [repository README](../../README.md) · [optional values](optional-valu
   | `Currency` | 6 | `i64`, ten thousandths |
   | `Date` | 7 | `f64`, days since 1899-12-30 |
   | `String` | 8 | `str` |
+  | `Object` | 9 | an object reference or none, of the root object type `IrVariants.RootObjectType`: a reference of any class |
   | `Bool` | 11 | `bool` |
+  | `Decimal` | 14 | the decimal type of the IR, `IrVariants.DecimalType`: `u32[]` of the four words of .NET's `decimal.GetBits` |
   | `U8` | 17 | `u8` |
   | `I64` | 20 | `i64` |
+  | `Undefined` | 256 | none: JavaScript's `undefined`, which is no `Null` |
+  | `Sequence` | 257 | `variant[]`: a JavaScript or Perl array, a Python list |
+  | `Map` | 258 | `map<str, variant, insertion>`: a JavaScript object, a Perl hash, a Python dict |
+  | `Function` | 259 | `fn(variant[]) -> variant`: the arguments as a sequence |
+  | `BigInt` | 260 | `bigint` |
+
+  - **The root object type** (`IrVariants.RootObject`) is a class of the library named `Object`, with
+    no base and no members, that every class derives from: .NET's `System.Object`, Java's `Object`,
+    Python's `object`. A variant of the tag `Object` is made of a reference of any class or interface
+    (`IrVariants.IsPayload`); its payload is of the root type, which `IrCast` takes back to its class.
+    The module format names it as it names the exception classes of the library.
+  - **The decimal type** (`IrVariants.DecimalType`) is the value COM's `DECIMAL` holds as .NET writes
+    it: the low, middle and high words of the 96-bit unsigned coefficient, then the flags, the scale
+    (0 to 28) in bits 16 to 23 and the sign in bit 31; the value is (-1)^sign × coefficient / 10^scale.
+    No new type of the IR, so every backend that writes `u32[]` writes it; its arithmetic is the
+    language's helpers, as every operation of a variant is.
 
   `IrVariants.PayloadType(tag)` gives the payload type, `IrVariants.TagOf(type)` the tag a value of a
-  type is boxed with (never `Currency` or `Date`, whose payload types are shared), `IrVariants.Uses(module)`
+  type is boxed with (never `Currency`, `Date` or `Decimal`, whose payload types are shared; `Object`
+  for a reference of any class), `IrVariants.IsMissing(tag)` whether a tag has no payload, `IrVariants.Uses(module)`
   whether a module needs a backend that writes the type.
 - **Operations.**
   - `IrVariantOf(tag, value)` makes a value: `value` is of the tag's payload type, and absent exactly
-    for `Empty` and `Null`.
+    for `Empty`, `Null` and `Undefined`.
   - `IrVariantTagOf(value)` is the tag as an `i32`.
   - `IrVariantValue(value, tag)` is the payload of a value of that tag, and traps with
     `IrTrap.InvalidCast` on any other tag, as a .NET cast of an `object` to a value type it does not
@@ -58,12 +80,65 @@ Related: [repository README](../../README.md) · [optional values](optional-valu
 | Backend | A variant | Tag | Payload of a tag not tested |
 | --- | --- | --- | --- |
 | Visual Basic | `Variant`: `Empty`, `Null`, the payload through its conversion function (`CInt(x)`, `CLng(x)`, `CDate(x)`, `CCur(CDec(x) / 10000)`); arrays `Variant()` | `VarType(v)` | a test that raises error 13, then the conversion function (`CLngLng(CDec(v) * 10000)` of a currency) |
-| C# | `object`: `null` for `Empty`, `System.DBNull.Value` for `Null`, a currency the `decimal` of its amount, a date the nested `VariantDate` of its days, every other payload boxed as its own type; arrays `object[]` | the helper `VariantTag`, by the type of the box | the cast, through `VariantPayload`, which turns `Empty` and `Null` into the `InvalidCastException` |
+| C# | `object`: `null` for `Empty`, `System.DBNull.Value` for `Null`, a currency the `decimal` of its amount, a date the nested `VariantDate` of its days, an object reference itself, every other scalar payload boxed as its own type; a decimal, a sequence, a map, a function, a big integer, `undefined` and an object reference that is none the nested `VariantBox` of its tag and payload; arrays `object[]` | the helper `VariantTag`, by the type of the box; `VariantTagWide` in a module that uses a tag of #1583, which reads a `VariantBox`'s tag and takes any other reference for `Object` | the cast, through `VariantPayload`, which turns `Empty` and `Null` into the `InvalidCastException`; `VariantObject` for an object, `VariantBoxed` and the cast for a boxed tag |
 | JavaScript | a pair `[tag, payload]` (`[0]`, `[1]` without one); arrays of pairs | `v[0]` | `$variant(v, tag)`, which throws the `InvalidCastError` |
 | Python | a tuple `(tag, payload)` (`(0,)`, `(1,)`); lists of tuples | `v[0]` | `_ply_variant(v, tag)`, which raises the `InvalidCastError` |
 
 JavaScript and Python keep the tag because their own values cannot tell an `i16` from an `i32` or an
 `f64`, which the source language can. C# boxes a date in a class of its own rather than as a `DateTime`,
-whose `FromOADate` rounds to the millisecond. JavaScript refuses a payload of 64 bits, a currency too;
+whose `FromOADate` rounds to the millisecond, and boxes the tags of #1583 but an object in a
+`VariantBox`, so that their tag is read from the box whatever C# type the payload has - a map of
+`KeyedSlots`, a delegate type of the class. JavaScript and Python write every tag in the pair or the
+tuple, its payload as they write the payload's type. JavaScript refuses a payload of 64 bits, a currency too;
 Visual Basic writes a currency only where the profile has `LongLong` (vba7-64). Rust, Go, C++, the JVM,
 MSIL, Perl, Batch and VBScript have no form of the type yet and refuse it with their type diagnostic.
+
+## Semantics tables
+
+What a language computes with its dynamic values is data the shared framework reads
+([ADR 0300](../adr/0300-static-types-first.md) decision 4): an `IDynamicSemantics`
+(`Polypiler.Core.Analysis.Dynamic`) states, per `DynamicOperation` and pair of operand elements of the
+[lattice](../architecture/IR.md), the element of the result (`Result`), how it may fail (`Trap`: an IR
+trap or the language's error number), and the typed IR of the pairs that have one (`Expand`, or none,
+where the language's helper stays). `Classify` recognises the frontend's helper calls as operations,
+so the framework never names a helper itself. `IrModule.DynamicSemantics` names the table of a
+module by its language.
+
+The first table is classic Visual Basic's, `VisualBasicFrontend.Semantics`: the kinds are computed by
+the very rules the lowering uses, so the table and the frontend cannot disagree; `Integer` arithmetic
+promotes to `Long` and `Long` to `Double` instead of raising error 6, `Null` propagates, `Empty` is 0
+or `""`, a string that is no number raises error 13, a division by zero error 11, a `Double` beyond
+range error 6, and every two kinds are told apart (`VarType` does), so their join is a union. Typed
+expansions exist where the result has one kind: `+ - *` with a `Double` result (through `PlyCheckD`),
+`/` with a `Double` quotient (`PlyDivD`), `^` (`PlyPow`), the comparisons of numbers, `&` and `+` of two
+strings, the negation of a `Double`, a number or a `Boolean` as a condition and a number as a `Double`.
+The tests run every operator on every pair of sample values of the scalar kinds through the helpers in
+the interpreter and hold each result's kind against the table, each failure against its trap; they
+found that `"12" + date` is a `Date`, as the helpers compute it, where the lowering had said `Double`.
+
+## De-dynamicization
+
+The shared pass `DeDynamicize` (`Polypiler.Core.Optimize/Specialize`, ADR 0300 decisions 1 and 3)
+types the variants of a module that names its table. Within a function it carries the facts of every
+variant place through the tree - joined where branches meet, iterated at every loop head to a fixed
+point, at most 12 passes - and gives a local every read of which sees one exact kind that kind's type:
+`Dim s: s = CDbl(0): For i = 1 To 10: s = s + CDbl(i): Next` makes `s` an `f64` whose additions are
+typed. Exact integers carry the range the program proves (#1591): the test of a `For` loop bounds its
+counter by the limit, and `Integer + Integer` whose result's range fits an `Integer` stays one, so
+`For i = 1 To 10` over a `Variant` makes `i` an `i16`. A `Long` accumulator stays a variant, as
+`Long + Long` may promote to `Double` and its range grows with every pass. A test of a tag -
+`VarType(v) = vbDouble`, `IsNull(v)`, `IsEmpty(v)`, a switch on the tag - narrows each branch: there
+an operation of `v` is typed, a payload of it is read as tested, and a branch no value reaches is
+folded. Across the module a call whose variant arguments are all proven exact calls a clone of its
+function for that signature (#1564's budgets: four clones, twelve rounds). Places it cannot follow -
+captured by a lambda, bound inside an expression, written by a statement it does not model - stay
+variants; a budget exceeded leaves a place dynamic and never refuses a program.
+With `DeDynamicizeOptions.Unions` on, a local, a parameter of a clone or a result proven to hold one of
+two to four exact types of distinct IR types becomes their closed union (#1589, [unions](unions.md))
+instead of a variant; the command line turns it on for the backends that write unions (C#, JavaScript
+and Python).
+`DeDynamicize.Typing` gives the same findings without rewriting the module, for a frontend that writes
+them with its own lowering: classic Visual Basic does (#1591), so its typed output is byte for byte
+what its former inference wrote, and so does VBScript for a program of procedures, which it lowers
+through the same classic component (#1592).
+`translate --type-report` counts what the translation made of every place (ADR 0300 decision 7).

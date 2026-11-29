@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Polypiler.Core.Frontends.Go.Ast;
+using Polypiler.Core.Syntax;
 
 namespace Polypiler.Core.Frontends.Go.Syntax;
 
@@ -13,41 +15,201 @@ internal sealed class GoNestingException(int offset, int limit) : Exception($"ne
 
 }
 
-/// <summary>
-/// The parser of Go: a recursive descent over the grammar of The Go Programming Language
-/// Specification, converted from <c>go/parser</c> of the Go distribution (BSD-3-Clause, see
-/// <c>THIRD-PARTY-NOTICE.Go.txt</c>), with its look-ahead decisions - composite literals in control
-/// clauses, type parameters against array lengths, type switch guards - and its error messages. It
-/// builds <see cref="GoNode"/>s with the node types and field names of <c>go/ast</c>. The first error
-/// ends the parse with a <see cref="GoSyntaxException"/>: <c>go/parser</c> recovers and goes on, but its
-/// verdict is decided by the first error all the same. Declarations are not resolved here; that is the
-/// type checker's.
-/// </summary>
-internal sealed class GoParser {
-
-  /// <summary>The deepest nesting of expressions, types and statements the parser follows.</summary>
-  public const int MaxNesting = 1000;
-
-  private const int Basic = 0;
-  private const int LabelOk = 1;
-  private const int RangeOk = 2;
-
-  private static readonly HashSet<GoTokenKind> _stmtStart = [
-    GoTokenKind.Break, GoTokenKind.Const, GoTokenKind.Continue, GoTokenKind.Defer, GoTokenKind.Fallthrough, GoTokenKind.For, GoTokenKind.Go,
-    GoTokenKind.Goto, GoTokenKind.If, GoTokenKind.Return, GoTokenKind.Select, GoTokenKind.Switch, GoTokenKind.Type, GoTokenKind.Var
-  ];
+/// <summary>A token of the Go scanner as the generated parser reads it, with the offset just after it.</summary>
+internal sealed class GoParserToken : IToken<GoTokenKind> {
 
   private readonly GoSource _source;
-  private readonly GoScanner _scanner;
-  private GoToken _token;
+
+  /// <summary>Wraps a scanned token.</summary>
+  public GoParserToken(GoToken token, int endOffset, GoSource source) {
+    this.Kind = token.Kind;
+    this.Offset = token.Offset;
+    this.Literal = token.Literal;
+    this.EndOffset = endOffset;
+    this._source = source;
+  }
+
+  /// <inheritdoc />
+  public GoTokenKind Kind { get; }
+
+  /// <summary>The byte offset the token starts at.</summary>
+  public int Offset { get; }
+
+  /// <summary>The byte offset just after the token, as the scanner's <c>End</c> gives it.</summary>
+  public int EndOffset { get; }
+
+  /// <summary>The literal: the text of an identifier or basic literal, <c>"\n"</c> or <c>";"</c> of a semicolon, empty for any other.</summary>
+  public string Literal { get; }
+
+  /// <inheritdoc />
+  public string Text => this.Literal.Length > 0 ? this.Literal : this.Kind.Spelling();
+
+  /// <inheritdoc />
+  public SourcePosition Start => this.At(this.Offset);
+
+  /// <inheritdoc />
+  public SourcePosition End => this.At(this.EndOffset);
+
+  private SourcePosition At(int offset) {
+    var (line, column) = this._source.Position(offset);
+    return new(line, column, offset);
+  }
+
+}
+
+/// <summary>The scanner of Go as the token source of the generated parser: comments are skipped, semicolons inserted.</summary>
+internal sealed class GoTokenSource(GoSource source) : ITokenSource<GoParserToken> {
+
+  /// <summary>The scanner, which also knows the build constraint before the package clause.</summary>
+  public GoScanner Scanner { get; } = new(source);
+
+  /// <inheritdoc />
+  public GoParserToken Next() {
+    var token = this.Scanner.Scan();
+    return new(token, this.Scanner.End, source);
+  }
+
+}
+
+/// <summary>A parameter or a type parameter as the list reads it: a name, a type, or both.</summary>
+internal sealed record Param(GoNode? Name, GoNode? Type);
+
+/// <summary>How what follows the name of a parameter completes it.</summary>
+internal enum ParamPartKind {
+
+  /// <summary>A type: the parameter is the name and the type.</summary>
+  Typed,
+
+  /// <summary>Brackets after the name: an array type of the parameter, or the name instantiated.</summary>
+  Bracket,
+
+  /// <summary>A period: the name is a package, the parameter an unnamed qualified type.</summary>
+  Qualified,
+
+  /// <summary>A union: the name is the first term of an unnamed constraint.</summary>
+  Union
+
+}
+
+/// <summary>What follows the name of a parameter.</summary>
+internal sealed record ParamPart(ParamPartKind Kind, GoNode? Type, BracketParts? Bracket = null, List<GoNode>? Tail = null, List<GoNode>? TypeArguments = null);
+
+/// <summary>The expressions between brackets after a name, and where a trailing comma stood (-1 for none).</summary>
+internal sealed record BracketList(List<GoNode> Arguments, int TrailingComma);
+
+/// <summary>Brackets after a name, read: the arguments, and the element type that follows a single one.</summary>
+internal sealed record BracketParts(GoParserToken Bracket, List<GoNode> Arguments, GoNode? Element);
+
+/// <summary>The length and element type of an array or slice type.</summary>
+internal sealed record ArrayParts(GoNode? Length, GoNode Element);
+
+/// <summary>The names and type of a field.</summary>
+internal sealed record FieldParts(List<GoNode> Names, GoNode Type);
+
+/// <summary>The type and values of a constant specification.</summary>
+internal sealed record TypeAndValues(GoNode? Type, List<GoNode>? Values);
+
+/// <summary>What a type specification declares: its type parameters, whether it is an alias, its type.</summary>
+internal sealed record TypeSpecParts(List<GoNode>? Parameters, bool Alias, GoNode Type) {
+
+  /// <summary>The field list of the type parameters, made with the bracket that opens it.</summary>
+  public GoNode? TypeParameters { get; init; }
+
+}
+
+/// <summary>The expression after <c>type T[</c> and what go/parser decides of it.</summary>
+internal sealed record TypeHeadInfo(GoNode Expression, GoNode? Name, GoNode? Type, bool Generic);
+
+/// <summary>An operator and its operand, or an assignment's operator and right-hand side.</summary>
+internal sealed record Operation(GoParserToken? Op, GoNode? Y, List<GoNode>? Ys = null) {
+
+  /// <summary>Whether it is the <c>range</c> clause of a <c>for</c>.</summary>
+  public bool Range { get; init; }
+
+}
+
+/// <summary>A labeled statement's statement.</summary>
+internal sealed record Labeled(GoNode Statement);
+
+/// <summary>The index of an index or slice expression and what follows it.</summary>
+internal sealed record IndexParts(GoNode? Index, object? Tail);
+
+/// <summary>The colon of a slice expression, its high bound and its second colon.</summary>
+internal sealed record SliceParts(GoParserToken Colon, GoNode? High, SliceColon? Second);
+
+/// <summary>The second colon of a slice expression and its maximum.</summary>
+internal sealed record SliceColon(GoParserToken Colon, GoNode? Max);
+
+/// <summary>The arguments of a call, the last one spread where <c>...</c> follows it.</summary>
+internal sealed record ArgumentList(List<GoNode> Plain, GoNode? Spread);
+
+/// <summary>The initialization and condition of an <c>if</c>.</summary>
+internal sealed record IfParts(GoNode? Init, GoNode Cond);
+
+/// <summary>The semicolon of an <c>if</c> header and the condition after it.</summary>
+internal sealed record IfCondition(GoParserToken Semicolon, GoNode? Cond);
+
+/// <summary>The clauses of a <c>switch</c> header: the initialization and the tag or guard, and whether it is a type switch.</summary>
+internal sealed record SwitchParts(GoNode? Init, GoNode? Statement) {
+
+  /// <summary>Whether the statement is a type switch guard.</summary>
+  public bool TypeSwitch { get; init; }
+
+  /// <summary>The parts of a header: one statement, or two around a semicolon.</summary>
+  public static SwitchParts Of(GoNode? first, object? afterSemicolon) => afterSemicolon is null ? new(null, first) : new(first, afterSemicolon as GoNode);
+
+}
+
+/// <summary>The clauses of a <c>for</c> header.</summary>
+internal sealed record ForParts(GoNode? Init, GoNode? Cond, GoNode? Post, bool IsRange) {
+
+  /// <summary>The parts of a header that starts with a statement: a range clause or a condition alone, or the first of three clauses.</summary>
+  public static ForParts Of(GoNode statement, ForClauseParts? clause)
+    => clause is null ? new(null, statement, null, statement.Flag("range")) : new(statement, clause.Cond, clause.Post, false);
+
+}
+
+/// <summary>The condition and post statement of a three-clause <c>for</c>.</summary>
+internal sealed record ForClauseParts(GoNode? Cond, GoNode? Post);
+
+/// <summary>
+/// The parser of Go, generated from <c>go.pgram</c> - the productions of The Go Programming Language
+/// Specification with the look-ahead decisions and messages of <c>go/parser</c> (BSD-3-Clause, see
+/// <c>THIRD-PARTY-NOTICE.Go.txt</c>) - into <c>GoParser.g.cs</c>. This is the hand-written half: the
+/// scanner as the token source, the hooks that carry go/parser's state (<c>exprLev</c>, <c>inRhs</c>,
+/// the parameter list being read, the nesting it counts), the messages of its <c>expect</c>, and the
+/// helpers the actions build <see cref="GoNode"/>s with, in the node types and field names of
+/// <c>go/ast</c>. The first error ends the parse with a <see cref="GoSyntaxException"/>; go/parser
+/// recovers and goes on, but its verdict is decided by the first error all the same.
+/// </summary>
+internal sealed partial class GoParser {
+
+  /// <summary>The deepest nesting of expressions, types and statements the parser follows.</summary>
+  public new const int MaxNesting = 1000;
+
+  private readonly GoSource _source;
+  private readonly GoTokenSource _tokenSource;
+  private readonly Stack<bool> _savedRhs = new();
+  private readonly Stack<int> _savedLev = new();
+  private readonly Stack<(GoTokenKind Closing, bool TypeSets, bool DotsOk)> _savedLists = new();
+  private readonly Stack<GoNode> _primaries = new();
+  private readonly Stack<TypeHeadInfo> _heads = new();
+  private readonly Stack<(GoNode First, int Bracket)> _firsts = new();
   private int _exprLev;
   private bool _inRhs;
   private int _nesting;
+  private GoTokenKind _closing = GoTokenKind.RParen;
+  private bool _typeSets;
+  private bool _dotsOk;
+  private List<GoNode> _lastList = [];
+  private GoNode? _lastSimple;
+  private BracketList? _lastBracket;
 
-  private GoParser(GoSource source) {
+  private GoParser(GoSource source, GoTokenSource tokens) : base(tokens) {
     this._source = source;
-    this._scanner = new GoScanner(source);
-    this.Next();
+    this._tokenSource = tokens;
+    // The nesting go/parser counts is counted by the nest hook; the runtime's count of rules is no limit of Go's.
+    base.MaxNesting = int.MaxValue;
   }
 
   /// <summary>Parses a source file into its <c>File</c> node.</summary>
@@ -55,1464 +217,344 @@ internal sealed class GoParser {
   /// <returns>The tree.</returns>
   /// <exception cref="GoSyntaxException">The source is no Go file.</exception>
   /// <exception cref="GoNestingException">The source nests deeper than <see cref="MaxNesting"/>.</exception>
-  public static GoNode ParseFile(GoSource source) => new GoParser(source).File();
+  public static GoNode ParseFile(GoSource source) => new GoParser(source, new GoTokenSource(source)).ParseFile();
 
-  private GoTokenKind Tok => this._token.Kind;
+  // ---------------------------------------------------------------------------------------------
+  // Tokens
 
-  private int Pos => this._token.Offset;
+  private int Pos => this.Peek().Offset;
 
-  private string Lit => this._token.Literal;
+  private GoParserToken? Take(bool matches) {
+    if (!matches) {
+      this.Fail();
+      return null;
+    }
 
-  private void Next() => this._token = this._scanner.Scan();
+    return this.TokenAt(this.Mark++);
+  }
+
+  private GoParserToken? BasicLiteral() => this.Take(this.Peek().Kind is GoTokenKind.Int or GoTokenKind.Float or GoTokenKind.Imag or GoTokenKind.Char or GoTokenKind.String);
+
+  private GoParserToken? Precedence1() => this.Take(this.Peek().Kind.Precedence() == 1);
+
+  private GoParserToken? Precedence2() => this.Take(this.Peek().Kind.Precedence() == 2);
+
+  private GoParserToken? Precedence3() => this.Take(this.Peek().Kind.Precedence() == 3);
+
+  private GoParserToken? Precedence4() => this.Take(this.Peek().Kind.Precedence() == 4);
+
+  private GoParserToken? Precedence5() => this.Take(this.Peek().Kind.Precedence() == 5);
+
+  private GoParserToken? UnaryOperator()
+    => this.Take(this.Peek().Kind is GoTokenKind.Add or GoTokenKind.Sub or GoTokenKind.Not or GoTokenKind.Xor or GoTokenKind.And or GoTokenKind.Tilde);
+
+  private GoParserToken? AssignOperator() => this.Take(this.Peek().Kind is GoTokenKind.Define or GoTokenKind.Assign or GoTokenKind.AddAssign or GoTokenKind.SubAssign
+    or GoTokenKind.MulAssign or GoTokenKind.QuoAssign or GoTokenKind.RemAssign or GoTokenKind.AndAssign or GoTokenKind.OrAssign or GoTokenKind.XorAssign
+    or GoTokenKind.ShlAssign or GoTokenKind.ShrAssign or GoTokenKind.AndNotAssign);
+
+  // ---------------------------------------------------------------------------------------------
+  // Errors: go/parser's messages
+
+  /// <summary>An error at an offset, once the token after the last one read is scanned: go/parser has always scanned it, and an error of the scanner there comes first.</summary>
+  private GoSyntaxException Error(int offset, string message) {
+    this.Peek();
+    return new(offset, message);
+  }
+
+  /// <summary>go/parser's <c>errorExpected</c>: what was found is named where the error is at the current token.</summary>
+  private GoSyntaxException Expected(int offset, string what) {
+    var token = this.Peek();
+    var message = "expected " + what;
+    if (offset == token.Offset) {
+      if (token.Kind == GoTokenKind.Semicolon && token.Literal == "\n")
+        message += ", found newline";
+      else if (token.Kind.IsLiteral())
+        message += ", found " + token.Literal;
+      else
+        message += $", found '{token.Kind.Spelling()}'";
+    }
+
+    return new(offset, message);
+  }
+
+  private bool AtNewline => this.Peek() is { Kind: GoTokenKind.Semicolon, Literal: "\n" };
+
+  /// <summary>go/parser's <c>atComma</c> where neither a comma nor the closing token follows.</summary>
+  private GoSyntaxException MissingComma(string context) => this.Error(this.Pos, "missing ','" + (this.AtNewline ? " before newline" : "") + " in " + context);
+
+  /// <summary>
+  /// go/parser's <c>expectClosing</c> where the closing token does not follow. Its message for a newline
+  /// there (<c>missing ',' before newline</c>) is <see cref="MissingComma"/>'s: in the grammar a comma
+  /// or the closing token must follow each element, and after a comma the scanner inserts no semicolon.
+  /// </summary>
+  private GoSyntaxException MissingClosing(string closing) => this.Expected(this.Pos, closing);
+
+  /// <summary>A token go/parser expects: <c>expected 'x', found …</c>.</summary>
+  protected override Exception ForcedTokenMissing(string expected) => this.Expected(this.Pos, $"'{expected}'");
+
+  /// <summary>A construct go/parser expects, by the rule of the grammar that reads it.</summary>
+  protected override Exception ForcedResultMissing(string expected) => expected switch {
+    "Ident" or "IdentifierList" or "QualifiedIdent" => this.Expected(this.Pos, "'IDENT'"),
+    "semi" => this.Expected(this.Pos, "';'"),
+    "TopLevelDecl" => this.Expected(this.Pos, "declaration"),
+    "Statement" => this.Expected(this.Pos, "statement"),
+    "Type" or "AssertedType" => this.Expected(this.Pos, "type"),
+    "EmbeddedTerm" => this.Expected(this.Pos, "~ term or type"),
+    "Parameters" => this.Expected(this.Pos, "'('"),
+    "ParameterDecl" => this.Expected(this.Pos, "')'"),
+    "Block" => this.Expected(this.Pos, "'{'"),
+    "Selector" => this.Expected(this.Pos, "selector or type assertion"),
+    "ImportPath" => this.Error(this.Pos, this.Peek().Kind.IsLiteral() ? "import path must be a string" : "missing import path"),
+    "ParameterListEnd" => this.MissingComma("parameter list"),
+    "TypeListEnd" => this.MissingComma("type argument list"),
+    "ArgumentEnd" => this.MissingComma("argument list"),
+    "ElementListEnd" => this.MissingComma("composite literal"),
+    "CloseTypeArgs" => this.MissingClosing("']'"),
+    "CloseArguments" => this.MissingClosing("')'"),
+    "CloseLiteral" => this.MissingClosing("'}'"),
+    // Every other forced construct is an expression where go/parser expects an operand.
+    _ => this.Expected(this.Pos, "operand")
+  };
+
+  // ---------------------------------------------------------------------------------------------
+  // Hooks and predicates: go/parser's state
+
+  private void EnterNest() {
+    if (++this._nesting > MaxNesting)
+      throw new GoNestingException(this.Pos, MaxNesting);
+  }
+
+  private void LeaveNest() => --this._nesting;
+
+  /// <summary>One more level of a loop go/parser counts each pass of: the suffixes of a primary expression, the operators of a binary one.</summary>
+  private bool nest_more() {
+    this.EnterNest();
+    return true;
+  }
+
+  private void EnterLhs() {
+    this._savedRhs.Push(this._inRhs);
+    this._inRhs = false;
+  }
+
+  private void LeaveLhs() => this._inRhs = this._savedRhs.Pop();
+
+  private void EnterRhs() {
+    this._savedRhs.Push(this._inRhs);
+    this._inRhs = true;
+  }
+
+  private void LeaveRhs() => this._inRhs = this._savedRhs.Pop();
+
+  private void EnterLev() => ++this._exprLev;
+
+  private void LeaveLev() => --this._exprLev;
+
+  private void EnterNolev() {
+    this._savedLev.Push(this._exprLev);
+    this._exprLev = -1;
+  }
+
+  private void LeaveNolev() => this._exprLev = this._savedLev.Pop();
+
+  private void EnterList(GoTokenKind closing, bool typeSets, bool dotsOk) {
+    this._savedLists.Push((this._closing, this._typeSets, this._dotsOk));
+    (this._closing, this._typeSets, this._dotsOk) = (closing, typeSets, dotsOk);
+  }
+
+  private void LeaveList() => (this._closing, this._typeSets, this._dotsOk) = this._savedLists.Pop();
+
+  private void EnterParams() => this.EnterList(GoTokenKind.RParen, false, true);
+
+  private void LeaveParams() => this.LeaveList();
+
+  private void EnterResults() => this.EnterList(GoTokenKind.RParen, false, false);
+
+  private void LeaveResults() => this.LeaveList();
+
+  private void EnterTparams() => this.EnterList(GoTokenKind.RBrack, true, false);
+
+  private void LeaveTparams() => this.LeaveList();
+
+  private bool in_rhs() => this._inRhs;
+
+  /// <summary>Whether a binary operator follows - or, in a right-hand side, the '=' go/parser takes for '==' and refuses.</summary>
+  private bool operator_follows() => this.Peek().Kind is var kind && (kind.Precedence() > 0 || kind == GoTokenKind.Assign && this._inRhs);
+
+  /// <summary>Whether a selector, an index, a call or a composite literal may follow a primary expression.</summary>
+  private bool suffix_follows() => this.Peek().Kind is GoTokenKind.Period or GoTokenKind.LBrack or GoTokenKind.LParen or GoTokenKind.LBrace;
+
+  private bool no_unary_operator() => this.Peek().Kind is not (GoTokenKind.Add or GoTokenKind.Sub or GoTokenKind.Not or GoTokenKind.Xor or GoTokenKind.And
+    or GoTokenKind.Tilde or GoTokenKind.Arrow or GoTokenKind.Mul);
+
+  private bool type_sets() => this._typeSets;
+
+  private bool at_closing() => this.Peek().Kind == this._closing;
+
+  private bool not_at_closing() => this.Peek().Kind != this._closing && this.Peek().Kind != GoTokenKind.Eof;
+
+  private bool parameter_type_start() => this.Peek().Kind is GoTokenKind.Mul or GoTokenKind.Arrow or GoTokenKind.Func or GoTokenKind.LBrack or GoTokenKind.Chan
+    or GoTokenKind.Map or GoTokenKind.Struct or GoTokenKind.Interface or GoTokenKind.LParen;
+
+  private bool named_parameter_type_start() => this.Peek().Kind is GoTokenKind.Ident or GoTokenKind.Mul or GoTokenKind.Arrow or GoTokenKind.Func or GoTokenKind.Chan
+    or GoTokenKind.Map or GoTokenKind.Struct or GoTokenKind.Interface or GoTokenKind.LParen;
+
+  private bool field_start() => this.Peek().Kind is GoTokenKind.Ident or GoTokenKind.Mul or GoTokenKind.LParen;
+
+  private bool statement_follows() => this.Peek().Kind is not (GoTokenKind.Case or GoTokenKind.Default or GoTokenKind.RBrace or GoTokenKind.Eof);
+
+  private bool simple_statement_start() => this.Peek().Kind is GoTokenKind.Ident or GoTokenKind.Int or GoTokenKind.Float or GoTokenKind.Imag or GoTokenKind.Char
+    or GoTokenKind.String or GoTokenKind.Func or GoTokenKind.LParen or GoTokenKind.LBrack or GoTokenKind.Struct or GoTokenKind.Map or GoTokenKind.Chan
+    or GoTokenKind.Interface or GoTokenKind.Add or GoTokenKind.Sub or GoTokenKind.Mul or GoTokenKind.And or GoTokenKind.Xor or GoTokenKind.Arrow or GoTokenKind.Not;
+
+  /// <summary>After the expression list of a statement that is no assignment: one expression, or go/parser's error.</summary>
+  private bool single_expression() => this._lastList.Count == 1 ? true : throw this.Expected(this._lastList[0].Offset, "1 expression");
+
+  private bool one_or_two_expressions() => this._lastList.Count <= 2 ? true : throw this.Expected(this._lastList[0].Offset, "1 or 2 expressions");
+
+  private bool label_name() => this._lastList[0].Is("Ident");
+
+  private bool not_range() => !this._lastSimple!.Flag("range");
+
+  private bool head_is_generic() => this._heads.Peek().Generic;
+
+  private bool head_is_typed() => this._heads.Peek().Type is not null;
+
+  private bool first_is_type_parameter() => this._firsts.Peek().First.Is("Ident") && this.Peek().Kind is not (GoTokenKind.Comma or GoTokenKind.RBrack);
+
+  private bool one_bracket_argument() => this._lastBracket!.Arguments.Count == 1;
+
+  /// <summary>Whether a <c>{</c> after the primary expression so far opens its composite literal, as go/parser's <c>primaryExpr</c> decides.</summary>
+  private bool composite_literal_follows() {
+    var x = this._primaries.Peek();
+    var t = Unparen(x);
+    switch (t.Kind) {
+      case "Ident" or "SelectorExpr" or "IndexExpr" or "IndexListExpr":
+        if (this._exprLev < 0)
+          return false;
+
+        break;
+      case "ArrayType" or "StructType" or "MapType":
+        break;
+      default:
+        return false;
+    }
+
+    return ReferenceEquals(t, x) ? true : throw this.Error(t.Offset, "cannot parenthesize type in composite literal");
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Nodes
 
   private GoNode Make(string kind, int offset) {
     var (line, column) = this._source.Position(offset);
     return new GoNode(kind, offset, line, column);
   }
 
-  private void Enter() {
-    if (++this._nesting > MaxNesting)
-      throw new GoNestingException(this.Pos, MaxNesting);
+  private GoNode Make(string kind, GoParserToken token) => this.Make(kind, token.Offset);
+
+  private static List<GoNode> Prepend(GoNode first, List<GoNode> rest) {
+    rest.Insert(0, first);
+    return rest;
   }
 
-  private void Leave() => --this._nesting;
+  private static object Opt(object? value) => value ?? Dummy;
 
-  private static GoSyntaxException Error(int offset, string message) => new(offset, message);
+  private static GoNode Unparen(GoNode x) => x.Is("ParenExpr") ? Unparen(x.Node("X")!) : x;
 
-  private GoSyntaxException ErrorExpected(int offset, string what) {
-    var message = "expected " + what;
-    if (offset == this.Pos) {
-      if (this.Tok == GoTokenKind.Semicolon && this.Lit == "\n")
-        message += ", found newline";
-      else if (this.Tok.IsLiteral())
-        message += ", found " + this.Lit;
-      else
-        message += $", found '{this.Tok.Spelling()}'";
-    }
+  private void Unnest(int levels) => this._nesting -= levels;
 
-    return Error(offset, message);
-  }
+  private List<GoNode> LastList(List<GoNode> list) => this._lastList = list;
 
-  private int Expect(GoTokenKind kind) {
-    var offset = this.Pos;
-    if (this.Tok != kind)
-      throw this.ErrorExpected(offset, $"'{kind.Spelling()}'");
+  private GoNode IdentNode(GoParserToken token) => this.Make("Ident", token).With("Name", token.Literal);
 
-    this.Next();
-    return offset;
-  }
+  private GoNode IdentNode(GoParserToken token, string name) => this.Make("Ident", token).With("Name", name);
 
-  private int ExpectClosing(GoTokenKind kind, string context) {
-    if (this.Tok != kind && this.Tok == GoTokenKind.Semicolon && this.Lit == "\n")
-      throw Error(this.Pos, "missing ',' before newline in " + context);
+  private GoNode BasicLit(GoParserToken token) => this.Make("BasicLit", token).With("Kind", token.Kind.Spelling()).With("Value", token.Literal);
 
-    return this.Expect(kind);
-  }
+  private GoNode FieldList(GoParserToken opening, List<GoNode> list) => this.Make("FieldList", opening).With("List", list);
 
-  private void ExpectSemi() {
-    switch (this.Tok) {
-      case GoTokenKind.RParen or GoTokenKind.RBrace:
-        return;
-      case GoTokenKind.Semicolon:
-        this.Next();
-        return;
-      default:
-        throw this.ErrorExpected(this.Pos, "';'");
-    }
-  }
-
-  private bool AtComma(string context, GoTokenKind follow) {
-    if (this.Tok == GoTokenKind.Comma)
-      return true;
-
-    if (this.Tok == follow)
-      return false;
-
-    var message = "missing ','";
-    if (this.Tok == GoTokenKind.Semicolon && this.Lit == "\n")
-      message += " before newline";
-
-    throw Error(this.Pos, message + " in " + context);
-  }
-
-  // ---------------------------------------------------------------- identifiers and lists
-
-  private GoNode Ident() {
-    var offset = this.Pos;
-    if (this.Tok != GoTokenKind.Ident)
-      this.Expect(GoTokenKind.Ident);
-
-    var name = this.Lit;
-    this.Next();
-    return this.Make("Ident", offset).With("Name", name);
-  }
-
-  private List<GoNode> IdentList() {
-    var list = new List<GoNode> { this.Ident() };
-    while (this.Tok == GoTokenKind.Comma) {
-      this.Next();
-      list.Add(this.Ident());
-    }
-
-    return list;
-  }
-
-  private List<GoNode> ExprList() {
-    var list = new List<GoNode> { this.Expr() };
-    while (this.Tok == GoTokenKind.Comma) {
-      this.Next();
-      list.Add(this.Expr());
-    }
-
-    return list;
-  }
-
-  private List<GoNode> List(bool inRhs) {
-    var old = this._inRhs;
-    this._inRhs = inRhs;
-    var list = this.ExprList();
-    this._inRhs = old;
-    return list;
-  }
-
-  // ---------------------------------------------------------------- types
-
-  private GoNode Type() => this.TryIdentOrType() ?? throw this.ErrorExpected(this.Pos, "type");
-
-  private GoNode QualifiedIdent(GoNode? ident) {
-    var type = this.TypeName(ident);
-    return this.Tok == GoTokenKind.LBrack ? this.TypeInstance(type) : type;
-  }
-
-  private GoNode TypeName(GoNode? ident) {
-    ident ??= this.Ident();
-    if (this.Tok != GoTokenKind.Period)
-      return ident;
-
-    this.Next();
-    var selector = this.Ident();
-    return this.Make("SelectorExpr", ident.Offset).With("X", ident).With("Sel", selector);
-  }
-
-  private GoNode ArrayType(int lbrack, GoNode? length) {
-    if (length is null) {
-      ++this._exprLev;
-      if (this.Tok == GoTokenKind.Ellipsis) {
-        length = this.Make("Ellipsis", this.Pos);
-        this.Next();
-      } else if (this.Tok != GoTokenKind.RBrack) {
-        length = this.Rhs();
-      }
-
-      --this._exprLev;
-    }
-
-    if (this.Tok == GoTokenKind.Comma)
-      throw Error(this.Pos, "unexpected comma; expecting ]");
-
-    this.Expect(GoTokenKind.RBrack);
-    var element = this.Type();
-    return this.Make("ArrayType", lbrack).With("Len", length).With("Elt", element);
-  }
-
-  /// <summary>After a name and <c>[</c>: an array type of a field or parameter of that name, or an instance of a generic type of that name.</summary>
-  private (GoNode? Name, GoNode Type) ArrayFieldOrTypeInstance(GoNode name) {
-    var lbrack = this.Expect(GoTokenKind.LBrack);
-    var trailingComma = -1;
-    var arguments = new List<GoNode>();
-    if (this.Tok != GoTokenKind.RBrack) {
-      ++this._exprLev;
-      arguments.Add(this.Rhs());
-      while (this.Tok == GoTokenKind.Comma) {
-        var comma = this.Pos;
-        this.Next();
-        if (this.Tok == GoTokenKind.RBrack) {
-          trailingComma = comma;
-          break;
-        }
-
-        arguments.Add(this.Rhs());
-      }
-
-      --this._exprLev;
-    }
-
-    this.Expect(GoTokenKind.RBrack);
-    if (arguments.Count == 0)
-      return (name, this.Make("ArrayType", lbrack).With("Elt", this.Type()));
-
-    if (arguments.Count == 1 && this.TryIdentOrType() is { } element) {
-      if (trailingComma >= 0)
-        throw Error(trailingComma, "unexpected comma; expecting ]");
-
-      return (name, this.Make("ArrayType", lbrack).With("Len", arguments[0]).With("Elt", element));
-    }
-
-    return (null, this.PackIndex(name, arguments));
-  }
+  private GoNode Selector(GoNode x, GoNode? selector) => selector is null ? x : this.Make("SelectorExpr", x.Offset).With("X", x).With("Sel", selector);
 
   private GoNode PackIndex(GoNode x, List<GoNode> expressions)
     => expressions.Count == 1
       ? this.Make("IndexExpr", x.Offset).With("X", x).With("Index", expressions[0])
       : this.Make("IndexListExpr", x.Offset).With("X", x).With("Indices", expressions);
 
-  private GoNode FieldDecl() {
-    var names = new List<GoNode>();
-    GoNode? type;
-    switch (this.Tok) {
-      case GoTokenKind.Ident: {
-        var name = this.Ident();
-        if (this.Tok is GoTokenKind.Period or GoTokenKind.String or GoTokenKind.Semicolon or GoTokenKind.RBrace) {
-          type = this.Tok == GoTokenKind.Period ? this.QualifiedIdent(name) : name;
-        } else {
-          names.Add(name);
-          while (this.Tok == GoTokenKind.Comma) {
-            this.Next();
-            names.Add(this.Ident());
-          }
+  private GoNode Instance(GoNode type, List<GoNode>? arguments) => arguments is null ? type : this.PackIndex(type, arguments);
 
-          if (names.Count == 1 && this.Tok == GoTokenKind.LBrack) {
-            var (field, fieldType) = this.ArrayFieldOrTypeInstance(name);
-            type = fieldType;
-            if (field is null)
-              names.Clear();
-          } else {
-            type = this.Type();
-          }
-        }
-
-        break;
-      }
-      case GoTokenKind.Mul: {
-        var star = this.Pos;
-        this.Next();
-        if (this.Tok == GoTokenKind.LParen)
-          throw Error(this.Pos, "cannot parenthesize embedded type");
-
-        type = this.Make("StarExpr", star).With("X", this.QualifiedIdent(null));
-        break;
-      }
-      default:
-        // StructType calls this on an identifier, a star or a parenthesis alone.
-        throw Error(this.Pos, "cannot parenthesize embedded type");
-    }
-
-    GoNode? tag = null;
-    if (this.Tok == GoTokenKind.String) {
-      tag = this.Make("BasicLit", this.Pos).With("Kind", "STRING").With("Value", this.Lit);
-      this.Next();
-    }
-
-    this.ExpectSemi();
-    var offset = names.Count > 0 ? names[0].Offset : type.Offset;
-    return this.Make("Field", offset).With("Names", names).With("Type", type).With("Tag", tag);
-  }
-
-  private GoNode StructType() {
-    var offset = this.Expect(GoTokenKind.Struct);
-    var lbrace = this.Expect(GoTokenKind.LBrace);
-    var list = new List<GoNode>();
-    while (this.Tok is GoTokenKind.Ident or GoTokenKind.Mul or GoTokenKind.LParen)
-      list.Add(this.FieldDecl());
-
-    this.Expect(GoTokenKind.RBrace);
-    return this.Make("StructType", offset).With("Fields", this.Make("FieldList", lbrace).With("List", list));
-  }
-
-  private GoNode PointerType() {
-    var star = this.Expect(GoTokenKind.Mul);
-    return this.Make("StarExpr", star).With("X", this.Type());
-  }
-
-  private GoNode DotsType() {
-    var offset = this.Expect(GoTokenKind.Ellipsis);
-    return this.Make("Ellipsis", offset).With("Elt", this.Type());
-  }
-
-  private sealed record class Param(GoNode? Name, GoNode? Type);
-
-  private Param ParamDecl(GoNode? name, bool typeSetsOk) {
-    var token = this.Tok;
-    if (name is not null)
-      token = GoTokenKind.Ident;
-    else if (typeSetsOk && this.Tok == GoTokenKind.Tilde)
-      return new(null, this.EmbeddedElem(null));
-
-    GoNode? parameterName = null;
-    GoNode? type = null;
-    switch (token) {
-      case GoTokenKind.Ident:
-        parameterName = name ?? this.Ident();
-        switch (this.Tok) {
-          case GoTokenKind.Ident or GoTokenKind.Mul or GoTokenKind.Arrow or GoTokenKind.Func or GoTokenKind.Chan or GoTokenKind.Map or GoTokenKind.Struct
-            or GoTokenKind.Interface or GoTokenKind.LParen:
-            type = this.Type();
-            break;
-          case GoTokenKind.LBrack:
-            (parameterName, type) = this.ArrayFieldOrTypeInstance(parameterName!);
-            break;
-          case GoTokenKind.Ellipsis:
-            return new(parameterName, this.DotsType());
-          case GoTokenKind.Period:
-            type = this.QualifiedIdent(parameterName);
-            parameterName = null;
-            break;
-          case GoTokenKind.Tilde when typeSetsOk:
-            return new(parameterName, this.EmbeddedElem(null));
-          case GoTokenKind.Or when typeSetsOk:
-            return new(null, this.EmbeddedElem(parameterName));
-        }
-
-        break;
-      case GoTokenKind.Mul or GoTokenKind.Arrow or GoTokenKind.Func or GoTokenKind.LBrack or GoTokenKind.Chan or GoTokenKind.Map or GoTokenKind.Struct
-        or GoTokenKind.Interface or GoTokenKind.LParen:
-        type = this.Type();
-        break;
-      case GoTokenKind.Ellipsis:
-        return new(null, this.DotsType());
-      default:
-        throw this.ErrorExpected(this.Pos, "')'");
-    }
-
-    if (typeSetsOk && this.Tok == GoTokenKind.Or && type is not null)
-      type = this.EmbeddedElem(type);
-
-    return new(parameterName, type);
-  }
-
-  private List<GoNode> ParameterList(GoNode? name0, GoNode? type0, GoTokenKind closing, bool dotsOk) {
-    var typeParameters = closing == GoTokenKind.RBrack;
-    var offset0 = name0?.Offset ?? type0?.Offset ?? this.Pos;
-    var list = new List<Param>();
-    var named = 0;
-    var typed = 0;
-    while (name0 is not null || this.Tok != closing && this.Tok != GoTokenKind.Eof) {
-      Param parameter;
-      if (type0 is not null) {
-        if (typeParameters)
-          type0 = this.EmbeddedElem(type0);
-
-        parameter = new(name0, type0);
-      } else {
-        parameter = this.ParamDecl(name0, typeParameters);
-      }
-
-      name0 = null;
-      type0 = null;
-      if (parameter.Name is not null || parameter.Type is not null) {
-        list.Add(parameter);
-        if (parameter.Name is not null && parameter.Type is not null)
-          ++named;
-
-        if (parameter.Type is not null)
-          ++typed;
-      }
-
-      if (!this.AtComma("parameter list", closing))
-        break;
-
-      this.Next();
-    }
-
-    // The loop parsed one parameter at least: it runs while the closing token is not there.
-    var parameters = new List<GoNode>();
-
-    if (named == 0) {
-      list = [.. list.Select(parameter => parameter.Name is { } type ? new Param(null, type) : parameter)];
-      if (typeParameters) {
-        if (named == typed)
-          throw Error(this.Pos, "missing type constraint");
-
-        throw Error(offset0, list.Count == 1 ? "missing type parameter name or invalid array length" : "missing type parameter name");
-      }
-    } else if (named != list.Count) {
-      var errorOffset = -1;
-      GoNode? current = null;
-      for (var index = list.Count - 1; index >= 0; --index) {
-        var parameter = list[index];
-        if (parameter.Type is not null) {
-          current = parameter.Type;
-          if (parameter.Name is null)
-            errorOffset = current.Offset;
-        } else if (current is not null) {
-          list[index] = parameter with { Type = current };
-        } else {
-          errorOffset = parameter.Name!.Offset;
-        }
-      }
-
-      if (errorOffset >= 0) {
-        if (named == typed)
-          throw Error(this.Pos, typeParameters ? "missing type constraint" : "missing parameter type");
-
-        throw Error(errorOffset, typeParameters ? list.Count == 1 ? "missing type parameter name or invalid array length" : "missing type parameter name" : "missing parameter name");
-      }
-    }
-
-    for (var index = 0; index < list.Count; ++index)
-      if (list[index].Type is { Kind: "Ellipsis" } dots && (!dotsOk || index + 1 < list.Count))
-        throw Error(dots.Offset, dotsOk ? "can only use ... with final parameter" : "invalid use of ...");
-
-    if (named == 0) {
-      foreach (var parameter in list)
-        parameters.Add(this.Make("Field", parameter.Type!.Offset).With("Names", new List<GoNode>()).With("Type", parameter.Type));
-
-      return parameters;
-    }
-
-    var names = new List<GoNode>();
-    GoNode? type = null;
-    void Add() {
-      parameters.Add(this.Make("Field", names[0].Offset).With("Names", names).With("Type", type));
-      names = [];
-    }
-
-    foreach (var parameter in list) {
-      if (!ReferenceEquals(parameter.Type, type)) {
-        if (names.Count > 0)
-          Add();
-
-        type = parameter.Type;
-      }
-
-      names.Add(parameter.Name!);
-    }
-
-    if (names.Count > 0)
-      Add();
-
-    return parameters;
-  }
-
-  private GoNode? TypeParameters() {
-    var lbrack = this.Expect(GoTokenKind.LBrack);
-    var list = this.Tok != GoTokenKind.RBrack ? this.ParameterList(null, null, GoTokenKind.RBrack, false) : [];
-    var rbrack = this.Expect(GoTokenKind.RBrack);
-    if (list.Count == 0)
-      throw Error(rbrack, "empty type parameter list");
-
-    return this.Make("FieldList", lbrack).With("List", list);
-  }
-
-  private GoNode? Parameters(bool result) {
-    if (!result || this.Tok == GoTokenKind.LParen) {
-      var lparen = this.Expect(GoTokenKind.LParen);
-      var list = this.Tok != GoTokenKind.RParen ? this.ParameterList(null, null, GoTokenKind.RParen, !result) : [];
-      this.Expect(GoTokenKind.RParen);
-      return this.Make("FieldList", lparen).With("List", list);
-    }
-
-    if (this.TryIdentOrType() is not { } type)
-      return null;
-
-    return this.Make("FieldList", type.Offset).With("List", new List<GoNode> { this.Make("Field", type.Offset).With("Names", new List<GoNode>()).With("Type", type) });
-  }
-
-  private GoNode FuncType() {
-    var offset = this.Expect(GoTokenKind.Func);
-    if (this.Tok == GoTokenKind.LBrack && this.TypeParameters() is not null)
-      throw Error(offset, "function type must have no type parameters");
-
-    var parameters = this.Parameters(false);
-    var results = this.Parameters(true);
-    return this.Make("FuncType", offset).With("Params", parameters).With("Results", results);
-  }
-
-  private GoNode MethodSpec() {
-    var names = new List<GoNode>();
-    GoNode type;
-    var x = this.TypeName(null);
-    if (x.Is("Ident")) {
-      switch (this.Tok) {
-        case GoTokenKind.LBrack: {
-          var lbrack = this.Pos;
-          this.Next();
-          ++this._exprLev;
-          var first = this.Expr();
-          --this._exprLev;
-          if (first.Is("Ident") && this.Tok != GoTokenKind.Comma && this.Tok != GoTokenKind.RBrack) {
-            this.ParameterList(first, null, GoTokenKind.RBrack, false);
-            this.Expect(GoTokenKind.RBrack);
-            throw Error(lbrack, "interface method must have no type parameters");
-          }
-
-          var list = new List<GoNode> { first };
-          if (this.AtComma("type argument list", GoTokenKind.RBrack)) {
-            ++this._exprLev;
-            this.Next();
-            while (this.Tok != GoTokenKind.RBrack && this.Tok != GoTokenKind.Eof) {
-              list.Add(this.Type());
-              if (!this.AtComma("type argument list", GoTokenKind.RBrack))
-                break;
-
-              this.Next();
-            }
-
-            --this._exprLev;
-          }
-
-          this.ExpectClosing(GoTokenKind.RBrack, "type argument list");
-          type = this.PackIndex(x, list);
-          break;
-        }
-        case GoTokenKind.LParen: {
-          var parameters = this.Parameters(false);
-          var results = this.Parameters(true);
-          names.Add(x);
-          type = this.Make("FuncType", parameters!.Offset).With("Params", parameters).With("Results", results);
-          break;
-        }
-        default:
-          type = x;
-          break;
-      }
-    } else {
-      type = this.Tok == GoTokenKind.LBrack ? this.TypeInstance(x) : x;
-    }
-
-    return this.Make("Field", names.Count > 0 ? names[0].Offset : type.Offset).With("Names", names).With("Type", type);
-  }
-
-  private GoNode EmbeddedElem(GoNode? x) {
-    x ??= this.EmbeddedTerm();
-    while (this.Tok == GoTokenKind.Or) {
-      this.Next();
-      var y = this.EmbeddedTerm();
+  private GoNode Union(GoNode x, List<GoNode>? terms) {
+    foreach (var y in terms ?? [])
       x = this.Make("BinaryExpr", x.Offset).With("X", x).With("Op", "|").With("Y", y);
-    }
 
     return x;
   }
 
-  private GoNode EmbeddedTerm() {
-    if (this.Tok == GoTokenKind.Tilde) {
-      var offset = this.Pos;
-      this.Next();
-      return this.Make("UnaryExpr", offset).With("Op", "~").With("X", this.Type());
-    }
-
-    return this.TryIdentOrType() ?? throw this.ErrorExpected(this.Pos, "~ term or type");
-  }
-
-  private GoNode InterfaceType() {
-    var offset = this.Expect(GoTokenKind.Interface);
-    var lbrace = this.Expect(GoTokenKind.LBrace);
-    var list = new List<GoNode>();
-    while (true) {
-      if (this.Tok == GoTokenKind.Ident) {
-        var field = this.MethodSpec();
-        if (field.Nodes("Names").Count == 0)
-          field.With("Type", this.EmbeddedElem(field.Node("Type")));
-
-        this.ExpectSemi();
-        list.Add(field);
-      } else if (this.Tok == GoTokenKind.Tilde) {
-        var type = this.EmbeddedElem(null);
-        this.ExpectSemi();
-        list.Add(this.Make("Field", type.Offset).With("Names", new List<GoNode>()).With("Type", type));
-      } else if (this.TryIdentOrType() is { } term) {
-        var type = this.EmbeddedElem(term);
-        this.ExpectSemi();
-        list.Add(this.Make("Field", type.Offset).With("Names", new List<GoNode>()).With("Type", type));
-      } else {
-        break;
-      }
-    }
-
-    this.Expect(GoTokenKind.RBrace);
-    return this.Make("InterfaceType", offset).With("Methods", this.Make("FieldList", lbrace).With("List", list));
-  }
-
-  private GoNode MapType() {
-    var offset = this.Expect(GoTokenKind.Map);
-    this.Expect(GoTokenKind.LBrack);
-    var key = this.Type();
-    this.Expect(GoTokenKind.RBrack);
-    var value = this.Type();
-    return this.Make("MapType", offset).With("Key", key).With("Value", value);
-  }
-
-  private GoNode ChanType() {
-    var offset = this.Pos;
-    var direction = "both";
-    if (this.Tok == GoTokenKind.Chan) {
-      this.Next();
-      if (this.Tok == GoTokenKind.Arrow) {
-        this.Next();
-        direction = "send";
-      }
-    } else {
-      this.Expect(GoTokenKind.Arrow);
-      this.Expect(GoTokenKind.Chan);
-      direction = "recv";
-    }
-
-    return this.Make("ChanType", offset).With("Dir", direction).With("Value", this.Type());
-  }
-
-  private GoNode TypeInstance(GoNode type) {
-    var opening = this.Expect(GoTokenKind.LBrack);
-    ++this._exprLev;
-    var list = new List<GoNode>();
-    while (this.Tok != GoTokenKind.RBrack && this.Tok != GoTokenKind.Eof) {
-      list.Add(this.Type());
-      if (!this.AtComma("type argument list", GoTokenKind.RBrack))
-        break;
-
-      this.Next();
-    }
-
-    --this._exprLev;
-    var closing = this.ExpectClosing(GoTokenKind.RBrack, "type argument list");
-    if (list.Count == 0)
-      throw this.ErrorExpected(closing, "type argument list");
-
-    _ = opening;
-    return this.PackIndex(type, list);
-  }
-
-  private GoNode? TryIdentOrType() {
-    this.Enter();
-    try {
-      switch (this.Tok) {
-        case GoTokenKind.Ident: {
-          var type = this.TypeName(null);
-          return this.Tok == GoTokenKind.LBrack ? this.TypeInstance(type) : type;
-        }
-        case GoTokenKind.LBrack:
-          return this.ArrayType(this.Expect(GoTokenKind.LBrack), null);
-        case GoTokenKind.Struct:
-          return this.StructType();
-        case GoTokenKind.Mul:
-          return this.PointerType();
-        case GoTokenKind.Func:
-          return this.FuncType();
-        case GoTokenKind.Interface:
-          return this.InterfaceType();
-        case GoTokenKind.Map:
-          return this.MapType();
-        case GoTokenKind.Chan or GoTokenKind.Arrow:
-          return this.ChanType();
-        case GoTokenKind.LParen: {
-          var lparen = this.Pos;
-          this.Next();
-          var type = this.Type();
-          this.Expect(GoTokenKind.RParen);
-          return this.Make("ParenExpr", lparen).With("X", type);
-        }
-        default:
-          return null;
-      }
-    } finally {
-      this.Leave();
-    }
-  }
-
-  // ---------------------------------------------------------------- blocks
-
-  private List<GoNode> StmtList() {
-    var list = new List<GoNode>();
-    while (this.Tok is not GoTokenKind.Case and not GoTokenKind.Default and not GoTokenKind.RBrace and not GoTokenKind.Eof)
-      list.Add(this.Stmt());
-
-    return list;
-  }
-
-  private GoNode BlockStmt() {
-    var lbrace = this.Expect(GoTokenKind.LBrace);
-    var list = this.StmtList();
-    this.Expect(GoTokenKind.RBrace);
-    return this.Make("BlockStmt", lbrace).With("List", list);
-  }
-
-  // ---------------------------------------------------------------- expressions
-
-  private GoNode FuncTypeOrLit() {
-    var type = this.FuncType();
-    if (this.Tok != GoTokenKind.LBrace)
-      return type;
-
-    ++this._exprLev;
-    var body = this.BlockStmt();
-    --this._exprLev;
-    return this.Make("FuncLit", type.Offset).With("Type", type).With("Body", body);
-  }
-
-  private GoNode Operand() {
-    switch (this.Tok) {
-      case GoTokenKind.Ident:
-        return this.Ident();
-      case GoTokenKind.Int or GoTokenKind.Float or GoTokenKind.Imag or GoTokenKind.Char or GoTokenKind.String: {
-        var literal = this.Make("BasicLit", this.Pos).With("Kind", this.Tok.Spelling()).With("Value", this.Lit);
-        this.Next();
-        return literal;
-      }
-      case GoTokenKind.LParen: {
-        var lparen = this.Pos;
-        this.Next();
-        ++this._exprLev;
-        var x = this.Rhs();
-        --this._exprLev;
-        this.Expect(GoTokenKind.RParen);
-        return this.Make("ParenExpr", lparen).With("X", x);
-      }
-      case GoTokenKind.Func:
-        return this.FuncTypeOrLit();
-    }
-
-    return this.TryIdentOrType() ?? throw this.ErrorExpected(this.Pos, "operand");
-  }
-
-  private GoNode TypeAssertion(GoNode x) {
-    this.Expect(GoTokenKind.LParen);
-    GoNode? type = null;
-    if (this.Tok == GoTokenKind.Type)
-      this.Next();
-    else
-      type = this.Type();
-
-    this.Expect(GoTokenKind.RParen);
-    return this.Make("TypeAssertExpr", x.Offset).With("X", x).With("Type", type);
-  }
-
-  private GoNode IndexOrSliceOrInstance(GoNode x) {
-    this.Expect(GoTokenKind.LBrack);
-    if (this.Tok == GoTokenKind.RBrack)
-      throw this.ErrorExpected(this.Pos, "operand");
-
-    ++this._exprLev;
-    var arguments = new List<GoNode>();
-    var index = new GoNode?[3];
-    var colons = new int[2];
-    if (this.Tok != GoTokenKind.Colon)
-      index[0] = this.Rhs();
-
-    var colonCount = 0;
-    switch (this.Tok) {
-      case GoTokenKind.Colon:
-        while (this.Tok == GoTokenKind.Colon && colonCount < 2) {
-          colons[colonCount++] = this.Pos;
-          this.Next();
-          if (this.Tok is not GoTokenKind.Colon and not GoTokenKind.RBrack and not GoTokenKind.Eof)
-            index[colonCount] = this.Rhs();
-        }
-
-        break;
-      case GoTokenKind.Comma:
-        arguments.Add(index[0]!);
-        while (this.Tok == GoTokenKind.Comma) {
-          this.Next();
-          if (this.Tok is not GoTokenKind.RBrack and not GoTokenKind.Eof)
-            arguments.Add(this.Type());
-        }
-
-        break;
-    }
-
-    --this._exprLev;
-    this.Expect(GoTokenKind.RBrack);
-    if (colonCount > 0) {
-      if (colonCount == 2) {
-        if (index[1] is null)
-          throw Error(colons[0], "middle index required in 3-index slice");
-
-        if (index[2] is null)
-          throw Error(colons[1], "final index required in 3-index slice");
-      }
-
-      return this.Make("SliceExpr", x.Offset).With("X", x).With("Low", index[0]).With("High", index[1]).With("Max", index[2]).With("Slice3", colonCount == 2);
-    }
-
-    return arguments.Count == 0 ? this.Make("IndexExpr", x.Offset).With("X", x).With("Index", index[0]) : this.PackIndex(x, arguments);
-  }
-
-  private GoNode CallOrConversion(GoNode function) {
-    this.Expect(GoTokenKind.LParen);
-    ++this._exprLev;
-    var list = new List<GoNode>();
-    var spread = false;
-    while (this.Tok != GoTokenKind.RParen && this.Tok != GoTokenKind.Eof && !spread) {
-      list.Add(this.Rhs());
-      if (this.Tok == GoTokenKind.Ellipsis) {
-        spread = true;
-        this.Next();
-      }
-
-      if (!this.AtComma("argument list", GoTokenKind.RParen))
-        break;
-
-      this.Next();
-    }
-
-    --this._exprLev;
-    this.ExpectClosing(GoTokenKind.RParen, "argument list");
-    return this.Make("CallExpr", function.Offset).With("Fun", function).With("Args", list).With("spread", spread);
-  }
-
-  private GoNode Value() => this.Tok == GoTokenKind.LBrace ? this.LiteralValue(null) : this.Expr();
-
-  private GoNode Element() {
-    var x = this.Value();
-    if (this.Tok != GoTokenKind.Colon)
-      return x;
-
-    this.Next();
-    return this.Make("KeyValueExpr", x.Offset).With("Key", x).With("Value", this.Value());
-  }
-
-  private GoNode LiteralValue(GoNode? type) {
-    this.Enter();
-    try {
-      var lbrace = this.Expect(GoTokenKind.LBrace);
-      var elements = new List<GoNode>();
-      ++this._exprLev;
-      while (this.Tok != GoTokenKind.RBrace && this.Tok != GoTokenKind.Eof) {
-        elements.Add(this.Element());
-        if (!this.AtComma("composite literal", GoTokenKind.RBrace))
-          break;
-
-        this.Next();
-      }
-
-      --this._exprLev;
-      this.ExpectClosing(GoTokenKind.RBrace, "composite literal");
-      return this.Make("CompositeLit", type?.Offset ?? lbrace).With("Type", type).With("Elts", elements);
-    } finally {
-      this.Leave();
-    }
-  }
-
-  private static GoNode Unparen(GoNode x) => x.Is("ParenExpr") ? Unparen(x.Node("X")!) : x;
-
-  private GoNode PrimaryExpr(GoNode? x) {
-    x ??= this.Operand();
-    var depth = 0;
-    try {
-      while (true) {
-        ++depth;
-        this.Enter();
-        switch (this.Tok) {
-          case GoTokenKind.Period:
-            this.Next();
-            switch (this.Tok) {
-              case GoTokenKind.Ident:
-                var selector = this.Ident();
-                x = this.Make("SelectorExpr", x.Offset).With("X", x).With("Sel", selector);
-                break;
-              case GoTokenKind.LParen:
-                x = this.TypeAssertion(x);
-                break;
-              default:
-                throw this.ErrorExpected(this.Pos, "selector or type assertion");
-            }
-
-            break;
-          case GoTokenKind.LBrack:
-            x = this.IndexOrSliceOrInstance(x);
-            break;
-          case GoTokenKind.LParen:
-            x = this.CallOrConversion(x);
-            break;
-          case GoTokenKind.LBrace: {
-            var t = Unparen(x);
-            switch (t.Kind) {
-              case "Ident" or "SelectorExpr" or "IndexExpr" or "IndexListExpr":
-                if (this._exprLev < 0)
-                  return x;
-
-                break;
-              case "ArrayType" or "StructType" or "MapType":
-                break;
-              default:
-                return x;
-            }
-
-            if (!ReferenceEquals(t, x))
-              throw Error(t.Offset, "cannot parenthesize type in composite literal");
-
-            x = this.LiteralValue(x);
-            break;
-          }
-          default:
-            return x;
-        }
-      }
-    } finally {
-      this._nesting -= depth;
-    }
-  }
-
-  private GoNode UnaryExpr() {
-    this.Enter();
-    try {
-      switch (this.Tok) {
-        case GoTokenKind.Add or GoTokenKind.Sub or GoTokenKind.Not or GoTokenKind.Xor or GoTokenKind.And or GoTokenKind.Tilde: {
-          var (offset, op) = (this.Pos, this.Tok);
-          this.Next();
-          var x = this.UnaryExpr();
-          return this.Make("UnaryExpr", offset).With("Op", op.Spelling()).With("X", x);
-        }
-        case GoTokenKind.Arrow: {
-          var arrow = this.Pos;
-          this.Next();
-          var x = this.UnaryExpr();
-          if (x.Is("ChanType")) {
-            // <-chan T: the arrow belongs to the channel type; a <- chan of a send channel is no type.
-            var direction = "send";
-            var type = x;
-            while (type is { Kind: "ChanType" } && direction == "send") {
-              if (type.Text("Dir") == "recv")
-                throw this.ErrorExpected(type.Offset, "'chan'");
-
-              direction = type.Text("Dir")!;
-              type.With("Dir", "recv");
-              type = type.Node("Value");
-            }
-
-            if (direction == "send")
-              throw this.ErrorExpected(arrow, "channel type");
-
-            return this.Make("ChanType", arrow).With("Dir", "recv").With("Value", x.Node("Value"));
-          }
-
-          return this.Make("UnaryExpr", arrow).With("Op", "<-").With("X", x);
-        }
-        case GoTokenKind.Mul: {
-          var offset = this.Pos;
-          this.Next();
-          return this.Make("StarExpr", offset).With("X", this.UnaryExpr());
-        }
-        default:
-          return this.PrimaryExpr(null);
-      }
-    } finally {
-      this.Leave();
-    }
-  }
-
-  private (GoTokenKind, int) TokPrec() {
-    var token = this.Tok;
-    if (this._inRhs && token == GoTokenKind.Assign)
-      token = GoTokenKind.Eql;
-
-    return (token, token.Precedence());
-  }
-
-  private GoNode BinaryExpr(GoNode? x, int precedence) {
-    x ??= this.UnaryExpr();
-    var depth = 0;
-    try {
-      while (true) {
-        ++depth;
-        this.Enter();
-        var (op, opPrecedence) = this.TokPrec();
-        if (opPrecedence < precedence)
-          return x;
-
-        this.Expect(op);
-        var y = this.BinaryExpr(null, opPrecedence + 1);
-        x = this.Make("BinaryExpr", x.Offset).With("X", x).With("Op", op.Spelling()).With("Y", y);
-      }
-    } finally {
-      this._nesting -= depth;
-    }
-  }
-
-  private GoNode Expr() => this.BinaryExpr(null, 1);
-
-  private GoNode Rhs() {
-    var old = this._inRhs;
-    this._inRhs = true;
-    var x = this.Expr();
-    this._inRhs = old;
-    return x;
-  }
-
-  // ---------------------------------------------------------------- statements
-
-  private static readonly HashSet<GoTokenKind> _assignments = [
-    GoTokenKind.Define, GoTokenKind.Assign, GoTokenKind.AddAssign, GoTokenKind.SubAssign, GoTokenKind.MulAssign, GoTokenKind.QuoAssign,
-    GoTokenKind.RemAssign, GoTokenKind.AndAssign, GoTokenKind.OrAssign, GoTokenKind.XorAssign, GoTokenKind.ShlAssign, GoTokenKind.ShrAssign,
-    GoTokenKind.AndNotAssign
-  ];
-
-  private (GoNode Statement, bool IsRange) SimpleStmt(int mode) {
-    var x = this.List(false);
-    if (_assignments.Contains(this.Tok)) {
-      var token = this.Tok;
-      this.Next();
-      List<GoNode> y;
-      var isRange = false;
-      if (mode == RangeOk && this.Tok == GoTokenKind.Range && token is GoTokenKind.Define or GoTokenKind.Assign) {
-        var offset = this.Pos;
-        this.Next();
-        y = [this.Make("UnaryExpr", offset).With("Op", "range").With("X", this.Rhs())];
-        isRange = true;
-      } else {
-        y = this.List(true);
-      }
-
-      return (this.Make("AssignStmt", x[0].Offset).With("Lhs", x).With("Tok", token.Spelling()).With("Rhs", y), isRange);
-    }
-
-    if (x.Count > 1)
-      throw this.ErrorExpected(x[0].Offset, "1 expression");
-
-    switch (this.Tok) {
-      case GoTokenKind.Colon: {
-        var colon = this.Pos;
-        this.Next();
-        if (mode == LabelOk && x[0].Is("Ident"))
-          return (this.Make("LabeledStmt", x[0].Offset).With("Label", x[0]).With("Stmt", this.Stmt()), false);
-
-        throw Error(colon, "illegal label declaration");
-      }
-      case GoTokenKind.Arrow:
-        this.Next();
-        return (this.Make("SendStmt", x[0].Offset).With("Chan", x[0]).With("Value", this.Rhs()), false);
-      case GoTokenKind.Inc or GoTokenKind.Dec: {
-        var statement = this.Make("IncDecStmt", x[0].Offset).With("X", x[0]).With("Tok", this.Tok.Spelling());
-        this.Next();
-        return (statement, false);
-      }
-      default:
-        return (this.Make("ExprStmt", x[0].Offset).With("X", x[0]), false);
-    }
-  }
-
-  private GoNode CallExpr(string callType) {
-    var x = this.Rhs();
-    if (!ReferenceEquals(Unparen(x), x))
-      throw Error(x.Offset, $"expression in {callType} must not be parenthesized");
-
-    if (!x.Is("CallExpr"))
-      throw Error(this._scanner.End, $"expression in {callType} must be function call");
+  private GoNode Binary(GoNode x, List<Operation>? operations) {
+    this.Unnest((operations?.Count ?? 0) + 1);
+    foreach (var operation in operations ?? [])
+      x = this.Make("BinaryExpr", x.Offset).With("X", x).With("Op", operation.Op!.Kind.Spelling()).With("Y", operation.Y);
 
     return x;
   }
 
-  private GoNode GoOrDefer(GoTokenKind keyword, string kind) {
-    var offset = this.Expect(keyword);
-    var call = this.CallExpr(keyword.Spelling());
-    this.ExpectSemi();
-    return this.Make(kind, offset).With("Call", call);
+  // ---------------------------------------------------------------------------------------------
+  // Declarations
+
+  private GoNode FileNode(GoParserToken package, GoNode name, List<GoNode> imports, List<GoNode> declarations)
+    => this.Make("File", package).With("Name", name).With("Decls", (List<GoNode>)[.. imports, .. declarations])
+      .With("GoVersion", GoBuildConstraint.MinimumMinor(this._tokenSource.Scanner.BuildConstraint));
+
+  private GoNode GenDecl(GoParserToken keyword, List<GoNode> specs, bool grouped) {
+    for (var iota = 0; iota < specs.Count; ++iota)
+      if (specs[iota].Is("ValueSpec"))
+        specs[iota].With("iota", iota.ToString(CultureInfo.InvariantCulture));
+
+    return this.Make("GenDecl", keyword).With("Tok", keyword.Kind.Spelling()).With("Specs", specs).With("grouped", grouped);
   }
 
-  private GoNode ReturnStmt() {
-    var offset = this.Expect(GoTokenKind.Return);
-    var results = this.Tok is not GoTokenKind.Semicolon and not GoTokenKind.RBrace ? this.List(true) : [];
-    this.ExpectSemi();
-    return this.Make("ReturnStmt", offset).With("Results", results);
-  }
+  private GoNode ImportSpecNode(GoNode? name, GoParserToken path)
+    => this.Make("ImportSpec", name?.Offset ?? path.Offset).With("Name", name).With("Path", this.Make("BasicLit", path).With("Kind", "STRING").With("Value", path.Literal));
 
-  private GoNode BranchStmt(GoTokenKind token) {
-    var offset = this.Expect(token);
-    GoNode? label = null;
-    if (token == GoTokenKind.Goto || token is GoTokenKind.Continue or GoTokenKind.Break && this.Tok == GoTokenKind.Ident)
-      label = this.Ident();
+  private GoNode ValueSpec(List<GoNode> names, GoNode? type, List<GoNode>? values)
+    => this.Make("ValueSpec", names[0].Offset).With("Names", names).With("Type", type).With("Values", values ?? []);
 
-    this.ExpectSemi();
-    return this.Make("BranchStmt", offset).With("Tok", token.Spelling()).With("Label", label);
-  }
-
-  private static GoNode? MakeExpr(GoNode? statement, string want) {
-    if (statement is null)
-      return null;
-
-    if (statement.Is("ExprStmt"))
-      return statement.Node("X");
-
-    var found = statement.Is("AssignStmt") ? "assignment" : "simple statement";
-    throw Error(statement.Offset, $"expected {want}, found {found} (missing parentheses around composite literal?)");
-  }
-
-  private (GoNode? Init, GoNode Cond) IfHeader() {
-    if (this.Tok == GoTokenKind.LBrace)
-      throw Error(this.Pos, "missing condition in if statement");
-
-    var previous = this._exprLev;
-    this._exprLev = -1;
-    GoNode? init = null;
-    if (this.Tok != GoTokenKind.Semicolon) {
-      if (this.Tok == GoTokenKind.Var) {
-        this.Next();
-        throw Error(this.Pos, "var declaration not allowed in if initializer");
-      }
-
-      init = this.SimpleStmt(Basic).Statement;
-    }
-
-    GoNode? conditionStatement = null;
-    var semicolon = (Offset: -1, Literal: "");
-    if (this.Tok != GoTokenKind.LBrace) {
-      if (this.Tok == GoTokenKind.Semicolon) {
-        semicolon = (this.Pos, this.Lit);
-        this.Next();
-      } else {
-        this.Expect(GoTokenKind.Semicolon);
-      }
-
-      if (this.Tok != GoTokenKind.LBrace)
-        conditionStatement = this.SimpleStmt(Basic).Statement;
-    } else {
-      conditionStatement = init;
-      init = null;
-    }
-
-    GoNode? condition = null;
-    if (conditionStatement is not null)
-      condition = MakeExpr(conditionStatement, "boolean expression");
-    else if (semicolon.Offset >= 0)
-      throw Error(semicolon.Offset, semicolon.Literal == "\n" ? "unexpected newline, expecting { after if clause" : "missing condition in if statement");
-
-    this._exprLev = previous;
-    return (init, condition ?? throw Error(this.Pos, "missing condition in if statement"));
-  }
-
-  private GoNode IfStmt() {
-    this.Enter();
-    try {
-      var offset = this.Expect(GoTokenKind.If);
-      var (init, condition) = this.IfHeader();
-      var body = this.BlockStmt();
-      GoNode? otherwise = null;
-      if (this.Tok == GoTokenKind.Else) {
-        this.Next();
-        switch (this.Tok) {
-          case GoTokenKind.If:
-            otherwise = this.IfStmt();
-            break;
-          case GoTokenKind.LBrace:
-            otherwise = this.BlockStmt();
-            this.ExpectSemi();
-            break;
-          default:
-            throw this.ErrorExpected(this.Pos, "if statement or block");
-        }
-      } else {
-        this.ExpectSemi();
-      }
-
-      return this.Make("IfStmt", offset).With("Init", init).With("Cond", condition).With("Body", body).With("Else", otherwise);
-    } finally {
-      this.Leave();
-    }
-  }
-
-  private GoNode CaseClause() {
-    var offset = this.Pos;
-    var list = new List<GoNode>();
-    if (this.Tok == GoTokenKind.Case) {
-      this.Next();
-      list = this.List(true);
-    } else {
-      this.Expect(GoTokenKind.Default);
-    }
-
-    this.Expect(GoTokenKind.Colon);
-    return this.Make("CaseClause", offset).With("List", list).With("Body", this.StmtList());
-  }
-
-  private static bool IsTypeSwitchAssert(GoNode x) => x.Is("TypeAssertExpr") && x.Node("Type") is null;
-
-  private static bool IsTypeSwitchGuard(GoNode? statement) {
-    switch (statement?.Kind) {
-      case "ExprStmt":
-        return IsTypeSwitchAssert(statement.Node("X")!);
-      case "AssignStmt":
-        if (statement.Nodes("Lhs").Count == 1 && statement.Nodes("Rhs").Count == 1 && IsTypeSwitchAssert(statement.Nodes("Rhs")[0])) {
-          switch (statement.Text("Tok")) {
-            case "=":
-              throw Error(statement.Nodes("Lhs")[0].Offset, "expected ':=', found '='");
-            case ":=":
-              return true;
-          }
-        }
-
-        return false;
-      default:
-        return false;
-    }
-  }
-
-  private GoNode SwitchStmt() {
-    var offset = this.Expect(GoTokenKind.Switch);
-    GoNode? s1 = null, s2 = null;
-    if (this.Tok != GoTokenKind.LBrace) {
-      var previous = this._exprLev;
-      this._exprLev = -1;
-      if (this.Tok != GoTokenKind.Semicolon)
-        s2 = this.SimpleStmt(Basic).Statement;
-
-      if (this.Tok == GoTokenKind.Semicolon) {
-        this.Next();
-        s1 = s2;
-        s2 = null;
-        if (this.Tok != GoTokenKind.LBrace)
-          s2 = this.SimpleStmt(Basic).Statement;
-      }
-
-      this._exprLev = previous;
-    }
-
-    var typeSwitch = IsTypeSwitchGuard(s2);
-    var lbrace = this.Expect(GoTokenKind.LBrace);
-    var list = new List<GoNode>();
-    while (this.Tok is GoTokenKind.Case or GoTokenKind.Default)
-      list.Add(this.CaseClause());
-
-    this.Expect(GoTokenKind.RBrace);
-    this.ExpectSemi();
-    var body = this.Make("BlockStmt", lbrace).With("List", list);
-    if (typeSwitch)
-      return this.Make("TypeSwitchStmt", offset).With("Init", s1).With("Assign", s2).With("Body", body);
-
-    return this.Make("SwitchStmt", offset).With("Init", s1).With("Tag", MakeExpr(s2, "switch expression")).With("Body", body);
-  }
-
-  private GoNode CommClause() {
-    var offset = this.Pos;
-    GoNode? communication = null;
-    if (this.Tok == GoTokenKind.Case) {
-      this.Next();
-      var lhs = this.List(false);
-      if (this.Tok == GoTokenKind.Arrow) {
-        if (lhs.Count > 1)
-          throw this.ErrorExpected(lhs[0].Offset, "1 expression");
-
-        this.Next();
-        communication = this.Make("SendStmt", lhs[0].Offset).With("Chan", lhs[0]).With("Value", this.Rhs());
-      } else if (this.Tok is GoTokenKind.Assign or GoTokenKind.Define) {
-        if (lhs.Count > 2)
-          throw this.ErrorExpected(lhs[0].Offset, "1 or 2 expressions");
-
-        var token = this.Tok;
-        this.Next();
-        var rhs = this.Rhs();
-        communication = this.Make("AssignStmt", lhs[0].Offset).With("Lhs", lhs).With("Tok", token.Spelling()).With("Rhs", new List<GoNode> { rhs });
-      } else {
-        if (lhs.Count > 1)
-          throw this.ErrorExpected(lhs[0].Offset, "1 expression");
-
-        communication = this.Make("ExprStmt", lhs[0].Offset).With("X", lhs[0]);
-      }
-    } else {
-      this.Expect(GoTokenKind.Default);
-    }
-
-    this.Expect(GoTokenKind.Colon);
-    return this.Make("CommClause", offset).With("Comm", communication).With("Body", this.StmtList());
-  }
-
-  private GoNode SelectStmt() {
-    var offset = this.Expect(GoTokenKind.Select);
-    var lbrace = this.Expect(GoTokenKind.LBrace);
-    var list = new List<GoNode>();
-    while (this.Tok is GoTokenKind.Case or GoTokenKind.Default)
-      list.Add(this.CommClause());
-
-    this.Expect(GoTokenKind.RBrace);
-    this.ExpectSemi();
-    return this.Make("SelectStmt", offset).With("Body", this.Make("BlockStmt", lbrace).With("List", list));
-  }
-
-  private GoNode ForStmt() {
-    var offset = this.Expect(GoTokenKind.For);
-    GoNode? s1 = null, s2 = null, s3 = null;
-    var isRange = false;
-    if (this.Tok != GoTokenKind.LBrace) {
-      var previous = this._exprLev;
-      this._exprLev = -1;
-      if (this.Tok != GoTokenKind.Semicolon) {
-        if (this.Tok == GoTokenKind.Range) {
-          var range = this.Pos;
-          this.Next();
-          var y = new List<GoNode> { this.Make("UnaryExpr", range).With("Op", "range").With("X", this.Rhs()) };
-          s2 = this.Make("AssignStmt", range).With("Lhs", new List<GoNode>()).With("Rhs", y);
-          isRange = true;
-        } else {
-          (s2, isRange) = this.SimpleStmt(RangeOk);
-        }
-      }
-
-      if (!isRange && this.Tok == GoTokenKind.Semicolon) {
-        this.Next();
-        s1 = s2;
-        s2 = null;
-        if (this.Tok != GoTokenKind.Semicolon)
-          s2 = this.SimpleStmt(Basic).Statement;
-
-        this.ExpectSemi();
-        if (this.Tok != GoTokenKind.LBrace)
-          s3 = this.SimpleStmt(Basic).Statement;
-      }
-
-      this._exprLev = previous;
-    }
-
-    var body = this.BlockStmt();
-    this.ExpectSemi();
-    if (isRange) {
-      var lhs = s2!.Nodes("Lhs");
-      if (lhs.Count > 2)
-        throw this.ErrorExpected(lhs[^1].Offset, "at most 2 expressions");
-
-      return this.Make("RangeStmt", offset).With("Key", lhs.Count > 0 ? lhs[0] : null).With("Value", lhs.Count > 1 ? lhs[1] : null)
-        .With("Tok", s2.Text("Tok")).With("X", s2.Nodes("Rhs")[0].Node("X")).With("Body", body);
-    }
-
-    return this.Make("ForStmt", offset).With("Init", s1).With("Cond", MakeExpr(s2, "boolean or range expression")).With("Post", s3).With("Body", body);
-  }
-
-  private GoNode Stmt() {
-    this.Enter();
-    try {
-      switch (this.Tok) {
-        case GoTokenKind.Const or GoTokenKind.Type or GoTokenKind.Var: {
-          var offset = this.Pos;
-          return this.Make("DeclStmt", offset).With("Decl", this.Decl());
-        }
-        case GoTokenKind.Ident or GoTokenKind.Int or GoTokenKind.Float or GoTokenKind.Imag or GoTokenKind.Char or GoTokenKind.String or GoTokenKind.Func
-          or GoTokenKind.LParen or GoTokenKind.LBrack or GoTokenKind.Struct or GoTokenKind.Map or GoTokenKind.Chan or GoTokenKind.Interface
-          or GoTokenKind.Add or GoTokenKind.Sub or GoTokenKind.Mul or GoTokenKind.And or GoTokenKind.Xor or GoTokenKind.Arrow or GoTokenKind.Not: {
-          var (statement, _) = this.SimpleStmt(LabelOk);
-          if (!statement.Is("LabeledStmt"))
-            this.ExpectSemi();
-
-          return statement;
-        }
-        case GoTokenKind.Go:
-          return this.GoOrDefer(GoTokenKind.Go, "GoStmt");
-        case GoTokenKind.Defer:
-          return this.GoOrDefer(GoTokenKind.Defer, "DeferStmt");
-        case GoTokenKind.Return:
-          return this.ReturnStmt();
-        case GoTokenKind.Break or GoTokenKind.Continue or GoTokenKind.Goto or GoTokenKind.Fallthrough:
-          return this.BranchStmt(this.Tok);
-        case GoTokenKind.LBrace: {
-          var block = this.BlockStmt();
-          this.ExpectSemi();
-          return block;
-        }
-        case GoTokenKind.If:
-          return this.IfStmt();
-        case GoTokenKind.Switch:
-          return this.SwitchStmt();
-        case GoTokenKind.Select:
-          return this.SelectStmt();
-        case GoTokenKind.For:
-          return this.ForStmt();
-        case GoTokenKind.Semicolon: {
-          var empty = this.Make("EmptyStmt", this.Pos);
-          this.Next();
-          return empty;
-        }
-        case GoTokenKind.RBrace:
-          return this.Make("EmptyStmt", this.Pos);
-        default:
-          throw this.ErrorExpected(this.Pos, "statement");
-      }
-    } finally {
-      this.Leave();
-    }
-  }
-
-  // ---------------------------------------------------------------- declarations
-
-  private GoNode ImportSpec() {
-    GoNode? name = null;
-    if (this.Tok == GoTokenKind.Ident) {
-      name = this.Ident();
-    } else if (this.Tok == GoTokenKind.Period) {
-      name = this.Make("Ident", this.Pos).With("Name", ".");
-      this.Next();
-    }
-
-    var offset = this.Pos;
-    if (this.Tok != GoTokenKind.String)
-      throw Error(offset, this.Tok.IsLiteral() ? "import path must be a string" : "missing import path");
-
-    var path = this.Make("BasicLit", offset).With("Kind", "STRING").With("Value", this.Lit);
-    this.Next();
-    this.ExpectSemi();
-    return this.Make("ImportSpec", name?.Offset ?? offset).With("Name", name).With("Path", path);
-  }
-
-  private GoNode ValueSpec(GoTokenKind keyword, int iota) {
-    var names = this.IdentList();
-    GoNode? type = null;
-    var values = new List<GoNode>();
-    if (keyword == GoTokenKind.Const) {
-      if (this.Tok is not GoTokenKind.Eof and not GoTokenKind.Semicolon and not GoTokenKind.RParen) {
-        type = this.TryIdentOrType();
-        if (this.Tok == GoTokenKind.Assign) {
-          this.Next();
-          values = this.List(true);
-        }
-      }
-    } else {
-      if (this.Tok != GoTokenKind.Assign)
-        type = this.Type();
-
-      if (this.Tok == GoTokenKind.Assign) {
-        this.Next();
-        values = this.List(true);
-      }
-    }
-
-    this.ExpectSemi();
-    return this.Make("ValueSpec", names[0].Offset).With("Names", names).With("Type", type).With("Values", values).With("iota", iota.ToString(System.Globalization.CultureInfo.InvariantCulture));
-  }
-
-  private void GenericType(GoNode spec, int opening, GoNode name0, GoNode? type0) {
-    var list = this.ParameterList(name0, type0, GoTokenKind.RBrack, false);
-    this.Expect(GoTokenKind.RBrack);
-    spec.With("TypeParams", this.Make("FieldList", opening).With("List", list));
-    if (this.Tok == GoTokenKind.Assign) {
-      spec.With("alias", true);
-      this.Next();
-    }
-
-    spec.With("Type", this.Type());
-  }
-
-  private GoNode TypeSpec() {
-    var name = this.Ident();
+  private GoNode TypeSpecNode(GoNode name, TypeSpecParts parts) {
     var spec = this.Make("TypeSpec", name.Offset).With("Name", name);
-    if (this.Tok == GoTokenKind.LBrack) {
-      var lbrack = this.Pos;
-      this.Next();
-      if (this.Tok == GoTokenKind.Ident) {
-        GoNode x = this.Ident();
-        if (this.Tok != GoTokenKind.LBrack) {
-          ++this._exprLev;
-          var lhs = this.PrimaryExpr(x);
-          x = this.BinaryExpr(lhs, 1);
-          --this._exprLev;
-        }
+    if (parts.TypeParameters is { } parameters)
+      spec.With("TypeParams", parameters);
 
-        var (parameterName, parameterType) = ExtractName(x, this.Tok == GoTokenKind.Comma);
-        if (parameterName is not null && (parameterType is not null || this.Tok != GoTokenKind.RBrack))
-          this.GenericType(spec, lbrack, parameterName, parameterType);
-        else
-          spec.With("Type", this.ArrayType(lbrack, x));
-      } else {
-        spec.With("Type", this.ArrayType(lbrack, null));
-      }
-    } else {
-      if (this.Tok == GoTokenKind.Assign) {
-        spec.With("alias", true);
-        this.Next();
-      }
+    if (parts.Alias)
+      spec.With("alias", true);
 
-      spec.With("Type", this.Type());
-    }
-
-    this.ExpectSemi();
-    return spec;
+    return spec.With("Type", parts.Type);
   }
 
-  /// <summary>Splits the expression after <c>type T[</c> into the name of a type parameter and its constraint where it is one.</summary>
+  private GoNode ArrayTypeNode(GoParserToken bracket, ArrayParts parts) => this.Make("ArrayType", bracket).With("Len", parts.Length).With("Elt", parts.Element);
+
+  /// <summary>The expression after <c>type T[</c>, and whether it names a type parameter (go/parser's <c>extractName</c>).</summary>
+  private GoNode PushHead(GoNode x) {
+    var (name, type) = ExtractName(x, this.Peek().Kind == GoTokenKind.Comma);
+    this._heads.Push(new(x, name, type, name is not null && (type is not null || this.Peek().Kind != GoTokenKind.RBrack)));
+    return x;
+  }
+
+  private int HeadOffset() => this._heads.Peek().Name!.Offset;
+
+  private Param HeadParameter(List<GoNode> terms) {
+    var head = this._heads.Peek();
+    return new(head.Name, this.Union(head.Type!, terms));
+  }
+
+  private Param HeadParameter(ParamPart? part) => this.Parameter(this._heads.Peek().Name!, part);
+
+  private TypeSpecParts TypeSpecWithHead(GoParserToken bracket, object tail) {
+    var head = this._heads.Pop();
+    return tail is TypeSpecParts generic
+      ? generic with { TypeParameters = this.FieldList(bracket, generic.Parameters!) }
+      : new(null, false, this.Make("ArrayType", bracket).With("Len", head.Expression).With("Elt", (GoNode)tail));
+  }
+
   private static (GoNode? Name, GoNode? Type) ExtractName(GoNode x, bool force) {
     switch (x.Kind) {
       case "Ident":
@@ -1545,85 +587,333 @@ internal sealed class GoParser {
     _ => false
   };
 
-  private GoNode GenDecl(GoTokenKind keyword, Func<int, GoNode> spec) {
-    var offset = this.Expect(keyword);
-    var list = new List<GoNode>();
-    var grouped = false;
-    if (this.Tok == GoTokenKind.LParen) {
-      grouped = true;
-      this.Next();
-      for (var iota = 0; this.Tok != GoTokenKind.RParen && this.Tok != GoTokenKind.Eof; ++iota)
-        list.Add(spec(iota));
-
-      this.Expect(GoTokenKind.RParen);
-      this.ExpectSemi();
-    } else {
-      list.Add(spec(0));
-    }
-
-    return this.Make("GenDecl", offset).With("Tok", keyword.Spelling()).With("Specs", list).With("grouped", grouped);
+  private GoNode FuncDecl(GoParserToken func, GoNode? receiver, GoNode name, GoNode? typeParameters, GoNode parameters, GoNode? results, object body) {
+    var type = this.Make("FuncType", func).With("TypeParams", typeParameters).With("Params", parameters).With("Results", results);
+    return this.Make("FuncDecl", func).With("Recv", receiver).With("Name", name).With("Type", type).With("Body", body as GoNode);
   }
 
-  private GoNode FuncDecl() {
-    var offset = this.Expect(GoTokenKind.Func);
-    GoNode? receiver = null;
-    if (this.Tok == GoTokenKind.LParen)
-      receiver = this.Parameters(false);
+  // ---------------------------------------------------------------------------------------------
+  // Types
 
-    var name = this.Ident();
-    GoNode? typeParameters = null;
-    if (this.Tok == GoTokenKind.LBrack)
-      typeParameters = this.TypeParameters();
+  private List<GoNode> TypeArguments(List<GoNode> list, GoParserToken closing) => list.Count > 0 ? list : throw this.Expected(closing.Offset, "type argument list");
 
-    var parameters = this.Parameters(false);
-    var results = this.Parameters(true);
-    GoNode? body = null;
-    switch (this.Tok) {
-      case GoTokenKind.LBrace:
-        body = this.BlockStmt();
-        this.ExpectSemi();
-        break;
-      case GoTokenKind.Semicolon:
-        this.Next();
-        if (this.Tok == GoTokenKind.LBrace)
-          throw Error(this.Pos, "unexpected semicolon or newline before {");
+  private BracketList BracketArguments(GoNode first, List<GoNode> rest, GoParserToken? trailing)
+    => this._lastBracket = new(Prepend(first, rest), trailing?.Offset ?? -1);
 
-        break;
+  /// <summary>Brackets after a name with one expression and a type after them: an array type, whose length may not be followed by a comma.</summary>
+  private BracketParts Bracket(GoParserToken bracket, BracketList arguments, GoNode? element)
+    => element is not null && arguments.TrailingComma >= 0
+      ? throw this.Error(arguments.TrailingComma, "unexpected comma; expecting ]")
+      : new(bracket, arguments.Arguments, element);
+
+  /// <summary>Brackets after a name, given the name: an array type of a field or parameter of that name, or an instance of a generic type of that name.</summary>
+  private (GoNode? Name, GoNode Type) OfBracket(GoNode name, BracketParts parts) {
+    if (parts.Arguments.Count == 0)
+      return (name, this.Make("ArrayType", parts.Bracket).With("Elt", parts.Element));
+
+    if (parts.Element is { } element)
+      return (name, this.Make("ArrayType", parts.Bracket).With("Len", parts.Arguments[0]).With("Elt", element));
+
+    return (null, this.PackIndex(name, parts.Arguments));
+  }
+
+  private FieldParts FieldOfBracket(GoNode name, BracketParts parts) {
+    var (field, type) = this.OfBracket(name, parts);
+    return new(field is null ? [] : [field], type);
+  }
+
+  private GoNode FieldNode(FieldParts parts, GoParserToken? tag)
+    => this.Make("Field", parts.Names.Count > 0 ? parts.Names[0].Offset : parts.Type.Offset).With("Names", parts.Names).With("Type", parts.Type)
+      .With("Tag", tag is null ? null : this.Make("BasicLit", tag).With("Kind", "STRING").With("Value", tag.Literal));
+
+  private GoNode StructTypeNode(GoParserToken keyword, GoParserToken brace, List<GoNode> fields) => this.Make("StructType", keyword).With("Fields", this.FieldList(brace, fields));
+
+  private GoNode InterfaceTypeNode(GoParserToken keyword, GoParserToken brace, List<GoNode> elements) => this.Make("InterfaceType", keyword).With("Methods", this.FieldList(brace, elements));
+
+  private GoNode EmbeddedField(GoNode type) => this.Make("Field", type.Offset).With("Names", new List<GoNode>()).With("Type", type);
+
+  private GoNode FuncTypeNode(GoParserToken? func, GoNode parameters, GoNode? results)
+    => this.Make("FuncType", func?.Offset ?? parameters.Offset).With("Params", parameters).With("Results", results);
+
+  private GoNode ResultOfType(GoNode type) => this.Make("FieldList", type.Offset).With("List", new List<GoNode> { this.Make("Field", type.Offset).With("Names", new List<GoNode>()).With("Type", type) });
+
+  private GoNode TypeParameterList(GoParserToken bracket, List<GoNode> list, GoParserToken closing)
+    => list.Count > 0 ? this.FieldList(bracket, list) : throw this.Error(closing.Offset, "empty type parameter list");
+
+  private GoNode PushFirst(GoNode first, int bracket) {
+    this._firsts.Push((first, bracket));
+    return first;
+  }
+
+  private int FirstBracket() => this._firsts.Peek().Bracket;
+
+  private int FirstOffset() => this._firsts.Peek().First.Offset;
+
+  private Param FirstParameter(ParamPart? part) => this.Parameter(this._firsts.Peek().First, part);
+
+  private List<GoNode> FirstAnd(List<GoNode> rest) => Prepend(this._firsts.Pop().First, rest);
+
+  /// <summary>A parameter that starts with a name, completed by what follows the name.</summary>
+  private Param Parameter(GoNode name, ParamPart? part) {
+    switch (part?.Kind) {
+      case null:
+        return new(name, null);
+      case ParamPartKind.Typed:
+        return new(name, part.Type);
+      case ParamPartKind.Bracket: {
+        var (field, type) = this.OfBracket(name, part.Bracket!);
+        return new(field, this.Union(type, part.Tail));
+      }
+      case ParamPartKind.Qualified:
+        return new(null, this.Union(this.Instance(this.Selector(name, part.Type), part.TypeArguments), part.Tail));
       default:
-        this.ExpectSemi();
-        break;
+        return new(null, this.Union(name, part.Tail));
     }
-
-    var type = this.Make("FuncType", offset).With("TypeParams", typeParameters).With("Params", parameters).With("Results", results);
-    return this.Make("FuncDecl", offset).With("Recv", receiver).With("Name", name).With("Type", type).With("Body", body);
   }
 
-  private GoNode Decl() => this.Tok switch {
-    GoTokenKind.Const => this.GenDecl(GoTokenKind.Const, iota => this.ValueSpec(GoTokenKind.Const, iota)),
-    GoTokenKind.Var => this.GenDecl(GoTokenKind.Var, iota => this.ValueSpec(GoTokenKind.Var, iota)),
-    GoTokenKind.Type => this.GenDecl(GoTokenKind.Type, _ => this.TypeSpec()),
-    GoTokenKind.Func => this.FuncDecl(),
-    _ => throw this.ErrorExpected(this.Pos, "declaration")
-  };
+  /// <summary>go/parser's <c>parseParameterList</c> after the loop: the parameters grouped by their types, with its errors for names and types that are missing.</summary>
+  private List<GoNode> ParameterList(int offset0, Param? first, List<Param> rest) {
+    var typeParameters = this._closing == GoTokenKind.RBrack;
+    var list = new List<Param>();
+    var named = 0;
+    var typed = 0;
+    // Every parameter the grammar reads has a name or a type.
+    foreach (var parameter in first is null ? rest : rest.Prepend(first)) {
+      list.Add(parameter);
+      if (parameter.Name is not null && parameter.Type is not null)
+        ++named;
 
-  private GoNode File() {
-    var offset = this.Expect(GoTokenKind.Package);
-    var name = this.Ident();
-    this.ExpectSemi();
-    var declarations = new List<GoNode>();
-    while (this.Tok == GoTokenKind.Import)
-      declarations.Add(this.GenDecl(GoTokenKind.Import, _ => this.ImportSpec()));
-
-    var previous = GoTokenKind.Import;
-    while (this.Tok != GoTokenKind.Eof) {
-      if (this.Tok == GoTokenKind.Import && previous != GoTokenKind.Import)
-        throw Error(this.Pos, "imports must appear before other declarations");
-
-      previous = this.Tok;
-      declarations.Add(this.Decl());
+      if (parameter.Type is not null)
+        ++typed;
     }
 
-    return this.Make("File", offset).With("Name", name).With("Decls", declarations).With("GoVersion", GoBuildConstraint.MinimumMinor(this._scanner.BuildConstraint));
+    var parameters = new List<GoNode>();
+    if (named == 0) {
+      list = [.. list.Select(parameter => parameter.Name is { } type ? new Param(null, type) : parameter)];
+      if (typeParameters) {
+        if (named == typed)
+          throw this.Error(this.Pos, "missing type constraint");
+
+        throw this.Error(offset0, list.Count == 1 ? "missing type parameter name or invalid array length" : "missing type parameter name");
+      }
+    } else if (named != list.Count) {
+      var errorOffset = -1;
+      GoNode? current = null;
+      for (var index = list.Count - 1; index >= 0; --index) {
+        var parameter = list[index];
+        if (parameter.Type is not null) {
+          current = parameter.Type;
+          if (parameter.Name is null)
+            errorOffset = current.Offset;
+        } else if (current is not null) {
+          list[index] = parameter with { Type = current };
+        } else {
+          errorOffset = parameter.Name!.Offset;
+        }
+      }
+
+      if (errorOffset >= 0) {
+        if (named == typed)
+          throw this.Error(this.Pos, typeParameters ? "missing type constraint" : "missing parameter type");
+
+        throw this.Error(errorOffset, typeParameters ? list.Count == 1 ? "missing type parameter name or invalid array length" : "missing type parameter name" : "missing parameter name");
+      }
+    }
+
+    for (var index = 0; index < list.Count; ++index)
+      if (list[index].Type is { Kind: "Ellipsis" } dots && (!this._dotsOk || index + 1 < list.Count))
+        throw this.Error(dots.Offset, this._dotsOk ? "can only use ... with final parameter" : "invalid use of ...");
+
+    if (named == 0) {
+      foreach (var parameter in list)
+        parameters.Add(this.Make("Field", parameter.Type!.Offset).With("Names", new List<GoNode>()).With("Type", parameter.Type));
+
+      return parameters;
+    }
+
+    var names = new List<GoNode>();
+    GoNode? current2 = null;
+    foreach (var parameter in list) {
+      if (!ReferenceEquals(parameter.Type, current2)) {
+        if (names.Count > 0)
+          parameters.Add(this.Make("Field", names[0].Offset).With("Names", names).With("Type", current2));
+
+        names = [];
+        current2 = parameter.Type;
+      }
+
+      names.Add(parameter.Name!);
+    }
+
+    parameters.Add(this.Make("Field", names[0].Offset).With("Names", names).With("Type", current2));
+    return parameters;
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Expressions
+
+  private GoNode BeginPrimary(GoNode x) {
+    this._primaries.Push(x);
+    return x;
+  }
+
+  private GoNode EndPrimary(List<GoNode>? suffixes) {
+    this.Unnest((suffixes?.Count ?? 0) + 1);
+    return this._primaries.Pop();
+  }
+
+  private GoNode Apply(GoNode x) {
+    this._primaries.Pop();
+    this._primaries.Push(x);
+    return x;
+  }
+
+  private GoNode SelectorNode(GoParserToken name) {
+    var x = this._primaries.Peek();
+    return this.Apply(this.Make("SelectorExpr", x.Offset).With("X", x).With("Sel", this.IdentNode(name)));
+  }
+
+  private GoNode TypeAssertion(object type) {
+    var x = this._primaries.Peek();
+    return this.Apply(this.Make("TypeAssertExpr", x.Offset).With("X", x).With("Type", type as GoNode));
+  }
+
+  private GoNode IndexOrSlice(IndexParts parts) {
+    var x = this._primaries.Peek();
+    switch (parts.Tail) {
+      case SliceParts slice:
+        if (slice.Second is { } second) {
+          if (slice.High is null)
+            throw this.Error(slice.Colon.Offset, "middle index required in 3-index slice");
+
+          if (second.Max is null)
+            throw this.Error(second.Colon.Offset, "final index required in 3-index slice");
+        }
+
+        return this.Apply(this.Make("SliceExpr", x.Offset).With("X", x).With("Low", parts.Index).With("High", slice.High).With("Max", slice.Second?.Max)
+          .With("Slice3", slice.Second is not null));
+      case List<object> types:
+        return this.Apply(this.PackIndex(x, [parts.Index!, .. types.OfType<GoNode>()]));
+      default:
+        return this.Apply(this.Make("IndexExpr", x.Offset).With("X", x).With("Index", parts.Index));
+    }
+  }
+
+  private GoNode CallNode(ArgumentList arguments) {
+    var x = this._primaries.Peek();
+    var list = arguments.Spread is { } spread ? [.. arguments.Plain, spread] : arguments.Plain;
+    return this.Apply(this.Make("CallExpr", x.Offset).With("Fun", x).With("Args", list).With("spread", arguments.Spread is not null));
+  }
+
+  private GoNode Composite(GoNode literal) {
+    var x = this._primaries.Peek();
+    return this.Apply(this.Make("CompositeLit", x.Offset).With("Type", x).With("Elts", literal.Nodes("Elts")));
+  }
+
+  private GoNode KeyedElement(GoNode key, GoNode? value) => value is null ? key : this.Make("KeyValueExpr", key.Offset).With("Key", key).With("Value", value);
+
+  private GoNode FuncLit(GoNode type, GoNode? body) => body is null ? type : this.Make("FuncLit", type.Offset).With("Type", type).With("Body", body);
+
+  /// <summary><c>&lt;-x</c>: a receive, or with a channel type after the arrow, a receive-only channel type (go/parser's <c>unaryExpr</c>).</summary>
+  private GoNode Receive(GoParserToken arrow, GoNode x) {
+    if (!x.Is("ChanType"))
+      return this.Make("UnaryExpr", arrow).With("Op", "<-").With("X", x);
+
+    // <-chan T: the arrow belongs to the channel type; a <- chan of a send channel is no type.
+    var direction = "send";
+    var type = x;
+    while (type is { Kind: "ChanType" } && direction == "send") {
+      if (type.Text("Dir") == "recv")
+        throw this.Expected(type.Offset, "'chan'");
+
+      direction = type.Text("Dir")!;
+      type.With("Dir", "recv");
+      type = type.Node("Value");
+    }
+
+    if (direction == "send")
+      throw this.Expected(arrow.Offset, "channel type");
+
+    return this.Make("ChanType", arrow).With("Dir", "recv").With("Value", x.Node("Value"));
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Statements
+
+  private GoNode Simple(List<GoNode> x, object tail) {
+    var statement = tail switch {
+      Labeled labeled => this.Make("LabeledStmt", x[0].Offset).With("Label", x[0]).With("Stmt", labeled.Statement),
+      Operation { Ys: { } ys } assignment => this.Make("AssignStmt", x[0].Offset).With("Lhs", x).With("Tok", assignment.Op!.Kind.Spelling()).With("Rhs", ys),
+      Operation { Range: true } range => this.Make("AssignStmt", x[0].Offset).With("Lhs", x).With("Tok", range.Op!.Kind.Spelling()).With("Rhs", new List<GoNode> { range.Y! })
+        .With("range", true),
+      Operation { Op.Kind: GoTokenKind.Arrow } send => this.Make("SendStmt", x[0].Offset).With("Chan", x[0]).With("Value", send.Y),
+      Operation incDec => this.Make("IncDecStmt", x[0].Offset).With("X", x[0]).With("Tok", incDec.Op!.Kind.Spelling()),
+      _ => this.Make("ExprStmt", x[0].Offset).With("X", x[0])
+    };
+    return this._lastSimple = statement;
+  }
+
+  private GoNode CallOf(GoNode x, string keyword) => GoSyntaxCheck.Call(x, keyword, this.Peek().EndOffset);
+
+  private GoNode Branch(GoParserToken keyword, GoNode? label) => this.Make("BranchStmt", keyword).With("Tok", keyword.Kind.Spelling()).With("Label", label);
+
+  private IfParts IfHeaderParts(GoNode? init, object rest) {
+    this.Peek();
+    if (rest is not IfCondition condition)
+      return new(null, GoSyntaxCheck.MakeExpr(init, "boolean expression")!);
+
+    if (condition.Cond is null)
+      throw this.Error(condition.Semicolon.Offset, condition.Semicolon.Literal == "\n" ? "unexpected newline, expecting { after if clause" : "missing condition in if statement");
+
+    return new(init, GoSyntaxCheck.MakeExpr(condition.Cond, "boolean expression")!);
+  }
+
+  private GoNode IfNode(GoParserToken keyword, IfParts header, GoNode body, object otherwise)
+    => this.Make("IfStmt", keyword).With("Init", header.Init).With("Cond", header.Cond).With("Body", body).With("Else", otherwise as GoNode);
+
+  private SwitchParts SwitchGuard(SwitchParts parts) {
+    this.Peek();
+    return parts with { TypeSwitch = GoSyntaxCheck.IsTypeSwitchGuard(parts.Statement) };
+  }
+
+  private GoNode SwitchNode(GoParserToken keyword, SwitchParts? header, GoParserToken brace, List<GoNode> clauses) {
+    this.Peek();
+    var body = this.Make("BlockStmt", brace).With("List", clauses);
+    if (header is { TypeSwitch: true })
+      return this.Make("TypeSwitchStmt", keyword).With("Init", header.Init).With("Assign", header.Statement).With("Body", body);
+
+    return this.Make("SwitchStmt", keyword).With("Init", header?.Init).With("Tag", GoSyntaxCheck.MakeExpr(header?.Statement, "switch expression")).With("Body", body);
+  }
+
+  private GoNode CommClauseNode(GoParserToken keyword, List<GoNode>? lhs, object? communication, List<GoNode> body) {
+    var statement = communication switch {
+      null => null,
+      Operation { Op.Kind: GoTokenKind.Arrow } send => this.Make("SendStmt", lhs![0].Offset).With("Chan", lhs[0]).With("Value", send.Y),
+      Operation assignment => this.Make("AssignStmt", lhs![0].Offset).With("Lhs", lhs).With("Tok", assignment.Op!.Kind.Spelling()).With("Rhs", assignment.Ys),
+      _ => this.Make("ExprStmt", lhs![0].Offset).With("X", lhs[0])
+    };
+    return this.Make("CommClause", keyword).With("Comm", statement).With("Body", body);
+  }
+
+  private ForParts RangeWithoutKeys(GoParserToken range, GoNode x) {
+    var rhs = new List<GoNode> { this.Make("UnaryExpr", range).With("Op", "range").With("X", x) };
+    return new(null, this.Make("AssignStmt", range).With("Lhs", new List<GoNode>()).With("Rhs", rhs), null, true);
+  }
+
+  private GoNode ForNode(GoParserToken keyword, ForParts? header, GoNode body) {
+    this.Peek();
+    if (header is { IsRange: true }) {
+      var assignment = header.Cond!;
+      var lhs = assignment.Nodes("Lhs");
+      if (lhs.Count > 2)
+        throw this.Expected(lhs[^1].Offset, "at most 2 expressions");
+
+      return this.Make("RangeStmt", keyword).With("Key", lhs.Count > 0 ? lhs[0] : null).With("Value", lhs.Count > 1 ? lhs[1] : null)
+        .With("Tok", assignment.Text("Tok")).With("X", assignment.Nodes("Rhs")[0].Node("X")).With("Body", body);
+    }
+
+    return this.Make("ForStmt", keyword).With("Init", header?.Init).With("Cond", GoSyntaxCheck.MakeExpr(header?.Cond, "boolean or range expression"))
+      .With("Post", header?.Post).With("Body", body);
   }
 
 }

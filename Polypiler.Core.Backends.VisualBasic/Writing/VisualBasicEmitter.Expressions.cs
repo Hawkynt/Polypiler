@@ -439,12 +439,22 @@ public static partial class VisualBasicEmitter {
     }
 
     /// <summary>
+    /// Whether a tag has no form here: an object reference and a decimal, which a <c>Variant</c> holds by
+    /// <c>Set</c> and as the bits of a <c>Decimal</c>, which the backend does not write yet, and every tag
+    /// of Polypiler's own, which no Visual Basic code may observe (#1583).
+    /// </summary>
+    private static bool Unwritten(IrVariantTag tag) => tag is IrVariantTag.Object or IrVariantTag.Decimal || (int)tag >= IrVariants.FirstOwnTag;
+
+    /// <summary>
     /// A value of the dynamic type as a <c>Variant</c>: <c>Empty</c>, <c>Null</c>, or the payload through
     /// the conversion function of its type, which gives the <c>Variant</c> that subtype also where a
     /// literal would have another (<c>5</c> is an <c>Integer</c>, <c>CLng(5)</c> a <c>Long</c>); a date
     /// through <c>CDate</c>, a currency's ten thousandths through <c>CCur</c> of the exact quotient.
     /// </summary>
     private VbExpression VariantOf(IrVariantOf made) {
+      if (Unwritten(made.Tag))
+        return this.Inexpressible($"a variant of the tag {made.Tag}");
+
       switch (made.Tag) {
         case IrVariantTag.Empty:
           return new VbName("Empty");
@@ -469,6 +479,9 @@ public static partial class VisualBasicEmitter {
     /// (type mismatch) for another one first.
     /// </summary>
     private VbExpression VariantValue(IrVariantValue value) {
+      if (Unwritten(value.Tag))
+        return this.Inexpressible($"a variant of the tag {value.Tag}");
+
       var variant = this.Expression(value.Value);
       if (!value.IsTested) {
         variant = this.Variable(value.Value, variant);

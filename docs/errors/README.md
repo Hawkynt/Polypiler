@@ -149,6 +149,10 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY1003](PLY1003.md) | error | 4 (InvalidSource) | `<CS0220\|CS0221>: <the compiler's message>` | PROTOTYPE |
 | [PLY1052](PLY1052.md) | error | 3 (UnsupportedConstruct) | `<reason>` | PROTOTYPE |
 | [PLY1053](PLY1053.md) | error | 3 (UnsupportedConstruct) | `'<operation>' cannot be expressed in C# profile '<profile>'` | PROTOTYPE |
+| [PLY1091](PLY1091.md) | error | 6 (TargetBuildFailure) | `the C# compiler rejected the input: <every CS error with its file, line, column and text>` | #220 |
+| [PLY1092](PLY1092.md) | error | 7 (OracleFailure) | `the C# driver crashed with exit code <code>: <standard error>` | #220 |
+| [PLY1094](PLY1094.md) | error | 5 (SemanticMismatch) | `call <index>: expected <values>, actual <values>` | #220 |
+| [PLY1095](PLY1095.md) | error | 7 (OracleFailure) | `<reason>` | #220 |
 
 ## PLY1100–PLY1199 · javascript
 
@@ -163,6 +167,10 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY1106](PLY1106.md) | error | 3 (UnsupportedConstruct) | `<reason>` | PROTOTYPE |
 | [PLY1107](PLY1107.md) | error | 3 (UnsupportedConstruct) | `a thrown value that is not an Error reaches <place>, which observes it` | #1323 |
 | [PLY1152](PLY1152.md) | error | 3 (UnsupportedConstruct) | `'<operation>' cannot be expressed in JavaScript profile '<profile>'` | PROTOTYPE |
+| [PLY1191](PLY1191.md) | error | 6 (TargetBuildFailure) | `node rejected the input: <file>:<line>: SyntaxError: <text>` | #234 |
+| [PLY1192](PLY1192.md) | error | 7 (OracleFailure) | `the JavaScript driver exited with code <code>: <standard error>` | #234 |
+| [PLY1194](PLY1194.md) | error | 5 (SemanticMismatch) | `call <index>: expected <values>, actual <values>` | #234 |
+| [PLY1195](PLY1195.md) | error | 7 (OracleFailure) | `<reason>` | #234 |
 
 ## PLY1400–PLY1499 · cpp
 
@@ -221,6 +229,27 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY1591](PLY1591.md) | error | 6 (TargetBuildFailure) | `the Rust compiler rejected the input: <every error with its code, text and location>` | #468 |
 | [PLY1592](PLY1592.md) | error | 7 (OracleFailure) | `the Rust driver died with exit code <code>: <standard error>` | #468 |
 | [PLY1595](PLY1595.md) | error | 7 (OracleFailure) | `<reason>` | #468 |
+
+## PLY1600–PLY1699 · kotlin
+
+| Code | Severity | Exit code | Message | Owner |
+| --- | --- | --- | --- | --- |
+| [PLY1600](PLY1600.md) | error | 4 (InvalidSource) | `Kotlin syntax error: <detail>` | #424 |
+| [PLY1601](PLY1601.md) | error | 3 (UnsupportedConstruct) | `<the operator, conversion or literal and why>` | #424 |
+| [PLY1610](PLY1610.md) | error | 3 (UnsupportedConstruct) | `<the construct and why>` | #421 |
+| [PLY1620](PLY1620.md) | error | 3 (UnsupportedConstruct) | `<the construct and why>` | #423 |
+| [PLY1630](PLY1630.md) | error | 3 (UnsupportedConstruct) | `<the function or name and why>` | #422 |
+| [PLY1640](PLY1640.md) | error | 3 (UnsupportedConstruct) | `<the class, interface, object or nullable type>` | #425 |
+| [PLY1650](PLY1650.md) | error | 3 (UnsupportedConstruct) | `type '<type>' has no Kotlin representation in profile '<profile>'` | #419 |
+| [PLY1651](PLY1651.md) | error | 3 (UnsupportedConstruct) | `'<operation>' cannot be expressed in Kotlin profile '<profile>'` | #419 |
+| [PLY1658](PLY1658.md) | error | 3 (UnsupportedConstruct) | `<the statement or jump and why>` | #416 |
+| [PLY1666](PLY1666.md) | error | 3 (UnsupportedConstruct) | `<the layout, view or pointer and why>` | #418 |
+| [PLY1674](PLY1674.md) | error | 3 (UnsupportedConstruct) | `exports '<a>' and '<b>' both map to the Kotlin name '<name>'` | #417 |
+| [PLY1682](PLY1682.md) | error | 3 (UnsupportedConstruct) | `<the class, interface or struct and why>` | #420 |
+| [PLY1691](PLY1691.md) | error | 6 (TargetBuildFailure) | `the Kotlin toolchain rejected the input: <the compiler's errors with file and line>` | #426 |
+| [PLY1692](PLY1692.md) | error | 7 (OracleFailure) | `the Kotlin driver died with exit code <code>: <standard error>` | #426 |
+| [PLY1694](PLY1694.md) | error | 7 (OracleFailure) | `call <call>: expected <expected>, actual <actual>` | #426 |
+| [PLY1695](PLY1695.md) | error | 7 (OracleFailure) | `<reason>` | #426 |
 
 ## PLY1700–PLY1799 · perl
 
@@ -323,7 +352,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY2692](PLY2692.md) | error | 7 (OracleFailure) | `the LibreOffice Basic driver exited with code <code>: <standard error>` | #1096 |
 | [PLY2693](PLY2693.md) | error | 7 (OracleFailure) | `the Visual Basic .NET driver exited with code <code> without its answer: <standard error>` | #1096 |
 | [PLY2695](PLY2695.md) | error | 7 (OracleFailure) | `<the driver answered another number of calls, or a line that is no answer>` | #1096 |
-| [PLY2696](PLY2696.md) | error | 7 (OracleFailure) | `the recorded dialect table differs from tests/fixtures/visualbasic/vbnet/ErrProbe.expected.txt at '<entry>'` | #1096 |
+| [PLY2696](PLY2696.md) | error | 7 (OracleFailure) | `the recorded dialect table differs from spec/languages/visualbasic/vbnet-errors.yaml at '<entry>'` | #1096 |
 
 ## PLY2800–PLY2899 · batch
 
@@ -378,6 +407,12 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 
 | Code | Severity | Exit code | Message | Owner |
 | --- | --- | --- | --- | --- |
+| [PLY3900](PLY3900.md) | error | 4 (InvalidSource) | `'<file>' is too short to be a Commodore BASIC program (<n> byte(s))` | #1005 |
+| [PLY3901](PLY3901.md) | error | 4 (InvalidSource) | `load address $<address> is not the BASIC start of a known dialect; pass a dialect explicitly` | #1005 |
+| [PLY3902](PLY3902.md) | warning | — | `line <n>: stored link $<link> differs from the next line's address $<address>` | #1005 |
+| [PLY3903](PLY3903.md) | error | 4 (InvalidSource) | `line <n> at offset <offset> is not terminated` | #1005 |
+| [PLY3904](PLY3904.md) | warning | — | `line number <n> follows <previous> \| line number <n> exceeds 63999` | #1005 |
+| [PLY3905](PLY3905.md) | error | 4 (InvalidSource) | `program ends at offset <offset> without an end marker` | #1005 |
 | [PLY3935](PLY3935.md) | error | 7 (OracleFailure) | `VICE run of '<program>' failed: <cause>` | FMT-CBMBASIC-ORACLE |
 | [PLY3936](PLY3936.md) | error | 7 (OracleFailure) | `petcat <operation> failed for dialect '<dialect>': <cause>` | FMT-CBMBASIC-ORACLE |
 | [PLY3960](PLY3960.md) | error | 7 (OracleFailure) | `PC-BASIC <operation> failed: <cause>` | FMT-GWBASIC-ORACLE |
@@ -417,3 +452,8 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY4061](PLY4061.md) | error | 3 (UnsupportedConstruct) | `ELF <field> '<value>' is not supported` | MACH-BIN-ELF |
 | [PLY4062](PLY4062.md) | error | 1 (EnvironmentError) | `ELF structure is corrupt: <detail>` | MACH-BIN-ELF |
 | [PLY4063](PLY4063.md) | warning | — | `relocation type <type> at <address> is not supported; code that depends on it cannot be translated standalone` | MACH-BIN-ELF |
+| [PLY4070](PLY4070.md) | warning | — | `indirect <jump> at <address> could not be resolved; code reachable only through it stays undecoded` | #942 |
+| [PLY4071](PLY4071.md) | warning | — | `bytes at <address> reached from <address> do not decode as <isa> <mode>; '<function>' is incomplete` | #942 |
+| [PLY4072](PLY4072.md) | warning | — | `byte <address> belongs to instructions starting at <address> and at <address>` | #942 |
+| [PLY4073](PLY4073.md) | warning | — | `control flow from <address> leaves the code at <address>` | #942 |
+| [PLY4074](PLY4074.md) | error | 10 (BudgetExceeded) | `discovery stopped after <n> instructions` | #942 |

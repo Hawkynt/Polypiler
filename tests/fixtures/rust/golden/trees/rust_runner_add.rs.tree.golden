@@ -1,0 +1,6 @@
+SourceFile(Items: [
+  FunctionItem(At: 3:1, Body: Block(At: 3:35, Tail: BinaryExpr(At: 4:7, Left: PathExpr(At: 4:5, Segments: [
+    "a"], Text: "a"), Op: "+", Right: PathExpr(At: 4:9, Segments: [
+    "b"], Text: "b"))), IsPublic: true, IsVisible: true, Name: "add", Parameters: [
+    Parameter(At: 3:12, Name: "a", Pattern: IdentifierPattern(At: 3:12, Name: "a"), Type: TypeRef(At: 3:15, Name: "u32", Text: "u32"))
+    Parameter(At: 3:20, Name: "b", Pattern: IdentifierPattern(At: 3:20, Name: "b"), Type: TypeRef(At: 3:23, Name: "u32", Text: "u32"))], ReceiverAt: 3:12, ReturnType: TypeRef(At: 3:31, Name: "u32", Text: "u32"))])

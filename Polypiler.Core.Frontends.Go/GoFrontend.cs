@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.ExceptionServices;
+using System.Threading;
 using Polypiler.Core.Frontends.Go.Ast;
 using Polypiler.Core.Frontends.Go.Checking;
 using Polypiler.Core.Frontends.Go.Lowering;
@@ -72,7 +74,7 @@ public sealed record GoCheckResult(GoVerdict Verdict, IReadOnlyList<Diagnostic> 
 /// <c>for</c> with <c>range</c> over an integer or a slice, <c>switch</c>, <c>break</c> and
 /// <c>continue</c>, the built-ins <c>len</c>, <c>make</c>, <c>min</c>, <c>max</c> and <c>panic</c>, and the
 /// exact functions of <c>math</c> and <c>math/bits</c>. The source is parsed by the frontend's own
-/// scanner and parser (<see cref="GoParser"/>) and type-checked by its own checker
+/// scanner and the parser generated from its grammar (<see cref="GoParser"/>) and type-checked by its own checker
 /// (<see cref="GoChecker"/>), without any Go installed: types and constant values are the checker's,
 /// and whatever Go refuses - a syntax error, an unused variable or import, a mismatched type, a
 /// constant that overflows - is refused with <see cref="CheckError"/>. Everything outside the subset
@@ -156,11 +158,30 @@ public static class GoFrontend {
   private static int LanguageMinor(GoNode file, GoImportOptions options)
     => file.Text("GoVersion") is { } version ? Math.Max(int.Parse(version, System.Globalization.CultureInfo.InvariantCulture), 21) : options.LanguageMinor;
 
+  /// <summary>The stack of the thread a parse runs on: the generated parser passes several rules for each of the levels of nesting it follows.</summary>
+  private const int ParseStackSize = 64 * 1024 * 1024;
+
+  private static GoNode Parse(GoSource text) {
+    GoNode? file = null;
+    ExceptionDispatchInfo? failure = null;
+    var thread = new Thread(() => {
+      try {
+        file = GoParser.ParseFile(text);
+      } catch (Exception exception) {
+        failure = ExceptionDispatchInfo.Capture(exception);
+      }
+    }, ParseStackSize);
+    thread.Start();
+    thread.Join();
+    failure?.Throw();
+    return file!;
+  }
+
   private static (GoNode? File, GoChecker? Checker, Diagnostic? Diagnostic) Analyze(string path, string source, GoImportOptions options) {
     var text = new GoSource(source);
     GoNode file;
     try {
-      file = GoParser.ParseFile(text);
+      file = Parse(text);
     } catch (GoSyntaxException exception) {
       var (line, column) = text.Position(exception.Offset);
       return (null, null, CheckErrorDescriptor.At($"Go syntax error: {exception.Message}", path, line, column));

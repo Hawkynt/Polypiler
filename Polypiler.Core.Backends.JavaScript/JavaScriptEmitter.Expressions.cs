@@ -65,6 +65,8 @@ public static partial class JavaScriptEmitter {
         case IrBinary { Left: IrIntrinsic { Op: IrIntrinsicOp.StrCompareOrdinal } ordinal, Right: IrConst { Value: 0 } } binary:
           // The sign of an ordinal comparison against 0 is the relational comparison of the strings, by code unit (ECMA-262 §7.2.13).
           return (Infix(this.Operand(ordinal.Arguments[0]), Sign(binary.Op), this.Operand(ordinal.Arguments[1])), false);
+        case IrBinary { Left.Type.IsUnion: true } union:
+          return this.UnionEquals(union);
         case IrBinary binary:
           var operands = binary.Left.Type;
           return operands.IsFloat ? this.BinaryFloat(binary)
@@ -128,6 +130,8 @@ public static partial class JavaScriptEmitter {
           return this.AsyncWrite(expression);
         case IrVariantOf or IrVariantTagOf or IrVariantValue:
           return this.Variant(expression);
+        case IrUnionOf or IrUnionTagOf or IrUnionValue:
+          return this.Union(expression);
         default:
           var call = (IrCall)expression;
           return (new JsCall(Id(this.Name(call.Function)), [.. call.Arguments.Select(this.Value)]), true);

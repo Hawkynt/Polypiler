@@ -491,6 +491,8 @@ public static partial class JavaScriptEmitter {
           return "bigint";
         case IrTypeKind.Variant:
           return "[tag, value]";
+        case IrTypeKind.Union:
+          return this.DescribeUnion(type.UnionType!);
         case IrTypeKind.I64 or IrTypeKind.U64:
           if (!this.Halves)
             return "bigint";

@@ -46,6 +46,12 @@ public sealed class Z3SolverResourceTests {
     info.ArgumentList.Add("--TestCaseFilter:FullyQualifiedName=" + typeof(Z3SolverResourceTests).FullName + "." + nameof(this.Queries_ReleaseNativeContextsBeforeManagedCollection));
     info.ArgumentList.Add("--Logger:console;verbosity=normal");
     info.Environment[Child] = "1";
+    // Under the coverage collector the child's test host loads the instrumented modules of this folder
+    // and is the first to write their hits files, as it exits. vstest kills a test host that has not
+    // exited 100 ms after the session (ProxyOperationManager.Close); a kill inside that write leaves
+    // a truncated hits file, on which the collector of the outer run fails (#1635). The child's vstest
+    // waits for its host instead, which returns as soon as the host has exited.
+    info.Environment["VSTEST_TESTHOST_SHUTDOWN_TIMEOUT"] = "60000";
     using var process = Process.Start(info)!;
     var stdout = process.StandardOutput.ReadToEndAsync();
     var stderr = process.StandardError.ReadToEndAsync();

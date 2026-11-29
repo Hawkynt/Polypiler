@@ -59,13 +59,13 @@ public sealed class IrVariantTests {
 
   [Test]
   public void Tags_HavePayloadTypes_AndTypesHaveTags() {
-    Assert.That(IrVariants.Tags, Has.Count.EqualTo(12));
+    Assert.That(IrVariants.Tags, Has.Count.EqualTo(19));
     Assert.That(IrVariants.Tags, Is.Ordered);
     Assert.That(IrVariants.PayloadType(IrVariantTag.Empty), Is.Null);
     Assert.That(IrVariants.PayloadType(IrVariantTag.Null), Is.Null);
     Assert.That(IrVariants.PayloadType(IrVariantTag.Currency), Is.EqualTo(IrType.I64));
     Assert.That(IrVariants.PayloadType(IrVariantTag.Date), Is.EqualTo(IrType.F64));
-    foreach (var tag in IrVariants.Tags.Where(tag => tag is not (IrVariantTag.Empty or IrVariantTag.Null or IrVariantTag.Currency or IrVariantTag.Date)))
+    foreach (var tag in IrVariants.Tags.Where(tag => tag is not (IrVariantTag.Empty or IrVariantTag.Null or IrVariantTag.Undefined or IrVariantTag.Currency or IrVariantTag.Date or IrVariantTag.Decimal)))
       Assert.That(IrVariants.TagOf(IrVariants.PayloadType(tag)!), Is.EqualTo(tag), tag.ToString());
 
     var colour = new IrEnumType("Colour", IrType.I32, [new("Red", 0)]);

@@ -31,6 +31,7 @@ Original chapter numbers and section links are retained. The pages here are a re
 - [Classes](reference/classes.md) — sealed classes, record classes, JavaScript classes and constructor functions: the object model of the IR, what each frontend imports and how each profile writes them.
 - [Optional values](reference/optional-values.md) — `T?`, `null` and `undefined`: the optional type of the IR, C#'s lifted operators and JavaScript's coercion written out, and how each profile writes `??`, `?.` and `??=`.
 - [Variants](reference/variants.md) — the dynamic type `variant`: a value with its COM `VARENUM` tag, made, tested and unboxed by three nodes; Visual Basic's `Variant` rules are the frontend's code over them, and how each backend writes one.
+- [Closed tagged unions](reference/unions.md) — `union<i32, str>`: two to four member types in a canonical order, made, tested and unwrapped by three nodes, compared member by member with `==`; every backend refuses it until it has a lowering.
 - [Collections](reference/collections.md) — lists, maps and sets: the two orders of enumeration, the equality of keys and the key kept, what a change does to a loop, and how each profile writes them.
 - [Sequences](reference/sequences.md) — C# iterators and JavaScript generators: laziness, restartable and single-pass sequences, closing on early exit, and the state machine below ECMAScript 2015.
 - [Sequence operations](reference/sequence-operations.md) — LINQ to Objects and JavaScript's array callbacks: deferred against eager, the order of the lambda calls, one loop per chain, the stable sort.
@@ -47,6 +48,7 @@ Original chapter numbers and section links are retained. The pages here are a re
 - [String operations](reference/string-operations.md) — strings of UTF-16 code units: every operation with its ordinal meaning, the two white-space sets, what each frontend imports or refuses and how each profile writes it.
 - [Numbers to text and back](reference/number-text.md) — the conversions between numbers, truth values and text by the rules of .NET and of ECMA-262, each an operation of its own: what each frontend imports or refuses and how each profile writes it.
 - [Enums](reference/enums.md) — C# enums and JavaScript frozen objects of named numbers as named integer types, with .NET's rules for the text, the parse and the order of the names: what each frontend imports or refuses and how each profile writes it.
+- [Grammars and generated parsers](architecture/GRAMMARS.md) — the pegen format with hooks, guards and overlays, the runtime `Polypiler.Core.Syntax`, regenerating and the drift check.
 - [C# frontend](architecture/CSHARP-FRONTEND.md) — Roslyn binding, the host-class import boundary, typed lowering, semantic caveats and refusals.
 - [C# backend](architecture/CSHARP-BACKEND.md) — nine framework profiles, capability rows, target syntax, runtime contracts and verification.
 - [JavaScript frontend](architecture/JAVASCRIPT-FRONTEND.md) — Acornima parsing, value-flow typing, module selection and the import caveats.
@@ -55,14 +57,18 @@ Original chapter numbers and section links are retained. The pages here are a re
 - [Python backend](architecture/PYTHON-BACKEND.md) — profile-specific syntax, fixed-width numeric contracts, helpers and verification under CPython.
 - [Rust frontend](architecture/RUST-FRONTEND.md) — parsing, typing, borrowing, overflow modes and the supported crate subset.
 - [Rust backend](architecture/RUST-BACKEND.md) — Cargo output, editions/MSRV, value representation, traps and verification.
-- [Classic Visual Basic frontend](architecture/VISUALBASIC-FRONTEND.md) — VB6 / VBA standard modules parsed from [MS-VBAL]: 16-bit `Integer`, traps by error number, lower bounds of arrays and the `On Error` forms.
+- [Classic Visual Basic frontend](architecture/VISUALBASIC-FRONTEND.md) — VB6 / VBA standard modules parsed by a parser generated from the grammar of [MS-VBAL]: 16-bit `Integer`, traps by error number, lower bounds of arrays and the `On Error` forms.
+- [VBScript frontend](architecture/VBSCRIPT-FRONTEND.md) — VBScript 5.8 parsed by a parser generated from an overlay of the classic Visual Basic grammar, every error of a script reported.
 - [Classic Visual Basic backend](architecture/VISUALBASIC-BACKEND.md) — the four dialect profiles, exact 32-bit helpers, `On Error GoTo` for try/catch and verification on LibreOffice Basic.
+- [Kotlin frontend](architecture/KOTLIN-FRONTEND.md) — Kotlin/JVM parsed by Polypiler's own parser, Kotlin's numeric semantics in the IR, the imported subset and its refusals.
+- [Kotlin backend](architecture/KOTLIN-BACKEND.md) — language versions and JVM targets, the lowering table, the helpers, refusals and verification under `kotlinc`.
 - [Benchmarks](benchmarks/README.md) — how to add a benchmark, run it, read its result and compare two result sets against the budgets.
 - [Audit of the PB-Compiler LLVM emitter](llvm/pb-emitter-audit.md) — what PB-Compiler's `--emit-llvm` writes at the pinned commit, what LLVM 23.1.3 accepts of it, and the gaps against PRD §26.3.
 - [Licence of emitted code](../LICENSE-OUTPUT.md) — the helpers and portable implementations a translation copies into its output are MIT, so a translated program keeps the licence of its source; the compiler stays LGPL-3.0-or-later.
 - [Error catalogue](errors/README.md) — every diagnostic code with its severity, exit code, cause and what to do, generated from `spec/diagnostics.yaml` by `polypiler-tooling report errors`.
 - [Capability report](capabilities.md) — every source profile against every target profile at the state its gate records prove, `planned` without evidence, generated from `spec/` and `artifacts/gates` by `polypiler-tooling report capabilities` ([JSON](capabilities.json)).
 - [Cross-backend translation showcase](translation-showcase.md) — live C# high-level construct translations across every supported backend (with assembler-like disassembly for binary MSIL and JVM targets), generated from `docs/showcase/` by `polypiler-tooling report showcase`.
+- [x86 executable examples](showcase/native-executables.md) — DOS loader traces, C# to C++ with native ELF and PE linking, and executable inspection.
 - [Backends: tree, passes, printer](architecture/BACKENDS.md) — the syntax tree each backend builds of its language, the target passes over it and the printer that writes it; how to add a capability row or a pass.
 
 ## Work-item readiness

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
@@ -206,6 +207,54 @@ public sealed class SandboxTests {
     var sandbox = new JobObjectSandbox();
     Assert.That(sandbox.Isolation, Is.EqualTo(IsolationLevel.Limited));
     Assert.That(sandbox.CommandLine(_command), Is.EqualTo(new[] { "/usr/bin/dotnet", "out/hello.dll", "a b" }));
+  }
+
+  /// <summary>
+  /// A program that ends before it is put into its job is refused by AssignProcessToJobObject with
+  /// ERROR_ACCESS_DENIED; that was the intermittent "Access is denied." of the Windows runner tests.
+  /// </summary>
+  [Test]
+  [Category("OsIntegration")]
+  public void JobObject_WatchesAProcessThatEndedBeforeItsJob_ThroughItsHandle() {
+    if (!OperatingSystem.IsWindows()) {
+      Assert.Pass("Job Objects are Windows only");
+      return;
+    }
+
+    var shell = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "cmd.exe");
+    using var process = Process.Start(new ProcessStartInfo(shell, ["/c", "exit", "3"]) { UseShellExecute = false, CreateNoWindow = true })!;
+    process.WaitForExit();
+
+    using var monitor = new JobObjectSandbox().Watch(process, RunLimits.Default);
+    var sample = monitor.Sample();
+    Assert.That(sample.MemoryBytes, Is.Zero);
+    Assert.That(sample.CpuTime, Is.GreaterThanOrEqualTo(TimeSpan.Zero));
+    Assert.That(monitor.KillAll, Throws.Nothing);
+    Assert.That(process.ExitCode, Is.EqualTo(3));
+  }
+
+  [Test]
+  [Category("OsIntegration")]
+  public void JobObject_PutsARunningProcessIntoItsJob_AndKillsItThere() {
+    if (!OperatingSystem.IsWindows()) {
+      Assert.Pass("Job Objects are Windows only");
+      return;
+    }
+
+    var info = new ProcessStartInfo(RunnerTesting.Toolchains.Resolve(RunnerTesting.DotNet).Executable!) { UseShellExecute = false, CreateNoWindow = true };
+    foreach (var argument in new[] { Path.Combine(AppContext.BaseDirectory, RunnerTesting.ProbeAssembly), "sleep", "60000" })
+      info.ArgumentList.Add(argument);
+    using var process = Process.Start(info)!;
+    try {
+      using var monitor = new JobObjectSandbox().Watch(process, RunLimits.Default);
+      Assert.That(monitor.Sample().CpuTime, Is.GreaterThanOrEqualTo(TimeSpan.Zero));
+      monitor.KillAll();
+      Assert.That(process.WaitForExit(TimeSpan.FromSeconds(10)), Is.True, "the job's kill must end the process");
+    } finally {
+      if (!process.HasExited)
+        process.Kill(true);
+      process.WaitForExit();
+    }
   }
 
   /// <summary>Behaviour 3: only the listed variables, nothing inherited.</summary>

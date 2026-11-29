@@ -1054,6 +1054,42 @@ codes:
     area: csharp
     owner: PROTOTYPE
     surfaces: standard error of polypiler translate --to csharp
+  - code: PLY1091
+    severity: error
+    exit: TargetBuildFailure
+    title: C# compiler rejected the input
+    message: "the C# compiler rejected the input: <every CS error with its file, line, column and text>"
+    rule: csharp.runner.compile
+    area: csharp
+    owner: "#220"
+    surfaces: the diagnostics of CSharpRunner.Compile and RunTests, after PLY0030
+  - code: PLY1092
+    severity: error
+    exit: OracleFailure
+    title: C# driver crashed
+    message: "the C# driver crashed with exit code <code>: <standard error>"
+    rule: csharp.runner.crash
+    area: csharp
+    owner: "#220"
+    surfaces: the diagnostics of CSharpRunner for a driver that called Environment.FailFast, overflowed its stack or was killed, or a test host that wrote no results
+  - code: PLY1094
+    severity: error
+    exit: SemanticMismatch
+    title: C# call differs from its vector
+    message: "call <index>: expected <values>, actual <values>"
+    rule: csharp.runner.mismatch
+    area: csharp
+    owner: "#220"
+    surfaces: CSharpRunner.Explain, after the PLY0051 or PLY0052 of each vector that failed
+  - code: PLY1095
+    severity: error
+    exit: OracleFailure
+    title: C# driver protocol error
+    message: "<reason>"
+    rule: csharp.runner.protocol
+    area: csharp
+    owner: "#220"
+    surfaces: "the diagnostics of CSharpRunner: an unknown profile or export, a signature that does not fit the declaration or has no derived image, an input image the driver cannot read, a function under test that writes to standard output"
   - code: PLY1100
     severity: error
     exit: InvalidSource
@@ -1135,6 +1171,42 @@ codes:
     area: javascript
     owner: PROTOTYPE
     surfaces: standard error of polypiler translate --to javascript
+  - code: PLY1191
+    severity: error
+    exit: TargetBuildFailure
+    title: node rejected the input
+    message: "node rejected the input: <file>:<line>: SyntaxError: <text>"
+    rule: javascript.runner.compile
+    area: javascript
+    owner: "#234"
+    surfaces: the diagnostics of NodeRunner.Compile, after PLY0030, for a module node --check rejects
+  - code: PLY1192
+    severity: error
+    exit: OracleFailure
+    title: JavaScript driver crashed
+    message: "the JavaScript driver exited with code <code>: <standard error>"
+    rule: javascript.runner.crash
+    area: javascript
+    owner: "#234"
+    surfaces: the diagnostics of NodeRunner for a module that throws while it loads, an export that does not exist, an aborted engine, or a node --test run that printed no report
+  - code: PLY1194
+    severity: error
+    exit: SemanticMismatch
+    title: JavaScript call differs from its vector
+    message: "call <index>: expected <values>, actual <values>"
+    rule: javascript.runner.mismatch
+    area: javascript
+    owner: "#234"
+    surfaces: NodeRunner.Explain, after the PLY0051 or PLY0052 of each vector that failed
+  - code: PLY1195
+    severity: error
+    exit: OracleFailure
+    title: JavaScript driver protocol error
+    message: "<reason>"
+    rule: javascript.runner.protocol
+    area: javascript
+    owner: "#234"
+    surfaces: "the diagnostics of NodeRunner: driver output that is no image or trap line or has the wrong line count, output written by the function under test, an input image the driver cannot read, a program without an entry module"
   - code: PLY1400
     severity: error
     exit: InvalidSource
@@ -1567,6 +1639,150 @@ codes:
     area: rust
     owner: "#468"
     surfaces: "the diagnostics of RustRunner.ExecuteAsync: a signature that does not fit the declaration or has no pairing, an unknown export, an answer that is no output image"
+  - code: PLY1600
+    severity: error
+    exit: InvalidSource
+    title: Kotlin syntax error
+    message: "Kotlin syntax error: <detail>"
+    rule: kotlin.frontend.syntax
+    area: kotlin
+    owner: "#424"
+    surfaces: "standard error of polypiler translate --from kotlin; stops import"
+  - code: PLY1601
+    severity: error
+    exit: UnsupportedConstruct
+    title: Kotlin number or operator outside the imported subset
+    message: "<the operator, conversion or literal and why>"
+    rule: kotlin.frontend.scalar
+    area: kotlin
+    owner: "#424"
+    surfaces: "standard error of polypiler translate --from kotlin; stops import"
+  - code: PLY1610
+    severity: error
+    exit: UnsupportedConstruct
+    title: Kotlin control construct outside the imported subset
+    message: "<the construct and why>"
+    rule: kotlin.frontend.control
+    area: kotlin
+    owner: "#421"
+    surfaces: "standard error of polypiler translate --from kotlin; stops import"
+  - code: PLY1620
+    severity: error
+    exit: UnsupportedConstruct
+    title: Kotlin array or string construct outside the imported subset
+    message: "<the construct and why>"
+    rule: kotlin.frontend.memory
+    area: kotlin
+    owner: "#423"
+    surfaces: "standard error of polypiler translate --from kotlin; stops import"
+  - code: PLY1630
+    severity: error
+    exit: UnsupportedConstruct
+    title: Kotlin function, call or name outside the imported subset or unresolved
+    message: "<the function or name and why>"
+    rule: kotlin.frontend.function
+    area: kotlin
+    owner: "#422"
+    surfaces: "standard error of polypiler translate --from kotlin; stops import"
+  - code: PLY1640
+    severity: error
+    exit: UnsupportedConstruct
+    title: Kotlin declared type outside the imported subset
+    message: "<the class, interface, object or nullable type>"
+    rule: kotlin.frontend.type
+    area: kotlin
+    owner: "#425"
+    surfaces: "standard error of polypiler translate --from kotlin; stops import"
+  - code: PLY1650
+    severity: error
+    exit: UnsupportedConstruct
+    title: type has no Kotlin representation
+    message: "type '<type>' has no Kotlin representation in profile '<profile>'"
+    rule: kotlin.backend.type
+    area: kotlin
+    owner: "#419"
+    surfaces: "standard error of polypiler translate --to kotlin; stops emission"
+  - code: PLY1651
+    severity: error
+    exit: UnsupportedConstruct
+    title: operation cannot be expressed in Kotlin
+    message: "'<operation>' cannot be expressed in Kotlin profile '<profile>'"
+    rule: kotlin.backend.operation
+    area: kotlin
+    owner: "#419"
+    surfaces: "standard error of polypiler translate --to kotlin; stops emission"
+  - code: PLY1658
+    severity: error
+    exit: UnsupportedConstruct
+    title: control construct has no Kotlin form
+    message: "<the statement or jump and why>"
+    rule: kotlin.backend.control
+    area: kotlin
+    owner: "#416"
+    surfaces: "standard error of polypiler translate --to kotlin; stops emission"
+  - code: PLY1666
+    severity: error
+    exit: UnsupportedConstruct
+    title: memory construct has no Kotlin form
+    message: "<the layout, view or pointer and why>"
+    rule: kotlin.backend.memory
+    area: kotlin
+    owner: "#418"
+    surfaces: "standard error of polypiler translate --to kotlin; stops emission"
+  - code: PLY1674
+    severity: error
+    exit: UnsupportedConstruct
+    title: Kotlin names of exports collide
+    message: "exports '<a>' and '<b>' both map to the Kotlin name '<name>'"
+    rule: kotlin.backend.names
+    area: kotlin
+    owner: "#417"
+    surfaces: "standard error of polypiler translate --to kotlin; stops emission"
+  - code: PLY1682
+    severity: error
+    exit: UnsupportedConstruct
+    title: declared type has no Kotlin form yet
+    message: "<the class, interface or struct and why>"
+    rule: kotlin.backend.types
+    area: kotlin
+    owner: "#420"
+    surfaces: "standard error of polypiler translate --to kotlin; stops emission"
+  - code: PLY1691
+    severity: error
+    exit: TargetBuildFailure
+    title: Kotlin toolchain rejected the input
+    message: "the Kotlin toolchain rejected the input: <the compiler's errors with file and line>"
+    rule: kotlin.runner.compile
+    area: kotlin
+    owner: "#426"
+    surfaces: "the diagnostics of KotlinRunner.Compile, after PLY0030"
+  - code: PLY1692
+    severity: error
+    exit: OracleFailure
+    title: Kotlin driver died
+    message: "the Kotlin driver died with exit code <code>: <standard error>"
+    rule: kotlin.runner.crash
+    area: kotlin
+    owner: "#426"
+    surfaces: "the diagnostics of KotlinRunner.ExecuteFunction for a driver that ended with an uncaught error"
+  - code: PLY1694
+    severity: error
+    exit: OracleFailure
+    title: Kotlin call outcome differs
+    message: "call <call>: expected <expected>, actual <actual>"
+    rule: kotlin.runner.mismatch
+    area: kotlin
+    owner: "#426"
+    surfaces: "the detail of a mismatching call of the Kotlin runner"
+  - code: PLY1695
+    severity: error
+    exit: OracleFailure
+    title: Kotlin driver protocol error
+    message: "<reason>"
+    rule: kotlin.runner.protocol
+    area: kotlin
+    owner: "#426"
+    surfaces: "the diagnostics of KotlinRunner: a signature that contradicts the declaration or has no Kotlin type, an export the unit does not define, an input image the driver cannot read"
   - code: PLY1700
     severity: error
     exit: InvalidSource
@@ -2309,7 +2525,7 @@ codes:
     severity: error
     exit: OracleFailure
     title: vbnet error table differs
-    message: "the recorded dialect table differs from tests/fixtures/visualbasic/vbnet/ErrProbe.expected.txt at '<entry>'"
+    message: "the recorded dialect table differs from spec/languages/visualbasic/vbnet-errors.yaml at '<entry>'"
     rule: visualbasic.net.runner.table
     area: visualbasic
     owner: "#1096"
@@ -2575,6 +2791,58 @@ codes:
     area: x86-16
     owner: FMT-DOS-COM-READER
     surfaces: "the failure of ComCodec.Read for an empty or oversized COM image or a full DOS EXE signature"
+  - code: PLY3900
+    severity: error
+    exit: InvalidSource
+    title: Commodore BASIC file too short
+    message: "'<file>' is too short to be a Commodore BASIC program (<n> byte(s))"
+    rule: tokenized-basic.load.short
+    area: tokenized-basic
+    owner: "#1005"
+    surfaces: CbmBasicPrgLoader.Load for a file of fewer than 4 bytes
+  - code: PLY3901
+    severity: error
+    exit: InvalidSource
+    title: load address of no known dialect
+    message: "load address $<address> is not the BASIC start of a known dialect; pass a dialect explicitly"
+    rule: tokenized-basic.load.address
+    area: tokenized-basic
+    owner: "#1005"
+    surfaces: CbmBasicPrgLoader.Load without a dialect for a load address CbmBasicDialects does not know, such as machine code with a PRG header
+  - code: PLY3902
+    severity: warning
+    title: stale BASIC line link
+    message: "line <n>: stored link $<link> differs from the next line's address $<address>"
+    rule: tokenized-basic.load.link
+    area: tokenized-basic
+    owner: "#1005"
+    surfaces: CbmBasicPrgLoader.Load; the walk follows the terminators, as the relink does
+  - code: PLY3903
+    severity: error
+    exit: InvalidSource
+    title: unterminated BASIC line
+    message: "line <n> at offset <offset> is not terminated"
+    rule: tokenized-basic.load.unterminated
+    area: tokenized-basic
+    owner: "#1005"
+    surfaces: CbmBasicPrgLoader.Load for line content that runs to the end of the file
+  - code: PLY3904
+    severity: warning
+    title: BASIC line number out of order or range
+    message: "line number <n> follows <previous> | line number <n> exceeds 63999"
+    rule: tokenized-basic.load.number
+    area: tokenized-basic
+    owner: "#1005"
+    surfaces: CbmBasicPrgLoader.Load for a line number not above its predecessor or above 63999
+  - code: PLY3905
+    severity: error
+    exit: InvalidSource
+    title: BASIC program without end marker
+    message: "program ends at offset <offset> without an end marker"
+    rule: tokenized-basic.load.end
+    area: tokenized-basic
+    owner: "#1005"
+    surfaces: CbmBasicPrgLoader.Load when the file ends where a link or a line number is expected
   - code: PLY3935
     severity: error
     exit: OracleFailure
@@ -2876,3 +3144,44 @@ codes:
     area: machine
     owner: MACH-BIN-ELF
     surfaces: ElfCodec.Read when a relocation is preserved as unsupported
+  - code: PLY4070
+    severity: warning
+    title: indirect jump not resolved
+    message: "indirect <jump> at <address> could not be resolved; code reachable only through it stays undecoded"
+    rule: machine.discovery.unresolved
+    area: machine
+    owner: "#942"
+    surfaces: Discovery.Run for an indirect jump no jump-table resolver proved targets for
+  - code: PLY4071
+    severity: warning
+    title: reached bytes do not decode
+    message: "bytes at <address> reached from <address> do not decode as <isa> <mode>; '<function>' is incomplete"
+    rule: machine.discovery.undecodable
+    area: machine
+    owner: "#942"
+    surfaces: Discovery.Run when control flow reaches an invalid or truncated instruction
+  - code: PLY4072
+    severity: warning
+    title: overlapping instructions
+    message: "byte <address> belongs to instructions starting at <address> and at <address>"
+    rule: machine.discovery.overlap
+    area: machine
+    owner: "#942"
+    surfaces: Discovery.Run when two traversed instructions share a byte; both functions are incomplete
+  - code: PLY4073
+    severity: warning
+    title: control flow leaves the code
+    message: "control flow from <address> leaves the code at <address>"
+    rule: machine.discovery.external
+    area: machine
+    owner: "#942"
+    surfaces: Discovery.Run for a jump, call or fall-through to an address outside every executable section or code range that is no import slot
+  - code: PLY4074
+    severity: error
+    exit: BudgetExceeded
+    title: discovery budget exhausted
+    message: "discovery stopped after <n> instructions"
+    rule: machine.discovery.budget
+    area: machine
+    owner: "#942"
+    surfaces: Discovery.Run when the instruction budget of DiscoveryOptions is spent; every function is incomplete

@@ -1,0 +1,400 @@
+# The syntax of VBScript 5.8 - Microsoft's VBScript language reference - as an overlay of the classic
+# Visual Basic grammar (vba.pgram, [MS-VBAL] section 5), over the frontend's lexer (VBScriptLexer:
+# keywords as kinds, Rem only at the start of a statement, '@param and '@return doc comments). VBScript
+# is VBA's statements and expressions without declared types, with Class ... End Class, Property
+# Get/Let/Set in classes, Execute and ExecuteGlobal, only Option Explicit, and its own precedence: Not
+# below the comparisons and unary minus above ^. The actions build VBScriptAst nodes through the helpers
+# of VBScriptParser.cs, the hand-written half.
+#
+# How the overlay reads:
+#   - Each rule of the base that VBScript has is replaced by VBScript's (@replace), keeping its name;
+#     what VBScript lacks is removed (@remove) and what only it has is added (@add).
+#   - VBScript goes on after an error, as its parser always has: a missing keyword, symbol or name is
+#     an error recorded at the token where it is missing, and the parse goes on from there without
+#     consuming it (the Expected* and *Name rules); a statement that does not end where it should is
+#     an error and skipped to the end of the line (EndStatement); an expression that cannot start is
+#     an error and its token skipped (Primary). Every error is a diagnostic; none ends the parse.
+#   - The parser decides on the first token or two of an alternative, as the hand-written parser did,
+#     and everything after it is forced (&&): an error is recorded only once an alternative is chosen.
+#   - Blanks are line ends, ':' and doc comments; LINEEND is the end of a line or of the script.
+#   - The hook class marks a class body: Class cannot nest there, and its Dim declares a private field.
+# Regenerate VBScriptParser.g.cs with: polypiler-tooling grammar generate <this file>
+
+@extends "../../Polypiler.Core.Languages.VisualBasic/Parsing/vba.pgram"
+@class VBScriptParser
+@namespace "Polypiler.Core.Frontends.VBScript.Parsing"
+@token_type VBScriptToken
+@token_kind VBScriptTokenKind
+@hooks "class"
+@tokens """
+NEWLINE NewLine
+EOF EndOfFile
+DOC DocComment
+IDENT Identifier
+INTEGER IntLiteral
+FLOAT FloatLiteral
+STRING StringLiteral
+MEMBER - Member VBScriptToken
+ZERO - Zero VBScriptToken
+LINEEND - LineEnd VBScriptToken
+ANY - Any VBScriptToken
+ANYTOKEN - AnyToken VBScriptToken
+HERE ~ Here VBScriptToken
+"""
+@literals """
+( LParen
+) RParen
+, Comma
+. Dot
+^ Caret
+* Star
+/ Slash
+\\ Backslash
++ Plus
+- Minus
+& Ampersand
+= Equal
+<> NotEqual
+< Less
+<= LessEqual
+> Greater
+>= GreaterEqual
+: Colon
+Option KwOption
+Explicit KwExplicit
+Const KwConst
+Dim KwDim
+ReDim KwReDim
+Preserve KwPreserve
+Public KwPublic
+Private KwPrivate
+Default KwDefault
+ByVal KwByVal
+ByRef KwByRef
+Function KwFunction
+Sub KwSub
+Property KwProperty
+Get KwGet
+Let KwLet
+Set KwSet
+End KwEnd
+Exit KwExit
+Call KwCall
+Class KwClass
+New KwNew
+Me KwMe
+If KwIf
+Then KwThen
+ElseIf KwElseIf
+Else KwElse
+Select KwSelect
+Case KwCase
+For KwFor
+To KwTo
+Step KwStep
+Next KwNext
+Each KwEach
+In KwIn
+Do KwDo
+While KwWhile
+Until KwUntil
+Loop KwLoop
+Wend KwWend
+On KwOn
+Error KwError
+Resume KwResume
+GoTo KwGoTo
+True KwTrue
+False KwFalse
+Empty KwEmpty
+Null KwNull
+Nothing KwNothing
+Mod KwMod
+Not KwNot
+And KwAnd
+Or KwOr
+Xor KwXor
+Is KwIs
+With KwWith
+Erase KwErase
+Execute KwExecute
+ExecuteGlobal KwExecuteGlobal
+Eval KwEval
+"""
+
+# ---------------------------------------------------------------- What VBScript lacks
+
+@remove Attribute
+@remove Access
+@remove Unimported
+@remove SkippedLine
+@remove EndOfUnit
+@remove TypeField
+@remove TypeEnd
+@remove EnumMember
+@remove EnumEnd
+@remove TypeRef
+@remove NextWord
+@remove LoopWord
+@remove LoopEnd
+@remove WendWord
+@remove WendEnd
+@remove WithBlock
+@remove WithLine
+@remove WithEnd
+@remove Statements
+@remove Label
+@remove StatementTail
+@remove LabelName
+@remove ReDimItem
+@remove Target
+@remove Clause
+@remove ImpOps
+@remove EqvOps
+@remove B1
+@remove B2
+@remove B3
+@remove B4
+@remove B5
+@remove B6
+@remove B7
+@remove B8
+@remove B9
+@remove B10
+@remove B11
+@remove B12
+@remove B13
+@remove B14
+@remove Continued
+@remove C1
+@remove C2
+@remove C3
+@remove C4
+@remove C5
+@remove C7
+@remove C8
+@remove C9
+@remove C10
+@remove C11
+@remove C12
+@remove C14
+@remove Head
+
+# ---------------------------------------------------------------- Scripts
+
+@replace Module[VbsProgram]: items=ModuleItem* { Program(items) }
+
+@replace ModuleItem[object]: d=&&(Docs) !EOF i=(k='Option' &&(ExpectedExplicit) { k } | &&(Declaration)) &&(EndStatement) { i is VbsStmt s ? Documented(d, s) : i }
+
+# The doc comments in front of a declaration, the line ends and ':' between them skipped.
+@add Docs[List<string>]: b=(NEWLINE | ':' | DOC)* { DocTexts(b) }
+
+@replace Blanks[object]: (NEWLINE | ':' | DOC)+
+
+@replace Declaration[VbsStmt]:
+    | v=Visibility d=&&(Declared) { Visible(v, d) }
+    | k='Function' p=&&(FunctionRest) { Procedure(VbsProcedureKind.Function, true, k, p) }
+    | k='Sub' p=&&(SubRest) { Procedure(VbsProcedureKind.Sub, true, k, p) }
+    | k='Property' t=&&(PropertyKind) p=&&(PropertyRest) { Procedure(PropertyKindOf(t), true, k, p) }
+    | ?outside_class k='Class' n=&&(ClassName) b=&&(class(ClassBody)) { Class(k, n, b) }
+    | k='Const' c=&&(ConstBody) { new VbsConstDecl(c.Name, c.Value, true, k.Line, k.Column) }
+    | k='Dim' d=&&(VariableList) { new VbsDimDecl(d, !this.InClass, k.Line, k.Column) }
+    | &&(Statement)
+
+@replace Visibility[VBScriptToken]: k='Public' 'Default'? { k } | 'Private'
+
+# What follows Public or Private.
+@add Declared[VbsStmt]:
+    | k='Const' c=&&(ConstBody) { new VbsConstDecl(c.Name, c.Value, false, k.Line, k.Column) }
+    | k='Function' p=&&(FunctionRest) { Procedure(VbsProcedureKind.Function, false, k, p) }
+    | k='Sub' p=&&(SubRest) { Procedure(VbsProcedureKind.Sub, false, k, p) }
+    | k='Property' t=&&(PropertyKind) p=&&(PropertyRest) { Procedure(PropertyKindOf(t), false, k, p) }
+    | h=&&(HERE) d=&&(VariableList) { new VbsDimDecl(d, false, h.Line, h.Column) }
+
+@replace ConstBody[VbsConstParts]: n=&&(ConstantName) &&(ExpectedEqual) v=&&(Expression) { new VbsConstParts(n.Text, v) }
+
+@add PropertyKind[VBScriptToken]: 'Get' | 'Let' | 'Set' | &&(HERE) { this.Missing("expected 'Get', 'Let', or 'Set' after 'Property'") }
+
+# ---------------------------------------------------------------- Classes
+
+@add ClassBody[List<VbsStmt>]: s=ClassItem* Blanks? &&(ExpectedEnd) &&(ExpectedClass) { s }
+@add ClassItem[VbsStmt]: !EOF d=&&(Docs) !('End' 'Class') s=&&(ClassMember) &&(EndStatement) { Documented(d, s) }
+@add ClassMember[VbsStmt]: s=&&(Declaration) { this.ClassMember(s) }
+
+# ---------------------------------------------------------------- Procedures
+
+@replace FunctionRest[VbsProcedureParts]: n=&&(ProcedureName) p=Parameters? d=&&(Docs) b=&&(FunctionBlock) { new VbsProcedureParts(n, p, d, b) }
+@replace SubRest[VbsProcedureParts]: n=&&(ProcedureName) p=Parameters? d=&&(Docs) b=&&(SubBlock) { new VbsProcedureParts(n, p, d, b) }
+@add PropertyRest[VbsProcedureParts]: n=&&(ProcedureName) p=Parameters? d=&&(Docs) b=&&(PropertyBlock) { new VbsProcedureParts(n, p, d, b) }
+
+@replace Parameters[List<VbsParam>]: '(' p[List<VbsParam>]=(!')' f=&&(Parameter) r=(',' x=&&(Parameter) { x })* { Gathered(f, r) })? &&(ExpectedClose) { p ?? [] }
+@replace Parameter[VbsParam]: b=('ByVal' | 'ByRef')? n=&&(ParameterName) ('(' &&(ExpectedClose))? { new VbsParam(n.Text, b is null || b.Kind == VBScriptTokenKind.KwByRef, n.Line, n.Column) }
+
+@replace FunctionBlock[List<VbsStmt>]: s=FunctionLine* Blanks? &&(ExpectedEnd) &&(ExpectedFunction) { s }
+@replace FunctionLine[VbsStmt]: Blanks? !EOF !('End' 'Function') s=&&(Statement) &&(EndStatement) { s }
+@remove FunctionEnd
+@remove SubEnd
+@replace SubBlock[List<VbsStmt>]: s=SubLine* Blanks? &&(ExpectedEnd) &&(ExpectedSub) { s }
+@replace SubLine[VbsStmt]: Blanks? !EOF !('End' 'Sub') s=&&(Statement) &&(EndStatement) { s }
+@add PropertyBlock[List<VbsStmt>]: s=PropertyLine* Blanks? &&(ExpectedEnd) &&(ExpectedProperty) { s }
+@add PropertyLine[VbsStmt]: Blanks? !EOF !('End' 'Property') s=&&(Statement) &&(EndStatement) { s }
+
+# ---------------------------------------------------------------- Declarations in statements
+
+@replace VariableList[List<VbsDimVar>]: f=&&(Variable) r=(',' v=&&(Variable) { v })* { Gathered(f, r) }
+@replace Variable[VbsDimVar]: n=&&(VariableName) d=Dimensions? { new VbsDimVar(n.Text, d?.Bound, d is not null, n.Line, n.Column) }
+@replace Dimensions[VbsDimensions]: '(' b=Bound? &&(ExpectedClose) { new VbsDimensions(b) }
+@replace Bound[VbsExpr]: !')' e=&&(Expression) m=(',' (!')' ANYTOKEN)*)? { this.Bound(e, m is not null) }
+
+# ---------------------------------------------------------------- Statements
+
+@replace EndStatement[object]:
+    | &(LINEEND | ':' | 'Else')
+    | t=&&(HERE) ANY* { this.Unexpected(t) }
+
+@replace Statement[VbsStmt]:
+    | k='Dim' d=&&(VariableList) { new VbsDimDecl(d, false, k.Line, k.Column) }
+    | k='Const' c=&&(ConstBody) { new VbsConstDecl(c.Name, c.Value, false, k.Line, k.Column) }
+    | k='ReDim' p='Preserve'? d=&&(VariableList) { new VbsReDimStmt(p is not null, d, k.Line, k.Column) }
+    | k='If' c=&&(Expression) &&(ExpectedThen) r=&&(IfForm) { If(k, c, r) }
+    | k='Select' &&(ExpectedCase) e=&&(Expression) (NEWLINE | ':')* r=&&(SelectArms) { Select(k, e, r) }
+    | k='For' 'Each' v=&&(LoopVariable) &&(ExpectedIn) c=&&(Expression) b=&&(NextBlock) &&(ExpectedNext) IDENT? { new VbsForEachStmt(v.Text, c, b, k.Line, k.Column) }
+    | k='For' v=&&(LoopVariable) &&(ExpectedEqual) a=&&(Expression) &&(ExpectedTo) e=&&(Expression) s=('Step' x=&&(Expression) { x })? b=&&(NextBlock) &&(ExpectedNext) IDENT? { new VbsForStmt(v.Text, a, e, s, b, k.Line, k.Column) }
+    | k='Do' p=DoTest? b=&&(LoopBlock) &&(ExpectedLoop) q=DoTest? { this.Do(k, p, b, q) }
+    | k='While' c=&&(Expression) b=&&(WendBlock) &&(ExpectedWend) { new VbsDoLoopStmt(false, false, c, b, k.Line, k.Column) }
+    | k='Exit' t=&&(ExitWord) { Exit(k, t) }
+    | k='Call' t=&&(Postfix) { CallStatement(k, t) }
+    | k='Set' t=&&(Postfix) &&(ExpectedEqual) v=&&(Expression) { new VbsAssignStmt(t, v, true, k.Line, k.Column) }
+    | k='On' &&(ExpectedError) t=&&(OnErrorTarget) { OnError(k, t) }
+    | k='With' (!EOF !('End' 'With') ANYTOKEN)* ('End' 'With')? { new VbsUnsupportedStmt(k.Text, k.Line, k.Column) }
+    | k=('Erase' | 'Execute' | 'ExecuteGlobal' | 'Eval') ANY* { new VbsUnsupportedStmt(k.Text, k.Line, k.Column) }
+    | h=&&(HERE) s=&&(Postfix) t=&&(CallTail) { CallOrAssign(h, s, t) }
+
+@replace ExitWord[VBScriptToken]: 'For' | 'Do' | 'Function' | 'Sub' | 'Property' | &&(HERE) { this.Missing("expected For, Do, Function, Sub, or Property after Exit, found '" + this.Peek().Text + "'") }
+
+@replace OnErrorTarget[VBScriptToken]:
+    | k='Resume' &&(ExpectedNext) { k }
+    | 'GoTo' z=ZERO { z }
+    | k='GoTo' ANY* { k }
+    | &&(HERE) { this.Missing("expected 'Resume Next' or 'GoTo 0' after 'On Error'") }
+
+@replace DoTest[VbsDoTest]: 'While' e=&&(Expression) { new VbsDoTest(false, e) } | 'Until' e=&&(Expression) { new VbsDoTest(true, e) }
+
+@replace NextBlock[List<VbsStmt>]: s=NextLine* Blanks? { s }
+@replace NextLine[VbsStmt]: Blanks? !EOF !'Next' s=&&(Statement) &&(EndStatement) { s }
+@remove NextEnd
+@replace LoopBlock[List<VbsStmt>]: s=LoopLine* Blanks? { s }
+@replace LoopLine[VbsStmt]: Blanks? !EOF !'Loop' s=&&(Statement) &&(EndStatement) { s }
+@replace WendBlock[List<VbsStmt>]: s=WendLine* Blanks? { s }
+@replace WendLine[VbsStmt]: Blanks? !EOF !'Wend' s=&&(Statement) &&(EndStatement) { s }
+
+# If: on one line when anything but the end of the line follows Then, a block otherwise.
+@replace IfForm[VbsIfShape]:
+    | !LINEEND t=&&(SingleIf) e=('Else' x=&&(Inline) { x })? { new VbsIfShape(t, [], e) }
+    | t=&&(IfBlock) i=ElseIfPart* e=ElsePart? &&(ExpectedEnd) &&(IfClose) { new VbsIfShape(t, i, e) }
+@replace IfBlock[List<VbsStmt>]: s=IfLine* Blanks? { s }
+@remove IfPart
+@replace IfLine[VbsStmt]: Blanks? !EOF !('ElseIf' | 'Else' | 'End' 'If') s=&&(Statement) &&(EndStatement) { s }
+@replace ElseIfPart[VbsElseIf]: 'ElseIf' c=&&(Expression) &&(ExpectedThen) b=&&(IfBlock) { new VbsElseIf(c, b) }
+@replace ElsePart[List<VbsStmt>]: 'Else' s=ElseLine* Blanks? { s }
+@replace ElseLine[VbsStmt]: Blanks? !EOF !('End' 'If') s=&&(Statement) &&(EndStatement) { s }
+@replace IfClose[VBScriptToken]: 'If' | &&(HERE) { this.Expected("'If'") }
+
+# The statements of a single-line If's branch, up to the end of the line (or Else, after Then), ':' between.
+@replace SingleIf[List<VbsStmt>]: ':'* f[List<VbsStmt>]=(!LINEEND !'Else' s=&&(Statement) r=(':'+ !LINEEND !'Else' x=&&(Statement) { x })* ':'* { Gathered(s, r) })? { f ?? [] }
+@remove SingleThen
+@replace Inline[List<VbsStmt>]: ':'* f[List<VbsStmt>]=(!LINEEND s=&&(Statement) r=(':'+ !LINEEND x=&&(Statement) { x })* ':'* { Gathered(s, r) })? { f ?? [] }
+
+# Select Case: arms after Case, Case Else last, up to End Select.
+@replace SelectArms[VbsSelectShape]: a=CaseArm* e=CaseElse? &&(ExpectedEnd) &&(SelectClose) { new VbsSelectShape(a, e) }
+@replace CaseArm[VbsCaseClause]: 'Case' !'Else' c=&&(Clauses) s=CaseLine* Blanks? { new VbsCaseClause(c, s) }
+@add CaseElse[List<VbsStmt>]: 'Case' 'Else' s=CaseElseLine* Blanks? { s }
+@replace CaseLine[VbsStmt]: Blanks? !EOF !('Case' | 'End' 'Select') s=&&(Statement) &&(EndStatement) { s }
+@replace CaseElseLine[VbsStmt]: Blanks? !EOF !('End' 'Select') s=&&(Statement) &&(EndStatement) { s }
+@replace SelectClose[VBScriptToken]: 'Select' | &&(HERE) { this.Expected("'Select'") }
+@replace Clauses[List<VbsExpr>]: f=&&(Expression) r=(',' x=&&(Expression) { x })* { Gathered(f, r) }
+
+# What follows the expression a statement starts with: an assignment, the arguments of a call, or nothing.
+@remove Subject
+@replace CallTail[VbsCallTail]:
+    | '=' v=&&(Expression) { new VbsCallTail(true, [v]) }
+    | !(LINEEND | ':' | 'Else') f=&&(Expression) r=(',' x=&&(Expression) { x })* { new VbsCallTail(false, Gathered(f, r)) }
+    | &&(HERE) { new VbsCallTail(false, null) }
+
+# ---------------------------------------------------------------- Expressions (VBScript 5.8 precedence, lowest first)
+
+@replace Expression[VbsExpr]: &&(XorExpression)
+@add XorExpression[VbsExpr]: l=&&(OrExpression) r=[XorOps] { Fold(l, r) }
+@add OrExpression[VbsExpr]: l=&&(AndExpression) r=[OrOps] { Fold(l, r) }
+@add AndExpression[VbsExpr]: l=&&(NotExpression) r=[AndOps] { Fold(l, r) }
+@add NotExpression[VbsExpr]: k='Not' o=&&(NotExpression) { new VbsUnaryExpr(VbsUnaryOp.Not, o, k.Line, k.Column) } | &&(CompareExpression)
+@add CompareExpression[VbsExpr]: l=&&(ConcatExpression) r=[CompareOps] { Fold(l, r) }
+@add ConcatExpression[VbsExpr]: l=&&(AddExpression) r=[ConcatOps] { Fold(l, r) }
+@add AddExpression[VbsExpr]: l=&&(ModExpression) r=[AddOps] { Fold(l, r) }
+@add ModExpression[VbsExpr]: l=&&(IntDivExpression) r=[ModOps] { Fold(l, r) }
+@add IntDivExpression[VbsExpr]: l=&&(MulExpression) r=[IntDivOps] { Fold(l, r) }
+@add MulExpression[VbsExpr]: l=&&(PowExpression) r=[MulOps] { Fold(l, r) }
+# ^ is left-associative and unary minus binds tighter than it: -2 ^ 2 = 4, 2 ^ -2 = 0.25, 2 ^ 3 ^ 2 = 64.
+@add PowExpression[VbsExpr]: l=&&(UnaryExpression) r=[PowOps] { Fold(l, r) }
+@add UnaryExpression[VbsExpr]:
+    | k='-' o=&&(UnaryExpression) { new VbsUnaryExpr(VbsUnaryOp.Negate, o, k.Line, k.Column) }
+    | k='+' o=&&(UnaryExpression) { new VbsUnaryExpr(VbsUnaryOp.Plus, o, k.Line, k.Column) }
+    | &&(Postfix)
+
+@replace XorOps[List<VbsOperation>]: (o='Xor' x=&&(OrExpression) { new VbsOperation(VbsBinaryOp.Xor, o, x) })+
+@replace OrOps[List<VbsOperation>]: (o='Or' x=&&(AndExpression) { new VbsOperation(VbsBinaryOp.Or, o, x) })+
+@replace AndOps[List<VbsOperation>]: (o='And' x=&&(NotExpression) { new VbsOperation(VbsBinaryOp.And, o, x) })+
+@replace CompareOps[List<VbsOperation>]: (o=('=' | '<>' | '<' | '<=' | '>' | '>=' | 'Is') x=&&(ConcatExpression) { new VbsOperation(Comparison(o), o, x) })+
+@replace ConcatOps[List<VbsOperation>]: (o='&' x=&&(AddExpression) { new VbsOperation(VbsBinaryOp.Concat, o, x) })+
+@replace AddOps[List<VbsOperation>]: (o=('+' | '-') x=&&(ModExpression) { new VbsOperation(o.Kind == VBScriptTokenKind.Plus ? VbsBinaryOp.Add : VbsBinaryOp.Subtract, o, x) })+
+@replace ModOps[List<VbsOperation>]: (o='Mod' x=&&(IntDivExpression) { new VbsOperation(VbsBinaryOp.Mod, o, x) })+
+@replace IntDivOps[List<VbsOperation>]: (o='\\' x=&&(MulExpression) { new VbsOperation(VbsBinaryOp.IntDivide, o, x) })+
+@replace MulOps[List<VbsOperation>]: (o=('*' | '/') x=&&(PowExpression) { new VbsOperation(o.Kind == VBScriptTokenKind.Star ? VbsBinaryOp.Multiply : VbsBinaryOp.Divide, o, x) })+
+@replace PowOps[List<VbsOperation>]: (o='^' x=&&(UnaryExpression) { new VbsOperation(VbsBinaryOp.Power, o, x) })+
+
+@replace Postfix[VbsExpr]: p=&&(Primary) s=[Suffix+] { Suffixes(p, s) }
+@replace Suffix[VbsSuffix]:
+    | '.' n=&&(MemberName) { new VbsSuffix(n, null) }
+    | '(' a[List<VbsExpr>]=(!')' f=&&(Expression) r=(',' x=&&(Expression) { x })* { Gathered(f, r) })? &&(ExpectedClose) { new VbsSuffix(null, a ?? []) }
+@replace MemberName[VBScriptToken]: MEMBER | &&(HERE) { this.Missing("expected member name after '.', found '" + this.Peek().Text + "'") }
+
+@replace Primary[VbsExpr]:
+    | t=IDENT { new VbsIdentExpr(t.Text, t.Line, t.Column) }
+    | t=INTEGER { new VbsIntLit(t.LongValue, t.Line, t.Column) }
+    | t=STRING { new VbsStringLit(t.StringValue!, t.Line, t.Column) }
+    | t=FLOAT { new VbsFloatLit(t.DoubleValue, t.Line, t.Column) }
+    | t='True' { new VbsBoolLit(true, t.Line, t.Column) }
+    | t='False' { new VbsBoolLit(false, t.Line, t.Column) }
+    | t='Empty' { new VbsEmptyLit(t.Line, t.Column) }
+    | t='Null' { new VbsNullLit(t.Line, t.Column) }
+    | t='Nothing' { new VbsNothingLit(t.Line, t.Column) }
+    | t='Me' { new VbsMeExpr(t.Line, t.Column) }
+    | t='New' c=&&(ClassName) { new VbsNewExpr(c.Text, t.Line, t.Column) }
+    | '(' e=&&(Expression) &&(ExpectedClose) { e }
+    | t=&&(HERE) ANY? { this.BadPrimary(t) }
+
+# ---------------------------------------------------------------- What must follow: the error where it is missing, and nothing consumed
+
+@add ExpectedExplicit[VBScriptToken]: 'Explicit' | &&(HERE) { this.Expected("'Explicit'") }
+@add ExpectedEqual[VBScriptToken]: '=' | &&(HERE) { this.Expected("'='") }
+@add ExpectedClose[VBScriptToken]: ')' | &&(HERE) { this.Expected("')'") }
+@add ExpectedEnd[VBScriptToken]: 'End' | &&(HERE) { this.Expected("'End'") }
+@add ExpectedFunction[VBScriptToken]: 'Function' | &&(HERE) { this.Expected("Function") }
+@add ExpectedSub[VBScriptToken]: 'Sub' | &&(HERE) { this.Expected("Sub") }
+@add ExpectedProperty[VBScriptToken]: 'Property' | &&(HERE) { this.Expected("Property") }
+@add ExpectedClass[VBScriptToken]: 'Class' | &&(HERE) { this.Expected("'Class'") }
+@add ExpectedThen[VBScriptToken]: 'Then' | &&(HERE) { this.Expected("'Then'") }
+@add ExpectedCase[VBScriptToken]: 'Case' | &&(HERE) { this.Expected("'Case'") }
+@add ExpectedIn[VBScriptToken]: 'In' | &&(HERE) { this.Expected("'In'") }
+@add ExpectedNext[VBScriptToken]: 'Next' | &&(HERE) { this.Expected("'Next'") }
+@add ExpectedTo[VBScriptToken]: 'To' | &&(HERE) { this.Expected("'To'") }
+@add ExpectedLoop[VBScriptToken]: 'Loop' | &&(HERE) { this.Expected("'Loop'") }
+@add ExpectedWend[VBScriptToken]: 'Wend' | &&(HERE) { this.Expected("'Wend'") }
+@add ExpectedError[VBScriptToken]: 'Error' | &&(HERE) { this.Expected("'Error'") }
+
+@add ConstantName[VBScriptToken]: IDENT | &&(HERE) { this.Expected("constant name") }
+@add VariableName[VBScriptToken]: t=IDENT { this.Named(t) } | &&(HERE) { this.Named(this.Expected("variable name")) }
+@add ProcedureName[VBScriptToken]: IDENT | &&(HERE) { this.Expected("procedure name") }
+@add ParameterName[VBScriptToken]: IDENT | &&(HERE) { this.Expected("parameter name") }
+@add ClassName[VBScriptToken]: IDENT | &&(HERE) { this.Expected("class name") }
+@add LoopVariable[VBScriptToken]: IDENT | &&(HERE) { this.Expected("loop variable") }

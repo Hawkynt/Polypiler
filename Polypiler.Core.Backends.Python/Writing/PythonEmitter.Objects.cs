@@ -372,6 +372,25 @@ public static partial class PythonEmitter {
         : new PyNone();
 
     /// <summary>
+    /// The record of a shape (#1588): a dataclass with slots from Python 3.10 and a class with
+    /// <c>__slots__</c> and an <c>__init__</c> before, a field per key at its default. It compares by
+    /// identity, as the dict it stands for does (<c>eq=False</c>), so it stays hashable.
+    /// </summary>
+    private PyClassDef Shape(IrClassType type, string name) {
+      this.BeginFunction($"the class '{type.Name}'");
+      if (this.Has(PythonCapabilities.SlotsDataclass)) {
+        var fields = type.Fields.Select(field => (PyStatement)new PyAssign(new PyName(this.MemberName(field)), this.FieldDefault(field.Type)) { Annotation = this.Annotation(field.Type) }).ToList();
+        var decorator = new PyCall(new PyName("dataclass"), []) { Keywords = [new("slots", new PyBool(true)), new("eq", new PyBool(false))] };
+        return new PyClassDef(name, [], fields.Count == 0 ? [new PyPass()] : fields) { Decorators = [decorator] };
+      }
+
+      var slots = new PyAssign(new PyName("__slots__"), new PyTuple([.. type.Fields.Select(field => (PyExpression)new PyString(this.MemberName(field)))]));
+      List<PyStatement> assignments = [.. type.Fields.Select(field => (PyStatement)new PyAssign(new PyAttribute(new PyName("self"), this.MemberName(field)), this.FieldDefault(field.Type)))];
+      var initializer = new PyFunctionDef("__init__", [new("self", null)], new PyNone(), assignments.Count == 0 ? [new PyPass()] : assignments);
+      return new PyClassDef(name, [], Spaced([slots, initializer]));
+    }
+
+    /// <summary>
     /// A class of the module: its base and the interfaces its base does not implement yet as bases,
     /// its constructors as <c>__init__</c>, its methods, its accessors as properties, and for a record
     /// the equality of its fields.
@@ -379,6 +398,9 @@ public static partial class PythonEmitter {
     private PyClassDef Class(IrClassType type) {
       this._class = type;
       var name = this._typeNames[type];
+      if (type.IsShape)
+        return this.Shape(type, name);
+
       var bases = new List<PyExpression>();
       if (type.Base is { } @base)
         bases.Add(new PyName(this.TypeNameOf(@base)));

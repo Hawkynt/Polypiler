@@ -5,28 +5,38 @@
 [#1094](https://github.com/Hawkynt/Polypiler/issues/1094), [#1091](https://github.com/Hawkynt/Polypiler/issues/1091),
 [#1092](https://github.com/Hawkynt/Polypiler/issues/1092), [#1093](https://github.com/Hawkynt/Polypiler/issues/1093) and
 [#1095](https://github.com/Hawkynt/Polypiler/issues/1095)), `Variant` ([#1556](https://github.com/Hawkynt/Polypiler/issues/1556)),
-its inference across the module ([#1564](https://github.com/Hawkynt/Polypiler/issues/1564)), the locale
+its inference across the module ([#1564](https://github.com/Hawkynt/Polypiler/issues/1564)), typed by the shared framework
+([#1591](https://github.com/Hawkynt/Polypiler/issues/1591), [ADR 0300](../adr/0300-static-types-first.md)), the locale
 ([#1565](https://github.com/Hawkynt/Polypiler/issues/1565)), `Currency` and `Date` ([#1566](https://github.com/Hawkynt/Polypiler/issues/1566))
 and bitwise `Variant`s and `Variant` arrays ([#1567](https://github.com/Hawkynt/Polypiler/issues/1567)), its oracle LibreOffice Basic in VBA mode
 ([ADR 2600](../adr/2600-classic-visual-basic-oracle.md)). Related: [classic Visual Basic backend](VISUALBASIC-BACKEND.md) ·
 [import differences](../reference/import-differences.md) · [variants](../reference/variants.md).
 
-`polypiler translate <file>.bas --from visualbasic --to <target> --output <directory> [--vb-locale <locale>]`
+`polypiler translate <file>.bas --from visualbasic --to <target> --output <directory> [--vb-locale <locale>] [--vb-dialect <dialect>]`
 imports one standard module; its name is the `Attribute VB_Name`, or the file name. `--vb-locale`
 (`VisualBasicImportOptions.Locale`) states the regional settings the module runs under - `en-US`
 (the default, the separators of the invariant culture), `en-GB`, `de-DE` or `fr-FR` - whose decimal
 separator `CStr` writes and `CDbl` reads and whose digit group separator `CDbl` skips.
 
+The classic language itself - the lexer, the parser generated from `vba.pgram`, the lowering with its
+`Variant`, locale, `Currency` and `Date` helpers, `VbaType` and the semantics table `VbaSemantics` - is
+the component `Polypiler.Core.Languages.VisualBasic` ([#1633](https://github.com/Hawkynt/Polypiler/issues/1633)),
+which this frontend and the [VBScript frontend](VBSCRIPT-FRONTEND.md) share: `tooling/ci/module-rules.yaml`
+puts it at layer 5, beside `Polypiler.Core.Optimize`, whose de-dynamicization it uses, and lets no
+frontend reference another. A frontend gives it the descriptors it reports refusals with
+(`VbaReporting`); the namespaces are those of the frontend it came from, so that the generated parser
+and the public `VisualBasicLocale` stay as they were. VB.NET's lowerer stays in the frontend.
+
 ## Pipeline
 
 ```mermaid
 flowchart LR
-  S[.bas source] --> P[VbaParser: syntax tree]
+  S[.bas source] --> X[VbaLexer: tokens]
+  X --> P[VbaParser, generated from vba.pgram: syntax tree]
   P --> D[Declarations: types, enums, constants, globals, signatures]
-  D --> R[Rounds over the call graph: clones per call signature, result types]
-  R --> I[Variant inference: kinds per local, flow-sensitive]
-  I --> L[VbaLowerer: procedures, error handling]
-  L --> R
+  D --> A[VbaLowerer: every Variant dynamic]
+  A --> F[DeDynamicize.Typing: typed locals, loop heads, clones]
+  F --> L[VbaLowerer: the typing written, procedures, error handling]
   L --> H[Helpers written in the subset, lowered raw]
   H --> V[IrVerifier]
   V --> M[IR module]
@@ -34,12 +44,43 @@ flowchart LR
 
 ## Parsing
 
-`Polypiler.Core.Frontends.VisualBasic/Parsing/VbaParser.cs` is a lexer and recursive-descent parser
-written from [MS-VBAL] sections 3 and 5: the grammars found (ANTLR `grammars-v4/vba`, Rubberduck) are
-GPL-3.0, so none is used (ADR 2600). It reads keywords in any case, ` _` continuations, `:` between
-statements, `'` and `Rem` comments, line labels and line numbers, type characters of names and literals
-(`%`, `&`, `^`, `!`, `#`, `$`, `@`), `&H` and `&O` literals, single-line and block `If`, and the
-operator precedence of 5.6.9. A syntax error is `PLY2645` with its line.
+The parser is generated from a grammar (ADR 1000, [grammars](GRAMMARS.md), #1612):
+`Polypiler.Core.Languages.VisualBasic/Parsing/vba.pgram` writes the module bodies, procedures,
+statements and expressions of [MS-VBAL] section 5 with the operator precedence of 5.6.9;
+`polypiler-tooling grammar generate` makes `VbaParser.g.cs` of it. The grammars found elsewhere (ANTLR
+`grammars-v4/vba`, Rubberduck) are GPL-3.0 and were not used, not even read as code (ADR 2600). The
+lexer, `VbaLexer.cs`, stays written by hand as the token source, as ADR 1000 decision 3 keeps lexers
+that carry context: it reads keywords in any case, ` _` continuations, `:` between statements, `'` and
+`Rem` comments, the type characters of names and literals (`%`, `&`, `^`, `!`, `#`, `$`, `@`), `&H` and
+`&O` literals and date literals, the whole module before the parser starts, so that a lexical error
+anywhere is reported before every syntax error. `VbaParser.cs` is the hand-written half: the tokens the
+grammar reads by method (a name that is no reserved word, a line number, a comparison), the hook of a
+single-line `If` (in which `Else` ends a statement), the decision of a call statement on the
+expression it starts with (`F (a) + 1, b` passes `(a) + 1` first), and the frontend's message for each
+item the grammar forces where it is missing.
+
+The parser decides on the first token or two of each alternative and forces what follows, as a
+recursive descent does: the first error ends the parse, as `PLY2645` with its line, and a construct the
+frontend refuses by name where it cannot skip it as `PLY2646`. It runs on a 64 MiB stack and refuses a
+module nested deeper than 200000 rules (about 12000 parentheses) with a syntax error.
+
+The dialect is `--vb-dialect` (`VisualBasicImportOptions.Dialect`), a guard of the grammar: `vb6`, `vba6`, `vba7` or
+`vba7-64` (the default, which has every form the others have). `LongLong`, the 64-bit integer, exists
+on `vba7-64` alone - elsewhere it is refused by name (`PLY2646`) and `^` after a name or a number is the
+power operator, not its type character. `PtrSafe` and `LongPtr` belong to `vba7` and `vba7-64`; as
+`Declare` and `LongPtr` are outside the subset on every dialect, they are refused there as before.
+
+Before the hand-written parser was deleted, both ran side by side - the whole tree with every property
+and line, or the error with its line and message - on every `.bas` fixture, the string literals of the
+tests that are modules, the frontend's helper modules, the Visual Basic backend's output for the C#
+fixtures in every classic profile, 400 generated modules and 24386 more that both accept, with 30 or 4
+mutants of each (a cut, a run of characters deleted, a token or a line inserted, lines swapped), and
+modules nested from 1 to 3000 levels in eighteen forms: 195744 parses, 135390 of them refused, 0
+differences. The trees of the fixtures are recorded in `tests/fixtures/visualbasic/classic/golden/trees`.
+Two crashes of the hand-written parser, on 52 of those parses, are errors now: a header line continued at the end of the module
+(`Sub S() _`, an `ArgumentOutOfRangeException`) is "the block has no closing End Sub", and an exponent
+without digits (`1e+`, a `FormatException` of the lexer) is the number, the name `e` and `+`, as `1e`
+already was.
 
 ## Lowering
 
@@ -80,17 +121,26 @@ The built-in functions are lowered to helpers written in the subset itself and l
 
 ## Variant
 
-Every local declared without a type or `As Variant` is a candidate. The procedure is lowered with every
-candidate dynamic, collecting the kinds - `Empty`, `Null`, `Boolean`, `Byte`, `Integer`, `Long`,
-`LongLong`, `Single`, `Double`, `String` - each may hold, until they no longer grow. The kinds flow with
-the statements: an assignment replaces what the local held, the branches of an `If` or a `Select Case`
-join, a loop joins its head with the end of its body and every `Exit` until the head no longer grows,
-an assignment under `On Error Resume Next` only adds (it may be skipped), and a handler starts with
-whatever the code it guards may have assigned. A candidate whose assignments all have one scalar kind
-and which is never read where it may still be `Empty` is lowered as a local of that type; the
-lowering with the types given checks it, and a local assigned another type there, or read where it may
-be `Empty`, is lowered again as a dynamic one. `TypeName`, `VarType`, `IsEmpty` and `IsNull` of such a
-local are constants.
+Every local declared without a type or `As Variant` is a candidate; the shared framework types them
+([ADR 0300](../adr/0300-static-types-first.md), #1591). The module is first lowered with every candidate,
+`Variant` parameter and result dynamic, its operations the helpers below; the de-dynamicization
+(`DeDynamicize.Typing`, with the table `VisualBasicFrontend.Semantics`) analyses that module and finds
+what every local holds at the head of every loop, which locals hold one kind on every read, and which
+call goes to a clone. The module is then lowered again with that typing, so every typed operation is
+the one this lowering writes for its type; the frontend keeps no fixed point of its own. Within a
+lowering the kinds - `Empty`, `Null`, `Boolean`, `Byte`, `Integer`, `Long`, `LongLong`, `Single`,
+`Double`, `String`, `Currency`, `Date` - flow with the statements: an assignment replaces what the
+local held, the branches of an `If` or a `Select Case` join, a loop starts from its head as the
+framework found it and joins with every `Exit`, an assignment under `On Error Resume Next` only adds
+(it may be skipped), and a handler starts with whatever the code it guards may have assigned. A local
+every read of which sees one scalar kind, and which is never read where it may still be `Empty`, is a
+local of that type; a store of another kind to it is one no read sees, kept for the effects of its
+value alone. A local no read sees has the one kind of everything assigned it. `TypeName`, `VarType`,
+`IsEmpty` and `IsNull` of such a local are constants. A `Variant` that holds only arrays of one lower
+bound, never read where it may be `Empty`, is the array its syntax (`Array`, `ReDim`) states: the IR's
+dynamic type carries no array. While the module is analysed, a refusal that depends on the kinds a
+value may hold is no refusal yet, for the typing found may avoid it; the lowering with the typing
+refuses what is left.
 
 A local given a fixed type is still a `Variant` to its arithmetic: `+`, `-`, `*` and the negation of
 one-kind integer, `Boolean` and `Double` operands are computed exactly as a `Double` - exact for the
@@ -114,7 +164,7 @@ of the type (`PlyVarArith`, `PlyVarDiv`, `PlyVarIntDiv`, `PlyVarNeg`, `PlyVarPow
 | `Currency` and `Date` in a `Variant` | tags 6 and 7: `Currency` never promotes (error 6), a `Date` that leaves the dates a `Double`; a `Variant` that may hold a `Currency` uses the `…C` helpers (`PlyVarArithC`, `PlyVarDivC`, …), so a module without `Currency` carries no 64-bit integer |
 | a condition | `Null` and `Empty` are false |
 | assignment to a typed variable, `CInt`, `CStr`, … | `Empty` is 0, `""` or `False`; `Null` raises error 94 |
-| `For` over a counter | constant bounds whose last step still fits keep the counter in its type; otherwise the counter is dynamic and every step is `Variant` addition |
+| `For` over a counter | the counter starts in the start's kind and steps by `Variant` addition; where the ranges of the limit and the step prove that no step promotes it (the framework's range facts), it keeps its type, otherwise it is dynamic |
 
 Module variables of `Variant` may hold anything: they stay dynamic, and so does what a dynamic value
 from outside may hold - every kind but `Currency`, which a module only meets through its own `CCur`,
@@ -127,20 +177,31 @@ dynamic `Variant` holds raises error 13 when it runs; the text of a typed `Date`
 
 ## Variant parameters and results across the module
 
-Untyped and `As Variant` parameters and results are inferred from the calls of the whole module
-(`VbaLowerer.Specialisation.cs`). A call whose every `Variant` argument has one scalar kind calls a
-clone of the procedure whose parameters have those types - `Add(CLng(3), CLng(4))` calls
-`Add_Long_Long(a As Long, b As Long)` - at most four clones per procedure; a call of several kinds, or
-of a fifth signature, calls the procedure as it is declared. The result is a local of the procedure's
-inference: of one kind on every exit and never `Empty`, it gives the clone that return type. The module
-is lowered round after round, each with the clones and result types the round before found, until a
-round finds the same (recursion included; after twelve rounds every procedure is lowered as declared).
-A `Public` procedure keeps its declared signature, which the host calls, and gets clones for the
-module's own calls; a `Private` one called through one clone alone is that clone under its own name,
-and one never called keeps its declared signature. A clone whose lowering is refused - the text of a
-`Date` that its typed parameter would hold - leaves its calls to the procedure as declared. A clone's
-typed parameters keep the arithmetic of a `Variant`: `Inc(CInt(32767))` of `Inc = x + 1` is
+Untyped and `As Variant` parameters and results are typed from the calls of the whole module by the
+framework's specialisation (#1587): a call whose every `Variant` argument is proven of one scalar kind
+calls a clone of the procedure whose parameters have those types - `Add(CLng(3), CLng(4))` calls
+`Add_Long_Long(a As Long, b As Long)` - at most four clones per procedure, found in at most twelve
+rounds over the call graph; a call of several kinds, or of a fifth signature, calls the procedure as
+it is declared, and so does every call when the rounds do not settle. A parameter the body assigns is
+never typed by its calls: `G(CDbl(1))` of `a = a & "!"` is `"1!"`, as Visual Basic computes it. A clone's
+result of one kind on every exit and never `Empty` is of that type. A `Public` procedure keeps its
+declared signature, which the host calls, and gets clones for the module's own calls; a `Private` one
+whose calls all go to one clone is that clone under its own name, and one never called keeps its
+declared signature. A clone whose lowering is refused - the text of a `Date` that its typed parameter
+would hold - is none: its calls go to the procedure as declared, which the module then keeps. A
+clone's typed parameters keep the arithmetic of a `Variant`: `Inc(CInt(32767))` of `Inc = x + 1` is
 `Long 32768`, not error 6.
+
+## The shared framework (ADR 0300)
+
+`VisualBasicImportOptions.Inference` chooses how the framework's typing reaches the module.
+`Framework`, the default, is the typing above, written by the frontend: on every classic fixture the
+translations to C#, JavaScript, Python and Visual Basic are byte for byte those of the frontend's
+former inference (`tests/fixtures/visualbasic/classic/golden`, held by `VisualBasicTypingGoldenTests`),
+but for a `ByVal` parameter the body assigns, which that inference typed by its calls and so raised a
+type mismatch. `Dynamic` lowers every `Variant` dynamic, names `visualbasic` as the module's
+`DynamicSemantics`, and leaves the typing to the de-dynamicization of the pipeline, which rewrites the
+module; it types what the default types and also the temporaries of a `For` loop's bounds.
 
 ## What is refused
 
@@ -187,7 +248,8 @@ overflow (`Polypiler.Core.Frontends.VisualBasic/Net/VbNetLowerer*.cs`):
 | `=`, `<` of strings | by code unit (`Option Compare Text` is refused) |
 | `If`, `Select Case` | `If`; a `Select Case` of integer constants a switch, any other the clauses tested in order (`=`, `a To b`, `Is op v`) |
 | `For c = a To b Step s` | start, limit and step evaluated once; the step added after each pass, checked, so a counter past its type's largest value throws |
-| `For Each` over an array or a string, `Do While`/`Until`, `Loop While`/`Until`, `While`, `Exit`, `Continue` | loops; an `Exit` or `Continue` of a loop around the innermost one is refused |
+| `For Each` over an array or a string, `Do While`/`Until`, `Loop While`/`Until`, `While`, `Exit`, `Continue` | loops; an `Exit` or `Continue` of a loop around the innermost one makes the procedure a state machine (below) |
+| `GoTo`, labels, `On Error`, `Resume`, `Err` | the procedure as a state machine (below) |
 | `Try`, `Catch ex As T When c`, `Finally`, `Throw`, `Throw` alone | try with filters, throw, rethrow, for the exception classes of the library |
 | `ReDim [Preserve] a(n)` | a new array of n + 1 elements, the old ones copied |
 | `Math`, `Len`, `AscW`, `ChrW`, `Fix`, `Int`, `Substring`, `IndexOf` (of a `Char` or ordinal), `Contains`, `Replace`, `String.Join`, `ToString`, `Console.WriteLine` | the IR's operations; the text of a number in the invariant culture (caveat `vbnet-invariant-culture`) |
@@ -195,6 +257,32 @@ overflow (`Polypiler.Core.Frontends.VisualBasic/Net/VbNetLowerer*.cs`):
 A `String` variable that holds `Nothing` in Visual Basic holds the empty string in the IR, which every
 operation of the subset treats alike (caveat `vbnet-nothing-string`); `s Is Nothing` of a string is
 refused. Refused with `PLY2611`: `Decimal`, `Date`, `Object` and late binding, classes, a `Structure`
-with members of its own, arrays of several dimensions and of arrays, `GoTo`, `On Error`, `Exit Try`,
-`Static` locals, a `ByRef` parameter the procedure assigns, `ParamArray`, properties, and the functions
-of the runtime it does not import (`Left`, `Mid`, `InStr`, `Format`, …).
+with members of its own, arrays of several dimensions and of arrays, `Exit Try`, a `GoTo` or a label
+inside a `Try`, `Static` locals, a `ByRef` parameter the procedure assigns, `ParamArray`, properties,
+the members of `Err` but `Number`, `Clear` and `Raise(n)`, and the functions of the runtime it does
+not import (`Left`, `Mid`, `InStr`, `Format`, …).
+
+### Jumps and unstructured error handling
+
+A procedure with `GoTo`, a label, `On Error` or `Resume` - or one whose structured lowering meets an
+`Exit` or `Continue` of a statement around the innermost one - is lowered as a state machine
+(`Net/VbNetLowerer.Jumps.cs`): its statements flattened into sections between the labels, `If`, loops
+and `Select Case` into tests and jumps, a loop over a switch of the state, each jump an assignment of
+it. A `Try` stays structured inside it; a jump out of one is refused.
+
+Under `On Error` every statement is a section of its own and the loop's body a try. An error with no
+handler on, or inside the handler, goes to the caller; otherwise `Err.Number` is set from the class of
+the exception as the runtime maps it and execution goes on with the next statement (`On Error Resume
+Next`) or at the handler's label (`On Error GoTo label`). The next statement of an `If` or `Do While`
+whose condition failed is the first one inside it, of a `Select Case` whose value failed the one after
+`End Select`. `Resume` runs the statement that failed again, `Resume Next` the one after it, `Resume
+label` the label; each leaves the handler and clears `Err`, and outside a handler raises error 20.
+`On Error GoTo 0` turns the handler off, `On Error GoTo -1` leaves it; every `On Error` clears `Err`.
+`Err.Number` is a module variable, `Err.Clear` clears it, `Err.Raise(n)` throws the exception class of
+n (5, 6, 9, 11, 13, 91) or a plain `Exception` with n kept beside it, which the next trap reads. A
+`Catch` sets `Err.Number` where the file reads it - by `TypeOf` of the exception for a class with classes
+of other numbers below it, such as `Exception` - and clears it where it ends, as the compiler's code
+does. The numbers and the rules are the table of the dialect `vbnet`,
+[`spec/languages/visualbasic/vbnet-errors.yaml`](../../spec/languages/visualbasic/vbnet-errors.yaml),
+which `ErrProbe.vb` records on the runtime; the fixture `Jumps.vb` and the tests compare each case with
+the compiler.

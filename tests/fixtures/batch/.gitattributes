@@ -1,1 +1,3 @@
 *.[Bb][Aa][Tt] -text whitespace=cr-at-eol
+# The pinned map fixture is hashed by BatchTranslationTests; keep its LF bytes on every platform.
+map-alias.cs -text

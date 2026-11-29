@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using NUnit.Framework;
+using Polypiler.Core;
 using Polypiler.Core.Verification.Images;
 using Polypiler.Core.Verification.Oracles;
 using Polypiler.Core.Verification.Runners;
@@ -62,6 +63,23 @@ public sealed class LanguageRunnerBaseTests {
     var vectors = Vectors();
     var runner = new Runner("03000000\n03000000\n", 1);
     Assert.That(() => runner.Record(Input(vectors), vectors), Throws.TypeOf<LanguageRunnerException>());
+  }
+
+  [Test]
+  public void AFailureNamesItsDiagnostics_AndTheirCauses_InItsMessage() {
+    var failure = new LanguageRunnerException("the echo build ended with BuildFailed", [
+      new Diagnostic("PLY0030", DiagnosticSeverity.Error, "target build failed") { Cause = "error MSB3027: could not copy" },
+      new Diagnostic("ECHO0091", DiagnosticSeverity.Error, "the reference compiler rejected the fixture")
+    ]);
+    Assert.That(failure.Message, Is.EqualTo("the echo build ended with BuildFailed\nerror PLY0030: target build failed\nerror MSB3027: could not copy\nerror ECHO0091: the reference compiler rejected the fixture"));
+    Assert.That(new LanguageRunnerException("no diagnostics", []).Message, Is.EqualTo("no diagnostics"));
+  }
+
+  [Test]
+  public void OutputOutsideTheProtocol_IsAnImageException_UnlessTheRunnerNamesItsDiagnostic() {
+    var vectors = Vectors();
+
+    Assert.Throws<ImageException>(() => new Runner("nonsense\n").ExecuteFunction("d", "add", vectors.Signature!, [[3, 0, 0, 0]]));
   }
 
   [Test]

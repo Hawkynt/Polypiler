@@ -7152,6 +7152,221 @@
       "bytes": 1746
     },
     {
+      "path": "tests/fixtures/runner-csharp/Add.vectors.json",
+      "sha256": "c6a9c8989e5d694d6fce9e003a856807e8ee44bf9f511051ceb99ffdc5e91025",
+      "bytes": 813
+    },
+    {
+      "path": "tests/fixtures/runner-csharp/CheckedAdd.vectors.json",
+      "sha256": "8896a25724bdff659b127930e298b3fb8c5b7c09d334947bda8534834cdd9e79",
+      "bytes": 996
+    },
+    {
+      "path": "tests/fixtures/runner-csharp/Mismatch.vectors.json",
+      "sha256": "d18833b4d18828cd8dc14ad5711462d6f20e62d1c86779bc821a6ec5b69af008",
+      "bytes": 672
+    },
+    {
+      "path": "tests/fixtures/runner-javascript/add.vectors.json",
+      "sha256": "9c785456325e0237a042995a985ef16c0f64c700e30c7009f19b054f401c266f",
+      "bytes": 893
+    },
+    {
+      "path": "tests/fixtures/runner-javascript/adler32.vectors.json",
+      "sha256": "5d2c28288dfd3ea2b0f3c0d2a2163e3647832546778861d2376b772cf997dd17",
+      "bytes": 741
+    },
+    {
+      "path": "tests/fixtures/runner-javascript/mismatch.vectors.json",
+      "sha256": "8a46a686c2aaff02c89f0186b119140a49841d7eaef22002d386c4a16be8277e",
+      "bytes": 576
+    },
+    {
+      "path": "tests/fixtures/runner-kotlin/add.vectors.json",
+      "sha256": "81d657a82da0b2ed8032ab63b2896779d2291d05b50315124f32b52f3ba183f3",
+      "bytes": 795
+    },
+    {
+      "path": "tests/fixtures/runner-kotlin/div.vectors.json",
+      "sha256": "cb8e9d982d60211bb864034278055104962b08111d1dff0a2ff438246631c2ce",
+      "bytes": 949
+    },
+    {
+      "path": "tests/fixtures/runner-kotlin/sum.vectors.json",
+      "sha256": "5314ca60d027997e5318123af96d85025dcaf10a79120c3d605bc671468ac73c",
+      "bytes": 732
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/prototype_rust_closures.rs.tree.golden",
+      "sha256": "865954b536137201e0f464dd53d3d8ab989e0b1214214fcd985e34cd2d71e3e2",
+      "bytes": 32930
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/prototype_rust_collect.rs.tree.golden",
+      "sha256": "2134867b6e298c0c57701b921d358905cae0e57c34718a0d6a11665d58abaa2b",
+      "bytes": 17606
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/prototype_rust_collections.rs.tree.golden",
+      "sha256": "7909a3888df5705104dafa37f0ba4d893202a26ee7d8c18785a4664fd99a0deb",
+      "bytes": 25150
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/prototype_rust_control.rs.tree.golden",
+      "sha256": "3cf235c3c613445ddd3271ce85d49ffcf40e8a3a9acef3d0852cee69979b1b7c",
+      "bytes": 74454
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/prototype_rust_edges.rs.tree.golden",
+      "sha256": "650f3b9a0f035c91133cd93b42a991dda57259660688a8b1d618a817f3d0ebd7",
+      "bytes": 68168
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/prototype_rust_functions.rs.tree.golden",
+      "sha256": "69cc21a7f25d6be454389c679a8156ac68ae3c98c0076fd42ba2489aaf3ad812",
+      "bytes": 19852
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/prototype_rust_generics.rs.tree.golden",
+      "sha256": "10fb03b2ea2232a66e2a117f82e06da545eea244afe33d2c114d8d1eb5096d35",
+      "bytes": 33821
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/prototype_rust_memory.rs.tree.golden",
+      "sha256": "ae0c463c4a6deff08783652d6500018e728eaac7681669ef1afd98d9ba296566",
+      "bytes": 57616
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/prototype_rust_modgraph_src_hash.rs.tree.golden",
+      "sha256": "b38067da9da56b0adc7d65f750f85a23ad0407de58df5167a20858bb0ba58d2b",
+      "bytes": 1493
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/prototype_rust_modgraph_src_lib.rs.tree.golden",
+      "sha256": "bc5bf64e34fdb2ca0a7aecbd86c7ff9ca2e95d646804867bcd5436c44737fa6c",
+      "bytes": 2964
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/prototype_rust_modgraph_src_util_bits.rs.tree.golden",
+      "sha256": "f5fd545c933fdb1793ac075f0070cf1ed8d3e81755a0fb0af9cf301b153ac64b",
+      "bytes": 1452
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/prototype_rust_modgraph_src_util_mod.rs.tree.golden",
+      "sha256": "6559109873e50922cda7de7cad0ea737a641beae873884e5c2c60560c4ec6bf5",
+      "bytes": 91
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/prototype_rust_objects.rs.tree.golden",
+      "sha256": "1f18a6ea5e06bc5739c49e0efbe6b34938fcd0a10d83802fb2a543d66d002cb0",
+      "bytes": 31466
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/prototype_rust_outputs.rs.tree.golden",
+      "sha256": "d8fb0e43dafb3c91254841324ad88a5f32ed941117ac2df5361dfa3d7391d495",
+      "bytes": 6410
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/prototype_rust_reassign.rs.tree.golden",
+      "sha256": "94109193e4f6076efc7c5f6dac098a94d7a618d4d6b3ba1c6383d40318e5e189",
+      "bytes": 28425
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/prototype_rust_scalars.rs.tree.golden",
+      "sha256": "9c5d17543913ce2449f4bf8b37310b72643589a9aaf2d759feb0eca758d55426",
+      "bytes": 779774
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/prototype_rust_strings.rs.tree.golden",
+      "sha256": "4a625c1e2a2f9d4e8905652830ccf99439f01105bbf7180f6b258ea836269e64",
+      "bytes": 34412
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/prototype_rust_traits.rs.tree.golden",
+      "sha256": "c634247498ec850aafea2bf4e2d7803ee820934c91417d2262e67d8292cd07e1",
+      "bytes": 31872
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/prototype_rust_types.rs.tree.golden",
+      "sha256": "eef2d08d8d0d025b4b027e9e309885d5c490d05d784b5d262b045c07fd562182",
+      "bytes": 48620
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/rust_runner_abort.rs.tree.golden",
+      "sha256": "604fc0e1145265330c676ca85994e2c4e68c04f5588640f929ac7254519bd08e",
+      "bytes": 782
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/rust_runner_add.rs.tree.golden",
+      "sha256": "5d32c968a704b46e4038374b6860add617f2f4ef7b7f996296256b0c4a99cb3b",
+      "bytes": 629
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/rust_runner_broken.rs.tree.golden",
+      "sha256": "247c5434da60699a9fccaff9d9e77175bd2a725ac3378f56ec82676fb62c2bf8",
+      "bytes": 229
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/rust_runner_failing_src_lib.rs.tree.golden",
+      "sha256": "a7c7c4551b029743c27ca534aee39c011176a1715b8162972b5086d6a09ca435",
+      "bytes": 1546
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/rust_runner_ok_src_lib.rs.tree.golden",
+      "sha256": "b0deb5c602ab76b734de7ee3d6b8daa42125d700d01fd55ef0bf92fbd978c917",
+      "bytes": 1546
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/rust_runner_traps.rs.tree.golden",
+      "sha256": "14300426e6018b62713a6e52577d7f452999f14cd1f6954d5ad80d322d6b3528",
+      "bytes": 3210
+    },
+    {
+      "path": "tests/fixtures/rust/golden/trees/rust_upstream_harness.rs.tree.golden",
+      "sha256": "f031788f74a93f728a11fb39464673187db840f808b77e66a21ffec9c53809a8",
+      "bytes": 88663
+    },
+    {
+      "path": "tests/fixtures/vbscript/golden/Arrays.golden",
+      "sha256": "30df8f147661b3c7d470614fdcf9ced139f4408b88a6b072cc4c3d11e27fe3dc",
+      "bytes": 24359
+    },
+    {
+      "path": "tests/fixtures/vbscript/golden/Builtins.golden",
+      "sha256": "f842baa1d9d7f55b1815326de0bdd41316b88a346b22728468e3813a09f82fe9",
+      "bytes": 25364
+    },
+    {
+      "path": "tests/fixtures/vbscript/golden/Classes.golden",
+      "sha256": "e024248bfc9e8d61ae9a64759242fc6d85128b1c984b9e9ee2cf0edbce0fea25",
+      "bytes": 10144
+    },
+    {
+      "path": "tests/fixtures/vbscript/golden/ControlFlow.golden",
+      "sha256": "91d89d5fbbbd1c5dc6a416256121fb6955721834513e53e0787e794438e5d95e",
+      "bytes": 16140
+    },
+    {
+      "path": "tests/fixtures/vbscript/golden/CrossTranspile.golden",
+      "sha256": "dbb979a80ba3f7b24641bbe2b9e24bedb31a69e762a0e98e6132f2b9e63db2da",
+      "bytes": 8794
+    },
+    {
+      "path": "tests/fixtures/vbscript/golden/ErrorHandling.golden",
+      "sha256": "ae3ff1b42bb5c96781d40c931b7cf4e3227cce68f38d306a78bf913b8a73a0e7",
+      "bytes": 19309
+    },
+    {
+      "path": "tests/fixtures/vbscript/golden/Lexer.golden",
+      "sha256": "19588d0d89a63d823cea82a59355f9921dfea202529d30494b5a89b72ca56488",
+      "bytes": 47559
+    },
+    {
+      "path": "tests/fixtures/vbscript/golden/Operators.golden",
+      "sha256": "ec810c3b07cba7af9bbe2856c9958f17e44c00f96d27913415a3a6cb6f94a12b",
+      "bytes": 446959
+    },
+    {
       "path": "tests/fixtures/verify/adler32.vectors.json",
       "sha256": "f0bb9ef0d19281add39928d0953daf2b93bb9496957ee5b97d7e59af07548640",
       "bytes": 625
@@ -7160,6 +7375,86 @@
       "path": "tests/fixtures/verify/oracle/adler32.vectors.json",
       "sha256": "a76050b29addf6a2a363181235a05d5d1c161e31cfb71d7f05bb291210293420",
       "bytes": 1416
+    },
+    {
+      "path": "tests/fixtures/visualbasic/classic/golden/Bitwise.golden",
+      "sha256": "964cf0c5478688ff4f12a77cf78754bab542211423ff158363112308d3a30d92",
+      "bytes": 99579
+    },
+    {
+      "path": "tests/fixtures/visualbasic/classic/golden/ClassicProbe.golden",
+      "sha256": "b30e8a6de500d9b4aac4f2bcde320ba6a351ee9fd5ee7ce8f3b105620134f45d",
+      "bytes": 2110
+    },
+    {
+      "path": "tests/fixtures/visualbasic/classic/golden/CurrencyDate.golden",
+      "sha256": "a9e60f180490dec8d176e27b33521f751261fbe681885350d3b3e3cb5a555359",
+      "bytes": 106419
+    },
+    {
+      "path": "tests/fixtures/visualbasic/classic/golden/Inference.golden",
+      "sha256": "b2441cc5eb30313407ede034ecb5983f7726144d1a5373456274673eef8614d0",
+      "bytes": 119668
+    },
+    {
+      "path": "tests/fixtures/visualbasic/classic/golden/Locale.golden",
+      "sha256": "150180f7af4bbaf176672eff116f531afaad95d61829959c4d9cb9bfce8e12ff",
+      "bytes": 129766
+    },
+    {
+      "path": "tests/fixtures/visualbasic/classic/golden/Numeric.golden",
+      "sha256": "4c78d825ce65a509da8306a81fd3323bf46000b1ef07d2d52bc743c057a53361",
+      "bytes": 67898
+    },
+    {
+      "path": "tests/fixtures/visualbasic/classic/golden/Records.golden",
+      "sha256": "fbe46922df71d28925a47c1f1f93a41ccce3edc875b7598bd6ab298cdd1e7a79",
+      "bytes": 26064
+    },
+    {
+      "path": "tests/fixtures/visualbasic/classic/golden/Variants.golden",
+      "sha256": "843806fe74c73fd18a0176bbbc9b7d53f3dc6587d4b60d1e789cd2dbf1f2093b",
+      "bytes": 154658
+    },
+    {
+      "path": "tests/fixtures/visualbasic/classic/golden/trees/Bitwise.bas.tree.golden",
+      "sha256": "f6892527536f8da2b017fc396b41eb3f409d2b7b97dbac1450b2c35740f2538b",
+      "bytes": 16878
+    },
+    {
+      "path": "tests/fixtures/visualbasic/classic/golden/trees/ClassicProbe.bas.tree.golden",
+      "sha256": "ff283771b9ca7741d1dd1d51d989eb428fdba5686ce8c8da69d086219272911f",
+      "bytes": 61041
+    },
+    {
+      "path": "tests/fixtures/visualbasic/classic/golden/trees/CurrencyDate.bas.tree.golden",
+      "sha256": "41a083ca87f172ceeeff427f0d09d4b300c5fcfab5f598425d7afd9fc4b9e8e2",
+      "bytes": 19736
+    },
+    {
+      "path": "tests/fixtures/visualbasic/classic/golden/trees/Inference.bas.tree.golden",
+      "sha256": "38391cde587eaee3bb6a4e68e20be98a252608f537f61ea1754368b502547f04",
+      "bytes": 8970
+    },
+    {
+      "path": "tests/fixtures/visualbasic/classic/golden/trees/Locale.bas.tree.golden",
+      "sha256": "ed46b243f56fd42e5ce9af2997272ad15c31856cb1d0e6ac40a695cb8a620596",
+      "bytes": 10740
+    },
+    {
+      "path": "tests/fixtures/visualbasic/classic/golden/trees/Numeric.bas.tree.golden",
+      "sha256": "7ec79ecd6367ece3db65628f62cd7963371249e57519ad4459950656440e99ba",
+      "bytes": 20518
+    },
+    {
+      "path": "tests/fixtures/visualbasic/classic/golden/trees/Records.bas.tree.golden",
+      "sha256": "42b35c8e91f0935ed0b57ca70412ae6acb93b0258b27e8604ccbb94d3206fea8",
+      "bytes": 10829
+    },
+    {
+      "path": "tests/fixtures/visualbasic/classic/golden/trees/Variants.bas.tree.golden",
+      "sha256": "43eba3b11ab5f9206565ef4d4aa281cd03afe66a4a119c35968b02d1b8e3d6c7",
+      "bytes": 25171
     },
     {
       "path": "tests/vectors/float/THIRD-PARTY-NOTICE.CORE-MATH.txt",

@@ -1,12 +1,13 @@
 # Go frontend
 
-**Status:** implemented for the subset below ([#687](https://github.com/Hawkynt/Polypiler/issues/687): [#697](https://github.com/Hawkynt/Polypiler/issues/697), [#694](https://github.com/Hawkynt/Polypiler/issues/694), [#695](https://github.com/Hawkynt/Polypiler/issues/695)); stage 1 of the [pipeline](PIPELINE.md). Related: [Go backend](GO-BACKEND.md) · [import differences](../reference/import-differences.md).
+**Status:** implemented for the subset below ([#687](https://github.com/Hawkynt/Polypiler/issues/687): [#697](https://github.com/Hawkynt/Polypiler/issues/697), [#694](https://github.com/Hawkynt/Polypiler/issues/694), [#695](https://github.com/Hawkynt/Polypiler/issues/695); the parser generated from its grammar, [#1614](https://github.com/Hawkynt/Polypiler/issues/1614)); stage 1 of the [pipeline](PIPELINE.md). Related: [Go backend](GO-BACKEND.md) · [import differences](../reference/import-differences.md).
 
 `Polypiler.Core.Frontends.Go` imports one Go package file into the IR.
 
 ```mermaid
 flowchart LR
   Source["Go source"] --> Scanner["GoScanner<br/>tokens, semicolons"]
+  Grammar["go.pgram<br/>(generated: GoParser.g.cs)"] -.-> Parser
   Scanner --> Parser["GoParser<br/>tree of go/ast's shape"]
   Parser --> Checker["GoChecker<br/>scopes, types, exact constants"]
   Checker --> Lowerer["Lowerer: IR with Go's meaning"]
@@ -29,11 +30,35 @@ carriage returns, comments, and the automatic semicolon after a line's last toke
 can end a statement. A `//go:build` line before the package clause sets the language version of the
 file to the one it implies, go1.21 at the least, as go/types does.
 
-`Syntax/GoParser.cs` is a recursive descent over the whole grammar, converted from `go/parser` with
-its look-ahead decisions - a composite literal in a control clause, a type parameter list against an
-array length (`type T[P *C] …` is an array, as in go/parser), a type switch guard - and its messages.
-It builds `Ast/GoNode` trees with the node types and field names of `go/ast`. The first error decides
-the verdict, as go/parser's first error does; a nesting deeper than 1000 levels is refused.
+The parser is generated from a grammar ([ADR 1000](../adr/1000-grammar-described-frontends.md),
+[grammars](GRAMMARS.md)): `Syntax/go.pgram` writes the productions of the specification with the
+look-ahead decisions of `go/parser` - a composite literal in a control clause, a type parameter list
+against an array length (`type T[P *C] …` is an array, as in go/parser), a type switch guard - and
+`polypiler-tooling grammar generate` makes `Syntax/GoParser.g.cs` of it. The scanner is the token
+source. `Syntax/GoParser.cs`, the hand-written half, carries go/parser's state in hooks (`exprLev`,
+`inRhs`, the parameter list being read, the levels of nesting it counts) and gives its messages: a
+construct the grammar forces (`&&(Type)`) and does not find is go/parser's `expected type, found …`
+at that token. The checks go/parser makes on a construct it has parsed - the call of `go` and
+`defer`, the condition of a control clause, the guard of a type switch, the parameters of a list - are
+in `Syntax/GoSyntaxCheck.cs` and `ParameterList`, made where go/parser makes them, so the first error
+is go/parser's first. The parser builds `Ast/GoNode` trees with the node types and field names of
+`go/ast`. The first error decides the verdict, as go/parser's first error does; a nesting deeper than
+1000 levels is refused. The frontend parses on a thread with a stack of 64 MiB: the generated parser
+passes several rules for each level of nesting.
+
+Before the hand-written parser it replaced was deleted (#1614), both parsers ran side by side - the
+whole tree with every position, or the error with its message and offset:
+
+| Corpus | Parses | Of them refused | Differences |
+| --- | --- | --- | --- |
+| every `.go` file of the distribution's `src/` and `test/` (go1.27.4), and 4 mutants of each (cut, a run of bytes deleted, a token inserted) | 57466 | 25087 | 0 |
+| the 388 cases of `tests/fixtures/go/checker`, and 30 mutants of each | 12028 | 8091 | 0 |
+| the fixtures of `tests/fixtures/go`, and 30 mutants of each | 1085 | 808 | 0 |
+| nesting of 180 to 1009 levels: unary operators, parentheses, selectors, indexes, calls, binary operators, pointers, slices, blocks, composite literals, `if` | 1883 | 349 | 0 |
+
+`polypiler-tooling bench parsers --language go` on `src/` (8088 files, 88.4 MiB, Release, .NET 10):
+the generated parser took 1.54× the time of the hand-written one cold and 1.69–1.72× warm (8.0 s
+against 4.7 s), with 5.9 GiB allocated against 4.5 GiB; within the 2× of ADR 1000.
 
 ## Type checking: the frontend's own checker
 

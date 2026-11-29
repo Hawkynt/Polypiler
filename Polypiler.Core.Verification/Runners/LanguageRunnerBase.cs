@@ -38,8 +38,20 @@ public abstract class LanguageRunnerBase : ILanguageRunner {
     if (run.Outcome != RunOutcome.Completed || run.ExitCode != 0)
       throw new LanguageRunnerException($"the {this.Language} driver ended with {run.Outcome} (exit code {run.ExitCode})", run.Diagnostics);
 
-    return LanguageRunnerProtocol.Read(run.Stdout.Span, signature, inputImages.Count);
+    try {
+      return LanguageRunnerProtocol.Read(run.Stdout.Span, signature, inputImages.Count);
+    } catch (ImageException exception) when (this.ProtocolError(exception.Message) is { } diagnostic) {
+      throw new LanguageRunnerException($"the {this.Language} driver output does not follow the protocol: {exception.Message}", [diagnostic]);
+    }
   }
+
+  /// <summary>
+  /// The runner's diagnostic of driver output that does not follow the protocol (a line that is neither
+  /// an image nor a trap line, a wrong line count, an image that does not fit the signature); the
+  /// operation then fails with it. <see langword="null"/>, the default, lets the <see cref="ImageException"/> through.
+  /// </summary>
+  /// <param name="reason">What is wrong with the output.</param>
+  protected virtual Diagnostic? ProtocolError(string reason) => null;
 
   /// <inheritdoc />
   public ComparisonReport RunVectors(RunnerInput input, VectorFile vectors) {
@@ -100,8 +112,13 @@ public abstract class LanguageRunnerBase : ILanguageRunner {
 
 }
 
-/// <summary>A build or driver execution that failed before producing call outcomes.</summary>
-public sealed class LanguageRunnerException(string message, IReadOnlyList<Diagnostic> diagnostics) : Exception(message) {
+/// <summary>
+/// A build or driver execution that failed before producing call outcomes. Its message carries the
+/// diagnostics with their causes, so that a failure on a machine nobody can log into, such as a build
+/// that failed on a CI runner, says why it failed.
+/// </summary>
+public sealed class LanguageRunnerException(string message, IReadOnlyList<Diagnostic> diagnostics)
+  : Exception(string.Concat(message, string.Concat(diagnostics.Select(diagnostic => diagnostic.Cause is { } cause ? $"\n{diagnostic}\n{cause}" : $"\n{diagnostic}")))) {
 
   /// <summary>The diagnostics reported by the build or driver runner.</summary>
   public IReadOnlyList<Diagnostic> Diagnostics { get; } = diagnostics;

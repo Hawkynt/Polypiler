@@ -1,0 +1,306 @@
+# The syntax of a classic Visual Basic (VB6 / VBA) standard module - [MS-VBAL] (Open Specification
+# Promise) section 5: module bodies (5.2), procedures (5.3), statements (5.4) and expressions (5.6),
+# with the operator precedence of 5.6.9 - over the frontend's lexer (VbaLexer, section 3: line
+# continuations, comments, type characters, date literals). The actions build the VbaSyntax nodes
+# through the helpers of VbaParser.cs, the hand-written half.
+#
+# How the grammar reads:
+#   - The parser decides on the first token or two of an alternative and forces (&&) what follows:
+#     the first error ends the parse, with the frontend's message for the item that is missing, by
+#     its spelling ('Then': "expected 'Then' but found ...") or by the name of its rule
+#     (VbaParser.ForcedResultMissing). HERE is the token at the position, which it does not consume
+#     (declared with ~); &&(HERE) is the item that never fails.
+#   - Keywords are names without regard to case; IDENT is a name that is no reserved word, NAME any.
+#   - A logical line ends with EOL or, after the last one, EOF; Blanks are empty statements between.
+#   - The hook single is a single-line If: inside it, Else ends a statement (?more, ?at_end).
+#   - A call statement is decided on the expression it starts with (Subject, ?subject_call,
+#     ?subject_one_argument): "F (a) + 1, b" passes (a) + 1 as its first argument, read by Continued,
+#     the precedence levels C1 to C14 over that argument.
+#   - The dialect is a guard: LongLong is a type of vba7-64 alone (VBA 7 on a 64-bit host), whose
+#     lexer alone reads ^ as its type character.
+#   - The binary operators of precedence 1 (Imp) to 14 (^) are B1 to B14, Not is B6, negation B13.
+# Regenerate VbaParser.g.cs with: polypiler-tooling grammar generate <this file>
+
+@class VbaParser
+@namespace "Polypiler.Core.Frontends.VisualBasic.Parsing"
+@token_type VbaToken
+@token_kind VbaTokenKind
+@start Module
+@hooks "single"
+@axis dialect
+@tokens """
+NAME Name
+INTEGER Integer
+FLOAT Float
+STRING String
+DATE Date
+EOL End
+EOF Eof
+IDENT - Identifier VbaToken
+LINENUMBER - LineNumber VbaToken
+ZERO - Zero VbaToken
+COMPARISON - Comparison VbaToken
+LINEEND - LineEnd VbaToken
+ANY - Any VbaToken
+HERE ~ Here VbaToken
+"""
+
+# ---------------------------------------------------------------- Module bodies (5.2)
+
+Module[VbaModule]: items=ModuleItem* { this.ModuleNode(items) }
+
+ModuleItem[object]: Blanks? !EOF i=(Attribute | &&(Declaration)) { i }
+
+Attribute[VbaAttribute]: 'Attribute' n=&&(IDENT) &&'=' v=&&(Expression) &&(EndStatement) { new VbaAttribute(n.Text, v) }
+
+Declaration[VbaDeclaration]:
+    | k='Option' w=(?more t=ANY { t.Text })* &&(EndStatement) { new VbaOption(string.Join(' ', w), k.Line) }
+    | h=&&(HERE) Visibility? c=Unimported ?block_unit ANY* SkippedLine* Blanks? EndOfUnit? { new VbaUnsupportedDeclaration(c.Text, h.Line) }
+    | h=&&(HERE) Visibility? c=Unimported ANY* { new VbaUnsupportedDeclaration(c.Text, h.Line) }
+    | h=&&(HERE) Visibility? 'Static' ANY* SkippedLine* Blanks? EndOfUnit? { new VbaUnsupportedDeclaration("Static procedure", h.Line) }
+    | h=&&(HERE) a=Access? 'Type' n=&&(IDENT) &&(EndStatement) f=TypeField* e=&&(TypeEnd) { this.TypeDeclaration(h, a, n, f, e) }
+    | h=&&(HERE) a=Access? 'Enum' n=&&(IDENT) &&(EndStatement) m=EnumMember* e=&&(EnumEnd) { this.EnumDeclaration(h, a, n, m, e) }
+    | h=&&(HERE) a=Access? 'Const' c=&&(ConstBody) &&(EndStatement) { new VbaConstDeclaration(IsPublic(a), c.Name, c.Type, c.Value, h.Line) }
+    | h=&&(HERE) a=Access? 'Function' p=&&(FunctionRest) { this.Procedure(h, a, p) }
+    | h=&&(HERE) a=Access? 'Sub' p=&&(SubRest) { this.Procedure(h, a, p) }
+    | h=&&(HERE) v=Visibility d=&&(VariableList) &&(EndStatement) { new VbaVariableDeclaration(IsPublic(v), d, h.Line) }
+
+Visibility[VbaToken]: 'Public' | 'Global' | 'Private' | 'Dim'
+Access[VbaToken]: 'Public' | 'Global' | 'Private'
+
+# Declarations the frontend does not import: skipped to the end of the line, a block one to its End.
+Unimported[VbaToken]: 'Friend' | 'Declare' | 'Event' | 'Implements' | 'Property'
+SkippedLine[object]: Blanks? !EOF !EndOfUnit &&(ANY) ANY*
+EndOfUnit[object]: 'End' ('Property' | 'Function' | 'Sub')
+
+TypeField[VbaVariable]: Blanks? !'End' !EOF v=&&(Variable) &&(EndStatement) { v }
+TypeEnd[VbaToken]:
+    | Blanks? k='End' &&'Type' &&(EndStatement) { k }
+    | Blanks? t=&&(HERE) { t }
+
+EnumMember[VbaEnumMember]: Blanks? !'End' !EOF n=&&(IDENT) v=('=' e=&&(Expression) { e })? &&(EndStatement) { new VbaEnumMember(n.Text, v, n.Line) }
+EnumEnd[VbaToken]:
+    | Blanks? k='End' &&'Enum' &&(EndStatement) { k }
+    | Blanks? t=&&(HERE) { t }
+
+ConstBody[VbaConst]: n=&&(IDENT) t=('As' r=&&(TypeRef) { r })? &&'=' v=&&(Expression) { new VbaConst(n.Text, t, v) }
+
+# ---------------------------------------------------------------- Procedures (5.3)
+
+FunctionRest[VbaProcedureParts]: n=&&(IDENT) p=Parameters? r=('As' t=&&(TypeRef) a=('(' &&')')? { new VbaReturn(t, a is not null) })? &&(EndStatement) b=&&(FunctionBlock) { new VbaProcedureParts(true, n, p, r, b) }
+SubRest[VbaProcedureParts]: n=&&(IDENT) p=Parameters? &&(EndStatement) b=&&(SubBlock) { new VbaProcedureParts(false, n, p, null, b) }
+
+Parameters[List<VbaParameter>]:
+    | '(' ')' { [] }
+    | '(' f=&&(Parameter) r=(',' p=&&(Parameter) { p })* &&')' { Gathered(f, r) }
+
+Parameter[VbaParameter]:
+    | h=&&(HERE) 'Optional'? 'ParamArray' { throw new VbaUnsupportedException(h.Line, "ParamArray") }
+    | h=&&(HERE) o='Optional'? v=('ByVal' | 'ByRef')? n=&&(IDENT) a=('(' &&')')? t=('As' r=&&(TypeRef) { r })? d=('=' e=&&(Expression) { e })? { new VbaParameter(v is not null && v.Is("ByVal"), o is not null, n.Text, t ?? Suffixed(n.Suffix, h.Line), a is not null, d, h.Line) }
+
+VariableList[List<VbaVariable>]: f=&&(Variable) r=(',' v=&&(Variable) { v })* { Gathered(f, r) }
+
+Variable[VbaVariable]: h=&&(HERE) 'WithEvents'? n=&&(IDENT) d=Dimensions? t=('As' r=&&(TypeRef) { r })? { this.Variable(h, n, d, t) }
+
+Dimensions[VbaDimensions]:
+    | '(' ')' { new VbaDimensions(null) }
+    | '(' f=&&(Bound) r=(',' b=&&(Bound) { b })* &&')' { new VbaDimensions(Gathered(f, r)) }
+
+Bound[VbaBound]: a=&&(Expression) b=('To' e=&&(Expression) { e })? { b is null ? new VbaBound(null, a) : new VbaBound(a, b) }
+
+TypeRef[VbaTypeRef]:
+    | k='New' n=&&(IDENT) { new VbaTypeRef("New " + n.Text, k.Line) }
+    | @dialect != "vba7-64" t='LongLong' { throw new VbaUnsupportedException(t.Line, "LongLong") }
+    | t=NAME p=('.' n=&&(IDENT) { n })* s=('*' &&(Expression))? { TypeName(t, p, s is not null) }
+
+# ---------------------------------------------------------------- Blocks: the statements up to their closing words
+
+FunctionBlock[List<VbaStatement>]: h=&&(HERE) s=FunctionLine* e=&&(FunctionEnd) { Block(h, s, e, "End Function") }
+FunctionLine[List<VbaStatement>]: Blanks? !EOF !('End' 'Function') s=&&(Statements) { s }
+FunctionEnd[VbaToken]: Blanks? k='End' &&'Function' { k } | Blanks? t=&&(HERE) { t }
+
+SubBlock[List<VbaStatement>]: h=&&(HERE) s=SubLine* e=&&(SubEnd) { Block(h, s, e, "End Sub") }
+SubLine[List<VbaStatement>]: Blanks? !EOF !('End' 'Sub') s=&&(Statements) { s }
+SubEnd[VbaToken]: Blanks? k='End' &&'Sub' { k } | Blanks? t=&&(HERE) { t }
+
+NextBlock[List<VbaStatement>]: h=&&(HERE) s=NextLine* e=&&(NextEnd) { Block(h, s, e, "Next") }
+NextLine[List<VbaStatement>]: Blanks? !EOF !NextWord s=&&(Statements) { s }
+NextWord[VbaToken]: k='End' 'Next' { k } | k='Next' { k }
+NextEnd[VbaToken]: Blanks? k='End' &&'Next' { k } | Blanks? k='Next' { k } | Blanks? t=&&(HERE) { t }
+
+LoopBlock[List<VbaStatement>]: h=&&(HERE) s=LoopLine* e=&&(LoopEnd) { Block(h, s, e, "Loop") }
+LoopLine[List<VbaStatement>]: Blanks? !EOF !LoopWord s=&&(Statements) { s }
+LoopWord[VbaToken]: k='End' 'Loop' { k } | k='Loop' { k }
+LoopEnd[VbaToken]: Blanks? k='End' &&'Loop' { k } | Blanks? k='Loop' { k } | Blanks? t=&&(HERE) { t }
+
+WendBlock[List<VbaStatement>]: h=&&(HERE) s=WendLine* e=&&(WendEnd) { Block(h, s, e, "Wend") }
+WendLine[List<VbaStatement>]: Blanks? !EOF !WendWord s=&&(Statements) { s }
+WendWord[VbaToken]: k='End' 'Wend' { k } | k='Wend' { k }
+WendEnd[VbaToken]: Blanks? k='End' &&'Wend' { k } | Blanks? k='Wend' { k } | Blanks? t=&&(HERE) { t }
+
+WithBlock[List<VbaStatement>]: h=&&(HERE) s=WithLine* e=&&(WithEnd) { Block(h, s, e, "End With") }
+WithLine[List<VbaStatement>]: Blanks? !EOF !('End' 'With') s=&&(Statements) { s }
+WithEnd[VbaToken]: Blanks? k='End' &&'With' { k } | Blanks? t=&&(HERE) { t }
+
+Blanks[object]: (EOL | ':')+
+
+# ---------------------------------------------------------------- Statements (5.4)
+
+# The statements of one logical line: a label in front, then one statement, ended by the end of the line or ':'.
+Statements[List<VbaStatement>]:
+    | l=Label &LINEEND { [l] }
+    | l=Label s=&&(Statement) &&(StatementTail) { [l, s] }
+    | s=&&(Statement) &&(StatementTail) { [s] }
+
+Label[VbaStatement]:
+    | t=IDENT ':' { new VbaLabel(t.Text, t.Line) }
+    | t=LINENUMBER { new VbaLabel(t.Text, t.Line) }
+
+StatementTail[object]: &LINEEND | ':'
+EndStatement[object]: ':' | EOL | &EOF
+
+Statement[VbaStatement]:
+    | k=('Dim' | 'Private' | 'Public') v=&&(VariableList) { new VbaDim(v, k.Line) }
+    | k='Static' (?more ANY)* { new VbaUnsupported("Static", k.Line) }
+    | k='Const' c=&&(ConstBody) { new VbaLocalConst(c.Name, c.Type, c.Value, k.Line) }
+    | k='If' c=&&(Expression) &&'Then' r=&&(IfForm) { this.If(k, c, r) }
+    | k='Select' &&'Case' v=&&(Expression) &&(EndStatement) Blanks? r=&&(SelectArms) { this.Select(k, v, r) }
+    | k='For' 'Each' (?more ANY)* &&(NextBlock) { new VbaUnsupported("For Each", k.Line) }
+    | k='For' v=&&(IDENT) &&'=' a=&&(Expression) &&'To' b=&&(Expression) s=('Step' e=&&(Expression) { e })? d=&&(NextBlock) n=(&NAME i=&&(IDENT) { i })? { this.For(v, a, b, s, d, n, k) }
+    | k='Do' p=DoTest? b=&&(LoopBlock) q=DoTest? { Do(k, p, b, q) }
+    | k='While' c=&&(Expression) b=&&(WendBlock) { new VbaDo(true, false, c, b, k.Line) }
+    | k='Exit' t=&&(ExitWord) { new VbaExit(Canonical(t.Text), k.Line) }
+    | k='GoTo' l=&&(LabelName) { new VbaGoTo(l.Text, k.Line) }
+    | k=('GoSub' | 'Return' | 'Stop' | 'Set') (?more ANY)* { new VbaUnsupported(Canonical(k.Text), k.Line) }
+    | k='With' (?more ANY)* &&(WithBlock) { new VbaUnsupported("With", k.Line) }
+    | k='On' 'Error' 'Resume' &&'Next' { new VbaOnError(null, k.Line) }
+    | k='On' 'Error' &&'GoTo' t=&&(OnErrorTarget) { OnError(t, k) }
+    | k='On' (?more ANY)* { new VbaUnsupported("On … GoTo", k.Line) }
+    | k='Resume' ?at_end { new VbaResume("", k.Line) }
+    | k='Resume' 'Next' { new VbaResume("Next", k.Line) }
+    | k='Resume' l=&&(LabelName) { new VbaResume(l.Text, k.Line) }
+    | k='ReDim' p='Preserve'? f=&&(ReDimItem) r=(',' i=&&(ReDimItem) { i })* { new VbaReDim(p is not null, Gathered(f, r), k.Line) }
+    | k='Erase' f=&&(Target) r=(',' t=&&(Target) { t })* { new VbaErase(Gathered(f, r), k.Line) }
+    | k='Error' !'.' e=&&(Expression) { new VbaError(e, k.Line) }
+    | k='Call' c=&&(Postfix) { CallStatement(c, k) }
+    | &&(Subject) t=&&(CallTail) { this.Finish(t) }
+
+ExitWord[VbaToken]: NAME
+LabelName[VbaToken]: INTEGER | &&(IDENT)
+OnErrorTarget[VbaToken]: ZERO | m='-' &&(Expression) { m } | &&(LabelName)
+DoTest[VbaDoTest]: 'Until' e=&&(Expression) { new VbaDoTest(true, e) } | 'While' e=&&(Expression) { new VbaDoTest(false, e) }
+
+ReDimItem[VbaReDimItem]: t=&&(Target) &&'(' f=&&(Bound) r=(',' b=&&(Bound) { b })* &&')' y=('As' x=&&(TypeRef) { x })? { new VbaReDimItem(t, Gathered(f, r), y) }
+
+# A variable or a field of one, without indexes: what ReDim and Erase name.
+Target[VbaExpr]: n=&&(IDENT) m=('.' x=&&(MemberName) { x })* { Target(n, m) }
+
+# If: a block when the line ends after Then, otherwise a single-line If whose branches end with the line.
+IfForm[VbaIfShape]:
+    | &(LINEEND | ':') b=&&(IfBlock) { b }
+    | s=&&(single(SingleIf)) { s }
+
+IfBlock[VbaIfShape]: f=&&(IfPart) i=ElseIfPart* e=ElsePart? x=&&(IfClose) { this.IfShape(f, i, e, x) }
+IfPart[VbaPart]: h=&&(HERE) s=IfLine* Blanks? { new VbaPart(h, s) }
+IfLine[List<VbaStatement>]: Blanks? !EOF !('End' 'If' | 'ElseIf' | 'Else') s=&&(Statements) { s }
+ElseIfPart[VbaElseIfPart]: 'ElseIf' c=&&(Expression) &&'Then' p=&&(IfPart) { new VbaElseIfPart(c, p) }
+ElsePart[VbaPart]: 'Else' h=&&(HERE) s=ElseLine* Blanks? { new VbaPart(h, s) }
+ElseLine[List<VbaStatement>]: Blanks? !EOF !('End' 'If') s=&&(Statements) { s }
+IfClose[VbaToken]: k='End' &&'If' { k } | t=&&(HERE) { t }
+
+SingleIf[VbaIfShape]: t=&&(SingleThen) e=('Else' s=&&(Inline) { s })? { new VbaIfShape(t, [], e is null ? null : new VbaPart(null, [e]), null) }
+SingleThen[VbaPart]: g=INTEGER { new VbaPart(null, [], g) } | s=&&(Inline) { new VbaPart(null, [s]) }
+Inline[List<VbaStatement>]: f=&&(Statement) r=(':' !LINEEND !'Else' s=&&(Statement) { s })* ':'? { Gathered(f, r) }
+
+# Select Case: arms after Case, a Case Else last, up to End Select.
+SelectArms[VbaSelectShape]:
+    | 'Case' f=&&(CaseArm) m=('Case' a=&&(CaseArm) { a })* x=&&(SelectClose) { this.SelectShape(f, m, x) }
+    | &&'End' &&'Select' { new VbaSelectShape([], null) }
+CaseArm[VbaArm]:
+    | 'Else' h=&&(HERE) s=CaseElseLine* Blanks? { new VbaArm(null, new VbaPart(h, s)) }
+    | c=&&(Clauses) h=&&(HERE) s=CaseLine* Blanks? { new VbaArm(c, new VbaPart(h, s)) }
+CaseLine[List<VbaStatement>]: Blanks? !EOF !('End' 'Select' | 'Case') s=&&(Statements) { s }
+CaseElseLine[List<VbaStatement>]: Blanks? !EOF !('End' 'Select') s=&&(Statements) { s }
+SelectClose[VbaToken]: k='End' &&'Select' { k } | t=&&(HERE) { t }
+
+Clauses[List<VbaCaseClause>]: f=&&(Clause) r=(',' c=&&(Clause) { c })* { Gathered(f, r) }
+Clause[VbaCaseClause]:
+    | 'Is' o=&&(COMPARISON) v=&&(Expression) { new VbaCaseClause(v, null, o.Text) }
+    | v=&&(Expression) u=('To' e=&&(Expression) { e })? { new VbaCaseClause(v, u, null) }
+
+# A call or an assignment: the expression the statement starts with, then what follows it.
+Subject[VbaExpr]: h=&&(HERE) 'Let'? s=&&(Postfix) { this.PushSubject(h, s) }
+CallTail[VbaCallTail]:
+    | '=' v=&&(Expression) { new VbaCallTail(VbaCallForm.Assign, [v]) }
+    | ?subject_call ?at_end { new VbaCallTail(VbaCallForm.Bare, []) }
+    | ?subject_one_argument f=&&(Continued) r=(',' e=&&(Expression) { e })* { new VbaCallTail(VbaCallForm.Parenthesized, Gathered(f, r)) }
+    | ?more f=&&(Expression) r=(',' e=&&(Expression) { e })* { new VbaCallTail(VbaCallForm.Arguments, Gathered(f, r)) }
+    | &&(HERE) { new VbaCallTail(VbaCallForm.Arguments, []) }
+
+# ---------------------------------------------------------------- Expressions (5.6)
+
+Expression[VbaExpr]: &&(B1)
+
+B1[VbaExpr]: l=&&(B2) r=[ImpOps] { Fold(l, r) }
+B2[VbaExpr]: l=&&(B3) r=[EqvOps] { Fold(l, r) }
+B3[VbaExpr]: l=&&(B4) r=[XorOps] { Fold(l, r) }
+B4[VbaExpr]: l=&&(B5) r=[OrOps] { Fold(l, r) }
+B5[VbaExpr]: l=&&(B6) r=[AndOps] { Fold(l, r) }
+B6[VbaExpr]: k='Not' o=&&(B6) { new VbaUnary("Not", o, k.Line) } | &&(B7)
+B7[VbaExpr]: l=&&(B8) r=[CompareOps] { Fold(l, r) }
+B8[VbaExpr]: l=&&(B9) r=[ConcatOps] { Fold(l, r) }
+B9[VbaExpr]: l=&&(B10) r=[AddOps] { Fold(l, r) }
+B10[VbaExpr]: l=&&(B11) r=[ModOps] { Fold(l, r) }
+B11[VbaExpr]: l=&&(B12) r=[IntDivOps] { Fold(l, r) }
+B12[VbaExpr]: l=&&(B13) r=[MulOps] { Fold(l, r) }
+B13[VbaExpr]: k='-' o=&&(B13) { new VbaUnary("-", o, k.Line) } | '+' o=&&(B13) { o } | &&(B14)
+B14[VbaExpr]: l=&&(Postfix) r=[PowOps] { Fold(l, r) }
+
+ImpOps[List<VbaOperation>]: ('Imp' x=&&(B2) { new VbaOperation("Imp", x) })+
+EqvOps[List<VbaOperation>]: ('Eqv' x=&&(B3) { new VbaOperation("Eqv", x) })+
+XorOps[List<VbaOperation>]: ('Xor' x=&&(B4) { new VbaOperation("Xor", x) })+
+OrOps[List<VbaOperation>]: ('Or' x=&&(B5) { new VbaOperation("Or", x) })+
+AndOps[List<VbaOperation>]: ('And' x=&&(B6) { new VbaOperation("And", x) })+
+CompareOps[List<VbaOperation>]: (o=('=' | '<>' | '<' | '<=' | '>' | '>=' | 'Like' | 'Is') x=&&(B8) { new VbaOperation(Operator(o), x) })+
+ConcatOps[List<VbaOperation>]: ('&' x=&&(B9) { new VbaOperation("&", x) })+
+AddOps[List<VbaOperation>]: (o=('+' | '-') x=&&(B10) { new VbaOperation(o.Text, x) })+
+ModOps[List<VbaOperation>]: ('Mod' x=&&(B11) { new VbaOperation("Mod", x) })+
+IntDivOps[List<VbaOperation>]: ('\\' x=&&(B12) { new VbaOperation("\\", x) })+
+MulOps[List<VbaOperation>]: (o=('*' | '/') x=&&(B13) { new VbaOperation(o.Text, x) })+
+PowOps[List<VbaOperation>]: ('^' x=&&(Postfix) { new VbaOperation("^", x) })+
+
+# The first argument of a call statement in parentheses, "F (a) ...", continued with the operators
+# that follow it: the levels of B1 to B14 whose leftmost operand is that argument.
+Continued[VbaExpr]: &&(C1)
+C1[VbaExpr]: l=&&(C2) r=[ImpOps] { Fold(l, r) }
+C2[VbaExpr]: l=&&(C3) r=[EqvOps] { Fold(l, r) }
+C3[VbaExpr]: l=&&(C4) r=[XorOps] { Fold(l, r) }
+C4[VbaExpr]: l=&&(C5) r=[OrOps] { Fold(l, r) }
+C5[VbaExpr]: l=&&(C7) r=[AndOps] { Fold(l, r) }
+C7[VbaExpr]: l=&&(C8) r=[CompareOps] { Fold(l, r) }
+C8[VbaExpr]: l=&&(C9) r=[ConcatOps] { Fold(l, r) }
+C9[VbaExpr]: l=&&(C10) r=[AddOps] { Fold(l, r) }
+C10[VbaExpr]: l=&&(C11) r=[ModOps] { Fold(l, r) }
+C11[VbaExpr]: l=&&(C12) r=[IntDivOps] { Fold(l, r) }
+C12[VbaExpr]: l=&&(C14) r=[MulOps] { Fold(l, r) }
+C14[VbaExpr]: l=&&(Head) r=[PowOps] { Fold(l, r) }
+Head[VbaExpr]: &&(HERE) { this.ContinuedHead() }
+
+Postfix[VbaExpr]: p=&&(Primary) s=[Suffix+] { Suffixes(p, s) }
+Suffix[VbaSuffix]:
+    | '.' n=&&(MemberName) { new VbaSuffix(n.Text, null) }
+    | '(' ')' { new VbaSuffix(null, []) }
+    | '(' f=&&(Expression) r=(',' e=&&(Expression) { e })* &&')' { new VbaSuffix(null, Gathered(f, r)) }
+MemberName[VbaToken]: NAME
+
+Primary[VbaExpr]:
+    | t=IDENT { new VbaName(t.Text, t.Suffix, t.Line) }
+    | t=INTEGER { new VbaInteger(t.Integer, t.Suffix, t.Digits, t.Radix, t.Line) }
+    | t=STRING { new VbaString(t.Text, t.Line) }
+    | t=FLOAT { new VbaFloat(t.Float, t.Suffix, t.Line) }
+    | t=DATE { new VbaDate(t.Float, t.Line) }
+    | t=('True' | 'False') { new VbaBoolean(t.Is("True"), t.Line) }
+    | t='Empty' { new VbaEmpty(t.Line) }
+    | t='Null' { new VbaNull(t.Line) }
+    | t=('Nothing' | 'New') { throw new VbaUnsupportedException(t.Line, Canonical(t.Text)) }
+    | t='(' e=&&(Expression) &&')' { new VbaParenthesized(e, t.Line) }

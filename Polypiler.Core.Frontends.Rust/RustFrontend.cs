@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.ExceptionServices;
+using System.Threading;
 using Polypiler.Core.Frontends.Rust.Lowering;
 using Polypiler.Core.Frontends.Rust.Syntax;
 using Polypiler.Core.Frontends.Rust.Typing;
@@ -316,6 +318,27 @@ public static class RustFrontend {
     DataEnumDescriptor, UnsupportedDeriveDescriptor, UnsupportedOptionMethodDescriptor, DestructorDescriptor
   }.ToDictionary(descriptor => descriptor.Code);
 
+  /// <summary>The stack of the thread a parse runs on: the generated parser passes several rules for each level of nesting it follows.</summary>
+  private const int ParseStackSize = 64 * 1024 * 1024;
+
+  /// <summary>Parses a source file with the parser generated from <c>rust.pgram</c>, on a thread of its own with a stack deep enough for <see cref="RustParser.MaxNesting"/>.</summary>
+  /// <exception cref="RustSyntaxException">The text is not valid Rust, or nests deeper than the parser follows.</exception>
+  internal static SourceFile ParseSource(string source) {
+    SourceFile? file = null;
+    ExceptionDispatchInfo? failure = null;
+    var thread = new Thread(() => {
+      try {
+        file = RustParser.Parse(source);
+      } catch (Exception exception) {
+        failure = ExceptionDispatchInfo.Capture(exception);
+      }
+    }, ParseStackSize);
+    thread.Start();
+    thread.Join();
+    failure?.Throw();
+    return file!;
+  }
+
   /// <summary>Imports one Rust source file.</summary>
   /// <param name="path">The name of the file, used in diagnostics; the module is named after it.</param>
   /// <param name="source">The text of the file.</param>
@@ -335,7 +358,7 @@ public static class RustFrontend {
 
     SourceFile file;
     try {
-      file = Parser.Parse(source);
+      file = ParseSource(source);
     } catch (RustSyntaxException error) {
       return new(null, [InvalidSourceDescriptor.At(error.Message, path, error.At.Line, error.At.Column)]);
     }

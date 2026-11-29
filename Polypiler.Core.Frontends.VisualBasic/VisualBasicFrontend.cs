@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
+using System.Threading;
 using Polypiler.Core.Frontends.VisualBasic.Lowering;
 using Polypiler.Core.Frontends.VisualBasic.Parsing;
 using Polypiler.Core.IR;
@@ -48,6 +50,13 @@ public static class VisualBasicFrontend {
   [Diagnostic]
   public static readonly DiagnosticDescriptor Unresolved = new(UnresolvedCode, DiagnosticSeverity.Error, ExitCode.InvalidSource, "{0}", "visualbasic.frontend.symbol");
 
+  /// <summary>
+  /// The semantics table of classic Visual Basic (ADR 0300 decision 4): the kinds a <c>Variant</c>
+  /// operation gives, its errors and the typed IR of the pairs that have one, which the shared
+  /// de-dynamicization reads for a module whose <see cref="IrModule.DynamicSemantics"/> names it.
+  /// </summary>
+  public static Polypiler.Core.Analysis.Dynamic.IDynamicSemantics Semantics => VbaLowerer.Semantics.Instance;
+
   /// <summary>Parses and lowers a standard module.</summary>
   /// <param name="fileName">The file name, which names the module when it has no <c>Attribute VB_Name</c>.</param>
   /// <param name="source">The text of the module.</param>
@@ -56,9 +65,10 @@ public static class VisualBasicFrontend {
   public static VisualBasicImportResult Import(string fileName, string source, VisualBasicImportOptions? options = null) {
     ArgumentNullException.ThrowIfNull(fileName);
     ArgumentNullException.ThrowIfNull(source);
+    options ??= new();
     VbaModule parsed;
     try {
-      parsed = VbaParser.Parse(source);
+      parsed = Parse(source, options.Dialect);
     } catch (VbaSyntaxException exception) {
       return new(null, [Report(SyntaxError, fileName, exception.Line, exception.Message)]);
     } catch (VbaUnsupportedException exception) {
@@ -66,12 +76,46 @@ public static class VisualBasicFrontend {
     }
 
     var diagnostics = new List<Diagnostic>();
-    var module = new VbaLowerer(fileName, diagnostics, (options ?? new()).Locale).Lower(parsed);
+    var module = new VbaLowerer(fileName, diagnostics, options.Locale, new VbaReporting(Unsupported, Unresolved)) { Dynamic = options.Inference == VisualBasicInference.Dynamic }.Lower(parsed);
     if (diagnostics.Count > 0 || module is null)
       return new(null, diagnostics);
 
     var problems = IrVerifier.Verify(module);
     return problems.Count > 0 ? new(null, problems) : new(module, []);
+  }
+
+  /// <summary>The stack of the thread a parse runs on: the generated parser passes several rules for each level of nesting it follows.</summary>
+  private const int ParseStackSize = 64 * 1024 * 1024;
+
+  /// <summary>The names of the dialects, as <c>--vb-dialect</c> takes them, oldest first.</summary>
+  public static IReadOnlyList<string> Dialects { get; } = ["vb6", "vba6", "vba7", VbaParser.DefaultDialect];
+
+  /// <summary>The dialect of a name: <c>vb6</c>, <c>vba6</c>, <c>vba7</c> or <c>vba7-64</c>.</summary>
+  /// <param name="name">The name.</param>
+  /// <param name="dialect">The dialect, where the name is one.</param>
+  public static bool TryParseDialect(string name, out VisualBasicDialect dialect) {
+    var index = Array.IndexOf([.. Dialects], name);
+    dialect = index < 0 ? VisualBasicDialect.Vba7On64Bit : (VisualBasicDialect)index;
+    return index >= 0;
+  }
+
+  /// <summary>The name of a dialect as the grammar's guards test it.</summary>
+  internal static string DialectName(VisualBasicDialect dialect) => Dialects[(int)dialect];
+
+  private static VbaModule Parse(string source, VisualBasicDialect dialect) {
+    VbaModule? module = null;
+    ExceptionDispatchInfo? failure = null;
+    var thread = new Thread(() => {
+      try {
+        module = VbaParser.Parse(source, DialectName(dialect));
+      } catch (Exception exception) {
+        failure = ExceptionDispatchInfo.Capture(exception);
+      }
+    }, ParseStackSize);
+    thread.Start();
+    thread.Join();
+    failure?.Throw();
+    return module!;
   }
 
   /// <summary>A diagnostic of a descriptor at a line of the file, its one argument formatted into the message.</summary>
