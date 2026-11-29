@@ -1,0 +1,48 @@
+# The syntax of Perl 5 as the frontend decides it - perlsyn, perlop, perlsub read as the hand parser
+# reads them, over the hand lexer (PerlLexer.cs), whose `term` flag decides `/` as division or pattern,
+# here-documents, quote-words and file tests. The hooks `term` and `operator` say which reading a span
+# sees; the hand-written half (PerlGrammarParser.cs) answers the readers below, drives the lexer in the
+# mode the active hook names, and translates marks between the two tokenizations (#1647). The actions
+# build the nodes of Ast/PerlNode.cs through the helpers of the hand half, which resolve lexicals and
+# the grammar-changing pragmas exactly as PerlParser.cs does today.
+#
+# How the grammar reads:
+#   - No token is a plain kind: every kind arrives through a reader method of the hand half (`-`), or
+#     is peeked without consuming (`~`), because the kind of a position depends on the mode.
+#   - `term(...)` wraps a span the lexer must read in term mode; `operator(...)` a span in operator
+#     mode; the hook is the parser state Perl's `expect` is (XTERM, XOPERATOR of toke.c as the
+#     specification, rung 2).
+#   - Side effects (declaring a lexical, introducing pending ones, recording a sub) happen only at
+#     points the grammar cuts (~), where the hand parser commits today; what only reads state is a
+#     predicate, memoized under the pragma generation.
+# The seed carries the metas and the statement skeleton; rules are added with the adapter (#1616).
+# Regenerate PerlGrammarParser.g.cs with: polypiler-tooling grammar generate <this file>
+
+@class PerlGrammarParser
+@namespace "Polypiler.Core.Frontends.Perl.Syntax"
+@token_type PerlToken
+@token_kind PerlTokenKind
+@start File
+@using "System.Collections.Generic"
+@using "Polypiler.Core.Frontends.Perl.Ast"
+@tokens """
+END - ReadEnd PerlToken
+SCALAR - ReadScalarTerm PerlToken
+WORD - ReadWordTerm PerlToken
+SEMI - ReadSemicolonTerm PerlToken
+"""
+
+File[PerlDocument]: s=Statements &&(END) { this.MakeDocument(s) }
+
+# A file is statements until the end or, inside a block, until `}`; the loop refuses `}` where a block
+# is not open exactly as ParseStatements does, in the hand half's check.
+Statements[List<PerlStatement>]: s=Statement* { s }
+
+# The seed's statements: a scalar or a word alone, or an empty statement; the expression grammar,
+# labels and the keyword statements join with the adapter.
+# The empty alternative is not forced: it is how the loop ends - where no statement starts, Statement
+# fails and the file's &&(END) decides whether that was the end or a stray token, as ParseStatements
+# peeks End or `}` before parsing one.
+Statement[PerlStatement]: s=SCALAR &&(SEMI) { this.ExpressionStatement(s) }
+  | w=WORD &&(SEMI) { this.WordStatement(w) }
+  | SEMI { this.EmptyStatement() }
