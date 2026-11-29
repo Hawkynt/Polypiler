@@ -19,6 +19,9 @@ public sealed class ParserBaseTests {
 
     public int Reads { get; private set; }
 
+    /// <summary>Moves the raw cursor, for a buffer that truncated and re-reads (#1647).</summary>
+    public void Seek(int raw) => this._offset = raw;
+
     public Token<Kind> Next() {
       this.Reads++;
       while (this._offset < text.Length && text[this._offset] == ' ')
@@ -434,6 +437,151 @@ public sealed class ParserBaseTests {
     Assert.That(position.ToString(), Is.EqualTo("3:7"));
     Assert.That(new SyntaxError(position, "boom").ToString(), Is.EqualTo("3:7: boom"));
     Assert.That(new Token<Kind>(Kind.Name, position, position, "x").Text, Is.EqualTo("x"));
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // The mode-keyed read seam (#1647)
+
+  /// <summary>Two tokenizations of the same text: letters as runs, or one letter per token.</summary>
+  private static List<Token<Kind>> Lex(string text, bool runs) {
+    var tokens = new List<Token<Kind>>();
+    var at = 0;
+    while (at < text.Length) {
+      if (text[at] == ' ') {
+        at++;
+        continue;
+      }
+
+      var end = at + 1;
+      if (runs && char.IsLetter(text[at]))
+        while (end < text.Length && char.IsLetter(text[end]))
+          end++;
+
+      tokens.Add(new(Kind.Name, new(1, at + 1, at), new(1, end + 1, end), text[at..end]));
+      at = end;
+    }
+
+    tokens.Add(new(Kind.End, new(1, text.Length + 1, text.Length), new(1, text.Length + 1, text.Length), ""));
+    return tokens;
+  }
+
+  /// <summary>
+  /// A parser over the two journals of <see cref="Lex"/>: mode 0 reads a run of letters as one token,
+  /// mode 1 one letter per token - two tokenizations with different index spaces, as the Perl lexer
+  /// gives. <see cref="Mark"/> translates a mark between them by the raw position of its token, so a
+  /// rewind across a mode change lands on the same raw position, and <see cref="ReadAt"/> serves the
+  /// active mode's journal.
+  /// </summary>
+  internal sealed class ModefulParser(string text) : ParserBase<Token<Kind>, Kind>(new Source("")) {
+
+    private readonly List<Token<Kind>>[] _journal = [Lex(text, runs: true), Lex(text, runs: false)];
+    private int _markMode;
+
+    /// <summary>The lexing mode of the reads.</summary>
+    public int JournalMode {
+      get => this.Mode;
+      set => this.Mode = value;
+    }
+
+    /// <summary>The mode the stored mark is expressed in.</summary>
+    public int MarkMode => this._markMode;
+
+    /// <summary>The token at an index of a mode, read as if the mode were active.</summary>
+    public Token<Kind> TokenIn(int mode, int index) {
+      var saved = this.Mode;
+      this.Mode = mode;
+      var token = this.ReadAt(index);
+      this.Mode = saved;
+      return token;
+    }
+
+    /// <summary>The translated position.</summary>
+    public int Position {
+      get => this.Mark;
+      set => this.Mark = value;
+    }
+
+    protected override Token<Kind> ReadAt(int index) => this._journal[this.Mode][index];
+
+    protected override int Mark {
+      get {
+        this.Translate();
+        return base.Mark;
+      }
+      set {
+        if (this._markMode != this.Mode)
+          (base.Mark, this._markMode) = (this.Translate(value, this._markMode), this.Mode);
+        else
+          base.Mark = value;
+      }
+    }
+
+    /// <summary>Brings the stored mark into the active mode's index space.</summary>
+    private void Translate() {
+      if (this._markMode == this.Mode)
+        return;
+
+      base.Mark = this.Translate(base.Mark, this._markMode);
+      this._markMode = this.Mode;
+    }
+
+    /// <summary>The index in the active mode of the raw position of a mark expressed in another: the last token that starts at or before it.</summary>
+    private int Translate(int mark, int from) {
+      var source = this._journal[from];
+      var raw = mark < source.Count ? source[mark].Start.Offset : source[^1].Start.Offset;
+      var target = this._journal[this.Mode];
+      var index = 0;
+      for (var i = 0; i < target.Count && target[i].Start.Offset <= raw; i++)
+        index = i;
+
+      return index;
+    }
+  }
+
+  /// <summary>Test design 1: the same index of the two journals is the other mode's token.</summary>
+  [Test]
+  public void ReadAt_ServesTheActiveMode() {
+    var parser = new ModefulParser("ab c");
+    Assert.That((parser.TokenIn(0, 1).Text, parser.TokenIn(1, 1).Text, parser.TokenIn(1, 2).Text), Is.EqualTo(("c", "b", "c")));
+  }
+
+  /// <summary>Test design 1: a mark captured in one mode rewinds to the same raw position in the other.</summary>
+  [Test]
+  public void TheMark_TranslatesAcrossAModeChange() {
+    var parser = new ModefulParser("ab c") { Position = 2 };
+    Assert.That((parser.MarkMode, parser.Position), Is.EqualTo((0, 2)));
+    parser.JournalMode = 1;
+    Assert.That(parser.Position, Is.EqualTo(3));
+    Assert.That(parser.MarkMode, Is.EqualTo(1));
+    parser.Position = 1;
+    parser.JournalMode = 0;
+    Assert.That(parser.Position, Is.Zero);
+    Assert.That(parser.MarkMode, Is.Zero);
+    Assert.That(parser.TokenIn(0, parser.Position).Text, Is.EqualTo("ab"));
+    parser.JournalMode = 1;
+    Assert.That((parser.Position, parser.TokenIn(1, parser.Position).Text), Is.EqualTo((0, "a")));
+  }
+
+  /// <summary>Test design 3: the buffer releases entries and a seeking source re-reads them.</summary>
+  [Test]
+  public void TheTokenBuffer_TruncatesAndRefills() {
+    var source = new Source("0 1 2 3 4");
+    var buffer = new TokenBuffer<Token<Kind>>(source);
+    Assert.That(buffer[3].Text, Is.EqualTo("3"));
+    buffer.Truncate(2);
+    Assert.That(buffer.Count, Is.EqualTo(2));
+    source.Seek(4);
+    Assert.That(buffer[2].Text, Is.EqualTo("2"));
+    Assert.That(buffer.Count, Is.EqualTo(3));
+    buffer.Truncate(3);
+    Assert.That(buffer.Count, Is.EqualTo(3));
+    buffer.Truncate(9);
+    Assert.That(buffer.Count, Is.EqualTo(3));
+    buffer.Truncate(0);
+    Assert.That(buffer.Count, Is.Zero);
+    source.Seek(0);
+    Assert.That(buffer[0].Text, Is.EqualTo("0"));
+    Assert.Throws<ArgumentOutOfRangeException>(() => buffer.Truncate(-1));
   }
 
 }
