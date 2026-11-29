@@ -20,8 +20,7 @@
 #     the operand once it has taken the operator.
 # Still to land on this tree: the quote-like atoms and casts (the Strings.cs conversion split to serve
 # both halves), the prototype-driven call of a known sub (the registry fills as named subs and the phase
-# blocks arrive), the remaining control statements (`try`, `given` and the `class` refusals), and
-# `sub`/`do`/`eval` with their rules.
+# blocks arrive), and the named `sub` with `do`, `eval` and the AUTOLOAD/DESTROY definitions.
 # Regenerate PerlGrammarParser.g.cs with: polypiler-tooling grammar generate <this file>
 
 @class PerlGrammarParser
@@ -99,6 +98,12 @@ FOR_DECL_WORD - ReadForDeclWord PerlToken
 FOR_PLAIN_VAR - ReadForPlainVarTerm PerlToken
 FOR_LOOP_VAR - ReadForLoopVarTerm PerlToken
 FOR_REFALIAS - ReadRefaliasTerm PerlToken
+PHASE_WORD - ReadPhaseWord PerlToken
+TRY_WORD - ReadTryWord PerlToken
+DEFER_WORD - ReadDeferWord PerlToken
+FEATURE_REFUSED - ReadFeatureRefusal PerlToken
+FORMAT_WORD - ReadFormatWord PerlToken
+CATCH_VAR - ReadCatchVarTerm PerlToken
 PACKAGE_WORD - ReadPackageKeyword PerlToken
 PACKAGE_NAME - ReadPackageName PerlToken
 PACKAGE_VERSION - ReadPackageVersionTerm PerlToken
@@ -133,6 +138,11 @@ StatementBody[PerlStatement] (memo): t=term(SEMI) { this.EmptyStatement(t) }
   | i=IfStatement { i }
   | w=WhileStatement { w }
   | f=ForStatement { f }
+  | h=PhaseStatement { h }
+  | t=TryStatement { t }
+  | d=DeferStatement { d }
+  | r=term(FEATURE_REFUSED) { this.RefuseFeatureWord(r) }
+  | m=term(FORMAT_WORD) { this.RefuseFormat(m) }
   | e=Expression m=[ModifierTail] &&(SOFT_SEMI) { this.PlainModified(e, m) }
 
 # The package statement. Keyword and name read bare, with no mode switch between them: a switch would
@@ -197,6 +207,25 @@ LoopDeclChunk[List<PerlVariable>] (memo): s=LoopDeclSep+ i=[LoopVarItem] { i is 
 LoopDeclSep[PerlToken] (memo): m=',' { m }
 LoopVarItem[PerlVariable] (memo): v=term(FOR_LOOP_VAR) { this.DeclareLoopVariable(v) }
 CForTail[PerlStatement]: i=[Expression] s1=SemiIntroduce c=[Expression] s2=SemiIntroduce p=[Expression] e=CloseParen b=Block { this.CForStatement(i, c, p, b) }
+
+# The phase blocks. The name carries the body's unit with it — the open swaps the unit and the action
+# gives it back, the same trade the import BEGIN makes. What a BEGIN leaves behind (the harness subs a
+# require names, and the code whose effects the parse cannot see) lands in the action, where the block
+# is committed and nothing backtracks over it.
+PhaseStatement[PerlStatement] (memo): o=PhaseOpen b=Block { this.EndPhase(o, b) }
+PhaseOpen[PhaseOpenInfo]: w=term(PHASE_WORD) { this.BeginPhase(w) }
+
+# The try statement, whose feature gate sits in the head reader: without it the word is a bareword
+# like any other. The catch variable declares in the catch's own scope and the close paren introduces
+# it, the hand's InScope; a try with neither catch nor finally is the hand's error. The refuse-readers
+# for the switch and class features stand at the statement head, where perl parses the keyword and then
+# says the feature is experimental; format is refused outright, wherever its word begins a statement.
+TryStatement[PerlStatement] (memo): w=term(TRY_WORD) b=Block c=[CatchClause] f=[FinallyClause] { this.TryStatement(b, c, f) }
+CatchClause[CatchInfo] (memo): o=OpenCatchScope p=term('(') v=CatchVar c=CloseParen b=Block { this.EndCatch(v, b) }
+CatchVar[PerlVariable] (memo): v=&&(CATCH_VAR) { this.DeclareCatchVariable(v) }
+OpenCatchScope[PerlToken]: o='catch' { this.EnterScopeOn(o) }
+FinallyClause[PerlBlock] (memo): 'finally' b=Block { b }
+DeferStatement[PerlStatement] (memo): w=term(DEFER_WORD) b=Block { new PerlDefer(b) }
 
 # A block opens a scope and closes it again; the guard at a statement start tells the anonymous hash
 # from the block the way perl guesses (LooksLikeAnonHash), and the open rule carries the scope effect

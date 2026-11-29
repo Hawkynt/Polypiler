@@ -1025,4 +1025,80 @@ internal sealed class PerlGrammarParserTests {
     });
   }
 
+  /// <summary>Scenario: every phase name opens a block that declares in a unit of its own.</summary>
+  [Test]
+  public void ThePhaseBlocks_WrapTheirUnits() {
+    var document = new PerlGrammarParser("BEGIN { 1 }\nEND { }\nINIT { }\nCHECK { }\nUNITCHECK { }").ParseFile();
+    Assert.Multiple(() => {
+      Assert.That(((PerlPhaseBlock)document.Statements[0]).Phase, Is.EqualTo("BEGIN"));
+      Assert.That(((PerlPhaseBlock)document.Statements[0]).Body.Statements, Has.Count.EqualTo(1));
+      Assert.That(((PerlPhaseBlock)document.Statements[1]).Phase, Is.EqualTo("END"));
+      Assert.That(((PerlPhaseBlock)document.Statements[2]).Phase, Is.EqualTo("INIT"));
+      Assert.That(((PerlPhaseBlock)document.Statements[3]).Phase, Is.EqualTo("CHECK"));
+      Assert.That(((PerlPhaseBlock)document.Statements[4]).Phase, Is.EqualTo("UNITCHECK"));
+    });
+  }
+
+  /// <summary>
+  /// Scenario: a BEGIN that loads code defines subs the parse cannot see, and the readings that hinge
+  /// on them stop; a BEGIN that only calls the harness harmless defines nothing, and they ride.
+  /// </summary>
+  [Test]
+  public void ABeginBlock_WeighsWhatItLeavesBehind() {
+    Assert.Multiple(() => {
+      Assert.That(Assert.Throws<PerlUnsupportedException>(() => new PerlGrammarParser("BEGIN { require($path); }\nmunge $x;").ParseFile())!.Message,
+        Does.Contain("a call only if a module"));
+      Assert.That(new PerlGrammarParser("BEGIN { plan(1); }\nmunge $x;").ParseFile().Statements, Has.Count.EqualTo(2));
+    });
+  }
+
+  /// <summary>Scenario: the try statement binds its catch variable in the catch's own scope and takes its finally.</summary>
+  [Test]
+  public void TheTryStatement_TakesCatchAndFinally() {
+    var document = new PerlGrammarParser("use feature try;\ntry { 1 } catch ($e) { $e } finally { 2 }\ntry { 3 } finally { 4 }").ParseFile();
+    var both = (PerlTry)document.Statements[1];
+    var onlyFinally = (PerlTry)document.Statements[2];
+    Assert.Multiple(() => {
+      Assert.That(both.CatchVariable!.Lexical, Is.Not.Null);
+      var inCatch = (PerlVariable)((PerlExpressionStatement)both.Catch!.Statements[0]).Expression;
+      Assert.That(inCatch.Lexical, Is.SameAs(both.CatchVariable.Lexical));
+      Assert.That(both.Finally, Is.Not.Null);
+      Assert.That(onlyFinally.CatchVariable, Is.Null);
+      Assert.That(onlyFinally.Finally, Is.Not.Null);
+    });
+  }
+
+  /// <summary>Error paths: a try with no handler and a catch variable that is no scalar refuse with the hand's words.</summary>
+  [Test]
+  public void TheTry_RefusesWhatTheHandRefuses() {
+    Assert.Multiple(() => {
+      Assert.That(Assert.Throws<PerlSyntaxException>(() => new PerlGrammarParser("use feature try;\ntry { 1 }").ParseFile())!.Message,
+        Does.Contain("try requires catch or finally"));
+      Assert.That(Assert.Throws<PerlSyntaxException>(() => new PerlGrammarParser("use feature try;\ntry { } catch (foo) { }").ParseFile())!.Message,
+        Does.Contain("a scalar variable"));
+    });
+  }
+
+  /// <summary>Scenario: defer rides with its feature.</summary>
+  [Test]
+  public void ADeferBlock_DefersWithItsFeature() {
+    var defer = (PerlDefer)new PerlGrammarParser("use feature defer;\ndefer { 1 }").ParseFile().Statements[1];
+    Assert.That(defer.Body.Statements, Has.Count.EqualTo(1));
+  }
+
+  /// <summary>Error paths: the switch and class feature words and format refuse at the statement head.</summary>
+  [Test]
+  public void TheFeatureWords_Refuse() {
+    Assert.Multiple(() => {
+      Assert.That(Assert.Throws<PerlUnsupportedException>(() => new PerlGrammarParser("use feature switch;\ngiven ($x) { }").ParseFile())!.Message,
+        Does.Contain("the switch feature (given)"));
+      Assert.That(Assert.Throws<PerlUnsupportedException>(() => new PerlGrammarParser("use feature switch;\nwhen ($x) { }").ParseFile())!.Message,
+        Does.Contain("the switch feature (when)"));
+      Assert.That(Assert.Throws<PerlUnsupportedException>(() => new PerlGrammarParser("use feature class;\nfield $x;").ParseFile())!.Message,
+        Does.Contain("the class feature (field)"));
+      Assert.That(Assert.Throws<PerlUnsupportedException>(() => new PerlGrammarParser("format;\n").ParseFile())!.Message,
+        Does.Contain("format"));
+    });
+  }
+
 }

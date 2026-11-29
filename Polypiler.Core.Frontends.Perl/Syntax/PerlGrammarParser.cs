@@ -153,7 +153,10 @@ internal sealed partial class PerlGrammarParser {
   /// and ambiguous readings stop here exactly as the hand's <c>MayImport</c> does. BEGIN code joins the
   /// answer with the phase blocks.
   /// </summary>
-  private bool MayImport => this._unknownImporters.Count > 0;
+  private bool MayImport => this._unknownImporters.Count > 0 || this._beginCode;
+
+  /// <summary>Whether a BEGIN block holds code whose definitions the parse cannot see.</summary>
+  private bool _beginCode;
 
   /// <summary>
   /// The side effects taken during the parse, with the raw position each was taken past: a failed
@@ -1148,6 +1151,48 @@ internal sealed partial class PerlGrammarParser {
   /// <summary>The backslash of a loop that would alias through a reference.</summary>
   private PerlToken? ReadRefaliasTerm() => this.Peek().Is("\\") ? this.TokenAt(this.Mark++) : null;
 
+  /// <summary>A phase name at a statement head, where the brace of its body follows.</summary>
+  private PerlToken? ReadPhaseWord()
+    => this.Peek() is { Kind: PerlTokenKind.Word, AutoQuoted: false } word
+      && word.Text is "BEGIN" or "END" or "INIT" or "CHECK" or "UNITCHECK"
+      && this.NextIsBrace(word.End) ? this.TokenAt(this.Mark++) : null;
+
+  /// <summary>The word <c>try</c> where the <c>try</c> feature is on; without it the word is a bareword.</summary>
+  private PerlToken? ReadTryWord()
+    => this.Peek() is { Kind: PerlTokenKind.Word, Text: "try", AutoQuoted: false } && this.Feature("try") ? this.TokenAt(this.Mark++) : null;
+
+  /// <summary>The word <c>defer</c> where the <c>defer</c> feature is on.</summary>
+  private PerlToken? ReadDeferWord()
+    => this.Peek() is { Kind: PerlTokenKind.Word, Text: "defer", AutoQuoted: false } && this.Feature("defer") ? this.TokenAt(this.Mark++) : null;
+
+  /// <summary>
+  /// A switch or class feature word at a statement head, where that feature is on — the hand parses
+  /// the keyword, then refuses the feature it stands for.
+  /// </summary>
+  private PerlToken? ReadFeatureRefusal() {
+    var token = this.Peek();
+    if (token.Kind != PerlTokenKind.Word || token.AutoQuoted)
+      return null;
+
+    return token.Text is "given" or "when" or "default" && this.Feature("switch")
+      || token.Text is "class" or "field" or "method" or "ADJUST" && this.Feature("class")
+      ? this.TokenAt(this.Mark++)
+      : null;
+  }
+
+  /// <summary>The word <c>format</c> — perl's report format, which the hand refuses outright.</summary>
+  private PerlToken? ReadFormatWord()
+    => this.Peek() is { Kind: PerlTokenKind.Word, Text: "format", AutoQuoted: false } ? this.TokenAt(this.Mark++) : null;
+
+  /// <summary>The token at the catch variable's place: the hand takes one token, whatever it is, and judges it after.</summary>
+  private PerlToken? ReadCatchVarTerm() {
+    var token = this.Peek();
+    return token.Kind == PerlTokenKind.End ? null : this.TokenAt(this.Mark++);
+  }
+
+  /// <summary>Whether the next raw character at the position is the given one, as the hand's <c>NextIs</c> reads it.</summary>
+  private bool NextIsBrace(int position) => this.ActiveLexer.At(this.ActiveLexer.SkipSpace(position)) == '{';
+
   /// <summary>
   /// The version after a module name — a version only while no comma follows it, for a number that
   /// starts a comma list is the first import and not a version.
@@ -1663,6 +1708,87 @@ internal sealed partial class PerlGrammarParser {
     this.ExitScope();
     return statement;
   }
+
+  // ---- the phase blocks, try and the refusals ----
+
+  /// <summary>
+  /// What a BEGIN block may define for the rest of the parse: the subs of a file of perl's test harness
+  /// it requires; anything it loads, evaluates or assigns to a glob may define subs the parse cannot see.
+  /// </summary>
+  private void FollowBegin(PerlBlock body) {
+    foreach (var node in PerlWalk.Descendants(body)) {
+      switch (node) {
+        case PerlCall { Name: "require" or "do", Arguments: [PerlString { Bareword: false } file] } when PerlPragmas.Harness(file.Value) is { } subs:
+          foreach (var (name, prototype) in subs)
+            this._subs[this.Qualify(name)] = new KnownSub(prototype, true);
+          break;
+        case PerlCall { Name: "require" or "do" or "eval" or "evalbytes" }:
+        case PerlCall { Builtin: false } call when !_harmlessAtBegin.Contains(call.Name):
+        case PerlMethodCall:
+        case PerlAssign { Target: PerlVariable { Sigil: '*' } or PerlDeref { Sigil: '*' } }:
+        case PerlUse:
+          this._beginCode = true;
+          break;
+      }
+    }
+  }
+
+  /// <summary>Subs of the test harness a BEGIN block calls that define nothing (plans, skips, the include path, test output).</summary>
+  private static readonly HashSet<string> _harmlessAtBegin = new(StringComparer.Ordinal) {
+    "plan", "skip_all", "skip_all_if_miniperl", "skip_all_without_dynamic_extension", "skip_all_without_perlio", "skip_all_without_config",
+    "skip_all_without_unicode_tables", "set_up_inc", "is_miniperl", "diag", "note", "ok", "is", "pass", "fail", "BAIL_OUT", "watchdog",
+  };
+
+  /// <summary>Opens the phase block's unit: the body declares in a unit of its own, given back by the close.</summary>
+  private PhaseOpenInfo BeginPhase(PerlToken word) {
+    var saved = this._unit;
+    this._unit = new PerlUnit(word.Text, saved);
+    this.Mutate(() => this._unit = saved);
+    return new PhaseOpenInfo(word.Text, saved);
+  }
+
+  /// <summary>Closes the phase block: what the BEGIN left behind lands on the parse, and the outer unit takes over again.</summary>
+  private PerlStatement EndPhase(PhaseOpenInfo open, PerlBlock body) {
+    if (open.Phase is "BEGIN" or "UNITCHECK" or "CHECK")
+      this.FollowBegin(body);
+    this._unit = open.Saved;
+    this._pragmaGeneration++;
+    this.BumpState();
+    return new PerlPhaseBlock(open.Phase, body);
+  }
+
+  /// <summary>
+  /// The try statement. Without a catch and without a finally there is nothing to try for — the hand's
+  /// error, on the line the block ended.
+  /// </summary>
+  private PerlStatement TryStatement(PerlBlock body, CatchInfo? catcher, PerlBlock? final) {
+    if (catcher is null && final is null)
+      throw new PerlSyntaxException("syntax error: try requires catch or finally", this.Peek().Line);
+    return new PerlTry(body, catcher?.Variable, catcher?.Body, final);
+  }
+
+  /// <summary>Declares the catch variable as a lexical of the catch's own scope, with the hand's one refusal.</summary>
+  private PerlVariable DeclareCatchVariable(PerlToken token) {
+    if (token.Kind != PerlTokenKind.Variable || token.Sigil != '$' || !IsLexicalName(token.Text))
+      throw this.UnexpectedAt(token, "a scalar variable");
+    return new('$', token.Text, this.Declare('$', token.Text, PerlDeclarator.My)) { Line = token.Line };
+  }
+
+  /// <summary>Closes the catch scope once its block is read.</summary>
+  private CatchInfo EndCatch(PerlVariable variable, PerlBlock body) {
+    var info = new CatchInfo(variable, body);
+    this.ExitScope();
+    return info;
+  }
+
+  /// <summary>The hand's refusal of perl's report format.</summary>
+  private PerlStatement RefuseFormat(PerlToken word)
+    => throw new PerlUnsupportedException("format", word.Line);
+
+  /// <summary>The hand's refusal of a word whose feature this parser will not read.</summary>
+  private PerlStatement RefuseFeatureWord(PerlToken word)
+    => throw new PerlUnsupportedException(
+      (word.Text is "given" or "when" or "default" ? "the switch feature (" : "the class feature (") + word.Text + ")", word.Line);
 
   /// <summary>
   /// The version a <c>use</c> demands: the bundle of features from 5.10 on and the builtins from 5.39
@@ -2205,3 +2331,9 @@ internal sealed record IfClause(PerlExpr Condition, PerlBlock Body);
 
 /// <summary>The loop variables of a for head and the declarator they wear, read before the header parens.</summary>
 internal sealed record LoopVarSpec(PerlDeclarator? Declarator, List<PerlVariable> Variables);
+
+/// <summary>The phase a block runs in and the unit its body declares into, swapped by the open and given back by the close.</summary>
+internal sealed record PhaseOpenInfo(string Phase, PerlUnit Saved);
+
+/// <summary>The variable a catch binds and the block it guards.</summary>
+internal sealed record CatchInfo(PerlVariable Variable, PerlBlock Body);
