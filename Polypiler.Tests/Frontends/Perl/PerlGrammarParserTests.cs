@@ -47,11 +47,16 @@ internal sealed class PerlGrammarParserTests {
     }));
   }
 
-  /// <summary>Error path: a statement whose semicolon is missing is forced, not tried as the next form.</summary>
+  /// <summary>Scenario: the last statement of a file needs no semicolon, as the hand EndStatement allows.</summary>
   [Test]
-  public void AMissingSemicolon_IsForced() {
-    var error = Assert.Throws<SyntaxErrorException>(() => new PerlGrammarParser("$x").ParseFile())!;
-    Assert.That(error.Error.Message, Does.Contain("expected"));
+  public void ALastStatement_NeedsNoSemicolon()
+    => Assert.That(new PerlGrammarParser("$x").ParseFile().Statements, Has.Count.EqualTo(1));
+
+  /// <summary>Error path: a statement followed by a term it cannot end in is forced, not split into two.</summary>
+  [Test]
+  public void ATermAfterAStatement_IsForced() {
+    var error = Assert.Throws<SyntaxErrorException>(() => new PerlGrammarParser("$x $y;").ParseFile())!;
+    Assert.That(error.Error.Message, Does.Contain("operator"));
   }
 
   /// <summary>Error path: a token no statement starts ends the loop, and the forced end refuses it.</summary>
@@ -239,5 +244,40 @@ internal sealed class PerlGrammarParserTests {
   public void TheDiamondReadline_Parses() => Assert.That(
     ((PerlExpressionStatement)new PerlGrammarParser("<<>>;").ParseFile().Statements[0]).Expression,
     Is.EqualTo(new PerlReadLine("<<>>", false) { Line = 1 }));
+
+  /// <summary>Scenario: a brace at a statement start tells the block from the anonymous hash; a trailing continue joins the block.</summary>
+  [Test]
+  public void ABlockAndAnonHash_Distinguish() {
+    var document = new PerlGrammarParser("{ $x; } continue { }\n{a => 1};").ParseFile();
+    Assert.Multiple(() => {
+      var block = (PerlBareBlock)document.Statements[0];
+      Assert.That(block.Body.Statements, Has.Count.EqualTo(1));
+      Assert.That(block.Continue, Is.Not.Null);
+      Assert.That(((PerlExpressionStatement)document.Statements[1]).Expression, Is.InstanceOf<PerlAnonHash>());
+    });
+  }
+
+  /// <summary>Scenario: a label carries its statement; a label alone is the empty statement under the name.</summary>
+  [Test]
+  public void Labels_AttachToTheirStatement() {
+    var document = new PerlGrammarParser("L: $x;\nM:;").ParseFile();
+    Assert.Multiple(() => {
+      Assert.That(document.Statements[0].Label, Is.EqualTo("L"));
+      Assert.That(document.Statements[1], Is.InstanceOf<PerlEmpty>());
+      Assert.That(document.Statements[1].Label, Is.EqualTo("M"));
+    });
+  }
+
+  /// <summary>Scenario: the modifier reads after the expression, and <c>foreach</c> says <c>for</c> on the statement.</summary>
+  [Test]
+  public void Modifiers_ReadAfterTheExpression() {
+    var document = new PerlGrammarParser("$x = 1 if $y;\n$z++ foreach $v;").ParseFile();
+    Assert.Multiple(() => {
+      var first = (PerlExpressionStatement)document.Statements[0];
+      Assert.That(first.Modifier, Is.EqualTo("if"));
+      Assert.That(first.ModifierExpression, Is.EqualTo(new PerlVariable('$', "y", null) { Line = 1 }));
+      Assert.That(((PerlExpressionStatement)document.Statements[1]).Modifier, Is.EqualTo("for"));
+    });
+  }
 
 }

@@ -54,6 +54,7 @@ CLASS_WORD - ReadClassWord PerlToken
 NOT - ReadNotOp PerlToken
 HASH_KEY ~ ReadHashKey PerlToken
 NOT_RANGE - ReadNotRange PerlToken
+SOFT_SEMI - ReadSoftSemiTerm PerlToken
 FILETEST - ReadFileTestTerm PerlToken
 UNDERSCORE - ReadUnderscoreTerm PerlToken
 ARROW_STAR ~ ReadArrowStar PerlToken
@@ -67,12 +68,31 @@ File[PerlDocument] (memo): s=Statements &&(END) { this.MakeDocument(s) }
 # is not open exactly as ParseStatements does, in the hand half's check.
 Statements[List<PerlStatement>] (memo): s=Statement* { s }
 
-# An expression statement now parses through the full expression grammar; the bareword statement and
-# the empty statement keep their seed forms until the keyword statements make the bareword's call
-# form (the list-operator reading) part of the grammar proper.
-Statement[PerlStatement] (memo): e=Expression &&(SEMI) { this.Plain(e) }
-  | w=term(WORD) &&(SEMI) { this.WordStatement(w) }
-  | term(SEMI) { this.EmptyStatement() }
+# A statement is a body, optionally under a label; the keyword statements join the body as their
+# rules arrive. The bareword statement keeps its seed form until the word rules make the call forms
+# (the list-operator reading) part of the grammar proper. Scope and the lexicals are effects of the
+# block rules; a discarded alternative gives them back.
+Statement[PerlStatement] (memo): ?is_label w=term(WORD) &&(':') b=[StatementBody] { this.Labeled(w, b) }
+  | b=StatementBody { b }
+
+StatementBody[PerlStatement] (memo): t=term(SEMI) { this.EmptyStatement(t) }
+  | b=GuardedBlock cc=[ContinueBlock] { this.BareBlock(b, cc) }
+  | o=term('...') &&(SOFT_SEMI) { this.Untouched(o) }
+  | e=Expression m=[ModifierTail] &&(SOFT_SEMI) { this.PlainModified(e, m) }
+  | w=term(WORD) &&(SOFT_SEMI) { this.WordStatement(w) }
+
+# A block opens a scope and closes it again; the guard at a statement start tells the anonymous hash
+# from the block the way perl guesses (LooksLikeAnonHash), and the open rule carries the scope effect
+# — un-memoized, because a memo hit would skip entering the scope the body was read in.
+Block[PerlBlock] (memo): o=OpenBlock s=Statements c=CloseBrace { new PerlBlock(s) { Line = o.Line } }
+GuardedBlock[PerlBlock] (memo): o=OpenBlockGuarded s=Statements c=CloseBrace { new PerlBlock(s) { Line = o.Line } }
+OpenBlock[PerlToken]: o=term('{') { this.EnterScopeOn(o) }
+OpenBlockGuarded[PerlToken]: o=term('{') ?not_anon_hash { this.EnterScopeOn(o) }
+CloseBrace[PerlToken]: c=term('}') { this.ExitScopeOn(c) }
+ContinueBlock[PerlBlock] (memo): w=('continue') b=Block { b }
+
+# The postfix modifiers of a statement: the loop and conditional words after the expression.
+ModifierTail[ModifierInfo] (memo): w=('if' | 'unless' | 'while' | 'until' | 'for' | 'foreach') x=Expression { new ModifierInfo(w, x) }
 
 # ---------------------------------------------------------------- expressions (perlop precedence)
 

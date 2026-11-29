@@ -42,16 +42,20 @@ internal sealed partial class PerlGrammarParser {
   private static readonly HashSet<string> _relationalOperators = new(StringComparer.Ordinal) { "<", ">", "<=", ">=" };
   private static readonly HashSet<string> _relationalWords = new(StringComparer.Ordinal) { "lt", "gt", "le", "ge" };
 
-  /// <summary>The lexer's host: the pragmas that change lexing report through it as their rules arrive.</summary>
+  /// <summary>The lexer's host: the pragmas that change lexing report through it as their rules arrive —
+  /// the scope answers once the parser has bound itself to the host.</summary>
   private sealed class GrammarHost : IPerlLexerHost {
 
-    public bool ApostropheSeparates => false;
+    public Func<bool>? Utf8Of { get; set; }
 
-    public bool Utf8 => false;
+    public Func<bool>? ApostropheOf { get; set; }
+
+    bool IPerlLexerHost.ApostropheSeparates => this.ApostropheOf?.Invoke() ?? false;
+
+    bool IPerlLexerHost.Utf8 => this.Utf8Of?.Invoke() ?? false;
 
   }
 
-  private static readonly GrammarHost _host = new();
 
   private readonly PerlLexer _termLexer;
   private readonly PerlLexer _operatorLexer;
@@ -60,19 +64,155 @@ internal sealed partial class PerlGrammarParser {
   private readonly Stack<int> _savedState = new();
   private readonly PerlUnit _unit = new("main", null);
 
-  /// <summary>The features the grammar consults; constant until the <c>use</c> rules rebuild it and bump the generation.</summary>
-  private readonly HashSet<string> _features = new(PerlPragmas.DefaultFeatures, StringComparer.Ordinal);
-  private int _pragmaGeneration;
+  /// <summary>The scope the position parses in: lexicals, features and the pragmas, as the hand Scope reads them.</summary>
+  private sealed class GrammarScope(GrammarScope? parent) {
 
+    public GrammarScope? Parent { get; } = parent;
 
-  /// <summary>Prepares a parse of a file.</summary>
-  public PerlGrammarParser(string source)
-    : this(new PerlLexer(new PerlText(source, 1), 0, source.Length, _host, nested: false), source) {
+    public Dictionary<string, PerlLexical> Names { get; } = new(StringComparer.Ordinal);
+
+    public List<PerlLexical> Pending { get; } = [];
+
+    public HashSet<string> Features { get; set; } = parent is null
+      ? new HashSet<string>(PerlPragmas.DefaultFeatures, StringComparer.Ordinal)
+      : parent.Features;
+
+    public bool Integer { get; set; } = parent?.Integer ?? false;
+
+    public bool Utf8 { get; set; } = parent?.Utf8 ?? false;
+
+    public string Package { get; set; } = parent?.Package ?? "main";
+
   }
 
-  private PerlGrammarParser(PerlLexer termLexer, string source) : base(new NeverSource()) {
-    this._termLexer = termLexer;
-    this._operatorLexer = new PerlLexer(new PerlText(source, 1), 0, source.Length, _host, nested: false);
+  private GrammarScope _scope = new(null);
+
+  /// <summary>Whether the feature is on here: feature keywords only count with their feature.</summary>
+  private bool Feature(string name) => this._scope.Features.Contains(name);
+
+  private string Package => this._scope.Package;
+
+  /// <summary>
+  /// The side effects taken during the parse, with the raw position each was taken past: a failed
+  /// alternative restores its mark, and everything taken past that mark is undone — the single pass
+  /// of the hand parser never takes an effect a later decision would discard, and the grammar may not
+  /// either. Scope entries, introductions and declarations record themselves here.
+  /// </summary>
+  private readonly List<(int Raw, Action Undo)> _effects = [];
+
+  private int _pragmaGeneration;
+
+  /// <summary>The memo state of the generation: no rule result crosses a scope, pragma or mode boundary.</summary>
+  private void BumpState() => this.MemoState = (this._pragmaGeneration << 1) | this.Mode;
+
+  private int RawOf(int mark) {
+    var journal = this.Mode == TermMode ? this._termJournal : this._operatorJournal;
+    return mark == 0 ? 0 : journal[mark - 1].End;
+  }
+
+  private void Record(Action undo) => this._effects.Add((this.RawOf(base.Mark), undo));
+
+  /// <summary>Restoring the mark below where it stands discards the effects the discarded span took.</summary>
+  protected override int Mark {
+    get => base.Mark;
+    set {
+      if (value < base.Mark) {
+        var raw = this.RawOf(value);
+        while (this._effects.Count > 0 && this._effects[^1].Raw > raw) {
+          var (_, undo) = this._effects[^1];
+          this._effects.RemoveAt(this._effects.Count - 1);
+          undo();
+        }
+      }
+
+      base.Mark = value;
+    }
+  }
+
+  // ---- scopes and lexicals ----
+
+  private void EnterScope() {
+    var saved = this._scope;
+    this._scope = new GrammarScope(this._scope);
+    this._pragmaGeneration++;
+    this.BumpState();
+    this.Record(() => {
+      this._scope = saved;
+      this._pragmaGeneration++;
+      this.BumpState();
+    });
+  }
+
+  private void ExitScope() {
+    var saved = this._scope;
+    this._scope = this._scope.Parent!;
+    this._pragmaGeneration++;
+    this.BumpState();
+    this.Record(() => {
+      this._scope = saved;
+      this._pragmaGeneration++;
+      this.BumpState();
+    });
+  }
+
+  private PerlLexical Declare(char sigil, string name, PerlDeclarator kind) {
+    var lexical = new PerlLexical(sigil, name, kind, this._unit, this.Package);
+    var scope = this._scope;
+    this._unit.Lexicals.Add(lexical);
+    this._unit.Pad.Add(lexical);
+    scope.Pending.Add(lexical);
+    this.Record(() => {
+      this._unit.Lexicals.Remove(lexical);
+      this._unit.Pad.Remove(lexical);
+      scope.Pending.Remove(lexical);
+    });
+    return lexical;
+  }
+
+  /// <summary>Makes the lexicals declared so far visible, as perl does at the end of a statement or after a condition.</summary>
+  private void Introduce() {
+    var scope = this._scope;
+    if (scope.Pending.Count == 0)
+      return;
+
+    var pending = scope.Pending.ToArray();
+    foreach (var lexical in pending)
+      scope.Names[lexical.PadName] = lexical;
+
+    scope.Pending.Clear();
+    this._pragmaGeneration++;
+    this.BumpState();
+    this.Record(() => {
+      foreach (var lexical in pending)
+        scope.Names.Remove(lexical.PadName);
+
+      scope.Pending.InsertRange(0, pending);
+      this._pragmaGeneration++;
+      this.BumpState();
+    });
+  }
+
+  private PerlLexical? Lookup(char sigil, string name) {
+    if (!IsLexicalName(name))
+      return null;
+    for (var scope = this._scope; scope is not null; scope = scope.Parent)
+      if (scope.Names.TryGetValue(sigil + name, out var lexical))
+        return lexical;
+    return null;
+  }
+
+  private static bool IsLexicalName(string name)
+    => name.Length > 0 && (char.IsLetter(name[0]) || name[0] == '_' && name.Length > 1) && !name.Contains("::", StringComparison.Ordinal);
+
+  /// <summary>Prepares a parse of a file.</summary>
+  public PerlGrammarParser(string source) : this(new GrammarHost(), source) {
+  }
+
+  private PerlGrammarParser(GrammarHost host, string source) : base(new NeverSource()) {
+    host.Utf8Of = () => this._scope.Utf8;
+    host.ApostropheOf = () => this.Feature("apostrophe_as_package_separator");
+    this._termLexer = new PerlLexer(new PerlText(source, 1), 0, source.Length, host, nested: false);
+    this._operatorLexer = new PerlLexer(new PerlText(source, 1), 0, source.Length, host, nested: false);
   }
 
   /// <summary>
@@ -173,6 +313,7 @@ internal sealed partial class PerlGrammarParser {
   /// </summary>
   protected override Exception ForcedResultMissing(string expected) => expected switch {
     "NoSecondRange" => this.RaiseSyntaxErrorOnNextToken("expected an operator"),
+    "SOFT_SEMI" => this.RaiseSyntaxErrorOnNextToken("expected an operator or ';'"),
     _ => this.RaiseSyntaxErrorOnNextToken($"expected ({expected})")
   };
 
@@ -264,7 +405,7 @@ internal sealed partial class PerlGrammarParser {
     return null;
   }
 
-  private PerlToken? ReadIsaOp() => this.Peek().IsWord("isa") && this._features.Contains("isa") ? this.TokenAt(this.Mark++) : null;
+  private PerlToken? ReadIsaOp() => this.Peek().IsWord("isa") && this.Feature("isa") ? this.TokenAt(this.Mark++) : null;
 
   private PerlToken? ReadClassWord() {
     var token = this.Peek();
@@ -290,9 +431,9 @@ internal sealed partial class PerlGrammarParser {
     var mark = base.Mark;
     var start = lexer.SkipSpace(mark == 0 ? 0 : journal[mark - 1].End);
     var at = lexer.At(start) == '-' ? start + 1 : start;
-    if (PerlLexer.IsIdentifierStart(lexer.At(at), _host.Utf8)) {
+    if (PerlLexer.IsIdentifierStart(lexer.At(at), this._scope.Utf8)) {
       var end = at;
-      while (PerlLexer.IsWordChar(lexer.At(end), _host.Utf8))
+      while (PerlLexer.IsWordChar(lexer.At(end), this._scope.Utf8))
         ++end;
 
       var close = lexer.SkipSpace(end);
@@ -381,6 +522,18 @@ internal sealed partial class PerlGrammarParser {
     return null;
   }
 
+  /// <summary>The end of a statement: the semicolon, or nothing where a block close or the end follows (<c>EndStatement</c>).</summary>
+  private PerlToken? ReadSoftSemiTerm() {
+    var token = this.Peek();
+    if (token.Is(";"))
+      return this.TokenAt(this.Mark++);
+
+    if (token.Is("}") || token.Kind == PerlTokenKind.End)
+      return new PerlToken(PerlTokenKind.Operator, ";", token.Start, token.Start, token.Line);
+
+    return null;
+  }
+
   // ---- predicates ----
 
   private bool var_hash_tight() {
@@ -418,7 +571,7 @@ internal sealed partial class PerlGrammarParser {
     this.LeaveTerm();
     return token.Kind switch {
       PerlTokenKind.End => false,
-      PerlTokenKind.Word => token.AutoQuoted || token.Text == "x" || !PerlWordSets.IsOperatorWord(token.Text, this._features.Contains("isa")),
+      PerlTokenKind.Word => token.AutoQuoted || token.Text == "x" || !PerlWordSets.IsOperatorWord(token.Text, this.Feature("isa")),
       PerlTokenKind.Operator => PerlWordSets.TermOperators.Contains(token.Text),
       _ => true,
     };
@@ -465,10 +618,108 @@ internal sealed partial class PerlGrammarParser {
 
   private PerlStatement Plain(PerlExpr expression) => new PerlExpressionStatement(expression) { Line = expression.Line };
 
+  /// <summary>The words a label may not take — the hand set, also the one the keyword rules answer to.</summary>
+  internal static readonly HashSet<string> StatementKeywords = new(StringComparer.Ordinal) {
+    "if", "unless", "while", "until", "for", "foreach", "sub", "package", "use", "no", "format", "do", "eval", "my", "our",
+    "local", "return", "print", "else", "elsif", "continue", "BEGIN", "END", "INIT", "CHECK", "UNITCHECK", "and", "or", "not",
+    "xor", "x", "lt", "gt", "le", "ge", "eq", "ne", "cmp", "q", "qq", "qw", "qr", "qx", "m", "s", "tr", "y", "default"
+  };
+
+  /// <summary>Whether the word at the position is a label: a plain word that a lone <c>:</c> follows.</summary>
+  private bool is_label() {
+    this.EnterTerm();
+    var token = this.Peek();
+    var result = token.Kind == PerlTokenKind.Word && !token.AutoQuoted
+      && !StatementKeywords.Contains(token.Text) && !token.Text.Contains("::", StringComparison.Ordinal);
+    if (result) {
+      var lexer = this.ActiveLexer;
+      var after = lexer.SkipSpace(token.End);
+      result = lexer.At(after) == ':' && lexer.At(after + 1) != ':';
+    }
+
+    this.LeaveTerm();
+    return result;
+  }
+
+  /// <summary>Whether the <c>{</c> just taken does not open an anonymous hash where a statement could begin (<c>LooksLikeAnonHash</c>).</summary>
+  private bool not_anon_hash() {
+    var lexer = this.ActiveLexer;
+    var at = lexer.SkipSpace(this.RawOf(base.Mark));
+    var c = lexer.At(at);
+    if (c == '}')
+      return false; // an empty brace at a statement is a block; only map reads it as a hash
+
+    var t = at;
+    var quoted = false;
+    if (c is '\'' or '"' or '`') {
+      ++t;
+      while (t < lexer.End && lexer.At(t) != c) {
+        if (lexer.At(t) == '\\')
+          ++t;
+
+        ++t;
+      }
+
+      ++t;
+      quoted = true;
+    } else if (c == 'q' && !PerlLexer.IsWordChar(lexer.At(t + 1), this._scope.Utf8)
+        || c == 'q' && lexer.At(t + 1) == 'q' && !PerlLexer.IsWordChar(lexer.At(t + 2), this._scope.Utf8)) {
+      var open = lexer.SkipSpace(t + (lexer.At(t + 1) == 'q' ? 2 : 1));
+      if (!"=,\0}".Contains(lexer.At(open))) {
+        try {
+          var (_, end) = lexer.ScanDelimited(open);
+          t = end;
+          quoted = true;
+        } catch (PerlSyntaxException) {
+          return true;
+        }
+      }
+    }
+
+    if (!quoted) {
+      if (!PerlLexer.IsWordChar(c, this._scope.Utf8))
+        return true;
+
+      while (PerlLexer.IsWordChar(lexer.At(t), this._scope.Utf8))
+        ++t;
+    }
+
+    t = lexer.SkipSpace(t);
+    var next = lexer.At(t);
+    if (next == '=' && lexer.At(t + 1) == '>')
+      return false;
+    return !(next == ',' && (quoted || !char.IsAsciiLetterLower(c)));
+  }
+
+  private PerlToken EnterScopeOn(PerlToken open) {
+    this.EnterScope();
+    return open;
+  }
+
+  private PerlToken ExitScopeOn(PerlToken close) {
+    this.ExitScope();
+    return close;
+  }
+
+  private PerlStatement Labeled(PerlToken label, PerlStatement? body)
+    => (body ?? new PerlEmpty()) with { Line = label.Line, Label = label.Text, Package = this.Package, Integer = this._scope.Integer };
+
+  private PerlStatement BareBlock(PerlBlock body, PerlBlock? continueBlock) => new PerlBareBlock(body, continueBlock);
+
+  private PerlStatement Untouched(PerlToken dots)
+    => new PerlExpressionStatement(new PerlCall("...", []) { Line = dots.Line, Builtin = true });
+
+  private PerlStatement PlainModified(PerlExpr expression, ModifierInfo? modifier)
+    => new PerlExpressionStatement(expression) {
+      Line = expression.Line,
+      Modifier = modifier?.Word.Text == "foreach" ? "for" : modifier?.Word.Text,
+      ModifierExpression = modifier?.Expression,
+    };
+
   private PerlStatement WordStatement(PerlToken word)
     => new PerlExpressionStatement(new PerlCall(word.Text, []) { Line = word.Line }) { Line = word.Line };
 
-  private PerlStatement EmptyStatement() => new PerlEmpty { Line = this.Peek().Line };
+  private PerlStatement EmptyStatement(PerlToken semi) => new PerlEmpty { Line = semi.Line };
 
   /// <summary>An autoquoted bareword is its string, bareword-marked like the hand parser's; a bare bareword joins the grammar with the call forms.</summary>
   private PerlExpr? WordValue(PerlToken word)
@@ -567,7 +818,7 @@ internal sealed partial class PerlGrammarParser {
   /// answers; the scope lands with <c>my</c> and <c>sub</c>.
   /// </summary>
   private PerlVariable VarLeaf(char sigil, PerlToken token)
-    => new(sigil, token.Text, null) { Line = token.Line };
+    => new(sigil, token.Text, this.Lookup(sigil, token.Text)) { Line = token.Line };
 
   /// <summary>The version string a <c>v5.36.0</c> token says, as <c>PerlParser.VersionString</c>.</summary>
   private string VersionText(string text) {
@@ -594,3 +845,6 @@ internal sealed record Op(PerlToken Operator, PerlExpr Right);
 
 /// <summary>One comma-separated part of a comma list; null where the separator ran to the end.</summary>
 internal sealed record CommaPart(PerlExpr? Item);
+
+/// <summary>A statement's postfix modifier: the word and its condition.</summary>
+internal sealed record ModifierInfo(PerlToken Word, PerlExpr Expression);
