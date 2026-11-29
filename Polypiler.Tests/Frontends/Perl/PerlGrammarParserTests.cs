@@ -173,4 +173,71 @@ internal sealed class PerlGrammarParserTests {
   }
 
 
+  /// <summary>Scenario: the file test stands alone, takes the underscore, or takes a shift-level operand.</summary>
+  [Test]
+  public void TheFileTests_Parse() {
+    var document = new PerlGrammarParser("-f;\n-f _;\n-f $x;").ParseFile();
+    Assert.Multiple(() => {
+      Assert.That(((PerlExpressionStatement)document.Statements[0]).Expression,
+        Is.EqualTo(new PerlUnary("-f", null) { Line = 1 }));
+      Assert.That(((PerlExpressionStatement)document.Statements[1]).Expression,
+        Is.EqualTo(new PerlUnary("-f", new PerlString("_") { Line = 2, Bareword = true }) { Line = 2 }));
+      Assert.That(((PerlExpressionStatement)document.Statements[2]).Expression,
+        Is.EqualTo(new PerlUnary("-f", new PerlVariable('$', "x", null) { Line = 3 }) { Line = 3 }));
+    });
+  }
+
+  /// <summary>Scenario: the arrow chains subscripts, dereferences them, and calls the reference.</summary>
+  [Test]
+  public void TheArrowChain_Parses() {
+    var document = new PerlGrammarParser("$r->[0];\n$r->{k};\n$r->[0][1];\n$f->(1, 2);").ParseFile();
+    Assert.Multiple(() => {
+      var element = (PerlElement)((PerlExpressionStatement)document.Statements[0]).Expression;
+      Assert.That(((PerlDeref)element.Aggregate).Sigil, Is.EqualTo('@'));
+      var keyed = (PerlElement)((PerlExpressionStatement)document.Statements[1]).Expression;
+      Assert.That(keyed.Hash, Is.True);
+      var chained = (PerlElement)((PerlExpressionStatement)document.Statements[2]).Expression;
+      Assert.That(((PerlDeref)chained.Aggregate).Reference, Is.InstanceOf<PerlElement>());
+      var call = (PerlCallReference)((PerlExpressionStatement)document.Statements[3]).Expression;
+      Assert.That(call.Arguments, Has.Count.EqualTo(2));
+    });
+  }
+
+  /// <summary>Scenario: the postfix dereferences, the last index, and the dereferenced slices.</summary>
+  [Test]
+  public void TheArrowDerefs_Parse() {
+    var document = new PerlGrammarParser("$r->@*;\n$r->$#*;\n$r->%{k};\n$r->@[0];").ParseFile();
+    Assert.Multiple(() => {
+      Assert.That(((PerlExpressionStatement)document.Statements[0]).Expression,
+        Is.EqualTo(new PerlDeref('@', new PerlVariable('$', "r", null) { Line = 1 }) { Line = 1 }));
+      Assert.That(((PerlExpressionStatement)document.Statements[1]).Expression, Is.InstanceOf<PerlLastIndex>());
+      var keyed = (PerlSlice)((PerlExpressionStatement)document.Statements[2]).Expression;
+      Assert.That(keyed.Hash, Is.True);
+      Assert.That(keyed.KeyValue, Is.True);
+      Assert.That(((PerlSlice)((PerlExpressionStatement)document.Statements[3]).Expression).Hash, Is.False);
+    });
+  }
+
+  /// <summary>Scenario: named and dynamic methods, with and without the parenthesized list.</summary>
+  [Test]
+  public void TheMethodCalls_Parse() {
+    var document = new PerlGrammarParser("$o->foo(1);\n$o->bar;\n$o->$name(2);").ParseFile();
+    Assert.Multiple(() => {
+      var call = (PerlMethodCall)((PerlExpressionStatement)document.Statements[0]).Expression;
+      Assert.That(call.Name, Is.EqualTo("foo"));
+      Assert.That(call.Parenthesized, Is.True);
+      var bare = (PerlMethodCall)((PerlExpressionStatement)document.Statements[1]).Expression;
+      Assert.That(bare.Arguments, Has.Count.EqualTo(0));
+      Assert.That(bare.Parenthesized, Is.False);
+      var dynamic = (PerlMethodCall)((PerlExpressionStatement)document.Statements[2]).Expression;
+      Assert.That(dynamic.DynamicName, Is.EqualTo(new PerlVariable('$', "name", null) { Line = 3 }));
+    });
+  }
+
+  /// <summary>Scenario: the empty-angle file handle reads as the readline of no file.</summary>
+  [Test]
+  public void TheDiamondReadline_Parses() => Assert.That(
+    ((PerlExpressionStatement)new PerlGrammarParser("<<>>;").ParseFile().Statements[0]).Expression,
+    Is.EqualTo(new PerlReadLine("<<>>", false) { Line = 1 }));
+
 }

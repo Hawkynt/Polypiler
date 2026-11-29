@@ -310,6 +310,77 @@ internal sealed partial class PerlGrammarParser {
     return null;
   }
 
+  private PerlToken? ReadFileTestTerm() => this.Peek().Kind == PerlTokenKind.FileTest ? this.TokenAt(this.Mark++) : null;
+
+  private PerlToken? ReadUnderscoreTerm()
+    => this.Peek() is { Kind: PerlTokenKind.Word, Text: "_", AutoQuoted: false } ? this.TokenAt(this.Mark++) : null;
+
+  /// <summary>
+  /// The raw position the next read resumes at: the end of the token before the mark, over the active
+  /// journal. A peek reader that consumes characters no token reads scans here, not at the lexer's
+  /// own position, which a replay may have carried past the mark.
+  /// </summary>
+  private int RawStart() {
+    var journal = this.Mode == TermMode ? this._termJournal : this._operatorJournal;
+    var mark = base.Mark;
+    return this.ActiveLexer.SkipSpace(mark == 0 ? 0 : journal[mark - 1].End);
+  }
+
+  /// <summary>
+  /// Seeks past a raw span in both readings: each journal loses the tokens reaching into the span and
+  /// each lexer stands at its end, so neither reading ever asks the tokenizer to read what the grammar
+  /// has already consumed raw — a term reading of <c>@*</c>, for one, is a syntax error in itself.
+  /// </summary>
+  private void SeekRaw(int spanStart, int target) {
+    this.SeekRawOne(this._termLexer, this._termJournal, spanStart, target);
+    this.SeekRawOne(this._operatorLexer, this._operatorJournal, spanStart, target);
+  }
+
+  private void SeekRawOne(PerlLexer lexer, List<PerlToken> journal, int spanStart, int target) {
+    while (journal.Count > 0 && journal[^1].End > spanStart)
+      journal.RemoveAt(journal.Count - 1);
+
+    lexer.Position = target;
+  }
+
+  /// <summary>The postfix dereference <c>->@*</c>, <c>->%*</c>, <c>->$*</c>, <c>->&amp;*</c>, <c>->**</c>: two raw characters.</summary>
+  private PerlToken? ReadArrowStar() {
+    var lexer = this.ActiveLexer;
+    var at = this.RawStart();
+    var c = lexer.At(at);
+    if (c is '@' or '%' or '$' or '&' or '*' && lexer.At(at + 1) == '*') {
+      this.SeekRaw(at, at + 2);
+      return new PerlToken(PerlTokenKind.Operator, c.ToString(), at, at + 2, lexer.LineAt(at));
+    }
+
+    return null;
+  }
+
+  /// <summary>The last index of a dereference, <c>->$#*</c>: three raw characters.</summary>
+  private PerlToken? ReadArrowIndexStar() {
+    var lexer = this.ActiveLexer;
+    var at = this.RawStart();
+    if (lexer.At(at) == '$' && lexer.At(at + 1) == '#' && lexer.At(at + 2) == '*') {
+      this.SeekRaw(at, at + 3);
+      return new PerlToken(PerlTokenKind.Operator, "$#*", at, at + 3, lexer.LineAt(at));
+    }
+
+    return null;
+  }
+
+  /// <summary>The sigil of a dereferenced slice, <c>->@[</c> or <c>->%{</c>: the sigil alone is raw.</summary>
+  private PerlToken? ReadArrowSigil() {
+    var lexer = this.ActiveLexer;
+    var at = this.RawStart();
+    var c = lexer.At(at);
+    if (c is '@' or '%' && lexer.At(at + 1) is '[' or '{') {
+      this.SeekRaw(at, at + 1);
+      return new PerlToken(PerlTokenKind.Operator, c.ToString(), at, at + 1, lexer.LineAt(at));
+    }
+
+    return null;
+  }
+
   // ---- predicates ----
 
   private bool var_hash_tight() {
@@ -322,7 +393,73 @@ internal sealed partial class PerlGrammarParser {
     return token.Is("{") && !token.SpaceBefore;
   }
 
+  /// <summary>Whether the aggregate before the position takes a chained subscript at all: an element, slice or call.</summary>
+  private bool Subscripted => this.Chain is PerlElement or PerlSlice or PerlCallReference;
+
+  private bool sub_element() => this.Subscripted && this.Peek().Is("[");
+
+  private bool sub_brace() => this.Subscripted && this.Chain is not PerlSlice && this.Peek().Is("{");
+
+  /// <summary>Whether the character at the position lexes as the bracket the alternative expects — the
+  /// sigil forms before it consumed raw, and the lexer would break on a bare <c>@</c> or <c>%</c>.</summary>
+  private bool arrow_bracket() => this.ActiveLexer.At(this.RawStart()) == '[';
+
+  private bool arrow_brace() => this.ActiveLexer.At(this.RawStart()) == '{';
+
+  private bool sub_call() => this.Subscripted && this.Chain is PerlCallReference or PerlElement && this.Peek().Is("(");
+
+  /// <summary>A file test with nothing that could be its operand stands for <c>$_</c> (<c>ParseFileTest</c>).</summary>
+  private bool filetest_alone() => !this.can_start_term();
+
+  /// <summary>Whether a token read as a term can start one, as the hand parser's <c>CanStartTerm</c> reads it.</summary>
+  private bool can_start_term() {
+    this.EnterTerm();
+    var token = this.Peek();
+    this.LeaveTerm();
+    return token.Kind switch {
+      PerlTokenKind.End => false,
+      PerlTokenKind.Word => token.AutoQuoted || token.Text == "x" || !PerlWordSets.IsOperatorWord(token.Text, this._features.Contains("isa")),
+      PerlTokenKind.Operator => PerlWordSets.TermOperators.Contains(token.Text),
+      _ => true,
+    };
+  }
+
   // ---- actions ----
+
+  private PerlExpr FileTestWord(PerlToken test, PerlToken underscore)
+    => new PerlUnary(test.Text, new PerlString("_") { Line = underscore.Line, Bareword = true }) { Line = test.Line };
+
+  private PerlExpr FileTestAlone(PerlToken test) => new PerlUnary(test.Text, null) { Line = test.Line };
+
+  private PerlExpr FileTestOperand(PerlToken test, PerlExpr operand) => new PerlUnary(test.Text, operand) { Line = test.Line };
+
+  private PerlExpr DynamicMethod(PerlToken arrow, PerlToken name, List<PerlExpr>? arguments, bool parenthesized)
+    => new PerlMethodCall(this.Chain, null, this.VarLeaf('$', name), arguments ?? []) { Line = arrow.Line, Parenthesized = parenthesized };
+
+  /// <summary>
+  /// The aggregate the postfix tails extend, one slot per <c>Postfixed</c> rule on the way down: a
+  /// tail's operand parses its own chain recursively, and the slot below reappears when it is done.
+  /// The tail's action is the assignment, so the next guard already sees the extended aggregate.
+  /// </summary>
+  private readonly Stack<PerlExpr> _chainStack = new();
+
+  private PerlExpr Chain => this._chainStack.Peek();
+
+  private PerlExpr SeedChain(PerlExpr expression) {
+    this._chainStack.Push(expression);
+    return expression;
+  }
+
+  private PerlExpr EndChain(PerlExpr seed, List<PerlExpr>? tails) {
+    this._chainStack.Pop();
+    return tails is null || tails.Count == 0 ? seed : tails[^1];
+  }
+
+  private PerlExpr ChainTo(PerlExpr part) {
+    this._chainStack.Pop();
+    this._chainStack.Push(part);
+    return part;
+  }
 
   private PerlDocument MakeDocument(List<PerlStatement> statements) => new(statements, this._unit) { Line = 1 };
 

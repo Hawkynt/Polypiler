@@ -54,6 +54,11 @@ CLASS_WORD - ReadClassWord PerlToken
 NOT - ReadNotOp PerlToken
 HASH_KEY ~ ReadHashKey PerlToken
 NOT_RANGE - ReadNotRange PerlToken
+FILETEST - ReadFileTestTerm PerlToken
+UNDERSCORE - ReadUnderscoreTerm PerlToken
+ARROW_STAR ~ ReadArrowStar PerlToken
+ARROW_INDEX ~ ReadArrowIndexStar PerlToken
+ARROW_SIGIL ~ ReadArrowSigil PerlToken
 """
 
 File[PerlDocument] (memo): s=Statements &&(END) { this.MakeDocument(s) }
@@ -162,7 +167,30 @@ Power[PerlExpr] (memo): l=Increment o='**' r=Unary { new PerlBinary("**", l, r) 
 Increment[PerlExpr]:
     | t=term('++') i=Increment { new PerlStep(true, true, i) { Line = t.Line } }
   | t=term('--') i=Increment { new PerlStep(false, true, i) { Line = t.Line } }
-  | e=Primary s=STEP? { s is null ? e : new PerlStep(s.Text == "++", false, e) { Line = s.Line } }
+  | e=Postfixed s=STEP? { s is null ? e : new PerlStep(s.Text == "++", false, e) { Line = s.Line } }
+
+# The postfix chain of ParsePostfix: subscripts of a subscripted aggregate, then the arrow. The
+# chain lives in the hand half while the tails collect (its guards read it), so the recursion of a
+# tail's operand cannot corrupt it. The raw forms after the arrow (`->@*`, `->$#*`, `->@[`) consume
+# characters no token reads, through the peek readers' scan; method names read as words of the term.
+Postfixed[PerlExpr] (memo): s=ChainSeed t=[PostfixTails] { this.EndChain(s, t) }
+ChainSeed[PerlExpr] (memo): e=Primary { this.SeedChain(e) }
+PostfixTails[List<PerlExpr>] (memo): (p=PostfixPart { (PerlExpr)this.ChainTo(p) })+
+PostfixPart[PerlExpr] (memo):
+    | ?sub_element lb='[' i=Expression &&(']') { new PerlElement(new PerlDeref('@', this.Chain) { Line = lb.Line }, i, false) { Line = lb.Line } }
+  | ?sub_brace lb='{' k=HashKey &&'}' { new PerlElement(new PerlDeref('%', this.Chain) { Line = lb.Line }, k, true) { Line = lb.Line } }
+  | ?sub_call o='(' b=ArgsBody { new PerlCallReference(this.Chain, b) { Line = o.Line } }
+  | a='->' s=ARROW_STAR { new PerlDeref(s.Text[0], this.Chain) { Line = a.Line } }
+  | a='->' x=ARROW_INDEX { new PerlLastIndex(new PerlDeref('@', this.Chain) { Line = a.Line }) { Line = a.Line } }
+  | a='->' s=ARROW_SIGIL lb='[' i=Expression &&(']') { new PerlSlice(new PerlDeref('@', this.Chain) { Line = a.Line }, i, false, s.Text[0] == '%') { Line = lb.Line } }
+  | a='->' s=ARROW_SIGIL lb='{' k=HashKey &&'}' { new PerlSlice(new PerlDeref('%', this.Chain) { Line = a.Line }, k, true, s.Text[0] == '%') { Line = lb.Line } }
+  | a='->' ?arrow_bracket lb='[' i=Expression &&(']') { new PerlElement(new PerlDeref('@', this.Chain) { Line = a.Line }, i, false) { Line = lb.Line } }
+  | a='->' ?arrow_brace lb='{' k=HashKey &&'}' { new PerlElement(new PerlDeref('%', this.Chain) { Line = a.Line }, k, true) { Line = lb.Line } }
+  | a='->' o='(' b=ArgsBody { new PerlCallReference(this.Chain, b) { Line = a.Line } }
+  | a='->' v=term(VAR_SCALAR) o='(' b=ArgsBody { this.DynamicMethod(a, v, b, true) }
+  | a='->' v=term(VAR_SCALAR) { this.DynamicMethod(a, v, null, false) }
+  | a='->' w=term(WORD) o='(' b=ArgsBody { new PerlMethodCall(this.Chain, w.Text, null, b) { Line = a.Line, Parenthesized = true } }
+  | a='->' w=term(WORD) { new PerlMethodCall(this.Chain, w.Text, null, []) { Line = a.Line } }
 
 # The primaries of ParsePrimary. Subscripts appear as the bracket forms of the variable atoms (the
 # sigil deciding which aggregate the subscripted node reads); their chains land with the postfix
@@ -186,6 +214,10 @@ Primary[PerlExpr]:
   | v=term(VAR_CODE) { this.CodeCall(v, null) }
   | v=term(VAR_GLOB) ?var_glob_brace lb='{' k=HashKey &&'}' { new PerlElement(this.VarLeaf('*', v), k, true) { Line = lb.Line } }
   | v=term(VAR_GLOB) { this.VarLeaf('*', v) }
+  | t=term(FILETEST) w=term(UNDERSCORE) { this.FileTestWord(t, w) }
+  | t=term(FILETEST) ?filetest_alone { this.FileTestAlone(t) }
+  | t=term(FILETEST) e=B16 { this.FileTestOperand(t, e) }
+  | r=term('<<>>') { new PerlReadLine("<<>>", false) { Line = r.Line } }
   | n=term(NUMBER) { new PerlNumber(n.Number) { Line = n.Line } }
   | v=term(VERSION) { new PerlString(VersionText(v.Text)) { Line = v.Line } }
   | r=term(READLINE) { new PerlReadLine(r.Text, false) { Line = r.Line } }
