@@ -1,0 +1,5 @@
+
+MS-DOS Version 6.22
+
+ORIGIN=42
+PLY_DONE

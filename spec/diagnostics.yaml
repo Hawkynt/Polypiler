@@ -2782,6 +2782,15 @@ codes:
     area: jvm
     owner: "#831"
     surfaces: standard error of polypiler translate --to jvm; stops emission
+  - code: PLY3646
+    severity: error
+    exit: InvalidSource
+    title: invalid DOS COM image
+    message: "invalid DOS COM file: <reason>"
+    rule: dos.com.input
+    area: x86-16
+    owner: FMT-DOS-COM-READER
+    surfaces: "the failure of ComCodec.Read for an empty or oversized COM image or a full DOS EXE signature"
   - code: PLY3900
     severity: error
     exit: InvalidSource

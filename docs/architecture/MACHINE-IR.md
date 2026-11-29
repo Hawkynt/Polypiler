@@ -155,6 +155,14 @@ range and identify embedded data. Undefined dynamic symbols with supported GOT r
 produce import slots. Thread-local sections keep their stored layout and do not occupy the ordinary
 process address map. Unsupported relocation records remain in the image with `PLY4063`.
 
+A DOS COM manifest names `container: com`, `isa: i8086`, `mode: real16` and an explicit linear
+`loadAddress` for PSP:0100h. The address is paragraph aligned and the image stays inside the 20-bit
+address space. The reader maps the original bytes into one readable, writable, executable section
+with its entry at that address. The portable profile accepts 1 to 65,278 bytes and reserves room
+for the PSP and mandatory stack word. A 26-byte or larger file beginning with MZ or ZM goes through
+the EXE header path on MS-DOS 6.22 and is refused as COM. Recovering instructions requires a
+separate machine-profile and decoder path.
+
 `CbmBasicPrgLoader` (`Polypiler.Core.BinaryFormats.CbmBasic`,
 [#1005](https://github.com/Hawkynt/Polypiler/issues/1005)) splits a Commodore BASIC PRG into its lines
 (`spec/binary/c64-basic-v2/format.yaml`).
