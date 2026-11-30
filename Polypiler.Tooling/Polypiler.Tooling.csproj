@@ -13,6 +13,7 @@
     <ProjectReference Include="..\Polypiler.Core.BinaryFormats\Polypiler.Core.BinaryFormats.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.CSharp\Polypiler.Core.Frontends.CSharp.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.Go\Polypiler.Core.Frontends.Go.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Frontends.Perl\Polypiler.Core.Frontends.Perl.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.Python\Polypiler.Core.Frontends.Python.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.Rust\Polypiler.Core.Frontends.Rust.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.VBScript\Polypiler.Core.Frontends.VBScript.csproj" />
