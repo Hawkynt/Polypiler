@@ -3,6 +3,7 @@ using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.BinaryFormats.Elf;
+using Polypiler.Core.BinaryFormats.Pe;
 
 namespace Polypiler.Core.BinaryFormats;
 
@@ -13,7 +14,7 @@ namespace Polypiler.Core.BinaryFormats;
 /// </summary>
 public sealed class BinaryCodecRegistry {
 
-  /// <summary>How many bytes of a file <see cref="IBinaryCodec.CanRead"/> is shown.</summary>
+  /// <summary>The ordinary detection prefix length. A codec can request the supplied file.</summary>
   public const int PrefixLength = 64;
 
   private static readonly (byte[] Magic, string Format)[] _knownMagics = [
@@ -27,12 +28,13 @@ public sealed class BinaryCodecRegistry {
 
   private readonly List<IBinaryCodec> _codecs = [];
 
-  /// <summary>A registry with the raw and ELF codecs.</summary>
+  /// <summary>A registry with the built-in binary codecs.</summary>
   /// <returns>The registry.</returns>
   public static BinaryCodecRegistry CreateDefault() {
     var registry = new BinaryCodecRegistry();
     registry.Register(new RawBinaryCodec());
     registry.Register(new ElfCodec());
+    registry.Register(new PeCodec());
     return registry;
   }
 
@@ -66,7 +68,7 @@ public sealed class BinaryCodecRegistry {
 
     var head = prefix[..Math.Min(prefix.Length, PrefixLength)];
     foreach (var codec in this._codecs)
-      if (codec.CanRead(head))
+      if (codec.CanRead(codec.RequiresFileForDetection ? prefix : head))
         return codec;
     return null;
   }

@@ -3135,6 +3135,41 @@ codes:
     area: machine
     owner: MACH-BIN-ELF
     surfaces: ElfCodec.Read when a relocation is preserved as unsupported
+  - code: PLY4064
+    severity: error
+    exit: EnvironmentError
+    title: incomplete PE/COFF file
+    message: "'<file>' is not a complete PE/COFF file: <detail>"
+    rule: machine.pe.incomplete
+    area: machine
+    owner: MACH-BIN-PE
+    surfaces: PeCodec.Read for a missing executable signature or truncated headers
+  - code: PLY4065
+    severity: error
+    exit: UnsupportedConstruct
+    title: unsupported PE/COFF format
+    message: "PE/COFF <field> '<value>' is not supported"
+    rule: machine.pe.unsupported
+    area: machine
+    owner: MACH-BIN-PE
+    surfaces: PeCodec.Read for an unsupported machine or header layout, including managed assemblies
+  - code: PLY4066
+    severity: error
+    exit: EnvironmentError
+    title: corrupt PE structure
+    message: "PE structure is corrupt: <detail>"
+    rule: machine.pe.corrupt
+    area: machine
+    owner: MACH-BIN-PE
+    surfaces: PeCodec.Read for inconsistent or out-of-range sections and tables
+  - code: PLY4067
+    severity: warning
+    title: unsupported PE/COFF relocation
+    message: "relocation type <type> at <address> is not supported; code that depends on it cannot be translated standalone"
+    rule: machine.pe.relocation
+    area: machine
+    owner: MACH-BIN-PE
+    surfaces: PeCodec.Read when a relocation is preserved as unsupported
   - code: PLY4070
     severity: warning
     title: indirect jump not resolved

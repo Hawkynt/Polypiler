@@ -12,9 +12,12 @@ public interface IBinaryCodec {
   /// Whether the codec can identify the container from the supplied prefix. Codecs for the DOS
   /// family are selected by ID once the registry identifies their signatures.
   /// </summary>
-  /// <param name="prefix">The first bytes of the file, as many as there are up to 64.</param>
+  /// <param name="prefix">Up to 64 bytes by default, or the supplied file for a codec that requires it.</param>
   /// <returns>Whether it is.</returns>
   bool CanRead(ReadOnlySpan<byte> prefix);
+
+  /// <summary>Whether detection must check structural references across the supplied file.</summary>
+  bool RequiresFileForDetection => false;
 
   /// <summary>Reads a file.</summary>
   /// <param name="file">The whole file.</param>

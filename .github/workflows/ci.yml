@@ -697,12 +697,14 @@ jobs:
             name="LLVM-$VERSION-macOS-ARM64"
             members=("$name/bin/clang" "$name/bin/clang-${VERSION%%.*}" "$name/lib/clang"
               "$name/bin/ld.lld" "$name/bin/lld" "$name/bin/llvm-config" "$name/bin/llvm-readelf"
-              "$name/bin/llvm-readobj" "$name/bin/llvm-objdump" "$name/bin/llvm-objcopy" "$name/bin/llvm-strip")
+              "$name/bin/llvm-readobj" "$name/bin/llvm-objdump" "$name/bin/llvm-objcopy" "$name/bin/llvm-strip"
+              "$name/bin/llvm-dlltool" "$name/bin/llvm-ar")
           else
             name="clang+llvm-$VERSION-x86_64-pc-windows-msvc"
             members=("$name/bin/clang.exe" "$name/bin/lld-link.exe" "$name/lib/clang"
               "$name/bin/ld.lld.exe" "$name/bin/lld.exe" "$name/bin/llvm-config.exe" "$name/bin/llvm-readelf.exe"
-              "$name/bin/llvm-readobj.exe" "$name/bin/llvm-objdump.exe" "$name/bin/llvm-objcopy.exe" "$name/bin/llvm-strip.exe")
+              "$name/bin/llvm-readobj.exe" "$name/bin/llvm-objdump.exe" "$name/bin/llvm-objcopy.exe" "$name/bin/llvm-strip.exe"
+              "$name/bin/llvm-dlltool.exe" "$name/bin/llvm-ar.exe")
           fi
           temp=$(cd "$RUNNER_TEMP" && pwd)
           command -v zstd || brew install zstd
