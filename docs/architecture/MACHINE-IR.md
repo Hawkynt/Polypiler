@@ -226,3 +226,8 @@ checks termination and determinism.
 `IMachineStateModel`, `IAssemblerEmitter` (→ `GeneratedFile`) and `IBinaryWriter` (→ `BinaryArtifact`).
 Stack machines (MSIL, JVM, WebAssembly) are deliberately outside MachineIR: their frontends deliver the
 tree IR directly and use only `MachineOrigin`.
+
+The typed 8086 decoder reads immediate word moves, software interrupts, and near returns from any
+`IMachineCodeSource`. Each fetch wraps the instruction offset to 16 bits and the resulting physical
+address to 20 bits. It returns the original bytes and typed operands at the supplied segment and
+offset. The NASM formatter matches the pinned NDISASM fixture.
