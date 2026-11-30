@@ -107,11 +107,12 @@ public sealed class JavaScriptInferenceTests {
     Assert.That(refusal.Code, Is.EqualTo(JavaScriptFrontend.MixedKinds));
   }
 
-  /// <summary>Scenario: A switch section that falls through into statements is refused.</summary>
+  /// <summary>Scenario: A switch section that falls through into statements runs into the next (#229).</summary>
   [Test]
-  public void SwitchSectionThatFallsThroughIntoStatements_IsRefused()
-    => Assert.That(Refusal("export function f(n) {\n  let x = 0;\n  switch (n | 0) {\n    case 1:\n      x = 1;\n    case 2:\n      x = 2;\n      break;\n  }\n  return x;\n}").ToString(),
-      Is.EqualTo("snippet.mjs(4,5): error PLY1102: 'a switch section that falls through into the next' is not supported yet"));
+  public void SwitchSectionThatFallsThroughIntoStatements_RunsIntoTheNext() {
+    var module = Imported("export function f(n) {\n  let x = 0;\n  switch (n | 0) {\n    case 1:\n      x = 1;\n    case 2:\n      x = 2;\n      break;\n  }\n  return x;\n}").Module!;
+    Assert.That(new[] { 1, 2, 3 }.Select(n => IrInterpreter.Call(module, "f", [n])), Is.EqualTo(new object[] { 2, 2, 0 }));
+  }
 
   /// <summary>Test design 11: a place that values of two kinds reach is PLY1105, at the value that made it two.</summary>
   [TestCase("function f(n) { let x = 1; x = true; return 1; }", "'x' holds both number and boolean", 32)]
