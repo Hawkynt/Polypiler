@@ -2783,6 +2783,87 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
     return new PerlSlice(words, index ?? new PerlList([]) { Line = line }, false, false) { Line = line };
   }
 
+  /// <summary>The dereference-cast token — <c>$$</c>, <c>$#</c>, <c>@</c>, <c>%</c>, <c>&amp;</c>, <c>*</c> —
+  /// read whole in the term reading; its text names the alternative the grammar picks by head guard.</summary>
+  private PerlToken? ReadCastTerm() => this.Peek().Kind == PerlTokenKind.Cast ? this.TokenAt(this.Mark++) : null;
+
+  /// <summary>The nested <c>$$</c> of <c>${$x}</c> and <c>$$ro</c>: the one cast text an operand may start with.</summary>
+  private PerlToken? ReadCastScalarTerm() => this.Peek() is { Kind: PerlTokenKind.Cast, Text: "$" } ? this.TokenAt(this.Mark++) : null;
+
+  private PerlToken? RefuseCastPeek() => throw this.UnexpectedAt(this.Peek(), "a variable or block after the sigil");
+
+  /// <summary>The word <c>do</c>, never an autoquoted one. The builtin name goes with it: the <c>//</c>
+  /// exception the unary-operand guard honors belongs to builtin words, and a stale one would misrule here.</summary>
+  private PerlToken? ReadDoWord() => this.ReadKeywordAsBuiltinOperandHost("do");
+
+  /// <summary>The word <c>eval</c>, read as <see cref="ReadDoWord"/> reads <c>do</c>.</summary>
+  private PerlToken? ReadEvalWord() => this.ReadKeywordAsBuiltinOperandHost("eval");
+
+  private PerlToken? ReadKeywordAsBuiltinOperandHost(string text) {
+    if (this.Peek() is not { Kind: PerlTokenKind.Word, AutoQuoted: false } token || token.Text != text)
+      return null;
+    var result = this.TokenAt(this.Mark++);
+    var saved = this._builtinName;
+    this._builtinName = "";
+    this.Record(() => this._builtinName = saved);
+    return result;
+  }
+
+  /// <summary>The sigil of the cast about to be read, named in the term reading — <c>%</c>, <c>&amp;</c>
+  /// and <c>*</c> are operators in the other one, where only the operand's reading calls them sigils.</summary>
+  private bool cast_text(string text) {
+    this.EnterTerm();
+    var token = this.Peek();
+    var result = token is { Kind: PerlTokenKind.Cast } && token.Text == text;
+    this.LeaveTerm();
+    return result;
+  }
+
+  private bool cast_dollar() => this.cast_text("$");
+
+  private bool cast_at() => this.cast_text("@");
+
+  private bool cast_percent() => this.cast_text("%");
+
+  private bool cast_amp() => this.cast_text("&");
+
+  private bool cast_star() => this.cast_text("*");
+
+  private bool cast_last() => this.cast_text("$#");
+
+  private bool tight_index() {
+    var token = this.Peek();
+    return token.Is("[") && !token.SpaceBefore;
+  }
+
+  private bool tight_key() {
+    var token = this.Peek();
+    return token.Is("{") && !token.SpaceBefore;
+  }
+
+  private PerlDeref CastDeref(PerlToken cast, PerlExpr inner, char sigil) => new(sigil, inner) { Line = cast.Line };
+
+  private PerlExpr CastPlain(PerlToken cast, PerlExpr inner) => new PerlDeref(cast.Text[0], inner) { Line = cast.Line };
+
+  /// <summary>A nested <c>$$</c> whose operand took a subscript is no scalar reference: the operand of
+  /// a cast is read by the operand rule, and only the plain form of it is a deref the outer cast keeps.</summary>
+  private PerlExpr CastNested(PerlToken marker) => throw this.UnexpectedAt(marker, "a scalar");
+
+  /// <summary>The block of <c>@{ ... }</c>: an expression, or statements whose last value is the reference.</summary>
+  private PerlExpr DerefBlock(PerlBlock block)
+    => block.Statements is [PerlExpressionStatement { Modifier: null } only] ? only.Expression : new PerlDoBlock(block) { Line = block.Line };
+
+  private PerlExpr DoFile(PerlToken word, PerlExpr? file) => file is null
+    ? throw this.DoRefusal()
+    : new PerlCall("do", this.Singleton(file)) { Line = word.Line, Builtin = true };
+
+  /// <summary>The parenthesized file of <c>do</c>: the empty list refuses just as the bare form does.</summary>
+  private PerlExpr DoFileArgs(PerlToken word, List<PerlExpr> args) => args.Count == 0
+    ? throw this.DoRefusal()
+    : new PerlCall("do", args) { Line = word.Line, Builtin = true };
+
+  private PerlSyntaxException DoRefusal() => this.UnexpectedAt(this.Peek(), "a block or a file after do");
+
   /// <summary>
   /// Re-parses the code embedded in an interpolated string: the two readings give way to two nested
   /// lexers over the substring, and the nested reading owns its text wholly - the mark, the journals,

@@ -18,8 +18,8 @@
 #   - The binary layers mirror PerlParser.Expressions.cs one level per rule (levels 8..19 of its
 #     table), the operands of a collected tail forced (`&&(…)`) because the hand parser commits to
 #     the operand once it has taken the operator.
-# Still to land on this tree: the casts (`$$x`, `@{...}` — their operands are read by the same quote
-# half that takes the strings now), and `do` and `eval`.
+# Every shape of the hand parser is now on this tree; what remains for #1616 is the golden parity
+# harness against the hand trees and the retirement of the hand parser itself.
 # Regenerate PerlGrammarParser.g.cs with: polypiler-tooling grammar generate <this file>
 
 @class PerlGrammarParser
@@ -44,6 +44,11 @@ NUMBER - ReadNumberToken PerlToken
 VERSION - ReadVersionToken PerlToken
 READLINE - ReadReadLineToken PerlToken
 QUOTE - ReadQuoteTerm PerlToken
+CAST - ReadCastTerm PerlToken
+CAST_SCALAR - ReadCastScalarTerm PerlToken
+CAST_REFUSE ~ RefuseCastPeek PerlToken
+DO_WORD - ReadDoWord PerlToken
+EVAL_WORD - ReadEvalWord PerlToken
 MINUS_WORD - ReadMinusWord PerlToken
 STEP - ReadStep PerlToken
 ASSIGN - ReadAssignOp PerlToken
@@ -407,8 +412,10 @@ PostfixPart[PerlExpr] (memo):
 
 # The primaries of ParsePrimary. Subscripts appear as the bracket forms of the variable atoms (the
 # sigil deciding which aggregate the subscripted node reads); their chains land with the postfix
-# rule and the arrow. The dereference casts and the quote-like atoms join from Strings.cs.
+# rule and the arrow. The dereference casts stand in their own rules below; the quote-like atoms
+# ride the QUOTE kinds.
 Primary[PerlExpr]:
+    | x=CastExpr { x }
     | ob='(' b=Items? sb='[' i=Expression &&(']') { this.ParenSlice(b, i, ob.Line, sb.Line) }
   | o='(' b=Items? &&')' { this.ParenList(b, o.Line) }
   | o='[' b=Items? &&']' { new PerlAnonArray(this.ArgItemsOf(b)) { Line = o.Line } }
@@ -444,6 +451,8 @@ Primary[PerlExpr]:
   | w=term(GOTO_WORD) ?has_operand e=B16 { new PerlJump("goto", null, e) { Line = w.Line } }
   | w=term(GOTO_WORD) { new PerlJump("goto", null, null) { Line = w.Line } }
   | w=term(RETURN_WORD) v=[CommaList] { new PerlJump("return", null, v) { Line = w.Line } }
+  | x=DoExpr { x }
+  | x=EvalExpr { x }
   | w=term(CORE_REFUSED) { this.RefuseCoreWord(w) }
   | c=PrintLikeCall { c }
   | x=term(BUILTIN_REFUSED) { this.RefuseBuiltin(x) }
@@ -463,6 +472,41 @@ Primary[PerlExpr]:
   | v=term(VERSION) { new PerlString(VersionText(v.Text)) { Line = v.Line } }
   | r=term(READLINE) { new PerlReadLine(r.Text, false) { Line = r.Line } }
   | w=term(WORD) { this.WordValue(w) }
+
+# The dereference casts: the sigil token, an operand that is a block, a scalar variable or a nested
+# scalar cast, then the tail the sigil allows. The head guard names the sigil before its token is
+# read, so a nested cast recurses through its own tails without disturbing the outer shape; the tail
+# tightness mirrors the hand — any space after `$`, tight for `@`/`%`/`*`, parentheses for `&`.
+CastExpr[PerlExpr] (memo): ?cast_dollar c=term(CAST) i=CastInner lb='[' x=Expression &&(']') { new PerlElement(this.CastDeref(c, i, '@'), x, false) { Line = lb.Line } }
+  | ?cast_dollar c=term(CAST) i=CastInner lb='{' k=HashKey &&'}' { new PerlElement(this.CastDeref(c, i, '%'), k, true) { Line = lb.Line } }
+  | ?cast_dollar c=term(CAST) i=CastInner { this.CastPlain(c, i) }
+  | ?cast_at c=term(CAST) i=CastInner ?tight_index lb='[' x=Expression &&(']') { new PerlSlice(this.CastDeref(c, i, '@'), x, false, false) { Line = lb.Line } }
+  | ?cast_at c=term(CAST) i=CastInner ?tight_key lb='{' k=HashKey &&'}' { new PerlSlice(this.CastDeref(c, i, '%'), k, true, false) { Line = lb.Line } }
+  | ?cast_at c=term(CAST) i=CastInner { this.CastPlain(c, i) }
+  | ?cast_percent c=term(CAST) i=CastInner ?tight_index lb='[' x=Expression &&(']') { new PerlSlice(this.CastDeref(c, i, '@'), x, false, true) { Line = lb.Line } }
+  | ?cast_percent c=term(CAST) i=CastInner ?tight_key lb='{' k=HashKey &&'}' { new PerlSlice(this.CastDeref(c, i, '%'), k, true, true) { Line = lb.Line } }
+  | ?cast_percent c=term(CAST) i=CastInner { this.CastPlain(c, i) }
+  | ?cast_amp c=term(CAST) i=CastInner lb='(' b=ArgsBody { new PerlCallReference(this.CastDeref(c, i, '&'), b) { Line = c.Line } }
+  | ?cast_amp c=term(CAST) i=CastInner { new PerlCallReference(this.CastDeref(c, i, '&'), null) { Line = c.Line } }
+  | ?cast_star c=term(CAST) i=CastInner ?tight_key lb='{' k=HashKey &&'}' { new PerlElement(this.CastDeref(c, i, '*'), k, true) { Line = lb.Line } }
+  | ?cast_star c=term(CAST) i=CastInner { this.CastPlain(c, i) }
+  | ?cast_last c=term(CAST) i=CastInner { new PerlLastIndex(this.CastDeref(c, i, '@')) { Line = c.Line } }
+CastInner[PerlExpr] (memo): b=Block { this.DerefBlock(b) }
+  | v=term(VAR_SCALAR) { this.VarLeaf('$', v) }
+  | c=term(CAST_SCALAR) i=CastInner lb='[' x=Expression &&(']') { this.CastNested(c) }
+  | c=term(CAST_SCALAR) i=CastInner lb='{' k=HashKey &&'}' { this.CastNested(c) }
+  | c=term(CAST_SCALAR) i=CastInner { new PerlDeref('$', i) { Line = c.Line } }
+  | r=CAST_REFUSE { null }
+
+# `do` and `eval`: a block, a parenthesized argument list, or one operand read at unary precedence.
+# `do` refuses when nothing follows; `eval` calls with no arguments at all. The reader clears the
+# builtin name, for the `//` exception of the unary operands belongs to those words alone.
+DoExpr[PerlExpr] (memo): w=term(DO_WORD) b=Block { new PerlDoBlock(b) { Line = w.Line } }
+  | w=term(DO_WORD) o='(' b=ArgsBody { this.DoFileArgs(w, b) }
+  | w=term(DO_WORD) a=[UnaryBuiltinOperand] { this.DoFile(w, a) }
+EvalExpr[PerlExpr] (memo): w=term(EVAL_WORD) b=Block { new PerlEvalBlock(b) { Line = w.Line } }
+  | w=term(EVAL_WORD) o='(' b=ArgsBody { new PerlCall("eval", b) { Line = w.Line, Builtin = true } }
+  | w=term(EVAL_WORD) a=[UnaryBuiltinOperand] { new PerlCall("eval", this.Singleton(a)) { Line = w.Line, Builtin = true } }
 
 # The variable list of a declaration. The list may wear parentheses and pile its separators (the hand
 # loop swallows a leading comma and accepts `,` and `=>` alike); `undef` holds the place of a variable.

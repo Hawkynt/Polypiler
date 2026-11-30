@@ -674,10 +674,12 @@ internal sealed class PerlGrammarParserTests {
     Assert.That(error.Message, Does.Contain("whose parse depends on"));
   }
 
-  /// <summary>Error path: <c>do</c>, <c>eval</c> and <c>sub</c> have their own rules coming; the list word leaves them alone.</summary>
+  /// <summary>Error path: <c>sub</c> has its own rule; the list word leaves it alone.</summary>
   [Test]
-  public void ThePendingKeywords_AreNotListBuiltins()
-    => Assert.Throws<SyntaxErrorException>(() => new PerlGrammarParser("do { 1 };").ParseFile());
+  public void ThePendingKeyword_Sub_IsNoListBuiltin() {
+    var error = Assert.Throws<PerlSyntaxException>(() => new PerlGrammarParser("sub;").ParseFile())!;
+    Assert.That(error.Message, Does.Contain("expected a sub body"));
+  }
 
   /// <summary>Scenario: the rooted spelling, the word wearing its trailing colon pair, and the list an indirect object takes.</summary>
   [Test]
@@ -1354,7 +1356,7 @@ internal sealed class PerlGrammarParserTests {
     var join = (PerlCall)interpolated.Parts[1];
     Assert.Multiple(() => {
       Assert.That(join.Name, Is.EqualTo("join"));
-      Assert.That(join.Arguments[1], Is.InstanceOf<PerlVariable>());
+      Assert.That(join.Arguments![1], Is.InstanceOf<PerlVariable>());
     });
   }
 
@@ -1396,7 +1398,7 @@ internal sealed class PerlGrammarParserTests {
       Assert.That(match.Flags, Is.EqualTo("i"));
       Assert.That(((PerlString)match.Pattern).Value, Is.EqualTo("foo"));
       Assert.That(compiled.Kind, Is.EqualTo("qr"));
-      Assert.That(document.Statements[2] switch { PerlExpressionStatement { Expression: PerlPattern } => true }, Is.True);
+      Assert.That(document.Statements[2] switch { PerlExpressionStatement { Expression: PerlPattern } => true, _ => false }, Is.True);
     });
   }
 
@@ -1446,7 +1448,7 @@ internal sealed class PerlGrammarParserTests {
     var document = new PerlGrammarParser("my %h;\nmy @a;\nmy $r;\nmy $e = \"$h{k}\";\nmy $s = \"@a[0]\";\nmy $d = \"$$r\";").ParseFile();
     var element = (PerlElement)((PerlInterpolation)((PerlAssign)((PerlExpressionStatement)document.Statements[3]).Expression).Value).Parts[0];
     var sliceInterpolated = (PerlInterpolation)((PerlAssign)((PerlExpressionStatement)document.Statements[4]).Expression).Value;
-    var slice = (PerlSlice)((PerlCall)sliceInterpolated.Parts[0]).Arguments[1];
+    var slice = (PerlSlice)((PerlCall)sliceInterpolated.Parts[0]).Arguments![1];
     var deref = (PerlDeref)((PerlInterpolation)((PerlAssign)((PerlExpressionStatement)document.Statements[5]).Expression).Value).Parts[0];
     Assert.Multiple(() => {
       Assert.That(((PerlString)element.Index).Bareword, Is.True);
@@ -1482,6 +1484,209 @@ internal sealed class PerlGrammarParserTests {
       Assert.That(Assert.Throws<SyntaxErrorException>(() => new PerlGrammarParser("my $s = \"str\"[0];").ParseFile())!.Error.Message,
         Does.Contain("expected an operator or ';'"));
     });
+  }
+
+  /// <summary>Scenario: the plain cast — the sigil over the scalar it dereferences, at its own line.</summary>
+  [Test]
+  public void ASimpleCast_DereferencesItsScalar() {
+    var document = new PerlGrammarParser("$$r;").ParseFile();
+    Assert.That(document.Statements, Is.EqualTo(new PerlStatement[] {
+      new PerlExpressionStatement(new PerlDeref('$', new PerlVariable('$', "r", null) { Line = 1 }) { Line = 1 }) { Line = 1 },
+    }));
+  }
+
+  /// <summary>Scenario: the block operand of a cast collapses to its lone expression, as <c>ParseDerefBlock</c> collapses it.</summary>
+  [Test]
+  public void ABlockCast_TakesItsBlockAsOperand() {
+    var document = new PerlGrammarParser("@{$x};").ParseFile();
+    Assert.That(document.Statements, Is.EqualTo(new PerlStatement[] {
+      new PerlExpressionStatement(new PerlDeref('@', new PerlVariable('$', "x", null) { Line = 1 }) { Line = 1 }) { Line = 1 },
+    }));
+  }
+
+  /// <summary>Scenario: a multi-statement block operand stays a block — the reference is its last value.</summary>
+  [Test]
+  public void ABlockCast_KeepsItsMultipleStatements() {
+    var document = new PerlGrammarParser("@{ 1; $x };").ParseFile();
+    var deref = (PerlDeref)((PerlExpressionStatement)document.Statements[0]).Expression;
+    Assert.That(deref.Reference, Is.InstanceOf<PerlDoBlock>());
+  }
+
+  /// <summary>Scenario: a scalar cast subscripted with brackets reads as an element of the dereferenced array.</summary>
+  [Test]
+  public void ASubscriptedCast_TakesItsElement() {
+    var document = new PerlGrammarParser("$$r[0];").ParseFile();
+    Assert.That(document.Statements, Is.EqualTo(new PerlStatement[] {
+      new PerlExpressionStatement(new PerlElement(
+        new PerlDeref('@', new PerlVariable('$', "r", null) { Line = 1 }) { Line = 1 },
+        new PerlNumber(PerlNumeric.Of(0L)) { Line = 1 }, false) { Line = 1 }) { Line = 1 },
+    }));
+  }
+
+  /// <summary>Scenario: the hash slice of a percent cast — tight brace, key-value slice of the dereferenced hash.</summary>
+  [Test]
+  public void AHashCast_SlicesItsKeys() {
+    var document = new PerlGrammarParser("%$h{k};").ParseFile();
+    Assert.That(document.Statements, Is.EqualTo(new PerlStatement[] {
+      new PerlExpressionStatement(new PerlSlice(
+        new PerlDeref('%', new PerlVariable('$', "h", null) { Line = 1 }) { Line = 1 },
+        new PerlString("k") { Line = 1, Bareword = true }, true, true) { Line = 1 }) { Line = 1 },
+    }));
+  }
+
+  /// <summary>Error path: a loose brace after a percent cast is no slice — what follows owns no place in the expression.</summary>
+  [Test]
+  public void AHashCast_RefusesItsLooseBrace() {
+    var error = Assert.Throws<SyntaxErrorException>(() => new PerlGrammarParser("%$h {k};").ParseFile())!;
+    Assert.That(error.Message, Does.Contain("expected an operator or ';'"));
+  }
+
+  /// <summary>Scenario: the ampersand cast calls through its operand, with its argument list or without one.</summary>
+  [Test]
+  public void AnAmpersandCast_CallsThroughItsOperand() {
+    var document = new PerlGrammarParser("&$r(1);\n&$r;").ParseFile();
+    var calls = document.Statements.Cast<PerlExpressionStatement>().Select(static s => (PerlCallReference)s.Expression).ToArray();
+    Assert.Multiple(() => {
+      Assert.That(calls[0].Code, Is.EqualTo(new PerlDeref('&', new PerlVariable('$', "r", null) { Line = 1 }) { Line = 1 }));
+      Assert.That(calls[0].Arguments, Is.EqualTo(new PerlExpr[] { new PerlNumber(PerlNumeric.Of(1L)) { Line = 1 } }));
+      Assert.That(calls[1].Code, Is.EqualTo(new PerlDeref('&', new PerlVariable('$', "r", null) { Line = 2 }) { Line = 2 }));
+      Assert.That(calls[1].Arguments, Is.Null);
+    });
+  }
+
+  /// <summary>Scenario: the last index of a dereferenced array, its operand a block.</summary>
+  [Test]
+  public void ALastIndexCast_CountsItsArray() {
+    var document = new PerlGrammarParser("$#{$r};").ParseFile();
+    Assert.That(document.Statements, Is.EqualTo(new PerlStatement[] {
+      new PerlExpressionStatement(new PerlLastIndex(
+        new PerlDeref('@', new PerlVariable('$', "r", null) { Line = 1 }) { Line = 1 }) { Line = 1 }) { Line = 1 },
+    }));
+  }
+
+  /// <summary>Scenario: the glob cast takes its tight hash slot, the hand's <c>*${...}{IO}</c>.</summary>
+  [Test]
+  public void AGlobCast_TakesItsSlot() {
+    var document = new PerlGrammarParser("*{$f}{IO};").ParseFile();
+    Assert.That(document.Statements, Is.EqualTo(new PerlStatement[] {
+      new PerlExpressionStatement(new PerlElement(
+        new PerlDeref('*', new PerlVariable('$', "f", null) { Line = 1 }) { Line = 1 },
+        new PerlString("IO") { Line = 1, Bareword = true }, true) { Line = 1 }) { Line = 1 },
+    }));
+  }
+
+  /// <summary>Scenario: the nested scalar cast — the plain inner form keeps its deref, and the outer sigil keeps that.</summary>
+  [Test]
+  public void ANestedCast_DereferencesTwice() {
+    var document = new PerlGrammarParser("@$$r;\n$$$r;").ParseFile();
+    Assert.That(document.Statements, Is.EqualTo(new PerlStatement[] {
+      new PerlExpressionStatement(new PerlDeref('@',
+        new PerlDeref('$', new PerlVariable('$', "r", null) { Line = 1 }) { Line = 1 }) { Line = 1 }) { Line = 1 },
+      new PerlExpressionStatement(new PerlDeref('$',
+        new PerlDeref('$', new PerlVariable('$', "r", null) { Line = 2 }) { Line = 2 }) { Line = 2 }) { Line = 2 },
+    }));
+  }
+
+  /// <summary>Error paths: the nested scalar cast whose operand took a subscript is no scalar — both spellings refuse.</summary>
+  [Test]
+  public void ANestedCast_RefusesItsNonScalar() {
+    foreach (var source in new[] { "@$$r[1];", "@$$r{a};" }) {
+      var error = Assert.Throws<PerlSyntaxException>(() => new PerlGrammarParser(source).ParseFile())!;
+      Assert.That(error.Message, Does.Contain("expected a scalar"));
+    }
+  }
+
+  /// <summary>Error paths: an operand that is neither block, scalar nor nested cast refuses by name.</summary>
+  [Test]
+  public void ACast_RefusesItsOperand() {
+    foreach (var source in new[] { "@$#x;", "%$#x;", "&$#x;" }) {
+      var error = Assert.Throws<PerlSyntaxException>(() => new PerlGrammarParser(source).ParseFile())!;
+      Assert.That(error.Message, Does.Contain("a variable or block after the sigil"));
+    }
+  }
+
+  /// <summary>Scenario: <c>do</c> with a block, and its value the block's last statement.</summary>
+  [Test]
+  public void ADoBlock_Parses() {
+    var statement = (PerlExpressionStatement)new PerlGrammarParser("do { 1 };").ParseFile().Statements[0];
+    var block = ((PerlDoBlock)statement.Expression).Body;
+    Assert.Multiple(() => {
+      Assert.That(block.Line, Is.EqualTo(1));
+      Assert.That(block.Statements, Is.EqualTo(new PerlStatement[] {
+        new PerlExpressionStatement(new PerlNumber(PerlNumeric.Of(1L)) { Line = 1 }) { Line = 1 },
+      }));
+    });
+  }
+
+  /// <summary>Scenario: <c>do</c> with a file names the builtin call the hand builds, parenthesized or not.</summary>
+  [Test]
+  public void ADoFile_CallsWithItsName() {
+    var document = new PerlGrammarParser("do \"file.pl\";\ndo(\"file.pl\");").ParseFile();
+    var calls = document.Statements.Cast<PerlExpressionStatement>().Select(static s => (PerlCall)s.Expression).ToArray();
+    Assert.Multiple(() => {
+      Assert.That(calls[0].Name, Is.EqualTo("do"));
+      Assert.That(calls[0].Builtin, Is.True);
+      Assert.That(calls[0].Parenthesized, Is.False);
+      Assert.That(calls[0].Arguments, Is.EqualTo(new PerlExpr[] { new PerlString("file.pl") { Line = 1 } }));
+      Assert.That(calls[1].Name, Is.EqualTo("do"));
+      Assert.That(calls[1].Builtin, Is.True);
+      Assert.That(calls[1].Parenthesized, Is.False);
+      Assert.That(calls[1].Arguments, Is.EqualTo(new PerlExpr[] { new PerlString("file.pl") { Line = 2 } }));
+    });
+  }
+
+  /// <summary>Error paths: <c>do</c> alone and <c>do()</c> refuse — neither a block nor a file follows them.</summary>
+  [Test]
+  public void ADoAlone_Refuses() {
+    foreach (var source in new[] { "do;", "do();" }) {
+      var error = Assert.Throws<PerlSyntaxException>(() => new PerlGrammarParser(source).ParseFile())!;
+      Assert.That(error.Message, Does.Contain("a block or a file after do"));
+    }
+  }
+
+  /// <summary>Scenario: <c>eval</c> takes its block whole.</summary>
+  [Test]
+  public void AnEvalBlock_Parses() {
+    var statement = (PerlExpressionStatement)new PerlGrammarParser("eval { 1 };").ParseFile().Statements[0];
+    var block = ((PerlEvalBlock)statement.Expression).Body;
+    Assert.Multiple(() => {
+      Assert.That(block.Line, Is.EqualTo(1));
+      Assert.That(block.Statements, Is.EqualTo(new PerlStatement[] {
+        new PerlExpressionStatement(new PerlNumber(PerlNumeric.Of(1L)) { Line = 1 }) { Line = 1 },
+      }));
+    });
+  }
+
+  /// <summary>Scenario: <c>eval</c> with an expression, with a parenthesized list, and with nothing at all.</summary>
+  [Test]
+  public void AnEvalExpression_CallsWithItsOperand() {
+    var document = new PerlGrammarParser("eval $code;\neval(\"code\", 2);\neval;").ParseFile();
+    var calls = document.Statements.Cast<PerlExpressionStatement>().Select(static s => (PerlCall)s.Expression).ToArray();
+    Assert.Multiple(() => {
+      Assert.That(calls[0].Arguments, Is.EqualTo(new PerlExpr[] { new PerlVariable('$', "code", null) { Line = 1 } }));
+      Assert.That(calls[0].Builtin, Is.True);
+      Assert.That(calls[1].Arguments, Is.EqualTo(new PerlExpr[] {
+        new PerlString("code") { Line = 2 },
+        new PerlNumber(PerlNumeric.Of(2L)) { Line = 2 },
+      }));
+      Assert.That(calls[2].Arguments, Has.Count.EqualTo(0));
+      Assert.That(calls[2].Builtin, Is.True);
+    });
+  }
+
+  /// <summary>Scenario: a word only spelled like <c>eval</c> stays its bareword, never an eval call.</summary>
+  [Test]
+  public void AnEvalLikeWord_StaysItsOwn()
+    => Assert.That(new PerlGrammarParser("evalbytes;").ParseFile().Statements, Is.EqualTo(new PerlStatement[] {
+      new PerlExpressionStatement(new PerlString("evalbytes") { Line = 1, Bareword = true }) { Line = 1 },
+    }));
+
+  /// <summary>Scenario: an autoquoted <c>do</c> behind a fat comma is the bareword string, not the keyword.</summary>
+  [Test]
+  public void AnAutoquotedDo_StaysItsBareword() {
+    var document = new PerlGrammarParser("$h = { do => 1 };").ParseFile();
+    var hash = (PerlAnonHash)((PerlAssign)((PerlExpressionStatement)document.Statements[0]).Expression).Value;
+    Assert.That(hash.Items[0], Is.EqualTo(new PerlString("do") { Line = 1, Bareword = true }));
   }
 
 }
