@@ -18,8 +18,8 @@
 #   - The binary layers mirror PerlParser.Expressions.cs one level per rule (levels 8..19 of its
 #     table), the operands of a collected tail forced (`&&(…)`) because the hand parser commits to
 #     the operand once it has taken the operator.
-# Still to land on this tree: the quote-like atoms and casts (the Strings.cs conversion split to serve
-# both halves), and `do` and `eval`.
+# Still to land on this tree: the casts (`$$x`, `@{...}` — their operands are read by the same quote
+# half that takes the strings now), and `do` and `eval`.
 # Regenerate PerlGrammarParser.g.cs with: polypiler-tooling grammar generate <this file>
 
 @class PerlGrammarParser
@@ -43,6 +43,7 @@ VAR_GLOB - ReadVarGlob PerlToken
 NUMBER - ReadNumberToken PerlToken
 VERSION - ReadVersionToken PerlToken
 READLINE - ReadReadLineToken PerlToken
+QUOTE - ReadQuoteTerm PerlToken
 MINUS_WORD - ReadMinusWord PerlToken
 STEP - ReadStep PerlToken
 ASSIGN - ReadAssignOp PerlToken
@@ -456,6 +457,8 @@ Primary[PerlExpr]:
   | c=BarewordCall { c }
   | c=IndirectClassCall { c }
   | c=IndirectVarCall { c }
+  | q=term(QUOTE) ?quoted_words sb='[' i=[Expression] &&(']') { this.WordsSlice(q, i, sb.Line) }
+  | q=term(QUOTE) { this.QuotedExpr(q) }
   | n=term(NUMBER) { new PerlNumber(n.Number) { Line = n.Line } }
   | v=term(VERSION) { new PerlString(VersionText(v.Text)) { Line = v.Line } }
   | r=term(READLINE) { new PerlReadLine(r.Text, false) { Line = r.Line } }

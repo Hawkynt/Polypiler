@@ -34,6 +34,7 @@ internal sealed class PerlLexer {
   private bool _peekedTerm;
   private int _peekedAt = -1;
   private readonly Dictionary<int, int> _heredocSkips = [];
+  private readonly Dictionary<int, (int LineEnd, int AfterTerminator)> _heredocSpans = [];
   private readonly Dictionary<int, PerlToken> _heredocs = [];
 
   public PerlLexer(PerlText text, int start, int end, IPerlLexerHost host, bool nested) {
@@ -790,9 +791,28 @@ internal sealed class PerlLexer {
       builder.Append(line).Append('\n');
     }
     this._heredocSkips[lineEnd] = i;
+    this._heredocSpans[marker.Start] = (lineEnd, i);
     var body = new PerlQuote(new PerlText(builder.ToString(), this._text.LineAt(bodyStart)), '\0', '\0');
     return this._heredocs[marker.Start] = marker with { Body = body };
   }
+
+  /// <summary>
+  /// The span a heredoc's body occupies after a marker: the newline at the marker line's end and the
+  /// position after the terminator's line. The reading that scanned the body knows it; the other one of
+  /// the grammar's two readings adopts it, so neither ever reads a token from a body the other consumed.
+  /// </summary>
+  public bool TryHeredocSpan(int markerStart, out int lineEnd, out int afterTerminator) {
+    if (this._heredocSpans.TryGetValue(markerStart, out var span)) {
+      (lineEnd, afterTerminator) = span;
+      return true;
+    }
+
+    (lineEnd, afterTerminator) = (0, 0);
+    return false;
+  }
+
+  /// <summary>Registers a span another reading of the same text swallowed, so this lexer's whitespace skip jumps it too.</summary>
+  public void AdoptHeredocSpan(int lineEnd, int afterTerminator) => this._heredocSkips[lineEnd] = afterTerminator;
 
   // ---- characters ----
 

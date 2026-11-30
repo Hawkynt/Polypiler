@@ -870,8 +870,6 @@ internal sealed class PerlGrammarParserTests {
         Does.Contain("expected a module name or version"));
       Assert.That(Assert.Throws<SyntaxErrorException>(() => new PerlGrammarParser("use 5.10 trailing;").ParseFile())!.Error.Message,
         Does.Contain("expected an operator or ';'"));
-      Assert.That(Assert.Throws<SyntaxErrorException>(() => new PerlGrammarParser("use Foo 1.2, qw(x);").ParseFile())!.Error.Message,
-        Does.Contain("expected an operator or ';'"));
     });
   }
 
@@ -1282,6 +1280,207 @@ internal sealed class PerlGrammarParserTests {
       Assert.That(((PerlSubDeclaration)document.Statements[1]).Name, Is.EqualTo("P::q"));
       Assert.That(document.Subs, Has.Count.EqualTo(2));
       Assert.That(anon.Sub.Signature, Has.Count.EqualTo(1));
+    });
+  }
+
+  /// <summary>Scenario: the single-quoted string keeps what it reads; only the backslash and the delimiter lose theirs.</summary>
+  [Test]
+  public void ASingleQuotedString_StandsAsItReads() {
+    var document = new PerlGrammarParser("my $s = 'abc';\nmy $t = 'a\\nb';\nmy $u = q(x y);\nmy $v = 'don\\'t';").ParseFile();
+    PerlExpr Value(int index) => ((PerlAssign)((PerlExpressionStatement)document.Statements[index]).Expression).Value;
+    Assert.Multiple(() => {
+      Assert.That(((PerlString)Value(0)).Value, Is.EqualTo("abc"));
+      Assert.That(((PerlString)Value(1)).Value, Is.EqualTo("a\\nb"));
+      Assert.That(((PerlString)Value(2)).Value, Is.EqualTo("x y"));
+      Assert.That(((PerlString)Value(3)).Value, Is.EqualTo("don't"));
+    });
+  }
+
+  /// <summary>Scenario: the double-quoted string processes its escapes, numeric and control alike.</summary>
+  [Test]
+  public void ADoubleQuotedString_ProcessesItsEscapes() {
+    var document = new PerlGrammarParser("""
+      my $s = "a\nb";
+      my $t = "\x41\o{101}\N{U+41}";
+      my $u = "\101\cA";
+      my $v = "\q";
+      """).ParseFile();
+    PerlExpr Value(int index) => ((PerlAssign)((PerlExpressionStatement)document.Statements[index]).Expression).Value;
+    Assert.Multiple(() => {
+      Assert.That(((PerlString)Value(0)).Value, Is.EqualTo("a\nb"));
+      Assert.That(((PerlString)Value(1)).Value, Is.EqualTo("AAA"));
+      Assert.That(((PerlString)Value(2)).Value, Is.EqualTo("A\u0001"));
+      Assert.That(((PerlString)Value(3)).Value, Is.EqualTo("q"));
+    });
+  }
+
+  /// <summary>Scenario: the double-quoted string interpolates its variables, resolving the lexicals declared before it.</summary>
+  [Test]
+  public void ADoubleQuotedString_InterpolatesItsVariables() {
+    var document = new PerlGrammarParser("my $n = 1;\nmy $s = \"x$n\";\nmy $d = \"$1$|\";").ParseFile();
+    var interpolated = (PerlInterpolation)((PerlAssign)((PerlExpressionStatement)document.Statements[1]).Expression).Value;
+    var specials = (PerlInterpolation)((PerlAssign)((PerlExpressionStatement)document.Statements[2]).Expression).Value;
+    var named = (PerlVariable)interpolated.Parts[1];
+    Assert.Multiple(() => {
+      Assert.That(interpolated.Parts, Has.Count.EqualTo(2));
+      Assert.That(((PerlString)interpolated.Parts[0]).Value, Is.EqualTo("x"));
+      Assert.That(named.Name, Is.EqualTo("n"));
+      Assert.That(named.Lexical, Is.Not.Null);
+      Assert.That(((PerlVariable)specials.Parts[0]).Name, Is.EqualTo("1"));
+      Assert.That(((PerlVariable)specials.Parts[1]).Name, Is.EqualTo("|"));
+    });
+  }
+
+  /// <summary>Scenario: the case escapes group their runs; the upper one becomes a call, the upper-first one the letter itself.</summary>
+  [Test]
+  public void TheCaseEscapes_GroupTheirRuns() {
+    var grouped = (PerlInterpolation)((PerlAssign)((PerlExpressionStatement)
+      new PerlGrammarParser("my $s = \"a\\Ub\\Ec\";").ParseFile().Statements[0]).Expression).Value;
+    var upperFirst = (PerlString)((PerlAssign)((PerlExpressionStatement)
+      new PerlGrammarParser("my $s = \"\\uab\";").ParseFile().Statements[0]).Expression).Value;
+    Assert.Multiple(() => {
+      Assert.That(grouped.Parts, Has.Count.EqualTo(3));
+      Assert.That(((PerlCall)grouped.Parts[1]).Name, Is.EqualTo("uc"));
+      Assert.That(((PerlString)grouped.Parts[2]).Value, Is.EqualTo("c"));
+      Assert.That(upperFirst.Value, Is.EqualTo("Ab"));
+    });
+  }
+
+  /// <summary>Scenario: an interpolated array rides the join of the list separator.</summary>
+  [Test]
+  public void AnArrayInterpolation_JoinsIt() {
+    var interpolated = (PerlInterpolation)((PerlAssign)((PerlExpressionStatement)
+      new PerlGrammarParser("my @a;\nmy $s = \"v@a\";").ParseFile().Statements[1]).Expression).Value;
+    var join = (PerlCall)interpolated.Parts[1];
+    Assert.Multiple(() => {
+      Assert.That(join.Name, Is.EqualTo("join"));
+      Assert.That(join.Arguments[1], Is.InstanceOf<PerlVariable>());
+    });
+  }
+
+  /// <summary>Scenario: the word list quotes its words, and a subscript slices it — perl's one list literal.</summary>
+  [Test]
+  public void AQuotedWords_ListsItsWords() {
+    var document = new PerlGrammarParser("my @w = qw(a b c);\nmy $s = qw(a b)[1];\nmy @e = qw()[];").ParseFile();
+    var slice = (PerlSlice)((PerlAssign)((PerlExpressionStatement)document.Statements[1]).Expression).Value;
+    var empty = (PerlSlice)((PerlAssign)((PerlExpressionStatement)document.Statements[2]).Expression).Value;
+    Assert.Multiple(() => {
+      Assert.That(((PerlWords)((PerlAssign)((PerlExpressionStatement)document.Statements[0]).Expression).Value).Words,
+        Is.EqualTo(new[] { "a", "b", "c" }));
+      Assert.That(slice.Aggregate, Is.InstanceOf<PerlWords>());
+      Assert.That(slice.Indexes, Is.InstanceOf<PerlNumber>());
+      Assert.That(((PerlList)empty.Indexes).Items, Is.Empty);
+    });
+  }
+
+  /// <summary>Scenario: the backquote and qx command, single-quoted delimiters keeping their text plain.</summary>
+  [Test]
+  public void AQuotedCommand_BackquotesIt() {
+    var document = new PerlGrammarParser("my $o = `ls`;\nmy $p = qx'ls';").ParseFile();
+    var interpolated = (PerlCommand)((PerlAssign)((PerlExpressionStatement)document.Statements[0]).Expression).Value;
+    var plain = (PerlCommand)((PerlAssign)((PerlExpressionStatement)document.Statements[1]).Expression).Value;
+    Assert.Multiple(() => {
+      Assert.That(interpolated.Command, Is.InstanceOf<PerlString>());
+      Assert.That(plain.Command, Is.InstanceOf<PerlString>());
+    });
+  }
+
+  /// <summary>Scenario: the quote-like patterns keep their keyword and flags; the bare forms ride a statement.</summary>
+  [Test]
+  public void APatternQuoted_MatchesIt() {
+    var document = new PerlGrammarParser("my $m = m/foo/i;\nmy $r = qr/a/;\nm/bar/;").ParseFile();
+    var match = (PerlPattern)((PerlAssign)((PerlExpressionStatement)document.Statements[0]).Expression).Value;
+    var compiled = (PerlPattern)((PerlAssign)((PerlExpressionStatement)document.Statements[1]).Expression).Value;
+    Assert.Multiple(() => {
+      Assert.That(match.Kind, Is.EqualTo("m"));
+      Assert.That(match.Flags, Is.EqualTo("i"));
+      Assert.That(((PerlString)match.Pattern).Value, Is.EqualTo("foo"));
+      Assert.That(compiled.Kind, Is.EqualTo("qr"));
+      Assert.That(document.Statements[2] switch { PerlExpressionStatement { Expression: PerlPattern } => true }, Is.True);
+    });
+  }
+
+  /// <summary>Scenario: the substitution carries its replacement, and the e flag re-parses it as code.</summary>
+  [Test]
+  public void ASubstitution_ReplacesItsMatch() {
+    var plain = (PerlPattern)((PerlAssign)((PerlExpressionStatement)
+      new PerlGrammarParser("my $b = s/a/b/;").ParseFile().Statements[0]).Expression).Value;
+    var evaluated = (PerlPattern)((PerlAssign)((PerlExpressionStatement)
+      new PerlGrammarParser("my $c = s/a/b/e;").ParseFile().Statements[0]).Expression).Value;
+    Assert.Multiple(() => {
+      Assert.That(plain.Kind, Is.EqualTo("s"));
+      Assert.That(((PerlString)plain.Replacement!).Value, Is.EqualTo("b"));
+      Assert.That(evaluated.Replacement, Is.InstanceOf<PerlDoBlock>());
+      Assert.That(((PerlDoBlock)evaluated.Replacement!).Body.Statements, Has.Count.EqualTo(1));
+    });
+  }
+
+  /// <summary>Scenario: the transliteration is all plain text on both sides.</summary>
+  [Test]
+  public void ATransliteration_TranslatesItsRanges() {
+    var transliteration = (PerlPattern)((PerlAssign)((PerlExpressionStatement)
+      new PerlGrammarParser("my $t = tr/a-z/A-Z/;").ParseFile().Statements[0]).Expression).Value;
+    Assert.Multiple(() => {
+      Assert.That(transliteration.Kind, Is.EqualTo("tr"));
+      Assert.That(((PerlString)transliteration.Pattern).Value, Is.EqualTo("a-z"));
+      Assert.That(((PerlString)transliteration.Replacement!).Value, Is.EqualTo("A-Z"));
+    });
+  }
+
+  /// <summary>Scenario: the heredoc runs to its terminator and interpolates unless the terminator was quoted.</summary>
+  [Test]
+  public void AHereDocument_RunsToItsTerminator() {
+    var document = new PerlGrammarParser("my $n = 2;\nmy $s = <<EOT;\nhello $n\nEOT\nmy $x = <<'RAW';\nno $interp\nRAW\n").ParseFile();
+    var interpolated = (PerlInterpolation)((PerlAssign)((PerlExpressionStatement)document.Statements[1]).Expression).Value;
+    var raw = (PerlString)((PerlAssign)((PerlExpressionStatement)document.Statements[2]).Expression).Value;
+    Assert.Multiple(() => {
+      Assert.That(((PerlString)interpolated.Parts[0]).Value, Is.EqualTo("hello "));
+      Assert.That(((PerlVariable)interpolated.Parts[1]).Lexical, Is.Not.Null);
+      Assert.That(raw.Value, Is.EqualTo("no $interp\n"));
+    });
+  }
+
+  /// <summary>Scenario: the subscripted and dereferenced interpolations build elements, slices and dereferences.</summary>
+  [Test]
+  public void AnInterpolatedSubscript_TakesItsBrackets() {
+    var document = new PerlGrammarParser("my %h;\nmy @a;\nmy $r;\nmy $e = \"$h{k}\";\nmy $s = \"@a[0]\";\nmy $d = \"$$r\";").ParseFile();
+    var element = (PerlElement)((PerlInterpolation)((PerlAssign)((PerlExpressionStatement)document.Statements[3]).Expression).Value).Parts[0];
+    var sliceInterpolated = (PerlInterpolation)((PerlAssign)((PerlExpressionStatement)document.Statements[4]).Expression).Value;
+    var slice = (PerlSlice)((PerlCall)sliceInterpolated.Parts[0]).Arguments[1];
+    var deref = (PerlDeref)((PerlInterpolation)((PerlAssign)((PerlExpressionStatement)document.Statements[5]).Expression).Value).Parts[0];
+    Assert.Multiple(() => {
+      Assert.That(((PerlString)element.Index).Bareword, Is.True);
+      Assert.That(slice.Indexes, Is.InstanceOf<PerlNumber>());
+      Assert.That(deref.Reference, Is.InstanceOf<PerlVariable>());
+    });
+  }
+
+  /// <summary>Scenario: the quoted word rides a use import list, no longer blocked behind the strings.</summary>
+  [Test]
+  public void AQuotedImport_RidesTheUse() {
+    var use = (PerlUse)new PerlGrammarParser("use List::Util 'reduce';").ParseFile().Statements[0];
+    Assert.Multiple(() => {
+      Assert.That(use.Module, Is.EqualTo("List::Util"));
+      Assert.That(((PerlString)use.Imports!).Value, Is.EqualTo("reduce"));
+    });
+  }
+
+  /// <summary>Error paths: what perl refuses about its strings, refused at the same point with the same words.</summary>
+  [Test]
+  public void TheStrings_Refuse() {
+    Assert.Multiple(() => {
+      Assert.That(Assert.Throws<PerlSyntaxException>(() => new PerlGrammarParser("my $s = \"abc;").ParseFile())!.Message,
+        Does.Contain("terminator"));
+      Assert.That(Assert.Throws<PerlSyntaxException>(() => new PerlGrammarParser("my $s = \"abc$\";").ParseFile())!.Message,
+        Does.Contain("Final $"));
+      Assert.That(Assert.Throws<PerlUnsupportedException>(() => new PerlGrammarParser("""my $s = "\N{ALBATROSS}";""").ParseFile())!.Message,
+        Does.Contain("named character"));
+      Assert.That(Assert.Throws<PerlUnsupportedException>(() => new PerlGrammarParser("my $s = s/a/b/ee;").ParseFile())!.Message,
+        Does.Contain("s///ee"));
+      Assert.That(Assert.Throws<PerlSyntaxException>(() => new PerlGrammarParser("""my $s = "${";""").ParseFile())!.Message,
+        Does.Contain("Missing right curly"));
+      Assert.That(Assert.Throws<SyntaxErrorException>(() => new PerlGrammarParser("my $s = \"str\"[0];").ParseFile())!.Error.Message,
+        Does.Contain("expected an operator or ';'"));
     });
   }
 

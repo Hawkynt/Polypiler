@@ -22,7 +22,7 @@ namespace Polypiler.Core.Frontends.Perl.Syntax;
 /// the frontend switches; <see cref="PerlParser"/> stays in production until the trees and the oracle
 /// agree.
 /// </summary>
-internal sealed partial class PerlGrammarParser {
+internal sealed partial class PerlGrammarParser : IQuoteHost {
 
   /// <summary>The mode of the operator reading, the default: the lexer's <c>term: false</c>.</summary>
   private const int OperatorMode = 0;
@@ -58,8 +58,10 @@ internal sealed partial class PerlGrammarParser {
   }
 
 
-  private readonly PerlLexer _termLexer;
-  private readonly PerlLexer _operatorLexer;
+  /// <summary>The lexer host the two readings share; the embedded re-parse opens nested lexers under it too.</summary>
+  private readonly GrammarHost _host;
+  private PerlLexer _termLexer;
+  private PerlLexer _operatorLexer;
   private readonly List<PerlToken> _termJournal = [];
   private readonly List<PerlToken> _operatorJournal = [];
   private int _rawAfter;
@@ -288,6 +290,7 @@ internal sealed partial class PerlGrammarParser {
   }
 
   private PerlGrammarParser(GrammarHost host, string source) : base(new NeverSource()) {
+    this._host = host;
     host.Utf8Of = () => this._scope.Utf8;
     host.ApostropheOf = () => this.Feature("apostrophe_as_package_separator");
     this._termLexer = new PerlLexer(new PerlText(source, 1), 0, source.Length, host, nested: false);
@@ -312,10 +315,20 @@ internal sealed partial class PerlGrammarParser {
     var journal = this.Mode == TermMode ? this._termJournal : this._operatorJournal;
     var lexer = this.Mode == TermMode ? this._termLexer : this._operatorLexer;
     while (index >= journal.Count)
-      journal.Add(lexer.Next(term: this.Mode == TermMode));
-
+      this.Fill(journal, lexer);
 
     return journal[index];
+  }
+
+  /// <summary>
+  /// Reads one token into a journal, adopting a consumed heredoc body onto the other reading: the body
+  /// belongs to the reading that scanned it, and the other must never read a token from it. Every fill
+  /// site goes through here, whichever reading the mark's translation drives.
+  /// </summary>
+  private void Fill(List<PerlToken> journal, PerlLexer lexer) {
+    journal.Add(lexer.Next(term: lexer == this._termLexer));
+    if (journal[^1].Kind == PerlTokenKind.Heredoc && lexer.TryHeredocSpan(journal[^1].Start, out var lineEnd, out var afterTerminator))
+      (lexer == this._termLexer ? this._operatorLexer : this._termLexer).AdoptHeredocSpan(lineEnd, afterTerminator);
   }
 
   /// <summary>
@@ -329,8 +342,7 @@ internal sealed partial class PerlGrammarParser {
     var source = from == TermMode ? this._termJournal : this._operatorJournal;
     var sourceLexer = from == TermMode ? this._termLexer : this._operatorLexer;
     while (mark >= source.Count)
-      source.Add(sourceLexer.Next(term: from == TermMode));
-
+      this.Fill(source, sourceLexer);
 
     var raw = source[mark].Start;
     var target = this.Mode == TermMode ? this._termJournal : this._operatorJournal;
@@ -338,8 +350,7 @@ internal sealed partial class PerlGrammarParser {
     var index = 0;
     while (true) {
       while (index >= target.Count)
-        target.Add(targetLexer.Next(term: this.Mode == TermMode));
-
+        this.Fill(target, targetLexer);
 
       var token = target[index];
       if (token.Kind == PerlTokenKind.End || token.End > raw) {
@@ -818,6 +829,7 @@ internal sealed partial class PerlGrammarParser {
   private KnownSub? _knownSub;
 
   /// <summary>The raw name the sub head's reader scanned, for the alias guard and the qualification.</summary>
+  private bool _quotedWords;
   private string _subName = "";
 
   /// <summary>The attribute names the sub head's readers scanned, in the order they were read.</summary>
@@ -2723,6 +2735,113 @@ internal sealed partial class PerlGrammarParser {
       : $"syntax error near \"{Near(token)}\", expected {wanted}", token.Line);
 
   private static string Near(PerlToken token) => token.Text.Length > 20 ? token.Text[..20] : token.Text;
+
+  // ---- quoted conversions ----
+
+  bool IQuoteHost.Utf8 => this._scope.Utf8;
+
+  bool IQuoteHost.Feature(string name) => this.Feature(name);
+
+  int IQuoteHost.Line => this.Peek().Line;
+
+  PerlVariable IQuoteHost.Variable(char sigil, string name, int line)
+    => new(sigil, name, this.Lookup(sigil, name)) { Line = line };
+
+  PerlSyntaxException IQuoteHost.Error(string message, int line) => new($"syntax error: {message}", line);
+
+  /// <summary>A quoted token in the term reading: a string, a quote-like word, a pattern, a substitution,
+  /// a transliteration, a heredoc or a glob — everything the lexer scans whole in one reading.
+  /// Whether it is a word list rides a field for the slice alternative's guard, as the sub name does.</summary>
+  private PerlToken? ReadQuoteTerm() {
+    if (this.Peek() is not { Kind: PerlTokenKind.Quote or PerlTokenKind.Match or PerlTokenKind.Substitute or PerlTokenKind.Transliterate or PerlTokenKind.Heredoc or PerlTokenKind.Glob } token)
+      return null;
+
+    var result = this.TokenAt(this.Mark++);
+    var saved = this._quotedWords;
+    this._quotedWords = token.Keyword == "qw";
+    this.Record(() => this._quotedWords = saved);
+    return result;
+  }
+
+  /// <summary>Whether the quoted atom just read is a word list — the one the hand lets a subscript take.</summary>
+  private bool quoted_words() => this._quotedWords;
+
+  /// <summary>
+  /// The quoted atom, converted as the shared <see cref="PerlStrings"/> converts it; the host states only
+  /// what the conversion cannot know on its own: this scope, these lexicals, this re-parse.
+  /// </summary>
+  private PerlExpr QuotedExpr(PerlToken token) => PerlStrings.ParseQuoted(this, token);
+
+  /// <summary>
+  /// The slice of a word list, the quoted atom the hand subscripts. Only the list takes a subscript:
+  /// any other quoted atom leaves the bracket where it stands, unowned by the expression before it.
+  /// </summary>
+  private PerlExpr WordsSlice(PerlToken token, PerlExpr? index, int line) {
+    var words = PerlStrings.ParseQuoted(this, token);
+    if (words is not PerlWords)
+      throw this.RaiseSyntaxErrorOnNextToken("expected an operator or ';'");
+    return new PerlSlice(words, index ?? new PerlList([]) { Line = line }, false, false) { Line = line };
+  }
+
+  /// <summary>
+  /// Re-parses the code embedded in an interpolated string: the two readings give way to two nested
+  /// lexers over the substring, and the nested reading owns its text wholly - the mark, the journals,
+  /// the effects and the memo generation are stowed for its span and given back whole, for its
+  /// positions are positions in another text. The memo turns over twice: once for the nested parse,
+  /// whose entries live under their own state, and once on returning, so no entry crosses the
+  /// boundary in either direction. The block form enters a scope of its own, as the hand's does.
+  /// </summary>
+  PerlExpr IQuoteHost.ParseEmbedded(PerlText text, int start, int end, bool block) {
+    var savedMode = this.Mode;
+    var savedTerm = this._termLexer;
+    var savedOperator = this._operatorLexer;
+    var savedTermJournal = this._termJournal.ToArray();
+    var savedOperatorJournal = this._operatorJournal.ToArray();
+    var savedMark = base.Mark;
+    var savedEffects = this._effects.ToArray();
+    var savedGeneration = this._pragmaGeneration;
+    var savedScope = this._scope;
+    var savedUnit = this._unit;
+    this._termLexer = new PerlLexer(text, start, end, this._host, nested: true);
+    this._operatorLexer = new PerlLexer(text, start, end, this._host, nested: true);
+    this._termJournal.Clear();
+    this._operatorJournal.Clear();
+    this._effects.Clear();
+    this._pragmaGeneration++;
+    this.BumpState();
+    base.Mark = 0;
+    try {
+      var line = this._operatorLexer.Line;
+      if (block) {
+        this.EnterScope();
+        var statements = this.Statements_rule() ?? [];
+        this.ExitScope();
+        return new PerlDoBlock(new PerlBlock(statements) { Line = line }) { Line = line };
+      }
+
+      var expression = this.Expression_rule();
+      this.SwitchMode(OperatorMode);
+      var token = this.Peek();
+      if (expression is null || token.Kind != PerlTokenKind.End)
+        throw this.UnexpectedAt(token, "the end of the interpolated expression");
+      return expression;
+    } finally {
+      this.Mode = savedMode;
+      this._termLexer = savedTerm;
+      this._operatorLexer = savedOperator;
+      this._termJournal.Clear();
+      this._termJournal.AddRange(savedTermJournal);
+      this._operatorJournal.Clear();
+      this._operatorJournal.AddRange(savedOperatorJournal);
+      this._scope = savedScope;
+      this._unit = savedUnit;
+      base.Mark = savedMark;
+      this._effects.Clear();
+      this._effects.AddRange(savedEffects);
+      this._pragmaGeneration = savedGeneration + 2;
+      this.MemoState = (this._pragmaGeneration << 1) | savedMode;
+    }
+  }
 
 }
 
