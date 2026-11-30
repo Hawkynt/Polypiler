@@ -10,9 +10,11 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using Polypiler.Core;
 using Polypiler.Core.Frontends.Go.Syntax;
+using Polypiler.Core.Frontends.Perl.Syntax;
 using Polypiler.Core.Frontends.Python.Syntax;
 using Polypiler.Core.Frontends.Rust.Syntax;
 using Polypiler.Core.Frontends.VBScript.Parsing;
+using Polypiler.Core.Syntax;
 using Polypiler.Core.Frontends.VisualBasic.Parsing;
 
 namespace Polypiler.Tooling.Bench;
@@ -37,6 +39,7 @@ public static class ParserBenchLanguages {
   /// <summary>Every language with at least one parser, by name.</summary>
   public static IReadOnlyDictionary<string, ParserBenchLanguage> All { get; } = new Dictionary<string, ParserBenchLanguage>(StringComparer.Ordinal) {
     ["go"] = new("go", ".go", [new("generated", Go)]),
+    ["perl"] = new("perl", ".pl", [new("hand", PerlHand), new("generated", PerlGenerated)]),
     ["python"] = new("python", ".py", [new("generated", Python)]),
     ["rust"] = new("rust", ".rs", [new("generated", Rust)]),
     ["vbscript"] = new("vbscript", ".vbs", [new("generated", VBScript)]),
@@ -68,6 +71,24 @@ public static class ParserBenchLanguages {
       RustParser.Parse(System.Text.Encoding.UTF8.GetString(source));
       return true;
     } catch (RustSyntaxException) {
+      return false;
+    }
+  }
+
+  private static bool PerlHand(byte[] source) {
+    try {
+      PerlParser.ParseWithConstants("bench.pl", System.Text.Encoding.UTF8.GetString(source));
+      return true;
+    } catch (Exception exception) when (exception is PerlSyntaxException or PerlUnsupportedException or SyntaxErrorException) {
+      return false;
+    }
+  }
+
+  private static bool PerlGenerated(byte[] source) {
+    try {
+      PerlGrammarParser.ParseWithConstants("bench.pl", System.Text.Encoding.UTF8.GetString(source));
+      return true;
+    } catch (Exception exception) when (exception is PerlSyntaxException or PerlUnsupportedException or SyntaxErrorException) {
       return false;
     }
   }
@@ -159,15 +180,19 @@ public sealed class ParserBenchCommand(IReadOnlyDictionary<string, ParserBenchLa
 
     JsonObject? report = null;
     ExceptionDispatchInfo? failure = null;
-    var thread = new Thread(() => {
+
+    void Body() {
       try {
         report = Measure(language, folder, rounds);
       } catch (Exception exception) {
         failure = ExceptionDispatchInfo.Capture(exception);
       }
-    }, StackSize);
+    }
+
+    var thread = new Thread(Body, StackSize);
     thread.Start();
     thread.Join();
+
     failure?.Throw();
     output.Write(Table(report!));
     if (options.TryGetValue("--out", out var file)) {

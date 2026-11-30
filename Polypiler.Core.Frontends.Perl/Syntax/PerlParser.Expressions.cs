@@ -424,7 +424,7 @@ internal sealed partial class PerlParser {
         this.NextTerm();
         return new PerlString(VersionString(token.Text)) { Line = line };
       case PerlTokenKind.Quote or PerlTokenKind.Match or PerlTokenKind.Substitute or PerlTokenKind.Transliterate or PerlTokenKind.Heredoc or PerlTokenKind.Glob: {
-        var quoted = this.ParseQuoted(this.NextTerm());
+        var quoted = PerlStrings.ParseQuoted(this, this.NextTerm());
         if (quoted is PerlWords && this.PeekOperator().Is("["))
           return this.ParseSliceSubscript(quoted, hash: false, keyValue: false);
         return quoted;

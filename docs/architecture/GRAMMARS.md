@@ -1,13 +1,13 @@
 # Grammars and generated parsers
 
 **Status:** implemented: the runtime, the generator, the drift check, and the Python, Go, classic Visual Basic, VBScript and Rust frontends
-([ADR 1000](../adr/1000-grammar-described-frontends.md), epic [#1580](https://github.com/Hawkynt/Polypiler/issues/1580)).
+([ADR 1000](../adr/1000-grammar-described-frontends.md), epic [#1580](https://github.com/Hawkynt/Polypiler/issues/1580)). Perl's grammar and generated parser have landed and are measured below; its hand-written parser stays the frontend until the oracle verdicts and the cost bound close (#1616).
 
 A frontend's parser is a grammar, a token source and a hand-written half of a partial class
 ([ADR 1000](../adr/1000-grammar-described-frontends.md)). `polypiler-tooling grammar generate` turns
 the grammar into the other half, which runs on `Polypiler.Core.Syntax`; the generated file is
 committed beside its grammar, and the CI job `grammar drift` fails when it is not the grammar's
-output. Related: [pipeline](PIPELINE.md) · [Python frontend](PYTHON-FRONTEND.md) · [Go frontend](GO-FRONTEND.md) · [classic Visual Basic frontend](VISUALBASIC-FRONTEND.md) · [VBScript frontend](VBSCRIPT-FRONTEND.md) · [Rust frontend](RUST-FRONTEND.md).
+output. Related: [pipeline](PIPELINE.md) · [Python frontend](PYTHON-FRONTEND.md) · [Go frontend](GO-FRONTEND.md) · [classic Visual Basic frontend](VISUALBASIC-FRONTEND.md) · [VBScript frontend](VBSCRIPT-FRONTEND.md) · [Rust frontend](RUST-FRONTEND.md) · [Perl frontend](PERL-FRONTEND.md).
 
 | Frontend | Grammar | Token source | Hand-written half | Measured against the parser it replaced |
 | --- | --- | --- | --- | --- |
@@ -16,8 +16,9 @@ output. Related: [pipeline](PIPELINE.md) · [Python frontend](PYTHON-FRONTEND.md
 | Visual Basic (VB6 / VBA) | `Parsing/vba.pgram`: [MS-VBAL] section 5, the dialects as guards | `VbaLexer` | `VbaParser.cs` | 0 differences on 195744 parses; 0.87× cold, 1.37–1.59× warm ([#1612](https://github.com/Hawkynt/Polypiler/issues/1612)) |
 | VBScript | `Parsing/vbscript.pgram`: an overlay of `vba.pgram` | `VBScriptLexer` | `VBScriptParser.cs` | 0 differences on 139737 parses; 1.51–1.60× cold, 1.43–1.87× warm ([#1613](https://github.com/Hawkynt/Polypiler/issues/1613)) |
 | Rust | `Syntax/rust.pgram`: The Rust Reference's productions for the subset, one edition (2024) | `Lexer` | `RustParser.cs` | 0 differences on 519060 parses; 0.74× cold, 1.26–1.51× warm ([#1615](https://github.com/Hawkynt/Polypiler/issues/1615)) |
+| Perl | `Syntax/perl.pgram`: perlsyn, perlop, perldata, perlfunc and perlsub for the imported subset | `PerlLexer` | `PerlGrammarParser.cs` | 433 verdict differences on 12790 parses, 86 GiB allocated; 21.7× cold, 32.4–38.0× warm — not merged, the hand-written parser stays production ([#1616](https://github.com/Hawkynt/Polypiler/issues/1616)) |
 
-Perl ([#1616](https://github.com/Hawkynt/Polypiler/issues/1616)), Kotlin ([#1643](https://github.com/Hawkynt/Polypiler/issues/1643)), Batch ([#1644](https://github.com/Hawkynt/Polypiler/issues/1644)) and the C++ subset ([#1645](https://github.com/Hawkynt/Polypiler/issues/1645)) migrate on the same terms; as each lands, its hand parser is deleted here and its row joins this table. No frontend keeps a hand-written parser (ADR 1000 decision 6, revised by [#1642](https://github.com/Hawkynt/Polypiler/issues/1642)).
+Kotlin ([#1643](https://github.com/Hawkynt/Polypiler/issues/1643)), Batch ([#1644](https://github.com/Hawkynt/Polypiler/issues/1644)) and the C++ subset ([#1645](https://github.com/Hawkynt/Polypiler/issues/1645)) migrate on the same terms; as each lands, its hand parser is deleted here and its row joins this table. No frontend keeps a hand-written parser (ADR 1000 decision 6, revised by [#1642](https://github.com/Hawkynt/Polypiler/issues/1642)).
 
 ```mermaid
 flowchart LR
@@ -114,7 +115,11 @@ virtuals the hand-written half overrides and a single-mode source never notices:
 through `ReadAt(index)`, the hooks set `Mode`, and `Mark` is a virtual property that translates a mark
 between the per-mode journals by raw position, so a rewind across a mode change lands on the same raw
 position; `TokenBuffer.Truncate` releases entries a seeking source re-reads. The half composes the
-mode into `MemoState`, so no rule result crosses a mode boundary (#1647).
+mode into `MemoState`, so no rule result crosses a mode boundary (#1647). A blind reading can see the
+end of the program inside a span the other mode owns (Perl's `__END__` inside `//`): the translation
+drops that marker alone - the tokens before it stand at their raws and frames hold marks into them -
+resumes the blind reading where the consumed span ends, and drops the results memoized under the
+stale marks (#1616).
 
 ## Regenerating and checking
 

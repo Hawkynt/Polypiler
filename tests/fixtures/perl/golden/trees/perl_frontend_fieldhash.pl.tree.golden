@@ -1,0 +1,119 @@
+PerlDocument(Line: 1, Program: Unit(main), Statements: [
+  PerlPackage(Line: 1, Name: "Box56", Package: "main")
+  PerlUse(Line: 2, Package: "Box56", Version: "5.006")
+  PerlUse(Line: 3, Module: "strict", Package: "Box56")
+  PerlUse(Line: 4, Module: "warnings", Package: "Box56")
+  PerlExpressionStatement(Expression: PerlDeclaration(Line: 5, Variables: [
+    PerlVariable(Lexical: Lexical(My %_pin Unit(main) slot:0 Box56), Line: 5, Name: "_pin", Sigil: %)]), Line: 5, Package: "Box56")
+  PerlSubDeclaration(Line: 6, Name: "Box56::new", Package: "Box56", Sub: PerlSub(Body: PerlBlock(Line: 6, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 7, Operator: "=", Target: PerlDeclaration(Line: 7, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $class Unit(Box56::new) slot:0 Box56), Line: 7, Name: "class", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $pin Unit(Box56::new) slot:1 Box56), Line: 7, Name: "pin", Sigil: $)]), Value: PerlVariable(Line: 7, Name: "_", Sigil: @)), Line: 7, Package: "Box56")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 8, Operator: "=", Target: PerlDeclaration(Line: 8, Variables: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Box56::new) slot:2 Box56), Line: 8, Name: "self", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlUnary(Line: 8, Operand: PerlList(Items: [
+        PerlDeclaration(Line: 8, Variables: [
+          PerlVariable(Lexical: Lexical(My $o Unit(Box56::new) slot:3 Box56), Line: 8, Name: "o", Sigil: $)])], Line: 8, Parenthesized: true), Operator: "\\")
+      PerlVariable(Lexical: Lexical(My $class Unit(Box56::new) slot:0 Box56), Line: 8, Name: "class", Sigil: $)], Builtin: true, Line: 8, Name: "bless")), Line: 8, Package: "Box56")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 9, Operator: "=", Target: PerlElement(Aggregate: PerlVariable(Lexical: Lexical(My %_pin Unit(main) slot:0 Box56), Line: 9, Name: "_pin", Sigil: %), Hash: true, Index: PerlInterpolation(Line: 9, Parts: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Box56::new) slot:2 Box56), Line: 9, Name: "self", Sigil: $)]), Line: 9), Value: PerlVariable(Lexical: Lexical(My $pin Unit(Box56::new) slot:1 Box56), Line: 9, Name: "pin", Sigil: $)), Line: 9, Package: "Box56")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 10, Value: PerlVariable(Lexical: Lexical(My $self Unit(Box56::new) slot:2 Box56), Line: 10, Name: "self", Sigil: $)), Line: 10, Package: "Box56")]), Line: 6, Unit: Unit(Box56::new)))
+  PerlSubDeclaration(Line: 12, Name: "Box56::check", Package: "Box56", Sub: PerlSub(Body: PerlBlock(Line: 12, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 13, Operator: "=", Target: PerlDeclaration(Line: 13, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Box56::check) slot:0 Box56), Line: 13, Name: "self", Sigil: $)]), Value: PerlVariable(Line: 13, Name: "_", Sigil: @)), Line: 13, Package: "Box56")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 14, Value: PerlElement(Aggregate: PerlVariable(Lexical: Lexical(My %_pin Unit(main) slot:0 Box56), Line: 14, Name: "_pin", Sigil: %), Hash: true, Index: PerlInterpolation(Line: 14, Parts: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Box56::check) slot:0 Box56), Line: 14, Name: "self", Sigil: $)]), Line: 14)), Line: 14, Package: "Box56")]), Line: 12, Unit: Unit(Box56::check)))
+  PerlSubDeclaration(Line: 16, Name: "Box56::DESTROY", Package: "Box56", Sub: PerlSub(Body: PerlBlock(Line: 16, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 16, Operator: "=", Target: PerlDeclaration(Line: 16, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Box56::DESTROY) slot:0 Box56), Line: 16, Name: "self", Sigil: $)]), Value: PerlVariable(Line: 16, Name: "_", Sigil: @)), Line: 16, Package: "Box56")
+    PerlExpressionStatement(Expression: PerlCall(Arguments: [
+      PerlElement(Aggregate: PerlVariable(Lexical: Lexical(My %_pin Unit(main) slot:0 Box56), Line: 16, Name: "_pin", Sigil: %), Hash: true, Index: PerlInterpolation(Line: 16, Parts: [
+        PerlVariable(Lexical: Lexical(My $self Unit(Box56::DESTROY) slot:0 Box56), Line: 16, Name: "self", Sigil: $)]), Line: 16)], Builtin: true, Line: 16, Name: "delete"), Line: 16, Package: "Box56")]), Line: 16, Unit: Unit(Box56::DESTROY)))
+  PerlPackage(Line: 18, Name: "BoxFH", Package: "Box56")
+  PerlUse(Line: 19, Module: "strict", Package: "BoxFH")
+  PerlUse(Line: 20, Module: "warnings", Package: "BoxFH")
+  PerlUse(Imports: PerlWords(Line: 21, Words: [
+    "fieldhash"]), Line: 21, Module: "Hash::Util::FieldHash", Package: "BoxFH")
+  PerlExpressionStatement(Expression: PerlCall(Arguments: [
+    PerlDeclaration(Line: 22, Variables: [
+      PerlVariable(Lexical: Lexical(My %_code Unit(main) slot:1 BoxFH), Line: 22, Name: "_code", Sigil: %)])], Line: 22, Name: "fieldhash"), Line: 22, Package: "BoxFH")
+  PerlSubDeclaration(Line: 23, Name: "BoxFH::new", Package: "BoxFH", Sub: PerlSub(Body: PerlBlock(Line: 23, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 24, Operator: "=", Target: PerlDeclaration(Line: 24, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $class Unit(BoxFH::new) slot:0 BoxFH), Line: 24, Name: "class", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $code Unit(BoxFH::new) slot:1 BoxFH), Line: 24, Name: "code", Sigil: $)]), Value: PerlVariable(Line: 24, Name: "_", Sigil: @)), Line: 24, Package: "BoxFH")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 25, Operator: "=", Target: PerlDeclaration(Line: 25, Variables: [
+      PerlVariable(Lexical: Lexical(My $self Unit(BoxFH::new) slot:2 BoxFH), Line: 25, Name: "self", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlUnary(Line: 25, Operand: PerlList(Items: [
+        PerlDeclaration(Line: 25, Variables: [
+          PerlVariable(Lexical: Lexical(My $o Unit(BoxFH::new) slot:3 BoxFH), Line: 25, Name: "o", Sigil: $)])], Line: 25, Parenthesized: true), Operator: "\\")
+      PerlVariable(Lexical: Lexical(My $class Unit(BoxFH::new) slot:0 BoxFH), Line: 25, Name: "class", Sigil: $)], Builtin: true, Line: 25, Name: "bless")), Line: 25, Package: "BoxFH")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 26, Operator: "=", Target: PerlElement(Aggregate: PerlVariable(Lexical: Lexical(My %_code Unit(main) slot:1 BoxFH), Line: 26, Name: "_code", Sigil: %), Hash: true, Index: PerlVariable(Lexical: Lexical(My $self Unit(BoxFH::new) slot:2 BoxFH), Line: 26, Name: "self", Sigil: $), Line: 26), Value: PerlVariable(Lexical: Lexical(My $code Unit(BoxFH::new) slot:1 BoxFH), Line: 26, Name: "code", Sigil: $)), Line: 26, Package: "BoxFH")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 27, Value: PerlVariable(Lexical: Lexical(My $self Unit(BoxFH::new) slot:2 BoxFH), Line: 27, Name: "self", Sigil: $)), Line: 27, Package: "BoxFH")]), Line: 23, Unit: Unit(BoxFH::new)))
+  PerlSubDeclaration(Line: 29, Name: "BoxFH::get_code", Package: "BoxFH", Sub: PerlSub(Body: PerlBlock(Line: 29, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 30, Operator: "=", Target: PerlDeclaration(Line: 30, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $self Unit(BoxFH::get_code) slot:0 BoxFH), Line: 30, Name: "self", Sigil: $)]), Value: PerlVariable(Line: 30, Name: "_", Sigil: @)), Line: 30, Package: "BoxFH")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 31, Value: PerlElement(Aggregate: PerlVariable(Lexical: Lexical(My %_code Unit(main) slot:1 BoxFH), Line: 31, Name: "_code", Sigil: %), Hash: true, Index: PerlVariable(Lexical: Lexical(My $self Unit(BoxFH::get_code) slot:0 BoxFH), Line: 31, Name: "self", Sigil: $), Line: 31)), Line: 31, Package: "BoxFH")]), Line: 29, Unit: Unit(BoxFH::get_code)))
+  PerlPackage(Line: 34, Name: "main", Package: "BoxFH")
+  PerlSubDeclaration(Line: 35, Name: "main::sum_boxes", Package: "main", Sub: PerlSub(Body: PerlBlock(Line: 35, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 36, Operator: "=", Target: PerlDeclaration(Line: 36, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $a Unit(main::sum_boxes) slot:0 main), Line: 36, Name: "a", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $b Unit(main::sum_boxes) slot:1 main), Line: 36, Name: "b", Sigil: $)]), Value: PerlVariable(Line: 36, Name: "_", Sigil: @)), Line: 36, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 37, Operator: "=", Target: PerlDeclaration(Line: 37, Variables: [
+      PerlVariable(Lexical: Lexical(My $b1 Unit(main::sum_boxes) slot:2 main), Line: 37, Name: "b1", Sigil: $)]), Value: PerlMethodCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $a Unit(main::sum_boxes) slot:0 main), Line: 37, Name: "a", Sigil: $)], Invocant: PerlString(Bareword: true, Line: 37, Value: "Box56"), Line: 37, Name: "new", Parenthesized: true)), Line: 37, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 38, Operator: "=", Target: PerlDeclaration(Line: 38, Variables: [
+      PerlVariable(Lexical: Lexical(My $b2 Unit(main::sum_boxes) slot:3 main), Line: 38, Name: "b2", Sigil: $)]), Value: PerlMethodCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $b Unit(main::sum_boxes) slot:1 main), Line: 38, Name: "b", Sigil: $)], Invocant: PerlString(Bareword: true, Line: 38, Value: "BoxFH"), Line: 38, Name: "new", Parenthesized: true)), Line: 38, Package: "main")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 39, Value: PerlBinary(Left: PerlMethodCall(Invocant: PerlVariable(Lexical: Lexical(My $b1 Unit(main::sum_boxes) slot:2 main), Line: 39, Name: "b1", Sigil: $), Line: 39, Name: "check", Parenthesized: true), Line: 39, Operator: "+", Right: PerlMethodCall(Invocant: PerlVariable(Lexical: Lexical(My $b2 Unit(main::sum_boxes) slot:3 main), Line: 39, Name: "b2", Sigil: $), Line: 39, Name: "get_code", Parenthesized: true))), Line: 39, Package: "main")]), Line: 35, Unit: Unit(main::sum_boxes)))
+  PerlExpressionStatement(Expression: PerlNumber(Line: 41, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64())), Line: 41, Package: "main")], Subs: [
+  PerlSubDeclaration(Line: 6, Name: "Box56::new", Package: "Box56", Sub: PerlSub(Body: PerlBlock(Line: 6, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 7, Operator: "=", Target: PerlDeclaration(Line: 7, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $class Unit(Box56::new) slot:0 Box56), Line: 7, Name: "class", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $pin Unit(Box56::new) slot:1 Box56), Line: 7, Name: "pin", Sigil: $)]), Value: PerlVariable(Line: 7, Name: "_", Sigil: @)), Line: 7, Package: "Box56")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 8, Operator: "=", Target: PerlDeclaration(Line: 8, Variables: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Box56::new) slot:2 Box56), Line: 8, Name: "self", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlUnary(Line: 8, Operand: PerlList(Items: [
+        PerlDeclaration(Line: 8, Variables: [
+          PerlVariable(Lexical: Lexical(My $o Unit(Box56::new) slot:3 Box56), Line: 8, Name: "o", Sigil: $)])], Line: 8, Parenthesized: true), Operator: "\\")
+      PerlVariable(Lexical: Lexical(My $class Unit(Box56::new) slot:0 Box56), Line: 8, Name: "class", Sigil: $)], Builtin: true, Line: 8, Name: "bless")), Line: 8, Package: "Box56")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 9, Operator: "=", Target: PerlElement(Aggregate: PerlVariable(Lexical: Lexical(My %_pin Unit(main) slot:0 Box56), Line: 9, Name: "_pin", Sigil: %), Hash: true, Index: PerlInterpolation(Line: 9, Parts: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Box56::new) slot:2 Box56), Line: 9, Name: "self", Sigil: $)]), Line: 9), Value: PerlVariable(Lexical: Lexical(My $pin Unit(Box56::new) slot:1 Box56), Line: 9, Name: "pin", Sigil: $)), Line: 9, Package: "Box56")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 10, Value: PerlVariable(Lexical: Lexical(My $self Unit(Box56::new) slot:2 Box56), Line: 10, Name: "self", Sigil: $)), Line: 10, Package: "Box56")]), Line: 6, Unit: Unit(Box56::new)))
+  PerlSubDeclaration(Line: 12, Name: "Box56::check", Package: "Box56", Sub: PerlSub(Body: PerlBlock(Line: 12, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 13, Operator: "=", Target: PerlDeclaration(Line: 13, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Box56::check) slot:0 Box56), Line: 13, Name: "self", Sigil: $)]), Value: PerlVariable(Line: 13, Name: "_", Sigil: @)), Line: 13, Package: "Box56")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 14, Value: PerlElement(Aggregate: PerlVariable(Lexical: Lexical(My %_pin Unit(main) slot:0 Box56), Line: 14, Name: "_pin", Sigil: %), Hash: true, Index: PerlInterpolation(Line: 14, Parts: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Box56::check) slot:0 Box56), Line: 14, Name: "self", Sigil: $)]), Line: 14)), Line: 14, Package: "Box56")]), Line: 12, Unit: Unit(Box56::check)))
+  PerlSubDeclaration(Line: 16, Name: "Box56::DESTROY", Package: "Box56", Sub: PerlSub(Body: PerlBlock(Line: 16, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 16, Operator: "=", Target: PerlDeclaration(Line: 16, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Box56::DESTROY) slot:0 Box56), Line: 16, Name: "self", Sigil: $)]), Value: PerlVariable(Line: 16, Name: "_", Sigil: @)), Line: 16, Package: "Box56")
+    PerlExpressionStatement(Expression: PerlCall(Arguments: [
+      PerlElement(Aggregate: PerlVariable(Lexical: Lexical(My %_pin Unit(main) slot:0 Box56), Line: 16, Name: "_pin", Sigil: %), Hash: true, Index: PerlInterpolation(Line: 16, Parts: [
+        PerlVariable(Lexical: Lexical(My $self Unit(Box56::DESTROY) slot:0 Box56), Line: 16, Name: "self", Sigil: $)]), Line: 16)], Builtin: true, Line: 16, Name: "delete"), Line: 16, Package: "Box56")]), Line: 16, Unit: Unit(Box56::DESTROY)))
+  PerlSubDeclaration(Line: 23, Name: "BoxFH::new", Package: "BoxFH", Sub: PerlSub(Body: PerlBlock(Line: 23, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 24, Operator: "=", Target: PerlDeclaration(Line: 24, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $class Unit(BoxFH::new) slot:0 BoxFH), Line: 24, Name: "class", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $code Unit(BoxFH::new) slot:1 BoxFH), Line: 24, Name: "code", Sigil: $)]), Value: PerlVariable(Line: 24, Name: "_", Sigil: @)), Line: 24, Package: "BoxFH")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 25, Operator: "=", Target: PerlDeclaration(Line: 25, Variables: [
+      PerlVariable(Lexical: Lexical(My $self Unit(BoxFH::new) slot:2 BoxFH), Line: 25, Name: "self", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlUnary(Line: 25, Operand: PerlList(Items: [
+        PerlDeclaration(Line: 25, Variables: [
+          PerlVariable(Lexical: Lexical(My $o Unit(BoxFH::new) slot:3 BoxFH), Line: 25, Name: "o", Sigil: $)])], Line: 25, Parenthesized: true), Operator: "\\")
+      PerlVariable(Lexical: Lexical(My $class Unit(BoxFH::new) slot:0 BoxFH), Line: 25, Name: "class", Sigil: $)], Builtin: true, Line: 25, Name: "bless")), Line: 25, Package: "BoxFH")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 26, Operator: "=", Target: PerlElement(Aggregate: PerlVariable(Lexical: Lexical(My %_code Unit(main) slot:1 BoxFH), Line: 26, Name: "_code", Sigil: %), Hash: true, Index: PerlVariable(Lexical: Lexical(My $self Unit(BoxFH::new) slot:2 BoxFH), Line: 26, Name: "self", Sigil: $), Line: 26), Value: PerlVariable(Lexical: Lexical(My $code Unit(BoxFH::new) slot:1 BoxFH), Line: 26, Name: "code", Sigil: $)), Line: 26, Package: "BoxFH")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 27, Value: PerlVariable(Lexical: Lexical(My $self Unit(BoxFH::new) slot:2 BoxFH), Line: 27, Name: "self", Sigil: $)), Line: 27, Package: "BoxFH")]), Line: 23, Unit: Unit(BoxFH::new)))
+  PerlSubDeclaration(Line: 29, Name: "BoxFH::get_code", Package: "BoxFH", Sub: PerlSub(Body: PerlBlock(Line: 29, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 30, Operator: "=", Target: PerlDeclaration(Line: 30, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $self Unit(BoxFH::get_code) slot:0 BoxFH), Line: 30, Name: "self", Sigil: $)]), Value: PerlVariable(Line: 30, Name: "_", Sigil: @)), Line: 30, Package: "BoxFH")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 31, Value: PerlElement(Aggregate: PerlVariable(Lexical: Lexical(My %_code Unit(main) slot:1 BoxFH), Line: 31, Name: "_code", Sigil: %), Hash: true, Index: PerlVariable(Lexical: Lexical(My $self Unit(BoxFH::get_code) slot:0 BoxFH), Line: 31, Name: "self", Sigil: $), Line: 31)), Line: 31, Package: "BoxFH")]), Line: 29, Unit: Unit(BoxFH::get_code)))
+  PerlSubDeclaration(Line: 35, Name: "main::sum_boxes", Package: "main", Sub: PerlSub(Body: PerlBlock(Line: 35, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 36, Operator: "=", Target: PerlDeclaration(Line: 36, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $a Unit(main::sum_boxes) slot:0 main), Line: 36, Name: "a", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $b Unit(main::sum_boxes) slot:1 main), Line: 36, Name: "b", Sigil: $)]), Value: PerlVariable(Line: 36, Name: "_", Sigil: @)), Line: 36, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 37, Operator: "=", Target: PerlDeclaration(Line: 37, Variables: [
+      PerlVariable(Lexical: Lexical(My $b1 Unit(main::sum_boxes) slot:2 main), Line: 37, Name: "b1", Sigil: $)]), Value: PerlMethodCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $a Unit(main::sum_boxes) slot:0 main), Line: 37, Name: "a", Sigil: $)], Invocant: PerlString(Bareword: true, Line: 37, Value: "Box56"), Line: 37, Name: "new", Parenthesized: true)), Line: 37, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 38, Operator: "=", Target: PerlDeclaration(Line: 38, Variables: [
+      PerlVariable(Lexical: Lexical(My $b2 Unit(main::sum_boxes) slot:3 main), Line: 38, Name: "b2", Sigil: $)]), Value: PerlMethodCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $b Unit(main::sum_boxes) slot:1 main), Line: 38, Name: "b", Sigil: $)], Invocant: PerlString(Bareword: true, Line: 38, Value: "BoxFH"), Line: 38, Name: "new", Parenthesized: true)), Line: 38, Package: "main")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 39, Value: PerlBinary(Left: PerlMethodCall(Invocant: PerlVariable(Lexical: Lexical(My $b1 Unit(main::sum_boxes) slot:2 main), Line: 39, Name: "b1", Sigil: $), Line: 39, Name: "check", Parenthesized: true), Line: 39, Operator: "+", Right: PerlMethodCall(Invocant: PerlVariable(Lexical: Lexical(My $b2 Unit(main::sum_boxes) slot:3 main), Line: 39, Name: "b2", Sigil: $), Line: 39, Name: "get_code", Parenthesized: true))), Line: 39, Package: "main")]), Line: 35, Unit: Unit(main::sum_boxes)))])

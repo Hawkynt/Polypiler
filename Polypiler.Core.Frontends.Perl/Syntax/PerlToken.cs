@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Polypiler.Core.Frontends.Perl.Ast;
+using Polypiler.Core.Syntax;
 
 namespace Polypiler.Core.Frontends.Perl.Syntax;
 
@@ -47,7 +48,16 @@ internal sealed record PerlQuote(PerlText Text, char Open, char Close) {
 }
 
 /// <summary>A token: its kind, text, extent in the lexer's text, line and the payload of its kind.</summary>
-internal sealed record PerlToken(PerlTokenKind Kind, string Text, int Start, int End, int Line) {
+internal sealed record PerlToken(PerlTokenKind Kind, string Text, int Start, int End, int Line) : IToken<PerlTokenKind> {
+
+  /// <summary>
+  /// The extent as the runtime reads it. Perl's diagnostics name the line, never the column, so the
+  /// column of the raw offset stands where the lexer's text does not say one.
+  /// </summary>
+  SourcePosition IToken<PerlTokenKind>.Start => new(this.Line, this.Start + 1, this.Start);
+
+  /// <inheritdoc cref="IToken{PerlTokenKind}.End"/>
+  SourcePosition IToken<PerlTokenKind>.End => new(this.Line, this.End + 1, this.End);
 
   /// <summary>Whether whitespace or a comment precedes the token.</summary>
   public bool SpaceBefore { get; init; }

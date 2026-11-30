@@ -1,0 +1,85 @@
+PerlDocument(Line: 1, Program: Unit(main), Statements: [
+  PerlUse(Line: 1, Module: "strict", Package: "main")
+  PerlUse(Line: 2, Module: "warnings", Package: "main")
+  PerlUse(Imports: PerlAnonHash(Items: [
+    PerlString(Bareword: true, Line: 4, Value: "FLAG_A")
+    PerlNumber(Line: 4, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64()))
+    PerlString(Bareword: true, Line: 5, Value: "FLAG_B")
+    PerlNumber(Line: 5, Value: PerlNumeric(Bits: 2, Double: 2, Integer: 2, IsIntegral: true, Unsigned: UInt64()))], Line: 3), Line: 3, Module: "constant", Package: "main")
+  PerlSubDeclaration(Line: 7, Name: "main::flags", Package: "main", Sub: PerlSub(Body: PerlBlock(Line: 7, Statements: [
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 8, Value: PerlBinary(Left: PerlCall(Line: 8, Name: "FLAG_A"), Line: 8, Operator: "|", Right: PerlCall(Line: 8, Name: "FLAG_B"))), Line: 8, Package: "main")]), Line: 7, Unit: Unit(main::flags)))
+  PerlSubDeclaration(Line: 10, Name: "main::coalesce", Package: "main", Sub: PerlSub(Body: PerlBlock(Line: 10, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 11, Operator: "=", Target: PerlDeclaration(Line: 11, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $x Unit(main::coalesce) slot:0 main), Line: 11, Name: "x", Sigil: $)]), Value: PerlVariable(Line: 11, Name: "_", Sigil: @)), Line: 11, Package: "main")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 12, Value: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $x Unit(main::coalesce) slot:0 main), Line: 12, Name: "x", Sigil: $), Line: 12, Operator: "//", Right: PerlNumber(Line: 12, Value: PerlNumeric(Bits: 99, Double: 99, Integer: 99, IsIntegral: true, Unsigned: UInt64())))), Line: 12, Package: "main")]), Line: 10, Unit: Unit(main::coalesce)))
+  PerlSubDeclaration(Line: 14, Name: "main::is_set", Package: "main", Sub: PerlSub(Body: PerlBlock(Line: 14, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 15, Operator: "=", Target: PerlDeclaration(Line: 15, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $x Unit(main::is_set) slot:0 main), Line: 15, Name: "x", Sigil: $)]), Value: PerlVariable(Line: 15, Name: "_", Sigil: @)), Line: 15, Package: "main")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 16, Value: PerlTernary(Condition: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $x Unit(main::is_set) slot:0 main), Line: 16, Name: "x", Sigil: $)], Builtin: true, Line: 16, Name: "defined", Parenthesized: true), Else: PerlNumber(Line: 16, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64())), Line: 16, Then: PerlNumber(Line: 16, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64())))), Line: 16, Package: "main")]), Line: 14, Unit: Unit(main::is_set)))
+  PerlSubDeclaration(Line: 18, Name: "main::plane_area", Package: "main", Sub: PerlSub(Body: PerlBlock(Line: 18, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 19, Operator: "=", Target: PerlDeclaration(Line: 19, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $w Unit(main::plane_area) slot:0 main), Line: 19, Name: "w", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $h Unit(main::plane_area) slot:1 main), Line: 19, Name: "h", Sigil: $)]), Value: PerlVariable(Line: 19, Name: "_", Sigil: @)), Line: 19, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 20, Operator: "=", Target: PerlDeclaration(Line: 20, Variables: [
+      PerlVariable(Lexical: Lexical(My $p Unit(main::plane_area) slot:2 main), Line: 20, Name: "p", Sigil: $)]), Value: PerlAnonHash(Items: [
+      PerlString(Bareword: true, Line: 20, Value: "width")
+      PerlVariable(Lexical: Lexical(My $w Unit(main::plane_area) slot:0 main), Line: 20, Name: "w", Sigil: $)
+      PerlString(Bareword: true, Line: 20, Value: "height")
+      PerlVariable(Lexical: Lexical(My $h Unit(main::plane_area) slot:1 main), Line: 20, Name: "h", Sigil: $)], Line: 20)), Line: 20, Package: "main")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 21, Value: PerlBinary(Left: PerlElement(Aggregate: PerlDeref(Line: 21, Reference: PerlVariable(Lexical: Lexical(My $p Unit(main::plane_area) slot:2 main), Line: 21, Name: "p", Sigil: $), Sigil: %), Hash: true, Index: PerlString(Bareword: true, Line: 21, Value: "width"), Line: 21), Line: 21, Operator: "*", Right: PerlElement(Aggregate: PerlDeref(Line: 21, Reference: PerlVariable(Lexical: Lexical(My $p Unit(main::plane_area) slot:2 main), Line: 21, Name: "p", Sigil: $), Sigil: %), Hash: true, Index: PerlString(Bareword: true, Line: 21, Value: "height"), Line: 21))), Line: 21, Package: "main")]), Line: 18, Unit: Unit(main::plane_area)))
+  PerlSubDeclaration(Line: 23, Name: "main::safe_div", Package: "main", Sub: PerlSub(Body: PerlBlock(Line: 23, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 24, Operator: "=", Target: PerlDeclaration(Line: 24, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $a Unit(main::safe_div) slot:0 main), Line: 24, Name: "a", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $b Unit(main::safe_div) slot:1 main), Line: 24, Name: "b", Sigil: $)]), Value: PerlVariable(Line: 24, Name: "_", Sigil: @)), Line: 24, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 25, Operator: "=", Target: PerlDeclaration(Line: 25, Variables: [
+      PerlVariable(Lexical: Lexical(My $r Unit(main::safe_div) slot:2 main), Line: 25, Name: "r", Sigil: $)]), Value: PerlNumber(Line: 25, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64()))), Line: 25, Package: "main")
+    PerlExpressionStatement(Expression: PerlEvalBlock(Body: PerlBlock(Line: 26, Statements: [
+      PerlExpressionStatement(Expression: PerlCall(Arguments: [
+        PerlString(Line: 27, Value: "zero")], Builtin: true, Line: 27, Name: "die"), Line: 27, Modifier: "if", ModifierExpression: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $b Unit(main::safe_div) slot:1 main), Line: 27, Name: "b", Sigil: $), Line: 27, Operator: "==", Right: PerlNumber(Line: 27, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64()))), Package: "main")
+      PerlExpressionStatement(Expression: PerlAssign(Line: 28, Operator: "=", Target: PerlVariable(Lexical: Lexical(My $r Unit(main::safe_div) slot:2 main), Line: 28, Name: "r", Sigil: $), Value: PerlCall(Arguments: [
+        PerlBinary(Left: PerlVariable(Lexical: Lexical(My $a Unit(main::safe_div) slot:0 main), Line: 28, Name: "a", Sigil: $), Line: 28, Operator: "/", Right: PerlVariable(Lexical: Lexical(My $b Unit(main::safe_div) slot:1 main), Line: 28, Name: "b", Sigil: $))], Builtin: true, Line: 28, Name: "int", Parenthesized: true)), Line: 28, Package: "main")]), Line: 26), Line: 26, Package: "main")
+    PerlIf(Clauses: [
+      (Item1: PerlVariable(Line: 30, Name: "@", Sigil: $), Item2: PerlBlock(Line: 30, Statements: [
+        PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 31, Value: PerlUnary(Line: 31, Operand: PerlNumber(Line: 31, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64())), Operator: "-")), Line: 31, Package: "main")]))], Line: 30, Package: "main")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 33, Value: PerlVariable(Lexical: Lexical(My $r Unit(main::safe_div) slot:2 main), Line: 33, Name: "r", Sigil: $)), Line: 33, Package: "main")]), Line: 23, Unit: Unit(main::safe_div)))
+  PerlExpressionStatement(Expression: PerlNumber(Line: 35, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64())), Line: 35, Package: "main")], Subs: [
+  PerlSubDeclaration(Line: 7, Name: "main::flags", Package: "main", Sub: PerlSub(Body: PerlBlock(Line: 7, Statements: [
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 8, Value: PerlBinary(Left: PerlCall(Line: 8, Name: "FLAG_A"), Line: 8, Operator: "|", Right: PerlCall(Line: 8, Name: "FLAG_B"))), Line: 8, Package: "main")]), Line: 7, Unit: Unit(main::flags)))
+  PerlSubDeclaration(Line: 10, Name: "main::coalesce", Package: "main", Sub: PerlSub(Body: PerlBlock(Line: 10, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 11, Operator: "=", Target: PerlDeclaration(Line: 11, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $x Unit(main::coalesce) slot:0 main), Line: 11, Name: "x", Sigil: $)]), Value: PerlVariable(Line: 11, Name: "_", Sigil: @)), Line: 11, Package: "main")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 12, Value: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $x Unit(main::coalesce) slot:0 main), Line: 12, Name: "x", Sigil: $), Line: 12, Operator: "//", Right: PerlNumber(Line: 12, Value: PerlNumeric(Bits: 99, Double: 99, Integer: 99, IsIntegral: true, Unsigned: UInt64())))), Line: 12, Package: "main")]), Line: 10, Unit: Unit(main::coalesce)))
+  PerlSubDeclaration(Line: 14, Name: "main::is_set", Package: "main", Sub: PerlSub(Body: PerlBlock(Line: 14, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 15, Operator: "=", Target: PerlDeclaration(Line: 15, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $x Unit(main::is_set) slot:0 main), Line: 15, Name: "x", Sigil: $)]), Value: PerlVariable(Line: 15, Name: "_", Sigil: @)), Line: 15, Package: "main")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 16, Value: PerlTernary(Condition: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $x Unit(main::is_set) slot:0 main), Line: 16, Name: "x", Sigil: $)], Builtin: true, Line: 16, Name: "defined", Parenthesized: true), Else: PerlNumber(Line: 16, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64())), Line: 16, Then: PerlNumber(Line: 16, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64())))), Line: 16, Package: "main")]), Line: 14, Unit: Unit(main::is_set)))
+  PerlSubDeclaration(Line: 18, Name: "main::plane_area", Package: "main", Sub: PerlSub(Body: PerlBlock(Line: 18, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 19, Operator: "=", Target: PerlDeclaration(Line: 19, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $w Unit(main::plane_area) slot:0 main), Line: 19, Name: "w", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $h Unit(main::plane_area) slot:1 main), Line: 19, Name: "h", Sigil: $)]), Value: PerlVariable(Line: 19, Name: "_", Sigil: @)), Line: 19, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 20, Operator: "=", Target: PerlDeclaration(Line: 20, Variables: [
+      PerlVariable(Lexical: Lexical(My $p Unit(main::plane_area) slot:2 main), Line: 20, Name: "p", Sigil: $)]), Value: PerlAnonHash(Items: [
+      PerlString(Bareword: true, Line: 20, Value: "width")
+      PerlVariable(Lexical: Lexical(My $w Unit(main::plane_area) slot:0 main), Line: 20, Name: "w", Sigil: $)
+      PerlString(Bareword: true, Line: 20, Value: "height")
+      PerlVariable(Lexical: Lexical(My $h Unit(main::plane_area) slot:1 main), Line: 20, Name: "h", Sigil: $)], Line: 20)), Line: 20, Package: "main")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 21, Value: PerlBinary(Left: PerlElement(Aggregate: PerlDeref(Line: 21, Reference: PerlVariable(Lexical: Lexical(My $p Unit(main::plane_area) slot:2 main), Line: 21, Name: "p", Sigil: $), Sigil: %), Hash: true, Index: PerlString(Bareword: true, Line: 21, Value: "width"), Line: 21), Line: 21, Operator: "*", Right: PerlElement(Aggregate: PerlDeref(Line: 21, Reference: PerlVariable(Lexical: Lexical(My $p Unit(main::plane_area) slot:2 main), Line: 21, Name: "p", Sigil: $), Sigil: %), Hash: true, Index: PerlString(Bareword: true, Line: 21, Value: "height"), Line: 21))), Line: 21, Package: "main")]), Line: 18, Unit: Unit(main::plane_area)))
+  PerlSubDeclaration(Line: 23, Name: "main::safe_div", Package: "main", Sub: PerlSub(Body: PerlBlock(Line: 23, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 24, Operator: "=", Target: PerlDeclaration(Line: 24, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $a Unit(main::safe_div) slot:0 main), Line: 24, Name: "a", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $b Unit(main::safe_div) slot:1 main), Line: 24, Name: "b", Sigil: $)]), Value: PerlVariable(Line: 24, Name: "_", Sigil: @)), Line: 24, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 25, Operator: "=", Target: PerlDeclaration(Line: 25, Variables: [
+      PerlVariable(Lexical: Lexical(My $r Unit(main::safe_div) slot:2 main), Line: 25, Name: "r", Sigil: $)]), Value: PerlNumber(Line: 25, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64()))), Line: 25, Package: "main")
+    PerlExpressionStatement(Expression: PerlEvalBlock(Body: PerlBlock(Line: 26, Statements: [
+      PerlExpressionStatement(Expression: PerlCall(Arguments: [
+        PerlString(Line: 27, Value: "zero")], Builtin: true, Line: 27, Name: "die"), Line: 27, Modifier: "if", ModifierExpression: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $b Unit(main::safe_div) slot:1 main), Line: 27, Name: "b", Sigil: $), Line: 27, Operator: "==", Right: PerlNumber(Line: 27, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64()))), Package: "main")
+      PerlExpressionStatement(Expression: PerlAssign(Line: 28, Operator: "=", Target: PerlVariable(Lexical: Lexical(My $r Unit(main::safe_div) slot:2 main), Line: 28, Name: "r", Sigil: $), Value: PerlCall(Arguments: [
+        PerlBinary(Left: PerlVariable(Lexical: Lexical(My $a Unit(main::safe_div) slot:0 main), Line: 28, Name: "a", Sigil: $), Line: 28, Operator: "/", Right: PerlVariable(Lexical: Lexical(My $b Unit(main::safe_div) slot:1 main), Line: 28, Name: "b", Sigil: $))], Builtin: true, Line: 28, Name: "int", Parenthesized: true)), Line: 28, Package: "main")]), Line: 26), Line: 26, Package: "main")
+    PerlIf(Clauses: [
+      (Item1: PerlVariable(Line: 30, Name: "@", Sigil: $), Item2: PerlBlock(Line: 30, Statements: [
+        PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 31, Value: PerlUnary(Line: 31, Operand: PerlNumber(Line: 31, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64())), Operator: "-")), Line: 31, Package: "main")]))], Line: 30, Package: "main")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 33, Value: PerlVariable(Lexical: Lexical(My $r Unit(main::safe_div) slot:2 main), Line: 33, Name: "r", Sigil: $)), Line: 33, Package: "main")]), Line: 23, Unit: Unit(main::safe_div)))])
+constant main::FLAG_A: PerlNumber(Int32 PerlNumeric(Int64 Double Int64 IsIntegral Integer UInt64))
+constant main::FLAG_B: PerlNumber(Int32 PerlNumeric(Int64 Double Int64 IsIntegral Integer UInt64))
