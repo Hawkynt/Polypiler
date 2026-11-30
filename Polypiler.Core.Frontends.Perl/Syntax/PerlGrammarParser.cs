@@ -1,9 +1,11 @@
-using System;
-using System.Collections.Generic;
-using System.Globalization;
-using System.Linq;
 using Polypiler.Core.Frontends.Perl.Ast;
 using Polypiler.Core.Syntax;
+using System.Collections.Generic;
+using System.Collections;
+using System.Globalization;
+using System.Linq;
+using System.Reflection;
+using System;
 
 namespace Polypiler.Core.Frontends.Perl.Syntax;
 
@@ -18,9 +20,9 @@ namespace Polypiler.Core.Frontends.Perl.Syntax;
 /// <see cref="ParserBase{Token,Kind}.Mark"/> translates a mark between the journals by raw position, so
 /// a rewind across a mode change lands on the same raw position.
 /// <see cref="ParserBase{Token,Kind}.MemoState"/> carries the mode in its low bit and the pragma
-/// generation above it, so no rule result crosses a mode or a pragma boundary. Nothing runs this until
-/// the frontend switches; <see cref="PerlParser"/> stays in production until the trees and the oracle
-/// agree.
+/// generation above it, so no rule result crosses a mode or a pragma boundary. This is the
+/// frontend's parser; the hand-written parser it replaced agreed with it on the goldens and
+/// retired with #1616.
 /// </summary>
 internal sealed partial class PerlGrammarParser : IQuoteHost {
 
@@ -165,35 +167,172 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
   /// The side effects taken during the parse, with the raw position each was taken past: a failed
   /// alternative restores its mark, and everything taken past that mark is undone — the single pass
   /// of the hand parser never takes an effect a later decision would discard, and the grammar may not
-  /// either. Scope entries, introductions and declarations record themselves here.
+  /// either. Scope entries, introductions and declarations record themselves here. An effect that can
+  /// be re-taken carries that too, so a memo hit replaying a span that took it re-takes it in place of
+  /// the execution the memo saves; an effect that cannot leaves such a span un-memoized.
   /// </summary>
-  private readonly List<(int Raw, Action Undo)> _effects = [];
+  private readonly List<(int Raw, Action Undo, Action? Redo, string Site)> _effects = [];
+
+  /// <summary>
+  /// The lexer's signature context, perl's SIGCONTEXT depth: raised for a parameter list so a bare
+  /// <c>$</c>, <c>@</c> or <c>%</c> lexes as the anonymous parameter, lowered for a default expression
+  /// where the punctuation variables are read again. Taken as an effect, so a discarded alternative
+  /// gives the depth back exactly where the hand's linear scan would never have raised it.
+  /// </summary>
+  private int _sigDepth;
+
+  /// <summary>
+  /// Whether the parse runs over a text embedded in a string: there the substring's end and the brace
+  /// closing the interpolation are the region's terminators, not the file's, so the statement head's
+  /// curly-bracket refusals do not apply.
+  /// </summary>
+  private bool _embeddedParse;
+
+  /// <summary>
+  /// The raw positions of the bumps no undo returns through: world changes whose effects no journal
+  /// keeps — a unit handed back, a defined sub and a constant stated beyond the parse. A span reaching
+  /// past one is only ever re-executed, never replayed, because its replay would skip those effects.
+  /// </summary>
+  private readonly List<int> _barriers = [];
+
+  /// <summary>The farthest barrier position: below it no span reaches, so the scan of all of them is skipped.</summary>
+  private int _maxBarrier;
 
   private int _pragmaGeneration;
 
+  /// <summary>
+  /// The number every world the parser ever enters got once: undoing a change returns to the world
+  /// entered, and its number, so the memo of that world is reused when the same alternative is met
+  /// again; only numbers this serial has handed out are numbers, so two different worlds never share one.
+  /// </summary>
+  private int _worldSerial;
+
+  /// <summary>Changes that outlive a balanced scope: the world a scope returns to is only worth taking
+  /// back while this has not moved since the scope opened.</summary>
+  private int _sharedChanges;
+
+  /// <summary>The world and the shared-change count each open scope was entered at.</summary>
+  private readonly Stack<(int World, int Shared)> _scopeFrames = new();
+
   /// <summary>The memo state of the generation: no rule result crosses a scope, pragma or mode boundary.</summary>
   private void BumpState() => this.MemoState = (this._pragmaGeneration << 1) | this.Mode;
+
+  /// <summary>
+  /// Takes a world no rewind returns to, and bars every span reaching past its position from replay:
+  /// the change keeps its effects outside the journal, and a replay would skip them.
+  /// </summary>
+  private void BarrierWorld() {
+    this.NextWorld();
+    var raw = this.RawOf(base.Mark);
+    this._barriers.Add(raw);
+    if (raw > this._maxBarrier)
+      this._maxBarrier = raw;
+  }
+
+  /// <summary>Takes the memo into a new world, whose number the serial gives out: what was memoized before belongs to the world left.</summary>
+  private void NextWorld() {
+    this._pragmaGeneration = ++this._worldSerial;
+    this.BumpState();
+  }
 
   private int RawOf(int mark) {
     var journal = this.Mode == TermMode ? this._termJournal : this._operatorJournal;
     return mark == 0 ? 0 : journal[mark - 1].End;
   }
 
-  private void Record(Action undo) => this._effects.Add((this.RawOf(base.Mark), undo));
+  private void Record(Action undo, Action? redo = null, [System.Runtime.CompilerServices.CallerMemberName] string site = "") => this._effects.Add((this.RawOf(base.Mark), undo, redo, site));
 
   /// <summary>
-  /// Takes a state change: the memo turns over with it, for what the guards read depends on the pragmas
-  /// and no rule result may cross the change, and it is recorded so a discarded alternative gives it
-  /// back — the undo turns the memo over again, for what the discarded span read after it is stale too.
+  /// Takes a state change: the memo turns over into a new world with it, for what the guards read
+  /// depends on the pragmas and no rule result may cross the change, and it is recorded so a discarded
+  /// alternative gives it back — the undo returns to the world entered before the change, which the
+  /// rewind has made what it was, memo and all. Where the change can be re-taken it is given as a redo:
+  /// a memo hit replaying a span that entered before the change re-takes it and turns the world over
+  /// again, landing on what the world would hold had the span really run.
   /// </summary>
-  private void Mutate(Action undo) {
-    this._pragmaGeneration++;
+  private void Mutate(Action undo, Action? redo = null, [System.Runtime.CompilerServices.CallerMemberName] string site = "") {
+    this._sharedChanges++;
+    var entered = this._pragmaGeneration;
+    this.NextWorld();
+    this.Record(
+      () => {
+        undo();
+        this._pragmaGeneration = entered;
+        this.BumpState();
+      },
+      redo,
+      site);
+  }
+
+  /// <summary>
+  /// Takes a change local to a balanced scope pair: it turns the memo over like any other, but it does
+  /// not count as leaving the scope, so the world a scope returns to is the world it opened in when
+  /// nothing outlived it.
+  /// </summary>
+  private void MutateBalanced(Action undo, Action? redo) {
+    var entered = this._pragmaGeneration;
+    this.NextWorld();
+    this.Record(
+      () => {
+        undo();
+        this._pragmaGeneration = entered;
+        this.BumpState();
+      },
+      redo);
+  }
+
+  /// <summary>
+  /// The changes taken past the position a rule started at, re-taken oldest first, as the memo asks
+  /// when a rule's span crossed a world boundary: every one of them must be re-takable or the crossing
+  /// result is not memoized. A re-taken change is journaled again at the position it was taken at, so
+  /// a rewind past the span gives it back no differently; the world the span ended in is entered after
+  /// the last change, not per change.
+  /// </summary>
+  protected override IReadOnlyList<Action>? ChangesInside(int mark) {
+    var floor = this.RawOf(mark);
+    if (this._maxBarrier > floor)
+      // A span reaching past a barrier may not be replayed, and a barrier is only ever a position:
+      // the farthest one answers for all of them.
+      return null;
+
+    if (this._effects.Count == 0 || this._effects[^1].Raw <= floor)
+      // Nothing was taken past the position: the span is uncrossed. The common insert ends here.
+      return Array.Empty<Action>();
+
+    List<(int Raw, Action Undo, Action Redo)> inside = [];
+    for (var i = this._effects.Count - 1; i >= 0 && this._effects[i].Raw > floor; i--) {
+      var (raw, undo, redo, _) = this._effects[i];
+      if (redo is null)
+        return null;
+
+      inside.Add((raw, undo, redo));
+    }
+
+    if (inside.Count == 0)
+      return Array.Empty<Action>();
+
+    var changes = new Action[inside.Count];
+    for (var i = 0; i < inside.Count; i++) {
+      var (raw, undo, redo) = inside[^(i + 1)];
+      changes[i] = () => {
+        redo();
+        this._effects.Add((raw, undo, redo, "replay"));
+      };
+    }
+
+    return changes;
+  }
+
+  /// <summary>
+  /// Enters the world a memoized result was left in, from the state it was recorded with — its number
+  /// above the mode bit, its mode below. The mode is set as the embedded parse restores it, without the
+  /// mark translation the mode hooks do: the memo hit has already put the position where the journal
+  /// of that mode counts the end of the replayed span.
+  /// </summary>
+  protected override void EnterWorld(int state) {
+    this._pragmaGeneration = state >> 1;
+    this.Mode = state & 1;
     this.BumpState();
-    this.Record(() => {
-      undo();
-      this._pragmaGeneration++;
-      this.BumpState();
-    });
   }
 
   /// <summary>Restoring the mark below where it stands discards the effects the discarded span took.</summary>
@@ -203,7 +342,7 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
       if (value < base.Mark) {
         var raw = this.RawOf(value);
         while (this._effects.Count > 0 && this._effects[^1].Raw > raw) {
-          var (_, undo) = this._effects[^1];
+          var (_, undo, _, _) = this._effects[^1];
           this._effects.RemoveAt(this._effects.Count - 1);
           undo();
         }
@@ -217,14 +356,44 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
 
   private void EnterScope() {
     var saved = this._scope;
-    this._scope = new GrammarScope(this._scope);
-    this.Mutate(() => this._scope = saved);
+    var fresh = new GrammarScope(this._scope);
+    this._scope = fresh;
+    var frame = (World: this._pragmaGeneration, Shared: this._sharedChanges);
+    this._scopeFrames.Push(frame);
+    this.MutateBalanced(
+      () => {
+        this._scope = saved;
+        this._scopeFrames.Pop();
+      },
+      () => {
+        this._scope = fresh;
+        this._scopeFrames.Push(frame);
+      });
   }
 
   private void ExitScope() {
     var saved = this._scope;
-    this._scope = this._scope.Parent!;
-    this.Mutate(() => this._scope = saved);
+    var parent = saved.Parent!;
+    this._scope = parent;
+    var frame = this._scopeFrames.Pop();
+    this.MutateBalanced(
+      () => {
+        this._scope = saved;
+        this._scopeFrames.Push(frame);
+      },
+      () => {
+        this._scope = parent;
+        this._scopeFrames.Pop();
+      });
+    // A scope that opened and closed without touching the shared parser state leaves the parse in the
+    // world it stood in before the scope: what the outer rules memoized under it still stands, and a
+    // block no longer voids the whole file's memo from the inside. Changes to the package, the pragma
+    // bundle or the unit outlive the scope object, and where any was taken the world stays where the
+    // scope left it.
+    if (this._sharedChanges == frame.Shared) {
+      this._pragmaGeneration = frame.World;
+      this.BumpState();
+    }
   }
 
   private PerlLexical Declare(char sigil, string name, PerlDeclarator kind) {
@@ -234,11 +403,17 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
     unit.Lexicals.Add(lexical);
     unit.Pad.Add(lexical);
     scope.Pending.Add(lexical);
-    this.Mutate(() => {
-      unit.Lexicals.Remove(lexical);
-      unit.Pad.Remove(lexical);
-      scope.Pending.Remove(lexical);
-    });
+    this.Mutate(
+      () => {
+        unit.Lexicals.Remove(lexical);
+        unit.Pad.Remove(lexical);
+        scope.Pending.Remove(lexical);
+      },
+      () => {
+        unit.Lexicals.Add(lexical);
+        unit.Pad.Add(lexical);
+        scope.Pending.Add(lexical);
+      });
     return lexical;
   }
 
@@ -253,12 +428,19 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
       scope.Names[lexical.PadName] = lexical;
 
     scope.Pending.Clear();
-    this.Mutate(() => {
-      foreach (var lexical in pending)
-        scope.Names.Remove(lexical.PadName);
+    this.Mutate(
+      () => {
+        foreach (var lexical in pending)
+          scope.Names.Remove(lexical.PadName);
 
-      scope.Pending.InsertRange(0, pending);
-    });
+        scope.Pending.InsertRange(0, pending);
+      },
+      () => {
+        foreach (var lexical in pending)
+          scope.Names[lexical.PadName] = lexical;
+
+        scope.Pending.Clear();
+      });
   }
 
   /// <summary>
@@ -269,7 +451,7 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
     var scope = this._scope;
     var saved = scope.Package;
     scope.Package = name;
-    this.Mutate(() => scope.Package = saved);
+    this.Mutate(() => scope.Package = saved, () => scope.Package = name);
   }
 
   private PerlLexical? Lookup(char sigil, string name) {
@@ -293,8 +475,27 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
     this._host = host;
     host.Utf8Of = () => this._scope.Utf8;
     host.ApostropheOf = () => this.Feature("apostrophe_as_package_separator");
-    this._termLexer = new PerlLexer(new PerlText(source, 1), 0, source.Length, host, nested: false);
-    this._operatorLexer = new PerlLexer(new PerlText(source, 1), 0, source.Length, host, nested: false);
+    this._termLexer = new PerlLexer(new PerlText(source, 1), 0, source.Length, host, nested: false, splitsSmartmatch: false);
+    this._operatorLexer = new PerlLexer(new PerlText(source, 1), 0, source.Length, host, nested: false, splitsSmartmatch: false);
+    this._termLexer.SignatureMode = this._operatorLexer.SignatureMode = () => this._sigDepth > 0;
+    foreach (var (name, prototype) in PerlPragmas.CoreFunctions)
+      this._subs[name] = new KnownSub(prototype, false);
+  }
+
+  /// <summary>
+  /// Parses a file and gives the constants its <c>use constant</c> and constant subs declare as well,
+  /// in the shape the entry of the hand parser had: the frontend and the parity harness come through here.
+  /// A <c>#!</c> line naming switches that change the program is beyond any parser of the text alone.
+  /// </summary>
+  public static (PerlDocument Document, IReadOnlyDictionary<string, PerlExpr?> Constants) ParseWithConstants(string file, string source) {
+    if (source.StartsWith("#!", StringComparison.Ordinal)) {
+      var end = source.IndexOf('\n');
+      var shebang = end < 0 ? source : source[..end];
+      if (shebang.Contains("perl", StringComparison.Ordinal) && System.Text.RegularExpressions.Regex.IsMatch(shebang, @"\s-[A-Za-z0-9]*[npaFl0xiE]"))
+        throw new PerlUnsupportedException("command-line switches on the #! line that change the program", 1);
+    }
+    var parser = new PerlGrammarParser(source, file);
+    return (parser.ParseFile(), parser.Constants);
   }
 
   /// <summary>
@@ -326,7 +527,21 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
   /// site goes through here, whichever reading the mark's translation drives.
   /// </summary>
   private void Fill(List<PerlToken> journal, PerlLexer lexer) {
-    journal.Add(lexer.Next(term: lexer == this._termLexer));
+    if (lexer == this._termLexer)
+      journal.Add(lexer.Next(term: true));
+    else {
+      var at = lexer.Position;
+      try {
+        journal.Add(lexer.Next(term: false));
+      } catch (PerlSyntaxException) {
+        // The operator reading re-lexes positions whose term tokenization it cannot reproduce: the `$`
+        // of `*$` is a name to the term reading and a stray sigil to this one. A refusal may not end a
+        // reading that only carries positions, so the character is skipped and the rules keep meeting
+        // real tokens where they read; a source a rule does read here is broken beyond this seam.
+        lexer.Position = at + 1;
+        journal.Add(new PerlToken(PerlTokenKind.Operator, lexer.Text.Value[at].ToString(), at, at + 1, lexer.LineAt(at)));
+      }
+    }
     if (journal[^1].Kind == PerlTokenKind.Heredoc && lexer.TryHeredocSpan(journal[^1].Start, out var lineEnd, out var afterTerminator))
       (lexer == this._termLexer ? this._operatorLexer : this._termLexer).AdoptHeredocSpan(lineEnd, afterTerminator);
   }
@@ -335,8 +550,9 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
   /// The index in the active mode where the mark of another mode resumes: the first token of the
   /// active reading that ends after the raw position the other reading reads next — the token covering
   /// that position, or the one starting at it, so a rewind lands on a whole token and a mark set
-  /// between two tokens on the token after. Both journals are lazy, so both are read on to the
-  /// position here: the source to state it, the target to find it.
+  /// between two tokens on the token after. A token the other reading consumed only a piece of is
+  /// whole spent here, so the resume point is the one after it. Both journals are lazy, so both are
+  /// read on to the position here: the source to state it, the target to find it.
   /// </summary>
   private int Translate(int mark, int from) {
     var source = from == TermMode ? this._termJournal : this._operatorJournal;
@@ -347,19 +563,74 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
     var raw = source[mark].Start;
     var target = this.Mode == TermMode ? this._termJournal : this._operatorJournal;
     var targetLexer = this.Mode == TermMode ? this._termLexer : this._operatorLexer;
-    var index = 0;
     while (true) {
-      while (index >= target.Count)
+      // The reading grows to the position rather than being walked to it: the tokens stand in raw
+      // order, so where the reading resumes is the first that covers the position, found among the
+      // ones already read. Only a reading that stopped at its end marker can lie, and the lie sits
+      // at the tail — the walk from the first token every time made the hooks quadratic in the file.
+      while (target.Count == 0 || !this.Covers(target[^1], raw))
         this.Fill(target, targetLexer);
 
-      var token = target[index];
-      if (token.Kind == PerlTokenKind.End || token.End > raw) {
-        return index;
+      var low = 0;
+      var high = target.Count - 1;
+      while (low < high) {
+        var middle = low + ((high - low) >> 1);
+        if (this.Covers(target[middle], raw))
+          high = middle;
+        else
+          low = middle + 1;
       }
 
-      ++index;
+      var token = target[low];
+      if (token.Start < raw) {
+        // The position stands inside a token of this reading, past where the token begins: the token
+        // is a lie about the resume point and re-lexing from the raw replaces it. Two readings tell it.
+        // A blind reading that saw the end of the program before the position is stale from inside the
+        // term span it missed: a term read consumed raw this reading lexed as the `__END__` or
+        // `__DATA__` marker (`/^__END__/` divides and xor and ends the file, read blind) — the marker
+        // swallowed the consumed span, while the tokens before it stand true at their raws. Or the
+        // other reading splits a token this one lexed whole and consumed a piece of it: the repetition
+        // of `($t)x10` takes the `x` this reading lexes apart from the operand, while the term reading
+        // knows one word `x10`, and the mark lands where the operand begins. Either way the lie is
+        // confined to the tail from this token on, so the tail goes back, the reading resumes at the
+        // raw the other reading stands at, and the floor rises so raw reads inside the replaced span
+        // land past it; then the world turns over, the rules memoized under the stale marks no longer
+        // stand, and the search finds the real token.
+        var lexerBefore = targetLexer.Position;
+        var dropStart = token.Start;
+        var dropped = new List<PerlToken>();
+        for (var i = target.Count - 1; i >= 0 && target[i].End > dropStart; i--)
+          dropped.Insert(0, target[i]);
+        this.SeekRawOne(targetLexer, target, dropStart, raw);
+        var savedRawAfter = this._rawAfter;
+        var floor = Math.Max(savedRawAfter, raw);
+        this._rawAfter = floor;
+        this._effects.Add((
+          raw,
+          () => {
+            this._rawAfter = savedRawAfter;
+            while (target.Count > 0 && target[^1].Start >= dropStart)
+              target.RemoveAt(target.Count - 1);
+            target.AddRange(dropped);
+            targetLexer.Position = lexerBefore;
+          },
+          () => {
+            this._rawAfter = floor;
+            while (target.Count > 0 && target[^1].End > dropStart)
+              target.RemoveAt(target.Count - 1);
+            targetLexer.Position = raw;
+          },
+          nameof(this.Translate)));
+        this.NextWorld();
+        continue;
+      }
+
+      return low;
     }
   }
+
+  /// <summary>Whether a read at the raw position resumes at this token: it ends after the position, or it is the end.</summary>
+  private bool Covers(PerlToken token, int raw) => token.Kind == PerlTokenKind.End || token.End > raw;
 
   /// <summary>
   /// Moves the position between the journals of two modes: the mark expressed in one reading becomes
@@ -382,8 +653,12 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
 
   /// <inheritdoc cref="EnterTerm"/>
   private void LeaveTerm() {
-    this.MemoState = this._savedState.Pop();
-    this.SwitchMode(this.MemoState & 1);
+    var saved = this._savedState.Pop();
+    this.SwitchMode(saved & 1);
+    // The way back can take a new world itself (a stale reading repaired in translation), so the
+    // saved generation is not the current one: the mode comes back from the save, the generation
+    // from the parser.
+    this.MemoState = (this._pragmaGeneration << 1) | (saved & 1);
   }
 
   /// <summary>
@@ -391,10 +666,7 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
   /// The <c>use</c> rules call it for <c>utf8</c> and the features, whose effect the lexer and the
   /// readers consult live but the memo tables may not.
   /// </summary>
-  private void InvalidateMemo() {
-    this._pragmaGeneration++;
-    this.MemoState = (this._pragmaGeneration << 1) | this.Mode;
-  }
+  private void InvalidateMemo() => this.BarrierWorld();
 
   /// <summary>
   /// The error of a missing forced group, at the next token of the active mode. The base reads the
@@ -409,6 +681,9 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
     "PACKAGE_NAME" => this.RaiseSyntaxErrorOnNextToken("package name expected"),
     "USE_MODULE" => this.RaiseSyntaxErrorOnNextToken("expected a module name or version"),
     "FOR_PAREN" => this.RaiseSyntaxErrorOnNextToken("expected '('"),
+    "Assignment" or "LowAnd" or "LowNot" or "Unary"
+      or "B8" or "B9" or "B10" or "B11" or "B12" or "B13" or "B14" or "B17" or "B18" or "B19"
+      => this.RaiseSyntaxErrorOnNextToken("expected a term"),
     _ => this.RaiseSyntaxErrorOnNextToken($"expected ({expected})")
   };
 
@@ -570,7 +845,7 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
     var saved = this._declName;
     var result = this.TokenAt(this.Mark++);
     this._declName = name;
-    this.Record(() => this._declName = saved);
+    this.Record(() => this._declName = saved, () => this._declName = name);
     return result;
   }
 
@@ -690,7 +965,7 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
     this.SeekRawOne(this._operatorLexer, this._operatorJournal, spanStart, target);
     var saved = this._rawAfter;
     this._rawAfter = target;
-    this._effects.Add((target, () => this._rawAfter = saved));
+    this._effects.Add((target, () => this._rawAfter = saved, () => this._rawAfter = target, nameof(this.SeekRaw)));
   }
 
   private void SeekRawOne(PerlLexer lexer, List<PerlToken> journal, int spanStart, int target) {
@@ -917,7 +1192,7 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
     var saved = this._builtinName;
     var result = this.ConsumeBuiltin(name);
     this._builtinName = name;
-    this.Record(() => this._builtinName = saved);
+    this.Record(() => this._builtinName = saved, () => this._builtinName = name);
     return result;
   }
 
@@ -949,7 +1224,7 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
     var saved = this._builtinName;
     var result = this.ConsumeBuiltin(name);
     this._builtinName = name;
-    this.Record(() => this._builtinName = saved);
+    this.Record(() => this._builtinName = saved, () => this._builtinName = name);
     return result;
   }
 
@@ -971,7 +1246,7 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
     this._builtinName = name;
     if (name == "sort")
       this.CheckCommaAfterWord("subroutine name", result.Line);
-    this.Record(() => this._builtinName = saved);
+    this.Record(() => this._builtinName = saved, () => this._builtinName = name);
     return result;
   }
 
@@ -1046,7 +1321,7 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
     var saved = this._bareName;
     var result = this.TokenAt(this.Mark++);
     this._bareName = token.Text;
-    this.Record(() => this._bareName = saved);
+    this.Record(() => this._bareName = saved, () => this._bareName = token.Text);
     return result;
   }
 
@@ -1076,7 +1351,7 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
     var saved = this._knownSub;
     var result = this.TokenAt(this.Mark++);
     this._knownSub = known;
-    this.Record(() => this._knownSub = saved);
+    this.Record(() => this._knownSub = saved, () => this._knownSub = known);
     return result;
   }
 
@@ -1108,7 +1383,51 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
   /// The token a statement starts on, peeked as the hand peeks it before it decides what the statement
   /// is. Nothing begins a statement at the end of the file, which is where the statement loop stops.
   /// </summary>
-  private PerlToken? ReadStatementHead() => this.Peek().Kind == PerlTokenKind.End ? null : this.Peek();
+  /// <summary>
+  /// The peek the hand reads at a statement start. The end closes the file but not a block — the hand's
+  /// <c>ParseStatements</c> says <c>missing right curly bracket</c> when it runs out of file inside one —
+  /// and a brace the other way closes no block at the file level: <c>unmatched right curly bracket</c>.
+  /// </summary>
+  private PerlToken? ReadStatementHead() {
+    this.ExpectTermStart();
+    var token = this.Peek();
+    if (token.Kind == PerlTokenKind.End)
+      return this._scope.Parent is null || this._embeddedParse ? null : throw this.FailHere("missing right curly bracket");
+    if (token.Is("}") && this._scope.Parent is null && !this._embeddedParse)
+      throw this.FailHere("unmatched right curly bracket");
+    return token;
+  }
+
+  /// <summary>
+  /// A statement begins in term context. The term reading that filled up to here may have lexed the
+  /// statement's first token blind, reading <c>%</c>, <c>&amp;</c>, <c>*</c>, <c>/</c>, <c>&lt;</c>
+  /// or <c>-</c> as an operator where the statement starts a sigil, a regex, a glob or a file test:
+  /// after a block's <c>}</c> the scan sees a closing term, where the grammar opens the next one.
+  /// Re-lex in expect-term context; where it decides otherwise, repoint the reading there - no outer
+  /// frame holds a mark past a statement's start, and results memoized under the stale reading no
+  /// longer stand.
+  /// </summary>
+  private void ExpectTermStart() {
+    var token = this.Peek();
+    if (token.Kind != PerlTokenKind.Operator || token.Text is not ("%" or "&" or "*" or "/" or "<" or "-"))
+      return;
+
+    var saved = this._termLexer.Position;
+    var fresh = this._termLexer.PeekTermStart(token.Start);
+    if (fresh.Kind == PerlTokenKind.Operator && fresh.Text == token.Text) {
+      this._termLexer.Position = saved;
+      return;
+    }
+
+    // The seek drops the stale token and everything the blind reading carried past it; the reading
+    // is armed again for the position it resumes at, since seeking clears the peek the check read.
+    this.SeekRawOne(this._termLexer, this._termJournal, token.Start, token.Start);
+    this._termLexer.PeekTermStart(token.Start);
+    this._termJournal.Add(this._termLexer.Next(term: true));
+    this.NextWorld();
+  }
+
+  private PerlSyntaxException FailHere(string message) => new($"syntax error: {message}", this.Peek().Line);
 
   /// <summary>
   /// The word <c>package</c> where a statement begins. Read bare, in the ambient reading: the name it
@@ -1176,7 +1495,7 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
     var token = this.RawWordAs(name, start, end);
     var saved = this._packageName;
     this._packageName = name;
-    this.Record(() => this._packageName = saved);
+    this.Record(() => this._packageName = saved, () => this._packageName = name);
     return token;
   }
 
@@ -1230,7 +1549,7 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
     var saved = this._declName;
     var result = this.TokenAt(this.Mark++);
     this._declName = name;
-    this.Record(() => this._declName = saved);
+    this.Record(() => this._declName = saved, () => this._declName = name);
     return result;
   }
 
@@ -1313,7 +1632,7 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
     var saved = this._subName;
     var token = this.RawWordAs(name, start, end);
     this._subName = name;
-    this.Record(() => this._subName = saved);
+    this.Record(() => this._subName = saved, () => this._subName = name);
     return token;
   }
 
@@ -1368,8 +1687,9 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
       return null;
 
     var saved = this._subAttrs;
-    this._subAttrs = [.. saved, .. names];
-    this.Record(() => this._subAttrs = saved);
+    List<string> merged = [.. saved, .. names];
+    this._subAttrs = merged;
+    this.Record(() => this._subAttrs = saved, () => this._subAttrs = merged);
     this.SeekRaw(start, at);
     return new PerlToken(PerlTokenKind.Word, "attributes", start, at, lexer.LineAt(start));
   }
@@ -1394,13 +1714,59 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
     return new PerlToken(PerlTokenKind.Word, prototype, at, after, lexer.LineAt(at));
   }
 
-  /// <summary>A signature variable: any sigil's token, judged after the hand judges it.</summary>
+  /// <summary>A signature variable: a sigil with a lexical name, judged as the hand judges it.</summary>
   private PerlToken? ReadSigVarTerm()
-    => this.VariablePeek('$') || this.VariablePeek('@') || this.VariablePeek('%') ? this.TokenAt(this.Mark++) : null;
+    => this.Peek() is { Kind: PerlTokenKind.Variable, Sigil: char s } token && "$@%".Contains(s) && IsLexicalName(token.Text)
+      ? this.TokenAt(this.Mark++)
+      : null;
 
-  /// <summary>The bare sigil of a slurpy signature parameter.</summary>
-  private PerlToken? ReadSigSigilTerm()
-    => this.Peek() is { Kind: PerlTokenKind.Cast, Text: "$" or "@" or "%" } ? this.TokenAt(this.Mark++) : null;
+  /// <summary>The bare sigil of an anonymous signature parameter: the cast, or the sigil the signature context left standing alone.</summary>
+  private PerlToken? ReadSigSigilTerm() {
+    var token = this.Peek();
+    return token.Kind == PerlTokenKind.Cast && token.Text is "$" or "@" or "%"
+      || token is { Kind: PerlTokenKind.Variable, Sigil: char s } && s is '$' or '@' or '%' && token.Text.Length == 1 && token.Text[0] == s
+      ? this.TokenAt(this.Mark++)
+      : null;
+  }
+
+  /// <summary>
+  /// The close of the parameter list: where the hand reads <c>ExpectOperator(")")</c> after the last
+  /// parameter, so anything standing there is the hand's refusal of a signature parameter.
+  /// </summary>
+  private PerlToken? ReadSigEndTerm() {
+    var token = this.Peek();
+    if (token.Is(")"))
+      return this.TokenAt(this.Mark++);
+    throw this.UnexpectedAt(token, "a signature parameter");
+  }
+
+  /// <summary>Opens perl's signature context over the parameter list; a discarded list gives the depth back with its mark.</summary>
+  private bool sig_open() {
+    ++this._sigDepth;
+    this.Mutate(() => --this._sigDepth, () => ++this._sigDepth);
+    return true;
+  }
+
+  /// <summary>Lowers the signature context for a default expression, where perl reads the punctuation variables again.</summary>
+  private bool sig_off() {
+    --this._sigDepth;
+    this.Mutate(() => ++this._sigDepth, () => --this._sigDepth);
+    return true;
+  }
+
+  /// <summary>Closes the signature context and lays the parameters out in the hand's order.</summary>
+  private List<PerlParameter> SigClose(PerlParameter? first, List<List<PerlParameter>> chunks) {
+    --this._sigDepth;
+    this.Mutate(() => ++this._sigDepth, () => --this._sigDepth);
+    return this.ConcatParams(first is null ? chunks : [[first], .. chunks]);
+  }
+
+  /// <summary>Raises the signature context again after a default expression, for the parameters that follow.</summary>
+  private SigDefaultInfo SigExprClose(SigDefaultInfo info) {
+    ++this._sigDepth;
+    this.Mutate(() => --this._sigDepth, () => ++this._sigDepth);
+    return info;
+  }
 
   /// <summary>The hand's refusal of a sub without a body, at the token where the body should stand.</summary>
   private PerlToken? RefuseSubBodyPeek() => throw this.UnexpectedAt(this.Peek(), "a sub body");
@@ -1511,6 +1877,36 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
     this.LeaveTerm();
     return result;
   }
+
+  /// <summary>
+  /// A block head of <c>sort</c>/<c>map</c>/<c>grep</c>/<c>any</c>/<c>all</c>, checked as the hand checks
+  /// it at the peek after the block: a comma stands where the list belongs, not between the block and it.
+  /// </summary>
+  private BlockHeadInfo BlockHeadChecked(PerlBlock block) {
+    var lexer = this.ActiveLexer;
+    var at = lexer.SkipSpace(this.RawStart());
+    if (lexer.At(at) == ',')
+      throw new PerlSyntaxException("syntax error near \",\", expected the list after the block", lexer.LineAt(at));
+    return new BlockHeadInfo(block, null, null);
+  }
+
+  /// <summary>
+  /// Whether the map/grep first argument of the parenthesized form ends where the hand demands: the
+  /// comma it takes, or the close paren that ends the call without a list at all.
+  /// </summary>
+  private bool map_sep_ok() {
+    var lexer = this.ActiveLexer;
+    var at = lexer.SkipSpace(this.RawStart());
+    var c = lexer.At(at);
+    if (c is ',' or ')' || c == '=' && lexer.At(at + 1) == '>')
+      return true;
+    throw new PerlSyntaxException(
+      $"syntax error near \"{lexer.Text.Value[at..Math.Min(at + 4, lexer.End)]}\", expected ',' after the first argument of {this._builtinName}",
+      lexer.LineAt(at));
+  }
+
+  /// <summary>The hand's refusal where an arrow finds neither a method name nor a subscript.</summary>
+  private bool arrow_operand() => throw this.UnexpectedAt(this.Peek(), "a method name or subscript");
 
   /// <summary>Whether a parenthesized list has more before its close.</summary>
   private bool before_paren_close() {
@@ -1667,6 +2063,14 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
   private PerlExpr DynamicMethod(PerlToken arrow, PerlToken name, List<PerlExpr>? arguments, bool parenthesized)
     => new PerlMethodCall(this.Chain, null, this.VarLeaf('$', name), arguments ?? []) { Line = arrow.Line, Parenthesized = parenthesized };
 
+  /// <summary>The dynamic method named by a dereference, the hand's <c>->$ { ... }</c> reading.</summary>
+  private PerlExpr CastMethod(PerlToken arrow, PerlExpr name, List<PerlExpr>? arguments, bool parenthesized)
+    => new PerlMethodCall(this.Chain, null, name, arguments ?? []) { Line = arrow.Line, Parenthesized = parenthesized };
+
+  /// <summary>The index of a slice subscript: the empty list perl reads between bare brackets.</summary>
+  private PerlExpr IndexOr(PerlExpr? index, PerlToken open)
+    => index ?? new PerlList([]) { Line = open.Line };
+
   /// <summary>
   /// The aggregate the postfix tails extend, one slot per <c>Postfixed</c> rule on the way down: a
   /// tail's operand parses its own chain recursively, and the slot below reappears when it is done.
@@ -1678,17 +2082,28 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
 
   private PerlExpr SeedChain(PerlExpr expression) {
     this._chainStack.Push(expression);
+    this.Record(() => this._chainStack.Pop(), () => this._chainStack.Push(expression));
     return expression;
   }
 
   private PerlExpr EndChain(PerlExpr seed, List<PerlExpr>? tails) {
-    this._chainStack.Pop();
+    var popped = this._chainStack.Pop();
+    this.Record(() => this._chainStack.Push(popped), () => this._chainStack.Pop());
     return tails is null || tails.Count == 0 ? seed : tails[^1];
   }
 
   private PerlExpr ChainTo(PerlExpr part) {
-    this._chainStack.Pop();
+    var popped = this._chainStack.Pop();
     this._chainStack.Push(part);
+    this.Record(
+      () => {
+        this._chainStack.Pop();
+        this._chainStack.Push(popped);
+      },
+      () => {
+        this._chainStack.Pop();
+        this._chainStack.Push(part);
+      });
     return part;
   }
 
@@ -1838,16 +2253,16 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
   /// </summary>
   private PerlUnit BeginImports(PerlToken head) {
     var saved = this._unit;
-    this._unit = new PerlUnit("BEGIN", saved);
-    this.Mutate(() => this._unit = saved);
+    var fresh = new PerlUnit("BEGIN", saved);
+    this._unit = fresh;
+    this.Mutate(() => this._unit = saved, () => this._unit = fresh);
     return saved;
   }
 
   /// <summary>Closes the import BEGIN: what follows the statement declares in the unit that surrounded it.</summary>
   private PerlExpr EndImports(PerlUnit saved, PerlExpr imports) {
     this._unit = saved;
-    this._pragmaGeneration++;
-    this.BumpState();
+    this.BarrierWorld();
     return imports;
   }
 
@@ -1954,8 +2369,9 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
   /// <summary>Opens the phase block's unit: the body declares in a unit of its own, given back by the close.</summary>
   private PhaseOpenInfo BeginPhase(PerlToken word) {
     var saved = this._unit;
-    this._unit = new PerlUnit(word.Text, saved);
-    this.Mutate(() => this._unit = saved);
+    var fresh = new PerlUnit(word.Text, saved);
+    this._unit = fresh;
+    this.Mutate(() => this._unit = saved, () => this._unit = fresh);
     return new PhaseOpenInfo(word.Text, saved);
   }
 
@@ -1964,8 +2380,7 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
     if (open.Phase is "BEGIN" or "UNITCHECK" or "CHECK")
       this.FollowBegin(body);
     this._unit = open.Saved;
-    this._pragmaGeneration++;
-    this.BumpState();
+    this.BarrierWorld();
     return new PerlPhaseBlock(open.Phase, body);
   }
 
@@ -2037,8 +2452,9 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
 
   private void EnterSubScope(string unitName) {
     var saved = this._unit;
-    this._unit = new PerlUnit(unitName, saved);
-    this.Mutate(() => this._unit = saved);
+    var fresh = new PerlUnit(unitName, saved);
+    this._unit = fresh;
+    this.Mutate(() => this._unit = saved, () => this._unit = fresh);
     this.EnterScope();
   }
 
@@ -2074,8 +2490,7 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
     var qualified = this.QualifyRaw(name.Text);
     this.ExitScope();
     this._unit = unit.Outer!;
-    this._pragmaGeneration++;
-    this.BumpState();
+    this.BarrierWorld();
     if (body is not null) {
       var declaration = new PerlSubDeclaration(qualified, sub) { Line = name.Line, Package = this.Package };
       this._defined.RemoveAll(d => d.Name == qualified);
@@ -2094,12 +2509,15 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
     var sub = new PerlSub(parts.Prototype, parts.Signature, parts.Attributes, body, unit) { Line = word.Line };
     this.ExitScope();
     this._unit = unit.Outer!;
-    this._pragmaGeneration++;
-    this.BumpState();
+    this.Record(() => this._unit = unit, () => this._unit = unit.Outer!);
     if (body is not null && !(parts.Attributes.Contains("const")
-        && body.Statements is [PerlExpressionStatement { Modifier: null, Expression: var folded }] && IsConstantExpression(folded)))
+        && body.Statements is [PerlExpressionStatement { Modifier: null, Expression: var folded }] && IsConstantExpression(folded))) {
       unit.Outer!.Pad.Add(unit);
-    return new PerlAnonSub(sub);
+      this.Mutate(() => unit.Outer!.Pad.Remove(unit), () => unit.Outer!.Pad.Add(unit));
+    } else
+      this.Mutate(static () => { }, static () => { });
+
+    return new PerlAnonSub(sub) { Line = word.Line };
   }
 
   /// <summary>The phase handler <c>sub BEGIN { }</c>: the phase block under the name the handler spelled.</summary>
@@ -2109,8 +2527,7 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
     if (phase is "BEGIN" or "UNITCHECK" or "CHECK")
       this.FollowBegin(body);
     this._unit = unit.Outer!;
-    this._pragmaGeneration++;
-    this.BumpState();
+    this.BarrierWorld();
     return new PerlPhaseBlock(phase, body);
   }
 
@@ -2275,21 +2692,21 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
     var scope = this._scope;
     var saved = scope.Features;
     scope.Features = features;
-    this.Mutate(() => scope.Features = saved);
+    this.Mutate(() => scope.Features = saved, () => scope.Features = features);
   }
 
   private void SetInteger(bool value) {
     var scope = this._scope;
     var saved = scope.Integer;
     scope.Integer = value;
-    this.Mutate(() => scope.Integer = saved);
+    this.Mutate(() => scope.Integer = saved, () => scope.Integer = value);
   }
 
   private void SetUtf8(bool value) {
     var scope = this._scope;
     var saved = scope.Utf8;
     scope.Utf8 = value;
-    this.Mutate(() => scope.Utf8 = saved);
+    this.Mutate(() => scope.Utf8 = saved, () => scope.Utf8 = value);
   }
 
   /// <summary>The features a <c>use feature</c> or <c>use experimental</c> names, bundles included; an experimental name the list does not carry is simply kept out.</summary>
@@ -2346,16 +2763,21 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
     var hadConstant = this.Constants.TryGetValue(qualified, out var savedValue);
     this._subs[qualified] = new KnownSub("", false);
     this.Constants[qualified] = value;
-    this.Mutate(() => {
-      if (had)
-        this._subs[qualified] = saved!;
-      else
-        this._subs.Remove(qualified);
-      if (hadConstant)
-        this.Constants[qualified] = savedValue;
-      else
-        this.Constants.Remove(qualified);
-    });
+    this.Mutate(
+      () => {
+        if (had)
+          this._subs[qualified] = saved!;
+        else
+          this._subs.Remove(qualified);
+        if (hadConstant)
+          this.Constants[qualified] = savedValue;
+        else
+          this.Constants.Remove(qualified);
+      },
+      () => {
+        this._subs[qualified] = new KnownSub("", false);
+        this.Constants[qualified] = value;
+      });
   }
 
   /// <summary>A function of <c>builtin</c> imported lexically, as <c>use builtin</c> and <c>use v5.40</c> do: a <c>state &amp;name</c> in the pad.</summary>
@@ -2365,30 +2787,37 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
     var had = scope.Names.TryGetValue(lexical.PadName, out var shadow);
     scope.Names[lexical.PadName] = lexical;
     scope.Pending.Remove(lexical);
-    this.Mutate(() => {
-      if (had)
-        scope.Names[lexical.PadName] = shadow!;
-      else
-        scope.Names.Remove(lexical.PadName);
-      scope.Pending.Add(lexical);
-    });
+    this.Mutate(
+      () => {
+        if (had)
+          scope.Names[lexical.PadName] = shadow!;
+        else
+          scope.Names.Remove(lexical.PadName);
+        scope.Pending.Add(lexical);
+      },
+      () => {
+        scope.Names[lexical.PadName] = lexical;
+        scope.Pending.Remove(lexical);
+      });
     this.PutSub(this.Qualify(name), new KnownSub(name is "true" or "false" or "inf" or "nan" ? "" : "$", false));
   }
 
   private void PutSub(string qualified, KnownSub sub) {
     var had = this._subs.TryGetValue(qualified, out var saved);
     this._subs[qualified] = sub;
-    this.Mutate(() => {
-      if (had)
-        this._subs[qualified] = saved!;
-      else
-        this._subs.Remove(qualified);
-    });
+    this.Mutate(
+      () => {
+        if (had)
+          this._subs[qualified] = saved!;
+        else
+          this._subs.Remove(qualified);
+      },
+      () => this._subs[qualified] = sub);
   }
 
   private void AddTo(HashSet<string> set, string item) {
     if (set.Add(item))
-      this.Mutate(() => set.Remove(item));
+      this.Mutate(() => set.Remove(item), () => set.Add(item));
   }
 
   private static string? ConstantString(PerlExpr expression) => expression switch {
@@ -2476,9 +2905,94 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
     => new PerlCall(word.Text, arguments) { Line = word.Line, Builtin = true, Handle = handle, Parenthesized = parenthesized };
 
   private PerlExpr BuiltinCall(PerlToken word, List<PerlExpr> arguments, bool parenthesized)
-    => new PerlCall(word.Text, arguments) { Line = word.Line, Builtin = true, Parenthesized = parenthesized };
+    => this.BuiltinCall(word, arguments, parenthesized, null);
+
+  /// <summary>
+  /// Builds a builtin's call. The hand's <c>Parenthesized</c> is a read of its single field, and the
+  /// field is whatever the last argument read wrote — the node of <c>scalar(keys %h)</c> wears no
+  /// parentheses, for the inner command read was the last write. The read is replayed from the tree
+  /// here, not from parser state: a mark on the effect journal cannot hold, since the element's own
+  /// backtracking rewinds past an inner read and the memo replays the node without taking it again
+  /// (see <see cref="LastWriteIn"/>). <c>ownRead</c> is the value this call's own read wrote to the
+  /// hand's field — <c>null</c> where the read never touches it, as the module name of <c>require</c>
+  /// does not; <c>nodeParenthesized</c> pins the node where the hand omits the initializer.
+  /// </summary>
+  private PerlExpr BuiltinCall(PerlToken word, List<PerlExpr> arguments, bool? ownRead, bool? nodeParenthesized = null) {
+    var call = new PerlCall(word.Text, arguments) {
+      Line = word.Line,
+      Builtin = true,
+      Parenthesized = nodeParenthesized ?? (this.LastWriteIn(arguments) ?? ownRead ?? false),
+    };
+    if (ownRead is bool read)
+      this._ownWrites[call] = read;
+    return call;
+  }
 
   private List<PerlExpr> Singleton(PerlExpr? expression) => expression is null ? [] : [expression];
+
+  // ---- the hand's parenthesization field, replayed from the tree ----
+  //
+  // The hand threads one field through its argument helpers: a read wrapped in parentheses writes
+  // <c>true</c>, a command-form read <c>false</c>, and the builtin's node reads back whatever the last
+  // write left. The grammar cannot hold that field as state — an element's own backtracking rewinds
+  // below a read taken inside it, and the memo then replays the node without taking the effect again.
+  // So every call that reads arguments through a helper records the value that read wrote, and the
+  // flag of a call is the last recorded value in the subtrees of its arguments, its own record standing
+  // in where the arguments write nothing. The record hangs off the node: a replayed node keeps its
+  // value, a discarded node's is never read, and the tree is exactly what the hand's single pass saw.
+
+  private readonly Dictionary<PerlCall, bool> _ownWrites = new(ReferenceEqualityComparer.Instance);
+  private readonly Dictionary<Type, PropertyInfo[]> _walkedTypes = [];
+
+  /// <summary>The calls whose argument reads never touch the field: the print family keeps a local flag,
+  /// the block list operators read their arguments without an argument helper.</summary>
+  private static readonly string[] FieldFreeCalls = ["print", "printf", "say", "exec", "system", "sort", "map", "grep", "any", "all"];
+
+  private bool? LastWriteIn(IReadOnlyList<PerlExpr>? arguments) {
+    if (arguments is null)
+      return null;
+    bool? result = null;
+    foreach (var argument in arguments)
+      result = this.LastWriteOf(argument) ?? result;
+    return result;
+  }
+
+  /// <summary>The last value written to the hand's field while the subtree of <paramref name="node"/> was
+  /// read: a deeper read wrote later than its ancestors and a later sibling argument later than its
+  /// elders, so the walk takes the last child that wrote before the node's own record.</summary>
+  private bool? LastWriteOf(PerlNode node) {
+    bool? result = null;
+    foreach (var property in this.WalkableProperties(node.GetType())) {
+      switch (property.GetValue(node)) {
+        case PerlNode child:
+          result = this.LastWriteOf(child) ?? result;
+          break;
+        case IEnumerable sequence:
+          foreach (var item in sequence)
+            if (item is PerlNode itemNode)
+              result = this.LastWriteOf(itemNode) ?? result;
+          break;
+      }
+    }
+
+    if (node is not PerlCall { Builtin: true } call || Array.IndexOf(FieldFreeCalls, call.Name) >= 0
+        || call.Name == "require" && call.Arguments is [PerlString { Bareword: true }])
+      return result;
+    return result ?? (this._ownWrites.TryGetValue(call, out var written) ? written : call.Parenthesized);
+  }
+
+  private PropertyInfo[] WalkableProperties(Type type) {
+    if (this._walkedTypes.TryGetValue(type, out var cached))
+      return cached;
+    var properties = type
+      .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+      .Where(static property => property.CanRead && property.Name != "Parenthesized" && property.Name != "Bareword"
+          && property.PropertyType != typeof(string)
+          && (typeof(PerlNode).IsAssignableFrom(property.PropertyType) || typeof(IEnumerable).IsAssignableFrom(property.PropertyType)))
+      .ToArray();
+    this._walkedTypes[type] = properties;
+    return properties;
+  }
 
   private PerlExpr BlockCall(PerlToken word, BlockHeadInfo? head, List<PerlExpr>? rest, bool parenthesized) {
     var arguments = new List<PerlExpr>();
@@ -2488,6 +3002,9 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
       arguments.AddRange(rest);
     return new PerlCall(word.Text, arguments) { Line = word.Line, Builtin = true, Block = head?.Block, Handle = head?.Handle, Parenthesized = parenthesized };
   }
+
+  private PerlExpr RefuseNotOperand()
+    => throw this.UnexpectedAt(this.Peek(), "an operand of not");
 
   private PerlExpr RefuseBuiltin(PerlToken word)
     => throw new PerlSyntaxException($"syntax error: unexpected '{word.Text}'", word.Line);
@@ -2561,7 +3078,7 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
     var saved = this._unit;
     var unit = new PerlUnit("", saved);
     this._unit = unit;
-    this.Mutate(() => this._unit = saved);
+    this.Mutate(() => this._unit = saved, () => this._unit = unit);
     this.EnterScope();
     return new AnonBlockOpen(saved, unit, brace.Line);
   }
@@ -2570,9 +3087,10 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
   private PerlExpr CloseAnonBlock(AnonBlockOpen open, List<PerlStatement> statements) {
     var body = new PerlBlock(statements) { Line = open.Line };
     this._unit = open.Saved;
-    this._unit.Pad.Add(open.Unit);
-    this._pragmaGeneration++;
-    this.BumpState();
+    this.Record(() => this._unit = open.Unit, () => this._unit = open.Saved);
+    var owner = this._unit;
+    owner.Pad.Add(open.Unit);
+    this.Mutate(() => owner.Pad.Remove(open.Unit), () => owner.Pad.Add(open.Unit));
     return new PerlAnonSub(new PerlSub(null, null, [], body, open.Unit) { Line = open.Line });
   }
 
@@ -2718,7 +3236,7 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
   private PerlVariable VarLeaf(char sigil, PerlToken token)
     => new(sigil, token.Text, this.Lookup(sigil, token.Text)) { Line = token.Line };
 
-  /// <summary>The version string a <c>v5.36.0</c> token says, as <c>PerlParser.VersionString</c>.</summary>
+  /// <summary>The version string a <c>v5.36.0</c> token says: its numbers as characters.</summary>
   private string VersionText(string text) {
     var parts = text.TrimStart('v').Replace("_", "", StringComparison.Ordinal).Split('.');
     var chars = new System.Text.StringBuilder();
@@ -2758,8 +3276,9 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
 
     var result = this.TokenAt(this.Mark++);
     var saved = this._quotedWords;
-    this._quotedWords = token.Keyword == "qw";
-    this.Record(() => this._quotedWords = saved);
+    var wordList = token.Keyword == "qw";
+    this._quotedWords = wordList;
+    this.Record(() => this._quotedWords = saved, () => this._quotedWords = wordList);
     return result;
   }
 
@@ -2805,7 +3324,7 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
     var result = this.TokenAt(this.Mark++);
     var saved = this._builtinName;
     this._builtinName = "";
-    this.Record(() => this._builtinName = saved);
+    this.Record(() => this._builtinName = saved, () => this._builtinName = "");
     return result;
   }
 
@@ -2853,14 +3372,30 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
   private PerlExpr DerefBlock(PerlBlock block)
     => block.Statements is [PerlExpressionStatement { Modifier: null } only] ? only.Expression : new PerlDoBlock(block) { Line = block.Line };
 
-  private PerlExpr DoFile(PerlToken word, PerlExpr? file) => file is null
-    ? throw this.DoRefusal()
-    : new PerlCall("do", this.Singleton(file)) { Line = word.Line, Builtin = true };
+  private PerlExpr DoFile(PerlToken word, PerlExpr? file) {
+    if (file is null)
+      throw this.DoRefusal();
+    var call = new PerlCall("do", this.Singleton(file)) { Line = word.Line, Builtin = true };
+    this._ownWrites[call] = false;
+    return call;
+  }
 
   /// <summary>The parenthesized file of <c>do</c>: the empty list refuses just as the bare form does.</summary>
-  private PerlExpr DoFileArgs(PerlToken word, List<PerlExpr> args) => args.Count == 0
-    ? throw this.DoRefusal()
-    : new PerlCall("do", args) { Line = word.Line, Builtin = true };
+  private PerlExpr DoFileArgs(PerlToken word, List<PerlExpr> args) {
+    if (args.Count == 0)
+      throw this.DoRefusal();
+    var call = new PerlCall("do", args) { Line = word.Line, Builtin = true };
+    this._ownWrites[call] = true;
+    return call;
+  }
+
+  /// <summary>The call form of <c>eval</c>: the hand's node carries no flag of its own, yet its argument
+  /// read wrote the field — the value rides the record for the replay of <see cref="LastWriteIn"/>.</summary>
+  private PerlExpr EvalRead(PerlToken word, List<PerlExpr> args, bool parenthesizedRead) {
+    var call = new PerlCall("eval", args) { Line = word.Line, Builtin = true };
+    this._ownWrites[call] = parenthesizedRead;
+    return call;
+  }
 
   private PerlSyntaxException DoRefusal() => this.UnexpectedAt(this.Peek(), "a block or a file after do");
 
@@ -2883,13 +3418,14 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
     var savedGeneration = this._pragmaGeneration;
     var savedScope = this._scope;
     var savedUnit = this._unit;
-    this._termLexer = new PerlLexer(text, start, end, this._host, nested: true);
-    this._operatorLexer = new PerlLexer(text, start, end, this._host, nested: true);
+    var savedEmbedded = this._embeddedParse;
+    this._embeddedParse = true;
+    this._termLexer = new PerlLexer(text, start, end, this._host, nested: true, splitsSmartmatch: false);
+    this._operatorLexer = new PerlLexer(text, start, end, this._host, nested: true, splitsSmartmatch: false);
     this._termJournal.Clear();
     this._operatorJournal.Clear();
     this._effects.Clear();
-    this._pragmaGeneration++;
-    this.BumpState();
+    this.NextWorld();
     base.Mark = 0;
     try {
       var line = this._operatorLexer.Line;
@@ -2907,6 +3443,7 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
         throw this.UnexpectedAt(token, "the end of the interpolated expression");
       return expression;
     } finally {
+      this._embeddedParse = savedEmbedded;
       this.Mode = savedMode;
       this._termLexer = savedTerm;
       this._operatorLexer = savedOperator;
@@ -2919,8 +3456,8 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
       base.Mark = savedMark;
       this._effects.Clear();
       this._effects.AddRange(savedEffects);
-      this._pragmaGeneration = savedGeneration + 2;
-      this.MemoState = (this._pragmaGeneration << 1) | savedMode;
+      this._pragmaGeneration = savedGeneration;
+      this.BumpState();
     }
   }
 

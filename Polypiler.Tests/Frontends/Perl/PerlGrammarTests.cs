@@ -32,7 +32,7 @@ public sealed class PerlGrammarTests {
   /// <summary>The tree and the constants of a source on text form, or the error that refuses it.</summary>
   private static string Outcome(string file, string source) {
     try {
-      var (document, constants) = PerlParser.ParseWithConstants(file, source);
+      var (document, constants) = PerlGrammarParser.ParseWithConstants(file, source);
       var text = new StringBuilder(PerlTreeText.Of(document));
       foreach (var (name, value) in constants.OrderBy(pair => pair.Key, StringComparer.Ordinal)) {
         text.Append("constant ");

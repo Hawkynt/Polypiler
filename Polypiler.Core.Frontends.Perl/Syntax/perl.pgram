@@ -121,6 +121,7 @@ SUB_ATTRS ~ ReadSubAttributesTerm PerlToken
 PROTO_PAREN - ReadPrototypeTerm PerlToken
 SIG_VAR - ReadSigVarTerm PerlToken
 SIG_SIGIL - ReadSigSigilTerm PerlToken
+SIG_END - ReadSigEndTerm PerlToken
 SUB_BODY_REFUSE ~ RefuseSubBodyPeek PerlToken
 PACKAGE_WORD - ReadPackageKeyword PerlToken
 PACKAGE_NAME - ReadPackageName PerlToken
@@ -197,13 +198,13 @@ OpenUseImports[PerlUnit]: t=term(USE_IMPORT_HEAD) { this.BeginImports(t) }
 # read in the operator reading, where the hand peeks them.
 OpenScope[PerlToken]: h=term(STATEMENT_HEAD) { this.EnterScopeOn(h) }
 CloseParen[PerlToken]: c=')' { this.IntroduceOn(c) }
-Condition[PerlExpr] (memo): o=term('(') e=Expression c=CloseParen { e }
+Condition[PerlExpr] (memo): &&'(' e=Expression c=CloseParen { e }
 IfStatement[PerlStatement] (memo): w=term(IF_HEAD) o=OpenScope f=IfClause r=[ElsifTails] e=[ElseClause] { this.IfStatement(w, f, r, e) }
 IfClause[IfClause] (memo): c=Condition b=Block { new IfClause(c, b) }
 ElsifTails[List<IfClause>] (memo): (t=ElsifClause)+
 ElsifClause[IfClause] (memo): 'elsif' c=Condition b=Block { new IfClause(c, b) }
 ElseClause[PerlBlock] (memo): 'else' b=Block { b }
-WhileStatement[PerlStatement] (memo): w=term(WHILE_HEAD) o=OpenScope p=term('(') e=[Expression] c=CloseParen b=Block cc=[ContinueBlock] { this.WhileStatement(w, e, b, cc) }
+WhileStatement[PerlStatement] (memo): w=term(WHILE_HEAD) o=OpenScope p=&&'(' e=[Expression] c=CloseParen b=Block cc=[ContinueBlock] { this.WhileStatement(w, e, b, cc) }
 
 # The for statement, in the three shapes the hand's ParseFor builds. The loop spec — a declarator with
 # its variables, a plain scalar, or the backslash of a refaliasing the hand refuses — sits OUTSIDE the
@@ -218,6 +219,7 @@ ForStatement[PerlStatement] (memo): w=term(FOR_HEAD) o=OpenScope v=LoopVars p=&&
   | w=term(FOR_HEAD) o=OpenScope p=&&(FOR_PAREN) r=[Expression] e=CloseParen b=Block cc=[ContinueBlock] { this.ImplicitForeach(w, r, b, cc) }
 LoopVars[LoopVarSpec]: d=term(FOR_DECL_WORD) f=&&(LoopDeclForm) { new LoopVarSpec(this.DeclaratorOf(d.Text), f) }
   | v=term(FOR_PLAIN_VAR) { new LoopVarSpec(null, [this.VarLeaf('$', v)]) }
+  | ?cast_dollar x=CastExpr { new LoopVarSpec(null, [new PerlVariable('$', "", null) { Line = x.Line }]) }
   | b=term(FOR_REFALIAS) { this.RefuseRefalias(b) }
 LoopDeclForm[List<PerlVariable>] (memo): o='(' v=[LoopDeclItems] &&(')') { v ?? [] }
   | i=LoopVarItem { [i] }
@@ -268,16 +270,14 @@ AnonSubEnd[PerlBlock] (memo): o=OpenSubBody s=Statements c=CloseBrace { new Perl
   | r=SUB_BODY_REFUSE { null }
 OpenSubBody[PerlToken]: b=term('{') { this.IntroduceEnter(b) }
 AnonSubExpr[PerlExpr] (memo): w=term(SUB_ANON_WORD) o=SUB_SCOPE_ANON h=AnonSubRest e=AnonSubEnd { this.FinishAnonSub(w, h, e) }
-Signature[List<PerlParameter>] (memo): '(' ps=[SigItems] &&')' { ps ?? [] }
-SigItems[List<PerlParameter>] (memo): c=SigChunk* { this.ConcatParams(c) }
+Signature[List<PerlParameter>] (memo): '(' ?sig_open f=[SigParam] cs=SigChunk* SIG_END { this.SigClose(f, cs) }
 SigChunk[List<PerlParameter>] (memo): s=SigSep+ p=[SigParam] { p is null ? [] : [p] }
-  | p=SigParam { [p] }
 SigSep[PerlToken] (memo): m=',' { m }
 SigParam[PerlParameter] (memo): v=term(SIG_VAR) d=[SigDefault] { this.SignatureParameter(v, d) }
   | g=term(SIG_SIGIL) d=[SigDefault] { this.SignaturePlaceholder(g, d) }
-SigDefault[SigDefaultInfo] (memo): m='=' v=[Assignment] { new SigDefaultInfo("=", v) }
-  | m='//=' v=[Assignment] { new SigDefaultInfo("//=", v) }
-  | m='||=' v=[Assignment] { new SigDefaultInfo("||=", v) }
+SigDefault[SigDefaultInfo] (memo): m='=' ?sig_off v=[Assignment] { this.SigExprClose(new SigDefaultInfo("=", v)) }
+  | m='//=' ?sig_off v=[Assignment] { this.SigExprClose(new SigDefaultInfo("//=", v)) }
+  | m='||=' ?sig_off v=[Assignment] { this.SigExprClose(new SigDefaultInfo("||=", v)) }
 
 # A block opens a scope and closes it again; the guard at a statement start tells the anonymous hash
 # from the block the way perl guesses (LooksLikeAnonHash), and the open rule carries the scope effect
@@ -368,8 +368,10 @@ BindTail[List<Op>] (memo): (o=('=~' | '!~') x=&&(Unary) { new Op(o, x) })+
 
 # The unary operators bind tighter than everything but `**`: the symbolic ones peeked in term
 # reading; `-` takes a bareword as its string where ReadMinusWord's guards agree, else an operand.
+# The term reading keeps `~~` whole, so the double complement of `~~$x` is one token to the rule.
 Unary[PerlExpr]:
     | t=term('!') o=Unary { new PerlUnary("!", o) { Line = t.Line } }
+  | t=term('~~') o=Unary { new PerlUnary("~", new PerlUnary("~", o) { Line = t.Line }) { Line = t.Line } }
   | t=term('~') o=Unary { new PerlUnary("~", o) { Line = t.Line } }
   | t=term('~.') o=Unary { new PerlUnary("~.", o) { Line = t.Line } }
   | t=term('\\') o=Unary { new PerlUnary("\\", o) { Line = t.Line } }
@@ -392,7 +394,7 @@ Increment[PerlExpr]:
 # tail's operand cannot corrupt it. The raw forms after the arrow (`->@*`, `->$#*`, `->@[`) consume
 # characters no token reads, through the peek readers' scan; method names read as words of the term.
 Postfixed[PerlExpr] (memo): s=ChainSeed t=[PostfixTails] { this.EndChain(s, t) }
-ChainSeed[PerlExpr] (memo): e=Primary { this.SeedChain(e) }
+ChainSeed[PerlExpr]: e=Primary { this.SeedChain(e) }
 PostfixTails[List<PerlExpr>] (memo): (p=PostfixPart { (PerlExpr)this.ChainTo(p) })+
 PostfixPart[PerlExpr] (memo):
     | ?sub_element lb='[' i=Expression &&(']') { new PerlElement(new PerlDeref('@', this.Chain) { Line = lb.Line }, i, false) { Line = lb.Line } }
@@ -400,15 +402,18 @@ PostfixPart[PerlExpr] (memo):
   | ?sub_call o='(' b=ArgsBody { new PerlCallReference(this.Chain, b) { Line = o.Line } }
   | a='->' s=ARROW_STAR { new PerlDeref(s.Text[0], this.Chain) { Line = a.Line } }
   | a='->' x=ARROW_INDEX { new PerlLastIndex(new PerlDeref('@', this.Chain) { Line = a.Line }) { Line = a.Line } }
-  | a='->' s=ARROW_SIGIL lb='[' i=Expression &&(']') { new PerlSlice(new PerlDeref('@', this.Chain) { Line = a.Line }, i, false, s.Text[0] == '%') { Line = lb.Line } }
-  | a='->' s=ARROW_SIGIL lb='{' k=HashKey &&'}' { new PerlSlice(new PerlDeref('%', this.Chain) { Line = a.Line }, k, true, s.Text[0] == '%') { Line = lb.Line } }
+  | a='->' s=ARROW_SIGIL lb='[' i=[Expression] &&(']') { new PerlSlice(new PerlDeref('@', this.Chain) { Line = a.Line }, this.IndexOr(i, lb), false, s.Text[0] == '%') { Line = lb.Line } }
+  | a='->' s=ARROW_SIGIL lb='{' k=[HashKey] &&'}' { new PerlSlice(new PerlDeref('%', this.Chain) { Line = a.Line }, this.IndexOr(k, lb), true, s.Text[0] == '%') { Line = lb.Line } }
   | a='->' ?arrow_bracket lb='[' i=Expression &&(']') { new PerlElement(new PerlDeref('@', this.Chain) { Line = a.Line }, i, false) { Line = lb.Line } }
   | a='->' ?arrow_brace lb='{' k=HashKey &&'}' { new PerlElement(new PerlDeref('%', this.Chain) { Line = a.Line }, k, true) { Line = lb.Line } }
   | a='->' o='(' b=ArgsBody { new PerlCallReference(this.Chain, b) { Line = a.Line } }
   | a='->' v=term(VAR_SCALAR) o='(' b=ArgsBody { this.DynamicMethod(a, v, b, true) }
   | a='->' v=term(VAR_SCALAR) { this.DynamicMethod(a, v, null, false) }
+  | a='->' x=CastExpr o='(' b=ArgsBody { this.CastMethod(a, x, b, true) }
+  | a='->' x=CastExpr { this.CastMethod(a, x, null, false) }
   | a='->' w=term(WORD) o='(' b=ArgsBody { new PerlMethodCall(this.Chain, w.Text, null, b) { Line = a.Line, Parenthesized = true } }
   | a='->' w=term(WORD) { new PerlMethodCall(this.Chain, w.Text, null, []) { Line = a.Line } }
+  | a='->' ?arrow_operand { null! }
 
 # The primaries of ParsePrimary. Subscripts appear as the bracket forms of the variable atoms (the
 # sigil deciding which aggregate the subscripted node reads); their chains land with the postfix
@@ -416,18 +421,18 @@ PostfixPart[PerlExpr] (memo):
 # ride the QUOTE kinds.
 Primary[PerlExpr]:
     | x=CastExpr { x }
-    | ob='(' b=Items? sb='[' i=Expression &&(']') { this.ParenSlice(b, i, ob.Line, sb.Line) }
+    | ob='(' b=Items? &&')' sb='[' i=[Expression] &&(']') { this.ParenSlice(b, this.IndexOr(i, sb), ob.Line, sb.Line) }
   | o='(' b=Items? &&')' { this.ParenList(b, o.Line) }
   | o='[' b=Items? &&']' { new PerlAnonArray(this.ArgItemsOf(b)) { Line = o.Line } }
   | o='{' b=Items? &&'}' { new PerlAnonHash(this.ArgItemsOf(b)) { Line = o.Line } }
   | v=term(VAR_SCALAR) lb='[' i=Expression &&(']') { new PerlElement(this.VarLeaf('@', v), i, false) { Line = lb.Line } }
   | v=term(VAR_SCALAR) lb='{' k=HashKey &&'}' { new PerlElement(this.VarLeaf('%', v), k, true) { Line = lb.Line } }
   | v=term(VAR_SCALAR) { this.VarLeaf('$', v) }
-  | v=term(VAR_ARRAY) lb='[' i=Expression &&(']') { new PerlSlice(this.VarLeaf('@', v), i, false, false) { Line = lb.Line } }
-  | v=term(VAR_ARRAY) lb='{' k=HashKey &&'}' { new PerlSlice(this.VarLeaf('%', v), k, true, false) { Line = lb.Line } }
+  | v=term(VAR_ARRAY) lb='[' i=[Expression] &&(']') { new PerlSlice(this.VarLeaf('@', v), this.IndexOr(i, lb), false, false) { Line = lb.Line } }
+  | v=term(VAR_ARRAY) lb='{' k=[HashKey] &&'}' { new PerlSlice(this.VarLeaf('%', v), this.IndexOr(k, lb), true, false) { Line = lb.Line } }
   | v=term(VAR_ARRAY) { this.VarLeaf('@', v) }
-  | v=term(VAR_HASH) ?var_hash_tight lb='[' i=Expression &&(']') { new PerlSlice(this.VarLeaf('@', v), i, false, true) { Line = lb.Line } }
-  | v=term(VAR_HASH) ?var_hash_tight lb='{' k=HashKey &&'}' { new PerlSlice(this.VarLeaf('%', v), k, true, true) { Line = lb.Line } }
+  | v=term(VAR_HASH) ?var_hash_tight lb='[' i=[Expression] &&(']') { new PerlSlice(this.VarLeaf('@', v), this.IndexOr(i, lb), false, true) { Line = lb.Line } }
+  | v=term(VAR_HASH) ?var_hash_tight lb='{' k=[HashKey] &&'}' { new PerlSlice(this.VarLeaf('%', v), this.IndexOr(k, lb), true, true) { Line = lb.Line } }
   | v=term(VAR_HASH) { this.VarLeaf('%', v) }
   | v=term(VAR_INDEX) { new PerlLastIndex(this.VarLeaf('@', v)) { Line = v.Line } }
   | v=term(VAR_CODE) '(' b=ArgsBody { this.CodeCall(v, b) }
@@ -450,7 +455,10 @@ Primary[PerlExpr]:
   | w=term(GOTO_WORD) l=term(GOTO_LABEL) { this.GotoLabel(w, l) }
   | w=term(GOTO_WORD) ?has_operand e=B16 { new PerlJump("goto", null, e) { Line = w.Line } }
   | w=term(GOTO_WORD) { new PerlJump("goto", null, null) { Line = w.Line } }
-  | w=term(RETURN_WORD) v=[CommaList] { new PerlJump("return", null, v) { Line = w.Line } }
+  | w=term(RETURN_WORD) ?can_start_term v=[CommaList] { new PerlJump("return", null, v) { Line = w.Line } }
+  | w=term(RETURN_WORD) { new PerlJump("return", null, null) { Line = w.Line } }
+  | t=term(NOT) ?can_start_term o=LowNot { new PerlUnary("not", o) { Line = t.Line } }
+  | t=term(NOT) { this.RefuseNotOperand() }
   | x=DoExpr { x }
   | x=EvalExpr { x }
   | w=term(CORE_REFUSED) { this.RefuseCoreWord(w) }
@@ -480,11 +488,11 @@ Primary[PerlExpr]:
 CastExpr[PerlExpr] (memo): ?cast_dollar c=term(CAST) i=CastInner lb='[' x=Expression &&(']') { new PerlElement(this.CastDeref(c, i, '@'), x, false) { Line = lb.Line } }
   | ?cast_dollar c=term(CAST) i=CastInner lb='{' k=HashKey &&'}' { new PerlElement(this.CastDeref(c, i, '%'), k, true) { Line = lb.Line } }
   | ?cast_dollar c=term(CAST) i=CastInner { this.CastPlain(c, i) }
-  | ?cast_at c=term(CAST) i=CastInner ?tight_index lb='[' x=Expression &&(']') { new PerlSlice(this.CastDeref(c, i, '@'), x, false, false) { Line = lb.Line } }
-  | ?cast_at c=term(CAST) i=CastInner ?tight_key lb='{' k=HashKey &&'}' { new PerlSlice(this.CastDeref(c, i, '%'), k, true, false) { Line = lb.Line } }
+  | ?cast_at c=term(CAST) i=CastInner ?tight_index lb='[' x=[Expression] &&(']') { new PerlSlice(this.CastDeref(c, i, '@'), this.IndexOr(x, lb), false, false) { Line = lb.Line } }
+  | ?cast_at c=term(CAST) i=CastInner ?tight_key lb='{' k=[HashKey] &&'}' { new PerlSlice(this.CastDeref(c, i, '%'), this.IndexOr(k, lb), true, false) { Line = lb.Line } }
   | ?cast_at c=term(CAST) i=CastInner { this.CastPlain(c, i) }
-  | ?cast_percent c=term(CAST) i=CastInner ?tight_index lb='[' x=Expression &&(']') { new PerlSlice(this.CastDeref(c, i, '@'), x, false, true) { Line = lb.Line } }
-  | ?cast_percent c=term(CAST) i=CastInner ?tight_key lb='{' k=HashKey &&'}' { new PerlSlice(this.CastDeref(c, i, '%'), k, true, true) { Line = lb.Line } }
+  | ?cast_percent c=term(CAST) i=CastInner ?tight_index lb='[' x=[Expression] &&(']') { new PerlSlice(this.CastDeref(c, i, '@'), this.IndexOr(x, lb), false, true) { Line = lb.Line } }
+  | ?cast_percent c=term(CAST) i=CastInner ?tight_key lb='{' k=[HashKey] &&'}' { new PerlSlice(this.CastDeref(c, i, '%'), this.IndexOr(k, lb), true, true) { Line = lb.Line } }
   | ?cast_percent c=term(CAST) i=CastInner { this.CastPlain(c, i) }
   | ?cast_amp c=term(CAST) i=CastInner lb='(' b=ArgsBody { new PerlCallReference(this.CastDeref(c, i, '&'), b) { Line = c.Line } }
   | ?cast_amp c=term(CAST) i=CastInner { new PerlCallReference(this.CastDeref(c, i, '&'), null) { Line = c.Line } }
@@ -505,8 +513,8 @@ DoExpr[PerlExpr] (memo): w=term(DO_WORD) b=Block { new PerlDoBlock(b) { Line = w
   | w=term(DO_WORD) o='(' b=ArgsBody { this.DoFileArgs(w, b) }
   | w=term(DO_WORD) a=[UnaryBuiltinOperand] { this.DoFile(w, a) }
 EvalExpr[PerlExpr] (memo): w=term(EVAL_WORD) b=Block { new PerlEvalBlock(b) { Line = w.Line } }
-  | w=term(EVAL_WORD) o='(' b=ArgsBody { new PerlCall("eval", b) { Line = w.Line, Builtin = true } }
-  | w=term(EVAL_WORD) a=[UnaryBuiltinOperand] { new PerlCall("eval", this.Singleton(a)) { Line = w.Line, Builtin = true } }
+  | w=term(EVAL_WORD) o='(' b=ArgsBody { this.EvalRead(w, b, true) }
+  | w=term(EVAL_WORD) a=[UnaryBuiltinOperand] { this.EvalRead(w, this.Singleton(a), false) }
 
 # The variable list of a declaration. The list may wear parentheses and pile its separators (the hand
 # loop swallows a leading comma and accepts `,` and `=>` alike); `undef` holds the place of a variable.
@@ -546,10 +554,10 @@ ListBuiltinCall[PerlExpr] (memo): w=term(BUILTIN_LIST) o='(' b=ArgsBody { this.B
 ListBuiltinOperand[PerlExpr] (memo): ?unary_operand_coming a=CommaList { a }
 TermBuiltinCall[PerlExpr] (memo): w=term(BUILTIN_TERM) o='(' &&(')') { this.BuiltinCall(w, [], false) }
   | w=term(BUILTIN_TERM) { this.BuiltinCall(w, [], false) }
-RequireCall[PerlExpr] (memo): w=term(BUILTIN_REQUIRE) m=term(MODULE_WORD) { this.BuiltinCall(w, this.Singleton(new PerlString(m.Text) { Line = m.Line, Bareword = true }), false) }
-  | w=term(BUILTIN_REQUIRE) o='(' b=ArgsBody { this.BuiltinCall(w, b, false) }
-  | w=term(BUILTIN_REQUIRE) ?can_start_term e=B16 { this.BuiltinCall(w, this.Singleton(e), false) }
-  | w=term(BUILTIN_REQUIRE) { this.BuiltinCall(w, [], false) }
+RequireCall[PerlExpr] (memo): w=term(BUILTIN_REQUIRE) m=term(MODULE_WORD) { this.BuiltinCall(w, this.Singleton(new PerlString(m.Text) { Line = m.Line, Bareword = true }), (bool?)null) }
+  | w=term(BUILTIN_REQUIRE) o='(' b=ArgsBody { this.BuiltinCall(w, b, true, false) }
+  | w=term(BUILTIN_REQUIRE) ?can_start_term e=B16 { this.BuiltinCall(w, this.Singleton(e), false, false) }
+  | w=term(BUILTIN_REQUIRE) { this.BuiltinCall(w, [], false, false) }
 
 # The list-with-block builtins `sort`/`map`/`grep`/`any`/`all`. The head is a block, a `sort` sub-name,
 # or (for map/grep) a first expression ending in a comma; `sort`/`any`/`all` read `{` always as a block,
@@ -558,13 +566,13 @@ RequireCall[PerlExpr] (memo): w=term(BUILTIN_REQUIRE) m=term(MODULE_WORD) { this
 BlockBuiltinCall[PerlExpr] (memo): c=BlockBuiltinParen { c } | c=BlockBuiltinCommand { c }
 BlockBuiltinParen[PerlExpr] (memo): w=term(BUILTIN_BLOCK) o='(' h=[BlockHeadParen] r=[ParenRest] &&(')') { this.BlockCall(w, h, r, true) }
 BlockBuiltinCommand[PerlExpr] (memo): w=term(BUILTIN_BLOCK) h=[BlockHeadCommand] r=[CommandRest] { this.BlockCall(w, h, r, false) }
-BlockHeadParen[BlockHeadInfo] (memo): ?name_is_sort_any_all b=Block { new BlockHeadInfo(b, null, null) }
-  | b=GuardedBlock { new BlockHeadInfo(b, null, null) }
+BlockHeadParen[BlockHeadInfo] (memo): ?name_is_sort_any_all b=Block { this.BlockHeadChecked(b) }
+  | b=GuardedBlock { this.BlockHeadChecked(b) }
   | h=term(SORT_WORD_HANDLE) { new BlockHeadInfo(null, new PerlString(h.Text) { Line = h.Line, Bareword = true }, null) }
   | v=term(SORT_VAR_HANDLE) { new BlockHeadInfo(null, this.VarLeaf('$', v), null) }
-  | ?map_grep_first e=Assignment s=[MapSep] { new BlockHeadInfo(null, null, e) }
-BlockHeadCommand[BlockHeadInfo] (memo): ?name_is_sort_any_all b=Block { new BlockHeadInfo(b, null, null) }
-  | b=GuardedBlock { new BlockHeadInfo(b, null, null) }
+  | ?map_grep_first e=Assignment ?map_sep_ok s=[MapSep] { new BlockHeadInfo(null, null, e) }
+BlockHeadCommand[BlockHeadInfo] (memo): ?name_is_sort_any_all b=Block { this.BlockHeadChecked(b) }
+  | b=GuardedBlock { this.BlockHeadChecked(b) }
   | h=term(SORT_WORD_HANDLE) { new BlockHeadInfo(null, new PerlString(h.Text) { Line = h.Line, Bareword = true }, null) }
   | v=term(SORT_VAR_HANDLE) { new BlockHeadInfo(null, this.VarLeaf('$', v), null) }
   | ?map_grep_first e=Assignment &&(MapSep) { new BlockHeadInfo(null, null, e) }

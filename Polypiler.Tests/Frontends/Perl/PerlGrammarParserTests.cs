@@ -7,10 +7,9 @@ using Polypiler.Core.Syntax;
 namespace Polypiler.Tests.Frontends.Perl;
 
 /// <summary>
-/// The seed grammar of #1616 driving the runtime: the scalar, the word and the empty statement parse
-/// to their nodes, a missing semicolon is a forced error, and a token no statement starts ends the
-/// loop into the forced end. The hand parser stays the production path; these hold the generated half
-/// until the expression grammar and the mode-keyed adapter (#1647) join.
+/// The parser generated from <c>perl.pgram</c> (#1616), now the production path: the scalar, the word
+/// and the empty statement parse to their nodes, a missing semicolon is a forced error, and a token no
+/// statement starts is refused. The oracle corpus of the migration's benchmark holds the breadth.
 /// </summary>
 [TestFixture]
 internal sealed class PerlGrammarParserTests {
@@ -62,8 +61,8 @@ internal sealed class PerlGrammarParserTests {
   /// <summary>Error path: a token no statement starts ends the loop, and the forced end refuses it.</summary>
   [Test]
   public void AStrayToken_RefusesTheFile() {
-    var error = Assert.Throws<SyntaxErrorException>(() => new PerlGrammarParser("}").ParseFile())!;
-    Assert.That(error.Error.Message, Does.Contain("expected"));
+    var error = Assert.Throws<PerlSyntaxException>(() => new PerlGrammarParser("}").ParseFile())!;
+    Assert.That(error.Message, Does.Contain("unmatched right curly bracket"));
   }
 
   /// <summary>Scenario: the expression tiers parse an addition statement to its binary node.</summary>
@@ -1687,6 +1686,92 @@ internal sealed class PerlGrammarParserTests {
     var document = new PerlGrammarParser("$h = { do => 1 };").ParseFile();
     var hash = (PerlAnonHash)((PerlAssign)((PerlExpressionStatement)document.Statements[0]).Expression).Value;
     Assert.That(hash.Items[0], Is.EqualTo(new PerlString("do") { Line = 1, Bareword = true }));
+  }
+
+  /// <summary>
+  /// Regression: a term read that consumes what the blind operator reading lexes as the end of the
+  /// program (<c>__END__</c> inside <c>//</c>) must not end it: the stale marker the blind reading
+  /// made drops, and the reading resumes at the raw where the term span ends.
+  /// </summary>
+  [Test]
+  public void ARegexHoldingAnEndMarker_KeepsTheProgramAlive() {
+    var document = new PerlGrammarParser("while (<DATA>) {\n  last if /^__END__/;\n}\n__DATA__\nnoise\n").ParseFile();
+    Assert.That(document.Statements, Has.Count.EqualTo(1));
+  }
+
+  /// <summary>Scenario: the same in an ordinary statement, with the real end marker after it.</summary>
+  [Test]
+  public void ARegexHoldingAnEndMarker_ParsesBeforeTheMarker() {
+    var document = new PerlGrammarParser("my $x = /^__DATA__/;\nprint $x;\n__END__\n").ParseFile();
+    Assert.That(document.Statements, Has.Count.EqualTo(2));
+  }
+
+  /// <summary>Error path: statements after the real end marker are data, and a stray token behind them is never read.</summary>
+  [Test]
+  public void StatementsBehindTheEndMarker_AreData() {
+    var document = new PerlGrammarParser("$x;\n__END__\n}{ bad syntax {{{\n").ParseFile();
+    Assert.That(document.Statements, Has.Count.EqualTo(1));
+  }
+
+  /// <summary>
+  /// Regression: an operator-shaped term at a statement start after a block's closing brace. A blind
+  /// reading of the head lexes the <c>%</c> as modulo, since the brace closed a term; a statement
+  /// always begins in term context, so the head reads as the variable it is.
+  /// </summary>
+  [Test]
+  public void AHashAssignmentAfterABlock_ReadsAsATerm() {
+    var document = new PerlGrammarParser("if (1) { }\n%h = (a=>1);\n").ParseFile();
+    Assert.That(document.Statements, Has.Count.EqualTo(2));
+    var assign = (PerlAssign)((PerlExpressionStatement)document.Statements[1]).Expression;
+    Assert.Multiple(() => {
+      Assert.That(assign.Operator, Is.EqualTo("="));
+      Assert.That(assign.Target, Is.EqualTo(new PerlVariable('%', "h", null) { Line = 2 }));
+    });
+  }
+
+  /// <summary>Scenario: the same for a file test, whose <c>-</c> the blind reading lexes as subtraction.</summary>
+  [Test]
+  public void AFileTestAfterABlock_ReadsAsATerm() {
+    var document = new PerlGrammarParser("if (1) { }\n-f $x;\n").ParseFile();
+    Assert.That(document.Statements, Has.Count.EqualTo(2));
+  }
+
+  /// <summary>
+  /// Regression: a double complement at a statement start. The operator reading lexes the two tildes
+  /// as one smartmatch and the term reading as two, so the mark between the readings stands inside the
+  /// smartmatch token; the reading must resume past the spent token, or the unary rule reads the first
+  /// tilde forever.
+  /// </summary>
+  [Test]
+  public void ADoubleComplementAtAStatementStart_ReadsAsTwoComplements() {
+    var document = new PerlGrammarParser("~~$a;\n").ParseFile();
+    var expression = ((PerlExpressionStatement)document.Statements[0]).Expression;
+    Assert.That(expression, Is.EqualTo(
+      new PerlUnary("~", new PerlUnary("~", new PerlVariable('$', "a", null) { Line = 1 }) { Line = 1 }) { Line = 1 }));
+  }
+
+  /// <summary>Boundary: three tildes — the smartmatch skip and the plain tilde resume at the same seam.</summary>
+  [Test]
+  public void ATripleComplement_ReadsAsThreeComplements() {
+    var document = new PerlGrammarParser("~~~$a;\n").ParseFile();
+    var expression = ((PerlExpressionStatement)document.Statements[0]).Expression;
+    Assert.That(expression, Is.EqualTo(
+      new PerlUnary("~",
+        new PerlUnary("~",
+          new PerlUnary("~", new PerlVariable('$', "a", null) { Line = 1 }) { Line = 1 }) { Line = 1 }) { Line = 1 }));
+  }
+
+  /// <summary>
+  /// The other side of the same seam: a binary smartmatch read whole in operator mode — the term
+  /// reading of its operand must resume after the token, not on the tilde split inside it.
+  /// </summary>
+  [Test]
+  public void ABinarySmartmatch_ReadsAsSmartmatch() {
+    var document = new PerlGrammarParser("$x = $a ~~ $b;\n").ParseFile();
+    var expression = ((PerlExpressionStatement)document.Statements[0]).Expression;
+    Assert.That(expression, Is.EqualTo(
+      new PerlAssign("=", new PerlVariable('$', "x", null) { Line = 1 },
+        new PerlBinary("~~", new PerlVariable('$', "a", null) { Line = 1 }, new PerlVariable('$', "b", null) { Line = 1 }) { Line = 1 }) { Line = 1 }));
   }
 
 }

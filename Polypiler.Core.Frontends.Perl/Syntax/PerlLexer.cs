@@ -29,7 +29,12 @@ internal sealed class PerlLexer {
   private readonly int _end;
   private readonly IPerlLexerHost _host;
   private readonly bool _nested;
+  private readonly bool _splitsSmartmatch;
   private int _position;
+
+  private PerlTokenKind _lastKind;
+
+  private string _lastText = "";
   private PerlToken? _peeked;
   private bool _peekedTerm;
   private int _peekedAt = -1;
@@ -37,12 +42,18 @@ internal sealed class PerlLexer {
   private readonly Dictionary<int, (int LineEnd, int AfterTerminator)> _heredocSpans = [];
   private readonly Dictionary<int, PerlToken> _heredocs = [];
 
-  public PerlLexer(PerlText text, int start, int end, IPerlLexerHost host, bool nested) {
+  /// <param name="splitsSmartmatch">
+  /// Whether a term-position <c>~~</c> reads as two complements (the hand lexer's term reading) or stands
+  /// as one smartmatch token. The grammar reading keeps the whole token so its boundaries match the
+  /// operator reading and the mark between the two readings never lands inside a token.
+  /// </param>
+  public PerlLexer(PerlText text, int start, int end, IPerlLexerHost host, bool nested, bool splitsSmartmatch = true) {
     this._text = text;
     this._position = start;
     this._end = end;
     this._host = host;
     this._nested = nested;
+    this._splitsSmartmatch = splitsSmartmatch;
   }
 
   /// <summary>The text read.</summary>
@@ -62,6 +73,16 @@ internal sealed class PerlLexer {
 
   /// <summary>Whether the text ended at <c>__END__</c> or <c>__DATA__</c>.</summary>
   public bool SawEndMarker { get; private set; }
+
+  /// <summary>
+  /// Whether a signature is being read, perl's SIGCONTEXT: there a bare <c>$</c>, <c>@</c> or <c>%</c>
+  /// is an anonymous parameter, so a sigil that finds no name stays a sigil instead of taking a
+  /// punctuation name (<c>$,</c>) or refusing. The parser raises it for the parameter list and lowers
+  /// it again for a default expression, where perl pops the context and <c>$,</c> is the variable.
+  /// </summary>
+  public Func<bool>? SignatureMode { get; set; }
+
+  private bool InSignatureMode => this.SignatureMode?.Invoke() == true;
 
   /// <summary>The line of a position.</summary>
   public int LineAt(int position) => this._text.LineAt(position);
@@ -88,6 +109,20 @@ internal sealed class PerlLexer {
     this._position = token.End;
     this._peeked = null;
     return token.Kind == PerlTokenKind.Heredoc ? this.ReadHeredocBody(token) : token;
+  }
+
+  /// <summary>
+  /// Reads <paramref name="at"/> as a term where a term is known to begin: the context after an
+  /// operator, whatever this lexer last read. A reading that filled itself blind has no say at a
+  /// position the parser reaches from its own start; where this and that reading differ, the parser
+  /// repoints its journal here.
+  /// </summary>
+  public PerlToken PeekTermStart(int at) {
+    this._peeked = null;
+    this._position = at;
+    this._lastKind = PerlTokenKind.Operator;
+    this._lastText = "(";
+    return this.Peek(term: true);
   }
 
   /// <summary>The position of the next character that is no whitespace, comment or POD.</summary>
@@ -150,6 +185,8 @@ internal sealed class PerlLexer {
       : char.IsAsciiDigit(c) || (c == '.' && char.IsAsciiDigit(this.At(start + 1)) && term)
         ? this.ReadNumber(start)
         : this.ReadSymbol(start, term);
+    this._lastKind = token.Kind;
+    this._lastText = token.Text;
     return token with { SpaceBefore = space };
   }
 
@@ -221,7 +258,11 @@ internal sealed class PerlLexer {
       return this.Make(PerlTokenKind.Version, this._text.Value[start..vend], start, vend);
     }
 
-    if (term && PerlWordSets.Quotes.Contains(text))
+    // A word right after `->` names a method, never a quote-like operator: `f->m` is a call. The hand
+    // parser reads such names straight off the text and never asks this question; the token stream must
+    // still not swallow the statement terminator as a pattern delimiter.
+    if (term && PerlWordSets.Quotes.Contains(text) && this.At(this.SkipSpace(end)) != '}'
+        && !(start >= 2 && this.At(start - 2) == '-' && this.At(start - 1) == '>'))
       if (this.TryQuoteLike(text, start, end) is { } quote)
         return quote;
 
@@ -373,6 +414,27 @@ internal sealed class PerlLexer {
 
   // ---- symbols ----
 
+  /// <summary>
+  /// Whether the last token read closes a term, which is what perl's lexer state says about the next
+  /// character: after a value <c>/</c> divides, <c>*</c>, <c>%</c> and <c>&amp;</c> are operators,
+  /// <c>&lt;</c> compares, a <c>-</c> letter subtracts and a quote-like word is a bareword. The grammar
+  /// reads the same text twice, and the term reading must decide a position that already closed a term
+  /// the way the linear reader does — where <c>time / 60</c> divides and <c>print /re/</c> matches.
+  /// A builtin word keeps the term open, save for the ones that take no operand at all.
+  /// </summary>
+  /// <summary>A word that keeps the term open: a builtin that takes an operand, whether spelled bare
+  /// or through <c>CORE::</c> — the qualified builtin lexes as one word.</summary>
+  private static bool IsOpenWord(string text) =>
+    text.StartsWith("CORE::", StringComparison.Ordinal) ? PerlBuiltins.IsBuiltin(text["CORE::".Length..]) : PerlBuiltins.IsBuiltin(text);
+
+  private bool LastClosesTerm => this._lastKind switch {
+    PerlTokenKind.Variable or PerlTokenKind.Number or PerlTokenKind.Version or PerlTokenKind.Quote or PerlTokenKind.Match
+      or PerlTokenKind.Substitute or PerlTokenKind.Transliterate or PerlTokenKind.Heredoc or PerlTokenKind.Glob or PerlTokenKind.ReadLine => true,
+    PerlTokenKind.Operator => this._lastText is ")" or "]" or "}",
+    PerlTokenKind.Word => !IsOpenWord(this._lastText) || PerlBuiltins.Shape(this._lastText) is PerlBuiltinShape.Term,
+    _ => false,
+  };
+
   private PerlToken ReadSymbol(int start, bool term) {
     var c = this._text[start];
     var next = this.At(start + 1);
@@ -381,26 +443,28 @@ internal sealed class PerlLexer {
         return this.ReadScalarSigil(start);
       case '@':
         return this.ReadAggregateSigil(start, '@');
-      case '%' when term:
+      case '%' when term && !this.LastClosesTerm:
         return this.ReadAggregateSigil(start, '%');
-      case '&' when term && next != '&':
+      case '&' when term && !this.LastClosesTerm && next != '&':
         return this.ReadAggregateSigil(start, '&');
-      case '*' when term && next != '*':
+      case '*' when term && !this.LastClosesTerm && next != '*':
         return this.ReadAggregateSigil(start, '*');
-      case '\'' when term:
-      case '"' when term:
-      case '`' when term:
+      case '\'':
+      case '"':
+      case '`':
+        // A string is a string to both readings: an operator-mode peek at the position must never
+        // lex into the body, where a backslash escape and an octal-like digit are plain text.
         return this.ReadQuote(c.ToString(), start, start);
-      case '/' when term:
+      case '/' when term && !this.LastClosesTerm:
         return this.ReadQuote("m", start, start);
-      case '<' when term:
+      case '<' when term && (!this.LastClosesTerm || this.AngleHugsGlob(start)):
         return this.ReadAngle(start);
-      case '-' when term && FileTestLetters.Contains(next) && !IsWordChar(this.At(start + 2), this._host.Utf8) && !(this.At(this.SkipSpace(start + 2)) == '=' && this.At(this.SkipSpace(start + 2) + 1) == '>'):
+      case '-' when term && !this.LastClosesTerm && FileTestLetters.Contains(next) && !IsWordChar(this.At(start + 2), this._host.Utf8) && !(this.At(this.SkipSpace(start + 2)) == '=' && this.At(this.SkipSpace(start + 2) + 1) == '>'):
         return this.Make(PerlTokenKind.FileTest, "-" + next, start, start + 2);
     }
 
     foreach (var op in _operators) {
-      if (term && op == "~~")
+      if (term && this._splitsSmartmatch && op == "~~")
         continue;
       if (string.CompareOrdinal(this._text.Value, start, op, 0, op.Length) == 0 && start + op.Length <= this._end) {
         if (op == "<<>>" && !term)
@@ -436,7 +500,7 @@ internal sealed class PerlLexer {
       }
       throw this.Error("$# is no longer supported", start);
     }
-    if (c == '$') {
+    if (c == '$' && !this.InSignatureMode) {
       var after = this.At(i + 1);
       if (IsIdentifierStart(after, this._host.Utf8) || after is '{' or '$' || after == ':' && this.At(i + 2) == ':')
         return this.Make(PerlTokenKind.Cast, "$", start, i);
@@ -451,7 +515,7 @@ internal sealed class PerlLexer {
       return this.Make(PerlTokenKind.Variable, "$", start, start + 2) with { Sigil = '*' };
     if (c is ' ' or '\t' or '\n' && this.SkippedSigilSpace(start + 1) is var named && named > start + 1)
       return this.ReadSpacedSigil(start, sigil, named);
-    if (c == '$')
+    if (c == '$' && !this.InSignatureMode)
       return this.Make(PerlTokenKind.Cast, sigil.ToString(), start, start + 1);
     return this.ReadNamedOrCast(start, sigil);
   }
@@ -525,6 +589,8 @@ internal sealed class PerlLexer {
       var end = this.ScanIdentifier(i + 1);
       return this.Make(PerlTokenKind.Variable, "main::" + this.IdentifierText(i + 1, end), start, end) with { Sigil = sigil };
     }
+    if (sigil is '$' or '@' or '%' && this.InSignatureMode)
+      return this.Make(PerlTokenKind.Variable, sigil.ToString(), start, start + 1) with { Sigil = sigil };
     if (sigil is '$' or '*' && c != '\0' && "&`'+_./\\,;!?@<>()[]-:%=~^|\"0".Contains(c))
       return this.Make(PerlTokenKind.Variable, c.ToString(), start, i + 1) with { Sigil = sigil };
     if (sigil == '@' && "_-+:?!;.,".Contains(c))
@@ -675,6 +741,14 @@ internal sealed class PerlLexer {
   }
 
   // ---- angle brackets: heredocs, read lines, globs ----
+
+  /// <summary>The <c>&lt;</c> perl hugs with no space when it opens a file read or a glob —
+  /// <c>print $fh &lt;STDIN&gt;</c> after the filehandle, the diamond <c>&lt;&gt;</c>, <c>&lt;*.pl&gt;</c>.
+  /// A space means comparison (<c>$a &lt; $b</c>), and <c>&lt;&lt;</c> stays on the operator paths.</summary>
+  private bool AngleHugsGlob(int start) {
+    var c = this.At(start + 1);
+    return c is '$' or '@' or '*' or '>' || IsIdentifierStart(c, this._host.Utf8);
+  }
 
   private PerlToken ReadAngle(int start) {
     if (this.At(start + 1) == '<') {
