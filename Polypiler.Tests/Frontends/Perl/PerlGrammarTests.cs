@@ -38,7 +38,7 @@ public sealed class PerlGrammarTests {
         text.Append("constant ");
         text.Append(name);
         text.Append(": ");
-        text.AppendLine(PerlTreeText.Shape(value!));
+        text.Append(PerlTreeText.Shape(value!)).Append('\n');
       }
 
       return text.ToString();
