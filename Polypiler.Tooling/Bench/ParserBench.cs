@@ -10,6 +10,7 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using Polypiler.Core;
 using Polypiler.Core.Frontends.Go.Syntax;
+using Polypiler.Core.Frontends.Kotlin.Syntax;
 using Polypiler.Core.Frontends.Perl.Syntax;
 using Polypiler.Core.Frontends.Python.Syntax;
 using Polypiler.Core.Frontends.Rust.Syntax;
@@ -39,6 +40,7 @@ public static class ParserBenchLanguages {
   /// <summary>Every language with at least one parser, by name.</summary>
   public static IReadOnlyDictionary<string, ParserBenchLanguage> All { get; } = new Dictionary<string, ParserBenchLanguage>(StringComparer.Ordinal) {
     ["go"] = new("go", ".go", [new("generated", Go)]),
+    ["kotlin"] = new("kotlin", ".kt", [new("generated", Kotlin)]),
     ["perl"] = new("perl", ".pl", [new("hand", PerlHand), new("generated", PerlGenerated)]),
     ["python"] = new("python", ".py", [new("generated", Python)]),
     ["rust"] = new("rust", ".rs", [new("generated", Rust)]),
@@ -71,6 +73,15 @@ public static class ParserBenchLanguages {
       RustParser.Parse(System.Text.Encoding.UTF8.GetString(source));
       return true;
     } catch (RustSyntaxException) {
+      return false;
+    }
+  }
+
+  private static bool Kotlin(byte[] source) {
+    try {
+      KotlinParser.Parse(System.Text.Encoding.UTF8.GetString(source));
+      return true;
+    } catch (KotlinSyntaxException) {
       return false;
     }
   }
