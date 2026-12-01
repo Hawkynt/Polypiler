@@ -30,6 +30,7 @@ internal sealed class PerlLexer {
   private readonly IPerlLexerHost _host;
   private readonly bool _nested;
   private readonly bool _splitsSmartmatch;
+  private readonly bool _lastClosesTerm;
   private int _position;
 
   private PerlTokenKind _lastKind;
@@ -47,13 +48,21 @@ internal sealed class PerlLexer {
   /// as one smartmatch token. The grammar reading keeps the whole token so its boundaries match the
   /// operator reading and the mark between the two readings never lands inside a token.
   /// </param>
-  public PerlLexer(PerlText text, int start, int end, IPerlLexerHost host, bool nested, bool splitsSmartmatch = true) {
+  /// <param name="lastClosesTerm">
+  /// Whether the token this lexer last read closes the term at the next position — perl's own lexer state,
+  /// which the grammar's two readings need so that its term reading judges a position that already closed
+  /// a term the way the operator reading does. The hand parser judges every position by the term-ness it
+  /// passes in and never lets the linear state overrule it; where it says term, a sigil or a heredoc marker
+  /// starts even right after a term-closing token (<c>sub f { } &g;</c>, <c>print $fh &lt;&lt;Q</c>).
+  /// </param>
+  public PerlLexer(PerlText text, int start, int end, IPerlLexerHost host, bool nested, bool splitsSmartmatch = true, bool lastClosesTerm = false) {
     this._text = text;
     this._position = start;
     this._end = end;
     this._host = host;
     this._nested = nested;
     this._splitsSmartmatch = splitsSmartmatch;
+    this._lastClosesTerm = lastClosesTerm;
   }
 
   /// <summary>The text read.</summary>
@@ -414,20 +423,21 @@ internal sealed class PerlLexer {
 
   // ---- symbols ----
 
-  /// <summary>
-  /// Whether the last token read closes a term, which is what perl's lexer state says about the next
-  /// character: after a value <c>/</c> divides, <c>*</c>, <c>%</c> and <c>&amp;</c> are operators,
-  /// <c>&lt;</c> compares, a <c>-</c> letter subtracts and a quote-like word is a bareword. The grammar
-  /// reads the same text twice, and the term reading must decide a position that already closed a term
-  /// the way the linear reader does — where <c>time / 60</c> divides and <c>print /re/</c> matches.
-  /// A builtin word keeps the term open, save for the ones that take no operand at all.
-  /// </summary>
   /// <summary>A word that keeps the term open: a builtin that takes an operand, whether spelled bare
   /// or through <c>CORE::</c> — the qualified builtin lexes as one word.</summary>
   private static bool IsOpenWord(string text) =>
     text.StartsWith("CORE::", StringComparison.Ordinal) ? PerlBuiltins.IsBuiltin(text["CORE::".Length..]) : PerlBuiltins.IsBuiltin(text);
 
-  private bool LastClosesTerm => this._lastKind switch {
+  /// <summary>
+  /// Whether the last token read closes a term — perl's lexer state, which says what the next character
+  /// is: after a value <c>/</c> divides, <c>*</c>, <c>%</c> and <c>&amp;</c> are operators, <c>&lt;</c>
+  /// compares, a <c>-</c> letter subtracts and a quote-like word is a bareword. The grammar reads the same
+  /// text twice, and its term reading must decide a position that already closed a term the way the linear
+  /// reader does — where <c>time / 60</c> divides and <c>print /re/</c> matches. A builtin word keeps the
+  /// term open, save for the ones that take no operand at all. The hand lexer never consults this: its
+  /// parser passes the term-ness of every position it reads.
+  /// </summary>
+  private bool LastClosesTerm => this._lastClosesTerm && this._lastKind switch {
     PerlTokenKind.Variable or PerlTokenKind.Number or PerlTokenKind.Version or PerlTokenKind.Quote or PerlTokenKind.Match
       or PerlTokenKind.Substitute or PerlTokenKind.Transliterate or PerlTokenKind.Heredoc or PerlTokenKind.Glob or PerlTokenKind.ReadLine => true,
     PerlTokenKind.Operator => this._lastText is ")" or "]" or "}",
@@ -449,11 +459,12 @@ internal sealed class PerlLexer {
         return this.ReadAggregateSigil(start, '&');
       case '*' when term && !this.LastClosesTerm && next != '*':
         return this.ReadAggregateSigil(start, '*');
-      case '\'':
-      case '"':
-      case '`':
-        // A string is a string to both readings: an operator-mode peek at the position must never
-        // lex into the body, where a backslash escape and an octal-like digit are plain text.
+      case '\'' when term || this._lastClosesTerm:
+      case '"' when term || this._lastClosesTerm:
+      case '`' when term || this._lastClosesTerm:
+        // A string is a string to both readings of the grammar: an operator-mode peek at the position must
+        // never lex into the body, where a backslash escape and an octal-like digit are plain text. The
+        // hand lexer keeps the old reading, where operator mode reaches the apostrophe as punctuation.
         return this.ReadQuote(c.ToString(), start, start);
       case '/' when term && !this.LastClosesTerm:
         return this.ReadQuote("m", start, start);
