@@ -22,8 +22,12 @@ public interface ICostModel {
   /// <returns>The decision.</returns>
   Decision Choose(IReadOnlyList<Alternative> alternatives, Objective objective);
 
-  /// <summary>Whether the profile offers a form; a form it does not list is never offered.</summary>
-  /// <param name="form">The form, such as <c>threads</c>, <c>threads-4</c>, <c>simd-128</c> or <c>native</c>.</param>
+  /// <summary>
+  /// Whether the profile offers a form; a form it does not list is never offered. The optional forms of
+  /// <see cref="OptimizationForms"/> are offered exactly when the profile's <c>forms</c> key lists them; a name
+  /// neither built in nor registered is never offered. The answer does not depend on the objective.
+  /// </summary>
+  /// <param name="form">The form, such as <c>threads</c>, <c>threads-4</c>, <c>simd-128</c>, <c>native</c> or <c>data.overlap</c>.</param>
   /// <returns><see langword="true"/> when the form is available.</returns>
   bool IsAvailable(string form);
 
