@@ -269,8 +269,9 @@ internal sealed class PerlLexer {
 
     // A word right after `->` names a method, never a quote-like operator: `f->m` is a call. The hand
     // parser reads such names straight off the text and never asks this question; the token stream must
-    // still not swallow the statement terminator as a pattern delimiter.
-    if (term && PerlWordSets.Quotes.Contains(text) && this.At(this.SkipSpace(end)) != '}'
+    // still not swallow the statement terminator as a pattern delimiter. Only blanks are looked over for
+    // the `}`: the <c>#</c> a quote-like opens on is its delimiter, never the comment SkipSpace would read.
+    if (term && PerlWordSets.Quotes.Contains(text) && this.At(this.SkipBlanks(end)) != '}'
         && !(start >= 2 && this.At(start - 2) == '-' && this.At(start - 1) == '>'))
       if (this.TryQuoteLike(text, start, end) is { } quote)
         return quote;
