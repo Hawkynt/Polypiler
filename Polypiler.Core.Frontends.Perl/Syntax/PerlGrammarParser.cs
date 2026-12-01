@@ -475,8 +475,8 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
     this._host = host;
     host.Utf8Of = () => this._scope.Utf8;
     host.ApostropheOf = () => this.Feature("apostrophe_as_package_separator");
-    this._termLexer = new PerlLexer(new PerlText(source, 1), 0, source.Length, host, nested: false, splitsSmartmatch: false);
-    this._operatorLexer = new PerlLexer(new PerlText(source, 1), 0, source.Length, host, nested: false, splitsSmartmatch: false);
+    this._termLexer = new PerlLexer(new PerlText(source, 1), 0, source.Length, host, nested: false, splitsSmartmatch: false, lastClosesTerm: true);
+    this._operatorLexer = new PerlLexer(new PerlText(source, 1), 0, source.Length, host, nested: false, splitsSmartmatch: false, lastClosesTerm: true);
     this._termLexer.SignatureMode = this._operatorLexer.SignatureMode = () => this._sigDepth > 0;
     foreach (var (name, prototype) in PerlPragmas.CoreFunctions)
       this._subs[name] = new KnownSub(prototype, false);
@@ -3420,8 +3420,8 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
     var savedUnit = this._unit;
     var savedEmbedded = this._embeddedParse;
     this._embeddedParse = true;
-    this._termLexer = new PerlLexer(text, start, end, this._host, nested: true, splitsSmartmatch: false);
-    this._operatorLexer = new PerlLexer(text, start, end, this._host, nested: true, splitsSmartmatch: false);
+    this._termLexer = new PerlLexer(text, start, end, this._host, nested: true, splitsSmartmatch: false, lastClosesTerm: true);
+    this._operatorLexer = new PerlLexer(text, start, end, this._host, nested: true, splitsSmartmatch: false, lastClosesTerm: true);
     this._termJournal.Clear();
     this._operatorJournal.Clear();
     this._effects.Clear();

@@ -302,8 +302,8 @@ public abstract class ParserBase<TToken, TKind> where TToken : class, IToken<TKi
       this._memo = memo;
     }
 
-    memo[rule] ??= new MemoTable();
-    memo[rule].Set(entered, mark, new(this.Mark + 1, result, changes, this.MemoState));
+    var table = memo[rule] ??= new MemoTable();
+    table.Set(entered, mark, new(this.Mark + 1, result, changes, this.MemoState));
   }
 
   /// <summary>The number of rules that have a memo table: tables are made on first use only.</summary>
