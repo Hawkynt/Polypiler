@@ -1,6 +1,6 @@
 # Grammars and generated parsers
 
-**Status:** implemented: the runtime, the generator, the drift check, and the Python, Go, classic Visual Basic, VBScript and Rust frontends
+**Status:** implemented: the runtime, the generator, the drift check, and the Python, Go, classic Visual Basic, VBScript, Rust and Kotlin frontends
 ([ADR 1000](../adr/1000-grammar-described-frontends.md), epic [#1580](https://github.com/Hawkynt/Polypiler/issues/1580)). Perl's grammar and generated parser have landed and are measured below; its hand-written parser stays the frontend until the oracle verdicts and the cost bound close (#1616).
 
 A frontend's parser is a grammar, a token source and a hand-written half of a partial class
@@ -17,8 +17,9 @@ output. Related: [pipeline](PIPELINE.md) · [Python frontend](PYTHON-FRONTEND.md
 | VBScript | `Parsing/vbscript.pgram`: an overlay of `vba.pgram` | `VBScriptLexer` | `VBScriptParser.cs` | 0 differences on 139737 parses; 1.51–1.60× cold, 1.43–1.87× warm ([#1613](https://github.com/Hawkynt/Polypiler/issues/1613)) |
 | Rust | `Syntax/rust.pgram`: The Rust Reference's productions for the subset, one edition (2024) | `Lexer` | `RustParser.cs` | 0 differences on 519060 parses; 0.74× cold, 1.26–1.51× warm ([#1615](https://github.com/Hawkynt/Polypiler/issues/1615)) |
 | Perl | `Syntax/perl.pgram`: perlsyn, perlop, perldata, perlfunc and perlsub for the imported subset | `PerlLexer` | `PerlGrammarParser.cs` | 433 verdict differences on 12790 parses, 86 GiB allocated; 21.7× cold, 32.4–38.0× warm — not merged, the hand-written parser stays production ([#1616](https://github.com/Hawkynt/Polypiler/issues/1616)) |
+| Kotlin | `Syntax/kotlin.pgram`: the Kotlin language specification's productions for the imported subset | `KotlinLexer` | `KotlinParser.cs` | 0 verdict differences on 274 parses of the fixture corpus, byte-equal trees and refusals on 70 goldens; 1.64× cold, 1.36–1.37× warm steady ([#1643](https://github.com/Hawkynt/Polypiler/issues/1643)) |
 
-Kotlin ([#1643](https://github.com/Hawkynt/Polypiler/issues/1643)), Batch ([#1644](https://github.com/Hawkynt/Polypiler/issues/1644)) and the C++ subset ([#1645](https://github.com/Hawkynt/Polypiler/issues/1645)) migrate on the same terms; as each lands, its hand parser is deleted here and its row joins this table. No frontend keeps a hand-written parser (ADR 1000 decision 6, revised by [#1642](https://github.com/Hawkynt/Polypiler/issues/1642)).
+Batch ([#1644](https://github.com/Hawkynt/Polypiler/issues/1644)) and the C++ subset ([#1645](https://github.com/Hawkynt/Polypiler/issues/1645)) migrate on the same terms; as each lands, its hand parser is deleted here and its row joins this table. No frontend keeps a hand-written parser (ADR 1000 decision 6, revised by [#1642](https://github.com/Hawkynt/Polypiler/issues/1642)).
 
 ```mermaid
 flowchart LR

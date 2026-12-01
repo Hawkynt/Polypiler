@@ -22,16 +22,21 @@ flowchart LR
 
 ## Parsing
 
-The parser is the repository's own recursive descent after the grammar of the Kotlin language
-specification (kotlinlang.org/spec, "Syntax and grammar"): `KotlinLexer` (identifiers, backticked names,
-integer literals in decimal, hexadecimal and binary with underscores and the suffixes `u`, `U`, `L`,
-floating-point literals with an exponent and `f`, characters, strings with templates and escapes, raw
-strings, nested block comments) and `KotlinParser` (the precedence from postfix down to disjunction and
-the newline rules: a line break ends a statement unless it cannot end there, means nothing inside
-parentheses and brackets, and may stand before `.`, `?.`, `?:`, `&&`, `||` and `else`). The official
-grammar (ANTLR, Apache-2.0) was not taken: it needs a parser runtime and generated code in the product,
-and a parser of the subset keeps the import free of a JVM, as the Rust frontend is. The pinned `kotlinc`
-is the oracle the tests compare with.
+The parser is generated from `Syntax/kotlin.pgram` ([ADR 1000](../adr/1000-grammar-described-frontends.md),
+#1643): the Kotlin language specification's (kotlinlang.org/spec, "Syntax and grammar") productions for
+the imported subset - the precedence from postfix down to disjunction, `when`, lambdas with `label@`,
+modifiers and annotations - with actions building the AST directly. The hand-written half
+(`KotlinParser.cs`) is the token source `KotlinLexer` (identifiers, backticked names, integer literals
+in decimal, hexadecimal and binary with underscores and the suffixes `u`, `U`, `L`, floating-point
+literals with an exponent and `f`, characters, strings with templates and escapes, raw strings, nested
+block comments), the line state the newline rules read precomputed per token position - a line break
+ends a statement unless it cannot end there, means nothing inside parentheses and brackets, and may
+stand before `.`, `?.`, `?:`, `&&`, `||` and `else` - the predicates of the decisions the grammar makes
+on the first token or two, and the messages. The specification's own ANTLR grammar (Apache-2.0) was not
+taken into the product: it needs a parser runtime, and a parser of the subset keeps the import free of a
+JVM, as the Rust frontend is; it served as the naming source of the rules. The pinned `kotlinc` is the
+oracle the tests compare with, and the trees and refusals the hand-written parser recorded as goldens
+before the migration are the specification the generated one reads against.
 
 ## Lowering
 
