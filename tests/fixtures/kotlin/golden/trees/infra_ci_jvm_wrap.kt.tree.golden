@@ -1,0 +1,17 @@
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 4:1, Body: KBlock(At: 4:31, Statements: [
+    KExpressionStatement(At: 5:3, Expression: KIf(At: 5:3, Condition: KCall(At: 5:19, Callee: KMember(At: 5:11, Name: "isEmpty", Receiver: KName(At: 5:7, Name: "args"))), Then: KBlock(At: 5:23, Statements: [
+      KExpressionStatement(At: 6:5, Expression: KCall(Arguments: [
+        KBinary(At: 6:27, Left: KMember(At: 6:16, Name: "MAX_VALUE", Receiver: KName(At: 6:13, Name: "Int")), Operator: "+", Right: KInteger(At: 6:29, Value: 1))], At: 6:12, Callee: KName(At: 6:5, Name: "println")))
+      KExpressionStatement(At: 7:5, Expression: KCall(Arguments: [
+        KBinary(At: 7:16, Left: KPrefix(At: 7:13, Operand: KInteger(At: 7:14, Value: 1), Operator: "-"), Operator: "ushr", Right: KInteger(At: 7:21, Value: 28))], At: 7:12, Callee: KName(At: 7:5, Name: "println")))
+      KReturn(At: 8:5)])))
+    KFor(At: 11:3, Body: KBlock(At: 11:26, Statements: [
+      KVariable(At: 12:5, Initializer: KCall(At: 12:64, Callee: KMember(At: 12:58, Name: "toInt", Receiver: KCall(Arguments: [
+        KBinary(At: 12:54, Left: KCall(Arguments: [
+          KChar(At: 12:49, Value: :)], At: 12:48, Callee: KMember(At: 12:40, Name: "indexOf", Receiver: KName(At: 12:32, Name: "argument"))), Operator: "+", Right: KInteger(At: 12:56, Value: 1))], At: 12:31, Callee: KMember(At: 12:21, Name: "substring", Receiver: KName(At: 12:13, Name: "argument"))))), Name: "n")
+      KExpressionStatement(At: 13:5, Expression: KCall(Arguments: [
+        KIf(At: 13:13, Condition: KCall(Arguments: [
+          KString(At: 13:37, Value: "add:")], At: 13:36, Callee: KMember(At: 13:25, Name: "startsWith", Receiver: KName(At: 13:17, Name: "argument"))), Else: KExpressionStatement(At: 13:69, Expression: KBinary(At: 13:72, Left: KPrefix(At: 13:69, Operand: KInteger(At: 13:70, Value: 1), Operator: "-"), Operator: "ushr", Right: KName(At: 13:77, Name: "n"))), Then: KExpressionStatement(At: 13:46, Expression: KBinary(At: 13:60, Left: KMember(At: 13:49, Name: "MAX_VALUE", Receiver: KName(At: 13:46, Name: "Int")), Operator: "+", Right: KName(At: 13:62, Name: "n"))))], At: 13:12, Callee: KName(At: 13:5, Name: "println")))]), Range: KName(At: 11:20, Name: "args"), Variable: "argument")]), Name: "main", Parameters: [
+    KParameter(At: 4:10, Name: "args", Type: KTypeRef(Arguments: [
+      KTypeRef(At: 4:22, Name: "String")], At: 4:16, Name: "Array"))])])

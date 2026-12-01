@@ -1,0 +1,4 @@
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Expression: KBinary(At: 1:37, Left: KName(At: 1:35, Name: "a"), Operator: "+", Right: KName(At: 1:39, Name: "b")), Name: "add", Parameters: [
+    KParameter(At: 1:9, Name: "a", Type: KTypeRef(At: 1:12, Name: "UInt"))
+    KParameter(At: 1:18, Name: "b", Type: KTypeRef(At: 1:21, Name: "UInt"))], Result: KTypeRef(At: 1:28, Name: "UInt"))])
