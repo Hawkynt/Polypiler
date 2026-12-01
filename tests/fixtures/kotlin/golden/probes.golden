@@ -1,0 +1,326 @@
+@@@ source
+
+@@@ outcome
+KFile(At: 0:0)
+@@@ source
+// only a comment
+@@@ outcome
+KFile(At: 0:0)
+@@@ source
+package a.b
+import c.d
+import e.f as g
+import h.*
+@@@ outcome
+KFile(At: 0:0, Imports: [
+  "c.d"
+  "e.f as g"
+  "h.*"], Package: "a.b")
+@@@ source
+@Suppress("x") fun f() { }
+@@@ outcome
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:16, Body: KBlock(At: 1:24), Name: "f")])
+@@@ source
+fun f() { }
+;
+@@@ outcome
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Body: KBlock(At: 1:9), Name: "f")])
+@@@ source
+fun f() = 1
+fun g() = 2
+@@@ outcome
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Expression: KInteger(At: 1:11, Value: 1), Name: "f")
+  KFunction(At: 2:1, Expression: KInteger(At: 2:11, Value: 2), Name: "g")])
+@@@ source
+val s = "$x ${y.z}"
+@@@ outcome
+KFile(At: 0:0, Declarations: [
+  KProperty(At: 1:1, Initializer: KTemplate(At: 1:9, Parts: [
+    KName(At: 1:9, Name: "x")
+    KString(At: 1:9, Value: " ")
+    KMember(At: 1:2, Name: "z", Receiver: KName(At: 1:1, Name: "y"))]), Name: "s")])
+@@@ source
+val s = """a $b c"""
+@@@ outcome
+KFile(At: 0:0, Declarations: [
+  KProperty(At: 1:1, Initializer: KTemplate(At: 1:9, Parts: [
+    KString(At: 1:9, Value: "a ")
+    KName(At: 1:9, Name: "b")
+    KString(At: 1:9, Value: " c")]), Name: "s")])
+@@@ source
+val a = x.y?.z!!
+@@@ outcome
+KFile(At: 0:0, Declarations: [
+  KProperty(At: 1:1, Initializer: KPostfix(At: 1:15, Operand: KMember(At: 1:12, Name: "z", Receiver: KMember(At: 1:10, Name: "y", Receiver: KName(At: 1:9, Name: "x")), Safe: true), Operator: "!!"), Name: "a")])
+@@@ source
+val a = x[0][1]
+@@@ outcome
+KFile(At: 0:0, Declarations: [
+  KProperty(At: 1:1, Initializer: KIndex(At: 1:13, Index: KInteger(At: 1:14, Value: 1), Receiver: KIndex(At: 1:10, Index: KInteger(At: 1:11, Value: 0), Receiver: KName(At: 1:9, Name: "x"))), Name: "a")])
+@@@ source
+val a = i++ + --j
+@@@ outcome
+KFile(At: 0:0, Declarations: [
+  KProperty(At: 1:1, Initializer: KBinary(At: 1:13, Left: KPostfix(At: 1:10, Operand: KName(At: 1:9, Name: "i"), Operator: "++"), Operator: "+", Right: KPrefix(At: 1:15, Operand: KName(At: 1:17, Name: "j"), Operator: "--")), Name: "a")])
+@@@ source
+fun f() = g(1) { 2 }
+@@@ outcome
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Expression: KCall(Arguments: [
+    KInteger(At: 1:13, Value: 1)], At: 1:12, Callee: KName(At: 1:11, Name: "g"), Trailing: KLambda(At: 1:16, Body: [
+    KExpressionStatement(At: 1:18, Expression: KInteger(At: 1:18, Value: 2))])), Name: "f")])
+@@@ source
+fun f() = g<Int>(1)
+@@@ outcome
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Expression: KCall(Arguments: [
+    KInteger(At: 1:18, Value: 1)], At: 1:17, Callee: KName(At: 1:11, Name: "g")), Name: "f")])
+@@@ source
+fun f() = x as Int
+fun g() = y as? String?
+@@@ outcome
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Expression: KAs(At: 1:13, Type: KTypeRef(At: 1:16, Name: "Int"), Value: KName(At: 1:11, Name: "x")), Name: "f")
+  KFunction(At: 2:1, Expression: KAs(At: 2:13, Safe: true, Type: KTypeRef(At: 2:17, Name: "String", Nullable: true), Value: KName(At: 2:11, Name: "y")), Name: "g")])
+@@@ source
+fun f() = if (a) b
+else c
+@@@ outcome
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Expression: KIf(At: 1:11, Condition: KName(At: 1:15, Name: "a"), Else: KExpressionStatement(At: 2:6, Expression: KName(At: 2:6, Name: "c")), Then: KExpressionStatement(At: 1:18, Expression: KName(At: 1:18, Name: "b"))), Name: "f")])
+@@@ source
+fun f() = a
+ || b
+ && c
+ ?: d
+@@@ outcome
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Expression: KBinary(At: 2:2, Left: KName(At: 1:11, Name: "a"), Operator: "||", Right: KBinary(At: 3:2, Left: KName(At: 2:5, Name: "b"), Operator: "&&", Right: KBinary(At: 4:2, Left: KName(At: 3:5, Name: "c"), Operator: "?:", Right: KName(At: 4:5, Name: "d")))), Name: "f")])
+@@@ source
+fun f() { while (true) { } do { } while (false); for (i in 0 until 9 step 2) { } }
+@@@ outcome
+1:28: the end of the statement expected, found 'do'
+@@@ source
+fun f() { outer@ while (a) { break@outer continue@outer } }
+@@@ outcome
+1:42: the end of the statement expected, found 'continue'
+@@@ source
+fun f(x: Int) = when (x) { in 1..2 -> 1 !in 3 -> 2 else -> 3 }
+@@@ outcome
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Expression: KWhen(At: 1:17, Entries: [
+    KWhenEntry(At: 1:28, Body: KExpressionStatement(At: 1:39, Expression: KBinary(At: 1:41, Left: KInteger(At: 1:39, Value: 1), Operator: "!in", Right: KInteger(At: 1:45, Value: 3))), Conditions: [
+      KWhenRange(At: 1:28, Range: KBinary(At: 1:32, Left: KInteger(At: 1:31, Value: 1), Operator: "..", Right: KInteger(At: 1:34, Value: 2)))])
+    KWhenEntry(At: 1:47, Body: KExpressionStatement(At: 1:50, Expression: KInteger(At: 1:50, Value: 2)))
+    KWhenEntry(At: 1:52, Body: KExpressionStatement(At: 1:60, Expression: KInteger(At: 1:60, Value: 3)))], Subject: KName(At: 1:23, Name: "x")), Name: "f", Parameters: [
+    KParameter(At: 1:7, Name: "x", Type: KTypeRef(At: 1:10, Name: "Int"))])])
+@@@ source
+fun f(x: Int) = when { a, b -> 1 else -> 2 }
+@@@ outcome
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Expression: KWhen(At: 1:17, Entries: [
+    KWhenEntry(At: 1:24, Body: KExpressionStatement(At: 1:32, Expression: KInteger(At: 1:32, Value: 1)), Conditions: [
+      KName(At: 1:24, Name: "a")
+      KName(At: 1:27, Name: "b")])
+    KWhenEntry(At: 1:34, Body: KExpressionStatement(At: 1:42, Expression: KInteger(At: 1:42, Value: 2)))]), Name: "f", Parameters: [
+    KParameter(At: 1:7, Name: "x", Type: KTypeRef(At: 1:10, Name: "Int"))])])
+@@@ source
+fun f() = { x: Int, y -> x + y }
+@@@ outcome
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Expression: KLambda(At: 1:11, Body: [
+    KExpressionStatement(At: 1:26, Expression: KBinary(At: 1:28, Left: KName(At: 1:26, Name: "x"), Operator: "+", Right: KName(At: 1:30, Name: "y")))], Parameters: [
+    KParameter(At: 1:13, Name: "x", Type: KTypeRef(At: 1:16, Name: "Int"))
+    KParameter(At: 1:21, Name: "y")]), Name: "f")])
+@@@ source
+fun f() = label@ { 1 }
+@@@ outcome
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Expression: KLambda(At: 1:18, Body: [
+    KExpressionStatement(At: 1:20, Expression: KInteger(At: 1:20, Value: 1))]), Name: "f")])
+@@@ source
+fun f() = a.let { it }
+@@@ outcome
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Expression: KCall(At: 1:17, Callee: KMember(At: 1:12, Name: "let", Receiver: KName(At: 1:11, Name: "a")), Trailing: KLambda(At: 1:17, Body: [
+    KExpressionStatement(At: 1:19, Expression: KName(At: 1:19, Name: "it"))])), Name: "f")])
+@@@ source
+fun f() { a = 1; b += 2; c -= 3; d *= 4; e /= 5; f %= 6 }
+@@@ outcome
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Body: KBlock(At: 1:9, Statements: [
+    KAssignment(At: 1:11, Operator: "=", Target: KName(At: 1:11, Name: "a"), Value: KInteger(At: 1:15, Value: 1))
+    KAssignment(At: 1:18, Operator: "+=", Target: KName(At: 1:18, Name: "b"), Value: KInteger(At: 1:23, Value: 2))
+    KAssignment(At: 1:26, Operator: "-=", Target: KName(At: 1:26, Name: "c"), Value: KInteger(At: 1:31, Value: 3))
+    KAssignment(At: 1:34, Operator: "*=", Target: KName(At: 1:34, Name: "d"), Value: KInteger(At: 1:39, Value: 4))
+    KAssignment(At: 1:42, Operator: "/=", Target: KName(At: 1:42, Name: "e"), Value: KInteger(At: 1:47, Value: 5))
+    KAssignment(At: 1:50, Operator: "%=", Target: KName(At: 1:50, Name: "f"), Value: KInteger(At: 1:55, Value: 6))]), Name: "f")])
+@@@ source
+fun f() { return }
+fun g() = -1
+@@@ outcome
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Body: KBlock(At: 1:9, Statements: [
+    KReturn(At: 1:11)]), Name: "f")
+  KFunction(At: 2:1, Expression: KPrefix(At: 2:11, Operand: KInteger(At: 2:12, Value: 1), Operator: "-"), Name: "g")])
+@@@ source
+val v: List<Map<String, Int>>? = null
+@@@ outcome
+KFile(At: 0:0, Declarations: [
+  KProperty(At: 1:1, Initializer: KNull(At: 1:34), Name: "v", Type: KTypeRef(Arguments: [
+    KTypeRef(Arguments: [
+      KTypeRef(At: 1:17, Name: "String")
+      KTypeRef(At: 1:25, Name: "Int")], At: 1:13, Name: "Map")], At: 1:8, Name: "List", Nullable: true))])
+@@@ source
+fun f(a: Int, b: Int = 2): Int = a
+@@@ outcome
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Expression: KName(At: 1:34, Name: "a"), Name: "f", Parameters: [
+    KParameter(At: 1:7, Name: "a", Type: KTypeRef(At: 1:10, Name: "Int"))
+    KParameter(At: 1:15, Default: KInteger(At: 1:24, Value: 2), Name: "b", Type: KTypeRef(At: 1:18, Name: "Int"))], Result: KTypeRef(At: 1:28, Name: "Int"))])
+@@@ source
+fun f( = 1
+@@@ outcome
+1:8: a name expected, found '='
+@@@ source
+fun <T> f() { }
+@@@ outcome
+1:5: a generic function is outside the imported subset
+@@@ source
+fun Int.double() = this
+@@@ outcome
+1:8: the extension function 'Int.double' is outside the imported subset
+@@@ source
+fun f(vararg x: Int) { }
+@@@ outcome
+1:7: a vararg parameter is outside the imported subset
+@@@ source
+val f: (Int) -> Int = { it }
+@@@ outcome
+1:8: a function type is outside the imported subset
+@@@ source
+fun f() { for ((a, b) in x) { } }
+@@@ outcome
+1:16: a destructuring for loop is outside the imported subset
+@@@ source
+fun f() = g(x = 1)
+@@@ outcome
+1:13: the named argument 'x' is outside the imported subset
+@@@ source
+fun f() = g(*xs)
+@@@ outcome
+1:13: a spread argument is outside the imported subset
+@@@ source
+fun f() = when (val x = 1) { else -> 1 }
+@@@ outcome
+1:17: a when subject that declares a variable is outside the imported subset
+@@@ source
+fun f(x: Any) = when (x) { is Int -> 1 else -> 2 }
+@@@ outcome
+1:28: a type test in when is outside the imported subset
+@@@ source
+val x = object { }
+@@@ outcome
+1:9: 'object' is outside the imported subset
+@@@ source
+fun f() = super.toString()
+@@@ outcome
+1:11: 'super' is outside the imported subset
+@@@ source
+fun f() = try { 1 } catch (e: Exception) { 2 }
+@@@ outcome
+1:11: 'try' is outside the imported subset
+@@@ source
+data class Point(val x: Int)
+@@@ outcome
+KFile(At: 0:0, Declarations: [
+  KUnsupportedDeclaration(At: 1:1, Kind: "data class", Modifiers: [
+    "data"], Name: "Point")])
+@@@ source
+enum class Color { RED }
+@@@ outcome
+KFile(At: 0:0, Declarations: [
+  KUnsupportedDeclaration(At: 1:1, Kind: "enum class", Modifiers: [
+    "enum"], Name: "Color")])
+@@@ source
+class C {
+}
+interface I
+object O
+typealias A = Int
+@@@ outcome
+KFile(At: 0:0, Declarations: [
+  KUnsupportedDeclaration(At: 1:1, Kind: "class", Name: "C")
+  KUnsupportedDeclaration(At: 3:1, Kind: "interface", Name: "I")
+  KUnsupportedDeclaration(At: 4:1, Kind: "object", Name: "O")
+  KUnsupportedDeclaration(At: 5:1, Kind: "typealias", Name: "A")])
+@@@ source
+val s = "unterminated
+@@@ outcome
+1:9: an unterminated string
+@@@ source
+/* unterminated
+@@@ outcome
+1:1: an unterminated comment
+@@@ source
+val `bad
+ name` = 1
+@@@ outcome
+1:5: an unterminated backticked name
+@@@ source
+val c = '\q'
+@@@ outcome
+1:9: the escape '\q' is none of Kotlin's
+@@@ source
+val n = 99999999999999999999
+@@@ outcome
+1:9: the literal 99999999999999999999 does not fit 64 bits
+@@@ source
+val s = "${1 +}"
+@@@ outcome
+1:4: an expression expected, found the end
+@@@ source
+fun f(x: Int) { x is }
+@@@ outcome
+1:22: a name expected, found '}'
+@@@ source
+fun f(1) { }
+@@@ outcome
+1:7: a name expected, found '1'
+@@@ source
+val 1 = 2
+@@@ outcome
+1:5: a name expected, found '1'
+@@@ source
+if
+@@@ outcome
+1:1: a declaration expected, found 'if'
+@@@ source
+fun f() = a !is Int
+@@@ outcome
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Expression: KIs(At: 1:13, Negated: true, Type: KTypeRef(At: 1:17, Name: "Int"), Value: KName(At: 1:11, Name: "a")), Name: "f")])
+@@@ source
+fun f() { fun g() {} }
+@@@ outcome
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Body: KBlock(At: 1:9, Statements: [
+    KLocalFunction(At: 1:11, Function: KFunction(At: 1:11, Body: KBlock(At: 1:19), Name: "g"))]), Name: "f")])
+@@@ source
+fun f(a: Int, b: Int): Int { var n = 0; while (n < a) n++; for (i in 0..b) ; return n }
+@@@ outcome
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Body: KBlock(At: 1:28, Statements: [
+    KVariable(At: 1:30, Initializer: KInteger(At: 1:38, Value: 0), Mutable: true, Name: "n")
+    KWhile(At: 1:41, Body: KExpressionStatement(At: 1:55, Expression: KPostfix(At: 1:56, Operand: KName(At: 1:55, Name: "n"), Operator: "++")), Condition: KBinary(At: 1:50, Left: KName(At: 1:48, Name: "n"), Operator: "<", Right: KName(At: 1:52, Name: "a")))
+    KFor(At: 1:60, Body: KBlock(At: 1:76), Range: KBinary(At: 1:71, Left: KInteger(At: 1:70, Value: 0), Operator: "..", Right: KName(At: 1:73, Name: "b")), Variable: "i")
+    KReturn(At: 1:78, Value: KName(At: 1:85, Name: "n"))]), Name: "f", Parameters: [
+    KParameter(At: 1:7, Name: "a", Type: KTypeRef(At: 1:10, Name: "Int"))
+    KParameter(At: 1:15, Name: "b", Type: KTypeRef(At: 1:18, Name: "Int"))], Result: KTypeRef(At: 1:24, Name: "Int"))])
+@@@ source
+fun f(x: Any) = when (x) { ! is Int -> 1 else -> 2 }
+@@@ outcome
+1:28: a type test in when is outside the imported subset

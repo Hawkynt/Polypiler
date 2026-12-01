@@ -6822,6 +6822,96 @@
       "bytes": 1595
     },
     {
+      "path": "tests/fixtures/kotlin/golden/probes.golden",
+      "sha256": "098591d7f6a320c829d636cc462bbf6d3dadf3a563d9533dcfcec1d79f5f677a",
+      "bytes": 12929
+    },
+    {
+      "path": "tests/fixtures/kotlin/golden/trees/infra_ci_jvm_adler32.kt.tree.golden",
+      "sha256": "8831d0e1e0be9f79f7c88f541134b3f8011ab03de5efe02554a71b04d6874d40",
+      "bytes": 2253
+    },
+    {
+      "path": "tests/fixtures/kotlin/golden/trees/infra_ci_jvm_type-error.kt.tree.golden",
+      "sha256": "8d0b76c7638df3c2fdaa6145ce5c065e5267feedf6ae6ebc0d19e7553ee653b0",
+      "bytes": 388
+    },
+    {
+      "path": "tests/fixtures/kotlin/golden/trees/infra_ci_jvm_warn.kt.tree.golden",
+      "sha256": "19813679ca5dcaa7e2cdac4015a5ade0987ce6cfdff72e8614e8ddbb0d6c90b0",
+      "bytes": 851
+    },
+    {
+      "path": "tests/fixtures/kotlin/golden/trees/infra_ci_jvm_wrap.kt.tree.golden",
+      "sha256": "fea50113f2bb42d28c787cc4513e975df820adffaa27cbebb466aa8dc3e8324c",
+      "bytes": 2418
+    },
+    {
+      "path": "tests/fixtures/kotlin/golden/trees/infra_runner_kotlin-home_Main.kt.tree.golden",
+      "sha256": "cf92df74255095a3ca5e51ece9a22e06880520dc4c5aa9e9400a769b8a6d2de1",
+      "bytes": 43
+    },
+    {
+      "path": "tests/fixtures/kotlin/golden/trees/kotlin_Arrays.kt.tree.golden",
+      "sha256": "b54bb304ee0c097c56c18ab7dc60c93a6aaaf91c2719cb902d66957b27e06af5",
+      "bytes": 11476
+    },
+    {
+      "path": "tests/fixtures/kotlin/golden/trees/kotlin_Control.kt.tree.golden",
+      "sha256": "6027f543e88f379ac04f2a8462f1a2a507e87736324d551d3081031217bdd3a5",
+      "bytes": 15099
+    },
+    {
+      "path": "tests/fixtures/kotlin/golden/trees/kotlin_Functions.kt.tree.golden",
+      "sha256": "a9271a5efffd381047b33a389670b33bcc6d2b905f8da5cafff5b920b3d12d0a",
+      "bytes": 9282
+    },
+    {
+      "path": "tests/fixtures/kotlin/golden/trees/kotlin_Kernels.kt.tree.golden",
+      "sha256": "231745711c92df2c77a67ad7c3052fe669b5d4bab929d0f83156e7c46390adc0",
+      "bytes": 10324
+    },
+    {
+      "path": "tests/fixtures/kotlin/golden/trees/kotlin_Scalars.kt.tree.golden",
+      "sha256": "fd07affdd16e7650f87780e63b46869ad691602a241e2bec1ff6c64c4319ab50",
+      "bytes": 18597
+    },
+    {
+      "path": "tests/fixtures/kotlin/golden/trees/runner-kotlin_Add.kt.tree.golden",
+      "sha256": "10254a31901bac0198ccd44e0f6f031d93d422986fba37f378550dd0605f28fd",
+      "bytes": 388
+    },
+    {
+      "path": "tests/fixtures/kotlin/golden/trees/runner-kotlin_AddUnsigned.kt.tree.golden",
+      "sha256": "310457eb5d33eaa2b840a761ea3984a7964a1b70606a31b295ed57e529e54946",
+      "bytes": 391
+    },
+    {
+      "path": "tests/fixtures/kotlin/golden/trees/runner-kotlin_Broken.kt.tree.golden",
+      "sha256": "7cb3679a4b0b75f6d99dc48fbb1b2aebaf5cecdbc64eaedf0271bb155bacca86",
+      "bytes": 43
+    },
+    {
+      "path": "tests/fixtures/kotlin/golden/trees/runner-kotlin_Div.kt.tree.golden",
+      "sha256": "8f3ccd62dc637f0b87a351d7d11600a7256261b8a54f79f1e1b41caf99cf0838",
+      "bytes": 388
+    },
+    {
+      "path": "tests/fixtures/kotlin/golden/trees/runner-kotlin_Spin.kt.tree.golden",
+      "sha256": "2b95134f1c6ff78e8655128eeb83ada3e69c843b2ec3eca6fd2ef1f25debb26e",
+      "bytes": 328
+    },
+    {
+      "path": "tests/fixtures/kotlin/golden/trees/runner-kotlin_Sum.kt.tree.golden",
+      "sha256": "d32b5f4f6a1de0963e939493afcfb1d042f1e63db7ffd7adc012186efedf5d50",
+      "bytes": 310
+    },
+    {
+      "path": "tests/fixtures/kotlin/golden/trees/runner-kotlin_Wide.kt.tree.golden",
+      "sha256": "da23963aa6982f4111142479f7a5cc7809524007903a75f9544426124a4bdc29",
+      "bytes": 452
+    },
+    {
       "path": "tests/fixtures/native/mach-interp/golden/routines.expected.txt",
       "sha256": "8691d07f7195428dfb12803fafcb2c73ad0356c143d6ea552a77353ba08eb8ed",
       "bytes": 1210
