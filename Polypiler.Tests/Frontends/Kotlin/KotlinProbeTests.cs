@@ -51,7 +51,7 @@ public sealed class KotlinProbeTests {
     var text = new StringBuilder();
     var index = from;
     for (; index < lines.Length && !lines[index].StartsWith("@@@", StringComparison.Ordinal); ++index)
-      text.AppendLine(lines[index]);
+      text.Append(lines[index]).Append('\n');
 
     next = index;
     return text.ToString();
