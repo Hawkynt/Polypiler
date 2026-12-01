@@ -1,0 +1,62 @@
+fn Run() : i32
+  var i32 batchErrorLevel = 0:i32
+  var i32 v0 = 0:i32
+  var i32 v1 = 0:i32
+  var i32 t0 = 0:i32
+  var i32 t1 = 0:i32
+  var i32 s1_v0 = 0:i32
+  var i32 s1_v1 = 0:i32
+  var i32 batchPc = 0:i32
+  var i32 batchResult = 0:i32
+  while (batchPc NotEqual -1:i32)
+    switch batchPc
+    case 0
+      v0 = 1:i32
+      batchPc = 1:i32
+    case 1
+      v1 = 0:i32
+      batchPc = 2:i32
+    case 2
+      t1 = v0
+      batchPc = 3:i32
+    case 3
+      t0 = 1:i32
+      batchPc = 4:i32
+    case 4
+      v0 = (v0 Add t0)
+      batchPc = 5:i32
+    case 5
+      v1 = ((v1 Add (10:i32 Multiply v0)) Add t1)
+      batchPc = 6:i32
+    case 6
+      t0 = (t0 Add 1:i32)
+      batchPc = 7:i32
+    case 7
+      if (t0 LessOrEqual 3:i32)
+        batchPc = 4:i32
+      else
+        batchPc = 8:i32
+    case 8
+      s1_v0 = v0
+      s1_v1 = v1
+      batchPc = 9:i32
+    case 9
+      batchErrorLevel = 0:i32
+      batchPc = 10:i32
+    case 10
+      v0 = 9:i32
+      batchPc = 11:i32
+    case 11
+      v0 = s1_v0
+      v1 = s1_v1
+      batchPc = 12:i32
+    case 12
+      v1 = (v1 Add v0)
+      batchPc = 13:i32
+    case 13
+      batchErrorLevel = v1
+      batchPc = 14:i32
+    case 14
+      batchResult = batchErrorLevel
+      batchPc = -1:i32
+  return batchResult
