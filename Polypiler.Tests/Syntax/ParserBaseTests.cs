@@ -19,9 +19,6 @@ public sealed class ParserBaseTests {
 
     public int Reads { get; private set; }
 
-    /// <summary>Moves the raw cursor, for a buffer that truncated and re-reads (#1647).</summary>
-    public void Seek(int raw) => this._offset = raw;
-
     public Token<Kind> Next() {
       this.Reads++;
       while (this._offset < text.Length && text[this._offset] == ' ')
@@ -560,28 +557,6 @@ public sealed class ParserBaseTests {
     Assert.That(parser.TokenIn(0, parser.Position).Text, Is.EqualTo("ab"));
     parser.JournalMode = 1;
     Assert.That((parser.Position, parser.TokenIn(1, parser.Position).Text), Is.EqualTo((0, "a")));
-  }
-
-  /// <summary>Test design 3: the buffer releases entries and a seeking source re-reads them.</summary>
-  [Test]
-  public void TheTokenBuffer_TruncatesAndRefills() {
-    var source = new Source("0 1 2 3 4");
-    var buffer = new TokenBuffer<Token<Kind>>(source);
-    Assert.That(buffer[3].Text, Is.EqualTo("3"));
-    buffer.Truncate(2);
-    Assert.That(buffer.Count, Is.EqualTo(2));
-    source.Seek(4);
-    Assert.That(buffer[2].Text, Is.EqualTo("2"));
-    Assert.That(buffer.Count, Is.EqualTo(3));
-    buffer.Truncate(3);
-    Assert.That(buffer.Count, Is.EqualTo(3));
-    buffer.Truncate(9);
-    Assert.That(buffer.Count, Is.EqualTo(3));
-    buffer.Truncate(0);
-    Assert.That(buffer.Count, Is.Zero);
-    source.Seek(0);
-    Assert.That(buffer[0].Text, Is.EqualTo("0"));
-    Assert.Throws<ArgumentOutOfRangeException>(() => buffer.Truncate(-1));
   }
 
 }

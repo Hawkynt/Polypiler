@@ -232,6 +232,28 @@ tree with every position or in the error with its message and position; rustc 1.
 diagnostics on each are unchanged. The only crashes were the lexer's, the same for both parsers (a
 lone surrogate in a character literal, a `\u{…}` escape that is no hexadecimal number).
 
+Perl followed (#1616): `Syntax/perl.pgram` writes perlsyn, perlop, perldata, perlfunc and perlsub for
+the imported subset over the frontend's lexer, which decides a token from what the parser expects
+(decision 3), and replaced the hand-written recursive descent `Syntax/PerlParser*.cs`. A first grammar
+that backtracked over two token journals - one per lexing mode, with a translation between them and a
+journal of the scope and pragma changes to replay on a memo hit - stayed 22–38× the hand parser's time:
+its memo keys turned over with every such change, so it re-ran what it had backtracked over, and the
+runtime itself was not the cost (the Python grammar runs at 0.76–0.88× its hand parser on the same
+runtime). The grammar that replaced it commits on its first token, as perl does: an alternative fails
+only on the token it starts with or on a predicate that looks ahead without reading, and the rest is
+forced; the position is the lexer's raw offset, each read lexes in the mode it asks for, and nothing is
+memoized. Measured by CPU time on 6395 files (65.4 MiB: the perl 5.42 distribution's source tree,
+the core and vendor modules of a system perl, and the fixtures), two warm rounds after a cold one:
+
+| Parser | Cold | Warm | Throughput | Allocated | Against the hand parser | Verdicts that differ |
+| --- | --- | --- | --- | --- | --- | --- |
+| hand-written (`PerlParser*.cs`) | 7.3 s | 4.5–4.6 s | 14.2–14.4 MiB/s | 2.3 GiB | 1× | — |
+| generated from `perl.pgram` | 9.3 s | 5.8–5.9 s | 11.0–11.4 MiB/s | 2.7 GiB | **1.26× cold, 1.25–1.31× warm** | **0** |
+
+Side by side before the deletion, on every file of the corpus: 0 differences in the verdict, in the
+tree with the constants, or in the message of a refusal; the 20 tree goldens and the Perl oracle of
+#1563 - perl's verdicts and outlines on the distribution, the shapes of its op trees - are unchanged.
+
 Where this record was silent, the implementation decided:
 
 - **Left recursion** is found as pegen finds it (the nullable rules, the first-name graph, its
@@ -322,7 +344,7 @@ In the order they can be taken (epic [#1580](https://github.com/Hawkynt/Polypile
 - [#1613](https://github.com/Hawkynt/Polypiler/issues/1613) frontend(vbscript): VBScript as an overlay of the Visual Basic grammar — done
 - [#1614](https://github.com/Hawkynt/Polypiler/issues/1614) frontend(go): generate the Go parser from the specification's grammar, with go/parser's post-parse checks in a check pass — done
 - [#1615](https://github.com/Hawkynt/Polypiler/issues/1615) frontend(rust): generate the Rust parser from the Reference's grammar — parser done; the edition guards wait for an edition option of the frontend
-- [#1616](https://github.com/Hawkynt/Polypiler/issues/1616) frontend(perl): generate Perl's statement and expression layer over the hand lexer — ready
+- [#1616](https://github.com/Hawkynt/Polypiler/issues/1616) frontend(perl): generate Perl's statement and expression layer over the hand lexer — done
 
 Related: [ADR 0300](0300-static-types-first.md), the other half of the frontend direction ·
 [the Python frontend](../architecture/PYTHON-FRONTEND.md) · [the Go frontend](../architecture/GO-FRONTEND.md) ·
