@@ -29,6 +29,7 @@ public abstract partial class LrParser {
   private object?[] _values = new object?[InitialDepth];
   private int[] _locations = new int[InitialDepth];
   private int _top = -1;
+  private int[] _lookahead = [];
 
   /// <summary>Starts a parser on the tables of its grammar.</summary>
   /// <param name="tables">The tables the generated half declares.</param>
@@ -71,6 +72,40 @@ public abstract partial class LrParser {
   /// <param name="terminal">The terminal.</param>
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   protected bool Accepts(int state, int terminal) => this._tables.Action(state, terminal) != 0;
+
+  /// <summary>
+  /// Whether the parser, at its current stack, would shift a terminal: the reductions it would make first
+  /// are simulated on a copy of the states, without their actions (Bison's lookahead correction, LAC).
+  /// <see cref="Accepts"/> answers for one state, where a default or merged lookahead may promise a
+  /// reduction that a state further down refuses; a lexer that inserts a token, as perl's inserts a
+  /// <c>;</c> before a <c>}</c>, asks here. A conflict counts as a shift.
+  /// </summary>
+  /// <param name="terminal">The terminal.</param>
+  protected bool Shifts(int terminal) {
+    if (this._lookahead.Length < this._states.Length)
+      this._lookahead = new int[this._states.Length];
+
+    Array.Copy(this._states, this._lookahead, this._top + 1);
+    var top = this._top;
+    while (true) {
+      var state = this._lookahead[top];
+      var production = this._tables.DefaultReduction[state];
+      var action = production > 0 ? -production - 1 : this._tables.Action(state, terminal);
+      if (action == 0)
+        return false;
+
+      if (action > 0)
+        return true;
+
+      production = -action - 1;
+      top -= this._tables.RuleLength[production];
+      var next = this._tables.Goto(this._lookahead[top], this._tables.RuleLhs[production]);
+      if (++top == this._lookahead.Length)
+        Array.Resize(ref this._lookahead, top * 2);
+
+      this._lookahead[top] = next;
+    }
+  }
 
   /// <summary>The terminals a state has an action on, by number.</summary>
   /// <param name="state">The state.</param>
