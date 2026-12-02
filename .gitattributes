@@ -23,3 +23,6 @@ tests/fixtures/batch/golden/ir/* text eol=lf
 # The syntax trees of the C++ fixtures (#1645) are sealed golden files; their hashes are over LF bytes.
 tests/fixtures/cpp/golden/* text eol=lf
 tests/fixtures/cpp/golden/trees/* text eol=lf
+# The cc65 listings and sources of the 6502 loader fixtures (#1024); their README gives SHA-256 over LF bytes.
+tests/fixtures/retro/mos6502/*.lst text eol=lf
+tests/fixtures/retro/mos6502/*.s text eol=lf

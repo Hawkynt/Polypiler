@@ -1,0 +1,17 @@
+ca65 V2.18 - Git N/A
+Main file   : gaps.s
+Current file: gaps.s
+
+000000r 1                       .org $C000
+00C000  1  A9 01                lda #1
+00C002  1  01 02 03 04          .byte 1,2,3,4,5,6,7,8,9
+00C006  1  05 06 07 08  
+00C00A  1  09           
+00C00B  1                       .org $C100
+00C100  1  60           lab:    rts
+00C101  1  xx xx                .res 2
+00C103  1  00 C1                .word lab
+00C105  1  68 65 6C 6C          .byte "hello, world"
+00C109  1  6F 2C 20 77  
+00C10D  1  6F 72 6C 64  
+00C111  1               

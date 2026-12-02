@@ -2782,6 +2782,51 @@ codes:
     area: jvm
     owner: "#831"
     surfaces: standard error of polypiler translate --to jvm; stops emission
+  - code: PLY3400
+    severity: error
+    exit: InvalidSource
+    title: machine profile malformed
+    message: "machine profile '<id>': <problem>"
+    rule: mos6502.profile
+    area: mos65xx
+    owner: ISA-6502-PROFILE
+    surfaces: "MachineProfiles.Load for a document that is not JSON, lacks id, cpu, entryPoints or regions, has an unknown property, an address that is no address, an unknown region kind, regions that overlap or end before they start; and the 6502 image loaders for a profile of another cpu, without entry points, or without loadAddress for a raw image"
+  - code: PLY3401
+    severity: error
+    exit: InvalidSource
+    title: PRG load address contradicts the profile
+    message: "PRG load address $<header> differs from profile load address $<profile>"
+    rule: mos6502.prg-address
+    area: mos65xx
+    owner: ISA-6502-PROFILE
+    surfaces: "PrgImageLoader.Load when the profile states a loadAddress other than the PRG header's"
+  - code: PLY3402
+    severity: error
+    exit: InvalidSource
+    title: image outside the address space
+    message: "<problem>"
+    rule: mos6502.address-space
+    area: mos65xx
+    owner: ISA-6502-PROFILE
+    surfaces: "the 6502 image loaders for an empty image, a PRG header cut short, an image or listing address beyond $FFFF or an entry point outside the image; MachineProfiles.Load for an entry point or load address beyond $FFFF"
+  - code: PLY3403
+    severity: error
+    exit: InvalidSource
+    title: listing line not accepted
+    message: "listing line <line>: <problem>"
+    rule: mos6502.listing
+    area: mos65xx
+    owner: ISA-6502-PROFILE
+    surfaces: "ListingLoader.Load for a line that is not of a ca65 listing, a relocatable line with bytes, a hex column that is not hex or holds more than four bytes, and an address filled twice"
+  - code: PLY3404
+    severity: error
+    exit: UnsupportedConstruct
+    title: container format not supported for mos6502
+    message: "container format '<format>' is not supported for mos6502"
+    rule: mos6502.container
+    area: mos65xx
+    owner: ISA-6502-PROFILE
+    surfaces: "the 6502 image loaders for an Intel HEX, Motorola S-record or o65 file"
   - code: PLY3646
     severity: error
     exit: InvalidSource

@@ -395,7 +395,8 @@ jobs:
 
   # The BASIC/PB layer of PRD §7.3 (tooling/ci/layers/basic.yaml): PowerBASIC programs compiled by
   # PB-Compiler, built from its pinned commit, and run in DOSBox-X; the modules pbc emits checked by
-  # LLVM; the Commodore BASIC oracles VICE and petcat and the GW-BASIC oracle PC-BASIC.
+  # LLVM; the Commodore BASIC oracles VICE and petcat, the GW-BASIC oracle PC-BASIC and the 6502
+  # assembler cc65.
   # tooling/ci/basic/install.sh installs the toolchains, LLVM and the VICE build from a cache keyed by
   # their versions and the script itself; the oracle availability table
   # (tooling/ci/layers/basic.oracles.yaml) goes into the job summary, the record of every run into the
@@ -439,14 +440,14 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/basic-cache
-          key: layer-basic-llvm-${{ steps.env.outputs.llvm }}-vice-${{ steps.env.outputs.vice }}-${{ hashFiles('tooling/ci/basic/install.sh') }}
+          key: layer-basic-llvm-${{ steps.env.outputs.llvm }}-vice-${{ steps.env.outputs.vice }}-cc65-${{ steps.env.outputs.cc65 }}-${{ hashFiles('tooling/ci/basic/install.sh') }}
       - name: install toolchains
         run: |
           bash tooling/ci/basic/install.sh "$RUNNER_TEMP/toolchains.env" "$RUNNER_TEMP/basic" ~/basic-cache
           echo "$RUNNER_TEMP/basic/bin" >> "$GITHUB_PATH"
           echo "PCBASIC_HOME=$RUNNER_TEMP/basic/pcbasic" >> "$GITHUB_ENV"
       - name: toolchains
-        run: $TOOLING toolchains probe --only dotnet-sdk,git,pb-compiler,dosbox-x,llvm,vice,vice-x128,vice-xvic,petcat,xvfb-run,pcbasic
+        run: $TOOLING toolchains probe --only dotnet-sdk,git,pb-compiler,dosbox-x,llvm,vice,vice-x128,vice-xvic,petcat,xvfb-run,pcbasic,cc65
       - name: build
         run: dotnet build Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj -c Release -warnaserror
       - name: test

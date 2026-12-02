@@ -109,7 +109,7 @@ For these, the frontend *lifts* (decodes and recovers semantics) and the backend
 | WebAssembly | core specification, binary modules | — | — | |
 | LLVM IR | `.ll` text, `.bc` bitcode | — | — | |
 | GCC GIMPLE / GENERIC | GCC's own intermediate language, per GCC version | — | — | Feasibility study first: reached through a GCC plugin or dump, never through LLVM |
-| MOS 6502 | NMOS; 65C02 and 65C816 as variants | — | — | |
+| MOS 6502 | NMOS; 65C02 and 65C816 as variants | ⚠️ | — | Images load under a machine profile (built in: `c64`, `mos6502-bare`) from raw binaries, PRG files and `ca65` listings; no instruction is decoded yet. |
 | Zilog Z80 / Intel 8080 | | — | — | |
 | 8086 / x86-16 | real mode, DOS `MZ` and `COM` | ⚠️ | — | Explicit `COM` manifests load original bytes and the PSP-relative entry through the binary-image API. |
 | x86 (32-bit) / x64 | integer core; extensions in the table below | — | — | |

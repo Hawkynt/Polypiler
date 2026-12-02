@@ -183,6 +183,39 @@ separate machine-profile and decoder path.
   fixtures of `tests/fixtures/retro/cbmbasic/load`. The fuzz target `cbmbasic-load` checks that any
   input gives a program or a diagnostic.
 
+A 6502 image is loaded under a machine profile ([#1024](https://github.com/Hawkynt/Polypiler/issues/1024)).
+The profile (`MachineProfile`, `Polypiler.Core.MachineSemantics.Profiles`) states what a byte file does not.
+- **Profile document.** JSON as `spec/schemas/machine-profile.schema.json` describes it: `id`, `cpu`, the
+  optional `loadAddress`, `entryPoints`, `regions`, `initial` (stack pointer and decimal flag at entry),
+  `externals` and `freeZeroPage`. Addresses are strings in decimal, `0x…` or `$…`.
+- **Regions.** They become the `AddressRange`s of an `AddressMap` over the 16-bit address space.
+  Overlapping regions are refused, naming both; the first is never picked. A `ram` region without an
+  `executable` key is executable exactly when the image has bytes in it.
+- **Built-in profiles.** `MachineProfiles.BuiltIn` has two. `c64` gives the default memory map with
+  BASIC and KERNAL ROM and I/O visible, load address `$0801`, the KERNAL routines `CHROUT`, `CHRIN` and
+  `GETIN`, and the free zero-page cells `$02` and `$FB`–`$FE`. `mos6502-bare` is RAM around the stack,
+  with no load address.
+- **Loaders.** Each returns a `MachineImage`, segments of bytes at their addresses that implement
+  `IMachineCodeSource` (`Polypiler.Core.BinaryFormats.Mos6502`).
+  - `RawImageLoader` places the bytes at the profile's `loadAddress`, which it requires and never
+    defaults.
+  - `PrgImageLoader` reads a PRG's two-byte header; a profile that states another load address is
+    `PLY3401`.
+  - `ListingLoader` reads the listing `ca65 -l` prints. It takes the bytes from the hex columns and never
+    parses the mnemonics. It keeps each line's text, white space collapsed, as the source text of the
+    line's first address.
+- **Listing details.** Lines relocatable before an `.org` carry no bytes and are skipped; a relocatable
+  line with bytes is `PLY3403`. Bytes `.res` reserved (`xx`), and bytes past the assembler's
+  `.listbytes` limit, are not in the image. Addresses that are not consecutive start a new segment.
+- **Diagnostics.**
+  - `PLY3400`: a malformed profile, a profile of another CPU, or one without entry points.
+  - `PLY3402`: an empty or truncated image, one beyond `$FFFF`, or an entry point outside the image.
+  - `PLY3404`: an Intel HEX, Motorola S-record or o65 file.
+- **Contract.** An address no segment covers has no byte, never a zero.
+- **Checks.** `ca65` and `ld65` of the `cc65` toolchain assemble the fixtures of
+  `tests/fixtures/retro/mos6502` again in the BASIC layer, and the loaded bytes must equal the linked
+  ones.
+
 ## Discovery
 
 `Polypiler.Core.BinaryFormats.Discovery` finds functions, blocks and code bytes by recursive traversal
