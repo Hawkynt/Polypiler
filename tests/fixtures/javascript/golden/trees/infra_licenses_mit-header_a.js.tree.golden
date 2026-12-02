@@ -1,0 +1,36 @@
+Program@0:58
+  End: 58
+  Location: [1..3,0)
+  SourceType: Module
+  Strict: True
+  Children: [
+ExportNamedDeclaration@32:57
+    End: 57
+    Location: [2,0..25)
+    Start: 32
+    Children: [
+VariableDeclaration@39:57
+      End: 57
+      Kind: Const
+      Location: [2,7..25)
+      Start: 39
+      Children: [
+VariableDeclarator@45:56
+        End: 56
+        Location: [2,13..24)
+        Start: 45
+        Children: [
+Identifier@45:51
+          End: 51
+          Location: [2,13..19)
+          Start: 45
+Literal@54:56
+          End: 56
+          Kind: NumericLiteral
+          Location: [2,22..24)
+          Start: 54
+          Value: 42
+        ]
+      ]
+    ]
+  ]

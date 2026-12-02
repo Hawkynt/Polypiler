@@ -6907,6 +6907,426 @@
       "bytes": 110
     },
     {
+      "path": "tests/fixtures/javascript/golden/probes.golden",
+      "sha256": "65f8102fcede795feec5cfb8c902a0b7f8e00031a60a52c11e6f585c45fb857d",
+      "bytes": 68376
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/bench_cipher-checksum.js.tree.golden",
+      "sha256": "c7b71fde6adf0738b227110a2fa0b19a2e76b69f3f2f7f9501d3def7a3de1703",
+      "bytes": 21518
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/bench_cipher_AlgorithmFramework.js.tree.golden",
+      "sha256": "272897f84cab6952bbc7c719a36baf453a11b8095a3d8454763decbc8539d741",
+      "bytes": 547465
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/bench_cipher_OpCodes.js.tree.golden",
+      "sha256": "2b808521c4f82da23c9a8732ae472fcef83a951726ce89d36dd2cb2e079673d7",
+      "bytes": 2811890
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/bench_cipher_algorithms_checksum_adler.js.tree.golden",
+      "sha256": "f628e8db873f5f595abbf7be74df184369ce6474e60697b5fd9f103859821ce1",
+      "bytes": 189232
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/bench_cipher_algorithms_checksum_crc.js.tree.golden",
+      "sha256": "4a5467974d6ca446e13c9814c11d65a3aa4c5e1c03364d2378b853a88cefaf63",
+      "bytes": 1098206
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/bench_cipher_algorithms_checksum_fletcher.js.tree.golden",
+      "sha256": "057016b4e7a97bf0721161f67b70db4ad548980ee49e99d1144ccbacd1d1915c",
+      "bytes": 236705
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/bench_sum-loop.js.tree.golden",
+      "sha256": "780a12ab11a79cd5927233b1d73146fef44c58743ce50fa94e43f55c3d9a4d67",
+      "bytes": 2680
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/cli_verify_adler32-edited_adler32.js.tree.golden",
+      "sha256": "6cf414c85156c6ca39f9c9021c21fe6d9ca2311f9f136f9fd434bbf3ca5b61e9",
+      "bytes": 6987
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/cli_verify_adler32-js_adler32.js.tree.golden",
+      "sha256": "c05811b22a634e2e032f53a905f5de03269f74cafc4a7cb37090bb8b966c521e",
+      "bytes": 6983
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/cli_verify_no-manifest_adler32.js.tree.golden",
+      "sha256": "c05811b22a634e2e032f53a905f5de03269f74cafc4a7cb37090bb8b966c521e",
+      "bytes": 6983
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/infra_cipher-mini_AlgorithmFramework.js.tree.golden",
+      "sha256": "f6a6de4e0463bd47001fcffd104fb08a44fabfb1898dccbe4978ba3b691fe721",
+      "bytes": 13068
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/infra_cipher-mini_algorithms_checksum_xorsum.js.tree.golden",
+      "sha256": "697237a046b0d066fa6a79973437991546d4c86777bcd8be59ccee85767e0248",
+      "bytes": 22698
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/infra_licenses_dual_d.js.tree.golden",
+      "sha256": "49b203e0c0ea743d31253de8ea0b48d8aab7eaeeb782325a41cda76efb167cda",
+      "bytes": 662
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/infra_licenses_mit-header_a.js.tree.golden",
+      "sha256": "a66592ed8ee3760ba0b3a7dd9bbe03d461d8c8df3f1bd6525392f59c25d901ba",
+      "bytes": 663
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_bits_bounds.js.tree.golden",
+      "sha256": "c14329367ff17dc13eafed56cb55f2282ef7650bf10bda1defb1fa12ac8b211a",
+      "bytes": 7011
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_bits_counts.js.tree.golden",
+      "sha256": "bd030c34a764f0295f33ce9ed07b6f275dee6714b6d89407ecb2278ebb36817a",
+      "bytes": 4657
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_bits_crc16.js.tree.golden",
+      "sha256": "0a6d24688bb3f814bbdcd05bdb4648f8fdc3499f9ab7040da3689e9511749ace",
+      "bytes": 19562
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_bits_endianaccess.js.tree.golden",
+      "sha256": "17cb889cc49b8439e192db61448de6228c4370ecb02ea0c0eed9558e7a6d0e94",
+      "bytes": 12224
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_bits_masks.js.tree.golden",
+      "sha256": "550f467f5e5d61eb9eb8b1414135c1858dfd47f020fa089f7eb17191ef137592",
+      "bytes": 4742
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_bits_widemultiply.js.tree.golden",
+      "sha256": "1ed447b6034e972b5aaaa882d61f9170f5bb1083a739f2866ebcc805a5103741",
+      "bytes": 3365
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_classes_accumulator.js.tree.golden",
+      "sha256": "32cd7abac4ba7dce8cc87d4f1e7a45ce29bb34e6d930e755d9ce3d9be13b7925",
+      "bytes": 18541
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_classes_adler32.js.tree.golden",
+      "sha256": "f81a3a7c47a285c1e31a238584927100cbed38abe5a8241b540a8850bbf7500a",
+      "bytes": 21995
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_classes_counter.js.tree.golden",
+      "sha256": "7f32f3639b0ece6074abc90153097481890bdaf17e2672079f7639957587ceff",
+      "bytes": 22709
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_collections_collections.js.tree.golden",
+      "sha256": "4bc4640883256b248e274a54225d776896d2422276c2e1358e0f8d4d86ed3819",
+      "bytes": 138246
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_collections_wordFrequency.js.tree.golden",
+      "sha256": "202e880b821b2e6d4e737bd58dfe523d016627be2f4d842fce5a9d60ce7b9956",
+      "bytes": 29674
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_dispatch_animals.js.tree.golden",
+      "sha256": "f5d3f46c88a1cfec4cfc3d9ac47820a8eab9ae4cf2030fe227034f4cc6f2e7ea",
+      "bytes": 10639
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_dispatch_ctor-virtual.js.tree.golden",
+      "sha256": "4ec72b794779a1078cfbd746c61d8dfd6ce604925f6e0b1af6dceae2b35c2cf7",
+      "bytes": 9068
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_dispatch_shapes-es5.js.tree.golden",
+      "sha256": "7f97824d59036d99e5c156cc69aa7b389a6b5f28f31e56ec84455a0f8b2f9567",
+      "bytes": 30856
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_dispatch_shapes.js.tree.golden",
+      "sha256": "e1ab0a44ae21d57c5515788fbd44b4f31ceb9f6afcb5ab68fbfa1f90817f743c",
+      "bytes": 25491
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_enums_color.js.tree.golden",
+      "sha256": "0b89149ac594f20920803c10be590b24c4f2b7af56d6e3d0ca27133a31263956",
+      "bytes": 13070
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_exceptions_errors.js.tree.golden",
+      "sha256": "26c23b22cbe6d911a8dd8e28523140b49586eab53e544df14fd266da57b1ca4b",
+      "bytes": 27951
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_exceptions_finally-return.js.tree.golden",
+      "sha256": "7f274dd381bf83109c31e9f67133eeec793860319bcf8c10b95953b88fd99987",
+      "bytes": 1577
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_exceptions_thrown-value.js.tree.golden",
+      "sha256": "b09056c538b88814e2233f731e4d9c0203a31619e4865d28d7857ecb7f83a2b6",
+      "bytes": 1694
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_functions_accumulate.js.tree.golden",
+      "sha256": "7a7ee7ef467bfc1bb16af72ae6c01e3e1cda546ddcfc4ac862ff04accb3b243a",
+      "bytes": 11941
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_functions_closures.js.tree.golden",
+      "sha256": "d500b19f03c875a201d8baa10695175b1fa14172b92e8796ed4d6dbda73211c3",
+      "bytes": 44856
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_functions_sort.js.tree.golden",
+      "sha256": "885d55420887c2201b3ee0fd517df1b7561e7827dc6d68b256645aebc54bff68",
+      "bytes": 17412
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_generics_middle.js.tree.golden",
+      "sha256": "cd7c8529d5990b103df63f54065d95a2d4b01bdf5b46b1b7debc8e5fc3b6bc4d",
+      "bytes": 5096
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_js_FloatView.js.tree.golden",
+      "sha256": "c591badee0fc63d82e1922abd80730641fda066c42b8a88e782435870f99911d",
+      "bytes": 41412
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_js_OpCodes.js.tree.golden",
+      "sha256": "2b808521c4f82da23c9a8732ae472fcef83a951726ce89d36dd2cb2e079673d7",
+      "bytes": 2811890
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_js_scopes_later.js.tree.golden",
+      "sha256": "8b5af2ec24645dbeddeef0641291145d5cfee3d18c2cb4185c2ad1c9e6c1687e",
+      "bytes": 4429
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_js_scopes_later2.js.tree.golden",
+      "sha256": "8578ff35a13c16edec3a99a31ed8777fa503f148666cbda8ca168010d6cd55a3",
+      "bytes": 4704
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_js_scopes_loop.js.tree.golden",
+      "sha256": "34ed92a2b0ea10214a71beb0864bdbdd8eafc07f536e3d1a2cbb0e12fa7f3d74",
+      "bytes": 4684
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_js_scopes_records.js.tree.golden",
+      "sha256": "692814edeb25547edca57f889a86463eeeba99321d8e0ae09480b148a4320b60",
+      "bytes": 8202
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_js_scopes_sib.js.tree.golden",
+      "sha256": "d0e57bf80c752839ae08e176ce98a5040c568454b861a04721429e4c62fd4208",
+      "bytes": 5278
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_numtext_fixed.js.tree.golden",
+      "sha256": "e48afc59a0507391b6f2776e704d9ca67a30ce4b163335684a16a45887fad14c",
+      "bytes": 4047
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_numtext_hex.js.tree.golden",
+      "sha256": "e02229c5e9d06c15838ec9f9d76ed39b9f3b6cb5c0edab3cb3583c59b690d2b9",
+      "bytes": 7090
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_numtext_parse.js.tree.golden",
+      "sha256": "a51597a396f44c4c2044c7ae76162fd2eec35e58a8f49dfb325712d6cbb2c95e",
+      "bytes": 6405
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_numtext_report.js.tree.golden",
+      "sha256": "23f4357eab418702dd0ce8f7608404c41b2cdbe9bd68adb8c6576d7b978e6336",
+      "bytes": 6965
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_optional_absent.js.tree.golden",
+      "sha256": "b3f3b3758ef9b0ed0f233c362f943ba7b9d6ab0b9c3377655bc2721b0d4a4ef6",
+      "bytes": 2352
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_optional_find.js.tree.golden",
+      "sha256": "d8b830775d46afcafcda0b4d22f2b15b64f15c703fe7ba94e7188653985d123c",
+      "bytes": 45374
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_recognize_abs.js.tree.golden",
+      "sha256": "8e3c4c123cdc1775dc015c7d67f09c9dc12301e644fef674ea8a36a4bd406bfb",
+      "bytes": 7222
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_recognize_bitreverse.js.tree.golden",
+      "sha256": "1c765af6f131571b17b5ad5cee02b199ae5dfbe58308884a96f7f40989657707",
+      "bytes": 21126
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_recognize_byteswap.js.tree.golden",
+      "sha256": "8605cfaff07261cc8f3d4a56c09475e0dff27f4525d192bf0ada27b6e9115993",
+      "bytes": 10360
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_recognize_clamp.js.tree.golden",
+      "sha256": "589de1fa12f636719b9f28238593a1d13a0597aa96d3b00eafb7b0023e98abd0",
+      "bytes": 7169
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_recognize_endianload.js.tree.golden",
+      "sha256": "cc7fb4916f77e795861839056ce8f9b26e26da3f2cdb4016d4ec39d8bab01614",
+      "bytes": 23431
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_recognize_endianstore.js.tree.golden",
+      "sha256": "6f92b939c9a28e36ee532afe8039b0be76de9f0f3767ae28a1161929ae7ea871",
+      "bytes": 8760
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_recognize_minmax.js.tree.golden",
+      "sha256": "a72ef474979a8bf0b6add0c2ac67cbc8d4f1fc4c46d526ec07b0b68d173476a7",
+      "bytes": 4611
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_recognize_multiply.js.tree.golden",
+      "sha256": "a5dd03346a7bb3a596542b8fd5e0078aa2c99c7a775029f2052bb981d686a087",
+      "bytes": 4441
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_recognize_parity.js.tree.golden",
+      "sha256": "fa5dbd41e62090aef6bf02441cea8cc64d0d5c7a72d6e65b26ae75b31526c3f2",
+      "bytes": 8503
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_recognize_popcountloop.js.tree.golden",
+      "sha256": "614dcbb4f1b53f52822b6cc8b2fc44c8f62dcbf9ea99018c824e2efd0f01db5e",
+      "bytes": 15194
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_recognize_popcountswar.js.tree.golden",
+      "sha256": "a71f95e6ff28528bbe7d37750d3d6cfad46ff4281e045002162345a589287c93",
+      "bytes": 15806
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_recognize_quotient.js.tree.golden",
+      "sha256": "3b07da5f534498761d89a4ff6270b134b229493fe4deac0a2286d6abe1420632",
+      "bytes": 7706
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_recognize_rotate.js.tree.golden",
+      "sha256": "764cd19b31abe4a2e244bc26953f28a732c6af49424fb5b55ee577e6fda7678c",
+      "bytes": 15797
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_recognize_sign.js.tree.golden",
+      "sha256": "ecaa9b6210e6e5f3058ef7e4d9d2243bce0a3f518e4d2f71d678dd2819f53671",
+      "bytes": 3863
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_recognize_signextend.js.tree.golden",
+      "sha256": "435e92ba5a5b835e97646cead050415b54fa6952569bc5befacd2df57aaa01f7",
+      "bytes": 5246
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_recognize_singlebit.js.tree.golden",
+      "sha256": "903d35a6b939ba41ccff287410c35d7f07e6d8e95441e00e4a6650f0f2a9b903",
+      "bytes": 6637
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_recognize_zerocount.js.tree.golden",
+      "sha256": "adbb22328bec002d1ca8642f3366399258130197dfa60db441986b1807651c56",
+      "bytes": 16245
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_records_aliasing.js.tree.golden",
+      "sha256": "f6d21dabda1c5e8f045fe7036cbcba3bcd27743b7cf8b02e4d93c353129d3e98",
+      "bytes": 3818
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_records_geometry.js.tree.golden",
+      "sha256": "15bcfdb47fbecc2e315dd2087e93aa69384b07cc3541e0b0e97bc8e6828336bd",
+      "bytes": 35930
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_resources_scopes.js.tree.golden",
+      "sha256": "adf24e4fe48390fe804d3b73f9fece0c9c1a539c69a2baaaeffb3153f90c5b7d",
+      "bytes": 69974
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_sequences_iterators.js.tree.golden",
+      "sha256": "c7434ea1fbbc0d32d38c3a3e0cc24f3cb4565802cf4744bdbb1e39fa71cf54e1",
+      "bytes": 105516
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_state_histogram.js.tree.golden",
+      "sha256": "2435a57a175e8f234d08972cddb05c0cc054899861735ffbb2efd8a8bce73f65",
+      "bytes": 4490
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_state_journal.js.tree.golden",
+      "sha256": "5a890ff52a01bf3b8ae67f3261c880d3d984d6c3db5080a8a869f547deb77e48",
+      "bytes": 8465
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_state_lazy.js.tree.golden",
+      "sha256": "8bbcdca96fbc8b252a3609333313636dcc035fd7ca5d2174f9266e31dcceb0b1",
+      "bytes": 20391
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_state_xorshift32.js.tree.golden",
+      "sha256": "4497a2ea6cba3c1019d1c3f69665f9f9d97326b80723472a124b6fbb0cc12c86",
+      "bytes": 8277
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_state_xorshift64.js.tree.golden",
+      "sha256": "dec067e6ce2e1e83c88bc55e645d9a67e45821e52242e0b240ce9c048b220442",
+      "bytes": 7050
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_strings_fnv1a-text.js.tree.golden",
+      "sha256": "19f1b4e20cfbef591c810d86965bff3890eeabad7259d3b392c5314ff8808e12",
+      "bytes": 6066
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_strings_hex.js.tree.golden",
+      "sha256": "4f24db30dfbdb77857769633f7b2acdd49105ab68c9a9a6c31792037d99950fb",
+      "bytes": 17257
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_strings_tokens.js.tree.golden",
+      "sha256": "bf626ceafb15743ca7b1a7be66dc4681a6d4f0950a7d97c1a32d99a72dcbe000",
+      "bytes": 20795
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/prototype_strings_traps.js.tree.golden",
+      "sha256": "9876f35ed3ef833a577e7a43cf2fab5e683ff2c698c53a9969435572f5812d59",
+      "bytes": 20102
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/runner-javascript_broken.js.tree.golden",
+      "sha256": "c69c24bc899b774741b11722a7568ff7931204256695a312743f52cc1b7d7a64",
+      "bytes": 43
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/verify_oracle_adler32-wrong-modulus.js.tree.golden",
+      "sha256": "1fc7a30ef5c7e01f2b49a3e79c04c894bec988e16071906f6f10593fceed8657",
+      "bytes": 12115
+    },
+    {
+      "path": "tests/fixtures/javascript/golden/trees/verify_oracle_adler32.js.tree.golden",
+      "sha256": "f48f344c4b5121666cb8932e2d471a471a161b98634d075f7346635848111eb6",
+      "bytes": 12115
+    },
+    {
       "path": "tests/fixtures/kotlin/golden/probes.golden",
       "sha256": "098591d7f6a320c829d636cc462bbf6d3dadf3a563d9533dcfcec1d79f5f677a",
       "bytes": 12929
