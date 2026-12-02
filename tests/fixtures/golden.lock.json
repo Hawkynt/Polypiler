@@ -2142,6 +2142,36 @@
       "bytes": 75808
     },
     {
+      "path": "tests/fixtures/batch/golden/ir/batch_countdown.bat.ir.golden",
+      "sha256": "d27834a11ec2ade433231f7ce45cbfbe66f80f6f323d140630540ace09bd5c07",
+      "bytes": 723
+    },
+    {
+      "path": "tests/fixtures/batch/golden/ir/batch_delayed-expansion-zero.bat.ir.golden",
+      "sha256": "5a4a884a4a1d07b70dddcc600ac485189f47aeebc5e88512291e67a2d22bcf70",
+      "bytes": 413
+    },
+    {
+      "path": "tests/fixtures/batch/golden/ir/batch_delayed-expansion.bat.ir.golden",
+      "sha256": "0dbd4138ca2d87a85080f334339513ad5166506f2e0741bbbe34f2592f1d8278",
+      "bytes": 1251
+    },
+    {
+      "path": "tests/fixtures/batch/golden/ir/batch_for-l.bat.ir.golden",
+      "sha256": "6443f410956e2f0e8b59b19d0516748554a7cc0b062cc69ba6b9bcf4b9ed59ee",
+      "bytes": 695
+    },
+    {
+      "path": "tests/fixtures/batch/golden/ir/batch_scoped-return.bat.ir.golden",
+      "sha256": "4b70ca0d06bb77f2af2957848a247801e5bd390d11603dfd25d3b4b0eacd81f1",
+      "bytes": 2596
+    },
+    {
+      "path": "tests/fixtures/batch/golden/probes.golden",
+      "sha256": "47c252fe9b61818138cb84b3a9b606d7dbe09f81aa220d04d0a4aaa068cebb27",
+      "bytes": 17364
+    },
+    {
       "path": "tests/fixtures/cli/verify/adler32.vectors.json",
       "sha256": "5a81cd2868043d8431c8a648cc70a93b6a405462b3b8d512b6c7fddf7a2da005",
       "bytes": 1111

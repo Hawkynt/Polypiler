@@ -196,9 +196,13 @@ public abstract class ParserBase<TToken, TKind> where TToken : class, IToken<TKi
   /// <summary>The marker of a nesting level no rule has entered: a rule at such a level keys its memo on the state it is inserted under.</summary>
   private const int NoFrameState = int.MinValue;
 
-  /// <summary>A new entry-state stack with every level marked as no frame.</summary>
+  /// <summary>
+  /// A new entry-state stack with every level marked as no frame. It starts shallow and doubles as
+  /// rules nest deeper: a parser over one short unit - a command stage, an expression - pays the whole
+  /// stack up front otherwise, and never nests.
+  /// </summary>
   private static int[] FilledEntryStates() {
-    var states = new int[128];
+    var states = new int[16];
     Array.Fill(states, NoFrameState);
     return states;
   }
