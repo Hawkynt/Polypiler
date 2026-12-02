@@ -1,0 +1,296 @@
+# The syntax of the subset of C++ the frontend imports, over the frontend's lexer (CppTokens.cs:
+# names, numbers, characters and strings held decoded, the preprocessor reduced to its directives).
+# The productions are named after the hand-written parser they replace; the actions build the nodes
+# of CppAst.cs through the helpers of CppGrammarParser.cs, the hand-written half. The trees of the
+# fixtures (golden/trees/*.tree.golden) and the probes (golden/probes.golden) pin what that parser
+# read before this grammar existed: nodes, positions, and the message and place of every refusal.
+#
+# How the grammar reads:
+#   - Where the parser expected a token after a decision and threw at once, the grammar forces (&&);
+#     the message is the parser's own, "'expected', got 'x'" (CppGrammarParser.ForcedTokenMissing).
+#     Where it expected a name, a reader named for the expectation reads it (STRUCT_NAME, VAR_NAME…).
+#     HERE is the token at the position, which no item consumes (declared with ~).
+#   - The binary levels fold left: each level repeats (operator, operand) pairs - the operator token
+#     names the span of the node, as the Pratt loop did - and the action folds them onto the left.
+#   - The postfix chain folds the same way onto a stack the half keeps, so that the suffixes which
+#     read the receiver - the template arguments of a call - can ask what it is (?fold_is_name).
+#   - Where the parser tried a reading and fell back - the variable declaration, the C cast, the
+#     template call, the container brace, the range loop - the grammar looks ahead (?var_decl,
+#     ?cast_ahead, ?template_ahead, ?container_brace, ?range_for) over the same shape, read by a
+#     scan of the token list that consumes nothing, and only then consumes it for real. The scan and
+#     the rules agree on what a type is; the probes hold both against the recorded trees.
+#   - A closing '>' that closes a template inside '>>' is half a token; the CLOSING_ANGLE reader
+#     splits it and remembers the other half, as the parser's pending greater did.
+#   - Constructs outside the imported subset are refused with the message the frontend has always
+#     raised: class and union, struct inheritance, a virtual or a member function in a struct, an
+#     operator other than a defaulted operator==, a non-type or templated-declaration template,
+#     new, delete, goto, asm, the coroutines, const_cast and dynamic_cast.
+# Regenerate CppGrammarParser.g.cs with: polypiler-tooling grammar generate cpp.pgram
+
+@class CppGrammarParser
+@namespace "Polypiler.Core.Frontends.Cpp.Syntax"
+@token_type CppToken
+@token_kind CppTokenKind
+@start "TranslationUnit"
+@tokens """
+INTEGER IntLiteral
+FLOAT FloatLiteral
+CHARACTER CharLiteral
+STRINGL StringLiteral
+IDENT Identifier
+EOF EndOfFile
+ELLIPSIS Ellipsis
+HERE ~ Here CppToken
+PUSH_STRUCT ~ PushStructName object
+PUSH_ENUM ~ PushEnumName object
+CLOSING_ANGLE - ReadClosingAngle CppToken
+INTSIZE - IntSize long?
+PRIMNAME - ReadPrimitiveName CppName
+QUALIFIED - ReadQualifiedName CppName
+PTRREF - ReadPtrRef CppToken
+ARRAY_DIM - ReadArrayDim CppArrayDim
+JUMP_UNSUPPORTED - ReadJumpUnsupported CppToken
+WHILE_KW - ReadWhileKeyword CppToken
+MEMBER_NAME - ReadMemberName CppToken
+STRUCT_NAME - ReadStructName CppToken
+ENUM_NAME - ReadEnumName CppToken
+ENUM_MEMBER_NAME - ReadEnumMemberName CppToken
+VAR_NAME - ReadVarName CppToken
+FIELD_NAME - ReadFieldName CppToken
+ALIAS_NAME - ReadAliasName CppToken
+LOOP_VAR - ReadLoopVarName CppToken
+TPL_PARAM_NAME - ReadTplParamName CppToken
+PARAM_NAME - ReadParamName CppToken
+CATCH_NAME - ReadCatchName CppToken
+NULLOPT_KW - ReadNullopt CppName
+BITCAST_KW - ReadBitCast CppName
+ASSIGN_OP - ReadAssignOp CppToken
+PREFIX - ReadPrefix CppToken
+"""
+@literals """
+( LParen
+) RParen
+{ LBrace
+} RBrace
+[ LBracket
+] RBracket
+; Semicolon
+, Comma
+. Dot
+-> Arrow
+:: ColonColon
+: Colon
+? Question
++ Plus
+- Minus
+* Star
+/ Slash
+% Percent
+& Amp
+| Pipe
+^ Caret
+~ Tilde
+! Bang
+= Assign
+< Less
+> Greater
+++ PlusPlus
+-- MinusMinus
+<< ShiftLeft
+>> ShiftRight
+<= LessEqual
+>= GreaterEqual
+== EqualEqual
+!= BangEqual
+&& AmpAmp
+|| PipePipe
++= PlusAssign
+-= MinusAssign
+*= StarAssign
+/= SlashAssign
+%= PercentAssign
+&= AmpAssign
+|= PipeAssign
+^= CaretAssign
+<<= ShiftLeftAssign
+>>= ShiftRightAssign
+"""
+
+# ---------------------------------------------------------------- The file
+
+TranslationUnit[CppTranslationUnit]: ts=TopEntry* { this.Unit(ts) }
+TopEntry[object]: ';' { this } | ?not_eof d=&&(TopDecl) { d }
+TopDecl[CppDecl]: a=HERE d=&&(TopDeclRest) { d with { Span = a.Span(this._file) } }
+TopDeclRest[CppDecl]:
+    | 'using' 'namespace' q=QUALIFIED &&';' { new CppUsingNamespaceDecl(q.Text, default) }
+    | 'using' al=ALIAS_NAME &&'=' t=&&(TypeRef) &&';' { this.AliasDecl(al, t) }
+    | 'namespace' n=[?at_ident q=QUALIFIED { q }] &&'{' ts=NamespaceEntry* &&'}' { this.NamespaceDecl(n?.Text, ts) }
+    | k='class' { throw this.Refuse(k, k.Text) }
+    | k='union' { throw this.Refuse(k, k.Text) }
+    | 'struct' n=STRUCT_NAME p=PUSH_STRUCT ?at_colon { throw this.Refuse(this.Peek(), "struct inheritance") }
+    | 'struct' n=STRUCT_NAME p=PUSH_STRUCT &&'{' fs=StructField* &&'}' &&';' { this.StructDecl(n, fs) }
+    | 'enum' sc=[('class' | 'struct')] n=ENUM_NAME p=PUSH_ENUM u=[':' ty=&&(TypeRef) { ty }] &&'{' ms=&&(EnumMembers) &&'}' &&';' { this.EnumDecl(n, sc is not null, u, ms) }
+    | th='template' &&'<' ps=&&(TplParams) cl=CLOSING_ANGLE sc=('struct' | 'class') { throw this.Refuse(sc, "template struct/class") }
+    | th='template' &&'<' ps=&&(TplParams) cl=CLOSING_ANGLE mods=&&(Mods) t=&&(TypeRef) q=QUALIFIED '(' psx=&&(Params) nx=['noexcept'] b=[FuncBody] { new CppFuncDecl(ps, this.WithConst(mods.IsConst, t), q.Text, psx, b, mods.IsStatic, default) }
+    | th='template' &&'<' ps=&&(TplParams) cl=CLOSING_ANGLE mods=&&(Mods) t=&&(TypeRef) q=QUALIFIED ?not_lparen { throw this.Refuse(th, "variable template") }
+    | mods=&&(Mods) t=&&(TypeRef) q=QUALIFIED '(' ps=&&(Params) nx=['noexcept'] b=[FuncBody] { new CppFuncDecl([], this.WithConst(mods.IsConst, t), q.Text, ps, b, mods.IsStatic, default) }
+    | mods=&&(Mods) t=&&(TypeRef) q=QUALIFIED d=[ARRAY_DIM] i=[GlobalInit] &&';' { this.GlobalVar(mods, t, q, d, i) }
+GlobalInit[object]: '=' e=&&(Expression) { e } | il=InitList { il }
+NamespaceEntry[object]: ';' { this } | ?not_eof ?not_rbrace d=&&(TopDecl) { d }
+
+TplParams[List<string>]: p=&&(TplParam) ps=(',' q=&&(TplParam) { q })* { this.ParamNames(p, ps) }
+TplParam[string]: ('typename' | 'class') n=TPL_PARAM_NAME { this.TypeParam(n) } | h=HERE { throw this.Refuse(h, "non-type template parameter") }
+
+EnumMembers[List<CppEnumMemberDecl>]: ?not_block_end m=&&(EnumMember) cs=EnumMemberTail* { this.EnumMemberList(m, cs) } | ?at_switch_end { [] }
+EnumMemberTail[object]: ',' ?at_switch_end { this } | ',' e=&&(EnumMember) { e }
+EnumMember[CppEnumMemberDecl]: t=ENUM_MEMBER_NAME v=['=' e=&&(Expression) { e }] { new CppEnumMemberDecl(t.Text, v, t.Span(this._file)) }
+
+StructField[object]:
+    | ';' { this }
+    | ?not_block_end ('public' | 'private' | 'protected') &&':' { this }
+    | ?not_block_end k='virtual' { throw this.Refuse(k, "virtual method") }
+    | ?not_block_end ty=&&(TypeRef) 'operator' ?not_equal_equal { throw this.Refuse(this.Peek(), "operator overload") }
+    | ?not_block_end ty=&&(TypeRef) 'operator' &&'==' ps=&&(ParenParams) c=['const'] nx=['noexcept'] &&'=' ('default' &&';' { _equalsMarker } | k=HERE { throw this.Refuse(k, "non-default operator==") }) { _equalsMarker }
+    | ?not_block_end fs=HERE ty=&&(TypeRef) n=FIELD_NAME ?at_lparen { throw this.Refuse(fs, $"member function '{this._structName}::{n.Text}'") }
+    | ?not_block_end fs=HERE ty=&&(TypeRef) n=FIELD_NAME d=[FieldDefault] &&';' { new CppFieldDecl(ty, n.Text, (CppExpr?)d, fs.Span(this._file)) }
+FieldDefault[object]: '=' e=&&(Expression) { e } | il=InitList { il }
+
+# ---------------------------------------------------------------- Types
+
+TypeRef[CppTypeRef]: s=HERE lc=['const'] b=&&(TypeNameBody) mc=['const'] p=[PTRREF] { new CppTypeRef(b.Name, b.TypeArgs, lc is not null || mc is not null, p?.Kind == CppTokenKind.Star, p?.Kind == CppTokenKind.Amp, null, s.Span(this._file)) }
+TypeNameBody[CppTypeName]: p=PRIMNAME { new CppTypeName(p.Text, []) } | q=QUALIFIED a=[AngleTypeArgs] { new CppTypeName(q.Text, a ?? []) }
+AngleTypeArgs[List<CppTypeArg>]: '<' ts=&&(TypeArgs) CLOSING_ANGLE { ts }
+TypeArgs[List<CppTypeArg>]: a=&&(TypeArg) ts=(',' t=&&(TypeArg) { t })* { Gathered(a, ts) }
+TypeArg[CppTypeArg]: n=INTSIZE { new CppTypeArg(null, n) } | t=&&(TypeRef) { new CppTypeArg(t, null) }
+AngleArgs[List<CppTypeArg>]: '<' ts=&&(TypeArgs) cl=CLOSING_ANGLE { ts }
+
+Mods[Modifiers]: ms=(m=('static' | 'inline' | 'constexpr' | 'const') { m })* { this.ModifierFlags(ms) }
+ConstMods[Modifiers]: cs=('constexpr' | 'const')* { this.ModifierFlags(cs) }
+
+ParenParams[List<CppParamDecl>]: &&'(' ps=&&(Params) { ps }
+Params[List<CppParamDecl>]: ')' { [] } | ps=&&(ParamSeq) &&')' { ps }
+ParamSeq[List<CppParamDecl>]: p=&&(Param) ps=(',' q=&&(Param) { q })* { Gathered(p, ps) }
+Param[CppParamDecl]: p=HERE pt=&&(TypeRef) n=[PARAM_NAME] d=[ARRAY_DIM] { this.ParamNode(p, pt, n, d) }
+
+# ---------------------------------------------------------------- Statements
+
+Block[CppBlockStmt]: lb='{' ss=BlockEntry* &&'}' { new CppBlockStmt(this.Stmts(ss), lb.Span(this._file)) }
+StrictBlock[CppBlockStmt]: lb=&&'{' ss=BlockEntry* &&'}' { new CppBlockStmt(this.Stmts(ss), lb.Span(this._file)) }
+BlockEntry[object]: ';' { this } | ?not_block_end s=&&(Statement) { s }
+
+Statement[CppStmt]: a=HERE s=&&(StatementRest) { s with { Span = a.Span(this._file) } }
+StatementRest[CppStmt]:
+    | Block
+    | 'if' ['constexpr'] &&'(' c=&&(Expression) &&')' t=&&(Statement) e=[ElseTail] { new CppIfStmt(c, t, e, default) }
+    | 'while' &&'(' c=&&(Expression) &&')' b=&&(Statement) { new CppWhileStmt(c, b, default) }
+    | 'do' b=&&(Statement) w=WHILE_KW &&'(' c=&&(Expression) &&')' &&';' { new CppDoWhileStmt(b, c, default) }
+    | For
+    | 'switch' &&'(' v=&&(Expression) &&')' &&'{' cs=&&(SwitchCases) &&'}' { new CppSwitchStmt(v, cs, default) }
+    | 'break' &&';' { new CppBreakStmt(default) }
+    | 'continue' &&';' { new CppContinueStmt(default) }
+    | 'return' v=[?not_semi e=&&(Expression) { e }] &&';' { new CppReturnStmt(v, default) }
+    | Try
+    | 'throw' v=[?not_semi e=&&(Expression) { e }] &&';' { new CppThrowStmt(v, default) }
+    | k=JUMP_UNSUPPORTED { throw this.Refuse(k, k.Text) }
+    | ?var_decl v=&&(VarDecl) &&';' { v }
+    | e=&&(Expression) &&';' { new CppExprStmt(e, default) }
+ElseTail[CppStmt]: 'else' t=&&(Statement) { t }
+
+For[CppStmt]:
+    | 'for' &&'(' ?range_for cc=['const'] t=[RangeVarType] v=LOOP_VAR &&':' it=&&(Expression) &&')' b=&&(Statement) { this.RangeForStmt(cc, t, v, it, b) }
+    | 'for' &&'(' i=[?not_semi fi=&&(ForInit)] &&';' c=[?not_semi e=&&(Expression) { e }] &&';' s=[?not_rparen e=&&(Expression) { e }] &&')' b=&&(Statement) { new CppForStmt(i, c, s, b, default) }
+RangeVarType[CppTypeRef]: 'auto' ['&'] { null } | t=&&(TypeRef) { t }
+ForInit[CppStmt]: ?var_decl v=&&(VarDecl) { v } | e=&&(Expression) st=HERE { new CppExprStmt(e, st.Span(this._file)) }
+
+Try[CppStmt]: 'try' b=&&(StrictBlock) cs=&&(Catches) { new CppTryStmt(b, cs, default) }
+Catches[List<CppCatchClause>]: c=(CatchClause)+ { c } | ?no_catch_ahead { throw this.ThrowNoCatch() }
+CatchClause[CppCatchClause]: 'catch' cs=HERE &&'(' f=[CatchForm] &&')' b=&&(StrictBlock) { new CppCatchClause(f?.Type, f?.Name, b, cs.Span(this._file)) }
+CatchForm[CatchForm]: e=ELLIPSIS { new CatchForm(null, null) } | ty=&&(TypeRef) n=[CATCH_NAME] { new CatchForm(ty, n?.Text) }
+
+SwitchCases[List<CppSwitchCase>]: c=(SwitchCase)+ { c } | ?at_switch_end { [] } | ?not_at_switch_end { throw this.ThrowExpectedCase() }
+SwitchCase[CppSwitchCase]: a=HERE ?not_at_switch_end ls=&&(CaseLabels) ss=SwitchStmt* { this.SwitchCase(this.Labels(ls), this.Stmts(ss), a) }
+CaseLabels[List<object>]: ?at_case_keyword l=&&(CaseLabel) ls=CaseLabel* { Gathered(l, ls) } | h=HERE { throw this.ThrowExpectedCase() }
+CaseLabel[object]: 'case' e=&&(Expression) &&':' { e } | 'default' &&':' { this }
+SwitchStmt[object]: ';' { this } | ?not_case_boundary s=&&(Statement) { s }
+
+VarDecl[CppVarDeclStmt]:
+    | s=HERE cm=&&(ConstMods) 'auto' a=['&'] n=VAR_NAME i=[VarInitAuto] { this.VarDeclAuto(s, n, i) }
+    | s=HERE cm=&&(ConstMods) t=&&(TypeRef) n=VAR_NAME d=[ARRAY_DIM] i=[VarInitTyped] { this.VarDeclTyped(s, cm.IsConst, t, n, d, i) }
+FuncBody[CppBlockStmt]: b=Block { b } | ';' { null } | h=HERE { throw this.Expected(h, "';' or '{'") }
+VarInitAuto[object]: '=' e=&&(Expression) { new InitExpr(e) } | il=InitList { il } | '(' a=&&(Args) { new CallArgs(a) }
+VarInitTyped[object]: '=' e=&&(Expression) { new InitExpr(e) } | il=InitList { il } | '(' a=&&(Args) { new CallArgs(a) }
+
+# ---------------------------------------------------------------- Expressions
+
+Expression[CppExpr]: a=&&(Assign) { a }
+Assign[CppExpr]: l=&&(Ternary) r=[AssignTail] { r is null ? l : this.AssignNode(l, r) }
+AssignTail[AssignTail]: o=ASSIGN_OP v=&&(Assign) { new AssignTail(o.Text, v, o) }
+Ternary[CppExpr]: c=&&(OrExpr) t=[TernaryTail] { t is null ? c : new CppTernaryExpr(c, t.A, t.E, c.Span) }
+TernaryTail[TernaryTail]: '?' a=&&(Assign) &&':' e=&&(Ternary) { new TernaryTail(a, e) }
+
+OrExpr[CppExpr]: l=&&(AndExpr) r=OrTail* { this.Left(l, r) }
+OrTail[CppBinaryExpr]: t='||' e=&&(AndExpr) { this.Tail("||", t, e) }
+AndExpr[CppExpr]: l=&&(BitOr) r=AndTail* { this.Left(l, r) }
+AndTail[CppBinaryExpr]: t='&&' e=&&(BitOr) { this.Tail("&&", t, e) }
+BitOr[CppExpr]: l=&&(BitXor) r=BitOrTail* { this.Left(l, r) }
+BitOrTail[CppBinaryExpr]: t='|' e=&&(BitXor) { this.Tail("|", t, e) }
+BitXor[CppExpr]: l=&&(BitAnd) r=BitXorTail* { this.Left(l, r) }
+BitXorTail[CppBinaryExpr]: t='^' e=&&(BitAnd) { this.Tail("^", t, e) }
+BitAnd[CppExpr]: l=&&(Equality) r=BitAndTail* { this.Left(l, r) }
+BitAndTail[CppBinaryExpr]: t='&' e=&&(Equality) { this.Tail("&", t, e) }
+Equality[CppExpr]: l=&&(Relational) r=EqualityTail* { this.Left(l, r) }
+EqualityTail[CppBinaryExpr]: o=('==' | '!=') e=&&(Relational) { this.Tail(o.Text, o, e) }
+Relational[CppExpr]: l=&&(Shift) r=RelationalTail* { this.Left(l, r) }
+RelationalTail[CppBinaryExpr]: o=('<' | '<=' | '>' | '>=') e=&&(Shift) { this.Tail(o.Text, o, e) }
+Shift[CppExpr]: l=&&(Additive) r=ShiftTail* { this.Left(l, r) }
+ShiftTail[CppBinaryExpr]: o=('<<' | '>>') e=&&(Additive) { this.Tail(o.Text, o, e) }
+Additive[CppExpr]: l=&&(Multiplicative) r=AdditiveTail* { this.Left(l, r) }
+AdditiveTail[CppBinaryExpr]: o=('+' | '-') e=&&(Multiplicative) { this.Tail(o.Text, o, e) }
+Multiplicative[CppExpr]: l=&&(Unary) r=MultiplicativeTail* { this.Left(l, r) }
+MultiplicativeTail[CppBinaryExpr]: o=('*' | '/' | '%') e=&&(Unary) { this.Tail(o.Text, o, e) }
+
+Unary[CppExpr]:
+    | k='new' { throw this.Refuse(k, "new") }
+    | k='delete' { throw this.Refuse(k, "delete") }
+    | op=PREFIX u=&&(Unary) { new CppUnaryExpr(op.Text, u, false, op.Span(this._file)) }
+    | t='(' ?cast_ahead ty=&&(TypeRef) ')' u=&&(Unary) { new CppCastExpr("c_cast", ty, u, t.Span(this._file)) }
+    | p=&&(Postfix) { p }
+
+Postfix[CppExpr]: p=&&(PrimaryStart) s=PostfixSuffix* { this.EndFold() }
+PrimaryStart[object]: p=&&(Primary) { this.BeginFold(p) }
+PostfixSuffix[object]:
+    | '(' a=&&(Args) { this.Replace(new CppCallExpr(this.Top(), [], a, this.Top().Span)) }
+    | ?fold_is_name ?template_ahead ta=&&(AngleArgs) '(' a=&&(Args) { this.Replace(new CppCallExpr(this.Top(), ta, a, this.Top().Span)) }
+    | '[' e=&&(Expression) &&']' { this.Replace(new CppIndexExpr(this.Top(), e, this.Top().Span)) }
+    | t=('.' | '->') n=&&(MEMBER_NAME) { this.Replace(new CppMemberExpr(this.Top(), n.Text, this.Top().Span)) }
+    | t=('++' | '--') { this.Replace(new CppUnaryExpr(t.Text, this.Top(), true, t.Span(this._file))) }
+
+Args[List<CppExpr>]: ')' { [] } | a=&&(ArgSeq) &&')' { a }
+ArgSeq[List<CppExpr>]: a0=&&(Expression) tail=(',' x=&&(Expression) { x })* { Gathered(a0, tail) }
+
+Primary[CppExpr]:
+    | t=INTEGER { this.IntLiteral(t) }
+    | t=FLOAT { this.FloatLiteral(t) }
+    | t=CHARACTER { new CppCharLiteral((sbyte)t.Text[0], t.Span(this._file)) }
+    | t=STRINGL ts=STRINGL* { this.StrLiteral(t, ts) }
+    | '(' e=&&(Expression) &&')' { e }
+    | il=InitList { il }
+    | t='true' { new CppBoolLiteral(true, t.Span(this._file)) }
+    | t='false' { new CppBoolLiteral(false, t.Span(this._file)) }
+    | t='nullptr' { new CppNullLiteral(false, t.Span(this._file)) }
+    | t='sizeof' &&'(' ty=&&(TypeRef) &&')' { new CppSizeofExpr(ty, t.Span(this._file)) }
+    | k='static_cast' &&'<' ty=&&(TypeRef) cl=CLOSING_ANGLE &&'(' e=&&(Expression) &&')' { new CppCastExpr("static_cast", ty, e, k.Span(this._file)) }
+    | k='reinterpret_cast' &&'<' ty=&&(TypeRef) cl=CLOSING_ANGLE &&'(' e=&&(Expression) &&')' { new CppCastExpr("reinterpret_cast", ty, e, k.Span(this._file)) }
+    | k='const_cast' { throw this.Refuse(k, "const_cast") }
+    | k='dynamic_cast' { throw this.Refuse(k, "dynamic_cast") }
+    | n=NULLOPT_KW { new CppNullLiteral(true, n.Start.Span(this._file)) }
+    | n=BITCAST_KW &&'<' ty=&&(TypeRef) cl=CLOSING_ANGLE &&'(' e=&&(Expression) &&')' { new CppCastExpr("bit_cast", ty, e, n.Start.Span(this._file)) }
+    | s=HERE ?known_brace q=QUALIFIED il=&&(InitList) { this.TypedInit(s, q.Text, [], il) }
+    | s=HERE ?at_name_start q=QUALIFIED ?container_brace ta=&&(AngleArgs) il=&&(InitList) { this.TypedInit(s, q.Text, ta, il) }
+    | s=HERE ?at_name_start q=QUALIFIED { new CppIdentExpr(q.Text, s.Span(this._file)) }
+    | h=HERE { throw this.Unexpected(h) }
+
+InitList[CppInitListExpr]: lb='{' es=[InitElems] &&'}' { new CppInitListExpr(null, es ?? [], lb.Span(this._file)) }
+InitElems[List<CppExpr>]: ?not_rbrace el=&&(Elements) { el }
+Elements[List<CppExpr>]: a=&&(Expression) ts=InitTail* { this.Exprs(a, ts) }
+InitTail[object]: ',' ?at_rbrace { this } | ',' e=&&(Expression) { e }
