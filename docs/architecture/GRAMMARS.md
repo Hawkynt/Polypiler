@@ -1,7 +1,7 @@
 # Grammars and generated parsers
 
 **Status:** implemented: the runtime, the generator, the drift check, and the Python, Go, classic Visual Basic, VBScript, Rust, Kotlin, Batch and C++ frontends
-([ADR 1000](../adr/1000-grammar-described-frontends.md), epic [#1580](https://github.com/Hawkynt/Polypiler/issues/1580)). Perl's grammar and generated parser have landed and are measured below; its hand-written parser stays the frontend until the oracle verdicts and the cost bound close (#1616).
+([ADR 1000](../adr/1000-grammar-described-frontends.md), epic [#1580](https://github.com/Hawkynt/Polypiler/issues/1580)). Perl's grammar and generated parser have landed and are measured below; its hand-written parser stays the frontend until the oracle verdicts and the cost bound close (#1616). Planned at the bottom of the table: the parser-library keeps and the un-written frontends — JavaScript, C#, C, Java, the x86 assembler text frontend and the TypeScript overlay — with the engine or compiler as oracle (ADR 1000 as extended by [#1678](https://github.com/Hawkynt/Polypiler/issues/1678)).
 
 A frontend's parser is a grammar, a token source and a hand-written half of a partial class
 ([ADR 1000](../adr/1000-grammar-described-frontends.md)). `polypiler-tooling grammar generate` turns
@@ -20,8 +20,14 @@ output. Related: [pipeline](PIPELINE.md) · [Python frontend](PYTHON-FRONTEND.md
 | Kotlin | `Syntax/kotlin.pgram`: the Kotlin language specification's productions for the imported subset | `KotlinLexer` | `KotlinParser.cs` | 0 verdict differences on 274 parses of the fixture corpus, byte-equal trees and refusals on 70 goldens; 1.64× cold, 1.36–1.37× warm steady ([#1643](https://github.com/Hawkynt/Polypiler/issues/1643)) |
 | Batch | `Syntax/batch.pgram`: the command forms of cmd, one entry per hand-written regular expression | `BatchStageLexer` | `BatchGrammarParser.cs` | 0 verdict differences on 48 parses of the bench corpus, byte-equal IR and refusals on the goldens; 0.60–0.66× cold, 0.62–0.74× warm ([#1644](https://github.com/Hawkynt/Polypiler/issues/1644)) |
 | C++ | `Syntax/cpp.pgram`: the productions of the imported subset; where the parser tries a reading and falls back, the lookahead reads a pure scan (`?var_decl`, `?cast_ahead`, `?template_ahead`, `?container_brace`, `?range_for`) | `CppLexer` | `CppGrammarParser.cs` | 0 verdict differences on 191 parses of the bench corpus, byte-equal trees and refusals on the 10 fixture goldens and the 99 probes; 1.44× cold, 1.15–1.33× warm steady ([#1645](https://github.com/Hawkynt/Polypiler/issues/1645)) |
+| JavaScript | planned `Syntax/js.pgram`: ECMA-262's productions for the imported subset | hand-written lexer (planned) | planned `JavaScriptGrammarParser.cs` | planned — Acornima becomes the oracle ([#1679](https://github.com/Hawkynt/Polypiler/issues/1679)) |
+| C# | planned `Syntax/csharp.pgram`: the imported subset, Roslyn's `csharp.srl` as structure reference | hand-written lexer (planned) | planned `CSharpGrammarParser.cs` | planned — Roslyn stays binder and oracle ([#1680](https://github.com/Hawkynt/Polypiler/issues/1680)) |
+| C | planned `Syntax/c.pgram`: ISO C Annex A for the importable subset, the typedef-name rule as a scan | planned `CLexer` | planned `CGrammarParser.cs` | planned — clang is the oracle ([#1681](https://github.com/Hawkynt/Polypiler/issues/1681)) |
+| Java | planned `Syntax/java.pgram`: JLS chapter 19 for the importable subset | planned `JavaLexer` | planned `JavaGrammarParser.cs` | planned — javac is the oracle ([#1683](https://github.com/Hawkynt/Polypiler/issues/1683)) |
+| x86 assembler text | planned `Syntax/asm-x86.pgram`: NASM's directives and Intel operands for the accepted subset | planned line-aware lexer | planned `X86AsmGrammarParser.cs` | planned — nasm is the oracle ([#1684](https://github.com/Hawkynt/Polypiler/issues/1684)) |
+| TypeScript | planned `Syntax/ts.pgram`: an overlay of `js.pgram` with the type grammar | planned `TSLexer` | planned `TypeScriptGrammarParser.cs` | planned — tsc is the oracle, blocked by #1679 ([#1682](https://github.com/Hawkynt/Polypiler/issues/1682)) |
 
-No frontend keeps a hand-written parser (ADR 1000 decision 6, revised by [#1642](https://github.com/Hawkynt/Polypiler/issues/1642)).
+No frontend keeps a hand-written parser (ADR 1000 decision 6, revised by [#1642](https://github.com/Hawkynt/Polypiler/issues/1642)); after the six planned migrations no frontend keeps a parser library either, VB.NET excepted until its grammar is ordered ([#1678](https://github.com/Hawkynt/Polypiler/issues/1678)).
 
 ```mermaid
 flowchart LR
