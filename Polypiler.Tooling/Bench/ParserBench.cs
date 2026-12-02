@@ -46,7 +46,7 @@ public static class ParserBenchLanguages {
     ["cpp"] = new("cpp", ".cpp", [new("generated", CppGenerated)]),
     ["go"] = new("go", ".go", [new("generated", Go)]),
     ["kotlin"] = new("kotlin", ".kt", [new("generated", Kotlin)]),
-    ["perl"] = new("perl", ".pl", [new("generated", PerlGenerated)]),
+    ["perl"] = new("perl", ".pl", [new("generated", PerlGenerated), new("lr", PerlLr)]),
     ["python"] = new("python", ".py", [new("generated", Python)]),
     ["rust"] = new("rust", ".rs", [new("generated", Rust)]),
     ["vbscript"] = new("vbscript", ".vbs", [new("generated", VBScript)]),
@@ -96,6 +96,16 @@ public static class ParserBenchLanguages {
   private static bool Batch(byte[] source)
     => BatchFrontend.Import("bench.bat", System.Text.Encoding.UTF8.GetString(source), BatchDialect.Cmd).Module is not null;
 
+  // The LR reading of perl.y (#1676), beside the generated parser.
+  private static bool PerlLr(byte[] source) {
+    try {
+      PerlLrParser.ParseWithConstants("bench.pl", System.Text.Encoding.UTF8.GetString(source));
+      return true;
+    } catch (Exception exception) when (exception is PerlSyntaxException or PerlUnsupportedException or SyntaxErrorException) {
+      return false;
+    }
+  }
+
   private static bool PerlGenerated(byte[] source) {
     try {
       PerlGrammarParser.ParseWithConstants("bench.pl", System.Text.Encoding.UTF8.GetString(source));
@@ -142,7 +152,7 @@ public static class ParserBenchLanguages {
 /// <c>polypiler-tooling bench parsers --language &lt;name&gt; --corpus &lt;dir&gt; [--rounds &lt;n&gt;] [--out
 /// &lt;file.json&gt;]</c> (ADR 1000, decision 5): runs every parser of a language over every file of a
 /// corpus in one process, a cold round and then the warm ones (3 by default), and prints for each
-/// parser its time, its throughput and what it allocated, the ratio of the generated parser to the one
+/// parser its time, the process's CPU time over it (the measure on a loaded machine), its throughput and what it allocated, the ratio of the generated parser to the one
 /// written by hand while both exist, and the files on which their verdicts differ; the same as JSON
 /// (<c>spec/schemas/parser-bench.schema.json</c>) to <c>--out</c>. Nothing is gated: the migration's
 /// pull request records the numbers. Exit 0, 2 for a bad command line, 66 where the corpus is missing.
@@ -242,6 +252,7 @@ public sealed class ParserBenchCommand(IReadOnlyDictionary<string, ParserBenchLa
     var mebibytes = bytes / 1048576.0;
     var verdicts = language.Parsers.Select(_ => new bool[files.Count]).ToList();
     var roundsJson = new JsonArray();
+    using var process = Process.GetCurrentProcess();
     for (var round = 0; round <= rounds; round++) {
       var results = new JsonArray();
       var times = new List<double>();
@@ -249,15 +260,20 @@ public sealed class ParserBenchCommand(IReadOnlyDictionary<string, ParserBenchLa
         GC.Collect();
         GC.WaitForPendingFinalizers();
         var allocated = GC.GetTotalAllocatedBytes(true);
+        process.Refresh();
+        var processor = process.TotalProcessorTime;
         var watch = Stopwatch.StartNew();
         for (var i = 0; i < sources.Count; i++)
           verdicts[p][i] = language.Parsers[p].Accepts(sources[i]);
 
         var milliseconds = watch.Elapsed.TotalMilliseconds;
+        process.Refresh();
+        var cpu = (process.TotalProcessorTime - processor).TotalMilliseconds;
         times.Add(milliseconds);
         results.Add(new JsonObject {
           ["parser"] = language.Parsers[p].Name,
           ["milliseconds"] = Math.Round(milliseconds, 3),
+          ["cpuMilliseconds"] = Math.Round(cpu, 3),
           ["mibPerSecond"] = milliseconds == 0 ? 0 : Math.Round(mebibytes / (milliseconds / 1000), 3),
           ["allocatedMiB"] = Math.Round((GC.GetTotalAllocatedBytes(true) - allocated) / 1048576.0, 3)
         });
@@ -302,7 +318,7 @@ public sealed class ParserBenchCommand(IReadOnlyDictionary<string, ParserBenchLa
     text.Append(CultureInfo.InvariantCulture, $"corpus {report["corpus"]}: {report["files"]} files, {bytes / 1048576.0:F1} MiB\n");
     foreach (var round in report["rounds"]!.AsArray()) {
       var parts = round!["results"]!.AsArray().Select(result => string.Create(CultureInfo.InvariantCulture,
-        $"{result!["parser"]} {(double)result["milliseconds"]!:F0} ms ({(double)result["mibPerSecond"]!:F1} MiB/s, {(double)result["allocatedMiB"]!:F0} MiB alloc)"));
+        $"{result!["parser"]} {(double)result["milliseconds"]!:F0} ms ({(double)result["mibPerSecond"]!:F1} MiB/s, {(double)result["allocatedMiB"]!:F0} MiB alloc, {(double)result["cpuMilliseconds"]!:F0} ms CPU)"));
       var ratio = round["ratio"] is { } value ? string.Create(CultureInfo.InvariantCulture, $", ratio {(double)value:F2}x") : "";
       text.Append(CultureInfo.InvariantCulture, $"{round["round"]}: {string.Join(", ", parts)}{ratio}\n");
     }
