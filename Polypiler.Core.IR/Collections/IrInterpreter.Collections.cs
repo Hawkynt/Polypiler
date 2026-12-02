@@ -147,7 +147,11 @@ public static partial class IrInterpreter {
     /// <summary>An operation on a collection; <see langword="null"/> for one without a value.</summary>
     private object Collection(IrCollection operation, Frame frame) {
       var arguments = operation.Arguments.Select(argument => this.Evaluate(argument, frame)).ToArray();
-      var collection = IrCollections.Constructs(operation.Op) ? operation.Type : operation.Arguments[0].Type;
+      var constructs = IrCollections.Constructs(operation.Op);
+      if (constructs)
+        this.Allocated();
+
+      var collection = constructs ? operation.Type : operation.Arguments[0].Type;
       switch (operation.Op) {
         case IrCollectionOp.ListNew:
           return new ListValue();
