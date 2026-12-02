@@ -25,7 +25,7 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["round", "results", "ratio"],
+        "required": ["round", "results", "ratio", "cpuRatio"],
         "properties": {
           "round": { "type": "string", "pattern": "^(cold|warm [1-9][0-9]*)$" },
           "results": {
@@ -43,7 +43,8 @@
               }
             }
           },
-          "ratio": { "type": ["number", "null"], "minimum": 0, "description": "The time of the generated parser over that of the one written by hand; null unless both exist." }
+          "ratio": { "type": ["number", "null"], "minimum": 0, "description": "The time of the generated parser over that of the one written by hand; null unless both exist." },
+          "cpuRatio": { "type": ["number", "null"], "minimum": 0, "description": "The same ratio of the CPU times; null unless both exist and the first took CPU time." }
         }
       }
     },
