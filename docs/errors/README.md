@@ -118,6 +118,12 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY0355](PLY0355.md) | error | 3 (UnsupportedConstruct) | `target profile '<language>/<profile>' has no cost profile` | OPT-COST |
 | [PLY0356](PLY0356.md) | error | 4 (InvalidSource) | `cost profile '<path>': <key>: <problem>` | OPT-COST |
 
+## PLY0400–PLY0499 · recognition
+
+| Code | Severity | Exit code | Message | Owner |
+| --- | --- | --- | --- | --- |
+| [PLY0400](PLY0400.md) | error | 10 (BudgetExceeded) | `the proof of <rule> ran out of its time limit of <milliseconds> ms before its work limit; the rewrite chosen would depend on the speed of the machine` | #1700 |
+
 ## PLY0800–PLY0899 · permutation
 
 | Code | Severity | Exit code | Message | Owner |
@@ -396,6 +402,12 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY3150](PLY3150.md) | error | 3 (UnsupportedConstruct) | `<detail>` | #831 |
 | [PLY3151](PLY3151.md) | error | 3 (UnsupportedConstruct) | `<detail>` | #831 |
 | [PLY3152](PLY3152.md) | error | 3 (UnsupportedConstruct) | `<detail>` | #831 |
+
+## PLY3600–PLY3699 · x86-16
+
+| Code | Severity | Exit code | Message | Owner |
+| --- | --- | --- | --- | --- |
+| [PLY3646](PLY3646.md) | error | 4 (InvalidSource) | `invalid DOS COM file: <reason>` | FMT-DOS-COM-READER |
 
 ## PLY3900–PLY3999 · tokenized-basic
 

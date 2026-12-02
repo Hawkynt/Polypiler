@@ -55,7 +55,7 @@ carried dependence, `Unknown` or `MayAlias` ([#82](https://github.com/Hawkynt/Po
 
 ## How it is proven
 
-`exhaustive-8bit+smt-bitvector` for associativity of the operation (shared with [#959](https://github.com/Hawkynt/Polypiler/issues/959); 5 s budget, timeout → `not applied: proof timeout`) plus `alias-facts+effect-facts`: with an associative `⊕`, `t[i] = seed ⊕ a[1] ⊕ … ⊕ a[i]` regroups into chunk offset and in-chunk prefix.
+`exhaustive-8bit+smt-bitvector` for associativity of the operation (shared with [#959](https://github.com/Hawkynt/Polypiler/issues/959); a work budget, out of work → `not applied: proof work limit`) plus `alias-facts+effect-facts`: with an associative `⊕`, `t[i] = seed ⊕ a[1] ⊕ … ⊕ a[i]` regroups into chunk offset and in-chunk prefix.
 
 ## When it must not fire
 

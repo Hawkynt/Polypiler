@@ -25,8 +25,11 @@ public sealed class SmtBitvectorProver : IEquivalenceProver {
   /// <summary>The environment variable naming a directory to write each query into.</summary>
   public const string DumpVariable = "POLYPILER_PROOF_DUMP";
 
-  /// <summary>The reason of a verdict when the time of the budget ran out.</summary>
+  /// <summary>The reason of a verdict when the time of the budget ran out, which depends on the machine.</summary>
   public const string TimeoutReason = "timeout";
+
+  /// <summary>The reason of a verdict when the work of the budget ran out, which is the same on every machine.</summary>
+  public const string WorkReason = "work limit";
 
   /// <summary>The widths a prover tries when it is given none.</summary>
   public static readonly IReadOnlyList<int> DefaultWidths = [16, 32, 64];
@@ -82,10 +85,17 @@ public sealed class SmtBitvectorProver : IEquivalenceProver {
 
     var solver = this._solver ?? new Z3Solver();
     var clock = Stopwatch.StartNew();
+    var work = budget.EffectiveSolverWork;
     var unsat = 0;
     string? unknown = null;
     ProofResult.Unsupported? unsupported = null;
     foreach (var width in this.Widths) {
+      // The work is checked first: when both have run out, the verdict is the one every machine gives.
+      if (work <= 0) {
+        unknown ??= WorkReason;
+        break;
+      }
+
       var left = timeout - clock.Elapsed;
       if (left <= TimeSpan.Zero) {
         unknown ??= TimeoutReason;
@@ -104,7 +114,8 @@ public sealed class SmtBitvectorProver : IEquivalenceProver {
 
       var query = SmtEncoder.Encode(program);
       var started = clock.Elapsed;
-      var answer = solver.Check(query, [.. program.Inputs.Select(input => input.Name)], left);
+      var answer = solver.Check(query, [.. program.Inputs.Select(input => input.Name)], Math.Min(work, uint.MaxValue), left);
+      work -= answer.Work;
       this.Dump(obligation.RuleId, width, query, answer, clock.Elapsed - started, solver.Version);
       switch (answer.Status) {
         case SmtStatus.Unsat:
@@ -113,7 +124,11 @@ public sealed class SmtBitvectorProver : IEquivalenceProver {
         case SmtStatus.Sat:
           return Confirmed(program, lowered, answer, width);
         default:
-          unknown ??= answer.Reason is TimeoutReason ? TimeoutReason : $"solver returned unknown: {answer.Reason}";
+          unknown ??= answer.Reason switch {
+            SmtAnswer.WorkReason => WorkReason,
+            SmtAnswer.TimeoutReason => TimeoutReason,
+            _ => $"solver returned unknown: {answer.Reason}"
+          };
           break;
       }
     }
@@ -155,6 +170,7 @@ public sealed class SmtBitvectorProver : IEquivalenceProver {
       .Append(CultureInfo.InvariantCulture, $"; width: {width}\n")
       .Append(CultureInfo.InvariantCulture, $"; verdict: {verdict}\n")
       .Append(CultureInfo.InvariantCulture, $"; elapsed: {(long)elapsed.TotalMilliseconds} ms\n")
+      .Append(CultureInfo.InvariantCulture, $"; work: {answer.Work}\n")
       .Append(CultureInfo.InvariantCulture, $"; solver: {version}\n")
       .Append(query);
     File.WriteAllText(Path.Combine(directory, $"{name}-w{width.ToString(CultureInfo.InvariantCulture)}.smt2"), text.ToString());

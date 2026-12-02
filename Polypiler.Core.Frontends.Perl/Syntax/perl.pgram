@@ -1,0 +1,531 @@
+# The syntax of Perl 5 as the frontend decides it - perlsyn, perlop, perlsub and perlfunc for the
+# imported subset - over the hand lexer (PerlLexer.cs), whose `term` flag decides `/` as division or
+# pattern, here-documents, quote-words and file tests from what the parser expects next (perl's
+# XTERM and XOPERATOR of toke.c).
+#
+# How the grammar reads:
+#   - It is a recursive descent written as a grammar, as go.pgram is: perl decides every construct
+#     from the next token and a few characters after it, so an alternative fails only over its first
+#     token (or over a predicate that looks ahead without consuming), and what follows is forced
+#     (`&&`). Nothing is ever read twice and nothing is memoized.
+#   - The position is the lexer's raw offset; every read lexes the next token at it in one of two
+#     modes. The default is the operator reading; `term(...)` reads the one token it wraps as a term.
+#   - Side effects - scopes, declarations, introductions, the unit a sub opens, the pragmas - are
+#     taken by the readers and actions of the hand-written half (PerlGrammarParser.cs) where the
+#     construct commits, so a discarded alternative never takes one.
+#   - A rule that never fails is always called forced (`&&(Rule)`), so the generated code tests no
+#     result that cannot be null; where the hand-written half refuses, it raises perl's message itself.
+# Regenerate PerlGrammarParser.g.cs with: polypiler-tooling grammar generate <this file>
+
+@class PerlGrammarParser
+@namespace "Polypiler.Core.Frontends.Perl.Syntax"
+@token_type PerlToken
+@token_kind PerlTokenKind
+@start File
+@using "System.Collections.Generic"
+@using "Polypiler.Core.Frontends.Perl.Ast"
+@hooks "term"
+@tokens """
+FILE_END - ReadFileEnd PerlToken
+BLOCK_OPEN - ReadBlockOpen PerlToken
+BLOCK_CLOSE - ReadBlockClose PerlToken
+STATEMENT_HEAD ~ ReadStatementHead HeadInfo
+HERE ~ ReadHere HeadInfo
+NOTHING ~ Nothing PerlToken
+SCOPE_OPEN ~ OpenScope PerlToken
+SCOPE_CLOSE ~ CloseScope PerlToken
+END_STATEMENT - ReadEndStatement PerlToken
+INTRODUCE_END - ReadIntroduceEnd PerlToken
+CLOSE_INTRODUCE - ReadCloseIntroduce PerlToken
+SEMI_INTRODUCE - ReadSemicolonIntroduce PerlToken
+FOR_HEAD ~ ReadForHead PerlToken
+NOT_OPERAND ~ CheckNotOperand PerlToken
+NO_SECOND_RANGE ~ CheckNoSecondRange PerlToken
+NO_LIST_AFTER_BLOCK ~ CheckNoListAfterBlock PerlToken
+ASSIGN - ReadAssignOp PerlToken
+OP8 - ReadOp8 PerlToken
+OP9 - ReadOp9 PerlToken
+OP10 - ReadOp10 PerlToken
+OP11 - ReadOp11 PerlToken
+CMP12 - ReadCmp12 PerlToken
+CMP13 - ReadCmp13 PerlToken
+CHAIN - ReadChain PerlToken
+ISA - ReadIsa PerlToken
+OP16 - ReadOp16 PerlToken
+OP17 - ReadOp17 PerlToken
+OP18 - ReadOp18 PerlToken
+BIND - ReadBind PerlToken
+PLAIN_WORD - ReadPlainWord PerlToken
+MINUS_WORD - ReadMinusWord PerlToken
+VAR_SCALAR - ReadScalar PerlToken
+VAR_ARRAY - ReadArray PerlToken
+VAR_HASH - ReadHash PerlToken
+VAR_INDEX - ReadLastIndexVar PerlToken
+VAR_CODE - ReadCode PerlToken
+VAR_GLOB - ReadGlob PerlToken
+CAST_DOLLAR - ReadCastDollar PerlToken
+CAST_AT - ReadCastAt PerlToken
+CAST_PERCENT - ReadCastPercent PerlToken
+CAST_AMP - ReadCastAmp PerlToken
+CAST_STAR - ReadCastStar PerlToken
+CAST_LAST - ReadCastLast PerlToken
+NUMBER - ReadNumber PerlToken
+VERSION - ReadVersion PerlToken
+QUOTE - ReadQuote PerlExpr
+READLINE - ReadReadLine PerlToken
+FILETEST - ReadFileTest PerlToken
+UNDERSCORE - ReadUnderscore PerlToken
+LOOP_LABEL - ReadLoopLabel PerlToken
+GOTO_LABEL - ReadGotoLabel PerlToken
+HASH_KEY - ReadHashKeyWord PerlToken
+ARROW_STAR - ReadArrowStar PerlToken
+ARROW_LAST - ReadArrowLast PerlToken
+ARROW_SLICE - ReadArrowSlice PerlToken
+METHOD_NAME - ReadMethodName PerlToken
+W_AUTO - ReadAutoQuoted PerlToken
+W_PACKAGE - ReadPackageWord PerlToken
+W_FILE - ReadFileWord PerlToken
+W_LINE - ReadLineWord PerlToken
+W_LOCAL - ReadLocalWord PerlToken
+W_DECL - ReadDeclWord PerlToken
+W_SUB - ReadAnonSubWord PerlToken
+W_DO - ReadDoWord PerlToken
+W_EVAL - ReadEvalWord PerlToken
+W_RETURN - ReadReturnWord PerlToken
+W_JUMP - ReadJumpWord PerlToken
+W_GOTO - ReadGotoWord PerlToken
+W_NOT - ReadNotWord PerlToken
+W_PRINT - ReadPrintWord PerlToken
+W_LISTBLOCK - ReadListBlockWord PerlToken
+W_REQUIRE - ReadRequireWord PerlToken
+W_UNARY - ReadUnaryWord PerlToken
+W_LIST - ReadListWord PerlToken
+W_TERM - ReadTermWord PerlToken
+W_KNOWN - ReadKnownWord PerlToken
+W_BAREWORD - ReadBareword PerlToken
+REQUIRE_MODULE - ReadRequireModule PerlToken
+ARGS_RESET ~ ResetParenthesized PerlToken
+ARGS_PAREN - ReadArgumentsParen PerlToken
+EMPTY_PARENS - SkipEmptyParens PerlToken
+CHECK_COMMA_HANDLE ~ CheckCommaAfterHandle PerlToken
+CHECK_COMMA_SORT ~ CheckCommaAfterSortName PerlToken
+HANDLE_WORD - ReadHandleWord PerlToken
+HANDLE_VAR - ReadHandleVariable PerlToken
+SORT_WORD - ReadSortWord PerlToken
+SORT_VAR - ReadSortVariable PerlToken
+MAP_SEP_PAREN - ReadMapSeparatorParen PerlToken
+MAP_SEP_COMMAND - ReadMapSeparatorCommand PerlToken
+ANON_OPEN ~ OpenAnonBlock PerlToken
+IMPORTED_BLOCK ~ RefuseImportedBlock PerlToken
+INDIRECT_CLASS - ReadIndirectClass PerlToken
+INDIRECT_VAR - ReadIndirectVariable PerlToken
+DECL_CHECK ~ CheckDeclaration PerlToken
+DECL_OPEN ~ OpenDeclarationList PerlToken
+DECL_ITEM - ReadDeclarationItem PerlVariable
+DECL_SEP - ReadDeclarationSeparator PerlToken
+DECL_VAR - ReadDeclaredVariable PerlVariable
+ATTRIBUTES - ReadAttributes PerlToken
+LOOP_DECL - ReadLoopDeclarator PerlToken
+LOOP_VAR - ReadLoopVariable PerlVariable
+LOOP_SCALAR - ReadLoopScalar PerlToken
+KW_IF - ReadIfWord PerlToken
+KW_WHILE - ReadWhileWord PerlToken
+KW_FOR - ReadForWord PerlToken
+KW_NAMED_SUB - ReadNamedSubWord PerlToken
+KW_PACKAGE - ReadPackageKeyword PerlToken
+KW_USE - ReadUseKeyword PerlToken
+KW_PHASE - ReadPhaseWord PerlToken
+KW_SPECIAL_SUB - ReadSpecialSubWord PerlToken
+KW_TRY - ReadTryWord PerlToken
+KW_DEFER - ReadDeferWord PerlToken
+KW_REFUSED ~ RefuseStatementWord PerlToken
+SUB_NAME - ReadSubName PerlToken
+PHASE_OPEN ~ OpenPhase PerlToken
+SUB_OPEN ~ OpenSub PerlToken
+SUB_ATTRIBUTES - ReadSubAttributes PerlToken
+PROTOTYPE - ReadPrototype PerlToken
+SUB_BODY_OPEN ~ OpenSubBody PerlToken
+SUB_END - ReadNamedSubEnd PerlToken
+SIG_OPEN ~ OpenSignature PerlToken
+SIG_PLACEHOLDER - ReadSignaturePlaceholder PerlToken
+SIG_TOKEN - ReadSignatureToken PerlParameter
+SIG_SEP - ReadSignatureSeparator PerlToken
+PACKAGE_NAME - ReadPackageName PerlToken
+PACKAGE_VERSION - ReadPackageVersion PerlToken
+PACKAGE_SCOPE ~ OpenPackageScope PerlToken
+USE_VERSION - ReadUseVersion PerlToken
+USE_MODULE - ReadUseModule PerlToken
+USE_MODULE_VERSION - ReadUseModuleVersion PerlToken
+IMPORTS_OPEN ~ OpenImports PerlToken
+CATCH_VAR - ReadCatchVariable PerlVariable
+"""
+
+# ---------------------------------------------------------------- statements (perlsyn)
+
+# A file is statements up to its end; a `}` no block opened is perl's error, in the reader.
+File[PerlDocument]: s=Statements &&(FILE_END) { this.MakeDocument(s) }
+
+# Statements run until the end or the `}` of the block they stand in: the head guard fails there.
+Statements[List<PerlStatement>]: s=Statement* { s }
+
+# A statement wears the line, the package and the `use integer` of where it begins; a label before it
+# may stand alone at the end of a block.
+Statement[PerlStatement]: ?statement_start h=&&(STATEMENT_HEAD) l=[Label] b=[LabeledBody] { this.Stamped(h, l, b) }
+Label[PerlToken]: ?is_label w=term(PLAIN_WORD) &&':' { w }
+LabeledBody[PerlStatement]: ?statement_start b=&&(StatementBody) { b }
+
+StatementBody[PerlStatement]:
+    | t=term(';') { new PerlEmpty() }
+    | ?bare_block b=&&(Block) c=[Continue] { new PerlBareBlock(b, c) }
+    | t=term('...') &&(END_STATEMENT) { new PerlExpressionStatement(new PerlCall("...", []) { Line = t.Line, Builtin = true }) }
+    | k=KeywordStatement { k }
+    | e=&&(ExpressionStatement) { e }
+
+ExpressionStatement[PerlStatement]: e=&&(Expression) m=[Modifier] &&(INTRODUCE_END) { this.ExpressionStatement(e, m) }
+Modifier[Op]: w=('if' | 'unless' | 'while' | 'until' | 'for' | 'foreach') x=&&(Expression) { new Op(w, x) }
+
+# A block opens a scope at its `{` and gives it back at its `}`.
+Block[PerlBlock]: o=&&(BLOCK_OPEN) s=Statements &&(BLOCK_CLOSE) { new PerlBlock(s) { Line = o.Line } }
+Continue[PerlBlock]: 'continue' b=&&(Block) { b }
+
+# The keyword statements of ParseKeywordStatement, each decided by its word as a term.
+KeywordStatement[PerlStatement]:
+    | w=term(KW_IF) &&(SCOPE_OPEN) c=&&(Condition) b=&&(Block) e=Elsif* o=[Else] &&(SCOPE_CLOSE) { this.IfStatement(w, c, b, e, o) }
+    | w=term(KW_WHILE) &&(SCOPE_OPEN) &&(term('(')) c=[WhileCondition] &&(CLOSE_INTRODUCE) b=&&(Block) n=[Continue] &&(SCOPE_CLOSE) { new PerlWhile(c, b, n, w.Text == "until") }
+    | term(KW_FOR) &&(SCOPE_OPEN) f=&&(ForBody) &&(SCOPE_CLOSE) { f }
+    | term(KW_NAMED_SUB) s=&&(NamedSub) { s }
+    | term(KW_PACKAGE) p=&&(Package) { p }
+    | w=term(KW_USE) u=&&(Use) { u }
+    | w=term(KW_PHASE) p=&&(PhaseBlock) { p }
+    | w=term(KW_SPECIAL_SUB) s=&&(SubRest) { this.NamedSubDeclaration(s) }
+    | term(KW_TRY) t=&&(Try) { t }
+    | term(KW_DEFER) b=&&(Block) { new PerlDefer(b) }
+    | term(KW_REFUSED) { null! }
+
+Condition[PerlExpr]: &&(term('(')) e=&&(Expression) &&(CLOSE_INTRODUCE) { e }
+Elsif[IfClause]: 'elsif' c=&&(Condition) b=&&(Block) { new IfClause(c, b) }
+Else[PerlBlock]: 'else' b=&&(Block) { b }
+WhileCondition[PerlExpr]: !term(')') e=&&(Expression) { e }
+
+# The for statement: a declared or a plain loop variable, then the list; without one, the three
+# clauses of the C-style loop or the list over `$_`.
+ForBody[PerlStatement]: t=&&(FOR_HEAD) v=[LoopVariables] &&(term('(')) r=&&(ForRest) { this.ForStatement(t, v, r) }
+LoopVariables[LoopVariablesInfo]:
+    | d=term(LOOP_DECL) l=&&(LoopDeclared) { this.LoopVariablesOf(this.DeclaratorOf(d.Text), l) }
+    | v=term(LOOP_SCALAR) { this.LoopVariablesOf(null, [this.Variable('$', v.Text, v.Line)]) }
+    | c=term(CAST_DOLLAR) &&(CastInner) [Subscript] { this.LoopVariablesOf(null, [new PerlVariable('$', "", null) { Line = c.Line }]) }
+LoopDeclared[List<PerlVariable>]: term('(') v=LoopDeclaredItem* &&')' { this.Variables(v) }
+    | v=&&(LOOP_VAR) { [v] }
+LoopDeclaredItem[LoopItem]: term(',') { new LoopItem(null) }
+    | ?loop_open !term(')') v=&&(LOOP_VAR) s=[','] { this.LoopEntry(v, s) }
+ForRest[ForRestInfo]: ?for_list l=[ForList] &&(CLOSE_INTRODUCE) b=&&(Block) n=[Continue] { new ForRestInfo(l, null, null, b, n, false) }
+    | i=[ForInit] r=&&(ForAfterInit) { r.WithInit(i) }
+ForList[PerlExpr]: !term(')') e=&&(Expression) { e }
+ForInit[PerlExpr]: !term(';') !term(')') e=&&(Expression) { e }
+ForAfterInit[ForRestInfo]: SEMI_INTRODUCE c=[ForCondition] &&(SEMI_INTRODUCE) s=[ForList] &&(CLOSE_INTRODUCE) b=&&(Block) { new ForRestInfo(null, c, s, b, null, true) }
+    | &&(CLOSE_INTRODUCE) b=&&(Block) n=[Continue] { new ForRestInfo(null, null, null, b, n, false) }
+ForCondition[PerlExpr]: !term(';') e=&&(Expression) { e }
+
+# The phase blocks: their body is a unit of its own; a BEGIN may define what the rest of the parse sees.
+PhaseBlock[PerlStatement]: o=&&(PHASE_OPEN) b=&&(Block) { this.ClosePhase(b) }
+
+# try with its catch variable in a scope of its own, and finally.
+Try[PerlStatement]: b=&&(Block) c=[Catch] f=[Finally] { this.TryStatement(b, c, f) }
+Catch[CatchInfo]: 'catch' &&(SCOPE_OPEN) &&(term('(')) v=&&(CATCH_VAR) &&(CLOSE_INTRODUCE) b=&&(Block) &&(SCOPE_CLOSE) { new CatchInfo(v, b) }
+Finally[PerlBlock]: 'finally' b=&&(Block) { b }
+
+# The package statement: the name read raw, an optional version, then a block or the end of the statement.
+Package[PerlStatement]: n=&&(PACKAGE_NAME) v=[PACKAGE_VERSION] r=&&(PackageRest) { this.PackageStatement(n, v, r) }
+PackageRest[PackageInfo]: ?term_brace &&(PACKAGE_SCOPE) b=&&(Block) &&(SCOPE_CLOSE) { new PackageInfo(b) }
+    | &&(END_STATEMENT) { new PackageInfo(null) }
+
+# use and no: a version, or a module with an optional version and the imports, parsed in a BEGIN unit.
+Use[PerlStatement]: v=USE_VERSION &&(END_STATEMENT) { this.UseVersionStatement(v) }
+    | m=&&(USE_MODULE) v=[USE_MODULE_VERSION] i=[Imports] &&(END_STATEMENT) { this.UseModuleStatement(m, v, i) }
+Imports[PerlExpr]: ?imports_follow &&(IMPORTS_OPEN) e=&&(Expression) { this.CloseImports(e) }
+
+# The sub definitions: a phase name after `sub` is the phase block; otherwise the unit and the scope
+# open over the head - attributes, prototype or signature - and the registry learns the sub before
+# its body is read.
+NamedSub[PerlStatement]: n=&&(SUB_NAME) r=&&(NamedSubRest) { r }
+NamedSubRest[PerlStatement]: ?phase_block o=&&(PHASE_OPEN) b=&&(Block) { this.ClosePhase(b) }
+    | s=&&(SubRest) { this.NamedSubDeclaration(s) }
+SubRest[PerlSub]: &&(SUB_OPEN) &&(SUB_ATTRIBUTES) p=[ProtoOrSignature] &&(SUB_ATTRIBUTES) b=&&(SubBody) { this.CloseSub(b) }
+ProtoOrSignature[PerlToken]: ?signatures_on s=&&(Signature) { s }
+    | p=PROTOTYPE { p }
+SubBody[SubBodyInfo]: ?term_brace &&(SUB_BODY_OPEN) b=&&(Block) { new SubBodyInfo(b) }
+    | &&(SUB_END) { new SubBodyInfo(null) }
+
+Signature[PerlToken]: t=term('(') &&(SIG_OPEN) p=SignatureEntry* &&')' { this.CloseSignature(t) }
+SignatureEntry[PerlToken]: ?signature_continues p=&&(SignatureParameter) &&(SIG_SEP) { p }
+SignatureParameter[PerlToken]: p=SIG_PLACEHOLDER d=[PlaceholderDefault] { this.AddPlaceholder(p, d) }
+    | t=&&(SIG_TOKEN) d=[SignatureDefault] { this.AddSignatureParameter(t, d) }
+PlaceholderDefault[DefaultInfo]: ?placeholder_default v=[DefaultValue] { new DefaultInfo("=", v) }
+SignatureDefault[DefaultInfo]: ?signature_default o=('=' | '//=' | '||=') v=[DefaultValue] { new DefaultInfo(o.Text, v) }
+DefaultValue[PerlExpr]: !term(',') !term(')') a=&&(Assignment) { a }
+
+# ---------------------------------------------------------------- expressions (perlop)
+
+# The lowest tiers: `or` and `xor`, `and`, then `not`.
+Expression[PerlExpr]: l=&&(LowAnd) r=LowOr* { this.FoldBinary(l, r) }
+LowOr[Op]: o=('or' | 'xor') x=&&(LowAnd) { new Op(o, x) }
+LowAnd[PerlExpr]: l=&&(LowNot) r=LowAndTail* { this.FoldBinary(l, r) }
+LowAndTail[Op]: o='and' x=&&(LowNot) { new Op(o, x) }
+LowNot[PerlExpr]: t=term('not') &&(NOT_OPERAND) o=&&(LowNot) { new PerlUnary("not", o) { Line = t.Line } }
+    | c=&&(CommaList) { c }
+
+# The comma list: `,` and `=>` separate, extra separators are swallowed, the list ends where no term follows.
+CommaList[PerlExpr]: h=&&(HERE) f=&&(Assignment) r=CommaPart* { this.CommaList(h, f, r) }
+CommaPart[CommaItem]: (',' | '=>') (term(',') | term('=>'))* a=[CommaOperand] { new CommaItem(a) }
+CommaOperand[PerlExpr]: ?can_start_term a=&&(Assignment) { a }
+
+# Assignment is right associative.
+Assignment[PerlExpr]: l=&&(Ternary) a=[AssignTail] { a is null ? l : new PerlAssign(a.Operator.Text, l, a.Right) { Line = a.Operator.Line } }
+AssignTail[Op]: o=ASSIGN x=&&(Assignment) { new Op(o, x) }
+
+# The conditional, whose else branch is a conditional again.
+Ternary[PerlExpr]: c=&&(Range) t=[TernaryTail] { t is null ? c : new PerlTernary(c, t.Then, t.Else) { Line = t.Operator.Line } }
+TernaryTail[TernaryInfo]: q='?' a=&&(Assignment) &&':' e=&&(Ternary) { new TernaryInfo(q, a, e) }
+
+# The range, once: a second range operator after it is refused.
+Range[PerlExpr]: l=&&(B8) t=[RangeTail] { t is null ? l : new PerlBinary(t.Operator.Text, l, t.Right) { Line = t.Operator.Line } }
+RangeTail[Op]: o=('..' | '...') r=&&(B8) &&(NO_SECOND_RANGE) { new Op(o, r) }
+
+# The binary operators by precedence climbing, as ParseBinary: `Bn` is a unary operand followed by every
+# operator of level n or tighter, whose right operand is `B(level+1)`; `isa` and the binding operators
+# take a unary operand, the comparisons of one level chain.
+B8[PerlExpr]: l=&&(Unary) t=T8* { this.FoldBinary(l, t) }
+B9[PerlExpr]: l=&&(Unary) t=T9* { this.FoldBinary(l, t) }
+B10[PerlExpr]: l=&&(Unary) t=T10* { this.FoldBinary(l, t) }
+B11[PerlExpr]: l=&&(Unary) t=T11* { this.FoldBinary(l, t) }
+B12[PerlExpr]: l=&&(Unary) t=T12* { this.FoldBinary(l, t) }
+B13[PerlExpr]: l=&&(Unary) t=T13* { this.FoldBinary(l, t) }
+B14[PerlExpr]: l=&&(Unary) t=T14* { this.FoldBinary(l, t) }
+B17[PerlExpr]: l=&&(Unary) t=T17* { this.FoldBinary(l, t) }
+B18[PerlExpr]: l=&&(Unary) t=T18* { this.FoldBinary(l, t) }
+B19[PerlExpr]: l=&&(Unary) t=T19* { this.FoldBinary(l, t) }
+T8[Op]: o=OP8 r=&&(B9) { new Op(o, r) } | t=T9 { t }
+T9[Op]: o=OP9 r=&&(B10) { new Op(o, r) } | t=T10 { t }
+T10[Op]: o=OP10 r=&&(B11) { new Op(o, r) } | t=T11 { t }
+T11[Op]: o=OP11 r=&&(B12) { new Op(o, r) } | t=T12 { t }
+T12[Op]: o=CMP12 r=&&(B13) c=Chained13* { this.Comparison(o, r, c) } | t=T13 { t }
+T13[Op]: o=CMP13 r=&&(B14) c=Chained14* { this.Comparison(o, r, c) } | t=T14 { t }
+T14[Op]: o=ISA r=&&(IsaTarget) { new Op(o, r) } | t=T16 { t }
+T16[Op]: o=OP16 r=&&(B17) { new Op(o, r) } | t=T17 { t }
+T17[Op]: o=OP17 r=&&(B18) { new Op(o, r) } | t=T18 { t }
+T18[Op]: o=OP18 r=&&(B19) { new Op(o, r) } | t=T19 { t }
+T19[Op]: o=BIND r=&&(Unary) { new Op(o, r) }
+Chained13[Op]: o=CHAIN r=&&(B13) { new Op(o, r) }
+Chained14[Op]: o=CHAIN r=&&(B14) { new Op(o, r) }
+IsaTarget[PerlExpr]: w=term(PLAIN_WORD) { new PerlString(w.Text.TrimEnd(':')) { Line = w.Line, Bareword = true } }
+    | u=&&(Unary) { u }
+
+# The operand of a named unary operator: everything binding tighter than the comparisons.
+UnaryOperand[PerlExpr]: l=&&(Unary) t=T16* { this.FoldBinary(l, t) }
+
+Unary[PerlExpr]:
+    | t=term('!') o=&&(Unary) { new PerlUnary("!", o) { Line = t.Line } }
+    | t=term('~') o=&&(Unary) { new PerlUnary("~", o) { Line = t.Line } }
+    | t=term('~.') o=&&(Unary) { new PerlUnary("~.", o) { Line = t.Line } }
+    | t=term('\\') o=&&(Unary) { new PerlUnary("\\", o) { Line = t.Line } }
+    | t=term('-') w=term(MINUS_WORD) { new PerlString("-" + w.Text) { Line = t.Line, Bareword = true } }
+    | t=term('-') o=&&(Unary) { new PerlUnary("-", o) { Line = t.Line } }
+    | t=term('+') o=&&(Unary) { new PerlUnary("+", o) { Line = t.Line } }
+    | p=&&(Power) { p }
+
+Power[PerlExpr]: l=&&(Increment) t=[PowerTail] { t is null ? l : new PerlBinary("**", l, t.Right) { Line = t.Operator.Line } }
+PowerTail[Op]: o='**' r=&&(Unary) { new Op(o, r) }
+
+Increment[PerlExpr]: t=(term('++') | term('--')) i=&&(Increment) { new PerlStep(t.Text == "++", true, i) { Line = t.Line } }
+    | e=&&(Postfixed) s=[('++' | '--')] { s is null ? e : new PerlStep(s.Text == "++", false, e) { Line = s.Line } }
+
+# The postfix chain of ParsePostfix: the arrow, and the subscripts and calls a subscripted expression
+# takes. The chain stands in the hand-written half while its parts are read, so the predicates know
+# what they follow.
+Postfixed[PerlExpr]: &&(ChainSeed) PostfixPart* { this.EndChain() }
+ChainSeed[PerlExpr]: p=&&(Primary) { this.SeedChain(p) }
+PostfixPart[PerlExpr]: a='->' x=&&(Arrow) { this.ChainArrow(a, x) }
+    | ?chain_bracket s=&&(Subscript) { this.ChainSubscript(s) }
+    | ?chain_call o='(' a=&&(ParenArgs) { this.ChainCall(o, a) }
+
+Arrow[ArrowInfo]:
+    | ?raw_bracket s=&&(Subscript) { new ArrowInfo(ArrowKind.Element, s, null, null, null, true) }
+    | ?raw_paren '(' a=&&(ParenArgs) { new ArrowInfo(ArrowKind.Call, null, a, null, null, true) }
+    | s=ARROW_STAR { new ArrowInfo(ArrowKind.Star, null, null, s, null, false) }
+    | s=ARROW_LAST { new ArrowInfo(ArrowKind.Last, null, null, s, null, false) }
+    | s=ARROW_SLICE x=&&(SliceSubscript) { new ArrowInfo(ArrowKind.Slice, x, null, s, null, true) }
+    | ?raw_dollar n=&&(MethodVariable) m=&&(MethodArgs) { new ArrowInfo(ArrowKind.DynamicMethod, null, m.Arguments, null, n, m.Parenthesized) }
+    | n=&&(METHOD_NAME) m=&&(MethodArgs) { new ArrowInfo(ArrowKind.Method, null, m.Arguments, n, null, m.Parenthesized) }
+MethodVariable[PerlExpr]: v=term(VAR_SCALAR) { this.Variable('$', v.Text, v.Line) }
+    | c=CastDollar { c }
+MethodArgs[MethodArgsInfo]: ?raw_paren '(' a=&&(ParenArgs) { new MethodArgsInfo(a, true) }
+    | &&(NOTHING) { new MethodArgsInfo([], false) }
+
+# The subscripts: an element `[...]` or `{...}`, and the slices, whose index may be empty.
+Subscript[SubscriptInfo]: o='[' i=&&(Expression) &&']' { new SubscriptInfo(o, i, false) }
+    | o='{' k=&&(HashKey) &&'}' { new SubscriptInfo(o, k, true) }
+SliceSubscript[SubscriptInfo]: o='[' i=[SliceIndex] &&']' { new SubscriptInfo(o, i ?? new PerlList([]) { Line = o.Line }, false) }
+    | o='{' k=[SliceKey] &&'}' { new SubscriptInfo(o, k ?? new PerlList([]) { Line = o.Line }, true) }
+SliceIndex[PerlExpr]: !term(']') e=&&(Expression) { e }
+SliceKey[PerlExpr]: !term('}') k=&&(HashKey) { k }
+TightSlice[SubscriptInfo]: ?tight_bracket s=&&(SliceSubscript) { s }
+HashKey[PerlExpr]: k=HASH_KEY { new PerlString(k.Text) { Line = k.Line, Bareword = true } }
+    | e=&&(Expression) { e }
+
+# The arguments after a `(`, up to and with the `)`.
+ParenArgs[List<PerlExpr>]: term(')') { [] }
+    | e=&&(Expression) &&')' { this.Items(e) }
+
+# ---------------------------------------------------------------- primaries
+
+Primary[PerlExpr]:
+    | v=term(VAR_SCALAR) s=[Subscript] { this.ScalarVariable(v, s) }
+    | v=term(VAR_ARRAY) s=[SliceSubscript] { this.ArrayVariable(v, s) }
+    | v=term(VAR_HASH) s=[TightSlice] { this.HashVariable(v, s) }
+    | v=term(VAR_INDEX) { new PerlLastIndex(this.Variable('@', v.Text, v.Line)) { Line = v.Line } }
+    | v=term(VAR_CODE) a=[CodeArgs] { this.CodeCall(v, a) }
+    | v=term(VAR_GLOB) s=[TightElement] { this.GlobVariable(v, s) }
+    | c=CastExpr { c }
+    | n=term(NUMBER) { new PerlNumber(n.Number) { Line = n.Line } }
+    | v=term(VERSION) { new PerlString(VersionString(v.Text)) { Line = v.Line } }
+    | q=term(QUOTE) s=[QuotedSlice] { this.Quoted(q, s) }
+    | r=term(READLINE) { new PerlReadLine(r.Text, false) { Line = r.Line } }
+    | t=term(FILETEST) o=&&(FileTestOperand) { new PerlUnary(t.Text, o.Operand) { Line = t.Line } }
+    | w=WordTerm { w }
+    | o=term('(') l=&&(Parenthesized) s=[ParenSlice] { this.ParenList(o, l, s) }
+    | o=term('[') i=&&(ItemsBracket) { new PerlAnonArray(i) { Line = o.Line } }
+    | o=term('{') i=&&(ItemsBrace) { new PerlAnonHash(i) { Line = o.Line } }
+    | o=term('<<>>') { new PerlReadLine("<<>>", false) { Line = o.Line } }
+
+CodeArgs[List<PerlExpr>]: '(' a=&&(ParenArgs) { a }
+TightElement[SubscriptInfo]: ?tight_brace s=&&(Subscript) { s }
+QuotedSlice[SubscriptInfo]: ?words_slice s=&&(SliceSubscript) { s }
+ParenSlice[SubscriptInfo]: ?op_bracket s=&&(SliceSubscript) { s }
+Parenthesized[ParenInfo]: term(')') { new ParenInfo(null) }
+    | e=&&(Expression) &&')' { new ParenInfo(e) }
+ItemsBracket[List<PerlExpr>]: term(']') { [] }
+    | e=&&(Expression) &&']' { this.Items(e) }
+ItemsBrace[List<PerlExpr>]: term('}') { [] }
+    | e=&&(Expression) &&'}' { this.Items(e) }
+FileTestOperand[OperandInfo]: u=term(UNDERSCORE) { new OperandInfo(new PerlString("_") { Line = u.Line, Bareword = true }) }
+    | ?can_start_term e=&&(UnaryOperand) { new OperandInfo(e) }
+    | &&(NOTHING) { new OperandInfo(null) }
+
+# The dereference casts: the sigil, its operand, the subscripts the sigil allows.
+CastExpr[PerlExpr]:
+    | c=CastDollar { c }
+    | c=term(CAST_AT) i=&&(CastInner) s=[TightSlice] { this.CastSlice(c, i, '@', s, false) }
+    | c=term(CAST_PERCENT) i=&&(CastInner) s=[TightSlice] { this.CastSlice(c, i, '%', s, true) }
+    | c=term(CAST_AMP) i=&&(CastInner) a=[CodeArgs] { new PerlCallReference(new PerlDeref('&', i) { Line = c.Line }, a) { Line = c.Line } }
+    | c=term(CAST_STAR) i=&&(CastInner) s=[TightElement] { this.CastGlob(c, i, s) }
+    | c=term(CAST_LAST) i=&&(CastInner) { new PerlLastIndex(new PerlDeref('@', i) { Line = c.Line }) { Line = c.Line } }
+CastDollar[PerlExpr]: c=term(CAST_DOLLAR) i=&&(CastInner) s=[Subscript] { this.CastScalar(c, i, s) }
+CastInner[PerlExpr]: ?term_brace h=&&(HERE) b=&&(Block) { this.DerefBlock(h, b) }
+    | v=term(VAR_SCALAR) { this.Variable('$', v.Text, v.Line) }
+    | c=term(CAST_DOLLAR) i=&&(CastInner) s=[Subscript] { this.NestedCast(c, i, s) }
+
+# ---------------------------------------------------------------- words (ParseWord)
+
+WordTerm[PerlExpr]:
+    | w=term(W_BAREWORD) r=&&(BarewordRest) { this.BarewordCall(w, r) }
+    | w=term(W_KNOWN) r=&&(KnownRest) { this.KnownCall(w, r) }
+    | w=term(W_UNARY) a=&&(UnaryArgsNamed) { this.BuiltinCall(w, a) }
+    | w=term(W_LIST) a=&&(ListArgs) { this.BuiltinCall(w, a) }
+    | w=term(W_TERM) a=&&(TermArgs) { this.BuiltinCall(w, a) }
+    | w=term(W_PRINT) &&(CHECK_COMMA_HANDLE) r=&&(PrintRest) { this.PrintCall(w, r) }
+    | w=term(W_LISTBLOCK) &&(CHECK_COMMA_SORT) r=&&(ListBlockRest) { this.ListBlockCall(w, r) }
+    | w=term(W_AUTO) { new PerlString(w.Text) { Line = w.Line, Bareword = true } }
+    | w=term(W_DECL) &&(DECL_CHECK) [term(PLAIN_WORD)] d=&&(DeclaredVariables) &&(ATTRIBUTES) { new PerlDeclaration(this.DeclaratorOf(w.Text), d.Variables, d.Parenthesized) { Line = w.Line } }
+    | w=term(W_LOCAL) u=&&(Unary) { new PerlLocal(u) { Line = w.Line } }
+    | w=term(W_RETURN) v=[ReturnValue] { new PerlJump("return", null, v) { Line = w.Line } }
+    | w=term(W_REQUIRE) r=&&(RequireRest) { this.RequireCall(w, r) }
+    | w=term(W_PACKAGE) { new PerlString(this.Package) { Line = w.Line } }
+    | w=term(W_FILE) { new PerlString(this._file) { Line = w.Line } }
+    | w=term(W_LINE) { new PerlNumber(PerlNumeric.Of((long)w.Line)) { Line = w.Line } }
+    | w=term(W_SUB) s=&&(SubRest) { this.AnonSubExpression(w, s) }
+    | w=term(W_DO) d=&&(DoRest) { this.DoExpression(w, d) }
+    | w=term(W_EVAL) d=&&(EvalRest) { this.EvalExpression(w, d) }
+    | w=term(W_JUMP) j=&&(JumpRest) { new PerlJump(w.Text, j.Label, j.Operand) { Line = w.Line } }
+    | w=term(W_GOTO) g=&&(GotoRest) { new PerlJump("goto", null, g.Operand) { Line = w.Line } }
+    | w=term(W_NOT) &&(NOT_OPERAND) c=&&(CommaList) { new PerlUnary("not", c) { Line = w.Line } }
+
+ReturnValue[PerlExpr]: ?can_start_term c=&&(CommaList) { c }
+JumpRest[JumpInfo]: l=term(LOOP_LABEL) { new JumpInfo(l.Text, null) }
+    | ?jump_operand e=&&(UnaryOperand) { new JumpInfo(null, e) }
+    | &&(NOTHING) { new JumpInfo(null, null) }
+GotoRest[JumpInfo]: l=term(GOTO_LABEL) { new JumpInfo(null, new PerlString(l.Text) { Line = l.Line, Bareword = true }) }
+    | ?can_start_term e=&&(UnaryOperand) { new JumpInfo(null, e) }
+    | &&(NOTHING) { new JumpInfo(null, null) }
+DoRest[BlockOrArgs]: ?term_brace b=&&(Block) { new BlockOrArgs(b, null) }
+    | a=&&(UnaryArgs) { new BlockOrArgs(null, a) }
+EvalRest[BlockOrArgs]: ?term_brace b=&&(Block) { new BlockOrArgs(b, null) }
+    | a=&&(UnaryArgs) { new BlockOrArgs(null, a) }
+
+# The variables a declaration declares: a list in parentheses whose separators pile up, or one.
+DeclaredVariables[DeclInfo]: term('(') &&(DECL_OPEN) v=DeclaredItem* &&')' { new DeclInfo(this.Declared(v), true) }
+    | v=&&(DECL_VAR) { new DeclInfo([v], false) }
+DeclaredItem[DeclItem]: ?declaration_open term(',') { new DeclItem(null) }
+    | ?declaration_open !term(')') v=&&(DECL_ITEM) &&(DECL_SEP) { new DeclItem(v) }
+
+# The argument shapes of the builtins: a named unary operand, a list, none.
+UnaryArgsNamed[List<PerlExpr>]: &&(ARGS_RESET) ?slash_slash_follows &&(NOTHING) { [] }
+    | a=&&(UnaryArgs) { a }
+UnaryArgs[List<PerlExpr>]: &&(ARGS_RESET) a=&&(UnaryArgsTail) { a }
+UnaryArgsTail[List<PerlExpr>]: ARGS_PAREN a=&&(ParenArgs) { a }
+    | ?can_start_term e=&&(UnaryOperand) { [e] }
+    | &&(NOTHING) { [] }
+ListArgs[List<PerlExpr>]: &&(ARGS_RESET) a=&&(ListArgsTail) { a }
+ListArgsTail[List<PerlExpr>]: ARGS_PAREN a=&&(ParenArgs) { a }
+    | a=&&(CommandArgs) { a }
+CommandArgs[List<PerlExpr>]: ?can_start_term c=&&(CommaList) { this.Items(c) }
+    | &&(NOTHING) { [] }
+TermArgs[List<PerlExpr>]: &&(ARGS_RESET) [EMPTY_PARENS] { [] }
+RequireRest[List<PerlExpr>]: m=term(REQUIRE_MODULE) { [new PerlString(m.Text) { Line = m.Line, Bareword = true }] }
+    | a=&&(UnaryArgs) { a }
+
+# print, printf, say, exec and system: an optional handle, then the list.
+PrintRest[PrintInfo]: term('(') h=[PrintHandle] a=&&(ParenArgs) { new PrintInfo(h, a, true) }
+    | h=[PrintHandle] a=&&(CommandArgs) { new PrintInfo(h, a, false) }
+PrintHandle[PerlExpr]: ?term_brace b=&&(Block) { new PerlDoBlock(b) { Line = b.Line } }
+    | h=term(HANDLE_WORD) { new PerlString(h.Text) { Line = h.Line, Bareword = true } }
+    | v=term(HANDLE_VAR) { this.Variable('$', v.Text, v.Line) }
+
+# sort, map, grep, any and all: a block, a sort sub, or a first argument, then the rest of the list.
+ListBlockRest[ListBlockInfo]: term('(') h=[ListBlockHeadParen] r=&&(ListBlockParenTail) { new ListBlockInfo(h, r, true) }
+    | h=[ListBlockHeadCommand] r=&&(CommandArgs) { new ListBlockInfo(h, r, false) }
+ListBlockParenTail[List<PerlExpr>]: term(')') { [] }
+    | e=&&(Expression) &&')' { this.Items(e) }
+ListBlockHeadParen[HeadInfoList]: h=ListBlockHeadCommon { h }
+    | ?map_first e=&&(Assignment) &&(MAP_SEP_PAREN) { new HeadInfoList(null, null, e) }
+ListBlockHeadCommand[HeadInfoList]: h=ListBlockHeadCommon { h }
+    | ?map_first e=&&(Assignment) &&(MAP_SEP_COMMAND) { new HeadInfoList(null, null, e) }
+ListBlockHeadCommon[HeadInfoList]: ?list_block &&(SCOPE_OPEN) b=&&(Block) &&(SCOPE_CLOSE) &&(NO_LIST_AFTER_BLOCK) { new HeadInfoList(b, null, null) }
+    | h=term(SORT_WORD) { new HeadInfoList(null, new PerlString(h.Text) { Line = h.Line, Bareword = true }, null) }
+    | v=term(SORT_VAR) { new HeadInfoList(null, this.Variable('$', v.Text, v.Line), null) }
+
+# The call of a known sub, shaped by its prototype as ParseSubCall decides.
+KnownRest[KnownInfo]:
+    | ?known_class &&(NOTHING) { new KnownInfo(KnownShape.ClassName, null) }
+    | term('(') a=&&(ParenArgs) { new KnownInfo(KnownShape.Parenthesized, a) }
+    | ?prototype_empty &&(NOTHING) { new KnownInfo(KnownShape.Plain, []) }
+    | ?prototype_block b=&&(AnonBlock) r=[KnownBlockTail] { new KnownInfo(KnownShape.Plain, this.Prepend(b, r)) }
+    | ?imported_block &&(IMPORTED_BLOCK) { null! }
+    | ?prototype_unary a=&&(OptionalUnaryOperand) { new KnownInfo(KnownShape.Plain, a) }
+    | a=&&(CommandArgs) { new KnownInfo(KnownShape.Plain, a) }
+KnownBlockTail[List<PerlExpr>]: ?known_block_list c=&&(CommaList) { this.Items(c) }
+OptionalUnaryOperand[List<PerlExpr>]: ?can_start_term e=&&(UnaryOperand) { [e] }
+    | &&(NOTHING) { [] }
+AnonBlock[PerlExpr]: &&(ANON_OPEN) b=&&(Block) { this.CloseAnonBlock(b) }
+
+# A word perl does not know: a string, a call with parentheses, or the head of an indirect object.
+BarewordRest[BarewordInfo]:
+    | ?bareword_call '(' a=&&(ParenArgs) { new BarewordInfo(BarewordShape.Call, null, a, true) }
+    | ?bareword_class k=term(INDIRECT_CLASS) a=&&(IndirectClassArgs) { new BarewordInfo(BarewordShape.IndirectClass, new PerlString(this.ClassName(k)) { Line = k.Line, Bareword = true }, a.Arguments, a.Parenthesized) }
+    | ?bareword_variable v=term(INDIRECT_VAR) a=&&(IndirectVariableArgs) { new BarewordInfo(BarewordShape.IndirectVariable, this.Variable('$', v.Text, v.Line), a.Arguments, a.Parenthesized) }
+    | &&(NOTHING) { new BarewordInfo(BarewordShape.String, null, null, false) }
+IndirectClassArgs[MethodArgsInfo]: ?raw_paren '(' a=&&(ParenArgs) { new MethodArgsInfo(a, true) }
+    | ?can_start_term c=&&(CommaList) { new MethodArgsInfo(this.Items(c), false) }
+    | &&(NOTHING) { new MethodArgsInfo([], false) }
+IndirectVariableArgs[MethodArgsInfo]: ?raw_paren '(' a=&&(ParenArgs) { new MethodArgsInfo(a, true) }
+    | ?indirect_list c=&&(CommaList) { new MethodArgsInfo(this.Items(c), false) }
+    | &&(NOTHING) { new MethodArgsInfo([], false) }

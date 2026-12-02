@@ -110,7 +110,7 @@ one contract, `IEquivalenceProver.Prove(obligation, budget)`; only `Proved` lets
 | Prover | Proof class | How | Gives up |
 | --- | --- | --- | --- |
 | `ExhaustiveProver` (#70) | `exhaustive-<n>bit` (`<w>` = 8) | every input combination, both sides evaluated by `IrInterpreter`, compared by bit pattern; the first counterexample in enumeration order (first input slowest) | more than `MaxInputBits` (24) input bits: `PLY0057` |
-| `SmtBitvectorProver` (#71) | `smt-bitvector` (`<w>` = 16, 32, 64) | Z3 (NuGet `Microsoft.Z3`, pinned as `microsoft-z3` in `tooling/toolchains.lock`) decides `preconditions ∧ valid(before) ∧ (¬valid(after) ∨ before ≠ after)` in `QF_BV`; a model is re-evaluated by `IrInterpreter` before it counts | timeout or `unknown`: `PLY0055`, never a proof |
+| `SmtBitvectorProver` (#71) | `smt-bitvector` (`<w>` = 16, 32, 64) | Z3 (NuGet `Microsoft.Z3`, pinned as `microsoft-z3` in `tooling/toolchains.lock`) decides `preconditions ∧ valid(before) ∧ (¬valid(after) ∨ before ≠ after)` in `QF_BV`; a model is re-evaluated by `IrInterpreter` before it counts | out of work (`rlimit`, counted the same on every machine), timeout or `unknown`: `PLY0055`, never a proof |
 
 Equivalence is refinement: an input where a precondition is false or the before side is invalid (a
 `[strict]` shift by the width or more, a zero divisor, a signed division with `ovf=trap` of the
@@ -118,7 +118,10 @@ smallest value by -1) is excluded; everywhere else the after side must be valid 
 bits. A counterexample is `PLY0056`; floating point, loads, stores, calls and unknown operations are
 `PLY0062`. `ProofDiagnostics.ReportLine` writes the opt-report line (`<rule> <proof-class> proved <n>
 cases` or `<rule> <proof-class> <verdict>: <detail>`); with `POLYPILER_PROOF_DUMP` set, every SMT query
-is written as `<rule>-w<width>.smt2`. The proof classes are spec documents,
+is written as `<rule>-w<width>.smt2`, its header giving the verdict, the time and the work it took.
+`ProofBudget` limits a solver proof by work (`SolverWork`, Z3's `rlimit`, one budget for all widths of an
+obligation) and by time (`SolverTimeout`); the work decides, because it gives the same verdict on every
+machine, and the time is a safety net. The proof classes are spec documents,
 [`spec/verification/proofs/`](../../spec/verification/proofs/); the obligations of the tests are
 `tests/fixtures/verify/exhaustive/` and `tests/fixtures/verify/smt/`.
 

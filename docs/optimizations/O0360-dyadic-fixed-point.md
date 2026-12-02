@@ -67,7 +67,7 @@ A web is rewritten as a whole or not at all. With `p` = 53 for `f64`, 24 for `f3
 `range-facts+smt-bitvector`: the lemma "operands and result within the exactness bound ⇒ the `[rne]`
 result equals the real result" is proven once per operation for `f32` by [#71](https://github.com/Hawkynt/Polypiler/issues/71) (10 s budget) and checked
 for `f64` against exact rational arithmetic in the test; each web then needs only its range facts. If the lemma
-proof times out the pass registers no rule (`not applied: proof timeout`).
+proof times out the pass registers no rule (`not applied: proof work limit`).
 
 ## When it must not fire
 

@@ -55,7 +55,7 @@ exactly the same byte range `[p, p + size)`.
 
 ## How it is proven
 
-`exhaustive-16bit+smt-bitvector`: each alternative is proven equal to the definition for 16 bit exhaustively and for 32/64 bit by [#71](https://github.com/Hawkynt/Polypiler/issues/71) (5 s budget per obligation; on timeout that alternative is removed for that width and the next one is tried).
+`exhaustive-16bit+smt-bitvector`: each alternative is proven equal to the definition for 16 bit exhaustively and for 32/64 bit by [#71](https://github.com/Hawkynt/Polypiler/issues/71) (a work budget per obligation; out of work, that alternative is removed for that width and the next one is tried).
 
 ## When it must not fire
 

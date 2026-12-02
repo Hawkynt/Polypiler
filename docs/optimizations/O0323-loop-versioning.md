@@ -56,7 +56,7 @@ of the loop may change the length of, or replace, an array whose check is to be 
 of `0 ≤ index(0)`, `index(T − 1) < Length` (mirrored for a negative step) and a no-wrap condition for the
 index recurrence over `T` iterations; it is built from comparisons and `And` only, in a width in which its
 own arithmetic cannot wrap, and therefore cannot trap. A zero-trip execution may take either version.
-(4) Each `BoundsProof` is discharged by [#71](https://github.com/Hawkynt/Polypiler/issues/71) (5 s); on a timeout or a failed obligation that access
+(4) Each `BoundsProof` is discharged by [#71](https://github.com/Hawkynt/Polypiler/issues/71) (a work budget); out of work or with a failed obligation that access
 stays `[bounds]` in the fast clone, and if no access is left the loop is not versioned. (5) The guard is
 neither provably true ([#94](https://github.com/Hawkynt/Polypiler/issues/94) — then [#502](https://github.com/Hawkynt/Polypiler/issues/502) removes the checks without a clone) nor
 provably false. (6) The loop has not been versioned before (its preheader does not already end in this
@@ -65,7 +65,7 @@ contracts of the proven accesses. (8) [#155](https://github.com/Hawkynt/Polypile
 
 ## How it is proven
 
-`range-facts+smt-bitvector`: each proof record lists the guard conditions and the recurrence facts it uses and is discharged by the solver; on timeout the check stays (`not applied: proof timeout` when none remains).
+`range-facts+smt-bitvector`: each proof record lists the guard conditions and the recurrence facts it uses and is discharged by the solver; out of work, the check stays (`not applied: proof work limit` when none remains).
 
 ## When it must not fire
 

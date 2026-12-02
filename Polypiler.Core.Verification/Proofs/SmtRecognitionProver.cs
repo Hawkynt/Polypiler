@@ -22,10 +22,17 @@ public sealed class SmtRecognitionProver : IRecognitionProver {
   /// <param name="solver">The solver; null selects the pinned Z3 binding.</param>
   public SmtRecognitionProver(ISmtSolver? solver = null) => this._solver = solver;
 
-  /// <summary>The per-candidate proof budget. Zero timeout always refuses, including cached candidates.</summary>
+  /// <summary>
+  /// The per-candidate proof budget. Zero timeout always refuses, including cached candidates: proofs are
+  /// switched off. Running out of work refuses the candidate the same way on every machine.
+  /// </summary>
   public ProofBudget Budget { get; init; } = ProofBudget.Default;
 
   /// <inheritdoc/>
+  /// <exception cref="ProofTimeLimitException">
+  /// The proof ran out of time before it ran out of work (<c>PLY0400</c>): refusing would make the
+  /// rewrite chosen depend on the machine.
+  /// </exception>
   public RecognitionProof Prove(string id, IrExpr before, IrExpr after, RuleContext context) {
     if (this.Budget.EffectiveSolverTimeout <= TimeSpan.Zero)
       return new(false, "proof timeout");
@@ -46,9 +53,13 @@ public sealed class SmtRecognitionProver : IRecognitionProver {
       return new(false, "proof unavailable");
     }
 
+    if (result is ProofResult.Inconclusive { Reason: SmtBitvectorProver.TimeoutReason })
+      throw new ProofTimeLimitException(Diagnostic.Create(ProofTimeLimitException.TimeLimitExceeded, null,
+        id, ((long)this.Budget.EffectiveSolverTimeout.TotalMilliseconds).ToString(CultureInfo.InvariantCulture)));
+
     var proof = result switch {
       ProofResult.Proved => new RecognitionProof(true, SmtBitvectorProver.ProofClass),
-      ProofResult.Inconclusive { Reason: SmtBitvectorProver.TimeoutReason } => new(false, "proof timeout"),
+      ProofResult.Inconclusive { Reason: SmtBitvectorProver.WorkReason } => new(false, "proof work limit"),
       ProofResult.Inconclusive => new(false, "proof unknown"),
       ProofResult.Refuted => new(false, RuleContext.NotEquivalent),
       ProofResult.Unsupported unsupported => new(false, $"unsupported proof expression: {unsupported.Operation} ({unsupported.Detail})"),

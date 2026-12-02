@@ -80,6 +80,8 @@ internal static class VBScriptHelpers {
   public const string UnwrapObj = "ply_unwrap_o";
   public const string ErrSupport = "ply_err_support";
   public const string WriteLine = "ply_write_line";
+  public const string FmtNum = "ply_fmt_num";
+  public const string FmtBool = "ply_fmt_bool";
   public const string Cell = "ply_cell";
   public const string CollectionSupport = "ply_collections";
   public const string ArrSeq = "ply_arr_seq";
@@ -136,7 +138,7 @@ internal static class VBScriptHelpers {
     NewArr, CheckIdx, ArrCopy, ArrFill, ArrEq, LoadEndian, StoreEndian,
     StrUnit, StrFromUnits, StrToUnits, StrRepeat, StrSub, StrIndexOf, StrLastIndexOf,
     StrStarts, StrEnds, StrContains, StrReplace, StrReplaceFirst, StrSplit, StrTrim, StrPad,
-    CheckNull, Unwrap, UnwrapObj, ErrSupport, WriteLine,
+    CheckNull, Unwrap, UnwrapObj, ErrSupport, WriteLine, FmtNum, FmtBool,
     Cell, CollectionSupport, ArrSeq, TaskSupport, SpanSupport, PtrSupport
   ];
 
@@ -917,6 +919,21 @@ internal static class VBScriptHelpers {
       Sub ply_write_line(ByVal s)
         If IsNull(s) Or IsEmpty(s) Then WScript.Echo "" Else WScript.Echo CStr(s)
       End Sub
+      """,
+    // CStr writes a float in the session locale (15,75 under German); the IR's text is invariant.
+    // CStr writes no group separator, so the decimal separator, read from CStr(0.5), is all that differs.
+    [FmtNum] = """
+      Function ply_fmt_num(ByVal v)
+        Dim half
+        half = CStr(0.5)
+        ply_fmt_num = Replace(CStr(v), Mid(half, 2, Len(half) - 2), ".")
+      End Function
+      """,
+    // CStr(True) is the locale's word (Wahr under German); the IR's is True.
+    [FmtBool] = """
+      Function ply_fmt_bool(ByVal v)
+        If v Then ply_fmt_bool = "True" Else ply_fmt_bool = "False"
+      End Function
       """,
     [Pext32] = """
       Function ply_pext_u32(ByVal val, ByVal mask, ByVal bits)

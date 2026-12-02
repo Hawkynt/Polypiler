@@ -57,7 +57,7 @@ public sealed record PerlParseResult(PerlVerdict Verdict, IReadOnlyList<Diagnost
 
 /// <summary>
 /// Imports verified Perl 5 subroutines and modules into Polypiler's structured typed IR. The
-/// frontend lexes and parses Perl itself (<see cref="Syntax.PerlParser"/>) and starts no process;
+/// frontend lexes and parses Perl itself (<see cref="Syntax.PerlGrammarParser"/>, generated from <c>perl.pgram</c>) and starts no process;
 /// perl is only the oracle its layer test compares it with.
 /// </summary>
 public static class PerlFrontend {
@@ -205,7 +205,7 @@ public static class PerlFrontend {
 
   private static (PerlDocument? Document, IReadOnlyDictionary<string, PerlExpr?> Constants, Diagnostic? Diagnostic) ParseDocument(string file, string source) {
     try {
-      var (document, constants) = PerlParser.ParseWithConstants(file, source);
+      var (document, constants) = PerlGrammarParser.ParseWithConstants(file, source);
       return (document, constants, null);
     } catch (PerlSyntaxException error) {
       return (null, new Dictionary<string, PerlExpr?>(), Diagnostic.Create(CompileFailed, new(file, error.Line, 1, error.Line, 1), "syntax error: " + StripPrefix(error.Message)));

@@ -23,7 +23,7 @@ public sealed class ParityRecognitionTests {
     foreach (var width in new[] { 8, 16, 32, 64 })
       foreach (var signed in new[] { true, false })
         foreach (var form in _forms)
-          // The 64-bit population count's carries are not proved against the parity within budget: see PopCount64_IsNotProvedWithinBudget.
+          // The 64-bit population count's carries are not proved against the parity within the work budget: see PopCount64_IsNotProvedWithinBudget.
           if (width != 64 || form != "popcount")
             yield return new TestCaseData(width, signed, form);
   }
@@ -215,7 +215,7 @@ public sealed class ParityRecognitionTests {
     var result = Optimizer.Run(module, Options(new SmtRecognitionProver()));
     Assert.That(result.Applications, Is.Empty);
     Assert.That(IrText.Of(result.Module), Is.EqualTo(IrText.Of(module)));
-    Assert.That(result.Notes, Does.Contain("O0110 not applied: proof timeout"));
+    Assert.That(result.Notes, Does.Contain("O0110 not applied: proof work limit"));
   }
 
   [TestCase(13, true)]

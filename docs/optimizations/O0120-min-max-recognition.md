@@ -86,11 +86,11 @@ conversions the frontend made. Operands widened from 16 bits, as in
 operands the solver finds the overflow — `x = 0x7FFFFFFF`, `y = -1` gives
 `0x7FFFFFFF` where the minimum is −1 — and the rule reports
 `O0120 not applied: subtraction may overflow`. `RuleContext.Confirm` reports a
-refuted proof under the rule's own open condition this way; a timeout or an
+refuted proof under the rule's own open condition this way; running out of work or an
 unknown proof keeps its own report.
 
-Each obligation has a five-second solver budget. Missing, unsupported, refuted,
-unknown, unavailable or timed-out proofs leave the candidate unchanged, and
+Each obligation has a solver work budget, the same on every machine; running out of time first stops the translation with PLY0400. Missing, unsupported, refuted,
+unknown, unavailable or out-of-work proofs leave the candidate unchanged, and
 successful proof notes are published only after the optimizer commits the
 replacement.
 
