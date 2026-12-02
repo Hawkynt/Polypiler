@@ -74,6 +74,42 @@ namespace Polypiler.Core.Syntax.Generator {
       /// <summary>The least item by the comparer; the default where there is none.</summary>
       public T? Min(IComparer<T> comparer) => source.Order(comparer).FirstOrDefault();
 
+      /// <summary>The items in their default order, a stable sort.</summary>
+      public IOrderedEnumerable<T> Order() => source.OrderBy(item => item, Comparer<T>.Default);
+
+    }
+
+    extension<TKey, TValue>(KeyValuePair<TKey, TValue> pair) {
+
+      /// <summary>The key and the value.</summary>
+      public void Deconstruct(out TKey key, out TValue value) {
+        key = pair.Key;
+        value = pair.Value;
+      }
+
+    }
+
+    extension<TKey, TValue>(IReadOnlyDictionary<TKey, TValue> dictionary) {
+
+      /// <summary>The value of the key; the default where the key is absent.</summary>
+      public TValue? GetValueOrDefault(TKey key) => dictionary.TryGetValue(key, out var value) ? value : default;
+
+      /// <summary>The value of the key; <paramref name="defaultValue"/> where the key is absent.</summary>
+      public TValue GetValueOrDefault(TKey key, TValue defaultValue) => dictionary.TryGetValue(key, out var value) ? value : defaultValue;
+
+    }
+
+    extension(char) {
+
+      /// <summary>Whether the character is an ASCII digit.</summary>
+      public static bool IsAsciiDigit(char c) => c is >= '0' and <= '9';
+
+      /// <summary>Whether the character is an ASCII letter.</summary>
+      public static bool IsAsciiLetter(char c) => (c | 0x20) is >= 'a' and <= 'z';
+
+      /// <summary>Whether the character is an ASCII letter or digit.</summary>
+      public static bool IsAsciiLetterOrDigit(char c) => char.IsAsciiLetter(c) || char.IsAsciiDigit(c);
+
     }
 
     extension(StringBuilder builder) {
@@ -117,6 +153,20 @@ namespace System.Runtime.CompilerServices {
 
     /// <summary>The parameter whose expression is passed.</summary>
     public string ParameterName { get; } = parameterName;
+
+  }
+
+  /// <summary>Lets the compiler emit <c>required</c> members.</summary>
+  [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Field | AttributeTargets.Property, Inherited = false)]
+  internal sealed class RequiredMemberAttribute : Attribute { }
+
+  /// <summary>Lets the compiler mark what needs a feature of its own.</summary>
+  /// <param name="featureName">The feature.</param>
+  [AttributeUsage(AttributeTargets.All, AllowMultiple = true, Inherited = false)]
+  internal sealed class CompilerFeatureRequiredAttribute(string featureName) : Attribute {
+
+    /// <summary>The feature.</summary>
+    public string FeatureName { get; } = featureName;
 
   }
 

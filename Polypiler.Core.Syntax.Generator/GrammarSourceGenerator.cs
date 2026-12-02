@@ -9,6 +9,7 @@ using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Text;
+using Polypiler.Core.Syntax.Generator.Lr;
 
 namespace Polypiler.Core.Syntax.Generator;
 
@@ -32,8 +33,8 @@ public sealed record GrammarBuild(IReadOnlyList<KeyValuePair<string, string>> So
 
 /// <summary>
 /// The build step of ADR 1000: every <c>.pgram</c> among a project's <c>AdditionalFiles</c> that declares
-/// <c>@class</c> becomes its parser when the project compiles, as <c>polypiler-tooling grammar generate</c>
-/// would write it. A file with the item metadata <c>PolypilerGrammar="base"</c> is read only as the base
+/// <c>@class</c>, and every LR grammar (<c>.y</c>, ADR 1001) that declares <c>%define api.parser.class</c>,
+/// becomes its parser when the project compiles, as <c>polypiler-tooling grammar generate</c> would write it. A file with the item metadata <c>PolypilerGrammar="base"</c> is read only as the base
 /// of another grammar's <c>@extends</c>. A grammar error is the build error <c>PLYG001</c> at its file,
 /// line and column.
 /// </summary>
@@ -46,15 +47,15 @@ public sealed class GrammarSourceGenerator : IIncrementalGenerator {
   /// <summary>The build error of a grammar problem.</summary>
   public static readonly DiagnosticDescriptor GrammarError = new("PLYG001", "grammar error", "{0}", "Polypiler.Grammar", DiagnosticSeverity.Error, true);
 
-  private static readonly Regex _placed = new(@"^(?<file>[^:\n]+\.pgram):(?<line>\d+): (?<message>.*)$", RegexOptions.CultureInvariant);
-  private static readonly Regex _named = new(@"^(?<file>[^:\n]+\.pgram): (?<message>.*)$", RegexOptions.CultureInvariant);
+  private static readonly Regex _placed = new(@"^(?<file>[^:\n]+\.(?:pgram|y)):(?: line )?(?<line>\d+): (?<message>.*)$", RegexOptions.CultureInvariant);
+  private static readonly Regex _named = new(@"^(?<file>[^:\n]+\.(?:pgram|y)): (?<message>.*)$", RegexOptions.CultureInvariant);
   private static readonly Regex _atLine = new(@"\bat line (?<line>\d+)\b", RegexOptions.CultureInvariant);
   private static readonly Encoding _utf8 = new UTF8Encoding(false);
 
   /// <inheritdoc/>
   public void Initialize(IncrementalGeneratorInitializationContext context) {
     var grammars = context.AdditionalTextsProvider
-      .Where(file => file.Path.EndsWith(".pgram", StringComparison.OrdinalIgnoreCase))
+      .Where(file => file.Path.EndsWith(".pgram", StringComparison.OrdinalIgnoreCase) || LrGenerator.IsLrGrammar(file.Path))
       .Combine(context.AnalyzerConfigOptionsProvider)
       .Select((pair, cancellation) => Input(pair.Left, pair.Right, cancellation))
       .Collect();
@@ -93,7 +94,8 @@ public sealed class GrammarSourceGenerator : IIncrementalGenerator {
     var sources = new List<KeyValuePair<string, string>>();
     var problems = new List<GrammarProblem>();
     foreach (var input in inputs.OrderBy(input => input.Path, StringComparer.Ordinal)) {
-      if (input.IsBase || input.Text is null || !GrammarGenerator.IsGenerated(input.Text))
+      var lr = LrGenerator.IsLrGrammar(input.Path);
+      if (input.IsBase || input.Text is null || !(lr ? LrGenerator.IsGenerated(input.Text) : GrammarGenerator.IsGenerated(input.Text)))
         continue;
 
       string Read(string path) => byPath.TryGetValue(path, out var file) && file.Text is not null
@@ -101,7 +103,7 @@ public sealed class GrammarSourceGenerator : IIncrementalGenerator {
         : throw new FileNotFoundException("it is not among the AdditionalFiles of the project", path);
 
       try {
-        foreach (var parser in GrammarGenerator.Generate(input.Path, Read))
+        foreach (var parser in lr ? [LrGenerator.Generate(input.Path, Read)] : GrammarGenerator.Generate(input.Path, Read))
           sources.Add(new(Path.GetFileName(parser.Path), parser.Text));
       } catch (GrammarException exception) {
         problems.AddRange(Problems(input, exception, byPath));

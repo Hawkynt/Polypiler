@@ -9,7 +9,7 @@
   "$defs": {
     "count": { "type": "integer", "minimum": 0 },
     "quantity": { "type": "number", "minimum": 0 },
-    "parser": { "type": "string", "enum": ["hand", "generated"] }
+    "parser": { "type": "string", "enum": ["hand", "generated", "lr"] }
   },
   "properties": {
     "schemaVersion": { "const": 1 },
@@ -33,10 +33,11 @@
             "items": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["parser", "milliseconds", "mibPerSecond", "allocatedMiB"],
+              "required": ["parser", "milliseconds", "cpuMilliseconds", "mibPerSecond", "allocatedMiB"],
               "properties": {
                 "parser": { "$ref": "#/$defs/parser" },
                 "milliseconds": { "$ref": "#/$defs/quantity" },
+                "cpuMilliseconds": { "$ref": "#/$defs/quantity", "description": "The CPU time of the whole process over the round: on a loaded machine the wall clock measures the load." },
                 "mibPerSecond": { "$ref": "#/$defs/quantity" },
                 "allocatedMiB": { "$ref": "#/$defs/quantity" }
               }

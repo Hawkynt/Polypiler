@@ -19,6 +19,7 @@ which runs on `Polypiler.Core.Syntax`; nothing generated is committed (#1691). R
 | Kotlin | `Syntax/kotlin.pgram`: the Kotlin language specification's productions for the imported subset | `KotlinLexer` | `KotlinParser.cs` | 0 verdict differences on 274 parses of the fixture corpus, byte-equal trees and refusals on 70 goldens; 1.64× cold, 1.36–1.37× warm steady ([#1643](https://github.com/Hawkynt/Polypiler/issues/1643)) |
 | Batch | `Syntax/batch.pgram`: the command forms of cmd, one entry per hand-written regular expression | `BatchStageLexer` | `BatchGrammarParser.cs` | 0 verdict differences on 48 parses of the bench corpus, byte-equal IR and refusals on the goldens; 0.60–0.66× cold, 0.62–0.74× warm ([#1644](https://github.com/Hawkynt/Polypiler/issues/1644)) |
 | C++ | `Syntax/cpp.pgram`: the productions of the imported subset; where the parser tries a reading and falls back, the lookahead reads a pure scan (`?var_decl`, `?cast_ahead`, `?template_ahead`, `?container_brace`, `?range_for`) | `CppLexer` | `CppGrammarParser.cs` | 0 verdict differences on 191 parses of the bench corpus, byte-equal trees and refusals on the 10 fixture goldens and the 99 probes; 1.44× cold, 1.15–1.33× warm steady ([#1645](https://github.com/Hawkynt/Polypiler/issues/1645)) |
+| Perl (LR, #1676) | `Syntax/perl.y`: the structure of perly.y, perlop's precedence table; statements and expressions | `PerlLexer`, its mode from the parser's state | `PerlLrParser.cs` | 0 verdict and 0 tree differences with `PerlGrammarParser` on 6395 files; against the committed PEG 0.69–0.87× warm and 1.33× cold in CPU time, 0.87× allocated — measured beside the frontend, not used by it ([ADR 1001](../adr/1001-lr-engine.md)) |
 | JavaScript | planned `Syntax/js.pgram`: ECMA-262's productions for the imported subset | hand-written lexer (planned) | planned `JavaScriptGrammarParser.cs` | planned — Acornima becomes the oracle ([#1679](https://github.com/Hawkynt/Polypiler/issues/1679)) |
 | C# | planned `Syntax/csharp.pgram`: the imported subset, Roslyn's `csharp.srl` as structure reference | hand-written lexer (planned) | planned `CSharpGrammarParser.cs` | planned — Roslyn stays binder and oracle ([#1680](https://github.com/Hawkynt/Polypiler/issues/1680)) |
 | C | planned `Syntax/c.pgram`: ISO C Annex A for the importable subset, the typedef-name rule as a scan | planned `CLexer` | planned `CGrammarParser.cs` | planned — clang is the oracle ([#1681](https://github.com/Hawkynt/Polypiler/issues/1681)) |
@@ -107,6 +108,38 @@ the coverage gate - and an alternative of such items alone is written as stateme
 after it. A loop of one or more
 (`e+`) makes its list with its first item, so that where nothing matches it fails without allocating.
 
+## LR grammars (`.y`)
+
+A grammar may instead be an LR grammar in a subset of Bison's format ([ADR 1001](../adr/1001-lr-engine.md)):
+the same `grammar read` and `grammar generate` take a file ending in `.y`, and a `.y` generates where
+it declares `%define api.parser.class`. The tables are built at generation and written into the
+`*.g.cs` with the actions; a project lists its `.y` among its `AdditionalFiles` and the build step
+below generates it as it does a `.pgram`. Perl's statements and expressions are read this way beside the frontend's generated
+parser (`Syntax/perl.y`, `PerlLrParser`, #1676); the frontend parses with `perl.pgram`.
+
+| Written | Means |
+| --- | --- |
+| `%token <Type> A B`, `%token X "name"` | terminals, with the C# type of their value and a name for the errors |
+| `%type <Type> rule` | the C# type of a nonterminal's value |
+| `%left`, `%right`, `%nonassoc`, `%precedence` | precedence levels, lowest first, with Bison's resolution of shift/reduce conflicts |
+| `%prec X`, `%dprec n` | a production's precedence; its rank where a GLR parse must choose between two |
+| `%start`, a first rule `start: A x \| B y` | the start symbol; several start tokens let one table parse several entries (Perl: a file, an interpolated expression) |
+| `%expect n`, `%glr-parser` | the conflicts the grammar declares; with `%glr-parser` those left run as GLR |
+| `%define lr.type lalr \| pager \| canonical-lr` | LALR(1), Pager's minimal LR(1) (the default) or canonical LR(1) |
+| `%define api.parser.class {A.B}`, `%define api.namespace {N}`, `%code imports {…}` | the class (a dotted name nests: `partial class A { partial class B : LrParser }`), its namespace, its usings |
+| `{ … }`, mid-rule `{ … }` | an action, C# statements; `$$`, `$n`, `$name`, `$[name]` read and set values, `@$`, `@n` read locations |
+| `%empty` | an empty alternative |
+
+The runtime is `LrParser` in `Polypiler.Core.Syntax`: array stacks of states, values and locations;
+default reductions only in consistent states, so a reduction whose action changes the lexer's view
+(a scope, a declaration, a pragma) runs before the next token is read wherever the grammar lets it;
+`Lex(state, out value)` is the hand-written half's lexer callback and `Accepts(state, terminal)` the
+state's question to it, which a context-dependent lexer reads its mode from; `Shifts(terminal)`
+simulates the reductions before a shift (Bison's LAC), which is how Perl's lexer inserts the `;` before
+a `}`. A conflict a `%glr-parser` grammar leaves splits into a graph-structured stack whose actions
+wait until one stack is left; elsewhere the parse stays deterministic. Errors read as Bison's verbose
+errors unless the hand-written half overrides `SyntaxError`.
+
 ## The runtime
 
 `ParserBase<TToken, TKind>` in `Polypiler.Core.Syntax` keeps the position in a token buffer filled
@@ -139,8 +172,9 @@ A project whose parser is generated lists its grammar and references the generat
 </ItemGroup>
 ```
 
-Every listed `.pgram` that declares `@class` and is not a base becomes a source named as its file
-would have been (`<class>.g.cs`, or one per `@profile_output`). The text is the one
+Every listed `.pgram` that declares `@class` and is not a base, and every listed `.y` that declares
+`%define api.parser.class`, becomes a source named as its file would have been (`<class>.g.cs`, or one
+per `@profile_output`). The text is the one
 `polypiler-tooling grammar generate` writes; it starts with `// <auto-generated>`, the grammar's name
 and its SHA-256, and `Directory.Build.props` turns on `EmitCompilerGeneratedFiles`, so it can be read
 under `obj/<configuration>/<tfm>/generated/Polypiler.Core.Syntax.Generator/`. A grammar error is the

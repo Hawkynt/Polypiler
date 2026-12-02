@@ -111,7 +111,8 @@ the full output are in [`evidence/1000`](evidence/1000).
    is a new project `Polypiler.Core.Syntax` in layer 1, which frontends reference. **The parser is
    generated when the frontend compiles** (revised by [#1691](https://github.com/Hawkynt/Polypiler/issues/1691)):
    the generator is a Roslyn incremental source generator, `Polypiler.Core.Syntax.Generator`, which
-   every frontend loads as an analyzer and whose input is the grammar listed as `AdditionalFiles`.
+   every frontend loads as an analyzer and whose input is the grammar listed as `AdditionalFiles`: a
+   `.pgram`, or an LR grammar (`.y`) of [ADR 1001](1001-lr-engine.md).
    Nothing generated is committed, so a parser cannot drift from its grammar and the drift job of
    the first version is retired; the generated sources are written under
    `obj/<configuration>/<tfm>/generated` for reading and debugging, are counted by the coverage gate
