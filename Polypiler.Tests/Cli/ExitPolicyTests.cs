@@ -216,6 +216,25 @@ public sealed partial class ExitPolicyTests {
     Assert.That(error.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries), Has.Length.EqualTo(1));
   }
 
+  /// <summary>
+  /// A recognition proof that ran out of time stops the compilation with its own diagnostic, PLY0400 and
+  /// exit code 10 (BudgetExceeded), not as an internal compiler error: the rewrite would have depended on
+  /// the machine (#1700).
+  /// </summary>
+  [Test]
+  public void AProofOutOfTime_IsReportedAsItsDiagnostic() {
+    using var error = new StringWriter();
+    var context = Context(error);
+    var limit = new Polypiler.Core.Verification.Proofs.ProofTimeLimitException(
+      Diagnostic.Create(Polypiler.Core.Verification.Proofs.ProofTimeLimitException.TimeLimitExceeded, null, "O0102", "600000"));
+    Assert.That(ExitPolicy.Fail(context, limit, debug: true), Is.EqualTo(10));
+    Assert.That(context.Diagnostics.Items.Single().Code, Is.EqualTo("PLY0400"));
+    Assert.That(error.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries), Is.EqualTo(new[] {
+      "polypiler: error PLY0400: the proof of O0102 ran out of its time limit of 600000 ms before its work limit; the rewrite chosen would depend on the speed of the machine",
+      "polypiler: 1 error(s), 0 warning(s)"
+    }));
+  }
+
   /// <summary>An exception that was never thrown has no stack trace: no cause, and nothing to add in debug.</summary>
   [Test]
   public void AnExceptionWithoutAStackTrace_HasNoCause() {

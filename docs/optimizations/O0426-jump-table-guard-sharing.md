@@ -35,11 +35,11 @@ entry:
 
 ## When it applies
 
-(1) The terminator is a `Switch` with `dispatch=table`; `span` is its largest case value plus one. (2) [#94](https://github.com/Hawkynt/Polypiler/issues/94) reports, at the program point of the terminator, an unsigned range of the index contained in `[0, span − 1]`; `Unknown` or a wider range leaves the check in place. (3) Every fact used has evidence other than `assumed`. (4) The facts are stored as a `ProofRecord` of kind `range` with producer `O0426`; the record lists each fact with its defining instruction or branch. (5) [#71](https://github.com/Hawkynt/Polypiler/issues/71) proves `facts ⇒ index ≤u span − 1` within 5 s. **Emission contract** for `[dispatch=table, inrange #id]`: transfer through entry `index` of the table without a comparison; holes still hold the default. The meaning of the `Switch` for the interpreter is unchanged. No cost query: the form removes instructions and adds none.
+(1) The terminator is a `Switch` with `dispatch=table`; `span` is its largest case value plus one. (2) [#94](https://github.com/Hawkynt/Polypiler/issues/94) reports, at the program point of the terminator, an unsigned range of the index contained in `[0, span − 1]`; `Unknown` or a wider range leaves the check in place. (3) Every fact used has evidence other than `assumed`. (4) The facts are stored as a `ProofRecord` of kind `range` with producer `O0426`; the record lists each fact with its defining instruction or branch. (5) [#71](https://github.com/Hawkynt/Polypiler/issues/71) proves `facts ⇒ index ≤u span − 1` within the work budget. **Emission contract** for `[dispatch=table, inrange #id]`: transfer through entry `index` of the table without a comparison; holes still hold the default. The meaning of the `Switch` for the interpreter is unchanged. No cost query: the form removes instructions and adds none.
 
 ## How it is proven
 
-`range-facts+smt-bitvector`: each record is discharged by [#71](https://github.com/Hawkynt/Polypiler/issues/71) with a 5 s budget; on timeout the check stays (`not applied: proof timeout`).
+`range-facts+smt-bitvector`: each record is discharged by [#71](https://github.com/Hawkynt/Polypiler/issues/71) with a work budget; out of work the check stays (`not applied: proof work limit`).
 
 ## When it must not fire
 

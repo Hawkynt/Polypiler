@@ -62,8 +62,8 @@ exit in the original, so no secret-dependent branch is *introduced*.
 `loop-inductive` (invariant: on reaching iteration `i` the first `i` elements are
 pairwise equal) discharged by SMT for one symbolic iteration and both exits; bounds and effect
 preconditions as fact obligations; bounded `exhaustive` interpretation for `n` ∈ 0..3 over all 8-bit
-contents. A failed, unknown or timed-out obligation (budget 5 s each) leaves the IR unchanged and
-reports `not applied: proof timeout` or the failing precondition.
+contents. A failed, unknown or out-of-work obligation (a work budget each) leaves the IR unchanged and
+reports `not applied: proof work limit` or the failing precondition.
 
 ## When it must not fire
 

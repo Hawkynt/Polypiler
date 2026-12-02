@@ -79,8 +79,8 @@ bits is counted as the `ushort` — and the proof covers the widening.
 `SmtRecognitionProver` defines `PopCount`
 independently as the sum of every bit, one at a time; it shares nothing with the
 SWAR steps. A refuted proof is reported as `O0102 not applied: not equivalent to PopCount`;
-a timed-out, unknown or unavailable proof keeps its own report. Each obligation
-has a five-second budget, and a successful proof note is published only after
+an out-of-work, unknown or unavailable proof keeps its own report. Each obligation
+has a solver work budget, the same on every machine, and a successful proof note is published only after
 the optimizer commits the replacement.
 
 The tree IR has no 128-bit or vector type, so the work order's 128-bit and

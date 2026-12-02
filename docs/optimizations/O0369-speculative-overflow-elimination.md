@@ -62,7 +62,7 @@ contract; every other trapping instruction stays as it is.
 
 ## How it is proven
 
-`range-facts+smt-bitvector`: for each of the three forms and each width class, [#71](https://github.com/Hawkynt/Polypiler/issues/71) proves once that `v ∈ [lo, hi]` and `b` inside the guard interval imply the operation does not overflow (5 s per obligation); the fallback is the unmodified loop. On timeout the form is not registered (`not applied: proof timeout`).
+`range-facts+smt-bitvector`: for each of the three forms and each width class, [#71](https://github.com/Hawkynt/Polypiler/issues/71) proves once that `v ∈ [lo, hi]` and `b` inside the guard interval imply the operation does not overflow (a work budget per obligation); the fallback is the unmodified loop. Out of work, the form is not registered (`not applied: proof work limit`).
 
 ## When it must not fire
 

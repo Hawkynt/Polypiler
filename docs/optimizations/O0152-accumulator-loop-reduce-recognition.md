@@ -58,8 +58,8 @@ whenever `associative=false` or the body can trap.
 fold of the first `i` elements from `init`), discharged by SMT for one symbolic iteration; for
 `associative=true` an additional `smt-bitvector` obligation proves associativity and commutativity of
 the combiner at the accumulator's type (`exhaustive-8bit` at 8 bit); fact obligations for bounds and
-effects. A failed, unknown or timed-out obligation (budget 5 s each) leaves the IR unchanged and
-reports `not applied: proof timeout` or the failing precondition.
+effects. A failed, unknown or out-of-work obligation (a work budget each) leaves the IR unchanged and
+reports `not applied: proof work limit` or the failing precondition.
 
 ## When it must not fire
 
