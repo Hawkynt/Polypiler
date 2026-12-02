@@ -55,6 +55,7 @@ public sealed class ParserEmitter {
   private readonly string _kindType;
   private readonly (string Method, string Type)? _softKeyword;
   private readonly bool _generateGuards;
+  private readonly string _enter;
   private readonly (string Expression, string Type) _dummy = ("Dummy", "object");
   private int _counter;
   private int _variables;
@@ -99,6 +100,10 @@ public sealed class ParserEmitter {
     var id = 0;
     foreach (var rule in grammar.Rules)
       this._ruleIds[rule.Name] = id++;
+
+    // The state a rule entered with is read only where a result is memoized: a grammar that memoizes
+    // nothing enters its rules counting the level alone.
+    this._enter = grammar.Rules.Any(rule => rule.Memo || rule.LeftRecursive) ? "this.EnterRule();" : "this.EnterLevel();";
 
     // The rules that may match without consuming a token, to a fixed point.
     for (var changed = true; changed;) {
@@ -176,6 +181,13 @@ public sealed class ParserEmitter {
       text.Append(CultureInfo.InvariantCulture, $"  public {RuleType(rule)} Parse{GrammarText.Pascal(start)}() => this.Run(this.{RuleMethod(start)}, {(hasInvalid ? "true" : "false")});\n");
     }
 
+    text.Append("\n  /// <summary>\n");
+    text.Append("  /// The token of a kind, consumed; null where another is next. The expectation of the runtime over\n");
+    text.Append("  /// the grammar's own token type, so that its kind is read without an interface call.\n");
+    text.Append("  /// </summary>\n");
+    text.Append(CultureInfo.InvariantCulture, $"  private new {this._tokenType}? Expect({this._kindType} kind) {{\n");
+    text.Append("    var mark = this.Mark;\n    var token = this.ReadAt(mark);\n    if (token.Kind != kind) {\n      this.FailAt(mark);\n      return null;\n    }\n\n");
+    text.Append("    this.Mark = mark + 1;\n    return token;\n  }\n");
     if (this._grammar.Meta("unexplained") is { } unexplained) {
       text.Append("\n  /// <inheritdoc />\n");
       text.Append(CultureInfo.InvariantCulture, $"  protected override string UnexplainedMessage({this._tokenType} token) => {Quote(unexplained)}.Replace(\"{{token}}\", token.Text, System.StringComparison.Ordinal);\n");
@@ -404,7 +416,7 @@ public sealed class ParserEmitter {
     if (rule is { LeftRecursive: true, Leader: true }) {
       var id = this._ruleIds[rule.Name];
       text.Append(CultureInfo.InvariantCulture, $"  private {method.Type}? {method.Name}() {{\n");
-      text.Append("    this.EnterRule();\n");
+      text.Append(CultureInfo.InvariantCulture, $"    {this._enter}\n");
       text.Append(CultureInfo.InvariantCulture, $"    if (this.IsMemoized({id}, out {method.Type}? _res)) {{\n      this.LeaveRule();\n      return _res;\n    }}\n\n");
       text.Append("    var _mark = this.Mark;\n    var _resmark = this.Mark;\n    while (true) {\n");
       text.Append(CultureInfo.InvariantCulture, $"      this.InsertMemo({id}, _mark, _res);\n      this.Mark = _mark;\n      var _raw = this.{rule.Name}_raw();\n");
@@ -424,7 +436,7 @@ public sealed class ParserEmitter {
     var withoutInvalid = method.Rule?.Name.EndsWith("without_invalid", StringComparison.Ordinal) == true;
     var cleanup = withoutInvalid ? "this.CallInvalidRules = _prevInvalid;\n" : "";
     text.Append(CultureInfo.InvariantCulture, $"  private {method.Type}? {method.Name}() {{\n");
-    text.Append("    this.EnterRule();\n");
+    text.Append(CultureInfo.InvariantCulture, $"    {this._enter}\n");
     if (withoutInvalid)
       text.Append("    var _prevInvalid = this.CallInvalidRules;\n    this.CallInvalidRules = false;\n");
 
@@ -545,7 +557,7 @@ public sealed class ParserEmitter {
     var alt = method.Rhs.Alts[0];
     var element = method.Type.Substring(5, method.Type.Length - 6);
     text.Append(CultureInfo.InvariantCulture, $"  private {method.Type}? {method.Name}() {{\n");
-    text.Append("    this.EnterRule();\n    var _mark = this.Mark;\n");
+    text.Append(CultureInfo.InvariantCulture, $"    {this._enter}\n    var _mark = this.Mark;\n");
     // A loop of one or more makes its list with its first item: where nothing matches, it fails without allocating.
     var lazy = method.Kind == ArtificialKind.Loop1;
     if (lazy)

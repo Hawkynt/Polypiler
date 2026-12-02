@@ -10,11 +10,20 @@ namespace Polypiler.Core.Syntax;
 /// <typeparam name="TToken">The token type.</typeparam>
 public sealed class TokenBuffer<TToken> where TToken : class {
 
-  /// <summary>The capacity of the first token read: a parse over a short source never grows past it, and a long one doubles its way up as it fills.</summary>
+  /// <summary>The capacity of the first token read: a parse over a short source never grows past it.</summary>
   private const int InitialLength = 16;
 
+  /// <summary>
+  /// The bits of an index within its chunk. The tokens are kept in chunks of 1024, each below the
+  /// large-object threshold: a long source adds chunks and copies nothing, where one array doubling
+  /// its way up copies every token again and puts its last copies on the large-object heap.
+  /// </summary>
+  private const int ChunkBits = 10;
+
+  private const int ChunkLength = 1 << ChunkBits;
+
   private readonly ITokenSource<TToken> _source;
-  private TToken[]? _tokens;
+  private TToken[][] _chunks = [];
 
   /// <summary>Creates an empty buffer over a token source.</summary>
   /// <param name="source">The token source.</param>
@@ -30,20 +39,29 @@ public sealed class TokenBuffer<TToken> where TToken : class {
       while (index >= this.Count)
         this.Fill();
 
-      return this._tokens![index];
+      return this._chunks[index >> ChunkBits][index & (ChunkLength - 1)];
     }
   }
 
   /// <summary>The last token read from the source; the first is read where none is yet.</summary>
-  public TToken Last => this.Count == 0 ? this[0] : this._tokens![this.Count - 1];
+  public TToken Last => this[Math.Max(this.Count - 1, 0)];
 
   private void Fill() {
     var token = this._source.Next();
-    var tokens = this._tokens ??= new TToken[InitialLength];
-    if (this.Count == tokens.Length)
-      Array.Resize(ref this._tokens, tokens.Length * 2);
+    var chunk = this.Count >> ChunkBits;
+    var at = this.Count & (ChunkLength - 1);
+    if (chunk == this._chunks.Length) {
+      // A new chunk: the first starts small and doubles up to the chunk length, the others are whole.
+      Array.Resize(ref this._chunks, Math.Max(chunk * 2, 1));
+      this._chunks[chunk] = new TToken[chunk == 0 ? InitialLength : ChunkLength];
+    } else if (this._chunks[chunk] is null) {
+      this._chunks[chunk] = new TToken[ChunkLength];
+    } else if (at == this._chunks[chunk].Length) {
+      Array.Resize(ref this._chunks[chunk], at * 2);
+    }
 
-    this._tokens![this.Count++] = token;
+    this._chunks[chunk][at] = token;
+    this.Count++;
   }
 
 }

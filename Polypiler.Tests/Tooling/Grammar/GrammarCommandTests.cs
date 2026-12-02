@@ -64,6 +64,22 @@ public sealed class GrammarCommandTests {
     Assert.That(text, Does.Contain("// grammar sha256: ").And.Contain("namespace N;").And.Contain("public object ParseStart() => this.Run(this.start_rule, false);"));
   }
 
+  /// <summary>
+  /// Equivalence: a grammar that memoizes nothing enters its rules counting the level alone; one with a
+  /// memoized or a left-recursive rule records the state each rule entered with. Either expects its
+  /// tokens through the expectation over its own token type.
+  /// </summary>
+  [TestCase("start: NAME $\n", "this.EnterLevel();", "this.EnterRule();")]
+  [TestCase("start (memo): NAME $\n", "this.EnterRule();", "this.EnterLevel();")]
+  [TestCase("start: e $\ne: e '+' NAME | NAME\n", "this.EnterRule();", "this.EnterLevel();")]
+  public void RulesEnter_AsTheirGrammarMemoizes(string rules, string entered, string absent) {
+    this.Write("a.pgram", Header + rules);
+    var (exit, _, error) = this.Run("generate", "a.pgram");
+    var text = File.ReadAllText(Path.Combine(this._folder.Path, "P.g.cs"));
+    Assert.That(exit, Is.Zero, error);
+    Assert.That(text, Does.Contain(entered).And.Not.Contain(absent).And.Contain("  private new Token<Kind>? Expect(Kind kind) {\n"));
+  }
+
   /// <summary>An optional item is no condition of its alternative, which it never fails: an alternative of optional and forced items alone is statements.</summary>
   [Test]
   public void Generate_TakesAnOptionalItemWithoutATest() {
