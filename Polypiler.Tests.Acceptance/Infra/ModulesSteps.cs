@@ -57,8 +57,8 @@ public sealed class ModulesSteps {
     "Polypiler.Core.Frontends.VisualBasic"
   ];
 
-  /// <summary>The projects added after the module issue that the frontends share: the runtime of the generated parsers (ADR 1000) and the classic Visual Basic both Visual Basic frontends lower with (#1633).</summary>
-  private static readonly string[] _shared = ["Polypiler.Core.Languages.VisualBasic", "Polypiler.Core.Syntax"];
+  /// <summary>The projects added after the module issue that the frontends share: the runtime of the generated parsers and the source generator that writes them (ADR 1000) and the classic Visual Basic both Visual Basic frontends lower with (#1633).</summary>
+  private static readonly string[] _shared = ["Polypiler.Core.Languages.VisualBasic", "Polypiler.Core.Syntax", "Polypiler.Core.Syntax.Generator"];
 
   private static readonly string[] _tests = ["Polypiler.Benchmarks", "Polypiler.Tests", "Polypiler.Tests.Acceptance", "Polypiler.Tests.Generator", "Polypiler.Tests.Probe"];
 
