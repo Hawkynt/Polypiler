@@ -6852,6 +6852,61 @@
       "bytes": 1595
     },
     {
+      "path": "tests/fixtures/cpp/golden/probes.golden",
+      "sha256": "fb9813ff13b65b9bc996833600e40516bd753d1216f0a342d8d329629515c4e7",
+      "bytes": 35324
+    },
+    {
+      "path": "tests/fixtures/cpp/golden/trees/cpp_Containers.cpp.tree.golden",
+      "sha256": "d53f63788268ea5d80c645ba8c637bb8550bd9e44ebe5be08ac54f2a1da84d68",
+      "bytes": 27033
+    },
+    {
+      "path": "tests/fixtures/cpp/golden/trees/cpp_CoverageGlobals.cpp.tree.golden",
+      "sha256": "676d5d6169878bfd0a49fdb5a7fa4899e96d0bff7faac8794b1be5beb8f42af2",
+      "bytes": 24591
+    },
+    {
+      "path": "tests/fixtures/cpp/golden/trees/cpp_CoverageRemaining.cpp.tree.golden",
+      "sha256": "ed6a6f9e996156bc0ef15037b14c16f4a67841bcaeb0fce08978df418dacc78f",
+      "bytes": 13646
+    },
+    {
+      "path": "tests/fixtures/cpp/golden/trees/cpp_OperatorsControlFlow.cpp.tree.golden",
+      "sha256": "363599f2c6b712de0a0b1b0cc7a55e746b1316a74f58ef2d60ee8057069b4acf",
+      "bytes": 12519
+    },
+    {
+      "path": "tests/fixtures/cpp/golden/trees/cpp_OptionalsExceptions.cpp.tree.golden",
+      "sha256": "6c410111e50f2c8bdfb2df3ec04f6230ec404b6be08bf0aa4ab407600a24c3b6",
+      "bytes": 12771
+    },
+    {
+      "path": "tests/fixtures/cpp/golden/trees/cpp_PreprocessorTypes.cpp.tree.golden",
+      "sha256": "dc025dcc225187e539f468428bba1ec8595c152f65390f37d97e34f600b5edaa",
+      "bytes": 17801
+    },
+    {
+      "path": "tests/fixtures/cpp/golden/trees/cpp_StdIntrinsics.cpp.tree.golden",
+      "sha256": "30f43a33bdd3193da328fb45c006c187ef5546a03451f7be5749c91645a73f74",
+      "bytes": 23750
+    },
+    {
+      "path": "tests/fixtures/cpp/golden/trees/cpp_StructsEnums.cpp.tree.golden",
+      "sha256": "a8b53ce274f4067bddbffb610c1a81c3ade526132f401f03aa3f25bc93fc70fe",
+      "bytes": 8782
+    },
+    {
+      "path": "tests/fixtures/cpp/golden/trees/cpp_Transpile.cpp.tree.golden",
+      "sha256": "62d2f07818b7e7e2a7bd9c314e8e91a05df18cddee7bbb6c5a4b37a575a4393c",
+      "bytes": 2687
+    },
+    {
+      "path": "tests/fixtures/cpp/golden/trees/infra_ci_native_adler32.cpp.tree.golden",
+      "sha256": "0b11ce71e168ba3be00453422e3e429d9e3f6fb700c5cb33f110cc67cb40f50c",
+      "bytes": 110
+    },
+    {
       "path": "tests/fixtures/kotlin/golden/probes.golden",
       "sha256": "098591d7f6a320c829d636cc462bbf6d3dadf3a563d9533dcfcec1d79f5f677a",
       "bytes": 12929
