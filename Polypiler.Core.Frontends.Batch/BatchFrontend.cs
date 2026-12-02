@@ -71,7 +71,7 @@ public static partial class BatchFrontend {
     }
   }
 
-  private sealed class Refusal(int line, string detail, bool malformed = false) : Exception(detail) {
+  internal sealed class Refusal(int line, string detail, bool malformed = false) : Exception(detail) {
     public int Line { get; } = Math.Max(1, line);
     public bool Malformed { get; } = malformed;
   }

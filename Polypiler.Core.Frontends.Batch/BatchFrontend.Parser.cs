@@ -633,7 +633,7 @@ public static partial class BatchFrontend {
 
   }
 
-  private static IrConst Constant(string text, int line) {
+  internal static IrConst Constant(string text, int line) {
     if (!int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var value) ||
         !text.Equals(value.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal))
       throw new Refusal(line, $"expected a canonical decimal Int32 literal, found {text}", malformed: true);
