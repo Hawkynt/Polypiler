@@ -59,8 +59,8 @@ started and nothing is imported or run. CPython is only the oracle of the Python
   take priority as they do in CPython (`Syntax/PyParser.cs`, the hand-written half of the class). The
   actions of `Parser/action_helpers.c` (`Syntax/PyParser.Actions.cs`) build the tree: string
   concatenation, f-string and t-string assembly with their debug texts, argument shapes, contexts. A
-  new CPython release is a change of `python.pgram` and a regeneration; the CI job `grammar drift`
-  holds the committed parser to its grammar. Literals are decoded as `Parser/string_parser.c` decodes them, `\N{...}` included;
+  new CPython release is a change of `python.pgram` and a rebuild: the parser is generated from it
+  when the frontend compiles. Literals are decoded as `Parser/string_parser.c` decodes them, `\N{...}` included;
   an integer literal has any size up to the 4300 digits of `sys.get_int_max_str_digits()`.
 - **Versions**: `PythonImportOptions.Version` (`--python-version 3.N`, from 3.8 to 3.14, the default)
   accepts and refuses what `ast.parse(feature_version=(3, N))` does: `match` from 3.10, `except*`

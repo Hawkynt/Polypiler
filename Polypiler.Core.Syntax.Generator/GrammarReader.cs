@@ -2,9 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
-using Polypiler.Core.Syntax;
 
-namespace Polypiler.Tooling.Grammar;
+namespace Polypiler.Core.Syntax.Generator;
 
 /// <summary>A directive of an overlay grammar: what it does to the rule of its name.</summary>
 public enum OverlayAction {
@@ -76,7 +75,7 @@ public sealed class GrammarReader {
   // ---------------------------------------------------------------------------------------------
   // Scanner: Python's tokenizer as far as a grammar needs it.
 
-  private GrammarException Error(string message, int line) => new($"{this._file}:{line}: {message}");
+  private GrammarException Error(string message, int line, int column = 0) => new($"{this._file}:{line}: {message}", column);
 
   private Token Scan() {
     while (true) {
@@ -146,7 +145,7 @@ public sealed class GrammarReader {
         kind = Kind.Op;
       }
 
-      return new(kind, this._text[start..this._pos], startLine, column, lineStart, start, this._pos);
+      return new(kind, this._text.Substring(start, this._pos - start), startLine, column, lineStart, start, this._pos);
     }
   }
 
@@ -219,7 +218,7 @@ public sealed class GrammarReader {
       this._pos++;
     }
 
-    var text = this._text[start..this._pos].Trim();
+    var text = this._text.Substring(start, this._pos - start).Trim();
     this._pos++;
     this._token = this.Scan();
     return text;
@@ -250,14 +249,14 @@ public sealed class GrammarReader {
 
   private Token ExpectOp(string text) {
     if (!this.IsOp(text))
-      throw this.Error($"expected '{text}', found {Describe(this._token)}", this._token.Line);
+      throw this.Error($"expected '{text}', found {Describe(this._token)}", this._token.Line, this._token.Column + 1);
 
     return this.Take();
   }
 
   private Token ExpectKind(Kind kind, string what) {
     if (this._token.Kind != kind)
-      throw this.Error($"expected {what}, found {Describe(this._token)}", this._token.Line);
+      throw this.Error($"expected {what}, found {Describe(this._token)}", this._token.Line, this._token.Column + 1);
 
     return this.Take();
   }
@@ -273,7 +272,7 @@ public sealed class GrammarReader {
     var rules = new List<RuleDefinition>();
     while (this._token.Kind != Kind.End) {
       if (this._token.Column != 0)
-        throw this.Error($"expected a rule or a meta at the start of a line, found {Describe(this._token)}", this._token.Line);
+        throw this.Error($"expected a rule or a meta at the start of a line, found {Describe(this._token)}", this._token.Line, this._token.Column + 1);
 
       if (this.IsOp("@")) {
         var at = this.Take();
@@ -315,7 +314,7 @@ public sealed class GrammarReader {
     if (this.IsOp("(")) {
       this.Take();
       if (this._token.Kind != Kind.Name || this._token.Text != "memo")
-        throw this.Error($"expected 'memo', found {Describe(this._token)}", this._token.Line);
+        throw this.Error($"expected 'memo', found {Describe(this._token)}", this._token.Line, this._token.Column + 1);
 
       this.Take();
       this.ExpectOp(")");
@@ -369,7 +368,7 @@ public sealed class GrammarReader {
       items.Add(this.NamedItem());
 
     if (items.Count == 0)
-      throw this.Error($"expected an item, found {Describe(this._token)}", this._token.Line);
+      throw this.Error($"expected an item, found {Describe(this._token)}", this._token.Line, this._token.Column + 1);
 
     if (this.IsOp("$")) {
       this.Take();
@@ -451,7 +450,7 @@ public sealed class GrammarReader {
       if (this.IsOp("=")) {
         this.Take();
         if (name.Text.StartsWith('_'))
-          throw this.Error($"variable names cannot start with underscore: '{name.Text}'", name.Line);
+          throw this.Error($"variable names cannot start with underscore: '{name.Text}'", name.Line, name.Column + 1);
 
         // A forced item may be named (ADR 1000): its value is never null, as a rule whose expectation fails raises.
         if (this.IsOp("&")) {
@@ -461,7 +460,7 @@ public sealed class GrammarReader {
             return new(name.Text, new Forced(this.Atom()), type);
           }
 
-          throw this.Error("a lookahead cannot be named", first.Line);
+          throw this.Error("a lookahead cannot be named", first.Line, first.Column + 1);
         }
 
         return new(name.Text, this.Item(), type);
@@ -559,7 +558,7 @@ public sealed class GrammarReader {
       return new StringLeaf(token.Text);
     }
 
-    throw this.Error($"expected an item, found {Describe(token)}", token.Line);
+    throw this.Error($"expected an item, found {Describe(token)}", token.Line, token.Column + 1);
   }
 
 }
@@ -579,17 +578,27 @@ public static class GrammarLoader {
   public sealed record Loaded(ParserGrammar Grammar, IReadOnlyList<string> Texts) {
 
     /// <summary>The SHA-256 of the texts read, in hex: what the generated file records.</summary>
-    public string Sha256 => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\0", this.Texts))));
+    public string Sha256 {
+      get {
+        using var sha = System.Security.Cryptography.SHA256.Create();
+        var hash = sha.ComputeHash(Encoding.UTF8.GetBytes(string.Join("\0", this.Texts)));
+        var hex = new StringBuilder(hash.Length * 2);
+        foreach (var b in hash)
+          hex.Append(b.ToString("x2", CultureInfo.InvariantCulture));
+
+        return hex.ToString();
+      }
+    }
 
   }
 
   /// <summary>Loads a grammar file with its bases.</summary>
   /// <param name="path">The grammar file.</param>
-  /// <param name="read">Reads a file; <see cref="System.IO.File.ReadAllText(string)"/> by default.</param>
+  /// <param name="read">Reads a file by its full path: the file system for the tooling, the additional files for the source generator.</param>
   /// <exception cref="GrammarException">A file is no grammar, an overlay applies to nothing, or the bases form a cycle.</exception>
-  public static Loaded Load(string path, Func<string, string>? read = null) {
+  public static Loaded Load(string path, Func<string, string> read) {
     ArgumentNullException.ThrowIfNull(path);
-    read ??= System.IO.File.ReadAllText;
+    ArgumentNullException.ThrowIfNull(read);
     var texts = new List<string>();
     var grammar = Load(System.IO.Path.GetFullPath(path), read, [], texts);
     return new(grammar, texts);
@@ -599,7 +608,7 @@ public static class GrammarLoader {
     var name = System.IO.Path.GetFileName(path);
     if (chain.Contains(path)) {
       var names = new List<string>();
-      foreach (var member in chain[chain.IndexOf(path)..])
+      foreach (var member in chain.GetRange(chain.IndexOf(path), chain.Count - chain.IndexOf(path)))
         names.Add(System.IO.Path.GetFileName(member));
 
       names.Add(name);
