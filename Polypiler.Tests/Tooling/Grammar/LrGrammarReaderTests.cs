@@ -1,7 +1,7 @@
 using System.Linq;
 using NUnit.Framework;
-using Polypiler.Tooling.Grammar;
-using Polypiler.Tooling.Grammar.Lr;
+using Polypiler.Core.Syntax.Generator;
+using Polypiler.Core.Syntax.Generator.Lr;
 
 namespace Polypiler.Tests.Tooling.Grammar;
 

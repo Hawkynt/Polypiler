@@ -4,9 +4,8 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
-using Polypiler.Core.Syntax;
 
-namespace Polypiler.Tooling.Grammar;
+namespace Polypiler.Core.Syntax.Generator;
 
 /// <summary>What a grammar is generated with.</summary>
 /// <param name="GrammarName">The grammar's file name, for the header.</param>
@@ -544,7 +543,7 @@ public sealed class ParserEmitter {
 
   private void EmitLoop(StringBuilder text, Method method) {
     var alt = method.Rhs.Alts[0];
-    var element = method.Type[5..^1];
+    var element = method.Type.Substring(5, method.Type.Length - 6);
     text.Append(CultureInfo.InvariantCulture, $"  private {method.Type}? {method.Name}() {{\n");
     text.Append("    this.EnterRule();\n    var _mark = this.Mark;\n");
     // A loop of one or more makes its list with its first item: where nothing matches, it fails without allocating.
@@ -613,14 +612,14 @@ public sealed class ParserEmitter {
     } else if (method.Kind == ArtificialKind.Gather) {
       value = "Gathered(elem, seq)";
     } else if (values.Count == 1 && values[0].Item is not Cut) {
-      value = names[^1];
+      value = names[names.Count - 1];
       var type = this.TypeOf(values[0]);
-      var target = method.Kind is ArtificialKind.Loop0 or ArtificialKind.Loop1 ? method.Type[5..^1] : method.Type;
+      var target = method.Kind is ArtificialKind.Loop0 or ArtificialKind.Loop1 ? method.Type.Substring(5, method.Type.Length - 6) : method.Type;
       if (type == "object" && target != "object")
         value = $"({target}?){value}";
     } else {
       value = this._dummy.Expression;
-      var target = method.Kind is ArtificialKind.Loop0 or ArtificialKind.Loop1 ? method.Type[5..^1] : method.Type;
+      var target = method.Kind is ArtificialKind.Loop0 or ArtificialKind.Loop1 ? method.Type.Substring(5, method.Type.Length - 6) : method.Type;
       if (target != "object" && target != this._dummy.Type)
         value = $"({target}?)(object){value}";
     }

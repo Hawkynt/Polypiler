@@ -1,15 +1,16 @@
 using System;
 using System.IO;
+using System.Linq;
 using NUnit.Framework;
 using Polypiler.Tests.Tooling.Toolchains;
 using Polypiler.Tooling.Commands;
-using Polypiler.Tooling.Grammar;
-using Polypiler.Tooling.Grammar.Lr;
+using Polypiler.Core.Syntax.Generator;
+using Polypiler.Core.Syntax.Generator.Lr;
 
 namespace Polypiler.Tests.Tooling.Grammar;
 
 /// <summary>
-/// The generator of LR grammars (#1676): <c>grammar generate</c>, <c>read</c> and <c>check</c> on <c>.y</c>
+/// The generator of LR grammars (#1676): <c>grammar generate</c> and <c>read</c> on <c>.y</c>
 /// files, and the emitter's translation of an action's references into reads of the stacks.
 /// </summary>
 [TestFixture]
@@ -67,7 +68,7 @@ public sealed class LrGeneratorTests {
     var (exit, _, error) = this.Run("generate", "a.y", "--out", "out/x.g.cs", "--namespace", "M", "--class", "Q");
     Assert.That((exit, error), Is.EqualTo((0, "")));
     Assert.That(File.ReadAllText(Path.Combine(this._folder.Path, "out", "x.g.cs")), Does.Contain("namespace M;").And.Contain("partial class Q : LrParser"));
-    var bare = LrGenerator.Generate(this.Write("b.y", "%define api.parser.class {B}\n%%\ns: 'x' ;\n"));
+    var bare = LrGenerator.Generate(this.Write("b.y", "%define api.parser.class {B}\n%%\ns: 'x' ;\n"), File.ReadAllText);
     Assert.That((bare.Text.Contains("namespace", StringComparison.Ordinal), bare.Path), Is.EqualTo((false, Path.Combine(this._folder.Path, "B.g.cs"))));
   }
 
@@ -75,8 +76,8 @@ public sealed class LrGeneratorTests {
   [Test]
   public void Generate_IsTheSameForCrlfLineEnds() {
     const string Grammar = "%define api.parser.class {P}\n/* a comment\n   on two lines */\n%%\ns: 'x' { $$ = 1; }\n ;\n";
-    var lf = LrGenerator.Generate(this.Write("lf.y", Grammar));
-    var crlf = LrGenerator.Generate(this.Write("crlf.y", Grammar.ReplaceLineEndings("\r\n")));
+    var lf = LrGenerator.Generate(this.Write("lf.y", Grammar), File.ReadAllText);
+    var crlf = LrGenerator.Generate(this.Write("crlf.y", Grammar.ReplaceLineEndings("\r\n")), File.ReadAllText);
     Assert.That(crlf.Text.Replace("crlf.y", "lf.y", StringComparison.Ordinal), Is.EqualTo(lf.Text));
   }
 
@@ -114,25 +115,25 @@ public sealed class LrGeneratorTests {
     });
   }
 
-  /// <summary>Test design of the drift check: an LR grammar's parser that differs, is missing or does not generate is named; a grammar without a class has no parser.</summary>
+  /// <summary>
+  /// Test design of the build step on LR grammars: a grammar with a class becomes the parser
+  /// <c>grammar generate</c> writes; one without a class gives nothing; a grammar that does not generate
+  /// is a problem at its file and line.
+  /// </summary>
   [Test]
-  public void Check_NamesTheDriftOfLrGrammars() {
-    this.Write("a/a.y", Grammar);
-    this.Write("b/b.y", Grammar);
-    Assert.That((this.Run("generate", "a/a.y").Exit, this.Run("generate", "b/b.y").Exit), Is.EqualTo((0, 0)));
-    var clean = this.Run("check");
-    File.AppendAllText(Path.Combine(this._folder.Path, "a", "P.g.cs"), "// edited\n");
-    File.Delete(Path.Combine(this._folder.Path, "b", "P.g.cs"));
-    this.Write("c/c.y", "%define api.parser.class {C}\n%%\ns: undefined ;\n");
-    this.Write("d/d.y", "%%\ns: 'x' ;\n");
-    var (exit, _, error) = this.Run("check");
+  public void TheBuild_GeneratesLrGrammars() {
+    var path = this.Write("a/a.y", Grammar);
+    Assert.That(this.Run("generate", "a/a.y").Exit, Is.Zero);
+    var build = GrammarSourceGenerator.Generate([
+      new(path, Grammar, false),
+      new(this._folder.File("c/c.y"), "%define api.parser.class {C}\n%%\ns: undefined ;\n", false),
+      new(this._folder.File("d/d.y"), "%%\ns: 'x' ;\n", false)
+    ]);
     Assert.Multiple(() => {
-      Assert.That(clean.Exit, Is.Zero, clean.Error);
-      Assert.That(exit, Is.EqualTo(1));
-      Assert.That(error.Split('\n', StringSplitOptions.RemoveEmptyEntries), Is.EqualTo(new[] {
-        "PLY0075: a/P.g.cs: differs from a/a.y",
-        "PLY0075: b/P.g.cs: missing, generated from b/b.y",
-        "PLY0075: c/c.y: does not generate: c.y: line 3: the symbol undefined is no token and has no rules"
+      Assert.That(build.Sources.Select(source => (source.Key, source.Value)),
+        Is.EqualTo(new[] { ("P.g.cs", File.ReadAllText(Path.Combine(this._folder.Path, "a", "P.g.cs"))) }));
+      Assert.That(build.Problems, Is.EqualTo(new[] {
+        new GrammarProblem(this._folder.File("c/c.y"), 3, 1, "the symbol undefined is no token and has no rules")
       }));
     });
   }
@@ -200,5 +201,9 @@ public sealed class LrGeneratorTests {
   public void AGrammarGenerates_WhereItNamesItsClass(string text, bool generated) {
     Assert.That((LrGenerator.IsGenerated(text), LrGenerator.IsLrGrammar("a.y"), LrGenerator.IsLrGrammar("a.pgram")), Is.EqualTo((generated, true, false)));
   }
+
+  /// <summary>The generator, which the compiler loads without the runtime, writes the conflict actions the runtime reads.</summary>
+  [Test]
+  public void TheConflictBase_IsTheRuntimes() => Assert.That(LrEmitter.ConflictBase, Is.EqualTo(Polypiler.Core.Syntax.LrTables.ConflictBase));
 
 }

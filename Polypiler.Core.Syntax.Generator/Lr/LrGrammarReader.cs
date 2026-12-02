@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 
-namespace Polypiler.Tooling.Grammar.Lr;
+namespace Polypiler.Core.Syntax.Generator.Lr;
 
 /// <summary>
 /// Reads the subset of Bison's grammar file format (the Bison manual, "Bison Grammar Files") an LR
@@ -87,7 +87,7 @@ public static class LrGrammarReader {
         if (end == i + 1)
           throw Problem(start, "a '%' that starts no directive");
 
-        lexemes.Add(new(Kind.Directive, text[i..end], start));
+        lexemes.Add(new(Kind.Directive, text.Substring(i, end - i), start));
         i = end;
         continue;
       }
@@ -97,7 +97,7 @@ public static class LrGrammarReader {
         while (end < text.Length && (char.IsAsciiLetterOrDigit(text[end]) || text[end] is '_' or '.' or '-'))
           end++;
 
-        lexemes.Add(new(Kind.Identifier, text[i..end], start));
+        lexemes.Add(new(Kind.Identifier, text.Substring(i, end - i), start));
         i = end;
         continue;
       }
@@ -107,7 +107,7 @@ public static class LrGrammarReader {
         while (end < text.Length && char.IsAsciiDigit(text[end]))
           end++;
 
-        lexemes.Add(new(Kind.Number, text[i..end], start));
+        lexemes.Add(new(Kind.Number, text.Substring(i, end - i), start));
         i = end;
         continue;
       }
@@ -115,9 +115,9 @@ public static class LrGrammarReader {
       switch (c) {
         case '\'': {
           var end = QuotedEnd(text, i, '\'', start);
-          var body = Unescape(text[(i + 1)..(end - 1)]);
+          var body = Unescape(text.Substring(i + 1, end - i - 2));
           if (body.Length != 1)
-            throw Problem(start, $"the character literal {text[i..end]} is not one character");
+            throw Problem(start, $"the character literal {text.Substring(i, end - i)} is not one character");
 
           lexemes.Add(new(Kind.Char, body, start));
           i = end;
@@ -126,7 +126,7 @@ public static class LrGrammarReader {
 
         case '"': {
           var end = QuotedEnd(text, i, '"', start);
-          lexemes.Add(new(Kind.String, Unescape(text[(i + 1)..(end - 1)]), start));
+          lexemes.Add(new(Kind.String, Unescape(text.Substring(i + 1, end - i - 2)), start));
           i = end;
           continue;
         }
@@ -142,14 +142,14 @@ public static class LrGrammarReader {
             end++;
           } while (depth > 0);
 
-          lexemes.Add(new(Kind.Type, text[(i + 1)..(end - 1)].Trim(), start));
+          lexemes.Add(new(Kind.Type, text.Substring(i + 1, end - i - 2).Trim(), start));
           i = end;
           continue;
         }
 
         case '{': {
           var end = CodeEnd(text, i, start);
-          lexemes.Add(new(Kind.Code, text[(i + 1)..(end - 1)], start));
+          lexemes.Add(new(Kind.Code, text.Substring(i + 1, end - i - 2), start));
           line += Count(text, i, end);
           i = end;
           continue;
@@ -157,10 +157,10 @@ public static class LrGrammarReader {
 
         case '[': {
           var end = text.IndexOf(']', i);
-          if (end < 0 || !GrammarText.IsIdentifier(text[(i + 1)..end]))
+          if (end < 0 || !GrammarText.IsIdentifier(text.Substring(i + 1, end - i - 1)))
             throw Problem(start, "a named reference '[name]' needs an identifier and its ']'");
 
-          lexemes.Add(new(Kind.Alias, text[(i + 1)..end], start));
+          lexemes.Add(new(Kind.Alias, text.Substring(i + 1, end - i - 1), start));
           i = end + 1;
           continue;
         }
@@ -649,10 +649,10 @@ public static class LrGrammarReader {
             alternative.Items.Add(new RawItem { Code = lexeme.Text, Line = lexeme.Line });
             break;
           case Kind.Alias:
-            if (alternative.Items.Count == 0 || alternative.Items[^1].Alias is not null)
+            if (alternative.Items.Count == 0 || alternative.Items[alternative.Items.Count - 1].Alias is not null)
               throw Problem(lexeme.Line, $"the reference [{lexeme.Text}] names no symbol");
 
-            alternative.Items[^1].Alias = lexeme.Text;
+            alternative.Items[alternative.Items.Count - 1].Alias = lexeme.Text;
             break;
           case Kind.Directive:
             this.RuleDirective(alternative, lexeme);

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace Polypiler.Tooling.Grammar.Lr;
+namespace Polypiler.Core.Syntax.Generator.Lr;
 
 /// <summary>An action of a state on a terminal: a shift to a state, or a reduction by a production.</summary>
 /// <param name="IsShift">Whether it shifts.</param>
@@ -381,7 +381,7 @@ public sealed class LrTableBuilder {
   private void Propagate(List<State> states) {
     foreach (var state in states)
       foreach (var set in state.Lookaheads)
-        Array.Clear(set);
+        Array.Clear(set, 0, set.Length);
 
     var pending = new Queue<State>([states[0]]);
     var queued = new bool[states.Count];
@@ -461,7 +461,7 @@ public sealed class LrTableBuilder {
 
       var distinct = final.Values.SelectMany(list => list).Distinct().ToList();
       var accepts = state.Kernel.Contains(this._itemOffset[0] + 2);
-      defaults.Add(accepts ? 0 : !explicitError && distinct is [{ IsShift: false } only] ? only.Target : -1);
+      defaults.Add(accepts ? 0 : !explicitError && distinct.Count == 1 && distinct[0] is { IsShift: false } only ? only.Target : -1);
       actions.Add(final);
       gotos.Add(stateGotos);
     }
@@ -560,7 +560,19 @@ public sealed class LrTableBuilder {
   private static IEnumerable<int> Members(ulong[] set) {
     for (var word = 0; word < set.Length; word++)
       for (var bits = set[word]; bits != 0; bits &= bits - 1)
-        yield return word * 64 + System.Numerics.BitOperations.TrailingZeroCount(bits);
+        yield return word * 64 + TrailingZeroCount(bits);
+  }
+
+  /// <summary>The zero bits below the lowest set bit of a word that is not zero.</summary>
+  private static int TrailingZeroCount(ulong bits) {
+    var count = 0;
+    for (; (bits & 0xFFFF_FFFF) == 0; bits >>= 32)
+      count += 32;
+
+    for (; (bits & 1) == 0; bits >>= 1)
+      count++;
+
+    return count;
   }
 
 }

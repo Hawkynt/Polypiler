@@ -1,13 +1,12 @@
 # Grammars and generated parsers
 
-**Status:** implemented: the runtime, the generator, the drift check, and the Python, Go, classic Visual Basic, VBScript, Rust, Perl, Kotlin, Batch and C++ frontends
+**Status:** implemented: the runtime, the generator as a build step, and the Python, Go, classic Visual Basic, VBScript, Rust, Perl, Kotlin, Batch and C++ frontends
 ([ADR 1000](../adr/1000-grammar-described-frontends.md), epic [#1580](https://github.com/Hawkynt/Polypiler/issues/1580)). Planned at the bottom of the table: the parser-library keeps and the un-written frontends — JavaScript, C#, C, Java, the x86 assembler text frontend and the TypeScript overlay — with the engine or compiler as oracle (ADR 1000 as extended by [#1678](https://github.com/Hawkynt/Polypiler/issues/1678)).
 
 A frontend's parser is a grammar, a token source and a hand-written half of a partial class
-([ADR 1000](../adr/1000-grammar-described-frontends.md)). `polypiler-tooling grammar generate` turns
-the grammar into the other half, which runs on `Polypiler.Core.Syntax`; the generated file is
-committed beside its grammar, and the CI job `grammar drift` fails when it is not the grammar's
-output. Related: [pipeline](PIPELINE.md) · [Python frontend](PYTHON-FRONTEND.md) · [Go frontend](GO-FRONTEND.md) · [classic Visual Basic frontend](VISUALBASIC-FRONTEND.md) · [VBScript frontend](VBSCRIPT-FRONTEND.md) · [Rust frontend](RUST-FRONTEND.md) · [Perl frontend](PERL-FRONTEND.md).
+([ADR 1000](../adr/1000-grammar-described-frontends.md)). The source generator
+`Polypiler.Core.Syntax.Generator` turns the grammar into the other half when the project compiles,
+which runs on `Polypiler.Core.Syntax`; nothing generated is committed (#1691). Related: [pipeline](PIPELINE.md) · [Python frontend](PYTHON-FRONTEND.md) · [Go frontend](GO-FRONTEND.md) · [classic Visual Basic frontend](VISUALBASIC-FRONTEND.md) · [VBScript frontend](VBSCRIPT-FRONTEND.md) · [Rust frontend](RUST-FRONTEND.md) · [Perl frontend](PERL-FRONTEND.md).
 
 | Frontend | Grammar | Token source | Hand-written half | Measured against the parser it replaced |
 | --- | --- | --- | --- | --- |
@@ -32,14 +31,13 @@ No frontend keeps a hand-written parser (ADR 1000 decision 6, revised by [#1642]
 
 ```mermaid
 flowchart LR
-  Grammar["python.pgram<br/>(pegen's format, C# actions)"] --> Generate["polypiler-tooling<br/>grammar generate"]
-  Generate --> Generated["PyParser.g.cs<br/>(committed)"]
+  Grammar["python.pgram<br/>(pegen's format, C# actions;<br/>AdditionalFiles)"] --> Generate["Polypiler.Core.Syntax.Generator<br/>(source generator, at compile time)"]
+  Generate --> Generated["PyParser.g.cs<br/>(obj/…/generated, not committed)"]
+  Generate --> Errors["PLYG001<br/>(grammar errors as build errors)"]
   Hand["PyParser.cs<br/>(token source, hooks, helpers)"] --> Class["partial class PyParser"]
   Generated --> Class
   Class --> Runtime["Polypiler.Core.Syntax<br/>ParserBase"]
   Lexer["PyLexer<br/>(ITokenSource)"] --> Runtime
-  Grammar --> Drift["grammar check<br/>(CI: grammar drift)"]
-  Generated --> Drift
 ```
 
 ## The format
@@ -99,7 +97,7 @@ is the message of an error no rule explains, `@using` adds namespaces and `@outp
 output file. A name an alternative gives twice reads as `name_1` the second time, as pegen dedupes
 it: the action sees the first.
 
-Only a grammar that declares `@class` generates; the output goes beside it as `<class>.g.cs`.
+Only a grammar that declares `@class` generates; its source is named `<class>.g.cs`, and `grammar generate` writes it beside the grammar.
 
 ### What the generated code tests
 
@@ -113,10 +111,10 @@ after it. A loop of one or more
 ## LR grammars (`.y`)
 
 A grammar may instead be an LR grammar in a subset of Bison's format ([ADR 1001](../adr/1001-lr-engine.md)):
-the same `grammar read`, `grammar generate` and `grammar check` take a file ending in `.y`, and a `.y`
-generates where it declares `%define api.parser.class`. The tables are built at generation and
-committed in the `*.g.cs` with the actions; the drift check covers them as it covers a `.pgram`'s
-output. Perl's statements and expressions are read this way beside the frontend's generated
+the same `grammar read` and `grammar generate` take a file ending in `.y`, and a `.y` generates where
+it declares `%define api.parser.class`. The tables are built at generation and written into the
+`*.g.cs` with the actions; a project lists its `.y` among its `AdditionalFiles` and the build step
+below generates it as it does a `.pgram`. Perl's statements and expressions are read this way beside the frontend's generated
 parser (`Syntax/perl.y`, `PerlLrParser`, #1676); the frontend parses with `perl.pgram`.
 
 | Written | Means |
@@ -161,14 +159,35 @@ that only looks, everything after is forced, and the scopes, declarations and pr
 readers and actions where the construct commits. A rule that changes `MemoState` inside its span is
 not memoized (#1616).
 
-## Regenerating and checking
+## The build step
 
-```bash
-dotnet run --project Polypiler.Tooling -c Release -- grammar generate <grammar.pgram>
-dotnet run --project Polypiler.Tooling -c Release -- grammar check        # what the CI job runs
+A project whose parser is generated lists its grammar and references the generator as an analyzer:
+
+```xml
+<ItemGroup>
+  <AdditionalFiles Include="Parsing\vbscript.pgram" />
+  <!-- the base of an @extends is read, not generated -->
+  <AdditionalFiles Include="..\Polypiler.Core.Languages.VisualBasic\Parsing\vba.pgram" PolypilerGrammar="base" />
+  <ProjectReference Include="..\Polypiler.Core.Syntax.Generator\Polypiler.Core.Syntax.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+</ItemGroup>
 ```
 
-The generated file starts with `// <auto-generated>`, the grammar's name and its SHA-256; it is
-never edited by hand. `grammar check` regenerates every grammar with `@class` in memory and reports
-each committed file that differs (compared with LF line endings), is missing, or has no grammar;
-`ci audit` fails where a grammar generates and the workflow has no `grammar-drift` job running it.
+Every listed `.pgram` that declares `@class` and is not a base, and every listed `.y` that declares
+`%define api.parser.class`, becomes a source named as its file would have been (`<class>.g.cs`, or one
+per `@profile_output`). The text is the one
+`polypiler-tooling grammar generate` writes; it starts with `// <auto-generated>`, the grammar's name
+and its SHA-256, and `Directory.Build.props` turns on `EmitCompilerGeneratedFiles`, so it can be read
+under `obj/<configuration>/<tfm>/generated/Polypiler.Core.Syntax.Generator/`. A grammar error is the
+build error `PLYG001` at the grammar's file, line and column: the reader's errors at the token, the
+checker's at the first character of the rule's or alternative's line. The coverage gate counts the
+generated parsers as it counted the committed files they replaced.
+
+The generator targets netstandard2.0, as a compiler host requires; `Polyfills.cs` carries the newer
+APIs it uses. It reads only what the project lists, never the file system: an `@extends` base that is
+not listed is a `PLYG001` on the overlay.
+
+```bash
+# a grammar no project builds, or to diff the generated text by hand
+dotnet run --project Polypiler.Tooling -c Release -- grammar generate <grammar.pgram> [--out <file.g.cs>]
+dotnet run --project Polypiler.Tooling -c Release -- grammar read <grammar.pgram> [--tokens <file>]
+```

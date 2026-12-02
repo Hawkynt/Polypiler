@@ -49,7 +49,7 @@ The source is read by a parser generated from a grammar ([ADR 1000](../adr/1000-
 [#1616](https://github.com/Hawkynt/Polypiler/issues/1616)): `Syntax/perl.pgram` writes the productions of
 perlsyn, perlop, perldata, perlfunc and perlsub (perl's own parser, `toke.c` and `perly.y`, and PPI are
 licensed Artistic/GPL, so no code is taken; perl is the oracle) over the frontend's lexer, and
-`polypiler-tooling grammar generate` makes `Syntax/PerlGrammarParser.g.cs` of it. It builds the tree of
+the build generates `PerlGrammarParser.g.cs` of it. It builds the tree of
 `Ast/PerlNode.cs`. The grammar is a recursive descent that commits on its first token: an alternative
 fails only on the token it starts with or on a predicate that looks ahead without reading, and what
 follows is forced, so nothing is read twice and nothing is memoized. Its position is the lexer's raw
