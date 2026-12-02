@@ -119,8 +119,10 @@ Related: [verification and release gates](../quality/VERIFICATION.md) · [docume
 
 ## Parser benchmarks
 
-A frontend whose parser moves to a grammar ([ADR 1000](../adr/1000-grammar-described-frontends.md),
-decision 5) may take at most twice the time of the parser it replaces on its oracle corpus.
+A generated parser is to take at most the CPU time of the hand-written parser it replaced, cold and
+warm ([ADR 1000](../adr/1000-grammar-described-frontends.md), decision 5, revised by
+[#1692](https://github.com/Hawkynt/Polypiler/issues/1692); the migrations themselves merged under the
+first version's 2×).
 `polypiler-tooling bench parsers` measures that the same way for every migration:
 
 ```bash
@@ -130,12 +132,21 @@ dotnet run --project Polypiler.Tooling -c Release -- bench parsers --language py
 
 It runs every parser the language has in this build - `hand` and `generated` while both exist - over
 every file of the corpus in one process, a cold round and then `--rounds` warm ones (3 by default),
-and prints per parser the time, the throughput and the bytes allocated (counted for the whole
-process: run it alone), the ratio of the generated parser to the hand-written one, and the files on
-which their verdicts differ. `--out` writes the same as JSON
-([`spec/schemas/parser-bench.schema.json`](../../spec/schemas/parser-bench.schema.json)). Nothing is
-gated in CI: the pull request of the migration records the numbers, measured in Release before the
-hand-written parser is deleted. A missing corpus exits 66.
+and prints per parser the wall-clock time, the CPU time of the process over the round (every thread,
+the collector's included: on a loaded machine the wall clock measures the other processes), the
+throughput and the bytes allocated (counted for the whole process: run it alone), the ratio of the
+generated parser to the hand-written one in both times, and the files on which their verdicts differ.
+`--out` writes the same as JSON
+([`spec/schemas/parser-bench.schema.json`](../../spec/schemas/parser-bench.schema.json)). A missing
+corpus exits 66.
+
+The hand-written parsers exist only in the history: a ratio against one is measured with the
+`polypiler-tooling` of the commit before its migration, run alternately with the current one on the
+same corpus, and the least CPU time of each kept. CI's `parser bench` job does the same for every
+language with the build of the pull request and of its merge base with main - Go on the `src/net` of
+the pinned go, the others on `tests/fixtures` - and writes the ratios into the run's summary. It fails
+on nothing: two runs of one build differ by up to 2× in CPU time on a shared machine, more than the
+changes it would judge.
 
 Measured so far, Release, .NET 10, warm rounds after a cold one:
 
@@ -149,3 +160,28 @@ Measured so far, Release, .NET 10, warm rounds after a cold one:
 | Perl | 6395 files, 65.4 MiB - the perl distribution's own `t/` and `lib/`, the tests' Perl fixtures and vendored modules | 7.3 s cold, 4.5–4.6 s warm (CPU) | 9.3 s cold, 5.8–5.9 s warm (CPU) | 1.26× cold, 1.25–1.31× warm (CPU time, the machine under load) | 2.3 GiB, 2.7 GiB | 0, and 0 tree or message differences ([#1616](https://github.com/Hawkynt/Polypiler/issues/1616)) |
 | Kotlin | 137 files, 0.5 MiB - the 17 hand-written ones of `tests/fixtures`, plus 120 modules translated from the C# and JavaScript fixtures through the Kotlin backend itself | 214 ms cold, 25 ms warm steady | 240 ms cold, 33–35 ms warm steady | 1.12× cold, 1.38–1.40× warm (20 rounds) | 32 MiB, 34 MiB | 0 ([#1643](https://github.com/Hawkynt/Polypiler/issues/1643)) |
 | C++ | 191 files, 1.3 MiB - the 10 hand-written ones of `tests/fixtures/cpp`, plus 181 modules translated from the C# and JavaScript fixtures through the C++ backend itself | 157 ms cold, 21–25 ms warm settled | 226 ms cold, 26–30 ms warm settled | 1.44× cold, 1.15–1.33× warm steady (20 rounds; the early rounds ran under load, up to 2.99×) | 39–40 MiB, 44–46 MiB | 0 ([#1645](https://github.com/Hawkynt/Polypiler/issues/1645)) |
+
+### The generator's own speed (#1692)
+
+Measured with the change against the build before it, alternately on the same machine under load,
+the least CPU time of each over every round kept, Release, .NET 10:
+
+| Grammar | Corpus | Cold CPU, before → after | Warm CPU (least), before → after | Allocated, before → after | Against the hand-written parser now |
+| --- | --- | --- | --- | --- | --- |
+| Go | go1.27 `src/cmd/compile`, 24 MiB | 3.59–3.93 s → 3.34–3.51 s | 2.43–2.52 s → 2.06–2.16 s | 1495 → 1433 MiB | 1.6× cold, 1.5× warm (hand: 2.12–2.16 s, 1.41–1.59 s, 1121 MiB) |
+| Go | go1.27 `src/net`, 5.4 MiB | 1.28–1.47 s (unchanged) | 0.28 s → 0.27 s | 306 MiB | 2.0× cold, 1.37× warm (hand: 0.66–0.68 s, 0.19–0.20 s, 239 MiB) |
+| Python | nine packages of CPython 3.13's `Lib/`, 4.9 MiB | 2.53–2.73 s → 2.50–2.58 s | 0.77–0.81 s → 0.74–0.75 s | 465 → 463 MiB | the recorded ratio times 0.93–0.97 (not measured again against the hand parser) |
+| Perl | 640 files of the perl corpus, 7.0 MiB | 2.25–2.33 s → 2.28–2.35 s | 0.38–0.40 s → 0.36–0.37 s | 213 MiB | about 1.2× (1.25–1.31× recorded, times 0.92–0.97) |
+| Kotlin, C++, Rust, VBScript, Visual Basic, Batch | the fixtures and the backends' output for the C# fixtures, 0.04–0.18 MiB each | unchanged within the noise | unchanged within the noise (6–27 ms) | unchanged | as recorded above |
+
+The chunked token buffer and the lighter rule entry pay where sources are long - Go's 24 MiB, a 15 %
+cut of the warm CPU time - and are lost in the noise on corpora of a few hundred kilobytes, where the
+JIT dominates. What keeps Go above its hand-written parser, measured: with the collector all but
+switched off (`DOTNET_GCgen0size` at 512 MiB) the generated parser still takes 1.48× the hand
+parser's CPU time, so about half the gap is the code - a rule call per level where the hand parser
+switched on the token, twice the calls for an expression - and half the collector, which promotes
+40 % more bytes: the 5.9 million token objects the parse keeps for backtracking, which the hand parser
+never made. Cold, the generated parser is three times the hand parser's code (7800 lines against
+2500) and the JIT compiles it all. The levers left, none of which changes ordered choice: tokens as
+structs in the buffer (the runtime and every hand-written half), first-token dispatch where a rule's
+alternatives start with tokens the grammar names, and fewer, larger rule methods.
