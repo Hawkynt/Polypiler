@@ -37,19 +37,6 @@ public sealed class TokenBuffer<TToken> where TToken : class {
   /// <summary>The last token read from the source; the first is read where none is yet.</summary>
   public TToken Last => this.Count == 0 ? this[0] : this._tokens![this.Count - 1];
 
-  /// <summary>
-  /// Releases the entries at and beyond an index, so that a source which can seek re-reads them: the
-  /// modeful read of #1647 truncates to a rewind and refills from the raw position the source is set to.
-  /// A count at or above <see cref="Count"/> is a no-op.
-  /// </summary>
-  /// <param name="count">The number of entries to keep.</param>
-  /// <exception cref="ArgumentOutOfRangeException"><paramref name="count"/> is negative.</exception>
-  public void Truncate(int count) {
-    ArgumentOutOfRangeException.ThrowIfNegative(count);
-    if (count < this.Count)
-      this.Count = count;
-  }
-
   private void Fill() {
     var token = this._source.Next();
     var tokens = this._tokens ??= new TToken[InitialLength];

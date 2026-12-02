@@ -46,7 +46,7 @@ public static class ParserBenchLanguages {
     ["cpp"] = new("cpp", ".cpp", [new("generated", CppGenerated)]),
     ["go"] = new("go", ".go", [new("generated", Go)]),
     ["kotlin"] = new("kotlin", ".kt", [new("generated", Kotlin)]),
-    ["perl"] = new("perl", ".pl", [new("hand", PerlHand), new("generated", PerlGenerated)]),
+    ["perl"] = new("perl", ".pl", [new("generated", PerlGenerated)]),
     ["python"] = new("python", ".py", [new("generated", Python)]),
     ["rust"] = new("rust", ".rs", [new("generated", Rust)]),
     ["vbscript"] = new("vbscript", ".vbs", [new("generated", VBScript)]),
@@ -95,15 +95,6 @@ public static class ParserBenchLanguages {
   // of the cmd dialect is what the cost bound measures (#1644).
   private static bool Batch(byte[] source)
     => BatchFrontend.Import("bench.bat", System.Text.Encoding.UTF8.GetString(source), BatchDialect.Cmd).Module is not null;
-
-  private static bool PerlHand(byte[] source) {
-    try {
-      PerlParser.ParseWithConstants("bench.pl", System.Text.Encoding.UTF8.GetString(source));
-      return true;
-    } catch (Exception exception) when (exception is PerlSyntaxException or PerlUnsupportedException or SyntaxErrorException) {
-      return false;
-    }
-  }
 
   private static bool PerlGenerated(byte[] source) {
     try {

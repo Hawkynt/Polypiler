@@ -1,7 +1,7 @@
 # Grammars and generated parsers
 
-**Status:** implemented: the runtime, the generator as a build step, and the Python, Go, classic Visual Basic, VBScript, Rust, Kotlin, Batch and C++ frontends
-([ADR 1000](../adr/1000-grammar-described-frontends.md), epic [#1580](https://github.com/Hawkynt/Polypiler/issues/1580)). Perl's grammar and generated parser have landed and are measured below; its hand-written parser stays the frontend until the oracle verdicts and the cost bound close (#1616). Planned at the bottom of the table: the parser-library keeps and the un-written frontends — JavaScript, C#, C, Java, the x86 assembler text frontend and the TypeScript overlay — with the engine or compiler as oracle (ADR 1000 as extended by [#1678](https://github.com/Hawkynt/Polypiler/issues/1678)).
+**Status:** implemented: the runtime, the generator as a build step, and the Python, Go, classic Visual Basic, VBScript, Rust, Perl, Kotlin, Batch and C++ frontends
+([ADR 1000](../adr/1000-grammar-described-frontends.md), epic [#1580](https://github.com/Hawkynt/Polypiler/issues/1580)). Planned at the bottom of the table: the parser-library keeps and the un-written frontends — JavaScript, C#, C, Java, the x86 assembler text frontend and the TypeScript overlay — with the engine or compiler as oracle (ADR 1000 as extended by [#1678](https://github.com/Hawkynt/Polypiler/issues/1678)).
 
 A frontend's parser is a grammar, a token source and a hand-written half of a partial class
 ([ADR 1000](../adr/1000-grammar-described-frontends.md)). The source generator
@@ -15,7 +15,7 @@ which runs on `Polypiler.Core.Syntax`; nothing generated is committed (#1691). R
 | Visual Basic (VB6 / VBA) | `Parsing/vba.pgram`: [MS-VBAL] section 5, the dialects as guards | `VbaLexer` | `VbaParser.cs` | 0 differences on 195744 parses; 0.87× cold, 1.37–1.59× warm ([#1612](https://github.com/Hawkynt/Polypiler/issues/1612)) |
 | VBScript | `Parsing/vbscript.pgram`: an overlay of `vba.pgram` | `VBScriptLexer` | `VBScriptParser.cs` | 0 differences on 139737 parses; 1.51–1.60× cold, 1.43–1.87× warm ([#1613](https://github.com/Hawkynt/Polypiler/issues/1613)) |
 | Rust | `Syntax/rust.pgram`: The Rust Reference's productions for the subset, one edition (2024) | `Lexer` | `RustParser.cs` | 0 differences on 519060 parses; 0.74× cold, 1.26–1.51× warm ([#1615](https://github.com/Hawkynt/Polypiler/issues/1615)) |
-| Perl | `Syntax/perl.pgram`: perlsyn, perlop, perldata, perlfunc and perlsub for the imported subset | `PerlLexer` | `PerlGrammarParser.cs` | 433 verdict differences on 12790 parses, 86 GiB allocated; 21.7× cold, 32.4–38.0× warm — not merged, the hand-written parser stays production ([#1616](https://github.com/Hawkynt/Polypiler/issues/1616)) |
+| Perl | `Syntax/perl.pgram`: perlsyn, perlop, perldata, perlfunc and perlsub for the imported subset, a recursive descent that commits on its first token | `PerlLexer`, read at its raw position in the mode the parser expects | `PerlGrammarParser.cs`, `.Declarations.cs`, `.Expressions.cs`, `.Words.cs` | 0 verdict, tree and message differences on 6395 parses of the perl distribution and CPAN corpus, byte-equal trees on the 20 goldens; CPU 1.26× cold, 1.25–1.31× warm ([#1616](https://github.com/Hawkynt/Polypiler/issues/1616)) |
 | Kotlin | `Syntax/kotlin.pgram`: the Kotlin language specification's productions for the imported subset | `KotlinLexer` | `KotlinParser.cs` | 0 verdict differences on 274 parses of the fixture corpus, byte-equal trees and refusals on 70 goldens; 1.64× cold, 1.36–1.37× warm steady ([#1643](https://github.com/Hawkynt/Polypiler/issues/1643)) |
 | Batch | `Syntax/batch.pgram`: the command forms of cmd, one entry per hand-written regular expression | `BatchStageLexer` | `BatchGrammarParser.cs` | 0 verdict differences on 48 parses of the bench corpus, byte-equal IR and refusals on the goldens; 0.60–0.66× cold, 0.62–0.74× warm ([#1644](https://github.com/Hawkynt/Polypiler/issues/1644)) |
 | C++ | `Syntax/cpp.pgram`: the productions of the imported subset; where the parser tries a reading and falls back, the lookahead reads a pure scan (`?var_decl`, `?cast_ahead`, `?template_ahead`, `?container_brace`, `?range_for`) | `CppLexer` | `CppGrammarParser.cs` | 0 verdict differences on 191 parses of the bench corpus, byte-equal trees and refusals on the 10 fixture goldens and the 99 probes; 1.44× cold, 1.15–1.33× warm steady ([#1645](https://github.com/Hawkynt/Polypiler/issues/1645)) |
@@ -117,16 +117,14 @@ neither explains is `UnexplainedError`, `invalid syntax` at the farthest failure
 or the hand-written half says otherwise. The `RaiseSyntaxError…` helpers are pegen's macros.
 
 A lexer that decides a token from what the parser expects (Perl's `/`, #1616) reads the same position
-in two modes, and the two tokenizations have different index spaces. The runtime answers with three
-virtuals the hand-written half overrides and a single-mode source never notices: every token read goes
-through `ReadAt(index)`, the hooks set `Mode`, and `Mark` is a virtual property that translates a mark
-between the per-mode journals by raw position, so a rewind across a mode change lands on the same raw
-position; `TokenBuffer.Truncate` releases entries a seeking source re-reads. The half composes the
-mode into `MemoState`, so no rule result crosses a mode boundary (#1647). A blind reading can see the
-end of the program inside a span the other mode owns (Perl's `__END__` inside `//`): the translation
-drops that marker alone - the tokens before it stand at their raws and frames hold marks into them -
-resumes the blind reading where the consumed span ends, and drops the results memoized under the
-stale marks (#1616).
+in two modes. The runtime answers with virtuals a single-mode source never notices: every token read
+goes through `ReadAt(index)`, the hooks set `Mode`, and `Mark` is a virtual property (#1647). Perl's
+half makes the mark the lexer's raw offset and reads the token there in the mode of the read, so a
+rewind lands on the same text in either mode and no token is buffered. Its grammar is written so that
+nothing needs rewinding over a side effect: an alternative fails on its first token or on a predicate
+that only looks, everything after is forced, and the scopes, declarations and pragmas are taken by the
+readers and actions where the construct commits. A rule that changes `MemoState` inside its span is
+not memoized (#1616).
 
 ## The build step
 
