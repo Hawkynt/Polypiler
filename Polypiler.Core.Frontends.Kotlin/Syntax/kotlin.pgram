@@ -36,6 +36,7 @@
 @namespace "Polypiler.Core.Frontends.Kotlin.Syntax"
 @token_type KToken
 @token_kind KTokenKind
+@literals_by_text
 @start "File Expression"
 @tokens """
 INTEGER Integer
