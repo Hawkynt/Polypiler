@@ -4,10 +4,11 @@ Area: languages
 
 | | |
 | --- | --- |
-| Status | accepted; the runtime, the generator, Python, Go, classic Visual Basic, VBScript and Rust implemented |
+| Status | accepted; the runtime, the generator and eight frontends generated — see [grammars](../architecture/GRAMMARS.md) |
 | Index | [decision records](README.md) |
 | Date | 2026-11-28 |
 | Revised | 2026-11-29 — decision 6 retracts its Batch and C++ exemptions; Batch, C++ and Kotlin join the migrations ([#1642](https://github.com/Hawkynt/Polypiler/issues/1642)) |
+| Revised | 2026-12-02 — decision 6 retracts the parser-library keeps: the parse of every frontend is its grammar, whether it replaces hand-written code or a parser library; C#, JavaScript, C, TypeScript, Java and the x86 assembler text frontend join the migrations and the engines become oracles ([#1678](https://github.com/Hawkynt/Polypiler/issues/1678)) |
 | Issue | [#1578](https://github.com/Hawkynt/Polypiler/issues/1578) |
 | Evidence | [`evidence/1000`](evidence/1000): the spike's generator, grammar, harnesses and recorded output |
 | Implemented by | epic [#1580](https://github.com/Hawkynt/Polypiler/issues/1580) |
@@ -46,10 +47,10 @@ only read as a specification; constants and keyword tables are copied on every r
 
 | Language | Normative grammar | Other grammar descriptions (licence) | Rung of the best one |
 | --- | --- | --- | --- |
-| C# | ECMA-334 grammar; Roslyn (MIT) | grammars-v4 `csharp/v7` (MIT), `v6` (EPL-1.0), `v8-spec` (no notice) | keep Roslyn |
-| VB.NET | Roslyn (MIT) | — | keep Roslyn |
-| JavaScript | ECMA-262 grammar | grammars-v4 `javascript` (MIT), acorn (MIT) | keep Acornima |
-| TypeScript | none (the specification is retired); `parser.ts` of the compiler (Apache-2.0) | grammars-v4 `typescript` (MIT), tree-sitter-typescript (MIT) | 1 |
+| C# | ECMA-334 grammar; Roslyn's `csharp.srl` grammar-kit description (MIT) | grammars-v4 `csharp/v7` (MIT), `v6` (EPL-1.0), `v8-spec` (no notice) | 1 (#1680); Roslyn stays the binder and the oracle |
+| VB.NET | Roslyn (MIT) | — | keep Roslyn — no grammar ordered; the only library keep after #1678 |
+| JavaScript | ECMA-262 grammar | grammars-v4 `javascript` (MIT), acorn (MIT) | 1 (#1679); Acornima stays the oracle |
+| TypeScript | none (the specification is retired); `parser.ts` of the compiler (Apache-2.0, structure reference) | grammars-v4 `typescript` (MIT), tree-sitter-typescript (MIT) | 1 (#1682, an overlay of the JavaScript grammar) |
 | Python | `Grammar/python.gram`, PEG, the parser CPython is generated from (PSF-2.0) | grammars-v4 `python3_14` (MIT) | 1, normative |
 | Rust | the Reference's grammar notation (MIT/Apache-2.0) | grammars-v4 `rust` (MIT), tree-sitter-rust (MIT) | 1 |
 | Go | the specification's EBNF (code BSD-3-Clause); `go/parser` (BSD-3-Clause) | grammars-v4 `golang` (BSD) | 1, normative |
@@ -59,9 +60,10 @@ only read as a specification; constants and keyword tables are copied on every r
 | VBA, VB6 | [MS-VBAL] grammar in ABNF (Open Specification Promise) | grammars-v4 `vba/vba7_1` (MIT), `vb6` (MIT), `vba/vba6` (GPL-3.0, rung 2) | 3, normative |
 | VBScript | none published; Microsoft's language reference | — | 3 (an overlay of the VB grammar) |
 | Batch | none normative: the command forms are documented (the cmd and `COMMAND.COM` references); `cmd.exe` parses in phases (percent expansion, delayed expansion, special characters) — phase work for the token source, as Perl's context-sensitivity is (#1644) | — | 3 |
-| C | ISO C Annex A | grammars-v4 `c` (BSD) | 3 |
+| x86 assembler text | none: the NASM documentation's syntax of directives and Intel operands is normative for the accepted subset; the Intel SDM's tables decide mnemonic and operand legality (copied, not re-derived); nasm is the oracle (#1684) | — | 3 |
+| C | ISO C Annex A | grammars-v4 `c` (BSD); this repository's `cpp.pgram` as the neighbour (#1681) | 3 |
 | C++ | ISO C++ Annex A, ambiguous without name lookup; the supported subset refuses what needs lookup, and that boundary is the grammar's predicates (#1645) | grammars-v4 `cpp` 14/20/23 (MIT) | 1 for the subset |
-| Java (source) | JLS chapter 19 | grammars-v4 `java/java20` (MIT) | 3 |
+| Java (source) | JLS chapter 19 | grammars-v4 `java/java20` (MIT) | 3 (#1683); javac is the oracle |
 | Lua | the manual's §9, complete syntax in EBNF (MIT) | grammars-v4 `lua` (MIT) | 1, normative |
 
 grammars-v4 was read at `antlr/grammars-v4@5ed230f528feb62b45e17880d9fb0af8ca2ef7c9`; every licence is
@@ -133,14 +135,23 @@ the full output are in [`evidence/1000`](evidence/1000).
 5. **Performance gate.** A generated parser may take at most **2×** the time of the parser it
    replaces on that language's oracle corpus (the spike's untuned 1.5–1.8×), measured by
    `polypiler-tooling bench`; above it the migration does not merge.
-6. **What is kept.** Roslyn for C# and VB.NET: it is the reference compiler. Acornima for JavaScript:
-   a maintained port of acorn whose verdicts are the reference's and which covers every ECMAScript
-   version the profiles name. Nothing else is exempt: every hand-written parser is replaced by a
-   generated one and retired (#1642). The two former exemptions no longer hold — the Batch parser's
-   phase objection is token-source work, which decision 3's hooks answer as they answer Perl's, and
-   the C++ subset parser's ambiguity is confined to constructs outside the supported subset, so its
-   boundary becomes the grammar's predicates; Batch ([#1644](https://github.com/Hawkynt/Polypiler/issues/1644))
-   and the C++ subset ([#1645](https://github.com/Hawkynt/Polypiler/issues/1645)) migrate like the rest.
+6. **What is kept.** After the 2026-12-02 revision this ADR keeps exactly one parser library: Roslyn
+   for VB.NET, until a grammar for it is ordered. The former keeps of the parse side — Roslyn for C#
+   and Acornima for JavaScript — no longer hold: the parse of every frontend is its grammar, whether
+   it replaces hand-written code or a parser library, and the engine stays on as the oracle and (for
+   C#) the binder it already is for evidence. A parser the product does not describe cannot be
+   bounded, profiled or dialected by this repository, and an engine's behaviour change would be a
+   product defect this repository could not fix. The C++-style evidence applies unchanged: the golden
+   trees of the current engine, the differential at full width, the bench budget, and the engine kept
+   as the differential oracle in tests. Neither former keep survives its migration — C#
+   ([#1680](https://github.com/Hawkynt/Polypiler/issues/1680)) and JavaScript
+   ([#1679](https://github.com/Hawkynt/Polypiler/issues/1679)) migrate like the hand-written parsers
+   did (#1642, #1678). Nothing is exempt besides the one un-ordered VB.NET keep: every hand-written
+   parser is replaced by a generated one and retired (#1642). The Batch parser's phase objection is
+   token-source work, which decision 3's hooks answer as they answer Perl's, and the C++ subset
+   parser's ambiguity is confined to constructs outside the supported subset, so its boundary becomes
+   the grammar's predicates; Batch ([#1644](https://github.com/Hawkynt/Polypiler/issues/1644))
+   and the C++ subset ([#1645](https://github.com/Hawkynt/Polypiler/issues/1645)) migrated like the rest.
 7. **What migrates, in this order**, each in its own pull request that deletes the hand parser it
    replaces and keeps the language's oracle comparison at its current count of disagreements (0
    for Python and Go), the trees identical and the showcase unchanged:
@@ -154,7 +165,12 @@ the full output are in [`evidence/1000`](evidence/1000).
    6. Kotlin, from the Kotlin specification's grammar; then Batch's command layer over a token source
       that runs the expansion phases, and the C++ subset with its refusal boundary as predicates
       (#1643, #1644, #1645 — added with the exemptions retracted, #1642).
-   New languages — Lua, TypeScript, PHP, Java source, Dart — start on the generator.
+   7. The parser-library keeps and the un-written frontends, each with the engine or compiler as its
+      oracle (#1678): JavaScript's `js.pgram` over the imported subset (#1679, Acornima demoted to
+      oracle), C#'s `csharp.pgram` over the imported subset with Roslyn kept as binder and oracle
+      (#1680), then C (#1681, clang as oracle), Java (#1683, javac), the x86 assembler text frontend
+      (#1684, nasm), and TypeScript last as the overlay of the JavaScript grammar (#1682).
+   New languages — Lua, PHP, Dart — start on the generator.
 
 ## Implementation
 
@@ -323,6 +339,12 @@ In the order they can be taken (epic [#1580](https://github.com/Hawkynt/Polypile
 - [#1614](https://github.com/Hawkynt/Polypiler/issues/1614) frontend(go): generate the Go parser from the specification's grammar, with go/parser's post-parse checks in a check pass — done
 - [#1615](https://github.com/Hawkynt/Polypiler/issues/1615) frontend(rust): generate the Rust parser from the Reference's grammar — parser done; the edition guards wait for an edition option of the frontend
 - [#1616](https://github.com/Hawkynt/Polypiler/issues/1616) frontend(perl): generate Perl's statement and expression layer over the hand lexer — ready
+- [#1679](https://github.com/Hawkynt/Polypiler/issues/1679) frontend(javascript): js.pgram owns the parse and Acornima becomes the oracle
+- [#1680](https://github.com/Hawkynt/Polypiler/issues/1680) frontend(csharp): csharp.pgram owns the parse and Roslyn becomes the oracle
+- [#1681](https://github.com/Hawkynt/Polypiler/issues/1681) frontend(c): c.pgram parses the C subset; libclang becomes the oracle
+- [#1682](https://github.com/Hawkynt/Polypiler/issues/1682) frontend(typescript): ts.pgram parses the TypeScript subset as a JavaScript overlay — blocked by #1679
+- [#1683](https://github.com/Hawkynt/Polypiler/issues/1683) frontend(java): java.pgram parses the Java subset from the JLS grammar
+- [#1684](https://github.com/Hawkynt/Polypiler/issues/1684) frontend(x86): asm-x86.pgram parses Intel-syntax listings; nasm is the oracle
 
 Related: [ADR 0300](0300-static-types-first.md), the other half of the frontend direction ·
 [the Python frontend](../architecture/PYTHON-FRONTEND.md) · [the Go frontend](../architecture/GO-FRONTEND.md) ·
