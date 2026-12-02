@@ -80,6 +80,40 @@ public sealed class GrammarCommandTests {
     Assert.That(text, Does.Contain(entered).And.Not.Contain(absent).And.Contain("  private new Token<Kind>? Expect(Kind kind) {\n"));
   }
 
+  /// <summary>Equivalence: a grammar whose tokens are structs (<c>@token_struct</c>) derives from the value runtime, any other from the object runtime.</summary>
+  [TestCase("@token_struct\n", "partial class P : ValueParserBase<Token<Kind>, Kind> {\n")]
+  [TestCase("", "partial class P : ParserBase<Token<Kind>, Kind> {\n")]
+  public void TheRuntime_IsTheTokensKind(string meta, string declaration) {
+    this.Write("a.pgram", Header + meta + "start: NAME $\n");
+    var (exit, _, error) = this.Run("generate", "a.pgram");
+    var text = File.ReadAllText(Path.Combine(this._folder.Path, "P.g.cs"));
+    Assert.That(exit, Is.Zero, error);
+    Assert.That(text, Does.Contain(declaration));
+  }
+
+  /// <summary>
+  /// Equivalence classes of a rule's value: a rule of type <c>object</c> whose value no caller reads -
+  /// unnamed among several items, in a lookahead, passed on by a caller nobody reads - gives the dummy
+  /// for its one item; read by name, passed on to a reader, in a loop, or of a declared type, it gives
+  /// the item.
+  /// </summary>
+  [TestCase("start: a $\na: NAME\n", true)]
+  [TestCase("start: b $\nb: a\na: NAME\n", true)]
+  [TestCase("start: &a NAME $ { 1 }\na: NAME\n", true)]
+  [TestCase("start: x=a $ { x }\na: NAME\n", false)]
+  [TestCase("start: x=b $ { x }\nb: a\na: NAME\n", false)]
+  [TestCase("start: a* $\na: NAME\n", false)]
+  [TestCase("start: a $\na[Token<Kind>]: NAME\n", false)]
+  public void ARuleNobodyReads_GivesTheDummy(string rules, bool dummy) {
+    this.Write("a.pgram", Header + rules);
+    var (exit, _, error) = this.Run("generate", "a.pgram");
+    var text = File.ReadAllText(Path.Combine(this._folder.Path, "P.g.cs"));
+    var start = text.IndexOf("? a_rule() {\n", StringComparison.Ordinal);
+    var body = text[start..text.IndexOf("\n  }\n", start, StringComparison.Ordinal)];
+    Assert.That(exit, Is.Zero, error);
+    Assert.That(body.Contains("_res = Dummy;", StringComparison.Ordinal), Is.EqualTo(dummy), body);
+  }
+
   /// <summary>An optional item is no condition of its alternative, which it never fails: an alternative of optional and forced items alone is statements.</summary>
   [Test]
   public void Generate_TakesAnOptionalItemWithoutATest() {

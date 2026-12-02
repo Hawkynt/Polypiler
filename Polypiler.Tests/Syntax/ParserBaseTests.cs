@@ -170,7 +170,104 @@ public sealed class ParserBaseTests {
 
   }
 
+  /// <summary>A token that is a value, as a grammar with <c>@token_struct</c> reads.</summary>
+  internal readonly record struct ValueToken(Kind Kind, SourcePosition Start, SourcePosition End, string Text) : IToken<Kind>;
+
+  /// <summary>The tokens of <see cref="Source"/> as values.</summary>
+  internal sealed class ValueSource(string text) : ITokenSource<ValueToken> {
+
+    private readonly Source _source = new(text);
+
+    public ValueToken Next() {
+      var token = this._source.Next();
+      return new(token.Kind, token.Start, token.End, token.Text);
+    }
+
+  }
+
+  /// <summary>The expectations of the value runtime, by hand, and its memo of value results.</summary>
+  internal sealed class ValueParser(string text) : ValueParserBase<ValueToken, Kind>(new ValueSource(text)) {
+
+    public int Position { get => this.Mark; set => this.Mark = value; }
+
+    public int Farthest => this.FarthestFailure;
+
+    public TokenBuffer<ValueToken> Buffer => this.Tokens;
+
+    public ValueToken? Of(Kind kind) => this.Expect(kind);
+
+    public ValueToken? Keyword(string text) => this.ExpectKeyword(text);
+
+    public ValueToken? Soft(string text) => this.ExpectSoftKeyword(text);
+
+    public ValueToken? Operator(string text) => this.ExpectOperator(text);
+
+    public ValueToken Force(string text) => this.Forced(this.ExpectOperator(text), text);
+
+    public int ForceValue(int? result, string expected) => this.ForcedResult(result, expected);
+
+    public void Insert(int rule, int mark, object? result) => this.InsertMemo(rule, mark, result);
+
+    public bool Known(int rule, out int? result) => this.IsMemoized(rule, out result);
+
+  }
+
   private static SyntaxError ErrorOf(TestDelegate action) => Assert.Throws<SyntaxErrorException>(action)!.Error;
+
+  /// <summary>Happy path and failure: value tokens match and consume as object tokens do, and a mismatch is none, at the farthest failure, with the position kept.</summary>
+  [Test]
+  public void ValueExpectations_MatchAndConsume() {
+    var parser = new ValueParser("if match + 1");
+    Assert.That(parser.Keyword("else"), Is.Null);
+    Assert.That((parser.Position, parser.Farthest), Is.EqualTo((0, 0)));
+    Assert.That(parser.Keyword("if")!.Value.Text, Is.EqualTo("if"));
+    Assert.That(parser.Of(Kind.Number), Is.Null);
+    Assert.That(parser.Farthest, Is.EqualTo(1));
+    Assert.That(parser.Soft("match")!.Value.Kind, Is.EqualTo(Kind.Name));
+    Assert.That(parser.Operator("-"), Is.Null);
+    Assert.That(parser.Force("+").Text, Is.EqualTo("+"));
+    Assert.That(parser.Of(Kind.Number)!.Value.Start, Is.EqualTo(new SourcePosition(1, 12, 11)));
+    Assert.That(parser.Position, Is.EqualTo(4));
+  }
+
+  /// <summary>Errors: a missing forced value token and a missing forced value group raise as their object forms do; present ones pass.</summary>
+  [Test]
+  public void ForcedValues_RaiseAtOnce() {
+    var parser = new ValueParser("1 2");
+    parser.Position = 1;
+    var token = ErrorOf(() => parser.Force(":"));
+    Assert.That((token.Message, token.Position.Offset), Is.EqualTo(("expected ':'", 2)));
+    var group = ErrorOf(() => parser.ForceValue(null, "a | b"));
+    Assert.That((group.Message, group.Position.Offset), Is.EqualTo(("expected (a | b)", 2)));
+    Assert.That(parser.ForceValue(7, "a | b"), Is.EqualTo(7));
+  }
+
+  /// <summary>Equivalence: a memoized result of a value type is known with its value, a memoized failure as none, an unmemoized position not at all.</summary>
+  [Test]
+  public void AMemoizedValue_IsKnownWithItsValue() {
+    var parser = new ValueParser("1 2 3");
+    Assert.That(parser.Known(0, out var unknown), Is.False);
+    Assert.That(unknown, Is.Null);
+    parser.Position = 1;
+    parser.Insert(0, 0, 42);
+    parser.Insert(1, 0, null);
+    parser.Position = 0;
+    Assert.That((parser.Known(0, out var value), value, parser.Position), Is.EqualTo((true, (int?)42, 1)));
+    parser.Position = 0;
+    Assert.That((parser.Known(1, out var failure), failure), Is.EqualTo((true, (int?)null)));
+  }
+
+  /// <summary>Boundaries: value tokens are kept across the first chunk's growth and the chunk boundary.</summary>
+  [TestCase(16)]
+  [TestCase(17)]
+  [TestCase(1024)]
+  [TestCase(1025)]
+  public void TheTokenBuffer_KeepsEveryValueToken(int count) {
+    var parser = new ValueParser(string.Join(" ", Enumerable.Range(0, count)));
+    Assert.That(parser.Buffer[count - 1].Text, Is.EqualTo((count - 1).ToString(System.Globalization.CultureInfo.InvariantCulture)));
+    Assert.That(Enumerable.Range(0, count).All(index => parser.Buffer[index].Text == index.ToString(System.Globalization.CultureInfo.InvariantCulture)), Is.True);
+    Assert.That(parser.Buffer.Last.Text, Is.EqualTo((count - 1).ToString(System.Globalization.CultureInfo.InvariantCulture)));
+  }
 
   /// <summary>Test design 1: a memoized rule called twice at token 0 runs its body once.</summary>
   [Test]

@@ -16,7 +16,7 @@ internal sealed class GoNestingException(int offset, int limit) : Exception($"ne
 }
 
 /// <summary>A token of the Go scanner as the generated parser reads it, with the offset just after it.</summary>
-internal sealed class GoParserToken : IToken<GoTokenKind> {
+internal readonly struct GoParserToken : IToken<GoTokenKind> {
 
   private readonly GoSource _source;
 
@@ -493,7 +493,7 @@ internal sealed partial class GoParser {
   private GoNode Binary(GoNode x, List<Operation>? operations) {
     this.Unnest((operations?.Count ?? 0) + 1);
     foreach (var operation in operations ?? [])
-      x = this.Make("BinaryExpr", x.Offset).With("X", x).With("Op", operation.Op!.Kind.Spelling()).With("Y", operation.Y);
+      x = this.Make("BinaryExpr", x.Offset).With("X", x).With("Op", operation.Op!.Value.Kind.Spelling()).With("Y", operation.Y);
 
     return x;
   }
@@ -624,7 +624,7 @@ internal sealed partial class GoParser {
 
   private GoNode FieldNode(FieldParts parts, GoParserToken? tag)
     => this.Make("Field", parts.Names.Count > 0 ? parts.Names[0].Offset : parts.Type.Offset).With("Names", parts.Names).With("Type", parts.Type)
-      .With("Tag", tag is null ? null : this.Make("BasicLit", tag).With("Kind", "STRING").With("Value", tag.Literal));
+      .With("Tag", tag is null ? null : this.Make("BasicLit", tag.Value).With("Kind", "STRING").With("Value", tag.Value.Literal));
 
   private GoNode StructTypeNode(GoParserToken keyword, GoParserToken brace, List<GoNode> fields) => this.Make("StructType", keyword).With("Fields", this.FieldList(brace, fields));
 
@@ -843,11 +843,11 @@ internal sealed partial class GoParser {
   private GoNode Simple(List<GoNode> x, object tail) {
     var statement = tail switch {
       Labeled labeled => this.Make("LabeledStmt", x[0].Offset).With("Label", x[0]).With("Stmt", labeled.Statement),
-      Operation { Ys: { } ys } assignment => this.Make("AssignStmt", x[0].Offset).With("Lhs", x).With("Tok", assignment.Op!.Kind.Spelling()).With("Rhs", ys),
-      Operation { Range: true } range => this.Make("AssignStmt", x[0].Offset).With("Lhs", x).With("Tok", range.Op!.Kind.Spelling()).With("Rhs", new List<GoNode> { range.Y! })
+      Operation { Ys: { } ys } assignment => this.Make("AssignStmt", x[0].Offset).With("Lhs", x).With("Tok", assignment.Op!.Value.Kind.Spelling()).With("Rhs", ys),
+      Operation { Range: true } range => this.Make("AssignStmt", x[0].Offset).With("Lhs", x).With("Tok", range.Op!.Value.Kind.Spelling()).With("Rhs", new List<GoNode> { range.Y! })
         .With("range", true),
       Operation { Op.Kind: GoTokenKind.Arrow } send => this.Make("SendStmt", x[0].Offset).With("Chan", x[0]).With("Value", send.Y),
-      Operation incDec => this.Make("IncDecStmt", x[0].Offset).With("X", x[0]).With("Tok", incDec.Op!.Kind.Spelling()),
+      Operation incDec => this.Make("IncDecStmt", x[0].Offset).With("X", x[0]).With("Tok", incDec.Op!.Value.Kind.Spelling()),
       _ => this.Make("ExprStmt", x[0].Offset).With("X", x[0])
     };
     return this._lastSimple = statement;
@@ -889,7 +889,7 @@ internal sealed partial class GoParser {
     var statement = communication switch {
       null => null,
       Operation { Op.Kind: GoTokenKind.Arrow } send => this.Make("SendStmt", lhs![0].Offset).With("Chan", lhs[0]).With("Value", send.Y),
-      Operation assignment => this.Make("AssignStmt", lhs![0].Offset).With("Lhs", lhs).With("Tok", assignment.Op!.Kind.Spelling()).With("Rhs", assignment.Ys),
+      Operation assignment => this.Make("AssignStmt", lhs![0].Offset).With("Lhs", lhs).With("Tok", assignment.Op!.Value.Kind.Spelling()).With("Rhs", assignment.Ys),
       _ => this.Make("ExprStmt", lhs![0].Offset).With("X", lhs[0])
     };
     return this.Make("CommClause", keyword).With("Comm", statement).With("Body", body);

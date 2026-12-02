@@ -185,3 +185,16 @@ never made. Cold, the generated parser is three times the hand parser's code (78
 2500) and the JIT compiles it all. The levers left, none of which changes ordered choice: tokens as
 structs in the buffer (the runtime and every hand-written half), first-token dispatch where a rule's
 alternatives start with tokens the grammar names, and fewer, larger rule methods.
+
+**Tokens as values.** A grammar that declares `@token_struct` derives from `ValueParserBase`, whose
+expectations give a `Nullable` of the token, and its buffer keeps the tokens in its chunk arrays with
+no object each. Go's token became a 32-byte struct (it was a 48-byte object and an 8-byte reference):
+over `src/cmd/compile` the parse allocates 1382 MiB instead of 1433, the collector promotes 4152 MiB
+instead of 4843 (15 % less; the hand-written parser's 3431) and runs 27 full collections instead of 35.
+In three alternating pairs on the loaded machine the least warm CPU time was 3.53, 3.13 and
+2.50 s against 3.80, 3.82 and 3.49 s before: 7 to 28 % less, every pair in the same direction. A value
+token boxes where a rule of type `object` returns it, which Go's `semi` did on every statement; a
+rule whose value no caller reads (only whether it matched) now gives the dummy instead, which takes
+the allocation to 1359 MiB and the warm CPU time a further 7 to 10 % down (2.59 and 2.26 s against
+2.78 and 2.50 s). The other grammars keep object tokens: their
+lexers made the same objects for the hand-written parsers, so there is no gap of this kind to close.

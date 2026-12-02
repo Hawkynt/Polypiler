@@ -8,7 +8,7 @@ namespace Polypiler.Core.Syntax;
 /// reaches it, and the tokens after a refused construct are never read.
 /// </summary>
 /// <typeparam name="TToken">The token type.</typeparam>
-public sealed class TokenBuffer<TToken> where TToken : class {
+public sealed class TokenBuffer<TToken> {
 
   /// <summary>The capacity of the first token read: a parse over a short source never grows past it.</summary>
   private const int InitialLength = 16;
