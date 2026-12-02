@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 using NUnit.Framework;
-using Polypiler.Core.Syntax;
+using GrammarProfile = Polypiler.Core.Syntax.Generator.GrammarProfile;
 
 namespace Polypiler.Tests.Tooling.Grammar;
 

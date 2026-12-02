@@ -3,9 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
-using Polypiler.Core.Syntax;
 
-namespace Polypiler.Tooling.Grammar;
+namespace Polypiler.Core.Syntax.Generator;
 
 /// <summary>One file a grammar generates: where it goes and its text.</summary>
 /// <param name="Path">The output file.</param>
@@ -31,7 +30,7 @@ public static class GrammarGenerator {
   /// <param name="tokens">The token names allowed where the grammar declares none.</param>
   /// <param name="read">Reads a file.</param>
   /// <exception cref="GrammarException">The grammar cannot be read or is invalid; the message lists every problem.</exception>
-  public static GrammarLoader.Loaded Load(string path, IReadOnlySet<string>? tokens = null, Func<string, string>? read = null) {
+  public static GrammarLoader.Loaded Load(string path, ISet<string>? tokens, Func<string, string> read) {
     var loaded = GrammarLoader.Load(path, read);
     var problems = GrammarChecker.Check(loaded.Grammar, tokens);
     if (problems.Count > 0)
@@ -48,8 +47,8 @@ public static class GrammarGenerator {
   /// <param name="profile">The profile of a grammar with <c>@guards generate</c>, where not its <c>@profile_output</c> lines.</param>
   /// <param name="read">Reads a file.</param>
   /// <exception cref="GrammarException">The grammar cannot be read, is invalid, or names no output.</exception>
-  public static IReadOnlyList<GeneratedParser> Generate(string path, string? output = null, string? ns = null, string? className = null,
-    GrammarProfile? profile = null, Func<string, string>? read = null) {
+  public static IReadOnlyList<GeneratedParser> Generate(string path, Func<string, string> read, string? output = null, string? ns = null, string? className = null,
+    GrammarProfile? profile = null) {
     ArgumentNullException.ThrowIfNull(path);
     var loaded = Load(path, null, read);
     var grammar = loaded.Grammar;
@@ -69,7 +68,7 @@ public static class GrammarGenerator {
           if (at <= 0)
             throw new GrammarException($"{name}: @profile_output '{line}': '{word}' is not axis=value");
 
-          values[word[..at]] = word[(at + 1)..];
+          values[word.Substring(0, at)] = word.Substring(at + 1);
         }
 
         targets.Add((words[0], new GrammarProfile(values)));

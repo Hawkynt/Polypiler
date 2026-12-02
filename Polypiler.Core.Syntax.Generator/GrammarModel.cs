@@ -1,9 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Polypiler.Core.Syntax;
 
-namespace Polypiler.Tooling.Grammar;
+namespace Polypiler.Core.Syntax.Generator;
 
 /// <summary>
 /// An item of an alternative, as pegen's <c>pegen/grammar.py</c> models it. <see cref="ToString"/> is
@@ -439,7 +438,13 @@ public sealed class OrderedRules : IEnumerable<GrammarRule> {
 
 /// <summary>A grammar that cannot be read, checked or generated: the message names the place.</summary>
 /// <param name="message">The message.</param>
-public sealed class GrammarException(string message) : Exception(message);
+/// <param name="column">The 1-based column the reader found the problem at; 0 where the message names a line only.</param>
+public sealed class GrammarException(string message, int column = 0) : Exception(message) {
+
+  /// <summary>The 1-based column the reader found the problem at; 0 where the message names a line only.</summary>
+  public int Column { get; } = column;
+
+}
 
 /// <summary>Text helpers of the grammar format.</summary>
 public static class GrammarText {
@@ -463,7 +468,7 @@ public static class GrammarText {
   public static string Unquote(string literal) {
     ArgumentNullException.ThrowIfNull(literal);
     var quote = literal.Length >= 6 && (literal.StartsWith("'''", StringComparison.Ordinal) || literal.StartsWith("\"\"\"", StringComparison.Ordinal)) ? 3 : 1;
-    var body = literal[quote..^quote];
+    var body = literal.Substring(quote, literal.Length - 2 * quote);
     var text = new System.Text.StringBuilder(body.Length);
     for (var i = 0; i < body.Length; i++) {
       if (body[i] != '\\' || i + 1 == body.Length) {

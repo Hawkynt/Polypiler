@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace Polypiler.Tooling.Grammar.Lr;
+namespace Polypiler.Core.Syntax.Generator.Lr;
 
 /// <summary>How the table builder merges LR(1) states that have the same items.</summary>
 public enum LrType {

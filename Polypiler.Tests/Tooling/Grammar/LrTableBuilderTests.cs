@@ -1,7 +1,7 @@
 using System.Linq;
 using NUnit.Framework;
-using Polypiler.Tooling.Grammar;
-using Polypiler.Tooling.Grammar.Lr;
+using Polypiler.Core.Syntax.Generator;
+using Polypiler.Core.Syntax.Generator.Lr;
 
 namespace Polypiler.Tests.Tooling.Grammar;
 
@@ -142,6 +142,25 @@ public sealed class LrTableBuilderTests {
     var automaton = Build("%glr-parser\n%%\ns: a 'x' | b 'x' ;\na: 'y' ;\nb: 'y' ;\n");
     Assert.That(LrTableBuilder.Describe(automaton.Grammar, automaton.Conflicts.Single()), Is.EqualTo("  state 1 on 'x': reduce by a: 'y' (line 4); reduce by b: 'y' (line 5)"));
     Assert.That(automaton.Conflicts.Single().IsShiftReduce, Is.False);
+  }
+
+  /// <summary>
+  /// Boundaries of the lookahead sets, 64 terminals to a word: an empty production reduces on the
+  /// terminal after it at the first and the last bit of a word's halves and at the first bit of the next word.
+  /// </summary>
+  [TestCase(28)]
+  [TestCase(29)]
+  [TestCase(30)]
+  [TestCase(60)]
+  [TestCase(61)]
+  [TestCase(62)]
+  [TestCase(100)]
+  public void Lookaheads_ReachEveryWord(int tokens) {
+    var names = Enumerable.Range(0, tokens).Select(index => $"T{index}").ToList();
+    var automaton = Build($"%token {string.Join(" ", names)}\n%%\ns: a {names[^1]} | {names[0]} ;\na: %empty ;\n");
+    var terminal = Terminal(automaton, names[^1]);
+    var action = automaton.Actions[0][terminal].Single();
+    Assert.That((action.IsShift, automaton.Grammar.Productions[action.Target].Lhs.Name), Is.EqualTo((false, "a")), $"terminal {terminal}");
   }
 
 }

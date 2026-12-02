@@ -12,4 +12,11 @@
     <ProjectReference Include="..\Polypiler.Core.Languages.VisualBasic\Polypiler.Core.Languages.VisualBasic.csproj" />
   </ItemGroup>
 
+  <!-- The parser is generated from its grammar when the project compiles (ADR 1000). -->
+  <ItemGroup>
+    <AdditionalFiles Include="Parsing\vbscript.pgram" />
+    <AdditionalFiles Include="..\Polypiler.Core.Languages.VisualBasic\Parsing\vba.pgram" PolypilerGrammar="base" />
+    <ProjectReference Include="..\Polypiler.Core.Syntax.Generator\Polypiler.Core.Syntax.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
 </Project>

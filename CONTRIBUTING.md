@@ -408,20 +408,16 @@ format, the metrics and how to add an in-process benchmark to `Polypiler.Benchma
 
 ### Generated parsers
 
-A parser generated from a grammar (`*.pgram`, [grammars](docs/architecture/GRAMMARS.md)) is committed
-beside its grammar as `<class>.g.cs` and is never edited by hand: change the grammar, then regenerate
-and commit both together.
+A parser generated from a grammar (`*.pgram`, [grammars](docs/architecture/GRAMMARS.md)) is produced
+when its project compiles, by the source generator `Polypiler.Core.Syntax.Generator`; it is not
+committed. Change the grammar and build: a grammar error is the build error `PLYG001` at the
+grammar's line. The generated source is under `obj/<configuration>/<tfm>/generated/` for reading and
+debugging. A new grammar is listed as `AdditionalFiles` of its project, beside a reference to the
+generator as an analyzer (the build step in [grammars](docs/architecture/GRAMMARS.md#the-build-step)).
 
 ```bash
-dotnet run --project Polypiler.Tooling -c Release -- grammar generate <path/to/grammar.pgram>
-dotnet run --project Polypiler.Tooling -c Release -- grammar check     # every generated file is its grammar's output
+dotnet run --project Polypiler.Tooling -c Release -- grammar generate <path/to/grammar.pgram>   # the same text, written beside a grammar no project builds
 ```
-
-The CI job `grammar drift` runs `grammar check` and fails on a generated file that differs from its
-grammar's output, is missing or has no grammar; it compares with LF line endings, so a CRLF checkout
-passes. `polypiler-tooling` builds the frontends its parser benchmark runs: when a change of a
-frontend's hand-written half needs the regenerated file, build the tool before making the change,
-or regenerate in two steps.
 
 ## Commit conventions
 

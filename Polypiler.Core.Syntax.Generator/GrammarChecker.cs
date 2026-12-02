@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
 
-namespace Polypiler.Tooling.Grammar;
+namespace Polypiler.Core.Syntax.Generator;
 
 /// <summary>
 /// Checks a grammar before it is generated, as pegen's <c>ParserGenerator</c> does, and marks its
@@ -21,7 +21,7 @@ public static class GrammarChecker {
   /// <summary>Checks a grammar and marks its left-recursive rules; the problems in the order found, empty where it is valid.</summary>
   /// <param name="grammar">The grammar.</param>
   /// <param name="tokens">The token names the grammar may use where it declares none with <c>@tokens</c>; <see langword="null"/> accepts every name in upper case.</param>
-  public static IReadOnlyList<string> Check(ParserGrammar grammar, IReadOnlySet<string>? tokens = null) {
+  public static IReadOnlyList<string> Check(ParserGrammar grammar, ISet<string>? tokens = null) {
     ArgumentNullException.ThrowIfNull(grammar);
     var problems = new List<string>();
     var declared = GrammarTokens.Of(grammar);
@@ -272,12 +272,12 @@ public static class GrammarChecker {
         if (!index.ContainsKey(w)) {
           Dfs(w);
         } else if (!identified.Contains(w)) {
-          while (index[w] < boundaries[^1])
+          while (index[w] < boundaries[boundaries.Count - 1])
             boundaries.RemoveAt(boundaries.Count - 1);
         }
       }
 
-      if (boundaries[^1] == index[v]) {
+      if (boundaries[boundaries.Count - 1] == index[v]) {
         boundaries.RemoveAt(boundaries.Count - 1);
         var scc = new HashSet<string>(stack.Skip(index[v]), StringComparer.Ordinal);
         stack.RemoveRange(index[v], stack.Count - index[v]);
@@ -324,7 +324,7 @@ public sealed record GrammarToken(string Name, string? Kind, string? Method, str
 /// <summary>Reads the <c>@tokens</c> table: one token per line, <c>NAME Kind</c> or <c>NAME - Method Type</c> or <c>NAME Kind Method Type</c>, or <c>NAME ~ Method Type</c> for a method that consumes nothing.</summary>
 public static class GrammarTokens {
 
-  private static readonly ConditionalWeakTable<ParserGrammar, IReadOnlyDictionary<string, GrammarToken>> _cache = [];
+  private static readonly ConditionalWeakTable<ParserGrammar, IReadOnlyDictionary<string, GrammarToken>> _cache = new();
 
   /// <summary>The token table of a grammar; empty where it declares none.</summary>
   /// <param name="grammar">The grammar.</param>

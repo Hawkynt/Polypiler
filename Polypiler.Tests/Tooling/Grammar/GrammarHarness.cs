@@ -6,7 +6,8 @@ using System.Reflection;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Polypiler.Core.Syntax;
-using Polypiler.Tooling.Grammar;
+using Polypiler.Core.Syntax.Generator;
+using GrammarProfile = Polypiler.Core.Syntax.Generator.GrammarProfile;
 
 namespace Polypiler.Tests.Tooling.Grammar;
 
