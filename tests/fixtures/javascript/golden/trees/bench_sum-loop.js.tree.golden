@@ -1,0 +1,136 @@
+Program@0:171
+  End: 171
+  Location: [1..6,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@94:106
+    End: 106
+    Kind: Let
+    Location: [2,0..12)
+    Start: 94
+    Children: [
+VariableDeclarator@98:105
+      End: 105
+      Location: [2,4..11)
+      Start: 98
+      Children: [
+Identifier@98:101
+        End: 101
+        Location: [2,4..7)
+        Start: 98
+Literal@104:105
+        End: 105
+        Kind: NumericLiteral
+        Location: [2,10..11)
+        Start: 104
+      ]
+    ]
+ForStatement@107:152
+    End: 152
+    Location: [3,0..4,11)
+    Start: 107
+    Children: [
+VariableDeclaration@112:121
+      End: 121
+      Kind: Let
+      Location: [3,5..14)
+      Start: 112
+      Children: [
+VariableDeclarator@116:121
+        End: 121
+        Location: [3,9..14)
+        Start: 116
+        Children: [
+Identifier@116:117
+          End: 117
+          Location: [3,9..10)
+          Start: 116
+Literal@120:121
+          End: 121
+          Kind: NumericLiteral
+          Location: [3,13..14)
+          Start: 120
+        ]
+      ]
+BinaryExpression@123:134
+      End: 134
+      Location: [3,16..27)
+      Operator: LessThan
+      Start: 123
+      Children: [
+Identifier@123:124
+        End: 124
+        Location: [3,16..17)
+        Start: 123
+Literal@127:134
+        End: 134
+        Kind: NumericLiteral
+        Location: [3,20..27)
+        Start: 127
+        Value: 1000000
+      ]
+UpdateExpression@136:139
+      End: 139
+      Location: [3,29..32)
+      Operator: Increment
+      Prefix: True
+      Start: 136
+      Children: [
+Identifier@138:139
+        End: 139
+        Location: [3,31..32)
+        Start: 138
+      ]
+ExpressionStatement@143:152
+      End: 152
+      Location: [4,2..11)
+      Start: 143
+      Children: [
+AssignmentExpression@143:151
+        End: 151
+        Location: [4,2..10)
+        Operator: AdditionAssignment
+        Start: 143
+        Children: [
+Identifier@143:146
+          End: 146
+          Location: [4,2..5)
+          Start: 143
+Identifier@150:151
+          End: 151
+          Location: [4,9..10)
+          Start: 150
+        ]
+      ]
+    ]
+ExpressionStatement@153:170
+    End: 170
+    Location: [5,0..17)
+    Start: 153
+    Children: [
+CallExpression@153:169
+      End: 169
+      Location: [5,0..16)
+      Start: 153
+      Children: [
+MemberExpression@153:164
+        End: 164
+        Location: [5,0..11)
+        Start: 153
+        Children: [
+Identifier@153:160
+          End: 160
+          Location: [5,0..7)
+          Start: 153
+Identifier@161:164
+          End: 164
+          Location: [5,8..11)
+          Start: 161
+        ]
+Identifier@165:168
+        End: 168
+        Location: [5,12..15)
+        Start: 165
+      ]
+    ]
+  ]
