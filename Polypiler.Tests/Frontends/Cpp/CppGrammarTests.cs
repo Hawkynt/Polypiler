@@ -30,7 +30,7 @@ public sealed class CppGrammarTests {
   /// <summary>The tree of a source on text form, or the diagnostic that refuses it.</summary>
   private static string Outcome(string name, string source) {
     try {
-      return CppTreeText.Of(CppParser.Parse(name, CppLexer.Tokenize(name, source)));
+      return CppTreeText.Of(CppGrammarParser.Parse(name, CppLexer.Tokenize(name, source)));
     } catch (CppDiagnosticException exception) {
       return $"{exception.Diagnostic}\n";
     }

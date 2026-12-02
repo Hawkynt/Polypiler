@@ -171,7 +171,7 @@ public sealed class CppProbeTests {
   /// <summary>The tree of a source on text form, or the diagnostic that refuses it.</summary>
   private static string Outcome(string source) {
     try {
-      return CppTreeText.Of(CppParser.Parse("probe.cpp", CppLexer.Tokenize("probe.cpp", source)));
+      return CppTreeText.Of(CppGrammarParser.Parse("probe.cpp", CppLexer.Tokenize("probe.cpp", source)));
     } catch (CppDiagnosticException exception) {
       return $"{exception.Diagnostic}\n";
     }
