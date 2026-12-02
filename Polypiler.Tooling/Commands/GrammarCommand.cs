@@ -5,6 +5,7 @@ using System.Linq;
 using Polypiler.Core;
 using Polypiler.Core.Syntax;
 using Polypiler.Tooling.Grammar;
+using Polypiler.Tooling.Grammar.Lr;
 
 namespace Polypiler.Tooling.Commands;
 
@@ -116,7 +117,13 @@ public sealed class GrammarCommand(string currentDirectory) {
 
     IReadOnlyList<GeneratedParser> parsers;
     try {
-      parsers = GrammarGenerator.Generate(path, options.TryGetValue("--out", out var outFile) ? this.Full(outFile[0]) : null,
+      if (LrGenerator.IsLrGrammar(path) && profile is not null)
+        throw new GrammarException($"{file}: an LR grammar has no profiles");
+
+      parsers = LrGenerator.IsLrGrammar(path)
+        ? [LrGenerator.Generate(path, options.TryGetValue("--out", out var lrOut) ? this.Full(lrOut[0]) : null,
+          options.TryGetValue("--namespace", out var lrNs) ? lrNs[0] : null, options.TryGetValue("--class", out var lrName) ? lrName[0] : null)]
+        : GrammarGenerator.Generate(path, options.TryGetValue("--out", out var outFile) ? this.Full(outFile[0]) : null,
         options.TryGetValue("--namespace", out var ns) ? ns[0] : null, options.TryGetValue("--class", out var name) ? name[0] : null, profile);
     } catch (GrammarException exception) {
       foreach (var line in exception.Message.Split('\n'))
@@ -148,6 +155,9 @@ public sealed class GrammarCommand(string currentDirectory) {
       return (int)ExitCode.EnvironmentError;
     }
 
+    if (LrGenerator.IsLrGrammar(path))
+      return ReadLr(path, options, output, error);
+
     HashSet<string>? tokens = null;
     if (options.TryGetValue("--tokens", out var tokenFile)) {
       var tokensPath = this.Full(tokenFile[0]);
@@ -174,6 +184,22 @@ public sealed class GrammarCommand(string currentDirectory) {
     output.WriteLine($"left-recursive: {string.Join(" ", rules.Where(rule => rule.LeftRecursive).Select(rule => rule.Name).Order(StringComparer.Ordinal))}");
     output.WriteLine($"leaders: {string.Join(" ", rules.Where(rule => rule.Leader).Select(rule => rule.Name).Order(StringComparer.Ordinal))}");
     return Program.Success;
+  }
+
+  private static int ReadLr(string path, Dictionary<string, List<string>> options, TextWriter output, TextWriter error) {
+    if (options.ContainsKey("--tokens"))
+      return Usage(error, "an LR grammar declares its tokens: --tokens is for pegen grammars");
+
+    try {
+      var (grammar, automaton, sha256) = LrGenerator.Load(path);
+      output.Write(LrGenerator.Report(Path.GetFileName(path), grammar, automaton, sha256));
+      return Program.Success;
+    } catch (GrammarException exception) {
+      foreach (var line in exception.Message.Split('\n'))
+        error.WriteLine($"{Program.Name}: {line}");
+
+      return (int)ExitCode.InvalidSource;
+    }
   }
 
   /// <summary>The token names of CPython's <c>Grammar/Tokens</c>: the first word of each line that is no comment.</summary>
@@ -244,6 +270,26 @@ public sealed class GrammarCommand(string currentDirectory) {
         else if (File.ReadAllText(target).ReplaceLineEndings("\n") != parser.Text)
           problems.Add($"{Relative(target)}: differs from {Relative(grammar)}");
       }
+    }
+
+    foreach (var grammar in Files(root, "*" + LrGenerator.Extension)) {
+      if (!LrGenerator.IsGenerated(File.ReadAllText(grammar)))
+        continue;
+
+      GeneratedParser parser;
+      try {
+        parser = LrGenerator.Generate(grammar);
+      } catch (GrammarException exception) {
+        problems.Add($"{Relative(grammar)}: does not generate: {exception.Message.Split('\n')[0]}");
+        continue;
+      }
+
+      var target = Path.GetFullPath(parser.Path);
+      produced.Add(target);
+      if (!File.Exists(target))
+        problems.Add($"{Relative(target)}: missing, generated from {Relative(grammar)}");
+      else if (File.ReadAllText(target).ReplaceLineEndings("\n") != parser.Text)
+        problems.Add($"{Relative(target)}: differs from {Relative(grammar)}");
     }
 
     foreach (var file in Files(root, "*.g.cs"))
