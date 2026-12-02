@@ -61,8 +61,8 @@ mask bits already consumed — this is part of the equivalence proof, not an ass
 `exhaustive-8bit` over all 65 536 pairs `(x, mask)` for each loop form, plus
 `smt-bitvector` at 16 and 32 bit with the loop unrolled `w` times. At 64 bit the unrolled obligation
 is attempted with the same budget; if it times out the rule does not fire at 64 bit and says so. A
-failed, unknown or timed-out obligation (budget 5 s each) leaves the IR unchanged and reports `not
-applied: proof timeout` or the failing precondition.
+failed, unknown or out-of-work obligation (a work budget each) leaves the IR unchanged and reports `not
+applied: proof work limit` or the failing precondition.
 
 ## When it must not fire
 

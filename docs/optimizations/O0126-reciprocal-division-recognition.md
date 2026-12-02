@@ -90,9 +90,9 @@ and `e = M·d − 2^k`.
 
 The certificate's numbers are in the report. It is the proof, proof class `validated-rule`: the rule is
 validated exhaustively at 16 bits by its tests, and a solver run is not part of rewriting. A 32-bit
-division by a constant does not finish within the five-second solver budget, a 64-bit high product
-would need 128 bits, and even at 16 bits Z3 needs several seconds under load. The work order's
-`proof timeout` refusal therefore has no counterpart: no solver is consulted, and the rule works
+division by a constant does not finish within the solver's work budget, a 64-bit high product
+would need 128 bits, and even at 16 bits Z3 needs minutes. The work order's
+`proof work limit` refusal therefore has no counterpart: no solver is consulted, and the rule works
 without a host prover.
 
 ## When it must not fire

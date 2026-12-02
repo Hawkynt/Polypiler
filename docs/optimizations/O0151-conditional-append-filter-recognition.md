@@ -65,8 +65,8 @@ a trapping predicate or value function gives `order=sequential`.
 `loop-inductive` (invariant: after `i` iterations `out[0..k)` holds, in order,
 exactly the elements of `src[0..i)` that satisfy the predicate, and `k` is their number), discharged
 by SMT for one symbolic iteration on both paths; fact obligations for alias, bounds and effects;
-bounded `exhaustive` interpretation for `n` ∈ 0..3 over 8-bit elements. A failed, unknown or timed-out
-obligation (budget 5 s each) leaves the IR unchanged and reports `not applied: proof timeout` or the
+bounded `exhaustive` interpretation for `n` ∈ 0..3 over 8-bit elements. A failed, unknown or out-of-work
+obligation (a work budget each) leaves the IR unchanged and reports `not applied: proof work limit` or the
 failing precondition.
 
 ## When it must not fire

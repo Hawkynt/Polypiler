@@ -88,8 +88,8 @@ negation or the input; unsigned `AbsWrap` is identity. This definition does not
 reuse the recognizer's mask matcher. Unsupported pure integer boundaries are
 independent inputs, so a proof must hold for every value they can produce.
 
-Each obligation has a five-second solver budget. Missing, unsupported, refuted,
-unknown, unavailable or timed-out proofs leave the candidate unchanged.
+Each obligation has a solver work budget, the same on every machine; running out of time first stops the translation with PLY0400. Missing, unsupported, refuted,
+unknown, unavailable or out-of-work proofs leave the candidate unchanged.
 Only proved obligations enter the host's bounded cache; a zero budget refuses
 before consulting it. Successful proof notes are published only after the
 optimizer commits the replacement.
@@ -109,7 +109,7 @@ optimizer commits the replacement.
 These are refusal notes, not source errors. Examples include
 `O0121 not applied: logical right shift`,
 `O0121 not applied: checked arithmetic` and
-`O0121 not applied: proof timeout`.
+`O0121 not applied: proof work limit`.
 
 ## Verification and interaction
 
