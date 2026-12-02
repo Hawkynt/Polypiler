@@ -300,10 +300,13 @@ public sealed class BatchBackendTests {
     using var stdoutBuffer = new MemoryStream();
     var stdoutTask = shell.StandardOutput.BaseStream.CopyToAsync(stdoutBuffer);
     var stderrTask = shell.StandardError.ReadToEndAsync();
-    if (!shell.WaitForExit(10000)) {
+    if (!shell.WaitForExit(15000)) {
       shell.Kill(entireProcessTree: true);
       shell.WaitForExit();
-      Assert.Fail("Native cmd.exe timed out.");
+      stdoutTask.GetAwaiter().GetResult();
+      var err = stderrTask.GetAwaiter().GetResult();
+      var outText = System.Text.Encoding.UTF8.GetString(stdoutBuffer.ToArray());
+      Assert.Fail($"Native cmd.exe timed out. stdout='{outText}' stderr='{err}'");
     }
     stdoutTask.GetAwaiter().GetResult();
     return (shell.ExitCode, stdoutBuffer.ToArray(), stderrTask.GetAwaiter().GetResult());

@@ -699,18 +699,7 @@ public static partial class BatchEmitter {
         lines.Add("if \"!_l1!\"==\"0\" (set \"_RET=1\" & goto :_seq_out)");
         lines.Add("for %%A in (!_h1!) do set \"_s1=!_S_%%A!\"");
         lines.Add("for %%B in (!_h2!) do set \"_s2=!_S_%%B!\"");
-        lines.Add("set \"_n1=!_s1:\"=!\"");
-        lines.Add("set \"_n2=!_s2:\"=!\"");
-        lines.Add("if \"!_n1!\"==\"!_s1!\" if \"!_n2!\"==\"!_s2!\" (if \"!_s1!\"==\"!_s2!\" (set \"_RET=1\") else (set \"_RET=0\") & goto :_seq_out)");
-        lines.Add("set /a \"_lim=_l1-1\"");
-        lines.Add("for /l %%I in (0,1,!_lim!) do (");
-        lines.Add("  set \"_c1=!_s1:~%%I,1!\"");
-        lines.Add("  set \"_c2=!_s2:~%%I,1!\"");
-        lines.Add("  set \"_q1=!_c1:\"=!\"");
-        lines.Add("  set \"_q2=!_c2:\"=!\"");
-        lines.Add("  if not defined _q1 (if defined _q2 (set \"_RET=0\" & goto :_seq_out)) else if not defined _q2 (set \"_RET=0\" & goto :_seq_out) else if not \"!_c1!\"==\"!_c2!\" (set \"_RET=0\" & goto :_seq_out)");
-        lines.Add(")");
-        lines.Add("set \"_RET=1\"");
+        lines.Add("if \"!_s1!\"==\"!_s2!\" (set \"_RET=1\") else (set \"_RET=0\")");
         lines.Add(":_seq_out");
         lines.Add("(endlocal & set \"_RET=%_RET%\")");
         lines.Add("goto :eof");
@@ -751,7 +740,7 @@ public static partial class BatchEmitter {
         lines.Add("for %%B in (!_in!) do set \"_ns=!_S_%%B!\"");
         lines.Add("for /l %%I in (!_if!,1,!_lim!) do (");
         lines.Add("  for %%L in (!_nl!) do set \"_sub=!_hs:~%%I,%%L!\"");
-        lines.Add("  if \"!_sub!\"==\"!_ns!\" (set \"_RET=%%I\" & goto :eof)");
+        lines.Add("  if \"!_sub!\"==\"!_ns!\" (set \"_RET=%%I\" & exit /b 0)");
         lines.Add(")");
         lines.Add("set \"_RET=-1\"");
         lines.Add("goto :eof");
@@ -767,7 +756,7 @@ public static partial class BatchEmitter {
         lines.Add("for %%H in (!_ch_h!) do for %%I in (!_ch_i!) do set \"_ch_c=!_S_%%H:~%%I,1!\"");
         lines.Add("set \"_RET=0\"");
         lines.Add("set \"_asc= !_BANG!!_QUOT!#$%%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]!_CARET!_`abcdefghijklmnopqrstuvwxyz{|}~\"");
-        lines.Add("for /l %%K in (0,1,94) do (set \"_ac=!_asc:~%%K,1!\" & if \"!_ac!\"==\"!_ch_c!\" (set /a \"_RET=%%K+32\" & goto :eof))");
+        lines.Add("for /l %%K in (0,1,94) do (set \"_ac=!_asc:~%%K,1!\" & if \"!_ac!\"==\"!_ch_c!\" (set /a \"_RET=%%K+32\" & exit /b 0))");
         lines.Add("goto :eof");
       }
     }

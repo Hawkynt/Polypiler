@@ -77645,18 +77645,7 @@ if not "!_l1!"=="!_RET!" (set "_RET=0" & goto :_seq_out)
 if "!_l1!"=="0" (set "_RET=1" & goto :_seq_out)
 for %%A in (!_h1!) do set "_s1=!_S_%%A!"
 for %%B in (!_h2!) do set "_s2=!_S_%%B!"
-set "_n1=!_s1:"=!"
-set "_n2=!_s2:"=!"
-if "!_n1!"=="!_s1!" if "!_n2!"=="!_s2!" (if "!_s1!"=="!_s2!" (set "_RET=1") else (set "_RET=0") & goto :_seq_out)
-set /a "_lim=_l1-1"
-for /l %%I in (0,1,!_lim!) do (
-  set "_c1=!_s1:~%%I,1!"
-  set "_c2=!_s2:~%%I,1!"
-  set "_q1=!_c1:"=!"
-  set "_q2=!_c2:"=!"
-  if not defined _q1 (if defined _q2 (set "_RET=0" & goto :_seq_out)) else if not defined _q2 (set "_RET=0" & goto :_seq_out) else if not "!_c1!"=="!_c2!" (set "_RET=0" & goto :_seq_out)
-)
-set "_RET=1"
+if "!_s1!"=="!_s2!" (set "_RET=1") else (set "_RET=0")
 :_seq_out
 (endlocal & set "_RET=%_RET%")
 goto :eof
