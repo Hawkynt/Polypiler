@@ -7,6 +7,28 @@ every change is expected to follow. Coding agents must also read [`AGENTS.md`](A
 the Definition of Ready (user stories, Gherkin acceptance criteria, test design, measured thresholds)
 and the Definition of Done. The skeletons are in [`.github/ISSUE_TEMPLATE/`](.github/ISSUE_TEMPLATE/).
 
+## Claiming an issue
+
+Before you start on an issue, claim it, so that nobody else picks up the same work. Only issues
+labelled `state:ready` can be claimed; drafts, blocked issues and epics cannot (see the lifecycle in
+[`ISSUES.md`](ISSUES.md#lifecycle)).
+
+Claiming means replacing the `state:ready` label with `in-flight`. GitHub only lets people with write
+access change labels, so if you don't have it, use a comment instead:
+
+| Comment | Effect |
+| --- | --- |
+| `/claim` | Replaces `state:ready` with `in-flight` and assigns the issue to you. |
+| `/unclaim` | Hands the issue back: `in-flight` becomes `state:ready` again and you are unassigned. |
+
+The command has to be the whole first line of the comment. The `claim` workflow confirms it with a 👍
+reaction; if the issue can't be claimed, it replies with the reason and changes nothing.
+
+**You have to be enabled first.** The commands only work for logins listed in the repository
+variable `CLAIMERS`; comments from anyone else are ignored, without a reply. To be added, leave a
+comment on the issue you would like to work on, mentioning @Hawkynt, and say that you want to be able
+to claim issues. Once you're on the list, `/claim` works on every `state:ready` issue.
+
 ## Prerequisites
 
 - A recent [.NET SDK](https://dotnet.microsoft.com/download) matching the `TargetFramework` in

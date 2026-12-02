@@ -39,7 +39,8 @@ not have. If your login is in the repository variable `CLAIMERS`, comment `/clai
 `state:ready` issue: the `claim` workflow replaces `state:ready` with `in-flight` and assigns you.
 `/unclaim` hands an `in-flight` issue back to `state:ready` and removes your assignment. The command
 must be the whole first line of the comment. A refused command gets a reply naming the reason;
-comments from anyone else are ignored. Ask the maintainer to be added to `CLAIMERS`.
+comments from anyone else are ignored. How to be added to `CLAIMERS` is in
+[`CONTRIBUTING.md`](CONTRIBUTING.md#claiming-an-issue).
 
 ## Applicability and readiness review
 
