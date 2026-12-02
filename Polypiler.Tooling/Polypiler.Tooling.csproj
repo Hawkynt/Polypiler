@@ -12,6 +12,7 @@
     <ProjectReference Include="..\Polypiler.Core.Backends.Rust\Polypiler.Core.Backends.Rust.csproj" />
     <ProjectReference Include="..\Polypiler.Core.BinaryFormats\Polypiler.Core.BinaryFormats.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.Batch\Polypiler.Core.Frontends.Batch.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Frontends.Cpp\Polypiler.Core.Frontends.Cpp.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.CSharp\Polypiler.Core.Frontends.CSharp.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.Go\Polypiler.Core.Frontends.Go.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.Kotlin\Polypiler.Core.Frontends.Kotlin.csproj" />
