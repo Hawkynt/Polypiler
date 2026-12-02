@@ -712,14 +712,15 @@ public static partial class VBScriptEmitter {
         case >= IrIntrinsicOp.EnumToString and <= IrIntrinsicOp.EnumValues:
           return this.EmitEnumIntrinsic(intrinsic, args, pre, indent);
 
+        // CStr follows the session locale for a float and a bool; an integer it writes without separators.
         case IrIntrinsicOp.FormatDotNet or IrIntrinsicOp.FormatEcma:
-          return $"CStr({args[0]})";
+          return intrinsic.Arguments[0].Type.IsFloat ? $"{this.Use(VBScriptHelpers.FmtNum)}({args[0]})" : $"CStr({args[0]})";
 
         case IrIntrinsicOp.FormatBoolDotNet:
-          return $"CStr({args[0]})";
+          return $"{this.Use(VBScriptHelpers.FmtBool)}({args[0]})";
 
         case IrIntrinsicOp.FormatBoolEcma:
-          return $"LCase(CStr({args[0]}))";
+          return $"LCase({this.Use(VBScriptHelpers.FmtBool)}({args[0]}))";
 
         default:
           return this.ReportIntrinsic(intrinsic.Op.ToString());

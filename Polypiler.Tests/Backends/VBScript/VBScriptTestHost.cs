@@ -162,13 +162,20 @@ internal static class VBScriptTestHost {
     if (host is null)
       Assert.Ignore("No VBScript host (cscript or wine) is available on this runner.");
 
+    // CStr follows the session locale (15,75 and Wahr under German): a bool is spelled out, and the
+    // decimal separator of a Single, Double or Currency, read from CStr(0.5), becomes the invariant '.'.
     const string fmtHelper = """
       Function test_fmt(ByVal v)
-        If VarType(v) = 11 Then
-          If v Then test_fmt = "True" Else test_fmt = "False"
-        Else
-          test_fmt = CStr(v)
-        End If
+        Dim half
+        Select Case VarType(v)
+          Case 11
+            If v Then test_fmt = "True" Else test_fmt = "False"
+          Case 4, 5, 6
+            half = CStr(0.5)
+            test_fmt = Replace(CStr(v), Mid(half, 2, Len(half) - 2), ".")
+          Case Else
+            test_fmt = CStr(v)
+        End Select
       End Function
       """;
     var script = vbsModule + "\n" + fmtHelper + "\n" + driverCode + "\n";
