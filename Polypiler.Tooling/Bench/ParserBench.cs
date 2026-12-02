@@ -9,6 +9,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using Polypiler.Core;
+using Polypiler.Core.Frontends.Batch;
 using Polypiler.Core.Frontends.Go.Syntax;
 using Polypiler.Core.Frontends.Kotlin.Syntax;
 using Polypiler.Core.Frontends.Perl.Syntax;
@@ -39,6 +40,7 @@ public static class ParserBenchLanguages {
 
   /// <summary>Every language with at least one parser, by name.</summary>
   public static IReadOnlyDictionary<string, ParserBenchLanguage> All { get; } = new Dictionary<string, ParserBenchLanguage>(StringComparer.Ordinal) {
+    ["batch"] = new("batch", ".bat", [new("generated", Batch)]),
     ["go"] = new("go", ".go", [new("generated", Go)]),
     ["kotlin"] = new("kotlin", ".kt", [new("generated", Kotlin)]),
     ["perl"] = new("perl", ".pl", [new("hand", PerlHand), new("generated", PerlGenerated)]),
@@ -85,6 +87,11 @@ public static class ParserBenchLanguages {
       return false;
     }
   }
+
+  // The Batch frontend reads a whole script: parsing its commands is its first phase, so the import
+  // of the cmd dialect is what the cost bound measures (#1644).
+  private static bool Batch(byte[] source)
+    => BatchFrontend.Import("bench.bat", System.Text.Encoding.UTF8.GetString(source), BatchDialect.Cmd).Module is not null;
 
   private static bool PerlHand(byte[] source) {
     try {
