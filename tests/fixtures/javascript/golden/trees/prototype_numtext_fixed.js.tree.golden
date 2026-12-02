@@ -1,0 +1,183 @@
+Program@0:415
+  End: 415
+  Location: [1..26,0)
+  SourceType: Module
+  Strict: True
+  Children: [
+ExportNamedDeclaration@159:208
+    End: 208
+    Location: [7,0..9,1)
+    Start: 159
+    Children: [
+FunctionDeclaration@166:208
+      End: 208
+      Location: [7,7..9,1)
+      Start: 166
+      Children: [
+Identifier@175:178
+        End: 178
+        Location: [7,16..19)
+        Start: 175
+Identifier@179:180
+        End: 180
+        Location: [7,20..21)
+        Start: 179
+BlockStatement@182:208
+        End: 208
+        Location: [7,23..9,1)
+        Start: 182
+        Strict: True
+        Children: [
+ReturnStatement@186:206
+          End: 206
+          Location: [8,2..22)
+          Start: 186
+          Children: [
+CallExpression@193:205
+            End: 205
+            Location: [8,9..21)
+            Start: 193
+            Children: [
+MemberExpression@193:202
+              End: 202
+              Location: [8,9..18)
+              Start: 193
+              Children: [
+Identifier@193:194
+                End: 194
+                Location: [8,9..10)
+                Start: 193
+Identifier@195:202
+                End: 202
+                Location: [8,11..18)
+                Start: 195
+              ]
+Literal@203:204
+              End: 204
+              Kind: NumericLiteral
+              Location: [8,19..20)
+              Start: 203
+              Value: 2
+            ]
+          ]
+        ]
+      ]
+    ]
+ExportNamedDeclaration@260:310
+    End: 310
+    Location: [15,0..17,1)
+    Start: 260
+    Children: [
+FunctionDeclaration@267:310
+      End: 310
+      Location: [15,7..17,1)
+      Start: 267
+      Children: [
+Identifier@276:280
+        End: 280
+        Location: [15,16..20)
+        Start: 276
+Identifier@281:282
+        End: 282
+        Location: [15,21..22)
+        Start: 281
+BlockStatement@284:310
+        End: 310
+        Location: [15,24..17,1)
+        Start: 284
+        Strict: True
+        Children: [
+ReturnStatement@288:308
+          End: 308
+          Location: [16,2..22)
+          Start: 288
+          Children: [
+CallExpression@295:307
+            End: 307
+            Location: [16,9..21)
+            Start: 295
+            Children: [
+MemberExpression@295:304
+              End: 304
+              Location: [16,9..18)
+              Start: 295
+              Children: [
+Identifier@295:296
+                End: 296
+                Location: [16,9..10)
+                Start: 295
+Identifier@297:304
+                End: 304
+                Location: [16,11..18)
+                Start: 297
+              ]
+Literal@305:306
+              End: 306
+              Kind: NumericLiteral
+              Location: [16,19..20)
+              Start: 305
+            ]
+          ]
+        ]
+      ]
+    ]
+ExportNamedDeclaration@362:414
+    End: 414
+    Location: [23,0..25,1)
+    Start: 362
+    Children: [
+FunctionDeclaration@369:414
+      End: 414
+      Location: [23,7..25,1)
+      Start: 369
+      Children: [
+Identifier@378:382
+        End: 382
+        Location: [23,16..20)
+        Start: 378
+Identifier@383:384
+        End: 384
+        Location: [23,21..22)
+        Start: 383
+BlockStatement@386:414
+        End: 414
+        Location: [23,24..25,1)
+        Start: 386
+        Strict: True
+        Children: [
+ReturnStatement@390:412
+          End: 412
+          Location: [24,2..24)
+          Start: 390
+          Children: [
+CallExpression@397:411
+            End: 411
+            Location: [24,9..23)
+            Start: 397
+            Children: [
+MemberExpression@397:406
+              End: 406
+              Location: [24,9..18)
+              Start: 397
+              Children: [
+Identifier@397:398
+                End: 398
+                Location: [24,9..10)
+                Start: 397
+Identifier@399:406
+                End: 406
+                Location: [24,11..18)
+                Start: 399
+              ]
+Literal@407:410
+              End: 410
+              Kind: NumericLiteral
+              Location: [24,19..22)
+              Start: 407
+              Value: 100
+            ]
+          ]
+        ]
+      ]
+    ]
+  ]
