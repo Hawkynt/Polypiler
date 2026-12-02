@@ -479,6 +479,7 @@ Workflows live in `.github/workflows/`:
 | `_build.yml` | called by release/nightly | Shared build/pack step so both paths produce identical artifacts. |
 | `nightly.yml` | automatically after green CI on `main` | Dated `nightly-YYYYMMDD` prerelease, GFS-pruned. |
 | `release.yml` | manual dispatch | Cuts a dated `vYYYYMMDD` release; publishes NuGet packages when configured. |
+| `claim.yml` | issue comment `/claim` or `/unclaim` | Lets contributors listed in the `CLAIMERS` variable claim and release issues without write access (see [`ISSUES.md`](ISSUES.md)). |
 
 ### Fast on push, comprehensive on the pull request
 
