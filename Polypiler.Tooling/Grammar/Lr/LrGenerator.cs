@@ -36,7 +36,7 @@ public static partial class LrGenerator {
   /// <exception cref="GrammarException">The grammar cannot be read or its tables cannot be built; the message names the file.</exception>
   public static (LrGrammar Grammar, LrAutomaton Automaton, string Sha256) Load(string path, Func<string, string>? read = null) {
     ArgumentNullException.ThrowIfNull(path);
-    var text = (read ?? File.ReadAllText)(path);
+    var text = (read ?? File.ReadAllText)(path).ReplaceLineEndings("\n");
     try {
       var grammar = LrGrammarReader.Read(text);
       return (grammar, LrTableBuilder.Build(grammar), Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(text))));

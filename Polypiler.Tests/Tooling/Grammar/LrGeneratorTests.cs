@@ -71,6 +71,15 @@ public sealed class LrGeneratorTests {
     Assert.That((bare.Text.Contains("namespace", StringComparison.Ordinal), bare.Path), Is.EqualTo((false, Path.Combine(this._folder.Path, "B.g.cs"))));
   }
 
+  /// <summary>A grammar checked out with CRLF line ends generates the same text, hash included, as with LF.</summary>
+  [Test]
+  public void Generate_IsTheSameForCrlfLineEnds() {
+    const string Grammar = "%define api.parser.class {P}\n/* a comment\n   on two lines */\n%%\ns: 'x' { $$ = 1; }\n ;\n";
+    var lf = LrGenerator.Generate(this.Write("lf.y", Grammar));
+    var crlf = LrGenerator.Generate(this.Write("crlf.y", Grammar.ReplaceLineEndings("\r\n")));
+    Assert.That(crlf.Text.Replace("crlf.y", "lf.y", StringComparison.Ordinal), Is.EqualTo(lf.Text));
+  }
+
   /// <summary>Error path: a grammar that names no class, one with an error, one whose action cannot be translated, a profile.</summary>
   [TestCase("%%\ns: 'x' ;\n", new string[0], "polypiler-tooling: a.y: the grammar names no class: %define api.parser.class or --class\n")]
   [TestCase("%%\ns: 'x' 'y ;\n", new string[0], "polypiler-tooling: a.y: line 2: unterminated literal '…'\n")]
