@@ -854,7 +854,7 @@ set "_CLI_A0=!_RET!"
 set "_raw=%~2"
 set /a "_CLI_A1=!_raw!"
 call :fn_Mix "!_CLI_A0!" "!_CLI_A1!"
-if "!_EX_ACTIVE!"=="1" (>&2 echo PLY_BATCH_TRAP=!_EX_TRAP! & exit /b 97)
+if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 call :__ply_fmt_u32 "!_RET!"
 echo(!_RET!
 exit /b 0
@@ -865,7 +865,7 @@ set /a "_CLI_A0=!_raw!"
 set "_raw=%~2"
 set /a "_CLI_A1=!_raw!"
 call :fn_SafeAdd "!_CLI_A0!" "!_CLI_A1!"
-if "!_EX_ACTIVE!"=="1" (>&2 echo PLY_BATCH_TRAP=!_EX_TRAP! & exit /b 97)
+if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
 :__ply_init
@@ -930,7 +930,7 @@ for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v0!"
 for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v1!"
 for %%S in (!_SP!) do set /a "_res=_F%%S_t0+_F%%S_t1, _ov=(((_F%%S_t0^_res)&(_F%%S_t1^_res))>>31)&1, _F%%S_t0=_res"
 if !_ov! EQU 0 goto :_ov_ok1
-call :__ply_trap 4 IntegerOverflow
+call :__ply_trap 4 "PLY_BATCH_TRAP=IntegerOverflow"
 goto :_ret_fn_SafeAdd
 :_ov_ok1
 for %%S in (!_SP!) do set "_RET=!_F%%S_t0!"
@@ -941,8 +941,9 @@ goto :eof
 :__ply_trap
 set /a "_HID+=1"
 set "_O_!_HID!___t=%~1"
+set "_tm=%~2"
 set /a "_HID+=1"
-set "_S_s!_HID!=%~2"
+set "_S_s!_HID!=!_tm:~15!"
 set /a "_tid=_HID-1"
 for %%T in (!_tid!) do (
   set "_O_%%T_f_Message=s!_HID!"
@@ -5992,7 +5993,7 @@ set /a "_CLI_A0=!_raw!"
 set "_raw=%~2"
 set /a "_CLI_A1=!_raw!"
 call :fn_Gcd "!_CLI_A0!" "!_CLI_A1!"
-if "!_EX_ACTIVE!"=="1" (>&2 echo PLY_BATCH_TRAP=!_EX_TRAP! & exit /b 97)
+if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
 :__ply_cli_Fib
@@ -6000,7 +6001,7 @@ shift
 set "_raw=%~1"
 set /a "_CLI_A0=!_raw!"
 call :fn_Fib "!_CLI_A0!"
-if "!_EX_ACTIVE!"=="1" (>&2 echo PLY_BATCH_TRAP=!_EX_TRAP! & exit /b 97)
+if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
 :__ply_init
@@ -6057,12 +6058,12 @@ for %%S in (!_SP!) do set "_F%%S_t2=!_F%%S_v1!"
 for %%S in (!_SP!) do set "_da=!_F%%S_t1!"
 for %%S in (!_SP!) do set "_db=!_F%%S_t2!"
 if not "!_db!"=="0" goto :_dv_nz2
-call :__ply_trap 3 DivideByZero
+call :__ply_trap 3 "PLY_BATCH_TRAP=DivideByZero"
 goto :_ret_fn_Gcd
 :_dv_nz2
 if not "!_da!"=="-2147483648" goto :_dv_ok3
 if not "!_db!"=="-1" goto :_dv_ok3
-call :__ply_trap 4 IntegerOverflow
+call :__ply_trap 4 "PLY_BATCH_TRAP=IntegerOverflow"
 goto :_ret_fn_Gcd
 :_dv_ok3
 for %%S in (!_SP!) do set /a "_F%%S_t1=_da%%_db"
@@ -6121,8 +6122,9 @@ goto :eof
 :__ply_trap
 set /a "_HID+=1"
 set "_O_!_HID!___t=%~1"
+set "_tm=%~2"
 set /a "_HID+=1"
-set "_S_s!_HID!=%~2"
+set "_S_s!_HID!=!_tm:~15!"
 set /a "_tid=_HID-1"
 for %%T in (!_tid!) do (
   set "_O_%%T_f_Message=s!_HID!"
@@ -14130,7 +14132,7 @@ set /a "_CLI_A1=!_raw!"
 set "_raw=%~3"
 set /a "_CLI_A2=!_raw!"
 call :fn_Run "!_CLI_A0!" "!_CLI_A1!" "!_CLI_A2!"
-if "!_EX_ACTIVE!"=="1" (>&2 echo PLY_BATCH_TRAP=!_EX_TRAP! & exit /b 97)
+if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
 :__ply_init
@@ -14190,7 +14192,7 @@ for %%S in (!_SP!) do set "_F%%S_v4=!_F%%S_t0!"
 for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v3!"
 for %%S in (!_SP!) do set "_mc_r=!_F%%S_t0!"
 if not "!_mc_r!"=="__PLY_NULL__" goto :_nn_ok0
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Run
 :_nn_ok0
 for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v1!"
@@ -14202,7 +14204,7 @@ for %%S in (!_SP!) do set "_F%%S_t0=!_RET!"
 for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v4!"
 for %%S in (!_SP!) do set "_mc_r=!_F%%S_t1!"
 if not "!_mc_r!"=="__PLY_NULL__" goto :_nn_ok1
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Run
 :_nn_ok1
 for %%S in (!_SP!) do set "_F%%S_t2=!_F%%S_v1!"
@@ -14227,7 +14229,7 @@ for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v0!"
 for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v0!"
 for %%S in (!_SP!) do set "_fl_o=!_F%%S_t1!"
 if not "!_fl_o!"=="__PLY_NULL__" goto :_nn_ok2
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Accumulator_Add
 :_nn_ok2
 for %%S in (!_SP!) do for %%O in (!_fl_o!) do set "_F%%S_t1=!_O_%%O_f14_0!"
@@ -14236,14 +14238,14 @@ for %%S in (!_SP!) do set /a "_F%%S_t1=_F%%S_t1+_F%%S_t2"
 for %%S in (!_SP!) do set "_fs_obj=!_F%%S_t0!"
 for %%S in (!_SP!) do set "_fs_val=!_F%%S_t1!"
 if not "!_fs_obj!"=="__PLY_NULL__" goto :_nn_ok3
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Accumulator_Add
 :_nn_ok3
 for %%O in (!_fs_obj!) do set "_O_%%O_f14_0=!_fs_val!"
 for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v0!"
 for %%S in (!_SP!) do set "_fl_o=!_F%%S_t0!"
 if not "!_fl_o!"=="__PLY_NULL__" goto :_nn_ok4
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Accumulator_Add
 :_nn_ok4
 for %%S in (!_SP!) do for %%O in (!_fl_o!) do set "_F%%S_t0=!_O_%%O_f14_0!"
@@ -14261,7 +14263,7 @@ for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v0!"
 for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v0!"
 for %%S in (!_SP!) do set "_fl_o=!_F%%S_t1!"
 if not "!_fl_o!"=="__PLY_NULL__" goto :_nn_ok5
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Accumulator_Add2
 :_nn_ok5
 for %%S in (!_SP!) do for %%O in (!_fl_o!) do set "_F%%S_t1=!_O_%%O_f14_0!"
@@ -14272,14 +14274,14 @@ for %%S in (!_SP!) do set /a "_F%%S_t1=_F%%S_t1+_F%%S_t2"
 for %%S in (!_SP!) do set "_fs_obj=!_F%%S_t0!"
 for %%S in (!_SP!) do set "_fs_val=!_F%%S_t1!"
 if not "!_fs_obj!"=="__PLY_NULL__" goto :_nn_ok6
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Accumulator_Add2
 :_nn_ok6
 for %%O in (!_fs_obj!) do set "_O_%%O_f14_0=!_fs_val!"
 for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v0!"
 for %%S in (!_SP!) do set "_fl_o=!_F%%S_t0!"
 if not "!_fl_o!"=="__PLY_NULL__" goto :_nn_ok7
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Accumulator_Add2
 :_nn_ok7
 for %%S in (!_SP!) do for %%O in (!_fl_o!) do set "_F%%S_t0=!_O_%%O_f14_0!"
@@ -14296,7 +14298,7 @@ for %%S in (!_SP!) do set "_F%%S_t1=0"
 for %%S in (!_SP!) do set "_fs_obj=!_F%%S_t0!"
 for %%S in (!_SP!) do set "_fs_val=!_F%%S_t1!"
 if not "!_fs_obj!"=="__PLY_NULL__" goto :_nn_ok8
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Accumulator_ctor
 :_nn_ok8
 for %%O in (!_fs_obj!) do set "_O_%%O_f14_0=!_fs_val!"
@@ -14312,7 +14314,7 @@ for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v1!"
 for %%S in (!_SP!) do set "_fs_obj=!_F%%S_t0!"
 for %%S in (!_SP!) do set "_fs_val=!_F%%S_t1!"
 if not "!_fs_obj!"=="__PLY_NULL__" goto :_nn_ok9
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Accumulator_ctor2
 :_nn_ok9
 for %%O in (!_fs_obj!) do set "_O_%%O_f14_0=!_fs_val!"
@@ -14322,8 +14324,9 @@ goto :eof
 :__ply_trap
 set /a "_HID+=1"
 set "_O_!_HID!___t=%~1"
+set "_tm=%~2"
 set /a "_HID+=1"
-set "_S_s!_HID!=%~2"
+set "_S_s!_HID!=!_tm:~15!"
 set /a "_tid=_HID-1"
 for %%T in (!_tid!) do (
   set "_O_%%T_f_Message=s!_HID!"
@@ -20425,7 +20428,7 @@ set "_fraw=!_fe_1!"
 set /a "_fval=!_fraw!"
 for %%H in (!_CLI_A1!) do set "_O_%%H_sf1=!_fval!"
 call :fn_Dot "!_CLI_A0!" "!_CLI_A1!"
-if "!_EX_ACTIVE!"=="1" (>&2 echo PLY_BATCH_TRAP=!_EX_TRAP! & exit /b 97)
+if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
 :__ply_cli_AreEqual
@@ -20435,7 +20438,7 @@ set /a "_CLI_A0=!_raw!"
 set "_raw=%~2"
 set /a "_CLI_A1=!_raw!"
 call :fn_AreEqual "!_CLI_A0!" "!_CLI_A1!"
-if "!_EX_ACTIVE!"=="1" (>&2 echo PLY_BATCH_TRAP=!_EX_TRAP! & exit /b 97)
+if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 if "!_RET!"=="1" (echo True) else (echo False)
 exit /b 0
 :__ply_cli_CopyValue
@@ -20443,7 +20446,7 @@ shift
 set "_raw=%~1"
 set /a "_CLI_A0=!_raw!"
 call :fn_CopyValue "!_CLI_A0!"
-if "!_EX_ACTIVE!"=="1" (>&2 echo PLY_BATCH_TRAP=!_EX_TRAP! & exit /b 97)
+if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
 :fn_Dot
@@ -28587,7 +28590,7 @@ set /a "_CLI_A0=!_raw!"
 set "_raw=%~2"
 set /a "_CLI_A1=!_raw!"
 call :fn_Measure "!_CLI_A0!" "!_CLI_A1!"
-if "!_EX_ACTIVE!"=="1" (>&2 echo PLY_BATCH_TRAP=!_EX_TRAP! & exit /b 97)
+if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
 :__ply_init
@@ -28640,7 +28643,7 @@ for %%S in (!_SP!) do set "_F%%S_v2=!_F%%S_t0!"
 for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v2!"
 for %%S in (!_SP!) do set "_mc_r=!_F%%S_t0!"
 if not "!_mc_r!"=="__PLY_NULL__" goto :_nn_ok0
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Measure
 :_nn_ok0
 for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v1!"
@@ -28651,14 +28654,14 @@ if "!_EX_ACTIVE!"=="1" goto :_ret_fn_Measure
 for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v2!"
 for %%S in (!_SP!) do set "_fl_o=!_F%%S_t1!"
 if not "!_fl_o!"=="__PLY_NULL__" goto :_nn_ok1
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Measure
 :_nn_ok1
 for %%S in (!_SP!) do for %%O in (!_fl_o!) do set "_F%%S_t1=!_O_%%O_f14_0!"
 for %%S in (!_SP!) do set "_F%%S_t2=!_F%%S_v2!"
 for %%S in (!_SP!) do set "_mc_r=!_F%%S_t2!"
 if not "!_mc_r!"=="__PLY_NULL__" goto :_nn_ok2
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Measure
 :_nn_ok2
 for %%S in (!_SP!) do set "_ca0=!_F%%S_t2!"
@@ -28679,14 +28682,14 @@ for %%S in (!_SP!) do set "_F%%S_v3=!_F%%S_t0!"
 for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v2!"
 for %%S in (!_SP!) do set "_fl_o=!_F%%S_t1!"
 if not "!_fl_o!"=="__PLY_NULL__" goto :_nn_ok3
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Measure
 :_nn_ok3
 for %%S in (!_SP!) do for %%O in (!_fl_o!) do set "_F%%S_t1=!_O_%%O_f14_0!"
 for %%S in (!_SP!) do set "_F%%S_t2=!_F%%S_v2!"
 for %%S in (!_SP!) do set "_mc_r=!_F%%S_t2!"
 if not "!_mc_r!"=="__PLY_NULL__" goto :_nn_ok4
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Measure
 :_nn_ok4
 for %%S in (!_SP!) do set "_ca0=!_F%%S_t2!"
@@ -28717,7 +28720,7 @@ goto :_cnd_f6
 for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v2!"
 for %%S in (!_SP!) do set "_mc_r=!_F%%S_t0!"
 if not "!_mc_r!"=="__PLY_NULL__" goto :_nn_ok8
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Measure
 :_nn_ok8
 for %%S in (!_SP!) do set "_ca0=!_F%%S_t0!"
@@ -28739,14 +28742,14 @@ for %%S in (!_SP!) do set "_F%%S_v0=%~1"
 for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v0!"
 for %%S in (!_SP!) do set "_fl_o=!_F%%S_t0!"
 if not "!_fl_o!"=="__PLY_NULL__" goto :_nn_ok9
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Meter_get_Total
 :_nn_ok9
 for %%S in (!_SP!) do for %%O in (!_fl_o!) do set "_F%%S_t0=!_O_%%O_f14_0!"
 for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v0!"
 for %%S in (!_SP!) do set "_fl_o=!_F%%S_t1!"
 if not "!_fl_o!"=="__PLY_NULL__" goto :_nn_ok10
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Meter_get_Total
 :_nn_ok10
 for %%S in (!_SP!) do for %%O in (!_fl_o!) do set "_F%%S_t1=!_O_%%O_f14_1!"
@@ -28764,7 +28767,7 @@ for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v0!"
 for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v0!"
 for %%S in (!_SP!) do set "_fl_o=!_F%%S_t1!"
 if not "!_fl_o!"=="__PLY_NULL__" goto :_nn_ok11
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Meter_Increment
 :_nn_ok11
 for %%S in (!_SP!) do for %%O in (!_fl_o!) do set "_F%%S_t1=!_O_%%O_f14_0!"
@@ -28773,7 +28776,7 @@ for %%S in (!_SP!) do set /a "_F%%S_t1=_F%%S_t1+_F%%S_t2"
 for %%S in (!_SP!) do set "_fs_obj=!_F%%S_t0!"
 for %%S in (!_SP!) do set "_fs_val=!_F%%S_t1!"
 if not "!_fs_obj!"=="__PLY_NULL__" goto :_nn_ok12
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Meter_Increment
 :_nn_ok12
 for %%O in (!_fs_obj!) do set "_O_%%O_f14_0=!_fs_val!"
@@ -28789,7 +28792,7 @@ for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v1!"
 for %%S in (!_SP!) do set "_fs_obj=!_F%%S_t0!"
 for %%S in (!_SP!) do set "_fs_val=!_F%%S_t1!"
 if not "!_fs_obj!"=="__PLY_NULL__" goto :_nn_ok13
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Meter_ctor
 :_nn_ok13
 for %%O in (!_fs_obj!) do set "_O_%%O_f14_1=!_fs_val!"
@@ -28806,7 +28809,7 @@ for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v1!"
 for %%S in (!_SP!) do set "_fs_obj=!_F%%S_t0!"
 for %%S in (!_SP!) do set "_fs_val=!_F%%S_t1!"
 if not "!_fs_obj!"=="__PLY_NULL__" goto :_nn_ok14
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_PointRecord_ctor
 :_nn_ok14
 for %%O in (!_fs_obj!) do set "_O_%%O_f15_0=!_fs_val!"
@@ -28815,7 +28818,7 @@ for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v2!"
 for %%S in (!_SP!) do set "_fs_obj=!_F%%S_t0!"
 for %%S in (!_SP!) do set "_fs_val=!_F%%S_t1!"
 if not "!_fs_obj!"=="__PLY_NULL__" goto :_nn_ok15
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_PointRecord_ctor
 :_nn_ok15
 for %%O in (!_fs_obj!) do set "_O_%%O_f15_1=!_fs_val!"
@@ -28845,8 +28848,9 @@ goto :eof
 :__ply_trap
 set /a "_HID+=1"
 set "_O_!_HID!___t=%~1"
+set "_tm=%~2"
 set /a "_HID+=1"
-set "_S_s!_HID!=%~2"
+set "_S_s!_HID!=!_tm:~15!"
 set /a "_tid=_HID-1"
 for %%T in (!_tid!) do (
   set "_O_%%T_f_Message=s!_HID!"
@@ -35371,7 +35375,7 @@ shift
 set "_raw=%~1"
 set /a "_CLI_A0=!_raw!"
 call :fn_NextWeighted "!_CLI_A0!"
-if "!_EX_ACTIVE!"=="1" (>&2 echo PLY_BATCH_TRAP=!_EX_TRAP! & exit /b 97)
+if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
 :__ply_init
@@ -35429,7 +35433,7 @@ for %%S in (!_SP!) do set "_F%%S_t2=!_F%%S_v1!"
 for %%S in (!_SP!) do set "_la_id=!_F%%S_t1!"
 for %%S in (!_SP!) do set "_la_idx=!_F%%S_t2!"
 if not "!_la_id!"=="__PLY_NULL__" goto :_nn_ok0
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_NextWeighted
 :_nn_ok0
 for %%A in (!_la_id!) do set /a "_la_len=_AL_%%A"
@@ -35437,7 +35441,7 @@ set /a "_bs=(_la_idx>>31)&1"
 if !_bs! NEQ 0 goto :_bd_bad2
 if !_la_idx! LSS !_la_len! goto :_bd_ok1
 :_bd_bad2
-call :__ply_trap 5 IndexOutOfRange
+call :__ply_trap 5 "PLY_BATCH_TRAP=IndexOutOfRange"
 goto :_ret_fn_NextWeighted
 :_bd_ok1
 for %%S in (!_SP!) do for %%A in (!_la_id!) do for %%I in (!_la_idx!) do set "_F%%S_t1=!_A_%%A_%%I!"
@@ -35458,8 +35462,9 @@ goto :eof
 :__ply_trap
 set /a "_HID+=1"
 set "_O_!_HID!___t=%~1"
+set "_tm=%~2"
 set /a "_HID+=1"
-set "_S_s!_HID!=%~2"
+set "_S_s!_HID!=!_tm:~15!"
 set /a "_tid=_HID-1"
 for %%T in (!_tid!) do (
   set "_O_%%T_f_Message=s!_HID!"
@@ -43449,7 +43454,7 @@ set /a "_CLI_A1=!_raw!"
 set "_raw=%~3"
 set /a "_CLI_A2=!_raw!"
 call :fn_Measure "!_CLI_A0!" "!_CLI_A1!" "!_CLI_A2!"
-if "!_EX_ACTIVE!"=="1" (>&2 echo PLY_BATCH_TRAP=!_EX_TRAP! & exit /b 97)
+if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
 :__ply_init
@@ -43552,7 +43557,7 @@ for %%S in (!_SP!) do set "_F%%S_v4=!_F%%S_t0!"
 for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v3!"
 for %%S in (!_SP!) do set "_mc_r=!_F%%S_t0!"
 if not "!_mc_r!"=="__PLY_NULL__" goto :_nn_ok8
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Measure
 :_nn_ok8
 for %%S in (!_SP!) do set "_ca0=!_F%%S_t0!"
@@ -43575,7 +43580,7 @@ for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v1!"
 for %%S in (!_SP!) do set "_fs_obj=!_F%%S_t0!"
 for %%S in (!_SP!) do set "_fs_val=!_F%%S_t1!"
 if not "!_fs_obj!"=="__PLY_NULL__" goto :_nn_ok9
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Shape_ctor
 :_nn_ok9
 for %%O in (!_fs_obj!) do set "_O_%%O_f15_0=!_fs_val!"
@@ -43588,14 +43593,14 @@ for %%S in (!_SP!) do set "_F%%S_v0=%~1"
 for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v0!"
 for %%S in (!_SP!) do set "_fl_o=!_F%%S_t0!"
 if not "!_fl_o!"=="__PLY_NULL__" goto :_nn_ok10
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Rect_Area
 :_nn_ok10
 for %%S in (!_SP!) do for %%O in (!_fl_o!) do set "_F%%S_t0=!_O_%%O_f16_0!"
 for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v0!"
 for %%S in (!_SP!) do set "_fl_o=!_F%%S_t1!"
 if not "!_fl_o!"=="__PLY_NULL__" goto :_nn_ok11
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Rect_Area
 :_nn_ok11
 for %%S in (!_SP!) do for %%O in (!_fl_o!) do set "_F%%S_t1=!_O_%%O_f16_1!"
@@ -43603,7 +43608,7 @@ for %%S in (!_SP!) do set /a "_F%%S_t0=_F%%S_t0*_F%%S_t1"
 for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v0!"
 for %%S in (!_SP!) do set "_fl_o=!_F%%S_t1!"
 if not "!_fl_o!"=="__PLY_NULL__" goto :_nn_ok12
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Rect_Area
 :_nn_ok12
 for %%S in (!_SP!) do for %%O in (!_fl_o!) do set "_F%%S_t1=!_O_%%O_f15_0!"
@@ -43630,7 +43635,7 @@ for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v1!"
 for %%S in (!_SP!) do set "_fs_obj=!_F%%S_t0!"
 for %%S in (!_SP!) do set "_fs_val=!_F%%S_t1!"
 if not "!_fs_obj!"=="__PLY_NULL__" goto :_nn_ok13
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Rect_ctor
 :_nn_ok13
 for %%O in (!_fs_obj!) do set "_O_%%O_f16_0=!_fs_val!"
@@ -43639,7 +43644,7 @@ for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v2!"
 for %%S in (!_SP!) do set "_fs_obj=!_F%%S_t0!"
 for %%S in (!_SP!) do set "_fs_val=!_F%%S_t1!"
 if not "!_fs_obj!"=="__PLY_NULL__" goto :_nn_ok14
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Rect_ctor
 :_nn_ok14
 for %%O in (!_fs_obj!) do set "_O_%%O_f16_1=!_fs_val!"
@@ -43652,14 +43657,14 @@ for %%S in (!_SP!) do set "_F%%S_v0=%~1"
 for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v0!"
 for %%S in (!_SP!) do set "_fl_o=!_F%%S_t0!"
 if not "!_fl_o!"=="__PLY_NULL__" goto :_nn_ok15
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Square_Area
 :_nn_ok15
 for %%S in (!_SP!) do for %%O in (!_fl_o!) do set "_F%%S_t0=!_O_%%O_f17_0!"
 for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v0!"
 for %%S in (!_SP!) do set "_fl_o=!_F%%S_t1!"
 if not "!_fl_o!"=="__PLY_NULL__" goto :_nn_ok16
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Square_Area
 :_nn_ok16
 for %%S in (!_SP!) do for %%O in (!_fl_o!) do set "_F%%S_t1=!_O_%%O_f17_0!"
@@ -43684,7 +43689,7 @@ for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v1!"
 for %%S in (!_SP!) do set "_fs_obj=!_F%%S_t0!"
 for %%S in (!_SP!) do set "_fs_val=!_F%%S_t1!"
 if not "!_fs_obj!"=="__PLY_NULL__" goto :_nn_ok17
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Square_ctor
 :_nn_ok17
 for %%O in (!_fs_obj!) do set "_O_%%O_f17_0=!_fs_val!"
@@ -43699,8 +43704,9 @@ goto :eof
 :__ply_trap
 set /a "_HID+=1"
 set "_O_!_HID!___t=%~1"
+set "_tm=%~2"
 set /a "_HID+=1"
-set "_S_s!_HID!=%~2"
+set "_S_s!_HID!=!_tm:~15!"
 set /a "_tid=_HID-1"
 for %%T in (!_tid!) do (
   set "_O_%%T_f_Message=s!_HID!"
@@ -50601,7 +50607,7 @@ set "_raw=%~2"
 call :__ply_parse_i64 "!_raw!"
 set "_CLI_A1=!_RET!"
 call :fn_Run "!_CLI_A0!" "!_CLI_A1!"
-if "!_EX_ACTIVE!"=="1" (>&2 echo PLY_BATCH_TRAP=!_EX_TRAP! & exit /b 97)
+if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 call :__ply_fmt_i64 "!_RET!"
 echo(!_RET!
 exit /b 0
@@ -50680,7 +50686,7 @@ for %%S in (!_SP!) do set "_F%%S_v3=!_F%%S_t0!"
 for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v2!"
 for %%S in (!_SP!) do set "_fl_o=!_F%%S_t0!"
 if not "!_fl_o!"=="__PLY_NULL__" goto :_nn_ok0
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Run
 :_nn_ok0
 for %%S in (!_SP!) do for %%O in (!_fl_o!) do set "_F%%S_t0=!_O_%%O_f14_0!"
@@ -50690,7 +50696,7 @@ for %%S in (!_SP!) do set "_F%%S_t0=!_hi!:!_cv!"
 for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v3!"
 for %%S in (!_SP!) do set "_fl_o=!_F%%S_t1!"
 if not "!_fl_o!"=="__PLY_NULL__" goto :_nn_ok1
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Run
 :_nn_ok1
 for %%S in (!_SP!) do for %%O in (!_fl_o!) do set "_F%%S_t1=!_O_%%O_f15_0!"
@@ -50712,7 +50718,7 @@ for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v1!"
 for %%S in (!_SP!) do set "_fs_obj=!_F%%S_t0!"
 for %%S in (!_SP!) do set "_fs_val=!_F%%S_t1!"
 if not "!_fs_obj!"=="__PLY_NULL__" goto :_nn_ok2
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Box_i32__ctor
 :_nn_ok2
 for %%O in (!_fs_obj!) do set "_O_%%O_f14_0=!_fs_val!"
@@ -50728,7 +50734,7 @@ for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v1!"
 for %%S in (!_SP!) do set "_fs_obj=!_F%%S_t0!"
 for %%S in (!_SP!) do set "_fs_val=!_F%%S_t1!"
 if not "!_fs_obj!"=="__PLY_NULL__" goto :_nn_ok3
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Box_i64__ctor
 :_nn_ok3
 for %%O in (!_fs_obj!) do set "_O_%%O_f15_0=!_fs_val!"
@@ -50872,8 +50878,9 @@ goto :eof
 :__ply_trap
 set /a "_HID+=1"
 set "_O_!_HID!___t=%~1"
+set "_tm=%~2"
 set /a "_HID+=1"
-set "_S_s!_HID!=%~2"
+set "_S_s!_HID!=!_tm:~15!"
 set /a "_tid=_HID-1"
 for %%T in (!_tid!) do (
   set "_O_%%T_f_Message=s!_HID!"
@@ -50985,7 +50992,7 @@ if "!_RET!"=="0" call :__ply_cmp_u32 "!_l1!" "!_l2!"
 (endlocal & set "_RET=%_RET%")
 goto :eof
 :__ply_udiv64
-if "%~2"=="0:0" (call :__ply_trap 3 DivideByZero & goto :eof)
+if "%~2"=="0:0" (call :__ply_trap 3 "PLY_BATCH_TRAP=DivideByZero" & goto :eof)
 set "_u64_a=%~1"
 set "_u64_b=%~2"
 for /f "tokens=1,2 delims=:" %%A in ("!_u64_a!") do (set /a "_u64_ah=%%A, _u64_al=%%B")
@@ -58241,7 +58248,7 @@ set /a "_CLI_A0=!_raw!"
 set "_raw=%~2"
 set /a "_CLI_A1=!_raw!"
 call :fn_Run "!_CLI_A0!" "!_CLI_A1!"
-if "!_EX_ACTIVE!"=="1" (>&2 echo PLY_BATCH_TRAP=!_EX_TRAP! & exit /b 97)
+if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
 :__ply_init
@@ -58300,7 +58307,7 @@ for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v4!"
 for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v1!"
 for %%S in (!_SP!) do set "_iv_c=!_F%%S_t0!"
 if not "!_iv_c!"=="__PLY_NULL__" goto :_nn_ok0
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Run
 :_nn_ok0
 for %%S in (!_SP!) do set "_ca0=!_F%%S_t1!"
@@ -58312,7 +58319,7 @@ for %%S in (!_SP!) do set "_F%%S_v5=!_F%%S_t0!"
 for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v2!"
 for %%S in (!_SP!) do set "_iv_c=!_F%%S_t0!"
 if not "!_iv_c!"=="__PLY_NULL__" goto :_nn_ok1
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Run
 :_nn_ok1
 for %%C in (!_iv_c!) do (set "_iv_fn=!_O_%%C___fn!" & set "_iv_k=!_O_%%C___kind!" & set "_iv_r=!_O_%%C___recv!")
@@ -58361,8 +58368,9 @@ goto :eof
 :__ply_trap
 set /a "_HID+=1"
 set "_O_!_HID!___t=%~1"
+set "_tm=%~2"
 set /a "_HID+=1"
-set "_S_s!_HID!=%~2"
+set "_S_s!_HID!=!_tm:~15!"
 set /a "_tid=_HID-1"
 for %%T in (!_tid!) do (
   set "_O_%%T_f_Message=s!_HID!"
@@ -64318,7 +64326,7 @@ for %%H in (!_CLI_A0!) do set "_AL_%%H=!_ai!"
 set "_raw=%~2"
 set /a "_CLI_A1=!_raw!"
 call :fn_Run "!_CLI_A0!" "!_CLI_A1!"
-if "!_EX_ACTIVE!"=="1" (>&2 echo PLY_BATCH_TRAP=!_EX_TRAP! & exit /b 97)
+if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
 :__ply_init
@@ -64390,7 +64398,7 @@ for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v6!"
 for %%S in (!_SP!) do set "_la_id=!_F%%S_t0!"
 for %%S in (!_SP!) do set "_la_idx=!_F%%S_t1!"
 if not "!_la_id!"=="__PLY_NULL__" goto :_nn_ok3
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Run
 :_nn_ok3
 for %%A in (!_la_id!) do set /a "_la_len=_AL_%%A"
@@ -64398,7 +64406,7 @@ set /a "_bs=(_la_idx>>31)&1"
 if !_bs! NEQ 0 goto :_bd_bad5
 if !_la_idx! LSS !_la_len! goto :_bd_ok4
 :_bd_bad5
-call :__ply_trap 5 IndexOutOfRange
+call :__ply_trap 5 "PLY_BATCH_TRAP=IndexOutOfRange"
 goto :_ret_fn_Run
 :_bd_ok4
 for %%S in (!_SP!) do for %%A in (!_la_id!) do for %%I in (!_la_idx!) do set "_F%%S_t0=!_A_%%A_%%I!"
@@ -64418,7 +64426,7 @@ for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v6!"
 for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v0!"
 for %%S in (!_SP!) do set "_al_id=!_F%%S_t1!"
 if not "!_al_id!"=="__PLY_NULL__" goto :_nn_ok6
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Run
 :_nn_ok6
 for %%S in (!_SP!) do for %%A in (!_al_id!) do set "_F%%S_t1=!_AL_%%A!"
@@ -64446,8 +64454,9 @@ goto :eof
 :__ply_trap
 set /a "_HID+=1"
 set "_O_!_HID!___t=%~1"
+set "_tm=%~2"
 set /a "_HID+=1"
-set "_S_s!_HID!=%~2"
+set "_S_s!_HID!=!_tm:~15!"
 set /a "_tid=_HID-1"
 for %%T in (!_tid!) do (
   set "_O_%%T_f_Message=s!_HID!"
@@ -71214,7 +71223,7 @@ if /i "!_raw!"=="null" (set "_CLI_A1=__PLY_NONE__" & goto :_cd8)
 set /a "_CLI_A1=!_raw!"
 :_cd8
 call :fn_Resolve "!_CLI_A0!" "!_CLI_A1!"
-if "!_EX_ACTIVE!"=="1" (>&2 echo PLY_BATCH_TRAP=!_EX_TRAP! & exit /b 97)
+if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
 :fn_Resolve
@@ -77356,7 +77365,7 @@ for %%E in (!_raw!) do (
 for %%H in (!_CLI_A0!) do set "_AL_%%H=!_ai!"
 :_ca29
 call :fn_Run "!_CLI_A0!"
-if "!_EX_ACTIVE!"=="1" (>&2 echo PLY_BATCH_TRAP=!_EX_TRAP! & exit /b 97)
+if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
 :__ply_init
@@ -77413,7 +77422,7 @@ for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v4!"
 for %%S in (!_SP!) do set "_la_id=!_F%%S_t0!"
 for %%S in (!_SP!) do set "_la_idx=!_F%%S_t1!"
 if not "!_la_id!"=="__PLY_NULL__" goto :_nn_ok3
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Run
 :_nn_ok3
 for %%A in (!_la_id!) do set /a "_la_len=_AL_%%A"
@@ -77421,7 +77430,7 @@ set /a "_bs=(_la_idx>>31)&1"
 if !_bs! NEQ 0 goto :_bd_bad5
 if !_la_idx! LSS !_la_len! goto :_bd_ok4
 :_bd_bad5
-call :__ply_trap 5 IndexOutOfRange
+call :__ply_trap 5 "PLY_BATCH_TRAP=IndexOutOfRange"
 goto :_ret_fn_Run
 :_bd_ok4
 for %%S in (!_SP!) do for %%A in (!_la_id!) do for %%I in (!_la_idx!) do set "_F%%S_t0=!_A_%%A_%%I!"
@@ -77464,21 +77473,17 @@ for %%S in (!_SP!) do set "_br=!_F%%S_t0!"
 if "!_br!"=="1" goto :_cnd_t10
 goto :_cnd_f11
 :_cnd_t10
-set /a "_HID+=1"
-set "_S_s!_HID!=pos"
-for %%S in (!_SP!) do set "_F%%S_t0=s!_HID!"
+for %%S in (!_SP!) do set "_F%%S_t0=k0"
 goto :_cnd_e12
 :_cnd_f11
-set /a "_HID+=1"
-set "_S_s!_HID!=neg"
-for %%S in (!_SP!) do set "_F%%S_t0=s!_HID!"
+for %%S in (!_SP!) do set "_F%%S_t0=k1"
 :_cnd_e12
 for %%S in (!_SP!) do set "_F%%S_v6=!_F%%S_t0!"
 for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v3!"
 for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v6!"
 for %%S in (!_SP!) do set "_mk_id=!_F%%S_t0!"
 for %%S in (!_SP!) do set "_mk_k=!_F%%S_t1!"
-call :__ply_map_find "!_mk_id!" "!_mk_k!" "1"
+call :__ply_map_find "!_mk_id!" "!_mk_k!" "0"
 for %%S in (!_SP!) do if "!_RET!"=="-1" (set "_F%%S_t0=0") else (set "_F%%S_t0=1")
 for %%S in (!_SP!) do set "_br=!_F%%S_t0!"
 if "!_br!"=="1" goto :_if_t15
@@ -77488,9 +77493,9 @@ for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v3!"
 for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v6!"
 for %%S in (!_SP!) do set "_mg_id=!_F%%S_t0!"
 for %%S in (!_SP!) do set "_mg_k=!_F%%S_t1!"
-call :__ply_map_find "!_mg_id!" "!_mg_k!" "1"
+call :__ply_map_find "!_mg_id!" "!_mg_k!" "0"
 if not "!_RET!"=="-1" goto :_mg_ok18
-call :__ply_trap 11 KeyNotFound
+call :__ply_trap 11 "PLY_BATCH_TRAP=KeyNotFound"
 goto :_ret_fn_Run
 :_mg_ok18
 for %%S in (!_SP!) do for %%M in (!_mg_id!) do for %%I in (!_RET!) do set "_F%%S_t0=!_M_%%M_v_%%I!"
@@ -77503,7 +77508,7 @@ for %%S in (!_SP!) do set /a "_F%%S_t2=_F%%S_t2+_F%%S_t3"
 for %%S in (!_SP!) do set "_mp_id=!_F%%S_t0!"
 for %%S in (!_SP!) do set "_mp_k=!_F%%S_t1!"
 for %%S in (!_SP!) do set "_mp_v=!_F%%S_t2!"
-call :__ply_map_find "!_mp_id!" "!_mp_k!" "1"
+call :__ply_map_find "!_mp_id!" "!_mp_k!" "0"
 if "!_RET!"=="-1" goto :_mp_n19
 for %%M in (!_mp_id!) do for %%I in (!_RET!) do set "_M_%%M_v_%%I=!_mp_v!"
 goto :_mp_d20
@@ -77521,9 +77526,9 @@ for %%S in (!_SP!) do set "_F%%S_t2=1"
 for %%S in (!_SP!) do set "_ma_id=!_F%%S_t0!"
 for %%S in (!_SP!) do set "_ma_k=!_F%%S_t1!"
 for %%S in (!_SP!) do set "_ma_v=!_F%%S_t2!"
-call :__ply_map_find "!_ma_id!" "!_ma_k!" "1"
+call :__ply_map_find "!_ma_id!" "!_ma_k!" "0"
 if "!_RET!"=="-1" goto :_ma_ok21
-call :__ply_trap 9 DuplicateKey
+call :__ply_trap 9 "PLY_BATCH_TRAP=DuplicateKey"
 goto :_ret_fn_Run
 :_ma_ok21
 call :__ply_map_alloc "!_ma_id!"
@@ -77538,7 +77543,7 @@ for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v4!"
 for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v0!"
 for %%S in (!_SP!) do set "_al_id=!_F%%S_t1!"
 if not "!_al_id!"=="__PLY_NULL__" goto :_nn_ok22
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Run
 :_nn_ok22
 for %%S in (!_SP!) do for %%A in (!_al_id!) do set "_F%%S_t1=!_AL_%%A!"
@@ -77557,15 +77562,13 @@ goto :_lp_e2
 :_lp_e2
 for %%S in (!_SP!) do set "_F%%S_t0=0"
 for %%S in (!_SP!) do set "_F%%S_v8=!_F%%S_t0!"
-set /a "_HID+=1"
-set "_S_s!_HID!=pos"
-for %%S in (!_SP!) do set "_F%%S_t0=s!_HID!"
+for %%S in (!_SP!) do set "_F%%S_t0=k0"
 for %%S in (!_SP!) do set "_F%%S_v9=!_F%%S_t0!"
 for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v3!"
 for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v9!"
 for %%S in (!_SP!) do set "_mk_id=!_F%%S_t0!"
 for %%S in (!_SP!) do set "_mk_k=!_F%%S_t1!"
-call :__ply_map_find "!_mk_id!" "!_mk_k!" "1"
+call :__ply_map_find "!_mk_id!" "!_mk_k!" "0"
 for %%S in (!_SP!) do if "!_RET!"=="-1" (set "_F%%S_t0=0") else (set "_F%%S_t0=1")
 for %%S in (!_SP!) do set "_br=!_F%%S_t0!"
 if "!_br!"=="1" goto :_if_t25
@@ -77575,9 +77578,9 @@ for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v3!"
 for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v9!"
 for %%S in (!_SP!) do set "_mg_id=!_F%%S_t0!"
 for %%S in (!_SP!) do set "_mg_k=!_F%%S_t1!"
-call :__ply_map_find "!_mg_id!" "!_mg_k!" "1"
+call :__ply_map_find "!_mg_id!" "!_mg_k!" "0"
 if not "!_RET!"=="-1" goto :_mg_ok28
-call :__ply_trap 11 KeyNotFound
+call :__ply_trap 11 "PLY_BATCH_TRAP=KeyNotFound"
 goto :_ret_fn_Run
 :_mg_ok28
 for %%S in (!_SP!) do for %%M in (!_mg_id!) do for %%I in (!_RET!) do set "_F%%S_t0=!_M_%%M_v_%%I!"
@@ -77604,8 +77607,9 @@ goto :eof
 :__ply_trap
 set /a "_HID+=1"
 set "_O_!_HID!___t=%~1"
+set "_tm=%~2"
 set /a "_HID+=1"
-set "_S_s!_HID!=%~2"
+set "_S_s!_HID!=!_tm:~15!"
 set /a "_tid=_HID-1"
 for %%T in (!_tid!) do (
   set "_O_%%T_f_Message=s!_HID!"
@@ -77663,9 +77667,8 @@ set "_mf_str=%~3"
 for %%M in (!_mf_id!) do set /a "_mf_n=_M_%%M_cap-1"
 if !_mf_n! LSS 0 (set "_RET=-1" & goto :eof)
 for /l %%I in (0,1,!_mf_n!) do (
-  for %%M in (!_mf_id!) do set "_mf_u=!_M_%%M_u_%%I!"
-  if "!_mf_u!"=="1" (
-    for %%M in (!_mf_id!) do set "_mf_k=!_M_%%M_k_%%I!"
+  for %%M in (!_mf_id!) do if defined _M_%%M_u_%%I (
+    set "_mf_k=!_M_%%M_k_%%I!"
     if "!_mf_str!"=="1" (
       call :__ply_streq "!_mf_k!" "!_mf_key!"
       if "!_RET!"=="1" (set "_RET=%%I" & goto :eof)
@@ -77694,7 +77697,7 @@ call :__ply_map_find "%~1" "%~2" "%~3"
 if "!_RET!"=="-1" (set "_RET=0" & goto :eof)
 set "_mr_sl=!_RET!"
 for %%M in (!_mr_id!) do (
-  for %%S in (!_mr_sl!) do set "_M_%%M_u_%%S=0"
+  for %%S in (!_mr_sl!) do set "_M_%%M_u_%%S="
   set /a "_M_%%M_cnt-=1"
   if "!_M_%%M_ord!"=="1" (
     set /a "_fn=_M_%%M_fn"
@@ -91398,7 +91401,7 @@ shift
 set "_raw=%~1"
 set /a "_CLI_A0=!_raw!"
 call :fn_SumEvens "!_CLI_A0!"
-if "!_EX_ACTIVE!"=="1" (>&2 echo PLY_BATCH_TRAP=!_EX_TRAP! & exit /b 97)
+if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
 :seq_EvensUpTo
@@ -97854,8 +97857,8 @@ set "_raw=%~1"
 set /a "_HID+=1"
 set "_CLI_A0=!_HID!"
 set "_AL_!_HID!=0"
-if not defined _raw goto :_ca26
-if /i "!_raw!"=="null" (set "_CLI_A0=__PLY_NULL__" & goto :_ca26)
+if not defined _raw goto :_ca24
+if /i "!_raw!"=="null" (set "_CLI_A0=__PLY_NULL__" & goto :_ca24)
 set "_raw=!_raw::=,!"
 set "_ai=0"
 for %%E in (!_raw!) do (
@@ -97865,11 +97868,11 @@ for %%E in (!_raw!) do (
   set /a "_ai+=1"
 )
 for %%H in (!_CLI_A0!) do set "_AL_%%H=!_ai!"
-:_ca26
+:_ca24
 set "_raw=%~2"
 set /a "_CLI_A1=!_raw!"
 call :fn_TopSquaredSum "!_CLI_A0!" "!_CLI_A1!"
-if "!_EX_ACTIVE!"=="1" (>&2 echo PLY_BATCH_TRAP=!_EX_TRAP! & exit /b 97)
+if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
 :__ply_init
@@ -97906,111 +97909,71 @@ goto :eof
 set /a "_SP+=1"
 for %%S in (!_SP!) do set "_F%%S_v0=%~1"
 for %%S in (!_SP!) do set "_F%%S_v1=%~2"
-for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v0!"
-set /a "_HID+=1"
-set "_cl_id=!_HID!"
-set "_O_!_cl_id!___fn=lam_0"
-set "_O_!_cl_id!___kind=1"
-for %%S in (!_SP!) do set "_F%%S_t1=!_cl_id!"
-set /a "_HID+=1"
-set "_cl_id=!_HID!"
-set "_O_!_cl_id!___fn=lam_1"
-set "_O_!_cl_id!___kind=1"
-for %%S in (!_SP!) do set "_F%%S_t2=!_cl_id!"
-for %%S in (!_SP!) do set "_F%%S_t3=!_F%%S_v1!"
-for %%S in (!_SP!) do set "_ca0=!_F%%S_t0!"
-for %%S in (!_SP!) do set "_ca1=!_F%%S_t1!"
-for %%S in (!_SP!) do set "_ca2=!_F%%S_t2!"
-for %%S in (!_SP!) do set "_ca3=!_F%%S_t3!"
-call :fn_TopSquaredSum_Sum "!_ca0!" "!_ca1!" "!_ca2!" "!_ca3!"
-if "!_EX_ACTIVE!"=="1" goto :_ret_fn_TopSquaredSum
-for %%S in (!_SP!) do set "_F%%S_t0=!_RET!"
-for %%S in (!_SP!) do set "_RET=!_F%%S_t0!"
-goto :_ret_fn_TopSquaredSum
-:_ret_fn_TopSquaredSum
-set /a "_SP-=1"
-goto :eof
-:fn_TopSquaredSum_Sum
-set /a "_SP+=1"
-for %%S in (!_SP!) do set "_F%%S_v0=%~1"
-for %%S in (!_SP!) do set "_F%%S_v1=%~2"
-for %%S in (!_SP!) do set "_F%%S_v2=%~3"
-for %%S in (!_SP!) do set "_F%%S_v3=%~4"
 for %%S in (!_SP!) do set "_F%%S_t0=0"
 for %%S in (!_SP!) do set "_F%%S_v4=!_F%%S_t0!"
-for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v3!"
+for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v1!"
 for %%S in (!_SP!) do set "_F%%S_t1=0"
 for %%S in (!_SP!) do set /a "_ca=_F%%S_t0, _cb=_F%%S_t1"
 set /a "_csa=(_ca>>31)&1, _csb=(_cb>>31)&1"
-if !_csa! EQU !_csb! goto :_cmp_s4
+if !_csa! EQU !_csb! goto :_cmp_s2
 for %%S in (!_SP!) do if !_csa! GTR !_csb! (set "_F%%S_t0=1") else (set "_F%%S_t0=0")
-goto :_cmp_d5
-:_cmp_s4
+goto :_cmp_d3
+:_cmp_s2
 set /a "_cma=_ca&2147483647, _cmb=_cb&2147483647"
 for %%S in (!_SP!) do if !_cma! LEQ !_cmb! (set "_F%%S_t0=1") else (set "_F%%S_t0=0")
-:_cmp_d5
+:_cmp_d3
 for %%S in (!_SP!) do set "_br=!_F%%S_t0!"
-if "!_br!"=="1" goto :_if_e3
-goto :_if_t2
-:_if_t2
+if "!_br!"=="1" goto :_if_e1
+goto :_if_t0
+:_if_t0
 for %%S in (!_SP!) do set "_F%%S_t0=0"
 for %%S in (!_SP!) do set "_F%%S_v5=!_F%%S_t0!"
 for %%S in (!_SP!) do set "_F%%S_t0=0"
 for %%S in (!_SP!) do set "_F%%S_v7=!_F%%S_t0!"
 for %%S in (!_SP!) do set "_F%%S_t0=0"
 for %%S in (!_SP!) do set "_F%%S_v9=!_F%%S_t0!"
-goto :_lp_t7
-:_lp_s6
+goto :_lp_t5
+:_lp_s4
 for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v0!"
 for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v7!"
 for %%S in (!_SP!) do set "_la_id=!_F%%S_t0!"
 for %%S in (!_SP!) do set "_la_idx=!_F%%S_t1!"
-if not "!_la_id!"=="__PLY_NULL__" goto :_nn_ok9
-call :__ply_trap 6 NullReference
-goto :_ret_fn_TopSquaredSum_Sum
-:_nn_ok9
+if not "!_la_id!"=="__PLY_NULL__" goto :_nn_ok7
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
+goto :_ret_fn_TopSquaredSum
+:_nn_ok7
 for %%A in (!_la_id!) do set /a "_la_len=_AL_%%A"
 set /a "_bs=(_la_idx>>31)&1"
-if !_bs! NEQ 0 goto :_bd_bad11
-if !_la_idx! LSS !_la_len! goto :_bd_ok10
-:_bd_bad11
-call :__ply_trap 5 IndexOutOfRange
-goto :_ret_fn_TopSquaredSum_Sum
-:_bd_ok10
+if !_bs! NEQ 0 goto :_bd_bad9
+if !_la_idx! LSS !_la_len! goto :_bd_ok8
+:_bd_bad9
+call :__ply_trap 5 "PLY_BATCH_TRAP=IndexOutOfRange"
+goto :_ret_fn_TopSquaredSum
+:_bd_ok8
 for %%S in (!_SP!) do for %%A in (!_la_id!) do for %%I in (!_la_idx!) do set "_F%%S_t0=!_A_%%A_%%I!"
 for %%S in (!_SP!) do set "_F%%S_v6=!_F%%S_t0!"
 for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v7!"
 for %%S in (!_SP!) do set "_F%%S_t1=1"
 for %%S in (!_SP!) do set /a "_F%%S_t0=_F%%S_t0+_F%%S_t1"
 for %%S in (!_SP!) do set "_F%%S_v7=!_F%%S_t0!"
-for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v1!"
-for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v6!"
-for %%S in (!_SP!) do set "_iv_c=!_F%%S_t0!"
-if not "!_iv_c!"=="__PLY_NULL__" goto :_nn_ok14
-call :__ply_trap 6 NullReference
-goto :_ret_fn_TopSquaredSum_Sum
-:_nn_ok14
-for %%S in (!_SP!) do set "_ca0=!_F%%S_t1!"
-for %%C in (!_iv_c!) do (set "_iv_fn=!_O_%%C___fn!" & set "_iv_k=!_O_%%C___kind!" & set "_iv_r=!_O_%%C___recv!")
-if "!_iv_k!"=="1" (call :!_iv_fn! "!_iv_c!" "!_ca0!") else if "!_iv_k!"=="2" (call :!_iv_fn! "!_iv_r!" "!_ca0!") else (call :!_iv_fn! "!_ca0!")
-if "!_EX_ACTIVE!"=="1" goto :_ret_fn_TopSquaredSum_Sum
-for %%S in (!_SP!) do set "_F%%S_t0=!_RET!"
+for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v6!"
+for %%S in (!_SP!) do set "_F%%S_t1=0"
+for %%S in (!_SP!) do set /a "_ca=_F%%S_t0, _cb=_F%%S_t1"
+set /a "_csa=(_ca>>31)&1, _csb=(_cb>>31)&1"
+if !_csa! EQU !_csb! goto :_cmp_s12
+for %%S in (!_SP!) do if !_csa! LSS !_csb! (set "_F%%S_t0=1") else (set "_F%%S_t0=0")
+goto :_cmp_d13
+:_cmp_s12
+set /a "_cma=_ca&2147483647, _cmb=_cb&2147483647"
+for %%S in (!_SP!) do if !_cma! GTR !_cmb! (set "_F%%S_t0=1") else (set "_F%%S_t0=0")
+:_cmp_d13
 for %%S in (!_SP!) do set "_br=!_F%%S_t0!"
-if "!_br!"=="1" goto :_if_t12
-goto :_if_e13
-:_if_t12
-for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v2!"
+if "!_br!"=="1" goto :_if_t10
+goto :_if_e11
+:_if_t10
+for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v6!"
 for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v6!"
-for %%S in (!_SP!) do set "_iv_c=!_F%%S_t0!"
-if not "!_iv_c!"=="__PLY_NULL__" goto :_nn_ok15
-call :__ply_trap 6 NullReference
-goto :_ret_fn_TopSquaredSum_Sum
-:_nn_ok15
-for %%S in (!_SP!) do set "_ca0=!_F%%S_t1!"
-for %%C in (!_iv_c!) do (set "_iv_fn=!_O_%%C___fn!" & set "_iv_k=!_O_%%C___kind!" & set "_iv_r=!_O_%%C___recv!")
-if "!_iv_k!"=="1" (call :!_iv_fn! "!_iv_c!" "!_ca0!") else if "!_iv_k!"=="2" (call :!_iv_fn! "!_iv_r!" "!_ca0!") else (call :!_iv_fn! "!_ca0!")
-if "!_EX_ACTIVE!"=="1" goto :_ret_fn_TopSquaredSum_Sum
-for %%S in (!_SP!) do set "_F%%S_t0=!_RET!"
+for %%S in (!_SP!) do set /a "_F%%S_t0=_F%%S_t0*_F%%S_t1"
 for %%S in (!_SP!) do set "_F%%S_v8=!_F%%S_t0!"
 for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v9!"
 for %%S in (!_SP!) do set "_F%%S_t1=1"
@@ -98019,105 +97982,72 @@ for %%S in (!_SP!) do set "_F%%S_v9=!_F%%S_t0!"
 for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v4!"
 for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v8!"
 for %%S in (!_SP!) do set /a "_res=_F%%S_t0+_F%%S_t1, _ov=(((_F%%S_t0^_res)&(_F%%S_t1^_res))>>31)&1, _F%%S_t0=_res"
-if !_ov! EQU 0 goto :_ov_ok16
-call :__ply_trap 4 IntegerOverflow
-goto :_ret_fn_TopSquaredSum_Sum
-:_ov_ok16
+if !_ov! EQU 0 goto :_ov_ok14
+call :__ply_trap 4 "PLY_BATCH_TRAP=IntegerOverflow"
+goto :_ret_fn_TopSquaredSum
+:_ov_ok14
 for %%S in (!_SP!) do set "_F%%S_v4=!_F%%S_t0!"
 for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v9!"
-for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v3!"
+for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v1!"
 for %%S in (!_SP!) do set /a "_ca=_F%%S_t0, _cb=_F%%S_t1"
 set /a "_csa=(_ca>>31)&1, _csb=(_cb>>31)&1"
-if !_csa! EQU !_csb! goto :_cmp_s19
+if !_csa! EQU !_csb! goto :_cmp_s17
 for %%S in (!_SP!) do if !_csa! LSS !_csb! (set "_F%%S_t0=1") else (set "_F%%S_t0=0")
-goto :_cmp_d20
-:_cmp_s19
+goto :_cmp_d18
+:_cmp_s17
 set /a "_cma=_ca&2147483647, _cmb=_cb&2147483647"
 for %%S in (!_SP!) do if !_cma! GEQ !_cmb! (set "_F%%S_t0=1") else (set "_F%%S_t0=0")
-:_cmp_d20
+:_cmp_d18
 for %%S in (!_SP!) do set "_br=!_F%%S_t0!"
-if "!_br!"=="1" goto :_if_t17
-goto :_if_e18
-:_if_t17
+if "!_br!"=="1" goto :_if_t15
+goto :_if_e16
+:_if_t15
 for %%S in (!_SP!) do set "_F%%S_t0=1"
 for %%S in (!_SP!) do set "_F%%S_v5=!_F%%S_t0!"
-:_if_e18
-:_if_e13
+:_if_e16
+:_if_e11
 for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v5!"
 for %%S in (!_SP!) do set "_br=!_F%%S_t0!"
-if "!_br!"=="1" goto :_if_t21
-goto :_if_e22
-:_if_t21
-goto :_lp_e8
-:_if_e22
-:_lp_t7
+if "!_br!"=="1" goto :_if_t19
+goto :_if_e20
+:_if_t19
+goto :_lp_e6
+:_if_e20
+:_lp_t5
 for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v7!"
 for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v0!"
 for %%S in (!_SP!) do set "_al_id=!_F%%S_t1!"
-if not "!_al_id!"=="__PLY_NULL__" goto :_nn_ok23
-call :__ply_trap 6 NullReference
-goto :_ret_fn_TopSquaredSum_Sum
-:_nn_ok23
+if not "!_al_id!"=="__PLY_NULL__" goto :_nn_ok21
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
+goto :_ret_fn_TopSquaredSum
+:_nn_ok21
 for %%S in (!_SP!) do for %%A in (!_al_id!) do set "_F%%S_t1=!_AL_%%A!"
 for %%S in (!_SP!) do set /a "_ca=_F%%S_t0, _cb=_F%%S_t1"
 set /a "_csa=(_ca>>31)&1, _csb=(_cb>>31)&1"
-if !_csa! EQU !_csb! goto :_cmp_s24
+if !_csa! EQU !_csb! goto :_cmp_s22
 for %%S in (!_SP!) do if !_csa! GTR !_csb! (set "_F%%S_t0=1") else (set "_F%%S_t0=0")
-goto :_cmp_d25
-:_cmp_s24
+goto :_cmp_d23
+:_cmp_s22
 set /a "_cma=_ca&2147483647, _cmb=_cb&2147483647"
 for %%S in (!_SP!) do if !_cma! LSS !_cmb! (set "_F%%S_t0=1") else (set "_F%%S_t0=0")
-:_cmp_d25
+:_cmp_d23
 for %%S in (!_SP!) do set "_br=!_F%%S_t0!"
-if "!_br!"=="1" goto :_lp_s6
-goto :_lp_e8
-:_lp_e8
-:_if_e3
+if "!_br!"=="1" goto :_lp_s4
+goto :_lp_e6
+:_lp_e6
+:_if_e1
 for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v4!"
 for %%S in (!_SP!) do set "_RET=!_F%%S_t0!"
-goto :_ret_fn_TopSquaredSum_Sum
-:_ret_fn_TopSquaredSum_Sum
-set /a "_SP-=1"
-goto :eof
-:lam_0
-set /a "_SP+=1"
-set "_clos_id=%~1"
-shift
-for %%S in (!_SP!) do set "_F%%S_v0=%~1"
-for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v0!"
-for %%S in (!_SP!) do set "_F%%S_t1=0"
-for %%S in (!_SP!) do set /a "_ca=_F%%S_t0, _cb=_F%%S_t1"
-set /a "_csa=(_ca>>31)&1, _csb=(_cb>>31)&1"
-if !_csa! EQU !_csb! goto :_cmp_s0
-for %%S in (!_SP!) do if !_csa! LSS !_csb! (set "_F%%S_t0=1") else (set "_F%%S_t0=0")
-goto :_cmp_d1
-:_cmp_s0
-set /a "_cma=_ca&2147483647, _cmb=_cb&2147483647"
-for %%S in (!_SP!) do if !_cma! GTR !_cmb! (set "_F%%S_t0=1") else (set "_F%%S_t0=0")
-:_cmp_d1
-for %%S in (!_SP!) do set "_RET=!_F%%S_t0!"
-goto :_ret_lam_0
-:_ret_lam_0
-set /a "_SP-=1"
-goto :eof
-:lam_1
-set /a "_SP+=1"
-set "_clos_id=%~1"
-shift
-for %%S in (!_SP!) do set "_F%%S_v0=%~1"
-for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v0!"
-for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v0!"
-for %%S in (!_SP!) do set /a "_F%%S_t0=_F%%S_t0*_F%%S_t1"
-for %%S in (!_SP!) do set "_RET=!_F%%S_t0!"
-goto :_ret_lam_1
-:_ret_lam_1
+goto :_ret_fn_TopSquaredSum
+:_ret_fn_TopSquaredSum
 set /a "_SP-=1"
 goto :eof
 :__ply_trap
 set /a "_HID+=1"
 set "_O_!_HID!___t=%~1"
+set "_tm=%~2"
 set /a "_HID+=1"
-set "_S_s!_HID!=%~2"
+set "_S_s!_HID!=!_tm:~15!"
 set /a "_tid=_HID-1"
 for %%T in (!_tid!) do (
   set "_O_%%T_f_Message=s!_HID!"
@@ -106375,7 +106305,7 @@ shift
 set "_raw=%~1"
 set /a "_CLI_A0=!_raw!"
 call :fn_Evaluate "!_CLI_A0!"
-if "!_EX_ACTIVE!"=="1" (>&2 echo PLY_BATCH_TRAP=!_EX_TRAP! & exit /b 97)
+if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
 :__ply_init
@@ -106458,10 +106388,10 @@ call :fn_DomainException_ctor "!_ca0!" "!_ca1!"
 if "!_EX_ACTIVE!"=="1" goto :_try_f3
 for %%S in (!_SP!) do set "_th_obj=!_F%%S_t0!"
 if not "!_th_obj!"=="__PLY_NULL__" goto :_th_ok9
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_try_f3
 :_th_ok9
-for %%O in (!_th_obj!) do (set "_EX_OBJ=%%O" & set "_EX_TYPE=!_O_%%O___t!" & set "_EX_TRAP=Exception")
+for %%O in (!_th_obj!) do (set "_EX_OBJ=%%O" & set "_EX_TYPE=!_O_%%O___t!" & set "_EX_TRAP=PLY_BATCH_TRAP=Exception")
 set "_EX_ACTIVE=1"
 goto :_try_f3
 :_if_e6
@@ -106486,7 +106416,7 @@ goto :_if_t10
 for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v3!"
 for %%S in (!_SP!) do set "_mc_r=!_F%%S_t0!"
 if not "!_mc_r!"=="__PLY_NULL__" goto :_nn_ok12
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_try_c0
 :_nn_ok12
 for %%S in (!_SP!) do set "_ca0=!_F%%S_t0!"
@@ -106524,13 +106454,13 @@ set "_EX_ACTIVE=0"
 for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v4!"
 for %%S in (!_SP!) do set "_fl_o=!_F%%S_t1!"
 if not "!_fl_o!"=="__PLY_NULL__" goto :_nn_ok19
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_try_ff17
 :_nn_ok19
 for %%S in (!_SP!) do for %%O in (!_fl_o!) do set "_F%%S_t1=!_O_%%O_f_Message!"
 for %%S in (!_SP!) do set "_sl_h=!_F%%S_t1!"
 if not "!_sl_h!"=="__PLY_NULL__" goto :_nn_ok20
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_try_ff17
 :_nn_ok20
 call :__ply_strlen "!_sl_h!"
@@ -106574,7 +106504,7 @@ for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v2!"
 for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v1!"
 for %%S in (!_SP!) do set "_fl_o=!_F%%S_t1!"
 if not "!_fl_o!"=="__PLY_NULL__" goto :_nn_ok23
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_Evaluate
 :_nn_ok23
 for %%S in (!_SP!) do for %%O in (!_fl_o!) do set "_F%%S_t1=!_O_%%O_f16_0!"
@@ -106612,7 +106542,7 @@ for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v0!"
 for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v0!"
 for %%S in (!_SP!) do set "_fl_o=!_F%%S_t1!"
 if not "!_fl_o!"=="__PLY_NULL__" goto :_nn_ok27
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_ScopeTracker_Dispose
 :_nn_ok27
 for %%S in (!_SP!) do for %%O in (!_fl_o!) do set "_F%%S_t1=!_O_%%O_f16_0!"
@@ -106621,7 +106551,7 @@ for %%S in (!_SP!) do set /a "_F%%S_t1=_F%%S_t1+_F%%S_t2"
 for %%S in (!_SP!) do set "_fs_obj=!_F%%S_t0!"
 for %%S in (!_SP!) do set "_fs_val=!_F%%S_t1!"
 if not "!_fs_obj!"=="__PLY_NULL__" goto :_nn_ok28
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_ScopeTracker_Dispose
 :_nn_ok28
 for %%O in (!_fs_obj!) do set "_O_%%O_f16_0=!_fs_val!"
@@ -106654,8 +106584,9 @@ goto :eof
 :__ply_trap
 set /a "_HID+=1"
 set "_O_!_HID!___t=%~1"
+set "_tm=%~2"
 set /a "_HID+=1"
-set "_S_s!_HID!=%~2"
+set "_S_s!_HID!=!_tm:~15!"
 set /a "_tid=_HID-1"
 for %%T in (!_tid!) do (
   set "_O_%%T_f_Message=s!_HID!"
@@ -114797,7 +114728,7 @@ set /a "_CLI_A0=!_raw!"
 set "_raw=%~2"
 set /a "_CLI_A1=!_raw!"
 call :fn_CombineAsync "!_CLI_A0!" "!_CLI_A1!"
-if "!_EX_ACTIVE!"=="1" (>&2 echo PLY_BATCH_TRAP=!_EX_TRAP! & exit /b 97)
+if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
 :__ply_worker
@@ -114883,13 +114814,13 @@ if not exist "!_wdir!\t1.done" goto :_wa_w0
 if not exist "!_wdir!\t0.err" goto :_wa_ok1
 set /p _werr=<"!_wdir!\t0.err"
 rd /s /q "!_wdir!"
-for /f "tokens=1,2 delims=:" %%A in ("!_werr!") do call :__ply_trap %%A %%B
+for /f "tokens=1,2 delims=:" %%A in ("!_werr!") do call :__ply_trap %%A "%%B"
 goto :_ret_fn_CombineAsync
 :_wa_ok1
 if not exist "!_wdir!\t1.err" goto :_wa_ok2
 set /p _werr=<"!_wdir!\t1.err"
 rd /s /q "!_wdir!"
-for /f "tokens=1,2 delims=:" %%A in ("!_werr!") do call :__ply_trap %%A %%B
+for /f "tokens=1,2 delims=:" %%A in ("!_werr!") do call :__ply_trap %%A "%%B"
 goto :_ret_fn_CombineAsync
 :_wa_ok2
 set /a "_HID+=1"
@@ -114909,7 +114840,7 @@ for %%S in (!_SP!) do set "_F%%S_t1=0"
 for %%S in (!_SP!) do set "_la_id=!_F%%S_t0!"
 for %%S in (!_SP!) do set "_la_idx=!_F%%S_t1!"
 if not "!_la_id!"=="__PLY_NULL__" goto :_nn_ok3
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_CombineAsync
 :_nn_ok3
 for %%A in (!_la_id!) do set /a "_la_len=_AL_%%A"
@@ -114917,7 +114848,7 @@ set /a "_bs=(_la_idx>>31)&1"
 if !_bs! NEQ 0 goto :_bd_bad5
 if !_la_idx! LSS !_la_len! goto :_bd_ok4
 :_bd_bad5
-call :__ply_trap 5 IndexOutOfRange
+call :__ply_trap 5 "PLY_BATCH_TRAP=IndexOutOfRange"
 goto :_ret_fn_CombineAsync
 :_bd_ok4
 for %%S in (!_SP!) do for %%A in (!_la_id!) do for %%I in (!_la_idx!) do set "_F%%S_t0=!_A_%%A_%%I!"
@@ -114926,7 +114857,7 @@ for %%S in (!_SP!) do set "_F%%S_t2=1"
 for %%S in (!_SP!) do set "_la_id=!_F%%S_t1!"
 for %%S in (!_SP!) do set "_la_idx=!_F%%S_t2!"
 if not "!_la_id!"=="__PLY_NULL__" goto :_nn_ok6
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_CombineAsync
 :_nn_ok6
 for %%A in (!_la_id!) do set /a "_la_len=_AL_%%A"
@@ -114934,7 +114865,7 @@ set /a "_bs=(_la_idx>>31)&1"
 if !_bs! NEQ 0 goto :_bd_bad8
 if !_la_idx! LSS !_la_len! goto :_bd_ok7
 :_bd_bad8
-call :__ply_trap 5 IndexOutOfRange
+call :__ply_trap 5 "PLY_BATCH_TRAP=IndexOutOfRange"
 goto :_ret_fn_CombineAsync
 :_bd_ok7
 for %%S in (!_SP!) do for %%A in (!_la_id!) do for %%I in (!_la_idx!) do set "_F%%S_t1=!_A_%%A_%%I!"
@@ -114947,8 +114878,9 @@ goto :eof
 :__ply_trap
 set /a "_HID+=1"
 set "_O_!_HID!___t=%~1"
+set "_tm=%~2"
 set /a "_HID+=1"
-set "_S_s!_HID!=%~2"
+set "_S_s!_HID!=!_tm:~15!"
 set /a "_tid=_HID-1"
 for %%T in (!_tid!) do (
   set "_O_%%T_f_Message=s!_HID!"
@@ -121287,40 +121219,100 @@ Returns i32.
 
 ```bat
 @echo off
-setlocal EnableExtensions DisableDelayedExpansion
-set /a "_ply_t0=0"
-set /a "_ply_v0=_ply_t0"
-set /a "_ply_t0=1"
-set /a "_ply_v1=_ply_t0"
-goto _ply_l1
-:_ply_l0
-set /a "_ply_t2=_ply_v1*_ply_v1"
-set /a "_ply_t0=_ply_v0+_ply_t2"
-set /a "_ply_v0=_ply_t0"
-set /a "_ply_w0=_ply_v1"
-set /a "_ply_w1=_ply_v0"
-set _ply_o0=step 
-set _ply_o1=: sum=
-setlocal EnableDelayedExpansion
-echo(!_ply_o0!!_ply_w0!!_ply_o1!!_ply_w1!
-endlocal
-set /a "_ply_t2=1"
-set /a "_ply_t0=_ply_v1+_ply_t2"
-set /a "_ply_v1=_ply_t0"
-:_ply_l1
-set /a "_ply_t1=3"
-set /a "_ply_t2=(_ply_v1>>31)&1"
-set /a "_ply_t3=(_ply_t1>>31)&1"
-if %_ply_t2% EQU %_ply_t3% goto _ply_l3
-if %_ply_t2% GTR %_ply_t3% goto _ply_l0
-goto _ply_l2
-:_ply_l3
-set /a "_ply_t2=_ply_v1&2147483647"
-set /a "_ply_t3=_ply_t1&2147483647"
-if %_ply_t2% LEQ %_ply_t3% goto _ply_l0
-goto _ply_l2
-:_ply_l2
-exit /b %_ply_v0%
+setlocal EnableExtensions EnableDelayedExpansion
+set "_SP=0"
+set "_HID=0"
+set "_CS=0"
+set "_WID=0"
+set "_EX_ACTIVE=0"
+set "_EX_STK_N=0"
+if "%~1"=="" goto :__ply_default
+if "%~1"=="Run" goto :__ply_cli_Run
+:__ply_default
+call :fn_Run
+if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
+exit /b !_RET!
+:__ply_cli_Run
+shift
+call :fn_Run
+if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
+echo(!_RET!
+exit /b 0
+:fn_Run
+set /a "_SP+=1"
+for %%S in (!_SP!) do set "_F%%S_t0=0"
+for %%S in (!_SP!) do set "_F%%S_v0=!_F%%S_t0!"
+for %%S in (!_SP!) do set "_F%%S_t0=1"
+for %%S in (!_SP!) do set "_F%%S_v1=!_F%%S_t0!"
+goto :_lp_t1
+:_lp_s0
+for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v0!"
+for %%S in (!_SP!) do set "_F%%S_t1=!_F%%S_v1!"
+for %%S in (!_SP!) do set "_F%%S_t2=!_F%%S_v1!"
+for %%S in (!_SP!) do set /a "_F%%S_t1=_F%%S_t1*_F%%S_t2"
+for %%S in (!_SP!) do set /a "_F%%S_t0=_F%%S_t0+_F%%S_t1"
+for %%S in (!_SP!) do set "_F%%S_v0=!_F%%S_t0!"
+set /a "_HID+=1"
+set "_S_s!_HID!=step "
+for %%S in (!_SP!) do set "_F%%S_t1=s!_HID!"
+for %%S in (!_SP!) do set "_F%%S_t3=!_F%%S_v1!"
+for %%S in (!_SP!) do set "_fi_v=!_F%%S_t3!"
+set /a "_HID+=1"
+set "_S_s!_HID!=!_fi_v!"
+for %%S in (!_SP!) do set "_F%%S_t2=s!_HID!"
+set /a "_HID+=1"
+set "_S_s!_HID!=: sum="
+for %%S in (!_SP!) do set "_F%%S_t3=s!_HID!"
+for %%S in (!_SP!) do set "_F%%S_t5=!_F%%S_v0!"
+for %%S in (!_SP!) do set "_fi_v=!_F%%S_t5!"
+set /a "_HID+=1"
+set "_S_s!_HID!=!_fi_v!"
+for %%S in (!_SP!) do set "_F%%S_t4=s!_HID!"
+set "_sc_out="
+for %%S in (!_SP!) do set "_sc_h=!_F%%S_t1!"
+if not "!_sc_h!"=="__PLY_NULL__" for %%H in (!_sc_h!) do set "_sc_out=!_sc_out!!_S_%%H!"
+for %%S in (!_SP!) do set "_sc_h=!_F%%S_t2!"
+if not "!_sc_h!"=="__PLY_NULL__" for %%H in (!_sc_h!) do set "_sc_out=!_sc_out!!_S_%%H!"
+for %%S in (!_SP!) do set "_sc_h=!_F%%S_t3!"
+if not "!_sc_h!"=="__PLY_NULL__" for %%H in (!_sc_h!) do set "_sc_out=!_sc_out!!_S_%%H!"
+for %%S in (!_SP!) do set "_sc_h=!_F%%S_t4!"
+if not "!_sc_h!"=="__PLY_NULL__" for %%H in (!_sc_h!) do set "_sc_out=!_sc_out!!_S_%%H!"
+set /a "_HID+=1"
+set "_S_s!_HID!=!_sc_out!"
+for %%S in (!_SP!) do set "_F%%S_t0=s!_HID!"
+for %%S in (!_SP!) do set "_wl_h=!_F%%S_t0!"
+if "!_wl_h!"=="__PLY_NULL__" goto :_wl_nl3
+for %%H in (!_wl_h!) do echo(!_S_%%H!
+goto :_wl_dn4
+:_wl_nl3
+echo(
+:_wl_dn4
+for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v1!"
+for %%S in (!_SP!) do set "_F%%S_t1=1"
+for %%S in (!_SP!) do set /a "_F%%S_t0=_F%%S_t0+_F%%S_t1"
+for %%S in (!_SP!) do set "_F%%S_v1=!_F%%S_t0!"
+:_lp_t1
+for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v1!"
+for %%S in (!_SP!) do set "_F%%S_t1=3"
+for %%S in (!_SP!) do set /a "_ca=_F%%S_t0, _cb=_F%%S_t1"
+set /a "_csa=(_ca>>31)&1, _csb=(_cb>>31)&1"
+if !_csa! EQU !_csb! goto :_cmp_s5
+for %%S in (!_SP!) do if !_csa! GTR !_csb! (set "_F%%S_t0=1") else (set "_F%%S_t0=0")
+goto :_cmp_d6
+:_cmp_s5
+set /a "_cma=_ca&2147483647, _cmb=_cb&2147483647"
+for %%S in (!_SP!) do if !_cma! LEQ !_cmb! (set "_F%%S_t0=1") else (set "_F%%S_t0=0")
+:_cmp_d6
+for %%S in (!_SP!) do set "_br=!_F%%S_t0!"
+if "!_br!"=="1" goto :_lp_s0
+goto :_lp_e2
+:_lp_e2
+for %%S in (!_SP!) do set "_F%%S_t0=!_F%%S_v0!"
+for %%S in (!_SP!) do set "_RET=!_F%%S_t0!"
+goto :_ret_fn_Run
+:_ret_fn_Run
+set /a "_SP-=1"
+goto :eof
 ```
 
 </details>
@@ -128884,7 +128876,7 @@ set "_raw=%~2"
 call :__ply_parse_u32 "!_raw!"
 set "_CLI_A1=!_RET!"
 call :fn_ExtractBits "!_CLI_A0!" "!_CLI_A1!"
-if "!_EX_ACTIVE!"=="1" (>&2 echo PLY_BATCH_TRAP=!_EX_TRAP! & exit /b 97)
+if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 call :__ply_fmt_u32 "!_RET!"
 echo(!_RET!
 exit /b 0
@@ -128911,7 +128903,7 @@ set /a "_CLI_A1=!_raw!"
 set "_raw=%~3"
 set /a "_CLI_A2=!_raw!"
 call :fn_SumSlice "!_CLI_A0!" "!_CLI_A1!" "!_CLI_A2!"
-if "!_EX_ACTIVE!"=="1" (>&2 echo PLY_BATCH_TRAP=!_EX_TRAP! & exit /b 97)
+if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
 :__ply_init
@@ -128972,7 +128964,7 @@ for %%S in (!_SP!) do set "_F%%S_t3=!_F%%S_v1!"
 for %%S in (!_SP!) do set "_F%%S_t4=!_F%%S_v2!"
 for %%S in (!_SP!) do set "_vo_src=!_F%%S_t2!"
 if not "!_vo_src!"=="__PLY_NULL__" goto :_vo_nn0
-call :__ply_trap 10 ArgumentOutOfRange
+call :__ply_trap 10 "PLY_BATCH_TRAP=ArgumentOutOfRange"
 goto :_ret_fn_SumSlice
 :_vo_nn0
 set "_vo_arr=!_vo_src!" & set "_vo_base=0"
@@ -128981,7 +128973,7 @@ for %%S in (!_SP!) do set "_vo_st=!_F%%S_t3!"
 for %%S in (!_SP!) do set "_vo_ln=!_F%%S_t4!"
 set /a "_vo_end=_vo_st+_vo_ln, _vs1=(_vo_st>>31)&1, _vs2=(_vo_ln>>31)&1"
 if !_vs1! EQU 0 if !_vs2! EQU 0 if !_vo_end! LEQ !_vo_slen! goto :_vs_ok2
-call :__ply_trap 10 ArgumentOutOfRange
+call :__ply_trap 10 "PLY_BATCH_TRAP=ArgumentOutOfRange"
 goto :_ret_fn_SumSlice
 :_vs_ok2
 set /a "_HID+=1, _vo_off=_vo_base+_vo_st"
@@ -128993,7 +128985,7 @@ for %%V in (!_vo_src!) do (set "_vo_arr=!_V_%%V_arr!" & set /a "_vo_base=_V_%%V_
 set "_vo_st=0" & set "_vo_ln=!_vo_slen!"
 set /a "_vo_end=_vo_st+_vo_ln, _vs1=(_vo_st>>31)&1, _vs2=(_vo_ln>>31)&1"
 if !_vs1! EQU 0 if !_vs2! EQU 0 if !_vo_end! LEQ !_vo_slen! goto :_vs_ok3
-call :__ply_trap 10 ArgumentOutOfRange
+call :__ply_trap 10 "PLY_BATCH_TRAP=ArgumentOutOfRange"
 goto :_ret_fn_SumSlice
 :_vs_ok3
 set /a "_HID+=1, _vo_off=_vo_base+_vo_st"
@@ -129029,13 +129021,13 @@ set "_P_!_HID!_arr=!_pa_arr!" & set "_P_!_HID!_base=!_pa_base!" & set "_P_!_HID!
 for %%S in (!_SP!) do set "_F%%S_t2=!_HID!"
 for %%S in (!_SP!) do set "_pl_p=!_F%%S_t2!"
 if not "!_pl_p!"=="0" for %%P in (!_pl_p!) do if not "!_P_%%P_arr!"=="0" goto :_pt_nn10
-call :__ply_trap 6 NullReference
+call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference"
 goto :_ret_fn_SumSlice
 :_pt_nn10
 for %%P in (!_pl_p!) do (set "_pt_arr=!_P_%%P_arr!" & set /a "_pt_base=_P_%%P_base, _pt_boff=_P_%%P_boff, _pt_rb=_P_%%P_rb")
 set /a "_pt_max=_pt_rb-4, _pt_s=(_pt_boff>>31)&1"
 if !_pt_s! EQU 0 if !_pt_boff! LEQ !_pt_max! goto :_pt_ok11
-call :__ply_trap 5 IndexOutOfRange
+call :__ply_trap 5 "PLY_BATCH_TRAP=IndexOutOfRange"
 goto :_ret_fn_SumSlice
 :_pt_ok11
 set /a "_pt_idx=_pt_base+(_pt_boff/4)"
@@ -129073,8 +129065,9 @@ goto :eof
 :__ply_trap
 set /a "_HID+=1"
 set "_O_!_HID!___t=%~1"
+set "_tm=%~2"
 set /a "_HID+=1"
-set "_S_s!_HID!=%~2"
+set "_S_s!_HID!=!_tm:~15!"
 set /a "_tid=_HID-1"
 for %%T in (!_tid!) do (
   set "_O_%%T_f_Message=s!_HID!"

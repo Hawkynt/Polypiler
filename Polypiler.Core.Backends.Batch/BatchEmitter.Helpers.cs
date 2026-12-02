@@ -183,7 +183,7 @@ public static partial class BatchEmitter {
         lines.Add($":__ply_enum_parse_{eid}");
         lines.Add("set \"_eh=%~1\"");
         lines.Add("set \"_eic=%~2\"");
-        lines.Add($"if \"!_eh!\"==\"{_nullToken}\" (call :__ply_trap {this._classIds[IrExceptionClass.FormatException]} InvalidFormat & goto :eof)");
+        lines.Add($"if \"!_eh!\"==\"{_nullToken}\" (call :__ply_trap {this._classIds[IrExceptionClass.FormatException]} \"PLY_BATCH_TRAP=InvalidFormat\" & goto :eof)");
         lines.Add("for %%H in (!_eh!) do set \"_es=!_S_%%H!\"");
         foreach (var m in en.Members) {
           var mv = FormatConstValue(en.Underlying, m.Value);
@@ -191,13 +191,12 @@ public static partial class BatchEmitter {
           lines.Add($"if \"!_eic!\"==\"1\" (if /i \"!_es!\"==\"{mn}\" (set \"_RET={mv}\" & goto :eof)) else (if \"!_es!\"==\"{mn}\" (set \"_RET={mv}\" & goto :eof))");
         }
 
-        lines.Add($"call :__ply_trap {this._classIds[IrExceptionClass.FormatException]} InvalidFormat");
+        lines.Add($"call :__ply_trap {this._classIds[IrExceptionClass.FormatException]} \"PLY_BATCH_TRAP=InvalidFormat\"");
         lines.Add("goto :eof");
       }
     }
 
-    private void EmitRuntimeHelpers(List<string> lines) {
-      // Expand transitive helper dependencies.
+    private void ExpandHelperDependencies() {
       var expanded = true;
       while (expanded) {
         expanded = false;
@@ -219,22 +218,26 @@ public static partial class BatchEmitter {
         Dep("list_ops", "streq", "trap");
         Dep("streq", "strlen");
         Dep("strcmp", "strlen", "strcode");
-        Dep("stridx", "strlen", "streq");
-        Dep("strridx", "strlen", "streq");
+        Dep("stridx", "strlen", "streq", "trap");
+        Dep("strridx", "strlen", "streq", "trap");
         Dep("substr", "strlen", "trap");
         Dep("strcode", "strlen", "trap");
         Dep("mulchk32", "trap");
         Dep("udiv32", "trap");
         Dep("cmp_i64", "cmp_u32");
         Dep("cmp_u64", "cmp_u32");
+        this.ExpandExtendedHelperDependencies(Dep);
       }
+    }
 
+    private void EmitRuntimeHelpers(List<string> lines) {
       if (this._usedHelpers.Contains("trap")) {
         lines.Add(":__ply_trap");
         lines.Add("set /a \"_HID+=1\"");
         lines.Add("set \"_O_!_HID!___t=%~1\"");
+        lines.Add("set \"_tm=%~2\"");
         lines.Add("set /a \"_HID+=1\"");
-        lines.Add("set \"_S_s!_HID!=%~2\"");
+        lines.Add("set \"_S_s!_HID!=!_tm:~15!\"");
         lines.Add("set /a \"_tid=_HID-1\"");
         lines.Add("for %%T in (!_tid!) do (");
         lines.Add("  set \"_O_%%T_f_Message=s!_HID!\"");
@@ -268,7 +271,7 @@ public static partial class BatchEmitter {
 
       if (this._usedHelpers.Contains("udiv32")) {
         lines.Add(":__ply_udiv32");
-        lines.Add($"if \"%~2\"==\"0\" (call :__ply_trap {this._classIds[IrExceptionClass.DivideByZeroException]} DivideByZero & goto :eof)");
+        lines.Add($"if \"%~2\"==\"0\" (call :__ply_trap {this._classIds[IrExceptionClass.DivideByZeroException]} \"PLY_BATCH_TRAP=DivideByZero\" & goto :eof)");
         lines.Add("set /a \"_ud_a=%~1, _ud_b=%~2, _ud_q=0, _ud_r=0\"");
         lines.Add("for /l %%I in (31,-1,0) do (");
         lines.Add("  set /a \"_ud_r=(_ud_r<<1)|((_ud_a>>%%I)&1)\"");
@@ -289,10 +292,10 @@ public static partial class BatchEmitter {
         lines.Add("if !_ma! EQU 0 (set \"_RET=0\" & goto :eof)");
         lines.Add("if !_mb! EQU 0 (set \"_RET=0\" & goto :eof)");
         lines.Add("set /a \"_mp=_ma*_mb, _mn=-2147483647-1\"");
-        lines.Add($"if !_ma! EQU !_mn! if !_mb! EQU -1 (call :__ply_trap {this._classIds[IrExceptionClass.OverflowException]} IntegerOverflow & goto :eof)");
-        lines.Add($"if !_mb! EQU !_mn! if !_ma! EQU -1 (call :__ply_trap {this._classIds[IrExceptionClass.OverflowException]} IntegerOverflow & goto :eof)");
+        lines.Add($"if !_ma! EQU !_mn! if !_mb! EQU -1 (call :__ply_trap {this._classIds[IrExceptionClass.OverflowException]} \"PLY_BATCH_TRAP=IntegerOverflow\" & goto :eof)");
+        lines.Add($"if !_mb! EQU !_mn! if !_ma! EQU -1 (call :__ply_trap {this._classIds[IrExceptionClass.OverflowException]} \"PLY_BATCH_TRAP=IntegerOverflow\" & goto :eof)");
         lines.Add("set /a \"_mq=_mp/_ma\"");
-        lines.Add($"if !_mq! NEQ !_mb! (call :__ply_trap {this._classIds[IrExceptionClass.OverflowException]} IntegerOverflow & goto :eof)");
+        lines.Add($"if !_mq! NEQ !_mb! (call :__ply_trap {this._classIds[IrExceptionClass.OverflowException]} \"PLY_BATCH_TRAP=IntegerOverflow\" & goto :eof)");
         lines.Add("set \"_RET=!_mp!\"");
         lines.Add("goto :eof");
       }
@@ -382,6 +385,7 @@ public static partial class BatchEmitter {
 
       this.Emit64BitHelpers(lines);
       this.EmitStringHelpers(lines);
+      this.EmitExtendedHelpers(lines);
       this.EmitCollectionHelpers(lines);
       this.EmitSequenceHelpers(lines);
     }
@@ -544,7 +548,7 @@ public static partial class BatchEmitter {
 
       if (this._usedHelpers.Contains("udiv64")) {
         lines.Add(":__ply_udiv64");
-        lines.Add($"if \"%~2\"==\"0:0\" (call :__ply_trap {this._classIds[IrExceptionClass.DivideByZeroException]} DivideByZero & goto :eof)");
+        lines.Add($"if \"%~2\"==\"0:0\" (call :__ply_trap {this._classIds[IrExceptionClass.DivideByZeroException]} \"PLY_BATCH_TRAP=DivideByZero\" & goto :eof)");
         lines.Add("set \"_u64_a=%~1\"");
         lines.Add("set \"_u64_b=%~2\"");
         lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_u64_a!\") do (set /a \"_u64_ah=%%A, _u64_al=%%B\")");
@@ -571,8 +575,8 @@ public static partial class BatchEmitter {
 
       if (this._usedHelpers.Contains("sdiv64")) {
         lines.Add(":__ply_sdiv64");
-        lines.Add($"if \"%~2\"==\"0:0\" (call :__ply_trap {this._classIds[IrExceptionClass.DivideByZeroException]} DivideByZero & goto :eof)");
-        lines.Add($"if \"%~1\"==\"-2147483648:0\" if \"%~2\"==\"-1:-1\" (call :__ply_trap {this._classIds[IrExceptionClass.OverflowException]} IntegerOverflow & goto :eof)");
+        lines.Add($"if \"%~2\"==\"0:0\" (call :__ply_trap {this._classIds[IrExceptionClass.DivideByZeroException]} \"PLY_BATCH_TRAP=DivideByZero\" & goto :eof)");
+        lines.Add($"if \"%~1\"==\"-2147483648:0\" if \"%~2\"==\"-1:-1\" (call :__ply_trap {this._classIds[IrExceptionClass.OverflowException]} \"PLY_BATCH_TRAP=IntegerOverflow\" & goto :eof)");
         lines.Add("set \"_s64_a=%~1\"");
         lines.Add("set \"_s64_b=%~2\"");
         lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_s64_a!\") do set /a \"_s64_sa=(%%A>>31)&1\"");
@@ -716,12 +720,12 @@ public static partial class BatchEmitter {
         lines.Add(":__ply_substr");
         lines.Add("set \"_sh=%~1\"");
         lines.Add("set /a \"_st=%~2, _sl=%~3\"");
-        lines.Add($"if \"!_sh!\"==\"{_nullToken}\" (call :__ply_trap {this._classIds[IrExceptionClass.NullReferenceException]} NullReference & goto :eof)");
+        lines.Add($"if \"!_sh!\"==\"{_nullToken}\" (call :__ply_trap {this._classIds[IrExceptionClass.NullReferenceException]} \"PLY_BATCH_TRAP=NullReference\" & goto :eof)");
         lines.Add("call :__ply_strlen \"!_sh!\"");
         lines.Add("set /a \"_tot=_RET, _end=_st+_sl\"");
-        lines.Add($"if !_st! LSS 0 (call :__ply_trap {this._classIds[IrExceptionClass.IndexOutOfRangeException]} IndexOutOfRange & goto :eof)");
-        lines.Add($"if !_sl! LSS 0 (call :__ply_trap {this._classIds[IrExceptionClass.IndexOutOfRangeException]} IndexOutOfRange & goto :eof)");
-        lines.Add($"if !_end! GTR !_tot! (call :__ply_trap {this._classIds[IrExceptionClass.IndexOutOfRangeException]} IndexOutOfRange & goto :eof)");
+        lines.Add($"if !_st! LSS 0 (call :__ply_trap {this._classIds[IrExceptionClass.IndexOutOfRangeException]} \"PLY_BATCH_TRAP=IndexOutOfRange\" & goto :eof)");
+        lines.Add($"if !_sl! LSS 0 (call :__ply_trap {this._classIds[IrExceptionClass.IndexOutOfRangeException]} \"PLY_BATCH_TRAP=IndexOutOfRange\" & goto :eof)");
+        lines.Add($"if !_end! GTR !_tot! (call :__ply_trap {this._classIds[IrExceptionClass.IndexOutOfRangeException]} \"PLY_BATCH_TRAP=IndexOutOfRange\" & goto :eof)");
         lines.Add("set /a \"_HID+=1\"");
         lines.Add("set \"_nh=s!_HID!\"");
         lines.Add("if !_sl! EQU 0 (set \"_S_!_nh!=\") else (for %%H in (!_sh!) do for %%A in (!_st!) do for %%B in (!_sl!) do set \"_S_!_nh!=!_S_%%H:~%%A,%%B!\")");
@@ -736,6 +740,8 @@ public static partial class BatchEmitter {
         lines.Add("set /a \"_if=%~3\"");
         lines.Add("call :__ply_strlen \"!_ih!\"");
         lines.Add("set /a \"_hl=_RET\"");
+        lines.Add($"if !_if! LSS 0 (call :__ply_trap {this._classIds[IrExceptionClass.IndexOutOfRangeException]} \"PLY_BATCH_TRAP=IndexOutOfRange\" & goto :eof)");
+        lines.Add($"if !_if! GTR !_hl! (call :__ply_trap {this._classIds[IrExceptionClass.IndexOutOfRangeException]} \"PLY_BATCH_TRAP=IndexOutOfRange\" & goto :eof)");
         lines.Add("call :__ply_strlen \"!_in!\"");
         lines.Add("set /a \"_nl=_RET\"");
         lines.Add("if !_nl! EQU 0 (set \"_RET=!_if!\" & goto :eof)");
@@ -756,11 +762,11 @@ public static partial class BatchEmitter {
         lines.Add("set \"_ch_h=%~1\"");
         lines.Add("set /a \"_ch_i=%~2\"");
         lines.Add("call :__ply_strlen \"!_ch_h!\"");
-        lines.Add($"if !_ch_i! LSS 0 (call :__ply_trap {this._classIds[IrExceptionClass.IndexOutOfRangeException]} IndexOutOfRange & goto :eof)");
-        lines.Add($"if !_ch_i! GEQ !_RET! (call :__ply_trap {this._classIds[IrExceptionClass.IndexOutOfRangeException]} IndexOutOfRange & goto :eof)");
+        lines.Add($"if !_ch_i! LSS 0 (call :__ply_trap {this._classIds[IrExceptionClass.IndexOutOfRangeException]} \"PLY_BATCH_TRAP=IndexOutOfRange\" & goto :eof)");
+        lines.Add($"if !_ch_i! GEQ !_RET! (call :__ply_trap {this._classIds[IrExceptionClass.IndexOutOfRangeException]} \"PLY_BATCH_TRAP=IndexOutOfRange\" & goto :eof)");
         lines.Add("for %%H in (!_ch_h!) do for %%I in (!_ch_i!) do set \"_ch_c=!_S_%%H:~%%I,1!\"");
         lines.Add("set \"_RET=0\"");
-        lines.Add("set \"_asc= !\"#$%%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\"");
+        lines.Add("set \"_asc= !_BANG!!_QUOT!#$%%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]!_CARET!_`abcdefghijklmnopqrstuvwxyz{|}~\"");
         lines.Add("for /l %%K in (0,1,94) do (set \"_ac=!_asc:~%%K,1!\" & if \"!_ac!\"==\"!_ch_c!\" (set /a \"_RET=%%K+32\" & goto :eof))");
         lines.Add("goto :eof");
       }
@@ -797,9 +803,8 @@ public static partial class BatchEmitter {
         lines.Add("for %%M in (!_mf_id!) do set /a \"_mf_n=_M_%%M_cap-1\"");
         lines.Add("if !_mf_n! LSS 0 (set \"_RET=-1\" & goto :eof)");
         lines.Add("for /l %%I in (0,1,!_mf_n!) do (");
-        lines.Add("  for %%M in (!_mf_id!) do set \"_mf_u=!_M_%%M_u_%%I!\"");
-        lines.Add("  if \"!_mf_u!\"==\"1\" (");
-        lines.Add("    for %%M in (!_mf_id!) do set \"_mf_k=!_M_%%M_k_%%I!\"");
+        lines.Add("  for %%M in (!_mf_id!) do if defined _M_%%M_u_%%I (");
+        lines.Add("    set \"_mf_k=!_M_%%M_k_%%I!\"");
         lines.Add("    if \"!_mf_str!\"==\"1\" (");
         lines.Add("      call :__ply_streq \"!_mf_k!\" \"!_mf_key!\"");
         lines.Add("      if \"!_RET!\"==\"1\" (set \"_RET=%%I\" & goto :eof)");
@@ -832,7 +837,7 @@ public static partial class BatchEmitter {
         lines.Add("if \"!_RET!\"==\"-1\" (set \"_RET=0\" & goto :eof)");
         lines.Add("set \"_mr_sl=!_RET!\"");
         lines.Add("for %%M in (!_mr_id!) do (");
-        lines.Add("  for %%S in (!_mr_sl!) do set \"_M_%%M_u_%%S=0\"");
+        lines.Add("  for %%S in (!_mr_sl!) do set \"_M_%%M_u_%%S=\"");
         lines.Add("  set /a \"_M_%%M_cnt-=1\"");
         lines.Add("  if \"!_M_%%M_ord!\"==\"1\" (");
         lines.Add("    set /a \"_fn=_M_%%M_fn\"");

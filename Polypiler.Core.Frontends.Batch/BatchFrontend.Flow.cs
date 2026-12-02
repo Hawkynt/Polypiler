@@ -139,7 +139,8 @@ public static partial class BatchFrontend {
       foreach (var index in reachable) {
         var current = entry[index].Current;
         var instruction = instructions[index];
-        if (instruction is Assignment { ReadsDelayedExpansion: true } && current.DelayedExpansion is not true)
+        if (instruction is Assignment { ReadsDelayedExpansion: true } or Jump { ReadsDelayedExpansion: true } or Exit { ReadsDelayedExpansion: true }
+            && current.DelayedExpansion is not true)
           throw new Refusal(instruction.Line, "delayed expansion must be enabled on every path to this read");
         foreach (var local in References(instruction))
           if (!current.Assigned.Contains(local))
