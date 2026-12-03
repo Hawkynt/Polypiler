@@ -158,6 +158,38 @@ An example IR fragment is illustrative, **not** a proposed parser grammar:
     Store8(program_ram, base + 2, %sum.value)
     ObserveFlags(%sum.flags)  // retained only if flags are live
 
+## The reference interpreter
+
+`IrInterpreter` is the executable definition of the IR and the oracle of the differential tests.
+`IrInterpreter.Call` evaluates a function with .NET values and throws for a trap or a budget.
+`IrInterpreter.Run(module, function, arguments, options)` (#119) is the observing form: it verifies the
+module first (`PLY0124`, nothing runs), takes and gives scalar `IrValue`s (type plus bit pattern, so a NaN
+payload or the sign of a zero survives), and returns an `ExecutionResult` instead of throwing:
+
+- **Outcome** — `Returned` (with the value), `Trapped` (the `IrTrap`, or the class of an object the
+  program threw, and the statement it happened at), `Aborted` (a diagnostic) or
+  `UndefinedBehaviourReached` (an evaluator signalled a violated `[undefined]` contract).
+- **Budgets** — `MaxSteps` (default 10 000 000) and `MaxCallDepth` (default 10 000). A step is each
+  statement executed, each call and each pass of a loop, so that `while (true) { }` ends too. Exceeding
+  either aborts with `PLY0121`; a run executes on a thread of its own with a stack for that depth.
+- **Trace** — the ordered `EffectEvent`s: lines written to standard output (`Write:stdout`), and the
+  events of external models and evaluators. A foreign call is resolved through `IExternalModel`
+  (`ExternalModel` by name); without a model the run aborts with `PLY0123` before any event.
+- **Probes** — `Steps`, `Allocations` (array, object, collection and closure creations), `MaxFrameDepth`
+  (1 for a function that calls nothing) and, with `RecordValues`, every scalar value each variable was given.
+- **Evaluators** — an `OpcodeEvaluatorRegistry` replaces the interpreter's own meaning of an operation
+  for a node of scalar operands and result. The operations of the tree IR are its intrinsics, so an
+  evaluator is keyed by `IntrinsicId`; a registered one wins over late-bound resolvers (`AddResolver`).
+  Its `EvaluationContext` carries the operands and the options unchanged — `BoundsMode`, `ByteOrder`,
+  `IMemoryModel` (flat by default), `ISchedule` (`Ascending`, `Descending`, `Seeded`) — and can emit an
+  event, trap, report an access outside its region (`PLY0142` under `CheckAll`) or reach undefined
+  behaviour.
+- **Never invented values** — reading a variable that was never given a value aborts with `PLY0120`.
+
+The structural fixture `tests/fixtures/ir/interp/Structural.cs` has a hand-written LLVM IR twin in SSA
+form; `Structural.expected.json` is what `lli` prints running it, and the interpreter's run of every
+case must agree with it.
+
 ## Source locations and provenance
 
 What exists today, on the prototype's tree IR (`Polypiler.Core.IR`), where an instruction is a

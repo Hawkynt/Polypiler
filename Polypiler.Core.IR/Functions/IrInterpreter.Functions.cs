@@ -38,6 +38,7 @@ public static partial class IrInterpreter {
     private object FunctionValue(IrExpr expression, Frame frame) {
       switch (expression) {
         case IrLambda lambda:
+          this.Allocated();
           return new Closure(lambda, [.. lambda.Captures.Select(variable => frame.Locals[variable])]);
         case IrFunctionRef reference:
           return new FunctionReference(program.Functions[reference.Function]);
@@ -75,13 +76,28 @@ public static partial class IrInterpreter {
 
     /// <summary>The body of a closure in a frame of its own that holds the cells it captured and its parameters.</summary>
     private object? Run(Closure closure, object[] arguments) {
+      if (this.Session is not { } session)
+        return this.Body(closure, arguments);
+
+      this.Step();
+      var outer = session.Enter(null);
+      try {
+        return this.Body(closure, arguments);
+      } finally {
+        session.Leave(outer);
+      }
+    }
+
+    private object? Body(Closure closure, object[] arguments) {
       var lambda = closure.Lambda;
       var frame = new Frame();
       for (var index = 0; index < lambda.Captures.Count; ++index)
         frame.Locals[lambda.Captures[index]] = closure.Captured[index];
 
-      for (var index = 0; index < arguments.Length; ++index)
+      for (var index = 0; index < arguments.Length; ++index) {
         frame.Declare(lambda.Parameters[index], arguments[index]);
+        this.Session?.Record(lambda.Parameters[index], arguments[index]);
+      }
 
       if (this.Run(lambda.Body, frame) != Flow.Return && lambda.ReturnType != IrType.Void)
         throw new InvalidOperationException("A lambda ended without returning a value.");
