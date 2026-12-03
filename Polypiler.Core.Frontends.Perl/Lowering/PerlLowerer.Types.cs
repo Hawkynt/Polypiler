@@ -126,16 +126,19 @@ internal sealed partial class PerlLowerer {
     // Create or reuse an IrClassType matching the exact field names & types (reference semantics, #439).
     var shapeKey = string.Join("|", fieldNames.Zip(fieldExprs, (n, e) => $"{n}:{e.Type}"));
     if (!this._recordTypes.TryGetValue(shapeKey, out var cls)) {
-      cls = new IrClassType($"PerlHash{this._recordTypes.Count + 1}");
-      var fields = fieldNames.Zip(fieldExprs, (n, e) => new IrField(n, e.Type, false)).ToArray();
-      cls.Define(fields);
+      // The class the first lowering made for the shape, which the types its callers passed name (#1595).
+      var known = this._callers?.Records.GetValueOrDefault(shapeKey);
+      cls = known ?? new IrClassType($"PerlHash{this._recordTypes.Count + 1}");
+      if (known is null)
+        cls.Define([.. fieldNames.Zip(fieldExprs, (n, e) => new IrField(n, e.Type, false))]);
+      var fields = cls.Fields.ToArray();
       var ctorName = $"{cls.Name}__ctor";
-      var ctor = new IrConstructor(ctorName);
+      if (known is null)
+        cls.DefineMembers([new IrConstructor(ctorName)], [], [], []);
       var selfParam = new IrLocal("self", IrType.Object(cls));
       var ctorParams = fields.Select(f => new IrLocal(f.Name, f.Type)).ToList();
       var ctorBody = fields.Zip(ctorParams, (f, p) => (IrStmt)new IrFieldStore(new IrLocalRef(selfParam), f, new IrLocalRef(p))).Append(new IrReturn(null)).ToArray();
       var ctorFn = new IrFunction(ctorName, false, IrType.Void, [selfParam, .. ctorParams], [], new(ctorBody));
-      cls.DefineMembers([ctor], [], [], []);
       this._recordTypes[shapeKey] = cls;
       this._types.Add(cls);
       this._loweredFunctions[ctorName] = ctorFn;
@@ -155,10 +158,28 @@ internal sealed partial class PerlLowerer {
       return new IrNone(IrType.Optional(IrType.I64));
     }
     if (target.Type.Kind == IrTypeKind.Map) {
-      var k = this.LowerKey(key);
-      return new IrCollection(IrCollectionOp.MapTryGet, IrCollections.Absent(target.Type.Element!)!, [target, this.ToType(k, target.Type.Key!)]);
+      var k = this.ToType(this.LowerKey(key), target.Type.Key!);
+      if (target.Type.Element!.IsVariant)
+        return this.VariantHashRead(target, k);
+      return new IrCollection(IrCollectionOp.MapTryGet, IrCollections.Absent(target.Type.Element!)!, [target, k]);
     }
     throw this.Fail(PerlFrontend.HashOrderUnsupported, simple ? $"hash read on {target.Type}" : $"helem on {target.Type}");
+  }
+
+  /// <summary>
+  /// An element of a hash of scalars of any kind: the scalar under the key, <c>undef</c> where there is
+  /// none - a scalar of any kind holds <c>undef</c> itself, so the read needs no optional. A function of
+  /// the module, so that the hash and the key are evaluated once.
+  /// </summary>
+  private IrExpr VariantHashRead(IrExpr hash, IrExpr key) {
+    var name = "PerlHashRead_" + new string([.. hash.Type.ToString().Select(c => char.IsLetterOrDigit(c) ? c : '_')]);
+    return this.CallGenerated(name, () => {
+      var (map, wanted) = (new IrLocal("hash", hash.Type), new IrLocal("key", key.Type));
+      var present = new IrCollection(IrCollectionOp.MapContainsKey, IrType.Bool, [new IrLocalRef(map), new IrLocalRef(wanted)]);
+      var value = new IrCollection(IrCollectionOp.MapGet, IrType.Variant, [new IrLocalRef(map), new IrLocalRef(wanted)]);
+      return new IrFunction(name, false, IrType.Variant, [map, wanted], [],
+        new IrBlock([new IrIf(present, new IrBlock([new IrReturn(value)]), null), new IrReturn(Undefined())]));
+    }, hash, key);
   }
 
   private void EmitHashStore(IrExpr target, PerlExpr key, IrExpr value, List<IrStmt> statements) {

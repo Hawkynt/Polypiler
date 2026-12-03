@@ -99,7 +99,7 @@ internal sealed partial class PerlLowerer {
       // sees what they pass, the second gives each such sub those types (#1595).
       var (lowerer, module, contracts) = Lowered(null);
       if (lowerer._passed.Count > 0)
-        (lowerer, module, contracts) = Lowered(PerlArgumentTypes.Of(lowerer._passed, lowerer._subs));
+        (lowerer, module, contracts) = Lowered(PerlArgumentTypes.Of(lowerer._passed, lowerer._subs, lowerer._recordTypes));
       var problems = IrVerifier.Verify(module);
       return problems.Count == 0
         ? new(module, [], contracts.Recorded, lowerer._exports, lowerer._testFunctions)

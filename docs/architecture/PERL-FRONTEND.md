@@ -137,6 +137,24 @@ result contract that returns references - `return [10, 20];`, `return \@a;`, `re
 once to see its returns: where every return gives the same array, list or map type, that type is its
 result, and a bare `return` is `undef` only where the type can be null (not a map).
 
+A scalar parameter without a contract that its sub dereferences is a reference rather than a variant,
+which cannot hold one. One indexed as an array (`$p->[i]`, `@$p`, `$#$p`, `$$p[i]`) is a list, nested
+as deep as the body indexes it. One used as a hash (`$p->{k}`, `%$p`, `$$p{k}`) is a map from strings.
+The element type comes from the file's callers, so the file is lowered twice: the first lowering records
+what each call passes, and the second applies it.
+
+- A sub only the file calls (main's `_private` subs, a package's unexported ones) takes the type its
+  callers pass when they all agree.
+- A sub others may call, or one whose callers pass different types, keeps its list or map of variants.
+  It gets one private copy per type passed (`first__list_i32`), and each call goes to the copy for its
+  argument's type. A hash with fixed keys that became a record passes its class, so the copy reads
+  fields.
+- When a caller passes something else, such as a variant or a list to a hash parameter, the parameter
+  stays a variant and dereferencing it is refused.
+
+No call copies a list or a hash, so aliasing is kept. Reading a missing key from a map of variants gives
+`undef`.
+
 ## Subset
 
 | Perl | IR |

@@ -84,4 +84,44 @@ public sealed class PerlParameterProofTests {
     Assert.That((result.Module, result.Diagnostics.Count > 0), Is.EqualTo(((IrModule?)null, true)));
   }
 
+  [TestCase("sub f { my ($h) = @_; return $h->{a}; }")]
+  [TestCase("sub f { my ($h) = @_; return $$h{a}; }")]
+  [TestCase("sub f { my ($h) = @_; return scalar(keys(%$h)); }")]
+  [TestCase("sub f { my ($h) = @_; $h->{a} = 5; return 1; }")]
+  public void AParameterUsedAsAHashIsAMapFromStrings(string sub)
+    => Assert.That(ParameterOf(Import(sub), "f"), Is.EqualTo(IrType.Map(IrType.String, IrType.Variant, MapOrder.Insertion)));
+
+  [Test]
+  public void AKeyTheHashOfScalarsLacksReadsAsUndef() {
+    var result = Import("sub _get { my ($h, $k) = @_; return $h->{$k}; }\nsub _of { my ($v, $k) = @_; my %h = (b => $v); return _get(\\%h, $k); }\nsub g { return defined(_of(1, 'c')) ? 0 : 1; }\nsub k { return _of('x', 'b'); }", "g.return: i32\nk.return: str\n");
+    Assert.That(ParameterOf(result, "_get"), Is.EqualTo(IrType.Map(IrType.String, IrType.Variant, MapOrder.Insertion)));
+    Assert.That((IrInterpreter.Call(result.Module!, "g", []), IrInterpreter.Call(result.Module!, "k", [])), Is.EqualTo((1, "x")));
+  }
+
+  [Test]
+  public void ARecordItsCallerPassesGivesTheCopyItsClass() {
+    var result = Import("sub width { my ($r) = @_; return $r->{w} + 1; }\nsub g { return width({w => 2}); }", "g.return: i32\n");
+    Assert.That(ParameterOf(result, "width"), Is.EqualTo(IrType.Map(IrType.String, IrType.Variant, MapOrder.Insertion)));
+    var copy = result.Module!.Functions.Single(function => function.Name.StartsWith("width__", System.StringComparison.Ordinal));
+    Assert.That(copy.Parameters[0].Type.ClassType, Is.Not.Null);
+    Assert.That(IrInterpreter.Call(result.Module!, "g", []), Is.EqualTo(3));
+  }
+
+  [Test]
+  public void AHashItsCallerPassesGivesTheCopyItsType() {
+    var result = Import("sub width { my ($r) = @_; return $r->{w}; }\nsub g { my %h = (w => 2); return width(\\%h); }", "g.return: i32\n");
+    var copy = result.Module!.Functions.Single(function => function.Name.StartsWith("width__", System.StringComparison.Ordinal));
+    Assert.That(copy.Parameters[0].Type, Is.EqualTo(IrType.Map(IrType.String, IrType.I32, MapOrder.Insertion)));
+    Assert.That(IrInterpreter.Call(result.Module!, "g", []), Is.EqualTo(2));
+  }
+
+  [TestCase("sub _get { my ($h) = @_; return $h->{a}; }\nsub g { my ($x) = @_; return _get($x); }")]
+  [TestCase("sub _first { my ($a) = @_; return $a->[0]; }\nsub g { my ($x) = @_; return _first($x); }")]
+  [TestCase("sub _get { my ($h) = @_; return $h->{a}; }\nsub g { my @l = (1); return _get(\\@l); }")]
+  public void AParameterACallerPassesAnotherKindStaysAScalarAndItsUseIsRefused(string source) {
+    var result = Import(source);
+    Assert.That((result.Module, result.Diagnostics.Count), Is.EqualTo(((IrModule?)null, 1)));
+    Assert.That(result.Diagnostics[0].Code, Is.Not.EqualTo("PLY0100"), result.Diagnostics[0].Message);
+  }
+
 }

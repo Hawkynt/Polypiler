@@ -10,18 +10,22 @@ namespace Polypiler.Core.Frontends.Perl.Lowering;
 /// Parameters whose kind their sub's body proves (#1595, ADR 0300: static or shape first, a variant
 /// last): a scalar parameter without a contract that the body dereferences as an array -
 /// <c>$p-&gt;[i]</c>, <c>@$p</c>, <c>$#$p</c>, <c>$$p[i]</c> - is an array reference, a list, rather
-/// than a scalar of any kind, which cannot hold one. Its element type is what the file's callers pass
-/// (<see cref="PerlArgumentTypes"/>), and a scalar of any kind where nothing says more.
+/// than a scalar of any kind, which cannot hold one; one it dereferences as a hash - <c>$p-&gt;{k}</c>,
+/// <c>%$p</c> - is a hash reference, a map from strings. Its element type is what the file's callers
+/// pass (<see cref="PerlArgumentTypes"/>), and a scalar of any kind where nothing says more.
 /// </summary>
 internal sealed partial class PerlLowerer {
 
   /// <summary>The types the callers pass, which the first lowering found; <see langword="null"/> during the first lowering.</summary>
   private PerlArgumentTypes? _callers;
 
-  /// <summary>The array-reference parameters of subs the file calls, whose callers decide their element type.</summary>
-  private readonly HashSet<(string Key, int Index)> _pending = [];
+  /// <summary>The array- and hash-reference parameters of subs the file calls, whose callers decide their element type: the kind each takes.</summary>
+  private readonly Dictionary<(string Key, int Index), IrTypeKind> _pending = [];
 
-  /// <summary>The list types the calls pass to <see cref="_pending"/> parameters, as the lowering meets them.</summary>
+  /// <summary>
+  /// The types the calls pass to <see cref="_pending"/> parameters, as the lowering meets them: a list or
+  /// a hash where the call passes the parameter's kind, a scalar of any kind for anything else.
+  /// </summary>
   private readonly Dictionary<(string Key, int Index), List<IrType>> _passed = [];
 
   /// <summary>The parameter each copy of a sub is made for, by the copy's package and name.</summary>
@@ -61,18 +65,23 @@ internal sealed partial class PerlLowerer {
     if (!resolved.IsVariant || lexical is null)
       return resolved;
     var depth = ArrayReferenceDepth(sub, lexical);
-    if (depth == 0)
-      return resolved;
     var type = resolved;
     for (var level = depth; level > 0; --level)
       type = IrType.List(type);
+    if (depth == 0)
+      if (UsedAsHashReference(sub, lexical))
+        type = IrType.Map(IrType.String, resolved, MapOrder.Insertion);
+      else
+        return resolved;
     if (!this.IsCalled(name))
       return type;
 
     var key = package == "main" ? name : $"{package}::{name}";
+    if (this._callers is not null && this._callers.Kept.Contains((key, index)))
+      return resolved;
     if (this._callers is not null && this._callers.Direct.TryGetValue((key, index), out var passed))
       return passed;
-    this._pending.Add((key, index));
+    this._pending[(key, index)] = type.Kind;
     return type;
   }
 
@@ -82,14 +91,18 @@ internal sealed partial class PerlLowerer {
   /// </summary>
   private string CallTarget(string key, IReadOnlyList<IrExpr> arguments) {
     for (var index = 0; index < arguments.Count; ++index)
-      if (this._pending.Contains((key, index)) && arguments[index].Type.IsList)
-        (this._passed.TryGetValue((key, index), out var types) ? types : this._passed[(key, index)] = []).Add(arguments[index].Type);
+      if (this._pending.TryGetValue((key, index), out var kind))
+        (this._passed.TryGetValue((key, index), out var types) ? types : this._passed[(key, index)] = [])
+          .Add(Fits(arguments[index].Type, kind) ? arguments[index].Type : IrType.Variant);
     if (this._copies.TryGetValue(key, out var copies))
       foreach (var (index, type, copyKey) in copies)
         if (index < arguments.Count && arguments[index].Type == type)
           return copyKey;
     return key;
   }
+
+  /// <summary>Whether a parameter of a kind takes what a call passes: a list a list, a hash a hash or a record a hash with fixed keys became.</summary>
+  private static bool Fits(IrType passed, IrTypeKind kind) => passed.Kind == kind || kind == IrTypeKind.Map && passed.ClassType is not null;
 
   /// <summary>
   /// How deep a sub's body dereferences a lexical as nested arrays: 1 for <c>$p-&gt;[i]</c> or
@@ -114,6 +127,14 @@ internal sealed partial class PerlLowerer {
     };
 
     return PerlWalk.Descendants(sub.Body!, intoSubs: false).OfType<PerlExpr>().Select(Depth).DefaultIfEmpty(0).Max();
+  }
+
+  /// <summary>Whether a sub's body dereferences a lexical as a hash: <c>$p-&gt;{k}</c>, <c>%$p</c>, <c>$$p{k}</c>.</summary>
+  private static bool UsedAsHashReference(PerlSub sub, PerlLexical lexical) {
+    bool Is(PerlExpr expression) => expression is PerlVariable { Sigil: '$' } variable && ReferenceEquals(variable.Lexical, lexical)
+      || expression is PerlDeref { Sigil: '%' } deref && Is(deref.Reference);
+    return PerlWalk.Descendants(sub.Body!, intoSubs: false).Any(node => node is PerlElement { Hash: true } element && Is(element.Aggregate)
+      || node is PerlDeref { Sigil: '%', Reference: var reference } && Is(reference));
   }
 
   /// <summary>Whether the file calls a sub of this name, so that its callers' arguments, not its body alone, give its parameters' element types.</summary>
