@@ -132,7 +132,10 @@ meaning ([O0065](../optimizations/O0065-perl-scalar-specialization.md)). An IV `
 where ranges prove that it stays in the IVs: the ranges of constants, of typed arithmetic and of counted
 loops, whose passes the framework counts. `while ($i <= $n) { $acc = $acc + $i; $i = $i + 1 }` with an
 `i32` `$n` is therefore all `i64`, without `use integer`. A contract (`--perl-contract`) still fixes a
-parameter's or a result's type; a public sub without one keeps a dynamic signature.
+parameter's or a result's type; a public sub without one keeps a dynamic signature. A sub without a
+result contract that returns references - `return [10, 20];`, `return \@a;`, `return \%m;` - is lowered
+once to see its returns: where every return gives the same array, list or map type, that type is its
+result, and a bare `return` is `undef` only where the type can be null (not a map).
 
 ## Subset
 
