@@ -420,47 +420,49 @@ internal sealed partial class PerlGrammarParser : IPerlLexerHost {
 
   // ---------------------------------------------------------------- keyword statements
 
-  private PerlToken? StatementWord(Func<PerlToken, bool> accepts) {
+  /// <summary>The word at the position, read as a term, where it is one a statement may start with (no autoquoted word).</summary>
+  private PerlToken? PeekStatementWord() {
     var token = this.PeekTerm();
-    if (token.Kind != PerlTokenKind.Word || token.AutoQuoted || !accepts(token))
-      return null;
-    return this.NextTerm();
+    return token.Kind != PerlTokenKind.Word || token.AutoQuoted ? null : token;
   }
 
-  private PerlToken? ReadIfWord() => this.StatementWord(token => token.Text is "if" or "unless");
+  /// <summary>Takes the statement word <paramref name="accepted"/> says to take.</summary>
+  private PerlToken? TakeStatementWord(bool accepted) => accepted ? this.NextTerm() : null;
 
-  private PerlToken? ReadWhileWord() => this.StatementWord(token => token.Text is "while" or "until");
+  private PerlToken? ReadIfWord() => this.TakeStatementWord(this.PeekStatementWord() is { Text: "if" or "unless" });
 
-  private PerlToken? ReadForWord() => this.StatementWord(token => token.Text is "for" or "foreach");
+  private PerlToken? ReadWhileWord() => this.TakeStatementWord(this.PeekStatementWord() is { Text: "while" or "until" });
 
-  private PerlToken? ReadNamedSubWord() => this.StatementWord(token => token.Text == "sub" && this.NextIsIdentifier(token.End));
+  private PerlToken? ReadForWord() => this.TakeStatementWord(this.PeekStatementWord() is { Text: "for" or "foreach" });
 
-  private PerlToken? ReadPackageKeyword() => this.StatementWord(token => token.Text == "package");
+  private PerlToken? ReadNamedSubWord() => this.TakeStatementWord(this.PeekStatementWord() is { Text: "sub" } word && this.NextIsIdentifier(word.End));
+
+  private PerlToken? ReadPackageKeyword() => this.TakeStatementWord(this.PeekStatementWord() is { Text: "package" });
 
   private PerlToken? ReadUseKeyword() {
-    if (this.StatementWord(token => token.Text is "use" or "no") is not { } keyword)
+    if (this.TakeStatementWord(this.PeekStatementWord() is { Text: "use" or "no" }) is not { } keyword)
       return null;
     this._uses.Push((keyword.Text == "no", keyword.Line));
     return keyword;
   }
 
   private PerlToken? ReadPhaseWord() {
-    if (this.StatementWord(token => token.Text is "BEGIN" or "END" or "INIT" or "CHECK" or "UNITCHECK" && this.NextIs(token.End, '{')) is not { } word)
+    if (this.TakeStatementWord(this.PeekStatementWord() is { Text: "BEGIN" or "END" or "INIT" or "CHECK" or "UNITCHECK" } phase && this.NextIs(phase.End, '{')) is not { } word)
       return null;
     this._pendingPhase = word.Text;
     return word;
   }
 
   private PerlToken? ReadSpecialSubWord() {
-    if (this.StatementWord(token => token.Text is "AUTOLOAD" or "DESTROY" && this.NextIs(token.End, '{')) is not { } word)
+    if (this.TakeStatementWord(this.PeekStatementWord() is { Text: "AUTOLOAD" or "DESTROY" } special && this.NextIs(special.End, '{')) is not { } word)
       return null;
     this.PendSub(word.Text, word.Line, named: true);
     return word;
   }
 
-  private PerlToken? ReadTryWord() => this.StatementWord(token => token.Text == "try" && this.Feature("try"));
+  private PerlToken? ReadTryWord() => this.TakeStatementWord(this.PeekStatementWord() is { Text: "try" } && this.Feature("try"));
 
-  private PerlToken? ReadDeferWord() => this.StatementWord(token => token.Text == "defer" && this.Feature("defer"));
+  private PerlToken? ReadDeferWord() => this.TakeStatementWord(this.PeekStatementWord() is { Text: "defer" } && this.Feature("defer"));
 
   /// <summary>The statement words refused outright: <c>format</c>, and the switch and class keywords under their features.</summary>
   private PerlToken? RefuseStatementWord() {
