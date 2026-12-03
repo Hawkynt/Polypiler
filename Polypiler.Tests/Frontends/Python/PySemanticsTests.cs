@@ -359,12 +359,15 @@ public sealed class PySemanticsTests {
     var truthy = PyHelpers.Closure([PyHelpers.Truthy]);
     Assert.That(truthy.Select(function => function.Name), Does.Not.Contain(PyHelpers.Add));
     var dividing = PyHelpers.Closure([PyHelpers.TrueDivide]);
-    Assert.That(dividing.Select(function => function.Name), Does.Contain("PyTrueDivideInt").And.Not.Contain(PyHelpers.TupleName + ".__init__"), "raising an exception makes no tuple");
-    Assert.That(PyHelpers.Types(dividing), Is.Empty);
+    Assert.That(dividing.Select(function => function.Name), Does.Contain("PyTrueDivideInt").And.Contain(PyHelpers.TupleName + ".__init__"), "the kind of an operand tests for a tuple");
+    var raising = PyHelpers.Closure(["PyTrueDivideInt"]);
+    Assert.That(raising.Select(function => function.Name), Does.Not.Contain(PyHelpers.TupleName + ".__init__"), "raising an exception makes no tuple");
+    Assert.That(PyHelpers.Types(raising), Is.Empty);
     Assert.That(PyHelpers.Closure(["Main", "PlyVarArith"]), Is.Empty);
     Assert.That(PyHelpers.Types([]), Is.Empty);
     Assert.That(() => PyHelpers.Closure(null!), Throws.ArgumentNullException);
     Assert.That(() => PyHelpers.Types(null!), Throws.ArgumentNullException);
+    Assert.That(PyHelpers.Types(PyHelpers.Closure([PyHelpers.Repr])), Is.EqualTo(new[] { PyHelpers.TupleClass }), "a helper that only tests for a tuple names its class");
     Assert.That(() => PyHelpers.IsHelper(null!), Throws.ArgumentNullException);
   }
 

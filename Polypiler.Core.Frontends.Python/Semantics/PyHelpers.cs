@@ -195,13 +195,17 @@ public static class PyHelpers {
       foreach (var call in IrTree.Nodes(All[name].Body).OfType<IrCall>())
         if (All.ContainsKey(call.Function))
           work.Push(call.Function);
-      // A helper that makes a tuple needs its constructor; one that only raises an exception does not.
-      if (IrTree.Nodes(All[name].Body).OfType<IrNew>().Any(created => created.Constructor == _tupleConstructor))
+      // A helper that makes, tests or reads a tuple names its class, which the module declares with its
+      // constructor; one that only raises an exception does not.
+      if (IrTree.Nodes(All[name].Body).Any(NamesTuple))
         work.Push(_tupleConstructor.Function);
     }
 
     return [.. needed.Select(name => All[name])];
   }
+
+  /// <summary>Whether an expression makes, tests for or holds a <c>tuple</c>.</summary>
+  private static bool NamesTuple(IrExpr node) => node.Type == TupleType || node is IrTypeTest { Target: var target } && target == TupleType;
 
   /// <summary>The types a module that calls helpers declares: the class of a <c>tuple</c> where one of them makes or reads one.</summary>
   /// <param name="functions">The helpers of the module, as <see cref="Closure"/> gives them.</param>
