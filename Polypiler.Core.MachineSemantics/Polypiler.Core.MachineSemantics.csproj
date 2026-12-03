@@ -10,6 +10,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Profiles\BuiltIn\c64.machine.json" LogicalName="Polypiler.Core.MachineSemantics.Profiles.BuiltIn.c64.machine.json" />
+    <EmbeddedResource Include="Profiles\BuiltIn\mos6502-bare.machine.json" LogicalName="Polypiler.Core.MachineSemantics.Profiles.BuiltIn.mos6502-bare.machine.json" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Polypiler.Core\Polypiler.Core.csproj" />
     <ProjectReference Include="..\Polypiler.Core.IR\Polypiler.Core.IR.csproj" />
   </ItemGroup>

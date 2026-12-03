@@ -1,0 +1,15 @@
+{
+  "id": "mos6502-bare",
+  "cpu": "mos6502",
+  "entryPoints": [],
+  "regions": [
+    { "name": "zeropage", "start": "0x0000", "end": "0x00FF", "kind": "ram" },
+    { "name": "stack", "start": "0x0100", "end": "0x01FF", "kind": "stack" },
+    { "name": "ram", "start": "0x0200", "end": "0xFFFF", "kind": "ram" }
+  ],
+  "initial": { "stackPointer": "0xFF", "decimal": null },
+  "externals": [],
+  "freeZeroPage": [
+    { "start": "0x00", "end": "0xFF" }
+  ]
+}

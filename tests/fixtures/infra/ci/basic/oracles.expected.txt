@@ -9,3 +9,4 @@
 | petcat | petcat | ci |
 | pcbasic | pcbasic | ci |
 | gwbasic-genuine | - | external |
+| cc65 | cc65 | ci |
