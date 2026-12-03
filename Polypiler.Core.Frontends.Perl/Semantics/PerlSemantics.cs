@@ -30,20 +30,24 @@ internal enum PerlKinds {
   /// <summary>A reference: to an array, a hash, code or an object.</summary>
   Reference = 32,
 
+  /// <summary>An unsigned integer above the IVs, perl's UV.</summary>
+  Unsigned = 64,
+
   /// <summary>Any value.</summary>
-  Any = Undef | Integer | Float | String | Boolean | Reference
+  Any = Undef | Integer | Float | String | Boolean | Reference | Unsigned
 
 }
 
 /// <summary>
 /// Perl's semantics table (#1595, ADR 0300 decision 4): perlop's operators on scalars as data over
 /// the lattice, the typed IR of the pairs that have one, and the helpers of <see cref="PerlHelpers"/>
-/// for the rest. An integer is perl's IV, an <c>i64</c>, and every exact integer type is one too; a
-/// binary64 is perl's NV, an <c>f64</c>; an IV and an NV stay apart, as an operator tells them apart.
-/// The operator decides the conversion: <c>+</c> and <c>==</c> take numbers, <c>.</c> and <c>eq</c>
-/// texts. A UV above the IVs and a reference converted have no element of the table: the helpers
-/// refuse them with an <c>InvalidCastException</c>, which <see cref="Trap"/> states, as it states the
-/// death of a division by zero.
+/// for the rest. An integer is perl's IV, an <c>i64</c>, and every exact integer type but the
+/// unsigned 64-bit one is one too; perl's UV, an integer above the IVs, is a <c>u64</c>; a binary64 is
+/// perl's NV, an <c>f64</c>; the three stay apart, as an operator tells them apart. The operator
+/// decides the conversion: <c>+</c> and <c>==</c> take numbers, <c>.</c> and <c>eq</c> texts. A
+/// reference converted has no element of the table: the helpers refuse it with an
+/// <c>InvalidCastException</c>, which <see cref="Trap"/> states, as it states the death of a division
+/// by zero.
 /// </summary>
 public sealed class PerlSemantics : IDynamicSemantics {
 
@@ -64,7 +68,7 @@ public sealed class PerlSemantics : IDynamicSemantics {
   /// <summary>The trap of a division or a remainder by zero, which perl dies of.</summary>
   public static DynamicTrap DivisionByZero { get; } = new(IrTrap.DivideByZero, null);
 
-  /// <summary>Two integers join to an <c>i64</c>, two floating-point numbers to an <c>f64</c>: perl's IV and NV.</summary>
+  /// <summary>Two integers join to an <c>i64</c>, two <c>u64</c> to a <c>u64</c>, two floating-point numbers to an <c>f64</c>: perl's IV, UV and NV; an IV and a UV stay apart.</summary>
   private sealed class ScalarJoins : IJoinPolicy {
 
     public static ScalarJoins Instance { get; } = new();
@@ -72,6 +76,8 @@ public sealed class PerlSemantics : IDynamicSemantics {
     public IrType? Join(IrType left, IrType right) {
       if (left.IsEnum || right.IsEnum)
         return null;
+      if (left.Kind == IrTypeKind.U64 || right.Kind == IrTypeKind.U64)
+        return left.Kind == right.Kind ? IrType.U64 : null;
       if (left.IsInteger && right.IsInteger)
         return IrType.I64;
       return left.IsFloat && right.IsFloat ? IrType.F64 : null;
@@ -90,6 +96,7 @@ public sealed class PerlSemantics : IDynamicSemantics {
         { Kind: IrTypeKind.Bool } => PerlKinds.Boolean,
         { IsString: true } => PerlKinds.String,
         { IsEnum: true } => PerlKinds.Any,
+        { Kind: IrTypeKind.U64 } => PerlKinds.Unsigned,
         { IsInteger: true } => PerlKinds.Integer,
         { IsFloat: true } => PerlKinds.Float,
         _ => PerlKinds.Any
@@ -102,6 +109,7 @@ public sealed class PerlSemantics : IDynamicSemantics {
   };
 
   private static readonly DynamicType _iv = DynamicType.Exact(IrType.I64);
+  private static readonly DynamicType _uv = DynamicType.Exact(IrType.U64);
   private static readonly DynamicType _nv = DynamicType.Exact(IrType.F64);
   private static readonly DynamicType _text = DynamicType.Exact(IrType.String);
   private static readonly DynamicType _boolean = DynamicType.Exact(IrType.Bool);
@@ -115,7 +123,8 @@ public sealed class PerlSemantics : IDynamicSemantics {
     ArgumentNullException.ThrowIfNull(left);
     ArgumentNullException.ThrowIfNull(right);
     var (a, b) = (Kinds(left), Kinds(right));
-    var number = DynamicType.Union(this.Joins, _iv, _nv);
+    var number = DynamicType.Union(this.Joins, _iv, _uv, _nv);
+    var integer = DynamicType.Union(this.Joins, _iv, _uv);
     switch (operation) {
       case DynamicOperation.Divide when Only(a, PerlKinds.Float):
         // An NV below 2^53 is the only integer an NV dividend gives, too small for the integer division.
@@ -127,14 +136,22 @@ public sealed class PerlSemantics : IDynamicSemantics {
         if (Only(a, PerlKinds.Float | PerlKinds.Undef))
           return _nv;
         if (Only(a, PerlKinds.Integer | PerlKinds.Boolean))
-          return _iv;
-        return (a & PerlKinds.String) != PerlKinds.None ? DynamicType.Union(this.Joins, _iv, _nv, _text) : number;
+          // The smallest IV negates to the UV 2^63.
+          return integer;
+        if (Only(a, PerlKinds.Unsigned))
+          // The UV 2^63 negates to the smallest IV, a larger one to an NV.
+          return DynamicType.Union(this.Joins, _iv, _nv);
+        return (a & PerlKinds.String) != PerlKinds.None ? DynamicType.Union(this.Joins, _iv, _uv, _nv, _text) : number;
       case DynamicOperation.ToNumber:
         if (Only(a, PerlKinds.Integer | PerlKinds.Boolean))
           return _iv;
+        if (Only(a, PerlKinds.Unsigned))
+          return _uv;
+        if (Only(a, PerlKinds.Integer | PerlKinds.Boolean | PerlKinds.Unsigned))
+          return integer;
         return Only(a, PerlKinds.Undef) ? _nv : number;
       case DynamicOperation.NumericCompare:
-        return Only(a, PerlKinds.Integer | PerlKinds.Boolean) && Only(b, PerlKinds.Integer | PerlKinds.Boolean) ? _iv : DynamicType.Optional(_iv, DynamicMissing.Undefined);
+        return Only(a, PerlKinds.Integer | PerlKinds.Boolean | PerlKinds.Unsigned) && Only(b, PerlKinds.Integer | PerlKinds.Boolean | PerlKinds.Unsigned) ? _iv : DynamicType.Optional(_iv, DynamicMissing.Undefined);
       case DynamicOperation.StringCompare:
         return _iv;
       case DynamicOperation.Equal or DynamicOperation.NotEqual or DynamicOperation.Less or DynamicOperation.LessOrEqual
@@ -151,26 +168,20 @@ public sealed class PerlSemantics : IDynamicSemantics {
 
   /// <inheritdoc/>
   /// <remarks>
-  /// A division and a remainder may die of a zero divisor. The integer operators may give a UV and
-  /// refuse it, wherever an operand may be an integer, which an NV or a string may be too; every
-  /// conversion of a string to a number may give a UV; every conversion of a reference is refused.
-  /// <c>defined</c> and a value as a condition convert nothing and never fail.
+  /// A division and a remainder may die of a zero divisor. Every conversion of a reference is
+  /// refused. <c>defined</c> and a value as a condition convert nothing and never fail.
   /// </remarks>
   public DynamicTrap Trap(DynamicOperation operation, DynamicType left, DynamicType right) {
     ArgumentNullException.ThrowIfNull(left);
     ArgumentNullException.ThrowIfNull(right);
-    var both = Kinds(left) | Kinds(right);
-    var converted = (both & PerlKinds.Reference) != PerlKinds.None;
-    var numbered = (both & (PerlKinds.Reference | PerlKinds.String)) != PerlKinds.None;
+    var converted = ((Kinds(left) | Kinds(right)) & PerlKinds.Reference) != PerlKinds.None;
     return operation switch {
       DynamicOperation.Truthiness or DynamicOperation.Defined => DynamicTrap.None,
       DynamicOperation.Divide or DynamicOperation.Modulo => DivisionByZero,
-      DynamicOperation.Add or DynamicOperation.Subtract or DynamicOperation.Multiply or DynamicOperation.Power
-        => Only(Kinds(left), PerlKinds.Undef) || Only(Kinds(right), PerlKinds.Undef) ? (numbered ? Refused : DynamicTrap.None) : Refused,
-      DynamicOperation.Negate => Only(Kinds(left), PerlKinds.Float | PerlKinds.Undef) ? DynamicTrap.None : Refused,
-      DynamicOperation.ToNumber or DynamicOperation.Equal or DynamicOperation.NotEqual or DynamicOperation.Less or DynamicOperation.LessOrEqual
-        or DynamicOperation.Greater or DynamicOperation.GreaterOrEqual or DynamicOperation.NumericCompare => numbered ? Refused : DynamicTrap.None,
-      DynamicOperation.Concatenate or DynamicOperation.ToString or DynamicOperation.StringEqual or DynamicOperation.StringNotEqual
+      DynamicOperation.Add or DynamicOperation.Subtract or DynamicOperation.Multiply or DynamicOperation.Power or DynamicOperation.Negate
+        or DynamicOperation.ToNumber or DynamicOperation.Equal or DynamicOperation.NotEqual or DynamicOperation.Less or DynamicOperation.LessOrEqual
+        or DynamicOperation.Greater or DynamicOperation.GreaterOrEqual or DynamicOperation.NumericCompare
+        or DynamicOperation.Concatenate or DynamicOperation.ToString or DynamicOperation.StringEqual or DynamicOperation.StringNotEqual
         or DynamicOperation.StringLess or DynamicOperation.StringLessOrEqual or DynamicOperation.StringGreater or DynamicOperation.StringGreaterOrEqual
         or DynamicOperation.StringCompare or DynamicOperation.TypeOf => converted ? Refused : DynamicTrap.None,
       _ => Refused
@@ -199,6 +210,8 @@ public sealed class PerlSemantics : IDynamicSemantics {
         return left;
       case DynamicOperation.Truthiness when i is not null:
         return new IrBinary(IrBinaryOp.NotEqual, i, new IrConst(IrType.I64, 0));
+      case DynamicOperation.Truthiness when IsUnsigned(a):
+        return new IrBinary(IrBinaryOp.NotEqual, left, new IrConst(IrType.U64, 0));
       case DynamicOperation.Truthiness when x is not null:
         // A NaN is true: it is unequal to 0.
         return new IrBinary(IrBinaryOp.NotEqual, x, F64(0));
@@ -250,8 +263,11 @@ public sealed class PerlSemantics : IDynamicSemantics {
 
   private static bool IsBoolean(DynamicExact? element) => element is { Type.Kind: IrTypeKind.Bool, Tag: null or IrVariantTag.Bool };
 
-  /// <summary>An exact integer operand as an <c>i64</c>; <see langword="null"/> for any other operand.</summary>
+  private static bool IsUnsigned(DynamicExact? element) => element is { Type.Kind: IrTypeKind.U64, Tag: null or IrVariantTag.U64 };
+
+  /// <summary>An exact integer operand as an <c>i64</c>; <see langword="null"/> for any other operand, a UV's included.</summary>
   private static IrExpr? Integer(IrExpr? operand, DynamicExact? element) => element switch {
+    { Type.Kind: IrTypeKind.U64 } => null,
     { Type.Kind: IrTypeKind.I64, Tag: null or IrVariantTag.I64 } => operand, { Type: { IsInteger: true, IsEnum: false }, Tag: null } or { Type.Kind: IrTypeKind.I32, Tag: IrVariantTag.I32 } => new IrConvert(IrType.I64, operand!, IrConversion.Wrap),
     _ => null
   };
@@ -264,10 +280,12 @@ public sealed class PerlSemantics : IDynamicSemantics {
   private static IrExpr? Text(IrExpr? operand, DynamicExact? element)
     => element is { Type.IsString: true, Tag: null or IrVariantTag.String } ? operand : null;
 
-  /// <summary>The text of an exact string, integer or comparison's result; <see langword="null"/> for any other operand, an NV's included.</summary>
+  /// <summary>The text of an exact string, integer, UV or comparison's result; <see langword="null"/> for any other operand, an NV's included.</summary>
   private static IrExpr? Printed(IrExpr? operand, DynamicExact? element) {
     if (Text(operand, element) is { } text)
       return text;
+    if (IsUnsigned(element))
+      return new IrIntrinsic(IrIntrinsicOp.FormatDotNet, IrType.String, [operand!]);
     if (Integer(operand, element) is { } integer)
       return new IrIntrinsic(IrIntrinsicOp.FormatDotNet, IrType.String, [integer]);
     return IsBoolean(element) ? new IrConditional(operand!, new IrStrConst("1"), new IrStrConst("")) : null;
@@ -320,6 +338,7 @@ public sealed class PerlSemantics : IDynamicSemantics {
     ArgumentNullException.ThrowIfNull(element);
     return Kinds(element) switch {
       PerlKinds.Integer => "IV",
+      PerlKinds.Unsigned => "UV",
       PerlKinds.Float => "NV",
       PerlKinds.String => "PV",
       PerlKinds.Boolean => "Boolean",

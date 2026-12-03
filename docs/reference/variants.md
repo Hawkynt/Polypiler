@@ -37,6 +37,7 @@ Related: [repository README](../../README.md) · [ADR 0300, static types first](
   | `Decimal` | 14 | the decimal type of the IR, `IrVariants.DecimalType`: `u32[]` of the four words of .NET's `decimal.GetBits` |
   | `U8` | 17 | `u8` |
   | `I64` | 20 | `i64` |
+  | `U64` | 21 | `u64`: COM's `VT_UI8`, Perl's UV |
   | `Undefined` | 256 | none: JavaScript's `undefined`, which is no `Null` |
   | `Sequence` | 257 | `variant[]`: a JavaScript or Perl array, a Python list |
   | `Map` | 258 | `map<str, variant, insertion>`: a JavaScript object, a Perl hash, a Python dict |
@@ -80,7 +81,7 @@ Related: [repository README](../../README.md) · [ADR 0300, static types first](
 | Backend | A variant | Tag | Payload of a tag not tested |
 | --- | --- | --- | --- |
 | Visual Basic | `Variant`: `Empty`, `Null`, the payload through its conversion function (`CInt(x)`, `CLng(x)`, `CDate(x)`, `CCur(CDec(x) / 10000)`); arrays `Variant()` | `VarType(v)` | a test that raises error 13, then the conversion function (`CLngLng(CDec(v) * 10000)` of a currency) |
-| C# | `object`: `null` for `Empty`, `System.DBNull.Value` for `Null`, a currency the `decimal` of its amount, a date the nested `VariantDate` of its days, an object reference itself, every other scalar payload boxed as its own type; a decimal, a sequence, a map, a function, a big integer, `undefined` and an object reference that is none the nested `VariantBox` of its tag and payload; arrays `object[]` | the helper `VariantTag`, by the type of the box; `VariantTagWide` in a module that uses a tag of #1583, which reads a `VariantBox`'s tag and takes any other reference for `Object` | the cast, through `VariantPayload`, which turns `Empty` and `Null` into the `InvalidCastException`; `VariantObject` for an object, `VariantBoxed` and the cast for a boxed tag |
+| C# | `object`: `null` for `Empty`, `System.DBNull.Value` for `Null`, a currency the `decimal` of its amount, a date the nested `VariantDate` of its days, an object reference itself, every other scalar payload boxed as its own type; a decimal, a sequence, a map, a function, a big integer, `undefined` and an object reference that is none the nested `VariantBox` of its tag and payload; arrays `object[]` | the helper `VariantTag`, by the type of the box; `VariantTagWide` in a module that uses a tag of #1583 or a `U64`, which reads a `VariantBox`'s tag and takes any other reference for `Object` | the cast, through `VariantPayload`, which turns `Empty` and `Null` into the `InvalidCastException`; `VariantObject` for an object, `VariantBoxed` and the cast for a boxed tag |
 | JavaScript | a pair `[tag, payload]` (`[0]`, `[1]` without one); arrays of pairs | `v[0]` | `$variant(v, tag)`, which throws the `InvalidCastError` |
 | Python | a tuple `(tag, payload)` (`(0,)`, `(1,)`); lists of tuples | `v[0]` | `_ply_variant(v, tag)`, which raises the `InvalidCastError` |
 | VBScript | its own `Variant`: `Empty`, `Null`, the payload through the conversion function of the tag (`CInt`, `CLng`, `CSng`, `CDbl`, `CBool`, `CByte`, `CStr`, `CDate`, `CCur` of the ten thousandths / 10000); untyped `Dim`s, arrays of them `Empty` when made | `VarType(v)` | a test that raises the `InvalidCastException`, then the conversion function (`Round(CDbl(v) * 10000)` of a currency, `CDbl` of a date) |
@@ -90,10 +91,12 @@ JavaScript and Python keep the tag because their own values cannot tell an `i16`
 whose `FromOADate` rounds to the millisecond, and boxes the tags of #1583 but an object in a
 `VariantBox`, so that their tag is read from the box whatever C# type the payload has - a map of
 `KeyedSlots`, a delegate type of the class. JavaScript and Python write every tag in the pair or the
-tuple, its payload as they write the payload's type. JavaScript refuses a payload of 64 bits, a currency too;
-Visual Basic writes a currency only where the profile has `LongLong` (vba7-64). VBScript, whose every
-value is a `Variant`, writes the subtypes it has and refuses with `PLY2650` the tags it has none of:
-`I64` (no `LongLong`), `Decimal`, an object and every tag of #1583. Rust, Go, C++, the JVM, MSIL, Perl
+tuple, its payload as they write the payload's type. JavaScript refuses a signed payload of 64 bits, a currency
+too, and writes a `U64` as its `BigInt` (`[21, value]`) where the profile has the type, refusing it
+before ES2020; C# boxes a `U64` as a `ulong`, Python as its `int`. Visual Basic writes a currency only
+where the profile has `LongLong` (vba7-64), and refuses a `U64`, which it has no type of, naming the
+tag. VBScript, whose every value is a `Variant`, writes the subtypes it has and refuses with `PLY2650`
+the tags it has none of: `I64` (no `LongLong`), `U64`, `Decimal`, an object and every tag of #1583. Rust, Go, C++, the JVM, MSIL, Perl
 and Batch have no form of the type yet and refuse it with their type diagnostic.
 
 ## Semantics tables
@@ -140,36 +143,38 @@ same values, recorded in `tests/fixtures/javascript/semantics/golden/operators.g
 and `**`, which ECMA-262 leaves implementation-approximated, may differ by one unit in the last place.
 
 The third is Perl's, `PerlFrontend.Semantics` (`PerlSemantics`), with its runtime in `PerlHelpers`
-(`PlyPl*`). A scalar is `undef` (`Undefined`), an IV (`i64`), an NV (`f64`), a string, a comparison's
-result (`Bool`: `1` or the empty string, 1 or 0) or a reference to an array, a hash or code. IVs and
-NVs stay apart (an integer type joins to `i64`, a float type to `f64`, the two to a union). The
+(`PlyPl*`). A scalar is `undef` (`Undefined`), an IV (`i64`), a UV above the IVs (`u64`), an NV
+(`f64`), a string, a comparison's result (`Bool`: `1` or the empty string, 1 or 0) or a reference to
+an array, a hash or code. IVs, UVs and NVs stay apart (an integer type joins to `i64`, two `u64` to
+`u64`, a float type to `f64`, any two of them to a union). The
 operator decides the conversion: `+ - * / % **`, unary `-`, `== != < <= > >= <=>` take numbers; `.`,
 `eq ne lt le gt ge cmp` take texts; a value as a condition, `defined` and `ref` take neither. The
 helpers follow perlop and perldata, with perl as the oracle where those leave a rule open:
 - **A string's number.** It is its longest numeric prefix after white space. A whole string of
-  decimal digits is an IV; any other number is an NV, so `"3abc"` is 3, `" 12 "` 12, `"0x10"` 0
+  decimal digits is an IV, a UV above the IVs up to 2^64 - 1; any other number is an NV, so `"3abc"` is 3, `" 12 "` 12, `"0x10"` 0
   and `"abc"` 0. A whole string with an exponent whose value is an integer below 2^53 is an IV again
   (`"1e3"`). `inf`, `infinity` and `nan`, in any case, are the infinities and the NaN, whatever follows.
 - **Integers first.** An operator takes the integers first wherever perl's `PERL_PRESERVE_IVUV`
-  does. An operand counts as an integer when it is an IV, a comparison's result, a string of one, or
-  an NV that is integral and below 2^53. The result is an IV where it fits and an NV below the IVs.
+  does. An operand counts as an integer when it is an IV, a UV, a comparison's result, a string of
+  one, or an NV that is integral and below 2^53. The result is an IV where it fits, a UV where it is
+  positive and fits 64 bits, and an NV beyond them.
 - **The edge cases.**
   - `/` divides as NVs unless the dividend is beyond 2^53 and divides exactly.
   - `%` takes the integers with the sign of the right operand, and `fmod` beyond 2^64.
-  - `**` squares an NV for a base that is a power of two, multiplies exactly where 64 bits hold the
-    result, and calls `pow` otherwise.
+  - `**` squares an NV for a base that is a power of two, multiplies in 64 bits where the base's bit
+    length times the power is at most 64 - that product wrapping as perl's does, so `3 ** 2**63` is
+    1 - and calls `pow` otherwise.
 - **Unary `-`.** It turns a string's sign where the string is no number (`-"foo"` is `"-foo"`,
   `-"-foo"` `"+foo"`).
 - **An NV's text.** It is `%.15g`, `Inf`, `-Inf` or `NaN`, and both zeros are `0`.
 - **False values.** `undef`, 0, `""` and `"0"` are false; `"0.0"`, `"00"` and a NaN are true.
 
-Two values have no element of the table, and the helpers refuse them with an `InvalidCastException`:
-- a UV, an integer above the IV range, which the variant does not hold;
-- a reference converted, whose text is its address.
+One value has no element of the table, and the helpers refuse it with an `InvalidCastException`: a
+reference converted, whose text is its address.
 
 A division or a remainder by zero dies with perl's message. `Trap` states each of these. Typed
 expansions exist where the result has one kind:
-- the conversions and `.` of strings, IVs and comparisons' results;
+- the conversions and `.` of strings, IVs, UVs and comparisons' results;
 - the numeric comparisons of IVs and NVs, `<=>` of IVs;
 - the string comparisons of strings;
 - `/` of an NV dividend;
@@ -178,9 +183,9 @@ expansions exist where the result has one kind:
 
 The tests run every operator on every pair of 64 sample scalars through the helpers in the
 interpreter. Each outcome must match perl 5.42's text on the same values, and for a number also
-whether perl holds it as an IV or an NV. The outcomes are recorded in
+whether perl holds it as an IV, a UV or an NV. The outcomes are recorded in
 `tests/fixtures/perl/semantics/golden/operators.golden` by `record.pl` beside it, and an `EndToEnd`
-test runs perl again. The only differences are the refusals of a UV.
+test runs perl again. All 86,409 cases agree.
 
 ## De-dynamicization
 

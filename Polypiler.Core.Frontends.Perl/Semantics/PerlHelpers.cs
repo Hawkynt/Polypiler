@@ -18,18 +18,18 @@ namespace Polypiler.Core.Frontends.Perl.Semantics;
 /// What the helpers follow: perlop and perldata, and perl 5.42 as the oracle where they leave a rule
 /// open (rung 2: perl's <c>sv.c</c>, <c>numeric.c</c> and <c>pp.c</c> are read for the rules only).
 /// A string's number is its longest numeric prefix after white space: an integer of decimal digits
-/// is an IV, any other number an NV, an exponent's integer below 2^53 an IV again; <c>inf</c>,
+/// is an IV (a UV, the variant's unsigned 64-bit integer, above the IVs), any other number an NV, an exponent's integer below 2^53 an IV again; <c>inf</c>,
 /// <c>infinity</c> and <c>nan</c> in any case are the infinities and the NaN. An operator tries the
 /// integers first wherever perl's <c>PERL_PRESERVE_IVUV</c> does: an operand is an integer when it is
 /// an IV, a comparison's result, a string of an integer or an NV that is integral and below 2^53 in
-/// magnitude; the result is an IV where it fits and an NV where it does not. An NV is written with
+/// magnitude, or a UV; the result is an IV where it fits, a UV where it is positive and fits 64 bits,
+/// and an NV where it does not. An NV is written with
 /// 15 significant digits (<c>%.15g</c>), <c>Inf</c>, <c>-Inf</c>, <c>NaN</c>, and both zeros as
 /// <c>0</c>. Warnings are not modelled.
 /// </para>
 /// <para>
-/// Two values have no element of the table and are refused with an <c>InvalidCastException</c>: an
-/// unsigned integer above the IV range (perl's UV), which the variant does not hold, and a reference
-/// converted to a number or a string, whose text is its address. A division and a remainder by zero
+/// One value has no element of the table and is refused with an <c>InvalidCastException</c>: a
+/// reference converted to a number or a string, whose text is its address. A division and a remainder by zero
 /// die with perl's messages.
 /// </para>
 /// </summary>
@@ -196,8 +196,6 @@ public static class PerlHelpers {
 
   private static IrExpr Rem(IrExpr left, IrExpr right) => new IrBinary(IrBinaryOp.Remainder, left, right);
 
-  private static IrExpr Xor(IrExpr left, IrExpr right) => new IrBinary(IrBinaryOp.Xor, left, right);
-
   private static IrExpr BitAnd(IrExpr left, IrExpr right) => new IrBinary(IrBinaryOp.And, left, right);
 
   private static IrExpr Neg(IrExpr value) => new IrUnary(IrUnaryOp.Negate, value);
@@ -355,7 +353,7 @@ public static class PerlHelpers {
 
   /// <summary>
   /// A string's number: an infinity or a NaN for <c>inf</c> or <c>nan</c> after the sign, whatever
-  /// follows; an IV for a whole string of decimal digits that fits (a UV refused); an NV of the longest
+  /// follows; an IV for a whole string of decimal digits that fits, a UV above the IVs; an NV of the longest
   /// numeric prefix otherwise, 0 without one - an IV again for a whole string with an exponent whose
   /// value is an integer below 2^53, as perl takes it.
   /// </summary>
@@ -390,8 +388,7 @@ public static class PerlHelpers {
               Return(Nv(Neg(Real(Use(value)))))
             ])
           ]),
-          If(Le(Use(value), U64(long.MaxValue)), Return(Iv(Signed(Use(value))))),
-          Refuse()
+          .. Positive(value)
         ])
       ]),
       Declare(x, Intrinsic(IrIntrinsicOp.ParseNumberEcma, IrType.F64, Substring(Use(s), Use(start), Minus(Use(end), Use(start))))),
@@ -403,7 +400,7 @@ public static class PerlHelpers {
 
   /// <summary>
   /// A value's number as perl's arithmetic takes it: <c>undef</c> an NV 0, a comparison's result an
-  /// IV 1 or 0, an IV itself, an NV an IV where it is integral and below 2^53 in magnitude, a string
+  /// IV 1 or 0, an IV or a UV itself, an NV an IV where it is integral and below 2^53 in magnitude, a string
   /// its number; a reference refused.
   /// </summary>
   private static IrFunction BuildToNumber() {
@@ -412,7 +409,7 @@ public static class PerlHelpers {
     var x = Local("x", IrType.F64);
     return Function(ToNumber, IrType.Variant, [v],
       Declare(t, TagOf(Use(v))),
-      If(Is(t, IrVariantTag.I64), Return(Use(v))),
+      If(Any(Is(t, IrVariantTag.I64), Is(t, IrVariantTag.U64)), Return(Use(v))),
       If(Is(t, IrVariantTag.I32), Return(Iv(new IrConvert(IrType.I64, Payload(v, IrVariantTag.I32), IrConversion.Wrap)))),
       If(Is(t, IrVariantTag.F64),
         Declare(x, Payload(v, IrVariantTag.F64)),
@@ -426,8 +423,8 @@ public static class PerlHelpers {
   }
 
   /// <summary>
-  /// A value's NV: an NV itself - a negative zero too, which the IV it is taken as loses - an IV
-  /// converted, any other value's number converted.
+  /// A value's NV: an NV itself - a negative zero too, which the IV it is taken as loses - an IV or a
+  /// UV converted, any other value's number converted.
   /// </summary>
   private static IrFunction BuildNumberValue() {
     var v = Local("v", IrType.Variant);
@@ -436,6 +433,7 @@ public static class PerlHelpers {
       Declare(t, TagOf(Use(v))),
       If(Is(t, IrVariantTag.F64), Return(Payload(v, IrVariantTag.F64))),
       If(Is(t, IrVariantTag.I64), Return(Real(Payload(v, IrVariantTag.I64)))),
+      If(Is(t, IrVariantTag.U64), Return(Real(Payload(v, IrVariantTag.U64)))),
       Return(Call(NumberValue, IrType.F64, Call(ToNumber, IrType.Variant, Use(v)))));
   }
 
@@ -450,7 +448,7 @@ public static class PerlHelpers {
       Return(Intrinsic(IrIntrinsicOp.StrReplaceAll, IrType.String, NumberTextOperations.VisualBasic(Use(x), '.'), Text("E"), Text("e"))));
   }
 
-  /// <summary>A value's text: <c>undef</c> and a false comparison empty, a true one <c>1</c>, an IV's decimal digits, an NV's text, a string itself; a reference refused.</summary>
+  /// <summary>A value's text: <c>undef</c> and a false comparison empty, a true one <c>1</c>, an IV's or a UV's decimal digits, an NV's text, a string itself; a reference refused.</summary>
   private static IrFunction BuildToString() {
     var v = Local("v", IrType.Variant);
     var t = Local("t", IrType.I32);
@@ -458,6 +456,7 @@ public static class PerlHelpers {
       Declare(t, TagOf(Use(v))),
       If(Is(t, IrVariantTag.String), Return(Payload(v, IrVariantTag.String))),
       If(Is(t, IrVariantTag.I64), Return(Intrinsic(IrIntrinsicOp.FormatDotNet, IrType.String, Payload(v, IrVariantTag.I64)))),
+      If(Is(t, IrVariantTag.U64), Return(Intrinsic(IrIntrinsicOp.FormatDotNet, IrType.String, Payload(v, IrVariantTag.U64)))),
       If(Is(t, IrVariantTag.I32), Return(Intrinsic(IrIntrinsicOp.FormatDotNet, IrType.String, Payload(v, IrVariantTag.I32)))),
       If(Is(t, IrVariantTag.F64), Return(Call(NumberText, IrType.String, Payload(v, IrVariantTag.F64)))),
       If(Is(t, IrVariantTag.Bool), Return(new IrConditional(Payload(v, IrVariantTag.Bool), Text("1"), Text("")))),
@@ -475,6 +474,7 @@ public static class PerlHelpers {
       Declare(t, TagOf(Use(v))),
       If(Is(t, IrVariantTag.Bool), Return(Payload(v, IrVariantTag.Bool))),
       If(Is(t, IrVariantTag.I64), Return(Ne(Payload(v, IrVariantTag.I64), I64(0)))),
+      If(Is(t, IrVariantTag.U64), Return(Ne(Payload(v, IrVariantTag.U64), U64(0)))),
       If(Is(t, IrVariantTag.I32), Return(Ne(Payload(v, IrVariantTag.I32), I32(0)))),
       If(Is(t, IrVariantTag.F64), Return(Ne(Payload(v, IrVariantTag.F64), F64(0)))),
       If(Is(t, IrVariantTag.String),
@@ -502,11 +502,29 @@ public static class PerlHelpers {
       Return(Text("")));
   }
 
-  /// <summary>The numbers of two operands, right first as perl takes them, whether both are IVs, and their payloads where they are.</summary>
+  /// <summary>The numbers of two operands, right first as perl takes them, and whether both are integers, IVs or UVs.</summary>
   private static IEnumerable<IrStmt> Numbers(IrLocal a, IrLocal b, IrLocal x, IrLocal y, IrLocal integers) {
     yield return Declare(y, Call(ToNumber, IrType.Variant, Use(b)));
     yield return Declare(x, Call(ToNumber, IrType.Variant, Use(a)));
-    yield return Declare(integers, Both(Eq(TagOf(Use(x)), I32((int)IrVariantTag.I64)), Eq(TagOf(Use(y)), I32((int)IrVariantTag.I64))));
+    yield return Declare(integers, Both(IsInteger(x), IsInteger(y)));
+  }
+
+  /// <summary>Whether a number is an integer: an IV or a UV.</summary>
+  private static IrExpr IsInteger(IrLocal number) => Any(Eq(TagOf(Use(number)), I32((int)IrVariantTag.I64)), Eq(TagOf(Use(number)), I32((int)IrVariantTag.U64)));
+
+  /// <summary>Whether an integer is below zero: a negative IV.</summary>
+  private static IrExpr Below(IrLocal number) => Both(Eq(TagOf(Use(number)), I32((int)IrVariantTag.I64)), Lt(Payload(number, IrVariantTag.I64), I64(0)));
+
+  /// <summary>The magnitude of an integer as a <c>u64</c>: of an IV its absolute value, of the smallest 2^63; of a UV itself.</summary>
+  private static IrExpr MagnitudeOf(IrLocal number)
+    => new IrConditional(Eq(TagOf(Use(number)), I32((int)IrVariantTag.I64)), Magnitude(Payload(number, IrVariantTag.I64)), Payload(number, IrVariantTag.U64));
+
+  /// <summary>Declares the sign and the magnitude of two integers.</summary>
+  private static IEnumerable<IrStmt> Signs(IrLocal x, IrLocal y, IrLocal na, IrLocal ma, IrLocal nb, IrLocal mb) {
+    yield return Declare(na, Below(x));
+    yield return Declare(ma, MagnitudeOf(x));
+    yield return Declare(nb, Below(y));
+    yield return Declare(mb, MagnitudeOf(y));
   }
 
   private static IrExpr NumberOf(IrLocal number) => Call(NumberValue, IrType.F64, Use(number));
@@ -517,65 +535,59 @@ public static class PerlHelpers {
     Return(Nv(Neg(Real(Use(magnitude)))))
   ];
 
-  /// <summary>A positive result of a <c>u64</c>: an IV up to the largest, a UV refused above it.</summary>
+  /// <summary>A result that is not negative, a <c>u64</c>: an IV up to the largest, a UV above it.</summary>
   private static IrStmt[] Positive(IrLocal magnitude) => [
     If(Le(Use(magnitude), U64(long.MaxValue)), Return(Iv(Signed(Use(magnitude))))),
-    Refuse()
+    Return(Box(IrVariantTag.U64, Use(magnitude)))
   ];
 
-  /// <summary><c>+</c>: the exact sum of two IVs where it fits, an NV of it below the IVs, an NV sum of the NVs otherwise.</summary>
-  private static IrFunction BuildAdd() {
+  /// <summary>A result of a sign and a magnitude: positive or zero as <see cref="Positive"/>, negative as <see cref="Negative"/>.</summary>
+  private static IrStmt[] Result(IrExpr negative, IrLocal magnitude) => [
+    If(Both(negative, Ne(Use(magnitude), U64(0))), Negative(magnitude)),
+    .. Positive(magnitude)
+  ];
+
+  /// <summary>
+  /// <c>+</c> and <c>-</c>: the exact sum of two integers of the same sign where its magnitude fits 64
+  /// bits, the exact difference of two of opposite signs, as an IV, a UV or an NV below the IVs; an NV
+  /// sum of the NVs otherwise. The right operand's sign is turned for <c>-</c>.
+  /// </summary>
+  private static IrFunction BuildSum(string name, bool subtract) {
     var (a, b, x, y, integers) = (Local("a", IrType.Variant), Local("b", IrType.Variant), Local("x", IrType.Variant), Local("y", IrType.Variant), Local("integers", IrType.Bool));
-    var (p, q, s, m) = (Local("p", IrType.I64), Local("q", IrType.I64), Local("s", IrType.I64), Local("m", IrType.U64));
-    return Function(Add, IrType.Variant, [a, b], [
+    var (na, ma, nb, mb, m) = (Local("na", IrType.Bool), Local("ma", IrType.U64), Local("nb", IrType.Bool), Local("mb", IrType.U64), Local("m", IrType.U64));
+    var nv = subtract ? Minus(NumberOf(a), NumberOf(b)) : Plus(NumberOf(a), NumberOf(b));
+    return Function(name, IrType.Variant, [a, b], [
       .. Numbers(a, b, x, y, integers),
       If(Use(integers), [
-        Declare(p, Payload(x, IrVariantTag.I64)),
-        Declare(q, Payload(y, IrVariantTag.I64)),
-        Declare(s, Plus(Use(p), Use(q))),
-        If(Ge(BitAnd(Xor(Use(p), Use(s)), Xor(Use(q), Use(s))), I64(0)), Return(Iv(Use(s)))),
-        If(Ge(Use(p), I64(0)), Refuse()),
-        Declare(m, Plus(Magnitude(Use(p)), Magnitude(Use(q)))),
-        If(Ge(Use(m), Magnitude(Use(p))), Return(Nv(Neg(Real(Use(m))))))
+        .. Signs(x, y, na, ma, nb, mb),
+        .. subtract ? [Assign(nb, Not(Use(nb)))] : Array.Empty<IrStmt>(),
+        Declare(m, Plus(Use(ma), Use(mb))),
+        If(Eq(Use(na), Use(nb)), If(Ge(Use(m), Use(ma)), Result(Use(na), m))),
+        If(Ne(Use(na), Use(nb)), [
+          If(Ge(Use(ma), Use(mb)), [Assign(m, Minus(Use(ma), Use(mb))), .. Result(Use(na), m)]),
+          Assign(m, Minus(Use(mb), Use(ma))),
+          .. Result(Use(nb), m)
+        ])
       ]),
-      Return(Nv(Plus(NumberOf(a), NumberOf(b))))
+      Return(Nv(nv))
     ]);
   }
 
-  /// <summary><c>-</c>: the exact difference of two IVs where it fits, an NV of it below the IVs, an NV difference of the NVs otherwise.</summary>
-  private static IrFunction BuildSubtract() {
-    var (a, b, x, y, integers) = (Local("a", IrType.Variant), Local("b", IrType.Variant), Local("x", IrType.Variant), Local("y", IrType.Variant), Local("integers", IrType.Bool));
-    var (p, q, s, m) = (Local("p", IrType.I64), Local("q", IrType.I64), Local("s", IrType.I64), Local("m", IrType.U64));
-    return Function(Subtract, IrType.Variant, [a, b], [
-      .. Numbers(a, b, x, y, integers),
-      If(Use(integers), [
-        Declare(p, Payload(x, IrVariantTag.I64)),
-        Declare(q, Payload(y, IrVariantTag.I64)),
-        Declare(s, Minus(Use(p), Use(q))),
-        If(Ge(BitAnd(Xor(Use(p), Use(q)), Xor(Use(p), Use(s))), I64(0)), Return(Iv(Use(s)))),
-        If(Ge(Use(p), I64(0)), Refuse()),
-        Declare(m, Plus(Magnitude(Use(p)), Unsigned(Use(q)))),
-        Return(Nv(Neg(Real(Use(m)))))
-      ]),
-      Return(Nv(Minus(NumberOf(a), NumberOf(b))))
-    ]);
-  }
+  private static IrFunction BuildAdd() => BuildSum(Add, false);
 
-  /// <summary><c>*</c>: the exact product of two IVs where its magnitude fits 64 bits, as an IV or an NV below the IVs; an NV product of the NVs otherwise.</summary>
+  private static IrFunction BuildSubtract() => BuildSum(Subtract, true);
+
+  /// <summary><c>*</c>: the exact product of two integers where its magnitude fits 64 bits, as an IV, a UV or an NV below the IVs; an NV product of the NVs otherwise.</summary>
   private static IrFunction BuildMultiply() {
     var (a, b, x, y, integers) = (Local("a", IrType.Variant), Local("b", IrType.Variant), Local("x", IrType.Variant), Local("y", IrType.Variant), Local("integers", IrType.Bool));
-    var (p, q, ua, ub, m) = (Local("p", IrType.I64), Local("q", IrType.I64), Local("ua", IrType.U64), Local("ub", IrType.U64), Local("m", IrType.U64));
+    var (na, ma, nb, mb, m) = (Local("na", IrType.Bool), Local("ma", IrType.U64), Local("nb", IrType.Bool), Local("mb", IrType.U64), Local("m", IrType.U64));
     return Function(Multiply, IrType.Variant, [a, b], [
       .. Numbers(a, b, x, y, integers),
       If(Use(integers), [
-        Declare(p, Payload(x, IrVariantTag.I64)),
-        Declare(q, Payload(y, IrVariantTag.I64)),
-        Declare(ua, Magnitude(Use(p))),
-        Declare(ub, Magnitude(Use(q))),
-        If(Any(Eq(Use(ua), U64(0)), Le(Use(ub), Over(U64(ulong.MaxValue), Use(ua)))), [
-          Declare(m, Times(Use(ua), Use(ub))),
-          If(Eq(Lt(Use(p), I64(0)), Lt(Use(q), I64(0))), Positive(m)),
-          .. Negative(m)
+        .. Signs(x, y, na, ma, nb, mb),
+        If(Any(Eq(Use(ma), U64(0)), Le(Use(mb), Over(U64(ulong.MaxValue), Use(ma)))), [
+          Declare(m, Times(Use(ma), Use(mb))),
+          .. Result(Ne(Use(na), Use(nb)), m)
         ])
       ]),
       Return(Nv(Times(NumberOf(a), NumberOf(b))))
@@ -583,25 +595,21 @@ public static class PerlHelpers {
   }
 
   /// <summary>
-  /// <c>/</c>: an NV quotient, but the exact quotient of two IVs when the dividend is beyond 2^53 and
-  /// the divisor divides it; a zero divisor dies.
+  /// <c>/</c>: an NV quotient, but the exact quotient of two integers when the dividend is beyond 2^53
+  /// and the divisor divides it; a zero divisor dies.
   /// </summary>
   private static IrFunction BuildDivide() {
     var (a, b, x, y, integers) = (Local("a", IrType.Variant), Local("b", IrType.Variant), Local("x", IrType.Variant), Local("y", IrType.Variant), Local("integers", IrType.Bool));
-    var (p, q, ua, ub, r) = (Local("p", IrType.I64), Local("q", IrType.I64), Local("ua", IrType.U64), Local("ub", IrType.U64), Local("r", IrType.U64));
+    var (na, ma, nb, mb, r) = (Local("na", IrType.Bool), Local("ma", IrType.U64), Local("nb", IrType.Bool), Local("mb", IrType.U64), Local("r", IrType.U64));
     var divisor = Local("divisor", IrType.F64);
     return Function(Divide, IrType.Variant, [a, b], [
       .. Numbers(a, b, x, y, integers),
       If(Use(integers), [
-        Declare(p, Payload(x, IrVariantTag.I64)),
-        Declare(q, Payload(y, IrVariantTag.I64)),
-        Declare(ua, Magnitude(Use(p))),
-        Declare(ub, Magnitude(Use(q))),
-        If(Eq(Use(ub), U64(0)), Throw(IrExceptionClass.DivideByZeroException, DivisionByZero)),
-        If(Both(Ge(Use(ua), Use(ub)), Gt(Use(ua), U64(1UL << 53)), Eq(Rem(Use(ua), Use(ub)), U64(0))), [
-          Declare(r, Over(Use(ua), Use(ub))),
-          If(Eq(Lt(Use(p), I64(0)), Lt(Use(q), I64(0))), Positive(r)),
-          .. Negative(r)
+        .. Signs(x, y, na, ma, nb, mb),
+        If(Eq(Use(mb), U64(0)), Throw(IrExceptionClass.DivideByZeroException, DivisionByZero)),
+        If(Both(Ge(Use(ma), Use(mb)), Gt(Use(ma), U64(1UL << 53)), Eq(Rem(Use(ma), Use(mb)), U64(0))), [
+          Declare(r, Over(Use(ma), Use(mb))),
+          .. Result(Ne(Use(na), Use(nb)), r)
         ])
       ]),
       Declare(divisor, NumberOf(b)),
@@ -622,8 +630,7 @@ public static class PerlHelpers {
     var (leftNeg, rightNeg, useDouble, rightValid) = (Local("leftNeg", IrType.Bool), Local("rightNeg", IrType.Bool), Local("useDouble", IrType.Bool), Local("rightValid", IrType.Bool));
     var limit = F64(18446744073709551616.0);
     IrExpr Floor(IrExpr value) => Intrinsic(IrIntrinsicOp.Floor, IrType.F64, value);
-    var isIv = (IrLocal number) => Eq(TagOf(Use(number)), I32((int)IrVariantTag.I64));
-    return Function(Modulo, IrType.Variant, [a, b],
+    return Function(Modulo, IrType.Variant, [a, b], [
       Declare(y, Call(ToNumber, IrType.Variant, Use(b))),
       Declare(x, Call(ToNumber, IrType.Variant, Use(a))),
       Declare(useDouble, Bool(false)),
@@ -631,9 +638,9 @@ public static class PerlHelpers {
       Declare(right, U64(0)),
       Declare(dright, F64(0)),
       Declare(rightNeg, Bool(false)),
-      new IrIf(isIv(y), new IrBlock([
-        Assign(rightNeg, Lt(Payload(y, IrVariantTag.I64), I64(0))),
-        Assign(right, Magnitude(Payload(y, IrVariantTag.I64)))
+      new IrIf(IsInteger(y), new IrBlock([
+        Assign(rightNeg, Below(y)),
+        Assign(right, MagnitudeOf(y))
       ]), new IrBlock([
         Assign(dright, NumberOf(b)),
         Assign(rightNeg, Lt(Use(dright), F64(0))),
@@ -643,9 +650,9 @@ public static class PerlHelpers {
       Declare(left, U64(0)),
       Declare(dleft, F64(0)),
       Declare(leftNeg, Bool(false)),
-      new IrIf(Both(Not(Use(useDouble)), isIv(x)), new IrBlock([
-        Assign(leftNeg, Lt(Payload(x, IrVariantTag.I64), I64(0))),
-        Assign(left, Magnitude(Payload(x, IrVariantTag.I64)))
+      new IrIf(Both(Not(Use(useDouble)), IsInteger(x)), new IrBlock([
+        Assign(leftNeg, Below(x)),
+        Assign(left, MagnitudeOf(x))
       ]), new IrBlock([
         Assign(dleft, NumberOf(a)),
         Assign(leftNeg, Lt(Use(dleft), F64(0))),
@@ -666,51 +673,52 @@ public static class PerlHelpers {
       If(Eq(Use(right), U64(0)), Throw(IrExceptionClass.DivideByZeroException, ModulusByZero)),
       Declare(answer, Rem(Use(left), Use(right))),
       If(Both(Ne(Use(leftNeg), Use(rightNeg)), Ne(Use(answer), U64(0))), Assign(answer, Minus(Use(right), Use(answer)))),
-      If(Use(rightNeg), Negative(answer)),
-      If(Le(Use(answer), U64(long.MaxValue)), Return(Iv(Signed(Use(answer))))),
-      Refuse(),
-      Return(Use(x)));
+      .. Result(Use(rightNeg), answer)
+    ]);
   }
 
   /// <summary>
-  /// <c>**</c>: of an IV base and a non-negative IV power, an NV by squaring for a base whose magnitude
-  /// is a power of two, the exact integer where it fits 64 bits for any other; <c>pow</c> of the NVs
-  /// otherwise.
+  /// <c>**</c>: of an integer base and an integer power not below zero, an NV by squaring for a base
+  /// whose magnitude is a power of two, the integer for any other where its bit length times the power,
+  /// multiplied in 64 bits as perl does, is at most 64 (the product wrapping too);
+  /// <c>pow</c> of the NVs otherwise.
   /// </summary>
   private static IrFunction BuildPower() {
     var (a, b, x, y, integers) = (Local("a", IrType.Variant), Local("b", IrType.Variant), Local("x", IrType.Variant), Local("y", IrType.Variant), Local("integers", IrType.Bool));
-    var (p, q, baseUv, bits, rest, power, result, factor) = (Local("p", IrType.I64), Local("q", IrType.I64), Local("base", IrType.U64), Local("bits", IrType.I64), Local("rest", IrType.U64), Local("power", IrType.I64), Local("result", IrType.U64), Local("factor", IrType.U64));
-    var (real, square, exponent) = (Local("real", IrType.F64), Local("square", IrType.F64), Local("exponent", IrType.I64));
+    var (negative, baseUv, power, bits, rest, result, factor, exponent) = (Local("negative", IrType.Bool), Local("base", IrType.U64), Local("power", IrType.U64), Local("bits", IrType.U64), Local("rest", IrType.U64), Local("result", IrType.U64), Local("factor", IrType.U64), Local("exponent", IrType.U64));
+    var (real, square) = (Local("real", IrType.F64), Local("square", IrType.F64));
     var pow = Intrinsic(IrIntrinsicOp.Pow, IrType.F64, NumberOf(a), NumberOf(b));
+    IrExpr Half(IrLocal value) => new IrBinary(IrBinaryOp.ShiftRight, Use(value), I32(1));
+    IrExpr Odd(IrLocal value) => Ne(BitAnd(Use(value), U64(1)), U64(0));
     return Function(Power, IrType.Variant, [a, b], [
       .. Numbers(a, b, x, y, integers),
-      If(Both(Use(integers), Ge(Payload(y, IrVariantTag.I64), I64(0))), [
-        Declare(p, Payload(x, IrVariantTag.I64)),
-        Declare(q, Payload(y, IrVariantTag.I64)),
-        Declare(baseUv, Magnitude(Use(p))),
+      If(Both(Use(integers), Not(Below(y))), [
+        Declare(negative, Below(x)),
+        Declare(baseUv, MagnitudeOf(x)),
+        Declare(power, MagnitudeOf(y)),
         // A power of two, by squaring the NV: exact up to the infinities, and of the sign of the integer power.
         If(Eq(BitAnd(Use(baseUv), Minus(Use(baseUv), U64(1))), U64(0)),
           Declare(real, F64(1)),
-          Declare(square, Real(Use(p))),
-          Declare(exponent, Use(q)),
-          While(Gt(Use(exponent), I64(0)),
-            If(Ne(BitAnd(Use(exponent), I64(1)), I64(0)), Assign(real, Times(Use(real), Use(square)))),
-            Assign(exponent, new IrBinary(IrBinaryOp.ShiftRight, Use(exponent), I32(1))),
-            If(Gt(Use(exponent), I64(0)), Assign(square, Times(Use(square), Use(square))))),
+          Declare(square, new IrConditional(Use(negative), Neg(Real(Use(baseUv))), Real(Use(baseUv)))),
+          Declare(exponent, Use(power)),
+          While(Ne(Use(exponent), U64(0)),
+            If(Odd(exponent), Assign(real, Times(Use(real), Use(square)))),
+            Assign(exponent, Half(exponent)),
+            If(Ne(Use(exponent), U64(0)), Assign(square, Times(Use(square), Use(square))))),
           Return(Nv(Use(real)))),
-        Declare(bits, I64(0)),
+        Declare(bits, U64(0)),
         Declare(rest, Use(baseUv)),
-        While(Ne(Use(rest), U64(0)), Assign(rest, new IrBinary(IrBinaryOp.ShiftRight, Use(rest), I32(1))), Assign(bits, Plus(Use(bits), I64(1)))),
-        If(Both(Le(Use(q), I64(64)), Le(Times(Use(q), Use(bits)), I64(64))), [
+        While(Ne(Use(rest), U64(0)), Assign(rest, Half(rest)), Assign(bits, Plus(Use(bits), U64(1)))),
+        // perl's bound multiplies in 64 bits and wraps, as does the product: 3 ** 2**63 is 1.
+        If(Le(Times(Use(power), Use(bits)), U64(64)), [
           Declare(result, U64(1)),
           Declare(factor, Use(baseUv)),
-          Declare(power, Use(q)),
-          While(Gt(Use(power), I64(0)),
-            If(Ne(BitAnd(Use(power), I64(1)), I64(0)), Assign(result, Times(Use(result), Use(factor)))),
-            Assign(power, new IrBinary(IrBinaryOp.ShiftRight, Use(power), I32(1))),
-            If(Gt(Use(power), I64(0)), Assign(factor, Times(Use(factor), Use(factor))))),
-          If(Any(Ge(Use(p), I64(0)), Eq(BitAnd(Use(q), I64(1)), I64(0))), Positive(result)),
-          .. Negative(result)
+          Declare(exponent, Use(power)),
+          While(Ne(Use(exponent), U64(0)),
+            If(Odd(exponent), Assign(result, Times(Use(result), Use(factor)))),
+            Assign(exponent, Half(exponent)),
+            If(Ne(Use(exponent), U64(0)), Assign(factor, Times(Use(factor), Use(factor))))),
+          .. Result(Both(Use(negative), Odd(power)), result)
         ])
       ]),
       Return(Nv(pow))
@@ -732,7 +740,8 @@ public static class PerlHelpers {
   /// <summary>
   /// The unary <c>-</c>: of a string that starts with a letter or an underscore that string after a
   /// minus, of one that starts with a plus or with a minus and is no number the string with the other
-  /// sign; of an IV, a comparison's result and a string of an integer the negated IV, of an NV and
+  /// sign; of an IV, a comparison's result and a string of an integer the negated IV - of the
+  /// smallest IV the UV 2^63, of the UV 2^63 the smallest IV, of a larger UV an NV - of an NV and
   /// <c>undef</c> the negated NV.
   /// </summary>
   private static IrFunction BuildNegate() {
@@ -741,11 +750,15 @@ public static class PerlHelpers {
     var s = Local("s", IrType.String);
     var c = Local("c", IrType.I32);
     var (text, number) = (Local("text", IrType.Variant), Local("number", IrType.Variant));
-    IrStmt[] NegateNumber(IrLocal value, IrLocal iv) => [
+    IrStmt[] NegateNumber(IrLocal value, IrLocal iv, IrLocal uv) => [
       If(Eq(TagOf(Use(value)), I32((int)IrVariantTag.I64)),
         Declare(iv, Payload(value, IrVariantTag.I64)),
-        If(Eq(Use(iv), I64(long.MinValue)), Refuse()),
+        If(Eq(Use(iv), I64(long.MinValue)), Return(Box(IrVariantTag.U64, U64(1UL << 63)))),
         Return(Iv(Neg(Use(iv))))),
+      If(Eq(TagOf(Use(value)), I32((int)IrVariantTag.U64)),
+        Declare(uv, Payload(value, IrVariantTag.U64)),
+        If(Eq(Use(uv), U64(1UL << 63)), Return(Iv(I64(long.MinValue)))),
+        Return(Nv(Neg(Real(Use(uv)))))),
       Return(Nv(Neg(Payload(value, IrVariantTag.F64))))
     ];
     return Function(Negate, IrType.Variant, [v],
@@ -760,11 +773,11 @@ public static class PerlHelpers {
           If(Both(Eq(Use(c), I32('-')), Not(Call(LooksLikeNumber, IrType.Bool, Use(s)))),
             Return(Box(IrVariantTag.String, Concat(Text("+"), Intrinsic(IrIntrinsicOp.StrSubstring, IrType.String, Use(s), I32(1))))))),
         Declare(text, Call(Numify, IrType.Variant, Use(s))),
-        new IrBlock(NegateNumber(text, Local("textIv", IrType.I64)))),
+        new IrBlock(NegateNumber(text, Local("textIv", IrType.I64), Local("textUv", IrType.U64)))),
       If(Is(t, IrVariantTag.F64), Return(Nv(Neg(Payload(v, IrVariantTag.F64))))),
       If(Is(t, IrVariantTag.Undefined), Return(Nv(F64(-0.0)))),
       Declare(number, Call(ToNumber, IrType.Variant, Use(v))),
-      new IrBlock(NegateNumber(number, Local("iv", IrType.I64))));
+      new IrBlock(NegateNumber(number, Local("iv", IrType.I64), Local("uv", IrType.U64))));
   }
 
   /// <summary><c>.</c>: the texts of both operands, left first.</summary>
@@ -783,19 +796,27 @@ public static class PerlHelpers {
     _ => IrBinaryOp.GreaterOrEqual
   };
 
-  /// <summary><c>== != &lt; &lt;= &gt; &gt;=</c>: of two IVs exactly, of the NVs otherwise, where a NaN is unequal to everything.</summary>
+  /// <summary>The order of two integers, IVs or UVs, as -1, 0 or 1: by their signs, then by their magnitudes.</summary>
+  private static IEnumerable<IrStmt> Order(IrLocal x, IrLocal y, IrLocal order) {
+    var (na, ma, nb, mb) = (Local("na", IrType.Bool), Local("ma", IrType.U64), Local("nb", IrType.Bool), Local("mb", IrType.U64));
+    foreach (var statement in Signs(x, y, na, ma, nb, mb))
+      yield return statement;
+    yield return Declare(order, new IrConditional(Ne(Use(na), Use(nb)), new IrConditional(Use(na), I32(-1), I32(1)),
+      new IrConditional(Eq(Use(ma), Use(mb)), I32(0), new IrConditional(Ne(Lt(Use(ma), Use(mb)), Use(na)), I32(-1), I32(1)))));
+  }
+
+  /// <summary><c>== != &lt; &lt;= &gt; &gt;=</c>: of two integers exactly, of the NVs otherwise, where a NaN is unequal to everything.</summary>
   private static IrFunction BuildNumericCompare() {
     var code = Local("op", IrType.I32);
     var (a, b, x, y, integers) = (Local("a", IrType.Variant), Local("b", IrType.Variant), Local("x", IrType.Variant), Local("y", IrType.Variant), Local("integers", IrType.Bool));
     var (p, q) = (Local("p", IrType.F64), Local("q", IrType.F64));
-    var (i, j) = (Local("i", IrType.I64), Local("j", IrType.I64));
+    var order = Local("order", IrType.I32);
     return Function(NumericCompare, IrType.Bool, [code, a, b], [
       .. Numbers(a, b, x, y, integers),
       If(Use(integers), [
-        Declare(i, Payload(x, IrVariantTag.I64)),
-        Declare(j, Payload(y, IrVariantTag.I64)),
-        .. Enumerable.Range(0, 5).Select(index => If(Eq(Use(code), I32(index)), Return(new IrBinary(Comparison(index), Use(i), Use(j))))),
-        Return(new IrBinary(Comparison(5), Use(i), Use(j)))
+        .. Order(x, y, order),
+        .. Enumerable.Range(0, 5).Select(index => If(Eq(Use(code), I32(index)), Return(new IrBinary(Comparison(index), Use(order), I32(0))))),
+        Return(new IrBinary(Comparison(5), Use(order), I32(0)))
       ]),
       Declare(p, NumberOf(a)),
       Declare(q, NumberOf(b)),
@@ -808,13 +829,13 @@ public static class PerlHelpers {
   private static IrFunction BuildSpaceship() {
     var (a, b, x, y, integers) = (Local("a", IrType.Variant), Local("b", IrType.Variant), Local("x", IrType.Variant), Local("y", IrType.Variant), Local("integers", IrType.Bool));
     var (p, q) = (Local("p", IrType.F64), Local("q", IrType.F64));
-    var (i, j) = (Local("i", IrType.I64), Local("j", IrType.I64));
+    var order = Local("order", IrType.I32);
     return Function(Spaceship, IrType.Variant, [a, b], [
       .. Numbers(a, b, x, y, integers),
-      If(Use(integers),
-        Declare(i, Payload(x, IrVariantTag.I64)),
-        Declare(j, Payload(y, IrVariantTag.I64)),
-        Return(Iv(new IrConditional(Lt(Use(i), Use(j)), I64(-1), new IrConditional(Gt(Use(i), Use(j)), I64(1), I64(0)))))),
+      If(Use(integers), [
+        .. Order(x, y, order),
+        Return(Iv(new IrConvert(IrType.I64, Use(order), IrConversion.Wrap)))
+      ]),
       Declare(p, NumberOf(a)),
       Declare(q, NumberOf(b)),
       If(Lt(Use(p), Use(q)), Return(Iv(I64(-1)))),

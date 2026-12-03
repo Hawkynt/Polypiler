@@ -50,10 +50,10 @@ public sealed class PerlSemanticsTests {
   private static readonly DynamicType _nv = E(IrType.F64, IrVariantTag.F64);
   private static readonly DynamicType _pv = E(IrType.String, IrVariantTag.String);
 
-  /// <summary>A sample value: the label perl's recording names it by, the IR that makes it, its element of the lattice and whether perl holds it as a UV.</summary>
-  private sealed record Sample(string Label, IrExpr Value, DynamicType Element, bool Unsigned = false);
+  /// <summary>A sample value: the label perl's recording names it by, the IR that makes it and its element of the lattice.</summary>
+  private sealed record Sample(string Label, IrExpr Value, DynamicType Element);
 
-  private static Sample Text(string label, string value, bool unsigned = false) => new(label, Pv(value), _pv, unsigned);
+  private static Sample Text(string label, string value) => new(label, Pv(value), _pv);
 
   /// <summary>The scalar samples, in the order of <c>record.pl</c>: each kind of scalar, the edges of the IVs and of the NVs that are integers, and strings that perl's numification reads and refuses.</summary>
   private static readonly Sample[] _scalars = [
@@ -114,7 +114,7 @@ public sealed class PerlSemanticsTests {
     Text("'nan'", "nan"),
     Text("'NaNq'", "NaNq"),
     Text("'IV_MAX'", "9223372036854775807"),
-    Text("'IV_MAX+1'", "9223372036854775808", unsigned: true),
+    Text("'IV_MAX+1'", "9223372036854775808"),
     Text("'IV_MIN'", "-9223372036854775808"),
     Text("'IV_MIN-1'", "-9223372036854775809"),
     Text("'2**64'", "18446744073709551616"),
@@ -222,10 +222,12 @@ public sealed class PerlSemanticsTests {
     return value switch {
       bool flag => flag ? "1" : "",
       long integer => (numeric ? "i:" : "") + integer.ToString(CultureInfo.InvariantCulture),
+      ulong integer => (numeric ? "u:" : "") + integer.ToString(CultureInfo.InvariantCulture),
       string text => text,
       double number => (numeric ? "n:" : "") + NumberText(number),
       IrVariant { Tag: IrVariantTag.Undefined } => "U",
       IrVariant { Tag: IrVariantTag.I64, Value: long integer } => (numeric ? "i:" : "") + integer.ToString(CultureInfo.InvariantCulture),
+      IrVariant { Tag: IrVariantTag.U64, Value: ulong integer } => (numeric ? "u:" : "") + integer.ToString(CultureInfo.InvariantCulture),
       IrVariant { Tag: IrVariantTag.F64, Value: double number } => (numeric ? "n:" : "") + NumberText(number),
       IrVariant { Tag: IrVariantTag.String, Value: string text } => (numeric ? "s:" : "") + text,
       _ => "unexpected " + value
@@ -261,9 +263,8 @@ public sealed class PerlSemanticsTests {
   };
 
   /// <summary>
-  /// Every pair of samples gives what perl gave, or - only where perl's result or an operand is a UV -
-  /// the refusal; every failure is one the table's trap states, and every result is of the element
-  /// the table's result says.
+  /// Every pair of samples gives what perl gave, its IV, UV or NV included; every failure is one the
+  /// table's trap states, and every result is of the element the table's result says.
   /// </summary>
   [TestCaseSource(nameof(Operators))]
   public void EveryPair_IsWhatPerlComputes(string name) {
@@ -271,7 +272,7 @@ public sealed class PerlSemanticsTests {
     var op = _operators[index];
     var domain = new DynamicFacts(Table.Joins);
     var samples = SamplesOf(op);
-    var (agreed, refused) = (0, 0);
+    var disagreements = new List<string>();
     for (var i = 0; i < samples.Length; ++i)
       for (var j = 0; j < (op.Binary ? samples.Length : 1); ++j) {
         var (a, b) = (samples[i], op.Binary ? samples[j] : null);
@@ -283,19 +284,16 @@ public sealed class PerlSemanticsTests {
         var what = $"{a.Label} {op.Name} {b?.Label}";
         if (actual.StartsWith("E:", StringComparison.Ordinal))
           Assert.That(Table.Trap(op.Operation, a.Element, right).MayFail, Is.True, $"{what} fails, which the table must state");
-        if (actual == expected) {
-          ++agreed;
-          if (result is not null)
-            Assert.That(domain.Contains(DynamicFact.Proven(Table.Result(op.Operation, a.Element, right)), result), Is.True, $"{what} = {result}, the table says {Table.Result(op.Operation, a.Element, right)}");
+        if (actual != expected) {
+          disagreements.Add($"{what}: perl gives {recorded}, the helper {actual}");
           continue;
         }
 
-        Assert.That(actual, Is.EqualTo("E:refused"), $"{what}: perl gives {recorded}");
-        Assert.That(recorded.StartsWith("u:", StringComparison.Ordinal) || a.Unsigned || b?.Unsigned == true, Is.True, $"{what} is refused, but perl gives {recorded}");
-        ++refused;
+        if (result is not null)
+          Assert.That(domain.Contains(DynamicFact.Proven(Table.Result(op.Operation, a.Element, right)), result), Is.True, $"{what} = {result}, the table says {Table.Result(op.Operation, a.Element, right)}");
       }
 
-    Assert.That(agreed, Is.GreaterThan(refused * 4), "most pairs are computed as perl does");
+    Assert.That(disagreements, Is.Empty);
   }
 
   [Test]
@@ -368,16 +366,15 @@ public sealed class PerlSemanticsTests {
     return IrInterpreter.Call(module, "F", []);
   }
 
-  /// <summary>An object, whose class <c>ref</c> would name, and a reference converted are refused; so is an IV the negation of the smallest gives a UV of.</summary>
+  /// <summary>An object, whose class <c>ref</c> would name, and a reference converted are refused.</summary>
   [Test]
-  public void References_AndUnsignedResults_AreRefused() {
+  public void References_AreRefused() {
     var objectSample = Of(IrVariantTag.Object, new IrNew(IrType.Object(UnionCases.Box), UnionCases.Box.Constructors[0], []));
     IrModule Module(IrExpr expression) => new("Refused", [UnionCases.BoxConstructor(), .. PerlHelpers.All.Values, new IrFunction("F", true, expression.Type, [], [], new IrBlock([new IrReturn(expression)]))]) { Types = [UnionCases.Box] };
     foreach (var expression in new IrExpr[] {
       new IrCall(PerlHelpers.Ref, IrType.String, [objectSample]),
       new IrCall(PerlHelpers.ToString, IrType.String, [objectSample]),
-      new IrCall(PerlHelpers.ToNumber, IrType.Variant, [_references[0].Value]),
-      new IrCall(PerlHelpers.Negate, IrType.Variant, [Iv(long.MinValue)])
+      new IrCall(PerlHelpers.ToNumber, IrType.Variant, [_references[0].Value])
     }) {
       var exception = Assert.Throws<IrException>(() => IrInterpreter.Call(Module(expression), "F", []))!;
       Assert.That(exception.Message, Is.EqualTo(PerlHelpers.RefusedMessage));
@@ -392,7 +389,8 @@ public sealed class PerlSemanticsTests {
     ["i64"] = (IrType.I64, [0L, 1L, -1L, 7L, long.MaxValue, long.MinValue]),
     ["i32"] = (IrType.I32, [7, 0, -1, int.MinValue, int.MaxValue]),
     ["str"] = (IrType.String, ["", "0", "0.0", "a", "b", "3abc", "1e3", " 12 "]),
-    ["bool"] = (IrType.Bool, [true, false])
+    ["bool"] = (IrType.Bool, [true, false]),
+    ["u64"] = (IrType.U64, [9223372036854775808UL, 18446744073709551615UL])
   };
 
   private static IEnumerable<TestCaseData> Expansions() {
@@ -440,7 +438,7 @@ public sealed class PerlSemanticsTests {
   private static bool Expected(DynamicOperation operation, string left, string right) {
     var integers = left is "i64" or "i32" && right is "i64" or "i32";
     var numbers = left is "i64" or "i32" or "f64" && right is "i64" or "i32" or "f64";
-    var printed = (string kind) => kind is "i64" or "i32" or "str" or "bool";
+    var printed = (string kind) => kind is "i64" or "i32" or "str" or "bool" or "u64";
     return operation switch {
       DynamicOperation.Concatenate => printed(left) && printed(right),
       DynamicOperation.ToString => printed(left),
@@ -459,19 +457,25 @@ public sealed class PerlSemanticsTests {
 
   [Test]
   public void Result_FollowsTheKindsOfTheOperands() {
-    var number = DynamicType.Union(Table.Joins, E(IrType.I64), E(IrType.F64));
+    var number = DynamicType.Union(Table.Joins, E(IrType.I64), E(IrType.U64), E(IrType.F64));
+    var integer = DynamicType.Union(Table.Joins, E(IrType.I64), E(IrType.U64));
+    var uv = E(IrType.U64, IrVariantTag.U64);
     var undef = DynamicType.Optional(DynamicType.Nothing, DynamicMissing.Undefined);
     Assert.That(Table.Result(DynamicOperation.Add, _iv, _iv).ToString(), Is.EqualTo(number.ToString()), "an IV sum may leave the IVs");
     Assert.That(Table.Result(DynamicOperation.Divide, _nv, _pv), Is.EqualTo(E(IrType.F64)), "an NV dividend");
     Assert.That(Table.Result(DynamicOperation.Divide, _iv, _nv).ToString(), Is.EqualTo(number.ToString()));
     Assert.That(Table.Result(DynamicOperation.Negate, undef, DynamicType.Nothing), Is.EqualTo(E(IrType.F64)));
-    Assert.That(Table.Result(DynamicOperation.Negate, E(IrType.Bool), DynamicType.Nothing), Is.EqualTo(E(IrType.I64)));
-    Assert.That(Table.Result(DynamicOperation.Negate, _pv, DynamicType.Nothing).ToString(), Is.EqualTo(DynamicType.Union(Table.Joins, E(IrType.I64), E(IrType.F64), E(IrType.String)).ToString()), "a string's sign turned");
+    Assert.That(Table.Result(DynamicOperation.Negate, E(IrType.Bool), DynamicType.Nothing).ToString(), Is.EqualTo(integer.ToString()), "the smallest IV negates to a UV");
+    Assert.That(Table.Result(DynamicOperation.Negate, uv, DynamicType.Nothing).ToString(), Is.EqualTo(DynamicType.Union(Table.Joins, E(IrType.I64), E(IrType.F64)).ToString()), "a UV negates to the smallest IV or an NV");
+    Assert.That(Table.Result(DynamicOperation.Negate, _pv, DynamicType.Nothing).ToString(), Is.EqualTo(DynamicType.Union(Table.Joins, E(IrType.I64), E(IrType.U64), E(IrType.F64), E(IrType.String)).ToString()), "a string's sign turned");
     Assert.That(Table.Result(DynamicOperation.Negate, DynamicType.Union(Table.Joins, _iv, _nv), DynamicType.Nothing).ToString(), Is.EqualTo(number.ToString()));
     Assert.That(Table.Result(DynamicOperation.ToNumber, E(IrType.I32), DynamicType.Nothing), Is.EqualTo(E(IrType.I64)));
     Assert.That(Table.Result(DynamicOperation.ToNumber, undef, DynamicType.Nothing), Is.EqualTo(E(IrType.F64)));
+    Assert.That(Table.Result(DynamicOperation.ToNumber, uv, DynamicType.Nothing), Is.EqualTo(E(IrType.U64)));
+    Assert.That(Table.Result(DynamicOperation.ToNumber, DynamicType.Union(Table.Joins, _iv, uv), DynamicType.Nothing).ToString(), Is.EqualTo(integer.ToString()));
     Assert.That(Table.Result(DynamicOperation.ToNumber, _nv, DynamicType.Nothing).ToString(), Is.EqualTo(number.ToString()), "an NV that is an integer becomes an IV");
     Assert.That(Table.Result(DynamicOperation.NumericCompare, _iv, E(IrType.Bool)), Is.EqualTo(E(IrType.I64)));
+    Assert.That(Table.Result(DynamicOperation.NumericCompare, uv, _iv), Is.EqualTo(E(IrType.I64)), "integers are ordered");
     Assert.That(Table.Result(DynamicOperation.NumericCompare, _iv, _nv), Is.EqualTo(DynamicType.Optional(E(IrType.I64), DynamicMissing.Undefined)), "a NaN is unordered");
     Assert.That(Table.Result(DynamicOperation.StringCompare, _iv, _nv), Is.EqualTo(E(IrType.I64)));
     Assert.That(Table.Result(DynamicOperation.StringLess, _iv, _nv), Is.EqualTo(E(IrType.Bool)));
@@ -481,6 +485,9 @@ public sealed class PerlSemanticsTests {
     Assert.That(Table.Joins.Join(IrType.I32, IrType.I64), Is.EqualTo(IrType.I64), "one IV");
     Assert.That(Table.Joins.Join(IrType.F32, IrType.F64), Is.EqualTo(IrType.F64), "one NV");
     Assert.That(Table.Joins.Join(IrType.I64, IrType.F64), Is.Null, "an IV and an NV stay apart");
+    Assert.That(Table.Joins.Join(IrType.U64, IrType.U64), Is.EqualTo(IrType.U64), "one UV");
+    Assert.That(Table.Joins.Join(IrType.I64, IrType.U64), Is.Null, "an IV and a UV stay apart");
+    Assert.That(Table.Joins.Join(IrType.U64, IrType.I32), Is.Null);
     Assert.That(Table.Joins.Join(IrType.Enum(new IrEnumType("C", IrType.I32, [new("A", 0)])), IrType.I32), Is.Null, "an enum");
     Assert.That(() => Table.Result(DynamicOperation.Add, null!, _iv), Throws.ArgumentNullException);
     Assert.That(() => Table.Result(DynamicOperation.Add, _iv, null!), Throws.ArgumentNullException);
@@ -492,13 +499,12 @@ public sealed class PerlSemanticsTests {
     var array = _references[0].Element;
     Assert.That(Table.Trap(DynamicOperation.Divide, _nv, _nv), Is.EqualTo(PerlSemantics.DivisionByZero));
     Assert.That(Table.Trap(DynamicOperation.Modulo, _iv, _iv), Is.EqualTo(PerlSemantics.DivisionByZero));
-    Assert.That(Table.Trap(DynamicOperation.Add, _iv, _iv), Is.EqualTo(PerlSemantics.Refused), "a UV sum");
-    Assert.That(Table.Trap(DynamicOperation.Add, undef, _nv), Is.EqualTo(DynamicTrap.None), "undef takes the NVs");
-    Assert.That(Table.Trap(DynamicOperation.Add, undef, _pv), Is.EqualTo(PerlSemantics.Refused), "a string of a UV");
-    Assert.That(Table.Trap(DynamicOperation.Negate, _nv, DynamicType.Nothing), Is.EqualTo(DynamicTrap.None));
-    Assert.That(Table.Trap(DynamicOperation.Negate, _iv, DynamicType.Nothing), Is.EqualTo(PerlSemantics.Refused), "the smallest IV");
-    Assert.That(Table.Trap(DynamicOperation.Equal, _iv, _nv), Is.EqualTo(DynamicTrap.None));
-    Assert.That(Table.Trap(DynamicOperation.Equal, _iv, _pv), Is.EqualTo(PerlSemantics.Refused));
+    Assert.That(Table.Trap(DynamicOperation.Add, _iv, _iv), Is.EqualTo(DynamicTrap.None), "a sum beyond the IVs is a UV or an NV");
+    Assert.That(Table.Trap(DynamicOperation.Add, undef, _pv), Is.EqualTo(DynamicTrap.None), "a string's number");
+    Assert.That(Table.Trap(DynamicOperation.Add, _iv, array), Is.EqualTo(PerlSemantics.Refused), "a reference's number is its address");
+    Assert.That(Table.Trap(DynamicOperation.Negate, _iv, DynamicType.Nothing), Is.EqualTo(DynamicTrap.None), "the smallest IV negates to a UV");
+    Assert.That(Table.Trap(DynamicOperation.Equal, _iv, _pv), Is.EqualTo(DynamicTrap.None));
+    Assert.That(Table.Trap(DynamicOperation.Equal, _iv, array), Is.EqualTo(PerlSemantics.Refused));
     Assert.That(Table.Trap(DynamicOperation.Concatenate, _pv, _nv), Is.EqualTo(DynamicTrap.None));
     Assert.That(Table.Trap(DynamicOperation.Concatenate, _pv, array), Is.EqualTo(PerlSemantics.Refused), "a reference's text is its address");
     Assert.That(Table.Trap(DynamicOperation.Truthiness, array, DynamicType.Nothing), Is.EqualTo(DynamicTrap.None));
@@ -566,6 +572,7 @@ public sealed class PerlSemanticsTests {
   public void Names_ArePerlsKinds_AndHelpersItsPlyPlFunctions() {
     Assert.That(Table.Name((DynamicExact)E(IrType.I32)), Is.EqualTo("IV"));
     Assert.That(Table.Name((DynamicExact)E(IrType.F64)), Is.EqualTo("NV"));
+    Assert.That(Table.Name((DynamicExact)E(IrType.U64, IrVariantTag.U64)), Is.EqualTo("UV"));
     Assert.That(Table.Name((DynamicExact)E(IrType.String)), Is.EqualTo("PV"));
     Assert.That(Table.Name((DynamicExact)E(IrType.Bool)), Is.EqualTo("Boolean"));
     Assert.That(Table.Name((DynamicExact)_references[0].Element), Is.EqualTo("ARRAY"));
