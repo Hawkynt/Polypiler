@@ -421,7 +421,8 @@ public sealed partial class TranslateCommand : ICliCommand {
 
   /// <summary>The semantics tables of the dynamic languages, by the language a module names (<see cref="IrModule.DynamicSemantics"/>) and by the source language of the command.</summary>
   private static readonly Dictionary<string, Polypiler.Core.Analysis.Dynamic.IDynamicSemantics> _semantics = new(StringComparer.Ordinal) {
-    [VisualBasicFrontend.Semantics.Language] = VisualBasicFrontend.Semantics
+    [VisualBasicFrontend.Semantics.Language] = VisualBasicFrontend.Semantics,
+    [PythonFrontend.Semantics.Language] = PythonFrontend.Semantics
   };
 
   /// <summary>
