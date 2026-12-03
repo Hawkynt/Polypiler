@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using YamlDotNet.Core;
 using YamlDotNet.RepresentationModel;
 
@@ -45,15 +46,16 @@ public sealed record AcceleratorForm(long Transfer, long PerElement);
 /// The costs of one target profile, read from <c>spec/targets/&lt;language&gt;/&lt;profile&gt;/cost.yaml</c>
 /// (format: <c>spec/targets/README.md</c>, schema <c>spec/schemas/cost-profile.schema.json</c>). A form the
 /// file does not list is unavailable; a missing <c>simd</c>, <c>threads</c>, <c>gpu</c> or <c>npu</c> key
-/// means the target has none.
+/// means the target has none. The key <c>forms</c> lists the optional forms of
+/// <see cref="OptimizationForms"/> the target's backend realizes.
 /// </summary>
-public sealed class TargetCostProfile {
+public sealed partial class TargetCostProfile {
 
   /// <summary>The name of the file in a target profile's folder.</summary>
   public const string FileName = "cost.yaml";
 
   private TargetCostProfile(string path, string name, long unknownTripCount, Cost @default, IReadOnlyDictionary<OperationKey, OperationForms> operations,
-    long loopOverhead, SwarForm? swar, IReadOnlyList<SimdForm> simd, ThreadsForm? threads, AcceleratorForm? gpu, AcceleratorForm? npu) {
+    long loopOverhead, SwarForm? swar, IReadOnlyList<SimdForm> simd, ThreadsForm? threads, AcceleratorForm? gpu, AcceleratorForm? npu, IReadOnlySet<string> forms) {
     this.Path = path;
     this.Name = name;
     this.UnknownTripCount = unknownTripCount;
@@ -65,6 +67,7 @@ public sealed class TargetCostProfile {
     this.Threads = threads;
     this.Gpu = gpu;
     this.Npu = npu;
+    this.Forms = forms;
   }
 
   /// <summary>The file the profile was read from, as the caller named it.</summary>
@@ -99,6 +102,12 @@ public sealed class TargetCostProfile {
 
   /// <summary>The key <c>npu</c>, or <see langword="null"/> when the target has none.</summary>
   public AcceleratorForm? Npu { get; }
+
+  /// <summary>
+  /// The key <c>forms</c>: the optional forms of <see cref="OptimizationForms"/> the profile lists, empty
+  /// without the key. A pass asks <see cref="ICostModel.IsAvailable"/> instead of reading this set.
+  /// </summary>
+  public IReadOnlySet<string> Forms { get; }
 
   /// <summary>Where the cost profile of a target profile lives: <c>&lt;specRoot&gt;/targets/&lt;language&gt;/&lt;profile&gt;/cost.yaml</c>.</summary>
   /// <param name="specRoot">The spec root, <c>spec</c> in a checkout.</param>
@@ -169,7 +178,7 @@ public sealed class TargetCostProfile {
     private static string Join(string prefix, string key) => prefix.Length == 0 ? key : prefix + "." + key;
 
     public TargetCostProfile Profile(YamlNode root) {
-      var keys = this.Mapping(root, "(document)", "profile", "unknownTripCount", "default", "operations", "loop", "swar", "simd", "threads", "gpu", "npu");
+      var keys = this.Mapping(root, "(document)", "profile", "unknownTripCount", "default", "operations", "loop", "swar", "simd", "threads", "gpu", "npu", "forms");
       var name = this.Name(this.Required(keys, root, "", "profile"), "profile");
       var unknown = this.Number(this.Required(keys, root, "", "unknownTripCount"), "unknownTripCount", 0);
       var @default = this.Cost(this.Required(keys, root, "", "default"), "default");
@@ -181,7 +190,24 @@ public sealed class TargetCostProfile {
       var threads = keys.TryGetValue("threads", out node) ? this.Threads(node) : null;
       var gpu = keys.TryGetValue("gpu", out node) ? this.Accelerator(node, "gpu") : null;
       var npu = keys.TryGetValue("npu", out node) ? this.Accelerator(node, "npu") : null;
-      return new(path, name, unknown, @default, operations, overhead, swar, simd, threads, gpu, npu);
+      var forms = keys.TryGetValue("forms", out node) ? this.Forms(node) : new HashSet<string>(StringComparer.Ordinal);
+      return new(path, name, unknown, @default, operations, overhead, swar, simd, threads, gpu, npu, forms);
+    }
+
+    private HashSet<string> Forms(YamlNode node) {
+      if (node is not YamlSequenceNode sequence)
+        throw this.Invalid(node.Start, "forms", "expected a list of strings");
+
+      var result = new HashSet<string>(StringComparer.Ordinal);
+      foreach (var item in sequence.Children) {
+        if (item is not YamlScalarNode { Value: { Length: > 0 } name } scalar || (scalar.Style == ScalarStyle.Plain && CoreNonString().IsMatch(name)))
+          throw this.Invalid(item.Start, "forms", "expected a list of strings");
+        if (!OptimizationForms.All.ContainsKey(name))
+          throw this.Invalid(item.Start, "forms", $"unknown form '{name}' (registered: {string.Join(", ", OptimizationForms.Registered.Select(form => form.Name))})");
+        if (!result.Add(name))
+          throw this.Invalid(item.Start, "forms", $"'{name}' listed twice");
+      }
+      return result;
     }
 
     private Dictionary<OperationKey, OperationForms> Operations(YamlNode node) {
@@ -284,5 +310,9 @@ public sealed class TargetCostProfile {
     }
 
   }
+
+  /// <summary>A plain scalar the YAML 1.2 core schema reads as null, a boolean or a number rather than a string.</summary>
+  [GeneratedRegex(@"^(~|null|Null|NULL|true|True|TRUE|false|False|FALSE|[-+]?(\.[0-9]+|[0-9]+(\.[0-9]*)?)([eE][-+]?[0-9]+)?|0o[0-7]+|0x[0-9a-fA-F]+|[-+]?\.(inf|Inf|INF)|\.(nan|NaN|NAN))$")]
+  private static partial Regex CoreNonString();
 
 }

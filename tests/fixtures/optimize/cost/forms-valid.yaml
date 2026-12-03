@@ -1,0 +1,6 @@
+# A profile that lists two optional forms (#1205).
+profile: forms-valid
+unknownTripCount: 16
+default: { latency: 2, size: 2 }
+loop: { overhead: 2 }
+forms: [data.overlap, alloc.stack]

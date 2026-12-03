@@ -45,6 +45,7 @@ public sealed class CostModel : ICostModel {
       this._available.Add("gpu");
     if (profile.Npu is not null)
       this._available.Add("npu");
+    this._available.UnionWith(profile.Forms);
   }
 
   /// <summary>The profile the model prices with.</summary>

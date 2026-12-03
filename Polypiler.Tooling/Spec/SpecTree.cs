@@ -16,9 +16,11 @@ public sealed class SpecTree {
 
   /// <summary>
   /// The folders under the root that hold checked data rather than spec documents: <c>adapters</c>,
-  /// the adapter licence audits <c>polypiler-tooling catalog audit-adapter</c> checks.
+  /// the adapter licence audits <c>polypiler-tooling catalog audit-adapter</c> checks; <c>optimize</c>,
+  /// the registry of optional forms <c>forms.yaml</c>, which the cost model loads and checks against
+  /// <c>schemas/optimization-forms.schema.json</c>.
   /// </summary>
-  public static IReadOnlyList<string> DataFolders { get; } = ["adapters"];
+  public static IReadOnlyList<string> DataFolders { get; } = ["adapters", "optimize"];
 
   /// <summary>
   /// The file names that are checked data wherever they lie: <c>cost.yaml</c>, the cost profile beside a
