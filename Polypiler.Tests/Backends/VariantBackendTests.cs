@@ -181,7 +181,6 @@ public sealed class VariantBackendTests {
     yield return new TestCaseData("msil", (System.Func<IrModule, IReadOnlyList<Diagnostic>>)(module => MsilEmitter.Check(module, MsilProfile.Default)));
     yield return new TestCaseData("perl", (System.Func<IrModule, IReadOnlyList<Diagnostic>>)(module => PerlEmitter.Check(module, PerlProfile.Default)));
     yield return new TestCaseData("batch", (System.Func<IrModule, IReadOnlyList<Diagnostic>>)(module => BatchEmitter.Check(module)));
-    yield return new TestCaseData("vbscript", (System.Func<IrModule, IReadOnlyList<Diagnostic>>)(module => VBScriptEmitter.Check(module, VBScriptProfile.Default)));
   }
 
   [TestCaseSource(nameof(Others))]
@@ -197,5 +196,13 @@ public sealed class VariantBackendTests {
   [TestCaseSource(nameof(Others))]
   public void BackendWithoutVisualBasicText_RefusesIt(string backend, System.Func<IrModule, IReadOnlyList<Diagnostic>> check)
     => Assert.That(check(Formatted()), Is.Not.Empty, backend);
+
+  /// <summary>VBScript's Variant carries the tags it has a subtype of, and its own conversions write Visual Basic's text.</summary>
+  [Test]
+  public void VBScript_TakesTheTypeAndVisualBasicText() {
+    Assert.That(VBScriptEmitter.Check(Nodes(), VBScriptProfile.Default), Is.Empty);
+    Assert.That(VBScriptEmitter.Check(Formatted(), VBScriptProfile.Default), Is.Empty);
+    Assert.That(VBScriptEmitter.Check(Nodes(IrVariantTag.I64), VBScriptProfile.Default), Is.Not.Empty);
+  }
 
 }

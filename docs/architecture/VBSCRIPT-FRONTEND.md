@@ -16,9 +16,12 @@ classic one and the shared component `Polypiler.Core.Languages.VisualBasic` lowe
 `Variant` with VBA's operations, typed by the shared framework as the classic frontend types its own, a
 private procedure cloned per call signature, a public one keeping the `Variant` signature its host
 calls it with, a contract an `As` clause. No value gets a type nobody proved. A unary plus is its
-operand; VBScript's precedence is the parser's tree, kept as it is. A program with what the classic
-lowering does not take - a class, an object (`Set`, `Nothing`, `Me`, `New`, `Is`), `For Each`,
-`On Error`, code outside a procedure, a constant that is no literal, a contract of an array or a class,
+operand; VBScript's precedence is the parser's tree, kept as it is. `On Error Resume Next` and
+`On Error GoTo 0` are the classic ones, and so is the `Err` object; `For Each x In a` over an array a
+local `a` holds is `For i = LBound(a) To UBound(a)` with `x = a(i)` first, as long as the loop's body
+neither assigns `a` nor calls a procedure. A program with what the classic lowering does not take - a
+class, an object (`Set`, `Nothing`, `Me`, `New`, `Is`), `For Each` over anything else, code outside a
+procedure, a constant that is no literal, a contract of an array or a class,
 no procedure at all, or a construct the classic lowering refuses (an assigned `ByRef` parameter, a `For`
 loop over bounds that may be text, a built-in it lacks) - keeps VBScript's own lowering below, whose
 inference still types what stays unknown as `i32`.

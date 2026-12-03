@@ -39,7 +39,7 @@ Function ForLoops()
   sum = 0
   For i = 1 To 5
     sum = sum + i
-  Next i
+  Next
   For i = 10 To 2 Step -2
     If i = 4 Then Exit For
     sum = sum + i
@@ -62,7 +62,7 @@ Function ForEachSum()
   total = 0
   For Each x In arr
     total = total + x
-  Next x
+  Next
   ForEachSum = total
 End Function
 

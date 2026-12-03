@@ -206,11 +206,9 @@ internal sealed partial class VbaLowerer {
 
   private static IrNew New(IrClassType type) => new(IrType.Object(type), IrExceptionClass.Constructor(type, 0), []);
 
-  private IrStmt SetErr(int number) => new IrGlobalAssign(this.Err, new IrConst(IrType.I32, number));
-
   /// <summary>The catch clauses of a handler: each sets <c>Err.Number</c> and then runs what follows.</summary>
   private List<IrCatch> Catches(IReadOnlyList<IrStmt> then)
-    => [.. _errors.Select(error => new IrCatch(error.Class, null, null, new IrBlock([this.SetErr(error.Number), .. then])))];
+    => [.. _errors.Select(error => new IrCatch(error.Class, null, null, new IrBlock([this.Caught(error.Class, error.Number), .. then])))];
 
   /// <summary>
   /// The statements of a procedure's body with its error handling: <c>On Error GoTo label</c> with the
@@ -486,7 +484,9 @@ internal sealed partial class VbaLowerer {
       if (string.Equals(objectName, "Err", StringComparison.OrdinalIgnoreCase)) {
         if (string.Equals(method, "Clear", StringComparison.OrdinalIgnoreCase) && call.Arguments.Count == 0)
           return [this.SetErr(0)];
-        if (string.Equals(method, "Raise", StringComparison.OrdinalIgnoreCase) && call.Arguments.Count == 1)
+        if (IsRaisedAsBase(call))
+          return this.RaiseAsBase(call);
+        if (string.Equals(method, "Raise", StringComparison.OrdinalIgnoreCase))
           return [this.Raise(call.Arguments[0], call.Line)];
         throw this.Unsupported(call.Line, $"Err.{method}");
       }

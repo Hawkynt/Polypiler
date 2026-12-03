@@ -298,8 +298,7 @@ public sealed class VBScriptFrontendTests {
     Assert.That(Call(module, "DoLoops", 3), Is.EqualTo(18));
     Assert.That(Call(module, "EarlyExit", -1), Is.EqualTo(-99));
     Assert.That(Call(module, "EarlyExit", 4), Is.EqualTo(8));
-    var inst = IrInterpreter.Instantiate(module);
-    Assert.That(inst.Call("TestSubCall"), Is.EqualTo(12));
+    Assert.That(Call(module, "TestSubCall"), Is.EqualTo(12));
   }
 
   [Test]
@@ -509,11 +508,10 @@ public sealed class VBScriptFrontendTests {
       End Sub
       """);
 
-    var inst = IrInterpreter.Instantiate(module);
-    Assert.That(inst.Call("SafeDivide", 10, 2), Is.EqualTo(5));
-    Assert.That(inst.Call("SafeDivide", 10, 0), Is.EqualTo(-1));
-    Assert.That(inst.Call("CatchCustomRaise"), Is.EqualTo("513:boom"));
-    Assert.Throws<IrException>(() => inst.Call("UncaughtRaise"));
+    Assert.That(Call(module, "SafeDivide", 10, 2), Is.EqualTo(5));
+    Assert.That(Call(module, "SafeDivide", 10, 0), Is.EqualTo(-1));
+    Assert.That(Call(module, "CatchCustomRaise"), Is.EqualTo("513:boom"));
+    Assert.Throws<IrException>(() => Call(module, "UncaughtRaise"));
   }
 
   [Test]

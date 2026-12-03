@@ -80,6 +80,7 @@ internal sealed partial class VbaLowerer(string file, List<Diagnostic> diagnosti
 
   public IrModule? Lower(VbaModule parsed) {
     this._module = parsed.Declarations;
+    this.PrepareErr(parsed.Declarations);
     var name = parsed.Name ?? Path.GetFileNameWithoutExtension(file);
     var procedures = new List<VbaProcedure>();
     foreach (var declaration in parsed.Declarations) {
@@ -101,9 +102,7 @@ internal sealed partial class VbaLowerer(string file, List<Diagnostic> diagnosti
     if (diagnostics.Count > 0)
       return null;
 
-    var globals = this._globals.Values.Select(global => global.Global).ToList();
-    if (this._err is { } err)
-      globals.Add(err);
+    var globals = this._globals.Values.Select(global => global.Global).Concat(this.ErrGlobals()).ToList();
     return new IrModule(name, functions) { Types = this._declarations, Globals = globals, DynamicSemantics = this.Dynamic ? Semantics.Instance.Language : null };
   }
 
