@@ -572,7 +572,7 @@ public static partial class IrInterpreter {
           if (read is null && this.Session is { } reading)
             throw reading.Undef(reference.Local);
 
-          return Copied(read);
+          return Copied(read!);
         case IrGlobalRef reference:
           return Copied(globals[reference.Global]);
         case IrStrConst text:

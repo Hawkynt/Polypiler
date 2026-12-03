@@ -433,10 +433,12 @@ public sealed class InterpreterTests {
     var schedule = Schedules.Seeded(7);
     var options = new InterpreterOptions(ByteOrder: ByteOrder.Big, Memory: memory, Schedule: schedule, Bounds: BoundsMode.CheckAll);
     EvaluationContext? seen = null;
-    options = options with { Evaluators = new OpcodeEvaluatorRegistry().Register(IntrinsicId.Of(IrIntrinsicOp.Abs), new Probe(context => {
-      seen = context;
-      return I32(0);
-    })) };
+    options = options with {
+      Evaluators = new OpcodeEvaluatorRegistry().Register(IntrinsicId.Of(IrIntrinsicOp.Abs), new Probe(context => {
+        seen = context;
+        return I32(0);
+      }))
+    };
     Run("Abs", options, I32(-5));
     var context = seen!.Value;
     Assert.That(context.Options, Is.SameAs(options));
