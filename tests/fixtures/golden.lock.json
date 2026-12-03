@@ -7537,6 +7537,11 @@
       "bytes": 15193
     },
     {
+      "path": "tests/fixtures/perl/semantics/golden/operators.golden",
+      "sha256": "6086a012aa10215d8ecdc983f4acdfa3fcb8b100ac9e461c23e0064679bd3cdf",
+      "bytes": 1951818
+    },
+    {
       "path": "tests/fixtures/prototype/js/recorded/adler32.txt",
       "sha256": "0b06b7203ec0c3e339e9e5698376add358f77ab70ef3ede33446a744c30e1717",
       "bytes": 5010
