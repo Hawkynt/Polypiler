@@ -8008,18 +8008,18 @@
     },
     {
       "path": "tests/fixtures/python/golden/translations/memory.csharp.golden",
-      "sha256": "d8c123d705e5d6a3fb0485af9ff6b9908c408cbf4f6f0a23a8ee6add02902094",
-      "bytes": 146238
+      "sha256": "346783b21fa06f17f04616c8e5554feac642a2e8a7645723dff914ed220b09b0",
+      "bytes": 145805
     },
     {
       "path": "tests/fixtures/python/golden/translations/memory.javascript.golden",
-      "sha256": "4098e4c8a60a7948e82eddd04668c1e033c6a9f660b7b7f62f94d100c868ed5d",
-      "bytes": 137493
+      "sha256": "fcab224e2851ef34fe28f0364840339302be228f311bbed67e52c49c62ebbd21",
+      "bytes": 137060
     },
     {
       "path": "tests/fixtures/python/golden/translations/memory.python.golden",
-      "sha256": "69caaddb33c33086b9ce6f56ec1459f7f568f7f24ed61fc94f7f758a2afcf800",
-      "bytes": 141728
+      "sha256": "e256ec5bf0016bc46a5979b8104a82735d4117c9ff0a2f9aca10073372bc65c1",
+      "bytes": 141295
     },
     {
       "path": "tests/fixtures/python/golden/translations/modules.csharp.golden",
