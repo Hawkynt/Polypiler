@@ -224,3 +224,20 @@ it, and its hot rules start with those predicates or with tokens a method reads.
 common prefix of `A B | A C` once - is not done: the second parse of `A` is redundant only where its
 actions have no effect beyond their value, which the generator cannot see in C# actions (Go's
 `BeginPrimary` keeps state), and a prefix of tokens alone costs one buffer read to repeat.
+
+**Left recursion with the value in hand.** Python's grammar is the one with left recursion (Go, Rust,
+Kotlin, C++ and the others write their operators as loops), and its seed growing dominated the calls:
+of 8.3 million rule calls over the Python corpus, the leaders and their bodies took 4.7 million, most
+of them the call of the rule itself at the start of each recursive alternative, which reads the
+memo. Nine of its ten left-recursive rules recurse directly, and now take the value grown so far as a
+parameter (`attr` recurses through `name_or_attr` and grows as before). Counted in user-space
+instructions, which the load of the machine does not move (`DOTNET_TieredCompilation=0`, the
+collector non-concurrent): 3.96–4.01 billion per warm round over the Python corpus instead of
+4.37–4.40, 9 % less, and 5.68 instead of 6.05 billion for a run with the cold round alone. Two other
+ways to fewer rule methods measured nothing: the JIT inlining every method called from one place
+(`AggressiveInlining`) left Go's warm instructions within 1 % and raised the cold run by 1 to 17 %
+(more code compiled), and testing a token whose value nobody reads by its kind alone, without
+returning the token, changed nothing - the JIT already elides the copy. Go's generated parser takes
+1.26× the instructions of the hand-written one per warm round (2.41 against 1.92 billion on `src/net`)
+with no single construct to blame: 5.6 million rule calls, four to five per token, where the hand
+parser decides on one token in a switch.
