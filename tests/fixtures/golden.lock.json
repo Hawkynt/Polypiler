@@ -7862,6 +7862,11 @@
       "bytes": 1746
     },
     {
+      "path": "tests/fixtures/python/semantics/golden/operators.golden",
+      "sha256": "a901bf12b8523e4ee8ac5c897c97d858c193fc8d7a4cca31266e60ec7eba0df6",
+      "bytes": 921578
+    },
+    {
       "path": "tests/fixtures/runner-csharp/Add.vectors.json",
       "sha256": "c6a9c8989e5d694d6fce9e003a856807e8ee44bf9f511051ceb99ffdc5e91025",
       "bytes": 813
