@@ -168,6 +168,25 @@ public sealed class GeneratedParserTests {
       last[string]: ';' { ";" }
 
       """,
+    ["InPlace"] = """
+      @inline_total
+      @literals_by_text
+      start: x=a $ { x }
+      a[string]: n=&&(b) { "a(" + n + ")" }
+      b[string]: n=NAME? m=c* d=&&(e) { n is null ? null : n.Text + ":" + m.Count + d }
+      c[string]: '+' { "+" }
+      e[string]: '!'? { "'" }
+
+      """,
+    ["Called"] = """
+      @literals_by_text
+      start: x=a $ { x }
+      a[string]: n=&&(b) { "a(" + n + ")" }
+      b[string]: n=NAME? m=c* d=&&(e) { n is null ? null : n.Text + ":" + m.Count + d }
+      c[string]: '+' { "+" }
+      e[string]: '!'? { "'" }
+
+      """,
     ["Runtime"] = """
       @axis version
       start: m=match_stmt $ { m } | @version < 3.9 'old' $ { "old" } | n=NUMBER $ { n.Text }
@@ -288,6 +307,20 @@ public sealed class GeneratedParserTests {
   public void SkippedItems_FailAsTheirCallsWould(string text, string expected) {
     Assert.That(Run("Skips", text), Is.EqualTo(expected));
     Assert.That(Run("SkipsAttempted", text), Is.EqualTo(expected));
+  }
+
+  /// <summary>
+  /// Under <c>@inline_total</c>, a forced call of a rule whose one alternative cannot fail is that
+  /// alternative in place, through two rules, with its own names: the parse gives the value, the forced
+  /// error of a null value and the failures of the same grammar that calls the rules.
+  /// </summary>
+  [TestCase("x", "a(x:0')")]
+  [TestCase("x + + !", "a(x:2')")]
+  [TestCase("", "error: expected (b) @0")]
+  [TestCase("x 1", "error: invalid syntax @2")]
+  public void TotalRules_AreInlinedWhereForced(string text, string expected) {
+    Assert.That(Run("InPlace", text), Is.EqualTo(expected));
+    Assert.That(Run("Called", text), Is.EqualTo(expected));
   }
 
   /// <summary>Test design 5: left recursion grows a left-associative tree; a memoized left-recursive rule still grows.</summary>

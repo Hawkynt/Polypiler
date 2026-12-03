@@ -275,6 +275,8 @@ operator tails after every operand (`**`, `?`, `..`, assignment, `++`) and the p
 loops are no longer called where they cannot match: 6.85 billion (1.17x).
 Perl counts no nesting (`@no_nesting_limit`), so its rules enter and leave no level: 6.79 billion
 (1.16x), the cold run 9.12 to 9.02 billion.
+Forced calls of rules that cannot fail are inlined (`@inline_total`): `Assignment` reads `Ternary`,
+`Range` and `B8` in place, `Unary` reads `Power`, `Postfixed` reads `ChainSeed`: 6.73 billion (1.15x).
 
 **Cold start.** The bench's cold round runs `polypiler-tooling`, an ordinary build, so the JIT compiles
 every parser method it reaches, and a generated parser has three times the code of the hand-written

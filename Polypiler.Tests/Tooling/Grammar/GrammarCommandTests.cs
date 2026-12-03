@@ -242,6 +242,31 @@ public sealed class GrammarCommandTests {
     Assert.That((text.Split("this.EnterLevel();").Length - 1, text.Contains("this.LeaveRule();", StringComparison.Ordinal)), Is.EqualTo((levels, levels > 0)));
   }
 
+  /// <summary>
+  /// Equivalence classes of inlining under <c>@inline_total</c>: a forced call of a rule whose one
+  /// alternative cannot fail is in place, one level deeper, its names renamed outside literals; one of
+  /// a rule of two alternatives, one that can fail, throws, is memoized or of the second pass, an
+  /// unforced call, or no meta is a call. Past eight rules deep the call stays.
+  /// </summary>
+  [TestCase("@inline_total\nstart: a $\na[string]: n=&&(b) { n }\nb[string]: n=NAME? { n is null ? \"n\" : n.Text }\n", "      // b in place\n      this.EnterLevel();\n      var n_1 = this.Expect(Kind.Name);\n      this.LeaveRule();\n      var n = this.ForcedResult((string?)(n_1 is null ? \"n\" : n_1.Text), \"b\");\n")]
+  [TestCase("@inline_total\nstart: a $\na[string]: n=&&(b) { n }\nb[string]: n=NAME { n.Text } | NAME? { \"x\" }\n", null)]
+  [TestCase("@inline_total\nstart: a $\na[string]: n=&&(b) { n }\nb[string]: n=NAME { n.Text }\n", null)]
+  [TestCase("@inline_total\nstart: a $\na[string]: n=&&(b) { n }\nb[string]: NAME? { throw new System.Exception() }\n", null)]
+  [TestCase("@inline_total\nstart: a $\na[string]: n=&&(b) { n }\nb[string] (memo): NAME? { \"x\" }\n", null)]
+  [TestCase("@inline_total\nstart: a $\na[string]: n=&&(b_without_invalid) { n }\nb_without_invalid[string]: NAME? { \"x\" }\n", null)]
+  [TestCase("@inline_total\nstart: a $\na[string]: n=b { n }\nb[string]: NAME? { \"x\" }\n", null)]
+  [TestCase("start: a $\na[string]: n=&&(b) { n }\nb[string]: NAME? { \"x\" }\n", null)]
+  [TestCase("@inline_total\nstart: a $\na[string]: n=&&(b1) { n }\nb1[string]: n=&&(b2) { n }\nb2[string]: n=&&(b3) { n }\nb3[string]: n=&&(b4) { n }\nb4[string]: n=&&(b5) { n }\nb5[string]: n=&&(b6) { n }\nb6[string]: n=&&(b7) { n }\nb7[string]: n=&&(b8) { n }\nb8[string]: n=&&(b9) { n }\nb9[string]: NAME? { \"x\" }\n", "this.ForcedResult(this.b9_rule(), \"b9\")")]
+  public void TotalRules_AreInlinedUnderTheMeta(string rules, string? inPlace) {
+    this.Write("a.pgram", Header + rules);
+    var (exit, _, error) = this.Run("generate", "a.pgram");
+    var text = File.ReadAllText(Path.Combine(this._folder.Path, "P.g.cs"));
+    Assert.That(exit, Is.Zero, error);
+    var start = text.IndexOf("? a_rule() {\n", StringComparison.Ordinal);
+    var body = text[start..text.IndexOf("\n  }\n", start, StringComparison.Ordinal)];
+    Assert.That(body, inPlace is null ? Does.Not.Contain(" in place") : Does.Contain(inPlace));
+  }
+
   /// <summary>An optional item is no condition of its alternative, which it never fails: an alternative of optional and forced items alone is statements.</summary>
   [Test]
   public void Generate_TakesAnOptionalItemWithoutATest() {
