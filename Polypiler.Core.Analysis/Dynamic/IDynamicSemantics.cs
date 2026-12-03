@@ -140,7 +140,13 @@ public enum DynamicOperation {
   StringCompare,
 
   /// <summary>Perl's <c>defined</c>: whether a value is not the missing one, an IR <c>bool</c>.</summary>
-  Defined
+  Defined,
+
+  /// <summary>The integer a value is where the source wants one - an index, a count, a typed parameter - an IR <c>i64</c>: Perl's <c>SvIV</c>.</summary>
+  ToInteger,
+
+  /// <summary>The binary64 a value is where the source wants one, an IR <c>f64</c>: Perl's <c>SvNV</c>.</summary>
+  ToFloat
 
 }
 
