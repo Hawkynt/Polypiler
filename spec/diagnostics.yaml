@@ -900,7 +900,7 @@ codes:
     rule: opt-cost.profile-invalid
     area: optimization
     owner: OPT-COST
-    surfaces: "the CostProfileException of TargetCostProfile.Load and Parse, at the line and column of the offending node: invalid YAML, a missing required key such as default, a negative or non-integer number, an unknown key, or an operation name the IR's operator enums and scalar types do not know"
+    surfaces: "the CostProfileException of TargetCostProfile.Load and Parse, at the line and column of the offending node: invalid YAML, a missing required key such as default, a negative or non-integer number, an unknown key, an operation name the IR's operator enums and scalar types do not know, or a forms entry that is no list of strings ('forms: expected a list of strings'), names no form of spec/optimize/forms.yaml ('forms: unknown form '<name>' (registered: <list>)') or is listed twice ('forms: '<name>' listed twice')"
   - code: PLY0400
     severity: error
     exit: BudgetExceeded

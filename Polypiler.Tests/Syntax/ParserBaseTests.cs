@@ -164,6 +164,10 @@ public sealed class ParserBaseTests {
 
     public void Enter() => this.EnterRule();
 
+    public void EnterPlain() => this.EnterLevel();
+
+    public void Leave() => this.LeaveRule();
+
   }
 
   private static SyntaxError ErrorOf(TestDelegate action) => Assert.Throws<SyntaxErrorException>(action)!.Error;
@@ -260,6 +264,19 @@ public sealed class ParserBaseTests {
     Assert.Throws<SyntaxNestingException>(parser.Enter);
   }
 
+  /// <summary>Boundaries: a rule of a parser that memoizes nothing nests to the limit as any rule does, and is refused one past it.</summary>
+  [TestCase(1)]
+  [TestCase(3)]
+  public void ARuleWithoutMemo_NestsToTheLimit(int limit) {
+    var parser = new TestParser("1", limit);
+    for (var i = 0; i < limit; i++)
+      parser.EnterPlain();
+
+    Assert.Throws<SyntaxNestingException>(parser.EnterPlain);
+    parser.Leave();
+    Assert.DoesNotThrow(parser.EnterPlain);
+  }
+
   /// <summary>Test design 3: an empty source is its end token and no error.</summary>
   [Test]
   public void AnEmptySource_IsItsEndToken() {
@@ -297,6 +314,27 @@ public sealed class ParserBaseTests {
     parser.Position = 2;
     Assert.That(parser.Ahead(() => parser.Term()), Is.False);
     Assert.That((parser.Position, parser.Farthest), Is.EqualTo((2, 0)));
+  }
+
+  /// <summary>
+  /// Boundaries of the chunks the buffer keeps its tokens in: the first chunk's first array (16), the
+  /// first chunk (1024), the chunks the chunk table has room for (2048) and a slot it made room for
+  /// before (3072); each token is the one read at its index.
+  /// </summary>
+  [TestCase(15)]
+  [TestCase(16)]
+  [TestCase(17)]
+  [TestCase(1023)]
+  [TestCase(1024)]
+  [TestCase(1025)]
+  [TestCase(2049)]
+  [TestCase(3073)]
+  public void TheTokenBuffer_KeepsEveryToken(int count) {
+    static string Text(int index) => index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    var buffer = new TokenBuffer<Token<Kind>>(new Source(string.Join(" ", Enumerable.Range(0, count))));
+    Assert.That(buffer[count - 1].Text, Is.EqualTo(Text(count - 1)));
+    Assert.That((buffer.Count, buffer.Last.Text), Is.EqualTo((count, Text(count - 1))));
+    Assert.That(Enumerable.Range(0, count).All(index => buffer[index].Text == Text(index)), Is.True);
   }
 
   /// <summary>The token buffer reads lazily and grows past its first array.</summary>

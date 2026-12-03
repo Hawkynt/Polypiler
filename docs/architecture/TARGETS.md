@@ -70,7 +70,15 @@ arithmetic and a score beyond `long` is `long.MaxValue`, so every host ranks ali
 detail an opt-report entry records, `cost: <chosen> <score> vs <rejected> <score>, …` (`CostModel.FormatDetail`
 formats it for any list). The model never changes IR and never decides legality; a form the profile does not
 list is never offered (`IsAvailable`). A target without `cost.yaml` is `PLY0355`, never a default profile; a
-malformed one is `PLY0356` naming the key path. No target ships a `cost.yaml` yet: each backend adds its own,
+malformed one is `PLY0356` naming the key path.
+
+Some rewrites are legal on every target and worthwhile on few: overlapping literals, a stack array,
+parallel field arrays, a balanced sum. Such a rewrite's form is optional, and a profile that realizes it lists
+it under `forms` (#1205). `IsAvailable` then answers `true` for it in addition to the forms derived from the
+other keys, so a pass holds no list of targets. Every listed name must be registered in
+[`spec/optimize/forms.yaml`](../../spec/optimize/forms.yaml) with its meaning and the issues that consume it;
+an unregistered, duplicate or non-text entry is `PLY0356`. A form never changes a cost and never makes a
+rewrite legal. No target ships a `cost.yaml` yet: each backend adds its own,
 and the two test profiles are `tests/fixtures/optimize/cost/wide.yaml` and `narrow.yaml`.
 
 Do not infer target portability solely from the language name. PowerBASIC for Windows DLL imports and PowerBASIC DOS OMF linking are different targets; a Win64 library is not callable directly from a 32-bit DOS executable.

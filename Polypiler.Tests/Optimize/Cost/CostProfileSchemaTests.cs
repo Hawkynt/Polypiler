@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -5,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Json.Schema;
 using NUnit.Framework;
+using Polypiler.Core.Optimize.Cost;
 using Polypiler.Prototype.Testing;
 using YamlDotNet.Core;
 using YamlDotNet.RepresentationModel;
@@ -45,6 +47,10 @@ public sealed class CostProfileSchemaTests {
   [TestCase("narrow", true)]
   [TestCase("invalid-negative", false)]
   [TestCase("invalid-missing-default", false)]
+  [TestCase("forms-valid", true)]
+  [TestCase("forms-unknown", false)]
+  [TestCase("forms-duplicate", false)]
+  [TestCase("forms-wrong-type", false)]
   public void Fixture_ConformsToTheSchemaExactlyWhenTheLoaderAcceptsIt(string name, bool valid)
     => Assert.That(_schema.Evaluate(ToJson(File.ReadAllText(CostFixtures.PathOf(name)))).IsValid, Is.EqualTo(valid));
 
@@ -53,6 +59,37 @@ public sealed class CostProfileSchemaTests {
     Assert.That(_schema.Evaluate(ToJson(File.ReadAllText(CostFixtures.PathOf("invalid-unknown-operation")))).IsValid, Is.True,
       "the schema checks the shape Op.type; only the loader knows the IR's operations");
     Assert.That(_schema.Evaluate(ToJson(CostFixtures.Minimal + "operations:\n  rotate:\n    native: { latency: 1, size: 1 }\n")).IsValid, Is.False);
+  }
+
+  private static readonly string _formsSchemaPath = Path.Combine(PrototypeFixture.RepositoryRoot, "spec", "schemas", "optimization-forms.schema.json");
+
+  private static readonly JsonSchema _formsSchema = JsonSchema.FromText(File.ReadAllText(_formsSchemaPath));
+
+  [Test]
+  public void TheFormsOfTheSchema_AreTheRegisteredOnes() {
+    using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(PrototypeFixture.RepositoryRoot, "spec", "schemas", "cost-profile.schema.json")));
+    var names = document.RootElement.GetProperty("properties").GetProperty("forms").GetProperty("items").GetProperty("enum").EnumerateArray().Select(name => name.GetString());
+    Assert.That(names, Is.EqualTo(OptimizationForms.Registered.Select(form => form.Name)));
+  }
+
+  [Test]
+  public void TheRegistrySchema_IsValidAgainstTheMetaSchema_AndTheRegistryConformsToIt() {
+    using var document = JsonDocument.Parse(File.ReadAllText(_formsSchemaPath));
+    Assert.That(MetaSchemas.Draft202012.Evaluate(document.RootElement).IsValid, Is.True);
+    Assert.That(_formsSchema.Evaluate(ToJson(File.ReadAllText(Path.Combine(PrototypeFixture.RepositoryRoot, "spec", "optimize", "forms.yaml")))).IsValid, Is.True);
+  }
+
+  // Row 11 of #1205: a registry the schema refuses, the loader refuses too.
+  [TestCase("schema: 1\nforms:\n  - { name: a.b, meaning: m, consumedBy: [] }\n")]
+  [TestCase("schema: 1\nforms:\n  - { name: a.b, meaning: m }\n")]
+  [TestCase("schema: 1\nforms:\n  - { name: ab, meaning: m, consumedBy: ['#1'] }\n")]
+  [TestCase("schema: 1\nforms:\n  - { name: a.b-, meaning: m, consumedBy: ['#1'] }\n")]
+  [TestCase("schema: 1\nforms:\n  - { name: a.b, meaning: m, consumedBy: ['1207'] }\n")]
+  [TestCase("schema: 2\nforms:\n  - { name: a.b, meaning: m, consumedBy: ['#1'] }\n")]
+  [TestCase("schema: 1\nforms: []\n")]
+  public void AMalformedRegistry_IsRefusedBySchemaAndLoaderAlike(string yaml) {
+    Assert.That(_formsSchema.Evaluate(ToJson(yaml)).IsValid, Is.False);
+    Assert.Throws<FormatException>(() => OptimizationForms.Parse(yaml));
   }
 
 }
