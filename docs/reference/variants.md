@@ -139,6 +139,49 @@ same values, recorded in `tests/fixtures/javascript/semantics/golden/operators.g
 `record.mjs` beside it; an `EndToEnd` test runs node again. The refusals are the only differences,
 and `**`, which ECMA-262 leaves implementation-approximated, may differ by one unit in the last place.
 
+The third is Perl's, `PerlFrontend.Semantics` (`PerlSemantics`), with its runtime in `PerlHelpers`
+(`PlyPl*`). A scalar is `undef` (`Undefined`), an IV (`i64`), an NV (`f64`), a string, a comparison's
+result (`Bool`: `1` or the empty string, 1 or 0) or a reference to an array, a hash or code. IVs and
+NVs stay apart (an integer type joins to `i64`, a float type to `f64`, the two to a union). The
+operator decides the conversion: `+ - * / % **`, unary `-`, `== != < <= > >= <=>` take numbers; `.`,
+`eq ne lt le gt ge cmp` take texts; a value as a condition, `defined` and `ref` take neither. The
+helpers follow perlop and perldata, with perl as the oracle where those leave a rule open:
+- **A string's number.** It is its longest numeric prefix after white space. A whole string of
+  decimal digits is an IV; any other number is an NV, so `"3abc"` is 3, `" 12 "` 12, `"0x10"` 0
+  and `"abc"` 0. A whole string with an exponent whose value is an integer below 2^53 is an IV again
+  (`"1e3"`). `inf`, `infinity` and `nan`, in any case, are the infinities and the NaN, whatever follows.
+- **Integers first.** An operator takes the integers first wherever perl's `PERL_PRESERVE_IVUV`
+  does. An operand counts as an integer when it is an IV, a comparison's result, a string of one, or
+  an NV that is integral and below 2^53. The result is an IV where it fits and an NV below the IVs.
+- **The edge cases.**
+  - `/` divides as NVs unless the dividend is beyond 2^53 and divides exactly.
+  - `%` takes the integers with the sign of the right operand, and `fmod` beyond 2^64.
+  - `**` squares an NV for a base that is a power of two, multiplies exactly where 64 bits hold the
+    result, and calls `pow` otherwise.
+- **Unary `-`.** It turns a string's sign where the string is no number (`-"foo"` is `"-foo"`,
+  `-"-foo"` `"+foo"`).
+- **An NV's text.** It is `%.15g`, `Inf`, `-Inf` or `NaN`, and both zeros are `0`.
+- **False values.** `undef`, 0, `""` and `"0"` are false; `"0.0"`, `"00"` and a NaN are true.
+
+Two values have no element of the table, and the helpers refuse them with an `InvalidCastException`:
+- a UV, an integer above the IV range, which the variant does not hold;
+- a reference converted, whose text is its address.
+
+A division or a remainder by zero dies with perl's message. `Trap` states each of these. Typed
+expansions exist where the result has one kind:
+- the conversions and `.` of strings, IVs and comparisons' results;
+- the numeric comparisons of IVs and NVs, `<=>` of IVs;
+- the string comparisons of strings;
+- `/` of an NV dividend;
+- the negation of an NV;
+- a value as a condition, `defined` and `ref` of one exact kind.
+
+The tests run every operator on every pair of 64 sample scalars through the helpers in the
+interpreter. Each outcome must match perl 5.42's text on the same values, and for a number also
+whether perl holds it as an IV or an NV. The outcomes are recorded in
+`tests/fixtures/perl/semantics/golden/operators.golden` by `record.pl` beside it, and an `EndToEnd`
+test runs perl again. The only differences are the refusals of a UV.
+
 ## De-dynamicization
 
 The shared pass `DeDynamicize` (`Polypiler.Core.Optimize/Specialize`, ADR 0300 decisions 1 and 3)
