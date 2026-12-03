@@ -241,6 +241,17 @@ public sealed class ImageBuilderTests {
     Assert.That(result.Problems.Single().Message, Is.EqualTo("manifest states import at 0x00402000 'printf' but the container states 'puts'"));
   }
 
+  /// <summary>A forwarder records an export address-table entry, while a manifest import describes a callable slot.</summary>
+  [Test]
+  public void AForwardedExportDoesNotContradictAnImport() {
+    var forwarded = new ImageImport(0x00402000, "name", "LIB", null) { IsForwardedExport = true };
+    var result = this.LoadElf(Elf(json => json["imports"] = new JsonArray(new JsonObject { ["slot"] = "0x00402000", ["symbol"] = "puts" })),
+      ElfImage() with { Imports = [forwarded] });
+    Assert.That(result.Problems, Is.Empty);
+    Assert.That(result.Value!.Image.Imports.Select(import => (import.Symbol, import.IsForwardedExport)),
+      Is.EqualTo(new[] { ("name", true), ("puts", false) }));
+  }
+
   /// <summary>Without a manifest a container that states everything loads: no contracts, no projection.</summary>
   [Test]
   public void NoManifest_ContainerAlone() {
@@ -274,7 +285,8 @@ public sealed class ImageBuilderTests {
   /// <summary>A manifest that names a container no codec reads is <c>PLY4059</c> naming it.</summary>
   [Test]
   public void DeclaredContainerWithoutCodec_IsRefused()
-    => Assert.That(this.Refusal(Min(json => json["container"] = "pe")).Message, Does.Contain("is declared as container 'pe', which no registered codec reads"));
+    => Assert.That(ImageBuilder.Load(this._scratch.Manifest(Min(json => json["container"] = "pe")), new BinaryCodecRegistry())
+      .Problems.Single().Message, Does.Contain("is declared as container 'pe', which no registered codec reads"));
 
   /// <summary>A manifest without <c>container</c> never makes a blob raw.</summary>
   [Test]
