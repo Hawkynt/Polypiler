@@ -277,6 +277,10 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
       case TryStatement attempt:
         this.Try(attempt);
         break;
+      case LabeledStatement labelled:
+        // A label binds nothing: the statement it names is bound as it stands (#229).
+        this.Statement(labelled.Body);
+        break;
     }
   }
 

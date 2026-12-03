@@ -47,7 +47,7 @@ Feature: Identify data types of untyped JavaScript
     When it is imported
     Then the import fails with PLY1105 naming "x"
 
-  Scenario: A switch section that falls through into statements is refused
+  Scenario: A switch section that falls through into statements runs into the next
     Given a JavaScript switch whose first section has statements and no break
     When it is imported
-    Then the import fails with PLY1102 at that section
+    Then node on the original, the interpreter and node on the re-emitted module return 2 for f(1)

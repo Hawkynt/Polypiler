@@ -122,6 +122,7 @@ internal static class JavaScriptCases {
     "rotate" => Rotate(),
     "arrays" => Arrays(),
     "statements" => Statements(),
+    "control" => Control(),
     "operators" => Operators(false),
     "untyped/adler32" => [
       Call("compute", PrototypeCases.Text("Wikipedia")),
@@ -251,6 +252,23 @@ internal static class JavaScriptCases {
     => JavaScriptFixture.Import(fixture).Functions.Where(function => function.IsPublic && function.Parameters.All(parameter => !parameter.Type.IsArray)).ToList();
 
   private static PrototypeCall Call(string method, params object[] arguments) => new(method, arguments);
+
+  /// <summary>The calls of the labelled jumps and the switches that fall through (#229): every trip count 0, 1 and more, every section.</summary>
+  private static List<PrototypeCall> Control() => [
+    .. new[] { 20, 9, 1, 0 }.Select(n => Call("oddsBelow", n)),
+    .. new[] { 1, 2, 7, 0 }.Select(x => Call("defaultFirst", x)),
+    .. new[] { 1, 2, 3, 4 }.Select(x => Call("fallThrough", x)),
+    .. new (int, bool)[] { (1, true), (1, false), (2, true), (2, false), (3, true), (4, false) }.Select(c => Call("sharedAndConditional", c.Item1, c.Item2)),
+    .. new[] { 5, 1, 0, 3 }.Select(n => Call("labelled", n)),
+    .. new[] { 0, 1, 3, 6 }.Select(n => Call("throughLoops", n)),
+    .. new[] { 0, 3, 10 }.Select(n => Call("continueThroughFallingSwitch", n)),
+    .. new[] { -1, 5, 11 }.Select(a => Call("labelledBlock", a)),
+    .. new[] { 0, 1, 3, 5 }.Select(n => Call("deep", n)),
+    Call("overBytes", Array.Empty<byte>()),
+    Call("overBytes", new byte[] { 0 }),
+    Call("overBytes", new byte[] { 2, 5, 1 }),
+    Call("overBytes", new byte[] { 9, 9 })
+  ];
 
   private static List<PrototypeCall> Rotate() {
     var calls = new List<PrototypeCall>();
