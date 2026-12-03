@@ -215,7 +215,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     Python(PythonCapabilities.Standard, Implementations),
     Rust(RustCapabilities.Default, Implementations),
     Perl(Implementations),
-    Batch(),
+    Batch(Implementations),
     Msil(Implementations),
     Jvm(Implementations),
     Cpp(Implementations),
@@ -273,7 +273,7 @@ public sealed partial class TranslateCommand : ICliCommand {
   /// <param name="capabilities">The table the JavaScript backend chooses its constructs from.</param>
   /// <returns>The process exit code.</returns>
   public static int Run(IReadOnlyList<string> arguments, TextWriter output, TextWriter error, JavaScriptCapabilities capabilities)
-    => Run(arguments, output, error, [JavaScript(capabilities, Implementations), CSharp(CSharpCapabilities.Default, Implementations), Python(PythonCapabilities.Standard, Implementations), Rust(RustCapabilities.Default, Implementations), Perl(Implementations), Batch(), Msil(Implementations), Jvm(Implementations), Cpp(Implementations), VBScript(Implementations), Go(GoCapabilities.Standard, Implementations), VisualBasic(Implementations), Kotlin(Implementations)]);
+    => Run(arguments, output, error, [JavaScript(capabilities, Implementations), CSharp(CSharpCapabilities.Default, Implementations), Python(PythonCapabilities.Standard, Implementations), Rust(RustCapabilities.Default, Implementations), Perl(Implementations), Batch(Implementations), Msil(Implementations), Jvm(Implementations), Cpp(Implementations), VBScript(Implementations), Go(GoCapabilities.Standard, Implementations), VisualBasic(Implementations), Kotlin(Implementations)]);
 
   /// <summary>Runs the command with portable floating-point implementations of the caller's in place of the precomputed ones.</summary>
   /// <param name="arguments">The arguments after the word <c>translate</c>.</param>
@@ -285,7 +285,7 @@ public sealed partial class TranslateCommand : ICliCommand {
   /// </param>
   /// <returns>The process exit code.</returns>
   public static int Run(IReadOnlyList<string> arguments, TextWriter output, TextWriter error, Func<IrModule> implementations)
-    => Run(arguments, output, error, [JavaScript(JavaScriptCapabilities.Standard, implementations), CSharp(CSharpCapabilities.Default, implementations), Python(PythonCapabilities.Standard, implementations), Rust(RustCapabilities.Default, implementations), Perl(implementations), Batch(), Msil(implementations), Jvm(implementations), Cpp(implementations), VBScript(implementations), Go(GoCapabilities.Standard, implementations), VisualBasic(implementations), Kotlin(implementations)]);
+    => Run(arguments, output, error, [JavaScript(JavaScriptCapabilities.Standard, implementations), CSharp(CSharpCapabilities.Default, implementations), Python(PythonCapabilities.Standard, implementations), Rust(RustCapabilities.Default, implementations), Perl(implementations), Batch(implementations), Msil(implementations), Jvm(implementations), Cpp(implementations), VBScript(implementations), Go(GoCapabilities.Standard, implementations), VisualBasic(implementations), Kotlin(implementations)]);
 
   /// <summary>Runs <c>polypiler translate</c> with the arguments, the command made with the given backends.</summary>
   private static int Run(IReadOnlyList<string> arguments, TextWriter output, TextWriter error, Backend[] backends) {
@@ -421,7 +421,8 @@ public sealed partial class TranslateCommand : ICliCommand {
 
   /// <summary>The semantics tables of the dynamic languages, by the language a module names (<see cref="IrModule.DynamicSemantics"/>) and by the source language of the command.</summary>
   private static readonly Dictionary<string, Polypiler.Core.Analysis.Dynamic.IDynamicSemantics> _semantics = new(StringComparer.Ordinal) {
-    [VisualBasicFrontend.Semantics.Language] = VisualBasicFrontend.Semantics
+    [VisualBasicFrontend.Semantics.Language] = VisualBasicFrontend.Semantics,
+    [JavaScriptFrontend.Semantics.Language] = JavaScriptFrontend.Semantics
   };
 
   /// <summary>
@@ -902,10 +903,10 @@ public sealed partial class TranslateCommand : ICliCommand {
     (module, options, passes, _) => CSharpEmitter.Emit(module, CSharpProfileOf(options), FloatModeOf(options), options.GetValueOrDefault(Namespace), capabilities, passes),
     [.. CSharpProfile.All.Select(profile => profile.Name)]) { WritesUnions = true };
 
-  private static Backend Batch() => new("batch", "cmd", options => options.GetValueOrDefault(Profile, BatchEmitter.Profile), RuleTarget.Neutral,
+  private static Backend Batch(Func<IrModule> implementations) => new("batch", "cmd", options => options.GetValueOrDefault(Profile, BatchEmitter.Profile), RuleTarget.Neutral,
     [new(Profile, "<cmd|dos622>")],
     options => options.GetValueOrDefault(Profile) is null or BatchEmitter.Profile or DosBatchEmitter.Profile ? null : $"unknown Batch profile '{options[Profile]}'",
-    (module, _) => module,
+    (module, options) => IsDosBatch(options) ? module : BatchEmitter.Legalize(module, implementations),
     (module, options) => IsDosBatch(options) ? DosBatchEmitter.Check(module) : BatchEmitter.Check(module),
     (module, options, _, _) => new(IsDosBatch(options) ? DosBatchEmitter.Emit(module) : BatchEmitter.Emit(module), []),
     [BatchEmitter.Profile, DosBatchEmitter.Profile],

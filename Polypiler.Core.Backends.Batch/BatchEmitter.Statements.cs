@@ -169,7 +169,7 @@ public static partial class BatchEmitter {
 
       private void EmitTrap(IrClassType exClass, string trapName) {
         this._owner.RequireHelper("trap");
-        this.Line($"call :__ply_trap {this._owner._classIds[exClass]} {trapName}");
+        this.Line($"call :__ply_trap {this._owner._classIds[exClass]} \"PLY_BATCH_TRAP={trapName}\"");
         this.Jump(this.CurrentUnwindLabel());
       }
 
@@ -742,7 +742,7 @@ public static partial class BatchEmitter {
         this.Line($"if not \"!_th_obj!\"==\"{_nullToken}\" goto :{okLbl}");
         this.EmitTrap(IrExceptionClass.NullReferenceException, "NullReference");
         this.Mark(okLbl);
-        this.Line("for %%O in (!_th_obj!) do (set \"_EX_OBJ=%%O\" & set \"_EX_TYPE=!_O_%%O___t!\" & set \"_EX_TRAP=Exception\")");
+        this.Line("for %%O in (!_th_obj!) do (set \"_EX_OBJ=%%O\" & set \"_EX_TYPE=!_O_%%O___t!\" & set \"_EX_TRAP=PLY_BATCH_TRAP=Exception\")");
         this.Line("set \"_EX_ACTIVE=1\"");
         this.Jump(this.CurrentUnwindLabel());
       }

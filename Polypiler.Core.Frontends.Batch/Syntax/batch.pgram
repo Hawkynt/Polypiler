@@ -26,13 +26,14 @@
 @namespace "Polypiler.Core.Frontends.Batch.Syntax"
 @token_type BatchToken
 @token_kind BatchTokenKind
-@start "Preamble Label IfGoto ForNumeric ForHeader Stage Goto Exit SetArith"
+@start "Preamble Label IfGoto IfAssign IfTrapExit ForNumeric ForHeader Stage Goto Exit SetArith"
 @tokens """
 END End
 SPACE Space
 NAME Name
 NUMBER Number
 PERCENT Percent
+DELAYED Delayed
 POSITIONAL Positional
 ITER Iter
 LABEL Label
@@ -54,17 +55,28 @@ Label[string]: t=LABEL END { t.Text[1..] }
 
 # ---------------------------------------------------------------- The command forms
 
-Operand[BatchToken]: NUMBER | PERCENT | POSITIONAL
+Operand[BatchToken]: NUMBER | PERCENT | DELAYED | POSITIONAL
 
 Comparison[BatchToken]: 'EQU' | 'NEQ' | 'LSS' | 'LEQ' | 'GTR' | 'GEQ'
 
-GotoTarget[string]: t=LABEL { this.EofLabel(t) } | t=NAME { t.Text }
+GotoTarget[string]: t=LABEL { this.LabelTarget(t) } | t=NAME { t.Text }
 
-IfGoto[IfGotoResult]: 'if' sp l=Operand sp c=Comparison sp r=Operand sp 'goto' sp t=GotoTarget END { new IfGotoResult(l.Text, c.Text, r.Text, t) }
+IfGoto[IfGotoResult]:
+    | 'if' sp l=Operand sp c=Comparison sp r=Operand sp 'goto' sp t=GotoTarget END { new IfGotoResult(l.Text, c.Text, r.Text, t) }
+    | 'if' sp '"' l=Operand '"' '=' '=' '"' r=Operand '"' sp 'goto' sp t=GotoTarget END { new IfGotoResult(l.Text, "EQU", r.Text, t) }
+    | 'if' sp 'not' sp '"' l=Operand '"' '=' '=' '"' r=Operand '"' sp 'goto' sp t=GotoTarget END { new IfGotoResult(l.Text, "NEQ", r.Text, t) }
+    | 'if' sp '"' '%~1' '"' '=' '=' '"' '"' sp 'goto' sp t=GotoTarget END { new IfGotoResult("", "EMPTY_ARG1", "", t) }
+
+IfAssign[IfAssignResult]:
+    | 'if' sp l=Operand sp c=Comparison sp r=Operand sp '(' 'set' sp '"' d1=NAME '=' v1=Operand '"' ')' sp 'else' sp '(' 'set' sp '"' d2=NAME '=' v2=Operand '"' ')' END { this.BuildIfAssign(l.Text, c.Text, r.Text, d1.Text, v1.Text, d2.Text, v2.Text) }
+    | 'if' sp '"' l=Operand '"' '=' '=' '"' r=Operand '"' sp '(' 'set' sp '"' d1=NAME '=' v1=Operand '"' ')' sp 'else' sp '(' 'set' sp '"' d2=NAME '=' v2=Operand '"' ')' END { this.BuildIfAssign(l.Text, "EQU", r.Text, d1.Text, v1.Text, d2.Text, v2.Text) }
+    | 'if' sp 'not' sp '"' l=Operand '"' '=' '=' '"' r=Operand '"' sp '(' 'set' sp '"' d1=NAME '=' v1=Operand '"' ')' sp 'else' sp '(' 'set' sp '"' d2=NAME '=' v2=Operand '"' ')' END { this.BuildIfAssign(l.Text, "NEQ", r.Text, d1.Text, v1.Text, d2.Text, v2.Text) }
+
+IfTrapExit[IfTrapExitResult]: 'if' sp '"' l=Operand '"' '=' '=' '"' r=Operand '"' sp '(' '>&2' sp 'echo' sp DELAYED sp '&' sp 'exit' sp '/b' sp code=NUMBER ')' END { new IfTrapExitResult(l.Text, r.Text, code.Text) }
 
 SetArith[SetArithStage]: 'set' sp '/a' sp '"' n=NAME '=' e=ArithRest? '"' END { new SetArithStage(this._separator, n.Text, e?.Text ?? "") }
 
-ArithRest[BatchToken]: RAW | NUMBER | PERCENT | POSITIONAL
+ArithRest[BatchToken]: RAW | NUMBER | PERCENT | DELAYED | POSITIONAL
 
 SetValue[SetValueStage]:
     | 'set' sp '"' n=NAME '=' v=Operand '"' END { new SetValueStage(this._separator, n.Text, v.Text) }
