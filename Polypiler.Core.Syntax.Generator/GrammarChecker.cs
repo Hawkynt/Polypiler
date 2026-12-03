@@ -124,7 +124,8 @@ public static class GrammarChecker {
   public static IReadOnlyList<string> ComputeLeftRecursives(ParserGrammar grammar) {
     ArgumentNullException.ThrowIfNull(grammar);
     var problems = new List<string>();
-    var graph = FirstGraph(grammar);
+    var nullables = Nullables(grammar);
+    var graph = FirstGraph(grammar, nullables);
     foreach (var scc in StronglyConnectedComponents(graph)) {
       if (scc.Count > 1) {
         foreach (var name in scc)
@@ -152,8 +153,11 @@ public static class GrammarChecker {
       } else {
         var name = scc.First();
         if (graph[name].Contains(name)) {
-          grammar.Rules[name].LeftRecursive = true;
-          grammar.Rules[name].Leader = true;
+          var rule = grammar.Rules[name];
+          rule.LeftRecursive = true;
+          rule.Leader = true;
+          rule.Direct = !nullables.Contains(rule) && rule.Rhs.Alts.All(alt =>
+            !InitialNames(alt, nullables).Contains(name) || alt.Items[0].Item is NameLeaf { Value: var first } && first == name);
         }
       }
     }
@@ -162,8 +166,7 @@ public static class GrammarChecker {
   }
 
   /// <summary>An edge from A to B where A may invoke B at its first position (<c>make_first_graph</c>).</summary>
-  private static Dictionary<string, HashSet<string>> FirstGraph(ParserGrammar grammar) {
-    var nullables = Nullables(grammar);
+  private static Dictionary<string, HashSet<string>> FirstGraph(ParserGrammar grammar, HashSet<object> nullables) {
     var graph = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
     var vertices = new List<string>();
     foreach (var rule in grammar.Rules) {

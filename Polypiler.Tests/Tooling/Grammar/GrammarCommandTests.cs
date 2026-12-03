@@ -80,6 +80,28 @@ public sealed class GrammarCommandTests {
     Assert.That(text, Does.Contain(entered).And.Not.Contain(absent).And.Contain("  private new Token<Kind>? Expect(Kind kind) {\n"));
   }
 
+  /// <summary>
+  /// Equivalence of left recursion: a rule recursive of itself alone, at the start of its alternatives
+  /// and never matching nothing, grows its seed with the value in hand; recursion through another rule,
+  /// inside a group, after an item that may match nothing, in a rule that may match nothing, or in a
+  /// grammar whose memo is keyed by a hook's state grows as pegen grows it, through the memo.
+  /// </summary>
+  [TestCase("", "e: e '+' NAME | NAME\n", true)]
+  [TestCase("", "e: x=e '+' y=e { x } | NAME\n", true)]
+  [TestCase("", "e (memo): e '+' NAME | e '-' NAME | NAME\n", true)]
+  [TestCase("", "e: f '+' NAME | NAME\nf: e '-' NAME | NAME\n", false)]
+  [TestCase("", "e: (e | NAME) '+' NAME | NAME\n", false)]
+  [TestCase("", "e: '-'? e '+' NAME | NAME\n", false)]
+  [TestCase("", "e: e '+' NAME | NAME?\n", false)]
+  [TestCase("@state \"s\"\n", "e: e '+' NAME | NAME\n", false)]
+  public void LeftRecursion_GrowsWithTheValueInHandWhereItIsDirect(string meta, string rules, bool direct) {
+    this.Write("a.pgram", Header + meta + "start: e $\n" + rules);
+    var (exit, _, error) = this.Run("generate", "a.pgram");
+    var text = File.ReadAllText(Path.Combine(this._folder.Path, "P.g.cs"));
+    Assert.That(exit, Is.Zero, error);
+    Assert.That((text.Contains("this.Left(_left, _leftEnd)", StringComparison.Ordinal), text.Contains("e_raw(_res, _resmark)", StringComparison.Ordinal)), Is.EqualTo((direct, direct)));
+  }
+
   /// <summary>Equivalence: a grammar whose tokens are structs (<c>@token_struct</c>) derives from the value runtime, any other from the object runtime.</summary>
   [TestCase("@token_struct\n", "partial class P : ValueParserBase<Token<Kind>, Kind> {\n")]
   [TestCase("", "partial class P : ParserBase<Token<Kind>, Kind> {\n")]
