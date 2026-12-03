@@ -119,6 +119,7 @@ public sealed class DynamicFacts : IFactDomain<DynamicFact> {
     DynamicNothing => false,
     DynamicOptional optional => tag switch {
       IrVariantTag.Null => (optional.Missing & DynamicMissing.Null) != 0,
+      IrVariantTag.Undefined => (optional.Missing & DynamicMissing.Undefined) != 0,
       IrVariantTag.Empty => (optional.Missing & DynamicMissing.Empty) != 0,
       _ => Admits(optional.Value, tag)
     },
