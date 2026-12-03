@@ -234,6 +234,9 @@ jobs:
       - name: spec validate
         if: runner.os == 'Linux' && matrix.part == 'acceptance'
         run: $TOOLING spec validate
+      - name: spec feature-names --check
+        if: runner.os == 'Linux' && matrix.part == 'acceptance'
+        run: $TOOLING spec feature-names --check
       - name: ci audit
         if: runner.os == 'Linux' && matrix.part == 'acceptance'
         run: $TOOLING ci audit

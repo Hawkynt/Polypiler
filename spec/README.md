@@ -18,6 +18,9 @@ spec/
   languages/visualbasic/vbnet-errors.yaml
                           not a spec document: the error table of the dialect vbnet, read by the
                           Visual Basic .NET runner and checked against the runtime by the oracle
+  objects/features.yaml   not a spec document: the shared semantic feature registry of PRD §30.1
+                          (schemas/features.schema.json), read by FeatureRegistry.Load; the constants
+                          of FeatureNames.g.cs are generated from it by polypiler-tooling spec feature-names
   adapters/<adapter>/     not spec documents: the adapter licence audits (schemas/adapter-audit.schema.json),
                           checked by polypiler-tooling catalog audit-adapter
 ```

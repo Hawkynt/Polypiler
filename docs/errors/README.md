@@ -124,6 +124,14 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | --- | --- | --- | --- | --- |
 | [PLY0400](PLY0400.md) | error | 10 (BudgetExceeded) | `the proof of <rule> ran out of its time limit of <milliseconds> ms before its work limit; the rewrite chosen would depend on the speed of the machine` | #1700 |
 
+## PLY0700–PLY0799 · objects
+
+| Code | Severity | Exit code | Message | Owner |
+| --- | --- | --- | --- | --- |
+| [PLY0700](PLY0700.md) | error | 2 (UsageError) | `feature registry '<file>': <reason>` | OBJ-REGISTRY |
+| [PLY0701](PLY0701.md) | error | 70 (InternalError) | `unknown object-model feature '<name>'; did you mean '<feature>'?` | OBJ-REGISTRY |
+| [PLY0703](PLY0703.md) | error | 3 (UnsupportedConstruct) | `<construct> needs the object-model contract '<feature>'` | OBJ-REGISTRY |
+
 ## PLY0800–PLY0899 · permutation
 
 | Code | Severity | Exit code | Message | Owner |
