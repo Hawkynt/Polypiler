@@ -41,6 +41,7 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
       foreach (var module in modules) {
         this._module = module;
         this.ModuleStatements(module);
+        this.MainGuard(module);
         foreach (var function in module.AllFunctions)
           this.Infer(function);
       }
@@ -193,6 +194,18 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
     foreach (var function in module.AllFunctions.Where(function => function.Parent is not null || function.Owner is not null))
       foreach (var parameter in function.Parameters.Where(parameter => parameter.Default is not null && parameter.Hint is null))
         this.Store(function, parameter, ExpressionTypes.Of(parameter.Default!, this.ScopeOf(function.Parent)), parameter.Default!);
+  }
+
+  /// <summary>
+  /// The calls under the module's <c>if __name__ == "__main__":</c>: the block is not translated, but
+  /// what it passes the functions of the import is what they are called with, as any other call (#1738).
+  /// A name the block assigns is no module variable, so an argument that reads one passes nothing.
+  /// </summary>
+  private void MainGuard(ModuleModel module) {
+    var scope = this.ScopeOf(null);
+    foreach (var statement in module.MainGuard.SelectMany(guard => guard.Nodes("body")))
+      foreach (var call in ScopeResolver.Expressions(statement).SelectMany(expression => ScopeResolver.Walk(expression, true)).Concat(Descendants(statement)).Where(node => node.Is("Call")))
+        this.Arguments(call, scope);
   }
 
   private static int Index(PyNode statement, PyNode target) {
@@ -508,10 +521,17 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
       }
     }
 
+    this.Arguments(call, scope);
+  }
+
+  /// <summary>The types a call of a function of the import passes its parameters without a hint.</summary>
+  private void Arguments(PyNode call, Scope scope) {
     var target = CallTarget(call, scope);
     if (target is null)
       return;
 
+    var arguments = call.Nodes("args");
+    var keywords = call.Nodes("keywords");
     var (called, calledModule) = target.Value;
     var parameters = called.Arguments.ToList();
     for (var index = 0; index < arguments.Count && index < parameters.Count; ++index)
