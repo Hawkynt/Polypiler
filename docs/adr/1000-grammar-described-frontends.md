@@ -159,7 +159,10 @@ the full output are in [`evidence/1000`](evidence/1000).
    ordered choice stays exactly as the grammar writes it. CI's `parser bench` job runs every
    language's parser built from a pull request and from its merge base alternately on one runner and
    reports the ratio; it fails on nothing, because a shared runner's CPU time moves by more between
-   two runs of one build (up to 2×) than the changes it would judge.
+   two runs of one build (up to 2×) than the changes it would judge. "Cold" means the executable
+   that ships: `polypiler` is published ReadyToRun, so its parsers start precompiled, while the
+   bench's cold round runs an ordinary build and so also measures the JIT compiling the parser
+   ([cold start](../benchmarks/README.md#the-generators-own-speed-1692)).
 6. **What is kept.** After the 2026-12-02 revision this ADR keeps exactly one parser library: Roslyn
    for VB.NET, until a grammar for it is ordered. The former keeps of the parse side — Roslyn for C#
    and Acornima for JavaScript — no longer hold: the parse of every frontend is its grammar, whether

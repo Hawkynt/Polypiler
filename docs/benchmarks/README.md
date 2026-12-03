@@ -241,3 +241,16 @@ returning the token, changed nothing - the JIT already elides the copy. Go's gen
 1.26× the instructions of the hand-written one per warm round (2.41 against 1.92 billion on `src/net`)
 with no single construct to blame: 5.6 million rule calls, four to five per token, where the hand
 parser decides on one token in a switch.
+
+**Cold start.** The bench's cold round runs `polypiler-tooling`, an ordinary build, so the JIT compiles
+every parser method it reaches, and a generated parser has three times the code of the hand-written
+one. The `polypiler` that ships is not built that way. `_build.yml` publishes it self-contained,
+single-file and `PublishReadyToRun` (`Polypiler.Cli.csproj`); for a single file the SDK makes that
+composite, so the parsers come precompiled and a cold run compiles none of their methods. Measured
+on that executable, a fresh process per run, `translate --from go --to csharp`, least CPU time of
+six to eight alternating runs, the executable built from the hand-written parser against the one
+built after #1692's levers: `tests/fixtures/go/frontend/checksums.go` 476 against 485 ms (1.02×),
+`net/http/server.go` (137 KiB) 336 against 347 ms (1.03×), and `cmd/compile/internal/ssa/rewriteAMD64.go`
+(2.5 MiB) 826 against 959 ms (1.16×; about 300 ms of each is the process start shared by both). The
+cold start itself is no longer a gap. What remains on a long source is the warm gap of the code,
+which the cold round of the bench shows on top of the JIT.
