@@ -60,7 +60,7 @@ public sealed class VBScriptFrontendTests {
       Const HEX_BYTE = &HFF
       Const NEG_CONST = -42
       Const NEG_FLT = -1.5
-      Const ALIAS_CONST = HEX_BYTE
+      Const ALIAS_CONST = &HFF
       Const STR_CONST = "say ""hi"""
       Const BOOL_CONST = True
 
@@ -204,7 +204,7 @@ public sealed class VBScriptFrontendTests {
         sum = 0
         For i = 1 To 5
           sum = sum + i
-        Next i
+        Next
         For i = 10 To 2 Step -2
           If i = 4 Then Exit For
           sum = sum + i
@@ -227,7 +227,7 @@ public sealed class VBScriptFrontendTests {
         total = 0
         For Each x In arr
           total = total + x
-        Next x
+        Next
         ForEachSum = total
       End Function
 
@@ -307,7 +307,8 @@ public sealed class VBScriptFrontendTests {
       Option Explicit
 
       Function NumericReDim()
-        Dim a(2), i, sum
+        Dim a(), i, sum
+        ReDim a(2)
         a(0) = 10 : a(1) = 20 : a(2) = 30
         ReDim Preserve a(4)
         a(3) = 40 : a(4) = 50
@@ -322,7 +323,8 @@ public sealed class VBScriptFrontendTests {
       End Function
 
       Function StringArrayReDim()
-        Dim s(1)
+        Dim s()
+        ReDim s(1)
         s(0) = "hello"
         s(1) = "world"
         ReDim Preserve s(2)
@@ -613,7 +615,8 @@ public sealed class VBScriptFrontendTests {
     AssertError("Sub S()\n  Exit For\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode);
     AssertError("Sub S()\n  Dim x : x = 1 : ReDim x(5)\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode);
     AssertError("Sub S()\n  Dim x : x = 1 : For Each y In x : Next\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode);
-    AssertError("Const BAD = Foo()", VBScriptFrontend.UnsupportedConstructCode);
+    AssertError("Const BAD = Foo()", VBScriptFrontend.SyntaxErrorCode);
+    AssertError("Const BAD = Empty", VBScriptFrontend.UnsupportedConstructCode);
 
     // PLY2602: Unsupported calls
     AssertError("Function F()\n  F = UnknownHelper(1, 2)\nEnd Function", VBScriptFrontend.UnsupportedCallCode);
@@ -667,7 +670,7 @@ public sealed class VBScriptFrontendTests {
     AssertError("Sub S()\n  Dim a(2) : a(0, 1) = 5\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode);
     AssertError("Option Explicit\nSub S()\n  ReDim missing(3)\nEnd Sub", VBScriptFrontend.UnresolvedSymbolCode);
     AssertError("Sub S()\n  Exit Do\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode);
-    AssertError("Const BAD = -\"str\"", VBScriptFrontend.UnsupportedConstructCode);
+    AssertError("Const BAD = -\"str\"", VBScriptFrontend.SyntaxErrorCode);
     AssertError("Function F()\n  F = 1 2\nEnd Function", VBScriptFrontend.SyntaxErrorCode);
     AssertError("Class C\n  1 + 2\nEnd Class", VBScriptFrontend.SyntaxErrorCode);
     AssertError("Function 123()\nEnd Function", VBScriptFrontend.SyntaxErrorCode);
