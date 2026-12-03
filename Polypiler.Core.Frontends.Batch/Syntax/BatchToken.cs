@@ -23,6 +23,9 @@ public enum BatchTokenKind {
   /// <summary>A percent expansion of an environment variable: <c>%NAME%</c>.</summary>
   Percent,
 
+  /// <summary>A delayed expansion of an environment variable: <c>!NAME!</c>.</summary>
+  Delayed,
+
   /// <summary>A positional parameter: <c>%1</c> to <c>%9</c>.</summary>
   Positional,
 

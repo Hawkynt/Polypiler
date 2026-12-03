@@ -222,6 +222,22 @@ public abstract class ParserCore<TToken, TKind> where TToken : IToken<TKind> whe
     return false;
   }
 
+  /// <summary>
+  /// The call of a directly left-recursive rule at the start of one of its alternatives, while the rule
+  /// grows its seed: what the call would give from the memo the growing keeps - the value grown so far,
+  /// the position moved to where it ends - entering and leaving one level as the call does.
+  /// </summary>
+  /// <typeparam name="T">The rule's result type.</typeparam>
+  /// <param name="value">The value grown so far, <see langword="null"/> before the seed.</param>
+  /// <param name="end">The position it ends at.</param>
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  protected T Left<T>(T value, int end) {
+    this.EnterRule();
+    this.Mark = end;
+    this.LeaveRule();
+    return value;
+  }
+
   /// <summary>Leaves a rule.</summary>
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   protected void LeaveRule() => this._level--;

@@ -106,6 +106,19 @@ public sealed class CSharpRunnerTests {
   }
 
   [Test]
+  public void FilesTheDriverDoesNotList_DoNotReachItsBuild() {
+    var input = FixtureInput("Add.cs", "T.F", "(a: i32 in, b: i32 in) -> i32");
+    var files = new Dictionary<string, ReadOnlyMemory<byte>>(input.Files, StringComparer.Ordinal) {
+      ["stray/broken.resx"] = Encoding.UTF8.GetBytes("this is no resource file"),
+      ["stray/notes.txt"] = Encoding.UTF8.GetBytes("neither compiled nor embedded")
+    };
+    var vectors = VectorFile.Load(Path.Combine(Fixtures, "Add.vectors.json"));
+    var report = Runner(this._workspace!.FullName).RunVectors(input with { Files = files }, vectors);
+
+    Assert.That((report.Total, report.Passed), Is.EqualTo((2, 2)), "the default globs embedded the broken .resx; the driver lists its items (#1712)");
+  }
+
+  [Test]
   public void TheCheckedFixture_ReproducesItsTrapVector() {
     var vectors = VectorFile.Load(Path.Combine(Fixtures, "CheckedAdd.vectors.json"));
     var report = Runner(this._workspace!.FullName).RunVectors(FixtureInput("CheckedAdd.cs", "T.F", "(a: i32 in, b: i32 in) -> i32"), vectors);

@@ -23,6 +23,11 @@ public sealed class GeneratedParserTests {
       atom[string]: n=NUMBER { n.Text } | '(' e=expr ')' { e } | n=NAME { n.Text }
 
       """,
+    ["Order"] = """
+      start[string]: x=e $ { x }
+      e[string]: 'k' { "k" } | a=e '!' { a + "!" } | a=e '#' &&'#' { a + "#" } | n=NAME { n.Text } | a=e '?' { a + "?" }
+
+      """,
     ["Indirect"] = """
       start[string]: x=a $ { x }
       a[string]: x=b 'x' { x + "x" } | 'y' { "y" }
@@ -135,11 +140,17 @@ public sealed class GeneratedParserTests {
 
   private static IReadOnlyDictionary<string, GrammarHarness.Parse> _parsers = null!;
 
+  /// <summary>The grammars of direct left recursion again, with a memo keyed by a hook's state: they grow their seed as pegen does, through the memo.</summary>
+  private static readonly string[] _seedGrowing = ["Arith", "Order"];
+
   [OneTimeSetUp]
   public static void Generate() {
     var all = new Dictionary<string, string>(_grammars);
     foreach (var (name, text) in _generate)
       all[name] = text;
+
+    foreach (var name in _seedGrowing)
+      all[name + "Pegen"] = "@state \"s\"\n" + _grammars[name];
 
     static GrammarProfile Version(string version) => new(new Dictionary<string, string> { ["version"] = version });
     _parsers = GrammarHarness.Build(all, new Dictionary<string, GrammarProfile> { ["Gen39"] = Version("3.9"), ["Gen310"] = Version("3.10"), ["Gen38"] = Version("3.8"), ["GenNest"] = Version("3.10") });
@@ -170,6 +181,47 @@ public sealed class GeneratedParserTests {
   [TestCase("7", "7")]
   [TestCase("1 +", "error: invalid syntax @3")]
   public void LeftRecursion_IsLeftAssociative(string text, string expected) => Assert.That(Run("Arith", text), Is.EqualTo(expected));
+
+  /// <summary>
+  /// Direct left recursion, grown with the value in hand, gives what pegen's growth through the memo
+  /// gives: the same trees, the same errors at the same places - an alternative before the recursive
+  /// ones ends the growth, one after an alternative that matches is never reached, a forced token
+  /// past the value raises - and the same nesting limit.
+  /// </summary>
+  [TestCase("Arith", "1 - 2 - 3", "((1-2)-3)")]
+  [TestCase("Arith", "1 + 2 * 3 * 4 - x", "((1+((2*3)*4))-x)")]
+  [TestCase("Arith", "1 * (2 + 3 *", "error: invalid syntax @12")]
+  [TestCase("Order", "k", "k")]
+  [TestCase("Order", "k !", "error: invalid syntax @2")]
+  [TestCase("Order", "a ! !", "a!!")]
+  [TestCase("Order", "a ! ?", "error: invalid syntax @4")]
+  [TestCase("Order", "a #", "error: expected '#' @3")]
+  [TestCase("Order", "a # #", "a#")]
+  public void DirectLeftRecursion_GrowsAsPegenDoes(string grammar, string text, string expected) {
+    Assert.That(Run(grammar, text), Is.EqualTo(expected));
+    Assert.That(Run(grammar + "Pegen", text), Is.EqualTo(expected));
+  }
+
+  /// <summary>Boundaries of the nesting limit: the deepest input pegen's growth reads, the direct growth reads too, and one level deeper it refuses where pegen does.</summary>
+  [Test]
+  public void DirectLeftRecursion_NestsAsPegenDoes() {
+    static string Nested(int depth) => new string('(', depth) + "1 + 2" + new string(')', depth);
+    static string Parse(string grammar, int depth) {
+      try {
+        return Run(grammar, Nested(depth));
+      } catch (Polypiler.Core.Syntax.SyntaxNestingException error) {
+        return "nesting: " + error.Message;
+      }
+    }
+
+    var deepest = 0;
+    while (!Parse("ArithPegen", deepest + 1).StartsWith("nesting", System.StringComparison.Ordinal))
+      deepest++;
+
+    Assert.That(deepest, Is.InRange(10, 1000));
+    Assert.That(Parse("Arith", deepest), Is.EqualTo(Parse("ArithPegen", deepest)).And.Not.StartWith("nesting"));
+    Assert.That(Parse("Arith", deepest + 1), Is.EqualTo(Parse("ArithPegen", deepest + 1)).And.StartWith("nesting"));
+  }
 
   /// <summary>Indirect left recursion grows through its leader.</summary>
   [TestCase("y", "y")]

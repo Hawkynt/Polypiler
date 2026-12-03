@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Frontends.Batch;
@@ -11,10 +12,45 @@ public static partial class BatchFrontend {
     private int _position;
 
     public IrExpr Read() {
-      var value = this.BitAnd(0);
+      var value = this.BitOr(0);
       this.SkipSpace();
       if (this._position != text.Length)
         throw new Refusal(line, $"arithmetic syntax near {text[this._position..]}");
+      return value;
+    }
+
+    public List<(string Destination, IrExpr Value)> ReadAssignments(string firstDestination) {
+      var results = new List<(string, IrExpr)> { (firstDestination, this.BitOr(0)) };
+      while (this.Take(',')) {
+        this.SkipSpace();
+        var start = this._position;
+        var end = this.NameEnd(start);
+        if (end == start)
+          throw new Refusal(line, $"arithmetic syntax near {text[start..]}");
+        var name = text[start..end];
+        this._position = end;
+        if (!this.Take('='))
+          throw new Refusal(line, $"arithmetic syntax near {text[this._position..]}");
+        results.Add((name, this.BitOr(0)));
+      }
+
+      this.SkipSpace();
+      if (this._position != text.Length)
+        throw new Refusal(line, $"arithmetic syntax near {text[this._position..]}");
+      return results;
+    }
+
+    private IrExpr BitOr(int depth) {
+      var value = this.BitXor(depth);
+      while (this.TakeSingle('|'))
+        value = new IrBinary(IrBinaryOp.Or, value, this.BitXor(depth));
+      return value;
+    }
+
+    private IrExpr BitXor(int depth) {
+      var value = this.BitAnd(depth);
+      while (this.Take('^'))
+        value = new IrBinary(IrBinaryOp.Xor, value, this.BitAnd(depth));
       return value;
     }
 
@@ -27,9 +63,14 @@ public static partial class BatchFrontend {
 
     private IrExpr Shift(int depth) {
       var value = this.Sum(depth);
-      while (this.Take(">>"))
-        value = new IrBinary(IrBinaryOp.ShiftRight, value, this.Sum(depth));
-      return value;
+      while (true) {
+        if (this.Take("<<"))
+          value = new IrBinary(IrBinaryOp.ShiftLeft, value, this.Sum(depth));
+        else if (this.Take(">>"))
+          value = new IrBinary(IrBinaryOp.ShiftRight, value, this.Sum(depth));
+        else
+          return value;
+      }
     }
 
     private IrExpr Sum(int depth) {
@@ -55,9 +96,13 @@ public static partial class BatchFrontend {
       if (depth >= 128)
         throw new Refusal(line, "arithmetic nesting at or beyond 128 levels");
 
+      var invert = this.Take('~');
+      if (invert)
+        return new IrUnary(IrUnaryOp.BitNot, this.Atom(depth + 1));
+
       var negative = this.Take('-');
       if (this.Take('(')) {
-        var inner = this.BitAnd(depth + 1);
+        var inner = this.BitOr(depth + 1);
         if (!this.Take(')'))
           throw new Refusal(line, "missing close parenthesis", malformed: true);
         return Negative(inner, negative);

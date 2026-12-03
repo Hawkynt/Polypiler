@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Security;
 using System.Text;
 using Polypiler.Core.Verification.Images;
 
@@ -48,11 +49,22 @@ public static class CSharpDriverGenerator {
   /// <summary>The exit code of a protocol error.</summary>
   public const int ProtocolExitCode = 2;
 
-  /// <summary>The project file for a profile.</summary>
+  /// <summary>
+  /// The project file for a profile. Its items are listed, never globbed: the default items are off
+  /// and every C# source is one <c>Compile</c> item. The project lies in the run directory, which is
+  /// also the build's <c>HOME</c> and temporary folder, so the SDK's default globs would walk the
+  /// packages NuGet extracts and the scratch files MSBuild writes during the same build; on Windows a
+  /// walk that meets a file in flux fails and leaves the pattern as a literal item (MSB3552, #1712).
+  /// </summary>
   /// <param name="profile">The profile.</param>
+  /// <param name="sources">The files of the run beside the driver; those named <c>*.cs</c> are compiled, the others ignored.</param>
   /// <returns>The text of <c>Driver.csproj</c>.</returns>
-  public static string Project(CSharpProfile profile) {
+  public static string Project(CSharpProfile profile, IEnumerable<string> sources) {
     ArgumentNullException.ThrowIfNull(profile);
+    ArgumentNullException.ThrowIfNull(sources);
+    var compiled = sources.Where(name => name.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)).Append(SourceFile)
+      .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
+    var items = string.Concat(compiled.Select(name => $"    <Compile Include=\"{SecurityElement.Escape(MSBuildEscaped(name))}\" />\n"));
     return "<Project Sdk=\"Microsoft.NET.Sdk\">\n"
       + "  <PropertyGroup>\n"
       + "    <OutputType>Exe</OutputType>\n"
@@ -70,8 +82,24 @@ public static class CSharpDriverGenerator {
       + "    <NuGetAudit>false</NuGetAudit>\n"
       + "    <ImportDirectoryBuildProps>false</ImportDirectoryBuildProps>\n"
       + "    <ImportDirectoryBuildTargets>false</ImportDirectoryBuildTargets>\n"
+      + "    <EnableDefaultItems>false</EnableDefaultItems>\n"
       + "  </PropertyGroup>\n"
+      + "  <ItemGroup>\n"
+      + items
+      + "  </ItemGroup>\n"
       + "</Project>\n";
+  }
+
+  /// <summary>A file name as an MSBuild item spec: the characters MSBuild reads as syntax (<c>% $ @ ' ; ? *</c>) as <c>%XX</c>.</summary>
+  private static string MSBuildEscaped(string name) {
+    var text = new StringBuilder(name.Length);
+    foreach (var character in name)
+      if (character is '%' or '$' or '@' or '\'' or ';' or '?' or '*')
+        text.Append('%').Append(((int)character).ToString("X2", CultureInfo.InvariantCulture));
+      else
+        text.Append(character);
+
+    return text.ToString();
   }
 
   /// <summary>The source of the driver for one export.</summary>

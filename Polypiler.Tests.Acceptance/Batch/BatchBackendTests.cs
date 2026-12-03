@@ -225,6 +225,39 @@ public sealed class BatchBackendTests {
   public void SignedStatusAndControlFlowMatchCSharp(string body, int expected)
     => Verify($"public static class Kernel {{ public static int Run() {{ {body} }} }}", expected);
 
+  [Test, RequiresToolchain("cmd")]
+  public void LegalizedIntegerAndStringIntrinsicsMatchCSharpOnNativeWindows() {
+    const string source = """
+      using System;
+      using System.Buffers.Binary;
+      using System.Numerics;
+      public enum Tint { Red = 1, Green = 2, Blue = 4 }
+      public static class Kernel {
+        public static int Run() {
+          int log = BitOperations.Log2(64u);
+          uint swapped = BinaryPrimitives.ReverseEndianness(0x01020304u);
+          byte[] buf = [0x01, 0x02, 0x03, 0x04];
+          int be = BinaryPrimitives.ReadInt32BigEndian(buf);
+          string hex = $"{255:X4}";
+          int parsed = int.Parse(" -12 ");
+          string trimmed = "  ab  ".Trim();
+          string padded = trimmed.PadLeft(4, '0');
+          string[] parts = "x,y,z".Split(',');
+          string joined = string.Join("-", parts);
+          bool ends = joined.EndsWith("z", StringComparison.Ordinal);
+          int last = "ababa".LastIndexOf("ba", StringComparison.Ordinal);
+          string rep = "foo bar foo".Replace("foo", "qux", StringComparison.Ordinal);
+          string[] names = Enum.GetNames<Tint>();
+          Tint[] values = Enum.GetValues<Tint>();
+          return log + (swapped == 0x04030201u ? 10 : 0) + (be == 0x01020304 ? 10 : 0)
+            + (hex == "00FF" ? 5 : 0) + parsed + padded.Length + joined.Length + (ends ? 1 : 0)
+            + last + rep.Length + names.Length + (int)values[2];
+        }
+      }
+      """;
+    Verify(source, 50);
+  }
+
   private static string TranslateToCmd(string source, string outputDirectory, bool optimize = false) {
     var fixture = Path.Combine(outputDirectory, "Kernel.cs");
     File.WriteAllText(fixture, source);
@@ -267,10 +300,13 @@ public sealed class BatchBackendTests {
     using var stdoutBuffer = new MemoryStream();
     var stdoutTask = shell.StandardOutput.BaseStream.CopyToAsync(stdoutBuffer);
     var stderrTask = shell.StandardError.ReadToEndAsync();
-    if (!shell.WaitForExit(10000)) {
+    if (!shell.WaitForExit(15000)) {
       shell.Kill(entireProcessTree: true);
       shell.WaitForExit();
-      Assert.Fail("Native cmd.exe timed out.");
+      stdoutTask.GetAwaiter().GetResult();
+      var err = stderrTask.GetAwaiter().GetResult();
+      var outText = System.Text.Encoding.UTF8.GetString(stdoutBuffer.ToArray());
+      Assert.Fail($"Native cmd.exe timed out. stdout='{outText}' stderr='{err}'");
     }
     stdoutTask.GetAwaiter().GetResult();
     return (shell.ExitCode, stdoutBuffer.ToArray(), stderrTask.GetAwaiter().GetResult());

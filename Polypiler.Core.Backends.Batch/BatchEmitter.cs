@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using Polypiler.Core.IR;
+using Polypiler.Core.Legalize;
 
 namespace Polypiler.Core.Backends.Batch;
 
@@ -24,6 +25,43 @@ public static partial class BatchEmitter {
   [Diagnostic]
   public static readonly DiagnosticDescriptor Unsupported = new("PLY2850", DiagnosticSeverity.Error,
     ExitCode.UnsupportedConstruct, "'{0}' cannot be emitted for the cmd Batch profile", "batch.backend.profile");
+
+  /// <summary>
+  /// Replaces integer, bit, and sequence intrinsics that the cmd Batch backend does not emit natively
+  /// with calls to Polypiler's verified IR libraries.
+  /// </summary>
+  /// <param name="module">The IR module to legalize.</param>
+  /// <param name="implementations">Supplies the precomputed library module on demand.</param>
+  /// <returns>The legalized IR module.</returns>
+  public static IrModule Legalize(IrModule module, Func<IrModule> implementations) {
+    ArgumentNullException.ThrowIfNull(module);
+    ArgumentNullException.ThrowIfNull(implementations);
+    LibraryRewrite integers = static (expression, calls) =>
+      expression is IrIntrinsic intrinsic && NeedsIntegerLibrary(intrinsic)
+        ? IntegerLibrary.Call(intrinsic, calls)
+        : null;
+    return LibraryLegalization.Lower(SequenceFusion.Run(module), implementations,
+      (expression, calls) => integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+  }
+
+  private static bool NeedsIntegerLibrary(IrIntrinsic intrinsic) {
+    if (intrinsic.Arguments.Count == 0)
+      return false;
+    var operand = IntegerLibrary.Operand(intrinsic);
+    if (!operand.IsInteger)
+      return false;
+
+    var bits = operand.Bits;
+    return intrinsic.Op switch {
+      IrIntrinsicOp.Abs or IrIntrinsicOp.AbsWrap or IrIntrinsicOp.Min or IrIntrinsicOp.Max
+        or IrIntrinsicOp.Sign or IrIntrinsicOp.Clamp => false,
+      IrIntrinsicOp.HighWord or IrIntrinsicOp.JoinWords => false,
+      IrIntrinsicOp.RotateLeft or IrIntrinsicOp.RotateRight => bits is not (32 or 64),
+      IrIntrinsicOp.PopCount or IrIntrinsicOp.LeadingZeroCount or IrIntrinsicOp.TrailingZeroCount
+        or IrIntrinsicOp.ParallelBitExtract or IrIntrinsicOp.ParallelBitDeposit => bits != 32,
+      _ => true
+    };
+  }
 
   /// <summary>Checks that a verified module can be emitted as Windows cmd.exe Batch.</summary>
   /// <param name="module">The IR module to check.</param>
@@ -49,9 +87,6 @@ public static partial class BatchEmitter {
       return ([], verification);
 
     try {
-      if (KernelLines(module) is { } kernel)
-        return (kernel, []);
-
       var lowered = SequenceFusion.Run(module);
       var emitter = new UnifiedEmitter(lowered);
       return (emitter.EmitAll(), []);
@@ -66,9 +101,7 @@ public static partial class BatchEmitter {
        && type == IrType.I32 && module.Constants.Count == 0 && module.Globals.Count == 0
        && module.Types.Count == 0 && module.Initializer is null ? function : null;
 
-  private class Refusal(string detail) : Exception(detail);
-
-  private sealed class KernelDiagnostic(string detail) : Refusal(detail);
+  private sealed class Refusal(string detail) : Exception(detail);
 
   private sealed partial class UnifiedEmitter {
 
@@ -95,10 +128,11 @@ public static partial class BatchEmitter {
     private readonly HashSet<IrEnumType> _neededEnumParse = new(ReferenceEqualityComparer.Instance);
     private readonly List<string> _extraSubroutines = [];
     private readonly List<string> _functionLines = [];
+    private Dictionary<string, string>? _opaqueStringIds;
     private int _nextLabel;
     private int _nextLambdaId;
     private int _nextForEachId;
-    private int _constArraySlots;
+    private int _collectionSlots;
     private bool _needsWorker;
     private bool _needsStringEscapes;
     private bool _needsInit;
@@ -212,7 +246,72 @@ public static partial class BatchEmitter {
       for (var i = 0; i < this._module.Constants.Count; ++i)
         this._constVars[this._module.Constants[i]] = "_K_" + i.ToString(CultureInfo.InvariantCulture);
 
+      this._opaqueStringIds = this.BuildOpaqueStringTable();
       this.AnalyzePureSetlocalFunctions();
+    }
+
+    private Dictionary<string, string>? BuildOpaqueStringTable() {
+      if (this._module.Constants.Any(c => ContainsStringType(c.Type)))
+        return null;
+
+      foreach (var fn in this._module.Functions) {
+        if (fn.IsPublic && (ContainsStringType(fn.ReturnType) || fn.Parameters.Any(p => ContainsStringType(p.Type))))
+          return null;
+      }
+
+      var strings = new Dictionary<string, string>(StringComparer.Ordinal);
+      foreach (var global in this._module.Globals)
+        if (global.Initializer is { } init && !ScanOpaqueExpr(init, strings))
+          return null;
+
+      foreach (var fn in this._module.Functions)
+        foreach (var stmt in IrSequences.Statements(fn.Body)) {
+          if (stmt is IrWriteLine)
+            return null;
+          foreach (var expr in IrTree.Expressions(stmt))
+            if (!ScanOpaqueExpr(expr, strings))
+              return null;
+        }
+
+      return strings.Count > 0 ? strings : null;
+    }
+
+    private static bool ContainsStringType(IrType type) {
+      if (type.IsString)
+        return true;
+      if (type.Element is { } elem && ContainsStringType(elem))
+        return true;
+      if (type.Key is { } key && ContainsStringType(key))
+        return true;
+      if (type.Underlying is { } under && ContainsStringType(under))
+        return true;
+      if (type.StructType is { } st)
+        return st.Fields.Any(f => ContainsStringType(f.Type));
+      return false;
+    }
+
+    private static bool ScanOpaqueExpr(IrExpr root, Dictionary<string, string> strings) {
+      foreach (var node in IrTree.Nodes(root)) {
+        switch (node) {
+          case IrStrConst s:
+            strings.TryAdd(s.Value, "k" + strings.Count.ToString(CultureInfo.InvariantCulture));
+            break;
+          case IrNew:
+            return false;
+          case IrIntrinsic { Op: var op } when op != IrIntrinsicOp.StrEquals
+            && (StringOperations.IsString(op) || NumberTextOperations.IsNumberText(op)
+              || op is IrIntrinsicOp.EnumToString or IrIntrinsicOp.EnumParse or IrIntrinsicOp.EnumNames):
+            return false;
+        }
+      }
+
+      return true;
+    }
+
+    private void ReserveCollectionSlots(int slots) {
+      this._collectionSlots += slots;
+      if (this._collectionSlots > CmdArrayStorageBudget)
+        throw new Refusal($"storage exceeding {CmdArrayStorageBudget}-slot collection budget");
     }
 
     private void AnalyzePureSetlocalFunctions() {
@@ -356,26 +455,45 @@ public static partial class BatchEmitter {
         this._functionLines.AddRange(writer.Lines);
       }
 
+      var initLines = new List<string>();
+      var dispatchLines = new List<string>();
+      var structLines = new List<string>();
+      var enumLines = new List<string>();
+      var helperLines = new List<string>();
+
       this._needsInit = this._module.Constants.Count > 0
         || this._module.Globals.Count > 0
         || this._module.Initializer is not null
         || this._module.Types.OfType<IrClassType>().Any()
         || this._usedHelpers.Contains("trap");
 
+      if (this._needsInit)
+        this.EmitInitRoutine(initLines);
+      this.EmitDynamicDispatchTrampolines(dispatchLines);
+      this.EmitStructHelpers(structLines);
+      this.EmitEnumHelpers(enumLines);
+
+      var cliLines = new List<string>();
+      this.EmitDispatcher(cliLines);
+
+      this.ExpandHelperDependencies();
+      if (this._usedHelpers.Contains("strcode") || this._usedHelpers.Contains("fromcode"))
+        this._needsStringEscapes = true;
+
+      this.EmitRuntimeHelpers(helperLines);
+
       var result = new List<string>();
       this.EmitHeader(result);
-      this.EmitDispatcher(result);
+      result.AddRange(cliLines);
       if (this._needsWorker)
         this.EmitWorkerEntrypoint(result);
-      if (this._needsInit)
-        this.EmitInitRoutine(result);
-
+      result.AddRange(initLines);
       result.AddRange(this._functionLines);
       result.AddRange(this._extraSubroutines);
-      this.EmitDynamicDispatchTrampolines(result);
-      this.EmitStructHelpers(result);
-      this.EmitEnumHelpers(result);
-      this.EmitRuntimeHelpers(result);
+      result.AddRange(dispatchLines);
+      result.AddRange(structLines);
+      result.AddRange(enumLines);
+      result.AddRange(helperLines);
 
       foreach (var line in result)
         CheckLineLength(line);
@@ -434,7 +552,7 @@ public static partial class BatchEmitter {
       if (defaultKernel is not null) {
         lines.Add(":__ply_default");
         lines.Add($"call :{this._functionLabels[defaultKernel.Name]}");
-        lines.Add("if \"!_EX_ACTIVE!\"==\"1\" (>&2 echo PLY_BATCH_TRAP=!_EX_TRAP! & exit /b 97)");
+        lines.Add("if \"!_EX_ACTIVE!\"==\"1\" (>&2 echo !_EX_TRAP! & exit /b 97)");
         if (defaultKernel.ReturnType == IrType.I32) {
           lines.Add("exit /b !_RET!");
         } else {
@@ -461,7 +579,7 @@ public static partial class BatchEmitter {
 
         var argsSuffix = callArgs.Count == 0 ? "" : " " + string.Join(" ", callArgs);
         lines.Add($"call :{this._functionLabels[fn.Name]}{argsSuffix}");
-        lines.Add("if \"!_EX_ACTIVE!\"==\"1\" (>&2 echo PLY_BATCH_TRAP=!_EX_TRAP! & exit /b 97)");
+        lines.Add("if \"!_EX_ACTIVE!\"==\"1\" (>&2 echo !_EX_TRAP! & exit /b 97)");
         var retType = fn.IsAsync ? fn.ReturnType.Element! : fn.ReturnType;
         this.EmitCliReturnFormat(lines, retType);
         lines.Add("exit /b 0");
@@ -644,8 +762,7 @@ public static partial class BatchEmitter {
       foreach (var constant in this._module.Constants) {
         var varName = this._constVars[constant];
         if (constant.Type.IsArray) {
-          if (constant.Values.Count > CmdArrayStorageBudget || constant.Strings.Count > CmdArrayStorageBudget)
-            throw new Refusal($"array storage exceeding {CmdArrayStorageBudget} elements");
+          this.ReserveCollectionSlots(Math.Max(constant.Values.Count, constant.Strings.Count));
           lines.Add("set /a \"_HID+=1\"");
           lines.Add($"set \"{varName}=!_HID!\"");
           var elemType = constant.Type.Element!;

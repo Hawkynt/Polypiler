@@ -22,7 +22,8 @@ internal sealed record SetArithStage(string Separator, string Destination, strin
 internal sealed record SetValueStage(string Separator, string Destination, string Operand) : ParsedStage(Separator) {
 
   public override IEnumerable<(int Slot, string Token)> PercentOperands() {
-    yield return (0, this.Operand);
+    if (this.Operand.Length > 0 && this.Operand[0] != '!')
+      yield return (0, this.Operand);
   }
 
 }
@@ -40,8 +41,8 @@ internal sealed record GotoStage(string Separator, string Target) : ParsedStage(
 internal sealed record ExitStage(string Separator, string? Operand) : ParsedStage(Separator) {
 
   public override IEnumerable<(int Slot, string Token)> PercentOperands() {
-    if (this.Operand is not null)
-      yield return (0, this.Operand);
+    if (this.Operand is { Length: > 0 } operand && operand[0] != '!')
+      yield return (0, operand);
   }
 
 }
@@ -64,6 +65,12 @@ internal sealed record PreambleResult(bool DelayedExpansion);
 /// <param name="Right">The right operand.</param>
 /// <param name="Target">The jump target.</param>
 internal sealed record IfGotoResult(string Left, string Comparison, string Right, string Target);
+
+/// <summary>An <c>IF ... (set "D=V1") else (set "D=V2")</c> conditional assignment.</summary>
+internal sealed record IfAssignResult(string Left, string Comparison, string Right, string Destination, string ThenValue, string ElseValue);
+
+/// <summary>An <c>IF "L"=="R" (&gt;&amp;2 echo !MSG! &amp; exit /b CODE)</c> guarded trap exit.</summary>
+internal sealed record IfTrapExitResult(string Left, string Right, string ExitCode);
 
 /// <summary>The bounds of a <c>FOR /L</c>, raw as written: the phase trims, refuses the dynamic ones and evaluates.</summary>
 /// <param name="Iterator">The iterator letter.</param>
