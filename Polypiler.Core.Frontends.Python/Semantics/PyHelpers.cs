@@ -32,7 +32,7 @@ namespace Polypiler.Core.Frontends.Python.Semantics;
 /// escapes as CPython does every code unit up to U+00FF.
 /// </para>
 /// </summary>
-public static class PyHelpers {
+public static partial class PyHelpers {
 
   /// <summary>The prefix of every helper's name.</summary>
   public const string Prefix = "PlyPy";
@@ -342,7 +342,7 @@ public static class PyHelpers {
       BuildTupleConstructor(), BuildKind(), BuildTypeName(), BuildIntOf(), BuildFloatOf(numbers), BuildMakeTuple(), BuildItems(), BuildJoin(), BuildRepeat(),
       BuildAdd(), BuildSubtract(), BuildMultiply(), BuildTrueDivide(numbers), BuildFloorDivide(numbers), BuildModulo(numbers), BuildPower(numbers), BuildBits(),
       BuildNegate(), BuildPositive(), BuildInvert(), BuildTruthy(), BuildEqual(numbers), BuildSequenceEqual(), BuildOrder(), BuildCompare(numbers),
-      BuildSequenceCompare(), BuildIs(), BuildStr(), BuildRepr(), BuildIntText(), BuildFloatRepr(), BuildStrRepr(), BuildPrintable(), BuildFormat(numbers),
+      BuildSequenceCompare(), BuildIs(), BuildStr(), BuildRepr(), BuildIntText(), BuildFloatRepr(), BuildStrRepr(), BuildPrintable(), BuildFormat(numbers), .. BuildFormatting(numbers),
       BuildToInt(numbers), BuildToFloat(), BuildParseInt(), BuildParseFloat(), BuildDigits(), BuildLower()
     ];
     return functions.Concat(numbers.Functions).ToDictionary(function => function.Name, StringComparer.Ordinal);

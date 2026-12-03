@@ -131,6 +131,9 @@ internal sealed partial class FunctionLowering {
     if (owner.Is("Name") && owner.Text("id") == "int" && this.Scope.Resolve(owner) == Binding.BuiltIn)
       return name == "from_bytes" ? this.FromBytes(call) : throw this.Unsupported(callee, $"int.{name}");
 
+    if (name == "format" && owner.Is("Constant") && owner.ConstantKind == "str")
+      return this.TemplateFormat(call, Constants.Text(owner));
+
     var receiver = this.Value(owner);
     if (receiver.Type.Kind == PyKind.Optional)
       receiver = (this.Effect(this.Helpers.Unwrap(receiver.Value, PyTypes.Held(receiver.Type.Element!), this.DeclaredException("AttributeError"), $"'NoneType' object has no attribute '{name}'")), receiver.Type.Element!);
@@ -175,6 +178,7 @@ internal sealed partial class FunctionLowering {
       "int" or "float" or "bool" or "str" => (0, 1),
       "bytes" or "bytearray" => (0, 2),
       "range" => (1, 3),
+      "format" => (1, 2),
       "enumerate" or "zip" or "map" or "filter" => (1, 2),
       _ => (1, 1)
     };
@@ -182,6 +186,8 @@ internal sealed partial class FunctionLowering {
       throw this.Unsupported(call, this.Quote(call));
 
     switch (name) {
+      case "format":
+        return this.FormatCall(call);
       case "bytes" or "bytearray":
         return this.MakeBytes(call, name == "bytes");
       case "isinstance":

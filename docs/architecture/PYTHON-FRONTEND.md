@@ -243,8 +243,25 @@ CPython are described under [semantics tables](../reference/variants.md#semantic
   `str.isprintable` refuses as `\xhh`, `\uhhhh` or `\Uhhhhhhhh` by a table of the Unicode Character
   Database 16.0.0 (`PlyPyNonPrintable`, a constant of the module that reads it). An f-string joins
   its parts in the order they are written, each field `str` or with `!r` (and the `=` of a
-  self-documenting field) `repr`. A format spec, `!a`, `ascii()`, t-strings and the text of a list, a
-  tuple, a dict, bytes or an object stay `PLY1822`.
+  self-documenting field) `repr`. `!a`, `ascii()`, t-strings and the text of a list, a tuple, a
+  dict, bytes or an object stay `PLY1822`.
+- **Format specs** (#1750): `format(x)`, `format(x, spec)`, an f-string field with a spec (nested
+  fields in it included, `f'{x:>{w}.{p}f}'`) and `str.format` on a constant template give CPython's
+  text of an `int`, a `bool`, a `float`, a `str` and a value of several of them. The spec is read at
+  run time by `PlyPySpec`, a conversion of `parse_internal_render_format_spec`, with its `ValueError`
+  messages; `PlyPyFormatInt`, `PlyPyFormatFloat`, `PlyPyFormatStr` and `PlyPyFormatBool` lay the
+  number out as `calc_number_widths` and `fill_number` do, grouped by `,` or `_` (every four digits
+  for `b o x X`), the fraction too (3.14). The digits of a float at a precision are those of
+  `_Py_dg_dtoa`: the exact binary value scaled by a power of ten with `BigInt` operations and rounded
+  half to even, so `format(0.125, '.2f')` is `0.12` where ECMA-262's `toFixed` gives `0.13`. Width
+  and precision count code points. A template is parsed at import as `unicode_format.h` parses it -
+  `{}`, `{0}`, `{name}`, `!s`, `!r`, a spec with nested fields, `{{` and `}}` - and its arguments are
+  evaluated once each, in order, the unused ones too; a template CPython refuses (mixing `{}` and
+  `{0}`, an index past the arguments, a missing keyword, an unmatched brace, an unknown conversion)
+  is refused with `PLY1802` naming the exception it raises. A spec CPython refuses raises its
+  `ValueError` at run time, constant or not. The type `n` reads the locale and raises
+  `RuntimeError` instead; `None` with a non-empty spec, attribute and item fields (`{0.x}`,
+  `{0[1]}`), `!a`, a template that is not a constant and `%` formatting are refused.
 - **`for`** over a list reads the length again before every pass, as CPython's list iterator does;
   over a str it takes its code points, over `enumerate`, `zip` of two sequences and `reversed` an
   index loop of the same kind, over a generator or an enum class their values.
