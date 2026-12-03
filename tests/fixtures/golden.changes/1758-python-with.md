@@ -1,0 +1,1 @@
+- tests/fixtures/python/with/golden/with.golden: what CPython does for every function of tests/fixtures/python/with/with.py on every int from -3 to 12, the oracle of the with statement over context managers of the module (#1758) (source: tests/fixtures/prototype/python/oracle.py run by CPython 3.14.10 with -I -B)
