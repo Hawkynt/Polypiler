@@ -26,7 +26,7 @@ namespace Polypiler.Tests.Backends;
 
 /// <summary>
 /// The IR's dynamic type through the backends: Visual Basic writes a <c>Variant</c>, C# an
-/// <c>object</c>, JavaScript a pair and Python a tuple, each computing what the interpreter computes;
+/// <c>object</c>, JavaScript and Perl a pair and Python a tuple, each computing what the interpreter computes;
 /// every other backend refuses it with its diagnostic instead of writing it wrongly.
 /// </summary>
 [TestFixture]
@@ -166,10 +166,11 @@ public sealed class VariantBackendTests {
     var nodes = JavaScriptEmitter.Emit(Nodes(), JavaScriptProfile.Default).Single().Content;
     Assert.That(nodes, Does.Contain("function $variant(value, tag)").And.Contain("$variant(v, 2)").And.Contain("[2, "));
     Assert.That(JavaScriptEmitter.Emit(Nodes(IrVariantTag.Date), JavaScriptProfile.Default).Single().Content, Does.Contain("[7, "));
-    foreach (var tag in new[] { IrVariantTag.I64, IrVariantTag.Currency })
-      Assert.That(() => JavaScriptEmitter.Emit(Nodes(tag), JavaScriptProfile.Default), Throws.ArgumentException.With.Message.Contains($"a variant of the tag {tag}"));
+    Assert.That(() => JavaScriptEmitter.Emit(Nodes(IrVariantTag.Currency), JavaScriptProfile.Default), Throws.ArgumentException.With.Message.Contains("a variant of the tag Currency"));
     Assert.That(JavaScriptEmitter.Emit(Nodes(IrVariantTag.U64), JavaScriptProfile.Default).Single().Content, Does.Contain("[21, ").And.Contain("$variant(v, 21)"), "a BigInt payload");
-    Assert.That(() => JavaScriptEmitter.Emit(Nodes(IrVariantTag.U64), JavaScriptProfile.Parse("es5")), Throws.ArgumentException.With.Message.Contains("a variant of the tag U64"), "no BigInt");
+    Assert.That(JavaScriptEmitter.Emit(Nodes(IrVariantTag.I64), JavaScriptProfile.Default).Single().Content, Does.Contain("[20, ").And.Contain("$variant(v, 20)"), "a BigInt payload");
+    foreach (var tag in new[] { IrVariantTag.I64, IrVariantTag.U64 })
+      Assert.That(() => JavaScriptEmitter.Emit(Nodes(tag), JavaScriptProfile.Parse("es5")), Throws.ArgumentException.With.Message.Contains($"a variant of the tag {tag}"), "no BigInt");
   }
 
   [Test]
@@ -184,13 +185,20 @@ public sealed class VariantBackendTests {
     Assert.That(PythonEmitter.Emit(Nodes(IrVariantTag.U64), PythonProfile.Default).Single().Content, Does.Contain("(21, "), "an int");
   }
 
+  [Test]
+  public void Perl_WritesArrayReferences() {
+    Assert.That(PerlEmitter.Check(Nodes(), PerlProfile.Default), Is.Empty);
+    var nodes = PerlEmitter.Emit(Nodes(), PerlProfile.Default).Single(file => file.Path.EndsWith(".pm", System.StringComparison.Ordinal)).Content;
+    Assert.That(nodes, Does.Contain("[2, $x_]").And.Contain("$v->[0]").And.Contain("$_v->[0] == 2 ? $_v->[1] : die").And.Contain("[1]"));
+    Assert.That(PerlEmitter.Check(Nodes(IrVariantTag.U64), PerlProfile.Default), Is.Empty, "a UV");
+  }
+
   private static IEnumerable<TestCaseData> Others() {
     yield return new TestCaseData("rust", (System.Func<IrModule, IReadOnlyList<Diagnostic>>)(module => RustEmitter.Check(module, RustProfile.Default)));
     yield return new TestCaseData("go", (System.Func<IrModule, IReadOnlyList<Diagnostic>>)(module => GoEmitter.Check(module, GoProfile.Default)));
     yield return new TestCaseData("cpp", (System.Func<IrModule, IReadOnlyList<Diagnostic>>)(module => CppEmitter.Check(module, CppProfile.Default)));
     yield return new TestCaseData("jvm", (System.Func<IrModule, IReadOnlyList<Diagnostic>>)(module => JvmEmitter.Check(module, JvmProfile.Default)));
     yield return new TestCaseData("msil", (System.Func<IrModule, IReadOnlyList<Diagnostic>>)(module => MsilEmitter.Check(module, MsilProfile.Default)));
-    yield return new TestCaseData("perl", (System.Func<IrModule, IReadOnlyList<Diagnostic>>)(module => PerlEmitter.Check(module, PerlProfile.Default)));
     yield return new TestCaseData("batch", (System.Func<IrModule, IReadOnlyList<Diagnostic>>)(module => BatchEmitter.Check(module)));
   }
 

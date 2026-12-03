@@ -59,8 +59,21 @@ public static partial class PerlEmitter {
         IrAwait awaited => $"{this.HelperCall(PerlHelpers.TaskAwait)}({this.EmitExpr(awaited.Operand)})",
         IrAsync asyncExpr => this.EmitAsyncExpr(asyncExpr),
         IrArraySequence arraySeq => this.EmitArraySequence(arraySeq),
+        IrVariantOf made => made.Value is null ? $"[{(int)made.Tag}]" : $"[{(int)made.Tag}, {this.EmitExpr(made.Value)}]",
+        IrVariantTagOf tagOf => $"{this.EmitExpr(tagOf.Value)}->[0]",
+        IrVariantValue { IsTested: true } payload => $"{this.EmitExpr(payload.Value)}->[1]",
+        IrVariantValue payload => this.EmitUntestedPayload(payload),
         _ => this.UnsupportedOp(expression.GetType().Name)
       };
+    }
+
+    /// <summary>
+    /// The payload of a variant whose tag nothing tested: the value of the dynamic type is the pair
+    /// <c>[tag, payload]</c>, as in JavaScript, and another tag dies as an invalid cast.
+    /// </summary>
+    private string EmitUntestedPayload(IrVariantValue payload) {
+      var invalid = new IrNew(IrType.Object(IrExceptionClass.InvalidCastException), IrExceptionClass.Constructor(IrExceptionClass.InvalidCastException, 1), [new IrStrConst("invalid cast")]);
+      return $"do {{ my $_v = {this.EmitExpr(payload.Value)}; $_v->[0] == {(int)payload.Tag} ? $_v->[1] : die {this.EmitExceptionValue(invalid)} }}";
     }
 
     private string EmitAsyncExpr(IrAsync asyncExpr) => asyncExpr.Op switch {
@@ -147,7 +160,7 @@ public static partial class PerlEmitter {
         if (type == IrType.I64)
           return this._integerFunction ? plain : $"do {{ use integer; {plain} }}";
         if (type == IrType.U64)
-          return $"(do {{ use integer; {left} {tok} {right} }}) & 18446744073709551615";
+          return $"((do {{ use integer; {left} {tok} {right} }}) & 18446744073709551615)";
 
         var expr = this._integerFunction ? plain : this.InInteger(plain);
         return Wrap(type, expr);
@@ -253,7 +266,7 @@ public static partial class PerlEmitter {
           : $"$_r != 0 && $_l > (({max} - {max} % $_r) / $_r)")
       };
       var compute = type == IrType.U64
-        ? $"(do {{ use integer; $_l {tok} $_r }}) & 18446744073709551615"
+        ? $"((do {{ use integer; $_l {tok} $_r }}) & 18446744073709551615)"
         : Wrap(type, $"do {{ use integer; $_l {tok} $_r }}");
       return BindBinary(left, right, $"(({overflows}) ? die(\"Overflow: value outside {type}\\n\") : {compute})");
     }
@@ -493,6 +506,14 @@ public static partial class PerlEmitter {
         }
         case IrIntrinsicOp.FormatBoolDotNet:
           return $"(({args[0]}) ? 'True' : 'False')";
+        case IrIntrinsicOp.FormatVisualBasic: {
+          // %.15G (%.7G of an f32) rounds the exact value half to even, as VarBstrFromR8 does.
+          var separator = NumberTextOperations.SeparatorOf(intrinsic)!.Value.ToString();
+          return $"{this.HelperCall(PerlHelpers.FormatVisualBasic)}({args[0]}, {(intrinsic.Arguments[0].Type == IrType.F32 ? 7 : 15)}, {PerlNaming.StringLiteral(separator)})";
+        }
+        case IrIntrinsicOp.ParseNumberEcma:
+          // ECMA-262's StringToNumber: perl's own numification takes other forms ("0 but true", " 12abc").
+          return $"{this.HelperCall(PerlHelpers.ParseNumberEcma)}({args[0]})";
         case IrIntrinsicOp.FormatBoolEcma:
           return $"(({args[0]}) ? 'true' : 'false')";
         default:
