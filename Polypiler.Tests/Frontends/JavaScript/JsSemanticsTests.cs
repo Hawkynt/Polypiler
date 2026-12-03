@@ -193,11 +193,28 @@ public sealed class JsSemanticsTests {
   private static IEnumerable<TestCaseData> Operators() => _operators.Select(op => new TestCaseData(op.Name).SetName($"Operator_{Name(op.Name)}_IsWhatNodeComputes"));
 
   private static string Name(string op) => op switch {
-    "+" => "Plus", "-" => "Minus", "*" => "Times", "/" => "Divide", "%" => "Remainder", "**" => "Power",
-    "&" => "BitAnd", "|" => "BitOr", "^" => "BitXor", "<<" => "ShiftLeft", ">>" => "ShiftRight", ">>>" => "ShiftRightUnsigned",
-    "<" => "Less", "<=" => "LessOrEqual", ">" => "Greater", ">=" => "GreaterOrEqual",
-    "==" => "LooseEqual", "!=" => "LooseNotEqual", "===" => "StrictEqual", "!==" => "StrictNotEqual",
-    "~" => "BitNot", _ => op
+    "+" => "Plus",
+    "-" => "Minus",
+    "*" => "Times",
+    "/" => "Divide",
+    "%" => "Remainder",
+    "**" => "Power",
+    "&" => "BitAnd",
+    "|" => "BitOr",
+    "^" => "BitXor",
+    "<<" => "ShiftLeft",
+    ">>" => "ShiftRight",
+    ">>>" => "ShiftRightUnsigned",
+    "<" => "Less",
+    "<=" => "LessOrEqual",
+    ">" => "Greater",
+    ">=" => "GreaterOrEqual",
+    "==" => "LooseEqual",
+    "!=" => "LooseNotEqual",
+    "===" => "StrictEqual",
+    "!==" => "StrictNotEqual",
+    "~" => "BitNot",
+    _ => op
   };
 
   /// <summary>
@@ -472,7 +489,10 @@ public sealed class JsSemanticsTests {
     Assert.That(() => Table.Name(null!), Throws.ArgumentNullException);
   }
 
-  /// <summary>Node, run again on the recorder, still writes the sealed recording.</summary>
+  /// <summary>
+  /// Node, run again on the recorder, still writes the sealed recording - a power within an ulp of it,
+  /// as the <c>pow</c> of another V8 may round otherwise.
+  /// </summary>
   [Test, Category("EndToEnd")]
   public void TheRecording_IsWhatNodeComputes() {
     var start = new ProcessStartInfo("node", [Path.Combine(Fixture, "record.mjs")]) { RedirectStandardOutput = true, RedirectStandardError = true };
@@ -481,7 +501,18 @@ public sealed class JsSemanticsTests {
     var error = process.StandardError.ReadToEnd();
     process.WaitForExit();
     Assert.That(process.ExitCode, Is.Zero, error);
-    Assert.That(output.ReplaceLineEndings("\n"), Is.EqualTo(File.ReadAllText(Path.Combine(Fixture, "golden", "operators.golden")).ReplaceLineEndings("\n")));
+    var actual = output.ReplaceLineEndings("\n").Split('\n');
+    var expected = File.ReadAllText(Path.Combine(Fixture, "golden", "operators.golden")).ReplaceLineEndings("\n").Split('\n');
+    Assert.That(actual, Has.Length.EqualTo(expected.Length));
+    Assert.That(actual.Zip(expected).Where(line => !Agrees(line.First, line.Second)).Select(line => $"{line.First} / {line.Second}"), Is.Empty);
+  }
+
+  /// <summary>Whether a line node writes now agrees with the recorded one: the same, or a power within an ulp of it.</summary>
+  private static bool Agrees(string actual, string expected) {
+    if (actual == expected)
+      return true;
+    var (a, e) = (actual.Split('\t'), expected.Split('\t'));
+    return a.Length == 4 && e.Length == 4 && a[0] == "**" && a[..3].SequenceEqual(e[..3]) && WithinAnUlp(Canonical(a[3]), Canonical(e[3]));
   }
 
 }

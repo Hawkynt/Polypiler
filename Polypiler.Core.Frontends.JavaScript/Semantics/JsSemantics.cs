@@ -315,8 +315,12 @@ public sealed class JsSemantics : IDynamicSemantics {
         => new(code.Value switch { 0 => DynamicOperation.Subtract, 1 => DynamicOperation.Multiply, 2 => DynamicOperation.Divide, 3 => DynamicOperation.Modulo, _ => DynamicOperation.Power }, a, b),
       IrCall { Function: JsHelpers.Bits, Arguments: [IrConst { Value: >= 0 and <= 5 } code, var a, var b] }
         => new(code.Value switch {
-          0 => DynamicOperation.And, 1 => DynamicOperation.Or, 2 => DynamicOperation.Xor,
-          3 => DynamicOperation.ShiftLeft, 4 => DynamicOperation.ShiftRight, _ => DynamicOperation.ShiftRightUnsigned
+          0 => DynamicOperation.And,
+          1 => DynamicOperation.Or,
+          2 => DynamicOperation.Xor,
+          3 => DynamicOperation.ShiftLeft,
+          4 => DynamicOperation.ShiftRight,
+          _ => DynamicOperation.ShiftRightUnsigned
         }, a, b),
       IrCall { Function: JsHelpers.Compare, Arguments: [IrConst { Value: >= 0 and <= 3 } code, var a, var b] }
         => new(code.Value switch { 0 => DynamicOperation.Less, 1 => DynamicOperation.LessOrEqual, 2 => DynamicOperation.Greater, _ => DynamicOperation.GreaterOrEqual }, a, b),
