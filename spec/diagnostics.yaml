@@ -927,7 +927,7 @@ codes:
     rule: analysis.facade.budget
     area: optimization
     owner: ANA-FACADE
-    surfaces: "ValueFacts.Diagnostics, once per domain whose provider ran out of its budget; every fact it would have answered is Unknown"
+    surfaces: "ValueFacts.Diagnostics, once per domain whose provider ran out of its budget, and FixedPointScheduler.Diagnostics, once per function and analysis whose sweeps or rounds ran out; every fact it would have answered is Unknown"
   - code: PLY0302
     severity: error
     exit: InternalError
@@ -937,6 +937,24 @@ codes:
     area: optimization
     owner: ANA-FACADE
     surfaces: "the diagnostics of FactChecker.Run when a run of the interpreter observes a value a queried fact excludes, and the FactException of ValueFacts.Decide when two providers decide a comparison differently"
+  - code: PLY0303
+    severity: error
+    exit: InternalError
+    title: analysis dependency cycle
+    message: "analysis '<analysis>' depends on itself through <path>"
+    rule: analysis.manager.cycle
+    area: optimization
+    owner: ANA-MANAGER
+    surfaces: "the FactException of AnalysisManager.Register, ModuleAnalysisManager.Register and the first Get of a key when the declared dependencies of the keys form a cycle, or a computation asks for an analysis still being computed; the path names the analyses, 'A -> B -> A'"
+  - code: PLY0304
+    severity: error
+    exit: InternalError
+    title: stale analysis result
+    message: "stale fact: '<analysis>' result for '<function>' was read after the IR changed without invalidation"
+    rule: analysis.manager.stale
+    area: optimization
+    owner: ANA-MANAGER
+    surfaces: "the FactException of AnalysisManager.Get, ModuleAnalysisManager.Get and a cached fact of AnalysisManager.Facts read after Edit and before Invalidate, when CheckStaleReads is on, as it is by default in a debug build"
   - code: PLY0355
     severity: error
     exit: UnsupportedConstruct
