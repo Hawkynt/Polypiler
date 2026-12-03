@@ -277,6 +277,10 @@ Perl counts no nesting (`@no_nesting_limit`), so its rules enter and leave no le
 (1.16x), the cold run 9.12 to 9.02 billion.
 Forced calls of rules that cannot fail are inlined (`@inline_total`): `Assignment` reads `Ternary`,
 `Range` and `B8` in place, `Unary` reads `Power`, `Postfixed` reads `ChainSeed`: 6.73 billion (1.15x).
+Go (`src/net`, 2.49-2.52 billion) and Python (3.87-3.91 billion) are unchanged by these steps within
+the noise. A precedence-climbing loop generated from a declared operator table would replace the walk
+down Perl's ladder; trying the ladder in place, without its calls, saved 0.1 %, so that is its bound
+and it was not built. This is the floor of #1692, recorded in ADR 1000 decision 5.
 
 **Cold start.** The bench's cold round runs `polypiler-tooling`, an ordinary build, so the JIT compiles
 every parser method it reaches, and a generated parser has three times the code of the hand-written
