@@ -24,7 +24,8 @@ public sealed record LrPacked(int[] ActionBase, int[] ActionCheck, int[] ActionV
 /// Writes the C# half of an LR parser: the tables packed into combs (yacc's row displacement, first fit,
 /// the longest rows first), a constant per terminal, and one method per action with <c>$$</c>, <c>$n</c> and
 /// <c>$name</c> replaced by the value stack, cast to the symbols' <c>%type</c>s. The methods are reached
-/// through a table of delegates, so the generated file has no branch of its own.
+/// through a switch on the action's number, which the JIT compiles to a jump table; a grammar without
+/// actions reduces to <see langword="null"/>.
 /// </summary>
 public static class LrEmitter {
 
@@ -62,8 +63,8 @@ public static class LrEmitter {
       var symbol = nonterminal + automaton.Grammar.TerminalCount;
       var column = new List<(int Key, int Value)>();
       for (var state = 0; state < automaton.StateCount; state++)
-        if (automaton.Gotos[state].TryGetValue(symbol, out var target))
-          column.Add((state, target));
+        if (automaton.Gotos[state].ContainsKey(symbol))
+          column.Add((state, Bypass(automaton, state, symbol)));
 
       // The most frequent target is the default; on a tie the smallest state, so the tables stay stable.
       var frequent = column.GroupBy(entry => entry.Value).OrderByDescending(group => group.Count()).ThenBy(group => group.Key).FirstOrDefault();
@@ -73,6 +74,28 @@ public static class LrEmitter {
 
     var (gotoBase, gotoCheck, gotoValue) = Comb(columns);
     return new(actionBase, actionCheck, actionValue, gotoBase, gotoCheck, gotoValue, defaultGoto, [.. conflictStart], [.. conflictActions]);
+  }
+
+  /// <summary>
+  /// The state a goto leads to once the unit reductions it would make at once are made: where the state
+  /// reached on a nonterminal <c>B</c> is consistent and reduces by <c>A: B</c> without an action, the parser
+  /// would pop that state and go on with <c>A</c> before reading a token, so the goto leads to the state of
+  /// <c>A</c> instead (chain-rule elimination). The value and the location stay those of <c>B</c>, which the
+  /// default action <c>$$ = $1</c> would pass on, and nothing is lexed in between, so the parse is the same with
+  /// one stack push less per unit rule. A GLR grammar keeps every reduction, since its stacks merge on them.
+  /// </summary>
+  private static int Bypass(LrAutomaton automaton, int state, int symbol) {
+    var target = automaton.Gotos[state][symbol];
+    if (automaton.Grammar.Glr)
+      return target;
+
+    while (automaton.DefaultReductions[target] is > 0 and var reduced
+      && automaton.Grammar.Productions[reduced] is { Action: null, Rhs.Count: 1 } unit && unit.Rhs[0].Index == symbol) {
+      symbol = unit.Lhs.Index;
+      target = automaton.Gotos[state][symbol];
+    }
+
+    return target;
   }
 
   private static int Encode(LrAction action) => action.IsShift ? action.Target + 1 : -(action.Target + 1);
@@ -175,19 +198,23 @@ public static class LrEmitter {
     Ints(text, "conflictActions", packed.ConflictActions, last: true);
     text.Append("  );\n\n");
     text.Append("  /// <inheritdoc />\n");
-    text.Append("  protected override object? Reduce(int action, object?[] values, int bottom) => Actions[action](this, values, bottom);\n\n");
-    text.Append(CultureInfo.InvariantCulture, $"  private static readonly Func<{simple}, object?[], int, object?>[] Actions = [\n");
-    foreach (var (production, index) in actions.Select((production, index) => (production, index)))
-      text.Append(CultureInfo.InvariantCulture, $"    static (parser, values, bottom) => parser.Action{index}(values, bottom){(index == actions.Count - 1 ? "" : ",")}\n");
+    if (actions.Count == 0) {
+      text.Append("  protected override object? Reduce(int action, Slot[] stack, int bottom) => null;\n");
+    } else {
+      // The actions are the arms of one switch, a call fewer per reduction than a method each; the last
+      // is the default arm, so the switch has no arm that cannot be reached.
+      text.Append("  protected override object? Reduce(int action, Slot[] stack, int bottom) {\n");
+      text.Append("    switch (action) {\n");
+      foreach (var (production, index) in actions.Select((production, index) => (production, index))) {
+        text.Append(CultureInfo.InvariantCulture, $"      // {production} (line {production.Line})\n");
+        text.Append(index == actions.Count - 1 ? "      default: {\n" : $"      case {index.ToString(CultureInfo.InvariantCulture)}: {{\n");
+        text.Append(CultureInfo.InvariantCulture, $"        {production.Lhs.Type ?? "object"}? yyval = default;\n");
+        text.Append("        {").Append(Translate(production)).Append("}\n");
+        text.Append("        return yyval;\n");
+        text.Append("      }\n");
+      }
 
-    text.Append("  ];\n");
-    foreach (var (production, index) in actions.Select((production, index) => (production, index))) {
-      text.Append('\n');
-      text.Append(CultureInfo.InvariantCulture, $"  // {production} (line {production.Line})\n");
-      text.Append(CultureInfo.InvariantCulture, $"  private object? Action{index}(object?[] values, int bottom) {{\n");
-      text.Append(CultureInfo.InvariantCulture, $"    {production.Lhs.Type ?? "object"}? yyval = default;\n");
-      text.Append("    {").Append(Translate(production)).Append("}\n");
-      text.Append("    return yyval;\n");
+      text.Append("    }\n");
       text.Append("  }\n");
     }
 
@@ -290,7 +317,7 @@ public static class LrEmitter {
       if (sigil == "@")
         return $"this.LocationAt({at})";
 
-      var read = $"values[{at}]";
+      var read = $"stack[{at}].Value";
       return symbol.Type is null ? read : $"(({symbol.Type}){read}!)";
     }
   }

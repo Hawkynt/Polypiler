@@ -89,39 +89,59 @@ public sealed class GoExprTests {
   }
 
   /// <summary>
-  /// The measurement of ADR 1001: each parser on the same corpus, a cold round and warm rounds, the time
-  /// and the bytes allocated per parser written to the test output. Asserts only that the trees agree.
+  /// The measurement of ADR 1001: each parser on the same corpus, a cold round and warm rounds, the wall
+  /// clock, the thread's CPU time and the bytes allocated per parser written to the test output. Set
+  /// <c>POLYPILER_GOEXPR_PARSER</c> to one parser's name (<c>lex</c>, the scanner alone, <c>hand</c>, <c>lr</c>, <c>peg</c>) to measure it
+  /// alone, so its cold round is its own process's first. Asserts only that the trees agree.
   /// </summary>
   [Test]
   [Category("Performance")]
   public void TheParsers_AreMeasured() {
     var text = Corpus(40_000, 1676);
+    var only = Environment.GetEnvironmentVariable("POLYPILER_GOEXPR_PARSER");
     var parsers = new (string Name, Func<string, List<GoExprNode>> Parse)[] {
-      ("hand", GoExprHandParser.Run), ("lr", GoExprLrParser.Run), ("peg", GoExprPegParser.Run)
-    };
+      ("lex", LexOnly), ("hand", GoExprHandParser.Run), ("lr", GoExprLrParser.Run), ("peg", GoExprPegParser.Run)
+    }.Where(parser => string.IsNullOrEmpty(only) || parser.Name == only).ToArray();
     var trees = new HashSet<string>(StringComparer.Ordinal);
-    var times = parsers.ToDictionary(parser => parser.Name, _ => new List<double>());
-    for (var round = 0; round < 12; round++) {
+    var times = parsers.ToDictionary(parser => parser.Name, _ => new List<(double Wall, double Cpu)>());
+    var rounds = int.TryParse(Environment.GetEnvironmentVariable("POLYPILER_GOEXPR_ROUNDS"), out var count) ? count : 12;
+    for (var round = 0; round < rounds; round++) {
       foreach (var (name, parse) in parsers) {
         var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var cpu = ThreadCpu.Milliseconds();
         var clock = Stopwatch.StartNew();
         var result = parse(text);
         clock.Stop();
+        var used = ThreadCpu.Milliseconds() - cpu;
         allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
-        if (round == 0)
+        if (round == 0 && name != "lex")
           trees.Add(Trees(result));
 
-        times[name].Add(clock.Elapsed.TotalMilliseconds);
-        TestContext.Out.WriteLine($"round {round} {name}: {clock.Elapsed.TotalMilliseconds:F1} ms, {allocated / 1048576.0:F1} MiB");
+        times[name].Add((clock.Elapsed.TotalMilliseconds, used));
+        TestContext.Out.WriteLine($"round {round} {name}: {clock.Elapsed.TotalMilliseconds:F1} ms, {used:F0} ms CPU, {allocated / 1048576.0:F1} MiB");
       }
     }
 
     foreach (var (name, list) in times) {
-      var warm = list.Skip(1).Order().ToList();
-      TestContext.Out.WriteLine($"{name}: cold {list[0]:F1} ms, warm min {warm[0]:F1} ms, median {warm[warm.Count / 2]:F1} ms");
+      var warm = list.Skip(1).Select(time => time.Wall).Order().ToList();
+      var warmCpu = list.Skip(1).Select(time => time.Cpu).Order().ToList();
+      // The rounds interleave the parsers, so the ratio of one round's CPU times sees the same load on both.
+      var ratio = times.TryGetValue("hand", out var hand) && name != "hand"
+        ? $", {list.Zip(hand).Skip(1).Select(pair => pair.First.Cpu / pair.Second.Cpu).Order().ElementAt((list.Count - 1) / 2):F2}x hand by the median round"
+        : "";
+      TestContext.Out.WriteLine($"{name}: cold {list[0].Wall:F1} ms ({list[0].Cpu:F0} ms CPU), warm min {warm[0]:F1} ms, median {warm[warm.Count / 2]:F1} ms (CPU min {warmCpu[0]:F0} ms, median {warmCpu[warmCpu.Count / 2]:F0} ms){ratio}");
     }
 
-    Assert.That(trees, Has.Count.EqualTo(1), "the three parsers built different trees");
+    Assert.That(trees, Has.Count.LessThanOrEqualTo(1), "the parsers built different trees");
+  }
+
+  /// <summary>The scanner alone, the floor under every parser of the comparison: the tokens read and dropped.</summary>
+  private static List<GoExprNode> LexOnly(string text) {
+    var tokens = new Go.GoSpikeTokens(new Core.Frontends.Go.Syntax.GoSource(text));
+    while (tokens.Next().Kind != Core.Frontends.Go.Syntax.GoTokenKind.Eof) {
+    }
+
+    return [];
   }
 
 }

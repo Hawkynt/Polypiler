@@ -106,6 +106,27 @@ public sealed class LrParserTests {
     Assert.That(CalcParser.Run(text), Is.EqualTo(new[] { "1" }));
   }
 
+  /// <summary>Boundary: an empty production reduced where the stack is full grows it (31 ifs fill 64 slots before <c>semi</c>).</summary>
+  [TestCase(30)]
+  [TestCase(31)]
+  [TestCase(32)]
+  public void AnEmptyReduction_GrowsTheStack(int depth) {
+    var text = string.Concat(Enumerable.Repeat("if e ", depth)) + "x";
+    Assert.That(ElseParser.Run(text), Is.EqualTo(string.Concat(Enumerable.Repeat("if(", depth)) + "x" + new string(')', depth)));
+  }
+
+  /// <summary>
+  /// Scenario: Shifts (LAC) answers from the top state where it shifts or refuses the terminal, and
+  /// otherwise after the reductions the terminal causes: after <c>1+2*3</c> a <c>;</c> is shifted once
+  /// both operators are reduced, a <c>)</c> never.
+  /// </summary>
+  [Test]
+  public void Shifts_SimulatesTheReductions() {
+    var parser = new CalcParser("1+2*3;") { Probes = [] };
+    parser.ParseAll();
+    Assert.That(parser.Probes, Is.EqualTo(new[] { "False/False", "True/False", "False/False", "True/False", "False/False", "True/False", "False/False" }));
+  }
+
   /// <summary>Scenario: the dangling else belongs to the nearest if.</summary>
   [TestCase("if e x", "if(x)")]
   [TestCase("if e x else x", "if(x,x)")]
@@ -139,11 +160,14 @@ public sealed class LrParserTests {
     Assert.That((parsed, string.Join(",", actions)), Is.EqualTo((result, log)));
   }
 
-  /// <summary>Error path: where every stack dies, the error is the token's.</summary>
+  /// <summary>
+  /// Error path: where every stack dies, the error is the token's, worded for the first stack of the
+  /// round: q's, since p's has the chain rule <c>pp: p</c> still to reduce.
+  /// </summary>
   [Test]
   public void Glr_WhereEveryStackDies_IsASyntaxError() {
     var error = Assert.Throws<SyntaxErrorException>(() => GlrParser.Run(GlrParser.Terminals.LOOK, "a x x"))!.Error;
-    Assert.That((error.Message, error.Position.Offset), Is.EqualTo(("syntax error, unexpected X, expecting C", 4)));
+    Assert.That((error.Message, error.Position.Offset), Is.EqualTo(("syntax error, unexpected X, expecting D", 4)));
   }
 
   /// <summary>Scenario: %dprec keeps the declaration of <c>T (x);</c>; an expression that is no declaration stays one.</summary>

@@ -1339,10 +1339,15 @@ internal sealed partial class PerlLrParser {
       return list;
     }
 
+    /// <summary>
+    /// The items of a list operator's operand. A comma list is handed over, not copied: every one without
+    /// parentheses that is an operand's value was built by <see cref="Open"/> around a list of its own,
+    /// and its node is that value alone, which no other reduction sees.
+    /// </summary>
     private static List<PerlExpr> Items(PerlExpr? expression)
       => expression switch {
         null => [],
-        PerlList { Parenthesized: false } list => [.. list.Items],
+        PerlList { Parenthesized: false } list => (List<PerlExpr>)list.Items,
         _ => [expression]
       };
 
