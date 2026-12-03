@@ -120,11 +120,13 @@ public sealed class LoweringBranchTests {
   public void Comparisons_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 
-  /// <summary>An or and a conditional expression of an int and a str are refused. Each is refused with exactly these diagnostics.</summary>
-  [TestCase("def f(n: int) -> int:\n    return n or \"a\"\n", "snippet.py(2,12): error PLY1803: 'n or \"a\"' gives values of types no type of the import holds both of")]
-  [TestCase("def f(n: int) -> int:\n    return n if n else \"a\"\n", "snippet.py(2,24): error PLY1803: '\"a\"' gives a value of the type str where one of the type int is held")]
-  public void Mixed_AreRefused(string source, string expected)
-    => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
+  /// <summary>An or and a conditional expression of an int and a str give a variant (#1594): the operand CPython gives.</summary>
+  [TestCase("def f(n: int) -> int:\n    return n or \"a\"\n", 0L, "String a")]
+  [TestCase("def f(n: int) -> int:\n    return n or \"a\"\n", 2L, "int 2")]
+  [TestCase("def f(n: int) -> int:\n    return n if n else \"a\"\n", 0L, "String a")]
+  [TestCase("def f(n: int) -> int:\n    return n if n else \"a\"\n", -1L, "int -1")]
+  public void Mixed_AreVariants(string source, long argument, string expected)
+    => Assert.That(PythonSnippet.Run(source, "f", argument), Is.EqualTo(expected));
 
   /// <summary>A function that returns the None of a call returns None, also where its result is optional. Every value is the one CPython 3.14 gives.</summary>
   [TestCase("def g(n: int) -> None:\n    pass\n\ndef h(n: int) -> int | None:\n    if n > 1:\n        return g(n)\n    if n > 0:\n        return None\n    return n\n\ndef f(n: int) -> int:\n    r = h(n)\n    return -1 if r is None else r\n", "f", "int -1", 2L)]

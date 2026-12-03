@@ -91,6 +91,7 @@ internal static class ExpressionTypes {
         var operand = Value(Inner("operand"));
         return expression.Operator() == "Not" ? PyType.Bool
           : operand.Kind == PyKind.Unknown ? PyType.Unknown
+          : operand.Kind == PyKind.Variant ? PyType.Variant
           : operand.Kind == PyKind.Float && expression.Operator() != "Invert" ? PyType.Float
           : operand.IsNumber ? PyType.Int : PyType.Unknown;
       case "Compare":
@@ -98,9 +99,9 @@ internal static class ExpressionTypes {
       case "BoolOp":
         var values = expression.Nodes("values");
         // Of `or`, an operand before the last is the value only where it is true, so not None.
-        return Joined(values.Select((value, index) => index < values.Count - 1 && expression.Operator() == "Or" ? Truthy(Of(value, scope)) : Of(value, scope)));
+        return Joined(values.Select((value, index) => index < values.Count - 1 && expression.Operator() == "Or" ? Truthy(Of(value, scope)) : Of(value, scope)), united: true);
       case "IfExp":
-        return Joined([Inner("body"), Inner("orelse")]);
+        return Joined([Inner("body"), Inner("orelse")], united: true);
       case "NamedExpr":
         return Inner("value");
       case "List":
@@ -356,6 +357,10 @@ internal static class ExpressionTypes {
     if (left.Kind == PyKind.Unknown || right.Kind == PyKind.Unknown)
       return PyType.Unknown;
 
+    // An operand of several types: what the operator gives is the semantics table's to know (#1594).
+    if ((left.Kind == PyKind.Variant || right.Kind == PyKind.Variant) && PyTypes.Dynamic(left) && PyTypes.Dynamic(right) && op is not ("LShift" or "RShift" or "MatMult"))
+      return PyType.Variant;
+
     if (!left.IsNumber || !right.IsNumber)
       return Sequence(op, left, right);
 
@@ -388,13 +393,14 @@ internal static class ExpressionTypes {
   /// <summary>The join of the types of alternative values, unknown where one is unknown or where no type holds them all.</summary>
   /// <param name="types">The types.</param>
   /// <param name="partial">Whether an unknown type is left out instead, as the elements of a list display whose other elements tell.</param>
-  public static PyType Joined(IEnumerable<PyType> types, bool partial = false) {
+  /// <param name="united">Whether values of several scalar types are a variant (<see cref="PyTypes.Unite"/>), as the result of a conditional expression is.</param>
+  public static PyType Joined(IEnumerable<PyType> types, bool partial = false, bool united = false) {
     PyType? result = PyType.Unknown;
     foreach (var type in types) {
       if (type.Kind == PyKind.Unknown && !partial)
         return PyType.Unknown;
 
-      result = PyTypes.Join(result!, type);
+      result = united ? PyTypes.Unite(result!, type) : PyTypes.Join(result!, type);
       if (result is null)
         return PyType.Unknown;
     }

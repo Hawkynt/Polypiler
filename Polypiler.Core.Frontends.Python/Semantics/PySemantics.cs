@@ -98,7 +98,8 @@ public sealed class PySemantics : IDynamicSemantics {
     DynamicNothing => PyKinds.None,
     DynamicExact exact => (exact.Tag ?? IrVariants.TagOf(exact.Type)) switch {
       IrVariantTag.Sequence => PyKinds.List,
-      IrVariantTag.Map or IrVariantTag.Function => PyKinds.Other,
+      // A 64-bit tag is no Python value: the helpers read it as another type, so JavaScript needs no form of it.
+      IrVariantTag.Map or IrVariantTag.Function or IrVariantTag.I64 => PyKinds.Other,
       IrVariantTag.Object => exact.Type == PyHelpers.TupleType ? PyKinds.Tuple : exact.Type == IrVariants.RootObjectType ? PyKinds.Tuple | PyKinds.Other : PyKinds.Other,
       _ => exact.Type switch {
         { Kind: IrTypeKind.Bool } => PyKinds.Bool,
@@ -255,7 +256,7 @@ public sealed class PySemantics : IDynamicSemantics {
 
     var a = leftType as DynamicExact;
     var b = rightType as DynamicExact;
-    bool Integer(DynamicExact? element) => element is { Tag: null or IrVariantTag.BigInt or IrVariantTag.I32 or IrVariantTag.I64 or IrVariantTag.I16 or IrVariantTag.U8 } && IsInteger(element.Type);
+    bool Integer(DynamicExact? element) => element is { Tag: null or IrVariantTag.BigInt or IrVariantTag.I32 or IrVariantTag.I16 or IrVariantTag.U8 } && IsInteger(element.Type);
     bool Real(DynamicExact? element) => element is { Type.Kind: IrTypeKind.F64, Tag: null or IrVariantTag.F64 };
     bool Text(DynamicExact? element) => element is { Type.IsString: true };
     switch (operation) {
