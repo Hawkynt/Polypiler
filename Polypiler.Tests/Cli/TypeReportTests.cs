@@ -130,6 +130,24 @@ public sealed class TypeReportTests {
   }
 
   [Test]
+  public void Translate_OfVBScript_CountsItsOwnPlacesWithTheirReasons() {
+    var source = Path.Combine(this._directory, "m.vbs");
+    File.WriteAllText(source, "Function F(v)\nDim a, b\na = 1.5\nb = a * v\nF = b & \"\"\nEnd Function\n");
+    var path = Path.Combine(this._directory, "r.json");
+    using var output = new StringWriter();
+    using var error = new StringWriter();
+    var exitCode = Program.Run(["translate", source, "--from", "vbscript", "--to", "csharp", "--output", Path.Combine(this._directory, "out"), "--type-report", path], output, error);
+    Assert.That(exitCode, Is.EqualTo((int)ExitCode.Success), error.ToString());
+    var report = JsonDocument.Parse(File.ReadAllText(path)).RootElement;
+    Assert.That(_schema.Evaluate(report).IsValid, Is.True);
+    var functions = report.GetProperty("functions").EnumerateArray().ToList();
+    Assert.That(functions.Select(function => function.GetProperty("name").GetString()), Is.EqualTo(new[] { "F" }), "the helpers of the classic lowering are not counted");
+    var reasons = functions[0].GetProperty("variants").EnumerateArray().Select(variant => variant.GetProperty("reason").GetString()).ToList();
+    Assert.That(reasons, Is.Not.Empty);
+    Assert.That(reasons, Has.None.EqualTo("the source language has no semantics table to type it"));
+  }
+
+  [Test]
   public void Translate_ToAPathItCannotWrite_FailsWithoutOutput() {
     var path = Path.Combine(this._directory, "missing", "r.json");
     var (exitCode, _, error) = this.Translate("--type-report", path);
