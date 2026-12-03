@@ -172,6 +172,13 @@ memoizes or recurses on the left is refused the meta, as its rules record the st
 Counting only the rules on a cycle would be cheaper in general, but it moves the depth at which a
 grammar with a limit refuses its input, so it is not done.
 
+Under `@inline_total` a forced call `x=&&(r)` of a rule whose one alternative cannot fail (forced,
+optional and none-or-more items only) is that alternative in place: its items as statements, one
+level deeper as the call entered, its names given a suffix outside string and character literals, and
+its value the forced result, so a null value raises what the call raised. Inlining reaches through
+at most eight such rules; a rule of several alternatives, one that throws, is memoized, recurses on
+the left or turns the second pass off stays a call.
+
 ## LR grammars (`.y`)
 
 A grammar may instead be an LR grammar in a subset of Bison's format ([ADR 1001](../adr/1001-lr-engine.md)):

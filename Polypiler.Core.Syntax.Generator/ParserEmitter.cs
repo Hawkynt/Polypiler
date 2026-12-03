@@ -58,6 +58,9 @@ public sealed class ParserEmitter {
   private readonly bool _literalsByText;
   private readonly string? _startChar;
 
+  /// <summary>Whether a forced call of a rule whose one alternative cannot fail is inlined (<c>@inline_total</c>).</summary>
+  private readonly bool _inlineTotal;
+
   /// <summary>Whether the parser counts no nesting (<c>@no_nesting_limit</c>): its rules enter and leave no level.</summary>
   private readonly bool _unnested;
 
@@ -88,6 +91,7 @@ public sealed class ParserEmitter {
     this._startChar = grammar.Meta("start_char");
     this._missedLiteral = grammar.Meta("missed_literal");
     this._unnested = grammar.HasMeta("no_nesting_limit");
+    this._inlineTotal = grammar.HasMeta("inline_total");
     if (this._unnested && grammar.Rules.Any(rule => rule.Memo || rule.LeftRecursive))
       throw new GrammarException("@no_nesting_limit: a grammar that memoizes a rule or has left recursion enters its rules with the state it records");
     foreach (var line in (grammar.Meta("literals") ?? "").Split('\n')) {
@@ -800,13 +804,8 @@ public sealed class ParserEmitter {
       return null;
 
     text.Append(CultureInfo.InvariantCulture, $"    {{ // {alt.ToString().Replace('\n', ' ')}\n");
-    foreach (var match in matches) {
-      var (name, call) = (match.Groups["name"].Value, match.Groups["call"].Value);
-      if (name == "_")
-        text.Append(CultureInfo.InvariantCulture, $"      _ = {call};\n");
-      else
-        text.Append(CultureInfo.InvariantCulture, $"      var {name} = {call};\n");
-    }
+    foreach (var match in matches)
+      this.EmitTotalItem(text, "      ", match.Groups["name"].Value, match.Groups["call"].Value, 0);
 
     var throws = value.StartsWith("throw ", StringComparison.Ordinal);
     if (throws)
@@ -815,6 +814,83 @@ public sealed class ParserEmitter {
       text.Append(CultureInfo.InvariantCulture, $"      _res = {value};\n    }}\n\n");
 
     return throws;
+  }
+
+  private static readonly Regex _forcedRule = new(@"^this\.ForcedResult\(this\.(?<rule>\w+)_rule\(\), ""(?<expected>[^""]*)""\)$", RegexOptions.CultureInvariant);
+  private static readonly Regex _stringLiteral = new(@"@?""(?:\\.|[^""\\])*""|'(?:\\.|[^'\\])*'", RegexOptions.CultureInvariant);
+
+  /// <summary>The most rules a forced call of a total rule is inlined through.</summary>
+  private const int MaxInlined = 8;
+
+  /// <summary>
+  /// Emits one item of an alternative that cannot fail, as a statement. A forced call of a rule whose
+  /// one alternative cannot fail either is that alternative's statements in place, one level deeper as
+  /// the call entered, its names given a suffix of their own: the rule's value is then the forced result.
+  /// </summary>
+  private void EmitTotalItem(StringBuilder text, string pad, string name, string call, int depth) {
+    if (depth < MaxInlined && _forcedRule.Match(call) is { Success: true } forced && this.Inlinable(forced.Groups["rule"].Value) is { } inner) {
+      var alt = inner.Rhs.Alts[0];
+      var (condition, value, _) = this.Alternative(alt, inner);
+      var suffix = $"_{++this._variables}";
+      var names = new List<string>();
+      var parts = condition.Split(ConditionSeparator).Select(part => _total.Match(part)).ToList();
+      foreach (var part in parts)
+        if (part.Groups["name"].Value != "_")
+          names.Add(part.Groups["name"].Value);
+
+      text.Append(CultureInfo.InvariantCulture, $"{pad}// {inner.Rule!.Name} in place\n");
+      text.Append(CultureInfo.InvariantCulture, $"{pad}{this._enter}\n");
+      foreach (var part in parts) {
+        var partName = part.Groups["name"].Value;
+        this.EmitTotalItem(text, pad, partName == "_" ? "_" : partName + suffix, Renamed(part.Groups["call"].Value, names, suffix), depth + 1);
+      }
+
+      text.Append(CultureInfo.InvariantCulture, $"{pad}this.LeaveRule();\n");
+      var result = $"this.ForcedResult(({inner.Type}?)({Renamed(value, names, suffix)}), \"{forced.Groups["expected"].Value}\")";
+      text.Append(name == "_" ? $"{pad}_ = {result};\n" : $"{pad}var {name} = {result};\n");
+      return;
+    }
+
+    text.Append(name == "_" ? $"{pad}_ = {call};\n" : $"{pad}var {name} = {call};\n");
+  }
+
+  /// <summary>
+  /// The rule a forced call may be inlined of: one of the first pass, neither memoized nor
+  /// left-recursive, whose one alternative cannot fail and does not throw. <see langword="null"/> otherwise.
+  /// </summary>
+  private Method? Inlinable(string name) {
+    if (!this._inlineTotal || !this._grammar.Rules.TryGet(name, out var rule) || rule.Memo || rule.LeftRecursive
+        || rule.Name.EndsWith("without_invalid", StringComparison.Ordinal))
+      return null;
+
+    var inner = new Method(RuleMethod(rule.Name), RuleType(rule), this.Guarded(rule.Rhs), null, rule);
+    if (inner.Rhs.Alts.Count != 1 || !this.IsTotal(inner.Rhs.Alts[0], inner))
+      return null;
+
+    return this.Alternative(inner.Rhs.Alts[0], inner).Value.StartsWith("throw ", StringComparison.Ordinal) ? null : inner;
+  }
+
+  /// <summary>Whether an alternative cannot fail, as <see cref="EmitTotalAlt"/> emits it.</summary>
+  private bool IsTotal(Alt alt, Method method)
+    => !alt.IsInvalid && alt.Guards.Count == 0 && alt.Items.Count > 0 && alt.Items.All(item => item.Item is not Cut)
+      && this.Alternative(alt, method).Condition.Split(ConditionSeparator).All(part => _total.IsMatch(part));
+
+  /// <summary>Code with the names given a suffix where they stand as identifiers outside string and character literals.</summary>
+  private static string Renamed(string code, List<string> names, string suffix) {
+    if (names.Count == 0)
+      return code;
+
+    var identifier = new Regex($@"(?<![\w.@$])({string.Join("|", names.Select(Regex.Escape))})(?!\w)", RegexOptions.CultureInvariant);
+    var result = new StringBuilder();
+    var at = 0;
+    foreach (Match literal in _stringLiteral.Matches(code)) {
+      result.Append(identifier.Replace(code.Substring(at, literal.Index - at), "$1" + suffix));
+      result.Append(literal.Value);
+      at = literal.Index + literal.Length;
+    }
+
+    result.Append(identifier.Replace(code.Substring(at), "$1" + suffix));
+    return result.ToString();
   }
 
   private static string Indent(string lines, int spaces) => lines.Length == 0 ? "" : string.Concat(lines.Split('\n').Where(line => line.Length > 0).Select(line => new string(' ', spaces) + line + "\n"));
