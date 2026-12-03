@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.ExceptionServices;
+using System.Threading;
 using Polypiler.Core.Frontends.Go.Ast;
 using Polypiler.Core.Syntax;
 
@@ -218,6 +220,30 @@ internal sealed partial class GoParser {
   /// <exception cref="GoSyntaxException">The source is no Go file.</exception>
   /// <exception cref="GoNestingException">The source nests deeper than <see cref="MaxNesting"/>.</exception>
   public static GoNode ParseFile(GoSource source) => new GoParser(source, new GoTokenSource(source)).ParseFile();
+
+  /// <summary>The stack of the thread <see cref="ParseFileOnItsOwnStack"/> parses on: the parser passes several rules for each of the <see cref="MaxNesting"/> levels it follows, more than the megabyte a Windows thread has by default.</summary>
+  public const int ParseStackSize = 64 * 1024 * 1024;
+
+  /// <summary>Parses a source file into its <c>File</c> node on a thread of its own with a stack of <see cref="ParseStackSize"/>, so that a source nested up to the limit is refused rather than overflowing the caller's stack.</summary>
+  /// <param name="source">The source.</param>
+  /// <returns>The tree.</returns>
+  /// <exception cref="GoSyntaxException">The source is no Go file.</exception>
+  /// <exception cref="GoNestingException">The source nests deeper than <see cref="MaxNesting"/>.</exception>
+  public static GoNode ParseFileOnItsOwnStack(GoSource source) {
+    GoNode? file = null;
+    ExceptionDispatchInfo? failure = null;
+    var thread = new Thread(() => {
+      try {
+        file = ParseFile(source);
+      } catch (Exception exception) {
+        failure = ExceptionDispatchInfo.Capture(exception);
+      }
+    }, ParseStackSize);
+    thread.Start();
+    thread.Join();
+    failure?.Throw();
+    return file!;
+  }
 
   // ---------------------------------------------------------------------------------------------
   // Tokens
