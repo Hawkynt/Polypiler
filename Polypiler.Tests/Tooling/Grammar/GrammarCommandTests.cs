@@ -141,6 +141,9 @@ public sealed class GrammarCommandTests {
   /// loop whose every way starts with a named kind is tested first, with the levels its attempt nests;
   /// one whose start is a token, may be empty, is a lookahead, memoized or left-recursive is not; texts
   /// count only under <c>@literals_by_text</c>, and at most 32 kinds and texts (the boundary) are tested.
+  /// Under <c>@start_char</c>, a token method that declares its characters starts with them, through a
+  /// hook too, alone or beside kinds, quoted where C# needs it, at most 64 (the boundary), and its reads
+  /// are checked; a kind behind a hook, a method that declares none, or no <c>@start_char</c> gives none.
   /// </summary>
   [TestCase("start: a $\na: NAME\n", "(this.ReadAt(_mark).Kind is Kind.Name || this.Unexpected(_mark, 1))")]
   [TestCase("start: (NAME NAME) $\n", "(this.ReadAt(_mark).Kind is Kind.Name || this.Unexpected(_mark, 1))")]
@@ -159,6 +162,17 @@ public sealed class GrammarCommandTests {
   [TestCase("start: a $\na (memo): NAME\n", null)]
   [TestCase("start: a $\na: a NAME | NAME\n", null)]
   [TestCase("start: a $\na: NAME | ?loud NAME\n", null)]
+  [TestCase("@start_char Next\n@hooks \"term\"\n@tokens \"\"\"\nNAME Name\nENDMARKER End\nOP - ReadOp Tok +-\nODD - ReadOdd Tok '\\\\\nPLAIN - ReadPlain Tok\n\"\"\"\nstart: a $\na: OP\n", "(this.Next() is '+' or '-' || this.Unexpected(_mark, 1))")]
+  [TestCase("@start_char Next\n@hooks \"term\"\n@tokens \"\"\"\nNAME Name\nENDMARKER End\nOP - ReadOp Tok +-\nODD - ReadOdd Tok '\\\\\nPLAIN - ReadPlain Tok\n\"\"\"\nstart: a $\na: term(OP)\n", "(this.Next() is '+' or '-' || this.Unexpected(_mark, 1))")]
+  [TestCase("@start_char Next\n@hooks \"term\"\n@tokens \"\"\"\nNAME Name\nENDMARKER End\nOP - ReadOp Tok +-\nODD - ReadOdd Tok '\\\\\nPLAIN - ReadPlain Tok\n\"\"\"\nstart: a $\na: OP | NAME\n", "(this.ReadAt(_mark).Kind is Kind.Name || this.Next() is '+' or '-' || this.Unexpected(_mark, 1))")]
+  [TestCase("@start_char Next\n@hooks \"term\"\n@tokens \"\"\"\nNAME Name\nENDMARKER End\nOP - ReadOp Tok +-\nODD - ReadOdd Tok '\\\\\nPLAIN - ReadPlain Tok\n\"\"\"\nstart: a $\na: ODD\n", "(this.Next() is '\\'' or '\\\\' || this.Unexpected(_mark, 1))")]
+  [TestCase("@start_char Next\n@hooks \"term\"\n@tokens \"\"\"\nNAME Name\nENDMARKER End\nOP - ReadOp Tok +-\nODD - ReadOdd Tok '\\\\\nPLAIN - ReadPlain Tok\n\"\"\"\nstart: a $\na: OP\n", "this.StartedAt(this.Mark, \"+-\", \"OP\", this.ReadOp())")]
+  [TestCase("@start_char Next\n@hooks \"term\"\n@tokens \"\"\"\nNAME Name\nENDMARKER End\nOP - ReadOp Tok abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+-\nODD - ReadOdd Tok '\\\\\nPLAIN - ReadPlain Tok\n\"\"\"\nstart: a $\na: OP\n", "|| this.Unexpected(_mark, 1))")]
+  [TestCase("@start_char Next\n@hooks \"term\"\n@tokens \"\"\"\nNAME Name\nENDMARKER End\nOP - ReadOp Tok abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+-*\nODD - ReadOdd Tok '\\\\\nPLAIN - ReadPlain Tok\n\"\"\"\nstart: a $\na: OP\n", null)]
+  [TestCase("@start_char Next\n@hooks \"term\"\n@tokens \"\"\"\nNAME Name\nENDMARKER End\nOP - ReadOp Tok +-\nODD - ReadOdd Tok '\\\\\nPLAIN - ReadPlain Tok\n\"\"\"\nstart: a $\na: term(NAME)\n", null)]
+  [TestCase("@start_char Next\n@hooks \"term\"\n@tokens \"\"\"\nNAME Name\nENDMARKER End\nOP - ReadOp Tok +-\nODD - ReadOdd Tok '\\\\\nPLAIN - ReadPlain Tok\n\"\"\"\nstart: a $\na: PLAIN\n", null)]
+  [TestCase("@start_char Next\n@hooks \"term\"\n@tokens \"\"\"\nNAME Name\nENDMARKER End\nOP - ReadOp Tok +-\nODD - ReadOdd Tok '\\\\\nPLAIN - ReadPlain Tok\n\"\"\"\nstart: a $\na: OP | PLAIN\n", null)]
+  [TestCase("@hooks \"term\"\n@tokens \"\"\"\nNAME Name\nENDMARKER End\nOP - ReadOp Tok +-\nODD - ReadOdd Tok '\\\\\nPLAIN - ReadPlain Tok\n\"\"\"\nstart: a $\na: OP\n", null)]
   public void Alternatives_AreDispatchedOnTheirFirstToken(string rules, string? dispatch) {
     this.Write("a.pgram", Header + rules);
     var (exit, _, error) = this.Run("generate", "a.pgram");
@@ -263,7 +277,9 @@ public sealed class GrammarCommandTests {
   [TestCase("@class C\n@token_type T\n@token_kind K\n@axis version\n@guards generate\nstart: 'a'\n", "the grammar's guards are evaluated at generation (@guards generate): give a profile")]
   [TestCase("@token_type T\n@token_kind K\nstart: 'a'\n", "the grammar names no class: @class or --class")]
   [TestCase("@token_type T\n@token_kind K\n@class C\nstart: 'a'\n", "the grammar names no namespace: @namespace or --namespace")]
-  [TestCase("@tokens 'A'\nstart: 'a'\n", "@tokens: 'A' is not 'NAME Kind', 'NAME - Method Type', 'NAME ~ Method Type' or 'NAME Kind Method Type'")]
+  [TestCase("@tokens 'A'\nstart: 'a'\n", "@tokens: 'A' is not 'NAME Kind', 'NAME - Method Type', 'NAME - Method Type Starts', 'NAME ~ Method Type' or 'NAME Kind Method Type'")]
+  [TestCase("@tokens 'A K M T +'\nstart: 'a'\n", "@tokens: 'A K M T +' is not 'NAME Kind', 'NAME - Method Type', 'NAME - Method Type Starts', 'NAME ~ Method Type' or 'NAME Kind Method Type'")]
+  [TestCase("@tokens 'A - M T + x'\nstart: 'a'\n", "@tokens: 'A - M T + x' is not 'NAME Kind', 'NAME - Method Type', 'NAME - Method Type Starts', 'NAME ~ Method Type' or 'NAME Kind Method Type'")]
   [TestCase("@token_type T\n@token_kind K\n@class C\n@namespace N\n@profile_output 'C version'\nstart: 'a'\n", "a.pgram: @profile_output 'C version': 'version' is not axis=value")]
   [TestCase("@class C\n@namespace N\n@token_type T\n@token_kind K\nstart: NAME\n", "token 'NAME' at line 5 is not in the @tokens table")]
   [TestCase("@class C\n@namespace N\n@token_type T\n@token_kind K\nstart: (&'a') 'a'\n", "'&'a'' has no value")]

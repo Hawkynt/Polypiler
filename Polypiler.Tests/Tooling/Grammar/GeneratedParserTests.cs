@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using GrammarProfile = Polypiler.Core.Syntax.Generator.GrammarProfile;
@@ -117,6 +118,13 @@ public sealed class GeneratedParserTests {
       mix[string]: n=NUMBER { n.Text } | 'go' { "go" }
 
       """,
+    ["Starts"] = """
+      @start_char Next
+      start: x=stmt $ { x }
+      stmt[string]: s=sum { "sum:" + s } | n=NAME { "name:" + n.Text } | b=BAD n=NUMBER { "bad:" + n.Text } | &NUMBER n=NUMBER { "number:" + n.Text }
+      sum[string]: PLUS n=NUMBER { n.Text }
+
+      """,
     ["Runtime"] = """
       @axis version
       start: m=match_stmt $ { m } | @version < 3.9 'old' $ { "old" } | n=NUMBER $ { n.Text }
@@ -173,6 +181,24 @@ public sealed class GeneratedParserTests {
   [TestCase("let 5", "error: invalid syntax @4")]
   [TestCase("go", "error: invalid syntax @2")]
   public void Dispatch_KeepsOrderedChoice(string text, string expected) => Assert.That(Run("Dispatch", text), Is.EqualTo(expected));
+
+  /// <summary>
+  /// First-character dispatch keeps ordered choice: an alternative behind a token method that declares
+  /// its first characters is skipped at another character and taken at its own; a method that reads a
+  /// token at a character it does not declare is caught by the check the tests run with (the lookahead
+  /// leaves the rule's start unknown, so the rule is always tried and the method reached).
+  /// </summary>
+  [TestCase("+ 1", "sum:1")]
+  [TestCase("x", "name:x")]
+  [TestCase("1", "number:1")]
+  [TestCase("", "error: invalid syntax @0")]
+  [TestCase("- 1", "BAD read a token at '-', which is not among the characters it declares: '+'")]
+  public void StartCharacters_KeepOrderedChoice(string text, string expected) {
+    if (expected.StartsWith("BAD", StringComparison.Ordinal))
+      Assert.That(Assert.Throws<InvalidOperationException>(() => Run("Starts", text))!.Message, Is.EqualTo(expected));
+    else
+      Assert.That(Run("Starts", text), Is.EqualTo(expected));
+  }
 
   /// <summary>Test design 5: left recursion grows a left-associative tree; a memoized left-recursive rule still grows.</summary>
   [TestCase("1 - 2 - 3", "((1-2)-3)")]

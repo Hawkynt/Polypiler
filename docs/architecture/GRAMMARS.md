@@ -95,7 +95,9 @@ which the buffer keeps in its arrays without an object per token, and the parser
 `ValueParserBase` instead of `ParserBase`; `@start "a b"` names the start rules, each
 generated as a public `ParseA()` (default: the rule `start`). `@tokens` lists the token names, one
 per line, as `NAME Kind`, or `NAME - Method Type` where a method of the hand-written half reads the
-token, or `NAME ~ Method Type` where the method reads one without consuming it (the token at the
+token (`NAME - Method Type Starts` where its tokens start with one of the characters of `Starts`, at
+the next character `@start_char Method` gives: first-character dispatch, below), or
+`NAME ~ Method Type` where the method reads one without consuming it (the token at the
 position, which an action takes a line or an error's place from). `@literals` maps a literal's spelling to a kind (Go),
 `@literals_by_text` says that the hand-written half matches a keyword or an operator by its text alone,
 ordinally, and records a miss as the runtime's `Fail` does (Python, Kotlin, Rust, C++: not Batch and
@@ -134,6 +136,19 @@ for left-recursive and memoized rules (an entry may stand for a token another mo
 source read). An alternative whose first item is itself a token is not tested: the expectation reads
 it at once. The test counts the levels of nesting the attempt would enter, and where they would pass
 `MaxNesting` the alternative is tried all the same, so that it raises the error it always raised.
+
+A grammar whose tokens a method reads in a mode - Perl's lexer reads `/` as a division or a pattern by
+what the parser expects - can still dispatch on the next character, which does not depend on the mode.
+`@start_char RawNext` names the method of the hand-written half that gives the next character a token
+would start at (Perl's: the first one that is no whitespace, comment or POD), and a token method
+declares the characters its tokens may start with: `OP17 - ReadOp17 PerlToken +-.`. Such a token is a
+start like a kind, also through a hook (`term(VAR_SCALAR)`), and an alternative is tested on
+`this.RawNext() is '+' or '-' or '.'`, beside the kinds and texts where it has both. A literal is not a
+start by its first character: Perl's messages name the last literal it missed, which a skipped attempt
+would no longer record. A method must read no token at another character and must fail without effect
+there. The tests check it: with the switch `Polypiler.Core.Syntax.CheckStarts` on (the test project sets
+it), a read at a character the token does not declare throws, so every Perl test and fixture checks the
+declarations; off, the check is one test of a field per read.
 
 ## LR grammars (`.y`)
 
