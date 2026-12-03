@@ -238,6 +238,32 @@ public abstract class ParserCore<TToken, TKind> where TToken : IToken<TKind> whe
     return value;
   }
 
+  /// <summary>
+  /// Whether the parse checks the characters its token methods declare they start with
+  /// (<see cref="Started"/>): as the switch <c>Polypiler.Core.Syntax.CheckStarts</c> of the process
+  /// says (<see cref="StartChecks"/>), off unless it is set.
+  /// </summary>
+  protected bool StartsChecked { get; set; } = StartChecks.Enabled;
+
+  /// <summary>Whether what a token method that declares its first characters read is to be checked: where <see cref="StartsChecked"/>, and it read a token.</summary>
+  /// <typeparam name="T">The method's result type.</typeparam>
+  /// <param name="value">What the method read, <see langword="null"/> for nothing.</param>
+  protected bool ChecksStart<T>(T value) => this.StartsChecked && value is not null;
+
+  /// <summary>
+  /// The check of a token a method that declares the characters its tokens start with read: one read at
+  /// another character means the declaration misses it, and so first-character dispatch would have
+  /// skipped an alternative that matches.
+  /// </summary>
+  /// <param name="first">The next character at the mark the method read from.</param>
+  /// <param name="starts">The characters the grammar declares.</param>
+  /// <param name="name">The token's name.</param>
+  /// <exception cref="InvalidOperationException">The character is not among those declared.</exception>
+  protected static void Started(char first, string starts, string name) {
+    if (starts.IndexOf(first) < 0)
+      throw new InvalidOperationException($"{name} read a token at '{first}', which is not among the characters it declares: '{starts}'");
+  }
+
   /// <summary>Leaves a rule.</summary>
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   protected void LeaveRule() => this._level--;
@@ -451,5 +477,22 @@ public abstract class ParserCore<TToken, TKind> where TToken : IToken<TKind> whe
 
   /// <summary>A memoized result: where the rule ended plus one (0 for no entry), and the result.</summary>
   private readonly record struct Entry(int End, object? Result);
+
+}
+
+/// <summary>The switch that has a parse check the characters its token methods declare they start with (<c>Polypiler.Core.Syntax.CheckStarts</c>).</summary>
+public static class StartChecks {
+
+  /// <summary>The name of the switch.</summary>
+  public const string Switch = "Polypiler.Core.Syntax.CheckStarts";
+
+  /// <summary>Whether the switch is on, read once per process.</summary>
+  public static readonly bool Enabled = IsOn();
+
+  private static bool IsOn() {
+    // A switch that is not set leaves the value false.
+    AppContext.TryGetSwitch(Switch, out var enabled);
+    return enabled;
+  }
 
 }

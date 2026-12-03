@@ -56,6 +56,7 @@ public sealed class ParserEmitter {
   private readonly string _kindType;
   private readonly string _base;
   private readonly bool _literalsByText;
+  private readonly string? _startChar;
   private readonly (string Method, string Type)? _softKeyword;
   private readonly bool _generateGuards;
   private readonly string _enter;
@@ -74,6 +75,7 @@ public sealed class ParserEmitter {
     this._kindType = grammar.Meta("token_kind") ?? throw new GrammarException("the grammar names no token kind: @token_kind");
     this._base = grammar.HasMeta("token_struct") ? "ValueParserBase" : "ParserBase";
     this._literalsByText = grammar.HasMeta("literals_by_text");
+    this._startChar = grammar.Meta("start_char");
     foreach (var line in (grammar.Meta("literals") ?? "").Split('\n')) {
       var words = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
       if (words.Length == 0)
@@ -205,23 +207,34 @@ public sealed class ParserEmitter {
 
   /// <summary>
   /// The kinds and the texts a match of an item must start with - its first token is of one of the
-  /// kinds or spelled as one of the texts - and the levels of nesting an attempt that fails at its
-  /// first token enters: a rule call is one, and the attempt tries every alternative of each rule it
-  /// calls.
+  /// kinds or spelled as one of the texts - or the characters, where a method reads its first token
+  /// and declares them, and the levels of nesting an attempt that fails at its first token enters: a
+  /// rule call is one, and the attempt tries every alternative of each rule it calls.
   /// </summary>
-  private sealed record Start(SortedSet<string> Kinds, SortedSet<string> Texts, int Depth) {
+  private sealed record Start(SortedSet<string> Kinds, SortedSet<string> Texts, SortedSet<char> Chars, int Depth) {
 
-    public Start(string? kind, string? text) : this(new(StringComparer.Ordinal), new(StringComparer.Ordinal), 0) {
+    public Start(string? kind, string? text) : this(new(StringComparer.Ordinal), new(StringComparer.Ordinal), [], 0) {
       if (kind is not null)
         this.Kinds.Add(kind);
       if (text is not null)
         this.Texts.Add(text);
     }
 
+    public Start(IEnumerable<char> chars) : this(null, null) => this.Chars.UnionWith(chars);
+
   }
 
   /// <summary>The most kinds and texts an alternative is dispatched on; past it the test costs more than the call it saves.</summary>
   private const int MaxDispatchTokens = 32;
+
+  /// <summary>The most characters an alternative is dispatched on.</summary>
+  private const int MaxDispatchChars = 64;
+
+  private static string CharLiteral(char c) => c switch {
+    '\'' => @"'\''",
+    '\\' => @"'\\'",
+    _ => $"'{c}'"
+  };
 
   private readonly Dictionary<string, Start?> _ruleStarts = new(StringComparer.Ordinal);
 
@@ -252,6 +265,7 @@ public sealed class ParserEmitter {
 
       union.Kinds.UnionWith(start.Kinds);
       union.Texts.UnionWith(start.Texts);
+      union.Chars.UnionWith(start.Chars);
       depth = Math.Max(depth, start.Depth);
     }
 
@@ -272,6 +286,8 @@ public sealed class ParserEmitter {
         return this.RuleStart(leaf.Value);
       case NameLeaf leaf when this._tokens.TryGetValue(leaf.Value, out var token) && token is { Method: null, Kind: { } tokenKind }:
         return new(tokenKind, null);
+      case NameLeaf leaf when this._startChar is not null && this._tokens.TryGetValue(leaf.Value, out var token) && token is { Method: not null, Starts: { } chars }:
+        return new(chars);
       case StringLeaf literal when this._literals.TryGetValue(literal.Text, out var kind):
         return new(kind, null);
       case StringLeaf { Kind: not LiteralKind.SoftKeyword } literal when this._literalsByText:
@@ -282,6 +298,9 @@ public sealed class ParserEmitter {
         return element with { Depth = element.Depth + 1 };
       case Gather gather when this.ItemStart(gather.Node) is { } element:
         return element with { Depth = element.Depth + 1 };
+      // A hook may change how the next token reads (a mode of the lexer), but not the characters it starts with.
+      case Hook hook when this.ItemStart(hook.Node) is { Kinds.Count: 0, Texts.Count: 0 } inner:
+        return inner;
       default:
         return null;
     }
@@ -294,18 +313,22 @@ public sealed class ParserEmitter {
   /// token at once, and one whose start is not known is always tried: both have none.
   /// </summary>
   private string? Dispatch(Alt alt) {
-    if (this.AltStart(alt) is not { Depth: > 0 } start || start.Kinds.Count + start.Texts.Count > MaxDispatchTokens)
+    if (this.AltStart(alt) is not { Depth: > 0 } start || start.Kinds.Count + start.Texts.Count > MaxDispatchTokens || start.Chars.Count > MaxDispatchChars)
       return null;
 
     var kinds = string.Join(" or ", start.Kinds.Select(kind => $"{this._kindType}.{kind}"));
     var texts = string.Join(" or ", start.Texts.Select(Quote));
-    var test = (kinds.Length, texts.Length) switch {
-      (_, 0) => $"this.ReadAt(_mark).Kind is {kinds}",
-      (0, _) => $"this.ReadAt(_mark).Text is {texts}",
-      _ => $"this.ReadAt(_mark) is {{ Kind: {kinds} }} or {{ Text: {texts} }}"
-    };
+    var tests = new List<string>();
+    if (kinds.Length + texts.Length > 0)
+      tests.Add((kinds.Length, texts.Length) switch {
+        (_, 0) => $"this.ReadAt(_mark).Kind is {kinds}",
+        (0, _) => $"this.ReadAt(_mark).Text is {texts}",
+        _ => $"this.ReadAt(_mark) is {{ Kind: {kinds} }} or {{ Text: {texts} }}"
+      });
+    if (start.Chars.Count > 0)
+      tests.Add($"this.{this._startChar}() is {string.Join(" or ", start.Chars.Select(CharLiteral))}");
 
-    return $"({test} || this.Unexpected(_mark, {start.Depth.ToString(CultureInfo.InvariantCulture)}))";
+    return $"({string.Join(" || ", tests)} || this.Unexpected(_mark, {start.Depth.ToString(CultureInfo.InvariantCulture)}))";
   }
 
   /// <summary>Generates the C# of a grammar that <see cref="GrammarChecker.Check"/> found valid.</summary>
@@ -366,6 +389,17 @@ public sealed class ParserEmitter {
     if (this._grammar.Meta("unexplained") is { } unexplained) {
       text.Append("\n  /// <inheritdoc />\n");
       text.Append(CultureInfo.InvariantCulture, $"  protected override string UnexplainedMessage({this._tokenType} token) => {Quote(unexplained)}.Replace(\"{{token}}\", token.Text, System.StringComparison.Ordinal);\n");
+    }
+
+    if (this._startChar is { } next && this._tokens.Values.Any(token => token is { Method: not null, Starts: not null })) {
+      text.Append("\n  /// <summary>\n");
+      text.Append("  /// What a token method that declares its first characters read, checked where the parse checks\n");
+      text.Append("  /// them: the next character at the mark it read from must be one it declares.\n");
+      text.Append("  /// </summary>\n");
+      text.Append("  private T StartedAt<T>(int mark, string starts, string name, T value) {\n");
+      text.Append("    if (this.ChecksStart(value)) {\n      var end = this.Mark;\n      this.Mark = mark;\n");
+      text.Append(CultureInfo.InvariantCulture, $"      var first = this.{next}();\n");
+      text.Append("      this.Mark = end;\n      Started(first, starts, name);\n    }\n\n    return value;\n  }\n");
     }
 
     text.Append(bodies);
@@ -520,7 +554,9 @@ public sealed class ParserEmitter {
       case NameLeaf leaf:
         if (this._tokens.TryGetValue(leaf.Value, out var token)) {
           if (token.Method is not null)
-            return $"this.{token.Method}()";
+            return this._startChar is not null && token.Starts is { } starts
+              ? $"this.StartedAt(this.Mark, {Quote(starts)}, {Quote(token.Name)}, this.{token.Method}())"
+              : $"this.{token.Method}()";
 
           return $"this.Expect({this._kindType}.{token.Kind})";
         }

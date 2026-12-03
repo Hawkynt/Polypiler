@@ -242,6 +242,17 @@ returning the token, changed nothing - the JIT already elides the copy. Go's gen
 with no single construct to blame: 5.6 million rule calls, four to five per token, where the hand
 parser decides on one token in a switch.
 
+**First characters for Perl's tokens.** Every token of Perl's grammar is read by a method in a mode
+(term or operator), so first-token dispatch knew no start, and the operator ladder `T8` to `T19` cost
+twelve rule calls after every operand, each failing on its method's token. The grammar now declares
+the characters each operator, variable, cast and number token starts with (`@start_char RawNext`), and
+the generated code tests the next character before it calls into the ladder or a rule that starts so.
+Over 640 files of `core_perl` (10.6 MiB) the rule and hook calls fall from 23.5 to 18.4 million a
+round, and the user-space instructions per warm round from 7.69 to 7.17 billion (7 % less; the
+hand-written parser 5.87, so 1.22x). The trees and the errors are byte for byte those of before over
+2253 files (38.8 MiB: `core_perl`, the system's perl libraries and the fixtures, 121 of them refused),
+with every read checked against its declaration.
+
 **Cold start.** The bench's cold round runs `polypiler-tooling`, an ordinary build, so the JIT compiles
 every parser method it reaches, and a generated parser has three times the code of the hand-written
 one. The `polypiler` that ships is not built that way. `_build.yml` publishes it self-contained,
