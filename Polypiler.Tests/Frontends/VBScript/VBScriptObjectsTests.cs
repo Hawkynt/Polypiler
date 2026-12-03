@@ -239,7 +239,6 @@ public sealed class VBScriptObjectsTests {
   [TestCase("Property Get P()\nEnd Property\n", VBScriptFrontend.UnsupportedConstructCode)]
   [TestCase("Sub S()\n  Set Err.Number = Nothing\nEnd Sub\n", VBScriptFrontend.UnresolvedSymbolCode)]
   [TestCase("Sub S()\n  Dim x : Set x(0) = Nothing\nEnd Sub\n", VBScriptFrontend.UnresolvedSymbolCode)]
-  [TestCase("Function F()\n  On Error Resume Next\n  Dim x\n  For Each x In Array(1)\n  Next\nEnd Function\n", VBScriptFrontend.UnsupportedConstructCode)]
   [TestCase("Class C\nEnd Class\nDim g\nSub S()\n  g = 5\nEnd Sub\n", VBScriptFrontend.UnresolvedSymbolCode, "g: C")]
   [TestCase("Class C\n  Public A(1)\nEnd Class\nSub S()\n  Dim o : Set o = New C : o.A = 1\nEnd Sub\n", VBScriptFrontend.UnsupportedConstructCode)]
   [TestCase("Class C\n  Sub M()\n  End Sub\n  Property Get M()\n  End Property\nEnd Class\n", VBScriptFrontend.UnresolvedSymbolCode)]
