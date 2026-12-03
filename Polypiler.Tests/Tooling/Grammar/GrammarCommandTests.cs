@@ -181,6 +181,25 @@ public sealed class GrammarCommandTests {
     Assert.That(text, dispatch is null ? Does.Not.Contain("this.Unexpected(") : Does.Contain(dispatch));
   }
 
+  /// <summary>
+  /// Equivalence classes of a loop's type: under <c>@readonly_loops</c> a loop of zero or more is a
+  /// read-only list, made on its first match, that is the empty array where nothing matches; a loop of
+  /// one or more, the rest of a gathered loop, and any loop without the meta is a list.
+  /// </summary>
+  [TestCase("@readonly_loops\nstart: a=NAME* $ { a }\n", "private IReadOnlyList<Token<Kind>>? _loop0_1() {", "return (IReadOnlyList<Token<Kind>>?)_children ?? System.Array.Empty<Token<Kind>>();")]
+  [TestCase("@readonly_loops\nstart: a=NAME+ $ { a }\n", "private List<Token<Kind>>? _loop1_1() {", "return _children;")]
+  [TestCase("@readonly_loops\nstart: a=','.NAME+ $ { a }\n", "private List<Token<Kind>>? _loop0_", "return _children;")]
+  [TestCase("start: a=NAME* $ { a }\n", "private List<Token<Kind>>? _loop0_1() {", "return _children;")]
+  public void ALoopOfZeroOrMore_IsReadOnlyUnderTheMeta(string rules, string signature, string result) {
+    this.Write("a.pgram", Header + rules);
+    var (exit, _, error) = this.Run("generate", "a.pgram");
+    var text = File.ReadAllText(Path.Combine(this._folder.Path, "P.g.cs"));
+    Assert.That(exit, Is.Zero, error);
+    var start = text.IndexOf(signature, StringComparison.Ordinal);
+    Assert.That(start, Is.Not.Negative, text);
+    Assert.That(text[start..text.IndexOf("\n  }\n", start, StringComparison.Ordinal)], Does.Contain(result));
+  }
+
   /// <summary>An optional item is no condition of its alternative, which it never fails: an alternative of optional and forced items alone is statements.</summary>
   [Test]
   public void Generate_TakesAnOptionalItemWithoutATest() {

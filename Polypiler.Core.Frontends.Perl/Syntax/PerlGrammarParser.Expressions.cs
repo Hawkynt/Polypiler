@@ -14,7 +14,7 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
   /// <summary>An operator and its right operand; a comparison that chains carries the comparisons after it.</summary>
   private sealed record Op(PerlToken Operator, PerlExpr Right) {
 
-    public List<Op>? Chain { get; init; }
+    public IReadOnlyList<Op>? Chain { get; init; }
 
   }
 
@@ -166,12 +166,12 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
 
   private static bool Chains(string op) => op is not ("<=>" or "cmp" or "~~");
 
-  private Op Comparison(PerlToken first, PerlExpr right, List<Op> chained) {
+  private Op Comparison(PerlToken first, PerlExpr right, IReadOnlyList<Op> chained) {
     this._chains.Pop();
     return new Op(first, right) { Chain = chained };
   }
 
-  private PerlExpr FoldBinary(PerlExpr left, List<Op> operators) {
+  private PerlExpr FoldBinary(PerlExpr left, IReadOnlyList<Op> operators) {
     foreach (var op in operators) {
       var token = op.Operator;
       if (op.Chain is { Count: > 0 } chain) {
@@ -199,7 +199,7 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
     return NoToken;
   }
 
-  private PerlExpr CommaList(HeadInfo head, PerlExpr first, List<CommaItem> rest) {
+  private PerlExpr CommaList(HeadInfo head, PerlExpr first, IReadOnlyList<CommaItem> rest) {
     if (rest.Count == 0)
       return first;
     var items = new List<PerlExpr> { first };

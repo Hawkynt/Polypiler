@@ -125,6 +125,15 @@ public sealed class GeneratedParserTests {
       sum[string]: PLUS n=NUMBER { n.Text }
 
       """,
+    ["ReadOnly"] = """
+      @readonly_loops
+      start: x=thing $ { x }
+      thing[string]:
+          | 'star' a=NAME* b=NUMBER* { "star:" + (a is Token<Kind>[] ? "empty" : "list") + a.Count + (b is Token<Kind>[] ? "empty" : "list") + b.Count }
+          | 'plus' a=NAME+ { "plus:" + a.Capacity.CompareTo(a.Count - 1) + a.Count }
+          | 'gather' a=','.NAME+ { "gather:" + string.Join("|", a.Select(t => t.Text)) }
+
+      """,
     ["Runtime"] = """
       @axis version
       start: m=match_stmt $ { m } | @version < 3.9 'old' $ { "old" } | n=NUMBER $ { n.Text }
@@ -199,6 +208,18 @@ public sealed class GeneratedParserTests {
     else
       Assert.That(Run("Starts", text), Is.EqualTo(expected));
   }
+
+  /// <summary>
+  /// Under <c>@readonly_loops</c>, a loop of zero or more gives the shared empty array where nothing
+  /// matches and a list where something does; a loop of one or more and a gathered loop stay lists.
+  /// </summary>
+  [TestCase("star", "star:empty0empty0")]
+  [TestCase("star x y", "star:list2empty0")]
+  [TestCase("star 1", "star:empty0list1")]
+  [TestCase("plus x y", "plus:12")]
+  [TestCase("gather a , b , c", "gather:a|b|c")]
+  [TestCase("plus", "error: invalid syntax @4")]
+  public void ReadOnlyLoops_ShareTheEmptyArray(string text, string expected) => Assert.That(Run("ReadOnly", text), Is.EqualTo(expected));
 
   /// <summary>Test design 5: left recursion grows a left-associative tree; a memoized left-recursive rule still grows.</summary>
   [TestCase("1 - 2 - 3", "((1-2)-3)")]

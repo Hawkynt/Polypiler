@@ -567,7 +567,7 @@ internal sealed partial class PerlGrammarParser {
     return NoToken;
   }
 
-  private List<PerlVariable> Declared(List<DeclItem> items) {
+  private List<PerlVariable> Declared(IReadOnlyList<DeclItem> items) {
     var variables = new List<PerlVariable>();
     foreach (var item in items)
       if (item.Variable is { } variable)

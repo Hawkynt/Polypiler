@@ -253,6 +253,14 @@ hand-written parser 5.87, so 1.22x). The trees and the errors are byte for byte 
 2253 files (38.8 MiB: `core_perl`, the system's perl libraries and the fixtures, 121 of them refused),
 with every read checked against its declaration.
 
+**Empty loops of Perl.** Most of Perl's `x*` loops match nothing, and each still made a `List<T>`.
+Under `@readonly_loops` such a loop is an `IReadOnlyList<T>` made on its first match and the shared
+empty array otherwise; the actions and the hand-written methods that take one read it only, which the
+type now enforces. The allocation per warm round falls from 420 to 387 MiB (the hand-written parser
+364 MiB); the instructions stay at 7.1 billion. The statement words and the variable and cast tokens
+of the hand-written half are tested in place, without a delegate per test. Trees and errors are again
+those of before over the 2253 files.
+
 **Cold start.** The bench's cold round runs `polypiler-tooling`, an ordinary build, so the JIT compiles
 every parser method it reaches, and a generated parser has three times the code of the hand-written
 one. The `polypiler` that ships is not built that way. `_build.yml` publishes it self-contained,
