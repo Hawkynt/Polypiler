@@ -112,7 +112,7 @@ For these, the frontend *lifts* (decodes and recovers semantics) and the backend
 | GCC GIMPLE / GENERIC | GCC's own intermediate language, per GCC version | — | — | Feasibility study first: reached through a GCC plugin or dump, never through LLVM |
 | MOS 6502 | NMOS; 65C02 and 65C816 as variants | — | — | |
 | Zilog Z80 / Intel 8080 | | — | — | |
-| 8086 / x86-16 | real mode, DOS `MZ` and `COM` | ⚠️ | — | Explicit `COM` manifests load original bytes and the PSP-relative entry through the binary-image API. |
+| 8086 / x86-16 | real mode, DOS `MZ` and `COM` | ⚠️ | — | Explicit `COM` manifests load original bytes and the PSP-relative entry through the binary-image API. The typed decoder covers 8086 immediate word moves, software interrupts and near returns. |
 | x86 (32-bit) / x64 | integer core; extensions in the table below | — | — | |
 | ARM32 / Thumb, AArch64 | AAPCS, AAPCS64 | — | — | |
 | Commodore BASIC tokenized | C64 PRG; VIC-20, C128 | — | — | |

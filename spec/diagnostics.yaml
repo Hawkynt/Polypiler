@@ -2791,6 +2791,24 @@ codes:
     area: jvm
     owner: "#831"
     surfaces: standard error of polypiler translate --to jvm; stops emission
+  - code: PLY3602
+    severity: error
+    exit: UnsupportedConstruct
+    title: opcode outside the 8086 decoder subset
+    message: "<segment>:<offset>: opcode 0x<opcode> is outside the supported 8086 decoder subset"
+    rule: x86.decode.subset
+    area: x86-16
+    owner: "#1576"
+    surfaces: return of the typed 8086 decoder for an unsupported opcode
+  - code: PLY3603
+    severity: error
+    exit: InvalidSource
+    title: truncated 8086 instruction
+    message: "<segment>:<offset>: instruction is truncated after <count> byte(s)"
+    rule: x86.decode.truncated
+    area: x86-16
+    owner: "#1576"
+    surfaces: return of the typed 8086 decoder when a required byte is absent
   - code: PLY3646
     severity: error
     exit: InvalidSource
