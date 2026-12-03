@@ -47,7 +47,7 @@ under (1) operands are finite, so no NaN payload question arises.
 
 ## How it is proven
 
-`range-facts` (exact-product condition) with the lemma "exact product ⇒ fused = separate" proven once by [#71](https://github.com/Hawkynt/Polypiler/issues/71) in the floating-point theory for `f32` (10 s budget) and by the rational-arithmetic test for `f64`. If the lemma proof times out the pass registers no rule and reports `not applied: proof timeout`.
+`range-facts` (exact-product condition) with the lemma "exact product ⇒ fused = separate" proven once by [#71](https://github.com/Hawkynt/Polypiler/issues/71) in the floating-point theory for `f32` (10 s budget) and by the rational-arithmetic test for `f64`. If the lemma proof times out the pass registers no rule and reports `not applied: proof work limit`.
 
 ## When it must not fire
 

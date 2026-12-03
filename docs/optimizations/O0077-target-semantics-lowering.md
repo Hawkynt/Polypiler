@@ -69,7 +69,7 @@ access is then `[unchecked]`.
 
 ## How it is proven
 
-`exhaustive-8bit+smt-bitvector` for `sdiv-trunc` (5 s per obligation at 16/32/64 bit; a timeout leaves the helper form); `interpreter` cross-check against .NET for the three float rules; `structural` for `bounds-assert` (the assertion is the access's own trap condition).
+`exhaustive-8bit+smt-bitvector` for `sdiv-trunc` (a work budget per obligation at 16/32/64 bit; running out of work leaves the helper form); `interpreter` cross-check against .NET for the three float rules; `structural` for `bounds-assert` (the assertion is the access's own trap condition).
 
 ## When it must not fire
 

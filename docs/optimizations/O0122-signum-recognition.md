@@ -80,8 +80,8 @@ selections. Its independent definition of `Sign` is
 `x > 0 ? 1 : x < 0 ? -1 : 0` by signed comparison; the sign of an unsigned value
 is `x != 0 ? 1 : 0`. It does not reuse the recognizer's evaluation.
 
-Each obligation has a five-second solver budget. Missing, unsupported, refuted,
-unknown, unavailable or timed-out proofs leave the candidate unchanged, and
+Each obligation has a solver work budget, the same on every machine; running out of time first stops the translation with PLY0400. Missing, unsupported, refuted,
+unknown, unavailable or out-of-work proofs leave the candidate unchanged, and
 successful proof notes are published only after the optimizer commits the
 replacement.
 
@@ -100,7 +100,7 @@ replacement.
 These are refusal notes, not source errors: `O0122 not applied: not equivalent to Sign`,
 `O0122 not applied: unsigned comparison`, `O0122 not applied: operands differ`,
 `O0122 not applied: operand may trap or have effects` and
-`O0122 not applied: proof timeout`. A selection that does not separate the three
+`O0122 not applied: proof work limit`. A selection that does not separate the three
 classes — a step on the way to a sign, or an unrelated choice — is silent.
 
 ## Verification and interaction

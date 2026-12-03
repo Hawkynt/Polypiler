@@ -54,7 +54,9 @@ public static class ExitPolicy {
 
   /// <summary>
   /// Ends a command that threw. An <see cref="OperationCanceledException"/> is the user's
-  /// cancellation: no diagnostic, exit code <see cref="Cancelled"/>. Any other exception is reported as
+  /// cancellation: no diagnostic, exit code <see cref="Cancelled"/>. A
+  /// <see cref="Polypiler.Core.Verification.Proofs.ProofTimeLimitException"/> is reported as the
+  /// diagnostic it carries, <c>PLY0400</c>, exit code 10. Any other exception is reported as
   /// <c>PLY0001</c>, <c>internal compiler error: &lt;type&gt;: &lt;message&gt;</c>, with the stack trace
   /// as its cause, which only the JSON format shows; in text format the stack trace follows the
   /// diagnostic only when <paramref name="debug"/> is set. Then the tally line is written.
@@ -69,6 +71,12 @@ public static class ExitPolicy {
     ArgumentNullException.ThrowIfNull(exception);
     if (exception is OperationCanceledException)
       return Cancelled;
+
+    // A proof that ran out of time stops the compilation rather than letting the machine choose the rewrite: its own diagnostic, no internal error.
+    if (exception is Polypiler.Core.Verification.Proofs.ProofTimeLimitException limit) {
+      context.Report(limit.Diagnostic);
+      return Finish(context);
+    }
 
     var stackTrace = exception.StackTrace ?? "";
     context.Report(Diagnostic.Create(DiagnosticDescriptor.InternalError, null, $"{exception.GetType().Name}: {exception.Message}") with {

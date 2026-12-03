@@ -31,6 +31,7 @@
 @namespace "Polypiler.Core.Frontends.Cpp.Syntax"
 @token_type CppToken
 @token_kind CppTokenKind
+@literals_by_text
 @start "TranslationUnit"
 @tokens """
 INTEGER IntLiteral

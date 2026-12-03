@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 using NUnit.Framework;
-using Polypiler.Core.Syntax;
+using GrammarProfile = Polypiler.Core.Syntax.Generator.GrammarProfile;
 
 namespace Polypiler.Tests.Tooling.Grammar;
 
@@ -102,6 +102,16 @@ public sealed class GeneratedParserTests {
       start: a="match" NAME $ { a } | b="case"+ $ { b.Count }
 
       """,
+    ["Dispatch"] = """
+      @literals_by_text
+      start: x=stmt $ { x }
+      stmt[string]: a=named { "named:" + a } | b=numbered { "num:" + b } | c=kw { "kw:" + c } | m=mix '.' { "mix:" + m } | NAME '!' { "bang" }
+      named[string]: n=NAME '=' { n.Text }
+      numbered[string]: n=NUMBER+ { n.Count.ToString() }
+      kw[string]: 'let' n=NAME { n.Text } | ',' n=NUMBER { n.Text }
+      mix[string]: n=NUMBER { n.Text } | 'go' { "go" }
+
+      """,
     ["Runtime"] = """
       @axis version
       start: m=match_stmt $ { m } | @version < 3.9 'old' $ { "old" } | n=NUMBER $ { n.Text }
@@ -136,6 +146,22 @@ public sealed class GeneratedParserTests {
   }
 
   private static string Run(string grammar, string text, string? version = null) => _parsers[grammar](text, version, out _);
+
+  /// <summary>
+  /// First-token dispatch keeps ordered choice and the farthest failure: each alternative is reached
+  /// past the ones the next token cannot start, by kind and by text; a token none can start fails
+  /// where the attempts would have, and so does one an alternative starts but does not finish.
+  /// </summary>
+  [TestCase("a =", "named:a")]
+  [TestCase("1 2", "num:2")]
+  [TestCase("let x", "kw:x")]
+  [TestCase(", 7", "kw:7")]
+  [TestCase("go .", "mix:go")]
+  [TestCase("x !", "bang")]
+  [TestCase("?", "error: invalid syntax @0")]
+  [TestCase("let 5", "error: invalid syntax @4")]
+  [TestCase("go", "error: invalid syntax @2")]
+  public void Dispatch_KeepsOrderedChoice(string text, string expected) => Assert.That(Run("Dispatch", text), Is.EqualTo(expected));
 
   /// <summary>Test design 5: left recursion grows a left-associative tree; a memoized left-recursive rule still grows.</summary>
   [TestCase("1 - 2 - 3", "((1-2)-3)")]

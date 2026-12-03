@@ -74,6 +74,12 @@
 #               (tooling/ci/visualbasic/install.sh) unpacks the Debian packages of this release from the
 #               archive of The Document Foundation; the development host's Arch package is the same
 #               release. Used only as an external process; none of its code enters the repository.
+#   cc65        the independent 6502 assembler and linker of the MOS 6502 loaders (#1024): ca65 and
+#               ld65 of the release tag V2.18, built from its source archive by the BASIC layer
+#               (tooling/ci/basic/install.sh) and on the development host. Its listings are the
+#               fixtures of tests/fixtures/retro/mos6502. Pinned to 2.18 rather than the later tag
+#               V2.19, whose binaries still report 2.18, so that tag, probe and pin agree. Used only as
+#               an external process.
 #   others      no test runs them yet. Installed on the development host: read from the tool
 #               (ruby). Not installed: the latest stable upstream release (aflplusplus, fbc,
 #               fpc, ilspy-cli, ilverify, nasm, php, qemu-user, wabt, wasmtime, z3).
@@ -102,6 +108,14 @@ toolchains:
     platforms: [linux]
     licence: LGPL-2.0-or-later
     source: https://github.com/containers/bubblewrap/releases
+  cc65:
+    version: "2.18"
+    probe: [ca65, --version]
+    versionPattern: '^ca65 V(?<version>\d+\.\d+)'
+    platforms: [linux]
+    licence: Zlib
+    source: https://github.com/cc65/cc65/releases/tag/V2.18
+    oracleOnly: true
   clang:
     version: "23.1.3"
     probe: [clang, --version]
@@ -415,6 +429,17 @@ toolchains:
     source: https://www.nuget.org/packages/NETStandard.Library.Ref
   roslyn:
     version: "5.3.0"
+    kind: nuget
+    requires: dotnet-sdk
+    probe: [Microsoft.CodeAnalysis.CSharp]
+    versionPattern: '^(?<version>.+)$'
+    platforms: [linux, windows, macos]
+    licence: MIT
+    source: https://www.nuget.org/packages/Microsoft.CodeAnalysis.CSharp
+  # The compiler API the grammar source generator builds against (#1691): no newer than the compiler
+  # of the oldest supported host, so that Visual Studio 17.14 and the .NET 10 SDK both load it.
+  roslyn-generator:
+    version: "4.14.0"
     kind: nuget
     requires: dotnet-sdk
     probe: [Microsoft.CodeAnalysis.CSharp]

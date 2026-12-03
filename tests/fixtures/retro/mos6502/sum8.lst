@@ -1,0 +1,17 @@
+ca65 V2.18 - Git N/A
+Main file   : sum8.s
+Current file: sum8.s
+
+000000r 1               ; sum8: adds the bytes ($FB),0 .. ($FB),len-1, len at $FD, into A; stores the sum at $FE.
+000000r 1                       .setcpu "6502"
+000000r 1                       .org    $C000
+00C000  1  A9 00        sum8:   lda     #0
+00C002  1  A8                   tay
+00C003  1  18           loop:   clc
+00C004  1  71 FB                adc     ($fb),y
+00C006  1  C8                   iny
+00C007  1  C4 FD                cpy     $fd
+00C009  1  D0 F8                bne     loop
+00C00B  1  85 FE                sta     $fe
+00C00D  1  60                   rts
+00C00D  1               

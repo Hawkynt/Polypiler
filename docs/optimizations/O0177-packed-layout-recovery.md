@@ -60,8 +60,8 @@ copies between cells of the same layout, or constants, which are decomposed into
 `range+alias facts` for obligations 1, 2 and 5 (`AliasFact`, `EffectFact`),
 `KnownBitsFact`/`RangeFact` for 4, and `smt-bitvector` per rewritten access (the extraction or
 insertion on the layout equals the original shift-and-mask expression on the word); `exhaustive-8bit`
-over all word values and inserted values for the nibble layout. A failed, unknown or timed-out
-obligation (budget 5 s each) leaves the IR unchanged and reports `not applied: proof timeout` or the
+over all word values and inserted values for the nibble layout. A failed, unknown or out-of-work
+obligation (a work budget each) leaves the IR unchanged and reports `not applied: proof work limit` or the
 failing precondition.
 
 ## When it must not fire

@@ -95,6 +95,7 @@ The supported construct families lower to the same IR as the other frontends:
 | Strings, number conversion and frozen enum objects | [String operations](../reference/string-operations.md), [number text](../reference/number-text.md), [enums](../reference/enums.md) |
 | Errors, catches and `finally` | Explicit exception operations; [exceptions](../reference/exceptions.md) |
 | Typed-array subranges | Aliasing views; [views](../reference/views.md) |
+| Labelled jumps and `switch` fall-through | The IR's `break` leaves the innermost loop or `switch` and its `continue` goes on with the innermost loop. A `break label` or `continue label` that passes an inner statement sets the function's pending jump (`$jump`, one code per jump) and leaves the innermost construct. Behind every construct it leaves, a test either completes the jump (clears it, then breaks or continues the named statement) or leaves the next construct. A labelled block that a `break` names, and a `switch` one of whose sections falls through, are a loop of one pass. Such a `switch` first chooses its entry section (`$entry`), then runs `if (entry <= i)` for each section in order until a `break` leaves (#229). Node agrees on `tests/fixtures/prototype/js/control.mjs`. |
 
 Each reference page specifies the subset; the presence of a family here does not admit dynamic
 property mutation, arbitrary prototype behavior or every method of a JavaScript built-in.

@@ -44,7 +44,7 @@ meet the second form by the term contract; any other candidate that fails it get
 ## How it is proven
 
 that of the verdict — `exhaustive-<n>bit` up to 24 input bits, `smt-bitvector` or
-`table-enumeration+smt-bitvector` above. On `Refuted`, `Inconclusive` or a timeout the candidate is
+`table-enumeration+smt-bitvector` above. On `Refuted`, `Inconclusive` or out of work the candidate is
 discarded; if none survives, the registered decomposition of [#529](https://github.com/Hawkynt/Polypiler/issues/529) is used and reported with class
 `validated-rule+differential`.
 

@@ -126,7 +126,7 @@ public static class ParserBenchLanguages {
 
   private static bool Go(byte[] source) {
     try {
-      GoParser.ParseFile(new GoSource(source));
+      GoParser.ParseFileOnItsOwnStack(new GoSource(source));
       return true;
     } catch (Exception exception) when (exception is GoSyntaxException or GoNestingException) {
       return false;
@@ -256,6 +256,7 @@ public sealed class ParserBenchCommand(IReadOnlyDictionary<string, ParserBenchLa
     for (var round = 0; round <= rounds; round++) {
       var results = new JsonArray();
       var times = new List<double>();
+      var cpuTimes = new List<double>();
       for (var p = 0; p < language.Parsers.Count; p++) {
         GC.Collect();
         GC.WaitForPendingFinalizers();
@@ -270,6 +271,7 @@ public sealed class ParserBenchCommand(IReadOnlyDictionary<string, ParserBenchLa
         process.Refresh();
         var cpu = (process.TotalProcessorTime - processor).TotalMilliseconds;
         times.Add(milliseconds);
+        cpuTimes.Add(cpu);
         results.Add(new JsonObject {
           ["parser"] = language.Parsers[p].Name,
           ["milliseconds"] = Math.Round(milliseconds, 3),
@@ -282,7 +284,8 @@ public sealed class ParserBenchCommand(IReadOnlyDictionary<string, ParserBenchLa
       roundsJson.Add(new JsonObject {
         ["round"] = round == 0 ? "cold" : $"warm {round}",
         ["results"] = results,
-        ["ratio"] = times.Count == 2 && times[0] > 0 ? Math.Round(times[1] / times[0], 3) : null
+        ["ratio"] = times.Count == 2 && times[0] > 0 ? Math.Round(times[1] / times[0], 3) : null,
+        ["cpuRatio"] = cpuTimes.Count == 2 && cpuTimes[0] > 0 ? Math.Round(cpuTimes[1] / cpuTimes[0], 3) : null
       });
     }
 
@@ -320,7 +323,8 @@ public sealed class ParserBenchCommand(IReadOnlyDictionary<string, ParserBenchLa
       var parts = round!["results"]!.AsArray().Select(result => string.Create(CultureInfo.InvariantCulture,
         $"{result!["parser"]} {(double)result["milliseconds"]!:F0} ms ({(double)result["mibPerSecond"]!:F1} MiB/s, {(double)result["allocatedMiB"]!:F0} MiB alloc, {(double)result["cpuMilliseconds"]!:F0} ms CPU)"));
       var ratio = round["ratio"] is { } value ? string.Create(CultureInfo.InvariantCulture, $", ratio {(double)value:F2}x") : "";
-      text.Append(CultureInfo.InvariantCulture, $"{round["round"]}: {string.Join(", ", parts)}{ratio}\n");
+      var cpuRatio = round["cpuRatio"] is { } cpu ? string.Create(CultureInfo.InvariantCulture, $", CPU ratio {(double)cpu:F2}x") : "";
+      text.Append(CultureInfo.InvariantCulture, $"{round["round"]}: {string.Join(", ", parts)}{ratio}{cpuRatio}\n");
     }
 
     var verdicts = report["verdicts"]!;

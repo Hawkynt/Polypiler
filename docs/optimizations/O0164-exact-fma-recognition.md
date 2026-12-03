@@ -49,8 +49,8 @@ or the rewrite is refused.
 profile fact otherwise) plus the exact-product lemma as a `ValidatedRule`, validated by `exhaustive`
 evaluation over all binary16 operand pairs with at most 5 significant bits each and all `c` from a 4
 096-value boundary set, comparing fused and unfused results bit for bit; an FP-theory `smt` obligation
-is attempted for `f32` under the facts and recorded when it succeeds. A failed, unknown or timed-out
-obligation (budget 5 s each) leaves the IR unchanged and reports `not applied: proof timeout` or the
+is attempted for `f32` under the facts and recorded when it succeeds. A failed, unknown or out-of-work
+obligation (a work budget each) leaves the IR unchanged and reports `not applied: proof work limit` or the
 failing precondition.
 
 ## When it must not fire

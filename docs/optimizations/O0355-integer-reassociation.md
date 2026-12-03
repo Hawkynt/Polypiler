@@ -41,7 +41,7 @@ be compared as multisets. PB-Compiler does this before value numbering (upstream
 
 ## How it is proven
 
-`exhaustive-8bit+smt-bitvector+structural`: associativity and commutativity of each opcode are checked over all 2^24 operand triples at 8 bits and by SMT at 16, 32 and 64 bits; equality of two trees with equal leaf multisets follows by induction. A solver timeout (5 s per obligation) disables the rewrite for that opcode and width and reports `not applied: proof timeout`.
+`exhaustive-8bit+smt-bitvector+structural`: associativity and commutativity of each opcode are checked over all 2^24 operand triples at 8 bits and by SMT at 16, 32 and 64 bits; equality of two trees with equal leaf multisets follows by induction. Running out of the solver's work budget per obligation disables the rewrite for that opcode and width and reports `not applied: proof work limit`.
 
 ## When it must not fire
 

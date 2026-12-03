@@ -29,14 +29,15 @@ against that frontend.
 
 ## What was built
 
-- **The table builder** (`Polypiler.Tooling/Grammar/Lr`): a subset of Bison's `.y` format read as it
+- **The table builder** (`Polypiler.Core.Syntax.Generator/Lr`): a subset of Bison's `.y` format read as it
   is - tokens with types, `%type`, the four precedence declarations, `%prec`, `%expect`,
   `%glr-parser`, `%dprec`, several start tokens, mid-rule actions, `$$ $n $name @$ @n` - built into
   LALR(1), Pager's minimal LR(1) (weak compatibility) or canonical LR(1) tables, with Bison's
   precedence resolution and default reductions only in consistent states. The tables are comb-packed
-  and emitted with the actions into a committed `*.g.cs`; `grammar check` covers them. Rung 3 of the
-  sourcing ladder: the construction is the textbook's (Aho, Lam, Sethi, Ullman; Pager 1977; Bison's
-  manual), no licence-compatible C# generator writes committed output into this toolchain.
+  and emitted with the actions into a `*.g.cs` that the build step of ADR 1000 generates when the
+  project compiles (#1691), as it does a `.pgram`'s. Rung 3 of the sourcing ladder: the construction
+  is the textbook's (Aho, Lam, Sethi, Ullman; Pager 1977; Bison's manual), and no licence-compatible
+  C# generator runs inside this toolchain.
 - **The runtime** (`LrParser` in `Polypiler.Core.Syntax`): array stacks, a lexer callback that is
   told the state (`Lex(state)`, `Accepts(state, terminal)`), Bison's lookahead correction as
   `Shifts(terminal)`, locations, nested parses, and a graph-structured stack with deferred actions
@@ -146,7 +147,7 @@ shared; the warm medians spread by ±30 %.
 ## Consequences
 
 - `Polypiler.Core.Syntax` holds two runtimes, `ParserBase` (PEG) and `LrParser` (LR, GLR at
-  conflicts); `polypiler-tooling grammar` reads both formats and `grammar check` covers both.
+  conflicts); `polypiler-tooling grammar` and the source generator of the build read both formats.
 - A grammar chooses its engine by its format; `docs/architecture/GRAMMARS.md` documents the `.y`
   subset.
 - An LR grammar's hand-written half owns the lexer's classification; the deferred lookups of

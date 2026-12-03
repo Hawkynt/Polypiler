@@ -164,9 +164,112 @@ public sealed class ParserBaseTests {
 
     public void Enter() => this.EnterRule();
 
+    public void EnterPlain() => this.EnterLevel();
+
+    public void Leave() => this.LeaveRule();
+
+    public bool Skipped(int mark, int depth) => !this.Unexpected(mark, depth);
+
+  }
+
+  /// <summary>A token that is a value, as a grammar with <c>@token_struct</c> reads.</summary>
+  internal readonly record struct ValueToken(Kind Kind, SourcePosition Start, SourcePosition End, string Text) : IToken<Kind>;
+
+  /// <summary>The tokens of <see cref="Source"/> as values.</summary>
+  internal sealed class ValueSource(string text) : ITokenSource<ValueToken> {
+
+    private readonly Source _source = new(text);
+
+    public ValueToken Next() {
+      var token = this._source.Next();
+      return new(token.Kind, token.Start, token.End, token.Text);
+    }
+
+  }
+
+  /// <summary>The expectations of the value runtime, by hand, and its memo of value results.</summary>
+  internal sealed class ValueParser(string text) : ValueParserBase<ValueToken, Kind>(new ValueSource(text)) {
+
+    public int Position { get => this.Mark; set => this.Mark = value; }
+
+    public int Farthest => this.FarthestFailure;
+
+    public TokenBuffer<ValueToken> Buffer => this.Tokens;
+
+    public ValueToken? Of(Kind kind) => this.Expect(kind);
+
+    public ValueToken? Keyword(string text) => this.ExpectKeyword(text);
+
+    public ValueToken? Soft(string text) => this.ExpectSoftKeyword(text);
+
+    public ValueToken? Operator(string text) => this.ExpectOperator(text);
+
+    public ValueToken Force(string text) => this.Forced(this.ExpectOperator(text), text);
+
+    public int ForceValue(int? result, string expected) => this.ForcedResult(result, expected);
+
+    public void Insert(int rule, int mark, object? result) => this.InsertMemo(rule, mark, result);
+
+    public bool Known(int rule, out int? result) => this.IsMemoized(rule, out result);
+
   }
 
   private static SyntaxError ErrorOf(TestDelegate action) => Assert.Throws<SyntaxErrorException>(action)!.Error;
+
+  /// <summary>Happy path and failure: value tokens match and consume as object tokens do, and a mismatch is none, at the farthest failure, with the position kept.</summary>
+  [Test]
+  public void ValueExpectations_MatchAndConsume() {
+    var parser = new ValueParser("if match + 1");
+    Assert.That(parser.Keyword("else"), Is.Null);
+    Assert.That((parser.Position, parser.Farthest), Is.EqualTo((0, 0)));
+    Assert.That(parser.Keyword("if")!.Value.Text, Is.EqualTo("if"));
+    Assert.That(parser.Of(Kind.Number), Is.Null);
+    Assert.That(parser.Farthest, Is.EqualTo(1));
+    Assert.That(parser.Soft("match")!.Value.Kind, Is.EqualTo(Kind.Name));
+    Assert.That(parser.Operator("-"), Is.Null);
+    Assert.That(parser.Force("+").Text, Is.EqualTo("+"));
+    Assert.That(parser.Of(Kind.Number)!.Value.Start, Is.EqualTo(new SourcePosition(1, 12, 11)));
+    Assert.That(parser.Position, Is.EqualTo(4));
+  }
+
+  /// <summary>Errors: a missing forced value token and a missing forced value group raise as their object forms do; present ones pass.</summary>
+  [Test]
+  public void ForcedValues_RaiseAtOnce() {
+    var parser = new ValueParser("1 2");
+    parser.Position = 1;
+    var token = ErrorOf(() => parser.Force(":"));
+    Assert.That((token.Message, token.Position.Offset), Is.EqualTo(("expected ':'", 2)));
+    var group = ErrorOf(() => parser.ForceValue(null, "a | b"));
+    Assert.That((group.Message, group.Position.Offset), Is.EqualTo(("expected (a | b)", 2)));
+    Assert.That(parser.ForceValue(7, "a | b"), Is.EqualTo(7));
+  }
+
+  /// <summary>Equivalence: a memoized result of a value type is known with its value, a memoized failure as none, an unmemoized position not at all.</summary>
+  [Test]
+  public void AMemoizedValue_IsKnownWithItsValue() {
+    var parser = new ValueParser("1 2 3");
+    Assert.That(parser.Known(0, out var unknown), Is.False);
+    Assert.That(unknown, Is.Null);
+    parser.Position = 1;
+    parser.Insert(0, 0, 42);
+    parser.Insert(1, 0, null);
+    parser.Position = 0;
+    Assert.That((parser.Known(0, out var value), value, parser.Position), Is.EqualTo((true, (int?)42, 1)));
+    parser.Position = 0;
+    Assert.That((parser.Known(1, out var failure), failure), Is.EqualTo((true, (int?)null)));
+  }
+
+  /// <summary>Boundaries: value tokens are kept across the first chunk's growth and the chunk boundary.</summary>
+  [TestCase(16)]
+  [TestCase(17)]
+  [TestCase(1024)]
+  [TestCase(1025)]
+  public void TheTokenBuffer_KeepsEveryValueToken(int count) {
+    var parser = new ValueParser(string.Join(" ", Enumerable.Range(0, count)));
+    Assert.That(parser.Buffer[count - 1].Text, Is.EqualTo((count - 1).ToString(System.Globalization.CultureInfo.InvariantCulture)));
+    Assert.That(Enumerable.Range(0, count).All(index => parser.Buffer[index].Text == index.ToString(System.Globalization.CultureInfo.InvariantCulture)), Is.True);
+    Assert.That(parser.Buffer.Last.Text, Is.EqualTo((count - 1).ToString(System.Globalization.CultureInfo.InvariantCulture)));
+  }
 
   /// <summary>Test design 1: a memoized rule called twice at token 0 runs its body once.</summary>
   [Test]
@@ -260,6 +363,19 @@ public sealed class ParserBaseTests {
     Assert.Throws<SyntaxNestingException>(parser.Enter);
   }
 
+  /// <summary>Boundaries: a rule of a parser that memoizes nothing nests to the limit as any rule does, and is refused one past it.</summary>
+  [TestCase(1)]
+  [TestCase(3)]
+  public void ARuleWithoutMemo_NestsToTheLimit(int limit) {
+    var parser = new TestParser("1", limit);
+    for (var i = 0; i < limit; i++)
+      parser.EnterPlain();
+
+    Assert.Throws<SyntaxNestingException>(parser.EnterPlain);
+    parser.Leave();
+    Assert.DoesNotThrow(parser.EnterPlain);
+  }
+
   /// <summary>Test design 3: an empty source is its end token and no error.</summary>
   [Test]
   public void AnEmptySource_IsItsEndToken() {
@@ -297,6 +413,27 @@ public sealed class ParserBaseTests {
     parser.Position = 2;
     Assert.That(parser.Ahead(() => parser.Term()), Is.False);
     Assert.That((parser.Position, parser.Farthest), Is.EqualTo((2, 0)));
+  }
+
+  /// <summary>
+  /// Boundaries of the chunks the buffer keeps its tokens in: the first chunk's first array (16), the
+  /// first chunk (1024), the chunks the chunk table has room for (2048) and a slot it made room for
+  /// before (3072); each token is the one read at its index.
+  /// </summary>
+  [TestCase(15)]
+  [TestCase(16)]
+  [TestCase(17)]
+  [TestCase(1023)]
+  [TestCase(1024)]
+  [TestCase(1025)]
+  [TestCase(2049)]
+  [TestCase(3073)]
+  public void TheTokenBuffer_KeepsEveryToken(int count) {
+    static string Text(int index) => index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    var buffer = new TokenBuffer<Token<Kind>>(new Source(string.Join(" ", Enumerable.Range(0, count))));
+    Assert.That(buffer[count - 1].Text, Is.EqualTo(Text(count - 1)));
+    Assert.That((buffer.Count, buffer.Last.Text), Is.EqualTo((count, Text(count - 1))));
+    Assert.That(Enumerable.Range(0, count).All(index => buffer[index].Text == Text(index)), Is.True);
   }
 
   /// <summary>The token buffer reads lazily and grows past its first array.</summary>
@@ -351,6 +488,22 @@ public sealed class ParserBaseTests {
     Assert.Throws<ArgumentNullException>(() => TestParser.Range(null!, parser.At(0), "x"));
     Assert.Throws<ArgumentNullException>(() => TestParser.Range(parser.At(0), null!, "x"));
     Assert.Throws<ArgumentNullException>(() => _ = new SyntaxErrorException(null!));
+  }
+
+  /// <summary>
+  /// Boundaries of first-token dispatch: an alternative whose attempt stays within the nesting limit
+  /// (on it, below it) is skipped with its failure recorded; one that would pass it (just past) is
+  /// tried, to raise the error, and records nothing.
+  /// </summary>
+  [TestCase(0, 3, true)]
+  [TestCase(1, 2, true)]
+  [TestCase(1, 3, false)]
+  public void AnAlternativeTheTokenCannotStart_IsSkippedWithinTheLimit(int entered, int depth, bool skipped) {
+    var parser = new TestParser("a b c", nesting: 3);
+    for (var level = 0; level < entered; level++)
+      parser.Enter();
+
+    Assert.That((parser.Skipped(2, depth), parser.Farthest), Is.EqualTo((skipped, skipped ? 2 : 0)));
   }
 
   /// <summary>A successful first pass never runs the second.</summary>
@@ -558,5 +711,141 @@ public sealed class ParserBaseTests {
     parser.JournalMode = 1;
     Assert.That((parser.Position, parser.TokenIn(1, parser.Position).Text), Is.EqualTo((0, "a")));
   }
+
+  /// <summary>Numbers as tokens that hold no reference, read from 0 up.</summary>
+  private sealed class Counter : ITokenSource<int> {
+
+    private int _next;
+
+    public int Next() => this._next++;
+
+  }
+
+  /// <summary>Runs a test on a thread of its own, whose pool of chunks starts empty.</summary>
+  private static void OnAFreshThread(Action test) {
+    Exception? failure = null;
+    var thread = new System.Threading.Thread(() => {
+      try {
+        test();
+      } catch (Exception exception) {
+        failure = exception;
+      }
+    });
+    thread.Start();
+    thread.Join();
+    if (failure is not null)
+      System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
+  }
+
+  private static string Text(int index) => index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+  /// <summary>
+  /// Boundaries of what a buffer released at its last token leaves for the next parse: the chunks
+  /// before the last token's - none within the first chunk (16, 1024 tokens), one past it (1025) -
+  /// up to the limit of chunks a thread keeps (256 of 256, 256 of 257).
+  /// </summary>
+  [TestCase(16, 0)]
+  [TestCase(1024, 0)]
+  [TestCase(1025, 1)]
+  [TestCase(2049, 2)]
+  [TestCase(256 * 1024 + 1, 256)]
+  [TestCase(257 * 1024 + 1, 256)]
+  public void AReleasedBuffer_LeavesTheChunksBeforeItsLastToken(int count, int pooled) => OnAFreshThread(() => {
+    var buffer = new TokenBuffer<int>(new Counter());
+    Assert.That(buffer[count - 1], Is.EqualTo(count - 1));
+    buffer.Release(count);
+    Assert.That((TokenBuffer<int>.Pooled, buffer.Count, buffer.Last), Is.EqualTo((pooled, count, count - 1)));
+    Assert.That(TokenBuffer<int>.PooledChunks, Is.EqualTo(256));
+  });
+
+  /// <summary>
+  /// Boundaries of the index a release keeps from: the chunk that holds it stays (1023 and 1024 keep
+  /// the first or the second chunk), and nothing is kept past the last token (an index past it, or
+  /// an empty buffer, releases what precedes the last token or nothing).
+  /// </summary>
+  [TestCase(3000, 0, 0)]
+  [TestCase(3000, 1023, 0)]
+  [TestCase(3000, 1024, 1)]
+  [TestCase(3000, 2048, 2)]
+  [TestCase(3000, 9999, 2)]
+  [TestCase(0, 5, 0)]
+  public void ARelease_KeepsTheChunkOfItsIndex(int count, int keepFrom, int pooled) => OnAFreshThread(() => {
+    var buffer = new TokenBuffer<int>(new Counter());
+    if (count > 0)
+      _ = buffer[count - 1];
+
+    buffer.Release(keepFrom);
+    Assert.That(TokenBuffer<int>.Pooled, Is.EqualTo(pooled));
+  });
+
+  /// <summary>
+  /// Errors: a token below what a release kept is not read; the tokens it kept are, and reading goes
+  /// on from the source past them; a second release at the same index changes nothing, a later one
+  /// releases the chunks between.
+  /// </summary>
+  [Test]
+  public void AReleasedBuffer_ReadsWhatItKeptAndOn() => OnAFreshThread(() => {
+    var buffer = new TokenBuffer<int>(new Counter());
+    _ = buffer[1500];
+    buffer.Release(1500);
+    buffer.Release(1500);
+    Assert.That(TokenBuffer<int>.Pooled, Is.EqualTo(1));
+    Assert.Throws<InvalidOperationException>(() => _ = buffer[1023]);
+    Assert.Throws<InvalidOperationException>(() => _ = buffer[-1]);
+    Assert.That((buffer[1024], buffer[1500], buffer[4000], buffer.Count), Is.EqualTo((1024, 1500, 4000, 4001)));
+    // Reading on took the pooled chunk back for the third chunk; the later release leaves the second and third.
+    buffer.Release(4000);
+    Assert.That(TokenBuffer<int>.Pooled, Is.EqualTo(2));
+    Assert.Throws<InvalidOperationException>(() => _ = buffer[3071]);
+    Assert.That(buffer[3072], Is.EqualTo(3072));
+  });
+
+  /// <summary>The next buffer on the thread takes the released chunks, and reads into them what it reads.</summary>
+  [Test]
+  public void TheNextBuffer_TakesTheReleasedChunks() => OnAFreshThread(() => {
+    var first = new TokenBuffer<Token<Kind>>(new Source(string.Join(" ", Enumerable.Range(0, 3000))));
+    _ = first[2999];
+    first.Release(2999);
+    Assert.That(TokenBuffer<Token<Kind>>.Pooled, Is.EqualTo(2));
+    var next = new TokenBuffer<Token<Kind>>(new Source(string.Join(" ", Enumerable.Range(5000, 1500))));
+    Assert.That(Enumerable.Range(0, 1500).All(index => next[index].Text == Text(5000 + index)), Is.True);
+    Assert.That((TokenBuffer<Token<Kind>>.Pooled, next.Last.Text), Is.EqualTo((0, "6499")));
+  });
+
+  /// <summary>A released chunk keeps none of the tokens it held: they are collected with the parse.</summary>
+  [Test]
+  public void AReleasedChunk_KeepsNoToken() => OnAFreshThread(() => {
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static (TokenBuffer<Token<Kind>> Buffer, WeakReference Token) Read() {
+      var buffer = new TokenBuffer<Token<Kind>>(new Source(string.Join(" ", Enumerable.Range(0, 1025))));
+      _ = buffer[1024];
+      return (buffer, new WeakReference(buffer[1023]));
+    }
+
+    var (buffer, token) = Read();
+    buffer.Release(1024);
+    GC.Collect();
+    GC.WaitForPendingFinalizers();
+    Assert.That((TokenBuffer<Token<Kind>>.Pooled, token.IsAlive, buffer[1024].Text), Is.EqualTo((1, false, "1024")));
+  });
+
+  /// <summary>
+  /// A parse releases the tokens before the position it ends at: a sum over two chunks leaves the
+  /// first; a failed parse, back at the start, keeps them all.
+  /// </summary>
+  [TestCase(700, true, 1)]
+  [TestCase(1, false, 0)]
+  public void Run_ReleasesTheTokensBeforeItsEnd(int terms, bool succeeds, int pooled) => OnAFreshThread(() => {
+    var parser = new TestParser(succeeds ? string.Join(" + ", Enumerable.Repeat("1", terms)) : "+");
+    var parsed = false;
+    try {
+      parser.Parse(parser.Sum, false);
+      parsed = true;
+    } catch (SyntaxErrorException) {
+    }
+
+    Assert.That((parsed, TokenBuffer<Token<Kind>>.Pooled), Is.EqualTo((succeeds, pooled)));
+    Assert.That(parser.Buffer.Last.Text, Is.EqualTo(succeeds ? "" : "+"));
+  });
 
 }

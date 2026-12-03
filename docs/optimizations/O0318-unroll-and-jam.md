@@ -57,7 +57,7 @@ loop's overhead, and costs `u` bodies plus the remainder in size. On an `emits: 
 
 ## How it is proven
 
-`structural+alias-facts+effect-facts` for the reordering under (2), `exhaustive-8bit+smt-bitvector` for associativity and commutativity of the reduction operations (5 s budget, timeout → `not applied: proof timeout`).
+`structural+alias-facts+effect-facts` for the reordering under (2), `exhaustive-8bit+smt-bitvector` for associativity and commutativity of the reduction operations (a work budget; out of work → `not applied: proof work limit`).
 
 ## When it must not fire
 

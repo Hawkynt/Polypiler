@@ -61,8 +61,8 @@ structural for call sequences (same calls, same order; the instantiated loop is
 compared with the original sequence by `smt-bitvector` on the argument values); `range+alias facts`
 for summarized bodies (`EffectFact` obligations instantiating the callee summary per iteration) plus
 the `loop-inductive` obligation of the sequence rule that consumes the result; bounded `exhaustive`
-interpretation with the callee's real body for `k`, `n` ≤ 4. A failed, unknown or timed-out obligation
-(budget 5 s each) leaves the IR unchanged and reports `not applied: proof timeout` or the failing
+interpretation with the callee's real body for `k`, `n` ≤ 4. A failed, unknown or out-of-work obligation
+(a work budget each) leaves the IR unchanged and reports `not applied: proof work limit` or the failing
 precondition.
 
 ## When it must not fire

@@ -72,14 +72,40 @@ public sealed class ParserBenchTests {
     Assert.That(((int)report["files"]!, report["rounds"]!.AsArray().Count, report["verdicts"]!["differences"]![0]!["file"]!.ToString()), Is.EqualTo((3, 4, "sub/c.toy")));
   }
 
+  /// <summary>Test design 1: where the first parser takes CPU time, the CPU times have a ratio too.</summary>
+  [Test]
+  public void ParsersThatTakeCpuTime_HaveACpuRatio() {
+    this.Source("c/a.toy", "fine");
+    static bool Busy(byte[] _) {
+      using var process = System.Diagnostics.Process.GetCurrentProcess();
+      var start = process.TotalProcessorTime;
+      for (var watch = System.Diagnostics.Stopwatch.StartNew(); watch.ElapsedMilliseconds < 200;) {
+        process.Refresh();
+        if (process.TotalProcessorTime > start)
+          break;
+      }
+
+      return true;
+    }
+
+    var timed = new Dictionary<string, ParserBenchLanguage> { ["busy"] = new("busy", ".toy", [new("hand", Busy), new("generated", _ => true)]) };
+    var (exit, output, _) = this.Run(timed, "--language", "busy", "--corpus", "c", "--rounds", "0", "--out", "r.json");
+    var report = JsonNode.Parse(File.ReadAllText(Path.Combine(this._folder.Path, "r.json")))!;
+    IsValid(report);
+    Assert.That((exit, (double?)report["rounds"]![0]!["cpuRatio"] >= 0), Is.EqualTo((0, true)));
+    Assert.That(output.Split('\n')[1], Does.Contain(", CPU ratio "));
+  }
+
   /// <summary>Test design 3: an empty corpus measures zeros; a single parser has no ratio; zero warm rounds is the cold round alone.</summary>
   [Test]
   public void AnEmptyCorpus_MeasuresZeros() {
     Directory.CreateDirectory(Path.Combine(this._folder.Path, "empty"));
     var single = new Dictionary<string, ParserBenchLanguage> { ["one"] = new("one", ".one", [new("generated", _ => true)]) };
     var (exit, output, _) = this.Run(single, "--language", "one", "--corpus", "empty", "--rounds", "0", "--out", "r.json");
-    // Allocations are counted for the whole process, which runs other tests beside this one.
-    Assert.That((exit, output.Split('\n')[1][..33], output.Split('\n')[2]), Is.EqualTo((0, "cold: generated 0 ms (0.0 MiB/s, ", "verdicts: generated accepts 0; 0 differ")));
+    // Allocations are counted for the whole process, which runs other tests beside this one, and the
+    // round's time is the clock's: listing an empty folder takes a millisecond on a loaded machine.
+    Assert.That((exit, output.Split('\n')[2]), Is.EqualTo((0, "verdicts: generated accepts 0; 0 differ")));
+    Assert.That(output.Split('\n')[1], Does.Match(@"^cold: generated \d ms \(0\.0 MiB/s, "));
     var report = JsonNode.Parse(File.ReadAllText(Path.Combine(this._folder.Path, "r.json")))!;
     IsValid(report);
     Assert.That(report["rounds"]![0]!["ratio"], Is.Null);
