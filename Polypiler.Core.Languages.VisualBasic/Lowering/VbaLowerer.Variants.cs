@@ -919,12 +919,30 @@ internal sealed partial class VbaLowerer {
   /// overflowing.
   /// </summary>
   private IEnumerable<IrStmt> VariantFor(VbaFor loop, IrLocal counter) {
-    var start = this.Bound(this.Expression(loop.Start), loop.Line);
+    // Under On Error Resume Next the head runs as cscript runs it: the start, the end and the step
+    // evaluated, the counter given the start, then the bounds converted, so an error in a conversion
+    // leaves the counter its start (#1745).
+    var resuming = this.Script && this._resuming is not null;
+    VbaValue Evaluated(VbaExpr bound) {
+      var value = this.Expression(bound);
+      return resuming ? new(new IrLocalRef(this.Temporary(IrType.Variant, this.Box(value, loop.Line))), VbaType.Variant) { Tags = TagsOf(value) } : value;
+    }
+
+    var startValue = Evaluated(loop.Start);
+    var endValue = Evaluated(loop.End);
+    VbaValue? stepValue = loop.Step is null ? null : Evaluated(loop.Step);
+    if (resuming) {
+      if (this._inference?.Candidates.Contains(loop.Variable) == true)
+        this.Record(loop.Variable, startValue);
+      this._pending.Add(new IrAssign(counter, startValue.Expr));
+    }
+
+    var start = this.Bound(startValue, loop.Line);
     var startHeld = this.Temporary(IrType.Variant, this.Box(start, loop.Line));
-    var end = this.Bound(this.Expression(loop.End), loop.Line);
+    var end = this.Bound(endValue, loop.Line);
     // VBScript's bounds are each held where they are evaluated, before the start is widened by the others.
     var limit = this.Script ? this.Temporary(IrType.Variant, this.Box(end, loop.Line)) : null;
-    var step = loop.Step is null ? new VbaValue(I16(1), VbaType.Integer) : this.Bound(this.Expression(loop.Step), loop.Line);
+    var step = stepValue is null ? new VbaValue(I16(1), VbaType.Integer) : this.Bound(stepValue.Value, loop.Line);
     var by = this.Script ? this.Temporary(IrType.Variant, this.Box(step, loop.Line)) : null;
     if (this.Script && ((TagsOf(end) | TagsOf(step)) & ~Absorbed(TagsOf(start))) != VbaTags.None) {
       start = this.Widened(new(new IrLocalRef(startHeld), VbaType.Variant) { Tags = TagsOf(start) }, limit!, by!, TagsOf(end), TagsOf(step), loop.Line);
