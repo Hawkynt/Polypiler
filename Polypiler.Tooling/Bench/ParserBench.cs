@@ -126,7 +126,7 @@ public static class ParserBenchLanguages {
 
   private static bool Go(byte[] source) {
     try {
-      GoParser.ParseFile(new GoSource(source));
+      GoParser.ParseFileOnItsOwnStack(new GoSource(source));
       return true;
     } catch (Exception exception) when (exception is GoSyntaxException or GoNestingException) {
       return false;

@@ -86,7 +86,9 @@ The version axis compares dotted numbers (`3.9 < 3.10`), every other axis compar
 ### The metas of a generated grammar
 
 `@class`, `@namespace`, `@token_type` and `@token_kind` name the generated class, its namespace, the
-token class (an `IToken<TKind>`) and the kind enum; `@start "a b"` names the start rules, each
+token type (an `IToken<TKind>`) and the kind enum; `@token_struct` says the token type is a struct,
+which the buffer keeps in its arrays without an object per token, and the parser derives from
+`ValueParserBase` instead of `ParserBase`; `@start "a b"` names the start rules, each
 generated as a public `ParseA()` (default: the rule `start`). `@tokens` lists the token names, one
 per line, as `NAME Kind`, or `NAME - Method Type` where a method of the hand-written half reads the
 token, or `NAME ~ Method Type` where the method reads one without consuming it (the token at the
@@ -142,8 +144,11 @@ errors unless the hand-written half overrides `SyntaxError`.
 
 ## The runtime
 
-`ParserBase<TToken, TKind>` in `Polypiler.Core.Syntax` keeps the position in a token buffer filled
-as far as the rules read; memo tables per rule made on first use; the nesting limit (`MaxNesting`,
+`ParserCore<TToken, TKind>` in `Polypiler.Core.Syntax` - with `ParserBase` above it for tokens that
+are objects and `ValueParserBase` for tokens that are structs - keeps the position in a token buffer
+filled as far as the rules read, in chunks of 1024 tokens (the end of `Run` leaves those wholly
+before its position, up to 256, to the next parse on the same thread, and keeps the rest readable for
+its caller); memo tables per rule made on first use; the nesting limit (`MaxNesting`,
 default 1000) with `NestingExceeded`; the farthest failure outside lookaheads; and `Run`, the two
 passes: the first without the invalid rules, the second, after a failed first only, with them. What
 neither explains is `UnexplainedError`, `invalid syntax` at the farthest failure unless the grammar

@@ -49,10 +49,12 @@ public sealed class ParserEmitter {
   private readonly List<Method> _methods = [];
   private readonly Dictionary<string, int> _ruleIds = new(StringComparer.Ordinal);
   private readonly HashSet<string> _empty = new(StringComparer.Ordinal);
+  private readonly HashSet<string> _read = new(StringComparer.Ordinal);
   private readonly HashSet<string> _keywords = new(StringComparer.Ordinal);
   private readonly HashSet<string> _softKeywords = new(StringComparer.Ordinal);
   private readonly string _tokenType;
   private readonly string _kindType;
+  private readonly string _base;
   private readonly (string Method, string Type)? _softKeyword;
   private readonly bool _generateGuards;
   private readonly string _enter;
@@ -66,6 +68,7 @@ public sealed class ParserEmitter {
     this._tokens = GrammarTokens.Of(grammar);
     this._tokenType = grammar.Meta("token_type") ?? throw new GrammarException("the grammar names no token type: @token_type");
     this._kindType = grammar.Meta("token_kind") ?? throw new GrammarException("the grammar names no token kind: @token_kind");
+    this._base = grammar.HasMeta("token_struct") ? "ValueParserBase" : "ParserBase";
     foreach (var line in (grammar.Meta("literals") ?? "").Split('\n')) {
       var words = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
       if (words.Length == 0)
@@ -105,6 +108,18 @@ public sealed class ParserEmitter {
     // nothing enters its rules counting the level alone.
     this._enter = grammar.Rules.Any(rule => rule.Memo || rule.LeftRecursive) ? "this.EnterRule();" : "this.EnterLevel();";
 
+    // The rules whose value is read - by a start rule's caller, an action, or a caller that passes it
+    // on as its own value and is read itself - to a fixed point.
+    this._read.UnionWith(StartRules(grammar));
+    for (var changed = true; changed;) {
+      var before = this._read.Count;
+      foreach (var rule in grammar.Rules)
+        foreach (var alt in rule.Rhs.Alts)
+          this.MarkRead(alt, this._read.Contains(rule.Name));
+
+      changed = this._read.Count != before;
+    }
+
     // The rules that may match without consuming a token, to a fixed point.
     for (var changed = true; changed;) {
       changed = false;
@@ -133,6 +148,53 @@ public sealed class ParserEmitter {
     _ => true
   };
 
+  private static IReadOnlyList<string> StartRules(ParserGrammar grammar) => grammar.Words("start") is { Count: > 0 } named ? named : ["start"];
+
+  /// <summary>
+  /// Marks the rules an alternative reads the value of: a named item's, which its action may read, and
+  /// the one value of an alternative without action where the method's own value is read. A lookahead
+  /// reads none; a loop, a gather, a hook and a group of its own are taken as reading theirs.
+  /// </summary>
+  private void MarkRead(Alt alt, bool methodRead) {
+    var values = ValueItems(alt).ToList();
+    foreach (var item in alt.Items)
+      this.MarkRead(item.Item, item.Name is not null || (methodRead && alt.Action is null && values.Count == 1 && values[0] == item));
+  }
+
+  private void MarkRead(GrammarItem item, bool read) {
+    switch (item) {
+      case NameLeaf leaf when read && this._grammar.Rules.Contains(leaf.Value):
+        this._read.Add(leaf.Value);
+        break;
+      case Lookahead lookahead:
+        this.MarkRead(lookahead.Node, false);
+        break;
+      case Forced forced:
+        this.MarkRead(forced.Node, read);
+        break;
+      case Opt opt:
+        this.MarkRead(opt.Node, read);
+        break;
+      case Group { Rhs.CanBeInlined: true } group:
+        this.MarkRead(group.Rhs.Alts[0].Items[0].Item, read);
+        break;
+      case Group group:
+        foreach (var alt in group.Rhs.Alts)
+          this.MarkRead(alt, true);
+
+        break;
+      case Repeat repeat:
+        this.MarkRead(repeat.Node, true);
+        break;
+      case Gather gather:
+        this.MarkRead(gather.Node, true);
+        break;
+      case Hook hook:
+        this.MarkRead(hook.Node, true);
+        break;
+    }
+  }
+
   /// <summary>Generates the C# of a grammar that <see cref="GrammarChecker.Check"/> found valid.</summary>
   /// <param name="grammar">The checked grammar.</param>
   /// <param name="options">The names and the profile.</param>
@@ -146,7 +208,7 @@ public sealed class ParserEmitter {
   private string Emit() {
     var ns = this._options.Namespace ?? this._grammar.Meta("namespace") ?? throw new GrammarException("the grammar names no namespace: @namespace or --namespace");
     var name = this._options.ClassName;
-    var starts = this._grammar.Words("start") is { Count: > 0 } named ? named : ["start"];
+    var starts = StartRules(this._grammar);
     foreach (var rule in this._grammar.Rules)
       this._methods.Add(new(RuleMethod(rule.Name), RuleType(rule), this.Guarded(rule.Rhs), null, rule));
 
@@ -170,7 +232,7 @@ public sealed class ParserEmitter {
       text.Append(CultureInfo.InvariantCulture, $"using {item};\n");
 
     text.Append(CultureInfo.InvariantCulture, $"\nnamespace {ns};\n\n");
-    text.Append(CultureInfo.InvariantCulture, $"partial class {name} : ParserBase<{this._tokenType}, {this._kindType}> {{\n\n");
+    text.Append(CultureInfo.InvariantCulture, $"partial class {name} : {this._base}<{this._tokenType}, {this._kindType}> {{\n\n");
     text.Append("  /// <summary>The keywords of the grammar: its literals in single quotes that are identifiers.</summary>\n");
     text.Append(CultureInfo.InvariantCulture, $"  public static IReadOnlyList<string> Keywords {{ get; }} = [{string.Join(", ", this._keywords.Order(StringComparer.Ordinal).Select(Quote))}];\n\n");
     text.Append("  /// <summary>The soft keywords of the grammar: its literals in double quotes that are identifiers.</summary>\n");
@@ -623,6 +685,10 @@ public sealed class ParserEmitter {
       value = action;
     } else if (method.Kind == ArtificialKind.Gather) {
       value = "Gathered(elem, seq)";
+    } else if (values.Count == 1 && values[0].Item is not Cut && method is { Rule: { } unread, Type: "object" } && !this._read.Contains(unread.Name) && this._dummy.Type == "object") {
+      // No caller reads the rule's value, only whether it matched: the item's value need not be kept,
+      // which for a token that is a value would box it.
+      value = this._dummy.Expression;
     } else if (values.Count == 1 && values[0].Item is not Cut) {
       value = names[names.Count - 1];
       var type = this.TypeOf(values[0]);
