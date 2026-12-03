@@ -206,6 +206,22 @@ public abstract class ParserCore<TToken, TKind> where TToken : IToken<TKind> whe
     this._level = level;
   }
 
+  /// <summary>
+  /// The test of an alternative the next token cannot start (first-token dispatch): whether it must be
+  /// tried all the same, because its attempt would nest <paramref name="depth"/> levels and so past
+  /// <see cref="MaxNesting"/>, an error it has to raise. Otherwise the failure its attempt would record
+  /// at the position is recorded, and it is not tried.
+  /// </summary>
+  /// <param name="mark">The position the alternative starts at.</param>
+  /// <param name="depth">The levels of nesting a failed attempt of the alternative enters.</param>
+  protected bool Unexpected(int mark, int depth) {
+    if (this._level + depth > this.MaxNesting)
+      return true;
+
+    this.FailAt(mark);
+    return false;
+  }
+
   /// <summary>Leaves a rule.</summary>
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   protected void LeaveRule() => this._level--;

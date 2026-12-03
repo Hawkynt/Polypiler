@@ -211,3 +211,16 @@ the rest is the grammar's own lists and part objects), the collector promotes 19
 2172 in a cold round, and its pauses take 932 ms instead of 1522. The CPU time, measured with the
 machine at a load of 27 to 30, moved within the noise: 2.16 and 2.87 s warm against 2.17 and 2.95 s,
 the hand-written parser 2.22 and 2.31 s in the same pairs.
+
+**First-token dispatch** ([GRAMMARS.md](../architecture/GRAMMARS.md#first-token-dispatch)). An
+alternative the next token cannot start is no longer tried, its failure recorded as the attempt would
+have; Python, Kotlin, Rust and C++ declare `@literals_by_text`, so that their keywords and operators
+count. The generated code tests 58 alternatives of Python, 83 of Rust, 45 of Go, 39 of C++ and of
+VBScript and 31 of Kotlin. Three alternating pairs each, least warm CPU time against the build before:
+VBScript 9–10 ms against 12 ms, Python 0.48–0.50 s against 0.50–0.53 s, Rust, C++ and Kotlin within
+a millisecond, Go unchanged (0.255–0.27 s on `src/net`, 2.20–2.28 s on `src/cmd/compile`). Go gains
+nothing because its grammar already tests the next token in predicates where go/parser switches on
+it, and its hot rules start with those predicates or with tokens a method reads. Left-factoring - parsing the
+common prefix of `A B | A C` once - is not done: the second parse of `A` is redundant only where its
+actions have no effect beyond their value, which the generator cannot see in C# actions (Go's
+`BeginPrimary` keeps state), and a prefix of tokens alone costs one buffer read to repeat.

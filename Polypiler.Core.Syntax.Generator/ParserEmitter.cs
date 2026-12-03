@@ -55,6 +55,7 @@ public sealed class ParserEmitter {
   private readonly string _tokenType;
   private readonly string _kindType;
   private readonly string _base;
+  private readonly bool _literalsByText;
   private readonly (string Method, string Type)? _softKeyword;
   private readonly bool _generateGuards;
   private readonly string _enter;
@@ -69,6 +70,7 @@ public sealed class ParserEmitter {
     this._tokenType = grammar.Meta("token_type") ?? throw new GrammarException("the grammar names no token type: @token_type");
     this._kindType = grammar.Meta("token_kind") ?? throw new GrammarException("the grammar names no token kind: @token_kind");
     this._base = grammar.HasMeta("token_struct") ? "ValueParserBase" : "ParserBase";
+    this._literalsByText = grammar.HasMeta("literals_by_text");
     foreach (var line in (grammar.Meta("literals") ?? "").Split('\n')) {
       var words = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
       if (words.Length == 0)
@@ -193,6 +195,114 @@ public sealed class ParserEmitter {
         this.MarkRead(hook.Node, true);
         break;
     }
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // First tokens
+
+  /// <summary>
+  /// The kinds and the texts a match of an item must start with - its first token is of one of the
+  /// kinds or spelled as one of the texts - and the levels of nesting an attempt that fails at its
+  /// first token enters: a rule call is one, and the attempt tries every alternative of each rule it
+  /// calls.
+  /// </summary>
+  private sealed record Start(SortedSet<string> Kinds, SortedSet<string> Texts, int Depth) {
+
+    public Start(string? kind, string? text) : this(new(StringComparer.Ordinal), new(StringComparer.Ordinal), 0) {
+      if (kind is not null)
+        this.Kinds.Add(kind);
+      if (text is not null)
+        this.Texts.Add(text);
+    }
+
+  }
+
+  /// <summary>The most kinds and texts an alternative is dispatched on; past it the test costs more than the call it saves.</summary>
+  private const int MaxDispatchTokens = 32;
+
+  private readonly Dictionary<string, Start?> _ruleStarts = new(StringComparer.Ordinal);
+
+  /// <summary>
+  /// The start of a rule: <see langword="null"/> where it is not known - a left-recursive rule, or one
+  /// with an alternative whose start is not known - or not to be trusted: a memoized rule, whose entry may stand for a token another mode of a
+  /// modeful source read at the position.
+  /// </summary>
+  private Start? RuleStart(string name) {
+    if (this._ruleStarts.TryGetValue(name, out var known))
+      return known;
+
+    // A rule that reaches itself through the items this follows is on a cycle of the checker's first
+    // graph, and so left-recursive: the recursion ends there.
+    var rule = this._grammar.Rules[name];
+    var start = rule.LeftRecursive || rule.Memo ? null : this.RhsStart(rule.Rhs, 1);
+    this._ruleStarts[name] = start;
+    return start;
+  }
+
+  /// <summary>The start of a choice tried in a method of its own, which enters <paramref name="levels"/> levels.</summary>
+  private Start? RhsStart(Rhs rhs, int levels) {
+    var union = new Start(null, null);
+    var depth = 0;
+    foreach (var alt in rhs.Alts) {
+      if (this.AltStart(alt) is not { } start)
+        return null;
+
+      union.Kinds.UnionWith(start.Kinds);
+      union.Texts.UnionWith(start.Texts);
+      depth = Math.Max(depth, start.Depth);
+    }
+
+    return union with { Depth = depth + levels };
+  }
+
+  /// <summary>
+  /// The start of an alternative: its first item's, where that item must consume a token of a kind the
+  /// grammar names, or a keyword or an operator of a grammar that declares <c>@literals_by_text</c>
+  /// (its hand-written half matches them by their text alone). An alternative of the second pass, with guards, or whose first item may match
+  /// nothing, run a hook or a predicate, or throw, has none: it is always tried.
+  /// </summary>
+  private Start? AltStart(Alt alt) => alt.IsInvalid || alt.Guards.Count > 0 || alt.Items.Count == 0 ? null : this.ItemStart(alt.Items[0].Item);
+
+  private Start? ItemStart(GrammarItem item) {
+    switch (item) {
+      case NameLeaf leaf when this._grammar.Rules.Contains(leaf.Value):
+        return this.RuleStart(leaf.Value);
+      case NameLeaf leaf when this._tokens.TryGetValue(leaf.Value, out var token) && token is { Method: null, Kind: { } tokenKind }:
+        return new(tokenKind, null);
+      case StringLeaf literal when this._literals.TryGetValue(literal.Text, out var kind):
+        return new(kind, null);
+      case StringLeaf { Kind: not LiteralKind.SoftKeyword } literal when this._literalsByText:
+        return new(null, literal.Text);
+      case Group group:
+        return group.Rhs.CanBeInlined ? this.ItemStart(group.Rhs.Alts[0].Items[0].Item) : this.RhsStart(group.Rhs, 1);
+      case Repeat { Minimum: > 0 } repeat when this.ItemStart(repeat.Node) is { } element:
+        return element with { Depth = element.Depth + 1 };
+      case Gather gather when this.ItemStart(gather.Node) is { } element:
+        return element with { Depth = element.Depth + 1 };
+      default:
+        return null;
+    }
+  }
+
+  /// <summary>
+  /// The test an alternative is dispatched on: true where the next token may start it, or where an
+  /// attempt would nest past the limit and must raise that error; otherwise the attempt's failure is
+  /// recorded and the alternative is not tried. An alternative whose first item is a token reads that
+  /// token at once, and one whose start is not known is always tried: both have none.
+  /// </summary>
+  private string? Dispatch(Alt alt) {
+    if (this.AltStart(alt) is not { Depth: > 0 } start || start.Kinds.Count + start.Texts.Count > MaxDispatchTokens)
+      return null;
+
+    var kinds = string.Join(" or ", start.Kinds.Select(kind => $"{this._kindType}.{kind}"));
+    var texts = string.Join(" or ", start.Texts.Select(Quote));
+    var test = (kinds.Length, texts.Length) switch {
+      (_, 0) => $"this.ReadAt(_mark).Kind is {kinds}",
+      (0, _) => $"this.ReadAt(_mark).Text is {texts}",
+      _ => $"this.ReadAt(_mark) is {{ Kind: {kinds} }} or {{ Text: {texts} }}"
+    };
+
+    return $"({test} || this.Unexpected(_mark, {start.Depth.ToString(CultureInfo.InvariantCulture)}))";
   }
 
   /// <summary>Generates the C# of a grammar that <see cref="GrammarChecker.Check"/> found valid.</summary>
@@ -595,6 +705,9 @@ public sealed class ParserEmitter {
       text.Append(CultureInfo.InvariantCulture, $"{pad}var _cut = false;\n");
 
     var (condition, value, post) = this.Alternative(alt, method);
+    if (this.Dispatch(alt) is { } dispatch)
+      condition = dispatch + ConditionSeparator + condition;
+
     text.Append(CultureInfo.InvariantCulture, $"{pad}if ({condition}) {{\n");
     foreach (var line in post)
       text.Append(CultureInfo.InvariantCulture, $"{pad}  {line}\n");
@@ -628,6 +741,9 @@ public sealed class ParserEmitter {
       text.Append(CultureInfo.InvariantCulture, $"    var _children = new List<{element}>();\n");
 
     var (condition, value, _) = this.Alternative(alt, method);
+    if (this.Dispatch(alt) is { } dispatch)
+      condition = dispatch + ConditionSeparator + condition;
+
     text.Append(CultureInfo.InvariantCulture, $"    while ({condition}) {{\n");
 
     if (lazy)
