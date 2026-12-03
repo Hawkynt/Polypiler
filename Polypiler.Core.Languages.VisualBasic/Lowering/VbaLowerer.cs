@@ -39,6 +39,12 @@ internal sealed partial class VbaLowerer(string file, List<Diagnostic> diagnosti
     /// <summary>The kinds a call's result may hold: those the inference found for a clone, any for a dynamic result.</summary>
     public VbaTags ResultTags { get; init; } = VbaTags.Any;
 
+    /// <summary>Whether each parameter is passed by reference (#1745): a VBScript <c>ByRef</c> one the procedure assigns or passes on.</summary>
+    public IReadOnlyList<bool> ByReference { get; init; } = [];
+
+    /// <summary>Whether a parameter is passed by reference, its value written back to the variable passed.</summary>
+    public bool ByReferenceAt(int index) => index < this.ByReference.Count && this.ByReference[index];
+
   }
 
   private readonly Dictionary<string, VbaType> _types = new(StringComparer.OrdinalIgnoreCase);
@@ -96,6 +102,7 @@ internal sealed partial class VbaLowerer(string file, List<Diagnostic> diagnosti
     if (diagnostics.Count > 0)
       return null;
 
+    this.PassByReference(procedures);
     var functions = this.LowerAll(procedures);
     if (diagnostics.Count > 0)
       return null;
@@ -105,7 +112,7 @@ internal sealed partial class VbaLowerer(string file, List<Diagnostic> diagnosti
     if (diagnostics.Count > 0)
       return null;
 
-    var globals = this._globals.Values.Select(global => global.Global).Concat(this.ErrGlobals()).ToList();
+    var globals = this._globals.Values.Select(global => global.Global).Concat(this.ErrGlobals()).Concat(this._outputs.Values).ToList();
     // A script of constants alone is the table they make.
     var constants = this.Script && procedures.Count == 0 ? this.ModuleConstants() : [];
     return new IrModule(name, functions, constants) { Types = this._declarations, Globals = globals, DynamicSemantics = this.Dynamic ? Semantics.Instance.Language : null };

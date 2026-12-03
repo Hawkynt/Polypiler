@@ -11,7 +11,7 @@ namespace Polypiler.Tests.Frontends.VBScript;
 
 /// <summary>
 /// The forms #1735 still refused (#1745), each run as cscript runs it: the blocks under
-/// <c>On Error Resume Next</c>. Every probe is checked in the interpreter and against cscript, Microsoft's
+/// <c>On Error Resume Next</c>, the <c>ByRef</c> parameters a procedure assigns. Every probe is checked in the interpreter and against cscript, Microsoft's
 /// on Windows, the reference, and Wine's elsewhere, where a third column gives Wine's value if it differs.
 /// </summary>
 [TestFixture]
@@ -37,6 +37,106 @@ public sealed class VBScriptRefusedFormsTests {
     new object?[] { "If z = 1 Then : s = \"t\" : ElseIf 1/z Then : s = s & \"ei\" : Else : s = s & \"e\" : End If : s = s & \"a\"", "eia|11", null },
     new object?[] { "If z = 1 Then : s = \"t\" : ElseIf z = 2 Then : s = \"u\" : Else : s = s & \"e\" : x = 1/z : End If", "e|11", null }
   ];
+
+  /// <summary>The procedures the calls of <see cref="_byReference"/> pass their arguments to.</summary>
+  private const string Procedures = """
+    Class C
+      Public P
+      Public Sub Touch() : g = 5 : End Sub
+    End Class
+    Dim g, ga(1)
+    Sub Inc(v) : v = v + 1 : End Sub
+    Sub IncV(ByVal v) : v = v + 1 : End Sub
+    Function G2(v) : v = v * 2 : G2 = v + 1 : End Function
+    Sub Twice(w) : Inc w : Inc w : End Sub
+    Sub Bad(v) : v = 5 : x = 1 / 0 : End Sub
+    Sub Clear(o) : Set o = Nothing : End Sub
+    Sub Two(a, b) : a = a + 1 : b = b + 10 : End Sub
+    Sub SetG(v) : v = 1 : g = 2 : End Sub
+    Sub Loop3(v) : For v = 1 To 3 : Next : End Sub
+    Sub ReadsG() : x = g : End Sub
+    Sub ViaCall(v) : v = 1 : ReadsG : End Sub
+    Sub ViaMember(v)
+      v = 1
+      Dim o : Set o = New C
+      o.Touch
+    End Sub
+    Sub Down(v, n)
+      If n > 0 Then
+        v = v + n
+        Down v, n - 1
+      End If
+    End Sub
+
+    """;
+
+  /// <summary>A call that passes arguments to a <c>ByRef</c> parameter the procedure assigns: the statements of <c>F</c>, which returns what it sets <c>F</c> to.</summary>
+  private static readonly object?[] _byReference = [
+    new object?[] { "k = 1 : Inc k : F = k", "2", null },
+    new object?[] { "k = 1 : Inc (k) : F = k", "1", null },
+    new object?[] { "k = 1 : Inc(k) : F = k", "1", null },
+    new object?[] { "k = 1 : Inc k + 0 : F = k", "1", null },
+    new object?[] { "k = 0 : Down k, 3 : F = k", "6", null },
+    new object?[] { "g = 0 : Down g, 2 : F = g", "3", null },
+    new object?[] { "Inc 5 : F = \"ok\"", "ok", null },
+    new object?[] { "k = 1 : Call Inc(k) : F = k", "2", null },
+    new object?[] { "k = 1 : Call Inc((k)) : F = k", "1", null },
+    new object?[] { "k = 3 : x = G2(k) : F = x & \",\" & k", "7,6", null },
+    new object?[] { "k = 3 : x = G2((k)) : F = x & \",\" & k", "7,3", null },
+    new object?[] { "k = 1 : Twice k : F = k", "3", null },
+    new object?[] { "g = 1 : Inc g : F = g", "2", null },
+    new object?[] { "Dim a(1) : a(0) = 1 : Inc a(0) : F = a(0)", "2", null },
+    new object?[] { "Set o = New C : o.P = 1 : Inc o.P : F = o.P", "1", null },
+    new object?[] { "On Error Resume Next : k = 1 : Bad k : F = k & \"|\" & Err.Number", "5|11", null },
+    new object?[] { "On Error Resume Next : k = \"a\" : Inc k : F = k & \"|\" & Err.Number", "a|13", null },
+    new object?[] { "k = 1 : IncV k : F = k", "1", null },
+    new object?[] { "Set d = New C : Clear d : F = CStr(d Is Nothing)", "True", null },
+    new object?[] { "k = 0 : Loop3 k : F = k", "4", "an error, 'Variable uses an Automation type not supported'" }
+  ];
+
+  private static string Passed(string body)
+    => Procedures + "Function F()\n  Dim k, x, o, d\n  " + body.Replace(" : ", "\n  ", StringComparison.Ordinal) + "\nEnd Function\n";
+
+  [TestCaseSource(nameof(_byReference))]
+  public void AnArgumentOfAByRefParameter_IsWhatCScriptMakesOfIt(string body, string cscript, string? wine)
+    => Assert.That(Text(Call(Imported(Passed(body)), "F")), Is.EqualTo(cscript));
+
+  [TestCaseSource(nameof(_byReference))]
+  [Category("EndToEnd")]
+  public void AnArgumentOfAByRefParameter_IsWhatCScriptPrints(string body, string cscript, string? wine) => Compared(Passed(body), cscript, wine);
+
+  /// <summary>The host calls a procedure with a parameter passed by reference with values, as the procedure declares it.</summary>
+  [Test]
+  public void AProcedureWithAByRefParameter_TakesAValueFromTheHost()
+    => Assert.That(Text(Call(Imported(Procedures), "G2", new IrVariant(IrVariantTag.I16, (short)3))), Is.EqualTo("7"));
+
+  /// <summary>What a copy cannot tell from a reference is refused where the call stands.</summary>
+  [TestCase("k = 1 : Two k, k : F = k", "'k' passed by reference twice to 'Two'")]
+  [TestCase("g = 0 : SetG g : F = g", "the module-level variable 'g' passed by reference to 'SetG'")]
+  [TestCase("g = 0 : ViaCall g : F = g", "the module-level variable 'g' passed by reference to 'ViaCall'")]
+  [TestCase("g = 0 : ViaMember g : F = g", "the module-level variable 'g' passed by reference to 'ViaMember'")]
+  [TestCase("Inc ga : F = 1", "the module-level array 'ga' passed by reference")]
+  public void AnAliasOfAByRefParameter_IsRefused(string body, string construct) {
+    var result = VBScriptFrontend.Import("t.vbs", Passed(body));
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.ToString()), Has.Some.Contains(construct));
+  }
+
+  /// <summary>A procedure of a class passed to a <c>ByRef</c> parameter is called, and its value passed.</summary>
+  private const string Method = "Sub Inc(v) : v = v + 1 : End Sub\nClass K\n  Function Seven() : Seven = 7 : End Function\n  Function M() : Inc Seven : M = Seven : End Function\nEnd Class\nFunction F()\n  Dim o : Set o = New K : F = o.M()\nEnd Function\n";
+
+  [Test]
+  public void AMethodPassedByReference_IsAValue() => Assert.That(Text(Call(Imported(Method), "F")), Is.EqualTo("7"));
+
+  [Test]
+  [Category("EndToEnd")]
+  public void AMethodPassedByReference_IsWhatCScriptPrints() => Compared(Method, "7", null);
+
+  /// <summary>A field of a class passed by reference, which the copy of a parameter does not reach, is refused.</summary>
+  [Test]
+  public void AFieldPassedByReference_IsRefused() {
+    var result = VBScriptFrontend.Import("t.vbs", "Sub Inc(v) : v = v + 1 : End Sub\nClass C\n  Private n\n  Sub M() : Inc n : End Sub\nEnd Class\n");
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.ToString()), Has.Some.Contains("the field 'n' passed by reference"));
+  }
 
   private static string Resumed(string body)
     => "Function F()\n  On Error Resume Next\n  Dim i, s, z, x\n  z = 0\n  " + body.Replace(" : ", "\n  ", StringComparison.Ordinal) + "\n  F = s & \"|\" & Err.Number\nEnd Function\n";

@@ -260,6 +260,7 @@ internal static class VBScriptClassic {
     VbsBinaryExpr binary => new VbaBinary(Expression(binary.Left), Operator(binary.Op), Expression(binary.Right), binary.Line),
     VbsCallOrIndexExpr call => new VbaCall(Expression(call.Target), [.. call.Arguments.Select(Expression)], call.Line),
     VbsMemberExpr member => new VbaMember(Expression(member.Target), member.Member, member.Line),
+    VbsParenExpr parenthesized => new VbaParenthesized(Expression(parenthesized.Inner), parenthesized.Line),
     _ => new VbaNew(((VbsNewExpr)expression).ClassName, expression.Line)
   };
 

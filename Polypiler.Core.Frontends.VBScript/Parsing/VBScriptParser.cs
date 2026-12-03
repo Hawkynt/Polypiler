@@ -249,11 +249,21 @@ internal sealed partial class VBScriptParser {
         : new VbsAssignStmt(subject, tail.Values![0], IsSet: false, start.Line, start.Column);
     }
 
+    // A statement in parentheses calls what they hold.
+    if (subject is VbsParenExpr { Inner: var inner })
+      subject = inner;
     if (tail.Values is { } arguments)
       return new VbsCallStmt(subject, arguments, start.Line, start.Column);
 
-    return subject is VbsCallOrIndexExpr call ? new VbsCallStmt(call.Target, call.Arguments, start.Line, start.Column) : new VbsCallStmt(subject, [], start.Line, start.Column);
+    // The parentheses of a call statement without Call around one argument make it a value: Inc(k) passes k by value.
+    return subject is VbsCallOrIndexExpr call
+      ? new VbsCallStmt(call.Target, call.Arguments is [var only] ? [Parenthesized(only)] : call.Arguments, start.Line, start.Column)
+      : new VbsCallStmt(subject, [], start.Line, start.Column);
   }
+
+  /// <summary>An expression in parentheses: kept as such where it could otherwise be passed by reference, a name, an element or a call.</summary>
+  private static VbsExpr Parenthesized(VbsExpr inner)
+    => inner is VbsIdentExpr or VbsCallOrIndexExpr or VbsMemberExpr ? new VbsParenExpr(inner, inner.Line, inner.Column) : inner;
 
   private static VbsBinaryOp Comparison(VBScriptToken token) => token.Kind switch {
     VBScriptTokenKind.Equal => VbsBinaryOp.Equal,

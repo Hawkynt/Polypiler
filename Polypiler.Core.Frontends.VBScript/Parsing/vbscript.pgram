@@ -396,7 +396,7 @@ Eval KwEval
     | t='Nothing' { new VbsNothingLit(t.Line, t.Column) }
     | t='Me' { new VbsMeExpr(t.Line, t.Column) }
     | t='New' c=&&(ClassName) { new VbsNewExpr(c.Text, t.Line, t.Column) }
-    | '(' e=&&(Expression) &&(ExpectedClose) { e }
+    | '(' e=&&(Expression) &&(ExpectedClose) { Parenthesized(e) }
     | t=&&(HERE) ANY? { this.BadPrimary(t) }
 
 # ---------------------------------------------------------------- What must follow: the error where it is missing, and nothing consumed

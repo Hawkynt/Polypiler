@@ -164,3 +164,6 @@ internal sealed record VbsCallOrIndexExpr(VbsExpr Target, IReadOnlyList<VbsExpr>
 internal sealed record VbsMemberExpr(VbsExpr Target, string Member, int Line, int Column) : VbsExpr(Line, Column);
 
 internal sealed record VbsNewExpr(string ClassName, int Line, int Column) : VbsExpr(Line, Column);
+
+/// <summary>A variable, an element or a call in parentheses: a value, which an argument passes by value also to a <c>ByRef</c> parameter.</summary>
+internal sealed record VbsParenExpr(VbsExpr Inner, int Line, int Column) : VbsExpr(Line, Column);

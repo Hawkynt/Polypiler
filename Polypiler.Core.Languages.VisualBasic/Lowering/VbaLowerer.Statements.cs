@@ -63,8 +63,14 @@ internal sealed partial class VbaLowerer {
         throw this.Unresolved(procedure.Line, $"the parameter '{name}' is declared twice");
     }
 
-    foreach (var (name, type, byVal, _, _) in signature.Parameters)
-      if (!byVal && Assigns(procedure.Body, name, !type.IsArray))
+    // A parameter passed by reference leaves its value in the procedure's outputs, which the caller writes back.
+    var writeBacks = new List<IrStmt>();
+    for (var index = 0; index < signature.Parameters.Count; ++index)
+      if (signature.ByReferenceAt(index))
+        writeBacks.Add(new IrStore(new IrGlobalRef(this.Outputs(procedure)), I32(index), this.Box(new(new IrLocalRef(parameters[index]), signature.Parameters[index].Type), procedure.Line)));
+
+    foreach (var (name, type, byVal, _, _) in signature.Parameters.Where((_, index) => !signature.ByReferenceAt(index)))
+      if (!byVal && Assigns(procedure.Body, name, !type.IsArray && !this.Script))
         throw this.Unsupported(procedure.Line, $"the parameter '{name}' of '{procedure.Name}', passed by reference and {(type.IsArray ? "resized" : "assigned")} - the IR passes values; declare it ByVal or return the value");
 
     var prologue = new List<IrStmt>(this.EnterClass(signature.Name, parameters));
@@ -101,9 +107,10 @@ internal sealed partial class VbaLowerer {
     }
 
     var body = this.TopLevel(procedure.Body);
-    var statements = new List<IrStmt>([.. prologue, .. body]);
     if (this._result is not null)
-      statements.Add(this.Return());
+      body.Add(this.Return());
+    // However the procedure ends, the outputs get the values of its parameters.
+    var statements = new List<IrStmt>([.. prologue, .. writeBacks.Count == 0 ? body : [new IrTry(new IrBlock(body), [], new IrBlock(writeBacks))]]);
     var returnType = signature.Returns?.Ir ?? IrType.Void;
     return new IrFunction(signature.Name, signature.IsPublic && !this._raw, returnType, parameters, [.. this._declared.Distinct()], new IrBlock(statements));
   }
@@ -336,36 +343,11 @@ internal sealed partial class VbaLowerer {
   }
 
   /// <summary>
-  /// A block whose last statement is the loop or the cases and whose others evaluate what it needs: an
-  /// error in those skips the block, one in the loop's test or step leaves it; either goes on after it.
-  /// The locals the head declares are declared before it, so that the block reads them.
+  /// A <c>For</c>, a <c>For Each</c> or a <c>Select Case</c> under <c>Resume Next</c>, whose body resumes
+  /// statement by statement: an error in what the block evaluates itself - the bounds, the collection, the
+  /// value, a step or a test - leaves the block and goes on after it.
   /// </summary>
-  private List<IrStmt> Guarded(List<IrStmt> lowered, IReadOnlyList<IrStmt> handling) {
-    var ready = new IrLocal($"ply{++this._temporaries}", IrType.Bool);
-    this._declared.Add(ready);
-    var declarations = new List<IrStmt> { new IrDeclare(ready, new IrConst(IrType.Bool, 0)) };
-    var head = lowered.Take(lowered.Count - 1).Select(statement => {
-      if (statement is not IrDeclare { Local: var local, Initializer: var value })
-        return statement;
-      declarations.Add(new IrDeclare(local, DefaultOf(local.Type)));
-      return new IrAssign(local, value!);
-    }).ToList();
-    head.Add(new IrAssign(ready, new IrConst(IrType.Bool, 1)));
-    return [
-      .. declarations,
-      new IrTry(new IrBlock(head), this.Catches(handling), null),
-      new IrIf(new IrLocalRef(ready), new IrBlock([new IrTry(new IrBlock([lowered[^1]]), this.Catches(handling), null)]), null)
-    ];
-  }
-
-  /// <summary>The value a local is declared with before the statement that gives it its own.</summary>
-  private static IrExpr DefaultOf(IrType type) => type switch {
-    { IsVariant: true } => new IrVariantOf(IrVariantTag.Empty, null),
-    { IsString: true } => new IrStrConst(""),
-    { IsArray: true } => new IrNewArray(type, new IrConst(IrType.I32, 0)),
-    { IsObject: true } => new IrNull(type),
-    _ => new IrConst(type, 0)
-  };
+  private List<IrStmt> Guarded(List<IrStmt> lowered, IReadOnlyList<IrStmt> handling) => [new IrTry(new IrBlock(lowered), this.Catches(handling), null)];
 
   /// <summary>
   /// A <c>Do</c> under <c>Resume Next</c>: its test in the loop, held in a flag that an error leaves as
@@ -643,8 +625,11 @@ internal sealed partial class VbaLowerer {
       return [this.Stored(owner, member.Name, Access.Get, call.Arguments.Select(argument => argument is VbaParenthesized parenthesized ? parenthesized.Inner : argument).ToList(), null, call.Line)];
 
     if (call.Target is VbaName name && this._procedures.TryGetValue(name.Name, out var signature)) {
-      var arguments = call.Arguments.Select(argument => argument is VbaParenthesized parenthesized ? parenthesized.Inner : argument).ToList();
-      return [new IrExprStmt(this.Call(signature, arguments, call.Line, call))];
+      // A parenthesized argument is a value: VBScript passes it by value, also to a ByRef parameter.
+      var arguments = call.Arguments.Select(argument => argument is VbaParenthesized parenthesized && !this.Script ? parenthesized.Inner : argument).ToList();
+      var after = new List<IrStmt>();
+      var called = this.Call(signature, arguments, call.Line, call, after);
+      return [WritingBack(new IrExprStmt(called), after)];
     }
 
     throw call.Target is VbaName unknown
@@ -764,12 +749,14 @@ internal sealed partial class VbaLowerer {
   /// </summary>
   private IEnumerable<IrStmt> ForEach(VbaForEach each) {
     // The holder is read only by the loop, which an error in the collection skips: what it holds is the collection's.
-    var weak = this._inference?.Weak ?? false;
-    if (this._inference is { } inference)
+    List<IrStmt> statements;
+    if (this._inference is { Weak: true } inference) {
       inference.Weak = false;
-    var statements = this.Statement(each.Hold);
-    if (this._inference is { } restored)
-      restored.Weak = weak;
+      statements = this.Statement(each.Hold);
+      inference.Weak = true;
+    } else {
+      statements = this.Statement(each.Hold);
+    }
     var holder = this.Lookup(each.Holder)!.Value;
     if (holder.Type.IsArray)
       return [.. statements, .. this.Statement(each.Loop)];
