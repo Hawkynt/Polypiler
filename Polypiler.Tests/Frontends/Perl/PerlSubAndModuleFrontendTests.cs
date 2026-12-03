@@ -83,6 +83,14 @@ public sealed class PerlSubAndModuleFrontendTests {
     Assert.That(IrInterpreter.Call(mod, "use_core", [3, 9]), Is.EqualTo(12));
   }
 
+  [TestCase("package Sub::Pkg;\nsub f { return 1; }\nsub _g { return 2; }\n1;")]
+  [TestCase("package Sub::Pkg;\nour @EXPORT_OK = qw(f);\nsub f { return 1; }\nsub h { return 3; }\n1;")]
+  public void AnExportListOrElseEverySubButThePrivateOnesIsAPackagesInterface(string source) {
+    var result = ImportRaw(source, "Sub::Pkg::f.return: i32\nSub::Pkg::_g.return: i32\nSub::Pkg::h.return: i32\n");
+    Assert.That(result.Diagnostics, Is.Empty, string.Join("\n", result.Diagnostics));
+    Assert.That(result.Exports, Is.EqualTo(new[] { "Sub::Pkg::f" }));
+  }
+
   [Test]
   public void UnknownModule_AndEscapingClosure_AreRefused() {
     var unknown = ImportRaw("use Data::Dumper;\nsub f { return 1; }");

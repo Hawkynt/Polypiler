@@ -228,9 +228,12 @@ internal sealed partial class PerlLowerer {
         if (sub.Prototype is { Length: > 0 })
           throw new Refusal(PerlFrontend.SubUnsupported, $"prototype ({sub.Prototype}) on sub {subName}", 1);
 
+        // A package's subs are callable by their full names whether it exports them or not: without an
+        // export list, every sub not marked private by a leading underscore is its interface, as in main.
+        var listed = pkgName != "main" && runtimeExports.ContainsKey(pkgName) ? explicitExports.Contains(subName) : !subName.StartsWith('_');
         var isPublic = pkgName == "main"
-          ? (this._options.ExportFilter is null ? !subName.StartsWith('_') : this._options.ExportFilter.Contains(subName))
-          : (explicitExports.Contains(subName) && (this._options.ExportFilter is null || this._options.ExportFilter.Contains(subName)));
+          ? (this._options.ExportFilter is null ? listed : this._options.ExportFilter.Contains(subName))
+          : (listed && (this._options.ExportFilter is null || this._options.ExportFilter.Contains(subName)));
         var key = pkgName == "main" ? subName : $"{pkgName}::{subName}";
         this._subs[key] = (pkgName, subName, sub, isPublic);
         if (isPublic)
