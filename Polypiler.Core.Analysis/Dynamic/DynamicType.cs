@@ -143,14 +143,15 @@ public abstract record DynamicType {
   }
 
   /// <summary>
-  /// The element of a value of the dynamic type that holds a tag: the missing value <c>Empty</c> or
-  /// <c>Null</c>, else the exact payload type with the tag where the payload type alone does not name it.
+  /// The element of a value of the dynamic type that holds a tag: the missing value <c>Empty</c>,
+  /// <c>Null</c> or <c>Undefined</c>, else the exact payload type with the tag where the payload type alone does not name it.
   /// </summary>
   /// <param name="tag">The tag.</param>
   /// <returns>The element.</returns>
   public static DynamicType OfTag(IrVariantTag tag) => tag switch {
     IrVariantTag.Empty => Optional(Nothing, DynamicMissing.Empty),
     IrVariantTag.Null => Optional(Nothing, DynamicMissing.Null),
+    IrVariantTag.Undefined => Optional(Nothing, DynamicMissing.Undefined),
     _ => Exact(IrVariants.PayloadType(tag) ?? throw new ArgumentException($"The tag {tag} has no element.", nameof(tag)), tag)
   };
 
