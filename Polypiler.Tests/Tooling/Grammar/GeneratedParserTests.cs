@@ -125,6 +125,68 @@ public sealed class GeneratedParserTests {
       sum[string]: PLUS n=NUMBER { n.Text }
 
       """,
+    ["ReadOnly"] = """
+      @readonly_loops
+      start: x=thing $ { x }
+      thing[string]:
+          | 'star' a=NAME* b=NUMBER* { "star:" + (a is Token<Kind>[] ? "empty" : "list") + a.Count + (b is Token<Kind>[] ? "empty" : "list") + b.Count }
+          | 'plus' a=NAME+ { "plus:" + a.Capacity.CompareTo(a.Count - 1) + a.Count }
+          | 'gather' a=','.NAME+ { "gather:" + string.Join("|", a.Select(t => t.Text)) }
+
+      """,
+    ["Missed"] = """
+      @start_char Next
+      @missed_literal Missed
+      @hooks quiet
+      start: x=stmt $ { x }
+      stmt[string]: s=signed { s } | n=NAME { "name:" + n.Text + "/" + LastMissed } | n=NUMBER { "number:" + n.Text + "/" + LastMissed }
+      signed[string]: '+' n=NUMBER { "plus:" + n.Text } | 'go' n=NAME { "go:" + n.Text } | quiet('-') n=NUMBER { "minus:" + n.Text }
+
+      """,
+    ["Attempted"] = """
+      @start_char Next
+      @hooks quiet
+      start: x=stmt $ { x }
+      stmt[string]: s=signed { s } | n=NAME { "name:" + n.Text + "/" + LastMissed } | n=NUMBER { "number:" + n.Text + "/" + LastMissed }
+      signed[string]: '+' n=NUMBER { "plus:" + n.Text } | 'go' n=NAME { "go:" + n.Text } | quiet('-') n=NUMBER { "minus:" + n.Text }
+
+      """,
+    ["Skips"] = """
+      @literals_by_text
+      start: x=stmt $ { x }
+      stmt[string]: n=NAME t=[tail] u=more* w=last? { n.Text + ":" + (t ?? "-") + ":" + u.Count + ":" + (w ?? "-") }
+      tail[string]: '=' v=NUMBER { v.Text } | ':' v=NAME { v.Text }
+      more[string]: ',' v=NAME { v.Text }
+      last[string]: ';' { ";" }
+
+      """,
+    ["SkipsAttempted"] = """
+      start: x=stmt $ { x }
+      stmt[string]: n=NAME t=[tail] u=more* w=last? { n.Text + ":" + (t ?? "-") + ":" + u.Count + ":" + (w ?? "-") }
+      tail[string]: '=' v=NUMBER { v.Text } | ':' v=NAME { v.Text }
+      more[string]: ',' v=NAME { v.Text }
+      last[string]: ';' { ";" }
+
+      """,
+    ["InPlace"] = """
+      @inline_total
+      @literals_by_text
+      start: x=a $ { x }
+      a[string]: n=&&(b) { "a(" + n + ")" }
+      b[string]: n=NAME? m=c* d=&&(e) { n is null ? null : n.Text + ":" + m.Count + d }
+      c[string]: '+' { "+" }
+      e[string]: '!'? { "'" }
+
+      """,
+    ["Called"] = """
+      @literals_by_text
+      start: x=a $ { x }
+      a[string]: n=&&(b) { "a(" + n + ")" }
+      b[string]: n=NAME? m=c* d=&&(e) { n is null ? null : n.Text + ":" + m.Count + d }
+      c[string]: '+' { "+" }
+      e[string]: '!'? { "'" }
+
+      """,
     ["Runtime"] = """
       @axis version
       start: m=match_stmt $ { m } | @version < 3.9 'old' $ { "old" } | n=NUMBER $ { n.Text }
@@ -198,6 +260,67 @@ public sealed class GeneratedParserTests {
       Assert.That(Assert.Throws<InvalidOperationException>(() => Run("Starts", text))!.Message, Is.EqualTo(expected));
     else
       Assert.That(Run("Starts", text), Is.EqualTo(expected));
+  }
+
+  /// <summary>
+  /// Under <c>@readonly_loops</c>, a loop of zero or more gives the shared empty array where nothing
+  /// matches and a list where something does; a loop of one or more and a gathered loop stay lists.
+  /// </summary>
+  [TestCase("star", "star:empty0empty0")]
+  [TestCase("star x y", "star:list2empty0")]
+  [TestCase("star 1", "star:empty0list1")]
+  [TestCase("plus x y", "plus:12")]
+  [TestCase("gather a , b , c", "gather:a|b|c")]
+  [TestCase("plus", "error: invalid syntax @4")]
+  public void ReadOnlyLoops_ShareTheEmptyArray(string text, string expected) => Assert.That(Run("ReadOnly", text), Is.EqualTo(expected));
+
+  /// <summary>
+  /// Under <c>@missed_literal</c>, an alternative that starts with a literal is skipped at another first
+  /// character, and the skip records the literal its attempt would have missed, the last of a rule's,
+  /// through a hook too: the parse gives what the same grammar that attempts every literal gives.
+  /// </summary>
+  [TestCase("x", "name:x/-")]
+  [TestCase("g", "name:g/-")]
+  [TestCase("1", "number:1/-")]
+  [TestCase("+ 1", "plus:1")]
+  [TestCase("go x", "go:x")]
+  [TestCase("- 1", "minus:1")]
+  [TestCase("go 1", "error: invalid syntax @3")]
+  [TestCase("*", "error: invalid syntax @0")]
+  public void MissedLiterals_AreRecordedWhereSkipped(string text, string expected) {
+    Assert.That(Run("Missed", text), Is.EqualTo(expected));
+    Assert.That(Run("Attempted", text), Is.EqualTo(expected));
+  }
+
+  /// <summary>
+  /// An optional item and a loop of none or more whose start is known are called only where the next
+  /// token may start them; skipped, they give nothing and the empty list, with the failure their call
+  /// would have recorded: the parse gives what the same grammar that calls them always gives.
+  /// </summary>
+  [TestCase("x", "x:-:0:-")]
+  [TestCase("x = 1", "x:1:0:-")]
+  [TestCase("x : y , a , b ;", "x:y:2:;")]
+  [TestCase("x , a", "x:-:1:-")]
+  [TestCase("x = y", "error: invalid syntax @4")]
+  [TestCase("x ?", "error: invalid syntax @2")]
+  [TestCase("x , 1", "error: invalid syntax @4")]
+  public void SkippedItems_FailAsTheirCallsWould(string text, string expected) {
+    Assert.That(Run("Skips", text), Is.EqualTo(expected));
+    Assert.That(Run("SkipsAttempted", text), Is.EqualTo(expected));
+  }
+
+  /// <summary>
+  /// Under <c>@inline_total</c>, a forced call of a rule whose one alternative cannot fail is that
+  /// alternative in place, through two rules, with its own names: the parse gives the value, the forced
+  /// error of a null value and the failures of the same grammar that calls the rules.
+  /// </summary>
+  [TestCase("x", "a(x:0')")]
+  [TestCase("x + + !", "a(x:2')")]
+  [TestCase("", "error: expected (b) @0")]
+  [TestCase("x 1", "error: invalid syntax @2")]
+  public void TotalRules_AreInlinedWhereForced(string text, string expected) {
+    Assert.That(Run("InPlace", text), Is.EqualTo(expected));
+    Assert.That(Run("Called", text), Is.EqualTo(expected));
   }
 
   /// <summary>Test design 5: left recursion grows a left-associative tree; a memoized left-recursive rule still grows.</summary>

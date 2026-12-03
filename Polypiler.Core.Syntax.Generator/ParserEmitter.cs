@@ -57,6 +57,19 @@ public sealed class ParserEmitter {
   private readonly string _base;
   private readonly bool _literalsByText;
   private readonly string? _startChar;
+
+  /// <summary>Whether a forced call of a rule whose one alternative cannot fail is inlined (<c>@inline_total</c>).</summary>
+  private readonly bool _inlineTotal;
+
+  /// <summary>Whether the parser counts no nesting (<c>@no_nesting_limit</c>): its rules enter and leave no level.</summary>
+  private readonly bool _unnested;
+
+  /// <summary>The rules' code without the statements that enter and leave a level.</summary>
+  private static string Unnested(string bodies)
+    => string.Join("\n", bodies.Split('\n').Where(line => line.Trim() is not ("this.EnterLevel();" or "this.LeaveRule();")));
+
+  /// <summary>The method of the hand-written half that records a literal an attempt missed (<c>@missed_literal</c>): literals are then starts by their first character.</summary>
+  private readonly string? _missedLiteral;
   private readonly (string Method, string Type)? _softKeyword;
   private readonly bool _generateGuards;
   private readonly string _enter;
@@ -76,6 +89,11 @@ public sealed class ParserEmitter {
     this._base = grammar.HasMeta("token_struct") ? "ValueParserBase" : "ParserBase";
     this._literalsByText = grammar.HasMeta("literals_by_text");
     this._startChar = grammar.Meta("start_char");
+    this._missedLiteral = grammar.Meta("missed_literal");
+    this._unnested = grammar.HasMeta("no_nesting_limit");
+    this._inlineTotal = grammar.HasMeta("inline_total");
+    if (this._unnested && grammar.Rules.Any(rule => rule.Memo || rule.LeftRecursive))
+      throw new GrammarException("@no_nesting_limit: a grammar that memoizes a rule or has left recursion enters its rules with the state it records");
     foreach (var line in (grammar.Meta("literals") ?? "").Split('\n')) {
       var words = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
       if (words.Length == 0)
@@ -209,9 +227,11 @@ public sealed class ParserEmitter {
   /// The kinds and the texts a match of an item must start with - its first token is of one of the
   /// kinds or spelled as one of the texts - or the characters, where a method reads its first token
   /// and declares them, and the levels of nesting an attempt that fails at its first token enters: a
-  /// rule call is one, and the attempt tries every alternative of each rule it calls.
+  /// rule call is one, and the attempt tries every alternative of each rule it calls. Under
+  /// <c>@missed_literal</c>, <see cref="Miss"/> is what a failed attempt leaves behind: the statements
+  /// that record the last literal it would have missed, in the hooks it would have missed it in.
   /// </summary>
-  private sealed record Start(SortedSet<string> Kinds, SortedSet<string> Texts, SortedSet<char> Chars, int Depth) {
+  private sealed record Start(SortedSet<string> Kinds, SortedSet<string> Texts, SortedSet<char> Chars, int Depth, string? Miss = null) {
 
     public Start(string? kind, string? text) : this(new(StringComparer.Ordinal), new(StringComparer.Ordinal), [], 0) {
       if (kind is not null)
@@ -226,6 +246,18 @@ public sealed class ParserEmitter {
 
   /// <summary>The most kinds and texts an alternative is dispatched on; past it the test costs more than the call it saves.</summary>
   private const int MaxDispatchTokens = 32;
+
+  private const string ReadOnlyList = "IReadOnlyList<";
+
+  /// <summary>The list type of a loop: a read-only list for one of zero or more under <c>@readonly_loops</c>, which then gives the empty array where nothing matches; otherwise a list.</summary>
+  private string RepeatType(Repeat repeat)
+    => repeat.Minimum == 0 && this._grammar.HasMeta("readonly_loops") ? $"{ReadOnlyList}{this.TypeOf(repeat.Node)}>" : $"List<{this.TypeOf(repeat.Node)}>";
+
+  /// <summary>The element type of a loop's list type.</summary>
+  private static string ListElement(string type) {
+    var open = type.IndexOf('<');
+    return type.Substring(open + 1, type.Length - open - 2);
+  }
 
   /// <summary>The most characters an alternative is dispatched on.</summary>
   private const int MaxDispatchChars = 64;
@@ -259,6 +291,7 @@ public sealed class ParserEmitter {
   private Start? RhsStart(Rhs rhs, int levels) {
     var union = new Start(null, null);
     var depth = 0;
+    string? miss = null;
     foreach (var alt in rhs.Alts) {
       if (this.AltStart(alt) is not { } start)
         return null;
@@ -267,9 +300,11 @@ public sealed class ParserEmitter {
       union.Texts.UnionWith(start.Texts);
       union.Chars.UnionWith(start.Chars);
       depth = Math.Max(depth, start.Depth);
+      // The alternatives are tried in order, each failing at its first token: the last literal missed stays.
+      miss = start.Miss ?? miss;
     }
 
-    return union with { Depth = depth + levels };
+    return union with { Depth = depth + levels, Miss = miss };
   }
 
   /// <summary>
@@ -292,15 +327,21 @@ public sealed class ParserEmitter {
         return new(kind, null);
       case StringLeaf { Kind: not LiteralKind.SoftKeyword } literal when this._literalsByText:
         return new(null, literal.Text);
+      // A literal starts with its first character; skipped, it records the miss its attempt would have.
+      case StringLeaf { Kind: not LiteralKind.SoftKeyword, Text.Length: > 0 } literal when this._missedLiteral is not null && this._startChar is not null:
+        return new Start([literal.Text[0]]) with { Miss = $"this.{this._missedLiteral}({Quote(literal.Text)});" };
       case Group group:
-        return group.Rhs.CanBeInlined ? this.ItemStart(group.Rhs.Alts[0].Items[0].Item) : this.RhsStart(group.Rhs, 1);
+        return this.ItemStart(group.Rhs);
+      // The choice of an optional item in brackets, as a group's.
+      case Rhs rhs:
+        return rhs.CanBeInlined ? this.ItemStart(rhs.Alts[0].Items[0].Item) : this.RhsStart(rhs, 1);
       case Repeat { Minimum: > 0 } repeat when this.ItemStart(repeat.Node) is { } element:
         return element with { Depth = element.Depth + 1 };
       case Gather gather when this.ItemStart(gather.Node) is { } element:
         return element with { Depth = element.Depth + 1 };
       // A hook may change how the next token reads (a mode of the lexer), but not the characters it starts with.
       case Hook hook when this.ItemStart(hook.Node) is { Kinds.Count: 0, Texts.Count: 0 } inner:
-        return inner;
+        return inner.Miss is { } miss ? inner with { Miss = $"this.Enter{GrammarText.Pascal(hook.Name)}();\n{miss}\nthis.Leave{GrammarText.Pascal(hook.Name)}();" } : inner;
       default:
         return null;
     }
@@ -313,22 +354,75 @@ public sealed class ParserEmitter {
   /// token at once, and one whose start is not known is always tried: both have none.
   /// </summary>
   private string? Dispatch(Alt alt) {
-    if (this.AltStart(alt) is not { Depth: > 0 } start || start.Kinds.Count + start.Texts.Count > MaxDispatchTokens || start.Chars.Count > MaxDispatchChars)
+    // A token read through a hook is tested too: the test saves the hook's call.
+    if (this.AltStart(alt) is not { } start || (start.Depth == 0 && alt.Items[0].Item is not Hook))
       return null;
 
-    var kinds = string.Join(" or ", start.Kinds.Select(kind => $"{this._kindType}.{kind}"));
-    var texts = string.Join(" or ", start.Texts.Select(Quote));
-    var tests = new List<string>();
-    if (kinds.Length + texts.Length > 0)
-      tests.Add((kinds.Length, texts.Length) switch {
-        (_, 0) => $"this.ReadAt(_mark).Kind is {kinds}",
-        (0, _) => $"this.ReadAt(_mark).Text is {texts}",
-        _ => $"this.ReadAt(_mark) is {{ Kind: {kinds} }} or {{ Text: {texts} }}"
-      });
-    if (start.Chars.Count > 0)
-      tests.Add($"this.{this._startChar}() is {string.Join(" or ", start.Chars.Select(CharLiteral))}");
+    return this.StartTest(start, "_mark");
+  }
 
-    return $"({string.Join(" || ", tests)} || this.Unexpected(_mark, {start.Depth.ToString(CultureInfo.InvariantCulture)}))";
+  /// <summary>
+  /// The test of an optional item or a loop of none or more at the position: true where the next token
+  /// may start its item, which is then called; otherwise what the call's failure would record is
+  /// recorded, and the item gives nothing. <see langword="null"/> where it is always called: its start is
+  /// not known, or it is a token read at once.
+  /// </summary>
+  private string? ItemTest(GrammarItem node) {
+    if (this.ItemStart(node) is not { } start || (start.Depth == 0 && node is not Hook))
+      return null;
+
+    return this.StartTest(start, "this.Mark");
+  }
+
+  /// <summary>The test of a start at the position <paramref name="mark"/> names; <see langword="null"/> where it has too many kinds, texts or characters.</summary>
+  private string? StartTest(Start start, string mark) {
+    if (start.Kinds.Count + start.Texts.Count > MaxDispatchTokens || start.Chars.Count > MaxDispatchChars)
+      return null;
+
+    // Each test reads without a branch: a branch per kind, text or character would be one more the
+    // parser's tests must reach, at every place it tests.
+    var token = $"this.ReadAt({mark})";
+    var tests = new List<string>();
+    if (start.Kinds.Count > 0)
+      tests.Add(start.Kinds.Count == 1 ? $"{token}.Kind == {this._kindType}.{start.Kinds.Min}"
+        : $"{this.StartSet("bool[]", "KindSet(" + string.Join(", ", start.Kinds.Select(kind => $"{this._kindType}.{kind}")) + ")")}[(int){token}.Kind]");
+    if (start.Texts.Count > 0)
+      tests.Add(start.Texts.Count == 1 ? $"{token}.Text == {Quote(start.Texts.Min!)}"
+        : $"{this.StartSet("global::System.Collections.Frozen.FrozenSet<string>", "global::System.Collections.Frozen.FrozenSet.ToFrozenSet(new[] { " + string.Join(", ", start.Texts.Select(Quote)) + " }, global::System.StringComparer.Ordinal)")}.Contains({token}.Text)");
+    if (start.Chars.Count > 0)
+      tests.Add(start.Chars.Count == 1 ? $"this.{this._startChar}() == {CharLiteral(start.Chars.Min)}"
+        : $"{this.StartSet("global::System.Buffers.SearchValues<char>", "global::System.Buffers.SearchValues.Create(" + Quote(new string([.. start.Chars])) + ")")}.Contains(this.{this._startChar}())");
+
+    // A token read and a character read are pure: both are read, which takes no branch either.
+    var started = string.Join(" | ", tests);
+    var depth = start.Depth.ToString(CultureInfo.InvariantCulture);
+    return start.Miss is null ? $"this.Start({started}, {mark}, {depth})" : $"this.{this.MissMethod(start.Miss)}({started}, {mark}, {depth})";
+  }
+
+  private readonly Dictionary<string, (string Name, string Type)> _sets = new(StringComparer.Ordinal);
+
+  /// <summary>The static field that holds a set of starts: one per set, emitted with the rules.</summary>
+  private string StartSet(string type, string initializer) {
+    if (!this._sets.TryGetValue(initializer, out var set))
+      this._sets[initializer] = set = ($"_starts_{this._sets.Count + 1}", type);
+
+    return set.Name;
+  }
+
+  private readonly Dictionary<string, string> _misses = new(StringComparer.Ordinal);
+
+  /// <summary>The read of a literal that is a start by its first character (<c>@missed_literal</c>), checked as a token method's is; otherwise the read.</summary>
+  private string StartedLiteral(StringLeaf literal, string read)
+    => this._missedLiteral is not null && this._startChar is not null && literal.Text.Length > 0
+      ? $"this.StartedAt(this.Mark, {Quote(literal.Text.Substring(0, 1))}, {Quote("'" + literal.Text + "'")}, {read})"
+      : read;
+
+  /// <summary>The method that tests a start and records what a skipped attempt would have missed: one per miss, emitted with the rules.</summary>
+  private string MissMethod(string statements) {
+    if (!this._misses.TryGetValue(statements, out var name))
+      this._misses[statements] = name = $"_miss_{this._misses.Count + 1}";
+
+    return name;
   }
 
   /// <summary>Generates the C# of a grammar that <see cref="GrammarChecker.Check"/> found valid.</summary>
@@ -391,7 +485,7 @@ public sealed class ParserEmitter {
       text.Append(CultureInfo.InvariantCulture, $"  protected override string UnexplainedMessage({this._tokenType} token) => {Quote(unexplained)}.Replace(\"{{token}}\", token.Text, System.StringComparison.Ordinal);\n");
     }
 
-    if (this._startChar is { } next && this._tokens.Values.Any(token => token is { Method: not null, Starts: not null })) {
+    if (this._startChar is { } next && (this._missedLiteral is not null || this._tokens.Values.Any(token => token is { Method: not null, Starts: not null }))) {
       text.Append("\n  /// <summary>\n");
       text.Append("  /// What a token method that declares its first characters read, checked where the parse checks\n");
       text.Append("  /// them: the next character at the mark it read from must be one it declares.\n");
@@ -402,7 +496,17 @@ public sealed class ParserEmitter {
       text.Append("      this.Mark = end;\n      Started(first, starts, name);\n    }\n\n    return value;\n  }\n");
     }
 
-    text.Append(bodies);
+    text.Append(this._unnested ? Unnested(bodies.ToString()) : bodies.ToString());
+    foreach (var (statements, method) in this._misses) {
+      text.Append(CultureInfo.InvariantCulture, $"\n  // The test of a start whose skipped attempt records the literal it would have missed.\n  private bool {method}(bool started, int mark, int depth) {{\n");
+      text.Append("    if (this.Start(started, mark, depth))\n      return true;\n\n");
+      text.Append(Indent(statements, 4));
+      text.Append("    return false;\n  }\n");
+    }
+
+    foreach (var (initializer, (field, type)) in this._sets)
+      text.Append(CultureInfo.InvariantCulture, $"\n  private static readonly {type} {field} = {initializer};\n");
+
     text.Append("}\n");
     return text.ToString();
   }
@@ -460,7 +564,7 @@ public sealed class ParserEmitter {
     Group group => this.ChoiceType(group.Rhs),
     Rhs rhs => this.ChoiceType(rhs),
     Opt opt => this.TypeOf(opt.Node),
-    Repeat repeat => $"List<{this.TypeOf(repeat.Node)}>",
+    Repeat repeat => this.RepeatType(repeat),
     Gather gather => $"List<{this.TypeOf(gather.Node)}>",
     Forced forced => this.TypeOf(forced.Node),
     Hook hook => this.TypeOf(hook.Node),
@@ -569,12 +673,12 @@ public sealed class ParserEmitter {
         switch (literal.Kind) {
           case LiteralKind.Keyword:
             this._keywords.Add(literal.Text);
-            return $"this.ExpectKeyword({Quote(literal.Text)})";
+            return this.StartedLiteral(literal, $"this.ExpectKeyword({Quote(literal.Text)})");
           case LiteralKind.SoftKeyword:
             this._softKeywords.Add(literal.Text);
             return this._softKeyword is { } soft ? $"this.{soft.Method}({Quote(literal.Text)})" : $"this.ExpectSoftKeyword({Quote(literal.Text)})";
           default:
-            return $"this.ExpectOperator({Quote(literal.Text)})";
+            return this.StartedLiteral(literal, $"this.ExpectOperator({Quote(literal.Text)})");
         }
       case Group group:
         return this.ChoiceCall(group.Rhs);
@@ -585,7 +689,7 @@ public sealed class ParserEmitter {
       case Repeat repeat: {
         var type = this.TypeOf(repeat.Node);
         var kindOf = repeat.Minimum == 0 ? ArtificialKind.Loop0 : ArtificialKind.Loop1;
-        var name = this.Artificial(kindOf, repeat, () => (new Rhs([new Alt([new NamedItem(null, repeat.Node)], null, 0)]), $"List<{type}>"));
+        var name = this.Artificial(kindOf, repeat, () => (new Rhs([new Alt([new NamedItem(null, repeat.Node)], null, 0)]), this.RepeatType(repeat)));
         return $"this.{name}()";
       }
       case Gather gather: {
@@ -718,13 +822,8 @@ public sealed class ParserEmitter {
       return null;
 
     text.Append(CultureInfo.InvariantCulture, $"    {{ // {alt.ToString().Replace('\n', ' ')}\n");
-    foreach (var match in matches) {
-      var (name, call) = (match.Groups["name"].Value, match.Groups["call"].Value);
-      if (name == "_")
-        text.Append(CultureInfo.InvariantCulture, $"      _ = {call};\n");
-      else
-        text.Append(CultureInfo.InvariantCulture, $"      var {name} = {call};\n");
-    }
+    foreach (var match in matches)
+      this.EmitTotalItem(text, "      ", match.Groups["name"].Value, match.Groups["call"].Value, 0);
 
     var throws = value.StartsWith("throw ", StringComparison.Ordinal);
     if (throws)
@@ -733,6 +832,83 @@ public sealed class ParserEmitter {
       text.Append(CultureInfo.InvariantCulture, $"      _res = {value};\n    }}\n\n");
 
     return throws;
+  }
+
+  private static readonly Regex _forcedRule = new(@"^this\.ForcedResult\(this\.(?<rule>\w+)_rule\(\), ""(?<expected>[^""]*)""\)$", RegexOptions.CultureInvariant);
+  private static readonly Regex _stringLiteral = new(@"@?""(?:\\.|[^""\\])*""|'(?:\\.|[^'\\])*'", RegexOptions.CultureInvariant);
+
+  /// <summary>The most rules a forced call of a total rule is inlined through.</summary>
+  private const int MaxInlined = 8;
+
+  /// <summary>
+  /// Emits one item of an alternative that cannot fail, as a statement. A forced call of a rule whose
+  /// one alternative cannot fail either is that alternative's statements in place, one level deeper as
+  /// the call entered, its names given a suffix of their own: the rule's value is then the forced result.
+  /// </summary>
+  private void EmitTotalItem(StringBuilder text, string pad, string name, string call, int depth) {
+    if (depth < MaxInlined && _forcedRule.Match(call) is { Success: true } forced && this.Inlinable(forced.Groups["rule"].Value) is { } inner) {
+      var alt = inner.Rhs.Alts[0];
+      var (condition, value, _) = this.Alternative(alt, inner);
+      var suffix = $"_{++this._variables}";
+      var names = new List<string>();
+      var parts = condition.Split(ConditionSeparator).Select(part => _total.Match(part)).ToList();
+      foreach (var part in parts)
+        if (part.Groups["name"].Value != "_")
+          names.Add(part.Groups["name"].Value);
+
+      text.Append(CultureInfo.InvariantCulture, $"{pad}// {inner.Rule!.Name} in place\n");
+      text.Append(CultureInfo.InvariantCulture, $"{pad}{this._enter}\n");
+      foreach (var part in parts) {
+        var partName = part.Groups["name"].Value;
+        this.EmitTotalItem(text, pad, partName == "_" ? "_" : partName + suffix, Renamed(part.Groups["call"].Value, names, suffix), depth + 1);
+      }
+
+      text.Append(CultureInfo.InvariantCulture, $"{pad}this.LeaveRule();\n");
+      var result = $"this.ForcedResult(({inner.Type}?)({Renamed(value, names, suffix)}), \"{forced.Groups["expected"].Value}\")";
+      text.Append(name == "_" ? $"{pad}_ = {result};\n" : $"{pad}var {name} = {result};\n");
+      return;
+    }
+
+    text.Append(name == "_" ? $"{pad}_ = {call};\n" : $"{pad}var {name} = {call};\n");
+  }
+
+  /// <summary>
+  /// The rule a forced call may be inlined of: one of the first pass, neither memoized nor
+  /// left-recursive, whose one alternative cannot fail and does not throw. <see langword="null"/> otherwise.
+  /// </summary>
+  private Method? Inlinable(string name) {
+    if (!this._inlineTotal || !this._grammar.Rules.TryGet(name, out var rule) || rule.Memo || rule.LeftRecursive
+        || rule.Name.EndsWith("without_invalid", StringComparison.Ordinal))
+      return null;
+
+    var inner = new Method(RuleMethod(rule.Name), RuleType(rule), this.Guarded(rule.Rhs), null, rule);
+    if (inner.Rhs.Alts.Count != 1 || !this.IsTotal(inner.Rhs.Alts[0], inner))
+      return null;
+
+    return this.Alternative(inner.Rhs.Alts[0], inner).Value.StartsWith("throw ", StringComparison.Ordinal) ? null : inner;
+  }
+
+  /// <summary>Whether an alternative cannot fail, as <see cref="EmitTotalAlt"/> emits it.</summary>
+  private bool IsTotal(Alt alt, Method method)
+    => !alt.IsInvalid && alt.Guards.Count == 0 && alt.Items.Count > 0 && alt.Items.All(item => item.Item is not Cut)
+      && this.Alternative(alt, method).Condition.Split(ConditionSeparator).All(part => _total.IsMatch(part));
+
+  /// <summary>Code with the names given a suffix where they stand as identifiers outside string and character literals.</summary>
+  private static string Renamed(string code, List<string> names, string suffix) {
+    if (names.Count == 0)
+      return code;
+
+    var identifier = new Regex($@"(?<![\w.@$])({string.Join("|", names.Select(Regex.Escape))})(?!\w)", RegexOptions.CultureInvariant);
+    var result = new StringBuilder();
+    var at = 0;
+    foreach (Match literal in _stringLiteral.Matches(code)) {
+      result.Append(identifier.Replace(code.Substring(at, literal.Index - at), "$1" + suffix));
+      result.Append(literal.Value);
+      at = literal.Index + literal.Length;
+    }
+
+    result.Append(identifier.Replace(code.Substring(at), "$1" + suffix));
+    return result.ToString();
   }
 
   private static string Indent(string lines, int spaces) => lines.Length == 0 ? "" : string.Concat(lines.Split('\n').Where(line => line.Length > 0).Select(line => new string(' ', spaces) + line + "\n"));
@@ -781,11 +957,14 @@ public sealed class ParserEmitter {
 
   private void EmitLoop(StringBuilder text, Method method) {
     var alt = method.Rhs.Alts[0];
-    var element = method.Type.Substring(5, method.Type.Length - 6);
+    var element = ListElement(method.Type);
     text.Append(CultureInfo.InvariantCulture, $"  private {method.Type}? {method.Name}() {{\n");
     text.Append(CultureInfo.InvariantCulture, $"    {this._enter}\n    var _mark = this.Mark;\n");
-    // A loop of one or more makes its list with its first item: where nothing matches, it fails without allocating.
-    var lazy = method.Kind == ArtificialKind.Loop1;
+    // A loop of one or more makes its list with its first item: where nothing matches, it fails without
+    // allocating. A loop that gives a read-only list (@readonly_loops) gives the empty array where
+    // nothing matches, which no action can change.
+    var readOnly = method.Type.StartsWith(ReadOnlyList, StringComparison.Ordinal);
+    var lazy = method.Kind == ArtificialKind.Loop1 || readOnly;
     if (lazy)
       text.Append(CultureInfo.InvariantCulture, $"    List<{element}>? _children = null;\n");
     else
@@ -810,7 +989,10 @@ public sealed class ParserEmitter {
     if (method.Kind == ArtificialKind.Loop1)
       text.Append("    if (_children is null) {\n      this.LeaveRule();\n      return null;\n    }\n\n");
 
-    text.Append("    this.LeaveRule();\n    return _children;\n  }\n");
+    if (readOnly)
+      text.Append(CultureInfo.InvariantCulture, $"    this.LeaveRule();\n    return (IReadOnlyList<{element}>?)_children ?? System.Array.Empty<{element}>();\n  }}\n");
+    else
+      text.Append("    this.LeaveRule();\n    return _children;\n  }\n");
   }
 
   /// <summary>The condition of an alternative, the value of its action and the statements of its guards with messages.</summary>
@@ -859,17 +1041,31 @@ public sealed class ParserEmitter {
     } else if (values.Count == 1 && values[0].Item is not Cut) {
       value = names[names.Count - 1];
       var type = this.TypeOf(values[0]);
-      var target = method.Kind is ArtificialKind.Loop0 or ArtificialKind.Loop1 ? method.Type.Substring(5, method.Type.Length - 6) : method.Type;
+      var target = method.Kind is ArtificialKind.Loop0 or ArtificialKind.Loop1 ? ListElement(method.Type) : method.Type;
       if (type == "object" && target != "object")
         value = $"({target}?){value}";
     } else {
       value = this._dummy.Expression;
-      var target = method.Kind is ArtificialKind.Loop0 or ArtificialKind.Loop1 ? method.Type.Substring(5, method.Type.Length - 6) : method.Type;
+      var target = method.Kind is ArtificialKind.Loop0 or ArtificialKind.Loop1 ? ListElement(method.Type) : method.Type;
       if (target != "object" && target != this._dummy.Type)
         value = $"({target}?)(object){value}";
     }
 
     return (string.Join(ConditionSeparator, parts), value, post);
+  }
+
+  /// <summary>
+  /// The call of a loop of none or more as an item: behind the test of its element's start, where it
+  /// gives the empty list, a new one or the shared empty array, where the next token cannot start it.
+  /// </summary>
+  private string LoopCall(Repeat repeat) {
+    var call = this.Call(repeat) + "!";
+    if (this.ItemStart(repeat.Node) is not { } element || this.StartTest(element with { Depth = element.Depth + 1 }, "this.Mark") is not { } test)
+      return call;
+
+    var type = this.RepeatType(repeat);
+    var empty = type.StartsWith(ReadOnlyList, StringComparison.Ordinal) ? $"System.Array.Empty<{ListElement(type)}>()" : $"new {type}()";
+    return $"({test} ? {call} : {empty})";
   }
 
   private string Condition(NamedItem named, string? bind) {
@@ -881,17 +1077,19 @@ public sealed class ParserEmitter {
         return $"this.{predicate.Name}()";
       case Cut:
         return "(_cut = true)";
-      case Opt opt:
+      case Opt opt: {
         // An optional item matches whether or not its item does: it is no condition, as a test that is
         // never false would be a branch no input takes.
+        var optional = this.ItemTest(opt.Node) is { } test ? $"({test} ? {this.Call(opt.Node)} : null)" : this.Call(opt.Node);
         if (bind is null)
-          return $"{this.Call(opt.Node)} is var _";
+          return $"{optional} is var _";
 
-        return named.Type is null ? $"{this.Call(opt.Node)} is var {bind}" : $"({named.Type}?)({this.Call(opt.Node)}) is var {bind}";
+        return named.Type is null ? $"{optional} is var {bind}" : $"({named.Type}?)({optional}) is var {bind}";
+      }
       case Forced or Repeat { Minimum: 0 } when named.Type is null:
         // Never null - a forced item throws where it is missing, a loop of none or more gives a list -
         // so the item is no condition: a test of null would be a branch that is never taken.
-        return item is Forced ? $"{this.Call(item)} is var {bind ?? "_"}" : $"{this.Call(item)}! is var {bind ?? "_"}";
+        return item is Forced ? $"{this.Call(item)} is var {bind ?? "_"}" : $"{this.LoopCall((Repeat)item)} is var {bind ?? "_"}";
       default:
         var call = this.Call(item);
         if (bind is null)

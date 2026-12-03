@@ -144,15 +144,18 @@ public sealed class GrammarCommandTests {
   /// Under <c>@start_char</c>, a token method that declares its characters starts with them, through a
   /// hook too, alone or beside kinds, quoted where C# needs it, at most 64 (the boundary), and its reads
   /// are checked; a kind behind a hook, a method that declares none, or no <c>@start_char</c> gives none.
+  /// Under <c>@missed_literal</c> too, a literal starts with its first character, through a hook too, its
+  /// skip records the last literal the attempt would have missed, and its reads are checked; a soft
+  /// keyword, an empty literal, or either meta alone gives none.
   /// </summary>
-  [TestCase("start: a $\na: NAME\n", "(this.ReadAt(_mark).Kind is Kind.Name || this.Unexpected(_mark, 1))")]
-  [TestCase("start: (NAME NAME) $\n", "(this.ReadAt(_mark).Kind is Kind.Name || this.Unexpected(_mark, 1))")]
-  [TestCase("start: a+ $\na: NAME\n", "(this.ReadAt(_mark).Kind is Kind.Name || this.Unexpected(_mark, 2))")]
-  [TestCase("start: ','.a+ $\na: NAME\n", "(this.ReadAt(_mark).Kind is Kind.Name || this.Unexpected(_mark, 2))")]
-  [TestCase("start: b $\nb: a | a NAME\na: NAME\n", "(this.ReadAt(_mark).Kind is Kind.Name || this.Unexpected(_mark, 2))")]
-  [TestCase("@literals_by_text\nstart: a $\na: 'x'\n", "(this.ReadAt(_mark).Text is \"x\" || this.Unexpected(_mark, 1))")]
-  [TestCase("@literals_by_text\nstart: a $\na: 'x' | NAME | '+'\n", "(this.ReadAt(_mark) is { Kind: Kind.Name } or { Text: \"+\" or \"x\" } || this.Unexpected(_mark, 1))")]
-  [TestCase("@literals_by_text\nstart: a $\na: 'k0' | 'k1' | 'k2' | 'k3' | 'k4' | 'k5' | 'k6' | 'k7' | 'k8' | 'k9' | 'k10' | 'k11' | 'k12' | 'k13' | 'k14' | 'k15' | 'k16' | 'k17' | 'k18' | 'k19' | 'k20' | 'k21' | 'k22' | 'k23' | 'k24' | 'k25' | 'k26' | 'k27' | 'k28' | 'k29' | 'k30' | 'k31'\n", "this.Unexpected(_mark, 1))")]
+  [TestCase("start: a $\na: NAME\n", "this.Start(this.ReadAt(_mark).Kind == Kind.Name, _mark, 1)")]
+  [TestCase("start: (NAME NAME) $\n", "this.Start(this.ReadAt(_mark).Kind == Kind.Name, _mark, 1)")]
+  [TestCase("start: a+ $\na: NAME\n", "this.Start(this.ReadAt(_mark).Kind == Kind.Name, _mark, 2)")]
+  [TestCase("start: ','.a+ $\na: NAME\n", "this.Start(this.ReadAt(_mark).Kind == Kind.Name, _mark, 2)")]
+  [TestCase("start: b $\nb: a | a NAME\na: NAME\n", "this.Start(this.ReadAt(_mark).Kind == Kind.Name, _mark, 2)")]
+  [TestCase("@literals_by_text\nstart: a $\na: 'x'\n", "this.Start(this.ReadAt(_mark).Text == \"x\", _mark, 1)")]
+  [TestCase("@literals_by_text\nstart: a $\na: 'x' | NAME | '+'\n", "this.Start(this.ReadAt(_mark).Kind == Kind.Name | _starts_1.Contains(this.ReadAt(_mark).Text), _mark, 1)")]
+  [TestCase("@literals_by_text\nstart: a $\na: 'k0' | 'k1' | 'k2' | 'k3' | 'k4' | 'k5' | 'k6' | 'k7' | 'k8' | 'k9' | 'k10' | 'k11' | 'k12' | 'k13' | 'k14' | 'k15' | 'k16' | 'k17' | 'k18' | 'k19' | 'k20' | 'k21' | 'k22' | 'k23' | 'k24' | 'k25' | 'k26' | 'k27' | 'k28' | 'k29' | 'k30' | 'k31'\n", "this.Start(_starts_1.Contains(this.ReadAt(_mark).Text), _mark, 1)")]
   [TestCase("@literals_by_text\nstart: a $\na: 'k0' | 'k1' | 'k2' | 'k3' | 'k4' | 'k5' | 'k6' | 'k7' | 'k8' | 'k9' | 'k10' | 'k11' | 'k12' | 'k13' | 'k14' | 'k15' | 'k16' | 'k17' | 'k18' | 'k19' | 'k20' | 'k21' | 'k22' | 'k23' | 'k24' | 'k25' | 'k26' | 'k27' | 'k28' | 'k29' | 'k30' | 'k31' | 'k32'\n", null)]
   [TestCase("start: a $\na: 'x'\n", null)]
   [TestCase("@literals_by_text\nstart: a $\na: \"x\"\n", null)]
@@ -162,23 +165,110 @@ public sealed class GrammarCommandTests {
   [TestCase("start: a $\na (memo): NAME\n", null)]
   [TestCase("start: a $\na: a NAME | NAME\n", null)]
   [TestCase("start: a $\na: NAME | ?loud NAME\n", null)]
-  [TestCase("@start_char Next\n@hooks \"term\"\n@tokens \"\"\"\nNAME Name\nENDMARKER End\nOP - ReadOp Tok +-\nODD - ReadOdd Tok '\\\\\nPLAIN - ReadPlain Tok\n\"\"\"\nstart: a $\na: OP\n", "(this.Next() is '+' or '-' || this.Unexpected(_mark, 1))")]
-  [TestCase("@start_char Next\n@hooks \"term\"\n@tokens \"\"\"\nNAME Name\nENDMARKER End\nOP - ReadOp Tok +-\nODD - ReadOdd Tok '\\\\\nPLAIN - ReadPlain Tok\n\"\"\"\nstart: a $\na: term(OP)\n", "(this.Next() is '+' or '-' || this.Unexpected(_mark, 1))")]
-  [TestCase("@start_char Next\n@hooks \"term\"\n@tokens \"\"\"\nNAME Name\nENDMARKER End\nOP - ReadOp Tok +-\nODD - ReadOdd Tok '\\\\\nPLAIN - ReadPlain Tok\n\"\"\"\nstart: a $\na: OP | NAME\n", "(this.ReadAt(_mark).Kind is Kind.Name || this.Next() is '+' or '-' || this.Unexpected(_mark, 1))")]
-  [TestCase("@start_char Next\n@hooks \"term\"\n@tokens \"\"\"\nNAME Name\nENDMARKER End\nOP - ReadOp Tok +-\nODD - ReadOdd Tok '\\\\\nPLAIN - ReadPlain Tok\n\"\"\"\nstart: a $\na: ODD\n", "(this.Next() is '\\'' or '\\\\' || this.Unexpected(_mark, 1))")]
+  [TestCase("@start_char Next\n@hooks \"term\"\n@tokens \"\"\"\nNAME Name\nENDMARKER End\nOP - ReadOp Tok +-\nODD - ReadOdd Tok '\\\\\nPLAIN - ReadPlain Tok\n\"\"\"\nstart: a $\na: OP\n", "this.Start(_starts_1.Contains(this.Next()), _mark, 1)")]
+  [TestCase("@start_char Next\n@hooks \"term\"\n@tokens \"\"\"\nNAME Name\nENDMARKER End\nOP - ReadOp Tok +-\nODD - ReadOdd Tok '\\\\\nPLAIN - ReadPlain Tok\n\"\"\"\nstart: a $\na: term(OP)\n", "this.Start(_starts_1.Contains(this.Next()), _mark, 1)")]
+  [TestCase("@start_char Next\n@hooks \"term\"\n@tokens \"\"\"\nNAME Name\nENDMARKER End\nOP - ReadOp Tok +-\nODD - ReadOdd Tok '\\\\\nPLAIN - ReadPlain Tok\n\"\"\"\nstart: a $\na: OP | NAME\n", "this.Start(this.ReadAt(_mark).Kind == Kind.Name | _starts_1.Contains(this.Next()), _mark, 1)")]
+  [TestCase("@start_char Next\n@hooks \"term\"\n@tokens \"\"\"\nNAME Name\nENDMARKER End\nOP - ReadOp Tok +-\nODD - ReadOdd Tok '\\\\\nPLAIN - ReadPlain Tok\n\"\"\"\nstart: a $\na: ODD\n", "_starts_1 = global::System.Buffers.SearchValues.Create(\"'\\\\\")")]
   [TestCase("@start_char Next\n@hooks \"term\"\n@tokens \"\"\"\nNAME Name\nENDMARKER End\nOP - ReadOp Tok +-\nODD - ReadOdd Tok '\\\\\nPLAIN - ReadPlain Tok\n\"\"\"\nstart: a $\na: OP\n", "this.StartedAt(this.Mark, \"+-\", \"OP\", this.ReadOp())")]
-  [TestCase("@start_char Next\n@hooks \"term\"\n@tokens \"\"\"\nNAME Name\nENDMARKER End\nOP - ReadOp Tok abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+-\nODD - ReadOdd Tok '\\\\\nPLAIN - ReadPlain Tok\n\"\"\"\nstart: a $\na: OP\n", "|| this.Unexpected(_mark, 1))")]
+  [TestCase("@start_char Next\n@hooks \"term\"\n@tokens \"\"\"\nNAME Name\nENDMARKER End\nOP - ReadOp Tok abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+-\nODD - ReadOdd Tok '\\\\\nPLAIN - ReadPlain Tok\n\"\"\"\nstart: a $\na: OP\n", "this.Start(_starts_1.Contains(this.Next()), _mark, 1)")]
   [TestCase("@start_char Next\n@hooks \"term\"\n@tokens \"\"\"\nNAME Name\nENDMARKER End\nOP - ReadOp Tok abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+-*\nODD - ReadOdd Tok '\\\\\nPLAIN - ReadPlain Tok\n\"\"\"\nstart: a $\na: OP\n", null)]
   [TestCase("@start_char Next\n@hooks \"term\"\n@tokens \"\"\"\nNAME Name\nENDMARKER End\nOP - ReadOp Tok +-\nODD - ReadOdd Tok '\\\\\nPLAIN - ReadPlain Tok\n\"\"\"\nstart: a $\na: term(NAME)\n", null)]
   [TestCase("@start_char Next\n@hooks \"term\"\n@tokens \"\"\"\nNAME Name\nENDMARKER End\nOP - ReadOp Tok +-\nODD - ReadOdd Tok '\\\\\nPLAIN - ReadPlain Tok\n\"\"\"\nstart: a $\na: PLAIN\n", null)]
   [TestCase("@start_char Next\n@hooks \"term\"\n@tokens \"\"\"\nNAME Name\nENDMARKER End\nOP - ReadOp Tok +-\nODD - ReadOdd Tok '\\\\\nPLAIN - ReadPlain Tok\n\"\"\"\nstart: a $\na: OP | PLAIN\n", null)]
   [TestCase("@hooks \"term\"\n@tokens \"\"\"\nNAME Name\nENDMARKER End\nOP - ReadOp Tok +-\nODD - ReadOdd Tok '\\\\\nPLAIN - ReadPlain Tok\n\"\"\"\nstart: a $\na: OP\n", null)]
+  [TestCase("@start_char Next\n@missed_literal Miss\n@hooks \"term\"\nstart: a $\na: term('+') NAME | NAME\n", "this._miss_1(this.Next() == '+', _mark, 0)")]
+  [TestCase("@start_char Next\n@missed_literal Miss\n@hooks \"term\"\nstart: a $\na: term('+') NAME | NAME\n", "  private bool _miss_1(bool started, int mark, int depth) {\n    if (this.Start(started, mark, depth))\n      return true;\n\n    this.EnterTerm();\n    this.Miss(\"+\");\n    this.LeaveTerm();\n    return false;\n  }\n")]
+  [TestCase("@start_char Next\n@missed_literal Miss\nstart: b $\nb: c NAME\nc: '+' NAME | 'go' NAME | NAME\n", "this._miss_1(this.ReadAt(_mark).Kind == Kind.Name | _starts_1.Contains(this.Next()), _mark, 1)")]
+  [TestCase("@start_char Next\n@missed_literal Miss\nstart: b $\nb: c NAME\nc: '+' NAME | 'go' NAME | NAME\n", "  private bool _miss_1(bool started, int mark, int depth) {\n    if (this.Start(started, mark, depth))\n      return true;\n\n    this.Miss(\"go\");\n    return false;\n  }\n")]
+  [TestCase("@start_char Next\n@missed_literal Miss\nstart: b $\nb: c NAME\nc: '+' NAME\n", "this.StartedAt(this.Mark, \"+\", \"'+'\", this.ExpectOperator(\"+\"))")]
+  [TestCase("@start_char Next\n@missed_literal Miss\nstart: b $\nb: c NAME\nc: 'go' NAME\n", "this.StartedAt(this.Mark, \"g\", \"'go'\", this.ExpectKeyword(\"go\"))")]
+  [TestCase("@start_char Next\n@missed_literal Miss\nstart: b $\nb: c NAME\nc: \"go\" NAME\n", null)]
+  [TestCase("@missed_literal Miss\nstart: b $\nb: c NAME\nc: '+' NAME\n", null)]
+  [TestCase("@start_char Next\n@missed_literal Miss\nstart: b $\nb: c NAME\nc: '' NAME\n", null)]
+  [TestCase("@start_char Next\nstart: b $\nb: c NAME\nc: '+' NAME\n", null)]
+  [TestCase("start: a $\na: NAME b?\nb: NAME NAME\n", "(this.Start(this.ReadAt(this.Mark).Kind == Kind.Name, this.Mark, 1) ? this.b_rule() : null)")]
+  [TestCase("start: a $\na: NAME [b]\nb: NAME NAME\n", "(this.Start(this.ReadAt(this.Mark).Kind == Kind.Name, this.Mark, 1) ? this.b_rule() : null)")]
+  [TestCase("start: a $\na: NAME b*\nb: NAME NAME\n", "(this.Start(this.ReadAt(this.Mark).Kind == Kind.Name, this.Mark, 2) ? this._loop0_1()! : new List<object>())")]
+  [TestCase("@readonly_loops\nstart: a $\na: NAME b*\nb: NAME NAME\n", "(this.Start(this.ReadAt(this.Mark).Kind == Kind.Name, this.Mark, 2) ? this._loop0_1()! : System.Array.Empty<object>())")]
+  [TestCase("start: a $\na: NAME NAME? NAME*\n", "this.Expect(Kind.Name) is var _\n        && (this.Start(this.ReadAt(this.Mark).Kind == Kind.Name, this.Mark, 1) ? this._loop0_1()! : new List<Token<Kind>>()) is var _")]
+  [TestCase("start: a $\na: NAME c? c*\nc: NAME?\n", "this.c_rule() is var _\n        && this._loop0_1()! is var _")]
+  [TestCase("@literals_by_text\nstart: a $\na: 'x' | NAME | '+'\n", "_starts_1 = global::System.Collections.Frozen.FrozenSet.ToFrozenSet(new[] { \"+\", \"x\" }, global::System.StringComparer.Ordinal);")]
+  [TestCase("@start_char Next\n@hooks \"term\"\n@tokens \"\"\"\nNAME Name\nENDMARKER End\nOP - ReadOp Tok +-\nODD - ReadOdd Tok '\\\\\nPLAIN - ReadPlain Tok\n\"\"\"\nstart: a $\na: OP\n", "_starts_1 = global::System.Buffers.SearchValues.Create(\"+-\");")]
+  [TestCase("@tokens \"\"\"\nNAME Name\nNUMBER Number\nENDMARKER End\n\"\"\"\nstart: a $\na: NAME | NUMBER\n", "this.Start(_starts_1[(int)this.ReadAt(_mark).Kind], _mark, 1)")]
+  [TestCase("@tokens \"\"\"\nNAME Name\nNUMBER Number\nENDMARKER End\n\"\"\"\nstart: a $\na: NAME | NUMBER\n", "private static readonly bool[] _starts_1 = KindSet(Kind.Name, Kind.Number);")]
   public void Alternatives_AreDispatchedOnTheirFirstToken(string rules, string? dispatch) {
     this.Write("a.pgram", Header + rules);
     var (exit, _, error) = this.Run("generate", "a.pgram");
     var text = File.ReadAllText(Path.Combine(this._folder.Path, "P.g.cs"));
     Assert.That(exit, Is.Zero, error);
-    Assert.That(text, dispatch is null ? Does.Not.Contain("this.Unexpected(") : Does.Contain(dispatch));
+    Assert.That(text, dispatch is null ? Does.Not.Contain("this.Start(").And.Not.Contain("this._miss_") : Does.Contain(dispatch));
+  }
+
+  /// <summary>
+  /// Equivalence classes of a loop's type: under <c>@readonly_loops</c> a loop of zero or more is a
+  /// read-only list, made on its first match, that is the empty array where nothing matches; a loop of
+  /// one or more, the rest of a gathered loop, and any loop without the meta is a list.
+  /// </summary>
+  [TestCase("@readonly_loops\nstart: a=NAME* $ { a }\n", "private IReadOnlyList<Token<Kind>>? _loop0_1() {", "return (IReadOnlyList<Token<Kind>>?)_children ?? System.Array.Empty<Token<Kind>>();")]
+  [TestCase("@readonly_loops\nstart: a=NAME+ $ { a }\n", "private List<Token<Kind>>? _loop1_1() {", "return _children;")]
+  [TestCase("@readonly_loops\nstart: a=','.NAME+ $ { a }\n", "private List<Token<Kind>>? _loop0_", "return _children;")]
+  [TestCase("start: a=NAME* $ { a }\n", "private List<Token<Kind>>? _loop0_1() {", "return _children;")]
+  public void ALoopOfZeroOrMore_IsReadOnlyUnderTheMeta(string rules, string signature, string result) {
+    this.Write("a.pgram", Header + rules);
+    var (exit, _, error) = this.Run("generate", "a.pgram");
+    var text = File.ReadAllText(Path.Combine(this._folder.Path, "P.g.cs"));
+    Assert.That(exit, Is.Zero, error);
+    var start = text.IndexOf(signature, StringComparison.Ordinal);
+    Assert.That(start, Is.Not.Negative, text);
+    Assert.That(text[start..text.IndexOf("\n  }\n", start, StringComparison.Ordinal)], Does.Contain(result));
+  }
+
+  /// <summary>
+  /// Under <c>@no_nesting_limit</c> the rules and loops enter and leave no level; without it they do,
+  /// and a grammar that memoizes or recurses on the left, whose rules record the state they enter
+  /// with, is refused the meta.
+  /// </summary>
+  [TestCase("@no_nesting_limit\nstart: a* $\na: NAME | '(' a ')'\n", 0, null)]
+  [TestCase("start: a* $\na: NAME | '(' a ')'\n", 3, null)]
+  [TestCase("@no_nesting_limit\nstart: a $\na (memo): NAME\n", -1, "@no_nesting_limit: a grammar that memoizes a rule or has left recursion enters its rules with the state it records")]
+  [TestCase("@no_nesting_limit\nstart: a $\na: a NAME | NAME\n", -1, "@no_nesting_limit: a grammar that memoizes a rule or has left recursion enters its rules with the state it records")]
+  public void NoNestingLimit_EntersNoLevel(string rules, int levels, string? refusal) {
+    this.Write("a.pgram", Header + rules);
+    var (exit, _, error) = this.Run("generate", "a.pgram");
+    if (refusal is not null) {
+      Assert.That(exit, Is.Not.Zero);
+      Assert.That(error, Does.Contain(refusal));
+      return;
+    }
+
+    var text = File.ReadAllText(Path.Combine(this._folder.Path, "P.g.cs"));
+    Assert.That(exit, Is.Zero, error);
+    Assert.That((text.Split("this.EnterLevel();").Length - 1, text.Contains("this.LeaveRule();", StringComparison.Ordinal)), Is.EqualTo((levels, levels > 0)));
+  }
+
+  /// <summary>
+  /// Equivalence classes of inlining under <c>@inline_total</c>: a forced call of a rule whose one
+  /// alternative cannot fail is in place, one level deeper, its names renamed outside literals; one of
+  /// a rule of two alternatives, one that can fail, throws, is memoized or of the second pass, an
+  /// unforced call, or no meta is a call. Past eight rules deep the call stays.
+  /// </summary>
+  [TestCase("@inline_total\nstart: a $\na[string]: n=&&(b) { n }\nb[string]: n=NAME? { n is null ? \"n\" : n.Text }\n", "      // b in place\n      this.EnterLevel();\n      var n_1 = this.Expect(Kind.Name);\n      this.LeaveRule();\n      var n = this.ForcedResult((string?)(n_1 is null ? \"n\" : n_1.Text), \"b\");\n")]
+  [TestCase("@inline_total\nstart: a $\na[string]: n=&&(b) { n }\nb[string]: n=NAME { n.Text } | NAME? { \"x\" }\n", null)]
+  [TestCase("@inline_total\nstart: a $\na[string]: n=&&(b) { n }\nb[string]: n=NAME { n.Text }\n", null)]
+  [TestCase("@inline_total\nstart: a $\na[string]: n=&&(b) { n }\nb[string]: NAME? { throw new System.Exception() }\n", null)]
+  [TestCase("@inline_total\nstart: a $\na[string]: n=&&(b) { n }\nb[string] (memo): NAME? { \"x\" }\n", null)]
+  [TestCase("@inline_total\nstart: a $\na[string]: n=&&(b_without_invalid) { n }\nb_without_invalid[string]: NAME? { \"x\" }\n", null)]
+  [TestCase("@inline_total\nstart: a $\na[string]: n=b { n }\nb[string]: NAME? { \"x\" }\n", null)]
+  [TestCase("start: a $\na[string]: n=&&(b) { n }\nb[string]: NAME? { \"x\" }\n", null)]
+  [TestCase("@inline_total\nstart: a $\na[string]: n=&&(b1) { n }\nb1[string]: n=&&(b2) { n }\nb2[string]: n=&&(b3) { n }\nb3[string]: n=&&(b4) { n }\nb4[string]: n=&&(b5) { n }\nb5[string]: n=&&(b6) { n }\nb6[string]: n=&&(b7) { n }\nb7[string]: n=&&(b8) { n }\nb8[string]: n=&&(b9) { n }\nb9[string]: NAME? { \"x\" }\n", "this.ForcedResult(this.b9_rule(), \"b9\")")]
+  public void TotalRules_AreInlinedUnderTheMeta(string rules, string? inPlace) {
+    this.Write("a.pgram", Header + rules);
+    var (exit, _, error) = this.Run("generate", "a.pgram");
+    var text = File.ReadAllText(Path.Combine(this._folder.Path, "P.g.cs"));
+    Assert.That(exit, Is.Zero, error);
+    var start = text.IndexOf("? a_rule() {\n", StringComparison.Ordinal);
+    var body = text[start..text.IndexOf("\n  }\n", start, StringComparison.Ordinal)];
+    Assert.That(body, inPlace is null ? Does.Not.Contain(" in place") : Does.Contain(inPlace));
   }
 
   /// <summary>An optional item is no condition of its alternative, which it never fails: an alternative of optional and forced items alone is statements.</summary>

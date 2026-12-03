@@ -30,9 +30,10 @@ internal sealed class PerlLexer {
   private readonly IPerlLexerHost _host;
   private readonly bool _nested;
   private int _position;
-  private PerlToken? _peeked;
-  private bool _peekedTerm;
-  private int _peekedAt = -1;
+  // The token at the position in each mode, read since the position last moved: the parser asks for
+  // both at one position, a term after an operand and an operator after a term.
+  private PerlToken? _peekedTerm;
+  private PerlToken? _peekedOperator;
   private readonly Dictionary<int, int> _heredocSkips = [];
   private readonly Dictionary<int, PerlToken> _heredocs = [];
 
@@ -52,7 +53,7 @@ internal sealed class PerlLexer {
     get => this._position;
     set {
       this._position = value;
-      this._peeked = null;
+      this._peekedTerm = this._peekedOperator = null;
     }
   }
 
@@ -73,19 +74,16 @@ internal sealed class PerlLexer {
 
   /// <summary>The token at the position, read as a term (<paramref name="term"/>) or as an operator.</summary>
   public PerlToken Peek(bool term) {
-    if (this._peeked is not null && this._peekedAt == this._position && this._peekedTerm == term)
-      return this._peeked;
-    this._peeked = this.Read(term);
-    this._peekedAt = this._position;
-    this._peekedTerm = term;
-    return this._peeked;
+    if (term)
+      return this._peekedTerm ??= this.Read(true);
+    return this._peekedOperator ??= this.Read(false);
   }
 
   /// <summary>Takes the token at the position; a heredoc's body is read here.</summary>
   public PerlToken Next(bool term) {
     var token = this.Peek(term);
     this._position = token.End;
-    this._peeked = null;
+    this._peekedTerm = this._peekedOperator = null;
     return token.Kind == PerlTokenKind.Heredoc ? this.ReadHeredocBody(token) : token;
   }
 

@@ -318,8 +318,8 @@ public static class RustFrontend {
     DataEnumDescriptor, UnsupportedDeriveDescriptor, UnsupportedOptionMethodDescriptor, DestructorDescriptor
   }.ToDictionary(descriptor => descriptor.Code);
 
-  /// <summary>The stack of the thread a parse runs on: the generated parser passes several rules for each level of nesting it follows.</summary>
-  private const int ParseStackSize = 64 * 1024 * 1024;
+  /// <summary>The stack of the thread a parse runs on: the generated parser passes several rules for each level of nesting it follows, and an instrumented build takes more of it per rule. Only what is used is committed.</summary>
+  private const int ParseStackSize = 256 * 1024 * 1024;
 
   /// <summary>Parses a source file with the parser generated from <c>rust.pgram</c>, on a thread of its own with a stack deep enough for <see cref="RustParser.MaxNesting"/>.</summary>
   /// <exception cref="RustSyntaxException">The text is not valid Rust, or nests deeper than the parser follows.</exception>
