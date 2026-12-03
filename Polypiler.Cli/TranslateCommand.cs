@@ -423,6 +423,8 @@ public sealed partial class TranslateCommand : ICliCommand {
   private static readonly Dictionary<string, Polypiler.Core.Analysis.Dynamic.IDynamicSemantics> _semantics = new(StringComparer.Ordinal) {
     [VisualBasicFrontend.Semantics.Language] = VisualBasicFrontend.Semantics,
     [PythonFrontend.Semantics.Language] = PythonFrontend.Semantics,
+    // VBScript is lowered by the classic lowering (#1592): its helpers and its reasons are the same.
+    ["vbscript"] = VisualBasicFrontend.Semantics,
     [JavaScriptFrontend.Semantics.Language] = JavaScriptFrontend.Semantics
   };
 
