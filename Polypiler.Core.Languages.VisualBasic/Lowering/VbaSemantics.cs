@@ -51,6 +51,7 @@ internal sealed partial class VbaLowerer {
           IrTypeKind.F32 => VbaTags.Single,
           IrTypeKind.F64 => VbaTags.Double,
           IrTypeKind.String => VbaTags.String,
+          IrTypeKind.Object => VbaTags.Object,
           _ => Unknown
         }
       },
@@ -156,7 +157,7 @@ internal sealed partial class VbaLowerer {
         case DynamicOperation.Negate:
           return refused ? Unknown : NegationTags(a);
         case DynamicOperation.Not:
-          return refused || currency ? Unknown : (a & ~(VbaTags.Boolean | VbaTags.Null)) == VbaTags.None ? a : Each(a).Aggregate(VbaTags.None, (kinds, tag) => kinds | BitwiseKind(tag));
+          return refused || currency ? Unknown : (a & ~(VbaTags.Boolean | VbaTags.Null)) == VbaTags.None ? a : Each(a & ~VbaTags.Object).Aggregate(VbaTags.None, (kinds, tag) => kinds | BitwiseKind(tag));
         case DynamicOperation.And or DynamicOperation.Or or DynamicOperation.Xor or DynamicOperation.Eqv or DynamicOperation.Imp:
           if (refused || currency)
             return Unknown;

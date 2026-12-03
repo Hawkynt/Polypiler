@@ -36,7 +36,27 @@ internal sealed record VbaConstDeclaration(bool IsPublic, string Name, VbaTypeRe
 
 internal sealed record VbaVariableDeclaration(bool IsPublic, IReadOnlyList<VbaVariable> Variables, int Line) : VbaDeclaration(Line);
 
-internal sealed record VbaProcedure(bool IsPublic, bool IsFunction, string Name, IReadOnlyList<VbaParameter> Parameters, VbaTypeRef? Returns, bool ReturnsArray, IReadOnlyList<VbaStatement> Body, int Line) : VbaDeclaration(Line);
+internal sealed record VbaProcedure(bool IsPublic, bool IsFunction, string Name, IReadOnlyList<VbaParameter> Parameters, VbaTypeRef? Returns, bool ReturnsArray, IReadOnlyList<VbaStatement> Body, int Line) : VbaDeclaration(Line) {
+
+  /// <summary>Which accessor of a property of a class the procedure is, or <see cref="VbaAccessor.None"/> for a <c>Sub</c> or a <c>Function</c>.</summary>
+  public VbaAccessor Accessor { get; init; }
+
+  /// <summary>The name of the procedure in its class, which its body assigns its result by; <see langword="null"/> for a procedure of the module, whose name it is.</summary>
+  public string? Member { get; init; }
+
+  /// <summary>The name the body assigns the result by.</summary>
+  public string ResultName => this.Member ?? this.Name;
+
+}
+
+/// <summary>What a procedure of a class is beyond a <c>Sub</c> or a <c>Function</c>: <c>Property Get</c>, <c>Property Let</c> or <c>Property Set</c>.</summary>
+internal enum VbaAccessor { None, Get, Let, Set }
+
+/// <summary>
+/// A class of VBScript (<c>Class … End Class</c>): its variables, each a field, and its procedures,
+/// <c>Class_Initialize</c> and <c>Class_Terminate</c> among them.
+/// </summary>
+internal sealed record VbaClassDeclaration(string Name, IReadOnlyList<VbaVariableDeclaration> Fields, IReadOnlyList<VbaProcedure> Members, int Line) : VbaDeclaration(Line);
 
 internal sealed record VbaUnsupportedDeclaration(string Construct, int Line) : VbaDeclaration(Line);
 
@@ -52,7 +72,15 @@ internal sealed record VbaDim(IReadOnlyList<VbaVariable> Variables, int Line) : 
 
 internal sealed record VbaLocalConst(string Name, VbaTypeRef? Type, VbaExpr Value, int Line) : VbaStatement(Line);
 
-internal sealed record VbaAssign(VbaExpr Target, VbaExpr Value, int Line) : VbaStatement(Line);
+internal sealed record VbaAssign(VbaExpr Target, VbaExpr Value, int Line) : VbaStatement(Line) {
+
+  /// <summary>Whether the value is stored as it is, an object too, as <c>For Each</c> gives its item: no <c>Let</c> of an object, which raises an error.</summary>
+  public bool Binds { get; init; }
+
+}
+
+/// <summary><c>Set target = value</c>: the assignment of an object reference.</summary>
+internal sealed record VbaSet(VbaExpr Target, VbaExpr Value, int Line) : VbaStatement(Line);
 
 internal sealed record VbaCallStatement(VbaExpr Target, IReadOnlyList<VbaExpr> Arguments, int Line) : VbaStatement(Line);
 
@@ -68,6 +96,27 @@ internal sealed record VbaCase(IReadOnlyList<VbaCaseClause> Clauses, IReadOnlyLi
 internal sealed record VbaSelect(VbaExpr Value, IReadOnlyList<VbaCase> Cases, IReadOnlyList<VbaStatement>? Else, int Line) : VbaStatement(Line);
 
 internal sealed record VbaFor(string Variable, VbaExpr Start, VbaExpr End, VbaExpr? Step, IReadOnlyList<VbaStatement> Body, int Line) : VbaStatement(Line);
+
+/// <summary>
+/// <c>For Each item In collection … Next</c> (VBScript): the collection held in <see cref="Holder"/>,
+/// which shares the array, so that a store into an element shows in the loop and an assignment of the
+/// whole variable does not, then a counted loop by <see cref="Counter"/> over it whose first statement
+/// gives the item its element. The two names are locals of the procedure the frontend declares.
+/// </summary>
+internal sealed record VbaForEach(string Variable, VbaExpr Collection, IReadOnlyList<VbaStatement> Body, string Holder, string Counter, int Line) : VbaStatement(Line) {
+
+  /// <summary>The collection stored into the holder as it is.</summary>
+  public VbaAssign Hold { get; } = new(new VbaName(Holder, "", Line), Collection, Line) { Binds = true };
+
+  /// <summary>The loop over the holder's elements, the item given each first.</summary>
+  public VbaFor Loop { get; } = new(Counter,
+    new VbaCall(new VbaName("LBound", "", Line), [new VbaName(Holder, "", Line)], Line),
+    new VbaCall(new VbaName("UBound", "", Line), [new VbaName(Holder, "", Line)], Line),
+    null,
+    [new VbaAssign(new VbaName(Variable, "", Line), new VbaCall(new VbaName(Holder, "", Line), [new VbaName(Counter, "", Line)], Line), Line) { Binds = true }, .. Body],
+    Line);
+
+}
 
 /// <summary>A <c>Do</c> loop, or <c>While … Wend</c> (a pretest while).</summary>
 internal sealed record VbaDo(bool PreTest, bool Until, VbaExpr? Condition, IReadOnlyList<VbaStatement> Body, int Line) : VbaStatement(Line);
@@ -118,6 +167,15 @@ internal sealed record VbaEmpty(int Line) : VbaExpr(Line);
 
 /// <summary>The literal <c>Null</c>: the value of a <c>Variant</c> known to be missing.</summary>
 internal sealed record VbaNull(int Line) : VbaExpr(Line);
+
+/// <summary><c>New C</c>: a new object of a class of the module.</summary>
+internal sealed record VbaNew(string Class, int Line) : VbaExpr(Line);
+
+/// <summary>The literal <c>Nothing</c>: the reference to no object.</summary>
+internal sealed record VbaNothing(int Line) : VbaExpr(Line);
+
+/// <summary><c>Me</c>: the object a procedure of a class runs on.</summary>
+internal sealed record VbaMe(int Line) : VbaExpr(Line);
 
 /// <summary>A name with the type character it was written with, or none.</summary>
 internal sealed record VbaName(string Name, string Suffix, int Line) : VbaExpr(Line);

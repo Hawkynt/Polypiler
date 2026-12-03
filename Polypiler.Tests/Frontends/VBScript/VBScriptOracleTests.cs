@@ -45,8 +45,11 @@ public sealed class VBScriptOracleTests {
         RedirectStandardError = true,
         UseShellExecute = false
       };
-    if (!OperatingSystem.IsWindows())
+    // cscript writes True and False, and the numbers, by the locale: the oracle is en-US, as the frontend's locale is.
+    if (!OperatingSystem.IsWindows()) {
       psi.Environment["WINEDEBUG"] = "-all";
+      psi.Environment["LC_ALL"] = "en_US.UTF-8";
+    }
     using var process = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start cscript.");
     var stdout = process.StandardOutput.ReadToEnd();
     var stderr = process.StandardError.ReadToEnd();

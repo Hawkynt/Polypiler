@@ -66,7 +66,7 @@ public static partial class VBScriptEmitter {
       if (this._boxedLocals.Contains(local)) {
         this.Use(VBScriptHelpers.Cell);
         text.Append(pad).Append("Set ").Append(name).Append(" = New ply_Cell\n");
-        text.Append(pad).Append(AssignPrefix(local.Type)).Append(name).Append(".Val = ").Append(value).Append('\n');
+        text.Append(this.Store(local.Type, name + ".Val", value, pad, true));
       } else if (this._addrBoxedLocals.Contains(local)) {
         this.Use(VBScriptHelpers.SpanSupport);
         text.Append(pad).Append("Set ").Append(name).Append(" = ply_buf_single(").Append(value).Append(", ")
@@ -77,7 +77,7 @@ public static partial class VBScriptEmitter {
         text.Append(pad).Append("Set ").Append(name).Append(" = ply_buf_wrap(").Append(value).Append(", ")
           .Append(ElemKindCode(elem)).Append(", ").Append(elem.Size.ToString(CultureInfo.InvariantCulture)).Append(")\n");
       } else {
-        text.Append(pad).Append(AssignPrefix(local.Type)).Append(name).Append(" = ").Append(value).Append('\n');
+        text.Append(this.Store(local.Type, name, value, pad));
       }
     }
 
@@ -85,7 +85,7 @@ public static partial class VBScriptEmitter {
       var pad = Indent(indent);
       var name = this.LocalName(local);
       if (this._boxedLocals.Contains(local)) {
-        text.Append(pad).Append(AssignPrefix(local.Type)).Append(name).Append(".Val = ").Append(value).Append('\n');
+        text.Append(this.Store(local.Type, name + ".Val", value, pad, true));
       } else if (this._addrBoxedLocals.Contains(local)) {
         text.Append(pad).Append("Call ").Append(name).Append(".SetElem(0, ").Append(value).Append(")\n");
       } else if (this._arrayBoxedLocals.Contains(local)) {
@@ -94,7 +94,7 @@ public static partial class VBScriptEmitter {
         text.Append(pad).Append("Set ").Append(name).Append(" = ply_buf_wrap(").Append(value).Append(", ")
           .Append(ElemKindCode(elem)).Append(", ").Append(elem.Size.ToString(CultureInfo.InvariantCulture)).Append(")\n");
       } else {
-        text.Append(pad).Append(AssignPrefix(local.Type)).Append(name).Append(" = ").Append(value).Append('\n');
+        text.Append(this.Store(local.Type, name, value, pad));
       }
     }
 
@@ -161,7 +161,7 @@ public static partial class VBScriptEmitter {
           paramDecls.Add($"{(p.Type.IsArray ? "ByRef" : "ByVal")} {rawName}");
           this._declaredDims.Add(pname);
           prologue.Append("    Set ").Append(pname).Append(" = New ply_Cell\n");
-          prologue.Append("    ").Append(AssignPrefix(p.Type)).Append(pname).Append(".Val = ").Append(rawName).Append('\n');
+          prologue.Append(this.Store(p.Type, pname + ".Val", rawName, "    ", true));
         } else {
           paramDecls.Add($"{(p.Type.IsArray ? "ByRef" : "ByVal")} {pname}");
         }
@@ -296,7 +296,7 @@ public static partial class VBScriptEmitter {
       foreach (var arg in invoke.Arguments) {
         var val = this.CopyIfStruct(arg.Type, this.EmitExpr(arg, pre, indent), pre, indent);
         var aTmp = this.NewTemp("ply_ca");
-        pre.Append(pad).Append(AssignPrefix(arg.Type)).Append(aTmp).Append(" = ").Append(val).Append('\n');
+        pre.Append(this.Store(arg.Type, aTmp, val, pad));
         args.Add(aTmp);
       }
       pre.Append(pad).Append("Set ").Append(fnTmp).Append(" = ").Append(this.Use(VBScriptHelpers.CheckNull)).Append('(').Append(fnTmp).Append(")\n");
@@ -306,7 +306,7 @@ public static partial class VBScriptEmitter {
         return "";
       }
       var resTmp = this.NewTemp("ply_ir");
-      pre.Append(pad).Append("If Not (").Append(fnTmp).Append(" Is Nothing) Then ").Append(AssignPrefix(invoke.Type)).Append(resTmp).Append(" = ").Append(callText).Append('\n');
+      pre.Append(this.Store(invoke.Type, resTmp, callText, pad + "If Not (" + fnTmp + " Is Nothing) Then "));
       return resTmp;
     }
 

@@ -99,7 +99,7 @@ public static partial class VBScriptEmitter {
       var right = this.EmitExpr(binary.Right, rightPre, indent);
       if (rightPre.Length > 0) {
         var lhs = this.NewTemp("ply_l");
-        pre.Append(Indent(indent)).Append(AssignPrefix(binary.Left.Type)).Append(lhs).Append(" = ").Append(left).Append('\n');
+        pre.Append(this.Store(binary.Left.Type, lhs, left, Indent(indent)));
         pre.Append(rightPre);
         left = lhs;
       }
@@ -179,13 +179,12 @@ public static partial class VBScriptEmitter {
       var pad = Indent(indent);
       var condExpr = this.EmitExpr(cond.Condition, pre, indent);
       var tmp = this.NewTemp("ply_c");
-      var pfx = AssignPrefix(cond.Type);
       pre.Append(pad).Append("If ").Append(condExpr).Append(" Then\n");
       var tVal = this.EmitExpr(cond.WhenTrue, pre, indent + 1);
-      pre.Append(Indent(indent + 1)).Append(pfx).Append(tmp).Append(" = ").Append(tVal).Append('\n');
+      pre.Append(this.Store(cond.Type, tmp, tVal, Indent(indent + 1)));
       pre.Append(pad).Append("Else\n");
       var fVal = this.EmitExpr(cond.WhenFalse, pre, indent + 1);
-      pre.Append(Indent(indent + 1)).Append(pfx).Append(tmp).Append(" = ").Append(fVal).Append('\n');
+      pre.Append(this.Store(cond.Type, tmp, fVal, Indent(indent + 1)));
       pre.Append(pad).Append("End If\n");
       return tmp;
     }
@@ -356,7 +355,7 @@ public static partial class VBScriptEmitter {
       for (var i = 0; i < st.Fields.Count; ++i) {
         var field = st.Fields[i];
         var val = this.CopyIfStruct(field.Type, this.EmitExpr(sn.Arguments[i], pre, indent), pre, indent);
-        pre.Append(pad).Append(AssignPrefix(field.Type)).Append(tmp).Append('.').Append(fields[field]).Append(" = ").Append(val).Append('\n');
+        pre.Append(this.Store(field.Type, tmp + "." + fields[field], val, pad, true));
       }
       return tmp;
     }

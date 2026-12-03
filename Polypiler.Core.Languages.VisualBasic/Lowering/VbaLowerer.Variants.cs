@@ -135,8 +135,8 @@ internal sealed partial class VbaLowerer {
   private Inference? _inference;
 
   /// <summary>The kinds an element of the framework allows, as the lowering follows them: a value of which nothing is known holds what a parameter may, and a <c>Currency</c> or a <c>LongLong</c> where the procedure was seen to assign one.</summary>
-  private static VbaTags KindsOf(DynamicType type, VbaTags seen)
-    => type is DynamicVariant ? VbaTags.Any | (seen & (VbaTags.Currency | VbaTags.LongLong)) : Semantics.Tags(type);
+  private VbaTags KindsOf(DynamicType type, VbaTags seen)
+    => type is DynamicVariant ? this.Outside | (seen & (VbaTags.Currency | VbaTags.LongLong)) : Semantics.Tags(type);
 
   /// <summary>The type of an exact element of the framework.</summary>
   private static VbaType TypeOf(DynamicExact exact) => TypeOf(Semantics.Tags(exact))!;
@@ -172,10 +172,15 @@ internal sealed partial class VbaLowerer {
       return;
 
     var seen = this._analysedSeen.GetValueOrDefault(procedure.Name, []);
-    VbaTags Kinds(DynamicType type, string name) => KindsOf(type, seen.GetValueOrDefault(name));
+    VbaTags Kinds(DynamicType type, string name) => this.KindsOf(type, seen.GetValueOrDefault(name));
     if (this._writeTypes)
-      foreach (var (local, exact) in typing.Typed.Where(pair => inference.Candidates.Contains(pair.Key.Name)))
-        inference.Fixed.TryAdd(local.Name, TypeOf(exact));
+      foreach (var (local, exact) in typing.Typed.Where(pair => inference.Candidates.Contains(pair.Key.Name))) {
+        // A local of objects has the class its Sets give it, or stays a Variant.
+        if (TypeOf(exact) is not { IsObject: true } type)
+          inference.Fixed.TryAdd(local.Name, TypeOf(exact));
+        else if (this.ClassesOf(procedure).TryGetValue(local.Name, out var held))
+          inference.Fixed.TryAdd(local.Name, VbaType.ObjectOf(held));
+      }
     foreach (var (local, holds) in typing.Holds.Where(pair => inference.Candidates.Contains(pair.Key.Name)))
       inference.Anywhere[local.Name] = Kinds(holds, local.Name);
     foreach (var (loop, statement) in this._loopsOf.GetValueOrDefault(procedure.Name, []))
@@ -268,7 +273,7 @@ internal sealed partial class VbaLowerer {
   private static HashSet<string> Candidates(VbaProcedure procedure, Signature signature) {
     var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     if (signature.DeclaredVariantResult)
-      names.Add(procedure.Name);
+      names.Add(procedure.ResultName);
     foreach (var variable in Dims(procedure.Body).SelectMany(dim => dim.Variables))
       if (!variable.IsArray && (variable.Type is null || string.Equals(variable.Type.Name, "Variant", StringComparison.OrdinalIgnoreCase)))
         names.Add(variable.Name);
@@ -380,6 +385,7 @@ internal sealed partial class VbaLowerer {
     VbaKind.String => VbaTags.String,
     VbaKind.Currency => VbaTags.Currency,
     VbaKind.Date => VbaTags.Date,
+    VbaKind.Object => VbaTags.Object,
     _ => VbaTags.None
   };
 
@@ -402,6 +408,7 @@ internal sealed partial class VbaLowerer {
     VbaTags.Date => VbaType.Date,
     VbaTags.ArrayFrom0 => VbaType.ArrayOf(VbaType.Variant, 0),
     VbaTags.ArrayFrom1 => VbaType.ArrayOf(VbaType.Variant, 1),
+    VbaTags.Object => VbaType.ObjectOf(null),
     _ => null
   };
 
@@ -427,8 +434,8 @@ internal sealed partial class VbaLowerer {
   /// <summary>The kinds <c>+</c>, <c>-</c> or <c>*</c> of values of two sets of kinds may give.</summary>
   private static VbaTags ArithmeticTags(string op, VbaTags left, VbaTags right) {
     var result = ((left | right) & VbaTags.Null) != VbaTags.None ? VbaTags.Null : VbaTags.None;
-    foreach (var a in Each(left & ~VbaTags.Null))
-      foreach (var b in Each(right & ~VbaTags.Null)) {
+    foreach (var a in Each(left & ~(VbaTags.Null | VbaTags.Object)))
+      foreach (var b in Each(right & ~(VbaTags.Null | VbaTags.Object))) {
         if (op == "+" && a == VbaTags.String && b == VbaTags.String)
           result |= VbaTags.String;
         else if (op == "+" && (a == VbaTags.Empty) != (b == VbaTags.Empty))
@@ -447,8 +454,8 @@ internal sealed partial class VbaLowerer {
   private static VbaTags IntegerDivisionTags(VbaTags left, VbaTags right) {
     static VbaKind Whole(VbaTags tag) => tag is VbaTags.Single or VbaTags.Double or VbaTags.String or VbaTags.Currency or VbaTags.Date ? VbaKind.Long : Numeric(tag);
     var result = ((left | right) & VbaTags.Null) != VbaTags.None ? VbaTags.Null : VbaTags.None;
-    foreach (var a in Each(left & ~VbaTags.Null))
-      foreach (var b in Each(right & ~VbaTags.Null))
+    foreach (var a in Each(left & ~(VbaTags.Null | VbaTags.Object)))
+      foreach (var b in Each(right & ~(VbaTags.Null | VbaTags.Object)))
         result |= Chain(Promote(new(Whole(a)), new(Whole(b))).Kind);
     return result;
   }
@@ -456,7 +463,7 @@ internal sealed partial class VbaLowerer {
   /// <summary>The kinds a negation of a value of a set of kinds may give: of a <c>Byte</c>, a <c>Boolean</c> or <c>Empty</c> an <c>Integer</c>.</summary>
   private static VbaTags NegationTags(VbaTags operand) {
     var result = operand & VbaTags.Null;
-    foreach (var tag in Each(operand & ~VbaTags.Null))
+    foreach (var tag in Each(operand & ~(VbaTags.Null | VbaTags.Object)))
       result |= Chain(tag is VbaTags.Byte or VbaTags.Boolean or VbaTags.Empty ? VbaKind.Integer : tag == VbaTags.String ? VbaKind.Double : TypeOf(tag)!.Kind);
     return result;
   }
@@ -500,6 +507,7 @@ internal sealed partial class VbaLowerer {
       VbaKind.String => IrVariantTag.String,
       VbaKind.Currency => IrVariantTag.Currency,
       VbaKind.Date => IrVariantTag.Date,
+      VbaKind.Object => IrVariantTag.Object,
       VbaKind.Array => throw this.Unsupported(line, $"a Variant that holds an array ({value.Type}) and may hold another kind, which the IR's dynamic type does not carry"),
       _ => throw this.Unsupported(line, $"a {value.Type} in a Variant")
     };
@@ -529,7 +537,7 @@ internal sealed partial class VbaLowerer {
 
 
   /// <summary>The value of a global, which a <c>Variant</c> may hold anything in.</summary>
-  private static VbaValue Returned(IrExpr call, VbaType type) => new(call, type) { Tags = type.IsVariant ? VbaTags.Any : VbaTags.None };
+  private VbaValue Returned(IrExpr call, VbaType type) => new(call, type) { Tags = type.IsVariant ? this.Outside : VbaTags.None };
 
   /// <summary>The value of a call of a procedure of the module: a result declared <c>Variant</c> holds the kinds the inference found, also where it has a fixed type.</summary>
   private static VbaValue Returned(IrExpr call, Signature signature)
@@ -673,7 +681,7 @@ internal sealed partial class VbaLowerer {
         this.RefuseVariant(line, "Not of a Variant that may hold a Currency");
       if ((tags & ~(VbaTags.Boolean | VbaTags.Null)) == VbaTags.None)
         return new(this.HelperCall("PlyVarNot", this.Box(operand, line)), VbaType.Variant) { Tags = tags };
-      return new(this.HelperCall("PlyVarBitNot", this.Box(operand, line)), VbaType.Variant) { Tags = Each(tags).Aggregate(VbaTags.None, (kinds, tag) => kinds | BitwiseKind(tag)) };
+      return new(this.HelperCall("PlyVarBitNot", this.Box(operand, line)), VbaType.Variant) { Tags = Each(tags & ~VbaTags.Object).Aggregate(VbaTags.None, (kinds, tag) => kinds | BitwiseKind(tag)) };
     }
 
     if ((tags & VbaTags.LongLong) != VbaTags.None)
@@ -719,8 +727,8 @@ internal sealed partial class VbaLowerer {
   /// <summary>The kinds a bitwise operator of values of two sets of kinds may give: the effective types of [MS-VBAL] §5.6.9.8, and <c>Null</c>.</summary>
   private static VbaTags BitwiseTags(VbaTags left, VbaTags right) {
     var result = ((left | right) & VbaTags.Null) != VbaTags.None ? VbaTags.Null : VbaTags.None;
-    foreach (var a in Each(left))
-      foreach (var b in Each(right))
+    foreach (var a in Each(left & ~VbaTags.Object))
+      foreach (var b in Each(right & ~VbaTags.Object))
         result |= a == VbaTags.Null ? BitwiseKind(b) : b == VbaTags.Null ? BitwiseKind(a)
           : a == b && a is VbaTags.Byte or VbaTags.Boolean ? a
           : BitwiseKind(a) == VbaTags.Long || BitwiseKind(b) == VbaTags.Long ? VbaTags.Long : VbaTags.Integer;
@@ -749,11 +757,11 @@ internal sealed partial class VbaLowerer {
 
   /// <summary>
   /// The built-in functions that look at a <c>Variant</c>: <c>IsEmpty</c>, <c>IsNull</c>,
-  /// <c>VarType</c>, <c>TypeName</c>, <c>IsNumeric</c> and <c>CVar</c>; a typed value answers by its
+  /// <c>VarType</c>, <c>TypeName</c>, <c>IsNumeric</c>, <c>IsObject</c> and <c>CVar</c>; a typed value answers by its
   /// type, a dynamic one by its tag. <see langword="null"/> for every other name.
   /// </summary>
   private VbaValue? VariantBuiltin(string key, Func<int, VbaValue> argument, int line) {
-    if (key is not ("isempty" or "isnull" or "vartype" or "typename" or "isnumeric" or "cvar"))
+    if (key is not ("isempty" or "isnull" or "vartype" or "typename" or "isnumeric" or "cvar" or "isobject"))
       return null;
 
     var value = argument(0);
@@ -765,7 +773,22 @@ internal sealed partial class VbaLowerer {
     }
 
     var dynamic = value.Type.IsVariant || value.Promoted is not null;
+    var objects = value.Type.IsVariant && (value.Tags & VbaTags.Object) != VbaTags.None;
     switch (key) {
+      case "isobject":
+        if (!value.Type.IsVariant)
+          return new(Answer(new IrConst(IrType.Bool, value.Type.IsObject ? 1 : 0)), VbaType.Boolean);
+        return new(new IrBinary(IrBinaryOp.Equal, new IrVariantTagOf(value.Expr), I32((int)IrVariantTag.Object)), VbaType.Boolean);
+      case "typename" when value.Type.IsObject:
+        // A reference names its class, or is Nothing.
+        var reference = Pure(value.Expr) ? value.Expr : new IrLocalRef(this.Temporary(value.Expr.Type, value.Expr));
+        IrExpr name = value.Type.Class is { } named ? new IrStrConst(named.Name) : new IrStrConst("Nothing");
+        return new(new IrConditional(new IrReferenceEquals(reference, new IrNull(reference.Type)), new IrStrConst("Nothing"), name), VbaType.String);
+      case "typename" when objects:
+        return new(this.ObjectHelper("PlyVarTypeNameO", value.Expr), VbaType.String);
+      case "isnumeric" when objects:
+        var held = Pure(value.Expr) ? value.Expr : new IrLocalRef(this.Temporary(IrType.Variant, value.Expr));
+        return new(new IrBinary(IrBinaryOp.LogicalAnd, new IrBinary(IrBinaryOp.NotEqual, new IrVariantTagOf(held), I32((int)IrVariantTag.Object)), this.HelperCall("PlyVarIsNumeric", held)), VbaType.Boolean);
       case "isempty" or "isnull":
         if (!value.Type.IsVariant)
           return new(Answer(new IrConst(IrType.Bool, 0)), VbaType.Boolean);
@@ -801,6 +824,7 @@ internal sealed partial class VbaLowerer {
     VbaKind.String => IrVariantTag.String,
     VbaKind.Currency => IrVariantTag.Currency,
     VbaKind.Date => IrVariantTag.Date,
+    VbaKind.Object => IrVariantTag.Object,
     _ => throw this.Unsupported(line, $"VarType of a {type}")
   };
 
@@ -847,29 +871,80 @@ internal sealed partial class VbaLowerer {
   }
 
   /// <summary>
+  /// A bound of VBScript's <c>For</c> as Microsoft's cscript takes it: <c>Null</c> raises 94 (Invalid use
+  /// of Null), a String is converted to the number it reads as (13 where it reads as none) and
+  /// <c>Empty</c> to the <c>Integer</c> 0, as adding 0 converts them. A bound of VBA's is taken as it is.
+  /// </summary>
+  private VbaValue Bound(VbaValue bound, int line) {
+    var tags = TagsOf(bound);
+    if (!this.Script)
+      return bound;
+    if ((tags & VbaTags.Null) != VbaTags.None) {
+      var held = this.Temporary(IrType.Variant, this.Box(bound, line));
+      this._pending.Add(new IrIf(new IrBinary(IrBinaryOp.Equal, new IrVariantTagOf(new IrLocalRef(held)), I32((int)IrVariantTag.Null)), new IrBlock([this.RaiseStatement(94)]), null));
+      tags &= ~VbaTags.Null;
+      bound = new(new IrLocalRef(held), VbaType.Variant) { Tags = tags };
+    }
+
+    return (tags & (VbaTags.String | VbaTags.Empty)) != VbaTags.None
+      ? this.VariantBinary("+", new(this.Box(bound, line), VbaType.Variant) { Tags = tags }, new(I16(0), VbaType.Integer), line)
+      : bound;
+  }
+
+  /// <summary>
+  /// The kinds of a bound that adding zero times them to a start of one kind leaves of that kind: a start
+  /// of them is as wide as the loop already. <see cref="VbaTags.None"/> for a start of several kinds.
+  /// </summary>
+  private static VbaTags Absorbed(VbaTags start) => start switch {
+    VbaTags.Integer => VbaTags.Byte | VbaTags.Integer,
+    VbaTags.Long => VbaTags.Byte | VbaTags.Integer | VbaTags.Long,
+    VbaTags.Single => VbaTags.Byte | VbaTags.Integer | VbaTags.Single,
+    VbaTags.Double => VbaTags.Byte | VbaTags.Integer | VbaTags.Long | VbaTags.Single | VbaTags.Double,
+    _ => VbaTags.None
+  };
+
+  /// <summary>
+  /// The first value of VBScript's counter: the start in the widest type of the start, the end and the
+  /// step, as Microsoft's cscript makes it (<c>For i = 1 To "3"</c> counts in <c>Double</c>s); adding
+  /// zero times each of the others widens it as VBScript's arithmetic does.
+  /// </summary>
+  private VbaValue Widened(VbaValue start, IrLocal end, IrLocal step, VbaTags endTags, VbaTags stepTags, int line) {
+    VbaValue Zero(IrLocal bound, VbaTags tags) => this.VariantBinary("*", new(I16(0), VbaType.Integer), new(new IrLocalRef(bound), VbaType.Variant) { Tags = tags }, line);
+    return this.VariantBinary("+", this.VariantBinary("+", start, Zero(end, endTags), line), Zero(step, stepTags), line);
+  }
+
+  /// <summary>
   /// <c>For</c> over a dynamic counter: the bounds as <c>Variant</c>s, the test by the sign of the
   /// step, and the step added by <c>Variant</c> arithmetic, which promotes the counter instead of
   /// overflowing.
   /// </summary>
   private IEnumerable<IrStmt> VariantFor(VbaFor loop, IrLocal counter) {
-    var start = this.Expression(loop.Start);
+    var start = this.Bound(this.Expression(loop.Start), loop.Line);
     var startHeld = this.Temporary(IrType.Variant, this.Box(start, loop.Line));
-    var end = this.Expression(loop.End);
-    var step = loop.Step is null ? new VbaValue(I16(1), VbaType.Integer) : this.Expression(loop.Step);
+    var end = this.Bound(this.Expression(loop.End), loop.Line);
+    // VBScript's bounds are each held where they are evaluated, before the start is widened by the others.
+    var limit = this.Script ? this.Temporary(IrType.Variant, this.Box(end, loop.Line)) : null;
+    var step = loop.Step is null ? new VbaValue(I16(1), VbaType.Integer) : this.Bound(this.Expression(loop.Step), loop.Line);
+    var by = this.Script ? this.Temporary(IrType.Variant, this.Box(step, loop.Line)) : null;
+    if (this.Script && ((TagsOf(end) | TagsOf(step)) & ~Absorbed(TagsOf(start))) != VbaTags.None) {
+      start = this.Widened(new(new IrLocalRef(startHeld), VbaType.Variant) { Tags = TagsOf(start) }, limit!, by!, TagsOf(end), TagsOf(step), loop.Line);
+      startHeld = this.Temporary(IrType.Variant, this.Box(start, loop.Line));
+    }
+
     var bounds = TagsOf(start) | TagsOf(end) | TagsOf(step);
-    if ((bounds & (VbaTags.String | VbaTags.Null | VbaTags.Empty)) != VbaTags.None)
+    if (!this.Script && (bounds & (VbaTags.String | VbaTags.Null | VbaTags.Empty)) != VbaTags.None)
       this.RefuseVariant(loop.Line, $"a For loop whose bounds may be a {Names(bounds & (VbaTags.String | VbaTags.Null | VbaTags.Empty))}");
 
     var candidate = this._inference?.Candidates.Contains(loop.Variable) == true;
     if (candidate)
       this.Record(loop.Variable, start);
-    var limit = this.Temporary(IrType.Variant, this.Box(end, loop.Line));
-    var by = this.Temporary(IrType.Variant, this.Box(step, loop.Line));
+    limit ??= this.Temporary(IrType.Variant, this.Box(end, loop.Line));
+    by ??= this.Temporary(IrType.Variant, this.Box(step, loop.Line));
     var statements = new List<IrStmt> { new IrAssign(counter, new IrLocalRef(startHeld)) };
     this.EnterLoop(loop);
     var head = this.Snapshot();
-    var counterTags = candidate ? this._inference!.Read(loop.Variable) : VbaTags.Any;
-    if ((counterTags & (VbaTags.String | VbaTags.Null | VbaTags.Empty)) != VbaTags.None)
+    var counterTags = candidate ? this._inference!.Read(loop.Variable) : this.Outside;
+    if (!this.Script && (counterTags & (VbaTags.String | VbaTags.Null | VbaTags.Empty)) != VbaTags.None)
       this.RefuseVariant(loop.Line, $"a For loop whose Variant counter '{loop.Variable}' may hold a {Names(counterTags & (VbaTags.String | VbaTags.Null | VbaTags.Empty))}");
 
     var condition = this.HelperCall("PlyVarForTest", new IrLocalRef(counter), new IrLocalRef(limit), new IrLocalRef(by));
@@ -879,7 +954,7 @@ internal sealed partial class VbaLowerer {
     if (candidate) {
       // The step is added to what the body left in the counter, a String too, which the locale reads.
       var stepped = this._inference!.Read(loop.Variable);
-      if ((stepped & VbaTags.String) != VbaTags.None)
+      if (!this.Script && (stepped & VbaTags.String) != VbaTags.None)
         this.RefuseVariant(loop.Line, $"a For loop whose Variant counter '{loop.Variable}' may hold a String");
       this.Record(loop.Variable, new(I16(0), VbaType.Variant) { Tags = Steady(start, end, step) is { } kind ? TagOf(kind) : ArithmeticTags("+", stepped, TagsOf(step)) });
     }
