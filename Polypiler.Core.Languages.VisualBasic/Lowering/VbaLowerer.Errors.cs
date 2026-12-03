@@ -48,8 +48,8 @@ internal sealed partial class VbaLowerer {
     var statements = declarations.OfType<VbaProcedure>().Concat(declarations.OfType<VbaClassDeclaration>().SelectMany(type => type.Members)).SelectMany(procedure => All(procedure.Body)).ToList();
     if (statements.SelectMany(Roots).SelectMany(Expressions).Any(IsErrDescription))
       this._errDescription = new IrGlobal("ErrDescription", IrType.String, new IrStrConst(""));
-    // The errors of objects are raised as the base exception too.
-    if (statements.OfType<VbaCallStatement>().Any(IsRaisedAsBase) || declarations.OfType<VbaClassDeclaration>().Any())
+    // The errors of objects, and VBScript's 94 of a For loop's Null bound, are raised as the base exception too.
+    if (statements.OfType<VbaCallStatement>().Any(IsRaisedAsBase) || declarations.OfType<VbaClassDeclaration>().Any() || this.Script && statements.OfType<VbaFor>().Any())
       this._errRaised = new IrGlobal("ErrRaised", IrType.I32, new IrConst(IrType.I32, 0));
   }
 

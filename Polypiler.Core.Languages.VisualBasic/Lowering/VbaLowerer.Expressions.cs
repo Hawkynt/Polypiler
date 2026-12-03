@@ -527,9 +527,6 @@ internal sealed partial class VbaLowerer {
   /// the <c>Double</c> it was promoted to, whose text is the same.
   /// </summary>
   private IrExpr Text(VbaValue value, int line) {
-    // The text of an object is error 13 (Type mismatch), which the helper of a Variant raises.
-    if (value.Type.IsObject)
-      value = this.Boxed(value, line);
     if (value.Type.IsVariant)
       return this.HelperCall((value.Tags & VbaTags.Currency) != VbaTags.None ? "PlyVarCStrC" : "PlyVarCStr", value.Expr);
 

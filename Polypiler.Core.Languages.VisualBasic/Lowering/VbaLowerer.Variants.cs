@@ -871,14 +871,47 @@ internal sealed partial class VbaLowerer {
   }
 
   /// <summary>
-  /// A bound of VBScript's <c>For</c> as the loop takes it: a String converted to the number it reads
-  /// as (13 where it reads as none), <c>Empty</c> the <c>Integer</c> 0, as adding 0 converts them; a
-  /// <c>Null</c> one, which ends the loop before it runs, as it is. A bound of VBA's is taken as it is.
+  /// A bound of VBScript's <c>For</c> as Microsoft's cscript takes it: <c>Null</c> raises 94 (Invalid use
+  /// of Null), a String is converted to the number it reads as (13 where it reads as none) and
+  /// <c>Empty</c> to the <c>Integer</c> 0, as adding 0 converts them. A bound of VBA's is taken as it is.
   /// </summary>
-  private VbaValue Bound(VbaValue bound, int line)
-    => this.Script && (TagsOf(bound) & (VbaTags.String | VbaTags.Empty)) != VbaTags.None
-      ? this.VariantBinary("+", new(this.Box(bound, line), VbaType.Variant) { Tags = TagsOf(bound) }, new(I16(0), VbaType.Integer), line)
+  private VbaValue Bound(VbaValue bound, int line) {
+    var tags = TagsOf(bound);
+    if (!this.Script)
+      return bound;
+    if ((tags & VbaTags.Null) != VbaTags.None) {
+      var held = this.Temporary(IrType.Variant, this.Box(bound, line));
+      this._pending.Add(new IrIf(new IrBinary(IrBinaryOp.Equal, new IrVariantTagOf(new IrLocalRef(held)), I32((int)IrVariantTag.Null)), new IrBlock([this.RaiseStatement(94)]), null));
+      tags &= ~VbaTags.Null;
+      bound = new(new IrLocalRef(held), VbaType.Variant) { Tags = tags };
+    }
+
+    return (tags & (VbaTags.String | VbaTags.Empty)) != VbaTags.None
+      ? this.VariantBinary("+", new(this.Box(bound, line), VbaType.Variant) { Tags = tags }, new(I16(0), VbaType.Integer), line)
       : bound;
+  }
+
+  /// <summary>
+  /// The kinds of a bound that adding zero times them to a start of one kind leaves of that kind: a start
+  /// of them is as wide as the loop already. <see cref="VbaTags.None"/> for a start of several kinds.
+  /// </summary>
+  private static VbaTags Absorbed(VbaTags start) => start switch {
+    VbaTags.Integer => VbaTags.Byte | VbaTags.Integer,
+    VbaTags.Long => VbaTags.Byte | VbaTags.Integer | VbaTags.Long,
+    VbaTags.Single => VbaTags.Byte | VbaTags.Integer | VbaTags.Single,
+    VbaTags.Double => VbaTags.Byte | VbaTags.Integer | VbaTags.Long | VbaTags.Single | VbaTags.Double,
+    _ => VbaTags.None
+  };
+
+  /// <summary>
+  /// The first value of VBScript's counter: the start in the widest type of the start, the end and the
+  /// step, as Microsoft's cscript makes it (<c>For i = 1 To "3"</c> counts in <c>Double</c>s); adding
+  /// zero times each of the others widens it as VBScript's arithmetic does.
+  /// </summary>
+  private VbaValue Widened(VbaValue start, IrLocal end, IrLocal step, VbaTags endTags, VbaTags stepTags, int line) {
+    VbaValue Zero(IrLocal bound, VbaTags tags) => this.VariantBinary("*", new(I16(0), VbaType.Integer), new(new IrLocalRef(bound), VbaType.Variant) { Tags = tags }, line);
+    return this.VariantBinary("+", this.VariantBinary("+", start, Zero(end, endTags), line), Zero(step, stepTags), line);
+  }
 
   /// <summary>
   /// <c>For</c> over a dynamic counter: the bounds as <c>Variant</c>s, the test by the sign of the
@@ -889,7 +922,15 @@ internal sealed partial class VbaLowerer {
     var start = this.Bound(this.Expression(loop.Start), loop.Line);
     var startHeld = this.Temporary(IrType.Variant, this.Box(start, loop.Line));
     var end = this.Bound(this.Expression(loop.End), loop.Line);
+    // VBScript's bounds are each held where they are evaluated, before the start is widened by the others.
+    var limit = this.Script ? this.Temporary(IrType.Variant, this.Box(end, loop.Line)) : null;
     var step = loop.Step is null ? new VbaValue(I16(1), VbaType.Integer) : this.Bound(this.Expression(loop.Step), loop.Line);
+    var by = this.Script ? this.Temporary(IrType.Variant, this.Box(step, loop.Line)) : null;
+    if (this.Script && ((TagsOf(end) | TagsOf(step)) & ~Absorbed(TagsOf(start))) != VbaTags.None) {
+      start = this.Widened(new(new IrLocalRef(startHeld), VbaType.Variant) { Tags = TagsOf(start) }, limit!, by!, TagsOf(end), TagsOf(step), loop.Line);
+      startHeld = this.Temporary(IrType.Variant, this.Box(start, loop.Line));
+    }
+
     var bounds = TagsOf(start) | TagsOf(end) | TagsOf(step);
     if (!this.Script && (bounds & (VbaTags.String | VbaTags.Null | VbaTags.Empty)) != VbaTags.None)
       this.RefuseVariant(loop.Line, $"a For loop whose bounds may be a {Names(bounds & (VbaTags.String | VbaTags.Null | VbaTags.Empty))}");
@@ -897,8 +938,8 @@ internal sealed partial class VbaLowerer {
     var candidate = this._inference?.Candidates.Contains(loop.Variable) == true;
     if (candidate)
       this.Record(loop.Variable, start);
-    var limit = this.Temporary(IrType.Variant, this.Box(end, loop.Line));
-    var by = this.Temporary(IrType.Variant, this.Box(step, loop.Line));
+    limit ??= this.Temporary(IrType.Variant, this.Box(end, loop.Line));
+    by ??= this.Temporary(IrType.Variant, this.Box(step, loop.Line));
     var statements = new List<IrStmt> { new IrAssign(counter, new IrLocalRef(startHeld)) };
     this.EnterLoop(loop);
     var head = this.Snapshot();

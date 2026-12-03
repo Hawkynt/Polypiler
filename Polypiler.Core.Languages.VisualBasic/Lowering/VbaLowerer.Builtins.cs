@@ -229,8 +229,13 @@ internal sealed partial class VbaLowerer {
     var aware = key is "cbool" or "cbyte" or "cint" or "clng" or "clnglng" or "csng" or "cdbl" or "cstr" or "iif" or "isempty" or "isnull" or "vartype" or "typename" or "isnumeric" or "cvar" or "isobject"
         or "ccur" or "cdate" or "dateserial" or "timeserial" or "year" or "month" or "day" or "weekday" or "hour" or "minute" or "second"
       || key.StartsWith("plyir", StringComparison.Ordinal);
+    // A built-in that does not look at what a Variant holds takes an object's default member, as
+    // Microsoft's cscript does: 438 where the class has none, 91 for Nothing.
+    var inspects = key is "isempty" or "isnull" or "vartype" or "typename" or "isnumeric" or "cvar" or "isobject" or "isarray";
     VbaValue Argument(int index) {
       var value = index < arguments.Count ? this.Expression(arguments[index]) : throw this.Unresolved(line, $"{name} needs {index + 1} arguments");
+      if (!inspects)
+        value = this.LetValue(value);
       if (!value.Type.IsVariant || aware)
         return value;
       // While the module is analysed, a Variant of one kind stands for that kind: the typing found may give it.

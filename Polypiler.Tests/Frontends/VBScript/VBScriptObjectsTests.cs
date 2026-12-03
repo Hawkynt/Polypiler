@@ -44,73 +44,78 @@ public sealed class VBScriptObjectsTests {
 
     """;
 
-  /// <summary>A probe of one misuse or one use: the statements of <c>F</c>'s body, and what cscript makes <c>F</c> of.</summary>
+  /// <summary>A probe of one misuse or one use: the statements of <c>F</c>'s body, what Microsoft's cscript makes <c>F</c> of, and Wine's value where it differs.</summary>
   private static readonly object[] _uses = [
-    new object[] { "Dim q : q = New C", "438|Object doesn't support this property or method" },
-    new object[] { "Dim q : Set q = 5", "424|Object required" },
-    new object[] { "Dim q, e : Set q = e", "424|Object required" },
-    new object[] { "Dim o, q : Set o = New C : q = o + 1", "438|Object doesn't support this property or method" },
-    new object[] { "Dim o : Set o = New C : If o Then F = \"yes\"", "438|Object doesn't support this property or method" },
-    new object[] { "Dim o, q : Set o = New C : q = o & \"a\"", "438|Object doesn't support this property or method" },
-    new object[] { "Dim o, q : Set o = New C : q = -o", "438|Object doesn't support this property or method" },
-    new object[] { "Dim q : q = (5 Is Nothing)", "424|Object required" },
-    new object[] { "Dim q, e : q = (e Is Nothing)", "424|Object required" },
-    new object[] { "Dim q : q = Nothing", "91|Object variable not set" },
-    new object[] { "Dim o, q : Set o = New C : q = o.Foo", "438|Object doesn't support this property or method" },
-    new object[] { "Dim o : Set o = New C : o.Foo 1", "438|Object doesn't support this property or method" },
-    new object[] { "Dim o, q : Set o = Nothing : q = o.F", "424|Object required" },
-    new object[] { "Dim o, q : q = o.F", "424|Object required" },
-    new object[] { "Dim o, q : Set o = New C : q = o.P", "438|Object doesn't support this property or method" },
-    new object[] { "Dim o : Set o = New C : F = o.ViaMe()", "438|Object doesn't support this property or method" },
-    new object[] { "Dim o : Set o = New C : o.RO = 1", "438|Object doesn't support this property or method" },
-    new object[] { "Dim o, q : Set o = New C : q = o.G(1, 2)", "450|Wrong number of arguments or invalid property assignment" },
-    new object[] { "Dim o : Set o = New C : Set o.PG = o", "438|Object doesn't support this property or method" },
-    new object[] { "Dim o : Set o = New C : o.PS = 1", "438|Object doesn't support this property or method" },
-    new object[] { "Dim o : Set o = New C : Set o.PS = o : F = TypeName(o.F) & (o.F Is o)", "0|CTrue" },
-    new object[] { "Dim o : Set o = New C : Set o.F = o : F = TypeName(o.F)", "0|C" },
-    new object[] { "Dim o : Set o = New C : o.PG = 3 : F = o.LastLet() & o.PG", "0|let 3pg" },
-    new object[] { "Dim o : Set o = New C : F = o.Bare() & o.RO & o.G(\"g\") & TypeName(o.S())", "0|117gEmpty" },
-    new object[] { "Dim o : Set o = New C : F = CStr(o)", "13|Type mismatch" },
-    new object[] { "Dim o : Set o = New C : F = IsNumeric(o) & IsArray(o) & IsObject(o) & IsEmpty(o)", "0|FalseFalseTrueFalse" },
-    new object[] { "Dim n : Set n = Nothing : F = TypeName(n) & VarType(n) & IsObject(n) & IsEmpty(n) & (n Is Nothing) & (Nothing Is n)", "0|Nothing9TrueFalseTrueTrue" },
-    new object[] { "Dim o, o2 : Set o = New C : Set o2 = o : F = (o Is o2) & (o Is New C) & TypeName(o) & VarType(o)", "0|TrueFalseC9" },
-    new object[] { "Dim o : Set o = New C : o.F = Nothing", "91|Object variable not set" },
-    new object[] { "Dim e : F = IsObject(e) & IsObject(5)", "0|FalseFalse" },
-    new object[] { "Dim a, o, s, x : Set o = New C : a = Array(o, Nothing, 3) : For Each x In a : s = s & TypeName(x) : Next : F = s", "0|CNothingInteger" },
-    new object[] { "Dim o, x : Set o = New C : For Each x In o : Next", "438|Object doesn't support this property or method" },
-    new object[] { "Dim e, x : For Each x In e : Next", "451|Object not a collection" },
-    new object[] { "Dim x : For Each x In 5 : Next", "451|Object not a collection" },
-    new object[] { "Dim q, s : For q = 1 To \"3\" : s = s & TypeName(q) : Next : F = s & q", "0|IntegerIntegerInteger4" },
-    new object[] { "Dim q, s : For q = \"1\" To 2 : s = s & TypeName(q) : Next : F = s", "0|DoubleDouble" },
-    new object[] { "Dim q, e, s : For q = e To 1 : s = s & TypeName(q) : Next : F = s", "0|IntegerInteger" },
-    new object[] { "Dim q, e, k : k = 0 : For q = 1 To e : k = k + 1 : Next : F = k & TypeName(q) & q", "0|0Integer1" },
-    new object[] { "Dim q, k : k = 0 : For q = 1 To Null : k = k + 1 : Next : F = k & TypeName(q) & q", "0|0Integer1" },
-    new object[] { "Dim q, k : k = 0 : For q = Null To 3 : k = k + 1 : Next : F = k & TypeName(q)", "0|0Null" },
-    new object[] { "Dim q : For q = 1 To 3 Step \"1\" : Next : F = TypeName(q) & q", "0|Double4" },
-    new object[] { "Dim q : For q = 1 To \"abc\" : Next", "13|Type mismatch" },
-    new object[] { "Dim o : Set o = New C : o.A(0) = 3 : F = o.A(0)", "0|3" },
-    new object[] { "Dim o : Set o = New C : Set o.A(1) = o : F = TypeName(o.A(1))", "0|C" },
-    new object[] { "Dim o, q : Set o = New C : q = o.A(0, 1)", "9|Subscript out of range" },
-    new object[] { "Dim o, q : Set o = New C : q = o.F(0)", "438|Object doesn't support this property or method" },
-    new object[] { "Dim o : Set o = New C : o.F(0) = 1", "438|Object doesn't support this property or method" },
-    new object[] { "Dim o, q : Set o = New C : q = o.RO(1)", "450|Wrong number of arguments or invalid property assignment" },
-    new object[] { "Dim o : Set o = New C : o.PG(1) = 2", "450|Wrong number of arguments or invalid property assignment" },
-    new object[] { "Dim o : Set o = New C : Set o.PS(1) = o", "450|Wrong number of arguments or invalid property assignment" },
-    new object[] { "Dim o : Set o = New C : o.Bump : F = o.LastLet()", "0|9" },
-    new object[] { "Dim o : Set o = New C : o.G (5) : F = \"ok\"", "0|ok" },
-    new object[] { "Dim a(1) : Set a(0) = New C : F = TypeName(a(0))", "0|C" },
-    new object[] { "Dim x : For Each x In New C : Next", "438|Object doesn't support this property or method" },
-    new object[] { "Dim o : Set o = New C : F = o.A(1)", "0|" },
-    new object[] { "Dim o : Set o = New C : F = CLng(o)", "13|Type mismatch" },
-    new object[] { "Dim o : Set o = New C : F = CBool(o)", "13|Type mismatch" },
-    new object[] { "F = TypeName(New C) & TypeName(Nothing) & IsNumeric(MakeC())", "0|CNothingFalse" },
-    new object[] { "Dim o, p : Set o = New C : Set p = o : F = p.RO", "0|7" },
-    new object[] { "Dim o : Set o = MakeC() : F = o.RO & TypeName(o)", "0|7C" },
-    new object[] { "Dim o : Set o = New C : F = o.Own()", "0|4C" },
-    new object[] { "Dim o : Set o = New C : o.S 1", "450|Wrong number of arguments or invalid property assignment" },
-    new object[] { "Dim o, q : Set o = New C : q = o.S()", "0|" },
-    new object[] { "Dim o : Set o = New C : Set o.RO = o", "438|Object doesn't support this property or method" },
-    new object[] { "Dim o : Set o = New C : o.A(0) = Nothing", "91|Object variable not set" }
+    new object?[] { "Dim q : q = New C", "438|Object doesn't support this property or method", null },
+    new object?[] { "Dim q : Set q = 5", "424|Object required", null },
+    new object?[] { "Dim q, e : Set q = e", "424|Object required", null },
+    new object?[] { "Dim o, q : Set o = New C : q = o + 1", "438|Object doesn't support this property or method", null },
+    new object?[] { "Dim o : Set o = New C : If o Then F = \"yes\"", "438|Object doesn't support this property or method", null },
+    new object?[] { "Dim o, q : Set o = New C : q = o & \"a\"", "438|Object doesn't support this property or method", null },
+    new object?[] { "Dim o, q : Set o = New C : q = -o", "438|Object doesn't support this property or method", null },
+    new object?[] { "Dim q : q = (5 Is Nothing)", "424|Object required", null },
+    new object?[] { "Dim q, e : q = (e Is Nothing)", "424|Object required", null },
+    new object?[] { "Dim q : q = Nothing", "91|Object variable not set", null },
+    new object?[] { "Dim o, q : Set o = New C : q = o.Foo", "438|Object doesn't support this property or method", null },
+    new object?[] { "Dim o : Set o = New C : o.Foo 1", "438|Object doesn't support this property or method", null },
+    new object?[] { "Dim o, q : Set o = Nothing : q = o.F", "424|Object required", null },
+    new object?[] { "Dim o, q : q = o.F", "424|Object required", null },
+    new object?[] { "Dim o, q : Set o = New C : q = o.P", "438|Object doesn't support this property or method", null },
+    new object?[] { "Dim o : Set o = New C : F = o.ViaMe()", "438|Object doesn't support this property or method", null },
+    new object?[] { "Dim o : Set o = New C : o.RO = 1", "438|Object doesn't support this property or method", null },
+    new object?[] { "Dim o, q : Set o = New C : q = o.G(1, 2)", "450|Wrong number of arguments or invalid property assignment", null },
+    new object?[] { "Dim o : Set o = New C : Set o.PG = o", "438|Object doesn't support this property or method", null },
+    new object?[] { "Dim o : Set o = New C : o.PS = 1", "438|Object doesn't support this property or method", null },
+    new object?[] { "Dim o : Set o = New C : Set o.PS = o : F = TypeName(o.F) & (o.F Is o)", "0|CTrue", null },
+    new object?[] { "Dim o : Set o = New C : Set o.F = o : F = TypeName(o.F)", "0|C", null },
+    new object?[] { "Dim o : Set o = New C : o.PG = 3 : F = o.LastLet() & o.PG", "0|let 3pg", null },
+    new object?[] { "Dim o : Set o = New C : F = o.Bare() & o.RO & o.G(\"g\") & TypeName(o.S())", "0|117gEmpty", null },
+    new object?[] { "Dim o : Set o = New C : F = CStr(o)", "438|Object doesn't support this property or method", "13|Type mismatch" },
+    new object?[] { "Dim o : Set o = New C : F = IsNumeric(o) & IsArray(o) & IsObject(o) & IsEmpty(o)", "0|FalseFalseTrueFalse", null },
+    new object?[] { "Dim n : Set n = Nothing : F = TypeName(n) & VarType(n) & IsObject(n) & IsEmpty(n) & (n Is Nothing) & (Nothing Is n)", "0|Nothing9TrueFalseTrueTrue", null },
+    new object?[] { "Dim o, o2 : Set o = New C : Set o2 = o : F = (o Is o2) & (o Is New C) & TypeName(o) & VarType(o)", "0|TrueFalseC9", null },
+    new object?[] { "Dim o : Set o = New C : o.F = Nothing", "91|Object variable not set", null },
+    new object?[] { "Dim e : F = IsObject(e) & IsObject(5)", "0|FalseFalse", null },
+    new object?[] { "Dim a, o, s, x : Set o = New C : a = Array(o, Nothing, 3) : For Each x In a : s = s & TypeName(x) : Next : F = s", "0|CNothingInteger", null },
+    new object?[] { "Dim o, x : Set o = New C : For Each x In o : Next", "438|Object doesn't support this property or method", null },
+    new object?[] { "Dim e, x : For Each x In e : Next", "451|Object not a collection", null },
+    new object?[] { "Dim x : For Each x In 5 : Next", "451|Object not a collection", null },
+    new object?[] { "Dim q, s : For q = 1 To \"3\" : s = s & TypeName(q) : Next : F = s & q", "0|DoubleDoubleDouble4", "0|IntegerIntegerInteger4" },
+    new object?[] { "Dim q, s : For q = \"1\" To 2 : s = s & TypeName(q) : Next : F = s", "0|DoubleDouble", null },
+    new object?[] { "Dim q, e, s : For q = e To 1 : s = s & TypeName(q) : Next : F = s", "0|IntegerInteger", null },
+    new object?[] { "Dim q, e, k : k = 0 : For q = 1 To e : k = k + 1 : Next : F = k & TypeName(q) & q", "0|0Integer1", null },
+    new object?[] { "Dim q, k : k = 0 : For q = 1 To Null : k = k + 1 : Next : F = k & TypeName(q) & q", "94|Invalid use of Null", "0|0Integer1" },
+    new object?[] { "Dim q, k : k = 0 : For q = Null To 3 : k = k + 1 : Next : F = k & TypeName(q)", "94|Invalid use of Null", "0|0Null" },
+    new object?[] { "Dim q : For q = 1 To 3 Step \"1\" : Next : F = TypeName(q) & q", "0|Double4", null },
+    new object?[] { "Dim q : For q = 1 To \"abc\" : Next", "13|Type mismatch", null },
+    new object?[] { "Dim o : Set o = New C : o.A(0) = 3 : F = o.A(0)", "0|3", null },
+    new object?[] { "Dim o : Set o = New C : Set o.A(1) = o : F = TypeName(o.A(1))", "0|C", null },
+    new object?[] { "Dim o, q : Set o = New C : q = o.A(0, 1)", "9|Subscript out of range", null },
+    new object?[] { "Dim o, q : Set o = New C : q = o.F(0)", "438|Object doesn't support this property or method", null },
+    new object?[] { "Dim o : Set o = New C : o.F(0) = 1", "438|Object doesn't support this property or method", null },
+    new object?[] { "Dim o, q : Set o = New C : q = o.RO(1)", "450|Wrong number of arguments or invalid property assignment", null },
+    new object?[] { "Dim o : Set o = New C : o.PG(1) = 2", "450|Wrong number of arguments or invalid property assignment", null },
+    new object?[] { "Dim o : Set o = New C : Set o.PS(1) = o", "450|Wrong number of arguments or invalid property assignment", null },
+    new object?[] { "Dim o : Set o = New C : o.Bump : F = o.LastLet()", "0|9", null },
+    new object?[] { "Dim o : Set o = New C : o.G (5) : F = \"ok\"", "0|ok", null },
+    new object?[] { "Dim a(1) : Set a(0) = New C : F = TypeName(a(0))", "0|C", null },
+    new object?[] { "Dim x : For Each x In New C : Next", "438|Object doesn't support this property or method", null },
+    new object?[] { "Dim o : Set o = New C : F = o.A(1)", "0|", null },
+    new object?[] { "Dim o : Set o = New C : F = CLng(o)", "438|Object doesn't support this property or method", "13|Type mismatch" },
+    new object?[] { "Dim o : Set o = New C : F = CBool(o)", "438|Object doesn't support this property or method", "13|Type mismatch" },
+    new object?[] { "Dim o : Set o = New C : F = Len(o)", "438|Object doesn't support this property or method", "13|Type mismatch" },
+    new object?[] { "Dim n : Set n = Nothing : F = CStr(n)", "91|Object variable not set", null },
+    new object?[] { "Dim q, s : For q = 1.5 To 3 : s = s & TypeName(q) : Next : F = s", "0|DoubleDouble", null },
+    new object?[] { "Dim q, s : For q = CSng(1) To 2 : s = s & TypeName(q) : Next : F = s", "0|SingleSingle", null },
+    new object?[] { "Dim q, s : For q = 40000 To 40001 : s = s & TypeName(q) : Next : F = s", "0|LongLong", null },
+    new object?[] { "F = TypeName(New C) & TypeName(Nothing) & IsNumeric(MakeC())", "0|CNothingFalse", null },
+    new object?[] { "Dim o, p : Set o = New C : Set p = o : F = p.RO", "0|7", null },
+    new object?[] { "Dim o : Set o = MakeC() : F = o.RO & TypeName(o)", "0|7C", null },
+    new object?[] { "Dim o : Set o = New C : F = o.Own()", "0|4C", null },
+    new object?[] { "Dim o : Set o = New C : o.S 1", "450|Wrong number of arguments or invalid property assignment", null },
+    new object?[] { "Dim o, q : Set o = New C : q = o.S()", "0|", null },
+    new object?[] { "Dim o : Set o = New C : Set o.RO = o", "438|Object doesn't support this property or method", null },
+    new object?[] { "Dim o : Set o = New C : o.A(0) = Nothing", "91|Object variable not set", null }
   ];
 
   /// <summary>
@@ -123,12 +128,18 @@ public sealed class VBScriptObjectsTests {
       + "Function F()\n  On Error Resume Next\n  Dim r\n  r = H()\n  If Err.Number <> 0 Then F = Err.Number & \"|\" & Err.Description Else F = \"0|\" & r\nEnd Function\n";
 
   [TestCaseSource(nameof(_uses))]
-  public void AUseOfAnObject_IsWhatCScriptMakesOfIt(string body, string cscript)
+  public void AUseOfAnObject_IsWhatCScriptMakesOfIt(string body, string cscript, string? wine)
     => Assert.That(Text(Call(Imported(Program(body)), "F")), Is.EqualTo(cscript));
 
+  /// <summary>
+  /// The translation's value is Microsoft's cscript's, the reference; where Wine's VBScript gives
+  /// another, the third column, the comparison runs on Windows only.
+  /// </summary>
   [TestCaseSource(nameof(_uses))]
   [Category("EndToEnd")]
-  public void AUseOfAnObject_IsWhatCScriptPrints(string body, string cscript) {
+  public void AUseOfAnObject_IsWhatCScriptPrints(string body, string cscript, string? wine) {
+    if (!OperatingSystem.IsWindows() && wine is not null)
+      Assert.Ignore($"Wine's VBScript gives {wine} where Microsoft's cscript, the reference, gives {cscript}.");
     var (exit, output) = CScript(Program(body) + "WScript.Echo F()\n");
     Assert.That((exit, output), Is.EqualTo((0, cscript)));
   }

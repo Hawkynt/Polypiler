@@ -281,9 +281,13 @@ internal sealed partial class VbaLowerer {
   private VbaValue LetValue(VbaValue value) {
     if (!this.Script || (TagsOf(value) & VbaTags.Object) == VbaTags.None)
       return value;
-    // An object alone raises: the value after it is none, an Empty for the operators that follow.
     var rest = TagsOf(value) & ~VbaTags.Object;
-    return new(this.ObjectHelper("PlyVarLet", this.Box(value, 0)), VbaType.Variant) { Tags = rest == VbaTags.None ? VbaTags.Empty : rest };
+    var checkedValue = this.ObjectHelper("PlyVarLet", this.Box(value, 0));
+    // An object alone always raises: no value follows, and the String it stands for, which every
+    // built-in and operator takes, is never read.
+    if (rest == VbaTags.None)
+      return new(new IrVariantValue(checkedValue, IrVariantTag.String) { IsTested = true }, VbaType.String);
+    return new(checkedValue, VbaType.Variant) { Tags = rest };
   }
 
   /// <summary>A value a <c>Set</c> stores, or <c>Is</c> compares: an object, or <c>Nothing</c>; anything else raises 424.</summary>
@@ -462,6 +466,7 @@ internal sealed partial class VbaLowerer {
   /// <summary>The texts VBScript gives the errors of objects and of their members.</summary>
   private static string ObjectError(int number) => number switch {
     9 => "Subscript out of range",
+    94 => "Invalid use of Null",
     91 => "Object variable not set",
     424 => "Object required",
     438 => "Object doesn't support this property or method",
