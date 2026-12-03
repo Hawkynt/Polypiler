@@ -28,6 +28,7 @@
 @start_char RawNext
 @readonly_loops
 @missed_literal Missed
+@no_nesting_limit
 @tokens """
 FILE_END - ReadFileEnd PerlToken
 BLOCK_OPEN - ReadBlockOpen PerlToken

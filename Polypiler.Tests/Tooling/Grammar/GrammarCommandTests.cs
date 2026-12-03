@@ -219,6 +219,29 @@ public sealed class GrammarCommandTests {
     Assert.That(text[start..text.IndexOf("\n  }\n", start, StringComparison.Ordinal)], Does.Contain(result));
   }
 
+  /// <summary>
+  /// Under <c>@no_nesting_limit</c> the rules and loops enter and leave no level; without it they do,
+  /// and a grammar that memoizes or recurses on the left, whose rules record the state they enter
+  /// with, is refused the meta.
+  /// </summary>
+  [TestCase("@no_nesting_limit\nstart: a* $\na: NAME | '(' a ')'\n", 0, null)]
+  [TestCase("start: a* $\na: NAME | '(' a ')'\n", 3, null)]
+  [TestCase("@no_nesting_limit\nstart: a $\na (memo): NAME\n", -1, "@no_nesting_limit: a grammar that memoizes a rule or has left recursion enters its rules with the state it records")]
+  [TestCase("@no_nesting_limit\nstart: a $\na: a NAME | NAME\n", -1, "@no_nesting_limit: a grammar that memoizes a rule or has left recursion enters its rules with the state it records")]
+  public void NoNestingLimit_EntersNoLevel(string rules, int levels, string? refusal) {
+    this.Write("a.pgram", Header + rules);
+    var (exit, _, error) = this.Run("generate", "a.pgram");
+    if (refusal is not null) {
+      Assert.That(exit, Is.Not.Zero);
+      Assert.That(error, Does.Contain(refusal));
+      return;
+    }
+
+    var text = File.ReadAllText(Path.Combine(this._folder.Path, "P.g.cs"));
+    Assert.That(exit, Is.Zero, error);
+    Assert.That((text.Split("this.EnterLevel();").Length - 1, text.Contains("this.LeaveRule();", StringComparison.Ordinal)), Is.EqualTo((levels, levels > 0)));
+  }
+
   /// <summary>An optional item is no condition of its alternative, which it never fails: an alternative of optional and forced items alone is statements.</summary>
   [Test]
   public void Generate_TakesAnOptionalItemWithoutATest() {
