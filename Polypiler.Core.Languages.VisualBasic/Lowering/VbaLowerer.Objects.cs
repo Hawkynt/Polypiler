@@ -488,6 +488,8 @@ internal sealed partial class VbaLowerer {
   /// <summary>The texts VBScript gives the errors of objects and of their members.</summary>
   private static string ObjectError(int number) => number switch {
     9 => "Subscript out of range",
+    13 => "Type mismatch",
+    92 => "For loop not initialized",
     94 => "Invalid use of Null",
     91 => "Object variable not set",
     424 => "Object required",
@@ -588,15 +590,22 @@ internal sealed partial class VbaLowerer {
     return name;
   }
 
-  /// <summary>The late-bound read or store of the default member of an object with a number of arguments: 424 for no object, 438 for one of a class without a default member.</summary>
+  /// <summary>
+  /// The late-bound read or store of the default member of an object with a number of arguments: 13
+  /// (Type mismatch) for no object or <c>Nothing</c>, as Microsoft's cscript calls them, 438 for an
+  /// object of a class without a default member.
+  /// </summary>
   private IrFunction LateDefault(string name, Access access, int arity) {
     var receiver = new IrLocal("o", IrType.Variant);
     var arguments = Enumerable.Range(0, arity).Select(index => new IrLocal($"a{index}", IrType.Variant)).ToList();
     var value = access == Access.Get ? null : new IrLocal("v", IrType.Variant);
     var target = new IrLocal("r", IrVariants.RootObjectType);
     var given = arguments.Select(argument => new VbaValue(new IrLocalRef(argument), VbaType.Variant) { Tags = this.Outside }).ToList();
+    var held = new IrVariantValue(new IrLocalRef(receiver), IrVariantTag.Object) { IsTested = true };
     List<IrStmt> statements = [
-      new IrDeclare(target, this.ObjectHelper("PlyVarObj", new IrLocalRef(receiver))),
+      new IrIf(new IrBinary(IrBinaryOp.NotEqual, new IrVariantTagOf(new IrLocalRef(receiver)), I32(9)), new IrBlock([this.RaiseStatement(13)]), null),
+      new IrDeclare(target, held),
+      new IrIf(new IrReferenceEquals(new IrLocalRef(target), new IrNull(IrVariants.RootObjectType)), new IrBlock([this.RaiseStatement(13)]), null),
       .. this.Defaults(new IrLocalRef(target), given, result => [new IrReturn(result)], value is null ? null : new IrLocalRef(value)),
       this.RaiseStatement(438)
     ];

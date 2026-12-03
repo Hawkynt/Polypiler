@@ -19,14 +19,14 @@ public sealed class VBScriptRefusedFormsTests {
 
   /// <summary>A block under <c>On Error Resume Next</c>: the statements of <c>F</c>, which returns <c>s</c> and <c>Err.Number</c>.</summary>
   private static readonly object?[] _resumed = [
-    new object?[] { "For i = 1 To 1/z : s = s & \"b\" & i : Next : s = s & \"a\"", "a|11", "ba|92" },
-    new object?[] { "For i = 1/z To 3 : s = s & \"b\" & i : Next : s = s & \"a\"", "a|11", "ba|92" },
-    new object?[] { "For i = 1 To \"abc\" : s = s & \"b\" & i : Next : s = s & \"a\"", "a|13", "ba|92" },
-    new object?[] { "For Each i In 5 : s = s & \"b\" : Next : s = s & \"a\"", "a|451", "ba|451" },
+    new object?[] { "For i = 1 To 1/z : s = s & \"b\" & i : Next : s = s & \"a\"", "ba|92", null },
+    new object?[] { "For i = 1/z To 3 : s = s & \"b\" & i : Next : s = s & \"a\"", "ba|92", null },
+    new object?[] { "For i = 1 To \"abc\" : s = s & \"b\" & i : Next : s = s & \"a\"", "b1a|92", "ba|92" },
+    new object?[] { "For Each i In 5 : s = s & \"b\" : Next : s = s & \"a\"", "ba|451", null },
     new object?[] { "For i = 1 To 3 : s = s & i : If i = 2 Then : x = 1/z : s = s & \"e\" : End If : Next : s = s & \"a\"", "12e3a|11", null },
     new object?[] { "For Each i In Array(1, 2) : s = s & i & (1/z) & \"x\" : Next : s = s & \"a\"", "a|11", null },
     new object?[] { "For Each i In Array(1, 2) : s = s & i : Next", "12|0", null },
-    new object?[] { "For i = 1 To 2 : For Each x In Array(1/z, 3) : s = s & x : Next : s = s & i : Next", "12|11", "12|451" },
+    new object?[] { "For i = 1 To 2 : For Each x In Array(1/z, 3) : s = s & x : Next : s = s & i : Next", "12|451", null },
     new object?[] { "For i = 1 To 3 : s = s & i : If i = 2 Then Exit For\n Next : s = s & \"a\"", "12a|0", null },
     new object?[] { "Do While 1/z : s = s & \"b\" : Exit Do : Loop : s = s & \"a\"", "ba|11", null },
     new object?[] { "Do : s = s & \"b\" : Loop Until 1/z : s = s & \"a\"", "ba|11", null },
@@ -178,7 +178,7 @@ public sealed class VBScriptRefusedFormsTests {
     new object?[] { "On Error Resume Next : Set o = New N : x = o : F = \"|\" & Err.Number", "|438", null },
     new object?[] { "On Error Resume Next : Set o = New N : x = o(1) : F = \"|\" & Err.Number", "|438", null },
     new object?[] { "On Error Resume Next : Set o = New S : x = o : F = x & \"|\" & Err.Number", "|0", null },
-    new object?[] { "On Error Resume Next : Set o = Nothing : x = o(1) : F = \"|\" & Err.Number", "|424", "no end: Wine's cscript hangs" }
+    new object?[] { "On Error Resume Next : Set o = Nothing : x = o(1) : F = \"|\" & Err.Number", "|13", "no end: Wine's cscript hangs" }
   ];
 
   private static string Defaulted(string body)

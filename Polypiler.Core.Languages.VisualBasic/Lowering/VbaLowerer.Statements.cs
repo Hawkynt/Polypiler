@@ -298,9 +298,10 @@ internal sealed partial class VbaLowerer {
   /// goes on with the next statement. An error in the condition of an <c>If</c> goes on inside its first
   /// branch, as Visual Basic resumes with the statement after the one that failed. VBScript's blocks
   /// (#1745) resume statement by statement inside, as cscript does: an <c>ElseIf</c> is the <c>If</c> of
-  /// its <c>Else</c>; an error in the bounds of a <c>For</c>, the collection of a <c>For Each</c> or the
-  /// value of a <c>Select Case</c> skips the block; an error in the test of a <c>Do</c> enters the body
-  /// where the test comes first and leaves the loop where it comes last.
+  /// its <c>Else</c>; an error in the head of a <c>For</c> or a <c>For Each</c> goes on with the body, once,
+  /// and its <c>Next</c> raises 92 or 451; an error in the value of a <c>Select Case</c> skips the block;
+  /// an error in the test of a <c>Do</c> enters the body where the test comes first and leaves the loop
+  /// where it comes last.
   /// </summary>
   private List<IrStmt> Resumed(VbaStatement statement, IReadOnlyList<IrStmt> handling) {
     var saved = this._resuming;
@@ -312,7 +313,11 @@ internal sealed partial class VbaLowerer {
         case VbaAssign or VbaSet or VbaCallStatement or VbaError or VbaReDim or VbaErase or VbaDim or VbaLocalConst or VbaExit:
           var lowered = this.Statement(statement);
           return statement is VbaDim or VbaLocalConst or VbaExit ? lowered : [new IrTry(new IrBlock(lowered), this.Catches(handling), null)];
-        case VbaFor or VbaForEach or VbaSelect when this.Script:
+        case VbaFor loop when this.Script:
+          return this.ResumedFor(this.Statement(loop), loop, 92, handling);
+        case VbaForEach each when this.Script:
+          return this.ResumedForEach(each, handling);
+        case VbaSelect when this.Script:
           return this.Guarded(this.Statement(statement), handling);
         case VbaDo loop when this.Script:
           return this.ResumedDo(loop, handling);
@@ -343,11 +348,62 @@ internal sealed partial class VbaLowerer {
   }
 
   /// <summary>
-  /// A <c>For</c>, a <c>For Each</c> or a <c>Select Case</c> under <c>Resume Next</c>, whose body resumes
-  /// statement by statement: an error in what the block evaluates itself - the bounds, the collection, the
-  /// value, a step or a test - leaves the block and goes on after it.
+  /// A <c>Select Case</c> under <c>Resume Next</c>, whose cases resume statement by statement: an error in
+  /// the value or a case's test leaves the block and goes on after it.
   /// </summary>
   private List<IrStmt> Guarded(List<IrStmt> lowered, IReadOnlyList<IrStmt> handling) => [new IrTry(new IrBlock(lowered), this.Catches(handling), null)];
+
+  /// <summary>
+  /// A <c>For</c> under <c>Resume Next</c>, lowered as its head and the loop: an error in the head - the
+  /// start, the end, the step, the counter's conversion, or the collection of a <c>For Each</c> -
+  /// goes on with the body, as cscript resumes with the statement after the <c>For</c>, and the
+  /// <c>Next</c> that ends that pass raises <paramref name="next"/>: 92 (For loop not initialized), 451
+  /// for a <c>For Each</c>. The locals the head declares are declared before it, which the loop reads.
+  /// </summary>
+  private List<IrStmt> ResumedFor(List<IrStmt> lowered, VbaFor loop, int next, IReadOnlyList<IrStmt> handling) {
+    var failed = new IrLocal($"ply{++this._temporaries}", IrType.Bool);
+    this._declared.Add(failed);
+    var declarations = new List<IrStmt> { new IrDeclare(failed, new IrConst(IrType.Bool, 0)) };
+    var head = lowered.Take(lowered.Count - 1).Select(statement => {
+      if (statement is not IrDeclare { Local: var local, Initializer: { } value })
+        return statement;
+      declarations.Add(new IrDeclare(local, DefaultOf(local.Type)));
+      return new IrAssign(local, value);
+    }).ToList();
+    var counted = (IrFor)lowered[^1];
+    // The loop has no continue, so the step ends its body: the Next of a pass the head failed raises.
+    var stepped = new IrIf(new IrLocalRef(failed), new IrBlock([this.RaiseStatement(next)]), counted.Step);
+    var resumed = this.Lowered(loop, new IrWhile(new IrBinary(IrBinaryOp.LogicalOr, new IrLocalRef(failed), counted.Condition), new IrBlock([.. counted.Body.Statements, stepped])));
+    return [
+      .. declarations,
+      new IrTry(new IrBlock(head), this.Catches([.. handling, new IrAssign(failed, new IrConst(IrType.Bool, 1))]), null),
+      new IrTry(new IrBlock([resumed]), this.Catches(handling), null)
+    ];
+  }
+
+  /// <summary>The value a local of the head of a loop, a <c>Variant</c> or a number, is declared with before the statement that gives it its own.</summary>
+  private static IrExpr DefaultOf(IrType type) => type.IsVariant ? new IrVariantOf(IrVariantTag.Empty, null) : new IrConst(type, 0);
+
+  /// <summary>
+  /// A <c>For Each</c> under <c>Resume Next</c>: over an array the <c>For</c> over its holder, whose head
+  /// the evaluation of the collection begins; over anything else, which cscript cannot enumerate, the
+  /// error of the head, the body once and the 451 of its <c>Next</c>.
+  /// </summary>
+  private List<IrStmt> ResumedForEach(VbaForEach each, IReadOnlyList<IrStmt> handling) {
+    var lowered = this.ForEach(each).ToList();
+    var holder = this.Lookup(each.Holder)!.Value;
+    if (holder.Type.IsArray)
+      return this.ResumedFor(lowered, each.Loop, 451, handling);
+
+    this._loops.Push("For");
+    var body = this.Block(each.Body);
+    this._loops.Pop();
+    return [
+      new IrTry(new IrBlock(lowered), this.Catches(handling), null),
+      new IrWhile(new IrConst(IrType.Bool, 1), new IrBlock([.. body, new IrBreak()])),
+      new IrTry(new IrBlock([this.RaiseStatement(451)]), this.Catches(handling), null)
+    ];
+  }
 
   /// <summary>
   /// A <c>Do</c> under <c>Resume Next</c>: its test in the loop, held in a flag that an error leaves as

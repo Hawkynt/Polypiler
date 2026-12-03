@@ -38,9 +38,12 @@ object, no 94 for a `Null` bound, an `Integer` counter), the oracle tests compar
 
 VBScript's own forms (#1745) take the shared lowering under `Script`; the classic Visual Basic module
 keeps refusing them. Under `On Error Resume Next` a `For`, a `For Each`, a `Do`, a `Select Case` and an
-`If` with `ElseIf` resume statement by statement inside: an error in the bounds, the collection or the
-tested value skips the block, an error in the test of a `Do` enters the body where the test comes first
-and leaves the loop where it comes last, and an `ElseIf` whose test fails enters its branch. A `ByRef`
+`If` with `ElseIf` resume statement by statement inside. An error in the head of a `For` or a `For
+Each` goes on with the body, once, and its `Next` raises 92 "For loop not initialized" or 451; the head
+evaluates the start, the end and the step, gives the counter the start and then converts the bounds,
+so `For i = 1 To "abc"` runs the body with `i = 1`. An error in the tested value of a `Select Case`
+skips the block, one in the test of a `Do` enters the body where the test comes first and leaves the
+loop where it comes last, and an `ElseIf` whose test fails enters its branch. A `ByRef`
 parameter the procedure assigns, or passes on to another, keeps its value in the signature the host
 calls; the procedure leaves its last value in a global array of outputs however it ends, and a call that
 passes a variable or an element of an array writes it back, also where the call fails. An expression,
@@ -49,7 +52,8 @@ variable passed twice, a module-level variable the procedure reaches itself and 
 refused, as a copy cannot tell them from a reference. The default member (`Public Default Property
 Get`, `Function` or `Sub`) is the value of an object where a `Let`, an operator or a built-in reads it,
 its result read as a value in turn, and what `o(1)` calls and `o(1) = v` stores into; `Set x = o`
-copies the reference, a class without one raises 438 and a wrong number of arguments 450. A `Property
+copies the reference, a class without one raises 438, a wrong number of arguments 450 and the call of
+`Nothing` or of a value that is no object 13. A `Property
 Get` takes parameters, and the `Property Let` or `Set` of the same name takes them before its value.
 
 What the classic lowering does not take is a diagnostic, not a second lowering: a `Class_Terminate`
