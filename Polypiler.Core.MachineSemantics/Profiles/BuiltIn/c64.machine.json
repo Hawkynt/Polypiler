@@ -1,0 +1,25 @@
+{
+  "id": "c64",
+  "cpu": "mos6502",
+  "loadAddress": "0x0801",
+  "entryPoints": [],
+  "regions": [
+    { "name": "zeropage", "start": "0x0000", "end": "0x00FF", "kind": "ram" },
+    { "name": "stack", "start": "0x0100", "end": "0x01FF", "kind": "stack" },
+    { "name": "ram", "start": "0x0200", "end": "0x9FFF", "kind": "ram" },
+    { "name": "basic-rom", "start": "0xA000", "end": "0xBFFF", "kind": "rom" },
+    { "name": "ram-c000", "start": "0xC000", "end": "0xCFFF", "kind": "ram" },
+    { "name": "io", "start": "0xD000", "end": "0xDFFF", "kind": "mmio" },
+    { "name": "kernal-rom", "start": "0xE000", "end": "0xFFFF", "kind": "rom" }
+  ],
+  "initial": { "stackPointer": "0xFF", "decimal": null },
+  "externals": [
+    { "name": "CHROUT", "address": "0xFFD2", "reads": "A", "writes": "none", "effect": "Device:screen" },
+    { "name": "CHRIN", "address": "0xFFCF", "reads": "none", "writes": "A", "effect": "Device:keyboard" },
+    { "name": "GETIN", "address": "0xFFE4", "reads": "none", "writes": "A", "effect": "Device:keyboard" }
+  ],
+  "freeZeroPage": [
+    { "start": "0x02", "end": "0x02" },
+    { "start": "0xFB", "end": "0xFE" }
+  ]
+}
