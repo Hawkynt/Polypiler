@@ -1,0 +1,75 @@
+PerlDocument(Line: 1, Program: Unit(main), Statements: [
+  PerlPackage(Line: 1, Name: "Checksum", Package: "main")
+  PerlUse(Line: 2, Module: "strict", Package: "Checksum")
+  PerlUse(Line: 3, Module: "warnings", Package: "Checksum")
+  PerlUse(Imports: PerlWords(Line: 4, Words: [
+    "import"]), Line: 4, Module: "Exporter", Package: "Checksum")
+  PerlExpressionStatement(Expression: PerlAssign(Line: 5, Operator: "=", Target: PerlDeclaration(Kind: Our, Line: 5, Variables: [
+    PerlVariable(Lexical: Lexical(Our @EXPORT_OK Unit(main) slot:0 Checksum), Line: 5, Name: "EXPORT_OK", Sigil: @)]), Value: PerlWords(Line: 5, Words: [
+    "adler32"
+    "mix_u32"])), Line: 5, Package: "Checksum")
+  PerlSubDeclaration(Line: 7, Name: "Checksum::adler32", Package: "Checksum", Sub: PerlSub(Body: PerlBlock(Line: 7, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 8, Operator: "=", Target: PerlDeclaration(Line: 8, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $data Unit(Checksum::adler32) slot:0 Checksum), Line: 8, Name: "data", Sigil: $)]), Value: PerlVariable(Line: 8, Name: "_", Sigil: @)), Line: 8, Package: "Checksum")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 9, Operator: "=", Target: PerlDeclaration(Line: 9, Variables: [
+      PerlVariable(Lexical: Lexical(My $s1 Unit(Checksum::adler32) slot:1 Checksum), Line: 9, Name: "s1", Sigil: $)]), Value: PerlNumber(Line: 9, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64()))), Line: 9, Package: "Checksum")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 10, Operator: "=", Target: PerlDeclaration(Line: 10, Variables: [
+      PerlVariable(Lexical: Lexical(My $s2 Unit(Checksum::adler32) slot:2 Checksum), Line: 10, Name: "s2", Sigil: $)]), Value: PerlNumber(Line: 10, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64()))), Line: 10, Package: "Checksum")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 11, Operator: "=", Target: PerlDeclaration(Line: 11, Variables: [
+      PerlVariable(Lexical: Lexical(My $n Unit(Checksum::adler32) slot:3 Checksum), Line: 11, Name: "n", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $data Unit(Checksum::adler32) slot:0 Checksum), Line: 11, Name: "data", Sigil: $)], Builtin: true, Line: 11, Name: "length", Parenthesized: true)), Line: 11, Package: "Checksum")
+    PerlForeach(Body: PerlBlock(Line: 12, Statements: [
+      PerlExpressionStatement(Expression: PerlAssign(Line: 13, Operator: "=", Target: PerlVariable(Lexical: Lexical(My $s1 Unit(Checksum::adler32) slot:1 Checksum), Line: 13, Name: "s1", Sigil: $), Value: PerlBinary(Left: PerlList(Items: [
+        PerlBinary(Left: PerlVariable(Lexical: Lexical(My $s1 Unit(Checksum::adler32) slot:1 Checksum), Line: 13, Name: "s1", Sigil: $), Line: 13, Operator: "+", Right: PerlCall(Arguments: [
+          PerlCall(Arguments: [
+            PerlVariable(Lexical: Lexical(My $data Unit(Checksum::adler32) slot:0 Checksum), Line: 13, Name: "data", Sigil: $)
+            PerlVariable(Lexical: Lexical(My $i Unit(Checksum::adler32) slot:4 Checksum), Line: 13, Name: "i", Sigil: $)
+            PerlNumber(Line: 13, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64()))], Builtin: true, Line: 13, Name: "substr", Parenthesized: true)], Builtin: true, Line: 13, Name: "ord", Parenthesized: true))], Line: 13, Parenthesized: true), Line: 13, Operator: "%", Right: PerlNumber(Line: 13, Value: PerlNumeric(Bits: 65521, Double: 65521, Integer: 65521, IsIntegral: true, Unsigned: UInt64())))), Line: 13, Package: "Checksum")
+      PerlExpressionStatement(Expression: PerlAssign(Line: 14, Operator: "=", Target: PerlVariable(Lexical: Lexical(My $s2 Unit(Checksum::adler32) slot:2 Checksum), Line: 14, Name: "s2", Sigil: $), Value: PerlBinary(Left: PerlList(Items: [
+        PerlBinary(Left: PerlVariable(Lexical: Lexical(My $s2 Unit(Checksum::adler32) slot:2 Checksum), Line: 14, Name: "s2", Sigil: $), Line: 14, Operator: "+", Right: PerlVariable(Lexical: Lexical(My $s1 Unit(Checksum::adler32) slot:1 Checksum), Line: 14, Name: "s1", Sigil: $))], Line: 14, Parenthesized: true), Line: 14, Operator: "%", Right: PerlNumber(Line: 14, Value: PerlNumeric(Bits: 65521, Double: 65521, Integer: 65521, IsIntegral: true, Unsigned: UInt64())))), Line: 14, Package: "Checksum")]), Line: 12, List: PerlBinary(Left: PerlNumber(Line: 12, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64())), Line: 12, Operator: "..", Right: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $n Unit(Checksum::adler32) slot:3 Checksum), Line: 12, Name: "n", Sigil: $), Line: 12, Operator: "-", Right: PerlNumber(Line: 12, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64())))), Package: "Checksum", Variables: [
+      PerlVariable(Lexical: Lexical(My $i Unit(Checksum::adler32) slot:4 Checksum), Line: 12, Name: "i", Sigil: $)])
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 16, Value: PerlBinary(Left: PerlList(Items: [
+      PerlBinary(Left: PerlVariable(Lexical: Lexical(My $s2 Unit(Checksum::adler32) slot:2 Checksum), Line: 16, Name: "s2", Sigil: $), Line: 16, Operator: "<<", Right: PerlNumber(Line: 16, Value: PerlNumeric(Bits: 16, Double: 16, Integer: 16, IsIntegral: true, Unsigned: UInt64())))], Line: 16, Parenthesized: true), Line: 16, Operator: "|", Right: PerlVariable(Lexical: Lexical(My $s1 Unit(Checksum::adler32) slot:1 Checksum), Line: 16, Name: "s1", Sigil: $))), Line: 16, Package: "Checksum")]), Line: 7, Unit: Unit(Checksum::adler32)))
+  PerlSubDeclaration(Line: 19, Name: "Checksum::mix_u32", Package: "Checksum", Sub: PerlSub(Body: PerlBlock(Line: 19, Statements: [
+    PerlUse(Line: 20, Module: "integer", Package: "Checksum")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 21, Operator: "=", Target: PerlDeclaration(Line: 21, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $x Unit(Checksum::mix_u32) slot:0 Checksum), Line: 21, Name: "x", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $y Unit(Checksum::mix_u32) slot:1 Checksum), Line: 21, Name: "y", Sigil: $)]), Value: PerlVariable(Line: 21, Name: "_", Sigil: @)), Integer: true, Line: 21, Package: "Checksum")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 22, Operator: "=", Target: PerlDeclaration(Line: 22, Variables: [
+      PerlVariable(Lexical: Lexical(My $z Unit(Checksum::mix_u32) slot:2 Checksum), Line: 22, Name: "z", Sigil: $)]), Value: PerlBinary(Left: PerlList(Items: [
+      PerlBinary(Left: PerlList(Items: [
+        PerlBinary(Left: PerlVariable(Lexical: Lexical(My $x Unit(Checksum::mix_u32) slot:0 Checksum), Line: 22, Name: "x", Sigil: $), Line: 22, Operator: "*", Right: PerlNumber(Line: 22, Value: PerlNumeric(Bits: 33, Double: 33, Integer: 33, IsIntegral: true, Unsigned: UInt64())))], Line: 22, Parenthesized: true), Line: 22, Operator: "^", Right: PerlVariable(Lexical: Lexical(My $y Unit(Checksum::mix_u32) slot:1 Checksum), Line: 22, Name: "y", Sigil: $))], Line: 22, Parenthesized: true), Line: 22, Operator: "&", Right: PerlNumber(Line: 22, Value: PerlNumeric(Bits: 4294967295, Double: 4294967295, Integer: 4294967295, IsIntegral: true, Unsigned: UInt64())))), Integer: true, Line: 22, Package: "Checksum")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 23, Value: PerlVariable(Lexical: Lexical(My $z Unit(Checksum::mix_u32) slot:2 Checksum), Line: 23, Name: "z", Sigil: $)), Integer: true, Line: 23, Package: "Checksum")]), Line: 19, Unit: Unit(Checksum::mix_u32)))
+  PerlExpressionStatement(Expression: PerlNumber(Line: 26, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64())), Line: 26, Package: "Checksum")], Subs: [
+  PerlSubDeclaration(Line: 7, Name: "Checksum::adler32", Package: "Checksum", Sub: PerlSub(Body: PerlBlock(Line: 7, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 8, Operator: "=", Target: PerlDeclaration(Line: 8, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $data Unit(Checksum::adler32) slot:0 Checksum), Line: 8, Name: "data", Sigil: $)]), Value: PerlVariable(Line: 8, Name: "_", Sigil: @)), Line: 8, Package: "Checksum")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 9, Operator: "=", Target: PerlDeclaration(Line: 9, Variables: [
+      PerlVariable(Lexical: Lexical(My $s1 Unit(Checksum::adler32) slot:1 Checksum), Line: 9, Name: "s1", Sigil: $)]), Value: PerlNumber(Line: 9, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64()))), Line: 9, Package: "Checksum")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 10, Operator: "=", Target: PerlDeclaration(Line: 10, Variables: [
+      PerlVariable(Lexical: Lexical(My $s2 Unit(Checksum::adler32) slot:2 Checksum), Line: 10, Name: "s2", Sigil: $)]), Value: PerlNumber(Line: 10, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64()))), Line: 10, Package: "Checksum")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 11, Operator: "=", Target: PerlDeclaration(Line: 11, Variables: [
+      PerlVariable(Lexical: Lexical(My $n Unit(Checksum::adler32) slot:3 Checksum), Line: 11, Name: "n", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $data Unit(Checksum::adler32) slot:0 Checksum), Line: 11, Name: "data", Sigil: $)], Builtin: true, Line: 11, Name: "length", Parenthesized: true)), Line: 11, Package: "Checksum")
+    PerlForeach(Body: PerlBlock(Line: 12, Statements: [
+      PerlExpressionStatement(Expression: PerlAssign(Line: 13, Operator: "=", Target: PerlVariable(Lexical: Lexical(My $s1 Unit(Checksum::adler32) slot:1 Checksum), Line: 13, Name: "s1", Sigil: $), Value: PerlBinary(Left: PerlList(Items: [
+        PerlBinary(Left: PerlVariable(Lexical: Lexical(My $s1 Unit(Checksum::adler32) slot:1 Checksum), Line: 13, Name: "s1", Sigil: $), Line: 13, Operator: "+", Right: PerlCall(Arguments: [
+          PerlCall(Arguments: [
+            PerlVariable(Lexical: Lexical(My $data Unit(Checksum::adler32) slot:0 Checksum), Line: 13, Name: "data", Sigil: $)
+            PerlVariable(Lexical: Lexical(My $i Unit(Checksum::adler32) slot:4 Checksum), Line: 13, Name: "i", Sigil: $)
+            PerlNumber(Line: 13, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64()))], Builtin: true, Line: 13, Name: "substr", Parenthesized: true)], Builtin: true, Line: 13, Name: "ord", Parenthesized: true))], Line: 13, Parenthesized: true), Line: 13, Operator: "%", Right: PerlNumber(Line: 13, Value: PerlNumeric(Bits: 65521, Double: 65521, Integer: 65521, IsIntegral: true, Unsigned: UInt64())))), Line: 13, Package: "Checksum")
+      PerlExpressionStatement(Expression: PerlAssign(Line: 14, Operator: "=", Target: PerlVariable(Lexical: Lexical(My $s2 Unit(Checksum::adler32) slot:2 Checksum), Line: 14, Name: "s2", Sigil: $), Value: PerlBinary(Left: PerlList(Items: [
+        PerlBinary(Left: PerlVariable(Lexical: Lexical(My $s2 Unit(Checksum::adler32) slot:2 Checksum), Line: 14, Name: "s2", Sigil: $), Line: 14, Operator: "+", Right: PerlVariable(Lexical: Lexical(My $s1 Unit(Checksum::adler32) slot:1 Checksum), Line: 14, Name: "s1", Sigil: $))], Line: 14, Parenthesized: true), Line: 14, Operator: "%", Right: PerlNumber(Line: 14, Value: PerlNumeric(Bits: 65521, Double: 65521, Integer: 65521, IsIntegral: true, Unsigned: UInt64())))), Line: 14, Package: "Checksum")]), Line: 12, List: PerlBinary(Left: PerlNumber(Line: 12, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64())), Line: 12, Operator: "..", Right: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $n Unit(Checksum::adler32) slot:3 Checksum), Line: 12, Name: "n", Sigil: $), Line: 12, Operator: "-", Right: PerlNumber(Line: 12, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64())))), Package: "Checksum", Variables: [
+      PerlVariable(Lexical: Lexical(My $i Unit(Checksum::adler32) slot:4 Checksum), Line: 12, Name: "i", Sigil: $)])
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 16, Value: PerlBinary(Left: PerlList(Items: [
+      PerlBinary(Left: PerlVariable(Lexical: Lexical(My $s2 Unit(Checksum::adler32) slot:2 Checksum), Line: 16, Name: "s2", Sigil: $), Line: 16, Operator: "<<", Right: PerlNumber(Line: 16, Value: PerlNumeric(Bits: 16, Double: 16, Integer: 16, IsIntegral: true, Unsigned: UInt64())))], Line: 16, Parenthesized: true), Line: 16, Operator: "|", Right: PerlVariable(Lexical: Lexical(My $s1 Unit(Checksum::adler32) slot:1 Checksum), Line: 16, Name: "s1", Sigil: $))), Line: 16, Package: "Checksum")]), Line: 7, Unit: Unit(Checksum::adler32)))
+  PerlSubDeclaration(Line: 19, Name: "Checksum::mix_u32", Package: "Checksum", Sub: PerlSub(Body: PerlBlock(Line: 19, Statements: [
+    PerlUse(Line: 20, Module: "integer", Package: "Checksum")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 21, Operator: "=", Target: PerlDeclaration(Line: 21, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $x Unit(Checksum::mix_u32) slot:0 Checksum), Line: 21, Name: "x", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $y Unit(Checksum::mix_u32) slot:1 Checksum), Line: 21, Name: "y", Sigil: $)]), Value: PerlVariable(Line: 21, Name: "_", Sigil: @)), Integer: true, Line: 21, Package: "Checksum")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 22, Operator: "=", Target: PerlDeclaration(Line: 22, Variables: [
+      PerlVariable(Lexical: Lexical(My $z Unit(Checksum::mix_u32) slot:2 Checksum), Line: 22, Name: "z", Sigil: $)]), Value: PerlBinary(Left: PerlList(Items: [
+      PerlBinary(Left: PerlList(Items: [
+        PerlBinary(Left: PerlVariable(Lexical: Lexical(My $x Unit(Checksum::mix_u32) slot:0 Checksum), Line: 22, Name: "x", Sigil: $), Line: 22, Operator: "*", Right: PerlNumber(Line: 22, Value: PerlNumeric(Bits: 33, Double: 33, Integer: 33, IsIntegral: true, Unsigned: UInt64())))], Line: 22, Parenthesized: true), Line: 22, Operator: "^", Right: PerlVariable(Lexical: Lexical(My $y Unit(Checksum::mix_u32) slot:1 Checksum), Line: 22, Name: "y", Sigil: $))], Line: 22, Parenthesized: true), Line: 22, Operator: "&", Right: PerlNumber(Line: 22, Value: PerlNumeric(Bits: 4294967295, Double: 4294967295, Integer: 4294967295, IsIntegral: true, Unsigned: UInt64())))), Integer: true, Line: 22, Package: "Checksum")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 23, Value: PerlVariable(Lexical: Lexical(My $z Unit(Checksum::mix_u32) slot:2 Checksum), Line: 23, Name: "z", Sigil: $)), Integer: true, Line: 23, Package: "Checksum")]), Line: 19, Unit: Unit(Checksum::mix_u32)))])

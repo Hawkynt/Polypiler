@@ -1,0 +1,19 @@
+fn Run() : i32
+  var i32 batchErrorLevel = 0:i32
+  var i32 v0 = 0:i32
+  var i32 batchPc = 0:i32
+  var i32 batchResult = 0:i32
+  while (batchPc NotEqual -1:i32)
+    switch batchPc
+    case 0
+      v0 = 7:i32
+      batchPc = 1:i32
+    case 1
+      batchPc = 2:i32
+    case 2
+      batchErrorLevel = v0
+      batchPc = 3:i32
+    case 3
+      batchResult = batchErrorLevel
+      batchPc = -1:i32
+  return batchResult

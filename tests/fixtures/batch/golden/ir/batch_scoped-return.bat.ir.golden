@@ -1,0 +1,131 @@
+fn Run() : i32
+  var i32 batchErrorLevel = 0:i32
+  var i32 v0 = 0:i32
+  var i32 t0 = 0:i32
+  var i32 t1 = 0:i32
+  var i32 s1_v0 = 0:i32
+  var i32 batchPc = 0:i32
+  var i32 batchResult = 0:i32
+  while (batchPc NotEqual -1:i32)
+    switch batchPc
+    case 0
+      v0 = 3:i32
+      batchPc = 1:i32
+    case 1
+      s1_v0 = v0
+      batchPc = 2:i32
+    case 2
+      batchErrorLevel = 0:i32
+      batchPc = 3:i32
+    case 3
+      v0 = 17:i32
+      batchPc = 4:i32
+    case 4
+      batchErrorLevel = 7:i32
+      batchPc = 5:i32
+    case 5
+      batchPc = 6:i32
+    case 6
+      batchPc = 7:i32
+    case 7
+      t0 = v0
+      batchPc = 8:i32
+    case 8
+      v0 = t0
+      batchPc = 9:i32
+    case 9
+      v0 = s1_v0
+      batchPc = 10:i32
+    case 10
+      batchPc = 11:i32
+    case 11
+      batchPc = 15:i32
+    case 15
+      if (batchErrorLevel NotEqual 7:i32)
+        batchPc = 40:i32
+      else
+        batchPc = 16:i32
+    case 16
+      if (v0 NotEqual 3:i32)
+        batchPc = 40:i32
+      else
+        batchPc = 17:i32
+    case 17
+      s1_v0 = v0
+      batchPc = 18:i32
+    case 18
+      batchErrorLevel = 0:i32
+      batchPc = 19:i32
+    case 19
+      v0 = 42:i32
+      batchPc = 20:i32
+    case 20
+      batchErrorLevel = 7:i32
+      batchPc = 21:i32
+    case 21
+      batchPc = 22:i32
+    case 22
+      batchPc = 23:i32
+    case 23
+      t1 = v0
+      batchPc = 24:i32
+    case 24
+      v0 = s1_v0
+      batchPc = 25:i32
+    case 25
+      v0 = t1
+      batchPc = 26:i32
+    case 26
+      batchPc = 27:i32
+    case 27
+      batchPc = 28:i32
+    case 28
+      if (batchErrorLevel NotEqual 7:i32)
+        batchPc = 40:i32
+      else
+        batchPc = 29:i32
+    case 29
+      if (v0 NotEqual 42:i32)
+        batchPc = 40:i32
+      else
+        batchPc = 30:i32
+    case 30
+      s1_v0 = v0
+      batchPc = 31:i32
+    case 31
+      batchErrorLevel = 0:i32
+      batchPc = 32:i32
+    case 32
+      v0 = 19:i32
+      batchPc = 33:i32
+    case 33
+      batchErrorLevel = -3:i32
+      batchPc = 34:i32
+    case 34
+      v0 = s1_v0
+      batchPc = 35:i32
+    case 35
+      batchPc = 36:i32
+    case 36
+      if (batchErrorLevel NotEqual -3:i32)
+        batchPc = 40:i32
+      else
+        batchPc = 37:i32
+    case 37
+      if (v0 NotEqual 42:i32)
+        batchPc = 40:i32
+      else
+        batchPc = 38:i32
+    case 38
+      batchErrorLevel = v0
+      batchPc = 39:i32
+    case 39
+      batchResult = batchErrorLevel
+      batchPc = -1:i32
+    case 40
+      batchErrorLevel = 99:i32
+      batchPc = 41:i32
+    case 41
+      batchResult = batchErrorLevel
+      batchPc = -1:i32
+  return batchResult

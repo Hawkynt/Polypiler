@@ -38,7 +38,7 @@ public sealed class SmtBitvectorProverTests {
 
     public string Version => "stub";
 
-    public SmtAnswer Check(string query, IReadOnlyList<string> constants, TimeSpan timeout) {
+    public SmtAnswer Check(string query, IReadOnlyList<string> constants, long work, TimeSpan timeout) {
       this.Queries.Add(query);
       return answers[Math.Min(this._next++, answers.Length - 1)];
     }
@@ -102,13 +102,72 @@ public sealed class SmtBitvectorProverTests {
     Assert.That(slow.Calls, Is.EqualTo(1));
   }
 
+  /// <summary>
+  /// A solver whose queries each cost a fixed work, recording the work each was given; given less, it
+  /// stops at the limit as Z3 does.
+  /// </summary>
+  private sealed class WorkStub(long spent, SmtStatus status = SmtStatus.Unsat, string? reason = null) : ISmtSolver {
+
+    public List<long> Given { get; } = [];
+
+    public string Version => "work";
+
+    public SmtAnswer Check(string query, IReadOnlyList<string> constants, long work, TimeSpan timeout) {
+      this.Given.Add(work);
+      return spent > work ? new(SmtStatus.Unknown, _none, SmtAnswer.WorkReason) { Work = work } : new(status, _none, reason) { Work = spent };
+    }
+
+  }
+
+  /// <summary>
+  /// The work is one budget for the whole obligation (#1700): each width gets what the earlier ones left,
+  /// and once it is spent the later widths are not asked. Out of work is its own reason, distinct from
+  /// out of time.
+  /// </summary>
+  [Test]
+  public void AWorkBudgetSpentPartway_LeavesTheLaterWidthsUnasked() {
+    var solver = new WorkStub(600);
+    var result = new SmtBitvectorProver([16, 32, 64], solver).Prove(Fixture("rotate-constant"), new ProofBudget(SolverWork: 1000));
+    Assert.That(result, Is.EqualTo(new ProofResult.Inconclusive("smt-bitvector", SmtBitvectorProver.WorkReason)));
+    Assert.That(solver.Given, Is.EqualTo(new long[] { 1000, 400 }));
+  }
+
+  /// <summary>Just inside the budget the three widths are asked and the rewrite proved; with no work left nothing is asked.</summary>
+  [TestCase(1800, 3, true)]
+  [TestCase(1799, 3, false)]
+  [TestCase(0, 0, false)]
+  public void TheWorkBudget_OnItsBoundary(long budget, int asked, bool proved) {
+    var solver = new WorkStub(600);
+    var result = new SmtBitvectorProver([16, 32, 64], solver).Prove(Fixture("rotate-constant"), new ProofBudget(SolverWork: budget));
+    Assert.That(solver.Given, Has.Count.EqualTo(asked));
+    Assert.That(result, proved ? Is.EqualTo(new ProofResult.Proved("smt-bitvector", 3)) : Is.EqualTo(new ProofResult.Inconclusive("smt-bitvector", SmtBitvectorProver.WorkReason)));
+  }
+
+  /// <summary>Each unknown answer keeps its class: out of work, out of time, or the solver's own reason.</summary>
+  [TestCase(SmtAnswer.WorkReason, SmtBitvectorProver.WorkReason)]
+  [TestCase(SmtAnswer.TimeoutReason, SmtBitvectorProver.TimeoutReason)]
+  [TestCase("incomplete", "solver returned unknown: incomplete")]
+  public void AnUnknownAnswer_KeepsItsReason(string reason, string expected) {
+    var result = new SmtBitvectorProver([32], new WorkStub(1, SmtStatus.Unknown, reason)).Prove(Fixture("rotate-constant"), ProofBudget.Default);
+    Assert.That(result, Is.EqualTo(new ProofResult.Inconclusive("smt-bitvector", expected)));
+  }
+
+  /// <summary>When neither work nor time is left, the verdict is the work's: the one every machine gives.</summary>
+  [Test]
+  public void OutOfWorkAndTime_IsOutOfWork() {
+    var solver = new SlowStub(TimeSpan.FromMilliseconds(30));
+    var result = new SmtBitvectorProver([16, 32], solver).Prove(Fixture("rotate-constant"), new ProofBudget(SolverTimeout: TimeSpan.FromMilliseconds(20), SolverWork: 0));
+    Assert.That(result, Is.EqualTo(new ProofResult.Inconclusive("smt-bitvector", SmtBitvectorProver.WorkReason)));
+    Assert.That(solver.Calls, Is.Zero);
+  }
+
   private sealed class SlowStub(TimeSpan delay) : ISmtSolver {
 
     public int Calls { get; private set; }
 
     public string Version => "slow";
 
-    public SmtAnswer Check(string query, IReadOnlyList<string> constants, TimeSpan timeout) {
+    public SmtAnswer Check(string query, IReadOnlyList<string> constants, long work, TimeSpan timeout) {
       ++this.Calls;
       System.Threading.Thread.Sleep(delay);
       return new(SmtStatus.Unsat, _none);
@@ -286,8 +345,53 @@ public sealed class SmtBitvectorProverTests {
     Assert.That(() => prover.Prove(Fixture("rotate-constant"), null!), Throws.ArgumentNullException);
     Assert.That(() => new Z3Solver(null!), Throws.ArgumentNullException);
     Assert.That(() => new Z3Solver("", null!), Throws.ArgumentNullException);
-    Assert.That(() => new Z3Solver().Check(null!, [], TimeSpan.FromSeconds(1)), Throws.ArgumentNullException);
-    Assert.That(() => new Z3Solver().Check("", null!, TimeSpan.FromSeconds(1)), Throws.ArgumentNullException);
+    Assert.That(() => new Z3Solver().Check(null!, [], 1000, TimeSpan.FromSeconds(1)), Throws.ArgumentNullException);
+    Assert.That(() => new Z3Solver().Check("", null!, 1000, TimeSpan.FromSeconds(1)), Throws.ArgumentNullException);
+    Assert.That(() => new Z3Solver().Check("", [], 0, TimeSpan.FromSeconds(1)), Throws.InstanceOf<ArgumentOutOfRangeException>());
+    Assert.That(() => new Z3Solver().Check("", [], (long)uint.MaxValue + 1, TimeSpan.FromSeconds(1)), Throws.InstanceOf<ArgumentOutOfRangeException>());
+  }
+
+  /// <summary>
+  /// No two 16-bit factors multiply to the prime 2^31 - 1: Z3 needs some 2.9 million units to show it,
+  /// about a second, which no test waits for.
+  /// </summary>
+  private const string Factoring = "(declare-const x (_ BitVec 32))\n(declare-const y (_ BitVec 32))\n"
+    + "(assert (= (bvmul x y) #x7fffffff))\n(assert (bvugt x #x00000001))\n(assert (bvugt y #x00000001))\n"
+    + "(assert (bvult x #x00010000))\n(assert (bvult y #x00010000))\n(check-sat)";
+
+  /// <summary>
+  /// The work limit is deterministic (#1700): a query cut off by it is cut off at the same count on every
+  /// run, whatever the load, and reported as out of work even when Z3 calls it <c>canceled</c>.
+  /// </summary>
+  [TestCase(1)]
+  [TestCase(100_000)]
+  public void Z3_StopsAtTheWorkLimit_AtTheSameCountEveryRun(long work) {
+    var solver = new Z3Solver();
+    var first = solver.Check(Factoring, ["x", "y"], work, TimeSpan.FromMinutes(1));
+    var second = solver.Check(Factoring, ["x", "y"], work, TimeSpan.FromMinutes(1));
+    Assert.Multiple(() => {
+      Assert.That((first.Status, first.Reason), Is.EqualTo((SmtStatus.Unknown, (string?)SmtAnswer.WorkReason)));
+      Assert.That(first.Work, Is.GreaterThanOrEqualTo(work));
+      Assert.That(second, Is.EqualTo(first).Using<SmtAnswer>((a, b) => a.Status == b.Status && a.Reason == b.Reason && a.Work == b.Work));
+    });
+  }
+
+  /// <summary>A query that runs out of time before its work is reported as out of time: the one verdict that depends on the machine.</summary>
+  [Test]
+  public void Z3_OutOfTimeBeforeItsWork_IsATimeout() {
+    var answer = new Z3Solver().Check(Factoring, ["x", "y"], uint.MaxValue, TimeSpan.FromMilliseconds(1));
+    Assert.That((answer.Status, answer.Reason), Is.EqualTo((SmtStatus.Unknown, (string?)SmtAnswer.TimeoutReason)));
+    Assert.That(answer.Work, Is.LessThan(uint.MaxValue));
+  }
+
+  /// <summary>An answered query reports the work it spent, the same on every run.</summary>
+  [Test]
+  public void Z3_ReportsTheWorkOfAnAnsweredQuery() {
+    var solver = new Z3Solver();
+    const string query = "(declare-const x (_ BitVec 64))\n(declare-const y (_ BitVec 64))\n(assert (not (= (bvmul x y) (bvmul y x))))\n(check-sat)";
+    var first = solver.Check(query, [], ProofBudget.DefaultSolverWork, TimeSpan.FromMinutes(1));
+    Assert.That(first.Status, Is.EqualTo(SmtStatus.Unsat));
+    Assert.That(first.Work, Is.Positive.And.EqualTo(solver.Check(query, [], ProofBudget.DefaultSolverWork, TimeSpan.FromMinutes(1)).Work));
   }
 
 }

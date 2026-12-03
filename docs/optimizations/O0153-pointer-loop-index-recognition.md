@@ -71,8 +71,8 @@ the index type. Nothing about the body's effects is required: the body is kept a
 `loop-inductive`: the invariant `p = base + i·s` for every moving pointer, and
 equality of the exit conditions, discharged by SMT on one symbolic iteration under the provenance and
 divisibility facts (`RangeFact`, `AliasFact` obligations); bounded `exhaustive` interpretation for
-distances 0..4 elements. A failed, unknown or timed-out obligation (budget 5 s each) leaves the IR
-unchanged and reports `not applied: proof timeout` or the failing precondition.
+distances 0..4 elements. A failed, unknown or out-of-work obligation (a work budget each) leaves the IR
+unchanged and reports `not applied: proof work limit` or the failing precondition.
 
 ## When it must not fire
 

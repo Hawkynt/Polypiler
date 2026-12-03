@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.CompilerServices;
 
 namespace Polypiler.Core.Syntax;
@@ -44,10 +45,9 @@ public abstract class ParserBase<TToken, TKind> where TToken : class, IToken<TKi
   private int _mark;
 
   /// <summary>
-  /// The index of the next token. Virtual for the modeful source of #1647: a hand-written half that
-  /// lexes one position in two modes overrides it to translate between its per-mode token journals by
-  /// raw position, so that a mark captured in one mode rewinds to the same raw position in the other.
-  /// A single-mode source keeps the plain index.
+  /// The index of the next token. Virtual for a modeful source (#1647): a hand-written half that lexes
+  /// one position in two modes overrides it with the raw position of its lexer, so that a mark taken in
+  /// one mode rewinds to the same place in the other. A single-mode source keeps the plain index.
   /// </summary>
   protected virtual int Mark {
     get => this._mark;
@@ -56,8 +56,7 @@ public abstract class ParserBase<TToken, TKind> where TToken : class, IToken<TKi
 
   /// <summary>
   /// The lexing mode the hand-written half's hooks set for the span they wrap (#1647). The default
-  /// read path never reads it; a modeful <see cref="ReadAt"/> and <see cref="Mark"/> override do, and
-  /// the half composes it into <see cref="MemoState"/> so no rule result crosses a mode boundary.
+  /// read path never reads it; a modeful <see cref="ReadAt"/> and <see cref="Mark"/> override do.
   /// </summary>
   protected int Mode { get; set; }
 
@@ -189,11 +188,38 @@ public abstract class ParserBase<TToken, TKind> where TToken : class, IToken<TKi
   // ---------------------------------------------------------------------------------------------
   // Rules
 
+  /// <summary>The <see cref="MemoState"/> each open rule entered with, one per nesting level; <see cref="NoFrameState"/> where no rule is open at the level.</summary>
+  private int[] _entryStates = FilledEntryStates();
+
+  /// <summary>The marker of a nesting level no rule has entered: a rule at such a level keys its memo on the state it is inserted under.</summary>
+  private const int NoFrameState = int.MinValue;
+
+  /// <summary>
+  /// A new entry-state stack with every level marked as no frame. It starts shallow and doubles as
+  /// rules nest deeper: a parser over one short unit - a command stage, an expression - pays the whole
+  /// stack up front otherwise, and never nests.
+  /// </summary>
+  private static int[] FilledEntryStates() {
+    var states = new int[16];
+    Array.Fill(states, NoFrameState);
+    return states;
+  }
+
   /// <summary>Enters a rule: one level deeper, refused past <see cref="MaxNesting"/>.</summary>
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   protected void EnterRule() {
-    if (++this._level > this.MaxNesting)
+    var level = this._level + 1;
+    if (this._entryStates.Length <= level) {
+      var grown = this._entryStates.Length;
+      Array.Resize(ref this._entryStates, grown * 2);
+      Array.Fill(this._entryStates, NoFrameState, grown, this._entryStates.Length - grown);
+    }
+
+    this._entryStates[level] = this.MemoState;
+    if (level > this.MaxNesting)
       throw this.NestingExceeded();
+
+    this._level = level;
   }
 
   /// <summary>Leaves a rule.</summary>
@@ -214,10 +240,9 @@ public abstract class ParserBase<TToken, TKind> where TToken : class, IToken<TKi
   protected bool IsMemoized<T>(int rule, out T? result) where T : class {
     this.Peek();
     var mark = this.Mark;
-    if (this._memo is { } memo && rule < memo.Length && memo[rule]?.Entries(this.MemoState, false) is { } entries
-        && mark < entries.Length && entries[mark].End != 0) {
-      this.Mark = entries[mark].End - 1;
-      result = (T?)entries[mark].Result;
+    if (this._memo is { } memo && rule < memo.Length && memo[rule] is { } table && table.TryGet(this.MemoState, mark, out var entry)) {
+      this.Mark = entry.End - 1;
+      result = (T?)entry.Result;
       return true;
     }
 
@@ -230,6 +255,16 @@ public abstract class ParserBase<TToken, TKind> where TToken : class, IToken<TKi
   /// <param name="mark">The position the rule started at.</param>
   /// <param name="result">The result, <see langword="null"/> for a failure.</param>
   protected void InsertMemo(int rule, int mark, object? result) {
+    // A rule that changed the parser's state inside its span belongs to neither the state it entered
+    // nor the state it left, so it is not memoized and is tried again as it must be. A rule at a level
+    // no rule entered — one called without a frame of its own, as a hand-written rule or a loop body
+    // is — keys on the state it is inserted under: there is no recorded entry state to compare with.
+    var entered = this._entryStates[this._level];
+    if (entered == NoFrameState)
+      entered = this.MemoState;
+    if (this.MemoState != entered)
+      return;
+
     var memo = this._memo ??= new MemoTable?[Math.Max(rule + 1, 16)];
     if (rule >= memo.Length) {
       Array.Resize(ref memo, Math.Max(rule + 1, memo.Length * 2));
@@ -237,13 +272,7 @@ public abstract class ParserBase<TToken, TKind> where TToken : class, IToken<TKi
     }
 
     var table = memo[rule] ??= new MemoTable();
-    var entries = table.Entries(this.MemoState, true)!;
-    if (mark >= entries.Length) {
-      Array.Resize(ref entries, Math.Max(mark + 1, entries.Length * 2));
-      table.Replace(this.MemoState, entries);
-    }
-
-    entries[mark] = new(this.Mark + 1, result);
+    table.Set(entered, mark, new(this.Mark + 1, result));
   }
 
   /// <summary>The number of rules that have a memo table: tables are made on first use only.</summary>
@@ -334,35 +363,57 @@ public abstract class ParserBase<TToken, TKind> where TToken : class, IToken<TKi
     return new(new(start.Start, message) { End = end.End });
   }
 
-  /// <summary>The memo entries of one rule: one array per hook state, made on first use.</summary>
+  /// <summary>
+  /// The memo entries of one rule. The plain state 0 holds one array that grows to the positions read:
+  /// it is every parse without <c>@state</c>, and its lookups stay array lookups. A keyed state costs
+  /// the entries it holds, in a dictionary — grammars with <c>@state</c> turn the memo over on every
+  /// mutation the guards read, and a growing array per such state would cost the whole source per turn,
+  /// most of it empty.
+  /// </summary>
   private sealed class MemoTable {
 
     private Entry[]? _plain;
-    private Dictionary<int, Entry[]>? _states;
+    private Dictionary<long, Entry>? _keyed;
 
-    public int Count => (this._plain is null ? 0 : 1) + (this._states?.Count ?? 0);
+    public int Count => (this._plain is null ? 0 : 1) + (this._keyed?.Keys.Select(key => (int)(key >> 32)).Distinct().Count() ?? 0);
 
-    public Entry[]? Entries(int state, bool create) {
-      if (state == 0)
-        return this._plain ??= create ? new Entry[InitialMemoLength] : null;
+    /// <summary>The entry of one position under one state, where one was recorded.</summary>
+    public bool TryGet(int state, int mark, out Entry entry) {
+      if (state == 0) {
+        if (this._plain is { } plain && mark < plain.Length && plain[mark].End != 0) {
+          entry = plain[mark];
+          return true;
+        }
 
-      if (this._states is { } states && states.TryGetValue(state, out var entries))
-        return entries;
+        entry = default;
+        return false;
+      }
 
-      if (!create)
-        return null;
+      if (this._keyed is { } keyed && keyed.TryGetValue(Compose(state, mark), out entry))
+        return true;
 
-      entries = new Entry[InitialMemoLength];
-      (this._states ??= [])[state] = entries;
-      return entries;
+      entry = default;
+      return false;
     }
 
-    public void Replace(int state, Entry[] entries) {
-      if (state == 0)
-        this._plain = entries;
-      else
-        this._states![state] = entries;
+    /// <summary>Records the entry of one position under one state.</summary>
+    public void Set(int state, int mark, Entry entry) {
+      if (state == 0) {
+        var plain = this._plain ??= new Entry[InitialMemoLength];
+        if (mark >= plain.Length) {
+          Array.Resize(ref plain, Math.Max(mark + 1, plain.Length * 2));
+          this._plain = plain;
+        }
+
+        plain[mark] = entry;
+        return;
+      }
+
+      var keyed = this._keyed ??= [];
+      keyed[Compose(state, mark)] = entry;
     }
+
+    private static long Compose(int state, int mark) => ((long)state << 32) | (uint)mark;
 
   }
 

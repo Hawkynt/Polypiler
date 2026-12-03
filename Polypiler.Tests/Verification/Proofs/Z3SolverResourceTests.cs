@@ -19,7 +19,7 @@ public sealed class Z3SolverResourceTests {
   [Test]
   public void ModelSelection_PreservesRequestedOrderAndDefaultsMissingConstants() {
     var result = new Z3Solver().Check("(declare-const x (_ BitVec 32))\n(declare-const extra (_ BitVec 32))\n(assert (= x (_ bv17 32)))\n(assert (= extra (_ bv6 32)))\n(check-sat)",
-      ["missing", "x", "x"], TimeSpan.FromSeconds(1));
+      ["missing", "x", "x"], ProofBudget.DefaultSolverWork, TimeSpan.FromSeconds(1));
     Assert.That(result.Status, Is.EqualTo(SmtStatus.Sat));
     Assert.That(result.Model.Keys, Is.EqualTo(new[] { "missing", "x" }));
     Assert.That(result.Model["missing"], Is.Zero);
@@ -80,7 +80,7 @@ public sealed class Z3SolverResourceTests {
       "(declare-const flag Bool)\n(assert flag)\n(check-sat)"
     };
     for (var index = 0; index < queries.Length; ++index)
-      solver.Check(queries[index], index == 2 ? ["flag"] : ["x"], TimeSpan.FromSeconds(1));
+      solver.Check(queries[index], index == 2 ? ["flag"] : ["x"], ProofBudget.DefaultSolverWork, TimeSpan.FromSeconds(1));
 
     // Warm the API and clear pre-existing finalizers before isolating native ownership.
     for (var pass = 0; pass < 2; ++pass) {
@@ -129,7 +129,7 @@ public sealed class Z3SolverResourceTests {
     var peak = 0L;
     for (var query = 0; query < 128; ++query) {
       var kind = query % queries.Length;
-      var answer = solver.Check(queries[kind], kind == 2 ? ["flag"] : ["x"], TimeSpan.FromSeconds(1));
+      var answer = solver.Check(queries[kind], kind == 2 ? ["flag"] : ["x"], ProofBudget.DefaultSolverWork, TimeSpan.FromSeconds(1));
       Assert.That(answer.Status, Is.EqualTo(kind == 0 ? SmtStatus.Unsat : SmtStatus.Sat));
       if (kind != 0)
         Assert.That(answer.Model[kind == 2 ? "flag" : "x"], Is.EqualTo(kind == 2 ? 1UL : 17UL));

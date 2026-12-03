@@ -4,11 +4,15 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using Polypiler.Core.Frontends.Batch.Syntax;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Frontends.Batch;
 
 public static partial class BatchFrontend {
+
+  private const string _name = "[A-Za-z_][A-Za-z_0-9]*";
+  private const RegexOptions _options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking;
 
   private const int _dosLineLimit = 127;
   private const int _dosEchoLimit = 126;
@@ -124,9 +128,9 @@ public static partial class BatchFrontend {
           continue;
         }
         first = false;
-        var labelMatch = Label().Match(line.TrimEnd());
-        if (labelMatch.Success)
-          fileLabels.TryAdd(DosLabel(labelMatch.Groups[1].Value), lines.Count);
+        var label = BatchGrammarParser.TryLabel(line.TrimEnd());
+        if (label is not null)
+          fileLabels.TryAdd(DosLabel(label), lines.Count);
         else
           lines.Add(new(number, line, raw.Length));
       }
@@ -168,11 +172,11 @@ public static partial class BatchFrontend {
       Func<string, int, string> resolveTarget, HashSet<string> activeFiles) {
       var trimmed = line.TrimEnd();
 
-      var jump = Goto().Match(trimmed);
-      if (jump.Success) {
-        if (jump.Groups[1].Value.Equals(":eof", StringComparison.OrdinalIgnoreCase))
+      var jump = BatchGrammarParser.TryGoto(trimmed);
+      if (jump is not null) {
+        if (jump.Target.Equals(":eof", StringComparison.OrdinalIgnoreCase))
           throw new Refusal(number, "GOTO :EOF is not supported in dos622");
-        this._instructions.Add(new Jump(number, resolveTarget(jump.Groups[1].Value, number), null));
+        this._instructions.Add(new Jump(number, resolveTarget(jump.Target, number), null));
         return false;
       }
 
@@ -222,13 +226,13 @@ public static partial class BatchFrontend {
         if (branch.Groups[1].Success)
           equal = new IrUnary(IrUnaryOp.LogicalNot, equal);
 
-        var targetJump = Goto().Match(rest);
-        if (targetJump.Success) {
-          if (targetJump.Groups[1].Value.Equals(":eof", StringComparison.OrdinalIgnoreCase))
+        var targetJump = BatchGrammarParser.TryGoto(rest);
+        if (targetJump is not null) {
+          if (targetJump.Target.Equals(":eof", StringComparison.OrdinalIgnoreCase))
             throw new Refusal(number, "GOTO :EOF is not supported in dos622");
           if (!this._usesExtendedDos)
             this._expansions.Add(this._instructions.Count, new(width, [left, right], IsResult: false));
-          this._instructions.Add(new Jump(number, resolveTarget(targetJump.Groups[1].Value, number), equal));
+          this._instructions.Add(new Jump(number, resolveTarget(targetJump.Target, number), equal));
           return false;
         }
 

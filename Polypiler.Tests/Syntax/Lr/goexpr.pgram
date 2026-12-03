@@ -1,0 +1,65 @@
+# Go's expressions in pegen's format, written as a committed descent as the Go frontend's go.pgram
+# writes them: a level of binary operators is its operand and a loop of operator and operand, so no
+# rule backtracks over more than the token it tests. The same language as goexpr.y, over the same
+# scanner, building the same nodes: the PEG side of the LR spike's second comparison (#1676).
+
+@class GoExprPegParser
+@namespace "Polypiler.Tests.Syntax.Lr"
+@using "Polypiler.Core.Frontends.Go.Syntax"
+@using "Polypiler.Tests.Syntax.Go"
+@token_type GoSpikeToken
+@token_kind GoTokenKind
+@start start
+@tokens """
+EOF Eof
+IDENT Ident
+INT Int
+OP1 - Operator1 GoSpikeToken
+OP2 - Operator2 GoSpikeToken
+OP3 - Operator3 GoSpikeToken
+OP4 - Operator4 GoSpikeToken
+OP5 - Operator5 GoSpikeToken
+UNARYOP - UnaryOperator GoSpikeToken
+"""
+@literals """
+( LParen
+) RParen
+[ LBrack
+] RBrack
+, Comma
+. Period
+; Semicolon
+"""
+
+start[List<GoExprNode>]: a=line* EOF { a }
+line[GoExprNode]: e=e1 ';' { e }
+
+e1[GoExprNode]: a=e2 r=o1* { GoExprNode.Fold(a, r) }
+e2[GoExprNode]: a=e3 r=o2* { GoExprNode.Fold(a, r) }
+e3[GoExprNode]: a=e4 r=o3* { GoExprNode.Fold(a, r) }
+e4[GoExprNode]: a=e5 r=o4* { GoExprNode.Fold(a, r) }
+e5[GoExprNode]: a=unary r=o5* { GoExprNode.Fold(a, r) }
+o1[GoExprNode]: o=OP1 b=e2 { GoExprNode.Pending(o.Text, b) }
+o2[GoExprNode]: o=OP2 b=e3 { GoExprNode.Pending(o.Text, b) }
+o3[GoExprNode]: o=OP3 b=e4 { GoExprNode.Pending(o.Text, b) }
+o4[GoExprNode]: o=OP4 b=e5 { GoExprNode.Pending(o.Text, b) }
+o5[GoExprNode]: o=OP5 b=unary { GoExprNode.Pending(o.Text, b) }
+
+unary[GoExprNode]:
+    | o=UNARYOP x=unary { GoExprNode.Unary(o.Text, x) }
+    | primary
+
+primary[GoExprNode]: a=operand r=suffix* { GoExprNode.Fold(a, r) }
+
+suffix[GoExprNode]:
+    | '.' n=IDENT { GoExprNode.Pending(".", GoExprNode.Leaf(n.Text)) }
+    | '[' i=e1 ']' { GoExprNode.Pending("index", i) }
+    | '(' ')' { GoExprNode.PendingCall([]) }
+    | '(' a=arguments ')' { GoExprNode.PendingCall(a) }
+
+arguments[List<GoExprNode>]: a=','.e1+ [','] { a }
+
+operand[GoExprNode]:
+    | t=INT { GoExprNode.Leaf(t.Text) }
+    | t=IDENT { GoExprNode.Leaf(t.Text) }
+    | '(' e=e1 ')' { e }

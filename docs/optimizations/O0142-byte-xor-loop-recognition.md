@@ -57,8 +57,8 @@ defined in the loop is used after it.
 the original `a[0..i)` and `b[0..i)`, and all other memory is unchanged" is discharged by SMT for one
 symbolic iteration, with the alias, bounds and effect preconditions as fact obligations; plus bounded
 `exhaustive` interpretation for `n` ∈ 0..3 over all 8-bit element values. A failed, unknown or
-timed-out obligation (budget 5 s each) leaves the IR unchanged and reports `not applied: proof
-timeout` or the failing precondition.
+out-of-work obligation (a work budget each) leaves the IR unchanged and reports `not applied: proof
+work limit` or the failing precondition.
 
 ## When it must not fire
 

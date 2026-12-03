@@ -55,6 +55,9 @@ public sealed class DosBatchBackendSteps {
     this._source = this._source.Replace("unchecked", "checked", StringComparison.Ordinal);
   }
 
+  [Given("a C# kernel returns a double value")]
+  public void DoubleKernel() => this._source = "public static class Kernel { public static double Run() => 1.5; }";
+
   [When("it is translated to dos622")]
   public void Translate() {
     var input = Path.Combine(this._work.FullName, "Kernel.cs");
@@ -80,6 +83,9 @@ public sealed class DosBatchBackendSteps {
   [Then("^the DOS result record is PLYRESULT=([0-9A-F]{8})$")]
   public void ExactRecord(string bits) => Assert.That(this._trace, Is.EqualTo($"PLYRESULT={bits}\r\nCALLER=CALLER\r\nPLY_DONE\r\n"));
 
+  [Then("^the DOS trap record is PLYTRAP=([A-Za-z0-9_]+)$")]
+  public void ExactTrapRecord(string trap) => Assert.That(this._trace, Is.EqualTo($"PLYTRAP={trap}\r\nCALLER=CALLER\r\nPLY_DONE\r\n"));
+
   [Then("interpreting those bits as Int32 yields the compiled C# return value")]
   public void MatchesCSharp() {
     var expected = GeneratedCSharp.Compile(this._source, checkOverflow: true).Method("Run").Invoke(null, null);
@@ -90,7 +96,7 @@ public sealed class DosBatchBackendSteps {
   [Then("it reports an unsupported operation and writes no batch file")]
   public void Refusal() {
     Assert.That(this._status, Is.EqualTo(TranslateCommand.UnsupportedConstruct), this._errors);
-    Assert.That(this._errors, Does.Contain("PLY2851").And.Contain("AddChecked"));
+    Assert.That(this._errors, Does.Contain("PLY2851").And.Contain("f64"));
     Assert.That(Directory.Exists(this.Output), Is.False);
   }
 

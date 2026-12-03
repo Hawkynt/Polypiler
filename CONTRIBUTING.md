@@ -7,6 +7,28 @@ every change is expected to follow. Coding agents must also read [`AGENTS.md`](A
 the Definition of Ready (user stories, Gherkin acceptance criteria, test design, measured thresholds)
 and the Definition of Done. The skeletons are in [`.github/ISSUE_TEMPLATE/`](.github/ISSUE_TEMPLATE/).
 
+## Claiming an issue
+
+Before you start on an issue, claim it, so that nobody else picks up the same work. Only issues
+labelled `state:ready` can be claimed; drafts, blocked issues and epics cannot (see the lifecycle in
+[`ISSUES.md`](ISSUES.md#lifecycle)).
+
+Claiming means replacing the `state:ready` label with `in-flight`. GitHub only lets people with write
+access change labels, so if you don't have it, use a comment instead:
+
+| Comment | Effect |
+| --- | --- |
+| `/claim` | Replaces `state:ready` with `in-flight` and assigns the issue to you. |
+| `/unclaim` | Hands the issue back: `in-flight` becomes `state:ready` again and you are unassigned. |
+
+The command has to be the whole first line of the comment. The `claim` workflow confirms it with a 👍
+reaction; if the issue can't be claimed, it replies with the reason and changes nothing.
+
+**You have to be enabled first.** The commands only work for logins listed in the repository
+variable `CLAIMERS`; comments from anyone else are ignored, without a reply. To be added, leave a
+comment on the issue you would like to work on, mentioning @Hawkynt, and say that you want to be able
+to claim issues. Once you're on the list, `/claim` works on every `state:ready` issue.
+
 ## Prerequisites
 
 - A recent [.NET SDK](https://dotnet.microsoft.com/download) matching the `TargetFramework` in
@@ -386,20 +408,16 @@ format, the metrics and how to add an in-process benchmark to `Polypiler.Benchma
 
 ### Generated parsers
 
-A parser generated from a grammar (`*.pgram`, [grammars](docs/architecture/GRAMMARS.md)) is committed
-beside its grammar as `<class>.g.cs` and is never edited by hand: change the grammar, then regenerate
-and commit both together.
+A parser generated from a grammar (`*.pgram`, [grammars](docs/architecture/GRAMMARS.md)) is produced
+when its project compiles, by the source generator `Polypiler.Core.Syntax.Generator`; it is not
+committed. Change the grammar and build: a grammar error is the build error `PLYG001` at the
+grammar's line. The generated source is under `obj/<configuration>/<tfm>/generated/` for reading and
+debugging. A new grammar is listed as `AdditionalFiles` of its project, beside a reference to the
+generator as an analyzer (the build step in [grammars](docs/architecture/GRAMMARS.md#the-build-step)).
 
 ```bash
-dotnet run --project Polypiler.Tooling -c Release -- grammar generate <path/to/grammar.pgram>
-dotnet run --project Polypiler.Tooling -c Release -- grammar check     # every generated file is its grammar's output
+dotnet run --project Polypiler.Tooling -c Release -- grammar generate <path/to/grammar.pgram>   # the same text, written beside a grammar no project builds
 ```
-
-The CI job `grammar drift` runs `grammar check` and fails on a generated file that differs from its
-grammar's output, is missing or has no grammar; it compares with LF line endings, so a CRLF checkout
-passes. `polypiler-tooling` builds the frontends its parser benchmark runs: when a change of a
-frontend's hand-written half needs the regenerated file, build the tool before making the change,
-or regenerate in two steps.
 
 ## Commit conventions
 
@@ -479,6 +497,7 @@ Workflows live in `.github/workflows/`:
 | `_build.yml` | called by release/nightly | Shared build/pack step so both paths produce identical artifacts. |
 | `nightly.yml` | automatically after green CI on `main` | Dated `nightly-YYYYMMDD` prerelease, GFS-pruned. |
 | `release.yml` | manual dispatch | Cuts a dated `vYYYYMMDD` release; publishes NuGet packages when configured. |
+| `claim.yml` | issue comment `/claim` or `/unclaim` | Lets contributors listed in the `CLAIMERS` variable claim and release issues without write access (see [`ISSUES.md`](ISSUES.md)). |
 
 ### Fast on push, comprehensive on the pull request
 

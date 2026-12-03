@@ -53,8 +53,8 @@ result to the element type (modulo 2^8 for `Uint8Array`, clamped for `Uint8Clamp
 §17.3 (library identity, version range, signature, semantics, throws, effects) with checked
 preconditions; purity and single-enumeration are `EffectFact` obligations; equivalence is established
 by differential execution against the real runtime on the fixtures and on generated inputs. No SMT
-claim is made. A failed, unknown or timed-out obligation (budget 5 s each) leaves the IR unchanged and
-reports `not applied: proof timeout` or the failing precondition.
+claim is made. A failed, unknown or out-of-work obligation (a work budget each) leaves the IR unchanged and
+reports `not applied: proof work limit` or the failing precondition.
 
 ## When it must not fire
 

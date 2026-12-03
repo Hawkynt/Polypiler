@@ -1,6 +1,6 @@
 # Perl frontend
 
-**Status:** implemented for the subset below ([#428](https://github.com/Hawkynt/Polypiler/issues/428): [#435](https://github.com/Hawkynt/Polypiler/issues/435) – [#439](https://github.com/Hawkynt/Polypiler/issues/439); own parser [#1561](https://github.com/Hawkynt/Polypiler/issues/1561)); stage 1 of the [pipeline](PIPELINE.md). Related: [import differences](../reference/import-differences.md).
+**Status:** implemented for the subset below ([#428](https://github.com/Hawkynt/Polypiler/issues/428): [#435](https://github.com/Hawkynt/Polypiler/issues/435) – [#439](https://github.com/Hawkynt/Polypiler/issues/439); own parser [#1561](https://github.com/Hawkynt/Polypiler/issues/1561), generated from a grammar since [#1616](https://github.com/Hawkynt/Polypiler/issues/1616)); stage 1 of the [pipeline](PIPELINE.md). Related: [grammars](GRAMMARS.md) · [import differences](../reference/import-differences.md).
 
 `Polypiler.Core.Frontends.Perl` imports one Perl 5 file - a module, a script of subs or a
 `Test::More` test - into the IR.
@@ -8,7 +8,7 @@
 ```mermaid
 flowchart LR
   Source["Perl source"] --> Lexer["PerlLexer<br/>tokens as term or operator"]
-  Lexer --> Parser["PerlParser<br/>tree, lexical scopes, pragmas"]
+  Lexer --> Parser["PerlGrammarParser<br/>(perl.pgram) tree, lexical scopes, pragmas"]
   Parser --> Lowerer["PerlLowerer: IR with perl's meaning"]
   Lowerer --> Verify["IrVerifier"] --> Module["IR module"]
 ```
@@ -45,9 +45,21 @@ complements or the smartmatch.
 
 ## Parsing: perlop and perlsyn
 
-`Syntax/PerlParser*.cs` is a recursive descent written from perlsyn, perlop, perldata, perlfunc and
-perlsub (perl's own parser, `toke.c` and `perly.y`, and PPI are licensed Artistic/GPL, so no code is
-taken; perl is the oracle). It builds the tree of `Ast/PerlNode.cs`.
+The source is read by a parser generated from a grammar ([ADR 1000](../adr/1000-grammar-described-frontends.md),
+[#1616](https://github.com/Hawkynt/Polypiler/issues/1616)): `Syntax/perl.pgram` writes the productions of
+perlsyn, perlop, perldata, perlfunc and perlsub (perl's own parser, `toke.c` and `perly.y`, and PPI are
+licensed Artistic/GPL, so no code is taken; perl is the oracle) over the frontend's lexer, and
+the build generates `PerlGrammarParser.g.cs` of it. It builds the tree of
+`Ast/PerlNode.cs`. The grammar is a recursive descent that commits on its first token: an alternative
+fails only on the token it starts with or on a predicate that looks ahead without reading, and what
+follows is forced, so nothing is read twice and nothing is memoized. Its position is the lexer's raw
+offset, and every read lexes the token there as a term (inside the grammar's `term(...)` hook) or as an
+operator. `Syntax/PerlGrammarParser.cs` and its `.Declarations`, `.Expressions` and `.Words` parts are
+the hand-written half: the readers that classify a token or a word, the predicates, perl's messages,
+the lexical scopes and the pragmas that change the grammar - taken where a construct commits - and the
+actions that build the nodes. It replaced the hand-written parser of #1561 with no difference in
+verdict, tree or message over the corpus of the perl distribution and CPAN modules, at 1.25–1.31× its
+CPU time ([grammars](GRAMMARS.md)).
 
 - **Precedence**: the table of perlop from `**` (right, binding tighter than a unary minus on its left)
   down to `or`/`xor`, with the ternary and the assignments right-associative and `..` non-associative.

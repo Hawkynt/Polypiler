@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Text.RegularExpressions;
+using Polypiler.Core.Frontends.Batch.Syntax;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Frontends.Batch;
@@ -12,38 +12,6 @@ public static partial class BatchFrontend {
   private const int _commandLimit = 8191;
   private const int _maxInt32TextLength = 11;
   private const int _maxExpandedInstructions = 100_000;
-  private const string _name = "[A-Za-z_][A-Za-z_0-9]*";
-  private const string _decimal = "(?:0|-?[1-9][0-9]*)";
-  private const string _positional = "%[1-9]";
-  private const string _operand = "(?:%" + _name + "%|" + _positional + "|" + _decimal + ")";
-  private const RegexOptions _options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking;
-
-  [GeneratedRegex("^:(" + _name + ")$", _options)]
-  private static partial Regex Label();
-  [GeneratedRegex("^goto[ \t]+(:eof|" + _name + ")$", _options)]
-  private static partial Regex Goto();
-  [GeneratedRegex("^if[ \t]+(" + _operand + ")[ \t]+(EQU|NEQ|LSS|LEQ|GTR|GEQ)[ \t]+(" + _operand + ")[ \t]+goto[ \t]+(:eof|" + _name + ")$", _options)]
-  private static partial Regex IfGoto();
-  [GeneratedRegex("^exit[ \t]+/b(?:[ \t]+(" + _operand + "))?$", _options)]
-  private static partial Regex ExitStatus();
-  [GeneratedRegex("^set[ \t]+/a[ \t]+\"(" + _name + ")=([^\"]*)\"$", _options)]
-  private static partial Regex SetArithmetic();
-  [GeneratedRegex("^set[ \t]+(?:\"(" + _name + ")=(" + _operand + ")\"|(" + _name + ")=(" + _operand + "))$", _options)]
-  private static partial Regex SetValue();
-  private const string _delayedMode = "(EnableDelayedExpansion|DisableDelayedExpansion)";
-  [GeneratedRegex("^setlocal(?:[ \t]+(?:EnableExtensions[ \t]+)?" + _delayedMode + ")?$", _options)]
-  private static partial Regex SetLocalCmd();
-  [GeneratedRegex("^setlocal[ \t]+EnableExtensions[ \t]+" + _delayedMode + "$", _options)]
-  private static partial Regex Preamble();
-  [GeneratedRegex("^endlocal$", _options)]
-  private static partial Regex EndLocalCmd();
-  [GeneratedRegex("^call[ \t]+:(" + _name + ")(?:[ \t]+(.+))?$", _options)]
-  private static partial Regex CallLabel();
-  private const string _numericFor = "^for[ \t]+/l[ \t]+%%([A-Za-z])[ \t]+in[ \t]+\\(([^,)]+),([^,)]+),([^,)]+)\\)[ \t]+do[ \t]+";
-  [GeneratedRegex(_numericFor + "set[ \t]+/a[ \t]+\"(" + _name + ")=([^\"]*)\"$", _options)]
-  private static partial Regex ForNumeric();
-  [GeneratedRegex(_numericFor + "\\((.*)$", _options)]
-  private static partial Regex ForCompound();
 
   private sealed class Parser(string source) {
 
@@ -59,7 +27,7 @@ public static partial class BatchFrontend {
     private int _nextFrameId;
 
     private sealed record SourceLine(int Number, string Text, int PhysicalLength, CompoundFor? Compound = null);
-    private sealed record CompoundFor(Match Header, IReadOnlyList<(int Line, string Text)> Body);
+    private sealed record CompoundFor(ForHeaderResult Header, IReadOnlyList<(int Line, string Text)> Body);
     private sealed record NumericBody(int Line, string Destination, string Expression);
     private sealed record ChainStage(string Separator, string Command);
 
@@ -80,22 +48,22 @@ public static partial class BatchFrontend {
             sawEcho = true;
             continue;
           }
-          var preamble = Preamble().Match(line);
-          if (!preamble.Success)
+          var preamble = BatchGrammarParser.TryPreamble(line);
+          if (preamble is null)
             throw new Refusal(lineNumber, "missing SETLOCAL EnableExtensions prologue with a delayed expansion mode", malformed: true);
           localized = true;
-          delayed = EnablesDelayedExpansion(preamble.Groups[1]);
+          delayed = preamble.DelayedExpansion;
           continue;
         }
-        var compound = ForCompound().Match(line);
-        if (compound.Success) {
+        var compound = BatchGrammarParser.TryForHeader(line);
+        if (compound is not null) {
           this._lines.Add(ReadCompound(compound, lines, ref index));
           continue;
         }
-        var label = Label().Match(line);
-        if (label.Success) {
-          if (!this._sourceLabels.TryAdd(label.Groups[1].Value, this._lines.Count))
-            throw new Refusal(lineNumber, $"duplicate label {label.Groups[1].Value}", malformed: true);
+        var label = BatchGrammarParser.TryLabel(line);
+        if (label is not null) {
+          if (!this._sourceLabels.TryAdd(label, this._lines.Count))
+            throw new Refusal(lineNumber, $"duplicate label {label}", malformed: true);
         } else {
           this._lines.Add(new(lineNumber, line, raw.Length));
         }
@@ -112,10 +80,10 @@ public static partial class BatchFrontend {
       return new(this._instructions, this._emittedLabels, this._allLocals, preassigned: preassigned, scopedLocals: scoped, initialDelayedExpansion: delayed);
     }
 
-    private static SourceLine ReadCompound(Match header, string[] lines, ref int index) {
+    private static SourceLine ReadCompound(ForHeaderResult header, string[] lines, ref int index) {
       var first = index + 1;
       var width = lines[index].Length;
-      var tail = header.Groups[5].Value;
+      var tail = header.Tail;
       var commands = new List<(int Line, string Text)>();
       while (true) {
         var number = index + 1;
@@ -144,10 +112,10 @@ public static partial class BatchFrontend {
     private static IEnumerable<NumericBody> CompoundAssignments(CompoundFor compound) {
       foreach (var (line, text) in compound.Body)
         foreach (var stage in SplitChain(text, line)) {
-          var assignment = SetArithmetic().Match(stage.Command);
-          if (!assignment.Success || stage.Separator == "&&")
+          var assignment = BatchGrammarParser.TrySetArith(stage.Command);
+          if (assignment is null || stage.Separator == "&&")
             throw new Refusal(line, "compound FOR /L requires SET /A assignments");
-          yield return new(line, assignment.Groups[1].Value, assignment.Groups[2].Value);
+          yield return new(line, assignment.Destination, assignment.Expression);
         }
     }
 
@@ -157,9 +125,6 @@ public static partial class BatchFrontend {
         if (character is not '\t' && character is < ' ' or > '~')
           throw new Refusal(number, "only ASCII text with LF or CRLF is accepted", malformed: true);
     }
-
-    private static bool EnablesDelayedExpansion(Group mode)
-      => mode.Value.Equals("EnableDelayedExpansion", StringComparison.OrdinalIgnoreCase);
 
     private void ExpandFrame(int startSourceIndex, int[] args, bool isSubroutine, string? returnLabel, HashSet<string> activeCalls) {
       var frameId = this._nextFrameId++;
@@ -196,13 +161,13 @@ public static partial class BatchFrontend {
 
       while (queue.TryDequeue(out var index)) {
         var line = this._lines[index];
-        if (line.Compound is not null || ForNumeric().IsMatch(line.Text)) {
+        if (line.Compound is not null || BatchGrammarParser.TryForNumeric(line.Text) is not null) {
           Enqueue(index + 1);
           continue;
         }
-        var branch = IfGoto().Match(line.Text);
-        if (branch.Success) {
-          var target = branch.Groups[4].Value;
+        var branch = BatchGrammarParser.TryIfGoto(line.Text);
+        if (branch is not null) {
+          var target = branch.Target;
           if (!target.Equals(":eof", StringComparison.OrdinalIgnoreCase) && this._sourceLabels.TryGetValue(target, out var destination))
             Enqueue(destination);
           Enqueue(index + 1);
@@ -211,14 +176,14 @@ public static partial class BatchFrontend {
         var stages = SplitChain(line.Text, line.Number);
         var unconditionalTerminal = false;
         foreach (var stage in stages) {
-          var jump = Goto().Match(stage.Command);
-          if (jump.Success) {
-            var target = jump.Groups[1].Value;
+          var jump = BatchGrammarParser.TryGoto(stage.Command);
+          if (jump is not null) {
+            var target = jump.Target;
             if (!target.Equals(":eof", StringComparison.OrdinalIgnoreCase) && this._sourceLabels.TryGetValue(target, out var destination))
               Enqueue(destination);
             if (stage.Separator.Length == 0)
               unconditionalTerminal = true;
-          } else if (ExitStatus().IsMatch(stage.Command) && stage.Separator.Length == 0) {
+          } else if (BatchGrammarParser.TryExit(stage.Command) is not null && stage.Separator.Length == 0) {
             unconditionalTerminal = true;
           }
         }
@@ -244,12 +209,12 @@ public static partial class BatchFrontend {
         return false;
       }
 
-      var branch = IfGoto().Match(line);
-      if (branch.Success) {
-        CheckCommandLength(physicalLength + ExpansionGrowth(branch.Groups[1]) + ExpansionGrowth(branch.Groups[3]), number, "expanded IF command");
-        var left = this.Operand(branch.Groups[1].Value, number, args);
-        var right = this.Operand(branch.Groups[3].Value, number, args);
-        var condition = new IrBinary(branch.Groups[2].Value.ToUpperInvariant() switch {
+      var branch = BatchGrammarParser.TryIfGoto(line);
+      if (branch is not null) {
+        CheckCommandLength(physicalLength + ExpansionGrowth(branch.Left) + ExpansionGrowth(branch.Right), number, "expanded IF command");
+        var left = this.Operand(branch.Left, number, args);
+        var right = this.Operand(branch.Right, number, args);
+        var condition = new IrBinary(branch.Comparison.ToUpperInvariant() switch {
           "EQU" => IrBinaryOp.Equal,
           "NEQ" => IrBinaryOp.NotEqual,
           "LSS" => IrBinaryOp.Less,
@@ -257,7 +222,7 @@ public static partial class BatchFrontend {
           "GTR" => IrBinaryOp.Greater,
           _ => IrBinaryOp.GreaterOrEqual
         }, left, right);
-        var target = branch.Groups[4].Value;
+        var target = branch.Target;
         if (target.Equals(":eof", StringComparison.OrdinalIgnoreCase)) {
           var eofBranch = this.SyntheticLabel();
           var fallthrough = this.SyntheticLabel();
@@ -345,7 +310,7 @@ public static partial class BatchFrontend {
             if (!activeCalls.Add(call.Target))
               throw new Refusal(number, $"recursive CALL to :{call.Target}");
             var afterCall = this.SyntheticLabel();
-            this.ExpandFrame(calleeIndex, call.Arguments, isSubroutine: true, returnLabel: afterCall, activeCalls);
+            this.ExpandFrame(calleeIndex, call.Values, isSubroutine: true, returnLabel: afterCall, activeCalls);
             activeCalls.Remove(call.Target);
             this.Mark(afterCall);
             previousCanFail = true;
@@ -369,14 +334,14 @@ public static partial class BatchFrontend {
 
     private void EmitForNumeric(SourceLine line) {
       var number = line.Number;
-      var match = line.Compound?.Header ?? ForNumeric().Match(line.Text);
-      if (!match.Success)
+      var match = (ForBounds?)line.Compound?.Header ?? BatchGrammarParser.TryForNumeric(line.Text);
+      if (match is null)
         throw new Refusal(number, line.Text);
 
-      var letter = match.Groups[1].Value[0];
-      var startToken = match.Groups[2].Value.Trim();
-      var stepToken = match.Groups[3].Value.Trim();
-      var endToken = match.Groups[4].Value.Trim();
+      var letter = match.Iterator;
+      var startToken = match.Start.Trim();
+      var stepToken = match.Step.Trim();
+      var endToken = match.End.Trim();
       if (new[] { startToken, stepToken, endToken }.Any(token => token.Contains('%') || token.Contains('!')))
         throw new Refusal(number, "dynamic FOR /L bounds");
 
@@ -402,7 +367,7 @@ public static partial class BatchFrontend {
       var iterator = this.Temp();
       var expansion = new NumericExpansion(this, (letter, iterator));
       var commands = line.Compound is { } compound ? CompoundAssignments(compound)
-        : [new NumericBody(number, match.Groups[5].Value, match.Groups[6].Value)];
+        : [new NumericBody(number, ((ForNumericResult)match).Destination, ((ForNumericResult)match).Expression)];
       var body = commands.Select(expansion.Read).ToArray();
       CheckCommandLength(line.PhysicalLength + expansion.Growth, number, "expanded FOR command");
 
@@ -473,68 +438,9 @@ public static partial class BatchFrontend {
       }
     }
 
-    private abstract record ParsedStage(string Separator) {
-      public virtual IEnumerable<(int Slot, string Token)> PercentOperands() => [];
-    }
-
-    private sealed record SetArithStage(string Separator, string Destination, string Expression) : ParsedStage(Separator);
-
-    private sealed record SetValueStage(string Separator, string Destination, string Operand) : ParsedStage(Separator) {
-      public override IEnumerable<(int Slot, string Token)> PercentOperands() { yield return (0, this.Operand); }
-    }
-
-    private sealed record SetLocalStage(string Separator, bool? DelayedExpansion) : ParsedStage(Separator);
-    private sealed record EndLocalStage(string Separator) : ParsedStage(Separator);
-    private sealed record GotoStage(string Separator, string Target) : ParsedStage(Separator);
-
-    private sealed record ExitStage(string Separator, string? Operand) : ParsedStage(Separator) {
-      public override IEnumerable<(int Slot, string Token)> PercentOperands() {
-        if (this.Operand is not null)
-          yield return (0, this.Operand);
-      }
-    }
-
-    private sealed record CallStage(string Separator, string Target, int[] Arguments) : ParsedStage(Separator);
-
-    private ParsedStage ParseStage(ChainStage stage, int number) {
-      var command = stage.Command;
-      var arith = SetArithmetic().Match(command);
-      if (arith.Success)
-        return new SetArithStage(stage.Separator, arith.Groups[1].Value, arith.Groups[2].Value);
-      var set = SetValue().Match(command);
-      if (set.Success) {
-        var dest = set.Groups[1].Success ? set.Groups[1].Value : set.Groups[3].Value;
-        var val = set.Groups[1].Success ? set.Groups[2].Value : set.Groups[4].Value;
-        return new SetValueStage(stage.Separator, dest, val);
-      }
-      var local = SetLocalCmd().Match(command);
-      if (local.Success)
-        return new SetLocalStage(stage.Separator, local.Groups[1].Success ? EnablesDelayedExpansion(local.Groups[1]) : null);
-      if (EndLocalCmd().IsMatch(command))
-        return new EndLocalStage(stage.Separator);
-      var jump = Goto().Match(command);
-      if (jump.Success)
-        return new GotoStage(stage.Separator, jump.Groups[1].Value);
-      var exit = ExitStatus().Match(command);
-      if (exit.Success)
-        return new ExitStage(stage.Separator, exit.Groups[1].Success ? exit.Groups[1].Value : null);
-      var call = CallLabel().Match(command);
-      if (call.Success) {
-        var rawArgs = call.Groups[2].Success
-          ? call.Groups[2].Value.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries)
-          : [];
-        if (rawArgs.Length > 9)
-          throw new Refusal(number, "CALL with more than nine positional arguments");
-        var values = new int[rawArgs.Length];
-        for (var index = 0; index < rawArgs.Length; ++index) {
-          if (rawArgs[index].Contains('%'))
-            throw new Refusal(number, $"dynamic CALL argument {rawArgs[index]}");
-          values[index] = (int)Constant(rawArgs[index], number).Value;
-        }
-        return new CallStage(stage.Separator, call.Groups[1].Value, values);
-      }
-      throw new Refusal(number, command, malformed: command.StartsWith(':'));
-    }
+    private ParsedStage ParseStage(ChainStage stage, int number)
+      => BatchGrammarParser.TryStage(stage.Command, number, stage.Separator)
+        ?? throw new Refusal(number, stage.Command, malformed: stage.Command.StartsWith(':'));
 
     private static List<ChainStage> SplitChain(string line, int number) {
       var result = new List<ChainStage>();
@@ -589,8 +495,6 @@ public static partial class BatchFrontend {
       this._instructions.Add(instruction);
     }
 
-    private static int ExpansionGrowth(Group operand) => ExpansionGrowth(operand.Value);
-
     private static int ExpansionGrowth(string token)
       => token.Length > 0 && token[0] == '%' ? Math.Max(0, _maxInt32TextLength - token.Length) : 0;
 
@@ -633,7 +537,7 @@ public static partial class BatchFrontend {
 
   }
 
-  private static IrConst Constant(string text, int line) {
+  internal static IrConst Constant(string text, int line) {
     if (!int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var value) ||
         !text.Equals(value.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal))
       throw new Refusal(line, $"expected a canonical decimal Int32 literal, found {text}", malformed: true);

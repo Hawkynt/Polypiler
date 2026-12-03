@@ -8,12 +8,13 @@ using Polypiler.Prototype.Testing;
 using Polypiler.Tests.Tooling.Toolchains;
 using Polypiler.Tooling;
 using Polypiler.Tooling.Commands;
-using Polypiler.Tooling.Grammar;
+using Polypiler.Core.Syntax.Generator;
+using GuardOperator = Polypiler.Core.Syntax.Generator.GuardOperator;
 
 namespace Polypiler.Tests.Tooling.Grammar;
 
 /// <summary>
-/// <c>polypiler-tooling grammar generate</c>, <c>read</c> and <c>check</c> (#1606, #1607), the overlays
+/// <c>polypiler-tooling grammar generate</c> and <c>read</c> (#1606), the overlays
 /// of the loader (#1608) and the checker's diagnostics, on grammars written in scratch folders.
 /// </summary>
 [TestFixture]
@@ -172,7 +173,7 @@ public sealed class GrammarCommandTests {
   }
 
   /// <summary>The command line is checked before anything is read.</summary>
-  [TestCase(new string[0], "grammar needs 'generate', 'read' or 'check'")]
+  [TestCase(new string[0], "grammar needs 'generate' or 'read'")]
   [TestCase(new[] { "frobnicate" }, "unknown grammar command 'frobnicate'")]
   [TestCase(new[] { "generate" }, "grammar generate needs the grammar file")]
   [TestCase(new[] { "generate", "a", "b" }, "unexpected argument 'b'")]
@@ -182,17 +183,15 @@ public sealed class GrammarCommandTests {
   [TestCase(new[] { "generate", "a", "--profile", "x" }, "'--profile x' is not axis=value")]
   [TestCase(new[] { "read" }, "grammar read needs the grammar file")]
   [TestCase(new[] { "read", "a", "--wat", "x" }, "unknown option '--wat'")]
-  [TestCase(new[] { "check", "x" }, "unexpected argument 'x'")]
   public void ABadCommandLine_IsAUsageError(string[] args, string message) {
     var (exit, _, error) = this.Run(args);
     Assert.That((exit, error), Is.EqualTo((2, $"polypiler-tooling: {message}.\n")));
   }
 
-  /// <summary>A missing grammar, token file or root is an environment error.</summary>
+  /// <summary>A missing grammar or token file is an environment error.</summary>
   [TestCase("generate", "missing.pgram")]
   [TestCase("read", "missing.pgram")]
   [TestCase("read", "a.pgram", "--tokens", "missing")]
-  [TestCase("check", "--root", "missing")]
   public void AMissingFile_IsAnEnvironmentError(params string[] args) {
     this.Write("a.pgram", "start: 'a'\n");
     Assert.That(this.Run(args).Exit, Is.EqualTo(1));
@@ -222,65 +221,10 @@ public sealed class GrammarCommandTests {
   // ---------------------------------------------------------------------------------------------
   // #1607: drift
 
-  private void Generated(string grammar) {
-    this.Write(grammar, Header + "start: NAME $\n");
-    Assert.That(this.Run("generate", grammar).Exit, Is.Zero);
-  }
-
-  /// <summary>Test design 1 and 3: a clean repository and one without grammars pass.</summary>
-  [Test]
-  public void Check_PassesACleanRepository() {
-    Assert.That(this.Run("check").Exit, Is.Zero);
-    this.Generated("src/a.pgram");
-    this.Write("tests/bad.pgram", "start: (\n");
-    var (exit, output, error) = this.Run("check", "--root", ".");
-    Assert.That((exit, output, error), Is.EqualTo((0, "grammar check: every generated parser is its grammar's output\n", "")));
-  }
-
-  /// <summary>Test design 2: a hand edit, a stale grammar, a missing output, a grammar that does not generate, an orphan.</summary>
-  [Test]
-  public void Check_NamesEveryDrift() {
-    this.Generated("a/a.pgram");
-    this.Generated("b/b.pgram");
-    this.Generated("c/c.pgram");
-    var edited = Path.Combine(this._folder.Path, "a", "P.g.cs");
-    File.WriteAllText(edited, File.ReadAllText(edited).Replace("ParseStart", "ParseBegin", StringComparison.Ordinal));
-    File.AppendAllText(Path.Combine(this._folder.Path, "b", "b.pgram"), "other: NAME\n");
-    File.Delete(Path.Combine(this._folder.Path, "c", "P.g.cs"));
-    this.Write("d/d.pgram", "@class X\nstart: undefined\n");
-    File.Copy(Path.Combine(this._folder.Path, "b", "P.g.cs"), Path.Combine(this._folder.Path, "d", "Orphan.g.cs"));
-    this.Write("d/Hand.g.cs", "// a generated file of another tool\n");
-    var (exit, _, error) = this.Run("check");
-    Assert.That(exit, Is.EqualTo(1));
-    Assert.That(error.Split('\n', StringSplitOptions.RemoveEmptyEntries), Is.EqualTo(new[] {
-      "PLY0075: a/P.g.cs: differs from a/a.pgram",
-      "PLY0075: b/P.g.cs: differs from b/b.pgram",
-      "PLY0075: c/P.g.cs: missing, generated from c/c.pgram",
-      "PLY0075: d/d.pgram: does not generate: d.pgram: undefined rule 'undefined' at line 2",
-      "PLY0075: d/Orphan.g.cs: no grammar generates it"
-    }));
-  }
-
-  /// <summary>Test design 4: a CRLF checkout compares after LF normalisation.</summary>
-  [Test]
-  public void Check_IgnoresLineEndings() {
-    this.Generated("a.pgram");
-    var file = Path.Combine(this._folder.Path, "P.g.cs");
-    File.WriteAllText(file, File.ReadAllText(file).ReplaceLineEndings("\r\n"));
-    var grammar = Path.Combine(this._folder.Path, "a.pgram");
-    File.WriteAllText(grammar, File.ReadAllText(grammar).ReplaceLineEndings("\r\n"));
-    var (exit, _, error) = this.Run("check");
-    Assert.That(exit, Is.Zero, error);
-  }
-
-  /// <summary>The repository's own generated parsers are their grammars' output.</summary>
-  [Test]
-  public void TheRepository_HasNoDrift() => Assert.That(GrammarCommand.Drift(PrototypeFixture.RepositoryRoot), Is.Empty);
-
   // ---------------------------------------------------------------------------------------------
   // #1608: overlays
 
-  private GrammarLoader.Loaded Load(string file) => GrammarLoader.Load(Path.Combine(this._folder.Path, file));
+  private GrammarLoader.Loaded Load(string file) => GrammarLoader.Load(Path.Combine(this._folder.Path, file), File.ReadAllText);
 
   /// <summary>Test design 1 and 5: an overlay replaces, adds and removes rules and alternatives of its base.</summary>
   [Test]
@@ -316,7 +260,6 @@ public sealed class GrammarCommandTests {
     Assert.That(File.ReadAllText(Path.Combine(this._folder.Path, "P39.g.cs")), Does.Contain("// profile: version=3.9").And.Not.Contain("Expect(Kind.Name)"));
     Assert.That(File.ReadAllText(Path.Combine(this._folder.Path, "P310.g.cs")), Does.Contain("Expect(Kind.Name)"));
     Assert.That(this.Run("generate", "v.pgram", "--profile", "version=3.10", "--class", "One").Exit, Is.Zero);
-    Assert.That(this.Run("check").Exit, Is.EqualTo(1));
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -405,7 +348,7 @@ public sealed class GrammarCommandTests {
     using var output = new StringWriter();
     using var error = new StringWriter();
     Assert.That(Program.Run([], output, error), Is.Zero);
-    Assert.That(output.ToString(), Does.Contain("grammar generate <grammar>").And.Contain("grammar check [--root <dir>]"));
+    Assert.That(output.ToString(), Does.Contain("grammar generate <grammar>").And.Not.Contain("grammar check"));
     Assert.That(Program.Run(["grammar"], output, error), Is.EqualTo(2));
   }
 

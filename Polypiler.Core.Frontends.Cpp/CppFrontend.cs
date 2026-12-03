@@ -90,7 +90,7 @@ public static class CppFrontend {
 
     try {
       var tokens = CppLexer.Tokenize(fileName, source);
-      var unit = CppParser.Parse(fileName, tokens);
+      var unit = CppGrammarParser.Parse(fileName, tokens);
       var moduleName = ModuleNameOf(fileName);
       var module = CppLowerer.Lower(fileName, moduleName, unit);
       return new(module, []);

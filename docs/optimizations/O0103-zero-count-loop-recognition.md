@@ -118,8 +118,8 @@ after the bits show the shifted value is zero after `w` passes, so that the loop
 has ended by then. The adapter's independent definitions of the counts test
 every bit position in turn; they do not reuse the loop simulation.
 
-Each obligation has a five-second solver budget. Missing, unsupported, refuted,
-unknown, unavailable or timed-out proofs leave the loop unchanged, and
+Each obligation has a solver work budget, the same on every machine; running out of time first stops the translation with PLY0400. Missing, unsupported, refuted,
+unknown, unavailable or out-of-work proofs leave the loop unchanged, and
 successful proof notes are published only after the optimizer commits the
 replacement.
 
