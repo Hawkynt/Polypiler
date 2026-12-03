@@ -470,6 +470,12 @@ internal sealed partial class VbaLowerer {
     switch (target) {
       case VbaName bare when this.IsClassName(bare.Name):
         return this.ClassStore(bare.Name, [], value, Access.Let, line);
+      case VbaCall { Target: VbaName bare, Arguments: var indices } when this.IsClassName(bare.Name) && !this._class!.Fields.ContainsKey(bare.Name):
+        return this.ClassStore(bare.Name, indices, value, Access.Let, line);
+      // A store into a variable that holds an object with arguments is one into its default member.
+      case VbaCall { Target: VbaName held, Arguments: var indices } when this.Script && this.Lookup(held.Name) is { Type: { IsVariant: true } or { IsObject: true } } && this.Name(held) is var receiver
+          && (receiver.Type.IsObject || (receiver.Tags & VbaTags.Object) != VbaTags.None):
+        return this.DefaultStore(receiver, indices, value, line);
       // VBScript has no records: a member is one of an object.
       case VbaMember { Target: var owner } member when this.Script && !IsErr(owner):
         return this.Stored(owner, member.Name, Access.Let, [], value, line);

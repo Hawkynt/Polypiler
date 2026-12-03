@@ -47,6 +47,9 @@ internal sealed record VbaProcedure(bool IsPublic, bool IsFunction, string Name,
   /// <summary>The name the body assigns the result by.</summary>
   public string ResultName => this.Member ?? this.Name;
 
+  /// <summary>Whether the procedure is the default member of its class (VBScript's <c>Public Default</c>), which a value of an object and a call of one reach.</summary>
+  public bool IsDefault { get; init; }
+
 }
 
 /// <summary>What a procedure of a class is beyond a <c>Sub</c> or a <c>Function</c>: <c>Property Get</c>, <c>Property Let</c> or <c>Property Set</c>.</summary>

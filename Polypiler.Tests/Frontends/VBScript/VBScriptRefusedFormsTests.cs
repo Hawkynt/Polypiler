@@ -11,7 +11,7 @@ namespace Polypiler.Tests.Frontends.VBScript;
 
 /// <summary>
 /// The forms #1735 still refused (#1745), each run as cscript runs it: the blocks under
-/// <c>On Error Resume Next</c>, the <c>ByRef</c> parameters a procedure assigns. Every probe is checked in the interpreter and against cscript, Microsoft's
+/// <c>On Error Resume Next</c>, the <c>ByRef</c> parameters a procedure assigns, the default member of a class. Every probe is checked in the interpreter and against cscript, Microsoft's
 /// on Windows, the reference, and Wine's elsewhere, where a third column gives Wine's value if it differs.
 /// </summary>
 [TestFixture]
@@ -136,6 +136,118 @@ public sealed class VBScriptRefusedFormsTests {
   public void AFieldPassedByReference_IsRefused() {
     var result = VBScriptFrontend.Import("t.vbs", "Sub Inc(v) : v = v + 1 : End Sub\nClass C\n  Private n\n  Sub M() : Inc n : End Sub\nEnd Class\n");
     Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.ToString()), Has.Some.Contains("the field 'n' passed by reference"));
+  }
+
+  /// <summary>The classes the objects of <see cref="_defaults"/> are of: with a default property, function, Sub, one whose default is an object, one without.</summary>
+  private const string Classes = """
+    Class B
+      Public Default Property Get Val() : Val = 1 : End Property
+    End Class
+    Class D
+      Public Default Function Item(i) : Item = i * 10 : End Function
+      Public Function Twice(i) : Twice = i * 2 : End Function
+    End Class
+    Class N
+      Public P
+    End Class
+    Class S
+      Public Default Sub Run() : End Sub
+    End Class
+    Class H
+      Public Inner
+      Public Default Property Get Self() : Set Self = Inner : End Property
+    End Class
+
+    """;
+
+  /// <summary>An object read as a value or called: the statements of <c>F</c>, which returns what it sets <c>F</c> to.</summary>
+  private static readonly object?[] _defaults = [
+    new object?[] { "Set o = New B : x = o : F = x", "1", null },
+    new object?[] { "Set o = New B : F = \"v\" & o", "v1", null },
+    new object?[] { "Set o = New B : F = CStr(o = 1)", "True", null },
+    new object?[] { "Set o = New B : F = o + 1", "2", null },
+    new object?[] { "Set o = New B : If o Then F = \"t\" Else F = \"f\"", "t", null },
+    new object?[] { "Set o = New B : Set x = o : F = TypeName(x)", "B", null },
+    new object?[] { "Set o = New D : F = o(2)", "20", null },
+    new object?[] { "Set o = New D : x = o(3) + o.Twice(1) : F = x", "32", null },
+    new object?[] { "Set o = New D : x = o(o(1)) : F = x", "100", null },
+    new object?[] { "Set o = New H : Set o.Inner = New B : x = o : F = x", "1", null },
+    new object?[] { "On Error Resume Next : Set o = New D : x = o : F = \"|\" & Err.Number", "|450", null },
+    new object?[] { "On Error Resume Next : Set o = New D : x = o(1, 2) : F = \"|\" & Err.Number", "|450", null },
+    new object?[] { "On Error Resume Next : Set o = New B : x = o(1) : F = x & \"|\" & Err.Number", "|450", null },
+    new object?[] { "On Error Resume Next : Set o = New N : x = o : F = \"|\" & Err.Number", "|438", null },
+    new object?[] { "On Error Resume Next : Set o = New N : x = o(1) : F = \"|\" & Err.Number", "|438", null },
+    new object?[] { "On Error Resume Next : Set o = New S : x = o : F = x & \"|\" & Err.Number", "|0", null },
+    new object?[] { "On Error Resume Next : Set o = Nothing : x = o(1) : F = \"|\" & Err.Number", "|424", "no end: Wine's cscript hangs" }
+  ];
+
+  private static string Defaulted(string body)
+    => Classes + "Function F()\n  Dim k, x, o, d\n  " + body.Replace(" : ", "\n  ", StringComparison.Ordinal) + "\nEnd Function\n";
+
+  [TestCaseSource(nameof(_defaults))]
+  public void AnObjectAsAValue_IsWhatCScriptMakesOfIt(string body, string cscript, string? wine)
+    => Assert.That(Text(Call(Imported(Defaulted(body)), "F")), Is.EqualTo(cscript));
+
+  [TestCaseSource(nameof(_defaults))]
+  [Category("EndToEnd")]
+  public void AnObjectAsAValue_IsWhatCScriptPrints(string body, string cscript, string? wine) => Compared(Defaulted(body), cscript, wine);
+
+  /// <summary>The classes the objects of <see cref="_properties"/> are of: properties with parameters, one of them the default member.</summary>
+  private const string Indexed = """
+    Class L
+      Private items(3)
+      Public Property Get Item(i) : Item = items(i) : End Property
+      Public Property Let Item(i, v) : items(i) = v : End Property
+      Public Property Get Pair(a, b) : Pair = a & b : End Property
+    End Class
+    Class M
+      Private data(2)
+      Public Default Property Get At(i) : At = data(i) : End Property
+      Public Property Let At(i, v) : data(i) = v : End Property
+      Public Sub Fill() : At(1) = "in" : End Sub
+      Public Function Read() : Read = At(1) : End Function
+    End Class
+    Class Z
+      Public P
+    End Class
+    Function Get1(p) : Get1 = p(1) : End Function
+    Sub Put(p) : p(1) = 9 : End Sub
+
+    """;
+
+  /// <summary>A property with parameters read and assigned: the statements of <c>F</c>, which returns what it sets <c>F</c> to.</summary>
+  private static readonly object?[] _properties = [
+    new object?[] { "Set o = New L : o.Item(1) = 5 : F = o.Item(1)", "5", null },
+    new object?[] { "Set o = New L : F = o.Pair(1, 2)", "12", null },
+    new object?[] { "On Error Resume Next : Set o = New L : x = o.Item(1, 2) : F = \"|\" & Err.Number", "|450", null },
+    new object?[] { "On Error Resume Next : Set o = New L : o.Item = 5 : F = \"|\" & Err.Number", "|450", null },
+    new object?[] { "On Error Resume Next : Set o = New L : x = o.Item(7) : F = \"|\" & Err.Number", "|9", null },
+    new object?[] { "Set o = New M : o(2) = 7 : F = o(2)", "7", null },
+    new object?[] { "Set o = New M : o.Fill : F = o.Read()", "in", null },
+    new object?[] { "Set o = New M : o.At(0) = \"a\" : F = o(0) & o.At(0)", "aa", null },
+    new object?[] { "Dim h : Set h = New M : Set o = h : o(1) = 3 : F = h(1)", "3", null },
+    new object?[] { "Set o = New M : o(1) = 4 : F = Get1(o)", "4", null },
+    new object?[] { "Set o = New M : Put o : F = o(1)", "9", null },
+    new object?[] { "On Error Resume Next : Set o = New Z : o(1) = 2 : F = \"|\" & Err.Number", "|438", null },
+    new object?[] { "On Error Resume Next : Set o = New Z : Put o : F = \"|\" & Err.Number", "|438", null }
+  ];
+
+  private static string Indexing(string body)
+    => Indexed + "Function F()\n  Dim k, x, o, d\n  " + body.Replace(" : ", "\n  ", StringComparison.Ordinal) + "\nEnd Function\n";
+
+  [TestCaseSource(nameof(_properties))]
+  public void APropertyWithParameters_IsWhatCScriptMakesOfIt(string body, string cscript, string? wine)
+    => Assert.That(Text(Call(Imported(Indexing(body)), "F")), Is.EqualTo(cscript));
+
+  [TestCaseSource(nameof(_properties))]
+  [Category("EndToEnd")]
+  public void APropertyWithParameters_IsWhatCScriptPrints(string body, string cscript, string? wine) => Compared(Indexing(body), cscript, wine);
+
+  /// <summary>A class with two default members is refused, as cscript refuses it.</summary>
+  [Test]
+  public void TwoDefaultMembers_AreRefused() {
+    var result = VBScriptFrontend.Import("t.vbs", "Class C\n  Public Default Function A() : End Function\n  Public Default Function B() : End Function\nEnd Class\n");
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.ToString()), Has.Some.Contains("has two default members, 'A' and 'B'"));
   }
 
   private static string Resumed(string body)

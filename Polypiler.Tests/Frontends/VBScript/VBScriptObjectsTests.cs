@@ -224,8 +224,7 @@ public sealed class VBScriptObjectsTests {
 
   /// <summary>What the lowering refuses of a class is a diagnostic where it stands.</summary>
   [TestCase("Class C\n  Sub Class_Terminate()\n    Dim x : x = 1\n  End Sub\nEnd Class\n", VBScriptFrontend.UnsupportedConstructCode)]
-  [TestCase("Class C\n  Property Get P(a)\n  End Property\nEnd Class\n", VBScriptFrontend.UnsupportedConstructCode)]
-  [TestCase("Class C\n  Property Let P(a, b)\n  End Property\nEnd Class\n", VBScriptFrontend.UnsupportedConstructCode)]
+  [TestCase("Class C\n  Property Let P()\n  End Property\nEnd Class\n", VBScriptFrontend.UnresolvedSymbolCode)]
   [TestCase("Class C\n  Function Class_Initialize()\n  End Function\nEnd Class\n", VBScriptFrontend.UnresolvedSymbolCode)]
   [TestCase("Class C\n  Public X\n  Sub X()\n  End Sub\nEnd Class\n", VBScriptFrontend.UnresolvedSymbolCode)]
   [TestCase("Class C\n  Public X\n  Public X\nEnd Class\n", VBScriptFrontend.UnresolvedSymbolCode)]

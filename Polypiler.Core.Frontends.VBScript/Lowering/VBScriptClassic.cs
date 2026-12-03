@@ -135,7 +135,7 @@ internal static class VBScriptClassic {
     }
   }
 
-  /// <summary>A class: its variables its fields, its procedures and properties its members; a default member has no classic form.</summary>
+  /// <summary>A class: its variables its fields, its procedures and properties its members, the default one marked.</summary>
   private static IEnumerable<VbaDeclaration> Class(VbsClassDecl type, VBScriptContracts contracts, HashSet<string>? outer) {
     var fields = type.Fields.Select(dim => new VbaVariableDeclaration(dim.IsPublic,
       [.. dim.Variables.Select(variable => Variable(variable, Contract(contracts, $"{type.Name}.{variable.Name}", variable.Line)))], dim.Line)).ToList();
@@ -145,11 +145,10 @@ internal static class VBScriptClassic {
         VbsProcedureKind.PropertyLet => VbaAccessor.Let,
         VbsProcedureKind.PropertySet => VbaAccessor.Set,
         _ => VbaAccessor.None
-      }
+      },
+      IsDefault = member.IsDefault
     }).ToList();
-    var declared = new List<VbaDeclaration> { new VbaClassDeclaration(type.Name, fields, members, type.Line) };
-    declared.AddRange(type.Members.Where(member => member.IsDefault).Select(member => new VbaUnsupportedDeclaration($"the default member '{member.Name}' of the class '{type.Name}'", member.Line)));
-    return declared;
+    return [new VbaClassDeclaration(type.Name, fields, members, type.Line)];
   }
 
   /// <summary>The names a member of a class sees: those of the script, the fields and the members of its class.</summary>

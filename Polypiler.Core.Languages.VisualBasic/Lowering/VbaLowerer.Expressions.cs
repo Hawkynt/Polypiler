@@ -129,6 +129,11 @@ internal sealed partial class VbaLowerer {
         return this.Element(new IrArrayLoad(array.Expr, this.Index(call.Arguments[0], array.Type, call.Line)), array.Type.Element!);
       }
 
+      // A variable that holds an object is called by its default member.
+      if (this.Script && !this._procedures.ContainsKey(name.Name) && this.Lookup(name.Name) is { Type: { IsVariant: true } or { IsObject: true } } && this.Name(name) is var held
+          && (held.Type.IsObject || (held.Tags & VbaTags.Object) != VbaTags.None))
+        return this.DefaultCall(held, call.Arguments, call.Line);
+
       if ((this._inference?.Candidates.Contains(name.Name) == true || this.Lookup(name.Name) is { Type.IsVariant: true }) && !this._procedures.ContainsKey(name.Name))
         throw this.Unsupported(call.Line, $"an element of the Variant '{name.Name}', which may hold no array or another kind as well");
 
