@@ -42,6 +42,10 @@
 #               xorg-server-xvfb on the development host, 21.1.22 of Ubuntu 26.04's xvfb in the
 #               BASIC layer). Pinned to major and minor: the emulators only need a display, which a
 #               patch release of the server does not change.
+#   py65        the NMOS 6502 emulator oracle (Polypiler.Core.Verification.Emulators.Py65Oracle): the PyPI
+#               release installed with pip into a virtual environment, whose folder PY65_HOME names; the
+#               probe is that environment's python3, which also runs the oracle's driver. Installed by
+#               the job layer-pyperl.
 #   pcbasic     the GW-BASIC oracle (Polypiler.Core.Verification.Emulators.PcBasic): the PyPI release
 #               installed with pip into a virtual environment, whose folder PCBASIC_HOME names. Used
 #               only as an external process; none of its GPL code enters the repository.
@@ -324,6 +328,15 @@ toolchains:
     platforms: [linux, windows, macos]
     licence: PHP-3.01
     source: https://www.php.net/downloads.php
+  py65:
+    version: "1.2.0"
+    probe: [python3, -c, "import importlib.metadata as m, py65.devices.mpu6502; print('py65', m.version('py65'))"]
+    versionPattern: '^py65 (?<version>\d+\.\d+\.\d+)$'
+    platforms: [linux, windows, macos]
+    licence: BSD-3-Clause
+    source: https://pypi.org/project/py65/
+    home: PY65_HOME
+    oracleOnly: true
   python:
     version: "3.14.8"
     probe: [python3, --version]

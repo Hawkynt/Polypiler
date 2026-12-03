@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 1,
+  "fixture": "retro/mos6502/sum8",
+  "isa": "mos6502",
+  "provenance": {
+    "kind": "reference-run",
+    "producer": "py65",
+    "source": "tests/fixtures/retro/mos6502/oracle/sum8.bin"
+  },
+  "observe": {
+    "registers": [
+      "A",
+      "Y",
+      "SP"
+    ],
+    "flags": [
+      "Z",
+      "C"
+    ],
+    "memory": [
+      {
+        "address": "0xFE",
+        "length": 1
+      }
+    ],
+    "events": [
+      "memory-write",
+      "external",
+      "device",
+      "trap",
+      "return"
+    ],
+    "cycles": true,
+    "mode": "raw"
+  },
+  "limits": {
+    "maxCycles": 100000
+  },
+  "vectors": [
+    {
+      "name": "four-bytes",
+      "initial": {
+        "registers": {
+          "A": "0x0",
+          "X": "0x0",
+          "Y": "0x0",
+          "SP": "0xFF"
+        },
+        "flags": {
+          "N": false,
+          "V": false,
+          "D": false,
+          "I": true,
+          "Z": false,
+          "C": false
+        },
+        "memory": [
+          {
+            "address": "0xFB",
+            "hex": "002004"
+          },
+          {
+            "address": "0x2000",
+            "hex": "010203FF"
+          }
+        ]
+      },
+      "expected": {
+        "registers": {
+          "A": "0x5",
+          "Y": "0x4",
+          "SP": "0xFF"
+        },
+        "flags": {
+          "Z": true,
+          "C": true
+        },
+        "memory": [
+          {
+            "address": "0xFE",
+            "hex": "05"
+          }
+        ],
+        "events": [
+          {
+            "kind": "memory-write",
+            "address": "0xFE",
+            "hex": "05"
+          },
+          {
+            "kind": "return"
+          }
+        ],
+        "outcome": "returned",
+        "cycles": 72
+      }
+    }
+  ]
+}
