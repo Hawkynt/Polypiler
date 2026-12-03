@@ -211,7 +211,7 @@ internal sealed partial class VbaLowerer {
         (functions, _) = this.LowerRound(procedures);
       } while (this.DropEmptyArrays());
 
-    var analysed = new IrModule("Analysed", functions) { Types = this._declarations, Globals = [.. this._globals.Values.Select(global => global.Global), .. this._err is { } global ? [global] : Array.Empty<IrGlobal>()] };
+    var analysed = new IrModule("Analysed", functions) { Types = this._declarations, Globals = [.. this._globals.Values.Select(global => global.Global), .. this.ErrGlobals()] };
     foreach (var typing in DeDynamicize.Typing(analysed, Semantics.Instance, DeDynamicizeOptions.Default))
       if (typing.Kept || typing.Signature is not null)
         this._typings[typing.Name] = typing;
