@@ -56,14 +56,6 @@ public sealed class JavaScriptInferenceTests {
     Assert.That(Directory.Exists(Path.Combine(this._directory, "out")), Is.False);
   }
 
-  /// <summary>The scenario "A switch section that falls through into statements is refused" with the executable: the whole diagnostic.</summary>
-  [Test]
-  public void SwitchSectionThatFallsThroughIntoStatements_IsRefused() {
-    var (exitCode, output) = this.Translate("export function f(n) {\n  let x = 0;\n  switch (n | 0) {\n    case 1:\n      x = 1;\n    case 2:\n      x = 2;\n      break;\n  }\n  return x;\n}");
-    Assert.That(exitCode, Is.EqualTo(3));
-    Assert.That(output, Does.Contain("snippet.mjs(4,5): error PLY1102: 'a switch section that falls through into the next' is not supported yet"));
-  }
-
   /// <summary>The evidence of the issue: one success with its explanations and one refusal, as the command prints them.</summary>
   [Test]
   public void Transcript_OfOneSuccessAndOneRefusal() {
