@@ -116,6 +116,29 @@ profile compiles.
 Rows: `??` (2020, `!= null ?`), `?.` (2020, `== null ?`), `??=` (2021, `!= null ?`). The printer never
 mixes `??` with `&&` or `||` without parentheses (ECMA-262 §13.13).
 
+## Optional references by backend
+
+How each backend writes an optional of a reference (#1756). Some never copies the reference.
+
+| Backend | Type | none | some `x` | is none | unwrap |
+| --- | --- | --- | --- | --- | --- |
+| C# | `T` | `null` | `x` | `x == null` | `x` |
+| C++, a list, an array or a map | `std::shared_ptr<T>` | `nullptr` | the variable's own cell | `x == nullptr` | `*x`, `ply_unwrap(x)` throws `std::logic_error` "missing value" |
+| C++, a string, a function value or an object | `std::optional<T>` | `std::optional<T>{}` | `std::optional<T>(x)` | `!x.has_value()` | `*x`, `ply_unwrap(x)` |
+
+**C++.** A list, an array and a map are values in C++, so an optional cannot hold one without
+copying it. Their optional is a `std::shared_ptr`: a variable an optional is made of lives in a
+shared cell, as a variable a closure captures does, and the optional holds the same cell, so a change
+made through either is seen through both. Giving the variable a new value gives it a new cell, and
+the optional keeps the old one. A string and a function value cannot be changed, and an object is a
+`std::shared_ptr` already, so a copy of theirs cannot be told apart from the reference. Two cases
+still differ from the IR:
+
+- Some of a parameter, a field, an array element or a global is a new shared copy of it: the C++
+  backend passes and keeps those collections as values, so no other variable shares them.
+- A variable a closure captures and an optional is made of has one cell. A new value given to the
+  variable after the optional was made is seen through the optional too.
+
 ## Known differences
 
 - C# has one absent value. A JavaScript module read through C# and back returns `null` where the
