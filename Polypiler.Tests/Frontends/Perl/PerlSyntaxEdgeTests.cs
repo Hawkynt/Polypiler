@@ -299,6 +299,13 @@ public sealed class PerlSyntaxEdgeTests {
   [TestCase("use subs; use builtin; use builtin qw(true false); my $x = true;")]
   [TestCase("use v5.36; my $x = 1;")]
   [TestCase("use if 1, 'strict'; my $x;")]
+  [TestCase("sub foo { 1 }\n&foo;")]
+  [TestCase("sub out { return %n; }\n%c = out();")]
+  [TestCase("sub AddrRef { }\n*StrVal = *AddrRef;")]
+  [TestCase("print {main::OUT} <<Q;\nbody\nQ\n")]
+  [TestCase("sub g { 1 }\nprint FH &g('x');")]
+  [TestCase("if (1) {\n@G = grep(s#a\\]b#x#i, 1);\n}")]
+  [TestCase("if (1) {\n@G = grep(s#a#x#i, 1);\n}")]
   public void ValidSnippets(string source) {
     var result = Parse(source);
     Assert.That(result.Verdict, Is.EqualTo(PerlVerdict.Valid), string.Join("\n", result.Diagnostics));

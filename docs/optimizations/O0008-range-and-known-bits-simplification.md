@@ -42,7 +42,7 @@ operation over the operand ranges lies inside the result type; `[mask]` → `[st
 
 ## How it is proven
 
-`range-facts+smt-bitvector`: each rule is proven once per width class (8, 16, 32, 64) as a parametric obligation by [#71](https://github.com/Hawkynt/Polypiler/issues/71) with a 5 s budget; a timeout disables the rule at that width (`not applied: proof timeout`).
+`range-facts+smt-bitvector`: each rule is proven once per width class (8, 16, 32, 64) as a parametric obligation by [#71](https://github.com/Hawkynt/Polypiler/issues/71) with a work budget; running out of work disables the rule at that width (`not applied: proof work limit`).
 
 ## When it must not fire
 

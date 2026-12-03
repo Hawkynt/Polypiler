@@ -321,10 +321,11 @@ internal sealed partial class ObligationProgram {
       return ShiftContract.Strict;
     }
 
-    return contracts switch {
-      [] or ["strict"] => ShiftContract.Strict,
-      ["mask"] => ShiftContract.Mask,
-      ["unbounded"] => ShiftContract.Unbounded,
+    // The contracts were split at the commas, so their join is one word exactly when there is one.
+    return string.Join(",", contracts) switch {
+      "" or "strict" => ShiftContract.Strict,
+      "mask" => ShiftContract.Mask,
+      "unbounded" => ShiftContract.Unbounded,
       _ => throw new ObligationUnsupportedException(text)
     };
   }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using Polypiler.Core.Syntax;
 
 namespace Polypiler.Core.Frontends.Kotlin.Syntax;
 
@@ -40,7 +41,15 @@ public enum KTokenKind {
 /// <param name="Text">The text, for a literal its value as written without quotes.</param>
 /// <param name="At">Where it starts.</param>
 /// <param name="NewlineBefore">Whether a line break stands between the token before and this one.</param>
-public sealed record KToken(KTokenKind Kind, string Text, KPosition At, bool NewlineBefore);
+public sealed record KToken(KTokenKind Kind, string Text, KPosition At, bool NewlineBefore) : IToken<KTokenKind> {
+
+  /// <summary>The start, where the runtime of the generated parser reads positions.</summary>
+  public SourcePosition Start => new(this.At.Line, this.At.Column, 0);
+
+  /// <summary>The end: this single-pass source has no reader of spans, so the start stands for it.</summary>
+  public SourcePosition End => this.Start;
+
+}
 
 /// <summary>A syntax error: what is wrong and where.</summary>
 /// <param name="message">What is wrong.</param>

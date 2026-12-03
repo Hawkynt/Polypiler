@@ -11,4 +11,10 @@
     <ProjectReference Include="..\Polypiler.Core.Syntax\Polypiler.Core.Syntax.csproj" />
   </ItemGroup>
 
+  <!-- The parser is generated from its grammar when the project compiles (ADR 1000). -->
+  <ItemGroup>
+    <AdditionalFiles Include="Syntax\go.pgram" />
+    <ProjectReference Include="..\Polypiler.Core.Syntax.Generator\Polypiler.Core.Syntax.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
 </Project>

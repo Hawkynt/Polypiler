@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using Polypiler.Core.Syntax;
 
 namespace Polypiler.Core.Frontends.Cpp.Syntax;
 
@@ -60,9 +61,13 @@ internal enum CppTokenKind {
   ShiftRightAssign
 }
 
-internal readonly record struct CppToken(CppTokenKind Kind, string Text, int Line, int Column) {
+internal sealed record CppToken(CppTokenKind Kind, string Text, int Line, int Column) : IToken<CppTokenKind> {
 
   public SourceRange Span(string file) => new(file, this.Line, this.Column, this.Line, this.Column + Math.Max(0, this.Text.Length - 1));
+
+  public SourcePosition Start => new(this.Line, this.Column, this.Column - 1);
+
+  public SourcePosition End => new(this.Line, this.Column + Math.Max(0, this.Text.Length - 1), this.Column - 1 + Math.Max(0, this.Text.Length));
 
 }
 

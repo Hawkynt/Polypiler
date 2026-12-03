@@ -118,6 +118,12 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY0355](PLY0355.md) | error | 3 (UnsupportedConstruct) | `target profile '<language>/<profile>' has no cost profile` | OPT-COST |
 | [PLY0356](PLY0356.md) | error | 4 (InvalidSource) | `cost profile '<path>': <key>: <problem>` | OPT-COST |
 
+## PLY0400–PLY0499 · recognition
+
+| Code | Severity | Exit code | Message | Owner |
+| --- | --- | --- | --- | --- |
+| [PLY0400](PLY0400.md) | error | 10 (BudgetExceeded) | `the proof of <rule> ran out of its time limit of <milliseconds> ms before its work limit; the rewrite chosen would depend on the speed of the machine` | #1700 |
+
 ## PLY0800–PLY0899 · permutation
 
 | Code | Severity | Exit code | Message | Owner |
@@ -401,6 +407,8 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 
 | Code | Severity | Exit code | Message | Owner |
 | --- | --- | --- | --- | --- |
+| [PLY3602](PLY3602.md) | error | 3 (UnsupportedConstruct) | `<segment>:<offset>: opcode 0x<opcode> is outside the supported 8086 decoder subset` | #1576 |
+| [PLY3603](PLY3603.md) | error | 4 (InvalidSource) | `<segment>:<offset>: instruction is truncated after <count> byte(s)` | #1576 |
 | [PLY3646](PLY3646.md) | error | 4 (InvalidSource) | `invalid DOS COM file: <reason>` | FMT-DOS-COM-READER |
 
 ## PLY3900–PLY3999 · tokenized-basic
@@ -452,6 +460,10 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY4061](PLY4061.md) | error | 3 (UnsupportedConstruct) | `ELF <field> '<value>' is not supported` | MACH-BIN-ELF |
 | [PLY4062](PLY4062.md) | error | 1 (EnvironmentError) | `ELF structure is corrupt: <detail>` | MACH-BIN-ELF |
 | [PLY4063](PLY4063.md) | warning | — | `relocation type <type> at <address> is not supported; code that depends on it cannot be translated standalone` | MACH-BIN-ELF |
+| [PLY4064](PLY4064.md) | error | 1 (EnvironmentError) | `'<file>' is not a complete PE/COFF file: <detail>` | MACH-BIN-PE |
+| [PLY4065](PLY4065.md) | error | 3 (UnsupportedConstruct) | `PE/COFF <field> '<value>' is not supported` | MACH-BIN-PE |
+| [PLY4066](PLY4066.md) | error | 1 (EnvironmentError) | `PE structure is corrupt: <detail>` | MACH-BIN-PE |
+| [PLY4067](PLY4067.md) | warning | — | `relocation type <type> at <address> is not supported; code that depends on it cannot be translated standalone` | MACH-BIN-PE |
 | [PLY4070](PLY4070.md) | warning | — | `indirect <jump> at <address> could not be resolved; code reachable only through it stays undecoded` | #942 |
 | [PLY4071](PLY4071.md) | warning | — | `bytes at <address> reached from <address> do not decode as <isa> <mode>; '<function>' is incomplete` | #942 |
 | [PLY4072](PLY4072.md) | warning | — | `byte <address> belongs to instructions starting at <address> and at <address>` | #942 |

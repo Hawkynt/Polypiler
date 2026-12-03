@@ -2,7 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 
+#if GRAMMAR_GENERATOR
+namespace Polypiler.Core.Syntax.Generator;
+#else
 namespace Polypiler.Core.Syntax;
+#endif
 
 /// <summary>The comparison of a guard (<c>@version &gt;= 3.10</c>).</summary>
 public enum GuardOperator {
@@ -43,7 +47,9 @@ public sealed class GrammarProfile {
   /// <param name="values">The value of each axis.</param>
   public GrammarProfile(IReadOnlyDictionary<string, string> values) {
     ArgumentNullException.ThrowIfNull(values);
-    this._values = new(values, StringComparer.Ordinal);
+    this._values = new(StringComparer.Ordinal);
+    foreach (var pair in values)
+      this._values.Add(pair.Key, pair.Value);
   }
 
   /// <summary>The profile without values: a guard on any axis fails.</summary>

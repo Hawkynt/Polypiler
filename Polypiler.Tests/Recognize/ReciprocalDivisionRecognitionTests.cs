@@ -343,7 +343,7 @@ public sealed class ReciprocalDivisionRecognitionTests {
     var function = before.Functions[0];
     var candidate = ((IrReturn)function.Body.Statements.Last()).Value!;
     var replacement = ((IrReturn)after.Module.Functions[0].Body.Statements.Last()).Value!;
-    var prover = new SmtRecognitionProver() { Budget = new(SolverTimeout: TimeSpan.FromMinutes(5)) };
+    var prover = new SmtRecognitionProver() { Budget = new(SolverTimeout: TimeSpan.FromMinutes(30), SolverWork: uint.MaxValue) };
     var proof = prover.Prove("O0126", candidate, replacement, new(function, RuleTarget.Neutral));
     TestContext.Out.WriteLine($"Z3 {new Z3Solver().Version}: {proof}");
     Assert.That(proof, Is.EqualTo(new RecognitionProof(true, "smt-bitvector")));

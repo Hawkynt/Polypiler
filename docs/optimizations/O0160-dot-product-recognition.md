@@ -46,8 +46,8 @@ it is bit-exact by construction; (5) a widening product must be widened *before*
 function equals multiply-then-add at the element and accumulator widths) with `exhaustive-8bit` at `i8
 → i16`; for floating point the obligation is structural (`ValidatedRule`: operation-for-operation
 identity with recorded order and `fused=false`), confirmed by bit-exact differential execution. A
-failed, unknown or timed-out obligation (budget 5 s each) leaves the IR unchanged and reports `not
-applied: proof timeout` or the failing precondition.
+failed, unknown or out-of-work obligation (a work budget each) leaves the IR unchanged and reports `not
+applied: proof work limit` or the failing precondition.
 
 ## When it must not fire
 

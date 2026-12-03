@@ -1,13 +1,12 @@
 # Grammars and generated parsers
 
-**Status:** implemented: the runtime, the generator, the drift check, and the Python, Go, classic Visual Basic, VBScript and Rust frontends
-([ADR 1000](../adr/1000-grammar-described-frontends.md), epic [#1580](https://github.com/Hawkynt/Polypiler/issues/1580)). Perl's grammar and generated parser have landed and are measured below; its hand-written parser stays the frontend until the oracle verdicts and the cost bound close (#1616).
+**Status:** implemented: the runtime, the generator as a build step, and the Python, Go, classic Visual Basic, VBScript, Rust, Perl, Kotlin, Batch and C++ frontends
+([ADR 1000](../adr/1000-grammar-described-frontends.md), epic [#1580](https://github.com/Hawkynt/Polypiler/issues/1580)). Planned at the bottom of the table: the parser-library keeps and the un-written frontends — JavaScript, C#, C, Java, the x86 assembler text frontend and the TypeScript overlay — with the engine or compiler as oracle (ADR 1000 as extended by [#1678](https://github.com/Hawkynt/Polypiler/issues/1678)).
 
 A frontend's parser is a grammar, a token source and a hand-written half of a partial class
-([ADR 1000](../adr/1000-grammar-described-frontends.md)). `polypiler-tooling grammar generate` turns
-the grammar into the other half, which runs on `Polypiler.Core.Syntax`; the generated file is
-committed beside its grammar, and the CI job `grammar drift` fails when it is not the grammar's
-output. Related: [pipeline](PIPELINE.md) · [Python frontend](PYTHON-FRONTEND.md) · [Go frontend](GO-FRONTEND.md) · [classic Visual Basic frontend](VISUALBASIC-FRONTEND.md) · [VBScript frontend](VBSCRIPT-FRONTEND.md) · [Rust frontend](RUST-FRONTEND.md) · [Perl frontend](PERL-FRONTEND.md).
+([ADR 1000](../adr/1000-grammar-described-frontends.md)). The source generator
+`Polypiler.Core.Syntax.Generator` turns the grammar into the other half when the project compiles,
+which runs on `Polypiler.Core.Syntax`; nothing generated is committed (#1691). Related: [pipeline](PIPELINE.md) · [Python frontend](PYTHON-FRONTEND.md) · [Go frontend](GO-FRONTEND.md) · [classic Visual Basic frontend](VISUALBASIC-FRONTEND.md) · [VBScript frontend](VBSCRIPT-FRONTEND.md) · [Rust frontend](RUST-FRONTEND.md) · [Perl frontend](PERL-FRONTEND.md).
 
 | Frontend | Grammar | Token source | Hand-written half | Measured against the parser it replaced |
 | --- | --- | --- | --- | --- |
@@ -16,20 +15,29 @@ output. Related: [pipeline](PIPELINE.md) · [Python frontend](PYTHON-FRONTEND.md
 | Visual Basic (VB6 / VBA) | `Parsing/vba.pgram`: [MS-VBAL] section 5, the dialects as guards | `VbaLexer` | `VbaParser.cs` | 0 differences on 195744 parses; 0.87× cold, 1.37–1.59× warm ([#1612](https://github.com/Hawkynt/Polypiler/issues/1612)) |
 | VBScript | `Parsing/vbscript.pgram`: an overlay of `vba.pgram` | `VBScriptLexer` | `VBScriptParser.cs` | 0 differences on 139737 parses; 1.51–1.60× cold, 1.43–1.87× warm ([#1613](https://github.com/Hawkynt/Polypiler/issues/1613)) |
 | Rust | `Syntax/rust.pgram`: The Rust Reference's productions for the subset, one edition (2024) | `Lexer` | `RustParser.cs` | 0 differences on 519060 parses; 0.74× cold, 1.26–1.51× warm ([#1615](https://github.com/Hawkynt/Polypiler/issues/1615)) |
-| Perl | `Syntax/perl.pgram`: perlsyn, perlop, perldata, perlfunc and perlsub for the imported subset | `PerlLexer` | `PerlGrammarParser.cs` | 433 verdict differences on 12790 parses, 86 GiB allocated; 21.7× cold, 32.4–38.0× warm — not merged, the hand-written parser stays production ([#1616](https://github.com/Hawkynt/Polypiler/issues/1616)) |
+| Perl | `Syntax/perl.pgram`: perlsyn, perlop, perldata, perlfunc and perlsub for the imported subset, a recursive descent that commits on its first token | `PerlLexer`, read at its raw position in the mode the parser expects | `PerlGrammarParser.cs`, `.Declarations.cs`, `.Expressions.cs`, `.Words.cs` | 0 verdict, tree and message differences on 6395 parses of the perl distribution and CPAN corpus, byte-equal trees on the 20 goldens; CPU 1.26× cold, 1.25–1.31× warm ([#1616](https://github.com/Hawkynt/Polypiler/issues/1616)) |
+| Kotlin | `Syntax/kotlin.pgram`: the Kotlin language specification's productions for the imported subset | `KotlinLexer` | `KotlinParser.cs` | 0 verdict differences on 274 parses of the fixture corpus, byte-equal trees and refusals on 70 goldens; 1.64× cold, 1.36–1.37× warm steady ([#1643](https://github.com/Hawkynt/Polypiler/issues/1643)) |
+| Batch | `Syntax/batch.pgram`: the command forms of cmd, one entry per hand-written regular expression | `BatchStageLexer` | `BatchGrammarParser.cs` | 0 verdict differences on 48 parses of the bench corpus, byte-equal IR and refusals on the goldens; 0.60–0.66× cold, 0.62–0.74× warm ([#1644](https://github.com/Hawkynt/Polypiler/issues/1644)) |
+| C++ | `Syntax/cpp.pgram`: the productions of the imported subset; where the parser tries a reading and falls back, the lookahead reads a pure scan (`?var_decl`, `?cast_ahead`, `?template_ahead`, `?container_brace`, `?range_for`) | `CppLexer` | `CppGrammarParser.cs` | 0 verdict differences on 191 parses of the bench corpus, byte-equal trees and refusals on the 10 fixture goldens and the 99 probes; 1.44× cold, 1.15–1.33× warm steady ([#1645](https://github.com/Hawkynt/Polypiler/issues/1645)) |
+| Perl (LR, #1676) | `Syntax/perl.y`: the structure of perly.y, perlop's precedence table; statements and expressions | `PerlLexer`, its mode from the parser's state | `PerlLrParser.cs` | 0 verdict and 0 tree differences with `PerlGrammarParser` on 6395 files; against the committed PEG 0.69–0.87× warm and 1.33× cold in CPU time, 0.87× allocated — measured beside the frontend, not used by it ([ADR 1001](../adr/1001-lr-engine.md)) |
+| JavaScript | planned `Syntax/js.pgram`: ECMA-262's productions for the imported subset | hand-written lexer (planned) | planned `JavaScriptGrammarParser.cs` | planned — Acornima becomes the oracle ([#1679](https://github.com/Hawkynt/Polypiler/issues/1679)) |
+| C# | planned `Syntax/csharp.pgram`: the imported subset, Roslyn's `csharp.srl` as structure reference | hand-written lexer (planned) | planned `CSharpGrammarParser.cs` | planned — Roslyn stays binder and oracle ([#1680](https://github.com/Hawkynt/Polypiler/issues/1680)) |
+| C | planned `Syntax/c.pgram`: ISO C Annex A for the importable subset, the typedef-name rule as a scan | planned `CLexer` | planned `CGrammarParser.cs` | planned — clang is the oracle ([#1681](https://github.com/Hawkynt/Polypiler/issues/1681)) |
+| Java | planned `Syntax/java.pgram`: JLS chapter 19 for the importable subset | planned `JavaLexer` | planned `JavaGrammarParser.cs` | planned — javac is the oracle ([#1683](https://github.com/Hawkynt/Polypiler/issues/1683)) |
+| x86 assembler text | planned `Syntax/asm-x86.pgram`: NASM's directives and Intel operands for the accepted subset | planned line-aware lexer | planned `X86AsmGrammarParser.cs` | planned — nasm is the oracle ([#1684](https://github.com/Hawkynt/Polypiler/issues/1684)) |
+| TypeScript | planned `Syntax/ts.pgram`: an overlay of `js.pgram` with the type grammar | planned `TSLexer` | planned `TypeScriptGrammarParser.cs` | planned — tsc is the oracle, blocked by #1679 ([#1682](https://github.com/Hawkynt/Polypiler/issues/1682)) |
 
-Kotlin ([#1643](https://github.com/Hawkynt/Polypiler/issues/1643)), Batch ([#1644](https://github.com/Hawkynt/Polypiler/issues/1644)) and the C++ subset ([#1645](https://github.com/Hawkynt/Polypiler/issues/1645)) migrate on the same terms; as each lands, its hand parser is deleted here and its row joins this table. No frontend keeps a hand-written parser (ADR 1000 decision 6, revised by [#1642](https://github.com/Hawkynt/Polypiler/issues/1642)).
+No frontend keeps a hand-written parser (ADR 1000 decision 6, revised by [#1642](https://github.com/Hawkynt/Polypiler/issues/1642)); after the six planned migrations no frontend keeps a parser library either, VB.NET excepted until its grammar is ordered ([#1678](https://github.com/Hawkynt/Polypiler/issues/1678)).
 
 ```mermaid
 flowchart LR
-  Grammar["python.pgram<br/>(pegen's format, C# actions)"] --> Generate["polypiler-tooling<br/>grammar generate"]
-  Generate --> Generated["PyParser.g.cs<br/>(committed)"]
+  Grammar["python.pgram<br/>(pegen's format, C# actions;<br/>AdditionalFiles)"] --> Generate["Polypiler.Core.Syntax.Generator<br/>(source generator, at compile time)"]
+  Generate --> Generated["PyParser.g.cs<br/>(obj/…/generated, not committed)"]
+  Generate --> Errors["PLYG001<br/>(grammar errors as build errors)"]
   Hand["PyParser.cs<br/>(token source, hooks, helpers)"] --> Class["partial class PyParser"]
   Generated --> Class
   Class --> Runtime["Polypiler.Core.Syntax<br/>ParserBase"]
   Lexer["PyLexer<br/>(ITokenSource)"] --> Runtime
-  Grammar --> Drift["grammar check<br/>(CI: grammar drift)"]
-  Generated --> Drift
 ```
 
 ## The format
@@ -89,7 +97,7 @@ is the message of an error no rule explains, `@using` adds namespaces and `@outp
 output file. A name an alternative gives twice reads as `name_1` the second time, as pegen dedupes
 it: the action sees the first.
 
-Only a grammar that declares `@class` generates; the output goes beside it as `<class>.g.cs`.
+Only a grammar that declares `@class` generates; its source is named `<class>.g.cs`, and `grammar generate` writes it beside the grammar.
 
 ### What the generated code tests
 
@@ -99,6 +107,38 @@ value without a test - a test that is never false would be a branch no input tak
 the coverage gate - and an alternative of such items alone is written as statements, with nothing
 after it. A loop of one or more
 (`e+`) makes its list with its first item, so that where nothing matches it fails without allocating.
+
+## LR grammars (`.y`)
+
+A grammar may instead be an LR grammar in a subset of Bison's format ([ADR 1001](../adr/1001-lr-engine.md)):
+the same `grammar read` and `grammar generate` take a file ending in `.y`, and a `.y` generates where
+it declares `%define api.parser.class`. The tables are built at generation and written into the
+`*.g.cs` with the actions; a project lists its `.y` among its `AdditionalFiles` and the build step
+below generates it as it does a `.pgram`. Perl's statements and expressions are read this way beside the frontend's generated
+parser (`Syntax/perl.y`, `PerlLrParser`, #1676); the frontend parses with `perl.pgram`.
+
+| Written | Means |
+| --- | --- |
+| `%token <Type> A B`, `%token X "name"` | terminals, with the C# type of their value and a name for the errors |
+| `%type <Type> rule` | the C# type of a nonterminal's value |
+| `%left`, `%right`, `%nonassoc`, `%precedence` | precedence levels, lowest first, with Bison's resolution of shift/reduce conflicts |
+| `%prec X`, `%dprec n` | a production's precedence; its rank where a GLR parse must choose between two |
+| `%start`, a first rule `start: A x \| B y` | the start symbol; several start tokens let one table parse several entries (Perl: a file, an interpolated expression) |
+| `%expect n`, `%glr-parser` | the conflicts the grammar declares; with `%glr-parser` those left run as GLR |
+| `%define lr.type lalr \| pager \| canonical-lr` | LALR(1), Pager's minimal LR(1) (the default) or canonical LR(1) |
+| `%define api.parser.class {A.B}`, `%define api.namespace {N}`, `%code imports {…}` | the class (a dotted name nests: `partial class A { partial class B : LrParser }`), its namespace, its usings |
+| `{ … }`, mid-rule `{ … }` | an action, C# statements; `$$`, `$n`, `$name`, `$[name]` read and set values, `@$`, `@n` read locations |
+| `%empty` | an empty alternative |
+
+The runtime is `LrParser` in `Polypiler.Core.Syntax`: array stacks of states, values and locations;
+default reductions only in consistent states, so a reduction whose action changes the lexer's view
+(a scope, a declaration, a pragma) runs before the next token is read wherever the grammar lets it;
+`Lex(state, out value)` is the hand-written half's lexer callback and `Accepts(state, terminal)` the
+state's question to it, which a context-dependent lexer reads its mode from; `Shifts(terminal)`
+simulates the reductions before a shift (Bison's LAC), which is how Perl's lexer inserts the `;` before
+a `}`. A conflict a `%glr-parser` grammar leaves splits into a graph-structured stack whose actions
+wait until one stack is left; elsewhere the parse stays deterministic. Errors read as Bison's verbose
+errors unless the hand-written half overrides `SyntaxError`.
 
 ## The runtime
 
@@ -110,25 +150,44 @@ neither explains is `UnexplainedError`, `invalid syntax` at the farthest failure
 or the hand-written half says otherwise. The `RaiseSyntaxError…` helpers are pegen's macros.
 
 A lexer that decides a token from what the parser expects (Perl's `/`, #1616) reads the same position
-in two modes, and the two tokenizations have different index spaces. The runtime answers with three
-virtuals the hand-written half overrides and a single-mode source never notices: every token read goes
-through `ReadAt(index)`, the hooks set `Mode`, and `Mark` is a virtual property that translates a mark
-between the per-mode journals by raw position, so a rewind across a mode change lands on the same raw
-position; `TokenBuffer.Truncate` releases entries a seeking source re-reads. The half composes the
-mode into `MemoState`, so no rule result crosses a mode boundary (#1647). A blind reading can see the
-end of the program inside a span the other mode owns (Perl's `__END__` inside `//`): the translation
-drops that marker alone - the tokens before it stand at their raws and frames hold marks into them -
-resumes the blind reading where the consumed span ends, and drops the results memoized under the
-stale marks (#1616).
+in two modes. The runtime answers with virtuals a single-mode source never notices: every token read
+goes through `ReadAt(index)`, the hooks set `Mode`, and `Mark` is a virtual property (#1647). Perl's
+half makes the mark the lexer's raw offset and reads the token there in the mode of the read, so a
+rewind lands on the same text in either mode and no token is buffered. Its grammar is written so that
+nothing needs rewinding over a side effect: an alternative fails on its first token or on a predicate
+that only looks, everything after is forced, and the scopes, declarations and pragmas are taken by the
+readers and actions where the construct commits. A rule that changes `MemoState` inside its span is
+not memoized (#1616).
 
-## Regenerating and checking
+## The build step
 
-```bash
-dotnet run --project Polypiler.Tooling -c Release -- grammar generate <grammar.pgram>
-dotnet run --project Polypiler.Tooling -c Release -- grammar check        # what the CI job runs
+A project whose parser is generated lists its grammar and references the generator as an analyzer:
+
+```xml
+<ItemGroup>
+  <AdditionalFiles Include="Parsing\vbscript.pgram" />
+  <!-- the base of an @extends is read, not generated -->
+  <AdditionalFiles Include="..\Polypiler.Core.Languages.VisualBasic\Parsing\vba.pgram" PolypilerGrammar="base" />
+  <ProjectReference Include="..\Polypiler.Core.Syntax.Generator\Polypiler.Core.Syntax.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+</ItemGroup>
 ```
 
-The generated file starts with `// <auto-generated>`, the grammar's name and its SHA-256; it is
-never edited by hand. `grammar check` regenerates every grammar with `@class` in memory and reports
-each committed file that differs (compared with LF line endings), is missing, or has no grammar;
-`ci audit` fails where a grammar generates and the workflow has no `grammar-drift` job running it.
+Every listed `.pgram` that declares `@class` and is not a base, and every listed `.y` that declares
+`%define api.parser.class`, becomes a source named as its file would have been (`<class>.g.cs`, or one
+per `@profile_output`). The text is the one
+`polypiler-tooling grammar generate` writes; it starts with `// <auto-generated>`, the grammar's name
+and its SHA-256, and `Directory.Build.props` turns on `EmitCompilerGeneratedFiles`, so it can be read
+under `obj/<configuration>/<tfm>/generated/Polypiler.Core.Syntax.Generator/`. A grammar error is the
+build error `PLYG001` at the grammar's file, line and column: the reader's errors at the token, the
+checker's at the first character of the rule's or alternative's line. The coverage gate counts the
+generated parsers as it counted the committed files they replaced.
+
+The generator targets netstandard2.0, as a compiler host requires; `Polyfills.cs` carries the newer
+APIs it uses. It reads only what the project lists, never the file system: an `@extends` base that is
+not listed is a `PLYG001` on the overlay.
+
+```bash
+# a grammar no project builds, or to diff the generated text by hand
+dotnet run --project Polypiler.Tooling -c Release -- grammar generate <grammar.pgram> [--out <file.g.cs>]
+dotnet run --project Polypiler.Tooling -c Release -- grammar read <grammar.pgram> [--tokens <file>]
+```

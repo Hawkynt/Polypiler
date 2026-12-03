@@ -16,10 +16,9 @@ internal static class PerlWordSets {
     "q", "qq", "qw", "qx", "m", "qr", "s", "tr", "y"
   };
 
-  /// <summary>The punctuation that starts a term where a term belongs. The <c>~~</c> stands for the whole
-  /// token the grammar reading lexes at a term position, where the hand reading sees two complements.</summary>
+  /// <summary>The punctuation that starts a term where a term belongs.</summary>
   public static IReadOnlySet<string> TermOperators { get; } = new HashSet<string>(StringComparer.Ordinal) {
-    "(", "[", "{", "\\", "-", "+", "!", "~", "~~", "~.", "++", "--", "<<>>"
+    "(", "[", "{", "\\", "-", "+", "!", "~", "~.", "++", "--", "<<>>"
   };
 
   /// <summary>The keywords a feature enables, with the feature.</summary>

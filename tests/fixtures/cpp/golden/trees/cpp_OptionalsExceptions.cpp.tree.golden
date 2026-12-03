@@ -1,0 +1,69 @@
+CppTranslationUnit(Declarations: [
+  CppFuncDecl(Body: CppBlockStmt(Span: 4:43-4:43, Statements: [
+    CppIfStmt(Condition: CppBinaryExpr(Left: CppIdentExpr(Name: "b", Span: 5:7-5:7), Op: "==", Right: CppIntLiteral(Span: 5:12-5:12, Value: 0, WidthBits: 32), Span: 5:9-5:10), Span: 5:3-5:4, Then: CppReturnStmt(Span: 5:15-5:20, Value: CppNullLiteral(IsNullopt: true, Span: 5:22-5:24)))
+    CppReturnStmt(Span: 6:3-6:8, Value: CppBinaryExpr(Left: CppIdentExpr(Name: "a", Span: 6:10-6:10), Op: "/", Right: CppIdentExpr(Name: "b", Span: 6:14-6:14), Span: 6:12-6:12))]), Name: "safe_div", Params: [
+    CppParamDecl(Name: "a", Span: 4:29-4:31, Type: CppTypeRef(Name: "int", Span: 4:29-4:31))
+    CppParamDecl(Name: "b", Span: 4:36-4:38, Type: CppTypeRef(Name: "int", Span: 4:36-4:38))], ReturnType: CppTypeRef(Name: "std::optional", Span: 4:1-4:3, TypeArgs: [
+    CppTypeArg(Type: CppTypeRef(Name: "int", Span: 4:15-4:17))]), Span: 4:1-4:3)
+  CppFuncDecl(Body: CppBlockStmt(Span: 9:32-9:32, Statements: [
+    CppVarDeclStmt(Initializer: CppCallExpr(Arguments: [
+      CppIdentExpr(Name: "a", Span: 10:37-10:37)
+      CppIdentExpr(Name: "b", Span: 10:40-10:40)], Callee: CppIdentExpr(Name: "safe_div", Span: 10:28-10:35), Span: 10:28-10:35), Name: "res", Span: 10:3-10:5, Type: CppTypeRef(Name: "std::optional", Span: 10:3-10:5, TypeArgs: [
+      CppTypeArg(Type: CppTypeRef(Name: "int", Span: 10:17-10:19))]))
+    CppVarDeclStmt(Initializer: CppInitListExpr(Span: 11:27-11:27, Type: CppTypeRef(Name: "std::optional", Span: 11:3-11:5, TypeArgs: [
+      CppTypeArg(Type: CppTypeRef(Name: "int", Span: 11:17-11:19))])), Name: "empty", Span: 11:3-11:5, Type: CppTypeRef(Name: "std::optional", Span: 11:3-11:5, TypeArgs: [
+      CppTypeArg(Type: CppTypeRef(Name: "int", Span: 11:17-11:19))]))
+    CppVarDeclStmt(Initializer: CppInitListExpr(Elements: [
+      CppIntLiteral(Span: 12:26-12:26, Value: 5, WidthBits: 32)], Span: 12:25-12:25, Type: CppTypeRef(Name: "std::optional", Span: 12:3-12:5, TypeArgs: [
+      CppTypeArg(Type: CppTypeRef(Name: "int", Span: 12:17-12:19))])), Name: "one", Span: 12:3-12:5, Type: CppTypeRef(Name: "std::optional", Span: 12:3-12:5, TypeArgs: [
+      CppTypeArg(Type: CppTypeRef(Name: "int", Span: 12:17-12:19))]))
+    CppVarDeclStmt(Initializer: CppCallExpr(Arguments: [
+      CppIntLiteral(Span: 13:34-13:34, Value: 3, WidthBits: 32)], Callee: CppIdentExpr(Name: "std::make_optional", Span: 13:15-13:17), Span: 13:15-13:17), Name: "made", Span: 13:3-13:6)
+    CppVarDeclStmt(Initializer: CppUnaryExpr(Op: "*", Operand: CppIdentExpr(Name: "made", Span: 14:16-14:19), Span: 14:15-14:15), Name: "deref", Span: 14:3-14:5, Type: CppTypeRef(Name: "int", Span: 14:3-14:5))
+    CppVarDeclStmt(Initializer: CppTernaryExpr(Condition: CppBinaryExpr(Left: CppBinaryExpr(Left: CppIdentExpr(Name: "empty", Span: 15:16-15:20), Op: "==", Right: CppNullLiteral(IsNullopt: true, Span: 15:25-15:27), Span: 15:22-15:23), Op: "&&", Right: CppBinaryExpr(Left: CppNullLiteral(IsNullopt: true, Span: 15:41-15:43), Op: "!=", Right: CppIdentExpr(Name: "one", Span: 15:57-15:59), Span: 15:54-15:55), Span: 15:38-15:39), Else: CppIntLiteral(Span: 15:68-15:68, Value: 0, WidthBits: 32), Span: 15:38-15:39, Then: CppIntLiteral(Span: 15:64-15:64, Value: 1, WidthBits: 32)), Name: "check", Span: 15:3-15:5, Type: CppTypeRef(Name: "int", Span: 15:3-15:5))
+    CppVarDeclStmt(Initializer: CppTernaryExpr(Condition: CppIdentExpr(Name: "res", Span: 16:13-16:15), Else: CppCallExpr(Arguments: [
+      CppUnaryExpr(Op: "-", Operand: CppIntLiteral(Span: 16:47-16:47, Value: 1, WidthBits: 32), Span: 16:46-16:46)], Callee: CppMemberExpr(Member: "value_or", Span: 16:33-16:35, Target: CppIdentExpr(Name: "res", Span: 16:33-16:35)), Span: 16:33-16:35), Span: 16:13-16:15, Then: CppCallExpr(Callee: CppMemberExpr(Member: "value", Span: 16:19-16:21, Target: CppIdentExpr(Name: "res", Span: 16:19-16:21)), Span: 16:19-16:21)), Name: "val", Span: 16:3-16:5, Type: CppTypeRef(Name: "int", Span: 16:3-16:5))
+    CppVarDeclStmt(Initializer: CppTernaryExpr(Condition: CppBinaryExpr(Left: CppIdentExpr(Name: "b", Span: 17:16-17:16), Op: "==", Right: CppIntLiteral(Span: 17:21-17:21, Value: 0, WidthBits: 32), Span: 17:18-17:19), Else: CppInitListExpr(Elements: [
+      CppIdentExpr(Name: "a", Span: 17:60-17:60)], Span: 17:59-17:59, Type: CppTypeRef(Name: "std::optional", Span: 17:41-17:43, TypeArgs: [
+      CppTypeArg(Type: CppTypeRef(Name: "int", Span: 17:55-17:57))])), Span: 17:18-17:19, Then: CppNullLiteral(IsNullopt: true, Span: 17:26-17:28)), Name: "cond", Span: 17:3-17:6)
+    CppVarDeclStmt(Initializer: CppTernaryExpr(Condition: CppBinaryExpr(Left: CppIdentExpr(Name: "b", Span: 18:17-18:17), Op: "!=", Right: CppIntLiteral(Span: 18:22-18:22, Value: 0, WidthBits: 32), Span: 18:19-18:20), Else: CppNullLiteral(IsNullopt: true, Span: 18:51-18:53), Span: 18:19-18:20, Then: CppInitListExpr(Elements: [
+      CppIdentExpr(Name: "a", Span: 18:46-18:46)], Span: 18:45-18:45, Type: CppTypeRef(Name: "std::optional", Span: 18:27-18:29, TypeArgs: [
+      CppTypeArg(Type: CppTypeRef(Name: "int", Span: 18:41-18:43))]))), Name: "cond2", Span: 18:3-18:6)
+    CppReturnStmt(Span: 19:3-19:8, Value: CppBinaryExpr(Left: CppBinaryExpr(Left: CppBinaryExpr(Left: CppBinaryExpr(Left: CppBinaryExpr(Left: CppIdentExpr(Name: "val", Span: 19:10-19:12), Op: "+", Right: CppTernaryExpr(Condition: CppCallExpr(Callee: CppMemberExpr(Member: "has_value", Span: 19:17-19:19, Target: CppIdentExpr(Name: "res", Span: 19:17-19:19)), Span: 19:17-19:19), Else: CppIntLiteral(Span: 19:41-19:41, Value: 0, WidthBits: 32), Span: 19:17-19:19, Then: CppIntLiteral(Span: 19:35-19:37, Value: 100, WidthBits: 32)), Span: 19:14-19:14), Op: "+", Right: CppIdentExpr(Name: "deref", Span: 19:46-19:50), Span: 19:44-19:44), Op: "+", Right: CppIdentExpr(Name: "check", Span: 19:54-19:58), Span: 19:52-19:52), Op: "+", Right: CppCallExpr(Arguments: [
+      CppIntLiteral(Span: 19:76-19:76, Value: 0, WidthBits: 32)], Callee: CppMemberExpr(Member: "value_or", Span: 19:62-19:65, Target: CppIdentExpr(Name: "cond", Span: 19:62-19:65)), Span: 19:62-19:65), Span: 19:60-19:60), Op: "+", Right: CppCallExpr(Arguments: [
+      CppIntLiteral(Span: 19:96-19:96, Value: 0, WidthBits: 32)], Callee: CppMemberExpr(Member: "value_or", Span: 19:81-19:85, Target: CppIdentExpr(Name: "cond2", Span: 19:81-19:85)), Span: 19:81-19:85), Span: 19:79-19:79))]), Name: "use_optional", Params: [
+    CppParamDecl(Name: "a", Span: 9:18-9:20, Type: CppTypeRef(Name: "int", Span: 9:18-9:20))
+    CppParamDecl(Name: "b", Span: 9:25-9:27, Type: CppTypeRef(Name: "int", Span: 9:25-9:27))], ReturnType: CppTypeRef(Name: "int", Span: 9:1-9:3), Span: 9:1-9:3)
+  CppFuncDecl(Body: CppBlockStmt(Span: 22:26-22:26, Statements: [
+    CppIfStmt(Condition: CppBinaryExpr(Left: CppIdentExpr(Name: "mode", Span: 23:7-23:10), Op: "==", Right: CppIntLiteral(Span: 23:15-23:15, Value: 1, WidthBits: 32), Span: 23:12-23:13), Span: 23:3-23:4, Then: CppThrowStmt(Span: 23:18-23:22, Value: CppCallExpr(Arguments: [
+      CppStringLiteral(Span: 23:42-23:44, Value: "oob")], Callee: CppIdentExpr(Name: "std::out_of_range", Span: 23:24-23:26), Span: 23:24-23:26)))
+    CppIfStmt(Condition: CppBinaryExpr(Left: CppIdentExpr(Name: "mode", Span: 24:7-24:10), Op: "==", Right: CppIntLiteral(Span: 24:15-24:15, Value: 2, WidthBits: 32), Span: 24:12-24:13), Span: 24:3-24:4, Then: CppThrowStmt(Span: 24:18-24:22, Value: CppCallExpr(Arguments: [
+      CppStringLiteral(Span: 24:46-24:52, Value: "bad arg")], Callee: CppIdentExpr(Name: "std::invalid_argument", Span: 24:24-24:26), Span: 24:24-24:26)))
+    CppIfStmt(Condition: CppBinaryExpr(Left: CppIdentExpr(Name: "mode", Span: 25:7-25:10), Op: "==", Right: CppIntLiteral(Span: 25:15-25:15, Value: 3, WidthBits: 32), Span: 25:12-25:13), Span: 25:3-25:4, Then: CppThrowStmt(Span: 25:18-25:22, Value: CppCallExpr(Arguments: [
+      CppStringLiteral(Span: 25:44-25:46, Value: "ovf")], Callee: CppIdentExpr(Name: "std::overflow_error", Span: 25:24-25:26), Span: 25:24-25:26)))
+    CppIfStmt(Condition: CppBinaryExpr(Left: CppIdentExpr(Name: "mode", Span: 26:7-26:10), Op: "==", Right: CppIntLiteral(Span: 26:15-26:15, Value: 4, WidthBits: 32), Span: 26:12-26:13), Span: 26:3-26:4, Then: CppThrowStmt(Span: 26:18-26:22, Value: CppCallExpr(Arguments: [
+      CppStringLiteral(Span: 26:42-26:44, Value: "dom")], Callee: CppIdentExpr(Name: "std::domain_error", Span: 26:24-26:26), Span: 26:24-26:26)))
+    CppIfStmt(Condition: CppBinaryExpr(Left: CppIdentExpr(Name: "mode", Span: 27:7-27:10), Op: "==", Right: CppIntLiteral(Span: 27:15-27:15, Value: 5, WidthBits: 32), Span: 27:12-27:13), Span: 27:3-27:4, Then: CppThrowStmt(Span: 27:18-27:22, Value: CppCallExpr(Arguments: [
+      CppStringLiteral(Span: 27:43-27:45, Value: "run")], Callee: CppIdentExpr(Name: "std::runtime_error", Span: 27:24-27:26), Span: 27:24-27:26)))
+    CppIfStmt(Condition: CppBinaryExpr(Left: CppIdentExpr(Name: "mode", Span: 28:7-28:10), Op: "==", Right: CppIntLiteral(Span: 28:15-28:15, Value: 6, WidthBits: 32), Span: 28:12-28:13), Span: 28:3-28:4, Then: CppThrowStmt(Span: 28:18-28:22, Value: CppCallExpr(Callee: CppIdentExpr(Name: "std::exception", Span: 28:24-28:26), Span: 28:24-28:26)))]), Name: "may_throw", Params: [
+    CppParamDecl(Name: "mode", Span: 22:16-22:18, Type: CppTypeRef(Name: "int", Span: 22:16-22:18))], ReturnType: CppTypeRef(Name: "void", Span: 22:1-22:4), Span: 22:1-22:4)
+  CppFuncDecl(Body: CppBlockStmt(Span: 31:27-31:27, Statements: [
+    CppTryStmt(Body: CppBlockStmt(Span: 32:7-32:7, Statements: [
+      CppTryStmt(Body: CppBlockStmt(Span: 33:9-33:9, Statements: [
+        CppExprStmt(Expr: CppCallExpr(Arguments: [
+          CppIdentExpr(Name: "mode", Span: 34:17-34:20)], Callee: CppIdentExpr(Name: "may_throw", Span: 34:7-34:15), Span: 34:7-34:15), Span: 34:7-34:15)
+        CppReturnStmt(Span: 35:7-35:12, Value: CppIntLiteral(Span: 35:14-35:14, Value: 0, WidthBits: 32))]), Catches: [
+        CppCatchClause(Body: CppBlockStmt(Span: 36:42-36:42, Statements: [
+          CppReturnStmt(Span: 37:7-37:12, Value: CppTernaryExpr(Condition: CppBinaryExpr(Left: CppCallExpr(Callee: CppMemberExpr(Member: "what", Span: 37:14-37:14, Target: CppIdentExpr(Name: "e", Span: 37:14-37:14)), Span: 37:14-37:14), Op: "==", Right: CppStringLiteral(Span: 37:26-37:28, Value: "oob"), Span: 37:23-37:24), Else: CppUnaryExpr(Op: "-", Operand: CppIntLiteral(Span: 37:40-37:40, Value: 1, WidthBits: 32), Span: 37:39-37:39), Span: 37:23-37:24, Then: CppIntLiteral(Span: 37:34-37:35, Value: 10, WidthBits: 32)))]), ExceptionType: CppTypeRef(IsConst: true, IsReference: true, Name: "std::out_of_range", Span: 36:14-36:18), Span: 36:13-36:13, VarName: "e")
+        CppCatchClause(Body: CppBlockStmt(Span: 38:46-38:46, Statements: [
+          CppReturnStmt(Span: 39:7-39:12, Value: CppIntLiteral(Span: 39:14-39:15, Value: 20, WidthBits: 32))]), ExceptionType: CppTypeRef(IsConst: true, IsReference: true, Name: "std::invalid_argument", Span: 38:14-38:18), Span: 38:13-38:13, VarName: "e")
+        CppCatchClause(Body: CppBlockStmt(Span: 40:44-40:44, Statements: [
+          CppReturnStmt(Span: 41:7-41:12, Value: CppIntLiteral(Span: 41:14-41:15, Value: 30, WidthBits: 32))]), ExceptionType: CppTypeRef(IsConst: true, IsReference: true, Name: "std::overflow_error", Span: 40:14-40:18), Span: 40:13-40:13, VarName: "e")
+        CppCatchClause(Body: CppBlockStmt(Span: 42:42-42:42, Statements: [
+          CppThrowStmt(Span: 43:7-43:11)]), ExceptionType: CppTypeRef(IsConst: true, IsReference: true, Name: "std::domain_error", Span: 42:14-42:18), Span: 42:13-42:13, VarName: "e")], Span: 33:5-33:7)]), Catches: [
+      CppCatchClause(Body: CppBlockStmt(Span: 45:37-45:37, Statements: [
+        CppIfStmt(Condition: CppBinaryExpr(Left: CppCallExpr(Callee: CppMemberExpr(Member: "what", Span: 46:9-46:9, Target: CppIdentExpr(Name: "e", Span: 46:9-46:9)), Span: 46:9-46:9), Op: "==", Right: CppStringLiteral(Span: 46:21-46:23, Value: "run"), Span: 46:18-46:19), Span: 46:5-46:6, Then: CppReturnStmt(Span: 46:28-46:33, Value: CppIntLiteral(Span: 46:35-46:36, Value: 50, WidthBits: 32)))
+        CppReturnStmt(Span: 47:5-47:10, Value: CppIntLiteral(Span: 47:12-47:13, Value: 40, WidthBits: 32))]), ExceptionType: CppTypeRef(IsConst: true, IsReference: true, Name: "std::exception", Span: 45:12-45:16), Span: 45:11-45:11, VarName: "e")
+      CppCatchClause(Body: CppBlockStmt(Span: 48:17-48:17, Statements: [
+        CppReturnStmt(Span: 49:5-49:10, Value: CppIntLiteral(Span: 49:12-49:13, Value: 99, WidthBits: 32))]), Span: 48:11-48:11)], Span: 32:3-32:5)]), Name: "catch_modes", Params: [
+    CppParamDecl(Name: "mode", Span: 31:17-31:19, Type: CppTypeRef(Name: "int", Span: 31:17-31:19))], ReturnType: CppTypeRef(Name: "int", Span: 31:1-31:3), Span: 31:1-31:3)])

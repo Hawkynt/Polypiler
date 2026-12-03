@@ -78,8 +78,10 @@ public sealed class ParserBenchTests {
     Directory.CreateDirectory(Path.Combine(this._folder.Path, "empty"));
     var single = new Dictionary<string, ParserBenchLanguage> { ["one"] = new("one", ".one", [new("generated", _ => true)]) };
     var (exit, output, _) = this.Run(single, "--language", "one", "--corpus", "empty", "--rounds", "0", "--out", "r.json");
-    // Allocations are counted for the whole process, which runs other tests beside this one.
-    Assert.That((exit, output.Split('\n')[1][..33], output.Split('\n')[2]), Is.EqualTo((0, "cold: generated 0 ms (0.0 MiB/s, ", "verdicts: generated accepts 0; 0 differ")));
+    // Allocations are counted for the whole process, which runs other tests beside this one, and the
+    // round's time is the clock's: listing an empty folder takes a millisecond on a loaded machine.
+    Assert.That((exit, output.Split('\n')[2]), Is.EqualTo((0, "verdicts: generated accepts 0; 0 differ")));
+    Assert.That(output.Split('\n')[1], Does.Match(@"^cold: generated \d ms \(0\.0 MiB/s, "));
     var report = JsonNode.Parse(File.ReadAllText(Path.Combine(this._folder.Path, "r.json")))!;
     IsValid(report);
     Assert.That(report["rounds"]![0]!["ratio"], Is.Null);
@@ -121,8 +123,9 @@ public sealed class ParserBenchTests {
     Assert.That(Assert.Throws<InvalidOperationException>(() => this.Run(broken, "--language", "toy", "--corpus", "c"))!.Message, Is.EqualTo("broken"));
   }
 
-  /// <summary>Test design 4: the parsers of this build, Go, Python, Rust and classic Visual Basic, run on their fixtures.</summary>
+  /// <summary>Test design 4: the parsers of this build - Go, Kotlin, Python, Rust and classic Visual Basic - run on their fixtures.</summary>
   [TestCase("go", "go/syntax", 1)]
+  [TestCase("kotlin", "kotlin", 5)]
   [TestCase("python", "python/syntax", 1)]
   [TestCase("rust", "prototype/rust", 19)]
   [TestCase("visualbasic", "visualbasic/classic", 8)]

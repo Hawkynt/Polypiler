@@ -72,7 +72,6 @@ public static class Program {
       output.WriteLine($"       {Name} {RebuildCommand.Verb} compare <first dir> <second dir>");
       output.WriteLine($"       {Name} {GrammarCommand.Verb} generate <grammar> [--out <file.g.cs>] [--namespace <ns>] [--class <name>] [--profile <axis=value>]...");
       output.WriteLine($"       {Name} {GrammarCommand.Verb} read <grammar> [--tokens <file>]");
-      output.WriteLine($"       {Name} {GrammarCommand.Verb} check [--root <dir>]");
       return Success;
     }
 
