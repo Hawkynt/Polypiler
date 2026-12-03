@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using Polypiler.Core.Frontends.VBScript.Lowering;
@@ -117,8 +118,7 @@ public static class VBScriptFrontend {
     // What cscript stops at when it runs, the ReDim of a fixed array, raises its runtime error there (#1725).
     program = VBScriptFixedArrays.Rewritten(program);
 
-    var effective = options ?? VBScriptImportOptions.Default;
-    var module = Classic(fileName, program, effective) ?? VBScriptLowerer.Lower(fileName, program, effective, diagnostics);
+    var module = Classic(fileName, program, options ?? VBScriptImportOptions.Default, diagnostics);
     if (diagnostics.Count > 0 || module is null)
       return new(null, diagnostics);
 
@@ -130,23 +130,37 @@ public static class VBScriptFrontend {
   }
 
   /// <summary>
-  /// A program of procedures, constants and variables lowered as the classic Visual Basic module it is
-  /// (#1592, ADR 0300): every value a <c>Variant</c> with VBA's operations, typed by the shared
-  /// framework as the classic frontend types its own; a contract types a parameter or a result as an
-  /// <c>As</c> clause would. <see langword="null"/> for a program the classic lowering does not take -
-  /// a class, an object, code outside a procedure, a construct it refuses - which VBScript's own
-  /// lowering takes or refuses.
+  /// The program lowered as the classic Visual Basic module it is (#1592, ADR 0300): every value a
+  /// <c>Variant</c> with VBA's operations, typed by the shared framework as the classic frontend types
+  /// its own, every class of the program a class of the IR; a contract types a parameter, a result or a
+  /// variable as an <c>As</c> clause would. A construct the lowering does not take is a diagnostic.
   /// </summary>
-  private static IrModule? Classic(string fileName, VbsProgram program, VBScriptImportOptions options) {
-    var refused = new List<Diagnostic>();
-    var contracts = VBScriptContracts.Parse(fileName, options.Contracts, _ => null, refused);
+  private static IrModule? Classic(string fileName, VbsProgram program, VBScriptImportOptions options, List<Diagnostic> diagnostics) {
+    var classes = new Dictionary<string, IrClassType>(StringComparer.OrdinalIgnoreCase);
+    foreach (var type in program.TopLevelStatements.OfType<VbsClassDecl>())
+      classes.TryAdd(type.Name, new IrClassType(type.Name));
+    IrType? Resolve(string name) => classes.TryGetValue(name, out var type) ? IrType.Object(type) : null;
+    var contracts = VBScriptContracts.Parse(fileName, options.Contracts, Resolve, diagnostics);
     foreach (var procedure in program.TopLevelStatements.OfType<VbsProcedureDecl>())
-      contracts.AddDocComments(fileName, procedure.Name, procedure.DocComments, procedure.Line, _ => null, refused);
-    if (refused.Count > 0 || VBScriptClassic.Module(program, contracts) is not { } classic)
+      contracts.AddDocComments(fileName, procedure.Name, procedure.DocComments, procedure.Line, Resolve, diagnostics);
+    foreach (var type in program.TopLevelStatements.OfType<VbsClassDecl>())
+      foreach (var member in type.Members)
+        contracts.AddDocComments(fileName, $"{type.Name}.{member.Name}", member.DocComments, member.Line, Resolve, diagnostics);
+    if (diagnostics.Count > 0)
       return null;
 
-    var module = new VbaLowerer(fileName, refused, VisualBasicLocale.Default, new VbaReporting(UnsupportedConstruct, UnresolvedSymbol)).Lower(classic);
-    return refused.Count == 0 && module is not null && IrVerifier.Verify(module).Count == 0 ? module with { Name = VBScriptLowerer.DeriveModuleName(fileName) } : null;
+    var module = new VbaLowerer(fileName, diagnostics, VisualBasicLocale.Default, new VbaReporting(UnsupportedConstruct, UnresolvedSymbol)) { Script = true }
+      .Lower(VBScriptClassic.Module(program, contracts));
+    return module is null ? null : module with { Name = ModuleName(fileName) };
+  }
+
+  /// <summary>The name of the module: the file's name without its extension, of letters, digits and <c>_</c> alone, not starting with a digit; <c>VBScriptModule</c> for a file without a name.</summary>
+  private static string ModuleName(string file) {
+    var stem = Path.GetFileNameWithoutExtension(file);
+    if (string.IsNullOrWhiteSpace(stem))
+      return "VBScriptModule";
+    var name = new string([.. stem.Where(c => char.IsAsciiLetterOrDigit(c) || c == '_')]);
+    return name.Length == 0 || char.IsAsciiDigit(name[0]) ? "_" + name : name;
   }
 
   /// <summary>The stack of the thread a parse runs on: the generated parser passes several rules for each level of nesting it follows.</summary>

@@ -46,7 +46,6 @@ public sealed class VBScriptVariantTests {
 
   [TestCase(IrVariantTag.I64)]
   [TestCase(IrVariantTag.Decimal)]
-  [TestCase(IrVariantTag.Object)]
   [TestCase(IrVariantTag.Undefined)]
   [TestCase(IrVariantTag.BigInt)]
   public void ATagVBScriptHasNoSubtypeOf_IsRefused(IrVariantTag tag) {
@@ -57,6 +56,38 @@ public sealed class VBScriptVariantTests {
     var v = L("v", IrType.Variant);
     if (IrVariants.PayloadType(tag) is { } read)
       Assert.That(Problems(Returning(read, [v], new IrVariantValue(new IrLocalRef(v), tag))), Is.Not.Empty);
+  }
+
+  /// <summary>
+  /// An object in a variant (#1592) is the reference itself, which VBScript's <c>Variant</c> holds; in a
+  /// module whose variants hold objects every store of a variant goes through <c>ply_let</c>, which sets
+  /// an object and lets any other value, and into a member of an object through a temporary, as
+  /// VBScript passes a member by value.
+  /// </summary>
+  [Test]
+  public void AnObjectInAVariant_IsSetWhereItIsStored() {
+    var nothing = new IrNull(IrVariants.RootObjectType);
+    var returned = Emit(Made(Of(IrVariantTag.Object, nothing)));
+    Assert.That(returned, Does.Contain("ply_let f, Nothing").And.Contain("Sub ply_let(ByRef d, ByVal s)"));
+    var v = L("v", IrType.Variant);
+    Assert.That(Emit(Returning(IrVariants.RootObjectType, [v], new IrVariantValue(new IrLocalRef(v), IrVariantTag.Object) { IsTested = true })), Does.Contain("Set f = v"));
+
+    var type = new IrClassType("Box");
+    type.Inherit(null, []);
+    var field = new IrField("item", IrType.Variant, false);
+    type.Define([field]);
+    var constructor = new IrConstructor("Box..ctor");
+    type.DefineMembers([constructor], [], [], []);
+    var me = L("me", IrType.Object(type));
+    var box = L("b", IrType.Object(type));
+    var module = new IrModule("M", [
+      Function("Box..ctor", IrType.Void, [me]),
+      Function("f", IrType.Variant, [],
+        new IrDeclare(box, new IrNew(IrType.Object(type), constructor, [])),
+        new IrFieldStore(new IrLocalRef(box), field, Of(IrVariantTag.Object, new IrLocalRef(box))),
+        new IrReturn(new IrFieldLoad(new IrLocalRef(box), field)))
+    ]) { Types = [type] };
+    Assert.That(Emit(module), Does.Contain("ply_let ply_v").And.Contain(".item = ply_v").And.Contain("If IsObject(ply_v"));
   }
 
   [Test]

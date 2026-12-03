@@ -10,7 +10,8 @@ internal enum VbsProcedureKind {
   Function,
   Sub,
   PropertyGet,
-  PropertyLet
+  PropertyLet,
+  PropertySet
 }
 
 internal enum VbsExitKind {
@@ -72,7 +73,11 @@ internal sealed record VbsProcedureDecl(
   bool IsPublic,
   IReadOnlyList<string> DocComments,
   int Line,
-  int Column) : VbsStmt(Line, Column);
+  int Column) : VbsStmt(Line, Column) {
+
+  /// <summary>Whether the procedure is its class's default member (<c>Public Default</c>).</summary>
+  public bool IsDefault { get; init; }
+}
 
 internal sealed record VbsClassDecl(
   string Name,
