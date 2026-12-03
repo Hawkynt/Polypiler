@@ -572,7 +572,7 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
     if (type.Kind == PyKind.Unknown)
       return;
 
-    if (PyTypes.Join(current, type) is not { } joined) {
+    if (PyTypes.Unite(current, type) is not { } joined) {
       if (this._conflicts.Add(what))
         diagnostics.Add(this.File.At(at, PythonFrontend.MixedKindsDescriptor,
           $"'{what}' holds values of the types {current} and {type}, which no type of the import holds both of"));
