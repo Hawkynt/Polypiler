@@ -379,20 +379,34 @@ public sealed class ParserEmitter {
     if (start.Kinds.Count + start.Texts.Count > MaxDispatchTokens || start.Chars.Count > MaxDispatchChars)
       return null;
 
-    var kinds = string.Join(" or ", start.Kinds.Select(kind => $"{this._kindType}.{kind}"));
-    var texts = string.Join(" or ", start.Texts.Select(Quote));
+    // Each test reads without a branch: a branch per kind, text or character would be one more the
+    // parser's tests must reach, at every place it tests.
+    var token = $"this.ReadAt({mark})";
     var tests = new List<string>();
-    if (kinds.Length + texts.Length > 0)
-      tests.Add((kinds.Length, texts.Length) switch {
-        (_, 0) => $"this.ReadAt({mark}).Kind is {kinds}",
-        (0, _) => $"this.ReadAt({mark}).Text is {texts}",
-        _ => $"this.ReadAt({mark}) is {{ Kind: {kinds} }} or {{ Text: {texts} }}"
-      });
+    if (start.Kinds.Count > 0)
+      tests.Add(start.Kinds.Count == 1 ? $"{token}.Kind == {this._kindType}.{start.Kinds.Min}"
+        : $"{this.StartSet("bool[]", "KindSet(" + string.Join(", ", start.Kinds.Select(kind => $"{this._kindType}.{kind}")) + ")")}[(int){token}.Kind]");
+    if (start.Texts.Count > 0)
+      tests.Add(start.Texts.Count == 1 ? $"{token}.Text == {Quote(start.Texts.Min!)}"
+        : $"{this.StartSet("global::System.Collections.Frozen.FrozenSet<string>", "global::System.Collections.Frozen.FrozenSet.ToFrozenSet(new[] { " + string.Join(", ", start.Texts.Select(Quote)) + " }, global::System.StringComparer.Ordinal)")}.Contains({token}.Text)");
     if (start.Chars.Count > 0)
-      tests.Add($"this.{this._startChar}() is {string.Join(" or ", start.Chars.Select(CharLiteral))}");
+      tests.Add(start.Chars.Count == 1 ? $"this.{this._startChar}() == {CharLiteral(start.Chars.Min)}"
+        : $"{this.StartSet("global::System.Buffers.SearchValues<char>", "global::System.Buffers.SearchValues.Create(" + Quote(new string([.. start.Chars])) + ")")}.Contains(this.{this._startChar}())");
 
-    var miss = start.Miss is null ? "" : $" || this.{this.MissMethod(start.Miss)}()";
-    return $"({string.Join(" || ", tests)} || this.Unexpected({mark}, {start.Depth.ToString(CultureInfo.InvariantCulture)}){miss})";
+    // A token read and a character read are pure: both are read, which takes no branch either.
+    var started = string.Join(" | ", tests);
+    var depth = start.Depth.ToString(CultureInfo.InvariantCulture);
+    return start.Miss is null ? $"this.Start({started}, {mark}, {depth})" : $"this.{this.MissMethod(start.Miss)}({started}, {mark}, {depth})";
+  }
+
+  private readonly Dictionary<string, (string Name, string Type)> _sets = new(StringComparer.Ordinal);
+
+  /// <summary>The static field that holds a set of starts: one per set, emitted with the rules.</summary>
+  private string StartSet(string type, string initializer) {
+    if (!this._sets.TryGetValue(initializer, out var set))
+      this._sets[initializer] = set = ($"_starts_{this._sets.Count + 1}", type);
+
+    return set.Name;
   }
 
   private readonly Dictionary<string, string> _misses = new(StringComparer.Ordinal);
@@ -403,7 +417,7 @@ public sealed class ParserEmitter {
       ? $"this.StartedAt(this.Mark, {Quote(literal.Text.Substring(0, 1))}, {Quote("'" + literal.Text + "'")}, {read})"
       : read;
 
-  /// <summary>The method that records a skipped attempt's miss and is false: one per miss, emitted with the rules.</summary>
+  /// <summary>The method that tests a start and records what a skipped attempt would have missed: one per miss, emitted with the rules.</summary>
   private string MissMethod(string statements) {
     if (!this._misses.TryGetValue(statements, out var name))
       this._misses[statements] = name = $"_miss_{this._misses.Count + 1}";
@@ -484,10 +498,14 @@ public sealed class ParserEmitter {
 
     text.Append(this._unnested ? Unnested(bodies.ToString()) : bodies.ToString());
     foreach (var (statements, method) in this._misses) {
-      text.Append(CultureInfo.InvariantCulture, $"\n  // The miss of an attempt first-character dispatch skips.\n  private bool {method}() {{\n");
+      text.Append(CultureInfo.InvariantCulture, $"\n  // The test of a start whose skipped attempt records the literal it would have missed.\n  private bool {method}(bool started, int mark, int depth) {{\n");
+      text.Append("    if (this.Start(started, mark, depth))\n      return true;\n\n");
       text.Append(Indent(statements, 4));
       text.Append("    return false;\n  }\n");
     }
+
+    foreach (var (initializer, (field, type)) in this._sets)
+      text.Append(CultureInfo.InvariantCulture, $"\n  private static readonly {type} {field} = {initializer};\n");
 
     text.Append("}\n");
     return text.ToString();
