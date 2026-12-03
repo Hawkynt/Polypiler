@@ -161,6 +161,11 @@ method must record what the literal's failed read records, and a token method th
 characters must record no miss. The reads of such literals are checked like those of token methods.
 A token read through a hook is tested as well, which saves the hook's call.
 
+An optional item (`x?`, `[x]`) and a loop of none or more (`x*`) whose start is known are tested the
+same way where they stand, at the position: where the next token cannot start them, they are not
+called, give nothing and an empty list (the shared empty array under `@readonly_loops`), and record
+the failure and the miss their call would have.
+
 ## LR grammars (`.y`)
 
 A grammar may instead be an LR grammar in a subset of Bison's format ([ADR 1001](../adr/1001-lr-engine.md)):

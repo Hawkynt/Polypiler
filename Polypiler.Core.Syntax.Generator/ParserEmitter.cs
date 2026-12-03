@@ -317,7 +317,10 @@ public sealed class ParserEmitter {
       case StringLeaf { Kind: not LiteralKind.SoftKeyword, Text.Length: > 0 } literal when this._missedLiteral is not null && this._startChar is not null:
         return new Start([literal.Text[0]]) with { Miss = $"this.{this._missedLiteral}({Quote(literal.Text)});" };
       case Group group:
-        return group.Rhs.CanBeInlined ? this.ItemStart(group.Rhs.Alts[0].Items[0].Item) : this.RhsStart(group.Rhs, 1);
+        return this.ItemStart(group.Rhs);
+      // The choice of an optional item in brackets, as a group's.
+      case Rhs rhs:
+        return rhs.CanBeInlined ? this.ItemStart(rhs.Alts[0].Items[0].Item) : this.RhsStart(rhs, 1);
       case Repeat { Minimum: > 0 } repeat when this.ItemStart(repeat.Node) is { } element:
         return element with { Depth = element.Depth + 1 };
       case Gather gather when this.ItemStart(gather.Node) is { } element:
@@ -338,8 +341,28 @@ public sealed class ParserEmitter {
   /// </summary>
   private string? Dispatch(Alt alt) {
     // A token read through a hook is tested too: the test saves the hook's call.
-    if (this.AltStart(alt) is not { } start || (start.Depth == 0 && alt.Items[0].Item is not Hook)
-        || start.Kinds.Count + start.Texts.Count > MaxDispatchTokens || start.Chars.Count > MaxDispatchChars)
+    if (this.AltStart(alt) is not { } start || (start.Depth == 0 && alt.Items[0].Item is not Hook))
+      return null;
+
+    return this.StartTest(start, "_mark");
+  }
+
+  /// <summary>
+  /// The test of an optional item or a loop of none or more at the position: true where the next token
+  /// may start its item, which is then called; otherwise what the call's failure would record is
+  /// recorded, and the item gives nothing. <see langword="null"/> where it is always called: its start is
+  /// not known, or it is a token read at once.
+  /// </summary>
+  private string? ItemTest(GrammarItem node) {
+    if (this.ItemStart(node) is not { } start || (start.Depth == 0 && node is not Hook))
+      return null;
+
+    return this.StartTest(start, "this.Mark");
+  }
+
+  /// <summary>The test of a start at the position <paramref name="mark"/> names; <see langword="null"/> where it has too many kinds, texts or characters.</summary>
+  private string? StartTest(Start start, string mark) {
+    if (start.Kinds.Count + start.Texts.Count > MaxDispatchTokens || start.Chars.Count > MaxDispatchChars)
       return null;
 
     var kinds = string.Join(" or ", start.Kinds.Select(kind => $"{this._kindType}.{kind}"));
@@ -347,15 +370,15 @@ public sealed class ParserEmitter {
     var tests = new List<string>();
     if (kinds.Length + texts.Length > 0)
       tests.Add((kinds.Length, texts.Length) switch {
-        (_, 0) => $"this.ReadAt(_mark).Kind is {kinds}",
-        (0, _) => $"this.ReadAt(_mark).Text is {texts}",
-        _ => $"this.ReadAt(_mark) is {{ Kind: {kinds} }} or {{ Text: {texts} }}"
+        (_, 0) => $"this.ReadAt({mark}).Kind is {kinds}",
+        (0, _) => $"this.ReadAt({mark}).Text is {texts}",
+        _ => $"this.ReadAt({mark}) is {{ Kind: {kinds} }} or {{ Text: {texts} }}"
       });
     if (start.Chars.Count > 0)
       tests.Add($"this.{this._startChar}() is {string.Join(" or ", start.Chars.Select(CharLiteral))}");
 
     var miss = start.Miss is null ? "" : $" || this.{this.MissMethod(start.Miss)}()";
-    return $"({string.Join(" || ", tests)} || this.Unexpected(_mark, {start.Depth.ToString(CultureInfo.InvariantCulture)}){miss})";
+    return $"({string.Join(" || ", tests)} || this.Unexpected({mark}, {start.Depth.ToString(CultureInfo.InvariantCulture)}){miss})";
   }
 
   private readonly Dictionary<string, string> _misses = new(StringComparer.Ordinal);
@@ -927,6 +950,20 @@ public sealed class ParserEmitter {
     return (string.Join(ConditionSeparator, parts), value, post);
   }
 
+  /// <summary>
+  /// The call of a loop of none or more as an item: behind the test of its element's start, where it
+  /// gives the empty list, a new one or the shared empty array, where the next token cannot start it.
+  /// </summary>
+  private string LoopCall(Repeat repeat) {
+    var call = this.Call(repeat) + "!";
+    if (this.ItemStart(repeat.Node) is not { } element || this.StartTest(element with { Depth = element.Depth + 1 }, "this.Mark") is not { } test)
+      return call;
+
+    var type = this.RepeatType(repeat);
+    var empty = type.StartsWith(ReadOnlyList, StringComparison.Ordinal) ? $"System.Array.Empty<{ListElement(type)}>()" : $"new {type}()";
+    return $"({test} ? {call} : {empty})";
+  }
+
   private string Condition(NamedItem named, string? bind) {
     var item = named.Item;
     switch (item) {
@@ -936,17 +973,19 @@ public sealed class ParserEmitter {
         return $"this.{predicate.Name}()";
       case Cut:
         return "(_cut = true)";
-      case Opt opt:
+      case Opt opt: {
         // An optional item matches whether or not its item does: it is no condition, as a test that is
         // never false would be a branch no input takes.
+        var optional = this.ItemTest(opt.Node) is { } test ? $"({test} ? {this.Call(opt.Node)} : null)" : this.Call(opt.Node);
         if (bind is null)
-          return $"{this.Call(opt.Node)} is var _";
+          return $"{optional} is var _";
 
-        return named.Type is null ? $"{this.Call(opt.Node)} is var {bind}" : $"({named.Type}?)({this.Call(opt.Node)}) is var {bind}";
+        return named.Type is null ? $"{optional} is var {bind}" : $"({named.Type}?)({optional}) is var {bind}";
+      }
       case Forced or Repeat { Minimum: 0 } when named.Type is null:
         // Never null - a forced item throws where it is missing, a loop of none or more gives a list -
         // so the item is no condition: a test of null would be a branch that is never taken.
-        return item is Forced ? $"{this.Call(item)} is var {bind ?? "_"}" : $"{this.Call(item)}! is var {bind ?? "_"}";
+        return item is Forced ? $"{this.Call(item)} is var {bind ?? "_"}" : $"{this.LoopCall((Repeat)item)} is var {bind ?? "_"}";
       default:
         var call = this.Call(item);
         if (bind is null)
