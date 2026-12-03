@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using Polypiler.Core.IR.Interpreter;
 
 namespace Polypiler.Core.IR;
 
@@ -168,7 +169,7 @@ public static partial class IrInterpreter {
 
   /// <summary>
   /// Calls a function of a module without globals within a budget of steps: each statement executed is
-  /// one step, and so is each call. A compile-time evaluation runs so, and gives up on a call that
+  /// one step, and so is each call and each pass of a loop. A compile-time evaluation runs so, and gives up on a call that
   /// needs more.
   /// </summary>
   /// <param name="module">The module, which declares no globals.</param>
@@ -376,6 +377,12 @@ public static partial class IrInterpreter {
 
     private bool _budgeted;
 
+    /// <summary>The run of <see cref="Run"/> this machine executes, with its options, trace and probes; <see langword="null"/> for a call.</summary>
+    public RunSession? Session { get; init; }
+
+    /// <summary>The steps left of the budget; below 0 once it ran out.</summary>
+    public long StepsLeft => this._steps;
+
     /// <summary>Sets the budget of the run: the most steps, and calls nested no deeper than <see cref="BudgetDepth"/>.</summary>
     public void Limit(long steps) {
       this._steps = steps;
@@ -385,10 +392,21 @@ public static partial class IrInterpreter {
     /// <summary>Takes one step of the budget.</summary>
     private void Step() {
       if (--this._steps < 0)
-        throw new IrBudgetException("The call needs more steps than its budget allows.");
+        throw this.Session?.Abort(InterpreterDiagnostics.Budget, InterpreterDiagnostics.Steps(this.Session.Options.MaxSteps, this.Session.Function))
+          ?? new IrBudgetException("The call needs more steps than its budget allows.");
     }
 
     public object? Invoke(IrFunction function, object[] arguments) {
+      if (this.Session is { } session) {
+        this.Step();
+        var outer = session.Enter(function.Name);
+        try {
+          return this.Body(function, arguments);
+        } finally {
+          session.Leave(outer);
+        }
+      }
+
       if (!this._budgeted)
         return this.Body(function, arguments);
 
@@ -413,8 +431,10 @@ public static partial class IrInterpreter {
         return this.Started(function, arguments);
 
       var frame = new Frame();
-      for (var index = 0; index < arguments.Length; ++index)
+      for (var index = 0; index < arguments.Length; ++index) {
         frame.Declare(function.Parameters[index], arguments[index]);
+        this.Session?.Record(function.Parameters[index], arguments[index]);
+      }
 
       if (this.Run(function.Body, frame) != Flow.Return && function.ReturnType != IrType.Void)
         throw new InvalidOperationException($"'{function.Name}' ended without returning a value.");
@@ -424,8 +444,10 @@ public static partial class IrInterpreter {
 
     /// <summary>Executes a statement and says how it ended; a statement other than a block is a step of the budget.</summary>
     private Flow Run(IrStmt statement, Frame frame) {
-      if (statement is not IrBlock)
+      if (statement is not IrBlock) {
+        this.Session?.Statement = statement;
         this.Step();
+      }
 
       switch (statement) {
         case IrBlock block when this.Observer is { } observer:
@@ -440,10 +462,10 @@ public static partial class IrInterpreter {
           return Flow.Next;
         case IrDeclare declare:
           // Every run of a declaration makes a new variable, which a closure made before keeps apart.
-          frame.Declare(declare.Local, declare.Initializer is null ? frame.Locals.GetValueOrDefault(declare.Local)?.Value : this.Evaluate(declare.Initializer, frame));
+          frame.Declare(declare.Local, declare.Initializer is null ? frame.Locals.GetValueOrDefault(declare.Local)?.Value : this.Evaluated(declare.Local, declare.Initializer, frame));
           return Flow.Next;
         case IrAssign assign:
-          frame.Set(assign.Local, this.Evaluate(assign.Value, frame));
+          frame.Set(assign.Local, this.Evaluated(assign.Local, assign.Value, frame));
           return Flow.Next;
         case IrGlobalAssign assign:
           globals[assign.Global] = this.Evaluate(assign.Value, frame);
@@ -459,10 +481,14 @@ public static partial class IrInterpreter {
           return Flow.Next;
         case IrWriteLine write:
           var textValue = this.Evaluate(write.Value, frame);
-          if (standardOutput is null)
+          var line = textValue is NullReference ? "" : (string)textValue;
+          if (this.Session is { } run)
+            run.Trace.Add(new EffectEvent(EffectEvent.StandardOutput, EffectEvent.Write, line));
+          else if (standardOutput is null)
             throw new InvalidOperationException("This invocation has no standard output sink.");
+          else
+            standardOutput(line);
 
-          standardOutput(textValue is NullReference ? "" : (string)textValue);
           return Flow.Next;
         case IrFieldStore store when store.Target.Type.IsObject:
           this.StoreObjectField(store, frame);
@@ -477,7 +503,7 @@ public static partial class IrInterpreter {
 
           return conditional.Else is null ? Flow.Next : this.Run(conditional.Else, frame);
         case IrWhile loop:
-          while ((bool)this.Evaluate(loop.Condition, frame)) {
+          while (this.Passes(loop.Condition, frame)) {
             var pass = this.Run(loop.Body, frame);
             if (pass is Flow.Break or Flow.Return)
               return pass & Flow.Return;
@@ -489,12 +515,12 @@ public static partial class IrInterpreter {
             var pass = this.Run(loop.Body, frame);
             if (pass is Flow.Break or Flow.Return)
               return pass & Flow.Return;
-          } while ((bool)this.Evaluate(loop.Condition, frame));
+          } while (this.Passes(loop.Condition, frame));
 
           return Flow.Next;
         case IrFor loop:
           frame.Renew(loop.PerIteration);
-          while ((bool)this.Evaluate(loop.Condition, frame)) {
+          while (this.Passes(loop.Condition, frame)) {
             var pass = this.Run(loop.Body, frame);
             if (pass is Flow.Break or Flow.Return)
               return pass & Flow.Return;
@@ -542,7 +568,11 @@ public static partial class IrInterpreter {
         case IrIntrinsic intrinsic:
           return this.Intrinsic(intrinsic, frame)!;
         case IrLocalRef reference:
-          return Copied(frame.Get(reference.Local));
+          var read = frame.Get(reference.Local);
+          if (read is null && this.Session is { } reading)
+            throw reading.Undef(reference.Local);
+
+          return Copied(read!);
         case IrGlobalRef reference:
           return Copied(globals[reference.Global]);
         case IrStrConst text:
@@ -579,6 +609,7 @@ public static partial class IrInterpreter {
           if (count < 0)
             throw new IrTrapException(IrTrap.IntegerOverflow);
 
+          this.Allocated();
           var created = Array.CreateInstance(HostType(creation.Type.Element!), count);
           if (creation.Type.Element!.StructType is { } element)
             for (var index = 0; index < count; ++index)
@@ -654,6 +685,9 @@ public static partial class IrInterpreter {
 
     private object? Intrinsic(IrIntrinsic intrinsic, Frame frame) {
       var arguments = intrinsic.Arguments.Select(argument => this.Evaluate(argument, frame)).ToArray();
+      if (this.Session?.Evaluator(intrinsic) is { } evaluator)
+        return this.Session.Evaluated(intrinsic, evaluator, arguments);
+
       // Equality of strings is null-safe, as string.Equals and === are: two nulls are equal, null and a string are not (#1370).
       if (intrinsic.Op == IrIntrinsicOp.StrEquals && (arguments[0] is NullReference || arguments[1] is NullReference))
         return arguments[0] is NullReference && arguments[1] is NullReference;
@@ -666,6 +700,7 @@ public static partial class IrInterpreter {
 
       switch (intrinsic.Op) {
         case IrIntrinsicOp.ArrayOf:
+          this.Allocated();
           return ArrayOf(intrinsic.Type.Element!, arguments);
         case IrIntrinsicOp.ArrayCopy:
           Copy((Array)arguments[0], (long)arguments[1], (Array)arguments[2], (long)arguments[3], (long)arguments[4]);
@@ -761,6 +796,28 @@ public static partial class IrInterpreter {
       }
     }
 
+    /// <summary>
+    /// The test of a loop, before each pass: a step of the budget, so that a loop whose body executes no
+    /// statement, such as <c>while (true) { }</c>, still ends at the budget.
+    /// </summary>
+    private bool Passes(IrExpr condition, Frame frame) {
+      this.Step();
+      return (bool)this.Evaluate(condition, frame);
+    }
+
+    /// <summary>The value of an expression a variable is given, recorded for a run that records values.</summary>
+    private object Evaluated(IrLocal local, IrExpr value, Frame frame) {
+      var result = this.Evaluate(value, frame);
+      this.Session?.Record(local, result);
+      return result;
+    }
+
+    /// <summary>Counts an allocation of a run.</summary>
+    private void Allocated() {
+      if (this.Session is { } session)
+        ++session.Allocations;
+    }
+
     private object Step(IrStep step, Frame frame) {
       object before;
       object after;
@@ -779,6 +836,7 @@ public static partial class IrInterpreter {
         before = frame.Get(local);
         after = Stepped(step, before);
         frame.Set(local, after);
+        this.Session?.Record(local, after);
       }
 
       return step.Postfix ? before : after;

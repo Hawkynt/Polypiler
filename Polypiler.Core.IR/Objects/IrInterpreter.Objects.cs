@@ -80,6 +80,7 @@ public static partial class IrInterpreter {
 
     /// <summary>A new object: its fields at their defaults, then its constructor run on it.</summary>
     private object New(IrNew creation, Frame frame) {
+      this.Allocated();
       var arguments = creation.Arguments.Select(argument => this.Evaluate(argument, frame)).ToArray();
       var type = creation.Type.ClassType!;
       var created = new Instance(type, [.. type.AllFields.Select(field => FieldDefault(field.Type))]);
