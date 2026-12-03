@@ -14,6 +14,7 @@
 @using "System.Linq Polypiler.Core.Frontends.Python.Ast"
 @token_type PyToken
 @token_kind PyTokenKind
+@literals_by_text
 @start file
 @soft_keyword "SoftKeyword PyNode"
 @dummy "DummyName PyNode"

@@ -114,6 +114,37 @@ public sealed class GrammarCommandTests {
     Assert.That(body.Contains("_res = Dummy;", StringComparison.Ordinal), Is.EqualTo(dummy), body);
   }
 
+  /// <summary>
+  /// Equivalence classes of first-token dispatch: an alternative that calls into a rule, a group or a
+  /// loop whose every way starts with a named kind is tested first, with the levels its attempt nests;
+  /// one whose start is a token, may be empty, is a lookahead, memoized or left-recursive is not; texts
+  /// count only under <c>@literals_by_text</c>, and at most 32 kinds and texts (the boundary) are tested.
+  /// </summary>
+  [TestCase("start: a $\na: NAME\n", "(this.ReadAt(_mark).Kind is Kind.Name || this.Unexpected(_mark, 1))")]
+  [TestCase("start: (NAME NAME) $\n", "(this.ReadAt(_mark).Kind is Kind.Name || this.Unexpected(_mark, 1))")]
+  [TestCase("start: a+ $\na: NAME\n", "(this.ReadAt(_mark).Kind is Kind.Name || this.Unexpected(_mark, 2))")]
+  [TestCase("start: ','.a+ $\na: NAME\n", "(this.ReadAt(_mark).Kind is Kind.Name || this.Unexpected(_mark, 2))")]
+  [TestCase("start: b $\nb: a | a NAME\na: NAME\n", "(this.ReadAt(_mark).Kind is Kind.Name || this.Unexpected(_mark, 2))")]
+  [TestCase("@literals_by_text\nstart: a $\na: 'x'\n", "(this.ReadAt(_mark).Text is \"x\" || this.Unexpected(_mark, 1))")]
+  [TestCase("@literals_by_text\nstart: a $\na: 'x' | NAME | '+'\n", "(this.ReadAt(_mark) is { Kind: Kind.Name } or { Text: \"+\" or \"x\" } || this.Unexpected(_mark, 1))")]
+  [TestCase("@literals_by_text\nstart: a $\na: 'k0' | 'k1' | 'k2' | 'k3' | 'k4' | 'k5' | 'k6' | 'k7' | 'k8' | 'k9' | 'k10' | 'k11' | 'k12' | 'k13' | 'k14' | 'k15' | 'k16' | 'k17' | 'k18' | 'k19' | 'k20' | 'k21' | 'k22' | 'k23' | 'k24' | 'k25' | 'k26' | 'k27' | 'k28' | 'k29' | 'k30' | 'k31'\n", "this.Unexpected(_mark, 1))")]
+  [TestCase("@literals_by_text\nstart: a $\na: 'k0' | 'k1' | 'k2' | 'k3' | 'k4' | 'k5' | 'k6' | 'k7' | 'k8' | 'k9' | 'k10' | 'k11' | 'k12' | 'k13' | 'k14' | 'k15' | 'k16' | 'k17' | 'k18' | 'k19' | 'k20' | 'k21' | 'k22' | 'k23' | 'k24' | 'k25' | 'k26' | 'k27' | 'k28' | 'k29' | 'k30' | 'k31' | 'k32'\n", null)]
+  [TestCase("start: a $\na: 'x'\n", null)]
+  [TestCase("@literals_by_text\nstart: a $\na: \"x\"\n", null)]
+  [TestCase("start: NAME $\n", null)]
+  [TestCase("start: a $\na: NAME?\n", null)]
+  [TestCase("start: a $\na: &NAME NAME\n", null)]
+  [TestCase("start: a $\na (memo): NAME\n", null)]
+  [TestCase("start: a $\na: a NAME | NAME\n", null)]
+  [TestCase("start: a $\na: NAME | ?loud NAME\n", null)]
+  public void Alternatives_AreDispatchedOnTheirFirstToken(string rules, string? dispatch) {
+    this.Write("a.pgram", Header + rules);
+    var (exit, _, error) = this.Run("generate", "a.pgram");
+    var text = File.ReadAllText(Path.Combine(this._folder.Path, "P.g.cs"));
+    Assert.That(exit, Is.Zero, error);
+    Assert.That(text, dispatch is null ? Does.Not.Contain("this.Unexpected(") : Does.Contain(dispatch));
+  }
+
   /// <summary>An optional item is no condition of its alternative, which it never fails: an alternative of optional and forced items alone is statements.</summary>
   [Test]
   public void Generate_TakesAnOptionalItemWithoutATest() {

@@ -168,6 +168,8 @@ public sealed class ParserBaseTests {
 
     public void Leave() => this.LeaveRule();
 
+    public bool Skipped(int mark, int depth) => !this.Unexpected(mark, depth);
+
   }
 
   /// <summary>A token that is a value, as a grammar with <c>@token_struct</c> reads.</summary>
@@ -486,6 +488,22 @@ public sealed class ParserBaseTests {
     Assert.Throws<ArgumentNullException>(() => TestParser.Range(null!, parser.At(0), "x"));
     Assert.Throws<ArgumentNullException>(() => TestParser.Range(parser.At(0), null!, "x"));
     Assert.Throws<ArgumentNullException>(() => _ = new SyntaxErrorException(null!));
+  }
+
+  /// <summary>
+  /// Boundaries of first-token dispatch: an alternative whose attempt stays within the nesting limit
+  /// (on it, below it) is skipped with its failure recorded; one that would pass it (just past) is
+  /// tried, to raise the error, and records nothing.
+  /// </summary>
+  [TestCase(0, 3, true)]
+  [TestCase(1, 2, true)]
+  [TestCase(1, 3, false)]
+  public void AnAlternativeTheTokenCannotStart_IsSkippedWithinTheLimit(int entered, int depth, bool skipped) {
+    var parser = new TestParser("a b c", nesting: 3);
+    for (var level = 0; level < entered; level++)
+      parser.Enter();
+
+    Assert.That((parser.Skipped(2, depth), parser.Farthest), Is.EqualTo((skipped, skipped ? 2 : 0)));
   }
 
   /// <summary>A successful first pass never runs the second.</summary>
