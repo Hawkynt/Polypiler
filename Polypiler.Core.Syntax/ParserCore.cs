@@ -98,7 +98,7 @@ public abstract class ParserCore<TToken, TKind> where TToken : IToken<TKind> whe
   /// <param name="index">The token index.</param>
   protected TToken TokenAt(int index) => this.ReadAt(index);
 
-   /// <summary>Records a failed expectation at the position, outside lookaheads.</summary>
+  /// <summary>Records a failed expectation at the position, outside lookaheads.</summary>
   protected void Fail() => this.FailAt(this.Mark);
 
   /// <summary>Records a failed expectation at a position the caller has read, outside lookaheads.</summary>
