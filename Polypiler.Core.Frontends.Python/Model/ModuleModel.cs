@@ -94,6 +94,12 @@ internal sealed class ModuleModel {
   /// <summary>The source of the module's statements whose names the inference has to type from what they are assigned: the module-level assignments, in order.</summary>
   public List<PyNode> Statements { get; } = [];
 
+  /// <summary>
+  /// The blocks under <c>if __name__ == "__main__":</c>, which a translation does not run: their calls
+  /// only tell the types the functions of the import are called with (#1738).
+  /// </summary>
+  public List<PyNode> MainGuard { get; } = [];
+
   /// <summary>Every function of the module: module-level ones, methods, and those nested in them, each after the one it stands in.</summary>
   public IEnumerable<FunctionModel> AllFunctions {
     get {

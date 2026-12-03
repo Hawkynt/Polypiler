@@ -92,7 +92,7 @@ and the messages are CPython's.
 
 `Collector` reads the statements of the module: imports, `def`s, `class`es and module-level
 assignments; a docstring, `from __future__ import` and the block under `if __name__ == "__main__":`
-are left out, anything else is `PLY1810`. An import names a module of the standard library the call
+are left out (the block's calls only type parameters), anything else is `PLY1810`. An import names a module of the standard library the call
 map knows (`math`, `struct`, `dataclasses`, `enum`, `typing`, `collections.abc`), or a module of the
 import: `import m`, `import m as n`, `from m import f, C, X`, relative imports and packages with
 `__init__.py`. `PythonImportOptions.Modules` locates a module by its name; without it the module is a
@@ -132,6 +132,9 @@ The IR is typed, so the frontend gives every value a static type:
   `list[T]`, `tuple[...]`, `Optional[T]`, `T | None`, `Iterator[T]`, a class or an enum, also as a
   string forward reference. A parameter without a hint has the type of its default and of the
   arguments the import's calls pass it; where nothing calls the function, `PLY1801` asks for a hint.
+  The calls under `if __name__ == "__main__":` count too (#1738): the block is not translated, but
+  `adler32(b"abc")` there makes `data` a `bytes`. A name the block assigns is no module variable, so
+  an argument that reads one passes nothing.
 - A **local**, an **attribute** of a plain class and a **result** have the type of the values that
   reach them - a hint on them is recorded, not trusted, except that it completes a value that tells
   nothing itself: `x: list[int] = []`, `x: Optional[int] = None`. An empty list takes its element
