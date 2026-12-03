@@ -1,12 +1,12 @@
-#### csharp exit 3 161
-scalars.pm(27,1): error PLY1702: 'Add that may promote Perl's integer result to float' is not supported by the Perl frontend
+#### csharp exit 3 167
+scalars.pm(49,1): error PLY1741: 'hash read on variant' observes the order of a hash, which Perl leaves unspecified; sort the keys
 polypiler: 1 error(s), 0 warning(s)
-#### javascript exit 3 161
-scalars.pm(27,1): error PLY1702: 'Add that may promote Perl's integer result to float' is not supported by the Perl frontend
+#### javascript exit 3 167
+scalars.pm(49,1): error PLY1741: 'hash read on variant' observes the order of a hash, which Perl leaves unspecified; sort the keys
 polypiler: 1 error(s), 0 warning(s)
-#### python exit 3 161
-scalars.pm(27,1): error PLY1702: 'Add that may promote Perl's integer result to float' is not supported by the Perl frontend
+#### python exit 3 167
+scalars.pm(49,1): error PLY1741: 'hash read on variant' observes the order of a hash, which Perl leaves unspecified; sort the keys
 polypiler: 1 error(s), 0 warning(s)
-#### perl exit 3 161
-scalars.pm(27,1): error PLY1702: 'Add that may promote Perl's integer result to float' is not supported by the Perl frontend
+#### perl exit 3 167
+scalars.pm(49,1): error PLY1741: 'hash read on variant' observes the order of a hash, which Perl leaves unspecified; sort the keys
 polypiler: 1 error(s), 0 warning(s)

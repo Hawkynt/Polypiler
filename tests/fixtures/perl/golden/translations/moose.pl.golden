@@ -1,12 +1,12 @@
-#### csharp exit 3 164
-moose.pl(35,1): error PLY1702: 'Multiply that may promote Perl's integer result to float' is not supported by the Perl frontend
+#### csharp exit 3 146
+moose.pl(57,1): error PLY1740: '->base_val' uses Perl's object system, which is outside the first Perl subset
 polypiler: 1 error(s), 0 warning(s)
-#### javascript exit 3 164
-moose.pl(35,1): error PLY1702: 'Multiply that may promote Perl's integer result to float' is not supported by the Perl frontend
+#### javascript exit 3 146
+moose.pl(57,1): error PLY1740: '->base_val' uses Perl's object system, which is outside the first Perl subset
 polypiler: 1 error(s), 0 warning(s)
-#### python exit 3 164
-moose.pl(35,1): error PLY1702: 'Multiply that may promote Perl's integer result to float' is not supported by the Perl frontend
+#### python exit 3 146
+moose.pl(57,1): error PLY1740: '->base_val' uses Perl's object system, which is outside the first Perl subset
 polypiler: 1 error(s), 0 warning(s)
-#### perl exit 3 164
-moose.pl(35,1): error PLY1702: 'Multiply that may promote Perl's integer result to float' is not supported by the Perl frontend
+#### perl exit 3 146
+moose.pl(57,1): error PLY1740: '->base_val' uses Perl's object system, which is outside the first Perl subset
 polypiler: 1 error(s), 0 warning(s)

@@ -1,12 +1,12 @@
-#### csharp exit 3 164
-types.pl(21,1): error PLY1702: 'Multiply that may promote Perl's integer result to float' is not supported by the Perl frontend
+#### csharp exit 3 149
+types.pl(20,1): error PLY1702: 'a hash field holding a scalar of any kind' is not supported by the Perl frontend
 polypiler: 1 error(s), 0 warning(s)
-#### javascript exit 3 164
-types.pl(21,1): error PLY1702: 'Multiply that may promote Perl's integer result to float' is not supported by the Perl frontend
+#### javascript exit 3 149
+types.pl(20,1): error PLY1702: 'a hash field holding a scalar of any kind' is not supported by the Perl frontend
 polypiler: 1 error(s), 0 warning(s)
-#### python exit 3 164
-types.pl(21,1): error PLY1702: 'Multiply that may promote Perl's integer result to float' is not supported by the Perl frontend
+#### python exit 3 149
+types.pl(20,1): error PLY1702: 'a hash field holding a scalar of any kind' is not supported by the Perl frontend
 polypiler: 1 error(s), 0 warning(s)
-#### perl exit 3 164
-types.pl(21,1): error PLY1702: 'Multiply that may promote Perl's integer result to float' is not supported by the Perl frontend
+#### perl exit 3 149
+types.pl(20,1): error PLY1702: 'a hash field holding a scalar of any kind' is not supported by the Perl frontend
 polypiler: 1 error(s), 0 warning(s)
