@@ -227,6 +227,18 @@ public sealed class ParserEmitter {
   /// <summary>The most kinds and texts an alternative is dispatched on; past it the test costs more than the call it saves.</summary>
   private const int MaxDispatchTokens = 32;
 
+  private const string ReadOnlyList = "IReadOnlyList<";
+
+  /// <summary>The list type of a loop: a read-only list for one of zero or more under <c>@readonly_loops</c>, which then gives the empty array where nothing matches; otherwise a list.</summary>
+  private string RepeatType(Repeat repeat)
+    => repeat.Minimum == 0 && this._grammar.HasMeta("readonly_loops") ? $"{ReadOnlyList}{this.TypeOf(repeat.Node)}>" : $"List<{this.TypeOf(repeat.Node)}>";
+
+  /// <summary>The element type of a loop's list type.</summary>
+  private static string ListElement(string type) {
+    var open = type.IndexOf('<');
+    return type.Substring(open + 1, type.Length - open - 2);
+  }
+
   /// <summary>The most characters an alternative is dispatched on.</summary>
   private const int MaxDispatchChars = 64;
 
@@ -460,7 +472,7 @@ public sealed class ParserEmitter {
     Group group => this.ChoiceType(group.Rhs),
     Rhs rhs => this.ChoiceType(rhs),
     Opt opt => this.TypeOf(opt.Node),
-    Repeat repeat => $"List<{this.TypeOf(repeat.Node)}>",
+    Repeat repeat => this.RepeatType(repeat),
     Gather gather => $"List<{this.TypeOf(gather.Node)}>",
     Forced forced => this.TypeOf(forced.Node),
     Hook hook => this.TypeOf(hook.Node),
@@ -585,7 +597,7 @@ public sealed class ParserEmitter {
       case Repeat repeat: {
         var type = this.TypeOf(repeat.Node);
         var kindOf = repeat.Minimum == 0 ? ArtificialKind.Loop0 : ArtificialKind.Loop1;
-        var name = this.Artificial(kindOf, repeat, () => (new Rhs([new Alt([new NamedItem(null, repeat.Node)], null, 0)]), $"List<{type}>"));
+        var name = this.Artificial(kindOf, repeat, () => (new Rhs([new Alt([new NamedItem(null, repeat.Node)], null, 0)]), this.RepeatType(repeat)));
         return $"this.{name}()";
       }
       case Gather gather: {
@@ -781,11 +793,14 @@ public sealed class ParserEmitter {
 
   private void EmitLoop(StringBuilder text, Method method) {
     var alt = method.Rhs.Alts[0];
-    var element = method.Type.Substring(5, method.Type.Length - 6);
+    var element = ListElement(method.Type);
     text.Append(CultureInfo.InvariantCulture, $"  private {method.Type}? {method.Name}() {{\n");
     text.Append(CultureInfo.InvariantCulture, $"    {this._enter}\n    var _mark = this.Mark;\n");
-    // A loop of one or more makes its list with its first item: where nothing matches, it fails without allocating.
-    var lazy = method.Kind == ArtificialKind.Loop1;
+    // A loop of one or more makes its list with its first item: where nothing matches, it fails without
+    // allocating. A loop that gives a read-only list (@readonly_loops) gives the empty array where
+    // nothing matches, which no action can change.
+    var readOnly = method.Type.StartsWith(ReadOnlyList, StringComparison.Ordinal);
+    var lazy = method.Kind == ArtificialKind.Loop1 || readOnly;
     if (lazy)
       text.Append(CultureInfo.InvariantCulture, $"    List<{element}>? _children = null;\n");
     else
@@ -810,7 +825,10 @@ public sealed class ParserEmitter {
     if (method.Kind == ArtificialKind.Loop1)
       text.Append("    if (_children is null) {\n      this.LeaveRule();\n      return null;\n    }\n\n");
 
-    text.Append("    this.LeaveRule();\n    return _children;\n  }\n");
+    if (readOnly)
+      text.Append(CultureInfo.InvariantCulture, $"    this.LeaveRule();\n    return (IReadOnlyList<{element}>?)_children ?? System.Array.Empty<{element}>();\n  }}\n");
+    else
+      text.Append("    this.LeaveRule();\n    return _children;\n  }\n");
   }
 
   /// <summary>The condition of an alternative, the value of its action and the statements of its guards with messages.</summary>
@@ -859,12 +877,12 @@ public sealed class ParserEmitter {
     } else if (values.Count == 1 && values[0].Item is not Cut) {
       value = names[names.Count - 1];
       var type = this.TypeOf(values[0]);
-      var target = method.Kind is ArtificialKind.Loop0 or ArtificialKind.Loop1 ? method.Type.Substring(5, method.Type.Length - 6) : method.Type;
+      var target = method.Kind is ArtificialKind.Loop0 or ArtificialKind.Loop1 ? ListElement(method.Type) : method.Type;
       if (type == "object" && target != "object")
         value = $"({target}?){value}";
     } else {
       value = this._dummy.Expression;
-      var target = method.Kind is ArtificialKind.Loop0 or ArtificialKind.Loop1 ? method.Type.Substring(5, method.Type.Length - 6) : method.Type;
+      var target = method.Kind is ArtificialKind.Loop0 or ArtificialKind.Loop1 ? ListElement(method.Type) : method.Type;
       if (target != "object" && target != this._dummy.Type)
         value = $"({target}?)(object){value}";
     }

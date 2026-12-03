@@ -116,7 +116,7 @@ internal sealed partial class PerlGrammarParser : IPerlLexerHost {
   /// <summary>Whether a module of unknown exports, or BEGIN-time code, may have defined subs this parse cannot see.</summary>
   private bool MayImport => this._unknownImporters.Count > 0 || this._beginCode;
 
-  private PerlDocument MakeDocument(List<PerlStatement> statements) => new(statements, this._unit) { Line = 1, Subs = this._defined };
+  private PerlDocument MakeDocument(IReadOnlyList<PerlStatement> statements) => new(statements, this._unit) { Line = 1, Subs = this._defined };
 
   // ---------------------------------------------------------------- the token layer
 
@@ -488,7 +488,7 @@ internal sealed partial class PerlGrammarParser : IPerlLexerHost {
 
   private bool NextIs(int position, char c) => this._lexer.At(this._lexer.SkipSpace(position)) == c;
 
-  private PerlStatement IfStatement(PerlToken word, PerlExpr condition, PerlBlock body, List<IfClause> elsifs, PerlBlock? otherwise) {
+  private PerlStatement IfStatement(PerlToken word, PerlExpr condition, PerlBlock body, IReadOnlyList<IfClause> elsifs, PerlBlock? otherwise) {
     var clauses = new List<(PerlExpr, PerlBlock)> { (condition, body) };
     foreach (var clause in elsifs)
       clauses.Add((clause.Condition, clause.Body));
@@ -549,7 +549,7 @@ internal sealed partial class PerlGrammarParser : IPerlLexerHost {
     return new LoopItem(variable);
   }
 
-  private List<PerlVariable> Variables(List<LoopItem> items) {
+  private List<PerlVariable> Variables(IReadOnlyList<LoopItem> items) {
     var variables = new List<PerlVariable>();
     foreach (var item in items)
       if (item.Variable is { } variable)

@@ -104,7 +104,10 @@ ordinally, and records a miss as the runtime's `Fail` does (Python, Kotlin, Rust
 Visual Basic, which ignore case, nor Perl, which records its misses itself), so that first-token
 dispatch may test the text, `@soft_keyword "Method Type"` names the
 method that reads a soft keyword (Python), `@dummy "Expression Type"` is the value of an alternative
-of several items without action (pegen's dummy name; `Dummy` by default), `@unexplained "…{token}…"`
+of several items without action (pegen's dummy name; `Dummy` by default), `@readonly_loops` makes a
+loop of zero or more (`x*`) an `IReadOnlyList<T>` that is made on its first match and is the shared
+`Array.Empty<T>()` where nothing matches, so the empty loop allocates nothing and no action can change
+the shared array (a loop of one or more stays a `List<T>`; Perl), `@unexplained "…{token}…"`
 is the message of an error no rule explains, `@using` adds namespaces and `@output` names another
 output file. A name an alternative gives twice reads as `name_1` the second time, as pegen dedupes
 it: the action sees the first.
