@@ -22,6 +22,7 @@
 @namespace "Polypiler.Core.Frontends.Go.Syntax"
 @using "Polypiler.Core.Frontends.Go.Ast"
 @token_type GoParserToken
+@token_struct
 @token_kind GoTokenKind
 @start File
 @hooks "nest lhs rhs lev nolev params results tparams"

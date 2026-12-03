@@ -86,11 +86,17 @@ The version axis compares dotted numbers (`3.9 < 3.10`), every other axis compar
 ### The metas of a generated grammar
 
 `@class`, `@namespace`, `@token_type` and `@token_kind` name the generated class, its namespace, the
-token class (an `IToken<TKind>`) and the kind enum; `@start "a b"` names the start rules, each
+token type (an `IToken<TKind>`) and the kind enum; `@token_struct` says the token type is a struct,
+which the buffer keeps in its arrays without an object per token, and the parser derives from
+`ValueParserBase` instead of `ParserBase`; `@start "a b"` names the start rules, each
 generated as a public `ParseA()` (default: the rule `start`). `@tokens` lists the token names, one
 per line, as `NAME Kind`, or `NAME - Method Type` where a method of the hand-written half reads the
 token, or `NAME ~ Method Type` where the method reads one without consuming it (the token at the
-position, which an action takes a line or an error's place from). `@literals` maps a literal's spelling to a kind (Go), `@soft_keyword "Method Type"` names the
+position, which an action takes a line or an error's place from). `@literals` maps a literal's spelling to a kind (Go),
+`@literals_by_text` says that the hand-written half matches a keyword or an operator by its text alone,
+ordinally, and records a miss as the runtime's `Fail` does (Python, Kotlin, Rust, C++: not Batch and
+Visual Basic, which ignore case, nor Perl, which records its misses itself), so that first-token
+dispatch may test the text, `@soft_keyword "Method Type"` names the
 method that reads a soft keyword (Python), `@dummy "Expression Type"` is the value of an alternative
 of several items without action (pegen's dummy name; `Dummy` by default), `@unexplained "…{token}…"`
 is the message of an error no rule explains, `@using` adds namespaces and `@output` names another
@@ -107,6 +113,23 @@ value without a test - a test that is never false would be a branch no input tak
 the coverage gate - and an alternative of such items alone is written as statements, with nothing
 after it. A loop of one or more
 (`e+`) makes its list with its first item, so that where nothing matches it fails without allocating.
+
+### First-token dispatch
+
+Before it calls a rule for an alternative, the generated code tests whether the next token can start
+it, and where it cannot, records the failure the attempt would have recorded and goes on to the next
+alternative: an alternative that cannot match is not tried. The alternatives are still tried in the
+grammar's order, one after the other, so PEG's ordered choice is unchanged; what goes is the calls
+that would fail on the first token. The start of an alternative is known where its first item must
+consume a token of a kind the grammar names - a token of `@tokens` without a method, a literal of
+`@literals`, a keyword or operator under `@literals_by_text` - directly or through rules, groups and
+loops of one or more whose every alternative starts so. It is not known, and the alternative is
+always tried, where the first item may match nothing, is a lookahead, a predicate, a hook, a forced
+item or a token a method reads, where the alternative has a guard or belongs to the second pass, and
+for left-recursive and memoized rules (an entry may stand for a token another mode of a modeful
+source read). An alternative whose first item is itself a token is not tested: the expectation reads
+it at once. The test counts the levels of nesting the attempt would enter, and where they would pass
+`MaxNesting` the alternative is tried all the same, so that it raises the error it always raised.
 
 ## LR grammars (`.y`)
 
@@ -142,8 +165,11 @@ errors unless the hand-written half overrides `SyntaxError`.
 
 ## The runtime
 
-`ParserBase<TToken, TKind>` in `Polypiler.Core.Syntax` keeps the position in a token buffer filled
-as far as the rules read; memo tables per rule made on first use; the nesting limit (`MaxNesting`,
+`ParserCore<TToken, TKind>` in `Polypiler.Core.Syntax` - with `ParserBase` above it for tokens that
+are objects and `ValueParserBase` for tokens that are structs - keeps the position in a token buffer
+filled as far as the rules read, in chunks of 1024 tokens (the end of `Run` leaves those wholly
+before its position, up to 256, to the next parse on the same thread, and keeps the rest readable for
+its caller); memo tables per rule made on first use; the nesting limit (`MaxNesting`,
 default 1000) with `NestingExceeded`; the farthest failure outside lookaheads; and `Run`, the two
 passes: the first without the invalid rules, the second, after a failed first only, with them. What
 neither explains is `UnexplainedError`, `invalid syntax` at the farthest failure unless the grammar

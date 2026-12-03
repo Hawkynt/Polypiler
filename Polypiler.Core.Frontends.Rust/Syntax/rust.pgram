@@ -28,6 +28,7 @@
 @namespace "Polypiler.Core.Frontends.Rust.Syntax"
 @token_type Token
 @token_kind TokenKind
+@literals_by_text
 @start File
 @using "System.Linq"
 @hooks "nostruct structs"
