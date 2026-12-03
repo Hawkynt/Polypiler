@@ -562,7 +562,35 @@ internal sealed partial class PerlLowerer {
       var loadOp = first.LittleEndian ? IrIntrinsicOp.LoadLittle : IrIntrinsicOp.LoadBig;
       return new IrIntrinsic(loadOp, first.Type, [buf, new IrConst(IrType.I32, 0)]);
     }
+    if (items is [{ IsPad: false, Count: 1 } field] && (buf.Type == IrType.String || buf.Type.IsVariant))
+      return this.UnpackText(field, this.StringOperand(buf));
     throw this.Fail(PerlFrontend.PackTemplateUnsupported, tmpl, "unsupported buffer type or multi-field unpack");
+  }
+
+  /// <summary>
+  /// One integer field unpacked from a string of bytes, as perl reads it: the low eight bits of each of
+  /// the first characters in the field's byte order (a wider character wraps, as perl warns), and
+  /// <c>undef</c> where the string is shorter than the field. The call of a function of the module.
+  /// </summary>
+  private IrExpr UnpackText(PerlPackItem field, IrExpr text) {
+    var size = field.Type.Size;
+    var name = $"PerlUnpack_{field.Type}_{(field.LittleEndian || size == 1 ? "le" : "be")}";
+    return this.CallGenerated(name, () => {
+      var parameter = new IrLocal("text", IrType.String);
+      IrExpr value = new IrConst(IrType.U64, 0);
+      for (var index = 0; index < size; ++index) {
+        var unit = new IrConvert(IrType.U64, new IrIntrinsic(IrIntrinsicOp.StrCodeUnitAt, IrType.U16, [new IrLocalRef(parameter), new IrConst(IrType.I32, index)]));
+        var octet = new IrBinary(IrBinaryOp.And, unit, new IrConst(IrType.U64, 0xFF));
+        var shift = 8 * (field.LittleEndian ? index : size - 1 - index);
+        value = new IrBinary(IrBinaryOp.Or, value, shift == 0 ? octet : new IrBinary(IrBinaryOp.ShiftLeft, octet, new IrConst(IrType.I32, shift)));
+      }
+
+      var shortText = new IrBinary(IrBinaryOp.Less, new IrIntrinsic(IrIntrinsicOp.StrLength, IrType.I32, [new IrLocalRef(parameter)]), new IrConst(IrType.I32, size));
+      return new IrFunction(name, false, IrType.Variant, [parameter], [], new IrBlock([
+        new IrIf(shortText, new IrBlock([new IrReturn(Undefined())]), null),
+        new IrReturn(this.Boxed(new IrConvert(field.Type, value, IrConversion.Wrap)))
+      ]));
+    }, text);
   }
 
   private IrExpr LowerPack(PerlCall op) {
