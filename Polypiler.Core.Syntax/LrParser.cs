@@ -25,11 +25,27 @@ public abstract partial class LrParser {
   private const int InitialDepth = 64;
 
   private readonly LrTables _tables;
-  private int[] _states = new int[InitialDepth];
-  private object?[] _values = new object?[InitialDepth];
-  private int[] _locations = new int[InitialDepth];
+  private Slot[] _stack = new Slot[InitialDepth];
   private int _top = -1;
   private int[] _lookahead = [];
+
+  /// <summary>
+  /// An entry of the stack: a state, the value of the symbol that led to it and where that symbol starts.
+  /// One array of them, not three, so a push is one bounds check and one cache line, and storing a value
+  /// is a plain store: an element of an <see cref="object"/> array is checked against the array's type.
+  /// </summary>
+  protected struct Slot {
+
+    /// <summary>The state.</summary>
+    internal int State { readonly get; set; }
+
+    /// <summary>Where the symbol starts, as the lexer counts it.</summary>
+    internal int Location { readonly get; set; }
+
+    /// <summary>The value of the symbol: what the reductions see as <c>$n</c>.</summary>
+    public object? Value { readonly get; internal set; }
+
+  }
 
   /// <summary>Starts a parser on the tables of its grammar.</summary>
   /// <param name="tables">The tables the generated half declares.</param>
@@ -56,16 +72,16 @@ public abstract partial class LrParser {
 
   /// <summary>Where the symbol at an index of the value stack starts: <c>@n</c> of a reduction.</summary>
   /// <param name="index">The index, <c>bottom</c> plus the symbol's offset.</param>
-  protected int LocationAt(int index) => this._locations[index];
+  protected int LocationAt(int index) => this._stack[index].Location;
 
   /// <summary>Where the production being reduced starts: <c>@$</c>.</summary>
   protected int ReductionLocation { get; private set; }
 
   /// <summary>Runs the action of a reduction: the generated half dispatches to its action methods.</summary>
   /// <param name="action">The action's number.</param>
-  /// <param name="values">The value stack.</param>
-  /// <param name="bottom">The index of the production's first symbol in <paramref name="values"/>.</param>
-  protected abstract object? Reduce(int action, object?[] values, int bottom);
+  /// <param name="stack">The stack.</param>
+  /// <param name="bottom">The index of the production's first symbol in <paramref name="stack"/>.</param>
+  protected abstract object? Reduce(int action, Slot[] stack, int bottom);
 
   /// <summary>Whether a state has an action on a terminal: a shift, a reduction or a conflict.</summary>
   /// <param name="state">The state.</param>
@@ -82,28 +98,32 @@ public abstract partial class LrParser {
   /// </summary>
   /// <param name="terminal">The terminal.</param>
   protected bool Shifts(int terminal) {
-    if (this._lookahead.Length < this._states.Length)
-      this._lookahead = new int[this._states.Length];
-
-    Array.Copy(this._states, this._lookahead, this._top + 1);
+    var tables = this._tables;
     var top = this._top;
+    var state = this._stack[top].State;
+    var copied = false;
     while (true) {
-      var state = this._lookahead[top];
-      var production = this._tables.DefaultReduction[state];
-      var action = production > 0 ? -production - 1 : this._tables.Action(state, terminal);
-      if (action == 0)
-        return false;
+      var production = tables.DefaultReduction[state];
+      var action = production > 0 ? -production - 1 : tables.Action(state, terminal);
+      if (action >= 0)
+        return action > 0;
 
-      if (action > 0)
-        return true;
+      // The states are copied at the first reduction only: where the top state shifts or refuses the
+      // terminal itself, the answer costs one lookup.
+      if (!copied) {
+        if (this._lookahead.Length <= top + 1)
+          this._lookahead = new int[this._stack.Length + 1];
+
+        for (var i = 0; i <= top; i++)
+          this._lookahead[i] = this._stack[i].State;
+
+        copied = true;
+      }
 
       production = -action - 1;
-      top -= this._tables.RuleLength[production];
-      var next = this._tables.Goto(this._lookahead[top], this._tables.RuleLhs[production]);
-      if (++top == this._lookahead.Length)
-        Array.Resize(ref this._lookahead, top * 2);
-
-      this._lookahead[top] = next;
+      top -= tables.RuleLength[production];
+      state = tables.Goto(this._lookahead[top], tables.RuleLhs[production]);
+      Room(ref this._lookahead, ++top)[top] = state;
     }
   }
 
@@ -156,88 +176,139 @@ public abstract partial class LrParser {
   /// <exception cref="SyntaxErrorException">The input is not in the language, unless <see cref="SyntaxError"/> throws another error.</exception>
   protected object? Parse() {
     var floor = this._top + 1;
+    // The tables in locals: the lexer and the actions are calls the JIT cannot see through, after which it
+    // would load every array from its field again.
+    var tables = this._tables;
+    var defaultReduction = tables.DefaultReduction;
+    var actionBase = tables.ActionBase;
+    var actionCheck = tables.ActionCheck;
+    var actionValue = tables.ActionValue;
+    var ruleLength = tables.RuleLength;
+    var ruleAction = tables.RuleAction;
+    var ruleLhs = tables.RuleLhs;
+    var gotoBase = tables.GotoBase;
+    var gotoCheck = tables.GotoCheck;
+    var gotoValue = tables.GotoValue;
+    var defaultGoto = tables.DefaultGoto;
+    // The stack and its top in locals as well: the field is written before each call into the hand-written
+    // half, which may ask about the stack (Accepts, Shifts) or parse embedded code on top of it, and the
+    // array is read back after it, which that parse may have grown. The top itself comes back unchanged.
+    this.Push(0, null, this.TokenLocation);
+    var stack = this._stack;
+    var top = this._top;
     try {
-      this.Push(0, null, this.TokenLocation);
       var terminal = -1;
       object? value = null;
       var location = 0;
       while (true) {
-        var state = this._states[this._top];
-        var production = this._tables.DefaultReduction[state];
+        var state = stack[top].State;
+        var production = defaultReduction[state];
         if (production == 0)
-          return this._values[this._top - 1];
+          return stack[top - 1].Value;
 
-        if (production > 0) {
-          this.ReduceBy(production);
-          continue;
+        if (production < 0) {
+          if (terminal < 0) {
+            this._top = top;
+            terminal = this.Lex(state, out value);
+            location = this.TokenLocation;
+            stack = this._stack;
+          }
+
+          var at = actionBase[state] + terminal;
+          var action = (uint)at < (uint)actionCheck.Length && actionCheck[at] == state ? actionValue[at] : 0;
+          if (action > 0) {
+            if (action >= LrTables.ConflictBase) {
+              this._top = top;
+              this.Split(floor, terminal, value, location);
+              stack = this._stack;
+              top = this._top;
+            } else {
+              stack = Room(ref this._stack, ++top);
+
+              ref var shifted = ref stack[top];
+              shifted.State = action - 1;
+              shifted.Value = value;
+              shifted.Location = location;
+            }
+
+            terminal = -1;
+            value = null;
+            continue;
+          }
+
+          if (action == 0) {
+            this._top = top;
+            throw this.SyntaxError(state, terminal, value);
+          }
+
+          production = -action - 1;
         }
 
-        if (terminal < 0) {
-          terminal = this.Lex(state, out value);
-          location = this.TokenLocation;
+        // The reduction: the action over the handle, then the goto of the state below it, both looked up inline.
+        var length = ruleLength[production];
+        var bottom = top - length + 1;
+        var start = stack[length == 0 ? bottom - 1 : bottom].Location;
+        object? result;
+        var number = ruleAction[production];
+        if (number >= 0) {
+          this.ReductionLocation = start;
+          this._top = top;
+          result = this.Reduce(number, stack, bottom);
+          stack = this._stack;
+        } else {
+          result = DefaultValue(stack, length, bottom);
         }
 
-        var action = this._tables.Action(state, terminal);
-        if (action >= LrTables.ConflictBase) {
-          this.Split(floor, terminal, value, location);
-          terminal = -1;
-          value = null;
-          continue;
-        }
+        top = bottom - 1;
+        var lhs = ruleLhs[production];
+        var column = gotoBase[lhs] + stack[top].State;
+        var target = (uint)column < (uint)gotoCheck.Length && gotoCheck[column] == lhs ? gotoValue[column] : defaultGoto[lhs];
+        stack = Room(ref this._stack, ++top);
 
-        if (action > 0) {
-          this.Push(action - 1, value, location);
-          terminal = -1;
-          value = null;
-          continue;
-        }
-
-        if (action < 0) {
-          this.ReduceBy(-action - 1);
-          continue;
-        }
-
-        throw this.SyntaxError(state, terminal, value);
+        ref var reduced = ref stack[top];
+        reduced.State = target;
+        reduced.Value = result;
+        reduced.Location = start;
       }
     } finally {
-      Array.Clear(this._values, floor, this._top - floor + 1);
+      // What the loop pushed since the field was last written lies above it: the clearing takes the larger.
+      this._top = Math.Max(this._top, top);
+      Array.Clear(this._stack, floor, this._top - floor + 1);
       this._top = floor - 1;
     }
   }
 
+  /// <summary>The array with room at an index one past its last use: doubled where the index is its length.</summary>
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private static T[] Room<T>(ref T[] array, int index) {
+    if (index == array.Length)
+      Array.Resize(ref array, index * 2);
+
+    return array;
+  }
+
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   private void Push(int state, object? value, int location) {
-    if (++this._top == this._states.Length)
-      this.Grow();
-
-    this._states[this._top] = state;
-    this._values[this._top] = value;
-    this._locations[this._top] = location;
-  }
-
-  private void Grow() {
-    Array.Resize(ref this._states, this._states.Length * 2);
-    Array.Resize(ref this._values, this._values.Length * 2);
-    Array.Resize(ref this._locations, this._locations.Length * 2);
-  }
-
-  private void ReduceBy(int production) {
-    var bottom = this._top - this._tables.RuleLength[production] + 1;
-    var location = this._locations[bottom - (bottom > this._top ? 1 : 0)];
-    var result = this.Run(production, this._values, bottom, location);
-    this._top = bottom - 1;
-    this.Push(this._tables.Goto(this._states[this._top], this._tables.RuleLhs[production]), result, location);
+    var top = ++this._top;
+    ref var slot = ref Room(ref this._stack, top)[top];
+    slot.State = state;
+    slot.Value = value;
+    slot.Location = location;
   }
 
   /// <summary>The value of a reduction: its action, or the default <c>$$ = $1</c> (nothing for an empty production).</summary>
-  private object? Run(int production, object?[] values, int bottom, int location) {
+  private object? Run(int production, int bottom, int location) {
     var action = this._tables.RuleAction[production];
     if (action >= 0) {
       this.ReductionLocation = location;
-      return this.Reduce(action, values, bottom);
+      return this.Reduce(action, this._stack, bottom);
     }
 
-    return this._tables.RuleLength[production] > 0 ? values[bottom] : null;
+    return DefaultValue(this._stack, this._tables.RuleLength[production], bottom);
   }
+
+  /// <summary>The value of a production without an action: <c>$$ = $1</c>, nothing for an empty one.</summary>
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private static object? DefaultValue(Slot[] stack, int length, int bottom) => length > 0 ? stack[bottom].Value : null;
 
 }

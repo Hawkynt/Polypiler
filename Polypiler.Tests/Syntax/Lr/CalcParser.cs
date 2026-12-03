@@ -31,6 +31,9 @@ internal sealed partial class CalcParser {
   /// <summary>The count of assignments each time the lexer was called.</summary>
   public List<int> AssignmentsAtLex { get; } = [];
 
+  /// <summary>Where a test sets it: what <see cref="LrParser.Shifts"/> answers for <c>;</c> and <c>)</c> each time the lexer is called.</summary>
+  public List<string>? Probes { get; init; }
+
   /// <summary>Parses a text; its lines.</summary>
   public static List<string> Run(string text) {
     var parser = new CalcParser(text);
@@ -52,6 +55,7 @@ internal sealed partial class CalcParser {
 
   protected override int Lex(int state, out object? value) {
     this.LexedIn.Add(state);
+    this.Probes?.Add($"{this.Shifts(Terminals.Char_3B)}/{this.Shifts(Terminals.Char_29)}");
     this.AssignmentsAtLex.Add(this.Assignments);
     var token = this._lexer.Next();
     this.TokenLocation = token.Offset;

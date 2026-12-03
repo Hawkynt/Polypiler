@@ -166,6 +166,36 @@ entry of that branch. Points compare by the identity of the block node, not by r
   reaches to an `IIrObserver`; a value a run observes outside its fact is PLY0302. The tests check the
   constant domain on 10 000 seeded random functions (`RandomIr`, seed 300) and on loops, switches and
   exception handlers of real C#.
+- `AnalysisManager` (`Polypiler.Core.Analysis.Manager`, #90) owns the analyses of one function, converted
+  from PB-Compiler's manager. An `AnalysisKey<TResult>` names an analysis and the analyses it is declared
+  to depend on; `Get` computes those first, then the analysis, and caches the result, and any analysis a
+  computation asks for becomes a dependency too. A cycle of declared dependencies, or of computations
+  asking for each other, is PLY0303 with its path (`A -> B -> A`); a computation that throws leaves
+  nothing cached. The IR is immutable, so a pass that changes a function hands the manager the new one
+  with `Edit` and then says what survived:
+  - `Invalidate(PreservedAnalyses)` drops every result the set does not keep (`All`, `None`,
+    `Preserve(key)`, `PreserveCfg()` for the keys marked `Cfg`) and, transitively, every result that
+    depends on a dropped one.
+  - `Facts` is a `ValueFacts` whose providers are analyses of the manager (`Provide`); each answer is
+    cached per domain, value and point. `InvalidateValue(local)` drops the facts that may rest on a
+    variable, `InvalidateRegion(region)` those that read memory a store may have changed - decided by an
+    `IAliasOracle` if one is set, otherwise every fact that reads memory - and keeps the facts of pure
+    arithmetic. A fact rests on the variables its value reads, on every variable written from those,
+    transitively, and on every variable a statement that holds blocks reads (a branch, a loop, a switch):
+    changing a variable a condition reads drops every fact, which is sound and blunt. `Edit` drops the
+    facts at points of blocks the new function no longer holds.
+  - A result read between `Edit` and the invalidation that acknowledges it is a stale read, PLY0304
+    when `CheckStaleReads` is on, as it is by default in a debug build.
+
+  `ModuleAnalysisManager` caches module analyses (`ModuleAnalysisKey<TResult>`) the same way and keeps the
+  manager of each function; its `Edit` and `Invalidate` reach them all. `FixedPointScheduler` iterates
+  analyses under an `AnalysisBudget` (16 sweeps per analysis, 4 rounds across analyses, widening after 3
+  sweeps): `Solve` sweeps the blocks of a function in the order of `FunctionLayout.Blocks` - the body
+  first, each block before the blocks it holds - until a sweep changes nothing, and `SolveTogether` runs
+  mutually dependent analyses in name order. A budget that runs out makes the affected facts `Unknown`,
+  never an intermediate state, with PLY0301 once per function and analysis. The tests compare the facts
+  the manager keeps across 1 000 seeded edit sequences (seed 301) with a fresh analysis, and run the
+  interpreter against the facts it answers.
 
 ## Numeric, encoded and collection operations
 
