@@ -7528,8 +7528,8 @@
     },
     {
       "path": "tests/fixtures/perl/golden/translations/scalars.pm.golden",
-      "sha256": "b6814acaf99648e7350520b4776e9059a0f1635bfff1ce262c52946e56463e4a",
-      "bytes": 762
+      "sha256": "f2bf8dc23ac8c4aae5b47ec08b474d82bc415de5fb01d9c2bc93cb9309891982",
+      "bytes": 484322
     },
     {
       "path": "tests/fixtures/perl/golden/translations/types.pl.golden",
