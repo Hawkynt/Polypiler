@@ -34,7 +34,7 @@ public sealed class ParserEmitter {
 
   private enum ArtificialKind { Tmp, Loop0, Loop1, Gather, Hook }
 
-  private sealed record Method(string Name, string Type, Rhs Rhs, ArtificialKind? Kind, GrammarRule? Rule, string? HookName = null);
+  private sealed record Method(string Name, string Type, Rhs Rhs, ArtificialKind? Kind, GrammarRule? Rule, string? HookName = null, string Parameters = "");
 
   private static readonly Regex _identifier = new(@"^[A-Za-z_][A-Za-z0-9_]*$", RegexOptions.CultureInvariant);
   private static readonly Regex _construction = new(@"^new\s+([A-Za-z_][\w.]*(?:<[^()]*>)?)\s*[({]", RegexOptions.CultureInvariant);
@@ -62,6 +62,9 @@ public sealed class ParserEmitter {
   private readonly (string Expression, string Type) _dummy = ("Dummy", "object");
   private int _counter;
   private int _variables;
+
+  /// <summary>The calls of a directly left-recursive rule at the start of its alternatives, while its body is emitted: each reads the value in hand.</summary>
+  private readonly HashSet<GrammarItem> _leftCalls = new(ReferenceEqualityComparer.Instance);
 
   private ParserEmitter(ParserGrammar grammar, GeneratorOptions options) {
     this._grammar = grammar;
@@ -508,6 +511,8 @@ public sealed class ParserEmitter {
   /// <summary>An expression for the value of an item: its result, <see langword="null"/> where it does not match.</summary>
   private string Call(GrammarItem item) {
     switch (item) {
+      case NameLeaf when this._leftCalls.Contains(item):
+        return "this.Left(_left, _leftEnd)";
       case NameLeaf leaf when this._grammar.Rules.Contains(leaf.Value):
         return $"this.{RuleMethod(leaf.Value)}()";
       case NameLeaf leaf when this._artificialByName.ContainsKey(leaf.Value):
@@ -590,11 +595,21 @@ public sealed class ParserEmitter {
       text.Append(CultureInfo.InvariantCulture, $"  private {method.Type}? {method.Name}() {{\n");
       text.Append(CultureInfo.InvariantCulture, $"    {this._enter}\n");
       text.Append(CultureInfo.InvariantCulture, $"    if (this.IsMemoized({id}, out {method.Type}? _res)) {{\n      this.LeaveRule();\n      return _res;\n    }}\n\n");
+      // A rule whose recursion is direct hands its body the value grown so far, which the body's
+      // alternatives take at their start where the call of the rule would read it from the memo.
+      var direct = rule.Direct && !this._grammar.HasMeta("state");
       text.Append("    var _mark = this.Mark;\n    var _resmark = this.Mark;\n    while (true) {\n");
-      text.Append(CultureInfo.InvariantCulture, $"      this.InsertMemo({id}, _mark, _res);\n      this.Mark = _mark;\n      var _raw = this.{rule.Name}_raw();\n");
+      text.Append(CultureInfo.InvariantCulture, $"      this.InsertMemo({id}, _mark, _res);\n      this.Mark = _mark;\n      var _raw = this.{rule.Name}_raw({(direct ? "_res, _resmark" : "")});\n");
       text.Append("      if (_raw is null || this.Mark <= _resmark)\n        break;\n\n      _resmark = this.Mark;\n      _res = _raw;\n    }\n\n");
       text.Append("    this.Mark = _resmark;\n    this.LeaveRule();\n    return _res;\n  }\n\n");
-      this.EmitBody(text, method with { Name = rule.Name + "_raw" }, false);
+      if (direct) {
+        foreach (var alt in method.Rhs.Alts)
+          if (alt.Items.Count > 0 && alt.Items[0].Item is NameLeaf { Value: var first } call && first == rule.Name)
+            this._leftCalls.Add(call);
+      }
+
+      this.EmitBody(text, method with { Name = rule.Name + "_raw", Parameters = direct ? $"{method.Type}? _left, int _leftEnd" : "" }, false);
+      this._leftCalls.Clear();
       return;
     }
 
@@ -607,7 +622,7 @@ public sealed class ParserEmitter {
   private void EmitBody(StringBuilder text, Method method, bool memo) {
     var withoutInvalid = method.Rule?.Name.EndsWith("without_invalid", StringComparison.Ordinal) == true;
     var cleanup = withoutInvalid ? "this.CallInvalidRules = _prevInvalid;\n" : "";
-    text.Append(CultureInfo.InvariantCulture, $"  private {method.Type}? {method.Name}() {{\n");
+    text.Append(CultureInfo.InvariantCulture, $"  private {method.Type}? {method.Name}({method.Parameters}) {{\n");
     text.Append(CultureInfo.InvariantCulture, $"    {this._enter}\n");
     if (withoutInvalid)
       text.Append("    var _prevInvalid = this.CallInvalidRules;\n    this.CallInvalidRules = false;\n");

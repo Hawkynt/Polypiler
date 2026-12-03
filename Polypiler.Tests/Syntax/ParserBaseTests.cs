@@ -166,6 +166,8 @@ public sealed class ParserBaseTests {
 
     public void EnterPlain() => this.EnterLevel();
 
+    public T LeftOf<T>(T value, int end) => this.Left(value, end);
+
     public void Leave() => this.LeaveRule();
 
     public bool Skipped(int mark, int depth) => !this.Unexpected(mark, depth);
@@ -374,6 +376,23 @@ public sealed class ParserBaseTests {
     Assert.Throws<SyntaxNestingException>(parser.EnterPlain);
     parser.Leave();
     Assert.DoesNotThrow(parser.EnterPlain);
+  }
+
+  /// <summary>
+  /// The value in hand of a directly left-recursive rule: it is the value given, the position moves to
+  /// where it ends, and it nests one level as the call it stands for, to the limit and not past it.
+  /// </summary>
+  [TestCase(1)]
+  [TestCase(3)]
+  public void TheLeftValue_NestsAsTheCallItStandsFor(int limit) {
+    var parser = new TestParser("1 + 2", limit);
+    for (var i = 0; i < limit - 1; i++)
+      parser.EnterPlain();
+
+    Assert.That((parser.LeftOf("x", 2), parser.Position), Is.EqualTo(("x", 2)));
+    Assert.That(parser.LeftOf<string?>(null, 0), Is.Null);
+    parser.EnterPlain();
+    Assert.Throws<SyntaxNestingException>(() => parser.LeftOf("x", 1));
   }
 
   /// <summary>Test design 3: an empty source is its end token and no error.</summary>

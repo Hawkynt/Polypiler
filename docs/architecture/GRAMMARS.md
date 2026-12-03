@@ -64,7 +64,11 @@ started at; a rule whose matching alternative yields `null` fails; an alternativ
 yields its one item, or `Dummy` where it has several; left recursion is found as pegen finds it
 (the nullable rules, the first-name graph, its strongly connected components, one leader per
 component) and grown by seed growing at the leader; every rule call, artificial ones included, is
-one level of nesting. Rules named `invalid_*`, as the one item of an alternative, are tried only in
+one level of nesting. A rule whose left recursion is direct - of itself alone, at the start of every
+alternative that recurses, the rule never matching nothing - hands its body the value grown so far,
+which those alternatives take in place of the call that would read it from the memo; the memo is still
+kept, and the step enters and leaves one level as the call did, so the trees, the errors and the depth
+at which nesting is refused are pegen's (a grammar with `@state` grows through the memo). Rules named `invalid_*`, as the one item of an alternative, are tried only in
 the second pass, and a rule whose name ends in `without_invalid` turns them off inside it.
 
 ### What ADR 1000 adds
