@@ -25,7 +25,7 @@ public sealed class BatchTranslationTests {
   [Test]
   public void TranslatesTheCountdownToStandaloneBatch() {
     var script = Emit(File.ReadAllText(BatchFixture("countdown.cs")));
-    Assert.That(script, Does.Contain("setlocal EnableExtensions DisableDelayedExpansion").And.Contain("exit /b"));
+    Assert.That(script, Does.Contain("setlocal EnableExtensions EnableDelayedExpansion").And.Contain("exit /b"));
     AssertPureBatch(script);
   }
 
@@ -180,7 +180,6 @@ public sealed class BatchTranslationTests {
 
   [TestCase("Console.WriteLine(\"\\u00E9\");", "PLY2850")]
   [TestCase("Console.WriteLine(\"a\\nb\");", "PLY2850")]
-  [TestCase("int x = 5; Console.WriteLine($\"{x:X}\");", "PLY2850")]
   public void RefusesUnsupportedConsoleOutputTextInBatch(string body, string code) {
     var (status, error, script) = Translate($"using System; public static class Kernel {{ public static int Run() {{ {body} return 0; }} }}");
     Assert.That(status, Is.EqualTo(TranslateCommand.UnsupportedConstruct), error);
@@ -225,7 +224,7 @@ public sealed class BatchTranslationTests {
       }
       """;
     var conditionalScript = Emit(conditional);
-    Assert.That(conditionalScript, Does.Contain("_ply_al"));
+    Assert.That(conditionalScript, Does.Contain("_AL_"));
     AssertPureBatch(conditionalScript);
   }
 
@@ -256,11 +255,11 @@ public sealed class BatchTranslationTests {
     AssertPureBatch(script);
   }
 
-  [TestCase("int sum = 0; for (int i = 0; i < 4; i += 1) { if (i == 0) continue; if (i != 2) sum += i; else break; } return -sum;", " NEQ ")]
+  [TestCase("int sum = 0; for (int i = 0; i < 4; i += 1) { if (i == 0) continue; if (i != 2) sum += i; else break; } return -sum;", "if not ")]
   [TestCase("int n = 0; do { n += 1; } while (n >= 2); return n;", " GEQ ")]
   [TestCase("int n = int.MinValue; if (n > -1) return 42; if (n <= -1) return n; return 0;", " LEQ ")]
   [TestCase("while (true) { break; } return 1;", "goto ")]
-  [TestCase("int acc = 0; for (int i = -1; i <= 2; i++) { switch (i) { case -1: acc += 10; break; case 0: continue; case 1: acc += 20; break; default: acc += 3; break; } } return acc;", "_ply_swm")]
+  [TestCase("int acc = 0; for (int i = -1; i <= 2; i++) { switch (i) { case -1: acc += 10; break; case 0: continue; case 1: acc += 20; break; default: acc += 3; break; } } return acc;", "_swv")]
   public void EmitsClosedControlFlowUsingOnlyBuiltIns(string body, string expected) {
     var script = Emit($"public static class Kernel {{ public static int Run() {{ {body} }} }}");
     Assert.That(script, Does.Contain(expected));

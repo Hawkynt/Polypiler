@@ -60,6 +60,10 @@ public static partial class BatchFrontend {
           this._lines.Add(ReadCompound(compound, lines, ref index));
           continue;
         }
+        if (line == "(") {
+          this._lines.Add(ReadParenBlock(lines, ref index));
+          continue;
+        }
         var label = BatchGrammarParser.TryLabel(line);
         if (label is not null) {
           if (!this._sourceLabels.TryAdd(label, this._lines.Count))
@@ -109,6 +113,28 @@ public static partial class BatchFrontend {
       }
     }
 
+    private static SourceLine ReadParenBlock(string[] lines, ref int index) {
+      var first = index + 1;
+      var width = lines[index].Length;
+      var parts = new List<string>();
+      while (++index < lines.Length) {
+        var raw = lines[index];
+        CheckPhysicalLine(raw, index + 1);
+        width += 1 + raw.Length;
+        CheckCommandLength(width, first, "parenthesized command block");
+        var trimmed = raw.Trim();
+        if (trimmed == ")") {
+          if (parts.Count == 0)
+            throw new Refusal(first, "empty parenthesized command block", malformed: true);
+          return new(first, string.Join(" & ", parts), width);
+        }
+        if (trimmed.Length > 0)
+          parts.Add(trimmed);
+      }
+
+      throw new Refusal(first, "missing closing parenthesis for command block", malformed: true);
+    }
+
     private static IEnumerable<NumericBody> CompoundAssignments(CompoundFor compound) {
       foreach (var (line, text) in compound.Body)
         foreach (var stage in SplitChain(text, line)) {
@@ -130,7 +156,7 @@ public static partial class BatchFrontend {
       var frameId = this._nextFrameId++;
       // Emit every source line reachable in this frame so local GOTO/IF targets stay direct.
       var entryLabel = this.FrameTarget(frameId, startSourceIndex);
-      var reachableSource = this.CollectFrameLines(startSourceIndex);
+      var reachableSource = this.CollectFrameLines(startSourceIndex, args.Length);
       var ordered = reachableSource.Order().ToArray();
 
       // Ensure the frame starts at startSourceIndex when entered.
@@ -153,7 +179,7 @@ public static partial class BatchFrontend {
       }
     }
 
-    private HashSet<int> CollectFrameLines(int startSourceIndex) {
+    private HashSet<int> CollectFrameLines(int startSourceIndex, int argCount) {
       var visited = new HashSet<int>();
       var queue = new Queue<int>();
       if (startSourceIndex < this._lines.Count && visited.Add(startSourceIndex))
@@ -168,8 +194,21 @@ public static partial class BatchFrontend {
         var branch = BatchGrammarParser.TryIfGoto(line.Text);
         if (branch is not null) {
           var target = branch.Target;
-          if (!target.Equals(":eof", StringComparison.OrdinalIgnoreCase) && this._sourceLabels.TryGetValue(target, out var destination))
-            Enqueue(destination);
+          if (branch.Comparison == "EMPTY_ARG1") {
+            if (argCount == 0) {
+              if (!target.Equals(":eof", StringComparison.OrdinalIgnoreCase) && this._sourceLabels.TryGetValue(target, out var destination))
+                Enqueue(destination);
+            } else {
+              Enqueue(index + 1);
+            }
+            continue;
+          }
+          if (!target.Equals(":eof", StringComparison.OrdinalIgnoreCase) && this._sourceLabels.TryGetValue(target, out var dest))
+            Enqueue(dest);
+          Enqueue(index + 1);
+          continue;
+        }
+        if (BatchGrammarParser.TryIfAssign(line.Text) is not null || BatchGrammarParser.TryIfTrapExit(line.Text) is not null) {
           Enqueue(index + 1);
           continue;
         }
@@ -211,29 +250,66 @@ public static partial class BatchFrontend {
 
       var branch = BatchGrammarParser.TryIfGoto(line);
       if (branch is not null) {
+        if (branch.Comparison == "EMPTY_ARG1") {
+          if (args.Length != 0)
+            return false;
+          if (branch.Target.Equals(":eof", StringComparison.OrdinalIgnoreCase))
+            this.EmitReturn(number, frameId, isSubroutine, returnLabel);
+          else
+            this.Emit(new Jump(number, this.ResolveLabel(branch.Target, frameId, number), null));
+          return true;
+        }
+
         CheckCommandLength(physicalLength + ExpansionGrowth(branch.Left) + ExpansionGrowth(branch.Right), number, "expanded IF command");
         var left = this.Operand(branch.Left, number, args);
         var right = this.Operand(branch.Right, number, args);
-        var condition = new IrBinary(branch.Comparison.ToUpperInvariant() switch {
-          "EQU" => IrBinaryOp.Equal,
-          "NEQ" => IrBinaryOp.NotEqual,
-          "LSS" => IrBinaryOp.Less,
-          "LEQ" => IrBinaryOp.LessOrEqual,
-          "GTR" => IrBinaryOp.Greater,
-          _ => IrBinaryOp.GreaterOrEqual
-        }, left, right);
+        var readsDelayed = IsDelayed(branch.Left) || IsDelayed(branch.Right);
+        var condition = CompareExpr(branch.Comparison, left, right);
         var target = branch.Target;
         if (target.Equals(":eof", StringComparison.OrdinalIgnoreCase)) {
           var eofBranch = this.SyntheticLabel();
           var fallthrough = this.SyntheticLabel();
-          this.Emit(new Jump(number, eofBranch, condition));
+          this.Emit(new Jump(number, eofBranch, condition, readsDelayed));
           this.Emit(new Jump(number, fallthrough, null));
           this.Mark(eofBranch);
           this.EmitReturn(number, frameId, isSubroutine, returnLabel);
           this.Mark(fallthrough);
         } else {
-          this.Emit(new Jump(number, this.ResolveLabel(target, frameId, number), condition));
+          this.Emit(new Jump(number, this.ResolveLabel(target, frameId, number), condition, readsDelayed));
         }
+        return false;
+      }
+
+      var ifAssign = BatchGrammarParser.TryIfAssign(line);
+      if (ifAssign is not null) {
+        CheckCommandLength(physicalLength + ExpansionGrowth(ifAssign.Left) + ExpansionGrowth(ifAssign.Right)
+          + ExpansionGrowth(ifAssign.ThenValue) + ExpansionGrowth(ifAssign.ElseValue), number, "expanded IF command");
+        var left = this.Operand(ifAssign.Left, number, args);
+        var right = this.Operand(ifAssign.Right, number, args);
+        var whenTrue = this.Operand(ifAssign.ThenValue, number, args);
+        var whenFalse = this.Operand(ifAssign.ElseValue, number, args);
+        var readsDelayed = IsDelayed(ifAssign.Left) || IsDelayed(ifAssign.Right)
+          || IsDelayed(ifAssign.ThenValue) || IsDelayed(ifAssign.ElseValue);
+        var condition = CompareExpr(ifAssign.Comparison, left, right);
+        this.Emit(new Assignment(number, this.EnvLocal(ifAssign.Destination), new IrConditional(condition, whenTrue, whenFalse), readsDelayed));
+        return false;
+      }
+
+      var ifTrap = BatchGrammarParser.TryIfTrapExit(line);
+      if (ifTrap is not null) {
+        CheckCommandLength(physicalLength + ExpansionGrowth(ifTrap.Left) + ExpansionGrowth(ifTrap.Right), number, "expanded IF command");
+        var left = this.Operand(ifTrap.Left, number, args);
+        var right = this.Operand(ifTrap.Right, number, args);
+        var readsDelayed = IsDelayed(ifTrap.Left) || IsDelayed(ifTrap.Right);
+        var condition = new IrBinary(IrBinaryOp.Equal, left, right);
+        var trapBranch = this.SyntheticLabel();
+        var fallthrough = this.SyntheticLabel();
+        this.Emit(new Jump(number, trapBranch, condition, readsDelayed));
+        this.Emit(new Jump(number, fallthrough, null));
+        this.Mark(trapBranch);
+        this.Emit(new Assignment(number, this._errorLevel, Constant(ifTrap.ExitCode, number)));
+        this.EmitReturn(number, frameId, isSubroutine, returnLabel);
+        this.Mark(fallthrough);
         return false;
       }
 
@@ -245,10 +321,10 @@ public static partial class BatchFrontend {
       var preExpanded = new Dictionary<(int Stage, int Slot), IrExpr>();
       var needsSnapshot = parsedStages.Length > 1;
       var expanded = new NumericExpansion(this);
-      var arithmetic = new Dictionary<int, Assignment>();
+      var arithmetic = new Dictionary<int, List<Assignment>>();
       for (var i = 0; i < parsedStages.Length; ++i) {
         if (parsedStages[i] is SetArithStage assignment)
-          arithmetic.Add(i, expanded.Read(new(number, assignment.Destination, assignment.Expression)));
+          arithmetic.Add(i, expanded.ReadAll(new(number, assignment.Destination, assignment.Expression)));
         foreach (var (slot, token) in parsedStages[i].PercentOperands()) {
           growth += ExpansionGrowth(token);
           var expr = this.Operand(token, number, args);
@@ -260,6 +336,10 @@ public static partial class BatchFrontend {
             preExpanded.Add((i, slot), expr);
           }
         }
+        if (parsedStages[i] is SetValueStage sv && IsDelayed(sv.Operand))
+          growth += ExpansionGrowth(sv.Operand);
+        else if (parsedStages[i] is ExitStage ex && ex.Operand is { } exOp && IsDelayed(exOp))
+          growth += ExpansionGrowth(exOp);
       }
       CheckCommandLength(physicalLength + growth + expanded.Growth, number, "expanded command");
 
@@ -279,10 +359,14 @@ public static partial class BatchFrontend {
         terminated = false;
         switch (stage) {
           case SetArithStage:
-            this.Emit(arithmetic[i]);
+            foreach (var item in arithmetic[i])
+              this.Emit(item);
             break;
           case SetValueStage setValue:
-            this.Emit(new Assignment(number, this.EnvLocal(setValue.Destination), preExpanded[(i, 0)]));
+            if (IsDelayed(setValue.Operand))
+              this.Emit(new Assignment(number, this.EnvLocal(setValue.Destination), this.Operand(setValue.Operand, number, args), ReadsDelayedExpansion: true));
+            else
+              this.Emit(new Assignment(number, this.EnvLocal(setValue.Destination), preExpanded[(i, 0)]));
             break;
           case SetLocalStage local:
             this.Emit(new ScopePush(number, frameId, local.DelayedExpansion));
@@ -299,8 +383,12 @@ public static partial class BatchFrontend {
             terminated = true;
             break;
           case ExitStage exit:
-            if (exit.Operand is not null)
-              this.Emit(new Assignment(number, this._errorLevel, preExpanded[(i, 0)]));
+            if (exit.Operand is not null) {
+              if (IsDelayed(exit.Operand))
+                this.Emit(new Assignment(number, this._errorLevel, this.Operand(exit.Operand, number, args), ReadsDelayedExpansion: true));
+              else
+                this.Emit(new Assignment(number, this._errorLevel, preExpanded[(i, 0)]));
+            }
             this.EmitReturn(number, frameId, isSubroutine, returnLabel);
             terminated = true;
             break;
@@ -436,6 +524,33 @@ public static partial class BatchFrontend {
           return snapshot;
         }
       }
+
+      public List<Assignment> ReadAll(NumericBody body) {
+        var readsDelayed = false;
+        List<IrLocal>? decimalOperands = null;
+        var pairs = new Arithmetic(body.Expression, body.Line, parser.EnvLocal, iterator, Expand).ReadAssignments(body.Destination);
+        var result = new List<Assignment>(pairs.Count);
+        foreach (var (dest, value) in pairs)
+          result.Add(new(body.Line, parser.EnvLocal(dest), value, readsDelayed, decimalOperands));
+        return result;
+
+        IrLocal Expand(string token) {
+          this.Growth += Math.Max(0, _maxInt32TextLength - token.Length);
+          var local = parser.EnvironmentValue(token[1..^1]);
+          if (token[0] == '!') {
+            readsDelayed = true;
+            (decimalOperands ??= []).Add(local);
+            return local;
+          }
+          if (!this._snapshots.TryGetValue(local, out var snapshot)) {
+            snapshot = parser.Temp();
+            this._snapshots.Add(local, snapshot);
+            parser.Emit(new Assignment(body.Line, snapshot, new IrLocalRef(local)));
+          }
+          (decimalOperands ??= []).Add(snapshot);
+          return snapshot;
+        }
+      }
     }
 
     private ParsedStage ParseStage(ChainStage stage, int number)
@@ -495,8 +610,19 @@ public static partial class BatchFrontend {
       this._instructions.Add(instruction);
     }
 
+    private static bool IsDelayed(string token) => token.Length > 0 && token[0] == '!';
+
+    private static IrBinary CompareExpr(string comparison, IrExpr left, IrExpr right) => new(comparison.ToUpperInvariant() switch {
+      "EQU" => IrBinaryOp.Equal,
+      "NEQ" => IrBinaryOp.NotEqual,
+      "LSS" => IrBinaryOp.Less,
+      "LEQ" => IrBinaryOp.LessOrEqual,
+      "GTR" => IrBinaryOp.Greater,
+      _ => IrBinaryOp.GreaterOrEqual
+    }, left, right);
+
     private static int ExpansionGrowth(string token)
-      => token.Length > 0 && token[0] == '%' ? Math.Max(0, _maxInt32TextLength - token.Length) : 0;
+      => token.Length > 0 && token[0] is '%' or '!' ? Math.Max(0, _maxInt32TextLength - token.Length) : 0;
 
     private static void CheckCommandLength(int length, int line, string kind) {
       if (length > _commandLimit)
@@ -504,6 +630,8 @@ public static partial class BatchFrontend {
     }
 
     private IrExpr Operand(string token, int line, int[] args) {
+      if (token[0] == '!')
+        return new IrLocalRef(this.EnvironmentValue(token[1..^1]));
       if (token[0] != '%')
         return Constant(token, line);
       if (token.Length == 2 && char.IsAsciiDigit(token[1])) {

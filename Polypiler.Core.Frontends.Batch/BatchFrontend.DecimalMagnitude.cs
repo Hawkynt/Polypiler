@@ -118,6 +118,10 @@ public static partial class BatchFrontend {
         return values.TryGetValue(reference.Local, out var value) ? value : null;
       case IrUnary { Op: IrUnaryOp.Negate } unary:
         return unchecked(-ConstantValue(unary.Operand, values));
+      case IrUnary { Op: IrUnaryOp.BitNot } unary:
+        return ~ConstantValue(unary.Operand, values);
+      case IrConditional conditional when ConstantValue(conditional.Condition, values) is { } cond:
+        return ConstantValue(cond != 0 ? conditional.WhenTrue : conditional.WhenFalse, values);
       case IrBinary binary when ConstantValue(binary.Left, values) is { } left
           && ConstantValue(binary.Right, values) is { } right:
         return binary.Op switch {
@@ -125,6 +129,9 @@ public static partial class BatchFrontend {
           IrBinaryOp.Subtract => unchecked(left - right),
           IrBinaryOp.Multiply => unchecked(left * right),
           IrBinaryOp.And => left & right,
+          IrBinaryOp.Or => left | right,
+          IrBinaryOp.Xor => left ^ right,
+          IrBinaryOp.ShiftLeft => left << right,
           IrBinaryOp.ShiftRight => left >> right,
           IrBinaryOp.Equal => left == right ? 1 : 0,
           IrBinaryOp.NotEqual => left != right ? 1 : 0,
