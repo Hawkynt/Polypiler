@@ -63,7 +63,6 @@ public sealed class PythonTextTests {
     Assert.That(Module("str(n)").Constants, Is.Empty);
   }
 
-  [TestCase("f'{n:02d}'", "error PLY1822: string operation 'f-string format spec' is not supported")]
   [TestCase("f'{s!a}'", "error PLY1822: string operation 'f-string conversion !a' is not supported")]
   [TestCase("repr()", "error PLY1822: string operation 'repr()' is not supported")]
   [TestCase("repr(n, n)", "error PLY1822: string operation 'repr(n, n)' is not supported")]

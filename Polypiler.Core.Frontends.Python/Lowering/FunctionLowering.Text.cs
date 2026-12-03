@@ -46,7 +46,7 @@ internal sealed partial class FunctionLowering {
 
   /// <summary>An f-string: its literal parts and the text of each field, in the order they are written.</summary>
   private (IrExpr, PyType) JoinedText(PyNode joined) {
-    IrExpr[] parts = [.. joined.Nodes("values").Select(part => part.Is("FormattedValue") ? this.Field(part) : this.Lower(part).Value)];
+    IrExpr[] parts = [.. joined.Nodes("values").Select(part => part.Is("FormattedValue") ? part.Node("format_spec") is { } spec ? this.SpecifiedField(part, spec) : this.Field(part) : this.Lower(part).Value)];
     return (parts.Length switch {
       0 => new IrStrConst(""),
       1 => parts[0],
