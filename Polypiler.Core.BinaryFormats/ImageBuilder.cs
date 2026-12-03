@@ -117,7 +117,7 @@ public static class ImageBuilder {
 
     var imports = container.Imports.ToList();
     foreach (var import in manifest.Imports) {
-      var known = imports.FirstOrDefault(existing => existing.SlotAddress == import.Slot);
+      var known = imports.FirstOrDefault(existing => !existing.IsForwardedExport && existing.SlotAddress == import.Slot);
       if (known is null)
         imports.Add(new ImageImport(import.Slot, import.Symbol, import.Library, null));
       else

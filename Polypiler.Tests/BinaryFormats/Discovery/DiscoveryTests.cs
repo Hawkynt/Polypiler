@@ -160,9 +160,9 @@ public sealed class DiscoveryTests {
     Assert.Throws<ArgumentNullException>(() => DiscoveryToyFuzzTarget.Same(null!, Run("01", [0x1000])));
   }
 
-  private static LoadedBinary WithImport(string hex, ulong slot) {
+  private static LoadedBinary WithImport(string hex, ulong slot, bool forwarded = false) {
     var binary = ToyIsa.Load(ToyIsa.Bytes(hex), 0x1000, [0x1000]);
-    return binary with { Image = binary.Image with { Imports = [new ImageImport(slot, "puts", "libc", null)] } };
+    return binary with { Image = binary.Image with { Imports = [new ImageImport(slot, "puts", "libc", null) { IsForwardedExport = forwarded }] } };
   }
 
   [Test]
@@ -174,6 +174,15 @@ public sealed class DiscoveryTests {
     Assert.That(call.Functions.Single().Blocks.Single(), Has.Property(nameof(DiscoveredBlock.ExternalTargets)).EqualTo(new ulong[] { 0x1012 }).And.Property(nameof(DiscoveredBlock.End)).EqualTo(0x1002UL));
     Assert.That(tail.Diagnostics, Is.Empty);
     Assert.That(tail.Functions[0].Blocks.Single().End, Is.EqualTo(0x1002UL), "the callee jumps to an import, which returns");
+  }
+
+  [Test]
+  public void AForwardedExportDoesNotBindItsExportTableSlot() {
+    var binary = WithImport("04 10 01", 0x1012, forwarded: true);
+    var result = Core.BinaryFormats.Discovery.Discovery.Run(binary, _toy, null);
+
+    Assert.That(result.Diagnostics.Single().Code, Is.EqualTo("PLY4073"));
+    Assert.That(result.Bytes[0x1002], Is.EqualTo(ByteClass.Undecoded));
   }
 
   [Test]

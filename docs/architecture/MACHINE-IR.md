@@ -155,6 +155,14 @@ range and identify embedded data. Undefined dynamic symbols with supported GOT r
 produce import slots. Thread-local sections keep their stored layout and do not occupy the ordinary
 process address map. Unsupported relocation records remain in the image with `PLY4063`.
 
+`PeCodec` reads native PE32 and PE32+ files on x86, x86-64, ARM and AArch64. It records the
+preferred image base, entry RVA, section flags, import table slots and export addresses. An
+ARM Thumb entry keeps its raw RVA and exposes the aligned instruction address. Local function
+exports provide entry points, data exports provide data symbols, and forwarded exports record
+their DLL target. Standard x86 and x86-64 COFF objects keep section-relative symbols and
+relocations. Managed assemblies use the MSIL frontend. Unsupported relocation records remain
+in the image with `PLY4067`.
+
 A DOS COM manifest names `container: com`, `isa: i8086`, `mode: real16` and an explicit linear
 `loadAddress` for PSP:0100h. The address is paragraph aligned and the image stays inside the 20-bit
 address space. The reader maps the original bytes into one readable, writable, executable section
