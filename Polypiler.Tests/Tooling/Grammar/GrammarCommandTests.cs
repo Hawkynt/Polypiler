@@ -144,6 +144,9 @@ public sealed class GrammarCommandTests {
   /// Under <c>@start_char</c>, a token method that declares its characters starts with them, through a
   /// hook too, alone or beside kinds, quoted where C# needs it, at most 64 (the boundary), and its reads
   /// are checked; a kind behind a hook, a method that declares none, or no <c>@start_char</c> gives none.
+  /// Under <c>@missed_literal</c> too, a literal starts with its first character, through a hook too, its
+  /// skip records the last literal the attempt would have missed, and its reads are checked; a soft
+  /// keyword, an empty literal, or either meta alone gives none.
   /// </summary>
   [TestCase("start: a $\na: NAME\n", "(this.ReadAt(_mark).Kind is Kind.Name || this.Unexpected(_mark, 1))")]
   [TestCase("start: (NAME NAME) $\n", "(this.ReadAt(_mark).Kind is Kind.Name || this.Unexpected(_mark, 1))")]
@@ -173,6 +176,16 @@ public sealed class GrammarCommandTests {
   [TestCase("@start_char Next\n@hooks \"term\"\n@tokens \"\"\"\nNAME Name\nENDMARKER End\nOP - ReadOp Tok +-\nODD - ReadOdd Tok '\\\\\nPLAIN - ReadPlain Tok\n\"\"\"\nstart: a $\na: PLAIN\n", null)]
   [TestCase("@start_char Next\n@hooks \"term\"\n@tokens \"\"\"\nNAME Name\nENDMARKER End\nOP - ReadOp Tok +-\nODD - ReadOdd Tok '\\\\\nPLAIN - ReadPlain Tok\n\"\"\"\nstart: a $\na: OP | PLAIN\n", null)]
   [TestCase("@hooks \"term\"\n@tokens \"\"\"\nNAME Name\nENDMARKER End\nOP - ReadOp Tok +-\nODD - ReadOdd Tok '\\\\\nPLAIN - ReadPlain Tok\n\"\"\"\nstart: a $\na: OP\n", null)]
+  [TestCase("@start_char Next\n@missed_literal Miss\n@hooks \"term\"\nstart: a $\na: term('+') NAME | NAME\n", "(this.Next() is '+' || this.Unexpected(_mark, 0) || this._miss_1())")]
+  [TestCase("@start_char Next\n@missed_literal Miss\n@hooks \"term\"\nstart: a $\na: term('+') NAME | NAME\n", "  private bool _miss_1() {\n    this.EnterTerm();\n    this.Miss(\"+\");\n    this.LeaveTerm();\n    return false;\n  }\n")]
+  [TestCase("@start_char Next\n@missed_literal Miss\nstart: b $\nb: c NAME\nc: '+' NAME | 'go' NAME | NAME\n", "(this.ReadAt(_mark).Kind is Kind.Name || this.Next() is '+' or 'g' || this.Unexpected(_mark, 1) || this._miss_1())")]
+  [TestCase("@start_char Next\n@missed_literal Miss\nstart: b $\nb: c NAME\nc: '+' NAME | 'go' NAME | NAME\n", "  private bool _miss_1() {\n    this.Miss(\"go\");\n    return false;\n  }\n")]
+  [TestCase("@start_char Next\n@missed_literal Miss\nstart: b $\nb: c NAME\nc: '+' NAME\n", "this.StartedAt(this.Mark, \"+\", \"'+'\", this.ExpectOperator(\"+\"))")]
+  [TestCase("@start_char Next\n@missed_literal Miss\nstart: b $\nb: c NAME\nc: 'go' NAME\n", "this.StartedAt(this.Mark, \"g\", \"'go'\", this.ExpectKeyword(\"go\"))")]
+  [TestCase("@start_char Next\n@missed_literal Miss\nstart: b $\nb: c NAME\nc: \"go\" NAME\n", null)]
+  [TestCase("@missed_literal Miss\nstart: b $\nb: c NAME\nc: '+' NAME\n", null)]
+  [TestCase("@start_char Next\n@missed_literal Miss\nstart: b $\nb: c NAME\nc: '' NAME\n", null)]
+  [TestCase("@start_char Next\nstart: b $\nb: c NAME\nc: '+' NAME\n", null)]
   public void Alternatives_AreDispatchedOnTheirFirstToken(string rules, string? dispatch) {
     this.Write("a.pgram", Header + rules);
     var (exit, _, error) = this.Run("generate", "a.pgram");

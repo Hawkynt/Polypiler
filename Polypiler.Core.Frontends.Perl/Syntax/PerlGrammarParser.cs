@@ -179,6 +179,16 @@ internal sealed partial class PerlGrammarParser : IPerlLexerHost {
     return null;
   }
 
+  /// <summary>
+  /// The miss of a literal whose attempt first-character dispatch skipped (<c>@missed_literal</c>):
+  /// what <see cref="ExpectOperator"/> and <see cref="ExpectKeyword"/> record where the token at the
+  /// position, in the mode of the read, is another.
+  /// </summary>
+  private void Missed(string text) {
+    this._missed = this._lexer.Peek(this.Mode == TermMode);
+    this._missedText = text;
+  }
+
   /// <summary>A forced literal that is missing: <c>expected 'x'</c> at the token found.</summary>
   protected override Exception ForcedTokenMissing(string expected) => this.Unexpected(this._missed!, $"'{this._missedText}'");
 
