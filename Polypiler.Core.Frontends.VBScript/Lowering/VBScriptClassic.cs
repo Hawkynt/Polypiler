@@ -2,21 +2,20 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.Frontends.VBScript.Parsing;
-using Polypiler.Core.IR;
 using Polypiler.Core.Frontends.VisualBasic.Parsing;
+using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Frontends.VBScript.Lowering;
 
 /// <summary>
 /// A VBScript program as the classic Visual Basic module it is (#1592, ADR 0300): VBScript's values
-/// are VBA's <c>Variant</c>s, so a program of procedures, constants and variables of the module is
-/// written as the classic syntax and lowered by the shared component
-/// (<c>Polypiler.Core.Languages.VisualBasic</c>) - every value a <c>Variant</c> its framework types or
-/// leaves dynamic, every operation VBA's. A contract types a parameter or a result as an
-/// <c>As</c> clause would. A program with what the classic lowering has no form of - a class, an
-/// object, <c>Set</c>, <c>For Each</c> over anything but an array a name holds, <c>On Error</c> inside a block, code outside a procedure, an unsupported
-/// construct, or no procedure at all - is no classic module (<see langword="null"/>) and keeps
-/// VBScript's own lowering.
+/// are VBA's <c>Variant</c>s, so the program is written as the classic syntax and lowered by the shared
+/// component (<c>Polypiler.Core.Languages.VisualBasic</c>) - every value a <c>Variant</c> its framework
+/// types or leaves dynamic, every operation VBA's, a class of the program a class of the IR. A contract
+/// types a parameter, a result or a variable as an <c>As</c> clause would. The statements outside every
+/// procedure are the script's body, the <c>Sub</c> <c>Main</c> (<c>_TopLevel</c> where the program has a
+/// <c>Main</c> itself). A construct without a classic form becomes an unsupported one, which the lowering
+/// reports where it stands.
 /// </summary>
 internal static class VBScriptClassic {
 
@@ -32,102 +31,195 @@ internal static class VBScriptClassic {
     [IrType.String] = "String"
   };
 
-  /// <summary>Thrown inside the conversion where a construct has no classic form.</summary>
-  private sealed class NoClassicForm : Exception;
+  /// <summary>Thrown inside the conversion where a construct has no classic form; the statement or the declaration it is in becomes an unsupported one.</summary>
+  private sealed class Refused(string construct, int line) : Exception(construct) {
 
-  /// <summary>The program as a classic module, or <see langword="null"/> where it has a construct the classic lowering does not take.</summary>
+    public string Construct { get; } = construct;
+
+    public int Line { get; } = line;
+
+  }
+
+  /// <summary>The program as a classic module.</summary>
   /// <param name="program">The parsed program.</param>
-  /// <param name="contracts">The contracts of its procedures.</param>
+  /// <param name="contracts">The contracts of its procedures, variables and fields.</param>
   /// <returns>The module.</returns>
-  public static VbaModule? Module(VbsProgram program, VBScriptContracts contracts) {
-    // A program without a procedure is a table of constants, which VBScript's lowering keeps as the module's constants.
-    if (!program.TopLevelStatements.Any(statement => statement is VbsProcedureDecl))
-      return null;
+  public static VbaModule Module(VbsProgram program, VBScriptContracts contracts) {
+    var declarations = new List<VbaDeclaration>();
+    if (program.OptionExplicit)
+      declarations.Add(new VbaOption("Explicit", 1));
 
+    var body = program.TopLevelStatements.Where(statement => statement is not (VbsConstDecl or VbsDimDecl or VbsProcedureDecl or VbsClassDecl)).ToList();
+    // Without Option Explicit a name a procedure assigns is a local of its own unless the script declares it.
+    var outer = program.OptionExplicit ? null
+      : new HashSet<string>(program.TopLevelStatements.SelectMany(Declared).Concat(body.SelectMany(Assigned).Select(name => name.Name)), StringComparer.OrdinalIgnoreCase);
+    foreach (var statement in program.TopLevelStatements) {
+      switch (statement) {
+        case VbsConstDecl or VbsDimDecl or VbsProcedureDecl or VbsClassDecl:
+          declarations.AddRange(Declared(() => Declarations(statement, contracts, outer)));
+          break;
+      }
+    }
+
+    if (body.Count > 0) {
+      // A name the body assigns without declaring it is a variable of the script, as cscript makes it one.
+      if (!program.OptionExplicit) {
+        var declared = new HashSet<string>(program.TopLevelStatements.SelectMany(Declared), StringComparer.OrdinalIgnoreCase);
+        var undeclared = body.SelectMany(Assigned).Where(name => declared.Add(name.Name)).Select(name => new VbaVariable(name.Name, null, false, [], name.Line)).ToList();
+        if (undeclared.Count > 0)
+          declarations.Add(new VbaVariableDeclaration(true, undeclared, undeclared[0].Line));
+      }
+
+      var named = program.TopLevelStatements.OfType<VbsProcedureDecl>().Any(procedure => string.Equals(procedure.Name, "Main", StringComparison.OrdinalIgnoreCase));
+      declarations.Add(new VbaProcedure(true, false, named ? "_TopLevel" : "Main", [], null, false, Statements(body), body[0].Line));
+    }
+
+    return new VbaModule(null, declarations);
+  }
+
+  /// <summary>The names a declaration of the script declares.</summary>
+  private static IEnumerable<string> Declared(VbsStmt statement) => statement switch {
+    VbsConstDecl constant => [constant.Name],
+    VbsDimDecl dim => dim.Variables.Select(variable => variable.Name),
+    VbsProcedureDecl procedure => [procedure.Name],
+    VbsClassDecl type => [type.Name],
+    _ => []
+  };
+
+  /// <summary>The names a statement assigns or counts a loop with, in its blocks too, each with its line.</summary>
+  private static IEnumerable<(string Name, int Line)> Assigned(VbsStmt statement) {
+    IEnumerable<(string, int)> own = statement switch {
+      VbsAssignStmt { Target: VbsIdentExpr name } => [(name.Name, name.Line)],
+      VbsForStmt loop => [(loop.Variable, loop.Line)],
+      VbsForEachStmt loop => [(loop.Variable, loop.Line)],
+      _ => []
+    };
+    return own.Concat(Inner(statement).SelectMany(Assigned));
+  }
+
+  /// <summary>The names a statement declares as a local, a <c>Dim</c> or a <c>Const</c> in its blocks too.</summary>
+  private static IEnumerable<string> Locals(VbsStmt statement)
+    => (statement is VbsConstDecl or VbsDimDecl ? Declared(statement) : []).Concat(Inner(statement).SelectMany(Locals));
+
+  /// <summary>The statements of the blocks a statement holds.</summary>
+  private static IEnumerable<VbsStmt> Inner(VbsStmt statement) => statement switch {
+    VbsForStmt loop => loop.Body,
+    VbsForEachStmt loop => loop.Body,
+    VbsIfStmt conditional => conditional.ThenBody.Concat(conditional.ElseIfs.SelectMany(branch => branch.Body)).Concat(conditional.ElseBody ?? []),
+    VbsSelectStmt choice => choice.Cases.SelectMany(section => section.Body).Concat(choice.ElseBody ?? []),
+    VbsDoLoopStmt loop => loop.Body,
+    _ => []
+  };
+
+  /// <summary>The declarations a conversion gives, or the unsupported one it refuses.</summary>
+  private static IEnumerable<VbaDeclaration> Declared(Func<IEnumerable<VbaDeclaration>> convert) {
     try {
-      var declarations = new List<VbaDeclaration>();
-      if (program.OptionExplicit)
-        declarations.Add(new VbaOption("Explicit", 1));
-      foreach (var statement in program.TopLevelStatements)
-        declarations.Add(statement switch {
-          VbsConstDecl constant => new VbaConstDeclaration(constant.IsPublic, constant.Name, null, Constant(constant.Value), constant.Line),
-          VbsDimDecl dim => new VbaVariableDeclaration(dim.IsPublic, [.. dim.Variables.Select(Variable)], dim.Line),
-          VbsProcedureDecl { Kind: VbsProcedureKind.Function or VbsProcedureKind.Sub } procedure => Procedure(procedure, contracts),
-          _ => throw new NoClassicForm()
-        });
-
-      return new VbaModule(null, declarations);
-    } catch (NoClassicForm) {
-      return null;
+      return [.. convert()];
+    } catch (Refused refused) {
+      return [new VbaUnsupportedDeclaration(refused.Construct, refused.Line)];
     }
   }
 
-  private static VbaTypeRef? Contract(VBScriptContracts contracts, string key, int line)
-    => !contracts.TryGet(key, out var type) ? null : _typeNames.TryGetValue(type, out var name) ? new VbaTypeRef(name, line) : throw new NoClassicForm();
+  private static IEnumerable<VbaDeclaration> Declarations(VbsStmt statement, VBScriptContracts contracts, HashSet<string>? outer) {
+    switch (statement) {
+      case VbsConstDecl constant:
+        return [new VbaConstDeclaration(constant.IsPublic, constant.Name, null, Constant(constant.Value), constant.Line)];
+      case VbsDimDecl dim:
+        return [new VbaVariableDeclaration(true, [.. dim.Variables.Select(variable => Variable(variable, Contract(contracts, variable.Name, variable.Line)))], dim.Line)];
+      case VbsProcedureDecl { Kind: VbsProcedureKind.Function or VbsProcedureKind.Sub } procedure:
+        return [Procedure(procedure, procedure.Name, contracts, outer)];
+      case VbsProcedureDecl procedure:
+        throw new Refused("a Property outside a Class", procedure.Line);
+      default:
+        return Class((VbsClassDecl)statement, contracts, outer is null ? null : Members(outer, (VbsClassDecl)statement));
+    }
+  }
 
-  private static VbaProcedure Procedure(VbsProcedureDecl procedure, VBScriptContracts contracts) {
+  /// <summary>A class: its variables its fields, its procedures and properties its members; a default member has no classic form.</summary>
+  private static IEnumerable<VbaDeclaration> Class(VbsClassDecl type, VBScriptContracts contracts, HashSet<string>? outer) {
+    var fields = type.Fields.Select(dim => new VbaVariableDeclaration(dim.IsPublic,
+      [.. dim.Variables.Select(variable => Variable(variable, Contract(contracts, $"{type.Name}.{variable.Name}", variable.Line)))], dim.Line)).ToList();
+    var members = type.Members.Select(member => Procedure(member, $"{type.Name}.{member.Name}", contracts, outer) with {
+      Accessor = member.Kind switch {
+        VbsProcedureKind.PropertyGet => VbaAccessor.Get,
+        VbsProcedureKind.PropertyLet => VbaAccessor.Let,
+        VbsProcedureKind.PropertySet => VbaAccessor.Set,
+        _ => VbaAccessor.None
+      }
+    }).ToList();
+    var declared = new List<VbaDeclaration> { new VbaClassDeclaration(type.Name, fields, members, type.Line) };
+    declared.AddRange(type.Members.Where(member => member.IsDefault).Select(member => new VbaUnsupportedDeclaration($"the default member '{member.Name}' of the class '{type.Name}'", member.Line)));
+    return declared;
+  }
+
+  /// <summary>The names a member of a class sees: those of the script, the fields and the members of its class.</summary>
+  private static HashSet<string> Members(HashSet<string> outer, VbsClassDecl type)
+    => new(outer.Concat(type.Fields.SelectMany(Declared)).Concat(type.Members.Select(member => member.Name)), StringComparer.OrdinalIgnoreCase);
+
+  /// <summary>The classic type a contract states for a key, or <see langword="null"/> where none does.</summary>
+  private static VbaTypeRef? Contract(VBScriptContracts contracts, string key, int line) {
+    if (!contracts.TryGet(key, out var type))
+      return null;
+    if (_typeNames.TryGetValue(type, out var name))
+      return new VbaTypeRef(name, line);
+    if (type is { Kind: IrTypeKind.Object, ClassType: { } declared })
+      return new VbaTypeRef(declared.Name, line);
+    throw new Refused($"the contract type '{type}' of '{key}', which has no classic form", line);
+  }
+
+  /// <summary>A procedure, a property's accessor too, its contracts found under its key: its name, or for a member of a class the class's name and the member's.</summary>
+  /// <param name="procedure">The procedure.</param>
+  /// <param name="key">Its key among the contracts.</param>
+  /// <param name="contracts">The contracts.</param>
+  /// <param name="outer">The names the procedure sees outside itself, or <see langword="null"/> under <c>Option Explicit</c>: a name it assigns that is none of them nor its own is a local it declares first.</param>
+  private static VbaProcedure Procedure(VbsProcedureDecl procedure, string key, VBScriptContracts contracts, HashSet<string>? outer) {
     var parameters = procedure.Parameters.Select(parameter => new VbaParameter(!parameter.ByRef, false, parameter.Name,
-      Contract(contracts, $"{procedure.Name}.{parameter.Name}", parameter.Line), false, null, parameter.Line)).ToList();
-    var isFunction = procedure.Kind == VbsProcedureKind.Function;
-    var returns = isFunction ? Contract(contracts, $"{procedure.Name}.return", procedure.Line) : null;
-    return new VbaProcedure(procedure.IsPublic, isFunction, procedure.Name, parameters, returns, false, Statements(procedure.Body), procedure.Line);
+      Contract(contracts, $"{key}.{parameter.Name}", parameter.Line), false, null, parameter.Line)).ToList();
+    var isFunction = procedure.Kind is VbsProcedureKind.Function or VbsProcedureKind.PropertyGet;
+    var returns = isFunction ? Contract(contracts, $"{key}.return", procedure.Line) : null;
+    var body = Statements(procedure.Body);
+    if (outer is not null) {
+      var known = new HashSet<string>(outer.Concat(procedure.Body.SelectMany(Locals)).Concat(procedure.Parameters.Select(parameter => parameter.Name)).Append(procedure.Name), StringComparer.OrdinalIgnoreCase);
+      var undeclared = procedure.Body.SelectMany(Assigned).Where(name => known.Add(name.Name)).Select(name => new VbaVariable(name.Name, null, false, [], name.Line)).ToList();
+      if (undeclared.Count > 0)
+        body.Insert(0, new VbaDim(undeclared, undeclared[0].Line));
+    }
+
+    return new VbaProcedure(procedure.IsPublic, isFunction, procedure.Name, parameters, returns, false, body, procedure.Line);
   }
 
-  private static VbaVariable Variable(VbsDimVar variable)
-    => new(variable.Name, null, variable.IsArray && variable.UpperBound is null, variable.UpperBound is { } upper ? [new VbaBound(null, Expression(upper))] : [], variable.Line);
+  private static VbaVariable Variable(VbsDimVar variable, VbaTypeRef? type = null)
+    => new(variable.Name, type, variable.IsArray && variable.UpperBound is null, variable.UpperBound is { } upper ? [new VbaBound(null, Expression(upper))] : [], variable.Line);
 
-  private static List<VbaStatement> Statements(IReadOnlyList<VbsStmt> statements) => [.. statements.SelectMany(Lowered)];
+  private static List<VbaStatement> Statements(IReadOnlyList<VbsStmt> statements) => [.. statements.SelectMany(Converted)];
 
-  /// <summary>A statement as the classic statements it is: one, or for <c>For Each</c> over an array the counted loop it stands for.</summary>
-  private static IEnumerable<VbaStatement> Lowered(VbsStmt statement) => statement is VbsForEachStmt loop ? ForEach(loop) : [Statement(statement)];
+  /// <summary>A statement as the classic statements it is, or the unsupported one it refuses.</summary>
+  private static IEnumerable<VbaStatement> Converted(VbsStmt statement) {
+    try {
+      return statement is VbsForEachStmt loop ? ForEach(loop) : [Statement(statement)];
+    } catch (Refused refused) {
+      return [new VbaUnsupported(refused.Construct, refused.Line)];
+    }
+  }
 
-  /// <summary>
-  /// <c>For Each item In array</c> as the loop it is over an array a name holds: a counter from
-  /// <c>LBound</c> to <c>UBound</c>, the item the element at it. The body must not assign the array,
-  /// whose elements VBScript reads from the array as it was when the loop began.
-  /// </summary>
+  /// <summary><c>For Each item In collection</c>: the counter and the holder of the collection declared, then the loop over it.</summary>
   private static IEnumerable<VbaStatement> ForEach(VbsForEachStmt loop) {
-    if (loop.Collection is not VbsIdentExpr { Name: var array } || Assigns(loop.Body, array))
-      throw new NoClassicForm();
-
     var counter = $"plyEach{loop.Line}_{loop.Column}";
-    VbaExpr Array() => new VbaName(array, "", loop.Line);
-    VbaExpr Bound(string function) => new VbaCall(new VbaName(function, "", loop.Line), [Array()], loop.Line);
-    var item = new VbaAssign(new VbaName(loop.Variable, "", loop.Line), new VbaCall(Array(), [new VbaName(counter, "", loop.Line)], loop.Line), loop.Line);
+    var holder = $"plyIn{loop.Line}_{loop.Column}";
     return [
-      new VbaDim([new VbaVariable(counter, null, false, [], loop.Line)], loop.Line),
-      new VbaFor(counter, Bound("LBound"), Bound("UBound"), null, [item, .. Statements(loop.Body)], loop.Line)
+      new VbaDim([new VbaVariable(counter, null, false, [], loop.Line), new VbaVariable(holder, null, false, [], loop.Line)], loop.Line),
+      new VbaForEach(loop.Variable, Expression(loop.Collection), Statements(loop.Body), holder, counter, loop.Line)
     ];
-  }
-
-  /// <summary>Whether statements assign a name, resize it or count a loop with it, also in their blocks.</summary>
-  private static bool Assigns(IReadOnlyList<VbsStmt> statements, string name) {
-    bool Named(VbsExpr target) => target switch {
-      VbsIdentExpr identifier => string.Equals(identifier.Name, name, StringComparison.OrdinalIgnoreCase),
-      VbsCallOrIndexExpr element => Named(element.Target),
-      _ => false
-    };
-
-    return statements.Any(statement => statement switch {
-      VbsAssignStmt assign => Named(assign.Target),
-      VbsReDimStmt redim => redim.Variables.Any(variable => string.Equals(variable.Name, name, StringComparison.OrdinalIgnoreCase)),
-      VbsForStmt loop => string.Equals(loop.Variable, name, StringComparison.OrdinalIgnoreCase) || Assigns(loop.Body, name),
-      VbsForEachStmt loop => string.Equals(loop.Variable, name, StringComparison.OrdinalIgnoreCase) || Assigns(loop.Body, name),
-      VbsIfStmt conditional => Assigns(conditional.ThenBody, name) || conditional.ElseIfs.Any(branch => Assigns(branch.Body, name)) || conditional.ElseBody is { } otherwise && Assigns(otherwise, name),
-      VbsSelectStmt choice => choice.Cases.Any(section => Assigns(section.Body, name)) || choice.ElseBody is { } otherwise && Assigns(otherwise, name),
-      VbsDoLoopStmt loop => Assigns(loop.Body, name),
-      // A procedure called may assign a module variable: only a local is safe.
-      VbsCallStmt => true,
-      _ => false
-    });
   }
 
   private static VbaStatement Statement(VbsStmt statement) => statement switch {
     VbsConstDecl constant => new VbaLocalConst(constant.Name, null, Constant(constant.Value), constant.Line),
-    VbsDimDecl dim => new VbaDim([.. dim.Variables.Select(Variable)], dim.Line),
-    VbsReDimStmt redim when redim.Variables.All(variable => variable.UpperBound is not null)
+    VbsDimDecl dim => new VbaDim([.. dim.Variables.Select(variable => Variable(variable))], dim.Line),
+    // The parser reports a ReDim without a bound, as cscript does.
+    VbsReDimStmt redim
       => new VbaReDim(redim.Preserve, [.. redim.Variables.Select(variable => new VbaReDimItem(new VbaName(variable.Name, "", variable.Line), [new VbaBound(null, Expression(variable.UpperBound!))], null))], redim.Line),
-    VbsAssignStmt { IsSet: false } assign => new VbaAssign(Expression(assign.Target), Expression(assign.Value), assign.Line),
+    VbsAssignStmt { IsSet: true } set => new VbaSet(Expression(set.Target), Expression(set.Value), set.Line),
+    VbsAssignStmt assign => new VbaAssign(Expression(assign.Target), Expression(assign.Value), assign.Line),
     VbsCallStmt call => new VbaCallStatement(Expression(call.Target), [.. call.Arguments.Select(Expression)], call.Line),
     VbsIfStmt conditional => new VbaIf([new VbaIfBranch(Expression(conditional.Condition), Statements(conditional.ThenBody)),
       .. conditional.ElseIfs.Select(branch => new VbaIfBranch(Expression(branch.Condition), Statements(branch.Body)))],
@@ -137,9 +229,10 @@ internal static class VBScriptClassic {
       choice.ElseBody is null ? null : Statements(choice.ElseBody), choice.Line),
     VbsForStmt loop => new VbaFor(loop.Variable, Expression(loop.Start), Expression(loop.End), loop.Step is null ? null : Expression(loop.Step), Statements(loop.Body), loop.Line),
     VbsDoLoopStmt loop => new VbaDo(!loop.IsPostCondition, loop.IsUntil, loop.Condition is null ? null : Expression(loop.Condition), Statements(loop.Body), loop.Line),
-    VbsExitStmt { Kind: not VbsExitKind.Property } exit => new VbaExit(exit.Kind.ToString(), exit.Line),
+    VbsExitStmt exit => new VbaExit(exit.Kind.ToString(), exit.Line),
     VbsOnErrorStmt onError => new VbaOnError(onError.ResumeNext ? null : "0", onError.Line),
-    _ => throw new NoClassicForm()
+    // What remains is what the parser has no form of; For Each is Converted's, the declarations the module's.
+    _ => throw new Refused(((VbsUnsupportedStmt)statement).Construct, statement.Line)
   };
 
   /// <summary>
@@ -148,7 +241,7 @@ internal static class VBScriptClassic {
   /// </summary>
   private static VbaExpr Constant(VbsExpr value) => value switch {
     VbsIntLit or VbsFloatLit or VbsStringLit or VbsBoolLit or VbsUnaryExpr => Expression(value),
-    _ => throw new NoClassicForm()
+    _ => throw new Refused($"the constant value {value.GetType().Name[3..^3]}", value.Line)
   };
 
   private static VbaExpr Expression(VbsExpr expression) => expression switch {
@@ -158,16 +251,16 @@ internal static class VBScriptClassic {
     VbsBoolLit truth => new VbaBoolean(truth.Value, truth.Line),
     VbsEmptyLit empty => new VbaEmpty(empty.Line),
     VbsNullLit none => new VbaNull(none.Line),
+    VbsNothingLit nothing => new VbaNothing(nothing.Line),
+    VbsMeExpr me => new VbaMe(me.Line),
     VbsIdentExpr name => new VbaName(name.Name, "", name.Line),
     // A unary plus is its operand, as the classic parser reads it.
     VbsUnaryExpr { Op: VbsUnaryOp.Plus } plus => Expression(plus.Operand),
     VbsUnaryExpr unary => new VbaUnary(unary.Op == VbsUnaryOp.Negate ? "-" : "Not", Expression(unary.Operand), unary.Line),
-    VbsBinaryExpr { Op: not VbsBinaryOp.Is } binary => new VbaBinary(Expression(binary.Left), Operator(binary.Op), Expression(binary.Right), binary.Line),
+    VbsBinaryExpr binary => new VbaBinary(Expression(binary.Left), Operator(binary.Op), Expression(binary.Right), binary.Line),
     VbsCallOrIndexExpr call => new VbaCall(Expression(call.Target), [.. call.Arguments.Select(Expression)], call.Line),
-    // The members of Err, which the classic lowering knows; a member of an object has no classic form yet.
-    VbsMemberExpr { Target: VbsIdentExpr { Name: var name } } member when string.Equals(name, "Err", StringComparison.OrdinalIgnoreCase)
-      => new VbaMember(Expression(member.Target), member.Member, member.Line),
-    _ => throw new NoClassicForm()
+    VbsMemberExpr member => new VbaMember(Expression(member.Target), member.Member, member.Line),
+    _ => new VbaNew(((VbsNewExpr)expression).ClassName, expression.Line)
   };
 
   private static string Operator(VbsBinaryOp op) => op switch {
@@ -187,6 +280,7 @@ internal static class VBScriptClassic {
     VbsBinaryOp.GreaterEqual => ">=",
     VbsBinaryOp.And => "And",
     VbsBinaryOp.Or => "Or",
+    VbsBinaryOp.Is => "Is",
     _ => "Xor"
   };
 

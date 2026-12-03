@@ -1,0 +1,601 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Polypiler.Core.Frontends.VisualBasic.Parsing;
+using Polypiler.Core.IR;
+
+namespace Polypiler.Core.Frontends.VisualBasic.Lowering;
+
+/// <summary>
+/// The classes of VBScript (#1592): <c>Class … End Class</c> as a class of the IR, each variable a
+/// <c>Variant</c> field, each procedure a method, <c>Property Get</c>, <c>Let</c> and <c>Set</c> its
+/// accessors, <c>Class_Initialize</c> its constructor. An object lives in a <c>Variant</c> of the tag
+/// <see cref="IrVariantTag.Object"/>; <c>Nothing</c> is that tag without an object. A local the
+/// framework proves to hold only objects, and every <c>Set</c> of which makes an object of one class or
+/// copies a local that holds one, has that class as its type, and its members are bound statically;
+/// every other member access is late-bound, as VBScript's own is: a function of the module per member
+/// tests the object against each class that has the member. The errors are VBScript's: 424 (Object
+/// required) for a member of something that is no object or of <c>Nothing</c>, 438 (Object doesn't
+/// support this property or method) for a member the object does not have, 450 (Wrong number of
+/// arguments) for a call with the wrong number of arguments, 91 (Object variable not set) for the
+/// <c>Let</c> of <c>Nothing</c> and 438 for the <c>Let</c> of an object, which has no default member.
+/// A member is reached through an object only where it is <c>Public</c>; a <c>Private</c> one only by
+/// its bare name inside its class.
+/// </summary>
+internal sealed partial class VbaLowerer {
+
+  /// <summary>A class of the module: its IR class, its fields and its members by name.</summary>
+  private sealed class ClassInfo(IrClassType type, VbaClassDeclaration source) {
+
+    public IrClassType Type { get; } = type;
+
+    public VbaClassDeclaration Source { get; } = source;
+
+    /// <summary>The fields, each with its type, its declaration and whether it is public.</summary>
+    public Dictionary<string, (IrField Field, VbaType Type, VbaVariable Variable, bool IsPublic)> Fields { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The procedures, by the name they share with their accessors.</summary>
+    public Dictionary<string, MemberInfo> Members { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The constructor, which runs <c>Class_Initialize</c>.</summary>
+    public IrConstructor Constructor { get; set; } = null!;
+
+  }
+
+  /// <summary>A procedure of a class, or the accessors of a property: each with its method and the number of its parameters.</summary>
+  private sealed class MemberInfo {
+
+    /// <summary>The <c>Sub</c> or the <c>Function</c>.</summary>
+    public (IrMethod Method, int Arity, bool IsFunction, bool IsPublic)? Body { get; set; }
+
+    /// <summary>The <c>Property Get</c>.</summary>
+    public (IrMethod Method, bool IsPublic)? Get { get; set; }
+
+    /// <summary>The <c>Property Let</c>.</summary>
+    public (IrMethod Method, bool IsPublic)? Let { get; set; }
+
+    /// <summary>The <c>Property Set</c>.</summary>
+    public (IrMethod Method, bool IsPublic)? Set { get; set; }
+
+  }
+
+  /// <summary>How a member is reached.</summary>
+  private enum Access { Get, Let, Set }
+
+  /// <summary>Whether the module is VBScript's: its classes and objects, and its <c>For</c> over bounds of any kind.</summary>
+  public bool Script { get; init; }
+
+  private readonly Dictionary<string, ClassInfo> _classes = new(StringComparer.OrdinalIgnoreCase);
+
+  /// <summary>The class each function of a member belongs to, by the function's name.</summary>
+  private readonly Dictionary<string, ClassInfo> _ownerOf = new(StringComparer.Ordinal);
+
+  /// <summary>The functions the lowering writes itself in a module of classes, by name: the late-bound members and the checks of a value.</summary>
+  private readonly Dictionary<string, Func<IrFunction>> _objectHelpers = new(StringComparer.Ordinal);
+
+  /// <summary>The class of the procedure being lowered, and the object it runs on.</summary>
+  private ClassInfo? _class;
+
+  private IrLocal? _me;
+
+  /// <summary>Whether the module declares a class, so that a value from outside may hold an object.</summary>
+  private bool _hasClasses;
+
+  /// <summary>Whatever a value from outside the procedure may hold: in a module of classes an object as well.</summary>
+  private VbaTags Outside => this._hasClasses ? VbaTags.Any | VbaTags.Object : VbaTags.Any;
+
+  /// <summary>The classes each procedure's locals hold where they hold an object, as the <c>Set</c>s of the procedure show it; a local of several classes or of one no <c>Set</c> shows is none.</summary>
+  private readonly Dictionary<string, Dictionary<string, IrClassType>> _classesOf = new(StringComparer.OrdinalIgnoreCase);
+
+  #region Declarations
+
+  /// <summary>The classes of the module named before anything is declared, so that a type of a variable or a parameter may name one declared after it.</summary>
+  private void NameClasses(IEnumerable<VbaClassDeclaration> declarations) {
+    foreach (var declaration in declarations)
+      this._classes.TryAdd(declaration.Name, new ClassInfo(new IrClassType(declaration.Name), declaration));
+  }
+
+  private void DeclareClass(VbaClassDeclaration declaration, List<VbaProcedure> procedures) {
+    if (!ReferenceEquals(this._classes[declaration.Name].Source, declaration) || this._procedures.ContainsKey(declaration.Name))
+      throw this.Unresolved(declaration.Line, $"the class '{declaration.Name}' is declared twice");
+
+    var info = this._classes[declaration.Name];
+    var type = info.Type;
+    type.Inherit(null, []);
+    var fields = new List<IrField>();
+    foreach (var group in declaration.Fields) {
+      foreach (var variable in group.Variables) {
+        if (info.Fields.ContainsKey(variable.Name))
+          throw this.Unresolved(variable.Line, $"the field '{variable.Name}' of '{declaration.Name}' is declared twice");
+
+        var fieldType = variable.IsArray ? VbaType.ArrayOf(VbaType.Variant, 0) : VbaType.Variant;
+        var field = new IrField(variable.Name, fieldType.Ir, false) { Visibility = group.IsPublic ? IrVisibility.Public : IrVisibility.Private };
+        fields.Add(field);
+        info.Fields[variable.Name] = (field, fieldType, variable, group.IsPublic);
+      }
+    }
+
+    var methods = new List<IrMethod>();
+    VbaProcedure? initialize = null;
+    foreach (var member in declaration.Members) {
+      if (member.Accessor == VbaAccessor.None && string.Equals(member.Name, "Class_Initialize", StringComparison.OrdinalIgnoreCase)) {
+        if (member.IsFunction || member.Parameters.Count > 0)
+          throw this.Unresolved(member.Line, "Class_Initialize is a Sub without parameters");
+        initialize = member;
+        continue;
+      }
+
+      if (member.Accessor == VbaAccessor.None && string.Equals(member.Name, "Class_Terminate", StringComparison.OrdinalIgnoreCase)) {
+        if (member.Body.Count > 0)
+          throw this.Unsupported(member.Line, "Class_Terminate with statements, which VBScript runs when the last reference to an object goes and the IR's objects have no such moment");
+        continue;
+      }
+
+      if (info.Fields.ContainsKey(member.Name))
+        throw this.Unresolved(member.Line, $"'{member.Name}' of '{declaration.Name}' is a field and a procedure");
+      if (member.Accessor == VbaAccessor.Get && member.Parameters.Count > 0)
+        throw this.Unsupported(member.Line, $"the Property Get '{member.Name}' with parameters");
+      if (member.Accessor is VbaAccessor.Let or VbaAccessor.Set && member.Parameters.Count != 1)
+        throw this.Unsupported(member.Line, $"the Property {member.Accessor} '{member.Name}' with parameters besides its value");
+
+      var entry = info.Members.TryGetValue(member.Name, out var known) ? known : info.Members[member.Name] = new MemberInfo();
+      var function = declaration.Name + "." + member.Accessor switch {
+        VbaAccessor.Get => "get_",
+        VbaAccessor.Let => "set_",
+        VbaAccessor.Set => "setref_",
+        _ => ""
+      } + member.Name;
+      var taken = member.Accessor switch {
+        VbaAccessor.Get => entry.Get is not null,
+        VbaAccessor.Let => entry.Let is not null,
+        VbaAccessor.Set => entry.Set is not null,
+        _ => entry.Body is not null
+      };
+      var other = member.Accessor == VbaAccessor.None ? entry.Get is not null || entry.Let is not null || entry.Set is not null : entry.Body is not null;
+      if (taken || other)
+        throw this.Unresolved(member.Line, $"'{member.Name}' of '{declaration.Name}' is declared twice");
+
+      var visibility = member.IsPublic ? IrVisibility.Public : IrVisibility.Private;
+      var method = new IrMethod(member.Accessor == VbaAccessor.Set ? "setref_" + member.Name : member.Name, function, false) {
+        Visibility = visibility,
+        Kind = member.Accessor switch { VbaAccessor.Get => IrMethodKind.Getter, VbaAccessor.Let => IrMethodKind.Setter, _ => IrMethodKind.Method }
+      };
+      methods.Add(method);
+      switch (member.Accessor) {
+        case VbaAccessor.Get:
+          entry.Get = (method, member.IsPublic);
+          break;
+        case VbaAccessor.Let:
+          entry.Let = (method, member.IsPublic);
+          break;
+        case VbaAccessor.Set:
+          entry.Set = (method, member.IsPublic);
+          break;
+        default:
+          entry.Body = (method, member.Parameters.Count, member.IsFunction, member.IsPublic);
+          break;
+      }
+
+      this.Member(info, member with { Name = function, Member = member.Name, IsFunction = member.IsFunction || member.Accessor == VbaAccessor.Get }, procedures);
+    }
+
+    var constructor = $"{declaration.Name}..ctor";
+    info.Constructor = new IrConstructor(constructor);
+    this.Member(info, (initialize ?? new VbaProcedure(true, false, "Class_Initialize", [], null, false, [], declaration.Line)) with { Name = constructor, Member = "Class_Initialize" }, procedures);
+
+    var properties = info.Members.Where(pair => pair.Value.Get is not null || pair.Value.Let is not null)
+      .Select(pair => new IrProperty(pair.Key, IrType.Variant) {
+        Getter = pair.Value.Get?.Method,
+        Setter = pair.Value.Let?.Method,
+        Visibility = pair.Value.Get is { IsPublic: true } || pair.Value.Let is { IsPublic: true } ? IrVisibility.Public : IrVisibility.Private
+      }).ToList();
+    type.Define(fields);
+    type.DefineMembers([info.Constructor], methods, properties, []);
+    this._declarations.Add(type);
+  }
+
+  /// <summary>Registers a procedure of a class under the name of its function, which no procedure of the module can have.</summary>
+  private void Member(ClassInfo info, VbaProcedure procedure, List<VbaProcedure> procedures) {
+    this._procedures[procedure.Name] = this.SignatureOf(procedure) with { IsPublic = true };
+    this._ownerOf[procedure.Name] = info;
+    procedures.Add(procedure);
+  }
+
+  /// <summary>Whether a procedure is the constructor of its class.</summary>
+  private static bool IsConstructor(string function) => function.EndsWith("..ctor", StringComparison.Ordinal);
+
+  /// <summary>The receiver of a procedure of a class, and the fields its constructor gives their first values.</summary>
+  private IEnumerable<IrStmt> EnterClass(string function, List<IrLocal> parameters) {
+    if (!this._ownerOf.TryGetValue(function, out var info))
+      return [];
+
+    this._class = info;
+    this._me = new IrLocal("Me", IrType.Object(info.Type));
+    parameters.Insert(0, this._me);
+    if (!IsConstructor(function))
+      return [];
+
+    return info.Fields.Values.Select(field => (IrStmt)new IrFieldStore(new IrLocalRef(this._me), field.Field, this.Initial(field.Variable, field.Type))).ToList();
+  }
+
+  #endregion
+
+  #region Classes of locals
+
+  /// <summary>
+  /// The class each local of a procedure holds where it holds an object: the one class every <c>Set</c>
+  /// of it gives, by <c>New</c>, <c>Nothing</c> or another local of one class. A local no <c>Set</c> gives
+  /// an object of a known class has none.
+  /// </summary>
+  private Dictionary<string, IrClassType> ClassesOf(VbaProcedure procedure) {
+    if (this._classesOf.TryGetValue(procedure.Name, out var known))
+      return known;
+
+    var sets = All(procedure.Body).OfType<VbaSet>().Where(set => set.Target is VbaName).ToList();
+    var found = new Dictionary<string, HashSet<IrClassType?>>(StringComparer.OrdinalIgnoreCase);
+    for (var changed = true; changed;) {
+      changed = false;
+      foreach (var set in sets) {
+        var name = ((VbaName)set.Target).Name;
+        IEnumerable<IrClassType?> given = set.Value switch {
+          VbaNew creation when this._classes.TryGetValue(creation.Class, out var info) => [info.Type],
+          VbaNothing => [],
+          VbaName other when found.TryGetValue(other.Name, out var copied) => copied,
+          _ => [null]
+        };
+        var classes = found.TryGetValue(name, out var existing) ? existing : found[name] = [];
+        foreach (var type in given)
+          changed |= classes.Add(type);
+      }
+    }
+
+    var result = found.Where(pair => pair.Value.Count == 1 && pair.Value.Single() is not null).ToDictionary(pair => pair.Key, pair => pair.Value.Single()!, StringComparer.OrdinalIgnoreCase);
+    this._classesOf[procedure.Name] = result;
+    return result;
+  }
+
+  #endregion
+
+  #region Values
+
+  /// <summary>A new object, <c>Nothing</c> or <c>Me</c>.</summary>
+  private VbaValue ObjectExpression(VbaExpr expression) {
+    switch (expression) {
+      case VbaNew creation:
+        if (!this._classes.TryGetValue(creation.Class, out var info))
+          throw this.Unresolved(creation.Line, $"the class '{creation.Class}' is not declared");
+        return new(new IrNew(IrType.Object(info.Type), info.Constructor, []), VbaType.ObjectOf(info.Type));
+      case VbaNothing:
+        return new(new IrNull(IrVariants.RootObjectType), VbaType.ObjectOf(null));
+      default:
+        if (this._me is not { } me)
+          throw this.Unresolved(expression.Line, "Me outside a procedure of a class");
+        return new(new IrLocalRef(me), VbaType.ObjectOf(this._class!.Type));
+    }
+  }
+
+  /// <summary>
+  /// A value as a <c>Variant</c> a <c>Let</c> stores, or an operator or a condition reads: one that holds
+  /// an object raises 438, <c>Nothing</c> 91, as the default member of an object without one does.
+  /// </summary>
+  private VbaValue LetValue(VbaValue value) {
+    if (!this.Script || (TagsOf(value) & VbaTags.Object) == VbaTags.None)
+      return value;
+    // An object alone raises: the value after it is none, an Empty for the operators that follow.
+    var rest = TagsOf(value) & ~VbaTags.Object;
+    return new(this.ObjectHelper("PlyVarLet", this.Box(value, 0)), VbaType.Variant) { Tags = rest == VbaTags.None ? VbaTags.Empty : rest };
+  }
+
+  /// <summary>A value a <c>Set</c> stores, or <c>Is</c> compares: an object, or <c>Nothing</c>; anything else raises 424.</summary>
+  private VbaValue SetValue(VbaValue value) {
+    if (value.Type.IsObject || (value.Type.IsVariant && value.Tags == VbaTags.Object))
+      return value;
+    return new(this.ObjectHelper("PlyVarSet", this.Box(value, 0)), VbaType.Variant) { Tags = VbaTags.Object };
+  }
+
+  /// <summary>A value converted to or from a reference: boxed as a <c>Variant</c>, its object taken out of one, cast to the class of a typed local.</summary>
+  private IrExpr CoerceObject(VbaValue value, VbaType target, int line) {
+    if (target.IsVariant)
+      return this.Box(value, line);
+    if (!target.IsObject)
+      return this.Coerce(this.Boxed(value, line), target, line);
+
+    if (value.Type.IsObject) {
+      if (value.Expr is IrNull)
+        return new IrNull(target.Ir);
+      // A reference of the target's own class is the value itself, which Coerce returned.
+      return new IrCast(target.Ir, value.Expr);
+    }
+
+    if (!value.Type.IsVariant)
+      throw this.Unresolved(line, $"Type mismatch: '{value.Type}' where '{target}' is expected");
+    var payload = new IrVariantValue(value.Expr, IrVariantTag.Object) { IsTested = value.Tags == VbaTags.Object };
+    return target.Class is null ? payload : new IrCast(target.Ir, payload);
+  }
+
+  /// <summary><c>a Is b</c>: whether two references name the same object, both <c>Nothing</c> too; an operand that is no object raises 424.</summary>
+  private VbaValue Is(VbaValue left, VbaValue right) {
+    var a = this.SetValue(left);
+    var b = this.SetValue(right);
+    IrExpr Root(VbaValue value) => value.Type.IsObject && value.Type.Class is null ? value.Expr
+      : new IrVariantValue(value.Type.IsObject ? new IrVariantOf(IrVariantTag.Object, value.Expr) : value.Expr, IrVariantTag.Object) { IsTested = true };
+    if (a.Type.IsObject && b.Type.IsObject && (a.Type.Class == b.Type.Class || a.Expr is IrNull || b.Expr is IrNull)) {
+      var type = (a.Type.Class ?? b.Type.Class) is { } shared ? IrType.Object(shared) : IrVariants.RootObjectType;
+      IrExpr Typed(VbaValue value) => value.Expr is IrNull ? new IrNull(type) : value.Expr;
+      return new(new IrReferenceEquals(Typed(a), Typed(b)), VbaType.Boolean);
+    }
+
+    return new(new IrReferenceEquals(Root(a), Root(b)), VbaType.Boolean);
+  }
+
+  #endregion
+
+  #region Members
+
+  /// <summary>A field or a procedure of the class being lowered, named bare inside it, as a value; <see langword="null"/> for a name that is none.</summary>
+  private VbaValue? ClassName(string name, IReadOnlyList<VbaExpr> arguments, int line) {
+    if (this._class is not { } info || this._me is not { } me)
+      return null;
+    if (!info.Fields.ContainsKey(name) && !info.Members.ContainsKey(name))
+      return null;
+    return this.Reach(info, new IrLocalRef(me), name, Access.Get, arguments, null, true, line).Value;
+  }
+
+  /// <summary>The store of a value into a field or a property of the class being lowered, named bare, or the call of one of its procedures.</summary>
+  private IrStmt ClassStore(string name, IReadOnlyList<VbaExpr> arguments, VbaExpr? value, Access access, int line) {
+    var (statements, read) = this.Reach(this._class!, new IrLocalRef(this._me!), name, access, arguments, value is null ? null : this.Expression(value), true, line);
+    if (read is { Expr: var called } && !Pure(called))
+      statements.Add(new IrExprStmt(called));
+    return new IrBlock(statements);
+  }
+
+  /// <summary>A member of an object read or called: bound statically on a value of a known class, late otherwise.</summary>
+  private VbaValue Through(VbaValue receiver, string name, Access access, IReadOnlyList<VbaExpr> arguments, int line) {
+    var (statements, value) = this.Through(receiver, name, access, arguments, null, line);
+    this._pending.AddRange(statements);
+    return value!.Value;
+  }
+
+  /// <summary>A member of an object assigned by <c>Let</c> or <c>Set</c>, or called as a statement.</summary>
+  private IrStmt Stored(VbaExpr target, string name, Access access, IReadOnlyList<VbaExpr> arguments, VbaExpr? value, int line) {
+    var receiver = this.Expression(target);
+    var (statements, read) = this.Through(receiver, name, access, arguments, value, line);
+    if (read is { Expr: var called } && !Pure(called))
+      statements.Add(new IrExprStmt(called));
+    return new IrBlock(statements);
+  }
+
+  /// <summary>Whether a bare name inside a class names a field or a procedure of it, not a local.</summary>
+  private bool IsClassName(string name) => this._class is { } info && !this._locals.ContainsKey(name) && (info.Fields.ContainsKey(name) || info.Members.ContainsKey(name));
+
+  /// <summary>A member reached through a value: statically where it is a reference of a class, late-bound otherwise.</summary>
+  private (List<IrStmt> Statements, VbaValue? Value) Through(VbaValue receiver, string name, Access access, IReadOnlyList<VbaExpr> arguments, VbaExpr? value, int line) {
+    if (receiver.Type is { IsObject: true, Class: { } type }) {
+      var info = this._classes[type.Name];
+      var target = receiver.Expr;
+      var statements = new List<IrStmt>();
+      if (target is not (IrLocalRef { Local.Name: "Me" } or IrNew)) {
+        var held = this.Temporary(target.Type, target);
+        target = new IrLocalRef(held);
+        // Nothing has no member: error 424.
+        this._pending.Add(new IrIf(new IrReferenceEquals(target, new IrNull(target.Type)), new IrBlock([this.RaiseStatement(424)]), null));
+      }
+
+      var stored = value is null ? (VbaValue?)null : this.Expression(value);
+      var result = this.Reach(info, target, name, access, arguments, stored, false, line);
+      statements.AddRange(result.Statements);
+      return (statements, result.Value);
+    }
+
+    // Late: the receiver and the arguments as Variants, then the function of the member.
+    var boxed = new List<IrExpr> { this.Box(receiver, line) };
+    boxed.AddRange(arguments.Select(argument => this.Box(this.Expression(argument), line)));
+    var helper = this.LateHelper(access, name, arguments.Count);
+    if (access == Access.Get)
+      return ([], new VbaValue(this.ObjectHelper(helper, [.. boxed]), VbaType.Variant) { Tags = this.Outside });
+
+    var stored2 = this.Expression(value!);
+    boxed.Add(this.Box(access == Access.Let ? this.LetValue(stored2) : this.SetValue(stored2), line));
+    return ([new IrExprStmt(this.ObjectHelper(helper, [.. boxed]))], null);
+  }
+
+  /// <summary>
+  /// A member of an object of a class reached on a receiver: a field, an element of an array field, a
+  /// procedure, an accessor. Its statements, and for a read its value; one the class does not have, or
+  /// has only <c>Private</c> where it is reached through an object, raises 438, a wrong number of
+  /// arguments 450.
+  /// </summary>
+  private (List<IrStmt> Statements, VbaValue? Value) Reach(ClassInfo info, IrExpr receiver, string name, Access access, IReadOnlyList<VbaExpr> arguments, VbaValue? value, bool inside, int line) {
+    var values = arguments.Select(this.Expression).ToList();
+    var stored = value is not { } given ? null : access == Access.Set ? this.Box(this.SetValue(given), line) : this.Box(this.LetValue(given), line);
+    return this.Reached(info, receiver, name, access, values, stored, inside, line);
+  }
+
+  private (List<IrStmt> Statements, VbaValue? Value) Reached(ClassInfo info, IrExpr receiver, string name, Access access, IReadOnlyList<VbaValue> arguments, IrExpr? stored, bool inside, int line) {
+    var empty = new VbaValue(new IrVariantOf(IrVariantTag.Empty, null), VbaType.Variant) { Tags = VbaTags.Empty };
+    (List<IrStmt>, VbaValue?) Raise(int number) => ([this.RaiseStatement(number)], access == Access.Get ? empty : null);
+
+    if (info.Fields.TryGetValue(name, out var field) && (field.IsPublic || inside)) {
+      var load = new IrFieldLoad(receiver, field.Field);
+      // An array field is an array of Variants; cscript would let a store replace it with any value.
+      if (arguments.Count == 0 && field.Type.IsArray)
+        return access == Access.Get ? ([], new VbaValue(load, field.Type)) : throw this.Unsupported(line, $"the store into the array field '{name}' of '{info.Type.Name}', which the IR's array field cannot hold");
+
+      if (arguments.Count == 0)
+        return access == Access.Get ? ([], new VbaValue(load, VbaType.Variant) { Tags = this.Outside }) : ([new IrFieldStore(receiver, field.Field, stored!)], null);
+      // A field that is no array is indexed as cscript indexes a value that holds none (438); an array has one dimension (9).
+      if (!field.Type.IsArray)
+        return Raise(438);
+      if (arguments.Count != 1)
+        return Raise(9);
+      var index = this.Coerce(arguments[0], VbaType.Long, line);
+      return access == Access.Get ? ([], this.Element(new IrArrayLoad(load, index), VbaType.Variant)) : ([new IrStore(load, index, stored!)], null);
+    }
+
+    if (!info.Members.TryGetValue(name, out var member))
+      return Raise(438);
+
+    IrExpr Call(IrMethod method, IrType type, IEnumerable<IrExpr> given) => new IrMethodCall(type, method, receiver, [.. given]);
+    IEnumerable<IrExpr> Boxed() => arguments.Select(argument => this.Box(argument, line));
+    switch (access) {
+      case Access.Let when member.Let is { } let && (let.IsPublic || inside):
+        return arguments.Count == 0 ? ([new IrExprStmt(Call(let.Method, IrType.Void, [stored!]))], null) : Raise(450);
+      case Access.Set when member.Set is { } set && (set.IsPublic || inside):
+        return arguments.Count == 0 ? ([new IrExprStmt(Call(set.Method, IrType.Void, [stored!]))], null) : Raise(450);
+      case Access.Get when member.Body is { } body && (body.IsPublic || inside):
+        if (arguments.Count != body.Arity)
+          return Raise(450);
+        if (!body.IsFunction)
+          return ([new IrExprStmt(Call(body.Method, IrType.Void, Boxed()))], empty);
+        var held = new VbaValue(Call(body.Method, IrType.Variant, Boxed()), VbaType.Variant) { Tags = this.Outside };
+        return ([], held);
+      case Access.Get when member.Get is { } get && (get.IsPublic || inside):
+        return arguments.Count == 0 ? ([], new VbaValue(Call(get.Method, IrType.Variant, []), VbaType.Variant) { Tags = this.Outside }) : Raise(450);
+      default:
+        return Raise(438);
+    }
+  }
+
+  /// <summary>The statement that raises a runtime error of VBScript by its number.</summary>
+  private IrStmt RaiseStatement(int number) => new IrExprStmt(this.ObjectHelper("PlyRaise", new IrConst(IrType.I32, number), new IrStrConst(ObjectError(number))));
+
+  /// <summary>The texts VBScript gives the errors of objects and of their members.</summary>
+  private static string ObjectError(int number) => number switch {
+    9 => "Subscript out of range",
+    91 => "Object variable not set",
+    424 => "Object required",
+    438 => "Object doesn't support this property or method",
+    451 => "Object not a collection",
+    _ => "Wrong number of arguments or invalid property assignment"
+  };
+
+  #endregion
+
+  #region Functions of the lowering's own
+
+  /// <summary>The call of a function the lowering writes itself, which the module then carries.</summary>
+  private IrExpr ObjectHelper(string name, params IrExpr[] arguments) {
+    if (!this._objectHelpers.ContainsKey(name))
+      this._objectHelpers[name] = this.ObjectHelperBody(name);
+    var type = name switch {
+      "PlyRaise" => IrType.Void,
+      "PlyVarTypeNameO" => IrType.String,
+      "PlyVarObj" => IrVariants.RootObjectType,
+      _ when name.StartsWith("PlyLateLet", StringComparison.Ordinal) || name.StartsWith("PlyLateSet", StringComparison.Ordinal) => IrType.Void,
+      _ => IrType.Variant
+    };
+    return new IrCall(name, type, arguments);
+  }
+
+  /// <summary>The name of the late-bound function of an access of a member with a number of arguments.</summary>
+  private string LateHelper(Access access, string member, int arity) {
+    var name = $"PlyLate{access}{arity}_{member.ToLowerInvariant()}";
+    if (!this._objectHelpers.ContainsKey(name))
+      this._objectHelpers[name] = () => this.Late(name, access, member, arity);
+    return name;
+  }
+
+  private Func<IrFunction> ObjectHelperBody(string name) => name switch {
+    "PlyRaise" => this.RaiseHelper,
+    "PlyVarLet" => () => this.Checked("PlyVarLet", value => [
+      new IrIf(new IrBinary(IrBinaryOp.Equal, new IrVariantTagOf(value), I32(9)), new IrBlock([
+        new IrIf(new IrReferenceEquals(new IrVariantValue(value, IrVariantTag.Object) { IsTested = true }, new IrNull(IrVariants.RootObjectType)),
+          new IrBlock([this.RaiseStatement(91)]), new IrBlock([this.RaiseStatement(438)]))
+      ]), null),
+      new IrReturn(value)
+    ], IrType.Variant),
+    "PlyVarSet" => () => this.Checked("PlyVarSet", value => [
+      new IrIf(new IrBinary(IrBinaryOp.NotEqual, new IrVariantTagOf(value), I32(9)), new IrBlock([this.RaiseStatement(424)]), null),
+      new IrReturn(value)
+    ], IrType.Variant),
+    "PlyVarObj" => () => this.Checked("PlyVarObj", value => [
+      new IrIf(new IrBinary(IrBinaryOp.NotEqual, new IrVariantTagOf(value), I32(9)), new IrBlock([this.RaiseStatement(424)]), null),
+      new IrIf(new IrReferenceEquals(new IrVariantValue(value, IrVariantTag.Object) { IsTested = true }, new IrNull(IrVariants.RootObjectType)), new IrBlock([this.RaiseStatement(424)]), null),
+      new IrReturn(new IrVariantValue(value, IrVariantTag.Object) { IsTested = true })
+    ], IrVariants.RootObjectType),
+    _ => this.TypeNameHelper
+  };
+
+  /// <summary>A function of one <c>Variant</c> parameter <c>v</c> whose body the caller gives.</summary>
+  private IrFunction Checked(string name, Func<IrExpr, IReadOnlyList<IrStmt>> body, IrType returns) {
+    var value = new IrLocal("v", IrType.Variant);
+    return new IrFunction(name, false, returns, [value], [], new IrBlock([.. body(new IrLocalRef(value))]));
+  }
+
+  /// <summary><c>PlyRaise n, text</c>: the error raised as the base exception, its number kept for the handler, its text the description.</summary>
+  private IrFunction RaiseHelper() {
+    var number = new IrLocal("n", IrType.I32);
+    var text = new IrLocal("d", IrType.String);
+    var statements = new List<IrStmt>();
+    if (this._errDescription is { } description)
+      statements.Add(new IrGlobalAssign(description, new IrLocalRef(text)));
+    statements.Add(new IrGlobalAssign(this._errRaised!, new IrLocalRef(number)));
+    statements.Add(new IrThrow(new IrNew(IrType.Object(IrExceptionClass.Exception), IrExceptionClass.Constructor(IrExceptionClass.Exception, 1), [new IrLocalRef(text)])));
+    return new IrFunction("PlyRaise", false, IrType.Void, [number, text], [], new IrBlock(statements));
+  }
+
+  /// <summary><c>TypeName</c> of a <c>Variant</c> that may hold an object: <c>Nothing</c>, the name of the object's class, or the name of the kind it holds.</summary>
+  private IrFunction TypeNameHelper() {
+    var value = new IrLocal("v", IrType.Variant);
+    var statements = new List<IrStmt>();
+    var payload = new IrVariantValue(new IrLocalRef(value), IrVariantTag.Object) { IsTested = true };
+    var objects = new List<IrStmt> { new IrIf(new IrReferenceEquals(payload, new IrNull(IrVariants.RootObjectType)), new IrBlock([new IrReturn(new IrStrConst("Nothing"))]), null) };
+    foreach (var info in this._classes.Values)
+      objects.Add(new IrIf(new IrTypeTest(payload, IrType.Object(info.Type)), new IrBlock([new IrReturn(new IrStrConst(info.Type.Name))]), null));
+    objects.Add(new IrReturn(new IrStrConst("Object")));
+    statements.Add(new IrIf(new IrBinary(IrBinaryOp.Equal, new IrVariantTagOf(new IrLocalRef(value)), I32(9)), new IrBlock(objects), null));
+    statements.Add(new IrReturn(this.HelperCall("PlyVarTypeName", new IrLocalRef(value))));
+    return new IrFunction("PlyVarTypeNameO", false, IrType.String, [value], [], new IrBlock(statements));
+  }
+
+  /// <summary>
+  /// The late-bound function of a member: the receiver an object (424 otherwise), then a test of its
+  /// class against each class of the module that has the member, the access of the first that is it,
+  /// and 438 for an object of none.
+  /// </summary>
+  private IrFunction Late(string name, Access access, string member, int arity) {
+    var receiver = new IrLocal("o", IrType.Variant);
+    var arguments = Enumerable.Range(0, arity).Select(index => new IrLocal($"a{index}", IrType.Variant)).ToList();
+    var value = access == Access.Get ? null : new IrLocal("v", IrType.Variant);
+    var parameters = new List<IrLocal> { receiver };
+    parameters.AddRange(arguments);
+    if (value is not null)
+      parameters.Add(value);
+
+    var target = new IrLocal("r", IrVariants.RootObjectType);
+    var statements = new List<IrStmt> { new IrDeclare(target, this.ObjectHelper("PlyVarObj", new IrLocalRef(receiver))) };
+    var given = arguments.Select(argument => new VbaValue(new IrLocalRef(argument), VbaType.Variant) { Tags = this.Outside }).ToList();
+    foreach (var info in this._classes.Values.Where(info => info.Fields.TryGetValue(member, out var field) && field.IsPublic || info.Members.ContainsKey(member))) {
+      var typed = new IrCast(IrType.Object(info.Type), new IrLocalRef(target));
+      var (reached, result) = this.Reached(info, typed, member, access, given, value is null ? null : new IrLocalRef(value), false, 0);
+      List<IrStmt> branch = [.. reached, new IrReturn(result is { } read ? this.Box(read, 0) : null)];
+
+      statements.Add(new IrIf(new IrTypeTest(new IrLocalRef(target), IrType.Object(info.Type)), new IrBlock(branch), null));
+    }
+
+    statements.Add(this.RaiseStatement(438));
+    if (access == Access.Get)
+      statements.Add(new IrReturn(new IrVariantOf(IrVariantTag.Empty, null)));
+    return new IrFunction(name, false, access == Access.Get ? IrType.Variant : IrType.Void, parameters, [target], new IrBlock(statements));
+  }
+
+  /// <summary>The functions of the lowering's own that the functions of the module call, and those they call in turn.</summary>
+  private IEnumerable<IrFunction> ObjectHelpers(IReadOnlyList<IrFunction> functions) {
+    var written = new Dictionary<string, IrFunction>(StringComparer.Ordinal);
+    var pending = new Queue<IrFunction>(functions);
+    while (pending.TryDequeue(out var function)) {
+      foreach (var call in IrTree.Nodes(function.Body).OfType<IrCall>()) {
+        if (written.ContainsKey(call.Function) || !this._objectHelpers.TryGetValue(call.Function, out var make))
+          continue;
+        var made = make();
+        written[call.Function] = made;
+        pending.Enqueue(made);
+      }
+    }
+
+    return written.Values.OrderBy(function => function.Name, StringComparer.Ordinal);
+  }
+
+  #endregion
+
+}

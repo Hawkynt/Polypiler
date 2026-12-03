@@ -226,7 +226,7 @@ internal sealed partial class VbaLowerer {
   private VbaValue? Builtin(string name, IReadOnlyList<VbaExpr> arguments, int line) {
     var key = name.TrimEnd('$').ToLowerInvariant();
     // A Variant takes part only in the built-in functions that convert or look at one.
-    var aware = key is "cbool" or "cbyte" or "cint" or "clng" or "clnglng" or "csng" or "cdbl" or "cstr" or "iif" or "isempty" or "isnull" or "vartype" or "typename" or "isnumeric" or "cvar"
+    var aware = key is "cbool" or "cbyte" or "cint" or "clng" or "clnglng" or "csng" or "cdbl" or "cstr" or "iif" or "isempty" or "isnull" or "vartype" or "typename" or "isnumeric" or "cvar" or "isobject"
         or "ccur" or "cdate" or "dateserial" or "timeserial" or "year" or "month" or "day" or "weekday" or "hour" or "minute" or "second"
       || key.StartsWith("plyir", StringComparison.Ordinal);
     VbaValue Argument(int index) {
@@ -268,7 +268,8 @@ internal sealed partial class VbaLowerer {
     if (this._raw && key.StartsWith("plyir", StringComparison.Ordinal))
       return this.Primitive(key, arguments, line);
 
-    if (key is "isempty" or "isnull" or "vartype" or "typename" or "isnumeric" or "cvar") {
+    // IsObject is VBScript's: a standard module has no objects to ask about.
+    if (key is "isempty" or "isnull" or "vartype" or "typename" or "isnumeric" or "cvar" || key == "isobject" && this.Script) {
       Arity(1);
       return this.VariantBuiltin(key, Argument, line);
     }

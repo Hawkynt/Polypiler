@@ -45,10 +45,11 @@ internal sealed partial class VbaLowerer {
 
   /// <summary>Makes the globals of the description and of a raised number where the module reads the one or raises the other.</summary>
   private void PrepareErr(IEnumerable<VbaDeclaration> declarations) {
-    var statements = declarations.OfType<VbaProcedure>().SelectMany(procedure => All(procedure.Body)).ToList();
+    var statements = declarations.OfType<VbaProcedure>().Concat(declarations.OfType<VbaClassDeclaration>().SelectMany(type => type.Members)).SelectMany(procedure => All(procedure.Body)).ToList();
     if (statements.SelectMany(Roots).SelectMany(Expressions).Any(IsErrDescription))
       this._errDescription = new IrGlobal("ErrDescription", IrType.String, new IrStrConst(""));
-    if (statements.OfType<VbaCallStatement>().Any(IsRaisedAsBase))
+    // The errors of objects are raised as the base exception too.
+    if (statements.OfType<VbaCallStatement>().Any(IsRaisedAsBase) || declarations.OfType<VbaClassDeclaration>().Any())
       this._errRaised = new IrGlobal("ErrRaised", IrType.I32, new IrConst(IrType.I32, 0));
   }
 
@@ -68,6 +69,7 @@ internal sealed partial class VbaLowerer {
   /// <summary>The expressions a statement holds itself, not those of its blocks.</summary>
   private static IEnumerable<VbaExpr> Roots(VbaStatement statement) => statement switch {
     VbaAssign assign => [assign.Target, assign.Value],
+    VbaSet set => [set.Target, set.Value],
     VbaCallStatement call => [call.Target, .. call.Arguments],
     VbaIf conditional => conditional.Branches.Select(branch => branch.Condition),
     VbaSelect select => [select.Value, .. select.Cases.SelectMany(section => section.Clauses).SelectMany(clause => clause.Upper is { } upper ? [clause.Value, upper] : new[] { clause.Value })],

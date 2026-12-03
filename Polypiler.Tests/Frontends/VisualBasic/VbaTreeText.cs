@@ -37,8 +37,10 @@ internal static class VbaTreeText {
     var type = value.GetType();
     var parts = new StringBuilder(type.Name.StartsWith("Vba", StringComparison.Ordinal) ? type.Name[3..] : type.Name);
     var children = new List<string>();
-    foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(property => property.GetIndexParameters().Length == 0).OrderBy(property => property.MetadataToken)) {
+    foreach (var property in Properties(type).OrderBy(property => property.MetadataToken)) {
       var child = property.GetValue(value);
+      if (Unset(property, child))
+        continue;
       if (child is string text && property.Name is "Name" or "Operator" or "Construct" or "Kind" or "Label" or "Target" or "Variable" or "Is" or "Text" or "Suffix")
         children.Add(property.Name + "=" + text);
       else if (child is not (null or string or bool or int or long or double))
@@ -50,6 +52,24 @@ internal static class VbaTreeText {
     if (children.Count > 0)
       parts.Append('(').Append(string.Join(" ", children)).Append(')');
     return parts.ToString();
+  }
+
+  private static IEnumerable<PropertyInfo> Properties(Type type)
+    => type.GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(property => property.GetIndexParameters().Length == 0);
+
+  /// <summary>
+  /// Whether a property is no part of the recorded tree: one VBScript's forms compute of the others, or one only VBScript's
+  /// classes set (<c>Accessor</c>, <c>Member</c>, <c>Binds</c>, an <c>init</c> property no constructor takes)
+  /// at its default, so that the trees of the classic language stay as recorded.
+  /// </summary>
+  private static bool Unset(PropertyInfo property, object? value) {
+    var positional = property.DeclaringType!.GetConstructors().Any(constructor => constructor.GetParameters().Any(parameter => parameter.Name == property.Name));
+    if (positional)
+      return false;
+    // The properties VBScript's classes and For Each compute of the others are no part of the tree.
+    if (property.SetMethod is null)
+      return property.Name is "ResultName" or "Hold" or "Loop";
+    return value is null or false || (value is Enum member && Convert.ToInt32(member, CultureInfo.InvariantCulture) == 0);
   }
 
   private static void Write(StringBuilder text, object? value, int depth) {
@@ -90,7 +110,9 @@ internal static class VbaTreeText {
     var type = value.GetType();
     text.Append(type.Name).Append('(');
     var first = true;
-    foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(property => property.GetIndexParameters().Length == 0).OrderBy(property => property.Name, StringComparer.Ordinal)) {
+    foreach (var property in Properties(type).OrderBy(property => property.Name, StringComparer.Ordinal)) {
+      if (Unset(property, property.GetValue(value)))
+        continue;
       if (!first)
         text.Append(", ");
       first = false;

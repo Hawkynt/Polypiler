@@ -507,10 +507,14 @@ internal sealed partial class VbaLowerer {
     End Function
 
     Private Function PlyVarForTest(ByVal v As Variant, ByVal e As Variant, ByVal s As Variant) As Boolean
-        If PlyVarDbl(s) >= 0 Then
-            PlyVarForTest = PlyVarCmp(v, e) <= 0
+        Dim c As Long
+        c = PlyVarCmp(v, e)
+        If c = 2 Then
+            PlyVarForTest = False
+        ElseIf PlyVarDbl(s) >= 0 Then
+            PlyVarForTest = c <= 0
         Else
-            PlyVarForTest = PlyVarCmp(v, e) >= 0
+            PlyVarForTest = c >= 0
         End If
     End Function
     """;
