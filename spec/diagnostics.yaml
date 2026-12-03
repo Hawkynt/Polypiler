@@ -848,6 +848,51 @@ codes:
     area: ir
     owner: IR-INTERP
     surfaces: "ExecutionResult.Diagnostics of IrInterpreter.Run, outcome Aborted, never thrown, when an evaluator reports an access outside its region (EvaluationContext.OutOfBounds) under InterpreterOptions.Bounds = CheckAll; under Contract the access behaves as its contract says"
+  - code: PLY0200
+    severity: error
+    exit: InvalidSource
+    title: unknown type
+    message: "unknown type '<spelling>'"
+    rule: types.registry.unknown
+    area: types
+    owner: TYPE-REGISTRY
+    surfaces: "TypeRegistryException of ITypeRegistry.Require and RequireAlias, for a spelling or an alias that names no type (spellings are exact: 'U32' and ' u32' are not 'u32'), and of RegisterAlias and RegisterConversion, for a target or a side that resolves to no type"
+  - code: PLY0201
+    severity: error
+    exit: InternalError
+    title: type already registered
+    message: "type '<spelling>' is already registered"
+    rule: types.registry.duplicate
+    area: types
+    owner: TYPE-REGISTRY
+    surfaces: "TypeRegistryException of ITypeRegistry.Register, for an identity that already resolves, registered or of a family, and of RegisterAlias, as '<namespace>:<name>', for a name its namespace already has"
+  - code: PLY0202
+    severity: error
+    exit: InternalError
+    title: invalid type descriptor
+    message: "invalid descriptor for '<spelling>': <reason>"
+    rule: types.registry.invalid
+    area: types
+    owner: TYPE-REGISTRY
+    surfaces: "TypeRegistryException of ITypeRegistry.Register, for a spelling that is not lower-case ASCII, negative storage bits, an alignment that is no power of two, an undefined family or compute class, or a parameter the family requires that is missing or out of its values; of RegisterAlias, for a malformed namespace or name; of RegisterConversion, for a conversion from a type to itself, an undefined exactness, no opcode or a pair that already has one"
+  - code: PLY0203
+    severity: error
+    exit: UnsupportedConstruct
+    title: no conversion defined
+    message: "no conversion from <from> to <to> is defined"
+    rule: types.registry.conversion
+    area: types
+    owner: TYPE-REGISTRY
+    surfaces: "TypeRegistryException of ITypeRegistry.RequireConversion, for a pair no contract is registered for; equal storage sizes never imply one"
+  - code: PLY0204
+    severity: error
+    exit: InvalidSource
+    title: ambiguous alias
+    message: "alias '<name>' is ambiguous without a namespace: <namespace>:<name>, ..."
+    rule: types.registry.ambiguous
+    area: types
+    owner: TYPE-REGISTRY
+    surfaces: "TypeRegistryException of ITypeRegistry.ResolveAlias and RequireAlias without a namespace, for a name that names different types in different namespaces, listed in ordinal order of the namespaces"
   - code: PLY0250
     severity: error
     exit: InternalError

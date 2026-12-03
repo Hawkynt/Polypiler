@@ -39,6 +39,56 @@ flowchart TB
   Foreign --> ABI
 ```
 
+## The semantic type registry
+
+`Polypiler.Core.Types` holds the port `ITypeRegistry` of PRD §5.3 (#133). A type's identity is its canonical spelling, a `TypeId` such as `u32`, compared ordinally. No CLR type and no size is an identity. Its `TypeDescriptor` records:
+
+- the family;
+- the storage bits and their alignment;
+- whether the byte order depends on the target;
+- what operations may do with it (`Arithmetic`, `StorageOnly`, `Opaque`);
+- the family's parameters, such as `signed` for an integer.
+
+`TypeRegistry.CreateDefault()` contains:
+
+- **Built-in types:** the six rows of `spec/types/builtin.yaml` (`void`, `bool`, `iptr`, `uptr`, `exception` and `scope`). [`type.schema.json`](../../spec/types/type.schema.json) describes the file.
+- **The integer family:** `IntegerFamily` resolves `u<N>` and `i<N>` for every width from 1 to 65,536. It makes a descriptor only when a spelling is asked for. The storage is the width. The alignment is the next power of two of the width, at least 8 bits and at most 64; the layouts of wider integers wait for #895.
+- **Aliases:** the names in `spec/types/aliases.yaml`, grouped by namespace. Examples are `csharp:uint`, `c:uint32_t`, `pb:DWORD` and `bitbench:dword`, which all name `u32`.
+
+Lookups are exact:
+
+- `U32` and ` u32` name no type.
+- An alias names an existing type and never creates one.
+- A name looked up without a namespace resolves only when every namespace that has it agrees on the type. Otherwise the lookup fails with `PLY0204`. For example, `byte` is `u8` in C# but `i8` in Java.
+
+A conversion exists only where a `ConversionContract` was registered for that pair. Equal storage sizes never make one. Each contract records:
+
+- the source and target types;
+- how exact it is (`Exact`, `Rounded`, `Lossy`, `Partial`);
+- the operation that performs it.
+
+`RepresentationBinding` carries the layers from the table above, plus the fewest bits that hold every value:
+
+- the semantic type;
+- the minimum bits;
+- the storage type;
+- the execution type;
+- the ABI type.
+
+`RepresentationBinding.Of` puts the semantic type on every layer. A layer may change only by a pass that proves the difference cannot be observed (#371, #259, #76).
+
+The registry refuses a request by throwing a `TypeRegistryException`, whose diagnostic gives the reason:
+
+| Code | When |
+|---|---|
+| `PLY0200` | the type is unknown |
+| `PLY0201` | the type or alias is already registered |
+| `PLY0202` | the descriptor, alias or contract is invalid |
+| `PLY0203` | no conversion is defined for the pair |
+| `PLY0204` | the alias is ambiguous without a namespace |
+
+`spec/types/families.yaml` lists every family of types and the issue that delivers it. Once a family's issue is closed and its entry is marked `available`, its spellings must resolve. The "Integer Types" table of BitBench's pinned ReadMe is the oracle for the names. Every row of an available family resolves under its own name and under each language name the table lists.
+
 ## Abstract interpretation
 
 Analyses should expose facts **at a program point**, not just an unqualified global range:
