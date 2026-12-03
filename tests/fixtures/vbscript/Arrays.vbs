@@ -1,7 +1,8 @@
 Option Explicit
 
 Function NumericReDim()
-  Dim a(2), i, sum
+  Dim a(), i, sum
+  ReDim a(2)
   a(0) = 10 : a(1) = 20 : a(2) = 30
   ReDim Preserve a(4)
   a(3) = 40 : a(4) = 50
@@ -16,7 +17,8 @@ Function NumericReDim()
 End Function
 
 Function StringArrayReDim()
-  Dim s(1)
+  Dim s()
+  ReDim s(1)
   s(0) = "hello"
   s(1) = "world"
   ReDim Preserve s(2)

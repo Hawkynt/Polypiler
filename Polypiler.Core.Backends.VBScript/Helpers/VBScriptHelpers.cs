@@ -82,6 +82,9 @@ internal static class VBScriptHelpers {
   public const string WriteLine = "ply_write_line";
   public const string FmtNum = "ply_fmt_num";
   public const string FmtBool = "ply_fmt_bool";
+  public const string FmtVb = "ply_fmt_vb";
+  public const string FmtRadix = "ply_fmt_radix";
+  public const string ParseNum = "ply_parse_num";
   public const string Cell = "ply_cell";
   public const string CollectionSupport = "ply_collections";
   public const string ArrSeq = "ply_arr_seq";
@@ -138,7 +141,7 @@ internal static class VBScriptHelpers {
     NewArr, CheckIdx, ArrCopy, ArrFill, ArrEq, LoadEndian, StoreEndian,
     StrUnit, StrFromUnits, StrToUnits, StrRepeat, StrSub, StrIndexOf, StrLastIndexOf,
     StrStarts, StrEnds, StrContains, StrReplace, StrReplaceFirst, StrSplit, StrTrim, StrPad,
-    CheckNull, Unwrap, UnwrapObj, ErrSupport, WriteLine, FmtNum, FmtBool,
+    CheckNull, Unwrap, UnwrapObj, ErrSupport, WriteLine, FmtNum, FmtBool, FmtVb, FmtRadix, ParseNum,
     Cell, CollectionSupport, ArrSeq, TaskSupport, SpanSupport, PtrSupport
   ];
 
@@ -933,6 +936,52 @@ internal static class VBScriptHelpers {
     [FmtBool] = """
       Function ply_fmt_bool(ByVal v)
         If v Then ply_fmt_bool = "True" Else ply_fmt_bool = "False"
+      End Function
+      """,
+    // Visual Basic's text of a Double or a Single is CStr's own (VarBstrFromR8, VarBstrFromR4); only its
+    // decimal separator follows the session locale, which the code unit given replaces.
+    [FmtVb] = """
+      Function ply_fmt_vb(ByVal v, ByVal sep)
+        Dim half
+        half = CStr(0.5)
+        ply_fmt_vb = Replace(CStr(v), Mid(half, 2, Len(half) - 2), ChrW(sep))
+      End Function
+      """,
+    // The digits of an integer in a radix, at least minDigits of them: a minus sign before the magnitude,
+    // or the bits of a negative value at its width.
+    [FmtRadix] = """
+      Function ply_fmt_radix(ByVal v, ByVal radix, ByVal minDigits, ByVal upper, ByVal twos, ByVal bits)
+        Dim digits, neg, s, q
+        If upper Then digits = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ" Else digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+        v = CDbl(v)
+        neg = False
+        If v < 0 Then
+          If twos Then
+            v = v + 2 ^ bits
+          Else
+            neg = True
+            v = -v
+          End If
+        End If
+        s = ""
+        Do
+          q = Int(v / radix)
+          If q * radix > v Then q = q - 1
+          s = Mid(digits, v - q * radix + 1, 1) & s
+          v = q
+        Loop While v > 0
+        If Len(s) < minDigits Then s = String(minDigits - Len(s), "0") & s
+        If neg Then s = "-" & s
+        ply_fmt_radix = s
+      End Function
+      """,
+    // A number from its invariant text, a point before its decimals: CDbl reads the session locale's
+    // separator, which takes the point's place.
+    [ParseNum] = """
+      Function ply_parse_num(ByVal s)
+        Dim half
+        half = CStr(0.5)
+        ply_parse_num = CDbl(Replace(s, ".", Mid(half, 2, Len(half) - 2)))
       End Function
       """,
     [Pext32] = """

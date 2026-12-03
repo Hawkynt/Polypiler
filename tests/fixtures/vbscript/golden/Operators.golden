@@ -8107,136 +8107,1195 @@ def _float_pow_add_qint22(r: list[int], a: list[int], b: list[int]) -> None:
     r[3] = 0
     r[4] = ex & 0xFFFF_FFFF_FFFF_FFFF
     r[5] = a[5]
-#### vbscript exit 3 10688
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantTagOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantTagOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantTagOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantTagOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantTagOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantTagOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantTagOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantValue' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantValue' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantValue' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantValue' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantTagOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantValue' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantValue' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantValue' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantValue' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantValue' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantValue' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantValue' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantValue' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'ParseDotNet' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'FormatRadix' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantTagOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantValue' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantValue' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantTagOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantValue' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantTagOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantValue' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantValue' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantValue' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'FormatRadix' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantValue' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'FormatRadix' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantValue' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'FormatRadix' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantValue' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'FormatVisualBasic' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantValue' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'FormatVisualBasic' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'FloatBits' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'FloatBits' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'FloatBits' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'FloatBits' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'BitsFloat' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'FloatBits' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'FloatBits' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'LeadingZeroCount' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'BitsFloat' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'FloatBits' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'FloatBits' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'FloatBits' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'LeadingZeroCount' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'LeadingZeroCount' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'FloatBits' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'FloatBits' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'BitsFloat' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'FloatBits' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'FloatBits' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'TrailingZeroCount' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'LeadingZeroCount' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'TrailingZeroCount' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'TrailingZeroCount' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'LeadingZeroCount' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'FloatBits' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'LeadingZeroCount' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'FloatBits' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'TrailingZeroCount' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'FloatBits' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'TrailingZeroCount' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'LeadingZeroCount' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'BitsFloat' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'BitsFloat' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'FloatBits' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'BitsFloat' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'FloatBits' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'FloatBits' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'FloatBits' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'FloatBits' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'BitsFloat' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'LeadingZeroCount' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'LeadingZeroCount' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'LeadingZeroCount' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'LeadingZeroCount' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'BitsFloat' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'BitsFloat' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'FloatBits' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'BitsFloat' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'BitsFloat' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'LeadingZeroCount' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'LeadingZeroCount' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'LeadingZeroCount' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'LeadingZeroCount' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'LeadingZeroCount' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'LeadingZeroCount' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'LeadingZeroCount' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'LeadingZeroCount' cannot be emitted as VBScript
-polypiler: 131 error(s), 0 warning(s)
+#### vbscript Operators.vbs 36888
+Option Explicit
+
+Function ply_u8(ByVal x)
+  Dim m
+  m = CDbl(x)
+  ply_u8 = CLng(m - Int(m / 256.0) * 256.0)
+End Function
+
+Function ply_i16(ByVal x)
+  Dim m
+  m = CDbl(x)
+  m = m - Int(m / 65536.0) * 65536.0
+  If m >= 32768.0 Then m = m - 65536.0
+  ply_i16 = CLng(m)
+End Function
+
+Function ply_u16(ByVal x)
+  Dim m
+  m = CDbl(x)
+  ply_u16 = CLng(m - Int(m / 65536.0) * 65536.0)
+End Function
+
+Function ply_i32(ByVal x)
+  Dim m
+  m = CDbl(x)
+  m = m - Int(m / 4294967296.0) * 4294967296.0
+  If m >= 2147483648.0 Then m = m - 4294967296.0
+  ply_i32 = CLng(m)
+End Function
+
+Function ply_and32(ByVal a, ByVal b)
+  ply_and32 = ply_i32(a) And ply_i32(b)
+End Function
+
+Function ply_or32(ByVal a, ByVal b)
+  ply_or32 = ply_i32(a) Or ply_i32(b)
+End Function
+
+Function ply_xor32(ByVal a, ByVal b)
+  ply_xor32 = ply_i32(a) Xor ply_i32(b)
+End Function
+
+Function ply_not32(ByVal a)
+  ply_not32 = Not ply_i32(a)
+End Function
+
+Function ply_div32(ByVal a, ByVal b)
+  If b = 0 Then Err.Raise vbObjectError + 1001, "DivideByZeroException", "Attempted to divide by zero."
+  If CDbl(a) = -2147483648.0 And b = -1 Then Err.Raise vbObjectError + 1002, "OverflowException", "Arithmetic operation resulted in an overflow."
+  ply_div32 = CLng(Fix(CDbl(a) / CDbl(b)))
+End Function
+
+Function ply_rem32(ByVal a, ByVal b)
+  If b = 0 Then Err.Raise vbObjectError + 1001, "DivideByZeroException", "Attempted to divide by zero."
+  If CDbl(a) = -2147483648.0 And b = -1 Then Err.Raise vbObjectError + 1002, "OverflowException", "Arithmetic operation resulted in an overflow."
+  ply_rem32 = CLng(CDbl(a) - Fix(CDbl(a) / CDbl(b)) * CDbl(b))
+End Function
+
+Function ply_chk_range(ByVal v, ByVal lo, ByVal hi)
+  Dim d
+  d = CDbl(v)
+  If d < lo Or d > hi Then Err.Raise vbObjectError + 1002, "OverflowException", "Arithmetic operation resulted in an overflow."
+  ply_chk_range = d
+End Function
+
+Function ply_f2i(ByVal v, ByVal lo, ByVal hi, ByVal doTrap)
+  Dim d
+  d = Fix(CDbl(v))
+  If d < lo Then
+    If doTrap Then Err.Raise vbObjectError + 1002, "OverflowException", "Arithmetic operation resulted in an overflow."
+    ply_f2i = lo
+    Exit Function
+  End If
+  If d > hi Then
+    If doTrap Then Err.Raise vbObjectError + 1002, "OverflowException", "Arithmetic operation resulted in an overflow."
+    ply_f2i = hi
+    Exit Function
+  End If
+  ply_f2i = d
+End Function
+
+Function ply_str_unit(ByVal s, ByVal i)
+  If i < 0 Or i >= Len(s) Then Err.Raise vbObjectError + 1003, "IndexOutOfRangeException", "Index was outside the bounds of the array."
+  ply_str_unit = CLng(AscW(Mid(s, i + 1, 1)) And &HFFFF&)
+End Function
+
+Dim ply_last_err
+Set ply_last_err = Nothing
+
+Class ply_Exception
+  Public ply_kind
+  Public Message
+  Public InnerException
+  Public Function ply_is(ByVal t)
+    If t = "Exception" Or t = ply_kind Then
+      ply_is = True
+      Exit Function
+    End If
+    If t = "ArithmeticException" And (ply_kind = "DivideByZeroException" Or ply_kind = "OverflowException") Then
+      ply_is = True
+      Exit Function
+    End If
+    If t = "ArgumentException" And ply_kind = "ArgumentOutOfRangeException" Then
+      ply_is = True
+      Exit Function
+    End If
+    ply_is = False
+  End Function
+End Class
+
+Function ply_make_err(ByVal kind, ByVal msg, ByVal inner)
+  Dim e
+  Set e = New ply_Exception
+  e.ply_kind = kind
+  e.Message = msg
+  Set e.InnerException = inner
+  Set ply_make_err = e
+End Function
+
+Sub ply_throw(ByVal exObj)
+  If exObj Is Nothing Then Err.Raise vbObjectError + 1004, "NullReferenceException", "Object reference not set to an instance of an object."
+  Set ply_last_err = exObj
+  Err.Raise vbObjectError + 1099, exObj.ply_kind, exObj.Message
+End Sub
+
+Function ply_capture_err(ByVal num, ByVal src, ByVal desc)
+  Dim e, k
+  If num = vbObjectError + 1099 And Not (ply_last_err Is Nothing) Then
+    Set e = ply_last_err
+    Set ply_last_err = Nothing
+    Set ply_capture_err = e
+    Exit Function
+  End If
+  If num = 11 Then
+    k = "DivideByZeroException"
+  ElseIf num = 6 Then
+    k = "OverflowException"
+  ElseIf num = 9 Then
+    k = "IndexOutOfRangeException"
+  ElseIf Len(src) > 0 Then
+    k = src
+  Else
+    k = "Exception"
+  End If
+  Set ply_capture_err = ply_make_err(k, desc, Nothing)
+End Function
+
+Function ply_fmt_vb(ByVal v, ByVal sep)
+  Dim half
+  half = CStr(0.5)
+  ply_fmt_vb = Replace(CStr(v), Mid(half, 2, Len(half) - 2), ChrW(sep))
+End Function
+
+Function ply_fmt_radix(ByVal v, ByVal radix, ByVal minDigits, ByVal upper, ByVal twos, ByVal bits)
+  Dim digits, neg, s, q
+  If upper Then digits = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ" Else digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+  v = CDbl(v)
+  neg = False
+  If v < 0 Then
+    If twos Then
+      v = v + 2 ^ bits
+    Else
+      neg = True
+      v = -v
+    End If
+  End If
+  s = ""
+  Do
+    q = Int(v / radix)
+    If q * radix > v Then q = q - 1
+    s = Mid(digits, v - q * radix + 1, 1) & s
+    v = q
+  Loop While v > 0
+  If Len(s) < minDigits Then s = String(minDigits - Len(s), "0") & s
+  If neg Then s = "-" & s
+  ply_fmt_radix = s
+End Function
+
+Function ply_parse_num(ByVal s)
+  Dim half
+  half = CStr(0.5)
+  ply_parse_num = CDbl(Replace(s, ".", Mid(half, 2, Len(half) - 2)))
+End Function
+
+
+Function Precedence()
+  Dim Precedence_2, a, b, c, d, e
+  Precedence_2 = 0.0
+  a = 0.0
+  b = 0.0
+  c = 0.0
+  d = 0
+  e = 0.0
+  a = PlyPow(PlyPow(CDbl(2), CDbl(3)), CDbl(2))
+  b = PlyPow(CDbl(ply_i16(ply_chk_range(ply_i32(CDbl(0) - CDbl(ply_i32(2))), -32768.0, 32767.0))), CDbl(2))
+  c = PlyPow(CDbl(2), CDbl(ply_i16(ply_chk_range(ply_i32(CDbl(0) - CDbl(ply_i32(2))), -32768.0, 32767.0))))
+  d = ply_i16(ply_chk_range(ply_i32(CDbl(ply_i32(ply_i16(ply_chk_range(ply_i32(CDbl(ply_i32(5)) + CDbl(ply_i32(ply_i16(ply_chk_range(ply_div32(ply_i32(7), ply_i32(2)), -32768.0, 32767.0))))), -32768.0, 32767.0)))) + CDbl(ply_i32(ply_i16(ply_chk_range(ply_rem32(ply_i32(ply_i16(ply_chk_range(ply_i32(CDbl(0) - CDbl(ply_i32(7))), -32768.0, 32767.0))), ply_i32(3)), -32768.0, 32767.0))))), -32768.0, 32767.0))
+  e = PlyDivD(CDbl(7), CDbl(2))
+  Precedence_2 = PlyCheckD((CDbl(PlyCheckD((CDbl(PlyCheckD((CDbl(PlyCheckD((CDbl(a) + CDbl(b)))) + CDbl(c)))) + CDbl(CDbl(d))))) + CDbl(e)))
+  Precedence = CDbl(Precedence_2)
+  Exit Function
+End Function
+
+Function BitwiseOps(ByVal x, ByVal y)
+  Dim BitwiseOps_2
+  BitwiseOps_2 = Empty
+  BitwiseOps_2 = PlyVarArith(0, PlyVarBits(1, PlyVarBits(0, x, y), PlyVarBits(2, x, y)), PlyVarBitNot(x))
+  BitwiseOps = BitwiseOps_2
+  Exit Function
+End Function
+
+Function LogicalOps(ByVal a, ByVal b)
+  Dim LogicalOps_2, ply_b1, ply_b2
+  LogicalOps_2 = False
+  ply_b2 = CBool(a)
+  If ply_b2 Then
+    ply_b2 = CBool((Not (b)))
+  End If
+  ply_b1 = CBool(ply_b2)
+  If Not ply_b1 Then
+    ply_b1 = CBool(((a) <> (b)))
+  End If
+  LogicalOps_2 = ply_b1
+  LogicalOps = LogicalOps_2
+  Exit Function
+End Function
+
+Function Comparisons(ByVal x, ByVal y)
+  Dim Comparisons_2, c
+  Comparisons_2 = 0
+  c = 0
+  c = 0
+  If PlyVarIsTrue(PlyVarCmpOp(PlyVarCmp(x, y), 0)) Then
+    c = ply_i16(ply_f2i(Round(CDbl((CDbl(CDbl(c)) + CDbl(CDbl(1))))), -32768.0, 32767.0, True))
+  End If
+  If PlyVarIsTrue(PlyVarCmpOp(PlyVarCmp(x, y), 1)) Then
+    c = ply_i16(ply_f2i(Round(CDbl((CDbl(CDbl(c)) + CDbl(CDbl(2))))), -32768.0, 32767.0, True))
+  End If
+  If PlyVarIsTrue(PlyVarCmpOp(PlyVarCmp(x, y), 2)) Then
+    c = ply_i16(ply_f2i(Round(CDbl((CDbl(CDbl(c)) + CDbl(CDbl(4))))), -32768.0, 32767.0, True))
+  End If
+  If PlyVarIsTrue(PlyVarCmpOp(PlyVarCmp(x, y), 3)) Then
+    c = ply_i16(ply_f2i(Round(CDbl((CDbl(CDbl(c)) + CDbl(CDbl(8))))), -32768.0, 32767.0, True))
+  End If
+  If PlyVarIsTrue(PlyVarCmpOp(PlyVarCmp(x, y), 4)) Then
+    c = ply_i16(ply_f2i(Round(CDbl((CDbl(CDbl(c)) + CDbl(CDbl(16))))), -32768.0, 32767.0, True))
+  End If
+  If PlyVarIsTrue(PlyVarCmpOp(PlyVarCmp(x, y), 5)) Then
+    c = ply_i16(ply_f2i(Round(CDbl((CDbl(CDbl(c)) + CDbl(CDbl(32))))), -32768.0, 32767.0, True))
+  End If
+  Comparisons_2 = c
+  Comparisons = CInt(Comparisons_2)
+  Exit Function
+End Function
+
+Function StringComparisons(ByVal a, ByVal b)
+  Dim StringComparisons_2, c
+  StringComparisons_2 = 0
+  c = 0
+  c = 0
+  If (StrComp(a, b, 0) = 0) Then
+    c = ply_i16(ply_f2i(Round(CDbl((CDbl(CDbl(c)) + CDbl(CDbl(1))))), -32768.0, 32767.0, True))
+  End If
+  If (Not ((StrComp(a, b, 0) = 0))) Then
+    c = ply_i16(ply_f2i(Round(CDbl((CDbl(CDbl(c)) + CDbl(CDbl(2))))), -32768.0, 32767.0, True))
+  End If
+  If ((StrComp(a, b, 0)) < (0)) Then
+    c = ply_i16(ply_f2i(Round(CDbl((CDbl(CDbl(c)) + CDbl(CDbl(4))))), -32768.0, 32767.0, True))
+  End If
+  If ((StrComp(a, b, 0)) <= (0)) Then
+    c = ply_i16(ply_f2i(Round(CDbl((CDbl(CDbl(c)) + CDbl(CDbl(8))))), -32768.0, 32767.0, True))
+  End If
+  If ((StrComp(a, b, 0)) > (0)) Then
+    c = ply_i16(ply_f2i(Round(CDbl((CDbl(CDbl(c)) + CDbl(CDbl(16))))), -32768.0, 32767.0, True))
+  End If
+  If ((StrComp(a, b, 0)) >= (0)) Then
+    c = ply_i16(ply_f2i(Round(CDbl((CDbl(CDbl(c)) + CDbl(CDbl(32))))), -32768.0, 32767.0, True))
+  End If
+  StringComparisons_2 = c
+  StringComparisons = CInt(StringComparisons_2)
+  Exit Function
+End Function
+
+Function ConcatAndPlus(ByVal n)
+  Dim ConcatAndPlus_2, ply_c1
+  ConcatAndPlus_2 = ""
+  If True Then
+    ply_c1 = "True"
+  Else
+    ply_c1 = "False"
+  End If
+  ConcatAndPlus_2 = ((((("v=" & PlyVarText(n)) & ",") & ply_c1) & ":") & ("ab" & "cd"))
+  ConcatAndPlus = CStr(ConcatAndPlus_2)
+  Exit Function
+End Function
+
+Function PlyCheckD(ByVal x)
+  Dim PlyCheckD_2
+  PlyCheckD_2 = 0.0
+  If ((x) <> (x)) Then
+    Call ply_throw(ply_make_err("ArgumentException", "Value does not fall within the expected range.", Nothing))
+  End If
+  If (((CDbl(x) - CDbl(x))) <> (CDbl(0))) Then
+    Call ply_throw(ply_make_err("OverflowException", "Arithmetic operation resulted in an overflow.", Nothing))
+  End If
+  PlyCheckD_2 = x
+  PlyCheckD = PlyCheckD_2
+  Exit Function
+End Function
+
+Function PlyDivD(ByVal a, ByVal b)
+  Dim PlyDivD_2, ply_b1
+  PlyDivD_2 = 0.0
+  If ((b) = (CDbl(0))) Then
+    ply_b1 = CBool(((a) = (CDbl(0))))
+    If Not ply_b1 Then
+      ply_b1 = CBool(((a) <> (a)))
+    End If
+    If ply_b1 Then
+      Call ply_throw(ply_make_err("OverflowException", "Arithmetic operation resulted in an overflow.", Nothing))
+    End If
+    Call ply_throw(ply_make_err("DivideByZeroException", "Attempted to divide by zero.", Nothing))
+  End If
+  PlyDivD_2 = PlyCheckD((CDbl(a) / CDbl(b)))
+  PlyDivD = PlyDivD_2
+  Exit Function
+End Function
+
+Function PlyPow(ByVal a, ByVal b)
+  Dim PlyPow_2
+  PlyPow_2 = 0.0
+  PlyPow_2 = PlyCheckD((CDbl(a) ^ CDbl(b)))
+  PlyPow = PlyPow_2
+  Exit Function
+End Function
+
+Function PlyVarArith(ByVal op, ByVal a, ByVal b)
+  Dim PlyVarArith_2, ta, tb, r, rb, x, y, z, ply_b1, ply_b2, ply_b3, ply_b4, ply_b5, ply_b6, ply_b7, ply_b8, ply_b9, ply_b10, ply_b11
+  PlyVarArith_2 = Empty
+  ta = 0
+  tb = 0
+  r = 0
+  rb = 0
+  x = 0.0
+  y = 0.0
+  z = 0.0
+  ta = ply_i16(ply_chk_range(VarType(a), -32768.0, 32767.0))
+  tb = ply_i16(ply_chk_range(VarType(b), -32768.0, 32767.0))
+  ply_b1 = CBool(((ply_i32(ta)) = (ply_i32(1))))
+  If Not ply_b1 Then
+    ply_b1 = CBool(((ply_i32(tb)) = (ply_i32(1))))
+  End If
+  If ply_b1 Then
+    PlyVarArith_2 = Null
+    PlyVarArith = PlyVarArith_2
+    Exit Function
+  End If
+  If ((ply_i32(op)) = (ply_i32(0))) Then
+    ply_b2 = CBool(((ply_i32(ta)) = (ply_i32(8))))
+    If ply_b2 Then
+      ply_b2 = CBool(((ply_i32(tb)) = (ply_i32(8))))
+    End If
+    If ply_b2 Then
+      PlyVarArith_2 = CStr((CStr(a) & CStr(b)))
+      PlyVarArith = PlyVarArith_2
+      Exit Function
+    End If
+    ply_b3 = CBool(((ply_i32(ta)) = (ply_i32(0))))
+    If ply_b3 Then
+      ply_b3 = CBool(((ply_i32(tb)) <> (ply_i32(0))))
+    End If
+    If ply_b3 Then
+      PlyVarArith_2 = b
+      PlyVarArith = PlyVarArith_2
+      Exit Function
+    End If
+    ply_b4 = CBool(((ply_i32(tb)) = (ply_i32(0))))
+    If ply_b4 Then
+      ply_b4 = CBool(((ply_i32(ta)) <> (ply_i32(0))))
+    End If
+    If ply_b4 Then
+      PlyVarArith_2 = a
+      PlyVarArith = PlyVarArith_2
+      Exit Function
+    End If
+  End If
+  r = PlyVarRank(ta)
+  rb = PlyVarRank(tb)
+  ply_b5 = CBool(((ply_i32(r)) = (ply_i32(0))))
+  If Not ply_b5 Then
+    ply_b5 = CBool(((ply_i32(rb)) = (ply_i32(0))))
+  End If
+  If ply_b5 Then
+    Call ply_throw(ply_make_err("InvalidCastException", "Specified cast is not valid.", Nothing))
+  End If
+  If ((ply_i32(rb)) > (ply_i32(r))) Then
+    r = rb
+  End If
+  ply_b6 = CBool(((ply_i32(r)) = (ply_i32(5))))
+  If ply_b6 Then
+    ply_b7 = CBool(((ply_i32(ta)) = (ply_i32(3))))
+    If Not ply_b7 Then
+      ply_b7 = CBool(((ply_i32(tb)) = (ply_i32(3))))
+    End If
+    ply_b6 = CBool(ply_b7)
+  End If
+  If ply_b6 Then
+    r = 6
+  End If
+  x = PlyVarDbl(a)
+  y = PlyVarDbl(b)
+  If ((ply_i32(r)) = (ply_i32(8))) Then
+    ply_b8 = CBool(((ply_i32(op)) = (ply_i32(2))))
+    If Not ply_b8 Then
+      ply_b10 = CBool(((ply_i32(op)) = (ply_i32(1))))
+      If ply_b10 Then
+        ply_b10 = CBool(((ply_i32(ta)) = (ply_i32(7))))
+      End If
+      ply_b9 = CBool(ply_b10)
+      If ply_b9 Then
+        ply_b9 = CBool(((ply_i32(tb)) = (ply_i32(7))))
+      End If
+      ply_b8 = CBool(ply_b9)
+    End If
+    If ply_b8 Then
+      r = 6
+    Else
+      If ((ply_i32(op)) = (ply_i32(0))) Then
+        z = PlyCheckD((CDbl(x) + CDbl(y)))
+      Else
+        z = PlyCheckD((CDbl(x) - CDbl(y)))
+      End If
+      ply_b11 = CBool(((z) < (CDbl(ply_i32(ply_chk_range(-CDbl(657434), -2147483648.0, 2147483647.0))))))
+      If Not ply_b11 Then
+        ply_b11 = CBool(((z) >= (CDbl(2958466))))
+      End If
+      If ply_b11 Then
+        PlyVarArith_2 = CDbl(z)
+      Else
+        PlyVarArith_2 = CDate(z)
+      End If
+      PlyVarArith = PlyVarArith_2
+      Exit Function
+    End If
+  End If
+  If ((ply_i32(op)) = (ply_i32(0))) Then
+    PlyVarArith_2 = PlyVarFromWide((CDbl(x) + CDbl(y)), r)
+  ElseIf ((ply_i32(op)) = (ply_i32(1))) Then
+    PlyVarArith_2 = PlyVarFromWide((CDbl(x) - CDbl(y)), r)
+  Else
+    PlyVarArith_2 = PlyVarFromWide((CDbl(x) * CDbl(y)), r)
+  End If
+  PlyVarArith = PlyVarArith_2
+  Exit Function
+End Function
+
+Function PlyVarBitNot(ByVal a)
+  Dim PlyVarBitNot_2, k
+  PlyVarBitNot_2 = Empty
+  k = 0
+  k = PlyVarBitKind(ply_i16(ply_chk_range(VarType(a), -32768.0, 32767.0)))
+  If ((ply_i32(k)) = (ply_i32(0))) Then
+    PlyVarBitNot_2 = Null
+  Else
+    PlyVarBitNot_2 = PlyVarBitOf(ply_not32(PlyVarLong(a)), k)
+  End If
+  PlyVarBitNot = PlyVarBitNot_2
+  Exit Function
+End Function
+
+Function PlyVarBitKind(ByVal t)
+  Dim PlyVarBitKind_2, ply_b1
+  PlyVarBitKind_2 = 0
+  If ((ply_i32(t)) = (ply_i32(17))) Then
+    PlyVarBitKind_2 = 1
+  ElseIf ((ply_i32(t)) = (ply_i32(11))) Then
+    PlyVarBitKind_2 = 2
+  Else
+    ply_b1 = CBool(((ply_i32(t)) = (ply_i32(0))))
+    If Not ply_b1 Then
+      ply_b1 = CBool(((ply_i32(t)) = (ply_i32(2))))
+    End If
+    If ply_b1 Then
+      PlyVarBitKind_2 = 3
+    Else
+      If ((ply_i32(t)) <> (ply_i32(1))) Then
+        PlyVarBitKind_2 = 4
+      End If
+    End If
+  End If
+  PlyVarBitKind = PlyVarBitKind_2
+  Exit Function
+End Function
+
+Function PlyVarBitOf(ByVal r, ByVal k)
+  Dim PlyVarBitOf_2
+  PlyVarBitOf_2 = Empty
+  If ((ply_i32(k)) = (ply_i32(1))) Then
+    PlyVarBitOf_2 = CByte(ply_u8(ply_chk_range(ply_and32(r, ply_i32(255)), 0.0, 255.0)))
+  ElseIf ((ply_i32(k)) = (ply_i32(2))) Then
+    PlyVarBitOf_2 = CBool(((r) <> (ply_i32(0))))
+  ElseIf ((ply_i32(k)) = (ply_i32(3))) Then
+    PlyVarBitOf_2 = CInt(ply_i16(ply_chk_range(r, -32768.0, 32767.0)))
+  Else
+    PlyVarBitOf_2 = CLng(r)
+  End If
+  PlyVarBitOf = PlyVarBitOf_2
+  Exit Function
+End Function
+
+Function PlyVarBits(ByVal op, ByVal a, ByVal b)
+  Dim PlyVarBits_2, ka, kb, k, x, y, r, ply_b1, ply_b2, ply_b3
+  PlyVarBits_2 = Empty
+  ka = 0
+  kb = 0
+  k = 0
+  x = 0
+  y = 0
+  r = 0
+  ka = PlyVarBitKind(ply_i16(ply_chk_range(VarType(a), -32768.0, 32767.0)))
+  kb = PlyVarBitKind(ply_i16(ply_chk_range(VarType(b), -32768.0, 32767.0)))
+  ply_b1 = CBool(((ply_i32(ka)) = (ply_i32(0))))
+  If ply_b1 Then
+    ply_b1 = CBool(((ply_i32(kb)) = (ply_i32(0))))
+  End If
+  If ply_b1 Then
+    PlyVarBits_2 = Null
+    PlyVarBits = PlyVarBits_2
+    Exit Function
+  End If
+  ply_b2 = CBool(((ply_i32(ka)) = (ply_i32(0))))
+  If Not ply_b2 Then
+    ply_b2 = CBool(((ply_i32(kb)) = (ply_i32(0))))
+  End If
+  If ply_b2 Then
+    If ((ply_i32(ka)) = (ply_i32(0))) Then
+      k = kb
+      y = PlyVarLong(b)
+    Else
+      k = ka
+      x = PlyVarLong(a)
+    End If
+    PlyVarBits_2 = Null
+    If ((ply_i32(op)) = (ply_i32(0))) Then
+      If ((ply_i32(ply_chk_range(CDbl(x) + CDbl(y), -2147483648.0, 2147483647.0))) = (ply_i32(0))) Then
+        PlyVarBits_2 = PlyVarBitOf(ply_i32(ply_chk_range(0, -2147483648.0, 2147483647.0)), k)
+      End If
+    ElseIf ((ply_i32(op)) = (ply_i32(1))) Then
+      If ((ply_i32(ply_chk_range(CDbl(x) + CDbl(y), -2147483648.0, 2147483647.0))) <> (ply_i32(0))) Then
+        PlyVarBits_2 = PlyVarBitOf(ply_i32(ply_chk_range(CDbl(x) + CDbl(y), -2147483648.0, 2147483647.0)), k)
+      End If
+    ElseIf ((ply_i32(op)) = (ply_i32(4))) Then
+      If ((ply_i32(ka)) = (ply_i32(0))) Then
+        If ((y) <> (ply_i32(0))) Then
+          PlyVarBits_2 = PlyVarBitOf(y, k)
+        End If
+      ElseIf ((x) <> (ply_i32(ply_i16(ply_chk_range(ply_i32(CDbl(0) - CDbl(ply_i32(1))), -32768.0, 32767.0))))) Then
+        PlyVarBits_2 = PlyVarBitOf(ply_not32(x), k)
+      End If
+    End If
+    PlyVarBits = PlyVarBits_2
+    Exit Function
+  End If
+  k = ka
+  If ((ply_i32(kb)) <> (ply_i32(ka))) Then
+    ply_b3 = CBool(((ply_i32(ka)) = (ply_i32(4))))
+    If Not ply_b3 Then
+      ply_b3 = CBool(((ply_i32(kb)) = (ply_i32(4))))
+    End If
+    If ply_b3 Then
+      k = 4
+    Else
+      k = 3
+    End If
+  End If
+  x = PlyVarLong(a)
+  y = PlyVarLong(b)
+  If ((ply_i32(op)) = (ply_i32(0))) Then
+    r = ply_and32(x, y)
+  ElseIf ((ply_i32(op)) = (ply_i32(1))) Then
+    r = ply_or32(x, y)
+  ElseIf ((ply_i32(op)) = (ply_i32(2))) Then
+    r = ply_xor32(x, y)
+  ElseIf ((ply_i32(op)) = (ply_i32(3))) Then
+    r = ply_not32(ply_xor32(x, y))
+  Else
+    r = ply_or32(ply_not32(x), y)
+  End If
+  PlyVarBits_2 = PlyVarBitOf(r, k)
+  PlyVarBits = PlyVarBits_2
+  Exit Function
+End Function
+
+Function PlyVarCmp(ByVal a, ByVal b)
+  Dim PlyVarCmp_2, ta, tb, x, y, ply_b1, ply_b2
+  PlyVarCmp_2 = 0
+  ta = 0
+  tb = 0
+  x = 0.0
+  y = 0.0
+  ta = ply_i16(ply_chk_range(VarType(a), -32768.0, 32767.0))
+  tb = ply_i16(ply_chk_range(VarType(b), -32768.0, 32767.0))
+  ply_b1 = CBool(((ply_i32(ta)) = (ply_i32(1))))
+  If Not ply_b1 Then
+    ply_b1 = CBool(((ply_i32(tb)) = (ply_i32(1))))
+  End If
+  If ply_b1 Then
+    PlyVarCmp_2 = ply_i32(ply_chk_range(2, -2147483648.0, 2147483647.0))
+  Else
+    ply_b2 = CBool(((ply_i32(ta)) = (ply_i32(8))))
+    If ply_b2 Then
+      ply_b2 = CBool(((ply_i32(tb)) = (ply_i32(8))))
+    End If
+    If ply_b2 Then
+      PlyVarCmp_2 = ply_i32(ply_chk_range(ply_i16(StrComp(CStr(a), CStr(b), 0)), -2147483648.0, 2147483647.0))
+    Else
+      If ((ply_i32(ta)) = (ply_i32(8))) Then
+        If ((ply_i32(tb)) = (ply_i32(0))) Then
+          PlyVarCmp_2 = ply_i32(ply_chk_range(ply_i16(StrComp(CStr(a), "", 0)), -2147483648.0, 2147483647.0))
+        Else
+          PlyVarCmp_2 = ply_i32(ply_chk_range(1, -2147483648.0, 2147483647.0))
+        End If
+      ElseIf ((ply_i32(tb)) = (ply_i32(8))) Then
+        If ((ply_i32(ta)) = (ply_i32(0))) Then
+          PlyVarCmp_2 = ply_i32(ply_chk_range(ply_i16(StrComp("", CStr(b), 0)), -2147483648.0, 2147483647.0))
+        Else
+          PlyVarCmp_2 = ply_i32(ply_chk_range(ply_i16(ply_chk_range(ply_i32(CDbl(0) - CDbl(ply_i32(1))), -32768.0, 32767.0)), -2147483648.0, 2147483647.0))
+        End If
+      Else
+        x = PlyVarDbl(a)
+        y = PlyVarDbl(b)
+        If ((x) < (y)) Then
+          PlyVarCmp_2 = ply_i32(ply_chk_range(ply_i16(ply_chk_range(ply_i32(CDbl(0) - CDbl(ply_i32(1))), -32768.0, 32767.0)), -2147483648.0, 2147483647.0))
+        ElseIf ((x) > (y)) Then
+          PlyVarCmp_2 = ply_i32(ply_chk_range(1, -2147483648.0, 2147483647.0))
+        End If
+      End If
+    End If
+  End If
+  PlyVarCmp = PlyVarCmp_2
+  Exit Function
+End Function
+
+Function PlyVarCmpOp(ByVal c, ByVal op)
+  Dim PlyVarCmpOp_2
+  PlyVarCmpOp_2 = Empty
+  If ((c) = (ply_i32(2))) Then
+    PlyVarCmpOp_2 = Null
+  ElseIf ((ply_i32(op)) = (ply_i32(0))) Then
+    PlyVarCmpOp_2 = CBool(((c) = (ply_i32(0))))
+  ElseIf ((ply_i32(op)) = (ply_i32(1))) Then
+    PlyVarCmpOp_2 = CBool(((c) <> (ply_i32(0))))
+  ElseIf ((ply_i32(op)) = (ply_i32(2))) Then
+    PlyVarCmpOp_2 = CBool(((c) < (ply_i32(0))))
+  ElseIf ((ply_i32(op)) = (ply_i32(3))) Then
+    PlyVarCmpOp_2 = CBool(((c) <= (ply_i32(0))))
+  ElseIf ((ply_i32(op)) = (ply_i32(4))) Then
+    PlyVarCmpOp_2 = CBool(((c) > (ply_i32(0))))
+  Else
+    PlyVarCmpOp_2 = CBool(((c) >= (ply_i32(0))))
+  End If
+  PlyVarCmpOp = PlyVarCmpOp_2
+  Exit Function
+End Function
+
+Function PlyVarDbl(ByVal v)
+  Dim PlyVarDbl_2, t
+  PlyVarDbl_2 = 0.0
+  t = 0
+  t = ply_i16(ply_chk_range(VarType(v), -32768.0, 32767.0))
+  If ((ply_i32(t)) = (ply_i32(2))) Then
+    PlyVarDbl_2 = CDbl(CInt(v))
+  ElseIf ((ply_i32(t)) = (ply_i32(3))) Then
+    PlyVarDbl_2 = CDbl(CLng(v))
+  ElseIf ((ply_i32(t)) = (ply_i32(5))) Then
+    PlyVarDbl_2 = CDbl(v)
+  ElseIf ((ply_i32(t)) = (ply_i32(4))) Then
+    PlyVarDbl_2 = CDbl(CSng(v))
+  ElseIf ((ply_i32(t)) = (ply_i32(17))) Then
+    PlyVarDbl_2 = CDbl(CByte(v))
+  ElseIf ((ply_i32(t)) = (ply_i32(11))) Then
+    If CBool(v) Then
+      PlyVarDbl_2 = CDbl(ply_i16(ply_chk_range(ply_i32(CDbl(0) - CDbl(ply_i32(1))), -32768.0, 32767.0)))
+    End If
+  ElseIf ((ply_i32(t)) = (ply_i32(8))) Then
+    PlyVarDbl_2 = PlyCDbl(CStr(v))
+  ElseIf ((ply_i32(t)) = (ply_i32(7))) Then
+    PlyVarDbl_2 = CDbl(v)
+  ElseIf ((ply_i32(t)) = (ply_i32(1))) Then
+    Call ply_throw(ply_make_err("InvalidOperationException", "Operation is not valid due to the current state of the object.", Nothing))
+  ElseIf ((ply_i32(t)) <> (ply_i32(0))) Then
+    Call ply_throw(ply_make_err("InvalidCastException", "Specified cast is not valid.", Nothing))
+  End If
+  PlyVarDbl = PlyVarDbl_2
+  Exit Function
+End Function
+
+Function PlyCDbl(ByVal s)
+  Dim PlyCDbl_2, t, x
+  PlyCDbl_2 = 0.0
+  t = ""
+  x = 0.0
+  t = PlyNumText(s)
+  If ((Len(t)) = (ply_i32(0))) Then
+    Call ply_throw(ply_make_err("InvalidCastException", "Specified cast is not valid.", Nothing))
+  End If
+  x = ply_parse_num(t)
+  If (((CDbl(x) - CDbl(x))) <> (CDbl(0))) Then
+    Call ply_throw(ply_make_err("OverflowException", "Arithmetic operation resulted in an overflow.", Nothing))
+  End If
+  PlyCDbl_2 = x
+  PlyCDbl = PlyCDbl_2
+  Exit Function
+End Function
+
+Function PlyNumText(ByVal s)
+  Dim PlyNumText_2, i, n, c, t, d, e, dec, grp, ply_b1, ply_b2, ply_b3, ply_b4, ply_b5, ply_b6, ply_b7
+  PlyNumText_2 = ""
+  i = 0
+  n = 0
+  c = 0
+  t = ""
+  d = 0
+  e = 0
+  dec = 0
+  grp = 0
+  dec = 46
+  grp = 44
+  n = Len(s)
+  i = PlyNumBlank(s, ply_i32(ply_chk_range(0, -2147483648.0, 2147483647.0)))
+  If ((i) < (n)) Then
+    c = ply_i32(ply_str_unit(s, i))
+    If ((c) = (ply_i32(38))) Then
+      PlyNumText_2 = PlyNumRadix(s, ply_i32(ply_chk_range(CDbl(i) + CDbl(ply_i32(1)), -2147483648.0, 2147483647.0)), True)
+      PlyNumText = PlyNumText_2
+      Exit Function
+    End If
+    ply_b1 = CBool(((c) = (ply_i32(43))))
+    If Not ply_b1 Then
+      ply_b1 = CBool(((c) = (ply_i32(45))))
+    End If
+    If ply_b1 Then
+      If ((c) = (ply_i32(45))) Then
+        t = "-"
+      End If
+      i = PlyNumBlank(s, ply_i32(ply_chk_range(CDbl(i) + CDbl(ply_i32(1)), -2147483648.0, 2147483647.0)))
+    End If
+  End If
+  Do While ((i) < (n))
+    c = ply_i32(ply_str_unit(s, i))
+    ply_b2 = CBool(((c) >= (ply_i32(48))))
+    If ply_b2 Then
+      ply_b2 = CBool(((c) <= (ply_i32(57))))
+    End If
+    If ply_b2 Then
+      t = (t & ChrW(ply_u16(c)))
+      d = ply_i32(ply_chk_range(CDbl(d) + CDbl(ply_i32(1)), -2147483648.0, 2147483647.0))
+    Else
+      ply_b3 = CBool(((c) <> (grp)))
+      If Not ply_b3 Then
+        ply_b3 = CBool(((d) = (ply_i32(0))))
+      End If
+      If ply_b3 Then
+        Exit Do
+      End If
+    End If
+    i = ply_i32(ply_chk_range(CDbl(i) + CDbl(ply_i32(1)), -2147483648.0, 2147483647.0))
+  Loop
+  If ((i) < (n)) Then
+    If ((ply_i32(ply_str_unit(s, i))) = (dec)) Then
+      t = (t & ".")
+      i = ply_i32(ply_chk_range(CDbl(i) + CDbl(ply_i32(1)), -2147483648.0, 2147483647.0))
+      Do While ((i) < (n))
+        c = ply_i32(ply_str_unit(s, i))
+        ply_b4 = CBool(((c) < (ply_i32(48))))
+        If Not ply_b4 Then
+          ply_b4 = CBool(((c) > (ply_i32(57))))
+        End If
+        If ply_b4 Then
+          Exit Do
+        End If
+        t = (t & ChrW(ply_u16(c)))
+        d = ply_i32(ply_chk_range(CDbl(d) + CDbl(ply_i32(1)), -2147483648.0, 2147483647.0))
+        i = ply_i32(ply_chk_range(CDbl(i) + CDbl(ply_i32(1)), -2147483648.0, 2147483647.0))
+      Loop
+    End If
+  End If
+  If ((d) = (ply_i32(0))) Then
+    PlyNumText = PlyNumText_2
+    Exit Function
+  End If
+  i = PlyNumBlank(s, i)
+  If ((i) < (n)) Then
+    c = ply_or32(ply_i32(ply_str_unit(s, i)), ply_i32(32))
+    ply_b5 = CBool(((c) = (ply_i32(101))))
+    If Not ply_b5 Then
+      ply_b5 = CBool(((c) = (ply_i32(100))))
+    End If
+    If ply_b5 Then
+      t = (t & "e")
+      i = PlyNumBlank(s, ply_i32(ply_chk_range(CDbl(i) + CDbl(ply_i32(1)), -2147483648.0, 2147483647.0)))
+      If ((i) < (n)) Then
+        c = ply_i32(ply_str_unit(s, i))
+        ply_b6 = CBool(((c) = (ply_i32(43))))
+        If Not ply_b6 Then
+          ply_b6 = CBool(((c) = (ply_i32(45))))
+        End If
+        If ply_b6 Then
+          If ((c) = (ply_i32(45))) Then
+            t = (t & "-")
+          End If
+          i = PlyNumBlank(s, ply_i32(ply_chk_range(CDbl(i) + CDbl(ply_i32(1)), -2147483648.0, 2147483647.0)))
+        End If
+      End If
+      Do While ((i) < (n))
+        c = ply_i32(ply_str_unit(s, i))
+        ply_b7 = CBool(((c) < (ply_i32(48))))
+        If Not ply_b7 Then
+          ply_b7 = CBool(((c) > (ply_i32(57))))
+        End If
+        If ply_b7 Then
+          Exit Do
+        End If
+        t = (t & ChrW(ply_u16(c)))
+        e = ply_i32(ply_chk_range(CDbl(e) + CDbl(ply_i32(1)), -2147483648.0, 2147483647.0))
+        i = ply_i32(ply_chk_range(CDbl(i) + CDbl(ply_i32(1)), -2147483648.0, 2147483647.0))
+      Loop
+      If ((e) = (ply_i32(0))) Then
+        PlyNumText = PlyNumText_2
+        Exit Function
+      End If
+      i = PlyNumBlank(s, i)
+    End If
+  End If
+  If ((i) = (n)) Then
+    PlyNumText_2 = t
+  End If
+  PlyNumText = PlyNumText_2
+  Exit Function
+End Function
+
+Function PlyNumBlank(ByVal s, ByVal i)
+  Dim PlyNumBlank_2, ply_c1, ply_c2
+  PlyNumBlank_2 = 0
+  Do While ((i) < (Len(s)))
+    If ((ply_i32(ply_str_unit(s, i))) <> (ply_i32(32))) Then
+      ply_c1 = ((ply_i32(ply_str_unit(s, i))) <> (ply_i32(9)))
+    Else
+      If ((ply_i32(ply_str_unit(s, i))) <> (ply_i32(9))) Then
+        ply_c2 = False
+      Else
+        ply_c2 = False
+      End If
+      ply_c1 = ply_c2
+    End If
+    If ply_c1 Then
+      Exit Do
+    End If
+    i = ply_i32(ply_chk_range(CDbl(i) + CDbl(ply_i32(1)), -2147483648.0, 2147483647.0))
+  Loop
+  PlyNumBlank_2 = i
+  PlyNumBlank = PlyNumBlank_2
+  Exit Function
+End Function
+
+Function PlyNumRadix(ByVal s, ByVal i, ByVal strict)
+  Dim PlyNumRadix_2, n, c, b, d, v, ply_b1, ply_c2, ply_c3, ply_b4, ply_b5, ply_c6, ply_c7
+  PlyNumRadix_2 = ""
+  n = 0
+  c = 0
+  b = 0
+  d = 0
+  v = 0.0
+  n = Len(s)
+  b = ply_i32(ply_chk_range(8, -2147483648.0, 2147483647.0))
+  If ((i) < (n)) Then
+    c = ply_or32(ply_i32(ply_str_unit(s, i)), ply_i32(32))
+    If ((c) = (ply_i32(104))) Then
+      b = ply_i32(ply_chk_range(16, -2147483648.0, 2147483647.0))
+      i = ply_i32(ply_chk_range(CDbl(i) + CDbl(ply_i32(1)), -2147483648.0, 2147483647.0))
+    ElseIf ((c) = (ply_i32(111))) Then
+      i = ply_i32(ply_chk_range(CDbl(i) + CDbl(ply_i32(1)), -2147483648.0, 2147483647.0))
+    End If
+  End If
+  Do While ((i) < (n))
+    c = ply_i32(ply_str_unit(s, i))
+    ply_b1 = CBool(((c) >= (ply_i32(48))))
+    If ply_b1 Then
+      ply_b1 = CBool(((c) <= (ply_i32(57))))
+    End If
+    If ply_b1 Then
+      ply_c2 = ((ply_i32(ply_chk_range(CDbl(c) - CDbl(ply_i32(48)), -2147483648.0, 2147483647.0))) < (b))
+    Else
+      If ((ply_i32(ply_chk_range(CDbl(c) - CDbl(ply_i32(48)), -2147483648.0, 2147483647.0))) < (b)) Then
+        ply_c3 = False
+      Else
+        ply_c3 = False
+      End If
+      ply_c2 = ply_c3
+    End If
+    If ply_c2 Then
+      c = ply_i32(ply_chk_range(CDbl(c) - CDbl(ply_i32(48)), -2147483648.0, 2147483647.0))
+    Else
+      ply_b5 = CBool(((b) = (ply_i32(16))))
+      If ply_b5 Then
+        ply_b5 = CBool(((ply_or32(c, ply_i32(32))) >= (ply_i32(97))))
+      End If
+      ply_b4 = CBool(ply_b5)
+      If ply_b4 Then
+        ply_b4 = CBool(((ply_or32(c, ply_i32(32))) <= (ply_i32(102))))
+      End If
+      If ply_b4 Then
+        c = ply_i32(ply_chk_range(CDbl(ply_or32(c, ply_i32(32))) - CDbl(ply_i32(87)), -2147483648.0, 2147483647.0))
+      Else
+        Exit Do
+      End If
+    End If
+    v = (CDbl((CDbl(v) * CDbl(CDbl(b)))) + CDbl(CDbl(c)))
+    d = ply_i32(ply_chk_range(CDbl(d) + CDbl(ply_i32(1)), -2147483648.0, 2147483647.0))
+    i = ply_i32(ply_chk_range(CDbl(i) + CDbl(ply_i32(1)), -2147483648.0, 2147483647.0))
+  Loop
+  If strict Then
+    If ((d) = (ply_i32(0))) Then
+      If ((PlyNumBlank(s, i)) < (n)) Then
+        ply_c7 = True
+      Else
+        ply_c7 = True
+      End If
+      ply_c6 = ply_c7
+    Else
+      ply_c6 = ((PlyNumBlank(s, i)) < (n))
+    End If
+    If ply_c6 Then
+      PlyNumRadix = PlyNumRadix_2
+      Exit Function
+    End If
+  End If
+  If ((v) > (4294967295.0)) Then
+    Call ply_throw(ply_make_err("OverflowException", "Arithmetic operation resulted in an overflow.", Nothing))
+  End If
+  If ((v) > (CDbl(65535))) Then
+    If ((v) >= (2147483648.0)) Then
+      v = (CDbl(v) - CDbl(4294967296.0))
+    End If
+  ElseIf ((v) >= (CDbl(32768))) Then
+    v = (CDbl(v) - CDbl(CDbl(65536)))
+  End If
+  PlyNumRadix_2 = ply_fmt_radix(ply_i32(ply_f2i(Round(CDbl(v)), -2147483648.0, 2147483647.0, True)), 10, 1, False, False, 32)
+  PlyNumRadix = PlyNumRadix_2
+  Exit Function
+End Function
+
+Function PlyVarFromWide(ByVal z, ByVal r)
+  Dim PlyVarFromWide_2, ply_b1, ply_b2, ply_b3, ply_c4, ply_c5, ply_b6, ply_c7, ply_c8, ply_b9, ply_c10, ply_c11
+  PlyVarFromWide_2 = Empty
+  ply_b2 = CBool(((ply_i32(r)) = (ply_i32(1))))
+  If ply_b2 Then
+    ply_b2 = CBool(((z) >= (CDbl(0))))
+  End If
+  ply_b1 = CBool(ply_b2)
+  If ply_b1 Then
+    ply_b1 = CBool(((z) <= (CDbl(255))))
+  End If
+  If ply_b1 Then
+    PlyVarFromWide_2 = CByte(ply_u8(ply_f2i(Round(CDbl(z)), 0.0, 255.0, True)))
+  Else
+    If ((ply_i32(r)) <= (ply_i32(2))) Then
+      ply_c4 = ((z) >= (CDbl(ply_i32(ply_chk_range(-CDbl(32768), -2147483648.0, 2147483647.0)))))
+    Else
+      If ((z) >= (CDbl(ply_i32(ply_chk_range(-CDbl(32768), -2147483648.0, 2147483647.0))))) Then
+        ply_c5 = False
+      Else
+        ply_c5 = False
+      End If
+      ply_c4 = ply_c5
+    End If
+    ply_b3 = CBool(ply_c4)
+    If ply_b3 Then
+      ply_b3 = CBool(((z) <= (CDbl(32767))))
+    End If
+    If ply_b3 Then
+      PlyVarFromWide_2 = CInt(ply_i16(ply_f2i(Round(CDbl(z)), -32768.0, 32767.0, True)))
+    Else
+      If ((ply_i32(r)) <= (ply_i32(3))) Then
+        ply_c7 = ((z) >= ((-CDbl(2147483648.0))))
+      Else
+        If ((z) >= ((-CDbl(2147483648.0)))) Then
+          ply_c8 = False
+        Else
+          ply_c8 = False
+        End If
+        ply_c7 = ply_c8
+      End If
+      ply_b6 = CBool(ply_c7)
+      If ply_b6 Then
+        ply_b6 = CBool(((z) <= (2147483647.0)))
+      End If
+      If ply_b6 Then
+        PlyVarFromWide_2 = CLng(ply_i32(ply_f2i(Round(CDbl(z)), -2147483648.0, 2147483647.0, True)))
+      Else
+        If ((ply_i32(r)) = (ply_i32(5))) Then
+          ply_c10 = ((z) > ((-CDbl(3.4028235677973366E+38))))
+        Else
+          If ((z) > ((-CDbl(3.4028235677973366E+38)))) Then
+            ply_c11 = False
+          Else
+            ply_c11 = False
+          End If
+          ply_c10 = ply_c11
+        End If
+        ply_b9 = CBool(ply_c10)
+        If ply_b9 Then
+          ply_b9 = CBool(((z) < (3.4028235677973366E+38)))
+        End If
+        If ply_b9 Then
+          PlyVarFromWide_2 = CSng(CDbl(z))
+        Else
+          PlyVarFromWide_2 = CDbl(PlyCheckD(z))
+        End If
+      End If
+    End If
+  End If
+  PlyVarFromWide = PlyVarFromWide_2
+  Exit Function
+End Function
+
+Function PlyVarIsTrue(ByVal v)
+  Dim PlyVarIsTrue_2, t, ply_b1
+  PlyVarIsTrue_2 = False
+  t = 0
+  t = ply_i16(ply_chk_range(VarType(v), -32768.0, 32767.0))
+  If ((ply_i32(t)) = (ply_i32(11))) Then
+    PlyVarIsTrue_2 = CBool(v)
+  ElseIf ((ply_i32(t)) = (ply_i32(8))) Then
+    PlyVarIsTrue_2 = PlyTextBool(CStr(v))
+  Else
+    ply_b1 = CBool(((ply_i32(t)) <> (ply_i32(0))))
+    If ply_b1 Then
+      ply_b1 = CBool(((ply_i32(t)) <> (ply_i32(1))))
+    End If
+    If ply_b1 Then
+      PlyVarIsTrue_2 = ((PlyVarDbl(v)) <> (CDbl(0)))
+    End If
+  End If
+  PlyVarIsTrue = PlyVarIsTrue_2
+  Exit Function
+End Function
+
+Function PlyTextBool(ByVal s)
+  Dim PlyTextBool_2, ply_c1, ply_c2, ply_c3, ply_c4
+  PlyTextBool_2 = False
+  If PlyTextIs(s, "true") Then
+    If (StrComp(s, "#TRUE#", 0) = 0) Then
+      ply_c2 = True
+    Else
+      ply_c2 = True
+    End If
+    ply_c1 = ply_c2
+  Else
+    ply_c1 = (StrComp(s, "#TRUE#", 0) = 0)
+  End If
+  If ply_c1 Then
+    PlyTextBool_2 = True
+  Else
+    If (Not (PlyTextIs(s, "false"))) Then
+      ply_c3 = (Not ((StrComp(s, "#FALSE#", 0) = 0)))
+    Else
+      If (Not ((StrComp(s, "#FALSE#", 0) = 0))) Then
+        ply_c4 = False
+      Else
+        ply_c4 = False
+      End If
+      ply_c3 = ply_c4
+    End If
+    If ply_c3 Then
+      PlyTextBool_2 = ((PlyCDbl(s)) <> (CDbl(0)))
+    End If
+  End If
+  PlyTextBool = PlyTextBool_2
+  Exit Function
+End Function
+
+Function PlyTextIs(ByVal s, ByVal w)
+  Dim PlyTextIs_2, i, ply1, ply2, ply3
+  PlyTextIs_2 = False
+  i = 0
+  If ((Len(s)) <> (Len(w))) Then
+    PlyTextIs = PlyTextIs_2
+    Exit Function
+  End If
+  ply1 = ply_i32(ply_chk_range(0, -2147483648.0, 2147483647.0))
+  ply2 = ply_i32(ply_chk_range(CDbl(Len(s)) - CDbl(ply_i32(1)), -2147483648.0, 2147483647.0))
+  ply3 = 1
+  i = ply1
+  Do While ((i) <= (ply2))
+    If ((ply_or32(ply_i32(ply_str_unit(s, i)), ply_i32(32))) <> (ply_i32(ply_str_unit(w, i)))) Then
+      PlyTextIs = PlyTextIs_2
+      Exit Function
+    End If
+    i = ply_i32(ply_chk_range(CDbl(i) + CDbl(ply3), -2147483648.0, 2147483647.0))
+  Loop
+  PlyTextIs_2 = True
+  PlyTextIs = PlyTextIs_2
+  Exit Function
+End Function
+
+Function PlyVarLong(ByVal v)
+  Dim PlyVarLong_2, t
+  PlyVarLong_2 = 0
+  t = 0
+  t = ply_i16(ply_chk_range(VarType(v), -32768.0, 32767.0))
+  If ((ply_i32(t)) = (ply_i32(11))) Then
+    If CBool(v) Then
+      PlyVarLong_2 = ply_i32(ply_chk_range(ply_i16(ply_chk_range(ply_i32(CDbl(0) - CDbl(ply_i32(1))), -32768.0, 32767.0)), -2147483648.0, 2147483647.0))
+    End If
+  ElseIf ((ply_i32(t)) <> (ply_i32(0))) Then
+    PlyVarLong_2 = ply_i32(ply_f2i(Round(CDbl(PlyVarDbl(v))), -2147483648.0, 2147483647.0, True))
+  End If
+  PlyVarLong = PlyVarLong_2
+  Exit Function
+End Function
+
+Function PlyVarRank(ByVal t)
+  Dim PlyVarRank_2, ply_b1, ply_b2, ply_b3
+  PlyVarRank_2 = 0
+  If ((ply_i32(t)) = (ply_i32(17))) Then
+    PlyVarRank_2 = 1
+  Else
+    ply_b2 = CBool(((ply_i32(t)) = (ply_i32(0))))
+    If Not ply_b2 Then
+      ply_b2 = CBool(((ply_i32(t)) = (ply_i32(2))))
+    End If
+    ply_b1 = CBool(ply_b2)
+    If Not ply_b1 Then
+      ply_b1 = CBool(((ply_i32(t)) = (ply_i32(11))))
+    End If
+    If ply_b1 Then
+      PlyVarRank_2 = 2
+    Else
+      If ((ply_i32(t)) = (ply_i32(3))) Then
+        PlyVarRank_2 = 3
+      ElseIf ((ply_i32(t)) = (ply_i32(4))) Then
+        PlyVarRank_2 = 5
+      Else
+        ply_b3 = CBool(((ply_i32(t)) = (ply_i32(5))))
+        If Not ply_b3 Then
+          ply_b3 = CBool(((ply_i32(t)) = (ply_i32(8))))
+        End If
+        If ply_b3 Then
+          PlyVarRank_2 = 6
+        Else
+          If ((ply_i32(t)) = (ply_i32(7))) Then
+            PlyVarRank_2 = 8
+          End If
+        End If
+      End If
+    End If
+  End If
+  PlyVarRank = PlyVarRank_2
+  Exit Function
+End Function
+
+Function PlyVarText(ByVal v)
+  Dim PlyVarText_2, t
+  PlyVarText_2 = ""
+  t = 0
+  t = ply_i16(ply_chk_range(VarType(v), -32768.0, 32767.0))
+  If ((ply_i32(t)) = (ply_i32(8))) Then
+    PlyVarText_2 = CStr(v)
+  ElseIf ((ply_i32(t)) = (ply_i32(11))) Then
+    If CBool(v) Then
+      PlyVarText_2 = "True"
+    Else
+      PlyVarText_2 = "False"
+    End If
+  ElseIf ((ply_i32(t)) = (ply_i32(2))) Then
+    PlyVarText_2 = ply_fmt_radix(ply_i32(CInt(v)), 10, 1, False, False, 32)
+  ElseIf ((ply_i32(t)) = (ply_i32(3))) Then
+    PlyVarText_2 = ply_fmt_radix(CLng(v), 10, 1, False, False, 32)
+  ElseIf ((ply_i32(t)) = (ply_i32(17))) Then
+    PlyVarText_2 = ply_fmt_radix(ply_i32(CByte(v)), 10, 1, False, False, 32)
+  ElseIf ((ply_i32(t)) = (ply_i32(5))) Then
+    PlyVarText_2 = ply_fmt_vb(CDbl(CDbl(v)), 46)
+  ElseIf ((ply_i32(t)) = (ply_i32(4))) Then
+    PlyVarText_2 = ply_fmt_vb(CSng(CSng(v)), 46)
+  ElseIf ((ply_i32(t)) > (ply_i32(1))) Then
+    Call ply_throw(ply_make_err("InvalidCastException", "Specified cast is not valid.", Nothing))
+  End If
+  PlyVarText = PlyVarText_2
+  Exit Function
+End Function

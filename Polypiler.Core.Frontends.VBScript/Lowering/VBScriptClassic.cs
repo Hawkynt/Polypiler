@@ -14,7 +14,7 @@ namespace Polypiler.Core.Frontends.VBScript.Lowering;
 /// (<c>Polypiler.Core.Languages.VisualBasic</c>) - every value a <c>Variant</c> its framework types or
 /// leaves dynamic, every operation VBA's. A contract types a parameter or a result as an
 /// <c>As</c> clause would. A program with what the classic lowering has no form of - a class, an
-/// object, <c>Set</c>, <c>For Each</c>, <c>On Error</c>, code outside a procedure, an unsupported
+/// object, <c>Set</c>, <c>For Each</c> over anything but an array a name holds, <c>On Error</c> inside a block, code outside a procedure, an unsupported
 /// construct, or no procedure at all - is no classic module (<see langword="null"/>) and keeps
 /// VBScript's own lowering.
 /// </summary>
@@ -76,7 +76,51 @@ internal static class VBScriptClassic {
   private static VbaVariable Variable(VbsDimVar variable)
     => new(variable.Name, null, variable.IsArray && variable.UpperBound is null, variable.UpperBound is { } upper ? [new VbaBound(null, Expression(upper))] : [], variable.Line);
 
-  private static List<VbaStatement> Statements(IReadOnlyList<VbsStmt> statements) => [.. statements.Select(Statement)];
+  private static List<VbaStatement> Statements(IReadOnlyList<VbsStmt> statements) => [.. statements.SelectMany(Lowered)];
+
+  /// <summary>A statement as the classic statements it is: one, or for <c>For Each</c> over an array the counted loop it stands for.</summary>
+  private static IEnumerable<VbaStatement> Lowered(VbsStmt statement) => statement is VbsForEachStmt loop ? ForEach(loop) : [Statement(statement)];
+
+  /// <summary>
+  /// <c>For Each item In array</c> as the loop it is over an array a name holds: a counter from
+  /// <c>LBound</c> to <c>UBound</c>, the item the element at it. The body must not assign the array,
+  /// whose elements VBScript reads from the array as it was when the loop began.
+  /// </summary>
+  private static IEnumerable<VbaStatement> ForEach(VbsForEachStmt loop) {
+    if (loop.Collection is not VbsIdentExpr { Name: var array } || Assigns(loop.Body, array))
+      throw new NoClassicForm();
+
+    var counter = $"plyEach{loop.Line}_{loop.Column}";
+    VbaExpr Array() => new VbaName(array, "", loop.Line);
+    VbaExpr Bound(string function) => new VbaCall(new VbaName(function, "", loop.Line), [Array()], loop.Line);
+    var item = new VbaAssign(new VbaName(loop.Variable, "", loop.Line), new VbaCall(Array(), [new VbaName(counter, "", loop.Line)], loop.Line), loop.Line);
+    return [
+      new VbaDim([new VbaVariable(counter, null, false, [], loop.Line)], loop.Line),
+      new VbaFor(counter, Bound("LBound"), Bound("UBound"), null, [item, .. Statements(loop.Body)], loop.Line)
+    ];
+  }
+
+  /// <summary>Whether statements assign a name, resize it or count a loop with it, also in their blocks.</summary>
+  private static bool Assigns(IReadOnlyList<VbsStmt> statements, string name) {
+    bool Named(VbsExpr target) => target switch {
+      VbsIdentExpr identifier => string.Equals(identifier.Name, name, StringComparison.OrdinalIgnoreCase),
+      VbsCallOrIndexExpr element => Named(element.Target),
+      _ => false
+    };
+
+    return statements.Any(statement => statement switch {
+      VbsAssignStmt assign => Named(assign.Target),
+      VbsReDimStmt redim => redim.Variables.Any(variable => string.Equals(variable.Name, name, StringComparison.OrdinalIgnoreCase)),
+      VbsForStmt loop => string.Equals(loop.Variable, name, StringComparison.OrdinalIgnoreCase) || Assigns(loop.Body, name),
+      VbsForEachStmt loop => string.Equals(loop.Variable, name, StringComparison.OrdinalIgnoreCase) || Assigns(loop.Body, name),
+      VbsIfStmt conditional => Assigns(conditional.ThenBody, name) || conditional.ElseIfs.Any(branch => Assigns(branch.Body, name)) || conditional.ElseBody is { } otherwise && Assigns(otherwise, name),
+      VbsSelectStmt choice => choice.Cases.Any(section => Assigns(section.Body, name)) || choice.ElseBody is { } otherwise && Assigns(otherwise, name),
+      VbsDoLoopStmt loop => Assigns(loop.Body, name),
+      // A procedure called may assign a module variable: only a local is safe.
+      VbsCallStmt => true,
+      _ => false
+    });
+  }
 
   private static VbaStatement Statement(VbsStmt statement) => statement switch {
     VbsConstDecl constant => new VbaLocalConst(constant.Name, null, Constant(constant.Value), constant.Line),
@@ -94,6 +138,7 @@ internal static class VBScriptClassic {
     VbsForStmt loop => new VbaFor(loop.Variable, Expression(loop.Start), Expression(loop.End), loop.Step is null ? null : Expression(loop.Step), Statements(loop.Body), loop.Line),
     VbsDoLoopStmt loop => new VbaDo(!loop.IsPostCondition, loop.IsUntil, loop.Condition is null ? null : Expression(loop.Condition), Statements(loop.Body), loop.Line),
     VbsExitStmt { Kind: not VbsExitKind.Property } exit => new VbaExit(exit.Kind.ToString(), exit.Line),
+    VbsOnErrorStmt onError => new VbaOnError(onError.ResumeNext ? null : "0", onError.Line),
     _ => throw new NoClassicForm()
   };
 
@@ -117,6 +162,9 @@ internal static class VBScriptClassic {
     VbsUnaryExpr unary => new VbaUnary(unary.Op == VbsUnaryOp.Negate ? "-" : "Not", Expression(unary.Operand), unary.Line),
     VbsBinaryExpr { Op: not VbsBinaryOp.Is } binary => new VbaBinary(Expression(binary.Left), Operator(binary.Op), Expression(binary.Right), binary.Line),
     VbsCallOrIndexExpr call => new VbaCall(Expression(call.Target), [.. call.Arguments.Select(Expression)], call.Line),
+    // The members of Err, which the classic lowering knows; a member of an object has no classic form yet.
+    VbsMemberExpr { Target: VbsIdentExpr { Name: var name } } member when string.Equals(name, "Err", StringComparison.OrdinalIgnoreCase)
+      => new VbaMember(Expression(member.Target), member.Member, member.Line),
     _ => throw new NoClassicForm()
   };
 

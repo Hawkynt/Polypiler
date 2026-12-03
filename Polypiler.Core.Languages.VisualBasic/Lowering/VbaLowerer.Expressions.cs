@@ -101,6 +101,8 @@ internal sealed partial class VbaLowerer {
     if (member.Target is VbaName { Name: var objectName } && string.Equals(objectName, "Err", StringComparison.OrdinalIgnoreCase)) {
       if (string.Equals(member.Name, "Number", StringComparison.OrdinalIgnoreCase))
         return new(new IrGlobalRef(this.Err), VbaType.Long);
+      if (string.Equals(member.Name, "Description", StringComparison.OrdinalIgnoreCase))
+        return new(new IrGlobalRef(this._errDescription!), VbaType.String);
       throw this.Unsupported(member.Line, $"Err.{member.Name}");
     }
 
