@@ -135,6 +135,28 @@ traces; `MachineVectorFile` loads them against a profile (`PLY4030`, `PLY4032`) 
 form; `MachineVectorCodec` turns them into the bytes of the general `TestVector`. Every emulator oracle
 implements `IEmulatorOracle`.
 
+The NMOS 6502 oracle is `Py65Oracle` (`Polypiler.Core.Verification.Emulators`, #1023): py65's
+`mpu6502.MPU`, an emulator that shares no code with Polypiler, executes the routine under the `py65`
+toolchain - a Python with the py65 package, `tooling/toolchains.lock` - through the cross-language
+runner. Its driver, `Resources/drive.py`, holds no CPU semantics:
+- It loads the image, applies a vector's initial state over it (the vector's bytes win), and pushes the
+  stop address - 1 as the return address. The stop address is `$FFF8`, or the first address after an
+  image that covers it.
+- It steps the MPU until the routine returns there (`Returned`), meets `BRK` or an opcode py65 does not
+  implement (`Trapped`, trap `breakpoint` or `undefined-instruction`), or passes `limits.maxCycles`
+  (`BudgetExceeded`, never retried with a larger limit).
+- With a platform profile, a `JSR` or `JMP` to one of its external routines is an `ExternalCall` with the
+  registers the profile says it reads, then returned from as `RTS` would. An access to one of its `mmio`
+  ranges is a `DeviceAccess`; every other store is a `MemoryWrite`.
+- The cycles are py65's count from the first instruction through the final `RTS`; an external routine
+  takes none.
+
+Before its first run the oracle replays the vendored sample of SingleStepTests/65x02
+(`tests/fixtures/retro/singlestep`, pinned by `singlestep.lock`) and fails with `PLY0050` if py65
+disagrees with one case. A fixture of another ISA or mode, or a vector whose `SP` leaves no room for the
+return address, is `PLY3450`. `Py65EmulatorOracle` is the same machine as an `IVerificationOracle`, and
+`EmulatorOracles.ForIsa` finds the oracle registered for an ISA.
+
 ## Binary input
 
 A binary enters as a `BinaryImage` (sections with permissions, symbols, relocations, imports, entries,
