@@ -27,6 +27,7 @@
 @hooks "term"
 @start_char RawNext
 @readonly_loops
+@missed_literal Missed
 @tokens """
 FILE_END - ReadFileEnd PerlToken
 BLOCK_OPEN - ReadBlockOpen PerlToken

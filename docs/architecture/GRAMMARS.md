@@ -153,6 +153,14 @@ there. The tests check it: with the switch `Polypiler.Core.Syntax.CheckStarts` o
 it), a read at a character the token does not declare throws, so every Perl test and fixture checks the
 declarations; off, the check is one test of a field per read.
 
+A literal is a start by its first character where the grammar also names the method that records a
+missed literal, `@missed_literal Missed` (Perl). An alternative skipped there calls it with the literal
+its attempt would have missed last - of a rule of several, the last one's - inside the hooks it
+would have been read in, so the messages that name the last literal missed come out as before. The
+method must record what the literal's failed read records, and a token method that declares its
+characters must record no miss. The reads of such literals are checked like those of token methods.
+A token read through a hook is tested as well, which saves the hook's call.
+
 ## LR grammars (`.y`)
 
 A grammar may instead be an LR grammar in a subset of Bison's format ([ADR 1001](../adr/1001-lr-engine.md)):

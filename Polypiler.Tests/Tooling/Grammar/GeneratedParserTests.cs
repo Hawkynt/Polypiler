@@ -134,6 +134,23 @@ public sealed class GeneratedParserTests {
           | 'gather' a=','.NAME+ { "gather:" + string.Join("|", a.Select(t => t.Text)) }
 
       """,
+    ["Missed"] = """
+      @start_char Next
+      @missed_literal Missed
+      @hooks quiet
+      start: x=stmt $ { x }
+      stmt[string]: s=signed { s } | n=NAME { "name:" + n.Text + "/" + LastMissed } | n=NUMBER { "number:" + n.Text + "/" + LastMissed }
+      signed[string]: '+' n=NUMBER { "plus:" + n.Text } | 'go' n=NAME { "go:" + n.Text } | quiet('-') n=NUMBER { "minus:" + n.Text }
+
+      """,
+    ["Attempted"] = """
+      @start_char Next
+      @hooks quiet
+      start: x=stmt $ { x }
+      stmt[string]: s=signed { s } | n=NAME { "name:" + n.Text + "/" + LastMissed } | n=NUMBER { "number:" + n.Text + "/" + LastMissed }
+      signed[string]: '+' n=NUMBER { "plus:" + n.Text } | 'go' n=NAME { "go:" + n.Text } | quiet('-') n=NUMBER { "minus:" + n.Text }
+
+      """,
     ["Runtime"] = """
       @axis version
       start: m=match_stmt $ { m } | @version < 3.9 'old' $ { "old" } | n=NUMBER $ { n.Text }
@@ -220,6 +237,24 @@ public sealed class GeneratedParserTests {
   [TestCase("gather a , b , c", "gather:a|b|c")]
   [TestCase("plus", "error: invalid syntax @4")]
   public void ReadOnlyLoops_ShareTheEmptyArray(string text, string expected) => Assert.That(Run("ReadOnly", text), Is.EqualTo(expected));
+
+  /// <summary>
+  /// Under <c>@missed_literal</c>, an alternative that starts with a literal is skipped at another first
+  /// character, and the skip records the literal its attempt would have missed, the last of a rule's,
+  /// through a hook too: the parse gives what the same grammar that attempts every literal gives.
+  /// </summary>
+  [TestCase("x", "name:x/-")]
+  [TestCase("g", "name:g/-")]
+  [TestCase("1", "number:1/-")]
+  [TestCase("+ 1", "plus:1")]
+  [TestCase("go x", "go:x")]
+  [TestCase("- 1", "minus:1")]
+  [TestCase("go 1", "error: invalid syntax @3")]
+  [TestCase("*", "error: invalid syntax @0")]
+  public void MissedLiterals_AreRecordedWhereSkipped(string text, string expected) {
+    Assert.That(Run("Missed", text), Is.EqualTo(expected));
+    Assert.That(Run("Attempted", text), Is.EqualTo(expected));
+  }
 
   /// <summary>Test design 5: left recursion grows a left-associative tree; a memoized left-recursive rule still grows.</summary>
   [TestCase("1 - 2 - 3", "((1-2)-3)")]

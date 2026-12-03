@@ -262,6 +262,13 @@ of the hand-written half are tested in place, without a delegate per test; a com
 and a statement or list head equal to the last one made is that one (383 MiB, 7.12 billion). Trees
 and errors are again those of before over the 2253 files.
 
+**Missed literals of Perl.** Literal-first alternatives - `Unary`'s seven `term('!')`, `term('-')`
+and the like, the `**`, `?`, `..` and assignment tails - were each attempted at every operand, a hook
+call and a failed match apiece. Under `@missed_literal Missed` they are dispatched on their first
+character, and a skip records the literal its attempt would have missed, so Perl's messages are
+unchanged. User-space instructions per warm round fall from 7.12 to 7.06 billion (1.20x); trees and
+errors, messages included, are those of before over the 2253 files with every read checked.
+
 **Cold start.** The bench's cold round runs `polypiler-tooling`, an ordinary build, so the JIT compiles
 every parser method it reaches, and a generated parser has three times the code of the hand-written
 one. The `polypiler` that ships is not built that way. `_build.yml` publishes it self-contained,

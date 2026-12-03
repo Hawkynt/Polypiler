@@ -57,6 +57,9 @@ public sealed class ParserEmitter {
   private readonly string _base;
   private readonly bool _literalsByText;
   private readonly string? _startChar;
+
+  /// <summary>The method of the hand-written half that records a literal an attempt missed (<c>@missed_literal</c>): literals are then starts by their first character.</summary>
+  private readonly string? _missedLiteral;
   private readonly (string Method, string Type)? _softKeyword;
   private readonly bool _generateGuards;
   private readonly string _enter;
@@ -76,6 +79,7 @@ public sealed class ParserEmitter {
     this._base = grammar.HasMeta("token_struct") ? "ValueParserBase" : "ParserBase";
     this._literalsByText = grammar.HasMeta("literals_by_text");
     this._startChar = grammar.Meta("start_char");
+    this._missedLiteral = grammar.Meta("missed_literal");
     foreach (var line in (grammar.Meta("literals") ?? "").Split('\n')) {
       var words = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
       if (words.Length == 0)
@@ -209,9 +213,11 @@ public sealed class ParserEmitter {
   /// The kinds and the texts a match of an item must start with - its first token is of one of the
   /// kinds or spelled as one of the texts - or the characters, where a method reads its first token
   /// and declares them, and the levels of nesting an attempt that fails at its first token enters: a
-  /// rule call is one, and the attempt tries every alternative of each rule it calls.
+  /// rule call is one, and the attempt tries every alternative of each rule it calls. Under
+  /// <c>@missed_literal</c>, <see cref="Miss"/> is what a failed attempt leaves behind: the statements
+  /// that record the last literal it would have missed, in the hooks it would have missed it in.
   /// </summary>
-  private sealed record Start(SortedSet<string> Kinds, SortedSet<string> Texts, SortedSet<char> Chars, int Depth) {
+  private sealed record Start(SortedSet<string> Kinds, SortedSet<string> Texts, SortedSet<char> Chars, int Depth, string? Miss = null) {
 
     public Start(string? kind, string? text) : this(new(StringComparer.Ordinal), new(StringComparer.Ordinal), [], 0) {
       if (kind is not null)
@@ -271,6 +277,7 @@ public sealed class ParserEmitter {
   private Start? RhsStart(Rhs rhs, int levels) {
     var union = new Start(null, null);
     var depth = 0;
+    string? miss = null;
     foreach (var alt in rhs.Alts) {
       if (this.AltStart(alt) is not { } start)
         return null;
@@ -279,9 +286,11 @@ public sealed class ParserEmitter {
       union.Texts.UnionWith(start.Texts);
       union.Chars.UnionWith(start.Chars);
       depth = Math.Max(depth, start.Depth);
+      // The alternatives are tried in order, each failing at its first token: the last literal missed stays.
+      miss = start.Miss ?? miss;
     }
 
-    return union with { Depth = depth + levels };
+    return union with { Depth = depth + levels, Miss = miss };
   }
 
   /// <summary>
@@ -304,6 +313,9 @@ public sealed class ParserEmitter {
         return new(kind, null);
       case StringLeaf { Kind: not LiteralKind.SoftKeyword } literal when this._literalsByText:
         return new(null, literal.Text);
+      // A literal starts with its first character; skipped, it records the miss its attempt would have.
+      case StringLeaf { Kind: not LiteralKind.SoftKeyword, Text.Length: > 0 } literal when this._missedLiteral is not null && this._startChar is not null:
+        return new Start([literal.Text[0]]) with { Miss = $"this.{this._missedLiteral}({Quote(literal.Text)});" };
       case Group group:
         return group.Rhs.CanBeInlined ? this.ItemStart(group.Rhs.Alts[0].Items[0].Item) : this.RhsStart(group.Rhs, 1);
       case Repeat { Minimum: > 0 } repeat when this.ItemStart(repeat.Node) is { } element:
@@ -312,7 +324,7 @@ public sealed class ParserEmitter {
         return element with { Depth = element.Depth + 1 };
       // A hook may change how the next token reads (a mode of the lexer), but not the characters it starts with.
       case Hook hook when this.ItemStart(hook.Node) is { Kinds.Count: 0, Texts.Count: 0 } inner:
-        return inner;
+        return inner.Miss is { } miss ? inner with { Miss = $"this.Enter{GrammarText.Pascal(hook.Name)}();\n{miss}\nthis.Leave{GrammarText.Pascal(hook.Name)}();" } : inner;
       default:
         return null;
     }
@@ -325,7 +337,9 @@ public sealed class ParserEmitter {
   /// token at once, and one whose start is not known is always tried: both have none.
   /// </summary>
   private string? Dispatch(Alt alt) {
-    if (this.AltStart(alt) is not { Depth: > 0 } start || start.Kinds.Count + start.Texts.Count > MaxDispatchTokens || start.Chars.Count > MaxDispatchChars)
+    // A token read through a hook is tested too: the test saves the hook's call.
+    if (this.AltStart(alt) is not { } start || (start.Depth == 0 && alt.Items[0].Item is not Hook)
+        || start.Kinds.Count + start.Texts.Count > MaxDispatchTokens || start.Chars.Count > MaxDispatchChars)
       return null;
 
     var kinds = string.Join(" or ", start.Kinds.Select(kind => $"{this._kindType}.{kind}"));
@@ -340,7 +354,24 @@ public sealed class ParserEmitter {
     if (start.Chars.Count > 0)
       tests.Add($"this.{this._startChar}() is {string.Join(" or ", start.Chars.Select(CharLiteral))}");
 
-    return $"({string.Join(" || ", tests)} || this.Unexpected(_mark, {start.Depth.ToString(CultureInfo.InvariantCulture)}))";
+    var miss = start.Miss is null ? "" : $" || this.{this.MissMethod(start.Miss)}()";
+    return $"({string.Join(" || ", tests)} || this.Unexpected(_mark, {start.Depth.ToString(CultureInfo.InvariantCulture)}){miss})";
+  }
+
+  private readonly Dictionary<string, string> _misses = new(StringComparer.Ordinal);
+
+  /// <summary>The read of a literal that is a start by its first character (<c>@missed_literal</c>), checked as a token method's is; otherwise the read.</summary>
+  private string StartedLiteral(StringLeaf literal, string read)
+    => this._missedLiteral is not null && this._startChar is not null && literal.Text.Length > 0
+      ? $"this.StartedAt(this.Mark, {Quote(literal.Text.Substring(0, 1))}, {Quote("'" + literal.Text + "'")}, {read})"
+      : read;
+
+  /// <summary>The method that records a skipped attempt's miss and is false: one per miss, emitted with the rules.</summary>
+  private string MissMethod(string statements) {
+    if (!this._misses.TryGetValue(statements, out var name))
+      this._misses[statements] = name = $"_miss_{this._misses.Count + 1}";
+
+    return name;
   }
 
   /// <summary>Generates the C# of a grammar that <see cref="GrammarChecker.Check"/> found valid.</summary>
@@ -403,7 +434,7 @@ public sealed class ParserEmitter {
       text.Append(CultureInfo.InvariantCulture, $"  protected override string UnexplainedMessage({this._tokenType} token) => {Quote(unexplained)}.Replace(\"{{token}}\", token.Text, System.StringComparison.Ordinal);\n");
     }
 
-    if (this._startChar is { } next && this._tokens.Values.Any(token => token is { Method: not null, Starts: not null })) {
+    if (this._startChar is { } next && (this._missedLiteral is not null || this._tokens.Values.Any(token => token is { Method: not null, Starts: not null }))) {
       text.Append("\n  /// <summary>\n");
       text.Append("  /// What a token method that declares its first characters read, checked where the parse checks\n");
       text.Append("  /// them: the next character at the mark it read from must be one it declares.\n");
@@ -415,6 +446,12 @@ public sealed class ParserEmitter {
     }
 
     text.Append(bodies);
+    foreach (var (statements, method) in this._misses) {
+      text.Append(CultureInfo.InvariantCulture, $"\n  // The miss of an attempt first-character dispatch skips.\n  private bool {method}() {{\n");
+      text.Append(Indent(statements, 4));
+      text.Append("    return false;\n  }\n");
+    }
+
     text.Append("}\n");
     return text.ToString();
   }
@@ -581,12 +618,12 @@ public sealed class ParserEmitter {
         switch (literal.Kind) {
           case LiteralKind.Keyword:
             this._keywords.Add(literal.Text);
-            return $"this.ExpectKeyword({Quote(literal.Text)})";
+            return this.StartedLiteral(literal, $"this.ExpectKeyword({Quote(literal.Text)})");
           case LiteralKind.SoftKeyword:
             this._softKeywords.Add(literal.Text);
             return this._softKeyword is { } soft ? $"this.{soft.Method}({Quote(literal.Text)})" : $"this.ExpectSoftKeyword({Quote(literal.Text)})";
           default:
-            return $"this.ExpectOperator({Quote(literal.Text)})";
+            return this.StartedLiteral(literal, $"this.ExpectOperator({Quote(literal.Text)})");
         }
       case Group group:
         return this.ChoiceCall(group.Rhs);
