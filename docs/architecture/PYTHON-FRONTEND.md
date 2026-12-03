@@ -200,7 +200,7 @@ The error messages are those of CPython 3.14, the pinned toolchain: `division by
 
 A value of several types (#1594) is the IR's variant: `None`, `bool`, `int` (the `bigint` tag),
 `float` and `str` boxed with their tags. Its arithmetic and bitwise operators, comparisons, `is`,
-`==`, negations, truth, `str()`, `int()`, `float()` and `bool()` call the helpers of Python's own
+`==`, negations, truth, `str()`, `repr()`, `int()`, `float()` and `bool()` call the helpers of Python's own
 semantics table, `PythonFrontend.Semantics` (`PyHelpers`), which raise `TypeError` where CPython
 does. The module names the table (`IrModule.DynamicSemantics`), so the shared framework types every
 variant the program proves: an operation of known operands becomes typed IR, a local of two to four
@@ -234,6 +234,17 @@ CPython are described under [semantics tables](../reference/variants.md#semantic
   even `''`). A wrong argument count or type or a keyword CPython refuses, each of which raises
   `TypeError`, and `replace(count=)`, which CPython takes from 3.13, are `PLY1802`; the methods of
   `bytes` stay `PLY1822`.
+- **Values as text** (#1747): `str(x)`, `repr(x)` and f-strings of an `int`, a `bool`, a `float`, a
+  `str`, `None` and a value of several of them give CPython's text through the helpers of the
+  semantics table. An `int` is written in decimal (a constant at import, a fixed-width one by the
+  IR's own conversion); a `float` in the shortest digits that read back as it, positional for a
+  decimal exponent from -4 to 15 and `d.ddde±XX` beyond, with `.0`, `inf`, `-inf`, `nan` and `-0.0`
+  as CPython has them; the `repr` of a `str` quotes and escapes as `unicode_repr` does, a code point
+  `str.isprintable` refuses as `\xhh`, `\uhhhh` or `\Uhhhhhhhh` by a table of the Unicode Character
+  Database 16.0.0 (`PlyPyNonPrintable`, a constant of the module that reads it). An f-string joins
+  its parts in the order they are written, each field `str` or with `!r` (and the `=` of a
+  self-documenting field) `repr`. A format spec, `!a`, `ascii()`, t-strings and the text of a list, a
+  tuple, a dict, bytes or an object stay `PLY1822`.
 - **`for`** over a list reads the length again before every pass, as CPython's list iterator does;
   over a str it takes its code points, over `enumerate`, `zip` of two sequences and `reversed` an
   index loop of the same kind, over a generator or an enum class their values.

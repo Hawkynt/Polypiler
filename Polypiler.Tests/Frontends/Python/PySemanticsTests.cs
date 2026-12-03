@@ -190,7 +190,7 @@ public sealed class PySemanticsTests {
       new IrFunction("Sample", false, IrType.Variant, [which], [], new IrBlock([.. made])),
       .. functions,
       .. drivers
-    ]) { Types = [.. PyHelpers.Types(functions)] };
+    ], PyHelpers.Constants(functions)) { Types = [.. PyHelpers.Types(functions)] };
   });
 
   /// <summary>CPython's recording: the outcome by operator and the labels of the operands.</summary>
@@ -367,7 +367,10 @@ public sealed class PySemanticsTests {
     Assert.That(PyHelpers.Types([]), Is.Empty);
     Assert.That(() => PyHelpers.Closure(null!), Throws.ArgumentNullException);
     Assert.That(() => PyHelpers.Types(null!), Throws.ArgumentNullException);
+    Assert.That(PyHelpers.Constants(PyHelpers.Closure([PyHelpers.Repr])), Is.EqualTo(new[] { PyHelpers.NonPrintable }));
+    Assert.That(PyHelpers.Constants(add), Is.Empty);
     Assert.That(PyHelpers.Types(PyHelpers.Closure([PyHelpers.Repr])), Is.EqualTo(new[] { PyHelpers.TupleClass }), "a helper that only tests for a tuple names its class");
+    Assert.That(() => PyHelpers.Constants(null!), Throws.ArgumentNullException);
     Assert.That(() => PyHelpers.IsHelper(null!), Throws.ArgumentNullException);
   }
 
@@ -390,7 +393,7 @@ public sealed class PySemanticsTests {
         new IrDeclare(y, right is null ? None : right == left ? new IrLocalRef(x) : Value(right)),
         new IrReturn(shown)
       ]))
-    ]) { Types = [PyHelpers.TupleClass, UnionCases.Box] };
+    ], PyHelpers.Constants(PyHelpers.All.Values)) { Types = [PyHelpers.TupleClass, UnionCases.Box] };
     try {
       return (string)IrInterpreter.Call(module, "F", [])!;
     } catch (IrException exception) {
@@ -660,7 +663,7 @@ public sealed class PySemanticsTests {
       .. PyHelpers.All.Values,
       new IrFunction("Helper", true, IrType.String, parameters, [], new IrBlock([new IrReturn(new IrCall(PyHelpers.Repr, IrType.String, [BoxOf(helper)]))])),
       new IrFunction("Typed", true, IrType.String, parameters, [], new IrBlock([new IrReturn(new IrCall(PyHelpers.Repr, IrType.String, [BoxOf(expanded)]))]))
-    ]) { Types = [PyHelpers.TupleClass] };
+    ], PyHelpers.Constants(PyHelpers.All.Values)) { Types = [PyHelpers.TupleClass] };
     Assert.That(IrVerifier.Verify(module), Is.Empty);
     foreach (var x in leftValues)
       foreach (var y in b is null ? new object?[] { null } : _kinds[rightKind].Values) {

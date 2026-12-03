@@ -128,6 +128,8 @@ internal static class ExpressionTypes {
         return Attribute(expression, scope);
       case "Call":
         return Call(expression, scope);
+      case "JoinedStr":
+        return PyType.Str;
       default:
         return PyType.Unknown;
     }
@@ -249,7 +251,7 @@ internal static class ExpressionTypes {
         return PyType.Float;
       case "bool" or "any" or "all" or "isinstance":
         return PyType.Bool;
-      case "str" or "chr":
+      case "str" or "chr" or "repr":
         return PyType.Str;
       case "bytes":
         return PyType.Bytes;

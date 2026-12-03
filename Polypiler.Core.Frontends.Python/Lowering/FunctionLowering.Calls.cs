@@ -199,6 +199,9 @@ internal sealed partial class FunctionLowering {
         };
     }
 
+    if (name is "repr" || (name is "str" && IsNone(arguments[0])))
+      return this.Text(call, arguments[0], name == "repr");
+
     var argument = this.Value(arguments[0]);
     if (IsVariant(argument) && arguments.Count == 1 && this.VariantConversion(name, argument) is { } converted)
       return converted;
@@ -217,7 +220,7 @@ internal sealed partial class FunctionLowering {
         // The str of an exception made with one argument is its message.
         return (new IrFieldLoad(argument.Value, IrExceptionClass.Message), PyType.Str);
       case "str":
-        throw this.Refuse(call, PythonFrontend.UnsupportedStringDescriptor, $"string operation 'str() of a value of the type {argument.Type}' is not supported by the Python frontend");
+        return (this.Text(call, argument, false), PyType.Str);
       case "bool":
         return (this.Truth(argument), PyType.Bool);
       case "pow" when arguments.Count == 2:

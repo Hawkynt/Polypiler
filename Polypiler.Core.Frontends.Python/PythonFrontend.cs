@@ -437,7 +437,7 @@ public static class PythonFrontend {
     if (functions.SelectMany(function => IrTree.Nodes(function.Body)).Any(node => node is IrConvert { Contract: IrConversion.Trap, Operand.Type.IsBigInt: true }))
       caveats.Add(HeldInt);
 
-    var imported = new IrModule(name, functions) {
+    var imported = new IrModule(name, functions, Python.Semantics.PyHelpers.Constants(variants)) {
       Caveats = caveats,
       Types = [.. Tuples.Current.Structs, .. context.Types, .. Python.Semantics.PyHelpers.Types(variants)],
       Globals = [.. context.Tables, .. globals],

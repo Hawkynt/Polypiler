@@ -381,7 +381,7 @@ public sealed class LoweringBranchTests {
   [TestCase("def f(n: int) -> int:\n    return len(n, n)\n", "snippet.py(2,12): error PLY1802: 'len(n, n)' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> int:\n    return abs(n, key=1)\n", "snippet.py(2,12): error PLY1802: 'abs(n, key=1)' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> int:\n    for i in range(1, 2, 3, 4):\n        pass\n    return 0\n", "snippet.py(2,14): error PLY1813: iteration over 'range(1, 2, 3, 4)' is not supported")]
-  [TestCase("def f(n: int) -> str:\n    return str(n)\n", "snippet.py(2,12): error PLY1822: string operation 'str() of a value of the type int' is not supported by the Python frontend")]
+  [TestCase("def f(n: int) -> str:\n    return str([n])\n", "snippet.py(2,12): error PLY1822: string operation 'str() of a value of the type list[int]' is not supported by the Python frontend")]
   [TestCase("def f(s: str) -> int:\n    return round(s)\n", "snippet.py(2,12): error PLY1802: 'round() of a value of the type str' is not supported by the Python frontend")]
   [TestCase("def f(n: float) -> int:\n    return round(n, 2)\n", "snippet.py(2,12): error PLY1802: 'round(n, 2)' is not supported by the Python frontend")]
   [TestCase("def f(s: str) -> int:\n    return ord(5)\n", "snippet.py(2,12): error PLY1802: 'ord() of a value of the type int' is not supported by the Python frontend")]

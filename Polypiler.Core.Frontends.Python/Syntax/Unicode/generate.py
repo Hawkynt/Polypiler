@@ -69,5 +69,30 @@ for line in open(os.path.join(ucd, "UnicodeData.txt"), encoding="utf-8"):
     compat = decomposition.startswith("<")
     mapping = re.sub(r"^<[^>]*> ?", "", decomposition)
     props.append("D %s %d %s %s" % (cp, ccc, "K" if compat else "C", mapping.replace(" ", ",") or "-"))
+
+# The code points str.isprintable refuses, as ranges: those of the categories Cc, Cf, Cs, Co, Zl, Zp and
+# Zs but the space, and every code point UnicodeData.txt does not assign (Cn). A "<..., First>" line and
+# its "<..., Last>" line assign the range between them.
+assigned = {}
+first = None
+for line in open(os.path.join(ucd, "UnicodeData.txt"), encoding="utf-8"):
+    fields = line.rstrip("\n").split(";")
+    cp, name, category = int(fields[0], 16), fields[1], fields[2]
+    if name.endswith(", First>"):
+        first = cp
+        continue
+    for point in range(first if name.endswith(", Last>") else cp, cp + 1):
+        assigned[point] = category
+    first = None
+refused = [point for point in range(0x110000)
+           if point != 0x20 and assigned.get(point, "Cn") in ("Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp", "Zs")]
+start = previous = None
+for point in refused + [None]:
+    if point is not None and previous is not None and point == previous + 1:
+        previous = point
+        continue
+    if start is not None:
+        props.append("N %X %X" % (start, previous))
+    start = previous = point
 write("properties.txt.gz", props)
 print(len(names), len(patterns), len(props))
