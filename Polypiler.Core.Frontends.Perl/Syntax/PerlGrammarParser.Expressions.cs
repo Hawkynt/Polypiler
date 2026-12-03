@@ -379,22 +379,25 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
 
   // ---------------------------------------------------------------- primaries
 
-  private PerlToken? ReadVariable(Func<char, bool> sigil) {
+  /// <summary>The sigil of the variable at the position, read as a term; <c>'\0'</c> where none is.</summary>
+  private char PeekSigil() {
     var token = this.PeekTerm();
-    return token.Kind == PerlTokenKind.Variable && sigil(token.Sigil) ? this.NextTerm() : null;
+    return token.Kind == PerlTokenKind.Variable ? token.Sigil : '\0';
   }
 
-  private PerlToken? ReadScalar() => this.ReadVariable(sigil => sigil == '$');
+  private PerlToken? TakeTerm(bool accepted) => accepted ? this.NextTerm() : null;
 
-  private PerlToken? ReadArray() => this.ReadVariable(sigil => sigil == '@');
+  private PerlToken? ReadScalar() => this.TakeTerm(this.PeekSigil() == '$');
 
-  private PerlToken? ReadHash() => this.ReadVariable(sigil => sigil == '%');
+  private PerlToken? ReadArray() => this.TakeTerm(this.PeekSigil() == '@');
 
-  private PerlToken? ReadLastIndexVar() => this.ReadVariable(sigil => sigil == '#');
+  private PerlToken? ReadHash() => this.TakeTerm(this.PeekSigil() == '%');
 
-  private PerlToken? ReadCode() => this.ReadVariable(sigil => sigil == '&');
+  private PerlToken? ReadLastIndexVar() => this.TakeTerm(this.PeekSigil() == '#');
 
-  private PerlToken? ReadGlob() => this.ReadVariable(sigil => sigil is not ('$' or '@' or '%' or '#' or '&'));
+  private PerlToken? ReadCode() => this.TakeTerm(this.PeekSigil() == '&');
+
+  private PerlToken? ReadGlob() => this.TakeTerm(this.PeekSigil() is not ('\0' or '$' or '@' or '%' or '#' or '&'));
 
   private PerlToken? ReadKind(PerlTokenKind kind) {
     var token = this.PeekTerm();
@@ -491,22 +494,23 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
 
   // ---------------------------------------------------------------- dereferences
 
-  private PerlToken? ReadCast(Func<string, bool> text) {
+  /// <summary>The text of the cast at the position, read as a term; <see langword="null"/> where none is.</summary>
+  private string? PeekCast() {
     var token = this.PeekTerm();
-    return token.Kind == PerlTokenKind.Cast && text(token.Text) ? this.NextTerm() : null;
+    return token.Kind == PerlTokenKind.Cast ? token.Text : null;
   }
 
-  private PerlToken? ReadCastDollar() => this.ReadCast(text => text == "$");
+  private PerlToken? ReadCastDollar() => this.TakeTerm(this.PeekCast() == "$");
 
-  private PerlToken? ReadCastAt() => this.ReadCast(text => text == "@");
+  private PerlToken? ReadCastAt() => this.TakeTerm(this.PeekCast() == "@");
 
-  private PerlToken? ReadCastPercent() => this.ReadCast(text => text == "%");
+  private PerlToken? ReadCastPercent() => this.TakeTerm(this.PeekCast() == "%");
 
-  private PerlToken? ReadCastAmp() => this.ReadCast(text => text == "&");
+  private PerlToken? ReadCastAmp() => this.TakeTerm(this.PeekCast() == "&");
 
-  private PerlToken? ReadCastStar() => this.ReadCast(text => text == "*");
+  private PerlToken? ReadCastStar() => this.TakeTerm(this.PeekCast() == "*");
 
-  private PerlToken? ReadCastLast() => this.ReadCast(text => text is not ("$" or "@" or "%" or "&" or "*"));
+  private PerlToken? ReadCastLast() => this.TakeTerm(this.PeekCast() is { } cast && cast is not ("$" or "@" or "%" or "&" or "*"));
 
   /// <summary>The block of <c>${ ... }</c>, <c>@{ ... }</c>: an expression, or statements whose last value is the reference.</summary>
   private PerlExpr DerefBlock(HeadInfo head, PerlBlock block) {
