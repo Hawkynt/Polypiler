@@ -46,6 +46,16 @@ internal sealed partial class BatchGrammarParser {
   /// <returns>The operands, comparison and target, or <see langword="null"/>.</returns>
   public static IfGotoResult? TryIfGoto(string text) => Try(text, "if", static parser => parser.ParseIfGoto());
 
+  /// <summary>Reads an <c>IF ... (set "D=V1") else (set "D=V2")</c> line; <see langword="null"/> where the line is not one.</summary>
+  /// <param name="text">The line.</param>
+  /// <returns>The comparison, destination and branch values, or <see langword="null"/>.</returns>
+  public static IfAssignResult? TryIfAssign(string text) => Try(text, "if", static parser => parser.ParseIfAssign());
+
+  /// <summary>Reads a guarded trap-exit <c>IF</c> line; <see langword="null"/> where the line is not one.</summary>
+  /// <param name="text">The line.</param>
+  /// <returns>The condition operands and exit status, or <see langword="null"/>.</returns>
+  public static IfTrapExitResult? TryIfTrapExit(string text) => Try(text, "if", static parser => parser.ParseIfTrapExit());
+
   /// <summary>Reads a single-line numeric <c>FOR /L</c>; <see langword="null"/> where the line is not one.</summary>
   /// <param name="text">The line.</param>
   /// <returns>The bounds and body, or <see langword="null"/>.</returns>
@@ -173,15 +183,15 @@ internal sealed partial class BatchGrammarParser {
     mode.Text.Equals("EnableDelayedExpansion", StringComparison.OrdinalIgnoreCase);
 
   /// <summary>
-  /// The one labelled jump target the hand-written forms held with a colon: <c>:eof</c> as written.
-  /// Any other label is the command no form reads, as <c>goto :main</c> was.
+  /// A labelled jump target with a leading colon: <c>:eof</c> stays as written, and any other
+  /// <c>:label</c> yields the label name without its colon.
   /// </summary>
-  private string EofLabel(BatchToken target) {
-    if (!target.Text.Equals(":eof", StringComparison.OrdinalIgnoreCase))
-      this.Fail();
+  private string LabelTarget(BatchToken target)
+    => target.Text.Equals(":eof", StringComparison.OrdinalIgnoreCase) ? target.Text : target.Text[1..];
 
-    return target.Text;
-  }
+  /// <summary>Builds a conditional assignment when both branches target the same variable.</summary>
+  private IfAssignResult? BuildIfAssign(string left, string comparison, string right, string dest1, string val1, string dest2, string val2)
+    => dest1.Equals(dest2, StringComparison.OrdinalIgnoreCase) ? new(left, comparison, right, dest1, val1, val2) : null;
 
   /// <summary>
   /// The positional values of a CALL, bound from the raw arguments as the hand-written form's stage

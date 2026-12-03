@@ -351,4 +351,19 @@ public sealed class BatchGrammarParserTests {
   public void TheLexer_NeverFailsOnWhatNoFormReads(string text)
     => Assert.That(BatchStageLexer.Lex(text, 1)[^1].Kind, Is.EqualTo(BatchTokenKind.End));
 
+  [Test]
+  public void ExtendedUnifiedForms_ReadAndRejectAsExpected() {
+    Assert.Multiple(() => {
+      Assert.That(BatchGrammarParser.TryGoto("goto :target")!.Target, Is.EqualTo("target"));
+      Assert.That(BatchGrammarParser.TryIfGoto("if \"%~1\"==\"\" goto :__ply_default")!.Comparison, Is.EqualTo("EMPTY_ARG1"));
+      Assert.That(BatchGrammarParser.TryIfGoto("if \"!a!\"==\"1\" goto :done")!.Comparison, Is.EqualTo("EQU"));
+      Assert.That(BatchGrammarParser.TryIfGoto("if not \"!a!\"==\"1\" goto :done")!.Comparison, Is.EqualTo("NEQ"));
+      var assign = BatchGrammarParser.TryIfAssign("if !a! LSS !b! (set \"r=1\") else (set \"r=0\")")!;
+      Assert.That((assign.Destination, assign.ThenValue, assign.ElseValue), Is.EqualTo(("r", "1", "0")));
+      Assert.That(BatchGrammarParser.TryIfAssign("if !a! LSS !b! (set \"r=1\") else (set \"other=0\")"), Is.Null);
+      var trap = BatchGrammarParser.TryIfTrapExit("if \"!_EX!\"==\"1\" (>&2 echo !_MSG! & exit /b 97)")!;
+      Assert.That((trap.Left, trap.Right, trap.ExitCode), Is.EqualTo(("!_EX!", "1", "97")));
+    });
+  }
+
 }
