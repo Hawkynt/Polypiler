@@ -341,10 +341,10 @@ inserting a key present keeps the key and replaces the value.
   constructor made from them that binds keyword arguments, and a field-wise `__eq__` unless `eq=False`;
   a **`NamedTuple`** is a frozen dataclass. `@staticmethod`, `@property` and the methods `__eq__`,
   `__len__`, `__getitem__`, `__setitem__` are what `==`, `len`, `obj[i]`, `obj[i] = v` and
-  `obj[i] += v` call. An attribute of a class holds a number, a str, bytes, a list, a tuple of
-  numbers, an enum member or an object (#1759); a list stored is the list given, shared as in CPython,
-  and a dataclass compares str and list fields by value. An optional str or list, a tuple holding a
-  str, a dict or a set in an attribute is refused.
+  `obj[i] += v` call, `__enter__` and `__exit__` what `with` calls. An attribute of a class holds a
+  number, a str, bytes, a list, a tuple of numbers, an enum member or an object (#1759); a list stored
+  is the list given, shared as in CPython, and a dataclass compares str and list fields by value. An
+  optional str or list, a tuple holding a str, a dict or a set in an attribute is refused.
 - An **`Enum`** or **`IntEnum`** of integer literals is an IR enum: `E.A`, `.value`, `.name`, `E(v)`
   (`ValueError` for a value no member has), iteration in definition order and `match` on members. A
   member of a plain `Enum` equals only itself; an `IntEnum` member is also its integer.
@@ -365,8 +365,28 @@ IR's library that stands for it - `ValueError` is `ArgumentException`, `Arithmet
 `AttributeError` and `struct.error` are classes the module declares beside them, derived from the
 class Python derives them from. `class MyError(ValueError): pass` derives from that class.
 [Exceptions](../reference/exceptions.md#python) has the table. `else` runs under a flag the body's last
-statement sets, outside the protected block; `finally` wraps both. `raise … from`, `with`, `except*`,
-exception classes with members, and `return`, `break` or `continue` in a `finally` are `PLY1843`.
+statement sets, outside the protected block; `finally` wraps both. The `str` of a `KeyError` of one
+argument is that argument's `repr`, as CPython's `KeyError.__str__` gives it, whatever type holds the
+exception later.
+
+`with` (#1758) inside a function, over a context manager class of the module - a class with
+`__enter__` and `__exit__`, called in the statement or held in a name - is expanded before scopes and
+types are read (`Resolution/WithExpansion`) into PEP 343's statements: the manager in a variable,
+`__enter__` called and its result bound to the target, then `try`/`finally` around a `try` whose
+handler of `BaseException` calls `__exit__` with the exception and raises it again unless the result
+is true, the `finally` calling `__exit__(None, None, None)` on every other way out - the end of the
+block, `return`, `break`, `continue` - under a flag that keeps it to one call. Several items nest in
+their order. `__exit__` is given the exception for its type and its traceback too: they are `None`
+exactly when the exception is, and a test against `None` is all the import lets them see; its
+parameters are typed `BaseException | None` by those calls. `__exit__(self, *args)` whose `args` is
+never read takes those three parameters instead. An `__exit__` that returns nothing never suppresses.
+A manager of a library (`open`, locks, `contextlib`), a target other than a name and a `with` at module
+level are refused with `PLY1843` or `PLY1810`, naming the `with`, a `yield` inside one as inside a
+`try` with `except` (#760). A function whose end a suppressed exception reaches returns `None`
+there, as CPython does.
+
+`raise … from`, `except*`, exception classes with members, and `return`, `break` or `continue` in a
+`finally` are `PLY1843`.
 
 ## Functions and modules
 

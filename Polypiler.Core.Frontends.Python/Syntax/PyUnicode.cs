@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Text;
 
 namespace Polypiler.Core.Frontends.Python.Syntax;
@@ -335,6 +336,36 @@ internal static class PyUnicode {
 
     position += Math.Max(length, 0);
     return found;
+  }
+
+  /// <summary>A text as Python's <c>repr</c> of a <c>str</c> writes it (<c>unicode_repr</c>).</summary>
+  public static string Repr(string text) => QuotedRepr(PyUnicode.CodePoints(text), point => point switch {
+    < 0x20 or 0x7F => $"\\x{point:x2}",
+    < 0x7F => char.ConvertFromUtf32(point),
+    _ when PyUnicode.IsPrintable(point) => char.ConvertFromUtf32(point),
+    <= 0xFF => $"\\x{point:x2}",
+    <= 0xFFFF => $"\\u{point:x4}",
+    _ => $"\\U{point:x8}"
+  });
+
+  /// <summary>
+  /// The quotes and escapes both reprs share: single quotes unless the text holds one and no double quote,
+  /// the quote and the backslash escaped, tab, newline and carriage return by name, any other point as given.
+  /// </summary>
+  public static string QuotedRepr(IReadOnlyList<int> points, Func<int, string> other) {
+    var quote = points.Contains('\'') && !points.Contains('"') ? '"' : '\'';
+    var text = new StringBuilder().Append(quote);
+    foreach (var point in points)
+      text.Append(point switch {
+        '\\' => "\\\\",
+        '\t' => "\\t",
+        '\n' => "\\n",
+        '\r' => "\\r",
+        _ when point == quote => "\\" + quote,
+        _ => other(point)
+      });
+
+    return text.Append(quote).ToString();
   }
 
 }

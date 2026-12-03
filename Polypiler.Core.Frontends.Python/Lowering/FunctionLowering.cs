@@ -106,8 +106,8 @@ internal sealed partial class FunctionLowering {
     if (this.Function.ReturnWidened)
       this.Notes.Widens = true;
 
-    if (this.Function.EndReachable && this.Function.Returns.Kind == PyKind.Optional)
-      body.Add(new IrReturn(this.None(this.Function.Returns)));
+    if (this.Function.EndReachable && this.Function.Returns.Kind is PyKind.Optional or PyKind.Variant)
+      body.Add(new IrReturn(this.ReturnedNone()));
 
     return (parameters, Block([.. declarations, .. body]));
   }
@@ -129,6 +129,13 @@ internal sealed partial class FunctionLowering {
     PyKind.List => new IrCollection(IrCollectionOp.ListNew, PyTypes.Ir(type), []),
     PyKind.Dict => new IrCollection(IrCollectionOp.MapNew, PyTypes.Ir(type), []),
     PyKind.Set => new IrCollection(IrCollectionOp.SetNew, PyTypes.Ir(type), []),
+    _ => null
+  };
+
+  /// <summary>The <c>None</c> a function returns: of its optional or variant result, nothing where it returns <c>None</c> alone.</summary>
+  private IrExpr? ReturnedNone() => this.Function.Returns.Kind switch {
+    PyKind.Optional => this.None(this.Function.Returns),
+    PyKind.Variant => new IrVariantOf(IrVariantTag.Null, null),
     _ => null
   };
 
@@ -201,6 +208,10 @@ internal sealed partial class FunctionLowering {
     switch (statement.Kind) {
       case "Expr":
         return this.ExpressionStatement(statement.Node("value")!);
+      case "Assign" when WithExpansion.IsManager(statement)
+        && (this.TypeOf(statement.Node("value")!) is not { Kind: PyKind.Object, Class: { } manager } || manager.Method("__enter__") is null || manager.Method("__exit__") is null):
+        // A with whose manager is not of a context manager class of the module (#1758).
+        throw this.Refuse(statement, PythonFrontend.UnsupportedExceptionDescriptor, $"exception construct 'with {this.Quote(statement)}' is not supported by the Python frontend");
       case "Assign":
         return this.Assignment(statement);
       case "AnnAssign":
@@ -213,6 +224,10 @@ internal sealed partial class FunctionLowering {
         return this.Augmented(statement);
       case "Return":
         return [this.ReturnStatement(statement)];
+      case "If" when statement.Node("test") is { Kind: "UnaryOp" } negated && negated.Node("op")!.Is("Not") && negated.Node("operand") is { Kind: "Call" } nothing
+        && this.TypeOf(nothing).Kind == PyKind.None:
+        // not of a call that returns None is true: the call, then the body (an __exit__ that returns nothing, #1758).
+        return [.. this.ExpressionStatement(nothing), .. this.Statements(statement.Nodes("body"))];
       case "If":
         var test = this.Truth(this.Value(statement.Node("test")!));
         var then = this.Statements(statement.Nodes("body"));
@@ -266,14 +281,14 @@ internal sealed partial class FunctionLowering {
       return new IrYieldBreak();
 
     if (value is null || (value.Is("Constant") && value.ConstantKind == "none"))
-      return new IrReturn(this.Function.Returns.Kind == PyKind.Optional ? this.None(this.Function.Returns) : null);
+      return new IrReturn(this.ReturnedNone());
 
     var returned = this.Lower(value, this.Function.Returns);
     if (returned.Type.Kind != PyKind.None)
       return new IrReturn(this.Coerce(returned, this.Function.Returns, value));
 
     // The None of a call that returns nothing: the call runs, then None is returned.
-    IrStmt result = new IrReturn(this.Function.Returns.Kind == PyKind.Optional ? this.None(this.Function.Returns) : null);
+    IrStmt result = new IrReturn(this.ReturnedNone());
     return returned.Value is IrConst ? result : Block(new IrExprStmt(returned.Value), result);
   }
 

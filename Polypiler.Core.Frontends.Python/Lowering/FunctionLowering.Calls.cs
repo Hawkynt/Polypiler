@@ -225,6 +225,8 @@ internal sealed partial class FunctionLowering {
       case "str" when argument.Type is { Kind: PyKind.Object, Class.IsException: true }:
         // The str of an exception made with one argument is its message.
         return (new IrFieldLoad(argument.Value, IrExceptionClass.Message), PyType.Str);
+      case "str" when argument.Type is { Kind: PyKind.Optional, Element: { Kind: PyKind.Object, Class.IsException: true } }:
+        return (this.Effect(this.Helpers.OptionalExceptionText(argument.Value)), PyType.Str);
       case "str":
         return (this.Text(call, argument, false), PyType.Str);
       case "bool":
