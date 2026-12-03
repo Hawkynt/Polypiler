@@ -1,0 +1,16 @@
+{
+  "id": "sum8",
+  "cpu": "mos6502",
+  "loadAddress": "$C000",
+  "entryPoints": [{ "name": "sum8", "address": "$C000" }],
+  "regions": [
+    { "name": "zeropage", "start": "0x0000", "end": "0x00FF", "kind": "ram" },
+    { "name": "stack", "start": "0x0100", "end": "0x01FF", "kind": "stack" },
+    { "name": "ram", "start": "0x0200", "end": "0xBFFF", "kind": "ram" },
+    { "name": "code", "start": "0xC000", "end": "0xCFFF", "kind": "ram", "executable": true },
+    { "name": "high", "start": "0xD000", "end": "0xFFFF", "kind": "unmapped" }
+  ],
+  "initial": { "stackPointer": "0xFF", "decimal": false },
+  "externals": [],
+  "freeZeroPage": [{ "start": "0xFB", "end": "0xFE" }]
+}

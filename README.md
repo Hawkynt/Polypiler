@@ -110,7 +110,7 @@ For these, the frontend *lifts* (decodes and recovers semantics) and the backend
 | WebAssembly | core specification, binary modules | — | — | |
 | LLVM IR | `.ll` text, `.bc` bitcode | — | — | |
 | GCC GIMPLE / GENERIC | GCC's own intermediate language, per GCC version | — | — | Feasibility study first: reached through a GCC plugin or dump, never through LLVM |
-| MOS 6502 | NMOS; 65C02 and 65C816 as variants | — | — | |
+| MOS 6502 | NMOS; 65C02 and 65C816 as variants | ⚠️ | — | Images load under a machine profile (built in: `c64`, `mos6502-bare`) from raw binaries, PRG files and `ca65` listings; no instruction is decoded yet. |
 | Zilog Z80 / Intel 8080 | | — | — | |
 | 8086 / x86-16 | real mode, DOS `MZ` and `COM` | ⚠️ | — | Explicit `COM` manifests load original bytes and the PSP-relative entry through the binary-image API. The typed decoder covers 8086 immediate word moves, software interrupts and near returns. |
 | x86 (32-bit) / x64 | integer core; extensions in the table below | — | — | |
@@ -488,6 +488,7 @@ For optimizations, a successful pattern match is not a correctness proof. Polypi
 - An ABI-compatible layout needs more than matching field names; padding, alignment, byte order, by-value classification, calling convention and lifetime are part of the contract.
 - Some sources, especially neural implementations and model weights, have additional license restrictions. Their presence in an upstream repository does not authorize copying or redistributing them.
 - Legacy hardware has concrete resource limits and potentially timing-sensitive behavior. Performance improvements are measured, never assumed.
+- The frontends' parsers are generated from their grammars when the project compiles ([ADR 1000](docs/adr/1000-grammar-described-frontends.md)). Their target is the CPU time of the hand-written parsers they replaced; Python is close to it, while Go (1.5× warm) and Perl (about 1.2×) are not yet there. The measurements and what is left are in the [benchmarks](docs/benchmarks/README.md#the-generators-own-speed-1692).
 - Untrusted source code and generated native artifacts must be tested in isolated environments with pinned toolchains and resource limits.
 - Imported code, generated derivative works, model weights and native dependencies keep their own licences and require per-source provenance checks; the licences of PB-Compiler, Cipher, BitPerm, MediaDroyd and third-party libraries are not assumed to be interchangeable.
 - The helper and runtime code Polypiler emits into generated outputs is MIT ([LICENSE-OUTPUT.md](LICENSE-OUTPUT.md)), while the compiler stays LGPL-3.0-or-later: a translated program keeps the licence of its source. Helpers converted from third-party code keep their own permissive licence; the header of a generated file names the licence of its helpers, and the manifest lists each one with its origin.

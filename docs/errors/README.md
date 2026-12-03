@@ -409,6 +409,16 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY3151](PLY3151.md) | error | 3 (UnsupportedConstruct) | `<detail>` | #831 |
 | [PLY3152](PLY3152.md) | error | 3 (UnsupportedConstruct) | `<detail>` | #831 |
 
+## PLY3400–PLY3499 · mos65xx
+
+| Code | Severity | Exit code | Message | Owner |
+| --- | --- | --- | --- | --- |
+| [PLY3400](PLY3400.md) | error | 4 (InvalidSource) | `machine profile '<id>': <problem>` | ISA-6502-PROFILE |
+| [PLY3401](PLY3401.md) | error | 4 (InvalidSource) | `PRG load address $<header> differs from profile load address $<profile>` | ISA-6502-PROFILE |
+| [PLY3402](PLY3402.md) | error | 4 (InvalidSource) | `<problem>` | ISA-6502-PROFILE |
+| [PLY3403](PLY3403.md) | error | 4 (InvalidSource) | `listing line <line>: <problem>` | ISA-6502-PROFILE |
+| [PLY3404](PLY3404.md) | error | 3 (UnsupportedConstruct) | `container format '<format>' is not supported for mos6502` | ISA-6502-PROFILE |
+
 ## PLY3600–PLY3699 · x86-16
 
 | Code | Severity | Exit code | Message | Owner |

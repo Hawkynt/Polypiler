@@ -1,0 +1,6 @@
+# A profile that lists a form spec/optimize/forms.yaml does not register (#1205); refused with PLY0356.
+profile: forms-unknown
+unknownTripCount: 16
+default: { latency: 2, size: 2 }
+loop: { overhead: 2 }
+forms: [data.overlapp]

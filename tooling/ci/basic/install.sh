@@ -20,8 +20,10 @@
 #                xvfb, with xdpyinfo for the probe) is the display the runner starts the emulators under.
 #   pcbasic      the PyPI release in a virtual environment at <prefix>/pcbasic, the folder the caller
 #                exports as PCBASIC_HOME.
+#   cc65         ca65 and ld65 built from the source archive of the release tag V<version>, the
+#                independent assembler and linker the MOS 6502 loaders are compared with.
 #
-# llvm and the VICE build are kept in <cache>, which the job restores and saves with actions/cache
+# llvm, the VICE build and the cc65 build are kept in <cache>, which the job restores and saves with actions/cache
 # under a key of their versions; a filled cache is used as it is.
 #
 # Usage: install.sh <env file> <prefix> <cache>
@@ -115,3 +117,22 @@ sudo cp -a "$vice_root/usr/local/." /usr/local/
 python3 -m venv "$prefix/pcbasic"
 "$prefix/pcbasic/bin/pip" install --quiet --disable-pip-version-check "pcbasic==$(version pcbasic)"
 ln -sfn "$prefix/pcbasic/bin/pcbasic" "$prefix/bin/pcbasic"
+
+# cc65: ca65 and ld65 only, built once per version into <cache>/cc65-<version>-<build>, at the same
+# x86-64-v2 baseline as VICE. CFLAGS goes through the environment: the Makefile adds its include
+# folders to it, which a CFLAGS on the make command line would replace.
+cc65=$(version cc65)
+cc65_root="$cache/cc65-$cc65-x86-64-v2"
+if [ ! -x "$cc65_root/bin/ld65" ]; then
+  build="$prefix/cc65-src"
+  rm -rf "$build" && mkdir -p "$build"
+  curl -fsSL --retry 3 -o "$prefix/cc65.tar.gz" "https://github.com/cc65/cc65/archive/refs/tags/V$cc65.tar.gz"
+  tar -xzf "$prefix/cc65.tar.gz" -C "$build" --strip-components 1
+  rm "$prefix/cc65.tar.gz"
+  (cd "$build" && CFLAGS="-march=x86-64-v2 -mtune=generic" make -C src -j"$(nproc)" ca65 ld65 > make.log)
+  mkdir -p "$cc65_root/bin"
+  cp "$build/bin/ca65" "$build/bin/ld65" "$cc65_root/bin/"
+  rm -rf "$build"
+fi
+ln -sfn "$cc65_root/bin/ca65" "$prefix/bin/ca65"
+ln -sfn "$cc65_root/bin/ld65" "$prefix/bin/ld65"
