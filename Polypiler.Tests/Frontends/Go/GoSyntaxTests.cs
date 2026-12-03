@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using NUnit.Framework;
 using Polypiler.Core.Frontends.Go.Ast;
 using Polypiler.Core.Frontends.Go.Syntax;
@@ -113,6 +114,27 @@ public sealed class GoSyntaxTests {
   public void TheParser_FollowsNoDeeperThanItsLimit() {
     var deep = "package p\nvar x = " + string.Concat(Enumerable.Repeat("- ", GoParser.MaxNesting + 10)) + "1\n";
     Assert.That(() => GoParser.ParseFile(new GoSource(deep)), Throws.TypeOf<GoNestingException>().With.Property(nameof(GoNestingException.Offset)).GreaterThan(0));
+  }
+
+  /// <summary>A parse on its own stack does not depend on the caller's: from a thread of 256 KiB, a source nested past the limit is refused, one within it parses, and the parser's errors reach the caller.</summary>
+  [TestCase(1100, "refused")]
+  [TestCase(998, "parsed")]
+  [TestCase(-1, "syntax error")]
+  public void AParseOnItsOwnStack_NeedsNoStackOfTheCaller(int parentheses, string expected) {
+    var source = parentheses < 0 ? "package p\nvar x = )\n" : "package p\nvar x = " + new string('(', parentheses) + "1" + new string(')', parentheses) + "\n";
+    string? verdict = null;
+    var thread = new Thread(() => {
+      try {
+        verdict = GoParser.ParseFileOnItsOwnStack(new GoSource(source)).Nodes("Decls").Count == 1 ? "parsed" : "lost";
+      } catch (GoNestingException) {
+        verdict = "refused";
+      } catch (GoSyntaxException) {
+        verdict = "syntax error";
+      }
+    }, 256 * 1024);
+    thread.Start();
+    thread.Join();
+    Assert.That(verdict, Is.EqualTo(expected));
   }
 
   [Test]

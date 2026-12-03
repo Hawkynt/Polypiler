@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.ExceptionServices;
-using System.Threading;
 using Polypiler.Core.Frontends.Go.Ast;
 using Polypiler.Core.Frontends.Go.Checking;
 using Polypiler.Core.Frontends.Go.Lowering;
@@ -158,30 +156,11 @@ public static class GoFrontend {
   private static int LanguageMinor(GoNode file, GoImportOptions options)
     => file.Text("GoVersion") is { } version ? Math.Max(int.Parse(version, System.Globalization.CultureInfo.InvariantCulture), 21) : options.LanguageMinor;
 
-  /// <summary>The stack of the thread a parse runs on: the generated parser passes several rules for each of the levels of nesting it follows.</summary>
-  private const int ParseStackSize = 64 * 1024 * 1024;
-
-  private static GoNode Parse(GoSource text) {
-    GoNode? file = null;
-    ExceptionDispatchInfo? failure = null;
-    var thread = new Thread(() => {
-      try {
-        file = GoParser.ParseFile(text);
-      } catch (Exception exception) {
-        failure = ExceptionDispatchInfo.Capture(exception);
-      }
-    }, ParseStackSize);
-    thread.Start();
-    thread.Join();
-    failure?.Throw();
-    return file!;
-  }
-
   private static (GoNode? File, GoChecker? Checker, Diagnostic? Diagnostic) Analyze(string path, string source, GoImportOptions options) {
     var text = new GoSource(source);
     GoNode file;
     try {
-      file = Parse(text);
+      file = GoParser.ParseFileOnItsOwnStack(text);
     } catch (GoSyntaxException exception) {
       var (line, column) = text.Position(exception.Offset);
       return (null, null, CheckErrorDescriptor.At($"Go syntax error: {exception.Message}", path, line, column));

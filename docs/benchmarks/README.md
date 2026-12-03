@@ -185,3 +185,29 @@ never made. Cold, the generated parser is three times the hand parser's code (78
 2500) and the JIT compiles it all. The levers left, none of which changes ordered choice: tokens as
 structs in the buffer (the runtime and every hand-written half), first-token dispatch where a rule's
 alternatives start with tokens the grammar names, and fewer, larger rule methods.
+
+**Tokens as values.** A grammar that declares `@token_struct` derives from `ValueParserBase`, whose
+expectations give a `Nullable` of the token, and its buffer keeps the tokens in its chunk arrays with
+no object each. Go's token became a 32-byte struct (it was a 48-byte object and an 8-byte reference):
+over `src/cmd/compile` the parse allocates 1382 MiB instead of 1433, the collector promotes 4152 MiB
+instead of 4843 (15 % less; the hand-written parser's 3431) and runs 27 full collections instead of 35.
+In three alternating pairs on the loaded machine the least warm CPU time was 3.53, 3.13 and
+2.50 s against 3.80, 3.82 and 3.49 s before: 7 to 28 % less, every pair in the same direction. A value
+token boxes where a rule of type `object` returns it, which Go's `semi` did on every statement; a
+rule whose value no caller reads (only whether it matched) now gives the dummy instead, which takes
+the allocation to 1359 MiB and the warm CPU time a further 7 to 10 % down (2.59 and 2.26 s against
+2.78 and 2.50 s). The other grammars keep object tokens: their
+lexers made the same objects for the hand-written parsers, so there is no gap of this kind to close.
+
+**Chunks kept for the next parse.** A parse holds every token it read until it ends, since a rule may
+return to any of them, so over a long source the buffer's chunks outlive the young generation and the
+collector copies them before they die: 243 MiB of Go token arrays over `src/cmd/compile`, which the
+hand-written parser, reading one token at a time, never made. The end of `Run` now leaves the chunks
+wholly before its position, cleared, to the next parse on the thread (256 at most, 8 MiB of Go
+tokens), for every grammar; the position on stays, for a caller that reads on (Kotlin's templates,
+Python's check of the rest of a refused source).
+Over `src/cmd/compile` the parse allocates 1225 MiB instead of 1359 (the hand-written parser's 1121;
+the rest is the grammar's own lists and part objects), the collector promotes 1991 MiB instead of
+2172 in a cold round, and its pauses take 932 ms instead of 1522. The CPU time, measured with the
+machine at a load of 27 to 30, moved within the noise: 2.16 and 2.87 s warm against 2.17 and 2.95 s,
+the hand-written parser 2.22 and 2.31 s in the same pairs.
