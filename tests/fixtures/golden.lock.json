@@ -7337,6 +7337,11 @@
       "bytes": 12115
     },
     {
+      "path": "tests/fixtures/javascript/semantics/golden/operators.golden",
+      "sha256": "a760d2fef68c483181892e28e6b9fdb9799a39f676a52e2a805c9d6d9b554d98",
+      "bytes": 359485
+    },
+    {
       "path": "tests/fixtures/kotlin/golden/probes.golden",
       "sha256": "098591d7f6a320c829d636cc462bbf6d3dadf3a563d9533dcfcec1d79f5f677a",
       "bytes": 12929
