@@ -1,3 +1,6 @@
+Origin: https://github.com/netwide-assembler/nasm
+Licence: BSD-2-Clause
+
 Opcode encodings for the immediate word move, software interrupt, and near
 return derive from NASM's x86/insns.dat at commit
 4a56d66ed9626d5a3ded5414c9d8b7f1a48ce065.
