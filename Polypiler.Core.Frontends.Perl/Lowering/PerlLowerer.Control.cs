@@ -105,9 +105,13 @@ internal sealed partial class PerlLowerer {
           return;
         break;
       case PerlTernary ternary when want == PerlWant.Void || IsStatementExpression(ternary.Then) || IsStatementExpression(ternary.Else): {
+        // The last statement of a sub returns the value of its branch, which an assignment as a statement does not give.
+        var returns = implicitReturn && this._currentReturnType != IrType.Void;
+        if (returns && (IsAssignment(ternary.Then) || IsAssignment(ternary.Else)))
+          throw this.Fail(PerlFrontend.ScalarUnsupported, "the value of an assignment in a conditional returned");
         var cond = this.Truth(this.LiftExpr(ternary.Condition, PerlWant.Scalar));
-        var yes = this.LowerSingleBody(ternary.Then, want);
-        var no = this.LowerSingleBody(ternary.Else, want);
+        var yes = this.LowerSingleBody(ternary.Then, want, returns);
+        var no = this.LowerSingleBody(ternary.Else, want, returns);
         statements.Add(new IrIf(cond, yes, no.Statements.Count > 0 ? no : null));
         return;
       }
@@ -118,6 +122,14 @@ internal sealed partial class PerlLowerer {
 
     if (this.TryLowerAssignmentStatement(expression, statements))
       return;
+
+    // `$x++` and `--$x` of a scalar of any kind as a statement: its value is not wanted.
+    if (want == PerlWant.Void && expression is PerlStep { Target: PerlVariable { Sigil: '$' } variable } step
+        && (variable.Lexical is { Kind: not PerlDeclarator.Our } lexical && this.TryLocal(lexical, out var stepped) || variable is { Name: "_", Lexical: null } && (stepped = this._topicVar!) is not null)
+        && stepped.Type.IsVariant) {
+      statements.Add(this.DynamicStep(stepped, step.Increment));
+      return;
+    }
 
     if (implicitReturn && this._currentReturnType != IrType.Void) {
       var val = this.LiftExpr(expression, want);
@@ -216,20 +228,25 @@ internal sealed partial class PerlLowerer {
     return new(items);
   }
 
-  private IrBlock LowerSingleBody(PerlExpr expression, PerlWant want) {
+  /// <summary>A branch of a conditional as statements; where it ends a sub, they return its value.</summary>
+  private IrBlock LowerSingleBody(PerlExpr expression, PerlWant want, bool implicitReturn = false) {
     var items = new List<IrStmt>();
     switch (expression) {
       case PerlDoBlock block:
-        this.LowerStatements(block.Body.Statements, items, null, want, allowImplicitReturn: false);
+        this.LowerStatements(block.Body.Statements, items, null, want, implicitReturn);
         break;
       case PerlList { Parenthesized: true, Items: [var only] }:
-        return this.LowerSingleBody(only, want);
+        return this.LowerSingleBody(only, want, implicitReturn);
       default:
-        this.LowerExpressionAsStatement(expression, items, want, implicitReturn: false);
+        this.LowerExpressionAsStatement(expression, items, want, implicitReturn);
         break;
     }
     return new(items);
   }
+
+  /// <summary>Whether a branch is an assignment, parenthesized or not.</summary>
+  private static bool IsAssignment(PerlExpr expression)
+    => expression is PerlAssign || expression is PerlList { Parenthesized: true, Items: [var only] } && IsAssignment(only);
 
   private void LowerBareBlock(PerlBareBlock block, string? label, PerlWant want, bool implicitReturn, List<IrStmt> statements) {
     if (block.Continue is not null)
@@ -319,6 +336,10 @@ internal sealed partial class PerlLowerer {
     if (items is [PerlBinary { Operator: ".." } range]) {
       var startExpr = this.LiftExpr(range.Left, PerlWant.Scalar);
       var endExpr = this.LiftExpr(range.Right, PerlWant.Scalar);
+      if (startExpr.Type.IsVariant)
+        startExpr = this.Unboxed(startExpr, IrType.I64);
+      if (endExpr.Type.IsVariant)
+        endExpr = this.Unboxed(endExpr, IrType.I64);
       if (startExpr.Type == IrType.String || endExpr.Type == IrType.String)
         throw this.Fail(PerlFrontend.ControlUnsupported, "string range");
 

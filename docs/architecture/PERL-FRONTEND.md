@@ -114,10 +114,28 @@ last statement of a sub) - a postfix increment in void context is a prefix one, 
 void context a branch; and it reads packages, exports (`our @EXPORT`/`@EXPORT_OK`), `@ISA`,
 `use parent`/`use base` and Moose's `has`/`extends`/`with`/`requires` from the tree.
 
+## Scalars
+
+A scalar whose kind the source does not fix - a parameter or a result without a contract, `$_[N]`, a
+signature's scalar, a lexical scalar - is the IR's `variant` (#1595, [ADR 0300](../adr/0300-static-types-first.md)),
+holding what perl holds: an IV (`I64`), a UV above the IVs (`U64`), an NV (`F64`), a string, a
+comparison's result or `undef`. Arrays, hashes and objects stay typed. Every operator on a variant is a
+call of a helper of `Semantics/PerlHelpers.cs` - `PlyPlArith` for `+ - * / % **`, `PlyPlNumCmp` and
+`PlyPlStrCmp` for the comparisons, `PlyPlNcmp`/`PlyPlCmp`, `PlyPlConcat`, `PlyPlNeg`, `PlyPlInc` (the
+magic string increment), `PlyPlTruthy`, `PlyPlDefined` - and a variant leaves where the source fixes a
+kind through `PlyPlIv` (perl's `SvIV`), `PlyPlNv`, `PlyPlStr` or its truth. Typed `i64` arithmetic whose
+bounds the lowering cannot prove, and comparisons of two kinds, take the helpers too instead of being
+refused. The module carries `DynamicSemantics = "perl"`; `translate` hands it to the shared
+de-dynamicization with `Semantics/PerlSemantics.cs`, the table that gives each helper's result, trap and
+typed expansion for the kinds of its operands, so every place it proves is typed and the rest keeps perl's
+meaning ([O0065](../optimizations/O0065-perl-scalar-specialization.md)). A contract (`--perl-contract`)
+still fixes a parameter's or a result's type; a public sub without one keeps a dynamic signature.
+
 ## Subset
 
 | Perl | IR |
 | --- | --- |
+| scalars without a contract: IVs, UVs, NVs, strings, `undef`, with perl's arithmetic, comparisons, text and magic `++` | the IR's `variant` and the helpers of Perl's semantics table, typed where proven |
 | numeric scalars with contracts (`--perl-contract`), `use integer` regions | the IR's integer and float types; 64-bit shift and overflow rules |
 | `if`/`elsif`/`else`/`unless`, statement modifiers, `while`/`until`, C-style `for`, range and array `foreach`, `last`/`next` with lexical labels | the IR's statements |
 | arrays, lists, negative indices, `push`/`pop`/`shift`/`unshift`, `join`, byte strings, `substr`, `ord`, `chr`, `vec`, endian-explicit `pack`/`unpack` | lists, arrays and the string intrinsics |
@@ -144,3 +162,8 @@ with its SHA-256 and used as input only) and on copies of them cut in the middle
 closing brace; `Oracle/shape.pl` gives the shape of perl's op tree for a corpus of expressions over
 every precedence level. The frontend's verdict, outline and shapes must be perl's wherever it gives
 one.
+
+`PerlSemanticsTests` holds every helper to perl 5.42 over a sample of every kind (86,409 cases of the
+operators, `tests/fixtures/perl/semantics/golden/operators.golden`), and `PerlTypingGoldenTests` holds
+the translations of every fixture of `tests/fixtures/perl/frontend` to C#, JavaScript, Python and Perl
+with their type reports, byte for byte (`tests/fixtures/perl/golden/translations`).

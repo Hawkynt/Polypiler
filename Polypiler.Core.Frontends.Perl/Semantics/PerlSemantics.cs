@@ -161,6 +161,10 @@ public sealed class PerlSemantics : IDynamicSemantics {
         return _boolean;
       case DynamicOperation.Concatenate or DynamicOperation.ToString or DynamicOperation.TypeOf:
         return _text;
+      case DynamicOperation.ToInteger:
+        return _iv;
+      case DynamicOperation.ToFloat:
+        return _nv;
       default:
         return DynamicType.Variant;
     }
@@ -183,7 +187,7 @@ public sealed class PerlSemantics : IDynamicSemantics {
         or DynamicOperation.Greater or DynamicOperation.GreaterOrEqual or DynamicOperation.NumericCompare
         or DynamicOperation.Concatenate or DynamicOperation.ToString or DynamicOperation.StringEqual or DynamicOperation.StringNotEqual
         or DynamicOperation.StringLess or DynamicOperation.StringLessOrEqual or DynamicOperation.StringGreater or DynamicOperation.StringGreaterOrEqual
-        or DynamicOperation.StringCompare or DynamicOperation.TypeOf => converted ? Refused : DynamicTrap.None,
+        or DynamicOperation.StringCompare or DynamicOperation.TypeOf or DynamicOperation.ToInteger or DynamicOperation.ToFloat => converted ? Refused : DynamicTrap.None,
       _ => Refused
     };
   }
@@ -246,8 +250,13 @@ public sealed class PerlSemantics : IDynamicSemantics {
           new IrBinary(IrBinaryOp.Divide, x, divisor));
       case DynamicOperation.Negate when x is not null:
         return new IrUnary(IrUnaryOp.Negate, x);
-      case DynamicOperation.ToNumber when i is not null:
+      case DynamicOperation.ToNumber or DynamicOperation.ToInteger when i is not null:
         return i;
+      case DynamicOperation.ToInteger when IsUnsigned(a):
+        // A UV where an IV is wanted is its bits.
+        return new IrConvert(IrType.I64, left, IrConversion.Wrap);
+      case DynamicOperation.ToFloat when (x ?? Real(i)) is { } real:
+        return real;
       case DynamicOperation.TypeOf when a is not null && Kinds(a) != PerlKinds.Any:
         return (a.Tag ?? IrVariants.TagOf(a.Type)) switch {
           IrVariantTag.Sequence => new IrStrConst("ARRAY"),
@@ -326,6 +335,8 @@ public sealed class PerlSemantics : IDynamicSemantics {
       IrCall { Function: PerlHelpers.Ref, Arguments: [var a] } => new(DynamicOperation.TypeOf, a, null),
       IrCall { Function: PerlHelpers.ToNumber, Arguments: [var a] } => new(DynamicOperation.ToNumber, a, null),
       IrCall { Function: PerlHelpers.ToString, Arguments: [var a] } => new(DynamicOperation.ToString, a, null),
+      IrCall { Function: PerlHelpers.IntegerValue, Arguments: [var a] } => new(DynamicOperation.ToInteger, a, null),
+      IrCall { Function: PerlHelpers.NumberValue, Arguments: [var a] } => new(DynamicOperation.ToFloat, a, null),
       _ => null
     };
   }

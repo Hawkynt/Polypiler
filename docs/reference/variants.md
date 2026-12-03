@@ -84,6 +84,7 @@ Related: [repository README](../../README.md) · [ADR 0300, static types first](
 | C# | `object`: `null` for `Empty`, `System.DBNull.Value` for `Null`, a currency the `decimal` of its amount, a date the nested `VariantDate` of its days, an object reference itself, every other scalar payload boxed as its own type; a decimal, a sequence, a map, a function, a big integer, `undefined` and an object reference that is none the nested `VariantBox` of its tag and payload; arrays `object[]` | the helper `VariantTag`, by the type of the box; `VariantTagWide` in a module that uses a tag of #1583 or a `U64`, which reads a `VariantBox`'s tag and takes any other reference for `Object` | the cast, through `VariantPayload`, which turns `Empty` and `Null` into the `InvalidCastException`; `VariantObject` for an object, `VariantBoxed` and the cast for a boxed tag |
 | JavaScript | a pair `[tag, payload]` (`[0]`, `[1]` without one); arrays of pairs | `v[0]` | `$variant(v, tag)`, which throws the `InvalidCastError` |
 | Python | a tuple `(tag, payload)` (`(0,)`, `(1,)`); lists of tuples | `v[0]` | `_ply_variant(v, tag)`, which raises the `InvalidCastError` |
+| Perl | an array reference `[tag, payload]` (`[0]`, `[1]` without one) | `$v->[0]` | a test of the tag that dies as an `InvalidCast`, then `$v->[1]` |
 | VBScript | its own `Variant`: `Empty`, `Null`, the payload through the conversion function of the tag (`CInt`, `CLng`, `CSng`, `CDbl`, `CBool`, `CByte`, `CStr`, `CDate`, `CCur` of the ten thousandths / 10000); untyped `Dim`s, arrays of them `Empty` when made | `VarType(v)` | a test that raises the `InvalidCastException`, then the conversion function (`Round(CDbl(v) * 10000)` of a currency, `CDbl` of a date) |
 
 JavaScript and Python keep the tag because their own values cannot tell an `i16` from an `i32` or an
@@ -91,13 +92,14 @@ JavaScript and Python keep the tag because their own values cannot tell an `i16`
 whose `FromOADate` rounds to the millisecond, and boxes the tags of #1583 but an object in a
 `VariantBox`, so that their tag is read from the box whatever C# type the payload has - a map of
 `KeyedSlots`, a delegate type of the class. JavaScript and Python write every tag in the pair or the
-tuple, its payload as they write the payload's type. JavaScript refuses a signed payload of 64 bits, a currency
-too, and writes a `U64` as its `BigInt` (`[21, value]`) where the profile has the type, refusing it
-before ES2020; C# boxes a `U64` as a `ulong`, Python as its `int`. Visual Basic writes a currency only
+tuple, its payload as they write the payload's type. JavaScript refuses a currency, and writes an `I64` and a `U64` as
+their `BigInt` (`[20, value]`, `[21, value]`) where the profile has the type, refusing them before
+ES2020; C# boxes a `U64` as a `ulong`, Python as its `int`. Visual Basic writes a currency only
 where the profile has `LongLong` (vba7-64), and refuses a `U64`, which it has no type of, naming the
 tag. VBScript, whose every value is a `Variant`, writes the subtypes it has and refuses with `PLY2650`
-the tags it has none of: `I64` (no `LongLong`), `U64`, `Decimal`, an object and every tag of #1583. Rust, Go, C++, the JVM, MSIL, Perl
-and Batch have no form of the type yet and refuse it with their type diagnostic.
+the tags it has none of: `I64` (no `LongLong`), `U64`, `Decimal`, an object and every tag of #1583. Perl writes every tag in the pair as it writes the payload's
+type. Rust, Go, C++, the JVM, MSIL and Batch have no form of the type yet and refuse it with their
+type diagnostic.
 
 ## Semantics tables
 
@@ -179,13 +181,24 @@ expansions exist where the result has one kind:
 - the string comparisons of strings;
 - `/` of an NV dividend;
 - the negation of an NV;
-- a value as a condition, `defined` and `ref` of one exact kind.
+- a value as a condition, `defined` and `ref` of one exact kind;
+- `SvIV` of an IV or a UV and `SvNV` of an IV or an NV, where the source wants an integer or a float
+  (`DynamicOperation.ToInteger` and `ToFloat`).
 
 The tests run every operator on every pair of 64 sample scalars through the helpers in the
 interpreter. Each outcome must match perl 5.42's text on the same values, and for a number also
 whether perl holds it as an IV, a UV or an NV. The outcomes are recorded in
 `tests/fixtures/perl/semantics/golden/operators.golden` by `record.pl` beside it, and an `EndToEnd`
 test runs perl again. All 86,409 cases agree.
+
+The Perl frontend imports its scalars onto the table (#1595): a parameter or a result without a
+contract, `$_[N]`, a signature's scalar and a lexical scalar are variants, every operator on one a
+helper call, and `SvIV` (`PlyPlIv`: an NV truncated, one above the IVs the bits of its UV held at
+`UV_MAX`, so `1e30` is -1, a NaN 0), `SvNV` (`PlyPlNv`), the text and the truth take a variant where
+the source fixes a kind. `++` is perl's magic increment (`PlyPlInc`: `"az"` to `"ba"`, `"Zz"` to
+`"AAa"`, `"a9"` to `"b0"`; one added to any other value). The static ratio of the fixtures of
+`tests/fixtures/perl/frontend`, translated to C# without contracts, is in the pull request of #1595
+and in their type reports in `tests/fixtures/perl/golden/translations`.
 
 The fourth is Python's, `PythonFrontend.Semantics` (#1594), with helpers over the variant in
 `PyHelpers` (`Polypiler.Core.Frontends.Python/Semantics`, prefix `PlyPy`): `+ - * / // % **`,

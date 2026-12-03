@@ -361,6 +361,47 @@ public sealed class PerlSemanticsTests {
     Assert.That(Run(new IrCall(PerlHelpers.Concatenate, IrType.String, [Pv("n="), Iv(5)])), Is.EqualTo("n=5"));
   }
 
+  /// <summary>A value's IV where perl wants an integer: an IV itself, a UV's bits, an NV truncated and held at the ends, a NaN 0, a string's number.</summary>
+  [Test]
+  public void IntegerValue_IsPerlsSvIv() {
+    long IvOf(IrExpr value) => (long)Run(new IrCall(PerlHelpers.IntegerValue, IrType.I64, [value]))!;
+    Assert.That(IvOf(Iv(-5)), Is.EqualTo(-5L));
+    Assert.That(IvOf(Of(IrVariantTag.U64, new IrConst(IrType.U64, -1))), Is.EqualTo(-1L), "a UV's bits");
+    Assert.That(IvOf(Nv(-2.7)), Is.EqualTo(-2L), "towards zero");
+    Assert.That(IvOf(Nv(2.7)), Is.EqualTo(2L));
+    // Above the IVs an NV is a UV's bits, held at UV_MAX; below them IV_MIN (pack 'q' of the value in perl 5.42).
+    Assert.That(IvOf(Nv(9.3e18)), Is.EqualTo(-9146744073709551616L), "a UV's bits");
+    Assert.That(IvOf(Nv(1e30)), Is.EqualTo(-1L), "UV_MAX");
+    Assert.That(IvOf(Nv(double.PositiveInfinity)), Is.EqualTo(-1L), "UV_MAX");
+    Assert.That(IvOf(Nv(-1e30)), Is.EqualTo(long.MinValue), "held at the bottom");
+    Assert.That(IvOf(Nv(double.NaN)), Is.EqualTo(0L));
+    Assert.That(IvOf(Pv("12abc")), Is.EqualTo(12L), "a string's leading number");
+    Assert.That(IvOf(Of(IrVariantTag.Undefined, null)), Is.EqualTo(0L));
+  }
+
+  /// <summary><c>++</c>: the magic increment of letters then digits, one added to a number, a numeric string and <c>undef</c>.</summary>
+  [TestCase("az", "ba")]
+  [TestCase("Zz", "AAa")]
+  [TestCase("zz", "aaa")]
+  [TestCase("a9", "b0")]
+  [TestCase("Az99", "Ba00")]
+  [TestCase("zz99", "aaa00")]
+  [TestCase("9", "10", Description = "a number counts as one")]
+  [TestCase("", "1", Description = "the empty string is no magic")]
+  [TestCase("a-b", "1", Description = "not letters then digits: its number 0, plus one")]
+  [TestCase("9a", "10", Description = "digits then letters: its number 9, plus one")]
+  public void AutoIncrement_OfAString_IsPerls(string before, string after)
+    => Assert.That(Run(new IrCall(PerlHelpers.ToString, IrType.String, [new IrCall(PerlHelpers.AutoIncrement, IrType.Variant, [Pv(before)])])), Is.EqualTo(after));
+
+  [Test]
+  public void AutoIncrement_OfANumber_AddsOne() {
+    string Inc(IrExpr value) => (string)Run(new IrCall(PerlHelpers.ToString, IrType.String, [new IrCall(PerlHelpers.AutoIncrement, IrType.Variant, [value])]))!;
+    Assert.That(Inc(Iv(41)), Is.EqualTo("42"));
+    Assert.That(Inc(Nv(1.5)), Is.EqualTo("2.5"));
+    Assert.That(Inc(Of(IrVariantTag.Undefined, null)), Is.EqualTo("1"));
+    Assert.That(Inc(Iv(long.MaxValue)), Is.EqualTo("9223372036854775808"), "an IV past its top becomes a UV");
+  }
+
   private static object? Run(IrExpr expression) {
     var module = new IrModule("Run", [.. PerlHelpers.All.Values, new IrFunction("F", true, expression.Type, [], [], new IrBlock([new IrReturn(expression)]))]);
     return IrInterpreter.Call(module, "F", []);

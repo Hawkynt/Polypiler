@@ -1,7 +1,16 @@
 # O0065 — Specialize Perl scalars: undef, numeric/string duality, references and tied variables
 
-<!-- status: planned -->
-> **Status: planned.** Not implemented yet — tracked in [#779](https://github.com/Hawkynt/Polypiler/issues/779). Once implemented it is switched off with `--disable-opt O0065`.
+<!-- status: implemented (prototype) -->
+> **Status: implemented (prototype).** The Perl frontend imports a scalar whose kind the source does not fix
+> as the IR's `variant` and every operator on one as a call of a helper of Perl's semantics table
+> (`PerlHelpers`, `PerlSemantics` in `Polypiler.Core.Frontends.Perl/Semantics`, [#1595](https://github.com/Hawkynt/Polypiler/issues/1595)).
+> The shared de-dynamicization ([ADR 0300](../adr/0300-static-types-first.md), `DeDynamicize` in
+> `Polypiler.Core.Optimize/Specialize`) then types every place it can prove and leaves the rest dynamic with
+> perl's meaning. `translate` runs it at every level, `--opt none` included, for every module whose
+> `DynamicSemantics` is `perl`; it has no `--disable-opt` switch of its own yet. The range facts of
+> [#253](https://github.com/Hawkynt/Polypiler/issues/253) and [#94](https://github.com/Hawkynt/Polypiler/issues/94),
+> which would prove arithmetic free of overflow, are still open: an integer `+ - *` stays dynamic outside
+> `use integer`.
 
 ## What it does
 
@@ -9,49 +18,61 @@ A Perl scalar is a number and a string at once, may be `undef`, may be a referen
 that every read and write runs user code. Numeric code in Perl leans on all of it: `"10" + 1`, integers
 that silently become floats on overflow, `undef` counting as 0. A typed target needs to know which scalars
 are plain integers, which are floats, which are text — and must be told when the answer is "it depends".
-PRD §4.6 (Perl: `undef`, numeric/string conversion, references, tie/magic), §8 P3 ("typed numeric/array subset"), §3.3 Tier B: the Perl-as-source pairs need this proven-only typing in P3. Nothing here speculates: guarded specialization of unproven parameters is P4 work in [#778](https://github.com/Hawkynt/Polypiler/issues/778).
+
+- **Import.** A parameter or a result without a contract, `arg{i}` of `$_[i]`, a signature's scalar and a
+  lexical scalar (`my $x = …`, `my $x;`) are variants; arrays, hashes and objects stay typed. A value enters
+  a variant as perl holds it: an IV (`I64`), a UV above the IVs (`U64`), an NV (`F64`), a string, a
+  comparison's result, `undef`. Where the source fixes a kind — an index, a count, a typed parameter, a
+  `--perl-contract` — the variant leaves through `SvIV` (`PlyPlIv`: an NV truncated, one above the IVs the
+  bits of its UV, `1e30` is -1), `SvNV`, its text or its truth.
+- **Operators.** `+ - * / % **`, the numeric and string comparisons, `<=>`, `cmp`, `.`, unary `-`, `++`
+  (the magic string increment `"az"` → `"ba"`, `"Zz"` → `"AAa"`), `--`, `defined`, `//` and truth are
+  helper calls; `List::Util`'s `min` and `max` keep the value itself, compared numerically.
+- **Typing.** The semantics table gives each operation's result and trap for the kinds of its operands
+  and expands it where they are exact: an IV comparison is an `i64` comparison, the truth of an IV is
+  `!= 0`, the text of an IV its decimal digits, `SvIV` of an IV the value. Calls clone a function for the
+  exact arguments of a call site; a public function keeps its dynamic signature for its callers outside.
+- **Typed code that cannot be proven exact.** An `i64` sum, difference or product whose bounds the
+  frontend cannot prove, and a comparison of two kinds without a common type, take the helpers instead of
+  being refused.
 
 ## Example
 
 ### Before
 
+```perl
+sub main { my $acc = 0; my $i = 1; while ($i <= 6) { $acc = $acc + $i; $i = $i + 1; } return $acc; }
 ```
-// my $sum = 0;  $sum = ($sum + $byte) % 65521;      facts: $byte : Integer([0, 255]) [Proven]
-%t = Dyn.Add %sum, %byte
-%s = Dyn.Mod %t, 65521
+
+```
+acc = variant.I64 0;  i = variant.I64 1
+while PlyPlNumCmp(<=, i, variant.I64 6):  acc = PlyPlArith(+, acc, i);  i = PlyPlArith(+, i, variant.I64 1)
 ```
 
 ### After
 
+`$i <= 6` of an exact IV is `i64 <=`. `$acc + $i` may leave the IVs, so `acc` and `i` are the union
+`NV | IV | UV` and the sum stays the helper's. Under `use integer` the sums are `i64` wrapping additions
+and the function is fully typed:
+
 ```
-%t = Add.i64[wrap] %sum, %byte            // range [0, 65775], no overflow possible
-%s = URem.i64 %t, 65521                   // both operands non-negative: floor modulo = remainder
+acc: i64 = 0;  i: i64 = 1
+while i <= 6:  acc = acc + i;  i = i + 1
 ```
 
 ## When it applies
 
-(1) Facts come from [#253](https://github.com/Hawkynt/Polypiler/issues/253) with the context already resolved by [#493](https://github.com/Hawkynt/Polypiler/issues/493). A scalar is
-`Integer` only if every reaching definition is: an integer literal, an integer-valued operation on
-`Integer` operands whose exact result range ([#94](https://github.com/Hawkynt/Polypiler/issues/94)) fits the profile's native integer (`ivsize`),
-`int(...)`, `length`, an array count, or a `Nullable` of those. (2) Overflow: without `use integer`, a
-result outside the signed range but inside the unsigned range stays an (unsigned) integer, beyond that it
-becomes `f64` — the representation is then `Number`, not `Integer`, unless ranges exclude it. (3) `/`
-without `use integer` is `Div.f64` even on integers (`7 / 2` = 3.5) unless the consumer is `int(...)` and
-both operands are non-negative, where it becomes integer division. (4) `%` without `use integer`: result
-has the sign of the right operand (`-7 % 3` = 2, `7 % -3` = −2) → floor modulo; with `use integer` →
-truncating remainder as the platform's C compiler defines it (`-7 % 3` = −1), recorded in the profile. (5)
-`undef` in numeric context is 0 and in string context `""`; if the profile declares warnings observable,
-the specialized code still emits the warning text or the scalar stays dynamic. (6) A scalar is `Text` only
-if never used numerically; mixed use keeps it dynamic unless all values are literals (then each use is
-folded by the prefix rule). `==` compares numerically, `eq` as strings; they are never interchanged.
-(7) `++` on a scalar that may hold a non-numeric string is the magic string increment and stays dynamic.
-(8) A variable is plain storage only if no `tie` on it (or on a container it may belong to) is reachable
-and it is not one of Perl's magical variables; otherwise each access keeps its call and effects
-([#114](https://github.com/Hawkynt/Polypiler/issues/114)).
+Every module the Perl frontend imports that holds a variant. A place is typed only where every value that
+reaches it is proven; nothing is speculated (guarded specialization is [#778](https://github.com/Hawkynt/Polypiler/issues/778)).
 
 ## How it is proven
 
-`range-facts+effect-facts`: representation follows from the definitions' facts and Perl's documented numeric model; validated against `perl`. No solver, no timeout path.
+`semantics-table`: every helper's result, for every kind of its operands, is held to perl 5.42 by
+`PerlSemanticsTests` - 86,409 cases of the operators over a sample of every kind, zero disagreements, the
+recording in `tests/fixtures/perl/semantics/golden/operators.golden` - and the expansions are checked
+against the helpers in the interpreter. The translations of every fixture of `tests/fixtures/perl/frontend`
+to C#, JavaScript, Python and Perl, with their type reports, are held byte for byte by
+`PerlTypingGoldenTests`.
 
 ## When it must not fire
 
@@ -59,14 +80,19 @@ and it is not one of Perl's magical variables; otherwise each access keeps its c
 - `7 / 2` is 3.5; `-7 / 2` under `use integer` is −3.
 - `-7 % 3` is 2 and `7 % -3` is −2; under `use integer` `-7 % 3` is −1.
 - `"10abc" + 1` is 11, `"3 apples" * 2` is 6, `"abc" == 0` is true; `"1.0" == "1"` is true but `"1.0" eq "1"` is false.
-- `my $u; $u + 1` is 1 (and warns under `use warnings`).
+- `my $u; $u + 1` is 1.
 - `my $s = "Az"; $s++` gives `"Ba"`; `"zz"` → `"aaa"`; `"a9"` → `"b0"` — not a numeric increment.
-- A tied scalar whose `FETCH` logs: two reads are two calls.
+- `3 ** 2**63` is the IV 1: perl's integer power wraps its bit count.
+- A reference converted to a number or a string is refused (`PlyPl…` raises the table's refusal); a
+  tied scalar, a reference held in a scalar and a hash field holding a scalar of any kind are refused by the
+  frontend.
 
 ## Switching it off
 
-`--disable-opt O0065`; `Kind = Required`, so it runs at every level including `--opt none`. With it disabled Perl scalars stay dynamic and a typed target reports PLY0500 or PLY0508.
+Not yet: the de-dynamicization has no switch. Without it the variants stay correct on every backend that
+writes them (C#, JavaScript with `BigInt`, Python, Perl); MSIL and the other typed-only targets need it.
 
 ## Interactions with other passes
 
-runs in phase `specialize` after [#493](https://github.com/Hawkynt/Polypiler/issues/493) and [#253](https://github.com/Hawkynt/Polypiler/issues/253); enables all integer and float passes on Perl sources.
+Runs before the optimizer; the helpers that no call reaches any more are removed by dead function
+elimination (O0381). [O0064](O0064-perl-context-resolution.md) (context) is resolved by the frontend.
