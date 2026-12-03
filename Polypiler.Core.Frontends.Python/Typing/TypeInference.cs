@@ -54,6 +54,15 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
             this.Result(function, Hinted(function, module)!, function.ReturnHint!);
         }
 
+      // A parameter nothing else types, used only as an operand against a float, is one (#1742).
+      if (!this._changed)
+        foreach (var module in modules) {
+          this._module = module;
+          foreach (var function in module.AllFunctions)
+            foreach (var parameter in FloatUses.Proven(function, module).ToList())
+              this.Store(function, parameter, PyType.Float, parameter.Node);
+        }
+
       if (!this._changed)
         break;
     }
