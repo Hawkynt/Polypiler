@@ -27,9 +27,9 @@ public sealed class VisualBasicLoweringEdgeTests {
   [TestCase("Public Sub S()\n    Dim i As Long\n    On Error Resume Next\n    If i Then\n    ElseIf i Then\n    End If\nEnd Sub", "PLY2646", "If with ElseIf under")]
   [TestCase("Public Sub S()\n    Dim i As Long\n    If i Then\n        On Error Resume Next\n    End If\nEnd Sub", "PLY2646", "inside a block")]
   [TestCase("Public Sub S()\n    Dim i As Long\n    If i Then\nL:\n    End If\nEnd Sub", "PLY2646", "label L")]
-  [TestCase("Public Sub S()\n    Err.Raise 5, \"x\"\nEnd Sub", "PLY2646", "Err.Raise")]
+  [TestCase("Public Sub S()\n    Err.Clear 5\nEnd Sub", "PLY2646", "Err.Clear")]
   [TestCase("Public Sub S()\n    Err.Description = 1\nEnd Sub", "PLY2646", "store into")]
-  [TestCase("Public Sub S()\n    Dim n As Long\n    n = Err.Description\nEnd Sub", "PLY2646", "Err.Description")]
+  [TestCase("Public Sub S()\n    Dim n As Long\n    n = Err.Source\nEnd Sub", "PLY2646", "Err.Source")]
   [TestCase("Public Sub S()\n    Err.Clear 1\nEnd Sub", "PLY2646", "Err.Clear")]
   [TestCase("Public Sub S()\n    Dim x As Long\n    x.Y = 1\nEnd Sub", "PLY2648", "no field")]
   [TestCase("Public Sub S()\n    Dim x As Long\n    x(1) = 1\nEnd Sub", "PLY2648", "no array")]
@@ -105,9 +105,76 @@ public sealed class VisualBasicLoweringEdgeTests {
   public void Builtin_ByEachName_IsLowered(string expression, string expected)
     => Assert.That(IrRun(Import($"Public Function F() As Double\n    F = {expression}\nEnd Function\n")), Is.EqualTo(expected));
 
+  [TestCase("UCase(\"aBc-é÷ÿ\")", "ABC-É÷ÿ")]
+  [TestCase("LCase(\"AbC-É×\")", "abc-é×")]
+  [TestCase("\"[\" & Trim(\"  a b  \") & \"|\" & LTrim(\"  a \") & \"|\" & RTrim(\" a  \") & \"|\" & Trim(\"   \") & \"]\"", "[a b|a | a|]")]
+  [TestCase("Trim(Chr(9) & \"a\" & Chr(9))", "\ta\t")]
+  [TestCase("Replace(\"foo bar foo\", \"foo\", \"baz\") & \"|\" & Replace(\"abc\", \"\", \"x\") & \"|\" & Replace(\"\", \"a\", \"b\")", "baz bar baz|abc|")]
+  [TestCase("Join(Split(\"x,y,z\", \",\"), \";\")", "x;y;z")]
+  [TestCase("Join(Split(\"a b\"))", "a b")]
+  [TestCase("Join(Split(\"a,b,c\", \",\", 2), \"|\")", "a|b,c")]
+  [TestCase("CStr(UBound(Split(\"\", \",\"))) & CStr(UBound(Split(\"abc\", \"\")))", "-10")]
+  [TestCase("CStr(UBound(Split(\"a,b\", \",\", 0))) & Join(Split(\"a,b\", \",\", 5), \"|\") & Join(Split(\"a,b,c\", \",\", 3), \"|\") & Join(Split(\"a::b::c\", \"::\", 2), \"|\")", "-1a|ba|b|ca|b::c")]
+  [TestCase("CStr(InStr(1, \"aBc\", \"b\", 1)) & CStr(InStr(1, \"aBc\", \"b\", 0)) & CStr(InStr(2, \"abcB\", \"B\", 1))", "202")]
+  [TestCase("CStr(Round(1.2367, 2)) & \"|\" & CStr(Round(0.125, 2)) & \"|\" & CStr(Round(2.5, 0)) & \"|\" & CStr(Round(7, 3))", "1.24|0.12|2|7")]
+  public void Builtin_OfStrings_IsLowered(string expression, string expected)
+    => Assert.That(IrRun(Import($"Public Function F() As String\n    F = {expression}\nEnd Function\n")), Is.EqualTo(expected));
+
+  [Test]
+  public void Join_OfNumbers_TakesTheirText() {
+    var module = Import("Public Function F() As String\n    Dim a(2) As Long\n    a(0) = 1\n    a(2) = 3\n    F = Join(a, \",\")\nEnd Function\n");
+    Assert.That(IrRun(module), Is.EqualTo("1,0,3"));
+  }
+
+  [TestCase("Public Function F() As String\n    F = Join(1)\nEnd Function", "Join")]
+  [TestCase("Public Function F() As Long\n    F = InStr(1, \"a\", \"b\", 2)\nEnd Function", "comparison")]
+  [TestCase("Public Function F(ByVal c As Long) As Long\n    F = InStr(1, \"a\", \"b\", c)\nEnd Function", "comparison")]
+  [TestCase("Public Function F() As Double\n    F = Round(\"a\", 1)\nEnd Function", "Round")]
+  public void Builtin_OfStrings_OutsideTheSubset_IsRefused(string source, string text)
+    => Assert.That(Refused(source), Does.Contain(text));
+
+  [Test]
+  public void Split_WithALimitBelowMinusOne_RaisesError5() {
+    var module = Import("Public Function F() As Long\n    Dim v As Variant\n    On Error Resume Next\n    v = Split(\"a\", \",\", -2)\n    F = Err.Number\nEnd Function\n");
+    Assert.That(IrRun(module), Is.EqualTo("5"));
+  }
+
+  [TestCase("-1")]
+  [TestCase("16")]
+  public void Round_ToPlacesOutsideZeroToFifteen_RaisesError5(string places) {
+    var module = Import($"Public Function F() As Long\n    Dim x As Double\n    On Error Resume Next\n    x = Round(1.5, {places})\n    F = Err.Number\nEnd Function\n");
+    Assert.That(IrRun(module), Is.EqualTo("5"));
+  }
+
+  [TestCase("Err.Raise 1234", "1234|Application-defined or object-defined error")]
+  [TestCase("Err.Raise 513, \"Test\", \"boom\"", "513|boom")]
+  [TestCase("Err.Raise 13", "13|Type mismatch")]
+  [TestCase("Err.Raise 5, \"Test\"", "5|Invalid procedure call or argument")]
+  [TestCase("Dim z As Long\n    z = 1 \\ z", "11|Division by zero")]
+  [TestCase("Err.Raise 6\n    Err.Clear", "0|")]
+  public void ErrRaise_AnyNumber_IsCaughtWithItsDescription(string raise, string expected) {
+    var module = Import($"Public Function F() As String\n    On Error Resume Next\n    {raise}\n    F = Err.Number & \"|\" & Err.Description\nEnd Function\n");
+    Assert.That(IrRun(module), Is.EqualTo(expected));
+  }
+
+  [Test]
+  public void ErrRaise_OfAComputedNumber_IsCaughtWithIt_AndAnErrorAfterItHasItsOwn() {
+    var module = Import("Public Function F() As Long\n    Dim n As Long\n    Dim z As Long\n    n = 1000\n    On Error Resume Next\n    Err.Raise n + 1\n    F = Err.Number\n    Err.Clear\n    z = 1 \\ z\n    F = F * 100 + Err.Number\nEnd Function\n");
+    Assert.That(IrRun(module), Is.EqualTo("100111"));
+  }
+
+  [Test]
+  public void ErrRaise_WithFourArguments_IsRefused()
+    => Assert.That(Refused("Public Sub S()\n    Err.Raise 1, \"a\", \"b\", \"c\"\nEnd Sub"), Does.Contain("1 to 3 arguments"));
+
+  [Test]
+  public void ErrRaise_TheSourceIsEvaluated_AndAnErrorInAHandlerGoesToIt() {
+    var module = Import("Private n As Long\nPrivate Function Src() As String\n    n = n + 1\n    Src = \"s\"\nEnd Function\nPublic Function F() As String\n    On Error GoTo H\n    Err.Raise 600, Src(), \"x\" & n\n    Exit Function\nH:\n    F = Err.Number & Err.Description & n\nEnd Function\n");
+    Assert.That(IrRun(module), Is.EqualTo("600x11"));
+  }
+
   private static System.Collections.Generic.IEnumerable<string> Unsupported() => [
-    "IsMissing(x)", "IsObject(x)", "Format(x)", "UCase(\"a\")", "LCase(\"a\")", "Trim(\"a\")", "LTrim(\"a\")", "RTrim(\"a\")", "Replace(\"a\", \"b\", \"c\")",
-    "Split(\"a\")", "Join(x)", "Now", "Date", "Time", "Timer", "Rnd", "CDec(1)", "StrConv(\"a\", 1)", "StrReverse(\"a\")", "InStrRev(\"a\", \"b\")",
+    "IsMissing(x)", "IsObject(x)", "Format(x)", "Now", "Date", "Time", "Timer", "Rnd", "CDec(1)", "StrConv(\"a\", 1)", "StrReverse(\"a\")", "InStrRev(\"a\", \"b\")",
     "DoEvents", "Environ(\"a\")", "Shell(\"a\")", "CreateObject(\"a\")", "GetObject(\"a\")", "MsgBox(\"a\")", "InputBox(\"a\")", "Error(1)"
   ];
 

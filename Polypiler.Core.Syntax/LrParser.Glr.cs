@@ -42,7 +42,7 @@ public abstract partial class LrParser {
   private void Split(int floor, int terminal, object? value, int location) {
     Node? chain = null;
     for (var i = floor; i <= this._top; i++)
-      chain = new Node(this._states[i], chain, this._values[i], this._locations[i]);
+      chain = new Node(this._stack[i].State, chain, this._stack[i].Value, this._stack[i].Location);
 
     var tops = new List<Node> { chain! };
     while (true) {
@@ -159,8 +159,8 @@ public abstract partial class LrParser {
       this.Push(0, result, deferred.Locations[i]);
     }
 
-    var reduced = this.Run(deferred.Production, this._values, bottom, location);
-    Array.Clear(this._values, bottom, this._top - bottom + 1);
+    var reduced = this.Run(deferred.Production, bottom, location);
+    Array.Clear(this._stack, bottom, this._top - bottom + 1);
     this._top = bottom - 1;
     return reduced;
   }

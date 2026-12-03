@@ -182,6 +182,15 @@ width of an `int` to that specialization.
 | `divmod(a, b)` | only as `q, r = divmod(a, b)`: both computed before either name is assigned |
 | arithmetic on an optional | the value, `TypeError` where it is `None` |
 
+The error messages are those of CPython 3.14, the pinned toolchain: `division by zero` for every
+`/`, `//` and `%` by zero, `zero to a negative power` for `0.0 ** -1`.
+
+Python's own semantics table, `PythonFrontend.Semantics`, and its helpers over the variant
+(`PyHelpers`, #1594) state what these operations do on values of several types, for the shared
+framework to type them by. The lowering does not use them yet: a name that holds values of several
+types is still refused (`PLY1803`). The table and how it is held to CPython are described under
+[semantics tables](../reference/variants.md#semantics-tables).
+
 ## Sequences
 
 - **Indexing** `a[i]` counts a negative index from the end and raises `IndexError` outside the

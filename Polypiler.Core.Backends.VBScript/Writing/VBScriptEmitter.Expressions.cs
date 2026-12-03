@@ -60,6 +60,9 @@ public static partial class VBScriptEmitter {
         IrAsync asyncExpr => this.EmitAsyncExpr(asyncExpr, pre, indent),
         IrAwait awaitExpr => this.EmitAwait(awaitExpr, pre, indent),
         IrIntrinsic intrinsic => this.EmitIntrinsic(intrinsic, pre, indent),
+        IrVariantOf made => this.EmitVariantOf(made, pre, indent),
+        IrVariantTagOf tag => $"VarType({this.EmitExpr(tag.Value, pre, indent)})",
+        IrVariantValue value => this.EmitVariantValue(value, pre, indent),
         _ => this.ReportConstruct(expression.GetType().Name)
       };
     }
@@ -721,6 +724,23 @@ public static partial class VBScriptEmitter {
 
         case IrIntrinsicOp.FormatBoolEcma:
           return $"LCase({this.Use(VBScriptHelpers.FmtBool)}({args[0]}))";
+
+        // Visual Basic's own conversions, which VBScript's CStr, CDbl and Round are.
+        case IrIntrinsicOp.FormatVisualBasic:
+          return $"{this.Use(VBScriptHelpers.FmtVb)}({(intrinsic.Arguments[0].Type == IrType.F32 ? "CSng" : "CDbl")}({args[0]}), {args[1]})";
+
+        case IrIntrinsicOp.FormatRadix when intrinsic.Arguments.Skip(1).All(argument => argument is IrConst):
+          return $"{this.Use(VBScriptHelpers.FmtRadix)}({args[0]}, {args[1]}, {args[2]}, {args[3]}, {(((IrConst)intrinsic.Arguments[4]).Value == (long)RadixMode.TwoComplement ? "True" : "False")}, {intrinsic.Arguments[0].Type.Bits})";
+
+        case IrIntrinsicOp.ParseDotNet when intrinsic.Type.IsFloat:
+          return intrinsic.Type == IrType.F32 ? $"CSng({this.Use(VBScriptHelpers.ParseNum)}({args[0]}))" : $"{this.Use(VBScriptHelpers.ParseNum)}({args[0]})";
+
+        case IrIntrinsicOp.RoundDigits when intrinsic.Arguments[2] is IrConst { Value: (long)System.MidpointRounding.ToEven }:
+          return intrinsic.Type == IrType.F32 ? $"CSng(Round(CDbl({args[0]}), {args[1]}))" : $"Round(CDbl({args[0]}), {args[1]})";
+
+        // VBScript's ^ is the C runtime's pow, within the ulp of the IR's contract.
+        case IrIntrinsicOp.Pow:
+          return $"(CDbl({args[0]}) ^ CDbl({args[1]}))";
 
         default:
           return this.ReportIntrinsic(intrinsic.Op.ToString());

@@ -38,7 +38,10 @@ public sealed class FactBudgetException : FactUnavailableException {
 
 }
 
-/// <summary>A query the facade cannot answer at all, or an unsound fact: carries the diagnostic, PLY0300 or PLY0302.</summary>
+/// <summary>
+/// A query the facade cannot answer at all, an unsound fact, a cycle of analysis dependencies or a stale
+/// read: carries the diagnostic, PLY0300, PLY0302, PLY0303 or PLY0304.
+/// </summary>
 public sealed class FactException : Exception {
 
   /// <summary>Creates the exception.</summary>

@@ -83,6 +83,7 @@ Related: [repository README](../../README.md) · [ADR 0300, static types first](
 | C# | `object`: `null` for `Empty`, `System.DBNull.Value` for `Null`, a currency the `decimal` of its amount, a date the nested `VariantDate` of its days, an object reference itself, every other scalar payload boxed as its own type; a decimal, a sequence, a map, a function, a big integer, `undefined` and an object reference that is none the nested `VariantBox` of its tag and payload; arrays `object[]` | the helper `VariantTag`, by the type of the box; `VariantTagWide` in a module that uses a tag of #1583, which reads a `VariantBox`'s tag and takes any other reference for `Object` | the cast, through `VariantPayload`, which turns `Empty` and `Null` into the `InvalidCastException`; `VariantObject` for an object, `VariantBoxed` and the cast for a boxed tag |
 | JavaScript | a pair `[tag, payload]` (`[0]`, `[1]` without one); arrays of pairs | `v[0]` | `$variant(v, tag)`, which throws the `InvalidCastError` |
 | Python | a tuple `(tag, payload)` (`(0,)`, `(1,)`); lists of tuples | `v[0]` | `_ply_variant(v, tag)`, which raises the `InvalidCastError` |
+| VBScript | its own `Variant`: `Empty`, `Null`, the payload through the conversion function of the tag (`CInt`, `CLng`, `CSng`, `CDbl`, `CBool`, `CByte`, `CStr`, `CDate`, `CCur` of the ten thousandths / 10000); untyped `Dim`s, arrays of them `Empty` when made | `VarType(v)` | a test that raises the `InvalidCastException`, then the conversion function (`Round(CDbl(v) * 10000)` of a currency, `CDbl` of a date) |
 
 JavaScript and Python keep the tag because their own values cannot tell an `i16` from an `i32` or an
 `f64`, which the source language can. C# boxes a date in a class of its own rather than as a `DateTime`,
@@ -90,8 +91,10 @@ whose `FromOADate` rounds to the millisecond, and boxes the tags of #1583 but an
 `VariantBox`, so that their tag is read from the box whatever C# type the payload has - a map of
 `KeyedSlots`, a delegate type of the class. JavaScript and Python write every tag in the pair or the
 tuple, its payload as they write the payload's type. JavaScript refuses a payload of 64 bits, a currency too;
-Visual Basic writes a currency only where the profile has `LongLong` (vba7-64). Rust, Go, C++, the JVM,
-MSIL, Perl, Batch and VBScript have no form of the type yet and refuse it with their type diagnostic.
+Visual Basic writes a currency only where the profile has `LongLong` (vba7-64). VBScript, whose every
+value is a `Variant`, writes the subtypes it has and refuses with `PLY2650` the tags it has none of:
+`I64` (no `LongLong`), `Decimal`, an object and every tag of #1583. Rust, Go, C++, the JVM, MSIL, Perl
+and Batch have no form of the type yet and refuse it with their type diagnostic.
 
 ## Semantics tables
 
@@ -135,6 +138,23 @@ sample values through the helpers in the interpreter and compare each outcome wi
 same values, recorded in `tests/fixtures/javascript/semantics/golden/operators.golden` by
 `record.mjs` beside it; an `EndToEnd` test runs node again. The refusals are the only differences,
 and `**`, which ECMA-262 leaves implementation-approximated, may differ by one unit in the last place.
+
+The third is Python's, `PythonFrontend.Semantics` (#1594), with helpers over the variant in
+`PyHelpers` (`Polypiler.Core.Frontends.Python/Semantics`, prefix `PlyPy`): `+ - * / // % **`,
+`& | ^`, the comparisons, `==` and `is`, the negations, the truth, `str()`, `repr()`, `int()` and
+`float()` of `None`, `bool`, `int`, `float`, `str`, `list` and `tuple` values. An `int` is a `bigint`
+(tag 260), and the integer types join to it rather than into a union. `bool` and `int` promote to
+`float`. `/` is always a `float`; `//` and `%` floor. A str or list repeats by an `int`, and `str % x`
+formats `%s %r %d %i %%`. A list or a tuple compares item by item. A `TypeError` is raised where
+CPython raises one, with CPython's message, and so is a `ZeroDivisionError`. Typed expansions exist
+for `+ - *` of numbers, `+` of strs, the comparisons of numbers and of strs, the negation, the truth
+of a scalar and a `float` or `str` already of its type; `/` keeps its helper. The tests run every
+operator on every pair of 35 sample values through the helpers in the interpreter and hold each
+outcome to `tests/fixtures/python/semantics/golden/operators.golden`, which `record.py` writes under
+the pinned CPython (an `EndToEnd` test records it again). The deviations are documented: a negative
+number to a fractional power raises `ArithmeticError` where CPython gives a complex, a `float` power
+may be one unit in the last place from C's `pow`, `is` of numbers, strs and tuples compares values,
+and another `str %` conversion raises `RuntimeError`.
 
 ## De-dynamicization
 
