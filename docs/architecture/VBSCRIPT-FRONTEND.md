@@ -74,10 +74,12 @@ parser reports `PLY2600` on the same line, with cscript's wording:
 
 - a counter after `Next` (`Next i`) is `expected end of statement, found 'i'`, the wording of every
   statement that goes on where it should end;
-- a constant whose value is no literal is `expected literal constant, found 'A'`. cscript takes a
-  number, a string, `True`, `False`, `Empty`, `Null` or `Nothing`, or a number with one `-` or `+`
-  before it. It refuses another constant's name, an expression, parentheses, a second sign, and a sign
-  before a string or a Boolean.
+- a constant whose value is no literal is `expected literal constant, found 'A'`. Microsoft's cscript
+  takes a number, a string, `True`, `False`, `Empty`, `Null` or `Nothing`, each also in parentheses,
+  and a number with signs before it (`--1`, `-(1)`). It refuses another constant's name, an
+  expression, and a sign before a string or a Boolean. Wine's VBScript, the oracle on Linux, is
+  stricter: it also refuses the parentheses and a second sign, so those cases are compared on Windows
+  only.
 
 What cscript fails when it runs stays a runtime error. A `ReDim`, with or without `Preserve`, of an
 array whose `Dim` gave it a size raises runtime error 10, "This array is fixed or temporarily locked",

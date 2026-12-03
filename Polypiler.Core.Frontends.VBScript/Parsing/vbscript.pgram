@@ -212,11 +212,13 @@ Eval KwEval
     | h=&&(HERE) d=&&(VariableList) { new VbsDimDecl(d, false, h.Line, h.Column) }
 
 @replace ConstBody[VbsConstParts]: n=&&(ConstantName) &&(ExpectedEqual) v=&&(ConstValue) &&(ConstEnd) { new VbsConstParts(n.Text, v) }
-# A constant is a literal, or a number with one sign before it: cscript stops at anything else with
-# "Expected literal constant" - a name, an expression, parentheses, a second sign (#1725).
+# A constant is a literal in parentheses or none, or a number with signs before it: Microsoft's cscript
+# stops at anything else with "Expected literal constant" - a name, an expression, a sign before a
+# string or a Boolean (#1725).
 @add ConstValue[VbsExpr]:
     | k='-' v=&&(SignedNumber) { new VbsUnaryExpr(VbsUnaryOp.Negate, v, k.Line, k.Column) }
     | k='+' v=&&(SignedNumber) { new VbsUnaryExpr(VbsUnaryOp.Plus, v, k.Line, k.Column) }
+    | '(' v=&&(ConstValue) &&(ExpectedClose) { v }
     | Number
     | t=STRING { new VbsStringLit(t.StringValue!, t.Line, t.Column) }
     | t='True' { new VbsBoolLit(true, t.Line, t.Column) }
@@ -224,8 +226,13 @@ Eval KwEval
     | t='Empty' { new VbsEmptyLit(t.Line, t.Column) }
     | t='Null' { new VbsNullLit(t.Line, t.Column) }
     | t='Nothing' { new VbsNothingLit(t.Line, t.Column) }
-    | t=&&(HERE) ANY* { this.NotLiteral(t) }
-@add SignedNumber[VbsExpr]: Number | t=&&(HERE) ANY* { this.NotLiteral(t) }
+    | t=&&(HERE) (!')' ANY)* { this.NotLiteral(t) }
+@add SignedNumber[VbsExpr]:
+    | k='-' v=&&(SignedNumber) { new VbsUnaryExpr(VbsUnaryOp.Negate, v, k.Line, k.Column) }
+    | k='+' v=&&(SignedNumber) { new VbsUnaryExpr(VbsUnaryOp.Plus, v, k.Line, k.Column) }
+    | '(' v=&&(SignedNumber) &&(ExpectedClose) { v }
+    | Number
+    | t=&&(HERE) (!')' ANY)* { this.NotLiteral(t) }
 @add Number[VbsExpr]:
     | t=INTEGER { new VbsIntLit(t.LongValue, t.Line, t.Column) }
     | t=FLOAT { new VbsFloatLit(t.DoubleValue, t.Line, t.Column) }

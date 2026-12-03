@@ -143,7 +143,7 @@ internal static class VBScriptClassic {
   };
 
   /// <summary>
-  /// The value of a constant, which the parser takes only as a literal or a number with one sign before
+  /// The value of a constant, which the parser takes only as a literal or a number with signs before
   /// it, as cscript does (#1725); <c>Empty</c>, <c>Null</c> and <c>Nothing</c> have no classic form.
   /// </summary>
   private static VbaExpr Constant(VbsExpr value) => value switch {

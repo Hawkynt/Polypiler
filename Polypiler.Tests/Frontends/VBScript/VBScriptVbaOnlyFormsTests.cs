@@ -25,8 +25,8 @@ public sealed class VBScriptVbaOnlyFormsTests {
     new object[] { "Function F()\n  Dim i\n  For i = 1 To 2\n  Next i\nEnd Function\n", 4, 8, "expected end of statement, found 'i'" },
     new object[] { "Const A = 1\nConst B = A\n", 2, 11, "expected literal constant, found 'A'" },
     new object[] { "Sub S()\n  Const A = 1\n  Const B = A\nEnd Sub\n", 3, 13, "expected literal constant, found 'A'" },
-    new object[] { "Const C = (1)\n", 1, 11, "expected literal constant, found '('" },
-    new object[] { "Const C = --1\n", 1, 12, "expected literal constant, found '-'" },
+    new object[] { "Const C = (A)\n", 1, 12, "expected literal constant, found 'A'" },
+    new object[] { "Const C = -(\"x\")\n", 1, 13, "expected literal constant, found '\"x\"'" },
     new object[] { "Const C = -A\n", 1, 12, "expected literal constant, found 'A'" },
     new object[] { "Const C = 1 + 1\n", 1, 13, "expected literal constant, found '+'" },
     new object[] { "Const C = -\"x\"\n", 1, 12, "expected literal constant, found '\"x\"'" },
@@ -62,6 +62,10 @@ public sealed class VBScriptVbaOnlyFormsTests {
   [TestCase("Empty")]
   [TestCase("Null")]
   [TestCase("Nothing")]
+  [TestCase("(1)")]
+  [TestCase("--1")]
+  [TestCase("-(1)")]
+  [TestCase("(\"x\")")]
   public void ALiteralConstant_IsNoSyntaxError(string value) {
     var result = VBScriptFrontend.Import("t.vbs", $"Const C = {value}\nFunction F()\n  F = TypeName(C) & \"|\" & C\nEnd Function\n");
     Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Code == VBScriptFrontend.SyntaxErrorCode), Is.Empty);
@@ -74,10 +78,18 @@ public sealed class VBScriptVbaOnlyFormsTests {
   [TestCase("-&HFF", "Integer|-255")]
   [TestCase("\"x\"", "String|x")]
   [TestCase("True", "Boolean|True")]
+  [TestCase("(1)", "Integer|1")]
+  [TestCase("--1", "Integer|1")]
+  [TestCase("-(1)", "Integer|-1")]
+  [TestCase("(-1.5)", "Double|-1.5")]
+  [TestCase("(\"x\")", "String|x")]
   [Category("EndToEnd")]
   public void ALiteralConstant_IsWhatCScriptMakesOfIt(string value, string cscript) {
     var source = $"Const C = {value}\nFunction F()\n  F = TypeName(C) & \"|\" & C\nEnd Function\n";
     Assert.That(Text(Call(Imported(source), "F")), Is.EqualTo(cscript));
+    // Microsoft's cscript, the reference, takes parentheses and repeated signs; Wine's VBScript does not.
+    if (!OperatingSystem.IsWindows() && (value.StartsWith('(') || value.StartsWith("--", StringComparison.Ordinal) || value.StartsWith("-(", StringComparison.Ordinal)))
+      Assert.Ignore("Wine's VBScript refuses a constant in parentheses or with a second sign, which Microsoft's cscript takes.");
     var (exit, output) = CScript(source + "WScript.Echo F()\n");
     Assert.That((exit, output), Is.EqualTo((0, cscript)));
   }
