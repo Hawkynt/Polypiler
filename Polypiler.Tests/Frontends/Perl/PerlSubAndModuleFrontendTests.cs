@@ -100,4 +100,31 @@ public sealed class PerlSubAndModuleFrontendTests {
     Assert.That(escaping.Diagnostics.Select(d => d.Code), Has.Some.EqualTo("PLY1732"));
   }
 
+  /// <summary>
+  /// #1765: a call with more arguments than the sub unpacks passes them in @_, which the sub reads no
+  /// further - they are evaluated after the others and dropped; one with fewer gives undef in the rest.
+  /// </summary>
+  [TestCase("sub _h { return 2; }\nsub f { my ($x) = @_; return _h($x) + 1; }", 3)]
+  [TestCase("sub _n { return $_[1]; }\nsub f { return _n(1, 2, 3); }", 2)]
+  [TestCase("sub _h { my ($a) = @_; return $a; }\nsub f { my ($x) = @_; return _h($x, _h(5)) + 0; }", 4)]
+  [TestCase("sub _v { my ($a) = @_; $a = 1; return; }\nsub _h { return 9; }\nsub f { my ($x) = @_; _v($x, _h()); return $x; }", 4)]
+  [TestCase("sub _d { my ($a, $b) = @_; return defined($b) ? 1 : 0; }\nsub f { my ($x) = @_; return _d($x); }", 0)]
+  [TestCase("sub _d { my ($a, $b) = @_; return defined($b) ? 1 : 0; }\nsub f { my ($x) = @_; return _d($x, 2); }", 1)]
+  public void ACallWithMoreOrFewerArgumentsThanTheSubUnpacks_RunsAsPerlDoes(string source, int expected) {
+    var result = ImportRaw(source, "f.x: i32\nf.return: i32\n");
+    Assert.That(result.Diagnostics, Is.Empty, string.Join("\n", result.Diagnostics));
+    Assert.That(IrVerifier.Verify(result.Module!), Is.Empty);
+    var arguments = result.Module!.Functions.Single(function => function.Name == "f").Parameters.Count == 0 ? new object[0] : [4];
+    Assert.That(IrInterpreter.Call(result.Module!, "f", arguments), Is.EqualTo(expected));
+  }
+
+  /// <summary>An extra argument with an effect runs once, in its place, though the sub drops it.</summary>
+  [Test]
+  public void AnExtraArgumentWithAnEffect_IsEvaluatedAndDropped() {
+    var result = ImportRaw("sub _count { my ($l) = @_; push(@$l, 1); return 1; }\nsub _h { return 2; }\nsub f { my @l = (0); my $r = _h(_count(\\@l), _count(\\@l)); return $r + scalar(@l); }", "f.return: i32\n");
+    Assert.That(result.Diagnostics, Is.Empty, string.Join("\n", result.Diagnostics));
+    Assert.That(result.Module!.Functions.Select(function => function.Name), Has.Some.StartsWith("_h__dropping_"));
+    Assert.That(IrInterpreter.Call(result.Module!, "f", []), Is.EqualTo(5));
+  }
+
 }

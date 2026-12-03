@@ -609,8 +609,27 @@ internal sealed partial class PerlLowerer {
     for (var i = args.Count; i < parameterTypes.Count; ++i)
       args.Add(DefaultExpr(parameterTypes[i]));
     // A scalar of any kind passes boxed, and one taken where the sub's contract fixes a kind unboxed.
-    return new IrCall(irTarget, retType, [.. args.Select((argument, index) => index < parameterTypes.Count && (argument.Type.IsVariant || parameterTypes[index].IsVariant)
-      ? this.ToType(argument, parameterTypes[index]) : argument)]);
+    var passed = args.Take(parameterTypes.Count).Select((argument, index) => argument.Type.IsVariant || parameterTypes[index].IsVariant
+      ? this.ToType(argument, parameterTypes[index]) : argument).ToList();
+    var extra = args.Skip(parameterTypes.Count).ToList();
+    if (extra.All(IsPure))
+      return new IrCall(irTarget, retType, passed);
+    return this.CallDroppingExtras(irTarget, retType, passed, extra);
+  }
+
+  /// <summary>
+  /// A call with more arguments than the sub unpacks (#1765): perl passes them in <c>@_</c>, which the
+  /// sub reads no further, so they are evaluated in their order, after the others, for their effects
+  /// and dropped. A function of the module takes every argument and calls the sub with its own.
+  /// </summary>
+  private IrCall CallDroppingExtras(string target, IrType result, List<IrExpr> passed, List<IrExpr> extra) {
+    var name = $"{target}__dropping_" + string.Join('_', extra.Select(argument => new string([.. argument.Type.ToString().Select(c => char.IsLetterOrDigit(c) ? c : '_')])));
+    return this.CallGenerated(name, () => {
+      var parameters = passed.Concat(extra).Select((argument, index) => new IrLocal($"a{index}", argument.Type)).ToList();
+      var call = new IrCall(target, result, [.. parameters.Take(passed.Count).Select(parameter => (IrExpr)new IrLocalRef(parameter))]);
+      IrStmt[] body = result == IrType.Void ? [new IrExprStmt(call), new IrReturn(null)] : [new IrReturn(call)];
+      return new IrFunction(name, false, result, parameters, [], new IrBlock(body));
+    }, [.. passed, .. extra]);
   }
 
   /// <summary>The name of a called sub as perl's symbol table holds it: qualified by the current package, <c>main</c> left out.</summary>
