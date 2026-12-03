@@ -340,9 +340,11 @@ inserting a key present keeps the key and replaces the value.
   **`@dataclass`** (with `frozen`, `eq`, `slots`, `repr`) the annotated fields with their defaults, a
   constructor made from them that binds keyword arguments, and a field-wise `__eq__` unless `eq=False`;
   a **`NamedTuple`** is a frozen dataclass. `@staticmethod`, `@property` and the methods `__eq__`,
-  `__len__`, `__getitem__`, `__setitem__` are what `==`, `len`, `obj[i]` and `obj[i] = v` call. An
-  attribute of a class holds a number, bytes, a tuple of numbers, an enum member or an object; a list
-  or a str attribute is refused, as an IR class cannot hold one.
+  `__len__`, `__getitem__`, `__setitem__` are what `==`, `len`, `obj[i]`, `obj[i] = v` and
+  `obj[i] += v` call. An attribute of a class holds a number, a str, bytes, a list, a tuple of
+  numbers, an enum member or an object (#1759); a list stored is the list given, shared as in CPython,
+  and a dataclass compares str and list fields by value. An optional str or list, a tuple holding a
+  str, a dict or a set in an attribute is refused.
 - An **`Enum`** or **`IntEnum`** of integer literals is an IR enum: `E.A`, `.value`, `.name`, `E(v)`
   (`ValueError` for a value no member has), iteration in definition order and `match` on members. A
   member of a plain `Enum` equals only itself; an `IntEnum` member is also its integer.
