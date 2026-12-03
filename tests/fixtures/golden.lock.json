@@ -7518,8 +7518,8 @@
     },
     {
       "path": "tests/fixtures/perl/golden/translations/remaining.pl.golden",
-      "sha256": "0533c0a76319ecee4d17d4fae24d2ee0d3e1968e86c49fcd9cafc472bda322a6",
-      "bytes": 137614
+      "sha256": "379baa21f70c766f57fec40213045b874e41a6415f7163c92ed04971ee75683b",
+      "bytes": 512334
     },
     {
       "path": "tests/fixtures/perl/golden/translations/roles.pl.golden",
