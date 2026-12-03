@@ -1015,3 +1015,82 @@ jobs:
               --artifacts-path "$RUNNER_TEMP/build" -o "$RUNNER_TEMP/publish$run"
           done
           "$TOOLING" rebuild compare "$RUNNER_TEMP/publish1" "$RUNNER_TEMP/publish2"
+
+  # The speed of the generated parsers (ADR 1000, decision 5): every language's parser on a fixed slice -
+  # the src/net of the go that tooling/toolchains.lock pins for Go, the repository's fixtures for the
+  # others - built from this pull request and from its merge base with main, run alternately on the same
+  # runner, CPU time (#1692). The ratio of the two is what the job reports; it fails on nothing, because a
+  # shared runner's CPU time moves by more than the changes it would judge (up to twice between two runs
+  # of one build). The ratio against the hand-written parsers, which exist only in the history, is
+  # measured locally and recorded in docs/benchmarks.
+  parser-bench:
+    name: parser bench
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+      DOTNET_NOLOGO: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: go version of tooling/toolchains.lock
+        id: go
+        run: echo "version=$(awk '/^  go:$/{found=1} found && /version:/{gsub(/"/, "", $2); print $2; exit}' tooling/toolchains.lock)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ steps.go.outputs.version }}
+          cache: false
+      - name: build this pull request and its merge base
+        run: |
+          base=$(git merge-base HEAD origin/main)
+          git worktree add "$RUNNER_TEMP/base" "$base"
+          dotnet build Polypiler.Tooling/Polypiler.Tooling.csproj -c Release
+          dotnet build "$RUNNER_TEMP/base/Polypiler.Tooling/Polypiler.Tooling.csproj" -c Release
+      - name: measure
+        run: |
+          mkdir -p artifacts/bench
+          for run in 1 2; do
+            for language in batch cpp go kotlin perl python rust vbscript visualbasic; do
+              corpus=tests/fixtures
+              [ "$language" = go ] && corpus="$(go env GOROOT)/src/net"
+              for side in base head; do
+                tooling=Polypiler.Tooling/bin/Release/net10.0/polypiler-tooling.dll
+                [ "$side" = base ] && tooling="$RUNNER_TEMP/base/$tooling"
+                dotnet "$tooling" bench parsers --language "$language" --corpus "$corpus" --rounds 10 --out "artifacts/bench/$language-$side-$run.json" > /dev/null
+              done
+            done
+          done
+      - name: report
+        shell: python
+        run: |
+          import glob, json, os
+          def cpu(path):
+            rounds = json.load(open(path))["rounds"]
+            values = [result["cpuMilliseconds"] for result in (r["results"][0] for r in rounds)]
+            return values[0], min(values[1:])
+          rows = ["| Language | Cold, base → head | Warm (least), base → head | Ratio cold, warm |", "| --- | --- | --- | --- |"]
+          for language in ["batch", "cpp", "go", "kotlin", "perl", "python", "rust", "vbscript", "visualbasic"]:
+            base = [cpu(path) for path in sorted(glob.glob(f"artifacts/bench/{language}-base-*.json"))]
+            head = [cpu(path) for path in sorted(glob.glob(f"artifacts/bench/{language}-head-*.json"))]
+            if not base or not head:
+              rows.append(f"| {language} | - | - | not measured |")
+              continue
+            (bc, bw), (hc, hw) = (min(v[0] for v in base), min(v[1] for v in base)), (min(v[0] for v in head), min(v[1] for v in head))
+            rc, rw = hc / bc if bc else 0, hw / bw if bw else 0
+            rows.append(f"| {language} | {bc:.0f} → {hc:.0f} ms | {bw:.0f} → {hw:.0f} ms | {rc:.2f}×, {rw:.2f}× |")
+            if rc > 1.10 or rw > 1.10:
+              print(f"::warning::{language}: the generated parser takes {rc:.2f}× cold and {rw:.2f}× warm the CPU time of the merge base's")
+          table = "\n".join(rows)
+          print(table)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+            summary.write("### Generated parsers, CPU time against the merge base\n\n" + table + "\n")
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: parser-bench
+          path: artifacts/bench
+          if-no-files-found: warn

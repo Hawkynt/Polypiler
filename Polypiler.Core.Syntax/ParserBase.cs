@@ -134,9 +134,13 @@ public abstract class ParserBase<TToken, TKind> where TToken : class, IToken<TKi
   }
 
   /// <summary>Records a failed expectation at the position, outside lookaheads.</summary>
-  protected void Fail() {
-    if (this._lookahead == 0 && this.Mark > this._farthest)
-      this._farthest = this.Mark;
+  protected void Fail() => this.FailAt(this.Mark);
+
+  /// <summary>Records a failed expectation at a position the caller has read, outside lookaheads.</summary>
+  /// <param name="mark">The position.</param>
+  protected void FailAt(int mark) {
+    if (this._lookahead == 0 && mark > this._farthest)
+      this._farthest = mark;
   }
 
   /// <summary>A token that must follow (<c>&amp;&amp;'x'</c>): its absence is an error at once.</summary>
@@ -216,6 +220,20 @@ public abstract class ParserBase<TToken, TKind> where TToken : class, IToken<TKi
     }
 
     this._entryStates[level] = this.MemoState;
+    if (level > this.MaxNesting)
+      throw this.NestingExceeded();
+
+    this._level = level;
+  }
+
+  /// <summary>
+  /// Enters a rule of a parser that memoizes nothing: one level deeper, refused past
+  /// <see cref="MaxNesting"/>, as <see cref="EnterRule"/>, without recording the state it entered
+  /// with, which only <see cref="InsertMemo"/> reads.
+  /// </summary>
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  protected void EnterLevel() {
+    var level = this._level + 1;
     if (level > this.MaxNesting)
       throw this.NestingExceeded();
 
