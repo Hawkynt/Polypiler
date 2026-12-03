@@ -92,7 +92,7 @@ internal sealed partial class VbaLowerer {
     if (this._globals.TryGetValue(name.Name, out var global))
       return this.Returned(new IrGlobalRef(global.Global), global.Type);
     if (this._procedures.TryGetValue(name.Name, out var signature) && signature.Returns is not null) {
-      var called = this.Call(ref signature, [], name.Line, name);
+      var called = this.Call(ref signature, [], name.Line, name, []);
       return Returned(called, signature);
     }
     if (this.Builtin(name.Name, [], name.Line) is { } builtin)
@@ -129,14 +129,20 @@ internal sealed partial class VbaLowerer {
         return this.Element(new IrArrayLoad(array.Expr, this.Index(call.Arguments[0], array.Type, call.Line)), array.Type.Element!);
       }
 
+      // A variable that holds an object is called by its default member.
+      if (this.Script && !this._procedures.ContainsKey(name.Name) && this.Lookup(name.Name) is { Type: { IsVariant: true } or { IsObject: true } } && this.Name(name) is var held
+          && (held.Type.IsObject || (held.Tags & VbaTags.Object) != VbaTags.None))
+        return this.DefaultCall(held, call.Arguments, call.Line);
+
       if ((this._inference?.Candidates.Contains(name.Name) == true || this.Lookup(name.Name) is { Type.IsVariant: true }) && !this._procedures.ContainsKey(name.Name))
         throw this.Unsupported(call.Line, $"an element of the Variant '{name.Name}', which may hold no array or another kind as well");
 
       if (this._procedures.TryGetValue(name.Name, out var signature) || this._raw && this._helperSignatures.TryGetValue(name.Name, out signature)) {
         if (signature.Returns is null)
           throw this.Unresolved(call.Line, $"the Sub '{name.Name}' has no value");
-        var called = this.Call(ref signature, call.Arguments, call.Line, call);
-        return Returned(called, signature);
+        var after = new List<IrStmt>();
+        var called = this.Call(ref signature, call.Arguments, call.Line, call, after);
+        return this.WritingBack(Returned(called, signature), after, call.Line);
       }
 
       if (this.Builtin(name.Name, call.Arguments, call.Line) is { } builtin)
@@ -169,22 +175,27 @@ internal sealed partial class VbaLowerer {
   }
 
   /// <summary>The call of a procedure of the module: the arguments coerced to the parameters, an optional one left out given its default.</summary>
-  private IrCall Call(Signature signature, IReadOnlyList<VbaExpr> arguments, int line, object site) => this.Call(ref signature, arguments, line, site);
+  private IrCall Call(Signature signature, IReadOnlyList<VbaExpr> arguments, int line, object site, List<IrStmt> after) => this.Call(ref signature, arguments, line, site, after);
 
   /// <summary>
   /// The call of a procedure of the module, of the clone the framework sent it to (#1564, #1587),
   /// which <paramref name="signature"/> becomes: the arguments coerced to the parameters, an optional
   /// one left out given its default. <paramref name="site"/> is the node of the call, which tells the
-  /// call of the analysed module it was.
+  /// call of the analysed module it was. A parameter passed by reference takes a box, and
+  /// <paramref name="after"/> the write-backs of the boxes to the variables passed.
   /// </summary>
-  private IrCall Call(ref Signature signature, IReadOnlyList<VbaExpr> arguments, int line, object site) {
+  private IrCall Call(ref Signature signature, IReadOnlyList<VbaExpr> arguments, int line, object site, List<IrStmt> after) {
     if (arguments.Count > signature.Parameters.Count)
       throw this.Unresolved(line, $"'{signature.Name}' takes {signature.Parameters.Count} arguments, not {arguments.Count}");
 
     var given = new List<VbaValue?>();
+    var places = new (VbaValue Value, string Root, bool Global, Func<VbaValue, IrStmt> WriteBack)?[signature.Parameters.Count];
     for (var index = 0; index < signature.Parameters.Count; ++index) {
       var parameter = signature.Parameters[index];
-      if (index < arguments.Count)
+      if (index < arguments.Count && signature.ByReferenceAt(index) && this.Referenced(arguments[index], line) is { } place) {
+        places[index] = place;
+        given.Add(place.Value);
+      } else if (index < arguments.Count)
         given.Add(this.Expression(arguments[index]));
       else if (parameter.Optional)
         given.Add(parameter.Default is { } value ? this.Expression(value) : null);
@@ -194,16 +205,21 @@ internal sealed partial class VbaLowerer {
 
     signature = this.Planned(signature, site);
     var values = new List<IrExpr>();
+    var roots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     for (var index = 0; index < signature.Parameters.Count; ++index) {
       var parameter = signature.Parameters[index];
+      IrExpr value;
       if (given[index] is not { } argument) {
-        values.Add(this.Default(parameter.Type, line));
-        continue;
+        value = this.Default(parameter.Type, line);
+      } else {
+        if (index < arguments.Count && parameter.Type.IsArray && argument.Type != parameter.Type)
+          throw this.Unresolved(line, $"the array argument {index + 1} of '{signature.Name}' is '{argument.Type}' from {argument.Type.LowerBound}, the parameter '{parameter.Type}' from {parameter.Type.LowerBound}");
+        value = this.Coerce(argument, parameter.Type, line);
       }
 
-      if (index < arguments.Count && parameter.Type.IsArray && argument.Type != parameter.Type)
-        throw this.Unresolved(line, $"the array argument {index + 1} of '{signature.Name}' is '{argument.Type}' from {argument.Type.LowerBound}, the parameter '{parameter.Type}' from {parameter.Type.LowerBound}");
-      values.Add(this.Coerce(argument, parameter.Type, line));
+      values.Add(value);
+      if (places[index] is { } passed)
+        this.WriteBack(signature, index, passed, after, roots, line);
     }
 
     if (signature.Name.StartsWith("Ply", StringComparison.Ordinal) && this._helperSignatures.ContainsKey(signature.Name))

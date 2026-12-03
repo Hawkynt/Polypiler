@@ -778,11 +778,9 @@ public sealed class VBScriptFrontendTests {
     Assert.That(module.Globals.Select(global => global.Name), Does.Contain("gg").And.Not.Contain("gn"));
   }
 
-  /// <summary>What the lowering has no form of is a diagnostic where it stands: a default member, a contract of an array, a parameter assigned by reference.</summary>
-  [TestCase("Class Box\n  Public Default Property Get Val()\n    Val = 1\n  End Property\nEnd Class\n", null)]
+  /// <summary>What the lowering has no form of is a diagnostic where it stands: a contract of an array.</summary>
   [TestCase("Dim g(1)\nFunction F()\n  F = 1\nEnd Function\n", "g: str[]")]
   [TestCase("Function F(a)\n  F = a(0)\nEnd Function\n", "F.a: i32[]")]
-  [TestCase("Sub Bump(ByRef x)\n  x = x + 1\nEnd Sub\nFunction F(n)\n  Call Bump(n)\n  F = n\nEnd Function\n", null)]
   public void AConstructWithoutAForm_IsUnsupported(string source, string? contracts) => AssertError(source, VBScriptFrontend.UnsupportedConstructCode, contracts);
 
 }

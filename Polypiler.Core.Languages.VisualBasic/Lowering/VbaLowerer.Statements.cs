@@ -21,6 +21,8 @@ internal sealed partial class VbaLowerer {
   private readonly List<IrLocal> _declared = [];
   private readonly Stack<string> _loops = new();
   private List<IrStmt> _pending = [];
+  /// <summary>The handling of an error of the VBScript statements being lowered under <c>On Error Resume Next</c>, or <see langword="null"/>.</summary>
+  private IReadOnlyList<IrStmt>? _resuming;
   private IrLocal? _result;
   private string _procedure = "";
   private int _temporaries;
@@ -33,6 +35,7 @@ internal sealed partial class VbaLowerer {
     this._declared.Clear();
     this._loops.Clear();
     this._pending = [];
+    this._resuming = null;
     this._result = null;
     this._temporaries = 0;
     this._class = null;
@@ -60,8 +63,14 @@ internal sealed partial class VbaLowerer {
         throw this.Unresolved(procedure.Line, $"the parameter '{name}' is declared twice");
     }
 
-    foreach (var (name, type, byVal, _, _) in signature.Parameters)
-      if (!byVal && Assigns(procedure.Body, name, !type.IsArray))
+    // A parameter passed by reference leaves its value in the procedure's outputs, which the caller writes back.
+    var writeBacks = new List<IrStmt>();
+    for (var index = 0; index < signature.Parameters.Count; ++index)
+      if (signature.ByReferenceAt(index))
+        writeBacks.Add(new IrStore(new IrGlobalRef(this.Outputs(procedure)), I32(index), this.Box(new(new IrLocalRef(parameters[index]), signature.Parameters[index].Type), procedure.Line)));
+
+    foreach (var (name, type, byVal, _, _) in signature.Parameters.Where((_, index) => !signature.ByReferenceAt(index)))
+      if (!byVal && Assigns(procedure.Body, name, !type.IsArray && !this.Script))
         throw this.Unsupported(procedure.Line, $"the parameter '{name}' of '{procedure.Name}', passed by reference and {(type.IsArray ? "resized" : "assigned")} - the IR passes values; declare it ByVal or return the value");
 
     var prologue = new List<IrStmt>(this.EnterClass(signature.Name, parameters));
@@ -98,9 +107,10 @@ internal sealed partial class VbaLowerer {
     }
 
     var body = this.TopLevel(procedure.Body);
-    var statements = new List<IrStmt>([.. prologue, .. body]);
     if (this._result is not null)
-      statements.Add(this.Return());
+      body.Add(this.Return());
+    // However the procedure ends, the outputs get the values of its parameters.
+    var statements = new List<IrStmt>([.. prologue, .. writeBacks.Count == 0 ? body : [new IrTry(new IrBlock(body), [], new IrBlock(writeBacks))]]);
     var returnType = signature.Returns?.Ir ?? IrType.Void;
     return new IrFunction(signature.Name, signature.IsPublic && !this._raw, returnType, parameters, [.. this._declared.Distinct()], new IrBlock(statements));
   }
@@ -286,30 +296,147 @@ internal sealed partial class VbaLowerer {
   /// <summary>
   /// A statement under <c>Resume Next</c>: an error in it sets <c>Err.Number</c>, runs the handling and
   /// goes on with the next statement. An error in the condition of an <c>If</c> goes on inside its first
-  /// branch, as Visual Basic resumes with the statement after the one that failed.
+  /// branch, as Visual Basic resumes with the statement after the one that failed. VBScript's blocks
+  /// (#1745) resume statement by statement inside, as cscript does: an <c>ElseIf</c> is the <c>If</c> of
+  /// its <c>Else</c>; an error in the head of a <c>For</c> or a <c>For Each</c> goes on with the body, once,
+  /// and its <c>Next</c> raises 92 or 451; an error in the value of a <c>Select Case</c> skips the block;
+  /// an error in the test of a <c>Do</c> enters the body where the test comes first and leaves the loop
+  /// where it comes last.
   /// </summary>
   private List<IrStmt> Resumed(VbaStatement statement, IReadOnlyList<IrStmt> handling) {
-    switch (statement) {
-      case VbaIf conditional when conditional.Branches.Count == 1:
-        var test = new IrLocal($"ply{++this._temporaries}", IrType.Bool);
-        this._declared.Add(test);
-        this._pending = [];
-        var condition = this.Condition(conditional.Branches[0].Condition);
-        var evaluate = new List<IrStmt>([.. this._pending, new IrAssign(test, condition)]);
-        this._pending = [];
-        var then = conditional.Branches[0].Body.SelectMany(inner => this.Resumed(inner, handling)).ToList();
-        var otherwise = conditional.Else?.SelectMany(inner => this.Resumed(inner, handling)).ToList();
-        return [
-          new IrDeclare(test, new IrConst(IrType.Bool, 1)),
-          new IrTry(new IrBlock(evaluate), this.Catches(handling), null),
-          new IrIf(new IrLocalRef(test), new IrBlock(then), otherwise is null ? null : new IrBlock(otherwise))
-        ];
-      case VbaAssign or VbaSet or VbaCallStatement or VbaError or VbaReDim or VbaErase or VbaDim or VbaLocalConst or VbaExit:
-        var lowered = this.Statement(statement);
-        return statement is VbaDim or VbaLocalConst or VbaExit ? lowered : [new IrTry(new IrBlock(lowered), this.Catches(handling), null)];
-      default:
-        throw this.Unsupported(statement.Line, $"the statement {Describe(statement)} under On Error Resume Next");
+    var saved = this._resuming;
+    this._resuming = this.Script ? handling : null;
+    try {
+      switch (statement) {
+        case VbaIf conditional when conditional.Branches.Count == 1 || this.Script:
+          return this.ResumedIf(conditional.Branches, conditional.Else, handling);
+        case VbaAssign or VbaSet or VbaCallStatement or VbaError or VbaReDim or VbaErase or VbaDim or VbaLocalConst or VbaExit:
+          var lowered = this.Statement(statement);
+          return statement is VbaDim or VbaLocalConst or VbaExit ? lowered : [new IrTry(new IrBlock(lowered), this.Catches(handling), null)];
+        case VbaFor loop when this.Script:
+          return this.ResumedFor(this.Statement(loop), loop, 92, handling);
+        case VbaForEach each when this.Script:
+          return this.ResumedForEach(each, handling);
+        case VbaSelect when this.Script:
+          return this.Guarded(this.Statement(statement), handling);
+        case VbaDo loop when this.Script:
+          return this.ResumedDo(loop, handling);
+        default:
+          throw this.Unsupported(statement.Line, $"the statement {Describe(statement)} under On Error Resume Next");
+      }
+    } finally {
+      this._resuming = saved;
     }
+  }
+
+  /// <summary>An <c>If</c> under <c>Resume Next</c>: a test that fails is true, and an <c>ElseIf</c> is the <c>If</c> of the <c>Else</c>.</summary>
+  private List<IrStmt> ResumedIf(IReadOnlyList<VbaIfBranch> branches, IReadOnlyList<VbaStatement>? otherwise, IReadOnlyList<IrStmt> handling) {
+    var test = new IrLocal($"ply{++this._temporaries}", IrType.Bool);
+    this._declared.Add(test);
+    var saved = this._pending;
+    this._pending = [];
+    var condition = this.Condition(branches[0].Condition);
+    var evaluate = new List<IrStmt>([.. this._pending, new IrAssign(test, condition)]);
+    this._pending = saved;
+    var then = branches[0].Body.SelectMany(inner => this.Resumed(inner, handling)).ToList();
+    var rest = branches.Count > 1 ? this.ResumedIf([.. branches.Skip(1)], otherwise, handling) : otherwise?.SelectMany(inner => this.Resumed(inner, handling)).ToList();
+    return [
+      new IrDeclare(test, new IrConst(IrType.Bool, 1)),
+      new IrTry(new IrBlock(evaluate), this.Catches(handling), null),
+      new IrIf(new IrLocalRef(test), new IrBlock(then), rest is null ? null : new IrBlock(rest))
+    ];
+  }
+
+  /// <summary>
+  /// A <c>Select Case</c> under <c>Resume Next</c>, whose cases resume statement by statement: an error in
+  /// the value or a case's test leaves the block and goes on after it.
+  /// </summary>
+  private List<IrStmt> Guarded(List<IrStmt> lowered, IReadOnlyList<IrStmt> handling) => [new IrTry(new IrBlock(lowered), this.Catches(handling), null)];
+
+  /// <summary>
+  /// A <c>For</c> under <c>Resume Next</c>, lowered as its head and the loop: an error in the head - the
+  /// start, the end, the step, the counter's conversion, or the collection of a <c>For Each</c> -
+  /// goes on with the body, as cscript resumes with the statement after the <c>For</c>, and the
+  /// <c>Next</c> that ends that pass raises <paramref name="next"/>: 92 (For loop not initialized), 451
+  /// for a <c>For Each</c>. The locals the head declares are declared before it, which the loop reads.
+  /// </summary>
+  private List<IrStmt> ResumedFor(List<IrStmt> lowered, VbaFor loop, int next, IReadOnlyList<IrStmt> handling) {
+    var failed = new IrLocal($"ply{++this._temporaries}", IrType.Bool);
+    this._declared.Add(failed);
+    var declarations = new List<IrStmt> { new IrDeclare(failed, new IrConst(IrType.Bool, 0)) };
+    var head = lowered.Take(lowered.Count - 1).Select(statement => {
+      if (statement is not IrDeclare { Local: var local, Initializer: { } value })
+        return statement;
+      declarations.Add(new IrDeclare(local, DefaultOf(local.Type)));
+      return new IrAssign(local, value);
+    }).ToList();
+    var counted = (IrFor)lowered[^1];
+    // The loop has no continue, so the step ends its body: the Next of a pass the head failed raises.
+    var stepped = new IrIf(new IrLocalRef(failed), new IrBlock([this.RaiseStatement(next)]), counted.Step);
+    var resumed = this.Lowered(loop, new IrWhile(new IrBinary(IrBinaryOp.LogicalOr, new IrLocalRef(failed), counted.Condition), new IrBlock([.. counted.Body.Statements, stepped])));
+    return [
+      .. declarations,
+      new IrTry(new IrBlock(head), this.Catches([.. handling, new IrAssign(failed, new IrConst(IrType.Bool, 1))]), null),
+      new IrTry(new IrBlock([resumed]), this.Catches(handling), null)
+    ];
+  }
+
+  /// <summary>The value a local of the head of a loop, a <c>Variant</c> or a number, is declared with before the statement that gives it its own.</summary>
+  private static IrExpr DefaultOf(IrType type) => type.IsVariant ? new IrVariantOf(IrVariantTag.Empty, null) : new IrConst(type, 0);
+
+  /// <summary>
+  /// A <c>For Each</c> under <c>Resume Next</c>: over an array the <c>For</c> over its holder, whose head
+  /// the evaluation of the collection begins; over anything else, which cscript cannot enumerate, the
+  /// error of the head, the body once and the 451 of its <c>Next</c>.
+  /// </summary>
+  private List<IrStmt> ResumedForEach(VbaForEach each, IReadOnlyList<IrStmt> handling) {
+    var lowered = this.ForEach(each).ToList();
+    var holder = this.Lookup(each.Holder)!.Value;
+    if (holder.Type.IsArray)
+      return this.ResumedFor(lowered, each.Loop, 451, handling);
+
+    this._loops.Push("For");
+    var body = this.Block(each.Body);
+    this._loops.Pop();
+    return [
+      new IrTry(new IrBlock(lowered), this.Catches(handling), null),
+      new IrWhile(new IrConst(IrType.Bool, 1), new IrBlock([.. body, new IrBreak()])),
+      new IrTry(new IrBlock([this.RaiseStatement(451)]), this.Catches(handling), null)
+    ];
+  }
+
+  /// <summary>
+  /// A <c>Do</c> under <c>Resume Next</c>: its test in the loop, held in a flag that an error leaves as
+  /// cscript goes on - true before the body, where the next statement is the body's first, false after it.
+  /// </summary>
+  private List<IrStmt> ResumedDo(VbaDo loop, IReadOnlyList<IrStmt> handling) {
+    if (loop.Condition is null)
+      return this.Statement(loop);
+
+    this.EnterLoop(loop);
+    var head = this.Snapshot();
+    this._loops.Push("Do");
+    var body = this.Block(loop.Body);
+    this._loops.Pop();
+    this.LeaveLoop(loop, head);
+    var go = new IrLocal($"ply{++this._temporaries}", IrType.Bool);
+    this._declared.Add(go);
+    var saved = this._pending;
+    this._pending = [];
+    var condition = this.Condition(loop.Condition);
+    var needed = this._pending;
+    this._pending = saved;
+    if (loop.Until)
+      condition = new IrUnary(IrUnaryOp.LogicalNot, condition);
+    IrStmt[] test = [
+      new IrAssign(go, new IrConst(IrType.Bool, loop.PreTest ? 1 : 0)),
+      new IrTry(new IrBlock([.. needed, new IrAssign(go, condition)]), this.Catches(handling), null),
+      new IrIf(new IrUnary(IrUnaryOp.LogicalNot, new IrLocalRef(go)), new IrBlock([new IrBreak()]), null)
+    ];
+    return [
+      new IrDeclare(go, new IrConst(IrType.Bool, 0)),
+      this.Lowered(loop, new IrWhile(new IrConst(IrType.Bool, 1), new IrBlock(loop.PreTest ? [.. test, .. body] : [.. body, .. test])))
+    ];
   }
 
   private static string Describe(VbaStatement statement) => statement switch {
@@ -337,7 +464,9 @@ internal sealed partial class VbaLowerer {
     }
   }
 
-  private List<IrStmt> Block(IReadOnlyList<VbaStatement> statements) => [.. statements.SelectMany(this.Statement)];
+  /// <summary>The statements of a block; under VBScript's <c>On Error Resume Next</c> each resumes on its own.</summary>
+  private List<IrStmt> Block(IReadOnlyList<VbaStatement> statements)
+    => this._resuming is { } handling ? [.. statements.SelectMany(statement => this.Resumed(statement, handling))] : [.. statements.SelectMany(this.Statement)];
 
   private IEnumerable<IrStmt> Lower(VbaStatement statement) {
     switch (statement) {
@@ -397,6 +526,12 @@ internal sealed partial class VbaLowerer {
     switch (target) {
       case VbaName bare when this.IsClassName(bare.Name):
         return this.ClassStore(bare.Name, [], value, Access.Let, line);
+      case VbaCall { Target: VbaName bare, Arguments: var indices } when this.IsClassName(bare.Name) && !this._class!.Fields.ContainsKey(bare.Name):
+        return this.ClassStore(bare.Name, indices, value, Access.Let, line);
+      // A store into a variable that holds an object with arguments is one into its default member.
+      case VbaCall { Target: VbaName held, Arguments: var indices } when this.Script && this.Lookup(held.Name) is { Type: { IsVariant: true } or { IsObject: true } } && this.Name(held) is var receiver
+          && (receiver.Type.IsObject || (receiver.Tags & VbaTags.Object) != VbaTags.None):
+        return this.DefaultStore(receiver, indices, value, line);
       // VBScript has no records: a member is one of an object.
       case VbaMember { Target: var owner } member when this.Script && !IsErr(owner):
         return this.Stored(owner, member.Name, Access.Let, [], value, line);
@@ -552,8 +687,11 @@ internal sealed partial class VbaLowerer {
       return [this.Stored(owner, member.Name, Access.Get, call.Arguments.Select(argument => argument is VbaParenthesized parenthesized ? parenthesized.Inner : argument).ToList(), null, call.Line)];
 
     if (call.Target is VbaName name && this._procedures.TryGetValue(name.Name, out var signature)) {
-      var arguments = call.Arguments.Select(argument => argument is VbaParenthesized parenthesized ? parenthesized.Inner : argument).ToList();
-      return [new IrExprStmt(this.Call(signature, arguments, call.Line, call))];
+      // A parenthesized argument is a value: VBScript passes it by value, also to a ByRef parameter.
+      var arguments = call.Arguments.Select(argument => argument is VbaParenthesized parenthesized && !this.Script ? parenthesized.Inner : argument).ToList();
+      var after = new List<IrStmt>();
+      var called = this.Call(signature, arguments, call.Line, call, after);
+      return [WritingBack(new IrExprStmt(called), after)];
     }
 
     throw call.Target is VbaName unknown
@@ -672,7 +810,15 @@ internal sealed partial class VbaLowerer {
   /// no enumerator, 451 (Object not a collection) for any other value.
   /// </summary>
   private IEnumerable<IrStmt> ForEach(VbaForEach each) {
-    var statements = this.Statement(each.Hold);
+    // The holder is read only by the loop, which an error in the collection skips: what it holds is the collection's.
+    List<IrStmt> statements;
+    if (this._inference is { Weak: true } inference) {
+      inference.Weak = false;
+      statements = this.Statement(each.Hold);
+      inference.Weak = true;
+    } else {
+      statements = this.Statement(each.Hold);
+    }
     var holder = this.Lookup(each.Holder)!.Value;
     if (holder.Type.IsArray)
       return [.. statements, .. this.Statement(each.Loop)];

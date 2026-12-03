@@ -82,7 +82,7 @@ internal sealed partial class VbaLowerer {
   /// <summary>The signature of a clone: the declared one with the parameters the framework typed of their type, the result of the type it found.</summary>
   private Signature Clone(DynamicFunctionTyping typing) {
     var root = this._procedures[typing.Function];
-    var parameters = root.Parameters.Select((parameter, index) => typing.Signature![index] is { } exact ? parameter with { Type = TypeOf(exact) } : parameter).ToList();
+    var parameters = root.Parameters.Select((parameter, index) => typing.Signature![index] is { } exact && !root.ByReferenceAt(index) ? parameter with { Type = TypeOf(exact) } : parameter).ToList();
     var result = root.DeclaredVariantResult && typing.Typed.FirstOrDefault(pair => string.Equals(pair.Key.Name, root.Source?.ResultName ?? root.Name, StringComparison.OrdinalIgnoreCase)).Value is { } typed ? TypeOf(typed) : root.Returns;
     return root with {
       Name = typing.Name,

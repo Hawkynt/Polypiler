@@ -18,7 +18,10 @@ namespace Polypiler.Core.Frontends.VisualBasic.Lowering;
 /// required) for a member of something that is no object or of <c>Nothing</c>, 438 (Object doesn't
 /// support this property or method) for a member the object does not have, 450 (Wrong number of
 /// arguments) for a call with the wrong number of arguments, 91 (Object variable not set) for the
-/// <c>Let</c> of <c>Nothing</c> and 438 for the <c>Let</c> of an object, which has no default member.
+/// <c>Let</c> of <c>Nothing</c> and 438 for the <c>Let</c> of an object whose class has no default member.
+/// The default member (#1745) is what the value of an object is, where a <c>Let</c>, an operator or a
+/// built-in reads it, and what a call of an object calls: <c>x = o</c> and <c>o(1)</c> reach it, late-bound
+/// as any member, its result taken as a value in turn; <c>Set x = o</c> copies the reference.
 /// A member is reached through an object only where it is <c>Public</c>; a <c>Private</c> one only by
 /// its bare name inside its class.
 /// </summary>
@@ -40,6 +43,9 @@ internal sealed partial class VbaLowerer {
     /// <summary>The constructor, which runs <c>Class_Initialize</c>.</summary>
     public IrConstructor Constructor { get; set; } = null!;
 
+    /// <summary>The name of the default member, or <see langword="null"/> for a class without one.</summary>
+    public string? Default { get; set; }
+
   }
 
   /// <summary>A procedure of a class, or the accessors of a property: each with its method and the number of its parameters.</summary>
@@ -48,14 +54,14 @@ internal sealed partial class VbaLowerer {
     /// <summary>The <c>Sub</c> or the <c>Function</c>.</summary>
     public (IrMethod Method, int Arity, bool IsFunction, bool IsPublic)? Body { get; set; }
 
-    /// <summary>The <c>Property Get</c>.</summary>
-    public (IrMethod Method, bool IsPublic)? Get { get; set; }
+    /// <summary>The <c>Property Get</c>, with the number of its parameters.</summary>
+    public (IrMethod Method, int Arity, bool IsPublic)? Get { get; set; }
 
-    /// <summary>The <c>Property Let</c>.</summary>
-    public (IrMethod Method, bool IsPublic)? Let { get; set; }
+    /// <summary>The <c>Property Let</c>, with the number of its parameters before the value.</summary>
+    public (IrMethod Method, int Arity, bool IsPublic)? Let { get; set; }
 
-    /// <summary>The <c>Property Set</c>.</summary>
-    public (IrMethod Method, bool IsPublic)? Set { get; set; }
+    /// <summary>The <c>Property Set</c>, with the number of its parameters before the value.</summary>
+    public (IrMethod Method, int Arity, bool IsPublic)? Set { get; set; }
 
   }
 
@@ -133,10 +139,8 @@ internal sealed partial class VbaLowerer {
 
       if (info.Fields.ContainsKey(member.Name))
         throw this.Unresolved(member.Line, $"'{member.Name}' of '{declaration.Name}' is a field and a procedure");
-      if (member.Accessor == VbaAccessor.Get && member.Parameters.Count > 0)
-        throw this.Unsupported(member.Line, $"the Property Get '{member.Name}' with parameters");
-      if (member.Accessor is VbaAccessor.Let or VbaAccessor.Set && member.Parameters.Count != 1)
-        throw this.Unsupported(member.Line, $"the Property {member.Accessor} '{member.Name}' with parameters besides its value");
+      if (member.Accessor is VbaAccessor.Let or VbaAccessor.Set && member.Parameters.Count == 0)
+        throw this.Unresolved(member.Line, $"the Property {member.Accessor} '{member.Name}' without the parameter of its value");
 
       var entry = info.Members.TryGetValue(member.Name, out var known) ? known : info.Members[member.Name] = new MemberInfo();
       var function = declaration.Name + "." + member.Accessor switch {
@@ -154,22 +158,30 @@ internal sealed partial class VbaLowerer {
       var other = member.Accessor == VbaAccessor.None ? entry.Get is not null || entry.Let is not null || entry.Set is not null : entry.Body is not null;
       if (taken || other)
         throw this.Unresolved(member.Line, $"'{member.Name}' of '{declaration.Name}' is declared twice");
+      if (member.IsDefault) {
+        if (info.Default is { } first && !string.Equals(first, member.Name, StringComparison.OrdinalIgnoreCase))
+          throw this.Unresolved(member.Line, $"the class '{declaration.Name}' has two default members, '{first}' and '{member.Name}'");
+        info.Default = member.Name;
+      }
 
+      // An accessor with parameters besides the value is a method of its own, which no property of the IR holds.
       var visibility = member.IsPublic ? IrVisibility.Public : IrVisibility.Private;
-      var method = new IrMethod(member.Accessor == VbaAccessor.Set ? "setref_" + member.Name : member.Name, function, false) {
+      var arity = member.Accessor is VbaAccessor.Let or VbaAccessor.Set ? member.Parameters.Count - 1 : member.Parameters.Count;
+      var indexed = member.Accessor != VbaAccessor.None && arity > 0;
+      var method = new IrMethod(member.Accessor == VbaAccessor.Set ? "setref_" + member.Name : indexed ? (member.Accessor == VbaAccessor.Get ? "get_" : "set_") + member.Name : member.Name, function, false) {
         Visibility = visibility,
-        Kind = member.Accessor switch { VbaAccessor.Get => IrMethodKind.Getter, VbaAccessor.Let => IrMethodKind.Setter, _ => IrMethodKind.Method }
+        Kind = indexed ? IrMethodKind.Method : member.Accessor switch { VbaAccessor.Get => IrMethodKind.Getter, VbaAccessor.Let => IrMethodKind.Setter, _ => IrMethodKind.Method }
       };
       methods.Add(method);
       switch (member.Accessor) {
         case VbaAccessor.Get:
-          entry.Get = (method, member.IsPublic);
+          entry.Get = (method, arity, member.IsPublic);
           break;
         case VbaAccessor.Let:
-          entry.Let = (method, member.IsPublic);
+          entry.Let = (method, arity, member.IsPublic);
           break;
         case VbaAccessor.Set:
-          entry.Set = (method, member.IsPublic);
+          entry.Set = (method, arity, member.IsPublic);
           break;
         default:
           entry.Body = (method, member.Parameters.Count, member.IsFunction, member.IsPublic);
@@ -183,11 +195,13 @@ internal sealed partial class VbaLowerer {
     info.Constructor = new IrConstructor(constructor);
     this.Member(info, (initialize ?? new VbaProcedure(true, false, "Class_Initialize", [], null, false, [], declaration.Line)) with { Name = constructor, Member = "Class_Initialize" }, procedures);
 
-    var properties = info.Members.Where(pair => pair.Value.Get is not null || pair.Value.Let is not null)
-      .Select(pair => new IrProperty(pair.Key, IrType.Variant) {
-        Getter = pair.Value.Get?.Method,
-        Setter = pair.Value.Let?.Method,
-        Visibility = pair.Value.Get is { IsPublic: true } || pair.Value.Let is { IsPublic: true } ? IrVisibility.Public : IrVisibility.Private
+    static (IrMethod Method, int Arity, bool IsPublic)? Plain((IrMethod Method, int Arity, bool IsPublic)? accessor) => accessor is { Arity: 0 } ? accessor : null;
+    var properties = info.Members.Select(pair => (Name: pair.Key, Get: Plain(pair.Value.Get), Let: Plain(pair.Value.Let)))
+      .Where(pair => pair.Get is not null || pair.Let is not null)
+      .Select(pair => new IrProperty(pair.Name, IrType.Variant) {
+        Getter = pair.Get?.Method,
+        Setter = pair.Let?.Method,
+        Visibility = pair.Get is { IsPublic: true } || pair.Let is { IsPublic: true } ? IrVisibility.Public : IrVisibility.Private
       }).ToList();
     type.Define(fields);
     type.DefineMembers([info.Constructor], methods, properties, []);
@@ -274,15 +288,20 @@ internal sealed partial class VbaLowerer {
     }
   }
 
+  /// <summary>Whether a class of the module has a default member, which the value of an object may then be.</summary>
+  private bool HasDefaults => this._classes.Values.Any(info => info.Default is not null);
+
   /// <summary>
   /// A value as a <c>Variant</c> a <c>Let</c> stores, or an operator or a condition reads: one that holds
-  /// an object raises 438, <c>Nothing</c> 91, as the default member of an object without one does.
+  /// an object is the value of its default member, <c>Nothing</c> raises 91 and an object without one 438.
   /// </summary>
   private VbaValue LetValue(VbaValue value) {
     if (!this.Script || (TagsOf(value) & VbaTags.Object) == VbaTags.None)
       return value;
     var rest = TagsOf(value) & ~VbaTags.Object;
     var checkedValue = this.ObjectHelper("PlyVarLet", this.Box(value, 0));
+    if (this.HasDefaults)
+      return new(checkedValue, VbaType.Variant) { Tags = this.Outside & ~VbaTags.Object };
     // An object alone always raises: no value follows, and the String it stands for, which every
     // built-in and operator takes, is never read.
     if (rest == VbaTags.None)
@@ -307,6 +326,9 @@ internal sealed partial class VbaLowerer {
     if (value.Type.IsObject) {
       if (value.Expr is IrNull)
         return new IrNull(target.Ir);
+      // A reference of any class, a parameter the framework typed so, is the object a Variant holds.
+      if (target.Class is null)
+        return new IrVariantValue(this.Box(value, line), IrVariantTag.Object) { IsTested = true };
       // A reference of the target's own class is the value itself, which Coerce returned.
       return new IrCast(target.Ir, value.Expr);
     }
@@ -443,9 +465,9 @@ internal sealed partial class VbaLowerer {
     IEnumerable<IrExpr> Boxed() => arguments.Select(argument => this.Box(argument, line));
     switch (access) {
       case Access.Let when member.Let is { } let && (let.IsPublic || inside):
-        return arguments.Count == 0 ? ([new IrExprStmt(Call(let.Method, IrType.Void, [stored!]))], null) : Raise(450);
+        return arguments.Count == let.Arity ? ([new IrExprStmt(Call(let.Method, IrType.Void, [.. Boxed(), stored!]))], null) : Raise(450);
       case Access.Set when member.Set is { } set && (set.IsPublic || inside):
-        return arguments.Count == 0 ? ([new IrExprStmt(Call(set.Method, IrType.Void, [stored!]))], null) : Raise(450);
+        return arguments.Count == set.Arity ? ([new IrExprStmt(Call(set.Method, IrType.Void, [.. Boxed(), stored!]))], null) : Raise(450);
       case Access.Get when member.Body is { } body && (body.IsPublic || inside):
         if (arguments.Count != body.Arity)
           return Raise(450);
@@ -454,7 +476,7 @@ internal sealed partial class VbaLowerer {
         var held = new VbaValue(Call(body.Method, IrType.Variant, Boxed()), VbaType.Variant) { Tags = this.Outside };
         return ([], held);
       case Access.Get when member.Get is { } get && (get.IsPublic || inside):
-        return arguments.Count == 0 ? ([], new VbaValue(Call(get.Method, IrType.Variant, []), VbaType.Variant) { Tags = this.Outside }) : Raise(450);
+        return arguments.Count == get.Arity ? ([], new VbaValue(Call(get.Method, IrType.Variant, Boxed()), VbaType.Variant) { Tags = this.Outside }) : Raise(450);
       default:
         return Raise(438);
     }
@@ -466,6 +488,8 @@ internal sealed partial class VbaLowerer {
   /// <summary>The texts VBScript gives the errors of objects and of their members.</summary>
   private static string ObjectError(int number) => number switch {
     9 => "Subscript out of range",
+    13 => "Type mismatch",
+    92 => "For loop not initialized",
     94 => "Invalid use of Null",
     91 => "Object variable not set",
     424 => "Object required",
@@ -486,7 +510,7 @@ internal sealed partial class VbaLowerer {
       "PlyRaise" => IrType.Void,
       "PlyVarTypeNameO" => IrType.String,
       "PlyVarObj" => IrVariants.RootObjectType,
-      _ when name.StartsWith("PlyLateLet", StringComparison.Ordinal) || name.StartsWith("PlyLateSet", StringComparison.Ordinal) => IrType.Void,
+      _ when name.StartsWith("PlyLateLet", StringComparison.Ordinal) || name.StartsWith("PlyLateSet", StringComparison.Ordinal) || name.StartsWith("PlyDefaultLet", StringComparison.Ordinal) => IrType.Void,
       _ => IrType.Variant
     };
     return new IrCall(name, type, arguments);
@@ -505,7 +529,8 @@ internal sealed partial class VbaLowerer {
     "PlyVarLet" => () => this.Checked("PlyVarLet", value => [
       new IrIf(new IrBinary(IrBinaryOp.Equal, new IrVariantTagOf(value), I32(9)), new IrBlock([
         new IrIf(new IrReferenceEquals(new IrVariantValue(value, IrVariantTag.Object) { IsTested = true }, new IrNull(IrVariants.RootObjectType)),
-          new IrBlock([this.RaiseStatement(91)]), new IrBlock([this.RaiseStatement(438)]))
+          new IrBlock([this.RaiseStatement(91)]), new IrBlock([.. this.Defaults(new IrVariantValue(value, IrVariantTag.Object) { IsTested = true }, [],
+            result => [new IrReturn(this.ObjectHelper("PlyVarLet", result))]), this.RaiseStatement(438)]))
       ]), null),
       new IrReturn(value)
     ], IrType.Variant),
@@ -520,6 +545,74 @@ internal sealed partial class VbaLowerer {
     ], IrVariants.RootObjectType),
     _ => this.TypeNameHelper
   };
+
+  /// <summary>
+  /// The tests of an object against each class with a default member, the call of the member with the
+  /// arguments in the first that it is, and what the caller does with the result.
+  /// </summary>
+  private IEnumerable<IrStmt> Defaults(IrExpr target, IReadOnlyList<VbaValue> arguments, Func<IrExpr, IReadOnlyList<IrStmt>> then, IrExpr? stored = null) {
+    foreach (var info in this._classes.Values.Where(info => info.Default is not null)) {
+      var typed = new IrCast(IrType.Object(info.Type), target);
+      var (reached, result) = this.Reached(info, typed, info.Default!, stored is null ? Access.Get : Access.Let, arguments, stored, false, 0);
+      yield return new IrIf(new IrTypeTest(target, IrType.Object(info.Type)), new IrBlock([.. reached, .. then(result is { } read ? this.Box(read, 0) : null!)]), null);
+    }
+  }
+
+  /// <summary>
+  /// The call of an object with arguments, <c>o(1)</c>: of its default member, bound statically on a
+  /// reference of a class that has one, late-bound otherwise, which raises 438 for a class without one.
+  /// </summary>
+  private VbaValue DefaultCall(VbaValue receiver, IReadOnlyList<VbaExpr> arguments, int line) {
+    if (receiver.Type is { IsObject: true, Class: { } type } && this._classes[type.Name].Default is { } member)
+      return this.Through(receiver, member, Access.Get, arguments, line);
+
+    var name = this.DefaultHelper(Access.Get, arguments.Count);
+    return new(this.ObjectHelper(name, [this.Box(receiver, line), .. arguments.Select(argument => this.Box(this.Expression(argument), line))]), VbaType.Variant) { Tags = this.Outside };
+  }
+
+  /// <summary>The store into an object with arguments, <c>o(1) = v</c>: the <c>Property Let</c> of its default member.</summary>
+  private IrStmt DefaultStore(VbaValue receiver, IReadOnlyList<VbaExpr> arguments, VbaExpr value, int line) {
+    if (receiver.Type is { IsObject: true, Class: { } type } && this._classes[type.Name].Default is { } member)
+      return new IrBlock(this.Through(receiver, member, Access.Let, arguments, value, line).Statements);
+
+    var name = this.DefaultHelper(Access.Let, arguments.Count);
+    var given = new List<IrExpr> { this.Box(receiver, line) };
+    given.AddRange(arguments.Select(argument => this.Box(this.Expression(argument), line)));
+    given.Add(this.Box(this.LetValue(this.Expression(value)), line));
+    return new IrExprStmt(this.ObjectHelper(name, [.. given]));
+  }
+
+  /// <summary>The name of the late-bound function that reads or stores the default member with a number of arguments.</summary>
+  private string DefaultHelper(Access access, int arity) {
+    var name = $"PlyDefault{access}{arity}";
+    if (!this._objectHelpers.ContainsKey(name))
+      this._objectHelpers[name] = () => this.LateDefault(name, access, arity);
+    return name;
+  }
+
+  /// <summary>
+  /// The late-bound read or store of the default member of an object with a number of arguments: 13
+  /// (Type mismatch) for no object or <c>Nothing</c>, as Microsoft's cscript calls them, 438 for an
+  /// object of a class without a default member.
+  /// </summary>
+  private IrFunction LateDefault(string name, Access access, int arity) {
+    var receiver = new IrLocal("o", IrType.Variant);
+    var arguments = Enumerable.Range(0, arity).Select(index => new IrLocal($"a{index}", IrType.Variant)).ToList();
+    var value = access == Access.Get ? null : new IrLocal("v", IrType.Variant);
+    var target = new IrLocal("r", IrVariants.RootObjectType);
+    var given = arguments.Select(argument => new VbaValue(new IrLocalRef(argument), VbaType.Variant) { Tags = this.Outside }).ToList();
+    var held = new IrVariantValue(new IrLocalRef(receiver), IrVariantTag.Object) { IsTested = true };
+    List<IrStmt> statements = [
+      new IrIf(new IrBinary(IrBinaryOp.NotEqual, new IrVariantTagOf(new IrLocalRef(receiver)), I32(9)), new IrBlock([this.RaiseStatement(13)]), null),
+      new IrDeclare(target, held),
+      new IrIf(new IrReferenceEquals(new IrLocalRef(target), new IrNull(IrVariants.RootObjectType)), new IrBlock([this.RaiseStatement(13)]), null),
+      .. this.Defaults(new IrLocalRef(target), given, result => [new IrReturn(result)], value is null ? null : new IrLocalRef(value)),
+      this.RaiseStatement(438)
+    ];
+    if (value is null)
+      statements.Add(new IrReturn(new IrVariantOf(IrVariantTag.Empty, null)));
+    return new IrFunction(name, false, value is null ? IrType.Variant : IrType.Void, [receiver, .. arguments, .. value is null ? [] : new[] { value }], [target], new IrBlock(statements));
+  }
 
   /// <summary>A function of one <c>Variant</c> parameter <c>v</c> whose body the caller gives.</summary>
   private IrFunction Checked(string name, Func<IrExpr, IReadOnlyList<IrStmt>> body, IrType returns) {
