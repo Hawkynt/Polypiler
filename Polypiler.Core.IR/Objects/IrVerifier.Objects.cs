@@ -117,7 +117,11 @@ public static partial class IrVerifier {
           var identity = (IrReferenceEquals)expression;
           this.Expression(identity.Left);
           this.Expression(identity.Right);
-          this.Reference(identity.Left.Type);
+          // A list, a map or a set is a reference too, whose identity JavaScript's === compares (#1639).
+          if (identity.Left.Type.IsCollection)
+            this.Declared(identity.Left.Type);
+          else
+            this.Reference(identity.Left.Type);
           this.Require(identity.Right.Type.IsAssignableTo(identity.Left.Type) || identity.Left.Type.IsAssignableTo(identity.Right.Type),
             $"a reference to {identity.Left.Type} is compared with one of the type {identity.Right.Type}");
           break;

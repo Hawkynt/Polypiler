@@ -52,8 +52,9 @@ public sealed record IrMethodCall(IrType Type, IrMethod Method, IrExpr? Target, 
 
 /// <summary>
 /// Whether two references name the same object, or are both <c>null</c>: identity, as C#'s
-/// <c>ReferenceEquals</c> and <c>==</c> on a class and JavaScript's <c>===</c> on objects say.
-/// Both operands are evaluated, the left first.
+/// <c>ReferenceEquals</c> and <c>==</c> on a class and JavaScript's <c>===</c> on objects say. The
+/// operands are of a reference type or a collection - a list, a map or a set, JavaScript's plain object
+/// among them. Both operands are evaluated, the left first.
 /// </summary>
 /// <param name="Left">The reference evaluated first.</param>
 /// <param name="Right">The reference evaluated second.</param>

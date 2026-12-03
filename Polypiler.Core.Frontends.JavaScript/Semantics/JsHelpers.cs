@@ -1,0 +1,465 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Polypiler.Core.IR;
+
+namespace Polypiler.Core.Frontends.JavaScript.Semantics;
+
+/// <summary>
+/// The runtime of JavaScript's dynamic values (#1639): the operators of ECMA-262 as functions of the
+/// IR over <c>variant</c>, written in the IR's three operations on it (the tag, the payload of a tag,
+/// a value of a tag). A Number is the tag <see cref="IrVariantTag.F64"/> (an <see cref="IrVariantTag.I32"/>
+/// is read as one too), <c>undefined</c> and <c>null</c> are the two missing values, and an array, a
+/// plain object, an instance of a class and a function are <see cref="IrVariantTag.Sequence"/>,
+/// <see cref="IrVariantTag.Map"/>, <see cref="IrVariantTag.Object"/> and <see cref="IrVariantTag.Function"/>.
+/// <para>
+/// What the helpers follow: ECMA-262 §7.1 (ToPrimitive, ToNumber, ToString, ToInt32, ToUint32),
+/// §7.2.14 and §7.2.15 (Abstract and Strict Equality), §7.2.13 (Abstract Relational Comparison) and
+/// §13 (the operators). Objects have no getters, proxies or own <c>valueOf</c> here: ToPrimitive of an
+/// array is its elements joined by commas, of any other object <c>"[object Object]"</c>. Two values have
+/// no element of the table and are refused with a <c>TypeError</c>: a function wherever it would be
+/// converted (its source text is not kept) and a BigInt.
+/// </para>
+/// </summary>
+public static class JsHelpers {
+
+  /// <summary>The prefix of every helper's name.</summary>
+  public const string Prefix = "PlyJs";
+
+  /// <summary><c>(variant, variant) → variant</c>: <c>+</c>, a concatenation when either primitive is a string, else the sum of the numbers.</summary>
+  public const string Add = "PlyJsAdd";
+
+  /// <summary><c>(i32 code, variant, variant) → f64</c>: <c>- * / % **</c> by the codes 0 to 4.</summary>
+  public const string Arithmetic = "PlyJsArith";
+
+  /// <summary><c>(i32 code, variant, variant) → f64</c>: <c>&amp; | ^ &lt;&lt; &gt;&gt; &gt;&gt;&gt;</c> by the codes 0 to 5.</summary>
+  public const string Bits = "PlyJsBits";
+
+  /// <summary><c>variant → f64</c>: the unary <c>-</c>.</summary>
+  public const string Negate = "PlyJsNeg";
+
+  /// <summary><c>variant → f64</c>: <c>~</c>.</summary>
+  public const string BitNot = "PlyJsBitNot";
+
+  /// <summary><c>(i32 code, variant, variant) → bool</c>: <c>&lt; &lt;= &gt; &gt;=</c> by the codes 0 to 3.</summary>
+  public const string Compare = "PlyJsCompare";
+
+  /// <summary><c>(i32 code, variant, variant) → bool</c>: <c>== != === !==</c> by the codes 0 to 3.</summary>
+  public const string Equality = "PlyJsEquality";
+
+  /// <summary><c>(variant, variant) → bool</c>: Abstract Equality, <c>==</c>.</summary>
+  public const string LooseEqual = "PlyJsLooseEq";
+
+  /// <summary><c>(variant, variant) → bool</c>: Strict Equality, <c>===</c>.</summary>
+  public const string StrictEqual = "PlyJsStrictEq";
+
+  /// <summary><c>variant → bool</c>: ToBoolean, a value as a condition.</summary>
+  public const string Truthy = "PlyJsTruthy";
+
+  /// <summary><c>variant → f64</c>: ToNumber, <c>Number(x)</c> and the unary <c>+</c>.</summary>
+  public const string ToNumber = "PlyJsToNumber";
+
+  /// <summary><c>variant → str</c>: ToString, <c>String(x)</c>.</summary>
+  public new const string ToString = "PlyJsToString";
+
+  /// <summary><c>variant → variant</c>: ToPrimitive with no hint.</summary>
+  public const string ToPrimitive = "PlyJsToPrimitive";
+
+  /// <summary><c>variant → str</c>: the text of an array, a plain object or an instance.</summary>
+  public const string ObjectText = "PlyJsObjectText";
+
+  /// <summary><c>variant → str</c>: <c>typeof</c>.</summary>
+  public const string TypeOf = "PlyJsTypeof";
+
+  /// <summary>The message of the <c>TypeError</c> a function or a BigInt raises where it would be converted.</summary>
+  public const string RefusedMessage = "the value has no element of JavaScript's semantics table (a function or a BigInt converted)";
+
+  private static readonly Lazy<IReadOnlyDictionary<string, IrFunction>> _all = new(Build);
+
+  /// <summary>Every helper by its name.</summary>
+  public static IReadOnlyDictionary<string, IrFunction> All => _all.Value;
+
+  /// <summary>Whether a function is one of the helpers.</summary>
+  /// <param name="function">The name of the function.</param>
+  public static bool IsHelper(string function) {
+    ArgumentNullException.ThrowIfNull(function);
+    return All.ContainsKey(function);
+  }
+
+  /// <summary>The helpers a module needs for the ones it calls: those and every helper they call, in the order of their names.</summary>
+  /// <param name="called">The names of the helpers called; other names are ignored.</param>
+  /// <returns>The functions.</returns>
+  public static IReadOnlyList<IrFunction> Closure(IEnumerable<string> called) {
+    ArgumentNullException.ThrowIfNull(called);
+    var needed = new SortedSet<string>(StringComparer.Ordinal);
+    var work = new Stack<string>(called.Where(All.ContainsKey));
+    while (work.Count > 0) {
+      var name = work.Pop();
+      if (!needed.Add(name))
+        continue;
+      foreach (var call in IrTree.Nodes(All[name].Body).OfType<IrCall>())
+        if (All.ContainsKey(call.Function))
+          work.Push(call.Function);
+    }
+
+    return [.. needed.Select(name => All[name])];
+  }
+
+  #region The vocabulary
+
+  private static IrLocal Local(string name, IrType type) => new(name, type);
+
+  private static IrLocalRef Ref(IrLocal local) => new(local);
+
+  private static IrConst I32(int value) => new(IrType.I32, value);
+
+  private static IrConst F64(double value) => new(IrType.F64, BitConverter.DoubleToInt64Bits(value));
+
+  private static IrConst Bool(bool value) => new(IrType.Bool, value ? 1 : 0);
+
+  private static IrExpr TagOf(IrExpr value) => new IrVariantTagOf(value);
+
+  private static IrExpr Is(IrLocal tag, IrVariantTag expected) => new IrBinary(IrBinaryOp.Equal, Ref(tag), I32((int)expected));
+
+  private static IrExpr Any(params IrExpr[] terms) => terms.Aggregate((left, right) => new IrBinary(IrBinaryOp.LogicalOr, left, right));
+
+  private static IrExpr All2(IrExpr left, IrExpr right) => new IrBinary(IrBinaryOp.LogicalAnd, left, right);
+
+  private static IrExpr Not(IrExpr value) => new IrUnary(IrUnaryOp.LogicalNot, value);
+
+  private static IrExpr Payload(IrLocal value, IrVariantTag tag) => new IrVariantValue(Ref(value), tag) { IsTested = true };
+
+  private static IrExpr Box(IrVariantTag tag, IrExpr payload) => new IrVariantOf(tag, payload);
+
+  private static IrExpr Call(string function, IrType type, params IrExpr[] arguments) => new IrCall(function, type, arguments);
+
+  private static IrExpr Real(IrExpr value) => new IrConvert(IrType.F64, value, IrConversion.Wrap);
+
+  private static IrExpr Concat(IrExpr left, IrExpr right) => new IrIntrinsic(IrIntrinsicOp.StrConcat, IrType.String, [left, right]);
+
+  private static IrExpr Intrinsic(IrIntrinsicOp op, IrType type, params IrExpr[] arguments) => new IrIntrinsic(op, type, arguments);
+
+  private static IrStmt If(IrExpr condition, params IrStmt[] then) => new IrIf(condition, new IrBlock(then), null);
+
+  private static IrStmt IfElse(IrExpr condition, IrStmt[] then, IrStmt[] otherwise) => new IrIf(condition, new IrBlock(then), new IrBlock(otherwise));
+
+  private static IrStmt Return(IrExpr value) => new IrReturn(value);
+
+  private static IrStmt Declare(IrLocal local, IrExpr value) => new IrDeclare(local, value);
+
+  private static IrStmt Assign(IrLocal local, IrExpr value) => new IrAssign(local, value);
+
+  /// <summary>Throws JavaScript's <c>TypeError</c>, the IR's <see cref="IrExceptionClass.NullReferenceException"/> as the frontend models it.</summary>
+  private static IrStmt Refuse()
+    => new IrThrow(new IrNew(IrType.Object(IrExceptionClass.NullReferenceException), IrExceptionClass.Constructor(IrExceptionClass.NullReferenceException, 1), [new IrStrConst(RefusedMessage)]));
+
+  /// <summary>Whether a tag is a Number's.</summary>
+  private static IrExpr IsNumber(IrLocal tag) => Any(Is(tag, IrVariantTag.F64), Is(tag, IrVariantTag.I32));
+
+  /// <summary>Whether a tag is <c>undefined</c>'s or <c>null</c>'s.</summary>
+  private static IrExpr IsMissing(IrLocal tag) => Any(Is(tag, IrVariantTag.Undefined), Is(tag, IrVariantTag.Null));
+
+  /// <summary>Whether a tag is an object's: an array, a plain object, an instance or a function.</summary>
+  private static IrExpr IsObject(IrLocal tag) => Any(Is(tag, IrVariantTag.Sequence), Is(tag, IrVariantTag.Map), Is(tag, IrVariantTag.Object), Is(tag, IrVariantTag.Function));
+
+  private static IrFunction Function(string name, IrType result, IrLocal[] parameters, params IrStmt[] body) {
+    var locals = new List<IrLocal>();
+    foreach (var statement in Statements(body))
+      if (statement is IrDeclare declare && !locals.Contains(declare.Local))
+        locals.Add(declare.Local);
+    return new(name, false, result, parameters, locals, new IrBlock(body));
+  }
+
+  /// <summary>The statements of a body, those of nested blocks included, in pre-order.</summary>
+  private static IEnumerable<IrStmt> Statements(IEnumerable<IrStmt> statements)
+    => statements.SelectMany(statement => Statements(IrTree.Blocks(statement).SelectMany(block => block.Statements)).Prepend(statement));
+
+  #endregion
+
+  private static IReadOnlyDictionary<string, IrFunction> Build() {
+    IrFunction[] functions = [
+      BuildToPrimitive(), BuildObjectText(), BuildToNumber(), BuildToString(), BuildTruthy(), BuildTypeOf(),
+      BuildAdd(), BuildArithmetic(), BuildBits(), BuildNegate(), BuildBitNot(), BuildCompare(),
+      BuildStrictEqual(), BuildLooseEqual(), BuildEquality()
+    ];
+    return functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
+  }
+
+  /// <summary>ToPrimitive (§7.1.1) with no hint: an array or another object as its text, a function refused, a primitive as it is.</summary>
+  private static IrFunction BuildToPrimitive() {
+    var v = Local("v", IrType.Variant);
+    var t = Local("t", IrType.I32);
+    return Function(ToPrimitive, IrType.Variant, [v],
+      Declare(t, TagOf(Ref(v))),
+      If(Is(t, IrVariantTag.Function), Refuse()),
+      If(Any(Is(t, IrVariantTag.Sequence), Is(t, IrVariantTag.Map), Is(t, IrVariantTag.Object)), Return(Box(IrVariantTag.String, Call(ObjectText, IrType.String, Ref(v))))),
+      Return(Ref(v)));
+  }
+
+  /// <summary>
+  /// The text of an object: of an array, <c>Array.prototype.join</c> with commas, <c>undefined</c> and
+  /// <c>null</c> elements empty (§23.1.3.18); of every other object <c>Object.prototype.toString</c>'s
+  /// <c>"[object Object]"</c>.
+  /// </summary>
+  private static IrFunction BuildObjectText() {
+    var v = Local("v", IrType.Variant);
+    var items = Local("items", IrType.Array(IrType.Variant));
+    var text = Local("text", IrType.String);
+    var index = Local("i", IrType.I32);
+    var item = Local("item", IrType.Variant);
+    var tag = Local("t", IrType.I32);
+    return Function(ObjectText, IrType.String, [v],
+      Declare(tag, TagOf(Ref(v))),
+      If(Not(Is(tag, IrVariantTag.Sequence)), Return(new IrStrConst("[object Object]"))),
+      Declare(items, Payload(v, IrVariantTag.Sequence)),
+      Declare(text, new IrStrConst("")),
+      Declare(index, I32(0)),
+      new IrWhile(new IrBinary(IrBinaryOp.Less, Ref(index), new IrArrayLength(Ref(items))), new IrBlock([
+        If(new IrBinary(IrBinaryOp.Greater, Ref(index), I32(0)), Assign(text, Concat(Ref(text), new IrStrConst(",")))),
+        Declare(item, new IrArrayLoad(Ref(items), Ref(index))),
+        Assign(tag, TagOf(Ref(item))),
+        If(Not(IsMissing(tag)), Assign(text, Concat(Ref(text), Call(ToString, IrType.String, Ref(item))))),
+        Assign(index, new IrBinary(IrBinaryOp.Add, Ref(index), I32(1)))
+      ])),
+      Return(Ref(text)));
+  }
+
+  /// <summary>ToNumber (§7.1.4): <c>undefined</c> NaN, <c>null</c> 0, a Boolean 0 or 1, a string by StringToNumber, an object through ToPrimitive; a BigInt refused.</summary>
+  private static IrFunction BuildToNumber() {
+    var v = Local("v", IrType.Variant);
+    var t = Local("t", IrType.I32);
+    return Function(ToNumber, IrType.F64, [v],
+      Declare(t, TagOf(Ref(v))),
+      If(Is(t, IrVariantTag.F64), Return(Payload(v, IrVariantTag.F64))),
+      If(Is(t, IrVariantTag.I32), Return(Real(Payload(v, IrVariantTag.I32)))),
+      If(Is(t, IrVariantTag.Undefined), Return(F64(double.NaN))),
+      If(Is(t, IrVariantTag.Null), Return(F64(0))),
+      If(Is(t, IrVariantTag.Bool), Return(new IrConditional(Payload(v, IrVariantTag.Bool), F64(1), F64(0)))),
+      If(Is(t, IrVariantTag.String), Return(Intrinsic(IrIntrinsicOp.ParseNumberEcma, IrType.F64, Payload(v, IrVariantTag.String)))),
+      If(Not(IsObject(t)), Refuse()),
+      Return(Call(ToNumber, IrType.F64, Call(ToPrimitive, IrType.Variant, Ref(v)))));
+  }
+
+  /// <summary>ToString (§7.1.17): the names of the missing values, <c>"true"</c> and <c>"false"</c>, Number::toString, an object's text; a function and a BigInt refused.</summary>
+  private static IrFunction BuildToString() {
+    var v = Local("v", IrType.Variant);
+    var t = Local("t", IrType.I32);
+    return Function(ToString, IrType.String, [v],
+      Declare(t, TagOf(Ref(v))),
+      If(Is(t, IrVariantTag.String), Return(Payload(v, IrVariantTag.String))),
+      If(Is(t, IrVariantTag.F64), Return(Intrinsic(IrIntrinsicOp.FormatEcma, IrType.String, Payload(v, IrVariantTag.F64)))),
+      If(Is(t, IrVariantTag.I32), Return(Intrinsic(IrIntrinsicOp.FormatEcma, IrType.String, Real(Payload(v, IrVariantTag.I32))))),
+      If(Is(t, IrVariantTag.Undefined), Return(new IrStrConst("undefined"))),
+      If(Is(t, IrVariantTag.Null), Return(new IrStrConst("null"))),
+      If(Is(t, IrVariantTag.Bool), Return(Intrinsic(IrIntrinsicOp.FormatBoolEcma, IrType.String, Payload(v, IrVariantTag.Bool)))),
+      If(Any(Is(t, IrVariantTag.Sequence), Is(t, IrVariantTag.Map), Is(t, IrVariantTag.Object)), Return(Call(ObjectText, IrType.String, Ref(v)))),
+      Refuse(),
+      Return(new IrStrConst("")));
+  }
+
+  /// <summary>ToBoolean (§7.1.2): the missing values false, a Number unless 0 or NaN, a string unless empty, every object true; a BigInt refused.</summary>
+  private static IrFunction BuildTruthy() {
+    var v = Local("v", IrType.Variant);
+    var t = Local("t", IrType.I32);
+    var x = Local("x", IrType.F64);
+    return Function(Truthy, IrType.Bool, [v],
+      Declare(t, TagOf(Ref(v))),
+      If(IsMissing(t), Return(Bool(false))),
+      If(Is(t, IrVariantTag.Bool), Return(Payload(v, IrVariantTag.Bool))),
+      If(IsNumber(t), Declare(x, Call(ToNumber, IrType.F64, Ref(v))), Return(All2(new IrBinary(IrBinaryOp.NotEqual, Ref(x), F64(0)), new IrBinary(IrBinaryOp.Equal, Ref(x), Ref(x))))),
+      If(Is(t, IrVariantTag.String), Return(new IrBinary(IrBinaryOp.NotEqual, Intrinsic(IrIntrinsicOp.StrLength, IrType.I32, Payload(v, IrVariantTag.String)), I32(0)))),
+      If(Not(IsObject(t)), Refuse()),
+      Return(Bool(true)));
+  }
+
+  /// <summary><c>typeof</c> (§13.5.3) as a test of the tag: <c>null</c> and every object but a function <c>"object"</c>.</summary>
+  private static IrFunction BuildTypeOf() {
+    var v = Local("v", IrType.Variant);
+    var t = Local("t", IrType.I32);
+    return Function(TypeOf, IrType.String, [v],
+      Declare(t, TagOf(Ref(v))),
+      If(Is(t, IrVariantTag.Undefined), Return(new IrStrConst("undefined"))),
+      If(Is(t, IrVariantTag.Bool), Return(new IrStrConst("boolean"))),
+      If(IsNumber(t), Return(new IrStrConst("number"))),
+      If(Is(t, IrVariantTag.String), Return(new IrStrConst("string"))),
+      If(Is(t, IrVariantTag.Function), Return(new IrStrConst("function"))),
+      If(Is(t, IrVariantTag.BigInt), Return(new IrStrConst("bigint"))),
+      Return(new IrStrConst("object")));
+  }
+
+  /// <summary><c>+</c> (§13.15.3, ApplyStringOrNumericBinaryOperator): both operands to primitives; a string on either side concatenates the strings, else the numbers add.</summary>
+  private static IrFunction BuildAdd() {
+    var a = Local("a", IrType.Variant);
+    var b = Local("b", IrType.Variant);
+    var pa = Local("pa", IrType.Variant);
+    var pb = Local("pb", IrType.Variant);
+    var ta = Local("ta", IrType.I32);
+    var tb = Local("tb", IrType.I32);
+    return Function(Add, IrType.Variant, [a, b],
+      Declare(pa, Call(ToPrimitive, IrType.Variant, Ref(a))),
+      Declare(pb, Call(ToPrimitive, IrType.Variant, Ref(b))),
+      Declare(ta, TagOf(Ref(pa))),
+      Declare(tb, TagOf(Ref(pb))),
+      If(Any(Is(ta, IrVariantTag.String), Is(tb, IrVariantTag.String)),
+        Return(Box(IrVariantTag.String, Concat(Call(ToString, IrType.String, Ref(pa)), Call(ToString, IrType.String, Ref(pb)))))),
+      Return(Box(IrVariantTag.F64, new IrBinary(IrBinaryOp.Add, Call(ToNumber, IrType.F64, Ref(pa)), Call(ToNumber, IrType.F64, Ref(pb))))));
+  }
+
+  /// <summary><c>- * / % **</c> (§13.15.3): both operands to numbers, left first, then the operation of binary64; <c>**</c> is ECMA-262's exponentiation.</summary>
+  private static IrFunction BuildArithmetic() {
+    var code = Local("op", IrType.I32);
+    var a = Local("a", IrType.Variant);
+    var b = Local("b", IrType.Variant);
+    var x = Local("x", IrType.F64);
+    var y = Local("y", IrType.F64);
+    return Function(Arithmetic, IrType.F64, [code, a, b],
+      Declare(x, Call(ToNumber, IrType.F64, Ref(a))),
+      Declare(y, Call(ToNumber, IrType.F64, Ref(b))),
+      If(new IrBinary(IrBinaryOp.Equal, Ref(code), I32(0)), Return(new IrBinary(IrBinaryOp.Subtract, Ref(x), Ref(y)))),
+      If(new IrBinary(IrBinaryOp.Equal, Ref(code), I32(1)), Return(new IrBinary(IrBinaryOp.Multiply, Ref(x), Ref(y)))),
+      If(new IrBinary(IrBinaryOp.Equal, Ref(code), I32(2)), Return(new IrBinary(IrBinaryOp.Divide, Ref(x), Ref(y)))),
+      If(new IrBinary(IrBinaryOp.Equal, Ref(code), I32(3)), Return(new IrBinary(IrBinaryOp.Remainder, Ref(x), Ref(y)))),
+      Return(Intrinsic(IrIntrinsicOp.PowEcma, IrType.F64, Ref(x), Ref(y))));
+  }
+
+  /// <summary>
+  /// <c>&amp; | ^ &lt;&lt; &gt;&gt; &gt;&gt;&gt;</c> (§13.9, §13.12): both operands to numbers, then ToInt32 -
+  /// ToUint32 for the left of <c>&gt;&gt;&gt;</c> - and the shift count's five low bits.
+  /// </summary>
+  private static IrFunction BuildBits() {
+    var code = Local("op", IrType.I32);
+    var a = Local("a", IrType.Variant);
+    var b = Local("b", IrType.Variant);
+    var x = Local("x", IrType.F64);
+    var y = Local("y", IrType.F64);
+    var left = Local("l", IrType.I32);
+    var right = Local("r", IrType.I32);
+    var count = Local("n", IrType.I32);
+    IrExpr Code(int value) => new IrBinary(IrBinaryOp.Equal, Ref(code), I32(value));
+    return Function(Bits, IrType.F64, [code, a, b],
+      Declare(x, Call(ToNumber, IrType.F64, Ref(a))),
+      Declare(y, Call(ToNumber, IrType.F64, Ref(b))),
+      Declare(left, Intrinsic(IrIntrinsicOp.ToInt32, IrType.I32, Ref(x))),
+      Declare(right, Intrinsic(IrIntrinsicOp.ToInt32, IrType.I32, Ref(y))),
+      Declare(count, new IrBinary(IrBinaryOp.And, Ref(right), I32(31))),
+      If(Code(0), Return(Real(new IrBinary(IrBinaryOp.And, Ref(left), Ref(right))))),
+      If(Code(1), Return(Real(new IrBinary(IrBinaryOp.Or, Ref(left), Ref(right))))),
+      If(Code(2), Return(Real(new IrBinary(IrBinaryOp.Xor, Ref(left), Ref(right))))),
+      If(Code(3), Return(Real(new IrBinary(IrBinaryOp.ShiftLeft, Ref(left), Ref(count))))),
+      If(Code(4), Return(Real(new IrBinary(IrBinaryOp.ShiftRight, Ref(left), Ref(count))))),
+      Return(Real(new IrBinary(IrBinaryOp.ShiftRight, Intrinsic(IrIntrinsicOp.ToUint32, IrType.U32, Ref(x)), Ref(count)))));
+  }
+
+  /// <summary>The unary <c>-</c> (§13.5.5): the operand to a number, negated.</summary>
+  private static IrFunction BuildNegate() {
+    var a = Local("a", IrType.Variant);
+    return Function(Negate, IrType.F64, [a], Return(new IrUnary(IrUnaryOp.Negate, Call(ToNumber, IrType.F64, Ref(a)))));
+  }
+
+  /// <summary><c>~</c> (§13.5.6): the operand to a number, ToInt32, its bits flipped.</summary>
+  private static IrFunction BuildBitNot() {
+    var a = Local("a", IrType.Variant);
+    return Function(BitNot, IrType.F64, [a],
+      Return(Real(new IrUnary(IrUnaryOp.BitNot, Intrinsic(IrIntrinsicOp.ToInt32, IrType.I32, Call(ToNumber, IrType.F64, Ref(a)))))));
+  }
+
+  /// <summary>
+  /// <c>&lt; &lt;= &gt; &gt;=</c> (§7.2.13, §13.10): both operands to primitives; two strings compare by code
+  /// units, anything else as numbers, where a NaN makes every comparison false.
+  /// </summary>
+  private static IrFunction BuildCompare() {
+    var code = Local("op", IrType.I32);
+    var a = Local("a", IrType.Variant);
+    var b = Local("b", IrType.Variant);
+    var pa = Local("pa", IrType.Variant);
+    var pb = Local("pb", IrType.Variant);
+    var ta = Local("ta", IrType.I32);
+    var tb = Local("tb", IrType.I32);
+    var order = Local("c", IrType.I32);
+    var x = Local("x", IrType.F64);
+    var y = Local("y", IrType.F64);
+    IrExpr Code(int value) => new IrBinary(IrBinaryOp.Equal, Ref(code), I32(value));
+    IrStmt[] By(IrExpr left, IrExpr right) => [
+      If(Code(0), Return(new IrBinary(IrBinaryOp.Less, left, right))),
+      If(Code(1), Return(new IrBinary(IrBinaryOp.LessOrEqual, left, right))),
+      If(Code(2), Return(new IrBinary(IrBinaryOp.Greater, left, right))),
+      Return(new IrBinary(IrBinaryOp.GreaterOrEqual, left, right))
+    ];
+    return Function(Compare, IrType.Bool, [code, a, b],
+      Declare(pa, Call(ToPrimitive, IrType.Variant, Ref(a))),
+      Declare(pb, Call(ToPrimitive, IrType.Variant, Ref(b))),
+      Declare(ta, TagOf(Ref(pa))),
+      Declare(tb, TagOf(Ref(pb))),
+      IfElse(All2(Is(ta, IrVariantTag.String), Is(tb, IrVariantTag.String)),
+        [Declare(order, Intrinsic(IrIntrinsicOp.StrCompareOrdinal, IrType.I32, Payload(pa, IrVariantTag.String), Payload(pb, IrVariantTag.String))), .. By(Ref(order), I32(0))],
+        [Declare(x, Call(ToNumber, IrType.F64, Ref(pa))), Declare(y, Call(ToNumber, IrType.F64, Ref(pb))), .. By(Ref(x), Ref(y))]));
+  }
+
+  /// <summary>
+  /// Strict Equality (§7.2.15): two Numbers by value, <c>+0</c> equal to <c>-0</c> and NaN to nothing;
+  /// otherwise values of the same tag - strings by their code units, BigInts by value, objects by identity.
+  /// </summary>
+  private static IrFunction BuildStrictEqual() {
+    var a = Local("a", IrType.Variant);
+    var b = Local("b", IrType.Variant);
+    var ta = Local("ta", IrType.I32);
+    var tb = Local("tb", IrType.I32);
+    IrStmt Same(IrVariantTag tag, Func<IrExpr, IrExpr, IrExpr> equal) => If(Is(ta, tag), Return(equal(Payload(a, tag), Payload(b, tag))));
+    return Function(StrictEqual, IrType.Bool, [a, b],
+      Declare(ta, TagOf(Ref(a))),
+      Declare(tb, TagOf(Ref(b))),
+      If(All2(IsNumber(ta), IsNumber(tb)), Return(new IrBinary(IrBinaryOp.Equal, Call(ToNumber, IrType.F64, Ref(a)), Call(ToNumber, IrType.F64, Ref(b))))),
+      If(new IrBinary(IrBinaryOp.NotEqual, Ref(ta), Ref(tb)), Return(Bool(false))),
+      If(IsMissing(ta), Return(Bool(true))),
+      Same(IrVariantTag.Bool, (x, y) => new IrBinary(IrBinaryOp.Equal, x, y)),
+      Same(IrVariantTag.String, (x, y) => Intrinsic(IrIntrinsicOp.StrEquals, IrType.Bool, x, y)),
+      Same(IrVariantTag.Sequence, (x, y) => new IrReferenceEquals(x, y)),
+      Same(IrVariantTag.Map, (x, y) => new IrReferenceEquals(x, y)),
+      Same(IrVariantTag.Object, (x, y) => new IrReferenceEquals(x, y)),
+      Same(IrVariantTag.Function, (x, y) => new IrReferenceEquals(x, y)),
+      Same(IrVariantTag.BigInt, (x, y) => new IrBinary(IrBinaryOp.Equal, x, y)),
+      Return(Bool(false)));
+  }
+
+  /// <summary>
+  /// Abstract Equality (§7.2.14): values of one type strictly; <c>undefined</c> and <c>null</c> equal
+  /// each other and nothing else; a Number and a string as numbers; a Boolean as its number; an object
+  /// against a Number or a string as its primitive; a BigInt refused.
+  /// </summary>
+  private static IrFunction BuildLooseEqual() {
+    var a = Local("a", IrType.Variant);
+    var b = Local("b", IrType.Variant);
+    var ta = Local("ta", IrType.I32);
+    var tb = Local("tb", IrType.I32);
+    IrExpr Loose(IrExpr left, IrExpr right) => Call(LooseEqual, IrType.Bool, left, right);
+    IrExpr Number(IrLocal value) => Box(IrVariantTag.F64, Call(ToNumber, IrType.F64, Ref(value)));
+    IrExpr Primitive(IrLocal value) => Call(ToPrimitive, IrType.Variant, Ref(value));
+    IrExpr NumberOrString(IrLocal tag) => Any(IsNumber(tag), Is(tag, IrVariantTag.String));
+    return Function(LooseEqual, IrType.Bool, [a, b],
+      Declare(ta, TagOf(Ref(a))),
+      Declare(tb, TagOf(Ref(b))),
+      If(Any(new IrBinary(IrBinaryOp.Equal, Ref(ta), Ref(tb)), All2(IsNumber(ta), IsNumber(tb))), Return(Call(StrictEqual, IrType.Bool, Ref(a), Ref(b)))),
+      If(All2(IsMissing(ta), IsMissing(tb)), Return(Bool(true))),
+      If(Any(IsMissing(ta), IsMissing(tb)), Return(Bool(false))),
+      If(Any(Is(ta, IrVariantTag.BigInt), Is(tb, IrVariantTag.BigInt)), Refuse()),
+      If(Any(All2(IsNumber(ta), Is(tb, IrVariantTag.String)), All2(Is(ta, IrVariantTag.String), IsNumber(tb))),
+        Return(new IrBinary(IrBinaryOp.Equal, Call(ToNumber, IrType.F64, Ref(a)), Call(ToNumber, IrType.F64, Ref(b))))),
+      If(Is(ta, IrVariantTag.Bool), Return(Loose(Number(a), Ref(b)))),
+      If(Is(tb, IrVariantTag.Bool), Return(Loose(Ref(a), Number(b)))),
+      If(All2(NumberOrString(ta), IsObject(tb)), Return(Loose(Ref(a), Primitive(b)))),
+      If(All2(IsObject(ta), NumberOrString(tb)), Return(Loose(Primitive(a), Ref(b)))),
+      Return(Bool(false)));
+  }
+
+  /// <summary><c>== != === !==</c> by the codes 0 to 3.</summary>
+  private static IrFunction BuildEquality() {
+    var code = Local("op", IrType.I32);
+    var a = Local("a", IrType.Variant);
+    var b = Local("b", IrType.Variant);
+    var equal = Local("e", IrType.Bool);
+    return Function(Equality, IrType.Bool, [code, a, b],
+      Declare(equal, new IrConditional(new IrBinary(IrBinaryOp.Less, Ref(code), I32(2)), Call(LooseEqual, IrType.Bool, Ref(a), Ref(b)), Call(StrictEqual, IrType.Bool, Ref(a), Ref(b)))),
+      Return(new IrConditional(new IrBinary(IrBinaryOp.Equal, new IrBinary(IrBinaryOp.And, Ref(code), I32(1)), I32(0)), Ref(equal), Not(Ref(equal)))));
+  }
+
+}
