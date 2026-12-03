@@ -25,6 +25,15 @@ public sealed record BinaryImage(string Container, string Isa, string Mode, Byte
   /// <summary>The container's object type, when provided.</summary>
   public string? ObjectType { get; init; }
 
+  /// <summary>The preferred load address, when the image declares one.</summary>
+  public ulong? PreferredImageBase { get; init; }
+
+  /// <summary>The serialized entry RVA, including any instruction-set bit.</summary>
+  public uint? EntryPointRva { get; init; }
+
+  /// <summary>The export table entries, when the container supplies them.</summary>
+  public ImmutableArray<ImageExport> Exports { get; init; } = [];
+
   /// <summary>Ranges whose instruction set or data state differs from adjacent ranges.</summary>
   public ImmutableArray<ImageModeRange> ModeRanges { get; init; } = [];
 
@@ -50,7 +59,8 @@ public sealed record BinaryImage(string Container, string Isa, string Mode, Byte
     => other is not null && this.Container == other.Container && this.Isa == other.Isa && this.Mode == other.Mode && this.ByteOrder == other.ByteOrder
       && this.Sections.SequenceEqual(other.Sections) && this.Symbols.SequenceEqual(other.Symbols) && this.Relocations.SequenceEqual(other.Relocations)
       && this.Imports.SequenceEqual(other.Imports) && this.Entries.SequenceEqual(other.Entries) && this.ObjectType == other.ObjectType
-      && this.ModeRanges.SequenceEqual(other.ModeRanges);
+      && this.PreferredImageBase == other.PreferredImageBase && this.EntryPointRva == other.EntryPointRva
+      && this.Exports.SequenceEqual(other.Exports) && this.ModeRanges.SequenceEqual(other.ModeRanges);
 
   /// <inheritdoc/>
   public override int GetHashCode() => HashCode.Combine(this.Container, this.Isa, this.Mode, this.ByteOrder, this.Sections.Length);
@@ -71,7 +81,7 @@ public sealed record ImageModeRange(ulong Address, ulong Size, string Mode, stri
 /// <param name="Name">The name.</param>
 /// <param name="Address">The address of the first byte.</param>
 /// <param name="Bytes">The bytes the file holds.</param>
-/// <param name="VirtualSize">The size in memory, at least the number of bytes.</param>
+/// <param name="VirtualSize">The virtual size declared by the container.</param>
 /// <param name="Readable">Whether it may be read.</param>
 /// <param name="Writable">Whether it may be written.</param>
 /// <param name="Executable">Whether code runs from it.</param>
@@ -80,14 +90,20 @@ public sealed record ImageSection(string Name, ulong Address, ReadOnlyMemory<byt
   /// <summary>Whether the section occupies address space at run time.</summary>
   public bool Allocated { get; init; } = true;
 
+  /// <summary>The container's raw section characteristics, when recorded.</summary>
+  public uint? Characteristics { get; init; }
+
+  /// <summary>The raw section size stored in the table, including uninitialized COFF data.</summary>
+  public uint? DeclaredRawSize { get; init; }
+
   /// <summary>Whether the section belongs to thread-local storage.</summary>
   public bool ThreadLocal { get; init; }
 
   /// <summary>Whether the section is mapped in the ordinary process address space.</summary>
   public bool IsMapped => this.Allocated && !this.ThreadLocal;
 
-  /// <summary>The size in memory: the virtual size or the number of bytes, whichever is larger.</summary>
-  public ulong Size => Math.Max(this.VirtualSize, (ulong)this.Bytes.Length);
+  /// <summary>The size in memory, including file-backed and zero-filled bytes.</summary>
+  public ulong Size => Math.Max(this.VirtualSize, Math.Max((ulong)this.Bytes.Length, this.DeclaredRawSize ?? 0));
 
   /// <summary>Whether an address lies in the section.</summary>
   /// <param name="address">The address.</param>
@@ -108,7 +124,7 @@ public sealed record ImageSection(string Name, ulong Address, ReadOnlyMemory<byt
   public bool Equals(ImageSection? other)
     => other is not null && this.Name == other.Name && this.Address == other.Address && this.Bytes.Span.SequenceEqual(other.Bytes.Span)
       && this.VirtualSize == other.VirtualSize && this.Allocated == other.Allocated && this.ThreadLocal == other.ThreadLocal
-      && this.Readable == other.Readable && this.Writable == other.Writable && this.Executable == other.Executable;
+      && this.Characteristics == other.Characteristics && this.DeclaredRawSize == other.DeclaredRawSize && this.Readable == other.Readable && this.Writable == other.Writable && this.Executable == other.Executable;
 
   /// <inheritdoc/>
   public override int GetHashCode() => HashCode.Combine(this.Name, this.Address, this.Bytes.Length, this.VirtualSize);
@@ -138,7 +154,23 @@ public enum SymbolKind {
 /// <param name="Size">The size in bytes, 0 when unknown.</param>
 /// <param name="Kind">What it names.</param>
 /// <param name="Mode">The decoding mode of the code there when it differs from the image's (ARM/Thumb), or <see langword="null"/>.</param>
-public sealed record ImageSymbol(string Name, ulong Address, ulong Size, SymbolKind Kind, string? Mode);
+public sealed record ImageSymbol(string Name, ulong Address, ulong Size, SymbolKind Kind, string? Mode) {
+
+  /// <summary>The containing section of a section-relative symbol.</summary>
+  public string? Section { get; init; }
+
+  /// <summary>The raw symbol-table fields for a COFF symbol.</summary>
+  public CoffSymbolRecord? CoffRecord { get; init; }
+
+}
+
+/// <summary>The defining fields of a COFF symbol-table record.</summary>
+/// <param name="Index">The table index, including auxiliary records.</param>
+/// <param name="SectionNumber">The one-based section number or a special COFF value.</param>
+/// <param name="Type">The type and derived type bits.</param>
+/// <param name="StorageClass">The symbol's storage class.</param>
+/// <param name="AuxiliaryCount">The number of auxiliary records that follow the symbol.</param>
+public sealed record CoffSymbolRecord(int Index, short SectionNumber, ushort Type, byte StorageClass, byte AuxiliaryCount);
 
 /// <summary>How a relocation computes the value it patches.</summary>
 public enum RelocationKind {
@@ -156,7 +188,13 @@ public enum RelocationKind {
   BaseRelative,
 
   /// <summary>A type the codec records but does not model; <see cref="ImageRelocation.RawType"/> keeps it.</summary>
-  Unsupported
+  Unsupported,
+
+  /// <summary>The address of a symbol relative to its image base.</summary>
+  ImageRelative,
+
+  /// <summary>A padding record with no relocation effect.</summary>
+  Padding
 
 }
 
@@ -171,11 +209,27 @@ public sealed record ImageRelocation(ulong Address, RelocationKind Kind, string?
   /// <summary>The target section for a section-relative relocation, when provided.</summary>
   public string? TargetSection { get; init; }
 
+  /// <summary>The COFF symbol-table index referenced by the relocation, when supplied.</summary>
+  public uint? CoffSymbolIndex { get; init; }
+
 }
 
-/// <summary>A slot the loader binds to a symbol of another module.</summary>
-/// <param name="SlotAddress">The address of the slot.</param>
+/// <summary>A reference to a symbol supplied by another module.</summary>
+/// <param name="SlotAddress">The address of the import slot or forwarded export entry.</param>
 /// <param name="Symbol">The imported symbol.</param>
 /// <param name="Library">The library, or <see langword="null"/> when the container does not name one.</param>
 /// <param name="Ordinal">The ordinal, or <see langword="null"/>.</param>
-public sealed record ImageImport(ulong SlotAddress, string Symbol, string? Library, int? Ordinal);
+public sealed record ImageImport(ulong SlotAddress, string Symbol, string? Library, int? Ordinal) {
+
+  /// <summary>Whether the slot is an export address-table entry for a forwarded export.</summary>
+  public bool IsForwardedExport { get; init; }
+
+}
+
+/// <summary>An entry in a container's export address table.</summary>
+/// <param name="Name">The public name, or <see langword="null"/> for an ordinal-only export.</param>
+/// <param name="Ordinal">The public export ordinal.</param>
+/// <param name="RelativeVirtualAddress">The RVA stored in the export table.</param>
+/// <param name="Address">The preferred address. For a forwarder, this is its stored string's address.</param>
+/// <param name="Forwarder">The forwarded import as stored in the file, when present.</param>
+public sealed record ImageExport(string? Name, uint Ordinal, uint RelativeVirtualAddress, ulong Address, string? Forwarder);

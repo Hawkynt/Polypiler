@@ -77,8 +77,16 @@ truth-valued results, `Min`/`Max`, the single-bit operations and the unrolled
 values of pure counted loops for Z3. A single-bit operation is encoded only
 when its position is provably within the width (a constant inside it or a count
 masked to it), which is also when `IrShape` counts it as trap-free. Only a
-proved verdict permits replacement; timeout, unknown and unavailable proofs
-leave the candidate unchanged. A rule whose only open condition is a range —
+proved verdict permits replacement; out-of-work, unknown and unavailable proofs
+leave the candidate unchanged. Which rewrite fires must not depend on the
+machine, so a proof is limited by work, not by time: `ProofBudget.SolverWork`
+(20 million of Z3's `rlimit` units per obligation by default, some seven times
+the most any proof of the fixtures spends) is counted the same on every machine
+and under every load, and running out of it is the refusal `proof work limit`.
+The time limit (ten minutes) only stops a solver that hangs; when it trips first,
+`SmtRecognitionProver` throws `ProofTimeLimitException` and `translate` stops
+with `PLY0400` instead of writing code a faster machine would write differently
+(#1700). A rule whose only open condition is a range —
 O0120's subtract-sign form, where `a - b` must not overflow — has the proof
 establish it from the actual conversions and reports a refutation as that
 condition (`subtraction may overflow`). `--explain-opt` includes proof classes and

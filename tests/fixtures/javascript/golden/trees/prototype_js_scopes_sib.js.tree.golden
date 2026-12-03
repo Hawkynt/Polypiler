@@ -1,0 +1,209 @@
+Program@0:257
+  End: 257
+  Location: [1..9,0)
+  SourceType: Module
+  Strict: True
+  Children: [
+ExportNamedDeclaration@133:256
+    End: 256
+    Location: [4,0..8,1)
+    Start: 133
+    Children: [
+FunctionDeclaration@140:256
+      End: 256
+      Location: [4,7..8,1)
+      Start: 140
+      Children: [
+Identifier@149:150
+        End: 150
+        Location: [4,16..17)
+        Start: 149
+Identifier@151:152
+        End: 152
+        Location: [4,18..19)
+        Start: 151
+BlockStatement@154:256
+        End: 256
+        Location: [4,21..8,1)
+        Start: 154
+        Strict: True
+        Children: [
+VariableDeclaration@158:168
+          End: 168
+          Kind: Let
+          Location: [5,2..12)
+          Start: 158
+          Children: [
+VariableDeclarator@162:167
+            End: 167
+            Location: [5,6..11)
+            Start: 162
+            Children: [
+Identifier@162:163
+              End: 163
+              Location: [5,6..7)
+              Start: 162
+Literal@166:167
+              End: 167
+              Kind: NumericLiteral
+              Location: [5,10..11)
+              Start: 166
+            ]
+          ]
+IfStatement@171:242
+          End: 242
+          Location: [6,2..73)
+          Start: 171
+          Children: [
+BinaryExpression@175:180
+            End: 180
+            Location: [6,6..11)
+            Operator: GreaterThan
+            Start: 175
+            Children: [
+Identifier@175:176
+              End: 176
+              Location: [6,6..7)
+              Start: 175
+Literal@179:180
+              End: 180
+              Kind: NumericLiteral
+              Location: [6,10..11)
+              Start: 179
+            ]
+BlockStatement@182:208
+            End: 208
+            Location: [6,13..39)
+            Start: 182
+            Children: [
+VariableDeclaration@184:198
+              End: 198
+              Kind: Let
+              Location: [6,15..29)
+              Start: 184
+              Children: [
+VariableDeclarator@188:197
+                End: 197
+                Location: [6,19..28)
+                Start: 188
+                Children: [
+Identifier@188:189
+                  End: 189
+                  Location: [6,19..20)
+                  Start: 188
+BinaryExpression@192:197
+                  End: 197
+                  Location: [6,23..28)
+                  Operator: BitwiseOr
+                  Start: 192
+                  Children: [
+Identifier@192:193
+                    End: 193
+                    Location: [6,23..24)
+                    Start: 192
+Literal@196:197
+                    End: 197
+                    Kind: NumericLiteral
+                    Location: [6,27..28)
+                    Start: 196
+                  ]
+                ]
+              ]
+ExpressionStatement@199:206
+              End: 206
+              Location: [6,30..37)
+              Start: 199
+              Children: [
+AssignmentExpression@199:205
+                End: 205
+                Location: [6,30..36)
+                Operator: AdditionAssignment
+                Start: 199
+                Children: [
+Identifier@199:200
+                  End: 200
+                  Location: [6,30..31)
+                  Start: 199
+Identifier@204:205
+                  End: 205
+                  Location: [6,35..36)
+                  Start: 204
+                ]
+              ]
+            ]
+BlockStatement@214:242
+            End: 242
+            Location: [6,45..73)
+            Start: 214
+            Children: [
+VariableDeclaration@216:232
+              End: 232
+              Kind: Let
+              Location: [6,47..63)
+              Start: 216
+              Children: [
+VariableDeclarator@220:231
+                End: 231
+                Location: [6,51..62)
+                Start: 220
+                Children: [
+Identifier@220:221
+                  End: 221
+                  Location: [6,51..52)
+                  Start: 220
+BinaryExpression@224:231
+                  End: 231
+                  Location: [6,55..62)
+                  Operator: Multiplication
+                  Start: 224
+                  Children: [
+Identifier@224:225
+                    End: 225
+                    Location: [6,55..56)
+                    Start: 224
+Literal@228:231
+                    End: 231
+                    Kind: NumericLiteral
+                    Location: [6,59..62)
+                    Start: 228
+                    Value: 0.5
+                  ]
+                ]
+              ]
+ExpressionStatement@233:240
+              End: 240
+              Location: [6,64..71)
+              Start: 233
+              Children: [
+AssignmentExpression@233:239
+                End: 239
+                Location: [6,64..70)
+                Operator: AdditionAssignment
+                Start: 233
+                Children: [
+Identifier@233:234
+                  End: 234
+                  Location: [6,64..65)
+                  Start: 233
+Identifier@238:239
+                  End: 239
+                  Location: [6,69..70)
+                  Start: 238
+                ]
+              ]
+            ]
+          ]
+ReturnStatement@245:254
+          End: 254
+          Location: [7,2..11)
+          Start: 245
+          Children: [
+Identifier@252:253
+            End: 253
+            Location: [7,9..10)
+            Start: 252
+          ]
+        ]
+      ]
+    ]
+  ]

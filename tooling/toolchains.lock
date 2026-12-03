@@ -436,6 +436,17 @@ toolchains:
     platforms: [linux, windows, macos]
     licence: MIT
     source: https://www.nuget.org/packages/Microsoft.CodeAnalysis.CSharp
+  # The compiler API the grammar source generator builds against (#1691): no newer than the compiler
+  # of the oldest supported host, so that Visual Studio 17.14 and the .NET 10 SDK both load it.
+  roslyn-generator:
+    version: "4.14.0"
+    kind: nuget
+    requires: dotnet-sdk
+    probe: [Microsoft.CodeAnalysis.CSharp]
+    versionPattern: '^(?<version>.+)$'
+    platforms: [linux, windows, macos]
+    licence: MIT
+    source: https://www.nuget.org/packages/Microsoft.CodeAnalysis.CSharp
   ruby:
     version: "3.4.10"
     probe: [ruby, --version]

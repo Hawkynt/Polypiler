@@ -37,7 +37,7 @@ conversion). No don't-care, constant or inverted entry.
 ## How it is proven
 
 exact list comparison, plus `exhaustive-8bit` of `BitPermute[identity] = x` at 8 bits and
-`smt-bitvector` at the instance width; a timeout leaves the operation in place (its decomposition is `x`
+`smt-bitvector` at the instance width; running out of work leaves the operation in place (its decomposition is `x`
 anyway).
 
 ## When it must not fire

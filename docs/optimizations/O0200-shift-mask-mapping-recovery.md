@@ -40,7 +40,7 @@ entries. An `Add` is accepted only where provenance treated it as `Or` on every 
 ## How it is proven
 
 `exhaustive-<n>bit` for inputs up to 24 bits, else `smt-bitvector`, comparing the slice
-with the registered decomposition of the replacement; on a timeout (5 s) the rewrite does not fire.
+with the registered decomposition of the replacement; out of work the rewrite does not fire.
 
 ## When it must not fire
 

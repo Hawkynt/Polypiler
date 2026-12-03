@@ -747,4 +747,57 @@ public sealed class VBScriptExecutionTests {
     Assert.That(lines[1], Is.EqualTo("300286872"));
   }
 
+  /// <summary>
+  /// Scenario: number and bool text is the IR's invariant text in every session locale. VBScript's
+  /// <c>CStr</c> follows the locale (<c>15,75</c> and <c>Wahr</c> under German), so the program runs once
+  /// as en-US (1033) and once as de-DE (1031); a float the test reads back goes through the harness too.
+  /// </summary>
+  [TestCase(1033)]
+  [TestCase(1031)]
+  public void NumberAndBoolText_IsInvariant_InEveryLocale(int locale) {
+    static IrIntrinsic Text(IrIntrinsicOp op, IrExpr value) => new(op, IrType.String, [value]);
+    var mod = new IrModule("LocaleText", [
+      Function("dotNetDouble", IrType.String, [], new IrReturn(Text(IrIntrinsicOp.FormatDotNet, F64(15.75)))),
+      Function("dotNetExponent", IrType.String, [], new IrReturn(Text(IrIntrinsicOp.FormatDotNet, F64(1.5E+20)))),
+      Function("dotNetSingle", IrType.String, [], new IrReturn(Text(IrIntrinsicOp.FormatDotNet, F32(-2.5f)))),
+      Function("dotNetInt", IrType.String, [], new IrReturn(Text(IrIntrinsicOp.FormatDotNet, I(1234567)))),
+      Function("ecmaDouble", IrType.String, [], new IrReturn(Text(IrIntrinsicOp.FormatEcma, F64(-0.125)))),
+      Function("ecmaInt", IrType.String, [], new IrReturn(Text(IrIntrinsicOp.FormatEcma, I(-42)))),
+      Function("dotNetBool", IrType.String, [], new IrReturn(Text(IrIntrinsicOp.FormatBoolDotNet, B(true)))),
+      Function("ecmaBool", IrType.String, [], new IrReturn(Text(IrIntrinsicOp.FormatBoolEcma, B(false)))),
+      Function("half", IrType.F64, [], new IrReturn(F64(15.75)))
+    ]);
+    string[] names = ["dotNetDouble", "dotNetExponent", "dotNetSingle", "dotNetInt", "ecmaDouble", "ecmaInt", "dotNetBool", "ecmaBool", "half"];
+
+    var driver = $"SetLocale {locale.ToString(CultureInfo.InvariantCulture)}\n"
+      + string.Join("\n", names.Select(name => $"WScript.Echo test_fmt({name}())"));
+    var lines = RunLines(Emit(mod), driver);
+
+    Assert.That(lines, Is.EqualTo(names.Select(name => FormatExpected(IrInterpreter.Call(mod, name, []))).ToArray()));
+    Assert.That(lines, Is.EqualTo(new[] { "15.75", "1.5E+20", "-2.5", "1234567", "-0.125", "-42", "True", "false", "15.75" }));
+  }
+
+  /// <summary>Scenario: a float and a bool are formatted through the invariant helpers, an integer by <c>CStr</c>, which writes no separator.</summary>
+  [Test]
+  public void NumberAndBoolText_GoThroughTheInvariantHelpers_IntegersThroughCStr() {
+    var x = L("x", IrType.F64);
+    var n = L("n", IrType.I32);
+    var f = L("f", IrType.Bool);
+    var vbs = Emit(new IrModule("LocaleHelpers", [
+      Function("real", IrType.String, [x], new IrReturn(new IrIntrinsic(IrIntrinsicOp.FormatEcma, IrType.String, [R(x)]))),
+      Function("whole", IrType.String, [n], new IrReturn(new IrIntrinsic(IrIntrinsicOp.FormatDotNet, IrType.String, [R(n)]))),
+      Function("flag", IrType.String, [f], new IrReturn(new IrIntrinsic(IrIntrinsicOp.FormatBoolDotNet, IrType.String, [R(f)]))),
+      Function("lowerFlag", IrType.String, [f], new IrReturn(new IrIntrinsic(IrIntrinsicOp.FormatBoolEcma, IrType.String, [R(f)])))
+    ]));
+
+    Assert.Multiple(() => {
+      Assert.That(vbs, Does.Contain("real = ply_fmt_num(x)"));
+      Assert.That(vbs, Does.Contain("whole = CStr(n)"));
+      Assert.That(vbs, Does.Contain("flag = ply_fmt_bool(f)"));
+      Assert.That(vbs, Does.Contain("lowerFlag = LCase(ply_fmt_bool(f))"));
+      Assert.That(vbs, Does.Contain("Function ply_fmt_num(ByVal v)"));
+      Assert.That(vbs, Does.Contain("Function ply_fmt_bool(ByVal v)"));
+    });
+  }
+
 }

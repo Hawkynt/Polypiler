@@ -47,8 +47,8 @@ and lets later passes use a wider or vector primitive.
 `ValidatedRule` structural identity for floating point (operation-for-operation,
 confirmed by bit-exact differential execution); `smt-bitvector` for the integer forms at the recorded
 widths with `exhaustive-8bit` for the all-`u8` form over all `(a, b, t)` sampled exhaustively in `a`,
-`b` with 16 values of `t`. A failed, unknown or timed-out obligation (budget 5 s each) leaves the IR
-unchanged and reports `not applied: proof timeout` or the failing precondition.
+`b` with 16 values of `t`. A failed, unknown or out-of-work obligation (a work budget each) leaves the IR
+unchanged and reports `not applied: proof work limit` or the failing precondition.
 
 ## When it must not fire
 

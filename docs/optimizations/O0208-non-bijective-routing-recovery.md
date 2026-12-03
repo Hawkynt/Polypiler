@@ -39,7 +39,7 @@ the mapping and reports the H1 reason of [#267](https://github.com/Hawkynt/Polyp
 ## How it is proven
 
 `exhaustive-<n>bit` (≤ 24 input bits) or `smt-bitvector` of the slice against the
-registered decomposition; on a timeout the rewrite does not fire.
+registered decomposition; out of work, the rewrite does not fire.
 
 ## When it must not fire
 

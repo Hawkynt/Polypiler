@@ -304,7 +304,7 @@ public sealed class Discovery : IProgramBoundaryResolver {
       if (!function.External.TryGetValue(from, out var targets))
         function.External[from] = targets = [];
       targets.Add(target);
-      if (this._image.Imports.Any(import => import.SlotAddress == target))
+      if (this._image.Imports.Any(import => !import.IsForwardedExport && import.SlotAddress == target))
         return true;
 
       this.Report(DiscoveryDiagnostics.LeavesCode, MachineSyntax.Number(from), MachineSyntax.Number(target));

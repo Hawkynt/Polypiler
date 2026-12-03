@@ -52,7 +52,7 @@ not expected to refuse; the original is still listed first.
 
 ## How it is proven
 
-`range-facts+smt-bitvector`: the table predicate × class relation × interval relation → outcome is proven for `f32` by [#71](https://github.com/Hawkynt/Polypiler/issues/71)'s floating-point theory (10 s) and applies unchanged to `f64` (the predicates do not depend on the format); each fold then needs only its facts. If the table proof times out the pass registers no rule (`not applied: proof timeout`).
+`range-facts+smt-bitvector`: the table predicate × class relation × interval relation → outcome is proven for `f32` by [#71](https://github.com/Hawkynt/Polypiler/issues/71)'s floating-point theory (10 s) and applies unchanged to `f64` (the predicates do not depend on the format); each fold then needs only its facts. If the table proof times out the pass registers no rule (`not applied: proof work limit`).
 
 ## When it must not fire
 

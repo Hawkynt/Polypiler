@@ -105,9 +105,17 @@ public sealed class Z3Solver : ISmtSolver {
   }
 
   /// <inheritdoc/>
-  public SmtAnswer Check(string query, IReadOnlyList<string> constants, TimeSpan timeout) {
+  /// <remarks>
+  /// The work is Z3's <c>rlimit</c>, which counts the solver's steps: with the fixed seeds and the one
+  /// thread the same query spends the same count on every run. Z3 answers an exhausted limit with
+  /// <c>max. resource limit exceeded</c> or with <c>canceled</c>, the word it also gives a timeout; the
+  /// count against the limit tells the two apart.
+  /// </remarks>
+  public SmtAnswer Check(string query, IReadOnlyList<string> constants, long work, TimeSpan timeout) {
     ArgumentNullException.ThrowIfNull(query);
     ArgumentNullException.ThrowIfNull(constants);
+    ArgumentOutOfRangeException.ThrowIfLessThan(work, 1);
+    ArgumentOutOfRangeException.ThrowIfGreaterThan(work, (long)uint.MaxValue);
     using var context = new Context(new Dictionary<string, string> { ["model"] = "true" });
     using var solver = context.MkSolver();
     using var parameters = context.MkParams();
@@ -115,8 +123,10 @@ public sealed class Z3Solver : ISmtSolver {
     // context reference, so even a disposed Context otherwise retains native memory until GC.
     using var timeoutParameter = context.MkSymbol("timeout");
     using var seedParameter = context.MkSymbol("random_seed");
+    using var workParameter = context.MkSymbol("rlimit");
     parameters.Add(timeoutParameter, (uint)Math.Clamp(timeout.TotalMilliseconds, 1, uint.MaxValue));
     parameters.Add(seedParameter, 0u);
+    parameters.Add(workParameter, (uint)work);
     solver.Parameters = parameters;
 
     // The API's parser reads declarations and assertions; the commands of the script are the solver's calls here.
@@ -124,15 +134,24 @@ public sealed class Z3Solver : ISmtSolver {
     // Parse directly into the solver: ParseSMTLIB2String's ASTVector conversion in 4.11.2
     // leaves temporary AST wrappers for finalization even when the returned array is disposed.
     solver.FromString(script);
-    switch (solver.Check()) {
+    var status = solver.Check();
+    var spent = Spent(solver);
+    switch (status) {
       case Status.UNSATISFIABLE:
-        return new(SmtStatus.Unsat, new Dictionary<string, ulong>());
+        return new(SmtStatus.Unsat, new Dictionary<string, ulong>()) { Work = spent };
       case Status.SATISFIABLE:
-        return new(SmtStatus.Sat, ModelValues(solver, constants));
+        return new(SmtStatus.Sat, ModelValues(solver, constants)) { Work = spent };
       default:
         var reason = solver.ReasonUnknown;
-        return new(SmtStatus.Unknown, new Dictionary<string, ulong>(), reason is "timeout" or "canceled" ? "timeout" : reason);
+        reason = spent >= work ? SmtAnswer.WorkReason : reason is "timeout" or "canceled" ? SmtAnswer.TimeoutReason : reason;
+        return new(SmtStatus.Unknown, new Dictionary<string, ulong>(), reason) { Work = spent };
     }
+  }
+
+  /// <summary>The resource units the last check spent: Z3's statistic <c>rlimit count</c>.</summary>
+  private static long Spent(Solver solver) {
+    using var statistics = solver.Statistics;
+    return statistics["rlimit count"] is { } count ? count.UIntValue : 0;
   }
 
   private static IReadOnlyDictionary<string, ulong> ModelValues(Solver solver, IReadOnlyList<string> constants) {

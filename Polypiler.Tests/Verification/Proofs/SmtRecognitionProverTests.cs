@@ -19,7 +19,7 @@ public sealed class SmtRecognitionProverTests {
   private sealed class Solver(SmtStatus status, string? reason = null, bool unavailable = false) : ISmtSolver {
     public string Version => "test";
     public int Calls { get; private set; }
-    public SmtAnswer Check(string query, IReadOnlyList<string> constants, TimeSpan timeout) {
+    public SmtAnswer Check(string query, IReadOnlyList<string> constants, long work, TimeSpan timeout) {
       ++this.Calls;
       if (unavailable)
         throw new ProverUnavailableException(Diagnostic.Create(Z3Solver.NotInstalled, null, "test solver unavailable"));
@@ -34,7 +34,7 @@ public sealed class SmtRecognitionProverTests {
     Assert.That(new SmtRecognitionProver().Prove("O0105", _value, reverse, _context), Is.EqualTo(new RecognitionProof(false, "not equivalent")));
   }
 
-  [TestCase("timeout", "proof timeout")]
+  [TestCase(SmtAnswer.WorkReason, "proof work limit")]
   [TestCase("incomplete", "proof unknown")]
   public void UnknownSolver_DoesNotAuthorizeOrCacheARewrite(string reason, string expected) {
     var solver = new Solver(SmtStatus.Unknown, reason);
@@ -42,6 +42,45 @@ public sealed class SmtRecognitionProverTests {
     Assert.That(prover.Prove("O0105", _value, _value, _context), Is.EqualTo(new RecognitionProof(false, expected)));
     Assert.That(prover.Prove("O0105", _value, _value, _context).Proved, Is.False);
     Assert.That(solver.Calls, Is.EqualTo(2));
+  }
+
+  /// <summary>
+  /// A proof that runs out of time before its work is no refusal: a refusal would let the machine's
+  /// speed choose the rewrite. It stops the compilation with PLY0400, naming the rule and the time
+  /// limit, and nothing is cached (#1700).
+  /// </summary>
+  [Test]
+  public void ASolverOutOfTime_StopsTheCompilation() {
+    var solver = new Solver(SmtStatus.Unknown, SmtAnswer.TimeoutReason);
+    var prover = new SmtRecognitionProver(solver) { Budget = new(SolverTimeout: TimeSpan.FromSeconds(3)) };
+    var exception = Assert.Throws<ProofTimeLimitException>(() => prover.Prove("O0105", _value, _value, _context))!;
+    Assert.Multiple(() => {
+      Assert.That(exception.Diagnostic.Code, Is.EqualTo("PLY0400"));
+      Assert.That(exception.Diagnostic.ExitCode, Is.EqualTo(ExitCode.BudgetExceeded));
+      Assert.That(exception.Message, Is.EqualTo("the proof of O0105 ran out of its time limit of 3000 ms before its work limit; the rewrite chosen would depend on the speed of the machine"));
+    });
+    Assert.Throws<ProofTimeLimitException>(() => prover.Prove("O0105", _value, _value, _context));
+    Assert.That(solver.Calls, Is.EqualTo(2));
+  }
+
+  /// <summary>
+  /// The budget path, forced deterministically on the real solver: the 64-bit population count of a
+  /// SWAR candidate against its bit-sum definition takes Z3 far more than a thousand units, so with a
+  /// budget of a thousand it is refused, the same way every time; with the default budget it is proved.
+  /// </summary>
+  [Test]
+  public void AProofOutOfWork_IsRefusedTheSameWayEveryTime() {
+    var x = new IrLocal("x", IrType.U64);
+    var value = new IrLocalRef(x);
+    var context = new RuleContext(new IrFunction("F", true, IrType.U64, [x], [], new IrBlock([new IrReturn(value)])), RuleTarget.Neutral);
+    var count = new IrIntrinsic(IrIntrinsicOp.PopCount, IrType.U64, [value]);
+    var halves = new IrBinary(IrBinaryOp.Add,
+      new IrIntrinsic(IrIntrinsicOp.PopCount, IrType.U64, [new IrBinary(IrBinaryOp.And, value, new IrConst(IrType.U64, 0xFFFFFFFF))]),
+      new IrIntrinsic(IrIntrinsicOp.PopCount, IrType.U64, [new IrBinary(IrBinaryOp.ShiftRightLogical, value, new IrConst(IrType.U64, 32))]));
+    var starved = new SmtRecognitionProver() { Budget = new(SolverWork: 1000) };
+    var verdicts = new[] { starved.Prove("O0102", count, halves, context), starved.Prove("O0102", count, halves, context) };
+    Assert.That(verdicts, Is.All.EqualTo(new RecognitionProof(false, "proof work limit")));
+    Assert.That(new SmtRecognitionProver().Prove("O0102", count, halves, context), Is.EqualTo(new RecognitionProof(true, SmtBitvectorProver.ProofClass)));
   }
 
   [Test]

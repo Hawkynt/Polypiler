@@ -45,10 +45,9 @@ public abstract class ParserBase<TToken, TKind> where TToken : class, IToken<TKi
   private int _mark;
 
   /// <summary>
-  /// The index of the next token. Virtual for the modeful source of #1647: a hand-written half that
-  /// lexes one position in two modes overrides it to translate between its per-mode token journals by
-  /// raw position, so that a mark captured in one mode rewinds to the same raw position in the other.
-  /// A single-mode source keeps the plain index.
+  /// The index of the next token. Virtual for a modeful source (#1647): a hand-written half that lexes
+  /// one position in two modes overrides it with the raw position of its lexer, so that a mark taken in
+  /// one mode rewinds to the same place in the other. A single-mode source keeps the plain index.
   /// </summary>
   protected virtual int Mark {
     get => this._mark;
@@ -57,8 +56,7 @@ public abstract class ParserBase<TToken, TKind> where TToken : class, IToken<TKi
 
   /// <summary>
   /// The lexing mode the hand-written half's hooks set for the span they wrap (#1647). The default
-  /// read path never reads it; a modeful <see cref="ReadAt"/> and <see cref="Mark"/> override do, and
-  /// the half composes it into <see cref="MemoState"/> so no rule result crosses a mode boundary.
+  /// read path never reads it; a modeful <see cref="ReadAt"/> and <see cref="Mark"/> override do.
   /// </summary>
   protected int Mode { get; set; }
 
@@ -207,24 +205,6 @@ public abstract class ParserBase<TToken, TKind> where TToken : class, IToken<TKi
     return states;
   }
 
-  /// <summary>
-  /// The actions that re-take, oldest first, the parser-state changes taken inside the span of a rule
-  /// being memoized: a hit under the state the rule entered with applies them and then enters the
-  /// world the execution left, so the replay lands on that state and needs no re-execution. An empty
-  /// list is a span that took none. Null means the parser tracks no changes (the default) or refuses
-  /// because one cannot be re-taken — a span crossing such a change is then not memoized at all.
-  /// </summary>
-  /// <param name="mark">The position the rule started at.</param>
-  protected virtual IReadOnlyList<Action>? ChangesInside(int mark) => null;
-
-  /// <summary>
-  /// Enters the world a memoized result was left in: the hit re-took the span's changes and this makes
-  /// what comes after see the world the real execution left — whose number it was recorded with, and
-  /// whose memo the continuation hits on. The default carries the plain state over.
-  /// </summary>
-  /// <param name="state">The state the recorded result ends in.</param>
-  protected virtual void EnterWorld(int state) => this.MemoState = state;
-
   /// <summary>Enters a rule: one level deeper, refused past <see cref="MaxNesting"/>.</summary>
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   protected void EnterRule() {
@@ -262,13 +242,6 @@ public abstract class ParserBase<TToken, TKind> where TToken : class, IToken<TKi
     var mark = this.Mark;
     if (this._memo is { } memo && rule < memo.Length && memo[rule] is { } table && table.TryGet(this.MemoState, mark, out var entry)) {
       this.Mark = entry.End - 1;
-      if (entry.Changes is { } changes) {
-        foreach (var change in changes)
-          change();
-
-        this.EnterWorld(entry.State);
-      }
-
       result = (T?)entry.Result;
       return true;
     }
@@ -282,23 +255,15 @@ public abstract class ParserBase<TToken, TKind> where TToken : class, IToken<TKi
   /// <param name="mark">The position the rule started at.</param>
   /// <param name="result">The result, <see langword="null"/> for a failure.</param>
   protected void InsertMemo(int rule, int mark, object? result) {
-    // A rule that changed the parser's state inside its span belongs to neither the world it entered
-    // nor the world it left. It is memoized against the world it entered once every change inside can
-    // be re-taken on a hit; the hit re-takes them and enters the world the execution left, whose
-    // number the entry keeps. Where a change cannot be re-taken, nothing is memoized and the rule is
-    // tried again as it must be.
-    // A rule at a level no rule entered — one called without a frame of its own, as a hand-written
-    // rule or a loop body is — keys on the state it is inserted under, as it always did: there is no
-    // recorded entry state to compare with, and nothing crossed.
+    // A rule that changed the parser's state inside its span belongs to neither the state it entered
+    // nor the state it left, so it is not memoized and is tried again as it must be. A rule at a level
+    // no rule entered — one called without a frame of its own, as a hand-written rule or a loop body
+    // is — keys on the state it is inserted under: there is no recorded entry state to compare with.
     var entered = this._entryStates[this._level];
     if (entered == NoFrameState)
       entered = this.MemoState;
-    IReadOnlyList<Action>? changes = null;
-    if (this.MemoState != entered) {
-      changes = this.ChangesInside(mark);
-      if (changes is null)
-        return;
-    }
+    if (this.MemoState != entered)
+      return;
 
     var memo = this._memo ??= new MemoTable?[Math.Max(rule + 1, 16)];
     if (rule >= memo.Length) {
@@ -307,7 +272,7 @@ public abstract class ParserBase<TToken, TKind> where TToken : class, IToken<TKi
     }
 
     var table = memo[rule] ??= new MemoTable();
-    table.Set(entered, mark, new(this.Mark + 1, result, changes, this.MemoState));
+    table.Set(entered, mark, new(this.Mark + 1, result));
   }
 
   /// <summary>The number of rules that have a memo table: tables are made on first use only.</summary>
@@ -452,11 +417,7 @@ public abstract class ParserBase<TToken, TKind> where TToken : class, IToken<TKi
 
   }
 
-  /// <summary>
-  /// A memoized result: where the rule ended plus one (0 for no entry), the result, the actions that
-  /// re-take the parser-state changes taken inside the rule's span (null where it took none), and the
-  /// state the execution was in where the result was recorded.
-  /// </summary>
-  private readonly record struct Entry(int End, object? Result, IReadOnlyList<Action>? Changes, int State);
+  /// <summary>A memoized result: where the rule ended plus one (0 for no entry), and the result.</summary>
+  private readonly record struct Entry(int End, object? Result);
 
 }

@@ -61,8 +61,8 @@ data proven readable or loads without trap, ordinary memory; (6) the register is
 `exhaustive` table check over all 256 entries (complete: the byte step is determined
 by the table), `smt-bitvector` for the identity "table step = 8 bitwise steps" given the checked
 table, and `loop-inductive` for the byte loop; the table's immutability is an `AliasFact`/`EffectFact`
-obligation. A failed, unknown or timed-out obligation (budget 5 s each) leaves the IR unchanged and
-reports `not applied: proof timeout` or the failing precondition.
+obligation. A failed, unknown or out-of-work obligation (a work budget each) leaves the IR unchanged and
+reports `not applied: proof work limit` or the failing precondition.
 
 ## When it must not fire
 

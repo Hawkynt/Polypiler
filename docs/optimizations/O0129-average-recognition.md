@@ -41,8 +41,8 @@ intrinsic (under the stated fact, where one is needed) decides.
 
 `exhaustive-8bit` over all 65 536 pairs for each form and each of the four
 intrinsics, plus `smt-bitvector` at 16, 32 and 64 bit; the no-wrap and ordering facts are `RangeFact`
-obligations. A failed, unknown or timed-out obligation (budget 5 s each) leaves the IR unchanged and
-reports `not applied: proof timeout` or the failing precondition.
+obligations. A failed, unknown or out-of-work obligation (a work budget each) leaves the IR unchanged and
+reports `not applied: proof work limit` or the failing precondition.
 
 ## When it must not fire
 
