@@ -197,6 +197,9 @@ internal sealed partial class FunctionLowering {
     }
 
     var argument = this.Value(arguments[0]);
+    if (IsVariant(argument) && arguments.Count == 1 && this.VariantConversion(name, argument) is { } converted)
+      return converted;
+
     switch (name) {
       case "len" when arguments.Count == 1:
         return this.Len(call, argument);

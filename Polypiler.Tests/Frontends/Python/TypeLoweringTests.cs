@@ -246,13 +246,15 @@ public sealed class TypeLoweringTests {
   [TestCase("x: list[int] = [] if a else []\n    return len(x)", 1L, "int 0")]
   [TestCase("o: Optional[int] = None if a == 0 else a\n    b: int = o\n    return b", 0L, "None")]
   [TestCase("x: int = 'a'\n    return x", 0L, "String a")]
+  [TestCase("return 1 if a else 'x'", 0L, "String x")]
+  [TestCase("return 1 if a else 'x'", 3L, "int 1")]
   public void KindsMeeting_FollowPython(string body, long argument, string expected)
     => Assert.That(PythonSnippet.Run($"{Kinds}def f(a: int) -> int:\n    {body}\n", "f", argument), Is.EqualTo(expected));
 
   [TestCase("o: Optional[int] = None if a == 0 else a\n    return int(o == 1)", "error PLY1802: '== of the optional value of the type int | None; test it with 'is None' first'")]
   [TestCase("return int(pick() == Level.LOW)", "error PLY1802: '== of Color and Level, which is always False,'")]
   [TestCase("return int(reversed([1]) == reversed([1]))", "error PLY1802: '== of the type Iterator[int]'")]
-  [TestCase("return 1 if a else 'x'", "error PLY1803: ''x'' gives a value of the type str where one of the type int is held")]
+  [TestCase("x = [1]\n    x.append(1 if a else 'x')\n    return len(x)", "error PLY1803: '1 if a else 'x'' gives a value of several types where one of the type int is held")]
   [TestCase("return -'a'", "error PLY1802: '- of a value of the type str, which raises TypeError,'")]
   public void KindsMeetingOutsideTheSubset_AreRefused(string body, string diagnostic)
     => Assert.That(PythonSnippet.Refusals($"{Kinds}def f(a: int) -> int:\n    {body}\n"), Has.Some.Contains(diagnostic));

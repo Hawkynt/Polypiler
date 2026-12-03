@@ -13,8 +13,9 @@ namespace Polypiler.Core.Frontends.Python.Semantics;
 /// Python Language Reference §6 as functions of the IR over <c>variant</c>, written in the IR's three
 /// operations on it (the tag, the payload of a tag, a value of a tag). <c>None</c> is the tag
 /// <see cref="IrVariantTag.Null"/>, a <c>bool</c> <see cref="IrVariantTag.Bool"/>, an <c>int</c>
-/// <see cref="IrVariantTag.BigInt"/> (an <see cref="IrVariantTag.I32"/>, <see cref="IrVariantTag.I64"/>,
-/// <see cref="IrVariantTag.I16"/> or <see cref="IrVariantTag.U8"/> is read as one too), a <c>float</c>
+/// <see cref="IrVariantTag.BigInt"/> (an <see cref="IrVariantTag.I32"/>, <see cref="IrVariantTag.I16"/>
+/// or <see cref="IrVariantTag.U8"/> is read as one too; a 64-bit tag, which JavaScript cannot express
+/// and no Python value carries, is not), a <c>float</c>
 /// <see cref="IrVariantTag.F64"/>, a <c>str</c> <see cref="IrVariantTag.String"/>, a <c>list</c>
 /// <see cref="IrVariantTag.Sequence"/>, and a <c>tuple</c> an <see cref="IrVariantTag.Object"/> of the
 /// class <see cref="TupleClass"/>, which holds its items; a <c>dict</c> is a <see cref="IrVariantTag.Map"/>.
@@ -220,7 +221,7 @@ public static class PyHelpers {
   private static readonly IrType _big = IrType.BigInt;
   private static readonly IrType _f64 = IrType.F64;
 
-  private static readonly IrVariantTag[] _intTags = [IrVariantTag.BigInt, IrVariantTag.I32, IrVariantTag.I64, IrVariantTag.I16, IrVariantTag.U8];
+  private static readonly IrVariantTag[] _intTags = [IrVariantTag.BigInt, IrVariantTag.I32, IrVariantTag.I16, IrVariantTag.U8];
 
   private static IrLocal Local(string name, IrType type) => new(name, type);
 
