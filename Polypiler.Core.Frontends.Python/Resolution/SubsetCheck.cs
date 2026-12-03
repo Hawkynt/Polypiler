@@ -19,8 +19,7 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
 
   /// <summary>The methods of strings and bytes the import refuses, by name.</summary>
   public static readonly IReadOnlySet<string> RefusedStringMethods = new HashSet<string> {
-    "join", "split", "rsplit", "splitlines", "format", "decode", "upper", "lower", "strip", "lstrip", "rstrip", "startswith", "endswith", "find", "rfind",
-    "replace", "hex", "fromhex", "isdigit", "isalpha", "isalnum", "isspace", "isupper", "islower", "zfill", "ljust", "rjust", "center", "title",
+    "splitlines", "format", "decode", "upper", "lower", "find", "rfind", "hex", "fromhex", "isdigit", "isalpha", "isalnum", "isspace", "isupper", "islower", "zfill", "ljust", "rjust", "center", "title",
     "capitalize", "partition", "rpartition", "casefold", "swapcase", "expandtabs", "translate", "maketrans", "removeprefix", "removesuffix"
   };
 

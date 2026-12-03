@@ -112,23 +112,72 @@ internal static class PythonOutcome {
   }
 
   /// <summary>What the interpreter does for a call of an imported module.</summary>
-  public static string Interpreted(IrModule module, PythonCall call) {
+  public static string Interpreted(IrModule module, PythonCall call, Func<object?, string>? show = null) {
     try {
       var parameters = module.Functions.First(function => function.Name == call.Function).Parameters;
-      return Show(IrInterpreter.Call(module, call.Function, [.. call.Arguments.Select((argument, index) => parameters[index].Type.IsBigInt && argument is long integer ? (BigInteger)integer : argument)]));
+      return (show ?? Show)(IrInterpreter.Call(module, call.Function, [.. call.Arguments.Select((argument, index) => parameters[index].Type.IsBigInt && argument is long integer ? (BigInteger)integer : argument)]));
     } catch (IrException exception) {
       return "raise " + Exception(exception.Class.Name);
     }
   }
 
   /// <summary>What a method compiled from the emitted C# does for a call.</summary>
-  public static string Invoked(MethodInfo method, PythonCall call) {
+  public static string Invoked(MethodInfo method, PythonCall call, Func<object?, string>? show = null) {
     try {
       var parameters = method.GetParameters();
-      return Show(method.Invoke(null, [.. call.Arguments.Select((argument, index) => parameters[index].ParameterType == typeof(BigInteger) && argument is long integer ? (BigInteger)integer : argument)]));
+      return (show ?? Show)(method.Invoke(null, [.. call.Arguments.Select((argument, index) => parameters[index].ParameterType == typeof(BigInteger) && argument is long integer ? (BigInteger)integer : argument)]));
     } catch (TargetInvocationException exception) when (exception.InnerException is { } inner) {
       return "raise " + Exception(inner.GetType().Name);
     }
   }
+
+  /// <summary>
+  /// A value as the oracle prints it, a <c>str</c> and a list of them included: <c>str 'a'</c> and
+  /// <c>list ['a', 'b']</c>, each str in CPython's <c>repr</c>.
+  /// </summary>
+  public static string ShowPython(object? value) => value switch {
+    string text => "str " + Repr(text),
+    System.Collections.IEnumerable items => "list [" + string.Join(", ", items.Cast<object?>().Select(item => item is string text ? Repr(text) : Show(item))) + "]",
+    _ when value?.GetType().GetProperty("Items")?.GetValue(value) is System.Collections.IEnumerable items => ShowPython(items),
+    _ => Show(value)
+  };
+
+  /// <summary>
+  /// CPython's <c>repr</c> of a str: single quotes unless it holds one and no double quote; the
+  /// backslash, the quote and <c>\t \n \r</c> escaped; any other code point that
+  /// <c>str.isprintable</c> refuses as <c>\xNN</c>, <c>\uNNNN</c> or <c>\UNNNNNNNN</c>. A lone
+  /// surrogate is a code point of its own.
+  /// </summary>
+  public static string Repr(string text) {
+    var quote = text.Contains('\'', StringComparison.Ordinal) && !text.Contains('"', StringComparison.Ordinal) ? '"' : '\'';
+    var result = new System.Text.StringBuilder().Append(quote);
+    for (var index = 0; index < text.Length; ++index) {
+      int point = text[index];
+      if (char.IsHighSurrogate(text[index]) && index + 1 < text.Length && char.IsLowSurrogate(text[index + 1]))
+        point = char.ConvertToUtf32(text[index], text[++index]);
+
+      if (point == '\\')
+        result.Append(@"\\");
+      else if (point == '\t')
+        result.Append(@"\t");
+      else if (point == '\n')
+        result.Append(@"\n");
+      else if (point == '\r')
+        result.Append(@"\r");
+      else if (point == quote)
+        result.Append('\\').Append(quote);
+      else if (Printable(point))
+        result.Append(char.ConvertFromUtf32(point));
+      else
+        result.Append(point < 0x100 ? $@"\x{point:x2}" : point < 0x10000 ? $@"\u{point:x4}" : $@"\U{point:x8}");
+    }
+
+    return result.Append(quote).ToString();
+  }
+
+  /// <summary>Whether <c>str.isprintable</c> holds for a code point: no control, format, surrogate, private-use, unassigned or separator code point but the space.</summary>
+  private static bool Printable(int point)
+    => point == ' ' || (point is < 0xD800 or > 0xDFFF && CharUnicodeInfo.GetUnicodeCategory(point) is not (UnicodeCategory.Control or UnicodeCategory.Format
+      or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned or UnicodeCategory.SpaceSeparator or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator));
 
 }
