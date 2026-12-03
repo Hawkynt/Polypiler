@@ -55,6 +55,9 @@ public enum IrVariantTag {
   /// <summary>A signed 64-bit integer (<c>VT_I8</c>), payload <c>i64</c>.</summary>
   I64 = 20,
 
+  /// <summary>An unsigned 64-bit integer (<c>VT_UI8</c>), payload <c>u64</c>: Perl's UV, an integer above the signed ones.</summary>
+  U64 = 21,
+
   /// <summary>JavaScript's second missing value, <c>undefined</c>, which is no <see cref="Null"/>. It has no payload.</summary>
   Undefined = 256,
 
@@ -173,6 +176,7 @@ public static class IrVariants {
     [IrVariantTag.Bool] = IrType.Bool,
     [IrVariantTag.U8] = IrType.U8,
     [IrVariantTag.I64] = IrType.I64,
+    [IrVariantTag.U64] = IrType.U64,
     [IrVariantTag.Object] = RootObjectType,
     [IrVariantTag.Decimal] = DecimalType,
     [IrVariantTag.Sequence] = IrType.Array(IrType.Variant),
@@ -221,6 +225,7 @@ public static class IrVariants {
       IrTypeKind.Bool => IrVariantTag.Bool,
       IrTypeKind.U8 => IrVariantTag.U8,
       IrTypeKind.I64 => IrVariantTag.I64,
+      IrTypeKind.U64 => IrVariantTag.U64,
       IrTypeKind.BigInt => IrVariantTag.BigInt,
       IrTypeKind.Object => IrVariantTag.Object,
       _ when type == _payloads[IrVariantTag.Sequence] => IrVariantTag.Sequence,

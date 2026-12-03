@@ -7537,6 +7537,11 @@
       "bytes": 15193
     },
     {
+      "path": "tests/fixtures/perl/semantics/golden/operators.golden",
+      "sha256": "6086a012aa10215d8ecdc983f4acdfa3fcb8b100ac9e461c23e0064679bd3cdf",
+      "bytes": 1951818
+    },
+    {
       "path": "tests/fixtures/prototype/js/recorded/adler32.txt",
       "sha256": "0b06b7203ec0c3e339e9e5698376add358f77ab70ef3ede33446a744c30e1717",
       "bytes": 5010
@@ -8153,8 +8158,8 @@
     },
     {
       "path": "tests/fixtures/vbscript/golden/Classes.golden",
-      "sha256": "1f1ab64981cd6393c5be9c982d7ea5bc67e1d9ea6dd9d4ef593bc6c5696482a0",
-      "bytes": 106887
+      "sha256": "d2d6ef628855d949ee296341de8d2b3fdc846c8753faca04d6d8bea4d754465a",
+      "bytes": 106936
     },
     {
       "path": "tests/fixtures/vbscript/golden/ControlFlow.golden",

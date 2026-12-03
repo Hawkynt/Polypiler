@@ -99,6 +99,9 @@ public static class CSharpVariantHelpers {
     "if (value is long) {",
     "  return 20;",
     "}",
+    "if (value is ulong) {",
+    "  return 21;",
+    "}",
     "return 9;"
   ]);
 

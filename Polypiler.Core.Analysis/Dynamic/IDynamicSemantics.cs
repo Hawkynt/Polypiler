@@ -112,8 +112,35 @@ public enum DynamicOperation {
   /// <summary>JavaScript's <c>!==</c>.</summary>
   StrictNotEqual,
 
-  /// <summary>JavaScript's <c>typeof</c>: the name of a value's type, an IR <c>str</c>.</summary>
-  TypeOf
+  /// <summary>JavaScript's <c>typeof</c>, Perl's <c>ref</c>: the name of a value's type, an IR <c>str</c>.</summary>
+  TypeOf,
+
+  /// <summary>Perl's <c>&lt;=&gt;</c>: -1, 0 or 1 by the numbers of two values, or the missing value where one is a NaN.</summary>
+  NumericCompare,
+
+  /// <summary>Perl's <c>eq</c>: the texts of two values the same.</summary>
+  StringEqual,
+
+  /// <summary>Perl's <c>ne</c>.</summary>
+  StringNotEqual,
+
+  /// <summary>Perl's <c>lt</c>: the text of the first value before the second's.</summary>
+  StringLess,
+
+  /// <summary>Perl's <c>le</c>.</summary>
+  StringLessOrEqual,
+
+  /// <summary>Perl's <c>gt</c>.</summary>
+  StringGreater,
+
+  /// <summary>Perl's <c>ge</c>.</summary>
+  StringGreaterOrEqual,
+
+  /// <summary>Perl's <c>cmp</c>: -1, 0 or 1 by the texts of two values.</summary>
+  StringCompare,
+
+  /// <summary>Perl's <c>defined</c>: whether a value is not the missing one, an IR <c>bool</c>.</summary>
+  Defined
 
 }
 

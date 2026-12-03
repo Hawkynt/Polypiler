@@ -425,7 +425,8 @@ public sealed partial class TranslateCommand : ICliCommand {
     [PythonFrontend.Semantics.Language] = PythonFrontend.Semantics,
     // VBScript is lowered by the classic lowering (#1592): its helpers and its reasons are the same.
     ["vbscript"] = VisualBasicFrontend.Semantics,
-    [JavaScriptFrontend.Semantics.Language] = JavaScriptFrontend.Semantics
+    [JavaScriptFrontend.Semantics.Language] = JavaScriptFrontend.Semantics,
+    [PerlFrontend.Semantics.Language] = PerlFrontend.Semantics
   };
 
   /// <summary>
