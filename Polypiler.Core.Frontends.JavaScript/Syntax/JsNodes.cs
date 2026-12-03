@@ -54,6 +54,52 @@ public sealed class RegExpLiteral : Literal {
 
 }
 
+/// <summary>A text written in quotes.</summary>
+public sealed class StringLiteral : Literal {
+
+  /// <summary>A string at the range.</summary>
+  public StringLiteral(string value, Range range)
+    : base(TokenKind.StringLiteral, range) => this.Value = value;
+
+}
+
+/// <summary>A number written in the program.</summary>
+public sealed class NumericLiteral : Literal {
+
+  /// <summary>A number at the range.</summary>
+  public NumericLiteral(double value, Range range)
+    : base(TokenKind.NumericLiteral, range) => this.Value = value;
+
+}
+
+/// <summary>A whole number written with the <c>n</c> suffix.</summary>
+public sealed class BigIntLiteral : Literal {
+
+  /// <summary>A bigint at the range, its text the value.</summary>
+  public BigIntLiteral(string value, Range range)
+    : base(TokenKind.BigIntLiteral, range) => this.Value = value;
+
+}
+
+/// <summary><c>true</c> or <c>false</c>.</summary>
+public sealed class BooleanLiteral : Literal {
+
+  /// <summary>A boolean at the range.</summary>
+  public BooleanLiteral(bool value, Range range)
+    : base(TokenKind.BooleanLiteral, range) => this.Value = value;
+
+}
+
+/// <summary><c>null</c>.</summary>
+public sealed class NullLiteral : Literal {
+
+  /// <summary>A null at the range.</summary>
+  public NullLiteral(Range range)
+    : base(TokenKind.NullLiteral, range) {
+  }
+
+}
+
 /// <summary>The whole parsed file: the goal it was parsed as and its statements.</summary>
 public sealed class Program : Node {
 
