@@ -1,0 +1,6 @@
+# A profile whose forms key is a single name, not a list (#1205); refused with PLY0356.
+profile: forms-wrong-type
+unknownTripCount: 16
+default: { latency: 2, size: 2 }
+loop: { overhead: 2 }
+forms: alloc.stack

@@ -20,6 +20,8 @@ spec/
                           Visual Basic .NET runner and checked against the runtime by the oracle
   adapters/<adapter>/     not spec documents: the adapter licence audits (schemas/adapter-audit.schema.json),
                           checked by polypiler-tooling catalog audit-adapter
+  optimize/forms.yaml     not a spec document: the registry of the optional forms a cost.yaml may list
+                          (schemas/optimization-forms.schema.json), loaded and checked by the cost model
 ```
 
 ## The metadata block
