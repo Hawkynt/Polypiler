@@ -153,6 +153,11 @@ internal sealed partial class PerlLowerer {
 
     foreach (var (key, entry) in this._subs)
       this._signatures[key] = (this.ReturnTypeOf(entry.Package, entry.Name), this.PredictParameterTypes(entry.Package, entry.Name, entry.Sub));
+    foreach (var (key, entry) in this._subs.OrderBy(e => e.Key, StringComparer.Ordinal))
+      if (this.InferResult(entry.Package, entry.Name, entry.Sub) is { } result) {
+        this._inferredResults[(entry.Package, entry.Name)] = result;
+        this._signatures[key] = (result, this._signatures[key].ParamTypes);
+      }
 
     foreach (var (_, entry) in this._subs.OrderBy(e => e.Key, StringComparer.Ordinal)) {
       var fn = this.LowerSubroutine(entry.Package, entry.Name, entry.Sub, entry.IsPublic);
@@ -342,7 +347,8 @@ internal sealed partial class PerlLowerer {
 
   /// <summary>The type a sub returns: its contract's, or a scalar of any kind.</summary>
   private IrType ReturnTypeOf(string package, string name)
-    => this._contracts.TryGetType(package, name, "return", out var type) ? type : IrType.Variant;
+    => this._contracts.TryGetType(package, name, "return", out var type) ? type
+      : this._inferredResults.TryGetValue((package, name), out var inferred) ? inferred : IrType.Variant;
 
   /// <summary>The types of a sub's parameters, as <see cref="ExtractParameters"/> will find them, for the calls lowered before the sub.</summary>
   private List<IrType> PredictParameterTypes(string package, string name, PerlSub sub) {
@@ -366,7 +372,7 @@ internal sealed partial class PerlLowerer {
     this.LowerStatements(nodes, statements, consumed, PerlWant.Unknown, allowImplicitReturn: true);
 
     if (statements.Count == 0 || statements[^1] is not IrReturn)
-      statements.Add(new IrReturn(this._currentReturnType == IrType.Void ? null : DefaultExpr(this._currentReturnType)));
+      statements.Add(new IrReturn(this.ReturnedNothing()));
 
     var irName = this.IrFunctionName(package, name);
     return new(irName, isPublic, this._currentReturnType, parameters, [.. this._locals], new(statements));
