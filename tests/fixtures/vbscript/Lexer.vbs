@@ -6,7 +6,7 @@ Const HEX32 = &HFFFF&
 Const HEX_BYTE = &HFF
 Const NEG_CONST = -42
 Const NEG_FLT = -1.5
-Const ALIAS_CONST = HEX_BYTE
+Const ALIAS_CONST = &HFF
 Const STR_CONST = "say ""hi"""
 Const BOOL_CONST = True
 
