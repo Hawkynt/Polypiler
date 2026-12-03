@@ -8,6 +8,7 @@ using System.Text.Json;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
 using Polypiler.Core.Analysis.Dynamic;
+using Polypiler.Core.Analysis.Range;
 using Polypiler.Core.Frontends.Perl;
 using Polypiler.Core.Frontends.Perl.Semantics;
 using Polypiler.Core.IR;
@@ -492,8 +493,43 @@ public sealed class PerlSemanticsTests {
       DynamicOperation.Divide => left == "f64" && right is "f64" or "i64" or "i32",
       DynamicOperation.Negate => left == "f64",
       DynamicOperation.ToNumber => left is "i64" or "i32",
+      // Two i32 can neither sum nor multiply past the IVs; an i64 can.
+      DynamicOperation.Add or DynamicOperation.Subtract or DynamicOperation.Multiply => left == "i32" && right == "i32",
       _ => false
     };
+  }
+
+  private static DynamicType Iv(long min, long max) => DynamicType.Exact(IrType.I64, null, new ValueRange(min, max));
+
+  [TestCase(DynamicOperation.Add, 0, 10, 0, 10, 0, 20)]
+  [TestCase(DynamicOperation.Subtract, 0, 10, 1, 3, -3, 9)]
+  [TestCase(DynamicOperation.Multiply, -3, 4, -5, 2, -20, 15)]
+  [TestCase(DynamicOperation.Add, long.MaxValue - 1, long.MaxValue - 1, 1, 1, long.MaxValue, long.MaxValue, Description = "on the largest IV")]
+  [TestCase(DynamicOperation.Subtract, long.MinValue + 1, long.MinValue + 1, 1, 1, long.MinValue, long.MinValue, Description = "on the smallest IV")]
+  public void Result_OfIvsWhoseRangesFit_IsAnIvOfTheirRange(DynamicOperation operation, long a, long b, long c, long d, long min, long max) {
+    var result = Table.Result(operation, Iv(a, b), Iv(c, d));
+    Assert.That(result, Is.EqualTo(Iv(min, max)));
+    var x = new IrLocal("x", IrType.I64);
+    var y = new IrLocal("y", IrType.I64);
+    Assert.That(Table.Expand(operation, new IrLocalRef(x), Iv(a, b), new IrLocalRef(y), Iv(c, d)), Is.InstanceOf<IrBinary>().And.Property(nameof(IrExpr.Type)).EqualTo(IrType.I64));
+  }
+
+  [TestCase(DynamicOperation.Add, long.MaxValue, long.MaxValue, 1, 1, Description = "just past the largest IV: a UV")]
+  [TestCase(DynamicOperation.Subtract, long.MinValue, long.MinValue, 1, 1, Description = "just past the smallest IV: an NV")]
+  [TestCase(DynamicOperation.Multiply, 3037000500, 3037000500, 3037000500, 3037000500, Description = "a square past the IVs")]
+  [TestCase(DynamicOperation.Multiply, long.MinValue, long.MaxValue, long.MinValue, long.MaxValue, Description = "every IV")]
+  public void Result_OfIvsThatMayOverflow_StaysANumber(DynamicOperation operation, long a, long b, long c, long d) {
+    var number = DynamicType.Union(Table.Joins, E(IrType.I64), E(IrType.U64), E(IrType.F64));
+    Assert.That(Table.Result(operation, Iv(a, b), Iv(c, d)).ToString(), Is.EqualTo(number.ToString()));
+    Assert.That(Table.Expand(operation, new IrLocalRef(new IrLocal("x", IrType.I64)), Iv(a, b), new IrLocalRef(new IrLocal("y", IrType.I64)), Iv(c, d)), Is.Null);
+  }
+
+  [Test]
+  public void Result_OfAUvOrAnNvInRange_StaysANumber() {
+    var number = DynamicType.Union(Table.Joins, E(IrType.I64), E(IrType.U64), E(IrType.F64)).ToString();
+    Assert.That(Table.Result(DynamicOperation.Add, DynamicType.Exact(IrType.U64, null, new ValueRange(0, 1)), Iv(0, 1)).ToString(), Is.EqualTo(number), "a UV");
+    Assert.That(Table.Result(DynamicOperation.Add, _nv, Iv(0, 1)).ToString(), Is.EqualTo(number), "an NV");
+    Assert.That(Table.Result(DynamicOperation.Add, E(IrType.I32, IrVariantTag.I32), E(IrType.I32, IrVariantTag.I32)), Is.EqualTo(Iv(2L * int.MinValue, 2L * int.MaxValue)), "two i32");
   }
 
   [Test]
