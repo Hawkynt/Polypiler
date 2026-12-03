@@ -258,6 +258,78 @@ public sealed class BatchBackendTests {
     Verify(source, 50);
   }
 
+  [Test, RequiresToolchain("cmd")]
+  public void SoftwareFloatAndLegalizedMathMatchCSharpOnNativeWindows() {
+    const string source = """
+      using System;
+      public static class Kernel {
+        public static int Run() {
+          double a = 1.5;
+          double b = 2.25;
+          double sum = a + b;
+          double prod = sum * 4.0;
+          double quot = prod / 3.0;
+          double sq = Math.Sqrt(9.0);
+          double fl = Math.Floor(-1.25);
+          double cl = Math.Ceiling(1.25);
+          double rn = Math.Round(2.5);
+          double parsed = double.Parse(" 4.5 ");
+          float f = (float)a + 0.5f;
+          double sin0 = Math.Sin(0.0);
+          double cos0 = Math.Cos(0.0);
+          return (int)quot + (int)sq + (int)fl + (int)cl + (int)rn + (int)(parsed * 2.0) + (int)f + (int)sin0 + (int)cos0;
+        }
+      }
+      """;
+    Verify(source, 21);
+  }
+
+  [Test, RequiresToolchain("cmd")]
+  public void ArbitraryPrecisionBigIntMatchesExpectedOnNativeWindows() {
+    if (!OperatingSystem.IsWindows())
+      Assert.Ignore("This test needs native Windows cmd.exe.");
+
+    var pA = new Polypiler.Core.IR.IrLocal("a", Polypiler.Core.IR.IrType.BigInt);
+    var pB = new Polypiler.Core.IR.IrLocal("b", Polypiler.Core.IR.IrType.BigInt);
+    var big1 = System.Numerics.BigInteger.Parse("1000000000000000000000");
+    var big2 = System.Numerics.BigInteger.Parse("300000000000000000000");
+    var fn = new Polypiler.Core.IR.IrFunction("Run", true, Polypiler.Core.IR.IrType.I32, [], [pA, pB], new([
+      new Polypiler.Core.IR.IrDeclare(pA, new Polypiler.Core.IR.IrBigConst(big1)),
+      new Polypiler.Core.IR.IrDeclare(pB, new Polypiler.Core.IR.IrBigConst(big2)),
+      // (10^21 + 3*10^20) / (3*10^20) = 4; ((10^21 % 3*10^20) >> 50) -> check arithmetic + shifts + bitwise
+      new Polypiler.Core.IR.IrReturn(new Polypiler.Core.IR.IrBinary(
+        Polypiler.Core.IR.IrBinaryOp.Add,
+        new Polypiler.Core.IR.IrConvert(
+          Polypiler.Core.IR.IrType.I32,
+          new Polypiler.Core.IR.IrBinary(
+            Polypiler.Core.IR.IrBinaryOp.Divide,
+            new Polypiler.Core.IR.IrBinary(Polypiler.Core.IR.IrBinaryOp.Add, new Polypiler.Core.IR.IrLocalRef(pA), new Polypiler.Core.IR.IrLocalRef(pB)),
+            new Polypiler.Core.IR.IrLocalRef(pB)),
+          Polypiler.Core.IR.IrConversion.Trap),
+        new Polypiler.Core.IR.IrConvert(
+          Polypiler.Core.IR.IrType.I32,
+          new Polypiler.Core.IR.IrBinary(
+            Polypiler.Core.IR.IrBinaryOp.And,
+            new Polypiler.Core.IR.IrUnary(Polypiler.Core.IR.IrUnaryOp.BitNot, new Polypiler.Core.IR.IrBigConst(0)),
+            new Polypiler.Core.IR.IrBigConst(38)),
+          Polypiler.Core.IR.IrConversion.Trap)))
+    ]));
+    var module = new Polypiler.Core.IR.IrModule("BigKernel", [fn]);
+    var expected = (int)Polypiler.Core.IR.IrInterpreter.Call(module, "Run", [])!;
+    Assert.That(expected, Is.EqualTo(42));
+    var files = Polypiler.Core.Backends.Batch.BatchEmitter.Emit(module);
+    var output = Directory.CreateTempSubdirectory();
+    try {
+      var scriptPath = Path.Combine(output.FullName, files[0].Path);
+      File.WriteAllText(scriptPath, files[0].Content);
+      var run = NativeRun(output.FullName, Path.GetFileName(scriptPath));
+      Assert.That(run.ExitCode, Is.EqualTo(42));
+      Assert.That(run.StandardError, Is.Empty);
+    } finally {
+      output.Delete(recursive: true);
+    }
+  }
+
   private static string TranslateToCmd(string source, string outputDirectory, bool optimize = false) {
     var fixture = Path.Combine(outputDirectory, "Kernel.cs");
     File.WriteAllText(fixture, source);

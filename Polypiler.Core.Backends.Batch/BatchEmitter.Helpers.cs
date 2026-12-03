@@ -227,6 +227,8 @@ public static partial class BatchEmitter {
         Dep("cmp_i64", "cmp_u32");
         Dep("cmp_u64", "cmp_u32");
         this.ExpandExtendedHelperDependencies(Dep);
+        this.ExpandFloatHelperDependencies(Dep);
+        this.ExpandBigIntHelperDependencies(Dep);
       }
     }
 
@@ -386,6 +388,8 @@ public static partial class BatchEmitter {
       this.Emit64BitHelpers(lines);
       this.EmitStringHelpers(lines);
       this.EmitExtendedHelpers(lines);
+      this.EmitFloatHelpers(lines);
+      this.EmitBigIntHelpers(lines);
       this.EmitCollectionHelpers(lines);
       this.EmitSequenceHelpers(lines);
     }
