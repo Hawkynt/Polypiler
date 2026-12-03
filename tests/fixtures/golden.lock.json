@@ -7962,6 +7962,11 @@
       "bytes": 921578
     },
     {
+      "path": "tests/fixtures/python/variants/golden/variants.golden",
+      "sha256": "7a2ef40c77df3a2ab4276c2816dae13fb1d6b3499adb97aa3b4205a46fc61cf0",
+      "bytes": 3373
+    },
+    {
       "path": "tests/fixtures/runner-csharp/Add.vectors.json",
       "sha256": "c6a9c8989e5d694d6fce9e003a856807e8ee44bf9f511051ceb99ffdc5e91025",
       "bytes": 813
