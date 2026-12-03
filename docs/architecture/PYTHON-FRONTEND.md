@@ -97,7 +97,18 @@ map knows (`math`, `struct`, `dataclasses`, `enum`, `typing`, `collections.abc`)
 import: `import m`, `import m as n`, `from m import f, C, X`, relative imports and packages with
 `__init__.py`. `PythonImportOptions.Modules` locates a module by its name; without it the module is a
 file beside the source (`a/b.py` for `a.b`, `a/b/__init__.py` for a package), parsed the same way.
-Modules that import each other, star imports and anything else are `PLY1833`. All the modules become
+Modules that import each other, star imports and anything else are `PLY1833`.
+
+A module-level `try` that imports (#1753) is decided here, as CPython runs it where the modules
+outside the import are missing: the statements of its body are collected up to the first import that
+fails, then those of the first handler that catches the failure, or the whole body and its `else`
+where none fails. An import fails when its module is neither a file the locator finds nor a module of
+the call map (`ModuleNotFoundError`), or when a module of the import has no function, class or name it
+imports (`ImportError`, which `except ModuleNotFoundError` does not catch). The statements not taken
+are neither checked nor translated, and a module whose handler ran for a module outside the import
+carries the caveat `py-import-fallback`, naming those modules: CPython takes the body where such a
+module exists, a C accelerator for instance. A handler of another exception, a bare `except`,
+`except … as e` and `finally` are `PLY1810`, naming the shape. All the modules become
 one IR module; the functions of another module are named after it (`helper_twice`), and only the
 public functions of the module the import started from are its exports, or those its `__all__` names.
 

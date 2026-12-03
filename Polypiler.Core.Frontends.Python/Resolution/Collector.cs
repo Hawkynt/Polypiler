@@ -16,9 +16,10 @@ internal sealed record ModuleSource(string Name, SourceFile File, PyNode Tree, b
 
 /// <summary>
 /// Collects what the statements of a module declare: its imports, functions, classes and module-level
-/// names, the modules of the import it imports, in the order they are written. Everything at module
-/// level other than these, a docstring, <c>from __future__ import</c> and the block under
-/// <c>if __name__ == "__main__":</c>, which a translation does not run, is refused.
+/// names, the modules of the import it imports, in the order they are written. A <c>try</c> that
+/// imports is decided here: the statements CPython runs are collected, the others are not. Everything
+/// at module level other than these, a docstring, <c>pass</c>, <c>from __future__ import</c> and the
+/// block under <c>if __name__ == "__main__":</c>, which a translation does not run, is refused.
 /// </summary>
 internal sealed class Collector(Func<string, ModuleSource?> locate, Dictionary<PyNode, Variable> bound, List<Diagnostic> diagnostics) {
 
@@ -27,6 +28,9 @@ internal sealed class Collector(Func<string, ModuleSource?> locate, Dictionary<P
 
   /// <summary>The modules collected, each after the modules it imports.</summary>
   public List<ModuleModel> Modules { get; } = [];
+
+  /// <summary>The modules outside the import for which a module-level <c>try</c> ran its handler, in the order they were met.</summary>
+  public List<string> Fallbacks { get; } = [];
 
   /// <summary>Collects a module and every module of the import it imports.</summary>
   public ModuleModel Collect(ModuleSource source, bool main) {
@@ -89,6 +93,10 @@ internal sealed class Collector(Func<string, ModuleSource?> locate, Dictionary<P
         break;
       case "Expr" when statement.Node("value") is { Kind: "Constant" } docstring && docstring.ConstantKind == "str":
       case "ImportFrom" when statement.Text("module") == "__future__":
+      case "Pass":
+        break;
+      case "Try":
+        this.Try(module, statement);
         break;
       case "If" when IsMainGuard(statement):
         module.MainGuard.Add(statement);
@@ -115,6 +123,103 @@ internal sealed class Collector(Func<string, ModuleSource?> locate, Dictionary<P
         break;
     }
   }
+
+  /// <summary>
+  /// A module-level <c>try</c> that imports (#1753), as CPython runs it: the statements of its body up
+  /// to the first import that fails, then the first handler that catches the failure; the whole body
+  /// and the <c>else</c> where none fails. A failure no handler catches is refused as the import is.
+  /// </summary>
+  private void Try(ModuleModel module, PyNode statement) {
+    if (Unsupported(module, statement) is { } shape) {
+      this.Refuse(module, statement, PythonFrontend.UnsupportedStatementDescriptor, $"statement 'module-level try with {shape}' is not supported by the Python frontend");
+      return;
+    }
+
+    foreach (var inner in statement.Nodes("body")) {
+      if (this.Failure(module, inner) is not { } failure) {
+        this.Statement(module, inner);
+        continue;
+      }
+
+      if (statement.Nodes("handlers").FirstOrDefault(handler => Catches(handler, failure.Missing is not null)) is not { } caught) {
+        this.Statement(module, inner);
+        return;
+      }
+
+      if (failure.Missing is { } missing && !this.Fallbacks.Contains(missing))
+        this.Fallbacks.Add(missing);
+
+      foreach (var handled in caught.Nodes("body"))
+        this.Statement(module, handled);
+
+      return;
+    }
+
+    foreach (var otherwise in statement.Nodes("orelse"))
+      this.Statement(module, otherwise);
+  }
+
+  /// <summary>What a module-level <c>try</c> holds outside the import's shape: a <c>finally</c>, a bare <c>except</c>, a name for the exception, or a handler of another exception.</summary>
+  private static string? Unsupported(ModuleModel module, PyNode statement) {
+    if (statement.Nodes("finalbody").Count > 0)
+      return "finally";
+
+    foreach (var handler in statement.Nodes("handlers")) {
+      if (handler.Node("type") is not { } type)
+        return "a bare except";
+      if (handler.Text("name") is { } name)
+        return $"except {module.File.Quote(type)} as {name}";
+      if (!Names(type).Any(caught => caught is "ImportError" or "ModuleNotFoundError"))
+        return $"except {module.File.Quote(type)}";
+    }
+
+    return null;
+  }
+
+  /// <summary>The names of the exceptions a handler names: one, or those of a tuple.</summary>
+  private static IEnumerable<string> Names(PyNode type) => (type.Is("Tuple") ? type.Nodes("elts") : [type]).Select(caught => caught.Is("Name") ? caught.Text("id")! : "");
+
+  /// <summary>Whether a handler catches a failed import: <c>ImportError</c> any, <c>ModuleNotFoundError</c> a missing module only.</summary>
+  private static bool Catches(PyNode handler, bool missingModule)
+    => Names(handler.Node("type")!).Any(caught => caught == "ImportError" || (missingModule && caught == "ModuleNotFoundError"));
+
+  /// <summary>
+  /// How an import statement fails as CPython runs it, without a diagnostic: the module outside the
+  /// import it names (<c>ModuleNotFoundError</c>), or a name a module of the import lacks
+  /// (<c>ImportError</c>, <see cref="ImportFailure.Missing"/> <see langword="null"/>); <see langword="null"/>
+  /// where it succeeds, or where only the import refuses it.
+  /// </summary>
+  private ImportFailure? Failure(ModuleModel module, PyNode statement) {
+    switch (statement.Kind) {
+      case "Import":
+        return statement.Nodes("names").Select(alias => alias.Text("name")!)
+          .FirstOrDefault(name => !LibraryCallMap.IsKnownModule(name) && locate(name) is null) is { } absent ? new ImportFailure(absent) : null;
+      case "ImportFrom" when statement.Text("module") != "__future__":
+        var level = statement.Number("level");
+        var named = statement.Text("module");
+        if (level == 0 && named is not null && LibraryCallMap.IsKnownModule(named))
+          return null;
+
+        var target = Absolute(module.Name, named, module.IsPackage && level > 0 ? level - 1 : level, level > 0);
+        foreach (var alias in statement.Nodes("names")) {
+          var name = alias.Text("name")!;
+          // from pkg import sub imports a module where the package has one of that name; a star import needs the module alone.
+          if (named is null || (name != "*" && locate(target + "." + name) is not null))
+            continue;
+          if (locate(target) is null)
+            return new ImportFailure(target);
+          if (name != "*" && this.Load(module, statement, target) is { } user && !user.Functions.ContainsKey(name) && !user.Classes.ContainsKey(name) && !user.Names.Contains(name))
+            return new ImportFailure(null);
+        }
+
+        return null;
+      default:
+        return null;
+    }
+  }
+
+  /// <summary>An import that fails: <see cref="Missing"/> names the module outside the import, or is <see langword="null"/> for a name a module lacks.</summary>
+  private sealed record ImportFailure(string? Missing);
 
   private void Import(ModuleModel module, PyNode statement) {
     foreach (var alias in statement.Nodes("names")) {

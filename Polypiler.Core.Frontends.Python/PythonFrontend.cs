@@ -256,6 +256,9 @@ public static class PythonFrontend {
   /// <summary>The caveat of a module that keeps an <c>int</c> where the IR holds one in 64 bits: a field, a tuple, an optional, a table, an index.</summary>
   public const string HeldInt = "py-int-held-64";
 
+  /// <summary>The caveat of a module whose module-level <c>try</c> ran an <c>except ImportError</c> handler for a module outside the import (#1753).</summary>
+  public const string ImportFallback = "py-import-fallback";
+
   private static readonly Dictionary<string, string> _caveats = new() {
     [Widened] = "a bool or int stored where a variable, an argument or a result also holds wider numbers is converted to the wider type "
       + "when it is stored; Python keeps the narrower value, which compares equal but has its own type",
@@ -265,6 +268,8 @@ public static class PythonFrontend {
     [FloatIdentity] = "a NaN inside a list or tuple, or searched for with in, is unequal to itself; CPython finds the very same NaN object equal to itself",
     [SortNaN] = "floats sorted with a NaN among them are ordered by a stable merge sort; CPython's timsort may order them otherwise",
     [Surrogates] = "a str is held as UTF-16: a lone high surrogate followed by a lone low surrogate made with chr is one code point, where Python has two",
+    [ImportFallback] = "a module-level try ran its except ImportError handler because a module it imports is outside the import; "
+      + "CPython runs the body of the try where that module exists, such as a C accelerator",
     [HeldInt] = "an int kept in an attribute, a tuple, an optional, a module table or variable, a key of a dict or an element of a set, or used as an index, a count or an argument of the "
       + "byte and struct operations, is a 64-bit integer there: one outside -2**63 .. 2**63 - 1 raises OverflowError, where Python keeps it exact"
   };
@@ -407,6 +412,8 @@ public static class PythonFrontend {
       return new(null, [.. diagnostics.OrderBy(diagnostic => diagnostic.File == path ? 0 : 1).ThenBy(diagnostic => diagnostic.Line).ThenBy(diagnostic => diagnostic.Column)], [], []);
 
     var caveats = new List<string>();
+    if (collector.Fallbacks.Count > 0)
+      caveats.Add(ImportFallback);
 
     if (notes.Widens || modules.SelectMany(module => module.AllFunctions).Any(function => function.Parameters.Concat(function.Locals.Values).Any(variable => variable.Widened)))
       caveats.Add(Widened);
@@ -444,7 +451,7 @@ public static class PythonFrontend {
       DynamicSemantics = dynamic ? Semantics.Language : null
     };
     var contracts = options.RecordAnnotations ? Contracts(modules, notes) : [];
-    return new(imported, [], [.. caveats.Select(id => new PythonCaveat(id, _caveats[id]))], contracts);
+    return new(imported, [], [.. caveats.Select(id => new PythonCaveat(id, id == ImportFallback ? $"{_caveats[id]} (here: {string.Join(", ", collector.Fallbacks)})" : _caveats[id]))], contracts);
   }
 
   /// <summary>The names the functions of a module have in the IR: their own in the module the import started from, the module's before them in another.</summary>
