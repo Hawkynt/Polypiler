@@ -282,6 +282,21 @@ public sealed class CSharpEmitterTests {
     Assert.That(build.Method("F").Invoke(null, [65536, 65536]), Is.EqualTo(1));
   }
 
+  /// <summary>A throw expression evaluated for its effect alone is a throw statement: C# allows the expression only where it gives a value.</summary>
+  [Test]
+  public void AThrowExpressionAsAStatement_IsAThrowStatement() {
+    var x = new IrLocal("x", IrType.I32);
+    var thrown = new IrThrowExpression(IrType.I64, new IrNew(IrType.Object(IrExceptionClass.Exception),
+      IrExceptionClass.Constructor(IrExceptionClass.Exception, 1), [new IrStrConst("bad")]));
+    var module = new IrModule("M", [Function("F", IrType.I32, [x],
+      new IrIf(Op(IrBinaryOp.Less, new IrLocalRef(x), Int(0)), new IrBlock([new IrExprStmt(thrown)]), null),
+      new IrReturn(new IrLocalRef(x)))]);
+    Assert.That(EmittedCSharp.Body(Emit(module)), Does.Contain("throw new global::System.Exception(\"bad\");"));
+    var build = GeneratedCSharp.Compile(Emit(module), checkOverflow: false);
+    Assert.That(build.Method("F").Invoke(null, [3]), Is.EqualTo(3));
+    Assert.That(() => build.Method("F").Invoke(null, [-1]), Throws.InstanceOf<TargetInvocationException>().With.InnerException.Message.EqualTo("bad"));
+  }
+
   /// <summary>Scenario: Byte arithmetic is truncated where the source truncated it.</summary>
   [Test]
   public void ByteArithmetic_IsTruncatedWhereTheSourceTruncatedIt() {

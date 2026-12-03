@@ -987,6 +987,10 @@ public static partial class CSharpEmitter {
           var type = this.Infers(declare) ? CsType.Var : new CsType(this.TypeName(declare.Local.Type));
           statements.Add(new CsLocalDeclaration(type, this.Declare(declare.Local), initializer));
           break;
+        case IrExprStmt { Expression: IrThrowExpression thrown }:
+          // C# allows a throw expression only where it gives a value; one evaluated for its effect is a throw statement.
+          statements.Add(new CsThrow(this.Stored(thrown.Exception)));
+          break;
         case IrAssign or IrGlobalAssign or IrStore or IrFieldStore or IrExprStmt:
           statements.Add(new CsExpressionStatement(this.Effect(statement)));
           break;

@@ -133,7 +133,7 @@ internal sealed partial class PerlLowerer {
 
     if (implicitReturn && this._currentReturnType != IrType.Void) {
       var val = this.LiftExpr(expression, want);
-      statements.Add(new IrReturn(this.ToType(val, this._currentReturnType)));
+      statements.Add(new IrReturn(this.Returned(val)));
       return;
     }
 
@@ -157,7 +157,7 @@ internal sealed partial class PerlLowerer {
       if (taken)
         this.LowerExpressionAsStatement(body, statements, want, implicitReturn);
       else if (implicitReturn && this._currentReturnType != IrType.Void)
-        statements.Add(new IrReturn(this.ToType(this.LiftExpr(condition, want), this._currentReturnType)));
+        statements.Add(new IrReturn(this.Returned(this.LiftExpr(condition, want))));
       return true;
     }
     if (want != PerlWant.Void && !IsStatementExpression(body)) {
@@ -177,7 +177,7 @@ internal sealed partial class PerlLowerer {
 
   private bool ReturnLogical(string kind, PerlExpr condition, PerlExpr body, PerlWant want, List<IrStmt> statements) {
     var val = this.LowerLogical(kind, condition, body, want);
-    statements.Add(new IrReturn(this.ToType(val, this._currentReturnType)));
+    statements.Add(new IrReturn(this.Returned(val)));
     return true;
   }
 
@@ -296,7 +296,7 @@ internal sealed partial class PerlLowerer {
 
   private void LowerReturnStatement(PerlExpr? value, List<IrStmt> statements) {
     if (value is null || value is PerlList { Items.Count: 0 }) {
-      statements.Add(new IrReturn(this._currentReturnType == IrType.Void ? null : DefaultExpr(this._currentReturnType)));
+      statements.Add(new IrReturn(this.ReturnedNothing()));
       return;
     }
     var first = value is PerlList { Parenthesized: false } list ? list.Items[0] : value;
@@ -309,7 +309,7 @@ internal sealed partial class PerlLowerer {
     if (this._currentReturnType == IrType.Void)
       statements.Add(new IrReturn(null));
     else
-      statements.Add(new IrReturn(this.ToType(expr, this._currentReturnType)));
+      statements.Add(new IrReturn(this.Returned(expr)));
   }
 
   // ---- foreach ----

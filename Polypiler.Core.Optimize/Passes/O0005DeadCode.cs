@@ -87,6 +87,9 @@ public sealed class O0005DeadCode : IIrPass {
     private readonly HashSet<IrLocal> _bound = [.. IrPassSupport.Nodes(function.Body).OfType<IrBind>().Select(bind => bind.Local)];
     private readonly List<int> _position = [];
     private Dictionary<IrLocal, int> _reads = [];
+
+    // A variable an assignment that stays writes stays declared, read or not: the value of the assignment has an effect.
+    private HashSet<IrLocal> _stored = [];
     private bool _dropped;
 
     public bool Changed { get; private set; }
@@ -94,6 +97,7 @@ public sealed class O0005DeadCode : IIrPass {
     public IrBlock Body() {
       var body = this.Block(function.Body);
       this._reads = IrPassSupport.Reads(body);
+      this._stored = [.. IrPassSupport.Statements(body).OfType<IrAssign>().Where(assign => !effects.IsRemovable(assign.Value)).Select(assign => assign.Local)];
       return this.Unread(body);
     }
 
@@ -222,7 +226,7 @@ public sealed class O0005DeadCode : IIrPass {
 
     /// <summary>Whether a statement may go: it writes a variable nothing reads with a value that may go unevaluated, or it is an empty block or an empty choice on such a value.</summary>
     private bool Drops(IrStmt statement) => statement switch {
-      IrDeclare declare => this.Unread(declare.Local) && (declare.Initializer is null || effects.IsRemovable(declare.Initializer)),
+      IrDeclare declare => this.Unread(declare.Local) && !this._stored.Contains(declare.Local) && (declare.Initializer is null || effects.IsRemovable(declare.Initializer)),
       IrAssign assign => this.Unread(assign.Local) && effects.IsRemovable(assign.Value),
       IrBlock { Statements.Count: 0 } => true,
       IrIf { Then.Statements.Count: 0, Else: null or { Statements.Count: 0 } } conditional => effects.IsRemovable(conditional.Condition),
