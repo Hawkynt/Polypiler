@@ -335,9 +335,21 @@ internal sealed partial class PerlGrammarParser : IPerlLexerHost {
     return token.Kind != PerlTokenKind.End && !token.Is("}");
   }
 
-  private HeadInfo ReadStatementHead() => new(this.PeekTerm().Line, this.Package, this._scope.Integer);
+  private HeadInfo ReadStatementHead() => this.Head(this.PeekTerm().Line);
 
-  private HeadInfo ReadHere() => new(this.Line, this.Package, this._scope.Integer);
+  private HeadInfo ReadHere() => this.Head(this.Line);
+
+  private HeadInfo? _head;
+
+  /// <summary>The head at a line, in the package and scope of the position: the last one made where it is equal, as a record is compared by its values.</summary>
+  private HeadInfo Head(int line) {
+    var package = this.Package;
+    var integer = this._scope.Integer;
+    if (this._head is { } last && last.Line == line && last.Integer == integer && string.Equals(last.Package, package, StringComparison.Ordinal))
+      return last;
+
+    return this._head = new(line, package, integer);
+  }
 
   private static readonly HashSet<string> _statementKeywords = new(StringComparer.Ordinal) {
     "if", "unless", "while", "until", "for", "foreach", "sub", "package", "use", "no", "format", "do", "eval", "my", "our",
