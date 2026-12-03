@@ -86,6 +86,12 @@ public static class PerlHelpers {
   /// <summary><c>variant → f64</c>: the NV of an IV or an NV.</summary>
   public const string NumberValue = "PlyPlNv";
 
+  /// <summary><c>variant → variant</c>: <c>++</c>, perl's magic increment of a string of letters then digits, one added to anything else.</summary>
+  public const string AutoIncrement = "PlyPlInc";
+
+  /// <summary><c>variant → i64</c>: a value's IV, as perl's <c>SvIV</c> takes it where an integer is wanted.</summary>
+  public const string IntegerValue = "PlyPlIv";
+
   /// <summary><c>(variant, variant) → variant</c>: <c>+</c> of two numbers.</summary>
   public const string Add = "PlyPlAdd";
 
@@ -105,7 +111,7 @@ public static class PerlHelpers {
   public const string Power = "PlyPlPow";
 
   /// <summary>The message of the <c>InvalidCastException</c> a value of no element of the table raises.</summary>
-  public const string RefusedMessage = "the value has no element of Perl's semantics table (an unsigned integer above the IV range, or a reference converted)";
+  public const string RefusedMessage = "the value has no element of Perl's semantics table (a reference converted)";
 
   /// <summary>The message perl dies with on a division by zero.</summary>
   public const string DivisionByZero = "Illegal division by zero";
@@ -274,9 +280,9 @@ public static class PerlHelpers {
 
   private static IReadOnlyDictionary<string, IrFunction> Build() {
     IrFunction[] functions = [
-      BuildLooksLikeNumber(), BuildNumify(), BuildToNumber(), BuildNumberValue(), BuildNumberText(), BuildToString(),
+      BuildLooksLikeNumber(), BuildNumify(), BuildToNumber(), BuildNumberValue(), BuildIntegerValue(), BuildNumberText(), BuildToString(),
       BuildTruthy(), BuildDefined(), BuildRef(), BuildAdd(), BuildSubtract(), BuildMultiply(), BuildDivide(), BuildModulo(),
-      BuildPower(), BuildArithmetic(), BuildNegate(), BuildConcatenate(), BuildNumericCompare(), BuildSpaceship(),
+      BuildPower(), BuildArithmetic(), BuildIncrement(), BuildNegate(), BuildConcatenate(), BuildNumericCompare(), BuildSpaceship(),
       BuildStringCompare(), BuildCmp()
     ];
     return functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
@@ -435,6 +441,28 @@ public static class PerlHelpers {
       If(Is(t, IrVariantTag.I64), Return(Real(Payload(v, IrVariantTag.I64)))),
       If(Is(t, IrVariantTag.U64), Return(Real(Payload(v, IrVariantTag.U64)))),
       Return(Call(NumberValue, IrType.F64, Call(ToNumber, IrType.Variant, Use(v)))));
+  }
+
+  /// <summary>
+  /// A value's IV, where perl wants an integer (an index, a count, a code point, a typed parameter), as
+  /// sv.c's <c>sv_2iv_flags</c> takes it: the IV of its number, a UV's bits, an NV truncated towards zero
+  /// - one below the IVs <c>IV_MIN</c>, one above them the bits of its UV, held at <c>UV_MAX</c>, so
+  /// <c>1e30</c> is -1 - and a NaN 0.
+  /// </summary>
+  private static IrFunction BuildIntegerValue() {
+    var v = Local("v", IrType.Variant);
+    var number = Local("number", IrType.Variant);
+    var t = Local("t", IrType.I32);
+    var x = Local("x", IrType.F64);
+    return Function(IntegerValue, IrType.I64, [v],
+      Declare(number, Call(ToNumber, IrType.Variant, Use(v))),
+      Declare(t, TagOf(Use(number))),
+      If(Is(t, IrVariantTag.I64), Return(Payload(number, IrVariantTag.I64))),
+      If(Is(t, IrVariantTag.U64), Return(Signed(Payload(number, IrVariantTag.U64)))),
+      Declare(x, Payload(number, IrVariantTag.F64)),
+      If(Ne(Use(x), Use(x)), Return(I64(0))),
+      If(Ge(Use(x), F64(9223372036854775808.0)), Return(Signed(Truncated(IrType.U64, Use(x))))),
+      Return(Truncated(IrType.I64, Use(x))));
   }
 
   /// <summary>An NV's text: <c>%.15g</c>, <c>Inf</c>, <c>-Inf</c> and <c>NaN</c>, both zeros <c>0</c>.</summary>
@@ -735,6 +763,50 @@ public static class PerlHelpers {
       .. helpers.Select((helper, index) => If(Eq(Use(code), I32(index)), Return(Call(helper, IrType.Variant, Use(a), Use(b))))),
       Return(Call(Power, IrType.Variant, Use(a), Use(b)))
     ]);
+  }
+
+  /// <summary>
+  /// <c>++</c> (perlop's auto-increment): a string that is not empty, is letters then digits
+  /// (<c>/^[a-zA-Z]*[0-9]*\z/</c>) and no number counts up in its own alphabet - <c>"az"</c> to
+  /// <c>"ba"</c>, <c>"Zz"</c> to <c>"AAa"</c>, <c>"a9"</c> to <c>"b0"</c> - and every other value
+  /// is added one to.
+  /// </summary>
+  private static IrFunction BuildIncrement() {
+    var v = Local("v", IrType.Variant);
+    var s = Local("s", IrType.String);
+    var (n, i, c) = (Local("n", IrType.I32), Local("i", IrType.I32), Local("c", IrType.I32));
+    var (carry, magic) = (Local("carry", IrType.Bool), Local("magic", IrType.Bool));
+    var tail = Local("tail", IrType.String);
+    IrExpr Letter(IrExpr unit) => Any(Both(Ge(unit, I32('a')), Le(unit, I32('z'))), Both(Ge(unit, I32('A')), Le(unit, I32('Z'))));
+    IrExpr Char(IrExpr unit) => Intrinsic(IrIntrinsicOp.StrFromCodeUnit, IrType.String, new IrConvert(IrType.U16, unit, IrConversion.Wrap));
+    var one = Iv(I64(1));
+    return Function(AutoIncrement, IrType.Variant, [v],
+      If(Ne(TagOf(Use(v)), I32((int)IrVariantTag.String)), Return(Call(Add, IrType.Variant, Use(v), one))),
+      Declare(s, Payload(v, IrVariantTag.String)),
+      Declare(n, Length(Use(s))),
+      Declare(magic, Both(Gt(Use(n), I32(0)), Not(Call(LooksLikeNumber, IrType.Bool, Use(s))))),
+      // The letters, then the digits, then nothing.
+      Declare(i, I32(0)),
+      While(Both(Lt(Use(i), Use(n)), Letter(CodeUnit(s, Use(i)))), Increment(i)),
+      While(Both(Lt(Use(i), Use(n)), IsDigit(CodeUnit(s, Use(i)))), Increment(i)),
+      If(Not(Both(Use(magic), Eq(Use(i), Use(n)))), Return(Call(Add, IrType.Variant, Use(v), one))),
+      Declare(tail, Text("")),
+      Declare(carry, Bool(true)),
+      Assign(i, Minus(Use(n), I32(1))),
+      Declare(c, I32(0)),
+      While(Both(Use(carry), Ge(Use(i), I32(0))),
+        Assign(c, CodeUnit(s, Use(i))),
+        new IrIf(Eq(Use(c), I32('z')), new IrBlock([Assign(c, I32('a'))]), new IrBlock([
+          new IrIf(Eq(Use(c), I32('Z')), new IrBlock([Assign(c, I32('A'))]), new IrBlock([
+            new IrIf(Eq(Use(c), I32('9')), new IrBlock([Assign(c, I32('0'))]), new IrBlock([
+              Assign(c, Plus(Use(c), I32(1))), Assign(carry, Bool(false))]))]))])),
+        Assign(tail, Concat(Char(Use(c)), Use(tail))),
+        Assign(i, Minus(Use(i), I32(1)))),
+      // A carry out of the first character puts one more of its kind in front.
+      If(Use(carry),
+        Assign(c, CodeUnit(s, I32(0))),
+        Assign(tail, Concat(new IrConditional(IsDigit(Use(c)), Text("1"), new IrConditional(Le(Use(c), I32('Z')), Text("A"), Text("a"))), Use(tail)))),
+      Return(Box(IrVariantTag.String, Concat(Substring(Use(s), I32(0), Plus(Use(i), I32(1))), Use(tail)))));
   }
 
   /// <summary>

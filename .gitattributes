@@ -45,3 +45,5 @@ tests/fixtures/javascript/semantics/golden/* text eol=lf
 tests/fixtures/perl/semantics/golden/* text eol=lf
 # BitBench's ReadMe.md (#133) is pinned by its hash, which is over LF bytes.
 tests/fixtures/types/bitbench/ReadMe.md text eol=lf
+# The golden translations of the Perl fixtures (#1595) compare byte for byte with LF output.
+tests/fixtures/perl/golden/translations/* text eol=lf

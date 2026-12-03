@@ -1,0 +1,12 @@
+#### csharp exit 3 141
+bounds.pl(24,1): error PLY1702: 'converting list<i32> to a scalar' is not supported by the Perl frontend
+polypiler: 1 error(s), 0 warning(s)
+#### javascript exit 3 141
+bounds.pl(24,1): error PLY1702: 'converting list<i32> to a scalar' is not supported by the Perl frontend
+polypiler: 1 error(s), 0 warning(s)
+#### python exit 3 141
+bounds.pl(24,1): error PLY1702: 'converting list<i32> to a scalar' is not supported by the Perl frontend
+polypiler: 1 error(s), 0 warning(s)
+#### perl exit 3 141
+bounds.pl(24,1): error PLY1702: 'converting list<i32> to a scalar' is not supported by the Perl frontend
+polypiler: 1 error(s), 0 warning(s)

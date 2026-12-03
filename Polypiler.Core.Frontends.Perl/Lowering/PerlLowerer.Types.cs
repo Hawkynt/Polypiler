@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.Frontends.Perl.Ast;
+using Polypiler.Core.Frontends.Perl.Semantics;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Frontends.Perl.Lowering;
@@ -119,6 +120,8 @@ internal sealed partial class PerlLowerer {
         fieldExprs.Add(val);
       }
     }
+    if (fieldExprs.Any(e => e.Type.IsVariant))
+      throw this.Fail(PerlFrontend.ScalarUnsupported, "a hash field holding a scalar of any kind");
 
     // Create or reuse an IrClassType matching the exact field names & types (reference semantics, #439).
     var shapeKey = string.Join("|", fieldNames.Zip(fieldExprs, (n, e) => $"{n}:{e.Type}"));
@@ -197,6 +200,8 @@ internal sealed partial class PerlLowerer {
 
   private IrExpr LowerDefined(PerlCall op) {
     var val = this.LiftExpr(op.Arguments![0], PerlWant.Scalar);
+    if (val.Type.IsVariant)
+      return new IrCall(PerlHelpers.Defined, IrType.Bool, [val]);
     if (val.Type.IsOptional)
       return new IrUnary(IrUnaryOp.LogicalNot, new IrIsNone(val));
     if (val.Type.IsNullable)
@@ -337,12 +342,12 @@ internal sealed partial class PerlLowerer {
     var parameters = new List<IrLocal>();
     var consumed = new HashSet<PerlStatement>(ReferenceEqualityComparer.Instance);
     var bodyStmts = new List<IrStmt>();
-    this._currentReturnType = IrType.I64;
+    this._currentReturnType = IrType.Variant;
 
     this.ExtractParameters(nested, bodyNodes, this._currentPackage, this._currentSubName + "_closure", parameters, consumed);
     this.LowerStatements(bodyNodes, bodyStmts, consumed, PerlWant.Unknown, allowImplicitReturn: true);
     if (bodyStmts.Count == 0 || bodyStmts[^1] is not IrReturn)
-      bodyStmts.Add(new IrReturn(new IrConst(IrType.I64, 0)));
+      bodyStmts.Add(new IrReturn(DefaultExpr(this._currentReturnType)));
 
     var lambda = IrLambda.Of(parameters, this._currentReturnType, [.. this._locals], new(bodyStmts));
 

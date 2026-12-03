@@ -7,7 +7,7 @@ the page then describes what the code does rather than what is planned. The fami
 "Loop transformations" on are borrowed from PB-Compiler; the [catalog](pb-compiler-catalog.md)
 maps every one of its optimization documents to the page here that covers it.
 
-**33 of 294 implemented** - in the pass pipeline of `translate` (#1307), among the passes over the legalized module that optimise the helpers (#1353), specialise functions for the lambdas passed to them (#1360) and evaluate, merge and remove calls by the effect summaries of their functions (#1361), in legalization (#1358) and among the target passes of the backends (#1336). Each page records its implemented scope and verification. O0102, O0103, O0105, O0106, O0108, O0110, O0120, O0121, O0122 and O0125 require SMT proofs of the actual tree-IR candidate; they count once because all ten already had prototype implementations. O0104 (de Bruijn bit scans) is new and also requires an SMT proof, its constant table included. O0126 (reciprocal division) is new and is accepted on an exact certificate rather than a solver run.
+**34 of 294 implemented** - in the pass pipeline of `translate` (#1307), among the passes over the legalized module that optimise the helpers (#1353), specialise functions for the lambdas passed to them (#1360) and evaluate, merge and remove calls by the effect summaries of their functions (#1361), in legalization (#1358) and among the target passes of the backends (#1336). Each page records its implemented scope and verification. O0102, O0103, O0105, O0106, O0108, O0110, O0120, O0121, O0122 and O0125 require SMT proofs of the actual tree-IR candidate; they count once because all ten already had prototype implementations. O0104 (de Bruijn bit scans) is new and also requires an SMT proof, its constant table included. O0126 (reciprocal division) is new and is accepted on an exact certificate rather than a solver run.
 
 ## General passes
 
@@ -49,7 +49,7 @@ maps every one of its optimization documents to the page here that covers it.
 - [x] [O0062](O0062-python-int-specialization.md) — Specialize Python arbitrary-precision int to fixed-width integers or keep it exact (P3)
 - [ ] [O0063](O0063-python-protocol-specialization.md) — Resolve Python protocols, attributes, slices and iterators statically where proven (P3)
 - [ ] [O0064](O0064-perl-context-resolution.md) — Resolve Perl scalar, list and void context explicitly (P3)
-- [ ] [O0065](O0065-perl-scalar-specialization.md) — Specialize Perl scalars: undef, numeric/string duality, references and tied variables (P3)
+- [x] [O0065](O0065-perl-scalar-specialization.md) — Specialize Perl scalars: undef, numeric/string duality, references and tied variables (P3)
 - [ ] [O0066](O0066-guarded-specialization.md) — Generate guarded specializations with a valid fallback path (P4)
 
 ## Legalization

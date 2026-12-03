@@ -7437,6 +7437,106 @@
       "bytes": 1210
     },
     {
+      "path": "tests/fixtures/perl/golden/translations/Checksum.pm.golden",
+      "sha256": "1c52995c41634c0a3b84a05740cf0c3670a53821efbb317eb3a2ecc63f08c8ad",
+      "bytes": 447447
+    },
+    {
+      "path": "tests/fixtures/perl/golden/translations/GcdMod.pm.golden",
+      "sha256": "d15663d849a205f850c3bec1664fa76810965696b8a3710fa3f146081ce2b779",
+      "bytes": 428083
+    },
+    {
+      "path": "tests/fixtures/perl/golden/translations/Legacy56.pm.golden",
+      "sha256": "e79f6fe53b8ab988973d345d404a973a72b7d9c826dd924fb35e21eaa20dc181",
+      "bytes": 420654
+    },
+    {
+      "path": "tests/fixtures/perl/golden/translations/Legacy58.pm.golden",
+      "sha256": "1221f73adeccae8145500ee73dfb84ed46c1acba35c879b10b9f036d805c1795",
+      "bytes": 420787
+    },
+    {
+      "path": "tests/fixtures/perl/golden/translations/SampleMath.pm.golden",
+      "sha256": "408e31a8722ab5e462c9ab41c8783ecbb4b012df893a8e29346b5d44b5085209",
+      "bytes": 452812
+    },
+    {
+      "path": "tests/fixtures/perl/golden/translations/account.pl.golden",
+      "sha256": "8e70617945cc41644ae8d830406f8b9f1dd5bbc1376f99aae9039bf98db93375",
+      "bytes": 45909
+    },
+    {
+      "path": "tests/fixtures/perl/golden/translations/blessed.pl.golden",
+      "sha256": "cc70ef432248327153a01708b362d8feefc4e62be048fa0b3c3ddce2dd232063",
+      "bytes": 435138
+    },
+    {
+      "path": "tests/fixtures/perl/golden/translations/bounds.pl.golden",
+      "sha256": "4e43b8424dcae753e49097739f538f972d30af3ce9c4a23cd549d88b77f2cdb4",
+      "bytes": 658
+    },
+    {
+      "path": "tests/fixtures/perl/golden/translations/calc.pl.golden",
+      "sha256": "0d833c04fb14a38087526f9a027a6997916af834e84b2a53fa2869a5e2c6ed65",
+      "bytes": 432902
+    },
+    {
+      "path": "tests/fixtures/perl/golden/translations/constructs.pl.golden",
+      "sha256": "01fc056084ac58fb954df18002c674cac5948a2c9ba1919ee474195f4b06c08b",
+      "bytes": 706
+    },
+    {
+      "path": "tests/fixtures/perl/golden/translations/control.pl.golden",
+      "sha256": "63dc87e5bf5fbeab4660a50c3e9e59fa9b7cbc553d4428ac87b36f8405b51649",
+      "bytes": 462194
+    },
+    {
+      "path": "tests/fixtures/perl/golden/translations/fieldhash.pl.golden",
+      "sha256": "3ab3c4d2d85a9dc9177d98a19a9906b54a70bf59ab66429d3768daef4568f58d",
+      "bytes": 433854
+    },
+    {
+      "path": "tests/fixtures/perl/golden/translations/inside_out.pl.golden",
+      "sha256": "19f5ae9d10fc72be0d11bb338e2e530961d35eafec8a15fec5368fcef87e84a2",
+      "bytes": 432745
+    },
+    {
+      "path": "tests/fixtures/perl/golden/translations/integer.pl.golden",
+      "sha256": "e24d893af636e92897ad4518ea3813aed86c0d52388b230a8385388257b14960",
+      "bytes": 440893
+    },
+    {
+      "path": "tests/fixtures/perl/golden/translations/memory.pl.golden",
+      "sha256": "a6332b3ffe6697e3f7208ef384ae895353d7ee86a46bc47596b8d02329b712ae",
+      "bytes": 722
+    },
+    {
+      "path": "tests/fixtures/perl/golden/translations/moose.pl.golden",
+      "sha256": "3af94b619d17e85061e761e56b8ffaac17942c387793be08dc758af37e91d80a",
+      "bytes": 678
+    },
+    {
+      "path": "tests/fixtures/perl/golden/translations/remaining.pl.golden",
+      "sha256": "a3add9666cb59531504450624c405127f0c16cf7fe6c9b2e5956365024f397d5",
+      "bytes": 654
+    },
+    {
+      "path": "tests/fixtures/perl/golden/translations/roles.pl.golden",
+      "sha256": "f98901e6e6e65e59fee0385ba09fda01ddf26c30841c51dac52c54f8cd3890b0",
+      "bytes": 51852
+    },
+    {
+      "path": "tests/fixtures/perl/golden/translations/scalars.pm.golden",
+      "sha256": "b6814acaf99648e7350520b4776e9059a0f1635bfff1ce262c52946e56463e4a",
+      "bytes": 762
+    },
+    {
+      "path": "tests/fixtures/perl/golden/translations/types.pl.golden",
+      "sha256": "f55d2acc92889de936b7706347bd33d74fbf8eb98e927e9b77c3d39586df4b18",
+      "bytes": 690
+    },
+    {
       "path": "tests/fixtures/perl/golden/trees/perl_frontend_Checksum.pm.tree.golden",
       "sha256": "3a66d5ea774f8fd0a9fc3ef950f23286b340c43e2a5e92c9297d6b307f6b8f69",
       "bytes": 14857

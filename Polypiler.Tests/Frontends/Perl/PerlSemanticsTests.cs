@@ -8,6 +8,7 @@ using System.Text.Json;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
 using Polypiler.Core.Analysis.Dynamic;
+using Polypiler.Core.Analysis.Range;
 using Polypiler.Core.Frontends.Perl;
 using Polypiler.Core.Frontends.Perl.Semantics;
 using Polypiler.Core.IR;
@@ -361,6 +362,47 @@ public sealed class PerlSemanticsTests {
     Assert.That(Run(new IrCall(PerlHelpers.Concatenate, IrType.String, [Pv("n="), Iv(5)])), Is.EqualTo("n=5"));
   }
 
+  /// <summary>A value's IV where perl wants an integer: an IV itself, a UV's bits, an NV truncated and held at the ends, a NaN 0, a string's number.</summary>
+  [Test]
+  public void IntegerValue_IsPerlsSvIv() {
+    long IvOf(IrExpr value) => (long)Run(new IrCall(PerlHelpers.IntegerValue, IrType.I64, [value]))!;
+    Assert.That(IvOf(Iv(-5)), Is.EqualTo(-5L));
+    Assert.That(IvOf(Of(IrVariantTag.U64, new IrConst(IrType.U64, -1))), Is.EqualTo(-1L), "a UV's bits");
+    Assert.That(IvOf(Nv(-2.7)), Is.EqualTo(-2L), "towards zero");
+    Assert.That(IvOf(Nv(2.7)), Is.EqualTo(2L));
+    // Above the IVs an NV is a UV's bits, held at UV_MAX; below them IV_MIN (pack 'q' of the value in perl 5.42).
+    Assert.That(IvOf(Nv(9.3e18)), Is.EqualTo(-9146744073709551616L), "a UV's bits");
+    Assert.That(IvOf(Nv(1e30)), Is.EqualTo(-1L), "UV_MAX");
+    Assert.That(IvOf(Nv(double.PositiveInfinity)), Is.EqualTo(-1L), "UV_MAX");
+    Assert.That(IvOf(Nv(-1e30)), Is.EqualTo(long.MinValue), "held at the bottom");
+    Assert.That(IvOf(Nv(double.NaN)), Is.EqualTo(0L));
+    Assert.That(IvOf(Pv("12abc")), Is.EqualTo(12L), "a string's leading number");
+    Assert.That(IvOf(Of(IrVariantTag.Undefined, null)), Is.EqualTo(0L));
+  }
+
+  /// <summary><c>++</c>: the magic increment of letters then digits, one added to a number, a numeric string and <c>undef</c>.</summary>
+  [TestCase("az", "ba")]
+  [TestCase("Zz", "AAa")]
+  [TestCase("zz", "aaa")]
+  [TestCase("a9", "b0")]
+  [TestCase("Az99", "Ba00")]
+  [TestCase("zz99", "aaa00")]
+  [TestCase("9", "10", Description = "a number counts as one")]
+  [TestCase("", "1", Description = "the empty string is no magic")]
+  [TestCase("a-b", "1", Description = "not letters then digits: its number 0, plus one")]
+  [TestCase("9a", "10", Description = "digits then letters: its number 9, plus one")]
+  public void AutoIncrement_OfAString_IsPerls(string before, string after)
+    => Assert.That(Run(new IrCall(PerlHelpers.ToString, IrType.String, [new IrCall(PerlHelpers.AutoIncrement, IrType.Variant, [Pv(before)])])), Is.EqualTo(after));
+
+  [Test]
+  public void AutoIncrement_OfANumber_AddsOne() {
+    string Inc(IrExpr value) => (string)Run(new IrCall(PerlHelpers.ToString, IrType.String, [new IrCall(PerlHelpers.AutoIncrement, IrType.Variant, [value])]))!;
+    Assert.That(Inc(Iv(41)), Is.EqualTo("42"));
+    Assert.That(Inc(Nv(1.5)), Is.EqualTo("2.5"));
+    Assert.That(Inc(Of(IrVariantTag.Undefined, null)), Is.EqualTo("1"));
+    Assert.That(Inc(Iv(long.MaxValue)), Is.EqualTo("9223372036854775808"), "an IV past its top becomes a UV");
+  }
+
   private static object? Run(IrExpr expression) {
     var module = new IrModule("Run", [.. PerlHelpers.All.Values, new IrFunction("F", true, expression.Type, [], [], new IrBlock([new IrReturn(expression)]))]);
     return IrInterpreter.Call(module, "F", []);
@@ -451,8 +493,43 @@ public sealed class PerlSemanticsTests {
       DynamicOperation.Divide => left == "f64" && right is "f64" or "i64" or "i32",
       DynamicOperation.Negate => left == "f64",
       DynamicOperation.ToNumber => left is "i64" or "i32",
+      // Two i32 can neither sum nor multiply past the IVs; an i64 can.
+      DynamicOperation.Add or DynamicOperation.Subtract or DynamicOperation.Multiply => left == "i32" && right == "i32",
       _ => false
     };
+  }
+
+  private static DynamicType Iv(long min, long max) => DynamicType.Exact(IrType.I64, null, new ValueRange(min, max));
+
+  [TestCase(DynamicOperation.Add, 0, 10, 0, 10, 0, 20)]
+  [TestCase(DynamicOperation.Subtract, 0, 10, 1, 3, -3, 9)]
+  [TestCase(DynamicOperation.Multiply, -3, 4, -5, 2, -20, 15)]
+  [TestCase(DynamicOperation.Add, long.MaxValue - 1, long.MaxValue - 1, 1, 1, long.MaxValue, long.MaxValue, Description = "on the largest IV")]
+  [TestCase(DynamicOperation.Subtract, long.MinValue + 1, long.MinValue + 1, 1, 1, long.MinValue, long.MinValue, Description = "on the smallest IV")]
+  public void Result_OfIvsWhoseRangesFit_IsAnIvOfTheirRange(DynamicOperation operation, long a, long b, long c, long d, long min, long max) {
+    var result = Table.Result(operation, Iv(a, b), Iv(c, d));
+    Assert.That(result, Is.EqualTo(Iv(min, max)));
+    var x = new IrLocal("x", IrType.I64);
+    var y = new IrLocal("y", IrType.I64);
+    Assert.That(Table.Expand(operation, new IrLocalRef(x), Iv(a, b), new IrLocalRef(y), Iv(c, d)), Is.InstanceOf<IrBinary>().And.Property(nameof(IrExpr.Type)).EqualTo(IrType.I64));
+  }
+
+  [TestCase(DynamicOperation.Add, long.MaxValue, long.MaxValue, 1, 1, Description = "just past the largest IV: a UV")]
+  [TestCase(DynamicOperation.Subtract, long.MinValue, long.MinValue, 1, 1, Description = "just past the smallest IV: an NV")]
+  [TestCase(DynamicOperation.Multiply, 3037000500, 3037000500, 3037000500, 3037000500, Description = "a square past the IVs")]
+  [TestCase(DynamicOperation.Multiply, long.MinValue, long.MaxValue, long.MinValue, long.MaxValue, Description = "every IV")]
+  public void Result_OfIvsThatMayOverflow_StaysANumber(DynamicOperation operation, long a, long b, long c, long d) {
+    var number = DynamicType.Union(Table.Joins, E(IrType.I64), E(IrType.U64), E(IrType.F64));
+    Assert.That(Table.Result(operation, Iv(a, b), Iv(c, d)).ToString(), Is.EqualTo(number.ToString()));
+    Assert.That(Table.Expand(operation, new IrLocalRef(new IrLocal("x", IrType.I64)), Iv(a, b), new IrLocalRef(new IrLocal("y", IrType.I64)), Iv(c, d)), Is.Null);
+  }
+
+  [Test]
+  public void Result_OfAUvOrAnNvInRange_StaysANumber() {
+    var number = DynamicType.Union(Table.Joins, E(IrType.I64), E(IrType.U64), E(IrType.F64)).ToString();
+    Assert.That(Table.Result(DynamicOperation.Add, DynamicType.Exact(IrType.U64, null, new ValueRange(0, 1)), Iv(0, 1)).ToString(), Is.EqualTo(number), "a UV");
+    Assert.That(Table.Result(DynamicOperation.Add, _nv, Iv(0, 1)).ToString(), Is.EqualTo(number), "an NV");
+    Assert.That(Table.Result(DynamicOperation.Add, E(IrType.I32, IrVariantTag.I32), E(IrType.I32, IrVariantTag.I32)), Is.EqualTo(Iv(2L * int.MinValue, 2L * int.MaxValue)), "two i32");
   }
 
   [Test]

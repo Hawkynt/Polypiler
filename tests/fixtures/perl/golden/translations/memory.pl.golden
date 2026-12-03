@@ -1,0 +1,12 @@
+#### csharp exit 3 157
+memory.pl(24,1): error PLY1723: pack/unpack template 'V' is not supported: unsupported buffer type or multi-field unpack
+polypiler: 1 error(s), 0 warning(s)
+#### javascript exit 3 157
+memory.pl(24,1): error PLY1723: pack/unpack template 'V' is not supported: unsupported buffer type or multi-field unpack
+polypiler: 1 error(s), 0 warning(s)
+#### python exit 3 157
+memory.pl(24,1): error PLY1723: pack/unpack template 'V' is not supported: unsupported buffer type or multi-field unpack
+polypiler: 1 error(s), 0 warning(s)
+#### perl exit 3 157
+memory.pl(24,1): error PLY1723: pack/unpack template 'V' is not supported: unsupported buffer type or multi-field unpack
+polypiler: 1 error(s), 0 warning(s)

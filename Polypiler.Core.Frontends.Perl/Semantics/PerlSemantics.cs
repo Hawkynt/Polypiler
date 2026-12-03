@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using Polypiler.Core.Analysis.Dynamic;
+using Polypiler.Core.Analysis.Range;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Frontends.Perl.Semantics;
@@ -129,6 +130,8 @@ public sealed class PerlSemantics : IDynamicSemantics {
       case DynamicOperation.Divide when Only(a, PerlKinds.Float):
         // An NV below 2^53 is the only integer an NV dividend gives, too small for the integer division.
         return _nv;
+      case DynamicOperation.Add or DynamicOperation.Subtract or DynamicOperation.Multiply when Ranged(operation, left, right) is { } range:
+        return DynamicType.Exact(IrType.I64, null, range);
       case DynamicOperation.Add or DynamicOperation.Subtract or DynamicOperation.Multiply or DynamicOperation.Divide
         or DynamicOperation.Modulo or DynamicOperation.Power:
         return number;
@@ -161,6 +164,10 @@ public sealed class PerlSemantics : IDynamicSemantics {
         return _boolean;
       case DynamicOperation.Concatenate or DynamicOperation.ToString or DynamicOperation.TypeOf:
         return _text;
+      case DynamicOperation.ToInteger:
+        return _iv;
+      case DynamicOperation.ToFloat:
+        return _nv;
       default:
         return DynamicType.Variant;
     }
@@ -183,7 +190,7 @@ public sealed class PerlSemantics : IDynamicSemantics {
         or DynamicOperation.Greater or DynamicOperation.GreaterOrEqual or DynamicOperation.NumericCompare
         or DynamicOperation.Concatenate or DynamicOperation.ToString or DynamicOperation.StringEqual or DynamicOperation.StringNotEqual
         or DynamicOperation.StringLess or DynamicOperation.StringLessOrEqual or DynamicOperation.StringGreater or DynamicOperation.StringGreaterOrEqual
-        or DynamicOperation.StringCompare or DynamicOperation.TypeOf => converted ? Refused : DynamicTrap.None,
+        or DynamicOperation.StringCompare or DynamicOperation.TypeOf or DynamicOperation.ToInteger or DynamicOperation.ToFloat => converted ? Refused : DynamicTrap.None,
       _ => Refused
     };
   }
@@ -244,10 +251,21 @@ public sealed class PerlSemantics : IDynamicSemantics {
           new IrThrowExpression(IrType.F64, new IrNew(IrType.Object(IrExceptionClass.DivideByZeroException),
             IrExceptionClass.Constructor(IrExceptionClass.DivideByZeroException, 1), [new IrStrConst(PerlHelpers.DivisionByZero)])),
           new IrBinary(IrBinaryOp.Divide, x, divisor));
+      case DynamicOperation.Add or DynamicOperation.Subtract or DynamicOperation.Multiply when i is not null && j is not null && Ranged(operation, leftType, rightType) is not null:
+        return new IrBinary(operation switch {
+          DynamicOperation.Add => IrBinaryOp.Add,
+          DynamicOperation.Subtract => IrBinaryOp.Subtract,
+          _ => IrBinaryOp.Multiply
+        }, i, j);
       case DynamicOperation.Negate when x is not null:
         return new IrUnary(IrUnaryOp.Negate, x);
-      case DynamicOperation.ToNumber when i is not null:
+      case DynamicOperation.ToNumber or DynamicOperation.ToInteger when i is not null:
         return i;
+      case DynamicOperation.ToInteger when IsUnsigned(a):
+        // A UV where an IV is wanted is its bits.
+        return new IrConvert(IrType.I64, left, IrConversion.Wrap);
+      case DynamicOperation.ToFloat when (x ?? Real(i)) is { } real:
+        return real;
       case DynamicOperation.TypeOf when a is not null && Kinds(a) != PerlKinds.Any:
         return (a.Tag ?? IrVariants.TagOf(a.Type)) switch {
           IrVariantTag.Sequence => new IrStrConst("ARRAY"),
@@ -261,16 +279,41 @@ public sealed class PerlSemantics : IDynamicSemantics {
     }
   }
 
+  /// <summary>
+  /// The range of <c>+</c>, <c>-</c> or <c>*</c> of two IVs whose ranges prove the result an IV, as
+  /// perl's <c>pp_add</c>, <c>pp_subtract</c> and <c>pp_multiply</c> keep it where it does not
+  /// overflow; <see langword="null"/> for every other operation and operand, whose result may leave the
+  /// IVs for a UV or an NV.
+  /// </summary>
+  private static ValueRange? Ranged(DynamicOperation operation, DynamicType left, DynamicType right) {
+    if (left is not DynamicExact a || right is not DynamicExact b || !IsIv(a) || !IsIv(b))
+      return null;
+    var (x, y) = (a.Range ?? ValueRange.Of(a.Type), b.Range ?? ValueRange.Of(b.Type));
+    var range = operation switch {
+      DynamicOperation.Add => new ValueRange(x.Min + y.Min, x.Max + y.Max),
+      DynamicOperation.Subtract => new ValueRange(x.Min - y.Max, x.Max - y.Min),
+      DynamicOperation.Multiply when Small(x) && Small(y) => new ValueRange(
+        Int128.Min(Int128.Min(x.Min * y.Min, x.Min * y.Max), Int128.Min(x.Max * y.Min, x.Max * y.Max)),
+        Int128.Max(Int128.Max(x.Min * y.Min, x.Min * y.Max), Int128.Max(x.Max * y.Min, x.Max * y.Max))),
+      _ => (ValueRange?)null
+    };
+    return range is { } result && ValueRange.Of(IrType.I64).Covers(result) ? result : null;
+  }
+
+  /// <summary>Whether a range lies in the IVs, so that a product of two of them fits <see cref="Int128"/>.</summary>
+  private static bool Small(ValueRange range) => ValueRange.Of(IrType.I64).Covers(range);
+
+  /// <summary>Whether an exact element is an integer <see cref="Integer"/> takes as an IV; a UV is none.</summary>
+  private static bool IsIv(DynamicExact element) => element is { Type.Kind: IrTypeKind.I64, Tag: null or IrVariantTag.I64 }
+    or { Type: { IsInteger: true, IsEnum: false, Kind: not IrTypeKind.U64 }, Tag: null } or { Type.Kind: IrTypeKind.I32, Tag: IrVariantTag.I32 };
+
   private static bool IsBoolean(DynamicExact? element) => element is { Type.Kind: IrTypeKind.Bool, Tag: null or IrVariantTag.Bool };
 
   private static bool IsUnsigned(DynamicExact? element) => element is { Type.Kind: IrTypeKind.U64, Tag: null or IrVariantTag.U64 };
 
   /// <summary>An exact integer operand as an <c>i64</c>; <see langword="null"/> for any other operand, a UV's included.</summary>
-  private static IrExpr? Integer(IrExpr? operand, DynamicExact? element) => element switch {
-    { Type.Kind: IrTypeKind.U64 } => null,
-    { Type.Kind: IrTypeKind.I64, Tag: null or IrVariantTag.I64 } => operand, { Type: { IsInteger: true, IsEnum: false }, Tag: null } or { Type.Kind: IrTypeKind.I32, Tag: IrVariantTag.I32 } => new IrConvert(IrType.I64, operand!, IrConversion.Wrap),
-    _ => null
-  };
+  private static IrExpr? Integer(IrExpr? operand, DynamicExact? element)
+    => element is null || !IsIv(element) ? null : element.Type.Kind == IrTypeKind.I64 ? operand : new IrConvert(IrType.I64, operand!, IrConversion.Wrap);
 
   /// <summary>An exact binary64 operand; <see langword="null"/> for any other operand.</summary>
   private static IrExpr? Float(IrExpr? operand, DynamicExact? element)
@@ -326,6 +369,8 @@ public sealed class PerlSemantics : IDynamicSemantics {
       IrCall { Function: PerlHelpers.Ref, Arguments: [var a] } => new(DynamicOperation.TypeOf, a, null),
       IrCall { Function: PerlHelpers.ToNumber, Arguments: [var a] } => new(DynamicOperation.ToNumber, a, null),
       IrCall { Function: PerlHelpers.ToString, Arguments: [var a] } => new(DynamicOperation.ToString, a, null),
+      IrCall { Function: PerlHelpers.IntegerValue, Arguments: [var a] } => new(DynamicOperation.ToInteger, a, null),
+      IrCall { Function: PerlHelpers.NumberValue, Arguments: [var a] } => new(DynamicOperation.ToFloat, a, null),
       _ => null
     };
   }

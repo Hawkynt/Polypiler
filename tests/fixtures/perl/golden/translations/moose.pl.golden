@@ -1,0 +1,12 @@
+#### csharp exit 3 146
+moose.pl(57,1): error PLY1740: '->base_val' uses Perl's object system, which is outside the first Perl subset
+polypiler: 1 error(s), 0 warning(s)
+#### javascript exit 3 146
+moose.pl(57,1): error PLY1740: '->base_val' uses Perl's object system, which is outside the first Perl subset
+polypiler: 1 error(s), 0 warning(s)
+#### python exit 3 146
+moose.pl(57,1): error PLY1740: '->base_val' uses Perl's object system, which is outside the first Perl subset
+polypiler: 1 error(s), 0 warning(s)
+#### perl exit 3 146
+moose.pl(57,1): error PLY1740: '->base_val' uses Perl's object system, which is outside the first Perl subset
+polypiler: 1 error(s), 0 warning(s)

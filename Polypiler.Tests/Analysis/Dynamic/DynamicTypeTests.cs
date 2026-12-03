@@ -189,6 +189,7 @@ public sealed class DynamicTypeTests {
   public void Tags_HaveTheirElements() {
     Assert.That(DynamicType.OfTag(IrVariantTag.Empty), Is.EqualTo(DynamicType.Optional(DynamicType.Nothing, DynamicMissing.Empty)));
     Assert.That(DynamicType.OfTag(IrVariantTag.Null), Is.EqualTo(DynamicType.Optional(DynamicType.Nothing, DynamicMissing.Null)));
+    Assert.That(DynamicType.OfTag(IrVariantTag.Undefined), Is.EqualTo(DynamicType.Optional(DynamicType.Nothing, DynamicMissing.Undefined)), "undef is a missing value of its own");
     Assert.That(DynamicType.OfTag(IrVariantTag.I32), Is.EqualTo(E(IrType.I32)), "the tag of the type is no kind of its own");
     Assert.That(DynamicType.OfTag(IrVariantTag.Currency), Is.EqualTo(DynamicType.Exact(IrType.I64, IrVariantTag.Currency)));
     Assert.That(((DynamicExact)DynamicType.OfTag(IrVariantTag.Date)).BoxTag, Is.EqualTo(IrVariantTag.Date));
