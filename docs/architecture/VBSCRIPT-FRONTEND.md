@@ -36,10 +36,26 @@ counter starts in the widest kind of the start, the end and the step (`For i = 1
 object, no 94 for a `Null` bound, an `Integer` counter), the oracle tests compare on Windows only. `On Error Resume Next`,
 `On Error GoTo 0` and the `Err` object are the classic ones, and the error numbers are VBScript's.
 
-What the classic lowering does not take is a diagnostic, not a second lowering: an assigned `ByRef`
-parameter, a default member, a `Class_Terminate` with statements, a `Property Get` with parameters, a
-`For` or `For Each` under `On Error Resume Next`, a store that replaces an array field of a class, a
-contract of an array or an optional parameter, and the built-ins it lacks. Without `Option Explicit` a
+VBScript's own forms (#1745) take the shared lowering under `Script`; the classic Visual Basic module
+keeps refusing them. Under `On Error Resume Next` a `For`, a `For Each`, a `Do`, a `Select Case` and an
+`If` with `ElseIf` resume statement by statement inside: an error in the bounds, the collection or the
+tested value skips the block, an error in the test of a `Do` enters the body where the test comes first
+and leaves the loop where it comes last, and an `ElseIf` whose test fails enters its branch. A `ByRef`
+parameter the procedure assigns, or passes on to another, keeps its value in the signature the host
+calls; the procedure leaves its last value in a global array of outputs however it ends, and a call that
+passes a variable or an element of an array writes it back, also where the call fails. An expression,
+a constant and a parenthesized argument (`Inc (k)`, `Inc(k)`, `Call Inc((k))`) are passed by value; one
+variable passed twice, a module-level variable the procedure reaches itself and a field of a class are
+refused, as a copy cannot tell them from a reference. The default member (`Public Default Property
+Get`, `Function` or `Sub`) is the value of an object where a `Let`, an operator or a built-in reads it,
+its result read as a value in turn, and what `o(1)` calls and `o(1) = v` stores into; `Set x = o`
+copies the reference, a class without one raises 438 and a wrong number of arguments 450. A `Property
+Get` takes parameters, and the `Property Let` or `Set` of the same name takes them before its value.
+
+What the classic lowering does not take is a diagnostic, not a second lowering: a `Class_Terminate`
+with statements, the `ReDim` of a variable that held a scalar (the IR's `Variant` holds no array), a
+store that replaces an array field of a class, a contract of an array or an optional parameter, and the
+built-ins it lacks. Without `Option Explicit` a
 name a procedure assigns is a local of its own; a name it only reads and nobody declares is not.
 
 ## Pipeline
