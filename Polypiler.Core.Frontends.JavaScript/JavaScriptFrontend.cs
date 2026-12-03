@@ -191,6 +191,14 @@ public static partial class JavaScriptFrontend {
     + "throws a RangeError; where the remainder of two non-negative integers is no operand of a coercion, where the dividend under a "
     + "coercion has an effect, and for BigInts, the imported code traps with 'divide by zero' and 'integer overflow'");
 
+  /// <summary>
+  /// JavaScript's semantics table (#1639, ADR 0300 decision 4): the element an operator gives on
+  /// operands of known kinds, the <c>TypeError</c> it may raise and the typed IR of the pairs that have
+  /// one, over the helpers of <see cref="Polypiler.Core.Frontends.JavaScript.Semantics.JsHelpers"/>, which the shared de-dynamicization
+  /// reads for a module whose <see cref="IrModule.DynamicSemantics"/> names it.
+  /// </summary>
+  public static Polypiler.Core.Analysis.Dynamic.IDynamicSemantics Semantics => Polypiler.Core.Frontends.JavaScript.Semantics.JsSemantics.Instance;
+
   /// <summary>Imports one JavaScript source file, a script or a module.</summary>
   /// <param name="path">The name of the file, used in diagnostics; its stem names the module.</param>
   /// <param name="source">The text of the file.</param>

@@ -95,7 +95,25 @@ public enum DynamicOperation {
   /// (<see cref="DynamicCall.Step"/>): at most the limit for a step that is not negative, at least it
   /// otherwise. An IR <c>bool</c>.
   /// </summary>
-  LoopTest
+  LoopTest,
+
+  /// <summary>JavaScript's <c>&lt;&lt;</c>.</summary>
+  ShiftLeft,
+
+  /// <summary>JavaScript's <c>&gt;&gt;</c>, the sign kept.</summary>
+  ShiftRight,
+
+  /// <summary>JavaScript's <c>&gt;&gt;&gt;</c>, zeros shifted in.</summary>
+  ShiftRightUnsigned,
+
+  /// <summary>JavaScript's <c>===</c>: equal without a conversion.</summary>
+  StrictEqual,
+
+  /// <summary>JavaScript's <c>!==</c>.</summary>
+  StrictNotEqual,
+
+  /// <summary>JavaScript's <c>typeof</c>: the name of a value's type, an IR <c>str</c>.</summary>
+  TypeOf
 
 }
 

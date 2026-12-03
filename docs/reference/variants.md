@@ -116,6 +116,26 @@ The tests run every operator on every pair of sample values of the scalar kinds 
 the interpreter and hold each result's kind against the table, each failure against its trap; they
 found that `"12" + date` is a `Date`, as the helpers compute it, where the lowering had said `Double`.
 
+The second is JavaScript's, `JavaScriptFrontend.Semantics` (`JsSemantics`), with its runtime in
+`JsHelpers`: ECMA-262's ToPrimitive, ToNumber, ToString, ToBoolean, ToInt32 and ToUint32, Abstract
+and Strict Equality, the relational comparison and the operators `+ - * / % ** & | ^ << >> >>>`,
+unary `-` and `~`, and `typeof`, written as IR functions (`PlyJs*`) over the variant's tag and
+payload. A Number is an `f64`, and every integer or `f32` element is a Number too, so two of them
+join to an `f64`; `undefined` and `null` are the two missing values; an array, a plain object and an
+instance convert to their text (an array's elements joined by commas, `"[object Object]"` otherwise),
+and `===` compares them by identity - a map's too, which `IrReferenceEquals` accepts. `+` is a string
+when either side is only a string or an object, a Number when neither may be one, and a union of the
+two otherwise; the other arithmetic and bitwise operators give a Number, the comparisons a Boolean.
+A function converted (its source text is not kept) and a BigInt anywhere but in `===` and `typeof` are
+refused with a `TypeError`, which `Trap` states. Typed expansions exist for numbers (the operators,
+with ToInt32 and the five low bits of a shift count), for strings (`+`, the comparisons by code unit,
+`==`, `===`), for a string and a primitive under `+`, for a Number and a string under `==`, and for
+the conversions and `typeof` of one exact kind. The tests run every operator on every pair of 29
+sample values through the helpers in the interpreter and compare each outcome with node's on the
+same values, recorded in `tests/fixtures/javascript/semantics/golden/operators.golden` by
+`record.mjs` beside it; an `EndToEnd` test runs node again. The refusals are the only differences,
+and `**`, which ECMA-262 leaves implementation-approximated, may differ by one unit in the last place.
+
 ## De-dynamicization
 
 The shared pass `DeDynamicize` (`Polypiler.Core.Optimize/Specialize`, ADR 0300 decisions 1 and 3)
