@@ -34,3 +34,5 @@ tests/fixtures/javascript/golden/trees/* text eol=lf
 tests/fixtures/**/*.js text eol=lf
 # The outcomes node records of JavaScript's operators (#1639) are a sealed golden file; its hash is over LF bytes.
 tests/fixtures/javascript/semantics/golden/* text eol=lf
+# BitBench's ReadMe.md (#133) is pinned by its hash, which is over LF bytes.
+tests/fixtures/types/bitbench/ReadMe.md text eol=lf

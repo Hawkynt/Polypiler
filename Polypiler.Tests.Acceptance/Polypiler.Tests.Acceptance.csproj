@@ -48,6 +48,7 @@
     <Compile Include="..\Polypiler.Tests\Backends\VisualBasic\VbNetFixtures.cs" LinkBase="Backends\VisualBasic" />
     <Compile Include="..\Polypiler.Tests\Frontends\JavaScript\Support\*.cs" LinkBase="Frontends\JavaScript\Support" />
     <Compile Include="..\Polypiler.Tests\Frontends\Python\Support\*.cs" LinkBase="Frontends\Python\Support" />
+    <Compile Include="..\Polypiler.Tests\Types\Support\*.cs" LinkBase="Types\Support" />
     <Compile Include="..\Polypiler.Tests\Frontends\Kotlin\Support\*.cs" LinkBase="Frontends\Kotlin\Support" />
     <Compile Include="..\Polypiler.Tests\Frontends\Rust\Support\*.cs" LinkBase="Frontends\Rust\Support" />
     <Compile Include="..\Polypiler.Tests\Frontends\Go\Support\*.cs" LinkBase="Frontends\Go\Support" />
@@ -95,6 +96,7 @@
     <ProjectReference Include="..\Polypiler.Core.Frontends.Go\Polypiler.Core.Frontends.Go.csproj" />
     <ProjectReference Include="..\Polypiler.Core.IR\Polypiler.Core.IR.csproj" />
     <ProjectReference Include="..\Polypiler.Core.MachineSemantics\Polypiler.Core.MachineSemantics.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Types\Polypiler.Core.Types.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Optimize\Polypiler.Core.Optimize.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Verification\Polypiler.Core.Verification.csproj" />
     <ProjectReference Include="..\Polypiler.Permutation\Polypiler.Permutation.csproj" />
