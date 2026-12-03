@@ -1,0 +1,4 @@
+# Refused: a row that is not one of the 20 of PRD §30.1 (PLY0700).
+schema: 1
+features:
+  - { name: class, row: objects, semantics: [], fallbacks: [], planned: false, lowering: null }

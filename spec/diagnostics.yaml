@@ -27,6 +27,8 @@ blocks:
   - { first: PLY0400, last: PLY0499, area: recognition }
   - { first: PLY0500, last: PLY0599, area: legalization }
   - { first: PLY0600, last: PLY0699, area: interop }
+  # objects is divided by concern (OBJ-REGISTRY): contracts and runtime 0700-0710, lowering rules
+  # 0711-0739, reverse recognition 0740-0749, target profiles 0750-0769; 0770-0799 are reserved.
   - { first: PLY0700, last: PLY0799, area: objects }
   # permutation is divided by concern (PERM-MODEL): model and hierarchy 0800-0809, networks and
   # primitives 0810-0819, search and equivalence 0820-0829, recovery 0830-0839, target profiles
@@ -1009,6 +1011,33 @@ codes:
     area: recognition
     owner: "#1700"
     surfaces: "standard error of polypiler translate, when the solver proof of a recognition candidate runs out of the time limit of its ProofBudget before its work limit; the ProofTimeLimitException of SmtRecognitionProver.Prove"
+  - code: PLY0700
+    severity: error
+    exit: UsageError
+    title: invalid feature registry
+    message: "feature registry '<file>': <reason>"
+    rule: objects.registry.invalid
+    area: objects
+    owner: OBJ-REGISTRY
+    surfaces: "the IDiagnosticSink of FeatureRegistry.Load and Read, and standard error of polypiler-tooling spec feature-names, for a registry file that cannot be read, is not YAML of the registry's form, has another schema, a name not in kebab case, a duplicate name, a row that is not one of the 20 of PRD §30.1, or a planned feature without a lowering issue or without fallbacks; the registry is then not returned"
+  - code: PLY0701
+    severity: error
+    exit: InternalError
+    title: unknown object-model feature
+    message: "unknown object-model feature '<name>'; did you mean '<feature>'?"
+    rule: objects.registry.unknown
+    area: objects
+    owner: OBJ-REGISTRY
+    surfaces: "FeatureDiagnostics.NeedsContract and UnknownFeature, for a name that is no feature of the registry; the suggestion is the feature FeatureRegistry.Suggest names, at an edit distance of at most 2, and is left out when there is none"
+  - code: PLY0703
+    severity: error
+    exit: UnsupportedConstruct
+    title: object-model contract needed
+    message: "<construct> needs the object-model contract '<feature>'"
+    rule: objects.contract.needed
+    area: objects
+    owner: OBJ-REGISTRY
+    surfaces: "FeatureDiagnostics.NeedsContract, the one factory frontends call for a construct whose feature of the registry has no contract yet, at the construct in the source"
   - code: PLY0800
     severity: error
     exit: UnsupportedConstruct
