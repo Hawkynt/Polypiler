@@ -1,0 +1,12 @@
+#### csharp exit 3 162
+Legacy58.pm(11,1): error PLY1702: 'Add that may promote Perl's integer result to float' is not supported by the Perl frontend
+polypiler: 1 error(s), 0 warning(s)
+#### javascript exit 3 162
+Legacy58.pm(11,1): error PLY1702: 'Add that may promote Perl's integer result to float' is not supported by the Perl frontend
+polypiler: 1 error(s), 0 warning(s)
+#### python exit 3 162
+Legacy58.pm(11,1): error PLY1702: 'Add that may promote Perl's integer result to float' is not supported by the Perl frontend
+polypiler: 1 error(s), 0 warning(s)
+#### perl exit 3 162
+Legacy58.pm(11,1): error PLY1702: 'Add that may promote Perl's integer result to float' is not supported by the Perl frontend
+polypiler: 1 error(s), 0 warning(s)

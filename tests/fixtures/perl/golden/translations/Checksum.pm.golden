@@ -1,0 +1,12 @@
+#### csharp exit 3 163
+Checksum.pm(11,1): error PLY1722: string operation 'length on i64' is not supported; the Perl subset handles byte strings only
+polypiler: 1 error(s), 0 warning(s)
+#### javascript exit 3 163
+Checksum.pm(11,1): error PLY1722: string operation 'length on i64' is not supported; the Perl subset handles byte strings only
+polypiler: 1 error(s), 0 warning(s)
+#### python exit 3 163
+Checksum.pm(11,1): error PLY1722: string operation 'length on i64' is not supported; the Perl subset handles byte strings only
+polypiler: 1 error(s), 0 warning(s)
+#### perl exit 3 163
+Checksum.pm(11,1): error PLY1722: string operation 'length on i64' is not supported; the Perl subset handles byte strings only
+polypiler: 1 error(s), 0 warning(s)
