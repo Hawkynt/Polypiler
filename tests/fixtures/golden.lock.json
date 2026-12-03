@@ -7473,8 +7473,8 @@
     },
     {
       "path": "tests/fixtures/perl/golden/translations/bounds.pl.golden",
-      "sha256": "4e43b8424dcae753e49097739f538f972d30af3ce9c4a23cd549d88b77f2cdb4",
-      "bytes": 658
+      "sha256": "d7183849c5052bae3cc35bd1d691017ed5bc6b0a217090f1290f9853ecea320b",
+      "bytes": 718
     },
     {
       "path": "tests/fixtures/perl/golden/translations/calc.pl.golden",
@@ -7518,8 +7518,8 @@
     },
     {
       "path": "tests/fixtures/perl/golden/translations/remaining.pl.golden",
-      "sha256": "a3add9666cb59531504450624c405127f0c16cf7fe6c9b2e5956365024f397d5",
-      "bytes": 654
+      "sha256": "72386e65b376742270dc2ed758087a9f3cbdc272ab43fa935bf2da9e10036629",
+      "bytes": 702
     },
     {
       "path": "tests/fixtures/perl/golden/translations/roles.pl.golden",
