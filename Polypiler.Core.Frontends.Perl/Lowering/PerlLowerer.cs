@@ -82,16 +82,24 @@ internal sealed partial class PerlLowerer {
 
   public static PerlImportResult LowerTree(string file, PerlDocument document, IReadOnlyDictionary<string, PerlExpr?> constants, PerlImportOptions options) {
     try {
-      var packages = CollectPackageInfo(document);
-      var shells = PreScanClassShells(document, packages);
-      IrType? ResolveNamed(string name) {
-        if (shells.TryGetValue(name, out var decl))
-          return decl is IrClassType c ? IrType.Object(c) : IrType.Object((IrInterfaceType)decl);
-        return null;
+      (PerlLowerer Lowerer, IrModule Module, PerlContracts Contracts) Lowered(PerlArgumentTypes? callers) {
+        var packages = CollectPackageInfo(document);
+        var shells = PreScanClassShells(document, packages);
+        IrType? ResolveNamed(string name) {
+          if (shells.TryGetValue(name, out var decl))
+            return decl is IrClassType c ? IrType.Object(c) : IrType.Object((IrInterfaceType)decl);
+          return null;
+        }
+        var parsed = PerlContracts.Parse(options.Contracts, msg => new Refusal(PerlFrontend.CompileFailed, "compilation failed: " + msg, 1), ResolveNamed);
+        var made = new PerlLowerer(document, constants, packages, parsed, options) { _callers = callers };
+        return (made, made.BuildModule(file, shells), parsed);
       }
-      var contracts = PerlContracts.Parse(options.Contracts, msg => new Refusal(PerlFrontend.CompileFailed, "compilation failed: " + msg, 1), ResolveNamed);
-      var lowerer = new PerlLowerer(document, constants, packages, contracts, options);
-      var module = lowerer.BuildModule(file, shells);
+
+      // Parameters that callers pass arrays to take the callers' element types: the first lowering
+      // sees what they pass, the second gives each such sub those types (#1595).
+      var (lowerer, module, contracts) = Lowered(null);
+      if (lowerer._passed.Count > 0)
+        (lowerer, module, contracts) = Lowered(PerlArgumentTypes.Of(lowerer._passed, lowerer._subs));
       var problems = IrVerifier.Verify(module);
       return problems.Count == 0
         ? new(module, [], contracts.Recorded, lowerer._exports, lowerer._testFunctions)
@@ -236,6 +244,7 @@ internal sealed partial class PerlLowerer {
           : (listed && (this._options.ExportFilter is null || this._options.ExportFilter.Contains(subName)));
         var key = pkgName == "main" ? subName : $"{pkgName}::{subName}";
         this._subs[key] = (pkgName, subName, sub, isPublic);
+        this.RegisterCopies(key, pkgName, subName, sub);
         if (isPublic)
           this._exports.Add(pkgName == "main" ? $"main::{subName}" : key);
       }
@@ -350,8 +359,8 @@ internal sealed partial class PerlLowerer {
 
   /// <summary>The type a sub returns: its contract's, or a scalar of any kind.</summary>
   private IrType ReturnTypeOf(string package, string name)
-    => this._contracts.TryGetType(package, name, "return", out var type) ? type
-      : this._inferredResults.TryGetValue((package, name), out var inferred) ? inferred : IrType.Variant;
+    => this._contracts.TryGetType(package, this.Original(package, name), "return", out var type) ? type
+      : this._inferredResults.TryGetValue((package, this.Original(package, name)), out var inferred) ? inferred : IrType.Variant;
 
   /// <summary>The types of a sub's parameters, as <see cref="ExtractParameters"/> will find them, for the calls lowered before the sub.</summary>
   private List<IrType> PredictParameterTypes(string package, string name, PerlSub sub) {
@@ -446,7 +455,7 @@ internal sealed partial class PerlLowerer {
       foreach (var target in unpack.Variables) {
         if (target.Sigil is '$' or '@') {
           var lex = target.Name;
-          var ptype = this.ProvenParameter(sub, name, target.Lexical, this.ResolveParamType(package, name, lex, target.Sigil == '@'));
+          var ptype = this.ProvenParameter(sub, package, name, parameters.Count, target.Lexical, this.ResolveParamType(package, name, lex, target.Sigil == '@'));
           var param = new IrLocal(lex, ptype);
           if (!this._variables.TryAdd(target.Lexical!, param))
             throw this.Fail(PerlFrontend.SubUnsupported, $"duplicate parameter {lex}");
@@ -485,7 +494,7 @@ internal sealed partial class PerlLowerer {
     foreach (var stmt in nonState) {
       if (stmt is PerlExpressionStatement { Modifier: null, Expression: PerlAssign { Operator: "=", Target: PerlDeclaration { Kind: PerlDeclarator.My, Parenthesized: false, Variables: [{ Sigil: '$' } variable] }, Value: PerlCall { Builtin: true, Name: "shift" } } }) {
         consumed.Add(stmt);
-        var ptype = this.ProvenParameter(sub, name, variable.Lexical, this.ResolveParamType(package, name, variable.Name, false));
+        var ptype = this.ProvenParameter(sub, package, name, parameters.Count, variable.Lexical, this.ResolveParamType(package, name, variable.Name, false));
         var param = new IrLocal(variable.Name, ptype);
         this._variables[variable.Lexical!] = param;
         parameters.Add(param);
@@ -514,7 +523,7 @@ internal sealed partial class PerlLowerer {
   }
 
   private IrType ResolveParamType(string package, string func, string paramName, bool isArray) {
-    if (this._contracts.TryGetType(package, func, paramName, out var type))
+    if (this._contracts.TryGetType(package, this.Original(package, func), paramName, out var type))
       return type;
     return isArray ? IrType.List(IrType.I64) : IrType.Variant;
   }
@@ -591,10 +600,11 @@ internal sealed partial class PerlLowerer {
     if (lookupKey is null)
       throw this.Fail(PerlFrontend.UnresolvedModule, calleeName);
 
+    var args = argOps.Select(a => this.LiftExpr(a, PerlWant.List)).ToList();
+    lookupKey = this.CallTarget(lookupKey, args);
     var entry = this._subs[lookupKey];
     var irTarget = this.IrFunctionName(entry.Package, entry.Name);
     var (retType, parameterTypes) = this._signatures[lookupKey];
-    var args = argOps.Select(a => this.LiftExpr(a, PerlWant.List)).ToList();
     // A sub called with fewer arguments than it unpacks sees undef in the rest.
     for (var i = args.Count; i < parameterTypes.Count; ++i)
       args.Add(DefaultExpr(parameterTypes[i]));

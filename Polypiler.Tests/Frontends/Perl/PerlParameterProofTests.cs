@@ -52,9 +52,36 @@ public sealed class PerlParameterProofTests {
     => Assert.That(ParameterOf(Import("sub f { my ($a) = @_; return $a->[0]; }", "f.a: list<i32>\nf.return: i32\n"), "f"), Is.EqualTo(IrType.List(IrType.I32)));
 
   [Test]
-  public void ASubTheFileCallsWaitsForItsCallersAndStaysRefused() {
-    var result = Import("sub f { my ($a) = @_; return $a->[0]; }\nsub g { my @l = (1, 2); return f(\\@l); }");
-    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Code), Has.Some.EqualTo("PLY1720"));
+  public void AnInnerSubTakesTheListTypeItsCallersPass() {
+    var result = Import("sub _first { my ($a) = @_; return $a->[0]; }\nsub g { my @l = (5, 6); return _first(\\@l); }", "g.return: i32\n");
+    var list = result.Module!.Functions.Single(function => function.Name == "g").Locals.Single(local => local.Name == "l").Type;
+    Assert.That(ParameterOf(result, "_first"), Is.EqualTo(list));
+    Assert.That(list.Element!.IsVariant, Is.False);
+    Assert.That(IrInterpreter.Call(result.Module!, "g", []), Is.EqualTo(5));
+  }
+
+  [Test]
+  public void ASubOthersMayCallKeepsItsListOfScalarsAndGetsACopyForItsCallersType() {
+    var result = Import("sub first { my ($a) = @_; return $a->[0]; }\nsub g { my @l = (5, 6); return first(\\@l); }", "g.return: i32\n");
+    Assert.That(ParameterOf(result, "first"), Is.EqualTo(IrType.List(IrType.Variant)));
+    var copy = result.Module!.Functions.Single(function => function.Name.StartsWith("first__", System.StringComparison.Ordinal));
+    Assert.That((copy.IsPublic, copy.Parameters[0].Type.Element!.IsVariant), Is.EqualTo((false, false)));
+    Assert.That(IrInterpreter.Call(result.Module!, "g", []), Is.EqualTo(5));
+  }
+
+  [Test]
+  public void CallersThatPassDifferentListsGetACopyEach() {
+    var result = Import("sub _first { my ($a) = @_; return $a->[0]; }\nsub g { my @l = (5, 6); return _first(\\@l); }\nsub h { my @s = ('x', 'y'); return _first(\\@s); }", "g.return: i32\nh.return: str\n");
+    Assert.That(result.Diagnostics, Is.Empty, string.Join("\n", result.Diagnostics));
+    var copies = result.Module!.Functions.Where(function => function.Name.StartsWith("_first__", System.StringComparison.Ordinal)).ToArray();
+    Assert.That(copies.Select(copy => copy.Parameters[0].Type).Distinct().Count(), Is.EqualTo(2));
+    Assert.That((IrInterpreter.Call(result.Module!, "g", []), IrInterpreter.Call(result.Module!, "h", [])), Is.EqualTo((5, "x")));
+  }
+
+  [Test]
+  public void TwoParametersWhoseCallersDisagreeAreNotCopiedAndTheSubIsRefused() {
+    var result = Import("sub _pair { my ($a, $b) = @_; return $a->[0]; }\nsub g { my @l = (5); my @s = ('x'); return _pair(\\@l, \\@s); }\nsub h { my @l = (5); my @s = ('x'); return _pair(\\@s, \\@l); }");
+    Assert.That((result.Module, result.Diagnostics.Count > 0), Is.EqualTo(((IrModule?)null, true)));
   }
 
 }
