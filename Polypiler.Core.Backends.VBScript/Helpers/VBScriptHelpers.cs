@@ -76,6 +76,7 @@ internal static class VBScriptHelpers {
   public const string StrTrim = "ply_str_trim";
   public const string StrPad = "ply_str_pad";
   public const string CheckNull = "ply_chk_null";
+  public const string VariantLet = "ply_let";
   public const string Unwrap = "ply_unwrap";
   public const string UnwrapObj = "ply_unwrap_o";
   public const string ErrSupport = "ply_err_support";
@@ -141,7 +142,7 @@ internal static class VBScriptHelpers {
     NewArr, CheckIdx, ArrCopy, ArrFill, ArrEq, LoadEndian, StoreEndian,
     StrUnit, StrFromUnits, StrToUnits, StrRepeat, StrSub, StrIndexOf, StrLastIndexOf,
     StrStarts, StrEnds, StrContains, StrReplace, StrReplaceFirst, StrSplit, StrTrim, StrPad,
-    CheckNull, Unwrap, UnwrapObj, ErrSupport, WriteLine, FmtNum, FmtBool, FmtVb, FmtRadix, ParseNum,
+    CheckNull, VariantLet, Unwrap, UnwrapObj, ErrSupport, WriteLine, FmtNum, FmtBool, FmtVb, FmtRadix, ParseNum,
     Cell, CollectionSupport, ArrSeq, TaskSupport, SpanSupport, PtrSupport
   ];
 
@@ -819,6 +820,11 @@ internal static class VBScriptHelpers {
         If o Is Nothing Then Err.Raise vbObjectError + 1004, "NullReferenceException", "Object reference not set to an instance of an object."
         Set ply_chk_null = o
       End Function
+      """,
+    [VariantLet] = """
+      Sub ply_let(ByRef d, ByVal s)
+        If IsObject(s) Then Set d = s Else d = s
+      End Sub
       """,
     [Unwrap] = """
       Function ply_unwrap(ByVal v)

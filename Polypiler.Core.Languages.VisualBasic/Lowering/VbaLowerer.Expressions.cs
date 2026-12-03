@@ -50,6 +50,8 @@ internal sealed partial class VbaLowerer {
         return this.Unary(unary);
       case VbaBinary binary:
         return this.Binary(binary);
+      case VbaNew or VbaNothing or VbaMe:
+        return this.ObjectExpression(expression);
       default:
         throw this.Unsupported(expression.Line, expression.GetType().Name);
     }
@@ -83,10 +85,12 @@ internal sealed partial class VbaLowerer {
       return local;
     if (this._locals.TryGetValue(name.Name, out var variable))
       return new(new IrLocalRef(variable.Local), variable.Type) { Tags = this.Flowing(name.Name, variable.Type) ?? variable.Tags };
+    if (this.ClassName(name.Name, [], name.Line) is { } member)
+      return member;
     if (this._constants.TryGetValue(name.Name, out var constant))
       return constant;
     if (this._globals.TryGetValue(name.Name, out var global))
-      return Returned(new IrGlobalRef(global.Global), global.Type);
+      return this.Returned(new IrGlobalRef(global.Global), global.Type);
     if (this._procedures.TryGetValue(name.Name, out var signature) && signature.Returns is not null) {
       var called = this.Call(ref signature, [], name.Line, name);
       return Returned(called, signature);
@@ -107,17 +111,22 @@ internal sealed partial class VbaLowerer {
     }
 
     var record = this.Expression(member.Target);
+    if (this.Script && record.Type.Kind != VbaKind.Record)
+      return this.Through(record, member.Name, Access.Get, [], member.Line);
     var (field, type) = this.Field(record.Type, member.Name, member.Line);
     return new(new IrFieldLoad(record.Expr, field), type);
   }
 
   private VbaValue Call(VbaCall call) {
+    if (call.Target is VbaName named && !this._locals.ContainsKey(named.Name) && this.ClassName(named.Name, call.Arguments, call.Line) is { } member)
+      return member;
+
     if (call.Target is VbaName name) {
       if (this.Lookup(name.Name) is { Type.IsArray: true } || this._localConstants.ContainsKey(name.Name)) {
         if (call.Arguments.Count != 1)
           throw this.Unsupported(call.Line, "a multidimensional array");
         var array = this.Name(name);
-        return Element(new IrArrayLoad(array.Expr, this.Index(call.Arguments[0], array.Type, call.Line)), array.Type.Element!);
+        return this.Element(new IrArrayLoad(array.Expr, this.Index(call.Arguments[0], array.Type, call.Line)), array.Type.Element!);
       }
 
       if ((this._inference?.Candidates.Contains(name.Name) == true || this.Lookup(name.Name) is { Type.IsVariant: true }) && !this._procedures.ContainsKey(name.Name))
@@ -136,15 +145,19 @@ internal sealed partial class VbaLowerer {
       throw this.Unresolved(call.Line, $"'{name.Name}' is no array, function or built-in function of the subset");
     }
 
+    // A member of an object called, or read with arguments: VBScript has no records.
+    if (this.Script && call.Target is VbaMember { Target: var owner } method && !IsErr(owner))
+      return this.Through(this.Expression(owner), method.Name, Access.Get, call.Arguments, call.Line);
+
     // An element of an array that is a field: r.values(i).
     var target = this.Expression(call.Target);
     if (!target.Type.IsArray || call.Arguments.Count != 1)
       throw this.Unsupported(call.Line, "the call of a member");
-    return Element(new IrArrayLoad(target.Expr, this.Index(call.Arguments[0], target.Type, call.Line)), target.Type.Element!);
+    return this.Element(new IrArrayLoad(target.Expr, this.Index(call.Arguments[0], target.Type, call.Line)), target.Type.Element!);
   }
 
   /// <summary>An element of an array: one of a <c>Variant</c> array may hold anything.</summary>
-  private static VbaValue Element(IrExpr load, VbaType element) => new(load, element) { Tags = element.IsVariant ? VbaTags.Any : VbaTags.None };
+  private VbaValue Element(IrExpr load, VbaType element) => new(load, element) { Tags = element.IsVariant ? this.Outside : VbaTags.None };
 
   /// <summary>An index of an array, a <c>Long</c> less the array's lower bound.</summary>
   private IrExpr Index(VbaExpr index, VbaType array, int line) {
@@ -200,7 +213,7 @@ internal sealed partial class VbaLowerer {
   }
 
   private VbaValue Unary(VbaUnary unary) {
-    var operand = this.Expression(unary.Operand);
+    var operand = this.LetValue(this.Expression(unary.Operand));
     if (operand.Type.IsVariant || operand.Promoted is not null || (operand.IsVariant && unary.Operator == "-"))
       return this.VariantUnary(unary.Operator, operand, unary.Line);
     if (unary.Operator == "Not" && operand.IsVariant) {
@@ -239,14 +252,16 @@ internal sealed partial class VbaLowerer {
 
   private VbaValue Binary(VbaBinary binary) {
     var op = binary.Operator;
+    if (op == "Is" && this.Script)
+      return this.Is(this.Expression(binary.Left), this.Expression(binary.Right));
     if (op is "Like" or "Is")
       throw this.Unsupported(binary.Line, op);
 
-    var left = this.Expression(binary.Left);
+    var left = this.LetValue(this.Expression(binary.Left));
     if (op is "And" or "Or" or "Xor" or "Eqv" or "Imp")
       return this.Logical(op, left, binary.Right, binary.Line);
 
-    var right = this.Expression(binary.Right);
+    var right = this.LetValue(this.Expression(binary.Right));
     if (left.IsVariant || right.IsVariant)
       return this.VariantBinary(op, left, right, binary.Line);
     if (op is "=" or "<>" or "<" or "<=" or ">" or ">=")
@@ -389,7 +404,7 @@ internal sealed partial class VbaLowerer {
   /// both operands as Visual Basic does; otherwise bitwise on the integers.
   /// </summary>
   private VbaValue Logical(string op, VbaValue left, VbaExpr rightExpression, int line) {
-    var right = this.Expression(rightExpression);
+    var right = this.LetValue(this.Expression(rightExpression));
     if (left.Type.IsVariant || right.Type.IsVariant || left.Promoted is not null || right.Promoted is not null)
       return this.VariantLogical(op, left, right, line);
     if (left.IsVariant || right.IsVariant) {
@@ -493,7 +508,7 @@ internal sealed partial class VbaLowerer {
 
   /// <summary>A condition: a <c>Boolean</c>, or a number that is not zero.</summary>
   private IrExpr Condition(VbaExpr expression) {
-    var value = this.Expression(expression);
+    var value = this.LetValue(this.Expression(expression));
     if (value.Type.IsVariant)
       return this.VariantCondition(value, expression.Line);
     if (value.Type.Kind == VbaKind.Boolean)
@@ -549,6 +564,8 @@ internal sealed partial class VbaLowerer {
   private IrExpr Coerce(VbaValue value, VbaType target, int line) {
     if (value.Type == target)
       return value.Expr;
+    if (target.IsObject || value.Type.IsObject)
+      return this.CoerceObject(value, target, line);
     // A dynamic value the inference knows to hold exactly the target's kind is its payload.
     if (value.Type.IsVariant && value.Promoted is null && TagOf(target.Kind) is var kind and not VbaTags.None && value.Tags == kind && VarTypeOf(target, line) is var tag)
       return new IrVariantValue(value.Expr, tag) { IsTested = true };

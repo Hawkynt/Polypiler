@@ -80,6 +80,8 @@ internal sealed partial class VbaLowerer(string file, List<Diagnostic> diagnosti
 
   public IrModule? Lower(VbaModule parsed) {
     this._module = parsed.Declarations;
+    this._hasClasses = parsed.Declarations.OfType<VbaClassDeclaration>().Any();
+    this.NameClasses(parsed.Declarations.OfType<VbaClassDeclaration>());
     this.PrepareErr(parsed.Declarations);
     var name = parsed.Name ?? Path.GetFileNameWithoutExtension(file);
     var procedures = new List<VbaProcedure>();
@@ -98,13 +100,21 @@ internal sealed partial class VbaLowerer(string file, List<Diagnostic> diagnosti
     if (diagnostics.Count > 0)
       return null;
 
+    functions.AddRange(this.ObjectHelpers(functions));
     functions.AddRange(this.Helpers());
     if (diagnostics.Count > 0)
       return null;
 
     var globals = this._globals.Values.Select(global => global.Global).Concat(this.ErrGlobals()).ToList();
-    return new IrModule(name, functions) { Types = this._declarations, Globals = globals, DynamicSemantics = this.Dynamic ? Semantics.Instance.Language : null };
+    // A script of constants alone is the table they make.
+    var constants = this.Script && procedures.Count == 0 ? this.ModuleConstants() : [];
+    return new IrModule(name, functions, constants) { Types = this._declarations, Globals = globals, DynamicSemantics = this.Dynamic ? Semantics.Instance.Language : null };
   }
+
+  /// <summary>The constants of the module as the constants of the IR's module, each a number, a truth value or a string.</summary>
+  private List<IrModuleConst> ModuleConstants() => [.. this._constants.Select(pair => pair.Value.Expr is IrStrConst text
+    ? IrModuleConst.OfStrings(pair.Key, IrType.String, [text.Value])
+    : new IrModuleConst(pair.Key, pair.Value.Expr.Type, [((IrConst)pair.Value.Expr).Value]))];
 
   #region Declarations
 
@@ -146,16 +156,20 @@ internal sealed partial class VbaLowerer(string file, List<Diagnostic> diagnosti
       case VbaVariableDeclaration variables:
         foreach (var variable in variables.Variables) {
           var type = this.VariableType(variable, false, this._module.OfType<VbaProcedure>().SelectMany(procedure => procedure.Body));
-          var global = new IrGlobal("g" + variable.Name, type.Ir, this.Initial(variable, type));
+          // A reference starts as Nothing, which a global holds without an initializer.
+          var global = new IrGlobal("g" + variable.Name, type.Ir, type.IsObject ? null : this.Initial(variable, type));
           this._globals[variable.Name] = (global, type);
         }
 
         break;
       case VbaProcedure procedure:
-        if (this._procedures.ContainsKey(procedure.Name))
+        if (this._procedures.ContainsKey(procedure.Name) || this._classes.ContainsKey(procedure.Name))
           throw this.Unresolved(procedure.Line, $"the procedure '{procedure.Name}' is declared twice");
         this._procedures[procedure.Name] = this.SignatureOf(procedure);
         procedures.Add(procedure);
+        break;
+      case VbaClassDeclaration type:
+        this.DeclareClass(type, procedures);
         break;
       case VbaUnsupportedDeclaration unsupported:
         throw this.Unsupported(unsupported.Line, unsupported.Construct);
@@ -251,6 +265,8 @@ internal sealed partial class VbaLowerer(string file, List<Diagnostic> diagnosti
       return VbaType.Long;
     if (this._types.TryGetValue(type.Name, out var record))
       return record;
+    if (this._classes.TryGetValue(type.Name, out var declared))
+      return VbaType.ObjectOf(declared.Type);
 
     var name = type.Name.ToLowerInvariant() switch {
       "object" => "Object",
@@ -326,7 +342,7 @@ internal sealed partial class VbaLowerer(string file, List<Diagnostic> diagnosti
     return new(procedure.Name, procedure.IsPublic, parameters, returns, procedure) {
       DeclaredVariant = [.. parameters.Select(parameter => parameter.Item2.IsVariant)],
       DeclaredVariantResult = returns is { IsVariant: true },
-      ResultTags = returns is { IsVariant: true } ? VbaTags.Any : VbaTags.None
+      ResultTags = returns is { IsVariant: true } ? this.Outside : VbaTags.None
     };
   }
 
@@ -336,6 +352,7 @@ internal sealed partial class VbaLowerer(string file, List<Diagnostic> diagnosti
     VbaKind.Record => new IrStructNew(type.Ir, [.. type.Record!.Fields.Select(field => this.Default(this._fields[Key(type.Record, field.Name)].Type, line))]),
     VbaKind.Array => new IrNewArray(type.Ir, new IrConst(IrType.I32, 0)),
     VbaKind.Variant => new IrVariantOf(IrVariantTag.Empty, null),
+    VbaKind.Object => new IrNull(type.Ir),
     _ => new IrConst(type.Ir, 0)
   };
 

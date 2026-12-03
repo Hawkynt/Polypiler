@@ -40,6 +40,9 @@ public static partial class VBScriptEmitter {
     private Dictionary<string, IrFunction> _functionMap = new(StringComparer.Ordinal);
 
     private IrModule _module = null!;
+
+    /// <summary>Whether a variant of the module may hold an object, whose store into a variant VBScript writes with <c>Set</c>.</summary>
+    private bool _objectVariants;
     private IrFunction? _currentFunction;
     private string _currentFunctionVbsName = "";
     private IrType _currentReturnType = IrType.Void;
@@ -54,6 +57,7 @@ public static partial class VBScriptEmitter {
 
     public IReadOnlyList<GeneratedFile> EmitModule(IrModule module) {
       this._module = module;
+      this._objectVariants = module.Functions.Any(function => IrTree.Nodes(function.Body).OfType<IrVariantOf>().Any(made => made.Tag == IrVariantTag.Object));
       if (module.ForeignFunctions.Count > 0)
         this.ReportConstruct($"foreign function '{module.ForeignFunctions[0].Name}'");
 
@@ -244,7 +248,7 @@ public static partial class VBScriptEmitter {
         var val = global.Initializer is { } expr
           ? this.CopyIfStruct(global.Type, this.EmitExpr(expr, globalInitStmts, 1), globalInitStmts, 1)
           : this.DefaultValue(global.Type);
-        globalInitStmts.Append("  ").Append(AssignPrefix(global.Type)).Append(name).Append(" = ").Append(val).Append('\n');
+        globalInitStmts.Append(this.Store(global.Type, name, val, "  "));
       }
 
       if (this._declaredDims.Count > 0)
@@ -275,7 +279,7 @@ public static partial class VBScriptEmitter {
 
         text.Append("  Private Sub Class_Initialize()\n");
         foreach (var field in st.Fields)
-          text.Append("    ").Append(AssignPrefix(field.Type)).Append(fields[field]).Append(" = ").Append(this.DefaultValue(field.Type)).Append('\n');
+          text.Append(this.Store(field.Type, fields[field], this.DefaultValue(field.Type), "    "));
         text.Append("  End Sub\n");
 
         text.Append("  Public Function ply_clone()\n");
@@ -314,7 +318,7 @@ public static partial class VBScriptEmitter {
         if (isEx)
           text.Append("    ply_kind = ").Append(VBScriptNaming.StringLiteral(cls.Name)).Append('\n');
         foreach (var field in cls.AllFields)
-          text.Append("    ").Append(AssignPrefix(field.Type)).Append(fields[field]).Append(" = ").Append(this.DefaultValue(field.Type)).Append('\n');
+          text.Append(this.Store(field.Type, fields[field], this.DefaultValue(field.Type), "    "));
         text.Append("  End Sub\n");
 
         text.Append("  Public Function ply_is(ByVal t)\n");
@@ -433,7 +437,7 @@ public static partial class VBScriptEmitter {
           paramDecls.Add($"{(p.Type.IsArray ? "ByRef" : "ByVal")} {rawName}");
           this._declaredDims.Add(pname);
           prologue.Append("  Set ").Append(pname).Append(" = New ply_Cell\n");
-          prologue.Append("  ").Append(AssignPrefix(p.Type)).Append(pname).Append(".Val = ").Append(rawName).Append('\n');
+          prologue.Append(this.Store(p.Type, pname + ".Val", rawName, "  ", true));
         } else if (this._addrBoxedLocals.Contains(p)) {
           this.Use(VBScriptHelpers.SpanSupport);
           var rawName = VBScriptNaming.Free("ply_p_" + pname, this._localTaken);

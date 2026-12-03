@@ -16,7 +16,8 @@ public static partial class VBScriptEmitter {
 
     /// <summary>Whether VBScript writes a variant of a tag: the subtypes it has a conversion function of, <c>Empty</c> and <c>Null</c>.</summary>
     private static bool Written(IrVariantTag tag) => tag is IrVariantTag.Empty or IrVariantTag.Null or IrVariantTag.I16 or IrVariantTag.I32
-      or IrVariantTag.F32 or IrVariantTag.F64 or IrVariantTag.Currency or IrVariantTag.Date or IrVariantTag.String or IrVariantTag.Bool or IrVariantTag.U8;
+      or IrVariantTag.F32 or IrVariantTag.F64 or IrVariantTag.Currency or IrVariantTag.Date or IrVariantTag.String or IrVariantTag.Bool or IrVariantTag.U8
+      or IrVariantTag.Object;
 
     private string RefuseTag(IrVariantTag tag) {
       this.Problems.Add(Diagnostic.Create(UnsupportedConstruct, null, $"a variant of the tag {tag}, which VBScript has no subtype of") with {
@@ -40,6 +41,9 @@ public static partial class VBScriptEmitter {
           return "Empty";
         case IrVariantTag.Null:
           return "Null";
+        case IrVariantTag.Object:
+          // An object, Nothing too, is the Variant that holds it.
+          return this.EmitExpr(made.Value!, pre, indent);
       }
 
       var value = this.EmitExpr(made.Value!, pre, indent);
@@ -60,18 +64,35 @@ public static partial class VBScriptEmitter {
       if (!value.IsTested) {
         var held = this.NewTemp("ply_v");
         var pad = Indent(indent);
-        pre.Append(pad).Append(held).Append(" = ").Append(variant).Append('\n');
+        pre.Append(this.Store(IrType.Variant, held, variant, pad));
         pre.Append(pad).Append("If VarType(").Append(held).Append(") <> ").Append((int)value.Tag)
           .Append(" Then Err.Raise vbObjectError + 1006, \"InvalidCastException\", \"Specified cast is not valid.\"\n");
         variant = held;
       }
 
       return value.Tag switch {
+        IrVariantTag.Object => variant,
         // The ten thousandths of a currency, an integer the Double holds exactly.
         IrVariantTag.Currency => $"Round(CDbl({variant}) * 10000)",
         IrVariantTag.Date => $"CDbl({variant})",
         _ => $"{Conversion(value.Tag)}({variant})"
       };
+    }
+
+    /// <summary>
+    /// The statement that stores a value into a place: with <c>Set</c> for a reference; in a module whose
+    /// variants hold objects, a variant through <c>ply_let</c>, which sets an object and lets any other
+    /// value - through a temporary for a member of an object, which VBScript passes by value.
+    /// </summary>
+    private string Store(IrType type, string target, string value, string pad, bool member = false) {
+      if (!this._objectVariants || !type.IsVariant)
+        return $"{pad}{AssignPrefix(type)}{target} = {value}\n";
+
+      var let = this.Use(VBScriptHelpers.VariantLet);
+      if (!member)
+        return $"{pad}{let} {target}, {value}\n";
+      var held = this.NewTemp("ply_v");
+      return $"{pad}{let} {held}, {value}\n{pad}If IsObject({held}) Then Set {target} = {held} Else {target} = {held}\n";
     }
 
     /// <summary>The conversion function that gives a value the subtype of a tag.</summary>

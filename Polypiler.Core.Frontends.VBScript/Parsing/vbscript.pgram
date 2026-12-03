@@ -17,7 +17,7 @@
 #   - The parser decides on the first token or two of an alternative, as the hand-written parser did,
 #     and everything after it is forced (&&): an error is recorded only once an alternative is chosen.
 #   - Blanks are line ends, ':' and doc comments; LINEEND is the end of a line or of the script.
-#   - The hook class marks a class body: Class cannot nest there, and its Dim declares a private field.
+#   - The hook class marks a class body, where Class cannot nest; Dim declares a public field there, as cscript reads it.
 # Regenerate VBScriptParser.g.cs with: polypiler-tooling grammar generate <this file>
 
 @extends "../../Polypiler.Core.Languages.VisualBasic/Parsing/vba.pgram"
@@ -198,10 +198,10 @@ Eval KwEval
     | k='Property' t=&&(PropertyKind) p=&&(PropertyRest) { Procedure(PropertyKindOf(t), true, k, p) }
     | ?outside_class k='Class' n=&&(ClassName) b=&&(class(ClassBody)) { Class(k, n, b) }
     | k='Const' c=&&(ConstBody) { new VbsConstDecl(c.Name, c.Value, true, k.Line, k.Column) }
-    | k='Dim' d=&&(VariableList) { new VbsDimDecl(d, !this.InClass, k.Line, k.Column) }
+    | k='Dim' d=&&(VariableList) { new VbsDimDecl(d, true, k.Line, k.Column) }
     | &&(Statement)
 
-@replace Visibility[VBScriptToken]: k='Public' 'Default'? { k } | 'Private'
+@replace Visibility[VBScriptToken]: k='Public' d='Default'? { d ?? k } | 'Private'
 
 # What follows Public or Private.
 @add Declared[VbsStmt]:
@@ -281,7 +281,7 @@ Eval KwEval
 @replace Statement[VbsStmt]:
     | k='Dim' d=&&(VariableList) { new VbsDimDecl(d, false, k.Line, k.Column) }
     | k='Const' c=&&(ConstBody) { new VbsConstDecl(c.Name, c.Value, false, k.Line, k.Column) }
-    | k='ReDim' p='Preserve'? d=&&(VariableList) { new VbsReDimStmt(p is not null, d, k.Line, k.Column) }
+    | k='ReDim' p='Preserve'? d=&&(VariableList) { this.ReDim(k, p, d) }
     | k='If' c=&&(Expression) &&(ExpectedThen) r=&&(IfForm) { If(k, c, r) }
     | k='Select' &&(ExpectedCase) e=&&(Expression) (NEWLINE | ':')* r=&&(SelectArms) { Select(k, e, r) }
     | k='For' 'Each' v=&&(LoopVariable) &&(ExpectedIn) c=&&(Expression) b=&&(NextBlock) &&(ExpectedNext) { new VbsForEachStmt(v.Text, c, b, k.Line, k.Column) }
