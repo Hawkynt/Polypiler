@@ -443,7 +443,7 @@ internal sealed partial class PerlLowerer {
       foreach (var target in unpack.Variables) {
         if (target.Sigil is '$' or '@') {
           var lex = target.Name;
-          var ptype = this.ResolveParamType(package, name, lex, target.Sigil == '@');
+          var ptype = this.ProvenParameter(sub, name, target.Lexical, this.ResolveParamType(package, name, lex, target.Sigil == '@'));
           var param = new IrLocal(lex, ptype);
           if (!this._variables.TryAdd(target.Lexical!, param))
             throw this.Fail(PerlFrontend.SubUnsupported, $"duplicate parameter {lex}");
@@ -482,7 +482,7 @@ internal sealed partial class PerlLowerer {
     foreach (var stmt in nonState) {
       if (stmt is PerlExpressionStatement { Modifier: null, Expression: PerlAssign { Operator: "=", Target: PerlDeclaration { Kind: PerlDeclarator.My, Parenthesized: false, Variables: [{ Sigil: '$' } variable] }, Value: PerlCall { Builtin: true, Name: "shift" } } }) {
         consumed.Add(stmt);
-        var ptype = this.ResolveParamType(package, name, variable.Name, false);
+        var ptype = this.ProvenParameter(sub, name, variable.Lexical, this.ResolveParamType(package, name, variable.Name, false));
         var param = new IrLocal(variable.Name, ptype);
         this._variables[variable.Lexical!] = param;
         parameters.Add(param);
