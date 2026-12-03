@@ -67,6 +67,8 @@ public sealed class IrRecordTests {
     yield return Case("field declared twice", Module(IrType.Void, [], [], [], new IrStructType("Twice", [new IrField("A", IrType.I32, false), new IrField("A", IrType.I32, false)])),
       "the field 'A' is declared twice");
     yield return Case("field of void", Module(IrType.Void, [], [], [], new IrStructType("Hollow", [new IrField("A", IrType.Void, false)])), "the field 'A' has the type void");
+    // A variant has no value semantics a struct could copy and compare (#1592); a plain class holds one.
+    yield return Case("field of a variant", Module(IrType.Void, [], [], [], new IrStructType("Dynamic", [new IrField("A", IrType.Variant, false)])), "the field 'A' has the type variant");
     yield return Case("field of an array of structs", Module(IrType.Void, [], [], [], new IrStructType("Nested", [new IrField("A", IrType.Array(_vecType), false)]), _vec),
       "the field 'A' has the type Vec[]");
     yield return Case("field of an undeclared struct", Module(IrType.Void, [], [], [], new IrStructType("Outer", [new IrField("A", _vecType, false)])),

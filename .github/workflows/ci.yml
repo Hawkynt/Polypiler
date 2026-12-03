@@ -748,7 +748,8 @@ jobs:
   # The layer of the interpreted languages (tooling/ci/layers/pyperl.yaml, PRD §7.3): python and perl
   # at the versions tooling/toolchains.lock pins, installed by their setup actions and never taken from
   # the runner image, and the acceptance tests of the layer, which run the fixtures of
-  # tests/fixtures/infra/ci/pyperl through the cross-language runner. No package comes from PyPI or CPAN.
+  # tests/fixtures/infra/ci/pyperl through the cross-language runner. The one package from PyPI is py65,
+  # the NMOS 6502 emulator oracle, at the version of the lock in a virtual environment PY65_HOME names.
   # The sources of the pinned perl distribution, checked against their SHA-256, are the input of the
   # oracle of the Perl frontend's parser (PerlOracleTests); nothing of them is built or vendored.
   # The Python frontend's parser is compared with CPython's ast and compile on the interpreter's whole
@@ -800,8 +801,13 @@ jobs:
           mkdir -p "$RUNNER_TEMP/perl-dist"
           tar xzf "$RUNNER_TEMP/perl.tar.gz" -C "$RUNNER_TEMP/perl-dist" --strip-components=1
           echo "POLYPILER_PERL_DIST=$RUNNER_TEMP/perl-dist" >> "$GITHUB_ENV"
+      - name: py65
+        run: |
+          python -m venv "$RUNNER_TEMP/py65"
+          "$RUNNER_TEMP/py65/bin/pip" install --quiet --disable-pip-version-check "py65==${{ steps.env.outputs.py65 }}"
+          echo "PY65_HOME=$RUNNER_TEMP/py65" >> "$GITHUB_ENV"
       - name: toolchains
-        run: $TOOLING toolchains probe --only python,perl
+        run: $TOOLING toolchains probe --only python,perl,py65
       - name: build
         run: dotnet build Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj -c Release -warnaserror
       - name: test

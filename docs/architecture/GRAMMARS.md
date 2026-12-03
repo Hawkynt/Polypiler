@@ -19,7 +19,7 @@ which runs on `Polypiler.Core.Syntax`; nothing generated is committed (#1691). R
 | Kotlin | `Syntax/kotlin.pgram`: the Kotlin language specification's productions for the imported subset | `KotlinLexer` | `KotlinParser.cs` | 0 verdict differences on 274 parses of the fixture corpus, byte-equal trees and refusals on 70 goldens; 1.64× cold, 1.36–1.37× warm steady ([#1643](https://github.com/Hawkynt/Polypiler/issues/1643)) |
 | Batch | `Syntax/batch.pgram`: the command forms of cmd, one entry per hand-written regular expression | `BatchStageLexer` | `BatchGrammarParser.cs` | 0 verdict differences on 48 parses of the bench corpus, byte-equal IR and refusals on the goldens; 0.60–0.66× cold, 0.62–0.74× warm ([#1644](https://github.com/Hawkynt/Polypiler/issues/1644)) |
 | C++ | `Syntax/cpp.pgram`: the productions of the imported subset; where the parser tries a reading and falls back, the lookahead reads a pure scan (`?var_decl`, `?cast_ahead`, `?template_ahead`, `?container_brace`, `?range_for`) | `CppLexer` | `CppGrammarParser.cs` | 0 verdict differences on 191 parses of the bench corpus, byte-equal trees and refusals on the 10 fixture goldens and the 99 probes; 1.44× cold, 1.15–1.33× warm steady ([#1645](https://github.com/Hawkynt/Polypiler/issues/1645)) |
-| Perl (LR, #1676) | `Syntax/perl.y`: the structure of perly.y, perlop's precedence table; statements and expressions | `PerlLexer`, its mode from the parser's state | `PerlLrParser.cs` | 0 verdict and 0 tree differences with `PerlGrammarParser` on 6395 files; against the committed PEG 0.69–0.87× warm and 1.33× cold in CPU time, 0.87× allocated — measured beside the frontend, not used by it ([ADR 1001](../adr/1001-lr-engine.md)) |
+| Perl (LR, #1676) | `Syntax/perl.y`: the structure of perly.y, perlop's precedence table; statements and expressions | `PerlLexer`, its mode from the parser's state | `PerlLrParser.cs` | 0 verdict and 0 tree differences with `PerlGrammarParser` on 6395 files; against the committed PEG 0.69–0.87× warm and 1.33× cold in CPU time, 0.87× allocated; against the former hand parser 1.05× warm and 1.05–1.10× cold after #1701 — measured beside the frontend, not used by it ([ADR 1001](../adr/1001-lr-engine.md)) |
 | JavaScript | planned `Syntax/js.pgram`: ECMA-262's productions for the imported subset | hand-written lexer (planned) | planned `JavaScriptGrammarParser.cs` | planned — Acornima becomes the oracle ([#1679](https://github.com/Hawkynt/Polypiler/issues/1679)) |
 | C# | planned `Syntax/csharp.pgram`: the imported subset, Roslyn's `csharp.srl` as structure reference | hand-written lexer (planned) | planned `CSharpGrammarParser.cs` | planned — Roslyn stays binder and oracle ([#1680](https://github.com/Hawkynt/Polypiler/issues/1680)) |
 | C | planned `Syntax/c.pgram`: ISO C Annex A for the importable subset, the typedef-name rule as a scan | planned `CLexer` | planned `CGrammarParser.cs` | planned — clang is the oracle ([#1681](https://github.com/Hawkynt/Polypiler/issues/1681)) |
@@ -104,7 +104,10 @@ ordinally, and records a miss as the runtime's `Fail` does (Python, Kotlin, Rust
 Visual Basic, which ignore case, nor Perl, which records its misses itself), so that first-token
 dispatch may test the text, `@soft_keyword "Method Type"` names the
 method that reads a soft keyword (Python), `@dummy "Expression Type"` is the value of an alternative
-of several items without action (pegen's dummy name; `Dummy` by default), `@unexplained "…{token}…"`
+of several items without action (pegen's dummy name; `Dummy` by default), `@readonly_loops` makes a
+loop of zero or more (`x*`) an `IReadOnlyList<T>` that is made on its first match and is the shared
+`Array.Empty<T>()` where nothing matches, so the empty loop allocates nothing and no action can change
+the shared array (a loop of one or more stays a `List<T>`; Perl), `@unexplained "…{token}…"`
 is the message of an error no rule explains, `@using` adds namespaces and `@output` names another
 output file. A name an alternative gives twice reads as `name_1` the second time, as pegen dedupes
 it: the action sees the first.
@@ -150,6 +153,32 @@ there. The tests check it: with the switch `Polypiler.Core.Syntax.CheckStarts` o
 it), a read at a character the token does not declare throws, so every Perl test and fixture checks the
 declarations; off, the check is one test of a field per read.
 
+A literal is a start by its first character where the grammar also names the method that records a
+missed literal, `@missed_literal Missed` (Perl). An alternative skipped there calls it with the literal
+its attempt would have missed last - of a rule of several, the last one's - inside the hooks it
+would have been read in, so the messages that name the last literal missed come out as before. The
+method must record what the literal's failed read records, and a token method that declares its
+characters must record no miss. The reads of such literals are checked like those of token methods.
+A token read through a hook is tested as well, which saves the hook's call.
+
+An optional item (`x?`, `[x]`) and a loop of none or more (`x*`) whose start is known are tested the
+same way where they stand, at the position: where the next token cannot start them, they are not
+called, give nothing and an empty list (the shared empty array under `@readonly_loops`), and record
+the failure and the miss their call would have.
+
+A grammar whose parser sets no nesting limit (Perl's is `int.MaxValue`) declares `@no_nesting_limit`:
+its rules and loops then enter and leave no level, which every call otherwise counts. A grammar that
+memoizes or recurses on the left is refused the meta, as its rules record the state they enter with.
+Counting only the rules on a cycle would be cheaper in general, but it moves the depth at which a
+grammar with a limit refuses its input, so it is not done.
+
+Under `@inline_total` a forced call `x=&&(r)` of a rule whose one alternative cannot fail (forced,
+optional and none-or-more items only) is that alternative in place: its items as statements, one
+level deeper as the call entered, its names given a suffix outside string and character literals, and
+its value the forced result, so a null value raises what the call raised. Inlining reaches through
+at most eight such rules; a rule of several alternatives, one that throws, is memoized, recurses on
+the left or turns the second pass off stays a call.
+
 ## LR grammars (`.y`)
 
 A grammar may instead be an LR grammar in a subset of Bison's format ([ADR 1001](../adr/1001-lr-engine.md)):
@@ -172,8 +201,10 @@ parser (`Syntax/perl.y`, `PerlLrParser`, #1676); the frontend parses with `perl.
 | `{ … }`, mid-rule `{ … }` | an action, C# statements; `$$`, `$n`, `$name`, `$[name]` read and set values, `@$`, `@n` read locations |
 | `%empty` | an empty alternative |
 
-The runtime is `LrParser` in `Polypiler.Core.Syntax`: array stacks of states, values and locations;
-default reductions only in consistent states, so a reduction whose action changes the lexer's view
+The runtime is `LrParser` in `Polypiler.Core.Syntax`: one array stack of slots, each a state, a value
+and a location; the actions as the arms of one switch in the generated `Reduce`; unit productions
+without an action skipped at their goto (chain-rule elimination, except in a GLR grammar); default
+reductions only in consistent states, so a reduction whose action changes the lexer's view
 (a scope, a declaration, a pragma) runs before the next token is read wherever the grammar lets it;
 `Lex(state, out value)` is the hand-written half's lexer callback and `Accepts(state, terminal)` the
 state's question to it, which a context-dependent lexer reads its mode from; `Shifts(terminal)`

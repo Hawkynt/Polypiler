@@ -159,7 +159,7 @@ internal sealed partial class PythonHelpers(IReadOnlySet<string> taken) {
   private IrFunction MakeTrueDivideFloat(string name) {
     var (a, b) = (Local("a", IrType.F64), Local("b", IrType.F64));
     return Function(name, IrType.F64, [a, b], [],
-      If(Equal(Ref(b), Float(0)), Raise(IrExceptionClass.DivideByZeroException, "float division by zero")),
+      If(Equal(Ref(b), Float(0)), Raise(IrExceptionClass.DivideByZeroException, "division by zero")),
       Return(Binary(IrBinaryOp.Divide, Ref(a), Ref(b))));
   }
 
@@ -167,7 +167,7 @@ internal sealed partial class PythonHelpers(IReadOnlySet<string> taken) {
     var (a, b) = (Local("a", IrType.F64), Local("b", IrType.F64));
     var (mod, div, floor) = (Local("mod", IrType.F64), Local("div", IrType.F64), Local("floordiv", IrType.F64));
     return Function(name, IrType.F64, [a, b], [mod, div, floor],
-      If(Equal(Ref(b), Float(0)), Raise(IrExceptionClass.DivideByZeroException, "float floor division by zero")),
+      If(Equal(Ref(b), Float(0)), Raise(IrExceptionClass.DivideByZeroException, "division by zero")),
       new IrDeclare(mod, Binary(IrBinaryOp.Remainder, Ref(a), Ref(b))),
       new IrDeclare(div, Binary(IrBinaryOp.Divide, Binary(IrBinaryOp.Subtract, Ref(a), Ref(mod)), Ref(b))),
       If(Binary(IrBinaryOp.LogicalAnd, Binary(IrBinaryOp.NotEqual, Ref(mod), Float(0)), Binary(IrBinaryOp.NotEqual, Binary(IrBinaryOp.Less, Ref(b), Float(0)), Binary(IrBinaryOp.Less, Ref(mod), Float(0)))),
@@ -182,7 +182,7 @@ internal sealed partial class PythonHelpers(IReadOnlySet<string> taken) {
     var (a, b) = (Local("a", IrType.F64), Local("b", IrType.F64));
     var mod = Local("mod", IrType.F64);
     return Function(name, IrType.F64, [a, b], [mod],
-      If(Equal(Ref(b), Float(0)), Raise(IrExceptionClass.DivideByZeroException, "float modulo by zero")),
+      If(Equal(Ref(b), Float(0)), Raise(IrExceptionClass.DivideByZeroException, "division by zero")),
       new IrDeclare(mod, Binary(IrBinaryOp.Remainder, Ref(a), Ref(b))),
       If(Equal(Ref(mod), Float(0)), Return(Intrinsic(IrIntrinsicOp.CopySign, IrType.F64, Float(0), Ref(b)))),
       If(Binary(IrBinaryOp.NotEqual, Binary(IrBinaryOp.Less, Ref(b), Float(0)), Binary(IrBinaryOp.Less, Ref(mod), Float(0))),
@@ -235,7 +235,7 @@ internal sealed partial class PythonHelpers(IReadOnlySet<string> taken) {
     return Function(name, IrType.F64, [a, b], [result],
       // CPython answers an infinite exponent before it looks at a zero base: 0.0 ** -inf is inf.
       If(Binary(IrBinaryOp.LogicalAnd, Equal(Ref(a), Float(0)), Binary(IrBinaryOp.LogicalAnd, Binary(IrBinaryOp.Less, Ref(b), Float(0)), Finite(b))),
-        Raise(IrExceptionClass.DivideByZeroException, "0.0 cannot be raised to a negative power")),
+        Raise(IrExceptionClass.DivideByZeroException, "zero to a negative power")),
       // A negative number to a fractional power is a complex in CPython, which the import has no type
       // for; CPython raises OverflowError where the magnitude of that complex overflows.
       If(Binary(IrBinaryOp.LogicalAnd, Binary(IrBinaryOp.LogicalAnd, Binary(IrBinaryOp.Less, Ref(a), Float(0)), Finite(a)),

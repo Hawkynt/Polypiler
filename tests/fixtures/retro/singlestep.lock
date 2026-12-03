@@ -1,0 +1,26 @@
+# The single-step sample the py65 oracle checks itself against (#1023): the first 20 cases of each file
+# below, verbatim and in this order, of SingleStepTests/65x02 (MIT, LICENSE beside the sample), the
+# NMOS 6502 set 6502/v1. Each file is named by its opcode; the hash is the SHA-256 of the whole file at
+# the commit. To regenerate: download each file at the commit, check its hash, take its first 20
+# entries and write them as one JSON array, compact, to singlestep/mos6502.json.
+repository: SingleStepTests/65x02
+commit: 2f6980a2d95757486c7bee24355c360e40e2a224
+licence: MIT
+set: 6502/v1
+casesPerFile: 20
+sample: singlestep/mos6502.json
+files:
+  - {opcode: "a9", sha256: 40ec9bdd6ecd6d37926b3c0256f6ae0071ee126caf82c67909b6489b90c681cd}
+  - {opcode: "69", sha256: cd05943c2a67e3b38541bdaeca9f64170863fa15da38c2cad21e7039c6bce10b}
+  - {opcode: "71", sha256: 9a8c80c37f9f31d8e442ff9364db6006a378b63860026c3a01b764b1645d66a4}
+  - {opcode: "85", sha256: 05dc4518d587b7e7b174def73ff90fe4daac02b7798ae04e982c1eac3edd98ca}
+  - {opcode: "e5", sha256: 9dfd4ed4c2bbd7b8bffbc200e0f57f125caa52f7d71e644d4da3b75ea0ca66b7}
+  - {opcode: "c8", sha256: 7112059c47269f9c1eab56e2b00dfd2dc469b1cb9c1fd2884925a2c3c40073d3}
+  - {opcode: "d0", sha256: 89c32d1502829150ad557e38abfc75c2100d4900b0dc4491b7e3326f1a49ac31}
+  - {opcode: "20", sha256: 89802c388dffbc9f2b978a4a0526d7b358ca91083045c4c802dd70d96bd15f16}
+  - {opcode: "60", sha256: c8cfe548d44922d5f242bd86b8fe9fddb2eb10ac647ca07ef30dcd785e3f8f15}
+  - {opcode: "4c", sha256: 70d2b8961fda2487e69810b9776adb51bd1e5f7e48b74d58133ac643b62ff09a}
+  - {opcode: "6c", sha256: 49b7891f9b4ae192a289b5dcf4d7fdea2d87a703205673d9411fe8ad2769cbbd}
+  - {opcode: "0a", sha256: 0dcf7316d40dd13c17aa3b2187725d8a5bc65fa42e87e5077fa6b9bef146a035}
+  - {opcode: "2a", sha256: f66456a19eca133143587317a44d74a95341d30a8428df6e2fd7208c3f17a375}
+  - {opcode: "24", sha256: 06ca0e7b947d43fc22d7f2bd95b5d0478a5b30c868c03c5e911f72474cc92b2b}

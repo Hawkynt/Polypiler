@@ -126,10 +126,16 @@ internal sealed partial class VBScriptParser {
   /// <summary>Records the name of the variable being declared, which an error in its parentheses is reported at.</summary>
   private VBScriptToken Named(VBScriptToken name) => this._name = name;
 
-  /// <summary>The error of a statement that goes on where it should end; the rest of it is skipped.</summary>
+  /// <summary>The error of a statement that goes on where it should end, cscript's "Expected end of statement"; the rest of it is skipped.</summary>
   private object Unexpected(VBScriptToken token) {
-    this.Error(token, $"unexpected token '{token.Text}' at end of statement");
+    this.Error(token, $"expected end of statement, found '{token.Text}'");
     return token;
+  }
+
+  /// <summary>The error of a constant's value that is no literal, cscript's "Expected literal constant"; the rest of the statement is skipped and the value is 0.</summary>
+  private VbsIntLit NotLiteral(VBScriptToken token) {
+    this.Error(token, $"expected literal constant, found '{token.Text}'");
+    return new VbsIntLit(0, token.Line, token.Column);
   }
 
   /// <summary>The error of a token no expression starts with, which is skipped unless it ends the statement; the expression is 0.</summary>
@@ -162,15 +168,20 @@ internal sealed partial class VBScriptParser {
     => statement is VbsProcedureDecl procedure && docs.Count > 0 ? procedure with { DocComments = [.. docs, .. procedure.DocComments] } : statement;
 
   private static VbsStmt Visible(VBScriptToken visibility, VbsStmt declaration) {
-    var isPublic = visibility.Kind == VBScriptTokenKind.KwPublic;
+    var isDefault = visibility.Kind == VBScriptTokenKind.KwDefault;
+    var isPublic = isDefault || visibility.Kind == VBScriptTokenKind.KwPublic;
     return declaration switch {
       VbsConstDecl constant => constant with { IsPublic = isPublic },
-      VbsProcedureDecl procedure => procedure with { IsPublic = isPublic },
+      VbsProcedureDecl procedure => procedure with { IsPublic = isPublic, IsDefault = isDefault },
       _ => ((VbsDimDecl)declaration) with { IsPublic = isPublic }
     };
   }
 
-  private static VbsProcedureKind PropertyKindOf(VBScriptToken kind) => kind.Kind is VBScriptTokenKind.KwLet or VBScriptTokenKind.KwSet ? VbsProcedureKind.PropertyLet : VbsProcedureKind.PropertyGet;
+  private static VbsProcedureKind PropertyKindOf(VBScriptToken kind) => kind.Kind switch {
+    VBScriptTokenKind.KwLet => VbsProcedureKind.PropertyLet,
+    VBScriptTokenKind.KwSet => VbsProcedureKind.PropertySet,
+    _ => VbsProcedureKind.PropertyGet
+  };
 
   private static VbsProcedureDecl Procedure(VbsProcedureKind kind, bool isPublic, VBScriptToken keyword, VbsProcedureParts parts)
     => new(kind, parts.Name.Text, parts.Parameters ?? [], parts.Body, isPublic, parts.Docs, keyword.Line, keyword.Column);
@@ -183,6 +194,13 @@ internal sealed partial class VBScriptParser {
     if (member is not (VbsDimDecl or VbsProcedureDecl))
       this.Error(this.Peek(), "unexpected statement inside Class declaration");
     return member;
+  }
+
+  /// <summary><c>ReDim</c>, each of whose variables gives its upper bound: one without is an error at its name, as cscript stops at it when it compiles.</summary>
+  private VbsReDimStmt ReDim(VBScriptToken keyword, VBScriptToken? preserve, List<VbsDimVar> variables) {
+    foreach (var variable in variables.Where(variable => variable.UpperBound is null))
+      this._diagnostics.Add(Diagnostic.Create(VBScriptFrontend.SyntaxError, new(this._file, variable.Line, variable.Column, variable.Line, variable.Column), $"expected the upper bound of '{variable.Name}' in ReDim"));
+    return new(preserve is not null, variables, keyword.Line, keyword.Column);
   }
 
   /// <summary>The upper bound of an array; a second one is refused, at the variable's name, as VBScript arrays have one dimension here.</summary>

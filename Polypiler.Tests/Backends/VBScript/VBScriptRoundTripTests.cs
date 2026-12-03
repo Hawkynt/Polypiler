@@ -46,9 +46,6 @@ public sealed class VBScriptRoundTripTests {
   public void EveryFixture_HasItsCalls()
     => Assert.That(Fixtures, Is.EquivalentTo(_calls.Keys));
 
-  /// <summary>The fixtures VBScript's own lowering takes, whose unknown values it types as <c>i32</c>: their results are compared without their subtype.</summary>
-  private static readonly string[] _ownLowering = ["Classes.vbs", "CrossTranspile.vbs"];
-
   [TestCaseSource(nameof(Fixtures))]
   public void TheTranslationToVBScript_ComputesWhatTheFixtureDoes(string fixture) {
     if (!VBScriptTestHost.HasHost)
@@ -64,16 +61,12 @@ public sealed class VBScriptRoundTripTests {
       var driver = Driver(_calls[fixture]);
       var expected = VBScriptTestHost.RunLines(File.ReadAllText(source), driver, Locale);
       var actual = VBScriptTestHost.RunLines(translated, driver, Locale);
-      if (_ownLowering.Contains(fixture))
-        (expected, actual) = (Untyped(expected), Untyped(actual));
       Assert.That(actual, Is.EqualTo(expected));
     } finally {
       if (Directory.Exists(output))
         Directory.Delete(output, true);
     }
   }
-
-  private static string[] Untyped(IEnumerable<string> lines) => [.. lines.Select(line => string.Join('|', line.Split('|').Where((_, index) => index != 1)))];
 
   /// <summary>
   /// The code that runs the calls: each in a procedure of its own, so that an error leaves it before it

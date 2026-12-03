@@ -253,6 +253,35 @@ hand-written parser 5.87, so 1.22x). The trees and the errors are byte for byte 
 2253 files (38.8 MiB: `core_perl`, the system's perl libraries and the fixtures, 121 of them refused),
 with every read checked against its declaration.
 
+**Empty loops of Perl.** Most of Perl's `x*` loops match nothing, and each still made a `List<T>`.
+Under `@readonly_loops` such a loop is an `IReadOnlyList<T>` made on its first match and the shared
+empty array otherwise; the actions and the hand-written methods that take one read it only, which the
+type now enforces. The allocation per warm round falls from 420 to 387 MiB (the hand-written parser
+364 MiB); the instructions stay at 7.1 billion. The statement words and the variable and cast tokens
+of the hand-written half are tested in place, without a delegate per test; a comma item is a struct,
+and a statement or list head equal to the last one made is that one (383 MiB, 7.12 billion). Trees
+and errors are again those of before over the 2253 files.
+
+**Missed literals of Perl.** Literal-first alternatives - `Unary`'s seven `term('!')`, `term('-')`
+and the like, the `**`, `?`, `..` and assignment tails - were each attempted at every operand, a hook
+call and a failed match apiece. Under `@missed_literal Missed` they are dispatched on their first
+character, and a skip records the literal its attempt would have missed, so Perl's messages are
+unchanged. User-space instructions per warm round fall from 7.12 to 7.06 billion (1.20x); trees and
+errors, messages included, are those of before over the 2253 files with every read checked.
+The lexer now also keeps the token at its position in both modes, as the generated parser asks for
+a term and an operator at one place: 6.93 billion (1.18x).
+Optional items and loops of none or more are then tested where they stand, before their call: the
+operator tails after every operand (`**`, `?`, `..`, assignment, `++`) and the postfix and comma
+loops are no longer called where they cannot match: 6.85 billion (1.17x).
+Perl counts no nesting (`@no_nesting_limit`), so its rules enter and leave no level: 6.79 billion
+(1.16x), the cold run 9.12 to 9.02 billion.
+Forced calls of rules that cannot fail are inlined (`@inline_total`): `Assignment` reads `Ternary`,
+`Range` and `B8` in place, `Unary` reads `Power`, `Postfixed` reads `ChainSeed`: 6.73 billion (1.15x).
+Go (`src/net`, 2.49-2.52 billion) and Python (3.87-3.91 billion) are unchanged by these steps within
+the noise. A precedence-climbing loop generated from a declared operator table would replace the walk
+down Perl's ladder; trying the ladder in place, without its calls, saved 0.1 %, so that is its bound
+and it was not built. This is the floor of #1692, recorded in ADR 1000 decision 5.
+
 **Cold start.** The bench's cold round runs `polypiler-tooling`, an ordinary build, so the JIT compiles
 every parser method it reaches, and a generated parser has three times the code of the hand-written
 one. The `polypiler` that ships is not built that way. `_build.yml` publishes it self-contained,

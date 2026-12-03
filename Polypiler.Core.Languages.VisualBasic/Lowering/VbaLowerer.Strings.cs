@@ -61,7 +61,7 @@ internal sealed partial class VbaLowerer {
     var index = this.Temporary(IrType.I32, I32(0));
     var saved = this._pending;
     this._pending = [];
-    var text = this.Text(Element(new IrArrayLoad(new IrLocalRef(source), new IrLocalRef(index)), array.Type.Element!), line);
+    var text = this.Text(this.Element(new IrArrayLoad(new IrLocalRef(source), new IrLocalRef(index)), array.Type.Element!), line);
     var converting = this._pending;
     this._pending = saved;
     IrExpr Concat(IrExpr left, IrExpr right) => new IrIntrinsic(IrIntrinsicOp.StrConcat, IrType.String, [left, right]);

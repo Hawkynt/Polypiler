@@ -26,6 +26,10 @@
 @using "Polypiler.Core.Frontends.Perl.Ast"
 @hooks "term"
 @start_char RawNext
+@readonly_loops
+@missed_literal Missed
+@no_nesting_limit
+@inline_total
 @tokens """
 FILE_END - ReadFileEnd PerlToken
 BLOCK_OPEN - ReadBlockOpen PerlToken
@@ -167,7 +171,7 @@ CATCH_VAR - ReadCatchVariable PerlVariable
 File[PerlDocument]: s=Statements &&(FILE_END) { this.MakeDocument(s) }
 
 # Statements run until the end or the `}` of the block they stand in: the head guard fails there.
-Statements[List<PerlStatement>]: s=Statement* { s }
+Statements[IReadOnlyList<PerlStatement>]: s=Statement* { s }
 
 # A statement wears the line, the package and the `use integer` of where it begins; a label before it
 # may stand alone at the end of a block.

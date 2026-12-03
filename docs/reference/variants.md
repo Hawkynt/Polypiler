@@ -187,6 +187,23 @@ whether perl holds it as an IV, a UV or an NV. The outcomes are recorded in
 `tests/fixtures/perl/semantics/golden/operators.golden` by `record.pl` beside it, and an `EndToEnd`
 test runs perl again. All 86,409 cases agree.
 
+The fourth is Python's, `PythonFrontend.Semantics` (#1594), with helpers over the variant in
+`PyHelpers` (`Polypiler.Core.Frontends.Python/Semantics`, prefix `PlyPy`): `+ - * / // % **`,
+`& | ^`, the comparisons, `==` and `is`, the negations, the truth, `str()`, `repr()`, `int()` and
+`float()` of `None`, `bool`, `int`, `float`, `str`, `list` and `tuple` values. An `int` is a `bigint`
+(tag 260), and the integer types join to it rather than into a union. `bool` and `int` promote to
+`float`. `/` is always a `float`; `//` and `%` floor. A str or list repeats by an `int`, and `str % x`
+formats `%s %r %d %i %%`. A list or a tuple compares item by item. A `TypeError` is raised where
+CPython raises one, with CPython's message, and so is a `ZeroDivisionError`. Typed expansions exist
+for `+ - *` of numbers, `+` of strs, the comparisons of numbers and of strs, the negation, the truth
+of a scalar and a `float` or `str` already of its type; `/` keeps its helper. The tests run every
+operator on every pair of 34 sample values through the helpers in the interpreter and hold each
+outcome to `tests/fixtures/python/semantics/golden/operators.golden`, which `record.py` writes under
+the pinned CPython (an `EndToEnd` test records it again). The deviations are documented: a negative
+number to a fractional power raises `ArithmeticError` where CPython gives a complex, a `float` power
+may be one unit in the last place from C's `pow`, `is` of numbers, strs and tuples compares values,
+and another `str %` conversion raises `RuntimeError`.
+
 ## De-dynamicization
 
 The shared pass `DeDynamicize` (`Polypiler.Core.Optimize/Specialize`, ADR 0300 decisions 1 and 3)

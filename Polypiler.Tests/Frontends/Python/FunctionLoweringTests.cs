@@ -113,10 +113,15 @@ public sealed class FunctionLoweringTests {
     Assert.That(PythonSnippet.Run(source, "f", 3L, 0.5), Is.EqualTo("float 9.25"));
   }
 
+  /// <summary>A local of a str and a number is a variant (#1594), and the module names Python's semantics table.</summary>
   [Test]
-  public void LocalOfAStrAndANumber_IsRefused()
-    => Assert.That(PythonSnippet.Refusals("def f(n: int) -> int:\n    x = n\n    x = 'a'\n    return 0\n"),
-      Has.Some.Contains("error PLY1803: 'f.x' holds values of the types int and str"));
+  public void LocalOfAStrAndANumber_IsAVariant() {
+    const string source = "def f(n: int) -> int:\n    x = n\n    x = 'a'\n    return 0\n";
+    var module = PythonSnippet.Module(source);
+    Assert.That(module.Functions.Single(function => function.Name == "f").Locals.Single(local => local.Name == "x").Type, Is.EqualTo(IrType.Variant));
+    Assert.That(module.DynamicSemantics, Is.EqualTo("python"));
+    Assert.That(PythonSnippet.Run(source, "f", 1L), Is.EqualTo("int 0"));
+  }
 
   /// <summary>A local of None and a number is an optional; the call whose None is stored still runs.</summary>
   [Test]
