@@ -142,10 +142,12 @@ internal static class VBScriptClassic {
     _ => throw new NoClassicForm()
   };
 
-  /// <summary>The value of a constant, which VBScript allows only as a literal, a negated number or another constant's name.</summary>
+  /// <summary>
+  /// The value of a constant, which the parser takes only as a literal or a number with one sign before
+  /// it, as cscript does (#1725); <c>Empty</c>, <c>Null</c> and <c>Nothing</c> have no classic form.
+  /// </summary>
   private static VbaExpr Constant(VbsExpr value) => value switch {
-    VbsIntLit or VbsFloatLit or VbsStringLit or VbsBoolLit or VbsIdentExpr => Expression(value),
-    VbsUnaryExpr { Op: VbsUnaryOp.Negate, Operand: VbsIntLit or VbsFloatLit } => Expression(value),
+    VbsIntLit or VbsFloatLit or VbsStringLit or VbsBoolLit or VbsUnaryExpr => Expression(value),
     _ => throw new NoClassicForm()
   };
 
