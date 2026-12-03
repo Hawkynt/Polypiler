@@ -3,11 +3,13 @@ using System.Text.Json.Nodes;
 using NUnit.Framework;
 using Polypiler.Cli;
 using Polypiler.Core.Verification.Manifests;
+using Polypiler.Prototype.Testing;
 
 namespace Polypiler.Tests.Acceptance.Prototype;
 
 /// <summary>How a kept in-process translation's manifest is moved to another output directory (#1737).</summary>
-[TestFixture]
+[TestFixture, Category("EndToEnd")]
+[Layer("core")]
 public sealed class ToolchainRelocationTests {
 
   [TestCase("/a/b/X.cs", "../../c/X.cs")]
