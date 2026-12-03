@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "fixture": "retro/mos6502/loop-forever",
+  "isa": "mos6502",
+  "provenance": {
+    "kind": "reference-run",
+    "producer": "py65",
+    "source": "tests/fixtures/retro/mos6502/oracle/loop-forever.bin"
+  },
+  "observe": {
+    "registers": [
+      "A"
+    ],
+    "flags": [],
+    "memory": [],
+    "events": [
+      "external",
+      "device",
+      "trap",
+      "return"
+    ],
+    "cycles": false,
+    "mode": "semantic"
+  },
+  "limits": {
+    "maxCycles": 1000
+  },
+  "vectors": [
+    {
+      "name": "spins",
+      "initial": {
+        "registers": {
+          "A": "0x0",
+          "X": "0x0",
+          "Y": "0x0",
+          "SP": "0xFF"
+        },
+        "flags": {
+          "N": false,
+          "V": false,
+          "D": false,
+          "I": true,
+          "Z": false,
+          "C": false
+        },
+        "memory": []
+      },
+      "expected": {
+        "registers": {
+          "A": "0x0"
+        },
+        "flags": {},
+        "memory": [],
+        "events": [],
+        "outcome": "budget-exceeded"
+      }
+    }
+  ]
+}

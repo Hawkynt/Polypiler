@@ -22,6 +22,7 @@ public static class SpecFamilies {
     new IntrinsicsSpecFamily(),
     new RecognitionSpecFamily(),
     new MachineSpecFamily(),
+    new CatalogSpecFamily(),
   ];
 
 }

@@ -121,6 +121,34 @@ The rules (`PLY0046`): `layout`, `register-unique`, `opcode-unique`, `mode-decla
 `length-matches-mode` (opcode bytes plus the mode's `operandBytes`), `token-unique`, `token-in-range`
 and `fields-ordered`. `cpu.parent` names the instruction document a variant extends (`PLY0043`).
 
+## Family `catalog`
+
+One algorithm of the catalogue (PRD §4.1, §11) per document: `spec/catalog/<segment>/…/<name>.yaml`
+with the ID `CATALOG.<segment>.….<name>`, and `spec.algorithm` the same dotted path without the prefix -
+2 to 8 lower-case segments, so `spec/catalog/video/deinterlace/yadif.yaml` is `video.deinterlace.yadif`.
+The body ([`schemas/catalog.schema.json`](schemas/catalog.schema.json)) records the pinned upstream
+`source` (repository, 40-digit commit, path, language document), the callable `exports`, the `variants`,
+the `TYPES.` and `INTRINSICS.` documents a translation `requires`, the test `vectors` - input and output
+as hex bytes, each with its `origin` (`upstream`, `published`, `independent`) and a reference - or
+`vectorSets` in separate files, `determinism`, `exactness`, the SPDX `licence`, the `redistribution`
+outcome (`allowed`, `notice-required`, `blocked`), the `artifacts` a generated package redistributes,
+and optionally `aliases`, `tags`, `source.profile`, `alternates` (further implementations, used as
+oracles and never packaged) and `obligations`. The rules (`PLY0046`):
+
+| Rule | What it checks |
+| --- | --- |
+| `layout` | the path has 2 to 8 lower-case segments; the ID and `algorithm` follow from it. Nothing else is checked when it fails |
+| `pin-matches-corpus` | `source.repository` and every alternate's repository are listed in `tooling/corpus/corpus.yaml`, at its pin |
+| `blocked-has-no-artifacts` | `redistribution: blocked` lists no artifact |
+| `notice-listed` | `redistribution: notice-required` lists an artifact of kind `notice` |
+| `vector-export-known` | every vector and vector set names one of `exports` |
+| `independent-vector` | a `normative` entry has a vector or vector set of origin `published` or `independent` (PRD §11.2) |
+| `copyleft-obligation` | a licence of strong copyleft the policy allows carries the obligation `{kind: output-licence, text: GPL-3.0-or-later}`; a reference-only licence (`GPL-2.0-only`, AGPL) is `blocked` |
+| `unique-algorithm` | no earlier entry, in path order, has this entry's algorithm or one of its aliases as its own algorithm or alias |
+
+`source.language` and the IDs of `requires` that name no document are `PLY0043`. The seed is
+`catalog/checksum/adler32.yaml`, Adler-32 of RFC 1950 with two vectors computed with zlib's `adler32`.
+
 ## Family `effects`
 
 `spec/effects/<name>.yaml`, ID `EFFECTS.<name>`, body [`schemas/effects.schema.json`](schemas/effects.schema.json):

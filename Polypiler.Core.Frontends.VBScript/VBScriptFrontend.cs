@@ -114,6 +114,9 @@ public static class VBScriptFrontend {
     if (diagnostics.Count > 0)
       return new(null, diagnostics);
 
+    // What cscript stops at when it runs, the ReDim of a fixed array, raises its runtime error there (#1725).
+    program = VBScriptFixedArrays.Rewritten(program);
+
     var effective = options ?? VBScriptImportOptions.Default;
     var module = Classic(fileName, program, effective) ?? VBScriptLowerer.Lower(fileName, program, effective, diagnostics);
     if (diagnostics.Count > 0 || module is null)

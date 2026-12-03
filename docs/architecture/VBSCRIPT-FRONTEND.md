@@ -21,7 +21,7 @@ operand; VBScript's precedence is the parser's tree, kept as it is. `On Error Re
 local `a` holds is `For i = LBound(a) To UBound(a)` with `x = a(i)` first, as long as the loop's body
 neither assigns `a` nor calls a procedure. A program with what the classic lowering does not take - a
 class, an object (`Set`, `Nothing`, `Me`, `New`, `Is`), `For Each` over anything else, code outside a
-procedure, a constant that is no literal, a contract of an array or a class,
+procedure, a constant of `Empty`, `Null` or `Nothing`, a contract of an array or a class,
 no procedure at all, or a construct the classic lowering refuses (an assigned `ByRef` parameter, a `For`
 loop over bounds that may be text, a built-in it lacks) - keeps VBScript's own lowering below, whose
 inference still types what stays unknown as `i32`.
@@ -67,6 +67,27 @@ recorded only after an alternative is chosen, so no error is reported of an alte
 class body (`Class` cannot nest there, and its `Dim` declares a private field), the errors and the
 helpers that build the `VBScriptAst` nodes. The parse runs on a 64 MiB stack; a script nested deeper
 than 200000 rules (about 9000 parentheses) is a syntax error.
+
+The parser takes VBScript 5.8, not what only VBA takes ([#1725](https://github.com/Hawkynt/Polypiler/issues/1725)),
+and cscript is the oracle (`VBScriptVbaOnlyFormsTests`). Where cscript stops at compile time, the
+parser reports `PLY2600` on the same line, with cscript's wording:
+
+- a counter after `Next` (`Next i`) is `expected end of statement, found 'i'`, the wording of every
+  statement that goes on where it should end;
+- a constant whose value is no literal is `expected literal constant, found 'A'`. Microsoft's cscript
+  takes a number, a string, `True`, `False`, `Empty`, `Null` or `Nothing`, each also in parentheses,
+  and a number with signs before it (`--1`, `-(1)`). It refuses another constant's name, an
+  expression, and a sign before a string or a Boolean. Wine's VBScript, the oracle on Linux, is
+  stricter: it also refuses the parentheses and a second sign, so those cases are compared on Windows
+  only.
+
+What cscript fails when it runs stays a runtime error. A `ReDim`, with or without `Preserve`, of an
+array whose `Dim` gave it a size raises runtime error 10, "This array is fixed or temporarily locked",
+at that statement (`Lowering/VBScriptFixedArrays.cs`, on the syntax tree before either lowering). The
+variables of the `ReDim` before the fixed one are resized and those after it are not reached.
+`On Error Resume Next` catches the error, and the array keeps its size. The declaration the name
+resolves to decides: a local `Dim` or a parameter hides a field or a variable of the module, and a
+field hides a variable of the module.
 
 Before the hand-written parser was deleted, both ran side by side - the whole tree with every line and
 column, and every diagnostic with its position and message - on the string literals of the tests that

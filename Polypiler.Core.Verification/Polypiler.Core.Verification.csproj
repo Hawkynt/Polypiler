@@ -8,6 +8,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Polypiler.Core\Polypiler.Core.csproj" />
     <ProjectReference Include="..\Polypiler.Core.IR\Polypiler.Core.IR.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.MachineSemantics\Polypiler.Core.MachineSemantics.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Recognize\Polypiler.Core.Recognize.csproj" />
     <PackageReference Include="YamlDotNet" Version="18.1.0" />
     <PackageReference Include="JsonSchema.Net" Version="8.0.5" />
@@ -23,6 +24,7 @@
   <!-- petcat's named escapes, recorded from petcat itself; the normalisation of its listings reads them. -->
   <ItemGroup>
     <EmbeddedResource Include="Emulators\Resources\petcat-escapes.tsv" LogicalName="Polypiler.Core.Verification.Emulators.petcat-escapes.tsv" />
+    <EmbeddedResource Include="Emulators\Resources\drive.py" LogicalName="Polypiler.Core.Verification.Emulators.drive.py" />
     <EmbeddedResource Include="Runners\Node\images.mjs.txt" LogicalName="Polypiler.Core.Verification.Runners.Node.images.mjs.txt" />
   </ItemGroup>
 

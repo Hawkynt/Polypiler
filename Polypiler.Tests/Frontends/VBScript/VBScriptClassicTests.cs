@@ -112,14 +112,14 @@ public sealed class VBScriptClassicTests {
     yield return new TestCaseData("Function F()\n  Dim o\n  Set o = Nothing\n  F = 1\nEnd Function\n").SetName("{m}(Set)");
     yield return new TestCaseData("Function F()\n  Dim x, s\n  s = 0\n  For Each x In Array(1, 2)\n    s = s + x\n  Next\n  F = s\nEnd Function\n").SetName("{m}(ForEachOverAnExpression)");
     yield return new TestCaseData("Function F()\n  Dim a(1), x, i\n  For Each x In a\n    a(0) = 1\n  Next\n  F = 1\nEnd Function\n").SetName("{m}(ForEachThatAssignsItsArray)");
-    yield return new TestCaseData("Function F()\n  Dim a(1), x, i\n  For Each x In a\n    If x Then\n    ElseIf x Then\n      ReDim a(2)\n    End If\n  Next\n  F = 1\nEnd Function\n").SetName("{m}(ForEachThatResizesItsArray)");
+    yield return new TestCaseData("Function F()\n  Dim a(), x, i\n  ReDim a(1)\n  For Each x In a\n    If x Then\n    ElseIf x Then\n      ReDim a(2)\n    End If\n  Next\n  F = 1\nEnd Function\n").SetName("{m}(ForEachThatResizesItsArray)");
     yield return new TestCaseData("Function F()\n  Dim a(1), x, i\n  For Each x In a\n    For i = 1 To 2\n      If i Then\n      Else\n        a(1) = 2\n      End If\n    Next\n  Next\n  F = 1\nEnd Function\n").SetName("{m}(ForEachThatAssignsItInAnElse)");
     yield return new TestCaseData("Function F()\n  Dim a(1), x, i\n  For Each x In a\n    For Each i In a\n      Select Case i\n        Case 1\n        Case Else\n          a(0) = 1\n      End Select\n    Next\n  Next\n  F = 1\nEnd Function\n").SetName("{m}(ForEachThatAssignsItInASelect)");
     yield return new TestCaseData("Function F()\n  Dim a(1), x, i\n  For Each x In a\n    Select Case x\n      Case 1\n        a(0) = 1\n    End Select\n  Next\n  F = 1\nEnd Function\n").SetName("{m}(ForEachThatAssignsItInACase)");
     yield return new TestCaseData("Function F()\n  Dim a(1), x, i\n  For Each x In a\n    Do While i < 1\n      a(0) = 1\n      i = 1\n    Loop\n  Next\n  F = 1\nEnd Function\n").SetName("{m}(ForEachThatAssignsItInADo)");
     yield return new TestCaseData("Sub G()\nEnd Sub\nFunction F()\n  Dim a(1), x, i\n  For Each x In a\n    Call G()\n  Next\n  F = 1\nEnd Function\n").SetName("{m}(ForEachThatCallsAProcedure)");
     yield return new TestCaseData("Function F()\n  F = 1\nEnd Function\nDim t\nt = F()\n").SetName("{m}(TopLevelCode)");
-    yield return new TestCaseData("Const A = 1\nConst B = A\n").SetName("{m}(NoProcedure)");
+    yield return new TestCaseData("Const A = 1\nConst B = 2\n").SetName("{m}(NoProcedure)");
     yield return new TestCaseData("Sub Bump(ByRef x)\n  x = x + 1\nEnd Sub\nFunction F(n)\n  Call Bump(n)\n  F = n\nEnd Function\n").SetName("{m}(AssignedByRef)");
     yield return new TestCaseData("Function F()\n  Dim a()\n  ReDim a(2)\n  ReDim Preserve a(4)\n  F = UBound(a)\nEnd Function\n").SetName("{m}(ReDim)");
     yield return new TestCaseData("Function F(n)\n  F = n\nEnd Function\n").SetName("{m}(ArrayContract)");
@@ -134,9 +134,9 @@ public sealed class VBScriptClassicTests {
   }
 
   [Test]
-  public void AComputedConstant_IsRefusedAsBefore() {
+  public void AComputedConstant_IsASyntaxErrorAsInCScript() {
     var result = VBScriptFrontend.Import("Classic.vbs", "Const A = 2 + 3\nFunction F()\n  F = A\nEnd Function\n");
-    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Code), Is.EqualTo(new[] { VBScriptFrontend.UnsupportedConstructCode }));
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Code), Is.EqualTo(new[] { VBScriptFrontend.SyntaxErrorCode }));
   }
 
   [TestCaseSource(nameof(Others))]

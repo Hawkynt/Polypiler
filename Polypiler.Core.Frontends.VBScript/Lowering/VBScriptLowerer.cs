@@ -324,6 +324,8 @@ internal sealed partial class VBScriptLowerer {
         type = IrType.Bool;
         longVal = b.Value ? 1 : 0;
         return true;
+      case VbsUnaryExpr { Op: VbsUnaryOp.Plus, Operand: var operand }:
+        return this.TryEvalConst(operand, out type, out longVal, out strVal);
       case VbsUnaryExpr { Op: VbsUnaryOp.Negate, Operand: var inner } when this.TryEvalConst(inner, out var it, out var iv, out _):
         if (it == IrType.F64) {
           type = IrType.F64;
