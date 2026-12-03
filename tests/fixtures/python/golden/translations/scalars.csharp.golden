@@ -1,0 +1,2130 @@
+=== polypiler.manifest.json
+{
+  "schemaVersion": 1,
+  "compiler": {
+    "name": "polypiler",
+    "version": "0.1.0",
+    "irVersion": 12
+  },
+  "command": [
+    "translate",
+    "scalars.py",
+    "--from",
+    "python",
+    "--to",
+    "csharp",
+    "--output",
+    "."
+  ],
+  "inputs": [
+    {
+      "path": "scalars.py",
+      "sha256": "9aa4ad25ecb29fe34466aa025bb72edb2e787d9b2538046f85b593b98c2176a5",
+      "provenance": null
+    }
+  ],
+  "frontend": {
+    "language": "python",
+    "profile": null
+  },
+  "target": {
+    "language": "csharp",
+    "profile": "net10.0, C# 14",
+    "runtime": "dotnet-sdk",
+    "platform": "any"
+  },
+  "outputs": [
+    {
+      "path": "scalars.cs",
+      "sha256": "6c4e98744433fb90c47b9c5f5aedd10b1abb81aa7549d40252e66427e550d8c9",
+      "role": "source"
+    }
+  ],
+  "api": [
+    {
+      "name": "add",
+      "signature": "bigint add(bigint a, bigint b)"
+    },
+    {
+      "name": "sub",
+      "signature": "bigint sub(bigint a, bigint b)"
+    },
+    {
+      "name": "mul",
+      "signature": "bigint mul(bigint a, bigint b)"
+    },
+    {
+      "name": "true_div",
+      "signature": "f64 true_div(bigint a, bigint b)"
+    },
+    {
+      "name": "floor_div",
+      "signature": "bigint floor_div(bigint a, bigint b)"
+    },
+    {
+      "name": "mod",
+      "signature": "bigint mod(bigint a, bigint b)"
+    },
+    {
+      "name": "power",
+      "signature": "bigint power(bigint a, bigint b)"
+    },
+    {
+      "name": "power_negative",
+      "signature": "f64 power_negative(bigint a)"
+    },
+    {
+      "name": "shift_left",
+      "signature": "bigint shift_left(bigint a, bigint b)"
+    },
+    {
+      "name": "shift_right",
+      "signature": "bigint shift_right(bigint a, bigint b)"
+    },
+    {
+      "name": "shift_right_by_3",
+      "signature": "bigint shift_right_by_3(bigint a)"
+    },
+    {
+      "name": "bit_and",
+      "signature": "bigint bit_and(bigint a, bigint b)"
+    },
+    {
+      "name": "bit_or",
+      "signature": "bigint bit_or(bigint a, bigint b)"
+    },
+    {
+      "name": "bit_xor",
+      "signature": "bigint bit_xor(bigint a, bigint b)"
+    },
+    {
+      "name": "invert",
+      "signature": "bigint invert(bigint a)"
+    },
+    {
+      "name": "negate",
+      "signature": "bigint negate(bigint a)"
+    },
+    {
+      "name": "plus",
+      "signature": "bigint plus(bigint a)"
+    },
+    {
+      "name": "fadd",
+      "signature": "f64 fadd(f64 a, f64 b)"
+    },
+    {
+      "name": "fsub",
+      "signature": "f64 fsub(f64 a, f64 b)"
+    },
+    {
+      "name": "fmul",
+      "signature": "f64 fmul(f64 a, f64 b)"
+    },
+    {
+      "name": "fdiv",
+      "signature": "f64 fdiv(f64 a, f64 b)"
+    },
+    {
+      "name": "ffloor_div",
+      "signature": "f64 ffloor_div(f64 a, f64 b)"
+    },
+    {
+      "name": "fmod",
+      "signature": "f64 fmod(f64 a, f64 b)"
+    },
+    {
+      "name": "fpow",
+      "signature": "f64 fpow(f64 a, f64 b)"
+    },
+    {
+      "name": "fnegate",
+      "signature": "f64 fnegate(f64 a)"
+    },
+    {
+      "name": "mixed_add",
+      "signature": "f64 mixed_add(bigint a, f64 b)"
+    },
+    {
+      "name": "mixed_floor_div",
+      "signature": "f64 mixed_floor_div(f64 a, bigint b)"
+    },
+    {
+      "name": "mixed_mod",
+      "signature": "f64 mixed_mod(bigint a, f64 b)"
+    },
+    {
+      "name": "bool_add",
+      "signature": "i32 bool_add(bool a, bool b)"
+    },
+    {
+      "name": "bool_and",
+      "signature": "bool bool_and(bool a, bool b)"
+    },
+    {
+      "name": "bool_or",
+      "signature": "bool bool_or(bool a, bool b)"
+    },
+    {
+      "name": "bool_xor",
+      "signature": "bool bool_xor(bool a, bool b)"
+    },
+    {
+      "name": "bool_invert",
+      "signature": "i32 bool_invert(bool a)"
+    },
+    {
+      "name": "less",
+      "signature": "bool less(bigint a, bigint b)"
+    },
+    {
+      "name": "less_equal",
+      "signature": "bool less_equal(f64 a, f64 b)"
+    },
+    {
+      "name": "equal_int_float",
+      "signature": "bool equal_int_float(bigint a, f64 b)"
+    },
+    {
+      "name": "less_int_float",
+      "signature": "bool less_int_float(bigint a, f64 b)"
+    },
+    {
+      "name": "greater_float_int",
+      "signature": "bool greater_float_int(f64 a, bigint b)"
+    },
+    {
+      "name": "not_equal_float_int",
+      "signature": "bool not_equal_float_int(f64 a, bigint b)"
+    },
+    {
+      "name": "chained",
+      "signature": "bool chained(bigint a, bigint b, bigint c)"
+    },
+    {
+      "name": "logical_not",
+      "signature": "bool logical_not(bigint a)"
+    },
+    {
+      "name": "float_truth",
+      "signature": "bool float_truth(f64 a)"
+    },
+    {
+      "name": "first_true",
+      "signature": "bigint first_true(bigint a, bigint b)"
+    },
+    {
+      "name": "first_false",
+      "signature": "bigint first_false(bigint a, bigint b)"
+    },
+    {
+      "name": "both",
+      "signature": "bool both(bool a, bool b)"
+    },
+    {
+      "name": "either",
+      "signature": "f64 either(f64 a, f64 b, f64 c)"
+    },
+    {
+      "name": "choose",
+      "signature": "f64 choose(bigint c, f64 a, f64 b)"
+    },
+    {
+      "name": "to_int",
+      "signature": "bigint to_int(f64 a)"
+    },
+    {
+      "name": "to_float",
+      "signature": "f64 to_float(bigint a)"
+    },
+    {
+      "name": "to_bool",
+      "signature": "bool to_bool(f64 a)"
+    },
+    {
+      "name": "absolute",
+      "signature": "bigint absolute(bigint a)"
+    },
+    {
+      "name": "fabsolute",
+      "signature": "f64 fabsolute(f64 a)"
+    },
+    {
+      "name": "rounded",
+      "signature": "bigint rounded(f64 a)"
+    },
+    {
+      "name": "pow_builtin",
+      "signature": "f64 pow_builtin(f64 a, bigint b)"
+    },
+    {
+      "name": "quotient_and_remainder",
+      "signature": "bigint quotient_and_remainder(bigint a, bigint b)"
+    },
+    {
+      "name": "literals",
+      "signature": "i64 literals()"
+    },
+    {
+      "name": "hash_step",
+      "signature": "u32 hash_step(bigint h, bigint c)"
+    },
+    {
+      "name": "masked_sum",
+      "signature": "u32 masked_sum(bigint a, bigint b)"
+    },
+    {
+      "name": "precedence",
+      "signature": "bigint precedence(bigint a)"
+    }
+  ],
+  "intrinsics": [
+    "INTRINSICS.Abs",
+    "INTRINSICS.CopySign",
+    "INTRINSICS.Floor",
+    "INTRINSICS.IsFinite",
+    "INTRINSICS.IsInfinity",
+    "INTRINSICS.IsNaN",
+    "INTRINSICS.Pow",
+    "INTRINSICS.RoundEven",
+    "INTRINSICS.Truncate"
+  ],
+  "floatingPoint": {
+    "mode": "accurate",
+    "natives": [
+      {
+        "operation": "INTRINSICS.Pow",
+        "format": "f64",
+        "accuracy": "ulp(1)",
+        "runtime": "dotnet-sdk",
+        "slack": 1,
+        "bound": 3
+      }
+    ]
+  },
+  "helpers": [
+    {
+      "symbol": "BigToDouble(global::System.Numerics.BigInteger value)",
+      "license": "MIT",
+      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.CSharp/Helpers",
+      "callSites": 3,
+      "size": 718,
+      "dependsOn": []
+    }
+  ],
+  "nativeDependencies": [],
+  "licensing": {
+    "outputLicence": "NOASSERTION",
+    "obligations": [
+      "MIT: keep the copyright and licence notice of the helpers under it (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md and the notices of their origins)"
+    ],
+    "modelRestrictions": []
+  },
+  "caveats": [
+    {
+      "code": "py-int-power-sign",
+      "message": "an int raised to an int power whose sign the import does not know is an int, and a negative power raises ValueError, where Python gives a float"
+    },
+    {
+      "code": "py-complex-power",
+      "message": "a negative float raised to a fractional power raises ArithmeticError, where Python gives a complex number"
+    }
+  ],
+  "optimization": {
+    "level": "default",
+    "disabled": [],
+    "passes": [
+      {
+        "id": "O0062",
+        "proofClass": "unproven"
+      }
+    ]
+  },
+  "warnings": [],
+  "toolchains": [],
+  "commands": {
+    "build": "polypiler translate scalars.py --from python --to csharp --output .",
+    "run": null
+  },
+  "state": "generated"
+}
+=== scalars.cs
+// scalars: generated by polypiler. Change the source, not this file.
+// Profile: net10.0, C# 14.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+// Floating point: accurate (ADR 0005). Native functions, each within its bound of the correctly rounded result:
+//   Pow of f64: ulp(1), slack 1 on dotnet-sdk, bound 3
+// Caveats of the import: py-int-power-sign, py-complex-power.
+
+public static class @scalars {
+
+  public static global::System.Numerics.BigInteger add(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger b) => a + b;
+
+  public static global::System.Numerics.BigInteger sub(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger b) => a - b;
+
+  public static global::System.Numerics.BigInteger mul(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger b) => a * b;
+
+  public static double true_div(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger b) => PyTrueDivideInt(a, b);
+
+  public static global::System.Numerics.BigInteger floor_div(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger b) => PyFloorDivideInt(a, b);
+
+  public static global::System.Numerics.BigInteger mod(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger b) => PyModuloInt(a, b);
+
+  public static global::System.Numerics.BigInteger power(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger b) => PyPowerInt(a, b);
+
+  public static double power_negative(global::System.Numerics.BigInteger a) => PyPowerFloat(PyFloatOfInt(a), -2.0);
+
+  public static global::System.Numerics.BigInteger shift_left(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger b) => PyShiftLeft(a, b);
+
+  public static global::System.Numerics.BigInteger shift_right(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger b) => PyShiftRight(a, b);
+
+  public static global::System.Numerics.BigInteger shift_right_by_3(global::System.Numerics.BigInteger a) => a >> 3;
+
+  public static global::System.Numerics.BigInteger bit_and(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger b) => a & b;
+
+  public static global::System.Numerics.BigInteger bit_or(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger b) => a | b;
+
+  public static global::System.Numerics.BigInteger bit_xor(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger b) => a ^ b;
+
+  public static global::System.Numerics.BigInteger invert(global::System.Numerics.BigInteger a) => ~a;
+
+  public static global::System.Numerics.BigInteger negate(global::System.Numerics.BigInteger a) => -a;
+
+  public static global::System.Numerics.BigInteger plus(global::System.Numerics.BigInteger a) => a;
+
+  public static double fadd(double a, double b) => a + b;
+
+  public static double fsub(double a, double b) => a - b;
+
+  public static double fmul(double a, double b) => a * b;
+
+  public static double fdiv(double a, double b) => PyTrueDivideFloat(a, b);
+
+  public static double ffloor_div(double a, double b) => PyFloorDivideFloat(a, b);
+
+  public static double fmod(double a, double b) => PyModuloFloat(a, b);
+
+  public static double fpow(double a, double b) => PyPowerFloat(a, b);
+
+  public static double fnegate(double a) => -a;
+
+  public static double mixed_add(global::System.Numerics.BigInteger a, double b) => PyFloatOfInt(a) + b;
+
+  public static double mixed_floor_div(double a, global::System.Numerics.BigInteger b) => PyFloorDivideFloat(a, PyFloatOfInt(b));
+
+  public static double mixed_mod(global::System.Numerics.BigInteger a, double b) => PyModuloFloat(PyFloatOfInt(a), b);
+
+  public static int bool_add(bool a, bool b) => unchecked((a ? 1 : 0) + (b ? 1 : 0));
+
+  public static bool bool_and(bool a, bool b) => ((a ? 1 : 0) & (b ? 1 : 0)) != 0;
+
+  public static bool bool_or(bool a, bool b) => ((a ? 1 : 0) | (b ? 1 : 0)) != 0;
+
+  public static bool bool_xor(bool a, bool b) => a != b;
+
+  public static int bool_invert(bool a) => ~(a ? 1 : 0);
+
+  public static bool less(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger b) => a < b;
+
+  public static bool less_equal(double a, double b) => a <= b;
+
+  public static bool equal_int_float(global::System.Numerics.BigInteger a, double b) => PyCompareIntFloat(a, b, 4);
+
+  public static bool less_int_float(global::System.Numerics.BigInteger a, double b) => PyCompareIntFloat(a, b, 0);
+
+  public static bool greater_float_int(double a, global::System.Numerics.BigInteger b) => PyCompareFloatInt(a, b, 2);
+
+  public static bool not_equal_float_int(double a, global::System.Numerics.BigInteger b) => PyCompareFloatInt(a, b, 5);
+
+  public static bool chained(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger b, global::System.Numerics.BigInteger c) => (a < b) && (b <= c);
+
+  public static bool logical_not(global::System.Numerics.BigInteger a) => !(a != (global::System.Numerics.BigInteger)0L);
+
+  public static bool float_truth(double a) => !(a != 0.0);
+
+  public static global::System.Numerics.BigInteger first_true(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger b) => (a != (global::System.Numerics.BigInteger)0L) ? a : b;
+
+  public static global::System.Numerics.BigInteger first_false(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger b) => (a != (global::System.Numerics.BigInteger)0L) ? b : a;
+
+  public static bool both(bool a, bool b) => a && b;
+
+  public static double either(double a, double b, double c) => (a != 0.0) ? a : ((b != 0.0) ? b : c);
+
+  public static double choose(global::System.Numerics.BigInteger c, double a, double b) => (c != (global::System.Numerics.BigInteger)0L) ? a : b;
+
+  public static global::System.Numerics.BigInteger to_int(double a) => PyIntOfFloat(a);
+
+  public static double to_float(global::System.Numerics.BigInteger a) => PyFloatOfInt(a);
+
+  public static bool to_bool(double a) => a != 0.0;
+
+  public static global::System.Numerics.BigInteger absolute(global::System.Numerics.BigInteger a) => PyAbsInt(a);
+
+  public static double fabsolute(double a) => global::System.Math.Abs(a);
+
+  public static global::System.Numerics.BigInteger rounded(double a) => PyIntOfFloat(global::System.Math.Round(a));
+
+  public static double pow_builtin(double a, global::System.Numerics.BigInteger b) => PyPowerFloat(a, PyFloatOfInt(b));
+
+  public static global::System.Numerics.BigInteger quotient_and_remainder(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger b) {
+    var q = (global::System.Numerics.BigInteger)0L;
+    var r = (global::System.Numerics.BigInteger)0L;
+    var quotient = PyFloorDivideInt(a, b);
+    var remainder = PyModuloInt(a, b);
+    q = quotient;
+    r = remainder;
+    return (q * (global::System.Numerics.BigInteger)1000L) + r;
+  }
+
+  public static long literals() => unchecked(((4294967295L + 15L) + 5L) + 1000L);
+
+  public static uint hash_step(global::System.Numerics.BigInteger h, global::System.Numerics.BigInteger c) => unchecked(((uint)(h & uint.MaxValue) * 33u) ^ (uint)(c & uint.MaxValue));
+
+  public static uint masked_sum(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger b) => unchecked((uint)(a & uint.MaxValue) + (uint)(b & uint.MaxValue));
+
+  public static global::System.Numerics.BigInteger precedence(global::System.Numerics.BigInteger a) => -PyPowerInt(a, (global::System.Numerics.BigInteger)2L);
+
+  private static double PyTrueDivideInt(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger b) {
+    unchecked {
+      if (b == (global::System.Numerics.BigInteger)0L) {
+        throw new global::System.DivideByZeroException("division by zero");
+      }
+      if (((a >= (global::System.Numerics.BigInteger)(-9007199254740992L)) && (a <= (global::System.Numerics.BigInteger)9007199254740992L)) && ((b >= (global::System.Numerics.BigInteger)(-9007199254740992L)) && (b <= (global::System.Numerics.BigInteger)9007199254740992L))) {
+        return BigToDouble(a) / BigToDouble(b);
+      }
+      if (a == (global::System.Numerics.BigInteger)0L) {
+        return (b < (global::System.Numerics.BigInteger)0L) ? -0.0 : 0.0;
+      }
+      var n = (a < (global::System.Numerics.BigInteger)0L) ? -a : a;
+      var d = (b < (global::System.Numerics.BigInteger)0L) ? -b : b;
+      long e = 0;
+      while (n >= (d << 119)) {
+        d = d << 64;
+        e = e + 64L;
+      }
+      while (n >= (d << 55)) {
+        d = d << 1;
+        e = e + 1L;
+      }
+      while ((n << 64) < (d << 54)) {
+        n = n << 64;
+        e = e + -64L;
+      }
+      while (n < (d << 54)) {
+        n = n << 1;
+        e = e + -1L;
+      }
+      var q = (long)(ulong)((n / d) & ulong.MaxValue);
+      var sticky = (n % d) != (global::System.Numerics.BigInteger)0L;
+      long s = 0;
+      if (e < -1076L) {
+        s = -1076L - e;
+        if (s >= 56L) {
+          sticky = sticky || (q != 0L);
+          q = 0;
+        } else {
+          sticky = sticky || ((q & ((1L << (int)s) - 1L)) != 0L);
+          q = q >> (int)s;
+        }
+        e = -1076;
+      }
+      var mantissa = q >> 2;
+      var rest = q & 3L;
+      if ((rest > 2L) || ((rest == 2L) && (sticky || ((mantissa & 1L) == 1L)))) {
+        mantissa = mantissa + 1L;
+      }
+      var magnitude = (double)mantissa;
+      e = e + 2L;
+      while ((e > 0L) && global::System.Double.IsFinite(magnitude)) {
+        magnitude = magnitude * 2.0;
+        e = e - 1L;
+      }
+      while (e < 0L) {
+        magnitude = magnitude * 0.5;
+        e = e + 1L;
+      }
+      if (global::System.Double.IsInfinity(magnitude)) {
+        throw new global::System.OverflowException("integer division result too large for a float");
+      }
+      return ((a < (global::System.Numerics.BigInteger)0L) != (b < (global::System.Numerics.BigInteger)0L)) ? -magnitude : magnitude;
+    }
+  }
+
+  private static global::System.Numerics.BigInteger PyFloorDivideInt(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger b) {
+    if (b == (global::System.Numerics.BigInteger)0L) {
+      throw new global::System.DivideByZeroException("division by zero");
+    }
+    var remainder = a % b;
+    if ((remainder != (global::System.Numerics.BigInteger)0L) && ((remainder < (global::System.Numerics.BigInteger)0L) != (b < (global::System.Numerics.BigInteger)0L))) {
+      return (a / b) - (global::System.Numerics.BigInteger)1L;
+    }
+    return a / b;
+  }
+
+  private static global::System.Numerics.BigInteger PyModuloInt(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger b) {
+    if (b == (global::System.Numerics.BigInteger)0L) {
+      throw new global::System.DivideByZeroException("division by zero");
+    }
+    var remainder = a % b;
+    if ((remainder != (global::System.Numerics.BigInteger)0L) && ((remainder < (global::System.Numerics.BigInteger)0L) != (b < (global::System.Numerics.BigInteger)0L))) {
+      return remainder + b;
+    }
+    return remainder;
+  }
+
+  private static global::System.Numerics.BigInteger PyPowerInt(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger b) {
+    unchecked {
+      if (b < (global::System.Numerics.BigInteger)0L) {
+        throw new global::System.ArgumentException("negative exponent of an int whose sign is not known");
+      }
+      var result = (global::System.Numerics.BigInteger)1L;
+      while (b > (global::System.Numerics.BigInteger)0L) {
+        if ((int)((uint)(b & uint.MaxValue) & 1u) != 0) {
+          result = result * a;
+        }
+        b = b >> 1;
+        if (b > (global::System.Numerics.BigInteger)0L) {
+          a = a * a;
+        }
+      }
+      return result;
+    }
+  }
+
+  private static double PyFloatOfInt(global::System.Numerics.BigInteger a) {
+    var result = BigToDouble(a);
+    if (global::System.Double.IsInfinity(result)) {
+      throw new global::System.OverflowException("int too large to convert to float");
+    }
+    return result;
+  }
+
+  private static double PyPowerFloat(double a, double b) {
+    if ((a == 0.0) && ((b < 0.0) && global::System.Double.IsFinite(b))) {
+      throw new global::System.DivideByZeroException("zero to a negative power");
+    }
+    if (((a < 0.0) && global::System.Double.IsFinite(a)) && (global::System.Double.IsFinite(b) && (global::System.Math.Floor(b) != b))) {
+      if (global::System.Double.IsInfinity(global::System.Math.Pow(-a, b))) {
+        throw new global::System.OverflowException("complex exponentiation");
+      }
+      throw new global::System.ArithmeticException("a negative number to a fractional power is complex");
+    }
+    var result = global::System.Math.Pow(a, b);
+    if (global::System.Double.IsInfinity(result) && (global::System.Double.IsFinite(a) && global::System.Double.IsFinite(b))) {
+      throw new global::System.OverflowException("Numerical result out of range");
+    }
+    return result;
+  }
+
+  private static global::System.Numerics.BigInteger PyShiftLeft(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger n) {
+    unchecked {
+      if (n < (global::System.Numerics.BigInteger)0L) {
+        throw new global::System.ArgumentException("negative shift count");
+      }
+      if (a == (global::System.Numerics.BigInteger)0L) {
+        return (global::System.Numerics.BigInteger)0L;
+      }
+      if (n > (global::System.Numerics.BigInteger)2147483647L) {
+        throw new global::System.OverflowException("too many digits in integer");
+      }
+      return a << (int)(uint)(n & uint.MaxValue);
+    }
+  }
+
+  private static global::System.Numerics.BigInteger PyShiftRight(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger n) {
+    unchecked {
+      if (n < (global::System.Numerics.BigInteger)0L) {
+        throw new global::System.ArgumentException("negative shift count");
+      }
+      if (n > (global::System.Numerics.BigInteger)2147483647L) {
+        return (global::System.Numerics.BigInteger)((a < (global::System.Numerics.BigInteger)0L) ? -1 : 0);
+      }
+      return a >> (int)(uint)(n & uint.MaxValue);
+    }
+  }
+
+  private static double PyTrueDivideFloat(double a, double b) {
+    if (b == 0.0) {
+      throw new global::System.DivideByZeroException("division by zero");
+    }
+    return a / b;
+  }
+
+  private static double PyFloorDivideFloat(double a, double b) {
+    if (b == 0.0) {
+      throw new global::System.DivideByZeroException("division by zero");
+    }
+    var mod_ = a % b;
+    var div = (a - mod_) / b;
+    if ((mod_ != 0.0) && ((b < 0.0) != (mod_ < 0.0))) {
+      div = div - 1.0;
+    }
+    if (div == 0.0) {
+      return global::System.Math.CopySign(0.0, a / b);
+    }
+    var floordiv = global::System.Math.Floor(div);
+    if ((div - floordiv) > 0.5) {
+      floordiv = floordiv + 1.0;
+    }
+    return floordiv;
+  }
+
+  private static double PyModuloFloat(double a, double b) {
+    if (b == 0.0) {
+      throw new global::System.DivideByZeroException("division by zero");
+    }
+    var mod_ = a % b;
+    if (mod_ == 0.0) {
+      return global::System.Math.CopySign(0.0, b);
+    }
+    if ((b < 0.0) != (mod_ < 0.0)) {
+      return mod_ + b;
+    }
+    return mod_;
+  }
+
+  private static bool PyCompareIntFloat(global::System.Numerics.BigInteger a, double b, int op) {
+    unchecked {
+      if (global::System.Double.IsNaN(b)) {
+        return op == 5;
+      }
+      int order = 0;
+      if (global::System.Double.IsInfinity(b)) {
+        order = (b > 0.0) ? -1 : 1;
+      } else {
+        var truncated = global::System.Math.Truncate(b);
+        var whole = (global::System.Numerics.BigInteger)truncated;
+        order = ((a > whole) ? 1 : 0) - ((a < whole) ? 1 : 0);
+        if (order == 0) {
+          order = ((b < truncated) ? 1 : 0) - ((b > truncated) ? 1 : 0);
+        }
+      }
+      return (op == 0) ? (order < 0) : ((op == 1) ? (order <= 0) : ((op == 2) ? (order > 0) : ((op == 3) ? (order >= 0) : ((op == 4) ? (order == 0) : (order != 0)))));
+    }
+  }
+
+  private static bool PyCompareFloatInt(double a, global::System.Numerics.BigInteger b, int op) => PyCompareIntFloat(b, a, (op == 0) ? 2 : ((op == 1) ? 3 : ((op == 2) ? 0 : ((op == 3) ? 1 : op))));
+
+  private static global::System.Numerics.BigInteger PyIntOfFloat(double x) {
+    if (global::System.Double.IsNaN(x)) {
+      throw new global::System.ArgumentException("cannot convert float NaN to integer");
+    }
+    if (global::System.Double.IsInfinity(x)) {
+      throw new global::System.OverflowException("cannot convert float infinity to integer");
+    }
+    return (global::System.Numerics.BigInteger)x;
+  }
+
+  private static global::System.Numerics.BigInteger PyAbsInt(global::System.Numerics.BigInteger a) {
+    if (a < (global::System.Numerics.BigInteger)0L) {
+      return -a;
+    }
+    return a;
+  }
+
+  private static double BigToDouble(global::System.Numerics.BigInteger value) {
+    global::System.Numerics.BigInteger magnitude = global::System.Numerics.BigInteger.Abs(value);
+    byte[] bytes = magnitude.ToByteArray();
+    int bits = (bytes.Length - 1) * 8;
+    for (int top = bytes[bytes.Length - 1]; top != 0; top >>= 1) {
+      bits++;
+    }
+    int cut = bits > 55 ? bits - 55 : 0;
+    long kept = (long)(magnitude >> cut);
+    if (cut > 0 && !(magnitude & ((global::System.Numerics.BigInteger.One << cut) - global::System.Numerics.BigInteger.One)).IsZero) {
+      kept |= 1;
+    }
+    double result = cut > 1100 ? double.PositiveInfinity : (double)kept * global::System.Math.Pow(2.0, cut);
+    return value.Sign < 0 ? -result : result;
+  }
+
+}
+=== type report
+{
+  "schemaVersion": 1,
+  "module": "scalars",
+  "summary": {
+    "places": 174,
+    "levels": {
+      "exact": 174,
+      "nominal": 0,
+      "shape": 0,
+      "optional": 0,
+      "union": 0,
+      "variant": 0
+    },
+    "certainty": {
+      "proven": 174,
+      "contextual": 0,
+      "guarded": 0,
+      "dynamic": 0
+    },
+    "staticRatio": 1.00
+  },
+  "functions": [
+    {
+      "name": "add",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "sub",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "mul",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "true_div",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "floor_div",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "mod",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "power",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "power_negative",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 2,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "shift_left",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "shift_right",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "shift_right_by_3",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 2,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "bit_and",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "bit_or",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "bit_xor",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "invert",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 2,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "negate",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 2,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "plus",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 2,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "fadd",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "fsub",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "fmul",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "fdiv",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "ffloor_div",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "fmod",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "fpow",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "fnegate",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 2,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "mixed_add",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "mixed_floor_div",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "mixed_mod",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "bool_add",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "bool_and",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "bool_or",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "bool_xor",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "bool_invert",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 2,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "less",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "less_equal",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "equal_int_float",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "less_int_float",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "greater_float_int",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "not_equal_float_int",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "chained",
+      "counts": {
+        "places": 4,
+        "levels": {
+          "exact": 4,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 4,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "logical_not",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 2,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "float_truth",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 2,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "first_true",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "first_false",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "both",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "either",
+      "counts": {
+        "places": 4,
+        "levels": {
+          "exact": 4,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 4,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "choose",
+      "counts": {
+        "places": 4,
+        "levels": {
+          "exact": 4,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 4,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "to_int",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 2,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "to_float",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 2,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "to_bool",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 2,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "absolute",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 2,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "fabsolute",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 2,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "rounded",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 2,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "pow_builtin",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "quotient_and_remainder",
+      "counts": {
+        "places": 7,
+        "levels": {
+          "exact": 7,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 7,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "literals",
+      "counts": {
+        "places": 1,
+        "levels": {
+          "exact": 1,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 1,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "hash_step",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "masked_sum",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "precedence",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 2,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyShiftLeft",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyShiftRight",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyAbsInt",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 2,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    }
+  ]
+}
