@@ -11,7 +11,7 @@ which runs on `Polypiler.Core.Syntax`; nothing generated is committed (#1691). R
 | Frontend | Grammar | Token source | Hand-written half | Measured against the parser it replaced |
 | --- | --- | --- | --- | --- |
 | Python | `Syntax/python.pgram`: CPython 3.14.8's `python.gram` with C# actions | `PyLexer` | `PyParser.cs`, `PyParser.Actions.cs` | 0 differences on 76784 parses; 0.98–1.09× ([#1611](https://github.com/Hawkynt/Polypiler/issues/1611)) |
-| Go | `Syntax/go.pgram`: the specification's productions with go/parser's decisions | `GoScanner` | `GoParser.cs`, `GoSyntaxCheck.cs` | 0 differences on 72462 parses; 1.54–1.72× ([#1614](https://github.com/Hawkynt/Polypiler/issues/1614)) |
+| Go | `Syntax/go.pgram`: the specification's productions with go/parser's decisions | `GoScanner` | `GoParser.cs`, `GoSyntaxCheck.cs` | 0 differences on 72462 parses; 1.54–1.72× at the migration, 1.5× warm and 1.6× in CPU time since #1692 ([#1614](https://github.com/Hawkynt/Polypiler/issues/1614)) |
 | Visual Basic (VB6 / VBA) | `Parsing/vba.pgram`: [MS-VBAL] section 5, the dialects as guards | `VbaLexer` | `VbaParser.cs` | 0 differences on 195744 parses; 0.87× cold, 1.37–1.59× warm ([#1612](https://github.com/Hawkynt/Polypiler/issues/1612)) |
 | VBScript | `Parsing/vbscript.pgram`: an overlay of `vba.pgram` | `VBScriptLexer` | `VBScriptParser.cs` | 0 differences on 139737 parses; 1.51–1.60× cold, 1.43–1.87× warm ([#1613](https://github.com/Hawkynt/Polypiler/issues/1613)) |
 | Rust | `Syntax/rust.pgram`: The Rust Reference's productions for the subset, one edition (2024) | `Lexer` | `RustParser.cs` | 0 differences on 519060 parses; 0.74× cold, 1.26–1.51× warm ([#1615](https://github.com/Hawkynt/Polypiler/issues/1615)) |
