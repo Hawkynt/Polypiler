@@ -75,8 +75,8 @@ of the chain. A bit-blasted 64-bit multiplier costs Z3 several seconds, near the
 budget under load; the expansion proves the same 64-bit four-term chain in
 about 0.2 seconds.
 
-Each obligation has a five-second solver budget. Missing, unsupported, refuted,
-unknown, unavailable or timed-out proofs leave the candidate unchanged — a chain
+Each obligation has a solver work budget, the same on every machine; running out of time first stops the translation with PLY0400. Missing, unsupported, refuted,
+unknown, unavailable or out-of-work proofs leave the candidate unchanged — a chain
 whose proof does not finish in time stays as written — and successful proof
 notes are published only after the optimizer commits the replacement.
 

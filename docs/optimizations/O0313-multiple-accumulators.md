@@ -62,7 +62,7 @@ min/max. (5) The target gate of the blocking question holds and [#155](https://g
 
 ## How it is proven
 
-`exhaustive-8bit+smt-bitvector` for associativity, commutativity and the identity of each operation (proven once per operation and width, 5 s budget, timeout → `not applied: proof timeout`), plus `structural` for the unrolling.
+`exhaustive-8bit+smt-bitvector` for associativity, commutativity and the identity of each operation (proven once per operation and width, a work budget, out of work → `not applied: proof work limit`), plus `structural` for the unrolling.
 
 ## When it must not fire
 

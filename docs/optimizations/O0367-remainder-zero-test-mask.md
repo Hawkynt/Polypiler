@@ -40,7 +40,7 @@ in the [#155](https://github.com/Hawkynt/Polypiler/issues/155) query; the mask i
 
 ## How it is proven
 
-`exhaustive-8bit+smt-bitvector`: `(x rem ±2^k = 0) ⇔ (x and (2^k − 1) = 0)` for truncating, flooring and Euclidean remainders, all 256 operands and `k` in 1…7; the same obligation at 16, 32 and 64 bit by [#71](https://github.com/Hawkynt/Polypiler/issues/71) (5 s). On timeout the rule is not registered at that width (`not applied: proof timeout`).
+`exhaustive-8bit+smt-bitvector`: `(x rem ±2^k = 0) ⇔ (x and (2^k − 1) = 0)` for truncating, flooring and Euclidean remainders, all 256 operands and `k` in 1…7; the same obligation at 16, 32 and 64 bit by [#71](https://github.com/Hawkynt/Polypiler/issues/71) (a work budget). Out of work, the rule is not registered at that width (`not applied: proof work limit`).
 
 ## When it must not fire
 
