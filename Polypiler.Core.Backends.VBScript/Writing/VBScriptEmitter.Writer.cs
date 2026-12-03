@@ -608,7 +608,7 @@ public static partial class VBScriptEmitter {
         return "False";
       if (type.IsFloat)
         return "0.0";
-      return "0";
+      return type.IsVariant ? "Empty" : "0";
     }
 
     private static string FormatScalarLiteral(IrType type, long value) {
