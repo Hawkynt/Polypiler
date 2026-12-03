@@ -275,6 +275,14 @@ public static class PythonFrontend {
   /// <summary>The newest minor version of Python 3 the frontend parses for, the default.</summary>
   public const int LatestVersion = 14;
 
+  /// <summary>
+  /// Python's semantics table (ADR 0300 decision 4): the kinds a dynamic operation gives, the errors it
+  /// raises and the typed IR of the pairs that have one, which the shared de-dynamicization reads for a
+  /// module whose <see cref="IrModule.DynamicSemantics"/> names it; its helpers are those of
+  /// <see cref="Semantics.PyHelpers"/>.
+  /// </summary>
+  public static Polypiler.Core.Analysis.Dynamic.IDynamicSemantics Semantics => Python.Semantics.PySemantics.Instance;
+
   /// <summary>Imports one Python source file.</summary>
   /// <param name="path">The name of the file, used in diagnostics; its stem names the module.</param>
   /// <param name="source">The text of the file.</param>
