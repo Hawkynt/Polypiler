@@ -46,6 +46,9 @@ internal sealed partial class VbaLowerer {
     /// <summary>The name of the default member, or <see langword="null"/> for a class without one.</summary>
     public string? Default { get; set; }
 
+    /// <summary>The methods as declared, which the class is given once the module is lowered (<see cref="DefineClasses"/>).</summary>
+    public List<IrMethod> Methods { get; } = [];
+
   }
 
   /// <summary>A procedure of a class, or the accessors of a property: each with its method and the number of its parameters.</summary>
@@ -89,6 +92,24 @@ internal sealed partial class VbaLowerer {
 
   /// <summary>Whatever a value from outside the procedure may hold: in a module of classes an object as well.</summary>
   private VbaTags Outside => this._hasClasses ? VbaTags.Any | VbaTags.Object : VbaTags.Any;
+
+  /// <summary>
+  /// Whether no object of the module's classes can reach the host (#1746), so that their members are
+  /// procedures only the script calls: private ones, which the framework specialises by their calls.
+  /// </summary>
+  private bool _membersPrivate;
+
+  /// <summary>The functions of members a late-bound function of the lowering reaches, which keep their declared signature.</summary>
+  private readonly HashSet<string> _late = new(StringComparer.Ordinal);
+
+  /// <summary>The method each function of a member was declared as, by the function's name.</summary>
+  private readonly Dictionary<string, IrMethod> _declaredMethods = new(StringComparer.Ordinal);
+
+  /// <summary>The plain methods of the clones of members and of the accessors with a typed signature, by the function's name.</summary>
+  private readonly Dictionary<string, IrMethod> _typedMethods = new(StringComparer.Ordinal);
+
+  /// <summary>The procedure being lowered.</summary>
+  private VbaProcedure? _current;
 
   /// <summary>The classes each procedure's locals hold where they hold an object, as the <c>Set</c>s of the procedure show it; a local of several classes or of one no <c>Set</c> shows is none.</summary>
   private readonly Dictionary<string, Dictionary<string, IrClassType>> _classesOf = new(StringComparer.OrdinalIgnoreCase);
@@ -173,6 +194,7 @@ internal sealed partial class VbaLowerer {
         Kind = indexed ? IrMethodKind.Method : member.Accessor switch { VbaAccessor.Get => IrMethodKind.Getter, VbaAccessor.Let => IrMethodKind.Setter, _ => IrMethodKind.Method }
       };
       methods.Add(method);
+      this._declaredMethods[function] = method;
       switch (member.Accessor) {
         case VbaAccessor.Get:
           entry.Get = (method, arity, member.IsPublic);
@@ -195,17 +217,130 @@ internal sealed partial class VbaLowerer {
     info.Constructor = new IrConstructor(constructor);
     this.Member(info, (initialize ?? new VbaProcedure(true, false, "Class_Initialize", [], null, false, [], declaration.Line)) with { Name = constructor, Member = "Class_Initialize" }, procedures);
 
-    static (IrMethod Method, int Arity, bool IsPublic)? Plain((IrMethod Method, int Arity, bool IsPublic)? accessor) => accessor is { Arity: 0 } ? accessor : null;
-    var properties = info.Members.Select(pair => (Name: pair.Key, Get: Plain(pair.Value.Get), Let: Plain(pair.Value.Let)))
-      .Where(pair => pair.Get is not null || pair.Let is not null)
-      .Select(pair => new IrProperty(pair.Name, IrType.Variant) {
-        Getter = pair.Get?.Method,
-        Setter = pair.Let?.Method,
-        Visibility = pair.Get is { IsPublic: true } || pair.Let is { IsPublic: true } ? IrVisibility.Public : IrVisibility.Private
-      }).ToList();
     type.Define(fields);
-    type.DefineMembers([info.Constructor], methods, properties, []);
+    info.Methods.AddRange(methods);
     this._declarations.Add(type);
+  }
+
+  /// <summary>
+  /// Gives every class its members once the module is lowered: each method whose function the module
+  /// has, as declared, and the plain method of each clone and typed accessor (#1746). A property keeps
+  /// the accessors that are still its own; one left without any is none.
+  /// </summary>
+  private void DefineClasses(IReadOnlyList<IrFunction> functions) {
+    var written = functions.Select(function => function.Name).ToHashSet(StringComparer.Ordinal);
+    foreach (var info in this._classes.Values.Where(info => !info.Type.HasMembers && info.Constructor is not null)) {
+      var methods = info.Methods.Where(method => written.Contains(method.Function) && !this._typedMethods.ContainsKey(method.Function)).ToList();
+      methods.AddRange(this._typedMethods.Values.Where(method => written.Contains(method.Function) && this._ownerOf.GetValueOrDefault(this.RootOf(method.Function)) == info));
+      // An accessor with parameters besides its value is a plain method, no accessor of a property.
+      IrMethod? Own((IrMethod Method, int Arity, bool IsPublic)? accessor) => accessor is { Arity: 0 } && methods.Contains(accessor.Value.Method) ? accessor.Value.Method : null;
+      var properties = info.Members
+        .Select(pair => (pair.Key, Getter: Own(pair.Value.Get), Setter: Own(pair.Value.Let), Member: pair.Value))
+        .Where(property => property.Getter is not null || property.Setter is not null)
+        .Select(property => new IrProperty(property.Key, IrType.Variant) {
+          Getter = property.Getter,
+          Setter = property.Setter,
+          Visibility = property.Member.Get is { IsPublic: true } || property.Member.Let is { IsPublic: true } ? IrVisibility.Public : IrVisibility.Private
+        }).ToList();
+      info.Type.DefineMembers([info.Constructor], methods, properties, []);
+    }
+  }
+
+  /// <summary>The procedure of the module a function or a clone of it was lowered from.</summary>
+  private string RootOf(string function) => this._typings.TryGetValue(function, out var typing) ? typing.Function : function;
+
+  /// <summary>
+  /// Whether an object of the module's classes may reach the host (#1746). Only a <c>Set</c> and the
+  /// variable of a <c>For Each</c> store an object - a <c>Let</c> stores a value or raises - so one
+  /// escapes where either stores into a variable of the module, the result of a public procedure of
+  /// the module or a parameter of one passed by reference, or into an element of one of them.
+  /// </summary>
+  private bool ObjectsEscape(IEnumerable<VbaProcedure> procedures) {
+    foreach (var procedure in procedures) {
+      var owner = this._ownerOf.GetValueOrDefault(procedure.Name);
+      var host = owner is null && procedure.IsPublic;
+      var locals = Dims(procedure.Body).SelectMany(dim => dim.Variables).Select(variable => variable.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+      bool Escapes(string name) {
+        if (procedure.Parameters.FirstOrDefault(parameter => string.Equals(parameter.Name, name, StringComparison.OrdinalIgnoreCase)) is { } parameter)
+          return host && !parameter.ByVal;
+        if (locals.Contains(name) || owner?.Fields.ContainsKey(name) == true)
+          return false;
+        if (procedure.IsFunction && string.Equals(name, procedure.ResultName, StringComparison.OrdinalIgnoreCase))
+          return host;
+        return this._globals.ContainsKey(name);
+      }
+
+      foreach (var statement in All(procedure.Body)) {
+        var stored = statement switch {
+          VbaSet { Target: VbaName target } => target.Name,
+          VbaSet { Target: VbaCall { Target: VbaName array } } => array.Name,
+          VbaForEach loop => loop.Variable,
+          _ => null
+        };
+        if (stored is not null && Escapes(stored))
+          return true;
+      }
+    }
+
+    return false;
+  }
+
+  /// <summary>Makes the members of the classes private procedures where no object of them can reach the host (#1746).</summary>
+  private void PrivateMembers(List<VbaProcedure> procedures) {
+    this._membersPrivate = this.Script && this._ownerOf.Count > 0 && !this.ObjectsEscape(procedures);
+    if (!this._membersPrivate)
+      return;
+    foreach (var function in this._ownerOf.Keys.Where(function => !IsConstructor(function)))
+      this._procedures[function] = this._procedures[function] with { IsPublic = false };
+    // A default member is reached late-bound wherever an object stands for a value.
+    foreach (var info in this._classes.Values.Where(info => info.Default is not null))
+      this.Late(info.Default!, true);
+  }
+
+  /// <summary>
+  /// The method a call of a member goes to, for the signature the call takes: the declared one, but for
+  /// a clone, and for an accessor of a typed signature, which a property cannot hold, a plain method
+  /// named as the function (#1746).
+  /// </summary>
+  private IrMethod MethodOf(Signature signature) {
+    var declared = this._declaredMethods[signature.Source!.Name];
+    var root = this._procedures[declared.Function];
+    var typed = signature.Returns != root.Returns || signature.Parameters.Where((parameter, index) => parameter.Type != root.Parameters[index].Type).Any();
+    if (signature.Name == declared.Function && (declared.Kind == IrMethodKind.Method || !typed))
+      return declared;
+    if (!this._typedMethods.TryGetValue(signature.Name, out var method))
+      this._typedMethods[signature.Name] = method = new IrMethod(signature.Name[(signature.Name.IndexOf('.', StringComparison.Ordinal) + 1)..], signature.Name, false) { Visibility = declared.Visibility };
+    return method;
+  }
+
+  /// <summary>
+  /// The call of the function of a member with its arguments: where the members are private and the
+  /// call is the script's own (<paramref name="site"/>), the procedure's call by name while the module
+  /// is analysed, so that the framework sees it, and the call of the clone it sent it to once it is
+  /// written; otherwise the declared method with <c>Variant</c>s. Its signature, and whether the kinds
+  /// of its result are the procedure's, as those of a call of a procedure of the module are.
+  /// </summary>
+  private (IrExpr Call, Signature Signature, bool Kinds) Invoke(IrMethod method, IrExpr receiver, IReadOnlyList<VbaValue> arguments, object? site, int line) {
+    var signature = this._procedures[method.Function];
+    var returns = signature.Returns?.Ir ?? IrType.Void;
+    if (site is null || !this._membersPrivate || this._late.Contains(method.Function) || this._phase == Phase.None || !this._writeTypes)
+      return (new IrMethodCall(returns, method, receiver, [.. arguments.Select(argument => this.Box(argument, line))]), signature, false);
+
+    if (this._phase == Phase.Analysing)
+      return (this.Site(site, new IrCall(method.Function, returns, [receiver, .. arguments.Select(argument => this.Box(argument, line))])), signature, true);
+
+    var planned = this.Planned(signature, site);
+    var values = arguments.Select((argument, index) => planned.Parameters[index].Type.IsVariant ? this.Box(argument, line) : this.Coerce(argument, planned.Parameters[index].Type, line));
+    return (new IrMethodCall(planned.Returns?.Ir ?? IrType.Void, this.MethodOf(planned), receiver, [.. values]), planned, true);
+  }
+
+  /// <summary>Marks the functions of a member every class has by a name as reached late-bound: while the module is written, or <paramref name="always"/>.</summary>
+  private void Late(string member, bool always = false) {
+    if (!always && this._phase != Phase.Writing)
+      return;
+    foreach (var info in this._classes.Values)
+      if (info.Members.TryGetValue(member, out var entry))
+        this._late.UnionWith(new[] { entry.Body?.Method, entry.Get?.Method, entry.Let?.Method, entry.Set?.Method }.OfType<IrMethod>().Select(method => method.Function));
   }
 
   /// <summary>Registers a procedure of a class under the name of its function, which no procedure of the module can have.</summary>
@@ -359,33 +494,33 @@ internal sealed partial class VbaLowerer {
   #region Members
 
   /// <summary>A field or a procedure of the class being lowered, named bare inside it, as a value; <see langword="null"/> for a name that is none.</summary>
-  private VbaValue? ClassName(string name, IReadOnlyList<VbaExpr> arguments, int line) {
+  private VbaValue? ClassName(string name, IReadOnlyList<VbaExpr> arguments, int line, object site) {
     if (this._class is not { } info || this._me is not { } me)
       return null;
     if (!info.Fields.ContainsKey(name) && !info.Members.ContainsKey(name))
       return null;
-    return this.Reach(info, new IrLocalRef(me), name, Access.Get, arguments, null, true, line).Value;
+    return this.Reach(info, new IrLocalRef(me), name, Access.Get, arguments, null, true, line, site).Value;
   }
 
   /// <summary>The store of a value into a field or a property of the class being lowered, named bare, or the call of one of its procedures.</summary>
-  private IrStmt ClassStore(string name, IReadOnlyList<VbaExpr> arguments, VbaExpr? value, Access access, int line) {
-    var (statements, read) = this.Reach(this._class!, new IrLocalRef(this._me!), name, access, arguments, value is null ? null : this.Expression(value), true, line);
+  private IrStmt ClassStore(string name, IReadOnlyList<VbaExpr> arguments, VbaExpr? value, Access access, int line, object site) {
+    var (statements, read) = this.Reach(this._class!, new IrLocalRef(this._me!), name, access, arguments, value is null ? null : this.Expression(value), true, line, site);
     if (read is { Expr: var called } && !Pure(called))
       statements.Add(new IrExprStmt(called));
     return new IrBlock(statements);
   }
 
   /// <summary>A member of an object read or called: bound statically on a value of a known class, late otherwise.</summary>
-  private VbaValue Through(VbaValue receiver, string name, Access access, IReadOnlyList<VbaExpr> arguments, int line) {
-    var (statements, value) = this.Through(receiver, name, access, arguments, null, line);
+  private VbaValue Through(VbaValue receiver, string name, Access access, IReadOnlyList<VbaExpr> arguments, int line, object? site) {
+    var (statements, value) = this.Through(receiver, name, access, arguments, null, line, site);
     this._pending.AddRange(statements);
     return value!.Value;
   }
 
   /// <summary>A member of an object assigned by <c>Let</c> or <c>Set</c>, or called as a statement.</summary>
-  private IrStmt Stored(VbaExpr target, string name, Access access, IReadOnlyList<VbaExpr> arguments, VbaExpr? value, int line) {
+  private IrStmt Stored(VbaExpr target, string name, Access access, IReadOnlyList<VbaExpr> arguments, VbaExpr? value, int line, object site) {
     var receiver = this.Expression(target);
-    var (statements, read) = this.Through(receiver, name, access, arguments, value, line);
+    var (statements, read) = this.Through(receiver, name, access, arguments, value, line, site);
     if (read is { Expr: var called } && !Pure(called))
       statements.Add(new IrExprStmt(called));
     return new IrBlock(statements);
@@ -394,8 +529,24 @@ internal sealed partial class VbaLowerer {
   /// <summary>Whether a bare name inside a class names a field or a procedure of it, not a local.</summary>
   private bool IsClassName(string name) => this._class is { } info && !this._locals.ContainsKey(name) && (info.Fields.ContainsKey(name) || info.Members.ContainsKey(name));
 
+  /// <summary>
+  /// While the module is analysed with private members, the receiver a local of the procedure is,
+  /// taken as the one class its <c>Set</c>s give it (#1746): the framework then sees the calls of the
+  /// members, as the module calls them once the local is typed. A parameter, which a caller gives any
+  /// object, and the variable of a <c>For Each</c> are none.
+  /// </summary>
+  private VbaValue Known(VbaValue receiver) {
+    if (this._phase != Phase.Analysing || !this._membersPrivate || receiver.Type.IsObject || receiver.Expr is not IrLocalRef { Local.Name: var name } || this._current is not { } procedure)
+      return receiver;
+    if (!this.ClassesOf(procedure).TryGetValue(name, out var type) || procedure.Parameters.Any(parameter => string.Equals(parameter.Name, name, StringComparison.OrdinalIgnoreCase))
+        || All(procedure.Body).OfType<VbaForEach>().Any(loop => string.Equals(loop.Variable, name, StringComparison.OrdinalIgnoreCase)))
+      return receiver;
+    return new(new IrCast(IrType.Object(type), new IrVariantValue(receiver.Expr, IrVariantTag.Object) { IsTested = true }), VbaType.ObjectOf(type));
+  }
+
   /// <summary>A member reached through a value: statically where it is a reference of a class, late-bound otherwise.</summary>
-  private (List<IrStmt> Statements, VbaValue? Value) Through(VbaValue receiver, string name, Access access, IReadOnlyList<VbaExpr> arguments, VbaExpr? value, int line) {
+  private (List<IrStmt> Statements, VbaValue? Value) Through(VbaValue receiver, string name, Access access, IReadOnlyList<VbaExpr> arguments, VbaExpr? value, int line, object? site) {
+    receiver = this.Known(receiver);
     if (receiver.Type is { IsObject: true, Class: { } type }) {
       var info = this._classes[type.Name];
       var target = receiver.Expr;
@@ -408,10 +559,15 @@ internal sealed partial class VbaLowerer {
       }
 
       var stored = value is null ? (VbaValue?)null : this.Expression(value);
-      var result = this.Reach(info, target, name, access, arguments, stored, false, line);
+      var result = this.Reach(info, target, name, access, arguments, stored, false, line, site);
       statements.AddRange(result.Statements);
       return (statements, result.Value);
     }
+
+    // A store that replaces an array field is refused where it stands, as the static one is, not in the late function.
+    if (access != Access.Get && arguments.Count == 0
+        && this._classes.Values.FirstOrDefault(info => info.Fields.TryGetValue(name, out var field) && field.IsPublic && field.Type.IsArray) is { } holder)
+      throw this.Unsupported(line, $"the store into the array field '{name}' of '{holder.Type.Name}', which the IR's array field cannot hold");
 
     // Late: the receiver and the arguments as Variants, then the function of the member.
     var boxed = new List<IrExpr> { this.Box(receiver, line) };
@@ -431,13 +587,18 @@ internal sealed partial class VbaLowerer {
   /// has only <c>Private</c> where it is reached through an object, raises 438, a wrong number of
   /// arguments 450.
   /// </summary>
-  private (List<IrStmt> Statements, VbaValue? Value) Reach(ClassInfo info, IrExpr receiver, string name, Access access, IReadOnlyList<VbaExpr> arguments, VbaValue? value, bool inside, int line) {
+  private (List<IrStmt> Statements, VbaValue? Value) Reach(ClassInfo info, IrExpr receiver, string name, Access access, IReadOnlyList<VbaExpr> arguments, VbaValue? value, bool inside, int line, object? site) {
     var values = arguments.Select(this.Expression).ToList();
-    var stored = value is not { } given ? null : access == Access.Set ? this.Box(this.SetValue(given), line) : this.Box(this.LetValue(given), line);
-    return this.Reached(info, receiver, name, access, values, stored, inside, line);
+    var stored = value is not { } given ? (VbaValue?)null : access == Access.Set ? this.SetValue(given) : this.LetValue(given);
+    return this.Reached(info, receiver, name, access, values, stored, inside, line, site);
   }
 
-  private (List<IrStmt> Statements, VbaValue? Value) Reached(ClassInfo info, IrExpr receiver, string name, Access access, IReadOnlyList<VbaValue> arguments, IrExpr? stored, bool inside, int line) {
+  /// <summary>
+  /// The access of a member of a class on a receiver with its arguments and the value stored; a call
+  /// of the script's own carries its node, <paramref name="site"/>, which the framework's plan of it is
+  /// found by (#1746); one of a late-bound function of the lowering carries none.
+  /// </summary>
+  private (List<IrStmt> Statements, VbaValue? Value) Reached(ClassInfo info, IrExpr receiver, string name, Access access, IReadOnlyList<VbaValue> arguments, VbaValue? stored, bool inside, int line, object? site) {
     var empty = new VbaValue(new IrVariantOf(IrVariantTag.Empty, null), VbaType.Variant) { Tags = VbaTags.Empty };
     (List<IrStmt>, VbaValue?) Raise(int number) => ([this.RaiseStatement(number)], access == Access.Get ? empty : null);
 
@@ -448,35 +609,36 @@ internal sealed partial class VbaLowerer {
         return access == Access.Get ? ([], new VbaValue(load, field.Type)) : throw this.Unsupported(line, $"the store into the array field '{name}' of '{info.Type.Name}', which the IR's array field cannot hold");
 
       if (arguments.Count == 0)
-        return access == Access.Get ? ([], new VbaValue(load, VbaType.Variant) { Tags = this.Outside }) : ([new IrFieldStore(receiver, field.Field, stored!)], null);
+        return access == Access.Get ? ([], new VbaValue(load, VbaType.Variant) { Tags = this.Outside }) : ([new IrFieldStore(receiver, field.Field, this.Box(stored!.Value, line))], null);
       // A field that is no array is indexed as cscript indexes a value that holds none (438); an array has one dimension (9).
       if (!field.Type.IsArray)
         return Raise(438);
       if (arguments.Count != 1)
         return Raise(9);
       var index = this.Coerce(arguments[0], VbaType.Long, line);
-      return access == Access.Get ? ([], this.Element(new IrArrayLoad(load, index), VbaType.Variant)) : ([new IrStore(load, index, stored!)], null);
+      return access == Access.Get ? ([], this.Element(new IrArrayLoad(load, index), VbaType.Variant)) : ([new IrStore(load, index, this.Box(stored!.Value, line))], null);
     }
 
     if (!info.Members.TryGetValue(name, out var member))
       return Raise(438);
 
-    IrExpr Call(IrMethod method, IrType type, IEnumerable<IrExpr> given) => new IrMethodCall(type, method, receiver, [.. given]);
-    IEnumerable<IrExpr> Boxed() => arguments.Select(argument => this.Box(argument, line));
+    // A value of the call: the kinds of the procedure's result for one by its plan, any for one of the declared method.
+    VbaValue Value((IrExpr Call, Signature Signature, bool Kinds) call)
+      => call.Kinds ? Returned(call.Call, call.Signature) : new VbaValue(call.Call, VbaType.Variant) { Tags = this.Outside };
     switch (access) {
       case Access.Let when member.Let is { } let && (let.IsPublic || inside):
-        return arguments.Count == let.Arity ? ([new IrExprStmt(Call(let.Method, IrType.Void, [.. Boxed(), stored!]))], null) : Raise(450);
+        return arguments.Count == let.Arity ? ([new IrExprStmt(this.Invoke(let.Method, receiver, [.. arguments, stored!.Value], site, line).Call)], null) : Raise(450);
       case Access.Set when member.Set is { } set && (set.IsPublic || inside):
-        return arguments.Count == set.Arity ? ([new IrExprStmt(Call(set.Method, IrType.Void, [.. Boxed(), stored!]))], null) : Raise(450);
+        // An object passed stays a Variant: the framework types no reference.
+        return arguments.Count == set.Arity ? ([new IrExprStmt(this.Invoke(set.Method, receiver, [.. arguments, stored!.Value], null, line).Call)], null) : Raise(450);
       case Access.Get when member.Body is { } body && (body.IsPublic || inside):
         if (arguments.Count != body.Arity)
           return Raise(450);
         if (!body.IsFunction)
-          return ([new IrExprStmt(Call(body.Method, IrType.Void, Boxed()))], empty);
-        var held = new VbaValue(Call(body.Method, IrType.Variant, Boxed()), VbaType.Variant) { Tags = this.Outside };
-        return ([], held);
+          return ([new IrExprStmt(this.Invoke(body.Method, receiver, arguments, site, line).Call)], empty);
+        return ([], Value(this.Invoke(body.Method, receiver, arguments, site, line)));
       case Access.Get when member.Get is { } get && (get.IsPublic || inside):
-        return arguments.Count == get.Arity ? ([], new VbaValue(Call(get.Method, IrType.Variant, Boxed()), VbaType.Variant) { Tags = this.Outside }) : Raise(450);
+        return arguments.Count == get.Arity ? ([], Value(this.Invoke(get.Method, receiver, arguments, site, line))) : Raise(450);
       default:
         return Raise(438);
     }
@@ -519,6 +681,7 @@ internal sealed partial class VbaLowerer {
   /// <summary>The name of the late-bound function of an access of a member with a number of arguments.</summary>
   private string LateHelper(Access access, string member, int arity) {
     var name = $"PlyLate{access}{arity}_{member.ToLowerInvariant()}";
+    this.Late(member);
     if (!this._objectHelpers.ContainsKey(name))
       this._objectHelpers[name] = () => this.Late(name, access, member, arity);
     return name;
@@ -553,7 +716,7 @@ internal sealed partial class VbaLowerer {
   private IEnumerable<IrStmt> Defaults(IrExpr target, IReadOnlyList<VbaValue> arguments, Func<IrExpr, IReadOnlyList<IrStmt>> then, IrExpr? stored = null) {
     foreach (var info in this._classes.Values.Where(info => info.Default is not null)) {
       var typed = new IrCast(IrType.Object(info.Type), target);
-      var (reached, result) = this.Reached(info, typed, info.Default!, stored is null ? Access.Get : Access.Let, arguments, stored, false, 0);
+      var (reached, result) = this.Reached(info, typed, info.Default!, stored is null ? Access.Get : Access.Let, arguments, stored is null ? null : new VbaValue(stored, VbaType.Variant) { Tags = this.Outside }, false, 0, null);
       yield return new IrIf(new IrTypeTest(target, IrType.Object(info.Type)), new IrBlock([.. reached, .. then(result is { } read ? this.Box(read, 0) : null!)]), null);
     }
   }
@@ -564,7 +727,7 @@ internal sealed partial class VbaLowerer {
   /// </summary>
   private VbaValue DefaultCall(VbaValue receiver, IReadOnlyList<VbaExpr> arguments, int line) {
     if (receiver.Type is { IsObject: true, Class: { } type } && this._classes[type.Name].Default is { } member)
-      return this.Through(receiver, member, Access.Get, arguments, line);
+      return this.Through(receiver, member, Access.Get, arguments, line, null);
 
     var name = this.DefaultHelper(Access.Get, arguments.Count);
     return new(this.ObjectHelper(name, [this.Box(receiver, line), .. arguments.Select(argument => this.Box(this.Expression(argument), line))]), VbaType.Variant) { Tags = this.Outside };
@@ -573,7 +736,7 @@ internal sealed partial class VbaLowerer {
   /// <summary>The store into an object with arguments, <c>o(1) = v</c>: the <c>Property Let</c> of its default member.</summary>
   private IrStmt DefaultStore(VbaValue receiver, IReadOnlyList<VbaExpr> arguments, VbaExpr value, int line) {
     if (receiver.Type is { IsObject: true, Class: { } type } && this._classes[type.Name].Default is { } member)
-      return new IrBlock(this.Through(receiver, member, Access.Let, arguments, value, line).Statements);
+      return new IrBlock(this.Through(receiver, member, Access.Let, arguments, value, line, null).Statements);
 
     var name = this.DefaultHelper(Access.Let, arguments.Count);
     var given = new List<IrExpr> { this.Box(receiver, line) };
@@ -665,7 +828,8 @@ internal sealed partial class VbaLowerer {
     var given = arguments.Select(argument => new VbaValue(new IrLocalRef(argument), VbaType.Variant) { Tags = this.Outside }).ToList();
     foreach (var info in this._classes.Values.Where(info => info.Fields.TryGetValue(member, out var field) && field.IsPublic || info.Members.ContainsKey(member))) {
       var typed = new IrCast(IrType.Object(info.Type), new IrLocalRef(target));
-      var (reached, result) = this.Reached(info, typed, member, access, given, value is null ? null : new IrLocalRef(value), false, 0);
+      var stored = value is null ? (VbaValue?)null : new VbaValue(new IrLocalRef(value), VbaType.Variant) { Tags = this.Outside };
+      var (reached, result) = this.Reached(info, typed, member, access, given, stored, false, 0, null);
       List<IrStmt> branch = [.. reached, new IrReturn(result is { } read ? this.Box(read, 0) : null)];
 
       statements.Add(new IrIf(new IrTypeTest(new IrLocalRef(target), IrType.Object(info.Type)), new IrBlock(branch), null));

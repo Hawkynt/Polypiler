@@ -25,7 +25,14 @@ Classes are classic classes: a `Dim` or `Public` field is public, `Class_Initial
 `Property Get`/`Let`/`Set` are the classic accessors, `Set`, `Nothing`, `Is` and `Me` are the classic
 ones. A member is bound statically where the framework proves the class of the object; where it does
 not, the object is a `Variant` and the member is looked up when it runs, failing with VBScript's 438
-"Object doesn't support this property or method" where the class has no such member. An object a
+"Object doesn't support this property or method" where the class has no such member. Where no object
+of the script's classes can reach the host (#1746) - no `Set` and no `For Each` stores one into a
+variable of the module, the result of a public procedure or a parameter of one passed by reference -
+the members are private procedures the framework specialises by their calls: a member whose calls
+all pass one kind is that clone (one per kind where they pass several), and a result of one kind on
+every exit is of that type. An accessor whose signature is typed so is a plain method (`set_Value`),
+since a property holds a `Variant`. A member a late-bound call reaches keeps its `Variant` signature,
+and so do all members of a script one of whose objects escapes. An object a
 `Let` stores, an operator, a condition or a built-in that does not look at the tag (`CStr`, `CLng`,
 `Len`, …) reads raises 438 (91 for `Nothing`); `IsObject` and `TypeName` answer by the tag. `For Each x In a` takes any array value as
 `For i = LBound(a) To UBound(a)` over a holder of its own, raises 438 over an object and 451 "Object
