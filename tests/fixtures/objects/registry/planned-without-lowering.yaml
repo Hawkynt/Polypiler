@@ -1,0 +1,4 @@
+# Refused: a planned feature without the issue that lowers it (PLY0700).
+schema: 1
+features:
+  - { name: generator, row: coroutines, semantics: [], fallbacks: [generator-state-machine], planned: true, lowering: null }

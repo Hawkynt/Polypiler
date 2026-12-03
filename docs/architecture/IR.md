@@ -278,6 +278,31 @@ statement (`IrStmt`) other than a block:
   where the concepts coincide (`version`, `sources`), the hashes (`sourcesSha256`) where ECMA-426
   embeds content, and one mapping per instruction with its number, kind and origins.
 
+## Object-model features
+
+The features of PRD §30.1, such as `class`, `virtual-dispatch`, `closure` and `generator`, are
+registered in `spec/objects/features.yaml` (#150). `FeatureUsage.Collect(IrModule)` in
+`Polypiler.Core.IR.Features` reads the features a module uses from its nodes and shape attributes,
+never from a declared list. The tree IR has no opcode table, so the mapping lives in `FeatureUsage`:
+
+| Node or attribute | Feature |
+|---|---|
+| `IrNew` | `class` |
+| a class of the module with a base, an abstract class | `inheritance`, `abstract-class` |
+| `IrMethodCall` of kind `Virtual`, `Interface` | `virtual-dispatch`, `interface-dispatch` |
+| a function with a generic `Origin` | `generic-type` |
+| `IrLambda` | `closure` |
+| `IrTypeTest` | `pattern-matching` |
+| `IrUnionOf`, `IrUnionTagOf`, `IrUnionValue` | `tagged-union` |
+| `IrVariantOf`, `IrVariantTagOf`, `IrVariantValue` | `dynamic-type` |
+| a global of the module | `static-storage` |
+| `IrTry` with a catch, a filter, a finally block | `exception-hierarchy`, `exception-filter`, `finally` |
+| `IrUsing` | `resource-scope` |
+| `IrYield`, `IrYieldFrom`, `IrYieldBreak` | `generator` |
+| an async function, `IrAwait`, `IrAsync` | `async-await` |
+
+The body of a lambda is walked like the body of its function.
+
 ## Pass contract and invariants
 
 Every transformation needs:
