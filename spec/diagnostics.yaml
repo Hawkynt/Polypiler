@@ -794,6 +794,60 @@ codes:
     area: ir
     owner: IR-SOURCEMAP
     surfaces: "Origin.TryParse and IrVerifier.Verify, for a !loc or !addr whose source index is not below the number of sources the module declares"
+  - code: PLY0120
+    severity: error
+    exit: InternalError
+    title: no meaning for what the run reached
+    message: "<what>"
+    rule: ir.interp.meaning
+    area: ir
+    owner: IR-INTERP
+    surfaces: "ExecutionResult.Diagnostics of IrInterpreter.Run, outcome Aborted, never thrown: \"'Undef' value '%<variable>' was evaluated\" for a variable read before it was given a value, \"the evaluator of '<operation>' gave <value>, not a value of <type>\" for an evaluator of the run's OpcodeEvaluatorRegistry that gave no value of its node's type"
+  - code: PLY0121
+    severity: error
+    exit: InternalError
+    title: execution budget exceeded
+    message: "<what>"
+    rule: ir.interp.budget
+    area: ir
+    owner: IR-INTERP
+    surfaces: "ExecutionResult.Diagnostics of IrInterpreter.Run, outcome Aborted, never thrown: \"step budget of <n> exceeded in '@<function>'\" when the run takes more steps than InterpreterOptions.MaxSteps, \"call depth <n> exceeded\" when it nests more frames than InterpreterOptions.MaxCallDepth or than the stack of its thread holds"
+  - code: PLY0122
+    severity: error
+    exit: InternalError
+    title: arguments do not fit the function
+    message: "<what>"
+    rule: ir.interp.arguments
+    area: ir
+    owner: IR-INTERP
+    surfaces: "ExecutionResult.Diagnostics of IrInterpreter.Run, outcome Aborted, nothing executed: \"'@<function>' expects (<types>), got (<types>)\" for arguments of another number or type, \"'@<function>' returns <type>, which does not cross as a value\" for a function whose result is no scalar IrValue"
+  - code: PLY0123
+    severity: error
+    exit: InternalError
+    title: external without a model
+    message: "<what>"
+    rule: ir.interp.external
+    area: ir
+    owner: IR-INTERP
+    surfaces: "ExecutionResult.Diagnostics of IrInterpreter.Run, outcome Aborted, never thrown: \"external '@<function>' has no model\" for a foreign call (or a read of its last error) that InterpreterOptions.Externals does not cover, \"the model of external '@<function>' gave <value>, not a value of <type>\" for a model that gave a value of another type"
+  - code: PLY0124
+    severity: error
+    exit: InternalError
+    title: module does not verify
+    message: "module does not verify: <count> diagnostics"
+    rule: ir.interp.verified
+    area: ir
+    owner: IR-INTERP
+    surfaces: "ExecutionResult.Diagnostics of IrInterpreter.Run, outcome Aborted, nothing executed, followed by the verifier's own diagnostics"
+  - code: PLY0142
+    severity: error
+    exit: InternalError
+    title: access outside its region
+    message: "'<operation>' accesses <access>, outside its region"
+    rule: ir.interp.bounds
+    area: ir
+    owner: IR-INTERP
+    surfaces: "ExecutionResult.Diagnostics of IrInterpreter.Run, outcome Aborted, never thrown, when an evaluator reports an access outside its region (EvaluationContext.OutOfBounds) under InterpreterOptions.Bounds = CheckAll; under Contract the access behaves as its contract says"
   - code: PLY0250
     severity: error
     exit: InternalError
