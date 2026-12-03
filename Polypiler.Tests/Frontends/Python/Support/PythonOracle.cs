@@ -13,7 +13,8 @@ namespace Polypiler.Prototype.Testing;
 /// <summary>
 /// CPython running a fixture's original source on calls, through <c>oracle.py</c>: the oracle every
 /// recording of the Python fixtures comes from. The interpreter is the one <c>POLYPILER_PYTHON</c>
-/// names, else <c>python3</c>; it runs with <c>-I -B</c>, as the cross-language runner starts it.
+/// names, else <c>python3</c>; it runs with <c>-I -B</c>, as the cross-language runner starts it,
+/// in UTF-8 mode (<c>-X utf8</c>).
 /// </summary>
 internal static class PythonOracle {
 
@@ -32,7 +33,8 @@ internal static class PythonOracle {
       RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false,
       StandardOutputEncoding = Encoding.UTF8
     };
-    foreach (var argument in new[] { "-I", "-B", PythonFixture.Oracle })
+    // UTF-8 mode: the standard streams are UTF-8 on every platform, not the locale's code page (cp1252 on Windows).
+    foreach (var argument in new[] { "-I", "-B", "-X", "utf8", PythonFixture.Oracle })
       start.ArgumentList.Add(argument);
 
     using var process = Process.Start(start)!;
