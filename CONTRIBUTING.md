@@ -449,6 +449,14 @@ body under `spec:`. [`spec/README.md`](spec/README.md) lists the keys and their 
 add a document or a family; `polypiler-tooling spec validate [--family <folder>]` checks them
 (`PLY0040`–`PLY0047`).
 
+The object-model features of PRD §30.1 are data in `spec/objects/features.yaml`, read by
+`FeatureRegistry.Load` (`PLY0700`). Code names a feature only through the constants of
+`Polypiler.Core.Types/Features/FeatureNames.g.cs`. After you edit the YAML, regenerate that file with
+`polypiler-tooling spec feature-names`. CI runs the same verb with `--check` and fails on any
+difference. A frontend that meets a construct whose contract is missing reports it with
+`FeatureDiagnostics.NeedsContract` (`PLY0703`, or `PLY0701` for a misspelt name). It never writes its
+own message.
+
 ## GUI screenshots
 
 GUI applications treat screenshots as generated product documentation. The README/docs should show
