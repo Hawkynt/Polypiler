@@ -23,3 +23,5 @@ tests/fixtures/batch/golden/ir/* text eol=lf
 # The syntax trees of the C++ fixtures (#1645) are sealed golden files; their hashes are over LF bytes.
 tests/fixtures/cpp/golden/* text eol=lf
 tests/fixtures/cpp/golden/trees/* text eol=lf
+# BitBench's ReadMe.md (#133) is pinned by its hash, which is over LF bytes.
+tests/fixtures/types/bitbench/ReadMe.md text eol=lf

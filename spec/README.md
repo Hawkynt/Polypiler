@@ -328,6 +328,12 @@ and mbf; `nan` for float, posit and mbf; `subnormals` for float and mbf; `lanes`
 documents are the scalar types of the IR: `bool`, `i8` … `u64`, `f32` and `f64`, and the string type
 `str` of the family `text`, whose `bits` and `layout` describe one UTF-16 code unit.
 
+Three files directly in `spec/types/` are not spec documents. `SpecTree.DataPaths` keeps them out of validation, and the type registry (#133) reads them instead:
+
+- `builtin.yaml`: the built-in descriptors, checked against [`types/type.schema.json`](types/type.schema.json).
+- `aliases.yaml`: the names that languages give the types.
+- `families.yaml`: every family of types and the issue that delivers it.
+
 ## Family `targets`
 
 `spec/targets/<language identifier>/<profile>/target.yaml`, ID `TARGETS.<language identifier>.<profile>`:

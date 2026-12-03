@@ -99,6 +99,9 @@ notices:
   - path: Polypiler.Core.IR/String/THIRD-PARTY-NOTICE.V8.txt
     components:
       - { name: 'V8 (v8/v8 d83bc9e7a36426db1d059b3cfdc6cd910fafd87d)', licence: BSD-3-Clause }
+  - path: Polypiler.Core.Types/THIRD-PARTY-NOTICE.PB-Compiler.txt
+    components:
+      - { name: 'PB-Compiler IrType (Hawkynt/PB-Compiler 0d73acbea185a2597357d53f7ce9acb44758ba76)', licence: LGPL-3.0-or-later }
   - path: Polypiler.Core.Verification/Emulators/THIRD-PARTY-NOTICE.ViceDriver.txt
     components:
       - { name: 'PB-Compiler VICE test driver (Hawkynt/PB-Compiler 0d73acbea185a2597357d53f7ce9acb44758ba76)', licence: LGPL-3.0-or-later }
@@ -133,6 +136,9 @@ notices:
   - path: tests/fixtures/rust/upstream/THIRD-PARTY-NOTICE.Cipher.txt
     components:
       - { name: 'Cipher validation harness (Hawkynt/Hawkynt.github.io b3a8a8e92cbca83475986391c3cac56f0b185d29)', licence: LGPL-3.0-or-later }
+  - path: tests/fixtures/types/bitbench/THIRD-PARTY-NOTICE.BitBench.txt
+    components:
+      - { name: 'BitBench ReadMe (Hawkynt/Hawkynt.github.io b3a8a8e92cbca83475986391c3cac56f0b185d29)', licence: LGPL-3.0-or-later }
   - path: tests/vectors/float/THIRD-PARTY-NOTICE.CORE-MATH.txt
     components:
       - { name: 'CORE-MATH worst-case inputs 018fa97cbdacf59924b899a9dfa422d532cb2bb7', licence: MIT }

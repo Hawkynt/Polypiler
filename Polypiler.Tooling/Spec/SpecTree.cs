@@ -10,7 +10,8 @@ namespace Polypiler.Tooling.Spec;
 /// Every spec document under a root: the files <c>&lt;root&gt;/&lt;family&gt;/**/*.yaml</c> in ordinal
 /// order of their relative paths, and the index of their IDs. Files directly in the root — the
 /// diagnostics registry, the schemas — are not spec documents, and neither are the files of the
-/// <see cref="DataFolders"/>, which a verb of their own checks.
+/// <see cref="DataFolders"/>, which a verb of their own checks, nor the <see cref="DataFiles"/> and
+/// <see cref="DataPaths"/>.
 /// </summary>
 public sealed class SpecTree {
 
@@ -27,6 +28,13 @@ public sealed class SpecTree {
   /// language, which the Visual Basic .NET runner reads and the oracle checks against the runtime.
   /// </summary>
   public static IReadOnlyList<string> DataFiles { get; } = ["cost.yaml", "vbnet-errors.yaml"];
+
+  /// <summary>
+  /// The files, by path under the root, that are checked data rather than spec documents: the type
+  /// registry's <c>types/builtin.yaml</c>, <c>types/aliases.yaml</c> and <c>types/families.yaml</c> (#133),
+  /// which <c>Polypiler.Core.Types.TypeSpec</c> reads and the registry tests check.
+  /// </summary>
+  public static IReadOnlyList<string> DataPaths { get; } = ["types/aliases.yaml", "types/builtin.yaml", "types/families.yaml"];
 
   private SpecTree(string root, string repositoryRoot, IReadOnlyList<SpecDocument> documents, IReadOnlyList<Diagnostic> unreadable) {
     this.Root = root;
@@ -81,6 +89,7 @@ public sealed class SpecTree {
       .SelectMany(folder => Directory.EnumerateFiles(folder, "*.yaml", SearchOption.AllDirectories))
       .Where(file => !DataFiles.Contains(Path.GetFileName(file)))
       .Select(file => Path.GetRelativePath(full, file).Replace(Path.DirectorySeparatorChar, '/'))
+      .Where(path => !DataPaths.Contains(path, StringComparer.Ordinal))
       .Order(StringComparer.Ordinal);
     foreach (var path in paths)
       try {
