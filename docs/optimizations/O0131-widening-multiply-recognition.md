@@ -50,7 +50,7 @@ structural gate: a pure DAG over exactly two leaves `a`, `b` of type
 `u<w>`, in which each leaf is split into its halves by `And` with `2^h - 1` and `LShr` by `h`, all
 four cross products occur as `Mul`, and the remaining operators are `Add`, `LShr`, `Shl`, `And` with
 the half mask. Decision at `w = 16`: SMT equivalence with `Trunc(LShr(Mul.u32(ZExt a, ZExt b), 16))`.
-At `w = 32` and `64` the SMT obligation is attempted with the usual budget; on timeout the rule falls
+At `w = 32` and `64` the SMT obligation is attempted with the usual budget; out of work, the rule falls
 back to the *schema check*: the DAG must be the `h`-scaled image of a DAG that was proven at `h = 4`
 (exhaustively) and `h = 8` (SMT), i.e. identical after replacing the constants `h` and `2^h - 1` — a
 parametric rule with checked preconditions. No intermediate may wrap: this follows from the schema
@@ -61,8 +61,8 @@ parametric rule with checked preconditions. No intermediate may wrap: this follo
 `smt-bitvector` at 16 bit; at 32/64 bit `smt-bitvector` when the solver answers in
 budget, otherwise `validated-rule+differential` (schema proven at `h = 4` exhaustively and `h = 8` by
 SMT, plus the differential run with forced boundary operands). The report names which of the two
-applied. A failed, unknown or timed-out obligation (budget 5 s each) leaves the IR unchanged and
-reports `not applied: proof timeout` or the failing precondition.
+applied. A failed, unknown or out-of-work obligation (a work budget each) leaves the IR unchanged and
+reports `not applied: proof work limit` or the failing precondition.
 
 ## When it must not fire
 

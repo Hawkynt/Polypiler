@@ -77,7 +77,7 @@ The intrinsic is independently expanded by bit positions, without using the
 recognizer's weighted-bit implementation. Counted loops are unrolled before
 proof, and every live exit local and counter is preserved.
 
-Only `unsat` authorizes replacement. The budget is five seconds per obligation;
+Only `unsat` authorizes replacement. The budget is a fixed amount of solver work per obligation;
 unknown, timeout, unsupported expressions and a missing solver leave the
 candidate unchanged. Only proved obligations enter the bounded host-local
 cache. `--explain-opt` reports `smt-bitvector` or the refusal. Library callers

@@ -65,8 +65,8 @@ its type and no observation of individual lanes.
 unit-step loop's state after `t·k` iterations, discharged by SMT for one symbolic body execution
 (which contains the `k` instantiated slices) under the facts; the count formula is an `smt-bitvector`
 obligation on the exit test; bounded `exhaustive` interpretation for `n` ∈ 0..2k+1. A failed, unknown
-or timed-out obligation (budget 5 s each) leaves the IR unchanged and reports `not applied: proof
-timeout` or the failing precondition.
+or out-of-work obligation (a work budget each) leaves the IR unchanged and reports `not applied: proof
+work limit` or the failing precondition.
 
 ## When it must not fire
 

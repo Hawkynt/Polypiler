@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk" TreatAsLocalProperty="RuntimeIdentifier;SelfContained;PublishSingleFile;PublishTrimmed;PublishReadyToRun">
+
+  <!-- The grammar generator of ADR 1000: the reader, checker and emitter of .pgram grammars, and the
+       incremental source generator that runs them when a frontend compiles. A compiler host loads
+       only netstandard2.0, so the project targets it and carries the few newer APIs it uses in
+       Polyfills.cs; polypiler-tooling grammar and the tests reference it as a library. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <Version>0.1.0</Version>
+    <IsPackable>false</IsPackable>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <DefineConstants>$(DefineConstants);GRAMMAR_GENERATOR</DefineConstants>
+    <!-- Release tracking is for analyzers shipped as packages; this one is a project reference only. -->
+    <NoWarn>$(NoWarn);RS2008</NoWarn>
+  </PropertyGroup>
+
+  <!-- A publish of the CLI hands its runtime identifier and its trimming, single-file and ReadyToRun
+       switches to every project, and restore passes them on even past GlobalPropertiesToRemove. None
+       of them applies to a netstandard2.0 compiler plug-in (trimming one is an error), so the project
+       sets them back. -->
+  <PropertyGroup>
+    <RuntimeIdentifier />
+    <SelfContained>false</SelfContained>
+    <PublishSingleFile>false</PublishSingleFile>
+    <PublishTrimmed>false</PublishTrimmed>
+    <PublishReadyToRun>false</PublishReadyToRun>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- The guard comparison the runtime evaluates is the one generation evaluates for @guards generate. -->
+  <ItemGroup>
+    <Compile Include="..\Polypiler.Core.Syntax\GrammarProfile.cs" Link="GrammarProfile.cs" />
+  </ItemGroup>
+
+</Project>

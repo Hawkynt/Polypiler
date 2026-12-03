@@ -59,6 +59,7 @@ internal sealed partial class Lowering(TypeInference types) {
   public IrFunction? Function(FunctionModel model, List<Diagnostic> diagnostics) {
     this._model = model;
     this._locals.Clear();
+    this.ResetJumps();
     this._assigned = [];
     this._receiver = null;
     this._diverged = false;
@@ -97,7 +98,8 @@ internal sealed partial class Lowering(TypeInference types) {
         throw this.Unsupported(model.Candidate.Anchor, "a constructor of a derived class that does not begin with the call of the constructor of its base class");
 
       var bound = this.TakeBound();
-      var body = new IrBlock(inherited is null ? [.. entry, .. bound, .. prologue, .. statements] : [.. entry, statements[0], .. bound, .. prologue, .. statements.Skip(1)]);
+      var body = new IrBlock(inherited is null ? [.. this.JumpDeclaration(), .. entry, .. bound, .. prologue, .. statements]
+        : [.. this.JumpDeclaration(), .. entry, statements[0], .. bound, .. prologue, .. statements.Skip(1)]);
       if (this._returnType != IrType.Void && !this._returnType.IsLazySequence && !AlwaysReturns(body)) {
         // A function that can end without its value returns undefined there (#1322).
         if (!this._returnType.IsOptional && !this._returnType.IsNullable)
@@ -238,36 +240,43 @@ internal sealed partial class Lowering(TypeInference types) {
         into.Add(this.If(conditional));
         break;
       case WhileStatement loop:
-        var before = this._assigned;
-        var condition = this.Condition(loop.Test);
-        into.Add(new IrWhile(condition, this.Body(loop.Body)));
-        this._assigned = before;
+        this.Targeted(JumpKind.Loop, () => {
+          var before = this._assigned;
+          var condition = this.Condition(loop.Test);
+          var repeated = new IrWhile(condition, this.Body(loop.Body));
+          this._assigned = before;
+          return repeated;
+        }, into);
         break;
       case DoWhileStatement loop:
-        var entered = this._assigned;
-        var pass = this.Body(loop.Body);
+        this.Targeted(JumpKind.Loop, () => {
+          var entered = this._assigned;
+          var pass = this.Body(loop.Body);
 
-        // A pass that can be left early has not assigned what stands behind the jump.
-        if (Contains(loop.Body, node => node is BreakStatement or ContinueStatement))
-          this._assigned = entered;
+          // A pass that can be left early has not assigned what stands behind the jump.
+          if (Contains(loop.Body, node => node is BreakStatement or ContinueStatement))
+            this._assigned = entered;
 
-        into.Add(new IrDoWhile(pass, this.Condition(loop.Test)));
+          return new IrDoWhile(pass, this.Condition(loop.Test));
+        }, into);
         break;
       case ForStatement loop:
-        into.Add(this.For(loop));
+        this.Targeted(JumpKind.Loop, () => this.For(loop), into);
         break;
       case ForOfStatement loop:
-        into.Add(this.SequenceForOf(loop) ?? this.KeyedForOf(loop) ?? this.ListForOf(loop) ?? this.ForOf(loop));
+        this.Targeted(JumpKind.Loop, () => this.SequenceForOf(loop) ?? this.KeyedForOf(loop) ?? this.ListForOf(loop) ?? this.ForOf(loop), into);
         break;
       case SwitchStatement choice:
-        into.Add(this.Switch(choice, into));
+        this.Switch(choice, into);
         break;
-      case BreakStatement:
-        // A jump to a label stands inside the labeled statement, which is refused before it is reached.
-        into.Add(new IrBreak());
+      case LabeledStatement labelled:
+        this.Labelled(labelled, into);
         break;
-      case ContinueStatement:
-        into.Add(new IrContinue());
+      case BreakStatement jump:
+        this.Jump(jump.Label?.Name, false, into);
+        break;
+      case ContinueStatement jump:
+        this.Jump(jump.Label?.Name, true, into);
         break;
       case ReturnStatement result:
         this.Return(result, into);
@@ -381,16 +390,22 @@ internal sealed partial class Lowering(TypeInference types) {
     return new IrBlock(statements);
   }
 
+  /// <summary>A <c>switch</c>, a statement <c>break</c> leaves (#229).</summary>
+  private void Switch(SwitchStatement choice, List<IrStmt> into) {
+    var fallsThrough = FallsThrough(choice);
+    this.Targeted(fallsThrough ? JumpKind.FallingSwitch : JumpKind.Switch, () => this.Choose(choice, into, fallsThrough), into);
+  }
+
   /// <summary>
   /// A <c>switch</c> on an integer. Labels without statements are grouped with the section that
   /// follows; a section ends in <c>break</c>, <c>return</c> or <c>continue</c> - as its last
-  /// statement, or as the last one of every branch of that - or is the last one.
-  /// A section that would fall through into the statements of the next is refused: the IR has no
-  /// fall-through, and copying the statements would not be what the source says. A variable declared
+  /// statement, or as the last one of every branch of that - or is the last one. A variable declared
   /// without a value is assigned behind the switch when there is a default and every section that
-  /// reaches the end assigns it.
+  /// reaches the end assigns it. The IR has no fall-through: a <c>switch</c> one of whose sections falls
+  /// through into the next chooses only the first section to run, and the sections run behind it
+  /// (<see cref="Passes"/>).
   /// </summary>
-  private IrSwitch Switch(SwitchStatement choice, List<IrStmt> into) {
+  private IrStmt Choose(SwitchStatement choice, List<IrStmt> into, bool fallsThrough) {
     var selector = this.Evaluate(choice.Discriminant);
     // A switch on a string chooses by the position of the section whose label is equal to the value, found in source order: the first of two equal labels wins.
     var text = selector.Type.Kind == JsKind.String ? this.Once(selector.Expr, into) : null;
@@ -408,6 +423,10 @@ internal sealed partial class Lowering(TypeInference types) {
     var isDefault = false;
     var hasDefault = false;
     HashSet<Variable>? after = null;
+    var entry = fallsThrough ? new IrLocal($"$entry{this._locals.Count}", IrType.I32) : null;
+    var bodies = new List<List<Statement>>();
+    if (entry is not null)
+      this._locals.Add(entry);
     for (var index = 0; index < choice.Cases.Count; ++index) {
       var section = choice.Cases[index];
       if (section.Test is null) {
@@ -432,10 +451,8 @@ internal sealed partial class Lowering(TypeInference types) {
       if (statements.Count == 0 && !last)
         continue;
 
-      if (!last && !Leaves(statements[^1]))
-        throw this.Unsupported(section, "a switch section that falls through into the next");
-
-      if (statements.Count > 0 && statements[^1] is BreakStatement)
+      // Behind a switch that falls through, the break of a section is what ends the sections that run.
+      if (entry is null && statements.Count > 0 && statements[^1] is BreakStatement { Label: null })
         statements.RemoveAt(statements.Count - 1);
 
       this._assigned = before;
@@ -444,6 +461,14 @@ internal sealed partial class Lowering(TypeInference types) {
         chosen.Add((sections.Count, group));
 
       group = [];
+      if (entry is not null) {
+        bodies.Add(statements);
+        sections.Add(new IrSwitchSection(labels, isDefault, new IrBlock([new IrAssign(entry, I32(sections.Count))])));
+        labels = [];
+        isDefault = false;
+        continue;
+      }
+
       sections.Add(new IrSwitchSection(labels, isDefault, this.Block(statements)));
       labels = [];
       isDefault = false;
@@ -458,7 +483,7 @@ internal sealed partial class Lowering(TypeInference types) {
 
     this._assigned = hasDefault && after is not null ? after : before;
     if (text is null)
-      return new IrSwitch(Convert(selector.Expr, type), sections);
+      return Fallen(new IrSwitch(Convert(selector.Expr, type), sections));
 
     IrExpr position = I32(-1);
     foreach (var (section, matches) in Enumerable.Reverse(chosen)) {
@@ -466,7 +491,17 @@ internal sealed partial class Lowering(TypeInference types) {
       position = new IrConditional(test, I32(section), position);
     }
 
-    return new IrSwitch(this.Once(position, into), sections);
+    return Fallen(new IrSwitch(this.Once(position, into), sections));
+
+    // A switch that falls through chooses the first section, then runs the sections from it on.
+    IrStmt Fallen(IrSwitch chosen) {
+      if (entry is null)
+        return chosen;
+
+      var passes = this.Passes(entry, bodies, before);
+      this._assigned = before;
+      return new IrBlock([new IrDeclare(entry, I32(sections.Count)), chosen, passes]);
+    }
   }
 
   /// <summary>

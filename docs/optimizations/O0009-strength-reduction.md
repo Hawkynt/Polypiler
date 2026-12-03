@@ -47,7 +47,7 @@ A division by the constant 1 or a multiplication by 0 or 1 belongs to [#154](htt
 
 ## How it is proven
 
-`exhaustive-8bit+smt-bitvector` for the power-of-two and decomposition forms; `exhaustive-16bit+smt-bitvector` per magic constant. Solver budget 5 s per obligation; on timeout the original operation stays (`not applied: proof timeout`).
+`exhaustive-8bit+smt-bitvector` for the power-of-two and decomposition forms; `exhaustive-16bit+smt-bitvector` per magic constant. Solver work budget per obligation; out of work, the original operation stays (`not applied: proof work limit`).
 
 ## When it must not fire
 

@@ -70,6 +70,7 @@ public sealed class DependencyDirectionTests {
     "Polypiler.Core.Recognize",
     "Polypiler.Core.Recovery",
     "Polypiler.Core.Syntax",
+    "Polypiler.Core.Syntax.Generator",
     "Polypiler.Core.Types",
     "Polypiler.Core.Verification",
     "Polypiler.Interop",
@@ -158,6 +159,7 @@ public sealed class DependencyDirectionTests {
   [TestCase("Polypiler.Core", 0)]
   [TestCase("Polypiler.Core.Types", 1)]
   [TestCase("Polypiler.Core.Syntax", 1)]
+  [TestCase("Polypiler.Core.Syntax.Generator", 0)]
   [TestCase("Polypiler.Core.IR", 2)]
   [TestCase("Polypiler.Core.Analysis", 3)]
   [TestCase("Polypiler.Core.Recognize", 4)]

@@ -6,9 +6,9 @@ These examples show the files produced, how their headers and code can be inspec
 | --- | --- | --- |
 | 16-bit DOS | Pinned 8086 code and DOS loader fixtures | MS-DOS 6.22 runs COM and MZ files and applies declared relocations |
 | 32-bit Linux | Polypiler C++17 output, Clang and LLD | ELF32 for Intel 80386, exit status 42 |
-| 32-bit Windows | Same Polypiler C++17 output, Clang and LLD | PE32 for i386, entry RVA `0x1000` and `ExitProcess` import inspected with LLVM |
+| 32-bit Windows | Same Polypiler C++17 output, Clang and LLD | PE32 for i386, entry RVA `0x1000` and `ExitProcess` import read by LLVM and Polypiler |
 | 64-bit Linux | Same Polypiler C++17 output, GCC | ELF64 for x86-64, exit status 42 |
-| 64-bit Windows | Same Polypiler C++17 output, Clang and LLD | PE32+ for x86-64, entry RVA `0x1000` and `ExitProcess` import inspected with LLVM |
+| 64-bit Windows | Same Polypiler C++17 output, Clang and LLD | PE32+ for x86-64, entry RVA `0x1000` and `ExitProcess` import read by LLVM and Polypiler |
 
 ## 16-bit DOS
 
@@ -191,6 +191,38 @@ llvm-objdump -d --x86-asm-syntax=intel NativeSample-x64.exe
 ```
 
 LLVM identifies `IMAGE_FILE_MACHINE_AMD64`, optional header magic `0x20B`, entry RVA `0x1000` and the import `KERNEL32.dll!ExitProcess`. The observed result comes from static inspection.
+
+## Read back the Windows images
+
+From the repository root, save this .NET 10 file as `ReadPe.cs` and pass both generated
+executables to it. `ImageBuilder.Load` selects the PE reader from each file's signature.
+
+```csharp
+#:project Polypiler.Core.BinaryFormats/Polypiler.Core.BinaryFormats.csproj
+using System;
+using System.Linq;
+using Polypiler.Core.BinaryFormats;
+
+foreach (var path in args) {
+  var result = ImageBuilder.Load(path, null);
+  if (!result.Succeeded)
+    throw new InvalidOperationException(string.Join("\n", result.Problems));
+  var image = result.Value!.Image;
+  var entry = image.Entries.Single();
+  var import = image.Imports.Single();
+  Console.WriteLine($"{image.ObjectType} {image.Isa}/{image.Mode} entry RVA=0x{image.EntryPointRva:X} "
+    + $"section={image.SectionAt(entry)!.Name} import={import.Library}!{import.Symbol} slot=0x{import.SlotAddress:X}");
+}
+```
+
+```bash
+dotnet run --file ReadPe.cs -c Release -- NativeSample.exe NativeSample-x64.exe
+```
+
+```text
+PE32 x86/protected32 entry RVA=0x1000 section=.text import=KERNEL32.dll!ExitProcess slot=0x402030
+PE32+ x64/long64 entry RVA=0x1000 section=.text import=KERNEL32.dll!ExitProcess slot=0x140002038
+```
 
 ## Direct emission and read-back
 

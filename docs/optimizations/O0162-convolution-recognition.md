@@ -54,8 +54,8 @@ written (`dy` outer, `dx` inner for 2-D); widening before the multiply as in [#5
 value equals the ordered tap sum), discharged by SMT for one symbolic tap step; alias, bounds and
 effect facts as obligations; bounded `exhaustive` interpretation for signal lengths up to 5 and
 kernels up to 3 taps (1-D) and 3×3 images with 2×2 kernels (2-D) over a small element range; floating
-point confirmed bit-exactly. A failed, unknown or timed-out obligation (budget 5 s each) leaves the IR
-unchanged and reports `not applied: proof timeout` or the failing precondition.
+point confirmed bit-exactly. A failed, unknown or out-of-work obligation (a work budget each) leaves the IR
+unchanged and reports `not applied: proof work limit` or the failing precondition.
 
 ## When it must not fire
 

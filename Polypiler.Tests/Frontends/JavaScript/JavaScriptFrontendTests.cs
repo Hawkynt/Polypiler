@@ -655,7 +655,6 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("try { } finally { return a; } return a;", "return in finally")]
   [TestCase("for (const x in d) { } return a;", "for-in")]
   [TestCase("for (const [x] of d) { } return a;", "a for...of that does not declare one variable")]
-  [TestCase("outer: while (t) { } return a;", "a label")]
   [TestCase("debugger; return a;", "debugger")]
   [TestCase("class X { } return a;", "class")]
   [TestCase("function g(x = 1) { return x; } return g();", "a call of g with 0 arguments for 1 parameters")]
@@ -668,12 +667,6 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("switch (u) { case -1: return 1; } return a;", "the case label -1")]
   [TestCase("switch (c) { case 1 + 1: return 1; } return a;", "the case label 1 + 1")]
   [TestCase("switch (a) { case 1: return 1; case 1: return 2; } return a;", "a second case label 1")]
-  [TestCase("switch (a) { case 1: a = 2; case 2: return 2; } return a;", "a switch section that falls through into the next")]
-  [TestCase("switch (a) { case 1: if (t) break; case 2: return 2; } return a;", "a switch section that falls through into the next")]
-  [TestCase("switch (a) { case 1: if (t) break; else a = 2; case 2: return 2; } return a;", "a switch section that falls through into the next")]
-  [TestCase("switch (a) { case 1: if (t) a = 2; else break; case 2: return 2; } return a;", "a switch section that falls through into the next")]
-  [TestCase("switch (a) { case 1: { } case 2: return 2; } return a;", "a switch section that falls through into the next")]
-  [TestCase("switch (a) { default: a = 2; case 2: return 2; } return a;", "a switch section that falls through into the next")]
   [TestCase("return g();", "a call of g")]
   public void UnsupportedConstruct_IsRefusedWithItsPosition(string body, string what) {
     var refusal = Refusal(WithBody(body, ""));
