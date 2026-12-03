@@ -235,7 +235,26 @@ internal sealed partial class PerlGrammarParser : IPerlLexerHost {
 
   private bool raw_dollar() => this.RawNext() == '$';
 
-  private char RawNext() => this._lexer.At(this._lexer.SkipSpace(this._lexer.Position));
+  private PerlLexer? _rawLexer;
+  private int _rawAt;
+  private char _raw;
+
+  /// <summary>
+  /// The next character that is no whitespace, comment or POD: the one the token at the position
+  /// starts with, whatever the mode. The generated parser dispatches on it (<c>@start_char</c>) and
+  /// asks again at the same position for every alternative it skips, so the last answer is kept, for
+  /// the lexer it came from: an interpolated string reads its expressions with a lexer of its own.
+  /// </summary>
+  private char RawNext() {
+    var position = this._lexer.Position;
+    if (position != this._rawAt || !ReferenceEquals(this._lexer, this._rawLexer)) {
+      this._raw = this._lexer.At(this._lexer.SkipSpace(position));
+      this._rawAt = position;
+      this._rawLexer = this._lexer;
+    }
+
+    return this._raw;
+  }
 
   // ---------------------------------------------------------------- scopes and lexicals
 

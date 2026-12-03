@@ -11,6 +11,11 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
+  <!-- Every parse of the tests checks that a token method reads no token at a character its grammar does not declare (@start_char, ParserCore.Started). -->
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="Polypiler.Core.Syntax.CheckStarts" Value="true" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="coverlet.collector" Version="6.0.4" />
     <PackageReference Include="FsCheck" Version="3.6.0" />
