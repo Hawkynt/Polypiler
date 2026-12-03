@@ -9,22 +9,35 @@ imports one script: `Option Explicit`, constants, `Dim`/`ReDim` (one dimension),
 classes with fields and `Property Get`/`Let`/`Set`, every statement of the language, and the types
 that the doc comments (`'@param`, `'@return`) or the contract file state.
 
-A program of procedures, constants and variables of the module is the classic Visual Basic module it is
+A script is the classic Visual Basic module it is
 ([#1592](https://github.com/Hawkynt/Polypiler/issues/1592), [ADR 0300](../adr/0300-static-types-first.md)):
 VBScript's values are VBA's `Variant`s, so `Lowering/VBScriptClassic.cs` writes its syntax tree as the
 classic one and the shared component `Polypiler.Core.Languages.VisualBasic` lowers it - every value a
 `Variant` with VBA's operations, typed by the shared framework as the classic frontend types its own, a
 private procedure cloned per call signature, a public one keeping the `Variant` signature its host
 calls it with, a contract an `As` clause. No value gets a type nobody proved. A unary plus is its
-operand; VBScript's precedence is the parser's tree, kept as it is. `On Error Resume Next` and
-`On Error GoTo 0` are the classic ones, and so is the `Err` object; `For Each x In a` over an array a
-local `a` holds is `For i = LBound(a) To UBound(a)` with `x = a(i)` first, as long as the loop's body
-neither assigns `a` nor calls a procedure. A program with what the classic lowering does not take - a
-class, an object (`Set`, `Nothing`, `Me`, `New`, `Is`), `For Each` over anything else, code outside a
-procedure, a constant of `Empty`, `Null` or `Nothing`, a contract of an array or a class,
-no procedure at all, or a construct the classic lowering refuses (an assigned `ByRef` parameter, a `For`
-loop over bounds that may be text, a built-in it lacks) - keeps VBScript's own lowering below, whose
-inference still types what stays unknown as `i32`.
+operand; VBScript's precedence is the parser's tree, kept as it is. Code outside a procedure is the
+`Sub Main` of the module (`_TopLevel` where the script has its own `Main`), a variable it assigns
+without declaring it is one of the module unless `Option Explicit` is on, and a script of constants
+alone is a module of constants.
+
+Classes are classic classes: a `Dim` or `Public` field is public, `Class_Initialize` runs in `New`,
+`Property Get`/`Let`/`Set` are the classic accessors, `Set`, `Nothing`, `Is` and `Me` are the classic
+ones. A member is bound statically where the framework proves the class of the object; where it does
+not, the object is a `Variant` and the member is looked up when it runs, failing with VBScript's 438
+"Object doesn't support this property or method" where the class has no such member. An object a
+`Let` stores, an operator or a condition reads raises 438 (91 for `Nothing`), `CStr` and `Len` of one
+13; `IsObject` and `TypeName` answer by the tag. `For Each x In a` takes any array value as
+`For i = LBound(a) To UBound(a)` over a holder of its own, raises 438 over an object and 451 "Object
+not a collection" over anything else. `For` takes bounds of text, `Empty` or `Null` as cscript does:
+text is a number or 13, `Empty` is 0, and a `Null` bound runs no iteration. `On Error Resume Next`,
+`On Error GoTo 0` and the `Err` object are the classic ones, and the error numbers are VBScript's.
+
+What the classic lowering does not take is a diagnostic, not a second lowering: an assigned `ByRef`
+parameter, a default member, a `Class_Terminate` with statements, a `Property Get` with parameters, a
+`For` or `For Each` under `On Error Resume Next`, a store that replaces an array field of a class, a
+contract of an array or an optional parameter, and the built-ins it lacks. Without `Option Explicit` a
+name a procedure assigns is a local of its own; a name it only reads and nobody declares is not.
 
 ## Pipeline
 
@@ -32,10 +45,8 @@ inference still types what stays unknown as `i32`.
 flowchart LR
   S[.vbs source] --> X[VBScriptLexer: tokens]
   X --> P[VBScriptParser, generated from vbscript.pgram: syntax tree]
-  P --> C{a program of procedures the classic lowering takes?}
-  C -->|yes| K[VBScriptClassic: the classic syntax tree, lowered by Polypiler.Core.Languages.VisualBasic, typed by the framework]
-  C -->|no| L[VBScriptLowerer: types inferred, IR]
-  K --> V
+  P --> K[VBScriptClassic: the classic syntax tree]
+  K --> L[VbaLowerer of Polypiler.Core.Languages.VisualBasic: typed by the framework, IR]
   L --> V[IrVerifier]
   V --> M[IR module]
 ```
@@ -64,7 +75,7 @@ should is reported and skipped to the end of its line, and a token no expression
 reported and skipped. The parser decides on the first token or two of an alternative; every error is
 recorded only after an alternative is chosen, so no error is reported of an alternative given up.
 `VBScriptParser.cs` is the hand-written half: the lexer's tokens as the token source, the hook of a
-class body (`Class` cannot nest there, and its `Dim` declares a private field), the errors and the
+class body (`Class` cannot nest there, and its `Dim` declares a public field, as cscript's does), the errors and the
 helpers that build the `VBScriptAst` nodes. The parse runs on a 64 MiB stack; a script nested deeper
 than 200000 rules (about 9000 parentheses) is a syntax error.
 
@@ -83,7 +94,7 @@ parser reports `PLY2600` on the same line, with cscript's wording:
 
 What cscript fails when it runs stays a runtime error. A `ReDim`, with or without `Preserve`, of an
 array whose `Dim` gave it a size raises runtime error 10, "This array is fixed or temporarily locked",
-at that statement (`Lowering/VBScriptFixedArrays.cs`, on the syntax tree before either lowering). The
+at that statement (`Lowering/VBScriptFixedArrays.cs`, on the syntax tree before the lowering). The
 variables of the `ReDim` before the fixed one are resized and those after it are not reached.
 `On Error Resume Next` catches the error, and the array keeps its size. The declaration the name
 resolves to decides: a local `Dim` or a parameter hides a field or a variable of the module, and a
