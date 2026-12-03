@@ -28,7 +28,7 @@ internal static class JavaScriptFixture {
 
   /// <summary>The names of the fixtures written for this repository, which are also the names of their modules.</summary>
   public static readonly string[] Names = [
-    "adler32", "arrays", "crc32", "fnv1a", "gcd", "operators", "rotate", "statements",
+    "adler32", "arrays", "control", "crc32", "fnv1a", "gcd", "operators", "rotate", "statements",
     .. Untyped,
     .. Inference
   ];
