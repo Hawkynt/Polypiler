@@ -27,7 +27,14 @@ public sealed class BinarySpecFamilyTests {
 
   private static readonly string _fixtures = Path.Combine(_root, "tests", "fixtures", "spec", "binary");
 
-  private static string Seed(string path) => File.ReadAllText(Path.Combine(_root, "spec", path));
+  /// <summary>
+  /// The base document the rule tests edit: the token table of <c>spec/</c>, and for the instruction table its
+  /// four-row form in <c>tests/fixtures/spec/binary/valid/</c>, whose line numbers do not move with the full
+  /// 256-row table of <c>spec/</c> (#1018).
+  /// </summary>
+  private static string Seed(string path) => File.ReadAllText(path == Instructions ? Path.Combine(_fixtures, "valid", path) : Repository(path));
+
+  private static string Repository(string path) => Path.Combine(_root, "spec", path);
 
   private static string FormatText => File.ReadAllText(Path.Combine(_fixtures, "format", Format));
 
@@ -80,12 +87,14 @@ public sealed class BinarySpecFamilyTests {
     Assert.That((validation.Documents, validation.Diagnostics.Count), Is.EqualTo((3, 0)));
   }
 
-  [TestCase(Instructions)]
-  [TestCase(Tokens)]
-  public void ValidFixture_IsACopyOfTheSeedDocument(string path)
-    => Assert.That(File.ReadAllText(Path.Combine(_fixtures, "valid", path)), Is.EqualTo(Seed(path)));
+  [Test]
+  public void ValidTokenFixture_IsACopyOfTheSeedDocument()
+    => Assert.That(File.ReadAllText(Path.Combine(_fixtures, "valid", Tokens)), Is.EqualTo(File.ReadAllText(Repository(Tokens))));
 
-  /// <summary>Test design 1 and 2.</summary>
+  /// <summary>
+  /// Test design 1 and 2: the token table and the four-row instruction table the rule tests edit; the full table of
+  /// <c>spec/</c>, which names its tests, is validated in the repository by <see cref="RepositorySpecTree_HasNoBinaryErrors"/>.
+  /// </summary>
   [TestCase(Instructions)]
   [TestCase(Tokens)]
   public void SeedDocument_IsValid(string path) => Assert.That(Lines((path, Seed(path))), Is.Empty);
