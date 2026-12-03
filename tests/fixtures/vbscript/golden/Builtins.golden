@@ -2013,46 +2013,1201 @@ function SubtractChecked32(left, right, low, high) {
 #### python exit 3 149
 polypiler: error PLY1851: 'RoundDigits' cannot be expressed in Python profile 'py3.14' (function 'MathBuiltins')
 polypiler: 1 error(s), 0 warning(s)
-#### vbscript exit 3 3371
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'RoundDigits' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'FormatRadix' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'FormatRadix' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'FormatRadix' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantTagOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantTagOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantTagOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantOf' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'ParseDotNet' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'FormatRadix' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantTagOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantTagOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantValue' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantTagOf' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantValue' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantValue' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantValue' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'FormatRadix' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantValue' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'FormatRadix' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantValue' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'FormatRadix' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantValue' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'FormatVisualBasic' cannot be emitted as VBScript
-polypiler: error PLY2650: construct 'IrVariantValue' cannot be emitted as VBScript
-polypiler: error PLY2652: intrinsic 'FormatVisualBasic' cannot be emitted as VBScript
-polypiler: 41 error(s), 0 warning(s)
+#### vbscript Builtins.vbs 39100
+Option Explicit
+
+Function ply_i16(ByVal x)
+  Dim m
+  m = CDbl(x)
+  m = m - Int(m / 65536.0) * 65536.0
+  If m >= 32768.0 Then m = m - 65536.0
+  ply_i16 = CLng(m)
+End Function
+
+Function ply_u16(ByVal x)
+  Dim m
+  m = CDbl(x)
+  ply_u16 = CLng(m - Int(m / 65536.0) * 65536.0)
+End Function
+
+Function ply_i32(ByVal x)
+  Dim m
+  m = CDbl(x)
+  m = m - Int(m / 4294967296.0) * 4294967296.0
+  If m >= 2147483648.0 Then m = m - 4294967296.0
+  ply_i32 = CLng(m)
+End Function
+
+Function ply_or32(ByVal a, ByVal b)
+  ply_or32 = ply_i32(a) Or ply_i32(b)
+End Function
+
+Function ply_chk_range(ByVal v, ByVal lo, ByVal hi)
+  Dim d
+  d = CDbl(v)
+  If d < lo Or d > hi Then Err.Raise vbObjectError + 1002, "OverflowException", "Arithmetic operation resulted in an overflow."
+  ply_chk_range = d
+End Function
+
+Function ply_f2i(ByVal v, ByVal lo, ByVal hi, ByVal doTrap)
+  Dim d
+  d = Fix(CDbl(v))
+  If d < lo Then
+    If doTrap Then Err.Raise vbObjectError + 1002, "OverflowException", "Arithmetic operation resulted in an overflow."
+    ply_f2i = lo
+    Exit Function
+  End If
+  If d > hi Then
+    If doTrap Then Err.Raise vbObjectError + 1002, "OverflowException", "Arithmetic operation resulted in an overflow."
+    ply_f2i = hi
+    Exit Function
+  End If
+  ply_f2i = d
+End Function
+
+Function ply_new_arr(ByVal n, ByVal defVal)
+  Dim i, r()
+  If n < 0 Then Err.Raise vbObjectError + 1002, "OverflowException", "Arithmetic operation resulted in an overflow."
+  If n = 0 Then
+    ply_new_arr = Array()
+    Exit Function
+  End If
+  ReDim r(n - 1)
+  For i = 0 To n - 1
+    r(i) = defVal
+  Next
+  ply_new_arr = r
+End Function
+
+Sub ply_chk_idx(ByRef a, ByVal i)
+  If IsNull(a) Then Err.Raise vbObjectError + 1004, "NullReferenceException", "Object reference not set to an instance of an object."
+  If i < 0 Or i > UBound(a) Then Err.Raise vbObjectError + 1003, "IndexOutOfRangeException", "Index was outside the bounds of the array."
+End Sub
+
+Sub ply_arr_copy(ByRef src, ByVal si, ByRef dst, ByVal di, ByVal n)
+  Dim i, buf()
+  If n < 0 Or si < 0 Or di < 0 Or si + n > UBound(src) + 1 Or di + n > UBound(dst) + 1 Then
+    Err.Raise vbObjectError + 1003, "IndexOutOfRangeException", "Index was outside the bounds of the array."
+  End If
+  If n = 0 Then Exit Sub
+  ReDim buf(n - 1)
+  For i = 0 To n - 1
+    buf(i) = src(si + i)
+  Next
+  For i = 0 To n - 1
+    dst(di + i) = buf(i)
+  Next
+End Sub
+
+Function ply_str_unit(ByVal s, ByVal i)
+  If i < 0 Or i >= Len(s) Then Err.Raise vbObjectError + 1003, "IndexOutOfRangeException", "Index was outside the bounds of the array."
+  ply_str_unit = CLng(AscW(Mid(s, i + 1, 1)) And &HFFFF&)
+End Function
+
+Function ply_str_sub(ByVal s, ByVal st, ByVal n)
+  If st < 0 Or n < 0 Or st + n > Len(s) Then Err.Raise vbObjectError + 1003, "IndexOutOfRangeException", "Index was outside the bounds of the array."
+  ply_str_sub = Mid(s, st + 1, n)
+End Function
+
+Function ply_str_idx(ByVal s, ByVal needle, ByVal fromIdx)
+  Dim p
+  If fromIdx < 0 Or fromIdx > Len(s) Then Err.Raise vbObjectError + 1003, "IndexOutOfRangeException", "Index was outside the bounds of the array."
+  If Len(needle) = 0 Then
+    ply_str_idx = CLng(fromIdx)
+    Exit Function
+  End If
+  p = InStr(fromIdx + 1, s, needle, 0)
+  ply_str_idx = CLng(p - 1)
+End Function
+
+Function ply_str_repl(ByVal s, ByVal oldVal, ByVal newVal)
+  If Len(oldVal) = 0 Then Err.Raise vbObjectError + 1005, "InvalidOperationException", "Empty search string."
+  ply_str_repl = Replace(s, oldVal, newVal, 1, -1, 0)
+End Function
+
+Function ply_str_split(ByVal s, ByVal sep, ByVal lim)
+  Dim res, n, i, r()
+  If lim = 0 Then
+    ply_str_split = Array()
+    Exit Function
+  End If
+  If Len(sep) = 0 Then
+    n = Len(s)
+    If lim > 0 And lim < n Then n = lim
+    If n = 0 Then
+      ply_str_split = Array()
+      Exit Function
+    End If
+    ReDim r(n - 1)
+    For i = 0 To n - 1
+      r(i) = Mid(s, i + 1, 1)
+    Next
+    ply_str_split = r
+    Exit Function
+  End If
+  If Len(s) = 0 Then
+    ply_str_split = Array("")
+    Exit Function
+  End If
+  res = Split(s, sep, -1, 0)
+  If lim > 0 And lim < UBound(res) + 1 Then
+    ReDim Preserve res(lim - 1)
+  End If
+  ply_str_split = res
+End Function
+
+Dim ply_last_err
+Set ply_last_err = Nothing
+
+Class ply_Exception
+  Public ply_kind
+  Public Message
+  Public InnerException
+  Public Function ply_is(ByVal t)
+    If t = "Exception" Or t = ply_kind Then
+      ply_is = True
+      Exit Function
+    End If
+    If t = "ArithmeticException" And (ply_kind = "DivideByZeroException" Or ply_kind = "OverflowException") Then
+      ply_is = True
+      Exit Function
+    End If
+    If t = "ArgumentException" And ply_kind = "ArgumentOutOfRangeException" Then
+      ply_is = True
+      Exit Function
+    End If
+    ply_is = False
+  End Function
+End Class
+
+Function ply_make_err(ByVal kind, ByVal msg, ByVal inner)
+  Dim e
+  Set e = New ply_Exception
+  e.ply_kind = kind
+  e.Message = msg
+  Set e.InnerException = inner
+  Set ply_make_err = e
+End Function
+
+Sub ply_throw(ByVal exObj)
+  If exObj Is Nothing Then Err.Raise vbObjectError + 1004, "NullReferenceException", "Object reference not set to an instance of an object."
+  Set ply_last_err = exObj
+  Err.Raise vbObjectError + 1099, exObj.ply_kind, exObj.Message
+End Sub
+
+Function ply_capture_err(ByVal num, ByVal src, ByVal desc)
+  Dim e, k
+  If num = vbObjectError + 1099 And Not (ply_last_err Is Nothing) Then
+    Set e = ply_last_err
+    Set ply_last_err = Nothing
+    Set ply_capture_err = e
+    Exit Function
+  End If
+  If num = 11 Then
+    k = "DivideByZeroException"
+  ElseIf num = 6 Then
+    k = "OverflowException"
+  ElseIf num = 9 Then
+    k = "IndexOutOfRangeException"
+  ElseIf Len(src) > 0 Then
+    k = src
+  Else
+    k = "Exception"
+  End If
+  Set ply_capture_err = ply_make_err(k, desc, Nothing)
+End Function
+
+Function ply_fmt_vb(ByVal v, ByVal sep)
+  Dim half
+  half = CStr(0.5)
+  ply_fmt_vb = Replace(CStr(v), Mid(half, 2, Len(half) - 2), ChrW(sep))
+End Function
+
+Function ply_fmt_radix(ByVal v, ByVal radix, ByVal minDigits, ByVal upper, ByVal twos, ByVal bits)
+  Dim digits, neg, s, q
+  If upper Then digits = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ" Else digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+  v = CDbl(v)
+  neg = False
+  If v < 0 Then
+    If twos Then
+      v = v + 2 ^ bits
+    Else
+      neg = True
+      v = -v
+    End If
+  End If
+  s = ""
+  Do
+    q = Int(v / radix)
+    If q * radix > v Then q = q - 1
+    s = Mid(digits, v - q * radix + 1, 1) & s
+    v = q
+  Loop While v > 0
+  If Len(s) < minDigits Then s = String(minDigits - Len(s), "0") & s
+  If neg Then s = "-" & s
+  ply_fmt_radix = s
+End Function
+
+Function ply_parse_num(ByVal s)
+  Dim half
+  half = CStr(0.5)
+  ply_parse_num = CDbl(Replace(s, ".", Mid(half, 2, Len(half) - 2)))
+End Function
+
+
+Function MathBuiltins()
+  Dim MathBuiltins_2, a, b, c, d, e, f, g, ply1, ply2, ply3, ply4, ply_c1, ply_c2, ply_c3, ply_l4, ply_c5, ply_c6, ply_l7
+  MathBuiltins_2 = 0.0
+  a = 0.0
+  b = 0.0
+  c = 0.0
+  d = 0.0
+  e = 0
+  f = Empty
+  g = Empty
+  ply1 = ply_i16(ply_chk_range(ply_i32(CDbl(0) - CDbl(ply_i32(7))), -32768.0, 32767.0))
+  If ((ply_i32(ply1)) < (0)) Then
+    ply_c1 = ply_i16(ply_chk_range(ply_i32(CDbl(ply_i32(0)) - CDbl(ply_i32(ply1))), -32768.0, 32767.0))
+  Else
+    ply_c1 = ply1
+  End If
+  a = PlyCheckD((CDbl(CDbl(ply_c1)) + CDbl(Abs(CDbl((-CDbl(2.5)))))))
+  b = PlySqr(CDbl(9))
+  c = PlyCheckD((CDbl(Int(CDbl((-CDbl(2.7))))) + CDbl(Fix(CDbl((-CDbl(2.7)))))))
+  d = PlyCheckD((CDbl(PlyCheckD((CDbl(Round(CDbl(2.5))) + CDbl(Round(CDbl(3.5)))))) + CDbl(Round(CDbl(2.345), PlyPlaces(ply_i32(ply_chk_range(2, -2147483648.0, 2147483647.0)))))))
+  ply2 = ply_i16(ply_chk_range(ply_i32(CDbl(0) - CDbl(ply_i32(10))), -32768.0, 32767.0))
+  ply3 = 0
+  ply4 = 4.5
+  ply_l4 = ply_i32(ply_i16(CLng(Sgn(ply_i32(ply2)))))
+  If ((ply_i32(ply3)) > (0)) Then
+    ply_c2 = 1
+  Else
+    If ((ply_i32(ply3)) < (0)) Then
+      ply_c3 = -1
+    Else
+      ply_c3 = 0
+    End If
+    ply_c2 = ply_c3
+  End If
+  ply_l7 = ply_i32(ply_i16(ply_chk_range(ply_i32(CDbl(ply_l4) + CDbl(ply_i32(ply_c2))), -32768.0, 32767.0)))
+  If ((ply4) > (CDbl(0))) Then
+    ply_c5 = 1
+  Else
+    If ((ply4) < (CDbl(0))) Then
+      ply_c6 = -1
+    Else
+      ply_c6 = 0
+    End If
+    ply_c5 = ply_c6
+  End If
+  e = ply_i16(ply_chk_range(ply_i32(CDbl(ply_l7) + CDbl(ply_i32(ply_c5))), -32768.0, 32767.0))
+  MathBuiltins_2 = PlyCheckD((CDbl(PlyCheckD((CDbl(PlyCheckD((CDbl(PlyCheckD((CDbl(a) + CDbl(b)))) + CDbl(c)))) + CDbl(d)))) + CDbl(CDbl(e))))
+  MathBuiltins = CDbl(MathBuiltins_2)
+  Exit Function
+End Function
+
+Function StringBuiltins()
+  Dim StringBuiltins_2, s, parts, res, ply1, ply2, ply3, ply4, ply5, ply6, ply7, ply8, ply9, ply10, ply11, ply12, ply13, ply14, ply15, ply16, ply17, ply18, ply19, ply20, ply21, ply22, ply23, ply24, ply25, ply26, ply27, ply28, ply29, ply30, ply31, ply32, ply33, ply34, ply_c1, ply_c2, ply_b3, ply_b4, ply_c5, ply_l6, ply_c7, ply_c8, ply_b9, ply_b10, ply_c11, ply_l12, ply_c13, ply_c14, ply_b15, ply_b16, ply_c17, ply_l18
+  StringBuiltins_2 = ""
+  s = ""
+  parts = ply_new_arr(0, Empty)
+  res = ""
+  s = "  Hello World  "
+  res = ((((PlyLTrim(PlyRTrim(s)) & "|") & PlyLTrim("  hi")) & "|") & PlyRTrim("hi  "))
+  res = ((((res & "|") & PlyCase("aBc", True)) & "|") & PlyCase("aBc", False))
+  res = ((((((res & "|") & PlyLeft("abcdef", ply_i32(ply_chk_range(3, -2147483648.0, 2147483647.0)))) & "|") & PlyLeft("ab", ply_i32(ply_chk_range(10, -2147483648.0, 2147483647.0)))) & "|") & PlyLeft("ab", ply_i32(ply_chk_range(0, -2147483648.0, 2147483647.0))))
+  res = ((((((res & "|") & PlyRight("abcdef", ply_i32(ply_chk_range(3, -2147483648.0, 2147483647.0)))) & "|") & PlyRight("ab", ply_i32(ply_chk_range(10, -2147483648.0, 2147483647.0)))) & "|") & PlyRight("ab", ply_i32(ply_chk_range(0, -2147483648.0, 2147483647.0))))
+  res = ((((((((res & "|") & PlyMid("abcdef", ply_i32(ply_chk_range(2, -2147483648.0, 2147483647.0)), ply_i32(ply_chk_range(3, -2147483648.0, 2147483647.0)))) & "|") & PlyMid("abcdef", ply_i32(ply_chk_range(4, -2147483648.0, 2147483647.0)), 2147483647)) & "|") & PlyMid("ab", ply_i32(ply_chk_range(9, -2147483648.0, 2147483647.0)), 2147483647)) & "|") & PlyMid("ab", ply_i32(ply_chk_range(9, -2147483648.0, 2147483647.0)), ply_i32(ply_chk_range(2, -2147483648.0, 2147483647.0))))
+  res = ((((res & "|") & PlyReplace("foo bar foo", "foo", "baz")) & "|") & PlyReplace("abc", "", "x"))
+  res = ((((((res & "|") & PlyChr(ply_i32(ply_chk_range(65, -2147483648.0, 2147483647.0)))) & "|") & ply_fmt_radix(ply_i32(ply_i16(PlyAscW("A"))), 10, 1, False, False, 32)) & "|") & ply_fmt_radix(Len("abcd"), 10, 1, False, False, 32))
+  ply1 = "x,y,z"
+  ply2 = ","
+  ply3 = -1
+  If ((Len(ply1)) = (0)) Then
+    ply_c1 = Array()
+  Else
+    If ((Len(ply2)) = (0)) Then
+      ply_c2 = Array(ply1)
+    Else
+      ply_c2 = ply_str_split(ply1, ply2, -1)
+    End If
+    ply_c1 = ply_c2
+  End If
+  ply4 = ply_c1
+  ply5 = (UBound(ply4) + 1)
+  If ((ply3) < (-1)) Then
+    Call ply_throw(ply_make_err("ArgumentException", "Value does not fall within the expected range.", Nothing))
+  End If
+  ply_b3 = CBool(((ply3) >= (0)))
+  If ply_b3 Then
+    ply_b3 = CBool(((ply3) < (ply5)))
+  End If
+  If ply_b3 Then
+    ply5 = ply3
+  End If
+  ply6 = ply_new_arr(ply5, Empty)
+  ply7 = 0
+  ply8 = 0
+  Do While ((ply7) < (ply5))
+    ply_b4 = CBool(((ply7) = (ply_i32(CDbl(ply5) - CDbl(1)))))
+    If ply_b4 Then
+      ply_b4 = CBool(((ply5) < ((UBound(ply4) + 1))))
+    End If
+    If ply_b4 Then
+      ply_c5 = ply_str_sub(ply1, ply8, Len(ply1) - (ply8))
+    Else
+      Call ply_chk_idx(ply4, ply7)
+      ply_c5 = ply4(ply7)
+    End If
+    Call ply_chk_idx(ply6, ply7)
+    ply6(ply7) = CStr(ply_c5)
+    ply_l6 = ply8
+    Call ply_chk_idx(ply4, ply7)
+    ply8 = ply_i32(CDbl(ply_i32(CDbl(ply_l6) + CDbl(Len(ply4(ply7))))) + CDbl(Len(ply2)))
+    ply7 = ply_i32(CDbl(ply7) + CDbl(1))
+  Loop
+  ply9 = ply6
+  ply10 = ply_new_arr((UBound(ply9) + 1), Empty)
+  Call ply_arr_copy(ply9, 0, ply10, 0, (UBound(ply9) + 1))
+  parts = ply10
+  ply11 = parts
+  ply12 = ";"
+  ply13 = ""
+  ply14 = 0
+  Do While ((ply14) < ((UBound(ply11) + 1)))
+    If ((ply14) > (0)) Then
+      ply13 = (ply13 & ply12)
+    End If
+    Call ply_chk_idx(ply11, ply14)
+    ply13 = (ply13 & PlyVarCStr(ply11(ply14)))
+    ply14 = ply_i32(CDbl(ply14) + CDbl(1))
+  Loop
+  ply15 = "a b"
+  ply16 = " "
+  ply17 = -1
+  If ((Len(ply15)) = (0)) Then
+    ply_c7 = Array()
+  Else
+    If ((Len(ply16)) = (0)) Then
+      ply_c8 = Array(ply15)
+    Else
+      ply_c8 = ply_str_split(ply15, ply16, -1)
+    End If
+    ply_c7 = ply_c8
+  End If
+  ply18 = ply_c7
+  ply19 = (UBound(ply18) + 1)
+  If ((ply17) < (-1)) Then
+    Call ply_throw(ply_make_err("ArgumentException", "Value does not fall within the expected range.", Nothing))
+  End If
+  ply_b9 = CBool(((ply17) >= (0)))
+  If ply_b9 Then
+    ply_b9 = CBool(((ply17) < (ply19)))
+  End If
+  If ply_b9 Then
+    ply19 = ply17
+  End If
+  ply20 = ply_new_arr(ply19, Empty)
+  ply21 = 0
+  ply22 = 0
+  Do While ((ply21) < (ply19))
+    ply_b10 = CBool(((ply21) = (ply_i32(CDbl(ply19) - CDbl(1)))))
+    If ply_b10 Then
+      ply_b10 = CBool(((ply19) < ((UBound(ply18) + 1))))
+    End If
+    If ply_b10 Then
+      ply_c11 = ply_str_sub(ply15, ply22, Len(ply15) - (ply22))
+    Else
+      Call ply_chk_idx(ply18, ply21)
+      ply_c11 = ply18(ply21)
+    End If
+    Call ply_chk_idx(ply20, ply21)
+    ply20(ply21) = CStr(ply_c11)
+    ply_l12 = ply22
+    Call ply_chk_idx(ply18, ply21)
+    ply22 = ply_i32(CDbl(ply_i32(CDbl(ply_l12) + CDbl(Len(ply18(ply21))))) + CDbl(Len(ply16)))
+    ply21 = ply_i32(CDbl(ply21) + CDbl(1))
+  Loop
+  ply23 = ply20
+  ply24 = " "
+  ply25 = ""
+  ply26 = 0
+  Do While ((ply26) < ((UBound(ply23) + 1)))
+    If ((ply26) > (0)) Then
+      ply25 = (ply25 & ply24)
+    End If
+    Call ply_chk_idx(ply23, ply26)
+    ply25 = (ply25 & PlyVarCStr(ply23(ply26)))
+    ply26 = ply_i32(CDbl(ply26) + CDbl(1))
+  Loop
+  res = ((((res & "|") & ply13) & "|") & ply25)
+  ply27 = ""
+  ply28 = ","
+  ply29 = -1
+  If ((Len(ply27)) = (0)) Then
+    ply_c13 = Array()
+  Else
+    If ((Len(ply28)) = (0)) Then
+      ply_c14 = Array(ply27)
+    Else
+      ply_c14 = ply_str_split(ply27, ply28, -1)
+    End If
+    ply_c13 = ply_c14
+  End If
+  ply30 = ply_c13
+  ply31 = (UBound(ply30) + 1)
+  If ((ply29) < (-1)) Then
+    Call ply_throw(ply_make_err("ArgumentException", "Value does not fall within the expected range.", Nothing))
+  End If
+  ply_b15 = CBool(((ply29) >= (0)))
+  If ply_b15 Then
+    ply_b15 = CBool(((ply29) < (ply31)))
+  End If
+  If ply_b15 Then
+    ply31 = ply29
+  End If
+  ply32 = ply_new_arr(ply31, Empty)
+  ply33 = 0
+  ply34 = 0
+  Do While ((ply33) < (ply31))
+    ply_b16 = CBool(((ply33) = (ply_i32(CDbl(ply31) - CDbl(1)))))
+    If ply_b16 Then
+      ply_b16 = CBool(((ply31) < ((UBound(ply30) + 1))))
+    End If
+    If ply_b16 Then
+      ply_c17 = ply_str_sub(ply27, ply34, Len(ply27) - (ply34))
+    Else
+      Call ply_chk_idx(ply30, ply33)
+      ply_c17 = ply30(ply33)
+    End If
+    Call ply_chk_idx(ply32, ply33)
+    ply32(ply33) = CStr(ply_c17)
+    ply_l18 = ply34
+    Call ply_chk_idx(ply30, ply33)
+    ply34 = ply_i32(CDbl(ply_i32(CDbl(ply_l18) + CDbl(Len(ply30(ply33))))) + CDbl(Len(ply28)))
+    ply33 = ply_i32(CDbl(ply33) + CDbl(1))
+  Loop
+  res = ((res & "|") & ply_fmt_radix(ply_i32(CDbl((UBound(ply32) + 1)) + CDbl(-1)), 10, 1, False, False, 32))
+  StringBuiltins_2 = res
+  StringBuiltins = CStr(StringBuiltins_2)
+  Exit Function
+End Function
+
+Function InStrBuiltins()
+  Dim InStrBuiltins_2
+  InStrBuiltins_2 = 0
+  InStrBuiltins_2 = ply_i32(ply_chk_range(CDbl(ply_i32(ply_chk_range(CDbl(ply_i32(ply_chk_range(CDbl(ply_i32(ply_chk_range(CDbl(PlyInStr(1, "hello world", "world")) * CDbl(ply_i32(1000)), -2147483648.0, 2147483647.0))) + CDbl(ply_i32(ply_chk_range(CDbl(PlyInStr(ply_i32(ply_chk_range(3, -2147483648.0, 2147483647.0)), "banana", "an")) * CDbl(ply_i32(100)), -2147483648.0, 2147483647.0))), -2147483648.0, 2147483647.0))) + CDbl(ply_i32(ply_chk_range(CDbl(PlyInStr(ply_i32(ply_chk_range(1, -2147483648.0, 2147483647.0)), PlyCase("Hello", False), PlyCase("hello", False))) * CDbl(ply_i32(10)), -2147483648.0, 2147483647.0))), -2147483648.0, 2147483647.0))) + CDbl(PlyInStr(ply_i32(ply_chk_range(99, -2147483648.0, 2147483647.0)), "abc", "a")), -2147483648.0, 2147483647.0))
+  InStrBuiltins = CLng(InStrBuiltins_2)
+  Exit Function
+End Function
+
+Function ConversionBuiltins()
+  Dim ConversionBuiltins_2, a, b, c, d, e, f, ply_c1, ply_l2, ply_c3, ply_l4, ply_c5, ply_l6
+  ConversionBuiltins_2 = 0.0
+  a = 0
+  b = 0.0
+  c = 0
+  d = Empty
+  e = Empty
+  f = Empty
+  ply_l2 = ply_i32(ply_chk_range(CDbl(ply_i32(ply_i16(ply_chk_range(ply_i32(CDbl(ply_i32(ply_i16(ply_f2i(Round(CDbl(2.5)), -32768.0, 32767.0, True)))) + CDbl(ply_i32(ply_i16(ply_f2i(Round(CDbl(3.5)), -32768.0, 32767.0, True))))), -32768.0, 32767.0)))) + CDbl(ply_i32(ply_f2i(Round(CDbl(PlyCDbl("10"))), -2147483648.0, 2147483647.0, True))), -2147483648.0, 2147483647.0))
+  If True Then
+    ply_c1 = -1
+  Else
+    ply_c1 = 0
+  End If
+  ply_l4 = ply_i32(ply_chk_range(CDbl(ply_l2) + CDbl(ply_i32(ply_c1)), -2147483648.0, 2147483647.0))
+  If False Then
+    ply_c3 = -1
+  Else
+    ply_c3 = 0
+  End If
+  a = ply_i32(ply_chk_range(CDbl(ply_l4) + CDbl(ply_i32(ply_c3)), -2147483648.0, 2147483647.0))
+  ply_l6 = PlyCheckD((CDbl(CDbl(4)) + CDbl(PlyCDbl("1.5"))))
+  If True Then
+    ply_c5 = -1.0
+  Else
+    ply_c5 = 0.0
+  End If
+  b = PlyCheckD((CDbl(ply_l6) + CDbl(ply_c5)))
+  c = 0
+  If ((ply_i32(1)) <> (0)) Then
+    c = ply_i16(ply_f2i(Round(CDbl((CDbl(CDbl(c)) + CDbl(CDbl(1))))), -32768.0, 32767.0, True))
+  End If
+  If (Not (((ply_i32(0)) <> (0)))) Then
+    c = ply_i16(ply_f2i(Round(CDbl((CDbl(CDbl(c)) + CDbl(CDbl(2))))), -32768.0, 32767.0, True))
+  End If
+  If PlyTextBool("True") Then
+    c = ply_i16(ply_f2i(Round(CDbl((CDbl(CDbl(c)) + CDbl(CDbl(4))))), -32768.0, 32767.0, True))
+  End If
+  If (Not (PlyTextBool("False"))) Then
+    c = ply_i16(ply_f2i(Round(CDbl((CDbl(CDbl(c)) + CDbl(CDbl(8))))), -32768.0, 32767.0, True))
+  End If
+  If PlyTextBool("3") Then
+    c = ply_i16(ply_f2i(Round(CDbl((CDbl(CDbl(c)) + CDbl(CDbl(16))))), -32768.0, 32767.0, True))
+  End If
+  ConversionBuiltins_2 = PlyCheckD((CDbl(PlyCheckD((CDbl(CDbl(a)) + CDbl(b)))) + CDbl(CDbl(c))))
+  ConversionBuiltins = CDbl(ConversionBuiltins_2)
+  Exit Function
+End Function
+
+Function PredicateBuiltins()
+  Dim PredicateBuiltins_2, unassigned, assigned, c
+  PredicateBuiltins_2 = 0
+  unassigned = Empty
+  assigned = 0
+  c = 0
+  assigned = 5
+  c = 0
+  If ((VarType(Empty)) = (0)) Then
+    c = ply_i16(ply_f2i(Round(CDbl((CDbl(CDbl(c)) + CDbl(CDbl(1))))), -32768.0, 32767.0, True))
+  End If
+  If ((VarType(unassigned)) = (0)) Then
+    c = ply_i16(ply_f2i(Round(CDbl((CDbl(CDbl(c)) + CDbl(CDbl(2))))), -32768.0, 32767.0, True))
+  End If
+  If (Not (False)) Then
+    c = ply_i16(ply_f2i(Round(CDbl((CDbl(CDbl(c)) + CDbl(CDbl(4))))), -32768.0, 32767.0, True))
+  End If
+  If ((VarType(Null)) = (1)) Then
+    c = ply_i16(ply_f2i(Round(CDbl((CDbl(CDbl(c)) + CDbl(CDbl(8))))), -32768.0, 32767.0, True))
+  End If
+  If (Not (False)) Then
+    c = ply_i16(ply_f2i(Round(CDbl((CDbl(CDbl(c)) + CDbl(CDbl(16))))), -32768.0, 32767.0, True))
+  End If
+  If True Then
+    c = ply_i16(ply_f2i(Round(CDbl((CDbl(CDbl(c)) + CDbl(CDbl(32))))), -32768.0, 32767.0, True))
+  End If
+  If PlyIsNumText("12.5") Then
+    c = ply_i16(ply_f2i(Round(CDbl((CDbl(CDbl(c)) + CDbl(CDbl(64))))), -32768.0, 32767.0, True))
+  End If
+  If (Not (PlyIsNumText("abc"))) Then
+    c = ply_i16(ply_f2i(Round(CDbl((CDbl(CDbl(c)) + CDbl(CDbl(128))))), -32768.0, 32767.0, True))
+  End If
+  If PlyVarIsNumeric(Empty) Then
+    c = ply_i16(ply_f2i(Round(CDbl((CDbl(CDbl(c)) + CDbl(CDbl(256))))), -32768.0, 32767.0, True))
+  End If
+  If (Not (PlyVarIsNumeric(Null))) Then
+    c = ply_i16(ply_f2i(Round(CDbl((CDbl(CDbl(c)) + CDbl(CDbl(512))))), -32768.0, 32767.0, True))
+  End If
+  PredicateBuiltins_2 = c
+  PredicateBuiltins = CInt(PredicateBuiltins_2)
+  Exit Function
+End Function
+
+Function PlyAscW(ByVal s)
+  Dim PlyAscW_2
+  PlyAscW_2 = 0
+  If ((Len(s)) = (ply_i32(0))) Then
+    Call ply_throw(ply_make_err("ArgumentException", "Value does not fall within the expected range.", Nothing))
+  End If
+  PlyAscW_2 = ply_i32(ply_str_unit(s, ply_i32(ply_chk_range(0, -2147483648.0, 2147483647.0))))
+  PlyAscW = PlyAscW_2
+  Exit Function
+End Function
+
+Function PlyCDbl(ByVal s)
+  Dim PlyCDbl_2, t, x
+  PlyCDbl_2 = 0.0
+  t = ""
+  x = 0.0
+  t = PlyNumText(s)
+  If ((Len(t)) = (ply_i32(0))) Then
+    Call ply_throw(ply_make_err("InvalidCastException", "Specified cast is not valid.", Nothing))
+  End If
+  x = ply_parse_num(t)
+  If (((CDbl(x) - CDbl(x))) <> (CDbl(0))) Then
+    Call ply_throw(ply_make_err("OverflowException", "Arithmetic operation resulted in an overflow.", Nothing))
+  End If
+  PlyCDbl_2 = x
+  PlyCDbl = PlyCDbl_2
+  Exit Function
+End Function
+
+Function PlyCase(ByVal s, ByVal upper)
+  Dim PlyCase_2, r, i, c, ply_b1, ply_b2, ply_b3, ply_b4, ply_b5, ply_b6, ply_b7, ply_b8
+  PlyCase_2 = ""
+  r = ""
+  i = 0
+  c = 0
+  r = ""
+  i = ply_i32(ply_chk_range(0, -2147483648.0, 2147483647.0))
+  Do While ((i) < (Len(s)))
+    c = ply_i32(ply_str_unit(s, i))
+    If upper Then
+      ply_b2 = CBool(((c) >= (ply_i32(97))))
+      If ply_b2 Then
+        ply_b2 = CBool(((c) <= (ply_i32(122))))
+      End If
+      ply_b1 = CBool(ply_b2)
+      If Not ply_b1 Then
+        ply_b4 = CBool(((c) >= (ply_i32(224))))
+        If ply_b4 Then
+          ply_b4 = CBool(((c) <= (ply_i32(254))))
+        End If
+        ply_b3 = CBool(ply_b4)
+        If ply_b3 Then
+          ply_b3 = CBool(((c) <> (ply_i32(247))))
+        End If
+        ply_b1 = CBool(ply_b3)
+      End If
+      If ply_b1 Then
+        c = ply_i32(ply_chk_range(CDbl(c) - CDbl(ply_i32(32)), -2147483648.0, 2147483647.0))
+      End If
+    Else
+      ply_b6 = CBool(((c) >= (ply_i32(65))))
+      If ply_b6 Then
+        ply_b6 = CBool(((c) <= (ply_i32(90))))
+      End If
+      ply_b5 = CBool(ply_b6)
+      If Not ply_b5 Then
+        ply_b8 = CBool(((c) >= (ply_i32(192))))
+        If ply_b8 Then
+          ply_b8 = CBool(((c) <= (ply_i32(222))))
+        End If
+        ply_b7 = CBool(ply_b8)
+        If ply_b7 Then
+          ply_b7 = CBool(((c) <> (ply_i32(215))))
+        End If
+        ply_b5 = CBool(ply_b7)
+      End If
+      If ply_b5 Then
+        c = ply_i32(ply_chk_range(CDbl(c) + CDbl(ply_i32(32)), -2147483648.0, 2147483647.0))
+      End If
+    End If
+    r = (r & ChrW(ply_u16(c)))
+    i = ply_i32(ply_chk_range(CDbl(i) + CDbl(ply_i32(1)), -2147483648.0, 2147483647.0))
+  Loop
+  PlyCase_2 = r
+  PlyCase = PlyCase_2
+  Exit Function
+End Function
+
+Function PlyCheckD(ByVal x)
+  Dim PlyCheckD_2
+  PlyCheckD_2 = 0.0
+  If ((x) <> (x)) Then
+    Call ply_throw(ply_make_err("ArgumentException", "Value does not fall within the expected range.", Nothing))
+  End If
+  If (((CDbl(x) - CDbl(x))) <> (CDbl(0))) Then
+    Call ply_throw(ply_make_err("OverflowException", "Arithmetic operation resulted in an overflow.", Nothing))
+  End If
+  PlyCheckD_2 = x
+  PlyCheckD = PlyCheckD_2
+  Exit Function
+End Function
+
+Function PlyChr(ByVal n)
+  Dim PlyChr_2, ply_b1
+  PlyChr_2 = ""
+  ply_b1 = CBool(((n) < (ply_i32(0))))
+  If Not ply_b1 Then
+    ply_b1 = CBool(((n) > (ply_i32(255))))
+  End If
+  If ply_b1 Then
+    Call ply_throw(ply_make_err("ArgumentException", "Value does not fall within the expected range.", Nothing))
+  End If
+  PlyChr_2 = ChrW(ply_u16(n))
+  PlyChr = PlyChr_2
+  Exit Function
+End Function
+
+Function PlyInStr(ByVal start, ByVal s, ByVal find)
+  Dim PlyInStr_2
+  PlyInStr_2 = 0
+  If ((start) <= (ply_i32(0))) Then
+    Call ply_throw(ply_make_err("ArgumentException", "Value does not fall within the expected range.", Nothing))
+  End If
+  If ((Len(s)) = (ply_i32(0))) Then
+    PlyInStr_2 = ply_i32(ply_chk_range(0, -2147483648.0, 2147483647.0))
+  ElseIf ((Len(find)) = (ply_i32(0))) Then
+    PlyInStr_2 = start
+  ElseIf ((start) > (Len(s))) Then
+    PlyInStr_2 = ply_i32(ply_chk_range(0, -2147483648.0, 2147483647.0))
+  Else
+    PlyInStr_2 = ply_i32(ply_chk_range(CDbl(ply_str_idx(s, find, ply_i32(ply_chk_range(CDbl(start) - CDbl(ply_i32(1)), -2147483648.0, 2147483647.0)))) + CDbl(ply_i32(1)), -2147483648.0, 2147483647.0))
+  End If
+  PlyInStr = PlyInStr_2
+  Exit Function
+End Function
+
+Function PlyIsNumText(ByVal s)
+  Dim PlyIsNumText_2
+  PlyIsNumText_2 = False
+  PlyIsNumText_2 = ((Len(PlyNumText(s))) > (ply_i32(0)))
+  PlyIsNumText = PlyIsNumText_2
+  Exit Function
+End Function
+
+Function PlyLTrim(ByVal s)
+  Dim PlyLTrim_2, i
+  PlyLTrim_2 = ""
+  i = 0
+  i = ply_i32(ply_chk_range(0, -2147483648.0, 2147483647.0))
+  Do While ((i) < (Len(s)))
+    If ((ply_i32(ply_str_unit(s, i))) <> (ply_i32(32))) Then
+      Exit Do
+    End If
+    i = ply_i32(ply_chk_range(CDbl(i) + CDbl(ply_i32(1)), -2147483648.0, 2147483647.0))
+  Loop
+  PlyLTrim_2 = ply_str_sub(s, i, ply_i32(ply_chk_range(CDbl(Len(s)) - CDbl(i), -2147483648.0, 2147483647.0)))
+  PlyLTrim = PlyLTrim_2
+  Exit Function
+End Function
+
+Function PlyLeft(ByVal s, ByVal n)
+  Dim PlyLeft_2
+  PlyLeft_2 = ""
+  If ((n) < (ply_i32(0))) Then
+    Call ply_throw(ply_make_err("ArgumentException", "Value does not fall within the expected range.", Nothing))
+  End If
+  If ((n) > (Len(s))) Then
+    n = Len(s)
+  End If
+  PlyLeft_2 = ply_str_sub(s, ply_i32(ply_chk_range(0, -2147483648.0, 2147483647.0)), n)
+  PlyLeft = PlyLeft_2
+  Exit Function
+End Function
+
+Function PlyMid(ByVal s, ByVal start, ByVal count)
+  Dim PlyMid_2, ply_b1
+  PlyMid_2 = ""
+  ply_b1 = CBool(((start) <= (ply_i32(0))))
+  If Not ply_b1 Then
+    ply_b1 = CBool(((count) < (ply_i32(0))))
+  End If
+  If ply_b1 Then
+    Call ply_throw(ply_make_err("ArgumentException", "Value does not fall within the expected range.", Nothing))
+  End If
+  If ((start) > (Len(s))) Then
+    PlyMid_2 = ""
+  Else
+    If ((count) > (ply_i32(ply_chk_range(CDbl(ply_i32(ply_chk_range(CDbl(Len(s)) - CDbl(start), -2147483648.0, 2147483647.0))) + CDbl(ply_i32(1)), -2147483648.0, 2147483647.0)))) Then
+      count = ply_i32(ply_chk_range(CDbl(ply_i32(ply_chk_range(CDbl(Len(s)) - CDbl(start), -2147483648.0, 2147483647.0))) + CDbl(ply_i32(1)), -2147483648.0, 2147483647.0))
+    End If
+    PlyMid_2 = ply_str_sub(s, ply_i32(ply_chk_range(CDbl(start) - CDbl(ply_i32(1)), -2147483648.0, 2147483647.0)), count)
+  End If
+  PlyMid = PlyMid_2
+  Exit Function
+End Function
+
+Function PlyNumText(ByVal s)
+  Dim PlyNumText_2, i, n, c, t, d, e, dec, grp, ply_b1, ply_b2, ply_b3, ply_b4, ply_b5, ply_b6, ply_b7
+  PlyNumText_2 = ""
+  i = 0
+  n = 0
+  c = 0
+  t = ""
+  d = 0
+  e = 0
+  dec = 0
+  grp = 0
+  dec = 46
+  grp = 44
+  n = Len(s)
+  i = PlyNumBlank(s, ply_i32(ply_chk_range(0, -2147483648.0, 2147483647.0)))
+  If ((i) < (n)) Then
+    c = ply_i32(ply_str_unit(s, i))
+    If ((c) = (ply_i32(38))) Then
+      PlyNumText_2 = PlyNumRadix(s, ply_i32(ply_chk_range(CDbl(i) + CDbl(ply_i32(1)), -2147483648.0, 2147483647.0)), True)
+      PlyNumText = PlyNumText_2
+      Exit Function
+    End If
+    ply_b1 = CBool(((c) = (ply_i32(43))))
+    If Not ply_b1 Then
+      ply_b1 = CBool(((c) = (ply_i32(45))))
+    End If
+    If ply_b1 Then
+      If ((c) = (ply_i32(45))) Then
+        t = "-"
+      End If
+      i = PlyNumBlank(s, ply_i32(ply_chk_range(CDbl(i) + CDbl(ply_i32(1)), -2147483648.0, 2147483647.0)))
+    End If
+  End If
+  Do While ((i) < (n))
+    c = ply_i32(ply_str_unit(s, i))
+    ply_b2 = CBool(((c) >= (ply_i32(48))))
+    If ply_b2 Then
+      ply_b2 = CBool(((c) <= (ply_i32(57))))
+    End If
+    If ply_b2 Then
+      t = (t & ChrW(ply_u16(c)))
+      d = ply_i32(ply_chk_range(CDbl(d) + CDbl(ply_i32(1)), -2147483648.0, 2147483647.0))
+    Else
+      ply_b3 = CBool(((c) <> (grp)))
+      If Not ply_b3 Then
+        ply_b3 = CBool(((d) = (ply_i32(0))))
+      End If
+      If ply_b3 Then
+        Exit Do
+      End If
+    End If
+    i = ply_i32(ply_chk_range(CDbl(i) + CDbl(ply_i32(1)), -2147483648.0, 2147483647.0))
+  Loop
+  If ((i) < (n)) Then
+    If ((ply_i32(ply_str_unit(s, i))) = (dec)) Then
+      t = (t & ".")
+      i = ply_i32(ply_chk_range(CDbl(i) + CDbl(ply_i32(1)), -2147483648.0, 2147483647.0))
+      Do While ((i) < (n))
+        c = ply_i32(ply_str_unit(s, i))
+        ply_b4 = CBool(((c) < (ply_i32(48))))
+        If Not ply_b4 Then
+          ply_b4 = CBool(((c) > (ply_i32(57))))
+        End If
+        If ply_b4 Then
+          Exit Do
+        End If
+        t = (t & ChrW(ply_u16(c)))
+        d = ply_i32(ply_chk_range(CDbl(d) + CDbl(ply_i32(1)), -2147483648.0, 2147483647.0))
+        i = ply_i32(ply_chk_range(CDbl(i) + CDbl(ply_i32(1)), -2147483648.0, 2147483647.0))
+      Loop
+    End If
+  End If
+  If ((d) = (ply_i32(0))) Then
+    PlyNumText = PlyNumText_2
+    Exit Function
+  End If
+  i = PlyNumBlank(s, i)
+  If ((i) < (n)) Then
+    c = ply_or32(ply_i32(ply_str_unit(s, i)), ply_i32(32))
+    ply_b5 = CBool(((c) = (ply_i32(101))))
+    If Not ply_b5 Then
+      ply_b5 = CBool(((c) = (ply_i32(100))))
+    End If
+    If ply_b5 Then
+      t = (t & "e")
+      i = PlyNumBlank(s, ply_i32(ply_chk_range(CDbl(i) + CDbl(ply_i32(1)), -2147483648.0, 2147483647.0)))
+      If ((i) < (n)) Then
+        c = ply_i32(ply_str_unit(s, i))
+        ply_b6 = CBool(((c) = (ply_i32(43))))
+        If Not ply_b6 Then
+          ply_b6 = CBool(((c) = (ply_i32(45))))
+        End If
+        If ply_b6 Then
+          If ((c) = (ply_i32(45))) Then
+            t = (t & "-")
+          End If
+          i = PlyNumBlank(s, ply_i32(ply_chk_range(CDbl(i) + CDbl(ply_i32(1)), -2147483648.0, 2147483647.0)))
+        End If
+      End If
+      Do While ((i) < (n))
+        c = ply_i32(ply_str_unit(s, i))
+        ply_b7 = CBool(((c) < (ply_i32(48))))
+        If Not ply_b7 Then
+          ply_b7 = CBool(((c) > (ply_i32(57))))
+        End If
+        If ply_b7 Then
+          Exit Do
+        End If
+        t = (t & ChrW(ply_u16(c)))
+        e = ply_i32(ply_chk_range(CDbl(e) + CDbl(ply_i32(1)), -2147483648.0, 2147483647.0))
+        i = ply_i32(ply_chk_range(CDbl(i) + CDbl(ply_i32(1)), -2147483648.0, 2147483647.0))
+      Loop
+      If ((e) = (ply_i32(0))) Then
+        PlyNumText = PlyNumText_2
+        Exit Function
+      End If
+      i = PlyNumBlank(s, i)
+    End If
+  End If
+  If ((i) = (n)) Then
+    PlyNumText_2 = t
+  End If
+  PlyNumText = PlyNumText_2
+  Exit Function
+End Function
+
+Function PlyNumBlank(ByVal s, ByVal i)
+  Dim PlyNumBlank_2, ply_c1, ply_c2
+  PlyNumBlank_2 = 0
+  Do While ((i) < (Len(s)))
+    If ((ply_i32(ply_str_unit(s, i))) <> (ply_i32(32))) Then
+      ply_c1 = ((ply_i32(ply_str_unit(s, i))) <> (ply_i32(9)))
+    Else
+      If ((ply_i32(ply_str_unit(s, i))) <> (ply_i32(9))) Then
+        ply_c2 = False
+      Else
+        ply_c2 = False
+      End If
+      ply_c1 = ply_c2
+    End If
+    If ply_c1 Then
+      Exit Do
+    End If
+    i = ply_i32(ply_chk_range(CDbl(i) + CDbl(ply_i32(1)), -2147483648.0, 2147483647.0))
+  Loop
+  PlyNumBlank_2 = i
+  PlyNumBlank = PlyNumBlank_2
+  Exit Function
+End Function
+
+Function PlyNumRadix(ByVal s, ByVal i, ByVal strict)
+  Dim PlyNumRadix_2, n, c, b, d, v, ply_b1, ply_c2, ply_c3, ply_b4, ply_b5, ply_c6, ply_c7
+  PlyNumRadix_2 = ""
+  n = 0
+  c = 0
+  b = 0
+  d = 0
+  v = 0.0
+  n = Len(s)
+  b = ply_i32(ply_chk_range(8, -2147483648.0, 2147483647.0))
+  If ((i) < (n)) Then
+    c = ply_or32(ply_i32(ply_str_unit(s, i)), ply_i32(32))
+    If ((c) = (ply_i32(104))) Then
+      b = ply_i32(ply_chk_range(16, -2147483648.0, 2147483647.0))
+      i = ply_i32(ply_chk_range(CDbl(i) + CDbl(ply_i32(1)), -2147483648.0, 2147483647.0))
+    ElseIf ((c) = (ply_i32(111))) Then
+      i = ply_i32(ply_chk_range(CDbl(i) + CDbl(ply_i32(1)), -2147483648.0, 2147483647.0))
+    End If
+  End If
+  Do While ((i) < (n))
+    c = ply_i32(ply_str_unit(s, i))
+    ply_b1 = CBool(((c) >= (ply_i32(48))))
+    If ply_b1 Then
+      ply_b1 = CBool(((c) <= (ply_i32(57))))
+    End If
+    If ply_b1 Then
+      ply_c2 = ((ply_i32(ply_chk_range(CDbl(c) - CDbl(ply_i32(48)), -2147483648.0, 2147483647.0))) < (b))
+    Else
+      If ((ply_i32(ply_chk_range(CDbl(c) - CDbl(ply_i32(48)), -2147483648.0, 2147483647.0))) < (b)) Then
+        ply_c3 = False
+      Else
+        ply_c3 = False
+      End If
+      ply_c2 = ply_c3
+    End If
+    If ply_c2 Then
+      c = ply_i32(ply_chk_range(CDbl(c) - CDbl(ply_i32(48)), -2147483648.0, 2147483647.0))
+    Else
+      ply_b5 = CBool(((b) = (ply_i32(16))))
+      If ply_b5 Then
+        ply_b5 = CBool(((ply_or32(c, ply_i32(32))) >= (ply_i32(97))))
+      End If
+      ply_b4 = CBool(ply_b5)
+      If ply_b4 Then
+        ply_b4 = CBool(((ply_or32(c, ply_i32(32))) <= (ply_i32(102))))
+      End If
+      If ply_b4 Then
+        c = ply_i32(ply_chk_range(CDbl(ply_or32(c, ply_i32(32))) - CDbl(ply_i32(87)), -2147483648.0, 2147483647.0))
+      Else
+        Exit Do
+      End If
+    End If
+    v = (CDbl((CDbl(v) * CDbl(CDbl(b)))) + CDbl(CDbl(c)))
+    d = ply_i32(ply_chk_range(CDbl(d) + CDbl(ply_i32(1)), -2147483648.0, 2147483647.0))
+    i = ply_i32(ply_chk_range(CDbl(i) + CDbl(ply_i32(1)), -2147483648.0, 2147483647.0))
+  Loop
+  If strict Then
+    If ((d) = (ply_i32(0))) Then
+      If ((PlyNumBlank(s, i)) < (n)) Then
+        ply_c7 = True
+      Else
+        ply_c7 = True
+      End If
+      ply_c6 = ply_c7
+    Else
+      ply_c6 = ((PlyNumBlank(s, i)) < (n))
+    End If
+    If ply_c6 Then
+      PlyNumRadix = PlyNumRadix_2
+      Exit Function
+    End If
+  End If
+  If ((v) > (4294967295.0)) Then
+    Call ply_throw(ply_make_err("OverflowException", "Arithmetic operation resulted in an overflow.", Nothing))
+  End If
+  If ((v) > (CDbl(65535))) Then
+    If ((v) >= (2147483648.0)) Then
+      v = (CDbl(v) - CDbl(4294967296.0))
+    End If
+  ElseIf ((v) >= (CDbl(32768))) Then
+    v = (CDbl(v) - CDbl(CDbl(65536)))
+  End If
+  PlyNumRadix_2 = ply_fmt_radix(ply_i32(ply_f2i(Round(CDbl(v)), -2147483648.0, 2147483647.0, True)), 10, 1, False, False, 32)
+  PlyNumRadix = PlyNumRadix_2
+  Exit Function
+End Function
+
+Function PlyPlaces(ByVal n)
+  Dim PlyPlaces_2, ply_b1
+  PlyPlaces_2 = 0
+  ply_b1 = CBool(((n) < (ply_i32(0))))
+  If Not ply_b1 Then
+    ply_b1 = CBool(((n) > (ply_i32(15))))
+  End If
+  If ply_b1 Then
+    Call ply_throw(ply_make_err("ArgumentException", "Value does not fall within the expected range.", Nothing))
+  End If
+  PlyPlaces_2 = n
+  PlyPlaces = PlyPlaces_2
+  Exit Function
+End Function
+
+Function PlyRTrim(ByVal s)
+  Dim PlyRTrim_2, n
+  PlyRTrim_2 = ""
+  n = 0
+  n = Len(s)
+  Do While ((n) > (ply_i32(0)))
+    If ((ply_i32(ply_str_unit(s, ply_i32(ply_chk_range(CDbl(n) - CDbl(ply_i32(1)), -2147483648.0, 2147483647.0))))) <> (ply_i32(32))) Then
+      Exit Do
+    End If
+    n = ply_i32(ply_chk_range(CDbl(n) - CDbl(ply_i32(1)), -2147483648.0, 2147483647.0))
+  Loop
+  PlyRTrim_2 = ply_str_sub(s, ply_i32(ply_chk_range(0, -2147483648.0, 2147483647.0)), n)
+  PlyRTrim = PlyRTrim_2
+  Exit Function
+End Function
+
+Function PlyReplace(ByVal s, ByVal find, ByVal replacement)
+  Dim PlyReplace_2
+  PlyReplace_2 = ""
+  If ((Len(find)) = (ply_i32(0))) Then
+    PlyReplace_2 = s
+  Else
+    PlyReplace_2 = ply_str_repl(s, find, replacement)
+  End If
+  PlyReplace = PlyReplace_2
+  Exit Function
+End Function
+
+Function PlyRight(ByVal s, ByVal n)
+  Dim PlyRight_2
+  PlyRight_2 = ""
+  If ((n) < (ply_i32(0))) Then
+    Call ply_throw(ply_make_err("ArgumentException", "Value does not fall within the expected range.", Nothing))
+  End If
+  If ((n) > (Len(s))) Then
+    n = Len(s)
+  End If
+  PlyRight_2 = ply_str_sub(s, ply_i32(ply_chk_range(CDbl(Len(s)) - CDbl(n), -2147483648.0, 2147483647.0)), n)
+  PlyRight = PlyRight_2
+  Exit Function
+End Function
+
+Function PlySqr(ByVal x)
+  Dim PlySqr_2
+  PlySqr_2 = 0.0
+  If ((x) < (CDbl(0))) Then
+    Call ply_throw(ply_make_err("ArgumentException", "Value does not fall within the expected range.", Nothing))
+  End If
+  PlySqr_2 = Sqr(CDbl(x))
+  PlySqr = PlySqr_2
+  Exit Function
+End Function
+
+Function PlyTextBool(ByVal s)
+  Dim PlyTextBool_2, ply_c1, ply_c2, ply_c3, ply_c4
+  PlyTextBool_2 = False
+  If PlyTextIs(s, "true") Then
+    If (StrComp(s, "#TRUE#", 0) = 0) Then
+      ply_c2 = True
+    Else
+      ply_c2 = True
+    End If
+    ply_c1 = ply_c2
+  Else
+    ply_c1 = (StrComp(s, "#TRUE#", 0) = 0)
+  End If
+  If ply_c1 Then
+    PlyTextBool_2 = True
+  Else
+    If (Not (PlyTextIs(s, "false"))) Then
+      ply_c3 = (Not ((StrComp(s, "#FALSE#", 0) = 0)))
+    Else
+      If (Not ((StrComp(s, "#FALSE#", 0) = 0))) Then
+        ply_c4 = False
+      Else
+        ply_c4 = False
+      End If
+      ply_c3 = ply_c4
+    End If
+    If ply_c3 Then
+      PlyTextBool_2 = ((PlyCDbl(s)) <> (CDbl(0)))
+    End If
+  End If
+  PlyTextBool = PlyTextBool_2
+  Exit Function
+End Function
+
+Function PlyTextIs(ByVal s, ByVal w)
+  Dim PlyTextIs_2, i, ply1, ply2, ply3
+  PlyTextIs_2 = False
+  i = 0
+  If ((Len(s)) <> (Len(w))) Then
+    PlyTextIs = PlyTextIs_2
+    Exit Function
+  End If
+  ply1 = ply_i32(ply_chk_range(0, -2147483648.0, 2147483647.0))
+  ply2 = ply_i32(ply_chk_range(CDbl(Len(s)) - CDbl(ply_i32(1)), -2147483648.0, 2147483647.0))
+  ply3 = 1
+  i = ply1
+  Do While ((i) <= (ply2))
+    If ((ply_or32(ply_i32(ply_str_unit(s, i)), ply_i32(32))) <> (ply_i32(ply_str_unit(w, i)))) Then
+      PlyTextIs = PlyTextIs_2
+      Exit Function
+    End If
+    i = ply_i32(ply_chk_range(CDbl(i) + CDbl(ply3), -2147483648.0, 2147483647.0))
+  Loop
+  PlyTextIs_2 = True
+  PlyTextIs = PlyTextIs_2
+  Exit Function
+End Function
+
+Function PlyVarCStr(ByVal v)
+  Dim PlyVarCStr_2
+  PlyVarCStr_2 = ""
+  If ((ply_i32(ply_i16(ply_chk_range(VarType(v), -32768.0, 32767.0)))) = (ply_i32(1))) Then
+    Call ply_throw(ply_make_err("InvalidOperationException", "Operation is not valid due to the current state of the object.", Nothing))
+  End If
+  PlyVarCStr_2 = PlyVarText(v)
+  PlyVarCStr = PlyVarCStr_2
+  Exit Function
+End Function
+
+Function PlyVarIsNumeric(ByVal v)
+  Dim PlyVarIsNumeric_2, t, ply_b1
+  PlyVarIsNumeric_2 = False
+  t = 0
+  t = ply_i16(ply_chk_range(VarType(v), -32768.0, 32767.0))
+  If ((ply_i32(t)) = (ply_i32(8))) Then
+    PlyVarIsNumeric_2 = PlyIsNumText(CStr(v))
+  Else
+    ply_b1 = CBool(((ply_i32(t)) <> (ply_i32(1))))
+    If ply_b1 Then
+      ply_b1 = CBool(((ply_i32(t)) <> (ply_i32(7))))
+    End If
+    PlyVarIsNumeric_2 = ply_b1
+  End If
+  PlyVarIsNumeric = PlyVarIsNumeric_2
+  Exit Function
+End Function
+
+Function PlyVarText(ByVal v)
+  Dim PlyVarText_2, t
+  PlyVarText_2 = ""
+  t = 0
+  t = ply_i16(ply_chk_range(VarType(v), -32768.0, 32767.0))
+  If ((ply_i32(t)) = (ply_i32(8))) Then
+    PlyVarText_2 = CStr(v)
+  ElseIf ((ply_i32(t)) = (ply_i32(11))) Then
+    If CBool(v) Then
+      PlyVarText_2 = "True"
+    Else
+      PlyVarText_2 = "False"
+    End If
+  ElseIf ((ply_i32(t)) = (ply_i32(2))) Then
+    PlyVarText_2 = ply_fmt_radix(ply_i32(CInt(v)), 10, 1, False, False, 32)
+  ElseIf ((ply_i32(t)) = (ply_i32(3))) Then
+    PlyVarText_2 = ply_fmt_radix(CLng(v), 10, 1, False, False, 32)
+  ElseIf ((ply_i32(t)) = (ply_i32(17))) Then
+    PlyVarText_2 = ply_fmt_radix(ply_i32(CByte(v)), 10, 1, False, False, 32)
+  ElseIf ((ply_i32(t)) = (ply_i32(5))) Then
+    PlyVarText_2 = ply_fmt_vb(CDbl(CDbl(v)), 46)
+  ElseIf ((ply_i32(t)) = (ply_i32(4))) Then
+    PlyVarText_2 = ply_fmt_vb(CSng(CSng(v)), 46)
+  ElseIf ((ply_i32(t)) > (ply_i32(1))) Then
+    Call ply_throw(ply_make_err("InvalidCastException", "Specified cast is not valid.", Nothing))
+  End If
+  PlyVarText = PlyVarText_2
+  Exit Function
+End Function

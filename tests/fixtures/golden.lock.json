@@ -8043,13 +8043,13 @@
     },
     {
       "path": "tests/fixtures/vbscript/golden/Arrays.golden",
-      "sha256": "ce9919c13a82e44ba834bb15d40a6bdb1e379085e56af2043a1e9ea14d028a0d",
-      "bytes": 75627
+      "sha256": "e3bee760354d6e78d338803455827cdff8988fcff0649358137aaba9f0278990",
+      "bytes": 104820
     },
     {
       "path": "tests/fixtures/vbscript/golden/Builtins.golden",
-      "sha256": "92232b8b9001072add0f3c310c751b1e9e1cbf27db2eac2d1443820bdad8f9ba",
-      "bytes": 70729
+      "sha256": "87b90e0352feee2bcfaa696703d70839c16839bfc981ae1dd1be43d89cc5615a",
+      "bytes": 106465
     },
     {
       "path": "tests/fixtures/vbscript/golden/Classes.golden",
@@ -8058,8 +8058,8 @@
     },
     {
       "path": "tests/fixtures/vbscript/golden/ControlFlow.golden",
-      "sha256": "6646ad7e2cc65e1ea43784281cc6491137528ba7ac47a40c5754cd07ba16f618",
-      "bytes": 76806
+      "sha256": "ec43c61a3c6d7a9782776ab15ad90edbe91d200a096118bf96e4b11182558a92",
+      "bytes": 101619
     },
     {
       "path": "tests/fixtures/vbscript/golden/CrossTranspile.golden",
@@ -8068,18 +8068,18 @@
     },
     {
       "path": "tests/fixtures/vbscript/golden/ErrorHandling.golden",
-      "sha256": "8ad8a721af2f93cd608f5c52866bc7ad97b1b8bd61acc225506ebb2adc861324",
-      "bytes": 74618
+      "sha256": "adfc5f2686e00a4e498ad45b979eac177435764c2bcccb1b6e271c343f0d9fe2",
+      "bytes": 112017
     },
     {
       "path": "tests/fixtures/vbscript/golden/Lexer.golden",
-      "sha256": "19588d0d89a63d823cea82a59355f9921dfea202529d30494b5a89b72ca56488",
-      "bytes": 47559
+      "sha256": "124ed76c258cfe5627d32918d4a6fa0678cc936aacb601b68fee6d88bf30d3f0",
+      "bytes": 66633
     },
     {
       "path": "tests/fixtures/vbscript/golden/Operators.golden",
-      "sha256": "ec810c3b07cba7af9bbe2856c9958f17e44c00f96d27913415a3a6cb6f94a12b",
-      "bytes": 446959
+      "sha256": "8c92ceaaa9fff39e44169b334844fcb537f33783eb43018e1c8f895a0f1736e9",
+      "bytes": 473166
     },
     {
       "path": "tests/fixtures/verify/adler32.vectors.json",
