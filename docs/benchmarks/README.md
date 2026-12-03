@@ -268,6 +268,8 @@ call and a failed match apiece. Under `@missed_literal Missed` they are dispatch
 character, and a skip records the literal its attempt would have missed, so Perl's messages are
 unchanged. User-space instructions per warm round fall from 7.12 to 7.06 billion (1.20x); trees and
 errors, messages included, are those of before over the 2253 files with every read checked.
+The lexer now also keeps the token at its position in both modes, as the generated parser asks for
+a term and an operator at one place: 6.93 billion (1.18x).
 
 **Cold start.** The bench's cold round runs `polypiler-tooling`, an ordinary build, so the JIT compiles
 every parser method it reaches, and a generated parser has three times the code of the hand-written
