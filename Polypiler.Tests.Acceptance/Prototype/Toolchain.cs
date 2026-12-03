@@ -137,14 +137,18 @@ internal static class Toolchain {
   /// <summary>
   /// The manifest of a translation with the path of its input, relative to the output directory,
   /// replaced by <paramref name="to"/> where it stands for <paramref name="from"/>: as a JSON string of
-  /// its own and in the recorded command line.
+  /// its own and in the recorded command line. Both stand in the manifest as JSON strings, so both are
+  /// sought and written the way the manifest escapes them: a path the command line quotes carries its
+  /// quotes there as <c>\"</c>.
   /// </summary>
-  private static byte[] Relocated(byte[] manifest, string from, string to) {
+  internal static byte[] Relocated(byte[] manifest, string from, string to) {
     static string Quoted(string path) => global::Polypiler.Cli.CliContext.Invocation([path])["polypiler ".Length..];
+    static string Json(string text) => global::Polypiler.Core.Verification.Manifests.CanonicalJson.Serialize(System.Text.Json.Nodes.JsonValue.Create(text));
+    static string Inside(string text) => Json(text)[1..^1];
     // The command line first: the mark, quoted there, would otherwise be taken for a JSON string.
     var text = Encoding.UTF8.GetString(manifest)
-      .Replace($"polypiler translate {Quoted(from)} ", $"polypiler translate {Quoted(to)} ", StringComparison.Ordinal)
-      .Replace($"\"{from}\"", $"\"{to}\"", StringComparison.Ordinal);
+      .Replace(Inside($"polypiler translate {Quoted(from)} "), Inside($"polypiler translate {Quoted(to)} "), StringComparison.Ordinal)
+      .Replace(Json(from), Json(to), StringComparison.Ordinal);
     return Encoding.UTF8.GetBytes(text);
   }
 
