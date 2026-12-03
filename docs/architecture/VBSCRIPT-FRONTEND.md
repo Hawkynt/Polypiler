@@ -26,11 +26,14 @@ Classes are classic classes: a `Dim` or `Public` field is public, `Class_Initial
 ones. A member is bound statically where the framework proves the class of the object; where it does
 not, the object is a `Variant` and the member is looked up when it runs, failing with VBScript's 438
 "Object doesn't support this property or method" where the class has no such member. An object a
-`Let` stores, an operator or a condition reads raises 438 (91 for `Nothing`), `CStr` and `Len` of one
-13; `IsObject` and `TypeName` answer by the tag. `For Each x In a` takes any array value as
+`Let` stores, an operator, a condition or a built-in that does not look at the tag (`CStr`, `CLng`,
+`Len`, …) reads raises 438 (91 for `Nothing`); `IsObject` and `TypeName` answer by the tag. `For Each x In a` takes any array value as
 `For i = LBound(a) To UBound(a)` over a holder of its own, raises 438 over an object and 451 "Object
-not a collection" over anything else. `For` takes bounds of text, `Empty` or `Null` as cscript does:
-text is a number or 13, `Empty` is 0, and a `Null` bound runs no iteration. `On Error Resume Next`,
+not a collection" over anything else. `For` takes bounds of text or `Empty` as Microsoft's cscript
+does: text is a number or 13, `Empty` is 0, a `Null` bound raises 94 "Invalid use of Null", and the
+counter starts in the widest kind of the start, the end and the step (`For i = 1 To "3"` counts in
+`Double`s). Microsoft's cscript is the reference; where Wine's VBScript differs (13 for `CStr` of an
+object, no 94 for a `Null` bound, an `Integer` counter), the oracle tests compare on Windows only. `On Error Resume Next`,
 `On Error GoTo 0` and the `Err` object are the classic ones, and the error numbers are VBScript's.
 
 What the classic lowering does not take is a diagnostic, not a second lowering: an assigned `ByRef`

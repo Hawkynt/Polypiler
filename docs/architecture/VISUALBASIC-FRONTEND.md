@@ -33,8 +33,8 @@ with `Script` set. The script mode adds what VBScript has and a standard module 
 (`VbaClassDeclaration`, fields, methods, `Property Get`/`Let`/`Set`, `Class_Initialize`), `New`,
 `Set`, `Nothing`, `Is` and `Me`, objects in a `Variant` (the IR's object tag) with members bound
 statically where the typing proves the class and looked up when they run where it does not, `For Each`
-over any array value (`VbaForEach`, a holder and a counter of its own), `For` bounds of text, `Empty`
-or `Null`, top-level code as `Sub Main`, and a module of constants alone. A standard module keeps
+over any array value (`VbaForEach`, a holder and a counter of its own), `For` bounds of text or
+`Empty` with the counter widened to the widest kind of the bounds and 94 for a `Null` one, top-level code as `Sub Main`, and a module of constants alone. A standard module keeps
 refusing classes, `Set` and `For Each` as below.
 
 ## Pipeline
