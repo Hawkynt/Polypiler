@@ -141,6 +141,9 @@ internal sealed partial class FunctionLowering {
     if (this.CollectionMethod(call, name, receiver) is { } collected)
       return collected;
 
+    if (receiver.Type.Kind == PyKind.Str && this.StrMethod(call, name, receiver) is { } text)
+      return text;
+
     switch (receiver.Type.Kind) {
       case PyKind.Str when name == "encode":
         return this.Encode(call, receiver);

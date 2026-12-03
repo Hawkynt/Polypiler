@@ -35,6 +35,8 @@ tests/fixtures/python/variants/golden/* text eol=lf
 tests/fixtures/prototype/python/*.py text eol=lf
 # CPython's outcomes of the parameters proven float by their uses (#1742) are a sealed golden file; its hash is over LF bytes.
 tests/fixtures/python/uses/golden/* text eol=lf
+# CPython's outcomes of the str methods (#1743) are a sealed golden file; its hash is over LF bytes.
+tests/fixtures/python/strings/golden/* text eol=lf
 # The syntax trees and probe outcomes of the JavaScript fixtures (#1679) are sealed golden files; their hashes are over LF bytes.
 tests/fixtures/javascript/golden/* text eol=lf
 tests/fixtures/javascript/golden/trees/* text eol=lf

@@ -275,7 +275,7 @@ public sealed class MemoryLoweringTests {
   [TestCase("sorted(a, a)", "error PLY1820: sequence operation 'sorted(a, a)' is not supported")]
   [TestCase("a[1:2, 3]", "error PLY1821: slice form 'a[1:2, 3]' is not supported")]
   [TestCase("f'{a}'", "error PLY1822: string operation 'f-string' is not supported")]
-  [TestCase("', '.join(['a'])", "error PLY1822: string operation 'join' is not supported")]
+  [TestCase("', '.join([1])", "error PLY1802: 'join() of a value of the type list[int], which is no list of str,' is not supported")]
   [TestCase("str(1)", "error PLY1822: string operation 'str() of a value of the type int' is not supported")]
   [TestCase("str(1, 2)", "error PLY1822: string operation 'str(1, 2)' is not supported")]
   [TestCase("repr(a)", "error PLY1822: string operation 'repr(a)' is not supported")]

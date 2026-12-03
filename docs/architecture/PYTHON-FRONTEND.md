@@ -223,6 +223,17 @@ CPython are described under [semantics tables](../reference/variants.md#semantic
   when the call starts, so `a.extend(a)` doubles), `copy`; `str.encode()` to UTF-8
   (`UnicodeEncodeError` for a lone surrogate). Any other method is `PLY1820` (lists) or `PLY1822`
   (strings).
+- **`str` methods** (`PythonHelpers.Strings.cs`), each a helper that computes what CPython 3.14 does
+  over code points: `sep.join(xs)` of a `list[str]` or a tuple display of strs; `split` and `rsplit`
+  by a separator (`ValueError` for an empty one) or, without one or with `None`, at CPython's white
+  space (`str.isspace`, U+001C to U+001F included), with `maxsplit` positional or by keyword, the
+  arguments evaluated in the order they are written; `replace(old, new[, count])` (an empty `old`
+  inserts around every code point); `strip`, `lstrip` and `rstrip` of white space or of the code
+  points of a str; `startswith` and `endswith` of a str or a tuple display of strs, with `start` and
+  `end` clamped as slices clamp them (`None` is no bound; a start past the end matches nothing, not
+  even `''`). A wrong argument count or type or a keyword CPython refuses, each of which raises
+  `TypeError`, and `replace(count=)`, which CPython takes from 3.13, are `PLY1802`; the methods of
+  `bytes` stay `PLY1822`.
 - **`for`** over a list reads the length again before every pass, as CPython's list iterator does;
   over a str it takes its code points, over `enumerate`, `zip` of two sequences and `reversed` an
   index loop of the same kind, over a generator or an enum class their values.
