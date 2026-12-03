@@ -152,7 +152,14 @@ internal sealed partial class PerlLowerer {
     // A scalar lexical holds a scalar of any kind; the shared framework types it where it can.
     var type = IsScalar(val.Type) ? IrType.Variant : val.Type;
     var local = this.DeclareLocal(name, type, slot);
-    statements.Add(new IrDeclare(local, this.ToType(val, type)));
+    if (!type.IsVariant) {
+      statements.Add(new IrDeclare(local, val));
+      return;
+    }
+    // Declared, then assigned: the framework keeps a variant whose declaration may trap (`my $t = $a % $b`)
+    // as it is, and types one that is assigned.
+    statements.Add(new IrDeclare(local, null));
+    statements.Add(new IrAssign(local, this.ToType(val, type)));
   }
 
   private static IReadOnlyList<PerlExpr> ListItems(PerlExpr value) => value switch {
