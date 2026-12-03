@@ -1,0 +1,4 @@
+# Refused: a planned feature without fallbacks (PLY0700).
+schema: 1
+features:
+  - { name: generator, row: coroutines, semantics: [], fallbacks: [], planned: true, lowering: "#760" }

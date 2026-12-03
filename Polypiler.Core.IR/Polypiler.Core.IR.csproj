@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Polypiler.Core\Polypiler.Core.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Types\Polypiler.Core.Types.csproj" />
   </ItemGroup>
 
 </Project>
