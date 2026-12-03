@@ -438,8 +438,19 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
       case "Yield" or "YieldFrom":
         this.Refuse(expression, PythonFrontend.EscapingFunctionDescriptor, Escaping(this._function!.Name) + " (a yield used as a value: #760)");
         break;
-      case "JoinedStr" or "TemplateStr":
-        this.Refuse(expression, PythonFrontend.UnsupportedStringDescriptor, "string operation 'f-string' is not supported by the Python frontend");
+      case "JoinedStr":
+        // The text of each field is taken (#1747); a format spec and !a are not.
+        foreach (var field in expression.Nodes("values").Where(part => part.Is("FormattedValue")))
+          if (field.Node("format_spec") is not null)
+            this.Refuse(field, PythonFrontend.UnsupportedStringDescriptor, "string operation 'f-string format spec' is not supported by the Python frontend");
+          else if (field.Number("conversion") == 'a')
+            this.Refuse(field, PythonFrontend.UnsupportedStringDescriptor, "string operation 'f-string conversion !a' is not supported by the Python frontend");
+          else
+            this.Expression(field.Node("value")!);
+
+        break;
+      case "TemplateStr":
+        this.Refuse(expression, PythonFrontend.UnsupportedStringDescriptor, "string operation 't-string' is not supported by the Python frontend");
         break;
       case "Dict":
         var values = expression.Nodes("values");
@@ -597,6 +608,7 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
 
           return;
         case "str" when arguments.Count <= 1 && keywords.Count == 0:
+        case "repr" when arguments.Count == 1 && keywords.Count == 0:
           foreach (var argument in arguments)
             this.Expression(argument);
 
@@ -614,7 +626,7 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
         case "enumerate" when arguments.Count is 0 or > 2:
           this.Refuse(call, PythonFrontend.UnsupportedIterationDescriptor, $"iteration over '{this.Quote(call)}' is not supported");
           return;
-        case "str":
+        case "str" or "repr":
           this.Refuse(call, PythonFrontend.UnsupportedStringDescriptor, $"string operation '{this.Quote(call)}' is not supported by the Python frontend");
           return;
       }
@@ -623,7 +635,7 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
         "getattr" or "setattr" or "hasattr" or "delattr" or "vars" => (PythonFrontend.DynamicAttributeDescriptor,
           $"attribute '{name}' of class '{(arguments.Count > 0 ? this.Quote(arguments[0]) : "")}' is created dynamically; only attributes assigned in __init__ or declared as dataclass fields are imported"),
         "frozenset" => (PythonFrontend.UnsupportedDictDescriptor, $"dict or set operation '{this.Quote(call)}' is not supported by the Python frontend"),
-        "repr" or "format" or "hex" or "oct" or "bin" or "ascii" => (PythonFrontend.UnsupportedStringDescriptor, $"string operation '{this.Quote(call)}' is not supported by the Python frontend"),
+        "format" or "hex" or "oct" or "bin" or "ascii" => (PythonFrontend.UnsupportedStringDescriptor, $"string operation '{this.Quote(call)}' is not supported by the Python frontend"),
         "memoryview" or "iter" or "next" => (PythonFrontend.UnsupportedSequenceDescriptor, $"sequence operation '{name}' is not supported by the Python frontend"),
         "super" => (PythonFrontend.UnsupportedClassDescriptor, "'super()' is outside the first Python subset (dataclasses, simple final classes, enums)"),
         _ => (PythonFrontend.UnresolvedDescriptor, $"'{name}' is neither part of this import nor in the Python call map")
