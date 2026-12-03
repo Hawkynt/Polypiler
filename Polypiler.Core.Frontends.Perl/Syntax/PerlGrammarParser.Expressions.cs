@@ -40,7 +40,7 @@ internal sealed partial class PerlGrammarParser : IQuoteHost {
 
   private sealed record DefaultInfo(string Operator, PerlExpr? Value);
 
-  private sealed record CommaItem(PerlExpr? Operand);
+  private readonly record struct CommaItem(PerlExpr? Operand);
 
   private sealed record TernaryInfo(PerlToken Operator, PerlExpr Then, PerlExpr Else);
 

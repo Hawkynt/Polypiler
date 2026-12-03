@@ -258,8 +258,9 @@ Under `@readonly_loops` such a loop is an `IReadOnlyList<T>` made on its first m
 empty array otherwise; the actions and the hand-written methods that take one read it only, which the
 type now enforces. The allocation per warm round falls from 420 to 387 MiB (the hand-written parser
 364 MiB); the instructions stay at 7.1 billion. The statement words and the variable and cast tokens
-of the hand-written half are tested in place, without a delegate per test. Trees and errors are again
-those of before over the 2253 files.
+of the hand-written half are tested in place, without a delegate per test; a comma item is a struct,
+and a statement or list head equal to the last one made is that one (383 MiB, 7.12 billion). Trees
+and errors are again those of before over the 2253 files.
 
 **Cold start.** The bench's cold round runs `polypiler-tooling`, an ordinary build, so the JIT compiles
 every parser method it reaches, and a generated parser has three times the code of the hand-written
