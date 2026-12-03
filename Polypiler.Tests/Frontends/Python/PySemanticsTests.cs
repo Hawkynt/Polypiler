@@ -300,13 +300,16 @@ public sealed class PySemanticsTests {
   /// <summary>
   /// The recording is what the CPython of the toolchain gives today: <c>record.py</c> runs again under
   /// the interpreter <c>POLYPILER_PYTHON</c> names, else <c>python3</c>, and prints the sealed file
-  /// line for line. The interpreter must be of the series the toolchain lock pins, as the messages of
-  /// one series differ from another's (3.13 says <c>float division by zero</c>, 3.14 <c>division by zero</c>).
+  /// line for line. Only an interpreter of the series the toolchain lock pins can, as the messages of
+  /// one series differ from another's (3.13 says <c>float division by zero</c>, 3.14 <c>division by zero</c>);
+  /// on a host of another the test is inconclusive.
   /// </summary>
   [Test, Category("EndToEnd")]
   public void TheRecording_IsWhatCPythonPrintsToday() {
-    Assert.That(RunPython("-c", "import sys; print('%d.%d' % sys.version_info[:2])").Trim(), Is.EqualTo(RecordedSeries),
-      $"the recording is CPython {RecordedSeries}'s; POLYPILER_PYTHON names the interpreter of that series");
+    var series = RunPython("-c", "import sys; print('%d.%d' % sys.version_info[:2])").Trim();
+    if (series != RecordedSeries)
+      Assert.Inconclusive($"the recording is CPython {RecordedSeries}'s and this host runs {series}; POLYPILER_PYTHON names an interpreter of {RecordedSeries}");
+
     var printed = RunPython(Path.Combine(Fixture, "record.py")).ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries);
     var sealedLines = File.ReadLines(Path.Combine(Fixture, "golden", "operators.golden")).Where(line => line.Length > 0).ToArray();
     Assert.That(printed, Is.EqualTo(sealedLines));
@@ -356,6 +359,9 @@ public sealed class PySemanticsTests {
     Assert.That(PyHelpers.Types(add), Is.EqualTo(new[] { PyHelpers.TupleClass }));
     var truthy = PyHelpers.Closure([PyHelpers.Truthy]);
     Assert.That(truthy.Select(function => function.Name), Does.Not.Contain(PyHelpers.Add));
+    var dividing = PyHelpers.Closure([PyHelpers.TrueDivide]);
+    Assert.That(dividing.Select(function => function.Name), Does.Contain("PyTrueDivideInt").And.Not.Contain(PyHelpers.TupleName + ".__init__"), "raising an exception makes no tuple");
+    Assert.That(PyHelpers.Types(dividing), Is.Empty);
     Assert.That(PyHelpers.Closure(["Main", "PlyVarArith"]), Is.Empty);
     Assert.That(PyHelpers.Types([]), Is.Empty);
     Assert.That(() => PyHelpers.Closure(null!), Throws.ArgumentNullException);

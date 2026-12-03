@@ -194,7 +194,8 @@ public static class PyHelpers {
       foreach (var call in IrTree.Nodes(All[name].Body).OfType<IrCall>())
         if (All.ContainsKey(call.Function))
           work.Push(call.Function);
-      if (IrTree.Nodes(All[name].Body).OfType<IrNew>().Any())
+      // A helper that makes a tuple needs its constructor; one that only raises an exception does not.
+      if (IrTree.Nodes(All[name].Body).OfType<IrNew>().Any(created => created.Constructor == _tupleConstructor))
         work.Push(_tupleConstructor.Function);
     }
 
