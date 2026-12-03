@@ -352,6 +352,13 @@ public sealed class GrammarRule(string name, string? type, Rhs rhs, bool memo, i
   /// <summary>Whether it is the rule of its cycle that grows the seed.</summary>
   public bool Leader { get; set; }
 
+  /// <summary>
+  /// Whether its left recursion is of itself alone and plain: it may not match nothing, and every
+  /// alternative that may call it at its start begins with the rule itself. Its seed grows with the
+  /// value in hand, which the alternatives take at their start for the call of the rule.
+  /// </summary>
+  public bool Direct { get; set; }
+
   /// <inheritdoc />
   public override string ToString() => $"{this.Name}: {this.Rhs}";
 
