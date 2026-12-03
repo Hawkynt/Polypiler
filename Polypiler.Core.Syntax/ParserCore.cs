@@ -307,19 +307,25 @@ public abstract class ParserCore<TToken, TKind> where TToken : IToken<TKind> whe
   /// <param name="secondPass">Whether the grammar has invalid rules, without which a second pass would only repeat the first.</param>
   protected TResult Run<TResult>(Func<TResult?> start, bool secondPass) where TResult : class {
     ArgumentNullException.ThrowIfNull(start);
-    if (start() is { } result)
-      return result;
+    try {
+      if (start() is { } result)
+        return result;
 
-    var last = this._tokens.Count - 1;
-    if (secondPass) {
-      this._memo = null;
-      this.Mark = 0;
-      this.CallInvalidRules = true;
-      this.SecondPasses++;
-      start();
+      var last = this._tokens.Count - 1;
+      if (secondPass) {
+        this._memo = null;
+        this.Mark = 0;
+        this.CallInvalidRules = true;
+        this.SecondPasses++;
+        start();
+      }
+
+      throw this.UnexplainedError(last);
+    } finally {
+      // The tree holds no token of the buffer's: the chunks before the position serve the next parse
+      // on this thread, and what the caller may still read - the position on - stays.
+      this._tokens.Release(this.Mark);
     }
-
-    throw this.UnexplainedError(last);
   }
 
   /// <summary>The error of a parse no rule explained: <see cref="UnexplainedMessage"/> at the farthest failure.</summary>

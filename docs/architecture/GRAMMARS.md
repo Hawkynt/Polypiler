@@ -144,8 +144,11 @@ errors unless the hand-written half overrides `SyntaxError`.
 
 ## The runtime
 
-`ParserBase<TToken, TKind>` in `Polypiler.Core.Syntax` keeps the position in a token buffer filled
-as far as the rules read; memo tables per rule made on first use; the nesting limit (`MaxNesting`,
+`ParserCore<TToken, TKind>` in `Polypiler.Core.Syntax` - with `ParserBase` above it for tokens that
+are objects and `ValueParserBase` for tokens that are structs - keeps the position in a token buffer
+filled as far as the rules read, in chunks of 1024 tokens (the end of `Run` leaves those wholly
+before its position, up to 256, to the next parse on the same thread, and keeps the rest readable for
+its caller); memo tables per rule made on first use; the nesting limit (`MaxNesting`,
 default 1000) with `NestingExceeded`; the farthest failure outside lookaheads; and `Run`, the two
 passes: the first without the invalid rules, the second, after a failed first only, with them. What
 neither explains is `UnexplainedError`, `invalid syntax` at the farthest failure unless the grammar

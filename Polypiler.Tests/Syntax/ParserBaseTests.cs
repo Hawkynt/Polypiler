@@ -694,4 +694,140 @@ public sealed class ParserBaseTests {
     Assert.That((parser.Position, parser.TokenIn(1, parser.Position).Text), Is.EqualTo((0, "a")));
   }
 
+  /// <summary>Numbers as tokens that hold no reference, read from 0 up.</summary>
+  private sealed class Counter : ITokenSource<int> {
+
+    private int _next;
+
+    public int Next() => this._next++;
+
+  }
+
+  /// <summary>Runs a test on a thread of its own, whose pool of chunks starts empty.</summary>
+  private static void OnAFreshThread(Action test) {
+    Exception? failure = null;
+    var thread = new System.Threading.Thread(() => {
+      try {
+        test();
+      } catch (Exception exception) {
+        failure = exception;
+      }
+    });
+    thread.Start();
+    thread.Join();
+    if (failure is not null)
+      System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
+  }
+
+  private static string Text(int index) => index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+  /// <summary>
+  /// Boundaries of what a buffer released at its last token leaves for the next parse: the chunks
+  /// before the last token's - none within the first chunk (16, 1024 tokens), one past it (1025) -
+  /// up to the limit of chunks a thread keeps (256 of 256, 256 of 257).
+  /// </summary>
+  [TestCase(16, 0)]
+  [TestCase(1024, 0)]
+  [TestCase(1025, 1)]
+  [TestCase(2049, 2)]
+  [TestCase(256 * 1024 + 1, 256)]
+  [TestCase(257 * 1024 + 1, 256)]
+  public void AReleasedBuffer_LeavesTheChunksBeforeItsLastToken(int count, int pooled) => OnAFreshThread(() => {
+    var buffer = new TokenBuffer<int>(new Counter());
+    Assert.That(buffer[count - 1], Is.EqualTo(count - 1));
+    buffer.Release(count);
+    Assert.That((TokenBuffer<int>.Pooled, buffer.Count, buffer.Last), Is.EqualTo((pooled, count, count - 1)));
+    Assert.That(TokenBuffer<int>.PooledChunks, Is.EqualTo(256));
+  });
+
+  /// <summary>
+  /// Boundaries of the index a release keeps from: the chunk that holds it stays (1023 and 1024 keep
+  /// the first or the second chunk), and nothing is kept past the last token (an index past it, or
+  /// an empty buffer, releases what precedes the last token or nothing).
+  /// </summary>
+  [TestCase(3000, 0, 0)]
+  [TestCase(3000, 1023, 0)]
+  [TestCase(3000, 1024, 1)]
+  [TestCase(3000, 2048, 2)]
+  [TestCase(3000, 9999, 2)]
+  [TestCase(0, 5, 0)]
+  public void ARelease_KeepsTheChunkOfItsIndex(int count, int keepFrom, int pooled) => OnAFreshThread(() => {
+    var buffer = new TokenBuffer<int>(new Counter());
+    if (count > 0)
+      _ = buffer[count - 1];
+
+    buffer.Release(keepFrom);
+    Assert.That(TokenBuffer<int>.Pooled, Is.EqualTo(pooled));
+  });
+
+  /// <summary>
+  /// Errors: a token below what a release kept is not read; the tokens it kept are, and reading goes
+  /// on from the source past them; a second release at the same index changes nothing, a later one
+  /// releases the chunks between.
+  /// </summary>
+  [Test]
+  public void AReleasedBuffer_ReadsWhatItKeptAndOn() => OnAFreshThread(() => {
+    var buffer = new TokenBuffer<int>(new Counter());
+    _ = buffer[1500];
+    buffer.Release(1500);
+    buffer.Release(1500);
+    Assert.That(TokenBuffer<int>.Pooled, Is.EqualTo(1));
+    Assert.Throws<InvalidOperationException>(() => _ = buffer[1023]);
+    Assert.Throws<InvalidOperationException>(() => _ = buffer[-1]);
+    Assert.That((buffer[1024], buffer[1500], buffer[4000], buffer.Count), Is.EqualTo((1024, 1500, 4000, 4001)));
+    // Reading on took the pooled chunk back for the third chunk; the later release leaves the second and third.
+    buffer.Release(4000);
+    Assert.That(TokenBuffer<int>.Pooled, Is.EqualTo(2));
+    Assert.Throws<InvalidOperationException>(() => _ = buffer[3071]);
+    Assert.That(buffer[3072], Is.EqualTo(3072));
+  });
+
+  /// <summary>The next buffer on the thread takes the released chunks, and reads into them what it reads.</summary>
+  [Test]
+  public void TheNextBuffer_TakesTheReleasedChunks() => OnAFreshThread(() => {
+    var first = new TokenBuffer<Token<Kind>>(new Source(string.Join(" ", Enumerable.Range(0, 3000))));
+    _ = first[2999];
+    first.Release(2999);
+    Assert.That(TokenBuffer<Token<Kind>>.Pooled, Is.EqualTo(2));
+    var next = new TokenBuffer<Token<Kind>>(new Source(string.Join(" ", Enumerable.Range(5000, 1500))));
+    Assert.That(Enumerable.Range(0, 1500).All(index => next[index].Text == Text(5000 + index)), Is.True);
+    Assert.That((TokenBuffer<Token<Kind>>.Pooled, next.Last.Text), Is.EqualTo((0, "6499")));
+  });
+
+  /// <summary>A released chunk keeps none of the tokens it held: they are collected with the parse.</summary>
+  [Test]
+  public void AReleasedChunk_KeepsNoToken() => OnAFreshThread(() => {
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static (TokenBuffer<Token<Kind>> Buffer, WeakReference Token) Read() {
+      var buffer = new TokenBuffer<Token<Kind>>(new Source(string.Join(" ", Enumerable.Range(0, 1025))));
+      _ = buffer[1024];
+      return (buffer, new WeakReference(buffer[1023]));
+    }
+
+    var (buffer, token) = Read();
+    buffer.Release(1024);
+    GC.Collect();
+    GC.WaitForPendingFinalizers();
+    Assert.That((TokenBuffer<Token<Kind>>.Pooled, token.IsAlive, buffer[1024].Text), Is.EqualTo((1, false, "1024")));
+  });
+
+  /// <summary>
+  /// A parse releases the tokens before the position it ends at: a sum over two chunks leaves the
+  /// first; a failed parse, back at the start, keeps them all.
+  /// </summary>
+  [TestCase(700, true, 1)]
+  [TestCase(1, false, 0)]
+  public void Run_ReleasesTheTokensBeforeItsEnd(int terms, bool succeeds, int pooled) => OnAFreshThread(() => {
+    var parser = new TestParser(succeeds ? string.Join(" + ", Enumerable.Repeat("1", terms)) : "+");
+    var parsed = false;
+    try {
+      parser.Parse(parser.Sum, false);
+      parsed = true;
+    } catch (SyntaxErrorException) {
+    }
+
+    Assert.That((parsed, TokenBuffer<Token<Kind>>.Pooled), Is.EqualTo((succeeds, pooled)));
+    Assert.That(parser.Buffer.Last.Text, Is.EqualTo(succeeds ? "" : "+"));
+  });
+
 }
