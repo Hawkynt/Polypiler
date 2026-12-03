@@ -58,6 +58,13 @@ public sealed class ParserEmitter {
   private readonly bool _literalsByText;
   private readonly string? _startChar;
 
+  /// <summary>Whether the parser counts no nesting (<c>@no_nesting_limit</c>): its rules enter and leave no level.</summary>
+  private readonly bool _unnested;
+
+  /// <summary>The rules' code without the statements that enter and leave a level.</summary>
+  private static string Unnested(string bodies)
+    => string.Join("\n", bodies.Split('\n').Where(line => line.Trim() is not ("this.EnterLevel();" or "this.LeaveRule();")));
+
   /// <summary>The method of the hand-written half that records a literal an attempt missed (<c>@missed_literal</c>): literals are then starts by their first character.</summary>
   private readonly string? _missedLiteral;
   private readonly (string Method, string Type)? _softKeyword;
@@ -80,6 +87,9 @@ public sealed class ParserEmitter {
     this._literalsByText = grammar.HasMeta("literals_by_text");
     this._startChar = grammar.Meta("start_char");
     this._missedLiteral = grammar.Meta("missed_literal");
+    this._unnested = grammar.HasMeta("no_nesting_limit");
+    if (this._unnested && grammar.Rules.Any(rule => rule.Memo || rule.LeftRecursive))
+      throw new GrammarException("@no_nesting_limit: a grammar that memoizes a rule or has left recursion enters its rules with the state it records");
     foreach (var line in (grammar.Meta("literals") ?? "").Split('\n')) {
       var words = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
       if (words.Length == 0)
@@ -468,7 +478,7 @@ public sealed class ParserEmitter {
       text.Append("      this.Mark = end;\n      Started(first, starts, name);\n    }\n\n    return value;\n  }\n");
     }
 
-    text.Append(bodies);
+    text.Append(this._unnested ? Unnested(bodies.ToString()) : bodies.ToString());
     foreach (var (statements, method) in this._misses) {
       text.Append(CultureInfo.InvariantCulture, $"\n  // The miss of an attempt first-character dispatch skips.\n  private bool {method}() {{\n");
       text.Append(Indent(statements, 4));

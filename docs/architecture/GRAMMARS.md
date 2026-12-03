@@ -166,6 +166,12 @@ same way where they stand, at the position: where the next token cannot start th
 called, give nothing and an empty list (the shared empty array under `@readonly_loops`), and record
 the failure and the miss their call would have.
 
+A grammar whose parser sets no nesting limit (Perl's is `int.MaxValue`) declares `@no_nesting_limit`:
+its rules and loops then enter and leave no level, which every call otherwise counts. A grammar that
+memoizes or recurses on the left is refused the meta, as its rules record the state they enter with.
+Counting only the rules on a cycle would be cheaper in general, but it moves the depth at which a
+grammar with a limit refuses its input, so it is not done.
+
 ## LR grammars (`.y`)
 
 A grammar may instead be an LR grammar in a subset of Bison's format ([ADR 1001](../adr/1001-lr-engine.md)):
