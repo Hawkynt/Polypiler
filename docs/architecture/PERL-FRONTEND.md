@@ -128,8 +128,11 @@ bounds the lowering cannot prove, and comparisons of two kinds, take the helpers
 refused. The module carries `DynamicSemantics = "perl"`; `translate` hands it to the shared
 de-dynamicization with `Semantics/PerlSemantics.cs`, the table that gives each helper's result, trap and
 typed expansion for the kinds of its operands, so every place it proves is typed and the rest keeps perl's
-meaning ([O0065](../optimizations/O0065-perl-scalar-specialization.md)). A contract (`--perl-contract`)
-still fixes a parameter's or a result's type; a public sub without one keeps a dynamic signature.
+meaning ([O0065](../optimizations/O0065-perl-scalar-specialization.md)). An IV `+ - *` is typed as `i64`
+where ranges prove that it stays in the IVs: the ranges of constants, of typed arithmetic and of counted
+loops, whose passes the framework counts. `while ($i <= $n) { $acc = $acc + $i; $i = $i + 1 }` with an
+`i32` `$n` is therefore all `i64`, without `use integer`. A contract (`--perl-contract`) still fixes a
+parameter's or a result's type; a public sub without one keeps a dynamic signature.
 
 ## Subset
 

@@ -7,10 +7,11 @@
 > The shared de-dynamicization ([ADR 0300](../adr/0300-static-types-first.md), `DeDynamicize` in
 > `Polypiler.Core.Optimize/Specialize`) then types every place it can prove and leaves the rest dynamic with
 > perl's meaning. `translate` runs it at every level, `--opt none` included, for every module whose
-> `DynamicSemantics` is `perl`; it has no `--disable-opt` switch of its own yet. The range facts of
-> [#253](https://github.com/Hawkynt/Polypiler/issues/253) and [#94](https://github.com/Hawkynt/Polypiler/issues/94),
-> which would prove arithmetic free of overflow, are still open: an integer `+ - *` stays dynamic outside
-> `use integer`.
+> `DynamicSemantics` is `perl`; it has no `--disable-opt` switch of its own yet. An integer `+ - *` is
+> typed where ranges prove it stays in the IVs: those of constants, of typed operands and of counted loops.
+> The general range facts of [#253](https://github.com/Hawkynt/Polypiler/issues/253) and
+> [#94](https://github.com/Hawkynt/Polypiler/issues/94) are still open, so any other integer `+ - *` stays
+> dynamic outside `use integer`.
 
 ## What it does
 
@@ -32,6 +33,12 @@ are plain integers, which are floats, which are text — and must be told when t
   and expands it where they are exact: an IV comparison is an `i64` comparison, the truth of an IV is
   `!= 0`, the text of an IV its decimal digits, `SvIV` of an IV the value. Calls clone a function for the
   exact arguments of a call site; a public function keeps its dynamic signature for its callers outside.
+- **Ranges.** An IV `+`, `-` or `*` whose operands' ranges keep the exact result in the IVs is an `i64`
+  operation. Ranges come from constants, from a typed integer and its typed arithmetic, and from counted
+  loops. A counted loop's test bounds a counter (`$i <= $n`, `$i < $n`, `$n >= $i`), and one unconditional
+  statement of each pass steps it up by a constant; the body never uses `next`. That bounds how many passes
+  the loop can make. A sum that every assignment in the loop adds a term to, in no nested loop, then lies
+  within its start plus that many terms. The shared de-dynamicization counts the passes; it does not widen.
 - **Typed code that cannot be proven exact.** An `i64` sum, difference or product whose bounds the
   frontend cannot prove, and a comparison of two kinds without a common type, take the helpers instead of
   being refused.
@@ -51,14 +58,20 @@ while PlyPlNumCmp(<=, i, variant.I64 6):  acc = PlyPlArith(+, acc, i);  i = PlyP
 
 ### After
 
-`$i <= 6` of an exact IV is `i64 <=`. `$acc + $i` may leave the IVs, so `acc` and `i` are the union
-`NV | IV | UV` and the sum stays the helper's. Under `use integer` the sums are `i64` wrapping additions
-and the function is fully typed:
+`$i <= 6` of an exact IV is `i64 <=`. The loop is counted: `$i` starts at 1 and is stepped by 1 while it
+is at most 6, so it makes at most 6 passes, `$i` stays within 1..7 and `$acc` within 0..36. Both sums stay
+in the IVs, and the function is fully typed:
 
 ```
 acc: i64 = 0;  i: i64 = 1
 while i <= 6:  acc = acc + i;  i = i + 1
 ```
+
+It must not fire where the passes cannot be counted, and there the sums stay the helpers':
+- a limit of the whole IVs (`n: i64`), or one whose terms can sum past them (`n: u32`);
+- a `next` that skips the step;
+- a counter stepped twice, conditionally or downwards;
+- a sum in a nested loop, a sum that adds itself (`$acc + $acc`), or a sum of terms of two kinds.
 
 ## When it applies
 

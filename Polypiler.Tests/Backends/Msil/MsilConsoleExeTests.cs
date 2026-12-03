@@ -57,11 +57,9 @@ public sealed class MsilConsoleExeTests {
 
   [Test]
   public void PerlToMsil_ConsoleExe_RunsDirectlyUnderDotNet() {
-    // use integer keeps the sums IVs, which perl would otherwise let overflow into NVs (#1595).
     const string perl = """
       use strict;
       use warnings;
-      use integer;
 
       sub sum_to {
         my ($n) = @_;

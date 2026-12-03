@@ -54,13 +54,10 @@ public sealed class PerlToMsilAcceptanceTests {
   [Test]
   public void PerlModule_ToDotNetExecutableAssembly_RunsLiveInDotNet() {
     var pmPath = Path.Combine(this._dir, "TriSum.pm");
-    // use integer keeps the sums IVs: without it perl lets them leave the IVs for NVs, which MSIL,
-    // having no variants, cannot hold until range facts prove the loop's sums small (#1595).
     File.WriteAllText(pmPath, """
       package TriSum;
       use strict;
       use warnings;
-      use integer;
       use Exporter 'import';
       our @EXPORT_OK = qw(tri_sum main);
 
