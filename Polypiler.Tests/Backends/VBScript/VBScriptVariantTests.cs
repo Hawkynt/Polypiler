@@ -45,6 +45,7 @@ public sealed class VBScriptVariantTests {
     => Assert.That(Emit(Made(Of(tag))), Does.Contain("f = " + written));
 
   [TestCase(IrVariantTag.I64)]
+  [TestCase(IrVariantTag.U64)]
   [TestCase(IrVariantTag.Decimal)]
   [TestCase(IrVariantTag.Object)]
   [TestCase(IrVariantTag.Undefined)]

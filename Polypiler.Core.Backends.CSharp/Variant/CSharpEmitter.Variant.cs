@@ -51,9 +51,15 @@ public static partial class CSharpEmitter {
       }
     }
 
-    /// <summary>Whether the module uses a tag beyond Visual Basic's scalars, so that a tag is read by <see cref="CSharpVariantHelpers.WideTag"/>.</summary>
+    /// <summary>
+    /// Whether the module uses a tag beyond Visual Basic's scalars, so that a tag is read by
+    /// <see cref="CSharpVariantHelpers.WideTag"/>: one of #1583's, or the unsigned 64-bit integer, which
+    /// is boxed as its <c>ulong</c> but which only the wide reader knows.
+    /// </summary>
     private bool WideVariants => this._wideVariants ??= this._module.Functions.Any(function => IrTree.Nodes(function.Body)
-      .Any(node => node is IrVariantOf made && IsWide(made.Tag) || node is IrVariantValue value && IsWide(value.Tag)));
+      .Any(node => node is IrVariantOf made && ReadWide(made.Tag) || node is IrVariantValue value && ReadWide(value.Tag)));
+
+    private static bool ReadWide(IrVariantTag tag) => IsWide(tag) || tag == IrVariantTag.U64;
 
     private bool? _wideVariants;
 

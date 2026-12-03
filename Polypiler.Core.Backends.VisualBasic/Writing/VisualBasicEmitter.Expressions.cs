@@ -440,10 +440,11 @@ public static partial class VisualBasicEmitter {
 
     /// <summary>
     /// Whether a tag has no form here: an object reference and a decimal, which a <c>Variant</c> holds by
-    /// <c>Set</c> and as the bits of a <c>Decimal</c>, which the backend does not write yet, and every tag
-    /// of Polypiler's own, which no Visual Basic code may observe (#1583).
+    /// <c>Set</c> and as the bits of a <c>Decimal</c>, which the backend does not write yet, an unsigned
+    /// 64-bit integer, which Visual Basic has no type of, and every tag of Polypiler's own, which no
+    /// Visual Basic code may observe (#1583).
     /// </summary>
-    private static bool Unwritten(IrVariantTag tag) => tag is IrVariantTag.Object or IrVariantTag.Decimal || (int)tag >= IrVariants.FirstOwnTag;
+    private static bool Unwritten(IrVariantTag tag) => tag is IrVariantTag.Object or IrVariantTag.Decimal or IrVariantTag.U64 || (int)tag >= IrVariants.FirstOwnTag;
 
     /// <summary>
     /// A value of the dynamic type as a <c>Variant</c>: <c>Empty</c>, <c>Null</c>, or the payload through

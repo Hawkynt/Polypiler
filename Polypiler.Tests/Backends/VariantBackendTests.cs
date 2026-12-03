@@ -82,6 +82,10 @@ public sealed class VariantBackendTests {
     Assert.That(VisualBasicEmitter.Check(Nodes(IrVariantTag.Currency), VisualBasicProfile.Vba7).Select(problem => problem.Message), Has.Some.Contains("LongLong"));
   }
 
+  [Test]
+  public void VisualBasic_RefusesAnUnsigned64BitInteger_NamingTheTag()
+    => Assert.That(VisualBasicEmitter.Check(Nodes(IrVariantTag.U64), VisualBasicProfile.Vba7x64).Select(problem => problem.Message), Has.Some.Contains("a variant of the tag U64"));
+
 
   [Test]
   public void CSharp_WritesObjects_AndComputesWhatTheInterpreterComputes() {
@@ -95,6 +99,8 @@ public sealed class VariantBackendTests {
     Assert.That(CSharpEmitter.Check(Nodes(IrVariantTag.Currency), CSharpProfile.Default), Is.Empty);
     Assert.That(CSharpEmitter.Emit(Nodes(IrVariantTag.Currency), CSharpProfile.Default).Single().Content, Does.Contain("(decimal)x / (decimal)10000").And.Contain("* (decimal)10000"));
     Assert.That(CSharpEmitter.Emit(Nodes(IrVariantTag.Date), CSharpProfile.Default).Single().Content, Does.Contain("new VariantDate(x)").And.Contain("public sealed class VariantDate").And.Contain(".Value"));
+    Assert.That(CSharpEmitter.Check(Nodes(IrVariantTag.U64), CSharpProfile.Default), Is.Empty, "an unsigned 64-bit integer is a ulong");
+    Assert.That(CSharpEmitter.Emit(Nodes(IrVariantTag.U64), CSharpProfile.Default).Single().Content, Does.Contain("(ulong)").And.Contain("return 21;"));
   }
 
   [Test, Category("Slow")]
@@ -106,6 +112,8 @@ public sealed class VariantBackendTests {
       Assert.That(build.Outcome(call), Is.EqualTo(PrototypeFixture.InterpretedOutcome(module, call)), call.Method);
     var nodes = GeneratedCSharp.Compile(CSharpEmitter.Emit(Nodes(), CSharpProfile.Default).Single().Content, false);
     Assert.That(nodes.Outcome(new PrototypeCall("Pass", [(object)(int)7, (short)1])), Does.Contain("InvalidCast").Or.Contain("cast"));
+    var unsigned = GeneratedCSharp.Compile(CSharpEmitter.Emit(Nodes(IrVariantTag.U64), CSharpProfile.Default).Single().Content, false);
+    Assert.That(unsigned.Outcome(new PrototypeCall("Pass", [(object)ulong.MaxValue, 1UL])), Does.Contain(ulong.MaxValue.ToString(System.Globalization.CultureInfo.InvariantCulture)), "a ulong is the tag 21");
   }
 
   [TestCase("Locale.bas", "Locale.cases.txt", "en-US")]
@@ -160,6 +168,8 @@ public sealed class VariantBackendTests {
     Assert.That(JavaScriptEmitter.Emit(Nodes(IrVariantTag.Date), JavaScriptProfile.Default).Single().Content, Does.Contain("[7, "));
     foreach (var tag in new[] { IrVariantTag.I64, IrVariantTag.Currency })
       Assert.That(() => JavaScriptEmitter.Emit(Nodes(tag), JavaScriptProfile.Default), Throws.ArgumentException.With.Message.Contains($"a variant of the tag {tag}"));
+    Assert.That(JavaScriptEmitter.Emit(Nodes(IrVariantTag.U64), JavaScriptProfile.Default).Single().Content, Does.Contain("[21, ").And.Contain("$variant(v, 21)"), "a BigInt payload");
+    Assert.That(() => JavaScriptEmitter.Emit(Nodes(IrVariantTag.U64), JavaScriptProfile.Parse("es5")), Throws.ArgumentException.With.Message.Contains("a variant of the tag U64"), "no BigInt");
   }
 
   [Test]
@@ -171,6 +181,7 @@ public sealed class VariantBackendTests {
     Assert.That(nodes, Does.Contain("def _ply_variant(value: tuple, tag: int) -> object:").And.Contain("_ply_variant(v, 2)").And.Contain("[1]"));
     Assert.That(PythonEmitter.Emit(Nodes(IrVariantTag.Currency), PythonProfile.Default).Single().Content, Does.Contain("(6, "));
     Assert.That(PythonEmitter.Emit(Nodes(IrVariantTag.Date), PythonProfile.Default).Single().Content, Does.Contain("(7, "));
+    Assert.That(PythonEmitter.Emit(Nodes(IrVariantTag.U64), PythonProfile.Default).Single().Content, Does.Contain("(21, "), "an int");
   }
 
   private static IEnumerable<TestCaseData> Others() {
@@ -203,6 +214,7 @@ public sealed class VariantBackendTests {
     Assert.That(VBScriptEmitter.Check(Nodes(), VBScriptProfile.Default), Is.Empty);
     Assert.That(VBScriptEmitter.Check(Formatted(), VBScriptProfile.Default), Is.Empty);
     Assert.That(VBScriptEmitter.Check(Nodes(IrVariantTag.I64), VBScriptProfile.Default), Is.Not.Empty);
+    Assert.That(VBScriptEmitter.Check(Nodes(IrVariantTag.U64), VBScriptProfile.Default), Is.Not.Empty);
   }
 
 }
