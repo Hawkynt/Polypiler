@@ -134,7 +134,14 @@ The IR is typed, so the frontend gives every value a static type:
   arguments the import's calls pass it; where nothing calls the function, `PLY1801` asks for a hint.
   The calls under `if __name__ == "__main__":` count too (#1738): the block is not translated, but
   `adler32(b"abc")` there makes `data` a `bytes`. A name the block assigns is no module variable, so
-  an argument that reads one passes nothing.
+  an argument that reads one passes nothing. A parameter nothing else types is a `float` when its uses
+  prove it (#1742). Every read must be an operand of `+ - * / // % **`, past a unary sign, whose partner
+  is a float whatever the arguments are: a float literal, `float(...)`, a parameter hinted `float`, an
+  arithmetic operation with such an operand, or a local every assignment of which is one. Python
+  converts an `int` operand to `float` there, correctly rounded, so `0.30*r` computes the same for
+  `r = 1` as for `r = 1.0`, and CPython's `colorsys.rgb_to_yiq` translates without a hint. A comparison
+  proves nothing, since it compares an `int` and a `float` exactly. Neither does another such
+  parameter, since `a * b` of two ints is exact. Nor does `max(r, g, b)`, which keeps an `int` an `int`.
 - A **local**, an **attribute** of a plain class and a **result** have the type of the values that
   reach them - a hint on them is recorded, not trusted, except that it completes a value that tells
   nothing itself: `x: list[int] = []`, `x: Optional[int] = None`. An empty list takes its element
