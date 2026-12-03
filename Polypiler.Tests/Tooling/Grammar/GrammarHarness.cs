@@ -104,6 +104,21 @@ internal static class GrammarHarness {
       private char Next() => this.ReadAt(this.Mark).Text is { Length: > 0 } text ? text[0] : '\0';
       private Token<Kind>? ReadPlus() => this.ReadAt(this.Mark) is { Kind: Kind.Op, Text: "+" } ? this.Expect(Kind.Op) : null;
       private Token<Kind>? ReadAnyOp() => this.Expect(Kind.Op);
+      private string _missedText = "";
+      private string LastMissed => _missedText;
+      private void Missed(string text) => _missedText = text;
+      protected override Token<Kind>? ExpectOperator(string text) {
+        var token = base.ExpectOperator(text);
+        if (token is null)
+          _missedText = text;
+        return token;
+      }
+      protected override Token<Kind>? ExpectKeyword(string text) {
+        var token = base.ExpectKeyword(text);
+        if (token is null)
+          _missedText = text;
+        return token;
+      }
     }
     """;
 

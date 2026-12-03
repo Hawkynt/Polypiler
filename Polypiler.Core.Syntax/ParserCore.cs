@@ -223,6 +223,26 @@ public abstract class ParserCore<TToken, TKind> where TToken : IToken<TKind> whe
   }
 
   /// <summary>
+  /// The test of a start as the generated code writes it: whether the next token starts the item, or
+  /// it must be tried all the same (<see cref="Unexpected"/>). One method for every test, so that its
+  /// rare outcome - the nesting limit - is one branch of the parser and not one at every test.
+  /// </summary>
+  /// <param name="started">Whether the next token starts the item.</param>
+  /// <param name="mark">The position the item starts at.</param>
+  /// <param name="depth">The levels of nesting a failed attempt of the item enters.</param>
+  protected bool Start(bool started, int mark, int depth) => started || this.Unexpected(mark, depth);
+
+  /// <summary>The kinds a start may begin with, as a table indexed by the kind, which a test reads without a branch.</summary>
+  /// <param name="kinds">The kinds.</param>
+  protected static bool[] KindSet(params TKind[] kinds) {
+    ArgumentNullException.ThrowIfNull(kinds);
+    var set = new bool[Enum.GetValues<TKind>().Max(kind => Convert.ToInt32(kind, System.Globalization.CultureInfo.InvariantCulture)) + 1];
+    foreach (var kind in kinds)
+      set[Convert.ToInt32(kind, System.Globalization.CultureInfo.InvariantCulture)] = true;
+    return set;
+  }
+
+  /// <summary>
   /// The call of a directly left-recursive rule at the start of one of its alternatives, while the rule
   /// grows its seed: what the call would give from the memo the growing keeps - the value grown so far,
   /// the position moved to where it ends - entering and leaving one level as the call does.

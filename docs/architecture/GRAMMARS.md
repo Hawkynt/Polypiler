@@ -104,7 +104,10 @@ ordinally, and records a miss as the runtime's `Fail` does (Python, Kotlin, Rust
 Visual Basic, which ignore case, nor Perl, which records its misses itself), so that first-token
 dispatch may test the text, `@soft_keyword "Method Type"` names the
 method that reads a soft keyword (Python), `@dummy "Expression Type"` is the value of an alternative
-of several items without action (pegen's dummy name; `Dummy` by default), `@unexplained "…{token}…"`
+of several items without action (pegen's dummy name; `Dummy` by default), `@readonly_loops` makes a
+loop of zero or more (`x*`) an `IReadOnlyList<T>` that is made on its first match and is the shared
+`Array.Empty<T>()` where nothing matches, so the empty loop allocates nothing and no action can change
+the shared array (a loop of one or more stays a `List<T>`; Perl), `@unexplained "…{token}…"`
 is the message of an error no rule explains, `@using` adds namespaces and `@output` names another
 output file. A name an alternative gives twice reads as `name_1` the second time, as pegen dedupes
 it: the action sees the first.
@@ -149,6 +152,32 @@ would no longer record. A method must read no token at another character and mus
 there. The tests check it: with the switch `Polypiler.Core.Syntax.CheckStarts` on (the test project sets
 it), a read at a character the token does not declare throws, so every Perl test and fixture checks the
 declarations; off, the check is one test of a field per read.
+
+A literal is a start by its first character where the grammar also names the method that records a
+missed literal, `@missed_literal Missed` (Perl). An alternative skipped there calls it with the literal
+its attempt would have missed last - of a rule of several, the last one's - inside the hooks it
+would have been read in, so the messages that name the last literal missed come out as before. The
+method must record what the literal's failed read records, and a token method that declares its
+characters must record no miss. The reads of such literals are checked like those of token methods.
+A token read through a hook is tested as well, which saves the hook's call.
+
+An optional item (`x?`, `[x]`) and a loop of none or more (`x*`) whose start is known are tested the
+same way where they stand, at the position: where the next token cannot start them, they are not
+called, give nothing and an empty list (the shared empty array under `@readonly_loops`), and record
+the failure and the miss their call would have.
+
+A grammar whose parser sets no nesting limit (Perl's is `int.MaxValue`) declares `@no_nesting_limit`:
+its rules and loops then enter and leave no level, which every call otherwise counts. A grammar that
+memoizes or recurses on the left is refused the meta, as its rules record the state they enter with.
+Counting only the rules on a cycle would be cheaper in general, but it moves the depth at which a
+grammar with a limit refuses its input, so it is not done.
+
+Under `@inline_total` a forced call `x=&&(r)` of a rule whose one alternative cannot fail (forced,
+optional and none-or-more items only) is that alternative in place: its items as statements, one
+level deeper as the call entered, its names given a suffix outside string and character literals, and
+its value the forced result, so a null value raises what the call raised. Inlining reaches through
+at most eight such rules; a rule of several alternatives, one that throws, is memoized, recurses on
+the left or turns the second pass off stays a call.
 
 ## LR grammars (`.y`)
 
