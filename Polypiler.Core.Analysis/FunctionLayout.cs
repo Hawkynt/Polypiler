@@ -15,6 +15,7 @@ public sealed class FunctionLayout {
   private readonly Dictionary<IrBlock, Place> _places = new(ReferenceEqualityComparer.Instance);
   private readonly HashSet<IrBlock> _repeated = new(ReferenceEqualityComparer.Instance);
   private readonly HashSet<IrLocal> _parameters;
+  private readonly List<IrBlock> _blocks = [];
 
   /// <summary>Lays out a function.</summary>
   /// <param name="function">The function.</param>
@@ -28,6 +29,12 @@ public sealed class FunctionLayout {
 
   /// <summary>The function.</summary>
   public IrFunction Function { get; }
+
+  /// <summary>
+  /// The blocks of the function by their numbers: the body first, each block before the blocks it holds,
+  /// siblings in the order they appear. A block that occurs in several places is listed once, at its first.
+  /// </summary>
+  public IReadOnlyList<IrBlock> Blocks => this._blocks;
 
   /// <summary>Whether a block is a block of the function.</summary>
   /// <param name="block">The block.</param>
@@ -110,6 +117,7 @@ public sealed class FunctionLayout {
       return;
     }
 
+    this._blocks.Add(block);
     for (var position = 0; position < block.Statements.Count; ++position) {
       var statement = block.Statements[position];
       foreach (var inner in IrTree.Blocks(statement))
