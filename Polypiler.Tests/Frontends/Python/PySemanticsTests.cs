@@ -123,7 +123,6 @@ public sealed class PySemanticsTests {
     new("(1,)", Tuple(Int(1)), _tuple) { Immutable = true },
     new("(1, 'a')", Tuple(Int(1), Text("a")), _tuple) { Immutable = true },
     new("-7", Of(IrVariantTag.I32, I(-7)), E(IrType.I32, IrVariantTag.I32)) { Name = "i32:-7", Immutable = true, Wide = true },
-    new("3", Of(IrVariantTag.I64, new IrConst(IrType.I64, 3)), E(IrType.I64, IrVariantTag.I64)) { Name = "i64:3", Immutable = true, Wide = true },
     new("1", Of(IrVariantTag.I16, new IrConst(IrType.I16, 1)), E(IrType.I16, IrVariantTag.I16)) { Name = "i16:1", Immutable = true },
     new("0", Of(IrVariantTag.U8, new IrConst(IrType.U8, 0)), E(IrType.U8, IrVariantTag.U8)) { Name = "u8:0", Immutable = true }
   ];

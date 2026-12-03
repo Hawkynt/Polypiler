@@ -137,7 +137,10 @@ The IR is typed, so the frontend gives every value a static type:
   nothing itself: `x: list[int] = []`, `x: Optional[int] = None`. An empty list takes its element
   type from what is appended or stored. The rules run to a fixed point.
 - Two number types **join** to the wider one (`py-number-widened`); a type and `None` join to an
-  optional of it; a list of `int` and a list of `float` join to nothing (`PLY1803`).
+  optional of it. A name, a result or a conditional expression of values of several of `None`,
+  `bool`, `int`, `float` and `str` (or an optional number) is a **variant** (#1594, see below); a
+  list of `int` and a list of `float` join to nothing (`PLY1803`), and so does a variant where one
+  type is held, an element of a list for one.
 - Every hint is recorded as a **source contract** in `PythonImportResult.Contracts`.
 
 ### `int` is exact
@@ -185,11 +188,16 @@ width of an `int` to that specialization.
 The error messages are those of CPython 3.14, the pinned toolchain: `division by zero` for every
 `/`, `//` and `%` by zero, `zero to a negative power` for `0.0 ** -1`.
 
-Python's own semantics table, `PythonFrontend.Semantics`, and its helpers over the variant
-(`PyHelpers`, #1594) state what these operations do on values of several types, for the shared
-framework to type them by. The lowering does not use them yet: a name that holds values of several
-types is still refused (`PLY1803`). The table and how it is held to CPython are described under
-[semantics tables](../reference/variants.md#semantics-tables).
+A value of several types (#1594) is the IR's variant: `None`, `bool`, `int` (the `bigint` tag),
+`float` and `str` boxed with their tags. Its arithmetic and bitwise operators, comparisons, `is`,
+`==`, negations, truth, `str()`, `int()`, `float()` and `bool()` call the helpers of Python's own
+semantics table, `PythonFrontend.Semantics` (`PyHelpers`), which raise `TypeError` where CPython
+does. The module names the table (`IrModule.DynamicSemantics`), so the shared framework types every
+variant the program proves: an operation of known operands becomes typed IR, a local of two to four
+types a union where the backend writes one, and what stays a variant is counted by
+`translate --type-report`. `in` with a variant, a variant where one type is held and a container
+of values of several types are refused (`PLY1802`, `PLY1803`). The table and how it is held to
+CPython are described under [semantics tables](../reference/variants.md#semantics-tables).
 
 ## Sequences
 

@@ -426,14 +426,22 @@ public static class PythonFrontend {
     if (notes.Characters)
       caveats.Add(Surrogates);
 
-    IrFunction[] functions = [.. lowered, .. context.Made, .. helpers.Functions];
+    IrFunction[] own = [.. lowered, .. context.Made, .. helpers.Functions];
+    // A value of several types is computed by the helpers of the semantics table: those it calls and theirs, once each (#1594).
+    var made = own.Select(function => function.Name).ToHashSet();
+    var variants = Python.Semantics.PyHelpers.Closure(own.SelectMany(function => IrTree.Nodes(function.Body)).OfType<IrCall>().Select(call => call.Function)
+        .Where(called => called.StartsWith(Python.Semantics.PyHelpers.Prefix, System.StringComparison.Ordinal)).Distinct())
+      .Where(function => !made.Contains(function.Name)).ToList();
+    var dynamic = variants.Count > 0 || own.Any(function => function.ReturnType.IsVariant || function.Parameters.Concat(function.Locals).Any(local => local.Type.IsVariant));
+    IrFunction[] functions = [.. own, .. variants];
     if (functions.SelectMany(function => IrTree.Nodes(function.Body)).Any(node => node is IrConvert { Contract: IrConversion.Trap, Operand.Type.IsBigInt: true }))
       caveats.Add(HeldInt);
 
     var imported = new IrModule(name, functions) {
       Caveats = caveats,
-      Types = [.. Tuples.Current.Structs, .. context.Types],
-      Globals = [.. context.Tables, .. globals]
+      Types = [.. Tuples.Current.Structs, .. context.Types, .. Python.Semantics.PyHelpers.Types(variants)],
+      Globals = [.. context.Tables, .. globals],
+      DynamicSemantics = dynamic ? Semantics.Language : null
     };
     var contracts = options.RecordAnnotations ? Contracts(modules, notes) : [];
     return new(imported, [], [.. caveats.Select(id => new PythonCaveat(id, _caveats[id]))], contracts);

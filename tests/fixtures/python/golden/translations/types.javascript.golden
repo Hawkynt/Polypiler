@@ -1,0 +1,3179 @@
+=== polypiler.manifest.json
+{
+  "schemaVersion": 1,
+  "compiler": {
+    "name": "polypiler",
+    "version": "0.1.0",
+    "irVersion": 12
+  },
+  "command": [
+    "translate",
+    "types.py",
+    "--from",
+    "python",
+    "--to",
+    "javascript",
+    "--output",
+    "."
+  ],
+  "inputs": [
+    {
+      "path": "types.py",
+      "sha256": "52d85c225794a1b1b4b9539cc3e8ccd6e0264b3e0399e18e9992505bb2894454",
+      "provenance": null
+    }
+  ],
+  "frontend": {
+    "language": "python",
+    "profile": null
+  },
+  "target": {
+    "language": "javascript",
+    "profile": "es2022, esm",
+    "runtime": "node",
+    "platform": "any"
+  },
+  "outputs": [
+    {
+      "path": "types.mjs",
+      "sha256": "9c5859c4cf4afd339d7b8ee679bf7b27338d749ff0b03e80c10c406e8e849b6d",
+      "role": "source"
+    }
+  ],
+  "api": [
+    {
+      "name": "point",
+      "signature": "bigint point(bigint x, bigint y)"
+    },
+    {
+      "name": "dataclass_equality",
+      "signature": "bool dataclass_equality(bigint a)"
+    },
+    {
+      "name": "plain_equality",
+      "signature": "bool plain_equality(bigint a)"
+    },
+    {
+      "name": "frozen",
+      "signature": "f64 frozen(bigint a)"
+    },
+    {
+      "name": "identity",
+      "signature": "bool identity(bigint v)"
+    },
+    {
+      "name": "counter",
+      "signature": "f64 counter(bigint n)"
+    },
+    {
+      "name": "grid",
+      "signature": "bigint grid(bigint i, bigint v)"
+    },
+    {
+      "name": "money",
+      "signature": "bool money(bigint a, bigint b)"
+    },
+    {
+      "name": "sharing",
+      "signature": "bigint sharing(bigint n)"
+    },
+    {
+      "name": "named_tuple",
+      "signature": "bigint named_tuple(bigint a, bigint b)"
+    },
+    {
+      "name": "enum_value",
+      "signature": "bigint enum_value(bigint n)"
+    },
+    {
+      "name": "enum_compare",
+      "signature": "bool enum_compare(bigint n)"
+    },
+    {
+      "name": "enum_iteration",
+      "signature": "bigint enum_iteration(bigint n)"
+    },
+    {
+      "name": "int_enum",
+      "signature": "bigint int_enum(bigint m)"
+    },
+    {
+      "name": "optional_value",
+      "signature": "i64? optional_value(bigint a, bool none)"
+    },
+    {
+      "name": "optional_truth",
+      "signature": "i64? optional_truth(bigint a, bool none)"
+    },
+    {
+      "name": "optional_arithmetic",
+      "signature": "bigint optional_arithmetic(bigint a, bool none)"
+    },
+    {
+      "name": "optional_object",
+      "signature": "i64 optional_object(bigint n)"
+    },
+    {
+      "name": "none_attribute",
+      "signature": "i64 none_attribute(bigint n)"
+    },
+    {
+      "name": "maybe",
+      "signature": "i64? maybe(bigint n)"
+    },
+    {
+      "name": "raises",
+      "signature": "bigint raises(bigint n)"
+    },
+    {
+      "name": "catches",
+      "signature": "bigint catches(bigint a, bigint b)"
+    },
+    {
+      "name": "handlers",
+      "signature": "bigint handlers(bigint n)"
+    },
+    {
+      "name": "lookup",
+      "signature": "bigint lookup(bigint n)"
+    },
+    {
+      "name": "else_finally",
+      "signature": "bigint else_finally(bigint n)"
+    },
+    {
+      "name": "user_errors",
+      "signature": "bigint user_errors(bigint n)"
+    },
+    {
+      "name": "reraise",
+      "signature": "bigint reraise(bigint n)"
+    },
+    {
+      "name": "nested_try",
+      "signature": "bigint nested_try(bigint n)"
+    },
+    {
+      "name": "uncaught",
+      "signature": "bigint uncaught(bigint n)"
+    },
+    {
+      "name": "loop_finally",
+      "signature": "bigint loop_finally(bigint n)"
+    },
+    {
+      "name": "bare_except",
+      "signature": "bigint bare_except(bigint n)"
+    },
+    {
+      "name": "raise_in_handler",
+      "signature": "bigint raise_in_handler(bigint n)"
+    },
+    {
+      "name": "not_implemented",
+      "signature": "i32 not_implemented(bigint n)"
+    },
+    {
+      "name": "instance_check",
+      "signature": "i32 instance_check(bigint n)"
+    },
+    {
+      "name": "raised_object",
+      "signature": "i32 raised_object(bigint n)"
+    }
+  ],
+  "intrinsics": [
+    "INTRINSICS.FloatBits",
+    "INTRINSICS.StrLength",
+    "INTRINSICS.StrNextCodePoint"
+  ],
+  "floatingPoint": {
+    "mode": "accurate",
+    "natives": []
+  },
+  "helpers": [
+    {
+      "symbol": "$bigfit",
+      "license": "MIT",
+      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
+      "callSites": 26,
+      "size": 135,
+      "dependsOn": [
+        "OverflowError"
+      ]
+    },
+    {
+      "symbol": "$bits64",
+      "license": "MIT",
+      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
+      "callSites": 3,
+      "size": 89,
+      "dependsOn": [
+        "$view"
+      ]
+    },
+    {
+      "symbol": "$get",
+      "license": "MIT",
+      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
+      "callSites": 2,
+      "size": 151,
+      "dependsOn": [
+        "IndexOutOfRangeError"
+      ]
+    },
+    {
+      "symbol": "$len",
+      "license": "MIT",
+      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
+      "callSites": 1,
+      "size": 106,
+      "dependsOn": [
+        "OverflowError"
+      ]
+    },
+    {
+      "symbol": "$lget",
+      "license": "MIT",
+      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
+      "callSites": 2,
+      "size": 155,
+      "dependsOn": [
+        "ArgumentOutOfRangeError"
+      ]
+    },
+    {
+      "symbol": "$nextCodePoint",
+      "license": "MIT",
+      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
+      "callSites": 1,
+      "size": 301,
+      "dependsOn": [
+        "IndexOutOfRangeError"
+      ]
+    },
+    {
+      "symbol": "$set",
+      "license": "MIT",
+      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
+      "callSites": 1,
+      "size": 159,
+      "dependsOn": [
+        "IndexOutOfRangeError"
+      ]
+    },
+    {
+      "symbol": "$udiv64",
+      "license": "MIT",
+      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
+      "callSites": 3,
+      "size": 106,
+      "dependsOn": [
+        "DivideByZeroError"
+      ]
+    },
+    {
+      "symbol": "$unwrap",
+      "license": "MIT",
+      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
+      "callSites": 2,
+      "size": 115,
+      "dependsOn": [
+        "InvalidOperationError"
+      ]
+    },
+    {
+      "symbol": "$urem64",
+      "license": "MIT",
+      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
+      "callSites": 2,
+      "size": 106,
+      "dependsOn": [
+        "DivideByZeroError"
+      ]
+    },
+    {
+      "symbol": "$view",
+      "license": "MIT",
+      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
+      "callSites": 2,
+      "size": 48,
+      "dependsOn": []
+    },
+    {
+      "symbol": "ArgumentError",
+      "license": "MIT",
+      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
+      "callSites": 16,
+      "size": 0,
+      "dependsOn": []
+    },
+    {
+      "symbol": "ArgumentOutOfRangeError",
+      "license": "MIT",
+      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
+      "callSites": 8,
+      "size": 0,
+      "dependsOn": []
+    },
+    {
+      "symbol": "ArithmeticError",
+      "license": "MIT",
+      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
+      "callSites": 6,
+      "size": 0,
+      "dependsOn": []
+    },
+    {
+      "symbol": "AssertionError",
+      "license": "MIT",
+      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
+      "callSites": 3,
+      "size": 0,
+      "dependsOn": []
+    },
+    {
+      "symbol": "DivideByZeroError",
+      "license": "MIT",
+      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
+      "callSites": 10,
+      "size": 0,
+      "dependsOn": []
+    },
+    {
+      "symbol": "FloatIsFinite",
+      "license": "MIT",
+      "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Float/Operations/Classification.cs",
+      "callSites": 0,
+      "size": 0,
+      "dependsOn": []
+    },
+    {
+      "symbol": "IndexOutOfRangeError",
+      "license": "MIT",
+      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
+      "callSites": 13,
+      "size": 0,
+      "dependsOn": []
+    },
+    {
+      "symbol": "InvalidCastError",
+      "license": "MIT",
+      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
+      "callSites": 6,
+      "size": 0,
+      "dependsOn": []
+    },
+    {
+      "symbol": "InvalidOperationError",
+      "license": "MIT",
+      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
+      "callSites": 7,
+      "size": 0,
+      "dependsOn": []
+    },
+    {
+      "symbol": "KeyNotFoundError",
+      "license": "MIT",
+      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
+      "callSites": 6,
+      "size": 0,
+      "dependsOn": []
+    },
+    {
+      "symbol": "OverflowError",
+      "license": "MIT",
+      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
+      "callSites": 7,
+      "size": 0,
+      "dependsOn": []
+    }
+  ],
+  "nativeDependencies": [],
+  "licensing": {
+    "outputLicence": "NOASSERTION",
+    "obligations": [
+      "MIT: keep the copyright and licence notice of the helpers under it (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md and the notices of their origins)"
+    ],
+    "modelRestrictions": []
+  },
+  "caveats": [
+    {
+      "code": "py-int-held-64",
+      "message": "an int kept in an attribute, a tuple, an optional, a module table or variable, a key of a dict or an element of a set, or used as an index, a count or an argument of the byte and struct operations, is a 64-bit integer there: one outside -2**63 .. 2**63 - 1 raises OverflowError, where Python keeps it exact"
+    }
+  ],
+  "optimization": {
+    "level": "default",
+    "disabled": [],
+    "passes": [
+      {
+        "id": "O0062",
+        "proofClass": "unproven"
+      },
+      {
+        "id": "O0006",
+        "proofClass": "unproven"
+      },
+      {
+        "id": "O0003",
+        "proofClass": "unproven"
+      },
+      {
+        "id": "O0005",
+        "proofClass": "unproven"
+      }
+    ]
+  },
+  "warnings": [],
+  "toolchains": [],
+  "commands": {
+    "build": "polypiler translate types.py --from python --to javascript --output .",
+    "run": null
+  },
+  "state": "generated"
+}
+=== types.mjs
+// types: generated by polypiler. Change the source, not this file.
+// JavaScript profile: es2022, esm.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+// Caveats of the import: py-int-held-64.
+
+class ArithmeticError extends RangeError {
+  constructor(message) {
+    super(message);
+    this.name = "ArithmeticError";
+  }
+}
+
+class DivideByZeroError extends ArithmeticError {
+  constructor(message) {
+    super(message);
+    this.name = "DivideByZeroError";
+  }
+}
+
+class OverflowError extends ArithmeticError {
+  constructor(message) {
+    super(message);
+    this.name = "OverflowError";
+  }
+}
+
+class IndexOutOfRangeError extends RangeError {
+  constructor(message) {
+    super(message);
+    this.name = "IndexOutOfRangeError";
+  }
+}
+
+class ArgumentError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "ArgumentError";
+  }
+}
+
+class ArgumentOutOfRangeError extends RangeError {
+  constructor(message) {
+    super(message);
+    this.name = "ArgumentOutOfRangeError";
+  }
+}
+
+class InvalidCastError extends TypeError {
+  constructor(message) {
+    super(message);
+    this.name = "InvalidCastError";
+  }
+}
+
+class InvalidOperationError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "InvalidOperationError";
+  }
+}
+
+class KeyNotFoundError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "KeyNotFoundError";
+  }
+}
+
+class AssertionError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "AssertionError";
+  }
+}
+
+function $udiv64(a, b) {
+  if (b === 0n) throw new DivideByZeroError("divide by zero");
+  return a / b;
+}
+
+function $urem64(a, b) {
+  if (b === 0n) throw new DivideByZeroError("divide by zero");
+  return a % b;
+}
+
+function $bigfit(value, low, high) {
+  if (value < low || value > high) throw new OverflowError("integer overflow");
+  return value;
+}
+
+function $get(array, index) {
+  if (index < 0 || index >= array.length) throw new IndexOutOfRangeError("index out of range");
+  return array[index];
+}
+
+function $set(array, index, value) {
+  if (index < 0 || index >= array.length) throw new IndexOutOfRangeError("index out of range");
+  array[index] = value;
+}
+
+const $view = new DataView(new ArrayBuffer(8));
+
+function $bits64(value) {
+  $view.setFloat64(0, value);
+  return $view.getBigInt64(0);
+}
+
+function $len(length) {
+  if (length < 0) throw new OverflowError("integer overflow");
+  return length;
+}
+
+function $nextCodePoint(s, i) {
+  if (i < 0 || i >= s.length) throw new IndexOutOfRangeError("index out of range");
+  const high = s.charCodeAt(i);
+  if (high < 0xD800 || high > 0xDBFF || i + 1 >= s.length) return 1;
+  const low = s.charCodeAt(i + 1);
+  return low < 0xDC00 || low > 0xDFFF ? 1 : 2;
+}
+
+function $unwrap(value) {
+  if (value == null) throw new InvalidOperationError("missing value");
+  return value;
+}
+
+function $lget(list, index) {
+  if (index < 0 || index >= list.length) throw new ArgumentOutOfRangeError("argument out of range");
+  return list[index];
+}
+
+function $cast_MyError(value) {
+  if (value === null || value instanceof MyError) return value;
+  throw new InvalidCastError("invalid cast");
+}
+
+function $cast_ArgumentException(value) {
+  if (value === null || (value instanceof ArgumentError || value instanceof ArgumentOutOfRangeError)) return value;
+  throw new InvalidCastError("invalid cast");
+}
+
+function $cast_Exception(value) {
+  if (value === null || value instanceof Error) return value;
+  throw new InvalidCastError("invalid cast");
+}
+
+export const Color = Object.freeze({ RED: 1n, GREEN: 2n, BLUE: 4n });
+export const Method = Object.freeze({ YADIF: 0n, BWDIF: 1n, GREEDY_HM: 2n });
+
+const ColorMembers = new BigInt64Array([Color.RED, Color.GREEN, Color.BLUE]);
+
+// class Point
+export class Point {
+  x = 0n;
+  y = 0n;
+  constructor(x, y) {
+    this.x = $bigfit(x, -9223372036854775808n, 9223372036854775807n);
+    this.y = $bigfit(y, -9223372036854775808n, 9223372036854775807n);
+  }
+  norm1() {
+    return PyAbsInt(this.x) + PyAbsInt(this.y);
+  }
+  __eq__(other) {
+    return (this === other) || ((true && (this.x === other.x)) && (this.y === other.y));
+  }
+}
+
+// class Frozen
+export class Frozen {
+  a = 0n;
+  b = 0;
+  constructor(a, b) {
+    this.a = $bigfit(a, -9223372036854775808n, 9223372036854775807n);
+    this.b = b;
+  }
+  __eq__(other) {
+    return (this === other) || ((true && (this.a === other.a)) && (this.b === other.b));
+  }
+}
+
+// class Identity
+export class Identity {
+  v = 0n;
+  constructor(v) {
+    this.v = $bigfit(v, -9223372036854775808n, 9223372036854775807n);
+  }
+}
+
+// class Counter
+export class Counter {
+  count = 0n;
+  steps = 0n;
+  constructor(start) {
+    this.count = $bigfit(start, -9223372036854775808n, 9223372036854775807n);
+    this.steps = 0n;
+  }
+  add(n) {
+    this.count = $bigfit(this.count + n, -9223372036854775808n, 9223372036854775807n);
+    this.steps = $bigfit(this.steps + 1n, -9223372036854775808n, 9223372036854775807n);
+    return this.count;
+  }
+  mean() {
+    return PyTrueDivideInt(this.count, this.steps);
+  }
+  static twice(n) {
+    return 2n * n;
+  }
+}
+
+// class Grid
+export class Grid {
+  width = 0n;
+  height = 0n;
+  cells = null;
+  constructor(width, height) {
+    this.width = $bigfit(width, -9223372036854775808n, 9223372036854775807n);
+    this.height = $bigfit(height, -9223372036854775808n, 9223372036854775807n);
+    let held = PyZeroBytes($bigfit(width * height, -9223372036854775808n, 9223372036854775807n));
+    this.cells = held;
+  }
+  __len__() {
+    return this.width * this.height;
+  }
+  __getitem__(i) {
+    return PyBytesGet(this.cells, $bigfit(i, -9223372036854775808n, 9223372036854775807n));
+  }
+  __setitem__(i, v) {
+    PyByteArraySet(this.cells, $bigfit(i, -9223372036854775808n, 9223372036854775807n), $bigfit(v, -9223372036854775808n, 9223372036854775807n));
+  }
+}
+
+// class Money
+export class Money {
+  cents = 0n;
+  constructor(cents) {
+    this.cents = $bigfit(cents, -9223372036854775808n, 9223372036854775807n);
+  }
+  __eq__(other) {
+    return this.cents === other.cents;
+  }
+}
+
+// class Pair
+export class Pair {
+  left = 0n;
+  right = 0n;
+  constructor(left, right) {
+    this.left = $bigfit(left, -9223372036854775808n, 9223372036854775807n);
+    this.right = $bigfit(right, -9223372036854775808n, 9223372036854775807n);
+  }
+  __eq__(other) {
+    return (this === other) || ((true && (this.left === other.left)) && (this.right === other.right));
+  }
+}
+
+// class AttributeError
+export class AttributeError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "AttributeError";
+  }
+}
+
+// class LookupError
+export class LookupError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "LookupError";
+  }
+}
+
+// class MyError
+export class MyError extends ArgumentError {
+  constructor(message) {
+    super(message);
+    this.name = "MyError";
+  }
+}
+
+// class NotImplementedError
+export class NotImplementedError extends InvalidOperationError {
+  constructor(message) {
+    super(message);
+    this.name = "NotImplementedError";
+  }
+}
+
+// class DeepError
+export class DeepError extends MyError {
+  constructor(message) {
+    super(message);
+  }
+}
+
+// point(x: bigint, y: bigint): bigint
+export function point(x, y) {
+  let p = null;
+  let q = null;
+  p = new Point(x, 0n);
+  q = new Point(x, y);
+  return ((p.norm1() * 100n) + q.norm1()) + BigInt(Math.imul(p.__eq__(new Point(x, 0n)) ? 1 : 0, 1000));
+}
+
+// dataclass_equality(a: bigint): boolean
+export function dataclass_equality(a) {
+  return new Point(a, 2n).__eq__(new Point(1n, 2n));
+}
+
+// plain_equality(a: bigint): boolean
+export function plain_equality(a) {
+  let c = null;
+  let d = null;
+  c = new Counter(a);
+  d = c;
+  return (c === d) && ((!(new Counter(a) === new Counter(a))) && (c === d));
+}
+
+// frozen(a: bigint): number
+export function frozen(a) {
+  let f = null;
+  f = new Frozen(a, 0.5);
+  return (PyFloatOfInt(f.a) + f.b) + PyFloatOfInt(BigInt(f.__eq__(new Frozen(a, 0.5)) ? 1 : 0));
+}
+
+// identity(v: bigint): boolean
+export function identity(v) {
+  return new Identity(v) === new Identity(v);
+}
+
+// counter(n: bigint): number
+export function counter(n) {
+  let c = null;
+  let i = 0n;
+  c = new Counter(10n);
+  i = 0n;
+  for (; i < n; i = i + 1n) {
+    c.add(i);
+  }
+  return c.mean() + PyFloatOfInt(Counter.twice(c.steps));
+}
+
+// grid(i: bigint, v: bigint): bigint
+export function grid(i, v) {
+  let g = null;
+  g = new Grid(3n, 2n);
+  g.__setitem__(i, v);
+  return ((g.__len__() * 1000n) + g.__getitem__(i)) + g.__getitem__(0n);
+}
+
+// money(a: bigint, b: bigint): boolean
+export function money(a, b) {
+  return new Money(a).__eq__(new Money(b));
+}
+
+// _bump(c: Counter, n: bigint): void
+function _bump(c, n) {
+  c.add(n);
+}
+
+// sharing(n: bigint): bigint
+export function sharing(n) {
+  let c = null;
+  let cells = [];
+  c = new Counter(0n);
+  cells = PyListOf2_list_Counter(c, c);
+  _bump(c, n);
+  return PyListGet_list_Counter(cells, 1n).count + PyListGet_list_Counter(cells, 0n).steps;
+}
+
+// named_tuple(a: bigint, b: bigint): bigint
+export function named_tuple(a, b) {
+  let p = null;
+  let q = null;
+  p = new Pair(a, b);
+  q = new Pair(a, b);
+  return ((p.left * 10n) + q.right) + BigInt(p.__eq__(q) ? 1 : 0);
+}
+
+// enum_value(n: bigint): bigint
+export function enum_value(n) {
+  let c = Color.RED;
+  c = PyEnumOf_Color($bigfit(n, -9223372036854775808n, 9223372036854775807n));
+  return (c * 10n) + PyStrLength(PyEnumName_Color(c));
+}
+
+// enum_compare(n: bigint): boolean
+export function enum_compare(n) {
+  return (PyEnumOf_Color($bigfit(n, -9223372036854775808n, 9223372036854775807n)) === Color.GREEN) && ((PyEnumOf_Color($bigfit(n, -9223372036854775808n, 9223372036854775807n)) === Color.GREEN) && (!false));
+}
+
+// enum_iteration(n: bigint): bigint
+export function enum_iteration(n) {
+  let total = 0n;
+  let c = Color.RED;
+  total = 0n;
+  let held = ColorMembers;
+  let i = 0;
+  for (; i < held.length; i = (i + 1) | 0) {
+    c = $get(held, i);
+    total = (total * 10n) + c;
+  }
+  return total + n;
+}
+
+// int_enum(m: bigint): bigint
+export function int_enum(m) {
+  let k = Method.YADIF;
+  k = PyEnumOf_Method($bigfit(m, -9223372036854775808n, 9223372036854775807n));
+  if (k === Method.YADIF) {
+    return 10n;
+  } else if (k === Method.BWDIF) {
+    return 20n;
+  } else {
+    return 30n + k;
+  }
+}
+
+// optional_value(a: bigint, none: boolean): bigint | null
+export function optional_value(a, none) {
+  let x = null;
+  x = none ? null : $bigfit(a, -9223372036854775808n, 9223372036854775807n);
+  return (x == null) ? (-1n) : x;
+}
+
+// optional_truth(a: bigint, none: boolean): bigint | null
+export function optional_truth(a, none) {
+  let x = null;
+  x = none ? null : $bigfit(a, -9223372036854775808n, 9223372036854775807n);
+  return PyTruthOptional_i64(x) ? x : (-1n);
+}
+
+// optional_arithmetic(a: bigint, none: boolean): bigint
+export function optional_arithmetic(a, none) {
+  let x = null;
+  x = none ? null : $bigfit(a, -9223372036854775808n, 9223372036854775807n);
+  return PyUnwrap_i64_InvalidCastException(x, "unsupported operand type(s): 'NoneType'") + 1n;
+}
+
+// optional_object(n: bigint): bigint
+export function optional_object(n) {
+  let p = null;
+  p = (n > 0n) ? new Point(n, 0n) : null;
+  if (!(p == null)) {
+    return PyUnwrap_Point_AttributeError(p, "'NoneType' object has no attribute 'x'").x;
+  }
+  return -1n;
+}
+
+// none_attribute(n: bigint): bigint
+export function none_attribute(n) {
+  let p = null;
+  p = (n > 0n) ? new Point(n, 0n) : null;
+  return PyUnwrap_Point_AttributeError(p, "'NoneType' object has no attribute 'x'").x;
+}
+
+// _maybe(n: bigint): bigint | null
+function _maybe(n) {
+  if (n > 0n) {
+    return $bigfit(n, -9223372036854775808n, 9223372036854775807n);
+  }
+  return null;
+}
+
+// maybe(n: bigint): bigint | null
+export function maybe(n) {
+  let r = null;
+  r = _maybe(n);
+  return (r == null) ? 0n : r;
+}
+
+// raises(n: bigint): bigint
+export function raises(n) {
+  if (n < 0n) {
+    throw new ArgumentError("negative");
+  }
+  if (n === 0n) {
+    throw new DivideByZeroError("");
+  }
+  return PyFloorDivideInt(100n, n);
+}
+
+// catches(a: bigint, b: bigint): bigint
+export function catches(a, b) {
+  try {
+    if (a < 0n) {
+      throw new ArgumentError("negative");
+    }
+    return PyFloorDivideInt(a, b);
+  } catch ($e) {
+    if ($e instanceof ArithmeticError) {
+      return -1n;
+    } else {
+      throw $e;
+    }
+  }
+}
+
+// handlers(n: bigint): bigint
+export function handlers(n) {
+  try {
+    return PyListGet_list_bigint(PyListOf3_list_bigint(1n, 2n, 3n), $bigfit(n, -9223372036854775808n, 9223372036854775807n)) * PyFloorDivideInt(10n, n - 1n);
+  } catch ($e) {
+    if ($e instanceof IndexOutOfRangeError) {
+      return -1n;
+    } else if ($e instanceof KeyNotFoundError) {
+      return -1n;
+    } else if ($e instanceof DivideByZeroError) {
+      return -2n;
+    } else {
+      throw $e;
+    }
+  }
+}
+
+// lookup(n: bigint): bigint
+export function lookup(n) {
+  try {
+    return PyListGet_list_bigint(PyListOf2_list_bigint(1n, 2n), $bigfit(n, -9223372036854775808n, 9223372036854775807n));
+  } catch ($e) {
+    if ($e instanceof LookupError) {
+      return -2n;
+    } else if ($e instanceof IndexOutOfRangeError) {
+      return -2n;
+    } else if ($e instanceof KeyNotFoundError) {
+      return -2n;
+    } else {
+      throw $e;
+    }
+  }
+}
+
+// else_finally(n: bigint): bigint
+export function else_finally(n) {
+  let log = 0n;
+  log = 0n;
+  let completed = false;
+  try {
+    try {
+      log = (log * 10n) + 1n;
+      if (n === 1n) {
+        throw new MyError("one");
+      }
+      if (n === 2n) {
+        return log;
+      }
+      completed = true;
+    } catch ($e) {
+      if ($e instanceof MyError) {
+        log = (log * 10n) + 2n;
+      } else {
+        throw $e;
+      }
+    }
+    if (completed) {
+      log = (log * 10n) + 3n;
+    }
+  } finally {
+    log = (log * 10n) + 4n;
+  }
+  return log;
+}
+
+// user_errors(n: bigint): bigint
+export function user_errors(n) {
+  let e = null;
+  try {
+    if (n === 1n) {
+      throw new DeepError("deep");
+    }
+    if (n === 2n) {
+      throw new MyError("mine");
+    }
+    if (n === 3n) {
+      throw new ArgumentError("plain");
+    }
+    return 0n;
+  } catch (eCaught) {
+    if (eCaught instanceof DeepError) {
+      return 1n;
+    } else if (eCaught instanceof MyError) {
+      e = $cast_MyError(eCaught);
+      return 2n + PyStrLength(e.message);
+    } else if (eCaught instanceof ArgumentError || eCaught instanceof ArgumentOutOfRangeError) {
+      return 3n;
+    } else {
+      throw eCaught;
+    }
+  }
+}
+
+// reraise(n: bigint): bigint
+export function reraise(n) {
+  try {
+    try {
+      return PyFloorDivideInt(10n, n);
+    } catch ($e) {
+      if ($e instanceof DivideByZeroError) {
+        throw $e;
+      } else {
+        throw $e;
+      }
+    }
+  } catch ($e) {
+    if ($e instanceof ArithmeticError) {
+      return -5n;
+    } else {
+      throw $e;
+    }
+  }
+}
+
+// _deeper(n: bigint): bigint
+function _deeper(n) {
+  if (n === 1n) {
+    throw new IndexOutOfRangeError("i");
+  }
+  if (n === 2n) {
+    throw new InvalidOperationError("r");
+  }
+  if (n === 3n) {
+    if (!(n < 0n)) {
+      throw new AssertionError("neg");
+    }
+  }
+  return n;
+}
+
+// _deep(n: bigint): bigint
+function _deep(n) {
+  return _deeper(n);
+}
+
+// nested_try(n: bigint): bigint
+export function nested_try(n) {
+  try {
+    try {
+      try {
+        return _deep(n);
+      } catch ($e) {
+        if ($e instanceof KeyNotFoundError) {
+          return 1n;
+        } else {
+          throw $e;
+        }
+      }
+    } catch ($e) {
+      if ($e instanceof IndexOutOfRangeError) {
+        return 2n;
+      } else {
+        throw $e;
+      }
+    }
+  } catch ($e) {
+    if ($e instanceof InvalidOperationError) {
+      return 3n;
+    } else {
+      throw $e;
+    }
+  }
+}
+
+// uncaught(n: bigint): bigint
+export function uncaught(n) {
+  return _deep(n);
+}
+
+// loop_finally(n: bigint): bigint
+export function loop_finally(n) {
+  let total = 0n;
+  let i = 0n;
+  total = 0n;
+  i = 0n;
+  for (; i < n; i = i + 1n) {
+    try {
+      {
+        if (i === 2n) {
+          break;
+        }
+        if (i === 1n) {
+          continue;
+        }
+        total = total + 10n;
+      }
+    } finally {
+      total = total + 1n;
+    }
+  }
+  return total;
+}
+
+// bare_except(n: bigint): bigint
+export function bare_except(n) {
+  try {
+    return PyFloorDivideInt(10n, n);
+  } catch {
+    return -1n;
+  }
+}
+
+// raise_in_handler(n: bigint): bigint
+export function raise_in_handler(n) {
+  let e = null;
+  try {
+    try {
+      return PyFloorDivideInt(10n, n);
+    } catch ($e) {
+      if ($e instanceof DivideByZeroError) {
+        throw new ArgumentError("again");
+      } else {
+        throw $e;
+      }
+    }
+  } catch (eCaught) {
+    if (eCaught instanceof ArgumentError || eCaught instanceof ArgumentOutOfRangeError) {
+      e = $cast_ArgumentException(eCaught);
+      return PyStrLength(e.message);
+    } else {
+      throw eCaught;
+    }
+  }
+}
+
+// not_implemented(n: bigint): number
+export function not_implemented(n) {
+  try {
+    if (n !== 0n) {
+      throw new NotImplementedError("later");
+    }
+    return 0;
+  } catch ($e) {
+    if ($e instanceof InvalidOperationError) {
+      return 7;
+    } else {
+      throw $e;
+    }
+  }
+}
+
+// instance_check(n: bigint): number
+export function instance_check(n) {
+  let e = null;
+  try {
+    if (n === 1n) {
+      throw new MyError("x");
+    }
+    throw new KeyNotFoundError("k");
+  } catch (eCaught) {
+    e = $cast_Exception(eCaught);
+    return (e instanceof ArgumentError || e instanceof ArgumentOutOfRangeError) ? 1 : 2;
+  }
+}
+
+// raised_object(n: bigint): number
+export function raised_object(n) {
+  let error = null;
+  let caught = null;
+  error = new MyError("made");
+  try {
+    if (n !== 0n) {
+      throw error;
+    }
+    return 0;
+  } catch (caughtCaught) {
+    if (caughtCaught instanceof ArgumentError || caughtCaught instanceof ArgumentOutOfRangeError) {
+      caught = $cast_ArgumentException(caughtCaught);
+      return (caught === error) ? 1 : 2;
+    } else {
+      throw caughtCaught;
+    }
+  }
+}
+
+// PyFloatOfInt(a: bigint): number
+function PyFloatOfInt(a) {
+  let result = Number(a);
+  let floatIsInfinity = ($bits64(result) & 9223372036854775807n) === 9218868437227405312n;
+  if (floatIsInfinity) {
+    throw new OverflowError("int too large to convert to float");
+  }
+  return result;
+}
+
+// PyListOf2_list_Counter(v0: Counter, v1: Counter): Array<Counter>
+function PyListOf2_list_Counter(v0, v1) {
+  let list = [];
+  list.push(v0);
+  list.push(v1);
+  return list;
+}
+
+// PyListGet_list_Counter(list: Array<Counter>, index: bigint): Counter
+function PyListGet_list_Counter(list, index) {
+  if (index < 0n) {
+    index = BigInt.asIntN(64, index + BigInt(list.length));
+  }
+  if ((index < 0n) || (index >= BigInt(list.length))) {
+    throw new IndexOutOfRangeError("list index out of range");
+  }
+  return $lget(list, Number(BigInt.asIntN(32, index)));
+}
+
+// PyEnumOf_Color(value: bigint): bigint
+function PyEnumOf_Color(value) {
+  if (!(((false || (value === 1n)) || (value === 2n)) || (value === 4n))) {
+    throw new ArgumentError("the value is not a valid Color");
+  }
+  return value;
+}
+
+// PyEnumName_Color(member: bigint): string
+function PyEnumName_Color(member) {
+  return (member === 1n) ? "RED" : ((member === 2n) ? "GREEN" : "BLUE");
+}
+
+// PyStrLength(text: string): bigint
+function PyStrLength(text) {
+  let at = 0;
+  let count = 0n;
+  while (at < text.length) {
+    at = (at + $nextCodePoint(text, at)) | 0;
+    count = BigInt.asIntN(64, count + 1n);
+  }
+  return count;
+}
+
+// PyEnumOf_Method(value: bigint): bigint
+function PyEnumOf_Method(value) {
+  if (!(((false || (value === 0n)) || (value === 1n)) || (value === 2n))) {
+    throw new ArgumentError("the value is not a valid Method");
+  }
+  return value;
+}
+
+// PyTruthOptional_i64(value: bigint | null): boolean
+function PyTruthOptional_i64(value) {
+  return (!(value == null)) && ($unwrap(value) !== 0n);
+}
+
+// PyUnwrap_i64_InvalidCastException(value: bigint | null, message: string): bigint
+function PyUnwrap_i64_InvalidCastException(value, message) {
+  if (value == null) {
+    throw new InvalidCastError(message);
+  }
+  return $unwrap(value);
+}
+
+// PyUnwrap_Point_AttributeError(value: Point, message: string): Point
+function PyUnwrap_Point_AttributeError(value, message) {
+  if (value == null) {
+    throw new AttributeError(message);
+  }
+  return value;
+}
+
+// PyFloorDivideInt(a: bigint, b: bigint): bigint
+function PyFloorDivideInt(a, b) {
+  if (b === 0n) {
+    throw new DivideByZeroError("division by zero");
+  }
+  let remainder = $urem64(a, b);
+  if ((remainder !== 0n) && ((remainder < 0n) !== (b < 0n))) {
+    return $udiv64(a, b) - 1n;
+  }
+  return $udiv64(a, b);
+}
+
+// PyListOf3_list_bigint(v0: bigint, v1: bigint, v2: bigint): Array<bigint>
+function PyListOf3_list_bigint(v0, v1, v2) {
+  let list = [];
+  list.push(v0);
+  list.push(v1);
+  list.push(v2);
+  return list;
+}
+
+// PyListGet_list_bigint(list: Array<bigint>, index: bigint): bigint
+function PyListGet_list_bigint(list, index) {
+  if (index < 0n) {
+    index = BigInt.asIntN(64, index + BigInt(list.length));
+  }
+  if ((index < 0n) || (index >= BigInt(list.length))) {
+    throw new IndexOutOfRangeError("list index out of range");
+  }
+  return $lget(list, Number(BigInt.asIntN(32, index)));
+}
+
+// PyListOf2_list_bigint(v0: bigint, v1: bigint): Array<bigint>
+function PyListOf2_list_bigint(v0, v1) {
+  let list = [];
+  list.push(v0);
+  list.push(v1);
+  return list;
+}
+
+// PyAbsInt(a: bigint): bigint
+function PyAbsInt(a) {
+  if (a < 0n) {
+    return -a;
+  }
+  return a;
+}
+
+// PyTrueDivideInt(a: bigint, b: bigint): number
+function PyTrueDivideInt(a, b) {
+  if (b === 0n) {
+    throw new DivideByZeroError("division by zero");
+  }
+  if (((a >= (-9007199254740992n)) && (a <= 9007199254740992n)) && ((b >= (-9007199254740992n)) && (b <= 9007199254740992n))) {
+    return Number(a) / Number(b);
+  }
+  if (a === 0n) {
+    return (b < 0n) ? (-0) : 0;
+  }
+  let n = (a < 0n) ? (-a) : a;
+  let d = (b < 0n) ? (-b) : b;
+  let e = 0n;
+  while (n >= (d << 119n)) {
+    d = d << 64n;
+    e = BigInt.asIntN(64, e + 64n);
+  }
+  while (n >= (d << 55n)) {
+    d = d << 1n;
+    e = BigInt.asIntN(64, e + 1n);
+  }
+  while ((n << 64n) < (d << 54n)) {
+    n = n << 64n;
+    e = BigInt.asIntN(64, e + (-64n));
+  }
+  while (n < (d << 54n)) {
+    n = n << 1n;
+    e = BigInt.asIntN(64, e + (-1n));
+  }
+  let q = BigInt.asIntN(64, $udiv64(n, d));
+  let sticky = $urem64(n, d) !== 0n;
+  let s = 0n;
+  if (e < (-1076n)) {
+    s = BigInt.asIntN(64, (-1076n) - e);
+    if (s >= 56n) {
+      sticky = sticky || (q !== 0n);
+      q = 0n;
+    } else {
+      sticky = sticky || ((q & BigInt.asIntN(64, BigInt.asIntN(64, 1n << BigInt(Number(BigInt.asIntN(32, s)) & 63)) - 1n)) !== 0n);
+      q = q >> BigInt(Number(BigInt.asIntN(32, s)) & 63);
+    }
+    e = -1076n;
+  }
+  let mantissa = q >> 2n;
+  let rest = q & 3n;
+  if ((rest > 2n) || ((rest === 2n) && (sticky || ((mantissa & 1n) === 1n)))) {
+    mantissa = BigInt.asIntN(64, mantissa + 1n);
+  }
+  let magnitude = Number(mantissa);
+  e = BigInt.asIntN(64, e + 2n);
+  while ((e > 0n) && ($bits64(magnitude) & 9223372036854775807n) < 9218868437227405312n) {
+    magnitude = magnitude * 2;
+    e = BigInt.asIntN(64, e - 1n);
+  }
+  while (e < 0n) {
+    magnitude = magnitude * 0.5;
+    e = BigInt.asIntN(64, e + 1n);
+  }
+  let floatIsInfinity = ($bits64(magnitude) & 9223372036854775807n) === 9218868437227405312n;
+  if (floatIsInfinity) {
+    throw new OverflowError("integer division result too large for a float");
+  }
+  return ((a < 0n) !== (b < 0n)) ? (-magnitude) : magnitude;
+}
+
+// PyZeroBytes(count: bigint): Uint8Array
+function PyZeroBytes(count) {
+  if (count < 0n) {
+    throw new ArgumentError("negative count");
+  }
+  if (count > 2147483647n) {
+    throw new OverflowError("cannot fit 'int' into an index-sized integer");
+  }
+  return new Uint8Array($len(Number(BigInt.asIntN(32, count))));
+}
+
+// PyBytesGet(bytes: Uint8Array, index: bigint): bigint
+function PyBytesGet(bytes, index) {
+  if (index < 0n) {
+    index = BigInt.asIntN(64, index + BigInt(bytes.length));
+  }
+  if ((index < 0n) || (index >= BigInt(bytes.length))) {
+    throw new IndexOutOfRangeError("index out of range");
+  }
+  return BigInt($get(bytes, Number(BigInt.asIntN(32, index))));
+}
+
+// PyByteArraySet(bytes: Uint8Array, index: bigint, value: bigint): void
+function PyByteArraySet(bytes, index, value) {
+  if ((value < 0n) || (value > 255n)) {
+    throw new ArgumentError("byte must be in range(0, 256)");
+  }
+  if (index < 0n) {
+    index = BigInt.asIntN(64, index + BigInt(bytes.length));
+  }
+  if ((index < 0n) || (index >= BigInt(bytes.length))) {
+    throw new IndexOutOfRangeError("bytearray index out of range");
+  }
+  $set(bytes, Number(BigInt.asIntN(32, index)), Number(BigInt.asUintN(8, value)));
+}
+=== type report
+{
+  "schemaVersion": 1,
+  "module": "types",
+  "summary": {
+    "places": 228,
+    "levels": {
+      "exact": 159,
+      "nominal": 59,
+      "shape": 0,
+      "optional": 10,
+      "union": 0,
+      "variant": 0
+    },
+    "certainty": {
+      "proven": 228,
+      "contextual": 0,
+      "guarded": 0,
+      "dynamic": 0
+    },
+    "staticRatio": 1.00
+  },
+  "functions": [
+    {
+      "name": "point",
+      "counts": {
+        "places": 5,
+        "levels": {
+          "exact": 3,
+          "nominal": 2,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 5,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "dataclass_equality",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 2,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "plain_equality",
+      "counts": {
+        "places": 4,
+        "levels": {
+          "exact": 2,
+          "nominal": 2,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 4,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "frozen",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 2,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "identity",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 2,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "counter",
+      "counts": {
+        "places": 4,
+        "levels": {
+          "exact": 3,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 4,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "grid",
+      "counts": {
+        "places": 4,
+        "levels": {
+          "exact": 3,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 4,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "money",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "_bump",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "sharing",
+      "counts": {
+        "places": 4,
+        "levels": {
+          "exact": 3,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 4,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "named_tuple",
+      "counts": {
+        "places": 5,
+        "levels": {
+          "exact": 3,
+          "nominal": 2,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 5,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "enum_value",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 2,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "enum_compare",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 2,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "enum_iteration",
+      "counts": {
+        "places": 6,
+        "levels": {
+          "exact": 5,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 6,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "int_enum",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 2,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "optional_value",
+      "counts": {
+        "places": 4,
+        "levels": {
+          "exact": 2,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 2,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 4,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "optional_truth",
+      "counts": {
+        "places": 4,
+        "levels": {
+          "exact": 2,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 2,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 4,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "optional_arithmetic",
+      "counts": {
+        "places": 4,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 1,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 4,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "optional_object",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 2,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "none_attribute",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 2,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "_maybe",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 1,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "maybe",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 1,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 2,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "raises",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 2,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "catches",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "handlers",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 2,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "lookup",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 2,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "else_finally",
+      "counts": {
+        "places": 4,
+        "levels": {
+          "exact": 4,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 4,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "user_errors",
+      "counts": {
+        "places": 4,
+        "levels": {
+          "exact": 2,
+          "nominal": 2,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 4,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "reraise",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 2,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "_deeper",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 2,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "_deep",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 2,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "nested_try",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 2,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "uncaught",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 2,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "loop_finally",
+      "counts": {
+        "places": 4,
+        "levels": {
+          "exact": 4,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 4,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "bare_except",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 2,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "raise_in_handler",
+      "counts": {
+        "places": 4,
+        "levels": {
+          "exact": 2,
+          "nominal": 2,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 4,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "not_implemented",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 2,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "instance_check",
+      "counts": {
+        "places": 4,
+        "levels": {
+          "exact": 2,
+          "nominal": 2,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 4,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "raised_object",
+      "counts": {
+        "places": 5,
+        "levels": {
+          "exact": 2,
+          "nominal": 3,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 5,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Point.norm1",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Counter.__init__",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Counter.add",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 2,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Counter.mean",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Counter.twice",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 2,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Grid.__init__",
+      "counts": {
+        "places": 4,
+        "levels": {
+          "exact": 3,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 4,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Grid.__len__",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Grid.__getitem__",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 2,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Grid.__setitem__",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 2,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Money.__init__",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Money.__eq__",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 1,
+          "nominal": 2,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "MyError.__init__",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "DeepError.__init__",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Point.__init__",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 2,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Point.__eq__",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 1,
+          "nominal": 2,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Frozen.__init__",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 2,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Frozen.__eq__",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 1,
+          "nominal": 2,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Identity.__init__",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Pair.__init__",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 2,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Pair.__eq__",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 1,
+          "nominal": 2,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "AttributeError.__init__",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "LookupError.__init__",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "NotImplementedError.__init__",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyListOf2_list_Counter",
+      "counts": {
+        "places": 4,
+        "levels": {
+          "exact": 2,
+          "nominal": 2,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 4,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyListGet_list_Counter",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 2,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyEnumOf_Color",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyEnumName_Color",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyStrLength",
+      "counts": {
+        "places": 4,
+        "levels": {
+          "exact": 4,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 4,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyEnumOf_Method",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyTruthOptional_i64",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 1,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyUnwrap_i64_InvalidCastException",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 2,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 1,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyUnwrap_Point_AttributeError",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 1,
+          "nominal": 2,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyListOf3_list_bigint",
+      "counts": {
+        "places": 5,
+        "levels": {
+          "exact": 5,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 5,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyListGet_list_bigint",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyListOf2_list_bigint",
+      "counts": {
+        "places": 4,
+        "levels": {
+          "exact": 4,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 4,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyAbsInt",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 2,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyZeroBytes",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 2,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyBytesGet",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyByteArraySet",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    }
+  ]
+}
