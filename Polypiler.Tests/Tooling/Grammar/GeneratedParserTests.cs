@@ -151,6 +151,23 @@ public sealed class GeneratedParserTests {
       signed[string]: '+' n=NUMBER { "plus:" + n.Text } | 'go' n=NAME { "go:" + n.Text } | quiet('-') n=NUMBER { "minus:" + n.Text }
 
       """,
+    ["Skips"] = """
+      @literals_by_text
+      start: x=stmt $ { x }
+      stmt[string]: n=NAME t=[tail] u=more* w=last? { n.Text + ":" + (t ?? "-") + ":" + u.Count + ":" + (w ?? "-") }
+      tail[string]: '=' v=NUMBER { v.Text } | ':' v=NAME { v.Text }
+      more[string]: ',' v=NAME { v.Text }
+      last[string]: ';' { ";" }
+
+      """,
+    ["SkipsAttempted"] = """
+      start: x=stmt $ { x }
+      stmt[string]: n=NAME t=[tail] u=more* w=last? { n.Text + ":" + (t ?? "-") + ":" + u.Count + ":" + (w ?? "-") }
+      tail[string]: '=' v=NUMBER { v.Text } | ':' v=NAME { v.Text }
+      more[string]: ',' v=NAME { v.Text }
+      last[string]: ';' { ";" }
+
+      """,
     ["Runtime"] = """
       @axis version
       start: m=match_stmt $ { m } | @version < 3.9 'old' $ { "old" } | n=NUMBER $ { n.Text }
@@ -254,6 +271,23 @@ public sealed class GeneratedParserTests {
   public void MissedLiterals_AreRecordedWhereSkipped(string text, string expected) {
     Assert.That(Run("Missed", text), Is.EqualTo(expected));
     Assert.That(Run("Attempted", text), Is.EqualTo(expected));
+  }
+
+  /// <summary>
+  /// An optional item and a loop of none or more whose start is known are called only where the next
+  /// token may start them; skipped, they give nothing and the empty list, with the failure their call
+  /// would have recorded: the parse gives what the same grammar that calls them always gives.
+  /// </summary>
+  [TestCase("x", "x:-:0:-")]
+  [TestCase("x = 1", "x:1:0:-")]
+  [TestCase("x : y , a , b ;", "x:y:2:;")]
+  [TestCase("x , a", "x:-:1:-")]
+  [TestCase("x = y", "error: invalid syntax @4")]
+  [TestCase("x ?", "error: invalid syntax @2")]
+  [TestCase("x , 1", "error: invalid syntax @4")]
+  public void SkippedItems_FailAsTheirCallsWould(string text, string expected) {
+    Assert.That(Run("Skips", text), Is.EqualTo(expected));
+    Assert.That(Run("SkipsAttempted", text), Is.EqualTo(expected));
   }
 
   /// <summary>Test design 5: left recursion grows a left-associative tree; a memoized left-recursive rule still grows.</summary>

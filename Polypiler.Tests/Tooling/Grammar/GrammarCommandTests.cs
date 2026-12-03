@@ -186,6 +186,12 @@ public sealed class GrammarCommandTests {
   [TestCase("@missed_literal Miss\nstart: b $\nb: c NAME\nc: '+' NAME\n", null)]
   [TestCase("@start_char Next\n@missed_literal Miss\nstart: b $\nb: c NAME\nc: '' NAME\n", null)]
   [TestCase("@start_char Next\nstart: b $\nb: c NAME\nc: '+' NAME\n", null)]
+  [TestCase("start: a $\na: NAME b?\nb: NAME NAME\n", "((this.ReadAt(this.Mark).Kind is Kind.Name || this.Unexpected(this.Mark, 1)) ? this.b_rule() : null)")]
+  [TestCase("start: a $\na: NAME [b]\nb: NAME NAME\n", "((this.ReadAt(this.Mark).Kind is Kind.Name || this.Unexpected(this.Mark, 1)) ? this.b_rule() : null)")]
+  [TestCase("start: a $\na: NAME b*\nb: NAME NAME\n", "((this.ReadAt(this.Mark).Kind is Kind.Name || this.Unexpected(this.Mark, 2)) ? this._loop0_1()! : new List<object>())")]
+  [TestCase("@readonly_loops\nstart: a $\na: NAME b*\nb: NAME NAME\n", "((this.ReadAt(this.Mark).Kind is Kind.Name || this.Unexpected(this.Mark, 2)) ? this._loop0_1()! : System.Array.Empty<object>())")]
+  [TestCase("start: a $\na: NAME NAME? NAME*\n", "this.Expect(Kind.Name) is var _\n        && ((this.ReadAt(this.Mark).Kind is Kind.Name || this.Unexpected(this.Mark, 1)) ? this._loop0_1()! : new List<Token<Kind>>()) is var _")]
+  [TestCase("start: a $\na: NAME c? c*\nc: NAME?\n", "this.c_rule() is var _\n        && this._loop0_1()! is var _")]
   public void Alternatives_AreDispatchedOnTheirFirstToken(string rules, string? dispatch) {
     this.Write("a.pgram", Header + rules);
     var (exit, _, error) = this.Run("generate", "a.pgram");
