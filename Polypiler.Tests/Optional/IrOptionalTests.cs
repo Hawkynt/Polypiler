@@ -24,18 +24,21 @@ public sealed class IrOptionalTests {
   private static IrConst I(int value) => new(IrType.I32, value);
 
   [Test]
-  public void Type_IsOptionalOverScalarsAndStructsOnly() {
+  public void Type_IsOptionalOverScalarsStructsAndReferences() {
     Assert.That(Int.ToString(), Is.EqualTo("i32?"));
     Assert.That(Int, Is.EqualTo(IrType.Optional(IrType.I32)));
     Assert.That(Int, Is.Not.EqualTo(IrType.Optional(IrType.U32)));
     Assert.That(Int.IsOptional && Int.IsStorable && Int.Underlying == IrType.I32, Is.True);
     Assert.That(IrType.Optional(IrType.Bool).IsStorable, Is.True);
     Assert.That(IrType.Optional(IrType.F64).IsStorable, Is.True);
-    Assert.That(IrType.Optional(IrType.String).IsStorable, Is.False);
-    Assert.That(IrType.Optional(IrType.Array(IrType.I32)).IsStorable, Is.False);
+    // A reference has an optional type of its own since #1756 (IrOptionalReferenceTests); an optional and void have none.
+    Assert.That(IrType.Optional(IrType.String).IsStorable, Is.True);
+    Assert.That(IrType.Optional(IrType.Array(IrType.I32)).IsStorable, Is.True);
+    Assert.That(IrType.Optional(IrType.Array(IrType.Array(IrType.I32))).IsStorable, Is.False);
     Assert.That(IrType.Optional(Int).IsStorable, Is.False);
+    Assert.That(IrType.Optional(IrType.Void).IsStorable, Is.False);
     Assert.That(IrType.I32.Underlying, Is.Null);
-    // A string is a reference that may be null, as an array is (#1370); it has no optional type.
+    // A string is a reference that may be null, as an array is (#1370), and no optional value.
     Assert.That(IrType.Array(IrType.I32).IsNullable && !IrType.I32.IsNullable && IrType.String.IsNullable && !IrType.String.IsOptionalValue, Is.True);
   }
 
@@ -194,7 +197,8 @@ public sealed class IrOptionalTests {
 
     Refused(new IrExprStmt(new IrUnwrap(new IrLocalRef(n))), "is unwrapped");
     Refused(new IrExprStmt(new IrIsNone(new IrLocalRef(n))), "is tested for none");
-    Refused(new IrExprStmt(new IrSome(new IrLocalRef(s))), "is made optional");
+    // A string is a reference an optional holds (#1756); a scalar of any kind is neither a value nor a reference.
+    Refused(new IrExprStmt(new IrSome(new IrVariantOf(IrVariantTag.Undefined, null))), "is made optional");
     Refused(new IrExprStmt(new IrNone(IrType.I32)), "which is not optional");
     Refused(new IrExprStmt(new IrCoalesce(new IrLocalRef(x), new IrConst(IrType.I64, 1))), "with a fallback of the type i64");
     Refused(new IrExprStmt(new IrCoalesce(new IrLocalRef(n), new IrConst(IrType.I32, 1))), "is coalesced");

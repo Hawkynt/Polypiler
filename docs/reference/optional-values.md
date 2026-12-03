@@ -11,8 +11,12 @@ Related: [repository README](../../README.md) · [classes](classes.md) · [value
 ## The model
 
 - **Type.** `IrType.Optional(T)`, written `T?`, holds a value of `T` or none. `T` is a truth value,
-  a number or a struct; a string, an array or an object is never optional - it is `null` instead
-  (`IrNull`, `IrIsNull`). A string is such a reference (#1370): every operation of strings but
+  a number or a struct (`IsOptionalValue`), or a reference of any kind (`IsOptionalReference`,
+  #1756): a map, a list, an array, an object, a string or a function value. A map has no `null`, so
+  its optional is the only way to say "a map or nothing". Some of a reference is the reference
+  itself and never a copy, so aliasing is kept. An optional of an optional, of `void` or of a
+  variant is refused with "an optional of the type T", because the variant's `undef` already holds
+  none. A reference may also be `null` (`IrNull`, `IrIsNull`). A string is such a reference (#1370): every operation of strings but
   equality traps with `IrTrap.NullReference` on `null`, and equality is null-safe, as `string.Equals`
   and `===` are. An optional value may be a field of a class that is no record (#1386); it is no field
   of a struct or a record and no element of an array or a [collection](collections.md) yet, and a new
@@ -31,7 +35,7 @@ Related: [repository README](../../README.md) · [classes](classes.md) · [value
 | Node | Meaning | Verifier |
 | --- | --- | --- |
 | `IrNone(T)` | no value | `T` is optional |
-| `IrSome(v)` | the value as an optional one | `v` is a truth value, a number or a struct |
+| `IrSome(v)` | the value as an optional one | `v` is a truth value, a number, a struct or a reference |
 | `IrIsNone(x)` | whether `x` holds none | `x` is optional |
 | `IrUnwrap(x)` | the value, a `MissingValue` trap for none | `x` is optional |
 | `IrCoalesce(x, f)` | `x`'s value, or `f` for none | `x` is optional, `f` of its type or of the type it holds |
