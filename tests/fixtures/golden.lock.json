@@ -8158,8 +8158,8 @@
     },
     {
       "path": "tests/fixtures/vbscript/golden/Classes.golden",
-      "sha256": "1f1ab64981cd6393c5be9c982d7ea5bc67e1d9ea6dd9d4ef593bc6c5696482a0",
-      "bytes": 106887
+      "sha256": "d2d6ef628855d949ee296341de8d2b3fdc846c8753faca04d6d8bea4d754465a",
+      "bytes": 106936
     },
     {
       "path": "tests/fixtures/vbscript/golden/ControlFlow.golden",
