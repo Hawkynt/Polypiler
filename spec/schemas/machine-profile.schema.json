@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Hawkynt/Polypiler/spec/schemas/machine-profile.schema.json",
+  "title": "Polypiler machine profile",
+  "description": "The platform profile of a 6502 image (#1024): load address, entry points, address map, the state at entry, the routines outside the image and the free zero-page cells. Every address is a string in decimal, 0x… or $…. The loader MachineProfiles also refuses addresses beyond the 16-bit address space (an entry point or load address there is PLY3402), regions that overlap or end before they start, and a region name given twice; the image loaders refuse an empty entryPoints list.",
+  "type": "object",
+  "required": ["id", "cpu", "entryPoints", "regions"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "$ref": "#/$defs/name" },
+    "cpu": { "$ref": "#/$defs/name" },
+    "loadAddress": { "$ref": "#/$defs/address" },
+    "entryPoints": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "address"],
+        "additionalProperties": false,
+        "properties": { "name": { "$ref": "#/$defs/name" }, "address": { "$ref": "#/$defs/address" } }
+      }
+    },
+    "regions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "start", "end", "kind"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "$ref": "#/$defs/name" },
+          "start": { "$ref": "#/$defs/address" },
+          "end": { "$ref": "#/$defs/address" },
+          "kind": { "enum": ["ram", "rom", "stack", "mmio", "unmapped"] },
+          "executable": { "type": "boolean" }
+        }
+      }
+    },
+    "initial": {
+      "type": "object",
+      "required": ["stackPointer"],
+      "additionalProperties": false,
+      "properties": {
+        "stackPointer": { "$ref": "#/$defs/address" },
+        "decimal": { "type": ["boolean", "null"] }
+      }
+    },
+    "externals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "address", "reads", "writes", "effect"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "$ref": "#/$defs/name" },
+          "address": { "$ref": "#/$defs/address" },
+          "reads": { "$ref": "#/$defs/name" },
+          "writes": { "$ref": "#/$defs/name" },
+          "effect": { "$ref": "#/$defs/name" }
+        }
+      }
+    },
+    "freeZeroPage": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["start", "end"],
+        "additionalProperties": false,
+        "properties": { "start": { "$ref": "#/$defs/address" }, "end": { "$ref": "#/$defs/address" } }
+      }
+    }
+  },
+  "$defs": {
+    "name": { "type": "string", "minLength": 1 },
+    "address": { "type": "string", "pattern": "^(0[xX][0-9A-Fa-f]+|\\$[0-9A-Fa-f]+|[0-9]+)$" }
+  }
+}
