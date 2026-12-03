@@ -95,6 +95,12 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY0115](PLY0115.md) | error | 70 (InternalError) | `instruction <number> (<kind>) in '@<function>' has no origin and is not marked synthetic` | IR-SOURCEMAP |
 | [PLY0116](PLY0116.md) | error | 4 (InvalidSource) | `malformed location '<text>'` | IR-SOURCEMAP |
 | [PLY0117](PLY0117.md) | error | 4 (InvalidSource) | `location refers to source <index>, but the module declares <count> sources` | IR-SOURCEMAP |
+| [PLY0120](PLY0120.md) | error | 70 (InternalError) | `<what>` | IR-INTERP |
+| [PLY0121](PLY0121.md) | error | 70 (InternalError) | `<what>` | IR-INTERP |
+| [PLY0122](PLY0122.md) | error | 70 (InternalError) | `<what>` | IR-INTERP |
+| [PLY0123](PLY0123.md) | error | 70 (InternalError) | `<what>` | IR-INTERP |
+| [PLY0124](PLY0124.md) | error | 70 (InternalError) | `module does not verify: <count> diagnostics` | IR-INTERP |
+| [PLY0142](PLY0142.md) | error | 70 (InternalError) | `'<operation>' accesses <access>, outside its region` | IR-INTERP |
 
 ## PLY0200–PLY0299 · types
 
@@ -402,6 +408,16 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY3150](PLY3150.md) | error | 3 (UnsupportedConstruct) | `<detail>` | #831 |
 | [PLY3151](PLY3151.md) | error | 3 (UnsupportedConstruct) | `<detail>` | #831 |
 | [PLY3152](PLY3152.md) | error | 3 (UnsupportedConstruct) | `<detail>` | #831 |
+
+## PLY3400–PLY3499 · mos65xx
+
+| Code | Severity | Exit code | Message | Owner |
+| --- | --- | --- | --- | --- |
+| [PLY3400](PLY3400.md) | error | 4 (InvalidSource) | `machine profile '<id>': <problem>` | ISA-6502-PROFILE |
+| [PLY3401](PLY3401.md) | error | 4 (InvalidSource) | `PRG load address $<header> differs from profile load address $<profile>` | ISA-6502-PROFILE |
+| [PLY3402](PLY3402.md) | error | 4 (InvalidSource) | `<problem>` | ISA-6502-PROFILE |
+| [PLY3403](PLY3403.md) | error | 4 (InvalidSource) | `listing line <line>: <problem>` | ISA-6502-PROFILE |
+| [PLY3404](PLY3404.md) | error | 3 (UnsupportedConstruct) | `container format '<format>' is not supported for mos6502` | ISA-6502-PROFILE |
 
 ## PLY3600–PLY3699 · x86-16
 

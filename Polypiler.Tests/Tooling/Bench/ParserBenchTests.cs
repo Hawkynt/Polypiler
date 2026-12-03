@@ -72,6 +72,30 @@ public sealed class ParserBenchTests {
     Assert.That(((int)report["files"]!, report["rounds"]!.AsArray().Count, report["verdicts"]!["differences"]![0]!["file"]!.ToString()), Is.EqualTo((3, 4, "sub/c.toy")));
   }
 
+  /// <summary>Test design 1: where the first parser takes CPU time, the CPU times have a ratio too.</summary>
+  [Test]
+  public void ParsersThatTakeCpuTime_HaveACpuRatio() {
+    this.Source("c/a.toy", "fine");
+    static bool Busy(byte[] _) {
+      using var process = System.Diagnostics.Process.GetCurrentProcess();
+      var start = process.TotalProcessorTime;
+      for (var watch = System.Diagnostics.Stopwatch.StartNew(); watch.ElapsedMilliseconds < 200;) {
+        process.Refresh();
+        if (process.TotalProcessorTime > start)
+          break;
+      }
+
+      return true;
+    }
+
+    var timed = new Dictionary<string, ParserBenchLanguage> { ["busy"] = new("busy", ".toy", [new("hand", Busy), new("generated", _ => true)]) };
+    var (exit, output, _) = this.Run(timed, "--language", "busy", "--corpus", "c", "--rounds", "0", "--out", "r.json");
+    var report = JsonNode.Parse(File.ReadAllText(Path.Combine(this._folder.Path, "r.json")))!;
+    IsValid(report);
+    Assert.That((exit, (double?)report["rounds"]![0]!["cpuRatio"] >= 0), Is.EqualTo((0, true)));
+    Assert.That(output.Split('\n')[1], Does.Contain(", CPU ratio "));
+  }
+
   /// <summary>Test design 3: an empty corpus measures zeros; a single parser has no ratio; zero warm rounds is the cold round alone.</summary>
   [Test]
   public void AnEmptyCorpus_MeasuresZeros() {
