@@ -10,7 +10,8 @@ public static partial class CSharpEmitter {
     /// <summary>
     /// The expressions of optional values as <c>Nullable&lt;T&gt;</c>, which every profile has (C# 2):
     /// none is <c>null</c>, a value its own, the test <c>x == null</c>, the value <c>x.Value</c> - which
-    /// throws <c>InvalidOperationException</c>, the trap - and <c>x ?? y</c>. Where a value stands
+    /// throws <c>InvalidOperationException</c>, the trap - and <c>x ?? y</c>. An optional reference
+    /// (#1756) is the reference type itself, none its <c>null</c> and its value the reference. Where a value stands
     /// without a type to convert to, as a branch of a conditional, it is cast to <c>T?</c>. A
     /// conditional of a <c>null</c> test of a variable and a member of it is <c>r?.m</c> from C# 6 on.
     /// </summary>
@@ -26,6 +27,9 @@ public static partial class CSharpEmitter {
           return (new CsBinary(this.Operand(test.Value, Unary), "==", new CsNullLiteral()), Loose);
         case IrIsNull test:
           return (new CsBinary(this.Operand(test.Value, Unary), "==", new CsNullLiteral()), Loose);
+        case IrUnwrap { Value.Type.Underlying.IsOptionalReference: true } unwrap:
+          // An optional reference is the reference itself (#1756): its value needs no unwrapping.
+          return (this.Operand(unwrap.Value, Primary), Primary);
         case IrUnwrap unwrap:
           return (new CsMemberAccess(this.Operand(unwrap.Value, Primary), "Value"), Primary);
         case IrCoalesce coalesce:
