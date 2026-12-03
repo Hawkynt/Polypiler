@@ -22,9 +22,11 @@ chooses; only their ratios matter. A form the file does not list is unavailable 
 | `simd` | no | list of `width` (≥ 1), `setup`, `perBlock`, one per vector width |
 | `threads` | no | `count` (≥ 1), `spawn`: worker threads and the cost of starting and joining them |
 | `gpu`, `npu` | no | `transfer`, `perElement`: an accelerator and the cost of moving the data there and back |
+| `forms` | no | list of the optional forms the target's backend realizes, each a name registered in [`optimize/forms.yaml`](../optimize/forms.yaml) (case-sensitive, at most once); `IsAvailable` answers `true` for exactly these besides the forms of the other keys. A form states benefit and realization, never legality, and changes no cost |
 
 A cost is a mapping of `latency` and `size` (required) and `memory` and `allocations` (optional, 0 when absent).
-A missing `swar`, `simd`, `threads`, `gpu` or `npu` means the target has none.
+A missing `swar`, `simd`, `threads`, `gpu` or `npu` means the target has none; a missing `forms` lists no
+optional form.
 
 `Op.type` names an operation of the IR at a scalar type: `Op` is a member name of `IrBinaryOp`, `IrUnaryOp` or
 `IrIntrinsicOp` (`Xor`, `Negate`, `RotateLeft`, `PopCount`), `type` the lower-case name of a scalar `IrTypeKind`
