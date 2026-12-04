@@ -147,6 +147,28 @@ public sealed class VariantBackendTests {
     Assert.That(text, Does.Contain(expected).And.Contain(op == IrBinaryOp.Equal ? "x == y" : "x != y"));
   }
 
+  /// <summary>
+  /// A variant local declared with a variant made of its tag - undef, a wide tag that C# writes as
+  /// <c>new VariantBox(…)</c>, and a narrow one - is an <c>object</c>, not <c>var</c>, so it takes any
+  /// value later (#1795): before, <c>var</c> typed it as the box and the assignment of an object failed
+  /// with CS0266.
+  /// </summary>
+  [TestCase(IrVariantTag.Undefined)]
+  [TestCase(IrVariantTag.Null)]
+  [TestCase(IrVariantTag.I64)]
+  public void CSharp_AVariantLocalMadeOfItsTag_TakesAnyValueLater(IrVariantTag tag) {
+    var (value, local) = (new IrLocal("value", IrType.Variant), new IrLocal("local", IrType.Variant));
+    IrExpr made = tag == IrVariantTag.I64 ? new IrVariantOf(tag, new IrConst(IrType.I64, 1)) : new IrVariantOf(tag, null);
+    var function = new IrFunction("F", true, IrType.Variant, [value], [local], new IrBlock([
+      new IrDeclare(local, made),
+      new IrAssign(local, new IrLocalRef(value)),
+      new IrReturn(new IrLocalRef(local))
+    ]));
+    var text = CSharpEmitter.Emit(new IrModule("M", [function]), CSharpProfile.Default).Single().Content;
+    Assert.That(text, Does.Contain("object local = "));
+    Assert.That(GeneratedCSharp.CompileSource(text).Method("F").Invoke(null, ["x"]), Is.EqualTo("x"));
+  }
+
   [Test, Category("Slow")]
   public void CSharpHelpers_AreCSharp2ForNetFramework20() {
     var text = $"public static class Helpers {{\n\n  {string.Join("\n  ", CSharpVariantHelpers.Tag.Lines("VariantTag"))}\n\n  {string.Join("\n  ", CSharpVariantHelpers.Payload.Lines("VariantPayload"))}\n\n{CSharpCollectionClasses.VariantDate}\n}}\n";

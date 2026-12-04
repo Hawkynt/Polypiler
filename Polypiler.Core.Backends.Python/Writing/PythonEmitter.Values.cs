@@ -214,6 +214,10 @@ public static partial class PythonEmitter {
         case IrCollectionOp.ListFromArray:
           var copied = this.CopiedElements(arguments[0], element);
           return this.Versioned ? this.ListHelper([copied]) : copied;
+        case IrCollectionOp.ListOf:
+          // A literal of the operands, in order (#1365); the empty one is the empty list.
+          var items = new PyList([.. arguments.Select(this.Expression)]);
+          return this.Versioned ? this.ListHelper([items]) : items;
         case IrCollectionOp.ListCount or IrCollectionOp.MapCount or IrCollectionOp.SetCount:
           return new PyCall(Name("len"), [Arg(0)]);
         case IrCollectionOp.ListGet:

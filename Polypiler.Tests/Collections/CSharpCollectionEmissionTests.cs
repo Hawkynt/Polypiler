@@ -124,4 +124,35 @@ public sealed class CSharpCollectionEmissionTests {
     Assert.That(CSharpSyntaxRewriter.Rewrite(loop, node => node is CsName { Identifier: "list" } ? new CsName("other") : node), Is.InstanceOf<CsForEach>().With.Property("Collection").EqualTo(new CsName("other")));
   }
 
+  /// <summary>
+  /// An insertion-ordered map in the signature of a public function (#1791): KeyedSlots is public, as a
+  /// public method may only name public types (CS0051), so the file compiles - a parameter and a result
+  /// alike - on the .NET Framework profiles, whose maps of insertion order that lose keys are slots.
+  /// </summary>
+  [TestCase("net2.0")]
+  [TestCase("net4.8")]
+  public void AnInsertionOrderedMap_InAPublicSignature_Compiles(string profile) {
+    var type = IrType.Map(IrType.String, IrType.I32, MapOrder.Insertion);
+    var map = new IrLocal("map", type);
+    var made = new IrLocal("made", type);
+    var count = new IrFunction("F", true, IrType.I32, [map], [], new IrBlock([new IrReturn(new IrCollection(IrCollectionOp.MapCount, IrType.I32, [new IrLocalRef(map)]))]));
+    var make = new IrFunction("G", true, type, [], [made], new IrBlock([
+      new IrDeclare(made, new IrCollection(IrCollectionOp.MapNew, type, [])),
+      new IrExprStmt(new IrCollection(IrCollectionOp.MapPut, IrType.Void, [new IrLocalRef(made), new IrStrConst("a"), new IrConst(IrType.I32, 1)])),
+      new IrExprStmt(new IrCollection(IrCollectionOp.MapRemove, IrType.Bool, [new IrLocalRef(made), new IrStrConst("b")])),
+      new IrReturn(new IrLocalRef(made))
+    ]));
+    var parsed = CSharpProfile.Parse(profile);
+    var text = LegalizedCSharp.Emit(new IrModule("M", [count, make]), parsed)[0].Content;
+    Assert.That(GeneratedCSharp.ComplaintsFor(text, profile, parsed.LanguageVersionName), Is.Empty, text);
+    Assert.That(text, Does.Contain("public sealed class KeyedSlots<TKey, TValue>"));
+  }
+
+  /// <summary>The comparer of floating-point keys, which no signature names, stays private (#1791).</summary>
+  [Test]
+  public void TheComparerOfFloatKeys_StaysPrivate() {
+    var text = Emitted("public static int F() { var s = new System.Collections.Generic.HashSet<double>(); s.Add(0.5); return s.Count; }", "net2.0");
+    Assert.That(text, Does.Contain("private sealed class FloatKeys"));
+  }
+
 }

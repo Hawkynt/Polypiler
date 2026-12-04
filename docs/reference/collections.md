@@ -107,7 +107,7 @@ in one place are `PLY1105`.
 | floating-point keys | the nested comparer `FloatKeys`/`SingleKeys` (.NET Framework hashes NaNs and zeros apart) | same | `EqualityComparer<T>.Default` |
 | `TryAdd`; `TryGet` | helper `TryAdd`; helpers `FindValue`, `FindReference` (`FindSlotValue`, `FindSlotReference` on the slots) | same | `Dictionary.TryAdd` |
 
-A loop over `KeyedSlots` walks its slots by index, skips the empty ones and, when checked, compares
+`KeyedSlots` is a public nested class, since a public function may take or return such a map (#1791). A loop over `KeyedSlots` walks its slots by index, skips the empty ones and, when checked, compares
 the version - the count of insertions of new keys - before every step. Rows: `List<T>` (net2.0),
 `Dictionary<TKey,TValue>` (net2.0), `HashSet<T>` (net3.5), `Dictionary<TKey,TValue>.TryAdd`
 (netstandard2.1), `Dictionary<TKey,TValue> enumeration of .NET Core 3.0` (netstandard2.1),

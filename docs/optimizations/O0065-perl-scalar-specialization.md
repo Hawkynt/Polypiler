@@ -97,8 +97,8 @@ to C#, JavaScript, Python and Perl, with their type reports, are held byte for b
 - `my $s = "Az"; $s++` gives `"Ba"`; `"zz"` → `"aaa"`; `"a9"` → `"b0"` — not a numeric increment.
 - `3 ** 2**63` is the IV 1: perl's integer power wraps its bit count.
 - A reference converted to a number or a string is refused (`PlyPl…` raises the table's refusal); a
-  tied scalar, a reference held in a scalar and a hash field holding a scalar of any kind are refused by the
-  frontend.
+  tied scalar and a reference held in a scalar are refused by the frontend. A field of a constant-key
+  record hash may hold a scalar of any kind; the field is then a variant (#1789).
 
 ## Switching it off
 
