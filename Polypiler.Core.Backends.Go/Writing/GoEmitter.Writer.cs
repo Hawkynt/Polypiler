@@ -236,6 +236,8 @@ public static partial class GoEmitter {
         case { IsFunction: true, Signature: { } signature }:
           return new GoFuncType([.. signature.Parameters.Select(parameter => new GoField([], this.TypeOf(parameter)))],
             signature.Result == IrType.Void ? [] : [new GoField([], this.TypeOf(signature.Result))]);
+        case { IsOptional: true, Underlying: { IsOptionalReference: true } held }:
+          return this.OptionalTypeOf(held);
         case { IsStruct: true, Declaration: { } declaration } when this._types.TryGetValue(declaration, out var name):
           return new GoIdent(name);
         default:

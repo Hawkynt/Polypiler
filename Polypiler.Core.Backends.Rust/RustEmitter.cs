@@ -278,6 +278,9 @@ public static partial class RustEmitter {
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, RustProfile profile, RustCapabilities? capabilities = null) {
     ArgumentNullException.ThrowIfNull(module);
     var table = capabilities ?? RustCapabilities.Default;
+    // An optional of an array, a string, an object or a function value is the Option the reference
+    // that may be null already is (#1756); a list's stays an optional of the shared list.
+    module = IrOptionalReferences.ToNullable(module, held => !held.IsList);
     var floats = FloatLegalization.Rewrite(intrinsic => Writes(intrinsic, profile, table));
     LibraryRewrite helpers = (expression, calls) => expression is IrIntrinsic intrinsic && !Writes(intrinsic, profile, table) ? Library(intrinsic, calls) : null;
     return LibraryLegalization.Lower(SequenceFusion.Run(module), implementations, (expression, calls) => floats(expression, calls) ?? helpers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));

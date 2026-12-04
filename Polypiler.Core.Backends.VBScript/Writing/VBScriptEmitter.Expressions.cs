@@ -40,6 +40,9 @@ public static partial class VBScriptEmitter {
         IrMethodCall mc => this.EmitMethodCallCore(mc, pre, indent, isStatement: false),
         IrReferenceEquals re => this.EmitReferenceEquals(re, pre, indent),
         IrNone none => NeedsSet(none.Type) ? "Nothing" : "Null",
+        // VBScript copies an array on assignment, so the optional of an array variable would not share it (#1756).
+        IrSome { Value: IrLocalRef or IrGlobalRef or IrFieldLoad or IrConstRef } some when some.Value.Type.IsArray
+          => this.ReportConstruct("the optional of an array variable, which VBScript would copy where the IR shares it"),
         IrSome some => this.EmitExpr(some.Value, pre, indent),
         IrIsNone isNone => this.EmitIsAbsent(isNone.Value, pre, indent),
         IrIsNull isNull => this.EmitIsAbsent(isNull.Value, pre, indent),

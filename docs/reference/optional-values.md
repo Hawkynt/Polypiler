@@ -11,8 +11,12 @@ Related: [repository README](../../README.md) · [classes](classes.md) · [value
 ## The model
 
 - **Type.** `IrType.Optional(T)`, written `T?`, holds a value of `T` or none. `T` is a truth value,
-  a number or a struct; a string, an array or an object is never optional - it is `null` instead
-  (`IrNull`, `IrIsNull`). A string is such a reference (#1370): every operation of strings but
+  a number or a struct (`IsOptionalValue`), or a reference of any kind (`IsOptionalReference`,
+  #1756): a map, a list, an array, an object, a string or a function value. A map has no `null`, so
+  its optional is the only way to say "a map or nothing". Some of a reference is the reference
+  itself and never a copy, so aliasing is kept. An optional of an optional, of `void` or of a
+  variant is refused with "an optional of the type T", because the variant's `undef` already holds
+  none. A reference may also be `null` (`IrNull`, `IrIsNull`). A string is such a reference (#1370): every operation of strings but
   equality traps with `IrTrap.NullReference` on `null`, and equality is null-safe, as `string.Equals`
   and `===` are. An optional value may be a field of a class that is no record (#1386); it is no field
   of a struct or a record and no element of an array or a [collection](collections.md) yet, and a new
@@ -31,7 +35,7 @@ Related: [repository README](../../README.md) · [classes](classes.md) · [value
 | Node | Meaning | Verifier |
 | --- | --- | --- |
 | `IrNone(T)` | no value | `T` is optional |
-| `IrSome(v)` | the value as an optional one | `v` is a truth value, a number or a struct |
+| `IrSome(v)` | the value as an optional one | `v` is a truth value, a number, a struct or a reference |
 | `IrIsNone(x)` | whether `x` holds none | `x` is optional |
 | `IrUnwrap(x)` | the value, a `MissingValue` trap for none | `x` is optional |
 | `IrCoalesce(x, f)` | `x`'s value, or `f` for none | `x` is optional, `f` of its type or of the type it holds |
@@ -111,6 +115,81 @@ profile compiles.
 
 Rows: `??` (2020, `!= null ?`), `?.` (2020, `== null ?`), `??=` (2021, `!= null ?`). The printer never
 mixes `??` with `&&` or `||` without parentheses (ECMA-262 §13.13).
+
+## Optional references by backend
+
+How each backend writes an optional of a reference (#1756). Some never copies the reference.
+
+| Backend | Type | none | some `x` | is none | unwrap |
+| --- | --- | --- | --- | --- | --- |
+| C# | `T` | `null` | `x` | `x == null` | `x` |
+| C++, a list, an array or a map | `std::shared_ptr<T>` | `nullptr` | the variable's own cell | `x == nullptr` | `*x`, `ply_unwrap(x)` throws `std::logic_error` "missing value" |
+| C++, a string, a function value or an object | `std::optional<T>` | `std::optional<T>{}` | `std::optional<T>(x)` | `!x.has_value()` | `*x`, `ply_unwrap(x)` |
+| Go, an array or a function value | `[]T`, `func(…) T` | `nil` | `x` | `x == nil` | `x`; untested, a panic `missing value` for `nil` |
+| Go, a string | `*string` | `nil` | `&[]string{x}[0]` | `x == nil` | `*x`; untested, a panic `missing value` for `nil` |
+| Kotlin, an array or a string | `IntArray?`, `String?` | `null` | `x` | `x == null` | `x!!`; untested, `x ?: throw IllegalStateException("missing value")` |
+| Rust, a list | `Option<Rc<RefCell<Vec<T>>>>` | `None` | `Some(x)`, the `Rc` cloned | `x.is_none()` | the `Rc` cloned, `MissingValue` for `None` |
+| Rust, an array, a string or a function value | the nullable reference, `Option<…>` | `None` | `x` | `x.is_none()` | `x` |
+| Visual Basic .NET, an array, a string or an object | `T` | `Nothing` | `x` | `x Is Nothing` | `x`; `??` is `If(x, fallback)` |
+| Visual Basic 6 / VBA, a string or an array | `Variant` | `Empty` | `x` | `IsEmpty(x)` | `x` |
+| VBScript, an object, a collection or a function value | a `Set` reference | `Nothing` | `x` | `x Is Nothing` | `x`; untested, `ply_unwrap_o` traps for `Nothing` |
+| VBScript, a string or an array | a value | `Null` | `x` | `IsNull(x)` | `x`; untested, `ply_unwrap` traps for `Null` |
+| JavaScript | the reference | `null` | `x` | `x == null` | `x`; untested, `$unwrap` |
+| Perl | the reference | `undef` | `x` | `!defined(x)` | `x` |
+| MSIL | the reference type | `ldnull` | `x` | `x == null` | `x`; untested, `InvalidOperationException` for `null` |
+| JVM | the reference type | `aconst_null` | `x` | `x == null` | `x`; untested, `IllegalStateException` for `null` |
+| Batch | the handle | the none token | the handle | a test for the token | the handle; untested, the `MissingValue` trap |
+
+**C++.** A list, an array and a map are values in C++, so an optional cannot hold one without
+copying it. Their optional is a `std::shared_ptr`: a variable an optional is made of lives in a
+shared cell, as a variable a closure captures does, and the optional holds the same cell, so a change
+made through either is seen through both. Giving the variable a new value gives it a new cell, and
+the optional keeps the old one. A string and a function value cannot be changed, and an object is a
+`std::shared_ptr` already, so a copy of theirs cannot be told apart from the reference. Two cases
+still differ from the IR:
+
+- Some of a parameter, a field, an array element or a global is a new shared copy of it: the C++
+  backend passes and keeps those collections as values, so no other variable shares them.
+- A variable a closure captures and an optional is made of has one cell. A new value given to the
+  variable after the optional was made is seen through the optional too.
+
+**The Perl frontend.** A sub without a result contract whose every return gives one reference
+type, beside a bare `return`, returns that reference. A map has no `null`, so a hash reference and
+`undef` make the result an optional map: `sub f { return if $n < 0; return \%m; }` is `f(n: i32) ->
+map<str, i32, insertion>?`. A contract's `nullable(T)` and `optional<T>` of a map give the same
+optional; of a reference that may be `null`, the reference itself.
+
+**Go.** Go has no map, list or object type yet: an optional of one is refused by that type
+(`PLY2150`), not by the optional. Optional values (`int32?`) are not written yet.
+
+**Kotlin.** A tested unwrap is `x!!`; an untested one throws the `IllegalStateException` the
+`MissingValue` trap is in Kotlin. Kotlin has no list, map, object or function value type yet: their
+optional is refused by that type.
+
+**Rust.** An array, a string and a function value already have a nullable form, `Option<…>`, so their
+optional is written as that reference (`IrOptionalReferences.ToNullable` before the emitter), and
+`x ?? f` tests for `null` with `x` evaluated once. Two cases differ from the IR:
+
+- An array has one owner in Rust. Some of an array variable that is used afterwards is refused as
+  `one array shared by the variables …`, as an array assigned to a second variable is.
+- An untested unwrap of none is the reference itself, so the use of it traps with `NullReference`
+  where the IR traps with `MissingValue`.
+
+A list is shared already (`Rc<RefCell<Vec<T>>>`), and its optional holds the same `Rc`. An
+insertion-ordered map and an exception object are refused by their type.
+
+**VBScript.** VBScript copies an array when it is assigned, so the optional of an array variable
+would not share it: that is refused (`PLY2650`) until #1772 shares arrays. An array made by an expression, a string and every
+`Set` reference are written.
+
+**MSIL and the JVM.** The CLR has no `Nullable<T>` of a reference type, and the JVM no box of one:
+both write an optional reference as the reference itself, as the C# backend does.
+
+**Visual Basic.** Visual Basic .NET writes an optional reference as C# does. Visual Basic 6 and VBA
+have no `Nothing` for a string or an array, so their optional is a `Variant` that starts `Empty`.
+Putting an array variable into a `Variant` copies it, so some of an array variable is refused, as
+the assignment of one array variable to another is. A list, a map and a function value are refused
+by their type.
 
 ## Known differences
 

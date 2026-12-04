@@ -18,7 +18,7 @@ public static partial class IrVerifier {
           break;
         case IrSome some:
           this.Expression(some.Value);
-          this.Require(some.Value.Type.IsOptionalValue, $"a value of the type {some.Value.Type} is made optional");
+          this.Require(some.Value.Type.IsOptionalUnderlying, $"a value of the type {some.Value.Type} is made optional");
           break;
         case IrIsNone test:
           this.Expression(test.Value);

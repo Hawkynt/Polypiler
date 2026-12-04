@@ -91,7 +91,7 @@ public static partial class GoEmitter {
         IrBind bind => this.Bind(bind),
         IrNull { Type.IsFunction: true } => Name("nil"),
         IrThrowExpression thrown => new GoCall(new GoFuncLit(new GoFuncType([], [new GoField([], this.TypeOf(thrown.Type))]), new GoBlock([this.Panic(thrown.Exception)])), []),
-        _ => this.Inexpressible(KindOf(expression))
+        _ => this.Optional(expression) ?? this.Inexpressible(KindOf(expression))
       };
     }
 

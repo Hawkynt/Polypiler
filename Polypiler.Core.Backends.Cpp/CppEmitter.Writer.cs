@@ -427,7 +427,7 @@ public static partial class CppEmitter {
     private string EmitFunctionDefinition(IrFunction fn, string cppName) {
       this._currentFunction = fn;
       this._locals.Clear();
-      this._capturedLocals = [.. IrClosures.Captured(fn.Body)];
+      this.EnterCells(fn);
       this._asyncElementType = null;
       this._seqVecName = null;
       this._tempCounter = 0;
@@ -463,7 +463,7 @@ public static partial class CppEmitter {
       text.Append("}\n");
 
       this._currentFunction = null;
-      this._capturedLocals = [];
+      this.LeaveCells();
       this._asyncElementType = null;
       this._seqVecName = null;
       return text.ToString();
@@ -575,6 +575,9 @@ public static partial class CppEmitter {
         case IrTypeKind.Array or IrTypeKind.List:
           includes.Add("<vector>");
           return $"std::vector<{this.CppType(type.Element!, inHeader)}>";
+        case IrTypeKind.Optional when IsShared(type):
+          includes.Add("<memory>");
+          return $"std::shared_ptr<{this.CppType(type.Underlying!, inHeader)}>";
         case IrTypeKind.Optional:
           includes.Add("<optional>");
           return $"std::optional<{this.CppType(type.Underlying!, inHeader)}>";
@@ -651,6 +654,8 @@ public static partial class CppEmitter {
     }
 
     private string DefaultValue(IrType type) {
+      if (IsShared(type))
+        return "nullptr";
       if (type.IsOptional) {
         this._sourceIncludes.Add("<optional>");
         return "std::nullopt";
