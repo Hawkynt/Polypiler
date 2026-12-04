@@ -69,7 +69,7 @@ public static partial class VBScriptEmitter {
         IrAwait awaitExpr => this.EmitAwait(awaitExpr, pre, indent),
         IrIntrinsic intrinsic => this.EmitIntrinsic(intrinsic, pre, indent),
         IrVariantOf made => this.EmitVariantOf(made, pre, indent),
-        IrVariantTagOf tag => $"VarType({this.EmitExpr(tag.Value, pre, indent)})",
+        IrVariantTagOf tag => this.EmitVariantTagOf(tag, pre, indent),
         IrVariantValue value => this.EmitVariantValue(value, pre, indent),
         _ => this.ReportConstruct(expression.GetType().Name)
       };
