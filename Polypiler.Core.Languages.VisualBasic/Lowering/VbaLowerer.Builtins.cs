@@ -232,6 +232,13 @@ internal sealed partial class VbaLowerer {
     // A built-in that does not look at what a Variant holds takes an object's default member, as
     // Microsoft's cscript does: 438 where the class has none, 91 for Nothing.
     var inspects = key is "isempty" or "isnull" or "vartype" or "typename" or "isnumeric" or "cvar" or "isobject" or "isarray";
+    // A built-in that converts a Variant of no proven kind as cscript does: as CDbl, CStr or CLng (#1806).
+    var converts = key is "sqr" or "log" or "exp" or "sin" or "cos" or "tan" or "atn" or "sgn" or "int" or "fix" or "abs" or "hex"
+      or "len" or "left" or "right" or "mid" or "instr" or "ucase" or "lcase" or "trim" or "ltrim" or "rtrim" or "replace" or "split"
+      or "asc" or "ascw" or "chr" or "chrw" or "space" or "val" or "strcomp";
+    // The ones that give Null for a Null string, as Microsoft's reference states; the others raise error 94.
+    var passesNull = key is "len" or "left" or "right" or "mid" or "instr" or "ucase" or "lcase" or "trim" or "ltrim" or "rtrim" or "strcomp";
+    var nulls = new List<IrExpr>();
     VbaValue Argument(int index) {
       var value = index < arguments.Count ? this.Expression(arguments[index]) : throw this.Unresolved(line, $"{name} needs {index + 1} arguments");
       if (!inspects)
@@ -242,6 +249,8 @@ internal sealed partial class VbaLowerer {
       // While the module is analysed, a Variant of one kind stands for that kind: the typing found may give it.
       if (this._phase == Phase.Analysing && TypeOf(value.Tags) is { IsArray: false } kind)
         return new(this.Unbox(value, kind, line), kind);
+      if (converts && (value.Tags & (VbaTags.ArrayFrom0 | VbaTags.ArrayFrom1 | VbaTags.LongLong)) == VbaTags.None)
+        return value;
       throw this.Unsupported(line, $"{name} of a Variant");
     }
     void Arity(params int[] counts) {
@@ -258,14 +267,19 @@ internal sealed partial class VbaLowerer {
     VbaValue Float(string helper, IrIntrinsicOp op) {
       Arity(1);
       var value = Argument(0);
-      if (!value.Type.IsNumeric)
+      if (!value.Type.IsNumeric && !value.Type.IsVariant && !((this.Script || value.IsVariant) && value.Type.Kind == VbaKind.String))
         throw this.Mismatch(line, name, value.Type);
-      var number = this.ToFloat(value, IrType.F64);
+      var number = value.Type.IsVariant || (this.Script || value.IsVariant) && value.Type.Kind == VbaKind.String ? this.Coerce(value, VbaType.Double, line) : this.ToFloat(value, IrType.F64);
       return helper.Length > 0 ? new(this.HelperCall(helper, number), VbaType.Double) : new(new IrIntrinsic(op, IrType.F64, [number]), VbaType.Double);
     }
 
     VbaValue Text(int index) {
       var value = Argument(index);
+      if (value.Type.IsVariant)
+        return new(this.Coerce(passesNull ? this.WithoutNull(value, nulls) : value, VbaType.String, line), VbaType.String);
+      // A value of a script, where every value is a Variant, or a clone's parameter of a kind its Variant held: the text cscript makes of it.
+      if ((this.Script || value.IsVariant) && value.Type.Kind != VbaKind.String)
+        return new(this.Text(value, line), VbaType.String);
       return value.Type.Kind == VbaKind.String ? value : throw this.Mismatch(line, name, value.Type);
     }
 
@@ -280,211 +294,230 @@ internal sealed partial class VbaLowerer {
       return this.VariantBuiltin(key, Argument, line);
     }
 
-    switch (key) {
-      case "cbool":
-        return Convert(VbaType.Boolean);
-      case "cbyte":
-        return Convert(VbaType.Byte);
-      case "cint":
-        return Convert(VbaType.Integer);
-      case "clng":
-        return Convert(VbaType.Long);
-      case "clnglng":
-        return Convert(VbaType.LongLong);
-      case "csng":
-        return Convert(VbaType.Single);
-      case "ccur":
-        return Convert(VbaType.Currency);
-      case "cdate":
-        return Convert(VbaType.Date);
-      case "dateserial" or "timeserial":
-        Arity(3);
-        return new(this.HelperCall(key == "dateserial" ? "PlyDateSerial" : "PlyTimeSerial", Long(0).Expr, Long(1).Expr, Long(2).Expr), VbaType.Date);
-      case "year" or "month" or "day" or "hour" or "minute" or "second":
-        Arity(1);
-        var part = Array.IndexOf<string>(["year", "month", "day", "hour", "minute", "second"], key) + 1;
-        return new(this.HelperCall("PlyDatePart", this.Coerce(Argument(0), VbaType.Date, line), I16(part)), VbaType.Integer);
-      case "weekday":
-        Arity(1, 2);
-        var dated = this.Coerce(Argument(0), VbaType.Date, line);
-        return new(this.HelperCall("PlyWeekday", dated, arguments.Count == 2 ? this.Coerce(Argument(1), VbaType.Integer, line) : I16(1)), VbaType.Integer);
-      case "cdbl":
-        return Convert(VbaType.Double);
-      case "cstr":
-        Arity(1);
-        return new(this.Text(Argument(0), line), VbaType.String);
-      case "int" or "fix":
-        Arity(1);
-        var whole = Argument(0);
-        if (whole.Type.IsInteger)
-          return whole;
-        if (!whole.Type.IsFloat)
-          throw this.Mismatch(line, name, whole.Type);
-        return new(new IrIntrinsic(key == "int" ? IrIntrinsicOp.Floor : IrIntrinsicOp.Truncate, whole.Type.Ir, [whole.Expr]), whole.Type);
-      case "round":
-        Arity(1, 2);
-        var rounded = Argument(0);
-        var places = arguments.Count == 2 ? Long(1) : (VbaValue?)null;
-        if (rounded.Type.IsInteger)
-          return rounded;
-        if (!rounded.Type.IsFloat)
-          throw this.Mismatch(line, name, rounded.Type);
-        // Round to places as Visual Basic's does, a tie to the even digit; places outside 0 to 15 are error 5.
-        return places is { } rounding
-          ? new(new IrIntrinsic(IrIntrinsicOp.RoundDigits, rounded.Type.Ir, [rounded.Expr, this.HelperCall("PlyPlaces", rounding.Expr), I32(0)]), rounded.Type)
-          : new(new IrIntrinsic(IrIntrinsicOp.RoundEven, rounded.Type.Ir, [rounded.Expr]), rounded.Type);
-      case "abs":
-        Arity(1);
-        var magnitude = Argument(0);
-        if (magnitude.Type.IsFloat)
-          return new(new IrIntrinsic(IrIntrinsicOp.Abs, magnitude.Type.Ir, [magnitude.Expr]), magnitude.Type);
-        if (!magnitude.Type.IsInteger)
-          throw this.Mismatch(line, name, magnitude.Type);
-        var held = this.Temporary(magnitude.Type.Ir, magnitude.Expr);
-        var heldValue = new VbaValue(new IrLocalRef(held), magnitude.Type);
-        var negative = this.Compare("<", heldValue, new(I32(0), VbaType.Long), line);
-        var negated = this.Arithmetic("-", magnitude.Type == VbaType.Byte ? VbaType.Byte : magnitude.Type, new(new IrConst(magnitude.Type.Ir, 0), magnitude.Type), heldValue);
-        return new(new IrConditional(negative, negated.Expr, heldValue.Expr), magnitude.Type);
-      case "sgn":
-        Arity(1);
-        var signed = Argument(0);
-        if (!signed.Type.IsNumeric)
-          throw this.Mismatch(line, name, signed.Type);
-        var subject = this.Temporary(signed.Type.Ir, signed.Expr);
-        var value = new VbaValue(new IrLocalRef(subject), signed.Type);
-        var zero = new VbaValue(I32(0), VbaType.Long);
-        return new(new IrConditional(this.Compare(">", value, zero, line), new IrConst(IrType.I16, 1),
-          new IrConditional(this.Compare("<", value, zero, line), new IrConst(IrType.I16, -1), new IrConst(IrType.I16, 0))), VbaType.Integer);
-      case "sqr":
-        return Float("PlySqr", IrIntrinsicOp.Sqrt);
-      case "log":
-        return Float("PlyLog", IrIntrinsicOp.Log);
-      case "exp":
-        return Float("PlyExp", IrIntrinsicOp.Exp);
-      case "sin":
-        return Float("", IrIntrinsicOp.Sin);
-      case "cos":
-        return Float("", IrIntrinsicOp.Cos);
-      case "tan":
-        return Float("", IrIntrinsicOp.Tan);
-      case "atn":
-        return Float("", IrIntrinsicOp.Atan);
-      case "len":
-        Arity(1);
-        return new(new IrIntrinsic(IrIntrinsicOp.StrLength, IrType.I32, [Text(0).Expr]), VbaType.Long);
-      case "left":
-        Arity(2);
-        return this.Helper("PlyLeft", Text(0), Long(1));
-      case "right":
-        Arity(2);
-        return this.Helper("PlyRight", Text(0), Long(1));
-      case "mid":
-        Arity(2, 3);
-        return this.Helper("PlyMid", Text(0), Long(1), arguments.Count == 3 ? Long(2) : new(I32(int.MaxValue), VbaType.Long));
-      case "instr":
-        Arity(2, 3, 4);
-        if (arguments.Count < 4 || this.Compare(arguments[3], name, line) == 0)
-          return arguments.Count == 2 ? this.Helper("PlyInStr", new(I32(1), VbaType.Long), Text(0), Text(1)) : this.Helper("PlyInStr", Long(0), Text(1), Text(2));
-        // vbTextCompare: the strings compared as their lower case.
-        return this.Helper("PlyInStr", Long(0), this.Cased(Text(1), false), this.Cased(Text(2), false));
-      case "ucase" or "lcase":
-        Arity(1);
-        return this.Cased(Text(0), key == "ucase");
-      case "trim":
-        Arity(1);
-        return this.Helper("PlyLTrim", this.Helper("PlyRTrim", Text(0)));
-      case "ltrim":
-        Arity(1);
-        return this.Helper("PlyLTrim", Text(0));
-      case "rtrim":
-        Arity(1);
-        return this.Helper("PlyRTrim", Text(0));
-      case "replace":
-        Arity(3);
-        return this.Helper("PlyReplace", Text(0), Text(1), Text(2));
-      case "split":
-        Arity(1, 2, 3);
-        return this.Split(Text(0), arguments.Count >= 2 ? Text(1) : new(new IrStrConst(" "), VbaType.String), arguments.Count == 3 ? Long(2) : new(I32(-1), VbaType.Long));
-      case "join":
-        Arity(1, 2);
-        var joined = Argument(0);
-        if (!joined.Type.IsArray)
-          throw this.Mismatch(line, name, joined.Type);
-        return this.Join(joined, arguments.Count == 2 ? Text(1) : new(new IrStrConst(" "), VbaType.String), line);
-      case "ascw" or "asc":
-        Arity(1);
-        var code = this.Helper("PlyAscW", Text(0));
-        return new(new IrConvert(IrType.I16, code.Expr), VbaType.Integer);
-      case "chr":
-        Arity(1);
-        return this.Helper("PlyChr", Long(0));
-      case "chrw":
-        Arity(1);
-        return this.Helper("PlyChrW", Long(0));
-      case "space":
-        Arity(1);
-        return this.Helper("PlyRepeat", Long(0), new(new IrStrConst(" "), VbaType.String));
-      case "string":
-        Arity(2);
-        var count = Long(0);
-        var filler = Argument(1);
-        return filler.Type.Kind == VbaKind.String ? this.Helper("PlyRepeat", count, filler) : this.Helper("PlyRepeat", count, this.Helper("PlyChrW", filler));
-      case "strcomp":
-        Arity(2, 3);
-        if (arguments.Count == 3 && this.Expression(arguments[2]).Expr is not IrConst { Value: 0 })
-          throw this.Unsupported(line, "StrComp with a comparison other than vbBinaryCompare (0)");
-        var compared = new IrIntrinsic(IrIntrinsicOp.StrCompareOrdinal, IrType.I32, [Text(0).Expr, Text(1).Expr]);
-        return new(new IrConvert(IrType.I16, compared, IrConversion.Wrap), VbaType.Integer);
-      case "lbound" or "ubound":
-        Arity(1);
-        this.RequireAllocated(arguments[0]);
-        var array = Argument(0);
-        if (HoldsArray(array))
-          array = new(new IrLocalRef(this.Temporary(_sequence.Ir, Payload(array.Expr))), _sequence);
-        if (!array.Type.IsArray)
-          throw this.Mismatch(line, name, array.Type);
-        if (key == "lbound")
-          return new(I32(array.Type.LowerBound), VbaType.Long);
-        return new(new IrBinary(IrBinaryOp.Add, new IrArrayLength(array.Expr), I32(array.Type.LowerBound - 1)), VbaType.Long);
-      case "iif":
-        Arity(3);
-        var condition = this.Condition(arguments[0]);
-        var yes = Argument(1);
-        var no = Argument(2);
-        var type = yes.Type == no.Type ? yes.Type : yes.Type.IsVariant || no.Type.IsVariant ? VbaType.Variant
-          : yes.Type.IsNumeric && no.Type.IsNumeric ? Promote(yes.Type, no.Type) : throw this.Mismatch(line, name, no.Type);
-        // IIf evaluates both values before it chooses.
-        var whenTrue = Pure(yes.Expr) ? this.Coerce(yes, type, line) : new IrLocalRef(this.Temporary(type.Ir, this.Coerce(yes, type, line)));
-        var whenFalse = Pure(no.Expr) ? this.Coerce(no, type, line) : new IrLocalRef(this.Temporary(type.Ir, this.Coerce(no, type, line)));
-        return new(new IrConditional(condition, whenTrue, whenFalse), type) { Tags = type.IsVariant ? TagsOf(yes) | TagsOf(no) : VbaTags.None };
-      case "hex":
-        Arity(1);
-        var number = Argument(0);
-        if (!number.Type.IsInteger)
-          throw this.Mismatch(line, name, number.Type);
-        var digits = number.Type.Kind switch { VbaKind.Byte or VbaKind.Integer => number.Type.Kind == VbaKind.Byte ? IrType.U8 : IrType.I16, _ => number.Expr.Type };
-        var bits = digits == IrType.I16 ? new IrConvert(IrType.U16, number.Expr) : number.Expr;
-        return new(new IrIntrinsic(IrIntrinsicOp.FormatRadix, IrType.String, [bits, I32(16), I32(1), new IrConst(IrType.Bool, 1), I32((int)RadixMode.TwoComplement)]), VbaType.String);
-      case "val":
-        Arity(1);
-        return this.Helper("PlyVal", Text(0));
-      case "array":
-        var items = arguments.Select(item => this.Box(this.Expression(item), line)).ToList();
-        var listed = VbaType.ArrayOf(VbaType.Variant, this._optionBase);
-        return new(items.Count == 0 ? new IrNewArray(listed.Ir, I32(0)) : new IrIntrinsic(IrIntrinsicOp.ArrayOf, listed.Ir, items), listed);
-      case "isarray":
-        Arity(1);
-        var probed = this.Expression(arguments[0]);
-        if (HoldsArray(probed))
-          return new(new IrBinary(IrBinaryOp.Equal, new IrVariantTagOf(probed.Expr), I32((int)IrVariantTag.Sequence)), VbaType.Boolean);
-        if (!Pure(probed.Expr))
-          this.Temporary(probed.Expr.Type, probed.Expr);
-        return new(new IrConst(IrType.Bool, probed.Type.IsArray ? 1 : 0), VbaType.Boolean);
-      case "ismissing" or "isobject" or "format" or "now" or "date" or "time" or "timer" or "rnd" or "cdec"
-        or "strconv" or "strreverse" or "instrrev" or "doevents" or "environ" or "shell" or "createobject" or "getobject" or "msgbox" or "inputbox" or "error":
-        throw this.Unsupported(line, name);
-      default:
-        return null;
+    var result = Typed();
+    return result is { } given && nulls.Count > 0 ? this.NullThrough(given, nulls, line) : result;
+
+    VbaValue? Typed() {
+      switch (key) {
+        case "cbool":
+          return Convert(VbaType.Boolean);
+        case "cbyte":
+          return Convert(VbaType.Byte);
+        case "cint":
+          return Convert(VbaType.Integer);
+        case "clng":
+          return Convert(VbaType.Long);
+        case "clnglng":
+          return Convert(VbaType.LongLong);
+        case "csng":
+          return Convert(VbaType.Single);
+        case "ccur":
+          return Convert(VbaType.Currency);
+        case "cdate":
+          return Convert(VbaType.Date);
+        case "dateserial" or "timeserial":
+          Arity(3);
+          return new(this.HelperCall(key == "dateserial" ? "PlyDateSerial" : "PlyTimeSerial", Long(0).Expr, Long(1).Expr, Long(2).Expr), VbaType.Date);
+        case "year" or "month" or "day" or "hour" or "minute" or "second":
+          Arity(1);
+          var part = Array.IndexOf<string>(["year", "month", "day", "hour", "minute", "second"], key) + 1;
+          return new(this.HelperCall("PlyDatePart", this.Coerce(Argument(0), VbaType.Date, line), I16(part)), VbaType.Integer);
+        case "weekday":
+          Arity(1, 2);
+          var dated = this.Coerce(Argument(0), VbaType.Date, line);
+          return new(this.HelperCall("PlyWeekday", dated, arguments.Count == 2 ? this.Coerce(Argument(1), VbaType.Integer, line) : I16(1)), VbaType.Integer);
+        case "cdbl":
+          return Convert(VbaType.Double);
+        case "cstr":
+          Arity(1);
+          return new(this.Text(Argument(0), line), VbaType.String);
+        case "int" or "fix":
+          Arity(1);
+          var whole = Argument(0);
+          // A Currency or a Date keeps its kind, as the helper of a Variant that holds one keeps it.
+          if (KeepsKind(whole))
+            return this.VariantWhole(this.Boxed(whole, line), key == "fix");
+          if (whole.Type.IsInteger)
+            return whole;
+          if (!whole.Type.IsFloat)
+            throw this.Mismatch(line, name, whole.Type);
+          return new(new IrIntrinsic(key == "int" ? IrIntrinsicOp.Floor : IrIntrinsicOp.Truncate, whole.Type.Ir, [whole.Expr]), whole.Type);
+        case "round":
+          Arity(1, 2);
+          var rounded = Argument(0);
+          var places = arguments.Count == 2 ? Long(1) : (VbaValue?)null;
+          if (rounded.Type.IsInteger)
+            return rounded;
+          if (!rounded.Type.IsFloat)
+            throw this.Mismatch(line, name, rounded.Type);
+          // Round to places as Visual Basic's does, a tie to the even digit; places outside 0 to 15 are error 5.
+          return places is { } rounding
+            ? new(new IrIntrinsic(IrIntrinsicOp.RoundDigits, rounded.Type.Ir, [rounded.Expr, this.HelperCall("PlyPlaces", rounding.Expr), I32(0)]), rounded.Type)
+            : new(new IrIntrinsic(IrIntrinsicOp.RoundEven, rounded.Type.Ir, [rounded.Expr]), rounded.Type);
+        case "abs":
+          Arity(1);
+          var magnitude = Argument(0);
+          // A Variant's Integer or Long promotes as its negation does, where the typed one overflows; a
+          // literal never needs to, since one of the least Integer or Long is already of the wider kind.
+          if (KeepsKind(magnitude) || (this.Script || magnitude.IsVariant) && magnitude.Type.Kind is VbaKind.Integer or VbaKind.Long
+            && arguments[0] is not (VbaInteger or VbaUnary { Operator: "-", Operand: VbaInteger }))
+            return this.VariantAbs(this.Boxed(magnitude, line));
+          if (magnitude.Type.IsFloat)
+            return new(new IrIntrinsic(IrIntrinsicOp.Abs, magnitude.Type.Ir, [magnitude.Expr]), magnitude.Type);
+          if (!magnitude.Type.IsInteger)
+            throw this.Mismatch(line, name, magnitude.Type);
+          var held = this.Temporary(magnitude.Type.Ir, magnitude.Expr);
+          var heldValue = new VbaValue(new IrLocalRef(held), magnitude.Type);
+          var negative = this.Compare("<", heldValue, new(I32(0), VbaType.Long), line);
+          var negated = this.Arithmetic("-", magnitude.Type == VbaType.Byte ? VbaType.Byte : magnitude.Type, new(new IrConst(magnitude.Type.Ir, 0), magnitude.Type), heldValue);
+          return new(new IrConditional(negative, negated.Expr, heldValue.Expr), magnitude.Type);
+        case "sgn":
+          Arity(1);
+          var signed = Argument(0);
+          if (signed.Type.IsVariant || (this.Script || signed.IsVariant) && signed.Type.Kind == VbaKind.String)
+            signed = new(this.Coerce(signed, VbaType.Double, line), VbaType.Double);
+          if (!signed.Type.IsNumeric)
+            throw this.Mismatch(line, name, signed.Type);
+          var subject = this.Temporary(signed.Type.Ir, signed.Expr);
+          var value = new VbaValue(new IrLocalRef(subject), signed.Type);
+          var zero = new VbaValue(I32(0), VbaType.Long);
+          return new(new IrConditional(this.Compare(">", value, zero, line), new IrConst(IrType.I16, 1),
+            new IrConditional(this.Compare("<", value, zero, line), new IrConst(IrType.I16, -1), new IrConst(IrType.I16, 0))), VbaType.Integer);
+        case "sqr":
+          return Float("PlySqr", IrIntrinsicOp.Sqrt);
+        case "log":
+          return Float("PlyLog", IrIntrinsicOp.Log);
+        case "exp":
+          return Float("PlyExp", IrIntrinsicOp.Exp);
+        case "sin":
+          return Float("", IrIntrinsicOp.Sin);
+        case "cos":
+          return Float("", IrIntrinsicOp.Cos);
+        case "tan":
+          return Float("", IrIntrinsicOp.Tan);
+        case "atn":
+          return Float("", IrIntrinsicOp.Atan);
+        case "len":
+          Arity(1);
+          return new(new IrIntrinsic(IrIntrinsicOp.StrLength, IrType.I32, [Text(0).Expr]), VbaType.Long);
+        case "left":
+          Arity(2);
+          return this.Helper("PlyLeft", Text(0), Long(1));
+        case "right":
+          Arity(2);
+          return this.Helper("PlyRight", Text(0), Long(1));
+        case "mid":
+          Arity(2, 3);
+          return this.Helper("PlyMid", Text(0), Long(1), arguments.Count == 3 ? Long(2) : new(I32(int.MaxValue), VbaType.Long));
+        case "instr":
+          Arity(2, 3, 4);
+          if (arguments.Count < 4 || this.Compare(arguments[3], name, line) == 0)
+            return arguments.Count == 2 ? this.Helper("PlyInStr", new(I32(1), VbaType.Long), Text(0), Text(1)) : this.Helper("PlyInStr", Long(0), Text(1), Text(2));
+          // vbTextCompare: the strings compared as their lower case.
+          return this.Helper("PlyInStr", Long(0), this.Cased(Text(1), false), this.Cased(Text(2), false));
+        case "ucase" or "lcase":
+          Arity(1);
+          return this.Cased(Text(0), key == "ucase");
+        case "trim":
+          Arity(1);
+          return this.Helper("PlyLTrim", this.Helper("PlyRTrim", Text(0)));
+        case "ltrim":
+          Arity(1);
+          return this.Helper("PlyLTrim", Text(0));
+        case "rtrim":
+          Arity(1);
+          return this.Helper("PlyRTrim", Text(0));
+        case "replace":
+          Arity(3);
+          return this.Helper("PlyReplace", Text(0), Text(1), Text(2));
+        case "split":
+          Arity(1, 2, 3);
+          return this.Split(Text(0), arguments.Count >= 2 ? Text(1) : new(new IrStrConst(" "), VbaType.String), arguments.Count == 3 ? Long(2) : new(I32(-1), VbaType.Long));
+        case "join":
+          Arity(1, 2);
+          var joined = Argument(0);
+          if (!joined.Type.IsArray)
+            throw this.Mismatch(line, name, joined.Type);
+          return this.Join(joined, arguments.Count == 2 ? Text(1) : new(new IrStrConst(" "), VbaType.String), line);
+        case "ascw" or "asc":
+          Arity(1);
+          var code = this.Helper("PlyAscW", Text(0));
+          return new(new IrConvert(IrType.I16, code.Expr), VbaType.Integer);
+        case "chr":
+          Arity(1);
+          return this.Helper("PlyChr", Long(0));
+        case "chrw":
+          Arity(1);
+          return this.Helper("PlyChrW", Long(0));
+        case "space":
+          Arity(1);
+          return this.Helper("PlyRepeat", Long(0), new(new IrStrConst(" "), VbaType.String));
+        case "string":
+          Arity(2);
+          var count = Long(0);
+          var filler = Argument(1);
+          if (filler.Type.IsVariant)
+            throw this.Unsupported(line, $"{name} of a Variant");
+          return filler.Type.Kind == VbaKind.String ? this.Helper("PlyRepeat", count, filler) : this.Helper("PlyRepeat", count, this.Helper("PlyChrW", filler));
+        case "strcomp":
+          Arity(2, 3);
+          if (arguments.Count == 3 && this.Expression(arguments[2]).Expr is not IrConst { Value: 0 })
+            throw this.Unsupported(line, "StrComp with a comparison other than vbBinaryCompare (0)");
+          var compared = new IrIntrinsic(IrIntrinsicOp.StrCompareOrdinal, IrType.I32, [Text(0).Expr, Text(1).Expr]);
+          return new(new IrConvert(IrType.I16, compared, IrConversion.Wrap), VbaType.Integer);
+        case "lbound" or "ubound":
+          Arity(1);
+          this.RequireAllocated(arguments[0]);
+          var array = Argument(0);
+          if (HoldsArray(array))
+            array = new(new IrLocalRef(this.Temporary(_sequence.Ir, Payload(array.Expr))), _sequence);
+          if (!array.Type.IsArray)
+            throw this.Mismatch(line, name, array.Type);
+          if (key == "lbound")
+            return new(I32(array.Type.LowerBound), VbaType.Long);
+          return new(new IrBinary(IrBinaryOp.Add, new IrArrayLength(array.Expr), I32(array.Type.LowerBound - 1)), VbaType.Long);
+        case "iif":
+          Arity(3);
+          var condition = this.Condition(arguments[0]);
+          var yes = Argument(1);
+          var no = Argument(2);
+          var type = yes.Type == no.Type ? yes.Type : yes.Type.IsVariant || no.Type.IsVariant ? VbaType.Variant
+            : yes.Type.IsNumeric && no.Type.IsNumeric ? Promote(yes.Type, no.Type) : throw this.Mismatch(line, name, no.Type);
+          // IIf evaluates both values before it chooses.
+          var whenTrue = Pure(yes.Expr) ? this.Coerce(yes, type, line) : new IrLocalRef(this.Temporary(type.Ir, this.Coerce(yes, type, line)));
+          var whenFalse = Pure(no.Expr) ? this.Coerce(no, type, line) : new IrLocalRef(this.Temporary(type.Ir, this.Coerce(no, type, line)));
+          return new(new IrConditional(condition, whenTrue, whenFalse), type) { Tags = type.IsVariant ? TagsOf(yes) | TagsOf(no) : VbaTags.None };
+        case "hex":
+          Arity(1);
+          var number = Argument(0);
+          if (KeepsKind(number) || (this.Script || number.IsVariant) && number.Type.Kind is VbaKind.Single or VbaKind.Double)
+            return this.VariantHex(this.Boxed(number, line));
+          if (!number.Type.IsInteger)
+            throw this.Mismatch(line, name, number.Type);
+          var digits = number.Type.Kind switch { VbaKind.Byte or VbaKind.Integer => number.Type.Kind == VbaKind.Byte ? IrType.U8 : IrType.I16, _ => number.Expr.Type };
+          var bits = digits == IrType.I16 ? new IrConvert(IrType.U16, number.Expr) : number.Expr;
+          return new(new IrIntrinsic(IrIntrinsicOp.FormatRadix, IrType.String, [bits, I32(16), I32(1), new IrConst(IrType.Bool, 1), I32((int)RadixMode.TwoComplement)]), VbaType.String);
+        case "val":
+          Arity(1);
+          return this.Helper("PlyVal", Text(0));
+        case "array":
+          var items = arguments.Select(item => this.Box(this.Expression(item), line)).ToList();
+          var listed = VbaType.ArrayOf(VbaType.Variant, this._optionBase);
+          return new(items.Count == 0 ? new IrNewArray(listed.Ir, I32(0)) : new IrIntrinsic(IrIntrinsicOp.ArrayOf, listed.Ir, items), listed);
+        case "isarray":
+          Arity(1);
+          var probed = this.Expression(arguments[0]);
+          if (HoldsArray(probed))
+            return new(new IrBinary(IrBinaryOp.Equal, new IrVariantTagOf(probed.Expr), I32((int)IrVariantTag.Sequence)), VbaType.Boolean);
+          if (!Pure(probed.Expr))
+            this.Temporary(probed.Expr.Type, probed.Expr);
+          return new(new IrConst(IrType.Bool, probed.Type.IsArray ? 1 : 0), VbaType.Boolean);
+        case "ismissing" or "isobject" or "format" or "now" or "date" or "time" or "timer" or "rnd" or "cdec"
+          or "strconv" or "strreverse" or "instrrev" or "doevents" or "environ" or "shell" or "createobject" or "getobject" or "msgbox" or "inputbox" or "error":
+          throw this.Unsupported(line, name);
+        default:
+          return null;
+      }
     }
   }
 

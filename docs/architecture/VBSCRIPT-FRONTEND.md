@@ -63,6 +63,20 @@ copies the reference, a class without one raises 438, a wrong number of argument
 `Nothing` or of a value that is no object 13. A `Property
 Get` takes parameters, and the `Property Let` or `Set` of the same name takes them before its value.
 
+A built-in function takes a `Variant` whose kind nothing proved (#1806). While the module is analysed
+it keeps the value dynamic, so the framework sees the procedure and sends every call whose arguments
+it proves to a typed clone (`Twice(16)` calls `Twice_Integer`), whose built-ins are the typed ones.
+Where nothing is proven the argument is converted as cscript converts it: `CDbl` for `Sqr`, `Log`,
+`Exp`, `Sgn` and the trigonometric functions, `CStr` for the string functions (a number or a
+`Boolean` of the script as well), `CLng` for a count. `Int`, `Fix` and `Abs` keep the kind they are
+given (an `Integer` for `Empty` and `Boolean`, a `Double` for a `String`, `Currency` and `Date` as
+they are), and `Hex` takes the digits of an integer in its width and of any other number the `Long`
+it rounds to (`Lowering/VbaLowerer.VariantBuiltins.cs`). `Null` gives `Null` through `Len`, `Left`,
+`Right`, `Mid`, `InStr`, `UCase`, `LCase`, `Trim`, `LTrim`, `RTrim`, `StrComp`, `Int`, `Fix`, `Abs`
+and `Hex`, as Microsoft's reference states, and error 94 through the others; Wine's VBScript raises
+13 for `Trim`, `StrComp`, `Sqr` and `Log` of `Null`, so those oracle tests compare on Windows only.
+`Round`, `String` of a `Variant` filler and a `Variant` that may hold an array keep their refusal.
+
 What the classic lowering does not take is a diagnostic, not a second lowering: a `Class_Terminate`
 with statements, a `Variant` that may hold an array passed or stored beyond the locals of its
 procedure, a
