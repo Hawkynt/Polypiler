@@ -398,6 +398,8 @@ internal sealed partial class PerlLowerer {
             return new IrIntrinsic(IrIntrinsicOp.StrJoin, IrType.String, [sep, arr]);
           if (arr.Type == IrType.List(IrType.String))
             return new IrIntrinsic(IrIntrinsicOp.StrJoin, IrType.String, [sep, new IrCollection(IrCollectionOp.ListCopyToArray, IrType.Array(IrType.String), [arr])]);
+          if (arr.Type is { IsArray: true } or { IsList: true })
+            return this.JoinConverted(sep, arr);
         }
         var elems = kids.Skip(1).Select(k => this.ToStringExpr(this.LiftExpr(k, PerlWant.List))).ToArray();
         var arrExpr = new IrIntrinsic(IrIntrinsicOp.ArrayOf, IrType.Array(IrType.String), elems);
@@ -405,6 +407,36 @@ internal sealed partial class PerlLowerer {
       }
     }
     throw this.Fail(PerlFrontend.ArrayUnsupported, "join");
+  }
+
+  /// <summary>
+  /// <c>join</c> over an array or list whose elements are no strings (#1789): each element as <c>.</c>
+  /// converts it - a scalar of any kind by its text, a number as perl prints it - joined with the
+  /// separator. A function of the module, so that the separator and the items are evaluated once.
+  /// Elements that have no text in the subset are refused as <c>.</c> refuses them.
+  /// </summary>
+  private IrExpr JoinConverted(IrExpr separator, IrExpr items) {
+    var element = items.Type.Element!;
+    this.ToStringExpr(new IrLocalRef(new IrLocal("item", element)));
+    var name = "PerlJoin_" + new string([.. items.Type.ToString().Select(c => char.IsLetterOrDigit(c) ? c : '_')]);
+    return this.CallGenerated(name, () => {
+      var (glue, source) = (new IrLocal("separator", IrType.String), new IrLocal("items", items.Type));
+      var (parts, index) = (new IrLocal("parts", IrType.List(IrType.String)), new IrLocal("index", IrType.I32));
+      var at = new IrLocalRef(index);
+      var (count, item) = items.Type.IsArray
+        ? ((IrExpr)new IrArrayLength(new IrLocalRef(source)), (IrExpr)new IrArrayLoad(new IrLocalRef(source), at))
+        : (new IrCollection(IrCollectionOp.ListCount, IrType.I32, [new IrLocalRef(source)]), new IrCollection(IrCollectionOp.ListGet, element, [new IrLocalRef(source), at]));
+      var add = new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(parts), this.ToStringExpr(item)]));
+      var step = new IrBlock([new IrAssign(index, new IrBinary(IrBinaryOp.Add, at, new IrConst(IrType.I32, 1)))]);
+      var joined = new IrIntrinsic(IrIntrinsicOp.StrJoin, IrType.String,
+        [new IrLocalRef(glue), new IrCollection(IrCollectionOp.ListCopyToArray, IrType.Array(IrType.String), [new IrLocalRef(parts)])]);
+      return new IrFunction(name, false, IrType.String, [glue, source], [parts, index], new IrBlock([
+        new IrDeclare(parts, new IrCollection(IrCollectionOp.ListNew, IrType.List(IrType.String), [])),
+        new IrDeclare(index, new IrConst(IrType.I32, 0)),
+        new IrFor(new IrBinary(IrBinaryOp.Less, at, count), new IrBlock([add]), step),
+        new IrReturn(joined)
+      ]));
+    }, separator, items);
   }
 
   private IrExpr LowerLength(PerlCall op) {
@@ -541,7 +573,7 @@ internal sealed partial class PerlLowerer {
 
   private string? ConstantTemplate(PerlExpr expression) => this.Fold(expression)?.Text;
 
-  private IrExpr LowerUnpack(PerlCall op) {
+  private IrExpr LowerUnpack(PerlCall op, PerlWant want) {
     var kids = op.Arguments ?? [];
     if (kids.Count < 2 || this.ConstantTemplate(kids[0]) is not { } tmpl)
       throw this.Fail(PerlFrontend.PackTemplateUnsupported, "<dynamic>", "template must be a constant string");
@@ -564,6 +596,9 @@ internal sealed partial class PerlLowerer {
     }
     if (items is [{ IsPad: false, Count: 1 } field] && (buf.Type == IrType.String || buf.Type.IsVariant))
       return this.UnpackText(field, this.StringOperand(buf));
+    // In scalar context perl gives the first value the template produces, whatever its count (#1789).
+    if (want == PerlWant.Scalar && first is { IsPad: false, Count: not 0 } && (buf.Type == IrType.String || buf.Type.IsVariant))
+      return this.UnpackText(first, this.StringOperand(buf));
     throw this.Fail(PerlFrontend.PackTemplateUnsupported, tmpl, "unsupported buffer type or multi-field unpack");
   }
 

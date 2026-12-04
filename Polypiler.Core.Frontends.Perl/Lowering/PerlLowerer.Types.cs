@@ -43,7 +43,7 @@ internal sealed partial class PerlLowerer {
       case "pack":
         return this.LowerPack(call);
       case "unpack":
-        return this.LowerUnpack(call);
+        return this.LowerUnpack(call, want);
       case "join":
         return this.LowerJoin(call);
       case "reverse":
@@ -120,9 +120,6 @@ internal sealed partial class PerlLowerer {
         fieldExprs.Add(val);
       }
     }
-    if (fieldExprs.Any(e => e.Type.IsVariant))
-      throw this.Fail(PerlFrontend.ScalarUnsupported, "a hash field holding a scalar of any kind");
-
     // Create or reuse an IrClassType matching the exact field names & types (reference semantics, #439).
     var shapeKey = string.Join("|", fieldNames.Zip(fieldExprs, (n, e) => $"{n}:{e.Type}"));
     if (!this._recordTypes.TryGetValue(shapeKey, out var cls)) {
