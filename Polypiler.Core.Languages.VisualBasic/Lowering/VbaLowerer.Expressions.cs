@@ -562,7 +562,7 @@ internal sealed partial class VbaLowerer {
       return this.HelperCall((value.Tags & VbaTags.Currency) != VbaTags.None ? "PlyVarCStrC" : "PlyVarCStr", value.Expr);
 
     if (value.Type.IsFloat)
-      return NumberTextOperations.VisualBasic(value.Expr, this._locale.Decimal);
+      return this.FloatText(value.Expr);
 
     if (value.Type.Kind == VbaKind.String)
       return value.Expr;
@@ -578,6 +578,24 @@ internal sealed partial class VbaLowerer {
     if (value.Type.Kind == VbaKind.Date)
       throw this.Unsupported(line, "the text of a Date, which Visual Basic writes in the Short Date and Long Time formats of the regional settings");
     throw this.Unsupported(line, $"the text of a {value.Type}");
+  }
+
+  /// <summary>
+  /// The text of a <c>Double</c> or a <c>Single</c> by <c>FormatVisualBasic</c>. A script writes the
+  /// sign of a negative zero, <c>-0</c>, as Microsoft's cscript does (#1814); the classic dialect
+  /// writes <c>0</c>, as LibreOffice does. An operand with an effect is held by a helper's parameter,
+  /// so that it is evaluated once and in its place.
+  /// </summary>
+  private IrExpr FloatText(IrExpr value) {
+    var text = NumberTextOperations.VisualBasic(value, this._locale.Decimal);
+    if (!this.Script)
+      return text;
+    if (!Pure(value))
+      return this.HelperCall(value.Type == IrType.F32 ? "PlyR4Text" : "PlyR8Text", value);
+    var negativeZero = new IrBinary(IrBinaryOp.LogicalAnd,
+      new IrBinary(IrBinaryOp.Equal, value, new IrConst(value.Type, 0)),
+      new IrIntrinsic(IrIntrinsicOp.IsNegative, IrType.Bool, [value]));
+    return new IrConditional(negativeZero, new IrStrConst("-0"), text);
   }
 
   /// <summary>A <c>String</c> as the number arithmetic and comparisons read it ([MS-VBAL] §5.6.9.3): a <c>Double</c> by the locale, error 13 for a text of no number; any other value as it is.</summary>
