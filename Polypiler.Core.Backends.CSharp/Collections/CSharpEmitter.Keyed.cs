@@ -238,6 +238,8 @@ public static partial class CSharpEmitter {
       CSharpCollectionClasses.UninitializedName => CSharpCollectionClasses.Uninitialized,
       CSharpCollectionClasses.VariantDateName => CSharpCollectionClasses.VariantDate,
       CSharpCollectionClasses.VariantBoxName => CSharpCollectionClasses.VariantBox,
+      CSharpHostFiles.HostFileName => CSharpHostFiles.HostFile,
+      CSharpHostFiles.IoErrorName => CSharpHostFiles.IoError,
       _ => CSharpCollectionClasses.SingleKeys
     })) with { Leading = CsTrivia.Blank });
 

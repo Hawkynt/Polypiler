@@ -11,6 +11,9 @@ public static class CSharpHostRows {
   /// <summary>The process: <c>Environment</c> and <c>Console.Error</c>, in every profile.</summary>
   public const string Process = "host process";
 
+  /// <summary>The files (#1760): <c>FileStream</c> and the encodings of <c>System.Text</c>, in every profile.</summary>
+  public const string Files = "host files";
+
   /// <summary><c>RuntimeInformation.IsOSPlatform</c>, which names the platform where <c>Environment.OSVersion</c> cannot tell Linux from macOS.</summary>
   public const string RuntimeInformation = "RuntimeInformation.IsOSPlatform";
 
@@ -38,20 +41,21 @@ public static partial class CSharpEmitter {
     + " : (int)" + Environment + "OSVersion.Platform == 6 ? \"darwin\" : \"other\")";
 
   /// <summary>
-  /// A profile without the row <see cref="CSharpHostRows.Process"/> cannot write a host operation:
+  /// A profile without the row <see cref="CSharpHostRows.Process"/> cannot write an operation of the
+  /// process, one without <see cref="CSharpHostRows.Files"/> an operation of the files:
   /// <see cref="Inexpressible"/>, once per operation.
   /// </summary>
   private static IEnumerable<Diagnostic> HostProblems(IrModule module, CSharpProfile profile, CSharpCapabilities table)
-    => table.HasApi(CSharpHostRows.Process, profile) ? []
-      : module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).OfType<IrHost>()
-        .Select(operation => InexpressibleDescriptor.At(IrHostOperations.Refusal(operation.Op, profile.Name))).Distinct();
+    => module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).OfType<IrHost>()
+      .Where(operation => !table.HasApi(IrHostOperations.IsFile(operation.Op) ? CSharpHostRows.Files : CSharpHostRows.Process, profile))
+      .Select(operation => InexpressibleDescriptor.At(IrHostOperations.Refusal(operation.Op, profile.Name))).Distinct();
 
   private sealed partial class Writer {
 
     /// <summary>
     /// A host operation, or <see langword="null"/> for any other expression: the arguments after the
     /// program, a write to <c>Console.Out</c> or <c>Console.Error</c>, <c>Environment.Exit</c>, an
-    /// environment variable and the platform.
+    /// environment variable and the platform; the files through the nested class <c>HostFile</c>.
     /// </summary>
     private (CsExpression Node, int Binding)? HostNode(IrExpr expression) {
       if (expression is not IrHost operation)
@@ -64,9 +68,32 @@ public static partial class CSharpEmitter {
         IrHostOp.WriteError => new CsInvocation(CSharpFragments.Expression("global::System.Console.Error.Write"), [this.Text(operation.Arguments[0])]),
         IrHostOp.Exit => new CsInvocation(CSharpFragments.Expression(Environment + "Exit"), [this.Stored(operation.Arguments[0])]),
         IrHostOp.Environment => new CsInvocation(CSharpFragments.Expression(Environment + "GetEnvironmentVariable"), [this.Stored(operation.Arguments[0])]),
-        _ => CSharpFragments.Expression(this._table.HasApi(CSharpHostRows.RuntimeInformation, this._profile) ? RuntimePlatform : FrameworkPlatform)
+        IrHostOp.Platform => CSharpFragments.Expression(this._table.HasApi(CSharpHostRows.RuntimeInformation, this._profile) ? RuntimePlatform : FrameworkPlatform),
+        _ => this.FileNode(operation)
       };
       return (node with { Type = operation.Type }, Primary);
+    }
+
+    /// <summary>
+    /// An operation of the files: <c>HostFile.Open</c> with the mode, the encoding and the newline
+    /// handling as numbers, the read and write of text or bytes by the kind of the file, its close, and
+    /// <c>HostFile.Exists</c> and <c>HostFile.Remove</c>.
+    /// </summary>
+    private CsExpression FileNode(IrHost operation) {
+      var type = CSharpFragments.Expression(this.Nested(CSharpHostFiles.HostFileName));
+      var binary = operation.Arguments[0].Type == IrHostFiles.BinaryFileType;
+      return operation.Op switch {
+        IrHostOp.Open => new CsInvocation(new CsMemberAccess(type, "Open"), [
+          this.Stored(operation.Arguments[0]),
+          new CsIntegerLiteral((int)operation.File!.Mode),
+          new CsIntegerLiteral((int)(operation.File.Encoding ?? 0)),
+          new CsIntegerLiteral((int)(operation.File.Newline ?? 0))
+        ]),
+        IrHostOp.Read or IrHostOp.ReadLine => new CsInvocation(new CsMemberAccess(this.Operand(operation.Arguments[0], Primary), binary ? "ReadBytes" : "ReadText"), [new CsBooleanLiteral(operation.Op == IrHostOp.ReadLine)]),
+        IrHostOp.WriteFile => new CsInvocation(new CsMemberAccess(this.Operand(operation.Arguments[0], Primary), binary ? "WriteBytes" : "WriteText"), [this.Stored(operation.Arguments[1])]),
+        IrHostOp.Close => new CsInvocation(new CsMemberAccess(this.Operand(operation.Arguments[0], Primary), "Close"), []),
+        _ => new CsInvocation(new CsMemberAccess(type, operation.Op == IrHostOp.Exists ? "Exists" : "Remove"), [this.Stored(operation.Arguments[0])])
+      };
     }
 
   }

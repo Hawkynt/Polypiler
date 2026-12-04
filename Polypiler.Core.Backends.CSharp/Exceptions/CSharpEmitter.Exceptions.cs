@@ -42,6 +42,8 @@ public static partial class CSharpEmitter {
     private string ClassTypeName(IrClassType type)
       => type == IrExceptionClass.KeyNotFoundException ? Base + "Collections.Generic." + type.Name
         : type == IrExceptionClass.AssertionException ? this.Nested(CSharpCollectionClasses.AssertionExceptionName)
+        : type == IrExceptionClass.IoError ? this.Nested(CSharpHostFiles.IoErrorName)
+        : type == IrHostFiles.TextFile || type == IrHostFiles.BinaryFile ? this.Nested(CSharpHostFiles.HostFileName)
         : type.IsLibrary ? Base + type.Name : this._typeNames[type.Name];
 
     /// <summary>The statements of exception handling; <see langword="false"/> for any other.</summary>
