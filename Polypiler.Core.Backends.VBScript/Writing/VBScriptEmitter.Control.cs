@@ -39,7 +39,12 @@ public static partial class VBScriptEmitter {
 
         case IrDeclare declare: {
           if (declare.Initializer is { } shared)
-            this.RefuseArrayCopy(declare, shared, declare.Local.Name);
+            this.RefuseArrayCopy(declare, shared, declare.Local.Name, declare.Local);
+          if (this.IsShared(declare.Local)) {
+            var holder = declare.Initializer is { } held ? this.EmitHolder(held, text, indent) : this.EmptyHolder();
+            this.EmitLocalInit(declare.Local, holder, text, indent);
+            break;
+          }
           var value = declare.Initializer is { } init
             ? this.CopyIfStruct(declare.Local.Type, this.EmitExpr(init, text, indent), text, indent)
             : this.DefaultValue(declare.Local.Type);
@@ -48,7 +53,11 @@ public static partial class VBScriptEmitter {
         }
 
         case IrAssign assign: {
-          this.RefuseArrayCopy(assign, assign.Value, assign.Local.Name);
+          this.RefuseArrayCopy(assign, assign.Value, assign.Local.Name, assign.Local);
+          if (this.IsShared(assign.Local)) {
+            this.EmitLocalWrite(assign.Local, this.EmitHolder(assign.Value, text, indent), text, indent);
+            break;
+          }
           var value = this.CopyIfStruct(assign.Local.Type, this.EmitExpr(assign.Value, text, indent), text, indent);
           this.EmitLocalWrite(assign.Local, value, text, indent);
           break;
@@ -175,6 +184,12 @@ public static partial class VBScriptEmitter {
         return;
       }
 
+      if (this.MayBeShared(store.Array)) {
+        var holder = this.EmitChangedHolder(store.Array, text, indent);
+        text.Append(pad).Append("Call ").Append(holder).Append(".Put(").Append(idx).Append(", ").Append(val).Append(")\n");
+        return;
+      }
+
       var chk = this.Use(VBScriptHelpers.CheckIdx);
 
       if (store.Array is IrLocalRef boxedArrRef && this._boxedLocals.Contains(boxedArrRef.Local)) {
@@ -211,8 +226,12 @@ public static partial class VBScriptEmitter {
 
     private void EmitFieldStore(IrFieldStore store, StringBuilder text, int indent) {
       var pad = Indent(indent);
-      this.RefuseArrayCopy(store, store.Value, $"the field {store.Field.Name}");
+      this.RefuseArrayCopy(store, store.Value, $"the field {store.Field.Name}", store.Field);
       var target = this.EmitPlace(store.Target, text, indent);
+      if (this.IsShared(store.Field)) {
+        text.Append(SetHolder(target + "." + this.FieldName(store.Target.Type, store.Field), this.EmitHolder(store.Value, text, indent), pad));
+        return;
+      }
       var value = this.CopyIfStruct(store.Field.Type, this.EmitExpr(store.Value, text, indent), text, indent);
       var fname = this.FieldName(store.Target.Type, store.Field);
       text.Append(this.Store(store.Field.Type, target + "." + fname, value, pad, true));
@@ -230,7 +249,7 @@ public static partial class VBScriptEmitter {
           return;
         }
 
-        var args = this.EmitCallArguments(call.Arguments, text, indent);
+        var args = this.EmitCallArguments(call.Arguments, this.ParameterSlots(this._functionMap.GetValueOrDefault(call.Function), call.Arguments.Count, 0), text, indent);
         text.Append(pad).Append("Call ").Append(this.ResolveFunctionName(call.Function)).Append('(').Append(args).Append(")\n");
         return;
       }
@@ -518,13 +537,13 @@ public static partial class VBScriptEmitter {
       if (ret.Value is { Type.IsArray: true } returned)
         this.RefuseArrayReturn(returned);
       var value = ret.Value is { } expr
-        ? this.CopyIfStruct(expr.Type, this.EmitExpr(expr, text, indent), text, indent)
+        ? this.IsShared(this._resultSlot) ? this.EmitHolder(expr, text, indent) : this.CopyIfStruct(expr.Type, this.EmitExpr(expr, text, indent), text, indent)
         : null;
 
       if (this._tryFrames.Count > 0) {
         var frame = this._tryFrames.Peek();
         if (value is not null && frame.ReturnValue is not null)
-          text.Append(this.Store(ret.Value!.Type, frame.ReturnValue, value, pad));
+          text.Append(this.ReturnStore(ret.Value!.Type, frame.ReturnValue, value, pad));
         text.Append(pad).Append(frame.ReturnFlag).Append(" = True\n");
         text.Append(pad).Append("Exit Do\n");
         return;
@@ -561,7 +580,7 @@ public static partial class VBScriptEmitter {
       }
 
       if (value is not null && valueType is not null) {
-        text.Append(this.Store(valueType, this._currentFunctionVbsName, value, pad));
+        text.Append(this.ReturnStore(valueType, this._currentFunctionVbsName, value, pad));
         this.EmitArrayParamSyncs(text, indent);
         text.Append(pad).Append("Exit Function\n");
       } else {
@@ -697,7 +716,7 @@ public static partial class VBScriptEmitter {
         if (this._tryFrames.Count > 0) {
           var outer = this._tryFrames.Peek();
           if (retVal is not null && outer.ReturnValue is not null)
-            text.Append(this.Store(this._currentReturnType, outer.ReturnValue, retVal, Indent(indent + 1)));
+            text.Append(this.ReturnStore(this._currentReturnType, outer.ReturnValue, retVal, Indent(indent + 1)));
           text.Append(Indent(indent + 1)).Append(outer.ReturnFlag).Append(" = True\n");
           text.Append(Indent(indent + 1)).Append("Exit Do\n");
         } else {
