@@ -47,8 +47,9 @@ public sealed class VBScriptHostTests {
   }
 
   /// <summary>The host's other members, and the object as a value, are refused by name.</summary>
-  [TestCase("WScript.Quit 1\n", "WScript.Quit, a member of the host other than Echo")]
-  [TestCase("Dim n\nn = WScript.ScriptName\n", "WScript as a value")]
+  [TestCase("WScript.Sleep 1\n", "WScript.Sleep, a member of the host other than Echo")]
+  [TestCase("Dim n\nn = WScript.ScriptName\n", "WScript.ScriptName as a value")]
+  [TestCase("Dim n\nn = WScript\n", "WScript as a value")]
   public void TheHostsOtherMembers_AreRefused(string script, string message) {
     var result = VBScriptFrontend.Import("t.vbs", script);
     Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains(message));

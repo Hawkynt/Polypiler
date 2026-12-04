@@ -88,8 +88,18 @@ name a procedure assigns is a local of its own; a name it only reads and nobody 
 in a procedure as at the top of the script, with `Option Explicit` or without, unless a variable of
 that name hides it (`Lowering/VbaLowerer.Host.cs`). Its arguments are joined by one space and written
 as the host converts them - `Null` as `null`, a `Boolean` as `-1` or `0`, `Empty` as nothing, every
-other value as `CStr` writes it. The host's other members, and `WScript` as a value, are refused by
-name instead of as an undeclared variable.
+other value as `CStr` writes it.
+
+The IR's host operations carry the members a command-line script uses (#1842):
+- `WScript.Arguments` is `IrHostOp.Arguments`. It takes `.Count`, `.Length`, `(i)`, `.Item(i)` and `For Each`,
+  which lowers to a counted loop over the arguments. An index outside them raises 9.
+- `WScript.Quit [code]` is the host's exit, with the code as `CLng` converts it, or 0 without one.
+- `WScript.StdOut` and `WScript.StdErr` write to standard output and error. `Write` writes the text of
+  its argument as `CStr` gives it, `WriteLine` adds `vbCrLf`, and `WriteBlankLines n` writes n line ends.
+
+The host's other members, its streams' other members, and `WScript` or `WScript.Arguments` as a value
+are refused by name instead of as an undeclared variable. Wine's cscript has no streams and no `For Each`
+over the arguments, and raises 5 for an index outside them, so those rows compare on Windows only.
 
 ## Pipeline
 
