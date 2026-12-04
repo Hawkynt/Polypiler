@@ -46,9 +46,6 @@ public static partial class VBScriptEmitter {
         IrMethodCall mc => this.EmitMethodCallCore(mc, pre, indent, isStatement: false),
         IrReferenceEquals re => this.EmitReferenceEquals(re, pre, indent),
         IrNone none => NeedsSet(none.Type) ? "Nothing" : "Null",
-        // VBScript copies an array on assignment, so the optional of an array variable would not share it (#1756).
-        IrSome { Value: IrLocalRef or IrGlobalRef or IrFieldLoad or IrConstRef } some when some.Value.Type.IsArray
-          => this.ReportConstruct("the optional of an array variable, which VBScript would copy where the IR shares it"),
         IrSome some when this.MayBeShared(some.Value)
           => this.ReportConstruct("the optional of a shared array, which VBScript would copy where the IR shares it"),
         IrSome some => this.EmitExpr(some.Value, pre, indent),
@@ -276,6 +273,7 @@ public static partial class VBScriptEmitter {
         place = this._globalNames[globalRef.Global];
       } else {
         var load = (IrArrayLoad)step.Target;
+        load = load with { Array = this.StoredInto(load.Array, pre, indent) };
         if (load.Array.Type.IsView) {
           var sp = this.EmitExpr(load.Array, pre, indent);
           var idx = this.EmitExpr(load.Index, pre, indent);
