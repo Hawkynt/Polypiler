@@ -62,3 +62,4 @@ tests/fixtures/perl/golden/translations/* text eol=lf
 tests/fixtures/ir/host/golden/* text eol=lf
 # CPython's outcomes of the files fixture (#1761) are a sealed golden file; its hash is over LF bytes.
 tests/fixtures/python/files/golden/* text eol=lf
+tests/fixtures/python/print/golden/* text eol=lf
