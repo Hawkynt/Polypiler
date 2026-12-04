@@ -12,6 +12,9 @@ public sealed class PerlResultInferenceTests {
   /// <summary>What a sub's proven result is: an array, a list or a map of 32-bit integers keyed by strings.</summary>
   public enum Proven { Array, List, Map }
 
+  /// <summary>A result contract that may be absent: of a map, as <c>nullable(T)</c> or <c>optional&lt;T&gt;</c>, or of an array.</summary>
+  public enum Absent { NullableMap, OptionalMap, NullableArray }
+
   private static PerlImportResult Import(string source, string contracts = "")
     => PerlFrontend.Import("refs.pl", source, new PerlImportOptions { Contracts = contracts });
 
@@ -50,7 +53,42 @@ public sealed class PerlResultInferenceTests {
     Assert.That(IrInterpreter.Call(result.Module!, "make", [-1]), Is.Null);
   }
 
-  [TestCase("sub make { my ($n) = @_; return if $n < 0; my %m = (a => 1); return \\%m; }")]
+  /// <summary>A map has no <c>null</c>: a return of nothing beside one makes the result an optional map, none for the bare return (#1756).</summary>
+  [Test]
+  public void AReturnOfNothingBesideAMapMakesTheResultAnOptionalMap() {
+    var result = Import("sub make { my ($n) = @_; return if $n < 0; my %m = (a => 1); return \\%m; }", "make.n: i32\n");
+    var map = IrType.Map(IrType.String, IrType.I32, MapOrder.Insertion);
+    Assert.That(ResultOf(result, "make"), Is.EqualTo(IrType.Optional(map)));
+    Assert.That(IrInterpreter.Call(result.Module!, "make", [-1]), Is.Null);
+    Assert.That(IrInterpreter.Call(result.Module!, "make", [1]), Is.Not.Null);
+  }
+
+  /// <summary>A caller tests the optional map with <c>defined</c> and reads a key of it (#1756).</summary>
+  [TestCase(-1, -1)]
+  [TestCase(1, 1)]
+  public void ACallerReadsTheOptionalMap(int n, int expected) {
+    var result = Import("sub f { my ($n) = @_; return if $n < 0; my %m = (a => 1); return \\%m; }\nsub g { my ($n) = @_; my $m = f($n); return defined($m) ? $m->{a} : -1; }",
+      "f.n: i32\ng.n: i32\ng.return: i32\n");
+    Assert.That(result.Diagnostics, Is.Empty, string.Join("\n", result.Diagnostics));
+    Assert.That(IrVerifier.Verify(result.Module!), Is.Empty);
+    Assert.That(IrInterpreter.Call(result.Module!, "g", [n]), Is.EqualTo(expected));
+  }
+
+  /// <summary><c>nullable(T)</c> and <c>optional&lt;T&gt;</c> of a map are an optional map; of an array, the array that may be null (#1756).</summary>
+  [TestCase(Absent.NullableMap, true)]
+  [TestCase(Absent.OptionalMap, true)]
+  [TestCase(Absent.NullableArray, false)]
+  public void AnAbsentContractOfAMapIsAnOptionalMap(Absent absent, bool optional) {
+    var contract = absent switch {
+      Absent.NullableMap => "nullable(map<str,i32>)",
+      Absent.OptionalMap => "optional<map<str,i32>>",
+      _ => "nullable(seq<i32>)"
+    };
+    var result = Import("sub make { return; }", $"make.return: {contract}\n");
+    Assert.That(ResultOf(result, "make").IsOptional, Is.EqualTo(optional));
+    Assert.That(IrInterpreter.Call(result.Module!, "make", []), Is.Null);
+  }
+
   [TestCase("sub make { my ($n) = @_; return [1] if $n; return 1; }")]
   [TestCase("sub make { my ($n) = @_; return [1] if $n; my @a = (2); return \\@a; }")]
   public void ReturnsThatShareNoReferenceTypeLeaveTheResultAScalar(string sub) {

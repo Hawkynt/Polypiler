@@ -1,7 +1,15 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using NUnit.Framework;
+using Polypiler.Backends.Testing;
+using Polypiler.Core.Frontends.Perl;
 using Polypiler.Core.IR;
+using Polypiler.Prototype.Testing;
+using Polypiler.Tests.Acceptance.Infra;
+using Polypiler.Tests.Acceptance.Prototype;
+using Polypiler.Tests.Acceptance.Python;
 using Reqnroll;
 
 namespace Polypiler.Tests.Acceptance.IR;
@@ -13,6 +21,10 @@ public sealed class OptionalReferenceSteps {
   private IrModule? _module;
   private IReadOnlyList<string> _problems = [];
   private (object? Some, object? None) _outcomes;
+  private IReadOnlyList<string> _target = [];
+
+  /// <summary>The calls of <c>g</c> a target runs: f's none and f's hash.</summary>
+  private static PrototypeCall[] Calls => [new("g", [-1]) { Returns = typeof(int) }, new("g", [1]) { Returns = typeof(int) }];
 
   private IrModule Module => this._module ?? throw new AssertionException("no module was given");
 
@@ -62,6 +74,64 @@ public sealed class OptionalReferenceSteps {
   public void SeesTheChange() {
     Assert.That(this._problems, Is.Empty);
     Assert.That(this._outcomes.Some, Is.EqualTo(7));
+  }
+
+  /// <summary>
+  /// A sub of the scenario's, and <c>g(n)</c>, which reads what <c>f(n)</c> gives: -1 where it is
+  /// undef, its key <c>a</c> where it is a hash, so a target's outcome of <c>g</c> shows both.
+  /// </summary>
+  [Given("^the Perl sub \"(.*)\" with contract \"(.*)\"$")]
+  public void PerlSub(string sub, string contract) {
+    var source = sub + "\nsub g { my ($n) = @_; my $m = f($n); return -1 unless defined $m; return $m->{a}; }\n";
+    var result = PerlFrontend.Import("optional.pl", source, new PerlImportOptions { Contracts = contract + "\ng.n: i32\ng.return: i32\n" });
+    Assert.That(result.Diagnostics, Is.Empty, string.Join("\n", result.Diagnostics));
+    this._module = result.Module;
+  }
+
+  /// <summary>The outcomes of <c>g(-1)</c> and <c>g(1)</c> in the target, its own compiler or runtime running the translation.</summary>
+  [When("^it is translated to (csharp|javascript|python)$")]
+  public void TranslatedTo(string target) {
+    var calls = Calls;
+    this._target = target switch {
+      "csharp" => [.. calls.Select(call => GeneratedCSharp.CompileSource(LegalizedCSharp.Emit(this.Module)[0].Content).Outcome(call))],
+      "javascript" => this.InNode(calls),
+      _ => InPython(this.Module, calls)
+    };
+  }
+
+  private IReadOnlyList<string> InNode(PrototypeCall[] calls) {
+    Require("node");
+    var directory = Directory.CreateTempSubdirectory("polypiler-optional-").FullName;
+    try {
+      File.WriteAllText(Path.Combine(directory, "optional.mjs"), LegalizedJavaScript.Emit(this.Module).Single().Content);
+      return Toolchain.NodeOutcomes(directory, "optional.mjs", calls);
+    } finally {
+      Directory.Delete(directory, true);
+    }
+  }
+
+  private static IReadOnlyList<string> InPython(IrModule module, PrototypeCall[] calls) {
+    Require("python");
+    var translated = PythonFixtures.Translate(module);
+    Assert.That(translated.Problems, Is.Empty);
+    return PythonDriver.OutcomesAsync(translated.Source!, [.. calls.Select(call => call with { Method = translated.Names![call.Method] })]).GetAwaiter().GetResult();
+  }
+
+  /// <summary>Ends the scenario as the attribute ends a test where the toolchain is missing.</summary>
+  private static void Require(string toolchain) => new RequiresToolchainAttribute(toolchain).Check(Environment.GetEnvironmentVariable("POLYPILER_REQUIRE_TOOLCHAINS"));
+
+  /// <summary>The result of <c>f</c> in the IR, spelled as the feature spells an optional.</summary>
+  [Then("^f's result type is \"(.*)\"$")]
+  public void ResultType(string type) {
+    var result = this.Module.Functions.Single(function => function.Name == "f").ReturnType;
+    Assert.That(result.IsOptional ? $"optional<{result.Underlying}>" : result.ToString(), Is.EqualTo(type));
+  }
+
+  /// <summary><c>g(-1)</c> is -1, so <c>f(-1)</c> was none, and <c>g(1)</c> is 1, the key <c>a</c> of <c>f(1)</c>; both as the interpreter computes them.</summary>
+  [Then("^f\\(-1\\) gives the target's none and f\\(1\\)->\\{a\\} gives 1$")]
+  public void NoneAndKey() {
+    Assert.That((IrInterpreter.Call(this.Module, "g", [-1]), IrInterpreter.Call(this.Module, "g", [1])), Is.EqualTo((-1, 1)));
+    Assert.That(this._target, Is.EqualTo(Calls.Select(call => PrototypeFixture.InterpretedOutcome(this.Module, call))));
   }
 
   /// <summary>One of the problems ends with the message.</summary>

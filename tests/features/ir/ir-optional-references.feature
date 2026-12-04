@@ -29,3 +29,16 @@ Feature: Optional references
     Given the IR type "void?", an optional of void
     When the module is verified
     Then the verifier reports "an optional of the type void"
+
+  @EndToEnd
+  Scenario Outline: A Perl sub returning a hash reference or undef is typed
+    Given the Perl sub "sub f { my ($n) = @_; return if $n < 0; my %m = (a => 1); return \%m; }" with contract "f.n: i32"
+    When it is translated to <target>
+    Then f's result type is "optional<map<str, i32, insertion>>"
+    And f(-1) gives the target's none and f(1)->{a} gives 1
+
+    Examples:
+      | target     |
+      | csharp     |
+      | javascript |
+      | python     |

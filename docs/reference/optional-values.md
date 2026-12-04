@@ -135,6 +135,7 @@ How each backend writes an optional of a reference (#1756). Some never copies th
 | VBScript, an object, a collection or a function value | a `Set` reference | `Nothing` | `x` | `x Is Nothing` | `x`; untested, `ply_unwrap_o` traps for `Nothing` |
 | VBScript, a string or an array | a value | `Null` | `x` | `IsNull(x)` | `x`; untested, `ply_unwrap` traps for `Null` |
 | JavaScript | the reference | `null` | `x` | `x == null` | `x`; untested, `$unwrap` |
+| Perl | the reference | `undef` | `x` | `!defined(x)` | `x` |
 | MSIL | the reference type | `ldnull` | `x` | `x == null` | `x`; untested, `InvalidOperationException` for `null` |
 | JVM | the reference type | `aconst_null` | `x` | `x == null` | `x`; untested, `IllegalStateException` for `null` |
 | Batch | the handle | the none token | the handle | a test for the token | the handle; untested, the `MissingValue` trap |
@@ -151,6 +152,12 @@ still differ from the IR:
   backend passes and keeps those collections as values, so no other variable shares them.
 - A variable a closure captures and an optional is made of has one cell. A new value given to the
   variable after the optional was made is seen through the optional too.
+
+**The Perl frontend.** A sub without a result contract whose every return gives one reference
+type, beside a bare `return`, returns that reference. A map has no `null`, so a hash reference and
+`undef` make the result an optional map: `sub f { return if $n < 0; return \%m; }` is `f(n: i32) ->
+map<str, i32, insertion>?`. A contract's `nullable(T)` and `optional<T>` of a map give the same
+optional; of a reference that may be `null`, the reference itself.
 
 **Go.** Go has no map, list or object type yet: an optional of one is refused by that type
 (`PLY2150`), not by the optional. Optional values (`int32?`) are not written yet.
