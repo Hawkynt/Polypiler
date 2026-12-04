@@ -134,6 +134,9 @@ internal sealed partial class VbaLowerer {
           && (held.Type.IsObject || (held.Tags & VbaTags.Object) != VbaTags.None))
         return this.DefaultCall(held, call.Arguments, call.Line);
 
+      if (call.Arguments.Count == 1 && this.ArrayHolder(name) is { } holder)
+        return this.VariantElement(holder, call.Arguments[0], call.Line);
+
       if ((this._inference?.Candidates.Contains(name.Name) == true || this.Lookup(name.Name) is { Type.IsVariant: true }) && !this._procedures.ContainsKey(name.Name))
         throw this.Unsupported(call.Line, $"an element of the Variant '{name.Name}', which may hold no array or another kind as well");
 
@@ -229,7 +232,7 @@ internal sealed partial class VbaLowerer {
   }
 
   private VbaValue Unary(VbaUnary unary) {
-    var operand = this.LetValue(this.Expression(unary.Operand));
+    var operand = this.Operand(this.LetValue(this.Expression(unary.Operand)));
     if (operand.Type.IsVariant || operand.Promoted is not null || (operand.IsVariant && unary.Operator == "-"))
       return this.VariantUnary(unary.Operator, operand, unary.Line);
     if (unary.Operator == "Not" && operand.IsVariant) {
@@ -273,11 +276,11 @@ internal sealed partial class VbaLowerer {
     if (op is "Like" or "Is")
       throw this.Unsupported(binary.Line, op);
 
-    var left = this.LetValue(this.Expression(binary.Left));
+    var left = this.Operand(this.LetValue(this.Expression(binary.Left)));
     if (op is "And" or "Or" or "Xor" or "Eqv" or "Imp")
       return this.Logical(op, left, binary.Right, binary.Line);
 
-    var right = this.LetValue(this.Expression(binary.Right));
+    var right = this.Operand(this.LetValue(this.Expression(binary.Right)));
     if (left.IsVariant || right.IsVariant)
       return this.VariantBinary(op, left, right, binary.Line);
     if (op is "=" or "<>" or "<" or "<=" or ">" or ">=")
@@ -543,6 +546,8 @@ internal sealed partial class VbaLowerer {
   /// the <c>Double</c> it was promoted to, whose text is the same.
   /// </summary>
   private IrExpr Text(VbaValue value, int line) {
+    if (this.Script && value.Type == _sequence)
+      return this.Text(this.Operand(value), line);
     if (value.Type.IsVariant)
       return this.HelperCall((value.Tags & VbaTags.Currency) != VbaTags.None ? "PlyVarCStrC" : "PlyVarCStr", value.Expr);
 
@@ -578,6 +583,9 @@ internal sealed partial class VbaLowerer {
   /// as -1 or 0 (255 as a <c>Byte</c>), a number to <c>Boolean</c> by whether it is zero.
   /// </summary>
   private IrExpr Coerce(VbaValue value, VbaType target, int line) {
+    // A value from outside may hold no array: one that may stays in the locals of its procedure (#1755).
+    if (target.IsVariant && HoldsArray(value))
+      this.RefuseVariant(line, "a Variant that may hold an array, passed or stored beyond the locals of its procedure");
     if (value.Type == target)
       return value.Expr;
     if (target.IsObject || value.Type.IsObject)

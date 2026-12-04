@@ -64,7 +64,8 @@ copies the reference, a class without one raises 438, a wrong number of argument
 Get` takes parameters, and the `Property Let` or `Set` of the same name takes them before its value.
 
 What the classic lowering does not take is a diagnostic, not a second lowering: a `Class_Terminate`
-with statements, the `ReDim` of a variable that held a scalar (the IR's `Variant` holds no array), a
+with statements, a `Variant` that may hold an array passed or stored beyond the locals of its
+procedure, a
 store that replaces an array field of a class, a contract of an array or an optional parameter, and the
 built-ins it lacks. Without `Option Explicit` a
 name a procedure assigns is a local of its own; a name it only reads and nobody declares is not.
@@ -129,6 +130,22 @@ variables of the `ReDim` before the fixed one are resized and those after it are
 `On Error Resume Next` catches the error, and the array keeps its size. The declaration the name
 resolves to decides: a local `Dim` or a parameter hides a field or a variable of the module, and a
 field hides a variable of the module.
+
+A `ReDim` of a local that held a scalar, an object or `Empty` (#1755) splits the local by live range
+first (`Lowering/VbaLowerer.LiveRanges.cs`, on the syntax tree before the lowering): the definitions
+of the local and the reads they reach form webs, and a web whose every definition is a `ReDim` becomes
+a dynamic array of its own (`x_1` beside `x`), or the local itself where no read sees anything else.
+So `x = 1 : ReDim x(5)` is an `Integer` and a `Variant()`, both typed. Where a scalar and an array reach
+one read - `If c Then ReDim x(2)` and then `VarType(x)` - the local stays a `Variant` that holds the
+array as the IR's `Sequence` tag (`Lowering/VbaLowerer.VariantArrays.cs`): `VarType` gives 8204,
+`TypeName` `Variant()`, `IsArray` `True`, and an element, `UBound`, `LBound` and `ReDim Preserve` take
+the array from it; an operator on it, or on an array variable, raises error 13 as cscript does. A
+procedure with a jump, a label or a handler other than `On Error Resume Next` is left whole, and a
+variable passed to a procedure that may assign its parameter joins the webs it is passed in. `ReDim
+Preserve` of a variable that holds no array raises error 13, a hypothesis the Windows job's cscript
+settles (Wine fails it as unimplemented). A `Variant` that may hold an array stays in the locals of
+its procedure: passed to another, returned or stored elsewhere it is refused, as a value from outside
+holds no array.
 
 Before the hand-written parser was deleted, both ran side by side - the whole tree with every line and
 column, and every diagnostic with its position and message - on the string literals of the tests that

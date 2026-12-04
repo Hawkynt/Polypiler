@@ -136,7 +136,7 @@ internal sealed partial class VbaLowerer {
 
   /// <summary>The kinds an element of the framework allows, as the lowering follows them: a value of which nothing is known holds what a parameter may, and a <c>Currency</c> or a <c>LongLong</c> where the procedure was seen to assign one.</summary>
   private VbaTags KindsOf(DynamicType type, VbaTags seen)
-    => type is DynamicVariant ? this.Outside | (seen & (VbaTags.Currency | VbaTags.LongLong)) : Semantics.Tags(type);
+    => type is DynamicVariant ? this.Outside | (seen & (VbaTags.Currency | VbaTags.LongLong | VbaTags.ArrayFrom0)) : Semantics.Tags(type);
 
   /// <summary>The type of an exact element of the framework.</summary>
   private static VbaType TypeOf(DynamicExact exact) => TypeOf(Semantics.Tags(exact))!;
@@ -776,6 +776,17 @@ internal sealed partial class VbaLowerer {
     var dynamic = value.Type.IsVariant || value.Promoted is not null;
     var objects = value.Type.IsVariant && (value.Tags & VbaTags.Object) != VbaTags.None;
     switch (key) {
+      // An array of Variants is vbArray + vbVariant, "Variant()"; a Variant that may hold one tells by its tag (#1755).
+      case "vartype" when value.Type == _sequence:
+        return new(Answer(I16(8204)), VbaType.Integer);
+      case "typename" when value.Type == _sequence:
+        return new(Answer(new IrStrConst("Variant()")), VbaType.String);
+      case "vartype" or "typename" when HoldsArray(value):
+        var probed = new IrLocalRef(this.Temporary(IrType.Variant, value.Expr));
+        var array = new IrBinary(IrBinaryOp.Equal, new IrVariantTagOf(probed), I32((int)IrVariantTag.Sequence));
+        return key == "vartype"
+          ? new(new IrConditional(array, I16(8204), new IrConvert(IrType.I16, new IrVariantTagOf(probed), IrConversion.Trap)), VbaType.Integer)
+          : new(new IrConditional(array, new IrStrConst("Variant()"), this.HelperCall("PlyVarTypeName", probed)), VbaType.String);
       case "isobject":
         if (!value.Type.IsVariant)
           return new(Answer(new IrConst(IrType.Bool, value.Type.IsObject ? 1 : 0)), VbaType.Boolean);

@@ -133,10 +133,14 @@ public sealed class VisualBasicBitwiseTests {
     Assert.That(local.Type, Is.EqualTo(IrType.Array(IrType.Variant)));
   }
 
-  [TestCase("Dim v\nv = Array(1)\nv = 2", "a Variant that holds an array")]
-  [TestCase("Dim v\nIf n = 1 Then v = Array(1)\nF = TypeName(v(0))", "a Variant that holds an array")]
   [TestCase("Dim v\nv = 1\nF = TypeName(v(0))", "an element of the Variant 'v'")]
   [TestCase("Dim a()\nReDim a(2 To 3)\nDim v\nv = a", "a Variant that holds an array")]
   public void VariantThatMayHoldAnArrayAndAnotherKind_IsRefused(string body, string message) => Assert.That(Refused(Function(body)), Does.Contain(message));
+
+  /// <summary>A local that holds an array of Variants from 0 and another kind holds the array as a Sequence (#1755).</summary>
+  [TestCase("Dim v\nv = Array(1)\nv = 2\nF = TypeName(v)", 0, "Integer")]
+  [TestCase("Dim v\nIf n = 1 Then v = Array(1)\nF = TypeName(v(0))", 1, "Integer")]
+  [TestCase("Dim v\nIf n = 1 Then v = Array(1)\nF = TypeName(v(0))", 0, "!13")]
+  public void VariantThatMayHoldAnArrayAndAnotherKind_HoldsItAsASequence(string body, short n, string expected) => Assert.That(Result(body, "", n), Is.EqualTo(expected));
 
 }
