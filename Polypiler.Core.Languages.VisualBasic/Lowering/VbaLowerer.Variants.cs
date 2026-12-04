@@ -136,7 +136,7 @@ internal sealed partial class VbaLowerer {
 
   /// <summary>The kinds an element of the framework allows, as the lowering follows them: a value of which nothing is known holds what a parameter may, and a <c>Currency</c> or a <c>LongLong</c> where the procedure was seen to assign one.</summary>
   private VbaTags KindsOf(DynamicType type, VbaTags seen)
-    => type is DynamicVariant ? this.Outside | (seen & (VbaTags.Currency | VbaTags.LongLong | VbaTags.ArrayFrom0)) : Semantics.Tags(type);
+    => type is DynamicVariant ? (this.Outside & ~VbaTags.ArrayFrom0) | (seen & (VbaTags.Currency | VbaTags.LongLong | VbaTags.ArrayFrom0)) : Semantics.Tags(type);
 
   /// <summary>The type of an exact element of the framework.</summary>
   private static VbaType TypeOf(DynamicExact exact) => TypeOf(Semantics.Tags(exact))!;
@@ -495,7 +495,7 @@ internal sealed partial class VbaLowerer {
       return this.HelperCall("PlyVarFromWide", value.Expr, I16(RankCode(from.Kind)));
 
     // While the module is analysed, an array stands for no kind, and a LongLong is the IR's i64: the typing found decides.
-    if (this._phase == Phase.Analysing && value.Type.Kind is VbaKind.Array or VbaKind.LongLong)
+    if (this._phase == Phase.Analysing && (value.Type.Kind is VbaKind.LongLong || value.Type.Kind is VbaKind.Array && !(this._hasSequences && value.Type == _sequence)))
       return value.Type.Kind == VbaKind.LongLong ? new IrVariantOf(IrVariantTag.I64, value.Expr) : new IrVariantOf(IrVariantTag.Null, null);
 
     var tag = value.Type.Kind switch {
@@ -509,6 +509,7 @@ internal sealed partial class VbaLowerer {
       VbaKind.Currency => IrVariantTag.Currency,
       VbaKind.Date => IrVariantTag.Date,
       VbaKind.Object => IrVariantTag.Object,
+      VbaKind.Array when this._hasSequences && value.Type == _sequence => IrVariantTag.Sequence,
       VbaKind.Array => throw this.Unsupported(line, $"a Variant that holds an array ({value.Type}) and may hold another kind, which the IR's dynamic type does not carry"),
       _ => throw this.Unsupported(line, $"a {value.Type} in a Variant")
     };
@@ -786,7 +787,7 @@ internal sealed partial class VbaLowerer {
         var array = new IrBinary(IrBinaryOp.Equal, new IrVariantTagOf(probed), I32((int)IrVariantTag.Sequence));
         return key == "vartype"
           ? new(new IrConditional(array, I16(8204), new IrConvert(IrType.I16, new IrVariantTagOf(probed), IrConversion.Trap)), VbaType.Integer)
-          : new(new IrConditional(array, new IrStrConst("Variant()"), this.HelperCall("PlyVarTypeName", probed)), VbaType.String);
+          : new(new IrConditional(array, new IrStrConst("Variant()"), objects ? this.ObjectHelper("PlyVarTypeNameO", probed) : this.HelperCall("PlyVarTypeName", probed)), VbaType.String);
       case "isobject":
         if (!value.Type.IsVariant)
           return new(Answer(new IrConst(IrType.Bool, value.Type.IsObject ? 1 : 0)), VbaType.Boolean);

@@ -95,6 +95,9 @@ internal sealed partial class VbaLowerer(string file, List<Diagnostic> diagnosti
     this._module = parsed.Declarations;
     this._hasClasses = parsed.Declarations.OfType<VbaClassDeclaration>().Any();
     this._hasCurrency = MakesCurrency(parsed);
+    this._hasSequences = this.Script && MakesSequence(parsed);
+    if (this._hasSequences)
+      CollectArrayNames(parsed, this._arrayNames);
     parsed = this.HoldReplacedArrays(parsed);
     this.NameClasses(parsed.Declarations.OfType<VbaClassDeclaration>());
     this.PrepareErr(parsed.Declarations);

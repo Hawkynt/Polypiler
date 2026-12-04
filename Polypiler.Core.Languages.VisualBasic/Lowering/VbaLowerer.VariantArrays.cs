@@ -28,13 +28,32 @@ internal sealed partial class VbaLowerer {
   /// <summary>The array a <c>Variant</c> holds; error 13 where it holds none.</summary>
   private static IrVariantValue Payload(IrExpr variant) => new(variant, IrVariantTag.Sequence);
 
+  /// <summary>
+  /// An array operation of a script on a value that holds no array (#1822): the operands evaluated in
+  /// order, then error 13, as cscript raises it; the result, which no read sees, a default.
+  /// </summary>
+  private VbaValue NoArray(VbaType result, params VbaValue[] operands) {
+    foreach (var operand in operands) {
+      if (!Pure(operand.Expr))
+        this._pending.Add(new IrExprStmt(operand.Expr));
+    }
+
+    this._pending.Add(Throw(IrExceptionClass.InvalidCastException));
+    return result.Kind switch {
+      VbaKind.Long => new(I32(0), VbaType.Long),
+      VbaKind.String => new(new IrStrConst(""), VbaType.String),
+      _ => new(new IrVariantOf(IrVariantTag.Empty, null), VbaType.Variant) { Tags = VbaTags.Empty }
+    };
+  }
+
   /// <summary>A <c>Variant</c> local of the procedure: what <c>ReDim</c> and <c>Erase</c> may make an array of.</summary>
   private IrLocal? VariantLocal(VbaExpr target)
     => target is VbaName name && this._inference?.Candidates.Contains(name.Name) == true && this._locals.TryGetValue(name.Name, out var local) && local.Type.IsVariant ? local.Local : null;
 
   /// <summary>A <c>Variant</c> local that may hold an array where it is read, as its value; <see langword="null"/> for any other expression.</summary>
   private VbaValue? ArrayHolder(VbaExpr target)
-    => this.VariantLocal(target) is not null && this.Name((VbaName)target) is var value && HoldsArray(value) ? value : null;
+    => target is VbaName name && (this.VariantLocal(target) is not null || this._hasSequences && !this._procedures.ContainsKey(name.Name) && this.Lookup(name.Name) is { Type.IsVariant: true })
+      && this.Name(name) is var value && HoldsArray(value) ? value : null;
 
   /// <summary>
   /// <c>ReDim</c> of a <c>Variant</c> local: a new array of <c>Empty</c> elements from 0 as a
@@ -85,7 +104,12 @@ internal sealed partial class VbaLowerer {
   /// A value an operator works on: one of a <c>Variant</c> that may hold an array tested first, error 13
   /// where it does; an array variable a value whose evaluation is error 13, as cscript raises it there.
   /// </summary>
-  private VbaValue Operand(VbaValue value) {
+  private VbaValue Operand(VbaValue value, bool helped = true) {
+    // A value from outside goes to the Variant helpers, which raise error 13 for an array themselves
+    // (#1822) - but for an addition, which gives the other operand back where one is Empty.
+    var outside = this.Outside & ~VbaTags.ArrayFrom0;
+    if (helped && HoldsArray(value) && this._hasSequences && (value.Tags & outside) == outside)
+      return value with { Tags = value.Tags & ~VbaTags.ArrayFrom0 };
     if (HoldsArray(value)) {
       var held = this.Temporary(IrType.Variant, value.Expr);
       this._pending.Add(new IrIf(new IrBinary(IrBinaryOp.Equal, new IrVariantTagOf(new IrLocalRef(held)), I32((int)IrVariantTag.Sequence)), new IrBlock([Throw(IrExceptionClass.InvalidCastException)]), null));
@@ -125,7 +149,7 @@ internal sealed partial class VbaLowerer {
       return new IrAssign(local, Sequence((binds ? assigned : this.Copied(assigned)).Expr));
     if (!HoldsArray(assigned))
       return null;
-    return new IrAssign(local, binds ? assigned.Expr : this.CopiedSequence(assigned));
+    return new IrAssign(local, binds || assigned.Expr is IrCall ? assigned.Expr : this.CopiedSequence(assigned));
   }
 
 }
