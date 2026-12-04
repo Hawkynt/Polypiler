@@ -141,8 +141,8 @@ public sealed class FunctionLoweringTests {
   public void ModuleLevelStatements_AreLeftOutOrRefused() {
     const string accepted = "\"\"\"A module.\"\"\"\nfrom __future__ import annotations\n\ndef f() -> int:\n    return 1\n\nif __name__ == \"__main__\":\n    print(f())\n";
     Assert.That(PythonSnippet.Module(accepted).Functions.Select(function => function.Name), Is.EqualTo(new[] { "f" }));
-    Assert.That(PythonSnippet.Refusals("import math\nfrom os import path\nX = 1\nasync def g():\n    pass\n\ndef f() -> int:\n    return 1\nprint(X)\n"), Is.EqualTo(new[] {
-      "snippet.py(2,1): error PLY1833: 'os' is neither part of this import nor in the Python call map",
+    Assert.That(PythonSnippet.Refusals("import math\nfrom shutil import copy\nX = 1\nasync def g():\n    pass\n\ndef f() -> int:\n    return 1\nprint(X)\n"), Is.EqualTo(new[] {
+      "snippet.py(2,1): error PLY1833: 'shutil' is neither part of this import nor in the Python call map",
       "snippet.py(4,1): error PLY1832: the function value 'g' escapes, or 'g' is a generator or coroutine; only direct calls, nested functions called by name and lambdas passed to the listed built-ins are imported (coroutines: #752)",
       "snippet.py(9,1): error PLY1810: statement 'module-level print(X)' is not supported by the Python frontend"
     }));

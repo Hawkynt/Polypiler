@@ -50,8 +50,16 @@ internal sealed record Scope(ModuleModel Module, FunctionModel? Function, IReadO
     => owner.Is("Name") && this.Resolve(owner) == Binding.Import && this.Module.Imports[owner.Text("id")!] is { User: { } user, Name: null } ? user : null;
 
   /// <summary>The module of the standard library an attribute's owner names: <c>math</c> of <c>math.sqrt</c>.</summary>
-  public string? LibraryModule(PyNode owner)
-    => owner.Is("Name") && this.Resolve(owner) == Binding.Import && this.Module.Imports[owner.Text("id")!] is { User: null, Name: null } binding ? binding.Module : null;
+  public string? LibraryModule(PyNode owner) {
+    if (owner.Is("Name"))
+      return this.Resolve(owner) == Binding.Import && this.Module.Imports[owner.Text("id")!] is { User: null } binding
+        ? binding.Name is null ? binding.Module : LibraryCallMap.IsKnownModule($"{binding.Module}.{binding.Name}") ? $"{binding.Module}.{binding.Name}" : null
+        : null;
+
+    // A module of the library reached as an attribute of its package: os.path (#1761).
+    return owner.Is("Attribute") && this.LibraryModule(owner.Node("value")!) is { } package && LibraryCallMap.IsKnownModule($"{package}.{owner.Text("attr")}")
+      ? $"{package}.{owner.Text("attr")}" : null;
+  }
 
   /// <summary>The scope of the same function in another module: of an imported function.</summary>
   public Scope Of(FunctionModel function, ModuleModel module) => this with { Module = module, Function = function };
@@ -157,7 +165,7 @@ internal static class ExpressionTypes {
 
   /// <summary>The element a value of a type gives when it is indexed or iterated - of a dict its keys; <see langword="null"/> for a type that is no sequence.</summary>
   public static PyType? Element(PyType type) => type.Kind switch {
-    PyKind.List or PyKind.Table or PyKind.Iterator or PyKind.Set => type.Element,
+    PyKind.List or PyKind.Table or PyKind.Iterator or PyKind.Set or PyKind.File => type.Element,
     PyKind.Dict => type.Key,
     PyKind.Str => PyType.Str,
     PyKind.Bytes or PyKind.ByteArray => PyType.Int,
@@ -193,7 +201,7 @@ internal static class ExpressionTypes {
     var owner = attribute.Node("value")!;
     var name = attribute.Text("attr")!;
     if (scope.LibraryModule(owner) is not null)
-      return LibraryCallMap.Constant(scope.Module.Imports[owner.Text("id")!], name)?.Type ?? PyType.Unknown;
+      return owner.Is("Name") ? LibraryCallMap.Constant(scope.Module.Imports[owner.Text("id")!], name)?.Type ?? PyType.Unknown : PyType.Unknown;
 
     if (owner.Is("Name") && scope.Resolve(owner) == Binding.Class && scope.Class(owner) is { IsEnum: true } enumeration)
       return enumeration.Members.Any(member => member.Name == name) ? PyType.Enum(enumeration) : PyType.Unknown;
@@ -207,6 +215,12 @@ internal static class ExpressionTypes {
 
     if (type.Kind == PyKind.Enum)
       return name switch { "value" => PyType.Int, "name" => PyType.Str, _ => PyType.Unknown };
+
+    if (type.Kind == PyKind.File)
+      return name == "closed" ? PyType.Bool : PyType.Unknown;
+
+    if (Files.OsErrorAttribute(type, name) is { } error)
+      return error;
 
     if (type.Kind != PyKind.Object)
       return PyType.Unknown;
@@ -236,7 +250,7 @@ internal static class ExpressionTypes {
 
     if (binding == Binding.Import && scope.Module.Imports[name] is { User: null } library)
       return library.Module == "math" && library.Name is { } mathName ? LibraryCallMap.MathResult(mathName) ?? PyType.Unknown
-        : library.Module == "struct" ? StructResult(library.Name!, arguments) : PyType.Unknown;
+        : library.Module == "struct" ? StructResult(library.Name!, arguments) : LibraryCallMap.OsResult(library.Module, library.Name!) ?? PyType.Unknown;
 
     if (binding != Binding.BuiltIn)
       return PyType.Unknown;
@@ -257,6 +271,8 @@ internal static class ExpressionTypes {
         return PyType.Bytes;
       case "bytearray":
         return PyType.ByteArray;
+      case "open":
+        return Files.IsBinary(call) ? PyType.BinaryFile : PyType.TextFile;
       case "abs":
         var absolute = Value(First());
         return absolute.Kind is PyKind.Unknown or PyKind.Float ? absolute : PyType.Int;
@@ -315,7 +331,8 @@ internal static class ExpressionTypes {
     var name = callee.Text("attr")!;
     var arguments = call.Nodes("args");
     if (scope.LibraryModule(owner) is { } library)
-      return library == "math" ? LibraryCallMap.MathResult(name) ?? PyType.Unknown : library == "struct" ? StructResult(name, arguments) : PyType.Unknown;
+      return library == "math" ? LibraryCallMap.MathResult(name) ?? PyType.Unknown : library == "struct" ? StructResult(name, arguments)
+        : LibraryCallMap.OsResult(library, name) ?? PyType.Unknown;
 
     if (scope.UserModule(owner) is { } user)
       return user.Functions.TryGetValue(name, out var function) ? function.Returns
@@ -346,6 +363,7 @@ internal static class ExpressionTypes {
       (PyKind.Str, "split" or "rsplit") => PyType.List(PyType.Str),
       (PyKind.Str, "startswith" or "endswith") => PyType.Bool,
       (PyKind.Int or PyKind.Bool, "to_bytes") => PyType.Bytes,
+      (PyKind.File, _) => Files.MethodResult(receiver, name),
       (PyKind.Object, _) when receiver.Class!.Method(name) is { IsProperty: false } method => method.Returns,
       _ => PyType.Unknown
     };

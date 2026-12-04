@@ -147,6 +147,9 @@ internal sealed partial class FunctionLowering {
     if (receiver.Type.Kind == PyKind.Str && this.StrMethod(call, name, receiver) is { } text)
       return text;
 
+    if (receiver.Type.Kind == PyKind.File)
+      return this.FileMethod(call, callee, name, receiver);
+
     switch (receiver.Type.Kind) {
       case PyKind.Str when name == "encode":
         return this.Encode(call, receiver);
@@ -169,6 +172,9 @@ internal sealed partial class FunctionLowering {
 
   /// <summary>The built-ins: conversions, numbers, sequences, characters; <c>isinstance</c> against the classes of the module.</summary>
   private (IrExpr, PyType) Builtin(PyNode call, string name, PyType? expected) {
+    if (name == "open")
+      return this.Open(call);
+
     if (this.SequenceBuiltin(call, name, expected) is { } sequence)
       return sequence;
 
@@ -321,6 +327,9 @@ internal sealed partial class FunctionLowering {
   private (IrExpr, PyType) Library(PyNode call, string module, string name) {
     if (module == "struct")
       return this.Struct(call, name);
+
+    if (module is "os" or "os.path")
+      return this.Os(call, module, name);
 
     if (module != "math" || call.Nodes("keywords").Count > 0)
       throw this.Refuse(call, PythonFrontend.UnresolvedDescriptor, $"'{module}.{name}' is neither part of this import nor in the Python call map");

@@ -22,7 +22,7 @@ internal sealed partial class FunctionLowering {
   private (IrExpr, PyType) Attribute(PyNode attribute) {
     var owner = attribute.Node("value")!;
     var name = attribute.Text("attr")!;
-    if (this.Scope.LibraryModule(owner) is not null) {
+    if (this.Scope.LibraryModule(owner) is not null && owner.Is("Name")) {
       return LibraryCallMap.Constant(this._module.Imports[owner.Text("id")!], name) is { } constant ? (constant.Value, constant.Type)
         : throw this.Refuse(attribute, PythonFrontend.EscapingFunctionDescriptor, SubsetCheck.Escaping(this.Quote(attribute)) + " (escaping function values: #753)");
     }
@@ -52,6 +52,9 @@ internal sealed partial class FunctionLowering {
     if (owner.Type.Kind == PyKind.Enum)
       return name == "value" ? (Convert(IrType.I64, owner.Value), PyType.Int)
         : (this.Effect(this.Helpers.EnumName(owner.Value, owner.Type.Class!.EnumType!, owner.Type.Class.Members.Select(member => (member.Name, member.Value)).ToList())), PyType.Str);
+
+    if (this.FileAttribute(name, owner) is { } file)
+      return file;
 
     if (owner.Type.Kind != PyKind.Object)
       throw this.Unsupported(attribute, $"the attribute {name} of a value of the type {owner.Type}, which raises AttributeError,");

@@ -481,7 +481,8 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
       if (target.Kind == PyKind.Enum && name is not ("value" or "name"))
         problem = $"'{name} of a member of an enum' is outside the first Python subset (dataclasses, simple final classes, enums); it is imported by #481";
 
-      if (target.Kind == PyKind.Object && target.Class!.Field(name) is null && target.Class.Method(name) is null && !(target.Class.IsException && name == "args")) {
+      if (target.Kind == PyKind.Object && target.Class!.Field(name) is null && target.Class.Method(name) is null && !(target.Class.IsException && name == "args")
+          && Files.OsErrorAttribute(target, name) is null) {
         descriptor = PythonFrontend.DynamicAttributeDescriptor;
         problem = $"attribute '{name}' of class '{target.Class.Name}' is created dynamically; only attributes assigned in __init__ or declared as dataclass fields are imported";
       }

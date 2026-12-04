@@ -19,7 +19,10 @@ internal static class LibraryCallMap {
     ["dataclasses"] = ["dataclass", "field"],
     ["enum"] = ["Enum", "IntEnum"],
     ["typing"] = ["Optional", "NamedTuple", "Iterator", "Generator", "Iterable", "List", "Tuple", "Union", "Final", "ClassVar", "Generic", "TypeVar", "Protocol"],
-    ["collections.abc"] = ["Iterator", "Generator", "Iterable"]
+    ["collections.abc"] = ["Iterator", "Generator", "Iterable"],
+    // The files of the host (#1761): os.path is reached as an attribute of os, or imported from it.
+    ["os"] = ["remove", "path"],
+    ["os.path"] = ["exists"]
   };
 
   /// <summary>Whether a module is one of the standard library the import knows.</summary>
@@ -33,6 +36,13 @@ internal static class LibraryCallMap {
     "sqrt" or "fabs" or "copysign" => PyType.Float,
     "isqrt" or "floor" or "ceil" or "trunc" or "gcd" => PyType.Int,
     "isnan" or "isinf" or "isfinite" => PyType.Bool,
+    _ => null
+  };
+
+  /// <summary>The type of the result of a function of <c>os</c> or <c>os.path</c> (#1761); <see langword="null"/> for any other.</summary>
+  public static PyType? OsResult(string module, string name) => (module, name) switch {
+    ("os", "remove") => PyType.None,
+    ("os.path", "exists") => PyType.Bool,
     _ => null
   };
 
