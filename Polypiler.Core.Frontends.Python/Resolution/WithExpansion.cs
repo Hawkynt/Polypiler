@@ -114,9 +114,9 @@ internal sealed class WithExpansion {
     // The __exit__ of a file of open() never suppresses an exception (#1761): the handler always raises it again,
     // so that what the block assigns is bound after the with.
     var raise = PyAst.Make("Raise", at, null, null);
-    var reraised = item.Node("context_expr") is { Kind: "Call" } opening && opening.Node("func") is { Kind: "Name" } function && function.Text("id") == "open"
-      ? List(PyAst.Make("Expr", at, this.Exit(manager, Load(error, at), at)), raise)
-      : List(PyAst.Make("If", at, PyAst.Make("UnaryOp", at, PyAst.Singleton("Not"), this.Exit(manager, Load(error, at), at)), List(raise), List()));
+    PyNode[] reraised = item.Node("context_expr") is { Kind: "Call" } opening && opening.Node("func") is { Kind: "Name" } function && function.Text("id") == "open"
+      ? [PyAst.Make("Expr", at, this.Exit(manager, Load(error, at), at)), raise]
+      : [PyAst.Make("If", at, PyAst.Make("UnaryOp", at, PyAst.Singleton("Not"), this.Exit(manager, Load(error, at), at)), List(raise), List())];
     var handler = PyAst.Make("ExceptHandler", at, Load("BaseException", at), error, List([Store(exited, Constant(true, at), at), .. reraised]));
     var inner = PyAst.Make("Try", at, List([.. this.With(statement, items, index + 1)]), List(handler), List(), List());
     var final = PyAst.Make("If", at, PyAst.Make("UnaryOp", at, PyAst.Singleton("Not"), Load(exited, at)), List(PyAst.Make("Expr", at, this.Exit(manager, Constant(null, at), at))), List());
