@@ -27,6 +27,13 @@ internal static class CScriptHost {
   /// <summary>The locale a run uses unless it names another: the one the VBScript frontend reads numbers in.</summary>
   public const string DefaultLocale = "en_US.UTF-8";
 
+  /// <summary>
+  /// Wine without its debugger: a crash then ends the run at once with its message, where
+  /// <c>winedbg --auto</c> would hold it until the timeout. A prefix whose AeDebug key names no debugger
+  /// still starts it, so the debugger itself is switched off.
+  /// </summary>
+  internal const string NoDebugger = "winedbg.exe=d";
+
   /// <summary>How long a run may take before it is stopped and reported as a timeout.</summary>
   public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(30);
 
@@ -60,6 +67,7 @@ internal static class CScriptHost {
     };
     if (!windows) {
       start.Environment["WINEDEBUG"] = "-all";
+      start.Environment["WINEDLLOVERRIDES"] = NoDebugger;
       start.Environment["LC_ALL"] = locale;
       start.Environment["WINEPREFIX"] = PrefixOf(locale);
     }
@@ -120,8 +128,8 @@ internal static class CScriptHost {
   }
 
   /// <summary>
-  /// Why a run ran out of time, with what it wrote; a Wine crash, which the prefix lets end at once, is
-  /// named as one should a debugger hold it all the same.
+  /// Why a run ran out of time, with what it wrote; a Wine crash, which ends at once without the
+  /// debugger, is named as one should something hold it all the same.
   /// </summary>
   public static string TimeoutMessage(CScriptRun run, string script) {
     var output = run.Stdout + run.Stderr;
@@ -183,12 +191,10 @@ internal static class CScriptHost {
         return;
       Directory.CreateDirectory(Path.GetDirectoryName(prefix)!);
       using (Exclusive(prefix + ".lock")) {
-        var marker = Path.Combine(prefix, ".polypiler-ready-2");
+        var marker = Path.Combine(prefix, ".polypiler-ready");
         if (!File.Exists(marker)) {
           if (!Shell("wineboot --init", prefix, locale, TimeSpan.FromMinutes(5)))
             return;
-          // No debugger: a crash ends the run at once, where winedbg --auto would hold it to the timeout.
-          Shell("wine reg delete 'HKLM\\Software\\Microsoft\\Windows NT\\CurrentVersion\\AeDebug' /v Debugger /f", prefix, locale, TimeSpan.FromMinutes(1));
           File.WriteAllText(marker, locale);
         }
 
@@ -208,6 +214,7 @@ internal static class CScriptHost {
   private static bool Shell(string command, string prefix, string locale, TimeSpan timeout) {
     var start = new ProcessStartInfo("sh", ["-c", command + " </dev/null >/dev/null 2>&1"]) { UseShellExecute = false };
     start.Environment["WINEDEBUG"] = "-all";
+    start.Environment["WINEDLLOVERRIDES"] = NoDebugger;
     start.Environment["LC_ALL"] = locale;
     start.Environment["WINEPREFIX"] = prefix;
     Process? process;

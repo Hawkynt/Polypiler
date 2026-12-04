@@ -170,8 +170,9 @@ VBScript runs under `cscript.exe` on Windows and Wine's cscript elsewhere, alway
 `CScriptHost`. Wine keeps the user locale in its prefix and takes it from the process that starts it,
 so each run names its locale (en-US unless the test asks for another) and every locale has a prefix
 of its own, `polypiler-wine/<locale>` under the temporary folder, made once by `wineboot` behind a
-lock file. A run that does not end within 30 seconds is stopped and reported as a timeout; one where
-Wine crashed is named as such.
+lock file. Wine's debugger is switched off (`WINEDLLOVERRIDES=winedbg.exe=d`), so a crash ends the
+run at once; a run Wine crashed is run once more. A run that does not end within 30 seconds is stopped
+and reported as a timeout.
 
 Measured on a laptop with 16 logical processors that was busy with other work at the same time
 (load average about 30), Release, `--no-build`:

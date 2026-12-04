@@ -21,6 +21,7 @@ public sealed class CScriptHostTests {
       Assert.That(start.Environment["LC_ALL"], Is.EqualTo("de_DE.UTF-8"));
       Assert.That(start.Environment["WINEPREFIX"], Is.EqualTo(CScriptHost.PrefixOf("de_DE.UTF-8")));
       Assert.That(start.Environment["WINEDEBUG"], Is.EqualTo("-all"));
+      Assert.That(start.Environment["WINEDLLOVERRIDES"], Is.EqualTo("winedbg.exe=d"));
       Assert.That(start.RedirectStandardOutput && start.RedirectStandardError && !start.UseShellExecute, Is.True);
     });
   }
@@ -32,6 +33,7 @@ public sealed class CScriptHostTests {
       Assert.That(start.FileName, Is.EqualTo("cscript.exe"));
       Assert.That(start.Arguments, Is.EqualTo("//Nologo \"s.vbs\""));
       Assert.That(start.Environment.ContainsKey("WINEPREFIX"), Is.False);
+      Assert.That(start.Environment.ContainsKey("WINEDLLOVERRIDES"), Is.False);
     });
   }
 
@@ -80,6 +82,22 @@ public sealed class CScriptHostTests {
     Assert.Multiple(() => {
       Assert.That(german.Stdout.Trim(), Is.EqualTo("1,5"));
       Assert.That(english.Stdout.Trim(), Is.EqualTo("1.5"));
+    });
+  }
+
+  /// <summary>A script Wine's cscript always crashes at (#1775): the run ends at once with the crash, no debugger holding it.</summary>
+  [Test]
+  [Category("EndToEnd")]
+  public void ARunWineCrashes_EndsWithTheCrash() {
+    if (!VBScriptTestHost.HasHost)
+      Assert.Ignore("No VBScript host (cscript or wine) is available on this runner.");
+    if (OperatingSystem.IsWindows())
+      Assert.Ignore("Microsoft's cscript does not crash at this script.");
+
+    var run = Run("Dim b()\r\nOn Error Resume Next\r\nReDim b(-2)", null, TimeSpan.FromSeconds(20));
+    Assert.Multiple(() => {
+      Assert.That(run.TimedOut, Is.False);
+      Assert.That(CScriptHost.Crashed(run), Is.True);
     });
   }
 
