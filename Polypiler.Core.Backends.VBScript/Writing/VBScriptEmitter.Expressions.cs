@@ -14,7 +14,13 @@ public static partial class VBScriptEmitter {
     private string EmitExpr(IrExpr expression, StringBuilder pre, int indent) {
       if (!this.CheckType(expression.Type, this._currentFunction?.Name ?? this._module.Name))
         return "0";
+      if (this.IsSharedArray(expression))
+        return this.EmitSharedRead(expression, pre, indent);
+      return this.EmitExprCore(expression, pre, indent);
+    }
 
+    /// <summary>An expression as its own form: a shared array as its <c>ply_Arr</c>.</summary>
+    private string EmitExprCore(IrExpr expression, StringBuilder pre, int indent) {
       return expression switch {
         IrConst c => FormatScalarLiteral(c.Type, c.Value),
         IrStrConst s => VBScriptNaming.StringLiteral(s.Value),
@@ -40,6 +46,11 @@ public static partial class VBScriptEmitter {
         IrMethodCall mc => this.EmitMethodCallCore(mc, pre, indent, isStatement: false),
         IrReferenceEquals re => this.EmitReferenceEquals(re, pre, indent),
         IrNone none => NeedsSet(none.Type) ? "Nothing" : "Null",
+        // VBScript copies an array on assignment, so the optional of an array variable would not share it (#1756).
+        IrSome { Value: IrLocalRef or IrGlobalRef or IrFieldLoad or IrConstRef } some when some.Value.Type.IsArray
+          => this.ReportConstruct("the optional of an array variable, which VBScript would copy where the IR shares it"),
+        IrSome some when this.MayBeShared(some.Value)
+          => this.ReportConstruct("the optional of a shared array, which VBScript would copy where the IR shares it"),
         IrSome some => this.EmitExpr(some.Value, pre, indent),
         IrIsNone isNone => this.EmitIsAbsent(isNone.Value, pre, indent),
         IrIsNull isNull => this.EmitIsAbsent(isNull.Value, pre, indent),
@@ -223,12 +234,15 @@ public static partial class VBScriptEmitter {
     };
 
     private string EmitCall(IrCall call, StringBuilder pre, int indent) {
-      var args = this.EmitCallArguments(call.Arguments, pre, indent);
+      var args = this.EmitCallArguments(call.Arguments, this.ParameterSlots(this._functionMap.GetValueOrDefault(call.Function), call.Arguments.Count, 0), pre, indent);
       return $"{this.ResolveFunctionName(call.Function)}({args})";
     }
 
-    private string EmitCallArguments(IReadOnlyList<IrExpr> arguments, StringBuilder pre, int indent)
-      => string.Join(", ", arguments.Select(a => this.CopyIfStruct(a.Type, this.EmitExpr(a, pre, indent), pre, indent)));
+    /// <summary>The arguments of a call, a shared array as its holder where the parameter shares it.</summary>
+    private string EmitCallArguments(IReadOnlyList<IrExpr> arguments, IReadOnlyList<object?> parameters, StringBuilder pre, int indent)
+      => string.Join(", ", arguments.Select((a, index) => this.IsShared(parameters[index])
+        ? this.EmitHolder(a, pre, indent)
+        : this.CopyIfStruct(a.Type, this.EmitExpr(a, pre, indent), pre, indent)));
 
     private string ResolveFunctionName(string irName) => this._functionNames[irName];
 
@@ -270,6 +284,14 @@ public static partial class VBScriptEmitter {
           pre.Append(pad).Append("Call ").Append(sp).Append(".SetAt(").Append(idx).Append(", ").Append(newTmp).Append(")\n");
           return step.Postfix ? oldTmp : newTmp;
         }
+        if (this.MayBeShared(load.Array)) {
+          var holder = this.EmitChangedHolder(load.Array, pre, indent);
+          var at = this.EmitExpr(load.Index, pre, indent);
+          pre.Append(pad).Append(oldTmp).Append(" = ").Append(holder).Append(".At(").Append(at).Append(")\n");
+          pre.Append(pad).Append(newTmp).Append(" = ").Append(ComputeNew(oldTmp)).Append('\n');
+          pre.Append(pad).Append("Call ").Append(holder).Append(".Put(").Append(at).Append(", ").Append(newTmp).Append(")\n");
+          return step.Postfix ? oldTmp : newTmp;
+        }
         if (load.Array is IrLocalRef boxArr && this._arrayBoxedLocals.Contains(boxArr.Local)) {
           var buf = this.LocalName(boxArr.Local);
           var idx = this.EmitExpr(load.Index, pre, indent);
@@ -291,6 +313,11 @@ public static partial class VBScriptEmitter {
     }
 
     private string EmitBind(IrBind bind, StringBuilder pre, int indent) {
+      this.RefuseSharedCopy(bind.Value, bind.Local.Name, bind.Local);
+      if (this.IsShared(bind.Local)) {
+        this.EmitLocalWrite(bind.Local, this.EmitHolder(bind.Value, pre, indent), pre, indent);
+        return this.EmitLocalRead(bind.Local);
+      }
       var val = this.CopyIfStruct(bind.Local.Type, this.EmitExpr(bind.Value, pre, indent), pre, indent);
       this.EmitLocalWrite(bind.Local, val, pre, indent);
       return this.EmitLocalRead(bind.Local);
@@ -306,6 +333,11 @@ public static partial class VBScriptEmitter {
         var idx = this.EmitExpr(load.Index, pre, indent);
         return $"{this.LocalName(boxArr.Local)}.GetAtChecked({idx})";
       }
+      if (this.IsSharedArray(load.Array)) {
+        var holder = this.EmitChangedHolder(load.Array, pre, indent);
+        var at = this.EmitExpr(load.Index, pre, indent);
+        return this.CopyIfStruct(load.Type, $"{holder}.At({at})", pre, indent);
+      }
       var arr = this.EmitExpr(load.Array, pre, indent);
       var arrIdx = this.EmitExpr(load.Index, pre, indent);
       if (load.Array is IrLocalRef boxed && this._boxedLocals.Contains(boxed.Local)) {
@@ -320,6 +352,8 @@ public static partial class VBScriptEmitter {
     private string EmitArrayLength(IrArrayLength len, StringBuilder pre, int indent) {
       if (len.Array is IrLocalRef boxArr && this._arrayBoxedLocals.Contains(boxArr.Local))
         return $"{this.LocalName(boxArr.Local)}.Length";
+      if (this.IsSharedArray(len.Array))
+        return $"{this.EmitChangedHolder(len.Array, pre, indent)}.Length";
       return $"(UBound({this.EmitExpr(len.Array, pre, indent)}) + 1)";
     }
 
@@ -422,12 +456,15 @@ public static partial class VBScriptEmitter {
       }
 
       var factory = this._ctorFactories[objNew.Constructor];
-      var args = this.EmitCallArguments(objNew.Arguments, pre, indent);
+      var args = this.EmitCallArguments(objNew.Arguments, this.ParameterSlots(this._functionMap.GetValueOrDefault(objNew.Constructor.Function), objNew.Arguments.Count, 1), pre, indent);
       return $"{factory}({args})";
     }
 
     private string EmitMethodCallCore(IrMethodCall call, StringBuilder pre, int indent, bool isStatement) {
-      var evalArgs = call.Arguments.Select(a => this.CopyIfStruct(a.Type, this.EmitExpr(a, pre, indent), pre, indent)).ToList();
+      var parameters = this.ParameterSlots(this.Family(call).FirstOrDefault(), call.Arguments.Count, call.Target is null ? 0 : 1);
+      var evalArgs = call.Arguments.Select((a, index) => this.IsShared(parameters[index])
+        ? this.EmitHolder(a, pre, indent)
+        : this.CopyIfStruct(a.Type, this.EmitExpr(a, pre, indent), pre, indent)).ToList();
       if (call.Target is null)
         return $"{this.ResolveFunctionName(call.Method.Function)}({string.Join(", ", evalArgs)})";
 
@@ -564,9 +601,38 @@ public static partial class VBScriptEmitter {
       return res;
     }
 
+    /// <summary>
+    /// A statement intrinsic. The array one changes, when shared, goes through a temporary that is
+    /// written back to its holder, as VBScript passes the member of an object by value (#1785).
+    /// </summary>
     private void EmitVoidIntrinsic(IrIntrinsic intrinsic, StringBuilder pre, int indent) {
       var pad = Indent(indent);
-      var args = intrinsic.Arguments.Select(a => this.EmitExpr(a, pre, indent)).ToArray();
+      var changed = intrinsic.Op switch {
+        IrIntrinsicOp.ArrayCopy => 2,
+        IrIntrinsicOp.ArrayFill or IrIntrinsicOp.ArrayClear or IrIntrinsicOp.StoreLittle or IrIntrinsicOp.StoreBig => 0,
+        _ => -1
+      };
+      var writeBack = "";
+      var args = new string[intrinsic.Arguments.Count];
+      for (var index = 0; index < args.Length; ++index) {
+        var argument = intrinsic.Arguments[index];
+        if (index == changed && argument.Type.IsArray && this.MayBeShared(argument)) {
+          var holder = this.EmitChangedHolder(argument, pre, indent);
+          var copy = this.NewTemp("ply_a");
+          pre.Append(pad).Append(copy).Append(" = ").Append(holder).Append(".a\n");
+          writeBack = $"{pad}{holder}.a = {copy}\n";
+          args[index] = copy;
+        } else {
+          args[index] = this.EmitExpr(argument, pre, indent);
+        }
+      }
+
+      this.EmitVoidIntrinsic(intrinsic, args, pre, indent);
+      pre.Append(writeBack);
+    }
+
+    private void EmitVoidIntrinsic(IrIntrinsic intrinsic, string[] args, StringBuilder pre, int indent) {
+      var pad = Indent(indent);
       switch (intrinsic.Op) {
         case IrIntrinsicOp.ArrayCopy:
           pre.Append(pad).Append("Call ").Append(this.Use(VBScriptHelpers.ArrCopy)).Append('(').AppendJoin(", ", args).Append(")\n");

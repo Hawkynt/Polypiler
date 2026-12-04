@@ -253,7 +253,7 @@ public static partial class CppEmitter {
       this._currentFunction = fn;
       this._currentThis = fn.Parameters[0];
       this._locals.Clear();
-      this._capturedLocals = [.. IrClosures.Captured(fn.Body)];
+      this.EnterCells(fn);
       this._asyncElementType = null;
       this._seqVecName = null;
       this._tempCounter = 0;
@@ -315,14 +315,14 @@ public static partial class CppEmitter {
 
       this._currentThis = null;
       this._currentFunction = null;
-      this._capturedLocals = [];
+      this.LeaveCells();
     }
 
     private void EmitMethodDefinition(string clsName, IrMethod method, IrFunction fn, StringBuilder text) {
       this._currentFunction = fn;
       this._currentThis = method.IsStatic ? null : fn.Parameters[0];
       this._locals.Clear();
-      this._capturedLocals = [.. IrClosures.Captured(fn.Body)];
+      this.EnterCells(fn);
       this._asyncElementType = null;
       this._seqVecName = null;
       this._tempCounter = 0;
@@ -359,7 +359,7 @@ public static partial class CppEmitter {
 
       this._currentThis = null;
       this._currentFunction = null;
-      this._capturedLocals = [];
+      this.LeaveCells();
       this._asyncElementType = null;
       this._seqVecName = null;
     }

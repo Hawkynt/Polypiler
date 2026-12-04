@@ -30,8 +30,17 @@ public sealed class GoldenLock {
   /// <summary>The lock's path below the repository root.</summary>
   public const string RepositoryPath = "tests/fixtures/golden.lock.json";
 
-  /// <summary>The change log a pull request that changes a golden file adds its line to.</summary>
+  /// <summary>
+  /// The change log of the golden changes before #1793, frozen: a line added to it is no entry, as two
+  /// pull requests that append to one file conflict.
+  /// </summary>
   public const string ChangeLogPath = "tests/fixtures/golden.changes.md";
+
+  /// <summary>
+  /// The folder a pull request that changes a golden file adds its entries to, in a file of its own,
+  /// <c>&lt;issue&gt;-&lt;slug&gt;.md</c> (#1793).
+  /// </summary>
+  public const string ChangeFolder = "tests/fixtures/golden.changes";
 
   private static readonly Regex _sha256 = new("^[0-9a-f]{64}$", RegexOptions.CultureInvariant);
   private static readonly string[] _fields = ["path", "sha256", "bytes"];
@@ -176,7 +185,8 @@ public sealed class GoldenCoverage {
 
   /// <summary>Whether a path below the repository root is golden, whether or not the file exists.</summary>
   public bool Covers(string path) {
-    if (path is GoldenLock.RepositoryPath or GoldenLock.ChangeLogPath || !Roots.Any(root => path.StartsWith(root + "/", StringComparison.Ordinal)))
+    if (path is GoldenLock.RepositoryPath or GoldenLock.ChangeLogPath || path.StartsWith(GoldenLock.ChangeFolder + "/", StringComparison.Ordinal)
+      || !Roots.Any(root => path.StartsWith(root + "/", StringComparison.Ordinal)))
       return false;
 
     var segments = path.Split('/');

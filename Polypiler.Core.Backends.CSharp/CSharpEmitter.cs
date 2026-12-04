@@ -916,7 +916,7 @@ public static partial class CSharpEmitter {
     }
 
     private string TypeName(IrType type)
-      => type.Underlying is { } underlying ? this.TypeName(underlying) + "?"
+      => type.Underlying is { } underlying ? this.TypeName(underlying) + (underlying.IsOptionalReference ? "" : "?")
         : type.ClassType is { IsLibrary: true } library ? this.ClassTypeName(library)
         : type.Declaration is { } declared ? this._generics.Parameters.ContainsKey(declared) ? declared.Name : this._typeNames[declared.Name] : type.IsView || type.IsMemory ? this.ViewTypeName(type)
         : type.IsCollection ? this.CollectionTypeName(type)

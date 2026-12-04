@@ -30,7 +30,7 @@ public static partial class JavaScriptEmitter {
     /// module itself, in the body of a CommonJS module or inside the function of a script, and so
     /// private to the module in every format: <c>let</c> where the level has it, <c>var</c> where it
     /// has not, and <c>const</c> for an array, which is never replaced. A global without an
-    /// initializer starts as the zero of its type, as it does in the IR. A 64-bit integer is a
+    /// initializer starts as the zero of its type, as it does in the IR, an object as <c>null</c>. A 64-bit integer is a
     /// <c>BigInt</c>, or the object of its halves where the level has no <c>BigInt</c>, as everywhere.
     /// </summary>
     private List<JsStatement> Globals(IrModule module) {
@@ -41,7 +41,9 @@ public static partial class JavaScriptEmitter {
         this._construct = $"the global '{global.Name}'";
         this.Describe(global.Type);
         var keyword = global.Type.IsArray && this.Native("const") ? "const" : this.Let;
-        var value = global.Initializer is { } initializer ? this.Value(initializer) : this.Constant(global.Type, 0).Node;
+        var value = global.Initializer is { } initializer ? this.Value(initializer)
+          : global.Type.IsObject ? this.Value(new IrNull(global.Type))
+          : this.Constant(global.Type, 0).Node;
         declarations.Add(new JsVariableDeclaration(keyword, [new JsDeclarator(name, value)]) {
           Leading = declarations.Count == 0 ? JsTrivia.Blank : JsTrivia.None
         });

@@ -124,16 +124,16 @@ public sealed class IntegritySteps(ScenarioWorkspace workspace, CommandLog log) 
   /// <summary>Commits <c>c1</c> and changes the vector file a later step commits as <c>c2</c>.</summary>
   [Given("^a git history where commit \"c2\" changes only " + StepText.Quoted + ", " + StepText.Quoted + " and " + StepText.Quoted + "$")]
   public void IsolatedHistory(string vectors, string lockPath, string changeLog) {
-    Assert.That((vectors, lockPath, changeLog), Is.EqualTo((GoldenTree.Adler32, GoldenLock.RepositoryPath, GoldenLock.ChangeLogPath)));
+    Assert.That((vectors, lockPath, changeLog), Is.EqualTo((GoldenTree.Adler32, GoldenLock.RepositoryPath, GoldenTree.ChangeFile)));
     this.Tree.History(changeCompiler: false);
   }
 
-  /// <summary>Seals the changed vector file, adds its change-log line and commits <c>c2</c>.</summary>
-  [Given("^the vector file is sealed and golden.changes.md has its line$")]
+  /// <summary>Seals the changed vector file, adds its line to the change file and commits <c>c2</c>.</summary>
+  [Given("^the vector file is sealed and its change file has its line$")]
   public void SealAndDeclare() => this.SealDeclareCommit($"- {GoldenTree.Adler32}: add 'a' vector (source: python)");
 
-  /// <summary>Seals the changed vector file, adds the given change-log line and commits <c>c2</c>.</summary>
-  [Given("^golden.changes.md gained " + StepText.Quoted + "$")]
+  /// <summary>Seals the changed vector file, adds the given line to the change file and commits <c>c2</c>.</summary>
+  [Given("^the change file gained " + StepText.Quoted + "$")]
   public void ChangeLogGained(string line) => this.SealDeclareCommit(line);
 
   /// <summary>Writes a vector file whose upstream-embedded source names a file of the pinned commit the corpus lock does not hold.</summary>

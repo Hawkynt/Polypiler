@@ -36,7 +36,7 @@ internal sealed partial class PerlLowerer {
   /// <summary>
   /// The result type of a sub without a result contract whose returns give a reference: the one type
   /// every returned value has, when that is not a scalar and a return of nothing can be <c>undef</c>
-  /// in it. <see langword="null"/> where that does not hold, and the sub's result stays a scalar of
+  /// in it - an optional of it where the reference has no <c>null</c>, as a map. <see langword="null"/> where that does not hold, and the sub's result stays a scalar of
   /// any kind. The sub is lowered once to see its returns; what that lowering made is dropped.
   /// </summary>
   private IrType? InferResult(string package, string name, PerlSub sub) {
@@ -69,7 +69,8 @@ internal sealed partial class PerlLowerer {
     var values = returned.OfType<IrType>().Distinct().ToArray();
     if (values is not [var type] || IsScalar(type))
       return null;
-    return returned.Contains(null) && !type.IsNullable ? null : type;
+    // A return of nothing is undef: null in a reference that may be null, none in an optional of a map (#1756).
+    return !returned.Contains(null) || type.IsNullable ? type : type.IsOptionalReference ? IrType.Optional(type) : null;
   }
 
   /// <summary>Whether a sub returns an anonymous array or hash or a reference taken with <c>\</c>, explicitly or as its last statement.</summary>

@@ -63,7 +63,9 @@ public static partial class VBScriptEmitter {
     private void EmitLocalInit(IrLocal local, string value, StringBuilder text, int indent) {
       var pad = Indent(indent);
       var name = this.LocalName(local);
-      if (this._boxedLocals.Contains(local)) {
+      if (this.IsShared(local)) {
+        text.Append(SetHolder(name, value, pad));
+      } else if (this._boxedLocals.Contains(local)) {
         this.Use(VBScriptHelpers.Cell);
         text.Append(pad).Append("Set ").Append(name).Append(" = New ply_Cell\n");
         text.Append(this.Store(local.Type, name + ".Val", value, pad, true));
@@ -84,7 +86,9 @@ public static partial class VBScriptEmitter {
     private void EmitLocalWrite(IrLocal local, string value, StringBuilder text, int indent) {
       var pad = Indent(indent);
       var name = this.LocalName(local);
-      if (this._boxedLocals.Contains(local)) {
+      if (this.IsShared(local)) {
+        text.Append(SetHolder(name, value, pad));
+      } else if (this._boxedLocals.Contains(local)) {
         text.Append(this.Store(local.Type, name + ".Val", value, pad, true));
       } else if (this._addrBoxedLocals.Contains(local)) {
         text.Append(pad).Append("Call ").Append(name).Append(".SetElem(0, ").Append(value).Append(")\n");
@@ -114,6 +118,7 @@ public static partial class VBScriptEmitter {
       var savedArrSyncs = this._arrayParamSyncs;
       var savedFnVbsName = this._currentFunctionVbsName;
       var savedRetType = this._currentReturnType;
+      var savedResultSlot = this._resultSlot;
       var savedInAsync = this._inAsyncFunction;
       var savedIterVar = this._iteratorResultListVar;
       var savedTemp = this._tempCounter;
@@ -131,6 +136,7 @@ public static partial class VBScriptEmitter {
       this._arrayParamSyncs = [];
       this._currentFunctionVbsName = "Invoke";
       this._currentReturnType = lambda.ReturnType;
+      this._resultSlot = null;
       this._inAsyncFunction = false;
       this._iteratorResultListVar = null;
       this._tempCounter = 0;
@@ -208,6 +214,7 @@ public static partial class VBScriptEmitter {
       this._arrayParamSyncs = savedArrSyncs;
       this._currentFunctionVbsName = savedFnVbsName;
       this._currentReturnType = savedRetType;
+      this._resultSlot = savedResultSlot;
       this._inAsyncFunction = savedInAsync;
       this._iteratorResultListVar = savedIterVar;
       this._tempCounter = savedTemp;
@@ -317,6 +324,7 @@ public static partial class VBScriptEmitter {
       this._inAsyncFunction = false;
       this._currentReturnType = IrType.Void;
       this._iteratorResultListVar = "ply_yields";
+      this._resultSlot = null;
       this._locals.Clear();
       this._localTaken.Clear();
       this._declaredDims.Clear();
@@ -329,6 +337,8 @@ public static partial class VBScriptEmitter {
       this._tempCounter = 0;
       this._tryBodyDepth = 0;
       this._activeCatchErrVar = null;
+      this.AnalyzeArrayCopies(function);
+      this.RefuseCollectionArrayCopies(function);
 
       this._localTaken.Add("Enumerate");
       this._localTaken.Add("ply_yields");
@@ -415,6 +425,7 @@ public static partial class VBScriptEmitter {
     }
 
     private void EmitYield(IrYield yieldStmt, StringBuilder text, int indent) {
+      this.RefuseSharedCopy(yieldStmt.Value, "the sequence", null);
       var pad = Indent(indent);
       var val = this.CopyIfStruct(yieldStmt.Value.Type, this.EmitExpr(yieldStmt.Value, text, indent), text, indent);
       text.Append(pad).Append("Call ").Append(this._iteratorResultListVar).Append(".AddItem(").Append(val).Append(")\n");

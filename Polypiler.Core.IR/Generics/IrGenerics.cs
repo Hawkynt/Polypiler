@@ -368,7 +368,7 @@ public static class IrGenerics {
   }
 
   /// <summary>The fields, constructors, methods and function names of a template's class by those of the class it is instantiated as.</summary>
-  private sealed record ClassMap(
+  internal sealed record ClassMap(
     IReadOnlyDictionary<IrField, IrField> Fields, IReadOnlyDictionary<IrConstructor, IrConstructor> Constructors,
     IReadOnlyDictionary<IrMethod, IrMethod> Methods, IReadOnlyDictionary<string, string> Functions);
 
@@ -424,8 +424,11 @@ public static class IrGenerics {
     }
   }
 
-  /// <summary>Rebuilds a function with its types, the names it calls and some nodes replaced.</summary>
-  private sealed class Rewriter(Func<IrType, IrType> type, Func<string, string> call, Func<IrExpr, IrExpr?> special) {
+  /// <summary>
+  /// Rebuilds a function with its types, the names it calls and some nodes replaced: <c>special</c>
+  /// replaces a node as it was, <see cref="After"/> a node as it was rebuilt, its operands already rewritten.
+  /// </summary>
+  internal sealed class Rewriter(Func<IrType, IrType> type, Func<string, string> call, Func<IrExpr, IrExpr?> special) {
 
     private readonly Dictionary<IrLocal, IrLocal> _locals = new(ReferenceEqualityComparer.Instance);
 
@@ -434,6 +437,9 @@ public static class IrGenerics {
 
     /// <summary>The members of the class the function is instantiated into, by those of the template's class; <see langword="null"/> for none.</summary>
     public ClassMap? Members { get; init; }
+
+    /// <summary>Replaces a node after it was rebuilt; <see langword="null"/> for none.</summary>
+    public Func<IrExpr, IrExpr>? After { get; init; }
 
     private IrField Field(IrField field) => this.Members?.Fields.GetValueOrDefault(field) ?? field;
 
@@ -543,7 +549,8 @@ public static class IrGenerics {
         IrHost operation => operation with { Arguments = this.Expressions(operation.Arguments) },
         _ => expression
       };
-      return special(expression) is { } replaced ? replaced : rebuilt;
+      var result = special(expression) is { } replaced ? replaced : rebuilt;
+      return this.After is { } after ? after(result) : result;
     }
 
   }
