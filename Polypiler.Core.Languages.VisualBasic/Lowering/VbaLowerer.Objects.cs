@@ -90,8 +90,30 @@ internal sealed partial class VbaLowerer {
   /// <summary>Whether the module declares a class, so that a value from outside may hold an object.</summary>
   private bool _hasClasses;
 
-  /// <summary>Whatever a value from outside the procedure may hold: in a module of classes an object as well.</summary>
-  private VbaTags Outside => this._hasClasses ? VbaTags.Any | VbaTags.Object : VbaTags.Any;
+  /// <summary>Whether the module can make a <c>Currency</c>, so that a value from outside may hold one (#1809).</summary>
+  private bool _hasCurrency;
+
+  /// <summary>
+  /// Whatever a value from outside the procedure may hold: in a module of classes an object as well,
+  /// in one that can make a <c>Currency</c> that too, so that its operations take the helpers that know
+  /// one. A module that makes none carries no 64-bit helper.
+  /// </summary>
+  private VbaTags Outside => VbaTags.Any | (this._hasClasses ? VbaTags.Object : VbaTags.None) | (this._hasCurrency ? VbaTags.Currency : VbaTags.None);
+
+  /// <summary>
+  /// Whether a part of the module's syntax can make a <c>Currency</c>: a type named so (a declaration,
+  /// a field, a contract), a call of <c>CCur</c>, or a name or a number with the type character <c>@</c>.
+  /// </summary>
+  private static bool MakesCurrency(object? node) => node switch {
+    null or string => false,
+    VbaTypeRef type => string.Equals(type.Name, "Currency", StringComparison.OrdinalIgnoreCase),
+    VbaName name => name.Suffix == "@" || string.Equals(name.Name, "CCur", StringComparison.OrdinalIgnoreCase),
+    VbaInteger integer => integer.Suffix == "@",
+    VbaFloat number => number.Suffix == "@",
+    System.Collections.IEnumerable items => items.Cast<object?>().Any(MakesCurrency),
+    _ => node.GetType().Namespace == typeof(VbaNode).Namespace
+      && node.GetType().GetProperties().Any(property => property.GetIndexParameters().Length == 0 && MakesCurrency(property.GetValue(node)))
+  };
 
   /// <summary>
   /// Whether no object of the module's classes can reach the host (#1746), so that their members are
