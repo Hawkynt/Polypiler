@@ -176,7 +176,7 @@ internal sealed partial class VbaLowerer {
     if (this._helperProcedures is not null)
       return;
 
-    var parsed = VbaParser.Parse(HelperSource + "\n" + VariantHelperSource + "\n" + LocaleHelperSource + "\n" + CurrencyDateHelperSource);
+    var parsed = VbaParser.Parse(HelperSource + "\n" + VariantHelperSource + "\n" + LocaleHelperSource + "\n" + CurrencyDateHelperSource + "\n" + PrintHelperSource);
     this._helperProcedures = parsed.Declarations.Cast<VbaProcedure>().ToDictionary(procedure => procedure.Name, StringComparer.Ordinal);
     foreach (var procedure in this._helperProcedures.Values)
       this._helperSignatures[procedure.Name] = this.SignatureOf(procedure) with { IsPublic = false };
