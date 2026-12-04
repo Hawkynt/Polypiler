@@ -221,7 +221,7 @@ internal static class KotlinDriver {
       ["calls.txt"] = Encoding.UTF8.GetBytes(string.Concat(calls.Select(call => Line(call) + "\n")))
     };
     // The driver of every unit is the file class of its PolypilerDriver.kt, in the unit's package.
-    var execute = new ProcessSpec(JvmCommands.Java, "-Xss64m", "-cp", JvmCommands.Jar, package + ".PolypilerDriverKt", "calls.txt");
+    var execute = new ProcessSpec(JvmCommands.Java, JvmCommands.NoPerfData, "-Xss64m", "-cp", JvmCommands.Jar, package + ".PolypilerDriverKt", "calls.txt");
     var limits = new RunLimits(TimeSpan.FromMinutes(5), RunLimits.Default.MemoryBytes, RunLimits.Default.OutputBytes, RunLimits.Default.Processes);
     var result = await Commands.RunAsync(new RunPlan(files, [], execute, limits, TrustLevel.Trusted), Host);
     var stdout = Encoding.UTF8.GetString(result.Stdout.Span);
