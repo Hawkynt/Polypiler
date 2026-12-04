@@ -134,6 +134,7 @@ How each backend writes an optional of a reference (#1756). Some never copies th
 | Visual Basic 6 / VBA, a string or an array | `Variant` | `Empty` | `x` | `IsEmpty(x)` | `x` |
 | VBScript, an object, a collection or a function value | a `Set` reference | `Nothing` | `x` | `x Is Nothing` | `x`; untested, `ply_unwrap_o` traps for `Nothing` |
 | VBScript, a string or an array | a value | `Null` | `x` | `IsNull(x)` | `x`; untested, `ply_unwrap` traps for `Null` |
+| JavaScript | the reference | `null` | `x` | `x == null` | `x`; untested, `$unwrap` |
 | MSIL | the reference type | `ldnull` | `x` | `x == null` | `x`; untested, `InvalidOperationException` for `null` |
 | JVM | the reference type | `aconst_null` | `x` | `x == null` | `x`; untested, `IllegalStateException` for `null` |
 
