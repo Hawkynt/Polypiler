@@ -25,7 +25,8 @@ internal static class PythonOracle {
   /// <param name="module">The path of the Python source.</param>
   /// <param name="calls">The calls.</param>
   /// <param name="directory">The directory CPython runs in, or <see langword="null"/> for the current one.</param>
-  public static IReadOnlyList<string> Outcomes(string module, IReadOnlyList<PythonCall> calls, string? directory = null) {
+  /// <param name="driver">The script that runs the calls, <c>oracle.py</c> where it is <see langword="null"/>.</param>
+  public static IReadOnlyList<string> Outcomes(string module, IReadOnlyList<PythonCall> calls, string? directory = null, string? driver = null) {
     var request = new JsonObject {
       ["module"] = Path.GetFullPath(module),
       ["calls"] = new JsonArray([.. calls.Select(call => (JsonNode)new JsonArray(call.Function, new JsonArray([.. call.Arguments.Select(Argument)])))])
@@ -35,7 +36,7 @@ internal static class PythonOracle {
       StandardOutputEncoding = Encoding.UTF8, WorkingDirectory = directory ?? ""
     };
     // UTF-8 mode: the standard streams are UTF-8 on every platform, not the locale's code page (cp1252 on Windows).
-    foreach (var argument in new[] { "-I", "-B", "-X", "utf8", PythonFixture.Oracle })
+    foreach (var argument in new[] { "-I", "-B", "-X", "utf8", driver ?? PythonFixture.Oracle })
       start.ArgumentList.Add(argument);
 
     using var process = Process.Start(start)!;
