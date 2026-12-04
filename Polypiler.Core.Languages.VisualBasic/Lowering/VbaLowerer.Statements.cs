@@ -73,7 +73,7 @@ internal sealed partial class VbaLowerer {
       if (!byVal && Assigns(procedure.Body, name, !type.IsArray && !this.Script))
         throw this.Unsupported(procedure.Line, $"the parameter '{name}' of '{procedure.Name}', passed by reference and {(type.IsArray ? "resized" : "assigned")} - the IR passes values; declare it ByVal or return the value");
 
-    var prologue = new List<IrStmt>(this.EnterClass(signature.Name, parameters));
+    var prologue = new List<IrStmt>(this.EnterClass(procedure.Name, parameters));
     this._returns = signature.Returns;
     if (signature.Returns is { } returns) {
       // A result declared Variant is a local of the inference: a fixed type where it has one kind.
@@ -525,18 +525,18 @@ internal sealed partial class VbaLowerer {
   private IrStmt Assign(VbaExpr target, VbaExpr value, int line, bool binds = false) {
     switch (target) {
       case VbaName bare when this.IsClassName(bare.Name):
-        return this.ClassStore(bare.Name, [], value, Access.Let, line);
+        return this.ClassStore(bare.Name, [], value, Access.Let, line, target);
       case VbaCall { Target: VbaName bare, Arguments: var indices } when this.IsClassName(bare.Name) && !this._class!.Fields.ContainsKey(bare.Name):
-        return this.ClassStore(bare.Name, indices, value, Access.Let, line);
+        return this.ClassStore(bare.Name, indices, value, Access.Let, line, target);
       // A store into a variable that holds an object with arguments is one into its default member.
       case VbaCall { Target: VbaName held, Arguments: var indices } when this.Script && this.Lookup(held.Name) is { Type: { IsVariant: true } or { IsObject: true } } && this.Name(held) is var receiver
           && (receiver.Type.IsObject || (receiver.Tags & VbaTags.Object) != VbaTags.None):
         return this.DefaultStore(receiver, indices, value, line);
       // VBScript has no records: a member is one of an object.
       case VbaMember { Target: var owner } member when this.Script && !IsErr(owner):
-        return this.Stored(owner, member.Name, Access.Let, [], value, line);
+        return this.Stored(owner, member.Name, Access.Let, [], value, line, target);
       case VbaCall { Target: VbaMember { Target: var owner } member, Arguments: var indices } when this.Script && !IsErr(owner):
-        return this.Stored(owner, member.Name, Access.Let, indices, value, line);
+        return this.Stored(owner, member.Name, Access.Let, indices, value, line, target);
       case VbaName name when this.Lookup(name.Name) is { } variable:
         if (variable.Global is not null && variable.Type.IsArray)
           throw this.Unsupported(line, $"the assignment of the module-level array '{name.Name}', which the IR's globals cannot replace");
@@ -572,11 +572,11 @@ internal sealed partial class VbaLowerer {
   private IrStmt Set(VbaExpr target, VbaExpr value, int line) {
     switch (target) {
       case VbaName bare when this.IsClassName(bare.Name):
-        return this.ClassStore(bare.Name, [], value, Access.Set, line);
+        return this.ClassStore(bare.Name, [], value, Access.Set, line, target);
       case VbaMember { Target: var owner } member when !IsErr(owner):
-        return this.Stored(owner, member.Name, Access.Set, [], value, line);
+        return this.Stored(owner, member.Name, Access.Set, [], value, line, target);
       case VbaCall { Target: VbaMember { Target: var owner } member, Arguments: var indices } when !IsErr(owner):
-        return this.Stored(owner, member.Name, Access.Set, indices, value, line);
+        return this.Stored(owner, member.Name, Access.Set, indices, value, line, target);
       case VbaName name when this.Lookup(name.Name) is { } variable:
         var assigned = this.SetValue(this.Expression(value));
         if (this.Record(name.Name, assigned))
@@ -682,9 +682,9 @@ internal sealed partial class VbaLowerer {
     }
 
     if (call.Target is VbaName bare && this.IsClassName(bare.Name))
-      return [this.ClassStore(bare.Name, call.Arguments.Select(argument => argument is VbaParenthesized parenthesized ? parenthesized.Inner : argument).ToList(), null, Access.Get, call.Line)];
+      return [this.ClassStore(bare.Name, call.Arguments.Select(argument => argument is VbaParenthesized parenthesized ? parenthesized.Inner : argument).ToList(), null, Access.Get, call.Line, call)];
     if (this.Script && call.Target is VbaMember { Target: var owner } member && !IsErr(owner))
-      return [this.Stored(owner, member.Name, Access.Get, call.Arguments.Select(argument => argument is VbaParenthesized parenthesized ? parenthesized.Inner : argument).ToList(), null, call.Line)];
+      return [this.Stored(owner, member.Name, Access.Get, call.Arguments.Select(argument => argument is VbaParenthesized parenthesized ? parenthesized.Inner : argument).ToList(), null, call.Line, call)];
 
     if (call.Target is VbaName name && this._procedures.TryGetValue(name.Name, out var signature)) {
       // A parenthesized argument is a value: VBScript passes it by value, also to a ByRef parameter.

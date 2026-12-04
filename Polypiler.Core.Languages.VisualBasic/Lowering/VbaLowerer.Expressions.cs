@@ -85,7 +85,7 @@ internal sealed partial class VbaLowerer {
       return local;
     if (this._locals.TryGetValue(name.Name, out var variable))
       return new(new IrLocalRef(variable.Local), variable.Type) { Tags = this.Flowing(name.Name, variable.Type) ?? variable.Tags };
-    if (this.ClassName(name.Name, [], name.Line) is { } member)
+    if (this.ClassName(name.Name, [], name.Line, name) is { } member)
       return member;
     if (this._constants.TryGetValue(name.Name, out var constant))
       return constant;
@@ -112,13 +112,13 @@ internal sealed partial class VbaLowerer {
 
     var record = this.Expression(member.Target);
     if (this.Script && record.Type.Kind != VbaKind.Record)
-      return this.Through(record, member.Name, Access.Get, [], member.Line);
+      return this.Through(record, member.Name, Access.Get, [], member.Line, member);
     var (field, type) = this.Field(record.Type, member.Name, member.Line);
     return new(new IrFieldLoad(record.Expr, field), type);
   }
 
   private VbaValue Call(VbaCall call) {
-    if (call.Target is VbaName named && !this._locals.ContainsKey(named.Name) && this.ClassName(named.Name, call.Arguments, call.Line) is { } member)
+    if (call.Target is VbaName named && !this._locals.ContainsKey(named.Name) && this.ClassName(named.Name, call.Arguments, call.Line, call) is { } member)
       return member;
 
     if (call.Target is VbaName name) {
@@ -153,7 +153,7 @@ internal sealed partial class VbaLowerer {
 
     // A member of an object called, or read with arguments: VBScript has no records.
     if (this.Script && call.Target is VbaMember { Target: var owner } method && !IsErr(owner))
-      return this.Through(this.Expression(owner), method.Name, Access.Get, call.Arguments, call.Line);
+      return this.Through(this.Expression(owner), method.Name, Access.Get, call.Arguments, call.Line, call);
 
     // An element of an array that is a field: r.values(i).
     var target = this.Expression(call.Target);

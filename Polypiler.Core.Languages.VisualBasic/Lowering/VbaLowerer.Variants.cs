@@ -149,6 +149,7 @@ internal sealed partial class VbaLowerer {
   private IrFunction Procedure(VbaProcedure procedure, Signature signature, DynamicFunctionTyping? typing) {
     var candidates = this._raw ? [] : Candidates(procedure, signature);
     this._typing = typing;
+    this._current = procedure;
     var inference = candidates.Count == 0 ? null : new Inference(candidates);
     this._inference = inference;
     try {
@@ -224,12 +225,12 @@ internal sealed partial class VbaLowerer {
         this._dropped[typing.Name] = typing;
     this._phase = Phase.Writing;
     // A clone the lowering refuses is none: its calls go to the procedure itself, and the module is
-    // lowered once more - at most once per clone.
+    // lowered once more - at most once per clone, and once per member a late-bound function reaches.
     for (var failed = -1; ;) {
       Reset();
-      failed = this._failed.Count;
+      failed = this._failed.Count + this._late.Count;
       var written = this.LowerRound(procedures);
-      if (this._failed.Count == failed)
+      if (this._failed.Count + this._late.Count == failed)
         return this.Reported(written);
     }
   }
@@ -779,6 +780,9 @@ internal sealed partial class VbaLowerer {
         if (!value.Type.IsVariant)
           return new(Answer(new IrConst(IrType.Bool, value.Type.IsObject ? 1 : 0)), VbaType.Boolean);
         return new(new IrBinary(IrBinaryOp.Equal, new IrVariantTagOf(value.Expr), I32((int)IrVariantTag.Object)), VbaType.Boolean);
+      case "typename" when value.Type is { IsObject: true, Class: null } && value.Expr is not IrNull:
+        // A reference of any class, as a member specialised for objects takes one (#1746), names the class it holds.
+        return new(this.ObjectHelper("PlyVarTypeNameO", this.Box(value, line)), VbaType.String);
       case "typename" when value.Type.IsObject:
         // A reference names its class, or is Nothing.
         var reference = Pure(value.Expr) ? value.Expr : new IrLocalRef(this.Temporary(value.Expr.Type, value.Expr));
