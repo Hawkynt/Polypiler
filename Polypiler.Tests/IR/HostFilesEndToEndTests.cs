@@ -78,10 +78,7 @@ public sealed class HostFilesEndToEndTests {
     var text = CSharpEmitter.Emit(module, CSharpProfile.Net100).Single().Content;
     var build = Directory.CreateTempSubdirectory("polypiler-files-").FullName;
     try {
-      var program = Path.Combine(build, "files.dll");
-      Compile(text + "\npublic static class PolypilerEntry { public static void Main() { HostFiles.Run(); } }\n", program);
-      File.WriteAllText(Path.Combine(build, "files.runtimeconfig.json"),
-        $$"""{ "runtimeOptions": { "tfm": "net10.0", "framework": { "name": "Microsoft.NETCore.App", "version": "{{Environment.Version}}" } } }""");
+      var program = BuildProgram(text + "\npublic static class PolypilerEntry { public static void Main() { HostFiles.Run(); } }\n", build);
       return Start("dotnet", [program], prepare, text);
     } finally {
       Directory.Delete(build, true);
@@ -103,6 +100,15 @@ public sealed class HostFilesEndToEndTests {
     } finally {
       Directory.Delete(build, true);
     }
+  }
+
+  /// <summary>Compiles C# to a console program of the running framework in a directory: the path of <c>files.dll</c>, which <c>dotnet</c> starts.</summary>
+  internal static string BuildProgram(string source, string directory) {
+    var program = Path.Combine(directory, "files.dll");
+    Compile(source, program);
+    File.WriteAllText(Path.Combine(directory, "files.runtimeconfig.json"),
+      $$"""{ "runtimeOptions": { "tfm": "net10.0", "framework": { "name": "Microsoft.NETCore.App", "version": "{{Environment.Version}}" } } }""");
+    return program;
   }
 
   /// <summary>Compiles C# to a console program against the assemblies of the running framework.</summary>
