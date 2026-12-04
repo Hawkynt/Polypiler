@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
+using Polypiler.Backends.Testing;
 using Polypiler.Core;
 using Polypiler.Core.Backends.VBScript;
 using Polypiler.Core.IR;
@@ -37,30 +37,18 @@ public sealed class VBScriptArraySharingSteps(ScenarioWorkspace workspace) {
     this.Translated();
     Assert.That(this._problems, Is.Empty);
     var script = workspace.Write("t.vbs", VBScriptEmitter.Emit(this._module!)[0].Content + "\nWScript.Echo F()\n");
-    var windows = OperatingSystem.IsWindows();
-    var start = new ProcessStartInfo(windows ? "cscript.exe" : "wine", windows ? $"//Nologo \"{script}\"" : $"cscript //Nologo \"{script}\"") {
-      RedirectStandardOutput = true,
-      RedirectStandardError = true,
-      UseShellExecute = false
-    };
-    if (!windows)
-      start.Environment["WINEDEBUG"] = "-all";
-
-    Process? process;
+    CScriptRun? run;
     try {
-      process = Process.Start(start);
+      run = CScriptHost.Run(script);
     } catch (System.ComponentModel.Win32Exception) {
-      process = null;
+      run = null;
     }
 
-    if (process is null)
+    if (run is null)
       Assert.Ignore("No cscript runs on this host.");
-    using (process) {
-      this._output = process!.StandardOutput.ReadToEnd();
-      var error = process.StandardError.ReadToEnd();
-      process.WaitForExit();
-      Assert.That(process.ExitCode, Is.Zero, error);
-    }
+    Assert.That(run!.TimedOut, Is.False, () => CScriptHost.TimeoutMessage(run, script));
+    this._output = run.Stdout;
+    Assert.That(run.ExitCode, Is.Zero, run.Stderr);
   }
 
   [Then("^the translation is refused with (PLY\\d{4}) naming \"(.*)\"$")]

@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using NUnit.Framework;
+using Polypiler.Backends.Testing;
 using Polypiler.Core.Frontends.VBScript;
 using Polypiler.Core.IR;
 
@@ -34,29 +35,13 @@ public sealed class VBScriptOracleTests {
   }
 
   private static string RunCScript(string scriptPath) {
-    var psi = OperatingSystem.IsWindows()
-      ? new ProcessStartInfo("cscript.exe", $"//Nologo \"{scriptPath}\"") {
-        RedirectStandardOutput = true,
-        RedirectStandardError = true,
-        UseShellExecute = false
-      }
-      : new ProcessStartInfo("wine", $"cscript //Nologo \"{scriptPath}\"") {
-        RedirectStandardOutput = true,
-        RedirectStandardError = true,
-        UseShellExecute = false
-      };
     // cscript writes True and False, and the numbers, by the locale: the oracle is en-US, as the frontend's locale is.
-    if (!OperatingSystem.IsWindows()) {
-      psi.Environment["WINEDEBUG"] = "-all";
-      psi.Environment["LC_ALL"] = "en_US.UTF-8";
-    }
-    using var process = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start cscript.");
-    var stdout = process.StandardOutput.ReadToEnd();
-    var stderr = process.StandardError.ReadToEnd();
-    process.WaitForExit(30_000);
-    if (process.ExitCode != 0)
-      throw new InvalidOperationException($"cscript exited with {process.ExitCode}: {stderr}");
-    return stdout.Replace("\r\n", "\n").TrimEnd('\n');
+    var run = CScriptHost.Run(scriptPath);
+    if (run.TimedOut)
+      throw new InvalidOperationException($"cscript timed out after {CScriptHost.DefaultTimeout.TotalSeconds:0} s running {scriptPath}");
+    if (run.ExitCode != 0)
+      throw new InvalidOperationException($"cscript exited with {run.ExitCode}: {run.Stderr}");
+    return run.Stdout.Replace("\r\n", "\n").TrimEnd('\n');
   }
 
   private static void AssertMatchesOracle(string vbsModule, string entryFunction, string vbsCallExpr) {
