@@ -38,6 +38,8 @@ public static partial class VBScriptEmitter {
           break;
 
         case IrDeclare declare: {
+          if (declare.Initializer is { } shared)
+            this.RefuseArrayCopy(declare, shared, declare.Local.Name);
           var value = declare.Initializer is { } init
             ? this.CopyIfStruct(declare.Local.Type, this.EmitExpr(init, text, indent), text, indent)
             : this.DefaultValue(declare.Local.Type);
@@ -46,6 +48,7 @@ public static partial class VBScriptEmitter {
         }
 
         case IrAssign assign: {
+          this.RefuseArrayCopy(assign, assign.Value, assign.Local.Name);
           var value = this.CopyIfStruct(assign.Local.Type, this.EmitExpr(assign.Value, text, indent), text, indent);
           this.EmitLocalWrite(assign.Local, value, text, indent);
           break;
@@ -208,6 +211,7 @@ public static partial class VBScriptEmitter {
 
     private void EmitFieldStore(IrFieldStore store, StringBuilder text, int indent) {
       var pad = Indent(indent);
+      this.RefuseArrayCopy(store, store.Value, $"the field {store.Field.Name}");
       var target = this.EmitPlace(store.Target, text, indent);
       var value = this.CopyIfStruct(store.Field.Type, this.EmitExpr(store.Value, text, indent), text, indent);
       var fname = this.FieldName(store.Target.Type, store.Field);
@@ -511,6 +515,8 @@ public static partial class VBScriptEmitter {
 
     private void EmitReturn(IrReturn ret, StringBuilder text, int indent) {
       var pad = Indent(indent);
+      if (ret.Value is { Type.IsArray: true } returned)
+        this.RefuseArrayReturn(returned);
       var value = ret.Value is { } expr
         ? this.CopyIfStruct(expr.Type, this.EmitExpr(expr, text, indent), text, indent)
         : null;

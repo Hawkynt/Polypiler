@@ -329,6 +329,7 @@ public static partial class VBScriptEmitter {
       this._tempCounter = 0;
       this._tryBodyDepth = 0;
       this._activeCatchErrVar = null;
+      this.AnalyzeArrayCopies(function);
 
       this._localTaken.Add("Enumerate");
       this._localTaken.Add("ply_yields");

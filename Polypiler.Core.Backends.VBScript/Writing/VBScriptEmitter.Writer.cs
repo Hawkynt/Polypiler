@@ -245,6 +245,8 @@ public static partial class VBScriptEmitter {
           continue;
         var name = this._globalNames[global];
         dims.Append("Dim ").Append(name).Append('\n');
+        if (global.Initializer is { } shared)
+          this.RefuseArrayCopy(null, shared, global.Name);
         var val = global.Initializer is { } expr
           ? this.CopyIfStruct(global.Type, this.EmitExpr(expr, globalInitStmts, 1), globalInitStmts, 1)
           : this.DefaultValue(global.Type);
@@ -425,6 +427,7 @@ public static partial class VBScriptEmitter {
         this.CheckType(l.Type, function.Name);
 
       this.AnalyzeBodyStorage(function.Parameters, function.Locals, function.Body);
+      this.AnalyzeArrayCopies(function);
 
       var paramDecls = new List<string>(function.Parameters.Count);
       var prologue = new StringBuilder();
