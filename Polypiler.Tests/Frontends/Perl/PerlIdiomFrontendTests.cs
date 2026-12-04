@@ -124,6 +124,15 @@ public sealed class PerlIdiomFrontendTests {
     Assert.That(IrInterpreter.Call(module, "g", []), Is.EqualTo(16L));
   }
 
+  /// <summary>The fixtures these idioms held back translate to C# that compiles with warnings as errors.</summary>
+  [TestCase("constructs.pl")]
+  [TestCase("types.pl")]
+  public void TheFixturesTheyHeldBack_CompileInCSharp(string fixture) {
+    var path = System.IO.Path.Combine(PerlTypingGoldenTests.Folder, fixture);
+    var module = Import(System.IO.File.ReadAllText(path));
+    Assert.That(() => GeneratedCSharp.CompileSource(LegalizedCSharp.Emit(module)[0].Content), Throws.Nothing);
+  }
+
   /// <summary>The C# of a record hash of scalars of any kind compiles with warnings as errors and computes perl's product.</summary>
   [Test]
   public void ARecordHashOfScalarsOfAnyKind_InCSharp_ComputesPerlsProduct() {
