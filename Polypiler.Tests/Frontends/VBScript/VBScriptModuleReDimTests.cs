@@ -1,9 +1,7 @@
 using System;
-using System.Diagnostics;
-using System.IO;
 using System.Linq;
-using System.Text.RegularExpressions;
 using NUnit.Framework;
+using Polypiler.Backends.Testing;
 using Polypiler.Cli;
 using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.Backends.JavaScript;
@@ -112,40 +110,6 @@ public sealed class VBScriptModuleReDimTests {
   }
 
   /// <summary>cscript's exit code and its output, one line each, under en-US; ignored where no cscript runs.</summary>
-  private static (int Exit, string Output) CScript(string source) {
-    var windows = OperatingSystem.IsWindows();
-    var path = Path.Combine(Path.GetTempPath(), $"vbs-redim-{Guid.NewGuid():N}.vbs");
-    File.WriteAllText(path, source.Replace("\n", "\r\n", StringComparison.Ordinal));
-    try {
-      var start = new ProcessStartInfo(windows ? "cscript.exe" : "wine", windows ? $"//Nologo \"{path}\"" : $"cscript //Nologo \"{path}\"") {
-        RedirectStandardOutput = true,
-        RedirectStandardError = true,
-        UseShellExecute = false
-      };
-      if (!windows) {
-        start.Environment["WINEDEBUG"] = "-all";
-        start.Environment["LC_ALL"] = "en_US.UTF-8";
-      }
-
-      Process? process;
-      try {
-        process = Process.Start(start);
-      } catch (System.ComponentModel.Win32Exception) {
-        process = null;
-      }
-
-      if (process is null)
-        Assert.Ignore("No cscript runs on this host.");
-      using (process) {
-        var output = process!.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd();
-        process.WaitForExit();
-        var lines = output.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd('\n').Split('\n')
-          .Where(text => !Regex.IsMatch(text, "pci id|MESA"));
-        return (process.ExitCode, string.Join("\n", lines));
-      }
-    } finally {
-      File.Delete(path);
-    }
-  }
+  private static (int Exit, string Output) CScript(string source) => CScriptHost.Lines(source, "vbs-redim", keepEmpty: true);
 
 }

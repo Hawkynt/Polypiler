@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
+using Polypiler.Backends.Testing;
 using Polypiler.Cli;
 using Polypiler.Tests.Acceptance.Infra;
 
@@ -111,7 +112,8 @@ public sealed class VBScriptAcceptanceTests {
 
     var runner = Path.Combine(this._directory, "run.vbs");
     File.WriteAllText(runner, vbsCode + "\nWScript.Echo Fib(10)\n");
-    var cscript = RunProcess(host.Value.FileName, $"{host.Value.Prefix} \"{runner}\"", setWineDebug: !OperatingSystem.IsWindows());
+    var cscript = CScriptHost.Run(runner);
+    Assert.That(cscript.TimedOut, Is.False, "cscript timed out");
     Assert.That(cscript.ExitCode, Is.Zero, cscript.Stderr);
     Assert.That(cscript.Stdout.Trim(), Is.EqualTo("55"));
   }
@@ -131,14 +133,12 @@ public sealed class VBScriptAcceptanceTests {
     return null;
   }
 
-  private static (int ExitCode, string Stdout, string Stderr) RunProcess(string fileName, string arguments, bool setWineDebug = false) {
+  private static (int ExitCode, string Stdout, string Stderr) RunProcess(string fileName, string arguments) {
     var psi = new ProcessStartInfo(fileName, arguments) {
       RedirectStandardOutput = true,
       RedirectStandardError = true,
       UseShellExecute = false
     };
-    if (setWineDebug)
-      psi.Environment["WINEDEBUG"] = "-all";
     using var process = Process.Start(psi)!;
     var stdout = process.StandardOutput.ReadToEnd();
     var stderr = process.StandardError.ReadToEnd();
