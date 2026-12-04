@@ -1,0 +1,442 @@
+# The syntax of JavaScript - the productions of ECMA-262's ES2022 grammar as the generated parser
+# reads them, over the frontend's scanner (JsLexer). The decisions and the messages follow the
+# oracle studied for the sealed goldens; the actions build the owned tree (JsNodes) through the
+# helpers of JsParser.cs, the hand-written half.
+#
+# How the grammar reads:
+#   - (Semi) is ECMA-262's automatic semicolon insertion: a ';' token, or the end of a block, or the
+#     end of input, or a line break before the next token (the after_nl guard reading the scanner's
+#     flag). The restricted productions - return, throw, break and continue with a label, the arrow
+#     after its '=>' - demand no line break with the no_nl guard, and raise the oracle's message.
+#   - The hooks carry the contexts ECMA-262 threads through its goals: no_in forbids the 'in'
+#     relation inside the head of a for; yieldable and awaitable let 'yield' and 'await' start an
+#     expression; plain and unawaited close both for a nested function. Every function enters the
+#     pair its own header gives it, and the hooks save and restore, so an inner function closes
+#     what an outer opened.
+#   - Binary precedence is a chain of loops, each level built over the next: Conditional over Or
+#     over And over Coalesce over Equality over Relational over Shift over Additive over
+#     Multiplicative over Exponent. '**' is the right-associative exception.
+#   - &&(x) is the oracle's expect: where it does not match, the parse fails at once; the failure
+#     no rule explains reads @unexplained, which is the oracle's "Unexpected token".
+# The half's contract, what the actions call: the node builders named in the actions plus the
+# guards after_nl, no_nl, in_allowed, let_declared, method_after_kw, and the hook pairs
+# EnterNoIn/LeaveNoIn, EnterYieldable/LeaveYieldable, EnterAwaitable/LeaveAwaitable,
+# EnterPlain/LeavePlain, EnterUnawaited/LeaveUnawaited - each saving the flag and MemoState.
+
+@class JsParser
+@namespace "Polypiler.Core.Frontends.JavaScript.Syntax"
+@token_type JsParserToken
+@token_struct
+@token_kind JsTokenKind
+@start Program
+@state
+@hooks "no_in yieldable awaitable plain unawaited"
+@unexplained "Unexpected token"
+@tokens """
+EOF EndOfFile
+NAME Name
+PRIVATE PrivateName
+NUMBER Numeric
+BIGINT BigInt
+STRING String
+REGEXP RegularExpression
+TMID TemplateMid
+TEND TemplateEnd
+"""
+@literals """
+( OpenParen
+) CloseParen
+[ OpenBracket
+] CloseBracket
+{ OpenBrace
+} CloseBrace
+; Semicolon
+, Comma
+. Period
+... Ellipsis
+=> Arrow
+: Colon
+?. QuestionDot
+? Question
+= Assign
++= PlusAssign
+-= MinusAssign
+*= MultiplyAssign
+/= DivideAssign
+%= RemainderAssign
+**= ExponentAssign
+<<= LeftShiftAssign
+>>= RightShiftAssign
+>>>= UnsignedRightShiftAssign
+&= BitwiseAndAssign
+|= BitwiseOrAssign
+^= BitwiseXorAssign
+&&= LogicalAndAssign
+||= LogicalOrAssign
+??= CoalesceAssign
++ Plus
+- Minus
+* Multiply
+/ Divide
+% Remainder
+** Exponent
+++ Increment
+-- Decrement
+<< LeftShift
+>> RightShift
+>>> UnsignedRightShift
+& BitwiseAnd
+| BitwiseOr
+^ BitwiseXor
+~ BitwiseNot
+&& LogicalAnd
+|| LogicalOr
+?? Coalesce
+! Not
+== Equal
+!= NotEqual
+=== StrictEqual
+!== StrictNotEqual
+< LessThan
+<= LessThanOrEqual
+> GreaterThan
+>= GreaterThanOrEqual
+break Name
+case Name
+catch Name
+class Name
+const Name
+continue Name
+debugger Name
+default Name
+delete Name
+do Name
+else Name
+export Name
+extends Name
+finally Name
+for Name
+function Name
+if Name
+import Name
+in Name
+instanceof Name
+new Name
+of Name
+return Name
+static Name
+super Name
+switch Name
+this Name
+throw Name
+try Name
+typeof Name
+var Name
+void Name
+while Name
+with Name
+yield Name
+await Name
+"""
+
+# ---------------------------------------------------------------- Program
+
+Program[Program]: b=&&(StatementList) EOF { this.ProgramNode(b) }
+StatementList[List<Statement>]: (x=Statement { x })*
+
+# ---------------------------------------------------------------- Statements
+
+Statement[Statement]:
+    | VariableStatement
+    | EmptyStatement
+    | BlockStatement
+    | IfStatement
+    | WhileStatement
+    | DoWhileStatement
+    | ForStatement
+    | ContinueStatement
+    | BreakStatement
+    | ReturnStatement
+    | ThrowStatement
+    | TryStatement
+    | SwitchStatement
+    | DebuggerStatement
+    | WithStatement
+    | FunctionStatement
+    | ClassStatement
+    | ImportStatement
+    | ExportStatement
+    | LabeledStatement
+    | ExpressionStatement
+
+EmptyStatement[Statement]: t=';' { this.EmptyNode(t) }
+BlockStatement[Statement]: a='{' s=&&(StatementList) &&'}' { this.BlockNode(a, s) }
+
+WithStatement[Statement]:
+    | k='with' &&'(' x=&&(Expression) &&')' b=&&(Statement) &&(Semi) { this.WithNode(k, x, b) }
+
+IfStatement[Statement]:
+    | k='if' &&'(' e=&&(Expression) &&')' t=&&(Statement) f=('else' s=&&(Statement) { s })? { this.IfNode(k, e, t, f) }
+
+WhileStatement[Statement]:
+    | k='while' &&'(' e=&&(Expression) &&')' b=&&(Statement) &&(Semi) { this.WhileNode(k, e, b) }
+DoWhileStatement[Statement]:
+    | k='do' b=&&(Statement) w='while' &&'(' e=&&(Expression) &&')' &&(Semi) { this.DoWhileNode(k, b, w, e) }
+
+ForStatement[Statement]:
+    | k='for' w='await'? &&'(' p=&&(ForPreamble) t=&&(ForTail) { this.ForNode(k, w, p, t) }
+ForPreamble[Node?]:
+    | ';' { null }
+    | 'var' l=&&(DeclList) { this.VarNode(this.TokenAt(_mark), l) }
+    | k=('let' | 'const') l=&&(DeclList) { this.VarNode(k, l) }
+    | x=&&(no_in(AssignExpression)) { x }
+ForTail[object]:
+    | i='in' e=&&(Expression) &&')' b=&&(Statement) { new ForTailData(In, i, null, e, b) }
+    | o='of' e=&&(Expression) &&')' b=&&(Statement) { new ForTailData(Of, o, null, e, b) }
+    | ';' s2=(Expression)? ';' s3=(Expression)? &&')' b=&&(Statement) { new ForTailData(Classic, null, s2, s3, b) }
+
+ContinueStatement[Statement]:
+    | k='continue' l=same_line_label &&(Semi) { this.BreakOrContinue(k, l, true) }
+BreakStatement[Statement]:
+    | k='break' l=same_line_label &&(Semi) { this.BreakOrContinue(k, l, false) }
+same_line_label[Node?]: ?no_nl x=&&(LabelName) { x }
+LabelName[Node]: n=NAME { this.Ident(n) }
+
+ReturnStatement[Statement]:
+    | k='return' ?no_nl x=&&(Expression) &&(Semi) { this.ReturnNode(k, x) }
+    | k='return' &&(Semi) { this.ReturnNode(k, null) }
+ThrowStatement[Statement]:
+    | k='throw' ?no_nl x=&&(Expression) &&(Semi) { this.ThrowNode(k, x) }
+
+TryStatement[Statement]:
+    | k='try' b=&&(BlockStatement) c=&&(CatchClause) f=('finally' x=&&(BlockStatement) { x })? { this.TryNode(k, b, c, f) }
+    | k='try' b=&&(BlockStatement) 'finally' f=&&(BlockStatement) { this.TryNode(k, b, null, f) }
+CatchClause[Node]:
+    | k='catch' p=('(' x=&&(BindingTarget) ')' { x })? b=&&(plain(unawaited(BlockStatement))) { this.CatchNode(k, p, b) }
+
+SwitchStatement[Statement]:
+    | k='switch' &&'(' e=&&(Expression) &&')' &&'{' c=SwitchCase* &&'}' { this.SwitchNode(k, e, c) }
+SwitchCase[Node]:
+    | k='case' x=&&(Expression) &&':' b=&&(StatementList) { this.SwitchCaseNode(k, x, b) }
+    | k='default' &&':' b=&&(StatementList) { this.SwitchCaseNode(k, null, b) }
+
+DebuggerStatement[Statement]: k='debugger' &&(Semi) { this.DebuggerNode(k) }
+
+VariableStatement[Statement]:
+    | k=('var' | 'const') l=&&(DeclList) &&(Semi) { this.VarNode(k, l) }
+    | k='let' ?let_declared l=&&(DeclList) &&(Semi) { this.VarNode(k, l) }
+DeclList[List<Node>]: a=&&(Declarator) r=(',' x=&&(Declarator) { x })* { Prepend(a, r) }
+Declarator[Node]: b=&&(BindingTarget) i=('=' x=&&(AssignExpression) { x })? { this.DeclaratorNode(b, i) }
+
+LabeledStatement[Statement]:
+    | n=&&(LabelName) &&':' s=&&(Statement) { this.LabeledNode(n, s) }
+
+ExpressionStatement[Statement]: x=&&(Expression) &&(Semi) { this.ExpressionStatementNode(x) }
+
+# ---------------------------------------------------------------- Declarations
+
+FunctionStatement[Statement]:
+    | f='async' 'function' ?no_nl g='*'? n=&&(BindingIdentifier) p=&&(ParameterList) b=&&(plain(awaitable(BlockStatement))) { this.FunctionNode(f, g, n, p, b, true, false) }
+    | f='function' g='*'? n=&&(BindingIdentifier) p=&&(ParameterList) b=&&(FunctionBodyByStar) { this.FunctionNode(f, g, n, p, b, false, false) }
+FunctionBodyByStar[Node]:
+    | yieldable(unawaited(BlockStatement))
+    | plain(unawaited(BlockStatement))
+
+ClassStatement[Statement]:
+    | k='class' n=&&(BindingIdentifier) h=ClassHeritage? b=&&(ClassBody) { this.ClassNode(k, n, h, b, true) }
+ClassHeritage[Node]: 'extends' x=&&(no_in(AssignExpression)) { x }
+ClassBody[Node]: a='{' m=ClassMember* &&'}' { this.ClassBodyNode(a, m) }
+ClassMember[Node]:
+    | t=';' { this.EmptyNode(this.TokenAt(_mark - 1)) }
+    | s='static' b='{' l=&&(plain(unawaited(StatementList))) &&'}' { this.StaticBlockNode(s, l) }
+    | s='static' m=&&(PlainMember) { this.MemberDone(m, s) }
+    | m=&&(PlainMember) { this.MemberDone(m, null) }
+PlainMember[MemberParts]:
+    | a='async' ?no_nl g='*'? k=&&(PropertyName) p=&&(ParameterList) v=&&(MethodBodyByAsync) { this.MethodParts(k, p, v, MemberUse.Method, g, a) }
+    | 'get' ?method_after_kw k=&&(PropertyName) p=&&(ParameterList) v=&&(MethodBody) { this.MethodParts(k, p, v, MemberUse.Get, null, this.TokenAt(_mark)) }
+    | 'set' ?method_after_kw k=&&(PropertyName) p=&&(ParameterList) v=&&(MethodBody) { this.MethodParts(k, p, v, MemberUse.Set, null, this.TokenAt(_mark)) }
+    | 'constructor' p=&&(ParameterList) v=&&(MethodBody) { this.MethodParts(this.Ident(this.TokenAt(_mark)), p, v, MemberUse.Constructor, null, this.TokenAt(_mark)) }
+    | g='*' k=&&(PropertyName) p=&&(ParameterList) v=&&(MethodBody) { this.MethodParts(k, p, v, MemberUse.Method, g, null) }
+    | k=&&(PropertyName) v=FieldInitializer? &&(Semi) { this.FieldParts(k, v) }
+MethodBody[Node]: plain(unawaited(BlockStatement))
+MethodBodyByAsync[Node]: plain(awaitable(BlockStatement))
+FieldInitializer[Node]: '=' x=&&(AssignExpression) { x }
+PropertyName[Node]:
+    | n=LiteralName { n }
+    | '[' x=&&(AssignExpression) &&']' { this.ComputedName(x) }
+LiteralName[Node]: t=(STRING | NUMBER | BIGINT) { this.Literal(t) } | n=NAME { this.Ident(n) }
+
+# ---------------------------------------------------------------- Modules
+
+ImportStatement[Statement]:
+    | k='import' i=&&(ImportClause) 'from' s=&&(StringOnly) &&(Semi) { this.ImportNode(k, i, s) }
+    | k='import' s=&&(StringOnly) &&(Semi) { this.ImportBareNode(k, s) }
+ImportClause[Node]:
+    | d=&&(DefaultImport) c=(',' x=&&(NamedImports) { x })? { this.ImportClauseNode(d, c) }
+    | n=&&(NamedImports) { this.ImportClauseNode(null, n) }
+    | '*' 'as' x=&&(BindingIdentifier) { this.ImportClauseNode(null, this.ImportStar(x)) }
+DefaultImport[Node]: n=&&(BindingIdentifier) { this.ImportDefault(n) }
+NamedImports[Node]: '{' s=ImportSpecifier+ &&'}' { this.ImportBraceNode(s) }
+ImportSpecifier[Node]:
+    | i=&&(ModuleExportName) 'as' l=&&(ModuleExportName) { this.ImportSpecNode(i, l) }
+    | n=&&(ModuleExportName) { this.ImportSpecNode(n, n) }
+ModuleExportName[Node]: t=STRING { this.Literal(t) } | n=NAME { this.Ident(n) }
+StringOnly[Node]: t=STRING { this.Literal(t) }
+ExportStatement[Statement]:
+    | k='export' 'default' 'async' 'function' ?no_nl g='*'? n=BindingIdentifier? p=&&(ParameterList) b=&&(plain(awaitable(BlockStatement))) { this.ExportDefaultFunction(k, g, n, p, b, true) }
+    | k='export' 'default' 'function' g='*'? n=BindingIdentifier? p=&&(ParameterList) b=&&(FunctionBodyByStar) { this.ExportDefaultFunction(k, g, n, p, b, false) }
+    | k='export' 'default' 'class' n=BindingIdentifier? h=ClassHeritage? b=&&(ClassBody) { this.ExportDefaultClass(k, n, h, b) }
+    | k='export' 'default' x=&&(AssignExpression) &&(Semi) { this.ExportDefault(k, x) }
+    | k='export' d=&&(ExportedDeclaration) { this.ExportDeclarations(k, d) }
+    | k='export' '{' s=ExportSpecifier* &&'}' f=('from' x=&&(StringOnly) { x })? &&(Semi) { this.ExportNames(k, s, f) }
+    | k='export' '*' 'as' e=&&(ModuleExportName) 'from' s=&&(StringOnly) &&(Semi) { this.ExportAll(k, e, s) }
+    | k='export' '*' 'from' s=&&(StringOnly) &&(Semi) { this.ExportAll(k, null, s) }
+ExportedDeclaration[Node]:
+    | 'var' l=&&(DeclList) &&(Semi) { this.VarNode(this.TokenAt(_mark), l) }
+    | k=('let' | 'const') l=&&(DeclList) &&(Semi) { this.VarNode(k, l) }
+    | f='async' 'function' ?no_nl g='*'? n=&&(BindingIdentifier) p=&&(ParameterList) b=&&(plain(awaitable(BlockStatement))) { this.FunctionNode(f, g, n, p, b, true, false) }
+    | f='function' g='*'? n=&&(BindingIdentifier) p=&&(ParameterList) b=&&(FunctionBodyByStar) { this.FunctionNode(f, g, n, p, b, false, false) }
+    | k='class' n=&&(BindingIdentifier) h=ClassHeritage? b=&&(ClassBody) { this.ClassNode(k, n, h, b, true) }
+ExportSpecifier[Node]:
+    | l=&&(ModuleExportName) 'as' e=&&(ModuleExportName) { this.ExportSpecNode(l, e) }
+    | n=&&(ModuleExportName) { this.ExportSpecNode(n, n) }
+
+# ---------------------------------------------------------------- Bindings
+
+BindingIdentifier[Node]: n=NAME { this.Ident(n) }
+BindingTarget[Node]:
+    | n=&&(BindingIdentifier) d=BindingDefault? { this.Bind(n, d) }
+    | '[' e=&&(ArrayBinding) &&']' d=BindingDefault? { this.ArrayBind(e, d) }
+    | '{' p=BindingProperty* &&'}' d=BindingDefault? { this.ObjectBind(p, d) }
+BindingDefault[Node]: '=' x=&&(AssignExpression) { x }
+ArrayBinding[List<Node?>]: (x=(BindingRest | BindingTarget) { x } | ',' { null })*
+BindingRest[Node]: r='...' t=&&(BindingTarget) { this.RestNode(r, t) }
+BindingProperty[Node]:
+    | r='...' t=&&(BindingTarget) { this.RestNode(r, t) }
+    | k=&&(BindingPropertyKey) ':' t=&&(BindingTarget) { this.BindingPropNode(k, t) }
+    | n=&&(BindingIdentifier) d=BindingDefault? { this.BindingShortNode(n, d) }
+BindingPropertyKey[Node]: LiteralName | '[' x=&&(AssignExpression) &&']' { this.ComputedName(x) }
+
+ParameterList[List<Node>]: '(' p=ParameterItem* &&')' { p }
+ParameterItem[Node]:
+    | r='...' t=&&(BindingTarget) { this.RestNode(r, t) }
+    | b=&&(BindingTarget) { b }
+
+# ---------------------------------------------------------------- Expressions
+
+Expression[Node]: a=&&(AssignExpression) r=(',' x=&&(AssignExpression) { x })+ { this.SequenceNode(a, r) } | AssignExpression
+
+AssignExpression[Node]:
+    | YieldExpression
+    | x=&&(ConditionalExpression) t=AssignTail? { t is null ? x : this.AssignmentNode(x, t) }
+AssignTail[Node]: o=AssignOperator y=&&(AssignExpression) { this.AssignTailNode(o, y) }
+AssignOperator[Node]: o=('=' | '+=' | '-=' | '*=' | '/=' | '%=' | '**=' | '<<=' | '>>=' | '>>>=' | '&=' | '|=' | '^=' | '&&=' | '||=' | '??=') { this.OperatorToken(o) }
+YieldExpression[Node]:
+    | k='yield' ?in_yieldable '*' x=&&(AssignExpression) { this.YieldNode(k, x, true) }
+    | k='yield' ?in_yieldable x=&&(YieldOperand) { this.YieldNode(k, x, false) }
+    | k='yield' ?in_yieldable { this.YieldNode(k, null, false) }
+YieldOperand[Node]: !(';' | ')' | ']' | '}' | ',' | ':' | EOF) x=&&(AssignExpression) { x }
+
+ConditionalExpression[Node]:
+    | t=&&(OrExpression) q=('?' a=&&(ConditionalMiddle) ':' x=&&(ConditionalExpression) { new ConditionalTailData(a, x) })? { this.ConditionalNode(t, q) }
+ConditionalMiddle[Node]: yieldable(ConditionalInner)
+ConditionalInner[Node]: YieldExpression | x=&&(OrExpression) { x }
+
+OrExpression[Node]: x=&&(AndExpression) r=(o='||' y=&&(AndExpression) { new BinaryTailData(o, y) })* { this.BinaryChain(x, r) }
+AndExpression[Node]: x=&&(CoalesceExpression) r=(o='&&' y=&&(CoalesceExpression) { new BinaryTailData(o, y) })* { this.BinaryChain(x, r) }
+CoalesceExpression[Node]: x=&&(EqualityExpression) r=(o='??' y=&&(EqualityExpression) { new BinaryTailData(o, y) })* { this.BinaryChain(x, r) }
+EqualityExpression[Node]: x=&&(RelationalExpression) r=EqualityTail* { this.BinaryChain(x, r) }
+EqualityTail[Node]: o=('==' | '!=' | '===' | '!==') y=&&(RelationalExpression) { new BinaryTailData(o, y) }
+RelationalTail[Node]:
+    | o=('<' | '>' | '<=' | '>=' | 'instanceof') y=&&(ShiftExpression) { new BinaryTailData(o, y) }
+    | o='in' ?in_allowed y=&&(ShiftExpression) { new BinaryTailData(o, y) }
+ShiftExpression[Node]: x=&&(AdditiveExpression) r=(o=('<<' | '>>' | '>>>') y=&&(AdditiveExpression) { new BinaryTailData(o, y) })* { this.BinaryChain(x, r) }
+AdditiveExpression[Node]: x=&&(MultiplicativeExpression) r=(o=('+' | '-') y=&&(MultiplicativeExpression) { new BinaryTailData(o, y) })* { this.BinaryChain(x, r) }
+MultiplicativeExpression[Node]: x=&&(ExponentExpression) r=(o=('*' | '/' | '%') y=&&(ExponentExpression) { new BinaryTailData(o, y) })* { this.BinaryChain(x, r) }
+ExponentExpression[Node]: x=&&(UnaryExpression) r=(o='**' y=&&(ExponentRight) { new BinaryTailData(o, y) })? { this.BinaryChain(x, r) }
+ExponentRight[Node]: o=('+' | '-' | '!' | '~' | 'typeof' | 'void' | 'delete') x=&&(ExponentRight) { this.UnaryNode(o, x) } | UnaryExpression
+
+RelationalExpression[Node]: x=&&(ShiftExpression) r=RelationalTail* { this.BinaryChain(x, r) }
+UnaryExpression[Node]:
+    | o=('!' | '~' | '+' | '-' | 'typeof' | 'void' | 'delete') x=&&(UnaryExpression) { this.UnaryNode(o, x) }
+    | k='await' ?in_awaitable x=&&(UnaryExpression) { this.AwaitNode(k, x) }
+    | o=('++' | '--') x=&&(UnaryExpression) { this.UpdateNode(o, x, true) }
+    | PostfixExpression
+
+PostfixExpression[Node]:
+    | x=&&(CallExpression) o=(?no_nl t=('++' | '--') { t })? { o is null ? x : this.UpdateNode(o, x, false) }
+CallExpression[Node]: x=&&(PrimaryExpression) ts=CallTail* { this.EndPrimary(x, ts) }
+CallTail[Node]:
+    | '.' n=&&(MemberName) { this.MemberTail(n, false) }
+    | '?.' n=&&(MemberAfterOptional) { this.MemberTail(n, true) }
+    | '[' x=&&(Expression) &&']' { this.IndexTail(x) }
+    | '(' a=&&(ArgumentList) &&')' { this.CallTail(a) }
+    | t=&&(TemplateLiteral) { this.TaggedTail(t) }
+MemberName[Node]: n=NAME { this.Ident(n) }
+MemberAfterOptional[Node]:
+    | n=&&(MemberName) { n }
+    | '[' x=&&(Expression) &&']' { this.IndexTail(x) }
+    | '(' a=&&(ArgumentList) &&')' { this.CallTail(a) }
+ArgumentList[List<Node?>]: (x=(Argument { x } | ',' { null }) { x0 })*
+Argument[Node]: '...' x=&&(AssignExpression) { this.SpreadNode(this.TokenAt(_mark - 1), x) } | AssignExpression
+
+PrimaryExpression[Node]:
+    | t='this' { this.ThisNode(t) }
+    | s='super' { this.SuperNode(s) }
+    | n='null' { this.NullNode(n) }
+    | b=('true' | 'false') { this.BooleanNode(b) }
+    | t=(NUMBER | BIGINT | STRING | REGEXP) { this.Literal(t) }
+    | n=NAME { this.Ident(n) }
+    | 'import' '(' a=&&(ArgumentListSingle) ')' { this.ImportCallNode(this.TokenAt(_mark - 2), a) }
+    | 'import' '.' 'meta' { this.ImportMeta(this.TokenAt(_mark - 2)) }
+    | 'new' &&(NewRest)
+    | f='async' 'function' ?no_nl g='*'? n=BindingIdentifier? p=&&(ParameterList) b=&&(plain(awaitable(BlockStatement))) { this.FunctionNode(f, g, n, p, b, true, true) }
+    | f='function' g='*'? n=BindingIdentifier? p=&&(ParameterList) b=&&(FunctionBodyByStar) { this.FunctionNode(f, g, n, p, b, false, true) }
+    | 'class' n=BindingIdentifier? h=ClassHeritage? b=&&(ClassBody) { this.ClassNode(this.TokenAt(_mark), n, h, b, false) }
+    | t=&&(TemplateLiteral) { this.PlainTemplate(t) }
+    | '(' &&(Parenthesized) &&')' { this.ParenthesizedTail(this.TokenAt(_mark - 2)) }
+    | '[' e=&&(ArrayList) &&']' { this.ArrayNode(e) }
+    | '{' p=ObjectProperty* &&'}' { this.ObjectNode(p) }
+    | a='async' ?no_nl x=&&(BindingIdentifier) '=>' ?no_nl b=&&(ArrowTailAwaitable) { this.ArrowNode(a, [this.Bind(x, null)], b, true) }
+    | x=&&(BindingIdentifier) '=>' ?no_nl b=&&(ArrowTailPlain) { this.ArrowNode(null, [this.Bind(x, null)], b, false) }
+NewRest[Node]:
+    | '.' 'target' { this.NewMeta(this.TokenAt(_mark - 2)) }
+    | callee=&&(NewCallee) a=('(' args=&&(ArgumentList) &&')' { args })? { this.NewNode(callee, a) }
+NewCallee[Node]: x=&&(PrimaryExpression) ts=NewTail* { this.EndNewCallee(x, ts) }
+NewTail[Node]:
+    | '.' n=&&(MemberName) { this.MemberTail(n, false) }
+    | '[' x=&&(Expression) &&']' { this.IndexTail(x) }
+
+Parenthesized[Node]:
+    | &&(ArrowParams) '=>' ?no_nl b=&&(ArrowParenTail) { this.ArrowParamsDone(b) }
+    | x=&&(Expression) { x }
+ArrowParams[List<Node?>]: (p=(ParameterItem { p0 }) { p0 } | ',' { null })*
+ArrowParenTail[Node]:
+    | '{' b=&&(ArrowBodyByTail) { this.ArrowBodyBlock(b) }
+    | x=&&(AssignExpression) { this.ArrowBodyExpr(x) }
+ArrowTailPlain[Node]: plain(unawaited(ArrowParenTail))
+ArrowTailAwaitable[Node]: plain(awaitable(ArrowParenTail))
+ArrowBodyByTail[Node]: plain(unawaited(BlockStatement))
+
+ArrayList[List<Node?>]: (x=(ArrayElement { x } | ',' { null }) { x0 })*
+ArrayElement[Node]: '...' x=&&(AssignExpression) { this.SpreadNode(this.TokenAt(_mark - 1), x) } | AssignExpression
+
+ObjectProperty[Node]:
+    | '...' x=&&(AssignExpression) { this.SpreadNode(this.TokenAt(_mark - 1), x) }
+    | a='async' ?no_nl g='*'? k=&&(PropertyName) p=&&(ParameterList) v=&&(MethodBodyByAsync) { this.ObjectMethodNode(k, p, v, MemberUse.Method, g, a) }
+    | 'get' ?method_after_kw k=&&(PropertyName) p=&&(ParameterList) v=&&(MethodBody) { this.ObjectMethodNode(k, p, v, MemberUse.Get, null, this.TokenAt(_mark)) }
+    | 'set' ?method_after_kw k=&&(PropertyName) p=&&(ParameterList) v=&&(MethodBody) { this.ObjectMethodNode(k, p, v, MemberUse.Set, null, this.TokenAt(_mark)) }
+    | g='*' k=&&(PropertyName) p=&&(ParameterList) v=&&(MethodBody) { this.ObjectMethodNode(k, p, v, MemberUse.Method, g, null) }
+    | k=&&(PropertyName) ':' v=&&(AssignExpression) { this.ObjectPropNode(k, v) }
+    | n=&&(BindingIdentifier) d=('=' x=&&(AssignExpression) { x })? { this.ObjectShortNode(n, d) }
+
+ArgumentListSingle[Node]: x=&&(AssignExpression) y=(',' z=&&(AssignExpression) { z })? { this.OptionsPair(x, y) }
+
+# ---------------------------------------------------------------- Templates
+
+TemplateLiteral[Node]: a=TMID p=TemplateMid* e=(x=TEND { x })? { this.TemplateNode(a, p, e) }
+TemplateMid[Node]: x=&&(Expression) '}' m=TMID { this.TemplateMidNode(m) }
+
+# ---------------------------------------------------------------- Automatic semicolons
+
+Semi[object]: ';' | &('}' | EOF) | ?after_nl { Dummy }
