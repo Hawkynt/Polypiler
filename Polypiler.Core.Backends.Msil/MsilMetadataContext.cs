@@ -282,7 +282,7 @@ internal sealed class MsilMetadataContext {
     if (type.IsStruct)
       return this.DeclaredTypes[type.StructType!];
     if (type.IsOptional)
-      return this.GetNullableSpec(type.Underlying!);
+      return MsilMethodCompiler.IsOptionalReference(type) ? this.GetTypeToken(type.Underlying!) : this.GetNullableSpec(type.Underlying!);
     if (type.IsObject)
       return type.ClassType is { } cls ? this.GetClassToken(cls) : this.GetInterfaceToken(type.InterfaceType!);
     if (type.IsFunction)
@@ -369,6 +369,9 @@ internal sealed class MsilMetadataContext {
         break;
       case IrTypeKind.Struct:
         encoder.Type(this.DeclaredTypes[type.StructType!], isValueType: true);
+        break;
+      case IrTypeKind.Optional when MsilMethodCompiler.IsOptionalReference(type):
+        this.EncodeType(encoder, type.Underlying!);
         break;
       case IrTypeKind.Optional: {
         var args = encoder.GenericInstantiation(this.GetBclType("System", "Nullable`1"), 1, isValueType: true);

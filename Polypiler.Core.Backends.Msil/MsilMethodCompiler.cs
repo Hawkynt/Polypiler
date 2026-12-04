@@ -717,6 +717,9 @@ internal sealed partial class MsilMethodCompiler {
   }
 
   private void EmitExpr(IrExpr expr) {
+    if (this.TryEmitOptionalReference(expr))
+      return;
+
     switch (expr) {
       case IrConst constant:
         this.EmitConstValue(constant.Type, constant.Value);
@@ -2186,10 +2189,10 @@ internal sealed partial class MsilMethodCompiler {
   }
 
   private static bool IsClrValueType(IrType type)
-    => type.IsStruct || type.IsOptional || type.IsView || type.IsMemory || type.IsPointer;
+    => type.IsStruct || type.IsOptional && !IsOptionalReference(type) || type.IsView || type.IsMemory || type.IsPointer;
 
   private static bool IsClrReferenceType(IrType type)
-    => type.IsString || type.IsArray || type.IsObject || type.IsFunction || type.IsCollection || type.IsLazySequence || type.IsAsync;
+    => type.IsString || type.IsArray || type.IsObject || type.IsFunction || type.IsCollection || type.IsLazySequence || type.IsAsync || IsOptionalReference(type);
 
   private void EmitDefaultValue(IrType type) {
     if (IsClrValueType(type)) {

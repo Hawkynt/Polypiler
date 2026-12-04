@@ -132,6 +132,7 @@ How each backend writes an optional of a reference (#1756). Some never copies th
 | Rust, an array, a string or a function value | the nullable reference, `Option<…>` | `None` | `x` | `x.is_none()` | `x` |
 | Visual Basic .NET, an array, a string or an object | `T` | `Nothing` | `x` | `x Is Nothing` | `x`; `??` is `If(x, fallback)` |
 | Visual Basic 6 / VBA, a string or an array | `Variant` | `Empty` | `x` | `IsEmpty(x)` | `x` |
+| MSIL | the reference type | `ldnull` | `x` | `x == null` | `x`; untested, `InvalidOperationException` for `null` |
 
 **C++.** A list, an array and a map are values in C++, so an optional cannot hold one without
 copying it. Their optional is a `std::shared_ptr`: a variable an optional is made of lives in a
