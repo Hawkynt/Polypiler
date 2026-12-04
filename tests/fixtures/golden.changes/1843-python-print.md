@@ -1,0 +1,1 @@
+- tests/fixtures/python/print/golden/print.golden: what every function of tests/fixtures/python/print/print.py returns or raises and writes to standard output on every int from -3 to 12, the oracle of print (#1843) (source: tests/fixtures/python/print/capture.py run by CPython 3.14.10 with -I -B -X utf8)

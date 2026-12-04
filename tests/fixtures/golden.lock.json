@@ -8082,6 +8082,11 @@
       "bytes": 65922
     },
     {
+      "path": "tests/fixtures/python/print/golden/print.golden",
+      "sha256": "ffc6dd4c4ae7ea08a558a0117b70a0a8a19d1f1fd3601fe6c3aba2db9b6394c2",
+      "bytes": 10246
+    },
+    {
       "path": "tests/fixtures/python/semantics/golden/operators.golden",
       "sha256": "a901bf12b8523e4ee8ac5c897c97d858c193fc8d7a4cca31266e60ec7eba0df6",
       "bytes": 921578
