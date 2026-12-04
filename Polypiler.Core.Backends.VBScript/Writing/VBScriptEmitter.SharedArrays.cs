@@ -18,21 +18,25 @@ public static partial class VBScriptEmitter {
     /// <summary>The representatives of the classes of places that hold their arrays in a <c>ply_Arr</c>.</summary>
     private readonly HashSet<object> _sharedSlots = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>The place of the elements of each type of list and map that holds arrays (#1799).</summary>
+    private readonly Dictionary<IrType, object> _elementSlots = [];
+
     /// <summary>The place the function being written returns into, or <see langword="null"/> in a lambda.</summary>
     private object? _resultSlot;
 
     /// <summary>
     /// Finds the arrays VBScript has to share (#1785). The IR shares an array between every place it
     /// is given to; VBScript copies it on every assignment. Places an array moves between - a local, a
-    /// parameter, a global, a field of a class and the result of a function - form one class each. A
-    /// class is shared when a copy into one of its places is one a run could tell from sharing
-    /// (<see cref="AnalyzeArrayCopies"/>), and an element of an array of the class is stored: each
-    /// place of it then holds a <c>ply_Arr</c>, given on with <c>Set</c>. Every other array stays a
-    /// VBScript array, since a copy that is never changed is the same array to every run. A place the
-    /// writer gives a form of its own - a local a lambda captures, a parameter of a lambda or of a
-    /// function used as a value, a field of a structure, the element of a loop over a collection, the
-    /// result of an iterator or of an async function - is pinned: it never joins a class, and a shared
-    /// array copied into it is refused.
+    /// parameter, a global, a field of a class, the result of a function and the elements of every list
+    /// or map of one type (#1799) - form one class each. A class is shared when a copy into one of its
+    /// places is one a run could tell from sharing (<see cref="AnalyzeArrayCopies"/>), or a store into
+    /// an array a collection lends, and an element of an array of the class is stored: each place of it
+    /// then holds a <c>ply_Arr</c>, given on with <c>Set</c>. Every other array stays a VBScript array,
+    /// since a copy that is never changed is the same array to every run. A place the writer gives a
+    /// form of its own - a local a lambda captures, a parameter of a lambda or of a function used as a
+    /// value, a field of a structure, the key of a loop over a map, the element of a loop over a set or
+    /// a sequence, the result of an iterator or of an async function - is pinned: it never joins a
+    /// class, and a shared array copied into it is refused.
     /// </summary>
     private void AnalyzeSharedArrays(IrModule module) {
       foreach (var field in module.Types.OfType<IrStructType>().SelectMany(type => type.Fields))
@@ -53,7 +57,7 @@ public static partial class VBScriptEmitter {
       foreach (var global in module.Globals.Where(global => global.Initializer is not null)) {
         this.JoinCopy(null, global.Initializer!, global, observed);
         foreach (var node in DirectExprNodes(global.Initializer!))
-          this.JoinExpression(node, observed, changed);
+          this.JoinExpression(null, node, observed, changed);
       }
 
       var mutated = changed.Select(this.Find).ToHashSet(ReferenceEqualityComparer.Instance);
@@ -95,7 +99,7 @@ public static partial class VBScriptEmitter {
       foreach (var block in Blocks(function.Body))
         foreach (var statement in block.Statements)
           if (statement is IrForEachCollection loop)
-            this._pinnedSlots.UnionWith(new[] { loop.Element, loop.Value }.OfType<IrLocal>());
+            this._pinnedSlots.UnionWith(new[] { loop.Element, loop.Value }.OfType<IrLocal>().Where(local => !ReferenceEquals(local, LoopElement(loop))));
           else if (statement is IrForEachSequence sequence)
             this._pinnedSlots.Add(sequence.Element);
     }
@@ -123,18 +127,27 @@ public static partial class VBScriptEmitter {
               observed.Add(function!);
           break;
         case IrStore store:
-          this.Changed(store.Array, changed);
+          this.Changed(store.Array, observed, changed);
+          break;
+        case IrForEachCollection loop when LoopElement(loop) is { } element && this.JoinSlots(element, this.ElementSlot(loop.Collection.Type)):
+          // Each pass gives the local an array the collection lends, as `var x = l[i]` would.
+          observed.Add(element);
           break;
       }
 
       foreach (var expression in IrTree.Expressions(statement))
         foreach (var node in DirectExprNodes(expression))
-          this.JoinExpression(node, observed, changed);
+          this.JoinExpression(statement, node, observed, changed);
     }
 
     /// <summary>Joins the places an expression passes an array to, and notes the arrays it changes.</summary>
-    private void JoinExpression(IrExpr node, List<object> observed, List<object> changed) {
+    private void JoinExpression(IrStmt? statement, IrExpr node, List<object> observed, List<object> changed) {
       switch (node) {
+        case IrCollection collection when Stored(collection).Count > 0 && this.ElementSlot(CollectionOf(collection)) is { } elements:
+          var direct = statement is IrExprStmt { Expression: var whole } && ReferenceEquals(whole, collection) ? statement : null;
+          foreach (var value in Stored(collection))
+            this.JoinCopy(direct, value, elements, observed);
+          break;
         case IrBind bind:
           this.JoinCopy(null, bind.Value, bind.Local, observed);
           break;
@@ -154,13 +167,13 @@ public static partial class VBScriptEmitter {
           this.JoinArguments(invoke.Arguments, [], 0, observed, changed);
           break;
         case IrStep { Target: IrArrayLoad load }:
-          this.Changed(load.Array, changed);
+          this.Changed(load.Array, observed, changed);
           break;
         case IrIntrinsic { Op: IrIntrinsicOp.ArrayCopy } copy:
-          this.Changed(copy.Arguments[2], changed);
+          this.Changed(copy.Arguments[2], observed, changed);
           break;
         case IrIntrinsic { Op: IrIntrinsicOp.ArrayFill or IrIntrinsicOp.ArrayClear or IrIntrinsicOp.StoreLittle or IrIntrinsicOp.StoreBig } filled:
-          this.Changed(filled.Arguments[0], changed);
+          this.Changed(filled.Arguments[0], observed, changed);
           break;
       }
     }
@@ -175,7 +188,7 @@ public static partial class VBScriptEmitter {
 
     /// <summary>
     /// Joins the arguments of a call with the parameters of every function it may run; a field passed
-    /// to a parameter the callee changes is noted. An array passed where it joins no parameter - to a
+    /// or an array a collection lends to a parameter the callee changes is noted. An array passed where it joins no parameter - to a
     /// function value, to a function not of the module, to a pinned parameter - may be changed there,
     /// as VBScript passes the variable itself, unless the callee only reads it.
     /// </summary>
@@ -193,7 +206,7 @@ public static partial class VBScriptEmitter {
             if (!this.JoinSlots(slot, parameter)) {
               if (slot is not null && !onlyRead)
                 changed.Add(slot);
-            } else if (source is IrFieldLoad && !onlyRead) {
+            } else if (source is (IrFieldLoad or IrCollection) && !onlyRead) {
               observed.Add(parameter);
             }
           }
@@ -201,13 +214,37 @@ public static partial class VBScriptEmitter {
       }
     }
 
-    /// <summary>Notes the places whose array an element is stored into; the places one store may change are joined.</summary>
-    private void Changed(IrExpr array, List<object> changed) {
+    /// <summary>
+    /// Notes the places whose array an element is stored into; the places one store may change are
+    /// joined. A store into the array a collection lends is a store into a copy, which a run can tell.
+    /// </summary>
+    private void Changed(IrExpr array, List<object> observed, List<object> changed) {
       var slots = Sources(array).Select(source => this.Slot(source)).OfType<object>().ToList();
       foreach (var other in slots.Skip(1))
         this.JoinSlots(slots[0], other);
       changed.AddRange(slots);
+      observed.AddRange(Sources(array).Where(source => source is IrCollection).Select(source => this.Slot(source)).OfType<object>());
     }
+
+    /// <summary>The place of the elements of a list or a map of arrays, or <see langword="null"/>: a set keeps its arrays as keys, which stay refused.</summary>
+    private object? ElementSlot(IrType collection) {
+      if (collection.Kind is not (IrTypeKind.List or IrTypeKind.Map) || collection.Element is not { IsArray: true })
+        return null;
+      if (!this._elementSlots.TryGetValue(collection, out var slot))
+        this._elementSlots[collection] = slot = new object();
+      return slot;
+    }
+
+    /// <summary>The type of the collection an operation stores into.</summary>
+    private static IrType CollectionOf(IrCollection collection)
+      => collection.Op == IrCollectionOp.ListOf ? collection.Type : collection.Arguments[0].Type;
+
+    /// <summary>The local of a loop over a list or a map that each pass gives an array of the collection, or <see langword="null"/>.</summary>
+    private static IrLocal? LoopElement(IrForEachCollection loop) => loop.Collection.Type.Kind switch {
+      IrTypeKind.List when loop.Element is { Type.IsArray: true } element => element,
+      IrTypeKind.Map when loop.Value is { Type.IsArray: true } value => value,
+      _ => null
+    };
 
     /// <summary>Whether a function only indexes and measures a parameter.</summary>
     private static bool OnlyRead(IrFunction function, IrLocal parameter) {
@@ -249,7 +286,7 @@ public static partial class VBScriptEmitter {
       => value is IrConditional conditional ? Sources(conditional.WhenTrue).Concat(Sources(conditional.WhenFalse)) : [value];
 
     /// <summary>Whether an expression names a variable or a field, whose array another holder may keep.</summary>
-    private static bool IsHolder(IrExpr value) => value is IrLocalRef or IrGlobalRef or IrFieldLoad;
+    private static bool IsHolder(IrExpr value) => value is IrLocalRef or IrGlobalRef or IrFieldLoad || (value is IrCollection collection && LendsArray(collection));
 
     /// <summary>The place an expression of an array type reads, or the function whose result it is; otherwise <see langword="null"/>.</summary>
     private object? Slot(IrExpr expression) => !expression.Type.IsArray ? null : expression switch {
@@ -259,6 +296,7 @@ public static partial class VBScriptEmitter {
       IrFieldLoad field => field.Field,
       IrCall call => this._functionMap.GetValueOrDefault(call.Function),
       IrMethodCall call => this.Family(call).FirstOrDefault(),
+      IrCollection collection when LendsArray(collection) => this.ElementSlot(collection.Arguments[0].Type),
       _ => null
     };
 
@@ -313,7 +351,7 @@ public static partial class VBScriptEmitter {
     /// <summary>The array of a shared place as a VBScript array, a copy for reading: a call's holder goes through a temporary.</summary>
     private string EmitSharedRead(IrExpr value, StringBuilder pre, int indent) {
       var holder = this.EmitExprCore(value, pre, indent);
-      if (value is IrCall or IrMethodCall or IrBind) {
+      if (value is IrCall or IrMethodCall or IrBind or IrCollection) {
         var held = this.NewTemp("ply_h");
         pre.Append(Indent(indent)).Append("Set ").Append(held).Append(" = ").Append(holder).Append('\n');
         holder = held;
@@ -327,7 +365,7 @@ public static partial class VBScriptEmitter {
       foreach (var source in Sources(array).Where(source => !this.IsSharedArray(source) && this.Slot(source) is { } slot && this._pinnedSlots.Contains(slot)))
         this.ReportConstruct($"the array {SourceName(source)} changed where a shared array may be, which VBScript would copy where the IR shares it");
       var holder = this.EmitHolder(array, pre, indent);
-      if (array is not (IrCall or IrMethodCall or IrBind))
+      if (array is not (IrCall or IrMethodCall or IrBind or IrCollection))
         return holder;
       var held = this.NewTemp("ply_h");
       pre.Append(Indent(indent)).Append("Set ").Append(held).Append(" = ").Append(holder).Append('\n');
@@ -339,6 +377,12 @@ public static partial class VBScriptEmitter {
 
     /// <summary>The holder a shared place starts with, before anything is assigned to it: of no array, as VBScript's own arrays start.</summary>
     private string EmptyHolder() => $"{this.Use(VBScriptHelpers.SharedArray)}(Null)";
+
+    /// <summary>A value a collection operation stores: a shared array as its holder.</summary>
+    private string EmitStored(IrCollection collection, IrExpr value, StringBuilder pre, int indent)
+      => value.Type.IsArray && this.IsShared(this.ElementSlot(CollectionOf(collection)))
+        ? this.EmitHolder(value, pre, indent)
+        : this.CopyIfStruct(value.Type, this.EmitExpr(value, pre, indent), pre, indent);
 
     /// <summary>The store of the value a function returns into the place that returns it.</summary>
     private string ReturnStore(IrType type, string target, string value, string pad)
@@ -352,6 +396,7 @@ public static partial class VBScriptEmitter {
       IrFieldLoad field => $"the field {field.Field.Name}",
       IrCall call => $"the result of {call.Function}",
       IrMethodCall call => $"the result of {call.Method.Name}",
+      IrCollection => "of a collection",
       _ => "of the expression"
     };
 

@@ -4,7 +4,7 @@
 ([#1133](https://github.com/Hawkynt/Polypiler/issues/1133)), with arrays shared by two holders
 copied only where no run can tell ([#1772](https://github.com/Hawkynt/Polypiler/issues/1772)), also through a
 collection or a field passed to an array parameter ([#1784](https://github.com/Hawkynt/Polypiler/issues/1784)),
-and arrays that are aliased and changed shared through a holder ([#1785](https://github.com/Hawkynt/Polypiler/issues/1785)),
+and arrays that are aliased and changed shared through a holder ([#1785](https://github.com/Hawkynt/Polypiler/issues/1785)), also in a list or a map ([#1799](https://github.com/Hawkynt/Polypiler/issues/1799)),
 checked by Microsoft's cscript and by Wine's. Related: [VBScript frontend](VBSCRIPT-FRONTEND.md).
 
 The backend (`Polypiler.Core.Backends.VBScript`) writes a verified IR module as a standalone VBScript
@@ -69,24 +69,17 @@ VBScript makes three more copies of an array (#1784):
 - **A field passed `ByRef` is a temporary.** `F(o.items)` passes a copy, so the callee's element
   stores are lost. Wine's cscript confirms this.
 
-The backend keeps the arrays in a collection from ever changing in place. Once that holds, a copy of
-one is the same array to every run. So:
+An array of a collection that no run sees change is the same array to every run, and is stored and
+lent as a VBScript array: one an expression makes, a local moved in, an element only indexed and
+measured (`l(0)(1)`, `UBound(l(0))`), the element of a `For Each` that is only read, an element passed
+to a parameter the callee only reads. Every other array of a list or a map is shared (#1799, below):
+the elements of each type of list and map form one place, joined with every place an array moves to
+or from. A field passed to a parameter of a function of the module is shared the same way (#1785).
 
-- **An array put into a collection** is checked like any other copy. An array that an expression
-  makes is put in as it is, and so is a local that is moved in. An array that a local, a field or a
-  global still holds is refused: `the array a assigned to a collection`.
-- **An array a collection lends** may be indexed or measured (`l(0)(1)`, `UBound(l(0))`). It may be
-  given to a local of the function that is only indexed and measured, including the element of a
-  `For Each` over the collection. It may be passed to a parameter that the callee only indexes and
-  measures. Any other use is refused with `an array of a collection ...`: an element store into it,
-  a local that changes or passes it on, a field, the result, a function value, or any other operation.
-- **A field passed to an array parameter** is refused when the callee does more than index and
-  measure the parameter: `the array the field Items passed to the parameter p of W`. A call chosen at
-  run time checks every method that overrides the same root method or implements the interface
-  method. A function value is never known, so a field passed to one is refused.
-
-These rules are deliberately narrow; a field passed to a parameter of a function of the module is
-shared instead (#1785). The arrays of a collection stay refused until #1799.
+What cannot share stays refused with `PLY2650`: a set, which keeps its arrays as keys; an array of a
+collection that reaches a function value or another place that keeps a form of its own; and a field
+passed to a function value, which VBScript passes as a temporary (`the array the field Items passed
+to the parameter p of W` where the callee is not known).
 
 ## Shared arrays
 
@@ -95,11 +88,12 @@ An array that two places hold and one of them changes is shared through an objec
 places an array moves between into classes: a local, a parameter, a global, a field of a class and
 the result of a function. A declaration, an assignment, a field store, a return and an argument each
 join their two places; a call chosen at run time joins the parameters and results of every method it
-may run. A class is shared when both of these hold:
+may run. The elements of each type of list and map are one more place: an array put into the collection joins it, and so does a place given an array the collection lends. A class is shared when both of these hold:
 
 - **a copy into one of its places a run could tell from sharing**, by the rules above: `var b = a`
   where `a` is read later, a field given to a local, a parameter returned, a field passed to a
-  parameter the callee changes;
+  parameter the callee changes, an array a local keeps put into a collection, an array a collection
+  lends changed or given on;
 - **an element of one of its arrays is stored**: `b[0] = 7`, `b[i]++`, `Array.Fill`, `Array.Copy`
   into it, or a pass to a function value or a parameter outside the class, which VBScript passes
   `ByRef`.
@@ -123,7 +117,8 @@ changes is the same array to every run, and one that is changed but never aliase
 goldens translate as before.
 
 Some places keep a form of their own and join no class: a local a lambda captures, a parameter of a
-lambda or of a function used as a value, a field of a structure, the element of a loop over a
-collection or a sequence, the result of an iterator or of an async function, an element of a
-collection. A shared array copied into one of them is refused with `PLY2650`, for example
-`the shared array b passed to a function value` or `the shared array a assigned to a collection`.
+lambda or of a function used as a value, a field of a structure, the element of a loop over a set or a
+sequence, the result of an iterator or of an async function, an element of a set. A shared array
+copied into one of them is refused with `PLY2650`, for example `the shared array b passed to a
+function value`. A list or a map of a shared class stores the holder itself, so `l(0)` is the array
+every place of the class sees.

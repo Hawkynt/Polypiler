@@ -58,6 +58,37 @@ public sealed class VBScriptSharedArrayTests {
   public void AnArrayAliasedAndChanged_RunsAsTheInterpreterComputes(string place, string source, int result)
     => Assert.That(RunLines(LegalizedEmit(ImportCSharpRaw(source)), "WScript.Echo F()"), Is.EqualTo(new[] { result.ToString(System.Globalization.CultureInfo.InvariantCulture) }), place);
 
+  /// <summary>Arrays shared through a list or a map (#1799), and what <c>T.F()</c> returns.</summary>
+  private static readonly object[] _sharedInCollections = [
+    new object[] { "map element changed", "public static class T { public static int F() { var m = new System.Collections.Generic.Dictionary<int, int[]>(); m[1] = new int[2]; m[1][0] = 7; return m[1][0]; } }", 7 },
+    new object[] { "list element changed", "public static class T { public static int F() { var l = new System.Collections.Generic.List<int[]>(); l.Add(new int[2]); l[0][0] = 7; return l[0][0]; } }", 7 },
+    new object[] { "list element given to a local", "public static class T { public static int F() { var l = new System.Collections.Generic.List<int[]>(); l.Add(new int[2]); var b = l[0]; b[0] = 7; return l[0][0]; } }", 7 },
+    new object[] { "local added to a list", "public static class T { public static int F() { var l = new System.Collections.Generic.List<int[]>(); var a = new int[2]; l.Add(a); l[0][0] = 7; return a[0]; } }", 7 },
+    new object[] { "list element returned", "public static class T { public static int[] G(System.Collections.Generic.List<int[]> l) { return l[0]; } public static int F() { var l = new System.Collections.Generic.List<int[]>(); l.Add(new int[2]); G(l)[0] = 7; return l[0][0]; } }", 7 },
+    new object[] { "list element passed to a function", "public static class T { public static void W(int[] p) { p[0] = 7; } public static int F() { var l = new System.Collections.Generic.List<int[]>(); l.Add(new int[2]); W(l[0]); return l[0][0]; } }", 7 },
+    new object[] { "loop over a list", "public static class T { public static int F() { var l = new System.Collections.Generic.List<int[]>(); l.Add(new int[2]); foreach (var x in l) x[0] = 7; return l[0][0]; } }", 7 },
+    new object[] { "list of a local", "public static class T { public static int F() { var a = new int[2]; var l = new System.Collections.Generic.List<int[]> { a }; a[0] = 7; return l[0][0]; } }", 7 },
+    new object[] { "aliased local added", "public static class T { public static int F() { var a = new int[2]; var b = a; b[0] = 1; var l = new System.Collections.Generic.List<int[]>(); l.Add(a); return l[0][0]; } }", 1 },
+    new object[] { "list element given to a field", "public sealed class Box { public int[] Items = new int[2]; } public static class T { public static int F() { var l = new System.Collections.Generic.List<int[]>(); l.Add(new int[2]); var box = new Box(); box.Items = l[0]; box.Items[0] = 7; return l[0][0]; } }", 7 },
+    new object[] { "list elements of a conditional", "public static class T { public static int F() { return G(true) * 10 + G(false); } public static int G(bool c) { var l = new System.Collections.Generic.List<int[]>(); l.Add(new int[2]); l.Add(new int[2]); var b = c ? l[0] : l[1]; b[0] = 7; return l[0][0]; } }", 70 },
+    new object[] { "loop over a map", "public static class T { public static int F() { var m = new System.Collections.Generic.Dictionary<int, int[]>(); m[1] = new int[2]; foreach (var entry in m) entry.Value[0] = 7; return m[1][0]; } }", 7 },
+    new object[] { "list set and insert", "public static class T { public static int F() { var l = new System.Collections.Generic.List<int[]>(); var a = new int[1]; var b = new int[1]; l.Add(new int[1]); l[0] = a; l.Insert(0, b); l[0][0] = 3; l[1][0] = 4; return a[0] * 10 + b[0]; } }", 43 },
+    new object[] { "map add and try add", "public static class T { public static int F() { var m = new System.Collections.Generic.Dictionary<int, int[]>(); var a = new int[1]; m.Add(1, a); m.TryAdd(2, a); m[2][0] = 6; return a[0] + m[1][0]; } }", 12 }
+  ];
+
+  [TestCaseSource(nameof(_sharedInCollections))]
+  public void AnArrayInACollectionAliasedAndChanged_IsShared(string place, string source, int result) {
+    var module = ImportCSharpRaw(source);
+    Assert.That(VBScriptEmitter.Check(module), Is.Empty, place);
+    Assert.That(IrInterpreter.Call(module, "F", []), Is.EqualTo(result), place);
+    Assert.That(Emit(module), Does.Contain("Class ply_Arr"), place);
+  }
+
+  [TestCaseSource(nameof(_sharedInCollections))]
+  [Category("EndToEnd")]
+  public void AnArrayInACollectionAliasedAndChanged_RunsAsTheInterpreterComputes(string place, string source, int result)
+    => Assert.That(RunLines(LegalizedEmit(ImportCSharpRaw(source)), "WScript.Echo F()"), Is.EqualTo(new[] { result.ToString(System.Globalization.CultureInfo.InvariantCulture) }), place);
+
   /// <summary>A global whose initializer is the array of a global declared before it, changed through the second.</summary>
   private static IrModule GlobalOfGlobal() {
     var held = new IrGlobal("held", IrType.Array(IrType.I32), new IrNewArray(IrType.Array(IrType.I32), I(2)));
@@ -149,7 +180,6 @@ public sealed class VBScriptSharedArrayTests {
   /// <summary>Test design 2: shared arrays copied where they cannot stay shared, and the copy each names.</summary>
   private static readonly object[] _refused = [
     new object[] { "public static class T { public static int F() { var a = new int[2]; var b = a; System.Action<int[]> w = p => { p[0] = 7; }; w(b); return a[0]; } }", "the shared array b passed to a function value" },
-    new object[] { "public static class T { public static int F() { var a = new int[2]; var b = a; b[0] = 1; var l = new System.Collections.Generic.List<int[]>(); l.Add(a); return l[0][0]; } }", "the shared array a assigned to a collection" },
     new object[] { "public static class T { public static int F() { var a = new int[2]; var b = a; b[0] = 1; int[] c = null; c = a; System.Func<int> h = () => c[0]; return h(); } }", "the shared array a assigned to c" },
     new object[] { "public static class T { public static int F() { var a = new int[2]; var b = a; b[0] = 1; System.Func<int[]> g = () => a; return g()[0]; } }", "the array a assigned to b" },
     new object[] { "public static class T { public static int F() { System.Func<int[]> g = () => { var x = new int[1]; var y = x; y[0] = 3; return x; }; return g()[0]; } }", "the shared array x assigned to the result" },

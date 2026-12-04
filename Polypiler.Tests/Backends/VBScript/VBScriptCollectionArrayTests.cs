@@ -9,35 +9,17 @@ namespace Polypiler.Tests.Backends.VBScript;
 /// <summary>
 /// An array in a collection, and a field passed to an array parameter (#1784). VBScript copies an array
 /// when a list or a map stores it and again when one gives it back. It also passes a field to a
-/// <c>ByRef</c> parameter as a temporary. So where the IR shares the array and a run could tell, the
-/// copy is refused with <c>PLY2650</c>, naming it. An array the collection only lends to be indexed or
-/// measured is translated, and so is a field passed to a parameter the callee only reads. The
+/// <c>ByRef</c> parameter as a temporary. Where the IR shares the array and a run could tell, the array
+/// is shared through a holder (#1785, #1799, <see cref="VBScriptSharedArrayTests"/>); where it would
+/// reach a function value or another place that cannot share it, the copy is refused with
+/// <c>PLY2650</c>, naming it. An array the collection only lends to be indexed or measured is
+/// translated as a VBScript array, and so is a field passed to a parameter the callee only reads. The
 /// interpreter is the oracle, and cscript runs what is written.
 /// </summary>
 [TestFixture]
 public sealed class VBScriptCollectionArrayTests {
 
   private const string Box = "public sealed class Box { public int[] Items = new int[2]; }";
-
-  /// <summary>Classes and methods whose copy any run could tell from sharing, and the copy each names.</summary>
-  private static readonly object[] _refused = [
-    new object[] { "public static int F() { var l = new System.Collections.Generic.List<int[]>(); var a = new int[2]; l.Add(a); l[0][0] = 7; return a[0]; }", "the array a assigned to a collection" },
-    new object[] { "public static int F() { var l = new System.Collections.Generic.List<int[]>(); l.Add(new int[2]); l[0][0] = 7; return l[0][0]; }", "an array of a collection changed" },
-    new object[] { "public static int F() { var l = new System.Collections.Generic.List<int[]>(); l.Add(new int[2]); var b = l[0]; b[0] = 7; return l[0][0]; }", "an array of a collection assigned to b" },
-    new object[] { "public static int F() { var m = new System.Collections.Generic.Dictionary<int, int[]>(); m[1] = new int[2]; m[1][0] = 7; return m[1][0]; }", "an array of a collection changed" },
-    new object[] { "public static int[] G(System.Collections.Generic.List<int[]> l) { return l[0]; } public static int F() { var l = new System.Collections.Generic.List<int[]>(); l.Add(new int[2]); G(l)[0] = 7; return l[0][0]; }", "an array of a collection assigned to the result" },
-    new object[] { "public static void W(int[] p) { p[0] = 7; } public static int F() { var l = new System.Collections.Generic.List<int[]>(); l.Add(new int[2]); W(l[0]); return l[0][0]; }", "an array of a collection passed to the parameter p of W" },
-    new object[] { "public static int F() { var l = new System.Collections.Generic.List<int[]>(); l.Add(new int[2]); foreach (var x in l) x[0] = 7; return l[0][0]; }", "an array of a collection assigned to x" },
-    new object[] { "public static int F() { var a = new int[2]; var l = new System.Collections.Generic.List<int[]> { a }; a[0] = 7; return l[0][0]; }", "the array a assigned to a collection" }
-  ];
-
-  [TestCaseSource(nameof(_refused))]
-  public void ACopyARunCouldTellFromSharing_IsRefusedByName(string methods, string copy) {
-    var module = ImportCSharp(methods);
-    var problems = VBScriptEmitter.Check(module);
-    Assert.That(problems.Select(problem => problem.Code), Has.All.EqualTo(VBScriptEmitter.UnsupportedConstructCode));
-    Assert.That(problems.Select(problem => problem.Message), Has.Some.Contains(copy).And.Some.Contains("which VBScript would copy where the IR shares it"));
-  }
 
   /// <summary>A field passed through a delegate: the callee is unknown, so it may write.</summary>
   [Test]
@@ -52,9 +34,6 @@ public sealed class VBScriptCollectionArrayTests {
 
   /// <summary>Classes whose copy of an array any run could tell, through a method, a constructor or another holder.</summary>
   private static readonly object[] _refusedRaw = [
-    new object[] { "public sealed class Box { public int[] Items = new int[2]; } public static class T { public static int F() { var l = new System.Collections.Generic.List<int[]>(); l.Add(new int[2]); var box = new Box(); box.Items = l[0]; box.Items[0] = 7; return l[0][0]; } }", "an array of a collection assigned to the field Items" },
-    new object[] { "public static class T { public static int F(bool c) { var l = new System.Collections.Generic.List<int[]>(); l.Add(new int[2]); l.Add(new int[2]); var b = c ? l[0] : l[1]; b[0] = 7; return l[0][0]; } }", "an array of a collection assigned to b" },
-    new object[] { "public static class T { public static int F() { var m = new System.Collections.Generic.Dictionary<int, int[]>(); m[1] = new int[2]; foreach (var entry in m) entry.Value[0] = 7; return m[1][0]; } }", "which VBScript would copy where the IR shares it" },
     new object[] { "public static class T { public static int F() { var l = new System.Collections.Generic.List<int[]>(); l.Add(new int[2]); System.Func<int[]> g = () => l[0]; g()[0] = 7; return l[0][0]; } }", "an array of a collection assigned to the result" }
   ];
 
@@ -107,9 +86,9 @@ public sealed class VBScriptCollectionArrayTests {
     ], []);
   }
 
-  /// <summary>Every operation that stores an element refuses an array a local still holds.</summary>
+  /// <summary>Every operation that stores an element takes an array a local still holds; as neither changes it, it stays a VBScript array (#1799).</summary>
   [Test]
-  public void EveryStoringOperation_RefusesAnArrayALocalKeeps() {
+  public void EveryStoringOperation_KeepsAnArrayNoOneChangesNative() {
     var list = IrType.List(Ints);
     var map = IrType.Map(IrType.I32, Ints, MapOrder.Insertion);
     var modules = new[] {
@@ -119,8 +98,10 @@ public sealed class VBScriptCollectionArrayTests {
       Storing(map, (c, a) => new IrCollection(IrCollectionOp.MapTryAdd, IrType.Bool, [c, I(1), a])),
       Storing(list, (c, a) => new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrCollection(IrCollectionOp.ListOf, list, [a]), a]))
     };
-    foreach (var module in modules)
-      Assert.That(VBScriptEmitter.Check(module).Select(problem => problem.Message), Has.Some.Contains("the array a assigned to a collection"));
+    foreach (var module in modules) {
+      Assert.That(VBScriptEmitter.Check(module), Is.Empty);
+      Assert.That(Emit(module), Does.Not.Contain("ply_share"));
+    }
   }
 
   /// <summary>Methods whose arrays no run can tell from copies, and what <c>F()</c> returns.</summary>
