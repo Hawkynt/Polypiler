@@ -25,6 +25,11 @@
 @using "System.Collections.Generic"
 @using "Polypiler.Core.Frontends.Perl.Ast"
 @hooks "term"
+@start_char RawNext
+@readonly_loops
+@missed_literal Missed
+@no_nesting_limit
+@inline_total
 @tokens """
 FILE_END - ReadFileEnd PerlToken
 BLOCK_OPEN - ReadBlockOpen PerlToken
@@ -42,34 +47,34 @@ FOR_HEAD ~ ReadForHead PerlToken
 NOT_OPERAND ~ CheckNotOperand PerlToken
 NO_SECOND_RANGE ~ CheckNoSecondRange PerlToken
 NO_LIST_AFTER_BLOCK ~ CheckNoListAfterBlock PerlToken
-ASSIGN - ReadAssignOp PerlToken
-OP8 - ReadOp8 PerlToken
-OP9 - ReadOp9 PerlToken
-OP10 - ReadOp10 PerlToken
-OP11 - ReadOp11 PerlToken
-CMP12 - ReadCmp12 PerlToken
-CMP13 - ReadCmp13 PerlToken
-CHAIN - ReadChain PerlToken
-ISA - ReadIsa PerlToken
-OP16 - ReadOp16 PerlToken
-OP17 - ReadOp17 PerlToken
-OP18 - ReadOp18 PerlToken
-BIND - ReadBind PerlToken
+ASSIGN - ReadAssignOp PerlToken =*+-/.%x&|^<>
+OP8 - ReadOp8 PerlToken |/^
+OP9 - ReadOp9 PerlToken &
+OP10 - ReadOp10 PerlToken |^
+OP11 - ReadOp11 PerlToken &
+CMP12 - ReadCmp12 PerlToken =!<enc~
+CMP13 - ReadCmp13 PerlToken <>lg
+CHAIN - ReadChain PerlToken =!<>~encgl
+ISA - ReadIsa PerlToken i
+OP16 - ReadOp16 PerlToken <>
+OP17 - ReadOp17 PerlToken +-.
+OP18 - ReadOp18 PerlToken */%x
+BIND - ReadBind PerlToken =!
 PLAIN_WORD - ReadPlainWord PerlToken
 MINUS_WORD - ReadMinusWord PerlToken
-VAR_SCALAR - ReadScalar PerlToken
-VAR_ARRAY - ReadArray PerlToken
-VAR_HASH - ReadHash PerlToken
-VAR_INDEX - ReadLastIndexVar PerlToken
-VAR_CODE - ReadCode PerlToken
-VAR_GLOB - ReadGlob PerlToken
-CAST_DOLLAR - ReadCastDollar PerlToken
-CAST_AT - ReadCastAt PerlToken
-CAST_PERCENT - ReadCastPercent PerlToken
-CAST_AMP - ReadCastAmp PerlToken
-CAST_STAR - ReadCastStar PerlToken
-CAST_LAST - ReadCastLast PerlToken
-NUMBER - ReadNumber PerlToken
+VAR_SCALAR - ReadScalar PerlToken $
+VAR_ARRAY - ReadArray PerlToken @
+VAR_HASH - ReadHash PerlToken %
+VAR_INDEX - ReadLastIndexVar PerlToken $
+VAR_CODE - ReadCode PerlToken &
+VAR_GLOB - ReadGlob PerlToken *
+CAST_DOLLAR - ReadCastDollar PerlToken $
+CAST_AT - ReadCastAt PerlToken @
+CAST_PERCENT - ReadCastPercent PerlToken %
+CAST_AMP - ReadCastAmp PerlToken &
+CAST_STAR - ReadCastStar PerlToken *
+CAST_LAST - ReadCastLast PerlToken $
+NUMBER - ReadNumber PerlToken 0123456789.
 VERSION - ReadVersion PerlToken
 QUOTE - ReadQuote PerlExpr
 READLINE - ReadReadLine PerlToken
@@ -166,7 +171,7 @@ CATCH_VAR - ReadCatchVariable PerlVariable
 File[PerlDocument]: s=Statements &&(FILE_END) { this.MakeDocument(s) }
 
 # Statements run until the end or the `}` of the block they stand in: the head guard fails there.
-Statements[List<PerlStatement>]: s=Statement* { s }
+Statements[IReadOnlyList<PerlStatement>]: s=Statement* { s }
 
 # A statement wears the line, the package and the `use integer` of where it begins; a label before it
 # may stand alone at the end of a block.

@@ -224,7 +224,7 @@ internal sealed partial class PerlLowerer {
       var methods = new List<IrMethod>();
       foreach (var req in allReqs) {
         var fnName = $"{iface.Name}__{req}";
-        var retType = this._contracts.TryGetType(pkg, req, "return", out var r) ? r : IrType.I64;
+        var retType = this.ReturnTypeOf(pkg, req);
         var selfLocal = new IrLocal("self", IrType.Object(iface));
         functions.Add(new IrFunction(fnName, false, retType, [selfLocal], [], new([])));
         methods.Add(new IrMethod(req, fnName, false) { Dispatch = IrDispatch.Abstract });
@@ -285,12 +285,12 @@ internal sealed partial class PerlLowerer {
       this._classMemberSigs[ctor.Function] = (IrType.Void, this.PredictCtorParamTypes(info, sub));
     foreach (var (info, method, subName, sub) in pendingMethods)
       this._classMemberSigs[method.Function] = (
-        this._contracts.TryGetType(info.Package, subName, "return", out var r) ? r : IrType.I64,
+        this.ReturnTypeOf(info.Package, subName),
         this.PredictMethodParamTypes(info, subName, sub));
     foreach (var (pkg, iface) in this._interfacesByPkg)
       foreach (var m in iface.Methods)
         this._classMemberSigs[m.Function] = (
-          this._contracts.TryGetType(pkg, m.Name, "return", out var r) ? r : IrType.I64,
+          this.ReturnTypeOf(pkg, m.Name),
           [IrType.Object(iface)]);
 
     foreach (var (info, ctor, sub) in pendingCtors) {
@@ -552,7 +552,7 @@ internal sealed partial class PerlLowerer {
   }
 
   private IrFunction LowerClassMethod(PerlClassInfo info, IrMethod method, string subName, PerlSub sub) {
-    var retType = this._contracts.TryGetType(info.Package, subName, "return", out var r) ? r : IrType.I64;
+    var retType = this.ReturnTypeOf(info.Package, subName);
     this.ResetSubState(info.Package, subName, sub, retType);
     this._line = 1;
     this._currentClassInfo = info;

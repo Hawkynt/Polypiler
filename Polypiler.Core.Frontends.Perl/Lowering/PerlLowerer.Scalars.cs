@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.Frontends.Perl.Ast;
+using Polypiler.Core.Frontends.Perl.Semantics;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Frontends.Perl.Lowering;
@@ -170,12 +171,16 @@ internal sealed partial class PerlLowerer {
     var f = this.LiftExpr(ternary.Else, want);
     if (t.Type == f.Type)
       return new IrConditional(cond, t, f);
+    if (Dynamic(t, f) || IsScalar(t.Type) && IsScalar(f.Type) && (t.Type.IsOptional || f.Type.IsOptional || t.Type == IrType.String || f.Type == IrType.String)) {
+      var shared = this.CommonOrVariant(t, f);
+      return new IrConditional(cond, this.ToCommon(t, shared), this.ToCommon(f, shared));
+    }
     if (t is IrNone && f.Type.IsOptionalValue)
       return new IrConditional(cond, new IrNone(IrType.Optional(f.Type)), new IrSome(f));
     if (f is IrNone && t.Type.IsOptionalValue)
       return new IrConditional(cond, new IrSome(t), new IrNone(IrType.Optional(t.Type)));
-    var common = this._bounds.CommonType(t, f, m => this.Fail(PerlFrontend.ScalarUnsupported, m));
-    return new IrConditional(cond, PerlBounds.Promote(t, common), PerlBounds.Promote(f, common));
+    var common = this.CommonOrVariant(t, f);
+    return new IrConditional(cond, this.ToCommon(t, common), this.ToCommon(f, common));
   }
 
   private IrExpr LowerLogical(string name, PerlExpr leftOp, PerlExpr rightOp, PerlWant want) {
@@ -188,13 +193,18 @@ internal sealed partial class PerlLowerer {
     if (name == "xor")
       return new IrBinary(IrBinaryOp.NotEqual, this.Truth(left), this.Truth(right));
     if (name == "dor") {
+      if (left.Type.IsVariant || right.Type.IsVariant && left.Type.IsOptional) {
+        if (!IsPure(left))
+          throw this.Fail(PerlFrontend.ScalarUnsupported, "defined-or of an expression");
+        return new IrConditional(new IrCall(PerlHelpers.Defined, IrType.Bool, [this.Boxed(left)]), this.Boxed(left), this.Boxed(right));
+      }
       if (left.Type.IsOptional)
         return new IrCoalesce(left, this.ToType(right, left.Type.Underlying!));
       return left;
     }
-    var common = this._bounds.CommonType(left, right, m => this.Fail(PerlFrontend.ScalarUnsupported, m));
-    var a = PerlBounds.Promote(left, common);
-    var b = PerlBounds.Promote(right, common);
+    var common = this.CommonOrVariant(left, right);
+    var a = this.ToCommon(left, common);
+    var b = this.ToCommon(right, common);
     return name == "and"
       ? new IrConditional(this.Truth(left), b, a)
       : new IrConditional(this.Truth(left), a, b);
@@ -221,6 +231,10 @@ internal sealed partial class PerlLowerer {
 
   private IrExpr LowerUnaryScalar(string name, PerlExpr operandOp) {
     var val = this.LiftExpr(operandOp, PerlWant.Scalar);
+    if (name == "negate" && !this._integer && (val.Type.IsVariant || val.Type == IrType.String))
+      return new IrCall(PerlHelpers.Negate, IrType.Variant, [this.Boxed(val)]);
+    if (val.Type.IsVariant)
+      val = this.Unboxed(val, name is "abs" or "sqrt" ? IrType.F64 : IrType.I64);
     if (name is "complement" or "scomplement") {
       if (!val.Type.IsInteger)
         throw this.Fail(PerlFrontend.ScalarUnsupported, "complement of non-integer");
@@ -260,6 +274,8 @@ internal sealed partial class PerlLowerer {
     // In void context perl turns a postfix increment into the prefix one.
     var post = !step.Prefix && want != PerlWant.Void;
     var name = (this._integer ? "i_" : "") + (post ? "post" : "pre") + (step.Increment ? "inc" : "dec");
+    if (target.Type.IsVariant)
+      throw this.Fail(PerlFrontend.ScalarUnsupported, $"{name} of a scalar as a value");
     if (!target.Type.IsNumeric)
       throw this.Fail(PerlFrontend.ScalarUnsupported, $"string {name}");
     if (target is not (IrLocalRef or IrGlobalRef or IrArrayLoad))
@@ -310,13 +326,30 @@ internal sealed partial class PerlLowerer {
   };
 
   private IrExpr LowerNumericBinary(string name, IrExpr left, IrExpr right) {
+    var isIntOp = name.StartsWith("i_", StringComparison.Ordinal);
+    var spelling = isIntOp ? name[2..] : name;
+
+    // A scalar of any kind, or one that may be undef: perl's operator through its helper.
+    var dynamic = Dynamic(left, right) || left.Type.IsOptional && IsScalar(left.Type) || right.Type.IsOptional && IsScalar(right.Type);
+    if (dynamic && !isIntOp && _opByName.TryGetValue(spelling, out var dynamicOp)) {
+      if (_arithmeticCodes.ContainsKey(dynamicOp))
+        return this.DynamicArithmetic(dynamicOp, left, right);
+      if (_comparisonCodes.ContainsKey(dynamicOp))
+        return this.DynamicComparison(dynamicOp, left, right);
+    }
+    if (dynamic && !isIntOp && spelling == "ncmp")
+      return new IrCall(PerlHelpers.Spaceship, IrType.Variant, [this.Boxed(left), this.Boxed(right)]);
+
+    // Under use integer, and for the bitwise operators, a scalar of any kind is its IV.
+    if (left.Type.IsVariant)
+      left = this.Unboxed(left, IrType.I64);
+    if (right.Type.IsVariant)
+      right = this.Unboxed(right, IrType.I64);
     if (left.Type.IsOptional)
       left = new IrCoalesce(left, DefaultExpr(left.Type.Underlying!));
     if (right.Type.IsOptional)
       right = new IrCoalesce(right, DefaultExpr(right.Type.Underlying!));
 
-    var isIntOp = name.StartsWith("i_", StringComparison.Ordinal);
-    var spelling = isIntOp ? name[2..] : name;
     if (spelling is "left_shift" or "right_shift")
       return this.LowerShift(spelling == "left_shift", left, right);
     if (spelling == "ncmp")
@@ -360,14 +393,21 @@ internal sealed partial class PerlLowerer {
     if (op is IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply) {
       if (left.Type.IsFloat || right.Type.IsFloat)
         return new IrBinary(op, this.ToType(left, IrType.F64), this.ToType(right, IrType.F64));
+      // Integers whose result the bounds keep in 64 bits are exact; any other may leave the IVs, which perl's operator decides.
       if (left.Type.IsInteger && right.Type.IsInteger)
-        return this._bounds.ExactArithmetic(op, left, right, m => this.Fail(PerlFrontend.ScalarUnsupported, m));
+        return this.TryExact(() => this._bounds.ExactArithmetic(op, left, right, message => new InvalidOperationException(message))) ?? this.DynamicArithmetic(op, left, right);
     }
 
     if (op >= IrBinaryOp.Equal && left.Type.IsNumeric && right.Type.IsNumeric) {
-      var common = this._bounds.CommonType(left, right, m => this.Fail(PerlFrontend.ScalarUnsupported, m));
+      if (this.TryCommonType(left, right) is not { } common)
+        return this.DynamicComparison(op, left, right);
       return new IrBinary(op, PerlBounds.Promote(left, common), PerlBounds.Promote(right, common));
     }
+
+    if (IsScalar(left.Type) && IsScalar(right.Type) && _arithmeticCodes.ContainsKey(op))
+      return this.DynamicArithmetic(op, left, right);
+    if (IsScalar(left.Type) && IsScalar(right.Type) && _comparisonCodes.ContainsKey(op))
+      return this.DynamicComparison(op, left, right);
 
     throw this.Fail(PerlFrontend.ScalarUnsupported, $"operation {name} on {left.Type} and {right.Type}");
   }
@@ -375,6 +415,8 @@ internal sealed partial class PerlLowerer {
   private IrExpr LowerThreeWay(IrExpr left, IrExpr right, bool integer) {
     if (!left.Type.IsNumeric || !right.Type.IsNumeric)
       throw this.Fail(PerlFrontend.ScalarUnsupported, "three-way comparison on non-numeric operands");
+    if (!integer && this.TryCommonType(left, right) is null)
+      return new IrCall(PerlHelpers.Spaceship, IrType.Variant, [this.Boxed(left), this.Boxed(right)]);
     var type = integer ? IrType.I64 : this._bounds.CommonType(left, right, m => this.Fail(PerlFrontend.ScalarUnsupported, m));
     var a = PerlBounds.Promote(left, type);
     var b = PerlBounds.Promote(right, type);
@@ -411,7 +453,8 @@ internal sealed partial class PerlLowerer {
   }
 
   private IrExpr ToSigned64(IrExpr value)
-    => value.Type.IsInteger ? PerlBounds.Promote(value, IrType.I64)
+    => value.Type.IsVariant ? this.Unboxed(value, IrType.I64)
+      : value.Type.IsInteger ? PerlBounds.Promote(value, IrType.I64)
       : value.Type.IsFloat ? new IrConvert(IrType.I64, value, IrConversion.Saturate)
       : throw this.Fail(PerlFrontend.ScalarUnsupported, $"operand of type {value.Type} under use integer");
 

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Polypiler.Core.Frontends.Perl.Ast;
+using Polypiler.Core.Frontends.Perl.Semantics;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Frontends.Perl.Lowering;
@@ -56,7 +57,7 @@ internal sealed partial class PerlLowerer {
   private PerlSub? _currentSub;
   private string _currentPackage = "main";
   private string _currentSubName = "";
-  private IrType _currentReturnType = IrType.I64;
+  private IrType _currentReturnType = IrType.Variant;
   private readonly Dictionary<PerlLexical, IrLocal> _variables = new(ReferenceEqualityComparer.Instance);
   private readonly List<IrLocal> _locals = [];
   private readonly List<IrLocal> _argParams = [];
@@ -81,16 +82,24 @@ internal sealed partial class PerlLowerer {
 
   public static PerlImportResult LowerTree(string file, PerlDocument document, IReadOnlyDictionary<string, PerlExpr?> constants, PerlImportOptions options) {
     try {
-      var packages = CollectPackageInfo(document);
-      var shells = PreScanClassShells(document, packages);
-      IrType? ResolveNamed(string name) {
-        if (shells.TryGetValue(name, out var decl))
-          return decl is IrClassType c ? IrType.Object(c) : IrType.Object((IrInterfaceType)decl);
-        return null;
+      (PerlLowerer Lowerer, IrModule Module, PerlContracts Contracts) Lowered(PerlArgumentTypes? callers) {
+        var packages = CollectPackageInfo(document);
+        var shells = PreScanClassShells(document, packages);
+        IrType? ResolveNamed(string name) {
+          if (shells.TryGetValue(name, out var decl))
+            return decl is IrClassType c ? IrType.Object(c) : IrType.Object((IrInterfaceType)decl);
+          return null;
+        }
+        var parsed = PerlContracts.Parse(options.Contracts, msg => new Refusal(PerlFrontend.CompileFailed, "compilation failed: " + msg, 1), ResolveNamed);
+        var made = new PerlLowerer(document, constants, packages, parsed, options) { _callers = callers };
+        return (made, made.BuildModule(file, shells), parsed);
       }
-      var contracts = PerlContracts.Parse(options.Contracts, msg => new Refusal(PerlFrontend.CompileFailed, "compilation failed: " + msg, 1), ResolveNamed);
-      var lowerer = new PerlLowerer(document, constants, packages, contracts, options);
-      var module = lowerer.BuildModule(file, shells);
+
+      // Parameters that callers pass arrays to take the callers' element types: the first lowering
+      // sees what they pass, the second gives each such sub those types (#1595).
+      var (lowerer, module, contracts) = Lowered(null);
+      if (lowerer._passed.Count > 0)
+        (lowerer, module, contracts) = Lowered(PerlArgumentTypes.Of(lowerer._passed, lowerer._subs, lowerer._recordTypes));
       var problems = IrVerifier.Verify(module);
       return problems.Count == 0
         ? new(module, [], contracts.Recorded, lowerer._exports, lowerer._testFunctions)
@@ -150,10 +159,13 @@ internal sealed partial class PerlLowerer {
     if (this._subs.Count == 0 && this._testFunctions.Count == 0 && functions.Count == 0)
       throw new Refusal(PerlFrontend.SubUnsupported, "a file without subroutines", 1);
 
-    foreach (var (key, entry) in this._subs) {
-      var ret = this._contracts.TryGetType(entry.Package, entry.Name, "return", out var r) ? r : IrType.I64;
-      this._signatures[key] = (ret, []);
-    }
+    foreach (var (key, entry) in this._subs)
+      this._signatures[key] = (this.ReturnTypeOf(entry.Package, entry.Name), this.PredictParameterTypes(entry.Package, entry.Name, entry.Sub));
+    foreach (var (key, entry) in this._subs.OrderBy(e => e.Key, StringComparer.Ordinal))
+      if (this.InferResult(entry.Package, entry.Name, entry.Sub) is { } result) {
+        this._inferredResults[(entry.Package, entry.Name)] = result;
+        this._signatures[key] = (result, this._signatures[key].ParamTypes);
+      }
 
     foreach (var (_, entry) in this._subs.OrderBy(e => e.Key, StringComparer.Ordinal)) {
       var fn = this.LowerSubroutine(entry.Package, entry.Name, entry.Sub, entry.IsPublic);
@@ -167,10 +179,11 @@ internal sealed partial class PerlLowerer {
     }
 
     var moduleName = this.ChooseModuleName(file);
-    return new IrModule(moduleName, functions) {
+    var module = new IrModule(moduleName, WithHelpers([.. functions, .. this._generated.Values])) {
       Types = this._types,
       Globals = this._globals
     };
+    return IrVariants.Uses(module) ? module with { DynamicSemantics = PerlSemantics.Instance.Language } : module;
   }
 
   private string ChooseModuleName(string file) {
@@ -223,11 +236,15 @@ internal sealed partial class PerlLowerer {
         if (sub.Prototype is { Length: > 0 })
           throw new Refusal(PerlFrontend.SubUnsupported, $"prototype ({sub.Prototype}) on sub {subName}", 1);
 
+        // A package's subs are callable by their full names whether it exports them or not: without an
+        // export list, every sub not marked private by a leading underscore is its interface, as in main.
+        var listed = pkgName != "main" && runtimeExports.ContainsKey(pkgName) ? explicitExports.Contains(subName) : !subName.StartsWith('_');
         var isPublic = pkgName == "main"
-          ? (this._options.ExportFilter is null ? !subName.StartsWith('_') : this._options.ExportFilter.Contains(subName))
-          : (explicitExports.Contains(subName) && (this._options.ExportFilter is null || this._options.ExportFilter.Contains(subName)));
+          ? (this._options.ExportFilter is null ? listed : this._options.ExportFilter.Contains(subName))
+          : (listed && (this._options.ExportFilter is null || this._options.ExportFilter.Contains(subName)));
         var key = pkgName == "main" ? subName : $"{pkgName}::{subName}";
         this._subs[key] = (pkgName, subName, sub, isPublic);
+        this.RegisterCopies(key, pkgName, subName, sub);
         if (isPublic)
           this._exports.Add(pkgName == "main" ? $"main::{subName}" : key);
       }
@@ -301,9 +318,12 @@ internal sealed partial class PerlLowerer {
     if (name == "is" && argOps.Count >= 2) {
       var actual = this.LiftExpr(argOps[0], PerlWant.Scalar);
       var expected = this.LiftExpr(argOps[1], PerlWant.Scalar);
+      // Test::More's is compares with eq.
       var eq = actual.Type == IrType.String && expected.Type == IrType.String
         ? (IrExpr)new IrIntrinsic(IrIntrinsicOp.StrEquals, IrType.Bool, [actual, expected])
-        : new IrBinary(IrBinaryOp.Equal, actual, this.ToType(expected, actual.Type));
+        : Dynamic(actual, expected)
+          ? new IrCall(PerlHelpers.StringCompare, IrType.Bool, [new IrConst(IrType.I32, 0), this.Boxed(actual), this.Boxed(expected)])
+          : new IrBinary(IrBinaryOp.Equal, actual, this.ToType(expected, actual.Type));
       stmts.Add(new IrIf(new IrUnary(IrUnaryOp.LogicalNot, eq),
         new([new IrThrow(new IrNew(IrType.Object(IrExceptionClass.AssertionException),
           IrExceptionClass.Constructor(IrExceptionClass.AssertionException, 1), [new IrStrConst("is assertion failed")]))]), null));
@@ -312,7 +332,7 @@ internal sealed partial class PerlLowerer {
     if (name == "cmp_ok" && argOps.Count >= 3) {
       var actual = this.LiftExpr(argOps[0], PerlWant.Scalar);
       var expected = this.LiftExpr(argOps[2], PerlWant.Scalar);
-      var eq = new IrBinary(IrBinaryOp.Equal, actual, this.ToType(expected, actual.Type));
+      var eq = Dynamic(actual, expected) ? this.DynamicComparison(IrBinaryOp.Equal, actual, expected) : new IrBinary(IrBinaryOp.Equal, actual, this.ToType(expected, actual.Type));
       stmts.Add(new IrIf(new IrUnary(IrUnaryOp.LogicalNot, eq),
         new([new IrThrow(new IrNew(IrType.Object(IrExceptionClass.AssertionException),
           IrExceptionClass.Constructor(IrExceptionClass.AssertionException, 1), [new IrStrConst("cmp_ok assertion failed")]))]), null));
@@ -337,8 +357,21 @@ internal sealed partial class PerlLowerer {
     this._tempCounter = 0;
   }
 
+  /// <summary>The type a sub returns: its contract's, or a scalar of any kind.</summary>
+  private IrType ReturnTypeOf(string package, string name)
+    => this._contracts.TryGetType(package, this.Original(package, name), "return", out var type) ? type
+      : this._inferredResults.TryGetValue((package, this.Original(package, name)), out var inferred) ? inferred : IrType.Variant;
+
+  /// <summary>The types of a sub's parameters, as <see cref="ExtractParameters"/> will find them, for the calls lowered before the sub.</summary>
+  private List<IrType> PredictParameterTypes(string package, string name, PerlSub sub) {
+    this.ResetSubState(package, name, sub, IrType.Void);
+    var parameters = new List<IrLocal>();
+    this.ExtractParameters(sub, sub.Body!.Statements, package, name, parameters, new HashSet<PerlStatement>(ReferenceEqualityComparer.Instance));
+    return [.. parameters.Select(parameter => parameter.Type)];
+  }
+
   private IrFunction LowerSubroutine(string package, string name, PerlSub sub, bool isPublic) {
-    var retType = this._contracts.TryGetType(package, name, "return", out var r) ? r : IrType.I64;
+    var retType = this.ReturnTypeOf(package, name);
     this.ResetSubState(package, name, sub, retType);
     this._line = 1;
 
@@ -351,7 +384,7 @@ internal sealed partial class PerlLowerer {
     this.LowerStatements(nodes, statements, consumed, PerlWant.Unknown, allowImplicitReturn: true);
 
     if (statements.Count == 0 || statements[^1] is not IrReturn)
-      statements.Add(new IrReturn(this._currentReturnType == IrType.Void ? null : DefaultExpr(this._currentReturnType)));
+      statements.Add(new IrReturn(this.ReturnedNothing()));
 
     var irName = this.IrFunctionName(package, name);
     return new(irName, isPublic, this._currentReturnType, parameters, [.. this._locals], new(statements));
@@ -422,7 +455,7 @@ internal sealed partial class PerlLowerer {
       foreach (var target in unpack.Variables) {
         if (target.Sigil is '$' or '@') {
           var lex = target.Name;
-          var ptype = this.ResolveParamType(package, name, lex, target.Sigil == '@');
+          var ptype = this.ProvenParameter(sub, package, name, parameters.Count, target.Lexical, this.ResolveParamType(package, name, lex, target.Sigil == '@'));
           var param = new IrLocal(lex, ptype);
           if (!this._variables.TryAdd(target.Lexical!, param))
             throw this.Fail(PerlFrontend.SubUnsupported, $"duplicate parameter {lex}");
@@ -432,11 +465,24 @@ internal sealed partial class PerlLowerer {
       return;
     }
 
-    // Form 2: a signature binds the scalars of the pad that have contract types, in pad order.
+    // Form 2: a signature binds the scalars of the pad that have contract types, and its own scalars
+    // without one as scalars of any kind, in pad order.
     if (sub.Signature is not null) {
+      var signature = new Dictionary<PerlLexical, PerlParameter>(ReferenceEqualityComparer.Instance);
+      foreach (var parameter in sub.Signature)
+        if (parameter is { Sigil: '$', Variable.Lexical: { } own })
+          signature[own] = parameter;
       foreach (var lexical in sub.Unit.Lexicals) {
-        if (lexical.Sigil == '$' && this._contracts.TryGetType(package, name, lexical.Name, out var ct)) {
-          var param = new IrLocal(lexical.Name, ct);
+        if (lexical.Sigil != '$')
+          continue;
+        IrType? type = this._contracts.TryGetType(package, name, lexical.Name, out var ct) ? ct : null;
+        if (type is null && signature.TryGetValue(lexical, out var own)) {
+          if (own.Default is not null)
+            throw this.Fail(PerlFrontend.SubUnsupported, $"the default of the signature parameter ${lexical.Name} without a contract");
+          type = IrType.Variant;
+        }
+        if (type is not null) {
+          var param = new IrLocal(lexical.Name, type);
           if (this._variables.TryAdd(lexical, param))
             parameters.Add(param);
         }
@@ -448,7 +494,7 @@ internal sealed partial class PerlLowerer {
     foreach (var stmt in nonState) {
       if (stmt is PerlExpressionStatement { Modifier: null, Expression: PerlAssign { Operator: "=", Target: PerlDeclaration { Kind: PerlDeclarator.My, Parenthesized: false, Variables: [{ Sigil: '$' } variable] }, Value: PerlCall { Builtin: true, Name: "shift" } } }) {
         consumed.Add(stmt);
-        var ptype = this.ResolveParamType(package, name, variable.Name, false);
+        var ptype = this.ProvenParameter(sub, package, name, parameters.Count, variable.Lexical, this.ResolveParamType(package, name, variable.Name, false));
         var param = new IrLocal(variable.Name, ptype);
         this._variables[variable.Lexical!] = param;
         parameters.Add(param);
@@ -468,7 +514,7 @@ internal sealed partial class PerlLowerer {
       var max = argIndices.Max;
       for (var i = 0; i <= max; ++i) {
         var pname = $"arg{i}";
-        var ptype = this._contracts.TryGetType(package, name, pname, out var t) ? t : IrType.I64;
+        var ptype = this._contracts.TryGetType(package, name, pname, out var t) ? t : IrType.Variant;
         var param = new IrLocal(pname, ptype);
         parameters.Add(param);
         this._argParams.Add(param);
@@ -477,9 +523,9 @@ internal sealed partial class PerlLowerer {
   }
 
   private IrType ResolveParamType(string package, string func, string paramName, bool isArray) {
-    if (this._contracts.TryGetType(package, func, paramName, out var type))
+    if (this._contracts.TryGetType(package, this.Original(package, func), paramName, out var type))
       return type;
-    return isArray ? IrType.List(IrType.I64) : IrType.I64;
+    return isArray ? IrType.List(IrType.I64) : IrType.Variant;
   }
 
   private IrLocal DeclareLocal(string name, IrType type, PerlLexical? lexical = null) {
@@ -527,6 +573,10 @@ internal sealed partial class PerlLowerer {
       var op = shortName == "min" ? IrIntrinsicOp.Min : IrIntrinsicOp.Max;
       for (var i = 1; i < argOps.Count; ++i) {
         var next = this.LiftExpr(argOps[i], PerlWant.List);
+        if (Dynamic(acc, next)) {
+          acc = this.DynamicMinMax(shortName == "min", acc, next);
+          continue;
+        }
         var common = this._bounds.CommonType(acc, next, m => this.Fail(PerlFrontend.ScalarUnsupported, m));
         acc = new IrIntrinsic(op, common, [PerlBounds.Promote(acc, common), PerlBounds.Promote(next, common)]);
       }
@@ -538,8 +588,7 @@ internal sealed partial class PerlLowerer {
       var acc = this.LiftExpr(argOps[0], PerlWant.List);
       for (var i = 1; i < argOps.Count; ++i) {
         var next = this.LiftExpr(argOps[i], PerlWant.List);
-        var common = this._bounds.CommonType(acc, next, m => this.Fail(PerlFrontend.ScalarUnsupported, m));
-        acc = new IrBinary(IrBinaryOp.Add, PerlBounds.Promote(acc, common), PerlBounds.Promote(next, common));
+        acc = this.LowerNumericBinary("add", acc, next);
       }
       return acc;
     }
@@ -551,11 +600,36 @@ internal sealed partial class PerlLowerer {
     if (lookupKey is null)
       throw this.Fail(PerlFrontend.UnresolvedModule, calleeName);
 
+    var args = argOps.Select(a => this.LiftExpr(a, PerlWant.List)).ToList();
+    lookupKey = this.CallTarget(lookupKey, args);
     var entry = this._subs[lookupKey];
     var irTarget = this.IrFunctionName(entry.Package, entry.Name);
-    var retType = this._signatures[lookupKey].ReturnType;
-    var args = argOps.Select(a => this.LiftExpr(a, PerlWant.List)).ToArray();
-    return new IrCall(irTarget, retType, args);
+    var (retType, parameterTypes) = this._signatures[lookupKey];
+    // A sub called with fewer arguments than it unpacks sees undef in the rest.
+    for (var i = args.Count; i < parameterTypes.Count; ++i)
+      args.Add(DefaultExpr(parameterTypes[i]));
+    // A scalar of any kind passes boxed, and one taken where the sub's contract fixes a kind unboxed.
+    var passed = args.Take(parameterTypes.Count).Select((argument, index) => argument.Type.IsVariant || parameterTypes[index].IsVariant
+      ? this.ToType(argument, parameterTypes[index]) : argument).ToList();
+    var extra = args.Skip(parameterTypes.Count).ToList();
+    if (extra.All(IsPure))
+      return new IrCall(irTarget, retType, passed);
+    return this.CallDroppingExtras(irTarget, retType, passed, extra);
+  }
+
+  /// <summary>
+  /// A call with more arguments than the sub unpacks (#1765): perl passes them in <c>@_</c>, which the
+  /// sub reads no further, so they are evaluated in their order, after the others, for their effects
+  /// and dropped. A function of the module takes every argument and calls the sub with its own.
+  /// </summary>
+  private IrCall CallDroppingExtras(string target, IrType result, List<IrExpr> passed, List<IrExpr> extra) {
+    var name = $"{target}__dropping_" + string.Join('_', extra.Select(argument => new string([.. argument.Type.ToString().Select(c => char.IsLetterOrDigit(c) ? c : '_')])));
+    return this.CallGenerated(name, () => {
+      var parameters = passed.Concat(extra).Select((argument, index) => new IrLocal($"a{index}", argument.Type)).ToList();
+      var call = new IrCall(target, result, [.. parameters.Take(passed.Count).Select(parameter => (IrExpr)new IrLocalRef(parameter))]);
+      IrStmt[] body = result == IrType.Void ? [new IrExprStmt(call), new IrReturn(null)] : [new IrReturn(call)];
+      return new IrFunction(name, false, result, parameters, [], new IrBlock(body));
+    }, [.. passed, .. extra]);
   }
 
   /// <summary>The name of a called sub as perl's symbol table holds it: qualified by the current package, <c>main</c> left out.</summary>
@@ -568,6 +642,7 @@ internal sealed partial class PerlLowerer {
   }
 
   private static IrExpr DefaultExpr(IrType type) {
+    if (type.IsVariant) return Undefined();
     if (type == IrType.Bool) return new IrConst(IrType.Bool, 0);
     if (type.IsFloat) return new IrConst(type, 0);
     if (type.IsInteger) return new IrConst(type, 0);
@@ -581,6 +656,10 @@ internal sealed partial class PerlLowerer {
   private IrExpr ToType(IrExpr value, IrType target) {
     if (value.Type == target)
       return value;
+    if (target.IsVariant)
+      return this.Boxed(value);
+    if (value.Type.IsVariant)
+      return this.Unboxed(value, target);
     if (target.IsOptional && value.Type == target.Underlying)
       return new IrSome(value);
     if (value.Type.IsOptional && value.Type.Underlying == target)
@@ -597,6 +676,8 @@ internal sealed partial class PerlLowerer {
   private IrExpr Truth(IrExpr value) {
     if (value.Type == IrType.Bool)
       return value;
+    if (value.Type.IsVariant)
+      return new IrCall(PerlHelpers.Truthy, IrType.Bool, [value]);
     if (value.Type.IsOptional)
       return new IrUnary(IrUnaryOp.LogicalNot, new IrIsNone(value));
     if (value.Type.IsNullable && value.Type != IrType.String)

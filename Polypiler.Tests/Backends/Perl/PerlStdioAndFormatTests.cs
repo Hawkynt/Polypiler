@@ -93,6 +93,54 @@ public sealed class PerlStdioAndFormatTests {
     }
   }
 
+  /// <summary>
+  /// The dynamic type as <c>[tag, payload]</c>, Visual Basic's text of a Double, ECMA-262's StringToNumber
+  /// and a wrapping 64-bit multiply-add, which Perl's semantics helpers need (#1595), run under perl -w.
+  /// </summary>
+  [Test]
+  public void VariantsNumberTextAndUnsignedWrap_RunLiveUnderPerlW_AcrossAllProfiles() {
+    var x = L("x", IrType.I64);
+    var v = L("v", IrType.Variant);
+    var d = L("d", IrType.F64);
+    var s = L("s", IrType.String);
+    var (a, b, c) = (L("a", IrType.U64), L("b", IrType.U64), L("c", IrType.U64));
+    var mod = new IrModule("Dyn", [
+      Function("box", IrType.Variant, [x], new IrReturn(new IrVariantOf(IrVariantTag.I64, R(x)))),
+      Function("nothing", IrType.Variant, [], new IrReturn(new IrVariantOf(IrVariantTag.Undefined, null))),
+      Function("tagOf", IrType.I32, [v], new IrReturn(new IrVariantTagOf(R(v)))),
+      Function("payload", IrType.I64, [v], new IrReturn(new IrVariantValue(R(v), IrVariantTag.I64))),
+      Function("tested", IrType.I64, [v], new IrReturn(new IrVariantValue(R(v), IrVariantTag.I64) { IsTested = true })),
+      Function("vb", IrType.String, [d], new IrReturn(NumberTextOperations.VisualBasic(R(d), '.'))),
+      Function("parse", IrType.F64, [s], new IrReturn(new IrIntrinsic(IrIntrinsicOp.ParseNumberEcma, IrType.F64, [R(s)]))),
+      Function("mulAdd", IrType.U64, [a, b, c], new IrReturn(new IrBinary(IrBinaryOp.Add, new IrBinary(IrBinaryOp.Multiply, R(a), R(b)), R(c))))
+    ]);
+    foreach (var profile in _allProfiles) {
+      Assert.That(PerlEmitter.Check(mod, profile), Is.Empty, profile.Name);
+      var source = Emit(mod, profile);
+      if (!File.Exists("/usr/bin/perl"))
+        continue;
+      // The expected texts and numbers are .NET's FormatVisualBasic and node's Number() of the same inputs.
+      const string check = """
+        my $b = Dyn::box(-5);
+        die 'box' unless ref($b) eq 'ARRAY' && $b->[0] == 20 && $b->[1] == -5;
+        die 'undef' unless @{Dyn::nothing()} == 1 && Dyn::nothing()->[0] == 256;
+        die 'tag' unless Dyn::tag_of([8, 'a']) == 8;
+        die 'payload' unless Dyn::payload([20, 7]) == 7 && Dyn::tested([20, 9]) == 9;
+        die 'cast' if eval { Dyn::payload([8, 'a']); 1 };
+        die "cast: $@" unless $@ =~ /InvalidCast/;
+        my %vb = (0.1 + 0.2 => '0.3', 1e15 => '1E+15', 123456789012345678 => '1.23456789012346E+17', 1e-5 => '1E-05', 0.0001 => '0.0001', -2.5 => '-2.5', 0 => '0');
+        for my $k (keys %vb) { my $t = Dyn::vb($k); die "vb $k: $t" unless $t eq $vb{$k}; }
+        die 'vb inf' unless Dyn::vb(9**9**9) eq '1.#INF';
+        my %num = ('' => 0, '  12  ' => 12, '0x10' => 16, '0o17' => 15, '0b101' => 5, '1e3' => 1000, '.5' => 0.5, '1.' => 1, '-Infinity' => -9**9**9, '0x20000000000003' => 9007199254740996);
+        for my $k (keys %num) { my $n = Dyn::parse($k); die "parse '$k': $n" unless $n == $num{$k}; }
+        for my $k ('0x', '.', 'inf', '12abc', '1_000') { my $n = Dyn::parse($k); die "parse '$k': $n" unless $n != $n; }
+        die 'neg0' unless unpack('Q', pack('d', Dyn::parse('-0'))) == 9223372036854775808;
+        die 'wrap' unless Dyn::mul_add(4294967296, 4294967297, 5) == 4294967301;
+        """;
+      RunPerl(source, "Dyn", check);
+    }
+  }
+
   [Test]
   public void ForeignCall_RemainsRefusedWithPLY1751() {
     var mod = new IrModule("Native", [

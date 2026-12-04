@@ -197,10 +197,14 @@ public static partial class DeDynamicize {
       switch (expression) {
         case IrVariantOf { Value: { Type.IsInteger: true } payload } made when IrVariants.PayloadType(made.Tag) == payload.Type && Constant(payload) is { } value:
           return DynamicFact.Proven(DynamicType.Exact(payload.Type, made.Tag, ValueRange.Of(value)));
+        case IrVariantOf { Value: { Type.IsInteger: true } payload } made when IrVariants.PayloadType(made.Tag) == payload.Type && RangeOf(payload) is { } range:
+          return DynamicFact.Proven(DynamicType.Exact(payload.Type, made.Tag, range));
         case IrVariantOf made:
           return DynamicFact.Proven(DynamicType.OfTag(made.Tag));
         case { Type.IsInteger: true } when Constant(expression) is { } value:
           return DynamicFact.Proven(DynamicType.Exact(expression.Type, null, ValueRange.Of(value)));
+        case { Type.IsInteger: true } when RangeOf(expression) is { } range:
+          return DynamicFact.Proven(DynamicType.Exact(expression.Type, null, range));
         case IrLocalRef reference when this._tracked.Contains(reference.Local):
           return state[reference.Local];
         case IrConditional choice:
@@ -230,6 +234,34 @@ public static partial class DeDynamicize {
         _ => null
       };
       return value is { } number && expression.Type.IsInteger && ValueRange.Of(expression.Type).Contains(number) ? number : null;
+    }
+
+    /// <summary>
+    /// The range of a typed integer expression narrower than its type: a constant; an integer widened
+    /// from a narrower one, as a frontend boxes an <c>i32</c> as the IV it is; <c>+</c>, <c>-</c> or
+    /// <c>*</c> of such operands whose exact result lies in the type, so that it cannot wrap.
+    /// <see langword="null"/> for every other expression.
+    /// </summary>
+    private static ValueRange? RangeOf(IrExpr expression) {
+      static ValueRange Of(IrExpr operand) => RangeOf(operand) ?? ValueRange.Of(operand.Type);
+      static bool Small(ValueRange range) => ValueRange.Of(IrType.I64).Covers(range);
+      if (Constant(expression) is { } value)
+        return ValueRange.Of(value);
+      ValueRange? range = expression switch {
+        IrConvert { Type.IsInteger: true, Operand.Type: { IsInteger: true, IsEnum: false } } conversion => Of(conversion.Operand),
+        IrBinary { Type: { IsInteger: true, IsEnum: false }, Op: IrBinaryOp.Add or IrBinaryOp.AddChecked } sum when sum.Left.Type.IsInteger && sum.Right.Type.IsInteger
+          => new ValueRange(Of(sum.Left).Min + Of(sum.Right).Min, Of(sum.Left).Max + Of(sum.Right).Max),
+        IrBinary { Type: { IsInteger: true, IsEnum: false }, Op: IrBinaryOp.Subtract or IrBinaryOp.SubtractChecked } difference when difference.Left.Type.IsInteger && difference.Right.Type.IsInteger
+          => new ValueRange(Of(difference.Left).Min - Of(difference.Right).Max, Of(difference.Left).Max - Of(difference.Right).Min),
+        IrBinary { Type: { IsInteger: true, IsEnum: false }, Op: IrBinaryOp.Multiply or IrBinaryOp.MultiplyChecked } product when product.Left.Type.IsInteger && product.Right.Type.IsInteger
+          && Small(Of(product.Left)) && Small(Of(product.Right)) => Hull(Of(product.Left), Of(product.Right)),
+        _ => null
+      };
+      return range is { } bounds && ValueRange.Of(expression.Type).Covers(bounds) && bounds != ValueRange.Of(expression.Type) ? bounds : null;
+
+      static ValueRange Hull(ValueRange x, ValueRange y) => new(
+        Int128.Min(Int128.Min(x.Min * y.Min, x.Min * y.Max), Int128.Min(x.Max * y.Min, x.Max * y.Max)),
+        Int128.Max(Int128.Max(x.Min * y.Min, x.Min * y.Max), Int128.Max(x.Max * y.Min, x.Max * y.Max)));
     }
 
     /// <summary>Records what an expression reads: the facts of the tracked locals, and the arguments of the calls of the module's functions.</summary>
@@ -313,6 +345,7 @@ public static partial class DeDynamicize {
           return this.Block(block, state);
         case IrAssign assign:
           this.Reads(assign.Value, state);
+          this.Term(assign, state);
           return this.Assign(assign.Local, assign.Value, state, assign);
         case IrDeclare declare:
           if (declare.Initializer is null)
@@ -387,7 +420,10 @@ public static partial class DeDynamicize {
     private DynamicState<IrLocal>? Loop(IrStmt loop, DynamicState<IrLocal> entry, IrExpr? test, IrExpr? testAfter, IrBlock body, IrBlock? step) {
       var head = entry;
       DynamicState<IrLocal>? exit;
+      var counted = test is null ? null : this.Counted(test, body, step);
       for (var round = 0; ; ++round) {
+        if (counted is not null)
+          this.Begin(counted);
         var frame = new Frame(true);
         this._frames.Push(frame);
         DynamicState<IrLocal>? next;
@@ -411,6 +447,8 @@ public static partial class DeDynamicize {
 
         this._frames.Pop();
         var grown = next is null ? head : head.Join(next, this._domain, widen: true);
+        if (counted is not null && next is not null && round < this._program.Options.MostRounds)
+          grown = this.Bounded(counted, entry, head, grown);
         if (grown.SameAs(head)) {
           this.Record(this._heads, loop, head);
           return exit;

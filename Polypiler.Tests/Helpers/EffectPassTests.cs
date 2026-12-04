@@ -346,6 +346,30 @@ internal sealed class EffectPassTests {
     Assert.That(IrInterpreter.Call(result, "F", [4]), Is.EqualTo(5));
   }
 
+  /// <summary>
+  /// A variable nothing reads keeps its declaration where an assignment of it stays, because its value
+  /// has an effect - here it binds another variable, as call merging (O0464) makes it do; the
+  /// assignment of one whose value has none goes with the declaration.
+  /// </summary>
+  [TestCase(true, 4)]
+  [TestCase(false, 1)]
+  public void DeadCode_KeepsTheDeclarationOfAVariableAKeptAssignmentWrites(bool binds, int statements) {
+    var x = new IrLocal("x", IrType.I32);
+    var t = new IrLocal("t", IrType.I32);
+    var unread = new IrLocal("unread", IrType.I32);
+    var value = binds ? new IrBinary(IrBinaryOp.Add, new IrBind(t, new IrLocalRef(x)), new IrLocalRef(t)) : (IrExpr)new IrLocalRef(x);
+    var f = new IrFunction("F", true, IrType.I32, [x], [t, unread], new IrBlock([
+      .. binds ? new IrStmt[] { new IrDeclare(t, new IrConst(IrType.I32, 0)) } : [],
+      new IrDeclare(unread, null),
+      new IrAssign(unread, value),
+      new IrReturn(new IrLocalRef(x))]));
+    var module = new IrModule("M", [f]);
+    var result = new O0005DeadCode().Run(module, _ => true, (_, _) => { });
+    Assert.That(IrVerifier.Verify(result), Is.Empty);
+    Assert.That(result.Functions[0].Body.Statements.Count, Is.EqualTo(statements));
+    Assert.That(IrInterpreter.Call(result, "F", [4]), Is.EqualTo(4));
+  }
+
   /// <summary>Propagation replaces no read of a variable the same expression binds or steps first: with <c>t</c> known 0, <c>(t = p) + t</c> is <c>2p</c> and <c>++t + t</c> is <c>4p + 2</c>.</summary>
   [Test]
   public void Propagation_LeavesAVariableTheExpressionChanges() {

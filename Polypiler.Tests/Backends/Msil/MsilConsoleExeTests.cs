@@ -2,6 +2,8 @@ using NUnit.Framework;
 using Polypiler.Core.Backends.Msil;
 using Polypiler.Core.Frontends.Perl;
 using Polypiler.Core.IR;
+using Polypiler.Core.Optimize.Passes;
+using Polypiler.Core.Optimize.Specialize;
 using static Polypiler.Tests.Backends.Msil.MsilTestHarness;
 
 namespace Polypiler.Tests.Backends.Msil;
@@ -94,7 +96,9 @@ public sealed class MsilConsoleExeTests {
     Assert.That(imported.Diagnostics, Is.Empty);
     Assert.That(imported.Module, Is.Not.Null);
 
-    var legalized = Legalize(imported.Module!);
+    // The translation types the scalars of any kind first and drops the helpers no longer called, as polypiler translate does (ADR 0300).
+    var typed = DeDynamicize.Run(imported.Module!, PerlFrontend.Semantics, DeDynamicizeOptions.Default);
+    var legalized = Legalize(new DeadFunctionElimination().Run(typed, _ => true, (_, _) => { }));
     var profile = MsilProfile.Net10 with { OutputKind = MsilOutputKind.ConsoleExe };
     var files = MsilEmitter.Emit(legalized, profile);
     Assert.That(files, Has.Count.EqualTo(2));

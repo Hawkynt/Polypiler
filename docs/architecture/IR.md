@@ -39,6 +39,56 @@ flowchart TB
   Foreign --> ABI
 ```
 
+## The semantic type registry
+
+`Polypiler.Core.Types` holds the port `ITypeRegistry` of PRD §5.3 (#133). A type's identity is its canonical spelling, a `TypeId` such as `u32`, compared ordinally. No CLR type and no size is an identity. Its `TypeDescriptor` records:
+
+- the family;
+- the storage bits and their alignment;
+- whether the byte order depends on the target;
+- what operations may do with it (`Arithmetic`, `StorageOnly`, `Opaque`);
+- the family's parameters, such as `signed` for an integer.
+
+`TypeRegistry.CreateDefault()` contains:
+
+- **Built-in types:** the six rows of `spec/types/builtin.yaml` (`void`, `bool`, `iptr`, `uptr`, `exception` and `scope`). [`type.schema.json`](../../spec/types/type.schema.json) describes the file.
+- **The integer family:** `IntegerFamily` resolves `u<N>` and `i<N>` for every width from 1 to 65,536. It makes a descriptor only when a spelling is asked for. The storage is the width. The alignment is the next power of two of the width, at least 8 bits and at most 64; the layouts of wider integers wait for #895.
+- **Aliases:** the names in `spec/types/aliases.yaml`, grouped by namespace. Examples are `csharp:uint`, `c:uint32_t`, `pb:DWORD` and `bitbench:dword`, which all name `u32`.
+
+Lookups are exact:
+
+- `U32` and ` u32` name no type.
+- An alias names an existing type and never creates one.
+- A name looked up without a namespace resolves only when every namespace that has it agrees on the type. Otherwise the lookup fails with `PLY0204`. For example, `byte` is `u8` in C# but `i8` in Java.
+
+A conversion exists only where a `ConversionContract` was registered for that pair. Equal storage sizes never make one. Each contract records:
+
+- the source and target types;
+- how exact it is (`Exact`, `Rounded`, `Lossy`, `Partial`);
+- the operation that performs it.
+
+`RepresentationBinding` carries the layers from the table above, plus the fewest bits that hold every value:
+
+- the semantic type;
+- the minimum bits;
+- the storage type;
+- the execution type;
+- the ABI type.
+
+`RepresentationBinding.Of` puts the semantic type on every layer. A layer may change only by a pass that proves the difference cannot be observed (#371, #259, #76).
+
+The registry refuses a request by throwing a `TypeRegistryException`, whose diagnostic gives the reason:
+
+| Code | When |
+|---|---|
+| `PLY0200` | the type is unknown |
+| `PLY0201` | the type or alias is already registered |
+| `PLY0202` | the descriptor, alias or contract is invalid |
+| `PLY0203` | no conversion is defined for the pair |
+| `PLY0204` | the alias is ambiguous without a namespace |
+
+`spec/types/families.yaml` lists every family of types and the issue that delivers it. Once a family's issue is closed and its entry is marked `available`, its spellings must resolve. The "Integer Types" table of BitBench's pinned ReadMe is the oracle for the names. Every row of an available family resolves under its own name and under each language name the table lists.
+
 ## Abstract interpretation
 
 Analyses should expose facts **at a program point**, not just an unqualified global range:
@@ -116,6 +166,36 @@ entry of that branch. Points compare by the identity of the block node, not by r
   reaches to an `IIrObserver`; a value a run observes outside its fact is PLY0302. The tests check the
   constant domain on 10 000 seeded random functions (`RandomIr`, seed 300) and on loops, switches and
   exception handlers of real C#.
+- `AnalysisManager` (`Polypiler.Core.Analysis.Manager`, #90) owns the analyses of one function, converted
+  from PB-Compiler's manager. An `AnalysisKey<TResult>` names an analysis and the analyses it is declared
+  to depend on; `Get` computes those first, then the analysis, and caches the result, and any analysis a
+  computation asks for becomes a dependency too. A cycle of declared dependencies, or of computations
+  asking for each other, is PLY0303 with its path (`A -> B -> A`); a computation that throws leaves
+  nothing cached. The IR is immutable, so a pass that changes a function hands the manager the new one
+  with `Edit` and then says what survived:
+  - `Invalidate(PreservedAnalyses)` drops every result the set does not keep (`All`, `None`,
+    `Preserve(key)`, `PreserveCfg()` for the keys marked `Cfg`) and, transitively, every result that
+    depends on a dropped one.
+  - `Facts` is a `ValueFacts` whose providers are analyses of the manager (`Provide`); each answer is
+    cached per domain, value and point. `InvalidateValue(local)` drops the facts that may rest on a
+    variable, `InvalidateRegion(region)` those that read memory a store may have changed - decided by an
+    `IAliasOracle` if one is set, otherwise every fact that reads memory - and keeps the facts of pure
+    arithmetic. A fact rests on the variables its value reads, on every variable written from those,
+    transitively, and on every variable a statement that holds blocks reads (a branch, a loop, a switch):
+    changing a variable a condition reads drops every fact, which is sound and blunt. `Edit` drops the
+    facts at points of blocks the new function no longer holds.
+  - A result read between `Edit` and the invalidation that acknowledges it is a stale read, PLY0304
+    when `CheckStaleReads` is on, as it is by default in a debug build.
+
+  `ModuleAnalysisManager` caches module analyses (`ModuleAnalysisKey<TResult>`) the same way and keeps the
+  manager of each function; its `Edit` and `Invalidate` reach them all. `FixedPointScheduler` iterates
+  analyses under an `AnalysisBudget` (16 sweeps per analysis, 4 rounds across analyses, widening after 3
+  sweeps): `Solve` sweeps the blocks of a function in the order of `FunctionLayout.Blocks` - the body
+  first, each block before the blocks it holds - until a sweep changes nothing, and `SolveTogether` runs
+  mutually dependent analyses in name order. A budget that runs out makes the affected facts `Unknown`,
+  never an intermediate state, with PLY0301 once per function and analysis. The tests compare the facts
+  the manager keeps across 1 000 seeded edit sequences (seed 301) with a fresh analysis, and run the
+  interpreter against the facts it answers.
 
 ## Numeric, encoded and collection operations
 
@@ -227,6 +307,31 @@ statement (`IrStmt`) other than a block:
   [`spec/ir/sourcemap.schema.json`](../../spec/ir/sourcemap.schema.json): the ECMA-426 field names
   where the concepts coincide (`version`, `sources`), the hashes (`sourcesSha256`) where ECMA-426
   embeds content, and one mapping per instruction with its number, kind and origins.
+
+## Object-model features
+
+The features of PRD §30.1, such as `class`, `virtual-dispatch`, `closure` and `generator`, are
+registered in `spec/objects/features.yaml` (#150). `FeatureUsage.Collect(IrModule)` in
+`Polypiler.Core.IR.Features` reads the features a module uses from its nodes and shape attributes,
+never from a declared list. The tree IR has no opcode table, so the mapping lives in `FeatureUsage`:
+
+| Node or attribute | Feature |
+|---|---|
+| `IrNew` | `class` |
+| a class of the module with a base, an abstract class | `inheritance`, `abstract-class` |
+| `IrMethodCall` of kind `Virtual`, `Interface` | `virtual-dispatch`, `interface-dispatch` |
+| a function with a generic `Origin` | `generic-type` |
+| `IrLambda` | `closure` |
+| `IrTypeTest` | `pattern-matching` |
+| `IrUnionOf`, `IrUnionTagOf`, `IrUnionValue` | `tagged-union` |
+| `IrVariantOf`, `IrVariantTagOf`, `IrVariantValue` | `dynamic-type` |
+| a global of the module | `static-storage` |
+| `IrTry` with a catch, a filter, a finally block | `exception-hierarchy`, `exception-filter`, `finally` |
+| `IrUsing` | `resource-scope` |
+| `IrYield`, `IrYieldFrom`, `IrYieldBreak` | `generator` |
+| an async function, `IrAwait`, `IrAsync` | `async-await` |
+
+The body of a lambda is walked like the body of its function.
 
 ## Pass contract and invariants
 

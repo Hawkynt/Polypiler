@@ -1,0 +1,5 @@
+# Refused: the same feature twice (PLY0700 "duplicate name 'closure'").
+schema: 1
+features:
+  - { name: closure, row: closures, semantics: [environment-capture], fallbacks: [closure-conversion], planned: true, lowering: "#753" }
+  - { name: closure, row: closures, semantics: [environment-capture], fallbacks: [closure-conversion], planned: true, lowering: "#753" }

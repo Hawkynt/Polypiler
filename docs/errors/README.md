@@ -106,6 +106,11 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 
 | Code | Severity | Exit code | Message | Owner |
 | --- | --- | --- | --- | --- |
+| [PLY0200](PLY0200.md) | error | 4 (InvalidSource) | `unknown type '<spelling>'` | TYPE-REGISTRY |
+| [PLY0201](PLY0201.md) | error | 70 (InternalError) | `type '<spelling>' is already registered` | TYPE-REGISTRY |
+| [PLY0202](PLY0202.md) | error | 70 (InternalError) | `invalid descriptor for '<spelling>': <reason>` | TYPE-REGISTRY |
+| [PLY0203](PLY0203.md) | error | 3 (UnsupportedConstruct) | `no conversion from <from> to <to> is defined` | TYPE-REGISTRY |
+| [PLY0204](PLY0204.md) | error | 4 (InvalidSource) | `alias '<name>' is ambiguous without a namespace: <namespace>:<name>, ...` | TYPE-REGISTRY |
 | [PLY0250](PLY0250.md) | error | 70 (InternalError) | `unknown intrinsic '<name>'` | INT-REGISTRY |
 | [PLY0251](PLY0251.md) | error | 70 (InternalError) | `intrinsic contract '<file>': <finding>` | INT-REGISTRY |
 | [PLY0252](PLY0252.md) | error | 70 (InternalError) | `intrinsic '<name>' does not admit <type> as <position>` | INT-REGISTRY |
@@ -121,6 +126,8 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY0300](PLY0300.md) | error | 70 (InternalError) | `no analysis provides facts of domain '<domain>'` | ANA-FACADE |
 | [PLY0301](PLY0301.md) | info | — | `analysis '<domain>' stopped at its budget in '<function>'; affected facts are Unknown` | ANA-FACADE |
 | [PLY0302](PLY0302.md) | error | 70 (InternalError) | `unsound fact: <domain> claims <fact> for <value> at <point>, observed <observed>` | ANA-FACADE |
+| [PLY0303](PLY0303.md) | error | 70 (InternalError) | `analysis '<analysis>' depends on itself through <path>` | ANA-MANAGER |
+| [PLY0304](PLY0304.md) | error | 70 (InternalError) | `stale fact: '<analysis>' result for '<function>' was read after the IR changed without invalidation` | ANA-MANAGER |
 | [PLY0355](PLY0355.md) | error | 3 (UnsupportedConstruct) | `target profile '<language>/<profile>' has no cost profile` | OPT-COST |
 | [PLY0356](PLY0356.md) | error | 4 (InvalidSource) | `cost profile '<path>': <key>: <problem>` | OPT-COST |
 
@@ -129,6 +136,14 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | Code | Severity | Exit code | Message | Owner |
 | --- | --- | --- | --- | --- |
 | [PLY0400](PLY0400.md) | error | 10 (BudgetExceeded) | `the proof of <rule> ran out of its time limit of <milliseconds> ms before its work limit; the rewrite chosen would depend on the speed of the machine` | #1700 |
+
+## PLY0700–PLY0799 · objects
+
+| Code | Severity | Exit code | Message | Owner |
+| --- | --- | --- | --- | --- |
+| [PLY0700](PLY0700.md) | error | 2 (UsageError) | `feature registry '<file>': <reason>` | OBJ-REGISTRY |
+| [PLY0701](PLY0701.md) | error | 70 (InternalError) | `unknown object-model feature '<name>'; did you mean '<feature>'?` | OBJ-REGISTRY |
+| [PLY0703](PLY0703.md) | error | 3 (UnsupportedConstruct) | `<construct> needs the object-model contract '<feature>'` | OBJ-REGISTRY |
 
 ## PLY0800–PLY0899 · permutation
 
@@ -418,6 +433,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY3402](PLY3402.md) | error | 4 (InvalidSource) | `<problem>` | ISA-6502-PROFILE |
 | [PLY3403](PLY3403.md) | error | 4 (InvalidSource) | `listing line <line>: <problem>` | ISA-6502-PROFILE |
 | [PLY3404](PLY3404.md) | error | 3 (UnsupportedConstruct) | `container format '<format>' is not supported for mos6502` | ISA-6502-PROFILE |
+| [PLY3450](PLY3450.md) | error | 7 (OracleFailure) | `fixture '<fixture>' cannot be run by the <oracle> oracle: <reason>` | ISA-6502-ORACLE |
 
 ## PLY3600–PLY3699 · x86-16
 

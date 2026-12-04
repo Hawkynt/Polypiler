@@ -159,7 +159,28 @@ the full output are in [`evidence/1000`](evidence/1000).
    ordered choice stays exactly as the grammar writes it. CI's `parser bench` job runs every
    language's parser built from a pull request and from its merge base alternately on one runner and
    reports the ratio; it fails on nothing, because a shared runner's CPU time moves by more between
-   two runs of one build (up to 2×) than the changes it would judge.
+   two runs of one build (up to 2×) than the changes it would judge. "Cold" means the executable
+   that ships: `polypiler` is published ReadyToRun, so its parsers start precompiled, while the
+   bench's cold round runs an ordinary build and so also measures the JIT compiling the parser
+   ([cold start](../benchmarks/README.md#the-generators-own-speed-1692)).
+
+   Where #1692 left it, in user-space instructions per warm round (single-threaded, tiered
+   compilation off) against a build of the hand-written parser:
+
+   | Grammar | Corpus | Generated | Hand-written | Ratio | Shipped executable, cold |
+   | --- | --- | --- | --- | --- | --- |
+   | Perl | 640 files of `core_perl`, 10.6 MiB | 6.73 billion, 383 MiB | 5.87 billion, 364 MiB | **1.15×**, 1.05× allocated | — |
+   | Go | `src/net` | 2.41–2.52 billion | 1.92 billion | **1.26–1.31×** | 1.02–1.16× (`translate`, three sources) |
+   | Python | the bench's Python corpus | 3.87–3.91 billion | — | — | CPU time 0.98–1.09× (above) |
+
+   The generator gained first-token and first-character dispatch, the miss a skipped literal would
+   record, call-site tests of optional items and loops, read-only empty loops, in-place forced rules
+   of one alternative that cannot fail, and parsers that count no nesting. What remains is spread
+   over the machinery and not in any one construct: the hand-written parsers decide an operand with
+   one switch on one token, the generated ones walk the grammar's levels with a cheap test at each.
+   A precedence-climbing loop generated from a declared table was bounded first by trying Perl's
+   operator ladder in place, without its calls: 0.1 % fewer instructions, so it was not built. The
+   gate of ≤1.0× stays the target; the ratios above are the floor this round reached.
 6. **What is kept.** After the 2026-12-02 revision this ADR keeps exactly one parser library: Roslyn
    for VB.NET, until a grammar for it is ordered. The former keeps of the parse side — Roslyn for C#
    and Acornima for JavaScript — no longer hold: the parse of every frontend is its grammar, whether

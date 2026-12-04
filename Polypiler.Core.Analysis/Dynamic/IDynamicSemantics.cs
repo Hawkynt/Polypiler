@@ -95,7 +95,58 @@ public enum DynamicOperation {
   /// (<see cref="DynamicCall.Step"/>): at most the limit for a step that is not negative, at least it
   /// otherwise. An IR <c>bool</c>.
   /// </summary>
-  LoopTest
+  LoopTest,
+
+  /// <summary>JavaScript's <c>&lt;&lt;</c>.</summary>
+  ShiftLeft,
+
+  /// <summary>JavaScript's <c>&gt;&gt;</c>, the sign kept.</summary>
+  ShiftRight,
+
+  /// <summary>JavaScript's <c>&gt;&gt;&gt;</c>, zeros shifted in.</summary>
+  ShiftRightUnsigned,
+
+  /// <summary>JavaScript's <c>===</c>: equal without a conversion.</summary>
+  StrictEqual,
+
+  /// <summary>JavaScript's <c>!==</c>.</summary>
+  StrictNotEqual,
+
+  /// <summary>JavaScript's <c>typeof</c>, Perl's <c>ref</c>: the name of a value's type, an IR <c>str</c>.</summary>
+  TypeOf,
+
+  /// <summary>Perl's <c>&lt;=&gt;</c>: -1, 0 or 1 by the numbers of two values, or the missing value where one is a NaN.</summary>
+  NumericCompare,
+
+  /// <summary>Perl's <c>eq</c>: the texts of two values the same.</summary>
+  StringEqual,
+
+  /// <summary>Perl's <c>ne</c>.</summary>
+  StringNotEqual,
+
+  /// <summary>Perl's <c>lt</c>: the text of the first value before the second's.</summary>
+  StringLess,
+
+  /// <summary>Perl's <c>le</c>.</summary>
+  StringLessOrEqual,
+
+  /// <summary>Perl's <c>gt</c>.</summary>
+  StringGreater,
+
+  /// <summary>Perl's <c>ge</c>.</summary>
+  StringGreaterOrEqual,
+
+  /// <summary>Perl's <c>cmp</c>: -1, 0 or 1 by the texts of two values.</summary>
+  StringCompare,
+
+  /// <summary>Perl's <c>defined</c>: whether a value is not the missing one, an IR <c>bool</c>.</summary>
+  Defined,
+
+  /// <summary>The integer a value is where the source wants one - an index, a count, a typed parameter - an IR <c>i64</c>: Perl's <c>SvIV</c>.</summary>
+  ToInteger,
+
+  /// <summary>The binary64 a value is where the source wants one, an IR <c>f64</c>: Perl's <c>SvNV</c>.</summary>
+  ToFloat
 
 }
 

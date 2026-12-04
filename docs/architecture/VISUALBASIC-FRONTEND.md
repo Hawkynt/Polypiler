@@ -27,6 +27,16 @@ frontend reference another. A frontend gives it the descriptors it reports refus
 (`VbaReporting`); the namespaces are those of the frontend it came from, so that the generated parser
 and the public `VisualBasicLocale` stay as they were. VB.NET's lowerer stays in the frontend.
 
+The VBScript frontend is the component's only other caller, and since its own lowering was removed
+([#1592](https://github.com/Hawkynt/Polypiler/issues/1592)) every script goes through `VbaLowerer`
+with `Script` set. The script mode adds what VBScript has and a standard module does not: classes
+(`VbaClassDeclaration`, fields, methods, `Property Get`/`Let`/`Set`, `Class_Initialize`), `New`,
+`Set`, `Nothing`, `Is` and `Me`, objects in a `Variant` (the IR's object tag) with members bound
+statically where the typing proves the class and looked up when they run where it does not, `For Each`
+over any array value (`VbaForEach`, a holder and a counter of its own), `For` bounds of text or
+`Empty` with the counter widened to the widest kind of the bounds and 94 for a `Null` one, top-level code as `Sub Main`, and a module of constants alone. A standard module keeps
+refusing classes, `Set` and `For Each` as below.
+
 ## Pipeline
 
 ```mermaid
@@ -109,6 +119,15 @@ already was.
 | `On Error GoTo h` with `h:` at the end | a try whose catch clauses set `Err.Number` and fall into the handler |
 | `On Error Resume Next`, a handler that ends with `Resume Next` | a try around every following statement; an error in an `If` condition goes on inside its first branch |
 | `Err.Number`, `Err.Clear`, `Err.Raise n`, `Error n` | the global `ErrNumber`; the throw of the class of 5, 6, 9, 11, 13, 91 or 94 (`InvalidOperationException`, "Invalid use of Null") |
+| `Err.Description` | the global `ErrDescription`, in a module that reads it: every handler sets it to Visual Basic's text of the number it caught, `Err.Clear` to `""` |
+| `Err.Raise n, source, description` of any other number, or with a source or a description | the number kept in the global `ErrRaised` and the description set (the one given, else the number's text), then the throw of the base exception, whose handler takes the number back; the source is evaluated and dropped |
+| `UCase`, `LCase` | `PlyCase`: the letters of ASCII and Latin-1 |
+| `Trim`, `LTrim`, `RTrim` | `PlyLTrim`/`PlyRTrim`: spaces only, as Visual Basic's |
+| `Replace(s, find, with)` | `StrReplaceAll`; an empty `find` gives `s` |
+| `Split(s[, sep[, limit]])` | a `Variant` array from 0 of `String`s; an empty `s` gives no element, an empty `sep` the whole string, the last of `limit` parts the rest of the string; a limit below -1 is error 5 |
+| `Join(a[, sep])` | the text of every element, `sep` (a space by default) between each two |
+| `InStr(start, s, find, compare)` | `compare` a constant: 0 binary, 1 text, which compares the lower case of both strings |
+| `Round(x, places)` | `RoundDigits`, a tie to the even digit; places outside 0 to 15 are error 5 |
 | `Dim v`, `Dim v As Variant` of one kind, assigned before every read | a local of that type (below) |
 | any other `Variant`, untyped or `As Variant` parameters, results and module variables | the dynamic type `variant` ([variants](../reference/variants.md)) |
 | `Empty`, `Null`, `CVar` | `IrVariantOf` |
@@ -208,8 +227,9 @@ module; it types what the default types and also the temporaries of a `For` loop
 `PLY2646` names the `Variant` constructs above, the text of a `Date`, a `For` loop over a `Currency` or
 `Date` counter, `Decimal`, `Object`, `LongPtr`, fixed-length strings, class modules and `Property`,
 `Declare`, `Static`, `GoSub`/`Return`, `GoTo`, `With`, `For Each`, `Set`, `ParamArray`, a parameter
-passed by reference and assigned, `Err.Raise` of another number, arrays of `String` or `Boolean`,
-multidimensional arrays and the functions it does not import (`Format`, `Str`, `UCase`, `Now`, `Date`,
+passed by reference and assigned, `Err.Source` and the rest of `Err`, `InStr` with a comparison that is no
+constant, arrays of `String` or `Boolean`,
+multidimensional arrays and the functions it does not import (`Format`, `Str`, `StrReverse`, `Now`, `Date`,
 `Time`, `DateAdd`, `DateDiff`, `IsDate`, `CDec`, …). `PLY2648` is a name that names nothing or a type mismatch.
 `Err` is not cleared when a procedure ends - documented by VBA, not done by LibreOffice (ADR 2600).
 

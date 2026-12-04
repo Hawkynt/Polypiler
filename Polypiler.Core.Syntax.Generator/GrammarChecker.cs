@@ -124,7 +124,8 @@ public static class GrammarChecker {
   public static IReadOnlyList<string> ComputeLeftRecursives(ParserGrammar grammar) {
     ArgumentNullException.ThrowIfNull(grammar);
     var problems = new List<string>();
-    var graph = FirstGraph(grammar);
+    var nullables = Nullables(grammar);
+    var graph = FirstGraph(grammar, nullables);
     foreach (var scc in StronglyConnectedComponents(graph)) {
       if (scc.Count > 1) {
         foreach (var name in scc)
@@ -152,8 +153,11 @@ public static class GrammarChecker {
       } else {
         var name = scc.First();
         if (graph[name].Contains(name)) {
-          grammar.Rules[name].LeftRecursive = true;
-          grammar.Rules[name].Leader = true;
+          var rule = grammar.Rules[name];
+          rule.LeftRecursive = true;
+          rule.Leader = true;
+          rule.Direct = !nullables.Contains(rule) && rule.Rhs.Alts.All(alt =>
+            !InitialNames(alt, nullables).Contains(name) || alt.Items[0].Item is NameLeaf { Value: var first } && first == name);
         }
       }
     }
@@ -162,8 +166,7 @@ public static class GrammarChecker {
   }
 
   /// <summary>An edge from A to B where A may invoke B at its first position (<c>make_first_graph</c>).</summary>
-  private static Dictionary<string, HashSet<string>> FirstGraph(ParserGrammar grammar) {
-    var nullables = Nullables(grammar);
+  private static Dictionary<string, HashSet<string>> FirstGraph(ParserGrammar grammar, HashSet<object> nullables) {
     var graph = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
     var vertices = new List<string>();
     foreach (var rule in grammar.Rules) {
@@ -319,16 +322,21 @@ public static class GrammarChecker {
 /// <param name="Method">The method of the hand-written half that reads it, or <see langword="null"/>.</param>
 /// <param name="Type">The type the method returns, where it is not the token type.</param>
 /// <param name="Consumes">Whether matching it consumes a token: every token does, but one declared <c>NAME ~ Method Type</c>, which a method reads without consuming it (the token at the position).</param>
-public sealed record GrammarToken(string Name, string? Kind, string? Method, string? Type, bool Consumes = true);
+/// <param name="Starts">
+/// The characters a token its method reads may start with, as <c>NAME - Method Type Starts</c> declares
+/// them (every character of the word): at another next character, as the grammar's <c>@start_char</c>
+/// method gives it, the method fails without effect. <see langword="null"/> where none are declared.
+/// </param>
+public sealed record GrammarToken(string Name, string? Kind, string? Method, string? Type, bool Consumes = true, string? Starts = null);
 
-/// <summary>Reads the <c>@tokens</c> table: one token per line, <c>NAME Kind</c> or <c>NAME - Method Type</c> or <c>NAME Kind Method Type</c>, or <c>NAME ~ Method Type</c> for a method that consumes nothing.</summary>
+/// <summary>Reads the <c>@tokens</c> table: one token per line, <c>NAME Kind</c> or <c>NAME - Method Type</c> (with the characters its tokens start with: <c>NAME - Method Type Starts</c>) or <c>NAME Kind Method Type</c>, or <c>NAME ~ Method Type</c> for a method that consumes nothing.</summary>
 public static class GrammarTokens {
 
   private static readonly ConditionalWeakTable<ParserGrammar, IReadOnlyDictionary<string, GrammarToken>> _cache = new();
 
   /// <summary>The token table of a grammar; empty where it declares none.</summary>
   /// <param name="grammar">The grammar.</param>
-  /// <exception cref="GrammarException">A line of the table has fewer than two or more than four words.</exception>
+  /// <exception cref="GrammarException">A line of the table has fewer than two or more than four words, or five where the second is not <c>-</c>.</exception>
   public static IReadOnlyDictionary<string, GrammarToken> Of(ParserGrammar grammar) {
     ArgumentNullException.ThrowIfNull(grammar);
     return _cache.GetValue(grammar, Parse);
@@ -341,11 +349,11 @@ public static class GrammarTokens {
       if (words.Length == 0)
         continue;
 
-      if (words.Length is < 2 or > 4)
-        throw new GrammarException($"@tokens: '{line.Trim()}' is not 'NAME Kind', 'NAME - Method Type', 'NAME ~ Method Type' or 'NAME Kind Method Type'");
+      if (words.Length is < 2 or > 5 || words.Length == 5 && words[1] != "-")
+        throw new GrammarException($"@tokens: '{line.Trim()}' is not 'NAME Kind', 'NAME - Method Type', 'NAME - Method Type Starts', 'NAME ~ Method Type' or 'NAME Kind Method Type'");
 
       var kind = words[1] is "-" or "~" ? null : words[1];
-      table[words[0]] = new(words[0], kind, words.Length > 2 ? words[2] : null, words.Length > 3 ? words[3] : null, words[1] != "~");
+      table[words[0]] = new(words[0], kind, words.Length > 2 ? words[2] : null, words.Length > 3 ? words[3] : null, words[1] != "~", words.Length > 4 ? words[4] : null);
     }
 
     return table;

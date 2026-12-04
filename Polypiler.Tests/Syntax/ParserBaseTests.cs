@@ -166,6 +166,20 @@ public sealed class ParserBaseTests {
 
     public void EnterPlain() => this.EnterLevel();
 
+    public T LeftOf<T>(T value, int end) => this.Left(value, end);
+
+    public bool Checks {
+      get => this.StartsChecked;
+      set => this.StartsChecked = value;
+    }
+
+    public T StartedOf<T>(char next, string starts, T value) {
+      if (this.ChecksStart(value))
+        Started(next, starts, "OP");
+
+      return value;
+    }
+
     public void Leave() => this.LeaveRule();
 
     public bool Skipped(int mark, int depth) => !this.Unexpected(mark, depth);
@@ -374,6 +388,43 @@ public sealed class ParserBaseTests {
     Assert.Throws<SyntaxNestingException>(parser.EnterPlain);
     parser.Leave();
     Assert.DoesNotThrow(parser.EnterPlain);
+  }
+
+  /// <summary>
+  /// The value in hand of a directly left-recursive rule: it is the value given, the position moves to
+  /// where it ends, and it nests one level as the call it stands for, to the limit and not past it.
+  /// </summary>
+  [TestCase(1)]
+  [TestCase(3)]
+  public void TheLeftValue_NestsAsTheCallItStandsFor(int limit) {
+    var parser = new TestParser("1 + 2", limit);
+    for (var i = 0; i < limit - 1; i++)
+      parser.EnterPlain();
+
+    Assert.That((parser.LeftOf("x", 2), parser.Position), Is.EqualTo(("x", 2)));
+    Assert.That(parser.LeftOf<string?>(null, 0), Is.Null);
+    parser.EnterPlain();
+    Assert.Throws<SyntaxNestingException>(() => parser.LeftOf("x", 1));
+  }
+
+  /// <summary>
+  /// A token method's read, checked against the characters it declares: the tests run with the switch
+  /// on, so a read at a declared character, or none at all, passes; a read at another character throws
+  /// and names the token; with the check off nothing is checked.
+  /// </summary>
+  [TestCase(true, '+', "x", "x")]
+  [TestCase(true, '-', "x", "x")]
+  [TestCase(true, '*', null, null)]
+  [TestCase(true, '*', "x", "throws")]
+  [TestCase(false, '*', "x", "x")]
+  public void ATokenMethodsRead_IsCheckedAgainstItsStarts(bool checks, char next, string? value, string? expected) {
+    var parser = new TestParser("1");
+    Assert.That(parser.Checks, Is.True);
+    parser.Checks = checks;
+    if (expected == "throws")
+      Assert.That(Assert.Throws<InvalidOperationException>(() => parser.StartedOf(next, "+-", value))!.Message, Is.EqualTo("OP read a token at '*', which is not among the characters it declares: '+-'"));
+    else
+      Assert.That(parser.StartedOf(next, "+-", value), Is.EqualTo(expected));
   }
 
   /// <summary>Test design 3: an empty source is its end token and no error.</summary>

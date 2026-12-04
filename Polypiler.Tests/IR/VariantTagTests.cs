@@ -94,14 +94,15 @@ public sealed class VariantTagTests {
   }
 
   [TestCase(20, true)]
-  [TestCase(21, false)]
+  [TestCase(21, true)]
+  [TestCase(22, false)]
   [TestCase(255, false)]
   [TestCase(256, true)]
   [TestCase(260, true)]
   [TestCase(261, false)]
   public void TheEndOfCOMsRange_AndTheFirstTagOfPolypilersOwn_AreTags(int number, bool valid) {
     var payload = IrVariants.PayloadType((IrVariantTag)number);
-    IrExpr? value = payload is null ? null : payload == IrType.I64 ? new IrConst(IrType.I64, 1) : new IrBigConst(1);
+    IrExpr? value = payload is null ? null : payload == IrType.I64 || payload == IrType.U64 ? new IrConst(payload, 1) : new IrBigConst(1);
     var problems = Problems(Returning(IrType.Variant, new IrVariantOf((IrVariantTag)number, value)));
     Assert.That(problems.Any(problem => problem.Contains("which is none")), Is.EqualTo(!valid));
   }

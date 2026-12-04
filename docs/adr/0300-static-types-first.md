@@ -163,8 +163,17 @@ Where this record is silent, the implementation of epic #1579 decided:
   grew. The test of a counted loop (`DynamicOperation.LoopTest`) bounds the counter by the limit in
   the direction of the step, and the Visual Basic table keeps `+ - *` of two integers of one kind each
   in the kind they start in where the result's range fits it. So a `Variant` `For` counter over
-  constant bounds is proven of its start's kind; a `Long` accumulator still stays a variant, as its
-  range grows with every pass and is widened away - counting the passes is not done.
+  constant bounds is proven of its start's kind. A Visual Basic `Long` accumulator still stays a
+  variant, as its range grows with every pass and is widened away.
+- **Counted loops** (#1595). The framework counts passes only for a loop with a test before each pass.
+  The test must compare a counter with a limit, and one unconditional statement of each pass must add a
+  positive constant to the counter, with no `continue` skipping it. The pass count is
+  `(last - start) / step + 1`. A sum is a local that each assignment in the loop adds one term to, in no
+  nested loop. Instead of being widened at the loop's head, the counter is bounded by its start and the
+  limit plus the step, and a sum by its start plus that many of the smallest and the largest term. Each
+  bound holds only where the language's table adds it exactly, in its own type. Perl's `while
+  ($i <= $n)` sums are typed this way; Visual Basic's `For` loops use `LoopTest` instead, which this rule
+  does not cover.
 - **A frontend may write the typing** (#1591). `DeDynamicize.Typing` gives, without rewriting the
   module, what the analysis found for every function and clone: the typed locals, what each local holds
   anywhere and at each loop's head, where each call goes, the result. Visual Basic lowers its module

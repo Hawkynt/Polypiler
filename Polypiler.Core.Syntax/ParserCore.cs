@@ -222,6 +222,68 @@ public abstract class ParserCore<TToken, TKind> where TToken : IToken<TKind> whe
     return false;
   }
 
+  /// <summary>
+  /// The test of a start as the generated code writes it: whether the next token starts the item, or
+  /// it must be tried all the same (<see cref="Unexpected"/>). One method for every test, so that its
+  /// rare outcome - the nesting limit - is one branch of the parser and not one at every test.
+  /// </summary>
+  /// <param name="started">Whether the next token starts the item.</param>
+  /// <param name="mark">The position the item starts at.</param>
+  /// <param name="depth">The levels of nesting a failed attempt of the item enters.</param>
+  protected bool Start(bool started, int mark, int depth) => started || this.Unexpected(mark, depth);
+
+  /// <summary>The kinds a start may begin with, as a table indexed by the kind, which a test reads without a branch.</summary>
+  /// <param name="kinds">The kinds.</param>
+  protected static bool[] KindSet(params TKind[] kinds) {
+    ArgumentNullException.ThrowIfNull(kinds);
+    var set = new bool[Enum.GetValues<TKind>().Max(kind => Convert.ToInt32(kind, System.Globalization.CultureInfo.InvariantCulture)) + 1];
+    foreach (var kind in kinds)
+      set[Convert.ToInt32(kind, System.Globalization.CultureInfo.InvariantCulture)] = true;
+    return set;
+  }
+
+  /// <summary>
+  /// The call of a directly left-recursive rule at the start of one of its alternatives, while the rule
+  /// grows its seed: what the call would give from the memo the growing keeps - the value grown so far,
+  /// the position moved to where it ends - entering and leaving one level as the call does.
+  /// </summary>
+  /// <typeparam name="T">The rule's result type.</typeparam>
+  /// <param name="value">The value grown so far, <see langword="null"/> before the seed.</param>
+  /// <param name="end">The position it ends at.</param>
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  protected T Left<T>(T value, int end) {
+    this.EnterRule();
+    this.Mark = end;
+    this.LeaveRule();
+    return value;
+  }
+
+  /// <summary>
+  /// Whether the parse checks the characters its token methods declare they start with
+  /// (<see cref="Started"/>): as the switch <c>Polypiler.Core.Syntax.CheckStarts</c> of the process
+  /// says (<see cref="StartChecks"/>), off unless it is set.
+  /// </summary>
+  protected bool StartsChecked { get; set; } = StartChecks.Enabled;
+
+  /// <summary>Whether what a token method that declares its first characters read is to be checked: where <see cref="StartsChecked"/>, and it read a token.</summary>
+  /// <typeparam name="T">The method's result type.</typeparam>
+  /// <param name="value">What the method read, <see langword="null"/> for nothing.</param>
+  protected bool ChecksStart<T>(T value) => this.StartsChecked && value is not null;
+
+  /// <summary>
+  /// The check of a token a method that declares the characters its tokens start with read: one read at
+  /// another character means the declaration misses it, and so first-character dispatch would have
+  /// skipped an alternative that matches.
+  /// </summary>
+  /// <param name="first">The next character at the mark the method read from.</param>
+  /// <param name="starts">The characters the grammar declares.</param>
+  /// <param name="name">The token's name.</param>
+  /// <exception cref="InvalidOperationException">The character is not among those declared.</exception>
+  protected static void Started(char first, string starts, string name) {
+    if (starts.IndexOf(first) < 0)
+      throw new InvalidOperationException($"{name} read a token at '{first}', which is not among the characters it declares: '{starts}'");
+  }
+
   /// <summary>Leaves a rule.</summary>
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   protected void LeaveRule() => this._level--;
@@ -435,5 +497,22 @@ public abstract class ParserCore<TToken, TKind> where TToken : IToken<TKind> whe
 
   /// <summary>A memoized result: where the rule ended plus one (0 for no entry), and the result.</summary>
   private readonly record struct Entry(int End, object? Result);
+
+}
+
+/// <summary>The switch that has a parse check the characters its token methods declare they start with (<c>Polypiler.Core.Syntax.CheckStarts</c>).</summary>
+public static class StartChecks {
+
+  /// <summary>The name of the switch.</summary>
+  public const string Switch = "Polypiler.Core.Syntax.CheckStarts";
+
+  /// <summary>Whether the switch is on, read once per process.</summary>
+  public static readonly bool Enabled = IsOn();
+
+  private static bool IsOn() {
+    // A switch that is not set leaves the value false.
+    AppContext.TryGetSwitch(Switch, out var enabled);
+    return enabled;
+  }
 
 }

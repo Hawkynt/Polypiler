@@ -12,7 +12,7 @@ internal static class VBScriptLibrary {
 
   private static readonly HashSet<IrIntrinsicOp> _nativeFloat = [
     IrIntrinsicOp.Abs, IrIntrinsicOp.Min, IrIntrinsicOp.Max, IrIntrinsicOp.Sign,
-    IrIntrinsicOp.Sqrt, IrIntrinsicOp.Floor, IrIntrinsicOp.Ceiling, IrIntrinsicOp.Truncate,
+    IrIntrinsicOp.Sqrt, IrIntrinsicOp.Pow, IrIntrinsicOp.Floor, IrIntrinsicOp.Ceiling, IrIntrinsicOp.Truncate,
     IrIntrinsicOp.RoundEven, IrIntrinsicOp.RoundAway, IrIntrinsicOp.RoundHalfUp, IrIntrinsicOp.CopySign,
     IrIntrinsicOp.ToInt32, IrIntrinsicOp.ToUint32
   ];

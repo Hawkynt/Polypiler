@@ -224,3 +224,73 @@ it, and its hot rules start with those predicates or with tokens a method reads.
 common prefix of `A B | A C` once - is not done: the second parse of `A` is redundant only where its
 actions have no effect beyond their value, which the generator cannot see in C# actions (Go's
 `BeginPrimary` keeps state), and a prefix of tokens alone costs one buffer read to repeat.
+
+**Left recursion with the value in hand.** Python's grammar is the one with left recursion (Go, Rust,
+Kotlin, C++ and the others write their operators as loops), and its seed growing dominated the calls:
+of 8.3 million rule calls over the Python corpus, the leaders and their bodies took 4.7 million, most
+of them the call of the rule itself at the start of each recursive alternative, which reads the
+memo. Nine of its ten left-recursive rules recurse directly, and now take the value grown so far as a
+parameter (`attr` recurses through `name_or_attr` and grows as before). Counted in user-space
+instructions, which the load of the machine does not move (`DOTNET_TieredCompilation=0`, the
+collector non-concurrent): 3.96–4.01 billion per warm round over the Python corpus instead of
+4.37–4.40, 9 % less, and 5.68 instead of 6.05 billion for a run with the cold round alone. Two other
+ways to fewer rule methods measured nothing: the JIT inlining every method called from one place
+(`AggressiveInlining`) left Go's warm instructions within 1 % and raised the cold run by 1 to 17 %
+(more code compiled), and testing a token whose value nobody reads by its kind alone, without
+returning the token, changed nothing - the JIT already elides the copy. Go's generated parser takes
+1.26× the instructions of the hand-written one per warm round (2.41 against 1.92 billion on `src/net`)
+with no single construct to blame: 5.6 million rule calls, four to five per token, where the hand
+parser decides on one token in a switch.
+
+**First characters for Perl's tokens.** Every token of Perl's grammar is read by a method in a mode
+(term or operator), so first-token dispatch knew no start, and the operator ladder `T8` to `T19` cost
+twelve rule calls after every operand, each failing on its method's token. The grammar now declares
+the characters each operator, variable, cast and number token starts with (`@start_char RawNext`), and
+the generated code tests the next character before it calls into the ladder or a rule that starts so.
+Over 640 files of `core_perl` (10.6 MiB) the rule and hook calls fall from 23.5 to 18.4 million a
+round, and the user-space instructions per warm round from 7.69 to 7.17 billion (7 % less; the
+hand-written parser 5.87, so 1.22x). The trees and the errors are byte for byte those of before over
+2253 files (38.8 MiB: `core_perl`, the system's perl libraries and the fixtures, 121 of them refused),
+with every read checked against its declaration.
+
+**Empty loops of Perl.** Most of Perl's `x*` loops match nothing, and each still made a `List<T>`.
+Under `@readonly_loops` such a loop is an `IReadOnlyList<T>` made on its first match and the shared
+empty array otherwise; the actions and the hand-written methods that take one read it only, which the
+type now enforces. The allocation per warm round falls from 420 to 387 MiB (the hand-written parser
+364 MiB); the instructions stay at 7.1 billion. The statement words and the variable and cast tokens
+of the hand-written half are tested in place, without a delegate per test; a comma item is a struct,
+and a statement or list head equal to the last one made is that one (383 MiB, 7.12 billion). Trees
+and errors are again those of before over the 2253 files.
+
+**Missed literals of Perl.** Literal-first alternatives - `Unary`'s seven `term('!')`, `term('-')`
+and the like, the `**`, `?`, `..` and assignment tails - were each attempted at every operand, a hook
+call and a failed match apiece. Under `@missed_literal Missed` they are dispatched on their first
+character, and a skip records the literal its attempt would have missed, so Perl's messages are
+unchanged. User-space instructions per warm round fall from 7.12 to 7.06 billion (1.20x); trees and
+errors, messages included, are those of before over the 2253 files with every read checked.
+The lexer now also keeps the token at its position in both modes, as the generated parser asks for
+a term and an operator at one place: 6.93 billion (1.18x).
+Optional items and loops of none or more are then tested where they stand, before their call: the
+operator tails after every operand (`**`, `?`, `..`, assignment, `++`) and the postfix and comma
+loops are no longer called where they cannot match: 6.85 billion (1.17x).
+Perl counts no nesting (`@no_nesting_limit`), so its rules enter and leave no level: 6.79 billion
+(1.16x), the cold run 9.12 to 9.02 billion.
+Forced calls of rules that cannot fail are inlined (`@inline_total`): `Assignment` reads `Ternary`,
+`Range` and `B8` in place, `Unary` reads `Power`, `Postfixed` reads `ChainSeed`: 6.73 billion (1.15x).
+Go (`src/net`, 2.49-2.52 billion) and Python (3.87-3.91 billion) are unchanged by these steps within
+the noise. A precedence-climbing loop generated from a declared operator table would replace the walk
+down Perl's ladder; trying the ladder in place, without its calls, saved 0.1 %, so that is its bound
+and it was not built. This is the floor of #1692, recorded in ADR 1000 decision 5.
+
+**Cold start.** The bench's cold round runs `polypiler-tooling`, an ordinary build, so the JIT compiles
+every parser method it reaches, and a generated parser has three times the code of the hand-written
+one. The `polypiler` that ships is not built that way. `_build.yml` publishes it self-contained,
+single-file and `PublishReadyToRun` (`Polypiler.Cli.csproj`); for a single file the SDK makes that
+composite, so the parsers come precompiled and a cold run compiles none of their methods. Measured
+on that executable, a fresh process per run, `translate --from go --to csharp`, least CPU time of
+six to eight alternating runs, the executable built from the hand-written parser against the one
+built after #1692's levers: `tests/fixtures/go/frontend/checksums.go` 476 against 485 ms (1.02×),
+`net/http/server.go` (137 KiB) 336 against 347 ms (1.03×), and `cmd/compile/internal/ssa/rewriteAMD64.go`
+(2.5 MiB) 826 against 959 ms (1.16×; about 300 ms of each is the process start shared by both). The
+cold start itself is no longer a gap. What remains on a long source is the warm gap of the code,
+which the cold round of the bench shows on top of the JIT.

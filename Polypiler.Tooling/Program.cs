@@ -49,6 +49,7 @@ public static class Program {
       output.WriteLine($"       {Name} {ErrorCatalogueCommand.Verb} {ReportCapabilitiesCommand.Report} [--gates <dir>] [--spec <dir>] [--out <dir>] [--commit <sha>] [--check]");
       output.WriteLine($"       {Name} {ErrorCatalogueCommand.Verb} {ShowcaseCommand.Report} [--examples <dir>] [--out <file>] [--polypiler <path>] [--targets <a,b,...>] [--check]");
       output.WriteLine($"       {Name} {SpecCommand.Verb} validate [--root <dir>] [--family <folder>] [--diagnostics text|json]");
+      output.WriteLine($"       {Name} {SpecCommand.Verb} {SpecCommand.FeatureNames} [--check]");
       output.WriteLine($"       {Name} {CorpusCommand.Verb} import [--source <dir>]... [--update-lock] [--fixture <id>]...");
       output.WriteLine($"       {Name} {CorpusCommand.Verb} verify");
       output.WriteLine($"       {Name} {CorpusCommand.Verb} discover --repository <owner/repo> --glob <pattern> [--source <dir>]...");

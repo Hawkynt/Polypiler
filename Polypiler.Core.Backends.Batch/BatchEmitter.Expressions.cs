@@ -173,6 +173,11 @@ public static partial class BatchEmitter {
       }
 
       private void EmitStrConst(IrStrConst strConst, int slot) {
+        if (this._owner._opaqueStringIds is { } opaque) {
+          this.EmitSetSlotLiteral(slot, opaque[strConst.Value]);
+          return;
+        }
+
         var escaped = this._owner.EscapeStringLiteral(strConst.Value);
         this.Line("set /a \"_HID+=1\"");
         this.Line($"set \"_S_s!_HID!={escaped}\"");
@@ -755,12 +760,9 @@ public static partial class BatchEmitter {
 
       private void EmitNewArray(IrNewArray newArr, int slot) {
         if (newArr.Length is IrConst { Value: > CmdArrayStorageBudget })
-          throw new Refusal($"array storage exceeding {CmdArrayStorageBudget} elements");
-        if (newArr.Length is IrConst { Value: >= 0 } cLen) {
-          this._owner._constArraySlots += (int)cLen.Value;
-          if (this._owner._constArraySlots > CmdArrayStorageBudget)
-            throw new Refusal($"array storage exceeding {CmdArrayStorageBudget} elements");
-        }
+          throw new Refusal($"storage exceeding {CmdArrayStorageBudget}-slot collection budget");
+        if (newArr.Length is IrConst { Value: >= 0 } cLen)
+          this._owner.ReserveCollectionSlots((int)cLen.Value);
 
         this.EmitExpr(newArr.Length, slot);
         this.EmitSlotToVar(slot, "_na_len");
@@ -1233,12 +1235,17 @@ public static partial class BatchEmitter {
       }
 
       private void EmitCollection(IrCollection col, int slot) {
+        if (col.Op is IrCollectionOp.MapGet or IrCollectionOp.MapTryGet or IrCollectionOp.MapPut
+            or IrCollectionOp.MapAdd or IrCollectionOp.MapTryAdd or IrCollectionOp.MapRemove or IrCollectionOp.MapContainsKey
+            && col.Arguments[1] is IrNull)
+          throw new Refusal("a null dictionary key");
+
         for (var i = 0; i < col.Arguments.Count; ++i)
           this.EmitExpr(col.Arguments[i], slot + i);
 
         var colType = IrCollections.Constructs(col.Op) ? col.Type : col.Arguments[0].Type;
         var isStrKey = colType.Kind == IrTypeKind.Map ? colType.Key!.IsString : colType.Element!.IsString;
-        var strFlag = isStrKey ? "1" : "0";
+        var strFlag = isStrKey && this._owner._opaqueStringIds is null ? "1" : "0";
 
         switch (col.Op) {
           case IrCollectionOp.ListNew:
@@ -1345,6 +1352,8 @@ public static partial class BatchEmitter {
             break;
           case IrCollectionOp.MapNew:
           case IrCollectionOp.SetNew:
+            if (col.Op == IrCollectionOp.MapNew && colType.Key!.IsString)
+              this._owner.ReserveCollectionSlots(this.CountStaticMapKeys() + 1);
             var ord = colType.Order == MapOrder.SlotReuse ? "1" : "0";
             this.Line("set /a \"_HID+=1\"");
             this.Line($"set \"_M_!_HID!_cap=0\" & set \"_M_!_HID!_cnt=0\" & set \"_M_!_HID!_ver=0\" & set \"_M_!_HID!_ord={ord}\" & set \"_M_!_HID!_fn=0\"");
@@ -1460,6 +1469,38 @@ public static partial class BatchEmitter {
         }
       }
 
+      private int CountStaticMapKeys() {
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var node in IrTree.Nodes(this._function.Body))
+          if (node is IrCollection { Op: IrCollectionOp.MapGet or IrCollectionOp.MapTryGet or IrCollectionOp.MapPut or IrCollectionOp.MapAdd or IrCollectionOp.MapTryAdd or IrCollectionOp.MapContainsKey } col
+              && col.Arguments[0].Type.Key?.IsString == true)
+            CollectKeys(col.Arguments[1], keys);
+
+        foreach (var stmt in IrSequences.Statements(this._function.Body))
+          switch (stmt) {
+            case IrDeclare { Local.Type: var t, Initializer: { } init } when t.IsString:
+              CollectKeys(init, keys);
+              break;
+            case IrAssign { Local.Type: var t, Value: var val } when t.IsString:
+              CollectKeys(val, keys);
+              break;
+          }
+
+        return keys.Count;
+
+        static void CollectKeys(IrExpr expr, HashSet<string> keys) {
+          switch (expr) {
+            case IrStrConst constant:
+              keys.Add(constant.Value);
+              break;
+            case IrConditional choice:
+              CollectKeys(choice.WhenTrue, keys);
+              CollectKeys(choice.WhenFalse, keys);
+              break;
+          }
+        }
+      }
+
       private void EmitArgOutOfRangeTrap(string idxVar, string lenVar) {
         var ok = this._owner.NewLabel("_ao_ok");
         var bad = this._owner.NewLabel("_ao_bad");
@@ -1550,7 +1591,7 @@ public static partial class BatchEmitter {
             this.Line($"set /p _werr=<\"!_wdir!\\t{i}.err\"");
             this.Line("rd /s /q \"!_wdir!\"");
             this._owner.RequireHelper("trap");
-            this.Line("for /f \"tokens=1,2 delims=:\" %%A in (\"!_werr!\") do call :__ply_trap %%A %%B");
+            this.Line("for /f \"tokens=1,2 delims=:\" %%A in (\"!_werr!\") do call :__ply_trap %%A \"%%B\"");
             this.Jump(this.CurrentUnwindLabel());
             this.Mark(noErr);
           }
@@ -1598,8 +1639,7 @@ public static partial class BatchEmitter {
 
         switch (intrinsic.Op) {
           case IrIntrinsicOp.ArrayOf:
-            if (intrinsic.Arguments.Count > CmdArrayStorageBudget)
-              throw new Refusal($"array storage exceeding {CmdArrayStorageBudget} elements");
+            this._owner.ReserveCollectionSlots(intrinsic.Arguments.Count);
             this.Line("set /a \"_HID+=1\"");
             this.Line("set \"_ao_id=!_HID!\"");
             this.Line($"set \"_AL_!_ao_id!={intrinsic.Arguments.Count.ToString(CultureInfo.InvariantCulture)}\"");
@@ -1677,6 +1717,10 @@ public static partial class BatchEmitter {
             this.EmitStrConcat(intrinsic.Arguments.Count, slot);
             break;
           case IrIntrinsicOp.StrEquals:
+            if (this._owner._opaqueStringIds is not null) {
+              this.EmitFrame($"if \"!{this.SlotVar(slot + 1)}!\"==\"!{this.SlotVar(slot + 2)}!\" (set \"{this.SlotVar(slot)}=1\") else (set \"{this.SlotVar(slot)}=0\")");
+              break;
+            }
             this._owner.RequireHelper("streq");
             this.EmitSlotToVar(slot + 1, "_se_a");
             this.EmitSlotToVar(slot + 2, "_se_b");
@@ -1702,25 +1746,26 @@ public static partial class BatchEmitter {
           case IrIntrinsicOp.StrIndexOf:
             this._owner.RequireHelper("stridx");
             this.EmitSlotToVar(slot + 1, "_si_h");
-            this.EmitSlotToVar(slot + 2, "_si_n");
+            this.EmitStringOrUnitArg(intrinsic.Arguments[1].Type, slot + 2, "_si_n");
             if (intrinsic.Arguments.Count == 3)
               this.EmitSlotToVar(slot + 3, "_si_f");
             else
               this.Line("set \"_si_f=0\"");
             this.Line("call :__ply_stridx \"!_si_h!\" \"!_si_n!\" \"!_si_f!\"");
+            this.EmitCheckUnwind();
             this.EmitVarToSlot("_RET", slot);
             break;
           case IrIntrinsicOp.StrContains:
             this._owner.RequireHelper("stridx");
             this.EmitSlotToVar(slot + 1, "_si_h");
-            this.EmitSlotToVar(slot + 2, "_si_n");
+            this.EmitStringOrUnitArg(intrinsic.Arguments[1].Type, slot + 2, "_si_n");
             this.Line("call :__ply_stridx \"!_si_h!\" \"!_si_n!\" \"0\"");
             this.EmitFrame($"if \"!_RET!\"==\"-1\" (set \"{this.SlotVar(slot)}=0\") else (set \"{this.SlotVar(slot)}=1\")");
             break;
           case IrIntrinsicOp.StrStartsWith:
             this._owner.RequireHelper("stridx");
             this.EmitSlotToVar(slot + 1, "_si_h");
-            this.EmitSlotToVar(slot + 2, "_si_n");
+            this.EmitStringOrUnitArg(intrinsic.Arguments[1].Type, slot + 2, "_si_n");
             this.Line("call :__ply_stridx \"!_si_h!\" \"!_si_n!\" \"0\"");
             this.EmitFrame($"if \"!_RET!\"==\"0\" (set \"{this.SlotVar(slot)}=1\") else (set \"{this.SlotVar(slot)}=0\")");
             break;
@@ -1853,7 +1898,9 @@ public static partial class BatchEmitter {
             this.EmitFrame($"set \"{this.SlotVar(slot)}=!_jw_h!:!_jw_l!\"");
             break;
           default:
-            throw new Refusal($"intrinsic {intrinsic.Op}");
+            if (!this.TryEmitExtendedIntrinsic(intrinsic, slot))
+              throw new Refusal($"intrinsic {intrinsic.Op}");
+            break;
         }
       }
 

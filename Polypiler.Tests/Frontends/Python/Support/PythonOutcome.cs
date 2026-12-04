@@ -53,6 +53,7 @@ internal static class PythonOutcome {
   /// <summary>A value as the oracle prints a result.</summary>
   public static string Show(object? value) => value switch {
     null => "None",
+    IrVariant variant => Show(variant.Value),
     bool truth => "bool " + (truth ? "True" : "False"),
     long integer => "int " + integer.ToString(CultureInfo.InvariantCulture),
     BigInteger integer => "int " + integer.ToString(CultureInfo.InvariantCulture),

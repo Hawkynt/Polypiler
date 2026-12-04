@@ -44,11 +44,16 @@ public sealed class PerlLoweringEdgeTests {
   [TestCase("sub f { my ($r) = @_; my @l = (1, 2, 3); my $n = @l ? 1 : 0; return $n; }", "f", 0L, 1L)]
   [TestCase("sub f { my ($h) = @_; my %m = (a => 1); my $r = \\%m; my $s = %$r; return 1; }", "f", 0L, 1L)]
   [TestCase("sub f { my ($a) = @_; my $x = $a; $x **= 1 if 0; return $x; }", "f", 3L, 3L)]
+  [TestCase("sub f { my ($a) = @_; return (1 && $a) + (0 || $a) + (undef // $a); }", "f", 5L, 15L)]
+  [TestCase("sub f { my ($a) = @_; $a ? return 1 : 2 }", "f", 0L, 2L)]
+  [TestCase("sub f { my ($a) = @_; $a ? return 1 : 2 }", "f", 1L, 1L)]
+  [TestCase("sub f { my ($a) = @_; $a ? ($a || 1) : 2 }", "f", 3L, 3L)]
+  [TestCase("use integer; sub f { my ($a) = @_; my $s = 'a'; $s++; return $s eq 'b' ? 1 : 0; }", "f", 0L, 1L)]
   public void Statements_LowerWithPerlsMeaning(string source, string function, long argument, long expected) {
     var result = Import(source);
     Assert.That(result.Diagnostics, Is.Empty, string.Join("\n", result.Diagnostics));
     Assert.That(IrVerifier.Verify(result.Module!), Is.Empty);
-    Assert.That(System.Convert.ToInt64(IrInterpreter.Call(result.Module!, function, [argument])), Is.EqualTo(expected));
+    Assert.That(System.Convert.ToInt64(PerlScalars.Call(result.Module!, function, argument)), Is.EqualTo(expected));
   }
 
   [TestCase("use feature 'defer'; sub f { defer { 1 } return 1; }", "PLY1742")]
@@ -86,7 +91,7 @@ public sealed class PerlLoweringEdgeTests {
   [TestCase("sub f { my @x = @Foo::a; return 1; }", "PLY1721")]
   [TestCase("sub f { return @_; }", "PLY1730")]
   [TestCase("sub f { my ($x) = @_; return -e $x; }", "PLY1702")]
-  [TestCase("use integer; sub f { my $s = 'a'; $s++; return 1; }", "PLY1702")]
+  [TestCase("use integer; sub f { my $s = 'a'; $s++; return 1; }", "")]
   [TestCase("sub f { my ($a) = @_; return $a ** 2; }", "PLY1702")]
   [TestCase("sub f { my ($a, $b) = @_; my $x = ($a .. $b); return 1; }", "PLY1702")]
   [TestCase("sub f { my ($a, $b) = @_; return $a ~~ $b; }", "PLY1702")]
@@ -104,13 +109,13 @@ public sealed class PerlLoweringEdgeTests {
   [TestCase("sub f { my ($r) = @_; my @x = @{ $r->[0] }; return 1; }", "PLY1721")]
   [TestCase("sub f { my ($r) = @_; my %x = %{ $r->[0] }; return 1; }", "PLY1721")]
   [TestCase("sub f { my ($r) = @_; my $x = &$r; return 1; }", "PLY1730")]
-  [TestCase("sub f { my ($r) = @_; my $x = $$r[0] + $r->[0]{a}; return 1; }", "PLY1720")]
+  [TestCase("sub f { my ($r) = @_; my $x = $$r[0] + $r->[0]{a}; return 1; }", "PLY1741")]
   [TestCase("sub f { my $x = @_[0]; return 1; }", "PLY1702")]
   [TestCase("sub f { my $x = $Foo::a[0]; return 1; }", "PLY1721")]
   [TestCase("sub f { my $x = $_[$_[0]]; return 1; }", "PLY1730")]
   [TestCase("sub f { my $x = f()->[0]; return 1; }", "PLY1720")]
   [TestCase("sub f { my %h = (a => 1); my @x = (1); my $y = $x[0] + $h{a}; $h{b} = 2; return 1; }", "")]
-  [TestCase("sub f { my ($s) = @_; my $x = $s->[0]; $s->[1] = 2; return 1; }", "PLY1720")]
+  [TestCase("sub f { my ($s) = @_; my $x = $s->[0]; $s->[1] = 2; return 1; }", "")]
   [TestCase("sub f { my @a; pop; return 1; }", "PLY1720")]
   [TestCase("sub f { my @a; my $x = 1; push $x, 1; return 1; }", "PLY1720")]
   [TestCase("sub f { my @a; push @a; return 1; }", "PLY1720")]
@@ -122,7 +127,6 @@ public sealed class PerlLoweringEdgeTests {
   [TestCase("sub f { my @a = sort { $a <=> $b } (1); return 1; }", "PLY1720")]
   [TestCase("sub f { die 'x'; }", "")]
   [TestCase("sub f { my ($a) = @_; my $x = 0; 1 && ($x = 4); return $x; }", "PLY1702")]
-  [TestCase("sub f { my ($a) = @_; return (1 && $a) + (0 || $a) + (undef // $a); }", "PLY1702")]
   [TestCase("sub f { my $x = 1 + die; return 1; }", "PLY1742")]
   [TestCase("sub f { my $x = pow(2); return 1; }", "PLY1733")]
   [TestCase("sub f { my $x = lc 'a'; my $y = lc $x; return 1; }", "PLY1722")]
@@ -158,11 +162,11 @@ public sealed class PerlLoweringEdgeTests {
   [TestCase("sub f { my $s = 'a'; my $x = $s->[0]; return 1; }", "PLY1720")]
   [TestCase("sub f { my ($a) = @_; return \"a${\\ 'b'}c\"; }", "PLY1721")]
   [TestCase("sub f { my ($a) = @_; return \"a@{[ 'b' ]}c\"; }", "PLY1743")]
-  [TestCase("sub f { my ($a) = @_; return \"x\" . \"a$a\" . \"b\"; }", "PLY1702")]
-  [TestCase("sub f { my ($a) = @_; return \"${a}b\" . 'c'; }", "PLY1702")]
+  [TestCase("sub f { my ($a) = @_; return \"x\" . \"a$a\" . \"b\"; }", "")]
+  [TestCase("sub f { my ($a) = @_; return \"${a}b\" . 'c'; }", "")]
   [TestCase("sub f { my @a = (1, 2); return \"@a[0]\"; }", "PLY1743")]
-  [TestCase("sub f { my ($s) = @_; return substr($s, 1, 1); }", "PLY1702", "f.s: str")]
-  [TestCase("sub f { my ($s) = @_; return substr($s, 1); }", "PLY1702", "f.s: str")]
+  [TestCase("sub f { my ($s) = @_; return substr($s, 1, 1); }", "", "f.s: str")]
+  [TestCase("sub f { my ($s) = @_; return substr($s, 1); }", "", "f.s: str")]
   [TestCase("sub f { my ($s) = @_; return vec($s, 1, 1); }", "PLY1722", "f.s: str")]
   [TestCase("sub f { my $x = undef; return defined $x ? 1 : 0; }", "")]
   [TestCase("sub f { return undef; }", "")]
@@ -252,7 +256,7 @@ public sealed class PerlLoweringEdgeTests {
       """;
     var result = Import(source, "f.return: i64");
     Assert.That(result.Diagnostics, Is.Empty, string.Join("\n", result.Diagnostics));
-    Assert.That(System.Convert.ToInt64(IrInterpreter.Call(result.Module!, "f", [0L])), Is.EqualTo(2L));
+    Assert.That(System.Convert.ToInt64(PerlScalars.Call(result.Module!, "f", 0L)), Is.EqualTo(2L));
   }
 
 }

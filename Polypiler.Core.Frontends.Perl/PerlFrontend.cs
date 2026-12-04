@@ -62,6 +62,14 @@ public sealed record PerlParseResult(PerlVerdict Verdict, IReadOnlyList<Diagnost
 /// </summary>
 public static class PerlFrontend {
 
+  /// <summary>
+  /// Perl's semantics table (#1595, ADR 0300 decision 4): the element an operator gives on scalars of
+  /// known kinds, how it may die or refuse and the typed IR of the pairs that have one, over the
+  /// helpers of <see cref="Polypiler.Core.Frontends.Perl.Semantics.PerlHelpers"/>, which the shared
+  /// de-dynamicization reads for a module whose <see cref="IrModule.DynamicSemantics"/> names it.
+  /// </summary>
+  public static Polypiler.Core.Analysis.Dynamic.IDynamicSemantics Semantics => Polypiler.Core.Frontends.Perl.Semantics.PerlSemantics.Instance;
+
   /// <summary>The source is not valid Perl, or its contracts are malformed.</summary>
   public const string CompileFailedCode = "PLY1700";
 

@@ -4,13 +4,21 @@ using Polypiler.Core.IR;
 namespace Polypiler.Core.Frontends.VisualBasic.Lowering;
 
 /// <summary>The kinds of value of the subset.</summary>
-internal enum VbaKind { Boolean, Byte, Integer, Long, LongLong, Single, Double, String, Record, Array, Variant, Currency, Date }
+internal enum VbaKind { Boolean, Byte, Integer, Long, LongLong, Single, Double, String, Record, Array, Variant, Currency, Date, Object }
 
 /// <summary>
 /// A type of the subset: a scalar, a user-defined type, or an array of one with its lower bound,
 /// which Visual Basic carries with the array and the IR's arrays, all starting at 0, do not.
 /// </summary>
 internal sealed record VbaType(VbaKind Kind, IrStructType? Record = null, VbaType? Element = null, int LowerBound = 0) {
+
+  /// <summary>The class of a reference to an object, or <see langword="null"/> for <c>Nothing</c>, which names no class.</summary>
+  public IrClassType? Class { get; init; }
+
+  /// <summary>A reference to an object of a class of the module, or <c>Nothing</c> for <see langword="null"/>.</summary>
+  public static VbaType ObjectOf(IrClassType? type) => new(VbaKind.Object) { Class = type };
+
+  public bool IsObject => this.Kind == VbaKind.Object;
 
   public static VbaType Boolean { get; } = new(VbaKind.Boolean);
 
@@ -66,12 +74,14 @@ internal sealed record VbaType(VbaKind Kind, IrStructType? Record = null, VbaTyp
     VbaKind.String => IrType.String,
     VbaKind.Record => IrType.Struct(this.Record!),
     VbaKind.Variant => IrType.Variant,
+    VbaKind.Object => IrType.Object(this.Class ?? IrVariants.RootObject),
     _ => IrType.Array(this.Element!.Ir)
   };
 
   /// <summary>The name Visual Basic gives the type.</summary>
   public override string ToString() => this.Kind switch {
     VbaKind.Record => this.Record!.Name,
+    VbaKind.Object => this.Class?.Name ?? "Nothing",
     VbaKind.Array => this.Element + "()",
     _ => this.Kind.ToString()
   };
@@ -126,6 +136,9 @@ internal enum VbaTags {
 
   /// <summary><c>Date</c>.</summary>
   Date = 8192,
+
+  /// <summary>A reference to an object, or <c>Nothing</c>: <c>VarType</c> 9.</summary>
+  Object = 16384,
 
   /// <summary>An array of <c>Variant</c>s that starts at 0, as <c>Array(…)</c> under <c>Option Base 0</c> gives one.</summary>
   ArrayFrom0 = 1024,

@@ -157,7 +157,7 @@ internal static class VBScriptTestHost {
     return null;
   }
 
-  public static IReadOnlyList<string> RunLines(string vbsModule, string driverCode) {
+  public static IReadOnlyList<string> RunLines(string vbsModule, string driverCode, string? wineLocale = null) {
     var host = FindHost();
     if (host is null)
       Assert.Ignore("No VBScript host (cscript or wine) is available on this runner.");
@@ -189,6 +189,8 @@ internal static class VBScriptTestHost {
       };
       if (!OperatingSystem.IsWindows())
         psi.Environment["WINEDEBUG"] = "-all";
+      if (!OperatingSystem.IsWindows() && wineLocale is not null)
+        psi.Environment["LC_ALL"] = wineLocale;
       using var process = Process.Start(psi)!;
       var stdout = process.StandardOutput.ReadToEnd();
       var stderr = process.StandardError.ReadToEnd();

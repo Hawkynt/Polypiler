@@ -63,6 +63,27 @@ public sealed class LrTables {
     this.ConflictActions = conflictActions;
   }
 
+  /// <summary>The row of each state in the action comb, for the parse loop's own lookups.</summary>
+  internal int[] ActionBase => this._actionBase;
+
+  /// <summary>The state each entry of the action comb belongs to.</summary>
+  internal int[] ActionCheck => this._actionCheck;
+
+  /// <summary>The action of each entry of the action comb.</summary>
+  internal int[] ActionValue => this._actionValue;
+
+  /// <summary>The column of each nonterminal in the goto comb.</summary>
+  internal int[] GotoBase => this._gotoBase;
+
+  /// <summary>The nonterminal each entry of the goto comb belongs to.</summary>
+  internal int[] GotoCheck => this._gotoCheck;
+
+  /// <summary>The state of each entry of the goto comb.</summary>
+  internal int[] GotoValue => this._gotoValue;
+
+  /// <summary>The state a nonterminal goes to where its column has no entry.</summary>
+  internal int[] DefaultGoto => this._defaultGoto;
+
   /// <summary>The names of the symbols, terminals first.</summary>
   public IReadOnlyList<string> SymbolNames { get; }
 

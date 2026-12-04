@@ -14,7 +14,8 @@ namespace Polypiler.Tests.Tooling.Grammar;
 /// <summary>
 /// Generates test grammars and compiles each with a hand-written half into one assembly, so that the
 /// tests run the generated parsers: a lexer of names, numbers and operators, the token table of the
-/// grammars, hooks <c>quiet</c> and a predicate <c>loud</c>, and a rendering of the results as text.
+/// grammars, hooks <c>quiet</c> and a predicate <c>loud</c>, token methods that declare their first
+/// characters (one truly, one not) and the next character, and a rendering of the results as text.
 /// </summary>
 internal static class GrammarHarness {
 
@@ -30,6 +31,8 @@ internal static class GrammarHarness {
     ENDMARKER End
     WORD - Word string
     TOKEN2 Name Word2
+    PLUS - ReadPlus Token<Kind> +
+    BAD - ReadAnyOp Token<Kind> +
     '''
 
     """;
@@ -98,6 +101,24 @@ internal static class GrammarHarness {
       private Token<Kind>? Word2() => this.Expect(Kind.Name);
       private string? SoftWord(string text) => this.ExpectSoftKeyword(text)?.Text;
       private static string DummyText => "dum";
+      private char Next() => this.ReadAt(this.Mark).Text is { Length: > 0 } text ? text[0] : '\0';
+      private Token<Kind>? ReadPlus() => this.ReadAt(this.Mark) is { Kind: Kind.Op, Text: "+" } ? this.Expect(Kind.Op) : null;
+      private Token<Kind>? ReadAnyOp() => this.Expect(Kind.Op);
+      private string _missedText = "";
+      private string LastMissed => _missedText;
+      private void Missed(string text) => _missedText = text;
+      protected override Token<Kind>? ExpectOperator(string text) {
+        var token = base.ExpectOperator(text);
+        if (token is null)
+          _missedText = text;
+        return token;
+      }
+      protected override Token<Kind>? ExpectKeyword(string text) {
+        var token = base.ExpectKeyword(text);
+        if (token is null)
+          _missedText = text;
+        return token;
+      }
     }
     """;
 

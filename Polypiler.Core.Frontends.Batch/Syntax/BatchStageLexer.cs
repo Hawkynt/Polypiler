@@ -31,6 +31,7 @@ internal static class BatchStageLexer {
     var tokens = new List<BatchToken>(16);
     var position = 0;
     var afterDo = false;
+    var afterIn = false;
     while (position < text.Length) {
       var start = position;
       var character = text[position];
@@ -43,6 +44,7 @@ internal static class BatchStageLexer {
           tokens.Add(Make(BatchTokenKind.Punctuation, text, line, start, ++position));
           if (afterDo) {
             afterDo = false;
+            afterIn = false;
             if (position < text.Length)
               tokens.Add(Make(BatchTokenKind.Raw, text, line, position, text.Length));
 
@@ -50,7 +52,11 @@ internal static class BatchStageLexer {
             continue;
           }
 
-          ReadBounds(tokens, text, line);
+          if (afterIn) {
+            afterIn = false;
+            ReadBounds(tokens, text, line);
+          }
+
           continue;
         case ')' or ',':
           tokens.Add(Make(BatchTokenKind.Punctuation, text, line, start, ++position));
@@ -65,13 +71,16 @@ internal static class BatchStageLexer {
           if (!TryQuoted(tokens, text, line, ref position))
             tokens.Add(Make(BatchTokenKind.Punctuation, text, line, start, ++position));
 
+          afterDo = false;
+          afterIn = false;
           continue;
         default:
-          ReadWord(tokens, text, line, ref position, out afterDo);
+          ReadWord(tokens, text, line, ref position, out afterDo, out afterIn);
           continue;
       }
 
       afterDo = false;
+      afterIn = false;
     }
 
     tokens.Add(Make(BatchTokenKind.End, text, line, position, position));
@@ -123,15 +132,16 @@ internal static class BatchStageLexer {
       return true;
     }
 
-    static void ReadWord(List<BatchToken> tokens, string text, int line, ref int position, out bool isDo) {
+    static void ReadWord(List<BatchToken> tokens, string text, int line, ref int position, out bool isDo, out bool isIn) {
       var start = position;
       while (position < text.Length && text[position] is not (' ' or '\t' or '=' or '"' or '(' or ')' or ','))
         ++position;
 
       var kind = Classify(text, start, position);
       tokens.Add(Make(kind, text, line, start, position));
-      isDo = kind == BatchTokenKind.Name &&
-        text.AsSpan(start, position - start).Equals("do", StringComparison.OrdinalIgnoreCase);
+      var span = text.AsSpan(start, position - start);
+      isDo = kind == BatchTokenKind.Name && span.Equals("do", StringComparison.OrdinalIgnoreCase);
+      isIn = kind == BatchTokenKind.Name && span.Equals("in", StringComparison.OrdinalIgnoreCase);
     }
 
   }
@@ -146,6 +156,8 @@ internal static class BatchStageLexer {
       return BatchTokenKind.Iter;
     if (length >= 3 && first == '%' && text[end - 1] == '%' && IsName(text, start + 1, end - 1))
       return BatchTokenKind.Percent;
+    if (length >= 3 && first == '!' && text[end - 1] == '!' && IsName(text, start + 1, end - 1))
+      return BatchTokenKind.Delayed;
     if (length == 2 && first == '%' && text[start + 1] is >= '1' and <= '9')
       return BatchTokenKind.Positional;
     if (IsDecimal(text, start, end))
@@ -160,6 +172,8 @@ internal static class BatchStageLexer {
     var length = end - start;
     if (length >= 3 && text[start] == '%' && text[end - 1] == '%' && IsName(text, start + 1, end - 1))
       return BatchTokenKind.Percent;
+    if (length >= 3 && text[start] == '!' && text[end - 1] == '!' && IsName(text, start + 1, end - 1))
+      return BatchTokenKind.Delayed;
     if (length == 2 && text[start] == '%' && text[start + 1] is >= '1' and <= '9')
       return BatchTokenKind.Positional;
     if (IsDecimal(text, start, end))

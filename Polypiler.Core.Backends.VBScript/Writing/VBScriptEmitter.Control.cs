@@ -53,7 +53,7 @@ public static partial class VBScriptEmitter {
 
         case IrGlobalAssign globalAssign: {
           var value = this.CopyIfStruct(globalAssign.Global.Type, this.EmitExpr(globalAssign.Value, text, indent), text, indent);
-          text.Append(pad).Append(AssignPrefix(globalAssign.Global.Type)).Append(this._globalNames[globalAssign.Global]).Append(" = ").Append(value).Append('\n');
+          text.Append(this.Store(globalAssign.Global.Type, this._globalNames[globalAssign.Global], value, pad));
           break;
         }
 
@@ -179,7 +179,7 @@ public static partial class VBScriptEmitter {
         var tmpArr = this.NewTemp("ply_a");
         text.Append(pad).Append(tmpArr).Append(" = ").Append(cell).Append(".Val\n");
         text.Append(pad).Append("Call ").Append(chk).Append('(').Append(tmpArr).Append(", ").Append(idx).Append(")\n");
-        text.Append(pad).Append(AssignPrefix(store.Value.Type)).Append(tmpArr).Append('(').Append(idx).Append(") = ").Append(val).Append('\n');
+        text.Append(this.Store(store.Value.Type, tmpArr + "(" + idx + ")", val, pad));
         text.Append(pad).Append(cell).Append(".Val = ").Append(tmpArr).Append('\n');
         return;
       }
@@ -196,14 +196,14 @@ public static partial class VBScriptEmitter {
         var tmpArr = this.NewTemp("ply_a");
         text.Append(pad).Append(tmpArr).Append(" = ").Append(owner).Append('.').Append(fname).Append('\n');
         text.Append(pad).Append("Call ").Append(chk).Append('(').Append(tmpArr).Append(", ").Append(idx).Append(")\n");
-        text.Append(pad).Append(AssignPrefix(store.Value.Type)).Append(tmpArr).Append('(').Append(idx).Append(") = ").Append(val).Append('\n');
+        text.Append(this.Store(store.Value.Type, tmpArr + "(" + idx + ")", val, pad));
         text.Append(pad).Append(owner).Append('.').Append(fname).Append(" = ").Append(tmpArr).Append('\n');
         return;
       }
 
       var arr = this.EmitExpr(store.Array, text, indent);
       text.Append(pad).Append("Call ").Append(chk).Append('(').Append(arr).Append(", ").Append(idx).Append(")\n");
-      text.Append(pad).Append(AssignPrefix(store.Value.Type)).Append(arr).Append('(').Append(idx).Append(") = ").Append(val).Append('\n');
+      text.Append(this.Store(store.Value.Type, arr + "(" + idx + ")", val, pad));
     }
 
     private void EmitFieldStore(IrFieldStore store, StringBuilder text, int indent) {
@@ -211,7 +211,7 @@ public static partial class VBScriptEmitter {
       var target = this.EmitPlace(store.Target, text, indent);
       var value = this.CopyIfStruct(store.Field.Type, this.EmitExpr(store.Value, text, indent), text, indent);
       var fname = this.FieldName(store.Target.Type, store.Field);
-      text.Append(pad).Append(AssignPrefix(store.Field.Type)).Append(target).Append('.').Append(fname).Append(" = ").Append(value).Append('\n');
+      text.Append(this.Store(store.Field.Type, target + "." + fname, value, pad, true));
     }
 
     private void EmitExprStatement(IrExpr expr, StringBuilder text, int indent) {
@@ -259,7 +259,7 @@ public static partial class VBScriptEmitter {
       }
       var evaluated = this.EmitExpr(expr, text, indent);
       var discard = this.NewTemp("ply_d");
-      text.Append(pad).Append(AssignPrefix(expr.Type)).Append(discard).Append(" = ").Append(evaluated).Append('\n');
+      text.Append(this.Store(expr.Type, discard, evaluated, pad));
     }
 
     private void EmitIf(IrIf @if, StringBuilder text, int indent) {
@@ -518,7 +518,7 @@ public static partial class VBScriptEmitter {
       if (this._tryFrames.Count > 0) {
         var frame = this._tryFrames.Peek();
         if (value is not null && frame.ReturnValue is not null)
-          text.Append(pad).Append(AssignPrefix(ret.Value!.Type)).Append(frame.ReturnValue).Append(" = ").Append(value).Append('\n');
+          text.Append(this.Store(ret.Value!.Type, frame.ReturnValue, value, pad));
         text.Append(pad).Append(frame.ReturnFlag).Append(" = True\n");
         text.Append(pad).Append("Exit Do\n");
         return;
@@ -539,7 +539,7 @@ public static partial class VBScriptEmitter {
       if (this._inAsyncFunction) {
         if (value is not null && valueType is not null) {
           var tmp = this.NewTemp("ply_ar");
-          text.Append(pad).Append(AssignPrefix(valueType)).Append(tmp).Append(" = ").Append(value).Append('\n');
+          text.Append(this.Store(valueType, tmp, value, pad));
           text.Append(pad).Append("If Err.Number <> 0 Then Exit Do\n");
           this.EmitArrayParamSyncs(text, indent);
           text.Append(pad).Append("On Error GoTo 0\n");
@@ -555,7 +555,7 @@ public static partial class VBScriptEmitter {
       }
 
       if (value is not null && valueType is not null) {
-        text.Append(pad).Append(AssignPrefix(valueType)).Append(this._currentFunctionVbsName).Append(" = ").Append(value).Append('\n');
+        text.Append(this.Store(valueType, this._currentFunctionVbsName, value, pad));
         this.EmitArrayParamSyncs(text, indent);
         text.Append(pad).Append("Exit Function\n");
       } else {
@@ -691,7 +691,7 @@ public static partial class VBScriptEmitter {
         if (this._tryFrames.Count > 0) {
           var outer = this._tryFrames.Peek();
           if (retVal is not null && outer.ReturnValue is not null)
-            text.Append(Indent(indent + 1)).Append(AssignPrefix(this._currentReturnType)).Append(outer.ReturnValue).Append(" = ").Append(retVal).Append('\n');
+            text.Append(this.Store(this._currentReturnType, outer.ReturnValue, retVal, Indent(indent + 1)));
           text.Append(Indent(indent + 1)).Append(outer.ReturnFlag).Append(" = True\n");
           text.Append(Indent(indent + 1)).Append("Exit Do\n");
         } else {

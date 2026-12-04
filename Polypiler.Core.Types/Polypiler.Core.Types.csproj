@@ -5,4 +5,18 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 
+  <!-- The built-in types and the alias tables are data the registry reads; spec/types holds the one copy. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\spec\types\builtin.yaml" LogicalName="Polypiler.Core.Types.builtin.yaml" Link="Spec\builtin.yaml" />
+    <EmbeddedResource Include="..\spec\types\aliases.yaml" LogicalName="Polypiler.Core.Types.aliases.yaml" Link="Spec\aliases.yaml" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="YamlDotNet" Version="18.1.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Polypiler.Core\Polypiler.Core.csproj" />
+  </ItemGroup>
+
 </Project>

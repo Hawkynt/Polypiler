@@ -7,7 +7,7 @@ Area: languages
 | Status | accepted |
 | Index | [decision records](README.md) |
 | Date | 2026-12-02 |
-| Issue | [#1676](https://github.com/Hawkynt/Polypiler/issues/1676), sub-issue of [#1580](https://github.com/Hawkynt/Polypiler/issues/1580) |
+| Issue | [#1676](https://github.com/Hawkynt/Polypiler/issues/1676), sub-issue of [#1580](https://github.com/Hawkynt/Polypiler/issues/1580); the speed work [#1701](https://github.com/Hawkynt/Polypiler/issues/1701) |
 | Amends | [ADR 1000](1000-grammar-described-frontends.md) decision 1: a grammar may be an LR grammar |
 
 ## Question
@@ -111,6 +111,53 @@ On a grammar a precedence climber reads in a few lines, both generated parsers s
 list of pending operators that a fold turns into the tree; the LR stack holds them). The machine was
 shared; the warm medians spread by ±30 %.
 
+## The speed work (#1701)
+
+The owner's target is a generated parser at most 1.0× of the hand-written one, cold and warm. The LR
+runtime and generator were reworked against it:
+
+- **Chain rules.** A goto into a state whose only action reduces a unit production without an action
+  (`expr: unary`, `unary: primary`) goes on to that production's goto. The generator does it when it
+  packs the goto columns, so the parse never visits those states. A GLR grammar keeps every state.
+- **One stack of slots.** The state, value and location of an entry are one struct, not three arrays.
+  A push is one bounds check and one cache line, and storing a value is a plain store, without the
+  covariance check of an `object[]` element.
+- **The loop.** The tables, the stack and its top are locals; the top is written back only before a
+  call into the hand-written half. The action and goto lookups and the reduction are inline.
+- **The actions.** They are the arms of one switch in the generated `Reduce`, a call fewer per
+  reduction than one method each. A/B on Perl: 2–3 % less CPU cold, 1–2 % warm.
+- **LAC.** `Shifts` answers from the top state when it shifts or refuses the terminal. It copies the
+  states only when it has a reduction to simulate.
+- **Perl's host.** A comma list the reductions built is handed to its list operator, not copied
+  (20 MiB less a round).
+
+Measured on the same loaded machine (load average 20–37) in thread or process CPU time, against the hand
+parsers. Go's parsers run in one process, interleaved round by round, and each round's ratio sees the
+same load. The Perl hand parser is the one #1686 deleted, built from 9a2a2087 with the same bench, and it
+runs at the same time as the LR bench, so both see the same load.
+
+| Grammar | Before #1701 | After, warm | After, cold | The floor under it |
+| --- | --- | --- | --- | --- |
+| Go expressions (60 rounds) | 1.76× warm | **1.26–1.27×** the hand climber (median round, two runs) | **0.77–1.11×** (each its own process: hand 367–389 ms, LR 300–408 ms CPU) | the scanner alone: 0.77× |
+| Perl (6395 files, four paired runs) | 1.07–1.09× warm (#1676) | **1.05×** (rounds 0.97–1.16×) | **1.05–1.10×** | the shared lexer and the GC |
+
+**The target is not reached, and these are the floors as measured.**
+
+- **Go expressions.** The hand climber parses at a quarter of its time over the scanner: a call per
+  operand and a loop per level, everything in registers. The LR parser makes 2.3 steps a token (645,857
+  tokens: 818,027 reductions, 553,165 of them with an action, and 1,024,119 action lookups). Each step
+  reads a state from memory, and each reduction stores its value through the write barrier. That is
+  2.2× the climber's parsing work, about 1.26–1.27× in all.
+  - **What is left.** Getting below that takes a direct-coded parser: recursive ascent, with the state
+    in the program counter and the values in locals. It would give up the lexer's `Accepts(state)`,
+    `Shifts`, nested parses on the shared stack and GLR in the same shape, which Perl needs.
+- **Perl.** The engine itself is about a tenth of the CPU time: in a profile of the bench, `Parse` and
+  `Reduce` are 3–4 % of the samples and the GC more than half. The rest is the lexer, the string
+  interpolation and the tree, which both parsers share. The LR parser allocates 2.6 % more than the hand
+  parser did (2503 against 2440 MiB a round).
+- **The noise.** Single runs spread from 2.6 to 4.7 s warm for the same parser, so a difference under
+  5 % is not established by one pair.
+
 ## Decision
 
 1. **The LR engine stays, beside the PEG generator.** A grammar may be a `.y`; the toolchain reads,
@@ -138,9 +185,10 @@ shared; the warm medians spread by ±30 %.
      change to the language.
    - **What `perl.y` stays.** It remains in the tree as the LR engine's proving grammar, measured
      beside the frontend by the bench (`lr`) and by the corpus comparison.
-   - **When to revisit.** The owner's target is now that a generated parser costs at most 1.0× of the
-     hand-written one, cold and warm. Perl is reopened if the LR speed work (direct-coded states,
-     compressed tables, no allocation per reduction) reaches that target on `perl.y` while the
+   - **When to revisit.** The owner's target is that a generated parser costs at most 1.0× of the
+     hand-written one, cold and warm. After #1701, LR costs 1.05× warm and 1.05–1.10× cold of the former
+     hand parser. That is short of the target but under the committed PEG's 1.25–1.31×. Perl is
+     reopened if a direct-coded LR parser, or the shared lexer, closes the last 5–10 % while the
      committed PEG cannot. `perl.y` would then have to grow to the frontend's whole subset first.
    - **Other frontends.** No other frontend changes engine.
 

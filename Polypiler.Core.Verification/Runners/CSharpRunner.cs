@@ -116,7 +116,7 @@ public sealed partial class CSharpRunner : LanguageRunnerBase {
     var files = new Dictionary<string, ReadOnlyMemory<byte>>(StringComparer.Ordinal);
     foreach (var (name, bytes) in input.Files)
       files[name] = bytes;
-    files[CSharpDriverGenerator.ProjectFile] = Encoding.UTF8.GetBytes(CSharpDriverGenerator.Project(profile));
+    files[CSharpDriverGenerator.ProjectFile] = Encoding.UTF8.GetBytes(CSharpDriverGenerator.Project(profile, input.Files.Keys));
     files[CSharpDriverGenerator.SourceFile] = Encoding.UTF8.GetBytes(CSharpDriverGenerator.Generate(binding));
     files["NuGet.config"] = Encoding.UTF8.GetBytes(OfflineFeed);
     var plan = new RunPlan(files, [BuildStep], new(Toolchain, "--version"), this._buildLimits, input.Trust) { Collect = [OutputFolder] };

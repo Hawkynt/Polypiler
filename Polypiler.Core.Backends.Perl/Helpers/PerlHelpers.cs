@@ -38,13 +38,15 @@ internal static class PerlHelpers {
   public const string TaskAwait = "_ply_await";
   public const string TaskWhenAll = "_ply_when_all";
   public const string FormatFloat = "_ply_format_float";
+  public const string ParseNumberEcma = "_ply_parse_number_ecma";
+  public const string FormatVisualBasic = "_ply_format_vb";
 
   public static IReadOnlyList<string> Order { get; } = [
     FloatSignBit, FloatDivide, FloatDivide56, FloatRemainder, FloatRemainder56,
     FloatTrunc, FloatRoundAway, FloatRoundEven, FloatCopySign, FloatIsNormal,
     SwapEndian, RoundF32, IntToF32, ArrayCopy, ArrayEq,
     ViewSlice, ViewCopy, ViewEqual, TrapKind, TrapMessage, TrapMatches,
-    StrTrim, StrPad, TaskFromResult, TaskAwait, TaskWhenAll, FormatFloat
+    StrTrim, StrPad, TaskFromResult, TaskAwait, TaskWhenAll, FormatFloat, ParseNumberEcma, FormatVisualBasic
   ];
 
   public static IReadOnlyDictionary<string, string> Bodies { get; } = new Dictionary<string, string> {
@@ -111,6 +113,46 @@ internal static class PerlHelpers {
           return $f if $diff < 0.5;
           return $f + 1.0 if $diff > 0.5;
           return (POSIX::fmod($f, 2.0) == 0) ? $f : $f + 1.0;
+      }
+      """,
+    [ParseNumberEcma] = """
+      sub _ply_parse_number_ecma {
+          my ($s) = @_;
+          my $ws = "\t\n\x0B\f\r \x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}";
+          $s =~ s/\A[$ws]+//;
+          $s =~ s/[$ws]+\z//;
+          return 0 if $s eq '';
+          if ($s =~ /\A0([xXoObB])(.+)\z/s) {
+              my ($p, $d) = (lc $1, $2);
+              my ($width, $class) = $p eq 'x' ? (4, '0-9a-fA-F') : $p eq 'o' ? (3, '0-7') : (1, '01');
+              return 9**9**9 / 9**9**9 if $d !~ /\A[$class]+\z/;
+              my $b = join '', map { sprintf('%0*b', $width, hex $_) } split //, $d;
+              $b =~ s/\A0+//;
+              return 0 if $b eq '';
+              my $m = 0;
+              $m = $m * 2 + $_ for split //, substr($b, 0, 53);
+              return $m if length($b) <= 53;
+              my $rest = substr($b, 54);
+              $m += 1 if substr($b, 53, 1) && ($rest =~ /1/ || $m - 2 * int($m / 2));
+              return $m * 2**(length($b) - 53);
+          }
+          return $1 eq '-' ? -9**9**9 : 9**9**9 if $s =~ /\A([+-]?)Infinity\z/;
+          if ($s =~ /\A([+-]?)(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?\z/) {
+              my $v = unpack('d', pack('d', 0 + $s));
+              return $1 eq '-' && $v == 0 ? -0.0 : $v;
+          }
+          return 9**9**9 / 9**9**9;
+      }
+      """,
+    [FormatVisualBasic] = """
+      sub _ply_format_vb {
+          my ($v, $precision, $point) = @_;
+          return '-1.#IND' if $v != $v;
+          return $v > 0 ? '1.#INF' : '-1.#INF' if $v == 9**9**9 || $v == -9**9**9;
+          return '0' if $v == 0;
+          my $t = sprintf('%.' . $precision . 'G', $v);
+          $t =~ s/\./$point/;
+          return $t;
       }
       """,
     [FloatCopySign] = """

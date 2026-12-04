@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.Frontends.Perl.Ast;
+using Polypiler.Core.Frontends.Perl.Semantics;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Frontends.Perl.Lowering;
@@ -40,8 +41,8 @@ internal sealed partial class PerlLowerer {
       return;
     switch (variable.Sigil) {
       case '$': {
-        var local = this.DeclareLocal(variable.Name, IrType.Optional(IrType.I64), variable.Lexical);
-        statements.Add(new IrDeclare(local, new IrNone(local.Type)));
+        var local = this.DeclareLocal(variable.Name, IrType.Variant, variable.Lexical);
+        statements.Add(new IrDeclare(local, Undefined()));
         break;
       }
       case '@': {
@@ -148,8 +149,17 @@ internal sealed partial class PerlLowerer {
       statements.Add(new IrAssign(existing, this.ToType(val, existing.Type)));
       return;
     }
-    var local = this.DeclareLocal(name, val.Type, slot);
-    statements.Add(new IrDeclare(local, val));
+    // A scalar lexical holds a scalar of any kind; the shared framework types it where it can.
+    var type = IsScalar(val.Type) ? IrType.Variant : val.Type;
+    var local = this.DeclareLocal(name, type, slot);
+    if (!type.IsVariant) {
+      statements.Add(new IrDeclare(local, val));
+      return;
+    }
+    // Declared, then assigned: the framework keeps a variant whose declaration may trap (`my $t = $a % $b`)
+    // as it is, and types one that is assigned.
+    statements.Add(new IrDeclare(local, null));
+    statements.Add(new IrAssign(local, this.ToType(val, type)));
   }
 
   private static IReadOnlyList<PerlExpr> ListItems(PerlExpr value) => value switch {
@@ -380,7 +390,7 @@ internal sealed partial class PerlLowerer {
   private IrExpr LowerJoin(PerlCall op) {
     var kids = op.Arguments ?? [];
     if (kids.Count >= 2) {
-      var sep = this.LiftExpr(kids[0], PerlWant.Scalar);
+      var sep = this.StringOperand(this.LiftExpr(kids[0], PerlWant.Scalar));
       if (sep.Type == IrType.String) {
         if (kids.Count == 2) {
           var arr = this.LiftExpr(kids[1], PerlWant.List);
@@ -398,7 +408,7 @@ internal sealed partial class PerlLowerer {
   }
 
   private IrExpr LowerLength(PerlCall op) {
-    var arg = this.LiftExpr(op.Arguments![0], PerlWant.Scalar);
+    var arg = this.StringOperand(this.LiftExpr(op.Arguments![0], PerlWant.Scalar));
     if (arg.Type == IrType.String)
       return new IrIntrinsic(IrIntrinsicOp.StrLength, IrType.I32, [arg]);
     if (arg.Type.IsArray)
@@ -452,13 +462,19 @@ internal sealed partial class PerlLowerer {
 
   private IrExpr ToStringExpr(IrExpr expr)
     => expr.Type == IrType.String ? expr
+      : expr.Type.IsVariant ? new IrCall(PerlHelpers.ToString, IrType.String, [expr])
+      : expr.Type.IsFloat ? new IrCall(PerlHelpers.NumberText, IrType.String, [PerlBounds.Promote(expr, IrType.F64)])
       : expr.Type.IsNumeric ? new IrIntrinsic(IrIntrinsicOp.FormatDotNet, IrType.String, [expr])
+      : expr.Type == IrType.Bool ? new IrConditional(expr, new IrStrConst("1"), new IrStrConst(""))
       : throw this.Fail(PerlFrontend.StringUnsupported, $"string conversion of {expr.Type}");
+
+  /// <summary>An operand a string operator takes: a scalar of any kind as its text, any other value as it is.</summary>
+  private IrExpr StringOperand(IrExpr expr) => expr.Type.IsVariant ? this.Unboxed(expr, IrType.String) : expr;
 
   private IrExpr LowerRepeat(PerlBinary op) {
     if (op.Left is PerlList { Parenthesized: true } || op.Left is PerlWords)
       throw this.Fail(PerlFrontend.ArrayUnsupported, "repeat");
-    var s = this.LiftExpr(op.Left, PerlWant.Scalar);
+    var s = this.StringOperand(this.LiftExpr(op.Left, PerlWant.Scalar));
     var n = this.ToType(this.LiftExpr(op.Right, PerlWant.Scalar), IrType.I32);
     if (s.Type == IrType.String)
       return new IrIntrinsic(IrIntrinsicOp.StrRepeat, IrType.String, [s, n]);
@@ -470,11 +486,11 @@ internal sealed partial class PerlLowerer {
     if (kids.Count >= 4)
       throw this.Fail(PerlFrontend.StringUnsupported, "4-argument substr");
     if (kids.Count == 3 && IsIntConst(kids[1], 0)) {
-      var s = this.LiftExpr(kids[0], PerlWant.Scalar);
+      var s = this.StringOperand(this.LiftExpr(kids[0], PerlWant.Scalar));
       if (s.Type == IrType.String)
         return new IrIntrinsic(IrIntrinsicOp.StrSubstring, IrType.String, [s, new IrConst(IrType.I32, 0), this.ToType(this.LiftExpr(kids[2], PerlWant.Scalar), IrType.I32)]);
     }
-    var str = this.LiftExpr(kids[0], PerlWant.Scalar);
+    var str = this.StringOperand(this.LiftExpr(kids[0], PerlWant.Scalar));
     var off = this.ToType(this.LiftExpr(kids[1], PerlWant.Scalar), IrType.I32);
     if (str.Type == IrType.String) {
       return kids.Count == 2
@@ -495,7 +511,7 @@ internal sealed partial class PerlLowerer {
       }
     }
 
-    var s = this.LiftExpr(argOp, PerlWant.Scalar);
+    var s = this.StringOperand(this.LiftExpr(argOp, PerlWant.Scalar));
     if (s.Type == IrType.String) {
       var len = new IrIntrinsic(IrIntrinsicOp.StrLength, IrType.I32, [s]);
       return new IrConditional(new IrBinary(IrBinaryOp.Equal, len, new IrConst(IrType.I32, 0)),
@@ -513,7 +529,7 @@ internal sealed partial class PerlLowerer {
   private IrExpr LowerVec(PerlCall op) {
     var kids = op.Arguments ?? [];
     if (kids.Count == 3 && IsIntConst(kids[2], 8)) {
-      var buf = this.LiftExpr(kids[0], PerlWant.Scalar);
+      var buf = this.StringOperand(this.LiftExpr(kids[0], PerlWant.Scalar));
       var idx = this.ToType(this.LiftExpr(kids[1], PerlWant.Scalar), IrType.I32);
       if (buf.Type == IrType.Array(IrType.U8))
         return new IrArrayLoad(buf, idx);
@@ -546,7 +562,35 @@ internal sealed partial class PerlLowerer {
       var loadOp = first.LittleEndian ? IrIntrinsicOp.LoadLittle : IrIntrinsicOp.LoadBig;
       return new IrIntrinsic(loadOp, first.Type, [buf, new IrConst(IrType.I32, 0)]);
     }
+    if (items is [{ IsPad: false, Count: 1 } field] && (buf.Type == IrType.String || buf.Type.IsVariant))
+      return this.UnpackText(field, this.StringOperand(buf));
     throw this.Fail(PerlFrontend.PackTemplateUnsupported, tmpl, "unsupported buffer type or multi-field unpack");
+  }
+
+  /// <summary>
+  /// One integer field unpacked from a string of bytes, as perl reads it: the low eight bits of each of
+  /// the first characters in the field's byte order (a wider character wraps, as perl warns), and
+  /// <c>undef</c> where the string is shorter than the field. The call of a function of the module.
+  /// </summary>
+  private IrExpr UnpackText(PerlPackItem field, IrExpr text) {
+    var size = field.Type.Size;
+    var name = $"PerlUnpack_{field.Type}_{(field.LittleEndian || size == 1 ? "le" : "be")}";
+    return this.CallGenerated(name, () => {
+      var parameter = new IrLocal("text", IrType.String);
+      IrExpr value = new IrConst(IrType.U64, 0);
+      for (var index = 0; index < size; ++index) {
+        var unit = new IrConvert(IrType.U64, new IrIntrinsic(IrIntrinsicOp.StrCodeUnitAt, IrType.U16, [new IrLocalRef(parameter), new IrConst(IrType.I32, index)]));
+        var octet = new IrBinary(IrBinaryOp.And, unit, new IrConst(IrType.U64, 0xFF));
+        var shift = 8 * (field.LittleEndian ? index : size - 1 - index);
+        value = new IrBinary(IrBinaryOp.Or, value, shift == 0 ? octet : new IrBinary(IrBinaryOp.ShiftLeft, octet, new IrConst(IrType.I32, shift)));
+      }
+
+      var shortText = new IrBinary(IrBinaryOp.Less, new IrIntrinsic(IrIntrinsicOp.StrLength, IrType.I32, [new IrLocalRef(parameter)]), new IrConst(IrType.I32, size));
+      return new IrFunction(name, false, IrType.Variant, [parameter], [], new IrBlock([
+        new IrIf(shortText, new IrBlock([new IrReturn(Undefined())]), null),
+        new IrReturn(this.Boxed(new IrConvert(field.Type, value, IrConversion.Wrap)))
+      ]));
+    }, text);
   }
 
   private IrExpr LowerPack(PerlCall op) {
@@ -566,8 +610,16 @@ internal sealed partial class PerlLowerer {
   }
 
   private IrExpr LowerStringCompare(string name, PerlExpr leftOp, PerlExpr rightOp) {
-    var l = this.ToStringExpr(this.LiftExpr(leftOp, PerlWant.Scalar));
-    var r = this.ToStringExpr(this.LiftExpr(rightOp, PerlWant.Scalar));
+    var left = this.LiftExpr(leftOp, PerlWant.Scalar);
+    var right = this.LiftExpr(rightOp, PerlWant.Scalar);
+    if (Dynamic(left, right)) {
+      var (a, b) = (this.Boxed(left), this.Boxed(right));
+      return name == "scmp"
+        ? new IrCall(PerlHelpers.Cmp, IrType.I64, [a, b])
+        : new IrCall(PerlHelpers.StringCompare, IrType.Bool, [new IrConst(IrType.I32, Array.IndexOf(_stringComparisons, name)), a, b]);
+    }
+    var l = this.ToStringExpr(left);
+    var r = this.ToStringExpr(right);
     if (name == "seq") return new IrIntrinsic(IrIntrinsicOp.StrEquals, IrType.Bool, [l, r]);
     if (name == "sne") return new IrUnary(IrUnaryOp.LogicalNot, new IrIntrinsic(IrIntrinsicOp.StrEquals, IrType.Bool, [l, r]));
     var cmp = new IrIntrinsic(IrIntrinsicOp.StrCompareOrdinal, IrType.I32, [l, r]);

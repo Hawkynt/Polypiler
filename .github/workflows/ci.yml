@@ -234,6 +234,9 @@ jobs:
       - name: spec validate
         if: runner.os == 'Linux' && matrix.part == 'acceptance'
         run: $TOOLING spec validate
+      - name: spec feature-names --check
+        if: runner.os == 'Linux' && matrix.part == 'acceptance'
+        run: $TOOLING spec feature-names --check
       - name: ci audit
         if: runner.os == 'Linux' && matrix.part == 'acceptance'
         run: $TOOLING ci audit
@@ -702,6 +705,29 @@ jobs:
           else
             cygpath -w "$temp/llvm/bin" >> "$GITHUB_PATH"
           fi
+      # The first link of the freshly extracted clang on Windows is a cold start: the first runs of
+      # clang.exe and lld-link.exe, the lookup and the first reads of the MSVC and Windows SDK
+      # libraries. It took 2 to 12 s in runs 47163425806 to 47157764186 and over 60 s twice in run
+      # 47157200729, where it timed out the smoke test; every later link took under 2 s (#1751).
+      # It is paid here, with its time logged, before the tests and their 60 s budget.
+      - name: warm clang
+        if: runner.os == 'Windows'
+        run: |
+          warm="$RUNNER_TEMP/warm-clang"
+          mkdir -p "$warm"
+          cd "$warm"
+          printf '#include <stdio.h>\nint main(void) { puts("warm"); return 0; }\n' > warm.c
+          printf '#include <iostream>\nint main() { std::cout << "warm\\n"; return 0; }\n' > warm.cpp
+          for round in 1 2; do
+            for source in warm.c warm.cpp; do
+              mode=()
+              [ "$source" = warm.cpp ] && mode=(--driver-mode=g++)
+              start=$(date +%s.%N)
+              clang "${mode[@]}" -fuse-ld=lld "$source" -o warm.exe
+              ./warm.exe
+              echo "round $round, $source: built and ran in $(awk -v start="$start" -v end="$(date +%s.%N)" 'BEGIN { printf "%.1f", end - start }') s"
+            done
+          done
       - name: toolchains
         run: |
           mkdir -p artifacts/layer-native
@@ -745,7 +771,8 @@ jobs:
   # The layer of the interpreted languages (tooling/ci/layers/pyperl.yaml, PRD §7.3): python and perl
   # at the versions tooling/toolchains.lock pins, installed by their setup actions and never taken from
   # the runner image, and the acceptance tests of the layer, which run the fixtures of
-  # tests/fixtures/infra/ci/pyperl through the cross-language runner. No package comes from PyPI or CPAN.
+  # tests/fixtures/infra/ci/pyperl through the cross-language runner. The one package from PyPI is py65,
+  # the NMOS 6502 emulator oracle, at the version of the lock in a virtual environment PY65_HOME names.
   # The sources of the pinned perl distribution, checked against their SHA-256, are the input of the
   # oracle of the Perl frontend's parser (PerlOracleTests); nothing of them is built or vendored.
   # The Python frontend's parser is compared with CPython's ast and compile on the interpreter's whole
@@ -797,8 +824,13 @@ jobs:
           mkdir -p "$RUNNER_TEMP/perl-dist"
           tar xzf "$RUNNER_TEMP/perl.tar.gz" -C "$RUNNER_TEMP/perl-dist" --strip-components=1
           echo "POLYPILER_PERL_DIST=$RUNNER_TEMP/perl-dist" >> "$GITHUB_ENV"
+      - name: py65
+        run: |
+          python -m venv "$RUNNER_TEMP/py65"
+          "$RUNNER_TEMP/py65/bin/pip" install --quiet --disable-pip-version-check "py65==${{ steps.env.outputs.py65 }}"
+          echo "PY65_HOME=$RUNNER_TEMP/py65" >> "$GITHUB_ENV"
       - name: toolchains
-        run: $TOOLING toolchains probe --only python,perl
+        run: $TOOLING toolchains probe --only python,perl,py65
       - name: build
         run: dotnet build Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj -c Release -warnaserror
       - name: test

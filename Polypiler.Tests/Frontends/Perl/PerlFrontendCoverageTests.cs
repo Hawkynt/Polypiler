@@ -406,14 +406,12 @@ public sealed class PerlFrontendCoverageTests {
       ("sub f { my ($n) = @_; for my $v ($n) { } return 1; }", "f.n: i32\nf.return: i32", "PLY1710"),
       ("sub f { my ($s) = @_; my $r = reverse $s; return 1; }", "f.s: str\nf.return: i32", "PLY1720"),
       ("sub f { my ($x) = @_; return ~$x; }", "f.x: f64\nf.return: i64", "PLY1702"),
-      ("sub f { my ($s) = @_; return -$s; }", "f.s: str\nf.return: i64", "PLY1702"),
       ("sub f { my ($s) = @_; return int($s); }", "f.s: str\nf.return: i64", "PLY1702"),
       ("sub f { my ($s) = @_; return abs($s); }", "f.s: str\nf.return: i64", "PLY1702"),
       ("sub f { my ($s) = @_; $s++; return 1; }", "f.s: str\nf.return: i32", "PLY1702"),
       ("sub f { my ($x) = @_; return $x & 1; }", "f.x: f64\nf.return: i64", "PLY1702"),
       ("sub f { my ($s) = @_; return $s <=> 1; }", "f.s: str\nf.return: i64", "PLY1702"),
       ("sub f { my ($x) = @_; return $x << 1; }", "f.x: f64\nf.return: i64", "PLY1702"),
-      ("sub f { my ($s) = @_; return $s + 1; }", "f.s: str\nf.return: i64", "PLY1702"),
       ("sub f { my $r = { a => 1, 'orphan' }; return 1; }", "", "PLY1741"),
       ("sub f { my ($s) = @_; my $r = { $s => 1 }; return 1; }", "f.s: str\nf.return: i32", "PLY1741"),
       ("sub f { my $fn = sub { return 1; }; $fn = sub { return 2; }; return 1; }", "", "PLY1732"),
@@ -586,9 +584,6 @@ public sealed class PerlFrontendCoverageTests {
 
     // Additional targeted refusals
     var moreRefusals = new (string Source, string Contracts, string ExpectedCode)[] {
-      ("sub f { my ($s, $n) = @_; return $n > 0 ? $s : $n; }", "f.s: str\nf.n: i32\nf.return: i32", "PLY1702"),
-      ("sub f { my ($u, $n) = @_; return $n > 0 ? $u : $n; }", "f.u: u64\nf.n: i32\nf.return: i64", "PLY1702"),
-      ("sub f { my ($s, $f) = @_; return $s > 0 ? $f : $s; }", "f.s: str\nf.f: f64\nf.return: f64", "PLY1702"),
       ("sub f { my ($s, $f) = @_; return $f + $s; }", "f.s: str\nf.f: f64\nf.return: f64", "PLY1702"),
       ("sub f { my ($s, $n) = @_; return vec($s, 0, $n); }", "f.s: str\nf.n: i32\nf.return: u8", "PLY1722"),
       ("sub f { my ($b) = @_; return unpack('C2', $b); }", "f.b: seq<u8>\nf.return: u8", "PLY1723"),
@@ -606,7 +601,6 @@ public sealed class PerlFrontendCoverageTests {
       ("sub f { return @ARGV; }", "f.return: i32", "PLY1743"),
       ("sub f { return @::other_arr; }", "f.return: i32", "PLY1721"),
       ("sub f { my ($s) = @_; use integer; return $s + 1; }", "f.s: str\nf.return: i64", "PLY1702"),
-      ("sub f { my ($a, $b) = @_; return $a * $b; }", "f.a: i64\nf.b: i64\nf.return: i64", "PLY1702"),
       ("sub f { return \"\\x{100}\"; }", "f.return: str", "PLY1722"),
       ("sub f { return $_; }", "f.return: i32", "PLY1710"),
       ("sub f { return $::other_global; }", "f.return: i32", "PLY1743"),
@@ -616,6 +610,23 @@ public sealed class PerlFrontendCoverageTests {
       var r = ImportRaw(source, c);
       Assert.That(r.Diagnostics.Select(d => d.Code), Has.Some.EqualTo(expectedCode),
         $"Source: {source}\nActual: {string.Join("; ", r.Diagnostics)}");
+    }
+
+    // Mixed kinds the typed lowering refused take Perl's scalars (#1595), and compute what perl 5.42 does.
+    var mixed = new (string Source, string Contracts, object[] Arguments, object Expected)[] {
+      ("sub f { my ($s) = @_; return -$s; }", "f.s: str\nf.return: i64", ["7"], -7L),
+      ("sub f { my ($s) = @_; return $s + 1; }", "f.s: str\nf.return: i64", ["41"], 42L),
+      ("sub f { my ($s, $n) = @_; return $n > 0 ? $s : $n; }", "f.s: str\nf.n: i32\nf.return: i32", ["12", 1], 12),
+      ("sub f { my ($u, $n) = @_; return $n > 0 ? $u : $n; }", "f.u: u64\nf.n: i32\nf.return: i64", [5UL, 1], 5L),
+      ("sub f { my ($s, $f) = @_; return $s > 0 ? $f : $s; }", "f.s: str\nf.f: f64\nf.return: f64", ["2", 1.5], 1.5),
+      ("sub f { my ($a, $b) = @_; return $a * $b; }", "f.a: i64\nf.b: i64\nf.return: i64", [3L, 4L], 12L),
+      // 2**62 * 4 is the NV 2**64, whose IV is UV_MAX's bits.
+      ("sub f { my ($a, $b) = @_; return $a * $b; }", "f.a: i64\nf.b: i64\nf.return: i64", [1L << 62, 4L], -1L),
+    };
+    foreach (var (source, c, arguments, expected) in mixed) {
+      var r = ImportRaw(source, c);
+      Assert.That(r.Diagnostics, Is.Empty, $"Source: {source}\nActual: {string.Join("; ", r.Diagnostics)}");
+      Assert.That(PerlScalars.Call(r.Module!, "f", arguments), Is.EqualTo(expected), source);
     }
 
     // Extra valid scalar/loop/contract edge cases

@@ -114,6 +114,58 @@ internal sealed partial class VbaLowerer {
         If n < 0 Or Len(c) = 0 Then Error 5
         PlyRepeat = PlyIrRepeat(PlyIrCodeUnit(c, 0), n)
     End Function
+
+    Private Function PlyLTrim(ByVal s As String) As String
+        Dim i As Long
+        i = 0
+        Do While i < Len(s)
+            If PlyIrCodeUnit(s, i) <> 32 Then Exit Do
+            i = i + 1
+        Loop
+        PlyLTrim = PlyIrSubstring(s, i, Len(s) - i)
+    End Function
+
+    Private Function PlyRTrim(ByVal s As String) As String
+        Dim n As Long
+        n = Len(s)
+        Do While n > 0
+            If PlyIrCodeUnit(s, n - 1) <> 32 Then Exit Do
+            n = n - 1
+        Loop
+        PlyRTrim = PlyIrSubstring(s, 0, n)
+    End Function
+
+    Private Function PlyCase(ByVal s As String, ByVal upper As Boolean) As String
+        Dim r As String
+        Dim i As Long
+        Dim c As Long
+        r = ""
+        i = 0
+        Do While i < Len(s)
+            c = PlyIrCodeUnit(s, i)
+            If upper Then
+                If (c >= 97 And c <= 122) Or (c >= 224 And c <= 254 And c <> 247) Then c = c - 32
+            Else
+                If (c >= 65 And c <= 90) Or (c >= 192 And c <= 222 And c <> 215) Then c = c + 32
+            End If
+            r = r & PlyIrFromCodeUnit(c)
+            i = i + 1
+        Loop
+        PlyCase = r
+    End Function
+
+    Private Function PlyPlaces(ByVal n As Long) As Long
+        If n < 0 Or n > 15 Then Error 5
+        PlyPlaces = n
+    End Function
+
+    Private Function PlyReplace(ByVal s As String, ByVal find As String, ByVal replacement As String) As String
+        If Len(find) = 0 Then
+            PlyReplace = s
+        Else
+            PlyReplace = PlyIrReplace(s, find, replacement)
+        End If
+    End Function
     """;
 
   private readonly Dictionary<string, Signature> _helperSignatures = new(StringComparer.Ordinal);
@@ -174,11 +226,16 @@ internal sealed partial class VbaLowerer {
   private VbaValue? Builtin(string name, IReadOnlyList<VbaExpr> arguments, int line) {
     var key = name.TrimEnd('$').ToLowerInvariant();
     // A Variant takes part only in the built-in functions that convert or look at one.
-    var aware = key is "cbool" or "cbyte" or "cint" or "clng" or "clnglng" or "csng" or "cdbl" or "cstr" or "iif" or "isempty" or "isnull" or "vartype" or "typename" or "isnumeric" or "cvar"
+    var aware = key is "cbool" or "cbyte" or "cint" or "clng" or "clnglng" or "csng" or "cdbl" or "cstr" or "iif" or "isempty" or "isnull" or "vartype" or "typename" or "isnumeric" or "cvar" or "isobject"
         or "ccur" or "cdate" or "dateserial" or "timeserial" or "year" or "month" or "day" or "weekday" or "hour" or "minute" or "second"
       || key.StartsWith("plyir", StringComparison.Ordinal);
+    // A built-in that does not look at what a Variant holds takes an object's default member, as
+    // Microsoft's cscript does: 438 where the class has none, 91 for Nothing.
+    var inspects = key is "isempty" or "isnull" or "vartype" or "typename" or "isnumeric" or "cvar" or "isobject" or "isarray";
     VbaValue Argument(int index) {
       var value = index < arguments.Count ? this.Expression(arguments[index]) : throw this.Unresolved(line, $"{name} needs {index + 1} arguments");
+      if (!inspects)
+        value = this.LetValue(value);
       if (!value.Type.IsVariant || aware)
         return value;
       // While the module is analysed, a Variant of one kind stands for that kind: the typing found may give it.
@@ -216,7 +273,8 @@ internal sealed partial class VbaLowerer {
     if (this._raw && key.StartsWith("plyir", StringComparison.Ordinal))
       return this.Primitive(key, arguments, line);
 
-    if (key is "isempty" or "isnull" or "vartype" or "typename" or "isnumeric" or "cvar") {
+    // IsObject is VBScript's: a standard module has no objects to ask about.
+    if (key is "isempty" or "isnull" or "vartype" or "typename" or "isnumeric" or "cvar" || key == "isobject" && this.Script) {
       Arity(1);
       return this.VariantBuiltin(key, Argument, line);
     }
@@ -263,13 +321,17 @@ internal sealed partial class VbaLowerer {
           throw this.Mismatch(line, name, whole.Type);
         return new(new IrIntrinsic(key == "int" ? IrIntrinsicOp.Floor : IrIntrinsicOp.Truncate, whole.Type.Ir, [whole.Expr]), whole.Type);
       case "round":
-        Arity(1);
+        Arity(1, 2);
         var rounded = Argument(0);
+        var places = arguments.Count == 2 ? Long(1) : (VbaValue?)null;
         if (rounded.Type.IsInteger)
           return rounded;
         if (!rounded.Type.IsFloat)
           throw this.Mismatch(line, name, rounded.Type);
-        return new(new IrIntrinsic(IrIntrinsicOp.RoundEven, rounded.Type.Ir, [rounded.Expr]), rounded.Type);
+        // Round to places as Visual Basic's does, a tie to the even digit; places outside 0 to 15 are error 5.
+        return places is { } rounding
+          ? new(new IrIntrinsic(IrIntrinsicOp.RoundDigits, rounded.Type.Ir, [rounded.Expr, this.HelperCall("PlyPlaces", rounding.Expr), I32(0)]), rounded.Type)
+          : new(new IrIntrinsic(IrIntrinsicOp.RoundEven, rounded.Type.Ir, [rounded.Expr]), rounded.Type);
       case "abs":
         Arity(1);
         var magnitude = Argument(0);
@@ -319,8 +381,35 @@ internal sealed partial class VbaLowerer {
         Arity(2, 3);
         return this.Helper("PlyMid", Text(0), Long(1), arguments.Count == 3 ? Long(2) : new(I32(int.MaxValue), VbaType.Long));
       case "instr":
-        Arity(2, 3);
-        return arguments.Count == 2 ? this.Helper("PlyInStr", new(I32(1), VbaType.Long), Text(0), Text(1)) : this.Helper("PlyInStr", Long(0), Text(1), Text(2));
+        Arity(2, 3, 4);
+        if (arguments.Count < 4 || this.Compare(arguments[3], name, line) == 0)
+          return arguments.Count == 2 ? this.Helper("PlyInStr", new(I32(1), VbaType.Long), Text(0), Text(1)) : this.Helper("PlyInStr", Long(0), Text(1), Text(2));
+        // vbTextCompare: the strings compared as their lower case.
+        return this.Helper("PlyInStr", Long(0), this.Cased(Text(1), false), this.Cased(Text(2), false));
+      case "ucase" or "lcase":
+        Arity(1);
+        return this.Cased(Text(0), key == "ucase");
+      case "trim":
+        Arity(1);
+        return this.Helper("PlyLTrim", this.Helper("PlyRTrim", Text(0)));
+      case "ltrim":
+        Arity(1);
+        return this.Helper("PlyLTrim", Text(0));
+      case "rtrim":
+        Arity(1);
+        return this.Helper("PlyRTrim", Text(0));
+      case "replace":
+        Arity(3);
+        return this.Helper("PlyReplace", Text(0), Text(1), Text(2));
+      case "split":
+        Arity(1, 2, 3);
+        return this.Split(Text(0), arguments.Count >= 2 ? Text(1) : new(new IrStrConst(" "), VbaType.String), arguments.Count == 3 ? Long(2) : new(I32(-1), VbaType.Long));
+      case "join":
+        Arity(1, 2);
+        var joined = Argument(0);
+        if (!joined.Type.IsArray)
+          throw this.Mismatch(line, name, joined.Type);
+        return this.Join(joined, arguments.Count == 2 ? Text(1) : new(new IrStrConst(" "), VbaType.String), line);
       case "ascw" or "asc":
         Arity(1);
         var code = this.Helper("PlyAscW", Text(0));
@@ -385,8 +474,7 @@ internal sealed partial class VbaLowerer {
         if (!Pure(probed.Expr))
           this.Temporary(probed.Expr.Type, probed.Expr);
         return new(new IrConst(IrType.Bool, probed.Type.IsArray ? 1 : 0), VbaType.Boolean);
-      case "ismissing" or "isobject" or "format" or "ucase" or "lcase"
-        or "trim" or "ltrim" or "rtrim" or "replace" or "split" or "join" or "now" or "date" or "time" or "timer" or "rnd" or "cdec"
+      case "ismissing" or "isobject" or "format" or "now" or "date" or "time" or "timer" or "rnd" or "cdec"
         or "strconv" or "strreverse" or "instrrev" or "doevents" or "environ" or "shell" or "createobject" or "getobject" or "msgbox" or "inputbox" or "error":
         throw this.Unsupported(line, name);
       default:
@@ -419,6 +507,7 @@ internal sealed partial class VbaLowerer {
       "plyirindexof" => new(new IrIntrinsic(IrIntrinsicOp.StrIndexOf, IrType.I32, [values[0].Expr, values[1].Expr, Long(2)]), VbaType.Long),
       "plyircodeunit" => new(new IrConvert(IrType.I32, new IrIntrinsic(IrIntrinsicOp.StrCodeUnitAt, IrType.U16, [values[0].Expr, Long(1)])), VbaType.Long),
       "plyirfromcodeunit" => new(new IrIntrinsic(IrIntrinsicOp.StrFromCodeUnit, IrType.String, [new IrConvert(IrType.U16, Long(0))]), VbaType.String),
+      "plyirreplace" => new(new IrIntrinsic(IrIntrinsicOp.StrReplaceAll, IrType.String, [values[0].Expr, values[1].Expr, values[2].Expr]), VbaType.String),
       "plyirrepeat" => new(new IrIntrinsic(IrIntrinsicOp.StrRepeat, IrType.String, [new IrConvert(IrType.U16, Long(0)), Long(1)]), VbaType.String),
       "plyirpow" => new(new IrIntrinsic(IrIntrinsicOp.Pow, IrType.F64, [Double(0), Double(1)]), VbaType.Double),
       "plyirsqrt" => new(new IrIntrinsic(IrIntrinsicOp.Sqrt, IrType.F64, [Double(0)]), VbaType.Double),

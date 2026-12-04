@@ -4,6 +4,7 @@ using System.Numerics;
 using Polypiler.Core.Frontends.Python.Ast;
 using Polypiler.Core.Frontends.Python.Model;
 using Polypiler.Core.Frontends.Python.Resolution;
+using Polypiler.Core.Frontends.Python.Semantics;
 using Polypiler.Core.Frontends.Python.Typing;
 using Polypiler.Core.IR;
 using static Polypiler.Core.Frontends.Python.Lowering.Ir;
@@ -153,6 +154,12 @@ internal sealed partial class FunctionLowering {
     if (value.Type == type || (value.Type.IsIncomplete && value.Value.Type == PyTypes.Ir(type)))
       return value.Value;
 
+    if (type.Kind == PyKind.Variant)
+      return this.Boxed(value, at);
+
+    if (value.Type.Kind == PyKind.Variant)
+      throw this.Refuse(at, PythonFrontend.MixedKindsDescriptor, $"'{this.Quote(at)}' gives a value of several types where one of the type {type} is held");
+
     if (value.Type.Kind == PyKind.None && value.Value is not IrConst)
       throw this.Unsupported(at, $"the value None of {this.Quote(at)}");
 
@@ -223,6 +230,8 @@ internal sealed partial class FunctionLowering {
     switch (value.Type.Kind) {
       case PyKind.Bool:
         return value.Value;
+      case PyKind.Variant:
+        return this.Helper(PyHelpers.Truthy, IrType.Bool, value.Value);
       case PyKind.Float:
         return Binary(IrBinaryOp.NotEqual, value.Value, Float(0));
       case PyKind.Int:
@@ -246,6 +255,9 @@ internal sealed partial class FunctionLowering {
   }
 
   private (IrExpr Value, PyType Type) Operate(PyNode node, string op, (IrExpr Value, PyType Type) left, (IrExpr Value, PyType Type) right) {
+    if (IsVariant(left) || IsVariant(right))
+      return this.VariantOperation(node, op, left, right);
+
     if (!(ExpressionTypes.Value(left.Type).IsNumber && ExpressionTypes.Value(right.Type).IsNumber))
       return this.SequenceOperation(node, op, left, right);
 
@@ -329,6 +341,9 @@ internal sealed partial class FunctionLowering {
       return IntegerConstant(literal);
 
     var operand = this.Value(operandNode);
+    if (IsVariant(operand))
+      return this.VariantUnary(expression, op, operand);
+
     if (op == "Not")
       return (Not(this.Truth(operand)), PyType.Bool);
 
@@ -407,6 +422,9 @@ internal sealed partial class FunctionLowering {
 
   /// <summary>One comparison of two values: ordering and equality, identity (<c>is</c>) and membership (<c>in</c>).</summary>
   private IrExpr Comparison(PyNode node, string op, (IrExpr Value, PyType Type) left, (IrExpr Value, PyType Type) right) {
+    if (IsVariant(left) || IsVariant(right))
+      return this.VariantComparison(node, op, left, right);
+
     switch (op) {
       case "Is" or "IsNot":
         var same = this.Identity(node, left, right);

@@ -315,11 +315,65 @@ public sealed class BatchFrontendTests {
   [TestCase("exit /b 0 & echo unexpected", "PLY2802", 2)]
   [TestCase("exit /b 0 é", "PLY2800", 2)]
   [TestCase("set /a \"x=0\"\nif %x% EQU 0 goto a\ngoto b\n:a\ngoto b\n:b\nif %x% NEQ 0 goto a\nexit /b 0", "PLY2802", 6)]
+  [TestCase("(\n)\nexit /b 0", "PLY2800", 2)]
+  [TestCase("(\n  set /a \"x=1\"", "PLY2800", 2)]
+  [TestCase("set /a \"x=1, \"", "PLY2802", 2)]
+  [TestCase("set /a \"x=1, y\"", "PLY2802", 2)]
+  [TestCase("set \"x=1\"\nif \"!x!\"==\"1\" goto done\n:done\nexit /b 0", "PLY2802", 3)]
+  [TestCase("set \"x=1\"\nif !x! EQU 1 (set \"y=1\") else (set \"y=0\")\nexit /b 0", "PLY2802", 3)]
+  [TestCase("set \"x=1\"\nif \"!x!\"==\"1\" (>&2 echo !_m! & exit /b 97)\nexit /b 0", "PLY2802", 3)]
   public void RejectsMalformedOrOutOfProfileInput(string body, string code, int line) {
     var lifted = BatchFrontend.Import("fixture.bat", _prologue + body);
     Assert.That(lifted.Module, Is.Null);
     Assert.That(lifted.Diagnostics, Has.Count.EqualTo(1));
     Assert.That((lifted.Diagnostics[0].Code, lifted.Diagnostics[0].Line), Is.EqualTo((code, line)));
+  }
+
+  [Test]
+  public void LiftsDelayedOperandsBitwiseOperatorsCommaArithAndBlocks() {
+    const string script = """
+      @echo off
+      setlocal EnableExtensions EnableDelayedExpansion
+      set /a "a=3, b=5"
+      set /a "c=(a|b)^(a<<1), d=~0"
+      if not "!a!"=="!b!" (set "r=10") else (set "r=0")
+      if "!r!"=="10" (set "r=20") else (set "r=0")
+      if !a! LSS !b! (set "t=1") else (set "t=0")
+      if not "!t!"=="1" goto :eof
+      if "!t!"=="0" (>&2 echo !_msg! & exit /b 97)
+      call :sub 22
+      call :noarg
+      exit /b !_RET!
+      :noarg
+      if "%~1"=="" goto :eof
+      exit /b 99
+      :sub
+      setlocal EnableExtensions EnableDelayedExpansion
+      if "%~1"=="" goto :eof
+      set "_RET=%1"
+      set /a "_RET=_RET+!r!"
+      (
+        endlocal
+        set "_RET=%_RET%"
+      )
+      goto :eof
+      """;
+    var lifted = BatchFrontend.Import("unified.bat", script);
+    Assert.That(lifted.Diagnostics, Is.Empty);
+    Assert.That(IrInterpreter.Call(lifted.Module!, "Run", []), Is.EqualTo(42));
+
+    // Exercise bitwise/conditional ConstantValue paths in decimal magnitude analysis.
+    const string decMag = """
+      setlocal EnableExtensions EnableDelayedExpansion
+      set /a "a=3, b=5"
+      set /a "c=(~a)|(a^b)|(a<<1)"
+      if !a! LSS !b! (set "m=1") else (set "m=0")
+      set /a "out=%c%+%m%"
+      exit /b %out%
+      """;
+    var decLifted = BatchFrontend.Import("decmag.bat", decMag);
+    Assert.That(decLifted.Diagnostics, Is.Empty);
+    Assert.That(IrInterpreter.Call(decLifted.Module!, "Run", []), Is.EqualTo(((~3) | (3 ^ 5) | (3 << 1)) + 1));
   }
 
 }

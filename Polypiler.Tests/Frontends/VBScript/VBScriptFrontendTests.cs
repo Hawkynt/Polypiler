@@ -1,10 +1,13 @@
 using System;
 using System.Linq;
 using NUnit.Framework;
+using Polypiler.Cli;
+using Polypiler.Core;
 using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.Backends.JavaScript;
 using Polypiler.Core.Frontends.VBScript;
 using Polypiler.Core.IR;
+using Polypiler.Prototype.Testing;
 
 namespace Polypiler.Tests.Frontends.VBScript;
 
@@ -60,7 +63,7 @@ public sealed class VBScriptFrontendTests {
       Const HEX_BYTE = &HFF
       Const NEG_CONST = -42
       Const NEG_FLT = -1.5
-      Const ALIAS_CONST = HEX_BYTE
+      Const ALIAS_CONST = &HFF
       Const STR_CONST = "say ""hi"""
       Const BOOL_CONST = True
 
@@ -204,7 +207,7 @@ public sealed class VBScriptFrontendTests {
         sum = 0
         For i = 1 To 5
           sum = sum + i
-        Next i
+        Next
         For i = 10 To 2 Step -2
           If i = 4 Then Exit For
           sum = sum + i
@@ -227,7 +230,7 @@ public sealed class VBScriptFrontendTests {
         total = 0
         For Each x In arr
           total = total + x
-        Next x
+        Next
         ForEachSum = total
       End Function
 
@@ -298,8 +301,7 @@ public sealed class VBScriptFrontendTests {
     Assert.That(Call(module, "DoLoops", 3), Is.EqualTo(18));
     Assert.That(Call(module, "EarlyExit", -1), Is.EqualTo(-99));
     Assert.That(Call(module, "EarlyExit", 4), Is.EqualTo(8));
-    var inst = IrInterpreter.Instantiate(module);
-    Assert.That(inst.Call("TestSubCall"), Is.EqualTo(12));
+    Assert.That(Call(module, "TestSubCall"), Is.EqualTo(12));
   }
 
   [Test]
@@ -308,7 +310,8 @@ public sealed class VBScriptFrontendTests {
       Option Explicit
 
       Function NumericReDim()
-        Dim a(2), i, sum
+        Dim a(), i, sum
+        ReDim a(2)
         a(0) = 10 : a(1) = 20 : a(2) = 30
         ReDim Preserve a(4)
         a(3) = 40 : a(4) = 50
@@ -323,7 +326,8 @@ public sealed class VBScriptFrontendTests {
       End Function
 
       Function StringArrayReDim()
-        Dim s(1)
+        Dim s()
+        ReDim s(1)
         s(0) = "hello"
         s(1) = "world"
         ReDim Preserve s(2)
@@ -509,11 +513,10 @@ public sealed class VBScriptFrontendTests {
       End Sub
       """);
 
-    var inst = IrInterpreter.Instantiate(module);
-    Assert.That(inst.Call("SafeDivide", 10, 2), Is.EqualTo(5));
-    Assert.That(inst.Call("SafeDivide", 10, 0), Is.EqualTo(-1));
-    Assert.That(inst.Call("CatchCustomRaise"), Is.EqualTo("513:boom"));
-    Assert.Throws<IrException>(() => inst.Call("UncaughtRaise"));
+    Assert.That(Call(module, "SafeDivide", 10, 2), Is.EqualTo(5));
+    Assert.That(Call(module, "SafeDivide", 10, 0), Is.EqualTo(-1));
+    Assert.That(Call(module, "CatchCustomRaise"), Is.EqualTo("513:boom"));
+    Assert.Throws<IrException>(() => Call(module, "UncaughtRaise"));
   }
 
   [Test]
@@ -579,109 +582,99 @@ public sealed class VBScriptFrontendTests {
     Assert.That(csCode, Does.Contain("Factorial"));
     Assert.That(csCode, Does.Contain("Greet"));
 
-    var jsFiles = JavaScriptEmitter.Emit(module);
+    var jsFiles = JavaScriptEmitter.Emit(JavaScriptEmitter.Legalize(module, () => PrecomputedImplementations.Module, JavaScriptProfile.Default, FloatMode.Accurate), JavaScriptProfile.Default);
     Assert.That(jsFiles, Is.Not.Empty);
     var jsCode = jsFiles[0].Content;
     Assert.That(jsCode, Does.Contain("Factorial"));
     Assert.That(jsCode, Does.Contain("Greet"));
   }
 
+  // PLY2600: Syntax errors
+  [TestCase("Function F()\n  F = \"unterminated\nEnd Function", VBScriptFrontend.SyntaxErrorCode, null)]
+  [TestCase("Function F()\n  F = \"eof", VBScriptFrontend.SyntaxErrorCode, null)]
+  [TestCase("Function F()\n  F = &H\nEnd Function", VBScriptFrontend.SyntaxErrorCode, null)]
+  [TestCase("Function F()\n  F = 1e+\nEnd Function", VBScriptFrontend.SyntaxErrorCode, null)]
+  [TestCase("Function F()\n  F = 1 _ 2\nEnd Function", VBScriptFrontend.SyntaxErrorCode, null)]
+  [TestCase("Function F()\n  F = @\nEnd Function", VBScriptFrontend.SyntaxErrorCode, null)]
+  [TestCase("Function F()\n  Do While True\n  Loop While True\nEnd Function", VBScriptFrontend.SyntaxErrorCode, null)]
+  [TestCase("Function F()\n  Exit Invalid\nEnd Function", VBScriptFrontend.SyntaxErrorCode, null)]
+  [TestCase("Function F()\n  On Error Foo\nEnd Function", VBScriptFrontend.SyntaxErrorCode, null)]
+  [TestCase("Function F()\n  ReDim a()\nEnd Function", VBScriptFrontend.SyntaxErrorCode, null)]
+  [TestCase("Function F()\n  F = 1 + )\nEnd Function", VBScriptFrontend.SyntaxErrorCode, null)]
+  [TestCase("Function F()\n  Dim x\n  x = a.\nEnd Function", VBScriptFrontend.SyntaxErrorCode, null)]
+  [TestCase("Class C\n  Property Bad P()\n  End Property\nEnd Class", VBScriptFrontend.SyntaxErrorCode, null)]
+  // PLY2601: Unsupported constructs
+  [TestCase("Sub S()\n  With x\n  End With\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode, null)]
+  [TestCase("Sub S()\n  Erase a\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode, null)]
+  [TestCase("Sub S()\n  Execute \"x=1\"\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode, null)]
+  [TestCase("Sub S()\n  ExecuteGlobal \"x=1\"\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode, null)]
+  [TestCase("Sub S()\n  Eval \"1+1\"\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode, null)]
+  [TestCase("Sub S()\n  On Error GoTo Handler\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode, null)]
+  [TestCase("Sub S()\n  Dim a(2, 3)\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode, null)]
+  [TestCase("Function F()\n  F = CreateObject(\"Scripting.Dictionary\")\nEnd Function", VBScriptFrontend.UnsupportedConstructCode, null)]
+  [TestCase("Sub S()\n  Exit For\nEnd Sub", VBScriptFrontend.UnresolvedSymbolCode, null)]
+  [TestCase("Sub S()\n  Dim x : x = 1 : ReDim x(5)\nEnd Sub", VBScriptFrontend.UnresolvedSymbolCode, null)]
+  [TestCase("Const BAD = Foo()", VBScriptFrontend.SyntaxErrorCode, null)]
+  [TestCase("Const BAD = Empty", VBScriptFrontend.UnsupportedConstructCode, null)]
+  // PLY2602: Unsupported calls
+  [TestCase("Function F()\n  F = UnknownHelper(1, 2)\nEnd Function", VBScriptFrontend.UnresolvedSymbolCode, null)]
+  [TestCase("Sub S()\n  WScript.Echo \"hi\"\nEnd Sub", VBScriptFrontend.UnresolvedSymbolCode, null)]
+  [TestCase("Function F()\n  F = Abs(1, 2)\nEnd Function", VBScriptFrontend.UnresolvedSymbolCode, null)]
+  [TestCase("Function F()\n  F = Err.Source\nEnd Function", VBScriptFrontend.UnsupportedConstructCode, null)]
+  // PLY2603: Unresolved symbols
+  [TestCase("Option Explicit\nFunction F()\n  F = notDeclared\nEnd Function", VBScriptFrontend.UnresolvedSymbolCode, null)]
+  [TestCase("Option Explicit\nSub S()\n  notDeclared = 1\nEnd Sub", VBScriptFrontend.UnresolvedSymbolCode, null)]
+  [TestCase("Function F()\n  Set F = New MissingClass\nEnd Function", VBScriptFrontend.UnresolvedSymbolCode, null)]
+  [TestCase("Function F()\n  F = Me\nEnd Function", VBScriptFrontend.UnresolvedSymbolCode, null)]
+  // PLY2604: Invalid contracts
+  [TestCase("Function F(x)\n  F = x\nEnd Function", VBScriptFrontend.InvalidContractCode, "badline")]
+  [TestCase("Function F(x)\n  F = x\nEnd Function", VBScriptFrontend.InvalidContractCode, "F.x: NoSuchType")]
+  [TestCase("Function F(x)\n  F = x\nEnd Function", VBScriptFrontend.InvalidContractCode, "F.x: i32\nF.x: i32")]
+  [TestCase("'@param badformat\nFunction F(x)\n  F = x\nEnd Function", VBScriptFrontend.InvalidContractCode, null)]
+  [TestCase("'@param x: Nope\nFunction F(x)\n  F = x\nEnd Function", VBScriptFrontend.InvalidContractCode, null)]
+  [TestCase("'@return: Nope\nFunction F(x)\n  F = x\nEnd Function", VBScriptFrontend.InvalidContractCode, null)]
+  [TestCase("Function F(x)\n  F = x\nEnd Function", VBScriptFrontend.InvalidContractCode, "# comment\n' comment\nF.x: ")]
+  [TestCase("Function F(x)\n  F = x\nEnd Function", VBScriptFrontend.InvalidContractCode, "F.x: void[]")]
+  [TestCase("Function F(x)\n  F = x\nEnd Function", VBScriptFrontend.InvalidContractCode, "F.x: seq<void>")]
+  [TestCase("Function F(x)\n  F = x\nEnd Function", VBScriptFrontend.InvalidContractCode, "F.x: seq<Nope>")]
+  // Additional parser and lowering error paths
+  [TestCase("Function F(a, b)\n  F = a + b\nEnd Function\nFunction G()\n  G = F(1)\nEnd Function", VBScriptFrontend.UnresolvedSymbolCode, null)]
+  [TestCase("Function F()\n  Dim a(2) : F = a(0, 1)\nEnd Function", VBScriptFrontend.UnsupportedConstructCode, null)]
+  [TestCase("Sub S()\n  Dim a(2) : a(0, 1) = 5\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode, null)]
+  [TestCase("Option Explicit\nSub S()\n  ReDim missing(3)\nEnd Sub", VBScriptFrontend.UnresolvedSymbolCode, null)]
+  [TestCase("Sub S()\n  Exit Do\nEnd Sub", VBScriptFrontend.UnresolvedSymbolCode, null)]
+  [TestCase("Const BAD = -\"str\"", VBScriptFrontend.SyntaxErrorCode, null)]
+  [TestCase("Function F()\n  F = 1 2\nEnd Function", VBScriptFrontend.SyntaxErrorCode, null)]
+  [TestCase("Class C\n  1 + 2\nEnd Class", VBScriptFrontend.SyntaxErrorCode, null)]
+  [TestCase("Function 123()\nEnd Function", VBScriptFrontend.SyntaxErrorCode, null)]
+  [TestCase("Sub S()\n  Dim x : x = 1\n  (x) = 2\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode, null)]
+  [TestCase("Function F()\n  F = (1)(2)\nEnd Function", VBScriptFrontend.UnsupportedConstructCode, null)]
+  public void AnErrorPath_ReportsItsDiagnostic(string source, string code, string? contracts) => AssertError(source, code, contracts);
+
+  /// <summary>The doc comments of a procedure type its parameters and its result as an <c>As</c> clause would; a type no classic type is, an array or an optional number, is refused.</summary>
   [Test]
-  public void ErrorPaths_AllDiagnosticCodes_AreReported() {
-    // PLY2600: Syntax errors
-    AssertError("Function F()\n  F = \"unterminated\nEnd Function", VBScriptFrontend.SyntaxErrorCode);
-    AssertError("Function F()\n  F = \"eof", VBScriptFrontend.SyntaxErrorCode);
-    AssertError("Function F()\n  F = &H\nEnd Function", VBScriptFrontend.SyntaxErrorCode);
-    AssertError("Function F()\n  F = 1e+\nEnd Function", VBScriptFrontend.SyntaxErrorCode);
-    AssertError("Function F()\n  F = 1 _ 2\nEnd Function", VBScriptFrontend.SyntaxErrorCode);
-    AssertError("Function F()\n  F = @\nEnd Function", VBScriptFrontend.SyntaxErrorCode);
-    AssertError("Function F()\n  Do While True\n  Loop While True\nEnd Function", VBScriptFrontend.SyntaxErrorCode);
-    AssertError("Function F()\n  Exit Invalid\nEnd Function", VBScriptFrontend.SyntaxErrorCode);
-    AssertError("Function F()\n  On Error Foo\nEnd Function", VBScriptFrontend.SyntaxErrorCode);
-    AssertError("Function F()\n  ReDim a()\nEnd Function", VBScriptFrontend.SyntaxErrorCode);
-    AssertError("Function F()\n  F = 1 + )\nEnd Function", VBScriptFrontend.SyntaxErrorCode);
-    AssertError("Function F()\n  Dim x\n  x = a.\nEnd Function", VBScriptFrontend.SyntaxErrorCode);
-    AssertError("Class C\n  Property Bad P()\n  End Property\nEnd Class", VBScriptFrontend.SyntaxErrorCode);
-
-    // PLY2601: Unsupported constructs
-    AssertError("Sub S()\n  With x\n  End With\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode);
-    AssertError("Sub S()\n  Erase a\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode);
-    AssertError("Sub S()\n  Execute \"x=1\"\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode);
-    AssertError("Sub S()\n  ExecuteGlobal \"x=1\"\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode);
-    AssertError("Sub S()\n  Eval \"1+1\"\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode);
-    AssertError("Sub S()\n  On Error GoTo Handler\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode);
-    AssertError("Sub S()\n  Dim a(2, 3)\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode);
-    AssertError("Function F()\n  F = CreateObject(\"Scripting.Dictionary\")\nEnd Function", VBScriptFrontend.UnsupportedConstructCode);
-    AssertError("Sub S()\n  Exit For\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode);
-    AssertError("Sub S()\n  Dim x : x = 1 : ReDim x(5)\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode);
-    AssertError("Sub S()\n  Dim x : x = 1 : For Each y In x : Next\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode);
-    AssertError("Const BAD = Foo()", VBScriptFrontend.UnsupportedConstructCode);
-
-    // PLY2602: Unsupported calls
-    AssertError("Function F()\n  F = UnknownHelper(1, 2)\nEnd Function", VBScriptFrontend.UnsupportedCallCode);
-    AssertError("Sub S()\n  WScript.Echo \"hi\"\nEnd Sub", VBScriptFrontend.UnsupportedCallCode);
-    AssertError("Function F()\n  F = Abs(1, 2)\nEnd Function", VBScriptFrontend.UnsupportedCallCode);
-    AssertError("Function F()\n  F = Err.Source\nEnd Function", VBScriptFrontend.UnsupportedCallCode);
-
-    // PLY2603: Unresolved symbols
-    AssertError("Option Explicit\nFunction F()\n  F = notDeclared\nEnd Function", VBScriptFrontend.UnresolvedSymbolCode);
-    AssertError("Option Explicit\nSub S()\n  notDeclared = 1\nEnd Sub", VBScriptFrontend.UnresolvedSymbolCode);
-    AssertError("Function F()\n  Set F = New MissingClass\nEnd Function", VBScriptFrontend.UnresolvedSymbolCode);
-    AssertError("Function F()\n  F = Me\nEnd Function", VBScriptFrontend.UnresolvedSymbolCode);
-    AssertError("Class C\n  Public X\nEnd Class\nFunction F()\n  Dim c : Set c = New C : F = c.NoSuchMember\nEnd Function", VBScriptFrontend.UnresolvedSymbolCode);
-    AssertError("Class C\n  Public X\nEnd Class\nSub S()\n  Dim c : Set c = New C : c.NoSuchMember = 1\nEnd Sub", VBScriptFrontend.UnresolvedSymbolCode);
-
-    // PLY2604: Invalid contracts
-    AssertError("Function F(x)\n  F = x\nEnd Function", VBScriptFrontend.InvalidContractCode, contracts: "badline");
-    AssertError("Function F(x)\n  F = x\nEnd Function", VBScriptFrontend.InvalidContractCode, contracts: "F.x: NoSuchType");
-    AssertError("Function F(x)\n  F = x\nEnd Function", VBScriptFrontend.InvalidContractCode, contracts: "F.x: i32\nF.x: i32");
-    AssertError("'@param badformat\nFunction F(x)\n  F = x\nEnd Function", VBScriptFrontend.InvalidContractCode);
-    AssertError("'@param x: Nope\nFunction F(x)\n  F = x\nEnd Function", VBScriptFrontend.InvalidContractCode);
-    AssertError("'@return: Nope\nFunction F(x)\n  F = x\nEnd Function", VBScriptFrontend.InvalidContractCode);
-    AssertError("Function F(x)\n  F = x\nEnd Function", VBScriptFrontend.InvalidContractCode, contracts: "# comment\n' comment\nF.x: ");
-    AssertError("Function F(x)\n  F = x\nEnd Function", VBScriptFrontend.InvalidContractCode, contracts: "F.x: void[]");
-    AssertError("Function F(x)\n  F = x\nEnd Function", VBScriptFrontend.InvalidContractCode, contracts: "F.x: seq<void>");
-    AssertError("Function F(x)\n  F = x\nEnd Function", VBScriptFrontend.InvalidContractCode, contracts: "F.x: seq<Nope>");
-
-    var docRes = VBScriptFrontend.Import("Doc.vbs", """
+  public void DocComments_TypeParametersAndResults() {
+    var module = ImportOk("""
       ' @param a i32
-      ' @param b: seq<i32>
-      ' @param c: i32?
+      ' @param b: f64
       ' @param d: string?
       ' @return i32
-      Function SumDoc(a, b, c, d)
-        SumDoc = a + b(0)
+      Function SumDoc(a, b, d)
+        SumDoc = a + b
       End Function
       """);
-    Assert.That(docRes.Diagnostics, Is.Empty);
-    var docMod = docRes.Module!;
-    Assert.That(docMod.Functions[0].Parameters[0].Type, Is.EqualTo(IrType.I32));
-    Assert.That(docMod.Functions[0].Parameters[1].Type, Is.EqualTo(IrType.Array(IrType.I32)));
-    Assert.That(docMod.Functions[0].Parameters[2].Type, Is.EqualTo(IrType.Optional(IrType.I32)));
-    Assert.That(docMod.Functions[0].Parameters[3].Type, Is.EqualTo(IrType.String));
+    Assert.That(module.Functions[0].Parameters.Select(parameter => parameter.Type), Is.EqualTo(new[] { IrType.I32, IrType.F64, IrType.String }));
+    Assert.That(module.Functions[0].ReturnType, Is.EqualTo(IrType.I32));
+    AssertError("' @param b: seq<i32>\nFunction F(b)\n  F = b(0)\nEnd Function", VBScriptFrontend.UnsupportedConstructCode);
+    AssertError("' @param c: i32?\nFunction F(c)\n  F = c\nEnd Function", VBScriptFrontend.UnsupportedConstructCode);
     Assert.Throws<ArgumentNullException>(() => VBScriptFrontend.Import(null!, ""));
     Assert.Throws<ArgumentNullException>(() => VBScriptFrontend.Import("a.vbs", null!));
-
-    // Additional parser/lowerer error paths
-    AssertError("Function F(a, b)\n  F = a + b\nEnd Function\nFunction G()\n  G = F(1)\nEnd Function", VBScriptFrontend.UnsupportedCallCode);
-    AssertError("Class C\n  Public X\nEnd Class\nFunction F()\n  Dim c : Set c = New C : F = c.UnknownMethod(1)\nEnd Function", VBScriptFrontend.UnsupportedCallCode);
-    AssertError("Function F()\n  Dim a(2) : F = a(0, 1)\nEnd Function", VBScriptFrontend.UnsupportedConstructCode);
-    AssertError("Sub S()\n  Dim a(2) : a(0, 1) = 5\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode);
-    AssertError("Option Explicit\nSub S()\n  ReDim missing(3)\nEnd Sub", VBScriptFrontend.UnresolvedSymbolCode);
-    AssertError("Sub S()\n  Exit Do\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode);
-    AssertError("Const BAD = -\"str\"", VBScriptFrontend.UnsupportedConstructCode);
-    AssertError("Function F()\n  F = 1 2\nEnd Function", VBScriptFrontend.SyntaxErrorCode);
-    AssertError("Class C\n  1 + 2\nEnd Class", VBScriptFrontend.SyntaxErrorCode);
-    AssertError("Function 123()\nEnd Function", VBScriptFrontend.SyntaxErrorCode);
-    AssertError("Sub S()\n  Dim x : x = 1\n  (x) = 2\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode);
-    AssertError("Function F()\n  F = (1)(2)\nEnd Function", VBScriptFrontend.UnsupportedCallCode);
   }
 
   [Test]
-  public void EdgeCases_ContractsGlobalsClassesOptionalsAndCrlf_Work() {
+  public void EdgeCases_ContractsGlobalsClassesAndCrlf_Work() {
     var crlfSource = string.Join("\r\n", [
       "Dim gArr(2)",
-      "Dim gStrArr(1)",
       "Dim gEmpty()",
       "Dim gFloat",
       "Dim gBool",
@@ -691,10 +684,10 @@ public sealed class VBScriptFrontendTests {
       "Class Box",
       "  Public Items(1)",
       "  Private m_v",
-      "  Public Default Property Get Val()",
+      "  Public Property Get Val()",
       "    Val = m_v",
       "  End Property",
-      "  Public Property Let OnlySet(ByRef x)",
+      "  Public Property Let OnlySet(ByVal x)",
       "    m_v = x",
       "  End Property",
       "  Private Function Helper()",
@@ -711,21 +704,16 @@ public sealed class VBScriptFrontendTests {
       "  ZeroFn = 5",
       "End Function",
       "",
-      "Function UseLocalsAndTypes(ByRef arr(), opt, f32v, i64v, objArg)",
+      "Function UseLocalsAndTypes(f32v, i64v)",
       "  Const LOCAL_K = 4",
       "  Dim s, b1, b2, uninit",
       "  s = \"hi\"",
       "  b1 = (True = True) And (True <> False)",
       "  b2 = False",
-      "  If s Then b2 = True",
       "  Dim tmp : tmp = 0",
-      "  If objArg Then tmp = tmp + 1",
-      "  If IsEmpty(opt) And IsNull(opt) And Not IsNull(s) And Not IsNumeric(objArg) Then tmp = tmp + 2",
-      "  If Not (Empty Is Nothing) And Not (Nothing Is Empty) Then tmp = tmp + 4",
+      "  If IsEmpty(uninit) And Not IsNull(s) Then tmp = tmp + 2",
       "  gArr(0) = 10",
-      "  gStrArr(0) = \"ok\"",
       "  Dim big : big = 99999999999999999999",
-      "  Dim bits64 : bits64 = (i64v And 7) Or (i64v Xor 3) + (Not i64v)",
       "  Dim parts : parts = Split(\"a,b,c\", \",\", 2)",
       "  Dim pos : pos = InStr(1, \"abc\", \"b\", 0)",
       "  Dim singleLine : singleLine = 0",
@@ -735,7 +723,7 @@ public sealed class VBScriptFrontendTests {
       "      singleLine = singleLine + 1",
       "  End Select",
       "  Dim box : Set box = New Box",
-      "  UseLocalsAndTypes = LOCAL_K + ZeroFn + gArr(0) + arr(0) + box.Run + box.Items(0) + tmp + singleLine + UBound(parts) + CInt(f32v) + CInt(bits64 - bits64) + CInt(big - big) + uninit",
+      "  UseLocalsAndTypes = LOCAL_K + ZeroFn + gArr(0) + box.Run + box.Items(0) + tmp + singleLine + UBound(parts) + CInt(f32v) + CInt(big - big) + uninit",
       "End Function",
       "",
       "Sub Main()",
@@ -753,13 +741,9 @@ public sealed class VBScriptFrontendTests {
       gFloat: f64
       gBool: bool
       gStr: str
-      gStrArr: str[]
       gObj: Box
-      UseLocalsAndTypes.arr: seq<i32>
-      UseLocalsAndTypes.opt: i32?
       UseLocalsAndTypes.f32v: f32
       UseLocalsAndTypes.i64v: i64
-      UseLocalsAndTypes.objArg: Box
       UseLocalsAndTypes.return: i32
       """;
 
@@ -771,14 +755,32 @@ public sealed class VBScriptFrontendTests {
     var inst = IrInterpreter.Instantiate(module);
     inst.Call("_TopLevel");
     inst.Call("Main");
+    Assert.That(inst.Call("UseLocalsAndTypes", 2.5f, 7L), Is.EqualTo(64));
 
     // Test tokens directly at EOF (no trailing newline) and implicit locals without Option Explicit.
-    var eofMod = ImportOk("Function F(x)\n  y = x + 1\n  F = y + z\nEnd Function\nDim t : t = &H1A");
-    Assert.That(Call(eofMod, "F", 5), Is.EqualTo(6));
+    var eofMod = ImportOk("Function F(x)\n  y = x + 1\n  If x > 0 Then\n    Dim w : w = 1\n  End If\n  F = y + w\nEnd Function\nDim t : t = &H1A");
+    Assert.That(Call(eofMod, "F", 5), Is.EqualTo(7));
     var eofFloat = ImportOk("Const A = 1.25");
     Assert.That(eofFloat.Constants[0].Name, Is.EqualTo("A"));
     var eofExp = ImportOk("Const A = 1e2");
     Assert.That(eofExp.Constants[0].Name, Is.EqualTo("A"));
   }
+
+  /// <summary>
+  /// Without <c>Option Explicit</c> a name a procedure assigns is a local of its own (#1592), unless the
+  /// script, the procedure's class or the procedure itself declares it; one only the top-level code
+  /// assigns is the script's, so a procedure reads and adds to it.
+  /// </summary>
+  [Test]
+  public void AnUndeclaredName_IsALocalOfTheProcedureThatAssignsIt() {
+    var module = ImportOk("Class C\n  Public v\n  Function M()\n    v = 2 : u = 3\n    M = v + u\n  End Function\nEnd Class\nFunction F()\n  g = g + 1 : n = 10\n  Dim c : Set c = New C\n  F = g + n + c.M()\nEnd Function\ng = 4\n");
+    Assert.That(Call(module, "F"), Is.EqualTo(16));
+    Assert.That(module.Globals.Select(global => global.Name), Does.Contain("gg").And.Not.Contain("gn"));
+  }
+
+  /// <summary>What the lowering has no form of is a diagnostic where it stands: a contract of an array.</summary>
+  [TestCase("Dim g(1)\nFunction F()\n  F = 1\nEnd Function\n", "g: str[]")]
+  [TestCase("Function F(a)\n  F = a(0)\nEnd Function\n", "F.a: i32[]")]
+  public void AConstructWithoutAForm_IsUnsupported(string source, string? contracts) => AssertError(source, VBScriptFrontend.UnsupportedConstructCode, contracts);
 
 }

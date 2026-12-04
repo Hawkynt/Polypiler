@@ -64,6 +64,35 @@ public sealed class PerlMemoryFrontendTests {
     Assert.That(IrInterpreter.Call(mod, "read_le32", [new byte[] { 0x78, 0x56, 0x34, 0x12 }]), Is.EqualTo(0x12345678u));
   }
 
+  [TestCase("V", "\u0001\u0002\u0003\u0004", 0x04030201L)]
+  [TestCase("N", "\u0001\u0002\u0003\u0004", 0x01020304L)]
+  [TestCase("v", "ÿ\u0080", 0x80FFL)]
+  [TestCase("n", "ÿ\u0080", 0xFF80L)]
+  [TestCase("C", "È", 200L)]
+  [TestCase("c", "È", -56L)]
+  [TestCase("s<", "ÿÿ", -1L)]
+  [TestCase("l>", "ÿÿÿþ", -2L)]
+  [TestCase("q<", "\u0001\u0000\u0000\u0000\u0000\u0000\u0000\u0080", long.MinValue + 1)]
+  [TestCase("V", "\u0001\u0002\u0003\u0004\u0005", 0x04030201L)]
+  [TestCase("V", "Ł\u0002\u0003\u0004", 0x04030241L)]
+  public void OneFieldUnpackedFromAStringReadsItsBytes(string template, string text, long expected) {
+    var mod = Import($"sub f {{ my ($b) = @_; my ($v) = unpack('{template}', $b); return $v; }}", "f.b: str\nf.return: i64\n");
+    Assert.That(IrInterpreter.Call(mod, "f", [text]), Is.EqualTo(expected));
+  }
+
+  [TestCase("V", "\u0001\u0002\u0003")]
+  [TestCase("n", "")]
+  public void AStringShorterThanTheFieldUnpacksToUndef(string template, string text) {
+    var mod = Import($"sub f {{ my ($b) = @_; my ($v) = unpack('{template}', $b); return defined($v) ? 1 : 0; }}", "f.b: str\nf.return: i32\n");
+    Assert.That(IrInterpreter.Call(mod, "f", [text]), Is.EqualTo(0));
+  }
+
+  [Test]
+  public void AScalarOfAnyKindIsUnpackedAsItsText() {
+    var mod = Import("sub f { my ($b) = @_; my $v = unpack('n', $b); return $v; }\nsub g { return f(\"\\x01\\x02\"); }", "g.return: i64\n");
+    Assert.That(IrInterpreter.Call(mod, "g", []), Is.EqualTo(0x0102L));
+  }
+
   [Test]
   public void HostEndianPack_UnsupportedTemplate_AndWideStrings_AreRefused() {
     var hostEndian = PerlFrontend.Import("p.pl", "sub f { my ($x) = @_; return pack('L', $x); }",

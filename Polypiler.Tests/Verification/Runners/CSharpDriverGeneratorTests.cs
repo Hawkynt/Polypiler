@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Xml.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using NUnit.Framework;
@@ -102,13 +103,59 @@ public sealed class CSharpDriverGeneratorTests {
   [TestCase(false, "<CheckForOverflowUnderflow>false</CheckForOverflowUnderflow>")]
   [TestCase(true, "<CheckForOverflowUnderflow>true</CheckForOverflowUnderflow>")]
   public void TheProjectFile_StatesEveryOptionOfTheProfile(bool checkedArithmetic, string overflow) {
-    var project = CSharpDriverGenerator.Project(CSharpProfile.Net10 with { CheckedArithmetic = checkedArithmetic });
+    var project = CSharpDriverGenerator.Project(CSharpProfile.Net10 with { CheckedArithmetic = checkedArithmetic }, ["Fixture.cs"]);
 
     Assert.That(project, Does.Contain(overflow));
     Assert.That(project, Does.Contain("<TargetFramework>net10.0</TargetFramework>").And.Contain("<LangVersion>14</LangVersion>")
       .And.Contain("<TreatWarningsAsErrors>true</TreatWarningsAsErrors>").And.Contain("<Nullable>enable</Nullable>")
       .And.Contain("<Deterministic>true</Deterministic>").And.Contain("<AllowUnsafeBlocks>false</AllowUnsafeBlocks>")
       .And.Contain("<OutputType>Exe</OutputType>"));
+  }
+
+  /// <summary>The <c>Include</c> of every item of a project, in document order, and whether the default items are off.</summary>
+  private static (bool DefaultsOff, string[] Compile, int Items) Items(string project) {
+    var document = XDocument.Parse(project);
+    var defaults = document.Descendants("EnableDefaultItems").Select(element => element.Value).SingleOrDefault();
+    var items = document.Descendants("ItemGroup").SelectMany(group => group.Elements()).ToArray();
+    return (defaults == "false", [.. items.Where(item => item.Name == "Compile").Select(item => (string)item.Attribute("Include")!)], items.Length);
+  }
+
+  [Test]
+  public void TheProjectFile_TurnsTheDefaultItemsOff_AndListsTheDriverAndTheSources() {
+    var (defaultsOff, compile, items) = Items(CSharpDriverGenerator.Project(CSharpProfile.Net10, ["Program.cs"]));
+
+    Assert.That(defaultsOff, Is.True, "the default globs would walk the run directory, which is also the step's HOME and TEMP (#1712)");
+    Assert.That(compile, Is.EqualTo(new[] { "Driver.cs", "Program.cs" }));
+    Assert.That(items, Is.EqualTo(2));
+  }
+
+  [Test]
+  public void TheProjectFile_RefusesNullSources()
+    => Assert.Throws<ArgumentNullException>(() => CSharpDriverGenerator.Project(CSharpProfile.Net10, null!));
+
+  [TestCase(new string[0], new[] { "Driver.cs" })]
+  [TestCase(new[] { "a.cs" }, new[] { "Driver.cs", "a.cs" })]
+  [TestCase(new[] { "b/c.cs", "a.cs", "B.CS" }, new[] { "B.CS", "Driver.cs", "a.cs", "b/c.cs" })]
+  public void TheProjectFile_ListsEverySourceOnce_InOrdinalOrder(string[] sources, string[] expected)
+    => Assert.That(Items(CSharpDriverGenerator.Project(CSharpProfile.Net10, sources)).Compile, Is.EqualTo(expected));
+
+  [Test]
+  public void TheProjectFile_ListsOnlyCSharpSources_AndTheDriverOnce()
+    => Assert.That(Items(CSharpDriverGenerator.Project(CSharpProfile.Net10, ["notes.txt", "x.resx", "Driver.cs", "Fixture.cs"])).Compile,
+      Is.EqualTo(new[] { "Driver.cs", "Fixture.cs" }));
+
+  [TestCase("a;b.cs", "a%3Bb.cs")]
+  [TestCase("%.cs", "%25.cs")]
+  [TestCase("*.cs", "%2A.cs")]
+  [TestCase("?.cs", "%3F.cs")]
+  [TestCase("$(x).cs", "%24(x).cs")]
+  [TestCase("@x.cs", "%40x.cs")]
+  [TestCase("it's.cs", "it%27s.cs")]
+  [TestCase("a&b<c>\".cs", "a&b<c>\".cs")]
+  public void TheProjectFile_EscapesNamesMSBuildWouldReadSpecially(string name, string include) {
+    var project = CSharpDriverGenerator.Project(CSharpProfile.Net10, [name]);
+
+    Assert.That(Items(project).Compile, Is.EquivalentTo(new[] { "Driver.cs", include }));
   }
 
   [Test]
@@ -121,7 +168,7 @@ public sealed class CSharpDriverGeneratorTests {
   [Test]
   public void NullArguments_AreRefused() {
     Assert.Throws<ArgumentNullException>(() => CSharpDriverGenerator.Generate(null!));
-    Assert.Throws<ArgumentNullException>(() => CSharpDriverGenerator.Project(null!));
+    Assert.Throws<ArgumentNullException>(() => CSharpDriverGenerator.Project(null!, []));
   }
 
   [Test]

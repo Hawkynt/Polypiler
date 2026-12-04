@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using NUnit.Framework;
+using Polypiler.Cli;
 using Polypiler.Core;
 using Polypiler.Core.Backends.Batch;
 using Polypiler.Core.Frontends.CSharp;
@@ -618,6 +619,226 @@ public sealed class BatchRuntimeShowcaseTests {
         new IrReturn(new IrLocalRef(plainSt))
       ]));
     EmitValid(new IrModule("DefMod", [defFn]) { Types = [pairSt] });
+  }
+
+  [Test]
+  public void LegalizesAndEmitsIntegerBitEndianCrcAndViewIntrinsics() {
+    Assert.That(() => BatchEmitter.Legalize(null!, () => PrecomputedImplementations.Module), Throws.ArgumentNullException);
+    Assert.That(() => BatchEmitter.Legalize(new IrModule("M", []), null!), Throws.ArgumentNullException);
+
+    var pU8 = new IrLocal("u8", IrType.U8);
+    var pU16 = new IrLocal("u16", IrType.U16);
+    var pI32 = new IrLocal("i32", IrType.I32);
+    var pU32 = new IrLocal("u32", IrType.U32);
+    var pI64 = new IrLocal("i64", IrType.I64);
+    var pU64 = new IrLocal("u64", IrType.U64);
+    var pBytes = new IrLocal("bytes", IrType.Array(IrType.U8));
+    var vSpan = new IrLocal("span", IrType.Span(IrType.U8));
+    var vI32 = new IrLocal("v32", IrType.Span(IrType.I32));
+    var vI16 = new IrLocal("v16", IrType.Span(IrType.I16));
+    var vU32 = new IrLocal("vu32", IrType.Span(IrType.U32));
+    static IrLocalRef R(IrLocal local) => new(local);
+    static IrConst C(IrType type, long value) => new(type, value);
+
+    var fn = new IrFunction("IntAll", true, IrType.I32, [pU8, pU16, pI32, pU32, pI64, pU64, pBytes], [vSpan, vI32, vI16, vU32], new([
+      new IrDeclare(vSpan, new IrIntrinsic(IrIntrinsicOp.ViewOf, IrType.Span(IrType.U8), [R(pBytes)])),
+      new IrDeclare(vI32, new IrIntrinsic(IrIntrinsicOp.Reinterpret, IrType.Span(IrType.I32), [R(vSpan)])),
+      new IrDeclare(vI16, new IrIntrinsic(IrIntrinsicOp.Reinterpret, IrType.Span(IrType.I16), [R(vSpan)])),
+      new IrDeclare(vU32, new IrIntrinsic(IrIntrinsicOp.Reinterpret, IrType.Span(IrType.U32), [R(vI32)])),
+      // Legalized integer/bit/endian/CRC/shuffle intrinsics across widths
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.Log2, IrType.I32, [R(pU32)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.Log2, IrType.I32, [R(pU64)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.Log2, IrType.I32, [R(pU8)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.BigMul, IrType.I64, [R(pI32), R(pI32)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.Parity, IrType.I32, [R(pU32)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ByteSwap, IrType.U32, [R(pU32)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ByteSwap, IrType.U64, [R(pU64)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.BitReverse, IrType.U32, [R(pU32)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ReverseBitsInBytes, IrType.U32, [R(pU32)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.IsPow2, IrType.Bool, [R(pU32)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.RoundUpPow2, IrType.U32, [R(pU32)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.MulHigh, IrType.I32, [R(pI32), R(pI32)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.DivFloor, IrType.I32, [R(pI32), C(IrType.I32, 3)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ModFloor, IrType.I32, [R(pI32), C(IrType.I32, 3)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.DivEuclid, IrType.I32, [R(pI32), C(IrType.I32, 3)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ModEuclid, IrType.I32, [R(pI32), C(IrType.I32, 3)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.AddSaturate, IrType.I32, [R(pI32), C(IrType.I32, 1)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.SubSaturate, IrType.U32, [R(pU32), C(IrType.U32, 1)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.MulSaturate, IrType.I32, [R(pI32), C(IrType.I32, 2)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.AddCarry, IrType.U32, [R(pU32), R(pU32), C(IrType.Bool, 1)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.SubBorrow, IrType.U32, [R(pU32), R(pU32), C(IrType.Bool, 1)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.CarryOut, IrType.Bool, [R(pU8), R(pU8), C(IrType.Bool, 1)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.CarryOut, IrType.Bool, [R(pU32), R(pU32), C(IrType.Bool, 1)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.CarryOut, IrType.Bool, [R(pU64), R(pU64), C(IrType.Bool, 1)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.BorrowOut, IrType.Bool, [R(pU16), R(pU16), C(IrType.Bool, 1)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.BorrowOut, IrType.Bool, [R(pU32), R(pU32), C(IrType.Bool, 1)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.BorrowOut, IrType.Bool, [R(pU64), R(pU64), C(IrType.Bool, 1)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.AddOverflows, IrType.Bool, [R(pI32), C(IrType.I32, 1)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.SubOverflows, IrType.Bool, [R(pI32), C(IrType.I32, 1)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.MulOverflows, IrType.Bool, [R(pI32), C(IrType.I32, 2)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ExtractBits, IrType.U32, [R(pU32), C(IrType.I32, 4), C(IrType.I32, 8)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ExtractBitsSigned, IrType.I32, [R(pI32), C(IrType.I32, 4), C(IrType.I32, 8)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.InsertBits, IrType.U32, [R(pU32), C(IrType.U32, 5), C(IrType.I32, 4), C(IrType.I32, 8)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.TestBit, IrType.Bool, [R(pU32), C(IrType.I32, 3)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.SetBit, IrType.U32, [R(pU32), C(IrType.I32, 3)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ClearBit, IrType.U32, [R(pU32), C(IrType.I32, 3)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ToggleBit, IrType.U32, [R(pU32), C(IrType.I32, 3)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.LowMask, IrType.U32, [C(IrType.I32, 5)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.IsolateLowestSet, IrType.U32, [R(pU32)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ClearLowestSet, IrType.U32, [R(pU32)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.MaskToLowestSet, IrType.U32, [R(pU32)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.SignExtend, IrType.I32, [R(pI32), C(IrType.I32, 8)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ZeroExtend, IrType.U32, [R(pU32), C(IrType.I32, 8)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.Nand, IrType.U32, [R(pU32), R(pU32)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.Nor, IrType.U32, [R(pU32), R(pU32)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.Xnor, IrType.U32, [R(pU32), R(pU32)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.AndNot, IrType.U32, [R(pU32), R(pU32)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.OrNot, IrType.U32, [R(pU32), R(pU32)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.Implies, IrType.U32, [R(pU32), R(pU32)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.BitSelect, IrType.U32, [R(pU32), R(pU32), R(pU32)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.Majority, IrType.U32, [R(pU32), R(pU32), R(pU32)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.TernaryLogic, IrType.U32, [R(pU32), R(pU32), R(pU32), C(IrType.I32, 0x96)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ISqrt, IrType.U32, [R(pU32)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.LeadingOneCount, IrType.I32, [R(pU32)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.TrailingOneCount, IrType.I32, [R(pU32)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ByteShuffle, IrType.U64, [R(pU64), R(pU64), C(IrType.I32, 8)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.CrcUpdate, IrType.U32, [R(pU32), C(IrType.U32, 0xEDB88320), C(IrType.Bool, 1), R(pBytes), C(IrType.I32, 0), C(IrType.I32, 4)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.PopCount, IrType.I32, [R(pU64)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.RotateLeft, IrType.U8, [R(pU8), C(IrType.I32, 3)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.LoadLittle, IrType.U32, [R(pBytes), C(IrType.I32, 0)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.LoadBig, IrType.I64, [R(pBytes), C(IrType.I32, 0)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.StoreLittle, IrType.Void, [R(pBytes), C(IrType.I32, 0), R(pU32)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.StoreBig, IrType.Void, [R(pBytes), C(IrType.I32, 0), R(pI64)])),
+      // View-based LoadLittle/LoadBig/StoreLittle/StoreBig
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.LoadLittle, IrType.I16, [R(vSpan), C(IrType.I32, 0)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.LoadBig, IrType.U32, [R(vSpan), C(IrType.I32, 0)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.StoreLittle, IrType.Void, [R(vSpan), C(IrType.I32, 0), R(pU16)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.StoreBig, IrType.Void, [R(vSpan), C(IrType.I32, 0), R(pI64)])),
+      new IrReturn(R(pI32))
+    ]));
+
+    var module = new IrModule("IntAllMod", [fn]);
+    var legalized = BatchEmitter.Legalize(module, () => PrecomputedImplementations.Module);
+    var script = EmitValid(legalized);
+    Assert.That(script, Does.Contain(":__ply_vload")
+      .And.Contain(":__ply_vstore")
+      .And.Contain(":__ply_vreint"));
+  }
+
+  [Test]
+  public void EmitsAllStringFormatRadixParseAndEnumIntrinsics() {
+    var color = new IrEnumType("Shade", IrType.I32, [new("Red", 1), new("Blue", 2)], false);
+    var pStr = new IrLocal("s", IrType.String);
+    var pUnits = new IrLocal("u", IrType.Array(IrType.U16));
+    var pArr = new IrLocal("a", IrType.Array(IrType.String));
+    var pI32 = new IrLocal("x", IrType.I32);
+    var pI64 = new IrLocal("y", IrType.I64);
+    static IrLocalRef R(IrLocal local) => new(local);
+    static IrConst C(IrType type, long value) => new(type, value);
+
+    var fn = new IrFunction("StrAll", true, IrType.String, [pStr, pUnits, pArr, pI32, pI64], [], new([
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.StrFromCodeUnit, IrType.String, [C(IrType.U16, 'A')])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.StrFromCodeUnits, IrType.String, [R(pUnits)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.StrFromCodeUnits, IrType.String, [R(pUnits), C(IrType.I32, 0), C(IrType.I32, 1)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.StrToCodeUnits, IrType.Array(IrType.U16), [R(pStr)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.StrRepeat, IrType.String, [R(pStr), C(IrType.I32, 2)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.StrRepeat, IrType.String, [C(IrType.U16, '*'), C(IrType.I32, 3)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.StrCompareOrdinal, IrType.I32, [R(pStr), new IrStrConst("b")])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.StrIndexOf, IrType.I32, [R(pStr), C(IrType.U16, 'a')])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.StrLastIndexOf, IrType.I32, [R(pStr), new IrStrConst("a")])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.StrLastIndexOf, IrType.I32, [R(pStr), C(IrType.U16, 'a'), C(IrType.I32, 1)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.StrStartsWith, IrType.Bool, [R(pStr), C(IrType.U16, 'a')])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.StrEndsWith, IrType.Bool, [R(pStr), new IrStrConst("z")])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.StrEndsWith, IrType.Bool, [R(pStr), C(IrType.U16, 'z')])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.StrContains, IrType.Bool, [R(pStr), C(IrType.U16, 'a')])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.StrReplaceAll, IrType.String, [R(pStr), new IrStrConst("a"), new IrStrConst("b")])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.StrReplaceAll, IrType.String, [R(pStr), C(IrType.U16, 'a'), C(IrType.U16, 'b')])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.StrReplaceFirst, IrType.String, [R(pStr), new IrStrConst("a"), new IrStrConst("b")])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.StrSplit, IrType.Array(IrType.String), [R(pStr), new IrStrConst(","), C(IrType.I32, -1)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.StrSplit, IrType.Array(IrType.String), [R(pStr), C(IrType.U16, ','), C(IrType.I32, 2)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.StrJoin, IrType.String, [new IrStrConst("-"), R(pArr)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.StrTrim, IrType.String, [R(pStr), StringOperations.Set(WhitespaceSet.DotNet)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.StrTrimStart, IrType.String, [R(pStr), StringOperations.Set(WhitespaceSet.Ecma)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.StrTrimEnd, IrType.String, [R(pStr), StringOperations.Set(WhitespaceSet.DotNet)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.StrPadStart, IrType.String, [R(pStr), C(IrType.I32, 5), new IrStrConst("0")])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.StrPadEnd, IrType.String, [R(pStr), C(IrType.I32, 5), new IrStrConst(".")])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.StrCodePointAt, IrType.I32, [R(pStr), C(IrType.I32, 0)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.StrNextCodePoint, IrType.I32, [R(pStr), C(IrType.I32, 0)])),
+      new IrExprStmt(NumberTextOperations.Radix(R(pI32), 16, 4, true, RadixMode.TwoComplement)),
+      new IrExprStmt(NumberTextOperations.Radix(R(pI64), 16, 0, false, RadixMode.SignMagnitude)),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ParseDotNet, IrType.I8, [R(pStr)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ParseDotNet, IrType.U8, [R(pStr)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ParseDotNet, IrType.I16, [R(pStr)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ParseDotNet, IrType.U16, [R(pStr)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ParseDotNet, IrType.I32, [R(pStr)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ParseDotNet, IrType.U32, [R(pStr)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ParseDotNet, IrType.I64, [R(pStr)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ParseDotNet, IrType.U64, [R(pStr)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.EnumNames, IrType.Array(IrType.String), [C(color.Type, 0)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.EnumValues, IrType.Array(color.Type), [C(color.Type, 0)])),
+      new IrReturn(R(pStr))
+    ]));
+
+    var script = EmitValid(new IrModule("StrAllMod", [fn]) { Types = [color] });
+    _ = BatchEmitter.Legalize(new IrModule("StrAllMod", [fn]) { Types = [color] }, () => PrecomputedImplementations.Module);
+    Assert.That(script, Does.Contain(":__ply_fromcode")
+      .And.Contain(":__ply_fromcodes")
+      .And.Contain(":__ply_tocodes")
+      .And.Contain(":__ply_strrepeat")
+      .And.Contain(":__ply_strcmp")
+      .And.Contain(":__ply_strridx")
+      .And.Contain(":__ply_strendswith")
+      .And.Contain(":__ply_strreplace")
+      .And.Contain(":__ply_strsplit")
+      .And.Contain(":__ply_strjoin")
+      .And.Contain(":__ply_strtrim")
+      .And.Contain(":__ply_strpad")
+      .And.Contain(":__ply_fmtradix")
+      .And.Contain(":__ply_parse_dn_int")
+      .And.Contain("set \"_BANG=!\""));
+
+    // Hex interpolation via FormatRadix also emits cleanly through CSharpFrontend.
+    var hexScript = EmitCSharp("using System; public static class HexOut { public static int Run() { int x = 255; Console.WriteLine($\"{x:X4}\"); return 0; } }");
+    Assert.That(hexScript, Does.Contain(":__ply_fmtradix"));
+
+    // Opaque string equality (no Console.WriteLine or string content ops) skips streq and keeps pure ASCII.
+    var opaqueEq = EmitCSharp("public static class OpaqueEq { public static int Run() { string a = \"\\u00e9\"; string b = \"e\\u0301\"; return a == b ? 1 : 0; } }");
+    Assert.That(opaqueEq, Does.Not.Contain(":__ply_streq"));
+
+    // End-to-end CSharpFrontend -> IrInterpreter -> BatchEmitter.Legalize -> BatchEmitter.Emit check.
+    const string combinedSource = """
+      using System;
+      using System.Buffers.Binary;
+      using System.Numerics;
+      public enum Tint { Red = 1, Green = 2, Blue = 4 }
+      public static class Kernel {
+        public static int Run() {
+          int log = BitOperations.Log2(64u);
+          uint swapped = BinaryPrimitives.ReverseEndianness(0x01020304u);
+          byte[] buf = [0x01, 0x02, 0x03, 0x04];
+          int be = BinaryPrimitives.ReadInt32BigEndian(buf);
+          string hex = $"{255:X4}";
+          int parsed = int.Parse(" -12 ");
+          string trimmed = "  ab  ".Trim();
+          string padded = trimmed.PadLeft(4, '0');
+          string[] parts = "x,y,z".Split(',');
+          string joined = string.Join("-", parts);
+          bool ends = joined.EndsWith("z", StringComparison.Ordinal);
+          int last = "ababa".LastIndexOf("ba", StringComparison.Ordinal);
+          string rep = "foo bar foo".Replace("foo", "qux", StringComparison.Ordinal);
+          string[] names = Enum.GetNames<Tint>();
+          Tint[] values = Enum.GetValues<Tint>();
+          return log + (swapped == 0x04030201u ? 10 : 0) + (be == 0x01020304 ? 10 : 0)
+            + (hex == "00FF" ? 5 : 0) + parsed + padded.Length + joined.Length + (ends ? 1 : 0)
+            + last + rep.Length + names.Length + (int)values[2];
+        }
+      }
+      """;
+    var imported = CSharpFrontend.Import("Combined.cs", combinedSource);
+    Assert.That(imported.Diagnostics, Is.Empty);
+    Assert.That(IrInterpreter.Call(imported.Module!, "Run", []), Is.EqualTo(50));
+    var legalized = BatchEmitter.Legalize(imported.Module!, () => PrecomputedImplementations.Module);
+    EmitValid(legalized);
   }
 
 }

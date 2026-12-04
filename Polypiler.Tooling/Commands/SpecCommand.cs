@@ -12,11 +12,16 @@ namespace Polypiler.Tooling.Commands;
 /// Each problem goes to standard error, one line of text or JSON; the last line of standard output is
 /// <c>&lt;n&gt; documents, &lt;m&gt; errors</c>. Test paths and family schemas are relative to the
 /// repository: the nearest directory above the root that holds <c>.git</c>, else the current directory.
+/// <c>polypiler-tooling spec feature-names [--check]</c> writes, or only compares, the constants
+/// <see cref="FeatureNamesSource"/> generates from the feature registry of that repository.
 /// </summary>
 public static class SpecCommand {
 
   /// <summary>The verb the command is invoked by.</summary>
   public const string Verb = "spec";
+
+  /// <summary>The command that generates the constants of the feature registry.</summary>
+  public const string FeatureNames = "feature-names";
 
   /// <summary>Runs the arguments that follow the verb in the process's current directory.</summary>
   /// <param name="args">The arguments after <see cref="Verb"/>.</param>
@@ -37,8 +42,10 @@ public static class SpecCommand {
     ArgumentNullException.ThrowIfNull(args);
     ArgumentNullException.ThrowIfNull(output);
     ArgumentNullException.ThrowIfNull(error);
+    if (args.Count > 0 && args[0] == FeatureNames)
+      return RunFeatureNames(args, output, error, currentDirectory);
     if (args.Count == 0 || args[0] != "validate")
-      return Usage(error, args.Count == 0 ? "spec needs 'validate'" : $"unknown spec command '{args[0]}'");
+      return Usage(error, args.Count == 0 ? $"spec needs 'validate' or '{FeatureNames}'" : $"unknown spec command '{args[0]}'");
 
     var options = new Dictionary<string, string>(StringComparer.Ordinal);
     for (var index = 1; index < args.Count; ++index) {
@@ -66,6 +73,20 @@ public static class SpecCommand {
 
     output.WriteLine($"{result.Documents} documents, {result.Diagnostics.Count} errors");
     return result.Diagnostics.Count == 0 ? Program.Success : Program.Failure;
+  }
+
+  private static int RunFeatureNames(IReadOnlyList<string> args, TextWriter output, TextWriter error, string currentDirectory) {
+    var check = false;
+    for (var index = 1; index < args.Count; ++index) {
+      if (args[index] != "--check")
+        return Usage(error, $"unknown option '{args[index]}'");
+      if (check)
+        return Usage(error, "option '--check' is given more than once");
+      check = true;
+    }
+
+    var root = Path.GetFullPath(currentDirectory);
+    return FeatureNamesSource.Run(SpecTree.FindRepositoryRoot(root) ?? root, check, output, error);
   }
 
   private static int Usage(TextWriter error, string message) {

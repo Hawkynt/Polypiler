@@ -116,7 +116,7 @@ internal sealed partial class PerlGrammarParser : IPerlLexerHost {
   /// <summary>Whether a module of unknown exports, or BEGIN-time code, may have defined subs this parse cannot see.</summary>
   private bool MayImport => this._unknownImporters.Count > 0 || this._beginCode;
 
-  private PerlDocument MakeDocument(List<PerlStatement> statements) => new(statements, this._unit) { Line = 1, Subs = this._defined };
+  private PerlDocument MakeDocument(IReadOnlyList<PerlStatement> statements) => new(statements, this._unit) { Line = 1, Subs = this._defined };
 
   // ---------------------------------------------------------------- the token layer
 
@@ -179,6 +179,16 @@ internal sealed partial class PerlGrammarParser : IPerlLexerHost {
     return null;
   }
 
+  /// <summary>
+  /// The miss of a literal whose attempt first-character dispatch skipped (<c>@missed_literal</c>):
+  /// what <see cref="ExpectOperator"/> and <see cref="ExpectKeyword"/> record where the token at the
+  /// position, in the mode of the read, is another.
+  /// </summary>
+  private void Missed(string text) {
+    this._missed = this._lexer.Peek(this.Mode == TermMode);
+    this._missedText = text;
+  }
+
   /// <summary>A forced literal that is missing: <c>expected 'x'</c> at the token found.</summary>
   protected override Exception ForcedTokenMissing(string expected) => this.Unexpected(this._missed!, $"'{this._missedText}'");
 
@@ -235,7 +245,26 @@ internal sealed partial class PerlGrammarParser : IPerlLexerHost {
 
   private bool raw_dollar() => this.RawNext() == '$';
 
-  private char RawNext() => this._lexer.At(this._lexer.SkipSpace(this._lexer.Position));
+  private PerlLexer? _rawLexer;
+  private int _rawAt;
+  private char _raw;
+
+  /// <summary>
+  /// The next character that is no whitespace, comment or POD: the one the token at the position
+  /// starts with, whatever the mode. The generated parser dispatches on it (<c>@start_char</c>) and
+  /// asks again at the same position for every alternative it skips, so the last answer is kept, for
+  /// the lexer it came from: an interpolated string reads its expressions with a lexer of its own.
+  /// </summary>
+  private char RawNext() {
+    var position = this._lexer.Position;
+    if (position != this._rawAt || !ReferenceEquals(this._lexer, this._rawLexer)) {
+      this._raw = this._lexer.At(this._lexer.SkipSpace(position));
+      this._rawAt = position;
+      this._rawLexer = this._lexer;
+    }
+
+    return this._raw;
+  }
 
   // ---------------------------------------------------------------- scopes and lexicals
 
@@ -316,9 +345,21 @@ internal sealed partial class PerlGrammarParser : IPerlLexerHost {
     return token.Kind != PerlTokenKind.End && !token.Is("}");
   }
 
-  private HeadInfo ReadStatementHead() => new(this.PeekTerm().Line, this.Package, this._scope.Integer);
+  private HeadInfo ReadStatementHead() => this.Head(this.PeekTerm().Line);
 
-  private HeadInfo ReadHere() => new(this.Line, this.Package, this._scope.Integer);
+  private HeadInfo ReadHere() => this.Head(this.Line);
+
+  private HeadInfo? _head;
+
+  /// <summary>The head at a line, in the package and scope of the position: the last one made where it is equal, as a record is compared by its values.</summary>
+  private HeadInfo Head(int line) {
+    var package = this.Package;
+    var integer = this._scope.Integer;
+    if (this._head is { } last && last.Line == line && last.Integer == integer && string.Equals(last.Package, package, StringComparison.Ordinal))
+      return last;
+
+    return this._head = new(line, package, integer);
+  }
 
   private static readonly HashSet<string> _statementKeywords = new(StringComparer.Ordinal) {
     "if", "unless", "while", "until", "for", "foreach", "sub", "package", "use", "no", "format", "do", "eval", "my", "our",
@@ -401,47 +442,49 @@ internal sealed partial class PerlGrammarParser : IPerlLexerHost {
 
   // ---------------------------------------------------------------- keyword statements
 
-  private PerlToken? StatementWord(Func<PerlToken, bool> accepts) {
+  /// <summary>The word at the position, read as a term, where it is one a statement may start with (no autoquoted word).</summary>
+  private PerlToken? PeekStatementWord() {
     var token = this.PeekTerm();
-    if (token.Kind != PerlTokenKind.Word || token.AutoQuoted || !accepts(token))
-      return null;
-    return this.NextTerm();
+    return token.Kind != PerlTokenKind.Word || token.AutoQuoted ? null : token;
   }
 
-  private PerlToken? ReadIfWord() => this.StatementWord(token => token.Text is "if" or "unless");
+  /// <summary>Takes the statement word <paramref name="accepted"/> says to take.</summary>
+  private PerlToken? TakeStatementWord(bool accepted) => accepted ? this.NextTerm() : null;
 
-  private PerlToken? ReadWhileWord() => this.StatementWord(token => token.Text is "while" or "until");
+  private PerlToken? ReadIfWord() => this.TakeStatementWord(this.PeekStatementWord() is { Text: "if" or "unless" });
 
-  private PerlToken? ReadForWord() => this.StatementWord(token => token.Text is "for" or "foreach");
+  private PerlToken? ReadWhileWord() => this.TakeStatementWord(this.PeekStatementWord() is { Text: "while" or "until" });
 
-  private PerlToken? ReadNamedSubWord() => this.StatementWord(token => token.Text == "sub" && this.NextIsIdentifier(token.End));
+  private PerlToken? ReadForWord() => this.TakeStatementWord(this.PeekStatementWord() is { Text: "for" or "foreach" });
 
-  private PerlToken? ReadPackageKeyword() => this.StatementWord(token => token.Text == "package");
+  private PerlToken? ReadNamedSubWord() => this.TakeStatementWord(this.PeekStatementWord() is { Text: "sub" } word && this.NextIsIdentifier(word.End));
+
+  private PerlToken? ReadPackageKeyword() => this.TakeStatementWord(this.PeekStatementWord() is { Text: "package" });
 
   private PerlToken? ReadUseKeyword() {
-    if (this.StatementWord(token => token.Text is "use" or "no") is not { } keyword)
+    if (this.TakeStatementWord(this.PeekStatementWord() is { Text: "use" or "no" }) is not { } keyword)
       return null;
     this._uses.Push((keyword.Text == "no", keyword.Line));
     return keyword;
   }
 
   private PerlToken? ReadPhaseWord() {
-    if (this.StatementWord(token => token.Text is "BEGIN" or "END" or "INIT" or "CHECK" or "UNITCHECK" && this.NextIs(token.End, '{')) is not { } word)
+    if (this.TakeStatementWord(this.PeekStatementWord() is { Text: "BEGIN" or "END" or "INIT" or "CHECK" or "UNITCHECK" } phase && this.NextIs(phase.End, '{')) is not { } word)
       return null;
     this._pendingPhase = word.Text;
     return word;
   }
 
   private PerlToken? ReadSpecialSubWord() {
-    if (this.StatementWord(token => token.Text is "AUTOLOAD" or "DESTROY" && this.NextIs(token.End, '{')) is not { } word)
+    if (this.TakeStatementWord(this.PeekStatementWord() is { Text: "AUTOLOAD" or "DESTROY" } special && this.NextIs(special.End, '{')) is not { } word)
       return null;
     this.PendSub(word.Text, word.Line, named: true);
     return word;
   }
 
-  private PerlToken? ReadTryWord() => this.StatementWord(token => token.Text == "try" && this.Feature("try"));
+  private PerlToken? ReadTryWord() => this.TakeStatementWord(this.PeekStatementWord() is { Text: "try" } && this.Feature("try"));
 
-  private PerlToken? ReadDeferWord() => this.StatementWord(token => token.Text == "defer" && this.Feature("defer"));
+  private PerlToken? ReadDeferWord() => this.TakeStatementWord(this.PeekStatementWord() is { Text: "defer" } && this.Feature("defer"));
 
   /// <summary>The statement words refused outright: <c>format</c>, and the switch and class keywords under their features.</summary>
   private PerlToken? RefuseStatementWord() {
@@ -467,7 +510,7 @@ internal sealed partial class PerlGrammarParser : IPerlLexerHost {
 
   private bool NextIs(int position, char c) => this._lexer.At(this._lexer.SkipSpace(position)) == c;
 
-  private PerlStatement IfStatement(PerlToken word, PerlExpr condition, PerlBlock body, List<IfClause> elsifs, PerlBlock? otherwise) {
+  private PerlStatement IfStatement(PerlToken word, PerlExpr condition, PerlBlock body, IReadOnlyList<IfClause> elsifs, PerlBlock? otherwise) {
     var clauses = new List<(PerlExpr, PerlBlock)> { (condition, body) };
     foreach (var clause in elsifs)
       clauses.Add((clause.Condition, clause.Body));
@@ -528,7 +571,7 @@ internal sealed partial class PerlGrammarParser : IPerlLexerHost {
     return new LoopItem(variable);
   }
 
-  private List<PerlVariable> Variables(List<LoopItem> items) {
+  private List<PerlVariable> Variables(IReadOnlyList<LoopItem> items) {
     var variables = new List<PerlVariable>();
     foreach (var item in items)
       if (item.Variable is { } variable)

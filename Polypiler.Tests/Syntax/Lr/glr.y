@@ -1,7 +1,8 @@
 /* The GLR cases of the Bison manual ("Using GLR on Unambiguous Grammars", "Using GLR to Resolve
    Ambiguities"), each behind its own start token:
    - LOOK: a reduce/reduce conflict that two tokens of look-ahead decide, "a x c" against "a x d";
-     the action of the reduction that dies never runs;
+     the action of the reduction that dies never runs, and the chain rule above the one that lives,
+     which has no action, passes its value up when the stacks join;
    - CPP: C++'s "T (x);", both a declaration and an expression statement, which %dprec decides for
      the declaration; an expression that is no declaration ("T (x) + y;") stays an expression;
    - SUM: "e: e '+' e" without precedence, whose two parses of "1+2+3" nothing decides;
@@ -14,7 +15,7 @@
 %token LOOK CPP SUM OPT
 %token <TestLexer.Token> A X C D ID TYPENAME NUM
 %token UNDEF "invalid token"
-%type <string> start look p q stmt expr decl declarator sum opt o r
+%type <string> start look pp p q stmt expr decl declarator sum opt o r
 
 %%
 
@@ -32,9 +33,11 @@ o: %empty { this.Log.Add("o"); $$ = "o@" + @$; } ;
 
 r: %empty { this.Log.Add("r"); $$ = "r@" + @$; } ;
 
-look: p X C { $$ = $1 + "xc"; }
+look: pp X C { $$ = $1 + "xc"; }
     | q X D { $$ = $1 + "xd"; }
     ;
+
+pp: p ;
 
 p: A { this.Log.Add("p"); $$ = "p"; } ;
 

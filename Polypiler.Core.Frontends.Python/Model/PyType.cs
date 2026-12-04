@@ -57,7 +57,14 @@ internal enum PyKind {
   Dict,
 
   /// <summary>A <c>set</c> whose elements all have one type.</summary>
-  Set
+  Set,
+
+  /// <summary>
+  /// A value of several of the types <c>None</c>, <c>bool</c>, <c>int</c>, <c>float</c> and <c>str</c>:
+  /// the IR's variant, computed by Python's semantics table and its helpers and typed by the shared
+  /// framework where the program proves one type or a few (#1594).
+  /// </summary>
+  Variant
 
 }
 
@@ -142,6 +149,9 @@ internal sealed class PyType : IEquatable<PyType> {
   /// <summary>A set of elements of a type.</summary>
   public static PyType Set(PyType element) => new(PyKind.Set, element);
 
+  /// <summary>A value of several scalar types.</summary>
+  public static PyType Variant { get; } = new(PyKind.Variant);
+
   /// <summary>Whether the type is a number: <c>bool</c>, <c>int</c> or <c>float</c>.</summary>
   public bool IsNumber => this.Kind is PyKind.Bool or PyKind.Int or PyKind.Float;
 
@@ -187,6 +197,7 @@ internal sealed class PyType : IEquatable<PyType> {
     PyKind.Table => $"tuple[{this.Element}, ...]",
     PyKind.Dict => $"dict[{this.Key}, {this.Element}]",
     PyKind.Set => $"set[{this.Element}]",
+    PyKind.Variant => "None | bool | int | float | str",
     _ => "unknown"
   };
 
@@ -213,6 +224,7 @@ internal static class PyTypes {
     // A key and an element of a set are held as a field holds them: the IR keeps no bigint key.
     PyKind.Dict => IrType.Map(Held(type.Key!), Ir(type.Element!), MapOrder.Insertion),
     PyKind.Set => IrType.Set(Held(type.Element!), MapOrder.Insertion),
+    PyKind.Variant => IrType.Variant,
     _ => throw new ArgumentOutOfRangeException(nameof(type), type, "An unknown type has no IR type.")
   };
 
@@ -300,6 +312,20 @@ internal static class PyTypes {
         return null;
     }
   }
+
+  /// <summary>
+  /// The type that holds the values of two types where a value may be of several: their join, else
+  /// a variant where both are <c>None</c>, <c>bool</c>, <c>int</c>, <c>float</c>, <c>str</c>, an
+  /// optional of one of them or a variant; <see langword="null"/> where no type holds both. An element of
+  /// a list, a dict or a set never becomes a variant: its container would change what it aliases.
+  /// </summary>
+  public static PyType? Unite(PyType first, PyType second)
+    => Join(first, second) ?? (Dynamic(first) && Dynamic(second) ? PyType.Variant : null);
+
+  /// <summary>Whether a value of the type can be held in a variant: a scalar, a str, an optional of one or a variant.</summary>
+  public static bool Dynamic(PyType type)
+    => type.Kind is PyKind.None or PyKind.Bool or PyKind.Int or PyKind.Float or PyKind.Str or PyKind.Variant
+      || (type.Kind == PyKind.Optional && type.Element!.Kind is PyKind.Bool or PyKind.Int or PyKind.Float);
 
   /// <summary>The type two element types have where neither is converted: the same, or the one known.</summary>
   private static PyType? Exact(PyType first, PyType second) {

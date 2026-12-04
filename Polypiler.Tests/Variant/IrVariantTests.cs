@@ -55,11 +55,12 @@ public sealed class IrVariantTests {
   [TestCase(IrVariantTag.Bool, 11)]
   [TestCase(IrVariantTag.U8, 17)]
   [TestCase(IrVariantTag.I64, 20)]
+  [TestCase(IrVariantTag.U64, 21)]
   public void Tags_AreTheComVarEnumNumbers(IrVariantTag tag, int number) => Assert.That((int)tag, Is.EqualTo(number));
 
   [Test]
   public void Tags_HavePayloadTypes_AndTypesHaveTags() {
-    Assert.That(IrVariants.Tags, Has.Count.EqualTo(19));
+    Assert.That(IrVariants.Tags, Has.Count.EqualTo(20));
     Assert.That(IrVariants.Tags, Is.Ordered);
     Assert.That(IrVariants.PayloadType(IrVariantTag.Empty), Is.Null);
     Assert.That(IrVariants.PayloadType(IrVariantTag.Null), Is.Null);
@@ -112,6 +113,7 @@ public sealed class IrVariantTests {
   [TestCase(IrVariantTag.I16, "i16")]
   [TestCase(IrVariantTag.I32, "i32")]
   [TestCase(IrVariantTag.I64, "i64")]
+  [TestCase(IrVariantTag.U64, "u64")]
   [TestCase(IrVariantTag.F32, "f32")]
   [TestCase(IrVariantTag.F64, "f64")]
   [TestCase(IrVariantTag.Currency, "i64")]
@@ -128,6 +130,7 @@ public sealed class IrVariantTests {
       IrTypeKind.I16 => (short)-5,
       IrTypeKind.I32 => int.MinValue,
       IrTypeKind.I64 => long.MaxValue,
+      IrTypeKind.U64 => ulong.MaxValue,
       IrTypeKind.F32 => 1.5f,
       _ => (object)-0.25
     };

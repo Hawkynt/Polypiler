@@ -1,0 +1,14 @@
+Origin: https://github.com/Hawkynt/PB-Compiler/tree/0d73acbea185a2597357d53f7ce9acb44758ba76/PowerBasic.Compiler/Ir
+Licence: LGPL-3.0-or-later
+
+IntegerFamily.cs is converted from PB-Compiler, part of Hawkynt/PB-Compiler
+(https://github.com/Hawkynt/PB-Compiler), commit 0d73acbea185a2597357d53f7ce9acb44758ba76:
+
+  PowerBasic.Compiler/Ir/IrType.cs
+  PowerBasic.Compiler/Ir/IrTypeMapper.cs (the PowerBASIC names of spec/types/aliases.yaml, namespace pb)
+
+PB-Compiler's IrType is a lattice of integer kinds of a width with signedness an interpretation of
+the same storage, spelled u<N> or i<N>, and a fixed set of canonical instances. The conversion keeps
+the width and the signedness, carries the signedness as the parameter "signed" of a descriptor, makes
+every width from 1 to 65 536 a type on demand instead of a fixed set, and tells u1 from i1. PB-Compiler
+is licensed under the GNU Lesser General Public License, version 3 or later.
