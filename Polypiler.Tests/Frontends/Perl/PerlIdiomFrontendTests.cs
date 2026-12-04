@@ -125,6 +125,7 @@ public sealed class PerlIdiomFrontendTests {
   }
 
   /// <summary>The fixtures these idioms held back translate to C# that compiles with warnings as errors.</summary>
+  [TestCase("bounds.pl")]
   [TestCase("constructs.pl")]
   [TestCase("types.pl")]
   public void TheFixturesTheyHeldBack_CompileInCSharp(string fixture) {
