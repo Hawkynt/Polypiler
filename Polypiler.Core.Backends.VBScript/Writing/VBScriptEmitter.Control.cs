@@ -170,6 +170,7 @@ public static partial class VBScriptEmitter {
 
     private void EmitStore(IrStore store, StringBuilder text, int indent) {
       var pad = Indent(indent);
+      store = store with { Array = this.StoredInto(store.Array, text, indent) };
       var idx = this.EmitExpr(store.Index, text, indent);
       var val = this.CopyIfStruct(store.Value.Type, this.EmitExpr(store.Value, text, indent), text, indent);
 
@@ -222,6 +223,24 @@ public static partial class VBScriptEmitter {
       var arr = this.EmitExpr(store.Array, text, indent);
       text.Append(pad).Append("Call ").Append(chk).Append('(').Append(arr).Append(", ").Append(idx).Append(")\n");
       text.Append(this.Store(store.Value.Type, arr + "(" + idx + ")", val, pad));
+    }
+
+    /// <summary>
+    /// The array an element is stored into. The unwrap of an optional of an array gives a copy, so an
+    /// element is stored into the variable itself, after the unwrap's check (#1798); a store through
+    /// the unwrap of anything else is refused.
+    /// </summary>
+    private IrExpr StoredInto(IrExpr array, StringBuilder text, int indent) {
+      if (array is not IrUnwrap unwrap)
+        return array;
+      if (unwrap.Value is not (IrLocalRef or IrGlobalRef)) {
+        this.ReportConstruct("an element stored through the unwrap of an optional that is no variable, which VBScript would store into a copy");
+        return array;
+      }
+
+      if (!unwrap.IsTested)
+        text.Append(Indent(indent)).Append("Call ").Append(this.Use(VBScriptHelpers.Unwrap)).Append('(').Append(this.EmitExpr(unwrap.Value, text, indent)).Append(")\n");
+      return unwrap.Value;
     }
 
     private void EmitFieldStore(IrFieldStore store, StringBuilder text, int indent) {
@@ -534,7 +553,7 @@ public static partial class VBScriptEmitter {
 
     private void EmitReturn(IrReturn ret, StringBuilder text, int indent) {
       var pad = Indent(indent);
-      if (ret.Value is { Type.IsArray: true } returned)
+      if (ret.Value is { } returned && HoldsArray(returned.Type))
         this.RefuseArrayReturn(returned);
       var value = ret.Value is { } expr
         ? this.IsShared(this._resultSlot) ? this.EmitHolder(expr, text, indent) : this.CopyIfStruct(expr.Type, this.EmitExpr(expr, text, indent), text, indent)

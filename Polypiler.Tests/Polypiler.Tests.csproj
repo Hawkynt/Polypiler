@@ -44,6 +44,7 @@
     <Compile Include="..\Polypiler.Tests.Acceptance\Support\FeatureFiles.cs" LinkBase="Support\Acceptance" />
     <Compile Include="..\Polypiler.Tests.Acceptance\Support\Slug.cs" LinkBase="Support\Acceptance" />
     <Compile Include="..\Polypiler.Tests.Acceptance\IR\OptionalReferenceModules.cs" LinkBase="Support\Acceptance" />
+    <Compile Include="..\Polypiler.Tests.Acceptance\IR\OptionalArrayModules.cs" LinkBase="Support\Acceptance" />
   </ItemGroup>
 
   <!-- The property harness is shared with the acceptance tests as source. -->
