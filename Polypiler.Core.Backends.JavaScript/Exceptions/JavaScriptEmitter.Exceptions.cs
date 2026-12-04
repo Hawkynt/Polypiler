@@ -56,6 +56,8 @@ public static partial class JavaScriptEmitter {
     private void NameExceptions(IrModule module) {
       this._memberNames[IrExceptionClass.Message] = "message";
       this._memberNames[IrExceptionClass.InnerException] = "cause";
+      this._memberNames[IrExceptionClass.Kind] = "kind";
+      this._memberNames[IrExceptionClass.Path] = "path";
       this._casts = module.Functions.Any(function => IrTree.Nodes(function.Body).OfType<IrCast>().Any());
     }
 

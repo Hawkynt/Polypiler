@@ -330,7 +330,7 @@ internal static partial class JavaScriptHelpers {
     _ when SequenceSource(name) is { } sequence => sequence,
     _ when AsyncSource(name, native) is { } async => async,
     _ when VariantSource(name) is { } variant => variant,
-    _ when HostSource(name) is { } host => host,
+    _ when HostSource(name, native) is { } host => host,
     _ => Lines("function $len(length) {", "  if (length < 0) " + Overflow, "  return length;", "}")
   };
 

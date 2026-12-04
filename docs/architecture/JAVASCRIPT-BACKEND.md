@@ -82,6 +82,15 @@ is not set) and `process.platform` mapped onto `linux`, `windows`, `darwin` and 
 no process: each host operation is refused once with "host operation '<name>' cannot be expressed in
 profile '<profile>': it has no process".
 
+The files (#1760) are node's synchronous `fs`, which `process.getBuiltinModule("fs")` gives an ES
+module and a script alike: `$fileOpen` returns an object of the descriptor, the mode and what is left to
+read; `$fileRead` decodes a text file at its first read (`TextDecoder` with `fatal` for UTF-8, a
+`Buffer` for Latin-1, ASCII and UTF-16, a lone surrogate refused) and gives the bytes of a binary file
+as a `Uint8Array`, or an array below the typed arrays. Every error of node is an `IoError` by its
+`code`; a directory and a file in the place of a directory are found by `statSync` first. A browser has
+no file system: each operation of the files is refused once with "it has no file system". The
+capability table says so with the entry `process.getBuiltinModule`, which only the `node` host has.
+
 ## Numbers and arrays
 
 | IR value or operation | JavaScript form |

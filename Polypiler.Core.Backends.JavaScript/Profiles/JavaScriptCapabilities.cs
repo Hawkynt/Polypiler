@@ -52,6 +52,7 @@ public sealed class JavaScriptCapabilities {
   public static JavaScriptCapabilities Standard { get; } = new([
     // The host (ADR 0010): node's process, which a browser has not.
     new("process", 5, Node: true),
+    new("process.getBuiltinModule", 5, Node: true),
 
     // Syntax.
     new("var", 5),
