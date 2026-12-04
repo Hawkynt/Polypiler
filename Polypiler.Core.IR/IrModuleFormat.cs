@@ -69,7 +69,8 @@ public static partial class IrModuleFormat {
     ForeignCall, LastError,
     BigConst, WriteLine,
     VariantOf, VariantTagOf, VariantValue,
-    UnionOf, UnionTagOf, UnionValue
+    UnionOf, UnionTagOf, UnionValue,
+    Host
   }
 
   /// <summary>The kinds of declaration, as the byte after the name of a declaration says.</summary>
@@ -808,6 +809,7 @@ public static partial class IrModuleFormat {
       IrSequence => Tag.Sequence,
       IrAwait => Tag.Await,
       IrAsync => Tag.Async,
+      IrHost => Tag.Host,
       IrForeignCall => Tag.ForeignCall,
       IrLastError => Tag.LastError,
       IrBigConst => Tag.BigConst,
@@ -1009,6 +1011,10 @@ public static partial class IrModuleFormat {
           this.Node(awaited.Operand);
           break;
         case IrAsync operation:
+          this.Count((int)operation.Op);
+          this.Nodes(operation.Arguments);
+          break;
+        case IrHost operation:
           this.Count((int)operation.Op);
           this.Nodes(operation.Arguments);
           break;
@@ -1550,12 +1556,12 @@ public static partial class IrModuleFormat {
         return Of(this._nodes, index, "node") as T ?? throw new InvalidDataException($"The node {index} is no {typeof(T).Name}.");
       }
 
-      if (tag > Tag.UnionValue)
+      if (tag > Tag.Host)
         throw new InvalidDataException($"{(int)tag} is no kind of node.");
 
       var slot = this._nodes.Count;
       this._nodes.Add(null);
-      object node = tag >= Tag.Block && tag is not (Tag.ArraySequence or Tag.Sequence or Tag.Await or Tag.Async or Tag.ForeignCall or Tag.LastError or Tag.BigConst or Tag.VariantOf or Tag.VariantTagOf or Tag.VariantValue or Tag.UnionOf or Tag.UnionTagOf or Tag.UnionValue) ? this.Statement(tag) : this.Expression(tag);
+      object node = tag >= Tag.Block && tag is not (Tag.ArraySequence or Tag.Sequence or Tag.Await or Tag.Async or Tag.ForeignCall or Tag.LastError or Tag.BigConst or Tag.VariantOf or Tag.VariantTagOf or Tag.VariantValue or Tag.UnionOf or Tag.UnionTagOf or Tag.UnionValue or Tag.Host) ? this.Statement(tag) : this.Expression(tag);
       if (origins is not null)
         node = node is IrExpr expression ? expression with { Origins = origins } : (IrStmt)node with { Origins = origins };
 
@@ -1611,6 +1617,7 @@ public static partial class IrModuleFormat {
         Tag.Sequence => new IrSequence(this.Enum<IrSequenceOp>(), type, this.Nodes<IrExpr>()),
         Tag.Await => new IrAwait(this.Node<IrExpr>()),
         Tag.Async => new IrAsync(this.Enum<IrAsyncOp>(), type, this.Nodes<IrExpr>()),
+        Tag.Host => new IrHost(this.Enum<IrHostOp>(), type, this.Nodes<IrExpr>()),
         Tag.ForeignCall => new IrForeignCall(reader.ReadString(), type, this.Nodes<IrExpr>()),
         Tag.LastError => new IrLastError(reader.ReadBoolean()),
         Tag.VariantOf => new IrVariantOf(this.Enum<IrVariantTag>(), this.OptionalNode<IrExpr>()),

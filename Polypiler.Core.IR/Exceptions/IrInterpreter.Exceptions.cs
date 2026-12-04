@@ -44,7 +44,8 @@ public static partial class IrInterpreter {
         }
       } finally {
         // The verifier lets nothing jump out of a finally block, and a return's value is in the frame already.
-        if (attempt.Finally is { } final)
+        // After the exit of the process no finally block runs, as none does after Environment.Exit or process.exit.
+        if (attempt.Finally is { } final && !this.Exiting)
           this.Run(final, frame);
       }
     }

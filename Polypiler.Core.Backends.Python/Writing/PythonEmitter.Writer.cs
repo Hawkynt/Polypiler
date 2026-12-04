@@ -119,6 +119,10 @@ public static partial class PythonEmitter {
       body.AddRange(functions.Select(function => function with { Leading = PyTrivia.TwoBlank }));
       body.AddRange(globals.Select((global, index) => global with { Leading = index == 0 ? PyTrivia.TwoBlank : PyTrivia.None }));
 
+      // The initializer of the module runs once when it is imported, after every global has its first value (#1788).
+      if (module.Initializer is { } initializer)
+        body.Add(new PyExpressionStatement(new PyCall(new PyName(this._functions[initializer]), [])) { Leading = PyTrivia.TwoBlank });
+
       // The imports are those of the standard library the module names, in sorted order (PEP 8).
       var names = body.SelectMany(PythonTargetPasses.Names).ToHashSet(StringComparer.Ordinal);
       var imports = new List<PyStatement>();
