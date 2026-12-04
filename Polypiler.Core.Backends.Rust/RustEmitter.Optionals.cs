@@ -21,6 +21,9 @@ public static partial class RustEmitter {
     /// optional itself).
     /// </summary>
     private RsExpression Optional(IrExpr expression) {
+      if (this.OptionalCollection(expression) is { } collection)
+        return collection;
+
       switch (expression) {
         case IrSome some:
           return new RsCall(new RsPath("Some"), [this.Expression(some.Value)]) { Type = some.Type };
@@ -45,6 +48,32 @@ public static partial class RustEmitter {
           return this.Bound(bind, value => value);
         default:
           return this.Refuse(expression.GetType().Name[2..]);
+      }
+    }
+
+    /// <summary>Whether a type is an optional collection (#1756): a list or a map, whose optional the module shares, <c>Option&lt;Rc&lt;RefCell&lt;…&gt;&gt;&gt;</c>.</summary>
+    private static bool IsOptionalCollection(IrType type) => type.IsOptional && type.Underlying is { IsCollection: true };
+
+    /// <summary>
+    /// An operation of an optional collection (#1756), which the module shares, so that some never
+    /// copies it: <c>Some(Rc::clone(&amp;c))</c>, <c>None</c>, <c>x.is_none()</c>, the value
+    /// <c>x.clone().expect("MissingValue")</c>, the <c>Rc</c> cloned, and <c>??</c> on a clone of the
+    /// optional; <see langword="null"/> for any other expression.
+    /// </summary>
+    private RsExpression? OptionalCollection(IrExpr expression) {
+      switch (expression) {
+        case IrSome some when IsOptionalCollection(some.Type):
+          return new RsCall(new RsPath("Some"), [this.SharedCollectionValue(some.Value)]) { Type = some.Type };
+        case IrUnwrap unwrap when IsOptionalCollection(unwrap.Value.Type):
+          return this.Bound(unwrap.Value, value => this.Checked(new RsMethodCall(this.Receiver(value), "clone", []) { Type = unwrap.Value.Type }, IrTrap.MissingValue));
+        case IrCoalesce coalesce when IsOptionalCollection(coalesce.Value.Type): {
+          var value = new RsMethodCall(this.Receiver(this.Expression(coalesce.Value)), "clone", []) { Type = coalesce.Value.Type };
+          var optional = coalesce.Type.IsOptional;
+          var fallback = coalesce.Fallback.Type.IsCollection ? this.SharedCollectionValue(coalesce.Fallback) : this.Expression(coalesce.Fallback);
+          return this.Method(value, optional ? "or_else" : "unwrap_or_else", coalesce.Type, new RsClosure(false, [], fallback));
+        }
+        default:
+          return null;
       }
     }
 

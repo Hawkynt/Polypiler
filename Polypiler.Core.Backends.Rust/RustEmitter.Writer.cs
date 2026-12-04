@@ -252,6 +252,7 @@ public static partial class RustEmitter {
         : type.IsObject ? this.ObjectType(type, false)
         : type.IsFunction ? this.FunctionType(type)
         : IsOptionalValue(type) ? $"Option<{this.Type(type.Underlying!)}>"
+        : IsOptionalCollection(type) ? $"Option<{this.CollectionType(type.Underlying!)}>"
         : type.IsBigInt ? this.BigType()
         : ((RsPath)this.Refuse($"the type {type}")).Name);
 
