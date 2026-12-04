@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
+using Polypiler.Backends.Testing;
 using Polypiler.Cli;
 using Polypiler.Core;
 using Polypiler.Core.Backends.VBScript;
@@ -157,6 +157,10 @@ internal static class VBScriptTestHost {
     return null;
   }
 
+  /// <summary>
+  /// The lines a script of <paramref name="vbsModule"/> and <paramref name="driverCode"/> prints under
+  /// cscript, in <paramref name="wineLocale"/> under Wine (en-US unless given, #1801).
+  /// </summary>
   public static IReadOnlyList<string> RunLines(string vbsModule, string driverCode, string? wineLocale = null) {
     var host = FindHost();
     if (host is null)
@@ -182,22 +186,12 @@ internal static class VBScriptTestHost {
     var tempPath = Path.Combine(Path.GetTempPath(), "polypiler-vbs-" + Guid.NewGuid().ToString("N") + ".vbs");
     try {
       File.WriteAllText(tempPath, script);
-      var psi = new ProcessStartInfo(host.Value.FileName, $"{host.Value.Prefix} \"{tempPath}\"") {
-        RedirectStandardOutput = true,
-        RedirectStandardError = true,
-        UseShellExecute = false
-      };
-      if (!OperatingSystem.IsWindows())
-        psi.Environment["WINEDEBUG"] = "-all";
-      if (!OperatingSystem.IsWindows() && wineLocale is not null)
-        psi.Environment["LC_ALL"] = wineLocale;
-      using var process = Process.Start(psi)!;
-      var stdout = process.StandardOutput.ReadToEnd();
-      var stderr = process.StandardError.ReadToEnd();
-      process.WaitForExit(30000);
+      var run = CScriptHost.Run(tempPath, wineLocale);
+      var (stdout, stderr) = (run.Stdout, run.Stderr);
+      Assert.That(run.TimedOut, Is.False, () => CScriptHost.TimeoutMessage(run, script));
       var vbsError = stderr.Contains("VBScript runtime error", StringComparison.OrdinalIgnoreCase)
         || stderr.Contains("VBScript compilation error", StringComparison.OrdinalIgnoreCase);
-      Assert.That(process.ExitCode, Is.Zero, $"cscript failed (exit {process.ExitCode}):\nSTDERR:\n{stderr}\nSTDOUT:\n{stdout}\nSCRIPT:\n{script}");
+      Assert.That(run.ExitCode, Is.Zero, $"cscript failed (exit {run.ExitCode}):\nSTDERR:\n{stderr}\nSTDOUT:\n{stdout}\nSCRIPT:\n{script}");
       Assert.That(vbsError, Is.False, $"cscript reported a VBScript error:\nSTDERR:\n{stderr}\nSTDOUT:\n{stdout}\nSCRIPT:\n{script}");
       return stdout.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd('\n').Split('\n');
     } finally {
