@@ -366,6 +366,8 @@ public static class LibraryLegalization {
           return new IrAwait(this.Expression(awaited.Operand));
         case IrAsync operation:
           return operation with { Arguments = [.. operation.Arguments.Select(this.Expression)] };
+        case IrHost operation:
+          return operation with { Arguments = [.. operation.Arguments.Select(this.Expression)] };
         case IrForeignCall call:
           return call with { Arguments = [.. call.Arguments.Select(this.Expression)] };
         case IrCall call:

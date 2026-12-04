@@ -246,6 +246,29 @@ The profile (`MachineProfile`, `Polypiler.Core.MachineSemantics.Profiles`) state
   `tests/fixtures/retro/mos6502` again in the BASIC layer, and the loaded bytes must equal the linked
   ones.
 
+`Mos6502Decoder` (`Polypiler.Core.MachineSemantics.Mos6502`, [#1018](https://github.com/Hawkynt/Polypiler/issues/1018))
+is the `IDisassembler` of the ISA `mos6502`, mode `nmos`.
+- **Table.** `OpcodeTable` is `spec/binary/mos6502/instructions.yaml`, embedded in the assembly at build
+  time: 256 rows, 151 of them the documented instructions of the MCS6500 programming manual (1976) with
+  mnemonic, mode, length, base cycles and the flags written. `Lookup(byte)` gives a row, `Find(mnemonic,
+  mode)` the opcode, so decoder, encoder and cycle model share one table.
+- **Decoding.** `Decode` turns the bytes at an address into a `Mos6502Instruction`: mnemonic, one of the
+  13 addressing modes, operand (immediate byte, page-zero or 16-bit address, the raw offset of a branch)
+  and length, with a branch's target modulo 65536. Operand bytes past `$FFFF` are read from `$0000`, as the
+  CPU reads them. `Sweep` decodes one instruction after another over a range and stops at the first
+  diagnostic; it does not decide which bytes are code.
+- **Port.** `Disassemble` maps `JMP abs` to `Jump`, the branches to `ConditionalJump`, `JSR` to `Call`,
+  `RTS` and `RTI` to `Return`, `JMP (ind)` to `IndirectJump`, `BRK` to `Trap` and everything else to
+  `Sequential`; another mode than `nmos` is `PLY3400`.
+- **Text.** `DisassemblyFormatter` writes `C004  71 FB     ADC ($FB),Y`.
+- **Diagnostics.** `PLY3410`: one of the 105 undocumented byte values, never decoded as `NOP`.
+  `PLY3411`: operand bytes missing. `PLY3412`: no byte at the address.
+- **Checks.** `ca65` assembles `all-documented.s`, every documented opcode once; the decoder's mnemonics
+  and operands must match the source and the listing of `da65`, line by line. `da65 --cpu 6502X` decodes
+  all 256 rows of the table to the same mnemonic, mode and length. The matrix also equals PB-Compiler's
+  (`pb-compiler-matrix.txt`), and the fuzz target `mos6502-decode` checks that any bytes give
+  instructions or one decoder diagnostic.
+
 ## Discovery
 
 `Polypiler.Core.BinaryFormats.Discovery` finds functions, blocks and code bytes by recursive traversal

@@ -1,11 +1,13 @@
 # Golden file changes
 
-Every deliberate change to a golden file - a `*.vectors.json`, a file in a `golden/` folder, a
-`golden.provenance.json` or a file one covers - adds one line here in the same pull request, in a
-commit that changes nothing outside `tests/fixtures/`, `tests/vectors/`, `tests/features/` and
-`backlog/`, after `polypiler-tooling integrity seal <path>...` recorded it in `golden.lock.json`.
-`polypiler-tooling integrity check --base <ref>` holds every pull request to this. The source is the
-file's provenance source.
+Frozen since #1793: this log holds the golden changes made before it, and a line added here does not
+count. Every deliberate change to a golden file - a `*.vectors.json`, a file in a `golden/` folder, a
+`golden.provenance.json` or a file one covers - now adds its line `- <path>: <reason> (source:
+<source>)` to a file of its own, `tests/fixtures/golden.changes/<issue>-<slug>.md`, in the same pull
+request, in a commit that changes nothing outside `tests/fixtures/`, `tests/vectors/`,
+`tests/features/` and `backlog/`, after `polypiler-tooling integrity seal <path>...` recorded it in
+`golden.lock.json`. `polypiler-tooling integrity check --base <ref>` holds every pull request to this.
+The source is the file's provenance source.
 
 - tests/fixtures/verify/adler32.vectors.json: the first vectors, Adler-32 of "", "a" and "abc" from zlib (source: python)
 - tests/vectors/float/golden.provenance.json: the MPFR reference vectors become golden files (source: mpfr)
@@ -2169,3 +2171,13 @@ file's provenance source.
 - tests/fixtures/perl/golden/translations/remaining.pl.golden: re-recorded: the translations of remaining.pl to C#, JavaScript, Python and Perl with their static-typing reports, now that a parameter its sub indexes as an array is an array reference (#1595) (source: polypiler translate of 64039f85)
 - tests/fixtures/perl/golden/translations/remaining.pl.golden: re-recorded: the translations of remaining.pl to C#, JavaScript, Python and Perl with their static-typing reports, now that a package without an export list offers its subs (#1595) (source: polypiler translate of 7bcb3e22)
 - tests/fixtures/perl/golden/translations/scalars.pm.golden: scalars.pm translates now that its $rec parameter is proven a hash reference, a map from strings (#1595), instead of being refused for the hash read on a scalar of any kind (source: polypiler translate of 99430cff with the hash-reference parameters, the dead-code fix and the C# throw statement applied)
+- tests/fixtures/python/uses/golden/uses.golden: what CPython does for every function of tests/fixtures/python/uses/uses.py on every int from -3 to 12 and on each plus a quarter, the oracle of parameters proven float by their uses (#1742) (source: tests/fixtures/prototype/python/oracle.py run by CPython 3.14.10 with -I -B)
+- tests/fixtures/python/strings/golden/strings.golden: what CPython does for every function of tests/fixtures/python/strings/strings.py on every int from -3 to 12, the oracle of the str methods join, split, rsplit, replace, strip, lstrip, rstrip, startswith and endswith (#1743) (source: tests/fixtures/prototype/python/oracle.py run by CPython 3.14.10 with -I -B)
+- tests/fixtures/python/text/golden/text.golden: what CPython does for every function of tests/fixtures/python/text/text.py on every int from -3 to 12, the oracle of str(), repr() and f-strings of ints, bools, floats, strs and None (#1747) (source: tests/fixtures/prototype/python/oracle.py run by CPython 3.14.10 with -I -B)
+- tests/fixtures/python/format/golden/format.golden: what CPython does for every function of tests/fixtures/python/format/format.py on every int from -3 to 12, the oracle of the format-spec mini-language in format(), f-strings and str.format over ints, bools, floats and strs (#1750) (source: tests/fixtures/prototype/python/oracle.py run by CPython 3.14.10 with -I -B)
+- tests/fixtures/python/golden/translations/memory.csharp.golden: recorded again as PyChr, which the format helpers now call, is one of the helpers of the semantics table and leaves the type report as the other number functions they call do; the code is unchanged (#1750) (source: polypiler translate of the branch 1750-python-format-specs)
+- tests/fixtures/python/golden/translations/memory.javascript.golden: recorded again as PyChr, which the format helpers now call, is one of the helpers of the semantics table and leaves the type report as the other number functions they call do; the code is unchanged (#1750) (source: polypiler translate of the branch 1750-python-format-specs)
+- tests/fixtures/python/golden/translations/memory.python.golden: recorded again as PyChr, which the format helpers now call, is one of the helpers of the semantics table and leaves the type report as the other number functions they call do; the code is unchanged (#1750) (source: polypiler translate of the branch 1750-python-format-specs)
+- tests/fixtures/python/fallback/golden/fallback.golden: what CPython does for every function of tests/fixtures/python/fallback/fallback.py, beside fallback_local.py, on every int from -3 to 12, the oracle of module-level try statements that import (#1753) (source: tests/fixtures/prototype/python/oracle.py run by CPython 3.14.10 with -I -B)
+- tests/fixtures/vbscript/golden/Classes.golden: recorded again as no object of `Counter` reaches the host, so its members are private procedures the framework types by their calls (#1746): `Add` and the `Value` setter take an `Integer`, `Describe` returns a `String`, and the setter of a typed signature is the plain method `set_Value`; every target prints `ok:23=20`, as cscript does (source: polypiler translate of the branch 1746-vbscript-class-members)
+- tests/fixtures/perl/golden/translations/bounds.pl.golden: re-recorded: bare_map translates now that a hash reference beside a bare return is an optional map (#1756), so bounds.pl stops at its next refusal, PLY1722 on line 50 (source: polypiler translate of 8df0508b)

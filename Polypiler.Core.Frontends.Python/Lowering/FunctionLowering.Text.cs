@@ -1,0 +1,64 @@
+using System.Globalization;
+using System.Linq;
+using Polypiler.Core.Frontends.Python.Ast;
+using Polypiler.Core.Frontends.Python.Model;
+using Polypiler.Core.Frontends.Python.Semantics;
+using Polypiler.Core.IR;
+using static Polypiler.Core.Frontends.Python.Lowering.Ir;
+
+namespace Polypiler.Core.Frontends.Python.Lowering;
+
+/// <summary>
+/// Values as text (#1747): <c>str(x)</c>, <c>repr(x)</c> and the f-string, of an <c>int</c>, a <c>bool</c>,
+/// a <c>float</c>, a <c>str</c>, <c>None</c> and a value of several of them, each the text CPython 3.14 writes.
+/// </summary>
+internal sealed partial class FunctionLowering {
+
+  /// <summary><c>str(x)</c> or <c>repr(x)</c> of an argument; <c>None</c> is its own text.</summary>
+  private (IrExpr, PyType) Text(PyNode call, PyNode argument, bool repr)
+    => IsNone(argument) ? (new IrStrConst("None"), PyType.Str) : (this.Text(call, this.Value(argument), repr), PyType.Str);
+
+  /// <summary>The text of a value: its <c>repr</c>, or its <c>str</c>, which differs for a <c>str</c> alone.</summary>
+  private IrExpr Text(PyNode at, (IrExpr Value, PyType Type) value, bool repr) {
+    if (IsVariant(value))
+      return this.Helper(repr ? PyHelpers.Repr : PyHelpers.Str, IrType.String, value.Value);
+
+    switch (value.Type.Kind) {
+      case PyKind.Str:
+        return repr ? this.Helper(PyHelpers.StrRepr, IrType.String, value.Value) : value.Value;
+      case PyKind.Bool:
+        return value.Value is IrConst constant ? new IrStrConst(constant.Value != 0 ? "True" : "False") : Choose(value.Value, new IrStrConst("True"), new IrStrConst("False"));
+      case PyKind.Int:
+        return this.IntText(value.Value);
+      case PyKind.Float:
+        return this.Helper(PyHelpers.FloatRepr, IrType.String, value.Value);
+      default:
+        throw this.Refuse(at, PythonFrontend.UnsupportedStringDescriptor, $"string operation '{(repr ? "repr" : "str")}() of a value of the type {value.Type}' is not supported by the Python frontend");
+    }
+  }
+
+  /// <summary>The decimal digits of an <c>int</c>: those of a constant here, those of a fixed width by the IR's own conversion, any other by the helper.</summary>
+  private IrExpr IntText(IrExpr value) => value switch {
+    IrBigConst constant => new IrStrConst(constant.Value.ToString(CultureInfo.InvariantCulture)),
+    IrConvert { Type.IsBigInt: true, Operand.Type.IsInteger: true } widened => new IrIntrinsic(IrIntrinsicOp.FormatEcma, IrType.String, [widened.Operand]),
+    _ => this.Helper(PyHelpers.IntText, IrType.String, value)
+  };
+
+  /// <summary>An f-string: its literal parts and the text of each field, in the order they are written.</summary>
+  private (IrExpr, PyType) JoinedText(PyNode joined) {
+    IrExpr[] parts = [.. joined.Nodes("values").Select(part => part.Is("FormattedValue") ? part.Node("format_spec") is { } spec ? this.SpecifiedField(part, spec) : this.Field(part) : this.Lower(part).Value)];
+    return (parts.Length switch {
+      0 => new IrStrConst(""),
+      1 => parts[0],
+      _ => new IrIntrinsic(IrIntrinsicOp.StrConcat, IrType.String, parts)
+    }, PyType.Str);
+  }
+
+  /// <summary>A field of an f-string without a format spec: the <c>str</c> of its value, or with <c>!r</c> its <c>repr</c>.</summary>
+  private IrExpr Field(PyNode field) {
+    var value = field.Node("value")!;
+    var repr = field.Number("conversion") == 'r';
+    return IsNone(value) ? new IrStrConst("None") : this.Text(field, this.Value(value), repr);
+  }
+
+}

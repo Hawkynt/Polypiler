@@ -27,12 +27,20 @@ following licence:
   except*, starred targets, repeated keywords, patterns, static nesting, docstrings);
 - Syntax/PyUnicode.cs: the name lookup of Modules/unicodedata.c (the Hangul syllable names and the
   derived name prefixes);
-- Ast/PyAst.cs: the node classes and their fields of Parser/Python.asdl.
+- Ast/PyAst.cs: the node classes and their fields of Parser/Python.asdl;
+- Semantics/PyHelpers.Format.cs: the format-spec mini-language of Python/formatter_unicode.c
+  (parse_internal_render_format_spec, calc_number_widths, fill_number, format_string_internal,
+  format_long_internal, format_float_internal), format_float_short of Python/pystrtod.c and
+  _PyUnicode_InsertThousandsGrouping of Objects/unicodeobject.c;
+- Lowering/FunctionLowering.Format.cs: the template parsing of Objects/stringlib/unicode_format.h
+  (MarkupIterator_next, parse_field, field_name_split, autonumber_state_error, get_integer).
 
 Summary of the changes: the C sources are restated in C# for the frontend's own node model
 (Ast/PyNode); the tokenizer reads a byte array instead of a stream, a raised error is an exception
 instead of an error indicator, the grammar's actions build the frontend's nodes, and only the checks of the
-symbol table and the code generator are kept, not the code they generate.
+symbol table and the code generator are kept, not the code they generate. The formatting functions
+are restated as IR helpers the import adds to a module, the digits of a float computed with exact
+integers in place of _Py_dg_dtoa, and a template's errors reported at import.
 
 tests/fixtures/python/syntax holds source snippets taken from the tests of CPython's Lib/test, under
 the same licence.

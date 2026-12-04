@@ -189,7 +189,7 @@ public static partial class IrInterpreter {
   }
 
   /// <summary>A function of the module called with values taken across the boundary, in the globals of an instance.</summary>
-  private static object? Call(Program program, Dictionary<IrGlobal, object> globals, IrModule module, string function, object[] arguments, long steps = long.MaxValue, IIrObserver? observer = null, Action<string>? standardOutput = null) {
+  private static object? Call(Program program, Dictionary<IrGlobal, object> globals, IrModule module, string function, object[] arguments, long steps = long.MaxValue, IIrObserver? observer = null, Action<string>? standardOutput = null, IIrHost? host = null) {
     var functions = program.Functions;
     if (!functions.TryGetValue(function, out var target))
       throw new ArgumentException($"The module '{module.Name}' has no function '{function}'.", nameof(function));
@@ -198,7 +198,7 @@ public static partial class IrInterpreter {
       throw new ArgumentException($"'{function}' takes {target.Parameters.Count} arguments, not {arguments.Length}.", nameof(arguments));
 
     var values = arguments.Select((argument, index) => FromHost(target.Parameters[index], argument)).ToArray();
-    var machine = new Machine(program, globals, standardOutput) { Observer = observer };
+    var machine = new Machine(program, globals, standardOutput) { Observer = observer, Host = host };
     if (steps != long.MaxValue)
       machine.Limit(steps);
 
@@ -678,6 +678,8 @@ public static partial class IrInterpreter {
           return this.AsyncOperation(operation, frame);
         case IrForeignCall or IrLastError:
           return this.Foreign(expression, frame);
+        case IrHost operation:
+          return this.HostOperation(operation, frame);
         default:
           throw new NotSupportedException($"Unknown expression {expression.GetType().Name}.");
       }

@@ -82,7 +82,7 @@ internal static class GoDriver {
     		return "trap: integer overflow"
     	case strings.HasPrefix(text, "invalid memory address"):
     		return "trap: null reference"
-    	case text == "integer overflow", text == "divide by zero", text == "invalid operation", text == "index out of range", text == "argument out of range":
+    	case text == "integer overflow", text == "divide by zero", text == "invalid operation", text == "index out of range", text == "argument out of range", text == "missing value":
     		return "trap: " + text
     	}
     	return "exception: " + text

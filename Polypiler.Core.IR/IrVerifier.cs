@@ -103,11 +103,13 @@ public static partial class IrVerifier {
         $"the return type {function.ReturnType} is not a type of the IR");
       this.Declared(function.ReturnType);
       this.UnionType(function.ReturnType);
+      this.Optionals(function.ReturnType);
       foreach (var parameter in function.Parameters) {
         this.Require(!OnHeap(parameter.Type), Stored);
         this.Require(parameter.Type.IsStorable, $"parameter '{parameter.Name}' has the type {parameter.Type}");
         this.Declared(parameter.Type);
         this.UnionType(parameter.Type);
+        this.Optionals(parameter.Type);
         this.Require(this._visible.Add(parameter), $"parameter '{parameter.Name}' is declared twice");
       }
 
@@ -116,6 +118,7 @@ public static partial class IrVerifier {
         this.Require(local.Type.IsStorable, $"local '{local.Name}' has the type {local.Type}");
         this.Declared(local.Type);
         this.UnionType(local.Type);
+        this.Optionals(local.Type);
       }
 
       this.Block(function.Body);
@@ -123,6 +126,18 @@ public static partial class IrVerifier {
       this.Constructed();
       this.Pointers();
       this.Awaited();
+    }
+
+    /// <summary>Every optional a type is or holds is one of a value or of a reference (#1756): not of an optional, of void or of a scalar of any kind.</summary>
+    private void Optionals(IrType type) {
+      if (type.IsOptional && !type.Underlying!.IsOptionalUnderlying) {
+        this.Require(false, $"an optional of the type {type.Underlying}");
+        return;
+      }
+
+      foreach (var inner in new[] { type.Underlying, type.Element, type.Key })
+        if (inner is not null)
+          this.Optionals(inner);
     }
 
     private void Require(bool holds, string message) {
@@ -455,6 +470,12 @@ public static partial class IrVerifier {
           break;
         case IrAwait or IrAsync:
           this.AsyncExpression(expression);
+          break;
+        case IrHost operation:
+          foreach (var argument in operation.Arguments)
+            this.Expression(argument);
+
+          this.Require(IrHostOperations.Problem(operation) is null, IrHostOperations.Problem(operation)!);
           break;
         case IrForeignCall or IrLastError:
           this.Foreign(expression);

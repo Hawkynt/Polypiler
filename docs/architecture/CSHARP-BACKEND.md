@@ -132,6 +132,12 @@ licensing is described in [licence of emitted code](../../LICENSE-OUTPUT.md).
 | `PLY1052` | An IR construct, type or operation this backend does not know how to write |
 | `PLY1053` | A known construct has no permitted native or replacement form in the chosen profile |
 
+The host operations of ADR 0010 are the row `host process`, which every profile has:
+`Environment.GetCommandLineArgs()` after the program, `Console.Out.Write`, `Console.Error.Write`,
+`Environment.Exit`, `Environment.GetEnvironmentVariable` and the platform by
+`RuntimeInformation.IsOSPlatform` from .NET Standard 2.0 on, by `Environment.OSVersion.Platform` below.
+A table without the row refuses each operation with `PLY1053`.
+
 Both are unsupported-construct errors (exit 3). Invalid IR also receives verifier diagnostics.
 Invalid profile names and invalid `--langversion` combinations are CLI usage errors (`PLY0003`),
 not a request to emit modern syntax and hope an older compiler accepts it. See the

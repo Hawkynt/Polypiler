@@ -19,7 +19,7 @@ public sealed class CiCommandTests {
     return (exitCode, output.ToString().ReplaceLineEndings("\n"), error.ToString().ReplaceLineEndings("\n"));
   }
 
-  [TestCase(new string[0], "ci needs 'audit', 'matrix' or 'env'")]
+  [TestCase(new string[0], "ci needs 'audit', 'matrix', 'env' or 'coverage'")]
   [TestCase(new[] { "lint" }, "unknown ci command 'lint'")]
   [TestCase(new[] { "audit", "--layer", "core" }, "unknown option '--layer'")]
   [TestCase(new[] { "audit", "--root" }, "option '--root' requires a value")]
@@ -116,7 +116,7 @@ public sealed class CiCommandTests {
     using var output = new StringWriter();
     using var error = new StringWriter();
     Assert.That(Program.Run(["ci"], output, error), Is.EqualTo(2));
-    Assert.That(error.ToString(), Does.Contain("ci needs 'audit', 'matrix' or 'env'"));
+    Assert.That(error.ToString(), Does.Contain("ci needs 'audit', 'matrix', 'env' or 'coverage'"));
     using var usage = new StringWriter();
     Program.Run([], usage, error);
     Assert.That(usage.ToString(), Does.Contain("polypiler-tooling ci audit [--root <dir>]"));

@@ -85,8 +85,10 @@ internal sealed partial class VbaLowerer(string file, List<Diagnostic> diagnosti
   }
 
   public IrModule? Lower(VbaModule parsed) {
+    parsed = SplitArrays(parsed);
     this._module = parsed.Declarations;
     this._hasClasses = parsed.Declarations.OfType<VbaClassDeclaration>().Any();
+    parsed = this.HoldReplacedArrays(parsed);
     this.NameClasses(parsed.Declarations.OfType<VbaClassDeclaration>());
     this.PrepareErr(parsed.Declarations);
     var name = parsed.Name ?? Path.GetFileNameWithoutExtension(file);
@@ -102,7 +104,9 @@ internal sealed partial class VbaLowerer(string file, List<Diagnostic> diagnosti
     if (diagnostics.Count > 0)
       return null;
 
+    this.DeclareState();
     this.PassByReference(procedures);
+    this.PrivateMembers(procedures);
     var functions = this.LowerAll(procedures);
     if (diagnostics.Count > 0)
       return null;
@@ -112,10 +116,25 @@ internal sealed partial class VbaLowerer(string file, List<Diagnostic> diagnosti
     if (diagnostics.Count > 0)
       return null;
 
-    var globals = this._globals.Values.Select(global => global.Global).Concat(this.ErrGlobals()).Concat(this._outputs.Values).ToList();
+    this.DefineClasses(functions);
+    var globals = this.Globals().Concat(this._outputs.Values).ToList();
+    if (this.StateAccessor() is { } accessor)
+      functions.Add(accessor);
     // A script of constants alone is the table they make.
     var constants = this.Script && procedures.Count == 0 ? this.ModuleConstants() : [];
-    return new IrModule(name, functions, constants) { Types = this._declarations, Globals = globals, DynamicSemantics = this.Dynamic ? Semantics.Instance.Language : null };
+    return new IrModule(name, functions, constants) {
+      Types = this._declarations,
+      Globals = globals,
+      DynamicSemantics = this.Dynamic ? Semantics.Instance.Language : null
+    };
+  }
+
+  /// <summary>The globals of the module's variables, the module's object among them, and those of <c>Err</c>.</summary>
+  private IEnumerable<IrGlobal> Globals() {
+    var globals = this._globals.Values.Select(global => global.Global);
+    if (this._state is { } state)
+      globals = globals.Append(state);
+    return globals.Concat(this.ErrGlobals());
   }
 
   /// <summary>The constants of the module as the constants of the IR's module, each a number, a truth value or a string.</summary>
@@ -166,6 +185,8 @@ internal sealed partial class VbaLowerer(string file, List<Diagnostic> diagnosti
           // A reference starts as Nothing, which a global holds without an initializer.
           var global = new IrGlobal("g" + variable.Name, type.Ir, type.IsObject ? null : this.Initial(variable, type));
           this._globals[variable.Name] = (global, type);
+          if (type.IsArray && !variable.IsDynamicArray && variable.Bounds.Count > 0)
+            this._fixedGlobals.Add(variable.Name);
         }
 
         break;

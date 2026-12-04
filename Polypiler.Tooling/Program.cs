@@ -60,6 +60,7 @@ public static class Program {
       output.WriteLine($"       {Name} {CiCommand.Verb} audit [--root <dir>]");
       output.WriteLine($"       {Name} {CiCommand.Verb} matrix (--changed <file> | --all) [--root <dir>]");
       output.WriteLine($"       {Name} {CiCommand.Verb} env --layer <name> [--root <dir>]");
+      output.WriteLine($"       {Name} {CiCommand.Verb} coverage --reports <dir> [--shards <n>] [--min-line <percent>] [--min-branch <percent>]");
       output.WriteLine($"       {Name} {IntegrityCommand.Verb} check [--base <git ref>]");
       output.WriteLine($"       {Name} {IntegrityCommand.Verb} seal <path>...");
       output.WriteLine($"       {Name} {LicensesCommand.Verb} scan --mode corpus|distribution [--root <dir>] [--report <file>] [--policy <file>]");

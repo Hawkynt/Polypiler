@@ -66,9 +66,12 @@ internal sealed class GoldenTree {
     return this;
   }
 
-  /// <summary>Appends a line to the change log.</summary>
-  public GoldenTree Declare(string line) {
-    var log = this.Resolve(GoldenLock.ChangeLogPath);
+  /// <summary>The change file the tests declare their entries in, by default.</summary>
+  public const string ChangeFile = GoldenLock.ChangeFolder + "/1-adler32.md";
+
+  /// <summary>Appends a line to a file of the change folder, <see cref="ChangeFile"/> unless another is named.</summary>
+  public GoldenTree Declare(string line, string file = ChangeFile) {
+    var log = this.Resolve(file);
     Directory.CreateDirectory(Path.GetDirectoryName(log)!);
     File.AppendAllText(log, line + "\n");
     return this;

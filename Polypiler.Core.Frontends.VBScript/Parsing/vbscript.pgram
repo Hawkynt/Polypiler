@@ -293,7 +293,8 @@ Eval KwEval
     | k='Set' t=&&(Postfix) &&(ExpectedEqual) v=&&(Expression) { new VbsAssignStmt(t, v, true, k.Line, k.Column) }
     | k='On' &&(ExpectedError) t=&&(OnErrorTarget) { OnError(k, t) }
     | k='With' (!EOF !('End' 'With') ANYTOKEN)* ('End' 'With')? { new VbsUnsupportedStmt(k.Text, k.Line, k.Column) }
-    | k=('Erase' | 'Execute' | 'ExecuteGlobal' | 'Eval') ANY* { new VbsUnsupportedStmt(k.Text, k.Line, k.Column) }
+    | k='Erase' n=&&(VariableName) m=(',' ANY*)? { this.Erase(k, n, m is not null) }
+    | k=('Execute' | 'ExecuteGlobal' | 'Eval') ANY* { new VbsUnsupportedStmt(k.Text, k.Line, k.Column) }
     | h=&&(HERE) s=&&(Postfix) t=&&(CallTail) { CallOrAssign(h, s, t) }
 
 @replace ExitWord[VBScriptToken]: 'For' | 'Do' | 'Function' | 'Sub' | 'Property' | &&(HERE) { this.Missing("expected For, Do, Function, Sub, or Property after Exit, found '" + this.Peek().Text + "'") }

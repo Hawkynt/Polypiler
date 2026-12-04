@@ -131,6 +131,9 @@ internal sealed partial class FunctionLowering {
     if (owner.Is("Name") && owner.Text("id") == "int" && this.Scope.Resolve(owner) == Binding.BuiltIn)
       return name == "from_bytes" ? this.FromBytes(call) : throw this.Unsupported(callee, $"int.{name}");
 
+    if (name == "format" && owner.Is("Constant") && owner.ConstantKind == "str")
+      return this.TemplateFormat(call, Constants.Text(owner));
+
     var receiver = this.Value(owner);
     if (receiver.Type.Kind == PyKind.Optional)
       receiver = (this.Effect(this.Helpers.Unwrap(receiver.Value, PyTypes.Held(receiver.Type.Element!), this.DeclaredException("AttributeError"), $"'NoneType' object has no attribute '{name}'")), receiver.Type.Element!);
@@ -140,6 +143,9 @@ internal sealed partial class FunctionLowering {
 
     if (this.CollectionMethod(call, name, receiver) is { } collected)
       return collected;
+
+    if (receiver.Type.Kind == PyKind.Str && this.StrMethod(call, name, receiver) is { } text)
+      return text;
 
     switch (receiver.Type.Kind) {
       case PyKind.Str when name == "encode":
@@ -172,6 +178,7 @@ internal sealed partial class FunctionLowering {
       "int" or "float" or "bool" or "str" => (0, 1),
       "bytes" or "bytearray" => (0, 2),
       "range" => (1, 3),
+      "format" => (1, 2),
       "enumerate" or "zip" or "map" or "filter" => (1, 2),
       _ => (1, 1)
     };
@@ -179,6 +186,8 @@ internal sealed partial class FunctionLowering {
       throw this.Unsupported(call, this.Quote(call));
 
     switch (name) {
+      case "format":
+        return this.FormatCall(call);
       case "bytes" or "bytearray":
         return this.MakeBytes(call, name == "bytes");
       case "isinstance":
@@ -195,6 +204,9 @@ internal sealed partial class FunctionLowering {
           _ => (new IrStrConst(""), PyType.Str)
         };
     }
+
+    if (name is "repr" || (name is "str" && IsNone(arguments[0])))
+      return this.Text(call, arguments[0], name == "repr");
 
     var argument = this.Value(arguments[0]);
     if (IsVariant(argument) && arguments.Count == 1 && this.VariantConversion(name, argument) is { } converted)
@@ -213,8 +225,10 @@ internal sealed partial class FunctionLowering {
       case "str" when argument.Type is { Kind: PyKind.Object, Class.IsException: true }:
         // The str of an exception made with one argument is its message.
         return (new IrFieldLoad(argument.Value, IrExceptionClass.Message), PyType.Str);
+      case "str" when argument.Type is { Kind: PyKind.Optional, Element: { Kind: PyKind.Object, Class.IsException: true } }:
+        return (this.Effect(this.Helpers.OptionalExceptionText(argument.Value)), PyType.Str);
       case "str":
-        throw this.Refuse(call, PythonFrontend.UnsupportedStringDescriptor, $"string operation 'str() of a value of the type {argument.Type}' is not supported by the Python frontend");
+        return (this.Text(call, argument, false), PyType.Str);
       case "bool":
         return (this.Truth(argument), PyType.Bool);
       case "pow" when arguments.Count == 2:

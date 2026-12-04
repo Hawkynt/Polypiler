@@ -605,7 +605,7 @@ public sealed class VBScriptFrontendTests {
   [TestCase("Class C\n  Property Bad P()\n  End Property\nEnd Class", VBScriptFrontend.SyntaxErrorCode, null)]
   // PLY2601: Unsupported constructs
   [TestCase("Sub S()\n  With x\n  End With\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode, null)]
-  [TestCase("Sub S()\n  Erase a\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode, null)]
+  [TestCase("Sub S()\n  Erase a, b\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode, null)]
   [TestCase("Sub S()\n  Execute \"x=1\"\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode, null)]
   [TestCase("Sub S()\n  ExecuteGlobal \"x=1\"\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode, null)]
   [TestCase("Sub S()\n  Eval \"1+1\"\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode, null)]
@@ -613,12 +613,11 @@ public sealed class VBScriptFrontendTests {
   [TestCase("Sub S()\n  Dim a(2, 3)\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode, null)]
   [TestCase("Function F()\n  F = CreateObject(\"Scripting.Dictionary\")\nEnd Function", VBScriptFrontend.UnsupportedConstructCode, null)]
   [TestCase("Sub S()\n  Exit For\nEnd Sub", VBScriptFrontend.UnresolvedSymbolCode, null)]
-  [TestCase("Sub S()\n  Dim x : x = 1 : ReDim x(5)\nEnd Sub", VBScriptFrontend.UnresolvedSymbolCode, null)]
   [TestCase("Const BAD = Foo()", VBScriptFrontend.SyntaxErrorCode, null)]
   [TestCase("Const BAD = Empty", VBScriptFrontend.UnsupportedConstructCode, null)]
   // PLY2602: Unsupported calls
   [TestCase("Function F()\n  F = UnknownHelper(1, 2)\nEnd Function", VBScriptFrontend.UnresolvedSymbolCode, null)]
-  [TestCase("Sub S()\n  WScript.Echo \"hi\"\nEnd Sub", VBScriptFrontend.UnresolvedSymbolCode, null)]
+  [TestCase("Sub S()\n  WScript.Quit 1\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode, null)]
   [TestCase("Function F()\n  F = Abs(1, 2)\nEnd Function", VBScriptFrontend.UnresolvedSymbolCode, null)]
   [TestCase("Function F()\n  F = Err.Source\nEnd Function", VBScriptFrontend.UnsupportedConstructCode, null)]
   // PLY2603: Unresolved symbols

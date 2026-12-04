@@ -85,18 +85,22 @@ internal sealed partial class VbaLowerer {
       return local;
     if (this._locals.TryGetValue(name.Name, out var variable))
       return new(new IrLocalRef(variable.Local), variable.Type) { Tags = this.Flowing(name.Name, variable.Type) ?? variable.Tags };
-    if (this.ClassName(name.Name, [], name.Line) is { } member)
+    if (this.ClassName(name.Name, [], name.Line, name) is { } member)
       return member;
     if (this._constants.TryGetValue(name.Name, out var constant))
       return constant;
     if (this._globals.TryGetValue(name.Name, out var global))
       return this.Returned(new IrGlobalRef(global.Global), global.Type);
+    if (this._held.TryGetValue(name.Name, out var held))
+      return this.Returned(this.Held(held.Field), held.Type);
     if (this._procedures.TryGetValue(name.Name, out var signature) && signature.Returns is not null) {
       var called = this.Call(ref signature, [], name.Line, name, []);
       return Returned(called, signature);
     }
     if (this.Builtin(name.Name, [], name.Line) is { } builtin)
       return builtin;
+    if (this.IsHost(name.Name))
+      throw this.Unsupported(name.Line, "WScript as a value, which only a call of WScript.Echo takes");
 
     throw this.Unresolved(name.Line, $"'{name.Name}' is not declared (Option Explicit)");
   }
@@ -112,19 +116,20 @@ internal sealed partial class VbaLowerer {
 
     var record = this.Expression(member.Target);
     if (this.Script && record.Type.Kind != VbaKind.Record)
-      return this.Through(record, member.Name, Access.Get, [], member.Line);
+      return this.Through(record, member.Name, Access.Get, [], member.Line, member);
     var (field, type) = this.Field(record.Type, member.Name, member.Line);
     return new(new IrFieldLoad(record.Expr, field), type);
   }
 
   private VbaValue Call(VbaCall call) {
-    if (call.Target is VbaName named && !this._locals.ContainsKey(named.Name) && this.ClassName(named.Name, call.Arguments, call.Line) is { } member)
+    if (call.Target is VbaName named && !this._locals.ContainsKey(named.Name) && this.ClassName(named.Name, call.Arguments, call.Line, call) is { } member)
       return member;
 
     if (call.Target is VbaName name) {
       if (this.Lookup(name.Name) is { Type.IsArray: true } || this._localConstants.ContainsKey(name.Name)) {
         if (call.Arguments.Count != 1)
           throw this.Unsupported(call.Line, "a multidimensional array");
+        this.RequireAllocated(name);
         var array = this.Name(name);
         return this.Element(new IrArrayLoad(array.Expr, this.Index(call.Arguments[0], array.Type, call.Line)), array.Type.Element!);
       }
@@ -133,6 +138,11 @@ internal sealed partial class VbaLowerer {
       if (this.Script && !this._procedures.ContainsKey(name.Name) && this.Lookup(name.Name) is { Type: { IsVariant: true } or { IsObject: true } } && this.Name(name) is var held
           && (held.Type.IsObject || (held.Tags & VbaTags.Object) != VbaTags.None))
         return this.DefaultCall(held, call.Arguments, call.Line);
+
+      if (call.Arguments.Count == 1 && this.ArrayHolder(name) is { } holder) {
+        this.RequireAllocated(name);
+        return this.VariantElement(holder, call.Arguments[0], call.Line);
+      }
 
       if ((this._inference?.Candidates.Contains(name.Name) == true || this.Lookup(name.Name) is { Type.IsVariant: true }) && !this._procedures.ContainsKey(name.Name))
         throw this.Unsupported(call.Line, $"an element of the Variant '{name.Name}', which may hold no array or another kind as well");
@@ -153,7 +163,7 @@ internal sealed partial class VbaLowerer {
 
     // A member of an object called, or read with arguments: VBScript has no records.
     if (this.Script && call.Target is VbaMember { Target: var owner } method && !IsErr(owner))
-      return this.Through(this.Expression(owner), method.Name, Access.Get, call.Arguments, call.Line);
+      return this.Through(this.Expression(owner), method.Name, Access.Get, call.Arguments, call.Line, call);
 
     // An element of an array that is a field: r.values(i).
     var target = this.Expression(call.Target);
@@ -229,7 +239,7 @@ internal sealed partial class VbaLowerer {
   }
 
   private VbaValue Unary(VbaUnary unary) {
-    var operand = this.LetValue(this.Expression(unary.Operand));
+    var operand = this.Operand(this.LetValue(this.Expression(unary.Operand)));
     if (operand.Type.IsVariant || operand.Promoted is not null || (operand.IsVariant && unary.Operator == "-"))
       return this.VariantUnary(unary.Operator, operand, unary.Line);
     if (unary.Operator == "Not" && operand.IsVariant) {
@@ -273,11 +283,11 @@ internal sealed partial class VbaLowerer {
     if (op is "Like" or "Is")
       throw this.Unsupported(binary.Line, op);
 
-    var left = this.LetValue(this.Expression(binary.Left));
+    var left = this.Operand(this.LetValue(this.Expression(binary.Left)));
     if (op is "And" or "Or" or "Xor" or "Eqv" or "Imp")
       return this.Logical(op, left, binary.Right, binary.Line);
 
-    var right = this.LetValue(this.Expression(binary.Right));
+    var right = this.Operand(this.LetValue(this.Expression(binary.Right)));
     if (left.IsVariant || right.IsVariant)
       return this.VariantBinary(op, left, right, binary.Line);
     if (op is "=" or "<>" or "<" or "<=" or ">" or ">=")
@@ -543,6 +553,8 @@ internal sealed partial class VbaLowerer {
   /// the <c>Double</c> it was promoted to, whose text is the same.
   /// </summary>
   private IrExpr Text(VbaValue value, int line) {
+    if (this.Script && value.Type == _sequence)
+      return this.Text(this.Operand(value), line);
     if (value.Type.IsVariant)
       return this.HelperCall((value.Tags & VbaTags.Currency) != VbaTags.None ? "PlyVarCStrC" : "PlyVarCStr", value.Expr);
 
@@ -578,6 +590,9 @@ internal sealed partial class VbaLowerer {
   /// as -1 or 0 (255 as a <c>Byte</c>), a number to <c>Boolean</c> by whether it is zero.
   /// </summary>
   private IrExpr Coerce(VbaValue value, VbaType target, int line) {
+    // A value from outside may hold no array: one that may stays in the locals of its procedure (#1755).
+    if (target.IsVariant && HoldsArray(value))
+      this.RefuseVariant(line, "a Variant that may hold an array, passed or stored beyond the locals of its procedure");
     if (value.Type == target)
       return value.Expr;
     if (target.IsObject || value.Type.IsObject)

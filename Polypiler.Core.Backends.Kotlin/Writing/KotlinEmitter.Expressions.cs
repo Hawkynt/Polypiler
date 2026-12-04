@@ -61,7 +61,7 @@ public static partial class KotlinEmitter {
         case IrThrowExpression raise:
           return new KtThrowExpression(this.Expression(raise.Exception));
         default:
-          return this.Inexpressible(KindOf(expression));
+          return this.Optional(expression) ?? this.Inexpressible(KindOf(expression));
       }
     }
 

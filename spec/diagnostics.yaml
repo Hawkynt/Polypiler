@@ -300,7 +300,7 @@ codes:
     rule: golden.lock
     area: infrastructure
     owner: INFRA-INTEGRITY
-    surfaces: "standard error of polypiler-tooling integrity check and seal; reasons are 'hash differs from the golden lock', 'not in the golden lock', 'missing on disk', 'changed together with '<file>'[, ...] in commit <sha>', 'no entry in tests/fixtures/golden.changes.md', 'the entry in tests/fixtures/golden.changes.md does not name the source '<source>'' and 'not a valid golden lock: <reason>' for tests/fixtures/golden.lock.json itself"
+    surfaces: "standard error of polypiler-tooling integrity check and seal; reasons are 'hash differs from the golden lock', 'not in the golden lock', 'missing on disk', 'changed together with '<file>'[, ...] in commit <sha>', 'no entry in tests/fixtures/golden.changes/', 'the entry is in the frozen tests/fixtures/golden.changes.md; put it in a file of its own in tests/fixtures/golden.changes/', 'the entry in tests/fixtures/golden.changes/ does not name the source '<source>'' and 'not a valid golden lock: <reason>' for tests/fixtures/golden.lock.json itself"
   - code: PLY0028
     severity: error
     exit: EnvironmentError
@@ -2982,6 +2982,33 @@ codes:
     area: mos65xx
     owner: ISA-6502-PROFILE
     surfaces: "the 6502 image loaders for an Intel HEX, Motorola S-record or o65 file"
+  - code: PLY3410
+    severity: error
+    exit: UnsupportedConstruct
+    title: undocumented NMOS 6502 opcode
+    message: "$<address>: opcode $<opcode> is not a documented NMOS 6502 instruction"
+    rule: mos6502.decode.undocumented
+    area: mos65xx
+    owner: ISA-6502-DECODE
+    surfaces: "Mos6502Decoder.Decode, Disassemble and Sweep at one of the 105 byte values spec/binary/mos6502/instructions.yaml marks documented: false"
+  - code: PLY3411
+    severity: error
+    exit: InvalidSource
+    title: 6502 instruction without its operand bytes
+    message: "$<address>: <mnemonic> needs <needed> operand byte(s), <available> available"
+    rule: mos6502.decode.truncated
+    area: mos65xx
+    owner: ISA-6502-DECODE
+    surfaces: "Mos6502Decoder.Decode, Disassemble and Sweep at an instruction whose operand bytes run past the end of the image's bytes"
+  - code: PLY3412
+    severity: error
+    exit: InvalidSource
+    title: no byte to decode
+    message: "$<address>: no byte to decode"
+    rule: mos6502.decode.no-byte
+    area: mos65xx
+    owner: ISA-6502-DECODE
+    surfaces: "Mos6502Decoder.Decode and Disassemble at an address without a byte, or Disassemble at an address beyond $FFFF"
   - code: PLY3450
     severity: error
     exit: OracleFailure

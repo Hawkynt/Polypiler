@@ -87,7 +87,7 @@ public static partial class VisualBasicEmitter {
 
     /// <summary>An expression held in a temporary unless it is a variable: what a parameter passed by reference needs.</summary>
     private VbExpression Variable(IrExpr expression, VbExpression written) {
-      if (expression is IrLocalRef or IrGlobalRef or IrConstRef || expression is IrFieldLoad && this.Place(expression) is not null || written is VbName)
+      if (!IsHeldArray(expression) && (expression is IrLocalRef or IrGlobalRef or IrConstRef || expression is IrFieldLoad && this.Place(expression) is not null || written is VbName))
         return written;
 
       var held = this.Hold(expression.Type);
@@ -181,7 +181,7 @@ public static partial class VisualBasicEmitter {
           this.Throw(thrown.Exception);
           return thrown.Type.IsString ? new VbString("") : this.Literal(thrown.Type, 0);
         default:
-          return this.Inexpressible(expression.GetType().Name[2..]);
+          return this.Optional(expression) ?? this.Inexpressible(expression.GetType().Name[2..]);
       }
     }
 

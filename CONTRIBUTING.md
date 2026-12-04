@@ -56,8 +56,12 @@ to claim issues. Once you're on the list, `/claim` works on every `state:ready` 
   [`tests/fixtures/golden.lock.json`](tests/fixtures/golden.lock.json) holds their hashes;
   `polypiler-tooling integrity check` compares them, and in CI also refuses a commit that changes one
   together with code (`--base`). A deliberate change - regenerated with the reference tool, never
-  edited to fit the output - is recorded with `integrity seal <path>...` and a line in
-  [`tests/fixtures/golden.changes.md`](tests/fixtures/golden.changes.md), in a commit of its own.
+  edited to fit the output - is recorded with `integrity seal <path>...` and a line
+  `- <path>: <reason> (source: <source>)` in a file of its own,
+  `tests/fixtures/golden.changes/<issue>-<slug>.md`, in a commit of its own. Each pull request writes
+  its own file, so two never conflict; the single log
+  [`tests/fixtures/golden.changes.md`](tests/fixtures/golden.changes.md) holds the changes before
+  #1793 and is frozen - a line added to it does not count.
 - Licences are checked against [`tooling/licensing/policy.yaml`](tooling/licensing/policy.yaml).
   `polypiler-tooling licenses scan --mode corpus` checks every imported corpus file;
   `licenses scan --mode distribution --root <dir>` checks a tree that ships, where reference-only
@@ -161,6 +165,14 @@ JavaScript runs in a `NodeWorker`: one long-lived `node` per test thread that lo
 for each request. A crash, a hang past 60 seconds or an answer outside its protocol fails that one
 test and replaces the worker. A script that declares a global object, and a test about `node`
 itself, still gets a `node` of its own.
+
+VBScript runs under `cscript.exe` on Windows and Wine's cscript elsewhere, always through
+`CScriptHost`. Wine keeps the user locale in its prefix and takes it from the process that starts it,
+so each run names its locale (en-US unless the test asks for another) and every locale has a prefix
+of its own, `polypiler-wine/<locale>` under the temporary folder, made once by `wineboot` behind a
+lock file. Wine's debugger is switched off (`WINEDLLOVERRIDES=winedbg.exe=d`), so a crash ends the
+run at once; a run Wine crashed is run once more. A run that does not end within 30 seconds is stopped
+and reported as a timeout.
 
 Measured on a laptop with 16 logical processors that was busy with other work at the same time
 (load average about 30), Release, `--no-build`:
@@ -426,6 +438,22 @@ dotnet run --project Polypiler.Tooling -c Release -- grammar generate <path/to/g
   `!` critical todo. Never begin with "fix"/"changed"/"modified".
 - Write everything as if authored by hand: no AI attribution anywhere.
 
+### Rebasing onto a README conflict
+
+Pull requests that widen a language each edit their row of the README support matrix
+(`## 🧩 Support matrix`), so two of them in flight conflict on the same line. The row is one line
+per language on purpose - it is what the `repo-readme` check and readers scan - so the conflict is
+resolved, not avoided:
+
+1. Rebase onto `main` (`git rebase origin/main`) and open the README at the conflict.
+2. Take `main`'s row as the base and carry across only the words your change adds: the profile or
+   construct it newly supports, or the limit it lifts. Never take your side wholesale - that
+   silently drops what the pull request merged before yours added.
+3. Where both sides reword the same clause, keep the wording that states what works today and
+   check it against the tests of both changes.
+4. `git add README.md`, `git -c core.commentChar=";" rebase --continue` (the comment character keeps a
+   subject that starts with `#`), then build and run the tests before you push.
+
 ## Code style
 
 - K&R braces (opening brace on the same line, `} else` and `} catch` on the closing brace's
@@ -596,7 +624,17 @@ dotnet build Polypiler.slnx -c Release
 polypiler-tooling ci audit                              # one line per layer, then "<n> categories, <m> problems"
 polypiler-tooling ci matrix --changed changed.txt       # the layers a list of changed paths selects, as JSON
 polypiler-tooling ci env --layer core                   # <key>=<version> per toolchain, for $GITHUB_OUTPUT
+polypiler-tooling ci coverage --reports coverage --shards 4   # merge the shards' coverlet JSON reports, gate at 95 %
 ```
+
+The **coverage gate** runs the unit tests under the collector as shards side by side, one job each
+(`coverage-shard`), split by the top-level namespace of `Polypiler.Tests`. A named shard runs the
+namespaces of its `namespaces`. The shard `rest` runs every namespace that `SHARDED` does not name, so
+a new namespace lands there by itself. The job `coverage gate` merges the shards' coverlet JSON
+reports with `ci coverage` and fails below 95 % of the lines or of the branches. A line counts as
+covered when any shard ran it, and a branch when any shard took it. The job also fails when a shard
+did not succeed or did not report. To move a namespace into a shard of its own, add it to the
+shard's `namespaces` and to `SHARDED`. `CoverageShardTests` checks that the two agree.
 
 ### When the package-README check fails
 

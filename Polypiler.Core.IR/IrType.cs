@@ -350,8 +350,9 @@ public sealed record IrType {
   public IrType? Underlying { get; }
 
   /// <summary>
-  /// The optional type over a type: a scalar - a truth value or a number - or a struct. References
-  /// have no optional type: they are <c>null</c> already (<see cref="IrNull"/>).
+  /// The optional type over a type: a scalar - a truth value or a number - or a struct
+  /// (<see cref="IsOptionalValue"/>), or a reference of any kind (<see cref="IsOptionalReference"/>,
+  /// #1756), whose none is the target's absent reference and whose value is the reference itself.
   /// </summary>
   /// <param name="underlying">The type of the value it holds when it holds one.</param>
   /// <returns>The optional type <c>T?</c>.</returns>
@@ -362,6 +363,15 @@ public sealed record IrType {
 
   /// <summary>Whether a type may be the underlying type of an optional one: a truth value, a number or a struct.</summary>
   public bool IsOptionalValue => this == Bool || this.IsNumeric || this.IsStruct;
+
+  /// <summary>
+  /// Whether a type is a reference an optional may hold (#1756): a map, a list, an array, an object, a
+  /// string or a function value. Some of it never copies the reference, so aliasing is kept.
+  /// </summary>
+  public bool IsOptionalReference => this.Kind == IrTypeKind.Map || this.IsList || this.IsArray || this.IsObject || this.IsString || this.IsFunction;
+
+  /// <summary>Whether a type may be the underlying type of an optional one: a value (<see cref="IsOptionalValue"/>) or a reference (<see cref="IsOptionalReference"/>).</summary>
+  public bool IsOptionalUnderlying => this.IsOptionalValue || this.IsOptionalReference;
 
   /// <summary>The list type with the given element type.</summary>
   /// <param name="element">The type of every element.</param>
@@ -498,7 +508,7 @@ public sealed record IrType {
   /// strings or of the dynamic type, a view or a memory only of numbers, a pointer only to a number or to <c>void</c>,
   /// and a union, whose members the verifier checks with reasons of their own (<see cref="IrUnions.Problems"/>).
   /// </summary>
-  public bool IsStorable => this.IsOptional ? this.Underlying!.IsOptionalValue
+  public bool IsStorable => this.IsOptional ? this.Underlying!.IsOptionalValue || this.Underlying.IsOptionalReference && this.Underlying.IsStorable
     : this.IsPointer ? this.Element!.IsNumeric || this.Element == Void
     : this.IsCollection ? IrCollections.IsElement(this)
     : this.IsLazySequence ? IrSequences.IsElement(this.Element!)

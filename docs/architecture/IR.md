@@ -218,6 +218,7 @@ Canonical intrinsic names permit recognition and late target-specific decomposit
 | Region/AddressSpace | RAM, device, executable, stack, foreign, near/far, banked |
 | ExternalCall | Symbol + ABI + unknown or declared effects |
 | `IrWriteLine` | Ordered standard output of one typed string |
+| `IrHost` | The process ([ADR 0010](../adr/0010-ir-host-layer.md)): arguments, a write to standard output or error, the exit status, an environment variable, the platform |
 | MachineInstruction | Decoded register/flag/memory effects |
 | OpaqueInstruction | Preserved bytes/text plus worst-case effects and target requirement |
 | AbiMaterialize | Create exact external layout at a boundary |
@@ -229,6 +230,15 @@ one text record per write, with an empty record for a null string. The target ru
 line ending and encoding. Initializers and nested calls use the same instance sink. Earlier records
 remain available if a later operation traps. The C# backend emits the string overload of
 `System.Console.WriteLine` in every profile, so the host console controls line endings and encoding.
+
+The host operations run against an `IIrHost` the caller gives `IrInterpreter.InstantiateHosted`; the
+tests give a `FixedHost` of fixed arguments, environment and platform that records both streams. A
+line `IrWriteLine` writes then goes to the host's standard output with `\n`. `HostExit` throws
+`IrExitException`, which no catch of the program stops and after which no finally block runs, as none
+runs after `Environment.Exit` or `process.exit`. Without a host, a host operation fails with
+`IrInterpreter.NoHost`. A backend whose profile has no process refuses each operation once; the C#
+backend has the row `host process` in every profile, JavaScript only on the `node` host, and every
+other backend none yet.
 
 An example IR fragment is illustrative, **not** a proposed parser grammar:
 

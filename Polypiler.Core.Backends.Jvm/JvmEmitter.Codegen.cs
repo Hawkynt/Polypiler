@@ -1142,7 +1142,7 @@ public static partial class JvmEmitter {
               this.Code.MarkLabel(okLabel);
             }
 
-            if (!underlying.IsStruct)
+            if (!underlying.IsStruct && !underlying.IsOptionalReference)
               this.EmitUnbox(underlying);
             break;
           }
@@ -1165,7 +1165,7 @@ public static partial class JvmEmitter {
               this.EmitExpr(coalesce.Fallback);
               this.Code.EmitGoto(endLabel);
               this.Code.MarkLabel(hasVal);
-              if (!underlying.IsStruct)
+              if (!underlying.IsStruct && !underlying.IsOptionalReference)
                 this.EmitUnbox(underlying);
               this.Code.MarkLabel(endLabel);
             }

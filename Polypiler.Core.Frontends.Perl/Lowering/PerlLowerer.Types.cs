@@ -151,6 +151,9 @@ internal sealed partial class PerlLowerer {
   private IrExpr LowerKey(PerlExpr key) => this.Fold(key) is { } folded ? this.LowerString(folded.AsString()) : this.LiftExpr(key, PerlWant.Scalar);
 
   private IrExpr BuildHashRead(IrExpr target, PerlExpr key, bool simple) {
+    // A hash reference that may be undef, an optional map (#1756): its read is of the map it holds.
+    if (target.Type is { IsOptional: true, Underlying.Kind: IrTypeKind.Map })
+      target = new IrUnwrap(target);
     if (target.Type.ClassType is { } cls && simple && this.Fold(key) is { } constant) {
       var field = cls.AllFields.FirstOrDefault(f => f.Name == constant.AsString());
       if (field is not null)

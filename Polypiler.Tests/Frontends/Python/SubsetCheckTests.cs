@@ -59,7 +59,7 @@ public sealed class SubsetCheckTests {
   [TestCase("def f(n: int) -> int:\n    x = ...\n    return 0\n", "snippet.py(2,9): error PLY1802: '...' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> int:\n    x = lambda: 1\n    return 0\n", "snippet.py(2,9): error PLY1832: the function value 'lambda: 1' escapes, or 'lambda: 1' is a generator or coroutine; only direct calls, nested functions called by name and lambdas passed to the listed built-ins are imported (escaping function values: #753)")]
   [TestCase("def f(n: int) -> int:\n    return [x async for x in n]\n", "snippet.py(2,12): error PLY1800: SyntaxError: asynchronous comprehension outside of an asynchronous function")]
-  [TestCase("def f(n: int) -> str:\n    return f\"{n}\"\n", "snippet.py(2,12): error PLY1822: string operation 'f-string' is not supported by the Python frontend")]
+  [TestCase("def f(n: int) -> str:\n    return f\"{n!a}\"\n", "snippet.py(2,14): error PLY1822: string operation 'f-string conversion !a' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> int:\n    return n @ n\n", "snippet.py(2,12): error PLY1802: '@' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> int:\n    n @= n\n    return n\n", "snippet.py(2,5): error PLY1802: '@' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> int:\n    x = (yield n)\n    return 0\n", "snippet.py(2,10): error PLY1832: the function value 'f' escapes, or 'f' is a generator or coroutine; only direct calls, nested functions called by name and lambdas passed to the listed built-ins are imported (a yield used as a value: #760)")]
@@ -73,7 +73,7 @@ public sealed class SubsetCheckTests {
     => Assert.That(PythonSnippet.Module(source).Functions, Is.Not.Empty);
 
   /// <summary>The statements outside the subset are refused by their family, the ones beside them in the subset import: with, except*, imports and classes in a function, type, async for, del, global and nonlocal of unknown names, assert messages, leaving a finally, bare and chained raise, conditional and repeated nested functions, unpacking that does not match, slice and attribute stores, sequence and alias patterns. Each is refused with exactly these diagnostics.</summary>
-  [TestCase("def f(n: int) -> int:\n    with n:\n        pass\n    return 0\n", "snippet.py(2,5): error PLY1843: exception construct 'with' is not supported by the Python frontend")]
+  [TestCase("def f(n: int) -> int:\n    with n:\n        pass\n    return 0\n", "snippet.py(2,10): error PLY1843: exception construct 'with n' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> int:\n    try:\n        pass\n    except* ValueError:\n        pass\n    return 0\n", "snippet.py(2,5): error PLY1843: exception construct 'except*' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> int:\n    import math\n    return 0\n", "snippet.py(2,5): error PLY1833: 'import math' is neither part of this import nor in the Python call map: an import inside a function")]
   [TestCase("def f(n: int) -> int:\n    class C:\n        pass\n    return 0\n", "snippet.py(2,5): error PLY1840: 'nested class C' is outside the first Python subset (dataclasses, simple final classes, enums)")]
@@ -181,8 +181,7 @@ public sealed class SubsetCheckTests {
   [TestCase("def f(n: int) -> int:\n    return hasattr(n, \"a\")\n", "snippet.py(2,12): error PLY1844: attribute 'hasattr' of class 'n' is created dynamically; only attributes assigned in __init__ or declared as dataclass fields are imported")]
   [TestCase("def f(n: int) -> int:\n    return delattr(n, \"a\")\n", "snippet.py(2,12): error PLY1844: attribute 'delattr' of class 'n' is created dynamically; only attributes assigned in __init__ or declared as dataclass fields are imported")]
   [TestCase("def f(n: int) -> int:\n    return vars(n)\n", "snippet.py(2,12): error PLY1844: attribute 'vars' of class 'n' is created dynamically; only attributes assigned in __init__ or declared as dataclass fields are imported")]
-  [TestCase("def f(n: int) -> str:\n    return repr(n)\n", "snippet.py(2,12): error PLY1822: string operation 'repr(n)' is not supported by the Python frontend")]
-  [TestCase("def f(n: int) -> str:\n    return format(n)\n", "snippet.py(2,12): error PLY1822: string operation 'format(n)' is not supported by the Python frontend")]
+  [TestCase("def f(n: int) -> str:\n    return repr(n, n)\n", "snippet.py(2,12): error PLY1822: string operation 'repr(n, n)' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> str:\n    return hex(n)\n", "snippet.py(2,12): error PLY1822: string operation 'hex(n)' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> str:\n    return oct(n)\n", "snippet.py(2,12): error PLY1822: string operation 'oct(n)' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> str:\n    return bin(n)\n", "snippet.py(2,12): error PLY1822: string operation 'bin(n)' is not supported by the Python frontend")]

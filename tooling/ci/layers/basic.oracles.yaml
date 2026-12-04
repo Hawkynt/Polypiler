@@ -26,5 +26,6 @@ oracles:
   # GW-BASIC interpreter is not redistributable, so it never runs in CI.
   - { oracle: pcbasic, toolchain: pcbasic, availability: ci }
   - { oracle: gwbasic-genuine, availability: external }
-  # ca65 and ld65 of cc65, the independent assembler and linker of the MOS 6502 loaders (ISA-6502-PROFILE).
+  # ca65, ld65 and da65 of cc65, the independent assembler, linker and disassembler of the MOS 6502 loaders
+  # (ISA-6502-PROFILE) and decoder (ISA-6502-DECODE).
   - { oracle: cc65, toolchain: cc65, availability: ci }

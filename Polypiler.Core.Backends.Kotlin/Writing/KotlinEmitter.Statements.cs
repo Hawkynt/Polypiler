@@ -172,6 +172,7 @@ public static partial class KotlinEmitter {
       var value = declare.Initializer is IrConst constant ? this.ValueOf(type, constant.Value, typed: true)
         : declare.Initializer is { } initializer ? this.Expression(initializer)
         : KotlinTypes.Scalar(type) is not null ? this.Zero(type)
+        : IsOptionalReference(type) ? Null
         : null;
       var mutable = this._assigned.Contains(declare.Local) || declare.Initializer is null;
       return new KtVariable(mutable, name, this.TypeOf(type), value);

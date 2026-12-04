@@ -122,8 +122,11 @@ internal sealed partial class FunctionLowering {
       IrExpr message = new IrStrConst("");
       if (arguments.Count == 1) {
         var given = this.Value(arguments[0]);
-        message = given.Type.Kind == PyKind.Str ? given.Value
-          : throw this.Refuse(arguments[0], PythonFrontend.UnsupportedExceptionDescriptor, $"exception construct 'an exception whose argument is no str' is not supported by the Python frontend");
+        message = given.Type.Kind != PyKind.Str ? throw this.Refuse(arguments[0], PythonFrontend.UnsupportedExceptionDescriptor, $"exception construct 'an exception whose argument is no str' is not supported by the Python frontend")
+          : !type.DerivesFrom(Classes.Builtin("KeyError")) ? given.Value
+          // The str of a KeyError of one argument is the argument's repr (KeyError_str), whatever type the exception is later held as; a literal's at import.
+          : arguments[0] is { Kind: "Constant", Value: string literal } && arguments[0].CodePoints.Count == 0 ? new IrStrConst(Syntax.PyUnicode.Repr(literal))
+          : this.Text(arguments[0], given, true);
       }
 
       return (this.NewException(type, message), PyType.Object(type));

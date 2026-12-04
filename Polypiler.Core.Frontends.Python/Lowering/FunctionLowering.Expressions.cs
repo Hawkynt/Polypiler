@@ -66,6 +66,8 @@ internal sealed partial class FunctionLowering {
         return this.Conditional(expression, expected);
       case "Call":
         return this.Call(expression, expected);
+      case "JoinedStr":
+        return this.JoinedText(expression);
       case "List":
         return this.ListDisplay(expression, expected);
       case "Tuple":

@@ -1,12 +1,12 @@
-#### csharp exit 3 156
-bounds.pl(25,1): error PLY1702: 'converting map<str, i32, insertion> to a scalar' is not supported by the Perl frontend
+#### csharp exit 3 182
+bounds.pl(50,1): error PLY1722: string operation 'string conversion of list<variant>' is not supported; the Perl subset handles byte strings only
 polypiler: 1 error(s), 0 warning(s)
-#### javascript exit 3 156
-bounds.pl(25,1): error PLY1702: 'converting map<str, i32, insertion> to a scalar' is not supported by the Perl frontend
+#### javascript exit 3 182
+bounds.pl(50,1): error PLY1722: string operation 'string conversion of list<variant>' is not supported; the Perl subset handles byte strings only
 polypiler: 1 error(s), 0 warning(s)
-#### python exit 3 156
-bounds.pl(25,1): error PLY1702: 'converting map<str, i32, insertion> to a scalar' is not supported by the Perl frontend
+#### python exit 3 182
+bounds.pl(50,1): error PLY1722: string operation 'string conversion of list<variant>' is not supported; the Perl subset handles byte strings only
 polypiler: 1 error(s), 0 warning(s)
-#### perl exit 3 156
-bounds.pl(25,1): error PLY1702: 'converting map<str, i32, insertion> to a scalar' is not supported by the Perl frontend
+#### perl exit 3 182
+bounds.pl(50,1): error PLY1722: string operation 'string conversion of list<variant>' is not supported; the Perl subset handles byte strings only
 polypiler: 1 error(s), 0 warning(s)

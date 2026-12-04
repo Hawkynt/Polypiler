@@ -136,7 +136,7 @@ internal sealed partial class VbaLowerer {
 
   /// <summary>The kinds an element of the framework allows, as the lowering follows them: a value of which nothing is known holds what a parameter may, and a <c>Currency</c> or a <c>LongLong</c> where the procedure was seen to assign one.</summary>
   private VbaTags KindsOf(DynamicType type, VbaTags seen)
-    => type is DynamicVariant ? this.Outside | (seen & (VbaTags.Currency | VbaTags.LongLong)) : Semantics.Tags(type);
+    => type is DynamicVariant ? this.Outside | (seen & (VbaTags.Currency | VbaTags.LongLong | VbaTags.ArrayFrom0)) : Semantics.Tags(type);
 
   /// <summary>The type of an exact element of the framework.</summary>
   private static VbaType TypeOf(DynamicExact exact) => TypeOf(Semantics.Tags(exact))!;
@@ -149,6 +149,7 @@ internal sealed partial class VbaLowerer {
   private IrFunction Procedure(VbaProcedure procedure, Signature signature, DynamicFunctionTyping? typing) {
     var candidates = this._raw ? [] : Candidates(procedure, signature);
     this._typing = typing;
+    this._current = procedure;
     var inference = candidates.Count == 0 ? null : new Inference(candidates);
     this._inference = inference;
     try {
@@ -216,7 +217,7 @@ internal sealed partial class VbaLowerer {
         (functions, _) = this.LowerRound(procedures);
       } while (this.DropEmptyArrays());
 
-    var analysed = new IrModule("Analysed", functions) { Types = this._declarations, Globals = [.. this._globals.Values.Select(global => global.Global), .. this.ErrGlobals()] };
+    var analysed = new IrModule("Analysed", this.StateAccessor() is { } accessor ? [.. functions, accessor] : functions) { Types = this._declarations, Globals = [.. this.Globals()] };
     foreach (var typing in DeDynamicize.Typing(analysed, Semantics.Instance, DeDynamicizeOptions.Default))
       if (typing.Kept || typing.Signature is not null)
         this._typings[typing.Name] = typing;
@@ -224,12 +225,12 @@ internal sealed partial class VbaLowerer {
         this._dropped[typing.Name] = typing;
     this._phase = Phase.Writing;
     // A clone the lowering refuses is none: its calls go to the procedure itself, and the module is
-    // lowered once more - at most once per clone.
+    // lowered once more - at most once per clone, and once per member a late-bound function reaches.
     for (var failed = -1; ;) {
       Reset();
-      failed = this._failed.Count;
+      failed = this._failed.Count + this._late.Count;
       var written = this.LowerRound(procedures);
-      if (this._failed.Count == failed)
+      if (this._failed.Count + this._late.Count == failed)
         return this.Reported(written);
     }
   }
@@ -775,10 +776,24 @@ internal sealed partial class VbaLowerer {
     var dynamic = value.Type.IsVariant || value.Promoted is not null;
     var objects = value.Type.IsVariant && (value.Tags & VbaTags.Object) != VbaTags.None;
     switch (key) {
+      // An array of Variants is vbArray + vbVariant, "Variant()"; a Variant that may hold one tells by its tag (#1755).
+      case "vartype" when value.Type == _sequence:
+        return new(Answer(I16(8204)), VbaType.Integer);
+      case "typename" when value.Type == _sequence:
+        return new(Answer(new IrStrConst("Variant()")), VbaType.String);
+      case "vartype" or "typename" when HoldsArray(value):
+        var probed = new IrLocalRef(this.Temporary(IrType.Variant, value.Expr));
+        var array = new IrBinary(IrBinaryOp.Equal, new IrVariantTagOf(probed), I32((int)IrVariantTag.Sequence));
+        return key == "vartype"
+          ? new(new IrConditional(array, I16(8204), new IrConvert(IrType.I16, new IrVariantTagOf(probed), IrConversion.Trap)), VbaType.Integer)
+          : new(new IrConditional(array, new IrStrConst("Variant()"), this.HelperCall("PlyVarTypeName", probed)), VbaType.String);
       case "isobject":
         if (!value.Type.IsVariant)
           return new(Answer(new IrConst(IrType.Bool, value.Type.IsObject ? 1 : 0)), VbaType.Boolean);
         return new(new IrBinary(IrBinaryOp.Equal, new IrVariantTagOf(value.Expr), I32((int)IrVariantTag.Object)), VbaType.Boolean);
+      case "typename" when value.Type is { IsObject: true, Class: null } && value.Expr is not IrNull:
+        // A reference of any class, as a member specialised for objects takes one (#1746), names the class it holds.
+        return new(this.ObjectHelper("PlyVarTypeNameO", this.Box(value, line)), VbaType.String);
       case "typename" when value.Type.IsObject:
         // A reference names its class, or is Nothing.
         var reference = Pure(value.Expr) ? value.Expr : new IrLocalRef(this.Temporary(value.Expr.Type, value.Expr));

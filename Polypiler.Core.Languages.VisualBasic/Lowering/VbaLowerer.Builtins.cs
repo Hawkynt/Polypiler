@@ -236,7 +236,8 @@ internal sealed partial class VbaLowerer {
       var value = index < arguments.Count ? this.Expression(arguments[index]) : throw this.Unresolved(line, $"{name} needs {index + 1} arguments");
       if (!inspects)
         value = this.LetValue(value);
-      if (!value.Type.IsVariant || aware)
+      // The bounds of the array a Variant may hold are its own (#1755).
+      if (!value.Type.IsVariant || aware || (HoldsArray(value) && key is "ubound" or "lbound"))
         return value;
       // While the module is analysed, a Variant of one kind stands for that kind: the typing found may give it.
       if (this._phase == Phase.Analysing && TypeOf(value.Tags) is { IsArray: false } kind)
@@ -436,7 +437,10 @@ internal sealed partial class VbaLowerer {
         return new(new IrConvert(IrType.I16, compared, IrConversion.Wrap), VbaType.Integer);
       case "lbound" or "ubound":
         Arity(1);
+        this.RequireAllocated(arguments[0]);
         var array = Argument(0);
+        if (HoldsArray(array))
+          array = new(new IrLocalRef(this.Temporary(_sequence.Ir, Payload(array.Expr))), _sequence);
         if (!array.Type.IsArray)
           throw this.Mismatch(line, name, array.Type);
         if (key == "lbound")
@@ -471,6 +475,8 @@ internal sealed partial class VbaLowerer {
       case "isarray":
         Arity(1);
         var probed = this.Expression(arguments[0]);
+        if (HoldsArray(probed))
+          return new(new IrBinary(IrBinaryOp.Equal, new IrVariantTagOf(probed.Expr), I32((int)IrVariantTag.Sequence)), VbaType.Boolean);
         if (!Pure(probed.Expr))
           this.Temporary(probed.Expr.Type, probed.Expr);
         return new(new IrConst(IrType.Bool, probed.Type.IsArray ? 1 : 0), VbaType.Boolean);
