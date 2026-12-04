@@ -130,6 +130,8 @@ How each backend writes an optional of a reference (#1756). Some never copies th
 | Kotlin, an array or a string | `IntArray?`, `String?` | `null` | `x` | `x == null` | `x!!`; untested, `x ?: throw IllegalStateException("missing value")` |
 | Rust, a list | `Option<Rc<RefCell<Vec<T>>>>` | `None` | `Some(x)`, the `Rc` cloned | `x.is_none()` | the `Rc` cloned, `MissingValue` for `None` |
 | Rust, an array, a string or a function value | the nullable reference, `Option<…>` | `None` | `x` | `x.is_none()` | `x` |
+| Visual Basic .NET, an array, a string or an object | `T` | `Nothing` | `x` | `x Is Nothing` | `x`; `??` is `If(x, fallback)` |
+| Visual Basic 6 / VBA, a string or an array | `Variant` | `Empty` | `x` | `IsEmpty(x)` | `x` |
 
 **C++.** A list, an array and a map are values in C++, so an optional cannot hold one without
 copying it. Their optional is a `std::shared_ptr`: a variable an optional is made of lives in a
@@ -162,6 +164,12 @@ optional is written as that reference (`IrOptionalReferences.ToNullable` before 
 
 A list is shared already (`Rc<RefCell<Vec<T>>>`), and its optional holds the same `Rc`. An
 insertion-ordered map and an exception object are refused by their type.
+
+**Visual Basic.** Visual Basic .NET writes an optional reference as C# does. Visual Basic 6 and VBA
+have no `Nothing` for a string or an array, so their optional is a `Variant` that starts `Empty`.
+Putting an array variable into a `Variant` copies it, so some of an array variable is refused, as
+the assignment of one array variable to another is. A list, a map and a function value are refused
+by their type.
 
 ## Known differences
 

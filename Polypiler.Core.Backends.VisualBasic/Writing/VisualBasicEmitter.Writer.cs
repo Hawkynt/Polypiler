@@ -268,6 +268,10 @@ public static partial class VisualBasicEmitter {
           return new("String");
         case { IsVariant: true }:
           return new("Variant");
+        case { IsOptional: true, Underlying: { IsString: true } or { IsArray: true } }:
+          return new("Variant");
+        case { IsOptional: true, Underlying: { IsOptionalReference: true } held }:
+          return this.TypeName(held);
         case { IsStruct: true, Declaration: { } declaration } when this._typeNames.TryGetValue(declaration, out var name):
           return new(name);
         case { IsArray: true, Element: { } element }:
