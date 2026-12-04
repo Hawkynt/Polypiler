@@ -254,20 +254,11 @@ public static partial class BatchEmitter {
 
       if (this._usedHelpers.Contains("cmp_u32")) {
         lines.Add(":__ply_cmp_u32");
-        lines.Add("setlocal EnableExtensions EnableDelayedExpansion");
-        lines.Add("set /a \"_a=%~1^(-2147483647-1), _b=%~2^(-2147483647-1)\"");
-        lines.Add("set /a \"_sa=(_a>>31)&1, _sb=(_b>>31)&1\"");
-        lines.Add("if !_sa! EQU !_sb! goto :_cu32_s");
-        lines.Add("if !_sa! GTR !_sb! (set \"_RET=-1\") else (set \"_RET=1\")");
-        lines.Add("goto :_cu32_d");
-        lines.Add(":_cu32_s");
-        lines.Add("set /a \"_ma=_a&2147483647, _mb=_b&2147483647\"");
-        lines.Add("if !_ma! LSS !_mb! (set \"_RET=-1\") else if !_ma! GTR !_mb! (set \"_RET=1\") else (set \"_RET=0\")");
-        lines.Add(":_cu32_d");
-        lines.Add("(");
-        lines.Add("  endlocal");
-        lines.Add("  set \"_RET=%_RET%\"");
-        lines.Add(")");
+        lines.Add("set /a \"_cu32_a=%~1^(-2147483647-1), _cu32_b=%~2^(-2147483647-1), _cu32_sa=(_cu32_a>>31)&1, _cu32_sb=(_cu32_b>>31)&1\"");
+        lines.Add("if !_cu32_sa! GTR !_cu32_sb! (set \"_RET=-1\" & goto :eof)");
+        lines.Add("if !_cu32_sa! LSS !_cu32_sb! (set \"_RET=1\" & goto :eof)");
+        lines.Add("set /a \"_cu32_ma=_cu32_a&2147483647, _cu32_mb=_cu32_b&2147483647\"");
+        lines.Add("if !_cu32_ma! LSS !_cu32_mb! (set \"_RET=-1\") else if !_cu32_ma! GTR !_cu32_mb! (set \"_RET=1\") else (set \"_RET=0\")");
         lines.Add("goto :eof");
       }
 
@@ -397,31 +388,21 @@ public static partial class BatchEmitter {
     private void Emit64BitHelpers(List<string> lines) {
       if (this._usedHelpers.Contains("add64")) {
         lines.Add(":__ply_add64");
-        lines.Add("setlocal EnableExtensions EnableDelayedExpansion");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do set /a \"_h1=%%A, _l1=%%B\"");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~2\") do set /a \"_h2=%%A, _l2=%%B\"");
-        lines.Add("set /a \"_lo=_l1+_l2, _s1=(_l1>>31)&1, _s2=(_l2>>31)&1, _ss=(_lo>>31)&1\"");
-        lines.Add("set /a \"_c1=_s1&_s2, _c2=_s1|_s2, _c3=_ss^1, _cy=_c1|(_c2&_c3), _hi=_h1+_h2+_cy\"");
-        lines.Add("set \"_RET=!_hi!:!_lo!\"");
-        lines.Add("(");
-        lines.Add("  endlocal");
-        lines.Add("  set \"_RET=%_RET%\"");
-        lines.Add(")");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do set /a \"_a64_h1=%%A, _a64_l1=%%B\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~2\") do set /a \"_a64_h2=%%A, _a64_l2=%%B\"");
+        lines.Add("set /a \"_a64_lo=_a64_l1+_a64_l2, _a64_s1=(_a64_l1>>31)&1, _a64_s2=(_a64_l2>>31)&1, _a64_ss=(_a64_lo>>31)&1\"");
+        lines.Add("set /a \"_a64_cy=(_a64_s1&_a64_s2)|((_a64_s1|_a64_s2)&(_a64_ss^1)), _a64_hi=_a64_h1+_a64_h2+_a64_cy\"");
+        lines.Add("set \"_RET=!_a64_hi!:!_a64_lo!\"");
         lines.Add("goto :eof");
       }
 
       if (this._usedHelpers.Contains("sub64")) {
         lines.Add(":__ply_sub64");
-        lines.Add("setlocal EnableExtensions EnableDelayedExpansion");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do set /a \"_h1=%%A, _l1=%%B\"");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~2\") do set /a \"_h2=%%A, _l2=%%B\"");
-        lines.Add("set /a \"_lo=_l1-_l2, _s1=(_l1>>31)&1, _s2=(_l2>>31)&1, _sd=(_lo>>31)&1\"");
-        lines.Add("set /a \"_b1=(_s1^1)&_s2, _b2=(_s1^_s2)^1, _bw=_b1|(_b2&_sd), _hi=_h1-_h2-_bw\"");
-        lines.Add("set \"_RET=!_hi!:!_lo!\"");
-        lines.Add("(");
-        lines.Add("  endlocal");
-        lines.Add("  set \"_RET=%_RET%\"");
-        lines.Add(")");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do set /a \"_s64_h1=%%A, _s64_l1=%%B\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~2\") do set /a \"_s64_h2=%%A, _s64_l2=%%B\"");
+        lines.Add("set /a \"_s64_lo=_s64_l1-_s64_l2, _s64_s1=(_s64_l1>>31)&1, _s64_s2=(_s64_l2>>31)&1, _s64_sd=(_s64_lo>>31)&1\"");
+        lines.Add("set /a \"_s64_bw=((_s64_s1^1)&_s64_s2)|(((_s64_s1^_s64_s2)^1)&_s64_sd), _s64_hi=_s64_h1-_s64_h2-_s64_bw\"");
+        lines.Add("set \"_RET=!_s64_hi!:!_s64_lo!\"");
         lines.Add("goto :eof");
       }
 
@@ -433,120 +414,84 @@ public static partial class BatchEmitter {
 
       if (this._usedHelpers.Contains("mul64")) {
         lines.Add(":__ply_mul64");
-        lines.Add("setlocal EnableExtensions EnableDelayedExpansion");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do set /a \"_h1=%%A, _l1=%%B\"");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~2\") do set /a \"_h2=%%A, _l2=%%B\"");
-        lines.Add("set /a \"_a0=_l1&65535, _a1=(_l1>>16)&65535, _b0=_l2&65535, _b1=(_l2>>16)&65535\"");
-        lines.Add("set /a \"_p00=_a0*_b0, _p01=_a0*_b1, _p10=_a1*_b0, _p11=_a1*_b1\"");
-        lines.Add("set /a \"_m0=(_p00>>16)&65535, _m1=_p01&65535, _m2=_p10&65535, _m=_m0+_m1+_m2\"");
-        lines.Add("set /a \"_k1=(_p01>>16)&65535, _k2=(_p10>>16)&65535, _k3=(_m>>16)&65535\"");
-        lines.Add("set /a \"_k4=_h1*_l2, _k5=_l1*_h2, _hi=_p11+_k1+_k2+_k3+_k4+_k5, _lo=_l1*_l2\"");
-        lines.Add("set \"_RET=!_hi!:!_lo!\"");
-        lines.Add("(");
-        lines.Add("  endlocal");
-        lines.Add("  set \"_RET=%_RET%\"");
-        lines.Add(")");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do set /a \"_m64_h1=%%A, _m64_l1=%%B\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~2\") do set /a \"_m64_h2=%%A, _m64_l2=%%B\"");
+        lines.Add("set /a \"_m64_a0=_m64_l1&65535, _m64_a1=(_m64_l1>>16)&65535, _m64_b0=_m64_l2&65535, _m64_b1=(_m64_l2>>16)&65535\"");
+        lines.Add("set /a \"_m64_p00=_m64_a0*_m64_b0, _m64_p01=_m64_a0*_m64_b1, _m64_p10=_m64_a1*_m64_b0, _m64_p11=_m64_a1*_m64_b1\"");
+        lines.Add("set /a \"_m64_m=((_m64_p00>>16)&65535)+(_m64_p01&65535)+(_m64_p10&65535)\"");
+        lines.Add("set /a \"_m64_hi=_m64_p11+((_m64_p01>>16)&65535)+((_m64_p10>>16)&65535)+((_m64_m>>16)&65535)+(_m64_h1*_m64_l2)+(_m64_l1*_m64_h2), _m64_lo=_m64_l1*_m64_l2\"");
+        lines.Add("set \"_RET=!_m64_hi!:!_m64_lo!\"");
         lines.Add("goto :eof");
       }
 
       if (this._usedHelpers.Contains("bit64")) {
         lines.Add(":__ply_bit64");
-        lines.Add("setlocal EnableExtensions EnableDelayedExpansion");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~2\") do (set /a \"_h1=%%A, _l1=%%B\")");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~3\") do (set /a \"_h2=%%A, _l2=%%B\")");
-        lines.Add("if \"%~1\"==\"and\" set /a \"_hi=_h1&_h2, _lo=_l1&_l2\"");
-        lines.Add("if \"%~1\"==\"or\" set /a \"_hi=_h1|_h2, _lo=_l1|_l2\"");
-        lines.Add("if \"%~1\"==\"xor\" set /a \"_hi=_h1^_h2, _lo=_l1^_l2\"");
-        lines.Add("if \"%~1\"==\"not\" set /a \"_hi=~_h1, _lo=~_l1\"");
-        lines.Add("set \"_RET=!_hi!:!_lo!\"");
-        lines.Add("(endlocal & set \"_RET=%_RET%\")");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~2\") do set /a \"_b64_h1=%%A, _b64_l1=%%B\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~3\") do set /a \"_b64_h2=%%A, _b64_l2=%%B\"");
+        lines.Add("if \"%~1\"==\"and\" set /a \"_b64_hi=_b64_h1&_b64_h2, _b64_lo=_b64_l1&_b64_l2\"");
+        lines.Add("if \"%~1\"==\"or\" set /a \"_b64_hi=_b64_h1|_b64_h2, _b64_lo=_b64_l1|_b64_l2\"");
+        lines.Add("if \"%~1\"==\"xor\" set /a \"_b64_hi=_b64_h1^_b64_h2, _b64_lo=_b64_l1^_b64_l2\"");
+        lines.Add("if \"%~1\"==\"not\" set /a \"_b64_hi=~_b64_h1, _b64_lo=~_b64_l1\"");
+        lines.Add("set \"_RET=!_b64_hi!:!_b64_lo!\"");
         lines.Add("goto :eof");
       }
 
       if (this._usedHelpers.Contains("shl64")) {
         lines.Add(":__ply_shl64");
-        lines.Add("setlocal EnableExtensions EnableDelayedExpansion");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do set /a \"_h=%%A, _l=%%B\"");
-        lines.Add("set /a \"_c=%~2&63\"");
-        lines.Add("if !_c! EQU 0 (set \"_RET=!_h!:!_l!\" & goto :_shl64_d)");
-        lines.Add("if !_c! EQU 32 (set \"_RET=!_l!:0\" & goto :_shl64_d)");
-        lines.Add("if !_c! GTR 32 (set /a \"_nh=_l<<(_c-32)\" & set \"_RET=!_nh!:0\" & goto :_shl64_d)");
-        lines.Add("set /a \"_rc=32-_c, _mk=2147483647>>(_rc-1), _hi1=_h<<_c, _hi2=(_l>>_rc)&_mk, _nh=_hi1|_hi2, _nl=_l<<_c\"");
-        lines.Add("set \"_RET=!_nh!:!_nl!\"");
-        lines.Add(":_shl64_d");
-        lines.Add("(");
-        lines.Add("  endlocal");
-        lines.Add("  set \"_RET=%_RET%\"");
-        lines.Add(")");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do set /a \"_sl64_h=%%A, _sl64_l=%%B\"");
+        lines.Add("set /a \"_sl64_c=%~2&63\"");
+        lines.Add("if !_sl64_c! EQU 0 (set \"_RET=!_sl64_h!:!_sl64_l!\" & goto :eof)");
+        lines.Add("if !_sl64_c! EQU 32 (set \"_RET=!_sl64_l!:0\" & goto :eof)");
+        lines.Add("if !_sl64_c! GTR 32 (set /a \"_sl64_nh=_sl64_l<<(_sl64_c-32)\" & set \"_RET=!_sl64_nh!:0\" & goto :eof)");
+        lines.Add("set /a \"_sl64_rc=32-_sl64_c, _sl64_mk=2147483647>>(_sl64_rc-1), _sl64_nh=(_sl64_h<<_sl64_c)|((_sl64_l>>_sl64_rc)&_sl64_mk), _sl64_nl=_sl64_l<<_sl64_c\"");
+        lines.Add("set \"_RET=!_sl64_nh!:!_sl64_nl!\"");
         lines.Add("goto :eof");
       }
 
       if (this._usedHelpers.Contains("shr64")) {
         lines.Add(":__ply_shr64");
-        lines.Add("setlocal EnableExtensions EnableDelayedExpansion");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do set /a \"_h=%%A, _l=%%B\"");
-        lines.Add("set /a \"_c=%~2&63, _sb=(_h>>31)&1, _sg=-_sb\"");
-        lines.Add("if !_c! EQU 0 (set \"_RET=!_h!:!_l!\" & goto :_shr64_d)");
-        lines.Add("if !_c! EQU 32 (set \"_RET=!_sg!:!_h!\" & goto :_shr64_d)");
-        lines.Add("if !_c! GTR 32 (set /a \"_sc=_c-32, _hx=_h^_sg, _nl=(_hx>>_sc)^_sg\" & set \"_RET=!_sg!:!_nl!\" & goto :_shr64_d)");
-        lines.Add("set /a \"_hx=_h^_sg, _nh=(_hx>>_c)^_sg, _mk=2147483647>>(_c-1), _lo1=(_l>>_c)&_mk, _lo2=_h<<(32-_c), _nl=_lo1|_lo2\"");
-        lines.Add("set \"_RET=!_nh!:!_nl!\"");
-        lines.Add(":_shr64_d");
-        lines.Add("(");
-        lines.Add("  endlocal");
-        lines.Add("  set \"_RET=%_RET%\"");
-        lines.Add(")");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do set /a \"_sr64_h=%%A, _sr64_l=%%B\"");
+        lines.Add("set /a \"_sr64_c=%~2&63, _sr64_sg=-((_sr64_h>>31)&1)\"");
+        lines.Add("if !_sr64_c! EQU 0 (set \"_RET=!_sr64_h!:!_sr64_l!\" & goto :eof)");
+        lines.Add("if !_sr64_c! EQU 32 (set \"_RET=!_sr64_sg!:!_sr64_h!\" & goto :eof)");
+        lines.Add("if !_sr64_c! GTR 32 (set /a \"_sr64_sc=_sr64_c-32, _sr64_nl=((_sr64_h^_sr64_sg)>>_sr64_sc)^_sr64_sg\" & set \"_RET=!_sr64_sg!:!_sr64_nl!\" & goto :eof)");
+        lines.Add("set /a \"_sr64_nh=((_sr64_h^_sr64_sg)>>_sr64_c)^_sr64_sg, _sr64_mk=2147483647>>(_sr64_c-1), _sr64_nl=((_sr64_l>>_sr64_c)&_sr64_mk)|(_sr64_h<<(32-_sr64_c))\"");
+        lines.Add("set \"_RET=!_sr64_nh!:!_sr64_nl!\"");
         lines.Add("goto :eof");
       }
 
       if (this._usedHelpers.Contains("ushr64")) {
         lines.Add(":__ply_ushr64");
-        lines.Add("setlocal EnableExtensions EnableDelayedExpansion");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do set /a \"_h=%%A, _l=%%B\"");
-        lines.Add("set /a \"_c=%~2&63\"");
-        lines.Add("if !_c! EQU 0 (set \"_RET=!_h!:!_l!\" & goto :_ushr64_d)");
-        lines.Add("if !_c! EQU 32 (set \"_RET=0:!_h!\" & goto :_ushr64_d)");
-        lines.Add("if !_c! GTR 32 (set /a \"_sc=_c-32, _mk=2147483647>>(_sc-1), _nl=(_h>>_sc)&_mk\" & set \"_RET=0:!_nl!\" & goto :_ushr64_d)");
-        lines.Add("set /a \"_mk=2147483647>>(_c-1), _nh=(_h>>_c)&_mk, _lo1=(_l>>_c)&_mk, _lo2=_h<<(32-_c), _nl=_lo1|_lo2\"");
-        lines.Add("set \"_RET=!_nh!:!_nl!\"");
-        lines.Add(":_ushr64_d");
-        lines.Add("(");
-        lines.Add("  endlocal");
-        lines.Add("  set \"_RET=%_RET%\"");
-        lines.Add(")");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do set /a \"_ur64_h=%%A, _ur64_l=%%B\"");
+        lines.Add("set /a \"_ur64_c=%~2&63\"");
+        lines.Add("if !_ur64_c! EQU 0 (set \"_RET=!_ur64_h!:!_ur64_l!\" & goto :eof)");
+        lines.Add("if !_ur64_c! EQU 32 (set \"_RET=0:!_ur64_h!\" & goto :eof)");
+        lines.Add("if !_ur64_c! GTR 32 (set /a \"_ur64_sc=_ur64_c-32, _ur64_mk=2147483647>>(_ur64_sc-1), _ur64_nl=(_ur64_h>>_ur64_sc)&_ur64_mk\" & set \"_RET=0:!_ur64_nl!\" & goto :eof)");
+        lines.Add("set /a \"_ur64_mk=2147483647>>(_ur64_c-1), _ur64_nh=(_ur64_h>>_ur64_c)&_ur64_mk, _ur64_nl=((_ur64_l>>_ur64_c)&_ur64_mk)|(_ur64_h<<(32-_ur64_c))\"");
+        lines.Add("set \"_RET=!_ur64_nh!:!_ur64_nl!\"");
         lines.Add("goto :eof");
       }
 
       if (this._usedHelpers.Contains("cmp_i64")) {
         lines.Add(":__ply_cmp_i64");
-        lines.Add("setlocal EnableExtensions EnableDelayedExpansion");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do (set /a \"_h1=%%A, _l1=%%B\")");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~2\") do (set /a \"_h2=%%A, _l2=%%B\")");
-        lines.Add("set /a \"_s1=(_h1>>31)&1, _s2=(_h2>>31)&1\"");
-        lines.Add("if !_s1! EQU !_s2! goto :_ci64_s");
-        lines.Add("if !_s1! GTR !_s2! (set \"_RET=-1\") else (set \"_RET=1\")");
-        lines.Add("goto :_ci64_d");
-        lines.Add(":_ci64_s");
-        lines.Add("set /a \"_m1=_h1&2147483647, _m2=_h2&2147483647\"");
-        lines.Add("if !_m1! LSS !_m2! (set \"_RET=-1\" & goto :_ci64_d)");
-        lines.Add("if !_m1! GTR !_m2! (set \"_RET=1\" & goto :_ci64_d)");
-        lines.Add("call :__ply_cmp_u32 \"!_l1!\" \"!_l2!\"");
-        lines.Add(":_ci64_d");
-        lines.Add("(");
-        lines.Add("  endlocal");
-        lines.Add("  set \"_RET=%_RET%\"");
-        lines.Add(")");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do set /a \"_ci64_h1=%%A, _ci64_l1=%%B\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~2\") do set /a \"_ci64_h2=%%A, _ci64_l2=%%B\"");
+        lines.Add("set /a \"_ci64_s1=(_ci64_h1>>31)&1, _ci64_s2=(_ci64_h2>>31)&1\"");
+        lines.Add("if !_ci64_s1! GTR !_ci64_s2! (set \"_RET=-1\" & goto :eof)");
+        lines.Add("if !_ci64_s1! LSS !_ci64_s2! (set \"_RET=1\" & goto :eof)");
+        lines.Add("set /a \"_ci64_m1=_ci64_h1&2147483647, _ci64_m2=_ci64_h2&2147483647\"");
+        lines.Add("if !_ci64_m1! LSS !_ci64_m2! (set \"_RET=-1\" & goto :eof)");
+        lines.Add("if !_ci64_m1! GTR !_ci64_m2! (set \"_RET=1\" & goto :eof)");
+        lines.Add("call :__ply_cmp_u32 \"!_ci64_l1!\" \"!_ci64_l2!\"");
         lines.Add("goto :eof");
       }
 
       if (this._usedHelpers.Contains("cmp_u64")) {
         lines.Add(":__ply_cmp_u64");
-        lines.Add("setlocal EnableExtensions EnableDelayedExpansion");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do (set /a \"_h1=%%A, _l1=%%B\")");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~2\") do (set /a \"_h2=%%A, _l2=%%B\")");
-        lines.Add("call :__ply_cmp_u32 \"!_h1!\" \"!_h2!\"");
-        lines.Add("if \"!_RET!\"==\"0\" call :__ply_cmp_u32 \"!_l1!\" \"!_l2!\"");
-        lines.Add("(endlocal & set \"_RET=%_RET%\")");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do set /a \"_cu64_h1=%%A, _cu64_l1=%%B\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~2\") do set /a \"_cu64_h2=%%A, _cu64_l2=%%B\"");
+        lines.Add("call :__ply_cmp_u32 \"!_cu64_h1!\" \"!_cu64_h2!\"");
+        lines.Add("if \"!_RET!\"==\"0\" call :__ply_cmp_u32 \"!_cu64_l1!\" \"!_cu64_l2!\"");
         lines.Add("goto :eof");
       }
 

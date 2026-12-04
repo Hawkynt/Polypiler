@@ -528,13 +528,13 @@ public static partial class BatchEmitter {
       result.AddRange(cliLines);
       if (this._needsWorker)
         this.EmitWorkerEntrypoint(result);
-      result.AddRange(initLines);
-      result.AddRange(this._functionLines);
-      result.AddRange(this._extraSubroutines);
+      result.AddRange(helperLines);
       result.AddRange(dispatchLines);
       result.AddRange(structLines);
       result.AddRange(enumLines);
-      result.AddRange(helperLines);
+      result.AddRange(this._functionLines);
+      result.AddRange(this._extraSubroutines);
+      result.AddRange(initLines);
 
       foreach (var line in result)
         CheckLineLength(line);
@@ -860,10 +860,20 @@ public static partial class BatchEmitter {
             }
           } else {
             lines.Add($"set \"_AL_!_HID!={constant.Values.Count.ToString(CultureInfo.InvariantCulture)}\"");
+            var packed = new StringBuilder();
             for (var i = 0; i < constant.Values.Count; ++i) {
               var formatted = FormatConstValue(elemType, constant.Values[i]);
-              lines.Add($"for %%H in (!{varName}!) do set \"_A_%%H_{i.ToString(CultureInfo.InvariantCulture)}={formatted}\"");
+              var assign = $"set \"_A_!_HID!_{i.ToString(CultureInfo.InvariantCulture)}={formatted}\"";
+              if (packed.Length > 0 && packed.Length + 3 + assign.Length > 900) {
+                lines.Add(packed.ToString());
+                packed.Clear();
+              }
+              if (packed.Length > 0)
+                packed.Append(" & ");
+              packed.Append(assign);
             }
+            if (packed.Length > 0)
+              lines.Add(packed.ToString());
           }
         } else if (constant.Type.IsString) {
           var sLit = this.EscapeStringLiteral(constant.Strings[0]);
