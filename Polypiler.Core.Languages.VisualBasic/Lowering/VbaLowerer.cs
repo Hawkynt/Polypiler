@@ -88,6 +88,7 @@ internal sealed partial class VbaLowerer(string file, List<Diagnostic> diagnosti
     parsed = SplitArrays(parsed);
     this._module = parsed.Declarations;
     this._hasClasses = parsed.Declarations.OfType<VbaClassDeclaration>().Any();
+    this._hasCurrency = MakesCurrency(parsed);
     parsed = this.HoldReplacedArrays(parsed);
     this.NameClasses(parsed.Declarations.OfType<VbaClassDeclaration>());
     this.PrepareErr(parsed.Declarations);
@@ -185,6 +186,8 @@ internal sealed partial class VbaLowerer(string file, List<Diagnostic> diagnosti
           // A reference starts as Nothing, which a global holds without an initializer.
           var global = new IrGlobal("g" + variable.Name, type.Ir, type.IsObject ? null : this.Initial(variable, type));
           this._globals[variable.Name] = (global, type);
+          if (type.IsArray && !variable.IsDynamicArray && variable.Bounds.Count > 0)
+            this._fixedGlobals.Add(variable.Name);
         }
 
         break;

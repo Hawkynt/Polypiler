@@ -36,7 +36,7 @@
   "outputs": [
     {
       "path": "types.py",
-      "sha256": "48553ce8b73a118c35f6112d8d81af5e23a3f9a0d2d444b847eff1e1d6276dd0",
+      "sha256": "4242b6bf029fc0f2038194c2606363a503742d28436345b2d6a321421dd684b0",
       "role": "source"
     }
   ],
@@ -898,7 +898,7 @@ def instance_check(n: int) -> int:
     try:
         if n == 1:
             raise MyError("x")
-        raise KeyError("k")
+        raise KeyError("'k'")
     except Exception as e_caught:
         e = _ply_cast(e_caught, Exception)
         return 1 if isinstance(e, ValueError) else 2

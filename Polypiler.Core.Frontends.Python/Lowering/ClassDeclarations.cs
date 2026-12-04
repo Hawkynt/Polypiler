@@ -69,7 +69,7 @@ internal static class ClassDeclarations {
         var fieldType = PyTypes.Held(field.Type);
         if (!Holds(field.Type)) {
           diagnostics.Add(module.File.At(field.Node, PythonFrontend.UnsupportedClassDescriptor,
-            $"'the attribute {field.Name} of {type.Name} of the type {field.Type}' is outside the first Python subset (dataclasses, simple final classes, enums): an attribute holds a number, a truth value, bytes, a tuple of numbers, an enum member or an object"));
+            $"'the attribute {field.Name} of {type.Name} of the type {field.Type}' is outside the first Python subset (dataclasses, simple final classes, enums): an attribute holds a number, a truth value, a str, bytes, a list, a tuple of numbers, an enum member or an object"));
           continue;
         }
 
@@ -83,7 +83,7 @@ internal static class ClassDeclarations {
   }
 
   /// <summary>Whether an attribute of a class can hold values of a type: what a field of an IR class can be.</summary>
-  public static bool Holds(PyType type) => type.IsNumber || type.IsBytes || type.Kind is PyKind.Object or PyKind.Enum || (type.Kind == PyKind.Optional && type.Element!.Kind == PyKind.Object)
+  public static bool Holds(PyType type) => type.IsNumber || type.IsBytes || type.Kind is PyKind.Object or PyKind.Enum or PyKind.Str or PyKind.List || (type.Kind == PyKind.Optional && type.Element!.Kind == PyKind.Object)
     || (type.Kind == PyKind.Tuple && type.Items.All(item => item.IsNumber || item.IsBytes || item.Kind is PyKind.Enum or PyKind.Tuple));
 
   /// <summary>

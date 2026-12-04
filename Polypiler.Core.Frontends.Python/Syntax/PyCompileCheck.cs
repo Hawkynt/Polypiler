@@ -1400,39 +1400,9 @@ internal sealed class PyCompileCheck {
         return;
 
       if (context.Stores.Contains(name))
-        throw Error(at, $"multiple assignments to name {Repr(name)} in pattern");
+        throw Error(at, $"multiple assignments to name {PyUnicode.Repr(name)} in pattern");
 
       context.Stores.Add(name);
-    }
-
-    /// <summary>A text as Python's <c>repr</c> of a <c>str</c> writes it (<c>unicode_repr</c>).</summary>
-    private static string Repr(string text) => QuotedRepr(PyUnicode.CodePoints(text), point => point switch {
-      < 0x20 or 0x7F => $"\\x{point:x2}",
-      < 0x7F => char.ConvertFromUtf32(point),
-      _ when PyUnicode.IsPrintable(point) => char.ConvertFromUtf32(point),
-      <= 0xFF => $"\\x{point:x2}",
-      <= 0xFFFF => $"\\u{point:x4}",
-      _ => $"\\U{point:x8}"
-    });
-
-    /// <summary>
-    /// The quotes and escapes both reprs share: single quotes unless the text holds one and no double quote,
-    /// the quote and the backslash escaped, tab, newline and carriage return by name, any other point as given.
-    /// </summary>
-    private static string QuotedRepr(IReadOnlyList<int> points, Func<int, string> other) {
-      var quote = points.Contains('\'') && !points.Contains('"') ? '"' : '\'';
-      var text = new StringBuilder().Append(quote);
-      foreach (var point in points)
-        text.Append(point switch {
-          '\\' => "\\\\",
-          '\t' => "\\t",
-          '\n' => "\\n",
-          '\r' => "\\r",
-          _ when point == quote => "\\" + quote,
-          _ => other(point)
-        });
-
-      return text.Append(quote).ToString();
     }
 
     private void Subpattern(PyNode pattern, PatternContext context) {
@@ -1532,7 +1502,7 @@ internal sealed class PyCompileCheck {
           if (pattern.Node("pattern") is not { } subpattern) {
             if (!context.AllowIrrefutable)
               throw Error(pattern, pattern.Text("name") is { } capture
-                ? $"name capture {Repr(capture)} makes remaining patterns unreachable"
+                ? $"name capture {PyUnicode.Repr(capture)} makes remaining patterns unreachable"
                 : "wildcard makes remaining patterns unreachable");
 
             Store(pattern, pattern.Text("name"), context);
@@ -1561,7 +1531,7 @@ internal sealed class PyCompileCheck {
           context.AllowIrrefutable = allow;
           foreach (var name in control!) {
             if (context.Stores.Contains(name))
-              throw Error(pattern, $"multiple assignments to name {Repr(name)} in pattern");
+              throw Error(pattern, $"multiple assignments to name {PyUnicode.Repr(name)} in pattern");
 
             context.Stores.Add(name);
           }
@@ -1622,8 +1592,8 @@ internal sealed class PyCompileCheck {
       double number => FloatRepr(number, true),
       PyComplex { Real: 0 } complex when !double.IsNegative(complex.Real) => FloatRepr(complex.Imaginary, false) + "j",
       PyComplex complex => $"({FloatRepr(complex.Real, false)}{(double.IsNegative(complex.Imaginary) ? "" : "+")}{FloatRepr(complex.Imaginary, false)}j)",
-      string text => Repr(text),
-      _ => "b" + QuotedRepr([.. ((byte[])value!).Select(b => (int)b)], point => point is >= 0x20 and < 0x7F ? ((char)point).ToString() : $"\\x{point:x2}")
+      string text => PyUnicode.Repr(text),
+      _ => "b" + PyUnicode.QuotedRepr([.. ((byte[])value!).Select(b => (int)b)], point => point is >= 0x20 and < 0x7F ? ((char)point).ToString() : $"\\x{point:x2}")
     };
 
     /// <summary>

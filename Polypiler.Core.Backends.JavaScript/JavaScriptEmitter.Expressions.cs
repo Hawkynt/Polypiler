@@ -128,6 +128,8 @@ public static partial class JavaScriptEmitter {
           return this.ArraySequence(sequence);
         case IrAwait or IrAsync:
           return this.AsyncWrite(expression);
+        case IrHost operation:
+          return (this.Host(operation), true);
         case IrVariantOf or IrVariantTagOf or IrVariantValue:
           return this.Variant(expression);
         case IrUnionOf or IrUnionTagOf or IrUnionValue:

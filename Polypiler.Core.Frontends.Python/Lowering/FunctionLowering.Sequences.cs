@@ -108,6 +108,12 @@ internal sealed partial class FunctionLowering {
     if (container.Type.Kind == PyKind.Dict)
       return this.DictItem(at, container, index);
 
+    // The element an augmented store reads from an object: its __getitem__.
+    if (container.Type.Kind == PyKind.Object && container.Type.Class!.IrMethods.GetValueOrDefault("__getitem__") is { } getter) {
+      var method = container.Type.Class.Method("__getitem__")!;
+      return (this.Effect(new IrMethodCall(PyTypes.Ir(method.Returns), getter, container.Value, [this.Coerce(index, method.Parameters[1].Type, at)])), method.Returns);
+    }
+
     var position = ExpressionTypes.Value(index.Type);
     if (!position.IsNumber || position.Kind == PyKind.Float)
       throw this.Unsupported(at, $"an index of the type {index.Type}, which raises TypeError,");

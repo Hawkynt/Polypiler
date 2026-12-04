@@ -149,8 +149,11 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
           this.Refuse(statement, PythonFrontend.UnresolvedDescriptor, $"'nonlocal {name}' is neither part of this import nor in the Python call map: no enclosing function binds '{name}'");
 
         break;
-      case "With" or "AsyncWith":
-        this.Refuse(statement, PythonFrontend.UnsupportedExceptionDescriptor, "exception construct 'with' is not supported by the Python frontend");
+      case "With":
+        // What WithExpansion left: an item outside the subset. An async with stands only in a coroutine, which is refused before its body is read.
+        var managers = WithExpansion.Managers(module.Node);
+        var refused = statement.Nodes("items").Select(item => (Item: item, Construct: WithExpansion.Refusal(item, managers, this.Quote))).First(item => item.Construct is not null);
+        this.Refuse(refused.Item.Node("context_expr")!, PythonFrontend.UnsupportedExceptionDescriptor, $"exception construct '{refused.Construct}' is not supported by the Python frontend");
         break;
       case "TryStar":
         this.Refuse(statement, PythonFrontend.UnsupportedExceptionDescriptor, "exception construct 'except*' is not supported by the Python frontend");

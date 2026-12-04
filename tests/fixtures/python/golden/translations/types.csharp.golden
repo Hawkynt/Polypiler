@@ -36,7 +36,7 @@
   "outputs": [
     {
       "path": "types.cs",
-      "sha256": "142093da5261f10a26c69bb39a74beb4abdaf31b1026555db2b7c1a340f58604",
+      "sha256": "6e442c1de81deaf99c4ee8948b7869da600dd5ff579919f1755481b83b496b14",
       "role": "source"
     }
   ],
@@ -761,7 +761,7 @@ public static class @types {
       if (n == (global::System.Numerics.BigInteger)1L) {
         throw new MyError("x");
       }
-      throw new global::System.Collections.Generic.KeyNotFoundException("k");
+      throw new global::System.Collections.Generic.KeyNotFoundException("'k'");
     } catch (global::System.Exception eCaught) {
       e = (global::System.Exception)eCaught;
       return (e is global::System.ArgumentException) ? 1 : 2;

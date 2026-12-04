@@ -31,6 +31,8 @@ internal sealed partial class VbaLowerer {
     this._procedure = name;
     this._calls.Clear();
     this._locals.Clear();
+    this._fixedArrays.Clear();
+    this._allocated.Clear();
     this._localConstants.Clear();
     this._declared.Clear();
     this._loops.Clear();
@@ -97,6 +99,8 @@ internal sealed partial class VbaLowerer {
           (type, tags) = this.VariantLocal(variable.Name);
         var local = new IrLocal(variable.Name, type.Ir);
         this._locals[variable.Name] = new(local, type, false) { Tags = tags };
+        if (type.IsArray && !variable.IsDynamicArray && variable.Bounds.Count > 0)
+          this._fixedArrays.Add(variable.Name);
         this._declared.Add(local);
         this._pending = [];
         var initial = this.Initial(variable, type);
@@ -106,6 +110,7 @@ internal sealed partial class VbaLowerer {
       }
     }
 
+    prologue.AddRange(this.DeclareAllocated(procedure.Body));
     var body = this.TopLevel(procedure.Body);
     if (this._result is not null)
       body.Add(this.Return());
@@ -496,7 +501,7 @@ internal sealed partial class VbaLowerer {
       case VbaReDim redim:
         return redim.Items.SelectMany(item => this.ReDim(item, redim.Preserve, redim.Line)).ToList();
       case VbaErase erase:
-        return erase.Targets.Select(target => this.Erase(target, erase.Line)).ToList();
+        return erase.Targets.SelectMany(target => this.Erase(target, erase.Line)).ToList();
       case VbaError error:
         return [this.Raise(error.Number, error.Line)];
       case VbaOnError onError:
@@ -547,7 +552,7 @@ internal sealed partial class VbaLowerer {
         if (variable is { Local: { } own, Type.IsVariant: true } && this.AssignedArray(own, assigned, binds) is { } whole)
           return whole;
         var coerced = this.Coerce(binds ? assigned : this.Copied(assigned), variable.Type, line);
-        return this.Write(variable, coerced);
+        return this.Holding(name.Name, this.Write(variable, coerced));
       case VbaName name:
         throw this.Unresolved(line, $"'{name.Name}' is no variable that can be assigned");
       case VbaMember { Target: VbaName { Name: var err }, Name: var member } when string.Equals(err, "Err", StringComparison.OrdinalIgnoreCase) && string.Equals(member, "Number", StringComparison.OrdinalIgnoreCase):
@@ -557,8 +562,10 @@ internal sealed partial class VbaLowerer {
         var (field, fieldType) = this.Field(recordType, member.Name, line);
         return new IrFieldStore(record, field, this.Coerce(this.Copied(this.Expression(value)), fieldType, line));
       case VbaCall { Target: var held, Arguments: [var index] } when this.ArrayHolder(held) is { } holder:
+        this.RequireAllocated(held);
         return new IrStore(Payload(holder.Expr), this.Index(index, _sequence, line), this.Coerce(this.LetValue(this.Expression(value)), VbaType.Variant, line));
       case VbaCall { Target: var arrayTarget, Arguments: [var index] }:
+        this.RequireAllocated(arrayTarget);
         var (array, arrayType) = this.Place(arrayTarget, line);
         if (!arrayType.IsArray)
           throw this.Unresolved(line, $"'{arrayType}' is no array to assign an element of");
@@ -586,10 +593,12 @@ internal sealed partial class VbaLowerer {
         if (this.Record(name.Name, assigned))
           return Pure(assigned.Expr) ? new IrBlock([]) : new IrExprStmt(assigned.Expr);
         var coerced = this.Coerce(assigned, variable.Type, line);
-        return this.Write(variable, coerced);
+        return this.Holding(name.Name, this.Write(variable, coerced));
       case VbaCall { Target: var held, Arguments: [var index] } when this.ArrayHolder(held) is { } holder:
+        this.RequireAllocated(held);
         return new IrStore(Payload(holder.Expr), this.Index(index, _sequence, line), this.Coerce(this.SetValue(this.Expression(value)), VbaType.Variant, line));
       case VbaCall { Target: var arrayTarget, Arguments: [var index] }:
+        this.RequireAllocated(arrayTarget);
         var (array, arrayType) = this.Place(arrayTarget, line);
         if (!arrayType.IsArray)
           throw this.Unresolved(line, $"'{arrayType}' is no array to assign an element of");
@@ -623,6 +632,7 @@ internal sealed partial class VbaLowerer {
         var (field, fieldType) = this.Field(recordType, member.Name, line);
         return (new IrFieldLoad(record, field), fieldType);
       case VbaCall { Target: var arrayTarget, Arguments: [var index] }:
+        this.RequireAllocated(arrayTarget);
         var (array, arrayType) = this.Place(arrayTarget, line);
         if (!arrayType.IsArray)
           throw this.Unresolved(line, $"'{arrayType}' is no array");
@@ -936,19 +946,8 @@ internal sealed partial class VbaLowerer {
     }
 
     statements.Add(this.Write(variable, created));
+    statements.AddRange(this.Allocated(name.Name, true));
     return statements;
-  }
-
-  private IrStmt Erase(VbaExpr target, int line) {
-    if (this.VariantLocal(target) is { } held)
-      return this.VariantErase(((VbaName)target).Name, held);
-    if (target is not VbaName name || this.Lookup(name.Name) is not { Type.IsArray: true } variable)
-      throw this.Unresolved(line, "Erase of something that is no array variable");
-    if (variable.Global is not null)
-      throw this.Unsupported(line, $"Erase of the module-level array '{name.Name}', which the IR's globals cannot replace");
-
-    var empty = new IrNewArray(variable.Type.Ir, new IrConst(IrType.I32, 0));
-    return this.Write(variable, empty);
   }
 
   #endregion

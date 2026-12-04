@@ -318,6 +318,11 @@ public sealed class VisualBasicVariantTests {
     Assert.That(Run(module, "F"), Is.EqualTo("2"));
   }
 
+  /// <summary>A Currency from outside the procedure, an element of a Variant array, takes the helpers that know one (#1809).</summary>
+  [Test]
+  public void ACurrency_FromAnElement_IsKeptByItsOperations()
+    => Assert.That(Run(Import(Function("String", "Dim a\na = Array(CCur(2.5), 1)\nF = CStr(a(0) * 2) & TypeName(a(0) + a(1))")), "F"), Is.EqualTo("5Currency"));
+
   [Test]
   public void ALongLong_OfAVariant_IsTypedByTheFramework() {
     var module = Import(Function("String", "Dim v\nv = 1^\nF = CStr(v)"));

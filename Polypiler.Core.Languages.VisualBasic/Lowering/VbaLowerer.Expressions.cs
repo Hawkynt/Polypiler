@@ -129,6 +129,7 @@ internal sealed partial class VbaLowerer {
       if (this.Lookup(name.Name) is { Type.IsArray: true } || this._localConstants.ContainsKey(name.Name)) {
         if (call.Arguments.Count != 1)
           throw this.Unsupported(call.Line, "a multidimensional array");
+        this.RequireAllocated(name);
         var array = this.Name(name);
         return this.Element(new IrArrayLoad(array.Expr, this.Index(call.Arguments[0], array.Type, call.Line)), array.Type.Element!);
       }
@@ -138,8 +139,10 @@ internal sealed partial class VbaLowerer {
           && (held.Type.IsObject || (held.Tags & VbaTags.Object) != VbaTags.None))
         return this.DefaultCall(held, call.Arguments, call.Line);
 
-      if (call.Arguments.Count == 1 && this.ArrayHolder(name) is { } holder)
+      if (call.Arguments.Count == 1 && this.ArrayHolder(name) is { } holder) {
+        this.RequireAllocated(name);
         return this.VariantElement(holder, call.Arguments[0], call.Line);
+      }
 
       if ((this._inference?.Candidates.Contains(name.Name) == true || this.Lookup(name.Name) is { Type.IsVariant: true }) && !this._procedures.ContainsKey(name.Name))
         throw this.Unsupported(call.Line, $"an element of the Variant '{name.Name}', which may hold no array or another kind as well");

@@ -38,11 +38,13 @@ public sealed class LoweringBranchTests {
   /// <summary>An element is stored into a list, a bytearray and an object with __setitem__, augmented too; other stores raise TypeError and are refused. Every value is the one CPython 3.14 gives.</summary>
   [TestCase("def f(n: int) -> int:\n    xs = [1, 2, 3]\n    xs[n] += 10\n    b = bytearray(b\"abc\")\n    b[n] += 1\n    return xs[2] + b[2]\n", "f", "int 113", 2L)]
   [TestCase("def f(n: int) -> int:\n    xs = [1, 2, 3]\n    xs[n] += 10\n    b = bytearray(b\"abc\")\n    b[n] += 1\n    return xs[2] + b[2]\n", "f", "raise IndexError", 5L)]
+  [TestCase("class Box:\n    def __init__(self) -> None:\n        self.v = [0, 0, 0]\n\n    def __getitem__(self, i: int) -> int:\n        return self.v[i]\n\n    def __setitem__(self, i: int, x: int) -> None:\n        self.v[i] = x\n\ndef f(n: int) -> int:\n    b = Box()\n    b[n] = 5\n    b[n] += 2\n    return b[n]\n", "f", "int 7", 1L)]
+  [TestCase("class Box:\n    def __init__(self) -> None:\n        self.v = [0, 0, 0]\n\n    def __getitem__(self, i: int) -> int:\n        return self.v[i]\n\n    def __setitem__(self, i: int, x: int) -> None:\n        self.v[i] = x\n\ndef f(n: int) -> int:\n    b = Box()\n    b[n] = 5\n    b[n] += 2\n    return b[n]\n", "f", "int 7", -1L)]
+  [TestCase("class Box:\n    def __init__(self) -> None:\n        self.v = [0, 0, 0]\n\n    def __getitem__(self, i: int) -> int:\n        return self.v[i]\n\n    def __setitem__(self, i: int, x: int) -> None:\n        self.v[i] = x\n\ndef f(n: int) -> int:\n    b = Box()\n    b[n] = 5\n    b[n] += 2\n    return b[n]\n", "f", "raise IndexError", 5L)]
   public void Stores_RunAsCPython(string source, string function, string expected, params object[] arguments)
     => Assert.That(PythonSnippet.Run(source, function, arguments), Is.EqualTo(expected));
 
   /// <summary>An element is stored into a list, a bytearray and an object with __setitem__, augmented too; other stores raise TypeError and are refused. Each is refused with exactly these diagnostics.</summary>
-  [TestCase("class Box:\n    def __init__(self) -> None:\n        self.v = [0, 0, 0]\n\n    def __getitem__(self, i: int) -> int:\n        return self.v[i]\n\n    def __setitem__(self, i: int, x: int) -> None:\n        self.v[i] = x\n\ndef f(n: int) -> int:\n    b = Box()\n    b[n] = 5\n    b[n] += 2\n    return b[n]\n", "snippet.py(3,9): error PLY1840: 'the attribute v of Box of the type list[int]' is outside the first Python subset (dataclasses, simple final classes, enums): an attribute holds a number, a truth value, bytes, a tuple of numbers, an enum member or an object")]
   [TestCase("def f(n: int) -> int:\n    b = bytearray(b\"abc\")\n    b[0] = 1.5\n    return 0\n", "snippet.py(3,5): error PLY1802: 'storing a value of the type float into a bytearray, which raises TypeError,' is not supported by the Python frontend")]
   [TestCase("def f(s: str) -> int:\n    s[0] = \"a\"\n    return 0\n", "snippet.py(2,5): error PLY1802: 'assignment to an element of a value of the type str, which raises TypeError,' is not supported by the Python frontend")]
   [TestCase("class Box:\n    def __init__(self) -> None:\n        self.v = 1\n\ndef f(n: int) -> int:\n    return Box()[0]\n", "snippet.py(6,12): error PLY1802: 'Box()[0] of an object of Box, which has no __getitem__, and raises TypeError' is not supported by the Python frontend")]
@@ -184,14 +186,14 @@ public sealed class LoweringBranchTests {
   public void Bytes_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 
-  /// <summary>Attributes hold tuples, optional objects, bytes and bools; a str or a tuple of a str is refused. Every value is the one CPython 3.14 gives.</summary>
+  /// <summary>Attributes hold tuples, optional objects, bytes, bools, strs and lists; an optional str or a tuple of a str is refused. Every value is the one CPython 3.14 gives.</summary>
   [TestCase("class C:\n    def __init__(self, n: int) -> None:\n        self.t = (n, 1.5)\n        self.o: C | None = None\n        self.b = b\"x\"\n        self.f = True\n\ndef f(n: int) -> float:\n    c = C(n)\n    c.o = C(n + 1)\n    return c.t[0] + c.t[1] + (c.o.t[0] if c.o is not None else 0) + len(c.b) + c.f\n", "f", "float 8.5", 2L)]
   public void Records_RunAsCPython(string source, string function, string expected, params object[] arguments)
     => Assert.That(PythonSnippet.Run(source, function, arguments), Is.EqualTo(expected));
 
-  /// <summary>Attributes hold tuples, optional objects, bytes and bools; a str or a tuple of a str is refused. Each is refused with exactly these diagnostics.</summary>
-  [TestCase("class C:\n    def __init__(self, n: int) -> None:\n        self.s = \"a\"\n\ndef f(n: int) -> int:\n    return 0\n", "snippet.py(3,9): error PLY1840: 'the attribute s of C of the type str' is outside the first Python subset (dataclasses, simple final classes, enums): an attribute holds a number, a truth value, bytes, a tuple of numbers, an enum member or an object")]
-  [TestCase("class C:\n    def __init__(self, n: int) -> None:\n        self.t = (n, \"a\")\n\ndef f(n: int) -> int:\n    return 0\n", "snippet.py(3,9): error PLY1840: 'the attribute t of C of the type tuple[int, str]' is outside the first Python subset (dataclasses, simple final classes, enums): an attribute holds a number, a truth value, bytes, a tuple of numbers, an enum member or an object")]
+  /// <summary>Attributes hold tuples, optional objects, bytes, bools, strs and lists; an optional str or a tuple of a str is refused. Each is refused with exactly these diagnostics.</summary>
+  [TestCase("class C:\n    def __init__(self, n: int) -> None:\n        self.s = None\n\n    def name(self) -> None:\n        self.s = \"a\"\n\ndef f(n: int) -> int:\n    return 0\n", "snippet.py(3,9): error PLY1840: 'the attribute s of C of the type None | bool | int | float | str' is outside the first Python subset (dataclasses, simple final classes, enums): an attribute holds a number, a truth value, a str, bytes, a list, a tuple of numbers, an enum member or an object")]
+  [TestCase("class C:\n    def __init__(self, n: int) -> None:\n        self.t = (n, \"a\")\n\ndef f(n: int) -> int:\n    return 0\n", "snippet.py(3,9): error PLY1840: 'the attribute t of C of the type tuple[int, str]' is outside the first Python subset (dataclasses, simple final classes, enums): an attribute holds a number, a truth value, a str, bytes, a list, a tuple of numbers, an enum member or an object")]
   public void Records_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 

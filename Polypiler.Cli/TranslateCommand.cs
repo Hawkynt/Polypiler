@@ -55,7 +55,7 @@ namespace Polypiler.Cli;
 /// own way: for C# it names the target framework, and <c>--langversion</c> raises the version of the
 /// language above the one the profile brings; for JavaScript it names the language level, and
 /// <c>--module</c>, <c>--global</c> and <c>--typed-arrays</c> say how the file is packaged and what
-/// an ECMAScript 5 engine has; for Rust it names the edition, <c>--rust-version</c> raises the
+/// an ECMAScript 5 engine has, and <c>--js-host</c> whether it runs on node or in a browser (ADR 0010); for Rust it names the edition, <c>--rust-version</c> raises the
 /// minimum supported Rust version above the one the edition brings, and <c>--trap-policy</c> chooses
 /// whether a trap panics or is an error value (ADR 0008). The pipeline options <c>--opt</c>, <c>--disable-opt</c> and
 /// <c>--explain-opt</c> (ADR 0004) apply to every pair: the optimizer runs between the frontend and
@@ -95,6 +95,7 @@ public sealed partial class TranslateCommand : ICliCommand {
   private const string Module = "--module";
   private const string Global = "--global";
   private const string TypedArrays = "--typed-arrays";
+  private const string JsHost = "--js-host";
   private const string Float = "--float";
   private const string Opt = "--opt";
   private const string DisableOpt = "--disable-opt";
@@ -148,6 +149,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     [Module] = "JavaScript: how the file is packaged",
     [Global] = "JavaScript: the global object a script declares",
     [TypedArrays] = "JavaScript: an ECMAScript 5 engine with typed arrays",
+    [JsHost] = "JavaScript: the host, node (the default of esm and cjs) or browser (the default of iife)",
     [Float] = "the floating-point mode",
     [Namespace] = "C# and C++: the namespace of the generated code",
     [Instantiate] = "C#: an instantiation of a public generic method that the class itself does not use",
@@ -880,7 +882,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     NativeAccuracy.Node,
     options => JavaScriptProfileOf(options).Profile!.ToString(),
     new RuleTarget(capabilities.RemainderFromQuotient),
-    [new(Profile, "<name>"), new(Module, Choice(JavaScriptProfile.ModuleNames)), new(Global, "<name>"), new(TypedArrays, null), new(Float, FloatChoice), new(Bind, "<library=module-or-global>")],
+    [new(Profile, "<name>"), new(Module, Choice(JavaScriptProfile.ModuleNames)), new(Global, "<name>"), new(TypedArrays, null), new(JsHost, Choice(JavaScriptProfile.HostNames)), new(Float, FloatChoice), new(Bind, "<library=module-or-global>")],
     options => FloatMisuse(options) ?? JavaScriptProfileOf(options).Error ?? BindMisuse(options),
     (module, options) => JavaScriptEmitter.Legalize(module, implementations, JavaScriptProfileOf(options).Profile!, FloatModeOf(options), capabilities),
     (module, options) => JavaScriptEmitter.Check(module, JavaScriptProfileOf(options).Profile!, capabilities),
@@ -892,7 +894,15 @@ public sealed partial class TranslateCommand : ICliCommand {
     JavaScriptProfile.TryParse(
       options.GetValueOrDefault(Profile), options.GetValueOrDefault(Module), options.GetValueOrDefault(Global), options.ContainsKey(TypedArrays),
       out var profile, out var error);
-    return (profile is null ? null : profile with { Bindings = BindingsOf(options) }, error);
+    if (profile is null)
+      return (null, error);
+
+    profile = profile with { Bindings = BindingsOf(options) };
+    if (options.GetValueOrDefault(JsHost) is not { } named)
+      return (profile, null);
+
+    return JavaScriptProfile.HostNamed(named) is { } host ? (profile with { Host = host }, null)
+      : (null, $"unknown JavaScript host '{named}'; the hosts are {string.Join(", ", JavaScriptProfile.HostNames.Select(name => $"'{name}'"))}");
   }
 
   /// <summary>The C# backend with a capability table.</summary>

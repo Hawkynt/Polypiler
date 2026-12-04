@@ -217,6 +217,7 @@ internal static class VBScriptClassic {
     // The parser reports a ReDim without a bound, as cscript does.
     VbsReDimStmt redim
       => new VbaReDim(redim.Preserve, [.. redim.Variables.Select(variable => new VbaReDimItem(new VbaName(variable.Name, "", variable.Line), [new VbaBound(null, Expression(variable.UpperBound!))], null))], redim.Line),
+    VbsEraseStmt erase => new VbaErase([new VbaName(erase.Name, "", erase.Line)], erase.Line),
     VbsAssignStmt { IsSet: true } set => new VbaSet(Expression(set.Target), Expression(set.Value), set.Line),
     VbsAssignStmt assign => new VbaAssign(Expression(assign.Target), Expression(assign.Value), assign.Line),
     VbsCallStmt call => new VbaCallStatement(Expression(call.Target), [.. call.Arguments.Select(Expression)], call.Line),

@@ -15,7 +15,7 @@ namespace Polypiler.Core.Frontends.Python.Resolution;
 internal sealed class ClassCollector(ModuleModel module, List<Diagnostic> diagnostics) {
 
   /// <summary>The special methods a class may define, beside <c>__init__</c>.</summary>
-  public static readonly IReadOnlySet<string> SpecialMethods = new HashSet<string> { "__init__", "__eq__", "__len__", "__getitem__", "__setitem__" };
+  public static readonly IReadOnlySet<string> SpecialMethods = new HashSet<string> { "__init__", "__eq__", "__len__", "__getitem__", "__setitem__", "__enter__", "__exit__" };
 
   private void Refuse(PyNode node, string feature, string issue)
     => diagnostics.Add(module.File.At(node, PythonFrontend.UnsupportedClassDescriptor,
