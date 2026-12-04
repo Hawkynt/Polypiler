@@ -7977,6 +7977,11 @@
       "bytes": 1746
     },
     {
+      "path": "tests/fixtures/python/case/golden/case.golden",
+      "sha256": "d08d8c039f8b46339f27b07fd8b2418696059dd2d7ac7bd8c90b575725f0b4b0",
+      "bytes": 3735
+    },
+    {
       "path": "tests/fixtures/python/fallback/golden/fallback.golden",
       "sha256": "af2ab6ada918f593fb7e7c3a85be9d91beeb264d5c31442a55343cee8bb4d076",
       "bytes": 2821
