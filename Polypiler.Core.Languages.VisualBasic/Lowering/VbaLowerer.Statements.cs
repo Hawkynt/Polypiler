@@ -14,7 +14,16 @@ internal sealed partial class VbaLowerer {
     /// <summary>The kinds the variable may hold when it is a <c>Variant</c>, of a fixed type or dynamic; none for a typed one.</summary>
     public VbaTags Tags { get; init; }
 
+    /// <summary>Whether the source declares the variable an array, <c>Dim b()</c> or <c>Dim b(n)</c>.</summary>
+    public bool IsDeclaredArray { get; init; }
+
   }
+
+  /// <summary>The module's variables the source declares arrays, <c>Dim g()</c> or <c>Dim g(n)</c>.</summary>
+  private readonly HashSet<string> _moduleArrays = new(StringComparer.OrdinalIgnoreCase);
+
+  /// <summary>The locals the source declares arrays, by the declaration: the split of the webs makes new ones.</summary>
+  private readonly HashSet<VbaVariable> _declaredArrays = new(ReferenceEqualityComparer.Instance);
 
   private readonly Dictionary<string, Variable> _locals = new(StringComparer.OrdinalIgnoreCase);
   private readonly Dictionary<string, VbaValue> _localConstants = new(StringComparer.OrdinalIgnoreCase);
@@ -98,7 +107,7 @@ internal sealed partial class VbaLowerer {
         if (type.IsVariant)
           (type, tags) = this.VariantLocal(variable.Name);
         var local = new IrLocal(variable.Name, type.Ir);
-        this._locals[variable.Name] = new(local, type, false) { Tags = tags };
+        this._locals[variable.Name] = new(local, type, false) { Tags = tags, IsDeclaredArray = this._declaredArrays.Contains(variable) };
         if (type.IsArray && !variable.IsDynamicArray && variable.Bounds.Count > 0)
           this._fixedArrays.Add(variable.Name);
         this._declared.Add(local);
@@ -530,6 +539,8 @@ internal sealed partial class VbaLowerer {
   private IrStmt Assign(VbaExpr target, VbaExpr value, int line, bool binds = false) {
     switch (target) {
       case VbaName bare when this.IsClassName(bare.Name):
+        if (this.Script && this._class!.Fields.TryGetValue(bare.Name, out var arrayField) && arrayField.Variable.IsArray)
+          return this.LetIntoArray(value);
         return this.ClassStore(bare.Name, [], value, Access.Let, line, target);
       case VbaCall { Target: VbaName bare, Arguments: var indices } when this.IsClassName(bare.Name) && !this._class!.Fields.ContainsKey(bare.Name):
         return this.ClassStore(bare.Name, indices, value, Access.Let, line, target);
@@ -543,6 +554,8 @@ internal sealed partial class VbaLowerer {
       case VbaCall { Target: VbaMember { Target: var owner } member, Arguments: var indices } when this.Script && !IsErr(owner):
         return this.Stored(owner, member.Name, Access.Let, indices, value, line, target);
       case VbaName name when this.Lookup(name.Name) is { } variable:
+        if (this.Script && !binds && (this._locals.TryGetValue(name.Name, out var declared) ? declared.IsDeclaredArray : this._moduleArrays.Contains(name.Name)))
+          return this.LetIntoArray(value);
         if (variable.Global is not null && variable.Type.IsArray)
           throw this.Unsupported(line, $"the assignment of the module-level array '{name.Name}', which the IR's globals cannot replace");
         var assigned = binds ? this.Expression(value) : this.LetValue(this.Expression(value));
@@ -574,6 +587,18 @@ internal sealed partial class VbaLowerer {
       default:
         throw this.Unsupported(line, "an assignment to something that is no variable, element or field");
     }
+  }
+
+  /// <summary>
+  /// A whole <c>Let</c> into a variable a script declares an array, <c>Dim b()</c> or <c>Dim b(n)</c>: the
+  /// value is evaluated for its effects, then error 13, which Microsoft's cscript raises; the array
+  /// stays as it was (#1808). A <c>Variant</c> that holds an array takes any value.
+  /// </summary>
+  private IrStmt LetIntoArray(VbaExpr value) {
+    var evaluated = this.Expression(value);
+    return Pure(evaluated.Expr)
+      ? Throw(IrExceptionClass.InvalidCastException)
+      : new IrBlock([new IrExprStmt(evaluated.Expr), Throw(IrExceptionClass.InvalidCastException)]);
   }
 
   /// <summary>

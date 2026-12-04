@@ -85,6 +85,12 @@ internal sealed partial class VbaLowerer(string file, List<Diagnostic> diagnosti
   }
 
   public IrModule? Lower(VbaModule parsed) {
+    // The arrays the source declares, before the split of the webs makes Variants arrays too (#1808).
+    this._declaredArrays.UnionWith(parsed.Declarations.OfType<VbaProcedure>()
+      .Concat(parsed.Declarations.OfType<VbaClassDeclaration>().SelectMany(type => type.Members))
+      .SelectMany(procedure => Dims(procedure.Body)).SelectMany(dim => dim.Variables).Where(variable => variable.IsArray));
+    this._moduleArrays.UnionWith(parsed.Declarations.OfType<VbaVariableDeclaration>().SelectMany(declaration => declaration.Variables)
+      .Where(variable => variable.IsArray).Select(variable => variable.Name));
     parsed = SplitArrays(parsed);
     this._module = parsed.Declarations;
     this._hasClasses = parsed.Declarations.OfType<VbaClassDeclaration>().Any();
