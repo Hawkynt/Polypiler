@@ -1053,10 +1053,12 @@ public static partial class CSharpEmitter {
     /// Whether a declaration leaves its type to the compiler: where the language has <c>var</c> and
     /// the initializer is written as an expression of exactly the variable's type — which a constant
     /// is not, because it stands without its suffix, nor a narrow integer that C# makes an
-    /// <c>int</c> unasked. Inside a class named <c>var</c> the word is that class.
+    /// <c>int</c> unasked. Inside a class named <c>var</c> the word is that class. Nor is a variant made
+    /// of its tag: C# types <c>new VariantBox(…)</c> as the box, where the variable is an <c>object</c>
+    /// that later takes any value (#1795).
     /// </summary>
     private bool Infers(IrDeclare declare)
-      => declare.Initializer is { } initializer and not IrConst and not IrStructDefault and not IrNull && Promoted(initializer) == initializer && initializer.Type == declare.Local.Type && !declare.Local.Type.IsView && !declare.Local.Type.IsMemory && !declare.Local.Type.IsOptional && !declare.Local.Type.IsFunction && !declare.Local.Type.IsPointer
+      => declare.Initializer is { } initializer and not IrConst and not IrStructDefault and not IrNull and not IrVariantOf && Promoted(initializer) == initializer && initializer.Type == declare.Local.Type && !declare.Local.Type.IsView && !declare.Local.Type.IsMemory && !declare.Local.Type.IsOptional && !declare.Local.Type.IsFunction && !declare.Local.Type.IsPointer
         && this.ClassName != "var" && this.Has(CSharpFeature.ImplicitlyTypedLocal);
 
     /// <summary>
