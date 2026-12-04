@@ -352,7 +352,8 @@ internal static class ExpressionTypes {
       receiver = receiver.Element!;
 
     return (receiver.Kind, name) switch {
-      (PyKind.List, "append" or "extend") => PyType.None,
+      (PyKind.List, "append" or "extend" or "insert" or "remove" or "clear" or "reverse" or "sort") => PyType.None,
+      (PyKind.List, "index" or "count") => PyType.Int,
       (PyKind.List, "pop") => receiver.Element!,
       (PyKind.List or PyKind.Dict or PyKind.Set, "copy") => receiver,
       (PyKind.Dict, "get") => arguments.Count > 1 ? Joined([receiver.Element!, Of(arguments[1], scope)]) : PyType.Optional(receiver.Element!),
