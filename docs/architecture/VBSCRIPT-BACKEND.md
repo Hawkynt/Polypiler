@@ -2,7 +2,8 @@
 
 **Status:** implemented for the VBScript 5.8 subset of the README support matrix
 ([#1133](https://github.com/Hawkynt/Polypiler/issues/1133)), with arrays shared by two holders
-copied only where no run can tell ([#1772](https://github.com/Hawkynt/Polypiler/issues/1772)),
+copied only where no run can tell ([#1772](https://github.com/Hawkynt/Polypiler/issues/1772)), also through a
+collection or a field passed to an array parameter ([#1784](https://github.com/Hawkynt/Polypiler/issues/1784)),
 checked by Microsoft's cscript and by Wine's. Related: [VBScript frontend](VBSCRIPT-FRONTEND.md).
 
 The backend (`Polypiler.Core.Backends.VBScript`) writes a verified IR module as a standalone VBScript
@@ -56,5 +57,30 @@ through the temporaries that the frontends and the legalization make, such as th
 Preserve` builds or the one a `For Each` walks. The VBScript fixtures translate as before. An array
 parameter is still `ByRef`, which shares the caller's variable.
 
-A copy made by a collection element (`ply_List`, `ply_Map`) or by a field passed as a `ByRef`
-argument (`F(o.items)`) is not covered here.
+## An array in a collection, and a field passed to an array parameter
+
+VBScript makes three more copies of an array (#1784):
+
+- **A collection stores and lends copies.** A list or a map (`ply_List`, `ply_Map`) stores a copy of
+  the array it is given, and `l(0)` gives back another copy.
+- **A field passed `ByRef` is a temporary.** `F(o.items)` passes a copy, so the callee's element
+  stores are lost. Wine's cscript confirms this.
+
+The backend keeps the arrays in a collection from ever changing in place. Once that holds, a copy of
+one is the same array to every run. So:
+
+- **An array put into a collection** is checked like any other copy. An array that an expression
+  makes is put in as it is, and so is a local that is moved in. An array that a local, a field or a
+  global still holds is refused: `the array a assigned to a collection`.
+- **An array a collection lends** may be indexed or measured (`l(0)(1)`, `UBound(l(0))`). It may be
+  given to a local of the function that is only indexed and measured, including the element of a
+  `For Each` over the collection. It may be passed to a parameter that the callee only indexes and
+  measures. Any other use is refused with `an array of a collection ...`: an element store into it,
+  a local that changes or passes it on, a field, the result, a function value, or any other operation.
+- **A field passed to an array parameter** is refused when the callee does more than index and
+  measure the parameter: `the array the field Items passed to the parameter p of W`. A call chosen at
+  run time checks every method that overrides the same root method or implements the interface
+  method. A function value is never known, so a field passed to one is refused.
+
+These rules are deliberately narrow. Sharing an array that is really aliased and changed, instead of
+refusing it, is the follow-up #1785.
