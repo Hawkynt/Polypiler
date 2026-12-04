@@ -106,6 +106,8 @@ internal sealed partial class VbaLowerer {
   }
 
   private VbaValue Member(VbaMember member) {
+    if (this.HostMember(member) is { } host)
+      return host;
     if (member.Target is VbaName { Name: var objectName } && string.Equals(objectName, "Err", StringComparison.OrdinalIgnoreCase)) {
       if (string.Equals(member.Name, "Number", StringComparison.OrdinalIgnoreCase))
         return new(new IrGlobalRef(this.Err), VbaType.Long);
@@ -122,6 +124,8 @@ internal sealed partial class VbaLowerer {
   }
 
   private VbaValue Call(VbaCall call) {
+    if (this.HostArgument(call) is { } argument)
+      return argument;
     if (call.Target is VbaName named && !this._locals.ContainsKey(named.Name) && this.ClassName(named.Name, call.Arguments, call.Line, call) is { } member)
       return member;
 
