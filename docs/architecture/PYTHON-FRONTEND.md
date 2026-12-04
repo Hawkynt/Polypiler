@@ -380,13 +380,48 @@ their order. `__exit__` is given the exception for its type and its traceback to
 exactly when the exception is, and a test against `None` is all the import lets them see; its
 parameters are typed `BaseException | None` by those calls. `__exit__(self, *args)` whose `args` is
 never read takes those three parameters instead. An `__exit__` that returns nothing never suppresses.
-A manager of a library (`open`, locks, `contextlib`), a target other than a name and a `with` at module
-level are refused with `PLY1843` or `PLY1810`, naming the `with`, a `yield` inside one as inside a
-`try` with `except` (#760). A function whose end a suppressed exception reaches returns `None`
+A file of `open()` is the one manager of the library: its `__exit__` closes it and never suppresses, so
+the expansion raises the exception again without a test and what the block assigns is bound after the
+`with`. Any other manager of a library (locks, `contextlib`), a target other than a name and a `with`
+at module level are refused with `PLY1843` or `PLY1810`, naming the `with`, a `yield` inside one as
+inside a `try` with `except` (#760). A function whose end a suppressed exception reaches returns `None`
 there, as CPython does.
+
+The OS exceptions (#1761) are the IR's error of the host, `IoError` (ADR 0010): `OSError`, with
+`IOError` and `EnvironmentError` the same class, is `IoError`; `FileNotFoundError`, `PermissionError`,
+`FileExistsError`, `IsADirectoryError` and `NotADirectoryError` are `IoError` of one kind each, and
+`UnicodeDecodeError` is `IoError` of invalid data, which `except OSError` does not select, as in
+Python. `e.errno` is the number POSIX gives the kind (`ENOENT` 2, `EACCES` 13, `EEXIST` 17, `EISDIR`
+21, `ENOTDIR` 20; 0 for an error the host does not classify), `e.filename` the path, `e.strerror` the
+platform's message. A `try` one of whose handlers selects a kind is lowered as Python's handlers are:
+one clause that catches every exception and tests each handler in its order - its class, then the
+kind - raising again what none selects, after the `finally` blocks inside the `try` have run.
 
 `raise … from`, `except*`, exception classes with members, and `return`, `break` or `continue` in a
 `finally` are `PLY1843`.
+
+## Files
+
+`open(file, mode='r', encoding=None, newline=None)` (#1761), positional or by keyword, is the IR's open of
+the host (ADR 0010): the modes `r`, `w`, `a` and `x`, each with `b` or `t`; the encodings `utf-8`,
+`utf-8-sig`, `latin-1`, `ascii` and `utf-16` by any of the aliases CPython's codec registry has for
+them, `utf-8` where the call names none - never the locale (ADR 0010 item 4); the newlines `None`,
+`''`, `'\n'`, `'\r\n'` and `'\r'`. The mode, the encoding and the newline must be constants (`PLY1802`).
+What CPython refuses of them raises where CPython raises it: `ValueError` for a mode it does not
+read and for an encoding or a newline given to a binary file before the file is opened; `ValueError`
+for another newline and `LookupError` for a name no codec has after it, the file created or emptied
+as its mode says and closed again. Another codec of CPython (`cp1252`, `utf-32`, …), a mode with `+`
+and `buffering`, `errors`, `closefd` and `opener` are `PLY1833`.
+
+A file object is a class of the module (`Model/PyFiles`) around the IR's open file, a text one of
+`str` and a binary one of `bytes`, that also keeps whether it was closed and whether its mode reads
+or writes: `read()`, `readline()`, `readlines()`, `write(s)` (the count of code points or bytes
+written), `close()` (again does nothing), `closed`, `for line in f` (a line at a time, each with its
+end) and `with open(…) as f`. A read or a write of a closed file raises `ValueError` ("I/O operation
+on closed file."), a read of a file opened for writing and the other way round `io.UnsupportedOperation`,
+an `OSError`, as CPython raises them. `os.path.exists` and `os.remove` (also `from os import path`
+and `from os import remove`) are the IR's. Any other method, a size given to `read`, `seek`, `tell`
+and the other functions of `os` are `PLY1833`, naming the call.
 
 ## Functions and modules
 
@@ -451,6 +486,10 @@ Beside `py-number-widened`, `py-int-power-sign` and `py-complex-power`:
 - `py-sort-nan`: floats sorted with a NaN among them may come out in another order than timsort's.
 - `py-str-surrogates`: a str is held as UTF-16, so a lone high surrogate followed by a lone low one,
   made with `chr`, is one code point where Python has two.
+- The OS exceptions are told apart by the kind of the IR's error: an `OSError` the program raises
+  itself, `FileNotFoundError("x")` included, is of no kind, so a handler of a subclass does not select
+  it; `UnicodeDecodeError` is no `ValueError` to a handler; and `e.errno` is 0, not `None`, for an
+  error the host does not classify, `io.UnsupportedOperation` among them.
 
 ## Tests
 
