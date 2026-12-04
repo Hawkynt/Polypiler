@@ -65,6 +65,9 @@ internal sealed record VbsDimDecl(IReadOnlyList<VbsDimVar> Variables, bool IsPub
 
 internal sealed record VbsReDimStmt(bool Preserve, IReadOnlyList<VbsDimVar> Variables, int Line, int Column) : VbsStmt(Line, Column);
 
+/// <summary><c>Erase name</c>: the elements of a fixed array back to <c>Empty</c>, a dynamic array released (#1775).</summary>
+internal sealed record VbsEraseStmt(string Name, int Line, int Column) : VbsStmt(Line, Column);
+
 internal sealed record VbsProcedureDecl(
   VbsProcedureKind Kind,
   string Name,

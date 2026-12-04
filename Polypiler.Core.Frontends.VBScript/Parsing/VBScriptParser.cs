@@ -203,6 +203,13 @@ internal sealed partial class VBScriptParser {
     return new(preserve is not null, variables, keyword.Line, keyword.Column);
   }
 
+  /// <summary>
+  /// <c>Erase</c> of one array. VBScript's takes one name; a list of them is cscript's runtime error 450,
+  /// which the frontend refuses at the statement rather than lower to that error.
+  /// </summary>
+  private VbsStmt Erase(VBScriptToken keyword, VBScriptToken name, bool more)
+    => more ? new VbsUnsupportedStmt("Erase of more than one array", keyword.Line, keyword.Column) : new VbsEraseStmt(name.Text, keyword.Line, keyword.Column);
+
   /// <summary>The upper bound of an array; a second one is refused, at the variable's name, as VBScript arrays have one dimension here.</summary>
   private VbsExpr Bound(VbsExpr bound, bool more) {
     if (more)
