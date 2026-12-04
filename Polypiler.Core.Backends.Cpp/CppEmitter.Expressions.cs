@@ -23,7 +23,7 @@ public static partial class CppEmitter {
         IrConditional cond => $"({this.EmitExpr(cond.Condition)} ? {this.EmitExpr(cond.WhenTrue)} : {this.EmitExpr(cond.WhenFalse)})",
         IrCall call => this.EmitCall(call),
         IrStep step => this.EmitStep(step),
-        IrBind bind => $"[&]() {{ {this.LocalAccess(bind.Local)} = {this.EmitExpr(bind.Value)}; return {this.LocalAccess(bind.Local)}; }}()",
+        IrBind bind => $"[&]() {{ {this.Assignment(bind.Local, this.EmitExpr(bind.Value))}; return {this.LocalAccess(bind.Local)}; }}()",
         IrArrayLoad load => this.EmitArrayLoad(load),
         IrArrayLength length => this.EmitArrayLength(length),
         IrNewArray newArray => this.EmitNewArray(newArray),
@@ -38,8 +38,8 @@ public static partial class CppEmitter {
         IrMethodCall methodCall => this.EmitMethodCall(methodCall),
         IrReferenceEquals refEq => $"({this.EmitExpr(refEq.Left)} == {this.EmitExpr(refEq.Right)})",
         IrNone none => $"{this.CppType(none.Type, inHeader: false)}{{}}",
-        IrSome some => $"{this.CppType(some.Type, inHeader: false)}({this.EmitExpr(some.Value)})",
-        IrIsNone isNone => $"(!({this.EmitExpr(isNone.Value)}).has_value())",
+        IrSome some => this.EmitSome(some),
+        IrIsNone isNone => this.EmitIsNone(isNone),
         IrUnwrap unwrap => this.EmitUnwrap(unwrap),
         IrCoalesce coalesce => this.EmitCoalesce(coalesce),
         IrIsNull isNull => $"(({this.EmitExpr(isNull.Value)}) == nullptr)",
@@ -371,7 +371,8 @@ public static partial class CppEmitter {
       var val = this.EmitExpr(coalesce.Value);
       var fb = this.EmitExpr(coalesce.Fallback);
       var unwrapExpr = coalesce.Fallback.Type.IsOptional ? "ply_opt" : "*ply_opt";
-      return $"[&]() {{ auto ply_opt = {val}; return ply_opt.has_value() ? {unwrapExpr} : ({fb}); }}()";
+      var holds = IsShared(coalesce.Value.Type) ? "ply_opt != nullptr" : "ply_opt.has_value()";
+      return $"[&]() {{ auto ply_opt = {val}; return {holds} ? {unwrapExpr} : ({fb}); }}()";
     }
 
     private string EmitIntrinsic(IrIntrinsic intrinsic) {

@@ -10,9 +10,12 @@ namespace Polypiler.Tooling.Integrity;
 
 /// <summary>
 /// The pull-request rule over the commits <c>&lt;base&gt;..HEAD</c>: a commit that changes a golden
-/// file changes nothing outside <see cref="Companions"/>, and <c>tests/fixtures/golden.changes.md</c>
-/// gains, between the base and <c>HEAD</c>, a line <c>- &lt;path&gt;: &lt;reason&gt; (source: &lt;source&gt;)</c>
-/// for every golden path changed; where the path has a provenance, the source is that provenance's.
+/// file changes nothing outside <see cref="Companions"/>, and the files of
+/// <c>tests/fixtures/golden.changes/</c> gain, between the base and <c>HEAD</c>, a line
+/// <c>- &lt;path&gt;: &lt;reason&gt; (source: &lt;source&gt;)</c> for every golden path changed; where the
+/// path has a provenance, the source is that provenance's. Each pull request writes a file of its own
+/// there, so two never conflict (#1793). A line added to the frozen <c>tests/fixtures/golden.changes.md</c>
+/// is no entry.
 /// </summary>
 /// <param name="git">Runs git in the repository root.</param>
 /// <param name="root">The repository root, which is the root of the git working tree.</param>
@@ -51,20 +54,40 @@ public sealed class ChangeRule(GitProcess git, string root, IntegrityChecker che
     if (changed.Count == 0)
       return problems;
 
-    var added = Lines(this.Show("HEAD")).ToList();
-    foreach (var line in Lines(this.Show(baseRevision)))
-      added.Remove(line);
+    var added = this.Added(baseRevision);
     var declared = added.Select(line => _line.Match(line)).Where(match => match.Success).ToList();
+    var frozen = Lines(this.Show("HEAD", GoldenLock.ChangeLogPath)).Except(Lines(this.Show(baseRevision, GoldenLock.ChangeLogPath)), StringComparer.Ordinal)
+      .Select(line => _line.Match(line)).Where(match => match.Success).Select(match => match.Groups["path"].Value).ToHashSet(StringComparer.Ordinal);
     foreach (var path in changed) {
       var source = checker.ProvenanceOf(path, coverage)?.Source;
       var lines = declared.Where(match => match.Groups["path"].Value == path).ToList();
-      if (lines.Count == 0)
-        problems.Add(IntegrityDiagnostics.Modified(path, $"no entry in {GoldenLock.ChangeLogPath}"));
+      if (lines.Count == 0 && frozen.Contains(path))
+        problems.Add(IntegrityDiagnostics.Modified(path, $"the entry is in the frozen {GoldenLock.ChangeLogPath}; put it in a file of its own in {GoldenLock.ChangeFolder}/"));
+      else if (lines.Count == 0)
+        problems.Add(IntegrityDiagnostics.Modified(path, $"no entry in {GoldenLock.ChangeFolder}/"));
       else if (source is not null && !lines.Any(match => match.Groups["source"].Value == source))
-        problems.Add(IntegrityDiagnostics.Modified(path, $"the entry in {GoldenLock.ChangeLogPath} does not name the source '{source}'"));
+        problems.Add(IntegrityDiagnostics.Modified(path, $"the entry in {GoldenLock.ChangeFolder}/ does not name the source '{source}'"));
     }
 
     return problems;
+  }
+
+  /// <summary>
+  /// The lines the files of <see cref="GoldenLock.ChangeFolder"/> gained between a revision and
+  /// <c>HEAD</c>: of each file that differs, the lines of <c>HEAD</c>'s that the revision's lacks.
+  /// </summary>
+  private List<string> Added(string baseRevision) {
+    var files = this.Git("diff", "--name-only", "--no-renames", "-z", baseRevision, "HEAD", "--", GoldenLock.ChangeFolder + "/")
+      .Split('\0', StringSplitOptions.RemoveEmptyEntries);
+    var added = new List<string>();
+    foreach (var file in files) {
+      var lines = Lines(this.Show("HEAD", file)).ToList();
+      foreach (var line in Lines(this.Show(baseRevision, file)))
+        lines.Remove(line);
+      added.AddRange(lines);
+    }
+
+    return added;
   }
 
   private string Git(params string[] arguments) {
@@ -74,9 +97,9 @@ public sealed class ChangeRule(GitProcess git, string root, IntegrityChecker che
     return Encoding.UTF8.GetString(result.Output);
   }
 
-  /// <summary>The change log at a revision; empty where it does not exist yet.</summary>
-  private string Show(string revision) {
-    var result = git.Run(root, "show", $"{revision}:{GoldenLock.ChangeLogPath}");
+  /// <summary>A file at a revision; empty where it does not exist there.</summary>
+  private string Show(string revision, string path) {
+    var result = git.Run(root, "show", $"{revision}:{path}");
     return result.Succeeded ? Encoding.UTF8.GetString(result.Output) : "";
   }
 

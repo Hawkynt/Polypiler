@@ -25,15 +25,15 @@ Feature: Golden vectors are read-only and independently sourced
 
   Scenario: A vector change in the same commit as compiler code is refused
     Given a git history where commit "c2" changes "tests/fixtures/verify/adler32.vectors.json" and "Polypiler.Core.IR/Module.cs"
-    And the vector file is sealed and golden.changes.md has its line
+    And the vector file is sealed and its change file has its line
     When I run "integrity check --base c1"
     Then the exit code is 1
     And stderr contains "PLY0027"
     And stderr contains "changed together with 'Polypiler.Core.IR/Module.cs'"
 
   Scenario: A declared, isolated vector change passes
-    Given a git history where commit "c2" changes only "tests/fixtures/verify/adler32.vectors.json", "tests/fixtures/golden.lock.json" and "tests/fixtures/golden.changes.md"
-    And golden.changes.md gained "- tests/fixtures/verify/adler32.vectors.json: add 'a' vector (source: python)"
+    Given a git history where commit "c2" changes only "tests/fixtures/verify/adler32.vectors.json", "tests/fixtures/golden.lock.json" and "tests/fixtures/golden.changes/1-adler32.md"
+    And the change file gained "- tests/fixtures/verify/adler32.vectors.json: add 'a' vector (source: python)"
     When I run "integrity check --base c1"
     Then the exit code is 0
 

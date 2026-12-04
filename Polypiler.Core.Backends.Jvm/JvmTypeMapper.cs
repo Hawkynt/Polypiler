@@ -234,6 +234,9 @@ internal sealed class JvmModuleNames {
   public string ReferenceInternalName(IrType type) {
     if (type.IsString)
       return "java/lang/String";
+    // An optional reference is the reference itself, null for none (#1756).
+    if (type.IsOptional && type.Underlying!.IsOptionalReference)
+      return this.ReferenceInternalName(type.Underlying);
     if (type.IsOptional)
       return type.Underlying!.IsStruct ? this.DeclarationInternalName(type.Underlying.Declaration!) : JvmTypeMapper.BoxInfo(type.Underlying).BoxInternalName;
     if (type.IsArray)
@@ -260,6 +263,8 @@ internal sealed class JvmModuleNames {
 
   /// <summary>Returns the JVM field/parameter/return descriptor for a supported IR type.</summary>
   public string Descriptor(IrType type) {
+    if (type.IsOptional && type.Underlying!.IsOptionalReference)
+      return this.Descriptor(type.Underlying);
     if (type.IsEnum)
       return this.Descriptor(type.Integral);
     if (type.IsArray)

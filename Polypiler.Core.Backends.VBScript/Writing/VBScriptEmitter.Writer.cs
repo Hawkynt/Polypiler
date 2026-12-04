@@ -64,6 +64,7 @@ public static partial class VBScriptEmitter {
       this.AssignNames(module);
 
       this._functionMap = module.Functions.ToDictionary(f => f.Name, StringComparer.Ordinal);
+      this.AnalyzeSharedArrays(module);
       var classBlocks = this.EmitTypeDeclarations(module, this._functionMap);
       var functionBlocks = new List<string>(module.Functions.Count);
       foreach (var function in module.Functions)
@@ -245,6 +246,13 @@ public static partial class VBScriptEmitter {
           continue;
         var name = this._globalNames[global];
         dims.Append("Dim ").Append(name).Append('\n');
+        if (global.Initializer is { } shared)
+          this.RefuseArrayCopy(null, shared, global.Name, global);
+        if (this.IsShared(global)) {
+          // The verifier gives every array global an initializer (PLY0100).
+          globalInitStmts.Append(SetHolder(name, this.EmitHolder(global.Initializer!, globalInitStmts, 1), "  "));
+          continue;
+        }
         var val = global.Initializer is { } expr
           ? this.CopyIfStruct(global.Type, this.EmitExpr(expr, globalInitStmts, 1), globalInitStmts, 1)
           : this.DefaultValue(global.Type);
@@ -318,7 +326,7 @@ public static partial class VBScriptEmitter {
         if (isEx)
           text.Append("    ply_kind = ").Append(VBScriptNaming.StringLiteral(cls.Name)).Append('\n');
         foreach (var field in cls.AllFields)
-          text.Append(this.Store(field.Type, fields[field], this.DefaultValue(field.Type), "    "));
+          text.Append(this.IsShared(field) ? SetHolder(fields[field], this.EmptyHolder(), "    ") : this.Store(field.Type, fields[field], this.DefaultValue(field.Type), "    "));
         text.Append("  End Sub\n");
 
         text.Append("  Public Function ply_is(ByVal t)\n");
@@ -345,7 +353,7 @@ public static partial class VBScriptEmitter {
               text.Append("  End Sub\n");
             } else {
               text.Append("  Public Function ").Append(slotName).Append('(').AppendJoin(", ", extraParams).Append(")\n");
-              text.Append("    ").Append(AssignPrefix(fn.ReturnType)).Append(slotName).Append(" = ").Append(targetFn).Append('(').AppendJoin(", ", argNames).Append(")\n");
+              text.Append("    ").Append(this.IsShared(fn) ? "Set " : AssignPrefix(fn.ReturnType)).Append(slotName).Append(" = ").Append(targetFn).Append('(').AppendJoin(", ", argNames).Append(")\n");
               text.Append("  End Function\n");
             }
           }
@@ -384,6 +392,8 @@ public static partial class VBScriptEmitter {
         text.Append("    If Not ").Append(fname).Append(".ply_equals(other.").Append(fname).Append(") Then ply_equals = False : Exit Function\n");
       else if (field.Type == IrType.String)
         text.Append("    If StrComp(").Append(fname).Append(", other.").Append(fname).Append(", 0) <> 0 Then ply_equals = False : Exit Function\n");
+      else if (field.Type.IsArray && this.IsShared(field))
+        text.Append("    If Not ").Append(this.Use(VBScriptHelpers.ArrEq)).Append('(').Append(fname).Append(".a, other.").Append(fname).Append(".a) Then ply_equals = False : Exit Function\n");
       else if (field.Type.IsArray)
         text.Append("    If Not ").Append(this.Use(VBScriptHelpers.ArrEq)).Append('(').Append(fname).Append(", other.").Append(fname).Append(") Then ply_equals = False : Exit Function\n");
       else if (NeedsSet(field.Type))
@@ -425,6 +435,9 @@ public static partial class VBScriptEmitter {
         this.CheckType(l.Type, function.Name);
 
       this.AnalyzeBodyStorage(function.Parameters, function.Locals, function.Body);
+      this.AnalyzeArrayCopies(function);
+      this.RefuseCollectionArrayCopies(function);
+      this._resultSlot = function;
 
       var paramDecls = new List<string>(function.Parameters.Count);
       var prologue = new StringBuilder();
@@ -455,7 +468,7 @@ public static partial class VBScriptEmitter {
           prologue.Append("  Set ").Append(pname).Append(" = ply_buf_wrap(").Append(rawName).Append(", ")
             .Append(ElemKindCode(elem)).Append(", ").Append(elem.Size.ToString(CultureInfo.InvariantCulture)).Append(")\n");
         } else {
-          paramDecls.Add($"{(p.Type.IsArray ? "ByRef" : "ByVal")} {pname}");
+          paramDecls.Add($"{(p.Type.IsArray && !this.IsShared(p) ? "ByRef" : "ByVal")} {pname}");
         }
       }
 
@@ -512,6 +525,7 @@ public static partial class VBScriptEmitter {
       this._currentFunction = null;
       this._inAsyncFunction = false;
       this._currentReturnType = IrType.Void;
+      this._resultSlot = null;
       return header.ToString();
     }
 

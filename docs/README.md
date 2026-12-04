@@ -59,6 +59,7 @@ Original chapter numbers and section links are retained. The pages here are a re
 - [Rust backend](architecture/RUST-BACKEND.md) — Cargo output, editions/MSRV, value representation, traps and verification.
 - [Classic Visual Basic frontend](architecture/VISUALBASIC-FRONTEND.md) — VB6 / VBA standard modules parsed by a parser generated from the grammar of [MS-VBAL]: 16-bit `Integer`, traps by error number, lower bounds of arrays and the `On Error` forms.
 - [VBScript frontend](architecture/VBSCRIPT-FRONTEND.md) — VBScript 5.8 parsed by a parser generated from an overlay of the classic Visual Basic grammar, every error of a script reported.
+- [VBScript backend](architecture/VBSCRIPT-BACKEND.md) — where VBScript's semantics differ from the IR's: an array two holders share, copied only where no run can tell, refused otherwise.
 - [Classic Visual Basic backend](architecture/VISUALBASIC-BACKEND.md) — the four dialect profiles, exact 32-bit helpers, `On Error GoTo` for try/catch and verification on LibreOffice Basic.
 - [Kotlin frontend](architecture/KOTLIN-FRONTEND.md) — Kotlin/JVM parsed by Polypiler's own parser, Kotlin's numeric semantics in the IR, the imported subset and its refusals.
 - [Kotlin backend](architecture/KOTLIN-BACKEND.md) — language versions and JVM targets, the lowering table, the helpers, refusals and verification under `kotlinc`.

@@ -165,6 +165,8 @@ internal sealed partial class VbNetWriter(VisualBasicProfile profile, VbNetCapab
         return this.TypeName(element) + "()";
       case { IsString: true }:
         return "String";
+      case { IsOptional: true, Underlying: { IsOptionalReference: true } held }:
+        return this.TypeName(held);
       case { IsObject: true, Declaration: IrClassType { IsLibrary: true } library } when ExceptionName(library) is { } exception:
         return exception;
       case { Kind: IrTypeKind.Bool }:

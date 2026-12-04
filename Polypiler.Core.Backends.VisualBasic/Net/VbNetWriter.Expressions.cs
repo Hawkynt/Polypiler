@@ -69,6 +69,18 @@ internal sealed partial class VbNetWriter {
         return new VnBinary(this.Expression(test.Value), "Is", new VnLiteral("Nothing"));
       case IrReferenceEquals equals:
         return new VnBinary(this.Expression(equals.Left), "Is", this.Expression(equals.Right));
+      // An optional reference (#1756) is the reference itself, as in C#: Nothing for none, the
+      // reference for some and for its value, If(x, fallback) for ??, which evaluates x once.
+      case IrNone { Type.Underlying.IsOptionalReference: true }:
+        return new VnLiteral("Nothing");
+      case IrSome { Type.Underlying.IsOptionalReference: true } some:
+        return this.Expression(some.Value);
+      case IrIsNone { Value.Type.Underlying.IsOptionalReference: true } test:
+        return new VnBinary(this.Expression(test.Value), "Is", new VnLiteral("Nothing"));
+      case IrUnwrap { Value.Type.Underlying.IsOptionalReference: true } unwrap:
+        return this.Expression(unwrap.Value);
+      case IrCoalesce { Value.Type.Underlying.IsOptionalReference: true } coalesce:
+        return new VnInvoke(new VnName("If"), [this.Expression(coalesce.Value), this.Expression(coalesce.Fallback)]);
       default:
         return this.Inexpressible(expression.GetType().Name[2..]);
     }

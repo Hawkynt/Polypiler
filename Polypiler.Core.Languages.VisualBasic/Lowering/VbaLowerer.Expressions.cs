@@ -91,6 +91,8 @@ internal sealed partial class VbaLowerer {
       return constant;
     if (this._globals.TryGetValue(name.Name, out var global))
       return this.Returned(new IrGlobalRef(global.Global), global.Type);
+    if (this._held.TryGetValue(name.Name, out var held))
+      return this.Returned(this.Held(held.Field), held.Type);
     if (this._procedures.TryGetValue(name.Name, out var signature) && signature.Returns is not null) {
       var called = this.Call(ref signature, [], name.Line, name, []);
       return Returned(called, signature);

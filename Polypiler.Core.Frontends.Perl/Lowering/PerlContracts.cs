@@ -77,6 +77,12 @@ internal sealed class PerlContracts {
     return this.ParseCompoundType(spec, ref recordIndex, fail, namedTypeResolver);
   }
 
+  /// <summary>
+  /// The type of a contract's <c>nullable(T)</c> or <c>optional&lt;T&gt;</c>: an optional of a value, and
+  /// of a reference without <c>null</c> - a map (#1756); a reference that may be <c>null</c> as it is.
+  /// </summary>
+  private static IrType Absent(IrType inner) => inner.IsOptionalValue || inner.IsOptionalReference && !inner.IsNullable ? IrType.Optional(inner) : inner;
+
   private IrType ParseCompoundType(string spec, ref int recordIndex, Func<string, Exception> fail, Func<string, IrType?>? namedTypeResolver) {
     if (spec.StartsWith("seq<", StringComparison.Ordinal) && spec.EndsWith('>'))
       return IrType.Array(this.ParseType(spec[4..^1], ref recordIndex, fail, namedTypeResolver));
@@ -86,12 +92,12 @@ internal sealed class PerlContracts {
 
     if (spec.StartsWith("nullable(", StringComparison.Ordinal) && spec.EndsWith(')')) {
       var inner = this.ParseType(spec[9..^1], ref recordIndex, fail, namedTypeResolver);
-      return inner.IsOptionalValue ? IrType.Optional(inner) : inner;
+      return Absent(inner);
     }
 
     if (spec.StartsWith("optional<", StringComparison.Ordinal) && spec.EndsWith('>')) {
       var inner = this.ParseType(spec[9..^1], ref recordIndex, fail, namedTypeResolver);
-      return inner.IsOptionalValue ? IrType.Optional(inner) : inner;
+      return Absent(inner);
     }
 
     if (spec.StartsWith("map<", StringComparison.Ordinal) && spec.EndsWith('>')) {

@@ -56,7 +56,7 @@ public static partial class CppEmitter {
         }
 
         case IrAssign assign:
-          text.Append(pad).Append(this.LocalAccess(assign.Local)).Append(" = ").Append(this.EmitExpr(assign.Value)).Append(";\n");
+          text.Append(pad).Append(this.Assignment(assign.Local, this.EmitExpr(assign.Value))).Append(";\n");
           break;
 
         case IrGlobalAssign globalAssign:
@@ -210,7 +210,7 @@ public static partial class CppEmitter {
         text.Append(pad).Append("while (").Append(cond).Append(") {\n");
       } else if (capturedPerIter.Count == 0 && @for.Step.Statements is [IrAssign assign]) {
         text.Append(pad).Append("for (; ").Append(cond).Append("; ")
-          .Append(this.LocalAccess(assign.Local)).Append(" = ").Append(this.EmitExpr(assign.Value)).Append(") {\n");
+          .Append(this.Assignment(assign.Local, this.EmitExpr(assign.Value))).Append(") {\n");
       } else if (capturedPerIter.Count == 0 && @for.Step.Statements is [IrExprStmt exprStmt]) {
         text.Append(pad).Append("for (; ").Append(cond).Append("; ").Append(this.EmitExpr(exprStmt.Expression)).Append(") {\n");
       } else {

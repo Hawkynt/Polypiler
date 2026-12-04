@@ -40,19 +40,19 @@ public static partial class VBScriptEmitter {
 
       switch (col.Op) {
         case IrCollectionOp.ListAdd: {
-          var v = this.CopyIfStruct(col.Arguments[1].Type, this.EmitExpr(col.Arguments[1], text, indent), text, indent);
+          var v = this.EmitStored(col, col.Arguments[1], text, indent);
           text.Append(pad).Append("Call ").Append(colTmp).Append(".AddItem(").Append(v).Append(")\n");
           break;
         }
         case IrCollectionOp.ListSet: {
           var idx = this.EmitExpr(col.Arguments[1], text, indent);
-          var v = this.CopyIfStruct(col.Arguments[2].Type, this.EmitExpr(col.Arguments[2], text, indent), text, indent);
+          var v = this.EmitStored(col, col.Arguments[2], text, indent);
           text.Append(pad).Append("Call ").Append(colTmp).Append(".SetAt(").Append(idx).Append(", ").Append(v).Append(")\n");
           break;
         }
         case IrCollectionOp.ListInsert: {
           var idx = this.EmitExpr(col.Arguments[1], text, indent);
-          var v = this.CopyIfStruct(col.Arguments[2].Type, this.EmitExpr(col.Arguments[2], text, indent), text, indent);
+          var v = this.EmitStored(col, col.Arguments[2], text, indent);
           text.Append(pad).Append("Call ").Append(colTmp).Append(".InsertAt(").Append(idx).Append(", ").Append(v).Append(")\n");
           break;
         }
@@ -66,13 +66,13 @@ public static partial class VBScriptEmitter {
           break;
         case IrCollectionOp.MapPut: {
           var k = this.EmitExpr(col.Arguments[1], text, indent);
-          var v = this.CopyIfStruct(col.Arguments[2].Type, this.EmitExpr(col.Arguments[2], text, indent), text, indent);
+          var v = this.EmitStored(col, col.Arguments[2], text, indent);
           text.Append(pad).Append("Call ").Append(colTmp).Append(".PutEntry(").Append(k).Append(", ").Append(v).Append(")\n");
           break;
         }
         default: {
           var k = this.EmitExpr(col.Arguments[1], text, indent);
-          var v = this.CopyIfStruct(col.Arguments[2].Type, this.EmitExpr(col.Arguments[2], text, indent), text, indent);
+          var v = this.EmitStored(col, col.Arguments[2], text, indent);
           text.Append(pad).Append("Call ").Append(colTmp).Append(".AddEntry(").Append(k).Append(", ").Append(v).Append(")\n");
           break;
         }
@@ -94,7 +94,7 @@ public static partial class VBScriptEmitter {
           var tmp = this.NewTemp("ply_lo");
           pre.Append(pad).Append("Set ").Append(tmp).Append(" = ply_new_list()\n");
           foreach (var arg in col.Arguments) {
-            var v = this.CopyIfStruct(arg.Type, this.EmitExpr(arg, pre, indent), pre, indent);
+            var v = this.EmitStored(col, arg, pre, indent);
             pre.Append(pad).Append("Call ").Append(tmp).Append(".AddItem(").Append(v).Append(")\n");
           }
           return tmp;
@@ -157,7 +157,7 @@ public static partial class VBScriptEmitter {
         }
         case IrCollectionOp.MapTryAdd: {
           var k = this.EmitExpr(col.Arguments[1], pre, indent);
-          var v = this.CopyIfStruct(col.Arguments[2].Type, this.EmitExpr(col.Arguments[2], pre, indent), pre, indent);
+          var v = this.EmitStored(col, col.Arguments[2], pre, indent);
           return $"{colTmp}.TryAddEntry({k}, {v})";
         }
         case IrCollectionOp.MapRemove: {

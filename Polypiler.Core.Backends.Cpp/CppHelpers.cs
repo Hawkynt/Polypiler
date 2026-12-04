@@ -491,7 +491,14 @@ internal static class CppHelpers {
           throw std::logic_error("missing value");
         return *opt;
       }
-      """, ["<optional>", "<stdexcept>"]),
+
+      template <typename T>
+      T& ply_unwrap(const std::shared_ptr<T>& held) {
+        if (held == nullptr)
+          throw std::logic_error("missing value");
+        return *held;
+      }
+      """, ["<memory>", "<optional>", "<stdexcept>"]),
 
     [NonNull] = new("""
       template <typename T>
