@@ -513,6 +513,74 @@ internal sealed partial class VbaLowerer {
             PlyVarForTest = PlyVarCmp(v, e) >= 0
         End If
     End Function
+
+    Private Function PlyVarInt(ByVal v As Variant, ByVal f As Boolean) As Variant
+        Dim t As Integer, x As Double
+        t = PlyIrVarType(v)
+        If t = 1 Then
+            PlyVarInt = Null
+        ElseIf t = 0 Or t = 11 Then
+            PlyVarInt = CInt(PlyVarLong(v))
+        ElseIf t = 2 Or t = 3 Or t = 17 Then
+            PlyVarInt = v
+        ElseIf t = 4 Then
+            If f Then
+                PlyVarInt = Fix(PlyIrVarF32(v))
+            Else
+                PlyVarInt = Int(PlyIrVarF32(v))
+            End If
+        Else
+            x = PlyVarDbl(v)
+            If f Then
+                x = Fix(x)
+            Else
+                x = Int(x)
+            End If
+            If t = 7 Then
+                PlyVarInt = PlyIrMkDate(x)
+            Else
+                PlyVarInt = x
+            End If
+        End If
+    End Function
+
+    Private Function PlyVarAbs(ByVal v As Variant) As Variant
+        Dim t As Integer
+        t = PlyIrVarType(v)
+        If t = 1 Then
+            PlyVarAbs = Null
+        ElseIf t = 0 Or t = 11 Then
+            PlyVarAbs = CInt(-PlyVarLong(v))
+        ElseIf t = 5 Then
+            PlyVarAbs = Abs(PlyIrVarF64(v))
+        ElseIf t = 4 Then
+            PlyVarAbs = Abs(PlyIrVarF32(v))
+        ElseIf t = 8 Then
+            PlyVarAbs = Abs(PlyVarDbl(v))
+        ElseIf PlyVarDbl(v) < 0 Then
+            PlyVarAbs = PlyVarNeg(v)
+        Else
+            PlyVarAbs = v
+        End If
+    End Function
+
+    Private Function PlyVarHex(ByVal v As Variant) As Variant
+        Dim t As Integer
+        t = PlyIrVarType(v)
+        If t = 1 Then
+            PlyVarHex = Null
+        ElseIf t = 17 Then
+            PlyVarHex = Hex(PlyIrVarU8(v))
+        ElseIf t = 2 Then
+            PlyVarHex = Hex(PlyIrVarI16(v))
+        ElseIf t = 3 Then
+            PlyVarHex = Hex(PlyIrVarI32(v))
+        ElseIf t = 11 Then
+            PlyVarHex = Hex(CInt(PlyVarLong(v)))
+        Else
+            PlyVarHex = Hex(CLng(PlyVarDbl(v)))
+        End If
+    End Function
     """;
 
 }

@@ -250,6 +250,36 @@ internal sealed partial class VbaLowerer {
         If PlyIrVarType(v) = 1 Then Error 94
         PlyVarCStrC = PlyVarTextC(v)
     End Function
+
+    Private Function PlyVarIntC(ByVal v As Variant, ByVal f As Boolean) As Variant
+        Dim c As LongLong, q As LongLong
+        If PlyIrVarType(v) = 6 Then
+            c = PlyIrVarCur(v)
+            q = c \ 10000
+            If Not f And c < q * 10000 Then q = q - 1
+            PlyVarIntC = PlyIrMkCur(q * 10000)
+        Else
+            PlyVarIntC = PlyVarInt(v, f)
+        End If
+    End Function
+
+    Private Function PlyVarAbsC(ByVal v As Variant) As Variant
+        If PlyIrVarType(v) <> 6 Then
+            PlyVarAbsC = PlyVarAbs(v)
+        ElseIf PlyIrVarCur(v) < 0 Then
+            PlyVarAbsC = PlyVarNegC(v)
+        Else
+            PlyVarAbsC = v
+        End If
+    End Function
+
+    Private Function PlyVarHexC(ByVal v As Variant) As Variant
+        If PlyIrVarType(v) = 6 Then
+            PlyVarHexC = Hex(CLng(PlyCurDbl(PlyIrVarCur(v))))
+        Else
+            PlyVarHexC = PlyVarHex(v)
+        End If
+    End Function
     """;
 
 }
