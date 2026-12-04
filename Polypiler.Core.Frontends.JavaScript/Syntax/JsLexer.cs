@@ -56,6 +56,60 @@ internal sealed class JsSource {
     return $"{text} ({line}:{column + 1})";
   }
 
+  /// <summary>
+  /// Names the token standing at an offset the way the oracle names it in a refusal: a reserved word
+  /// and a punctuator quoted, an identifier introduced, a number, string or template by class alone.
+  /// </summary>
+  public string DescribeAt(int offset) {
+    if (offset >= this.Text.Length)
+      return "end of input";
+
+    var ch = this.Text[offset];
+    if (IsIdentifierStart(ch)) {
+      var end = offset + 1;
+      while (end < this.Text.Length && IsIdentifierPart(this.Text[end]))
+        ++end;
+
+      var word = this.Text[offset..end];
+      return IsReservedWord(word) ? $"token '{word}'" : $"identifier '{word}'";
+    }
+
+    if (char.IsAsciiDigit(ch) || ch == '.' && offset + 1 < this.Text.Length && char.IsAsciiDigit(this.Text[offset + 1]))
+      return "number";
+
+    // Brackets and separators are tokens on their own - a run over them would spell `{}` where the
+    // oracle says `{`; the operators keep their maximal munch.
+    if (ch is '{' or '}' or '(' or ')' or '[' or ']' or ';' or ',' or ':')
+      return $"token '{ch}'";
+
+    return ch switch {
+      '"' or '\'' => "string",
+      '`' => "template",
+      _ => $"token '{this.Text[offset..this.OperatorEnd(offset)]}'",
+    };
+  }
+
+  /// <summary>Whether the word is one of the reserved words ECMA-262 never lets stand bare.</summary>
+  internal static bool IsReservedWord(string word) => Reserved.Contains(word);
+
+  private int OperatorEnd(int offset) {
+    var end = offset;
+    while (end < this.Text.Length && !char.IsWhiteSpace(this.Text[end]) && !IsIdentifierStart(this.Text[end]))
+      ++end;
+
+    return end;
+  }
+
+  private static bool IsIdentifierStart(char ch) => ch is '_' or '$' || char.IsLetter(ch) || ch > 127;
+
+  private static bool IsIdentifierPart(char ch) => IsIdentifierStart(ch) || char.IsAsciiDigit(ch) || ch is '\u200c' or '\u200d';
+
+  private static readonly HashSet<string> Reserved = new(StringComparer.Ordinal) {
+    "break", "case", "catch", "class", "const", "continue", "debugger", "default", "delete", "do", "else", "enum",
+    "export", "extends", "false", "finally", "for", "function", "if", "import", "in", "instanceof", "new", "null",
+    "return", "super", "switch", "this", "throw", "true", "try", "typeof", "var", "void", "while", "with",
+  };
+
   private static bool IsLineBreak(char ch) => ch is '\n' or '\r' or '\u2028' or '\u2029';
 
 }
@@ -78,6 +132,9 @@ internal sealed class JsScanner {
   private bool _newlineBefore;
   private bool _inTemplate;
   private readonly List<int> _templateDepths = [];
+  private readonly Stack<bool> _parens = new();
+  private bool _pendingHeader;
+  private bool _afterHeader;
   private (JsTokenKind Kind, string Text) _previous = (JsTokenKind.EndOfFile, string.Empty);
 
   /// <summary>Scans a source.</summary>
@@ -106,11 +163,32 @@ internal sealed class JsScanner {
       return (JsTokenKind.EndOfFile, string.Empty, false);
 
     var ch = _text[start];
+    var afterHeader = _afterHeader;
+    _afterHeader = false;
     if (IsIdentifierStart(ch) || ch == '\\') {
       var name = ReadIdentifierName();
+      // The control keywords stand before their parenthesized header; the same words after a dot are
+      // plain property names, behind which a slash divides.
+      _pendingHeader = name is "if" or "while" or "for" or "with"
+        && _previous.Kind is not (JsTokenKind.Period or JsTokenKind.QuestionDot);
       return (JsTokenKind.Name, name, false);
     }
 
+    if (ch == '(') {
+      _parens.Push(_pendingHeader);
+      _pendingHeader = false;
+      return ReadPunctuator(start);
+    }
+
+    if (ch == ')') {
+      if (_parens.Count > 0)
+        _afterHeader = _parens.Pop();
+
+      _pendingHeader = false;
+      return ReadPunctuator(start);
+    }
+
+    _pendingHeader = false;
     if (ch == '#') {
       ++_offset;
       if (_offset >= _text.Length || !IsIdentifierStart(_text[_offset]))
@@ -131,7 +209,9 @@ internal sealed class JsScanner {
       return ReadTemplateChunk(start);
     }
 
-    if (ch == '/' && !JsTokens.EndsExpression(_previous.Kind, _previous.Text))
+    // A slash right after a control header opens a regular expression: what follows `if (a)` is a new
+    // expression, never a division - the oracle reads it the same way.
+    if (ch == '/' && (afterHeader || !JsTokens.EndsExpression(_previous.Kind, _previous.Text)))
       return (JsTokenKind.RegularExpression, ReadRegex(start), false);
 
     return ReadPunctuator(start);
@@ -180,7 +260,7 @@ internal sealed class JsScanner {
     var start = _offset;
     var end = _text.IndexOf("*/", _offset + 2, StringComparison.Ordinal);
     if (end < 0)
-      throw Raise(start, "Unterminated comment");
+      throw Raise(start, "Invalid or unexpected token");
 
     for (var index = _offset + 2; index < end; ++index)
       if (IsLineBreak(_text[index])) {
@@ -307,20 +387,21 @@ internal sealed class JsScanner {
   }
 
   private string ReadString() {
-    var quote = _text[_offset++];
+    var quote = _offset;
+    var closing = _text[_offset++];
     var text = new StringBuilder();
     while (true) {
       if (_offset >= _text.Length)
-        return text.ToString();
+        throw Raise(quote, "Invalid or unexpected token");
 
       var ch = _text[_offset];
-      if (ch == quote) {
+      if (ch == closing) {
         ++_offset;
         return text.ToString();
       }
 
       if (IsLineBreak(ch))
-        return text.ToString();
+        throw Raise(quote, "Invalid or unexpected token");
 
       if (ch != '\\') {
         text.Append(ch);
@@ -410,7 +491,7 @@ internal sealed class JsScanner {
     var text = new StringBuilder();
     while (true) {
       if (_offset >= _text.Length)
-        return (JsTokenKind.EndOfFile, string.Empty, false);
+        throw Raise(_text.Length, "Unexpected end of input");
 
       var ch = _text[_offset];
       if (ch == '`') {

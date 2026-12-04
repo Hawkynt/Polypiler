@@ -297,7 +297,10 @@ public abstract class Node {
   public abstract NodeType Type { get; }
 
   /// <summary>The interval of the source the node was read from.</summary>
-  public Range Range { get; }
+  public Range Range { get; internal set; }
+
+  /// <summary>Whether parentheses stood around the expression - the one place a coalesce may sit under <c>||</c> or <c>&&</c>.</summary>
+  internal bool Parenthesized { get; set; }
 
   /// <summary>The first character of the node.</summary>
   public int Start => this.Range.Start;

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Threading;
+using Polypiler.Core.Syntax;
 
 namespace Polypiler.Core.Frontends.JavaScript.Syntax;
 
@@ -24,20 +25,20 @@ internal enum MemberUse {
   Constructor,
 }
 
-internal sealed record BinaryTailData(JsParserToken Op, Node Right);
+internal sealed record BinaryTailData(JsParserToken Op, Node Right, int End);
 
-internal sealed record ConditionalTailData(Node Consequent, Node Alternate);
+internal sealed record ConditionalTailData(Node Consequent, Node Alternate, int End);
 
 internal sealed record ForTailData(ForTailKind Kind, JsParserToken? Keyword, Node? First, Node? Second, Node Body);
 
-internal sealed record AssignTailData(object Op, Node Right);
+internal sealed record AssignTailData(object Op, Node Right, int End);
 
 internal sealed record TemplatePieceData(object Expression, object Chunk);
 
 internal sealed record OptionsData(object Source, object? Options);
 
 /// <summary>A computed member name: the expression between the brackets.</summary>
-internal sealed record ComputedNameData(Node Expression);
+internal sealed record ComputedNameData(Node Expression, int Open);
 
 /// <summary>A parameter list with the parenthesis it opened at.</summary>
 internal sealed record ParamsData(JsParserToken Open, List<Node> Raw) {
@@ -93,6 +94,10 @@ internal partial class JsParser {
   private const int NoIn = 1;
   private const int Yieldable = 2;
   private const int Awaitable = 4;
+  private const int FunctionScope = 8;
+
+  /// <summary>Whether the goal reads the module productions and runs the program strict.</summary>
+  private bool _module;
 
   internal JsParser(JsSource source)
     : base(new JsLexer(source)) => this._source = source;
@@ -102,13 +107,14 @@ internal partial class JsParser {
 
   /// <summary>Parses a source on a thread of its own with a stack of <see cref="ParseStackSize"/>.</summary>
   /// <param name="source">The source.</param>
+  /// <param name="module">Whether to read the module goal; the script goal is read when it is <c>false</c>.</param>
   /// <returns>The program.</returns>
-  public static Program ParseFileOnItsOwnStack(JsSource source) {
+  public static Program ParseFileOnItsOwnStack(JsSource source, bool module = false) {
     Program? program = null;
     ExceptionDispatchInfo? failure = null;
     var thread = new Thread(() => {
       try {
-        program = ParseFile(source);
+        program = ParseFile(source, module);
       } catch (Exception exception) {
         failure = ExceptionDispatchInfo.Capture(exception);
       }
@@ -121,8 +127,152 @@ internal partial class JsParser {
 
   /// <summary>Parses a source on the calling thread.</summary>
   /// <param name="source">The source.</param>
+  /// <param name="module">Whether to read the module goal; the script goal is read when it is <c>false</c>.</param>
   /// <returns>The program.</returns>
-  public static Program ParseFile(JsSource source) => new JsParser(source).ParseProgram();
+  public static Program ParseFile(JsSource source, bool module = false) {
+    var parser = new JsParser(source) {
+      _module = module,
+    };
+    try {
+      var program = parser.ParseProgram();
+      parser.ApplyStrictness(program);
+      parser.CheckExports(program);
+      return program;
+    } catch (JsSyntaxException exception) {
+      throw new SyntaxErrorException(new SyntaxError(source.Start(exception.Offset), exception.Message));
+    } catch (SyntaxErrorException exception) {
+      throw ShapeError(source, exception);
+    }
+  }
+
+  /// <summary>
+  /// Gives a refusal from the grammar the shape of the oracle's: the token at the offense is spelled
+  /// out - <c>identifier 'a'</c>, <c>'&lt;/&gt;'</c>, <c>number</c> - and the message ends with its
+  /// one-based line and column in brackets, as the oracle's raise appends them.
+  /// </summary>
+  private static SyntaxErrorException ShapeError(JsSource source, SyntaxErrorException exception) {
+    var error = exception.Error;
+    var message = error.Message switch {
+      "Unexpected token" => "Unexpected " + source.DescribeAt(error.Position.Offset),
+      _ => error.Message,
+    };
+
+    return new SyntaxErrorException(error with { Message = $"{message} ({error.Position.Line}:{error.Position.Column + 1})" });
+  }
+
+  /// <summary>
+  /// Marks every block that opens a strict run: a function's or arrow's body is strict when the code
+  /// around it is or its own first statement is <c>'use strict'</c>; a class runs always strict;
+  /// the blocks between are never marked on their own.
+  /// </summary>
+  private void ApplyStrictness(Program program) {
+    this.ApplyStrictness(program, program.Strict, false);
+  }
+
+  private void ApplyStrictness(Node node, bool inherited, bool isBody) {
+    var strict = node switch {
+      Function function => inherited || HasUseStrict(function.Body),
+      FunctionDeclaration declaration => inherited || HasUseStrict(declaration.Body),
+      ArrowFunctionExpression arrow => inherited || HasUseStrict(arrow.Body),
+      ClassDeclaration or ClassExpression => true,
+      _ => inherited,
+    };
+
+    if (isBody && strict && node is BlockStatement block)
+      block.Strict = true;
+
+    if (strict)
+      this.CheckOctalLiteral(node);
+
+    var underFunction = node is Function or FunctionDeclaration or ArrowFunctionExpression;
+    foreach (var child in node.ChildNodes)
+      this.ApplyStrictness(child, strict, underFunction && child is BlockStatement);
+
+    static bool HasUseStrict(Node? body)
+      => body is BlockStatement statement && statement.Body.Count > 0
+        && statement.Body[0] is ExpressionStatement { Expression: StringLiteral { Value: "use strict" } };
+  }
+
+  /// <summary>Refuses a legacy octal literal inside a strict run, as the oracle does from the literal itself.</summary>
+  private void CheckOctalLiteral(Node node) {
+    if (node is not (NumericLiteral or BigIntLiteral))
+      return;
+
+    var text = this._source.Text[node.Range.Start..node.Range.End].TrimEnd('n');
+    if (text.Length > 1 && text[0] == '0' && char.IsAsciiDigit(text[1]))
+      throw new SyntaxErrorException(new SyntaxError(this._source.Start(node.Range.Start), "Octal literals are not allowed in strict mode"));
+  }
+
+  /// <summary>
+  /// Refuses a name listed in <c>export { }</c> that the module never declares - the oracle checks
+  /// the exported names once the module is whole, since the export may stand before its declaration.
+  /// </summary>
+  private void CheckExports(Program program) {
+    if (program.SourceType != SourceType.Module)
+      return;
+
+    var declared = new HashSet<string>(StringComparer.Ordinal);
+    foreach (var statement in program.Body)
+      switch (statement) {
+        case FunctionDeclaration declaration when declaration.Id is { } function:
+          declared.Add(function.Name);
+          break;
+        case ClassDeclaration declaration:
+          declared.Add(declaration.Id.Name);
+          break;
+        case VariableDeclaration declaration:
+          foreach (var declarator in declaration.Declarations)
+            this.CollectBoundNames(((VariableDeclarator)declarator).Id, declared);
+          break;
+        case ImportDeclaration declaration:
+          foreach (var specifier in declaration.Specifiers)
+            declared.Add(((Identifier)((ImportDeclarationSpecifier)specifier).Local).Name);
+          break;
+        case ExportNamedDeclaration { Declaration: { } } declaration:
+          declared.Add(InnerName(declaration.Declaration!));
+          break;
+      }
+
+    foreach (var statement in program.Body)
+      if (statement is ExportNamedDeclaration { Source: null } export)
+        foreach (var specifier in export.Specifiers)
+          if (specifier is ExportSpecifier named
+            && named.Local is Identifier local
+            && !declared.Contains(local.Name))
+            throw new SyntaxErrorException(new SyntaxError(this._source.Start(local.Range.Start), $"Export '{local.Name}' is not defined in module"));
+
+    static string InnerName(Statement declaration) => declaration switch {
+      FunctionDeclaration function => function.Id?.Name ?? string.Empty,
+      ClassDeclaration classDeclaration => classDeclaration.Id.Name,
+      _ => string.Empty,
+    };
+  }
+
+  private void CollectBoundNames(Node target, HashSet<string> names) {
+    switch (target) {
+      case Identifier identifier:
+        names.Add(identifier.Name);
+        break;
+      case AssignmentPattern pattern:
+        this.CollectBoundNames(pattern.Left, names);
+        break;
+      case RestElement rest:
+        this.CollectBoundNames(rest.Argument, names);
+        break;
+      case ArrayPattern array:
+        foreach (var element in array.Elements)
+          if (element is not null)
+            this.CollectBoundNames(element, names);
+        break;
+      case ObjectPattern shape:
+        foreach (var member in shape.Properties)
+          if (member is Property property)
+            this.CollectBoundNames(property.Value, names);
+          else
+            this.CollectBoundNames(member, names);
+        break;
+    }
+  }
 
   // ---------------------------------------------------------------------------------------------
   // Guards - the questions the grammar asks the moment it stands before a token
@@ -130,6 +280,19 @@ internal partial class JsParser {
   private bool after_nl() => this.Peek().NewlineBefore;
 
   private bool no_nl() => !this.Peek().NewlineBefore;
+
+  private bool free_name() {
+    var token = this.Peek();
+    return token.Kind != JsTokenKind.Name || !JsSource.IsReservedWord(token.Text);
+  }
+
+  private bool in_module() => this._module;
+
+  private bool await_ok() => this.in_awaitable() || this._module && (this._flags & FunctionScope) == 0;
+
+  // A declared class must carry a name: what follows it instead - the brace, the heritage, anything
+  // - is where the oracle points its refusal.
+  private bool class_headless() => this.Peek().Kind != JsTokenKind.Name || this.Peek().Text == "extends";
 
   private bool in_allowed() => (this._flags & NoIn) == 0;
 
@@ -167,17 +330,28 @@ internal partial class JsParser {
 
   private void LeaveNoIn() => this.Leave();
 
-  private void EnterYieldable() => this.Enter(Yieldable);
+  // Parentheses open the test again: the for-initializer's no-in restriction does not reach inside them.
+  private void EnterInParen() {
+    this._hookStates.Push(this._flags);
+    this._flags &= ~NoIn;
+    this.RecomputeState();
+  }
+
+  private void LeaveInParen() => this.Leave();
+
+  // Every hook that opens a function's or arrow's or static block's body marks it: an await is at
+  // the module's own level only outside all of them.
+  private void EnterYieldable() => this.Enter(Yieldable | FunctionScope);
 
   private void LeaveYieldable() => this.Leave();
 
-  private void EnterAwaitable() => this.Enter(Awaitable);
+  private void EnterAwaitable() => this.Enter(Awaitable | FunctionScope);
 
   private void LeaveAwaitable() => this.Leave();
 
   private void EnterPlain() {
     this._hookStates.Push(this._flags);
-    this._flags &= NoIn;
+    this._flags = this._flags & NoIn | FunctionScope;
     this.RecomputeState();
   }
 
@@ -185,7 +359,7 @@ internal partial class JsParser {
 
   private void EnterUnawaited() {
     this._hookStates.Push(this._flags);
-    this._flags &= ~Awaitable;
+    this._flags = this._flags & ~Awaitable | FunctionScope;
     this.RecomputeState();
   }
 
@@ -219,12 +393,8 @@ internal partial class JsParser {
     foreach (var statement in body)
       program.AddStatement(statement);
 
-    var module = false;
-    foreach (var statement in body)
-      module |= statement is ImportOrExportDeclaration;
-
-    program.SourceType = module ? SourceType.Module : SourceType.Script;
-    program.Strict = module
+    program.SourceType = this._module ? SourceType.Module : SourceType.Script;
+    program.Strict = this._module
       || body.Count > 0 && body[0] is ExpressionStatement { Expression: StringLiteral { Value: "use strict" } };
     return this.At(program);
   }
@@ -244,31 +414,31 @@ internal partial class JsParser {
     => this.At(new WhileStatement((Expression)test, (Statement)body, Span(keyword, body)));
 
   private Statement DoWhileNode(JsParserToken keyword, Node body, JsParserToken whileToken, Node test)
-    => this.At(new DoWhileStatement((Statement)body, (Expression)test, Span(keyword, test)));
+    => this.At(new DoWhileStatement((Statement)body, (Expression)test, new Range(keyword.Start.Offset, this.Here())));
 
   private Statement ForNode(JsParserToken keyword, JsParserToken? awaitToken, object? preamble, object tailData) {
-    var init = preamble is Node node ? node : null;
+    var init = preamble is Node node and not ElisionNode ? node : null;
     var tail = (ForTailData)tailData;
     var body = (Statement)tail.Body;
     return tail.Kind switch {
-      ForTailKind.In => this.At(new ForInStatement(init!, (Expression)tail.First!, body, Span(keyword, body))),
-      ForTailKind.Of => this.At(new ForOfStatement(init!, (Expression)tail.First!, body, Span(keyword, body), awaitToken.HasValue)),
+      ForTailKind.In => this.At(new ForInStatement(init!, (Expression)tail.Second!, body, Span(keyword, body))),
+      ForTailKind.Of => this.At(new ForOfStatement(init!, (Expression)tail.Second!, body, Span(keyword, body), awaitToken.HasValue)),
       _ => this.At(new ForStatement(init, (Expression?)tail.First, (Expression?)tail.Second, body, Span(keyword, body))),
     };
   }
 
   private Statement BreakOrContinue(JsParserToken keyword, Node? label, bool isContinue) {
-    var range = new Range(keyword.Start.Offset, label?.Range.End ?? keyword.End.Offset);
+    var range = new Range(keyword.Start.Offset, this.Here());
     return isContinue
       ? this.At(new ContinueStatement((Identifier?)label, range))
       : this.At(new BreakStatement((Identifier?)label, range));
   }
 
   private Statement ReturnNode(JsParserToken keyword, Node? argument)
-    => this.At(new ReturnStatement((Expression?)argument, new Range(keyword.Start.Offset, argument?.Range.End ?? keyword.End.Offset)));
+    => this.At(new ReturnStatement((Expression?)argument, new Range(keyword.Start.Offset, this.Here())));
 
   private Statement ThrowNode(JsParserToken keyword, Node argument)
-    => this.At(new ThrowStatement((Expression)argument, Span(keyword, argument)));
+    => this.At(new ThrowStatement((Expression)argument, new Range(keyword.Start.Offset, this.Here())));
 
   private Statement TryNode(JsParserToken keyword, Node block, Node? handler, Node? finalizer)
     => this.At(new TryStatement((BlockStatement)block, (CatchClause?)handler, (BlockStatement?)finalizer,
@@ -284,7 +454,7 @@ internal partial class JsParser {
     => this.At(new SwitchCase((Expression?)test, consequent,
         new Range(keyword.Start.Offset, consequent.Count > 0 ? consequent[consequent.Count - 1].Range.End : this.Here())));
 
-  private Statement DebuggerNode(JsParserToken keyword) => this.At(new DebuggerStatement(new Range(keyword.Start.Offset, keyword.End.Offset)));
+  private Statement DebuggerNode(JsParserToken keyword) => this.At(new DebuggerStatement(new Range(keyword.Start.Offset, this.Here())));
 
   private Statement VarNode(object keyword, List<Node> declarations) {
     var token = (JsParserToken)keyword;
@@ -293,17 +463,19 @@ internal partial class JsParser {
       "let" => VariableDeclarationKind.Let,
       _ => VariableDeclarationKind.Const,
     };
-    return this.At(new VariableDeclaration(kind, declarations, Span(token, declarations[declarations.Count - 1])));
+    return this.At(new VariableDeclaration(kind, declarations, new Range(token.Start.Offset, this.Here())));
   }
 
+  // The declarator reaches to the last token its initializer read - the parentheses around the
+  // initializer's expression included - as the oracle's does.
   private Node DeclaratorNode(Node binding, Node? init)
-    => this.At(new VariableDeclarator(binding, (Expression?)init, Span(binding, init?.Range.End ?? binding.Range.End)));
+    => this.At(new VariableDeclarator(binding, (Expression?)init, new Range(binding.Range.Start, this.Here())));
 
   private Statement LabeledNode(Node label, Node body)
     => this.At(new LabeledStatement((Identifier)label, (Statement)body, Span(label, body)));
 
-  private Statement ExpressionStatementNode(Node expression)
-    => this.At(new ExpressionStatement((Expression)expression, expression.Range));
+  private Statement ExpressionStatementNode(JsParserToken start, Node expression)
+    => this.At(new ExpressionStatement((Expression)expression, new Range(start.Start.Offset, this.Here())));
 
   // ---------------------------------------------------------------------------------------------
   // Functions and classes
@@ -337,21 +509,25 @@ internal partial class JsParser {
   private Node MemberDone(MemberParts parts, JsParserToken? staticToken) {
     var (key, computed) = this.Key(parts.Key);
     var isStatic = staticToken.HasValue;
+    var start = staticToken.HasValue ? staticToken.Value.Start.Offset : StartOf(parts, key);
     if (parts.Use == MemberUse.Field)
-      return this.At(new PropertyDefinition(key, (Expression?)parts.Value, PropertyKind.Init, computed, isStatic,
-          new Range(StartOf(parts, key), parts.Value?.Range.End ?? key.Range.End)));
+      return this.At(new PropertyDefinition(key, (Expression?)parts.Value, PropertyKind.Property, computed, isStatic,
+          new Range(start, this.Here())));
 
     var function = this.MemberFunction(parts, key);
     var kind = parts.Use switch {
       MemberUse.Get => PropertyKind.Get,
       MemberUse.Set => PropertyKind.Set,
       MemberUse.Constructor => PropertyKind.Constructor,
-      _ => PropertyKind.Init,
+      _ => PropertyKind.Method,
     };
-    return this.At(new MethodDefinition(key, function, kind, computed, isStatic, new Range(StartOf(parts, key), parts.Value!.Range.End)));
+    return this.At(new MethodDefinition(key, function, kind, computed, isStatic, new Range(start, parts.Value!.Range.End)));
   }
 
-  private static int StartOf(MemberParts parts, Node key) => parts.Modifier?.Start.Offset ?? parts.Generator?.Start.Offset ?? key.Range.Start;
+  private static int StartOf(MemberParts parts, Node key) => parts.Modifier?.Start.Offset ?? parts.Generator?.Start.Offset ?? KeyStart(parts.Key, key);
+
+  /// <summary>Where a key begins: a computed one begins at its bracket, the oracle's ranges hold the bracket.</summary>
+  private static int KeyStart(object key, Node resolved) => key is ComputedNameData computed ? computed.Open : resolved.Range.Start;
 
   private FunctionExpression MemberFunction(MemberParts parts, Node key) {
     var parameters = parts.Params.Items;
@@ -370,13 +546,14 @@ internal partial class JsParser {
       MemberUse.Set => PropertyKind.Set,
       _ => PropertyKind.Init,
     };
-    var start = modifier?.Start.Offset ?? star?.Start.Offset ?? name.Range.Start;
-    return this.At(new Property(name, function, kind, computed, true, false, new Range(start, body.Range.End)));
+    var start = modifier?.Start.Offset ?? star?.Start.Offset ?? KeyStart(key, name);
+    // Only a member written bare as a method carries the method flag; an accessor is told by its kind.
+    return this.At(new Property(name, function, kind, computed, use == MemberUse.Method, false, new Range(start, body.Range.End)));
   }
 
   private Node ObjectPropNode(object key, Node value) {
     var (name, computed) = this.Key(key);
-    return this.At(new Property(name, value, PropertyKind.Init, computed, false, false, Span(name, value)));
+    return this.At(new Property(name, value, PropertyKind.Init, computed, false, false, new Range(KeyStart(key, name), value.Range.End)));
   }
 
   private Node ObjectShortNode(Node name, Node? initializer)
@@ -385,10 +562,12 @@ internal partial class JsParser {
       : this.At(new Property(name, this.At(new AssignmentPattern(name, (Expression)initializer, Span(name, initializer))),
           PropertyKind.Init, false, false, true, Span(name, initializer)));
 
+  // The scanner keeps the hash out of the token's text: the identifier is the name, the hash its
+  // spelling, and the range holds both.
   private Node PrivateIdent(JsParserToken token)
-    => this.At(new PrivateIdentifier(token.Text.Substring(1), new Range(token.Start.Offset, token.End.Offset)));
+    => this.At(new PrivateIdentifier(token.Text, new Range(token.Start.Offset, token.End.Offset)));
 
-  private object ComputedName(Node expression) => new ComputedNameData(expression);
+  private object ComputedName(JsParserToken open, Node expression) => new ComputedNameData(expression, open.Start.Offset);
 
   private (Node Key, bool Computed) Key(object key)
     => key is ComputedNameData computed ? (computed.Expression, true) : ((Node)key, false);
@@ -397,10 +576,10 @@ internal partial class JsParser {
   // Modules
 
   private Statement ImportNode(JsParserToken keyword, object clause, Node source)
-    => this.At(new ImportDeclaration((IEnumerable<Node>)clause, (StringLiteral)source, Span(keyword, source)));
+    => this.At(new ImportDeclaration((IEnumerable<Node>)clause, (StringLiteral)source, new Range(keyword.Start.Offset, this.Here())));
 
   private Statement ImportBareNode(JsParserToken keyword, Node source)
-    => this.At(new ImportDeclaration([], (StringLiteral)source, Span(keyword, source)));
+    => this.At(new ImportDeclaration([], (StringLiteral)source, new Range(keyword.Start.Offset, this.Here())));
 
   private List<Node> ImportClauseNode(object? defaultImport, object? named) {
     var specifiers = new List<Node>();
@@ -423,7 +602,9 @@ internal partial class JsParser {
 
   private Node ImportDefault(Node name) => this.At(new ImportDefaultSpecifier(name, name.Range));
 
-  private Node ImportStar(Node name) => this.At(new ImportNamespaceSpecifier(name, name.Range));
+  // The namespace specifier is the whole `* as name` span, not only the name.
+  private Node ImportStar(JsParserToken star, Node name)
+    => this.At(new ImportNamespaceSpecifier(name, new Range(star.Start.Offset, name.Range.End)));
 
   private Node ImportSpecNode(Node imported, Node local)
     => this.At(new ImportSpecifier(imported, local, Span(imported, local)));
@@ -432,26 +613,27 @@ internal partial class JsParser {
     => this.At(new ExportNamedDeclaration((Statement)declaration, [], null, Span(keyword, declaration)));
 
   private Statement ExportNames(JsParserToken keyword, List<Node> specifiers, Node? from)
-    => this.At(new ExportNamedDeclaration(null, specifiers, (StringLiteral?)from, new Range(keyword.Start.Offset, from?.Range.End ?? this.Here())));
+    => this.At(new ExportNamedDeclaration(null, specifiers, (StringLiteral?)from, new Range(keyword.Start.Offset, this.Here())));
 
   private Statement ExportAll(JsParserToken keyword, Node? exported, Node source)
-    => this.At(new ExportAllDeclaration(exported, (StringLiteral)source, Span(keyword, source)));
+    => this.At(new ExportAllDeclaration(exported, (StringLiteral)source, new Range(keyword.Start.Offset, this.Here())));
 
   private Node ExportSpecNode(Node local, Node exported)
     => this.At(new ExportSpecifier(local, exported, Span(local, exported)));
 
   private Statement ExportDefault(JsParserToken keyword, Node expression)
-    => this.At(new ExportDefaultDeclaration(expression, Span(keyword, expression)));
+    => this.At(new ExportDefaultDeclaration(expression, new Range(keyword.Start.Offset, this.Here())));
 
-  private Statement ExportDefaultFunction(JsParserToken keyword, JsParserToken? star, Node? name, object parameters, Node body, bool isAsync)
+  // The exported declaration keeps its own span - from its own keyword, not the `export` in front.
+  private Statement ExportDefaultFunction(JsParserToken outer, JsParserToken keyword, JsParserToken? star, Node? name, object parameters, Node body, bool isAsync)
     => this.At(new ExportDefaultDeclaration(
         this.At(new FunctionDeclaration((Identifier?)name, ((ParamsData)parameters).Items, body, isAsync, star.HasValue, Span(keyword, body))),
-        new Range(keyword.Start.Offset, body.Range.End)));
+        new Range(outer.Start.Offset, body.Range.End)));
 
-  private Statement ExportDefaultClass(JsParserToken keyword, Node? name, Node? heritage, Node body)
+  private Statement ExportDefaultClass(JsParserToken outer, JsParserToken keyword, Node? name, Node? heritage, Node body)
     => this.At(new ExportDefaultDeclaration(
         this.At(new ClassDeclaration((Identifier)name!, (Expression?)heritage, (ClassBody)body, Span(keyword, body))),
-        new Range(keyword.Start.Offset, body.Range.End)));
+        new Range(outer.Start.Offset, body.Range.End)));
 
   private Node ImportCallNode(JsParserToken keyword, object options) {
     var data = (OptionsData)options;
@@ -478,21 +660,20 @@ internal partial class JsParser {
   private Node Bind(Node name, Node? default_)
     => default_ is null ? name : this.At(new AssignmentPattern(name, (Expression)default_, Span(name, default_)));
 
-  private Node ArrayBind(JsParserToken open, List<Node> elements, Node? default_) {
-    var pattern = this.At(new ArrayPattern(Filled(elements).Select(e => (Node?)e), Span(open, this.Here())));
-    return default_ is null ? pattern : this.At(new AssignmentPattern(pattern, (Expression)default_, Span(pattern, default_)));
-  }
+  private Node BindDone(Node atom, Node? default_)
+    => default_ is null ? atom : this.At(new AssignmentPattern(atom, (Expression)default_, Span(atom, default_)));
 
-  private Node ObjectBind(JsParserToken open, List<Node> properties, Node? default_) {
-    var pattern = this.At(new ObjectPattern(properties, Span(open, this.Here())));
-    return default_ is null ? pattern : this.At(new AssignmentPattern(pattern, (Expression)default_, Span(pattern, default_)));
-  }
+  private Node ArrayAtom(JsParserToken open, List<Node> elements)
+    => this.At(new ArrayPattern(elements.Select(e => e is ElisionNode ? null : (Node?)e), Span(open, this.Here())));
+
+  private Node ObjectAtom(JsParserToken open, List<Node> properties)
+    => this.At(new ObjectPattern(Filled(properties), Span(open, this.Here())));
 
   private Node RestNode(JsParserToken dots, Node target) => this.At(new RestElement(target, Span(dots, target)));
 
   private Node BindingPropNode(object key, Node target) {
     var (name, computed) = this.Key(key);
-    return this.At(new Property(name, target, PropertyKind.Init, computed, false, false, Span(name, target)));
+    return this.At(new Property(name, target, PropertyKind.Init, computed, false, false, new Range(KeyStart(key, name), target.Range.End)));
   }
 
   private Node BindingShortNode(Node name, Node? default_)
@@ -527,6 +708,7 @@ internal partial class JsParser {
         var (pattern, flags) = RegExpParts(token.Text);
         regex.Pattern = pattern;
         regex.Flags = flags;
+        regex.RegExp = new RegExpLiteral.RegExpValue(token.Text);
         return regex;
       }
     }
@@ -537,78 +719,160 @@ internal partial class JsParser {
     return this.At(new SequenceExpression(expressions, Span(first, rest[rest.Count - 1])));
   }
 
-  private Node AssignmentNode(Node target, object tailData) {
+  private Node AssignmentNode(JsParserToken start, Node target, object tailData) {
     var tail = (AssignTailData)tailData;
+    if (OptionalChain(target))
+      throw new SyntaxErrorException(new SyntaxError(this._source.Start(target.Range.Start), "Invalid left-hand side in assignment"));
+
     return this.At(new AssignmentExpression(AssignmentOperatorOf(((JsParserToken)tail.Op).Text), target, (Expression)tail.Right,
-        Span(target, tail.Right)));
+        new Range(start.Start.Offset, tail.End)));
   }
+
+  /// <summary>Whether an optional chain runs under the target: behind one, nothing can be assigned.</summary>
+  private static bool OptionalChain(Node node) => node switch {
+    ChainExpression chain => OptionalChain(chain.Expression),
+    MemberExpression { Optional: true } => true,
+    CallExpression { Optional: true } => true,
+    MemberExpression member => OptionalChain(member.Object),
+    CallExpression call => OptionalChain(call.Callee),
+    _ => false,
+  };
+
+  /// <summary>Refuses the exponentiation written straight after a unary operator, at the operator itself.</summary>
+  private Node ExponentNode(JsParserToken start, Node first, object? tailData) {
+    var op = tailData switch {
+      BinaryTailData single => single.Op,
+      IEnumerable<BinaryTailData> many => many.FirstOrDefault()?.Op,
+      _ => null,
+    };
+    if (op.HasValue && first is UnaryExpression)
+      throw new SyntaxErrorException(new SyntaxError(op.Value.Start,
+        "Unary operator used immediately before exponentiation expression. Parenthesis must be used to disambiguate operator precedence"));
+
+    return this.BinaryChain(start, first, tailData);
+  }
+
+  /// <summary>Refuses the line break after <c>throw</c> from the end of the keyword, as the oracle numbers it.</summary>
+  private Node IllegalNewline(JsParserToken keyword)
+    => throw new SyntaxErrorException(new SyntaxError(keyword.End, "Illegal newline after throw"));
+
+  /// <summary>Refuses the token standing before the parser when a production has committed to more.</summary>
+  private Statement RaiseUnexpectedPeek()
+    => throw this.UnexpectedAt(this.Peek().Start);
 
   private Node YieldNode(JsParserToken keyword, Node? argument, bool delegates)
     => this.At(new YieldExpression((Expression?)argument, delegates, new Range(keyword.Start.Offset, argument?.Range.End ?? keyword.End.Offset)));
 
-  private Node ConditionalNode(Node test, ConditionalTailData? tail)
+  private Node ConditionalNode(JsParserToken start, Node test, ConditionalTailData? tail)
     => tail is null ? test
-      : this.At(new ConditionalExpression((Expression)test, (Expression)tail.Consequent, (Expression)tail.Alternate, Span(test, tail.Alternate)));
+      : this.At(new ConditionalExpression((Expression)test, (Expression)tail.Consequent, (Expression)tail.Alternate,
+          new Range(start.Start.Offset, tail.End)));
 
-  private Node BinaryChain(Node first, object? tailData) {
+  /// <summary>
+  /// The chain of one precedence level, opened at <paramref name="start"/>: the oracle gives every
+  /// combined node the bounds of its first token, parentheses among them, while the operands keep
+  /// their own.
+  /// </summary>
+  private Node BinaryChain(JsParserToken start, Node first, object? tailData) {
     var current = first;
     switch (tailData) {
-      case List<object> tails:
-        foreach (BinaryTailData tail in tails)
-          current = this.Binary(current, tail);
+      case IEnumerable<BinaryTailData> tails:
+        foreach (var tail in tails)
+          current = this.Binary(start, current, tail);
 
         break;
       case BinaryTailData single:
-        current = this.Binary(current, single);
+        current = this.Binary(start, current, single);
         break;
     }
 
     return current;
   }
 
-  private Node Binary(Node left, BinaryTailData tail) {
+  private Node Binary(JsParserToken start, Node left, BinaryTailData tail) {
     var @operator = BinaryOperatorOf(tail.Op.Text);
-    var range = Span(left, tail.Right);
-    return @operator is Operator.LogicalAnd or Operator.LogicalOr or Operator.NullishCoalescing
-      ? this.At(new LogicalExpression(@operator, (Expression)left, (Expression)tail.Right, range))
-      : this.At(new BinaryExpression(@operator, (Expression)left, (Expression)tail.Right, range));
+    var range = new Range(start.Start.Offset, tail.End);
+    if (@operator is Operator.LogicalAnd or Operator.LogicalOr or Operator.NullishCoalescing) {
+      var logical = this.At(new LogicalExpression(@operator, (Expression)left, (Expression)tail.Right, range));
+      if (@operator == Operator.NullishCoalescing)
+        logical.CoalescePosition = tail.Op.Start.Offset;
+
+      return logical;
+    }
+
+    return this.At(new BinaryExpression(@operator, (Expression)left, (Expression)tail.Right, range));
   }
 
+  /// <summary>
+  /// The chain of <c>||</c> or <c>&&</c>: ES refuses a coalesce written straight into one, the oracle
+  /// at the operator that does the mixing, while parentheses make the same shape legal again.
+  /// </summary>
+  private Node LogicalChain(JsParserToken start, Node first, object? tailData) {
+    List<BinaryTailData> tails = tailData switch {
+      null => [],
+      BinaryTailData single => [single],
+      IEnumerable<BinaryTailData> many => many.ToList(),
+      _ => [],
+    };
+
+    if (tails.Count != 0 && first is LogicalExpression { Operator: Operator.NullishCoalescing } && !first.Parenthesized)
+      throw this.UnexpectedAt(tails[0].Op.Start);
+
+    foreach (var tail in tails)
+      if (tail.Right is LogicalExpression { Operator: Operator.NullishCoalescing } coalesce && !coalesce.Parenthesized)
+        throw this.UnexpectedAt(this._source.Start(coalesce.CoalescePosition));
+
+    return this.BinaryChain(start, first, tailData);
+  }
+
+  /// <summary>Marks the operand a pair of parentheses stood around.</summary>
+  private Node ParenthesizedNode(Node operand) {
+    operand.Parenthesized = true;
+    return operand;
+  }
+
+  /// <summary>The refusal of the source position itself, the wording filled in as the oracle words it.</summary>
+  private Exception UnexpectedAt(SourcePosition position)
+    => new SyntaxErrorException(new SyntaxError(position, "Unexpected token"));
+
+
+  // The prefix operators reach to the last token their operand read, the parentheses of a wrapped
+  // operand included: the oracle's range runs to Here(), not to the inner node's end.
   private Node UnaryNode(JsParserToken token, Node argument)
-    => this.At(new UnaryExpression(UnaryOperatorOf(token.Text), (Expression)argument, true, Span(token, argument)));
+    => this.At(new UnaryExpression(UnaryOperatorOf(token.Text), (Expression)argument, true, new Range(token.Start.Offset, this.Here())));
 
   private Node AwaitNode(JsParserToken keyword, Node argument)
-    => this.At(new AwaitExpression((Expression)argument, Span(keyword, argument)));
+    => this.At(new AwaitExpression((Expression)argument, new Range(keyword.Start.Offset, this.Here())));
 
   private Node UpdateNode(JsParserToken? token, Node argument, bool prefix) {
     var @operator = token!.Value.Text == "++" ? Operator.Increment : Operator.Decrement;
     var range = prefix
-      ? new Range(token.Value.Start.Offset, argument.Range.End)
+      ? new Range(token.Value.Start.Offset, this.Here())
       : new Range(argument.Range.Start, token.Value.End.Offset);
     return this.At(new UpdateExpression(@operator, (Expression)argument, prefix, range));
   }
 
-  private Node EndPrimary(Node start, List<object> tails) {
-    var current = start;
+  private Node EndPrimary(JsParserToken at, Node base2, List<object> tails) {
+    var current = base2;
     var chained = false;
     foreach (var tail in tails) {
       switch (tail) {
         case MemberTailMarker member:
           chained |= member.Optional;
-          current = this.At(new MemberExpression((Expression)current, (Expression)member.Property, false, member.Optional, Span(current, member.Property)));
+          current = this.At(new MemberExpression((Expression)current, (Expression)member.Property, false, member.Optional, new Range(at.Start.Offset, member.Property.Range.End)));
           break;
         case IndexTailMarker index:
           chained |= index.Optional;
-          current = this.At(new MemberExpression((Expression)current, (Expression)index.Expression, true, index.Optional, Span(current, index.End)));
+          current = this.At(new MemberExpression((Expression)current, (Expression)index.Expression, true, index.Optional, new Range(at.Start.Offset, index.End)));
           break;
         case CallTailMarker call: {
           chained |= call.Optional;
-          current = this.At(new CallExpression((Expression)current, Arguments(call.Arguments), call.Optional, Span(current, call.End)));
+          current = this.At(new CallExpression((Expression)current, Arguments(call.Arguments), call.Optional, new Range(at.Start.Offset, call.End)));
           break;
         }
 
         case TaggedTailMarker tagged:
-          current = this.At(new TaggedTemplateExpression((Expression)current, (TemplateLiteral)tagged.Quasi, Span(current, tagged.Quasi)));
+          current = this.At(new TaggedTemplateExpression((Expression)current, (TemplateLiteral)tagged.Quasi, new Range(at.Start.Offset, tagged.Quasi.Range.End)));
           break;
       }
     }
@@ -616,15 +880,15 @@ internal partial class JsParser {
     return chained ? this.At(new ChainExpression((Expression)current, current.Range)) : current;
   }
 
-  private Node EndNewCallee(Node start, List<object> tails) {
-    var current = start;
+  private Node EndNewCallee(JsParserToken at, Node callee, List<object> tails) {
+    var current = callee;
     foreach (var tail in tails) {
       switch (tail) {
         case MemberTailMarker member:
-          current = this.At(new MemberExpression((Expression)current, (Expression)member.Property, false, false, Span(current, member.Property)));
+          current = this.At(new MemberExpression((Expression)current, (Expression)member.Property, false, false, new Range(at.Start.Offset, member.Property.Range.End)));
           break;
         case IndexTailMarker index:
-          current = this.At(new MemberExpression((Expression)current, (Expression)index.Expression, true, false, Span(current, index.End)));
+          current = this.At(new MemberExpression((Expression)current, (Expression)index.Expression, true, false, new Range(at.Start.Offset, index.End)));
           break;
       }
     }
@@ -657,8 +921,9 @@ internal partial class JsParser {
 
   private object TaggedTail(Node quasi) => new TaggedTailMarker(quasi);
 
-  private Node NewNode(Node callee, List<Node>? arguments)
-    => this.At(new NewExpression((Expression)callee, Arguments(arguments ?? []), new Range(callee.Range.Start, arguments is null ? callee.Range.End : this.Here())));
+  private Node NewNode(JsParserToken keyword, Node callee, List<Node>? arguments)
+    => this.At(new NewExpression((Expression)callee, Arguments(arguments ?? []), new Range(keyword.Start.Offset, arguments is null ? callee.Range.End : this.Here())));
+
 
   private Node SpreadNode(JsParserToken dots, Node argument) => this.At(new SpreadElement((Expression)argument, Span(dots, argument)));
 
@@ -666,19 +931,21 @@ internal partial class JsParser {
 
   private Node ObjectNode(JsParserToken open, List<Node> properties) => this.At(new ObjectExpression(Filled(properties), Span(open, this.Here())));
 
+  // An arrow reaches to the last token its body read, the parentheses of a wrapped object body among
+  // them: the oracle's range runs to Here(), not to the body node's end.
   private Node AsyncParenArrow(JsParserToken asyncToken, List<Node> parameters, Node body) {
     var list = Filled(parameters);
-    return this.At(new ArrowFunctionExpression(list, body, body is not BlockStatement, true, Span(asyncToken, body)));
+    return this.At(new ArrowFunctionExpression(list, body, body is not BlockStatement, true, new Range(asyncToken.Start.Offset, this.Here())));
   }
 
   private Node ArrowNode(JsParserToken? asyncToken, List<Node> parameters, Node body, bool isAsync) {
     var start = asyncToken?.Start.Offset ?? parameters[0].Range.Start;
-    return this.At(new ArrowFunctionExpression(parameters, body, body is not BlockStatement, isAsync, new Range(start, body.Range.End)));
+    return this.At(new ArrowFunctionExpression(parameters, body, body is not BlockStatement, isAsync, new Range(start, this.Here())));
   }
 
   private Node ArrowParamsDone(JsParserToken open, List<Node> parameters, Node body) {
     var list = Filled(parameters);
-    return this.At(new ArrowFunctionExpression(list, body, body is not BlockStatement, false, Span(open, body)));
+    return this.At(new ArrowFunctionExpression(list, body, body is not BlockStatement, false, new Range(open.Start.Offset, this.Here())));
   }
 
   private Node ArrowBodyBlock(Node body) => body;
@@ -696,9 +963,17 @@ internal partial class JsParser {
     }
 
     var quasis = new List<TemplateElement>();
-    foreach (var chunk in chunks)
+    for (var index = 0; index < chunks.Count; ++index) {
+      var chunk = chunks[index];
+      // The element spans the raw text between the delimiters. Only the head chunk carries the
+      // opening backtick in its token; a chunk behind an interpolation starts at its own first
+      // character, and both end inside their delimiter - the `${` or the closing backtick.
+      var inner = new Range(
+        index == 0 ? chunk.Start.Offset + 1 : chunk.Start.Offset,
+        chunk.Kind == JsTokenKind.TemplateMid ? chunk.End.Offset - 2 : chunk.End.Offset - 1);
       quasis.Add(this.At(new TemplateElement(new TemplateValue(CookTemplate(chunk.Text), chunk.Text),
-        chunk.Kind == JsTokenKind.TemplateEnd, new Range(chunk.Start.Offset, chunk.End.Offset))));
+        chunk.Kind == JsTokenKind.TemplateEnd, inner)));
+    }
 
     var last = chunks[chunks.Count - 1];
     return this.At(new TemplateLiteral(quasis, expressions, new Range(chunks[0].Start.Offset, last.End.Offset)));

@@ -148,15 +148,15 @@ public sealed class JsScannerTests {
     => Assert.That(Shape(text), Is.EqualTo(new[] { (JsTokenKind.String, expected) }));
 
   [Test]
-  public void AnUnterminatedString_EndsAtTheLineBreakOrTheEndOfInput() {
-    var across = Tokens("'ab\nc");
-    Assert.That(across.Select(token => (token.Kind, token.Text)), Is.EqualTo(new[] {
-      (JsTokenKind.String, "ab"), (JsTokenKind.Name, "c"),
-    }));
-    Assert.That(across[1].NewlineBefore, Is.True);
-    Assert.That(Shape("'ab"), Is.EqualTo(new[] { (JsTokenKind.String, "ab") }));
-    Assert.That(Shape("'ab\nc'"), Is.EqualTo(new[] {
-      (JsTokenKind.String, "ab"), (JsTokenKind.Name, "c"), (JsTokenKind.String, ""),
+  public void AnUnterminatedString_IsRefusedWhereTheOracleRefusesIt() {
+    // The oracle refuses both ways of leaving a quote open - at the end of input and across a line -
+    // and names the opening quote in the position it reports.
+    Assert.That(Error("'ab"), Is.EqualTo("Invalid or unexpected token (1:1)"));
+    Assert.That(Error("'ab\nc"), Is.EqualTo("Invalid or unexpected token (1:1)"));
+    Assert.That(Error("var a = 'ab\n"), Is.EqualTo("Invalid or unexpected token (1:9)"));
+    Assert.That(Error("var a = \"ab"), Is.EqualTo("Invalid or unexpected token (1:9)"));
+    Assert.That(Shape("'ab' + 'cd'"), Is.EqualTo(new[] {
+      (JsTokenKind.String, "ab"), (JsTokenKind.Plus, "+"), (JsTokenKind.String, "cd"),
     }));
   }
 
@@ -190,7 +190,8 @@ public sealed class JsScannerTests {
 
   [Test]
   public void AnUnterminatedTemplate_EndsTheInputLikeTheOracle() {
-    Assert.That(Tokens("`abc"), Is.Empty);
+    Assert.That(Error("`abc"), Is.EqualTo("Unexpected end of input (1:5)"));
+    Assert.That(Error("`a${b}c"), Is.EqualTo("Unexpected end of input (1:8)"));
     Assert.That(Shape("`a${b"), Is.EqualTo(new[] { (JsTokenKind.TemplateMid, "a"), (JsTokenKind.Name, "b") }));
   }
 
@@ -215,7 +216,7 @@ public sealed class JsScannerTests {
   public void AnIllegalToken_IsRefusedWhereTheOracleRefusesIt() {
     Assert.That(Error("@"), Is.EqualTo("Invalid or unexpected token (1:1)"));
     Assert.That(Error("#"), Is.EqualTo("Invalid or unexpected token (1:1)"));
-    Assert.That(Error("/* x"), Is.EqualTo("Unterminated comment (1:1)"));
+    Assert.That(Error("/* x"), Is.EqualTo("Invalid or unexpected token (1:1)"));
     Assert.That(Error("\\u12 x"), Does.StartWith("Invalid escape sequence"));
     Assert.That(Error("\\u{110000}x"), Does.StartWith("Code point out of bounds"));
   }

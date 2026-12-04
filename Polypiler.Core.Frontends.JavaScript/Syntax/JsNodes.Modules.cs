@@ -55,7 +55,8 @@ public sealed class ImportSpecifier : ImportDeclarationSpecifier {
     : base(local, range) {
     this.Imported = imported;
     this.AddChild(imported);
-    this.AddChild(local);
+    if (!ReferenceEquals(imported, local))
+      this.AddChild(local);
   }
 
   /// <inheritdoc/>

@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.Globalization;
+using System.Numerics;
 
 namespace Polypiler.Core.Frontends.JavaScript.Syntax;
 
@@ -46,11 +48,38 @@ public sealed class RegExpLiteral : Literal {
     : base(TokenKind.RegExpLiteral, range) {
   }
 
-  /// <summary>The pattern.</summary>
-  public string Pattern { get; set; } = string.Empty;
+  /// <summary>The literal as written, its delimiters and flags among them.</summary>
+  public RegExpValue? RegExp { get; set; }
 
-  /// <summary>The flags.</summary>
-  public string Flags { get; set; } = string.Empty;
+  /// <summary>The reading of the literal; the sealed trees print it under the oracle's own name.</summary>
+  public RegExpParseResult ParseResult { get; } = new();
+
+  /// <summary>The pattern, read for the lowering.</summary>
+  internal string Pattern { get; set; } = string.Empty;
+
+  /// <summary>The flags, read for the lowering.</summary>
+  internal string Flags { get; set; } = string.Empty;
+
+  /// <summary>The reading of a regular expression literal - the recorded trees name the reading this way.</summary>
+  public sealed class RegExpParseResult {
+
+    /// <inheritdoc/>
+    public override string ToString() => "Acornima.RegExpParseResult";
+
+  }
+
+  /// <summary>A regular expression as written in the source.</summary>
+  public sealed class RegExpValue {
+
+    /// <summary>The literal <paramref name="raw"/> as written.</summary>
+    public RegExpValue(string raw) => this.Raw = raw;
+
+    private string Raw { get; }
+
+    /// <inheritdoc/>
+    public override string ToString() => this.Raw;
+
+  }
 
 }
 
@@ -75,9 +104,33 @@ public sealed class NumericLiteral : Literal {
 /// <summary>A whole number written with the <c>n</c> suffix.</summary>
 public sealed class BigIntLiteral : Literal {
 
-  /// <summary>A bigint at the range, its text the value.</summary>
-  public BigIntLiteral(string value, Range range)
-    : base(TokenKind.BigIntLiteral, range) => this.Value = value;
+  /// <summary>A bigint at the range, the digits read in every radix ES2022 writes them in.</summary>
+  public BigIntLiteral(string digits, Range range)
+    : base(TokenKind.BigIntLiteral, range) => this.Value = Parse(digits);
+
+  private static BigInteger Parse(string digits) {
+    if (digits.Length > 2 && digits[0] == '0')
+      switch (digits[1]) {
+        case 'x' or 'X':
+          // A literal bigint never carries its sign - the minus stands in front as a unary
+          // operator - and the hex digits are unsigned: the zero keeps the high bit out of play.
+          return BigInteger.Parse("0" + digits[2..], NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+        case 'b' or 'B':
+          return FromDigits(digits[2..], 2);
+        case 'o' or 'O':
+          return FromDigits(digits[2..], 8);
+      }
+
+    return BigInteger.Parse(digits, CultureInfo.InvariantCulture);
+  }
+
+  private static BigInteger FromDigits(string digits, int radix) {
+    var value = BigInteger.Zero;
+    foreach (var ch in digits)
+      value = (value * radix) + (ch - '0');
+
+    return value;
+  }
 
 }
 
@@ -161,6 +214,9 @@ public class BlockStatement : Statement {
 
   /// <summary>The statements, in order.</summary>
   public NodeList<Node> Body { get; }
+
+  /// <summary>Whether the block runs under strict rules - the function bodies and directives say so.</summary>
+  public bool Strict { get; set; }
 
 }
 
@@ -715,7 +771,8 @@ public sealed class Property : Node {
     this.Method = method;
     this.Shorthand = shorthand;
     this.AddChild(key);
-    this.AddChild(value);
+    if (!ReferenceEquals(value, key))
+      this.AddChild(value);
   }
 
   /// <inheritdoc/>
@@ -835,6 +892,9 @@ public sealed class LogicalExpression : BinaryExpression {
 
   /// <inheritdoc/>
   public override NodeType Type => NodeType.LogicalExpression;
+
+  /// <summary>Where the <c>??</c> of a coalesce stands, kept to refuse an unparenthesized one at its operator.</summary>
+  internal int CoalescePosition { get; set; } = -1;
 
 }
 
