@@ -13,8 +13,8 @@ namespace Polypiler.Tests.Acceptance.Infra.Ci;
 /// <summary>
 /// The commands of the Kotlin/Java layer (<c>tooling/ci/layers/jvm.yaml</c>), run through the
 /// cross-language runner: <c>javac -Xlint:all -Werror -d out &lt;file&gt;</c> then
-/// <c>java -cp out &lt;Main&gt;</c>, and <c>kotlinc &lt;file&gt; -Werror -include-runtime -d out.jar</c>
-/// then <c>java -jar out.jar</c>. Warnings are errors for both compilers, no build system runs, and
+/// <c>java -XX:-UsePerfData -cp out &lt;Main&gt;</c>, and <c>kotlinc &lt;file&gt; -Werror -include-runtime -d out.jar</c>
+/// then <c>java -XX:-UsePerfData -jar out.jar</c>. Warnings are errors for both compilers, no build system runs, and
 /// every program runs on the <c>java</c> of the pinned JDK: the one beside its <c>javac</c>, never a
 /// JVM that comes with another tool. The Kotlin compiler is started with that JDK as <c>JAVA_HOME</c>.
 /// </summary>
@@ -123,14 +123,21 @@ public sealed class JvmCommands {
     return this.JdkHome is { } home ? step with { Environment = new Dictionary<string, string>(StringComparer.Ordinal) { ["JAVA_HOME"] = home } } : step;
   }
 
-  /// <summary>The execute step of compiled classes: <c>java -cp out &lt;main class&gt; &lt;arguments&gt;</c>.</summary>
+  /// <summary>
+  /// The option every execute step starts <see cref="Java"/> with: no performance data in
+  /// <c>/tmp/hsperfdata_*</c>, for where that file cannot be used the JVM warns on the standard output
+  /// the tests compare (#1815).
+  /// </summary>
+  public const string NoPerfData = "-XX:-UsePerfData";
+
+  /// <summary>The execute step of compiled classes: <c>java -XX:-UsePerfData -cp out &lt;main class&gt; &lt;arguments&gt;</c>.</summary>
   /// <param name="mainClass">The class whose <c>main</c> runs.</param>
   /// <param name="arguments">The program's arguments.</param>
-  public static ProcessSpec RunClass(string mainClass, params string[] arguments) => new(Java, ["-cp", ClassDirectory, mainClass, .. arguments]);
+  public static ProcessSpec RunClass(string mainClass, params string[] arguments) => new(Java, [NoPerfData, "-cp", ClassDirectory, mainClass, .. arguments]);
 
-  /// <summary>The execute step of the runnable jar: <c>java -jar out.jar &lt;arguments&gt;</c>.</summary>
+  /// <summary>The execute step of the runnable jar: <c>java -XX:-UsePerfData -jar out.jar &lt;arguments&gt;</c>.</summary>
   /// <param name="arguments">The program's arguments.</param>
-  public static ProcessSpec RunJar(params string[] arguments) => new(Java, ["-jar", Jar, .. arguments]);
+  public static ProcessSpec RunJar(params string[] arguments) => new(Java, [NoPerfData, "-jar", Jar, .. arguments]);
 
   /// <summary>The build step of a source, by its language.</summary>
   /// <param name="source">The source's file name in the working directory.</param>

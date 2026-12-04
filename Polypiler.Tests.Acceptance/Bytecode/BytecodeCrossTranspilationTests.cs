@@ -250,7 +250,7 @@ public sealed class JvmCrossTranspilationTests {
 
     var classesDir = Path.Combine(this._dir, "classes");
     Directory.CreateDirectory(classesDir);
-    var javac = RunProcess(FindJdkTool("javac"), this._dir, "-d", classesDir, javaFile);
+    var javac = RunProcess(FindJdkTool("javac"), this._dir, "-J-XX:-UsePerfData", "-d", classesDir, javaFile);
     Assert.That(javac.ExitCode, Is.Zero, javac.Stderr);
 
     var jarPath = Path.Combine(this._dir, "kernels.jar");
@@ -328,10 +328,12 @@ public sealed class JvmCrossTranspilationTests {
       """);
 
     var cp = $"{jarPath}{Path.PathSeparator}{this._dir}";
-    var javac = RunProcess(FindJdkTool("javac"), this._dir, "-cp", cp, harnessFile);
+    // No performance data in /tmp/hsperfdata_*: where that file cannot be used the JVM warns on the
+    // standard output compared below (#1815).
+    var javac = RunProcess(FindJdkTool("javac"), this._dir, "-J-XX:-UsePerfData", "-cp", cp, harnessFile);
     Assert.That(javac.ExitCode, Is.Zero, javac.Stderr);
 
-    var java = RunProcess(FindJdkTool("java"), this._dir, "-Xverify:all", "-cp", cp, "Harness");
+    var java = RunProcess(FindJdkTool("java"), this._dir, "-XX:-UsePerfData", "-Xverify:all", "-cp", cp, "Harness");
     Assert.That(java.ExitCode, Is.Zero, java.Stderr);
     Assert.That(java.Stdout.Trim(), Is.EqualTo("OK:300286872:720"));
   }

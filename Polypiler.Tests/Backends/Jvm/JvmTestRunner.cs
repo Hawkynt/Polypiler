@@ -176,6 +176,9 @@ internal static class JvmTestRunner {
       RedirectStandardError = true,
       UseShellExecute = false
     };
+    // No performance data in /tmp/hsperfdata_*: where that file cannot be used the JVM warns on the
+    // standard output the tests compare (#1815). javac passes the option on to its own JVM.
+    psi.ArgumentList.Add(fileName == "javac" ? "-J-XX:-UsePerfData" : "-XX:-UsePerfData");
     foreach (var arg in arguments)
       psi.ArgumentList.Add(arg);
 
