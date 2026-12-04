@@ -12,7 +12,7 @@ public static class Arrays {
       var i = (object)null;
       var sum = (object)null;
       var ply1 = checked(global::System.Math.Max(global::System.Math.Max((short)2, (short)2) - 0, global::System.Math.Max((short)2, (short)2) - 0) + 1);
-      if (ply1 < 1) {
+      if (ply1 < 0) {
         throw new global::System.IndexOutOfRangeException();
       }
       a = new object[ply1];
@@ -20,7 +20,7 @@ public static class Arrays {
       a[global::System.Math.Max((short)1, (short)1)] = (object)(short)20;
       a[global::System.Math.Max((short)2, (short)2)] = (object)(short)30;
       var ply2 = checked(global::System.Math.Max(global::System.Math.Max((short)4, (short)4) - 0, global::System.Math.Max((short)4, (short)4) - 0) + 1);
-      if (ply2 < 1) {
+      if (ply2 < 0) {
         throw new global::System.IndexOutOfRangeException();
       }
       var ply3 = new object[ply2];
@@ -29,7 +29,7 @@ public static class Arrays {
       a[global::System.Math.Max((short)3, (short)3)] = (object)(short)40;
       a[global::System.Math.Max((short)4, (short)4)] = (object)(short)50;
       var ply4 = checked(global::System.Math.Max(global::System.Math.Max((short)3, (short)3) - 0, global::System.Math.Max((short)3, (short)3) - 0) + 1);
-      if (ply4 < 1) {
+      if (ply4 < 0) {
         throw new global::System.IndexOutOfRangeException();
       }
       var ply5 = new object[ply4];
@@ -44,7 +44,7 @@ public static class Arrays {
         sum = PlyVarArith(0, sum, a[checked((int)global::System.Math.Round(PlyVarDbl(i)))]);
       }
       var ply9 = checked(global::System.Math.Max(global::System.Math.Max((short)1, (short)1) - 0, global::System.Math.Max((short)1, (short)1) - 0) + 1);
-      if (ply9 < 1) {
+      if (ply9 < 0) {
         throw new global::System.IndexOutOfRangeException();
       }
       a = new object[ply9];
@@ -60,14 +60,14 @@ public static class Arrays {
       var StringArrayReDim_ = "";
       var s = new object[0];
       var ply1 = checked(global::System.Math.Max(global::System.Math.Max((short)1, (short)1) - 0, global::System.Math.Max((short)1, (short)1) - 0) + 1);
-      if (ply1 < 1) {
+      if (ply1 < 0) {
         throw new global::System.IndexOutOfRangeException();
       }
       s = new object[ply1];
       s[global::System.Math.Max((short)0, (short)0)] = (object)(string)"hello";
       s[global::System.Math.Max((short)1, (short)1)] = (object)(string)"world";
       var ply2 = checked(global::System.Math.Max(global::System.Math.Max((short)2, (short)2) - 0, global::System.Math.Max((short)2, (short)2) - 0) + 1);
-      if (ply2 < 1) {
+      if (ply2 < 0) {
         throw new global::System.IndexOutOfRangeException();
       }
       var ply3 = new object[ply2];
@@ -95,7 +95,7 @@ public static class Arrays {
       var DynamicEmptyArray_ = (object)null;
       var d = new object[0];
       var ply1 = checked(global::System.Math.Max(global::System.Math.Max((short)2, (short)2) - 0, global::System.Math.Max((short)2, (short)2) - 0) + 1);
-      if (ply1 < 1) {
+      if (ply1 < 0) {
         throw new global::System.IndexOutOfRangeException();
       }
       d = new object[ply1];
@@ -891,7 +891,7 @@ export function NumericReDim() {
     throw new OverflowError("integer overflow");
   }
   let ply1 = value3 | 0;
-  if (ply1 < 1) {
+  if (ply1 < 0) {
     throw new IndexOutOfRangeError("Index was outside the bounds of the array.");
   }
   a = $new($len(ply1), [0]);
@@ -907,7 +907,7 @@ export function NumericReDim() {
     throw new OverflowError("integer overflow");
   }
   let ply2 = value9 | 0;
-  if (ply2 < 1) {
+  if (ply2 < 0) {
     throw new IndexOutOfRangeError("Index was outside the bounds of the array.");
   }
   let ply3 = $new($len(ply2), [0]);
@@ -924,7 +924,7 @@ export function NumericReDim() {
     throw new OverflowError("integer overflow");
   }
   let ply4 = value14 | 0;
-  if (ply4 < 1) {
+  if (ply4 < 0) {
     throw new IndexOutOfRangeError("Index was outside the bounds of the array.");
   }
   let ply5 = $new($len(ply4), [0]);
@@ -953,7 +953,7 @@ export function NumericReDim() {
     throw new OverflowError("integer overflow");
   }
   let ply9 = value19 | 0;
-  if (ply9 < 1) {
+  if (ply9 < 0) {
     throw new IndexOutOfRangeError("Index was outside the bounds of the array.");
   }
   a = $new($len(ply9), [0]);
@@ -976,7 +976,7 @@ export function StringArrayReDim() {
     throw new OverflowError("integer overflow");
   }
   let ply1 = value3 | 0;
-  if (ply1 < 1) {
+  if (ply1 < 0) {
     throw new IndexOutOfRangeError("Index was outside the bounds of the array.");
   }
   s = $new($len(ply1), [0]);
@@ -991,7 +991,7 @@ export function StringArrayReDim() {
     throw new OverflowError("integer overflow");
   }
   let ply2 = value8 | 0;
-  if (ply2 < 1) {
+  if (ply2 < 0) {
     throw new IndexOutOfRangeError("Index was outside the bounds of the array.");
   }
   let ply3 = $new($len(ply2), [0]);
@@ -1025,7 +1025,7 @@ export function DynamicEmptyArray() {
     throw new OverflowError("integer overflow");
   }
   let ply1 = value3 | 0;
-  if (ply1 < 1) {
+  if (ply1 < 0) {
     throw new IndexOutOfRangeError("Index was outside the bounds of the array.");
   }
   d = $new($len(ply1), [0]);
@@ -1753,7 +1753,7 @@ def numeric_re_dim() -> tuple:
     i: tuple = (0,)
     sum_: tuple = (0,)
     ply1: int = _ply_checked(_ply_checked(2 - 0, -2147483648, 2147483647) + 1, -2147483648, 2147483647)
-    if ply1 < 1:
+    if ply1 < 0:
         raise IndexError("Index was outside the bounds of the array.")
     a = [(0,)] * _ply_length(ply1)
     _t1 = a
@@ -1766,7 +1766,7 @@ def numeric_re_dim() -> tuple:
     _t6 = 2
     _t5[_ply_index(_t6)] = (2, 30)
     ply2: int = _ply_checked(_ply_checked(4 - 0, -2147483648, 2147483647) + 1, -2147483648, 2147483647)
-    if ply2 < 1:
+    if ply2 < 0:
         raise IndexError("Index was outside the bounds of the array.")
     ply3: list[tuple] = [(0,)] * _ply_length(ply2)
     _ply_array_copy(a, 0, ply3, 0, len(a) if len(a) < ply2 else ply2)
@@ -1778,7 +1778,7 @@ def numeric_re_dim() -> tuple:
     _t10 = 4
     _t9[_ply_index(_t10)] = (2, 50)
     ply4: int = _ply_checked(_ply_checked(3 - 0, -2147483648, 2147483647) + 1, -2147483648, 2147483647)
-    if ply4 < 1:
+    if ply4 < 0:
         raise IndexError("Index was outside the bounds of the array.")
     ply5: list[tuple] = [(0,)] * _ply_length(ply4)
     _ply_array_copy(a, 0, ply5, 0, len(a) if len(a) < ply4 else ply4)
@@ -1792,7 +1792,7 @@ def numeric_re_dim() -> tuple:
         sum_ = _ply_var_arith(0, sum_, a[_ply_index(_ply_f2i_trap(_ply_round_even(_ply_var_dbl(i)), -2147483648, 2147483647))])
         i = _ply_var_arith(0, i, ply8)
     ply9: int = _ply_checked(_ply_checked(1 - 0, -2147483648, 2147483647) + 1, -2147483648, 2147483647)
-    if ply9 < 1:
+    if ply9 < 0:
         raise IndexError("Index was outside the bounds of the array.")
     a = [(0,)] * _ply_length(ply9)
     _t11 = a
@@ -1809,7 +1809,7 @@ def string_array_re_dim() -> tuple:
     string_array_re_dim_2: str = ""
     s: list[tuple] = [(0,)] * 0
     ply1: int = _ply_checked(_ply_checked(1 - 0, -2147483648, 2147483647) + 1, -2147483648, 2147483647)
-    if ply1 < 1:
+    if ply1 < 0:
         raise IndexError("Index was outside the bounds of the array.")
     s = [(0,)] * _ply_length(ply1)
     _t1 = s
@@ -1819,7 +1819,7 @@ def string_array_re_dim() -> tuple:
     _t4 = 1
     _t3[_ply_index(_t4)] = (8, "world")
     ply2: int = _ply_checked(_ply_checked(2 - 0, -2147483648, 2147483647) + 1, -2147483648, 2147483647)
-    if ply2 < 1:
+    if ply2 < 0:
         raise IndexError("Index was outside the bounds of the array.")
     ply3: list[tuple] = [(0,)] * _ply_length(ply2)
     _ply_array_copy(s, 0, ply3, 0, len(s) if len(s) < ply2 else ply2)
@@ -1842,7 +1842,7 @@ def dynamic_empty_array() -> tuple:
     dynamic_empty_array_2: tuple = (0,)
     d: list[tuple] = [(0,)] * 0
     ply1: int = _ply_checked(_ply_checked(2 - 0, -2147483648, 2147483647) + 1, -2147483648, 2147483647)
-    if ply1 < 1:
+    if ply1 < 0:
         raise IndexError("Index was outside the bounds of the array.")
     d = [(0,)] * _ply_length(ply1)
     _t1 = d
@@ -2396,7 +2396,7 @@ Function NumericReDim()
   i = Empty
   sum = Empty
   ply1 = ply_i32(ply_chk_range(CDbl(ply_i32(ply_chk_range(CDbl(ply_i32(ply_chk_range(2, -2147483648.0, 2147483647.0))) - CDbl(0), -2147483648.0, 2147483647.0))) + CDbl(1), -2147483648.0, 2147483647.0))
-  If ((ply1) < (1)) Then
+  If ((ply1) < (0)) Then
     Call ply_throw(ply_make_err("IndexOutOfRangeException", "Index was outside the bounds of the array.", Nothing))
   End If
   a = ply_new_arr(ply1, Empty)
@@ -2407,7 +2407,7 @@ Function NumericReDim()
   Call ply_chk_idx(a, ply_i32(ply_chk_range(2, -2147483648.0, 2147483647.0)))
   a(ply_i32(ply_chk_range(2, -2147483648.0, 2147483647.0))) = CInt(30)
   ply2 = ply_i32(ply_chk_range(CDbl(ply_i32(ply_chk_range(CDbl(ply_i32(ply_chk_range(4, -2147483648.0, 2147483647.0))) - CDbl(0), -2147483648.0, 2147483647.0))) + CDbl(1), -2147483648.0, 2147483647.0))
-  If ((ply2) < (1)) Then
+  If ((ply2) < (0)) Then
     Call ply_throw(ply_make_err("IndexOutOfRangeException", "Index was outside the bounds of the array.", Nothing))
   End If
   ply3 = ply_new_arr(ply2, Empty)
@@ -2423,7 +2423,7 @@ Function NumericReDim()
   Call ply_chk_idx(a, ply_i32(ply_chk_range(4, -2147483648.0, 2147483647.0)))
   a(ply_i32(ply_chk_range(4, -2147483648.0, 2147483647.0))) = CInt(50)
   ply4 = ply_i32(ply_chk_range(CDbl(ply_i32(ply_chk_range(CDbl(ply_i32(ply_chk_range(3, -2147483648.0, 2147483647.0))) - CDbl(0), -2147483648.0, 2147483647.0))) + CDbl(1), -2147483648.0, 2147483647.0))
-  If ((ply4) < (1)) Then
+  If ((ply4) < (0)) Then
     Call ply_throw(ply_make_err("IndexOutOfRangeException", "Index was outside the bounds of the array.", Nothing))
   End If
   ply5 = ply_new_arr(ply4, Empty)
@@ -2445,7 +2445,7 @@ Function NumericReDim()
     i = PlyVarArith(0, i, ply8)
   Loop
   ply9 = ply_i32(ply_chk_range(CDbl(ply_i32(ply_chk_range(CDbl(ply_i32(ply_chk_range(1, -2147483648.0, 2147483647.0))) - CDbl(0), -2147483648.0, 2147483647.0))) + CDbl(1), -2147483648.0, 2147483647.0))
-  If ((ply9) < (1)) Then
+  If ((ply9) < (0)) Then
     Call ply_throw(ply_make_err("IndexOutOfRangeException", "Index was outside the bounds of the array.", Nothing))
   End If
   a = ply_new_arr(ply9, Empty)
@@ -2465,7 +2465,7 @@ Function StringArrayReDim()
   StringArrayReDim_2 = ""
   s = ply_new_arr(0, Empty)
   ply1 = ply_i32(ply_chk_range(CDbl(ply_i32(ply_chk_range(CDbl(ply_i32(ply_chk_range(1, -2147483648.0, 2147483647.0))) - CDbl(0), -2147483648.0, 2147483647.0))) + CDbl(1), -2147483648.0, 2147483647.0))
-  If ((ply1) < (1)) Then
+  If ((ply1) < (0)) Then
     Call ply_throw(ply_make_err("IndexOutOfRangeException", "Index was outside the bounds of the array.", Nothing))
   End If
   s = ply_new_arr(ply1, Empty)
@@ -2474,7 +2474,7 @@ Function StringArrayReDim()
   Call ply_chk_idx(s, ply_i32(ply_chk_range(1, -2147483648.0, 2147483647.0)))
   s(ply_i32(ply_chk_range(1, -2147483648.0, 2147483647.0))) = CStr("world")
   ply2 = ply_i32(ply_chk_range(CDbl(ply_i32(ply_chk_range(CDbl(ply_i32(ply_chk_range(2, -2147483648.0, 2147483647.0))) - CDbl(0), -2147483648.0, 2147483647.0))) + CDbl(1), -2147483648.0, 2147483647.0))
-  If ((ply2) < (1)) Then
+  If ((ply2) < (0)) Then
     Call ply_throw(ply_make_err("IndexOutOfRangeException", "Index was outside the bounds of the array.", Nothing))
   End If
   ply3 = ply_new_arr(ply2, Empty)
@@ -2509,7 +2509,7 @@ Function DynamicEmptyArray()
   DynamicEmptyArray_2 = Empty
   d = ply_new_arr(0, Empty)
   ply1 = ply_i32(ply_chk_range(CDbl(ply_i32(ply_chk_range(CDbl(ply_i32(ply_chk_range(2, -2147483648.0, 2147483647.0))) - CDbl(0), -2147483648.0, 2147483647.0))) + CDbl(1), -2147483648.0, 2147483647.0))
-  If ((ply1) < (1)) Then
+  If ((ply1) < (0)) Then
     Call ply_throw(ply_make_err("IndexOutOfRangeException", "Index was outside the bounds of the array.", Nothing))
   End If
   d = ply_new_arr(ply1, Empty)
