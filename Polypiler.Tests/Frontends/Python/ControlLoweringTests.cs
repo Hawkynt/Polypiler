@@ -218,7 +218,7 @@ public sealed class ControlLoweringTests {
   [TestCase("    for a in 3:\n        pass\n", "error PLY1813: iteration over '3' of the type int is not supported")]
   [TestCase("    for a in range(1, 2, 3, 4):\n        pass\n", "error PLY1813: iteration over 'range(1, 2, 3, 4)' is not supported")]
   [TestCase("    for a, b in range(3):\n        pass\n", "error PLY1810: statement 'unpacking a value of the type int into 2 names, which raises TypeError or ValueError,' is not supported")]
-  [TestCase("    with x:\n        pass\n", "error PLY1843: exception construct 'with' is not supported")]
+  [TestCase("    with x:\n        pass\n", "error PLY1843: exception construct 'with x' is not supported")]
   [TestCase("    del x\n", "error PLY1810: statement 'del' is not supported")]
   [TestCase("    raise ValueError() from None\n", "error PLY1843: exception construct 'raise … from' is not supported")]
   [TestCase("    import math\n", "error PLY1833: 'import math' is neither part of this import nor in the Python call map: an import inside a function")]

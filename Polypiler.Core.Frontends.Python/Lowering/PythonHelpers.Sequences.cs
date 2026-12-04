@@ -84,6 +84,13 @@ internal sealed partial class PythonHelpers {
     });
   }
 
+  /// <summary><c>str()</c> of an exception or <c>None</c>, as <c>__exit__</c> is given one (#1758): <c>'None'</c>, or the exception's message.</summary>
+  public IrCall OptionalExceptionText(IrExpr value)
+    => this.Call($"PyStrOptional_{Name(value.Type)}", IrType.String, [value], name => {
+      var v = Local("value", value.Type);
+      return Function(name, IrType.String, [v], [], Return(Choose(new IrIsNull(Ref(v)), new IrStrConst("None"), new IrFieldLoad(Ref(v), IrExceptionClass.Message))));
+    });
+
   /// <summary>A new list of the values given, in order.</summary>
   public IrCall ListOf(IReadOnlyList<IrExpr> values, IrType listType)
     => this.Call($"PyListOf{values.Count}_{Name(listType)}", listType, values, name => {

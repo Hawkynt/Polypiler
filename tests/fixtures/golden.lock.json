@@ -8058,18 +8058,18 @@
     },
     {
       "path": "tests/fixtures/python/golden/translations/types.csharp.golden",
-      "sha256": "73737daa41c2df1b4f0fd0171e68c6b60f22cba92f7c1d6a97f51c44a69d18ae",
-      "bytes": 69707
+      "sha256": "26f225a8cb8b305063c09b26cd0480a938ba7d98314abe76fc08209d475ca32e",
+      "bytes": 69709
     },
     {
       "path": "tests/fixtures/python/golden/translations/types.javascript.golden",
-      "sha256": "e0743fd0f81fcac628f88239c38e0f1ef29c6779ccc43ef9e09971824af5ec93",
-      "bytes": 70188
+      "sha256": "3b15fe131529257eb97a1b790090c068c5feb3c7c9b6432bba258b1b621e6b05",
+      "bytes": 70190
     },
     {
       "path": "tests/fixtures/python/golden/translations/types.python.golden",
-      "sha256": "fa13e0113ec3d4025a1ea43bfd5b388558fcfc0377f67c25db76cc3d99448d56",
-      "bytes": 65920
+      "sha256": "60ff23ff08ce7126a59abaa4aabd03b72d7fb2fbdd7a40c92c7f3ed7bbcfb8eb",
+      "bytes": 65922
     },
     {
       "path": "tests/fixtures/python/semantics/golden/operators.golden",
@@ -8095,6 +8095,11 @@
       "path": "tests/fixtures/python/variants/golden/variants.golden",
       "sha256": "7a2ef40c77df3a2ab4276c2816dae13fb1d6b3499adb97aa3b4205a46fc61cf0",
       "bytes": 3373
+    },
+    {
+      "path": "tests/fixtures/python/with/golden/with.golden",
+      "sha256": "a48c2f3a2dc170b6abc2079bf12d22f6e47c82a574b8f5e825f053b2ef1aec37",
+      "bytes": 7007
     },
     {
       "path": "tests/fixtures/runner-csharp/Add.vectors.json",

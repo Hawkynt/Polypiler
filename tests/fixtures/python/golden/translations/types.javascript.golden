@@ -36,7 +36,7 @@
   "outputs": [
     {
       "path": "types.mjs",
-      "sha256": "9c5859c4cf4afd339d7b8ee679bf7b27338d749ff0b03e80c10c406e8e849b6d",
+      "sha256": "59ac4a5b409311983c00ad1bf214a0f87a3f28fa3052bee1371aaad811cbfd71",
       "role": "source"
     }
   ],
@@ -1178,7 +1178,7 @@ export function instance_check(n) {
     if (n === 1n) {
       throw new MyError("x");
     }
-    throw new KeyNotFoundError("k");
+    throw new KeyNotFoundError("'k'");
   } catch (eCaught) {
     e = $cast_Exception(eCaught);
     return (e instanceof ArgumentError || e instanceof ArgumentOutOfRangeError) ? 1 : 2;

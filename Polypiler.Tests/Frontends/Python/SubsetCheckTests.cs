@@ -73,7 +73,7 @@ public sealed class SubsetCheckTests {
     => Assert.That(PythonSnippet.Module(source).Functions, Is.Not.Empty);
 
   /// <summary>The statements outside the subset are refused by their family, the ones beside them in the subset import: with, except*, imports and classes in a function, type, async for, del, global and nonlocal of unknown names, assert messages, leaving a finally, bare and chained raise, conditional and repeated nested functions, unpacking that does not match, slice and attribute stores, sequence and alias patterns. Each is refused with exactly these diagnostics.</summary>
-  [TestCase("def f(n: int) -> int:\n    with n:\n        pass\n    return 0\n", "snippet.py(2,5): error PLY1843: exception construct 'with' is not supported by the Python frontend")]
+  [TestCase("def f(n: int) -> int:\n    with n:\n        pass\n    return 0\n", "snippet.py(2,10): error PLY1843: exception construct 'with n' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> int:\n    try:\n        pass\n    except* ValueError:\n        pass\n    return 0\n", "snippet.py(2,5): error PLY1843: exception construct 'except*' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> int:\n    import math\n    return 0\n", "snippet.py(2,5): error PLY1833: 'import math' is neither part of this import nor in the Python call map: an import inside a function")]
   [TestCase("def f(n: int) -> int:\n    class C:\n        pass\n    return 0\n", "snippet.py(2,5): error PLY1840: 'nested class C' is outside the first Python subset (dataclasses, simple final classes, enums)")]

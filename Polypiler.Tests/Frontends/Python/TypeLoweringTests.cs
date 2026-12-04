@@ -17,7 +17,7 @@ public sealed class TypeLoweringTests {
     + "    def at(self, x: int, y: int) -> int:\n        return self.pixels[y * self.width + x]\n\n"
     + "def f(x: int, y: int) -> int:\n    return Plane(3, 2, bytes([10, 20, 30, 40, 50, 60])).at(x, y)\n";
 
-  /// <summary>A dataclass with a method is a class with a receiver function; its pixels are bytes, which an IR class holds, where a list is no field it can have.</summary>
+  /// <summary>A dataclass with a method is a class with a receiver function; its pixels are bytes, which an IR class holds.</summary>
   [Test]
   public void Dataclass_WithAMethod_IsAClassWithAReceiverFunction() {
     var module = PythonSnippet.Module(Plane);
@@ -27,10 +27,12 @@ public sealed class TypeLoweringTests {
     Assert.That(module.Functions.Select(function => function.Name), Does.Contain("Plane.at").And.Contain("Plane.__init__"));
   }
 
-  [Test]
-  public void ListAttribute_IsRefused()
-    => Assert.That(PythonSnippet.Refusals(Plane.Replace("pixels: bytes", "pixels: list[int]", System.StringComparison.Ordinal).Replace("bytes([", "([", System.StringComparison.Ordinal)),
-      Has.Some.Contains("error PLY1840: 'the attribute pixels of Plane of the type list[int]' is outside the first Python subset"));
+  /// <summary>A list is a field too (#1759): the plane's pixels as a list give what CPython 3.14 gives.</summary>
+  [TestCase(2L, 1L, "int 60")]
+  [TestCase(0L, 2L, "raise IndexError")]
+  public void ListAttribute_IsAField(long x, long y, string expected)
+    => Assert.That(PythonSnippet.Run(Plane.Replace("pixels: bytes", "pixels: list[int]", System.StringComparison.Ordinal).Replace("bytes([", "([", System.StringComparison.Ordinal), "f", x, y),
+      Is.EqualTo(expected));
 
   [TestCase("@dataclass\nclass P:\n    x: int\n    y: int\n", 1L, "bool True")]
   [TestCase("@dataclass\nclass P:\n    x: int\n    y: int\n", 3L, "bool False")]
