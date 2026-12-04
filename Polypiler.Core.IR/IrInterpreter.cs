@@ -52,7 +52,13 @@ public enum IrTrap {
   InvalidFormat,
 
   /// <summary>A text that names no member of an enum (<see cref="IrIntrinsicOp.EnumParse"/>), for which .NET throws an <c>ArgumentException</c>.</summary>
-  UnknownName
+  UnknownName,
+
+  /// <summary>A read or a write of a host file that was closed (<see cref="IrHostOp.Read"/>), which Python reports as a <c>ValueError</c>.</summary>
+  FileClosed,
+
+  /// <summary>A read of a host file opened for writing or a write of one opened for reading, Python's <c>io.UnsupportedOperation</c>.</summary>
+  UnsupportedOperation
 
 }
 
@@ -124,6 +130,8 @@ public sealed class IrTrapException : IrException {
     IrTrap.CollectionModified => "collection modified",
     IrTrap.InvalidFormat => "invalid format",
     IrTrap.UnknownName => "unknown name",
+    IrTrap.FileClosed => "file closed",
+    IrTrap.UnsupportedOperation => "unsupported operation",
     _ => "integer overflow"
   };
 

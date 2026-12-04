@@ -56,3 +56,5 @@ tests/fixtures/perl/semantics/golden/* text eol=lf
 tests/fixtures/types/bitbench/ReadMe.md text eol=lf
 # The golden translations of the Perl fixtures (#1595) compare byte for byte with LF output.
 tests/fixtures/perl/golden/translations/* text eol=lf
+# The scenarios of the IR's host files (#1760) are a sealed golden file; its hash is over LF bytes.
+tests/fixtures/ir/host/golden/* text eol=lf

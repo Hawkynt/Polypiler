@@ -136,7 +136,16 @@ The host operations of ADR 0010 are the row `host process`, which every profile 
 `Environment.GetCommandLineArgs()` after the program, `Console.Out.Write`, `Console.Error.Write`,
 `Environment.Exit`, `Environment.GetEnvironmentVariable` and the platform by
 `RuntimeInformation.IsOSPlatform` from .NET Standard 2.0 on, by `Environment.OSVersion.Platform` below.
-A table without the row refuses each operation with `PLY1053`.
+The files (#1760) are the row `host files`, which every profile has too: the class nests `HostFile`
+and `IoError` (`CSharpHostFiles`), written in C# 2 against .NET Framework 2.0. `HostFile.Open` takes the
+mode, the encoding and the newline handling as numbers and opens a `FileStream`; a text file is decoded
+whole at its first read with a strict `UTF8Encoding` or `UnicodeEncoding`, Latin-1 and ASCII by hand,
+and `\n` is written as `Environment.NewLine` for universal newlines. Every failure is an `IoError` of
+its kind and path: a directory and a file in the place of a directory are found before the file is
+opened, and `FileNotFoundException`, `DirectoryNotFoundException` and `UnauthorizedAccessException`
+are mapped by their type, never by their message. A read or write of a closed file throws
+`InvalidOperationException`, one the mode does not allow `NotSupportedException`.
+A table without a row refuses each of its operations with `PLY1053`.
 
 Both are unsupported-construct errors (exit 3). Invalid IR also receives verifier diagnostics.
 Invalid profile names and invalid `--langversion` combinations are CLI usage errors (`PLY0003`),

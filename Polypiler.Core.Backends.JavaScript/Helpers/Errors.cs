@@ -29,7 +29,9 @@ internal static partial class JavaScriptHelpers {
     ("InvalidOperationError", "Error"),
     ("KeyNotFoundError", "Error"),
     ("FormatError", "RangeError"),
-    ("AssertionError", "Error")
+    ("AssertionError", "Error"),
+    ("NotSupportedError", "Error"),
+    ("IoError", "Error")
   ];
 
   /// <summary>The names of the error classes, in the order a module declares them; no name of the module may take one.</summary>
@@ -48,6 +50,7 @@ internal static partial class JavaScriptHelpers {
   public static string ErrorClass(IrClassType type) => type.Name switch {
     "Exception" => "Error",
     "NullReferenceException" => "TypeError",
+    "IoError" => "IoError",
     var name => name[..^"Exception".Length] + "Error"
   };
 
@@ -76,23 +79,29 @@ internal static partial class JavaScriptHelpers {
     if (_errors.FirstOrDefault(error => error.Name == name) is not { Name: not null } entry)
       return null;
 
+    // The IoError of the host (ADR 0010) carries its kind and its path besides the message.
+    var io = name == "IoError";
+    var parameters = io ? "message, kind, path" : "message";
+    string[] fields = io ? ["this.kind = kind === void 0 ? 0 : kind;", "this.path = path === void 0 ? null : path;"] : [];
     if (native("class"))
-      return Lines(
+      return Lines([
         $"class {name} extends {entry.Base} {{",
-        "  constructor(message) {",
+        $"  constructor({parameters}) {{",
         "    super(message);",
         $"    this.name = \"{name}\";",
+        .. fields.Select(field => "    " + field),
         "  }",
-        "}");
+        "}"]);
 
-    return Lines(
-      $"function {name}(message) {{",
+    return Lines([
+      $"function {name}({parameters}) {{",
       $"  this.name = \"{name}\";",
       "  this.message = message;",
+      .. fields.Select(field => "  " + field),
       $"  this.stack = new {NativeRoot(name)}(message).stack;",
       "}",
       $"{name}.prototype = Object.create({entry.Base}.prototype);",
-      $"{name}.prototype.constructor = {name};");
+      $"{name}.prototype.constructor = {name};"]);
   }
 
 }

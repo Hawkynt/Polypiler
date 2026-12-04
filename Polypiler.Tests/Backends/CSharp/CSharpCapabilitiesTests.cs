@@ -58,6 +58,7 @@ public sealed class CSharpCapabilitiesTests {
     ("HashCode.Combine", "netstandard2.1"),
     ("IsExternalInit", "net8.0"),
     ("host process", "net2.0"),
+    ("host files", "net2.0"),
     ("RuntimeInformation.IsOSPlatform", "netstandard2.0"),
     ("RyuJIT rotation of (x << y) ^ (x >> (w - y)), also at y = 0", "net2.0"),
     ("Array.Copy(Array, int, Array, int, int)", "net2.0"),

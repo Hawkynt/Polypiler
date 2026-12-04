@@ -19,9 +19,14 @@ public sealed class IrExceptionClassTests {
 
   private static readonly IrTrap[] _traps = Enum.GetValues<IrTrap>();
 
-  /// <summary>The .NET class of a library class: in <c>System</c>, <c>KeyNotFoundException</c> in <c>System.Collections.Generic</c>.</summary>
+  /// <summary>
+  /// The .NET class of a library class: in <c>System</c>, <c>KeyNotFoundException</c> in <c>System.Collections.Generic</c>
+  /// and <c>IoError</c>, the failed host operation of ADR 0010, as <c>System.IO.IOException</c>.
+  /// </summary>
   private static Type HostType(IrClassType type)
-    => typeof(Exception).Assembly.GetType((type == IrExceptionClass.KeyNotFoundException ? "System.Collections.Generic." : "System.") + type.Name)!;
+    => type == IrExceptionClass.IoError
+      ? typeof(System.IO.IOException)
+      : typeof(Exception).Assembly.GetType((type == IrExceptionClass.KeyNotFoundException ? "System.Collections.Generic." : "System.") + type.Name)!;
 
   /// <summary>The classes stand as they stand in .NET, <c>SystemException</c> left out.</summary>
   [Test]

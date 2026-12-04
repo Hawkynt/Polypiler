@@ -459,6 +459,7 @@ public sealed class CSharpCapabilities {
 
     // The host (ADR 0010): the process in every profile, and the platform by RuntimeInformation where the profile has it.
     CSharpCapability.OfApi(CSharpHostRows.Process, CSharpProfile.Net20),
+    CSharpCapability.OfApi(CSharpHostRows.Files, CSharpProfile.Net20),
     CSharpCapability.OfApi(CSharpHostRows.RuntimeInformation, CSharpProfile.NetStandard20),
 
     // The defects of the runtime. RyuJIT's shift-xor rotation was measured on .NET 8.0.31 and 10.0.12, x64, in

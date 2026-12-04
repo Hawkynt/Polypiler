@@ -6917,6 +6917,11 @@
       "bytes": 110
     },
     {
+      "path": "tests/fixtures/ir/host/golden/files.golden.json",
+      "sha256": "4a1fff6b85ab1beac86262bef60bcd8d312a50ba1d0b8c68c6ab65a02bab406d",
+      "bytes": 25072
+    },
+    {
       "path": "tests/fixtures/javascript/golden/probes.golden",
       "sha256": "65f8102fcede795feec5cfb8c902a0b7f8e00031a60a52c11e6f585c45fb857d",
       "bytes": 68376
