@@ -170,7 +170,7 @@ holds no array.
 
 A dynamic array of the module (`Dim y()` outside a procedure) takes a `ReDim`, with or without
 `Preserve`, at the top of the script, in a procedure or in a method of a class
-([#1768](https://github.com/Hawkynt/Polypiler/issues/1768)). Statements replace such an array, but an
+([#1768](https://github.com/Hawkynt/Polypiler/issues/1768)). A `ReDim` replaces such an array, but an
 array global of the IR keeps one array for its whole life. So the frontend moves every dynamic
 array of the module that some statement resizes or assigns into a field of one object of the
 module's own (`Lowering/VbaLowerer.ModuleArrays.cs`). That object is an instance of a class no script
@@ -194,6 +194,14 @@ array; `UBound`, `LBound` and an element check it first. `Erase` of a variable t
 `Empty` too, is error 13. Refused: `Erase a, b`, which cscript stops at with error 450, and `Erase`
 of a dynamic array of the module, whose release the object that holds it does not keep yet. The
 classic frontend keeps its own `Erase`: an array without elements, as its oracle has it.
+
+A variable the script declares an array, `Dim b()` or `Dim b(n)`, takes no whole value
+([#1808](https://github.com/Hawkynt/Polypiler/issues/1808)). `b = c`, `b = 5` and `b = Empty` evaluate
+the value, then raise runtime error 13 as Microsoft's cscript does, and the array keeps its bounds
+and elements. This holds for a local, a variable of the module and a field of a class, erased or not.
+A `Variant` (`Dim y`) takes an array, also after a `ReDim`, which the split of the webs makes an
+array of the IR: the lowering asks the declaration, not the type. Wine's cscript answers otherwise
+(it takes an array, raises 445 for a fixed one), so those tests compare on Windows only.
 
 Before the hand-written parser was deleted, both ran side by side - the whole tree with every line and
 column, and every diagnostic with its position and message - on the string literals of the tests that
