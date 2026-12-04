@@ -173,6 +173,8 @@ public static partial class KotlinEmitter {
           return Type(array);
         case { IsArray: true, Element: { } element }:
           return Generic("Array", this.TypeOf(element));
+        case { IsOptional: true, Underlying: { IsOptionalReference: true } held }:
+          return this.TypeOf(held) with { Nullable = true };
         case { IsStruct: true, Declaration: { } declaration } when this._typeNames.TryGetValue(declaration, out var name):
           return Type(name);
         case { IsEnum: true, Declaration: { } declaration } when this._typeNames.TryGetValue(declaration, out var name):

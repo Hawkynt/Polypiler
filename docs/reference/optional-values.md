@@ -127,6 +127,7 @@ How each backend writes an optional of a reference (#1756). Some never copies th
 | C++, a string, a function value or an object | `std::optional<T>` | `std::optional<T>{}` | `std::optional<T>(x)` | `!x.has_value()` | `*x`, `ply_unwrap(x)` |
 | Go, an array or a function value | `[]T`, `func(…) T` | `nil` | `x` | `x == nil` | `x`; untested, a panic `missing value` for `nil` |
 | Go, a string | `*string` | `nil` | `&[]string{x}[0]` | `x == nil` | `*x`; untested, a panic `missing value` for `nil` |
+| Kotlin, an array or a string | `IntArray?`, `String?` | `null` | `x` | `x == null` | `x!!`; untested, `x ?: throw IllegalStateException("missing value")` |
 
 **C++.** A list, an array and a map are values in C++, so an optional cannot hold one without
 copying it. Their optional is a `std::shared_ptr`: a variable an optional is made of lives in a
@@ -143,6 +144,10 @@ still differ from the IR:
 
 **Go.** Go has no map, list or object type yet: an optional of one is refused by that type
 (`PLY2150`), not by the optional. Optional values (`int32?`) are not written yet.
+
+**Kotlin.** A tested unwrap is `x!!`; an untested one throws the `IllegalStateException` the
+`MissingValue` trap is in Kotlin. Kotlin has no list, map, object or function value type yet: their
+optional is refused by that type.
 
 ## Known differences
 
