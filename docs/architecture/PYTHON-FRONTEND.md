@@ -242,8 +242,17 @@ CPython are described under [semantics tables](../reference/variants.md#semantic
   inserts around every code point); `strip`, `lstrip` and `rstrip` of white space or of the code
   points of a str; `startswith` and `endswith` of a str or a tuple display of strs, with `start` and
   `end` clamped as slices clamp them (`None` is no bound; a start past the end matches nothing, not
-  even `''`). A wrong argument count or type or a keyword CPython refuses, each of which raises
-  `TypeError`, and `replace(count=)`, which CPython takes from 3.13, are `PLY1802`; the methods of
+  even `''`). `find` and `rfind` (#1824, `PythonHelpers.StrSearch.cs`) give the code-point position
+  of the first or last `sub` wholly within `s[start:end]`, -1 where there is none, the bounds clamped
+  the same way; `splitlines([keepends])` splits at Python's line boundaries (`\n`, `\r`, `\r\n`,
+  `\v`, `\f`, U+001C to U+001E, U+0085, U+2028, U+2029); `removeprefix` and `removesuffix`;
+  `ljust`, `rjust` and `center` to a width of code points with a fill character of one code point
+  (`TypeError` otherwise), `center` putting the odd one on the left as CPython does; `zfill` after a
+  leading sign. `partition` and `rpartition` (`ValueError` for an empty separator) are taken apart
+  where they are called, by `a, sep, b = s.partition(x)` or a constant index: a struct of the IR
+  holds no str, so their tuple is not kept. A wrong argument count or type or a keyword CPython
+  refuses, each of which raises `TypeError`, a constant that raises `ValueError` or `TypeError` when
+  the call is made, and `replace(count=)`, which CPython takes from 3.13, are `PLY1802`; the methods of
   `bytes` stay `PLY1822`.
 - **Values as text** (#1747): `str(x)`, `repr(x)` and f-strings of an `int`, a `bool`, a `float`, a
   `str`, `None` and a value of several of them give CPython's text through the helpers of the
