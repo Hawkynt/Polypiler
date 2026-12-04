@@ -132,6 +132,8 @@ How each backend writes an optional of a reference (#1756). Some never copies th
 | Rust, an array, a string or a function value | the nullable reference, `Option<…>` | `None` | `x` | `x.is_none()` | `x` |
 | Visual Basic .NET, an array, a string or an object | `T` | `Nothing` | `x` | `x Is Nothing` | `x`; `??` is `If(x, fallback)` |
 | Visual Basic 6 / VBA, a string or an array | `Variant` | `Empty` | `x` | `IsEmpty(x)` | `x` |
+| VBScript, an object, a collection or a function value | a `Set` reference | `Nothing` | `x` | `x Is Nothing` | `x`; untested, `ply_unwrap_o` traps for `Nothing` |
+| VBScript, a string or an array | a value | `Null` | `x` | `IsNull(x)` | `x`; untested, `ply_unwrap` traps for `Null` |
 | MSIL | the reference type | `ldnull` | `x` | `x == null` | `x`; untested, `InvalidOperationException` for `null` |
 | JVM | the reference type | `aconst_null` | `x` | `x == null` | `x`; untested, `IllegalStateException` for `null` |
 
@@ -166,6 +168,10 @@ optional is written as that reference (`IrOptionalReferences.ToNullable` before 
 
 A list is shared already (`Rc<RefCell<Vec<T>>>`), and its optional holds the same `Rc`. An
 insertion-ordered map and an exception object are refused by their type.
+
+**VBScript.** VBScript copies an array when it is assigned, so the optional of an array variable
+would not share it: that is refused (`PLY2650`) until #1772 shares arrays. An array made by an expression, a string and every
+`Set` reference are written.
 
 **MSIL and the JVM.** The CLR has no `Nullable<T>` of a reference type, and the JVM no box of one:
 both write an optional reference as the reference itself, as the C# backend does.
