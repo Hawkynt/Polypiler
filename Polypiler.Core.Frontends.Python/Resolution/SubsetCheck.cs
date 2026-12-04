@@ -703,7 +703,9 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
     var owner = callee.Node("value")!;
     if (owner.Is("Name") && this.Resolve(owner) == Binding.Import) {
       var binding = module.Imports[owner.Text("id")!];
-      if (binding.User is null && !LibraryCallMap.Has(binding.Module, method)) {
+      // A module imported from its package: from os import path (#1761).
+      var library = binding.Name is not null && LibraryCallMap.IsKnownModule($"{binding.Module}.{binding.Name}") ? $"{binding.Module}.{binding.Name}" : binding.Module;
+      if (binding.User is null && !LibraryCallMap.Has(library, method)) {
         this.Refuse(callee, PythonFrontend.UnresolvedDescriptor, $"'{this.Quote(callee)}' is neither part of this import nor in the Python call map");
         return false;
       }

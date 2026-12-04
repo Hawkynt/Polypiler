@@ -58,4 +58,7 @@ internal sealed class LoweringContext(IReadOnlyDictionary<PyNode, Variable> boun
   /// <summary>The exception classes declared for the built-ins the library has not, by their names.</summary>
   public Dictionary<string, DeclaredException> Exceptions { get; } = [];
 
+  /// <summary>The classes of file objects the module declares (#1761).</summary>
+  public HashSet<PyFileClass> Files { get; } = [];
+
 }

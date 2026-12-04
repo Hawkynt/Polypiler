@@ -31,8 +31,19 @@ internal sealed class Classes {
     ["IndexError"] = IrExceptionClass.IndexOutOfRangeException,
     ["KeyError"] = IrExceptionClass.KeyNotFoundException,
     ["AssertionError"] = IrExceptionClass.AssertionException,
-    ["RuntimeError"] = IrExceptionClass.InvalidOperationException
+    ["RuntimeError"] = IrExceptionClass.InvalidOperationException,
+    // The OS exceptions (#1761) are the IR's error of the host; each subclass is the error of one kind.
+    ["OSError"] = IrExceptionClass.IoError,
+    ["FileNotFoundError"] = IrExceptionClass.IoError,
+    ["PermissionError"] = IrExceptionClass.IoError,
+    ["FileExistsError"] = IrExceptionClass.IoError,
+    ["IsADirectoryError"] = IrExceptionClass.IoError,
+    ["NotADirectoryError"] = IrExceptionClass.IoError,
+    ["UnicodeDecodeError"] = IrExceptionClass.IoError
   };
+
+  /// <summary>The names Python keeps for <c>OSError</c>.</summary>
+  private static readonly HashSet<string> _aliases = ["IOError", "EnvironmentError"];
 
   /// <summary>The built-in exceptions the module declares, with the built-in each derives from.</summary>
   private static readonly Dictionary<string, string> _declared = new() {
@@ -58,7 +69,7 @@ internal sealed class Classes {
   public static string PythonName(IrClassType type) => _library.FirstOrDefault(pair => pair.Value == type).Key ?? (type.Name == "StructError" ? "struct.error" : type.Name);
 
   /// <summary>Whether a name is a built-in exception of the import.</summary>
-  public static bool IsBuiltinException(string name) => _library.ContainsKey(name) || (_declared.ContainsKey(name) && name != "error");
+  public static bool IsBuiltinException(string name) => _library.ContainsKey(name) || _aliases.Contains(name) || (_declared.ContainsKey(name) && name != "error");
 
   /// <summary>A class of the module or a built-in exception by its name, or <see langword="null"/>.</summary>
   public static ClassModel? Of(ModuleModel module, string name)
@@ -68,6 +79,9 @@ internal sealed class Classes {
   public static ClassModel Builtin(string name) => Current.Make(name);
 
   private ClassModel Make(string name) {
+    if (_aliases.Contains(name))
+      return this.Make("OSError");
+
     if (this._made.TryGetValue(name, out var made))
       return made;
 
@@ -86,6 +100,9 @@ internal sealed class Classes {
   private static string? Parent(string name) => name switch {
     "ZeroDivisionError" or "OverflowError" => "ArithmeticError",
     "BaseException" or "Exception" => null,
+    _ when PyOsErrors.Subclasses.ContainsKey(name) => "OSError",
+    // UnicodeDecodeError is a ValueError in Python; the import catches it as the IR's error of invalid data only.
+    "UnicodeDecodeError" => "ValueError",
     _ => "Exception"
   };
 
@@ -97,5 +114,18 @@ internal sealed class Classes {
     => type.Name == "LookupError" && type.Kind == ClassKind.BuiltinException
       ? [type.Ir!, IrExceptionClass.IndexOutOfRangeException, IrExceptionClass.KeyNotFoundException]
       : [type.Ir!];
+
+  /// <summary>
+  /// The kind of the IR's error of the host a handler of a built-in selects (#1761): a subclass of
+  /// <c>OSError</c> its own kind, <c>UnicodeDecodeError</c> invalid data, and <c>OSError</c> every kind
+  /// but invalid data, which is no <c>OSError</c> in Python; <see langword="null"/> for every other class.
+  /// </summary>
+  public static (IrIoErrorKind Kind, bool Equal)? Selects(ClassModel type) {
+    if (type.Kind != ClassKind.BuiltinException || type.Ir != IrExceptionClass.IoError)
+      return null;
+
+    return PyOsErrors.Subclasses.TryGetValue(type.Name, out var kind) ? (kind, true)
+      : type.Name == "UnicodeDecodeError" ? (IrIoErrorKind.InvalidData, true) : (IrIoErrorKind.InvalidData, false);
+  }
 
 }
