@@ -209,6 +209,7 @@ internal sealed partial class FunctionLowering {
       case "Expr":
         return this.ExpressionStatement(statement.Node("value")!);
       case "Assign" when WithExpansion.IsManager(statement)
+        && this.TypeOf(statement.Node("value")!) is not { Kind: PyKind.File }
         && (this.TypeOf(statement.Node("value")!) is not { Kind: PyKind.Object, Class: { } manager } || manager.Method("__enter__") is null || manager.Method("__exit__") is null):
         // A with whose manager is not of a context manager class of the module (#1758).
         throw this.Refuse(statement, PythonFrontend.UnsupportedExceptionDescriptor, $"exception construct 'with {this.Quote(statement)}' is not supported by the Python frontend");

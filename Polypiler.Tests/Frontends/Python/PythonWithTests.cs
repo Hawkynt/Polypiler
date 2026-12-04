@@ -87,7 +87,7 @@ public sealed class PythonWithTests {
     Assert.That(statements.OfType<IrTry>().Count(attempt => attempt.Catches.Count == 1), Is.EqualTo(1));
   }
 
-  [TestCase(Tracked + "def f(p: str) -> str:\n    with open(p) as h:\n        return h.read()\n", "snippet.py(15,10): error PLY1843: exception construct 'with open(p)' is not supported by the Python frontend")]
+  [TestCase(Tracked + "def f(p: str) -> str:\n    with len(p) as h:\n        return h\n", "snippet.py(15,10): error PLY1843: exception construct 'with len(p)' is not supported by the Python frontend")]
   [TestCase(Tracked + "def f(n: int) -> int:\n    log: list[str] = []\n    with Tracked(log) as (a, b):\n        pass\n    return n\n", "snippet.py(16,10): error PLY1843: exception construct 'with Tracked(log) as (a, b)' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> int:\n    with n:\n        pass\n    return n\n", "snippet.py(2,10): error PLY1843: exception construct 'with n' is not supported by the Python frontend")]
   [TestCase(Tracked + "with Tracked([]):\n    pass\n\n\ndef f(n: int) -> int:\n    return n\n", "snippet.py(14,1): error PLY1810: statement 'module-level with Tracked([]):…' is not supported by the Python frontend")]

@@ -266,7 +266,7 @@ public sealed class LoweringBranchTests {
   /// <summary>The math functions and constants of the call map; others of math, os and star imports are refused. Each is refused with exactly these diagnostics.</summary>
   [TestCase("import math\n\ndef f(n: int) -> float:\n    return math.sin(1.0)\n", "snippet.py(4,12): error PLY1833: 'math.sin' is neither part of this import nor in the Python call map")]
   [TestCase("from math import sin\n\ndef f(n: int) -> float:\n    return 0.0\n", "snippet.py(1,1): error PLY1833: 'math.sin' is neither part of this import nor in the Python call map")]
-  [TestCase("from os import path\n\ndef f(n: int) -> float:\n    return 0.0\n", "snippet.py(1,1): error PLY1833: 'os' is neither part of this import nor in the Python call map")]
+  [TestCase("from shutil import copy\n\ndef f(n: int) -> float:\n    return 0.0\n", "snippet.py(1,1): error PLY1833: 'shutil' is neither part of this import nor in the Python call map")]
   [TestCase("from math import *\n\ndef f(n: int) -> float:\n    return 0.0\n", "snippet.py(1,1): error PLY1833: 'from math import *' is neither part of this import nor in the Python call map: a star import")]
   public void Library_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));

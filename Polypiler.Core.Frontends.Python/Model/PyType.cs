@@ -64,7 +64,10 @@ internal enum PyKind {
   /// the IR's variant, computed by Python's semantics table and its helpers and typed by the shared
   /// framework where the program proves one type or a few (#1594).
   /// </summary>
-  Variant
+  Variant,
+
+  /// <summary>A file object of <c>open()</c> (#1761): its element is <c>str</c> for a text file, <c>bytes</c> for a binary one.</summary>
+  File
 
 }
 
@@ -152,6 +155,12 @@ internal sealed class PyType : IEquatable<PyType> {
   /// <summary>A value of several scalar types.</summary>
   public static PyType Variant { get; } = new(PyKind.Variant);
 
+  /// <summary>A file object of a text mode, which reads and writes <c>str</c>.</summary>
+  public static PyType TextFile { get; } = new(PyKind.File, Str);
+
+  /// <summary>A file object of a binary mode, which reads and writes <c>bytes</c>.</summary>
+  public static PyType BinaryFile { get; } = new(PyKind.File, Bytes);
+
   /// <summary>Whether the type is a number: <c>bool</c>, <c>int</c> or <c>float</c>.</summary>
   public bool IsNumber => this.Kind is PyKind.Bool or PyKind.Int or PyKind.Float;
 
@@ -198,6 +207,7 @@ internal sealed class PyType : IEquatable<PyType> {
     PyKind.Dict => $"dict[{this.Key}, {this.Element}]",
     PyKind.Set => $"set[{this.Element}]",
     PyKind.Variant => "None | bool | int | float | str",
+    PyKind.File => this.Element!.Kind == PyKind.Bytes ? "BufferedIOBase" : "TextIOWrapper",
     _ => "unknown"
   };
 
@@ -225,6 +235,7 @@ internal static class PyTypes {
     PyKind.Dict => IrType.Map(Held(type.Key!), Ir(type.Element!), MapOrder.Insertion),
     PyKind.Set => IrType.Set(Held(type.Element!), MapOrder.Insertion),
     PyKind.Variant => IrType.Variant,
+    PyKind.File => IrType.Object(PyFileClass.Of(type.Element!.Kind == PyKind.Bytes).Type),
     _ => throw new ArgumentOutOfRangeException(nameof(type), type, "An unknown type has no IR type.")
   };
 
@@ -236,7 +247,7 @@ internal static class PyTypes {
   public static IrType Held(PyType type) => type.Kind == PyKind.Int ? IrType.I64 : Ir(type);
 
   /// <summary>Whether a value of the type is a reference the IR writes <c>null</c> for, so that an optional of it is the reference itself.</summary>
-  public static bool IsReference(PyType type) => type.Kind == PyKind.Object;
+  public static bool IsReference(PyType type) => type.Kind is PyKind.Object or PyKind.File;
 
   /// <summary>Whether a type can be the type an optional holds: a number, a tuple, an enum member or an object.</summary>
   public static bool Optionable(PyType type) => type.IsNumber || type.Kind is PyKind.Tuple or PyKind.Enum or PyKind.Object;
