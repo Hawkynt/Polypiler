@@ -8092,6 +8092,11 @@
       "bytes": 18055
     },
     {
+      "path": "tests/fixtures/python/strsearch/golden/strsearch.golden",
+      "sha256": "eda26bc9dbf0df4eb16a0b3091f13088aec85c60d6dbba6adedef5ee14acd82c",
+      "bytes": 15373
+    },
+    {
       "path": "tests/fixtures/python/text/golden/text.golden",
       "sha256": "ab643d02435e7e7332e18cd8bbec25ab5ad1adb2abb5fcd563da886a90fe2fde",
       "bytes": 10447

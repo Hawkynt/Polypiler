@@ -77,6 +77,9 @@ internal sealed record Scope(ModuleModel Module, FunctionModel? Function, IReadO
 /// </summary>
 internal static class ExpressionTypes {
 
+  /// <summary>The tuple <c>str.partition</c> and <c>str.rpartition</c> give (#1824): before, the separator, after.</summary>
+  public static PyType StrParts { get; } = PyType.Tuple([PyType.Str, PyType.Str, PyType.Str]);
+
   /// <summary>The type of an expression where it stands.</summary>
   public static PyType Of(PyNode expression, Scope scope) {
     PyType Inner(string field) => Of(expression.Node(field)!, scope);
@@ -360,8 +363,11 @@ internal static class ExpressionTypes {
       (PyKind.Dict or PyKind.Set, "clear") or (PyKind.Set, "add" or "remove" or "discard") => PyType.None,
       (PyKind.Str, "encode") => PyType.Bytes,
       (PyKind.Str, "join" or "replace" or "strip" or "lstrip" or "rstrip" or "format") => PyType.Str,
-      (PyKind.Str, "split" or "rsplit") => PyType.List(PyType.Str),
+      (PyKind.Str, "split" or "rsplit" or "splitlines") => PyType.List(PyType.Str),
       (PyKind.Str, "startswith" or "endswith") => PyType.Bool,
+      (PyKind.Str, "find" or "rfind") => PyType.Int,
+      (PyKind.Str, "partition" or "rpartition") => StrParts,
+      (PyKind.Str, "removeprefix" or "removesuffix" or "ljust" or "rjust" or "center" or "zfill") => PyType.Str,
       (PyKind.Int or PyKind.Bool, "to_bytes") => PyType.Bytes,
       (PyKind.File, _) => Files.MethodResult(receiver, name),
       (PyKind.Object, _) when receiver.Class!.Method(name) is { IsProperty: false } method => method.Returns,
