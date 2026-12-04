@@ -564,6 +564,9 @@ internal sealed partial class VbaLowerer {
           return Pure(assigned.Expr) ? new IrBlock([]) : new IrExprStmt(assigned.Expr);
         if (variable is { Local: { } own, Type.IsVariant: true } && this.AssignedArray(own, assigned, binds) is { } whole)
           return whole;
+        // The result of a call is the callee's own copy already.
+        if (!binds && !this._raw && variable.Type.IsVariant && HoldsArray(assigned) && assigned.Expr is not IrCall)
+          assigned = assigned with { Expr = this.CopiedSequence(assigned) };
         var coerced = this.Coerce(binds ? assigned : this.Copied(assigned), variable.Type, line);
         return this.Holding(name.Name, this.Write(variable, coerced));
       case VbaName name:
@@ -873,6 +876,17 @@ internal sealed partial class VbaLowerer {
     var holder = this.Lookup(each.Holder)!.Value;
     if (holder.Type.IsArray)
       return [.. statements, .. this.Statement(each.Loop)];
+
+    // A Variant that may hold an array: the loop where it holds one (#1822).
+    if (holder.Type.IsVariant && this._hasSequences && HoldsArray(this.Name(new VbaName(each.Holder, "", each.Line)))) {
+      var loop = this.Statement(each.Loop);
+      var other = new List<IrStmt>();
+      if (this._hasClasses)
+        other.Add(new IrIf(new IrBinary(IrBinaryOp.Equal, new IrVariantTagOf(new IrLocalRef(holder.Local!)), new IrConst(IrType.I32, 9)), new IrBlock([this.RaiseStatement(438)]), null));
+      other.Add(this.RaiseStatement(451));
+      statements.Add(new IrIf(new IrBinary(IrBinaryOp.Equal, new IrVariantTagOf(new IrLocalRef(holder.Local!)), I32((int)IrVariantTag.Sequence)), new IrBlock(loop), new IrBlock(other)));
+      return statements;
+    }
 
     // The holder is a local the frontend declares in the procedure and assigns, not Sets: an object in it is the Variant's.
     if (holder.Type.IsVariant && this._hasClasses) {
