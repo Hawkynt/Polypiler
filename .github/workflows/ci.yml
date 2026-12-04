@@ -91,7 +91,9 @@ jobs:
     runs-on: ubuntu-latest
     # Run 44892885160 passed 33,299 tests and both 95% gates, but its report hit the 20-minute
     # deadline (#1460). Leave headroom for collection, report generation and artifact upload.
-    timeout-minutes: 30
+    # The test step alone took 1734 s in run 47286778428, and runs were cancelled at 30 minutes
+    # after their tests had finished (#1778); 45 minutes holds until the run is sharded (#1779).
+    timeout-minutes: 45
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
       MIN_LINE: '95'
@@ -382,7 +384,7 @@ jobs:
   # The BASIC/PB layer of PRD §7.3 (tooling/ci/layers/basic.yaml): PowerBASIC programs compiled by
   # PB-Compiler, built from its pinned commit, and run in DOSBox-X; the modules pbc emits checked by
   # LLVM; the Commodore BASIC oracles VICE and petcat, the GW-BASIC oracle PC-BASIC and the 6502
-  # assembler cc65.
+  # assembler, linker and disassembler of cc65.
   # tooling/ci/basic/install.sh installs the toolchains, LLVM and the VICE build from a cache keyed by
   # their versions and the script itself; the oracle availability table
   # (tooling/ci/layers/basic.oracles.yaml) goes into the job summary, the record of every run into the

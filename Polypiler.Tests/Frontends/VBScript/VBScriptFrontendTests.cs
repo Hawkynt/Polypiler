@@ -613,12 +613,11 @@ public sealed class VBScriptFrontendTests {
   [TestCase("Sub S()\n  Dim a(2, 3)\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode, null)]
   [TestCase("Function F()\n  F = CreateObject(\"Scripting.Dictionary\")\nEnd Function", VBScriptFrontend.UnsupportedConstructCode, null)]
   [TestCase("Sub S()\n  Exit For\nEnd Sub", VBScriptFrontend.UnresolvedSymbolCode, null)]
-  [TestCase("Sub S()\n  Dim x : x = 1 : ReDim x(5)\nEnd Sub", VBScriptFrontend.UnresolvedSymbolCode, null)]
   [TestCase("Const BAD = Foo()", VBScriptFrontend.SyntaxErrorCode, null)]
   [TestCase("Const BAD = Empty", VBScriptFrontend.UnsupportedConstructCode, null)]
   // PLY2602: Unsupported calls
   [TestCase("Function F()\n  F = UnknownHelper(1, 2)\nEnd Function", VBScriptFrontend.UnresolvedSymbolCode, null)]
-  [TestCase("Sub S()\n  WScript.Echo \"hi\"\nEnd Sub", VBScriptFrontend.UnresolvedSymbolCode, null)]
+  [TestCase("Sub S()\n  WScript.Quit 1\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode, null)]
   [TestCase("Function F()\n  F = Abs(1, 2)\nEnd Function", VBScriptFrontend.UnresolvedSymbolCode, null)]
   [TestCase("Function F()\n  F = Err.Source\nEnd Function", VBScriptFrontend.UnsupportedConstructCode, null)]
   // PLY2603: Unresolved symbols

@@ -78,8 +78,9 @@
 #               (tooling/ci/visualbasic/install.sh) unpacks the Debian packages of this release from the
 #               archive of The Document Foundation; the development host's Arch package is the same
 #               release. Used only as an external process; none of its code enters the repository.
-#   cc65        the independent 6502 assembler and linker of the MOS 6502 loaders (#1024): ca65 and
-#               ld65 of the release tag V2.18, built from its source archive by the BASIC layer
+#   cc65        the independent 6502 assembler, linker and disassembler of the MOS 6502 loaders (#1024)
+#               and decoder (#1018): ca65, ld65 and da65 of the release tag V2.18, built from its source
+#               archive by the BASIC layer
 #               (tooling/ci/basic/install.sh) and on the development host. Its listings are the
 #               fixtures of tests/fixtures/retro/mos6502. Pinned to 2.18 rather than the later tag
 #               V2.19, whose binaries still report 2.18, so that tag, probe and pin agree. Used only as

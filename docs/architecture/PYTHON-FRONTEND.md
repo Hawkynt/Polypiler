@@ -92,12 +92,23 @@ and the messages are CPython's.
 
 `Collector` reads the statements of the module: imports, `def`s, `class`es and module-level
 assignments; a docstring, `from __future__ import` and the block under `if __name__ == "__main__":`
-are left out, anything else is `PLY1810`. An import names a module of the standard library the call
+are left out (the block's calls only type parameters), anything else is `PLY1810`. An import names a module of the standard library the call
 map knows (`math`, `struct`, `dataclasses`, `enum`, `typing`, `collections.abc`), or a module of the
 import: `import m`, `import m as n`, `from m import f, C, X`, relative imports and packages with
 `__init__.py`. `PythonImportOptions.Modules` locates a module by its name; without it the module is a
 file beside the source (`a/b.py` for `a.b`, `a/b/__init__.py` for a package), parsed the same way.
-Modules that import each other, star imports and anything else are `PLY1833`. All the modules become
+Modules that import each other, star imports and anything else are `PLY1833`.
+
+A module-level `try` that imports (#1753) is decided here, as CPython runs it where the modules
+outside the import are missing: the statements of its body are collected up to the first import that
+fails, then those of the first handler that catches the failure, or the whole body and its `else`
+where none fails. An import fails when its module is neither a file the locator finds nor a module of
+the call map (`ModuleNotFoundError`), or when a module of the import has no function, class or name it
+imports (`ImportError`, which `except ModuleNotFoundError` does not catch). The statements not taken
+are neither checked nor translated, and a module whose handler ran for a module outside the import
+carries the caveat `py-import-fallback`, naming those modules: CPython takes the body where such a
+module exists, a C accelerator for instance. A handler of another exception, a bare `except`,
+`except … as e` and `finally` are `PLY1810`, naming the shape. All the modules become
 one IR module; the functions of another module are named after it (`helper_twice`), and only the
 public functions of the module the import started from are its exports, or those its `__all__` names.
 
@@ -132,6 +143,16 @@ The IR is typed, so the frontend gives every value a static type:
   `list[T]`, `tuple[...]`, `Optional[T]`, `T | None`, `Iterator[T]`, a class or an enum, also as a
   string forward reference. A parameter without a hint has the type of its default and of the
   arguments the import's calls pass it; where nothing calls the function, `PLY1801` asks for a hint.
+  The calls under `if __name__ == "__main__":` count too (#1738): the block is not translated, but
+  `adler32(b"abc")` there makes `data` a `bytes`. A name the block assigns is no module variable, so
+  an argument that reads one passes nothing. A parameter nothing else types is a `float` when its uses
+  prove it (#1742). Every read must be an operand of `+ - * / // % **`, past a unary sign, whose partner
+  is a float whatever the arguments are: a float literal, `float(...)`, a parameter hinted `float`, an
+  arithmetic operation with such an operand, or a local every assignment of which is one. Python
+  converts an `int` operand to `float` there, correctly rounded, so `0.30*r` computes the same for
+  `r = 1` as for `r = 1.0`, and CPython's `colorsys.rgb_to_yiq` translates without a hint. A comparison
+  proves nothing, since it compares an `int` and a `float` exactly. Neither does another such
+  parameter, since `a * b` of two ints is exact. Nor does `max(r, g, b)`, which keeps an `int` an `int`.
 - A **local**, an **attribute** of a plain class and a **result** have the type of the values that
   reach them - a hint on them is recorded, not trusted, except that it completes a value that tells
   nothing itself: `x: list[int] = []`, `x: Optional[int] = None`. An empty list takes its element
@@ -190,7 +211,7 @@ The error messages are those of CPython 3.14, the pinned toolchain: `division by
 
 A value of several types (#1594) is the IR's variant: `None`, `bool`, `int` (the `bigint` tag),
 `float` and `str` boxed with their tags. Its arithmetic and bitwise operators, comparisons, `is`,
-`==`, negations, truth, `str()`, `int()`, `float()` and `bool()` call the helpers of Python's own
+`==`, negations, truth, `str()`, `repr()`, `int()`, `float()` and `bool()` call the helpers of Python's own
 semantics table, `PythonFrontend.Semantics` (`PyHelpers`), which raise `TypeError` where CPython
 does. The module names the table (`IrModule.DynamicSemantics`), so the shared framework types every
 variant the program proves: an operation of known operands becomes typed IR, a local of two to four
@@ -213,6 +234,45 @@ CPython are described under [semantics tables](../reference/variants.md#semantic
   when the call starts, so `a.extend(a)` doubles), `copy`; `str.encode()` to UTF-8
   (`UnicodeEncodeError` for a lone surrogate). Any other method is `PLY1820` (lists) or `PLY1822`
   (strings).
+- **`str` methods** (`PythonHelpers.Strings.cs`), each a helper that computes what CPython 3.14 does
+  over code points: `sep.join(xs)` of a `list[str]` or a tuple display of strs; `split` and `rsplit`
+  by a separator (`ValueError` for an empty one) or, without one or with `None`, at CPython's white
+  space (`str.isspace`, U+001C to U+001F included), with `maxsplit` positional or by keyword, the
+  arguments evaluated in the order they are written; `replace(old, new[, count])` (an empty `old`
+  inserts around every code point); `strip`, `lstrip` and `rstrip` of white space or of the code
+  points of a str; `startswith` and `endswith` of a str or a tuple display of strs, with `start` and
+  `end` clamped as slices clamp them (`None` is no bound; a start past the end matches nothing, not
+  even `''`). A wrong argument count or type or a keyword CPython refuses, each of which raises
+  `TypeError`, and `replace(count=)`, which CPython takes from 3.13, are `PLY1802`; the methods of
+  `bytes` stay `PLY1822`.
+- **Values as text** (#1747): `str(x)`, `repr(x)` and f-strings of an `int`, a `bool`, a `float`, a
+  `str`, `None` and a value of several of them give CPython's text through the helpers of the
+  semantics table. An `int` is written in decimal (a constant at import, a fixed-width one by the
+  IR's own conversion); a `float` in the shortest digits that read back as it, positional for a
+  decimal exponent from -4 to 15 and `d.ddde±XX` beyond, with `.0`, `inf`, `-inf`, `nan` and `-0.0`
+  as CPython has them; the `repr` of a `str` quotes and escapes as `unicode_repr` does, a code point
+  `str.isprintable` refuses as `\xhh`, `\uhhhh` or `\Uhhhhhhhh` by a table of the Unicode Character
+  Database 16.0.0 (`PlyPyNonPrintable`, a constant of the module that reads it). An f-string joins
+  its parts in the order they are written, each field `str` or with `!r` (and the `=` of a
+  self-documenting field) `repr`. `!a`, `ascii()`, t-strings and the text of a list, a tuple, a
+  dict, bytes or an object stay `PLY1822`.
+- **Format specs** (#1750): `format(x)`, `format(x, spec)`, an f-string field with a spec (nested
+  fields in it included, `f'{x:>{w}.{p}f}'`) and `str.format` on a constant template give CPython's
+  text of an `int`, a `bool`, a `float`, a `str` and a value of several of them. The spec is read at
+  run time by `PlyPySpec`, a conversion of `parse_internal_render_format_spec`, with its `ValueError`
+  messages; `PlyPyFormatInt`, `PlyPyFormatFloat`, `PlyPyFormatStr` and `PlyPyFormatBool` lay the
+  number out as `calc_number_widths` and `fill_number` do, grouped by `,` or `_` (every four digits
+  for `b o x X`), the fraction too (3.14). The digits of a float at a precision are those of
+  `_Py_dg_dtoa`: the exact binary value scaled by a power of ten with `BigInt` operations and rounded
+  half to even, so `format(0.125, '.2f')` is `0.12` where ECMA-262's `toFixed` gives `0.13`. Width
+  and precision count code points. A template is parsed at import as `unicode_format.h` parses it -
+  `{}`, `{0}`, `{name}`, `!s`, `!r`, a spec with nested fields, `{{` and `}}` - and its arguments are
+  evaluated once each, in order, the unused ones too; a template CPython refuses (mixing `{}` and
+  `{0}`, an index past the arguments, a missing keyword, an unmatched brace, an unknown conversion)
+  is refused with `PLY1802` naming the exception it raises. A spec CPython refuses raises its
+  `ValueError` at run time, constant or not. The type `n` reads the locale and raises
+  `RuntimeError` instead; `None` with a non-empty spec, attribute and item fields (`{0.x}`,
+  `{0[1]}`), `!a`, a template that is not a constant and `%` formatting are refused.
 - **`for`** over a list reads the length again before every pass, as CPython's list iterator does;
   over a str it takes its code points, over `enumerate`, `zip` of two sequences and `reversed` an
   index loop of the same kind, over a generator or an enum class their values.

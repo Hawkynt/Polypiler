@@ -25,7 +25,14 @@ Classes are classic classes: a `Dim` or `Public` field is public, `Class_Initial
 `Property Get`/`Let`/`Set` are the classic accessors, `Set`, `Nothing`, `Is` and `Me` are the classic
 ones. A member is bound statically where the framework proves the class of the object; where it does
 not, the object is a `Variant` and the member is looked up when it runs, failing with VBScript's 438
-"Object doesn't support this property or method" where the class has no such member. An object a
+"Object doesn't support this property or method" where the class has no such member. Where no object
+of the script's classes can reach the host (#1746) - no `Set` and no `For Each` stores one into a
+variable of the module, the result of a public procedure or a parameter of one passed by reference -
+the members are private procedures the framework specialises by their calls: a member whose calls
+all pass one kind is that clone (one per kind where they pass several), and a result of one kind on
+every exit is of that type. An accessor whose signature is typed so is a plain method (`set_Value`),
+since a property holds a `Variant`. A member a late-bound call reaches keeps its `Variant` signature,
+and so do all members of a script one of whose objects escapes. An object a
 `Let` stores, an operator, a condition or a built-in that does not look at the tag (`CStr`, `CLng`,
 `Len`, …) reads raises 438 (91 for `Nothing`); `IsObject` and `TypeName` answer by the tag. `For Each x In a` takes any array value as
 `For i = LBound(a) To UBound(a)` over a holder of its own, raises 438 over an object and 451 "Object
@@ -57,10 +64,18 @@ copies the reference, a class without one raises 438, a wrong number of argument
 Get` takes parameters, and the `Property Let` or `Set` of the same name takes them before its value.
 
 What the classic lowering does not take is a diagnostic, not a second lowering: a `Class_Terminate`
-with statements, the `ReDim` of a variable that held a scalar (the IR's `Variant` holds no array), a
+with statements, a `Variant` that may hold an array passed or stored beyond the locals of its
+procedure, a
 store that replaces an array field of a class, a contract of an array or an optional parameter, and the
 built-ins it lacks. Without `Option Explicit` a
 name a procedure assigns is a local of its own; a name it only reads and nobody declares is not.
+
+`WScript`, the host's object, is no name the script declares (#1769): `WScript.Echo` writes a line
+in a procedure as at the top of the script, with `Option Explicit` or without, unless a variable of
+that name hides it (`Lowering/VbaLowerer.Host.cs`). Its arguments are joined by one space and written
+as the host converts them - `Null` as `null`, a `Boolean` as `-1` or `0`, `Empty` as nothing, every
+other value as `CStr` writes it. The host's other members, and `WScript` as a value, are refused by
+name instead of as an undeclared variable.
 
 ## Pipeline
 
@@ -122,6 +137,22 @@ variables of the `ReDim` before the fixed one are resized and those after it are
 `On Error Resume Next` catches the error, and the array keeps its size. The declaration the name
 resolves to decides: a local `Dim` or a parameter hides a field or a variable of the module, and a
 field hides a variable of the module.
+
+A `ReDim` of a local that held a scalar, an object or `Empty` (#1755) splits the local by live range
+first (`Lowering/VbaLowerer.LiveRanges.cs`, on the syntax tree before the lowering): the definitions
+of the local and the reads they reach form webs, and a web whose every definition is a `ReDim` becomes
+a dynamic array of its own (`x_1` beside `x`), or the local itself where no read sees anything else.
+So `x = 1 : ReDim x(5)` is an `Integer` and a `Variant()`, both typed. Where a scalar and an array reach
+one read - `If c Then ReDim x(2)` and then `VarType(x)` - the local stays a `Variant` that holds the
+array as the IR's `Sequence` tag (`Lowering/VbaLowerer.VariantArrays.cs`): `VarType` gives 8204,
+`TypeName` `Variant()`, `IsArray` `True`, and an element, `UBound`, `LBound` and `ReDim Preserve` take
+the array from it; an operator on it, or on an array variable, raises error 13 as cscript does. A
+procedure with a jump, a label or a handler other than `On Error Resume Next` is left whole, and a
+variable passed to a procedure that may assign its parameter joins the webs it is passed in. `ReDim
+Preserve` of a variable that holds no array raises error 13, a hypothesis the Windows job's cscript
+settles (Wine fails it as unimplemented). A `Variant` that may hold an array stays in the locals of
+its procedure: passed to another, returned or stored elsewhere it is refused, as a value from outside
+holds no array.
 
 Before the hand-written parser was deleted, both ran side by side - the whole tree with every line and
 column, and every diagnostic with its position and message - on the string literals of the tests that

@@ -73,7 +73,7 @@ internal sealed partial class VbaLowerer {
       if (!byVal && Assigns(procedure.Body, name, !type.IsArray && !this.Script))
         throw this.Unsupported(procedure.Line, $"the parameter '{name}' of '{procedure.Name}', passed by reference and {(type.IsArray ? "resized" : "assigned")} - the IR passes values; declare it ByVal or return the value");
 
-    var prologue = new List<IrStmt>(this.EnterClass(signature.Name, parameters));
+    var prologue = new List<IrStmt>(this.EnterClass(procedure.Name, parameters));
     this._returns = signature.Returns;
     if (signature.Returns is { } returns) {
       // A result declared Variant is a local of the inference: a fixed type where it has one kind.
@@ -525,18 +525,18 @@ internal sealed partial class VbaLowerer {
   private IrStmt Assign(VbaExpr target, VbaExpr value, int line, bool binds = false) {
     switch (target) {
       case VbaName bare when this.IsClassName(bare.Name):
-        return this.ClassStore(bare.Name, [], value, Access.Let, line);
+        return this.ClassStore(bare.Name, [], value, Access.Let, line, target);
       case VbaCall { Target: VbaName bare, Arguments: var indices } when this.IsClassName(bare.Name) && !this._class!.Fields.ContainsKey(bare.Name):
-        return this.ClassStore(bare.Name, indices, value, Access.Let, line);
+        return this.ClassStore(bare.Name, indices, value, Access.Let, line, target);
       // A store into a variable that holds an object with arguments is one into its default member.
       case VbaCall { Target: VbaName held, Arguments: var indices } when this.Script && this.Lookup(held.Name) is { Type: { IsVariant: true } or { IsObject: true } } && this.Name(held) is var receiver
           && (receiver.Type.IsObject || (receiver.Tags & VbaTags.Object) != VbaTags.None):
         return this.DefaultStore(receiver, indices, value, line);
       // VBScript has no records: a member is one of an object.
       case VbaMember { Target: var owner } member when this.Script && !IsErr(owner):
-        return this.Stored(owner, member.Name, Access.Let, [], value, line);
+        return this.Stored(owner, member.Name, Access.Let, [], value, line, target);
       case VbaCall { Target: VbaMember { Target: var owner } member, Arguments: var indices } when this.Script && !IsErr(owner):
-        return this.Stored(owner, member.Name, Access.Let, indices, value, line);
+        return this.Stored(owner, member.Name, Access.Let, indices, value, line, target);
       case VbaName name when this.Lookup(name.Name) is { } variable:
         if (variable.Global is not null && variable.Type.IsArray)
           throw this.Unsupported(line, $"the assignment of the module-level array '{name.Name}', which the IR's globals cannot replace");
@@ -544,6 +544,8 @@ internal sealed partial class VbaLowerer {
         // A store of another kind to a local the framework typed is one no read sees: only its effects stay.
         if (this.Record(name.Name, assigned))
           return Pure(assigned.Expr) ? new IrBlock([]) : new IrExprStmt(assigned.Expr);
+        if (variable is { Local: { } own, Type.IsVariant: true } && this.AssignedArray(own, assigned, binds) is { } whole)
+          return whole;
         var coerced = this.Coerce(binds ? assigned : this.Copied(assigned), variable.Type, line);
         return variable.Local is { } local ? new IrAssign(local, coerced) : new IrGlobalAssign(variable.Global!, coerced);
       case VbaName name:
@@ -554,6 +556,8 @@ internal sealed partial class VbaLowerer {
         var (record, recordType) = this.Place(member.Target, line);
         var (field, fieldType) = this.Field(recordType, member.Name, line);
         return new IrFieldStore(record, field, this.Coerce(this.Copied(this.Expression(value)), fieldType, line));
+      case VbaCall { Target: var held, Arguments: [var index] } when this.ArrayHolder(held) is { } holder:
+        return new IrStore(Payload(holder.Expr), this.Index(index, _sequence, line), this.Coerce(this.LetValue(this.Expression(value)), VbaType.Variant, line));
       case VbaCall { Target: var arrayTarget, Arguments: [var index] }:
         var (array, arrayType) = this.Place(arrayTarget, line);
         if (!arrayType.IsArray)
@@ -572,17 +576,19 @@ internal sealed partial class VbaLowerer {
   private IrStmt Set(VbaExpr target, VbaExpr value, int line) {
     switch (target) {
       case VbaName bare when this.IsClassName(bare.Name):
-        return this.ClassStore(bare.Name, [], value, Access.Set, line);
+        return this.ClassStore(bare.Name, [], value, Access.Set, line, target);
       case VbaMember { Target: var owner } member when !IsErr(owner):
-        return this.Stored(owner, member.Name, Access.Set, [], value, line);
+        return this.Stored(owner, member.Name, Access.Set, [], value, line, target);
       case VbaCall { Target: VbaMember { Target: var owner } member, Arguments: var indices } when !IsErr(owner):
-        return this.Stored(owner, member.Name, Access.Set, indices, value, line);
+        return this.Stored(owner, member.Name, Access.Set, indices, value, line, target);
       case VbaName name when this.Lookup(name.Name) is { } variable:
         var assigned = this.SetValue(this.Expression(value));
         if (this.Record(name.Name, assigned))
           return Pure(assigned.Expr) ? new IrBlock([]) : new IrExprStmt(assigned.Expr);
         var coerced = this.Coerce(assigned, variable.Type, line);
         return variable.Local is { } local ? new IrAssign(local, coerced) : new IrGlobalAssign(variable.Global!, coerced);
+      case VbaCall { Target: var held, Arguments: [var index] } when this.ArrayHolder(held) is { } holder:
+        return new IrStore(Payload(holder.Expr), this.Index(index, _sequence, line), this.Coerce(this.SetValue(this.Expression(value)), VbaType.Variant, line));
       case VbaCall { Target: var arrayTarget, Arguments: [var index] }:
         var (array, arrayType) = this.Place(arrayTarget, line);
         if (!arrayType.IsArray)
@@ -673,6 +679,12 @@ internal sealed partial class VbaLowerer {
         throw this.Unsupported(call.Line, $"Err.{method}");
       }
 
+      if (this.IsHost(objectName)) {
+        if (!string.Equals(method, "Echo", StringComparison.OrdinalIgnoreCase))
+          throw this.Unsupported(call.Line, $"WScript.{method}, a member of the host other than Echo");
+        return [this.Echo(call.Arguments, call.Line)];
+      }
+
       if (string.Equals(objectName, "Debug", StringComparison.OrdinalIgnoreCase) && string.Equals(method, "Print", StringComparison.OrdinalIgnoreCase) && call.Arguments.Count == 1) {
         var printed = this.Expression(call.Arguments[0]);
         if (printed.Type.IsVariant && (printed.Tags & VbaTags.Null) != VbaTags.None)
@@ -682,9 +694,9 @@ internal sealed partial class VbaLowerer {
     }
 
     if (call.Target is VbaName bare && this.IsClassName(bare.Name))
-      return [this.ClassStore(bare.Name, call.Arguments.Select(argument => argument is VbaParenthesized parenthesized ? parenthesized.Inner : argument).ToList(), null, Access.Get, call.Line)];
+      return [this.ClassStore(bare.Name, call.Arguments.Select(argument => argument is VbaParenthesized parenthesized ? parenthesized.Inner : argument).ToList(), null, Access.Get, call.Line, call)];
     if (this.Script && call.Target is VbaMember { Target: var owner } member && !IsErr(owner))
-      return [this.Stored(owner, member.Name, Access.Get, call.Arguments.Select(argument => argument is VbaParenthesized parenthesized ? parenthesized.Inner : argument).ToList(), null, call.Line)];
+      return [this.Stored(owner, member.Name, Access.Get, call.Arguments.Select(argument => argument is VbaParenthesized parenthesized ? parenthesized.Inner : argument).ToList(), null, call.Line, call)];
 
     if (call.Target is VbaName name && this._procedures.TryGetValue(name.Name, out var signature)) {
       // A parenthesized argument is a value: VBScript passes it by value, also to a ByRef parameter.
@@ -890,6 +902,8 @@ internal sealed partial class VbaLowerer {
   private IEnumerable<IrStmt> ReDim(VbaReDimItem item, bool preserve, int line) {
     if (item.Bounds.Count != 1)
       throw this.Unsupported(line, "a multidimensional array");
+    if (this.VariantLocal(item.Target) is { } held)
+      return this.VariantReDim(((VbaName)item.Target).Name, held, item, preserve, line);
     if (item.Target is not VbaName name || this.Lookup(name.Name) is not { Type.IsArray: true } variable)
       throw this.Unresolved(line, "ReDim of something that is no array variable");
 
@@ -921,6 +935,8 @@ internal sealed partial class VbaLowerer {
   }
 
   private IrStmt Erase(VbaExpr target, int line) {
+    if (this.VariantLocal(target) is { } held)
+      return this.VariantErase(((VbaName)target).Name, held);
     if (target is not VbaName name || this.Lookup(name.Name) is not { Type.IsArray: true } variable)
       throw this.Unresolved(line, "Erase of something that is no array variable");
     if (variable.Global is not null)

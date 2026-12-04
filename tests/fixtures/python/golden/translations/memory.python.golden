@@ -2384,9 +2384,9 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
   "schemaVersion": 1,
   "module": "memory",
   "summary": {
-    "places": 589,
+    "places": 586,
     "levels": {
-      "exact": 571,
+      "exact": 568,
       "nominal": 18,
       "shape": 0,
       "optional": 0,
@@ -2394,7 +2394,7 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
       "variant": 0
     },
     "certainty": {
-      "proven": 589,
+      "proven": 586,
       "contextual": 0,
       "guarded": 0,
       "dynamic": 0
@@ -4924,28 +4924,6 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
         },
         "certainty": {
           "proven": 7,
-          "contextual": 0,
-          "guarded": 0,
-          "dynamic": 0
-        },
-        "staticRatio": 1.00
-      },
-      "variants": []
-    },
-    {
-      "name": "PyChr",
-      "counts": {
-        "places": 3,
-        "levels": {
-          "exact": 3,
-          "nominal": 0,
-          "shape": 0,
-          "optional": 0,
-          "union": 0,
-          "variant": 0
-        },
-        "certainty": {
-          "proven": 3,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 0

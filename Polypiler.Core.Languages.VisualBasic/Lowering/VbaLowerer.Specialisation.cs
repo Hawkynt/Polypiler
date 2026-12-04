@@ -44,15 +44,17 @@ internal sealed partial class VbaLowerer {
     var queued = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     var byName = procedures.ToDictionary(procedure => procedure.Name, StringComparer.OrdinalIgnoreCase);
     var writing = this._phase == Phase.Writing && this._writeTypes;
+    this._typedMethods.Clear();
     foreach (var procedure in procedures) {
       var typing = this._phase == Phase.Writing ? this._typings.GetValueOrDefault(procedure.Name) : null;
-      var failed = this._failed.Contains(procedure.Name);
+      // A member a late-bound function reaches is kept as declared.
+      var failed = this._failed.Contains(procedure.Name) || this._late.Contains(procedure.Name);
       // A private procedure whose calls all go to one clone is that clone, lowered where a call names it.
       if (writing && !failed && (typing is { Signature: not null } || this._dropped.ContainsKey(procedure.Name)))
         continue;
       if (typing is not { Signature: null })
         typing = this.RootTyping(procedure.Name);
-      queue.Enqueue((procedure, this._procedures[procedure.Name], typing));
+      queue.Enqueue((procedure, this.Narrowed(this._procedures[procedure.Name]), typing));
       queued.Add(procedure.Name);
     }
 
@@ -82,7 +84,9 @@ internal sealed partial class VbaLowerer {
   /// <summary>The signature of a clone: the declared one with the parameters the framework typed of their type, the result of the type it found.</summary>
   private Signature Clone(DynamicFunctionTyping typing) {
     var root = this._procedures[typing.Function];
-    var parameters = root.Parameters.Select((parameter, index) => typing.Signature![index] is { } exact && !root.ByReferenceAt(index) ? parameter with { Type = TypeOf(exact) } : parameter).ToList();
+    // The function of a member takes its receiver first.
+    var receiver = this._ownerOf.ContainsKey(typing.Function) ? 1 : 0;
+    var parameters = root.Parameters.Select((parameter, index) => typing.Signature![index + receiver] is { } exact && !root.ByReferenceAt(index) ? parameter with { Type = TypeOf(exact) } : parameter).ToList();
     var result = root.DeclaredVariantResult && typing.Typed.FirstOrDefault(pair => string.Equals(pair.Key.Name, root.Source?.ResultName ?? root.Name, StringComparison.OrdinalIgnoreCase)).Value is { } typed ? TypeOf(typed) : root.Returns;
     return root with {
       Name = typing.Name,
@@ -105,19 +109,32 @@ internal sealed partial class VbaLowerer {
         || !typing.Calls.TryGetValue(call, out var target)) {
       // A call no run reaches, which the framework did not follow: of a procedure the module does not
       // keep, any clone of it will do.
-      if (!this._dropped.ContainsKey(signature.Name) || this._failed.Contains(signature.Name))
-        return signature;
+      if (!this._dropped.ContainsKey(signature.Name) || this._failed.Contains(signature.Name) || this._late.Contains(signature.Name))
+        return this.Narrowed(signature);
       target = this._typings.Values.First(candidate => string.Equals(candidate.Function, signature.Name, StringComparison.OrdinalIgnoreCase)).Name;
     }
 
     var callee = this._typings[target];
-    if (callee.Signature is not null && !this._failed.Contains(target)) {
+    if (callee.Signature is not null && !this._failed.Contains(target) && !this._late.Contains(callee.Function)) {
       this._calls.Add(target);
       return this.Clone(callee);
     }
 
     var root = callee.Signature is null ? callee : this.RootTyping(callee.Function)!;
-    return signature with { ResultTags = signature.DeclaredVariantResult ? this.KindsOf(root.Returned.Certainty == Certainty.Dynamic ? DynamicType.Variant : root.Returned.Type, VbaTags.None) : signature.ResultTags };
+    return this.Narrowed(signature) with { ResultTags = signature.DeclaredVariantResult ? this.KindsOf(root.Returned.Certainty == Certainty.Dynamic ? DynamicType.Variant : root.Returned.Type, VbaTags.None) : signature.ResultTags };
+  }
+
+  /// <summary>
+  /// The signature of a member's function itself, with the result of the type the framework found it
+  /// of on every exit where the members are private and no late-bound function reaches it (#1746), as
+  /// a clone's is; the declared one otherwise.
+  /// </summary>
+  private Signature Narrowed(Signature signature) {
+    if (this._phase != Phase.Writing || !this._writeTypes || !this._membersPrivate || !signature.DeclaredVariantResult
+        || !this._ownerOf.ContainsKey(signature.Name) || this._late.Contains(signature.Name))
+      return signature;
+    var result = this.RootTyping(signature.Name)?.Typed.FirstOrDefault(pair => string.Equals(pair.Key.Name, signature.Source?.ResultName ?? signature.Name, StringComparison.OrdinalIgnoreCase)).Value;
+    return result is not null && TypeOf(result) is { IsObject: false } type ? signature with { Returns = type } : signature;
   }
 
   /// <summary>Records the IR call a call of a procedure of the module became while the module is analysed.</summary>

@@ -128,6 +128,8 @@ internal static class ExpressionTypes {
         return Attribute(expression, scope);
       case "Call":
         return Call(expression, scope);
+      case "JoinedStr":
+        return PyType.Str;
       default:
         return PyType.Unknown;
     }
@@ -249,7 +251,7 @@ internal static class ExpressionTypes {
         return PyType.Float;
       case "bool" or "any" or "all" or "isinstance":
         return PyType.Bool;
-      case "str" or "chr":
+      case "str" or "chr" or "repr" or "format":
         return PyType.Str;
       case "bytes":
         return PyType.Bytes;
@@ -340,6 +342,9 @@ internal static class ExpressionTypes {
       (PyKind.Dict, "items") => PyType.Iterator(PyType.Tuple([receiver.Key!, receiver.Element!])),
       (PyKind.Dict or PyKind.Set, "clear") or (PyKind.Set, "add" or "remove" or "discard") => PyType.None,
       (PyKind.Str, "encode") => PyType.Bytes,
+      (PyKind.Str, "join" or "replace" or "strip" or "lstrip" or "rstrip" or "format") => PyType.Str,
+      (PyKind.Str, "split" or "rsplit") => PyType.List(PyType.Str),
+      (PyKind.Str, "startswith" or "endswith") => PyType.Bool,
       (PyKind.Int or PyKind.Bool, "to_bytes") => PyType.Bytes,
       (PyKind.Object, _) when receiver.Class!.Method(name) is { IsProperty: false } method => method.Returns,
       _ => PyType.Unknown
