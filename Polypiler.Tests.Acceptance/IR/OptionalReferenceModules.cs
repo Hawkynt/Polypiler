@@ -97,25 +97,54 @@ public static class OptionalReferenceModules {
   }
 
   /// <summary>
-  /// <c>F(give)</c>: a list of one element in an optional when <c>give</c> holds and none otherwise,
-  /// <c>Count</c> of what <c>??</c> gives with an empty list as the fallback, and <c>Unwrapped</c>,
-  /// the count of the unwrapped optional, which traps with <c>MissingValue</c> for none.
+  /// <c>Made(give)</c>: an array of the one element 4 in an optional when <c>give</c> holds and none
+  /// otherwise; <c>Count(given)</c>, the length of what <c>??</c> gives with an empty array as the
+  /// fallback; and <c>Unwrapped(asked)</c>, the length of the unwrapped optional, which traps with
+  /// <c>MissingValue</c> for none.
   /// </summary>
   /// <returns>The module.</returns>
   public static IrModule Coalesced() {
-    var optional = IrType.Optional(Ints);
+    var ints = IrType.Array(IrType.I32);
+    var optional = IrType.Optional(ints);
     var give = new IrLocal("give", IrType.Bool);
-    IrExpr Made(IrLocal flag) => new IrConditional(new IrLocalRef(flag),
-      new IrSome(new IrCollection(IrCollectionOp.ListOf, Ints, [new IrConst(IrType.I32, 4)])), new IrNone(optional));
-    var made = new IrFunction("Made", true, optional, [give], [], new IrBlock([new IrReturn(Made(give))]));
+    var made = new IrFunction("Made", true, optional, [give], [], new IrBlock([new IrReturn(new IrConditional(new IrLocalRef(give),
+      new IrSome(new IrIntrinsic(IrIntrinsicOp.ArrayOf, ints, [new IrConst(IrType.I32, 4)])), new IrNone(optional)))]));
     var given = new IrLocal("given", IrType.Bool);
     var count = new IrFunction("Count", true, IrType.I32, [given], [], new IrBlock([
-      new IrReturn(new IrCollection(IrCollectionOp.ListCount, IrType.I32, [
-        new IrCoalesce(new IrCall("Made", optional, [new IrLocalRef(given)]), new IrCollection(IrCollectionOp.ListNew, Ints, []))]))]));
+      new IrReturn(new IrArrayLength(new IrCoalesce(new IrCall("Made", optional, [new IrLocalRef(given)]), new IrNewArray(ints, new IrConst(IrType.I32, 0)))))]));
     var asked = new IrLocal("asked", IrType.Bool);
     var unwrapped = new IrFunction("Unwrapped", true, IrType.I32, [asked], [], new IrBlock([
-      new IrReturn(new IrCollection(IrCollectionOp.ListCount, IrType.I32, [new IrUnwrap(new IrCall("Made", optional, [new IrLocalRef(asked)]))]))]));
+      new IrReturn(new IrArrayLength(new IrUnwrap(new IrCall("Made", optional, [new IrLocalRef(asked)]))))]));
     return new IrModule("M", [made, count, unwrapped]);
+  }
+
+  /// <summary>
+  /// <see cref="Coalesced"/> of a list: <c>Made(give)</c> a list of the one element 4 or none,
+  /// <c>Count(given)</c> the count of <c>Made(given) ?? []</c>, <c>Unwrapped(asked)</c> the count of
+  /// the unwrapped optional, and <c>Either(first, second)</c> whether <c>Made(first) ?? Made(second)</c>,
+  /// an optional itself, holds none.
+  /// </summary>
+  /// <returns>The module.</returns>
+  public static IrModule CoalescedList() {
+    var optional = IrType.Optional(Ints);
+    var give = new IrLocal("give", IrType.Bool);
+    var list = new IrLocal("list", Ints);
+    var made = new IrFunction("Made", true, optional, [give], [list], new IrBlock([
+      new IrDeclare(list, new IrCollection(IrCollectionOp.ListNew, Ints, [])),
+      new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(list), new IrConst(IrType.I32, 4)])),
+      new IrReturn(new IrConditional(new IrLocalRef(give), new IrSome(new IrLocalRef(list)), new IrNone(optional)))]));
+    IrExpr Made(IrLocal flag) => new IrCall("Made", optional, [new IrLocalRef(flag)]);
+    var given = new IrLocal("given", IrType.Bool);
+    var count = new IrFunction("Count", true, IrType.I32, [given], [], new IrBlock([
+      new IrReturn(new IrCollection(IrCollectionOp.ListCount, IrType.I32, [new IrCoalesce(Made(given), new IrCollection(IrCollectionOp.ListNew, Ints, []))]))]));
+    var asked = new IrLocal("asked", IrType.Bool);
+    var unwrapped = new IrFunction("Unwrapped", true, IrType.I32, [asked], [], new IrBlock([
+      new IrReturn(new IrCollection(IrCollectionOp.ListCount, IrType.I32, [new IrUnwrap(Made(asked))]))]));
+    var first = new IrLocal("first", IrType.Bool);
+    var second = new IrLocal("second", IrType.Bool);
+    var either = new IrFunction("Either", true, IrType.Bool, [first, second], [], new IrBlock([
+      new IrReturn(new IrIsNone(new IrCoalesce(Made(first), Made(second))))]));
+    return new IrModule("M", [made, count, unwrapped, either]);
   }
 
   /// <summary><c>F()</c> with one local of the type, which does nothing else.</summary>
