@@ -76661,7 +76661,7 @@ public static class CollectionsShowcase {
     }
   }
 
-  private sealed class KeyedSlots<TKey, TValue> {
+  public sealed class KeyedSlots<TKey, TValue> {
 
     private readonly global::System.Collections.Generic.Dictionary<TKey, int> slotOf;
     private readonly global::System.Collections.Generic.List<TKey> keys = new global::System.Collections.Generic.List<TKey>();
