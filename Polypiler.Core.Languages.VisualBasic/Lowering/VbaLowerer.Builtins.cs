@@ -437,6 +437,7 @@ internal sealed partial class VbaLowerer {
         return new(new IrConvert(IrType.I16, compared, IrConversion.Wrap), VbaType.Integer);
       case "lbound" or "ubound":
         Arity(1);
+        this.RequireAllocated(arguments[0]);
         var array = Argument(0);
         if (HoldsArray(array))
           array = new(new IrLocalRef(this.Temporary(_sequence.Ir, Payload(array.Expr))), _sequence);

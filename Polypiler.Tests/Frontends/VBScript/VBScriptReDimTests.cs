@@ -126,9 +126,9 @@ public sealed class VBScriptReDimTests {
     => Assert.That(Text(Call(Imported(program), "F")), Is.EqualTo(cscript));
 
   /// <summary>
-  /// The classic frontend, which shares the lowering: <c>Erase</c> of a <c>Variant</c> (VBScript's
-  /// frontend takes no <c>Erase</c>), error 13 where it holds no array, a hypothesis as for
-  /// <c>ReDim Preserve</c>; and a procedure with a handler, which the analysis of the webs leaves whole.
+  /// The classic frontend, which shares the lowering: <c>Erase</c> of a <c>Variant</c>, error 13 where
+  /// it holds no array, as cscript has it (#1775, <see cref="VBScriptEraseTests"/>); and a procedure
+  /// with a handler, which the analysis of the webs leaves whole.
   /// </summary>
   [TestCase("Public Function G(c As Boolean) As String\n    Dim x\n    x = 1\n    If c Then ReDim x(2)\n    On Error Resume Next\n    Erase x\n    G = Err.Number & \"|\" & VarType(x) & \"|\" & UBound(x)\nEnd Function\n", true, "0|8204|-1")]
   [TestCase("Public Function G(c As Boolean) As String\n    Dim x\n    x = 1\n    If c Then ReDim x(2)\n    On Error Resume Next\n    Erase x\n    G = Err.Number & \"|\" & VarType(x)\nEnd Function\n", false, "13|2")]
