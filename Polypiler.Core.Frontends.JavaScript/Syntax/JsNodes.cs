@@ -47,10 +47,10 @@ public sealed class RegExpLiteral : Literal {
   }
 
   /// <summary>The pattern.</summary>
-  public string Pattern = string.Empty;
+  public string Pattern { get; set; } = string.Empty;
 
   /// <summary>The flags.</summary>
-  public string Flags = string.Empty;
+  public string Flags { get; set; } = string.Empty;
 
 }
 
@@ -119,6 +119,12 @@ public sealed class Program : Node {
 
   /// <summary>Whether the file parses under strict rules - every module is.</summary>
   public bool Strict { get; set; }
+
+  /// <summary>Appends a statement - the parser fills the program as it reads it.</summary>
+  public void AddStatement(Node statement) {
+    this.Body.Add(statement);
+    this.AddChild(statement);
+  }
 
 }
 
@@ -304,6 +310,79 @@ public sealed class ForStatement : Statement {
 
 }
 
+/// <summary>The loop over the keys of a value.</summary>
+public sealed class ForInStatement : Statement {
+
+  /// <summary>A for-in at the range, its left a declaration or an assignment target.</summary>
+  public ForInStatement(Node left, Expression right, Statement body, Range range)
+    : base(range) {
+    this.Left = left;
+    this.Right = right;
+    this.Body = body;
+    this.AddChild(left);
+    this.AddChild(right);
+    this.AddChild(body);
+  }
+
+  /// <inheritdoc/>
+  public override NodeType Type => NodeType.ForInStatement;
+
+  /// <summary>The binding or target the key lands in.</summary>
+  public Node Left { get; }
+
+  /// <summary>The value iterated.</summary>
+  public Expression Right { get; }
+
+  /// <summary>The body.</summary>
+  public Statement Body { get; }
+
+}
+
+/// <summary>The loop over the items of a value.</summary>
+public sealed class ForOfStatement : Statement {
+
+  /// <summary>A for-of at the range, its left a declaration or an assignment target.</summary>
+  public ForOfStatement(Node left, Expression right, Statement body, Range range, bool hasAwait = false)
+    : base(range) {
+    this.Left = left;
+    this.Right = right;
+    this.Body = body;
+    this.Await = hasAwait;
+    this.AddChild(left);
+    this.AddChild(right);
+    this.AddChild(body);
+  }
+
+  /// <inheritdoc/>
+  public override NodeType Type => NodeType.ForOfStatement;
+
+  /// <summary>The binding or target the item lands in.</summary>
+  public Node Left { get; }
+
+  /// <summary>The value iterated.</summary>
+  public Expression Right { get; }
+
+  /// <summary>The body.</summary>
+  public Statement Body { get; }
+
+  /// <summary>Whether the loop awaits its iteration.</summary>
+  public bool Await { get; }
+
+}
+
+/// <summary>The statement that asks a debugger to stop.</summary>
+public sealed class DebuggerStatement : Statement {
+
+  /// <summary>A debugger statement at the range.</summary>
+  public DebuggerStatement(Range range)
+    : base(range) {
+  }
+
+  /// <inheritdoc/>
+  public override NodeType Type => NodeType.DebuggerStatement;
+
+}
+
 /// <summary>A value handed back from a call.</summary>
 public sealed class ReturnStatement : Statement {
 
@@ -458,17 +537,48 @@ public class Function : Expression, IFunction {
 }
 
 /// <summary>A function written as a statement of its own.</summary>
-public sealed class FunctionDeclaration : Function {
+public sealed class FunctionDeclaration : Statement {
 
   /// <summary>A declared function at the range.</summary>
   public FunctionDeclaration(Identifier? id, IEnumerable<Node> @params, Node body, bool isAsync, bool generator, Range range)
-    : base(id, @params, body, isAsync, generator, range) => this.Declaration = true;
+    : base(range) {
+    this.Id = id;
+    this.Params = new NodeList<Node>(@params);
+    this.Body = body;
+    this.Async = isAsync;
+    this.Generator = generator;
+    this.AddChild(id);
+    this.AddChildren(this.Params);
+    this.AddChild(body);
+  }
 
   /// <inheritdoc/>
   public override NodeType Type => NodeType.FunctionDeclaration;
 
-  /// <summary>Whether the function is declared rather than expressed - true here.</summary>
-  public bool Declaration { get; }
+  /// <summary>The name, absent for a default export.</summary>
+  public Identifier? Id { get; }
+
+  /// <summary>The parameters.</summary>
+  public NodeList<Node> Params { get; }
+
+  /// <summary>The body.</summary>
+  public Node Body { get; }
+
+  /// <summary>Whether the function awaits.</summary>
+  public bool Async { get; }
+
+  /// <summary>Whether the function yields values.</summary>
+  public bool Generator { get; }
+
+}
+
+/// <summary>A function written where a value is expected.</summary>
+public sealed class FunctionExpression : Function {
+
+  /// <summary>An expressed function at the range, its name absent for an anonymous one.</summary>
+  public FunctionExpression(Identifier? id, IEnumerable<Node> @params, Node body, bool isAsync, bool generator, Range range)
+    : base(id, @params, body, isAsync, generator, range) {
+  }
 
 }
 

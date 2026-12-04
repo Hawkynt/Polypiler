@@ -39,11 +39,11 @@ public sealed class ImportDeclaration : ImportOrExportDeclaration {
 public abstract class ImportDeclarationSpecifier : Node {
 
   /// <summary>An imported name at the range, local under the name.</summary>
-  protected ImportDeclarationSpecifier(Identifier local, Range range)
+  protected ImportDeclarationSpecifier(Node local, Range range)
     : base(range) => this.Local = local;
 
   /// <summary>The name the module holds it under.</summary>
-  public Identifier Local { get; }
+  public Node Local { get; }
 
 }
 
@@ -51,7 +51,7 @@ public abstract class ImportDeclarationSpecifier : Node {
 public sealed class ImportSpecifier : ImportDeclarationSpecifier {
 
   /// <summary>A named import at the range.</summary>
-  public ImportSpecifier(Identifier imported, Identifier local, Range range)
+  public ImportSpecifier(Node imported, Node local, Range range)
     : base(local, range) {
     this.Imported = imported;
     this.AddChild(imported);
@@ -62,7 +62,7 @@ public sealed class ImportSpecifier : ImportDeclarationSpecifier {
   public override NodeType Type => NodeType.ImportSpecifier;
 
   /// <summary>The name in the module.</summary>
-  public Identifier Imported { get; }
+  public Node Imported { get; }
 
 }
 
@@ -70,7 +70,7 @@ public sealed class ImportSpecifier : ImportDeclarationSpecifier {
 public sealed class ImportDefaultSpecifier : ImportDeclarationSpecifier {
 
   /// <summary>A default import at the range.</summary>
-  public ImportDefaultSpecifier(Identifier local, Range range)
+  public ImportDefaultSpecifier(Node local, Range range)
     : base(local, range) => this.AddChild(local);
 
   /// <inheritdoc/>
@@ -82,7 +82,7 @@ public sealed class ImportDefaultSpecifier : ImportDeclarationSpecifier {
 public sealed class ImportNamespaceSpecifier : ImportDeclarationSpecifier {
 
   /// <summary>A namespace import at the range.</summary>
-  public ImportNamespaceSpecifier(Identifier local, Range range)
+  public ImportNamespaceSpecifier(Node local, Range range)
     : base(local, range) => this.AddChild(local);
 
   /// <inheritdoc/>
@@ -150,7 +150,7 @@ public sealed class ExportDefaultDeclaration : ExportDeclaration {
 public sealed class ExportAllDeclaration : ExportDeclaration {
 
   /// <summary>A star export at the range, under the name when there is one.</summary>
-  public ExportAllDeclaration(Identifier? exported, StringLiteral source, Range range)
+  public ExportAllDeclaration(Node? exported, StringLiteral source, Range range)
     : base(range) {
     this.Exported = exported;
     this.Source = source;
@@ -162,7 +162,7 @@ public sealed class ExportAllDeclaration : ExportDeclaration {
   public override NodeType Type => NodeType.ExportAllDeclaration;
 
   /// <summary>The name the whole module arrives under.</summary>
-  public Identifier? Exported { get; }
+  public Node? Exported { get; }
 
   /// <summary>The module re-exported from.</summary>
   public StringLiteral Source { get; }
@@ -173,7 +173,7 @@ public sealed class ExportAllDeclaration : ExportDeclaration {
 public sealed class ExportSpecifier : Node {
 
   /// <summary>An exported name at the range.</summary>
-  public ExportSpecifier(Identifier local, Node exported, Range range)
+  public ExportSpecifier(Node local, Node exported, Range range)
     : base(range) {
     this.Local = local;
     this.Exported = exported;
@@ -185,7 +185,7 @@ public sealed class ExportSpecifier : Node {
   public override NodeType Type => NodeType.ExportSpecifier;
 
   /// <summary>The name in this module.</summary>
-  public Identifier Local { get; }
+  public Node Local { get; }
 
   /// <summary>The name handed out.</summary>
   public Node Exported { get; }

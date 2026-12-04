@@ -192,11 +192,11 @@ public sealed class ClassBody : Node {
 
 }
 
-/// <summary>A class: a name, a parent and a body.</summary>
-public abstract class Class : Node {
+/// <summary>A class written as a statement of its own.</summary>
+public sealed class ClassDeclaration : Statement {
 
-  /// <summary>A class at the range.</summary>
-  protected Class(Identifier? id, Expression? superClass, ClassBody body, Range range)
+  /// <summary>A declared class at the range.</summary>
+  public ClassDeclaration(Identifier id, Expression? superClass, ClassBody body, Range range)
     : base(range) {
     this.Id = id;
     this.SuperClass = superClass;
@@ -206,8 +206,11 @@ public abstract class Class : Node {
     this.AddChild(body);
   }
 
-  /// <summary>The name, absent for an anonymous expression.</summary>
-  public Identifier? Id { get; }
+  /// <inheritdoc/>
+  public override NodeType Type => NodeType.ClassDeclaration;
+
+  /// <summary>The name.</summary>
+  public Identifier Id { get; }
 
   /// <summary>The parent, absent for a root class.</summary>
   public Expression? SuperClass { get; }
@@ -217,29 +220,31 @@ public abstract class Class : Node {
 
 }
 
-/// <summary>A class written as a statement of its own.</summary>
-public sealed class ClassDeclaration : Class {
-
-  /// <summary>A declared class at the range.</summary>
-  public ClassDeclaration(Identifier id, Expression? superClass, ClassBody body, Range range)
-    : base(id, superClass, body, range) {
-  }
-
-  /// <inheritdoc/>
-  public override NodeType Type => NodeType.ClassDeclaration;
-
-}
-
 /// <summary>A class written where a value is expected.</summary>
-public sealed class ClassExpression : Class {
+public sealed class ClassExpression : Expression {
 
   /// <summary>An expressed class at the range.</summary>
   public ClassExpression(Identifier? id, Expression? superClass, ClassBody body, Range range)
-    : base(id, superClass, body, range) {
+    : base(range) {
+    this.Id = id;
+    this.SuperClass = superClass;
+    this.Body = body;
+    this.AddChild(id);
+    this.AddChild(superClass);
+    this.AddChild(body);
   }
 
   /// <inheritdoc/>
   public override NodeType Type => NodeType.ClassExpression;
+
+  /// <summary>The name, absent for an anonymous expression.</summary>
+  public Identifier? Id { get; }
+
+  /// <summary>The parent, absent for a root class.</summary>
+  public Expression? SuperClass { get; }
+
+  /// <summary>The members.</summary>
+  public ClassBody Body { get; }
 
 }
 
