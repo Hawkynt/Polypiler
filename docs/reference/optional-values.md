@@ -137,6 +137,7 @@ How each backend writes an optional of a reference (#1756). Some never copies th
 | JavaScript | the reference | `null` | `x` | `x == null` | `x`; untested, `$unwrap` |
 | MSIL | the reference type | `ldnull` | `x` | `x == null` | `x`; untested, `InvalidOperationException` for `null` |
 | JVM | the reference type | `aconst_null` | `x` | `x == null` | `x`; untested, `IllegalStateException` for `null` |
+| Batch | the handle | the none token | the handle | a test for the token | the handle; untested, the `MissingValue` trap |
 
 **C++.** A list, an array and a map are values in C++, so an optional cannot hold one without
 copying it. Their optional is a `std::shared_ptr`: a variable an optional is made of lives in a
