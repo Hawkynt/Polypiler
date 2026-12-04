@@ -74,6 +74,14 @@ This writes `legacy/Example.js`; after loading the script, its public function i
 include that capability. Neither profile selection nor Node-based tests prove every old browser
 implements an optional ES5 host facility.
 
+`--js-host node|browser` names the host ([ADR 0010](../adr/0010-ir-host-layer.md)); it defaults to
+`node` for `esm` and `cjs` and to `browser` for `iife`, and the header states it only where it differs
+from that default. On `node` the IR's host operations become `process.argv.slice(2)`,
+`process.stdout.write` and `process.stderr.write`, `process.exit`, `process.env` (null when a variable
+is not set) and `process.platform` mapped onto `linux`, `windows`, `darwin` and `other`. A browser has
+no process: each host operation is refused once with "host operation '<name>' cannot be expressed in
+profile '<profile>': it has no process".
+
 ## Numbers and arrays
 
 | IR value or operation | JavaScript form |

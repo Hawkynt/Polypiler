@@ -54,10 +54,25 @@ public static partial class IrInterpreter {
     return InstantiateCore(module, standardOutput);
   }
 
-  private static IrModuleInstance InstantiateCore(IrModule module, Action<string>? standardOutput) {
+  /// <summary>
+  /// Instantiates a module against a host (ADR 0010): its host operations run against it, and a line
+  /// <see cref="IrWriteLine"/> writes goes to the host's standard output with <c>\n</c>.
+  /// </summary>
+  /// <param name="module">The module.</param>
+  /// <param name="host">The host.</param>
+  /// <returns>The instance.</returns>
+  /// <exception cref="ArgumentNullException"><paramref name="host"/> is <see langword="null"/>.</exception>
+  /// <exception cref="IrTrapException">An initializer trapped.</exception>
+  /// <exception cref="IrExitException">An initializer ended the process.</exception>
+  public static IrModuleInstance InstantiateHosted(IrModule module, IIrHost host) {
+    ArgumentNullException.ThrowIfNull(host);
+    return InstantiateCore(module, line => host.Write(IrHostStream.Output, line + "\n"), host);
+  }
+
+  private static IrModuleInstance InstantiateCore(IrModule module, Action<string>? standardOutput, IIrHost? host = null) {
     var program = _programs.GetValue(module, Index);
     var globals = new Dictionary<IrGlobal, object>(ReferenceEqualityComparer.Instance);
-    var machine = new Machine(program, globals, standardOutput);
+    var machine = new Machine(program, globals, standardOutput) { Host = host };
     foreach (var global in module.Globals)
       globals[global] = global.Initializer is { } initializer ? machine.Initial(initializer)
         : global.Type.IsObject || global.Type.IsCollection ? NullReference.Value
@@ -65,9 +80,9 @@ public static partial class IrInterpreter {
 
     // The statements of the module run once, when it is loaded, after its globals have their values.
     if (module.Initializer is { } start)
-      Call(program, globals, module, start, [], standardOutput: standardOutput);
+      Call(program, globals, module, start, [], standardOutput: standardOutput, host: host);
 
-    return new IrModuleInstance(module, (function, arguments) => Call(program, globals, module, function, arguments, standardOutput: standardOutput));
+    return new IrModuleInstance(module, (function, arguments) => Call(program, globals, module, function, arguments, standardOutput: standardOutput, host: host));
   }
 
   private sealed partial class Machine {

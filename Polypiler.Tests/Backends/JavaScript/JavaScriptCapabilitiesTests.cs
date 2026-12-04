@@ -189,6 +189,7 @@ public sealed class JavaScriptCapabilitiesTests {
   [TestCase("Promise.allSettled", 2020, "Promise.all")]
   [TestCase(".test", 5, null)]
   [TestCase("Array.isArray", 5, null)]
+  [TestCase("process", 5, null)]
   public void Standard_ListsTheEntry(string name, int since, string? replacement) {
     var entry = _table[name];
     Assert.That((entry.Name, entry.Since, entry.Replacement), Is.EqualTo((name, since, replacement)));
@@ -300,7 +301,7 @@ public sealed class JavaScriptCapabilitiesTests {
     => Assert.That(_table.Globals(), Is.EquivalentTo(new[] {
       "NaN", "Infinity", "RangeError", "Error", "TypeError", "Math", "Number", "globalThis", "Int8Array", "Uint8Array", "Int16Array", "Uint16Array", "Int32Array",
       "Uint32Array", "Float32Array", "Float64Array", "ArrayBuffer", "DataView", "BigInt", "BigInt64Array", "BigUint64Array", "String", "Object", "Array", "Map", "Set",
-      "parseFloat", "parseInt", "Symbol", "Promise"
+      "parseFloat", "parseInt", "Symbol", "Promise", "process"
     }));
 
   [Test]
