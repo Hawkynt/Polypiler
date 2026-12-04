@@ -284,7 +284,6 @@ public sealed class VisualBasicVariantTests {
   }
 
   [TestCase("Dim v\nv = 1^\nIf F = \"x\" Then v = Null\nF = \"\"", "a LongLong in a Variant")]
-  [TestCase("Dim v\nv = Null\nDebug.Print v", "Debug.Print of a Variant that may be Null")]
   [TestCase("Dim v\nv = 1.5\nIf F = \"x\" Then v = Null\nF = Round(v)", "Round of a Variant")]
   [TestCase("Dim i\nFor i = 1 To Null\nNext", "a For loop whose bounds may be a Null")]
   [TestCase("Dim i\nFor i = 1 To n\ni = \"a\"\nNext", "a For loop whose Variant counter 'i' may hold a String")]

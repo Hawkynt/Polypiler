@@ -147,6 +147,7 @@ Eval KwEval
 @remove StatementTail
 @remove LabelName
 @remove ReDimItem
+@remove PrintItem
 @remove Target
 @remove Clause
 @remove ImpOps
