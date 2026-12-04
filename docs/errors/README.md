@@ -433,6 +433,9 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY3402](PLY3402.md) | error | 4 (InvalidSource) | `<problem>` | ISA-6502-PROFILE |
 | [PLY3403](PLY3403.md) | error | 4 (InvalidSource) | `listing line <line>: <problem>` | ISA-6502-PROFILE |
 | [PLY3404](PLY3404.md) | error | 3 (UnsupportedConstruct) | `container format '<format>' is not supported for mos6502` | ISA-6502-PROFILE |
+| [PLY3410](PLY3410.md) | error | 3 (UnsupportedConstruct) | `$<address>: opcode $<opcode> is not a documented NMOS 6502 instruction` | ISA-6502-DECODE |
+| [PLY3411](PLY3411.md) | error | 4 (InvalidSource) | `$<address>: <mnemonic> needs <needed> operand byte(s), <available> available` | ISA-6502-DECODE |
+| [PLY3412](PLY3412.md) | error | 4 (InvalidSource) | `$<address>: no byte to decode` | ISA-6502-DECODE |
 | [PLY3450](PLY3450.md) | error | 7 (OracleFailure) | `fixture '<fixture>' cannot be run by the <oracle> oracle: <reason>` | ISA-6502-ORACLE |
 
 ## PLY3600–PLY3699 · x86-16
