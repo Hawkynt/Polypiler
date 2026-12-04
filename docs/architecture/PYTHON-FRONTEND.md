@@ -432,6 +432,16 @@ an `OSError`, as CPython raises them. `os.path.exists` and `os.remove` (also `fr
 and `from os import remove`) are the IR's. Any other method, a size given to `read`, `seek`, `tell`
 and the other functions of `os` are `PLY1833`, naming the call.
 
+`print(*objects, sep=' ', end='\n', file=None, flush=False)` (#1843) writes to standard output with
+the IR's `WriteOutput` (ADR 0010): the `str()` of each object, of every type `str()` is imported for,
+a separator between them and the end after them, as one text, which cannot differ from CPython's
+piece-by-piece writes since none of those conversions raises. CPython evaluates every argument before
+it writes, so where `sep`, `end` or `flush` has to be evaluated the objects before it are held first;
+an argument that raises leaves nothing of the call written. `sep` and `end` are a `str` or `None`;
+`flush` is evaluated and changes nothing, the IR writing unbuffered; the result is `None`. Another
+type of `sep` or `end`, `file=` anything but `None` (`sys.stdout`, `sys.stderr` and file objects
+among them) and another keyword are `PLY1802`; `print(*xs)` is `PLY1830`.
+
 ## Functions and modules
 
 - **Parameters**: positional, keyword, positional-only (`/`) and keyword-only (`*`), with defaults.
