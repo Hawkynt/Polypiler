@@ -339,8 +339,8 @@ jobs:
           if-no-files-found: ignore
 
   # Golden files (PRD 11.2): every one matches tests/fixtures/golden.lock.json and names an independent
-  # source, and on a pull request no commit changes one together with code or without its line in
-  # tests/fixtures/golden.changes.md.
+  # source, and on a pull request no commit changes one together with code or without its line in a
+  # file of its own in tests/fixtures/golden.changes/.
   golden-integrity:
     name: golden integrity
     runs-on: ubuntu-latest
