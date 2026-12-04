@@ -547,7 +547,7 @@ internal sealed partial class VbaLowerer {
         if (variable is { Local: { } own, Type.IsVariant: true } && this.AssignedArray(own, assigned, binds) is { } whole)
           return whole;
         var coerced = this.Coerce(binds ? assigned : this.Copied(assigned), variable.Type, line);
-        return variable.Local is { } local ? new IrAssign(local, coerced) : new IrGlobalAssign(variable.Global!, coerced);
+        return this.Write(variable, coerced);
       case VbaName name:
         throw this.Unresolved(line, $"'{name.Name}' is no variable that can be assigned");
       case VbaMember { Target: VbaName { Name: var err }, Name: var member } when string.Equals(err, "Err", StringComparison.OrdinalIgnoreCase) && string.Equals(member, "Number", StringComparison.OrdinalIgnoreCase):
@@ -586,7 +586,7 @@ internal sealed partial class VbaLowerer {
         if (this.Record(name.Name, assigned))
           return Pure(assigned.Expr) ? new IrBlock([]) : new IrExprStmt(assigned.Expr);
         var coerced = this.Coerce(assigned, variable.Type, line);
-        return variable.Local is { } local ? new IrAssign(local, coerced) : new IrGlobalAssign(variable.Global!, coerced);
+        return this.Write(variable, coerced);
       case VbaCall { Target: var held, Arguments: [var index] } when this.ArrayHolder(held) is { } holder:
         return new IrStore(Payload(holder.Expr), this.Index(index, _sequence, line), this.Coerce(this.SetValue(this.Expression(value)), VbaType.Variant, line));
       case VbaCall { Target: var arrayTarget, Arguments: [var index] }:
@@ -601,11 +601,13 @@ internal sealed partial class VbaLowerer {
   }
 
   /// <summary>A variable, or a global, by name.</summary>
-  private (IrLocal? Local, IrGlobal? Global, VbaType Type)? Lookup(string name) {
+  private (IrLocal? Local, IrGlobal? Global, VbaType Type, IrField? Held)? Lookup(string name) {
     if (this._locals.TryGetValue(name, out var local))
-      return (local.Local, null, local.Type);
+      return (local.Local, null, local.Type, null);
     if (this._globals.TryGetValue(name, out var global))
-      return (null, global.Global, global.Type);
+      return (null, global.Global, global.Type, null);
+    if (this._held.TryGetValue(name, out var held))
+      return (null, null, held.Type, held.Field);
     return null;
   }
 
@@ -615,7 +617,7 @@ internal sealed partial class VbaLowerer {
       case VbaName bare when this.IsClassName(bare.Name) && this._class!.Fields.TryGetValue(bare.Name, out var own):
         return (new IrFieldLoad(new IrLocalRef(this._me!), own.Field), own.Type);
       case VbaName name when this.Lookup(name.Name) is { } variable:
-        return (variable.Local is { } local ? new IrLocalRef(local) : new IrGlobalRef(variable.Global!), variable.Type);
+        return (this.Read(variable), variable.Type);
       case VbaMember member:
         var (record, recordType) = this.Place(member.Target, line);
         var (field, fieldType) = this.Field(recordType, member.Name, line);
@@ -916,10 +918,13 @@ internal sealed partial class VbaLowerer {
 
     var upper = this.Coerce(this.Expression(item.Bounds[0].Upper), VbaType.Long, line);
     var length = this.Temporary(IrType.I32, new IrBinary(IrBinaryOp.AddChecked, new IrBinary(IrBinaryOp.SubtractChecked, upper, new IrConst(IrType.I32, lower)), new IrConst(IrType.I32, 1)));
-    // An upper bound below the lower one is "Subscript out of range" (error 9): ReDim makes no empty array.
-    this._pending.Add(new IrIf(new IrBinary(IrBinaryOp.Less, new IrLocalRef(length), new IrConst(IrType.I32, 1)), new IrBlock([Throw(IrExceptionClass.IndexOutOfRangeException)]), null));
+    // An upper bound below the lower one is "Subscript out of range" (error 9): VBA's ReDim makes no
+    // empty array. VBScript's does, of the upper bound -1, as cscript's UBound of it shows (#1768); a
+    // bound below that is error 9 there too, a hypothesis Wine's cscript cannot confirm.
+    var least = this.Script ? 0 : 1;
+    this._pending.Add(new IrIf(new IrBinary(IrBinaryOp.Less, new IrLocalRef(length), new IrConst(IrType.I32, least)), new IrBlock([Throw(IrExceptionClass.IndexOutOfRangeException)]), null));
     var created = NewArray(variable.Type, new IrLocalRef(length));
-    IrExpr Old() => variable.Local is { } local ? new IrLocalRef(local) : new IrGlobalRef(variable.Global!);
+    IrExpr Old() => this.Read(variable);
     var statements = new List<IrStmt>();
     if (preserve) {
       var fresh = this.Temporary(variable.Type.Ir, created);
@@ -930,7 +935,7 @@ internal sealed partial class VbaLowerer {
       created = new IrLocalRef(fresh);
     }
 
-    statements.Add(variable.Local is { } target ? new IrAssign(target, created) : new IrGlobalAssign(variable.Global!, created));
+    statements.Add(this.Write(variable, created));
     return statements;
   }
 
@@ -943,7 +948,7 @@ internal sealed partial class VbaLowerer {
       throw this.Unsupported(line, $"Erase of the module-level array '{name.Name}', which the IR's globals cannot replace");
 
     var empty = new IrNewArray(variable.Type.Ir, new IrConst(IrType.I32, 0));
-    return variable.Local is { } local ? new IrAssign(local, empty) : new IrGlobalAssign(variable.Global!, empty);
+    return this.Write(variable, empty);
   }
 
   #endregion
