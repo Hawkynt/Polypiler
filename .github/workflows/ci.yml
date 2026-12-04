@@ -30,8 +30,8 @@ jobs:
       os-matrix: '["ubuntu-latest"]'
       test-target: Polypiler.Core/Polypiler.Core.csproj
       repo-readme: true
-      # The coverage gate below measures the unit tests once and publishes the report; a second run
-      # under the collector here would only repeat it.
+      # The coverage shards and the coverage gate below measure the unit tests once and publish the
+      # report; a second run under the collector here would only repeat it.
       coverage: false
 
   # The documents generated from the specifications must match them: the error catalogue docs/errors
@@ -86,18 +86,37 @@ jobs:
   # slice, which stays here, reaches the same code. The category Exhaustive (the same paths up to
   # millions of times, run by the layer jobs on every OS) stays out too: under the collector it was
   # more than half of this job and added no line.
-  coverage-gate:
-    name: coverage gate
+  #
+  # The unit tests run under the collector as shards side by side, split by the top-level namespace of
+  # Polypiler.Tests (#1779): one run took 1734 s and outgrew its budget (#1778). Each named shard runs
+  # the namespaces of its `namespaces`; the shard `rest` runs every test of a namespace that SHARDED
+  # does not name, so every test runs in a shard, of every category the filter keeps, and a new
+  # namespace lands in `rest` by itself. SHARDED is the namespaces of the named shards, which
+  # CoverageShardTests holds to the matrix. The shards are balanced by the test times of run
+  # 47298693774 (Backends 633 s, Recognize 609 s, Frontends and Verification 312 s, the rest 450 s).
+  coverage-shard:
+    name: coverage shard ${{ matrix.shard }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: backends
+            namespaces: Backends
+          - shard: recognize
+            namespaces: Recognize
+          - shard: frontends
+            namespaces: Frontends Verification
+          - shard: rest
+            namespaces: ''
     runs-on: ubuntu-latest
-    # Run 44892885160 passed 33,299 tests and both 95% gates, but its report hit the 20-minute
-    # deadline (#1460). Leave headroom for collection, report generation and artifact upload.
-    # The test step alone took 1734 s in run 47286778428, and runs were cancelled at 30 minutes
-    # after their tests had finished (#1778); 45 minutes holds until the run is sharded (#1779).
-    timeout-minutes: 45
+    timeout-minutes: 30
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
-      MIN_LINE: '95'
-      MIN_BRANCH: '95'
+      SHARDED: Backends Recognize Frontends Verification
+      NAMESPACES: ${{ matrix.namespaces }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -111,31 +130,62 @@ jobs:
         with:
           go-version: ${{ steps.go.outputs.version }}
           cache: false
-      # The unit tests carry the coverage (AGENTS.md); the acceptance tests run in the test matrix.
+      # The unit tests carry the coverage (AGENTS.md); the acceptance tests run in the test matrix. The
+      # JSON report is what the gate merges, line by line and branch by branch; Cobertura feeds the
+      # HTML report.
       - name: Test with coverage
-        run: dotnet test Polypiler.Tests/Polypiler.Tests.csproj -c Debug --filter "TestCategory!=Sweep&TestCategory!=Exhaustive" --collect:"XPlat Code Coverage" --results-directory ./coverage
-      - name: Enforce line and branch thresholds
-        shell: python
         run: |
-          import glob, os, sys, xml.etree.ElementTree as ET
-          totals = {"lines": [0, 0], "branches": [0, 0]}
-          reports = glob.glob("coverage/**/coverage.cobertura.xml", recursive=True)
-          if not reports:
-            sys.exit("no coverage report produced")
-          for report in reports:
-            root = ET.parse(report).getroot()
-            for kind in totals:
-              totals[kind][0] += int(root.get(f"{kind}-covered"))
-              totals[kind][1] += int(root.get(f"{kind}-valid"))
-          failed = False
-          for kind, minimum in (("lines", float(os.environ["MIN_LINE"])), ("branches", float(os.environ["MIN_BRANCH"]))):
-            covered, valid = totals[kind]
-            rate = 100.0 if valid == 0 else 100.0 * covered / valid
-            print(f"{kind}: {covered}/{valid} = {rate:.2f} % (minimum {minimum:.0f} %)")
-            if rate < minimum:
-              print(f"::error::{kind} coverage {rate:.2f} % is below {minimum:.0f} %")
-              failed = True
-          sys.exit(1 if failed else 0)
+          kept="TestCategory!=Sweep&TestCategory!=Exhaustive"
+          if [ -n "$NAMESPACES" ]; then
+            selected=$(for space in $NAMESPACES; do printf '|FullyQualifiedName~Polypiler.Tests.%s.' "$space"; done)
+            filter="(${selected#|})&$kept"
+          else
+            filter="$(for space in $SHARDED; do printf 'FullyQualifiedName!~Polypiler.Tests.%s.&' "$space"; done)$kept"
+          fi
+          echo "filter: $filter"
+          dotnet test Polypiler.Tests/Polypiler.Tests.csproj -c Debug --filter "$filter" --collect:"XPlat Code Coverage;Format=json,cobertura" --results-directory ./coverage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-shard-${{ matrix.shard }}
+          path: coverage/**/coverage.*
+          if-no-files-found: error
+
+  # The gate of the shards: their reports merged as one run of every shard's tests would count them,
+  # at 95 % of the lines and of the branches. It runs whatever became of the shards, so that a shard
+  # that failed or was cancelled fails the gate instead of skipping it, as a skipped required check
+  # would pass.
+  coverage-gate:
+    name: coverage gate
+    needs: coverage-shard
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+      MIN_LINE: '95'
+      MIN_BRANCH: '95'
+      SHARDS: '4'
+    steps:
+      - name: shards
+        if: ${{ needs.coverage-shard.result != 'success' }}
+        run: |
+          echo "::error::a coverage shard did not succeed: ${{ needs.coverage-shard.result }}"
+          exit 1
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: coverage-shard-*
+          path: coverage
+      - name: Enforce line and branch thresholds
+        run: |
+          dotnet build Polypiler.Tooling/Polypiler.Tooling.csproj -c Release
+          dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release --no-build -- ci coverage --reports coverage --shards "$SHARDS" --min-line "$MIN_LINE" --min-branch "$MIN_BRANCH"
+      # The HTML report merges the Cobertura files, which keep how many of a line's branches were taken
+      # and not which: where two shards take different branches of one line, its branch rate reads
+      # lower than the gate's.
       - name: Coverage report
         if: ${{ !cancelled() }}
         run: |
