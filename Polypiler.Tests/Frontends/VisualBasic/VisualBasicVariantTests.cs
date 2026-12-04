@@ -285,7 +285,7 @@ public sealed class VisualBasicVariantTests {
 
   [TestCase("Dim v\nv = 1^\nIf F = \"x\" Then v = Null\nF = \"\"", "a LongLong in a Variant")]
   [TestCase("Dim v\nv = Null\nDebug.Print v", "Debug.Print of a Variant that may be Null")]
-  [TestCase("Dim v\nv = 1\nIf F = \"x\" Then v = Null\nF = Left(v, 1)", "Left of a Variant")]
+  [TestCase("Dim v\nv = 1.5\nIf F = \"x\" Then v = Null\nF = Round(v)", "Round of a Variant")]
   [TestCase("Dim i\nFor i = 1 To Null\nNext", "a For loop whose bounds may be a Null")]
   [TestCase("Dim i\nFor i = 1 To n\ni = \"a\"\nNext", "a For loop whose Variant counter 'i' may hold a String")]
   [TestCase("Dim v\nv = 1\nIf F = \"x\" Then v = Null\nF = CStr(v Like \"a\")", "Like")]
@@ -307,12 +307,12 @@ public sealed class VisualBasicVariantTests {
 
   [Test]
   public void Assignment_ThatTheInferenceMissedBeforeARefusal_DemotesTheLocal() {
-    // Left of a Variant is lowered for a typed local only; the number assigned after it is a store no
-    // read sees, so the local is the String every read of it sees, and the store is dropped.
+    // The number assigned after the read is a store no read sees, so the local is the String every read
+    // of it sees, and the store is dropped. Round of a Variant is lowered for a typed local only.
     var stored = Import(Function("Long", "Dim v\nv = \"abc\"\nF = Len(Left(v, 1))\nv = 5"));
     Assert.That(LocalType(stored, "v"), Is.EqualTo(IrType.String));
     Assert.That(Run(stored, "F"), Is.EqualTo("1"));
-    Assert.That(Refused(Function("Long", "Dim v\nv = \"abc\"\nIf F = 0 Then v = 5\nF = Len(Left(v, 1))")), Does.Contain("Left of a Variant"));
+    Assert.That(Refused(Function("Long", "Dim v\nv = 1.5\nIf F = 0 Then v = \"2.5\"\nF = Round(v)")), Does.Contain("Round of a Variant"));
     var module = Import(Function("Long", "Dim v\nv = \"abc\"\nF = Len(Left(v, 2))"));
     Assert.That(LocalType(module, "v"), Is.EqualTo(IrType.String));
     Assert.That(Run(module, "F"), Is.EqualTo("2"));
@@ -322,6 +322,13 @@ public sealed class VisualBasicVariantTests {
   [Test]
   public void ACurrency_FromAnElement_IsKeptByItsOperations()
     => Assert.That(Run(Import(Function("String", "Dim a\na = Array(CCur(2.5), 1)\nF = CStr(a(0) * 2) & TypeName(a(0) + a(1))")), "F"), Is.EqualTo("5Currency"));
+
+  /// <summary>A built-in of a Variant that holds one of several kinds converts it as Visual Basic does (#1806).</summary>
+  [TestCase("Dim v\nv = 12\nIf F = \"\" Then v = \"2.5\"\nF = Len(v) & Left(v, 1) & TypeName(Int(v))", "32Double")]
+  [TestCase("Dim v\nv = 12\nIf F = \"x\" Then v = \"abc\"\nF = Len(v) & Left(v, 1) & TypeName(Int(v)) & Sqr(v - 3)", "21Integer3")]
+  [TestCase("Dim v\nv = -2.5\nIf F = \"\" Then v = Null\nF = IsNull(Len(v)) & IsNull(Abs(v))", "TrueTrue")]
+  public void ABuiltin_OfAVariantOfSeveralKinds_ConvertsIt(string body, string expected)
+    => Assert.That(Run(Import(Function("String", body)), "F"), Is.EqualTo(expected));
 
   [Test]
   public void ALongLong_OfAVariant_IsTypedByTheFramework() {
