@@ -64,14 +64,14 @@ internal sealed partial class VbaLowerer {
 
     this.Record(name, new VbaValue(created, _sequence));
     statements.Add(new IrAssign(local, Sequence(created)));
+    statements.AddRange(this.Allocated(name, true));
     return statements;
   }
 
   /// <summary><c>Erase</c> of a <c>Variant</c> local: the array it holds gives way to an empty one; error 13 where it holds none.</summary>
   private IrStmt VariantErase(string name, IrLocal local) {
-    // A hypothesis, as for ReDim Preserve: Erase of a Variant that holds no array, Empty too, is error
-    // 13, as Wine's tests, run against Windows, state it; VBScript's frontend takes no Erase yet.
-    this.Temporary(_sequence.Ir, Payload(new IrLocalRef(local)));
+    // Erase of a Variant that holds no array, Empty too, is error 13, as Wine's cscript confirms (#1775).
+    this._pending.Add(new IrIf(new IrBinary(IrBinaryOp.NotEqual, new IrVariantTagOf(new IrLocalRef(local)), I32((int)IrVariantTag.Sequence)), new IrBlock([Throw(IrExceptionClass.InvalidCastException)]), null));
     var empty = new IrNewArray(_sequence.Ir, I32(0));
     this.Record(name, new VbaValue(empty, _sequence));
     return new IrAssign(local, Sequence(empty));

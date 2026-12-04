@@ -170,6 +170,17 @@ an upper bound of -1 gives, as cscript's `UBound` of -1 shows. VBA's `ReDim` mak
 error 9. A bound below -1 stays error 9 in a script too. Wine's cscript cannot confirm that, so it
 is a hypothesis.
 
+`Erase` takes one name, as VBScript's does ([#1775](https://github.com/Hawkynt/Polypiler/issues/1775),
+`Lowering/VbaLowerer.Erase.cs`). A fixed array keeps its bounds and gets `Empty` elements back,
+also one of the module. A dynamic array of a procedure, or a `Variant` that holds an array, is
+released: its `UBound`, its `LBound` and its elements are runtime error 9 until a `ReDim` or an
+assignment gives it elements again, where `ReDim a(-1)` leaves the upper bound -1. The IR's array
+has no released state, so such a local gets a Boolean beside it that says whether it holds an
+array; `UBound`, `LBound` and an element check it first. `Erase` of a variable that holds no array,
+`Empty` too, is error 13. Refused: `Erase a, b`, which cscript stops at with error 450, and `Erase`
+of a dynamic array of the module, whose release the object that holds it does not keep yet. The
+classic frontend keeps its own `Erase`: an array without elements, as its oracle has it.
+
 Before the hand-written parser was deleted, both ran side by side - the whole tree with every line and
 column, and every diagnostic with its position and message - on the string literals of the tests that
 are scripts, the VBScript backend's output for the C# fixtures, 3000 generated scripts, 30 mutants of
