@@ -457,6 +457,10 @@ public sealed class CSharpCapabilities {
     // The init accessors of a readonly record struct need the type IsExternalInit, which the framework has from .NET 5 on.
     CSharpCapability.OfApi("IsExternalInit", CSharpProfile.Net80),
 
+    // The host (ADR 0010): the process in every profile, and the platform by RuntimeInformation where the profile has it.
+    CSharpCapability.OfApi(CSharpHostRows.Process, CSharpProfile.Net20),
+    CSharpCapability.OfApi(CSharpHostRows.RuntimeInformation, CSharpProfile.NetStandard20),
+
     // The defects of the runtime. RyuJIT's shift-xor rotation was measured on .NET 8.0.31 and 10.0.12, x64, in
     // every tier; the runtimes of the older profiles were not, and the form written around it costs what the
     // plain one costs on a runtime without the defect, so every profile gets it (docs/reference/known-runtime-defects.md).

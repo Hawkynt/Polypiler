@@ -22,7 +22,8 @@ namespace Polypiler.Core.Backends.JavaScript;
 /// them: a profile below that level has it when it says it has typed arrays.
 /// </param>
 /// <param name="Emitted">Whether the emitter ever writes it. What it never writes is listed so that a check can prove it.</param>
-public sealed record JavaScriptCapability(string Name, int Since, string? Replacement = null, bool TypedArray = false, bool Emitted = true);
+/// <param name="Node">Whether it belongs to node's process (ADR 0010), which a profile has only on <see cref="JavaScriptHost.Node"/>.</param>
+public sealed record JavaScriptCapability(string Name, int Since, string? Replacement = null, bool TypedArray = false, bool Emitted = true, bool Node = false);
 
 /// <summary>
 /// The table every decision of the emitter is taken from: what each language level has, and what
@@ -49,6 +50,9 @@ public sealed class JavaScriptCapabilities {
 
   /// <summary>What ECMA-262 5.1, 2015, 2017, 2020 and 2022 have of the things the emitter writes.</summary>
   public static JavaScriptCapabilities Standard { get; } = new([
+    // The host (ADR 0010): node's process, which a browser has not.
+    new("process", 5, Node: true),
+
     // Syntax.
     new("var", 5),
     new("function", 5),
@@ -259,7 +263,7 @@ public sealed class JavaScriptCapabilities {
   /// <exception cref="ArgumentException">The table has no such entry.</exception>
   public bool Has(string name, JavaScriptProfile profile) {
     var entry = this[name];
-    return (int)profile.Level >= entry.Since || entry.TypedArray && profile.TypedArrays;
+    return entry.Node ? profile.Host == JavaScriptHost.Node : (int)profile.Level >= entry.Since || entry.TypedArray && profile.TypedArrays;
   }
 
   /// <summary>The table with one entry added, or put in the place of the entry of the same name.</summary>

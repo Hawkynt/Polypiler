@@ -456,6 +456,12 @@ public static partial class IrVerifier {
         case IrAwait or IrAsync:
           this.AsyncExpression(expression);
           break;
+        case IrHost operation:
+          foreach (var argument in operation.Arguments)
+            this.Expression(argument);
+
+          this.Require(IrHostOperations.Problem(operation) is null, IrHostOperations.Problem(operation)!);
+          break;
         case IrForeignCall or IrLastError:
           this.Foreign(expression);
           break;

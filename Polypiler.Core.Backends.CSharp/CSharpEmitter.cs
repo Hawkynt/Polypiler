@@ -198,6 +198,7 @@ public static partial class CSharpEmitter {
     problems.AddRange(FilterProblems(module, profile, table));
     problems.AddRange(PointerProblems(module, profile, table));
     problems.AddRange(AsyncProblems(module, profile, table));
+    problems.AddRange(HostProblems(module, profile, table));
     problems.AddRange(BigIntProblems(module, profile, table));
     problems.AddRange(UnionProblems(module).Select(Unknown));
     return problems.Distinct().ToList();
@@ -501,6 +502,7 @@ public static partial class CSharpEmitter {
     IrArraySequence => IrTree.Operands(expression),
     IrAwait or IrAsync => IrTree.Operands(expression),
     IrForeignCall or IrLastError => IrTree.Operands(expression),
+    IrHost => IrTree.Operands(expression),
     IrVariantOf or IrVariantTagOf or IrVariantValue => IrTree.Operands(expression),
     IrUnionOf or IrUnionTagOf or IrUnionValue => IrTree.Operands(expression),
     _ => null
@@ -1282,6 +1284,9 @@ public static partial class CSharpEmitter {
 
       if (this.AsyncNode(expression) is { } awaited)
         return awaited;
+
+      if (this.HostNode(expression) is { } host)
+        return host;
 
       switch (expression) {
         case IrConst { Type.IsEnum: true } constant:

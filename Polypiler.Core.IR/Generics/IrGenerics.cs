@@ -540,6 +540,7 @@ public static class IrGenerics {
         IrSequence operation => new IrSequence(operation.Op, type(operation.Type), this.Expressions(operation.Arguments)),
         IrAwait awaited => new IrAwait(this.Expression(awaited.Operand)),
         IrAsync operation => new IrAsync(operation.Op, type(operation.Type), this.Expressions(operation.Arguments)),
+        IrHost operation => operation with { Arguments = this.Expressions(operation.Arguments) },
         _ => expression
       };
       return special(expression) is { } replaced ? replaced : rebuilt;
