@@ -375,16 +375,15 @@ internal sealed partial class FunctionLowering {
   /// <summary><c>a, b = t</c> of a tuple value: the tuple evaluated once, then its items assigned in order; a length that differs is refused, as python raises.</summary>
   private IEnumerable<IrStmt> UnpackValue(PyNode targets, PyNode value) {
     var names = targets.Nodes("elts");
-    var tuple = this.Value(value);
+    var tuple = this.TakenApart(value);
     if (tuple.Type.Kind != PyKind.Tuple || tuple.Type.Items.Count != names.Count)
       throw this.Unsupported(value, $"unpacking {this.Quote(value)} of the type {tuple.Type} into {names.Count} names");
 
     var result = new List<IrStmt>();
     var held = this.Fresh("unpacked", tuple.Value.Type);
     result.Add(new IrDeclare(held, tuple.Value));
-    var fields = PyTypes.Ir(tuple.Type).StructType!.Fields;
     for (var index = 0; index < names.Count; ++index)
-      result.AddRange(this.Store(names[index], (new IrFieldLoad(Ref(held), fields[index]), tuple.Type.Items[index])));
+      result.AddRange(this.Store(names[index], (Item(tuple, Ref(held), index), tuple.Type.Items[index])));
 
     return result;
   }
