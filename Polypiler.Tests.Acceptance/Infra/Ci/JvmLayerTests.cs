@@ -87,7 +87,7 @@ public sealed class JvmLayerTests {
   public async Task ClassDirectoryAndRunnableJar_PrintTheSame() {
     var classes = await Run("Adler32.java");
     var jar = await Run("adler32.kt");
-    var jarOnClassPath = await Run("adler32.kt", execute: new(JvmCommands.Java, "-cp", JvmCommands.Jar, JvmCommands.MainClass("adler32.kt")));
+    var jarOnClassPath = await Run("adler32.kt", execute: new(JvmCommands.Java, JvmCommands.NoPerfData, "-cp", JvmCommands.Jar, JvmCommands.MainClass("adler32.kt")));
     Assert.Multiple(() => {
       AssertCompleted(classes, "38600999\n");
       Assert.That(JvmCommands.Difference(classes.Stdout.Span, jar.Stdout.Span), Is.Null);
@@ -277,8 +277,8 @@ public sealed class JvmLayerTests {
     Assert.Multiple(() => {
       Assert.That(commands.Compile("Adler32.java").ToString(), Is.EqualTo("jdk -Xlint:all -Werror -d out Adler32.java"));
       Assert.That(commands.Compile("adler32.kt").ToString(), Is.EqualTo("kotlinc adler32.kt -Werror -include-runtime -d out.jar"));
-      Assert.That(JvmCommands.Execute("Adler32.java", "--empty").ToString(), Is.EqualTo("java -cp out Adler32 --empty"));
-      Assert.That(JvmCommands.Execute("adler32.kt", "--empty").ToString(), Is.EqualTo("java -jar out.jar --empty"));
+      Assert.That(JvmCommands.Execute("Adler32.java", "--empty").ToString(), Is.EqualTo("java -XX:-UsePerfData -cp out Adler32 --empty"));
+      Assert.That(JvmCommands.Execute("adler32.kt", "--empty").ToString(), Is.EqualTo("java -XX:-UsePerfData -jar out.jar --empty"));
       Assert.That(commands.Plan("Adler32.java", Fixture("Adler32.java")).Collect, Is.EqualTo(new[] { "out", "out.jar" }));
     });
   }
