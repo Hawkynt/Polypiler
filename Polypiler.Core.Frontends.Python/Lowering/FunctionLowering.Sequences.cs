@@ -76,14 +76,14 @@ internal sealed partial class FunctionLowering {
   /// <summary><c>a[i]</c> and <c>a[i:j:k]</c>.</summary>
   private (IrExpr, PyType) Subscript(PyNode subscript) {
     var index = subscript.Node("slice")!;
-    var container = this.Value(subscript.Node("value")!);
+    var container = index.Is("Slice") ? this.Value(subscript.Node("value")!) : this.TakenApart(subscript.Node("value")!);
     if (index.Is("Slice"))
       return this.Slice(subscript, container, index);
 
     if (container.Type.Kind == PyKind.Tuple) {
       if (Constants.Integer(index) is { } position && position >= -container.Type.Items.Count && position < container.Type.Items.Count) {
         var at = (int)(position < 0 ? position + container.Type.Items.Count : position);
-        return (new IrFieldLoad(container.Value, PyTypes.Ir(container.Type).StructType!.Fields[at]), container.Type.Items[at]);
+        return (Item(container, container.Value, at), container.Type.Items[at]);
       }
 
       throw this.Unsupported(subscript, $"the index {this.Quote(index)} of a tuple of {container.Type.Items.Count} items; a tuple is indexed by a constant within it");
