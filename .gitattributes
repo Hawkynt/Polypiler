@@ -55,3 +55,6 @@ tests/fixtures/perl/semantics/golden/* text eol=lf
 tests/fixtures/types/bitbench/ReadMe.md text eol=lf
 # The golden translations of the Perl fixtures (#1595) compare byte for byte with LF output.
 tests/fixtures/perl/golden/translations/* text eol=lf
+# The golden change log is append-only and read as a set of lines (ChangeRule), so two branches that
+# each append to it merge by keeping both sides' lines.
+tests/fixtures/golden.changes.md merge=union
