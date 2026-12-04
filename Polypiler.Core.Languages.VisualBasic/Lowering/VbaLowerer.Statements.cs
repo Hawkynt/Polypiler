@@ -679,6 +679,12 @@ internal sealed partial class VbaLowerer {
         throw this.Unsupported(call.Line, $"Err.{method}");
       }
 
+      if (this.IsHost(objectName)) {
+        if (!string.Equals(method, "Echo", StringComparison.OrdinalIgnoreCase))
+          throw this.Unsupported(call.Line, $"WScript.{method}, a member of the host other than Echo");
+        return [this.Echo(call.Arguments, call.Line)];
+      }
+
       if (string.Equals(objectName, "Debug", StringComparison.OrdinalIgnoreCase) && string.Equals(method, "Print", StringComparison.OrdinalIgnoreCase) && call.Arguments.Count == 1) {
         var printed = this.Expression(call.Arguments[0]);
         if (printed.Type.IsVariant && (printed.Tags & VbaTags.Null) != VbaTags.None)

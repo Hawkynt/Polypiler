@@ -97,6 +97,8 @@ internal sealed partial class VbaLowerer {
     }
     if (this.Builtin(name.Name, [], name.Line) is { } builtin)
       return builtin;
+    if (this.IsHost(name.Name))
+      throw this.Unsupported(name.Line, "WScript as a value, which only a call of WScript.Echo takes");
 
     throw this.Unresolved(name.Line, $"'{name.Name}' is not declared (Option Explicit)");
   }

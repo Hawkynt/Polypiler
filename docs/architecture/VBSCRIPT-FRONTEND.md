@@ -70,6 +70,13 @@ store that replaces an array field of a class, a contract of an array or an opti
 built-ins it lacks. Without `Option Explicit` a
 name a procedure assigns is a local of its own; a name it only reads and nobody declares is not.
 
+`WScript`, the host's object, is no name the script declares (#1769): `WScript.Echo` writes a line
+in a procedure as at the top of the script, with `Option Explicit` or without, unless a variable of
+that name hides it (`Lowering/VbaLowerer.Host.cs`). Its arguments are joined by one space and written
+as the host converts them - `Null` as `null`, a `Boolean` as `-1` or `0`, `Empty` as nothing, every
+other value as `CStr` writes it. The host's other members, and `WScript` as a value, are refused by
+name instead of as an undeclared variable.
+
 ## Pipeline
 
 ```mermaid
