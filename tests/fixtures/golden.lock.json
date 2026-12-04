@@ -343,8 +343,8 @@
     },
     {
       "path": "tests/fixtures/backend/golden/collections/Collections.cs.csharp.golden",
-      "sha256": "8f86f92ff2498b8ee647d22cee7b9ef7fb4d0f10ceef8dc76fcc85fe4f3a4c91",
-      "bytes": 593366
+      "sha256": "14991c5fbe49fb38ee1e1e22c890d1219c008b407d87511ad45f461eedf0aa64",
+      "bytes": 593326
     },
     {
       "path": "tests/fixtures/backend/golden/collections/Collections.cs.javascript.golden",
@@ -353,8 +353,8 @@
     },
     {
       "path": "tests/fixtures/backend/golden/collections/WordFrequency.cs.csharp.golden",
-      "sha256": "1940f474342f8dfb73e57bb5a0f1a7800a59362d7ebae52d51d8f35a83a7405d",
-      "bytes": 157778
+      "sha256": "4a2d144291a787ac6887e54c23a7dafc8c0d3d3e93549d0ed143982c218100fb",
+      "bytes": 157758
     },
     {
       "path": "tests/fixtures/backend/golden/collections/WordFrequency.cs.javascript.golden",
@@ -363,8 +363,8 @@
     },
     {
       "path": "tests/fixtures/backend/golden/collections/collections.js.csharp.golden",
-      "sha256": "23768d014d65466c20234c680ccb6d068ddb113ba52d57299e5f286c0b9b6b2d",
-      "bytes": 484238
+      "sha256": "524965a1955c65d09a1e463e9901d42fa145a195a222e46cadbfa3bef5e61fe5",
+      "bytes": 484202
     },
     {
       "path": "tests/fixtures/backend/golden/collections/collections.js.javascript.golden",
@@ -373,8 +373,8 @@
     },
     {
       "path": "tests/fixtures/backend/golden/collections/wordFrequency.js.csharp.golden",
-      "sha256": "44b1f4ae5924ad71132023794ddd683d1b4ddb53af92b73992f78e81281a93ba",
-      "bytes": 253594
+      "sha256": "1f7105d1ed8cef56c0fa539c7c876f38b04b3e8622fe51da175135e8c8b7a333",
+      "bytes": 253558
     },
     {
       "path": "tests/fixtures/backend/golden/collections/wordFrequency.js.javascript.golden",
@@ -1693,8 +1693,8 @@
     },
     {
       "path": "tests/fixtures/backend/golden/sequences/Iterators.cs.csharp.golden",
-      "sha256": "48b0ea96bff05270c8612631244cefa715da406b19c7ed50f8073a1fa65c1163",
-      "bytes": 439278
+      "sha256": "f4572aa4578c48fa6802bfe47139a0472d4d6497f3338a07fdca1fca568bfdd6",
+      "bytes": 439238
     },
     {
       "path": "tests/fixtures/backend/golden/sequences/Iterators.cs.javascript.golden",
@@ -7518,8 +7518,8 @@
     },
     {
       "path": "tests/fixtures/perl/golden/translations/remaining.pl.golden",
-      "sha256": "a2ce128def3144308f5c889db59300676a992ed261edd7d33f470008950122cb",
-      "bytes": 512276
+      "sha256": "26e8b71fea341395cfc5922e3a050253f6730edfb42afc81464d3bbf62579a31",
+      "bytes": 512274
     },
     {
       "path": "tests/fixtures/perl/golden/translations/roles.pl.golden",
