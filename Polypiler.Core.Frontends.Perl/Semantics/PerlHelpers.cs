@@ -424,8 +424,7 @@ public static class PerlHelpers {
       If(Is(t, IrVariantTag.String), Return(Call(Numify, IrType.Variant, Payload(v, IrVariantTag.String)))),
       If(Is(t, IrVariantTag.Bool), Return(Iv(new IrConditional(Payload(v, IrVariantTag.Bool), I64(1), I64(0))))),
       If(Is(t, IrVariantTag.Undefined), Return(Nv(F64(0)))),
-      Refuse(),
-      Return(Use(v)));
+      Refuse());
   }
 
   /// <summary>
@@ -489,8 +488,7 @@ public static class PerlHelpers {
       If(Is(t, IrVariantTag.F64), Return(Call(NumberText, IrType.String, Payload(v, IrVariantTag.F64)))),
       If(Is(t, IrVariantTag.Bool), Return(new IrConditional(Payload(v, IrVariantTag.Bool), Text("1"), Text("")))),
       If(Is(t, IrVariantTag.Undefined), Return(Text(""))),
-      Refuse(),
-      Return(Text("")));
+      Refuse());
   }
 
   /// <summary>A value as a condition: <c>undef</c>, 0, the empty string and <c>"0"</c> false, a NaN and every reference true.</summary>
