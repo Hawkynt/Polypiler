@@ -175,6 +175,9 @@ internal sealed partial class FunctionLowering {
     if (name == "open")
       return this.Open(call);
 
+    if (name == "print")
+      return this.Print(call);
+
     if (this.SequenceBuiltin(call, name, expected) is { } sequence)
       return sequence;
 
@@ -226,15 +229,8 @@ internal sealed partial class FunctionLowering {
       case "chr" when arguments.Count == 1 && ExpressionTypes.Value(argument.Type) is { Kind: PyKind.Int or PyKind.Bool }:
         this.Notes.Characters = true;
         return (this.Effect(this.Helpers.Chr(this.Integer(this.Plain(argument, call)).Item1)), PyType.Str);
-      case "str" when argument.Type.Kind == PyKind.Str:
-        return argument;
-      case "str" when argument.Type is { Kind: PyKind.Object, Class.IsException: true }:
-        // The str of an exception made with one argument is its message.
-        return (new IrFieldLoad(argument.Value, IrExceptionClass.Message), PyType.Str);
-      case "str" when argument.Type is { Kind: PyKind.Optional, Element: { Kind: PyKind.Object, Class.IsException: true } }:
-        return (this.Effect(this.Helpers.OptionalExceptionText(argument.Value)), PyType.Str);
       case "str":
-        return (this.Text(call, argument, false), PyType.Str);
+        return (this.StrOf(call, argument), PyType.Str);
       case "bool":
         return (this.Truth(argument), PyType.Bool);
       case "pow" when arguments.Count == 2:

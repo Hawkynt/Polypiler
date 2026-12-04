@@ -274,6 +274,8 @@ internal static class ExpressionTypes {
         return PyType.Bytes;
       case "bytearray":
         return PyType.ByteArray;
+      case "print":
+        return PyType.None;
       case "open":
         return Files.IsBinary(call) ? PyType.BinaryFile : PyType.TextFile;
       case "abs":
