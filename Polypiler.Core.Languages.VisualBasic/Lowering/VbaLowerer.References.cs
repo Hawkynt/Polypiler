@@ -88,7 +88,7 @@ internal sealed partial class VbaLowerer {
       var names = expressions.OfType<VbaName>().Select(name => name.Name)
         .Concat(statements.OfType<VbaFor>().Select(loop => loop.Variable)).Concat(statements.OfType<VbaForEach>().Select(loop => loop.Variable));
       foreach (var name in names.Where(name => !own.Contains(name))) {
-        if (this._globals.ContainsKey(name))
+        if (this._globals.ContainsKey(name) || this._held.ContainsKey(name))
           touched.Add(name);
         else if (this._procedures.ContainsKey(name))
           queue.Enqueue(name);
@@ -115,12 +115,14 @@ internal sealed partial class VbaLowerer {
       case VbaName name when this.Lookup(name.Name) is { } variable:
         if (variable.Global is not null && variable.Type.IsArray)
           throw this.Unsupported(line, $"the module-level array '{name.Name}' passed by reference, which the IR's globals cannot replace");
+        if (variable.Held is not null)
+          throw this.Unsupported(line, $"the module-level array '{name.Name}' passed by reference, which the parameter's copy does not reach");
         return (this.Expression(name), name.Name, variable.Global is not null, value => this.WrittenBack(name.Name, value, line));
       case VbaCall { Target: VbaName array, Arguments: [var index] } when this.Lookup(array.Name) is { Type.IsArray: true } variable:
         var held = this.Name(array);
         var position = new IrLocalRef(this.Temporary(IrType.I32, this.Index(index, held.Type, line)));
         var element = held.Type.Element!;
-        return (this.Element(new IrArrayLoad(held.Expr, position), element), array.Name, variable.Global is not null,
+        return (this.Element(new IrArrayLoad(held.Expr, position), element), array.Name, variable.Global is not null || variable.Held is not null,
           value => new IrStore(held.Expr, position, this.Coerce(value, element, line)));
       default:
         return null;
@@ -133,7 +135,7 @@ internal sealed partial class VbaLowerer {
     // The inference sees the output, of any kind; a local it typed takes it converted.
     this.Record(name, value);
     var coerced = this.Coerce(value, variable.Type, line);
-    return variable.Local is { } local ? new IrAssign(local, coerced) : new IrGlobalAssign(variable.Global!, coerced);
+    return this.Write(variable, coerced);
   }
 
   /// <summary>

@@ -58,8 +58,6 @@ public static partial class VBScriptEmitter {
             this._unobservableCopies.Add(statement);
         }
       }
-
-      this.RefuseCollectionArrayCopies(function);
     }
 
     /// <summary>How often a statement names each local, and how often only to index or measure the array it holds.</summary>
@@ -146,11 +144,11 @@ public static partial class VBScriptEmitter {
       /// <summary>Given to a local.</summary>
       public sealed record Local(IrLocal Target) : ArrayUse;
 
-      /// <summary>Passed to a parameter, and whether the callee only indexes and measures it.</summary>
-      public sealed record Parameter(string Description, bool OnlyRead) : ArrayUse;
+      /// <summary>Passed to a parameter, whether the callee only indexes and measures it, and the parameter where the callee is of the module.</summary>
+      public sealed record Parameter(string Description, bool OnlyRead, IrLocal? Slot = null) : ArrayUse;
 
       /// <summary>Kept by another holder.</summary>
-      public sealed record Held(string Target) : ArrayUse;
+      public sealed record Held(string Target, object? Slot = null) : ArrayUse;
 
     }
 
@@ -167,14 +165,15 @@ public static partial class VBScriptEmitter {
     /// </summary>
     private void RefuseCollectionArrayCopies(IrFunction function) {
       var total = Uses(function.Body);
+      var lambdas = IrTree.Nodes(function.Body).OfType<IrLambda>().SelectMany(lambda => Blocks(lambda.Body)).ToHashSet(ReferenceEqualityComparer.Instance);
       foreach (var block in Blocks(function.Body))
         foreach (var statement in block.Statements)
-          foreach (var (expression, use) in this.StatementUses(statement, total))
+          foreach (var (expression, use) in this.StatementUses(statement, total, lambdas.Contains(block) ? null : function))
             this.Visit(expression, use, statement, total);
     }
 
     /// <summary>The expressions of a statement, each with what the statement uses its value for.</summary>
-    private IEnumerable<(IrExpr Expression, ArrayUse Use)> StatementUses(IrStmt statement, Dictionary<IrLocal, (int All, int Reads)> total) {
+    private IEnumerable<(IrExpr Expression, ArrayUse Use)> StatementUses(IrStmt statement, Dictionary<IrLocal, (int All, int Reads)> total, IrFunction? result) {
       switch (statement) {
         case IrDeclare { Initializer: { } value } declare:
           return [(value, new ArrayUse.Local(declare.Local))];
@@ -184,12 +183,13 @@ public static partial class VBScriptEmitter {
           // An element is never an array: the IR has no array of arrays.
           return [(store.Array, new ArrayUse.Changed()), (store.Index, new ArrayUse.Read()), (store.Value, new ArrayUse.Read())];
         case IrFieldStore store:
-          return [(store.Target, new ArrayUse.Read()), (store.Value, new ArrayUse.Held($"the field {store.Field.Name}"))];
+          return [(store.Target, new ArrayUse.Read()), (store.Value, new ArrayUse.Held($"the field {store.Field.Name}", store.Field))];
         case IrReturn { Value: { } value }:
-          return [(value, new ArrayUse.Held("the result"))];
+          return [(value, new ArrayUse.Held("the result", result))];
         case IrForEachCollection loop:
           foreach (var element in new[] { loop.Element, loop.Value }.OfType<IrLocal>().Where(element => element.Type.IsArray))
-            this.Refuse(new ArrayUse.Local(element), total, "an array of a collection");
+            if (!this.JoinsSlots(element, this.ElementSlot(loop.Collection.Type)) || !ReferenceEquals(element, LoopElement(loop)))
+              this.Refuse(new ArrayUse.Local(element), total, "an array of a collection");
           break;
       }
 
@@ -207,15 +207,21 @@ public static partial class VBScriptEmitter {
           this.Visit(conditional.WhenFalse, use, statement, total);
           return;
         case IrCollection collection when LendsArray(collection):
-          this.Refuse(use, total, "an array of a collection");
+          // A place of the class of the collection's elements shares the array where a run could tell (#1799).
+          var lent = this.Slot(collection);
+          if (!this.JoinsSlots(lent, use switch { ArrayUse.Local local => local.Target, ArrayUse.Held held => held.Slot, ArrayUse.Parameter parameter => parameter.Slot, _ => lent }))
+            this.Refuse(use, total, "an array of a collection");
           break;
-        case IrFieldLoad { Type.IsArray: true } field when use is ArrayUse.Parameter:
+        case { Type.IsArray: true } when use is ArrayUse.Parameter { OnlyRead: false } parameter && this.IsSharedArray(expression) && !this.IsShared(parameter.Slot):
+          this.ReportConstruct($"the shared array {SourceName(expression)} passed to {parameter.Description}, which VBScript would copy where the IR shares it");
+          break;
+        case IrFieldLoad { Type.IsArray: true } field when use is ArrayUse.Parameter parameter && !this.JoinsSlots(field.Field, parameter.Slot):
           this.Refuse(use, total, $"the array the field {field.Field.Name}");
           break;
         case IrCollection collection:
           var direct = statement is IrExprStmt { Expression: var whole } && ReferenceEquals(whole, collection) ? statement : null;
           foreach (var value in Stored(collection))
-            this.RefuseArrayCopy(direct, value, "a collection");
+            this.RefuseArrayCopy(direct, value, "a collection", this.ElementSlot(CollectionOf(collection)));
           break;
       }
 
@@ -246,8 +252,7 @@ public static partial class VBScriptEmitter {
         return new($"a parameter of {shown}", false);
 
       var parameter = callee.Parameters[index];
-      var (all, reads) = Uses(callee.Body).GetValueOrDefault(parameter);
-      return new($"the parameter {parameter.Name} of {shown}", all == reads);
+      return new($"the parameter {parameter.Name} of {shown}", OnlyRead(callee, parameter), parameter);
     }
 
     /// <summary>
@@ -287,14 +292,19 @@ public static partial class VBScriptEmitter {
     /// expression makes has one owner and is assigned as it is, as is a copy no run can tell from
     /// sharing (<see cref="AnalyzeArrayCopies"/>).
     /// </summary>
-    private void RefuseArrayCopy(IrStmt? statement, IrExpr value, string target) {
+    private void RefuseArrayCopy(IrStmt? statement, IrExpr value, string target, object? targetSlot) {
+      this.RefuseSharedCopy(value, target, targetSlot);
       if (!value.Type.IsArray || (statement is not null && this._unobservableCopies.Contains(statement)))
         return;
       if (value is IrConditional conditional) {
-        this.RefuseArrayCopy(null, conditional.WhenTrue, target);
-        this.RefuseArrayCopy(null, conditional.WhenFalse, target);
+        this.RefuseArrayCopy(null, conditional.WhenTrue, target, targetSlot);
+        this.RefuseArrayCopy(null, conditional.WhenFalse, target, targetSlot);
         return;
       }
+
+      // Places of one class share their array where a run could tell (#1785).
+      if (this.JoinsSlots(this.Slot(value), targetSlot))
+        return;
 
       var source = value switch {
         IrLocalRef local => local.Local.Name,
@@ -317,9 +327,11 @@ public static partial class VBScriptEmitter {
         return;
       }
 
-      if (value is IrLocalRef { Local: var local } && this._ownedLocals.Contains(local))
+      if (value is IrLocalRef { Local: var local } && this._ownedLocals.Contains(local)) {
+        this.RefuseSharedCopy(value, "the result", this._resultSlot);
         return;
-      this.RefuseArrayCopy(null, value, "the result");
+      }
+      this.RefuseArrayCopy(null, value, "the result", this._resultSlot);
     }
 
   }

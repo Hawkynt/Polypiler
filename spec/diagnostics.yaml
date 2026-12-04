@@ -300,7 +300,7 @@ codes:
     rule: golden.lock
     area: infrastructure
     owner: INFRA-INTEGRITY
-    surfaces: "standard error of polypiler-tooling integrity check and seal; reasons are 'hash differs from the golden lock', 'not in the golden lock', 'missing on disk', 'changed together with '<file>'[, ...] in commit <sha>', 'no entry in tests/fixtures/golden.changes.md', 'the entry in tests/fixtures/golden.changes.md does not name the source '<source>'' and 'not a valid golden lock: <reason>' for tests/fixtures/golden.lock.json itself"
+    surfaces: "standard error of polypiler-tooling integrity check and seal; reasons are 'hash differs from the golden lock', 'not in the golden lock', 'missing on disk', 'changed together with '<file>'[, ...] in commit <sha>', 'no entry in tests/fixtures/golden.changes/', 'the entry is in the frozen tests/fixtures/golden.changes.md; put it in a file of its own in tests/fixtures/golden.changes/', 'the entry in tests/fixtures/golden.changes/ does not name the source '<source>'' and 'not a valid golden lock: <reason>' for tests/fixtures/golden.lock.json itself"
   - code: PLY0028
     severity: error
     exit: EnvironmentError

@@ -154,6 +154,22 @@ settles (Wine fails it as unimplemented). A `Variant` that may hold an array sta
 its procedure: passed to another, returned or stored elsewhere it is refused, as a value from outside
 holds no array.
 
+A dynamic array of the module (`Dim y()` outside a procedure) takes a `ReDim`, with or without
+`Preserve`, at the top of the script, in a procedure or in a method of a class
+([#1768](https://github.com/Hawkynt/Polypiler/issues/1768)). Statements replace such an array, but an
+array global of the IR keeps one array for its whole life. So the frontend moves every dynamic
+array of the module that some statement resizes or assigns into a field of one object of the
+module's own (`Lowering/VbaLowerer.ModuleArrays.cs`). That object is an instance of a class no script
+can name (`PlyModuleState`, or `PlyModuleState2` and so on where a class of the script has the name).
+The function `plyPlyModuleState` makes it the first time it is used, because a host may call a
+procedure before the code at the top of the script runs. A `ReDim` stores a new array into the
+field, and an element is stored into the array the field holds. An array of the module that no
+statement replaces stays a global of the IR. Such an array passed by reference is refused, since
+the parameter's copy would not reach the field. VBScript's `ReDim` also makes the empty array that
+an upper bound of -1 gives, as cscript's `UBound` of -1 shows. VBA's `ReDim` makes none and raises
+error 9. A bound below -1 stays error 9 in a script too. Wine's cscript cannot confirm that, so it
+is a hypothesis.
+
 Before the hand-written parser was deleted, both ran side by side - the whole tree with every line and
 column, and every diagnostic with its position and message - on the string literals of the tests that
 are scripts, the VBScript backend's output for the C# fixtures, 3000 generated scripts, 30 mutants of

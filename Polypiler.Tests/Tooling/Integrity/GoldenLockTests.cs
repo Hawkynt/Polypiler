@@ -126,6 +126,7 @@ public sealed class GoldenLockTests {
       .Write("tests/fixtures/x/golden/deeper/out.bin", "o")
       .Write("tests/fixtures/golden.lock.json", "{\"schema\":1,\"files\":[]}")
       .Write("tests/fixtures/golden.changes.md", "")
+      .Write("tests/fixtures/golden.changes/1-x.md", "")
       .Write("tests/fixtures/x/.git/HEAD", "ref")
       .Write("tests/vectors/f/golden.provenance.json", "{\"schema\":1,\"provenance\":{\"kind\":\"reference-run\",\"source\":\"mpfr\",\"detail\":\"d\",\"generatedBy\":\"mpfr\"},\"exclude\":[\"*.log\"]}")
       .Write("tests/vectors/f/sin.txt", "s")
