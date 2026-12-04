@@ -103,7 +103,7 @@ flowchart LR
 | any other `for` | `while` with the step at the end of every pass and before every `continue` |
 | `switch` | `match` (3.10): `case 1 \| 2:`, `case _ if 3 <= x <= 9:` for a run of three or more, `case _:`; before 3.10 an `if`/`elif` chain; the `break`s of a section are taken out (a `break` in a branch moves what follows into the other branch), and where that would copy more than three statements the `match` stands in a loop of one pass |
 | a function | `def name(p: int) -> int:`; public ones in snake_case and in `__all__`, private ones behind `_` |
-| constants, globals | `_NAME: int = 5`, a table as a tuple; globals assigned after every function, `global` in a function that assigns one |
+| constants, globals | `_NAME: int = 5`, a table as a tuple; globals assigned after every function, `global` in a function that assigns one; the module's initializer (the top level of a JavaScript module, a JVM class's static initializer) called once at the end of the module, after the globals (#1788) |
 | a `throw` | `raise` of the Python class of the [trap table](../reference/exceptions.md#python) or of the module; `throw;` a bare `raise` |
 | `try`/`catch`/`finally` | `try`/`except`/`finally`, or one `except Exception as e:` testing the clauses in order where a clause has a filter (see the [exceptions](../reference/exceptions.md#python)) |
 | `using` | the resource, then `try:` the body `finally:` its `dispose()` unless it is `None` |
