@@ -133,6 +133,7 @@ How each backend writes an optional of a reference (#1756). Some never copies th
 | Visual Basic .NET, an array, a string or an object | `T` | `Nothing` | `x` | `x Is Nothing` | `x`; `??` is `If(x, fallback)` |
 | Visual Basic 6 / VBA, a string or an array | `Variant` | `Empty` | `x` | `IsEmpty(x)` | `x` |
 | MSIL | the reference type | `ldnull` | `x` | `x == null` | `x`; untested, `InvalidOperationException` for `null` |
+| JVM | the reference type | `aconst_null` | `x` | `x == null` | `x`; untested, `IllegalStateException` for `null` |
 
 **C++.** A list, an array and a map are values in C++, so an optional cannot hold one without
 copying it. Their optional is a `std::shared_ptr`: a variable an optional is made of lives in a
@@ -165,6 +166,9 @@ optional is written as that reference (`IrOptionalReferences.ToNullable` before 
 
 A list is shared already (`Rc<RefCell<Vec<T>>>`), and its optional holds the same `Rc`. An
 insertion-ordered map and an exception object are refused by their type.
+
+**MSIL and the JVM.** The CLR has no `Nullable<T>` of a reference type, and the JVM no box of one:
+both write an optional reference as the reference itself, as the C# backend does.
 
 **Visual Basic.** Visual Basic .NET writes an optional reference as C# does. Visual Basic 6 and VBA
 have no `Nothing` for a string or an array, so their optional is a `Variant` that starts `Empty`.
