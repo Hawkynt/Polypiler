@@ -151,7 +151,8 @@ public sealed class PythonFilesTests {
     using var process = System.Diagnostics.Process.Start(start)!;
     process.StandardInput.Write(string.Join("\n", names.Select(name => name.Item1)));
     process.StandardInput.Close();
-    var found = process.StandardOutput.ReadToEnd().Split('\n', System.StringSplitOptions.RemoveEmptyEntries);
+    // print() ends a line with the platform's separator.
+    var found = process.StandardOutput.ReadToEnd().ReplaceLineEndings("\n").Split('\n', System.StringSplitOptions.RemoveEmptyEntries);
     process.WaitForExit();
     Assert.That(found, Is.EqualTo(names.Select(name => codec[name.Item2])));
   }

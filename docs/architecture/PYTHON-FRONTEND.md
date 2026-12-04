@@ -489,7 +489,8 @@ Beside `py-number-widened`, `py-int-power-sign` and `py-complex-power`:
 - The OS exceptions are told apart by the kind of the IR's error: an `OSError` the program raises
   itself, `FileNotFoundError("x")` included, is of no kind, so a handler of a subclass does not select
   it; `UnicodeDecodeError` is no `ValueError` to a handler; and `e.errno` is 0, not `None`, for an
-  error the host does not classify, `io.UnsupportedOperation` among them.
+  error the host does not classify, `io.UnsupportedOperation` among them. Opening a directory raises
+  `IsADirectoryError` on every system, where CPython on Windows raises `PermissionError`.
 
 ## Tests
 

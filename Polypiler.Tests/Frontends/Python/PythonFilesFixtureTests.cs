@@ -94,7 +94,7 @@ public sealed class PythonFilesFixtureTests {
     var calls = Calls();
     var driver = "public static class PolypilerEntry {\n  public static void Main(string[] args) {\n    var n = System.Numerics.BigInteger.Parse(args[1]);\n    switch (args[0]) {\n"
       + string.Concat(calls.Select(call => call.Function).Distinct().Select(name => $"      case \"{name}\": Show(files.{name}(n)); break;\n"))
-      + "    }\n  }\n  private static void Show(string s) { System.Console.Out.Write(s); }\n}\n";
+      + "    }\n  }\n  private static void Show(string s) { var bytes = new System.Text.UTF8Encoding(false).GetBytes(s); using var output = System.Console.OpenStandardOutput(); output.Write(bytes, 0, bytes.Length); }\n}\n";
     AgreesWithCPython(NativeCalls(calls, source + "\n" + driver, "dotnet"));
   }
 
@@ -106,8 +106,15 @@ public sealed class PythonFilesFixtureTests {
     AgreesWithCPython(NativeCalls(Calls(), source, "node"));
   }
 
+  /// <summary>
+  /// CPython on a POSIX system gave the recording. On Windows it opens a directory with
+  /// <c>PermissionError</c>, not <c>IsADirectoryError</c>, so there the recording is not what it does.
+  /// </summary>
   [Test, Category("EndToEnd")]
   public void TheRecording_IsWhatCPythonDoesToday() {
+    if (OperatingSystem.IsWindows())
+      Assert.Ignore("The recording is POSIX CPython's; CPython on Windows opens a directory with PermissionError.");
+
     var work = System.IO.Directory.CreateTempSubdirectory("polypiler-python-files-cpython-").FullName;
     try {
       Assert.That(PythonOracle.Outcomes(Source, Calls(), work).Select((outcome, index) => PythonFixture.Line(Calls()[index], outcome)), Is.EqualTo(Recorded()));
