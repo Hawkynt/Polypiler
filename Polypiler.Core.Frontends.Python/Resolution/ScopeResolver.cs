@@ -188,7 +188,7 @@ internal static class ScopeResolver {
 
   /// <summary>The expressions a statement evaluates itself, not those of the statements in its blocks.</summary>
   public static IEnumerable<PyNode> Expressions(PyNode statement) {
-    foreach (var field in new[] { "value", "test", "iter", "subject", "msg", "exc", "target" })
+    foreach (var field in new[] { "value", "test", "iter", "subject", "msg", "exc", "cause", "target" })
       if (statement.Node(field) is { } expression)
         yield return expression;
 
