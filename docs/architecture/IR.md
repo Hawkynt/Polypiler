@@ -218,7 +218,7 @@ Canonical intrinsic names permit recognition and late target-specific decomposit
 | Region/AddressSpace | RAM, device, executable, stack, foreign, near/far, banked |
 | ExternalCall | Symbol + ABI + unknown or declared effects |
 | `IrWriteLine` | Ordered standard output of one typed string |
-| `IrHost` | The process ([ADR 0010](../adr/0010-ir-host-layer.md)): arguments, a write to standard output or error, the exit status, an environment variable, the platform |
+| `IrHost` | The process and its files ([ADR 0010](../adr/0010-ir-host-layer.md)): arguments, a write to standard output or error, the exit status, an environment variable, the platform; the open, read, line read, write and close of a text or binary file, and the test and removal of a path |
 | MachineInstruction | Decoded register/flag/memory effects |
 | OpaqueInstruction | Preserved bytes/text plus worst-case effects and target requirement |
 | AbiMaterialize | Create exact external layout at a boundary |
@@ -239,6 +239,25 @@ runs after `Environment.Exit` or `process.exit`. Without a host, a host operatio
 `IrInterpreter.NoHost`. A backend whose profile has no process refuses each operation once; the C#
 backend has the row `host process` in every profile, JavaScript only on the `node` host, and every
 other backend none yet.
+
+The files (#1760) follow Python's `open()`. `HostOpen` carries an `IrFileOpen`: the mode (read,
+write, append, exclusive creation) and, for a text file, the encoding (`utf-8`, `utf-8-sig`,
+`latin-1`, `ascii`, `utf-16`, each strict) and the newline handling (`universal`, `untranslated`,
+`lf`, `crlf`, `cr`), which every frontend passes explicitly; the default is UTF-8, never the
+locale's. It gives a `TextFile` or a `BinaryFile`, two opaque classes of the library, so the verifier
+refuses a text write of bytes, a binary write of a string, and an encoding or newline handling given
+to a binary file. `HostRead` and `HostReadLine` give a string or a `u8[]` by the file's type, empty
+at the end; a line keeps its terminator. A host reports a failure as an `IrIoException`, which the
+interpreter raises as an `IoError` of its kind and path ([exceptions](../reference/exceptions.md));
+a read or write of a closed file traps `FileClosed`, one its mode does not allow
+`UnsupportedOperation`. The host opens, reads and writes bytes (`IIrHostFile`); the interpreter
+decodes, encodes and translates the text (`IrFileText`), so every host reads the same text. A
+`FixedHost` holds its files in memory: the directory `.`, the directories added to it, and paths
+that may be denied. `tests/fixtures/ir/host/files.json` is the oracle's input: CPython's outcome of
+every step, on a host of each line separator, is sealed beside it, and the interpreter, C# and node
+must give it. C# has the row `host files` in every profile and nests the classes `HostFile` and
+`IoError`; JavaScript has `fs` on the `node` host through `process.getBuiltinModule`; every other
+backend refuses each operation once: "it has no file system".
 
 An example IR fragment is illustrative, **not** a proposed parser grammar:
 

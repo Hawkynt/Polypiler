@@ -24,7 +24,9 @@ Exception
 │   └── ArgumentOutOfRangeException
 ├── KeyNotFoundException
 ├── FormatException
-└── AssertionException
+├── AssertionException
+├── NotSupportedException
+└── IoError
 ```
 
 `AssertionException` is the one class .NET has none of: a failed assertion of the source, Python's
@@ -36,6 +38,21 @@ built-in `AssertionError`.
 An exception has a `Message` (a string) and an `InnerException` (an exception or `null`), two
 read-only fields of `Exception` that its constructors write: none, the message, or the message and
 the inner exception.
+
+`IoError` is the host-neutral error of a host operation that failed ([ADR 0010](../adr/0010-ir-host-layer.md),
+#1760). Besides the message it has two read-only fields: `Kind`, the `i32` of an `IrIoErrorKind` (0
+`Other`, 1 `NotFound`, 2 `PermissionDenied`, 3 `AlreadyExists`, 4 `IsADirectory`, 5 `NotADirectory`,
+6 `InvalidData`), and `Path`, the path it concerns or `null`. An `IoError` a module makes itself has
+the kind `Other` and no path. The IR knows no language's names for it: each language's semantics
+table maps the kind onto its own classes. C# nests `public sealed class IoError :
+System.IO.IOException` with the public fields `Kind` and `Path`; JavaScript declares the error class
+`IoError extends Error` with `kind` and `path`. The backends map their platform's errors onto it: C#
+`FileNotFoundException` and `DirectoryNotFoundException` are `NotFound` and
+`UnauthorizedAccessException` is `PermissionDenied`; node's `ENOENT`, `EACCES` or `EPERM`, `EEXIST`,
+`EISDIR` and `ENOTDIR` are the kinds of their names. A directory and a file in the place of a
+directory are found before the platform is asked, so every platform tells them apart alike.
+`NotSupportedException` is .NET's own class, `System.NotSupportedException`, the generated
+`NotSupportedError extends Error` in JavaScript.
 
 ## Traps
 
@@ -58,6 +75,8 @@ tests: a trap without a row fails them, so a trap a later change introduces adds
 | `ArgumentException` (`DuplicateKey`) | `System.ArgumentException` | An item with the same key has already been added. Key: k | `ArgumentError` | `Error` | duplicate key |
 | `ArgumentException` (`UnknownName`) | `System.ArgumentException` | Requested value 'x' was not found. | `ArgumentError` | `Error` | unknown name |
 | `FormatException` (`InvalidFormat`) | `System.FormatException` | The input string 'x' was not in a correct format. | `FormatError` | `RangeError` | invalid format |
+| `InvalidOperationException` (`FileClosed`) | `System.InvalidOperationException` | Cannot access a closed file. | `InvalidOperationError` | `Error` | file closed |
+| `NotSupportedException` (`UnsupportedOperation`) | `System.NotSupportedException` | Stream does not support reading. | `NotSupportedError` | `Error` | unsupported operation |
 
 - **JavaScript.** A generated class is declared in a module only where it is used, with the classes
   of its chain. A class keeps `RangeError` in its chain where the code generated before these classes

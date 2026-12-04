@@ -34,11 +34,50 @@ public interface IIrHost {
   /// <returns>The value, or <see langword="null"/> when it is not set.</returns>
   string? Environment(string name);
 
+  /// <summary>Opens a file as bytes (#1760); the interpreter reads and writes its text (<see cref="IrFileText"/>).</summary>
+  /// <param name="path">The path.</param>
+  /// <param name="mode">What it is opened for.</param>
+  /// <returns>The open file.</returns>
+  /// <exception cref="IrIoException">The host cannot open it.</exception>
+  IIrHostFile Open(string path, IrHostMode mode);
+
+  /// <summary>Whether a path names a file or a directory.</summary>
+  /// <param name="path">The path.</param>
+  /// <returns><see langword="true"/> when it does.</returns>
+  bool Exists(string path);
+
+  /// <summary>Removes a file.</summary>
+  /// <param name="path">The path.</param>
+  /// <exception cref="IrIoException">The host cannot remove it.</exception>
+  void Remove(string path);
+
+}
+
+/// <summary>A file a host opened, read and written as bytes.</summary>
+public interface IIrHostFile {
+
+  /// <summary>Whether the file held nothing when it was opened: a mark of its encoding is due at the start of a text file appended to.</summary>
+  bool WasEmpty { get; }
+
+  /// <summary>Reads the rest of the file.</summary>
+  /// <returns>The bytes; none at the end.</returns>
+  byte[] Read();
+
+  /// <summary>Writes bytes at the end of what was written.</summary>
+  /// <param name="bytes">The bytes.</param>
+  void Write(byte[] bytes);
+
+  /// <summary>Closes the file.</summary>
+  void Close();
+
 }
 
 /// <summary>
 /// A host of fixed arguments, environment and platform that records what is written: the one the tests
 /// run a module against. A line <see cref="IrWriteLine"/> writes goes to standard output with <c>\n</c>.
+/// Its files are an in-memory directory: the current directory <c>.</c> holds the files and directories
+/// added to it, a path's parts are separated by <c>/</c>, and a path may be denied, as a file without
+/// the permission is.
 /// </summary>
 /// <param name="arguments">The command-line arguments.</param>
 /// <param name="environment">The environment variables that are set.</param>
@@ -65,6 +104,101 @@ public sealed class FixedHost(IReadOnlyList<string> arguments, IReadOnlyDictiona
 
   /// <inheritdoc />
   public string? Environment(string name) => environment.TryGetValue(name, out var value) ? value : null;
+
+  private readonly Dictionary<string, List<byte>> _files = new(StringComparer.Ordinal);
+  private readonly HashSet<string> _directories = new(StringComparer.Ordinal) { "." };
+  private readonly HashSet<string> _denied = new(StringComparer.Ordinal);
+
+  /// <summary>The files of the directory, each with its bytes.</summary>
+  public IReadOnlyDictionary<string, byte[]> Files {
+    get {
+      var files = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
+      foreach (var (path, content) in this._files)
+        files[path] = [.. content];
+
+      return files;
+    }
+  }
+
+  /// <summary>Adds a directory, whose parent must exist.</summary>
+  /// <param name="path">The path.</param>
+  public void AddDirectory(string path) => this._directories.Add(path);
+
+  /// <summary>Denies a path, which can no longer be opened or removed.</summary>
+  /// <param name="path">The path.</param>
+  public void Deny(string path) => this._denied.Add(path);
+
+  /// <inheritdoc />
+  public IIrHostFile Open(string path, IrHostMode mode) {
+    this.Check(path);
+    if (mode == IrHostMode.Read && !this._files.ContainsKey(path))
+      throw Failure(IrIoErrorKind.NotFound, path);
+
+    if (mode == IrHostMode.Exclusive && this._files.ContainsKey(path))
+      throw Failure(IrIoErrorKind.AlreadyExists, path);
+
+    if (mode != IrHostMode.Append || !this._files.ContainsKey(path))
+      this._files[path] = mode == IrHostMode.Read ? this._files[path] : [];
+
+    return new MemoryFile(this._files[path]);
+  }
+
+  /// <inheritdoc />
+  public bool Exists(string path) => this._files.ContainsKey(path) || this._directories.Contains(path);
+
+  /// <inheritdoc />
+  public void Remove(string path) {
+    this.Check(path);
+    if (!this._files.Remove(path))
+      throw Failure(IrIoErrorKind.NotFound, path);
+  }
+
+  /// <summary>Fails for a path whose directory is missing or a file, that names a directory, or that is denied.</summary>
+  private void Check(string path) {
+    for (var end = path.IndexOf('/'); end >= 0; end = path.IndexOf('/', end + 1)) {
+      var directory = path[..end];
+      if (this._files.ContainsKey(directory))
+        throw Failure(IrIoErrorKind.NotADirectory, path);
+
+      if (!this._directories.Contains(directory))
+        throw Failure(IrIoErrorKind.NotFound, path);
+    }
+
+    if (this._directories.Contains(path))
+      throw Failure(IrIoErrorKind.IsADirectory, path);
+
+    if (this._denied.Contains(path))
+      throw Failure(IrIoErrorKind.PermissionDenied, path);
+  }
+
+  /// <summary>The failure of a path, with the message Linux gives it.</summary>
+  private static IrIoException Failure(IrIoErrorKind kind, string path) => new(kind, path, kind switch {
+    IrIoErrorKind.NotFound => "No such file or directory",
+    IrIoErrorKind.AlreadyExists => "File exists",
+    IrIoErrorKind.IsADirectory => "Is a directory",
+    IrIoErrorKind.NotADirectory => "Not a directory",
+    _ => "Permission denied"
+  });
+
+  /// <summary>A file of the directory: its bytes, read from the start and written at the end.</summary>
+  private sealed class MemoryFile(List<byte> content) : IIrHostFile {
+
+    private int _position;
+
+    public bool WasEmpty { get; } = content.Count == 0;
+
+    public byte[] Read() {
+      var rest = content.GetRange(this._position, content.Count - this._position).ToArray();
+      this._position = content.Count;
+      return rest;
+    }
+
+    public void Write(byte[] bytes) => content.AddRange(bytes);
+
+    public void Close() {
+    }
+
+  }
 
 }
 

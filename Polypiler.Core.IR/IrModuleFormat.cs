@@ -25,7 +25,7 @@ namespace Polypiler.Core.IR;
 public static partial class IrModuleFormat {
 
   /// <summary>The classes of the library a module names by their names: the exceptions and the root object type of the variants.</summary>
-  private static readonly IReadOnlyList<IrClassType> LibraryClasses = [.. IrExceptionClass.All, IrVariants.RootObject];
+  private static readonly IReadOnlyList<IrClassType> LibraryClasses = [.. IrExceptionClass.All, IrVariants.RootObject, IrHostFiles.TextFile, IrHostFiles.BinaryFile];
 
   /// <summary>The version of the layout; bytes of another version are refused.</summary>
   public const int Version = 12;
@@ -1017,6 +1017,13 @@ public static partial class IrModuleFormat {
         case IrHost operation:
           this.Count((int)operation.Op);
           this.Nodes(operation.Arguments);
+          if (operation.File is { } file) {
+            this.Count((int)file.Mode);
+            writer.Write(file.Binary);
+            this.Count(file.Encoding is { } encoding ? (int)encoding + 1 : 0);
+            this.Count(file.Newline is { } newline ? (int)newline + 1 : 0);
+          }
+
           break;
         case IrForeignCall call:
           writer.Write(call.Function);
@@ -1498,6 +1505,18 @@ public static partial class IrModuleFormat {
     private IrInterfaceType Interface()
       => this.Declaration("interface") as IrInterfaceType ?? throw new InvalidDataException("An interface is expected where another declaration is named.");
 
+    /// <summary>A host operation; an open is followed by its mode, whether it is binary, and its encoding and newline handling plus one, 0 for none.</summary>
+    private IrHost Host(IrType type) {
+      var operation = new IrHost(this.Enum<IrHostOp>(), type, this.Nodes<IrExpr>());
+      if (operation.Op != IrHostOp.Open)
+        return operation;
+
+      var mode = (IrHostMode)this.Count();
+      var binary = reader.ReadBoolean();
+      int encoding = this.Count(), newline = this.Count();
+      return operation with { File = new IrFileOpen(mode, binary, encoding == 0 ? null : (IrTextEncoding)(encoding - 1), newline == 0 ? null : (IrNewline)(newline - 1)) };
+    }
+
     private IrField Field() {
       var owner = this.Declaration("declaration");
       return Of(owner.Fields, this.Count(), $"field of '{owner.Name}'");
@@ -1617,7 +1636,7 @@ public static partial class IrModuleFormat {
         Tag.Sequence => new IrSequence(this.Enum<IrSequenceOp>(), type, this.Nodes<IrExpr>()),
         Tag.Await => new IrAwait(this.Node<IrExpr>()),
         Tag.Async => new IrAsync(this.Enum<IrAsyncOp>(), type, this.Nodes<IrExpr>()),
-        Tag.Host => new IrHost(this.Enum<IrHostOp>(), type, this.Nodes<IrExpr>()),
+        Tag.Host => this.Host(type),
         Tag.ForeignCall => new IrForeignCall(reader.ReadString(), type, this.Nodes<IrExpr>()),
         Tag.LastError => new IrLastError(reader.ReadBoolean()),
         Tag.VariantOf => new IrVariantOf(this.Enum<IrVariantTag>(), this.OptionalNode<IrExpr>()),

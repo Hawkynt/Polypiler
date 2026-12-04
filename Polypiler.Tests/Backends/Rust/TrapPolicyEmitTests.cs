@@ -205,7 +205,7 @@ public sealed class TrapPolicyEmitTests {
     Assert.That(text, Does.Contain("pub fn classify(k: i32) -> Result<i32, Rc<PlyError>> {"));
     Assert.That(text, Does.Contain("if let Err(error) = raise(k) {\n            break 't0 error;\n        }"));
     Assert.That(text, Does.Contain("fn ply_trap(class: usize) -> Rc<PlyError> {"));
-    Assert.That(text, Does.Contain("static PLY_ERROR_MESSAGES: [&str; 13] = ["));
+    Assert.That(text, Does.Contain("static PLY_ERROR_MESSAGES: [&str; 15] = ["));
     Assert.That(text, Does.Contain("impl std::fmt::Display for PlyError {\n    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {\n        f.write_str(PLY_ERROR_DISPLAY[self.class])\n    }\n}"));
     Assert.That(text, Does.Contain("None => break 't0 ply_trap(5),"));
     Assert.That(text, Does.Not.Contain("panic!").And.Not.Contain("ply_unhandled"));

@@ -3,7 +3,7 @@ using System.Linq;
 
 namespace Polypiler.Core.IR;
 
-/// <summary>The operations of the process a program runs in (ADR 0010), which <see cref="IrHost"/> names.</summary>
+/// <summary>The operations of the process a program runs in and of its files (ADR 0010), which <see cref="IrHost"/> names.</summary>
 public enum IrHostOp {
 
   /// <summary>The command-line arguments after the program, a <c>list&lt;string&gt;</c>; without operands.</summary>
@@ -22,72 +22,137 @@ public enum IrHostOp {
   Environment,
 
   /// <summary>The platform, one of <see cref="IrHostOperations.Platforms"/>; without operands.</summary>
-  Platform
+  Platform,
+
+  /// <summary>
+  /// Opens the file its one string operand names as <see cref="IrHost.File"/> says (#1760): a
+  /// <see cref="IrHostFiles.TextFile"/> or a <see cref="IrHostFiles.BinaryFile"/>. It raises
+  /// <see cref="IrExceptionClass.IoError"/> where the host cannot.
+  /// </summary>
+  Open,
+
+  /// <summary>All the rest of its one file operand: a string of a text file, a <c>u8[]</c> of a binary one; empty at the end.</summary>
+  Read,
+
+  /// <summary>The next line of its one file operand with its terminator, a string or a <c>u8[]</c>; empty at the end.</summary>
+  ReadLine,
+
+  /// <summary>Writes its second operand to its first, a file: a string to a text file, a <c>u8[]</c> to a binary one.</summary>
+  WriteFile,
+
+  /// <summary>Closes its one file operand; a file closed already stays closed.</summary>
+  Close,
+
+  /// <summary>Whether the path of its one string operand names a file or a directory, a bool.</summary>
+  Exists,
+
+  /// <summary>Removes the file its one string operand names; it raises <see cref="IrExceptionClass.IoError"/> where the host cannot.</summary>
+  Remove
 
 }
 
-/// <summary>An operation of the process a program runs in (<see cref="IrHostOp"/>); a write and the exit stand in an <see cref="IrExprStmt"/>.</summary>
+/// <summary>An operation of the process a program runs in or of its files (<see cref="IrHostOp"/>); a write, the exit, a close and a removal stand in an <see cref="IrExprStmt"/>.</summary>
 /// <param name="Op">The operation.</param>
-/// <param name="Type">Its type (<see cref="IrHostOperations.TypeOf"/>).</param>
+/// <param name="Type">Its type (<see cref="IrHostOperations.TypeOf(IrHostOp, IReadOnlyList{IrExpr})"/>).</param>
 /// <param name="Arguments">The operands.</param>
 public sealed record IrHost(IrHostOp Op, IrType Type, IReadOnlyList<IrExpr> Arguments) : IrExpr(Type) {
 
-  /// <summary>An operation of its own type.</summary>
+  /// <summary>How <see cref="IrHostOp.Open"/> opens its file; <see langword="null"/> for every other operation.</summary>
+  public IrFileOpen? File { get; init; }
+
+  /// <summary>An operation of its own type, which for a read follows the type of the file.</summary>
   /// <param name="op">The operation.</param>
   /// <param name="arguments">The operands.</param>
   /// <returns>The node.</returns>
-  public static IrHost Of(IrHostOp op, params IrExpr[] arguments) => new(op, IrHostOperations.TypeOf(op), arguments);
+  public static IrHost Of(IrHostOp op, params IrExpr[] arguments) => new(op, IrHostOperations.TypeOf(op, arguments), arguments);
+
+  /// <summary>The open of a file.</summary>
+  /// <param name="path">The path, a string.</param>
+  /// <param name="file">How it is opened.</param>
+  /// <returns>The node.</returns>
+  public static IrHost Open(IrExpr path, IrFileOpen file) => new(IrHostOp.Open, IrHostFiles.TypeOf(file.Binary), [path]) { File = file };
 
 }
 
-/// <summary>The rules of the host operations (ADR 0010): their types, names and the refusal of a target without a process.</summary>
+/// <summary>The rules of the host operations (ADR 0010): their types, names and the refusal of a target without a process or a file system.</summary>
 public static class IrHostOperations {
 
   /// <summary>The names <see cref="IrHostOp.Platform"/> gives: Linux, Windows, macOS, and every other system.</summary>
   public static IReadOnlyList<string> Platforms { get; } = ["linux", "windows", "darwin", "other"];
 
-  /// <summary>The type of an operation.</summary>
+  /// <summary>The type of an operation that does not read a file.</summary>
   /// <param name="op">The operation.</param>
-  /// <returns>Its type.</returns>
+  /// <returns>Its type; a text file for <see cref="IrHostOp.Open"/>, a string for a read.</returns>
   public static IrType TypeOf(IrHostOp op) => op switch {
     IrHostOp.Arguments => IrType.List(IrType.String),
-    IrHostOp.Environment or IrHostOp.Platform => IrType.String,
+    IrHostOp.Environment or IrHostOp.Platform or IrHostOp.Read or IrHostOp.ReadLine => IrType.String,
+    IrHostOp.Exists => IrType.Bool,
+    IrHostOp.Open => IrHostFiles.TextFileType,
     _ => IrType.Void
   };
 
-  /// <summary>The types of the operands of an operation.</summary>
+  /// <summary>The type of an operation on its operands: a read of a file gives what the file holds.</summary>
   /// <param name="op">The operation.</param>
-  /// <returns>Their types, in order.</returns>
+  /// <param name="arguments">The operands.</param>
+  /// <returns>Its type.</returns>
+  public static IrType TypeOf(IrHostOp op, IReadOnlyList<IrExpr> arguments)
+    => op is IrHostOp.Read or IrHostOp.ReadLine && arguments.Count > 0 ? IrHostFiles.ContentOf(arguments[0].Type) : TypeOf(op);
+
+  /// <summary>Whether an operation is one of the files (#1760), which a target without a file system cannot express.</summary>
+  /// <param name="op">The operation.</param>
+  /// <returns><see langword="true"/> for the open, read, write, close, test and removal of a file.</returns>
+  public static bool IsFile(IrHostOp op) => op >= IrHostOp.Open;
+
+  /// <summary>The types of the operands of an operation that is given no file.</summary>
+  /// <param name="op">The operation.</param>
+  /// <returns>Their types, in order; a text file for an operation on a file.</returns>
   public static IReadOnlyList<IrType> OperandsOf(IrHostOp op) => op switch {
     IrHostOp.Arguments or IrHostOp.Platform => [],
     IrHostOp.Exit => [IrType.I32],
+    IrHostOp.Read or IrHostOp.ReadLine or IrHostOp.Close => [IrHostFiles.TextFileType],
+    IrHostOp.WriteFile => [IrHostFiles.TextFileType, IrType.String],
     _ => [IrType.String]
   };
+
+  /// <summary>The types of the operands of an operation on what it is given: a binary file takes and gives bytes.</summary>
+  private static IReadOnlyList<IrType> OperandsOf(IrHost operation)
+    => operation.Arguments.Count > 0 && operation.Arguments[0].Type == IrHostFiles.BinaryFileType && operation.Op is IrHostOp.Read or IrHostOp.ReadLine or IrHostOp.Close or IrHostOp.WriteFile
+      ? [.. OperandsOf(operation.Op).Select(type => type == IrHostFiles.TextFileType ? IrHostFiles.BinaryFileType : IrHostFiles.ContentOf(IrHostFiles.BinaryFileType))]
+      : OperandsOf(operation.Op);
 
   /// <summary>Why an operation does not fit its operands and type, or <see langword="null"/> when it does.</summary>
   /// <param name="operation">The operation.</param>
   /// <returns>The problem, or <see langword="null"/>.</returns>
   public static string? Problem(IrHost operation) {
-    var expected = OperandsOf(operation.Op);
+    if ((operation.Op == IrHostOp.Open) != (operation.File is not null))
+      return operation.File is null ? "HostOpen without a mode" : $"{Name(operation.Op)} with a mode, which only HostOpen has";
+
+    if (operation.File is { } file && IrHostFiles.Problem(file) is { } mode)
+      return mode;
+
+    var expected = OperandsOf(operation);
     if (operation.Arguments.Count != expected.Count)
       return $"{Name(operation.Op)} takes {expected.Count} operands, not {operation.Arguments.Count}";
 
     var wrong = operation.Arguments.Select((argument, index) => (Given: argument.Type, Wanted: expected[index])).FirstOrDefault(pair => pair.Given != pair.Wanted);
     if (wrong.Given is not null)
-      return $"{Name(operation.Op)} of a {wrong.Given}, expected a {wrong.Wanted}";
+      return operation.Op == IrHostOp.WriteFile && wrong.Wanted != expected[0]
+        ? $"a {(expected[0] == IrHostFiles.BinaryFileType ? "binary" : "text")} write of a {wrong.Given}"
+        : $"{Name(operation.Op)} of a {wrong.Given}, expected a {wrong.Wanted}";
 
-    return operation.Type == TypeOf(operation.Op) ? null : $"{Name(operation.Op)} has the type {operation.Type}, expected {TypeOf(operation.Op)}";
+    var type = operation.File is { } opened ? IrHostFiles.TypeOf(opened.Binary) : TypeOf(operation.Op, operation.Arguments);
+    return operation.Type == type ? null : $"{Name(operation.Op)} has the type {operation.Type}, expected {type}";
   }
 
   /// <summary>The name of an operation as a diagnostic gives it, for example <c>HostArguments</c>.</summary>
   /// <param name="op">The operation.</param>
   /// <returns>The name.</returns>
-  public static string Name(IrHostOp op) => op is IrHostOp.WriteOutput or IrHostOp.WriteError ? "HostWrite" : "Host" + op;
+  public static string Name(IrHostOp op) => op is IrHostOp.WriteOutput or IrHostOp.WriteError or IrHostOp.WriteFile ? "HostWrite" : "Host" + op;
 
-  /// <summary>What a backend says of an operation that a profile without a process cannot express.</summary>
+  /// <summary>What a backend says of an operation that a profile without a process, or without a file system, cannot express.</summary>
   /// <param name="op">The operation.</param>
   /// <param name="profile">The name of the profile.</param>
   /// <returns>The message.</returns>
-  public static string Refusal(IrHostOp op, string profile) => $"host operation '{Name(op)}' cannot be expressed in profile '{profile}': it has no process";
+  public static string Refusal(IrHostOp op, string profile) => $"host operation '{Name(op)}' cannot be expressed in profile '{profile}': it has no {(IsFile(op) ? "file system" : "process")}";
 
 }

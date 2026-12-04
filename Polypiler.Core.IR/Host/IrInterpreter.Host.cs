@@ -7,6 +7,41 @@ public static partial class IrInterpreter {
   /// <summary>What a host operation says when the run has no host to run it against.</summary>
   public const string NoHost = "This invocation has no host; instantiate the module with InstantiateHosted to run host operations.";
 
+  /// <summary>A new <see cref="IrExceptionClass.IoError"/> of a failure a host reported.</summary>
+  /// <param name="failure">The failure.</param>
+  /// <returns>The exception to throw.</returns>
+  internal static IrException IoError(IrIoException failure) {
+    var created = (Instance)NewException(IrExceptionClass.IoError, failure.Message);
+    created.Fields[2] = (long)failure.Kind;
+    created.Fields[3] = failure.Path ?? (object)NullReference.Value;
+    return IrException.Thrown(created, IrExceptionClass.IoError, failure.Message);
+  }
+
+  /// <summary>
+  /// A file a host operation opened, as the interpreter carries it: the host's file, how it was opened,
+  /// whether it is closed, whether a mark of its encoding is due, and what is left to read.
+  /// </summary>
+  private sealed class OpenFile(IIrHostFile file, IrFileOpen how) {
+
+    public IIrHostFile File { get; } = file;
+
+    public IrFileOpen How { get; } = how;
+
+    public bool Closed { get; set; }
+
+    public bool AtStart { get; set; } = how.Mode != IrHostMode.Append || file.WasEmpty;
+
+    /// <summary>The text of a text file, decoded and translated at its first read.</summary>
+    public string? Text { get; set; }
+
+    /// <summary>The bytes of a binary file, read at its first read.</summary>
+    public byte[]? Bytes { get; set; }
+
+    /// <summary>Where the next read starts in <see cref="Text"/> or <see cref="Bytes"/>.</summary>
+    public int Position { get; set; }
+
+  }
+
   private sealed partial class Machine {
 
     /// <summary>The host the host operations run against; <see langword="null"/> when the caller gave none.</summary>
@@ -22,6 +57,9 @@ public static partial class IrInterpreter {
         operands[index] = this.Evaluate(operation.Arguments[index], frame);
 
       var host = this.Host ?? throw new InvalidOperationException(NoHost);
+      if (IrHostOperations.IsFile(operation.Op))
+        return FileOperation(operation, operands, host);
+
       switch (operation.Op) {
         case IrHostOp.Arguments:
           var list = new ListValue();
@@ -40,6 +78,75 @@ public static partial class IrInterpreter {
         default:
           return host.Platform;
       }
+    }
+
+    /// <summary>
+    /// An operation on a file (#1760): the host opens, reads, writes, tests and removes bytes, and the
+    /// interpreter decodes, encodes and translates the text of a text file (<see cref="IrFileText"/>).
+    /// A failure of the host is an <see cref="IrExceptionClass.IoError"/>; a read or write of a closed
+    /// file and a read or write the mode does not allow trap.
+    /// </summary>
+    private static object FileOperation(IrHost operation, object[] operands, IIrHost host) {
+      try {
+        switch (operation.Op) {
+          case IrHostOp.Open:
+            return new OpenFile(host.Open((string)NotNull(operands[0]), operation.File!.Mode), operation.File);
+          case IrHostOp.Exists:
+            return host.Exists((string)NotNull(operands[0]));
+          case IrHostOp.Remove:
+            host.Remove((string)NotNull(operands[0]));
+            return NullReference.Value;
+        }
+
+        var file = (OpenFile)NotNull(operands[0]);
+        if (operation.Op == IrHostOp.Close) {
+          if (!file.Closed)
+            file.File.Close();
+
+          file.Closed = true;
+          return NullReference.Value;
+        }
+
+        if (file.Closed)
+          throw new IrTrapException(IrTrap.FileClosed);
+
+        if ((operation.Op == IrHostOp.WriteFile) == (file.How.Mode == IrHostMode.Read))
+          throw new IrTrapException(IrTrap.UnsupportedOperation);
+
+        return operation.Op == IrHostOp.WriteFile ? Write(file, NotNull(operands[1]), host) : Read(file, operation.Op == IrHostOp.ReadLine);
+      } catch (IrIoException failure) {
+        throw IoError(failure);
+      }
+    }
+
+    /// <summary>The rest of a file, or its next line.</summary>
+    private static object Read(OpenFile file, bool line) {
+      if (file.How.Binary) {
+        var bytes = file.Bytes ??= file.File.Read();
+        var stop = line ? IrFileText.LineEnd(bytes, file.Position) : bytes.Length;
+        var read = bytes[file.Position..stop];
+        file.Position = stop;
+        return read;
+      }
+
+      var text = file.Text ??= IrFileText.Read(IrFileText.Decode(file.File.Read(), file.How.Encoding!.Value), file.How.Newline!.Value);
+      var end = line ? IrFileText.LineEnd(text, file.Position, file.How.Newline!.Value) : text.Length;
+      var result = text[file.Position..end];
+      file.Position = end;
+      return result;
+    }
+
+    /// <summary>Writes a string to a text file, its newlines translated and encoded, or bytes to a binary file.</summary>
+    private static object Write(OpenFile file, object value, IIrHost host) {
+      if (file.How.Binary) {
+        file.File.Write((byte[])value);
+        return NullReference.Value;
+      }
+
+      var separator = host.Platform == "windows" ? "\r\n" : "\n";
+      file.File.Write(IrFileText.Encode(IrFileText.Written((string)value, file.How.Newline!.Value, separator), file.How.Encoding!.Value, file.AtStart));
+      file.AtStart = false;
+      return NullReference.Value;
     }
 
   }
