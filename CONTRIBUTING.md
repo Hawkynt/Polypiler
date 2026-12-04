@@ -596,7 +596,17 @@ dotnet build Polypiler.slnx -c Release
 polypiler-tooling ci audit                              # one line per layer, then "<n> categories, <m> problems"
 polypiler-tooling ci matrix --changed changed.txt       # the layers a list of changed paths selects, as JSON
 polypiler-tooling ci env --layer core                   # <key>=<version> per toolchain, for $GITHUB_OUTPUT
+polypiler-tooling ci coverage --reports coverage --shards 4   # merge the shards' coverlet JSON reports, gate at 95 %
 ```
+
+The **coverage gate** runs the unit tests under the collector as shards side by side, one job each
+(`coverage-shard`), split by the top-level namespace of `Polypiler.Tests`. A named shard runs the
+namespaces of its `namespaces`. The shard `rest` runs every namespace that `SHARDED` does not name, so
+a new namespace lands there by itself. The job `coverage gate` merges the shards' coverlet JSON
+reports with `ci coverage` and fails below 95 % of the lines or of the branches. A line counts as
+covered when any shard ran it, and a branch when any shard took it. The job also fails when a shard
+did not succeed or did not report. To move a namespace into a shard of its own, add it to the
+shard's `namespaces` and to `SHARDED`. `CoverageShardTests` checks that the two agree.
 
 ### When the package-README check fails
 
