@@ -87,6 +87,7 @@ internal static class VBScriptHelpers {
   public const string FmtRadix = "ply_fmt_radix";
   public const string ParseNum = "ply_parse_num";
   public const string Cell = "ply_cell";
+  public const string SharedArray = "ply_share";
   public const string CollectionSupport = "ply_collections";
   public const string ArrSeq = "ply_arr_seq";
   public const string TaskSupport = "ply_task_support";
@@ -143,7 +144,7 @@ internal static class VBScriptHelpers {
     StrUnit, StrFromUnits, StrToUnits, StrRepeat, StrSub, StrIndexOf, StrLastIndexOf,
     StrStarts, StrEnds, StrContains, StrReplace, StrReplaceFirst, StrSplit, StrTrim, StrPad,
     CheckNull, VariantLet, Unwrap, UnwrapObj, ErrSupport, WriteLine, FmtNum, FmtBool, FmtVb, FmtRadix, ParseNum,
-    Cell, CollectionSupport, ArrSeq, TaskSupport, SpanSupport, PtrSupport
+    Cell, SharedArray, CollectionSupport, ArrSeq, TaskSupport, SpanSupport, PtrSupport
   ];
 
   private static readonly Dictionary<string, string> _bodies = new(StringComparer.Ordinal) {
@@ -1113,6 +1114,32 @@ internal static class VBScriptHelpers {
       Class ply_Cell
         Public Val
       End Class
+      """,
+    [SharedArray] = """
+      Class ply_Arr
+        Public a
+        Public Function At(ByVal i)
+          If IsNull(a) Then Err.Raise vbObjectError + 1004, "NullReferenceException", "Object reference not set to an instance of an object."
+          If i < 0 Or i > UBound(a) Then Err.Raise vbObjectError + 1003, "IndexOutOfRangeException", "Index was outside the bounds of the array."
+          If IsObject(a(i)) Then Set At = a(i) Else At = a(i)
+        End Function
+        Public Sub Put(ByVal i, ByVal v)
+          If IsNull(a) Then Err.Raise vbObjectError + 1004, "NullReferenceException", "Object reference not set to an instance of an object."
+          If i < 0 Or i > UBound(a) Then Err.Raise vbObjectError + 1003, "IndexOutOfRangeException", "Index was outside the bounds of the array."
+          If IsObject(v) Then Set a(i) = v Else a(i) = v
+        End Sub
+        Public Property Get Length
+          If IsNull(a) Then Err.Raise vbObjectError + 1004, "NullReferenceException", "Object reference not set to an instance of an object."
+          Length = UBound(a) + 1
+        End Property
+      End Class
+
+      Function ply_share(ByVal a)
+        Dim h
+        Set h = New ply_Arr
+        h.a = a
+        Set ply_share = h
+      End Function
       """,
     [CollectionSupport] = """
       Function ply_key_eq(ByVal a, ByVal b, ByVal eqMode)

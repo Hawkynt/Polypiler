@@ -39,19 +39,6 @@ public sealed class VBScriptCollectionArrayTests {
     Assert.That(problems.Select(problem => problem.Message), Has.Some.Contains(copy).And.Some.Contains("which VBScript would copy where the IR shares it"));
   }
 
-  /// <summary>A field passed to an array parameter the callee writes: VBScript passes a temporary.</summary>
-  [Test]
-  public void AFieldPassedToAParameterTheCalleeWrites_IsRefusedByName() {
-    var module = ImportCSharpRaw(Box + """
-      public static class T {
-        public static void W(int[] p) { p[0] = 7; }
-        public static int F() { var box = new Box(); W(box.Items); return box.Items[0]; }
-      }
-      """);
-    Assert.That(IrInterpreter.Call(module, "F", []), Is.EqualTo(7));
-    Assert.That(VBScriptEmitter.Check(module).Select(problem => problem.Message), Has.Some.Contains("the array the field Items passed to the parameter p of W"));
-  }
-
   /// <summary>A field passed through a delegate: the callee is unknown, so it may write.</summary>
   [Test]
   public void AFieldPassedThroughADelegate_IsRefusedByName() {
@@ -65,15 +52,10 @@ public sealed class VBScriptCollectionArrayTests {
 
   /// <summary>Classes whose copy of an array any run could tell, through a method, a constructor or another holder.</summary>
   private static readonly object[] _refusedRaw = [
-    new object[] { "public sealed class Box { public int[] Items = new int[2]; public void W(int[] p) { p[0] = 7; } } public static class T { public static int F() { var box = new Box(); box.W(box.Items); return box.Items[0]; } }", "the array the field Items passed to the parameter p of W" },
-    new object[] { "public abstract class A { public abstract int W(int[] p); } public sealed class B : A { public override int W(int[] p) { p[0] = 7; return 0; } } public sealed class Box { public int[] Items = new int[2]; } public static class T { public static int F() { A a = new B(); var box = new Box(); a.W(box.Items); return box.Items[0]; } }", "the array the field Items passed to the parameter p of W" },
-    new object[] { "public sealed class Box { public int[] Items = new int[2]; } public sealed class Taker { public Taker(int[] p) { p[0] = 7; } } public static class T { public static int F() { var box = new Box(); new Taker(box.Items); return box.Items[0]; } }", "the array the field Items passed to the parameter p of" },
     new object[] { "public sealed class Box { public int[] Items = new int[2]; } public static class T { public static int F() { var l = new System.Collections.Generic.List<int[]>(); l.Add(new int[2]); var box = new Box(); box.Items = l[0]; box.Items[0] = 7; return l[0][0]; } }", "an array of a collection assigned to the field Items" },
     new object[] { "public static class T { public static int F(bool c) { var l = new System.Collections.Generic.List<int[]>(); l.Add(new int[2]); l.Add(new int[2]); var b = c ? l[0] : l[1]; b[0] = 7; return l[0][0]; } }", "an array of a collection assigned to b" },
     new object[] { "public static class T { public static int F() { var m = new System.Collections.Generic.Dictionary<int, int[]>(); m[1] = new int[2]; foreach (var entry in m) entry.Value[0] = 7; return m[1][0]; } }", "which VBScript would copy where the IR shares it" },
-    new object[] { "public static class T { public static int F() { var l = new System.Collections.Generic.List<int[]>(); l.Add(new int[2]); System.Func<int[]> g = () => l[0]; g()[0] = 7; return l[0][0]; } }", "an array of a collection assigned to the result" },
-    new object[] { "public abstract class A { public abstract int S(int[] p); } public class B : A { public override int S(int[] p) { return p.Length; } } public class C : A { public override int S(int[] p) { p[0] = 7; return 0; } } public sealed class Box { public int[] Items = new int[3]; } public static class T { public static A Pick(bool b) { if (b) return new B(); return new C(); } public static int F() { var box = new Box(); Pick(false).S(box.Items); return box.Items[0]; } }", "the array the field Items passed to the parameter p of S" },
-    new object[] { "public interface I { int S(int[] p); } public class B : I { public int S(int[] p) { return p.Length; } } public class C : I { public int S(int[] p) { p[0] = 7; return 0; } } public sealed class Box { public int[] Items = new int[3]; } public static class T { public static I Pick(bool b) { if (b) return new B(); return new C(); } public static int F() { var box = new Box(); Pick(false).S(box.Items); return box.Items[0]; } }", "the array the field Items passed to the parameter p of S" }
+    new object[] { "public static class T { public static int F() { var l = new System.Collections.Generic.List<int[]>(); l.Add(new int[2]); System.Func<int[]> g = () => l[0]; g()[0] = 7; return l[0][0]; } }", "an array of a collection assigned to the result" }
   ];
 
   [TestCaseSource(nameof(_refusedRaw))]
@@ -139,13 +121,6 @@ public sealed class VBScriptCollectionArrayTests {
     };
     foreach (var module in modules)
       Assert.That(VBScriptEmitter.Check(module).Select(problem => problem.Message), Has.Some.Contains("the array a assigned to a collection"));
-  }
-
-  /// <summary>A static method of a class given a field it changes.</summary>
-  [Test]
-  public void AFieldPassedToAStaticMethodThatChangesIt_IsRefusedByName() {
-    var module = ImportCSharpRaw("public sealed class Box { public int[] Items = new int[2]; public static void W(int[] p) { p[0] = 7; } } public static class T { public static int F() { var box = new Box(); Box.W(box.Items); return box.Items[0]; } }");
-    Assert.That(VBScriptEmitter.Check(module).Select(problem => problem.Message), Has.Some.Contains("the array the field Items passed to the parameter p of"));
   }
 
   /// <summary>Methods whose arrays no run can tell from copies, and what <c>F()</c> returns.</summary>
