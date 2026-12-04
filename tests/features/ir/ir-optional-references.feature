@@ -41,4 +41,3 @@ Feature: Optional references
       | target     |
       | csharp     |
       | javascript |
-      | python     |

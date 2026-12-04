@@ -14,8 +14,8 @@ using Reqnroll;
 
 namespace Polypiler.Tests.Acceptance.IR;
 
-/// <summary>The steps of <c>tests/features/ir/ir-optional-references.feature</c>.</summary>
-[Binding, Scope(Feature = "Optional references")]
+/// <summary>The steps of <c>tests/features/ir/ir-optional-references.feature</c> and <c>ir-optional-references-python.feature</c>.</summary>
+[Binding, Scope(Feature = "Optional references"), Scope(Feature = "Optional references in Python")]
 public sealed class OptionalReferenceSteps {
 
   private IrModule? _module;
