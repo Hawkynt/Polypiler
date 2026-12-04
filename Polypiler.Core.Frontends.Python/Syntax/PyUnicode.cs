@@ -34,6 +34,7 @@ internal static class PyUnicode {
     public readonly List<(int Low, int High)> Start = [];
     public readonly List<(int Low, int High)> Continue = [];
     public readonly List<(int Low, int High)> Excluded = [];
+    public readonly List<(int Low, int High)> NonPrintable = [];
     public readonly Dictionary<int, byte> Combining = [];
     public readonly Dictionary<int, (bool Compatibility, int[] Mapping)> Decompositions = [];
     public readonly Dictionary<(int, int), int> Compositions = [];
@@ -67,6 +68,9 @@ internal static class PyUnicode {
           break;
         case "X":
           properties.Excluded.Add((Hex(parts[1]), Hex(parts[2])));
+          break;
+        case "N":
+          properties.NonPrintable.Add((Hex(parts[1]), Hex(parts[2])));
           break;
         default:
           var point = Hex(parts[1]);
@@ -127,16 +131,14 @@ internal static class PyUnicode {
 
   /// <summary>
   /// Whether a code point is printable as <c>str.isprintable</c> has it: not of the categories Cc, Cf,
-  /// Cs, Co, Cn, Zl, Zp, and of Zs only the space. CPython's messages choose their wording by it.
+  /// Cs, Co, Cn, Zl, Zp, and of Zs only the space. CPython's messages choose their wording by it, and
+  /// its <c>repr</c> of a str escapes every code point it refuses. The categories are those of the
+  /// Unicode Character Database 16.0.0, not of the runtime.
   /// </summary>
-  public static bool IsPrintable(int point) {
-    if (point == ' ')
-      return true;
+  public static bool IsPrintable(int point) => !In(_properties.Value.NonPrintable, point);
 
-    var category = point is >= 0xD800 and <= 0xDFFF ? UnicodeCategory.Surrogate : CharUnicodeInfo.GetUnicodeCategory(point);
-    return category is not (UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.Surrogate or UnicodeCategory.PrivateUse
-      or UnicodeCategory.OtherNotAssigned or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator or UnicodeCategory.SpaceSeparator);
-  }
+  /// <summary>The code points <see cref="IsPrintable"/> refuses, as ascending ranges that neither overlap nor touch.</summary>
+  public static IReadOnlyList<(int Low, int High)> NonPrintable => _properties.Value.NonPrintable;
 
   /// <summary>The code points of a text; a lone surrogate is a code point of its own.</summary>
   public static List<int> CodePoints(string text) {

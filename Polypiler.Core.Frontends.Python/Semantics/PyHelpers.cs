@@ -32,7 +32,7 @@ namespace Polypiler.Core.Frontends.Python.Semantics;
 /// escapes as CPython does every code unit up to U+00FF.
 /// </para>
 /// </summary>
-public static class PyHelpers {
+public static partial class PyHelpers {
 
   /// <summary>The prefix of every helper's name.</summary>
   public const string Prefix = "PlyPy";
@@ -116,9 +116,16 @@ public static class PyHelpers {
   private const string SequenceEqual = "PlyPySeqEq";
   private const string SequenceCompare = "PlyPySeqCompare";
   private const string Order = "PlyPyOrder";
-  private const string IntText = "PlyPyIntText";
-  private const string FloatRepr = "PlyPyFloatRepr";
-  private const string StrRepr = "PlyPyStrRepr";
+  /// <summary><c>bigint → str</c>: the decimal digits of an <c>int</c>, <c>str(n)</c> and <c>repr(n)</c>.</summary>
+  public const string IntText = "PlyPyIntText";
+
+  /// <summary><c>f64 → str</c>: <c>str(x)</c> and <c>repr(x)</c> of a <c>float</c>.</summary>
+  public const string FloatRepr = "PlyPyFloatRepr";
+
+  /// <summary><c>str → str</c>: <c>repr(s)</c> of a <c>str</c>.</summary>
+  public const string StrRepr = "PlyPyStrRepr";
+
+  private const string Printable = "PlyPyPrintable";
   private const string ParseInt = "PlyPyParseInt";
   private const string ParseFloat = "PlyPyParseFloat";
   private const string Digits = "PlyPyDigits";
@@ -195,13 +202,17 @@ public static class PyHelpers {
       foreach (var call in IrTree.Nodes(All[name].Body).OfType<IrCall>())
         if (All.ContainsKey(call.Function))
           work.Push(call.Function);
-      // A helper that makes a tuple needs its constructor; one that only raises an exception does not.
-      if (IrTree.Nodes(All[name].Body).OfType<IrNew>().Any(created => created.Constructor == _tupleConstructor))
+      // A helper that makes, tests or reads a tuple names its class, which the module declares with its
+      // constructor; one that only raises an exception does not.
+      if (IrTree.Nodes(All[name].Body).Any(NamesTuple))
         work.Push(_tupleConstructor.Function);
     }
 
     return [.. needed.Select(name => All[name])];
   }
+
+  /// <summary>Whether an expression makes, tests for or holds a <c>tuple</c>.</summary>
+  private static bool NamesTuple(IrExpr node) => node.Type == TupleType || node is IrTypeTest { Target: var target } && target == TupleType;
 
   /// <summary>The types a module that calls helpers declares: the class of a <c>tuple</c> where one of them makes or reads one.</summary>
   /// <param name="functions">The helpers of the module, as <see cref="Closure"/> gives them.</param>
@@ -209,6 +220,14 @@ public static class PyHelpers {
   public static IReadOnlyList<IrTypeDeclaration> Types(IEnumerable<IrFunction> functions) {
     ArgumentNullException.ThrowIfNull(functions);
     return functions.Any(function => function.Name == _tupleConstructor.Function) ? [TupleClass] : [];
+  }
+
+  /// <summary>The constants a module that calls helpers declares: the table of <see cref="NonPrintable"/> where the <c>repr</c> of a <c>str</c> reads it.</summary>
+  /// <param name="functions">The helpers of the module, as <see cref="Closure"/> gives them.</param>
+  /// <returns>The constants.</returns>
+  public static IReadOnlyList<IrModuleConst> Constants(IEnumerable<IrFunction> functions) {
+    ArgumentNullException.ThrowIfNull(functions);
+    return functions.Any(function => function.Name == Printable) ? [NonPrintable] : [];
   }
 
   #region The vocabulary
@@ -323,7 +342,7 @@ public static class PyHelpers {
       BuildTupleConstructor(), BuildKind(), BuildTypeName(), BuildIntOf(), BuildFloatOf(numbers), BuildMakeTuple(), BuildItems(), BuildJoin(), BuildRepeat(),
       BuildAdd(), BuildSubtract(), BuildMultiply(), BuildTrueDivide(numbers), BuildFloorDivide(numbers), BuildModulo(numbers), BuildPower(numbers), BuildBits(),
       BuildNegate(), BuildPositive(), BuildInvert(), BuildTruthy(), BuildEqual(numbers), BuildSequenceEqual(), BuildOrder(), BuildCompare(numbers),
-      BuildSequenceCompare(), BuildIs(), BuildStr(), BuildRepr(), BuildIntText(), BuildFloatRepr(), BuildStrRepr(), BuildFormat(numbers),
+      BuildSequenceCompare(), BuildIs(), BuildStr(), BuildRepr(), BuildIntText(), BuildFloatRepr(), BuildStrRepr(), BuildPrintable(), BuildFormat(numbers), .. BuildFormatting(numbers),
       BuildToInt(numbers), BuildToFloat(), BuildParseInt(), BuildParseFloat(), BuildDigits(), BuildLower()
     ];
     return functions.Concat(numbers.Functions).ToDictionary(function => function.Name, StringComparer.Ordinal);
@@ -817,36 +836,62 @@ public static class PyHelpers {
   }
 
   /// <summary>
-  /// <c>repr</c> of a <c>str</c>: in single quotes unless it holds one and no double quote; a backslash,
-  /// the quote, <c>\n \r \t</c> escaped, every other control character and U+007F to U+00A0 and U+00AD as <c>\xhh</c>.
+  /// <c>repr</c> of a <c>str</c>, as CPython's <c>unicode_repr</c> writes it: in single quotes unless it
+  /// holds one and no double quote; a backslash, the quote and <c>\n \r \t</c> escaped; any other code
+  /// point below the space and U+007F as <c>\xhh</c>; above U+007F, a code point <c>str.isprintable</c>
+  /// refuses as <c>\xhh</c>, <c>\uhhhh</c> or <c>\Uhhhhhhhh</c>, the shortest that holds it. A pair of
+  /// surrogates is one code point, a lone surrogate one of its own.
   /// </summary>
   private static IrFunction BuildStrRepr() {
     var s = Local("s", _str);
-    var (quote, r, i, c) = (Local("quote", _i32), Local("r", _str), Local("i", _i32), Local("c", _i32));
+    var (quote, r, i, c, w) = (Local("quote", _i32), Local("r", _str), Local("i", _i32), Local("c", _i32), Local("w", _i32));
     IrExpr Is(char unit) => Ir.Equal(Ref(c), Unit(unit));
-    IrExpr Between(char low, char high) => All2(Binary(IrBinaryOp.GreaterOrEqual, Ref(c), Unit(low)), Binary(IrBinaryOp.LessOrEqual, Ref(c), Unit(high)));
-    var escaped = new IrIf(Is('\\'), new IrBlock([Append(r, Text("\\\\"))]), new IrBlock([
-      new IrIf(Ir.Equal(Ref(c), Ref(quote)), new IrBlock([Append(r, Cat(Text("\\"), FromUnit(Ref(quote))))]), new IrBlock([
-        new IrIf(Is('\n'), new IrBlock([Append(r, Text("\\n"))]), new IrBlock([
-          new IrIf(Is('\r'), new IrBlock([Append(r, Text("\\r"))]), new IrBlock([
-            new IrIf(Is('\t'), new IrBlock([Append(r, Text("\\t"))]), new IrBlock([
-              new IrIf(Any(Less(Ref(c), Unit(' ')), Between('\x7f', '\xa0'), Is('\xad')),
-                new IrBlock([Append(r, Cat(Text("\\x"), Intrinsic(IrIntrinsicOp.FormatRadix, _str, Ref(c), Int32(16), Int32(2), Bool(false), Int32((int)RadixMode.SignMagnitude))))]),
-                new IrBlock([Append(r, FromUnit(Ref(c)))]))
-            ]))
-          ]))
-        ]))
-      ]))
-    ]));
+    IrExpr AtMost(int limit) => Binary(IrBinaryOp.LessOrEqual, Ref(c), Int32(limit));
+    IrStmt Hex(string prefix, int digits)
+      => Append(r, Cat(Text(prefix), Intrinsic(IrIntrinsicOp.FormatRadix, _str, Ref(c), Int32(16), Int32(digits), Bool(false), Int32((int)RadixMode.SignMagnitude))));
+    static IrBlock Block(params IrStmt[] statements) => new(statements);
+    var escaped = new IrIf(Is('\\'), Block(Append(r, Text("\\\\"))), Block(
+      new IrIf(Ir.Equal(Ref(c), Ref(quote)), Block(Append(r, Cat(Text("\\"), FromUnit(Ref(quote))))), Block(
+        new IrIf(Is('\n'), Block(Append(r, Text("\\n"))), Block(
+          new IrIf(Is('\r'), Block(Append(r, Text("\\r"))), Block(
+            new IrIf(Is('\t'), Block(Append(r, Text("\\t"))), Block(
+              new IrIf(Any(Less(Ref(c), Unit(' ')), Is('\x7f')), Block(Hex("\\x", 2)), Block(
+                new IrIf(Any(Less(Ref(c), Unit('\x7f')), Call(Printable, _bool, Ref(c))), Block(Append(r, Substring(Ref(s), Ref(i), Ref(w)))), Block(
+                  new IrIf(AtMost(0xFF), Block(Hex("\\x", 2)), Block(
+                    new IrIf(AtMost(0xFFFF), Block(Hex("\\u", 4)), Block(Hex("\\U", 8)))))))))))))))))));
     return Function(StrRepr, _str, [s],
       Declare(quote, Choose(All2(Intrinsic(IrIntrinsicOp.StrContains, _bool, Ref(s), Text("'")), Not(Intrinsic(IrIntrinsicOp.StrContains, _bool, Ref(s), Text("\"")))), Unit('"'), Unit('\''))),
       Declare(r, FromUnit(Ref(quote))),
       Declare(i, Int32(0)),
       While(Less(Ref(i), Length(Ref(s))),
-        Declare(c, UnitAt(Ref(s), Ref(i))),
+        Declare(c, Intrinsic(IrIntrinsicOp.StrCodePointAt, _i32, Ref(s), Ref(i))),
+        Declare(w, Intrinsic(IrIntrinsicOp.StrNextCodePoint, _i32, Ref(s), Ref(i))),
         escaped,
-        Increment(i)),
+        Assign(i, Plus(Ref(i), Ref(w)))),
       Return(Cat(Ref(r), FromUnit(Ref(quote)))));
+  }
+
+  /// <summary>
+  /// The code points <c>str.isprintable</c> refuses, of the Unicode Character Database 16.0.0 that
+  /// CPython 3.14 carries: the low and the high end of each range, the ranges ascending.
+  /// </summary>
+  public static IrModuleConst NonPrintable { get; } = new("PlyPyNonPrintable", IrType.Array(IrType.I32),
+    [.. Syntax.PyUnicode.NonPrintable.SelectMany(range => new long[] { range.Low, range.High })]);
+
+  /// <summary><c>i32 → bool</c>: whether a code point is printable, a binary search of <see cref="NonPrintable"/>.</summary>
+  private static IrFunction BuildPrintable() {
+    var c = Local("c", _i32);
+    var (low, high, middle) = (Local("low", _i32), Local("high", _i32), Local("middle", _i32));
+    IrExpr Bound(int end) => new IrArrayLoad(new IrConstRef(NonPrintable), Plus(Binary(IrBinaryOp.Multiply, Ref(middle), Int32(2)), Int32(end)));
+    return Function(Printable, _bool, [c],
+      Declare(low, Int32(0)),
+      Declare(high, Binary(IrBinaryOp.Divide, new IrArrayLength(new IrConstRef(NonPrintable)), Int32(2))),
+      While(Less(Ref(low), Ref(high)),
+        Declare(middle, Binary(IrBinaryOp.Divide, Plus(Ref(low), Ref(high)), Int32(2))),
+        IfElse(Less(Ref(c), Bound(0)), [Assign(high, Ref(middle))], [
+          IfElse(Binary(IrBinaryOp.Greater, Ref(c), Bound(1)), [Assign(low, Plus(Ref(middle), Int32(1)))], [Return(Bool(false))])
+        ])),
+      Return(Bool(true)));
   }
 
   /// <summary>
