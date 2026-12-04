@@ -91,7 +91,9 @@ jobs:
     runs-on: ubuntu-latest
     # Run 44892885160 passed 33,299 tests and both 95% gates, but its report hit the 20-minute
     # deadline (#1460). Leave headroom for collection, report generation and artifact upload.
-    timeout-minutes: 30
+    # The test step alone took 1734 s in run 47286778428, and runs were cancelled at 30 minutes
+    # after their tests had finished (#1778); 45 minutes holds until the run is sharded (#1779).
+    timeout-minutes: 45
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
       MIN_LINE: '95'
