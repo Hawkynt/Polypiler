@@ -91,6 +91,17 @@ internal sealed partial class PythonHelpers {
       return Function(name, IrType.String, [v], [], Return(Choose(new IrIsNull(Ref(v)), new IrStrConst("None"), new IrFieldLoad(Ref(v), IrExceptionClass.Message))));
     });
 
+  /// <summary>
+  /// <c>str(x)</c> of an optional value that is no reference: <paramref name="none"/> for <c>None</c>,
+  /// <c>"None"</c> as <c>str</c> gives it and empty as <c>sys.exit(None)</c> leaves it, or the text
+  /// <paramref name="text"/> makes of the value held.
+  /// </summary>
+  public IrCall OptionalText(IrExpr value, string none, System.Func<IrExpr, IrExpr> text)
+    => this.Call($"PyStrOptional{(none.Length == 0 ? "Empty" : "")}_{Name(value.Type)}", IrType.String, [value], name => {
+      var v = Local("value", value.Type);
+      return Function(name, IrType.String, [v], [], Return(Choose(new IrIsNone(Ref(v)), new IrStrConst(none), text(Ref(v)))));
+    });
+
   /// <summary>A new list of the values given, in order.</summary>
   public IrCall ListOf(IReadOnlyList<IrExpr> values, IrType listType)
     => this.Call($"PyListOf{values.Count}_{Name(listType)}", listType, values, name => {
