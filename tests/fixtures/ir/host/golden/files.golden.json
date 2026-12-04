@@ -1,0 +1,1943 @@
+{
+ "python": "3.14.10",
+ "hosts": {
+  "linux": {
+   "write-universal": {
+    "steps": [
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "a\nb\nc\nd\n"
+     },
+     {
+      "value": null
+     }
+    ],
+    "files": {
+     "t.txt": "610a620d0a630d640a"
+    }
+   },
+   "write-untranslated": {
+    "steps": [
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     }
+    ],
+    "files": {
+     "t.txt": "610a620d0a630d640a"
+    }
+   },
+   "write-lf": {
+    "steps": [
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     }
+    ],
+    "files": {
+     "t.txt": "610a620d0a630d640a"
+    }
+   },
+   "write-crlf": {
+    "steps": [
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     }
+    ],
+    "files": {
+     "t.txt": "610d0a620d0d0a630d640d0a"
+    }
+   },
+   "write-cr": {
+    "steps": [
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     }
+    ],
+    "files": {
+     "t.txt": "610d620d0d630d640d"
+    }
+   },
+   "read-newlines": {
+    "steps": [
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "a\nb\nc\nd\n\ne"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "a\n"
+     },
+     {
+      "value": "b\n"
+     },
+     {
+      "value": "c\n"
+     },
+     {
+      "value": "d\n"
+     },
+     {
+      "value": "\n"
+     },
+     {
+      "value": "e"
+     },
+     {
+      "value": ""
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "a\nb\r\nc\rd\r\r\ne"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "a\n"
+     },
+     {
+      "value": "b\r\n"
+     },
+     {
+      "value": "c\r"
+     },
+     {
+      "value": "d\r"
+     },
+     {
+      "value": "\r\n"
+     },
+     {
+      "value": "e"
+     },
+     {
+      "value": ""
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "a\nb\r\nc\rd\r\r\ne"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "a\n"
+     },
+     {
+      "value": "b\r\n"
+     },
+     {
+      "value": "c\rd\r\r\n"
+     },
+     {
+      "value": "e"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "a\nb\r\nc\rd\r\r\ne"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "a\nb\r\n"
+     },
+     {
+      "value": "c\rd\r\r\n"
+     },
+     {
+      "value": "e"
+     },
+     {
+      "value": ""
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "a\nb\r\nc\rd\r\r\ne"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "a\nb\r"
+     },
+     {
+      "value": "\nc\r"
+     },
+     {
+      "value": "d\r"
+     },
+     {
+      "value": "\r"
+     },
+     {
+      "value": "\ne"
+     },
+     {
+      "value": ""
+     },
+     {
+      "value": null
+     }
+    ],
+    "files": {
+     "t.txt": "610a620d0a630d640d0d0a65"
+    }
+   },
+   "encoding-utf-8": {
+    "steps": [
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "A\u00e9\u20ac\ud83d\ude00\n"
+     },
+     {
+      "value": null
+     }
+    ],
+    "files": {
+     "t.txt": "41c3a9e282acf09f98800a"
+    }
+   },
+   "encoding-utf-8-sig": {
+    "steps": [
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "A\u00e9\n\u20ac\nz\n"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "\ufeffA\u00e9\n\u20ac\nz\n"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "\u00e9\n"
+     },
+     {
+      "value": null
+     }
+    ],
+    "files": {
+     "plain.txt": "c3a90a",
+     "t.txt": "efbbbf41c3a90ae282ac0a7a0a"
+    }
+   },
+   "encoding-latin-1": {
+    "steps": [
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "InvalidData"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "A\u00e9\u0080\u00ff"
+     },
+     {
+      "value": null
+     }
+    ],
+    "files": {
+     "high.bin": "41e980ff",
+     "t.txt": "41e9ff0a"
+    }
+   },
+   "encoding-ascii": {
+    "steps": [
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "InvalidData"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "A~\n"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "InvalidData"
+     },
+     {
+      "value": null
+     }
+    ],
+    "files": {
+     "high.bin": "4180",
+     "t.txt": "417e0a"
+    }
+   },
+   "encoding-utf-16": {
+    "steps": [
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "A\u00e9\ud83d\ude00\nz"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "A\u00e9"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "InvalidData"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "InvalidData"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "InvalidData"
+     },
+     {
+      "value": null
+     }
+    ],
+    "files": {
+     "bare.bin": "4100e900",
+     "be.bin": "feff004100e9",
+     "lone.bin": "fffe3dd84100",
+     "odd.bin": "fffe41",
+     "t.txt": "fffe4100e9003dd800de0a007a00"
+    }
+   },
+   "invalid-utf-8": {
+    "steps": [
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "InvalidData"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "InvalidData"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "InvalidData"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "InvalidData"
+     },
+     {
+      "value": null
+     }
+    ],
+    "files": {
+     "lone.txt": "",
+     "overlong.bin": "c0af",
+     "surrogate.bin": "eda080",
+     "t.bin": "41ff42"
+    }
+   },
+   "read-boundaries": {
+    "steps": [
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": ""
+     },
+     {
+      "value": ""
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "one\n"
+     },
+     {
+      "value": "two"
+     },
+     {
+      "value": ""
+     },
+     {
+      "value": ""
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "one\n"
+     },
+     {
+      "value": "two"
+     },
+     {
+      "value": ""
+     },
+     {
+      "value": null
+     }
+    ],
+    "files": {
+     "empty.txt": "",
+     "last.txt": "6f6e650a74776f"
+    }
+   },
+   "modes-text": {
+    "steps": [
+     {
+      "value": false
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": true
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "first\nsecond\n"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "AlreadyExists",
+      "path": "t.txt"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": false
+     }
+    ],
+    "files": {
+     "t.txt": "6f7665720a"
+    }
+   },
+   "modes-binary": {
+    "steps": [
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": {
+       "bytes": "000a"
+      }
+     },
+     {
+      "value": {
+       "bytes": "ff0d0a"
+      }
+     },
+     {
+      "value": {
+       "bytes": "0d"
+      }
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": {
+       "bytes": "000aff0d0a0d"
+      }
+     },
+     {
+      "value": {
+       "bytes": ""
+      }
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "AlreadyExists",
+      "path": "t.bin"
+     }
+    ],
+    "files": {
+     "t.bin": ""
+    }
+   },
+   "errors": {
+    "steps": [
+     {
+      "error": "NotFound",
+      "path": "missing.txt"
+     },
+     {
+      "error": "NotFound",
+      "path": "missing.bin"
+     },
+     {
+      "error": "NotFound",
+      "path": "nodir/t.txt"
+     },
+     {
+      "error": "IsADirectory",
+      "path": "."
+     },
+     {
+      "error": "IsADirectory",
+      "path": "."
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "NotADirectory",
+      "path": "t.txt/x"
+     },
+     {
+      "error": "NotADirectory",
+      "path": "t.txt/x"
+     },
+     {
+      "error": "NotFound",
+      "path": "missing.txt"
+     },
+     {
+      "error": "IsADirectory",
+      "path": "."
+     },
+     {
+      "error": "NotADirectory",
+      "path": "t.txt/x"
+     },
+     {
+      "value": true
+     },
+     {
+      "value": false
+     },
+     {
+      "value": null
+     },
+     {
+      "value": false
+     }
+    ],
+    "files": {}
+   },
+   "misuse": {
+    "steps": [
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "unsupported"
+     },
+     {
+      "error": "unsupported"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "closed"
+     },
+     {
+      "error": "closed"
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "unsupported"
+     },
+     {
+      "value": "x\n"
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "closed"
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "unsupported"
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "closed"
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "unsupported"
+     },
+     {
+      "value": null
+     }
+    ],
+    "files": {
+     "t.bin": "",
+     "t.txt": "780a"
+    }
+   }
+  },
+  "windows": {
+   "write-universal": {
+    "steps": [
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "a\nb\n\nc\nd\n"
+     },
+     {
+      "value": null
+     }
+    ],
+    "files": {
+     "t.txt": "610d0a620d0d0a630d640d0a"
+    }
+   },
+   "write-untranslated": {
+    "steps": [
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     }
+    ],
+    "files": {
+     "t.txt": "610a620d0a630d640a"
+    }
+   },
+   "write-lf": {
+    "steps": [
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     }
+    ],
+    "files": {
+     "t.txt": "610a620d0a630d640a"
+    }
+   },
+   "write-crlf": {
+    "steps": [
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     }
+    ],
+    "files": {
+     "t.txt": "610d0a620d0d0a630d640d0a"
+    }
+   },
+   "write-cr": {
+    "steps": [
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     }
+    ],
+    "files": {
+     "t.txt": "610d620d0d630d640d"
+    }
+   },
+   "read-newlines": {
+    "steps": [
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "a\nb\nc\nd\n\ne"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "a\n"
+     },
+     {
+      "value": "b\n"
+     },
+     {
+      "value": "c\n"
+     },
+     {
+      "value": "d\n"
+     },
+     {
+      "value": "\n"
+     },
+     {
+      "value": "e"
+     },
+     {
+      "value": ""
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "a\nb\r\nc\rd\r\r\ne"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "a\n"
+     },
+     {
+      "value": "b\r\n"
+     },
+     {
+      "value": "c\r"
+     },
+     {
+      "value": "d\r"
+     },
+     {
+      "value": "\r\n"
+     },
+     {
+      "value": "e"
+     },
+     {
+      "value": ""
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "a\nb\r\nc\rd\r\r\ne"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "a\n"
+     },
+     {
+      "value": "b\r\n"
+     },
+     {
+      "value": "c\rd\r\r\n"
+     },
+     {
+      "value": "e"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "a\nb\r\nc\rd\r\r\ne"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "a\nb\r\n"
+     },
+     {
+      "value": "c\rd\r\r\n"
+     },
+     {
+      "value": "e"
+     },
+     {
+      "value": ""
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "a\nb\r\nc\rd\r\r\ne"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "a\nb\r"
+     },
+     {
+      "value": "\nc\r"
+     },
+     {
+      "value": "d\r"
+     },
+     {
+      "value": "\r"
+     },
+     {
+      "value": "\ne"
+     },
+     {
+      "value": ""
+     },
+     {
+      "value": null
+     }
+    ],
+    "files": {
+     "t.txt": "610a620d0a630d640d0d0a65"
+    }
+   },
+   "encoding-utf-8": {
+    "steps": [
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "A\u00e9\u20ac\ud83d\ude00\n"
+     },
+     {
+      "value": null
+     }
+    ],
+    "files": {
+     "t.txt": "41c3a9e282acf09f98800a"
+    }
+   },
+   "encoding-utf-8-sig": {
+    "steps": [
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "A\u00e9\n\u20ac\nz\n"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "\ufeffA\u00e9\n\u20ac\nz\n"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "\u00e9\n"
+     },
+     {
+      "value": null
+     }
+    ],
+    "files": {
+     "plain.txt": "c3a90a",
+     "t.txt": "efbbbf41c3a90ae282ac0a7a0a"
+    }
+   },
+   "encoding-latin-1": {
+    "steps": [
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "InvalidData"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "A\u00e9\u0080\u00ff"
+     },
+     {
+      "value": null
+     }
+    ],
+    "files": {
+     "high.bin": "41e980ff",
+     "t.txt": "41e9ff0a"
+    }
+   },
+   "encoding-ascii": {
+    "steps": [
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "InvalidData"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "A~\n"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "InvalidData"
+     },
+     {
+      "value": null
+     }
+    ],
+    "files": {
+     "high.bin": "4180",
+     "t.txt": "417e0a"
+    }
+   },
+   "encoding-utf-16": {
+    "steps": [
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "A\u00e9\ud83d\ude00\nz"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "A\u00e9"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "InvalidData"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "InvalidData"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "InvalidData"
+     },
+     {
+      "value": null
+     }
+    ],
+    "files": {
+     "bare.bin": "4100e900",
+     "be.bin": "feff004100e9",
+     "lone.bin": "fffe3dd84100",
+     "odd.bin": "fffe41",
+     "t.txt": "fffe4100e9003dd800de0a007a00"
+    }
+   },
+   "invalid-utf-8": {
+    "steps": [
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "InvalidData"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "InvalidData"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "InvalidData"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "InvalidData"
+     },
+     {
+      "value": null
+     }
+    ],
+    "files": {
+     "lone.txt": "",
+     "overlong.bin": "c0af",
+     "surrogate.bin": "eda080",
+     "t.bin": "41ff42"
+    }
+   },
+   "read-boundaries": {
+    "steps": [
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": ""
+     },
+     {
+      "value": ""
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "one\n"
+     },
+     {
+      "value": "two"
+     },
+     {
+      "value": ""
+     },
+     {
+      "value": ""
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "one\n"
+     },
+     {
+      "value": "two"
+     },
+     {
+      "value": ""
+     },
+     {
+      "value": null
+     }
+    ],
+    "files": {
+     "empty.txt": "",
+     "last.txt": "6f6e650a74776f"
+    }
+   },
+   "modes-text": {
+    "steps": [
+     {
+      "value": false
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": true
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "first\nsecond\n"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "AlreadyExists",
+      "path": "t.txt"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": false
+     }
+    ],
+    "files": {
+     "t.txt": "6f7665720a"
+    }
+   },
+   "modes-binary": {
+    "steps": [
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": {
+       "bytes": "000a"
+      }
+     },
+     {
+      "value": {
+       "bytes": "ff0d0a"
+      }
+     },
+     {
+      "value": {
+       "bytes": "0d"
+      }
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": {
+       "bytes": "000aff0d0a0d"
+      }
+     },
+     {
+      "value": {
+       "bytes": ""
+      }
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "AlreadyExists",
+      "path": "t.bin"
+     }
+    ],
+    "files": {
+     "t.bin": ""
+    }
+   },
+   "errors": {
+    "steps": [
+     {
+      "error": "NotFound",
+      "path": "missing.txt"
+     },
+     {
+      "error": "NotFound",
+      "path": "missing.bin"
+     },
+     {
+      "error": "NotFound",
+      "path": "nodir/t.txt"
+     },
+     {
+      "error": "IsADirectory",
+      "path": "."
+     },
+     {
+      "error": "IsADirectory",
+      "path": "."
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "NotADirectory",
+      "path": "t.txt/x"
+     },
+     {
+      "error": "NotADirectory",
+      "path": "t.txt/x"
+     },
+     {
+      "error": "NotFound",
+      "path": "missing.txt"
+     },
+     {
+      "error": "IsADirectory",
+      "path": "."
+     },
+     {
+      "error": "NotADirectory",
+      "path": "t.txt/x"
+     },
+     {
+      "value": true
+     },
+     {
+      "value": false
+     },
+     {
+      "value": null
+     },
+     {
+      "value": false
+     }
+    ],
+    "files": {}
+   },
+   "misuse": {
+    "steps": [
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "unsupported"
+     },
+     {
+      "error": "unsupported"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "closed"
+     },
+     {
+      "error": "closed"
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "unsupported"
+     },
+     {
+      "value": "x\n"
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "closed"
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "unsupported"
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "closed"
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "unsupported"
+     },
+     {
+      "value": null
+     }
+    ],
+    "files": {
+     "t.bin": "",
+     "t.txt": "780a"
+    }
+   }
+  }
+ }
+}

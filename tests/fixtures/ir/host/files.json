@@ -1,0 +1,362 @@
+{
+  "comment": "The scenarios of the IR's host files (#1760, ADR 0010). Each runs in a fresh directory of its own. A step opens (mode r, w, a or x; binary or a text encoding and newline handling), reads, reads a line, writes text, bytes (hex) or UTF-16 code units (hex, for a lone surrogate), closes, tests for or removes a path. golden/files.golden.json holds what CPython does with each step, recorded by record_files.py.",
+  "scenarios": [
+    {
+      "name": "write-universal",
+      "steps": [
+        { "op": "open", "file": "f", "path": "t.txt", "mode": "w", "encoding": "utf-8", "newline": "universal" },
+        { "op": "write", "file": "f", "text": "a\nb\r\nc\rd\n" },
+        { "op": "close", "file": "f" },
+        { "op": "open", "file": "g", "path": "t.txt", "mode": "r", "encoding": "utf-8", "newline": "universal" },
+        { "op": "read", "file": "g" },
+        { "op": "close", "file": "g" }
+      ]
+    },
+    {
+      "name": "write-untranslated",
+      "steps": [
+        { "op": "open", "file": "f", "path": "t.txt", "mode": "w", "encoding": "utf-8", "newline": "untranslated" },
+        { "op": "write", "file": "f", "text": "a\nb\r\nc\rd\n" },
+        { "op": "close", "file": "f" }
+      ]
+    },
+    {
+      "name": "write-lf",
+      "steps": [
+        { "op": "open", "file": "f", "path": "t.txt", "mode": "w", "encoding": "utf-8", "newline": "lf" },
+        { "op": "write", "file": "f", "text": "a\nb\r\nc\rd\n" },
+        { "op": "close", "file": "f" }
+      ]
+    },
+    {
+      "name": "write-crlf",
+      "steps": [
+        { "op": "open", "file": "f", "path": "t.txt", "mode": "w", "encoding": "utf-8", "newline": "crlf" },
+        { "op": "write", "file": "f", "text": "a\nb\r\nc\rd\n" },
+        { "op": "close", "file": "f" }
+      ]
+    },
+    {
+      "name": "write-cr",
+      "steps": [
+        { "op": "open", "file": "f", "path": "t.txt", "mode": "w", "encoding": "utf-8", "newline": "cr" },
+        { "op": "write", "file": "f", "text": "a\nb\r\nc\rd\n" },
+        { "op": "close", "file": "f" }
+      ]
+    },
+    {
+      "name": "read-newlines",
+      "steps": [
+        { "op": "open", "file": "b", "path": "t.txt", "mode": "w", "binary": true },
+        { "op": "write", "file": "b", "bytes": "610a620d0a630d640d0d0a65" },
+        { "op": "close", "file": "b" },
+        { "op": "open", "file": "u", "path": "t.txt", "mode": "r", "encoding": "utf-8", "newline": "universal" },
+        { "op": "read", "file": "u" },
+        { "op": "close", "file": "u" },
+        { "op": "open", "file": "u", "path": "t.txt", "mode": "r", "encoding": "utf-8", "newline": "universal" },
+        { "op": "readline", "file": "u" },
+        { "op": "readline", "file": "u" },
+        { "op": "readline", "file": "u" },
+        { "op": "readline", "file": "u" },
+        { "op": "readline", "file": "u" },
+        { "op": "readline", "file": "u" },
+        { "op": "readline", "file": "u" },
+        { "op": "close", "file": "u" },
+        { "op": "open", "file": "t", "path": "t.txt", "mode": "r", "encoding": "utf-8", "newline": "untranslated" },
+        { "op": "read", "file": "t" },
+        { "op": "close", "file": "t" },
+        { "op": "open", "file": "t", "path": "t.txt", "mode": "r", "encoding": "utf-8", "newline": "untranslated" },
+        { "op": "readline", "file": "t" },
+        { "op": "readline", "file": "t" },
+        { "op": "readline", "file": "t" },
+        { "op": "readline", "file": "t" },
+        { "op": "readline", "file": "t" },
+        { "op": "readline", "file": "t" },
+        { "op": "readline", "file": "t" },
+        { "op": "close", "file": "t" },
+        { "op": "open", "file": "l", "path": "t.txt", "mode": "r", "encoding": "utf-8", "newline": "lf" },
+        { "op": "read", "file": "l" },
+        { "op": "close", "file": "l" },
+        { "op": "open", "file": "l", "path": "t.txt", "mode": "r", "encoding": "utf-8", "newline": "lf" },
+        { "op": "readline", "file": "l" },
+        { "op": "readline", "file": "l" },
+        { "op": "readline", "file": "l" },
+        { "op": "readline", "file": "l" },
+        { "op": "close", "file": "l" },
+        { "op": "open", "file": "c", "path": "t.txt", "mode": "r", "encoding": "utf-8", "newline": "crlf" },
+        { "op": "read", "file": "c" },
+        { "op": "close", "file": "c" },
+        { "op": "open", "file": "c", "path": "t.txt", "mode": "r", "encoding": "utf-8", "newline": "crlf" },
+        { "op": "readline", "file": "c" },
+        { "op": "readline", "file": "c" },
+        { "op": "readline", "file": "c" },
+        { "op": "readline", "file": "c" },
+        { "op": "close", "file": "c" },
+        { "op": "open", "file": "r", "path": "t.txt", "mode": "r", "encoding": "utf-8", "newline": "cr" },
+        { "op": "read", "file": "r" },
+        { "op": "close", "file": "r" },
+        { "op": "open", "file": "r", "path": "t.txt", "mode": "r", "encoding": "utf-8", "newline": "cr" },
+        { "op": "readline", "file": "r" },
+        { "op": "readline", "file": "r" },
+        { "op": "readline", "file": "r" },
+        { "op": "readline", "file": "r" },
+        { "op": "readline", "file": "r" },
+        { "op": "readline", "file": "r" },
+        { "op": "close", "file": "r" }
+      ]
+    },
+    {
+      "name": "encoding-utf-8",
+      "steps": [
+        { "op": "open", "file": "f", "path": "t.txt", "mode": "w", "encoding": "utf-8", "newline": "lf" },
+        { "op": "write", "file": "f", "text": "Aé€😀\n" },
+        { "op": "close", "file": "f" },
+        { "op": "open", "file": "f", "path": "t.txt", "mode": "r", "encoding": "utf-8", "newline": "lf" },
+        { "op": "read", "file": "f" },
+        { "op": "close", "file": "f" }
+      ]
+    },
+    {
+      "name": "encoding-utf-8-sig",
+      "steps": [
+        { "op": "open", "file": "f", "path": "t.txt", "mode": "w", "encoding": "utf-8-sig", "newline": "lf" },
+        { "op": "write", "file": "f", "text": "Aé\n" },
+        { "op": "write", "file": "f", "text": "€\n" },
+        { "op": "close", "file": "f" },
+        { "op": "open", "file": "f", "path": "t.txt", "mode": "a", "encoding": "utf-8-sig", "newline": "lf" },
+        { "op": "write", "file": "f", "text": "z\n" },
+        { "op": "close", "file": "f" },
+        { "op": "open", "file": "f", "path": "t.txt", "mode": "r", "encoding": "utf-8-sig", "newline": "lf" },
+        { "op": "read", "file": "f" },
+        { "op": "close", "file": "f" },
+        { "op": "open", "file": "f", "path": "t.txt", "mode": "r", "encoding": "utf-8", "newline": "lf" },
+        { "op": "read", "file": "f" },
+        { "op": "close", "file": "f" },
+        { "op": "open", "file": "p", "path": "plain.txt", "mode": "w", "encoding": "utf-8", "newline": "lf" },
+        { "op": "write", "file": "p", "text": "é\n" },
+        { "op": "close", "file": "p" },
+        { "op": "open", "file": "p", "path": "plain.txt", "mode": "r", "encoding": "utf-8-sig", "newline": "lf" },
+        { "op": "read", "file": "p" },
+        { "op": "close", "file": "p" }
+      ]
+    },
+    {
+      "name": "encoding-latin-1",
+      "steps": [
+        { "op": "open", "file": "f", "path": "t.txt", "mode": "w", "encoding": "latin-1", "newline": "lf" },
+        { "op": "write", "file": "f", "text": "Aéÿ\n" },
+        { "op": "write", "file": "f", "text": "€" },
+        { "op": "close", "file": "f" },
+        { "op": "open", "file": "b", "path": "high.bin", "mode": "w", "binary": true },
+        { "op": "write", "file": "b", "bytes": "41e980ff" },
+        { "op": "close", "file": "b" },
+        { "op": "open", "file": "f", "path": "high.bin", "mode": "r", "encoding": "latin-1", "newline": "lf" },
+        { "op": "read", "file": "f" },
+        { "op": "close", "file": "f" }
+      ]
+    },
+    {
+      "name": "encoding-ascii",
+      "steps": [
+        { "op": "open", "file": "f", "path": "t.txt", "mode": "w", "encoding": "ascii", "newline": "lf" },
+        { "op": "write", "file": "f", "text": "A~\n" },
+        { "op": "write", "file": "f", "text": "é" },
+        { "op": "close", "file": "f" },
+        { "op": "open", "file": "f", "path": "t.txt", "mode": "r", "encoding": "ascii", "newline": "lf" },
+        { "op": "read", "file": "f" },
+        { "op": "close", "file": "f" },
+        { "op": "open", "file": "b", "path": "high.bin", "mode": "w", "binary": true },
+        { "op": "write", "file": "b", "bytes": "4180" },
+        { "op": "close", "file": "b" },
+        { "op": "open", "file": "f", "path": "high.bin", "mode": "r", "encoding": "ascii", "newline": "lf" },
+        { "op": "read", "file": "f" },
+        { "op": "close", "file": "f" }
+      ]
+    },
+    {
+      "name": "encoding-utf-16",
+      "steps": [
+        { "op": "open", "file": "f", "path": "t.txt", "mode": "w", "encoding": "utf-16", "newline": "lf" },
+        { "op": "write", "file": "f", "text": "Aé" },
+        { "op": "write", "file": "f", "text": "😀\n" },
+        { "op": "close", "file": "f" },
+        { "op": "open", "file": "f", "path": "t.txt", "mode": "a", "encoding": "utf-16", "newline": "lf" },
+        { "op": "write", "file": "f", "text": "z" },
+        { "op": "close", "file": "f" },
+        { "op": "open", "file": "f", "path": "t.txt", "mode": "r", "encoding": "utf-16", "newline": "lf" },
+        { "op": "read", "file": "f" },
+        { "op": "close", "file": "f" },
+        { "op": "open", "file": "b", "path": "be.bin", "mode": "w", "binary": true },
+        { "op": "write", "file": "b", "bytes": "feff004100e9" },
+        { "op": "close", "file": "b" },
+        { "op": "open", "file": "f", "path": "be.bin", "mode": "r", "encoding": "utf-16", "newline": "lf" },
+        { "op": "read", "file": "f" },
+        { "op": "close", "file": "f" },
+        { "op": "open", "file": "b", "path": "bare.bin", "mode": "w", "binary": true },
+        { "op": "write", "file": "b", "bytes": "4100e900" },
+        { "op": "close", "file": "b" },
+        { "op": "open", "file": "f", "path": "bare.bin", "mode": "r", "encoding": "utf-16", "newline": "lf" },
+        { "op": "read", "file": "f" },
+        { "op": "close", "file": "f" },
+        { "op": "open", "file": "b", "path": "odd.bin", "mode": "w", "binary": true },
+        { "op": "write", "file": "b", "bytes": "fffe41" },
+        { "op": "close", "file": "b" },
+        { "op": "open", "file": "f", "path": "odd.bin", "mode": "r", "encoding": "utf-16", "newline": "lf" },
+        { "op": "read", "file": "f" },
+        { "op": "close", "file": "f" },
+        { "op": "open", "file": "b", "path": "lone.bin", "mode": "w", "binary": true },
+        { "op": "write", "file": "b", "bytes": "fffe3dd84100" },
+        { "op": "close", "file": "b" },
+        { "op": "open", "file": "f", "path": "lone.bin", "mode": "r", "encoding": "utf-16", "newline": "lf" },
+        { "op": "read", "file": "f" },
+        { "op": "close", "file": "f" }
+      ]
+    },
+    {
+      "name": "invalid-utf-8",
+      "steps": [
+        { "op": "open", "file": "b", "path": "t.bin", "mode": "w", "binary": true },
+        { "op": "write", "file": "b", "bytes": "41ff42" },
+        { "op": "close", "file": "b" },
+        { "op": "open", "file": "f", "path": "t.bin", "mode": "r", "encoding": "utf-8", "newline": "universal" },
+        { "op": "read", "file": "f" },
+        { "op": "close", "file": "f" },
+        { "op": "open", "file": "b", "path": "surrogate.bin", "mode": "w", "binary": true },
+        { "op": "write", "file": "b", "bytes": "eda080" },
+        { "op": "close", "file": "b" },
+        { "op": "open", "file": "f", "path": "surrogate.bin", "mode": "r", "encoding": "utf-8", "newline": "universal" },
+        { "op": "readline", "file": "f" },
+        { "op": "close", "file": "f" },
+        { "op": "open", "file": "b", "path": "overlong.bin", "mode": "w", "binary": true },
+        { "op": "write", "file": "b", "bytes": "c0af" },
+        { "op": "close", "file": "b" },
+        { "op": "open", "file": "f", "path": "overlong.bin", "mode": "r", "encoding": "utf-8", "newline": "universal" },
+        { "op": "read", "file": "f" },
+        { "op": "close", "file": "f" },
+        { "op": "open", "file": "f", "path": "lone.txt", "mode": "w", "encoding": "utf-8", "newline": "lf" },
+        { "op": "write", "file": "f", "units": "0061d800" },
+        { "op": "close", "file": "f" }
+      ]
+    },
+    {
+      "name": "read-boundaries",
+      "steps": [
+        { "op": "open", "file": "f", "path": "empty.txt", "mode": "w", "encoding": "utf-8", "newline": "universal" },
+        { "op": "close", "file": "f" },
+        { "op": "open", "file": "f", "path": "empty.txt", "mode": "r", "encoding": "utf-8", "newline": "universal" },
+        { "op": "read", "file": "f" },
+        { "op": "readline", "file": "f" },
+        { "op": "close", "file": "f" },
+        { "op": "open", "file": "f", "path": "last.txt", "mode": "w", "encoding": "utf-8", "newline": "lf" },
+        { "op": "write", "file": "f", "text": "one\ntwo" },
+        { "op": "close", "file": "f" },
+        { "op": "open", "file": "f", "path": "last.txt", "mode": "r", "encoding": "utf-8", "newline": "universal" },
+        { "op": "readline", "file": "f" },
+        { "op": "readline", "file": "f" },
+        { "op": "readline", "file": "f" },
+        { "op": "read", "file": "f" },
+        { "op": "close", "file": "f" },
+        { "op": "open", "file": "f", "path": "last.txt", "mode": "r", "encoding": "utf-8", "newline": "universal" },
+        { "op": "readline", "file": "f" },
+        { "op": "read", "file": "f" },
+        { "op": "read", "file": "f" },
+        { "op": "close", "file": "f" }
+      ]
+    },
+    {
+      "name": "modes-text",
+      "steps": [
+        { "op": "exists", "path": "t.txt" },
+        { "op": "open", "file": "f", "path": "t.txt", "mode": "a", "encoding": "utf-8", "newline": "lf" },
+        { "op": "write", "file": "f", "text": "first\n" },
+        { "op": "close", "file": "f" },
+        { "op": "exists", "path": "t.txt" },
+        { "op": "open", "file": "f", "path": "t.txt", "mode": "a", "encoding": "utf-8", "newline": "lf" },
+        { "op": "write", "file": "f", "text": "second\n" },
+        { "op": "close", "file": "f" },
+        { "op": "open", "file": "f", "path": "t.txt", "mode": "r", "encoding": "utf-8", "newline": "lf" },
+        { "op": "read", "file": "f" },
+        { "op": "close", "file": "f" },
+        { "op": "open", "file": "f", "path": "t.txt", "mode": "w", "encoding": "utf-8", "newline": "lf" },
+        { "op": "write", "file": "f", "text": "over\n" },
+        { "op": "close", "file": "f" },
+        { "op": "open", "file": "f", "path": "t.txt", "mode": "x", "encoding": "utf-8", "newline": "lf" },
+        { "op": "open", "file": "n", "path": "new.txt", "mode": "x", "encoding": "utf-8", "newline": "lf" },
+        { "op": "write", "file": "n", "text": "created\n" },
+        { "op": "close", "file": "n" },
+        { "op": "remove", "path": "new.txt" },
+        { "op": "exists", "path": "new.txt" }
+      ]
+    },
+    {
+      "name": "modes-binary",
+      "steps": [
+        { "op": "open", "file": "f", "path": "t.bin", "mode": "x", "binary": true },
+        { "op": "write", "file": "f", "bytes": "000aff0d0a" },
+        { "op": "close", "file": "f" },
+        { "op": "open", "file": "f", "path": "t.bin", "mode": "a", "binary": true },
+        { "op": "write", "file": "f", "bytes": "0d" },
+        { "op": "write", "file": "f", "bytes": "" },
+        { "op": "close", "file": "f" },
+        { "op": "open", "file": "f", "path": "t.bin", "mode": "r", "binary": true },
+        { "op": "readline", "file": "f" },
+        { "op": "readline", "file": "f" },
+        { "op": "readline", "file": "f" },
+        { "op": "close", "file": "f" },
+        { "op": "open", "file": "f", "path": "t.bin", "mode": "r", "binary": true },
+        { "op": "read", "file": "f" },
+        { "op": "read", "file": "f" },
+        { "op": "close", "file": "f" },
+        { "op": "open", "file": "f", "path": "t.bin", "mode": "w", "binary": true },
+        { "op": "close", "file": "f" },
+        { "op": "open", "file": "f", "path": "t.bin", "mode": "x", "binary": true }
+      ]
+    },
+    {
+      "name": "errors",
+      "steps": [
+        { "op": "open", "file": "f", "path": "missing.txt", "mode": "r", "encoding": "utf-8", "newline": "universal" },
+        { "op": "open", "file": "b", "path": "missing.bin", "mode": "r", "binary": true },
+        { "op": "open", "file": "f", "path": "nodir/t.txt", "mode": "w", "encoding": "utf-8", "newline": "universal" },
+        { "op": "open", "file": "f", "path": ".", "mode": "r", "encoding": "utf-8", "newline": "universal" },
+        { "op": "open", "file": "b", "path": ".", "mode": "w", "binary": true },
+        { "op": "open", "file": "f", "path": "t.txt", "mode": "w", "encoding": "utf-8", "newline": "universal" },
+        { "op": "close", "file": "f" },
+        { "op": "open", "file": "f", "path": "t.txt/x", "mode": "r", "encoding": "utf-8", "newline": "universal" },
+        { "op": "open", "file": "b", "path": "t.txt/x", "mode": "w", "binary": true },
+        { "op": "remove", "path": "missing.txt" },
+        { "op": "remove", "path": "." },
+        { "op": "remove", "path": "t.txt/x" },
+        { "op": "exists", "path": "." },
+        { "op": "exists", "path": "t.txt/x" },
+        { "op": "remove", "path": "t.txt" },
+        { "op": "exists", "path": "t.txt" }
+      ]
+    },
+    {
+      "name": "misuse",
+      "steps": [
+        { "op": "open", "file": "w", "path": "t.txt", "mode": "w", "encoding": "utf-8", "newline": "lf" },
+        { "op": "write", "file": "w", "text": "x\n" },
+        { "op": "read", "file": "w" },
+        { "op": "readline", "file": "w" },
+        { "op": "close", "file": "w" },
+        { "op": "close", "file": "w" },
+        { "op": "write", "file": "w", "text": "y\n" },
+        { "op": "read", "file": "w" },
+        { "op": "open", "file": "r", "path": "t.txt", "mode": "r", "encoding": "utf-8", "newline": "lf" },
+        { "op": "write", "file": "r", "text": "z\n" },
+        { "op": "read", "file": "r" },
+        { "op": "close", "file": "r" },
+        { "op": "readline", "file": "r" },
+        { "op": "open", "file": "b", "path": "t.bin", "mode": "w", "binary": true },
+        { "op": "read", "file": "b" },
+        { "op": "close", "file": "b" },
+        { "op": "write", "file": "b", "bytes": "00" },
+        { "op": "open", "file": "b", "path": "t.bin", "mode": "r", "binary": true },
+        { "op": "write", "file": "b", "bytes": "00" },
+        { "op": "close", "file": "b" }
+      ]
+    }
+  ]
+}

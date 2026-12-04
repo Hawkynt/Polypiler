@@ -1,0 +1,1 @@
+- tests/fixtures/ir/host/golden/files.golden.json: what CPython does with every step of the scenarios of tests/fixtures/ir/host/files.json, on a host whose line separator is "\n" and on one whose separator is "\r\n", the oracle of the host files of the IR (#1760) (source: tests/fixtures/ir/host/record_files.py run by CPython 3.14.10 with -I -B)
