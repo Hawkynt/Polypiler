@@ -190,9 +190,21 @@ from outside may hold - every kind but `Currency`, which a module only meets thr
 `@` literals and `Currency` variables (a `Currency` the host passes in a dynamic `Variant` raises error 13).
 Refused where the kinds say it can happen: a `LongLong` in a dynamic `Variant`, `^`, `\`, `Mod`, the
 bitwise operators and a condition of one that may hold a `Currency`, a built-in function other than the
-conversions and the ones above applied to a dynamic `Variant`, `Debug.Print` of one that may be `Null`,
+conversions and the ones above applied to a dynamic `Variant`,
 a `Variant` that may hold an array and another kind, and `Variant` fields. The text of a `Date` that a
 dynamic `Variant` holds raises error 13 when it runs; the text of a typed `Date` is refused.
+
+`Debug.Print` takes the output list of [MS-VBAL] §5.4.5.8 (#1810, `Lowering/VbaLowerer.Print.cs`):
+expressions, `Spc(n)` and `Tab[(n)]`, separated by `;`, by nothing, which acts as `;`, or by `,`,
+which advances to the next print zone of 14 columns, a whole zone from the start of one. `Tab(n)`
+moves to the column n, and where the line is already past it, the line ends and the next one moves
+there. A number other than a `Date` is written after its sign slot (a space, or its `-`) and before a
+space, as ` 5 ` and `-5 `; `Null` is the word, `Empty` nothing, and a dynamic `Variant` is written by
+the kind it holds when it runs. The zone width and the sign slot are spec-derived: no oracle observes
+`Debug.Print`. The text of a line is built as the items come and written once, as a line. A list that
+ends with a separator leaves the line open: it is written with the host's write without a line
+terminator (ADR 0010), and the next `Print` goes on from its column. Only a module that leaves a line
+open carries that column, so only such a module needs a target with a host.
 
 ## Variant parameters and results across the module
 

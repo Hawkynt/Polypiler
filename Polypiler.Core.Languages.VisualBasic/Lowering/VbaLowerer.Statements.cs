@@ -722,6 +722,8 @@ internal sealed partial class VbaLowerer {
         return [this.Echo(call.Arguments, call.Line)];
       }
 
+      if (!this.Script && IsDebugPrint(call.Target))
+        return this.Print(call.Arguments, call.Line);
       if (string.Equals(objectName, "Debug", StringComparison.OrdinalIgnoreCase) && string.Equals(method, "Print", StringComparison.OrdinalIgnoreCase) && call.Arguments.Count == 1) {
         var printed = this.Expression(call.Arguments[0]);
         if (printed.Type.IsVariant && (printed.Tags & VbaTags.Null) != VbaTags.None)

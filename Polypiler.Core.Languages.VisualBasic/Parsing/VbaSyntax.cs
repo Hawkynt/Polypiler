@@ -187,6 +187,13 @@ internal sealed record VbaMember(VbaExpr Target, string Name, int Line) : VbaExp
 
 internal sealed record VbaCall(VbaExpr Target, IReadOnlyList<VbaExpr> Arguments, int Line) : VbaExpr(Line);
 
+/// <summary>
+/// A separator of <c>Debug.Print</c>'s output list (MS-VBAL §5.4.5.8): <c>;</c>, which writes nothing,
+/// or <c>,</c>, which advances to the next print zone (<paramref name="Zone"/>). It stands among the
+/// call's arguments and is no value.
+/// </summary>
+internal sealed record VbaPrintSeparator(bool Zone, int Line) : VbaExpr(Line);
+
 internal sealed record VbaUnary(string Operator, VbaExpr Operand, int Line) : VbaExpr(Line);
 
 internal sealed record VbaBinary(VbaExpr Left, string Operator, VbaExpr Right, int Line) : VbaExpr(Line);
