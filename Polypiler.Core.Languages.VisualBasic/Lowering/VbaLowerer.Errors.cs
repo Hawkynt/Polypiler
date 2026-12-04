@@ -51,6 +51,7 @@ internal sealed partial class VbaLowerer {
     // The errors of objects, and VBScript's 94 of a For loop's Null bound, are raised as the base exception too.
     if (statements.OfType<VbaCallStatement>().Any(IsRaisedAsBase) || declarations.OfType<VbaClassDeclaration>().Any() || this.Script && statements.OfType<VbaFor>().Any())
       this._errRaised = new IrGlobal("ErrRaised", IrType.I32, new IrConst(IrType.I32, 0));
+    this.PreparePrint(statements);
   }
 
   private static bool IsErr(VbaExpr expression) => expression is VbaName { Name: var name } && string.Equals(name, "Err", StringComparison.OrdinalIgnoreCase);

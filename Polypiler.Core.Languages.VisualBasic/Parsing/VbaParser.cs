@@ -326,6 +326,10 @@ internal sealed partial class VbaParser {
   private static VbaCallStatement CallStatement(VbaExpr called, VbaToken keyword)
     => called is VbaCall call ? new(call.Target, call.Arguments, keyword.Line) : new(called, [], keyword.Line);
 
+  /// <summary><c>Debug.Print</c> and its output list: the call of <c>Debug.Print</c> with the items and separators as its arguments.</summary>
+  private static VbaCallStatement Print(VbaToken debug, VbaToken print, List<VbaExpr> items)
+    => new(new VbaMember(new VbaName(debug.Text, "", debug.Line), print.Text, debug.Line), items, debug.Line);
+
   private VbaExpr PushSubject(VbaToken start, VbaExpr subject) {
     this._subjects.Push((start.Line, subject));
     return subject;
