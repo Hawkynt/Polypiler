@@ -85,6 +85,7 @@ internal sealed partial class VbaLowerer(string file, List<Diagnostic> diagnosti
   }
 
   public IrModule? Lower(VbaModule parsed) {
+    parsed = SplitArrays(parsed);
     this._module = parsed.Declarations;
     this._hasClasses = parsed.Declarations.OfType<VbaClassDeclaration>().Any();
     this.NameClasses(parsed.Declarations.OfType<VbaClassDeclaration>());

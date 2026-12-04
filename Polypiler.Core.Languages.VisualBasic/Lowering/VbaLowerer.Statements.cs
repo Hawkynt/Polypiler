@@ -544,6 +544,8 @@ internal sealed partial class VbaLowerer {
         // A store of another kind to a local the framework typed is one no read sees: only its effects stay.
         if (this.Record(name.Name, assigned))
           return Pure(assigned.Expr) ? new IrBlock([]) : new IrExprStmt(assigned.Expr);
+        if (variable is { Local: { } own, Type.IsVariant: true } && this.AssignedArray(own, assigned, binds) is { } whole)
+          return whole;
         var coerced = this.Coerce(binds ? assigned : this.Copied(assigned), variable.Type, line);
         return variable.Local is { } local ? new IrAssign(local, coerced) : new IrGlobalAssign(variable.Global!, coerced);
       case VbaName name:
@@ -554,6 +556,8 @@ internal sealed partial class VbaLowerer {
         var (record, recordType) = this.Place(member.Target, line);
         var (field, fieldType) = this.Field(recordType, member.Name, line);
         return new IrFieldStore(record, field, this.Coerce(this.Copied(this.Expression(value)), fieldType, line));
+      case VbaCall { Target: var held, Arguments: [var index] } when this.ArrayHolder(held) is { } holder:
+        return new IrStore(Payload(holder.Expr), this.Index(index, _sequence, line), this.Coerce(this.LetValue(this.Expression(value)), VbaType.Variant, line));
       case VbaCall { Target: var arrayTarget, Arguments: [var index] }:
         var (array, arrayType) = this.Place(arrayTarget, line);
         if (!arrayType.IsArray)
@@ -583,6 +587,8 @@ internal sealed partial class VbaLowerer {
           return Pure(assigned.Expr) ? new IrBlock([]) : new IrExprStmt(assigned.Expr);
         var coerced = this.Coerce(assigned, variable.Type, line);
         return variable.Local is { } local ? new IrAssign(local, coerced) : new IrGlobalAssign(variable.Global!, coerced);
+      case VbaCall { Target: var held, Arguments: [var index] } when this.ArrayHolder(held) is { } holder:
+        return new IrStore(Payload(holder.Expr), this.Index(index, _sequence, line), this.Coerce(this.SetValue(this.Expression(value)), VbaType.Variant, line));
       case VbaCall { Target: var arrayTarget, Arguments: [var index] }:
         var (array, arrayType) = this.Place(arrayTarget, line);
         if (!arrayType.IsArray)
@@ -890,6 +896,8 @@ internal sealed partial class VbaLowerer {
   private IEnumerable<IrStmt> ReDim(VbaReDimItem item, bool preserve, int line) {
     if (item.Bounds.Count != 1)
       throw this.Unsupported(line, "a multidimensional array");
+    if (this.VariantLocal(item.Target) is { } held)
+      return this.VariantReDim(((VbaName)item.Target).Name, held, item, preserve, line);
     if (item.Target is not VbaName name || this.Lookup(name.Name) is not { Type.IsArray: true } variable)
       throw this.Unresolved(line, "ReDim of something that is no array variable");
 
@@ -921,6 +929,8 @@ internal sealed partial class VbaLowerer {
   }
 
   private IrStmt Erase(VbaExpr target, int line) {
+    if (this.VariantLocal(target) is { } held)
+      return this.VariantErase(((VbaName)target).Name, held);
     if (target is not VbaName name || this.Lookup(name.Name) is not { Type.IsArray: true } variable)
       throw this.Unresolved(line, "Erase of something that is no array variable");
     if (variable.Global is not null)
