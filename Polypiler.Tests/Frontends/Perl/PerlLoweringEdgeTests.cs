@@ -117,7 +117,7 @@ public sealed class PerlLoweringEdgeTests {
   [TestCase("sub f { my $x = f()->[0]; return 1; }", "PLY1720")]
   [TestCase("sub f { my %h = (a => 1); my @x = (1); my $y = $x[0] + $h{a}; $h{b} = 2; return 1; }", "")]
   [TestCase("sub f { my ($s) = @_; my $x = $s->[0]; $s->[1] = 2; return 1; }", "")]
-  [TestCase("sub f { my @a; pop; return 1; }", "PLY1720")]
+  [TestCase("my $x = pop;", "PLY1720")]
   [TestCase("sub f { my @a; my $x = 1; push $x, 1; return 1; }", "PLY1720")]
   [TestCase("sub f { my @a; push @a; return 1; }", "PLY1720")]
   [TestCase("sub f { my ($a) = @_; my @r = (1) x 2; return 1; }", "PLY1720")]

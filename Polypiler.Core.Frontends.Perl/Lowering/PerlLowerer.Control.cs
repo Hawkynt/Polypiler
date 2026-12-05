@@ -124,13 +124,12 @@ internal sealed partial class PerlLowerer {
         return;
     }
 
-    // `push @a, LIST;` and `unshift @a, LIST;` add every value of the list (#1952).
-    if (want == PerlWant.Void && expression is PerlCall { Builtin: true, Name: "push" or "unshift", Arguments: [_, var first, ..] arguments } added
-        && (arguments.Count > 2 || first is PerlVariable { Sigil: '@' } or PerlDeref { Sigil: '@' }) && this.LowerAddStatement(added, statements))
+    if (this.TryLowerAssignmentStatement(expression, statements)) {
+      // A scalar assignment the sub ends with is its value, the variable it assigns (#1907).
+      if (implicitReturn && this._currentReturnType != IrType.Void && expression is PerlAssign assign && IsScalarTarget(assign.Target))
+        statements.Add(new IrReturn(this.Returned(this.LiftExpr(assign.Target is PerlDeclaration { Variables: [var only] } ? only : assign.Target, PerlWant.Scalar))));
       return;
-
-    if (this.TryLowerAssignmentStatement(expression, statements))
-      return;
+    }
 
     // `$x++` and `--$x` of a scalar of any kind as a statement: its value is not wanted.
     if (want == PerlWant.Void && expression is PerlStep { Target: PerlVariable { Sigil: '$' } variable } step

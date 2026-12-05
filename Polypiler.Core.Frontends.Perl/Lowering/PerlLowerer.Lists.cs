@@ -109,12 +109,14 @@ internal sealed partial class PerlLowerer {
   }
 
   /// <summary>
-  /// <c>%h = map { $_ =&gt; 1 } LIST</c>: the values pair up as keys and values, a key without its value
+  /// <c>%h = map { $_ =&gt; 1 } LIST</c> or <c>%h = @a</c> (#1907): the values pair up as keys and values, a key without its value
   /// taking the element type's empty value. A hash that exists is replaced once the pairs are gathered,
   /// its values keeping their type.
   /// </summary>
   private void LowerPairsAssign(PerlVariable hash, IrExpr values, List<IrStmt> statements) {
     var elemType = values.Type.Element!;
+    if (values.Type.IsArray)
+      values = new IrCollection(IrCollectionOp.ListFromArray, IrType.List(elemType), [values]);
     var existed = this.TryLocal(hash.Lexical!, out var existing);
     var mapType = existed ? existing.Type : IrType.Map(IrType.String, elemType, MapOrder.Insertion);
     var valueType = mapType.Element!;
@@ -218,7 +220,7 @@ internal sealed partial class PerlLowerer {
   /// <summary>Adds the values of the pieces to a list, each as the list's element type.</summary>
   private void Append(IrLocal list, IReadOnlyList<ListPiece> pieces, List<IrStmt> statements) {
     var elemType = list.Type.Element!;
-    IrStmt Add(IrExpr value) => new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(list), this.ToCommon(value, elemType)]));
+    IrStmt Add(IrExpr value) => new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(list), this.ToType(value, elemType)]));
     foreach (var piece in pieces) {
       switch (piece) {
         case ValuePiece value:

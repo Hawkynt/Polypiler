@@ -594,7 +594,9 @@ internal sealed partial class PerlLowerer {
       foreach (var node in walked)
         if (node is PerlElement { Hash: false, Aggregate: PerlVariable { Sigil: '@', Name: "_", Lexical: null } aggregate, Index: PerlNumber { Value.IsIntegral: true } index } && index.Value.Integer is >= 0 and < 256)
           allowed.Add(aggregate);
-    return walked.Any(node => node is PerlVariable { Sigil: '@', Name: "_", Lexical: null } && !allowed.Contains(node));
+    // A `shift` or a `pop` without an array past the leading `my $a = shift;` takes from the list (#1907).
+    return walked.Any(node => node is PerlVariable { Sigil: '@', Name: "_", Lexical: null } && !allowed.Contains(node)
+      || node is PerlCall { Builtin: true, Name: "shift" or "pop", Arguments: null or [] } && !allowed.Contains(node));
   }
 
   /// <summary>

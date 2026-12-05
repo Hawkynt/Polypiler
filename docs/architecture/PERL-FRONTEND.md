@@ -178,6 +178,16 @@ keys and values. A `return` in the block, or a block that ends in a statement su
 with `PLY1710`. A `next` or `last` that leaves the block is refused with `PLY1711`. A range that is not
 of integers is refused with `PLY1710`, and a `map` among other items assigned to a hash with `PLY1741`.
 
+`shift` and `pop` (#1907) give the element they remove, `undef` when the array is empty: a scalar of
+any kind for an array of scalars of any kind or of strings, an optional or a reference otherwise; as a
+statement on an empty array they do nothing. Without an array they take `@_`. A sub that shifts past its
+leading `my $a = shift;` statements, or pops, takes its arguments as one list, so `my $c = shift; my %o =
+@_;` and `while (defined(my $v = shift))` work; an anonymous sub that does takes a list of scalars of
+any kind, which its calls gather. `push` and `unshift` add every value of their list in order (an array
+among them as its elements) and give the new number of elements. A hash assigned one array takes its
+pairs. A scalar assignment as the last statement of a sub is its value. A `shift` outside any sub, of
+`@ARGV`, stays refused with `PLY1720`.
+
 No statement is dropped (#1908). Any other top-level statement runs in `main`: a sub of the file
 named like a Moose directive is called, and a declaration whose value is computed runs. The code of an
 `END`, `INIT`, `CHECK` or `UNITCHECK` block is refused with `PLY1730`. A `Test::More` file runs its

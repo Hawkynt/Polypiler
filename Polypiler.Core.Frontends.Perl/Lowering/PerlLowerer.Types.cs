@@ -29,7 +29,7 @@ internal sealed partial class PerlLowerer {
       case "int" or "abs" or "sqrt":
         return this.LowerUnaryScalar(call.Name, call.Arguments![0]);
       case "push" or "pop" or "shift" or "unshift":
-        return this.LowerListMutation(call);
+        return this.LowerListMutation(call, want);
       case "length":
         return this.LowerLength(call);
       case "substr":
@@ -89,6 +89,9 @@ internal sealed partial class PerlLowerer {
     if (call.Code is PerlVariable { Sigil: '$', Lexical: { } lexical } && this.TryLocal(lexical, out var fnLocal) && fnLocal.Type.IsFunction) {
       var sig = fnLocal.Type.Signature!;
       var rawArgs = (call.Arguments ?? []).Select(a => this.LiftExpr(a, PerlWant.List)).ToArray();
+      // An anonymous sub that takes its @_ as a list gets the arguments gathered into one (#1907).
+      if (this._closureLocals.TryGetValue(lexical, out var lambda) && lambda.Parameters is [{ Name: "_args" } list])
+        return new IrInvoke(sig.Result, new IrLocalRef(fnLocal), [new IrCollection(IrCollectionOp.ListOf, list.Type, [.. rawArgs.Select(this.Boxed)])]);
       var argExprs = rawArgs.Select((a, idx) => idx < sig.Parameters.Count ? this.ToType(a, sig.Parameters[idx]) : a).ToArray();
       return new IrInvoke(sig.Result, new IrLocalRef(fnLocal), argExprs);
     }
@@ -376,7 +379,14 @@ internal sealed partial class PerlLowerer {
     // The @_ of an anonymous sub is its own, never the list of the sub around it.
     var savedArgs = this._argsList;
     this._argsList = null;
-    this.ExtractParameters(nested, bodyNodes, this._currentPackage, this._currentSubName + "_closure", parameters, consumed);
+    // An anonymous sub that shifts or pops its @_, `sub { $sum += shift }`, takes its arguments as one
+    // list of scalars of any kind, which its calls gather (#1907).
+    if (ReadsArgumentList(nested, bodyNodes) && PerlWalk.Descendants(nested.Body!, intoSubs: false).Any(node => node is PerlCall { Builtin: true, Name: "shift" or "pop", Arguments: null or [] })) {
+      this._argsList = new IrLocal("_args", IrType.List(IrType.Variant));
+      parameters.Add(this._argsList);
+    } else {
+      this.ExtractParameters(nested, bodyNodes, this._currentPackage, this._currentSubName + "_closure", parameters, consumed);
+    }
     this.LowerStatements(bodyNodes, bodyStmts, consumed, PerlWant.Unknown, allowImplicitReturn: true);
     this._argsList = savedArgs;
     if (bodyStmts.Count == 0 || bodyStmts[^1] is not IrReturn)
