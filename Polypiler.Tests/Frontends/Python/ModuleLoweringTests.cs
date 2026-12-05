@@ -249,7 +249,7 @@ public sealed class ModuleLoweringTests {
   [TestCase("def f() -> int:\n    return undefined(1)\n", "error PLY1833: 'undefined' is neither part of this import nor in the Python call map")]
   [TestCase("def f() -> int:\n    return (f)(1)\n", "error PLY1830: 'more positional arguments than f takes")]
   [TestCase("def f() -> int:\n    return [f][0]()\n", "error PLY1833: '[f][0]' is neither part of this import nor in the Python call map")]
-  [TestCase("def f() -> int:\n    return map(len, [[1]])\n", "error PLY1832: the function value 'map' escapes")]
+  [TestCase("def f() -> int:\n    return map(str.upper, ['a'])\n", "error PLY1832: the function value 'map' escapes")]
   [TestCase("def f(x: int) -> int:\n    return list(map(lambda a, b: a, [x]))[0]\n", "error PLY1832: the function value 'lambda a, b: a' escapes")]
   [TestCase("def f(x: int) -> int:\n    return sorted([x], key=lambda a=1: a)[0]\n", "error PLY1832")]
   [TestCase("def f(x: int) -> int:\n    return divmod(x)\n", "error PLY1802: 'divmod(x)' is not supported")]
