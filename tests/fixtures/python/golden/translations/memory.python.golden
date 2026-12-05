@@ -9,7 +9,7 @@ import struct
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
-__all__ = ["Tuple1", "Tuple2", "Tuple3", "Tuple4", "adler32", "aliased_rows", "append_pop", "augmented_store", "bytearray_store", "bytes_index", "bytes_of_list", "bytes_ops", "bytes_slice", "characters", "comprehension", "concat_copy", "contains", "divmod_tuple", "encode", "encode_surrogate", "enumerated", "extend_self", "float_list", "folds", "from_bytes", "from_bytes_signed", "generator_any", "index", "iterate_growing", "list_equal", "list_of", "max_args", "min_empty", "nested_comprehension", "pop_empty", "repeat", "reversed_loop", "slice_open", "slice_sum", "sorted_by_key", "sorted_values", "store", "string_in", "string_iteration", "strings", "struct_big", "struct_floats", "struct_from", "struct_range", "struct_short", "struct_unpack", "sum_start", "swap_return", "to_bytes", "to_bytes_unsigned", "tuples", "zipped"]
+__all__ = ["Tuple1", "Tuple2", "Tuple3", "Tuple4", "UnicodeEncodeError", "adler32", "aliased_rows", "append_pop", "augmented_store", "bytearray_store", "bytes_index", "bytes_of_list", "bytes_ops", "bytes_slice", "characters", "comprehension", "concat_copy", "contains", "divmod_tuple", "encode", "encode_surrogate", "enumerated", "extend_self", "float_list", "folds", "from_bytes", "from_bytes_signed", "generator_any", "index", "iterate_growing", "list_equal", "list_of", "max_args", "min_empty", "nested_comprehension", "pop_empty", "repeat", "reversed_loop", "slice_open", "slice_sum", "sorted_by_key", "sorted_values", "store", "string_in", "string_iteration", "strings", "struct_big", "struct_floats", "struct_from", "struct_range", "struct_short", "struct_unpack", "sum_start", "swap_return", "to_bytes", "to_bytes_unsigned", "tuples", "zipped"]
 
 
 def _ply_checked(value: int, low: int, high: int) -> int:
@@ -234,6 +234,11 @@ class Tuple4:
 
     def __hash__(self) -> int:
         return hash((self.item0 if self.item0 == self.item0 else 0.0, self.item1 if self.item1 == self.item1 else 0.0, self.item2))
+
+
+class UnicodeEncodeError(ValueError):
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
 
 
 def index(i: int) -> int:
@@ -1898,7 +1903,7 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
   "outputs": [
     {
       "path": "memory.py",
-      "sha256": "0ac7d1959e0ef111374885fde756424ee1dc7ede04c5bb0f1e72891d6af348d1",
+      "sha256": "90441e74a02fc00f31153c4d756977488d596067ca47b9894542528884575901",
       "role": "source"
     }
   ],
