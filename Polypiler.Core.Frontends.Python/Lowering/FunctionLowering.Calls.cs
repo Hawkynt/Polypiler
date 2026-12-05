@@ -175,6 +175,9 @@ internal sealed partial class FunctionLowering {
     if (name == "open")
       return this.Open(call);
 
+    if (name == "print")
+      return (this.Printed(call), PyType.None);
+
     if (this.SequenceBuiltin(call, name, expected) is { } sequence)
       return sequence;
 
@@ -233,6 +236,8 @@ internal sealed partial class FunctionLowering {
         return (new IrFieldLoad(argument.Value, IrExceptionClass.Message), PyType.Str);
       case "str" when argument.Type is { Kind: PyKind.Optional, Element: { Kind: PyKind.Object, Class.IsException: true } }:
         return (this.Effect(this.Helpers.OptionalExceptionText(argument.Value)), PyType.Str);
+      case "str" when argument.Type is { Kind: PyKind.Optional, Element.Kind: PyKind.Int or PyKind.Float or PyKind.Bool or PyKind.Str }:
+        return (this.OptionalText(arguments[0], argument), PyType.Str);
       case "str":
         return (this.Text(call, argument, false), PyType.Str);
       case "bool":
@@ -332,6 +337,9 @@ internal sealed partial class FunctionLowering {
 
     if (module is "os" or "os.path")
       return this.Os(call, module, name);
+
+    if (module is "sys" or "sys.stdout" or "sys.stderr")
+      return this.Sys(call, module, name);
 
     if (module != "math" || call.Nodes("keywords").Count > 0)
       throw this.Refuse(call, PythonFrontend.UnresolvedDescriptor, $"'{module}.{name}' is neither part of this import nor in the Python call map");
