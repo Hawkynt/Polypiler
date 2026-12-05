@@ -70,7 +70,13 @@ internal enum PyKind {
   File,
 
   /// <summary>The iterator <c>iter(x)</c> makes (#1870): the IR's cursor, which <c>next</c> steps and no loop closes.</summary>
-  Cursor
+  Cursor,
+
+  /// <summary>
+  /// A <c>range</c> (#1870): iterable anew by every <c>for</c>, a restartable sequence of the IR, and no
+  /// iterator, so <c>next</c> of one is CPython's <c>TypeError</c>. Its element is <c>int</c>.
+  /// </summary>
+  Range
 
 }
 
@@ -149,6 +155,9 @@ internal sealed class PyType : IEquatable<PyType> {
   /// <summary>The iterator <c>iter(x)</c> makes of values of a type.</summary>
   public static PyType Cursor(PyType element) => new(PyKind.Cursor, element);
 
+  /// <summary>A <c>range</c> of ints.</summary>
+  public static PyType Range { get; } = new(PyKind.Range, Int);
+
   /// <summary>A table of numbers of the module.</summary>
   public static PyType Table(PyType element) => new(PyKind.Table, element);
 
@@ -210,6 +219,7 @@ internal sealed class PyType : IEquatable<PyType> {
     PyKind.Optional => $"{this.Element} | None",
     PyKind.Iterator => $"Iterator[{this.Element}]",
     PyKind.Cursor => $"iter[{this.Element}]",
+    PyKind.Range => "range",
     PyKind.Table => $"tuple[{this.Element}, ...]",
     PyKind.Dict => $"dict[{this.Key}, {this.Element}]",
     PyKind.Set => $"set[{this.Element}]",
@@ -238,6 +248,7 @@ internal static class PyTypes {
     PyKind.Optional => IsReference(type.Element!) ? Ir(type.Element!) : IrType.Optional(Held(type.Element!)),
     PyKind.Iterator => IrType.Sequence(Ir(type.Element!), false),
     PyKind.Cursor => IrType.Cursor(Ir(type.Element!)),
+    PyKind.Range => IrType.Sequence(IrType.BigInt, true),
     PyKind.Table => IrType.Array(Held(type.Element!)),
     // A key and an element of a set are held as a field holds them: the IR keeps no bigint key.
     PyKind.Dict => IrType.Map(Held(type.Key!), Ir(type.Element!), MapOrder.Insertion),
@@ -270,8 +281,8 @@ internal static class PyTypes {
     => type.Kind is PyKind.Int or PyKind.Bool or PyKind.Str
       || (type.Kind == PyKind.Object && type.Class!.Kind == ClassKind.Plain && type.Class.Method("__eq__") is null);
 
-  /// <summary>Whether a type can be a value of a dict: anything a list can hold but an optional, <c>None</c> and a generator.</summary>
-  public static bool Mappable(PyType type) => type.Kind is not (PyKind.Optional or PyKind.None or PyKind.Iterator or PyKind.Unknown);
+  /// <summary>Whether a type can be a value of a dict: anything a list can hold but an optional, <c>None</c>, a generator and a range.</summary>
+  public static bool Mappable(PyType type) => type.Kind is not (PyKind.Optional or PyKind.None or PyKind.Iterator or PyKind.Range or PyKind.Unknown);
 
   /// <summary>Whether a type is a number: <c>bool</c>, <c>int</c> or <c>float</c>.</summary>
   public static bool IsNumber(PyType type) => type.IsNumber;

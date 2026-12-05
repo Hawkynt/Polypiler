@@ -29,8 +29,8 @@ internal sealed partial class FunctionLowering {
     var source = this.Value(arguments[0]);
     var cursor = source.Type.Kind switch {
       PyKind.Cursor => source.Value,
-      // A range is iterable, no iterator: next() of it raises TypeError.
-      PyKind.Iterator when this.BuiltinCall(arguments[0]) != "range" => IrCursors.Of(IrCursorOp.Open, source.Value),
+      // A range (PyKind.Range) is iterable, no iterator: next() of it raises TypeError.
+      PyKind.Iterator => IrCursors.Of(IrCursorOp.Open, source.Value),
       _ => throw this.Unsupported(call, $"next of a value of the type {source.Type}, which is no iterator; iter(x) makes one of it, and")
     };
     var element = source.Type.Element!;

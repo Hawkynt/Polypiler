@@ -112,6 +112,7 @@ internal static class TypeHints {
       "str" => PyType.Str,
       "bytes" => PyType.Bytes,
       "bytearray" => PyType.ByteArray,
+      "range" => PyType.Range,
       "None" => PyType.None,
       _ when Classes.IsBuiltinException(name) => PyType.Object(Classes.Builtin(name)),
       _ => null

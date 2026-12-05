@@ -127,7 +127,7 @@ internal sealed class ModuleEvaluation(LoweringContext context, Typing.TypeInfer
     if (prefix.Count == 0 && IsConstant(value))
       return new ConstantValue(type, value, null);
 
-    if (type.Kind is PyKind.Object or PyKind.Iterator or PyKind.None or PyKind.Optional or PyKind.Dict or PyKind.Set)
+    if (type.Kind is PyKind.Object or PyKind.Iterator or PyKind.Range or PyKind.None or PyKind.Optional or PyKind.Dict or PyKind.Set)
       throw module.File.Refuse(expression, PythonFrontend.UnsupportedStatementDescriptor,
         $"statement 'module-level {module.File.Quote(expression)}' of the type {type} is not supported by the Python frontend");
 

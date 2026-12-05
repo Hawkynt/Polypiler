@@ -168,7 +168,7 @@ internal static class ExpressionTypes {
 
   /// <summary>The element a value of a type gives when it is indexed or iterated - of a dict its keys; <see langword="null"/> for a type that is no sequence.</summary>
   public static PyType? Element(PyType type) => type.Kind switch {
-    PyKind.List or PyKind.Table or PyKind.Iterator or PyKind.Set or PyKind.File or PyKind.Cursor => type.Element,
+    PyKind.List or PyKind.Table or PyKind.Iterator or PyKind.Set or PyKind.File or PyKind.Cursor or PyKind.Range => type.Element,
     PyKind.Dict => type.Key,
     PyKind.Str => PyType.Str,
     PyKind.Bytes or PyKind.ByteArray => PyType.Int,
@@ -300,7 +300,7 @@ internal static class ExpressionTypes {
       case "iter":
         return First().Kind == PyKind.Cursor ? First() : Element(First()) is { } stepped ? PyType.Cursor(stepped) : PyType.Unknown;
       case "next":
-        return First().Kind is PyKind.Cursor or PyKind.Iterator ? First().Element! : PyType.Unknown;
+        return First().Kind is PyKind.Cursor or PyKind.Iterator or PyKind.Range ? First().Element! : PyType.Unknown;
       case "tuple":
         return First().Kind == PyKind.Tuple ? First() : PyType.Unknown;
       case "sum":
@@ -313,7 +313,7 @@ internal static class ExpressionTypes {
 
         return Joined(types);
       case "range":
-        return PyType.Iterator(PyType.Int);
+        return PyType.Range;
       case "enumerate":
         return PyType.Iterator(PyType.Tuple([PyType.Int, ElementOfFirst()]));
       case "zip" when types.Count == 2:

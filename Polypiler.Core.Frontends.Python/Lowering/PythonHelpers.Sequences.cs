@@ -469,18 +469,21 @@ internal sealed partial class PythonHelpers {
           Assign(at, Plus(Ref(at), Ref(width))))));
     });
 
-  /// <summary><c>range(start, stop, step)</c> as a sequence: <c>ValueError</c> for a zero step when it is made, the numbers when it is enumerated.</summary>
+  /// <summary>
+  /// <c>range(start, stop, step)</c> as a restartable sequence: <c>ValueError</c> for a zero step when it
+  /// is made, the numbers from the start whenever it is enumerated, as a range object gives them.
+  /// </summary>
   public IrCall Range(IrExpr start, IrExpr stop, IrExpr step) {
     // The step is checked where the range is made, as an argument: the iterator's body runs only when it is enumerated.
     var checkedStep = step is IrBigConst { Value.IsZero: false } ? step : this.Call("PyRangeStep", IrType.BigInt, [step], name => {
       var c = Local("step", IrType.BigInt);
       return Function(name, IrType.BigInt, [c], [], If(Equal(Ref(c), Big(0)), Raise(IrExceptionClass.ArgumentException, "range() arg 3 must not be zero")), Return(Ref(c)));
     });
-    return this.Call("PyRange", IrType.Sequence(IrType.BigInt, false), [start, stop, checkedStep], name => {
+    return this.Call("PyRange", IrType.Sequence(IrType.BigInt, true), [start, stop, checkedStep], name => {
       var (a, b, c, k, more) = (Local("start", IrType.BigInt), Local("stop", IrType.BigInt), Local("step", IrType.BigInt), Local("k", IrType.BigInt), Local("more", IrType.Bool));
       // The numbers are exact at every magnitude, so whether another one follows is the test of the bound by the sign of the step.
       IrExpr Inside() => Choose(Binary(IrBinaryOp.Greater, Ref(c), Big(0)), Less(Ref(k), Ref(b)), Binary(IrBinaryOp.Greater, Ref(k), Ref(b)));
-      return Function(name, IrType.Sequence(IrType.BigInt, false), [a, b, c], [k, more],
+      return Function(name, IrType.Sequence(IrType.BigInt, true), [a, b, c], [k, more],
         new IrDeclare(k, Ref(a)),
         new IrDeclare(more, Inside()),
         new IrWhile(Ref(more), Block(
