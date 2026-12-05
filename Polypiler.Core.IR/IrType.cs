@@ -484,8 +484,8 @@ public sealed record IrType {
   /// <summary>Whether the type is an enum, an integer type with names.</summary>
   public bool IsEnum => this.Declaration is IrEnumType;
 
-  /// <summary>The integer type of the values of an enum type; any other type itself.</summary>
-  public IrType Integral => this.Declaration is IrEnumType declared ? declared.Underlying : this;
+  /// <summary>The integer type of the values of an enum type, the <see cref="Representation"/> of a logical type; any other type itself.</summary>
+  public IrType Integral => this.Declaration is IrEnumType declared ? declared.Underlying : this.Representation;
 
   /// <summary>Whether the type is the string type <c>str</c>.</summary>
   public bool IsString => this.Kind == IrTypeKind.String;

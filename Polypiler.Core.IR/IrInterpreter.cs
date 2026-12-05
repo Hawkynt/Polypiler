@@ -977,6 +977,10 @@ public static partial class IrInterpreter {
     private static object Convert(IrConvert conversion, object operand) {
       var from = conversion.Operand.Type;
       var to = conversion.Type;
+      // A change of the logical type alone changes no bit (ADR 0011).
+      if (from.Representation == to.Representation)
+        return operand;
+      (from, to) = (from.Representation, to.Representation);
       if (from.IsBigInt || to.IsBigInt)
         return ConvertBig(from, to, conversion.Contract, operand);
 
