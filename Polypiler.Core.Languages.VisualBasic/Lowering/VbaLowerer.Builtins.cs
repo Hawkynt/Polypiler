@@ -95,6 +95,29 @@ internal sealed partial class VbaLowerer {
         End If
     End Function
 
+    Private Function PlyInStrRev(ByVal s As String, ByVal find As String, ByVal start As Long) As Long
+        If start = 0 Or start < -1 Then Error 5
+        If start = -1 Then start = Len(s)
+        If Len(s) = 0 Or start > Len(s) Then
+            PlyInStrRev = 0
+        ElseIf Len(find) = 0 Then
+            PlyInStrRev = start
+        ElseIf start < Len(find) Then
+            PlyInStrRev = 0
+        Else
+            PlyInStrRev = PlyIrLastIndexOf(s, find, start - Len(find)) + 1
+        End If
+    End Function
+
+    Private Function PlyStrReverse(ByVal s As String) As String
+        Dim i As Long
+        i = Len(s)
+        Do While i > 0
+            PlyStrReverse = PlyStrReverse & PlyIrSubstring(s, i - 1, 1)
+            i = i - 1
+        Loop
+    End Function
+
     Private Function PlyAscW(ByVal s As String) As Long
         If Len(s) = 0 Then Error 5
         PlyAscW = PlyIrCodeUnit(s, 0)
@@ -261,10 +284,10 @@ internal sealed partial class VbaLowerer {
     var inspects = key is "isempty" or "isnull" or "vartype" or "typename" or "isnumeric" or "cvar" or "isobject" or "isarray";
     // A built-in that converts a Variant of no proven kind as cscript does: as CDbl, CStr or CLng (#1806).
     var converts = key is "sqr" or "log" or "exp" or "sin" or "cos" or "tan" or "atn" or "sgn" or "int" or "fix" or "abs" or "hex"
-      or "len" or "left" or "right" or "mid" or "instr" or "ucase" or "lcase" or "trim" or "ltrim" or "rtrim" or "replace" or "split"
+      or "len" or "left" or "right" or "mid" or "instr" or "instrrev" or "strreverse" or "ucase" or "lcase" or "trim" or "ltrim" or "rtrim" or "replace" or "split"
       or "asc" or "ascw" or "chr" or "chrw" or "space" or "val" or "strcomp";
     // The ones that give Null for a Null string, as Microsoft's reference states; the others raise error 94.
-    var passesNull = key is "len" or "left" or "right" or "mid" or "instr" or "ucase" or "lcase" or "trim" or "ltrim" or "rtrim" or "strcomp";
+    var passesNull = key is "len" or "left" or "right" or "mid" or "instr" or "instrrev" or "ucase" or "lcase" or "trim" or "ltrim" or "rtrim" or "strcomp";
     var nulls = new List<IrExpr>();
     VbaValue Argument(int index) {
       var value = index < arguments.Count ? this.Expression(arguments[index]) : throw this.Unresolved(line, $"{name} needs {index + 1} arguments");
@@ -442,6 +465,18 @@ internal sealed partial class VbaLowerer {
             return arguments.Count == 2 ? this.Helper("PlyInStr", new(I32(1), VbaType.Long), Text(0), Text(1)) : this.Helper("PlyInStr", Long(0), Text(1), Text(2));
           // vbTextCompare: the strings compared as their lower case.
           return this.Helper("PlyInStr", Long(0), this.Cased(Text(1), false), this.Cased(Text(2), false));
+        case "instrrev":
+          // InStrRev(string, find[, start[, compare]]): start -1, the default, is the end of the string.
+          Arity(2, 3, 4);
+          var (searched, sought) = (Text(0), Text(1));
+          var from = arguments.Count > 2 ? Long(2) : new(I32(-1), VbaType.Long);
+          return arguments.Count < 4 || this.Compare(arguments[3], name, line) == 0
+            ? this.Helper("PlyInStrRev", searched, sought, from)
+            // vbTextCompare: the strings compared as their lower case.
+            : this.Helper("PlyInStrRev", this.Cased(searched, false), this.Cased(sought, false), from);
+        case "strreverse":
+          Arity(1);
+          return this.Helper("PlyStrReverse", Text(0));
         case "ucase" or "lcase":
           Arity(1);
           return this.Cased(Text(0), key == "ucase");
@@ -540,7 +575,7 @@ internal sealed partial class VbaLowerer {
             this.Temporary(probed.Expr.Type, probed.Expr);
           return new(new IrConst(IrType.Bool, probed.Type.IsArray ? 1 : 0), VbaType.Boolean);
         case "ismissing" or "isobject" or "format" or "now" or "date" or "time" or "timer" or "rnd" or "cdec"
-          or "strconv" or "strreverse" or "instrrev" or "doevents" or "environ" or "shell" or "createobject" or "getobject" or "msgbox" or "inputbox" or "error":
+          or "strconv" or "doevents" or "environ" or "shell" or "createobject" or "getobject" or "msgbox" or "inputbox" or "error":
           throw this.Unsupported(line, name);
         default:
           return null;
@@ -548,7 +583,7 @@ internal sealed partial class VbaLowerer {
     }
   }
 
-  /// <summary>An operation of the IR as a helper names it: <c>PlyIrSubstring</c>, <c>PlyIrIndexOf</c>, <c>PlyIrCodeUnit</c>, <c>PlyIrFromCodeUnit</c>, <c>PlyIrRepeat</c>, <c>PlyIrPow</c>, <c>PlyIrSqrt</c>, <c>PlyIrLog</c>, <c>PlyIrExp</c>.</summary>
+  /// <summary>An operation of the IR as a helper names it: <c>PlyIrSubstring</c>, <c>PlyIrIndexOf</c>, <c>PlyIrLastIndexOf</c>, <c>PlyIrCodeUnit</c>, <c>PlyIrFromCodeUnit</c>, <c>PlyIrRepeat</c>, <c>PlyIrPow</c>, <c>PlyIrSqrt</c>, <c>PlyIrLog</c>, <c>PlyIrExp</c>.</summary>
   private VbaValue Primitive(string key, IReadOnlyList<VbaExpr> arguments, int line) {
     var values = arguments.Select(this.Expression).ToList();
     switch (key) {
@@ -571,6 +606,7 @@ internal sealed partial class VbaLowerer {
     return key switch {
       "plyirsubstring" => new(new IrIntrinsic(IrIntrinsicOp.StrSubstring, IrType.String, [values[0].Expr, Long(1), Long(2)]), VbaType.String),
       "plyirindexof" => new(new IrIntrinsic(IrIntrinsicOp.StrIndexOf, IrType.I32, [values[0].Expr, values[1].Expr, Long(2)]), VbaType.Long),
+      "plyirlastindexof" => new(new IrIntrinsic(IrIntrinsicOp.StrLastIndexOf, IrType.I32, [values[0].Expr, values[1].Expr, Long(2)]), VbaType.Long),
       "plyircodeunit" => new(new IrConvert(IrType.I32, new IrIntrinsic(IrIntrinsicOp.StrCodeUnitAt, IrType.U16, [values[0].Expr, Long(1)])), VbaType.Long),
       "plyirfromcodeunit" => new(new IrIntrinsic(IrIntrinsicOp.StrFromCodeUnit, IrType.String, [new IrConvert(IrType.U16, Long(0))]), VbaType.String),
       "plyirreplace" => new(new IrIntrinsic(IrIntrinsicOp.StrReplaceAll, IrType.String, [values[0].Expr, values[1].Expr, values[2].Expr]), VbaType.String),

@@ -174,7 +174,7 @@ public sealed class VisualBasicLoweringEdgeTests {
   }
 
   private static System.Collections.Generic.IEnumerable<string> Unsupported() => [
-    "IsMissing(x)", "IsObject(x)", "Format(x)", "Now", "Date", "Time", "Timer", "Rnd", "CDec(1)", "StrConv(\"a\", 1)", "StrReverse(\"a\")", "InStrRev(\"a\", \"b\")",
+    "IsMissing(x)", "IsObject(x)", "Format(x)", "Now", "Date", "Time", "Timer", "Rnd", "CDec(1)", "StrConv(\"a\", 1)",
     "DoEvents", "Environ(\"a\")", "Shell(\"a\")", "CreateObject(\"a\")", "GetObject(\"a\")", "MsgBox(\"a\")", "InputBox(\"a\")", "Error(1)"
   ];
 

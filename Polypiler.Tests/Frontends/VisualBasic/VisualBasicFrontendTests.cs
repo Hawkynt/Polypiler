@@ -409,7 +409,7 @@ public sealed class VisualBasicFrontendTests {
   [TestCase("Public Function F() As Long\n    Static n As Long\nEnd Function", "Static")]
   [TestCase("Public Function F() As Long\n    Set x = Nothing\nEnd Function", "Set")]
   [TestCase("Public Function F() As Long\n    GoTo L\nL:\nEnd Function", "GoTo")]
-  [TestCase("Public Function F() As Long\n    F = StrReverse(\"a\")\nEnd Function", "StrReverse")]
+  [TestCase("Public Function F() As Long\n    F = StrConv(\"a\", 1)\nEnd Function", "StrConv")]
   [TestCase("Public Function F() As Long\n    F = 1 Like 2\nEnd Function", "Like")]
   [TestCase("Public Function F() As String\n    F = Err.Source\nEnd Function", "Err.Source")]
   [TestCase("Public Function F() As Long\n    Dim a(1, 2) As Long\nEnd Function", "multidimensional")]
