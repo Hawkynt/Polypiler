@@ -490,11 +490,14 @@ the target has standard output: C# and JavaScript on node; every other backend r
   `sq = square` - is expanded before the scopes are resolved (`AliasExpansion`). The variable must be
   bound once, in a block before the statements that call it, read only as a callee, and unknown to the
   functions nested in the function. Each call through it then calls what it names, and the assignment
-  goes. A receiver the function may rebind (a local, or a path from a parameter such as `self.items`)
-  is kept in a variable new to the module where the alias stands, as Python binds it there. A name or
-  a path from a name the function never binds is read again at the call. An alias that is returned,
-  passed, assigned twice, read in a nested function or copied from a name the function assigns stays a
-  function value, `PLY1832`.
+  goes. A receiver is read again at the call only when no call can rebind it: a parameter the function
+  never assigns, or a local bound once before the alias, neither seen by a nested function. Any other
+  receiver - a global, a closure variable another function rebinds through `nonlocal`, an attribute path
+  such as `self.items`, a local bound again - is kept in a variable new to the module where the alias
+  stands, as Python binds it there. A copied name must be a function of the module or a built-in that no
+  function binds or declares `global` and the module binds once at most. An alias that is returned,
+  passed, assigned twice, read in a nested function or copied from any other name stays a function
+  value, `PLY1832`.
 - **Generators**: a function with `yield` or `yield from` is an iterator function of #1327 - its
   body runs when the sequence is enumerated, and a `for` that leaves early closes it. A `yield` inside
   a `try` with handlers and a nested generator are `PLY1832`.
