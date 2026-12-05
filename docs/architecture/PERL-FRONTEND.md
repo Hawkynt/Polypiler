@@ -167,8 +167,12 @@ what each call passes, and the second applies it.
 A key of a hash literal is stored as its text, as perl stores it: `(10 => 1, 2.5 => 2)` has the keys
 `"10"` and `"2.5"` (#1961).
 
-No call copies a list or a hash, so aliasing is kept. Reading a missing key from a map of variants gives
-`undef`.
+`push @a, LIST;` and `unshift @a, LIST;` add every value of the list in order, an array among them as its
+elements as they were before the statement (#1952); several values or an array as the value of a `push`
+are refused with `PLY1720`. No call copies a list or a hash, so aliasing is kept. Reading a missing key from a map of variants gives
+`undef`. A map of strings reads the same way (#1947): a string has no optional form, so its element is a
+scalar of any kind, the string or `undef`. A number with a fraction stored where only integers are held,
+an element of an array of integers that `/=` divides, is refused with `PLY1702` (#1948).
 
 A sub that reads `@_` beyond its unpacking (`scalar(@_)`, `foreach (@_)`, `$_[$i]` next to a `my (...) =
 @_` or a leading `shift`) takes one parameter, its `@_` list, and each call packs its arguments into it

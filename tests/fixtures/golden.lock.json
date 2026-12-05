@@ -2167,6 +2167,21 @@
       "bytes": 1251
     },
     {
+      "path": "tests/fixtures/batch/golden/ir/batch_findstr-hit.bat.ir.golden",
+      "sha256": "8af7a6b7e0148f8d45d80dc5ed3177ba6463f9342fe0c002142126fedb872e54",
+      "bytes": 653
+    },
+    {
+      "path": "tests/fixtures/batch/golden/ir/batch_findstr-miss.bat.ir.golden",
+      "sha256": "8af7a6b7e0148f8d45d80dc5ed3177ba6463f9342fe0c002142126fedb872e54",
+      "bytes": 653
+    },
+    {
+      "path": "tests/fixtures/batch/golden/ir/batch_findstr-space.bat.ir.golden",
+      "sha256": "8af7a6b7e0148f8d45d80dc5ed3177ba6463f9342fe0c002142126fedb872e54",
+      "bytes": 653
+    },
+    {
       "path": "tests/fixtures/batch/golden/ir/batch_for-l.bat.ir.golden",
       "sha256": "6443f410956e2f0e8b59b19d0516748554a7cc0b062cc69ba6b9bcf4b9ed59ee",
       "bytes": 695
@@ -2175,6 +2190,11 @@
       "path": "tests/fixtures/batch/golden/ir/batch_scoped-return.bat.ir.golden",
       "sha256": "4b70ca0d06bb77f2af2957848a247801e5bd390d11603dfd25d3b4b0eacd81f1",
       "bytes": 2596
+    },
+    {
+      "path": "tests/fixtures/batch/golden/ir/batch_unknown-stage.bat.ir.golden",
+      "sha256": "7c1a5751b7a8ba06054ed24c59e9df55f0799837da482078efde308add2dc42b",
+      "bytes": 106
     },
     {
       "path": "tests/fixtures/batch/golden/probes.golden",
