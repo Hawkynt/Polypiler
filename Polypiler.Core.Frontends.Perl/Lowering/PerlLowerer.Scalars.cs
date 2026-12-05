@@ -89,6 +89,8 @@ internal sealed partial class PerlLowerer {
         throw this.Fail(PerlFrontend.ScalarUnsupported, "chained comparison");
       case PerlPattern pattern:
         throw this.Fail(PerlFrontend.StringUnsupported, pattern.Kind switch { "m" => "match", "qr" => "qr", "s" => "subst", _ => "trans" });
+      case PerlAssign assign when this.IsHoisted(assign):
+        return this.LowerHoisted(assign);
       case PerlBinary or PerlAssign:
         throw this.Fail(PerlFrontend.ScalarUnsupported, "assignment as an expression");
     }

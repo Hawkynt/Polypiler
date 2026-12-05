@@ -222,8 +222,10 @@ internal sealed partial class PerlLowerer {
     throw this.Fail(PerlFrontend.HashOrderUnsupported, op.Name);
   }
 
-  private IrExpr LowerDefined(PerlCall op) {
-    var val = this.LiftExpr(op.Arguments![0], PerlWant.Scalar);
+  private IrExpr LowerDefined(PerlCall op) => DefinedOf(this.LiftExpr(op.Arguments![0], PerlWant.Scalar));
+
+  /// <summary>Whether a value is not <c>undef</c>: a variant's tag, an optional's presence, a reference's; any other value is defined.</summary>
+  private static IrExpr DefinedOf(IrExpr val) {
     if (val.Type.IsVariant)
       return new IrCall(PerlHelpers.Defined, IrType.Bool, [val]);
     if (val.Type.IsOptional)

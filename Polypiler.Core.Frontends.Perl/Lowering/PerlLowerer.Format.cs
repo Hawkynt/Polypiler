@@ -92,7 +92,7 @@ internal sealed partial class PerlLowerer {
       : new IrCall(PerlHelpers.FormatText, IrType.String, [text, flags, width, cut]);
     return piece.Conversion switch {
       '%' => Text(new IrStrConst("%"), new IrConst(IrType.I32, -1)),
-      's' => Text(value is null ? new IrStrConst("") : this.ToStringExpr(value.Type.IsOptional ? this.Boxed(value) : value), precision),
+      's' => Text(value is null ? new IrStrConst("") : this.ToStringExpr(value), precision),
       'c' => Text(new IrIntrinsic(IrIntrinsicOp.StrFromCodeUnit, IrType.String, [new IrConvert(IrType.U16, this.FormatWide(value), IrConversion.Wrap)]),
         new IrConst(IrType.I32, -1)),
       _ => new IrCall(PerlHelpers.FormatNumber, IrType.String,

@@ -29,7 +29,7 @@ internal sealed partial class PerlLowerer {
   private void LowerStatement(PerlStatement node, List<IrStmt> statements, PerlWant want, bool implicitReturn) {
     switch (node) {
       case PerlIf ifStatement:
-        statements.Add(this.LowerIf(ifStatement, want));
+        statements.Add(this.Hoisting(ifStatement.Clauses[0].Condition, statements, () => this.LowerIf(ifStatement, want)));
         return;
       case PerlWhile loop:
         this.LowerWhile(loop, node.Label, statements);
@@ -60,7 +60,8 @@ internal sealed partial class PerlLowerer {
   private void LowerExpressionStatement(PerlExpressionStatement node, List<IrStmt> statements, PerlWant want, bool implicitReturn) {
     switch (node.Modifier) {
       case "if" or "unless":
-        this.LowerLogicalStatement(node.Modifier == "if" ? "and" : "or", node.ModifierExpression!, node.Expression, want, implicitReturn, statements);
+        this.Hoisting(node.ModifierExpression!, statements,
+          () => this.LowerLogicalStatement(node.Modifier == "if" ? "and" : "or", node.ModifierExpression!, node.Expression, want, implicitReturn, statements));
         return;
       case "while" or "until":
         if (node.Expression is PerlDoBlock)
@@ -71,7 +72,7 @@ internal sealed partial class PerlLowerer {
         this.LowerForEachLoop([], null, node.ModifierExpression!, [new PerlExpressionStatement(node.Expression) { Line = node.Line, Integer = node.Integer, Package = node.Package }], null, node.Label, statements);
         return;
     }
-    this.LowerExpressionAsStatement(node.Expression, statements, want, implicitReturn);
+    this.Hoisting(node.Expression is PerlAssign root ? root.Value : node.Expression, statements, () => this.LowerExpressionAsStatement(node.Expression, statements, want, implicitReturn));
   }
 
   /// <summary>An expression as a statement: control flow (<c>return</c>, <c>last</c>, <c>die</c>, conditionals), an assignment, or a value.</summary>
@@ -275,11 +276,19 @@ internal sealed partial class PerlLowerer {
   }
 
   private void LowerWhileLoop(bool until, PerlExpr? condition, IReadOnlyList<PerlStatement> body, string? label, List<IrStmt> statements) {
-    IrExpr cond = condition is null ? new IrConst(IrType.Bool, 1) : this.Truth(this.LiftExpr(condition, PerlWant.Scalar));
+    // A condition that assigns (#1905) assigns at the top of each iteration, which then leaves the loop
+    // where the condition fails.
+    var head = new List<IrStmt>();
+    IrExpr cond = condition is null ? new IrConst(IrType.Bool, 1) : this.Hoisting(condition, head, () => this.Truth(this.LiftExpr(condition, PerlWant.Scalar)));
     if (until)
       cond = new IrUnary(IrUnaryOp.LogicalNot, cond);
     this._loops.Push(new(label, isDoWhile: false));
     var items = new List<IrStmt>();
+    if (head.Count > 0) {
+      items.AddRange(head);
+      items.Add(new IrIf(new IrUnary(IrUnaryOp.LogicalNot, cond), new([new IrBreak()]), null));
+      cond = new IrConst(IrType.Bool, 1);
+    }
     var saved = (this._line, this._integer);
     this.LowerStatements(body, items, null, PerlWant.Void, allowImplicitReturn: false);
     (this._line, this._integer) = saved;

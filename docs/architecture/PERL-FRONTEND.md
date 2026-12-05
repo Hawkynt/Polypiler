@@ -152,6 +152,19 @@ not a constant, `%n`, `%p`, `%a` and the vector flag, an array or a list as an a
 read twice, out of their order or not at all unless they are variables or constants, and `printf`
 used as a value. `tests/fixtures/perl/sprintf` holds the cases and perl's text of each.
 
+A scalar assignment whose value is used (#1905) - in a condition of `if`, `while`, `until` or a
+statement modifier, under `or` and `and`, in an operand or a `return` - assigns in front of the statement
+that holds it, and the variable is read where the assignment stood; a loop's condition assigns at the top
+of each iteration, which ends the loop where it fails. That keeps perl's order only where nothing comes
+first, so the assignment must lie on the path perl evaluates first, after variables and constants alone
+and none of them the variable it assigns. An assignment after a call or a read of its variable, one a
+short-circuit or a branch of a conditional may skip, a list assignment as a value and one in an `elsif`
+condition stay refused. `||=`, `&&=` and `//=` assign where the target is false, true or undefined;
+`&&=` on a hash element is refused, as perl creates the missing element as `undef`. A list assignment
+whose last target is an array or a hash gives the leading scalars the first values (`undef` past the end)
+and the array the rest, or the hash their pairs. `$| = 1` with a constant changes nothing. A hash
+element that is missing reads as the empty text.
+
 No statement is dropped (#1908). Any other top-level statement runs in `main`: a sub of the file
 named like a Moose directive is called, and a declaration whose value is computed runs. The code of an
 `END`, `INIT`, `CHECK` or `UNITCHECK` block is refused with `PLY1730`. A `Test::More` file runs its
