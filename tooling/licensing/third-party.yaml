@@ -145,6 +145,9 @@ notices:
   - path: tests/vectors/float/THIRD-PARTY-NOTICE.CORE-MATH.txt
     components:
       - { name: 'CORE-MATH worst-case inputs 018fa97cbdacf59924b899a9dfa422d532cb2bb7', licence: MIT }
+  - path: Vendored/THIRD_PARTY_NOTICES.md
+    components:
+      - { name: 'doctest 2.5.3 (doctest/doctest 2d0a9359a60c51affe2a9bebb1be1dca47868151)', licence: MIT }
 
 packages:
   - { id: Acornima, version: 1.9.1, licence: BSD-3-Clause }
