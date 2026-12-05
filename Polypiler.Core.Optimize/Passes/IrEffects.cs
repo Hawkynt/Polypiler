@@ -570,7 +570,7 @@ public sealed class IrEffectTable {
     /// </summary>
     private void Intrinsic(IrIntrinsic intrinsic) {
       this._mayTrap |= !IrShape.IsTrapFreeNode(intrinsic);
-      if (intrinsic.Type == IrType.Void || intrinsic.Type.IsPointer || intrinsic.Arguments.Any(argument => argument.Type.IsView || argument.Type.IsMemory || argument.Type.IsPointer)) {
+      if (intrinsic.Type.Representation == IrType.Void || intrinsic.Type.IsPointer || intrinsic.Arguments.Any(argument => argument.Type.IsView || argument.Type.IsMemory || argument.Type.IsPointer)) {
         this.Worst();
         return;
       }

@@ -33,6 +33,9 @@ public static partial class IrModuleFormat {
   /// <summary>The byte that stands for the kind of an enum type, followed by its declaration: the kind of an enum type is that of its underlying type.</summary>
   private const byte EnumType = 0xFF;
 
+  /// <summary>The byte before a type with a logical tag (<see cref="IrType.Logical"/>), followed by the tag and the representation; an untagged type has none, so its bytes are those it always had.</summary>
+  private const byte LogicalType = 0xFB;
+
   private static readonly byte[] _magic = "PLYIRMOD"u8.ToArray();
 
   private const int HashSize = 32;
@@ -580,6 +583,13 @@ public static partial class IrModuleFormat {
     }
 
     private void Type(IrType type) {
+      if (type.Logical is { } logical) {
+        writer.Write(LogicalType);
+        this.Count((int)logical);
+        this.Type(type.Representation);
+        return;
+      }
+
       if (type.IsEnum) {
         writer.Write(EnumType);
         this.Reference(type.Declaration!);
@@ -1453,6 +1463,11 @@ public static partial class IrModuleFormat {
 
     private IrType Type() {
       var marker = reader.ReadByte();
+      if (marker == LogicalType) {
+        var logical = this.Enum<IrLogicalType>();
+        return this.Type().As(logical);
+      }
+
       if (marker == EnumType)
         return this.Declaration("type") is IrEnumType named ? named.Type : throw new InvalidDataException("An enum type names no enum.");
 
