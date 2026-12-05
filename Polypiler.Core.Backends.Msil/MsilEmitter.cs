@@ -71,7 +71,7 @@ public static class MsilEmitter {
   public static IReadOnlyList<Diagnostic> Check(IrModule module, MsilProfile? profile = null) {
     ArgumentNullException.ThrowIfNull(module);
     _ = profile;
-    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "MSIL").Select(refusal => UnsupportedConstruct.At(refusal))).ToList();
+    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "MSIL").Select(refusal => UnsupportedConstruct.At(refusal))).Concat(IrCursors.Refusals(module, "MSIL").Select(refusal => UnsupportedConstruct.At(refusal))).ToList();
     if (problems.Count > 0)
       return problems;
 

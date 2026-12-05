@@ -31,7 +31,7 @@ public static partial class DosBatchEmitter {
 
   private static (IReadOnlyList<string> Lines, IReadOnlyList<Diagnostic> Diagnostics) Build(IrModule module) {
     ArgumentNullException.ThrowIfNull(module);
-    var verification = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "DOS Batch").Select(refusal => Unsupported.At(refusal))).ToList();
+    var verification = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "DOS Batch").Select(refusal => Unsupported.At(refusal))).Concat(IrCursors.Refusals(module, "DOS Batch").Select(refusal => Unsupported.At(refusal))).ToList();
     if (verification.Count > 0)
       return ([], verification);
     try {
