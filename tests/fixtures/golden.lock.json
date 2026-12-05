@@ -7498,8 +7498,8 @@
     },
     {
       "path": "tests/fixtures/perl/golden/translations/bounds.pl.golden",
-      "sha256": "f998458e3aaa01671ba35eccb2b21b43a4ecea0cf4f3cd0bbffe0f0e1067433f",
-      "bytes": 513128
+      "sha256": "2e57ec645d6fa181031afa868f9bfde3146135b597374a2650d177bb355094cb",
+      "bytes": 513180
     },
     {
       "path": "tests/fixtures/perl/golden/translations/calc.pl.golden",
