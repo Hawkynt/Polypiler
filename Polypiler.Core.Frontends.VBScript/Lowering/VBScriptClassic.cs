@@ -53,7 +53,7 @@ internal static class VBScriptClassic {
     var body = program.TopLevelStatements.Where(statement => statement is not (VbsConstDecl or VbsDimDecl or VbsProcedureDecl or VbsClassDecl)).ToList();
     // Without Option Explicit a name a procedure assigns is a local of its own unless the script declares it.
     var outer = program.OptionExplicit ? null
-      : new HashSet<string>(program.TopLevelStatements.SelectMany(Declared).Concat(body.SelectMany(Assigned).Select(name => name.Name)), StringComparer.OrdinalIgnoreCase);
+      : new HashSet<string>(program.TopLevelStatements.SelectMany(Variables).Concat(body.SelectMany(Assigned).Select(name => name.Name)), StringComparer.OrdinalIgnoreCase);
     foreach (var statement in program.TopLevelStatements) {
       switch (statement) {
         case VbsConstDecl or VbsDimDecl or VbsProcedureDecl or VbsClassDecl:
@@ -65,7 +65,7 @@ internal static class VBScriptClassic {
     if (body.Count > 0) {
       // A name the body assigns without declaring it is a variable of the script, as cscript makes it one.
       if (!program.OptionExplicit) {
-        var declared = new HashSet<string>(program.TopLevelStatements.SelectMany(Declared), StringComparer.OrdinalIgnoreCase);
+        var declared = new HashSet<string>(program.TopLevelStatements.SelectMany(Variables), StringComparer.OrdinalIgnoreCase);
         var undeclared = body.SelectMany(Assigned).Where(name => declared.Add(name.Name)).Select(name => new VbaVariable(name.Name, null, false, [], name.Line)).ToList();
         if (undeclared.Count > 0)
           declarations.Add(new VbaVariableDeclaration(true, undeclared, undeclared[0].Line));
@@ -77,6 +77,12 @@ internal static class VBScriptClassic {
 
     return new VbaModule(null, declarations);
   }
+
+  /// <summary>
+  /// The names a declaration of the script declares that a variable cannot take: a class's is not one, as
+  /// cscript makes a variable the script assigns beside a class of its name (#1882).
+  /// </summary>
+  private static IEnumerable<string> Variables(VbsStmt statement) => statement is VbsClassDecl ? [] : Declared(statement);
 
   /// <summary>The names a declaration of the script declares.</summary>
   private static IEnumerable<string> Declared(VbsStmt statement) => statement switch {

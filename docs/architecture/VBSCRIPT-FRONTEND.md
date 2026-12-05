@@ -169,6 +169,9 @@ VBScript has with its own under the same name, removes what VBScript lacks (type
 lexer (`@literals`), so the parser compares kinds, not text. A single-line `If` may end with `End If`,
 after its last statement or after a `:`, as cscript takes it (#1879); right after a call without
 arguments it is that call's first argument and a syntax error, as in Microsoft's cscript.
+A name the top level declares twice, by `Dim`, `Const`, a procedure or a class, in any letter case, is
+cscript's compile error "Name redefined" (#1882); a variable the script assigns without declaring it
+lives beside a class of its name.
 
 The lexer, `VBScriptLexer.cs`, stays written by hand as the token source (ADR 1000 decision 3): `Rem`
 is a comment only at the start of a statement, `'@param` and `'@return` comments are tokens, and a
