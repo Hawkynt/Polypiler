@@ -196,9 +196,10 @@ internal sealed partial class PerlLowerer {
         local = this.DeclareLocal(hash.Name, mapType, hashSlot);
         statements.Add(new IrDeclare(local, new IrCollection(IrCollectionOp.MapNew, mapType, [])));
       }
+      // A key is its text: `10 => 3` stores the key "10" (#1961).
       for (var i = 0; i + 1 < pairs.Length; i += 2)
         statements.Add(new IrExprStmt(new IrCollection(IrCollectionOp.MapPut, IrType.Void,
-          [new IrLocalRef(local), pairs[i], this.ToType(pairs[i + 1], valType)])));
+          [new IrLocalRef(local), this.ToStringExpr(pairs[i]), this.ToType(pairs[i + 1], valType)])));
       return true;
     }
 
