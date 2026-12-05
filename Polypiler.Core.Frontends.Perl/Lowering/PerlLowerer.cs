@@ -61,6 +61,15 @@ internal sealed partial class PerlLowerer {
   private readonly Dictionary<PerlLexical, IrLocal> _variables = new(ReferenceEqualityComparer.Instance);
   private readonly List<IrLocal> _locals = [];
   private readonly List<IrLocal> _argParams = [];
+
+  /// <summary>The <c>@_</c> of the sub being lowered when it reads <c>@_</c> as a list (#1765), else <see langword="null"/>.</summary>
+  private IrLocal? _argsList;
+
+  /// <summary>The statements that unpack the parameters of a sub that takes its <c>@_</c> as a list.</summary>
+  private readonly List<IrStmt> _prologue = [];
+
+  /// <summary>The subs, by their key, that take every argument in their <c>@_</c> list.</summary>
+  private readonly HashSet<string> _listSubs = new(StringComparer.Ordinal);
   private readonly Dictionary<PerlLexical, IrLambda> _closureLocals = new(ReferenceEqualityComparer.Instance);
   private Dictionary<string, IrLocal>? _captured;
   private readonly Stack<LoopContext> _loops = new();
@@ -154,13 +163,16 @@ internal sealed partial class PerlLowerer {
     var functions = new List<IrFunction>();
     this.InitializeClassesAndInterfaces(shells, packages, functions);
     this.CollectPackages(packages);
-    this.ValidateAndLowerTopLevel(file);
+    var testFile = this.ValidateTopLevel();
 
-    if (this._subs.Count == 0 && this._testFunctions.Count == 0 && functions.Count == 0)
+    if (this._subs.Count == 0 && !testFile && functions.Count == 0)
       throw new Refusal(PerlFrontend.SubUnsupported, "a file without subroutines", 1);
 
-    foreach (var (key, entry) in this._subs)
+    foreach (var (key, entry) in this._subs) {
       this._signatures[key] = (this.ReturnTypeOf(entry.Package, entry.Name), this.PredictParameterTypes(entry.Package, entry.Name, entry.Sub));
+      if (this._argsList is not null)
+        this._listSubs.Add(key);
+    }
     foreach (var (key, entry) in this._subs.OrderBy(e => e.Key, StringComparer.Ordinal))
       if (this.InferResult(entry.Package, entry.Name, entry.Sub) is { } result) {
         this._inferredResults[(entry.Package, entry.Name)] = result;
@@ -172,6 +184,12 @@ internal sealed partial class PerlLowerer {
       this._loweredFunctions[entry.Name] = fn;
       functions.Add(fn);
     }
+
+    if (testFile)
+      this.LowerTestFile(file);
+    // Other top-level code is refused rather than dropped (#1908), after what the subs refuse of it.
+    else if (this.TopLevel().FirstOrDefault(this.IsTopLevelCode) is { } code)
+      throw new Refusal(PerlFrontend.SubUnsupported, "top-level code", code.Line);
 
     foreach (var extra in this._loweredFunctions.Values) {
       if (!functions.Contains(extra))
@@ -202,6 +220,9 @@ internal sealed partial class PerlLowerer {
     foreach (var node in PerlWalk.Descendants(this._document)) {
       if (node is PerlPhaseBlock { Phase: "BEGIN" })
         throw new Refusal(PerlFrontend.SubUnsupported, "user BEGIN block", 1);
+      // The code of the other phases would run at its own time; it is refused rather than dropped (#1908).
+      if (node is PerlPhaseBlock phase && phase.Body.Statements.Any(statement => !IsOpless(statement)))
+        throw new Refusal(PerlFrontend.SubUnsupported, $"{phase.Phase} block", phase.Line);
       if (node is not PerlUse { Module: { } module } use || use.EmptyImports)
         continue;
       if (module is "bigint" or "bignum" or "bigrat" or "Math::BigInt")
@@ -270,13 +291,14 @@ internal sealed partial class PerlLowerer {
   private IEnumerable<PerlNode> ProgramNodes()
     => this.TopLevel().Where(s => s is not (PerlSubDeclaration or PerlUse or PerlPhaseBlock)).SelectMany(s => PerlWalk.Descendants(s, intoSubs: false));
 
-  private void ValidateAndLowerTopLevel(string file) {
+  /// <summary>
+  /// Refuses the top-level code outside the subset; whether the file is a Test::More test, whose statements
+  /// are lowered once the subs' signatures are known.
+  /// </summary>
+  private bool ValidateTopLevel() {
     var nodes = this.ProgramNodes().ToList();
-    var hasTestMore = nodes.Any(n => n is PerlCall { Builtin: false } call && _testAssertions.Contains(call.Name));
-    if (hasTestMore) {
-      this.LowerTestFile(file);
-      return;
-    }
+    if (nodes.Any(n => n is PerlCall { Builtin: false } call && _testAssertions.Contains(call.Name)))
+      return true;
 
     foreach (var node in nodes) {
       if (node is PerlCall { Builtin: true, Name: "print" or "say" or "system" or "exec" or "open" } call)
@@ -284,6 +306,7 @@ internal sealed partial class PerlLowerer {
       if (node is PerlCall { Builtin: true, Name: "tie" })
         throw new Refusal(PerlFrontend.MagicUnsupported, "tie", 1);
     }
+    return false;
   }
 
   private void LowerTestFile(string file) {
@@ -291,11 +314,16 @@ internal sealed partial class PerlLowerer {
     this.ResetSubState("main", testName, null, IrType.Void);
 
     var stmts = new List<IrStmt>();
+    // Every statement runs in its order (#1908): the calls of Test::More as assertions, the others as statements.
     foreach (var statement in this.TopLevel()) {
       this._line = statement.Line;
       this._integer = statement.Integer;
-      if (statement is PerlExpressionStatement { Modifier: null, Expression: PerlCall { Builtin: false } call })
-        this.TryLowerTestAssertion(call, stmts);
+      if (IsOpless(statement) || this.IsDirective(statement))
+        continue;
+      if (statement is PerlExpressionStatement { Modifier: null, Expression: PerlCall { Builtin: false } call } && _testMoreCalls.Contains(call.Name))
+        this.LowerTestMoreCall(call, stmts);
+      else
+        this.LowerStatement(statement, stmts, PerlWant.Void, false);
     }
     stmts.Add(new IrReturn(null));
     var fn = new IrFunction(testName, true, IrType.Void, [], [.. this._locals], new(stmts));
@@ -303,11 +331,17 @@ internal sealed partial class PerlLowerer {
     this._testFunctions.Add(testName);
   }
 
-  private void TryLowerTestAssertion(PerlCall call, List<IrStmt> stmts) {
+  private void LowerTestMoreCall(PerlCall call, List<IrStmt> stmts) {
     var name = call.Name;
     var argOps = call.Arguments ?? [];
     if (name is "done_testing" or "plan")
       return;
+    if (name is "diag" or "note") {
+      this.LowerTestMoreMessage(name == "diag", argOps, stmts);
+      return;
+    }
+    if (name == "cmp_ok" && argOps.Count >= 3 && argOps[1] is not PerlString { Value: "==" })
+      throw this.Fail(PerlFrontend.SubUnsupported, "cmp_ok with an operator other than ==");
     if (name == "ok" && argOps.Count >= 1) {
       var cond = this.Truth(this.LiftExpr(argOps[0], PerlWant.Scalar));
       stmts.Add(new IrIf(new IrUnary(IrUnaryOp.LogicalNot, cond),
@@ -336,7 +370,10 @@ internal sealed partial class PerlLowerer {
       stmts.Add(new IrIf(new IrUnary(IrUnaryOp.LogicalNot, eq),
         new([new IrThrow(new IrNew(IrType.Object(IrExceptionClass.AssertionException),
           IrExceptionClass.Constructor(IrExceptionClass.AssertionException, 1), [new IrStrConst("cmp_ok assertion failed")]))]), null));
+      return;
     }
+    // is_deeply, and an assertion without the arguments it compares, would check nothing.
+    throw this.Fail(PerlFrontend.SubUnsupported, $"the Test::More call {name} with {argOps.Count} argument(s)");
   }
 
   private void ResetSubState(string package, string name, PerlSub? sub, IrType retType) {
@@ -347,6 +384,8 @@ internal sealed partial class PerlLowerer {
     this._variables.Clear();
     this._locals.Clear();
     this._argParams.Clear();
+    this._argsList = null;
+    this._prologue.Clear();
     this._closureLocals.Clear();
     this._captured = null;
     this._loops.Clear();
@@ -366,7 +405,7 @@ internal sealed partial class PerlLowerer {
   private List<IrType> PredictParameterTypes(string package, string name, PerlSub sub) {
     this.ResetSubState(package, name, sub, IrType.Void);
     var parameters = new List<IrLocal>();
-    this.ExtractParameters(sub, sub.Body!.Statements, package, name, parameters, new HashSet<PerlStatement>(ReferenceEqualityComparer.Instance));
+    this.ExtractParameters(sub, sub.Body!.Statements, package, name, parameters, new HashSet<PerlStatement>(ReferenceEqualityComparer.Instance), listForm: true);
     return [.. parameters.Select(parameter => parameter.Type)];
   }
 
@@ -380,7 +419,8 @@ internal sealed partial class PerlLowerer {
     var consumed = new HashSet<PerlStatement>(ReferenceEqualityComparer.Instance);
     var statements = new List<IrStmt>();
 
-    this.ExtractParameters(sub, nodes, package, name, parameters, consumed);
+    this.ExtractParameters(sub, nodes, package, name, parameters, consumed, listForm: true);
+    statements.AddRange(this._prologue);
     this.LowerStatements(nodes, statements, consumed, PerlWant.Unknown, allowImplicitReturn: true);
 
     if (statements.Count == 0 || statements[^1] is not IrReturn)
@@ -444,10 +484,16 @@ internal sealed partial class PerlLowerer {
     return null;
   }
 
-  private void ExtractParameters(PerlSub sub, IReadOnlyList<PerlStatement> nodes, string package, string name, List<IrLocal> parameters, HashSet<PerlStatement> consumed) {
+  private void ExtractParameters(PerlSub sub, IReadOnlyList<PerlStatement> nodes, string package, string name, List<IrLocal> parameters, HashSet<PerlStatement> consumed, bool listForm = false) {
     var nonState = nodes.Where(n => !IsOpless(n)).ToList();
     if (nonState.Count == 0 && sub.Signature is null)
       return;
+
+    // Form 5 (#1765): a named sub that reads @_ beyond its unpacking takes every argument in its @_ list.
+    if (listForm && sub.Signature is null && ReadsArgumentList(sub, nodes)) {
+      this.TakeArgumentList(nodes, package, name, parameters, consumed);
+      return;
+    }
 
     // Form 1: `my ($a, $b) = @_;`
     if (MatchParamUnpack(nodes, out var assign) is { } unpack) {
@@ -492,7 +538,7 @@ internal sealed partial class PerlLowerer {
 
     // Form 3: leading `my $a = shift;` statements.
     foreach (var stmt in nonState) {
-      if (stmt is PerlExpressionStatement { Modifier: null, Expression: PerlAssign { Operator: "=", Target: PerlDeclaration { Kind: PerlDeclarator.My, Parenthesized: false, Variables: [{ Sigil: '$' } variable] }, Value: PerlCall { Builtin: true, Name: "shift" } } }) {
+      if (ShiftedParameter(stmt) is { } variable) {
         consumed.Add(stmt);
         var ptype = this.ProvenParameter(sub, package, name, parameters.Count, variable.Lexical, this.ResolveParamType(package, name, variable.Name, false));
         var param = new IrLocal(variable.Name, ptype);
@@ -520,6 +566,89 @@ internal sealed partial class PerlLowerer {
         this._argParams.Add(param);
       }
     }
+  }
+
+  /// <summary>The variable a <c>my $a = shift;</c> statement declares, or <see langword="null"/>.</summary>
+  private static PerlVariable? ShiftedParameter(PerlStatement statement)
+    => statement is PerlExpressionStatement { Modifier: null, Expression: PerlAssign { Operator: "=", Target: PerlDeclaration { Kind: PerlDeclarator.My, Parenthesized: false, Variables: [{ Sigil: '$' } variable] }, Value: PerlCall { Builtin: true, Name: "shift" } } }
+      ? variable : null;
+
+  /// <summary>
+  /// Whether a sub reads <c>@_</c> beyond what its parameters take (#1765): <c>@_</c> as a list,
+  /// <c>scalar(@_)</c>, or <c>$_[N]</c> beside an unpacking or past the parameters it gives.
+  /// </summary>
+  private static bool ReadsArgumentList(PerlSub sub, IReadOnlyList<PerlStatement> nodes) {
+    var allowed = new HashSet<PerlNode>(ReferenceEqualityComparer.Instance);
+    var unpacked = MatchParamUnpack(nodes, out var unpack) is not null;
+    if (unpacked)
+      allowed.Add(((PerlAssign)((PerlExpressionStatement)unpack).Expression).Value);
+    var shifts = nodes.Where(n => !IsOpless(n)).TakeWhile(statement => ShiftedParameter(statement) is not null).ToList();
+    var shifted = shifts.Count > 0;
+    foreach (var shift in shifts)
+      allowed.UnionWith(PerlWalk.Descendants(shift));
+    var walked = PerlWalk.Descendants(sub.Body!, intoSubs: false).ToList();
+    if (!unpacked && !shifted)
+      foreach (var node in walked)
+        if (node is PerlElement { Hash: false, Aggregate: PerlVariable { Sigil: '@', Name: "_", Lexical: null } aggregate, Index: PerlNumber { Value.IsIntegral: true } index } && index.Value.Integer is >= 0 and < 256)
+          allowed.Add(aggregate);
+    return walked.Any(node => node is PerlVariable { Sigil: '@', Name: "_", Lexical: null } && !allowed.Contains(node));
+  }
+
+  /// <summary>
+  /// Gives a sub the one parameter <c>@_</c>, a list, as perl passes its arguments (#1765). Its elements
+  /// are of the one type every caller passes, and scalars of any kind where the callers' arguments are
+  /// mixed (<see cref="ArgumentListType"/>). The scalars an unpacking or the leading <c>shift</c>s declare become locals
+  /// read from it, <c>undef</c> where the call passed fewer; each <c>shift</c> takes its argument off
+  /// the list, as perl's does.
+  /// </summary>
+  private void TakeArgumentList(IReadOnlyList<PerlStatement> nodes, string package, string name, List<IrLocal> parameters, HashSet<PerlStatement> consumed) {
+    var args = new IrLocal("_args", this.ArgumentListType(package, name));
+    parameters.Add(args);
+    this._argsList = args;
+    if (MatchParamUnpack(nodes, out var unpack) is { } declaration) {
+      consumed.Add(unpack);
+      for (var index = 0; index < declaration.Variables.Count; ++index) {
+        var target = declaration.Variables[index];
+        if (target.Sigil != '$')
+          throw this.Fail(PerlFrontend.SubUnsupported, $"the array @{target.Name} unpacked from an @_ the sub reads as a list");
+        var type = this.ResolveParamType(package, name, target.Name, false);
+        var local = this.DeclareLocal(target.Name, type, target.Lexical);
+        this._prologue.Add(new IrDeclare(local, this.ToType(this.ArgumentAt(new IrConst(IrType.I32, index)), type)));
+      }
+      return;
+    }
+
+    foreach (var statement in nodes.Where(n => !IsOpless(n))) {
+      if (ShiftedParameter(statement) is not { } variable)
+        break;
+      consumed.Add(statement);
+      var type = this.ResolveParamType(package, name, variable.Name, false);
+      var local = this.DeclareLocal(variable.Name, type, variable.Lexical);
+      var count = new IrCollection(IrCollectionOp.ListCount, IrType.I32, [new IrLocalRef(args)]);
+      this._prologue.Add(new IrDeclare(local, this.ToType(this.ArgumentAt(new IrConst(IrType.I32, 0)), type)));
+      this._prologue.Add(new IrIf(new IrBinary(IrBinaryOp.Greater, count, new IrConst(IrType.I32, 0)),
+        new IrBlock([new IrExprStmt(new IrCollection(IrCollectionOp.ListRemoveAt, IrType.Void, [new IrLocalRef(args), new IrConst(IrType.I32, 0)]))]), null));
+    }
+  }
+
+  /// <summary>
+  /// The argument at an index of the <c>@_</c> list, counted from the end when negative; <c>undef</c> past
+  /// either end, as perl reads it. A function of the module per list type reads it, so the index is
+  /// evaluated once.
+  /// </summary>
+  private IrExpr ArgumentAt(IrExpr index) {
+    var list = this._argsList!.Type;
+    var name = "PerlArgumentAt_" + new string([.. list.ToString().Select(c => char.IsLetterOrDigit(c) ? c : '_')]);
+    return this.CallGenerated(name, () => {
+      var (args, position) = (new IrLocal("args", list), new IrLocal("index", IrType.I32));
+      var count = new IrCollection(IrCollectionOp.ListCount, IrType.I32, [new IrLocalRef(args)]);
+      var zero = new IrConst(IrType.I32, 0);
+      var at = new IrConditional(new IrBinary(IrBinaryOp.Less, new IrLocalRef(position), zero),
+        new IrBinary(IrBinaryOp.Add, count, new IrLocalRef(position)), new IrLocalRef(position));
+      var inside = new IrBinary(IrBinaryOp.LogicalAnd, new IrBinary(IrBinaryOp.GreaterOrEqual, at, zero), new IrBinary(IrBinaryOp.Less, at, count));
+      var read = this.Boxed(new IrCollection(IrCollectionOp.ListGet, list.Element!, [new IrLocalRef(args), at]));
+      return new IrFunction(name, false, IrType.Variant, [args, position], [], new IrBlock([new IrReturn(new IrConditional(inside, read, Undefined()))]));
+    }, new IrLocalRef(this._argsList), index);
   }
 
   private IrType ResolveParamType(string package, string func, string paramName, bool isArray) {
@@ -601,6 +730,18 @@ internal sealed partial class PerlLowerer {
       throw this.Fail(PerlFrontend.UnresolvedModule, calleeName);
 
     var args = argOps.Select(a => this.LiftExpr(a, PerlWant.List)).ToList();
+    // A sub that reads its @_ as a list takes every argument in it (#1765): of the type its list holds, or
+    // in the copy made for the one type this call passes.
+    if (this._listSubs.Contains(lookupKey)) {
+      if (argOps.Any(argument => argument is PerlVariable { Sigil: '@' or '%' } or PerlDeref { Sigil: '@' or '%' } or PerlList))
+        throw this.Fail(PerlFrontend.SubUnsupported, "a list flattened into the @_ of a sub that reads @_ as a list");
+      var listKey = this.ListCallTarget(lookupKey, args);
+      var listEntry = this._subs[listKey];
+      var (listResult, listParameters) = this._signatures[listKey];
+      var element = listParameters[0].Element!;
+      return new IrCall(this.IrFunctionName(listEntry.Package, listEntry.Name), listResult,
+        [new IrCollection(IrCollectionOp.ListOf, listParameters[0], [.. args.Select(argument => this.ToType(argument, element))])]);
+    }
     lookupKey = this.CallTarget(lookupKey, args);
     var entry = this._subs[lookupKey];
     var irTarget = this.IrFunctionName(entry.Package, entry.Name);

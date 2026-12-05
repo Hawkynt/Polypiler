@@ -365,8 +365,12 @@ internal sealed partial class PerlLowerer {
     var bodyStmts = new List<IrStmt>();
     this._currentReturnType = IrType.Variant;
 
+    // The @_ of an anonymous sub is its own, never the list of the sub around it.
+    var savedArgs = this._argsList;
+    this._argsList = null;
     this.ExtractParameters(nested, bodyNodes, this._currentPackage, this._currentSubName + "_closure", parameters, consumed);
     this.LowerStatements(bodyNodes, bodyStmts, consumed, PerlWant.Unknown, allowImplicitReturn: true);
+    this._argsList = savedArgs;
     if (bodyStmts.Count == 0 || bodyStmts[^1] is not IrReturn)
       bodyStmts.Add(new IrReturn(DefaultExpr(this._currentReturnType)));
 

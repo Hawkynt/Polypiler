@@ -14,9 +14,6 @@ namespace Polypiler.Core.Frontends.Python.Resolution;
 /// </summary>
 internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode, Variable> bound, List<Diagnostic> diagnostics) {
 
-  /// <summary>The methods of lists the import refuses, by name.</summary>
-  public static readonly IReadOnlySet<string> RefusedSequenceMethods = new HashSet<string> { "insert", "index", "count", "sort", "reverse" };
-
   /// <summary>The methods of strings and bytes the import refuses, by name.</summary>
   public static readonly IReadOnlySet<string> RefusedStringMethods = new HashSet<string> {
     "decode", "hex", "fromhex", "isdigit", "isalpha", "isalnum", "isspace", "isupper", "islower", "title",
@@ -712,7 +709,7 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
     return false;
   }
 
-  /// <summary>Checks the callee of a call of a method; <see langword="false"/> where it was refused.</summary>
+  /// <summary>Checks the callee of a call of a method; <see langword="false"/> where it was refused or its arguments were checked here.</summary>
   private bool Method(PyNode call, PyNode callee) {
     var method = callee.Text("attr")!;
     var owner = callee.Node("value")!;
@@ -738,11 +735,6 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
     if (method == "to_bytes" && !declared && !this.ByteOrder(call, 1))
       return false;
 
-    if (!declared && RefusedSequenceMethods.Contains(method)) {
-      this.Refuse(callee, PythonFrontend.UnsupportedSequenceDescriptor, $"sequence operation '{method}' is not supported by the Python frontend");
-      return false;
-    }
-
     if (!declared && RefusedStringMethods.Contains(method)) {
       this.Refuse(callee, PythonFrontend.UnsupportedStringDescriptor, $"string operation '{method}' is not supported by the Python frontend");
       return false;
@@ -754,6 +746,21 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
     }
 
     this.Expression(owner);
+
+    // The key of list.sort is a function applied to the elements, as the key of sorted is.
+    if (!declared && method == "sort" && call.Nodes("keywords").FirstOrDefault(keyword => keyword.Text("arg") == "key")?.Node("value") is { } key && this.FunctionValue(key)) {
+      foreach (var argument in call.Nodes("args"))
+        this.Expression(argument);
+
+      foreach (var keyword in call.Nodes("keywords"))
+        if (keyword.Node("value") == key)
+          this.FunctionArgument(key);
+        else
+          this.Expression(keyword.Node("value")!);
+
+      return false;
+    }
+
     return true;
   }
 

@@ -232,8 +232,17 @@ CPython are described under [semantics tables](../reference/variants.md#semantic
   distinct ones. `b = a` aliases, `a[:]`, `list(a)` and `a.copy()` copy.
 - **Methods**: `append`, `pop()` (`IndexError` when empty), `extend` (of the elements the argument has
   when the call starts, so `a.extend(a)` doubles), `copy`; `str.encode()` to UTF-8
-  (`UnicodeEncodeError` for a lone surrogate). Any other method is `PLY1820` (lists) or `PLY1822`
-  (strings).
+  (`UnicodeEncodeError` for a lone surrogate). The list methods of #1831 are helpers of
+  `PythonHelpers.Lists.cs` that do what CPython's `listobject.c` does: `insert(i, x)` with `i` from
+  the end where it is negative and held to 0 .. `len`; `index(x[, start[, end]])` with the bounds
+  clamped as a slice's (`ValueError: list.index(x): x not in list`); `count(x)`; `remove(x)`
+  (`ValueError: list.remove(x): x not in list`); `clear()`; `reverse()`; `pop(i)` from the end where
+  negative (`IndexError`: `pop from empty list`, `pop index out of range`); `sort(key=…,
+  reverse=…)` as `sorted` of the list written back in place, stable, the key a lambda or a function
+  of the module (a built-in such as `len` stays `PLY1832`, as for `sorted`). Elements are compared by
+  Python's `==` from the first, the length read anew at every step; a position is an `int` or a
+  `bool`, and one beyond 64 bits raises `OverflowError` (`py-int-held-64`). Other arguments, keywords
+  and methods are `PLY1820` (lists) or `PLY1822` (strings).
 - **`str` methods** (`PythonHelpers.Strings.cs`), each a helper that computes what CPython 3.14 does
   over code points: `sep.join(xs)` of a `list[str]` or a tuple display of strs; `split` and `rsplit`
   by a separator (`ValueError` for an empty one) or, without one or with `None`, at CPython's white
@@ -537,8 +546,9 @@ Beside `py-number-widened`, `py-int-power-sign` and `py-complex-power`:
   beyond raises `OverflowError` - also where a key beyond 64 bits is only looked up, which Python
   answers with `KeyError` or `False`.
 
-- `py-float-identity`: CPython finds the very same NaN object equal to itself inside a list, a tuple
-  and `in`; the import compares by value, so a NaN is never equal.
+- `py-float-identity`: CPython finds the very same NaN object equal to itself inside a list, a tuple,
+  `in` and the list methods `index`, `count` and `remove`; the import compares by value, so a NaN is
+  never equal.
 - `py-sort-nan`: floats sorted with a NaN among them may come out in another order than timsort's.
 - `py-str-surrogates`: a str is held as UTF-16, so a lone high surrogate followed by a lone low one,
   made with `chr`, is one code point where Python has two.

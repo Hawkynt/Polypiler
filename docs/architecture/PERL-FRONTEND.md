@@ -114,6 +114,18 @@ last statement of a sub) - a postfix increment in void context is a prefix one, 
 void context a branch; and it reads packages, exports (`our @EXPORT`/`@EXPORT_OK`), `@ISA`,
 `use parent`/`use base` and Moose's `has`/`extends`/`with`/`requires` from the tree.
 
+No statement is dropped (#1908). At the top level, what compiles to no code is skipped: subs, `use`,
+`package NAME;`, empty phase blocks, constant statements such as `1;`, and `my` or `our` without a
+value. So is what the frontend reads as a declaration:
+- constant values of `@ISA`, `@EXPORT`, `@EXPORT_OK`, `%EXPORT_TAGS` and `$VERSION`;
+- Moose's directives and `fieldhash`, where no sub of the file has that name;
+- `__PACKAGE__->meta->make_immutable`.
+
+Any other top-level code is refused with `PLY1730` at its line, and so is the code of an `END`,
+`INIT`, `CHECK` or `UNITCHECK` block. A `Test::More` file runs its statements in order. Its assertions
+throw when they fail, and `diag` and `note` write as Test::More writes them. `is_deeply`, an assertion
+missing its arguments and `cmp_ok` with an operator other than `==` are refused.
+
 ## Scalars
 
 A scalar whose kind the source does not fix - a parameter or a result without a contract, `$_[N]`, a
@@ -154,6 +166,14 @@ what each call passes, and the second applies it.
 
 No call copies a list or a hash, so aliasing is kept. Reading a missing key from a map of variants gives
 `undef`.
+
+A sub that reads `@_` beyond its unpacking (`scalar(@_)`, `foreach (@_)`, `$_[$i]` next to a `my (...) =
+@_` or a leading `shift`) takes one parameter, its `@_` list, and each call packs its arguments into it
+(#1765). The unpacked scalars and the leading `shift`s read that list, `undef` where the call passed
+fewer, and each `shift` takes its argument off. The list's element type follows the same caller rules as
+above: `list<i32>` when every caller passes integers, one private copy per type (`_m__list_str`) when
+callers disagree or others may call the sub, and `list<variant>` only where a call mixes types or passes
+a variant. A flattened array or hash argument and an `@array` unpacked from such an `@_` are refused.
 
 ## Subset
 
