@@ -43,6 +43,13 @@ public static partial class CSharpEmitter {
       switch (expression) {
         case IrArraySequence sequence:
           return (new CsCast(new CsType(this.TypeName(sequence.Type)), this.Operand(sequence.Array, Cast)) { Type = sequence.Type }, Cast);
+        case IrCursor { Op: IrCursorOp.Open } open:
+          // A cursor is the sequence's IEnumerator<T>, which nothing disposes: no loop closes it.
+          return (new CsInvocation(new CsMemberAccess(this.Operand(open.Arguments[0], Primary), "GetEnumerator"), []) { Type = open.Type }, Primary);
+        case IrCursor { Op: IrCursorOp.MoveNext } step:
+          return (new CsInvocation(new CsMemberAccess(this.Operand(step.Arguments[0], Primary), "MoveNext"), []) { Type = step.Type }, Primary);
+        case IrCursor { Op: IrCursorOp.Current } current:
+          return (new CsMemberAccess(this.Operand(current.Arguments[0], Primary), "Current") { Type = current.Type }, Primary);
         case IrCall or IrMethodCall when expression.Type is { IsLazySequence: true, Restartable: false } && !ReferenceEquals(expression, this._wrapped):
           this._wrapped = expression;
           var cursor = new CsInvocation(new CsMemberAccess(this.Operand(expression, Primary), "GetEnumerator"), []);

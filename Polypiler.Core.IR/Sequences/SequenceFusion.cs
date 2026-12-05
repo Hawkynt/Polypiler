@@ -21,12 +21,17 @@ namespace Polypiler.Core.IR;
 /// </summary>
 public static class SequenceFusion {
 
-  /// <summary>Lowers the sequence operations of a module; a module without any is returned as it is.</summary>
+  /// <summary>
+  /// Lowers the sequence operations of a module, and the steps of cursors a backend writes as calls -
+  /// <see cref="IrCursorOp.Next"/>, <see cref="IrCursorOp.NextOr"/> and <see cref="IrCursorOp.Rest"/>
+  /// become functions over <see cref="IrCursorOp.MoveNext"/> and <see cref="IrCursorOp.Current"/>; a
+  /// module without any is returned as it is.
+  /// </summary>
   /// <param name="module">The module.</param>
   /// <returns>The module without <see cref="IrSequence"/> nodes, with the functions that replace them.</returns>
   public static IrModule Run(IrModule module) {
     ArgumentNullException.ThrowIfNull(module);
-    if (!module.Functions.Any(function => IrTree.Nodes(function.Body).Any(node => node is IrSequence)))
+    if (!module.Functions.Any(function => IrTree.Nodes(function.Body).Any(node => node is IrSequence or IrCursor { Op: IrCursorOp.Next or IrCursorOp.NextOr or IrCursorOp.Rest })))
       return module;
 
     var fusion = new Fusion(module);
@@ -67,6 +72,8 @@ public static class SequenceFusion {
       switch (expression) {
         case IrSequence chain:
           return this.Chain(chain, owner);
+        case IrCursor { Op: IrCursorOp.Next or IrCursorOp.NextOr or IrCursorOp.Rest } step:
+          return new IrCall(this.Step(step.Op, step.Arguments[0].Type), step.Type, [.. step.Arguments.Select(argument => this.Expression(argument, owner))]);
         case IrLambda lambda:
           var inner = new Owner(owner.Name);
           var body = this.Block(lambda.Body, inner);
@@ -160,6 +167,39 @@ public static class SequenceFusion {
     }
 
     /// <summary>A name no function of the module has: the function the chain stands in, a <c>$</c> and the operation that ends it.</summary>
+    /// <summary>The functions of the steps of cursors, one per step and cursor type.</summary>
+    private readonly Dictionary<(IrCursorOp, IrType), string> _steps = [];
+
+    /// <summary>
+    /// The function of a step of a cursor, added the first time it is asked for:
+    /// <c>if (!MoveNext(c)) throw …; return Current(c);</c> for <see cref="IrCursorOp.Next"/>,
+    /// <c>return MoveNext(c) ? Current(c) : fallback;</c> for <see cref="IrCursorOp.NextOr"/>, and the
+    /// iterator <c>while (MoveNext(c)) yield Current(c);</c> for <see cref="IrCursorOp.Rest"/>, whose
+    /// closing leaves the cursor open.
+    /// </summary>
+    private string Step(IrCursorOp op, IrType cursorType) {
+      if (this._steps.TryGetValue((op, cursorType), out var known))
+        return known;
+
+      var element = cursorType.Element!;
+      var cursor = new IrLocal("cursor", cursorType);
+      var fallback = new IrLocal("fallback", element);
+      IrExpr moved = new IrCursor(IrCursorOp.MoveNext, IrType.Bool, [new IrLocalRef(cursor)]);
+      IrExpr current = new IrCursor(IrCursorOp.Current, element, [new IrLocalRef(cursor)]);
+      var (result, parameters, body) = op switch {
+        IrCursorOp.Next => (element, (IrLocal[])[cursor], (IrStmt[])[new IrIf(new IrUnary(IrUnaryOp.LogicalNot, moved), new IrBlock([new IrThrow(new IrNew(IrType.Object(IrExceptionClass.InvalidOperationException), IrExceptionClass.Constructor(IrExceptionClass.InvalidOperationException, 1), [new IrStrConst(IrCursors.NoMoreElements)]))]), null), new IrReturn(current)]),
+        IrCursorOp.NextOr => (element, [cursor, fallback], [new IrIf(moved, new IrBlock([new IrReturn(current)]), null), new IrReturn(new IrLocalRef(fallback))]),
+        _ => (IrType.Sequence(element, false), [cursor], [new IrWhile(moved, new IrBlock([new IrYield(current)]))])
+      };
+      var name = $"$cursor{op}";
+      for (var index = 2; !this._names.Add(name); ++index)
+        name = $"$cursor{op}{index}";
+
+      this.Added.Add(new IrFunction(name, false, result, parameters, [], new IrBlock(body)));
+      this._steps[(op, cursorType)] = name;
+      return name;
+    }
+
     private string Name(string owner, IrSequenceOp op) {
       var name = $"{owner}${op}";
       for (var index = 2; !this._names.Add(name); ++index)
