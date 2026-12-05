@@ -83,6 +83,10 @@ procedure, a
 store that replaces an array field of a class, a contract of an array or an optional parameter, and the
 built-ins it lacks. Without `Option Explicit` a
 name a procedure assigns is a local of its own; a name it only reads and nobody declares is not.
+A built-in of the classic dialect that VBScript lacks is no built-in of a script: `Val` is the
+script's own function where it declares one, and a call of it otherwise evaluates its arguments and
+raises runtime error 13, as Microsoft's cscript does ([#1813](https://github.com/Hawkynt/Polypiler/issues/1813);
+Wine's cscript raises 438).
 
 `WScript`, the host's object, is no name the script declares (#1769): `WScript.Echo` writes a line
 in a procedure as at the top of the script, with `Option Explicit` or without, unless a variable of

@@ -219,12 +219,31 @@ internal sealed partial class VbaLowerer {
   }
 
   /// <summary>
+  /// The call of a function the script does not have, a built-in of the classic dialect such as
+  /// <c>Val</c>: its arguments are evaluated, then error 13, which Microsoft's cscript raises where the
+  /// call runs ("Type mismatch: 'Val'", #1813).
+  /// </summary>
+  private VbaValue NoSuchFunction(IReadOnlyList<VbaExpr> arguments) {
+    foreach (var argument in arguments) {
+      var evaluated = this.Expression(argument);
+      if (!Pure(evaluated.Expr))
+        this._pending.Add(new IrExprStmt(evaluated.Expr));
+    }
+
+    this._pending.Add(Throw(IrExceptionClass.InvalidCastException));
+    return new(new IrVariantOf(IrVariantTag.Empty, null), VbaType.Variant) { Tags = VbaTags.Empty };
+  }
+
+  /// <summary>
   /// A built-in function of the subset, or <see langword="null"/> where the name is none: the
   /// conversions, the numeric functions, the string functions by code unit, <c>LBound</c> and
   /// <c>UBound</c>, <c>IIf</c> and <c>Hex</c>.
   /// </summary>
   private VbaValue? Builtin(string name, IReadOnlyList<VbaExpr> arguments, int line) {
     var key = name.TrimEnd('$').ToLowerInvariant();
+    // VBScript has no Val, which Microsoft's cscript confirms (#1813): the name is the script's own.
+    if (this.Script && key == "val")
+      return null;
     // A Variant takes part only in the built-in functions that convert or look at one.
     var aware = key is "cbool" or "cbyte" or "cint" or "clng" or "clnglng" or "csng" or "cdbl" or "cstr" or "iif" or "isempty" or "isnull" or "vartype" or "typename" or "isnumeric" or "cvar" or "isobject"
         or "ccur" or "cdate" or "dateserial" or "timeserial" or "year" or "month" or "day" or "weekday" or "hour" or "minute" or "second"
