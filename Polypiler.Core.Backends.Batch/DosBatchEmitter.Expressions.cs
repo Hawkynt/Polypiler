@@ -571,8 +571,7 @@ public static partial class DosBatchEmitter {
         this._w.Line($"IF NOT %PLYX%==%PLYY% GOTO {negRes}");
         // Positive: R00 must be 0..7.
         var posBad = this._w.Label();
-        foreach (var hi in "89ABCDEF")
-          this._w.Line($"IF %R00%=={hi} GOTO {posBad}");
+        this._w.EmitJumpIfHighBit("%R00%", posBad);
         this._w.Jump(done);
         this._w.Mark(posBad);
         this.EmitTrap(IrExceptionClass.OverflowException, "IntegerOverflow");
@@ -775,15 +774,13 @@ public static partial class DosBatchEmitter {
           if (src.IsSigned) {
             if (trap && !dst.IsSigned) {
               var ok = this._w.Label();
-              foreach (var hi in "89ABCDEF")
-                this._w.Line($"IF {Read(Digit(d64.Lo, 0))}=={hi} GOTO {this.EmitInlineOverflowJump()}");
+              this._w.EmitJumpIfHighBit(Read(Digit(d64.Lo, 0)), this.EmitInlineOverflowJump());
               this._w.Mark(ok);
             }
 
             var isNeg = this._w.Label();
             var done = this._w.Label();
-            foreach (var hi in "89ABCDEF")
-              this._w.Line($"IF {Read(Digit(d64.Lo, 0))}=={hi} GOTO {isNeg}");
+            this._w.EmitJumpIfHighBit(Read(Digit(d64.Lo, 0)), isNeg);
             this._w.EmitLoadConst32(d64.Hi!, 0);
             this._w.Jump(done);
             this._w.Mark(isNeg);
@@ -836,8 +833,7 @@ public static partial class DosBatchEmitter {
           if (trap && src.IsSigned != dst.IsSigned) {
             var bad = this._w.Label();
             var ok = this._w.Label();
-            foreach (var hi in "89ABCDEF")
-              this._w.Line($"IF {Read(Digit(d64.Hi!, 0))}=={hi} GOTO {bad}");
+            this._w.EmitJumpIfHighBit(Read(Digit(d64.Hi!, 0)), bad);
             this._w.Jump(ok);
             this._w.Mark(bad);
             this.EmitTrap(IrExceptionClass.OverflowException, "IntegerOverflow");
@@ -900,12 +896,11 @@ public static partial class DosBatchEmitter {
           case IrTypeKind.I8: {
             var neg = this._w.Label();
             var dn = this._w.Label();
-            foreach (var hi in "89ABCDEF")
-              this._w.Line($"IF {Read(Digit(slot, 6))}=={hi} GOTO {neg}");
-            for (var d = 0; d < 6; ++d) this._w.Set(Digit(slot, d), "0");
+            this._w.EmitJumpIfHighBit(Read(Digit(slot, 6)), neg);
+            this._w.Line($"FOR %%D IN (0 1 2 3 4 5) DO SET {slot}%%D=0");
             this._w.Jump(dn);
             this._w.Mark(neg);
-            for (var d = 0; d < 6; ++d) this._w.Set(Digit(slot, d), "F");
+            this._w.Line($"FOR %%D IN (0 1 2 3 4 5) DO SET {slot}%%D=F");
             this._w.Mark(dn);
             break;
           }
@@ -916,12 +911,11 @@ public static partial class DosBatchEmitter {
           case IrTypeKind.I16: {
             var neg = this._w.Label();
             var dn = this._w.Label();
-            foreach (var hi in "89ABCDEF")
-              this._w.Line($"IF {Read(Digit(slot, 4))}=={hi} GOTO {neg}");
-            for (var d = 0; d < 4; ++d) this._w.Set(Digit(slot, d), "0");
+            this._w.EmitJumpIfHighBit(Read(Digit(slot, 4)), neg);
+            this._w.Line($"FOR %%D IN (0 1 2 3) DO SET {slot}%%D=0");
             this._w.Jump(dn);
             this._w.Mark(neg);
-            for (var d = 0; d < 4; ++d) this._w.Set(Digit(slot, d), "F");
+            this._w.Line($"FOR %%D IN (0 1 2 3) DO SET {slot}%%D=F");
             this._w.Mark(dn);
             break;
           }
@@ -1011,8 +1005,7 @@ public static partial class DosBatchEmitter {
         // Negative length traps OverflowException.
         var ok = this._w.Label();
         var bad = this._w.Label();
-        foreach (var hi in "89ABCDEF")
-          this._w.Line($"IF {Read(Digit(lenTmp.Lo, 0))}=={hi} GOTO {bad}");
+        this._w.EmitJumpIfHighBit(Read(Digit(lenTmp.Lo, 0)), bad);
         this._w.Jump(ok);
         this._w.Mark(bad);
         this.EmitTrap(IrExceptionClass.OverflowException, "IntegerOverflow");
@@ -2529,8 +2522,7 @@ public static partial class DosBatchEmitter {
             if (is64) {
               var pos = this._w.Label();
               var neg = this._w.Label();
-              foreach (var hi in "89ABCDEF")
-                this._w.Line($"IF {Read(Digit(dst32.Hi!, 0))}=={hi} GOTO {neg}");
+              this._w.EmitJumpIfHighBit(Read(Digit(dst32.Hi!, 0)), neg);
               this._w.Jump(pos);
               this._w.Mark(neg);
               if (trap) {
@@ -2551,8 +2543,7 @@ public static partial class DosBatchEmitter {
             } else {
               var pos = this._w.Label();
               var neg = this._w.Label();
-              foreach (var hi in "89ABCDEF")
-                this._w.Line($"IF {Read(Digit(dst32.Lo, 0))}=={hi} GOTO {neg}");
+              this._w.EmitJumpIfHighBit(Read(Digit(dst32.Lo, 0)), neg);
               this._w.Jump(pos);
               this._w.Mark(neg);
               if (trap) {
@@ -3016,8 +3007,7 @@ public static partial class DosBatchEmitter {
             // Validate count >= 0 and start + count - 1 <= int.MaxValue.
             var bad = this._w.Label();
             var ok = this._w.Label();
-            foreach (var hi in "89ABCDEF")
-              this._w.Line($"IF {Read(Digit(args[1].Lo, 0))}=={hi} GOTO {bad}");
+            this._w.EmitJumpIfHighBit(Read(Digit(args[1].Lo, 0)), bad);
             this._w.EmitJumpIfZero32(args[1].Lo, ok);
             this._w.EmitLoadConst32("R0", int.MaxValue);
             this._w.EmitCopySlot32("R1", args[1].Lo);
@@ -3113,10 +3103,8 @@ public static partial class DosBatchEmitter {
         // Check st >= 0, ln >= 0, st + ln <= srcLen (unsigned).
         var bad = this._w.Label();
         var ok = this._w.Label();
-        foreach (var hi in "89ABCDEF") {
-          this._w.Line($"IF {Read(Digit(st.Lo, 0))}=={hi} GOTO {bad}");
-          this._w.Line($"IF {Read(Digit(ln.Lo, 0))}=={hi} GOTO {bad}");
-        }
+        this._w.EmitJumpIfHighBit(Read(Digit(st.Lo, 0)), bad);
+        this._w.EmitJumpIfHighBit(Read(Digit(ln.Lo, 0)), bad);
 
         this._w.EmitCopySlot32("R0", st.Lo);
         this._w.EmitCopySlot32("R1", ln.Lo);
@@ -3152,8 +3140,7 @@ public static partial class DosBatchEmitter {
         var elemWords = WordSize(elem);
         var ok = this._w.Label();
         var bad = this._w.Label();
-        foreach (var hi in "89ABCDEF")
-          this._w.Line($"IF {Read(Digit(lenArg.Lo, 0))}=={hi} GOTO {bad}");
+        this._w.EmitJumpIfHighBit(Read(Digit(lenArg.Lo, 0)), bad);
         this._w.Jump(ok);
         this._w.Mark(bad);
         this.EmitTrap(IrExceptionClass.OverflowException, "IntegerOverflow");
@@ -3339,8 +3326,7 @@ public static partial class DosBatchEmitter {
         // Check 0 <= boff <= rb - elemSize.
         var bad = this._w.Label();
         var ok = this._w.Label();
-        foreach (var hi in "89ABCDEF")
-          this._w.Line($"IF {Read(Digit(boff.Lo, 0))}=={hi} GOTO {bad}");
+        this._w.EmitJumpIfHighBit(Read(Digit(boff.Lo, 0)), bad);
         this._w.EmitCopySlot32("R0", rb.Lo);
         this._w.EmitLoadConst32("R1", elemSize);
         this._w.CallL1("psub");
@@ -3396,8 +3382,7 @@ public static partial class DosBatchEmitter {
         this._w.EmitCopySlot32(dst.Lo, "R0");
         var neg = this._w.Label();
         var dn = this._w.Label();
-        foreach (var hi in "89ABCDEF")
-          this._w.Line($"IF %R00%=={hi} GOTO {neg}");
+        this._w.EmitJumpIfHighBit("%R00%", neg);
         this._w.EmitLoadConst32(dst.Hi!, 0);
         this._w.Jump(dn);
         this._w.Mark(neg);

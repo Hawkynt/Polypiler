@@ -1135,6 +1135,13 @@ public static partial class DosBatchEmitter {
     private void EmitSetIfHighBit(string nibbleRead, string targetVar, string value)
       => this.Line($"FOR %%H IN (8 9 A B C D E F) DO IF {nibbleRead}==%%H SET {targetVar}={value}");
 
+    private void EmitJumpIfHighBit(string nibbleRead, string targetLabel) {
+      this.ReserveVar("PLYK", 1);
+      this.Set("PLYK", "0");
+      this.EmitSetIfHighBit(nibbleRead, "PLYK", "1");
+      this.Line($"IF %PLYK%==1 GOTO {targetLabel}");
+    }
+
     private void EmitSetIfOdd(string nibbleRead, string targetVar, string value)
       => this.Line($"FOR %%H IN (1 3 5 7 9 B D F) DO IF {nibbleRead}==%%H SET {targetVar}={value}");
 
