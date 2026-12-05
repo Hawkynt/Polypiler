@@ -179,6 +179,8 @@ internal sealed partial class PerlLowerer {
         this._inferredResults[(entry.Package, entry.Name)] = result;
         this._signatures[key] = (result, this._signatures[key].ParamTypes);
       }
+    if (program is not null)
+      this.CollectModuleState(program);
 
     foreach (var (_, entry) in this._subs.Where(sub => !this._replaced.Contains(sub.Key)).OrderBy(e => e.Key, StringComparer.Ordinal)) {
       var fn = this.LowerSubroutine(entry.Package, entry.Name, entry.Sub, entry.IsPublic);
@@ -197,7 +199,7 @@ internal sealed partial class PerlLowerer {
     }
 
     var moduleName = this.ChooseModuleName(file);
-    var module = new IrModule(moduleName, WithHelpers([.. functions, .. this._generated.Values])) {
+    var module = new IrModule(moduleName, WithHelpers([.. functions.Select(this.WithModuleState), .. this._generated.Values])) {
       Types = this._types,
       Globals = this._globals
     };
@@ -394,6 +396,7 @@ internal sealed partial class PerlLowerer {
     this._line = sub?.Line ?? 1;
     this._integer = false;
     this._tempCounter = 0;
+    this.SeedModuleState();
   }
 
   /// <summary>The type a sub returns: its contract's, or a scalar of any kind.</summary>

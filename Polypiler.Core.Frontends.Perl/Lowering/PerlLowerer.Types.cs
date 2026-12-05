@@ -354,6 +354,7 @@ internal sealed partial class PerlLowerer {
 
     this._currentSub = nested;
     this._variables.Clear();
+    this.SeedModuleState();
     this._locals.Clear();
     this._captured = outerByName;
     foreach (var lexical in nested.Unit.Lexicals)

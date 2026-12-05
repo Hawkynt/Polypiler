@@ -123,14 +123,26 @@ and `my` or `our` without a value. So does what the frontend reads as a declarat
 - Moose's directives and `fieldhash`, where no sub of the file has that name;
 - `__PACKAGE__->meta->make_immutable`.
 
-A file of subs and declarations alone has no `main`. A top-level `my` variable that a sub uses is still
-refused.
+A file of subs and declarations alone has no `main`.
+
+A top-level `my` scalar, list or hash that a sub uses, named or anonymous, is the module's state
+(#1903): a global of the module, named after the variable (`n_2` where a sub is named `n`). It keeps its
+value from one call to the next, as the variable of perl's file pad does. Each function reads and writes
+it through a local that stands in for it, and a pass replaces that local with the global once the
+functions are lowered. Its type is the one its declaration gives it in `main`, found by lowering `main`
+once and dropping the result. Before its declaration runs it holds `undef`, or an empty list or hash.
+The declaration assigns it where `main` reaches it. A `my` without a value keeps what a sub stored
+before, as perl's does: perl clears a lexical when its scope is left, not where it is declared. A list
+assigned to a hash replaces the hash. Still refused, from the enclosing scope as before: a variable
+declared as a fixed array or a reference, a lexical of a nested block, one a method uses, and one
+declared after the first statement `main` refuses.
 
 No statement is dropped (#1908). Any other top-level statement runs in `main`: a sub of the file
-named like a Moose directive is called, and a declaration whose value is computed runs. The code of an `END`, `INIT`, `CHECK` or `UNITCHECK` block is refused
-with `PLY1730`. A `Test::More` file runs its statements in order. Its assertions throw when they fail,
-and `diag` and `note` write as Test::More writes them. `is_deeply`, an assertion missing its arguments
-and `cmp_ok` with an operator other than `==` are refused.
+named like a Moose directive is called, and a declaration whose value is computed runs. The code of an
+`END`, `INIT`, `CHECK` or `UNITCHECK` block is refused with `PLY1730`. A `Test::More` file runs its
+statements in order. Its assertions throw when they fail, and `diag` and `note` write as Test::More
+writes them. `is_deeply`, an assertion missing its arguments and `cmp_ok` with an operator other than
+`==` are refused.
 
 `print LIST` and `say LIST` write to standard output, or to standard error after `STDERR`. Each item
 is written as `.` converts it, and an array writes its elements one after another. There is no

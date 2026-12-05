@@ -37,6 +37,7 @@ internal sealed partial class PerlLowerer {
   }
 
   private void DeclareUninitialized(PerlVariable variable, List<IrStmt> statements) {
+    // A variable of the state keeps what a sub stored in it before its `my` ran, as perl's does.
     if (this._variables.ContainsKey(variable.Lexical!))
       return;
     switch (variable.Sigil) {

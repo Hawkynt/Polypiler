@@ -150,7 +150,6 @@ public sealed class PerlScriptTests {
   [TestCase("sub f { my ($fh) = @_; print {$fh} 'a'; }\nf(1);\n", "PLY1702", TestName = "print to a block handle")]
   [TestCase("$, = ' ';\nprint 1, 2;\n", "PLY1702", TestName = "The output field separator assigned")]
   [TestCase("$\\ = \"\\n\";\nprint 1, 2;\n", "PLY1702", TestName = "The output record separator assigned")]
-  [TestCase("my $n = 1;\nsub f { return $n; }\nprint f(), \"\\n\";\n", "PLY1702", TestName = "A top-level lexical a sub reads")]
   [TestCase("sub f { return print('a') || 0; }\nf();\n", "PLY1702", TestName = "print as a value")]
   [TestCase("package P;\nsub v { print \"v\\n\"; return 1; }\nour @EXPORT_OK = (v());\n", "PLY1702", TestName = "An export list a sub computes runs, which a package variable cannot yet")]
   public void OutsideTheSubset_IsRefused(string source, string code)
