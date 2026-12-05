@@ -9,23 +9,38 @@ namespace Polypiler.Core.Frontends.Python.Resolution;
 /// function assigned once to a bound method, a built-in or a function of the module, and only ever
 /// called, is replaced by what it names at every call.
 /// <code>
-/// append = out.append          # out never assigned in the function: the line goes
-/// for x in xs:                 # out assigned in it: kept = out, read once here
+/// append = out.append          # out a parameter or a local bound once before: the line goes
+/// for x in xs:                 # out global, a closure variable or rebound: kept = out, read once here
 ///     append(x)                #   out.append(x), or kept.append(x)
 /// _len = len                   # the line goes
 /// n = _len(xs)                 #   len(xs)
 /// </code>
-/// Python binds the receiver of a bound method where the alias is made, so a receiver the function
-/// assigns is kept in a variable new to the module at that point. The alias must be the variable's only
-/// binding, made in a block before the statements that call it, never read but as the callee, and
-/// unknown to the functions nested in the function; the name it copies must not be assigned in the
-/// function. Any other alias stays as it is, a function value the subset check refuses.
+/// Python binds the receiver of a bound method where the alias is made, so a receiver that any call
+/// could rebind before the alias is called - a global, a closure variable, an attribute path, a local
+/// bound again - is kept in a variable new to the module at that point. The alias must be the variable's
+/// only binding, made in a block before the statements that call it, never read but as the callee, and
+/// unknown to the functions nested in the function; the name it copies must be one that no function
+/// binds or declares and the module binds once at most. Any other alias stays as it is, a function value
+/// the subset check refuses.
 /// </summary>
 internal sealed class AliasExpansion {
 
   private readonly HashSet<string> _taken;
 
-  private AliasExpansion(PyNode tree) => this._taken = [.. Identifiers(tree)];
+  // The names a call can rebind under a function: bound in a function, a class or a lambda, declared global or
+  // nonlocal there, or bound more than once by the module.
+  private readonly HashSet<string> _unsteady;
+
+  private AliasExpansion(PyNode tree) {
+    this._taken = [.. Identifiers(tree)];
+    var scopes = Foreign(tree).SelectMany(Children).SelectMany(Walk).ToList();
+    this._unsteady = [
+      .. scopes.SelectMany(Bindings),
+      .. scopes.Where(node => node.Is("arg")).Select(node => node.Text("arg")!),
+      .. scopes.Where(node => node.Kind is "Global" or "Nonlocal").SelectMany(node => node.Get("names") as IEnumerable<object?> ?? []).OfType<string>(),
+      .. Own(tree).SelectMany(Bindings).GroupBy(name => name).Where(group => group.Count() > 1).Select(group => group.Key)
+    ];
+  }
 
   /// <summary>The module with every alias of the idiom expanded; the module itself where it has none.</summary>
   public static PyNode Expand(PyNode tree)
@@ -67,21 +82,27 @@ internal sealed class AliasExpansion {
       if (calls.Count == 0 || reads.GetValueOrDefault(alias) != calls.Count || !calls.All(call => After(body, statement, call)))
         continue;
 
-      // What a copied name or a receiver is read from: read again at each call where nothing in the function can
-      // change it - a name the function never binds, or a dotted path from a name of the module - else kept.
+      // A copied name is read again at each call, so nothing may rebind it: a name of the module or a built-in that
+      // neither this function nor any other binds, and the module binds once at most.
       var source = value.Is("Name") ? value : value.Node("value")!;
-      var root = source;
-      while (root.Is("Attribute"))
-        root = root.Node("value")!;
+      if (value.Is("Name")) {
+        var name = value.Text("id")!;
+        if (parameters.Contains(name) || bound.ContainsKey(name) || declared.Contains(name) || this._unsteady.Contains(name))
+          continue;
+      }
 
-      var free = root.Is("Name") && !bound.ContainsKey(root.Text("id")!) && !declared.Contains(root.Text("id")!);
-      var fixedName = free && (source.Is("Name") || !parameters.Contains(root.Text("id")!));
-      if (value.Is("Name") && (!fixedName || parameters.Contains(root.Text("id")!)))
-        continue;
+      // A receiver is read again at each call only where it is a variable of this function no call can rebind: a
+      // parameter it never assigns, or a local it binds once before the alias, both unseen by nested scopes. A
+      // global, a closure variable or an attribute path is kept where the alias was, as CPython binds it there.
+      var steady = value.Is("Name") || (source.Is("Name") && Steady(source.Text("id")!));
+      bool Steady(string name)
+        => !declared.Contains(name) && !known.Contains(name)
+          && (parameters.Contains(name) ? !bound.ContainsKey(name)
+            : bound.GetValueOrDefault(name) == 1 && own.FindIndex(node => Bindings(node).Contains(name)) < own.IndexOf(statement));
 
       PyNode Receiver(PyRange? at) => Copy(source, at);
       string? kept = null;
-      if (value.Is("Attribute") && !fixedName) {
+      if (!steady) {
         kept = this.Fresh(alias + "_self");
         replaced[statement] = PyAst.Make("Assign", statement.Range, new List<PyNode?> { PyAst.Make("Name", statement.Range, kept, PyAst.Singleton("Store")) }, source, null);
       } else {
