@@ -114,6 +114,18 @@ last statement of a sub) - a postfix increment in void context is a prefix one, 
 void context a branch; and it reads packages, exports (`our @EXPORT`/`@EXPORT_OK`), `@ISA`,
 `use parent`/`use base` and Moose's `has`/`extends`/`with`/`requires` from the tree.
 
+No statement is dropped (#1908). At the top level, what compiles to no code is skipped: subs, `use`,
+`package NAME;`, empty phase blocks, constant statements such as `1;`, and `my` or `our` without a
+value. So is what the frontend reads as a declaration:
+- constant values of `@ISA`, `@EXPORT`, `@EXPORT_OK`, `%EXPORT_TAGS` and `$VERSION`;
+- Moose's directives and `fieldhash`, where no sub of the file has that name;
+- `__PACKAGE__->meta->make_immutable`.
+
+Any other top-level code is refused with `PLY1730` at its line, and so is the code of an `END`,
+`INIT`, `CHECK` or `UNITCHECK` block. A `Test::More` file runs its statements in order. Its assertions
+throw when they fail, and `diag` and `note` write as Test::More writes them. `is_deeply`, an assertion
+missing its arguments and `cmp_ok` with an operator other than `==` are refused.
+
 ## Scalars
 
 A scalar whose kind the source does not fix - a parameter or a result without a contract, `$_[N]`, a
