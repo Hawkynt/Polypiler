@@ -388,7 +388,10 @@ IR's library that stands for it - `ValueError` is `ArgumentException`, `Arithmet
 `ArithmeticException`, the base of `ZeroDivisionError` and `OverflowError` as in Python, a failing
 `assert` raises `AssertionException` - and `LookupError`, `NotImplementedError`, `UnicodeEncodeError`,
 `AttributeError` and `struct.error` are classes the module declares beside them, derived from the
-class Python derives them from. `class MyError(ValueError): pass` derives from that class.
+class Python derives them from, each recording the built-in it stands for (`IrClassType.Builtin`,
+#2016), so that the Python backend writes Python's own. `struct.error` is caught and raised by the
+attribute of the module `struct`, also imported under another name, or by `error` imported from it.
+`class MyError(ValueError): pass` derives from that class.
 `except LookupError` also catches the library's `IndexError` and `KeyError`, which do not derive from
 the declared class, so `except LookupError as e` is refused.
 [Exceptions](../reference/exceptions.md#python) has the table. `else` runs under a flag the body's last
