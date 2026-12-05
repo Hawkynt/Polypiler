@@ -110,6 +110,8 @@ public static partial class DeDynamicize {
             Local = typed.Local,
             Initializer = declare.Initializer is null || !this.Stores(declare.Initializer, state, typed.Type) ? null : this.Unboxed(declare.Initializer, state, typed.Type)
           };
+        case IrGlobalAssign assign when this._program.TypedGlobals.TryGetValue(assign.Global.Name, out var global):
+          return assign with { Global = global.Global, Value = this.Unboxed(assign.Value, state, global.Type) };
         case IrReturn { Value: { } value } result when this._lambdaDepth == 0 && this.ResultUnion is { } union:
           return result with { Value = this.Member(value, state, union) ?? Zero(this.ReturnType) };
         case IrReturn { Value: { } value } result when this._lambdaDepth == 0 && !this.ReturnType.IsVariant && this.Function.ReturnType.IsVariant:
@@ -245,6 +247,8 @@ public static partial class DeDynamicize {
       switch (rebuilt) {
         case IrLocalRef reference when this.Retyped.TryGetValue(reference.Local, out var typed):
           return new IrVariantOf(typed.Type.BoxTag!.Value, new IrLocalRef(typed.Local)) { Origins = reference.Origins };
+        case IrGlobalRef reference when this._program.TypedGlobals.TryGetValue(reference.Global.Name, out var global):
+          return new IrVariantOf(global.Type.BoxTag!.Value, new IrGlobalRef(global.Global)) { Origins = reference.Origins };
         case IrLocalRef reference when this.Unioned.TryGetValue(reference.Local, out var union):
           return this.Boxed(new IrLocalRef(union.Local), union.Type);
         case IrVariantValue { Value: IrVariantOf { Value: { } payload } box } value when box.Tag == value.Tag:

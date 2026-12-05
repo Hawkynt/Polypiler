@@ -120,6 +120,9 @@ public static partial class DeDynamicize {
     /// <summary>The join of every value the function returns; the dynamic fact for a function that does not return a variant.</summary>
     public DynamicFact Returned { get; private set; }
 
+    /// <summary>The join of every value the walk saw assigned to each global the analysis may type (#1977).</summary>
+    public Dictionary<string, DynamicFact> GlobalWrites { get; } = new(StringComparer.Ordinal);
+
     /// <summary>The calls of functions of the module, and where each goes, after <see cref="Run"/>.</summary>
     public Dictionary<IrCall, CallSite> Calls { get; } = new(ReferenceEqualityComparer.Instance);
 
@@ -262,6 +265,8 @@ public static partial class DeDynamicize {
           return DynamicFact.Proven(DynamicType.Exact(expression.Type, null, range));
         case IrLocalRef reference when this._tracked.Contains(reference.Local):
           return state[reference.Local];
+        case IrGlobalRef reference when this._program.Globals.TryGetValue(reference.Global.Name, out var global):
+          return global;
         case IrConditional choice:
           return this._domain.Join(this.Eval(choice.WhenTrue, state), this.Eval(choice.WhenFalse, state));
         case IrCall direct when this._program.Functions.ContainsKey(direct.Function) && !this._table.IsHelper(direct.Function):
@@ -476,6 +481,10 @@ public static partial class DeDynamicize {
           return null;
         case IrTry attempt:
           return this.Try(attempt, state);
+        case IrGlobalAssign assign when this._program.Typable.ContainsKey(assign.Global.Name):
+          this.Reads(assign.Value, state);
+          this.GlobalWrites[assign.Global.Name] = this._domain.Join(this.GlobalWrites.GetValueOrDefault(assign.Global.Name, this._domain.Unreachable), this.Eval(assign.Value, state));
+          return state;
         case IrExprStmt or IrStore or IrFieldStore or IrGlobalAssign or IrWriteLine or IrYield or IrYieldFrom:
           foreach (var expression in IrTree.Expressions(statement))
             this.Reads(expression, state);
@@ -608,6 +617,9 @@ public static partial class DeDynamicize {
     private DynamicState<IrLocal> Opaque(IrStmt statement, DynamicState<IrLocal> state) {
       var written = Written(statement).Where(this._tracked.Contains).ToList();
       this._escaping.UnionWith(written);
+      // A global it assigns, there or in a lambda it makes, holds what the walk cannot know (#1977).
+      this._program.EscapingGlobals.UnionWith(Statements(statement).Concat(IrTree.Nodes(statement).OfType<IrLambda>().SelectMany(lambda => Statements(lambda.Body)))
+        .OfType<IrGlobalAssign>().Select(assign => assign.Global.Name));
       var havoc = written.Aggregate(state, (known, local) => known.With(local, this._domain.Unknown));
       foreach (var local in written)
         this.Reach(local, this._domain.Unknown, null);
@@ -623,14 +635,6 @@ public static partial class DeDynamicize {
         }
 
       return havoc;
-    }
-
-    /// <summary>Every statement within a statement, itself first.</summary>
-    private static IEnumerable<IrStmt> Statements(IrStmt statement) {
-      yield return statement;
-      foreach (var block in IrTree.Blocks(statement))
-        foreach (var inner in block.Statements.SelectMany(Statements))
-          yield return inner;
     }
 
     #endregion

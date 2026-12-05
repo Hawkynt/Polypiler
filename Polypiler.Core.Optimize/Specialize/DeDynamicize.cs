@@ -129,8 +129,9 @@ public static partial class DeDynamicize {
     var program = new Program(module, semantics, options);
     program.Solve();
     var rewritten = program.Rewrite();
-    // The maps of constant keys become records (#1588); their fields' reads are then typed by another pass.
-    var shaped = ShapeRecords.Run(rewritten).Module;
+    // The maps of constant keys become records (#1588), and the lists and maps whose elements are of one
+    // exact type hold that type (#1977); the reads of fields and elements are then typed by another pass.
+    var shaped = ContainerElements.Run(ShapeRecords.Run(rewritten).Module, semantics);
     if (ReferenceEquals(shaped, rewritten) || !IrVariants.Uses(shaped))
       return new(shaped, program.Places(shaped));
 
@@ -214,6 +215,35 @@ public static partial class DeDynamicize {
       .Concat(module.Initializer is { } initializer ? [initializer] : [])];
 
     /// <summary>
+    /// The globals the analysis may type (#1977): variants that no helper of the language and no
+    /// initializer of another global names, by name. A variant is never stepped, so only assignments
+    /// write them.
+    /// </summary>
+    public Dictionary<string, IrGlobal> Typable { get; } = TypableGlobals(module, semantics);
+
+    /// <summary>What every global the analysis may type holds anywhere: the join of its initial value and every value assigned it, as the last round found it.</summary>
+    public Dictionary<string, DynamicFact> Globals { get; private set; } = [];
+
+    /// <summary>The globals a statement the walk does not follow assigns: they stay as they are.</summary>
+    public HashSet<string> EscapingGlobals { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>The globals typed, by name: each with the global of its type and its exact element; after <see cref="Solve"/>.</summary>
+    public Dictionary<string, (IrGlobal Global, DynamicExact Type)> TypedGlobals { get; } = new(StringComparer.Ordinal);
+
+    private static Dictionary<string, IrGlobal> TypableGlobals(IrModule module, IDynamicSemantics semantics) {
+      var excluded = new HashSet<string>(StringComparer.Ordinal);
+      foreach (var function in module.Functions.Where(function => semantics.IsHelper(function.Name)))
+        excluded.UnionWith(IrTree.Nodes(function.Body).OfType<IrGlobalRef>().Select(reference => reference.Global.Name)
+          .Concat(IrTree.Nodes(function.Body).OfType<IrLambda>().SelectMany(lambda => Statements(lambda.Body)).Concat(Statements(function.Body)).OfType<IrGlobalAssign>().Select(assign => assign.Global.Name)));
+
+      excluded.UnionWith(module.Globals.Select(global => global.Initializer).OfType<IrExpr>().SelectMany(IrTree.Nodes).OfType<IrGlobalRef>().Select(reference => reference.Global.Name));
+      return module.Globals.Where(global => global.Type.IsVariant && !excluded.Contains(global.Name)).ToDictionary(global => global.Name, StringComparer.Ordinal);
+    }
+
+    /// <summary>What a global holds before anything assigns it: the tag of a variant its initializer makes, anything for another initializer or none.</summary>
+    private DynamicFact Initial(IrGlobal global) => global.Initializer is IrVariantOf made ? DynamicFact.Proven(DynamicType.OfTag(made.Tag)) : this.Domain.Unknown;
+
+    /// <summary>
     /// Whether the result of a function or clone may be narrowed to what it is proven to return: a
     /// clone's always, and with <see cref="DeDynamicizeOptions.Unions"/> that of a function only the
     /// module calls directly, which the host cannot reach.
@@ -235,6 +265,7 @@ public static partial class DeDynamicize {
 
     /// <summary>The rounds: every function and clone analysed with the results and clones the round before found.</summary>
     public void Solve() {
+      this.Globals = this.Typable.Values.ToDictionary(global => global.Name, this.Initial, StringComparer.Ordinal);
       string? before = null;
       for (var round = 0; round < this.Options.MostRounds; ++round) {
         this.Walkers.Clear();
@@ -244,19 +275,36 @@ public static partial class DeDynamicize {
             this.Analyse(function, signature);
         }
 
+        // A global holds its initial value or anything any function assigns it (#1977), widened so that growing ranges end.
+        this.Globals = this.Typable.Values.ToDictionary(global => global.Name, global => this.EscapingGlobals.Contains(global.Name) ? this.Domain.Unknown
+          : this.Domain.Widen(this.Globals[global.Name], this.Walkers.Values.Select(walker => walker.GlobalWrites.GetValueOrDefault(global.Name, this.Domain.Unreachable)).Aggregate(this.Initial(global), this.Domain.Join)),
+          StringComparer.Ordinal);
         var now = this.State();
-        if (now == before)
+        if (now == before) {
+          this.TypeGlobals();
           return;
+        }
         before = now;
       }
 
-      // Out of rounds: every function as it is, its result dynamic.
+      // Out of rounds: every function as it is, its result dynamic, every global a variant.
       this.Converged = false;
       this.Clones.Clear();
       this.Results.Clear();
       this.Walkers.Clear();
+      this.Globals = this.Typable.Keys.ToDictionary(name => name, _ => this.Domain.Unknown, StringComparer.Ordinal);
       foreach (var function in this.Module.Functions.Where(function => !this.Semantics.IsHelper(function.Name)))
         this.Analyse(function, null);
+    }
+
+    /// <summary>The globals proven of one exact type with a tag, each with the global of that type.</summary>
+    private void TypeGlobals() {
+      foreach (var (name, fact) in this.Globals)
+        if (fact is { IsStatic: true, Type.Plain: DynamicExact { BoxTag: not null } exact }) {
+          // Only an initializer that makes a variant of a tag with a value gives an exact element: that value is the global's.
+          var global = this.Typable[name];
+          this.TypedGlobals[name] = (global with { Type = exact.Type, Initializer = ((IrVariantOf)global.Initializer!).Value }, exact);
+        }
     }
 
     private void Analyse(IrFunction function, Signature? signature) {
@@ -269,7 +317,8 @@ public static partial class DeDynamicize {
 
     /// <summary>The state of the rounds in words: every clone and every result.</summary>
     private string State() => string.Join(";", this.Clones.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => pair.Key + "[" + string.Join(" ", pair.Value.Select(signature => signature.Key)) + "]"))
-      + "#" + string.Join(";", this.Results.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => pair.Key + "=" + pair.Value));
+      + "#" + string.Join(";", this.Results.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => pair.Key + "=" + pair.Value))
+      + "#" + string.Join(";", this.Globals.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => pair.Key + "=" + pair.Value));
 
     /// <summary>The fact of the result of a call with arguments of the facts given, and the clone it goes to; registers a new clone where the budget allows.</summary>
     public (DynamicFact Result, Signature? Clone) Call(string name, IReadOnlyList<DynamicFact> arguments, bool register = true) {
@@ -383,7 +432,10 @@ public static partial class DeDynamicize {
           functions.Add(this.Walkers[Key(function.Name, clone)].Rewrite(names[Key(function.Name, clone)], names) with { SpecialisedFrom = function.Name });
       }
 
-      return this.Module with { Functions = functions };
+      return this.Module with {
+        Functions = functions,
+        Globals = [.. this.Module.Globals.Select(global => this.TypedGlobals.TryGetValue(global.Name, out var typed) ? typed.Global : global)]
+      };
     }
 
     /// <summary>The typing of every function and clone the rounds analysed.</summary>
@@ -417,6 +469,24 @@ public static partial class DeDynamicize {
     public static DynamicType Exact(IrType type) => type.IsVariant || type.Representation == IrType.Void || type.IsUnion ? DynamicType.Variant : DynamicType.Exact(type);
 
   }
+
+  /// <summary>Every statement of a block, nested ones among them, but not those of the lambdas in it.</summary>
+  private static IEnumerable<IrStmt> Statements(IrStmt statement) {
+    yield return statement;
+    foreach (var block in IrTree.Blocks(statement))
+      foreach (var inner in block.Statements.SelectMany(Statements))
+        yield return inner;
+  }
+
+  /// <summary>The locals a statement itself writes other than by an assignment: as <see cref="Written"/> finds them, not in the statements nested in it.</summary>
+  internal static IEnumerable<IrLocal> Declared(IrStmt statement) => statement switch {
+    IrDeclare declare => [declare.Local],
+    IrForEachCollection loop => new[] { loop.Element, loop.Value }.OfType<IrLocal>(),
+    IrForEachSequence loop => [loop.Element],
+    IrUsing scope => [scope.Resource],
+    IrTry attempt => attempt.Catches.Select(clause => clause.Local).OfType<IrLocal>(),
+    _ => []
+  };
 
   /// <summary>The locals and parameters a block assigns to, directly or in a statement nested in it.</summary>
   private static HashSet<IrLocal> Written(IrStmt body) {

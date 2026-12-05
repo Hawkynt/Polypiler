@@ -236,6 +236,16 @@ Where this record is silent, the implementation of epic #1579 decided:
   walk, widened, until it stops growing. Where a closure writes the local, the function's own reads see
   those values too, from the start, and a tag test does not narrow it, as a closure may run at any call
   between the test and the read.
+- **Globals and container elements** (#1977). A variant global is typed by the whole-module fixpoint: it
+  holds its initial value joined with every value any function or closure assigns it, found over the
+  rounds that type the functions and widened, and a read of it in any function sees that. A global a
+  helper of the language reads or assigns, one another global's initializer names, one without a
+  variant made of a value to begin with, and one assigned where the walk does not follow stay variants.
+  A list or a map of variants, a local or a global, holds the values of one tag where it is built where
+  it is assigned, used only through its element operations and loops, and every element stored in it is
+  a variant of that tag made of a value; a read of an element boxes it again, so the typing of the
+  functions then sees exact elements. A container passed on, copied, bound or used by a helper keeps
+  its variants.
 - **Refinement** follows tests of the tag of a local, through conversions, `And`, `Or`, `Not` and a
   switch on the tag; a test of a copy of the tag (Visual Basic's `Select Case VarType(v)`) is not
   followed yet.
