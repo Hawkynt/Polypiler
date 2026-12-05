@@ -35,6 +35,17 @@ public sealed class PythonStructErrorWrittenBackTests {
     Assert.That(translated.Source, Does.Contain("class StructError(Exception):"));
   }
 
+  /// <summary>
+  /// Python's UnicodeEncodeError takes five arguments, not a message, so the module raises one of its
+  /// own of that name, derived from ValueError, as before #2016.
+  /// </summary>
+  [Test]
+  public void UnicodeEncodeError_StaysAClassOfTheModule() {
+    var translated = PythonFixtures.Translate(PythonSnippet.Module("def f(n: int) -> int:\n    return len(chr(55296 + n).encode())\n"));
+    Assert.That(translated.Problems, Is.Empty);
+    Assert.That(translated.Source, Does.Contain("class UnicodeEncodeError(ValueError):").And.Contain("raise UnicodeEncodeError("));
+  }
+
   /// <summary>The Python name of a class: of the library, the built-in a declared class stands for, or the class's own.</summary>
   [Test]
   public void ThePythonNameOfAClass_IsItsBuiltInElseItsName() {
