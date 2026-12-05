@@ -712,6 +712,14 @@ internal sealed partial class PerlLowerer {
       }
     }
 
+    // A receiver whose class the callers decide (#1888): the first lowering only sees the arguments.
+    if (call.Invocant is PerlVariable { Lexical: { } lexical } && this._deferredReceivers.Contains(lexical) && receiver.Type.IsVariant) {
+      foreach (var argument in argOps)
+        this.LiftExpr(argument, PerlWant.List);
+      this._deferredCalls = true;
+      return Undefined();
+    }
+
     throw this.Fail(PerlFrontend.ObjectSystemUnsupported, isSuper ? $"->SUPER::{methodName}" : $"->{methodName}", cause: "OBJ-CLASSES");
   }
 

@@ -107,7 +107,7 @@ internal sealed partial class PerlLowerer {
       // Parameters that callers pass arrays to take the callers' element types: the first lowering
       // sees what they pass, the second gives each such sub those types (#1595).
       var (lowerer, module, contracts) = Lowered(null);
-      if (lowerer._passed.Count > 0)
+      if (lowerer._passed.Count > 0 || lowerer._deferredCalls)
         (lowerer, module, contracts) = Lowered(PerlArgumentTypes.Of(lowerer._passed, lowerer._subs, lowerer._recordTypes));
       var problems = IrVerifier.Verify(module);
       return problems.Count == 0
@@ -168,18 +168,18 @@ internal sealed partial class PerlLowerer {
     if (this._subs.Count == 0 && !testFile && functions.Count == 0)
       throw new Refusal(PerlFrontend.SubUnsupported, "a file without subroutines", 1);
 
-    foreach (var (key, entry) in this._subs) {
+    foreach (var (key, entry) in this._subs.Where(sub => !this._replaced.Contains(sub.Key))) {
       this._signatures[key] = (this.ReturnTypeOf(entry.Package, entry.Name), this.PredictParameterTypes(entry.Package, entry.Name, entry.Sub));
       if (this._argsList is not null)
         this._listSubs.Add(key);
     }
-    foreach (var (key, entry) in this._subs.OrderBy(e => e.Key, StringComparer.Ordinal))
+    foreach (var (key, entry) in this._subs.Where(sub => !this._replaced.Contains(sub.Key)).OrderBy(e => e.Key, StringComparer.Ordinal))
       if (this.InferResult(entry.Package, entry.Name, entry.Sub) is { } result) {
         this._inferredResults[(entry.Package, entry.Name)] = result;
         this._signatures[key] = (result, this._signatures[key].ParamTypes);
       }
 
-    foreach (var (_, entry) in this._subs.OrderBy(e => e.Key, StringComparer.Ordinal)) {
+    foreach (var (_, entry) in this._subs.Where(sub => !this._replaced.Contains(sub.Key)).OrderBy(e => e.Key, StringComparer.Ordinal)) {
       var fn = this.LowerSubroutine(entry.Package, entry.Name, entry.Sub, entry.IsPublic);
       this._loweredFunctions[entry.Name] = fn;
       functions.Add(fn);
@@ -750,8 +750,9 @@ internal sealed partial class PerlLowerer {
     for (var i = args.Count; i < parameterTypes.Count; ++i)
       args.Add(DefaultExpr(parameterTypes[i]));
     // A scalar of any kind passes boxed, and one taken where the sub's contract fixes a kind unboxed.
-    var passed = args.Take(parameterTypes.Count).Select((argument, index) => argument.Type.IsVariant || parameterTypes[index].IsVariant
-      ? this.ToType(argument, parameterTypes[index]) : argument).ToList();
+    // An object passed to a receiver whose class the callers decide is only recorded by the first lowering (#1888).
+    var passed = args.Take(parameterTypes.Count).Select((argument, index) => this.DeferredReceiver(lookupKey, index, argument) ? Undefined()
+      : argument.Type.IsVariant || parameterTypes[index].IsVariant ? this.ToType(argument, parameterTypes[index]) : argument).ToList();
     var extra = args.Skip(parameterTypes.Count).ToList();
     if (extra.All(IsPure))
       return new IrCall(irTarget, retType, passed);

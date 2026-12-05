@@ -186,6 +186,12 @@ above: `list<i32>` when every caller passes integers, one private copy per type 
 callers disagree or others may call the sub, and `list<variant>` only where a call mixes types or passes
 a variant. A flattened array or hash argument and an `@array` unpacked from such an `@_` are refused.
 
+A parameter the body calls methods on (`$p->m(...)`) takes the class or role its callers pass by the
+same rules (#1888). The first lowering only records the calls, and the second types the receiver. A
+private sub whose callers pass several classes is called only through its copies (`_area__Sq`,
+`_area__Dbl`), so the sub itself is not emitted. A receiver that some caller passes no object to, or the
+original of a sub others may call, stays a variant, and its method calls are refused.
+
 ## Subset
 
 | Perl | IR |
