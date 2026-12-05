@@ -138,7 +138,6 @@ public static partial class BatchEmitter {
     private readonly HashSet<IrEnumType> _neededEnumIsDefined = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<IrEnumType> _neededEnumParse = new(ReferenceEqualityComparer.Instance);
     private readonly List<string> _extraSubroutines = [];
-    private readonly List<string> _functionLines = [];
     private Dictionary<string, string>? _opaqueStringIds;
     private int _nextLabel;
     private int _nextLambdaId;
@@ -341,6 +340,10 @@ public static partial class BatchEmitter {
     }
 
     private void AnalyzePureSetlocalFunctions() {
+      // Skip setlocal frames when the module holds large constant tables: setlocal copies the full environment block.
+      if (this._module.Constants.Sum(c => c.Values.Count + c.Strings.Count) > 64)
+        return;
+
       var callGraph = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
       var stateful = new HashSet<string>(StringComparer.Ordinal);
 
@@ -483,13 +486,21 @@ public static partial class BatchEmitter {
 
     public IReadOnlyList<string> EmitAll() {
       // Emit all functions first so we know exactly which helpers, trampolines, and init code are needed.
+      // Keep user functions ahead of runtime helpers and legalized library functions after runtime helpers
+      // so cmd.exe's forward label scans stay short and rarely wrap past large legalization tables.
+      var implNames = new HashSet<string>(this._module.Implementations.Select(pair => pair.Function), StringComparer.Ordinal);
+      var userFunctionLines = new List<string>();
+      var implFunctionLines = new List<string>();
       foreach (var function in this._module.Functions) {
         if (this.IsAbstractOrLibraryStub(function))
           continue;
 
         var writer = new FunctionWriter(this, function, this._pureSetlocalFunctions.Contains(function.Name), false, null, null);
         writer.EmitFunction();
-        this._functionLines.AddRange(writer.Lines);
+        if (implNames.Contains(function.Name))
+          implFunctionLines.AddRange(writer.Lines);
+        else
+          userFunctionLines.AddRange(writer.Lines);
       }
 
       var initLines = new List<string>();
@@ -528,11 +539,12 @@ public static partial class BatchEmitter {
       result.AddRange(cliLines);
       if (this._needsWorker)
         this.EmitWorkerEntrypoint(result);
+      result.AddRange(userFunctionLines);
       result.AddRange(helperLines);
       result.AddRange(dispatchLines);
       result.AddRange(structLines);
       result.AddRange(enumLines);
-      result.AddRange(this._functionLines);
+      result.AddRange(implFunctionLines);
       result.AddRange(this._extraSubroutines);
       result.AddRange(initLines);
 

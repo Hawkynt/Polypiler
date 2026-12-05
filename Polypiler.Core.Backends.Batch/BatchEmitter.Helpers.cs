@@ -233,24 +233,14 @@ public static partial class BatchEmitter {
     }
 
     private void EmitRuntimeHelpers(List<string> lines) {
-      if (this._usedHelpers.Contains("trap")) {
-        lines.Add(":__ply_trap");
-        lines.Add("set /a \"_HID+=1\"");
-        lines.Add("set \"_O_!_HID!___t=%~1\"");
-        lines.Add("set \"_tm=%~2\"");
-        lines.Add("set /a \"_HID+=1\"");
-        lines.Add("set \"_S_s!_HID!=!_tm:~15!\"");
-        lines.Add("set /a \"_tid=_HID-1\"");
-        lines.Add("for %%T in (!_tid!) do (");
-        lines.Add("  set \"_O_%%T_f_Message=s!_HID!\"");
-        lines.Add($"  set \"_O_%%T_f_InnerException={_nullToken}\"");
-        lines.Add("  set \"_EX_OBJ=%%T\"");
-        lines.Add(")");
-        lines.Add("set \"_EX_TYPE=%~1\"");
-        lines.Add("set \"_EX_TRAP=%~2\"");
-        lines.Add("set \"_EX_ACTIVE=1\"");
-        lines.Add("goto :eof");
-      }
+      // Emit higher-level runtime helpers before lower-level leaf helpers so nested calls scan forward.
+      this.EmitFloatHelpers(lines);
+      this.EmitBigIntHelpers(lines);
+      this.EmitExtendedHelpers(lines);
+      this.EmitCollectionHelpers(lines);
+      this.EmitSequenceHelpers(lines);
+      this.EmitStringHelpers(lines);
+      this.Emit64BitHelpers(lines);
 
       if (this._usedHelpers.Contains("cmp_u32")) {
         lines.Add(":__ply_cmp_u32");
@@ -376,13 +366,24 @@ public static partial class BatchEmitter {
         lines.Add("goto :eof");
       }
 
-      this.Emit64BitHelpers(lines);
-      this.EmitStringHelpers(lines);
-      this.EmitExtendedHelpers(lines);
-      this.EmitFloatHelpers(lines);
-      this.EmitBigIntHelpers(lines);
-      this.EmitCollectionHelpers(lines);
-      this.EmitSequenceHelpers(lines);
+      if (this._usedHelpers.Contains("trap")) {
+        lines.Add(":__ply_trap");
+        lines.Add("set /a \"_HID+=1\"");
+        lines.Add("set \"_O_!_HID!___t=%~1\"");
+        lines.Add("set \"_tm=%~2\"");
+        lines.Add("set /a \"_HID+=1\"");
+        lines.Add("set \"_S_s!_HID!=!_tm:~15!\"");
+        lines.Add("set /a \"_tid=_HID-1\"");
+        lines.Add("for %%T in (!_tid!) do (");
+        lines.Add("  set \"_O_%%T_f_Message=s!_HID!\"");
+        lines.Add($"  set \"_O_%%T_f_InnerException={_nullToken}\"");
+        lines.Add("  set \"_EX_OBJ=%%T\"");
+        lines.Add(")");
+        lines.Add("set \"_EX_TYPE=%~1\"");
+        lines.Add("set \"_EX_TRAP=%~2\"");
+        lines.Add("set \"_EX_ACTIVE=1\"");
+        lines.Add("goto :eof");
+      }
     }
 
     private void Emit64BitHelpers(List<string> lines) {
@@ -619,17 +620,28 @@ public static partial class BatchEmitter {
     }
 
     private void EmitStringHelpers(List<string> lines) {
+      if (this._usedHelpers.Contains("strcode")) {
+        lines.Add(":__ply_strcode");
+        lines.Add("set \"_ch_h=%~1\"");
+        lines.Add("set /a \"_ch_i=%~2\"");
+        lines.Add("call :__ply_strlen \"!_ch_h!\"");
+        lines.Add($"if !_ch_i! LSS 0 (call :__ply_trap {this._classIds[IrExceptionClass.IndexOutOfRangeException]} \"PLY_BATCH_TRAP=IndexOutOfRange\" & goto :eof)");
+        lines.Add($"if !_ch_i! GEQ !_RET! (call :__ply_trap {this._classIds[IrExceptionClass.IndexOutOfRangeException]} \"PLY_BATCH_TRAP=IndexOutOfRange\" & goto :eof)");
+        lines.Add("for %%H in (!_ch_h!) do for %%I in (!_ch_i!) do set \"_ch_c=!_S_%%H:~%%I,1!\"");
+        lines.Add("set \"_RET=0\"");
+        lines.Add("set \"_asc= !_BANG!!_QUOT!#$%%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]!_CARET!_`abcdefghijklmnopqrstuvwxyz{|}~\"");
+        lines.Add("for /l %%K in (0,1,94) do (set \"_ac=!_asc:~%%K,1!\" & if \"!_ac!\"==\"!_ch_c!\" (set /a \"_RET=%%K+32\" & exit /b 0))");
+        lines.Add("goto :eof");
+      }
+
       if (this._usedHelpers.Contains("strlen")) {
         lines.Add(":__ply_strlen");
-        lines.Add("setlocal EnableExtensions EnableDelayedExpansion");
-        lines.Add("for %%H in (%~1) do set \"_s=!_S_%%H!\"");
-        lines.Add("if not defined _s (set \"_RET=0\" & goto :_sl_out)");
-        lines.Add("set /a \"_len=0\"");
-        lines.Add("for %%P in (4096 2048 1024 512 256 128 64 32 16 8 4 2 1) do (if not \"!_s:~%%P,1!\"==\"\" (set /a \"_len+=%%P\" & set \"_s=!_s:~%%P!\"))");
-        lines.Add("set /a \"_len+=1\"");
-        lines.Add("set \"_RET=!_len!\"");
-        lines.Add(":_sl_out");
-        lines.Add("(endlocal & set \"_RET=%_RET%\")");
+        lines.Add("for %%H in (%~1) do set \"_sl_s=!_S_%%H!\"");
+        lines.Add("if not defined _sl_s (set \"_RET=0\" & goto :eof)");
+        lines.Add("set /a \"_sl_len=0\"");
+        lines.Add("for %%P in (4096 2048 1024 512 256 128 64 32 16 8 4 2 1) do (if not \"!_sl_s:~%%P,1!\"==\"\" (set /a \"_sl_len+=%%P\" & set \"_sl_s=!_sl_s:~%%P!\"))");
+        lines.Add("set /a \"_sl_len+=1\"");
+        lines.Add("set \"_RET=!_sl_len!\"");
         lines.Add("goto :eof");
       }
 
@@ -692,20 +704,6 @@ public static partial class BatchEmitter {
         lines.Add("  if \"!_sub!\"==\"!_ns!\" (set \"_RET=%%I\" & exit /b 0)");
         lines.Add(")");
         lines.Add("set \"_RET=-1\"");
-        lines.Add("goto :eof");
-      }
-
-      if (this._usedHelpers.Contains("strcode")) {
-        lines.Add(":__ply_strcode");
-        lines.Add("set \"_ch_h=%~1\"");
-        lines.Add("set /a \"_ch_i=%~2\"");
-        lines.Add("call :__ply_strlen \"!_ch_h!\"");
-        lines.Add($"if !_ch_i! LSS 0 (call :__ply_trap {this._classIds[IrExceptionClass.IndexOutOfRangeException]} \"PLY_BATCH_TRAP=IndexOutOfRange\" & goto :eof)");
-        lines.Add($"if !_ch_i! GEQ !_RET! (call :__ply_trap {this._classIds[IrExceptionClass.IndexOutOfRangeException]} \"PLY_BATCH_TRAP=IndexOutOfRange\" & goto :eof)");
-        lines.Add("for %%H in (!_ch_h!) do for %%I in (!_ch_i!) do set \"_ch_c=!_S_%%H:~%%I,1!\"");
-        lines.Add("set \"_RET=0\"");
-        lines.Add("set \"_asc= !_BANG!!_QUOT!#$%%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]!_CARET!_`abcdefghijklmnopqrstuvwxyz{|}~\"");
-        lines.Add("for /l %%K in (0,1,94) do (set \"_ac=!_asc:~%%K,1!\" & if \"!_ac!\"==\"!_ch_c!\" (set /a \"_RET=%%K+32\" & exit /b 0))");
         lines.Add("goto :eof");
       }
     }
