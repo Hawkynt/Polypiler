@@ -100,10 +100,21 @@ internal sealed class ModuleEvaluation(LoweringContext context, Typing.TypeInfer
     }
   }
 
-  /// <summary>The value of a parameter's default: evaluated now, once; one of a mutable type is refused.</summary>
-  private ConstantValue Default(ModuleModel module, FunctionLowering lowering, Variable parameter) {
-    // A display or a construction of a mutable object is refused by its form, before its elements would need a type.
+  /// <summary>
+  /// The value of a parameter's default: evaluated now, once; one of a mutable type is refused. One
+  /// that calls a function or a class of the module is evaluated where the module is loaded, into a
+  /// variable of its own, which every call without the argument reads (#2018): none yet.
+  /// </summary>
+  private ConstantValue? Default(ModuleModel module, FunctionLowering lowering, Variable parameter) {
     var node = parameter.Default!;
+    if (SubsetCheck.ModuleCalls(module, node, name => ScopeResolver.Resolve(null, module, name.Text("id")!, context.Bound, name)).Any()) {
+      if (!module.DeferredDefaults.Contains(parameter))
+        module.DeferredDefaults.Add(parameter);
+
+      return null;
+    }
+
+    // A display or a construction of a mutable object is refused by its form, before its elements would need a type.
     if (node.Kind is "List" or "ListComp" or "Dict" or "Set" or "DictComp" or "SetComp"
         || (node.Is("Call") && node.Node("func") is { Kind: "Name" } callee && callee.Text("id") is "list" or "bytearray" or "dict" or "set"))
       throw module.File.Refuse(node, PythonFrontend.MutableDefaultDescriptor, $"the default of parameter '{parameter.Name}' is a mutable object shared across calls");
