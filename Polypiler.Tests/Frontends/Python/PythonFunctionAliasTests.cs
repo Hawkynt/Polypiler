@@ -33,7 +33,10 @@ public sealed class PythonFunctionAliasTests {
   ("AttributeReceiver", "class Box:\n    def __init__(self) -> None:\n        self.items: list[int] = []\n\n    def fill(self, n: int) -> None:\n        put = self.items.append\n        for i in range(n):\n            put(i * 2)\n\ndef f(n: int) -> int:\n    b = Box()\n    b.fill(n)\n    return sum(b.items)\n", 3L, "int 6"),
   ("InHandler", "def f(n: int) -> int:\n    out: list[int] = []\n    try:\n        if n > 2:\n            raise ValueError('v')\n    except ValueError:\n        put = out.append\n        put(n)\n        put(n)\n    return len(out)\n", 3L, "int 2"),
   ("InMatchCase", "def f(n: int) -> int:\n    out: list[int] = []\n    match n:\n        case 1:\n            put = out.append\n            put(10)\n        case _:\n            pass\n    return sum(out)\n", 1L, "int 10"),
-  ("InComprehension", "def f(n: int) -> int:\n    sq = abs\n    return sum([sq(i - 2) for i in range(n)])\n", 5L, "int 6")
+  ("InComprehension", "def f(n: int) -> int:\n    sq = abs\n    return sum([sq(i - 2) for i in range(n)])\n", 5L, "int 6"),
+  ("ClosureReceiverRebound", "def f(n: int) -> int:\n    items = [1]\n    old = items\n\n    def swap() -> None:\n        nonlocal items\n        items = [7, 8, 9]\n\n    def g() -> None:\n        add = items.append\n        swap()\n        add(n)\n\n    g()\n    return len(items) * 100 + len(old) * 10 + old[-1]\n", 4L, "int 324"),
+  ("ParameterReceiverRebound", "def g(xs: list[int], n: int) -> int:\n    add = xs.append\n    xs = [0]\n    add(n)\n    return len(xs)\n\ndef f(n: int) -> int:\n    ys = [1, 2]\n    k = g(ys, n)\n    return k * 100 + len(ys) * 10 + ys[-1]\n", 5L, "int 135"),
+  ("ReceiverSeenByNested", "def f(n: int) -> int:\n    out: list[int] = []\n    add = out.append\n    add(n)\n\n    def size() -> int:\n        return len(out)\n\n    return size() * 10 + out[0]\n", 6L, "int 16")
   ];
 
   private static IEnumerable<TestCaseData> Named(string method)
