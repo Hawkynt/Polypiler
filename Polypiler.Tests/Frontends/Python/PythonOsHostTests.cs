@@ -19,10 +19,10 @@ namespace Polypiler.Tests.Frontends.Python;
 [TestFixture]
 public sealed class PythonOsHostTests {
 
-  private const string Constants = "import os\n\ndef f() -> str:\n    alt = '-' if os.altsep is None else os.altsep\n"
+  private const string Constants = "import os\n\ndef f() -> str:\n    alt = str(os.altsep)\n"
     + "    return os.name + '|' + os.sep + '|' + os.pathsep + '|' + alt + '|' + os.linesep + '|' + os.devnull + '|' + os.curdir + os.pardir\n";
 
-  private const string Posix = "posix|/|:|-|\n|/dev/null|...";
+  private const string Posix = "posix|/|:|None|\n|/dev/null|...";
 
   private static readonly Dictionary<string, string> _environment = new() { ["HOME"] = "/home/a", ["EMPTY"] = "" };
 
@@ -53,7 +53,9 @@ public sealed class PythonOsHostTests {
   [TestCase("return os.getenv('HOME', 'none') + os.getenv('NOPE', 'none')", "/home/anone")]
   [TestCase("return str(os.getenv('NOPE'))", "None")]
   [TestCase("return str('HOME' in os.environ) + str('NOPE' in os.environ) + str('NOPE' not in os.environ)", "TrueFalseTrue")]
+  [TestCase("return str(os.environ.get('HOME', None)) + str(os.getenv('NOPE', None))", "/home/aNone")]
   [TestCase("return os.fspath('a/b')", "a/b")]
+  [TestCase("return str(len(os.fspath(b'ab')))", "2")]
   public void TheEnvironment_IsTheHosts(string body, string expected)
     => Assert.That(Run("import os\n\ndef f() -> str:\n    " + body + "\n"), Is.EqualTo(expected));
 
@@ -65,11 +67,11 @@ public sealed class PythonOsHostTests {
   public void TheEnvironmentImportedFromOs_IsTheHosts()
     => Assert.That(Run("from os import environ, getenv\n\ndef f() -> str:\n    return environ.get('HOME', '') + getenv('NOPE', '!')\n"), Is.EqualTo("/home/a!"));
 
-  private const string OnTargets = "import os\n\ndef f() -> str:\n    alt = '-' if os.altsep is None else os.altsep\n"
+  private const string OnTargets = "import os\n\ndef f() -> str:\n    alt = str(os.altsep)\n"
     + "    return os.name + '|' + os.sep + '|' + os.pathsep + '|' + alt + '|' + os.linesep + '|' + os.devnull + '|' + str('PATH' in os.environ) + '|' + os.environ.get('POLYPILER_UNSET_X', 'd')\n";
 
   // What CPython 3.14 gives on Linux, where the targets run.
-  private const string OnLinux = "String posix|/|:|-|\n|/dev/null|True|d";
+  private const string OnLinux = "String posix|/|:|None|\n|/dev/null|True|d";
 
   [Test, Category("Slow")]
   public void TheEmittedCSharp_RunsAsCPythonOnLinux() {
@@ -109,6 +111,10 @@ public sealed class PythonOsHostTests {
   [TestCase("import sys\n\ndef f() -> int:\n    return len(sys.modules)\n")]
   [TestCase("import sys\n\ndef f() -> int:\n    return sys.flags.optimize\n")]
   [TestCase("import os\n\ndef f() -> str:\n    return os.fspath(3)\n")]
+  [TestCase("import os\n\ndef f() -> str:\n    return os.fspath()\n")]
+  [TestCase("import os\n\ndef f() -> str:\n    return os.fspath('a', 'b')\n")]
+  [TestCase("import os\n\ndef f() -> str:\n    return str(os.getenv())\n")]
+  [TestCase("import os\n\ndef f() -> str:\n    return os.environ.get('A', 'b', 'c')\n")]
   public void TheSurfaceBeyondTheHost_IsRefused(string source)
     => Assert.That(PythonSnippet.Refusals(source), Is.Not.Empty.And.None.Contains("PLY0001"));
 
