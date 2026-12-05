@@ -24,6 +24,9 @@ public interface IIrHost {
   /// <summary>The platform, one of <see cref="IrHostOperations.Platforms"/>.</summary>
   string Platform { get; }
 
+  /// <summary>The full path of the program that runs (#1874).</summary>
+  string Program { get; }
+
   /// <summary>Writes text to a stream, without a terminator.</summary>
   /// <param name="stream">The stream.</param>
   /// <param name="text">The text.</param>
@@ -96,6 +99,9 @@ public sealed class FixedHost(IReadOnlyList<string> arguments, IReadOnlyDictiona
 
   /// <inheritdoc />
   public string Platform { get; } = platform;
+
+  /// <summary>The full path of the program; <c>/fixed/program</c> unless a test gives one.</summary>
+  public string Program { get; init; } = "/fixed/program";
 
   /// <summary>What was written to standard output.</summary>
   public string Output => this._output.ToString();

@@ -75,6 +75,8 @@ public static partial class IrInterpreter {
           throw new IrExitException((int)System.Convert.ToInt64(operands[0], System.Globalization.CultureInfo.InvariantCulture));
         case IrHostOp.Environment:
           return operands[0] is string name && host.Environment(name) is { } value ? value : NullReference.Value;
+        case IrHostOp.Program:
+          return host.Program;
         default:
           return host.Platform;
       }

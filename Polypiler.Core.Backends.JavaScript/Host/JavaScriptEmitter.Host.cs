@@ -10,7 +10,7 @@ public static partial class JavaScriptEmitter {
     /// <summary>
     /// A host operation (ADR 0010) on node: <c>process.argv</c> after the script, a write to
     /// <c>process.stdout</c> or <c>process.stderr</c>, <c>process.exit</c>, <c>process.env</c> and
-    /// <c>process.platform</c>, and the files through node's <c>fs</c> (#1760). A profile without node's
+    /// <c>process.platform</c>, the script's path in <c>process.argv</c>, and the files through node's <c>fs</c> (#1760). A profile without node's
     /// process refuses it, once per operation. Standard input is file descriptor 0 (#1844).
     /// </summary>
     private JsExpression Host(IrHost operation) {
@@ -34,6 +34,7 @@ public static partial class JavaScriptEmitter {
         IrHostOp.Exit => Invoke("process.exit", this.Text(operation.Arguments[0])),
         IrHostOp.Environment => this.Helper("$hostEnv", [this.Text(operation.Arguments[0])]),
         IrHostOp.Platform => this.Helper("$hostPlatform", (IrExpr[])[]),
+        IrHostOp.Program => this.Helper("$hostProgram", (IrExpr[])[]),
         IrHostOp.Open => this.Helper("$fileOpen", [
           this.Text(operation.Arguments[0]),
           new JsNumber((int)operation.File!.Mode),

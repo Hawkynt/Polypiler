@@ -77,8 +77,8 @@ public sealed class HostInputTests {
   }
 
   [Test]
-  public void TheInput_IsLastInTheEnumeration_SoThatWrittenModulesKeepTheirNumbers()
-    => Assert.That(System.Enum.GetValues<IrHostOp>().Last(), Is.EqualTo(IrHostOp.Input));
+  public void TheInput_FollowsTheFiles_SoThatWrittenModulesKeepTheirNumbers()
+    => Assert.That((int)IrHostOp.Input, Is.EqualTo((int)IrHostOp.Remove + 1));
 
   [Test]
   public void TheVerifier_RefusesAnInputWithAnOperand()

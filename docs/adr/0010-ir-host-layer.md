@@ -59,6 +59,9 @@ the host reach each language's own exceptions?
      - `HostInput`: standard input as a `host_file` of text, read as UTF-8 with its line ends
        untranslated. `HostReadLine`, `HostRead` and `HostClose` apply to it. In C# it is
        `Console.OpenStandardInput`, on node file descriptor 0, read whole at the first read.
+   - The program (#1874):
+     - `HostProgram`: the full path of the program that runs, a string, an operation of the process. In
+       C# it is `Path.GetFullPath(Environment.GetCommandLineArgs()[0])`, on node `process.argv[1]`.
 
    The verifier checks their operand types. The interpreter runs them against an `IIrHost` the caller
    supplies. The tests give it a fixed host: fixed arguments, environment and platform, and an
