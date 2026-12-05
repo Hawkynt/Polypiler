@@ -7478,8 +7478,8 @@
     },
     {
       "path": "tests/fixtures/perl/golden/translations/bounds.pl.golden",
-      "sha256": "f998458e3aaa01671ba35eccb2b21b43a4ecea0cf4f3cd0bbffe0f0e1067433f",
-      "bytes": 513128
+      "sha256": "9d052521148747aad57cf1ebdc841c31ca6d7bc4425bb507556e9a3564f1e1d6",
+      "bytes": 513271
     },
     {
       "path": "tests/fixtures/perl/golden/translations/calc.pl.golden",
@@ -7493,8 +7493,8 @@
     },
     {
       "path": "tests/fixtures/perl/golden/translations/control.pl.golden",
-      "sha256": "940b0643f51d7ea0f4819e71590e30170e63d0721f7b841c09b50b0997b76441",
-      "bytes": 462178
+      "sha256": "fce057dd4489d60e6a9de3c385585f9de6f8fcd38b06e3ed4fe3e7483a7ff78c",
+      "bytes": 461888
     },
     {
       "path": "tests/fixtures/perl/golden/translations/fieldhash.pl.golden",
@@ -7533,8 +7533,8 @@
     },
     {
       "path": "tests/fixtures/perl/golden/translations/scalars.pm.golden",
-      "sha256": "e4a8b7ec92e075ef5cdb11952536fa48be9056257667c35c3b0bc7409a8b5dc4",
-      "bytes": 484306
+      "sha256": "0bb6b59576dffd1e300ea717f9662f03cda1ccca042a53c8f04ed7680f00aa16",
+      "bytes": 484016
     },
     {
       "path": "tests/fixtures/perl/golden/translations/types.pl.golden",
