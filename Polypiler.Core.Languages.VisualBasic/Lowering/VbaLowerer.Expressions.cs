@@ -158,6 +158,9 @@ internal sealed partial class VbaLowerer {
       if (this.Builtin(name.Name, call.Arguments, call.Line) is { } builtin)
         return builtin;
 
+      if (this.Script && string.Equals(name.Name, "Val", StringComparison.OrdinalIgnoreCase))
+        return this.NoSuchFunction(call.Arguments);
+
       throw this.Unresolved(call.Line, $"'{name.Name}' is no array, function or built-in function of the subset");
     }
 
