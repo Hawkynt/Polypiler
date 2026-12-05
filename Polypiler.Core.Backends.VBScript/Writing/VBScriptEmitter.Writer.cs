@@ -43,6 +43,9 @@ public static partial class VBScriptEmitter {
 
     /// <summary>Whether a variant of the module may hold an object, whose store into a variant VBScript writes with <c>Set</c>.</summary>
     private bool _objectVariants;
+
+    /// <summary>Whether a variant of the module may hold an array, whose tag VBScript's <c>VarType</c> does not give.</summary>
+    private bool _sequenceVariants;
     private IrFunction? _currentFunction;
     private string _currentFunctionVbsName = "";
     private IrType _currentReturnType = IrType.Void;
@@ -58,6 +61,7 @@ public static partial class VBScriptEmitter {
     public IReadOnlyList<GeneratedFile> EmitModule(IrModule module) {
       this._module = module;
       this._objectVariants = module.Functions.Any(function => IrTree.Nodes(function.Body).OfType<IrVariantOf>().Any(made => made.Tag == IrVariantTag.Object));
+      this._sequenceVariants = module.Functions.Any(function => IrTree.Nodes(function.Body).OfType<IrVariantOf>().Any(made => made.Tag == IrVariantTag.Sequence));
       if (module.ForeignFunctions.Count > 0)
         this.ReportConstruct($"foreign function '{module.ForeignFunctions[0].Name}'");
 
@@ -468,7 +472,7 @@ public static partial class VBScriptEmitter {
           prologue.Append("  Set ").Append(pname).Append(" = ply_buf_wrap(").Append(rawName).Append(", ")
             .Append(ElemKindCode(elem)).Append(", ").Append(elem.Size.ToString(CultureInfo.InvariantCulture)).Append(")\n");
         } else {
-          paramDecls.Add($"{(p.Type.IsArray && !this.IsShared(p) ? "ByRef" : "ByVal")} {pname}");
+          paramDecls.Add($"{(p.Type.IsArray && !this.IsShared(p) || this._sequenceVariants && StoresIntoItsArray(function, p) ? "ByRef" : "ByVal")} {pname}");
         }
       }
 

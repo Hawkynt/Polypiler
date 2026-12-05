@@ -84,6 +84,7 @@ internal static class VBScriptHelpers {
   public const string StrPad = "ply_str_pad";
   public const string CheckNull = "ply_chk_null";
   public const string VariantLet = "ply_let";
+  public const string VariantTag = "ply_vtag";
   public const string Unwrap = "ply_unwrap";
   public const string UnwrapObj = "ply_unwrap_o";
   public const string ErrSupport = "ply_err_support";
@@ -150,7 +151,7 @@ internal static class VBScriptHelpers {
     NewArr, CheckIdx, ArrCopy, ArrFill, ArrEq, LoadEndian, StoreEndian,
     StrUnit, StrFromUnits, StrToUnits, StrRepeat, StrSub, StrIndexOf, StrLastIndexOf,
     StrStarts, StrEnds, StrContains, StrReplace, StrReplaceFirst, StrSplit, StrTrim, StrPad,
-    CheckNull, VariantLet, Unwrap, UnwrapObj, ErrSupport, WriteLine, FmtNum, FmtBool, FmtVb, FmtRadix, ParseNum,
+    CheckNull, VariantLet, VariantTag, Unwrap, UnwrapObj, ErrSupport, WriteLine, FmtNum, FmtBool, FmtVb, FmtRadix, ParseNum,
     Cell, SharedArray, CollectionSupport, ArrSeq, TaskSupport, SpanSupport, PtrSupport
   ];
 
@@ -839,6 +840,11 @@ internal static class VBScriptHelpers {
       Sub ply_let(ByRef d, ByVal s)
         If IsObject(s) Then Set d = s Else d = s
       End Sub
+      """,
+    [VariantTag] = """
+      Function ply_vtag(ByRef v)
+        If IsArray(v) Then ply_vtag = 257 Else ply_vtag = VarType(v)
+      End Function
       """,
     [Unwrap] = """
       Function ply_unwrap(ByVal v)

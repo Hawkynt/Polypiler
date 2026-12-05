@@ -228,6 +228,25 @@ public sealed class VariantBackendTests {
   public void BackendWithoutTheType_RefusesIt(string backend, System.Func<IrModule, IReadOnlyList<Diagnostic>> check)
     => Assert.That(check(Nodes()), Is.Not.Empty, backend);
 
+  /// <summary>
+  /// A reference of the root object, the payload of an object the dynamic type holds, which a late-bound
+  /// call of VBScript casts to; the module declares no class of it (#1901).
+  /// </summary>
+  private static IrModule RootObject() {
+    var o = new IrLocal("o", IrVariants.RootObjectType);
+    return new IrModule("Root", [new IrFunction("F", true, IrVariants.RootObjectType, [o], [], new IrBlock([new IrReturn(new IrLocalRef(o))]))]);
+  }
+
+  /// <summary>No backend fails on it: the JVM and MSIL take it as their root object, and the others check it without an internal error.</summary>
+  [TestCaseSource(nameof(Others))]
+  public void BackendWithoutTheType_ChecksTheRootObject(string backend, System.Func<IrModule, IReadOnlyList<Diagnostic>> check)
+    => Assert.That(() => check(RootObject()), Throws.Nothing, backend);
+
+  /// <summary>C++ refuses the root object by name, as it refuses the dynamic type, rather than failing on a class it never declared (#1901).</summary>
+  [Test]
+  public void Cpp_RefusesTheRootObjectByName()
+    => Assert.That(CppEmitter.Check(RootObject(), CppProfile.Default).Select(diagnostic => diagnostic.ToString()), Has.Some.Contains("type 'Object' has no C++ representation"));
+
   /// <summary>A module that writes a Double as Visual Basic's CStr writes it.</summary>
   private static IrModule Formatted() {
     var x = new IrLocal("x", IrType.F64);
