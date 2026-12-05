@@ -96,6 +96,9 @@ public static partial class CSharpEmitter {
     /// <summary>A nested class the module uses, by name, as code reaches it.</summary>
     private string Nested(string name) {
       this._classes.Add(name);
+      // An open file throws the host-neutral error, which a module that only reads standard input names nowhere else.
+      if (name == CSharpHostFiles.HostFileName)
+        this._classes.Add(CSharpHostFiles.IoErrorName);
       var spelled = this._nested[name];
       return this._inClass ? $"{this._outer}.{spelled}" : spelled;
     }
