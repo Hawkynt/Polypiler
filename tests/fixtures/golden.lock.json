@@ -8082,6 +8082,11 @@
       "bytes": 65922
     },
     {
+      "path": "tests/fixtures/python/listmethods/golden/listmethods.golden",
+      "sha256": "9c2b077656b7517e0ff44a5dfe5b40f8ca9556bd4f83166dfe7612eba8589bda",
+      "bytes": 12344
+    },
+    {
       "path": "tests/fixtures/python/semantics/golden/operators.golden",
       "sha256": "a901bf12b8523e4ee8ac5c897c97d858c193fc8d7a4cca31266e60ec7eba0df6",
       "bytes": 921578
