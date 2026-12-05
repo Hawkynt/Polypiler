@@ -374,11 +374,15 @@ IR's library that stands for it - `ValueError` is `ArgumentException`, `Arithmet
 `AttributeError` and `struct.error` are classes the module declares beside them, derived from the
 class Python derives them from. `class MyError(ValueError): pass` derives from that class.
 `except LookupError` also catches the library's `IndexError` and `KeyError`, which do not derive from
-the declared class, so `except LookupError as e` is refused.
+the declared class. So the variable of `except LookupError as e` is an `Exception`, the nearest class
+that holds all three (#1893), and `isinstance(e, LookupError)` still tests every class the handler
+catches.
 [Exceptions](../reference/exceptions.md#python) has the table. `else` runs under a flag the body's last
 statement sets, outside the protected block; `finally` wraps both. The `str` of a `KeyError` of one
 argument is that argument's `repr`, as CPython's `KeyError.__str__` gives it, whatever type holds the
-exception later.
+exception later. A missing key of `d[k]`, `del d[k]`, `d.pop(k)` and `s.remove(x)` raises a `KeyError`
+of the key, an `int`, `bool` or `str`, so `str(e)` is its `repr` there too (#1893). A key that is an
+object keeps a message of its own, as its `repr` would name its address.
 
 `with` (#1758) inside a function, over a context manager class of the module - a class with
 `__enter__` and `__exit__`, called in the statement or held in a name - is expanded before scopes and
