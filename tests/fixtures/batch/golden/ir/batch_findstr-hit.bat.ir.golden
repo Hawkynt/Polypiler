@@ -1,0 +1,30 @@
+fn Run() : i32
+  var i32 batchErrorLevel = 0:i32
+  var str s0 = IrStrConst
+  var i32 batchPc = 0:i32
+  var i32 batchResult = 0:i32
+  while (batchPc NotEqual -1:i32)
+    switch batchPc
+    case 0
+      s0 = IrStrConst
+      batchPc = 1:i32
+    case 1
+      if StrContains<bool>(s0, IrStrConst)
+        batchPc = 4:i32
+      else
+        batchPc = 2:i32
+    case 2
+      batchErrorLevel = 1:i32
+      batchPc = 3:i32
+    case 3
+      batchPc = 6:i32
+    case 4
+      IrWriteLine
+      batchPc = 5:i32
+    case 5
+      batchErrorLevel = 0:i32
+      batchPc = 6:i32
+    case 6
+      batchResult = batchErrorLevel
+      batchPc = -1:i32
+  return batchResult
