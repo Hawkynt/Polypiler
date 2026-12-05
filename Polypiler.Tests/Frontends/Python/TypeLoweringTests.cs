@@ -138,7 +138,7 @@ public sealed class TypeLoweringTests {
   [TestCase("from dataclasses import dataclass\nfrom typing import ClassVar\n\n@dataclass\nclass P:\n    x: ClassVar[int] = 1\n", "the class attribute x of P")]
   [TestCase("from dataclasses import dataclass\n\n@dataclass\nclass P:\n    x: int\n    y = 2\n", "the class attribute y = 2 of P")]
   [TestCase("def deco(c: int) -> int:\n    return c\n\n@deco\nclass P:\n    pass\n", "error PLY1840: 'the decorator deco of P'")]
-  [TestCase("class A:\n    count = 0\n", "error PLY1840: 'the class attribute count = 0 of A'")]
+  [TestCase("class A:\n    count = [0]\n", "error PLY1840: 'the class attribute count = [0] of A'")]
   [TestCase("class A(metaclass=type):\n    pass\n", "it is imported by #751")]
   [TestCase("class A(ValueError, KeyError):\n    pass\n", "error PLY1840: 'multiple inheritance of A' is outside the first Python subset (dataclasses, simple final classes, enums); it is imported by #762")]
   [TestCase("from typing import Protocol\n\nclass A(Protocol):\n    pass\n", "it is imported by #473")]
@@ -151,7 +151,7 @@ public sealed class TypeLoweringTests {
   [TestCase("class A:\n    def m(self) -> int:\n        return 1\n\n    def m(self) -> int:\n        return 2\n", "error PLY1840: 'the method m of A defined twice'")]
   [TestCase("class A:\n    pass\n\nclass A:\n    pass\n", "error PLY1840: 'redefinition of A'")]
   [TestCase("class A:\n    def m(self, *args: int) -> int:\n        return 1\n", "error PLY1830: '*args of m' is not supported for functions")]
-  [TestCase("class A:\n    def __init__(self):\n        self.m = 1\n\n    def m(self) -> int:\n        return 1\n", "error PLY1840: 'an attribute of A named as one of its methods'")]
+  [TestCase("class A:\n    def __init__(self):\n        self.m = 1\n\n    def m(self) -> int:\n        return 1\n", "error PLY1840: 'the attribute m of A, also a class attribute or a method'")]
   [TestCase("class E(ValueError):\n    def __init__(self):\n        pass\n", "error PLY1843: exception construct 'an exception class with members: E' is not supported")]
   public void ClassFeatureOutsideTheSubset_IsRefusedWithItsCode(string source, string diagnostic)
     => Assert.That(PythonSnippet.Refusals(source + "\ndef f() -> int:\n    return 0\n"), Has.Some.Contains(diagnostic));
@@ -184,7 +184,7 @@ public sealed class TypeLoweringTests {
   [TestCase("    c.m\n", "error PLY1832: the function value 'c.m' escapes")]
   [TestCase("    x = E(1, 2)\n", "error PLY1802: 'E() of other than one value'")]
   [TestCase("    x = E(1.5)\n", "error PLY1802: 'E() of a value of the type float, which raises ValueError,'")]
-  [TestCase("    C.m(c)\n", "error PLY1840: 'C.m, a class attribute,'")]
+  [TestCase("    x = C.m\n", "error PLY1840: 'C.m, a class attribute,'")]
   [TestCase("    x = make().s(1)\n", "error PLY1802: 'the static method s called through a value that has to be evaluated'")]
   [TestCase("    o: int | None = None\n    x = o == 5\n", "error PLY1802: '== of the optional value of the type int | None; test it with 'is None' first'")]
   [TestCase("    x = None < 1\n", "error PLY1802: '< of None, which raises TypeError,'")]

@@ -65,6 +65,9 @@ public sealed class PythonObjectBaseTests {
   /// <summary><c>object</c> bound by the module to something else is no longer the built-in, and stays a base the subset refuses.</summary>
   [TestCase("class Thing:\n    pass\n\nobject = Thing\n\nclass C(object):\n    pass\n\ndef f(n: int) -> int:\n    return n\n")]
   [TestCase("class C(object, object):\n    pass\n\ndef f(n: int) -> int:\n    return n\n")]
+  [TestCase("def object() -> int:\n    return 1\n\nclass C(object):\n    pass\n\ndef f(n: int) -> int:\n    return n\n")]
+  [TestCase("from os import sep as object\n\nclass C(object):\n    pass\n\ndef f(n: int) -> int:\n    return n\n")]
+  [TestCase("object = 1\n\nclass C(object):\n    pass\n\ndef f(n: int) -> int:\n    return n\n")]
   public void BeyondTheSubset_IsRefused(string source)
     => Assert.That(PythonSnippet.Refusals(source), Is.Not.Empty.And.None.Contains("PLY0001"));
 
