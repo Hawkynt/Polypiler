@@ -95,6 +95,11 @@ as the host converts them - `Null` as `null`, a `Boolean` as `-1` or `0`, `Empty
 other value as `CStr` writes it. The host's other members, and `WScript` as a value, are refused by
 name instead of as an undeclared variable.
 
+A `Double` or `Single` negative zero is the text `-0` (#1814) through `CStr`, `&` and
+`WScript.Echo`, as Microsoft's cscript writes it (`WScript.Echo Fix(-0.5)` prints `-0`); an integer
+has no negative zero. The classic dialect keeps `0`, as LibreOffice writes it. Wine's cscript writes
+`0` too, so those rows compare on Windows only.
+
 ## Pipeline
 
 ```mermaid
