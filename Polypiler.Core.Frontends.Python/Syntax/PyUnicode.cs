@@ -9,9 +9,10 @@ using System.Text;
 namespace Polypiler.Core.Frontends.Python.Syntax;
 
 /// <summary>
-/// The Unicode properties CPython's tokenizer and string decoder use, from the Unicode Character
-/// Database 16.0.0 that CPython 3.14 carries: XID_Start and XID_Continue for identifiers (PEP 3131),
-/// NFKC for their normalization, and the character names of <c>\N{...}</c>. The tables are generated
+/// The Unicode properties CPython's tokenizer, string decoder and <c>str</c> methods use, from the
+/// Unicode Character Database 16.0.0 that CPython 3.14 carries: XID_Start and XID_Continue for
+/// identifiers (PEP 3131), NFKC for their normalization, the character names of <c>\N{...}</c>, and
+/// the full case mappings with Cased and Case_Ignorable for <c>lower</c>, <c>upper</c> and <c>casefold</c>. The tables are generated
 /// from the UCD by <c>Unicode/generate.py</c>; the runtime's own normalization is not used, because an
 /// invariant-globalization process leaves non-ASCII text unnormalized.
 /// </summary>
@@ -30,6 +31,7 @@ internal static class PyUnicode {
 
   private static readonly Lazy<Properties> _properties = new(LoadProperties);
   private static readonly Lazy<Names> _names = new(LoadNames);
+  private static readonly Lazy<Casing> _casing = new(LoadCasing);
 
   private sealed class Properties {
     public readonly List<(int Low, int High)> Start = [];
@@ -39,6 +41,14 @@ internal static class PyUnicode {
     public readonly Dictionary<int, byte> Combining = [];
     public readonly Dictionary<int, (bool Compatibility, int[] Mapping)> Decompositions = [];
     public readonly Dictionary<(int, int), int> Compositions = [];
+  }
+
+  private sealed class Casing {
+    public readonly List<(int Point, string Mapping)> Lower = [];
+    public readonly List<(int Point, string Mapping)> Upper = [];
+    public readonly List<(int Point, string Mapping)> Fold = [];
+    public readonly List<(int Low, int High)> Cased = [];
+    public readonly List<(int Low, int High)> Ignorable = [];
   }
 
   private sealed class Names {
@@ -92,6 +102,37 @@ internal static class PyUnicode {
 
     return properties;
   }
+
+  private static Casing LoadCasing() {
+    var casing = new Casing();
+    foreach (var line in Lines("casing.txt.gz")) {
+      var parts = line.Split(' ');
+      if (parts[0] is "A" or "I") {
+        (parts[0] == "A" ? casing.Cased : casing.Ignorable).Add((Hex(parts[1]), Hex(parts[2])));
+        continue;
+      }
+
+      var mapping = string.Concat(parts[2].Split(',').Select(point => char.ConvertFromUtf32(Hex(point))));
+      (parts[0] switch { "L" => casing.Lower, "U" => casing.Upper, _ => casing.Fold }).Add((Hex(parts[1]), mapping));
+    }
+
+    return casing;
+  }
+
+  /// <summary>The full lower mappings of the code points <c>str.lower</c> changes, ascending.</summary>
+  public static IReadOnlyList<(int Point, string Mapping)> LowerMappings => _casing.Value.Lower;
+
+  /// <summary>The full upper mappings of the code points <c>str.upper</c> changes, ascending.</summary>
+  public static IReadOnlyList<(int Point, string Mapping)> UpperMappings => _casing.Value.Upper;
+
+  /// <summary>The case foldings of the code points <c>str.casefold</c> changes, ascending.</summary>
+  public static IReadOnlyList<(int Point, string Mapping)> FoldMappings => _casing.Value.Fold;
+
+  /// <summary>The ranges of the property Cased, ascending.</summary>
+  public static IReadOnlyList<(int Low, int High)> Cased => _casing.Value.Cased;
+
+  /// <summary>The ranges of the property Case_Ignorable, ascending.</summary>
+  public static IReadOnlyList<(int Low, int High)> CaseIgnorable => _casing.Value.Ignorable;
 
   private static Names LoadNames() {
     var names = new Names();
