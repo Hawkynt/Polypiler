@@ -7538,8 +7538,8 @@
     },
     {
       "path": "tests/fixtures/perl/golden/translations/moose.pl.golden",
-      "sha256": "3af94b619d17e85061e761e56b8ffaac17942c387793be08dc758af37e91d80a",
-      "bytes": 678
+      "sha256": "86a49df9cd77fa409725193c210488bed039fcbdfd1e0a0c6079c68fdb790da3",
+      "bytes": 492470
     },
     {
       "path": "tests/fixtures/perl/golden/translations/remaining.pl.golden",
@@ -7548,8 +7548,8 @@
     },
     {
       "path": "tests/fixtures/perl/golden/translations/roles.pl.golden",
-      "sha256": "f55161e8ead548c48fafb61de9c902e2c8d33afca6b03641a5bc0bc0d0515673",
-      "bytes": 51836
+      "sha256": "79ecb6a29a1f4aaf4466e4ada25e0d055892686b9bce7ad224690d6e4d43070f",
+      "bytes": 51828
     },
     {
       "path": "tests/fixtures/perl/golden/translations/scalars.pm.golden",
