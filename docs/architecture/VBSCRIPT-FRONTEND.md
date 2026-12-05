@@ -244,7 +244,7 @@ first:
   parameter as a `Variant()` (`Mean_ArrayFrom0(object[] a)`), and a result that is always an array is
   one, as a scalar kind is carried.
 - **Dynamic where nothing is proven.** In a script that can make an array (`Array`, `Split`, a
-  `ReDim`), the kinds of a value from outside include the `Sequence` tag, as `Currency` joined them
+  `ReDim`, or a fixed array passed to one of its procedures, #1886), the kinds of a value from outside include the `Sequence` tag, as `Currency` joined them
   in #1809. `UBound`, `LBound`, `Join`, an element and `For Each` take the array from it. An operator
   or another built-in raises error 13 where it holds one, and an array operation on a value that
   holds none raises error 13 where it runs, as cscript does. An assignment copies the array, and so
