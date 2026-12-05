@@ -1359,22 +1359,22 @@ public static class Sub_Pkg {
   "schemaVersion": 1,
   "module": "Sub.Pkg",
   "summary": {
-    "places": 99,
+    "places": 98,
     "levels": {
       "exact": 46,
       "nominal": 3,
       "shape": 0,
       "optional": 1,
-      "union": 7,
+      "union": 6,
       "variant": 42
     },
     "certainty": {
-      "proven": 57,
+      "proven": 56,
       "contextual": 0,
       "guarded": 0,
       "dynamic": 42
     },
-    "staticRatio": 0.58
+    "staticRatio": 0.57
   },
   "functions": [
     {
@@ -1523,22 +1523,22 @@ public static class Sub_Pkg {
     {
       "name": "remaining_ops",
       "counts": {
-        "places": 73,
+        "places": 72,
         "levels": {
           "exact": 38,
           "nominal": 2,
           "shape": 0,
           "optional": 0,
-          "union": 5,
+          "union": 4,
           "variant": 28
         },
         "certainty": {
-          "proven": 45,
+          "proven": 44,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 28
         },
-        "staticRatio": 0.62
+        "staticRatio": 0.61
       },
       "variants": [
         {
@@ -5678,22 +5678,22 @@ function FloatPowAddQint22(r, a, b) {
   "schemaVersion": 1,
   "module": "Sub.Pkg",
   "summary": {
-    "places": 99,
+    "places": 98,
     "levels": {
       "exact": 46,
       "nominal": 3,
       "shape": 0,
       "optional": 1,
-      "union": 7,
+      "union": 6,
       "variant": 42
     },
     "certainty": {
-      "proven": 57,
+      "proven": 56,
       "contextual": 0,
       "guarded": 0,
       "dynamic": 42
     },
-    "staticRatio": 0.58
+    "staticRatio": 0.57
   },
   "functions": [
     {
@@ -5842,22 +5842,22 @@ function FloatPowAddQint22(r, a, b) {
     {
       "name": "remaining_ops",
       "counts": {
-        "places": 73,
+        "places": 72,
         "levels": {
           "exact": 38,
           "nominal": 2,
           "shape": 0,
           "optional": 0,
-          "union": 5,
+          "union": 4,
           "variant": 28
         },
         "certainty": {
-          "proven": 45,
+          "proven": 44,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 28
         },
-        "staticRatio": 0.62
+        "staticRatio": 0.61
       },
       "variants": [
         {
@@ -9570,22 +9570,22 @@ def _float_pow_add_qint22(r: list[int], a: list[int], b: list[int]) -> None:
   "schemaVersion": 1,
   "module": "Sub.Pkg",
   "summary": {
-    "places": 99,
+    "places": 98,
     "levels": {
       "exact": 46,
       "nominal": 3,
       "shape": 0,
       "optional": 1,
-      "union": 7,
+      "union": 6,
       "variant": 42
     },
     "certainty": {
-      "proven": 57,
+      "proven": 56,
       "contextual": 0,
       "guarded": 0,
       "dynamic": 42
     },
-    "staticRatio": 0.58
+    "staticRatio": 0.57
   },
   "functions": [
     {
@@ -9734,22 +9734,22 @@ def _float_pow_add_qint22(r: list[int], a: list[int], b: list[int]) -> None:
     {
       "name": "remaining_ops",
       "counts": {
-        "places": 73,
+        "places": 72,
         "levels": {
           "exact": 38,
           "nominal": 2,
           "shape": 0,
           "optional": 0,
-          "union": 5,
+          "union": 4,
           "variant": 28
         },
         "certainty": {
-          "proven": 45,
+          "proven": 44,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 28
         },
-        "staticRatio": 0.62
+        "staticRatio": 0.61
       },
       "variants": [
         {
