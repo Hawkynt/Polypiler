@@ -69,6 +69,11 @@
 #   jdk, kotlinc, typescript, python, perl
 #               the versions the JVM, JS/TS and Python/Perl layers (tooling/ci/layers) install and
 #               probe in their jobs.
+#   junit       the JUnit Platform Console Standalone jar from Maven Central (sha1
+#               bb65bef57072d36433e8a863016163858c926113), which the Java runner (#713) runs JUnit 5
+#               tests with. The JVM layer puts it in $JUNIT_HOME beside bin/junit, a launcher that runs
+#               it on the JDK of JAVA_HOME; the probe is that launcher. A test-time tool only: nothing
+#               of it is shipped.
 #   go          the release the Go layer (tooling/ci/layers/go.yaml) installs with actions/setup-go,
 #               the one of the development host (1.27.4). Its language version 1.27 is the newest
 #               profile of the Go backend; the profiles from go1.22 on have per-iteration loop
@@ -221,6 +226,16 @@ toolchains:
     licence: GPL-2.0-only WITH Classpath-exception-2.0
     source: https://jdk.java.net/
     home: JAVA_HOME
+  junit:
+    version: "6.1.3"
+    probe: [junit, --version]
+    versionPattern: 'JUnit Platform Console Launcher (?<version>\d+\.\d+\.\d+)'
+    platforms: [linux]
+    licence: EPL-2.0
+    source: https://repo1.maven.org/maven2/org/junit/platform/junit-platform-console-standalone/6.1.3/
+    home: JUNIT_HOME
+    roots: [JAVA_HOME]
+    oracleOnly: true
   kotlinc:
     version: "2.4.21"
     probe: [kotlinc, -version]
