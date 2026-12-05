@@ -308,7 +308,7 @@ internal sealed partial class PerlLowerer {
         if (_magicGlobals.Contains(ShortName(global.Name)))
           throw this.Fail(PerlFrontend.MagicUnsupported, $"%{ShortName(global.Name)}/@{ShortName(global.Name)}");
         if (global is { Sigil: '@', Name: "_" })
-          throw this.Fail(PerlFrontend.SubUnsupported, "@_ outside parameter unpacking");
+          return this._argsList is { } args ? new IrLocalRef(args) : throw this.Fail(PerlFrontend.SubUnsupported, "@_ outside parameter unpacking");
         throw this.Fail(PerlFrontend.ReferenceUnsupported, "multideref target");
       case PerlDeref { Sigil: '@' or '%', Reference: var reference }:
         return this.LiftExpr(reference, PerlWant.Scalar);
@@ -322,6 +322,8 @@ internal sealed partial class PerlLowerer {
     if (element is { Hash: false, Aggregate: PerlVariable { Sigil: '@', Name: "_", Lexical: null }, Index: PerlNumber { Value.IsIntegral: true } argIndex }
         && argIndex.Value.Integer >= 0 && argIndex.Value.Integer < this._argParams.Count)
       return new IrLocalRef(this._argParams[(int)argIndex.Value.Integer]);
+    if (this._argsList is not null && element is { Hash: false, Aggregate: PerlVariable { Sigil: '@', Name: "_", Lexical: null } })
+      return this.ArgumentAt(this.ToType(this.LiftExpr(element.Index, PerlWant.Scalar), IrType.I32));
     var current = this.LowerAggregate(element.Aggregate);
     if (!element.Hash) {
       var idx = this.ToType(this.LiftExpr(element.Index, PerlWant.Scalar), IrType.I32);

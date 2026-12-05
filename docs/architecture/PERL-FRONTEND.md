@@ -155,6 +155,14 @@ what each call passes, and the second applies it.
 No call copies a list or a hash, so aliasing is kept. Reading a missing key from a map of variants gives
 `undef`.
 
+A sub that reads `@_` beyond its unpacking (`scalar(@_)`, `foreach (@_)`, `$_[$i]` next to a `my (...) =
+@_` or a leading `shift`) takes one parameter, its `@_` list, and each call packs its arguments into it
+(#1765). The unpacked scalars and the leading `shift`s read that list, `undef` where the call passed
+fewer, and each `shift` takes its argument off. The list's element type follows the same caller rules as
+above: `list<i32>` when every caller passes integers, one private copy per type (`_m__list_str`) when
+callers disagree or others may call the sub, and `list<variant>` only where a call mixes types or passes
+a variant. A flattened array or hash argument and an `@array` unpacked from such an `@_` are refused.
+
 ## Subset
 
 | Perl | IR |
