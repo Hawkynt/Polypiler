@@ -124,7 +124,14 @@ internal sealed partial class VbaLowerer {
     IrExpr Text(int count) {
       if (call.Arguments.Count != count)
         throw this.Unsupported(call.Line, $"{name} with {call.Arguments.Count} arguments");
-      return count == 0 ? new IrStrConst("") : this.Text(this.LetValue(this.Expression(call.Arguments[0])), call.Line);
+      if (count == 0)
+        return new IrStrConst("");
+      var value = this.LetValue(this.Expression(call.Arguments[0]));
+      if (!value.Type.IsVariant || (value.Tags & VbaTags.Null) == VbaTags.None)
+        return this.Text(value, call.Line);
+      // The stream takes a string: Null is the type mismatch of the call, not the 94 of a conversion.
+      var held = new IrLocalRef(this.Temporary(IrType.Variant, value.Expr));
+      return new IrConditional(new IrBinary(IrBinaryOp.Equal, new IrVariantTagOf(held), I32((int)IrVariantTag.Null)), this.HelperCall("PlyVarMismatchText"), this.Text(value with { Expr = held }, call.Line));
     }
 
     IrExpr text;

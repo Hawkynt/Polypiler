@@ -44,7 +44,8 @@ public sealed class VBScriptHostMembersTests {
     // The output streams.
     new object[] { "WScript.StdOut.Write \"x\"\nWScript.StdOut.WriteLine \"y\"\nWScript.StdOut.WriteBlankLines 2\nWScript.StdOut.WriteLine\nWScript.StdErr.Write \"e\"\n", Array.Empty<string>(), "xy\r\n\r\n\r\n\r\n", "e", 0, true },
     new object[] { "WScript.StdOut.Write 1.5\nWScript.StdOut.Write True\nWScript.StdOut.WriteBlankLines 0\nWScript.StdOut.Write Empty\nWScript.StdErr.WriteLine 7\n", Array.Empty<string>(), "1.5True", "7\r\n", 0, true },
-    new object[] { "On Error Resume Next\nWScript.StdOut.Write Null\nWScript.Echo Err.Number\n", Array.Empty<string>(), "94\n", "", 0, true },
+    new object[] { "On Error Resume Next\nWScript.StdOut.Write Null\nWScript.Echo Err.Number\n", Array.Empty<string>(), "13\n", "", 0, true },
+    new object[] { "On Error Resume Next\nDim v\nv = Null\nWScript.StdErr.WriteLine v\nWScript.Echo Err.Number\nErr.Clear\nv = 2\nWScript.StdErr.WriteLine v\nWScript.Echo Err.Number\n", Array.Empty<string>(), "13\n0\n", "2\r\n", 0, true },
     new object[] { "WScript.StdOut.Write \"a\"\nWScript.Echo \"b\"\nWScript.StdOut.WriteLine \"c\"\n", Array.Empty<string>(), "ab\nc\r\n", "", 0, true }
   ];
 
