@@ -300,10 +300,17 @@ internal sealed partial class FunctionLowering {
     if (value is null || (value.Is("Constant") && value.ConstantKind == "none"))
       return new IrReturn(this.ReturnedNone());
 
+    // A function that returns an iterator (#1946), __iter__ returning iter(...): the IR's iterator function, which yields what the
+    // iterator gives. It runs at the first element, so only iter() of what is the same then as at the call is taken (the subset check);
+    // any other iterator, a generator expression, map() or reversed(), would be made from what the state is then.
+    if (this.Function.Returns.Kind == PyKind.Iterator) {
+      if (value is not { Kind: "Call" } call || call.Node("func") is not { Kind: "Name" } callee || callee.Text("id") != "iter")
+        throw this.Refuse(value, PythonFrontend.UnsupportedIterationDescriptor, $"'{this.Function.Name} returning {this.Quote(value)}' is not supported: a function that returns an iterator runs when the first element is asked for rather than when it is called, so it returns iter(x) only (#1946)");
+
+      return Block(new IrYieldFrom(this.Coerce(this.Lower(value, this.Function.Returns), this.Function.Returns, value)), new IrYieldBreak());
+    }
+
     var returned = this.Lower(value, this.Function.Returns);
-    // A function that returns an iterator (#1946), __iter__ returning iter(...): the IR's iterator function, which yields what the iterator gives.
-    if (this.Function.Returns.Kind == PyKind.Iterator)
-      return Block(new IrYieldFrom(this.Coerce(returned, this.Function.Returns, value)), new IrYieldBreak());
 
     if (returned.Type.Kind != PyKind.None)
       return new IrReturn(this.Coerce(returned, this.Function.Returns, value));

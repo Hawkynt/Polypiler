@@ -83,8 +83,10 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
           this.Refuse(statement, PythonFrontend.UnsupportedClassDescriptor, $"'the comparison {this._function!.Owner!.Name}.{this._function.Name} returning None' is outside the first Python subset (dataclasses, simple final classes, enums); it is imported by #1946");
         else if (comparison && statement.Node("value") is { Kind: "Name" } declined && declined.Text("id") == "NotImplemented" && this.Resolve(declined) == Binding.BuiltIn)
           break;
-        else if (statement.Node("value") is { } returned && !(returned.Is("Constant") && returned.ConstantKind == "none"))
+        else if (statement.Node("value") is { } returned && !(returned.Is("Constant") && returned.ConstantKind == "none")) {
+          this.ReturnedIterator(statement, returned);
           this.Expression(returned);
+        }
 
         break;
       case "Assign":
@@ -686,6 +688,49 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
   private static bool Plain(PyNode parameters)
     => parameters.Nodes("defaults").Count == 0 && parameters.Node("vararg") is null && parameters.Node("kwarg") is null
       && parameters.Nodes("posonlyargs").Count == 0 && parameters.Nodes("kwonlyargs").Count == 0;
+
+  /// <summary>
+  /// <c>return iter(x)</c> outside a generator (#1946). The translation yields what the iterator gives, so
+  /// the function runs when the first element is asked for; CPython runs it, and reads <c>x</c>, when it is
+  /// called. The two agree only where the function does nothing else and <c>x</c> is the same then as
+  /// later: a parameter, or an attribute of the receiver that only an <c>__init__</c> assigns.
+  /// </summary>
+  private void ReturnedIterator(PyNode statement, PyNode returned) {
+    var function = this._function!;
+    if (returned is not { Kind: "Call" } call || call.Node("func") is not { Kind: "Name" } callee || callee.Text("id") != "iter"
+        || this.Resolve(callee) != Binding.BuiltIn || Yields(function.Node.Nodes("body")))
+      return;
+
+    var body = function.Node.Nodes("body").Where(node => !(node.Is("Expr") && node.Node("value") is { Kind: "Constant", ConstantKind: "str" })).ToList();
+    var source = call.Nodes("args") is [var only] && call.Nodes("keywords").Count == 0 ? only : null;
+    var stable = source switch {
+      { Kind: "Name" } name => function.Parameters.Any(parameter => parameter.Name == name.Text("id")),
+      { Kind: "Attribute" } attribute => function is { Owner: not null, IsStatic: false, Parameters: [var self, ..] } && attribute.Node("value") is { Kind: "Name" } held
+        && held.Text("id") == self.Name && this.InitOnly(attribute.Text("attr")!),
+      _ => false
+    };
+    if (body is not [var alone] || alone != statement || !stable)
+      this.Refuse(statement, PythonFrontend.UnsupportedIterationDescriptor, $"'{function.Name} returning {this.Quote(returned)}' is not supported: a function that returns iter(x) runs, and reads x, when the first element is asked for rather than when it is called, so it is only `return iter(x)` of a parameter or of an attribute only __init__ assigns (#1946)");
+  }
+
+  /// <summary>Whether only the <c>__init__</c> methods of the module assign an attribute of the name: an object's attribute of it is the one it was made with.</summary>
+  private bool InitOnly(string attribute) {
+    bool Assigns(PyNode node) => node.Kind switch {
+      "Assign" => node.Nodes("targets").Any(Named),
+      "AugAssign" or "AnnAssign" => Named(node.Node("target")!),
+      _ => false
+    };
+    // A target, or one it unpacks into; an attribute of the attribute or an item of it is the same object changed.
+    bool Named(PyNode target) => target.Kind switch {
+      "Attribute" => target.Text("attr") == attribute,
+      "Tuple" or "List" => target.Nodes("elts").Any(Named),
+      "Starred" => Named(target.Node("value")!),
+      _ => false
+    };
+    bool Outside(PyNode node, bool init) => node.Kind == "FunctionDef" ? Children(node).Any(child => Outside(child, node.Text("name") == "__init__"))
+      : (!init && Assigns(node)) || Children(node).Any(child => Outside(child, init));
+    return !Outside(module.Node, false);
+  }
 
   /// <summary>Whether statements hold a <c>yield</c> outside the functions nested in them: a generator, which is no callback.</summary>
   private static bool Yields(IEnumerable<PyNode> statements)
