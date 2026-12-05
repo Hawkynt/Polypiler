@@ -141,6 +141,16 @@ internal static class ClassDeclarations {
     if (context.Exceptions.TryGetValue(builtin.Name, out var known))
       return known;
 
+    if (builtin.Name == PySystemExit.Name) {
+      // SystemExit keeps the code it was raised with (#1740).
+      var exit = PySystemExit.Class;
+      context.Types.Add(exit.Type);
+      context.Made.Add(exit.ConstructorFunction());
+      builtin.Ir = exit.Type;
+      builtin.Constructor = exit.Constructor;
+      return context.Exceptions[builtin.Name] = new DeclaredException(exit.Type, exit.Constructor);
+    }
+
     var base_ = Exception(builtin.Base!, context).Type;
     // struct.error is no name a class of every target can have: C# warns of a name of lower-case letters only.
     var declared = Declare(builtin.Name == "error" ? "StructError" : builtin.Name, base_, context);
