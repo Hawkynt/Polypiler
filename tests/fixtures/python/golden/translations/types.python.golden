@@ -4,7 +4,7 @@
   "compiler": {
     "name": "polypiler",
     "version": "0.1.0",
-    "irVersion": 12
+    "irVersion": 13
   },
   "command": [
     "translate",
@@ -36,7 +36,7 @@
   "outputs": [
     {
       "path": "types.py",
-      "sha256": "4242b6bf029fc0f2038194c2606363a503742d28436345b2d6a321421dd684b0",
+      "sha256": "881e6486f3b9dc8a4805e9619ab227df88581ef9cea38a0db12e4214a5b25f2f",
       "role": "source"
     }
   ],
@@ -351,7 +351,7 @@ import enum
 import math
 import struct
 
-__all__ = ["AttributeError", "Color", "Counter", "DeepError", "Frozen", "Grid", "Identity", "LookupError", "Method", "Money", "MyError", "NotImplementedError", "Pair", "Point", "bare_except", "catches", "counter", "dataclass_equality", "else_finally", "enum_compare", "enum_iteration", "enum_value", "frozen", "grid", "handlers", "identity", "instance_check", "int_enum", "lookup", "loop_finally", "maybe", "money", "named_tuple", "nested_try", "none_attribute", "not_implemented", "optional_arithmetic", "optional_object", "optional_truth", "optional_value", "plain_equality", "point", "raise_in_handler", "raised_object", "raises", "reraise", "sharing", "uncaught", "user_errors"]
+__all__ = ["Color", "Counter", "DeepError", "Frozen", "Grid", "Identity", "Method", "Money", "MyError", "Pair", "Point", "bare_except", "catches", "counter", "dataclass_equality", "else_finally", "enum_compare", "enum_iteration", "enum_value", "frozen", "grid", "handlers", "identity", "instance_check", "int_enum", "lookup", "loop_finally", "maybe", "money", "named_tuple", "nested_try", "none_attribute", "not_implemented", "optional_arithmetic", "optional_object", "optional_truth", "optional_value", "plain_equality", "point", "raise_in_handler", "raised_object", "raises", "reraise", "sharing", "uncaught", "user_errors"]
 
 
 def _ply_checked(value: int, low: int, high: int) -> int:
@@ -545,22 +545,7 @@ class Pair:
         return self is other or True and self.left == other.left and self.right == other.right
 
 
-class AttributeError(Exception):
-    def __init__(self, message: str) -> None:
-        super().__init__(message)
-
-
-class LookupError(Exception):
-    def __init__(self, message: str) -> None:
-        super().__init__(message)
-
-
 class MyError(ValueError):
-    def __init__(self, message: str) -> None:
-        super().__init__(message)
-
-
-class NotImplementedError(RuntimeError):
     def __init__(self, message: str) -> None:
         super().__init__(message)
 
