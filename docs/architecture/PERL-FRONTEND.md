@@ -188,6 +188,13 @@ among them as its elements) and give the new number of elements. A hash assigned
 pairs. A scalar assignment as the last statement of a sub is its value. A `shift` outside any sub, of
 `@ARGV`, stays refused with `PLY1720`.
 
+An array interpolated into a string (`"@a"`, `"@$r"`, `"@{$r}"`, #1949) is its elements joined with
+`$"`: a single space, or the constant a `local $" = '...';` statement gives it until the end of its
+block. `$"` is dynamically scoped, so while a separator other than the space holds, a call of a sub that
+may read it (one that interpolates an array, reads `$"` or calls what the file does not name), a call
+through a reference, a method call and an anonymous sub that may read it are refused with `PLY1743`, as
+are `$"` assigned without `local` and a separator not known when translating.
+
 No statement is dropped (#1908). Any other top-level statement runs in `main`: a sub of the file
 named like a Moose directive is called, and a declaration whose value is computed runs. The code of an
 `END`, `INIT`, `CHECK` or `UNITCHECK` block is refused with `PLY1730`. A `Test::More` file runs its

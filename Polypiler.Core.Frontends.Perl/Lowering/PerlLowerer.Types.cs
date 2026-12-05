@@ -86,6 +86,7 @@ internal sealed partial class PerlLowerer {
 
   /// <summary><c>$f-&gt;(ARGS)</c> on a lexical holding an anonymous sub.</summary>
   private IrExpr LowerCallReference(PerlCallReference call) {
+    this.CheckSeparatorFor(null, "a call through a reference");
     if (call.Code is PerlVariable { Sigil: '$', Lexical: { } lexical } && this.TryLocal(lexical, out var fnLocal) && fnLocal.Type.IsFunction) {
       var sig = fnLocal.Type.Signature!;
       var rawArgs = (call.Arguments ?? []).Select(a => this.LiftExpr(a, PerlWant.List)).ToArray();
@@ -346,6 +347,7 @@ internal sealed partial class PerlLowerer {
   // ---- closures ----
 
   private IrLambda LowerClosureExpr(PerlSub nested) {
+    this.CheckSeparatorFor(nested, "an anonymous sub");
     var savedSub = this._currentSub;
     var savedRet = this._currentReturnType;
     var savedVars = new Dictionary<PerlLexical, IrLocal>(this._variables, ReferenceEqualityComparer.Instance);

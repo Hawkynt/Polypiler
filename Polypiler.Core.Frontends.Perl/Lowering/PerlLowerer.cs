@@ -733,6 +733,7 @@ internal sealed partial class PerlLowerer {
 
     if (lookupKey is null)
       throw this.Fail(PerlFrontend.UnresolvedModule, calleeName);
+    this.CheckSeparatorFor(this._subs[lookupKey].Sub, $"a call of {shortName}");
 
     var args = argOps.Select(a => this.LiftExpr(a, PerlWant.List)).ToList();
     // A sub that reads its @_ as a list takes every argument in it (#1765): of the type its list holds, or

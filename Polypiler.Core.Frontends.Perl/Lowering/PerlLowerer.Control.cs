@@ -13,16 +13,26 @@ internal sealed partial class PerlLowerer {
   /// <paramref name="want"/> - the caller's for the body of a sub, which perl decides at run time.
   /// </summary>
   private void LowerStatements(IReadOnlyList<PerlStatement> nodes, List<IrStmt> statements, HashSet<PerlStatement>? consumed, PerlWant want, bool allowImplicitReturn) {
-    var last = nodes.LastOrDefault(n => !IsOpless(n) && (consumed is null || !consumed.Contains(n)));
-    foreach (var node in nodes) {
-      if (IsOpless(node))
-        continue;
-      this._line = node.Line;
-      this._integer = node.Integer;
-      if (consumed is not null && consumed.Contains(node))
-        continue;
-      var isLast = ReferenceEquals(node, last);
-      this.LowerStatement(node, statements, isLast ? want : PerlWant.Void, allowImplicitReturn && isLast);
+    var last = nodes.LastOrDefault(n => !IsOpless(n) && !IsSeparatorAssignment(n, out _) && (consumed is null || !consumed.Contains(n)));
+    // A `local $"` holds until the end of the block it is in.
+    var separator = this._listSeparator;
+    try {
+      foreach (var node in nodes) {
+        if (IsOpless(node))
+          continue;
+        this._line = node.Line;
+        this._integer = node.Integer;
+        if (consumed is not null && consumed.Contains(node))
+          continue;
+        if (IsSeparatorAssignment(node, out var assignment)) {
+          this.LowerSeparatorAssignment(assignment);
+          continue;
+        }
+        var isLast = ReferenceEquals(node, last);
+        this.LowerStatement(node, statements, isLast ? want : PerlWant.Void, allowImplicitReturn && isLast);
+      }
+    } finally {
+      this._listSeparator = separator;
     }
   }
 

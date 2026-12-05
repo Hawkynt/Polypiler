@@ -159,6 +159,8 @@ internal sealed partial class PerlLowerer {
       return this._evalErrorVar is not null
         ? new IrLocalRef(this._evalErrorVar)
         : new IrStrConst("");
+    if (symbol == "\"")
+      return new IrStrConst(this._listSeparator);
     var shortName = symbol is null ? "" : ShortName(symbol);
     if (_magicGlobals.Contains(shortName))
       throw this.Fail(PerlFrontend.MagicUnsupported, $"${shortName}");

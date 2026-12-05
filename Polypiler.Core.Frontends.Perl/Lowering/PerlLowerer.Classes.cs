@@ -656,6 +656,7 @@ internal sealed partial class PerlLowerer {
   }
 
   private IrExpr LowerMethodCall(PerlMethodCall call) {
+    this.CheckSeparatorFor(null, "a method call");
     var methodName = call.Name;
     if (call.DynamicName is not null || string.IsNullOrEmpty(methodName))
       throw this.Fail(PerlFrontend.ObjectSystemUnsupported, "->method", cause: "OBJ-CLASSES");
