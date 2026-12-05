@@ -68,11 +68,13 @@ the host reach each language's own exceptions?
    - **JavaScript** gains a host axis, `--js-host node|browser`. Its default is `node` for `esm` and
      `cjs` and `browser` for `iife`.
      - On `node` it has both: `process.argv.slice(2)`, `process.stderr.write`, `process.exitCode` with
-       `process.exit`, `process.env`, `process.platform`, and `node:fs` synchronous calls.
+       `process.exit`, `process.env`, `process.platform`, and `node:fs` synchronous calls. An
+       `IrWriteLine` there is its text and then `\n`, each written to `process.stdout` as
+       `WriteOutput` writes it (#1900).
      - On `browser` it has neither, and there is no virtual file system.
    - **Every other backend** has neither until an issue fills its row. A profile without the
      capability refuses each host operation with the backend's own diagnostic for an operation it
-     cannot express (its `InexpressibleDescriptor`, as JavaScript refuses `IrWriteLine` today): "host
+     cannot express (its `InexpressibleDescriptor`): "host
      operation '<name>' cannot be expressed in profile '<profile>': it has no <process|file system>".
      The refusal is located at the source of the node through the source map, once per operation and
      file.

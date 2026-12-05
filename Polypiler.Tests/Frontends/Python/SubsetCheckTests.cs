@@ -128,7 +128,7 @@ public sealed class SubsetCheckTests {
   [TestCase("def f(n: int) -> int:\n    import math\n    return 0\n", "snippet.py(2,5): error PLY1833: 'import math' is neither part of this import nor in the Python call map: an import inside a function")]
   [TestCase("import math\n\ndef f(n: int) -> float:\n    return math.frexp(n)\n", "snippet.py(4,12): error PLY1833: 'math.frexp' is neither part of this import nor in the Python call map")]
   [TestCase("import math\n\ndef f(n: int) -> float:\n    return math.tan\n", "snippet.py(4,12): error PLY1833: 'math.tan' is neither part of this import nor in the Python call map")]
-  [TestCase("def f(s: str) -> str:\n    return s.upper()\n", "snippet.py(2,12): error PLY1822: string operation 'upper' is not supported by the Python frontend")]
+  [TestCase("def f(s: str) -> str:\n    return s.swapcase()\n", "snippet.py(2,12): error PLY1822: string operation 'swapcase' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> int:\n    xs = [3, 1]\n    return xs.keys()\n", "snippet.py(3,12): error PLY1820: sequence operation 'keys' with these arguments is not supported by the Python frontend")]
   [TestCase("import struct\n\ndef f(n: int) -> bytes:\n    return struct.pack(\"<hh\", n)\n", "snippet.py(4,12): error PLY1823: struct format or array typecode '<hh' is not supported: it packs 2 values, the call gives 1, which raises struct.error")]
   [TestCase("import struct\n\ndef f(n: int) -> bytes:\n    return struct.pack(\"<q?\", n)\n", "snippet.py(4,12): error PLY1823: struct format or array typecode '<q?' is not supported: it packs 2 values, the call gives 1, which raises struct.error")]

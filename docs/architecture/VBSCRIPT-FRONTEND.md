@@ -187,10 +187,12 @@ first:
   in #1809. `UBound`, `LBound`, `Join`, an element and `For Each` take the array from it. An operator
   or another built-in raises error 13 where it holds one, and an array operation on a value that
   holds none raises error 13 where it runs, as cscript does. An assignment copies the array; a
-  `ByRef` argument shares it. A module variable that no statement may give an array (no `ReDim` of
-  it, no assignment of anything but a literal or an operator's result, never passed, never a
-  `For Each` variable), a local whose assignments give none, and the result of a helper keep their
-  narrower kinds. A module that makes no array keeps its tags and its code.
+  `ByRef` argument shares it. In a script that declares a class, where such a value may hold an
+  object too, `x(i)` and `x(i) = v` take the element where it holds an array and the default member
+  where it holds an object, decided when they run (#1912). A module variable that no statement may
+  give an array (no `ReDim` of it, no assignment of anything but a literal or an operator's result,
+  never passed, never a `For Each` variable), a local whose assignments give none, and the result of
+  a helper keep their narrower kinds. A module that makes no array keeps its tags and its code.
 
 Wine's VBScript raises 458 where cscript raises 13 for an operator on an array, so those rows
 compare on Windows only. The VBScript backend writes a `Sequence` variant as the array itself
