@@ -75,11 +75,11 @@ it rounds to (`Lowering/VbaLowerer.VariantBuiltins.cs`). `Null` gives `Null` thr
 `Right`, `Mid`, `InStr`, `UCase`, `LCase`, `Trim`, `LTrim`, `RTrim`, `StrComp`, `Int`, `Fix`, `Abs`
 and `Hex`, as Microsoft's reference states, and error 94 through the others; Wine's VBScript raises
 13 for `Trim`, `StrComp`, `Sqr` and `Log` of `Null`, so those oracle tests compare on Windows only.
-`Round`, `String` of a `Variant` filler and a `Variant` that may hold an array keep their refusal.
+`Round`, `String` of a `Variant` filler and, in the classic dialect, a `Variant` that may hold an array keep their refusal.
 
 What the classic lowering does not take is a diagnostic, not a second lowering: a `Class_Terminate`
-with statements, a `Variant` that may hold an array passed or stored beyond the locals of its
-procedure, a
+with statements, in the classic dialect a `Variant` that may hold an array passed or stored beyond the
+locals of its procedure, a
 store that replaces an array field of a class, a contract of an array or an optional parameter, and the
 built-ins it lacks. Without `Option Explicit` a
 name a procedure assigns is a local of its own; a name it only reads and nobody declares is not.
@@ -173,9 +173,27 @@ the array from it; an operator on it, or on an array variable, raises error 13 a
 procedure with a jump, a label or a handler other than `On Error Resume Next` is left whole, and a
 variable passed to a procedure that may assign its parameter joins the webs it is passed in. `ReDim
 Preserve` of a variable that holds no array raises error 13, a hypothesis the Windows job's cscript
-settles (Wine fails it as unimplemented). A `Variant` that may hold an array stays in the locals of
-its procedure: passed to another, returned or stored elsewhere it is refused, as a value from outside
-holds no array.
+settles (Wine fails it as unimplemented).
+
+A `Variant` that holds an array crosses procedures (#1822): in a module variable, as an argument
+(`Mean(Array(3, 1, 4))`), as a result, and through a `ByRef` parameter. Two routes, the static one
+first:
+
+- **Proven by its calls.** The framework's clone of a procedure whose calls pass an array takes the
+  parameter as a `Variant()` (`Mean_ArrayFrom0(object[] a)`), and a result that is always an array is
+  one, as a scalar kind is carried.
+- **Dynamic where nothing is proven.** In a script that can make an array (`Array`, `Split`, a
+  `ReDim`), the kinds of a value from outside include the `Sequence` tag, as `Currency` joined them
+  in #1809. `UBound`, `LBound`, `Join`, an element and `For Each` take the array from it. An operator
+  or another built-in raises error 13 where it holds one, and an array operation on a value that
+  holds none raises error 13 where it runs, as cscript does. An assignment copies the array; a
+  `ByRef` argument shares it. A module variable that no statement may give an array (no `ReDim` of
+  it, no assignment of anything but a literal or an operator's result, never passed, never a
+  `For Each` variable), a local whose assignments give none, and the result of a helper keep their
+  narrower kinds. A module that makes no array keeps its tags and its code.
+
+Wine's VBScript raises 458 where cscript raises 13 for an operator on an array, so those rows
+compare on Windows only. The VBScript backend still refuses a `Sequence` variant.
 
 A dynamic array of the module (`Dim y()` outside a procedure) takes a `ReDim`, with or without
 `Preserve`, at the top of the script, in a procedure or in a method of a class
