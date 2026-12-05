@@ -8298,18 +8298,18 @@
     },
     {
       "path": "tests/fixtures/vbscript/golden/Arrays.golden",
-      "sha256": "a991557da9df2799f7f3ec8c4298ac202cec6982d8dd9568ab515b7a29f83e10",
-      "bytes": 104847
+      "sha256": "0e94abd4c4cf3ec8b625f730cb3e7ef18de8ad5eca964d0391c22cf67f92206f",
+      "bytes": 107124
     },
     {
       "path": "tests/fixtures/vbscript/golden/Builtins.golden",
-      "sha256": "31f2a71a852c65e33629c494a4efe4316d5f396aa16783e478c13dab431c7333",
-      "bytes": 106483
+      "sha256": "5d322d687104457ff37800fb73dba73b071c744f6f31a2e249bbe1f5d047c9c3",
+      "bytes": 108212
     },
     {
       "path": "tests/fixtures/vbscript/golden/Classes.golden",
-      "sha256": "c071a71e2879f4bec846ae786b2ab92ffd099befab5c23f9d098a42f93d18b1a",
-      "bytes": 89454
+      "sha256": "ffe8fa979b2549dc6e2e4c4bb5aea47ec4e101eaa07aee13833389b1f2acf78d",
+      "bytes": 91733
     },
     {
       "path": "tests/fixtures/vbscript/golden/ControlFlow.golden",
@@ -8333,8 +8333,8 @@
     },
     {
       "path": "tests/fixtures/vbscript/golden/Operators.golden",
-      "sha256": "6728e3ea564b3f03b7836bbcada98285d14eea696eb0a11ca5dfc5515135d505",
-      "bytes": 473187
+      "sha256": "ceeaa5d3e85c9cb319cf532e3533771fd2f1b424ae14036595a3855db8ea40bc",
+      "bytes": 475325
     },
     {
       "path": "tests/fixtures/verify/adler32.vectors.json",

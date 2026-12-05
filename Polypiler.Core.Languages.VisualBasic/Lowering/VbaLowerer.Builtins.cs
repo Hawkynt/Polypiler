@@ -159,6 +159,14 @@ internal sealed partial class VbaLowerer {
         PlyPlaces = n
     End Function
 
+    Private Function PlyR8Text(ByVal d As Double) As String
+        PlyR8Text = PlyIrFormat(d)
+    End Function
+
+    Private Function PlyR4Text(ByVal d As Single) As String
+        PlyR4Text = PlyIrFormat(d)
+    End Function
+
     Private Function PlyReplace(ByVal s As String, ByVal find As String, ByVal replacement As String) As String
         If Len(find) = 0 Then
             PlyReplace = s
@@ -549,7 +557,7 @@ internal sealed partial class VbaLowerer {
       case "plyirgrp":
         return new(I32(this._locale.Group), VbaType.Long);
       case "plyirformat":
-        return new(NumberTextOperations.VisualBasic(values[0].Expr, this._locale.Decimal), VbaType.String);
+        return new(this.FloatText(values[0].Expr), VbaType.String);
       case "plyirparse":
         return new(new IrIntrinsic(IrIntrinsicOp.ParseDotNet, IrType.F64, [values[0].Expr]), VbaType.Double);
       case "plyirparses":
