@@ -33,6 +33,7 @@ public sealed class PythonIterNextTests {
   [TestCase(BreakLeaves, "int 3")]
   [TestCase("def f() -> str:\n    it = iter('héllo')\n    a = next(it)\n    return a + ''.join(list(it))\n", "String héllo")]
   [TestCase("def f() -> int:\n    it = iter(range(5))\n    next(it)\n    return sum(it)\n", "int 10")]
+  [TestCase("def f() -> int:\n    r = range(3)\n    it = iter(r)\n    return next(it) * 100 + sum(r) * 10 + len(list(r))\n", "int 33")]
   [TestCase(Generator, "int 12")]
   [TestCase("def f() -> int:\n    d = {'a': 1, 'b': 2}\n    it = iter(d)\n    return len(next(it)) + len(list(it))\n", "int 2")]
   [TestCase("def f() -> str:\n    it = iter(['x', 'y'])\n    next(it)\n    return next(it, 'none') + next(it, 'none')\n", "String ynone")]
@@ -58,7 +59,9 @@ public sealed class PythonIterNextTests {
   [TestCase("    it = iter([1])\n    x = next(it, 'a')\n", "next with a default of the type str from an iterator of int")]
   [TestCase("    it = iter([1], 0)\n", "error PLY1802")]
   [TestCase("    next()\n", "error PLY1802")]
-  [TestCase("    next(range(3))\n", "next of a value of the type Iterator[int], which is no iterator")]
+  [TestCase("    next(range(3))\n", "next of a value of the type range, which is no iterator")]
+  [TestCase("    r = range(3)\n    x = next(r)\n", "next of a value of the type range, which is no iterator")]
+  [TestCase("    r = range(3)\n    x = next(r, 7)\n", "next of a value of the type range, which is no iterator")]
   public void FormsOutsideTheSubset_AreRefused(string body, string diagnostic)
     => Assert.That(PythonSnippet.Refusals("def f() -> int:\n" + body + "    return 0\n"), Has.Some.Contains(diagnostic));
 
@@ -72,5 +75,26 @@ public sealed class PythonIterNextTests {
     var build = GeneratedCSharp.Compile(CSharpEmitter.Emit(module, CSharpProfile.Default).Single().Content, false);
     Assert.That(PythonOutcome.Invoked(build.Method("f"), new PythonCall("f", [])), Is.EqualTo(PythonOutcome.Interpreted(module, new PythonCall("f", []))));
   }
+
+  /// <summary>
+  /// A range is iterable but no iterator: next of one CPython refuses with TypeError, also where a
+  /// variable, a parameter or a result holds it (#1870).
+  /// </summary>
+  [TestCase("def g() -> range:\n    return range(2)\n\ndef f() -> int:\n    return next(g())\n")]
+  [TestCase("def g(r: range) -> int:\n    return next(r)\n\ndef f() -> int:\n    return g(range(2))\n")]
+  [TestCase("def g(r):\n    return next(r)\n\ndef f() -> int:\n    return g(range(2))\n")]
+  public void NextOfARange_IsRefusedWherever(string source)
+    => Assert.That(PythonSnippet.Refusals(source), Has.Some.Contains("next of a value of the type range, which is no iterator"));
+
+  /// <summary>A name that holds a range or an iterator has no one type, so next of it cannot step a range by accident.</summary>
+  [Test]
+  public void ARangeOrAnIterator_HasNoType()
+    => Assert.That(PythonSnippet.Refusals("def f(c: bool) -> int:\n    r = range(3) if c else map(lambda x: x, [1])\n    return next(r)\n"),
+      Has.Some.Contains("error PLY1801: the type of 'r' in 'f' is not known"));
+
+  /// <summary>A range held in a name is iterated anew by every loop and built-in, as a range object is.</summary>
+  [Test]
+  public void AHeldRange_IsIteratedAnewEachTime()
+    => Assert.That(PythonSnippet.Run("def f() -> int:\n    r = range(1, 4)\n    n = 0\n    for x in r:\n        n += x\n    for y in r:\n        n += y * 10\n    return n * 1000 + sum(r) * 10 + len(list(r))\n", "f"), Is.EqualTo("int 66063"));
 
 }
