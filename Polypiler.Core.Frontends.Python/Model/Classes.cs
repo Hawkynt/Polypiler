@@ -51,6 +51,7 @@ internal sealed class Classes {
     ["NotImplementedError"] = "RuntimeError",
     ["UnicodeEncodeError"] = "ValueError",
     ["AttributeError"] = "Exception",
+    ["StopIteration"] = "Exception",
     ["error"] = "Exception"
   };
 

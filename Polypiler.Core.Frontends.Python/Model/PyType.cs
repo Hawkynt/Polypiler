@@ -67,7 +67,10 @@ internal enum PyKind {
   Variant,
 
   /// <summary>A file object of <c>open()</c> (#1761): its element is <c>str</c> for a text file, <c>bytes</c> for a binary one.</summary>
-  File
+  File,
+
+  /// <summary>The iterator <c>iter(x)</c> makes (#1870): the IR's cursor, which <c>next</c> steps and no loop closes.</summary>
+  Cursor
 
 }
 
@@ -143,6 +146,9 @@ internal sealed class PyType : IEquatable<PyType> {
   /// <summary>The values a generator produces.</summary>
   public static PyType Iterator(PyType element) => new(PyKind.Iterator, element);
 
+  /// <summary>The iterator <c>iter(x)</c> makes of values of a type.</summary>
+  public static PyType Cursor(PyType element) => new(PyKind.Cursor, element);
+
   /// <summary>A table of numbers of the module.</summary>
   public static PyType Table(PyType element) => new(PyKind.Table, element);
 
@@ -203,6 +209,7 @@ internal sealed class PyType : IEquatable<PyType> {
     PyKind.Object or PyKind.Enum => this.Class!.Name,
     PyKind.Optional => $"{this.Element} | None",
     PyKind.Iterator => $"Iterator[{this.Element}]",
+    PyKind.Cursor => $"iter[{this.Element}]",
     PyKind.Table => $"tuple[{this.Element}, ...]",
     PyKind.Dict => $"dict[{this.Key}, {this.Element}]",
     PyKind.Set => $"set[{this.Element}]",
@@ -230,6 +237,7 @@ internal static class PyTypes {
     PyKind.Enum => type.Class!.EnumType!.Type,
     PyKind.Optional => IsReference(type.Element!) ? Ir(type.Element!) : IrType.Optional(Held(type.Element!)),
     PyKind.Iterator => IrType.Sequence(Ir(type.Element!), false),
+    PyKind.Cursor => IrType.Cursor(Ir(type.Element!)),
     PyKind.Table => IrType.Array(Held(type.Element!)),
     // A key and an element of a set are held as a field holds them: the IR keeps no bigint key.
     PyKind.Dict => IrType.Map(Held(type.Key!), Ir(type.Element!), MapOrder.Insertion),
@@ -298,11 +306,12 @@ internal static class PyTypes {
       return null;
 
     switch (first.Kind) {
-      case PyKind.List or PyKind.Iterator or PyKind.Table:
+      case PyKind.List or PyKind.Iterator or PyKind.Table or PyKind.Cursor:
         // Elements are never converted: a list of int is no list of float.
         return Exact(first.Element!, second.Element!) is { } element ? first.Kind switch {
           PyKind.List => PyType.List(element),
           PyKind.Iterator => PyType.Iterator(element),
+          PyKind.Cursor => PyType.Cursor(element),
           _ => PyType.Table(element)
         } : null;
       case PyKind.Set:

@@ -181,6 +181,7 @@ internal sealed partial class FunctionLowering {
     var arguments = call.Nodes("args");
     var arity = name switch {
       "pow" or "divmod" or "isinstance" => (2, 2),
+      "next" => (1, 2),
       "int" or "float" or "bool" or "str" => (0, 1),
       "bytes" or "bytearray" => (0, 2),
       "range" => (1, 3),
@@ -198,6 +199,10 @@ internal sealed partial class FunctionLowering {
         return this.MakeBytes(call, name == "bytes");
       case "isinstance":
         return this.IsInstance(call);
+      case "iter":
+        return this.Iter(call);
+      case "next":
+        return this.Next(call);
       case "divmod" when arguments.Count == 2:
         return this.DivModValue(call);
       case "range" or "enumerate" or "zip" or "map" or "filter":
