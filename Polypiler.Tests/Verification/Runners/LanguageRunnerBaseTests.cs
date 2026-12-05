@@ -83,6 +83,13 @@ public sealed class LanguageRunnerBaseTests {
   }
 
   [Test]
+  public void AnInputImageOutsideTheSignature_IsAnImageException_UnlessTheRunnerNamesItsDiagnostic() {
+    var vectors = Vectors();
+
+    Assert.Throws<ImageException>(() => new Runner("03000000\n").ExecuteFunction("d", "add", vectors.Signature!, [[3, 0, 0]]));
+  }
+
+  [Test]
   public void TreatsCallerSuppliedDirectoriesAsUntrusted() {
     var vectors = Vectors();
     var runner = new Runner("03000000\n");
