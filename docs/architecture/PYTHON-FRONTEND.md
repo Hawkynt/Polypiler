@@ -506,9 +506,24 @@ the target has standard output: C# and JavaScript on node; every other backend r
   the signature as a hint. The lowering passes an `IrFunctionRef`, or the local of a nested function,
   and calls through the parameter with `IrInvoke`. A callback parameter that is rebound, read by a
   nested function or lambda, stored, returned or compared is no callback, and the function passed to
-  it stays `PLY1832`, as do built-ins, bound methods, lambdas and generators passed to a function of
-  the module, a function as a default or as a module value. A call through the parameter with keyword
-  arguments or the wrong number of them is `PLY1830`.
+  it stays `PLY1832`, as do generators passed to a function of the module, a function as a default or
+  as a module value. A call through the parameter with keyword arguments or the wrong number of them
+  is `PLY1830`.
+- **Lambdas, built-ins and bound methods as callbacks** (#1920): a lambda with plain parameters
+  passed to a callback parameter is one more function that reaches it - the function type lists its
+  lambdas beside its functions, the calls through the parameter type its parameters, and the lowering
+  makes it an `IrLambda`, whose body is a statement where it gives `None`. `CallbackExpansion` runs
+  after `WithExpansion` and rewrites a built-in or a bound method passed where a function is taken -
+  as `key=` of `sorted`, `min`, `max` and `list.sort`, to `map` and `filter`, to a parameter of a
+  function of the module that calls it with one count of positional arguments - into the lambda
+  that calls it: `key=len` is `key=lambda value: len(value)`, `each(out.append, xs)` is
+  `each(lambda value: out.append(value), xs)`. That is the same function only where the name read
+  cannot change before the call, so a built-in qualifies where the module binds its name nowhere,
+  and a bound method where its receiver is a parameter never assigned, or a local assigned once,
+  that nothing declares `global` or `nonlocal`. A lambda with defaults, `*args` or `**kwargs`, a
+  shadowed built-in, a receiver bound again or reached by an attribute path, and any of them passed
+  where no callback is taken stay `PLY1832`; a lambda passed to a callback nothing calls leaves
+  the parameter's type unknown, `PLY1801`.
 - **Generators**: a function with `yield` or `yield from` is an iterator function of #1327 - its
   body runs when the sequence is enumerated, and a `for` that leaves early closes it. A `yield` inside
   a `try` with handlers and a nested generator are `PLY1832`.
