@@ -188,7 +188,7 @@ public sealed class TypingCoverageTests {
   [TestCase("def f(n: int) -> int:\n    t = tuple([1, 2])\n    return 0\n", "snippet.py(2,5): error PLY1801: the type of 't' in 'f' is not known: no value of a known type reaches it")]
   [TestCase("def f(n: int) -> int:\n    for a, b in zip([1], 5):\n        pass\n    return 0\n", "snippet.py(2,12): error PLY1801: the type of 'b' in 'f' is not known: no value of a known type reaches it")]
   [TestCase("def f(n: int) -> int:\n    for a in filter(lambda x: x > 0, 5):\n        pass\n    return 0\n", "snippet.py(2,9): error PLY1801: the type of 'a' in 'f' is not known: no value of a known type reaches it")]
-  [TestCase("def f(n: int) -> int:\n    x = print(n)\n    return 0\n", "snippet.py(2,9): error PLY1833: 'print' is neither part of this import nor in the Python call map")]
+  [TestCase("def f(n: int) -> int:\n    x = input(n)\n    return 0\n", "snippet.py(2,9): error PLY1833: 'input' is neither part of this import nor in the Python call map")]
   public void BuiltinTypes_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 
