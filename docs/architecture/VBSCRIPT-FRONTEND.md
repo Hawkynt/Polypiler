@@ -101,6 +101,9 @@ The IR's host operations carry the members a command-line script uses (#1842):
   with its line ends, and `AtEndOfStream` reads a line ahead into a global that the next read takes
   first. A read at the end raises 62. `Read(n)`, `Skip`, `SkipLine`, `Line`, `Column` and `Close` are
   refused by name.
+- `WScript.ScriptFullName` is `IrHostOp.Program`, the full path of the program that runs: in a translation
+  the program the script became, as cscript gives the script it runs (#1874). `WScript.ScriptName` is
+  its text after the last `\` or `/`. Both are read only.
 
 The host's other members, its streams' other members, and `WScript` or `WScript.Arguments` as a value
 are refused by name instead of as an undeclared variable. Wine's cscript has no streams and no `For Each`

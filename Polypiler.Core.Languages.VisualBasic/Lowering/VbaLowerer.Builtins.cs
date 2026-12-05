@@ -82,6 +82,16 @@ internal sealed partial class VbaLowerer {
         End If
     End Function
 
+    Private Function PlyFileName(ByVal p As String) As String
+        Dim i As Long
+        i = Len(p)
+        Do While i > 0
+            If PlyIrCodeUnit(p, i - 1) = 92 Or PlyIrCodeUnit(p, i - 1) = 47 Then Exit Do
+            i = i - 1
+        Loop
+        PlyFileName = PlyIrSubstring(p, i, Len(p) - i)
+    End Function
+
     Private Function PlyInStr(ByVal start As Long, ByVal s As String, ByVal find As String) As Long
         If start <= 0 Then Error 5
         If Len(s) = 0 Then

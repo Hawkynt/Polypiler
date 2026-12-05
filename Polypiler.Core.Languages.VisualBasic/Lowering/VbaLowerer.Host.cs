@@ -56,8 +56,10 @@ internal sealed partial class VbaLowerer {
   private static IrExpr Arguments() => IrHost.Of(IrHostOp.Arguments);
 
   /// <summary>
-  /// A member of the host as a value: <c>WScript.Arguments.Count</c> and <c>.Length</c>;
-  /// <see langword="null"/> for a member of anything else. Every other member of the host is refused by name.
+  /// A member of the host as a value: <c>WScript.Arguments.Count</c> and <c>.Length</c>, and
+  /// <c>WScript.ScriptFullName</c>, the full path of the program that runs, with <c>WScript.ScriptName</c>,
+  /// its text after the last <c>\</c> or <c>/</c> (#1874); <see langword="null"/> for a member of anything
+  /// else. Every other member of the host is refused by name.
   /// </summary>
   private VbaValue? HostMember(VbaMember member) {
     if (this.IsHostMember(member.Target, "Arguments")) {
@@ -69,6 +71,10 @@ internal sealed partial class VbaLowerer {
       return this.StdInRead(member.Name, member.Line);
     if (member.Target is not VbaName { Name: var host } || !this.IsHost(host))
       return null;
+    if (Is(member.Name, "ScriptFullName"))
+      return new(IrHost.Of(IrHostOp.Program), VbaType.String);
+    if (Is(member.Name, "ScriptName"))
+      return new(this.HelperCall("PlyFileName", IrHost.Of(IrHostOp.Program)), VbaType.String);
     throw this.Unsupported(member.Line, $"WScript.{member.Name} as a value, a member of the host the frontend does not take");
   }
 
