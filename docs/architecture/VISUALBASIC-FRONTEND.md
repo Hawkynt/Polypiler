@@ -241,7 +241,9 @@ module; it types what the default types and also the temporaries of a `For` loop
 `Declare`, `Static`, `GoSub`/`Return`, `GoTo`, `With`, `For Each`, `Set`, `ParamArray`, a parameter
 passed by reference and assigned, `Err.Source` and the rest of `Err`, `InStr` with a comparison that is no
 constant, arrays of `String` or `Boolean`,
-multidimensional arrays and the functions it does not import (`Format`, `Str`, `StrReverse`, `Now`, `Date`,
+a dynamic multidimensional array of anything but `Variant`s, one whose dimensions start at different lower
+bounds, or one passed, returned or assigned whole (a variable of more dimensions is taken, #1871, as the
+[VBScript frontend](VBSCRIPT-FRONTEND.md) describes), and the functions it does not import (`Format`, `Str`, `StrReverse`, `Now`, `Date`,
 `Time`, `DateAdd`, `DateDiff`, `IsDate`, `CDec`, …). `PLY2648` is a name that names nothing or a type mismatch.
 `Err` is not cleared when a procedure ends - documented by VBA, not done by LibreOffice (ADR 2600).
 

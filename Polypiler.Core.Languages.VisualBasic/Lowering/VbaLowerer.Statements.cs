@@ -148,6 +148,8 @@ internal sealed partial class VbaLowerer {
     if (!type.IsArray || variable.Bounds.Count == 0)
       return this.Default(type, variable.Line);
 
+    if (type.Extents is { } extents)
+      return NewArray(type, new IrConst(IrType.I32, extents.Aggregate(1L, (product, extent) => product * extent)));
     var upper = this.ConstantValue(variable.Bounds[0].Upper, variable.Line);
     var length = upper - type.LowerBound + 1;
     if (length < 1)
@@ -538,6 +540,8 @@ internal sealed partial class VbaLowerer {
 
   private IrStmt Assign(VbaExpr target, VbaExpr value, int line, bool binds = false) {
     switch (target) {
+      case VbaCall { Target: VbaName multiple, Arguments: var indices } when this.Multidimensional(multiple) is not null:
+        return this.MultidimensionalStore(multiple, indices, value, line);
       case VbaName bare when this.IsClassName(bare.Name):
         if (this.Script && this._class!.Fields.TryGetValue(bare.Name, out var arrayField) && arrayField.Variable.IsArray)
           return this.LetIntoArray(value);
@@ -939,6 +943,11 @@ internal sealed partial class VbaLowerer {
 
   /// <summary><c>ReDim</c>: a new array of the bounds, the lower one a constant that is the variable's; <c>Preserve</c> copies what fits.</summary>
   private IEnumerable<IrStmt> ReDim(VbaReDimItem item, bool preserve, int line) {
+    if (item.Target is VbaName multiple && this.Multidimensional(multiple) is { } dimensioned) {
+      if (dimensioned.Type.Extents is not null)
+        throw this.Unsupported(line, $"ReDim of the fixed multidimensional array '{multiple.Name}'");
+      return this.MultidimensionalReDim(multiple, dimensioned, item, preserve, line);
+    }
     if (item.Bounds.Count != 1)
       throw this.Unsupported(line, "a multidimensional array");
     if (this.VariantLocal(item.Target) is { } held)
