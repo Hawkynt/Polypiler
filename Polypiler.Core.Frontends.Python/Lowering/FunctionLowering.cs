@@ -114,9 +114,6 @@ internal sealed partial class FunctionLowering {
     }
 
     var body = this.Statements(this.Function.Body);
-    if (this.Function.ReturnWidened)
-      this.Notes.Widens = true;
-
     if (this.Function.EndReachable && this.Function.Returns.Kind is PyKind.Optional or PyKind.Variant)
       body.Add(new IrReturn(this.ReturnedNone()));
 

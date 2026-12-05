@@ -198,7 +198,7 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
           ? ExpressionTypes.Of(value, scope) is { Kind: PyKind.Tuple } tuple && tuple.Items.Count > Index(statement, target) ? tuple.Items[Index(statement, target)] : PyType.Unknown
           : ExpressionTypes.Of(value, scope);
         if (module.GlobalVariables.TryGetValue(target.Text("id")!, out var global))
-          this.Merge($"{module.Name}.{global.Name}", global.Type, type, target, joined => global.Type = joined, () => { });
+          this.Merge($"{module.Name}.{global.Name}", global.Type, type, target, joined => global.Type = joined);
       }
     }
 
@@ -421,7 +421,7 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
 
   private void Global(string name, PyType type, PyNode at) {
     var global = this._module.GlobalVariables[name];
-    this.Merge($"{this._module.Name}.{name}", global.Type, type, at, joined => global.Type = joined, () => { });
+    this.Merge($"{this._module.Name}.{name}", global.Type, type, at, joined => global.Type = joined);
   }
 
   private void Field(PyNode target, PyType type, Scope scope) {
@@ -430,7 +430,7 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
       owner = owner.Element!;
 
     if (owner.Kind == PyKind.Object && owner.Class!.Kind == ClassKind.Plain && owner.Class.Field(target.Text("attr")!) is { } field)
-      this.Merge($"{owner.Class.Name}.{field.Name}", field.Type, type, target, joined => field.Type = joined, () => { });
+      this.Merge($"{owner.Class.Name}.{field.Name}", field.Type, type, target, joined => field.Type = joined);
   }
 
   /// <summary>A container that has an element of a type stored, appended or added: a list or set variable or attribute takes the element type.</summary>
@@ -599,30 +599,31 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
   }
 
   private void Store(FunctionModel? function, Variable variable, PyType type, PyNode at)
-    => this.Merge($"{function?.Qualified ?? this._module.Name}.{variable.Name}", variable.Type, type, at, joined => variable.Type = joined, () => variable.Widened = true);
+    => this.Merge($"{function?.Qualified ?? this._module.Name}.{variable.Name}", variable.Type, type, at, joined => variable.Type = joined);
 
-  /// <summary>A value a generator yields: its element type is the join of every one, a narrower number converted where it is yielded.</summary>
+  /// <summary>A value a generator yields: its element type is the join of every one.</summary>
   private void Yielded(FunctionModel function, PyType element, PyNode at)
     => this.Merge(function.Qualified + " result", function.Returns.Kind == PyKind.Iterator ? function.Returns.Element! : function.Returns, element, at,
-      joined => function.Returns = PyType.Iterator(joined), () => function.ReturnWidened = true);
+      joined => function.Returns = PyType.Iterator(joined));
 
   private void Result(FunctionModel function, PyType type, PyNode at)
-    => this.Merge(function.Qualified + " result", function.Returns, type, at, joined => function.Returns = joined, () => function.ReturnWidened = true);
+    => this.Merge(function.Qualified + " result", function.Returns, type, at, joined => function.Returns = joined);
 
-  private void Merge(string what, PyType current, PyType type, PyNode at, System.Action<PyType> set, System.Action widened) {
+  /// <summary>
+  /// Joins a value into a place. Numbers of two types join to a variant, not the wider number: the
+  /// place keeps each value as it is, <c>True</c> a bool and <c>1</c> an int (#2010).
+  /// </summary>
+  private void Merge(string what, PyType current, PyType type, PyNode at, System.Action<PyType> set) {
     if (type.Kind == PyKind.Unknown)
       return;
 
-    if (PyTypes.Unite(current, type) is not { } joined) {
+    if (PyTypes.Either(current, type) is not { } joined) {
       if (this._conflicts.Add(what))
         diagnostics.Add(this.File.At(at, PythonFrontend.MixedKindsDescriptor,
           $"'{what}' holds values of the types {current} and {type}, which no type of the import holds both of"));
 
       return;
     }
-
-    if (joined != type && type.IsNumber && joined.IsNumber)
-      widened();
 
     if (joined != current) {
       set(joined);

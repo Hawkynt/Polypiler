@@ -35,9 +35,6 @@ internal sealed class Variable(string name, PyNode node) {
   /// <summary>The type hint of a parameter, or <see langword="null"/>.</summary>
   public PyNode? Hint { get; init; }
 
-  /// <summary>Whether values of a narrower number type reach it and are converted when they are stored.</summary>
-  public bool Widened { get; set; }
-
   /// <summary>How a parameter takes its argument.</summary>
   public ParameterKind Kind { get; init; }
 
@@ -140,9 +137,6 @@ internal sealed class FunctionModel {
 
   /// <summary>What the function returns: the join of the values its <c>return</c> statements give; for a generator the values it yields.</summary>
   public PyType Returns { get; set; } = PyType.Unknown;
-
-  /// <summary>Whether a value of a narrower number type is returned and converted.</summary>
-  public bool ReturnWidened { get; set; }
 
   /// <summary>Whether control can reach the end of the body, where the function returns <c>None</c>.</summary>
   public bool EndReachable { get; set; }
