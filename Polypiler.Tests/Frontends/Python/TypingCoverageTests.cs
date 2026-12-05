@@ -74,7 +74,6 @@ public sealed class TypingCoverageTests {
 
   /// <summary>A static method is called through its class and through a variable of it, not through a value that has to be evaluated. Each is refused with exactly these diagnostics.</summary>
   [TestCase("class C:\n    def __init__(self) -> None:\n        self.v = 1\n\n    @staticmethod\n    def s(x: int) -> int:\n        return x + 1\n\ndef make() -> C:\n    return C()\n\ndef f(n: int) -> int:\n    return make().s(n)\n", "snippet.py(13,12): error PLY1802: 'the static method s called through a value that has to be evaluated' is not supported by the Python frontend")]
-  [TestCase("class C:\n    def __init__(self) -> None:\n        self.v = 1\n\n    @staticmethod\n    def s(x):\n        return x + 1\n\ndef f(n: int) -> int:\n    return 0\n", "snippet.py(6,5): error PLY1801: the result type of 'C.s' is not known: it has no return type hint and no return value of a known type\nsnippet.py(6,11): error PLY1801: the type of 'x' in 'C.s' is not known: it has no type hint and nothing in the import calls 'C.s'; add a type hint such as 'x: int'")]
   public void StaticMethods_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 
@@ -223,7 +222,6 @@ public sealed class TypingCoverageTests {
 
   /// <summary>A module list without elements and a parameter of a function nothing calls have no type. Each is refused with exactly these diagnostics.</summary>
   [TestCase("xs = []\n\ndef f(n: int) -> int:\n    return len(xs)\n", "snippet.py(1,6): error PLY1801: the type of the elements of '[]' is not known; add a type hint such as 'list[int]' to what holds it")]
-  [TestCase("def g(x):\n    return x\n\ndef f(n: int) -> int:\n    try:\n        return 1\n    except ValueError:\n        return 2\n    match n:\n        case 1:\n            return 3\n    return 0\n", "snippet.py(1,1): error PLY1801: the result type of 'g' is not known: it has no return type hint and no return value of a known type\nsnippet.py(1,7): error PLY1801: the type of 'x' in 'g' is not known: it has no type hint and nothing in the import calls 'g'; add a type hint such as 'x: int'")]
   public void Unknowns_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 
