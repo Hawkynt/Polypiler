@@ -257,7 +257,14 @@ CPython are described under [semantics tables](../reference/variants.md#semantic
   `\v`, `\f`, U+001C to U+001E, U+0085, U+2028, U+2029); `removeprefix` and `removesuffix`;
   `ljust`, `rjust` and `center` to a width of code points with a fill character of one code point
   (`TypeError` otherwise), `center` putting the odd one on the left as CPython does; `zfill` after a
-  leading sign. `partition` and `rpartition` (`ValueError` for an empty separator) are taken apart
+  leading sign. `lower`, `upper` and `casefold` (#1835, `PyHelpers.Case.cs`) map each code point
+  as CPython 3.14 does, by tables generated from the Unicode Character Database 16.0.0 it carries
+  (`Syntax/Unicode/casing.txt.gz`): the full mapping of `SpecialCasing.txt` without a condition,
+  else the simple one of `UnicodeData.txt`, and for `casefold` the folding of status C or F of
+  `CaseFolding.txt`, else the code point itself; `lower` turns a capital sigma into the final form
+  where a cased letter precedes it and none follows, case-ignorable code points skipped, as
+  CPython's `_PyUnicode_FinalSigma` decides. An end-to-end test compares the tables with what
+  CPython maps every code point to. `partition` and `rpartition` (`ValueError` for an empty separator) are taken apart
   where they are called, by `a, sep, b = s.partition(x)` or a constant index: a struct of the IR
   holds no str, so their tuple is not kept. A wrong argument count or type or a keyword CPython
   refuses, each of which raises `TypeError`, a constant that raises `ValueError` or `TypeError` when

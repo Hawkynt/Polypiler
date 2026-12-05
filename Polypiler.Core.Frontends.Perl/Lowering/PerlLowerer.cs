@@ -163,9 +163,9 @@ internal sealed partial class PerlLowerer {
     var functions = new List<IrFunction>();
     this.InitializeClassesAndInterfaces(shells, packages, functions);
     this.CollectPackages(packages);
-    this.ValidateAndLowerTopLevel(file);
+    var testFile = this.ValidateTopLevel();
 
-    if (this._subs.Count == 0 && this._testFunctions.Count == 0 && functions.Count == 0)
+    if (this._subs.Count == 0 && !testFile && functions.Count == 0)
       throw new Refusal(PerlFrontend.SubUnsupported, "a file without subroutines", 1);
 
     foreach (var (key, entry) in this._subs) {
@@ -184,6 +184,12 @@ internal sealed partial class PerlLowerer {
       this._loweredFunctions[entry.Name] = fn;
       functions.Add(fn);
     }
+
+    if (testFile)
+      this.LowerTestFile(file);
+    // Other top-level code is refused rather than dropped (#1908), after what the subs refuse of it.
+    else if (this.TopLevel().FirstOrDefault(this.IsTopLevelCode) is { } code)
+      throw new Refusal(PerlFrontend.SubUnsupported, "top-level code", code.Line);
 
     foreach (var extra in this._loweredFunctions.Values) {
       if (!functions.Contains(extra))
@@ -214,6 +220,9 @@ internal sealed partial class PerlLowerer {
     foreach (var node in PerlWalk.Descendants(this._document)) {
       if (node is PerlPhaseBlock { Phase: "BEGIN" })
         throw new Refusal(PerlFrontend.SubUnsupported, "user BEGIN block", 1);
+      // The code of the other phases would run at its own time; it is refused rather than dropped (#1908).
+      if (node is PerlPhaseBlock phase && phase.Body.Statements.Any(statement => !IsOpless(statement)))
+        throw new Refusal(PerlFrontend.SubUnsupported, $"{phase.Phase} block", phase.Line);
       if (node is not PerlUse { Module: { } module } use || use.EmptyImports)
         continue;
       if (module is "bigint" or "bignum" or "bigrat" or "Math::BigInt")
@@ -282,13 +291,14 @@ internal sealed partial class PerlLowerer {
   private IEnumerable<PerlNode> ProgramNodes()
     => this.TopLevel().Where(s => s is not (PerlSubDeclaration or PerlUse or PerlPhaseBlock)).SelectMany(s => PerlWalk.Descendants(s, intoSubs: false));
 
-  private void ValidateAndLowerTopLevel(string file) {
+  /// <summary>
+  /// Refuses the top-level code outside the subset; whether the file is a Test::More test, whose statements
+  /// are lowered once the subs' signatures are known.
+  /// </summary>
+  private bool ValidateTopLevel() {
     var nodes = this.ProgramNodes().ToList();
-    var hasTestMore = nodes.Any(n => n is PerlCall { Builtin: false } call && _testAssertions.Contains(call.Name));
-    if (hasTestMore) {
-      this.LowerTestFile(file);
-      return;
-    }
+    if (nodes.Any(n => n is PerlCall { Builtin: false } call && _testAssertions.Contains(call.Name)))
+      return true;
 
     foreach (var node in nodes) {
       if (node is PerlCall { Builtin: true, Name: "print" or "say" or "system" or "exec" or "open" } call)
@@ -296,6 +306,7 @@ internal sealed partial class PerlLowerer {
       if (node is PerlCall { Builtin: true, Name: "tie" })
         throw new Refusal(PerlFrontend.MagicUnsupported, "tie", 1);
     }
+    return false;
   }
 
   private void LowerTestFile(string file) {
@@ -303,11 +314,16 @@ internal sealed partial class PerlLowerer {
     this.ResetSubState("main", testName, null, IrType.Void);
 
     var stmts = new List<IrStmt>();
+    // Every statement runs in its order (#1908): the calls of Test::More as assertions, the others as statements.
     foreach (var statement in this.TopLevel()) {
       this._line = statement.Line;
       this._integer = statement.Integer;
-      if (statement is PerlExpressionStatement { Modifier: null, Expression: PerlCall { Builtin: false } call })
-        this.TryLowerTestAssertion(call, stmts);
+      if (IsOpless(statement) || this.IsDirective(statement))
+        continue;
+      if (statement is PerlExpressionStatement { Modifier: null, Expression: PerlCall { Builtin: false } call } && _testMoreCalls.Contains(call.Name))
+        this.LowerTestMoreCall(call, stmts);
+      else
+        this.LowerStatement(statement, stmts, PerlWant.Void, false);
     }
     stmts.Add(new IrReturn(null));
     var fn = new IrFunction(testName, true, IrType.Void, [], [.. this._locals], new(stmts));
@@ -315,11 +331,17 @@ internal sealed partial class PerlLowerer {
     this._testFunctions.Add(testName);
   }
 
-  private void TryLowerTestAssertion(PerlCall call, List<IrStmt> stmts) {
+  private void LowerTestMoreCall(PerlCall call, List<IrStmt> stmts) {
     var name = call.Name;
     var argOps = call.Arguments ?? [];
     if (name is "done_testing" or "plan")
       return;
+    if (name is "diag" or "note") {
+      this.LowerTestMoreMessage(name == "diag", argOps, stmts);
+      return;
+    }
+    if (name == "cmp_ok" && argOps.Count >= 3 && argOps[1] is not PerlString { Value: "==" })
+      throw this.Fail(PerlFrontend.SubUnsupported, "cmp_ok with an operator other than ==");
     if (name == "ok" && argOps.Count >= 1) {
       var cond = this.Truth(this.LiftExpr(argOps[0], PerlWant.Scalar));
       stmts.Add(new IrIf(new IrUnary(IrUnaryOp.LogicalNot, cond),
@@ -348,7 +370,10 @@ internal sealed partial class PerlLowerer {
       stmts.Add(new IrIf(new IrUnary(IrUnaryOp.LogicalNot, eq),
         new([new IrThrow(new IrNew(IrType.Object(IrExceptionClass.AssertionException),
           IrExceptionClass.Constructor(IrExceptionClass.AssertionException, 1), [new IrStrConst("cmp_ok assertion failed")]))]), null));
+      return;
     }
+    // is_deeply, and an assertion without the arguments it compares, would check nothing.
+    throw this.Fail(PerlFrontend.SubUnsupported, $"the Test::More call {name} with {argOps.Count} argument(s)");
   }
 
   private void ResetSubState(string package, string name, PerlSub? sub, IrType retType) {
