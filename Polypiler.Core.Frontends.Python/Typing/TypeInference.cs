@@ -71,6 +71,10 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
           foreach (var function in module.AllFunctions)
             foreach (var parameter in function.Parameters.Where(parameter => parameter.Type.Kind == PyKind.Unknown))
               this.Store(function, parameter, PyType.Variant, parameter.Node);
+
+          // A module variable that starts as None and only ever holds None is a variant too (#2011).
+          foreach (var global in module.GlobalVariables.Values.Where(global => global.Type.Kind == PyKind.None))
+            this.Merge($"{module.Name}.{global.Name}", global.Type, PyType.Variant, global.Node, joined => global.Type = joined);
         }
 
       if (!this._changed)

@@ -148,7 +148,10 @@ internal sealed partial class FunctionLowering {
   };
 
   /// <summary><c>None</c> as a value of an optional type.</summary>
-  private IrExpr None(PyType optional)
+  private IrExpr None(PyType optional) => NoneOf(optional);
+
+  /// <summary>The <c>None</c> of an optional type: no reference for an object, else the IR's none.</summary>
+  internal static IrExpr NoneOf(PyType optional)
     => PyTypes.IsReference(optional.Element!) ? new IrNull(PyTypes.Ir(optional)) : new IrNone(PyTypes.Ir(optional));
 
   /// <summary>A name for a local unlike every other name of the function and of the functions it stands in.</summary>

@@ -390,6 +390,7 @@ public static class PythonFrontend {
           // A variable of the module holds an int as a field does (PyTypes.Held); a bool or an int a float variable starts with is that float.
           var value = initial.Type == global.Type ? initial.Value!
             : global.Type.Kind == PyKind.Variant ? Variant(initial)
+            : initial.Type.Kind == PyKind.None ? FunctionLowering.NoneOf(global.Type)
             : initial.Value is IrBigConst integer ? Ir.Float((double)integer.Value) : Ir.Float(((IrConst)initial.Value!).Value);
           global.Ir = new IrGlobal(Unique(module, global.Name, globals), PyTypes.Held(global.Type), Ir.Fit(value, PyTypes.Held(global.Type)));
           globals.Add(global.Ir);
@@ -514,9 +515,10 @@ public static class PythonFrontend {
 
   /// <summary>
   /// The first value of a module variable that holds values of several types (#1985): the constant
-  /// tagged with its type, an <c>int</c> as the arbitrary-precision integer; it starts as a number, a truth value or a str.
+  /// tagged with its type, an <c>int</c> as the arbitrary-precision integer, <c>None</c> as the empty variant.
   /// </summary>
   private static IrExpr Variant(ConstantValue initial) => initial.Type.Kind switch {
+    PyKind.None => new IrVariantOf(IrVariantTag.Null, null),
     PyKind.Bool => new IrVariantOf(IrVariantTag.Bool, initial.Value!),
     PyKind.Int => new IrVariantOf(IrVariantTag.BigInt, Ir.Fit(initial.Value!, IrType.BigInt)),
     PyKind.Float => new IrVariantOf(IrVariantTag.F64, initial.Value!),
