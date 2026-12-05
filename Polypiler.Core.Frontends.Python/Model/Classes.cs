@@ -53,6 +53,8 @@ internal sealed class Classes {
     ["ImportError"] = "Exception",
     ["ModuleNotFoundError"] = "ImportError",
     ["AttributeError"] = "Exception",
+    // sys.exit raises it (#1740); its class keeps the code (PySystemExit).
+    [PySystemExit.Name] = "BaseException",
     ["error"] = "Exception"
   };
 

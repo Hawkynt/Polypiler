@@ -240,6 +240,7 @@ public static partial class CSharpEmitter {
       CSharpCollectionClasses.VariantBoxName => CSharpCollectionClasses.VariantBox,
       CSharpHostFiles.HostFileName => CSharpHostFiles.HostFile,
       CSharpHostFiles.IoErrorName => CSharpHostFiles.IoError,
+      CSharpHostFiles.HostStreamsName => CSharpHostFiles.HostStreams,
       _ => CSharpCollectionClasses.SingleKeys
     })) with { Leading = CsTrivia.Blank });
 
