@@ -27,6 +27,9 @@ internal sealed partial class FunctionLowering {
     if (this.Scope.FunctionNamed(callee) is { } function)
       return this.CallFunction(call, function, null);
 
+    if (this.Scope.Variable(callee) is { } callback)
+      return this.CallThrough(call, callback);
+
     if (binding is Binding.Class or Binding.Import && this.Scope.Class(callee) is { } type)
       return this.Construct(call, type);
 
@@ -50,6 +53,25 @@ internal sealed partial class FunctionLowering {
       return (this.Effect(new IrMethodCall(type, owner.IrMethods[function.Name], function.IsStatic ? null : receiver, arguments)), result);
 
     return (this.Effect(new IrCall(function.IrName, type, arguments)), result);
+  }
+
+  /// <summary>
+  /// A call through a callback parameter (#1911): the function the parameter holds, called with the
+  /// arguments by position, each converted to the type the functions it can hold take.
+  /// </summary>
+  private (IrExpr, PyType) CallThrough(PyNode call, Variable callback) {
+    if (callback.Type.Kind != PyKind.Function)
+      throw this.Refuse(call.Node("func")!, PythonFrontend.EscapingFunctionDescriptor, SubsetCheck.Escaping(callback.Name) + $" (a value of the type {callback.Type} called: #753)");
+
+    var arguments = call.Nodes("args");
+    var parameters = callback.Type.Items;
+    if (call.Nodes("keywords").Count > 0 || arguments.Count != parameters.Count)
+      throw this.Refuse(call, PythonFrontend.UnsupportedFunctionDescriptor,
+        $"'{(call.Nodes("keywords").Count > 0 ? "keyword arguments" : $"{arguments.Count} arguments for a function of {parameters.Count}")} in {this.Quote(call)}' is not supported for functions by the Python frontend");
+
+    var values = arguments.Zip(parameters).Select(pair => this.Coerce(this.Value(pair.First, pair.Second), pair.Second, pair.First)).ToList();
+    var result = callback.Type.Element!;
+    return (this.Effect(new IrInvoke(PyTypes.Ir(result), Ref(this.Local(callback)), values)), result);
   }
 
   /// <summary>

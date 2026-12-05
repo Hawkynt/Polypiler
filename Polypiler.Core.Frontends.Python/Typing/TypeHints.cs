@@ -135,6 +135,12 @@ internal static class TypeHints {
     var index = hint.Node("slice")!;
     var arguments = index.Is("Tuple") ? index.Nodes("elts") : [index];
     var name = head.Is("Name") && !module.Imports.ContainsKey(head.Text("id")!) ? head.Text("id") : new ClassCollector(module, []).Library(head, "typing") ?? new ClassCollector(module, []).Library(head, "collections.abc");
+    // Callable[[A, B], R] (#1911): a function of those parameters and that result; no function of the import is known to it yet.
+    if (name == "Callable")
+      return arguments is [{ Kind: "List" } accepted, var result] && accepted.Nodes("elts").Select(parameter => Of(parameter, module)).ToList() is var parameters
+        && parameters.All(parameter => parameter is { Kind: not (PyKind.None or PyKind.Iterator) }) && Of(result, module) is { Kind: not PyKind.Iterator } returned
+        ? PyType.Function([.. parameters!], returned, []) : null;
+
     var types = arguments.Select(argument => argument.Is("Constant") && argument.ConstantKind == "ellipsis" ? null : Of(argument, module)).ToList();
     return Generic(name, types);
   }

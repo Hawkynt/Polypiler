@@ -185,7 +185,7 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
 
   /// <summary>The message of a function value that escapes, a generator or a coroutine.</summary>
   public static string Escaping(string name)
-    => $"the function value '{name}' escapes, or '{name}' is a generator or coroutine; only direct calls, nested functions called by name and lambdas passed to the listed built-ins are imported";
+    => $"the function value '{name}' escapes, or '{name}' is a generator or coroutine; only direct calls, nested functions called by name, lambdas passed to the listed built-ins and functions passed to a callback parameter are imported";
 
   private void Nested(PyNode statement) {
     var name = statement.Text("name")!;
@@ -558,6 +558,133 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
     }
   }
 
+  /// <summary>
+  /// Whether a parameter of a function is a callback parameter (#1911): no receiver, never bound again,
+  /// unseen by the functions and lambdas nested in the function, and read only as the callee of a call or
+  /// as the argument of a call that takes a callback there itself. A function that reaches it is called
+  /// through it and goes nowhere else.
+  /// </summary>
+  private bool Callback(FunctionModel function, string name, HashSet<(FunctionModel, string)>? visiting = null) {
+    var index = function.Parameters.ToList().FindIndex(parameter => parameter.Name == name);
+    // A parameter declared global or nonlocal is a SyntaxError the compile check reports first.
+    if (index < 0 || (index == 0 && function.Owner is not null && !function.IsStatic))
+      return false;
+
+    visiting ??= [];
+    if (!visiting.Add((function, name)))
+      return true;
+
+    var parents = new Dictionary<PyNode, PyNode>(ReferenceEqualityComparer.Instance);
+    var reads = new List<PyNode>();
+    foreach (var statement in function.Body) {
+      var nodes = Own(statement, parents).ToList();
+      if (nodes.Any(node => node.Kind is "FunctionDef" or "Lambda" && Walked(node).Any(inner => inner.Is("Name") && inner.Text("id") == name)))
+        return false;
+
+      if (nodes.Any(node => node.Is("Name") && node.Text("id") == name && node.Node("ctx")?.Kind != "Load" || BindsName(node, name)))
+        return false;
+
+      reads.AddRange(nodes.Where(node => node.Is("Name") && node.Text("id") == name));
+    }
+
+    return reads.All(read => parents.TryGetValue(read, out var parent) && (parent.Is("Call") && ReferenceEquals(parent.Node("func"), read)
+      || (parent.Is("keyword") && parents.TryGetValue(parent, out var call) ? this.Accepts(function, call, read, parent.Text("arg"), visiting)
+        : this.Accepts(function, parent, read, null, visiting))));
+  }
+
+  /// <summary>Whether a call takes a function at the place an argument stands, by position or by a keyword: every function it can call has a callback parameter there.</summary>
+  private bool Accepts(FunctionModel? caller, PyNode call, PyNode argument, string? keyword, HashSet<(FunctionModel, string)>? visiting) {
+    if (!call.Is("Call"))
+      return false;
+
+    if (keyword is not null)
+      return this.Takes(caller, call, callee => callee.Arguments.FirstOrDefault(parameter => parameter.Name == keyword && parameter.Kind != ParameterKind.PositionalOnly)?.Name, visiting);
+
+    var position = call.Nodes("args").ToList().FindIndex(item => ReferenceEquals(item, argument));
+    return position >= 0 && this.Takes(caller, call, callee => callee.Arguments.ElementAtOrDefault(position) is { Kind: not ParameterKind.KeywordOnly } parameter ? parameter.Name : null, visiting);
+  }
+
+  /// <summary>Whether every function a call can call takes a callback in the parameter a selector picks.</summary>
+  private bool Takes(FunctionModel? caller, PyNode call, System.Func<FunctionModel, string?> parameter, HashSet<(FunctionModel, string)>? visiting) {
+    var callees = this.Callees(caller, call.Node("func")!).ToList();
+    return callees.Count > 0 && callees.All(callee => parameter(callee) is { } name && this.Callback(callee, name, visiting));
+  }
+
+  /// <summary>The functions of the import a callee can name: a function of the module, a nested one, an imported one, or every method of the module of that name.</summary>
+  private IEnumerable<FunctionModel> Callees(FunctionModel? caller, PyNode callee) {
+    if (callee.Is("Name")) {
+      var id = callee.Text("id")!;
+      var found = ScopeResolver.Resolve(caller, module, id, bound, callee) switch {
+        Binding.Function => module.Functions[id],
+        Binding.Nested => ScopeResolver.NestedFunction(caller!, id),
+        Binding.Import when module.Imports[id] is { User: { } user, Name: { } imported } => user.Functions.GetValueOrDefault(imported),
+        _ => null
+      };
+      return found is null ? [] : [found];
+    }
+
+    if (!callee.Is("Attribute"))
+      return [];
+
+    var owner = callee.Node("value")!;
+    var name = callee.Text("attr")!;
+    if (owner.Is("Name") && ScopeResolver.Resolve(caller, module, owner.Text("id")!, bound, owner) == Binding.Import
+        && module.Imports[owner.Text("id")!] is { User: { } from, Name: null })
+      return from.Functions.TryGetValue(name, out var imported) ? [imported] : [];
+
+    return module.Classes.Values.Select(type => type.Method(name)).OfType<FunctionModel>().Where(method => !method.IsStatic && !method.IsProperty);
+  }
+
+  /// <summary>Whether an argument is the name of a function of the import passed where a call takes a callback (#1911).</summary>
+  private bool PassedFunction(PyNode call, PyNode argument, string? keyword) {
+    if (!argument.Is("Name") || this.Resolve(argument) is not (Binding.Function or Binding.Nested or Binding.Import))
+      return false;
+
+    var id = argument.Text("id")!;
+    var function = this.Resolve(argument) switch {
+      Binding.Function => module.Functions[id],
+      Binding.Nested => ScopeResolver.NestedFunction(this._function!, id),
+      _ => module.Imports[id] is { User: { } user, Name: { } imported } ? user.Functions.GetValueOrDefault(imported) : null
+    };
+    return function is not null && !Yields(function.Body) && this.Accepts(this._function, call, argument, keyword, null);
+  }
+
+  /// <summary>Whether statements hold a <c>yield</c> outside the functions nested in them: a generator, which is no callback.</summary>
+  private static bool Yields(IEnumerable<PyNode> statements)
+    => statements.Any(statement => Own(statement, null).Any(node => node.Kind is "Yield" or "YieldFrom"));
+
+  /// <summary>The nodes of a statement in its function's own scope, the nested functions and lambdas themselves but not their insides, each with its parent recorded.</summary>
+  private static IEnumerable<PyNode> Own(PyNode node, Dictionary<PyNode, PyNode>? parents) {
+    yield return node;
+    if (node.Kind is "FunctionDef" or "AsyncFunctionDef" or "ClassDef" or "Lambda")
+      yield break;
+
+    foreach (var child in Children(node)) {
+      if (parents is not null)
+        parents[child] = node;
+
+      foreach (var inner in Own(child, parents))
+        yield return inner;
+    }
+  }
+
+  private static IEnumerable<PyNode> Walked(PyNode node) => [node, .. Children(node).SelectMany(Walked)];
+
+  private static IEnumerable<PyNode> Children(PyNode node) {
+    foreach (var (_, value) in node.Fields) {
+      if (value is PyNode child)
+        yield return child;
+      else if (value is IEnumerable<PyNode?> children)
+        foreach (var inner in children.OfType<PyNode>())
+          yield return inner;
+    }
+  }
+
+  /// <summary>Whether a node binds a name otherwise than by assignment: a handler, an import, a match capture, a def.</summary>
+  private static bool BindsName(PyNode node, string name)
+    => (node.Kind is "ExceptHandler" or "MatchAs" or "MatchStar" or "FunctionDef" && node.Text("name") == name)
+      || (node.Is("alias") && (node.Text("asname") ?? node.Text("name")!.Split('.')[0]) == name);
+
   /// <summary>Whether an argument is a function value in a place that takes one: a lambda or the name of a function.</summary>
   private bool FunctionValue(PyNode argument)
     => argument.Is("Lambda") || (argument.Is("Name") && this.Resolve(argument) is Binding.Function or Binding.Nested);
@@ -664,15 +791,16 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
     } else if (name is null) {
       this.Refuse(callee, PythonFrontend.UnresolvedDescriptor, $"'{this.Quote(callee)}' is neither part of this import nor in the Python call map");
       return;
-    } else if (binding is Binding.Local or Binding.Captured or Binding.Constant or Binding.Global) {
+    } else if (binding is Binding.Local or Binding.Captured or Binding.Constant or Binding.Global && !(binding == Binding.Local && this._function is { } function && this.Callback(function, name!))) {
       this.Refuse(callee, PythonFrontend.EscapingFunctionDescriptor, Escaping(name) + " (a function value held by a variable: #753)");
       return;
     }
 
-    foreach (var argument in arguments)
+    // A function of the import passed where the callee takes a callback is a value of a function type (#1911).
+    foreach (var argument in arguments.Where(argument => !this.PassedFunction(call, argument, null)))
       this.Expression(argument);
 
-    foreach (var keyword in keywords)
+    foreach (var keyword in keywords.Where(keyword => !this.PassedFunction(call, keyword.Node("value")!, keyword.Text("arg"))))
       this.Expression(keyword.Node("value")!);
   }
 
