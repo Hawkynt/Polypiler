@@ -445,6 +445,27 @@ with "Failed requirement.", `check` and `error` `InvalidOperationException`. Kot
 needs no exception the IR's does not: the smallest value divided by -1 wraps, through a function of the
 module. `try`/`catch` is refused (#425).
 
+## Java
+
+**The runner** ([#713](https://github.com/Hawkynt/Polypiler/issues/713), `JavaTraps`) runs a static method
+of a Java unit through a generated driver (`JavaRunner`, `JavaDriverGenerator`) and classifies what it
+throws by the issue's table, the first row whose class is the exception's or one of its bases:
+
+| Java throws | Trap class |
+| --- | --- |
+| `ArithmeticException` with the message `/ by zero` | `divide-by-zero` |
+| `ArithmeticException` with any other message (`integer overflow`, `long overflow`) | `overflow` |
+| `ArrayIndexOutOfBoundsException`, `StringIndexOutOfBoundsException`, `IndexOutOfBoundsException` | `bounds` |
+| `NullPointerException` | `null` |
+| `IllegalArgumentException` (and so `NumberFormatException`), `NegativeArraySizeException` | `invalid-argument` |
+| every other `Throwable` | `other:` and its simple name |
+
+The driver prints the simple name as the native name: `!divide-by-zero ArithmeticException`. It runs
+the JVM with `-XX:-OmitStackTraceInFastThrow`, so an implicit exception of compiled code keeps its
+message and the first two rows tell a division by zero from an overflow by it, unlike the Kotlin
+runner, which has to read a missing message as a division by zero. A `null` result or `inout` array
+where the signature has no `opt` is `result-type`, with the native name `null`.
+
 ## Visual Basic
 
 Classic Visual Basic (VB6 / VBA) has no exception objects: an error is a number in `Err.Number`, raised

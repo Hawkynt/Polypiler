@@ -2397,6 +2397,51 @@ codes:
     area: python
     owner: BE-PY-FUNCTIONS
     surfaces: standard error of polypiler translate --to python; stops emission, no file is written
+  - code: PLY2091
+    severity: error
+    exit: TargetBuildFailure
+    title: javac rejected the input
+    message: "javac rejected the input: <every error as file:line:column: javac key: text>"
+    rule: java.runner.compile
+    area: java
+    owner: "#713"
+    surfaces: "the diagnostics of JavaRunner.Compile and JavaRunner.RunTests, after PLY0030"
+  - code: PLY2092
+    severity: error
+    exit: OracleFailure
+    title: Java driver or test host died
+    message: "the Java driver died with exit code <code>: <standard error>"
+    rule: java.runner.crash
+    area: java
+    owner: "#713"
+    surfaces: "the diagnostics of JavaRunner.ExecuteFunction for a driver that ended outside a call, and of JavaRunner.RunTests for a launcher that wrote no report"
+  - code: PLY2094
+    severity: error
+    exit: OracleFailure
+    title: Java call outcome differs
+    message: "call <call>: expected <expected>, actual <actual>"
+    rule: java.runner.mismatch
+    area: java
+    owner: "#713"
+    surfaces: "the detail of a mismatching call of the Java runner, after the PLY0051 or PLY0052 of the comparer (JavaRunner.Explain)"
+  - code: PLY2095
+    severity: error
+    exit: OracleFailure
+    title: Java driver protocol error
+    message: "<reason>"
+    rule: java.runner.protocol
+    area: java
+    owner: "#713"
+    surfaces: "the diagnostics of JavaRunner: output that is no image or trap line, an image that does not fit the signature, a signature that contradicts the declaration, an export the unit does not define"
+  - code: PLY2096
+    severity: error
+    exit: OracleFailure
+    title: Java export ambiguous or dependency unsupported
+    message: "<reason>"
+    rule: java.runner.unsupported
+    area: java
+    owner: "#713"
+    surfaces: "the diagnostics of JavaRunner.Compile for an export two overloads with the same parameter count match, and of JavaRunner.RunTests for a pom.xml that needs a dependency other than JUnit"
   - code: PLY2100
     severity: error
     exit: InvalidSource

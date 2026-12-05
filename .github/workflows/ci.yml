@@ -578,7 +578,8 @@ jobs:
   # the versions tooling/toolchains.lock pins, as `ci env` prints them, and the acceptance tests that
   # compile Java and Kotlin with warnings as errors, run them on that JDK and compare their outputs.
   # The JDK is Temurin's: a lock version without a dot is the GA release, which setup-java names x.0.0.
-  # kotlinc goes to /opt, outside the home and /tmp that the runner's sandbox hides from its steps.
+  # kotlinc goes to /opt, outside the home and /tmp that the runner's sandbox hides from its steps, and
+  # so does the JUnit console launcher, with bin/junit to start it on that JDK (JUNIT_HOME).
   layer-jvm:
     name: layer-jvm ${{ matrix.os }}
     strategy:
@@ -622,8 +623,17 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/kotlinc.zip" "https://github.com/JetBrains/kotlin/releases/download/v$KOTLINC/kotlin-compiler-$KOTLINC.zip"
           sudo unzip -q "$RUNNER_TEMP/kotlinc.zip" -d /opt
           echo /opt/kotlinc/bin >> "$GITHUB_PATH"
+      - name: install junit
+        env:
+          JUNIT: ${{ steps.env.outputs.junit }}
+        run: |
+          sudo mkdir -p /opt/junit/bin
+          sudo curl -fsSL -o /opt/junit/junit-platform-console-standalone.jar "https://repo1.maven.org/maven2/org/junit/platform/junit-platform-console-standalone/$JUNIT/junit-platform-console-standalone-$JUNIT.jar"
+          printf '#!/bin/sh\nexec "$JAVA_HOME/bin/java" -jar "$(dirname "$0")/../junit-platform-console-standalone.jar" "$@"\n' | sudo tee /opt/junit/bin/junit > /dev/null
+          sudo chmod +x /opt/junit/bin/junit
+          echo JUNIT_HOME=/opt/junit >> "$GITHUB_ENV"
       - name: toolchains
-        run: $TOOLING toolchains probe --only jdk,kotlinc
+        run: $TOOLING toolchains probe --only jdk,junit,kotlinc
       - name: build
         run: dotnet build Polypiler.Tests.Acceptance -c Release -warnaserror
       - name: test
