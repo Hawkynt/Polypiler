@@ -1,0 +1,80 @@
+CppTranslationUnit(Declarations: [
+  CppFuncDecl(Body: CppBlockStmt(Span: 9:22-9:22, Statements: [
+    CppReturnStmt(Span: 9:24-9:29, Value: CppIdentExpr(Name: "v", Span: 9:31-9:31))]), Name: "id_bool", Params: [
+    CppParamDecl(Name: "v", Span: 9:14-9:17, Type: CppTypeRef(Name: "bool", Span: 9:14-9:17))], ReturnType: CppTypeRef(Name: "bool", Span: 9:1-9:4), Span: 9:1-9:4)
+  CppFuncDecl(Body: CppBlockStmt(Span: 10:22-10:22, Statements: [
+    CppReturnStmt(Span: 10:24-10:29, Value: CppIdentExpr(Name: "v", Span: 10:31-10:31))]), Name: "id_char", Params: [
+    CppParamDecl(Name: "v", Span: 10:14-10:17, Type: CppTypeRef(Name: "char", Span: 10:14-10:17))], ReturnType: CppTypeRef(Name: "char", Span: 10:1-10:4), Span: 10:1-10:4)
+  CppFuncDecl(Body: CppBlockStmt(Span: 11:37-11:37, Statements: [
+    CppReturnStmt(Span: 11:39-11:44, Value: CppIdentExpr(Name: "v", Span: 11:46-11:46))]), Name: "id_schar", Params: [
+    CppParamDecl(Name: "v", Span: 11:22-11:27, Type: CppTypeRef(Name: "signed char", Span: 11:22-11:27))], ReturnType: CppTypeRef(Name: "signed char", Span: 11:1-11:6), Span: 11:1-11:6)
+  CppFuncDecl(Body: CppBlockStmt(Span: 12:41-12:41, Statements: [
+    CppReturnStmt(Span: 12:43-12:48, Value: CppIdentExpr(Name: "v", Span: 12:50-12:50))]), Name: "id_uchar", Params: [
+    CppParamDecl(Name: "v", Span: 12:24-12:31, Type: CppTypeRef(Name: "unsigned char", Span: 12:24-12:31))], ReturnType: CppTypeRef(Name: "unsigned char", Span: 12:1-12:8), Span: 12:1-12:8)
+  CppFuncDecl(Body: CppBlockStmt(Span: 13:25-13:25, Statements: [
+    CppReturnStmt(Span: 13:27-13:32, Value: CppIdentExpr(Name: "v", Span: 13:34-13:34))]), Name: "id_short", Params: [
+    CppParamDecl(Name: "v", Span: 13:16-13:20, Type: CppTypeRef(Name: "short", Span: 13:16-13:20))], ReturnType: CppTypeRef(Name: "short", Span: 13:1-13:5), Span: 13:1-13:5)
+  CppFuncDecl(Body: CppBlockStmt(Span: 14:44-14:44, Statements: [
+    CppReturnStmt(Span: 14:46-14:51, Value: CppIdentExpr(Name: "v", Span: 14:53-14:53))]), Name: "id_ushort", Params: [
+    CppParamDecl(Name: "v", Span: 14:26-14:33, Type: CppTypeRef(Name: "unsigned short", Span: 14:26-14:33))], ReturnType: CppTypeRef(Name: "unsigned short", Span: 14:1-14:8), Span: 14:1-14:8)
+  CppFuncDecl(Body: CppBlockStmt(Span: 15:19-15:19, Statements: [
+    CppReturnStmt(Span: 15:21-15:26, Value: CppIdentExpr(Name: "v", Span: 15:28-15:28))]), Name: "id_int", Params: [
+    CppParamDecl(Name: "v", Span: 15:12-15:14, Type: CppTypeRef(Name: "int", Span: 15:12-15:14))], ReturnType: CppTypeRef(Name: "int", Span: 15:1-15:3), Span: 15:1-15:3)
+  CppFuncDecl(Body: CppBlockStmt(Span: 16:30-16:30, Statements: [
+    CppReturnStmt(Span: 16:32-16:37, Value: CppIdentExpr(Name: "v", Span: 16:39-16:39))]), Name: "id_uint", Params: [
+    CppParamDecl(Name: "v", Span: 16:18-16:25, Type: CppTypeRef(Name: "unsigned", Span: 16:18-16:25))], ReturnType: CppTypeRef(Name: "unsigned", Span: 16:1-16:8), Span: 16:1-16:8)
+  CppFuncDecl(Body: CppBlockStmt(Span: 17:33-17:33, Statements: [
+    CppReturnStmt(Span: 17:35-17:40, Value: CppIdentExpr(Name: "v", Span: 17:42-17:42))]), Name: "id_llong", Params: [
+    CppParamDecl(Name: "v", Span: 17:20-17:23, Type: CppTypeRef(Name: "long long", Span: 17:20-17:23))], ReturnType: CppTypeRef(Name: "long long", Span: 17:1-17:4), Span: 17:1-17:4)
+  CppFuncDecl(Body: CppBlockStmt(Span: 18:52-18:52, Statements: [
+    CppReturnStmt(Span: 18:54-18:59, Value: CppIdentExpr(Name: "v", Span: 18:61-18:61))]), Name: "id_ullong", Params: [
+    CppParamDecl(Name: "v", Span: 18:30-18:37, Type: CppTypeRef(Name: "unsigned long long", Span: 18:30-18:37))], ReturnType: CppTypeRef(Name: "unsigned long long", Span: 18:1-18:8), Span: 18:1-18:8)
+  CppFuncDecl(Body: CppBlockStmt(Span: 19:34-19:34, Statements: [
+    CppReturnStmt(Span: 19:36-19:41, Value: CppIdentExpr(Name: "v", Span: 19:43-19:43))]), Name: "id_i8", Params: [
+    CppParamDecl(Name: "v", Span: 19:19-19:21, Type: CppTypeRef(Name: "std::int8_t", Span: 19:19-19:21))], ReturnType: CppTypeRef(Name: "std::int8_t", Span: 19:1-19:3), Span: 19:1-19:3)
+  CppFuncDecl(Body: CppBlockStmt(Span: 20:39-20:39, Statements: [
+    CppReturnStmt(Span: 20:41-20:46, Value: CppIdentExpr(Name: "v", Span: 20:48-20:48))]), Name: "id_u16", Params: [
+    CppParamDecl(Name: "v", Span: 20:22-20:24, Type: CppTypeRef(Name: "std::uint16_t", Span: 20:22-20:24))], ReturnType: CppTypeRef(Name: "std::uint16_t", Span: 20:1-20:3), Span: 20:1-20:3)
+  CppFuncDecl(Body: CppBlockStmt(Span: 21:37-21:37, Statements: [
+    CppReturnStmt(Span: 21:39-21:44, Value: CppIdentExpr(Name: "v", Span: 21:46-21:46))]), Name: "id_i64", Params: [
+    CppParamDecl(Name: "v", Span: 21:21-21:23, Type: CppTypeRef(Name: "std::int64_t", Span: 21:21-21:23))], ReturnType: CppTypeRef(Name: "std::int64_t", Span: 21:1-21:3), Span: 21:1-21:3)
+  CppFuncDecl(Body: CppBlockStmt(Span: 22:29-22:29, Statements: [
+    CppReturnStmt(Span: 22:31-22:36, Value: CppIdentExpr(Name: "v", Span: 22:38-22:38))]), Name: "id_char8", Params: [
+    CppParamDecl(Name: "v", Span: 22:18-22:24, Type: CppTypeRef(Name: "char8_t", Span: 22:18-22:24))], ReturnType: CppTypeRef(Name: "char8_t", Span: 22:1-22:7), Span: 22:1-22:7)
+  CppFuncDecl(Body: CppBlockStmt(Span: 23:32-23:32, Statements: [
+    CppReturnStmt(Span: 23:34-23:39, Value: CppIdentExpr(Name: "v", Span: 23:41-23:41))]), Name: "id_char16", Params: [
+    CppParamDecl(Name: "v", Span: 23:20-23:27, Type: CppTypeRef(Name: "char16_t", Span: 23:20-23:27))], ReturnType: CppTypeRef(Name: "char16_t", Span: 23:1-23:8), Span: 23:1-23:8)
+  CppFuncDecl(Body: CppBlockStmt(Span: 24:32-24:32, Statements: [
+    CppReturnStmt(Span: 24:34-24:39, Value: CppIdentExpr(Name: "v", Span: 24:41-24:41))]), Name: "id_char32", Params: [
+    CppParamDecl(Name: "v", Span: 24:20-24:27, Type: CppTypeRef(Name: "char32_t", Span: 24:20-24:27))], ReturnType: CppTypeRef(Name: "char32_t", Span: 24:1-24:8), Span: 24:1-24:8)
+  CppFuncDecl(Body: CppBlockStmt(Span: 25:25-25:25, Statements: [
+    CppReturnStmt(Span: 25:27-25:32, Value: CppIdentExpr(Name: "v", Span: 25:34-25:34))]), Name: "id_float", Params: [
+    CppParamDecl(Name: "v", Span: 25:16-25:20, Type: CppTypeRef(Name: "float", Span: 25:16-25:20))], ReturnType: CppTypeRef(Name: "float", Span: 25:1-25:5), Span: 25:1-25:5)
+  CppFuncDecl(Body: CppBlockStmt(Span: 26:28-26:28, Statements: [
+    CppReturnStmt(Span: 26:30-26:35, Value: CppIdentExpr(Name: "v", Span: 26:37-26:37))]), Name: "id_double", Params: [
+    CppParamDecl(Name: "v", Span: 26:18-26:23, Type: CppTypeRef(Name: "double", Span: 26:18-26:23))], ReturnType: CppTypeRef(Name: "double", Span: 26:1-26:6), Span: 26:1-26:6)
+  CppFuncDecl(Body: CppBlockStmt(Span: 27:73-27:73, Statements: [
+    CppReturnStmt(Span: 27:75-27:80, Value: CppIdentExpr(Name: "v", Span: 27:82-27:82))]), Name: "id_vector", Params: [
+    CppParamDecl(Name: "v", Span: 27:37-27:41, Type: CppTypeRef(IsConst: true, IsReference: true, Name: "std::vector", Span: 27:37-27:41, TypeArgs: [
+      CppTypeArg(Type: CppTypeRef(Name: "std::uint8_t", Span: 27:55-27:57))]))], ReturnType: CppTypeRef(Name: "std::vector", Span: 27:1-27:3, TypeArgs: [
+    CppTypeArg(Type: CppTypeRef(Name: "std::uint8_t", Span: 27:13-27:15))]), Span: 27:1-27:3)
+  CppFuncDecl(Body: CppBlockStmt(Span: 28:51-28:51, Statements: [
+    CppReturnStmt(Span: 28:53-28:58, Value: CppIdentExpr(Name: "v", Span: 28:60-28:60))]), Name: "id_array", Params: [
+    CppParamDecl(Name: "v", Span: 28:29-28:31, Type: CppTypeRef(Name: "std::array", Span: 28:29-28:31, TypeArgs: [
+      CppTypeArg(Type: CppTypeRef(Name: "int", Span: 28:40-28:42))
+      CppTypeArg(IntValue: 4)]))], ReturnType: CppTypeRef(Name: "std::array", Span: 28:1-28:3, TypeArgs: [
+    CppTypeArg(Type: CppTypeRef(Name: "int", Span: 28:12-28:14))
+    CppTypeArg(IntValue: 4)]), Span: 28:1-28:3)
+  CppFuncDecl(Body: CppBlockStmt(Span: 29:57-29:57, Statements: [
+    CppVarDeclStmt(Initializer: CppIntLiteral(Span: 30:23-30:23, Value: 0, WidthBits: 32), Name: "sum", Span: 30:3-30:5, Type: CppTypeRef(Name: "std::uint32_t", Span: 30:3-30:5))
+    CppRangeForStmt(Body: CppExprStmt(Expr: CppAssignExpr(Op: "+=", Span: 31:24-31:25, Target: CppIdentExpr(Name: "sum", Span: 31:20-31:22), Value: CppIdentExpr(Name: "b", Span: 31:27-31:27)), Span: 31:20-31:22), Iterable: CppIdentExpr(Name: "v", Span: 31:17-31:17), Span: 31:3-31:5, VarName: "b")
+    CppReturnStmt(Span: 32:3-32:8, Value: CppIdentExpr(Name: "sum", Span: 32:10-32:12))]), Name: "sum_span", Params: [
+    CppParamDecl(Name: "v", Span: 29:24-29:26, Type: CppTypeRef(Name: "std::span", Span: 29:24-29:26, TypeArgs: [
+      CppTypeArg(Type: CppTypeRef(IsConst: true, Name: "std::uint8_t", Span: 29:34-29:38))]))], ReturnType: CppTypeRef(Name: "std::uint32_t", Span: 29:1-29:3), Span: 29:1-29:3)
+  CppFuncDecl(Body: CppBlockStmt(Span: 34:41-34:41, Statements: [
+    CppReturnStmt(Span: 34:43-34:48, Value: CppCallExpr(Arguments: [
+      CppIdentExpr(Name: "v", Span: 34:62-34:62)], Callee: CppIdentExpr(Name: "std::string", Span: 34:50-34:52), Span: 34:50-34:52))]), Name: "id_view", Params: [
+    CppParamDecl(Name: "v", Span: 34:21-34:23, Type: CppTypeRef(Name: "std::string_view", Span: 34:21-34:23))], ReturnType: CppTypeRef(Name: "std::string", Span: 34:1-34:3), Span: 34:1-34:3)
+  CppFuncDecl(Body: CppBlockStmt(Span: 35:45-35:45, Statements: [
+    CppReturnStmt(Span: 35:47-35:52, Value: CppIdentExpr(Name: "v", Span: 35:54-35:54))]), Name: "id_string", Params: [
+    CppParamDecl(Name: "v", Span: 35:23-35:27, Type: CppTypeRef(IsConst: true, IsReference: true, Name: "std::string", Span: 35:23-35:27))], ReturnType: CppTypeRef(Name: "std::string", Span: 35:1-35:3), Span: 35:1-35:3)])
