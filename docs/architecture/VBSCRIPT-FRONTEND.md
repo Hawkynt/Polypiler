@@ -63,6 +63,10 @@ copies the reference, a class without one raises 438, a wrong number of argument
 `Nothing` or of a value that is no object 13. A `Property
 Get` takes parameters, and the `Property Let` or `Set` of the same name takes them before its value.
 
+`DateDiff` (#1968) counts the boundaries of its interval between two dates as the classic dialect
+does ([Visual Basic frontend](VISUALBASIC-FRONTEND.md)); its dates are converted as `CDate`, a `Null`
+one gives `Null`, and Wine's cscript, which implements it, agrees on every row.
+
 A built-in function takes a `Variant` whose kind nothing proved (#1806). While the module is analysed
 it keeps the value dynamic, so the framework sees the procedure and sends every call whose arguments
 it proves to a typed clone (`Twice(16)` calls `Twice_Integer`), whose built-ins are the typed ones.
