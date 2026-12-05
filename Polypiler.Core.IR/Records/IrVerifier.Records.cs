@@ -63,7 +63,8 @@ public static partial class IrVerifier {
 
   /// <summary>
   /// The fields of a declaration, each named once and of a type a field can have: a truth value, a
-  /// number, a struct, an array of numbers, and in a class also a reference to an object, and in a class
+  /// number, a struct, an array of numbers, a truth value or number that may be absent (#1972), which
+  /// compares alike in every target, and in a class also a reference to an object, and in a class
   /// that is no record a memory, a string, an array of anything an array holds, a collection (#1365) and
   /// a function value (#1408) and a <c>Variant</c> (#1592), which a record could not compare as both languages do.
   /// </summary>
@@ -75,6 +76,7 @@ public static partial class IrVerifier {
       var element = field.Type.Element;
       require(!field.Type.IsView && !OnHeap(field.Type), Stored);
       require(field.Type.IsStruct || (references && field.Type.IsObject) || field.Type == IrType.Bool || field.Type.IsNumeric || (element is { IsNumeric: true } && !field.Type.IsMemory)
+        || (field.Type.IsOptional && field.Type.Underlying is { } held && (held == IrType.Bool || held.IsNumeric))
         || (plain && (field.Type.IsMemory || field.Type.IsString || field.Type.IsCollection || field.Type.IsArray || field.Type.IsOptional || field.Type.IsFunction || field.Type.IsVariant) && field.Type.IsStorable),
         $"the field '{field.Name}' has the type {field.Type}");
     }
