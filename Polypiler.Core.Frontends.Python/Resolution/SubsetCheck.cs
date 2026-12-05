@@ -637,6 +637,9 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
 
   /// <summary>Whether an argument is the name of a function of the import passed where a call takes a callback (#1911).</summary>
   private bool PassedFunction(PyNode call, PyNode argument, string? keyword) {
+    if (argument.Is("Lambda"))
+      return Plain(argument.Node("args")!) && this.Accepts(this._function, call, argument, keyword, null);
+
     if (!argument.Is("Name") || this.Resolve(argument) is not (Binding.Function or Binding.Nested or Binding.Import))
       return false;
 
@@ -648,6 +651,18 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
     };
     return function is not null && !Yields(function.Body) && this.Accepts(this._function, call, argument, keyword, null);
   }
+
+  private void Passed(PyNode call, PyNode argument, string? keyword) {
+    if (!this.PassedFunction(call, argument, keyword))
+      this.Expression(argument);
+    else if (argument.Is("Lambda"))
+      this.Expression(argument.Node("body")!);
+  }
+
+  /// <summary>Whether the parameters of a lambda are plain ones: no defaults, no <c>*args</c>, no <c>**kwargs</c>, none positional-only or keyword-only.</summary>
+  private static bool Plain(PyNode parameters)
+    => parameters.Nodes("defaults").Count == 0 && parameters.Node("vararg") is null && parameters.Node("kwarg") is null
+      && parameters.Nodes("posonlyargs").Count == 0 && parameters.Nodes("kwonlyargs").Count == 0;
 
   /// <summary>Whether statements hold a <c>yield</c> outside the functions nested in them: a generator, which is no callback.</summary>
   private static bool Yields(IEnumerable<PyNode> statements)
@@ -688,6 +703,20 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
   /// <summary>Whether an argument is a function value in a place that takes one: a lambda or the name of a function.</summary>
   private bool FunctionValue(PyNode argument)
     => argument.Is("Lambda") || (argument.Is("Name") && this.Resolve(argument) is Binding.Function or Binding.Nested);
+
+  /// <summary>
+  /// The <c>key=</c> of <c>sorted</c>, <c>min</c>, <c>max</c> and <c>list.sort</c>: <c>None</c>, which
+  /// compares the elements themselves, or a function value, as a built-in or a bound method is once
+  /// <see cref="CallbackExpansion"/> made it a lambda.
+  /// </summary>
+  private void Key(PyNode key) {
+    if (this.FunctionValue(key))
+      this.FunctionArgument(key);
+    else if (key.Is("Constant") && key.ConstantKind == "none")
+      this.Expression(key);
+    else
+      this.Refuse(key, PythonFrontend.EscapingFunctionDescriptor, Escaping(this.Quote(key)) + " (key= takes a lambda or a function of the module)");
+  }
 
   private void FunctionArgument(PyNode argument) {
     if (argument.Is("Lambda")) {
@@ -741,9 +770,9 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
             this.Expression(argument);
 
           foreach (var keyword in keywords) {
-            if (keyword.Text("arg") == "key" && this.FunctionValue(keyword.Node("value")!))
-              this.FunctionArgument(keyword.Node("value")!);
-            else if (keyword.Text("arg") is "reverse" or "default" or "key")
+            if (keyword.Text("arg") == "key")
+              this.Key(keyword.Node("value")!);
+            else if (keyword.Text("arg") is "reverse" or "default")
               this.Expression(keyword.Node("value")!);
             else
               this.Refuse(keyword, PythonFrontend.UnsupportedSequenceDescriptor, $"sequence operation '{name}({keyword.Text("arg")}=…)' is not supported by the Python frontend");
@@ -797,11 +826,12 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
     }
 
     // A function of the import passed where the callee takes a callback is a value of a function type (#1911).
-    foreach (var argument in arguments.Where(argument => !this.PassedFunction(call, argument, null)))
-      this.Expression(argument);
+    // A lambda passed there is one too, and its body is read as any expression (#1920).
+    foreach (var argument in arguments)
+      this.Passed(call, argument, null);
 
-    foreach (var keyword in keywords.Where(keyword => !this.PassedFunction(call, keyword.Node("value")!, keyword.Text("arg"))))
-      this.Expression(keyword.Node("value")!);
+    foreach (var keyword in keywords)
+      this.Passed(call, keyword.Node("value")!, keyword.Text("arg"));
   }
 
   /// <summary>
@@ -876,13 +906,13 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
     this.Expression(owner);
 
     // The key of list.sort is a function applied to the elements, as the key of sorted is.
-    if (!declared && method == "sort" && call.Nodes("keywords").FirstOrDefault(keyword => keyword.Text("arg") == "key")?.Node("value") is { } key && this.FunctionValue(key)) {
+    if (!declared && method == "sort" && call.Nodes("keywords").FirstOrDefault(keyword => keyword.Text("arg") == "key")?.Node("value") is { } key) {
       foreach (var argument in call.Nodes("args"))
         this.Expression(argument);
 
       foreach (var keyword in call.Nodes("keywords"))
         if (keyword.Node("value") == key)
-          this.FunctionArgument(key);
+          this.Key(key);
         else
           this.Expression(keyword.Node("value")!);
 

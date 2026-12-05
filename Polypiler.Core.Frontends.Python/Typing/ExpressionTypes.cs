@@ -141,6 +141,8 @@ internal static class ExpressionTypes {
         return Call(expression, scope);
       case "JoinedStr":
         return PyType.Str;
+      case "Lambda":
+        return LambdaValue(expression, scope);
       default:
         return PyType.Unknown;
     }
@@ -169,6 +171,13 @@ internal static class ExpressionTypes {
       _ => PyType.Unknown
     };
   }
+
+  /// <summary>
+  /// The type of a lambda as a value (#1920), which the subset check let through only as a callback: its
+  /// parameters' types, those of the calls through the parameter it is passed to, and its body's.
+  /// </summary>
+  private static PyType LambdaValue(PyNode lambda, Scope scope)
+    => PyType.Function([.. lambda.Node("args")!.Nodes("args").Select(parameter => scope.Bound[parameter].Type)], Of(lambda.Node("body")!, scope), [], [lambda]);
 
   /// <summary>The type of a function of the import as a value: its parameters' types, its result, and itself as the one function it can be.</summary>
   public static PyType FunctionValue(FunctionModel function) => PyType.Function([.. function.Arguments.Select(parameter => parameter.Type)], function.Returns, [function]);
