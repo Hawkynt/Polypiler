@@ -6,7 +6,6 @@ using Polypiler.Core.Syntax;
 namespace Polypiler.Core.Frontends.VBScript.Parsing;
 
 /// <summary>The name and value of a <c>Const</c>.</summary>
-internal sealed record VbsConstParts(string Name, VbsExpr Value);
 
 /// <summary>A procedure after its keyword: its name, parameters, the doc comments at the top of its body, and its body.</summary>
 internal sealed record VbsProcedureParts(VBScriptToken Name, List<VbsParam>? Parameters, List<string> Docs, List<VbsStmt> Body);

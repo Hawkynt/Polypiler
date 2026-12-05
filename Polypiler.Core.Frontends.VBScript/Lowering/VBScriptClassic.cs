@@ -86,7 +86,7 @@ internal static class VBScriptClassic {
 
   /// <summary>The names a declaration of the script declares.</summary>
   private static IEnumerable<string> Declared(VbsStmt statement) => statement switch {
-    VbsConstDecl constant => [constant.Name],
+    VbsConstDecl constants => constants.Constants.Select(constant => constant.Name),
     VbsDimDecl dim => dim.Variables.Select(variable => variable.Name),
     VbsProcedureDecl procedure => [procedure.Name],
     VbsClassDecl type => [type.Name],
@@ -132,8 +132,8 @@ internal static class VBScriptClassic {
 
   private static IEnumerable<VbaDeclaration> Declarations(VbsStmt statement, VBScriptContracts contracts, HashSet<string>? outer) {
     switch (statement) {
-      case VbsConstDecl constant:
-        return [new VbaConstDeclaration(constant.IsPublic, constant.Name, null, Constant(constant.Value), constant.Line)];
+      case VbsConstDecl constants:
+        return [.. constants.Constants.Select(constant => new VbaConstDeclaration(constants.IsPublic, constant.Name, null, Constant(constant.Value), constant.Line))];
       case VbsDimDecl dim:
         return [new VbaVariableDeclaration(true, [.. dim.Variables.Select(variable => Variable(variable, Contract(contracts, variable.Name, variable.Line)))], dim.Line)];
       case VbsProcedureDecl { Kind: VbsProcedureKind.Function or VbsProcedureKind.Sub } procedure:
@@ -205,7 +205,11 @@ internal static class VBScriptClassic {
   /// <summary>A statement as the classic statements it is, or the unsupported one it refuses.</summary>
   private static IEnumerable<VbaStatement> Converted(VbsStmt statement) {
     try {
-      return statement is VbsForEachStmt loop ? ForEach(loop) : [Statement(statement)];
+      return statement switch {
+        VbsForEachStmt loop => ForEach(loop),
+        VbsConstDecl constants => [.. constants.Constants.Select(constant => new VbaLocalConst(constant.Name, null, Constant(constant.Value), constant.Line))],
+        _ => [Statement(statement)]
+      };
     } catch (Refused refused) {
       return [new VbaUnsupported(refused.Construct, refused.Line)];
     }
@@ -222,7 +226,6 @@ internal static class VBScriptClassic {
   }
 
   private static VbaStatement Statement(VbsStmt statement) => statement switch {
-    VbsConstDecl constant => new VbaLocalConst(constant.Name, null, Constant(constant.Value), constant.Line),
     VbsDimDecl dim => new VbaDim([.. dim.Variables.Select(variable => Variable(variable))], dim.Line),
     // The parser reports a ReDim without a bound, as cscript does.
     VbsReDimStmt redim

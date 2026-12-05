@@ -198,7 +198,7 @@ Eval KwEval
     | k='Sub' p=&&(SubRest) { Procedure(VbsProcedureKind.Sub, true, k, p) }
     | k='Property' t=&&(PropertyKind) p=&&(PropertyRest) { Procedure(PropertyKindOf(t), true, k, p) }
     | ?outside_class k='Class' n=&&(ClassName) b=&&(class(ClassBody)) { Class(k, n, b) }
-    | k='Const' c=&&(ConstBody) { new VbsConstDecl(c.Name, c.Value, true, k.Line, k.Column) }
+    | k='Const' c=&&(ConstBody) { new VbsConstDecl(c, true, k.Line, k.Column) }
     | k='Dim' d=&&(VariableList) { new VbsDimDecl(d, true, k.Line, k.Column) }
     | &&(Statement)
 
@@ -206,13 +206,15 @@ Eval KwEval
 
 # What follows Public or Private.
 @add Declared[VbsStmt]:
-    | k='Const' c=&&(ConstBody) { new VbsConstDecl(c.Name, c.Value, false, k.Line, k.Column) }
+    | k='Const' c=&&(ConstBody) { new VbsConstDecl(c, false, k.Line, k.Column) }
     | k='Function' p=&&(FunctionRest) { Procedure(VbsProcedureKind.Function, false, k, p) }
     | k='Sub' p=&&(SubRest) { Procedure(VbsProcedureKind.Sub, false, k, p) }
     | k='Property' t=&&(PropertyKind) p=&&(PropertyRest) { Procedure(PropertyKindOf(t), false, k, p) }
     | h=&&(HERE) d=&&(VariableList) { new VbsDimDecl(d, false, h.Line, h.Column) }
 
-@replace ConstBody[VbsConstParts]: n=&&(ConstantName) &&(ExpectedEqual) v=&&(ConstValue) &&(ConstEnd) { new VbsConstParts(n.Text, v) }
+# The constants of a Const statement, ',' between (#1884).
+@replace ConstBody[List<VbsConstant>]: f=&&(Constant) r=(',' x=&&(Constant) { x })* { Gathered(f, r) }
+@add Constant[VbsConstant]: n=&&(ConstantName) &&(ExpectedEqual) v=&&(ConstValue) &&(ConstEnd) { new VbsConstant(n.Text, v, n.Line, n.Column) }
 # A constant is a literal in parentheses or none, or a number with signs before it: Microsoft's cscript
 # stops at anything else with "Expected literal constant" - a name, an expression, a sign before a
 # string or a Boolean (#1725).
@@ -282,7 +284,7 @@ UpperBounds[List<VbsExpr>]: !')' f=&&(Bound) r=(',' e=&&(Bound) { e })* { Gather
 
 @replace Statement[VbsStmt]:
     | k='Dim' d=&&(VariableList) { new VbsDimDecl(d, false, k.Line, k.Column) }
-    | k='Const' c=&&(ConstBody) { new VbsConstDecl(c.Name, c.Value, false, k.Line, k.Column) }
+    | k='Const' c=&&(ConstBody) { new VbsConstDecl(c, false, k.Line, k.Column) }
     | k='ReDim' p='Preserve'? d=&&(VariableList) { this.ReDim(k, p, d) }
     | k='If' c=&&(Expression) &&(ExpectedThen) r=&&(IfForm) { If(k, c, r) }
     | k='Select' &&(ExpectedCase) e=&&(Expression) (NEWLINE | ':')* r=&&(SelectArms) { Select(k, e, r) }

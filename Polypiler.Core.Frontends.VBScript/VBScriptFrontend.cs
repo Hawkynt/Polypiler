@@ -141,7 +141,7 @@ public static class VBScriptFrontend {
     foreach (var statement in program.TopLevelStatements) {
       IEnumerable<(string Name, int Line, int Column)> names = statement switch {
         VbsDimDecl dim => dim.Variables.Select(variable => (variable.Name, variable.Line, variable.Column)),
-        VbsConstDecl constant => [(constant.Name, constant.Line, constant.Column)],
+        VbsConstDecl constants => constants.Constants.Select(constant => (constant.Name, constant.Line, constant.Column)),
         VbsProcedureDecl procedure => [(procedure.Name, procedure.Line, procedure.Column)],
         VbsClassDecl type => [(type.Name, type.Line, type.Column)],
         _ => []
