@@ -43,7 +43,8 @@ internal sealed partial class PerlLowerer {
   /// it and an array's elements one after another, with no separator (<c>$,</c> and <c>$\</c> unset) and
   /// <c>\n</c> after it for <c>say</c>; no item writes <c>$_</c>. To standard output a text whose last item
   /// is a literal that ends a line is the IR's line write, which every target has; any other text is the
-  /// host's write. As the last statement of a sub that returns a value, it returns 1, as perl's does.
+  /// host's write. <c>printf FORMAT, LIST</c> writes <c>sprintf</c>'s text the same way (#1904). As the
+  /// last statement of a sub that returns a value, it returns 1, as perl's does.
   /// </summary>
   private void LowerPrint(PerlCall call, List<IrStmt> statements, bool implicitReturn) {
     var error = call.Handle switch {
@@ -51,14 +52,24 @@ internal sealed partial class PerlLowerer {
       PerlString { Bareword: true, Value: "STDERR" } => true,
       _ => throw this.Fail(PerlFrontend.ScalarUnsupported, $"{call.Name} to a file handle")
     };
-    var items = Items(call.Arguments is { Count: > 0 } arguments ? arguments : [new PerlVariable('$', "_", null) { Line = call.Line }]);
+    IrExpr text;
     var line = call.Name == "say";
-    if (!error && !line && WithoutLineEnd(items[^1]) is { } shortened) {
-      items[^1] = shortened;
-      line = true;
+    if (call.Name == "printf") {
+      var pieces = this.Formatted(call.Name, Items(call.Arguments ?? []));
+      if (!error && pieces is [.., IrStrConst { Value: [.., '\n'] last }]) {
+        pieces[^1] = new IrStrConst(last[..^1]);
+        line = true;
+      }
+      text = Joined(pieces);
+    } else {
+      var items = Items(call.Arguments is { Count: > 0 } arguments ? arguments : [new PerlVariable('$', "_", null) { Line = call.Line }]);
+      if (!error && !line && WithoutLineEnd(items[^1]) is { } shortened) {
+        items[^1] = shortened;
+        line = true;
+      }
+      text = this.Text(items);
     }
 
-    var text = this.Text(items);
     if (error)
       statements.Add(new IrExprStmt(IrHost.Of(IrHostOp.WriteError, line ? Concat(text, new IrStrConst("\n")) : text)));
     else if (line)

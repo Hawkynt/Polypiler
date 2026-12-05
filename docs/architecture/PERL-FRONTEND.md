@@ -137,6 +137,21 @@ assigned to a hash replaces the hash. Still refused, from the enclosing scope as
 declared as a fixed array or a reference, a lexical of a nested block, one a method uses, and one
 declared after the first statement `main` refuses.
 
+`sprintf FORMAT, LIST` and `printf FORMAT, LIST` take a constant format (#1904), which the lowering
+parses into literal text and directives: `%%`, `%c`, `%s`, `%d`/`%i`/`%D`, `%u`/`%U`, `%o`/`%O`, `%x`,
+`%X`, `%b`, `%B`, `%e`, `%E`, `%f`, `%F`, `%g`, `%G`, with the flags space, `+`, `-`, `0` and `#`, a
+width and a precision as digits, `*` or `*N$`, an explicit index `N$` and the size modifiers perl
+ignores. Each directive is the call of a helper with its flags, width and precision. A number's
+directive takes perl's IV of the argument, an infinity or a NaN as `Inf`, `-Inf` or `NaN`, and for a
+float the digits C's `printf` writes: the exact binary value rounded half to even, so `%.2f` of 0.125
+is `0.12` and `%.0f` of 2.5 is `2`. Those digits come from the functions Python's format specs use
+too, `FloatTextFunctions` of the IR, which the module carries under the frontend's prefix. A missing
+argument is `undef`, an extra one is evaluated and ignored, and a directive perl does not know writes
+itself. `printf` writes the text as `print` writes its items. Refused with `PLY1722`: a format that is
+not a constant, `%n`, `%p`, `%a` and the vector flag, an array or a list as an argument, arguments
+read twice, out of their order or not at all unless they are variables or constants, and `printf`
+used as a value. `tests/fixtures/perl/sprintf` holds the cases and perl's text of each.
+
 No statement is dropped (#1908). Any other top-level statement runs in `main`: a sub of the file
 named like a Moose directive is called, and a declaration whose value is computed runs. The code of an
 `END`, `INIT`, `CHECK` or `UNITCHECK` block is refused with `PLY1730`. A `Test::More` file runs its

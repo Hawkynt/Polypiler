@@ -2009,7 +2009,7 @@ codes:
     rule: perl.frontend.string
     area: perl
     owner: "#437"
-    surfaces: "standard error of polypiler translate --from perl for regular expressions, sprintf, split and wide characters above 255"
+    surfaces: "standard error of polypiler translate --from perl for regular expressions, sprintf of a format that is not a constant, split and wide characters above 255"
   - code: PLY1723
     severity: error
     exit: UnsupportedConstruct

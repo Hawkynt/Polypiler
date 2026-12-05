@@ -33,7 +33,7 @@ namespace Polypiler.Core.Frontends.Perl.Semantics;
 /// die with perl's messages.
 /// </para>
 /// </summary>
-public static class PerlHelpers {
+public static partial class PerlHelpers {
 
   /// <summary>The prefix of every helper's name.</summary>
   public const string Prefix = "PlyPl";
@@ -283,7 +283,7 @@ public static class PerlHelpers {
       BuildLooksLikeNumber(), BuildNumify(), BuildToNumber(), BuildNumberValue(), BuildIntegerValue(), BuildNumberText(), BuildToString(),
       BuildTruthy(), BuildDefined(), BuildRef(), BuildAdd(), BuildSubtract(), BuildMultiply(), BuildDivide(), BuildModulo(),
       BuildPower(), BuildArithmetic(), BuildIncrement(), BuildNegate(), BuildConcatenate(), BuildNumericCompare(), BuildSpaceship(),
-      BuildStringCompare(), BuildCmp()
+      BuildStringCompare(), BuildCmp(), .. BuildFormatting()
     ];
     return functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
   }

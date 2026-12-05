@@ -38,6 +38,8 @@ internal sealed partial class PerlLowerer {
         return this.LowerOrd(call);
       case "chr":
         return this.LowerChr(call);
+      case "sprintf":
+        return this.LowerSprintf(call);
       case "vec":
         return this.LowerVec(call);
       case "pack":

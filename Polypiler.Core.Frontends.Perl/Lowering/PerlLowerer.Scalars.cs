@@ -32,7 +32,7 @@ internal sealed partial class PerlLowerer {
   };
 
   private static readonly HashSet<string> _unsupportedStringOps = new(StringComparer.Ordinal) {
-    "sprintf", "printf", "split", "lc", "uc", "index", "rindex"
+    "printf", "split", "lc", "uc", "index", "rindex"
   };
 
   private static readonly HashSet<string> _unsupportedScalarOps = new(StringComparer.Ordinal) {

@@ -226,7 +226,7 @@ public sealed class PerlFrontendCoverageTests {
       ("sub f { my ($x) = @_; return sin($x); }", "f.x: f64\nf.return: f64", "PLY1702"),
       ("sub f { my ($x) = @_; return $x ** 2; }", "f.x: f64\nf.return: f64", "PLY1702"),
       ("sub f { my ($x) = @_; return $x =~ /a/; }", "f.x: str\nf.return: bool", "PLY1722"),
-      ("sub f { my ($x) = @_; return sprintf('%d', $x); }", "f.x: i32\nf.return: str", "PLY1722"),
+      ("sub f { my ($x) = @_; return sprintf($x, 1); }", "f.x: str\nf.return: str", "PLY1722"),
       ("sub f { my ($a) = @_; splice(@$a, 0, 1); return 1; }", "f.a: list<i32>\nf.return: i32", "PLY1720"),
       ("sub f { my ($a) = @_; my @r = reverse @$a; return 1; }", "f.a: list<i32>\nf.return: i32", "PLY1720"),
       ("sub f { my ($a) = @_; my @s = sort @$a; return 1; }", "f.a: list<i32>\nf.return: i32", "PLY1720"),
