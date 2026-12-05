@@ -201,11 +201,6 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
   }
 
   private void Raise(PyNode statement) {
-    if (statement.Node("cause") is not null) {
-      this.Refuse(statement, PythonFrontend.UnsupportedExceptionDescriptor, "exception construct 'raise … from' is not supported by the Python frontend");
-      return;
-    }
-
     if (statement.Node("exc") is not { } raised) {
       if (this._handlers == 0)
         this.Refuse(statement, PythonFrontend.UnsupportedExceptionDescriptor, "exception construct 'raise outside an except clause' is not supported by the Python frontend");
@@ -213,10 +208,19 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
       return;
     }
 
+    this.Exception(raised, "raise");
+
+    // raise E from C: C is None, a class of exception or an exception, and is made after E.
+    if (statement.Node("cause") is { } cause)
+      this.Exception(cause, "raise … from");
+  }
+
+  /// <summary>An exception a <c>raise</c> makes: a class of exception, a call of one with at most a message, or a value.</summary>
+  private void Exception(PyNode raised, string construct) {
     var callee = raised.Is("Call") ? raised.Node("func")! : raised;
     if (callee.Is("Name") && this.Resolve(callee) == Binding.Class) {
       if (Classes.Of(module, callee.Text("id")!) is { IsException: false })
-        this.Refuse(raised, PythonFrontend.UnsupportedExceptionDescriptor, $"exception construct 'raise {this.Quote(raised)}, which is no exception' is not supported by the Python frontend");
+        this.Refuse(raised, PythonFrontend.UnsupportedExceptionDescriptor, $"exception construct '{construct} {this.Quote(raised)}, which is no exception' is not supported by the Python frontend");
 
       if (raised.Is("Call")) {
         if (raised.Nodes("keywords").Count > 0 || raised.Nodes("args").Count > 1)
@@ -574,6 +578,17 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
     var callee = call.Node("func")!;
     var arguments = call.Nodes("args");
     var keywords = call.Nodes("keywords");
+    if (callee.Is("Name") && callee.Text("id") == "print" && this.Resolve(callee) == Binding.BuiltIn && keywords.All(keyword => keyword.Text("arg") is not null)) {
+      // print(*words) writes the items of a list (#1740); the lowering takes a list of str alone.
+      foreach (var argument in arguments)
+        this.Expression(argument.Is("Starred") ? argument.Node("value")! : argument);
+
+      foreach (var keyword in keywords)
+        this.Expression(keyword.Node("value")!);
+
+      return;
+    }
+
     if (arguments.Any(argument => argument.Is("Starred")) || keywords.Any(keyword => keyword.Text("arg") is null)) {
       this.Refuse(call, PythonFrontend.UnsupportedFunctionDescriptor, $"'*args and **kwargs in {this.Quote(call)}' is not supported for functions by the Python frontend");
       return;

@@ -373,6 +373,8 @@ IR's library that stands for it - `ValueError` is `ArgumentException`, `Arithmet
 `assert` raises `AssertionException` - and `LookupError`, `NotImplementedError`, `UnicodeEncodeError`,
 `AttributeError` and `struct.error` are classes the module declares beside them, derived from the
 class Python derives them from. `class MyError(ValueError): pass` derives from that class.
+`except LookupError` also catches the library's `IndexError` and `KeyError`, which do not derive from
+the declared class, so `except LookupError as e` is refused.
 [Exceptions](../reference/exceptions.md#python) has the table. `else` runs under a flag the body's last
 statement sets, outside the protected block; `finally` wraps both. The `str` of a `KeyError` of one
 argument is that argument's `repr`, as CPython's `KeyError.__str__` gives it, whatever type holds the
@@ -406,8 +408,14 @@ platform's message. A `try` one of whose handlers selects a kind is lowered as P
 one clause that catches every exception and tests each handler in its order - its class, then the
 kind - raising again what none selects, after the `finally` blocks inside the `try` have run.
 
-`raise … from`, `except*`, exception classes with members, and `return`, `break` or `continue` in a
-`finally` are `PLY1843`.
+`raise E from C` (#1828) makes `E`, then `C`, and raises `E`. The cause shows only in a traceback
+and in `__cause__`, which the import does not take, so it is evaluated for what it does and not kept:
+`None`, a class of exception, an exception made of a message, a value of an exception or an optional
+one, or a call that gives `None`. A cause of any other type - CPython raises `TypeError` for it - is
+`PLY1843`, naming the type, and so is a class that is no exception.
+
+`except*`, exception classes with members, and `return`, `break` or `continue` in a `finally` are
+`PLY1843`.
 
 ## Files
 
@@ -431,6 +439,38 @@ on closed file."), a read of a file opened for writing and the other way round `
 an `OSError`, as CPython raises them. `os.path.exists` and `os.remove` (also `from os import path`
 and `from os import remove`) are the IR's. Any other method, a size given to `read`, `seek`, `tell`
 and the other functions of `os` are `PLY1833`, naming the call.
+
+## The host process
+
+`sys` and `print()` (#1740) are the IR's host process (ADR 0010), so a translation of them runs where
+the target has standard output: C# and JavaScript on node; every other backend refuses the host.
+
+- `print(*objects, sep=' ', end='\n', file=None, flush=False)` writes the `str` of each object, as
+  `str()` gives it, joined by `sep` and ended by `end` (each a `str` or `None`), to standard output, to
+  `sys.stderr` or to a text file of `open()`; `flush` is a constant and nothing to do, as the streams of
+  a translation are written as they are called. A starred argument is a `list[str]` and alone.
+- `sys.stdout.write(s)` and `sys.stderr.write(s)` write the `str` as it is and give its count of
+  code points; their `flush()` does nothing. `from sys import stdout, stderr` binds them too.
+- `sys.argv` is a list made once, when the module starts: the name of the source file, then the
+  arguments the host gives the program, each kept whole. What the program does to it lasts.
+- `sys.platform` is `linux`, `win32` or `darwin` by the host, the IR's `other` elsewhere, where CPython
+  names the system itself; `sys.maxsize` is 2**63 - 1, a 64-bit CPython's.
+- `sys.version_info` is `(3, minor, 0)` of the version the source is written for
+  (`--python-version`); compared with a tuple of `int` constants, `sys.version_info >= (3, 8)`, it is a
+  constant of the import, as tuples are not ordered otherwise.
+- `sys.exit(code)` raises `SystemExit`, which derives from `BaseException` only: `except SystemExit`,
+  `except BaseException` and a bare `except` catch it, `except Exception` passes it on - an import that
+  can raise it (a module imports `sys` or names `SystemExit`) tests each such handler for it, after the
+  `finally` blocks inside the `try`, as Python's handlers run. `e.code` is the `int` or `None` the exit
+  was given; `str(e)` is its text, empty for `sys.exit()` and `sys.exit(None)`. The class keeps the
+  `str` of `sys.exit("message")` as well, so that whoever runs the program can end it as CPython's
+  interpreter ends a script: the status of the `int`, 0 for `None`, 1 after writing the `str` and a line
+  end to standard error. A translation has no entry of its own: the tests give the fixture's module one
+  that does so (`PythonSysFixtureTests.Entry`).
+- `str()` of an optional `int`, `float`, `bool` or `str` is `None` or the text of the value.
+- `sys.path`, `sys.modules`, `sys._getframe`, `sys.settrace`, `sys.audit`, `sys.monitoring`,
+  `sys.stdin`, `sys.version` and the other members of the interpreter are `PLY1833`, naming the member;
+  `sys.stdout` taken as a value is `PLY1832`.
 
 ## Functions and modules
 
@@ -500,6 +540,9 @@ Beside `py-number-widened`, `py-int-power-sign` and `py-complex-power`:
   it; `UnicodeDecodeError` is no `ValueError` to a handler; and `e.errno` is 0, not `None`, for an
   error the host does not classify, `io.UnsupportedOperation` among them. Opening a directory raises
   `IsADirectoryError` on every system, where CPython on Windows raises `PermissionError`.
+- `sys`: `e.code` of `sys.exit("message")` is `None`, not the message, and of `sys.exit(True)` 1, not
+  `True`; `sys.argv[0]` is the name of the source file, where CPython has the path the script was
+  started by; `sys.version_info` has no release level, and its micro version is 0.
 
 ## Tests
 
