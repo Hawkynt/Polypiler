@@ -910,7 +910,7 @@ set /a "_SP-=1"
 goto :eof
 :__ply_fmt_u32
 setlocal EnableExtensions EnableDelayedExpansion
-set /a "_x=%~1, _s=(_x>>31)&1"
+set "_x=%~1" & set /a "_s=(_x>>31)&1"
 if !_s! EQU 0 (set "_RET=!_x!" & goto :_fu32_d)
 set /a "_h=(_x>>1)&2147483647, _q=_h/5, _r=(_x&1)+(_h%%5)*2"
 if !_r! GEQ 10 set /a "_q+=1, _r-=10"
@@ -50869,15 +50869,15 @@ goto :_ret_fn_Clamp_i64_
 )
 goto :eof
 :__ply_add64
-for /f "tokens=1,2 delims=:" %%A in ("%~1") do set /a "_a64_h1=%%A, _a64_l1=%%B"
-for /f "tokens=1,2 delims=:" %%A in ("%~2") do set /a "_a64_h2=%%A, _a64_l2=%%B"
+for /f "tokens=1,2 delims=:" %%A in ("%~1") do (set "_a64_h1=%%A" & set "_a64_l1=%%B")
+for /f "tokens=1,2 delims=:" %%A in ("%~2") do (set "_a64_h2=%%A" & set "_a64_l2=%%B")
 set /a "_a64_lo=_a64_l1+_a64_l2, _a64_s1=(_a64_l1>>31)&1, _a64_s2=(_a64_l2>>31)&1, _a64_ss=(_a64_lo>>31)&1"
 set /a "_a64_cy=(_a64_s1&_a64_s2)|((_a64_s1|_a64_s2)&(_a64_ss^1)), _a64_hi=_a64_h1+_a64_h2+_a64_cy"
 set "_RET=!_a64_hi!:!_a64_lo!"
 goto :eof
 :__ply_sub64
-for /f "tokens=1,2 delims=:" %%A in ("%~1") do set /a "_s64_h1=%%A, _s64_l1=%%B"
-for /f "tokens=1,2 delims=:" %%A in ("%~2") do set /a "_s64_h2=%%A, _s64_l2=%%B"
+for /f "tokens=1,2 delims=:" %%A in ("%~1") do (set "_s64_h1=%%A" & set "_s64_l1=%%B")
+for /f "tokens=1,2 delims=:" %%A in ("%~2") do (set "_s64_h2=%%A" & set "_s64_l2=%%B")
 set /a "_s64_lo=_s64_l1-_s64_l2, _s64_s1=(_s64_l1>>31)&1, _s64_s2=(_s64_l2>>31)&1, _s64_sd=(_s64_lo>>31)&1"
 set /a "_s64_bw=((_s64_s1^1)&_s64_s2)|(((_s64_s1^_s64_s2)^1)&_s64_sd), _s64_hi=_s64_h1-_s64_h2-_s64_bw"
 set "_RET=!_s64_hi!:!_s64_lo!"
@@ -50886,8 +50886,8 @@ goto :eof
 call :__ply_sub64 "0:0" "%~1"
 goto :eof
 :__ply_mul64
-for /f "tokens=1,2 delims=:" %%A in ("%~1") do set /a "_m64_h1=%%A, _m64_l1=%%B"
-for /f "tokens=1,2 delims=:" %%A in ("%~2") do set /a "_m64_h2=%%A, _m64_l2=%%B"
+for /f "tokens=1,2 delims=:" %%A in ("%~1") do (set "_m64_h1=%%A" & set "_m64_l1=%%B")
+for /f "tokens=1,2 delims=:" %%A in ("%~2") do (set "_m64_h2=%%A" & set "_m64_l2=%%B")
 set /a "_m64_a0=_m64_l1&65535, _m64_a1=(_m64_l1>>16)&65535, _m64_b0=_m64_l2&65535, _m64_b1=(_m64_l2>>16)&65535"
 set /a "_m64_p00=_m64_a0*_m64_b0, _m64_p01=_m64_a0*_m64_b1, _m64_p10=_m64_a1*_m64_b0, _m64_p11=_m64_a1*_m64_b1"
 set /a "_m64_m=((_m64_p00>>16)&65535)+(_m64_p01&65535)+(_m64_p10&65535)"
@@ -50895,7 +50895,7 @@ set /a "_m64_hi=_m64_p11+((_m64_p01>>16)&65535)+((_m64_p10>>16)&65535)+((_m64_m>
 set "_RET=!_m64_hi!:!_m64_lo!"
 goto :eof
 :__ply_shl64
-for /f "tokens=1,2 delims=:" %%A in ("%~1") do set /a "_sl64_h=%%A, _sl64_l=%%B"
+for /f "tokens=1,2 delims=:" %%A in ("%~1") do (set "_sl64_h=%%A" & set "_sl64_l=%%B")
 set /a "_sl64_c=%~2&63"
 if !_sl64_c! EQU 0 (set "_RET=!_sl64_h!:!_sl64_l!" & goto :eof)
 if !_sl64_c! EQU 32 (set "_RET=!_sl64_l!:0" & goto :eof)
@@ -50904,8 +50904,8 @@ set /a "_sl64_rc=32-_sl64_c, _sl64_mk=2147483647>>(_sl64_rc-1), _sl64_nh=(_sl64_
 set "_RET=!_sl64_nh!:!_sl64_nl!"
 goto :eof
 :__ply_cmp_i64
-for /f "tokens=1,2 delims=:" %%A in ("%~1") do set /a "_ci64_h1=%%A, _ci64_l1=%%B"
-for /f "tokens=1,2 delims=:" %%A in ("%~2") do set /a "_ci64_h2=%%A, _ci64_l2=%%B"
+for /f "tokens=1,2 delims=:" %%A in ("%~1") do (set "_ci64_h1=%%A" & set "_ci64_l1=%%B")
+for /f "tokens=1,2 delims=:" %%A in ("%~2") do (set "_ci64_h2=%%A" & set "_ci64_l2=%%B")
 set /a "_ci64_s1=(_ci64_h1>>31)&1, _ci64_s2=(_ci64_h2>>31)&1"
 if !_ci64_s1! GTR !_ci64_s2! (set "_RET=-1" & goto :eof)
 if !_ci64_s1! LSS !_ci64_s2! (set "_RET=1" & goto :eof)
@@ -50915,8 +50915,8 @@ if !_ci64_m1! GTR !_ci64_m2! (set "_RET=1" & goto :eof)
 call :__ply_cmp_u32 "!_ci64_l1!" "!_ci64_l2!"
 goto :eof
 :__ply_cmp_u64
-for /f "tokens=1,2 delims=:" %%A in ("%~1") do set /a "_cu64_h1=%%A, _cu64_l1=%%B"
-for /f "tokens=1,2 delims=:" %%A in ("%~2") do set /a "_cu64_h2=%%A, _cu64_l2=%%B"
+for /f "tokens=1,2 delims=:" %%A in ("%~1") do (set "_cu64_h1=%%A" & set "_cu64_l1=%%B")
+for /f "tokens=1,2 delims=:" %%A in ("%~2") do (set "_cu64_h2=%%A" & set "_cu64_l2=%%B")
 call :__ply_cmp_u32 "!_cu64_h1!" "!_cu64_h2!"
 if "!_RET!"=="0" call :__ply_cmp_u32 "!_cu64_l1!" "!_cu64_l2!"
 goto :eof
@@ -50924,7 +50924,7 @@ goto :eof
 if "%~2"=="0:0" (call :__ply_trap 3 "PLY_BATCH_TRAP=DivideByZero" & goto :eof)
 set "_u64_a=%~1"
 set "_u64_b=%~2"
-for /f "tokens=1,2 delims=:" %%A in ("!_u64_a!") do (set /a "_u64_ah=%%A, _u64_al=%%B")
+for /f "tokens=1,2 delims=:" %%A in ("!_u64_a!") do (set "_u64_ah=%%A" & set "_u64_al=%%B")
 set "_u64_q=0:0"
 set "_u64_r=0:0"
 for /l %%I in (63,-1,0) do (
@@ -50947,7 +50947,7 @@ goto :eof
 :__ply_fmt_u64
 setlocal EnableExtensions EnableDelayedExpansion
 set "_v=%~1"
-for /f "tokens=1,2 delims=:" %%A in ("!_v!") do (set /a "_h=%%A, _l=%%B")
+for /f "tokens=1,2 delims=:" %%A in ("!_v!") do (set "_h=%%A" & set "_l=%%B")
 if !_h! EQU 0 if !_l! GEQ 0 (set "_RET=!_l!" & goto :_fu64_out)
 set "_out="
 :_fu64_lp
@@ -50965,7 +50965,7 @@ goto :eof
 :__ply_fmt_i64
 setlocal EnableExtensions EnableDelayedExpansion
 set "_v=%~1"
-for /f "tokens=1,2 delims=:" %%A in ("!_v!") do (set /a "_h=%%A, _l=%%B, _sg=(%%A>>31)&1")
+for /f "tokens=1,2 delims=:" %%A in ("!_v!") do (set "_h=%%A" & set "_l=%%B" & set /a "_sg=(_h>>31)&1")
 if !_h! EQU 0 if !_l! GEQ 0 (set "_RET=!_l!" & goto :_fi64_out)
 if !_h! EQU -1 if !_l! LSS 0 (set "_RET=!_l!" & goto :_fi64_out)
 if !_sg! EQU 0 goto :_fi64_pos
@@ -51007,7 +51007,7 @@ if "!_neg!"=="1" call :__ply_neg64 "!_RET!"
 (endlocal & set "_RET=%_RET%")
 goto :eof
 :__ply_cmp_u32
-set /a "_cu32_a=%~1^(-2147483647-1), _cu32_b=%~2^(-2147483647-1), _cu32_sa=(_cu32_a>>31)&1, _cu32_sb=(_cu32_b>>31)&1"
+set "_cu32_a=%~1" & set "_cu32_b=%~2" & set /a "_cu32_a^=(-2147483647-1), _cu32_b^=(-2147483647-1), _cu32_sa=(_cu32_a>>31)&1, _cu32_sb=(_cu32_b>>31)&1"
 if !_cu32_sa! GTR !_cu32_sb! (set "_RET=-1" & goto :eof)
 if !_cu32_sa! LSS !_cu32_sb! (set "_RET=1" & goto :eof)
 set /a "_cu32_ma=_cu32_a&2147483647, _cu32_mb=_cu32_b&2147483647"
@@ -129111,7 +129111,7 @@ set /a "_SP-=1"
 goto :eof
 :__ply_fmt_u32
 setlocal EnableExtensions EnableDelayedExpansion
-set /a "_x=%~1, _s=(_x>>31)&1"
+set "_x=%~1" & set /a "_s=(_x>>31)&1"
 if !_s! EQU 0 (set "_RET=!_x!" & goto :_fu32_d)
 set /a "_h=(_x>>1)&2147483647, _q=_h/5, _r=(_x&1)+(_h%%5)*2"
 if !_r! GEQ 10 set /a "_q+=1, _r-=10"

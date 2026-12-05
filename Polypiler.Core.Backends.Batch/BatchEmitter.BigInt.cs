@@ -528,12 +528,12 @@ public static partial class BatchEmitter {
         lines.Add(":__ply_bi_from_i64");
         lines.Add("set \"_bfi_v=%~1\" & set /a \"_bfi_sg=%~2\"");
         lines.Add("if \"!_bfi_v!\"==\"0:0\" (set \"_RET=b0\" & goto :eof)");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_bfi_v!\") do set /a \"_bfi_h=%%A, _bfi_l=%%B\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_bfi_v!\") do (set \"_bfi_h=%%A\" & set \"_bfi_l=%%B\")");
         lines.Add("set /a \"_bfi_rs=1, _bfi_neg=(_bfi_h>>31)&1\"");
         lines.Add("if !_bfi_sg! EQU 1 if !_bfi_neg! EQU 1 (");
         lines.Add("  set /a \"_bfi_rs=-1\"");
         lines.Add("  call :__ply_neg64 \"!_bfi_v!\"");
-        lines.Add("  for /f \"tokens=1,2 delims=:\" %%A in (\"!_RET!\") do set /a \"_bfi_h=%%A, _bfi_l=%%B\"");
+        lines.Add("  for /f \"tokens=1,2 delims=:\" %%A in (\"!_RET!\") do (set \"_bfi_h=%%A\" & set \"_bfi_l=%%B\")");
         lines.Add(")");
         lines.Add("set /a \"_HID+=1\" & set \"_bfi_r=b!_HID!\"");
         lines.Add("set /a \"_bfi_0=_bfi_l&32767, _bfi_1=(_bfi_l>>15)&32767, _bfi_2=((_bfi_l>>30)&3)|((_bfi_h&8191)<<2), _bfi_3=(_bfi_h>>13)&32767, _bfi_4=(_bfi_h>>28)&15\"");
@@ -625,7 +625,7 @@ public static partial class BatchEmitter {
         lines.Add(")");
         lines.Add("set /a \"_btf_kl=_btf_k0|(_btf_k1<<15)|((_btf_k2&3)<<30)|_btf_stk, _btf_kh=((_btf_k2>>2)&8191)|(_btf_k3<<13)\"");
         lines.Add("call :__ply_i64_to_f64 \"!_btf_kh!:!_btf_kl!\" \"0\"");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_RET!\") do set /a \"_btf_fh=%%A, _btf_fl=%%B\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_RET!\") do (set \"_btf_fh=%%A\" & set \"_btf_fl=%%B\")");
         lines.Add("set /a \"_btf_ex=((_btf_fh>>20)&2047)+_btf_cut\"");
         lines.Add("if !_btf_ex! GEQ 2047 (");
         lines.Add("  if !_btf_s! LSS 0 (set \"_RET=-1048576:0\") else (set \"_RET=2146435072:0\")");
@@ -639,7 +639,7 @@ public static partial class BatchEmitter {
 
       if (this._usedHelpers.Contains("f64_to_bi")) {
         lines.Add(":__ply_f64_to_bi");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do set /a \"_ftb_h=%%A, _ftb_l=%%B\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do (set \"_ftb_h=%%A\" & set \"_ftb_l=%%B\")");
         lines.Add("set /a \"_ftb_sg=(_ftb_h>>31)&1, _ftb_ex=(_ftb_h>>20)&2047, _ftb_mh=(_ftb_h&1048575)|1048576\"");
         lines.Add($"if !_ftb_ex! EQU 2047 (call :__ply_trap {this._classIds[IrExceptionClass.OverflowException]} \"PLY_BATCH_TRAP=IntegerOverflow\" & goto :eof)");
         lines.Add("if !_ftb_ex! LSS 1023 (set \"_RET=b0\" & goto :eof)");

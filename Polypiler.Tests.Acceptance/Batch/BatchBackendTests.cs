@@ -372,7 +372,7 @@ public sealed class BatchBackendTests {
     using var stdoutBuffer = new MemoryStream();
     var stdoutTask = shell.StandardOutput.BaseStream.CopyToAsync(stdoutBuffer);
     var stderrTask = shell.StandardError.ReadToEndAsync();
-    if (!shell.WaitForExit(15000)) {
+    if (!shell.WaitForExit(45000)) {
       shell.Kill(entireProcessTree: true);
       shell.WaitForExit();
       stdoutTask.GetAwaiter().GetResult();

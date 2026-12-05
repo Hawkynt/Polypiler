@@ -19,7 +19,7 @@ public static partial class BatchEmitter {
         }
 
         this.EmitSlotToVar(slot, "_fn_v");
-        this.Line("for /f \"tokens=1,2 delims=:\" %%A in (\"!_fn_v!\") do (set /a \"_fn_h=%%A^(-2147483647-1)\" & set \"_fn_r=!_fn_h!:%%B\")");
+        this.Line("for /f \"tokens=1,2 delims=:\" %%A in (\"!_fn_v!\") do (set \"_fn_h=%%A\" & set /a \"_fn_h^=(-2147483647-1)\" & set \"_fn_r=!_fn_h!:%%B\")");
         this.EmitVarToSlot("_fn_r", slot);
       }
 
@@ -43,7 +43,7 @@ public static partial class BatchEmitter {
           case IrBinaryOp.Subtract:
             this._owner.RequireHelper("f64_add");
             if (binary.Op == IrBinaryOp.Subtract)
-              this.Line("for /f \"tokens=1,2 delims=:\" %%A in (\"!_fl_b!\") do (set /a \"_fb_h=%%A^(-2147483647-1)\" & set \"_fl_b=!_fb_h!:%%B\")");
+              this.Line("for /f \"tokens=1,2 delims=:\" %%A in (\"!_fl_b!\") do (set \"_fb_h=%%A\" & set /a \"_fb_h^=(-2147483647-1)\" & set \"_fl_b=!_fb_h!:%%B\")");
             this.Line("call :__ply_f64_add \"!_fl_a!\" \"!_fl_b!\"");
             this.EmitFloatResultFromF64(isSingle, slot);
             break;
@@ -159,7 +159,7 @@ public static partial class BatchEmitter {
               this.EmitFrame($"set /a \"{this.SlotVar(slot)}={this.SlotVar(slot + 1)}&2147483647\"");
             } else {
               this.EmitSlotToVar(slot + 1, "_fa_v");
-              this.Line("for /f \"tokens=1,2 delims=:\" %%A in (\"!_fa_v!\") do (set /a \"_fa_h=%%A&2147483647\" & set \"_fa_r=!_fa_h!:%%B\")");
+              this.Line("for /f \"tokens=1,2 delims=:\" %%A in (\"!_fa_v!\") do (set \"_fa_h=%%A\" & set /a \"_fa_h&=2147483647\" & set \"_fa_r=!_fa_h!:%%B\")");
               this.EmitVarToSlot("_fa_r", slot);
             }
             return true;
@@ -169,8 +169,8 @@ public static partial class BatchEmitter {
             } else {
               this.EmitSlotToVar(slot + 1, "_cs_a");
               this.EmitSlotToVar(slot + 2, "_cs_b");
-              this.Line("for /f \"tokens=1,2 delims=:\" %%A in (\"!_cs_a!\") do (set /a \"_cs_ah=%%A&2147483647\" & set \"_cs_al=%%B\")");
-              this.Line("for /f \"tokens=1 delims=:\" %%A in (\"!_cs_b!\") do set /a \"_cs_bh=%%A&(-2147483647-1), _cs_rh=_cs_ah|_cs_bh\"");
+              this.Line("for /f \"tokens=1,2 delims=:\" %%A in (\"!_cs_a!\") do (set \"_cs_ah=%%A\" & set \"_cs_al=%%B\" & set /a \"_cs_ah&=2147483647\")");
+              this.Line("for /f \"tokens=1 delims=:\" %%A in (\"!_cs_b!\") do (set \"_cs_bh=%%A\" & set /a \"_cs_bh&=(-2147483647-1), _cs_rh=_cs_ah|_cs_bh\")");
               this.EmitFrame($"set \"{this.SlotVar(slot)}=!_cs_rh!:!_cs_al!\"");
             }
             return true;
@@ -405,7 +405,7 @@ public static partial class BatchEmitter {
         lines.Add("goto :_pe_lp");
         lines.Add(":_pe_dn");
         lines.Add("if !_pe_any! EQU 0 (set \"_RET=2146959360:0\" & goto :eof)");
-        lines.Add("if \"!_pe_neg!\"==\"1\" for /f \"tokens=1,2 delims=:\" %%A in (\"!_pe_acc!\") do (set /a \"_nh=%%A^(-2147483647-1)\" & set \"_pe_acc=!_nh!:%%B\")");
+        lines.Add("if \"!_pe_neg!\"==\"1\" for /f \"tokens=1,2 delims=:\" %%A in (\"!_pe_acc!\") do (set \"_nh=%%A\" & set /a \"_nh^=(-2147483647-1)\" & set \"_pe_acc=!_nh!:%%B\")");
         lines.Add("set \"_RET=!_pe_acc!\" & goto :eof");
       }
 
@@ -463,7 +463,7 @@ public static partial class BatchEmitter {
         lines.Add("if !_fp_any! EQU 0 goto :_fp_bad");
         lines.Add("if !_fp_frac! GTR 0 for /l %%K in (1,1,!_fp_frac!) do (call :__ply_f64_div \"!_fp_acc!\" \"1076101120:0\" & set \"_fp_acc=!_RET!\")");
         lines.Add("if !_fp_frac! LSS 0 (set /a \"_fp_pos=-_fp_frac\" & for /l %%K in (1,1,!_fp_pos!) do (call :__ply_f64_mul \"!_fp_acc!\" \"1076101120:0\" & set \"_fp_acc=!_RET!\"))");
-        lines.Add("if \"!_fp_neg!\"==\"1\" for /f \"tokens=1,2 delims=:\" %%A in (\"!_fp_acc!\") do (set /a \"_nh=%%A^(-2147483647-1)\" & set \"_fp_acc=!_nh!:%%B\")");
+        lines.Add("if \"!_fp_neg!\"==\"1\" for /f \"tokens=1,2 delims=:\" %%A in (\"!_fp_acc!\") do (set \"_nh=%%A\" & set /a \"_nh^=(-2147483647-1)\" & set \"_fp_acc=!_nh!:%%B\")");
         lines.Add("set \"_RET=!_fp_acc!\" & goto :eof");
         lines.Add(":_fp_empty");
         lines.Add("if !_fp_m! EQU 1 (set \"_RET=0:0\" & goto :eof)");
@@ -475,7 +475,7 @@ public static partial class BatchEmitter {
       if (this._usedHelpers.Contains("f64_fmt")) {
         lines.Add(":__ply_f64_fmt");
         lines.Add("set \"_ff_v=%~1\" & set /a \"_ff_k=%~2, _ff_d=%~3, _ff_sep=%~4\"");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_ff_v!\") do set /a \"_ff_h=%%A, _ff_l=%%B, _ff_s=(%%A>>31)&1, _ff_e=(%%A>>20)&2047, _ff_mh=%%A&1048575\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_ff_v!\") do (set \"_ff_h=%%A\" & set \"_ff_l=%%B\" & set /a \"_ff_s=(_ff_h>>31)&1, _ff_e=(_ff_h>>20)&2047, _ff_mh=_ff_h&1048575\")");
         lines.Add("if !_ff_e! EQU 2047 (");
         lines.Add("  set /a \"_HID+=1\"");
         lines.Add("  if !_ff_mh! NEQ 0 (set \"_S_s!_HID!=NaN\") else if !_ff_l! NEQ 0 (set \"_S_s!_HID!=NaN\") else if !_ff_s! EQU 1 (set \"_S_s!_HID!=-Infinity\") else (set \"_S_s!_HID!=Infinity\")");
@@ -497,14 +497,14 @@ public static partial class BatchEmitter {
         lines.Add("if !_ff_k! GEQ 2 if !_ff_k! LEQ 3 set /a \"_ff_nd=_ff_d\"");
         lines.Add("call :__ply_f64_round \"!_ff_abs!\" \"0\" & set \"_ff_int=!_RET!\"");
         lines.Add("call :__ply_f64_to_int \"!_ff_int!\" \"64\" \"0\" \"1\" \"0\" & call :__ply_fmt_u64 \"!_RET!\" & set \"_ff_is=!_RET!\"");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_ff_int!\") do (set /a \"_nh=%%A^(-2147483647-1)\" & set \"_ff_ni=!_nh!:%%B\")");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_ff_int!\") do (set \"_nh=%%A\" & set /a \"_nh^=(-2147483647-1)\" & set \"_ff_ni=!_nh!:%%B\")");
         lines.Add("call :__ply_f64_add \"!_ff_abs!\" \"!_ff_ni!\" & set \"_ff_fr=!_RET!\"");
         lines.Add("set \"_ff_fs=\"");
         lines.Add("if !_ff_nd! GTR 0 for /l %%I in (1,1,!_ff_nd!) do (");
         lines.Add("  call :__ply_f64_mul \"!_ff_fr!\" \"1076101120:0\" & set \"_ff_fr=!_RET!\"");
         lines.Add("  call :__ply_f64_round \"!_ff_fr!\" \"0\" & set \"_ff_df=!_RET!\"");
         lines.Add("  call :__ply_f64_to_int \"!_ff_df!\" \"32\" \"1\" \"0\" \"0\" & set \"_ff_fs=!_ff_fs!!_RET!\"");
-        lines.Add("  for /f \"tokens=1,2 delims=:\" %%A in (\"!_ff_df!\") do (set /a \"_nh=%%A^(-2147483647-1)\" & set \"_ff_ndf=!_nh!:%%B\")");
+        lines.Add("  for /f \"tokens=1,2 delims=:\" %%A in (\"!_ff_df!\") do (set \"_nh=%%A\" & set /a \"_nh^=(-2147483647-1)\" & set \"_ff_ndf=!_nh!:%%B\")");
         lines.Add("  call :__ply_f64_add \"!_ff_fr!\" \"!_ff_ndf!\" & set \"_ff_fr=!_RET!\"");
         lines.Add(")");
         lines.Add("if !_ff_k! GEQ 2 if !_ff_k! LEQ 3 goto :_ff_nz");
@@ -537,14 +537,14 @@ public static partial class BatchEmitter {
       if (this._usedHelpers.Contains("f64_to_ecma32")) {
         lines.Add(":__ply_f64_to_ecma32");
         lines.Add("setlocal EnableExtensions EnableDelayedExpansion");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do set /a \"_h=%%A, _l=%%B, _s=(%%A>>31)&1, _e=(%%A>>20)&2047, _mh=%%A&1048575\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do (set \"_h=%%A\" & set \"_l=%%B\" & set /a \"_s=(_h>>31)&1, _e=(_h>>20)&2047, _mh=_h&1048575\")");
         lines.Add("if !_e! EQU 2047 (set \"_RET=0\" & goto :_e32_out)");
         lines.Add("set /a \"_ue=_e-1023\"");
         lines.Add("if !_ue! LSS 0 (set \"_RET=0\" & goto :_e32_out)");
         lines.Add("if !_ue! GEQ 84 (set \"_RET=0\" & goto :_e32_out)");
         lines.Add("set /a \"_mh|=1048576\"");
         lines.Add("if !_ue! LEQ 52 (set /a \"_shf=52-_ue\" & call :__ply_ushr64 \"!_mh!:!_l!\" \"!_shf!\") else (set /a \"_shf=_ue-52\" & call :__ply_shl64 \"!_mh!:!_l!\" \"!_shf!\")");
-        lines.Add("for /f \"tokens=2 delims=:\" %%B in (\"!_RET!\") do set /a \"_r=%%B\"");
+        lines.Add("for /f \"tokens=2 delims=:\" %%B in (\"!_RET!\") do set \"_r=%%B\"");
         lines.Add("if !_s! EQU 1 set /a \"_r=-_r\"");
         lines.Add("set \"_RET=!_r!\"");
         lines.Add(":_e32_out");
@@ -555,7 +555,7 @@ public static partial class BatchEmitter {
       if (this._usedHelpers.Contains("f64_to_int")) {
         lines.Add(":__ply_f64_to_int");
         lines.Add("set \"_fi_v=%~1\" & set /a \"_fi_bits=%~2, _fi_sg=%~3, _fi_lng=%~4, _fi_m=%~5\"");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_fi_v!\") do set /a \"_fi_h=%%A, _fi_l=%%B, _fi_s=(%%A>>31)&1, _fi_e=(%%A>>20)&2047, _fi_mh=%%A&1048575\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_fi_v!\") do (set \"_fi_h=%%A\" & set \"_fi_l=%%B\" & set /a \"_fi_s=(_fi_h>>31)&1, _fi_e=(_fi_h>>20)&2047, _fi_mh=_fi_h&1048575\")");
         lines.Add("if !_fi_e! EQU 2047 (");
         lines.Add($"  if !_fi_m! EQU 1 (call :__ply_trap {this._classIds[IrExceptionClass.OverflowException]} \"PLY_BATCH_TRAP=IntegerOverflow\" & goto :eof)");
         lines.Add("  if !_fi_mh! NEQ 0 (if !_fi_lng! EQU 1 (set \"_RET=0:0\" & goto :eof) else (set \"_RET=0\" & goto :eof))");
@@ -582,7 +582,7 @@ public static partial class BatchEmitter {
         lines.Add("  )");
         lines.Add("  set \"_RET=!_fi_u!\" & goto :eof");
         lines.Add(")");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_fi_u!\") do set /a \"_fi_uh=%%A, _fi_ul=%%B\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_fi_u!\") do (set \"_fi_uh=%%A\" & set \"_fi_ul=%%B\")");
         lines.Add("if !_fi_uh! NEQ 0 goto :_f2i_ov");
         lines.Add("if !_fi_bits! EQU 32 if !_fi_sg! EQU 0 (set \"_RET=!_fi_ul!\" & goto :eof)");
         lines.Add("if !_fi_bits! EQU 32 (");
@@ -620,7 +620,7 @@ public static partial class BatchEmitter {
         lines.Add("call :__ply_f64_div \"!_frem_a!\" \"!_frem_b!\"");
         lines.Add("call :__ply_f64_round \"!_RET!\" \"0\"");
         lines.Add("call :__ply_f64_mul \"!_RET!\" \"!_frem_b!\"");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_RET!\") do (set /a \"_frem_nh=%%A^(-2147483647-1)\" & set \"_frem_neg=!_frem_nh!:%%B\")");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_RET!\") do (set \"_frem_nh=%%A\" & set /a \"_frem_nh^=(-2147483647-1)\" & set \"_frem_neg=!_frem_nh!:%%B\")");
         lines.Add("call :__ply_f64_add \"!_frem_a!\" \"!_frem_neg!\"");
         lines.Add("goto :eof");
       }
@@ -628,7 +628,7 @@ public static partial class BatchEmitter {
       if (this._usedHelpers.Contains("f64_class")) {
         lines.Add(":__ply_f64_class");
         lines.Add("setlocal EnableExtensions EnableDelayedExpansion");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do set /a \"_h=%%A, _l=%%B\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do (set \"_h=%%A\" & set \"_l=%%B\")");
         lines.Add("set /a \"_k=%~2, _s=(_h>>31)&1, _e=(_h>>20)&2047, _m=_h&1048575\"");
         lines.Add("set \"_nz=0\" & if !_m! NEQ 0 (set \"_nz=1\") else if !_l! NEQ 0 (set \"_nz=1\")");
         lines.Add("if !_k! EQU 0 (");
@@ -682,7 +682,7 @@ public static partial class BatchEmitter {
 
       if (this._usedHelpers.Contains("f64_round")) {
         lines.Add(":__ply_f64_round");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do set /a \"_frd_h=%%A, _frd_l=%%B\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do (set \"_frd_h=%%A\" & set \"_frd_l=%%B\")");
         lines.Add("set /a \"_frd_mode=%~2, _frd_s=(_frd_h>>31)&1, _frd_e=(_frd_h>>20)&2047, _frd_ue=_frd_e-1023, _frd_sh=_frd_s*(-2147483647-1)\"");
         lines.Add("if !_frd_e! EQU 2047 (set \"_RET=%~1\" & goto :eof)");
         lines.Add("if !_frd_ue! GEQ 52 (set \"_RET=%~1\" & goto :eof)");
@@ -729,7 +729,7 @@ public static partial class BatchEmitter {
 
       if (this._usedHelpers.Contains("f64_sqrt")) {
         lines.Add(":__ply_f64_sqrt");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do set /a \"_fsq_h=%%A, _fsq_l=%%B\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do (set \"_fsq_h=%%A\" & set \"_fsq_l=%%B\")");
         lines.Add("set /a \"_fsq_s=(_fsq_h>>31)&1, _fsq_e=(_fsq_h>>20)&2047, _fsq_m=_fsq_h&1048575\"");
         lines.Add("if !_fsq_e! EQU 2047 (");
         lines.Add("  if !_fsq_m! NEQ 0 (set \"_RET=2146959360:0\") else if !_fsq_l! NEQ 0 (set \"_RET=2146959360:0\") else if !_fsq_s! EQU 1 (set \"_RET=2146959360:0\") else (set \"_RET=%~1\")");
@@ -757,15 +757,15 @@ public static partial class BatchEmitter {
         lines.Add("set /a \"_fsq_g=_fsq_ql&1, _fsq_lsb=(_fsq_ql>>1)&1, _fsq_ql=((_fsq_ql>>1)&2147483647)|(_fsq_qh<<31), _fsq_qh=(_fsq_qh>>1)&2147483647\"");
         lines.Add("set \"_fsq_q=!_fsq_qh!:!_fsq_ql!\"");
         lines.Add("if !_fsq_g! EQU 1 (if !_fsq_rh! NEQ 0 (call :__ply_add64 \"!_fsq_q!\" \"0:1\" & set \"_fsq_q=!_RET!\") else if !_fsq_rl! NEQ 0 (call :__ply_add64 \"!_fsq_q!\" \"0:1\" & set \"_fsq_q=!_RET!\") else if !_fsq_lsb! EQU 1 (call :__ply_add64 \"!_fsq_q!\" \"0:1\" & set \"_fsq_q=!_RET!\"))");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_fsq_q!\") do set /a \"_fsq_fh=(_fsq_re<<20)|(%%A&1048575), _fsq_fl=%%B\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_fsq_q!\") do (set \"_fsq_fh=%%A\" & set \"_fsq_fl=%%B\" & set /a \"_fsq_fh=(_fsq_re<<20)|(_fsq_fh&1048575)\")");
         lines.Add("set \"_RET=!_fsq_fh!:!_fsq_fl!\"");
         lines.Add("goto :eof");
       }
 
       if (this._usedHelpers.Contains("f64_div")) {
         lines.Add(":__ply_f64_div");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do set /a \"_fd_ah=%%A, _fd_al=%%B\"");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~2\") do set /a \"_fd_bh=%%A, _fd_bl=%%B\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do (set \"_fd_ah=%%A\" & set \"_fd_al=%%B\")");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~2\") do (set \"_fd_bh=%%A\" & set \"_fd_bl=%%B\")");
         lines.Add("set /a \"_fd_sa=(_fd_ah>>31)&1, _fd_ea=(_fd_ah>>20)&2047, _fd_mah=_fd_ah&1048575, _fd_sb=(_fd_bh>>31)&1, _fd_eb=(_fd_bh>>20)&2047, _fd_mbh=_fd_bh&1048575, _fd_sr=_fd_sa^_fd_sb, _fd_sh=_fd_sr*(-2147483647-1)\"");
         lines.Add("if !_fd_ea! EQU 2047 (if !_fd_mah! NEQ 0 (set \"_RET=2146959360:0\" & goto :eof) else if !_fd_al! NEQ 0 (set \"_RET=2146959360:0\" & goto :eof))");
         lines.Add("if !_fd_eb! EQU 2047 (if !_fd_mbh! NEQ 0 (set \"_RET=2146959360:0\" & goto :eof) else if !_fd_bl! NEQ 0 (set \"_RET=2146959360:0\" & goto :eof))");
@@ -806,19 +806,19 @@ public static partial class BatchEmitter {
         lines.Add("set /a \"_fd_g=_fd_ql&1, _fd_lsb=(_fd_ql>>1)&1, _fd_ql=((_fd_ql>>1)&2147483647)|(_fd_qh<<31), _fd_qh=(_fd_qh>>1)&2147483647\"");
         lines.Add("set \"_fd_q=!_fd_qh!:!_fd_ql!\"");
         lines.Add("if !_fd_g! EQU 1 (if !_fd_mh! NEQ 0 (call :__ply_add64 \"!_fd_q!\" \"0:1\" & set \"_fd_q=!_RET!\") else if !_fd_ml! NEQ 0 (call :__ply_add64 \"!_fd_q!\" \"0:1\" & set \"_fd_q=!_RET!\") else if !_fd_lsb! EQU 1 (call :__ply_add64 \"!_fd_q!\" \"0:1\" & set \"_fd_q=!_RET!\"))");
-        lines.Add("for /f \"tokens=1 delims=:\" %%A in (\"!_fd_q!\") do set /a \"_fd_ov=(%%A>>21)&1\"");
+        lines.Add("for /f \"tokens=1 delims=:\" %%A in (\"!_fd_q!\") do (set \"_fd_ov=%%A\" & set /a \"_fd_ov=(_fd_ov>>21)&1\")");
         lines.Add("if !_fd_ov! EQU 1 (call :__ply_ushr64 \"!_fd_q!\" \"1\" & set \"_fd_q=!_RET!\" & set /a \"_fd_re+=1\")");
         lines.Add("if !_fd_re! GEQ 2047 (set /a \"_fd_fh=_fd_sh|2146435072\" & set \"_RET=!_fd_fh!:0\" & goto :eof)");
         lines.Add("if !_fd_re! LEQ 0 (set /a \"_fd_shf=1-_fd_re\" & if !_fd_shf! GTR 53 (set \"_RET=!_fd_sh!:0\" & goto :eof) else (call :__ply_ushr64 \"!_fd_q!\" \"!_fd_shf!\" & set \"_fd_q=!_RET!\" & set \"_fd_re=0\"))");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_fd_q!\") do set /a \"_fd_fh=_fd_sh|(_fd_re<<20)|(%%A&1048575), _fd_fl=%%B\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_fd_q!\") do (set \"_fd_fh=%%A\" & set \"_fd_fl=%%B\" & set /a \"_fd_fh=_fd_sh|(_fd_re<<20)|(_fd_fh&1048575)\")");
         lines.Add("set \"_RET=!_fd_fh!:!_fd_fl!\"");
         lines.Add("goto :eof");
       }
 
       if (this._usedHelpers.Contains("f64_mul")) {
         lines.Add(":__ply_f64_mul");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do set /a \"_fm_ah=%%A, _fm_al=%%B\"");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~2\") do set /a \"_fm_bh=%%A, _fm_bl=%%B\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do (set \"_fm_ah=%%A\" & set \"_fm_al=%%B\")");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~2\") do (set \"_fm_bh=%%A\" & set \"_fm_bl=%%B\")");
         lines.Add("set /a \"_fm_sa=(_fm_ah>>31)&1, _fm_ea=(_fm_ah>>20)&2047, _fm_mah=_fm_ah&1048575, _fm_sb=(_fm_bh>>31)&1, _fm_eb=(_fm_bh>>20)&2047, _fm_mbh=_fm_bh&1048575, _fm_sr=_fm_sa^_fm_sb, _fm_sh=_fm_sr*(-2147483647-1)\"");
         lines.Add("if !_fm_ea! EQU 2047 (if !_fm_mah! NEQ 0 (set \"_RET=2146959360:0\" & goto :eof) else if !_fm_al! NEQ 0 (set \"_RET=2146959360:0\" & goto :eof))");
         lines.Add("if !_fm_eb! EQU 2047 (if !_fm_mbh! NEQ 0 (set \"_RET=2146959360:0\" & goto :eof) else if !_fm_bl! NEQ 0 (set \"_RET=2146959360:0\" & goto :eof))");
@@ -838,42 +838,42 @@ public static partial class BatchEmitter {
         lines.Add("if !_fm_eb! GTR 0 (set /a \"_fm_mbh|=1048576\") else (set /a \"_fm_eb=1\")");
         lines.Add("set \"_fm_ma=!_fm_mah!:!_fm_al!\" & set \"_fm_mb=!_fm_mbh!:!_fm_bl!\"");
         lines.Add(":_fm_na");
-        lines.Add("for /f \"tokens=1 delims=:\" %%A in (\"!_fm_ma!\") do set /a \"_fm_hb=(%%A>>20)&1\"");
+        lines.Add("for /f \"tokens=1 delims=:\" %%A in (\"!_fm_ma!\") do (set \"_fm_hb=%%A\" & set /a \"_fm_hb=(_fm_hb>>20)&1\")");
         lines.Add("if !_fm_hb! EQU 0 (call :__ply_shl64 \"!_fm_ma!\" \"1\" & set \"_fm_ma=!_RET!\" & set /a \"_fm_ea-=1\" & goto :_fm_na)");
         lines.Add(":_fm_nb");
-        lines.Add("for /f \"tokens=1 delims=:\" %%A in (\"!_fm_mb!\") do set /a \"_fm_hb=(%%A>>20)&1\"");
+        lines.Add("for /f \"tokens=1 delims=:\" %%A in (\"!_fm_mb!\") do (set \"_fm_hb=%%A\" & set /a \"_fm_hb=(_fm_hb>>20)&1\")");
         lines.Add("if !_fm_hb! EQU 0 (call :__ply_shl64 \"!_fm_mb!\" \"1\" & set \"_fm_mb=!_RET!\" & set /a \"_fm_eb-=1\" & goto :_fm_nb)");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_fm_ma!\") do set /a \"_fm_a1=(%%A<<5)|((%%B>>27)&31), _fm_a0=%%B&134217727\"");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_fm_mb!\") do set /a \"_fm_b1=(%%A<<5)|((%%B>>27)&31), _fm_b0=%%B&134217727\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_fm_ma!\") do (set \"_fm_a1=%%A\" & set \"_fm_a0=%%B\" & set /a \"_fm_a1=(_fm_a1<<5)|((_fm_a0>>27)&31), _fm_a0&=134217727\")");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_fm_mb!\") do (set \"_fm_b1=%%A\" & set \"_fm_b0=%%B\" & set /a \"_fm_b1=(_fm_b1<<5)|((_fm_b0>>27)&31), _fm_b0&=134217727\")");
         lines.Add("call :__ply_mul64 \"0:!_fm_a0!\" \"0:!_fm_b0!\" & set \"_fm_p00=!_RET!\"");
         lines.Add("call :__ply_mul64 \"0:!_fm_a1!\" \"0:!_fm_b0!\" & set \"_fm_p10=!_RET!\"");
         lines.Add("call :__ply_mul64 \"0:!_fm_a0!\" \"0:!_fm_b1!\" & set \"_fm_p01=!_RET!\"");
         lines.Add("call :__ply_mul64 \"0:!_fm_a1!\" \"0:!_fm_b1!\" & set \"_fm_p11=!_RET!\"");
         lines.Add("call :__ply_ushr64 \"!_fm_p00!\" \"27\" & set \"_fm_c0=!_RET!\"");
-        lines.Add("for /f \"tokens=2 delims=:\" %%B in (\"!_fm_p00!\") do set /a \"_fm_st0=%%B&134217727\"");
+        lines.Add("for /f \"tokens=2 delims=:\" %%B in (\"!_fm_p00!\") do (set \"_fm_st0=%%B\" & set /a \"_fm_st0&=134217727\")");
         lines.Add("call :__ply_add64 \"!_fm_p10!\" \"!_fm_p01!\" & call :__ply_add64 \"!_RET!\" \"!_fm_c0!\" & set \"_fm_mid=!_RET!\"");
         lines.Add("call :__ply_ushr64 \"!_fm_mid!\" \"27\" & call :__ply_add64 \"!_fm_p11!\" \"!_RET!\" & set \"_fm_hi=!_RET!\"");
-        lines.Add("for /f \"tokens=2 delims=:\" %%B in (\"!_fm_mid!\") do set /a \"_fm_midlo=%%B&134217727\"");
+        lines.Add("for /f \"tokens=2 delims=:\" %%B in (\"!_fm_mid!\") do (set \"_fm_midlo=%%B\" & set /a \"_fm_midlo&=134217727\")");
         lines.Add("call :__ply_shl64 \"!_fm_hi!\" \"2\" & set \"_fm_mr=!_RET!\"");
         lines.Add("set /a \"_fm_top2=(_fm_midlo>>25)&3, _fm_st=(_fm_midlo&33554431)|_fm_st0\"");
         lines.Add("call :__ply_add64 \"!_fm_mr!\" \"0:!_fm_top2!\" & set \"_fm_mr=!_RET!\"");
         lines.Add("set /a \"_fm_re=_fm_ea+_fm_eb-1023\"");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_fm_mr!\") do set /a \"_fm_hb=(%%A>>21)&1, _fm_rl=%%B\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_fm_mr!\") do (set \"_fm_hb=%%A\" & set \"_fm_rl=%%B\" & set /a \"_fm_hb=(_fm_hb>>21)&1\")");
         lines.Add("if !_fm_hb! EQU 1 (set /a \"_fm_g=_fm_rl&1\" & call :__ply_ushr64 \"!_fm_mr!\" \"1\" & set \"_fm_mr=!_RET!\" & set /a \"_fm_re+=1\") else (set /a \"_fm_g=(_fm_midlo>>24)&1, _fm_st=(_fm_midlo&16777215)|_fm_st0\")");
-        lines.Add("if !_fm_g! EQU 1 (for /f \"tokens=2 delims=:\" %%B in (\"!_fm_mr!\") do set /a \"_fm_lsb=%%B&1\" & if !_fm_st! NEQ 0 (call :__ply_add64 \"!_fm_mr!\" \"0:1\" & set \"_fm_mr=!_RET!\") else if !_fm_lsb! EQU 1 (call :__ply_add64 \"!_fm_mr!\" \"0:1\" & set \"_fm_mr=!_RET!\"))");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_fm_mr!\") do set /a \"_fm_rh=%%A, _fm_rl=%%B, _fm_ov=(%%A>>21)&1\"");
+        lines.Add("if !_fm_g! EQU 1 (for /f \"tokens=2 delims=:\" %%B in (\"!_fm_mr!\") do (set \"_fm_lsb=%%B\" & set /a \"_fm_lsb&=1\") & if !_fm_st! NEQ 0 (call :__ply_add64 \"!_fm_mr!\" \"0:1\" & set \"_fm_mr=!_RET!\") else if !_fm_lsb! EQU 1 (call :__ply_add64 \"!_fm_mr!\" \"0:1\" & set \"_fm_mr=!_RET!\"))");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_fm_mr!\") do (set \"_fm_rh=%%A\" & set \"_fm_rl=%%B\" & set /a \"_fm_ov=(_fm_rh>>21)&1\")");
         lines.Add("if !_fm_ov! EQU 1 (call :__ply_ushr64 \"!_fm_mr!\" \"1\" & set \"_fm_mr=!_RET!\" & set /a \"_fm_re+=1\")");
         lines.Add("if !_fm_re! GEQ 2047 (set /a \"_fm_fh=_fm_sh|2146435072\" & set \"_RET=!_fm_fh!:0\" & goto :eof)");
         lines.Add("if !_fm_re! LEQ 0 (set /a \"_fm_shf=1-_fm_re\" & if !_fm_shf! GTR 53 (set \"_RET=!_fm_sh!:0\" & goto :eof) else (call :__ply_ushr64 \"!_fm_mr!\" \"!_fm_shf!\" & set \"_fm_mr=!_RET!\" & set \"_fm_re=0\"))");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_fm_mr!\") do set /a \"_fm_fh=_fm_sh|(_fm_re<<20)|(%%A&1048575), _fm_fl=%%B\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_fm_mr!\") do (set \"_fm_fh=%%A\" & set \"_fm_fl=%%B\" & set /a \"_fm_fh=_fm_sh|(_fm_re<<20)|(_fm_fh&1048575)\")");
         lines.Add("set \"_RET=!_fm_fh!:!_fm_fl!\"");
         lines.Add("goto :eof");
       }
 
       if (this._usedHelpers.Contains("f64_add")) {
         lines.Add(":__ply_f64_add");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do set /a \"_fad_ah=%%A, _fad_al=%%B\"");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~2\") do set /a \"_fad_bh=%%A, _fad_bl=%%B\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do (set \"_fad_ah=%%A\" & set \"_fad_al=%%B\")");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~2\") do (set \"_fad_bh=%%A\" & set \"_fad_bl=%%B\")");
         lines.Add("set /a \"_fad_sa=(_fad_ah>>31)&1, _fad_ea=(_fad_ah>>20)&2047, _fad_mah=_fad_ah&1048575\"");
         lines.Add("set /a \"_fad_sb=(_fad_bh>>31)&1, _fad_eb=(_fad_bh>>20)&2047, _fad_mbh=_fad_bh&1048575\"");
         lines.Add("if !_fad_ea! EQU 2047 (if !_fad_mah! NEQ 0 (set \"_RET=2146959360:0\" & goto :eof) else if !_fad_al! NEQ 0 (set \"_RET=2146959360:0\" & goto :eof))");
@@ -904,29 +904,29 @@ public static partial class BatchEmitter {
         lines.Add("if !_fad_diff! GTR 56 (set \"_fad_mb=0:1\") else if !_fad_diff! GTR 0 (");
         lines.Add("  call :__ply_ushr64 \"!_fad_mb!\" \"!_fad_diff!\" & set \"_fad_mb2=!_RET!\"");
         lines.Add("  call :__ply_shl64 \"!_fad_mb2!\" \"!_fad_diff!\"");
-        lines.Add("  if not \"!_RET!\"==\"!_fad_mb!\" (for /f \"tokens=1,2 delims=:\" %%A in (\"!_fad_mb2!\") do (set /a \"_fad_sl=%%B|1\" & set \"_fad_mb2=%%A:!_fad_sl!\"))");
+        lines.Add("  if not \"!_RET!\"==\"!_fad_mb!\" (for /f \"tokens=1,2 delims=:\" %%A in (\"!_fad_mb2!\") do (set \"_fad_sl=%%B\" & set /a \"_fad_sl|=1\" & set \"_fad_mb2=%%A:!_fad_sl!\"))");
         lines.Add("  set \"_fad_mb=!_fad_mb2!\"");
         lines.Add(")");
         lines.Add("if !_fad_sa! EQU !_fad_sb! (call :__ply_add64 \"!_fad_ma!\" \"!_fad_mb!\" & set \"_fad_mr=!_RET!\") else (call :__ply_sub64 \"!_fad_ma!\" \"!_fad_mb!\" & set \"_fad_mr=!_RET!\")");
         lines.Add("if \"!_fad_mr!\"==\"0:0\" (set \"_RET=0:0\" & goto :eof)");
         lines.Add("set /a \"_fad_re=_fad_ea\"");
         lines.Add(":_fa_norm_hi");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_fad_mr!\") do set /a \"_fad_rh=%%A, _fad_rl=%%B, _fad_ov=(%%A>>24)&255\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_fad_mr!\") do (set \"_fad_rh=%%A\" & set \"_fad_rl=%%B\" & set /a \"_fad_ov=(_fad_rh>>24)&255\")");
         lines.Add("if !_fad_ov! NEQ 0 (");
         lines.Add("  set /a \"_fad_st=_fad_rl&1\"");
         lines.Add("  call :__ply_ushr64 \"!_fad_mr!\" \"1\" & set \"_fad_mr=!_RET!\"");
-        lines.Add("  if !_fad_st! EQU 1 for /f \"tokens=1,2 delims=:\" %%A in (\"!_fad_mr!\") do (set /a \"_fad_nl=%%B|1\" & set \"_fad_mr=%%A:!_fad_nl!\")");
+        lines.Add("  if !_fad_st! EQU 1 for /f \"tokens=1,2 delims=:\" %%A in (\"!_fad_mr!\") do (set \"_fad_nl=%%B\" & set /a \"_fad_nl|=1\" & set \"_fad_mr=%%A:!_fad_nl!\")");
         lines.Add("  set /a \"_fad_re+=1\" & goto :_fa_norm_hi");
         lines.Add(")");
         lines.Add(":_fa_norm_lo");
-        lines.Add("for /f \"tokens=1 delims=:\" %%A in (\"!_fad_mr!\") do set /a \"_fad_hb=(%%A>>23)&1\"");
+        lines.Add("for /f \"tokens=1 delims=:\" %%A in (\"!_fad_mr!\") do (set \"_fad_hb=%%A\" & set /a \"_fad_hb=(_fad_hb>>23)&1\")");
         lines.Add("if !_fad_hb! EQU 0 if !_fad_re! GTR 1 (call :__ply_shl64 \"!_fad_mr!\" \"1\" & set \"_fad_mr=!_RET!\" & set /a \"_fad_re-=1\" & goto :_fa_norm_lo)");
-        lines.Add("for /f \"tokens=2 delims=:\" %%B in (\"!_fad_mr!\") do set /a \"_fad_grs=%%B&7, _fad_lsb=(%%B>>3)&1\"");
+        lines.Add("for /f \"tokens=2 delims=:\" %%B in (\"!_fad_mr!\") do (set \"_fad_ml=%%B\" & set /a \"_fad_grs=_fad_ml&7, _fad_lsb=(_fad_ml>>3)&1\")");
         lines.Add("call :__ply_ushr64 \"!_fad_mr!\" \"3\" & set \"_fad_mr=!_RET!\"");
         lines.Add("if !_fad_grs! GTR 4 (call :__ply_add64 \"!_fad_mr!\" \"0:1\" & set \"_fad_mr=!_RET!\") else if !_fad_grs! EQU 4 if !_fad_lsb! EQU 1 (call :__ply_add64 \"!_fad_mr!\" \"0:1\" & set \"_fad_mr=!_RET!\")");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_fad_mr!\") do set /a \"_fad_rh=%%A, _fad_rl=%%B, _fad_ov=(%%A>>21)&1\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_fad_mr!\") do (set \"_fad_rh=%%A\" & set \"_fad_rl=%%B\" & set /a \"_fad_ov=(_fad_rh>>21)&1\")");
         lines.Add("if !_fad_ov! EQU 1 (call :__ply_ushr64 \"!_fad_mr!\" \"1\" & set \"_fad_mr=!_RET!\" & set /a \"_fad_re+=1\")");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_fad_mr!\") do set /a \"_fad_rh=%%A, _fad_rl=%%B\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_fad_mr!\") do (set \"_fad_rh=%%A\" & set \"_fad_rl=%%B\")");
         lines.Add("set /a \"_fad_sh=_fad_sa*(-2147483647-1)\"");
         lines.Add("if !_fad_re! GEQ 2047 (set /a \"_fad_fh=_fad_sh|2146435072\" & set \"_RET=!_fad_fh!:0\" & goto :eof)");
         lines.Add("set /a \"_fad_hb=(_fad_rh>>20)&1\"");
@@ -938,8 +938,8 @@ public static partial class BatchEmitter {
 
       if (this._usedHelpers.Contains("f64_cmp")) {
         lines.Add(":__ply_f64_cmp");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do set /a \"_fcm_ah=%%A, _fcm_al=%%B\"");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~2\") do set /a \"_fcm_bh=%%A, _fcm_bl=%%B\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do (set \"_fcm_ah=%%A\" & set \"_fcm_al=%%B\")");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~2\") do (set \"_fcm_bh=%%A\" & set \"_fcm_bl=%%B\")");
         lines.Add("set /a \"_fcm_ae=(_fcm_ah>>20)&2047, _fcm_am=_fcm_ah&1048575, _fcm_be=(_fcm_bh>>20)&2047, _fcm_bm=_fcm_bh&1048575\"");
         lines.Add("if !_fcm_ae! EQU 2047 (if !_fcm_am! NEQ 0 (set \"_RET=2\" & goto :eof) else if !_fcm_al! NEQ 0 (set \"_RET=2\" & goto :eof))");
         lines.Add("if !_fcm_be! EQU 2047 (if !_fcm_bm! NEQ 0 (set \"_RET=2\" & goto :eof) else if !_fcm_bl! NEQ 0 (set \"_RET=2\" & goto :eof))");
@@ -961,9 +961,9 @@ public static partial class BatchEmitter {
         lines.Add("set \"_i2f_v=%~1\" & set /a \"_i2f_sg=%~2\"");
         lines.Add("if \"!_i2f_v!\"==\"0:0\" (set \"_RET=0:0\" & goto :eof)");
         lines.Add("set \"_i2f_neg=0\"");
-        lines.Add("for /f \"tokens=1 delims=:\" %%A in (\"!_i2f_v!\") do set /a \"_i2f_s=(%%A>>31)&1\"");
+        lines.Add("for /f \"tokens=1 delims=:\" %%A in (\"!_i2f_v!\") do (set \"_i2f_s=%%A\" & set /a \"_i2f_s=(_i2f_s>>31)&1\")");
         lines.Add("if !_i2f_sg! EQU 1 if !_i2f_s! EQU 1 (set \"_i2f_neg=1\" & call :__ply_neg64 \"!_i2f_v!\" & set \"_i2f_v=!_RET!\")");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_i2f_v!\") do set /a \"_i2f_hi=%%A, _i2f_lo=%%B, _i2f_msb=0\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_i2f_v!\") do (set \"_i2f_hi=%%A\" & set \"_i2f_lo=%%B\" & set /a \"_i2f_msb=0\")");
         lines.Add("if !_i2f_hi! NEQ 0 (set /a \"_i2f_msb=32, _i2f_w=_i2f_hi\") else (set /a \"_i2f_w=_i2f_lo\")");
         lines.Add("set /a \"_i2f_t=(_i2f_w>>16)&65535\" & if !_i2f_t! NEQ 0 set /a \"_i2f_msb+=16, _i2f_w=_i2f_t\"");
         lines.Add("set /a \"_i2f_t=(_i2f_w>>8)&255\" & if !_i2f_t! NEQ 0 set /a \"_i2f_msb+=8, _i2f_w=_i2f_t\"");
@@ -975,21 +975,21 @@ public static partial class BatchEmitter {
         lines.Add("  set /a \"_i2f_shf=_i2f_msb-52\"");
         lines.Add("  call :__ply_ushr64 \"!_i2f_v!\" \"!_i2f_shf!\" & set \"_i2f_m=!_RET!\"");
         lines.Add("  set /a \"_i2f_gpos=_i2f_shf-1\"");
-        lines.Add("  for /f \"tokens=2 delims=:\" %%B in (\"!_i2f_v!\") do set /a \"_i2f_g=(%%B>>_i2f_gpos)&1, _i2f_st=%%B&((1<<_i2f_gpos)-1)\"");
-        lines.Add("  for /f \"tokens=2 delims=:\" %%B in (\"!_i2f_m!\") do set /a \"_i2f_lsb=%%B&1\"");
+        lines.Add("  for /f \"tokens=2 delims=:\" %%B in (\"!_i2f_v!\") do (set \"_i2f_vl=%%B\" & set /a \"_i2f_g=(_i2f_vl>>_i2f_gpos)&1, _i2f_st=_i2f_vl&((1<<_i2f_gpos)-1)\")");
+        lines.Add("  for /f \"tokens=2 delims=:\" %%B in (\"!_i2f_m!\") do (set \"_i2f_lsb=%%B\" & set /a \"_i2f_lsb&=1\")");
         lines.Add("  if !_i2f_g! EQU 1 (if !_i2f_st! NEQ 0 (call :__ply_add64 \"!_i2f_m!\" \"0:1\" & set \"_i2f_m=!_RET!\") else if !_i2f_lsb! EQU 1 (call :__ply_add64 \"!_i2f_m!\" \"0:1\" & set \"_i2f_m=!_RET!\"))");
-        lines.Add("  for /f \"tokens=1 delims=:\" %%A in (\"!_i2f_m!\") do set /a \"_i2f_ov=(%%A>>21)&1\"");
+        lines.Add("  for /f \"tokens=1 delims=:\" %%A in (\"!_i2f_m!\") do (set \"_i2f_ov=%%A\" & set /a \"_i2f_ov=(_i2f_ov>>21)&1\")");
         lines.Add("  if !_i2f_ov! EQU 1 (call :__ply_ushr64 \"!_i2f_m!\" \"1\" & set \"_i2f_m=!_RET!\" & set /a \"_i2f_exp+=1\")");
         lines.Add(")");
         lines.Add("set /a \"_i2f_sh=_i2f_neg*(-2147483647-1)\"");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_i2f_m!\") do set /a \"_i2f_fh=_i2f_sh|(_i2f_exp<<20)|(%%A&1048575), _i2f_fl=%%B\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_i2f_m!\") do (set \"_i2f_fh=%%A\" & set \"_i2f_fl=%%B\" & set /a \"_i2f_fh=_i2f_sh|(_i2f_exp<<20)|(_i2f_fh&1048575)\")");
         lines.Add("set \"_RET=!_i2f_fh!:!_i2f_fl!\"");
         lines.Add("goto :eof");
       }
 
       if (this._usedHelpers.Contains("f32_conv")) {
         lines.Add(":__ply_f32_to_f64");
-        lines.Add("set /a \"_f32d_x=%~1, _f32d_s=(_f32d_x>>31)&1, _f32d_e=(_f32d_x>>23)&255, _f32d_m=_f32d_x&8388607\"");
+        lines.Add("set \"_f32d_x=%~1\" & set /a \"_f32d_s=(_f32d_x>>31)&1, _f32d_e=(_f32d_x>>23)&255, _f32d_m=_f32d_x&8388607\"");
         lines.Add("set /a \"_f32d_sh=_f32d_s*(-2147483647-1)\"");
         lines.Add("if !_f32d_e! EQU 255 (");
         lines.Add("  if !_f32d_m! EQU 0 (set /a \"_f32d_dh=_f32d_sh|2146435072\" & set \"_RET=!_f32d_dh!:0\") else (set \"_RET=2146959360:0\")");
@@ -1009,7 +1009,7 @@ public static partial class BatchEmitter {
         lines.Add("goto :eof");
 
         lines.Add(":__ply_f64_to_f32");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do set /a \"_f64s_h=%%A, _f64s_l=%%B\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do (set \"_f64s_h=%%A\" & set \"_f64s_l=%%B\")");
         lines.Add("set /a \"_f64s_s=(_f64s_h>>31)&1, _f64s_e=(_f64s_h>>20)&2047, _f64s_mh=_f64s_h&1048575, _f64s_sh=_f64s_s*(-2147483647-1)\"");
         lines.Add("if !_f64s_e! EQU 2047 (");
         lines.Add("  set \"_RET=2143289344\"");

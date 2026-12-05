@@ -244,7 +244,7 @@ public static partial class BatchEmitter {
 
       if (this._usedHelpers.Contains("cmp_u32")) {
         lines.Add(":__ply_cmp_u32");
-        lines.Add("set /a \"_cu32_a=%~1^(-2147483647-1), _cu32_b=%~2^(-2147483647-1), _cu32_sa=(_cu32_a>>31)&1, _cu32_sb=(_cu32_b>>31)&1\"");
+        lines.Add("set \"_cu32_a=%~1\" & set \"_cu32_b=%~2\" & set /a \"_cu32_a^=(-2147483647-1), _cu32_b^=(-2147483647-1), _cu32_sa=(_cu32_a>>31)&1, _cu32_sb=(_cu32_b>>31)&1\"");
         lines.Add("if !_cu32_sa! GTR !_cu32_sb! (set \"_RET=-1\" & goto :eof)");
         lines.Add("if !_cu32_sa! LSS !_cu32_sb! (set \"_RET=1\" & goto :eof)");
         lines.Add("set /a \"_cu32_ma=_cu32_a&2147483647, _cu32_mb=_cu32_b&2147483647\"");
@@ -255,7 +255,7 @@ public static partial class BatchEmitter {
       if (this._usedHelpers.Contains("udiv32")) {
         lines.Add(":__ply_udiv32");
         lines.Add($"if \"%~2\"==\"0\" (call :__ply_trap {this._classIds[IrExceptionClass.DivideByZeroException]} \"PLY_BATCH_TRAP=DivideByZero\" & goto :eof)");
-        lines.Add("set /a \"_ud_a=%~1, _ud_b=%~2, _ud_q=0, _ud_r=0\"");
+        lines.Add("set \"_ud_a=%~1\" & set \"_ud_b=%~2\" & set /a \"_ud_q=0, _ud_r=0\"");
         lines.Add("for /l %%I in (31,-1,0) do (");
         lines.Add("  set /a \"_ud_r=(_ud_r<<1)|((_ud_a>>%%I)&1)\"");
         lines.Add("  set /a \"_ua=_ud_r^(-2147483647-1), _ub=_ud_b^(-2147483647-1)\"");
@@ -271,7 +271,7 @@ public static partial class BatchEmitter {
 
       if (this._usedHelpers.Contains("mulchk32")) {
         lines.Add(":__ply_mulchk32");
-        lines.Add("set /a \"_ma=%~1, _mb=%~2\"");
+        lines.Add("set \"_ma=%~1\" & set \"_mb=%~2\"");
         lines.Add("if !_ma! EQU 0 (set \"_RET=0\" & goto :eof)");
         lines.Add("if !_mb! EQU 0 (set \"_RET=0\" & goto :eof)");
         lines.Add("set /a \"_mp=_ma*_mb, _mn=-2147483647-1\"");
@@ -286,7 +286,7 @@ public static partial class BatchEmitter {
       if (this._usedHelpers.Contains("fmt_u32")) {
         lines.Add(":__ply_fmt_u32");
         lines.Add("setlocal EnableExtensions EnableDelayedExpansion");
-        lines.Add("set /a \"_x=%~1, _s=(_x>>31)&1\"");
+        lines.Add("set \"_x=%~1\" & set /a \"_s=(_x>>31)&1\"");
         lines.Add("if !_s! EQU 0 (set \"_RET=!_x!\" & goto :_fu32_d)");
         lines.Add("set /a \"_h=(_x>>1)&2147483647, _q=_h/5, _r=(_x&1)+(_h%%5)*2\"");
         lines.Add("if !_r! GEQ 10 set /a \"_q+=1, _r-=10\"");
@@ -389,8 +389,8 @@ public static partial class BatchEmitter {
     private void Emit64BitHelpers(List<string> lines) {
       if (this._usedHelpers.Contains("add64")) {
         lines.Add(":__ply_add64");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do set /a \"_a64_h1=%%A, _a64_l1=%%B\"");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~2\") do set /a \"_a64_h2=%%A, _a64_l2=%%B\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do (set \"_a64_h1=%%A\" & set \"_a64_l1=%%B\")");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~2\") do (set \"_a64_h2=%%A\" & set \"_a64_l2=%%B\")");
         lines.Add("set /a \"_a64_lo=_a64_l1+_a64_l2, _a64_s1=(_a64_l1>>31)&1, _a64_s2=(_a64_l2>>31)&1, _a64_ss=(_a64_lo>>31)&1\"");
         lines.Add("set /a \"_a64_cy=(_a64_s1&_a64_s2)|((_a64_s1|_a64_s2)&(_a64_ss^1)), _a64_hi=_a64_h1+_a64_h2+_a64_cy\"");
         lines.Add("set \"_RET=!_a64_hi!:!_a64_lo!\"");
@@ -399,8 +399,8 @@ public static partial class BatchEmitter {
 
       if (this._usedHelpers.Contains("sub64")) {
         lines.Add(":__ply_sub64");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do set /a \"_s64_h1=%%A, _s64_l1=%%B\"");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~2\") do set /a \"_s64_h2=%%A, _s64_l2=%%B\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do (set \"_s64_h1=%%A\" & set \"_s64_l1=%%B\")");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~2\") do (set \"_s64_h2=%%A\" & set \"_s64_l2=%%B\")");
         lines.Add("set /a \"_s64_lo=_s64_l1-_s64_l2, _s64_s1=(_s64_l1>>31)&1, _s64_s2=(_s64_l2>>31)&1, _s64_sd=(_s64_lo>>31)&1\"");
         lines.Add("set /a \"_s64_bw=((_s64_s1^1)&_s64_s2)|(((_s64_s1^_s64_s2)^1)&_s64_sd), _s64_hi=_s64_h1-_s64_h2-_s64_bw\"");
         lines.Add("set \"_RET=!_s64_hi!:!_s64_lo!\"");
@@ -415,8 +415,8 @@ public static partial class BatchEmitter {
 
       if (this._usedHelpers.Contains("mul64")) {
         lines.Add(":__ply_mul64");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do set /a \"_m64_h1=%%A, _m64_l1=%%B\"");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~2\") do set /a \"_m64_h2=%%A, _m64_l2=%%B\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do (set \"_m64_h1=%%A\" & set \"_m64_l1=%%B\")");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~2\") do (set \"_m64_h2=%%A\" & set \"_m64_l2=%%B\")");
         lines.Add("set /a \"_m64_a0=_m64_l1&65535, _m64_a1=(_m64_l1>>16)&65535, _m64_b0=_m64_l2&65535, _m64_b1=(_m64_l2>>16)&65535\"");
         lines.Add("set /a \"_m64_p00=_m64_a0*_m64_b0, _m64_p01=_m64_a0*_m64_b1, _m64_p10=_m64_a1*_m64_b0, _m64_p11=_m64_a1*_m64_b1\"");
         lines.Add("set /a \"_m64_m=((_m64_p00>>16)&65535)+(_m64_p01&65535)+(_m64_p10&65535)\"");
@@ -427,8 +427,8 @@ public static partial class BatchEmitter {
 
       if (this._usedHelpers.Contains("bit64")) {
         lines.Add(":__ply_bit64");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~2\") do set /a \"_b64_h1=%%A, _b64_l1=%%B\"");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~3\") do set /a \"_b64_h2=%%A, _b64_l2=%%B\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~2\") do (set \"_b64_h1=%%A\" & set \"_b64_l1=%%B\")");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~3\") do (set \"_b64_h2=%%A\" & set \"_b64_l2=%%B\")");
         lines.Add("if \"%~1\"==\"and\" set /a \"_b64_hi=_b64_h1&_b64_h2, _b64_lo=_b64_l1&_b64_l2\"");
         lines.Add("if \"%~1\"==\"or\" set /a \"_b64_hi=_b64_h1|_b64_h2, _b64_lo=_b64_l1|_b64_l2\"");
         lines.Add("if \"%~1\"==\"xor\" set /a \"_b64_hi=_b64_h1^_b64_h2, _b64_lo=_b64_l1^_b64_l2\"");
@@ -439,7 +439,7 @@ public static partial class BatchEmitter {
 
       if (this._usedHelpers.Contains("shl64")) {
         lines.Add(":__ply_shl64");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do set /a \"_sl64_h=%%A, _sl64_l=%%B\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do (set \"_sl64_h=%%A\" & set \"_sl64_l=%%B\")");
         lines.Add("set /a \"_sl64_c=%~2&63\"");
         lines.Add("if !_sl64_c! EQU 0 (set \"_RET=!_sl64_h!:!_sl64_l!\" & goto :eof)");
         lines.Add("if !_sl64_c! EQU 32 (set \"_RET=!_sl64_l!:0\" & goto :eof)");
@@ -451,7 +451,7 @@ public static partial class BatchEmitter {
 
       if (this._usedHelpers.Contains("shr64")) {
         lines.Add(":__ply_shr64");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do set /a \"_sr64_h=%%A, _sr64_l=%%B\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do (set \"_sr64_h=%%A\" & set \"_sr64_l=%%B\")");
         lines.Add("set /a \"_sr64_c=%~2&63, _sr64_sg=-((_sr64_h>>31)&1)\"");
         lines.Add("if !_sr64_c! EQU 0 (set \"_RET=!_sr64_h!:!_sr64_l!\" & goto :eof)");
         lines.Add("if !_sr64_c! EQU 32 (set \"_RET=!_sr64_sg!:!_sr64_h!\" & goto :eof)");
@@ -463,7 +463,7 @@ public static partial class BatchEmitter {
 
       if (this._usedHelpers.Contains("ushr64")) {
         lines.Add(":__ply_ushr64");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do set /a \"_ur64_h=%%A, _ur64_l=%%B\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do (set \"_ur64_h=%%A\" & set \"_ur64_l=%%B\")");
         lines.Add("set /a \"_ur64_c=%~2&63\"");
         lines.Add("if !_ur64_c! EQU 0 (set \"_RET=!_ur64_h!:!_ur64_l!\" & goto :eof)");
         lines.Add("if !_ur64_c! EQU 32 (set \"_RET=0:!_ur64_h!\" & goto :eof)");
@@ -475,8 +475,8 @@ public static partial class BatchEmitter {
 
       if (this._usedHelpers.Contains("cmp_i64")) {
         lines.Add(":__ply_cmp_i64");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do set /a \"_ci64_h1=%%A, _ci64_l1=%%B\"");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~2\") do set /a \"_ci64_h2=%%A, _ci64_l2=%%B\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do (set \"_ci64_h1=%%A\" & set \"_ci64_l1=%%B\")");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~2\") do (set \"_ci64_h2=%%A\" & set \"_ci64_l2=%%B\")");
         lines.Add("set /a \"_ci64_s1=(_ci64_h1>>31)&1, _ci64_s2=(_ci64_h2>>31)&1\"");
         lines.Add("if !_ci64_s1! GTR !_ci64_s2! (set \"_RET=-1\" & goto :eof)");
         lines.Add("if !_ci64_s1! LSS !_ci64_s2! (set \"_RET=1\" & goto :eof)");
@@ -489,8 +489,8 @@ public static partial class BatchEmitter {
 
       if (this._usedHelpers.Contains("cmp_u64")) {
         lines.Add(":__ply_cmp_u64");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do set /a \"_cu64_h1=%%A, _cu64_l1=%%B\"");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~2\") do set /a \"_cu64_h2=%%A, _cu64_l2=%%B\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~1\") do (set \"_cu64_h1=%%A\" & set \"_cu64_l1=%%B\")");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"%~2\") do (set \"_cu64_h2=%%A\" & set \"_cu64_l2=%%B\")");
         lines.Add("call :__ply_cmp_u32 \"!_cu64_h1!\" \"!_cu64_h2!\"");
         lines.Add("if \"!_RET!\"==\"0\" call :__ply_cmp_u32 \"!_cu64_l1!\" \"!_cu64_l2!\"");
         lines.Add("goto :eof");
@@ -501,7 +501,7 @@ public static partial class BatchEmitter {
         lines.Add($"if \"%~2\"==\"0:0\" (call :__ply_trap {this._classIds[IrExceptionClass.DivideByZeroException]} \"PLY_BATCH_TRAP=DivideByZero\" & goto :eof)");
         lines.Add("set \"_u64_a=%~1\"");
         lines.Add("set \"_u64_b=%~2\"");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_u64_a!\") do (set /a \"_u64_ah=%%A, _u64_al=%%B\")");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_u64_a!\") do (set \"_u64_ah=%%A\" & set \"_u64_al=%%B\")");
         lines.Add("set \"_u64_q=0:0\"");
         lines.Add("set \"_u64_r=0:0\"");
         lines.Add("for /l %%I in (63,-1,0) do (");
@@ -529,8 +529,8 @@ public static partial class BatchEmitter {
         lines.Add($"if \"%~1\"==\"-2147483648:0\" if \"%~2\"==\"-1:-1\" (call :__ply_trap {this._classIds[IrExceptionClass.OverflowException]} \"PLY_BATCH_TRAP=IntegerOverflow\" & goto :eof)");
         lines.Add("set \"_s64_a=%~1\"");
         lines.Add("set \"_s64_b=%~2\"");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_s64_a!\") do set /a \"_s64_sa=(%%A>>31)&1\"");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_s64_b!\") do set /a \"_s64_sb=(%%A>>31)&1\"");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_s64_a!\") do (set \"_s64_sa=%%A\" & set /a \"_s64_sa=(_s64_sa>>31)&1\")");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_s64_b!\") do (set \"_s64_sb=%%A\" & set /a \"_s64_sb=(_s64_sb>>31)&1\")");
         lines.Add("if !_s64_sa! EQU 1 (call :__ply_neg64 \"!_s64_a!\" & set \"_s64_a=!_RET!\")");
         lines.Add("if !_s64_sb! EQU 1 (call :__ply_neg64 \"!_s64_b!\" & set \"_s64_b=!_RET!\")");
         lines.Add("call :__ply_udiv64 \"!_s64_a!\" \"!_s64_b!\"");
@@ -548,7 +548,7 @@ public static partial class BatchEmitter {
         lines.Add(":__ply_fmt_u64");
         lines.Add("setlocal EnableExtensions EnableDelayedExpansion");
         lines.Add("set \"_v=%~1\"");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_v!\") do (set /a \"_h=%%A, _l=%%B\")");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_v!\") do (set \"_h=%%A\" & set \"_l=%%B\")");
         lines.Add("if !_h! EQU 0 if !_l! GEQ 0 (set \"_RET=!_l!\" & goto :_fu64_out)");
         lines.Add("set \"_out=\"");
         lines.Add(":_fu64_lp");
@@ -569,7 +569,7 @@ public static partial class BatchEmitter {
         lines.Add(":__ply_fmt_i64");
         lines.Add("setlocal EnableExtensions EnableDelayedExpansion");
         lines.Add("set \"_v=%~1\"");
-        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_v!\") do (set /a \"_h=%%A, _l=%%B, _sg=(%%A>>31)&1\")");
+        lines.Add("for /f \"tokens=1,2 delims=:\" %%A in (\"!_v!\") do (set \"_h=%%A\" & set \"_l=%%B\" & set /a \"_sg=(_h>>31)&1\")");
         lines.Add("if !_h! EQU 0 if !_l! GEQ 0 (set \"_RET=!_l!\" & goto :_fi64_out)");
         lines.Add("if !_h! EQU -1 if !_l! LSS 0 (set \"_RET=!_l!\" & goto :_fi64_out)");
         lines.Add("if !_sg! EQU 0 goto :_fi64_pos");
