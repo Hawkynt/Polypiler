@@ -586,6 +586,9 @@ internal sealed partial class PerlLowerer {
 
     var buf = this.LiftExpr(kids[1], PerlWant.Scalar);
     var first = items[0];
+    // A byte buffer in scalar context gives the first value of a field of many too, not the buffer (#1833).
+    if (want == PerlWant.Scalar && first is { IsPad: false, Count: not (0 or 1) } && buf.Type == IrType.Array(IrType.U8))
+      return this.UnpackBytes(first, buf);
     if (first.Type == IrType.U8 && first.Count == -1 && buf.Type == IrType.Array(IrType.U8))
       return buf;
     if (first.Type is { Kind: IrTypeKind.U8 or IrTypeKind.I8 } && first.Count == 1 && buf.Type == IrType.Array(IrType.U8)) {
@@ -628,6 +631,28 @@ internal sealed partial class PerlLowerer {
         new IrReturn(this.Boxed(new IrConvert(field.Type, value, IrConversion.Wrap)))
       ]));
     }, text);
+  }
+
+  /// <summary>
+  /// The first value of an integer field unpacked from a byte buffer in scalar context (#1833): the field
+  /// read in its byte order from the start, <c>undef</c> where the buffer is shorter than the field. The
+  /// call of a function of the module.
+  /// </summary>
+  private IrExpr UnpackBytes(PerlPackItem field, IrExpr bytes) {
+    var size = field.Type.Size;
+    var name = $"PerlUnpackBytes_{field.Type}_{(field.LittleEndian || size == 1 ? "le" : "be")}";
+    return this.CallGenerated(name, () => {
+      var parameter = new IrLocal("bytes", bytes.Type);
+      var start = new IrConst(IrType.I32, 0);
+      var load = new IrArrayLoad(new IrLocalRef(parameter), start);
+      IrExpr value = size > 1 ? new IrIntrinsic(field.LittleEndian ? IrIntrinsicOp.LoadLittle : IrIntrinsicOp.LoadBig, field.Type, [new IrLocalRef(parameter), start])
+        : field.Type == IrType.U8 ? load : new IrConvert(field.Type, load, IrConversion.Wrap);
+      var shortBuffer = new IrBinary(IrBinaryOp.Less, new IrArrayLength(new IrLocalRef(parameter)), new IrConst(IrType.I32, size));
+      return new IrFunction(name, false, IrType.Variant, [parameter], [], new IrBlock([
+        new IrIf(shortBuffer, new IrBlock([new IrReturn(Undefined())]), null),
+        new IrReturn(this.Boxed(value))
+      ]));
+    }, bytes);
   }
 
   private IrExpr LowerPack(PerlCall op) {
