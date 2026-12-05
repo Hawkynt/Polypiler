@@ -55,6 +55,10 @@ the host reach each language's own exceptions?
      - `HostWrite(file, value)`: a string or bytes.
      - `HostClose(file)`.
      - `HostExists(path)` and `HostRemove(path)`.
+   - Standard input (#1844):
+     - `HostInput`: standard input as a `host_file` of text, read as UTF-8 with its line ends
+       untranslated. `HostReadLine`, `HostRead` and `HostClose` apply to it. In C# it is
+       `Console.OpenStandardInput`, on node file descriptor 0, read whole at the first read.
 
    The verifier checks their operand types. The interpreter runs them against an `IIrHost` the caller
    supplies. The tests give it a fixed host: fixed arguments, environment and platform, and an

@@ -52,11 +52,12 @@ public static class CSharpHostFiles {
   /// 1 untranslated, 2 <c>\n</c>, 3 <c>\r\n</c>, 4 <c>\r</c>). A text file is decoded whole at its first
   /// read. A read or write of a closed file throws <c>InvalidOperationException</c>, one the mode does
   /// not allow <c>NotSupportedException</c>; every failure of the host is an <c>IoError</c>.
+  /// <c>Input</c> is standard input, read as UTF-8 with its line ends untranslated (#1844).
   /// </summary>
   public const string HostFile = """
     public sealed class HostFile {
 
-      private readonly global::System.IO.FileStream stream;
+      private readonly global::System.IO.Stream stream;
 
       private readonly bool reading;
 
@@ -74,7 +75,7 @@ public static class CSharpHostFiles {
 
       private int position;
 
-      private HostFile(global::System.IO.FileStream stream, bool reading, int encoding, int newline, bool atStart) {
+      private HostFile(global::System.IO.Stream stream, bool reading, int encoding, int newline, bool atStart) {
         this.stream = stream;
         this.reading = reading;
         this.encoding = encoding;
@@ -102,6 +103,10 @@ public static class CSharpHostFiles {
         }
 
         return new HostFile(stream, mode == 0, encoding, newline, mode != 2 || stream.Length == 0);
+      }
+
+      public static HostFile Input() {
+        return new HostFile(global::System.Console.OpenStandardInput(), true, 0, 1, true);
       }
 
       public static bool Exists(string path) {
