@@ -25,7 +25,8 @@ public sealed class PythonDefaultCallGlobalTests {
   ("OfAMethod", "def g() -> int:\n    return 7\n\n\nclass C:\n    def m(self, n: int, d: int = g()) -> int:\n        return n * d\n\n\ndef f(n: int) -> int:\n    return C().m(n)\n", 3L, "int 21"),
   ("KeywordOnlyAndInsideAnExpression", "def g() -> int:\n    return 5\n\n\ndef h(n: int, *, d: int = 1 + g(), e: int = g() * 2) -> int:\n    return n + d + e\n\n\ndef f(n: int) -> int:\n    return h(n) + h(n, e=0)\n", 1L, "int 24"),
   ("OfADataclassField", "from dataclasses import dataclass\n\n\ndef g() -> int:\n    return 9\n\n\n@dataclass\nclass P:\n    x: int\n    y: int = g()\n\n\ndef f(n: int) -> int:\n    return P(n).y + P(n, 1).y\n", 2L, "int 10"),
-  ("ReadingAModuleConstant", "K = 6\n\n\ndef g() -> int:\n    return K * 2\n\n\ndef h(n: int, d: int = g()) -> int:\n    return n + d\n\n\ndef f(n: int) -> int:\n    return h(n)\n", 1L, "int 13")
+  ("ReadingAModuleConstant", "K = 6\n\n\ndef g() -> int:\n    return K * 2\n\n\ndef h(n: int, d: int = g()) -> int:\n    return n + d\n\n\ndef f(n: int) -> int:\n    return h(n)\n", 1L, "int 13"),
+  ("OfAFunctionNamedLikeTheInitializer", "def __defaults() -> int:\n    return 3\n\n\ndef h(n: int, d: int = __defaults()) -> int:\n    return n + d\n\n\ndef f(n: int) -> int:\n    return h(n)\n", 1L, "int 4")
   ];
 
   private static IEnumerable<TestCaseData> Named(string method)
@@ -72,7 +73,9 @@ public sealed class PythonDefaultCallGlobalTests {
   [TestCase("def g() -> tuple[int, int]:\n    return (3, 4)\n\n\ndef h(n: int, d: tuple[int, int] = g()) -> int:\n    return n * d[0] + d[1]\n\n\ndef f(n: int) -> int:\n    return h(n)\n", "statement 'the default of parameter 'd' of the type tuple[int, int], which calls code of the module,'")]
   [TestCase("def g() -> int:\n    return 2\n\n\ndef f(n: int) -> int:\n    def h(d: int = g()) -> int:\n        return d\n    return h()\n", "statement 'call of g in the default of parameter 'd', which runs code of the module where the def runs,'")]
   [TestCase("calls = 0\n\n\ndef g() -> int:\n    global calls\n    calls += 1\n    return calls\n\n\ndef f(n: int, d: int = g()) -> int:\n    return n + d\n", "which calls code that reads or writes a variable of the module")]
+  [TestCase("calls = 0\n\n\ndef k() -> int:\n    global calls\n    calls += 1\n    return calls\n\n\ndef g() -> int:\n    return k()\n\n\ndef f(n: int, d: int = g()) -> int:\n    return n + d\n", "statement 'the default of parameter 'd', which calls code that reads or writes a variable of the module,'")]
   [TestCase("def g() -> int:\n    return 1 // 0\n\n\ndef f(n: int, d: int = g()) -> int:\n    return n + d\n", "which raises ZeroDivisionError when the module is imported")]
+  [TestCase("def g() -> int:\n    return 2\n\n\ndef z() -> int:\n    return 1 // 0\n\n\ndef h(n: int, d: int = g()) -> int:\n    return n + d\n\n\ndef f(n: int, e: int = z()) -> int:\n    return h(n) + e\n", "statement 'the default of parameter 'e', which raises ZeroDivisionError when the module is imported,'")]
   public void BeyondTheSubset_IsRefused(string source, string named)
     => Assert.That(PythonSnippet.Refusals(source), Has.Some.Contains(named).And.None.Contains("PLY0001"));
 
