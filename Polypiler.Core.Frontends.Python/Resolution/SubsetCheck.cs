@@ -25,7 +25,7 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
 
   /// <summary>The methods of dicts and sets the import refuses, by name.</summary>
   public static readonly IReadOnlySet<string> RefusedDictMethods = new HashSet<string> {
-    "setdefault", "update", "popitem", "union", "intersection", "difference", "symmetric_difference", "issubset", "issuperset", "isdisjoint", "fromkeys"
+    "popitem", "union", "intersection", "difference", "symmetric_difference", "issubset", "issuperset", "isdisjoint", "fromkeys"
   };
 
   private FunctionModel? _function;
