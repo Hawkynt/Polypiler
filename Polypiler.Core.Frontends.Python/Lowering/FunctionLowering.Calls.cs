@@ -153,6 +153,8 @@ internal sealed partial class FunctionLowering {
     switch (receiver.Type.Kind) {
       case PyKind.Str when name == "encode":
         return this.Encode(call, receiver);
+      case PyKind.Bytes or PyKind.ByteArray when name == "decode":
+        return this.Decode(call, receiver);
       case PyKind.Int or PyKind.Bool when name == "to_bytes":
         return this.ToBytes(call, receiver);
       case PyKind.Object when receiver.Type.Class!.Method(name) is { IsProperty: false } method:
@@ -177,6 +179,9 @@ internal sealed partial class FunctionLowering {
 
     if (this.SequenceBuiltin(call, name, expected) is { } sequence)
       return sequence;
+
+    if (name == "str" && (call.Nodes("args").Count > 1 || call.Nodes("keywords").Count > 0))
+      return this.StrOfBytes(call);
 
     var arguments = call.Nodes("args");
     var arity = name switch {

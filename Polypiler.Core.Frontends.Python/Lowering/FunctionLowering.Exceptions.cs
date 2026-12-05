@@ -59,7 +59,7 @@ internal sealed partial class FunctionLowering {
       var classes = handler.Node("type") is not { } named ? [(IrExceptionClass.Exception, null)]
         : (named.Is("Tuple") ? named.Nodes("elts") : [named]).SelectMany(name => {
           var type = this.HandlerClass(name);
-          return Classes.Caught(type).Select(caught => (caught, Classes.Selects(type)));
+          return Classes.Handled(type, this._context.Decodes);
         }).ToList<(IrClassType Class, (IrIoErrorKind Kind, bool Equal)? Selects)>();
       foreach (var (caught, selects) in classes) {
         IrLocal? local = null;
