@@ -571,6 +571,17 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
     var callee = call.Node("func")!;
     var arguments = call.Nodes("args");
     var keywords = call.Nodes("keywords");
+    if (callee.Is("Name") && callee.Text("id") == "print" && this.Resolve(callee) == Binding.BuiltIn && keywords.All(keyword => keyword.Text("arg") is not null)) {
+      // print(*words) writes the items of a list (#1740); the lowering takes a list of str alone.
+      foreach (var argument in arguments)
+        this.Expression(argument.Is("Starred") ? argument.Node("value")! : argument);
+
+      foreach (var keyword in keywords)
+        this.Expression(keyword.Node("value")!);
+
+      return;
+    }
+
     if (arguments.Any(argument => argument.Is("Starred")) || keywords.Any(keyword => keyword.Text("arg") is null)) {
       this.Refuse(call, PythonFrontend.UnsupportedFunctionDescriptor, $"'*args and **kwargs in {this.Quote(call)}' is not supported for functions by the Python frontend");
       return;
