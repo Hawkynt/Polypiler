@@ -397,8 +397,12 @@ inserting a key present keeps the key and replaces the value.
   and a `str`, hashed with a per-run key, are refused. Truth is `__bool__`, else `__len__() != 0`,
   else true. `in` is `__contains__`, else a search of what `__iter__` gives. `__iter__` - a generator
   or a method returning `iter(...)` of a list, tuple, str or iterator - serves `for`, comprehensions,
-  `list()`, `sum`, `sorted`, `min`, `max`, `any` and `all`; a method returning an iterator yields what
-  the iterator gives, so its own statements run at the first element rather than at the call.
+  `list()`, `sum`, `sorted`, `min`, `max`, `any` and `all`. A function returning an iterator becomes an
+  IR iterator function, which runs at the first element where CPython runs it at the call; so it is
+  only `return iter(x)` (a docstring aside) of a parameter or of an attribute of the receiver that no
+  code but an `__init__` assigns, which is the same object at both times. Statements before the
+  return - a `print`, a counter - an `x` read from other state, and any other iterator returned, a
+  generator expression or `reversed()`, are refused (`PLY1813`).
 - An **`Enum`** or **`IntEnum`** of integer literals is an IR enum: `E.A`, `.value`, `.name`, `E(v)`
   (`ValueError` for a value no member has), iteration in definition order and `match` on members. A
   member of a plain `Enum` equals only itself; an `IntEnum` member is also its integer.
