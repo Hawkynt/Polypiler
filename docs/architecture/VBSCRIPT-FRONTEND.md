@@ -193,7 +193,8 @@ first:
   narrower kinds. A module that makes no array keeps its tags and its code.
 
 Wine's VBScript raises 458 where cscript raises 13 for an operator on an array, so those rows
-compare on Windows only. The VBScript backend still refuses a `Sequence` variant.
+compare on Windows only. The VBScript backend writes a `Sequence` variant as the array itself
+(#1839, [the backend](VBSCRIPT-BACKEND.md#a-variant-that-holds-an-array)).
 
 A dynamic array of the module (`Dim y()` outside a procedure) takes a `ReDim`, with or without
 `Preserve`, at the top of the script, in a procedure or in a method of a class
