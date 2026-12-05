@@ -42,6 +42,8 @@ internal sealed partial class VbaLowerer {
       DynamicExact exact => exact.Tag switch {
         IrVariantTag.Currency => VbaTags.Currency,
         IrVariantTag.Date => VbaTags.Date,
+        // An array a Variant holds, which a script may pass and return (#1822).
+        IrVariantTag.Sequence => VbaTags.ArrayFrom0,
         _ => exact.Type.Kind switch {
           IrTypeKind.Bool => VbaTags.Boolean,
           IrTypeKind.U8 => VbaTags.Byte,
@@ -52,6 +54,7 @@ internal sealed partial class VbaLowerer {
           IrTypeKind.F64 => VbaTags.Double,
           IrTypeKind.String => VbaTags.String,
           IrTypeKind.Object => VbaTags.Object,
+          IrTypeKind.Array => VbaTags.ArrayFrom0,
           _ => Unknown
         }
       },

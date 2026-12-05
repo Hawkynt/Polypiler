@@ -75,11 +75,11 @@ it rounds to (`Lowering/VbaLowerer.VariantBuiltins.cs`). `Null` gives `Null` thr
 `Right`, `Mid`, `InStr`, `UCase`, `LCase`, `Trim`, `LTrim`, `RTrim`, `StrComp`, `Int`, `Fix`, `Abs`
 and `Hex`, as Microsoft's reference states, and error 94 through the others; Wine's VBScript raises
 13 for `Trim`, `StrComp`, `Sqr` and `Log` of `Null`, so those oracle tests compare on Windows only.
-`Round`, `String` of a `Variant` filler and a `Variant` that may hold an array keep their refusal.
+`Round`, `String` of a `Variant` filler and, in the classic dialect, a `Variant` that may hold an array keep their refusal.
 
 What the classic lowering does not take is a diagnostic, not a second lowering: a `Class_Terminate`
-with statements, a `Variant` that may hold an array passed or stored beyond the locals of its
-procedure, a
+with statements, in the classic dialect a `Variant` that may hold an array passed or stored beyond the
+locals of its procedure, a
 store that replaces an array field of a class, a contract of an array or an optional parameter, and the
 built-ins it lacks. Without `Option Explicit` a
 name a procedure assigns is a local of its own; a name it only reads and nobody declares is not.
@@ -173,9 +173,55 @@ the array from it; an operator on it, or on an array variable, raises error 13 a
 procedure with a jump, a label or a handler other than `On Error Resume Next` is left whole, and a
 variable passed to a procedure that may assign its parameter joins the webs it is passed in. `ReDim
 Preserve` of a variable that holds no array raises error 13, a hypothesis the Windows job's cscript
-settles (Wine fails it as unimplemented). A `Variant` that may hold an array stays in the locals of
-its procedure: passed to another, returned or stored elsewhere it is refused, as a value from outside
-holds no array.
+settles (Wine fails it as unimplemented).
+
+A `Variant` that holds an array crosses procedures (#1822): in a module variable, as an argument
+(`Mean(Array(3, 1, 4))`), as a result, and through a `ByRef` parameter. Two routes, the static one
+first:
+
+- **Proven by its calls.** The framework's clone of a procedure whose calls pass an array takes the
+  parameter as a `Variant()` (`Mean_ArrayFrom0(object[] a)`), and a result that is always an array is
+  one, as a scalar kind is carried.
+- **Dynamic where nothing is proven.** In a script that can make an array (`Array`, `Split`, a
+  `ReDim`), the kinds of a value from outside include the `Sequence` tag, as `Currency` joined them
+  in #1809. `UBound`, `LBound`, `Join`, an element and `For Each` take the array from it. An operator
+  or another built-in raises error 13 where it holds one, and an array operation on a value that
+  holds none raises error 13 where it runs, as cscript does. An assignment copies the array; a
+  `ByRef` argument shares it. A module variable that no statement may give an array (no `ReDim` of
+  it, no assignment of anything but a literal or an operator's result, never passed, never a
+  `For Each` variable), a local whose assignments give none, and the result of a helper keep their
+  narrower kinds. A module that makes no array keeps its tags and its code.
+
+Wine's VBScript raises 458 where cscript raises 13 for an operator on an array, so those rows
+compare on Windows only. The VBScript backend still refuses a `Sequence` variant.
+
+`Scripting.Dictionary` ([#1846](https://github.com/Hawkynt/Polypiler/issues/1846)) is the one ProgID
+`CreateObject` takes, as a literal matched without case; any other, and one that is no literal, is
+refused by name. A script that creates one carries a class of its own, written in VBScript in
+`Lowering/VBScriptDictionary.cs` and added to the module (`PlyDictionary`, or `PlyDictionary2` and so
+on where the script uses the name). Its object lives in a `Variant` of the tag `Object`, so `Set`,
+`Nothing`, `IsObject`, late binding and 438 for a member it lacks work as for a class of the script;
+`TypeName` gives `Dictionary`. Besides its `CompareMode` field the class has two maps of the IR in
+insertion order, from the canonical text of a key to the key as given and to the value, which its
+members reach through the built-ins `PlyIrDict…` of `Lowering/VbaLowerer.Dictionary.cs` in the shared
+component; only a member of that class names them. The text of a key is `N` for `Null`, `S` and
+the string, in lower case under text comparison (`Empty` is `S` alone, one key with `""`), `O` and the
+number of an object in the order the dictionary first saw it, found with `Is` in a second dictionary
+made when the first object comes, so an object is a key by identity, and `D` and the shortest digits of
+the `Double` of a number of any subtype, `Boolean`, `Date` and `Currency` among them, so `1`, `CLng(1)`,
+`1.0`, `CByte(1)` and `True`'s `-1` are one key and `"1"` is another.
+
+The members are cscript's: `Add` raises 457 for a key present, `Item(k)` and the default member `d(k)`
+read the value and add a missing key with `Empty`, `d(k) = v` and `Set d(k) = o` write it (a key
+present keeps the key it was first given, so text comparison keeps `"Abc"` after `d("aBC") = 2`),
+`Exists`, `Count`, `Remove` (32811 for a missing key), `RemoveAll`, `Keys` and `Items` as `Sequence`
+variants, `Key(k) = k2` renames in place (32811 for a missing key, 457 for one present), and
+`CompareMode` 0 binary or 1 text, which raises 5 on a dictionary that holds entries. `For Each` over a
+dictionary walks a copy of its keys in insertion order, a key removed and added again last. `Set o(i) = v`
+reaches the `Property Set` of a default member, and in a module that may hold arrays and objects in one
+`Variant`, `x(i)` and `x(i) = v` take the element where it holds an array and the default member where
+it holds an object, decided when they run. Wine's `scrrun` agrees on all of this but two rows, which
+compare on Windows only: it compares `0.1 + 0.2` and `0.3` as one key, and has no `Currency` key (445).
 
 A dynamic array of the module (`Dim y()` outside a procedure) takes a `ReDim`, with or without
 `Preserve`, at the top of the script, in a procedure or in a method of a class

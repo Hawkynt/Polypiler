@@ -149,8 +149,10 @@ public static class VBScriptFrontend {
     if (diagnostics.Count > 0)
       return null;
 
-    var module = new VbaLowerer(fileName, diagnostics, VisualBasicLocale.Default, new VbaReporting(UnsupportedConstruct, UnresolvedSymbol)) { Script = true }
-      .Lower(VBScriptClassic.Module(program, contracts));
+    // A script that creates a Scripting.Dictionary carries the class of one (#1846).
+    var (classic, dictionary) = VBScriptDictionary.Added(VBScriptClassic.Module(program, contracts), fileName);
+    var module = new VbaLowerer(fileName, diagnostics, VisualBasicLocale.Default, new VbaReporting(UnsupportedConstruct, UnresolvedSymbol)) { Script = true, Dictionary = dictionary }
+      .Lower(classic);
     return module is null ? null : module with { Name = ModuleName(fileName) };
   }
 
