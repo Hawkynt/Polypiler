@@ -21,7 +21,7 @@ public static partial class PythonEmitter {
     /// <summary>The negation of a truth value; of a test for identity, membership or equality the test of the opposite.</summary>
     private static PyExpression Not(PyExpression operand) => operand switch {
       PyCompare { Operators: [var op], Operands: [var left, var right] } when Opposite(op) is { } opposite => new PyCompare([left, right], [opposite]) { Type = IrType.Bool },
-      PyUnary { Operator: "not", Operand: { Type: { } type } inner } when type == IrType.Bool => inner,
+      PyUnary { Operator: "not", Operand: { Type: { } type } inner } when type.Representation == IrType.Bool => inner,
       _ => new PyUnary("not", operand) { Type = IrType.Bool }
     };
 
@@ -103,7 +103,7 @@ public static partial class PythonEmitter {
 
     /// <summary>A constant of a type as a literal.</summary>
     private PyExpression Literal(IrType type, long value) {
-      if (type == IrType.Bool)
+      if (type.Representation == IrType.Bool)
         return new PyBool(value != 0) { Type = type };
 
       if (!type.IsFloat)
@@ -117,11 +117,11 @@ public static partial class PythonEmitter {
         return (number > 0 ? Math("inf") : new PyUnary("-", Math("inf"))) with { Type = type };
 
       // A NaN: math.nan where it is the quiet NaN Python makes, otherwise its very bits.
-      var canonical = type == IrType.F32 ? 0x7FC00000L : 0x7FF8000000000000L;
+      var canonical = type.Representation == IrType.F32 ? 0x7FC00000L : 0x7FF8000000000000L;
       if (value == canonical)
         return Math("nan") with { Type = type };
 
-      return type == IrType.F32
+      return type.Representation == IrType.F32
         ? Reinterpreted(Hex(new BigInteger((uint)value)), "I", "f") with { Type = type }
         : Reinterpreted(Hex(new BigInteger((ulong)value)), "Q", "d") with { Type = type };
     }
@@ -322,7 +322,7 @@ public static partial class PythonEmitter {
         return this.Helper(PythonHelpers.FloatRemainder, left, right);
 
       PyExpression result = op == IrBinaryOp.Divide ? this.Helper(PythonHelpers.FloatDivide, left, right) : Binary(left, Arithmetic(op), right);
-      return type == IrType.F32 ? this.Single(result) : result;
+      return type.Representation == IrType.F32 ? this.Single(result) : result;
     }
 
     private PyExpression Conversion(IrConvert conversion) {
@@ -401,7 +401,7 @@ public static partial class PythonEmitter {
       var op = step.Increment ? "+" : "-";
       if (type.IsFloat) {
         var result = Binary(current, op, new PyFloat(1.0));
-        return type == IrType.F32 ? this.Single(result) : result;
+        return type.Representation == IrType.F32 ? this.Single(result) : result;
       }
 
       var exact = Binary(current, op, Integer(1));
@@ -431,12 +431,12 @@ public static partial class PythonEmitter {
       switch (intrinsic.Op) {
         case IrIntrinsicOp.FloatBits:
           // The bits of an f64 are an i64, those of an f32 an i32.
-          return type == IrType.F64 ? Reinterpreted(arguments[0], "d", "q") : Reinterpreted(arguments[0], "f", "i");
+          return type.Representation == IrType.F64 ? Reinterpreted(arguments[0], "d", "q") : Reinterpreted(arguments[0], "f", "i");
         case IrIntrinsicOp.BitsFloat:
-          return type == IrType.I64 ? Reinterpreted(arguments[0], "q", "d") : Reinterpreted(arguments[0], "i", "f");
+          return type.Representation == IrType.I64 ? Reinterpreted(arguments[0], "q", "d") : Reinterpreted(arguments[0], "i", "f");
         case IrIntrinsicOp.Sqrt when type.IsFloat:
           var root = this.Helper(PythonHelpers.SquareRoot, arguments[0]);
-          return type == IrType.F32 ? this.Single(root) : root;
+          return type.Representation == IrType.F32 ? this.Single(root) : root;
         case IrIntrinsicOp.PopCount when type.IsInteger && this.Has(PythonCapabilities.BitCount):
           var bits = type.IsSigned ? Binary(arguments[0], "&", Mask(type.Bits)) : arguments[0];
           return new PyCall(new PyAttribute(bits, "bit_count"), []);

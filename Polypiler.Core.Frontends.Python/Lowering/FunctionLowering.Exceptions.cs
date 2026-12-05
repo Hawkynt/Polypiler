@@ -17,24 +17,63 @@ namespace Polypiler.Core.Frontends.Python.Lowering;
 /// </summary>
 internal sealed partial class FunctionLowering {
 
-  /// <summary><c>raise E</c>, <c>raise E("m")</c>, <c>raise e</c>, and bare <c>raise</c>, which raises the exception being handled again.</summary>
+  /// <summary>
+  /// <c>raise E</c>, <c>raise E("m")</c>, <c>raise e</c>, and bare <c>raise</c>, which raises the
+  /// exception being handled again. <c>raise E from C</c> makes <c>E</c>, then <c>C</c>, and raises
+  /// <c>E</c>: the cause shows only in a traceback and in <c>__cause__</c>, which the import does not
+  /// take, so a cause is evaluated for what it does and not kept.
+  /// </summary>
   private IEnumerable<IrStmt> RaiseStatement(PyNode statement) {
     if (statement.Node("exc") is not { } raised)
       return [new IrRethrow()];
 
-    var callee = raised.Is("Call") ? raised.Node("func")! : raised;
-    if (callee.Is("Name") && this.Scope.Resolve(callee) == Binding.Class && this.Scope.Class(callee) is { IsException: true } type) {
-      if (raised.Is("Call"))
-        return [new IrThrow(this.Construct(raised, type).Item1)];
+    var exception = this.Raised(raised);
+    if (statement.Node("cause") is not { } cause)
+      return [new IrThrow(exception)];
 
+    // The cause's own statements and what it does run after the exception is made: it is held first.
+    var held = this._prefix.Count;
+    var made = this.Cause(cause);
+    List<IrStmt> effects = [.. this._prefix.Skip(held), .. made is null ? [] : new IrStmt[] { new IrExprStmt(made) }];
+    this._prefix.RemoveRange(held, this._prefix.Count - held);
+    if (effects.Count == 0)
+      return [new IrThrow(exception)];
+
+    var temporary = this.Fresh("raised", exception.Type);
+    return [new IrDeclare(temporary, exception), .. effects, new IrThrow(Ref(temporary))];
+  }
+
+  /// <summary>The exception a <c>raise</c> raises: a class of exception made without a message or with one, or an exception.</summary>
+  private IrExpr Raised(PyNode raised) {
+    var callee = raised.Is("Call") ? raised.Node("func")! : raised;
+    if (callee.Is("Name") && this.Scope.Resolve(callee) == Binding.Class && this.Scope.Class(callee) is { IsException: true } type)
       // A class raised without arguments: an exception whose message is empty, as str(e) gives it.
-      return [new IrThrow(this.NewException(type, new IrStrConst("")))];
-    }
+      return raised.Is("Call") ? this.Construct(raised, type).Item1 : this.NewException(type, new IrStrConst(""));
 
     var value = this.Value(raised);
     return value.Type is { Kind: PyKind.Object, Class.IsException: true }
-      ? [new IrThrow(value.Value)]
+      ? value.Value
       : throw this.Refuse(raised, PythonFrontend.UnsupportedExceptionDescriptor, $"exception construct 'raise of a value of the type {value.Type}, which raises TypeError,' is not supported by the Python frontend");
+  }
+
+  /// <summary>
+  /// What the cause of <c>raise … from</c> does, or <see langword="null"/> where it does nothing: a
+  /// class of exception, an exception made of a message, <c>None</c>, or a value of an exception or
+  /// an optional one. Any other cause raises <c>TypeError</c> in CPython and is refused.
+  /// </summary>
+  private IrExpr? Cause(PyNode cause) {
+    var callee = cause.Is("Call") ? cause.Node("func")! : cause;
+    if (callee.Is("Name") && this.Scope.Resolve(callee) == Binding.Class)
+      return cause.Nodes("args") is [var message] ? Effect(this.Value(message).Value) : null;
+
+    // None, or a call that gives None, is evaluated as a statement is: no value is held.
+    var value = this.TypeOf(cause).Kind == PyKind.None ? this.Lower(cause) : this.Value(cause);
+    var exception = value.Type.Kind == PyKind.Optional ? value.Type.Element! : value.Type;
+    return value.Type.Kind == PyKind.None || exception is { Kind: PyKind.Object, Class.IsException: true }
+      ? Effect(value.Value)
+      : throw this.Refuse(cause, PythonFrontend.UnsupportedExceptionDescriptor, $"exception construct 'raise … from a value of the type {value.Type}, which raises TypeError,' is not supported by the Python frontend");
+
+    static IrExpr? Effect(IrExpr value) => value is IrConst or IrBigConst or IrLocalRef or IrStrConst or IrConstRef ? null : value;
   }
 
   /// <summary>

@@ -119,7 +119,11 @@ internal sealed partial class VbaLowerer {
       }
     }
 
-    prologue.AddRange(this.DeclareAllocated(procedure.Body));
+    prologue.AddRange(this.DeclareAllocated(procedure));
+    // A parameter the procedure may release tells the call whether it leaves the array released (#1914).
+    for (var index = 0; index < signature.Parameters.Count; ++index)
+      if (this.Releases(procedure.Name, index) && signature.ByReferenceAt(index) && this._allocated.TryGetValue(signature.Parameters[index].Name, out var allocated))
+        writeBacks.Add(new IrStore(new IrGlobalRef(this.Released(procedure.Name)), I32(index), new IrConditional(new IrLocalRef(allocated), I32(0), I32(1))));
     var body = this.TopLevel(procedure.Body);
     if (this._result is not null)
       body.Add(this.Return());
@@ -547,7 +551,7 @@ internal sealed partial class VbaLowerer {
       // A store into a variable that holds an object with arguments is one into its default member.
       case VbaCall { Target: VbaName held, Arguments: var indices } when this.Script && this.Lookup(held.Name) is { Type: { IsVariant: true } or { IsObject: true } } && this.Name(held) is var receiver
           && (receiver.Type.IsObject || (receiver.Tags & VbaTags.Object) != VbaTags.None):
-        return this.DefaultStore(receiver, indices, value, line);
+        return this.ArrayOrObject(receiver, indices) ? this.StoreElementOrDefault(receiver, indices, value, line) : this.DefaultStore(receiver, indices, value, line);
       // VBScript has no records: a member is one of an object.
       case VbaMember { Target: var owner } member when this.Script && !IsErr(owner):
         return this.Stored(owner, member.Name, Access.Let, [], value, line, target);
@@ -563,7 +567,10 @@ internal sealed partial class VbaLowerer {
         if (this.Record(name.Name, assigned))
           return Pure(assigned.Expr) ? new IrBlock([]) : new IrExprStmt(assigned.Expr);
         if (variable is { Local: { } own, Type.IsVariant: true } && this.AssignedArray(own, assigned, binds) is { } whole)
-          return whole;
+          return this.Holding(name.Name, whole);
+        // The result of a call is the callee's own copy already.
+        if (!binds && !this._raw && variable.Type.IsVariant && HoldsArray(assigned) && assigned.Expr is not IrCall)
+          assigned = assigned with { Expr = this.CopiedSequence(assigned) };
         var coerced = this.Coerce(binds ? assigned : this.Copied(assigned), variable.Type, line);
         return this.Holding(name.Name, this.Write(variable, coerced));
       case VbaName name:
@@ -873,6 +880,17 @@ internal sealed partial class VbaLowerer {
     var holder = this.Lookup(each.Holder)!.Value;
     if (holder.Type.IsArray)
       return [.. statements, .. this.Statement(each.Loop)];
+
+    // A Variant that may hold an array: the loop where it holds one (#1822).
+    if (holder.Type.IsVariant && this._hasSequences && HoldsArray(this.Name(new VbaName(each.Holder, "", each.Line)))) {
+      var loop = this.Statement(each.Loop);
+      var other = new List<IrStmt>();
+      if (this._hasClasses)
+        other.Add(new IrIf(new IrBinary(IrBinaryOp.Equal, new IrVariantTagOf(new IrLocalRef(holder.Local!)), new IrConst(IrType.I32, 9)), new IrBlock([this.RaiseStatement(438)]), null));
+      other.Add(this.RaiseStatement(451));
+      statements.Add(new IrIf(new IrBinary(IrBinaryOp.Equal, new IrVariantTagOf(new IrLocalRef(holder.Local!)), I32((int)IrVariantTag.Sequence)), new IrBlock(loop), new IrBlock(other)));
+      return statements;
+    }
 
     // The holder is a local the frontend declares in the procedure and assigns, not Sets: an object in it is the Variant's.
     if (holder.Type.IsVariant && this._hasClasses) {

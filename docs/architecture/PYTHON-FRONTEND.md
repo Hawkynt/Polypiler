@@ -232,8 +232,17 @@ CPython are described under [semantics tables](../reference/variants.md#semantic
   distinct ones. `b = a` aliases, `a[:]`, `list(a)` and `a.copy()` copy.
 - **Methods**: `append`, `pop()` (`IndexError` when empty), `extend` (of the elements the argument has
   when the call starts, so `a.extend(a)` doubles), `copy`; `str.encode()` to UTF-8
-  (`UnicodeEncodeError` for a lone surrogate). Any other method is `PLY1820` (lists) or `PLY1822`
-  (strings).
+  (`UnicodeEncodeError` for a lone surrogate). The list methods of #1831 are helpers of
+  `PythonHelpers.Lists.cs` that do what CPython's `listobject.c` does: `insert(i, x)` with `i` from
+  the end where it is negative and held to 0 .. `len`; `index(x[, start[, end]])` with the bounds
+  clamped as a slice's (`ValueError: list.index(x): x not in list`); `count(x)`; `remove(x)`
+  (`ValueError: list.remove(x): x not in list`); `clear()`; `reverse()`; `pop(i)` from the end where
+  negative (`IndexError`: `pop from empty list`, `pop index out of range`); `sort(key=…,
+  reverse=…)` as `sorted` of the list written back in place, stable, the key a lambda or a function
+  of the module (a built-in such as `len` stays `PLY1832`, as for `sorted`). Elements are compared by
+  Python's `==` from the first, the length read anew at every step; a position is an `int` or a
+  `bool`, and one beyond 64 bits raises `OverflowError` (`py-int-held-64`). Other arguments, keywords
+  and methods are `PLY1820` (lists) or `PLY1822` (strings).
 - **`str` methods** (`PythonHelpers.Strings.cs`), each a helper that computes what CPython 3.14 does
   over code points: `sep.join(xs)` of a `list[str]` or a tuple display of strs; `split` and `rsplit`
   by a separator (`ValueError` for an empty one) or, without one or with `None`, at CPython's white
@@ -248,7 +257,14 @@ CPython are described under [semantics tables](../reference/variants.md#semantic
   `\v`, `\f`, U+001C to U+001E, U+0085, U+2028, U+2029); `removeprefix` and `removesuffix`;
   `ljust`, `rjust` and `center` to a width of code points with a fill character of one code point
   (`TypeError` otherwise), `center` putting the odd one on the left as CPython does; `zfill` after a
-  leading sign. `partition` and `rpartition` (`ValueError` for an empty separator) are taken apart
+  leading sign. `lower`, `upper` and `casefold` (#1835, `PyHelpers.Case.cs`) map each code point
+  as CPython 3.14 does, by tables generated from the Unicode Character Database 16.0.0 it carries
+  (`Syntax/Unicode/casing.txt.gz`): the full mapping of `SpecialCasing.txt` without a condition,
+  else the simple one of `UnicodeData.txt`, and for `casefold` the folding of status C or F of
+  `CaseFolding.txt`, else the code point itself; `lower` turns a capital sigma into the final form
+  where a cased letter precedes it and none follows, case-ignorable code points skipped, as
+  CPython's `_PyUnicode_FinalSigma` decides. An end-to-end test compares the tables with what
+  CPython maps every code point to. `partition` and `rpartition` (`ValueError` for an empty separator) are taken apart
   where they are called, by `a, sep, b = s.partition(x)` or a constant index: a struct of the IR
   holds no str, so their tuple is not kept. A wrong argument count or type or a keyword CPython
   refuses, each of which raises `TypeError`, a constant that raises `ValueError` or `TypeError` when
@@ -411,8 +427,14 @@ platform's message. A `try` one of whose handlers selects a kind is lowered as P
 one clause that catches every exception and tests each handler in its order - its class, then the
 kind - raising again what none selects, after the `finally` blocks inside the `try` have run.
 
-`raise … from`, `except*`, exception classes with members, and `return`, `break` or `continue` in a
-`finally` are `PLY1843`.
+`raise E from C` (#1828) makes `E`, then `C`, and raises `E`. The cause shows only in a traceback
+and in `__cause__`, which the import does not take, so it is evaluated for what it does and not kept:
+`None`, a class of exception, an exception made of a message, a value of an exception or an optional
+one, or a call that gives `None`. A cause of any other type - CPython raises `TypeError` for it - is
+`PLY1843`, naming the type, and so is a class that is no exception.
+
+`except*`, exception classes with members, and `return`, `break` or `continue` in a `finally` are
+`PLY1843`.
 
 ## Files
 
@@ -527,8 +549,9 @@ Beside `py-number-widened`, `py-int-power-sign` and `py-complex-power`:
   beyond raises `OverflowError` - also where a key beyond 64 bits is only looked up, which Python
   answers with `KeyError` or `False`.
 
-- `py-float-identity`: CPython finds the very same NaN object equal to itself inside a list, a tuple
-  and `in`; the import compares by value, so a NaN is never equal.
+- `py-float-identity`: CPython finds the very same NaN object equal to itself inside a list, a tuple,
+  `in` and the list methods `index`, `count` and `remove`; the import compares by value, so a NaN is
+  never equal.
 - `py-sort-nan`: floats sorted with a NaN among them may come out in another order than timsort's.
 - `py-str-surrogates`: a str is held as UTF-16, so a lone high surrogate followed by a lone low one,
   made with `chr`, is one code point where Python has two.

@@ -40,9 +40,9 @@ public static partial class KotlinEmitter {
           return this.Helper(KotlinHelpers.Sign(operand), First());
         case IrIntrinsicOp.Abs when operand.IsFloat:
           return Method(Name("Math"), "abs", First());
-        case IrIntrinsicOp.Sqrt when operand == IrType.F64:
+        case IrIntrinsicOp.Sqrt when operand.Representation == IrType.F64:
           return Method(Name("Math"), "sqrt", First());
-        case IrIntrinsicOp.Sqrt when operand == IrType.F32:
+        case IrIntrinsicOp.Sqrt when operand.Representation == IrType.F32:
           // The square root of a binary32 number in binary64, rounded to binary32, is correctly rounded.
           return Method(Method(Name("Math"), "sqrt", Method(First(), "toDouble")), "toFloat");
         case IrIntrinsicOp.Floor or IrIntrinsicOp.Ceiling or IrIntrinsicOp.RoundEven or IrIntrinsicOp.Truncate when operand.IsFloat:
@@ -51,10 +51,10 @@ public static partial class KotlinEmitter {
           return Method(Name("Math"), "fma", First(), Second(), this.Expression(arguments[2]));
         case IrIntrinsicOp.FloatBits when operand.IsFloat: {
           var bits = Method(First(), "toRawBits");
-          return type == (operand == IrType.F64 ? IrType.I64 : IrType.I32) ? bits : Method(bits, KotlinTypes.To(type));
+          return type == (operand.Representation == IrType.F64 ? IrType.I64 : IrType.I32) ? bits : Method(bits, KotlinTypes.To(type));
         }
         case IrIntrinsicOp.BitsFloat when type.IsFloat:
-          return Method(Name(type == IrType.F64 ? "Double" : "Float"), "fromBits", operand == (type == IrType.F64 ? IrType.I64 : IrType.I32) ? First() : Method(First(), type == IrType.F64 ? "toLong" : "toInt"));
+          return Method(Name(type.Representation == IrType.F64 ? "Double" : "Float"), "fromBits", operand == (type.Representation == IrType.F64 ? IrType.I64 : IrType.I32) ? First() : Method(First(), type.Representation == IrType.F64 ? "toLong" : "toInt"));
 
         case IrIntrinsicOp.PopCount when operand.IsWideInteger:
           return Method(First(), "countOneBits");
@@ -80,9 +80,9 @@ public static partial class KotlinEmitter {
         case IrIntrinsicOp.JoinWords:
           // (u32 high, u32 low) -> i64: UInt.toLong() takes the bits without a sign.
           return Binary(Binary(Method(First(), "toLong"), "shl", Int(32)), "or", Method(Second(), "toLong"));
-        case IrIntrinsicOp.MulHigh when operand == IrType.I64:
+        case IrIntrinsicOp.MulHigh when operand.Representation == IrType.I64:
           return Method(Name("Math"), "multiplyHigh", First(), Second());
-        case IrIntrinsicOp.MulHigh when operand == IrType.U64:
+        case IrIntrinsicOp.MulHigh when operand.Representation == IrType.U64:
           return Method(Method(Name("Math"), "unsignedMultiplyHigh", Method(First(), "toLong"), Method(Second(), "toLong")), "toULong");
         case IrIntrinsicOp.ParallelBitExtract or IrIntrinsicOp.ParallelBitDeposit when operand.IsWideInteger:
           return this.Compressed(intrinsic.Op == IrIntrinsicOp.ParallelBitExtract ? "compress" : "expand", operand, First(), Second());
@@ -117,14 +117,14 @@ public static partial class KotlinEmitter {
     /// a binary32 number is rounded in binary64, which holds every result exactly.
     /// </summary>
     private KtExpression Rounded(IrIntrinsicOp op, IrType type, KtExpression value) {
-      KtExpression wide = type == IrType.F32 ? Method(value, "toDouble") : value;
+      KtExpression wide = type.Representation == IrType.F32 ? Method(value, "toDouble") : value;
       KtExpression rounded = op switch {
         IrIntrinsicOp.Floor => Method(Name("Math"), "floor", wide),
         IrIntrinsicOp.Ceiling => Method(Name("Math"), "ceil", wide),
         IrIntrinsicOp.RoundEven => Method(Name("Math"), "rint", wide),
         _ => Call(Member(Member(Name("kotlin"), "math"), "truncate"), wide)
       };
-      return type == IrType.F32 ? Method(rounded, "toFloat") : rounded;
+      return type.Representation == IrType.F32 ? Method(rounded, "toFloat") : rounded;
     }
 
     /// <summary>The box class of <c>java.lang</c> of a width, which has the static bit operations.</summary>

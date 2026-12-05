@@ -233,8 +233,8 @@ public sealed class DictSetLoweringTests {
   [TestCase("    s = {1}\n    s.get(1)\n", "error PLY1842: dict or set operation 'set.get' is not supported")]
   [TestCase("    s = {1}\n    s.keys()\n", "error PLY1842: dict or set operation 'set.keys' is not supported")]
   [TestCase("    l = [1]\n    del l[0]\n", "error PLY1820: sequence operation 'del l[0]' is not supported by the Python frontend")]
-  [TestCase("    l = [1]\n    l.remove(1)\n", "error PLY1820: sequence operation 'remove' is not supported by the Python frontend")]
-  [TestCase("    l = [1]\n    l.clear()\n", "error PLY1820: sequence operation 'clear' is not supported by the Python frontend")]
+  [TestCase("    l = [1]\n    l.remove()\n", "error PLY1820: sequence operation 'remove' with these arguments is not supported by the Python frontend")]
+  [TestCase("    l = [1]\n    l.clear(1)\n", "error PLY1820: sequence operation 'clear' with these arguments is not supported by the Python frontend")]
   public void DictOrSetOutsideTheSubset_IsRefusedByName(string body, string diagnostic)
     => Assert.That(PythonSnippet.Refusals("from dataclasses import dataclass\n\n@dataclass\nclass P:\n    a: int\n\nclass C:\n    def __init__(self):\n        self.a = 1\n\n"
       + "def g(x: list[int]) -> int:\n    return 0\n\ndef f() -> int:\n" + body + "    return 0\n"),

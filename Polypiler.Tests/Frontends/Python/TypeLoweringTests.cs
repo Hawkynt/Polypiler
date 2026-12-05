@@ -168,7 +168,6 @@ public sealed class TypeLoweringTests {
   [TestCase("    x = frozenset()\n", "error PLY1842: dict or set operation 'frozenset()' is not supported")]
   [TestCase("    c.popitem()\n", "error PLY1842: dict or set operation 'popitem' is not supported")]
   [TestCase("    f.a = 2\n", "error PLY1840: 'assignment to the field a of the frozen F, which raises FrozenInstanceError,'")]
-  [TestCase("    raise ValueError('a') from None\n", "error PLY1843: exception construct 'raise … from' is not supported")]
   [TestCase("    raise\n", "error PLY1843: exception construct 'raise outside an except clause' is not supported")]
   [TestCase("    raise 5\n", "error PLY1843: exception construct 'raise of a value of the type int, which raises TypeError,' is not supported")]
   [TestCase("    raise C\n", "error PLY1843: exception construct 'raise C, which is no exception' is not supported")]
