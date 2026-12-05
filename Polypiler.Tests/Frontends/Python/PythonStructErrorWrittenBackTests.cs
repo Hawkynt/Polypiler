@@ -1,0 +1,36 @@
+using NUnit.Framework;
+using Polypiler.Backends.Testing;
+using Polypiler.Prototype.Testing;
+
+namespace Polypiler.Tests.Frontends.Python;
+
+/// <summary>
+/// A module written back as Python raises and catches Python's own <c>struct.error</c> (#2016), not a
+/// class of its own that other code's <c>except struct.error</c> would miss; a class of the program
+/// that has the name the other targets give it stays a class.
+/// </summary>
+[TestFixture]
+public sealed class PythonStructErrorWrittenBackTests {
+
+  private const string Source = "import struct\n\n\n"
+    + "def unpack(n: int) -> str:\n    try:\n        return str(struct.unpack('<i', bytes(n))[0])\n    except struct.error as e:\n        return 'error: ' + str(e)\n\n\n"
+    + "def pack(n: int) -> str:\n    try:\n        if n < 0:\n            raise ValueError('negative')\n        return str(struct.pack('<B', n)[0])\n"
+    + "    except (struct.error, ValueError) as e:\n        return 'caught: ' + str(e)\n\n\n"
+    + "def raised(n: int) -> int:\n    if n > 1:\n        raise struct.error('too big')\n    return n\n";
+
+  [Test]
+  public void StructError_IsWrittenAsTheBuiltInOfTheModuleStruct() {
+    var translated = PythonFixtures.Translate(PythonSnippet.Module(Source));
+    Assert.That(translated.Problems, Is.Empty);
+    Assert.That(translated.Source, Does.Contain("import struct\n").And.Contain("raise struct.error(\"too big\")").And.Contain("struct.error"));
+    Assert.That(translated.Source, Does.Not.Contain("StructError"));
+  }
+
+  [Test]
+  public void AClassOfTheProgramOfTheSameName_StaysAClass() {
+    var translated = PythonFixtures.Translate(PythonSnippet.Module("class StructError(Exception):\n    pass\n\n\ndef f(n: int) -> int:\n    if n > 1:\n        raise StructError('x')\n    return n\n"));
+    Assert.That(translated.Problems, Is.Empty);
+    Assert.That(translated.Source, Does.Contain("class StructError(Exception):"));
+  }
+
+}
