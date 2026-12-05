@@ -638,7 +638,6 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
       var (descriptor, message) = name switch {
         "getattr" or "setattr" or "hasattr" or "delattr" or "vars" => (PythonFrontend.DynamicAttributeDescriptor,
           $"attribute '{name}' of class '{(arguments.Count > 0 ? this.Quote(arguments[0]) : "")}' is created dynamically; only attributes assigned in __init__ or declared as dataclass fields are imported"),
-        "frozenset" => (PythonFrontend.UnsupportedDictDescriptor, $"dict or set operation '{this.Quote(call)}' is not supported by the Python frontend"),
         "hex" or "oct" or "bin" or "ascii" => (PythonFrontend.UnsupportedStringDescriptor, $"string operation '{this.Quote(call)}' is not supported by the Python frontend"),
         "memoryview" or "iter" or "next" => (PythonFrontend.UnsupportedSequenceDescriptor, $"sequence operation '{name}' is not supported by the Python frontend"),
         "super" => (PythonFrontend.UnsupportedClassDescriptor, "'super()' is outside the first Python subset (dataclasses, simple final classes, enums)"),
