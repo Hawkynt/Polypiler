@@ -121,7 +121,11 @@ numbers, strings, bytes, tuples, and lists of ints, floats or enum members built
 comprehensions, which become global arrays nothing writes. A module-level call of a function or a
 class of the module, an object, and a statement that raises at import are `PLY1810`; a name
 functions assign through `global` is a global variable of the IR: a number, a truth value or a str,
-or a variant where functions assign it values of several of these types (#1985).
+or a variant where functions assign it values of several of these types (#1985). One that starts as
+`None` is an optional of what functions assign it, a variant where they assign several types or
+nothing but `None` (#2011): `_instance = None` with `if _instance is None: _instance = compute()`
+computes once. `str()`, `repr()` and the f-string of an optional number or str write `None` or the
+value's own text.
 
 ## Types
 
