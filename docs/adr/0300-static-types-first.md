@@ -229,6 +229,13 @@ Where this record is silent, the implementation of epic #1579 decided:
   lowering does not take yet - classes, objects, `For Each`, `On Error`, code outside a procedure,
   bounds that may be text - keeps VBScript's own lowering and its `i32` default until the classic
   lowering takes it.
+- **Closures** (#1976). The body of a lambda is walked where the lambda is made, and its own locals are
+  typed as a function's are; its parameters stay variants, as a closure may be called with anything. A
+  local a lambda captures holds, inside the closure, what it holds where the lambda is made joined with
+  every value any assignment stores in it - in the function or in any closure - found over rounds of the
+  walk, widened, until it stops growing. Where a closure writes the local, the function's own reads see
+  those values too, from the start, and a tag test does not narrow it, as a closure may run at any call
+  between the test and the read.
 - **Refinement** follows tests of the tag of a local, through conversions, `And`, `Or`, `Not` and a
   switch on the tag; a test of a copy of the tag (Visual Basic's `Select Case VarType(v)`) is not
   followed yet.
