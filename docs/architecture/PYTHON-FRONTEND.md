@@ -137,6 +137,7 @@ The IR is typed, so the frontend gives every value a static type:
 | an `Enum` or `IntEnum` | an enum of `i64` |
 | `T \| None`, `Optional[T]` of a number or tuple | `T?` |
 | a generator | a single-pass `seq<T>` (#1327) |
+| a `range` | a restartable `seq<bigint>`, iterated anew by every loop (#1870) |
 | the iterator `iter(x)` makes, `iter[T]` | `cursor<T>` (#1870) |
 | a module-level list of numbers | a global `T[]` nothing writes |
 
@@ -299,7 +300,9 @@ CPython are described under [semantics tables](../reference/variants.md#semantic
   - A `for` and the built-ins over an iterator take the values still ahead. A `for` that breaks
     leaves the iterator after the last value it took, as CPython does.
   - `next` also steps a generator, `map`, `filter`, `zip`, `enumerate` and `reversed` directly.
-  - `next` of anything else (a list, `range(…)`) is `PLY1802`, and so is a default of another type.
+  - `next` of anything else is `PLY1802`, and so is a default of another type. A `range` is its own
+    type, iterable but no iterator, so `next` of one is refused wherever a name, a parameter or a
+    result holds it, where CPython raises `TypeError`.
 - **Comprehensions and generator expressions** are pipelines of the sequence operations of #1329: the
   first iterable evaluated in the enclosing scope, a `Where` per `if`, a `SelectMany` per further
   `for`, a `Select` of the element - pulled element by element in the order Python's nested loops run;
