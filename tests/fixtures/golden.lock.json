@@ -7667,6 +7667,11 @@
       "bytes": 1951818
     },
     {
+      "path": "tests/fixtures/perl/sprintf/golden/sprintf.golden",
+      "sha256": "caad2258937be46eb18907685b8cf18d0809d0c3d91586d5a9c8dc77619548ae",
+      "bytes": 1758
+    },
+    {
       "path": "tests/fixtures/prototype/js/recorded/adler32.txt",
       "sha256": "0b06b7203ec0c3e339e9e5698376add358f77ab70ef3ede33446a744c30e1717",
       "bytes": 5010
