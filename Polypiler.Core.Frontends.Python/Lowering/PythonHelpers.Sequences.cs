@@ -27,6 +27,15 @@ internal sealed partial class PythonHelpers {
     return text.ToString().Trim('_');
   }
 
+  /// <summary><c>next(it)</c>: the next value of the cursor; at its end the exception given, <c>StopIteration</c>, at every call (#1870).</summary>
+  public IrCall CursorNext(IrExpr cursor, IrType cursorType, IrExpr stop)
+    => this.Call($"PyNext_{Name(cursorType)}", cursorType.Element!, [cursor], name => {
+      var c = Local("cursor", cursorType);
+      return Function(name, cursorType.Element!, [c], [],
+        If(Not(IrCursors.Of(IrCursorOp.MoveNext, Ref(c))), new IrThrow(stop)),
+        Return(IrCursors.Of(IrCursorOp.Current, Ref(c))));
+    });
+
   private static IrExpr Count(IrExpr list) => new IrCollection(IrCollectionOp.ListCount, IrType.I32, [list]);
 
   /// <summary>A value of a type that no path reads, so that a local is assigned where it is declared: zero, false, empty, none or no reference.</summary>

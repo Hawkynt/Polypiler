@@ -316,6 +316,8 @@ internal sealed partial class FunctionLowering {
     switch (source.Type.Kind) {
       case PyKind.Iterator:
         return source.Value;
+      case PyKind.Cursor:
+        return IrCursors.Of(IrCursorOp.Rest, source.Value);
       case PyKind.List:
         return this.Effect(this.Helpers.ListIterator(source.Value, PyTypes.Ir(source.Type)));
       case PyKind.Table:

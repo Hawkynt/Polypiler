@@ -70,7 +70,8 @@ public static partial class IrModuleFormat {
     BigConst, WriteLine,
     VariantOf, VariantTagOf, VariantValue,
     UnionOf, UnionTagOf, UnionValue,
-    Host
+    Host,
+    Cursor
   }
 
   /// <summary>The kinds of declaration, as the byte after the name of a declaration says.</summary>
@@ -588,7 +589,7 @@ public static partial class IrModuleFormat {
 
       writer.Write((byte)type.Kind);
       switch (type.Kind) {
-        case IrTypeKind.Array or IrTypeKind.Span or IrTypeKind.ReadOnlySpan or IrTypeKind.Memory or IrTypeKind.ReadOnlyMemory or IrTypeKind.List or IrTypeKind.Pointer:
+        case IrTypeKind.Array or IrTypeKind.Span or IrTypeKind.ReadOnlySpan or IrTypeKind.Memory or IrTypeKind.ReadOnlyMemory or IrTypeKind.List or IrTypeKind.Pointer or IrTypeKind.Cursor:
           this.Type(type.Element!);
           break;
         case IrTypeKind.Map:
@@ -807,6 +808,7 @@ public static partial class IrModuleFormat {
       IrInvoke => Tag.Invoke,
       IrArraySequence => Tag.ArraySequence,
       IrSequence => Tag.Sequence,
+      IrCursor => Tag.Cursor,
       IrAwait => Tag.Await,
       IrAsync => Tag.Async,
       IrHost => Tag.Host,
@@ -1004,6 +1006,10 @@ public static partial class IrModuleFormat {
           this.Node(sequence.Array);
           break;
         case IrSequence operation:
+          this.Count((int)operation.Op);
+          this.Nodes(operation.Arguments);
+          break;
+        case IrCursor operation:
           this.Count((int)operation.Op);
           this.Nodes(operation.Arguments);
           break;
@@ -1477,6 +1483,7 @@ public static partial class IrModuleFormat {
         IrTypeKind.Function => IrType.Function(new IrFunctionType(this.Types(), this.Type())),
         IrTypeKind.Sequence => IrType.Sequence(this.Type(), reader.ReadBoolean()),
         IrTypeKind.Pointer => IrType.Pointer(this.Type()),
+        IrTypeKind.Cursor => IrType.Cursor(this.Type()),
         IrTypeKind.Async => IrType.Async(this.Type(), reader.ReadBoolean()),
         IrTypeKind.BigInt => IrType.BigInt,
         IrTypeKind.Variant => IrType.Variant,
@@ -1575,12 +1582,12 @@ public static partial class IrModuleFormat {
         return Of(this._nodes, index, "node") as T ?? throw new InvalidDataException($"The node {index} is no {typeof(T).Name}.");
       }
 
-      if (tag > Tag.Host)
+      if (tag > Tag.Cursor)
         throw new InvalidDataException($"{(int)tag} is no kind of node.");
 
       var slot = this._nodes.Count;
       this._nodes.Add(null);
-      object node = tag >= Tag.Block && tag is not (Tag.ArraySequence or Tag.Sequence or Tag.Await or Tag.Async or Tag.ForeignCall or Tag.LastError or Tag.BigConst or Tag.VariantOf or Tag.VariantTagOf or Tag.VariantValue or Tag.UnionOf or Tag.UnionTagOf or Tag.UnionValue or Tag.Host) ? this.Statement(tag) : this.Expression(tag);
+      object node = tag >= Tag.Block && tag is not (Tag.ArraySequence or Tag.Sequence or Tag.Await or Tag.Async or Tag.ForeignCall or Tag.LastError or Tag.BigConst or Tag.VariantOf or Tag.VariantTagOf or Tag.VariantValue or Tag.UnionOf or Tag.UnionTagOf or Tag.UnionValue or Tag.Host or Tag.Cursor) ? this.Statement(tag) : this.Expression(tag);
       if (origins is not null)
         node = node is IrExpr expression ? expression with { Origins = origins } : (IrStmt)node with { Origins = origins };
 
@@ -1634,6 +1641,7 @@ public static partial class IrModuleFormat {
         Tag.BoundMethod => this.BoundMethod(type),
         Tag.ArraySequence => new IrArraySequence(this.Node<IrExpr>()),
         Tag.Sequence => new IrSequence(this.Enum<IrSequenceOp>(), type, this.Nodes<IrExpr>()),
+        Tag.Cursor => new IrCursor(this.Enum<IrCursorOp>(), type, this.Nodes<IrExpr>()),
         Tag.Await => new IrAwait(this.Node<IrExpr>()),
         Tag.Async => new IrAsync(this.Enum<IrAsyncOp>(), type, this.Nodes<IrExpr>()),
         Tag.Host => this.Host(type),
