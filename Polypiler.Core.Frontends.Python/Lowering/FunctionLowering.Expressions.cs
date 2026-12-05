@@ -133,6 +133,8 @@ internal sealed partial class FunctionLowering {
       case Binding.Global:
         var global = this._module.GlobalVariables[id];
         return (new IrGlobalRef(global.Ir!), global.Type);
+      case Binding.Import when this._module.Imports[id] is { User: null, Module: "sys", Name: { } member } && LibraryCallMap.SysValue(member) is not null:
+        return this.SysValue(name, member);
       case Binding.Import when LibraryCallMap.Constant(this._module.Imports[id], null) is { } constant:
         return (constant.Value, constant.Type);
       case Binding.Import when this._module.Imports[id] is { User: { } user, Name: { } imported } && user.Constants.TryGetValue(imported, out var held):
@@ -378,6 +380,9 @@ internal sealed partial class FunctionLowering {
   private IrExpr Compare(PyNode expression) {
     var ops = expression.Nodes("ops");
     var operands = expression.Nodes("comparators");
+    if (ops.Count == 1 && this.VersionComparison(expression.Node("left")!, ops[0].Kind, operands[0]) is { } folded)
+      return folded;
+
     var left = this.Operand(expression.Node("left")!, ops[0].Kind);
     IrExpr? result = null;
     for (var index = 0; index < ops.Count; ++index) {

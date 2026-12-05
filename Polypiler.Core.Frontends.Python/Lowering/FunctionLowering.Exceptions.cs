@@ -93,18 +93,22 @@ internal sealed partial class FunctionLowering {
       body.Add(Assign(completed, Bool(true)));
 
     var catches = new List<IrCatch>();
-    var selecting = new List<(IrIoErrorKind Kind, bool Equal)?>();
+    var selecting = new List<System.Func<IrExpr, IrExpr>?>();
     foreach (var handler in statement.Nodes("handlers")) {
       var classes = handler.Node("type") is not { } named ? [(IrExceptionClass.Exception, null)]
         : (named.Is("Tuple") ? named.Nodes("elts") : [named]).SelectMany(name => {
           var type = this.HandlerClass(name);
-          return Classes.Caught(type).Select(caught => (caught, Classes.Selects(type)));
-        }).ToList<(IrClassType Class, (IrIoErrorKind Kind, bool Equal)? Selects)>();
+          return Classes.Caught(type).Select(caught => (caught, this.Selection(type, caught)));
+        }).ToList<(IrClassType Class, System.Func<IrExpr, IrExpr>? Selects)>();
       foreach (var (caught, selects) in classes) {
         IrLocal? local = null;
         var handled = new List<IrStmt>();
         if (handler.Text("name") is { } variableName) {
           var variable = this.Function.Find(variableName)!;
+          // LookupError's handler also catches the library's index and key errors, which its class cannot hold.
+          if (PyTypes.Ir(variable.Type).ClassType is { } held && !caught.DerivesFrom(held))
+            throw this.Unsupported(handler, $"except {this.Quote(handler.Node("type")!)} as {variableName}, which also catches {Classes.PythonName(caught)},");
+
           local = this.Fresh(variableName + "Caught", IrType.Object(caught));
           handled.Add(Assign(this.Local(variable), new IrCast(PyTypes.Ir(variable.Type), Ref(local))));
         }
@@ -138,13 +142,30 @@ internal sealed partial class FunctionLowering {
   }
 
   /// <summary>
-  /// The clauses of a <c>try</c> one of whose handlers selects the IR's error of the host by its kind
-  /// (#1761), as the one clause Python's handlers are: every exception caught, then each handler tested
-  /// in its order - its class, and the kind for a subclass of <c>OSError</c> - and the exception raised
-  /// again where none matches. The test runs when the exception reaches the handlers, after the
-  /// <c>finally</c> blocks inside the <c>try</c>, as Python runs it; a filter of the IR would run before them.
+  /// What a handler of a class tests beyond the class, given the exception: the kind of the IR's error
+  /// of the host for a subclass of <c>OSError</c> (#1761), and for <c>except Exception</c> that the
+  /// exception is no <c>SystemExit</c>, which derives from <c>BaseException</c> only (#1740);
+  /// <see langword="null"/> where the class is all.
   /// </summary>
-  private IrCatch Selected(IReadOnlyList<IrCatch> catches, IReadOnlyList<(IrIoErrorKind Kind, bool Equal)?> selecting) {
+  private System.Func<IrExpr, IrExpr>? Selection(ClassModel type, IrClassType caught) {
+    if (Classes.Selects(type) is { } select)
+      return error => Binary(select.Equal ? IrBinaryOp.Equal : IrBinaryOp.NotEqual, new IrFieldLoad(new IrCast(IrType.Object(caught), error), IrExceptionClass.Kind), Int32((int)select.Kind));
+
+    if (type is not { Name: "Exception", Kind: ClassKind.BuiltinException } || !this._context.ExitsBySystemExit)
+      return null;
+
+    var exit = this.DeclaredException(PySystemExit.Name).Type;
+    return error => Not(new IrTypeTest(error, IrType.Object(exit)));
+  }
+
+  /// <summary>
+  /// The clauses of a <c>try</c> one of whose handlers tests more than its class (see
+  /// <see cref="Selection"/>), as the one clause Python's handlers are: every exception caught, then
+  /// each handler tested in its order and the exception raised again where none matches. The test runs
+  /// when the exception reaches the handlers, after the <c>finally</c> blocks inside the <c>try</c>, as
+  /// Python runs it; a filter of the IR would run before them.
+  /// </summary>
+  private IrCatch Selected(IReadOnlyList<IrCatch> catches, IReadOnlyList<System.Func<IrExpr, IrExpr>?> selecting) {
     var error = this.Fresh("error", IrType.Object(IrExceptionClass.Exception));
     IrStmt chain = new IrRethrow();
     for (var index = catches.Count - 1; index >= 0; --index) {
@@ -152,7 +173,7 @@ internal sealed partial class FunctionLowering {
       var cast = new IrCast(IrType.Object(clause.Class), Ref(error));
       IrExpr test = clause.Class == IrExceptionClass.Exception ? Bool(true) : new IrTypeTest(Ref(error), IrType.Object(clause.Class));
       if (selects is { } select)
-        test = Binary(IrBinaryOp.LogicalAnd, test, Binary(select.Equal ? IrBinaryOp.Equal : IrBinaryOp.NotEqual, new IrFieldLoad(cast, IrExceptionClass.Kind), Int32((int)select.Kind)));
+        test = clause.Class == IrExceptionClass.Exception ? select(Ref(error)) : Binary(IrBinaryOp.LogicalAnd, test, select(Ref(error)));
 
       var body = new List<IrStmt>();
       if (clause.Local is { } local)

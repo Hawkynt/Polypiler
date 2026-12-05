@@ -133,8 +133,9 @@ licensing is described in [licence of emitted code](../../LICENSE-OUTPUT.md).
 | `PLY1053` | A known construct has no permitted native or replacement form in the chosen profile |
 
 The host operations of ADR 0010 are the row `host process`, which every profile has:
-`Environment.GetCommandLineArgs()` after the program, `Console.Out.Write`, `Console.Error.Write`,
-`Environment.Exit`, `Environment.GetEnvironmentVariable` and the platform by
+`Environment.GetCommandLineArgs()` after the program, the writes of standard output and error through
+the nested class `HostStreams` - a `StreamWriter` in UTF-8 without a mark over each raw stream, flushed
+at every write, where `Console.Out` would take the console's code page on Windows - `Environment.Exit`, `Environment.GetEnvironmentVariable` and the platform by
 `RuntimeInformation.IsOSPlatform` from .NET Standard 2.0 on, by `Environment.OSVersion.Platform` below.
 The files (#1760) are the row `host files`, which every profile has too: the class nests `HostFile`
 and `IoError` (`CSharpHostFiles`), written in C# 2 against .NET Framework 2.0. `HostFile.Open` takes the

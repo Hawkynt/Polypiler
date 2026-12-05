@@ -236,7 +236,7 @@ public sealed class ModuleLoweringTests {
   [TestCase("def g(*, a: int) -> int:\n    return a\n\ndef f() -> int:\n    return g(1)\n", "error PLY1830: 'more positional arguments than g takes")]
   [TestCase("def f() -> int:\n    return g()\n    def g() -> int:\n        return 1\n", "error PLY1811: 'g' may be unbound here")]
   [TestCase("def f() -> int:\n    def g() -> int:\n        return x\n    x = 1\n    return g()\n", "error PLY1811: 'x' may be unbound where 'g' is defined")]
-  [TestCase("def f() -> int:\n    print(1)\n    return 0\n", "error PLY1833: 'print' is neither part of this import nor in the Python call map")]
+  [TestCase("def f() -> int:\n    input(1)\n    return 0\n", "error PLY1833: 'input' is neither part of this import nor in the Python call map")]
   [TestCase("import math\ndef f() -> float:\n    return math.sin(1.0)\n", "error PLY1833: 'math.sin' is neither part of this import nor in the Python call map")]
   [TestCase("import math\ndef f() -> float:\n    return math.tan\n", "error PLY1833: 'math.tan' is neither part of this import nor in the Python call map")]
   [TestCase("import math\ndef f():\n    return math.pi()\n", "error PLY1801: the result type of 'f' is not known")]
