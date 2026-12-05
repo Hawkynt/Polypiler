@@ -154,7 +154,12 @@ internal static class ClassDeclarations {
     var base_ = Exception(builtin.Base!, context).Type;
     // struct.error is no name a class of every target can have: C# warns of a name of lower-case letters only.
     // The class records the built-in it stands for, which the Python backend writes in its place (#2016).
-    var declared = builtin.Name == "error" ? Declare("StructError", "struct.error", base_, context) : Declare(builtin.Name, builtin.Name, base_, context);
+    // UnicodeEncodeError is no such built-in: Python's takes five arguments, not a message.
+    var declared = builtin.Name switch {
+      "error" => Declare("StructError", "struct.error", base_, context),
+      "UnicodeEncodeError" => Declare(builtin.Name, null, base_, context),
+      _ => Declare(builtin.Name, builtin.Name, base_, context)
+    };
     builtin.Ir = declared.Type;
     builtin.Constructor = declared.Constructor;
     context.Exceptions[builtin.Name] = declared;
