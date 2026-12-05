@@ -242,6 +242,8 @@ internal sealed partial class VbaLowerer {
       values.Add(value);
       if (places[index] is { } passed)
         this.WriteBack(signature, index, passed, after, roots, line);
+      if (signature.Source is { } source && this.Releases(source.Name, index))
+        this.PassReleased(signature, index, index < arguments.Count ? arguments[index] : null, places[index] is not null, after, line);
     }
 
     if (signature.Name.StartsWith("Ply", StringComparison.Ordinal) && this._helperSignatures.ContainsKey(signature.Name))

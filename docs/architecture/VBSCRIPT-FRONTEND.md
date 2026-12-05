@@ -221,8 +221,13 @@ also one of the module. A dynamic array of a procedure, or a `Variant` that hold
 released: its `UBound`, its `LBound` and its elements are runtime error 9 until a `ReDim` or an
 assignment gives it elements again, where `ReDim a(-1)` leaves the upper bound -1. The IR's array
 has no released state, so such a local gets a Boolean beside it that says whether it holds an
-array; `UBound`, `LBound` and an element check it first. `Erase` of a variable that holds no array,
-`Empty` too, is error 13. Refused: `Erase a, b`, which cscript stops at with error 450, and `Erase`
+array; `UBound`, `LBound` and an element check it first. A parameter is released too (#1914): a
+procedure that erases a parameter, or passes it on to one that does, has a global array of flags,
+one for each parameter. A call sets the flag before it calls, released or not as its local is, the
+procedure starts its own Boolean from it, and ends by leaving its own there, which a local passed
+by reference takes back. A variable of the module or an element passed so has no Boolean to take
+the release back, and is refused. `Erase` of a variable that holds no array, `Empty` too, is error
+13. Refused: `Erase a, b`, which cscript stops at with error 450, and `Erase`
 of a dynamic array of the module, whose release the object that holds it does not keep yet. The
 classic frontend keeps its own `Erase`: an array without elements, as its oracle has it.
 
