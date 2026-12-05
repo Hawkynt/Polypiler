@@ -244,21 +244,25 @@ overwrite. `DeleteFile` takes an optional `force`, and `WriteLine` without an ar
 The members raise cscript's errors:
 - 5 for a mode other than 1, 2 or 8, and for `WriteBlankLines` of a negative count.
 - 53 for a missing file that is opened without `create`, and for `DeleteFile` of a missing file.
-- 58 for `CreateTextFile` without overwrite on an existing path.
-- 70 for a folder opened or created as a file.
+- 58 for `CreateTextFile` without overwrite on an existing file.
+- 70 for a folder opened or created as a file, whatever the overwrite.
 - 62 for `ReadLine` or `ReadAll` at the end; an empty file is at its end at once.
-- 54 for a stream used against its mode or after `Close`. A second `Close` does nothing.
+- 54 for a stream used against its mode, which it keeps after `Close`, and 91 for one used after
+  `Close` in its own mode; `AtEndOfStream` of a closed stream raises 91 in either. A second `Close`
+  does nothing.
 
 `AtEndOfStream` peeks one line, which the next read returns. `GetFileName`, `GetExtensionName`,
 `GetBaseName`, `GetParentFolderName` and `BuildPath` are pure VBScript and treat `\` and `/` as
-separators; a drive root keeps its separator (`C:\a` has the parent `C:\`).
+separators; a drive root keeps its separator (`C:\a` has the parent `C:\`), and `BuildPath` with an
+empty name gives the path as it is.
 
 A Unicode file (`format` -1 or `True`, `unicode` `True`), `TristateUseDefault` (-2) and a format that
 is no literal of ANSI are refused by name. So is every member of cscript's objects that the classes
 lack, such as `GetFile`, `CopyFile`, `Skip`, `SkipLine` or `Line`, unless a class of the script has a
-member of that name. Wine's `scrrun` agrees on all of this except three rows, which compare on Windows
-only: it reads `/` as no separator in `BuildPath`, raises `E_FAIL` instead of 54 for a write after
-`Close`, and has no text for errors 54 and 62.
+member of that name. Wine's `scrrun` agrees on all of this except a few rows, which compare on Windows
+only: it reads `/` as no separator in `BuildPath` and adds one before an empty name, raises `E_FAIL`
+instead of 91 for a write after `Close` and 54 instead of 91 for `AtEndOfStream` after it, raises 58
+for a folder created without overwrite, and has no text for errors 54 and 62.
 
 A dynamic array of the module (`Dim y()` outside a procedure) takes a `ReDim`, with or without
 `Preserve`, at the top of the script, in a procedure or in a method of a class

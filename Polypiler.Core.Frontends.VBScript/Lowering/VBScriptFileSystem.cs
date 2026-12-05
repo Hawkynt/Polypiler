@@ -44,10 +44,8 @@ internal static class VBScriptFileSystem {
       Public Function CreateTextFile(path, overwrite, unicode)
         Dim kind, s
         kind = PlyIrFileKind(path)
-        If kind <> 0 Then
-          If Not overwrite Then Err.Raise 58
-          If kind = 2 Then Err.Raise 70
-        End If
+        If kind = 2 Then Err.Raise 70
+        If kind = 1 And Not overwrite Then Err.Raise 58
         Set s = New {1}
         If overwrite Then
           s.PlyOpen path, 2, False
@@ -150,6 +148,10 @@ internal static class VBScriptFileSystem {
 
       Public Function BuildPath(path, name)
         Dim ends, starts
+        If name = "" Then
+          BuildPath = path
+          Exit Function
+        End If
         ends = IsSeparator(Right(path, 1)) Or Right(path, 1) = ":"
         starts = IsSeparator(Left(name, 1))
         If ends And starts Then
@@ -164,11 +166,13 @@ internal static class VBScriptFileSystem {
 
     Class {1}
       Private state
+      Private opened
       Private peeked
       Private held
 
       Private Sub Class_Initialize()
         state = 0
+        opened = False
         peeked = False
         held = ""
       End Sub
@@ -191,17 +195,21 @@ internal static class VBScriptFileSystem {
           PlyIrFileOpen path, 3
           state = 2
         End If
+        opened = True
       End Sub
 
       Private Sub Reading()
         If state <> 1 Then Err.Raise 54
+        If Not opened Then Err.Raise 91
       End Sub
 
       Private Sub Writing()
         If state <> 2 Then Err.Raise 54
+        If Not opened Then Err.Raise 91
       End Sub
 
       Public Property Get AtEndOfStream()
+        If Not opened Then Err.Raise 91
         Reading
         If Not peeked Then
           held = PlyIrFileReadLine()
@@ -263,8 +271,8 @@ internal static class VBScriptFileSystem {
       End Sub
 
       Public Sub Close()
-        If state <> 0 Then PlyIrFileClose
-        state = 0
+        If opened Then PlyIrFileClose
+        opened = False
       End Sub
     End Class
     """;
