@@ -39,6 +39,7 @@ public sealed class PythonIterNextTests {
   [TestCase("def f() -> int:\n    it = iter([4, 5])\n    it2 = iter(it)\n    next(it2)\n    return next(it)\n", "int 5")]
   [TestCase("def f() -> int:\n    it = iter([1, 2])\n    n = 0\n    try:\n        while True:\n            n = n * 10 + next(it)\n    except StopIteration:\n        pass\n    return n\n", "int 12")]
   [TestCase("def f() -> int:\n    it = iter([1])\n    next(it)\n    try:\n        next(it)\n    except Exception as e:\n        return 1 if isinstance(e, StopIteration) else 2\n    return 0\n", "int 1")]
+  [TestCase("def f() -> int:\n    it = iter([1])\n    next(it)\n    try:\n        next(it)\n    except StopIteration as e:\n        return len(str(e))\n    return 9\n", "int 0")]
   [TestCase("def f() -> int:\n    it = iter([1])\n    next(it)\n    next(it)\n    return 0\n", "raise StopIteration")]
   [TestCase("def f() -> int:\n    return next(map(lambda x: x * 2, [3, 4]))\n", "int 6")]
   [TestCase("def f() -> int:\n    return next(reversed([1, 2]))\n", "int 2")]
