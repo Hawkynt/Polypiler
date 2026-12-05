@@ -335,6 +335,12 @@ dimension only (9 otherwise) and keeps the elements that fit, which come first i
 assigning it whole, `For Each` over it and the field of a class of more dimensions are refused for
 now, as is a `ReDim` to another number of dimensions.
 
+A `ReDim` of a name that no `Dim` declared declares the dynamic array it sizes, under `Option
+Explicit` too, as cscript does ([#1891](https://github.com/Hawkynt/Polypiler/issues/1891)).
+`VBScriptClassic` adds the declaration: at the top of the script, a variable of the script; in a
+procedure or a method, a local of it, unless the script, the class or the procedure already has
+the name. A name both resized and assigned is declared once, as the array.
+
 A dynamic array of the module (`Dim y()` outside a procedure) takes a `ReDim`, with or without
 `Preserve`, at the top of the script, in a procedure or in a method of a class
 ([#1768](https://github.com/Hawkynt/Polypiler/issues/1768)). A `ReDim` replaces such an array, but an
