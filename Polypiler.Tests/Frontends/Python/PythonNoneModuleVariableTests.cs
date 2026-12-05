@@ -30,7 +30,9 @@ public sealed class PythonNoneModuleVariableTests {
   ("LazyInitialisationNeverAsked", "calls = 0\n_instance = None\n\n\ndef compute() -> int:\n    global calls\n    calls += 1\n    return 42\n\n\ndef get() -> int:\n    global _instance\n    if _instance is None:\n        _instance = compute()\n    return _instance\n\n\ndef f(n: int) -> str:\n    total = 0\n    for _ in range(n):\n        total += get()\n    return str(total) + ' ' + str(calls)\n", 0L, "String 0 0"),
   ("OnlyEverNone", "flag = None\n\n\ndef f(n: int) -> str:\n    global flag\n    if n > 2:\n        flag = None\n    return repr(flag) + ' ' + str(flag is None)\n", 3L, "String None True"),
   ("AStrLaterNotYet", "name = None\n\n\ndef f(n: int) -> str:\n    global name\n    if n > 2:\n        name = 'big'\n    return f'{name!r} {name}'\n", 1L, "String None None"),
-  ("AStrLater", "name = None\n\n\ndef f(n: int) -> str:\n    global name\n    if n > 2:\n        name = 'big'\n    return f'{name!r} {name}'\n", 3L, "String 'big' big")
+  ("AStrLater", "name = None\n\n\ndef f(n: int) -> str:\n    global name\n    if n > 2:\n        name = 'big'\n    return f'{name!r} {name}'\n", 3L, "String 'big' big"),
+  ("AFloatAndABoolLaterNotYet", "ratio = None\nready = None\n\n\ndef f(n: int) -> str:\n    global ratio, ready\n    if n > 2:\n        ratio = n / 4\n        ready = n > 3\n    return repr(ratio) + ' ' + repr(ready)\n", 1L, "String None None"),
+  ("AFloatAndABoolLater", "ratio = None\nready = None\n\n\ndef f(n: int) -> str:\n    global ratio, ready\n    if n > 2:\n        ratio = n / 4\n        ready = n > 3\n    return repr(ratio) + ' ' + repr(ready)\n", 5L, "String 1.25 True")
   ];
 
   private static IEnumerable<TestCaseData> Named(string method)
@@ -72,5 +74,10 @@ public sealed class PythonNoneModuleVariableTests {
       Directory.Delete(work, true);
     }
   }
+
+  /// <summary>The repr of an object or None is refused, as the repr of the object is.</summary>
+  [TestCase("class Box:\n    def __init__(self, v: int):\n        self.v = v\n\n\nbox = None\n\n\ndef f(n: int) -> str:\n    global box\n    if n > 2:\n        box = Box(n)\n    if box is None:\n        return 'empty'\n    return repr(box)\n", "repr() of a value of the type Box | None")]
+  public void BeyondTheSubset_IsRefused(string source, string named)
+    => Assert.That(PythonSnippet.Refusals(source), Has.Some.Contains(named).And.None.Contains("PLY0001"));
 
 }
