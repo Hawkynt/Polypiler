@@ -938,7 +938,7 @@ internal sealed partial class VbaLowerer {
   /// step, and the step added by <c>Variant</c> arithmetic, which promotes the counter instead of
   /// overflowing.
   /// </summary>
-  private IEnumerable<IrStmt> VariantFor(VbaFor loop, IrLocal counter) {
+  private IEnumerable<IrStmt> VariantFor(VbaFor loop, (IrLocal? Local, IrGlobal? Global, VbaType Type, IrField? Held) counter) {
     // Under On Error Resume Next the head runs as cscript runs it: the start, the end and the step
     // evaluated, the counter given the start, then the bounds converted, so an error in a conversion
     // leaves the counter its start (#1745).
@@ -954,7 +954,7 @@ internal sealed partial class VbaLowerer {
     if (resuming) {
       if (this._inference?.Candidates.Contains(loop.Variable) == true)
         this.Record(loop.Variable, startValue);
-      this._pending.Add(new IrAssign(counter, startValue.Expr));
+      this._pending.Add(this.Write(counter, startValue.Expr));
     }
 
     var start = this.Bound(startValue, loop.Line);
@@ -978,14 +978,14 @@ internal sealed partial class VbaLowerer {
       this.Record(loop.Variable, start);
     limit ??= this.Temporary(IrType.Variant, this.Box(end, loop.Line));
     by ??= this.Temporary(IrType.Variant, this.Box(step, loop.Line));
-    var statements = new List<IrStmt> { new IrAssign(counter, new IrLocalRef(startHeld)) };
+    var statements = new List<IrStmt> { this.Write(counter, new IrLocalRef(startHeld)) };
     this.EnterLoop(loop);
     var head = this.Snapshot();
     var counterTags = candidate ? this._inference!.Read(loop.Variable) : this.Outside;
     if (!this.Script && (counterTags & (VbaTags.String | VbaTags.Null | VbaTags.Empty)) != VbaTags.None)
       this.RefuseVariant(loop.Line, $"a For loop whose Variant counter '{loop.Variable}' may hold a {Names(counterTags & (VbaTags.String | VbaTags.Null | VbaTags.Empty))}");
 
-    var condition = this.HelperCall("PlyVarForTest", new IrLocalRef(counter), new IrLocalRef(limit), new IrLocalRef(by));
+    var condition = this.HelperCall("PlyVarForTest", this.Read(counter), new IrLocalRef(limit), new IrLocalRef(by));
     this._loops.Push("For");
     var body = this.Block(loop.Body);
     this._loops.Pop();
@@ -998,7 +998,7 @@ internal sealed partial class VbaLowerer {
     }
 
     this.LeaveLoop(loop, head);
-    var advance = new IrAssign(counter, this.HelperCall("PlyVarArith", I16(0), new IrLocalRef(counter), new IrLocalRef(by)));
+    var advance = this.Write(counter, this.HelperCall("PlyVarArith", I16(0), this.Read(counter), new IrLocalRef(by)));
     statements.Add(this.Lowered(loop, new IrFor(condition, new IrBlock(body), new IrBlock([advance]))));
     return statements;
   }
