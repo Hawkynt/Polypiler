@@ -535,7 +535,8 @@ public static class PythonFrontend {
   private static bool Raises(IrModule imported, IrGlobal held) {
     var start = imported.Functions.First(function => function.Name == imported.Initializer);
     var statements = start.Body.Statements;
-    var until = statements.TakeWhile(statement => statement is not IrGlobalAssign assign || !ReferenceEquals(assign.Global, held)).Count() + 1;
+    var given = statements.OfType<IrGlobalAssign>().First(assign => ReferenceEquals(assign.Global, held));
+    var until = statements.TakeWhile(statement => !ReferenceEquals(statement, given)).Count() + 1;
     var probe = imported with { Functions = [.. imported.Functions.Select(function => function == start ? function with { Body = new IrBlock([.. statements.Take(until), new IrReturn(null)]) } : function)] };
     try {
       IrInterpreter.Instantiate(probe);
