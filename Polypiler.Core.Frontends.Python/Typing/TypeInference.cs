@@ -63,6 +63,16 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
               this.Store(function, parameter, PyType.Float, parameter.Node);
         }
 
+      // A parameter nothing types at all holds whatever a caller passes: a variant computed by Python's
+      // semantics table (ADR 0300, #1985), from which the places it reaches follow.
+      if (!this._changed)
+        foreach (var module in modules) {
+          this._module = module;
+          foreach (var function in module.AllFunctions)
+            foreach (var parameter in function.Parameters.Where(parameter => parameter.Type.Kind == PyKind.Unknown))
+              this.Store(function, parameter, PyType.Variant, parameter.Node);
+        }
+
       if (!this._changed)
         break;
     }
@@ -77,17 +87,14 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
 
   private void Unknowns(ModuleModel module) {
     foreach (var function in module.AllFunctions) {
-      foreach (var variable in function.Parameters.Concat(function.Locals.Values).Where(variable => variable.Type.IsIncomplete)) {
-        var parameter = function.Parameters.Contains(variable);
-        var uncalled = parameter && !this.Called(function);
+      // A parameter nothing types is a variant by now (#1985): what stays unknown is a container's
+      // elements, or a local only values of no known type reach.
+      foreach (var variable in function.Parameters.Concat(function.Locals.Values).Where(variable => variable.Type.IsIncomplete))
         diagnostics.Add(this.File.At(variable.Node, PythonFrontend.MissingTypeDescriptor,
           $"the type of '{variable.Name}' in '{function.Qualified}' is not known: "
           + (variable.Type.Kind == PyKind.List ? "nothing tells the type of its elements; add a type hint such as 'list[int]'"
             : variable.Type.Kind is PyKind.Dict or PyKind.Set ? $"nothing tells the type of its {(variable.Type.Kind == PyKind.Dict ? "keys and values; add a type hint such as 'dict[str, int]'" : "elements; add a type hint such as 'set[int]'")}"
-            : !parameter ? "no value of a known type reaches it"
-            : uncalled ? $"it has no type hint and nothing in the import calls '{function.Qualified}'; add a type hint such as '{variable.Name}: int'"
-            : "it has no type hint and no call of the import passes it a value of a known type")));
-      }
+            : "no value of a known type reaches it")));
 
       if (function.Returns.IsIncomplete && !(function.Returns.Kind == PyKind.Unknown && function.Owner is not null && function.Name == "__init__"))
         diagnostics.Add(this.File.At(function.Node, PythonFrontend.MissingTypeDescriptor, $"the result type of '{function.Qualified}' is not known: it has no return type hint and no return value of a known type"));
@@ -100,11 +107,6 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
     foreach (var global in module.GlobalVariables.Values.Where(global => global.Type.IsIncomplete))
       diagnostics.Add(this.File.At(global.Node, PythonFrontend.MissingTypeDescriptor, $"the type of the module variable '{global.Name}' is not known"));
   }
-
-  /// <summary>Whether anything in the import calls a function, which would pass its parameters a type.</summary>
-  private bool Called(FunctionModel function)
-    => modules.Any(module => module.Node.Nodes("body").Any(statement => ScopeResolver.Walk(statement, true).Concat(Descendants(statement)).Any(node => node.Is("Call") && node.Node("func") is { } callee
-      && (callee.Text("id") == function.Name || callee.Text("attr") == function.Name))));
 
   private static IEnumerable<PyNode> Descendants(PyNode statement) {
     foreach (var field in new[] { "body", "orelse", "finalbody" })
