@@ -164,6 +164,9 @@ what each call passes, and the second applies it.
 - When a caller passes something else, such as a variant or a list to a hash parameter, the parameter
   stays a variant and dereferencing it is refused.
 
+A key of a hash literal is stored as its text, as perl stores it: `(10 => 1, 2.5 => 2)` has the keys
+`"10"` and `"2.5"` (#1961).
+
 No call copies a list or a hash, so aliasing is kept. Reading a missing key from a map of variants gives
 `undef`.
 
