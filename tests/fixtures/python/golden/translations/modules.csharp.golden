@@ -135,7 +135,7 @@ public static class @modules {
     }
   }
 
-  public static global::System.Numerics.BigInteger map_function(global::System.Numerics.BigInteger n) => PySum_seq_bigint__single_pass(SinglePass(map_function_Select(SinglePass(PyRange((global::System.Numerics.BigInteger)0L, n, (global::System.Numerics.BigInteger)1L).GetEnumerator()), square).GetEnumerator()), (global::System.Numerics.BigInteger)0L) + (global::System.Numerics.BigInteger)PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound(SinglePass(PyListIterator_list_bigint(PyListOf3_list_bigint(n, -n, (global::System.Numerics.BigInteger)2L)).GetEnumerator()));
+  public static global::System.Numerics.BigInteger map_function(global::System.Numerics.BigInteger n) => PySum_seq_bigint(map_function_Select(PyRange((global::System.Numerics.BigInteger)0L, n, (global::System.Numerics.BigInteger)1L), square), (global::System.Numerics.BigInteger)0L) + (global::System.Numerics.BigInteger)PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound(SinglePass(PyListIterator_list_bigint(PyListOf3_list_bigint(n, -n, (global::System.Numerics.BigInteger)2L)).GetEnumerator()));
 
   public static global::System.Numerics.BigInteger module_table(global::System.Numerics.BigInteger i) => (global::System.Numerics.BigInteger)PyTableGet_i64(TABLE, checked((long)i)) + (global::System.Numerics.BigInteger)(long)TABLE.Length;
 
@@ -282,6 +282,13 @@ public static class @modules {
   }
 
   internal static global::System.Numerics.BigInteger PySum_seq_bigint__single_pass(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> sequence, global::System.Numerics.BigInteger total) {
+    foreach (global::System.Numerics.BigInteger item in sequence) {
+      total = total + item;
+    }
+    return total;
+  }
+
+  internal static global::System.Numerics.BigInteger PySum_seq_bigint(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> sequence, global::System.Numerics.BigInteger total) {
     foreach (global::System.Numerics.BigInteger item in sequence) {
       total = total + item;
     }
@@ -511,7 +518,7 @@ public static class @modules {
   "outputs": [
     {
       "path": "modules.cs",
-      "sha256": "89270fb7cb015302f5ed0c5acb4c1ecfe128269586b2657c942e125aa87bae1b",
+      "sha256": "bbda5e90426d66765c1f589623866c5c9e1fc192594132f542b9749a399b292f",
       "role": "source"
     }
   ],
@@ -633,7 +640,7 @@ public static class @modules {
       "symbol": "SinglePass<T>(global::System.Collections.Generic.IEnumerator<T> cursor)",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.CSharp/Helpers",
-      "callSites": 17,
+      "callSites": 15,
       "size": 263,
       "dependsOn": []
     }
@@ -691,9 +698,9 @@ public static class @modules {
   "schemaVersion": 1,
   "module": "modules",
   "summary": {
-    "places": 163,
+    "places": 167,
     "levels": {
-      "exact": 162,
+      "exact": 166,
       "nominal": 1,
       "shape": 0,
       "optional": 0,
@@ -701,7 +708,7 @@ public static class @modules {
       "variant": 0
     },
     "certainty": {
-      "proven": 163,
+      "proven": 167,
       "contextual": 0,
       "guarded": 0,
       "dynamic": 0
@@ -1503,6 +1510,28 @@ public static class @modules {
     },
     {
       "name": "PySum_seq_bigint__single_pass",
+      "counts": {
+        "places": 4,
+        "levels": {
+          "exact": 4,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 4,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PySum_seq_bigint",
       "counts": {
         "places": 4,
         "levels": {

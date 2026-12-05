@@ -410,7 +410,7 @@ export function max_args(a, b) {
 
 // sum_start(n: bigint): bigint
 export function sum_start(n) {
-  return PySum_seq_bigint__single_pass(PyListIterator_list_bigint(PyListOf3_list_bigint(1n, 2n, 3n)), n) + PySum_seq_bigint__single_pass(sum_start$Select(PyRange(0n, n, 1n), (x) => x * x), 0n);
+  return PySum_seq_bigint__single_pass(PyListIterator_list_bigint(PyListOf3_list_bigint(1n, 2n, 3n)), n) + PySum_seq_bigint(sum_start$Select(PyRange(0n, n, 1n), (x) => x * x), 0n);
 }
 
 // comprehension(n: bigint): bigint
@@ -853,14 +853,17 @@ function PyRepeat_list_list_bigint(sequence, times) {
 }
 
 // PyRange(start: bigint, stop: bigint, step: bigint): Iterable<bigint>
-function* PyRange(start, stop, step) {
-  let k = start;
-  let more = (step > 0n) ? (k < stop) : (k > stop);
-  while (more) {
-    yield k;
-    k = k + step;
-    more = (step > 0n) ? (k < stop) : (k > stop);
-  }
+function PyRange(start, stop, step) {
+  const $make = function* (start, stop, step) {
+    let k = start;
+    let more = (step > 0n) ? (k < stop) : (k > stop);
+    while (more) {
+      yield k;
+      k = k + step;
+      more = (step > 0n) ? (k < stop) : (k > stop);
+    }
+  };
+  return { [Symbol.iterator]: () => $make(start, stop, step) };
 }
 
 // PyListGet_list_list_bigint(list: Array<Array<bigint>>, index: bigint): Array<bigint>
@@ -1113,6 +1116,14 @@ function PyMin_bigint_seq_bigint__single_pass(sequence) {
     throw new ArgumentError("min() iterable argument is empty");
   }
   return best;
+}
+
+// PySum_seq_bigint(sequence: Iterable<bigint>, total: bigint): bigint
+function PySum_seq_bigint(sequence, total) {
+  for (const item of sequence) {
+    total = total + item;
+  }
+  return total;
 }
 
 // PyReversedIterator_list_bigint(list: Array<bigint>): Iterable<bigint>
@@ -1942,21 +1953,27 @@ function PyMin_f64_seq_f64__single_pass(sequence) {
 }
 
 // sum_start$Select(source: Iterable<bigint>, select: function): Iterable<bigint>
-function* sum_start$Select(source, select) {
-  for (const x of source) {
-    let y = select(x);
-    yield y;
-  }
-}
-
-// nested_comprehension$Select(source: Iterable<bigint>, where: function, select: function): Iterable<bigint>
-function* nested_comprehension$Select(source, where, select) {
-  for (const x of source) {
-    if (where(x)) {
+function sum_start$Select(source, select) {
+  const $make = function* (source, select) {
+    for (const x of source) {
       let y = select(x);
       yield y;
     }
-  }
+  };
+  return { [Symbol.iterator]: () => $make(source, select) };
+}
+
+// nested_comprehension$Select(source: Iterable<bigint>, where: function, select: function): Iterable<bigint>
+function nested_comprehension$Select(source, where, select) {
+  const $make = function* (source, where, select) {
+    for (const x of source) {
+      if (where(x)) {
+        let y = select(x);
+        yield y;
+      }
+    }
+  };
+  return { [Symbol.iterator]: () => $make(source, where, select) };
 }
 
 // nested_comprehension$ToList(source: Iterable<bigint>, selectmany: function): Array<bigint>
@@ -2182,7 +2199,7 @@ function generator_any$All_Bound(source) {
   "outputs": [
     {
       "path": "memory.mjs",
-      "sha256": "be64359c83ba5834229c51d0e100f37e8eaf716433808268b5636bee8a838f76",
+      "sha256": "9db556b631ab56f8ae596c896967302766aec0f537583644e9444a8b535f0ea4",
       "role": "source"
     }
   ],
@@ -2767,9 +2784,9 @@ function generator_any$All_Bound(source) {
   "schemaVersion": 1,
   "module": "memory",
   "summary": {
-    "places": 586,
+    "places": 590,
     "levels": {
-      "exact": 568,
+      "exact": 572,
       "nominal": 18,
       "shape": 0,
       "optional": 0,
@@ -2777,7 +2794,7 @@ function generator_any$All_Bound(source) {
       "variant": 0
     },
     "certainty": {
-      "proven": 586,
+      "proven": 590,
       "contextual": 0,
       "guarded": 0,
       "dynamic": 0
@@ -4603,6 +4620,28 @@ function generator_any$All_Bound(source) {
         },
         "certainty": {
           "proven": 7,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PySum_seq_bigint",
+      "counts": {
+        "places": 4,
+        "levels": {
+          "exact": 4,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 4,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 0
