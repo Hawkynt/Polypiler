@@ -48,8 +48,11 @@ public static class StepLauncher {
   /// <summary>
   /// The environment of every step, and nothing else: <c>PATH</c> (the toolchain's directory, then the
   /// system's default), <c>HOME</c> and the temporary directory set to the working directory,
-  /// <c>LANG=C.UTF-8</c>, <c>TZ=UTC</c>, and the switches that keep the .NET SDK from phoning home
-  /// and printing its banner. On Windows <c>SystemRoot</c>, without which a process cannot load the
+  /// <c>LANG=C.UTF-8</c>, <c>TZ=UTC</c>, the switches that keep the .NET SDK from phoning home
+  /// and printing its banner, and those that keep a build in the step's own processes: no MSBuild
+  /// server, no node reused, no shared compiler server. The runner kills what a step leaves behind,
+  /// and a later build that reaches a server killed under it fails with nothing on its outputs
+  /// (#1825). On Windows <c>SystemRoot</c>, without which a process cannot load the
   /// system libraries, <c>USERPROFILE</c>, Windows' <c>HOME</c>, and <c>APPDATA</c> and
   /// <c>LOCALAPPDATA</c> set to the working directory too, and <c>ProgramData</c>, <c>ProgramFiles</c> and
   /// <c>ProgramFiles(x86)</c>, which NuGet reads from the environment and cannot restore without.
@@ -63,7 +66,10 @@ public static class StepLauncher {
       ["LANG"] = "C.UTF-8",
       ["TZ"] = "UTC",
       ["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1",
-      ["DOTNET_NOLOGO"] = "1"
+      ["DOTNET_NOLOGO"] = "1",
+      ["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0",
+      ["MSBUILDDISABLENODEREUSE"] = "1",
+      ["UseSharedCompilation"] = "false"
     };
     if (OperatingSystem.IsWindows()) {
       var system = System.Environment.GetFolderPath(System.Environment.SpecialFolder.Windows);
