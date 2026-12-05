@@ -140,7 +140,7 @@ internal sealed partial class VbaLowerer {
       // A variable that holds an object is called by its default member.
       if (this.Script && !this._procedures.ContainsKey(name.Name) && this.Lookup(name.Name) is { Type: { IsVariant: true } or { IsObject: true } } && this.Name(name) is var held
           && (held.Type.IsObject || (held.Tags & VbaTags.Object) != VbaTags.None))
-        return this.DefaultCall(held, call.Arguments, call.Line);
+        return this.ArrayOrObject(held, call.Arguments) ? this.ElementOrDefault(name, held, call.Arguments, call.Line) : this.DefaultCall(held, call.Arguments, call.Line);
 
       if (call.Arguments.Count == 1 && this.ArrayHolder(name) is { } holder) {
         this.RequireAllocated(name);
@@ -233,6 +233,9 @@ internal sealed partial class VbaLowerer {
       } else {
         if (index < arguments.Count && parameter.Type.IsArray && argument.Type != parameter.Type)
           throw this.Unresolved(line, $"the array argument {index + 1} of '{signature.Name}' is '{argument.Type}' from {argument.Type.LowerBound}, the parameter '{parameter.Type}' from {parameter.Type.LowerBound}");
+        // An array passed by value is a copy of it (#1916): to a ByVal parameter, or in parentheses.
+        if (this.Script && places[index] is null && index < arguments.Count && (parameter.ByVal || arguments[index] is VbaParenthesized))
+          argument = this.ValueCopy(argument);
         value = this.Coerce(argument, parameter.Type, line);
       }
 
@@ -246,6 +249,10 @@ internal sealed partial class VbaLowerer {
     var lowered = new IrCall(signature.Name, signature.Returns?.Ir ?? IrType.Void, values);
     return signature.Source is null ? lowered : this.Site(site, lowered);
   }
+
+  /// <summary>A value passed by value: an array, or a <c>Variant</c> that may hold one, copied; any other as it is.</summary>
+  private VbaValue ValueCopy(VbaValue value)
+    => value.Type == _sequence ? this.Copied(value) : HoldsArray(value) ? value with { Expr = this.CopiedSequence(value) } : value;
 
   private VbaValue Unary(VbaUnary unary) {
     var operand = this.Operand(this.LetValue(this.Expression(unary.Operand)));

@@ -371,6 +371,43 @@ internal sealed partial class PerlLowerer {
     this.EmitHashStore(current, element.Index, value, statements);
   }
 
+  /// <summary>
+  /// <c>push @a, LIST;</c> or <c>unshift @a, LIST;</c> as a statement (#1952, perlfunc): every value of
+  /// the list is added, in order - at the end, or in front with the first value first - and an array
+  /// among them adds its elements, as they were before the statement. <see langword="false"/> where the
+  /// target is no list, which <see cref="LowerListMutation"/> refuses.
+  /// </summary>
+  private bool LowerAddStatement(PerlCall op, List<IrStmt> statements) {
+    var kids = op.Arguments!;
+    var target = this.LiftExpr(kids[0], PerlWant.List);
+    if (!target.Type.IsList)
+      return false;
+    var elemType = target.Type.Element!;
+    var list = this.TempLocal(target.Type, "_target");
+    statements.Add(new IrDeclare(list, target));
+    var front = op.Name == "unshift";
+    var at = front ? this.TempLocal(IrType.I32, "_at") : null;
+    if (at is not null)
+      statements.Add(new IrDeclare(at, new IrConst(IrType.I32, 0)));
+    IEnumerable<IrStmt> Add(IrExpr value) => at is null
+      ? [new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(list), this.ToType(value, elemType)]))]
+      : [new IrExprStmt(new IrCollection(IrCollectionOp.ListInsert, IrType.Void, [new IrLocalRef(list), new IrLocalRef(at), this.ToType(value, elemType)])),
+        new IrAssign(at, new IrBinary(IrBinaryOp.Add, new IrLocalRef(at), new IrConst(IrType.I32, 1)))];
+    foreach (var kid in kids.Skip(1)) {
+      if (kid is not (PerlVariable { Sigil: '@' } or PerlDeref { Sigil: '@' })) {
+        statements.AddRange(Add(this.LiftExpr(kid, PerlWant.List)));
+        continue;
+      }
+      // The elements are copied first, so that `push @a, @a` adds each once.
+      var values = this.LiftExpr(kid, PerlWant.List);
+      var copy = new IrCollection(IrCollectionOp.ListFromArray, IrType.List(values.Type.Element!),
+        [values.Type.IsArray ? values : new IrCollection(IrCollectionOp.ListCopyToArray, IrType.Array(values.Type.Element!), [values])]);
+      var element = this.TempLocal(values.Type.Element!, "_e");
+      statements.Add(new IrForEachCollection(copy, EnumerationMode.Live, element, null, new([.. Add(new IrLocalRef(element))])));
+    }
+    return true;
+  }
+
   private IrExpr LowerListMutation(PerlCall op) {
     var kids = op.Arguments ?? [];
     if (kids.Count == 0)
@@ -380,6 +417,9 @@ internal sealed partial class PerlLowerer {
       throw this.Fail(PerlFrontend.ArrayUnsupported, $"{op.Name} on non-list {target.Type}");
 
     var elemType = target.Type.Element!;
+    // As a value only one value is added here; several, or an array, only as a statement (#1952).
+    if (op.Name is "push" or "unshift" && (kids.Count > 2 || kids.Count == 2 && kids[1] is PerlVariable { Sigil: '@' } or PerlDeref { Sigil: '@' }))
+      throw this.Fail(PerlFrontend.ArrayUnsupported, $"{op.Name} of several values as a value");
     if (op.Name == "push" && kids.Count >= 2)
       return new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [target, this.ToType(this.LiftExpr(kids[1], PerlWant.List), elemType)]);
     if (op.Name == "pop")
