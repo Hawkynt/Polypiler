@@ -30,8 +30,8 @@ internal sealed partial class PerlLowerer {
 
   private sealed record ChoicePiece(IrExpr Condition, IReadOnlyList<ListPiece> Then, IReadOnlyList<ListPiece> Else) : ListPiece;
 
-  /// <summary>Whether an item of a list is a <c>map</c> or a <c>grep</c>, whose values perl interpolates into the list.</summary>
-  private static bool IsListBlockCall(PerlExpr item) => item is PerlCall { Builtin: true, Name: "map" or "grep" };
+  /// <summary>Whether an item of a list is a <c>map</c>, a <c>grep</c> or a <c>sort</c>, whose values perl interpolates into the list.</summary>
+  private static bool IsListBlockCall(PerlExpr item) => item is PerlCall { Builtin: true, Name: "map" or "grep" or "sort" };
 
   /// <summary>The items of a list, with the lists and word lists in it opened.</summary>
   private static IEnumerable<PerlExpr> Flattened(PerlExpr item) => item switch {

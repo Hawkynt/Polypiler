@@ -195,6 +195,13 @@ may read it (one that interpolates an array, reads `$"` or calls what the file d
 through a reference, a method call and an anonymous sub that may read it are refused with `PLY1743`, as
 are `$"` assigned without `local` and a separator not known when translating.
 
+`sort keys %h` and `sort values %h` without a comparator (#1950) are a new list of the keys, or of the
+values, sorted stably by their text compared by code point, as perl's default `cmp` orders them; the
+values keep their type. They go wherever a list goes: `join`, `print`, an array assignment, `foreach`,
+`map` and `grep`. `keys` and `values` without `sort` stay refused with `PLY1741`, as perl's hash order
+is not any target's, and so does `sort` of anything else or with a comparator. A number used as a key of
+a hash literal (`10 => 3`) is stored as its text.
+
 No statement is dropped (#1908). Any other top-level statement runs in `main`: a sub of the file
 named like a Moose directive is called, and a declaration whose value is computed runs. The code of an
 `END`, `INIT`, `CHECK` or `UNITCHECK` block is refused with `PLY1730`. A `Test::More` file runs its

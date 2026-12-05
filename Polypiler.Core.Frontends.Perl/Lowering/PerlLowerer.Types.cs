@@ -53,8 +53,8 @@ internal sealed partial class PerlLowerer {
       case "reverse":
         throw this.Fail(PerlFrontend.ArrayUnsupported, want == PerlWant.Scalar ? "reverse in scalar context" : "reverse");
       case "sort":
-        if (call.Block is null && call.Handle is null && call.Arguments is [PerlCall { Builtin: true, Name: "keys" } keys])
-          return this.LiftExpr(keys, PerlWant.List);
+        if (call.Block is null && call.Handle is null && call.Arguments is [PerlCall { Builtin: true, Name: "keys" or "values", Arguments: [_] } inspection])
+          return this.LowerSortedHash(inspection);
         throw this.Fail(PerlFrontend.ArrayUnsupported, "sort without supported comparator");
       case "keys" or "values" or "each":
         return this.LowerHashInspection(call, want);

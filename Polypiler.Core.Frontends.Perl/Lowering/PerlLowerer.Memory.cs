@@ -232,7 +232,8 @@ internal sealed partial class PerlLowerer {
           statements.Add(new IrForEachCollection(value, EnumerationMode.Live, k, v, new([new IrExprStmt(new IrCollection(IrCollectionOp.MapPut, IrType.Void,
             [new IrLocalRef(local), new IrLocalRef(k), this.ToType(new IrLocalRef(v), mapType.Element!)]))])));
         } else if (key is null)
-          key = value;
+          // A key is its text: `10 => 3` stores the key "10".
+          key = this.ToStringExpr(value);
         else {
           // A key is its text: `10 => 3` stores the key "10" (#1961).
           statements.Add(new IrExprStmt(new IrCollection(IrCollectionOp.MapPut, IrType.Void, [new IrLocalRef(local), this.ToStringExpr(key), this.ToType(value, mapType.Element!)])));

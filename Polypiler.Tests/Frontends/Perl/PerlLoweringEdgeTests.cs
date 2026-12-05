@@ -124,7 +124,7 @@ public sealed class PerlLoweringEdgeTests {
   [TestCase("sub f { my ($a) = @_; my @r = qw(a) x 2; return 1; }", "PLY1720")]
   [TestCase("sub f { my ($b) = @_; my $x = ord(substr($b, 0, 1)); return $x; }", "", "f.b: seq<u8>")]
   [TestCase("sub f { my $x = undef(); return 1; }", "")]
-  [TestCase("sub f { my %h; my @k = sort keys %h; return 1; }", "PLY1741")]
+  [TestCase("sub f { my %h; my @k = keys %h; return 1; }", "PLY1741")]
   [TestCase("sub f { my @a = sort { $a <=> $b } (1); return 1; }", "PLY1720")]
   [TestCase("sub f { die 'x'; }", "")]
   [TestCase("sub f { my ($a) = @_; my $x = 0; 1 && ($x = 4); return $x; }", "PLY1702")]
