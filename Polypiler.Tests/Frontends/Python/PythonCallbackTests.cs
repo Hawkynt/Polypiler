@@ -108,6 +108,8 @@ public sealed class PythonCallbackTests {
   [TestCase("def square(x: int) -> int:\n    return x * x\n\ndef f(n: int) -> int:\n    def inner(v: int, g=square) -> int:\n        return v\n\n    return inner(n)\n")]
   [TestCase("def square(x: int) -> int:\n    return x * x\n\nclass B:\n    def m(self, v: int, g=square) -> int:\n        return v\n\ndef f(n: int) -> int:\n    return B().m(n)\n")]
   [TestCase("def square(x: int) -> int:\n    return x * x\n\nh = square\n\ndef f(n: int) -> int:\n    return n\n")]
+  [TestCase("def square(x: int) -> int:\n    return x * x\n\ndef apply(g, v: int) -> int:\n    return g(v)\n\ndef twice(g, v: int) -> int:\n    return [apply][0](g, v)\n\ndef f(n: int) -> int:\n    return twice(square, n)\n")]
+  [TestCase("from math import sqrt\n\ndef apply(g, v: float) -> float:\n    return g(v)\n\ndef f(n: int) -> float:\n    return apply(sqrt, 4.0)\n")]
   public void AFunctionValueBeyondACallback_IsRefused(string source)
     => Assert.That(PythonSnippet.Refusals(source), Is.Not.Empty.And.None.Contains("PLY0001"));
 
