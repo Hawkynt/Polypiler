@@ -52,6 +52,8 @@ internal sealed class Classes {
     ["UnicodeEncodeError"] = "ValueError",
     ["AttributeError"] = "Exception",
     ["StopIteration"] = "Exception",
+    // sys.exit raises it (#1740); its class keeps the code (PySystemExit).
+    [PySystemExit.Name] = "BaseException",
     ["error"] = "Exception"
   };
 

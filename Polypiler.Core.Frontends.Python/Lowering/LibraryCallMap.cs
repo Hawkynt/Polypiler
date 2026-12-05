@@ -22,7 +22,11 @@ internal static class LibraryCallMap {
     ["collections.abc"] = ["Iterator", "Generator", "Iterable"],
     // The files of the host (#1761): os.path is reached as an attribute of os, or imported from it.
     ["os"] = ["remove", "path"],
-    ["os.path"] = ["exists"]
+    ["os.path"] = ["exists"],
+    // The host process (#1740); the two streams are reached as attributes of sys, as os.path is.
+    ["sys"] = ["argv", "platform", "maxsize", "version_info", "stdout", "stderr", "exit"],
+    ["sys.stdout"] = ["write", "flush"],
+    ["sys.stderr"] = ["write", "flush"]
   };
 
   /// <summary>Whether a module is one of the standard library the import knows.</summary>
@@ -39,12 +43,33 @@ internal static class LibraryCallMap {
     _ => null
   };
 
-  /// <summary>The type of the result of a function of <c>os</c> or <c>os.path</c> (#1761); <see langword="null"/> for any other.</summary>
-  public static PyType? OsResult(string module, string name) => (module, name) switch {
+  /// <summary>The type of the result of a function of the host: of <c>os</c> or <c>os.path</c> (#1761), of <c>sys</c> and its streams (#1740); <see langword="null"/> for any other.</summary>
+  public static PyType? HostResult(string module, string name) => (module, name) switch {
     ("os", "remove") => PyType.None,
     ("os.path", "exists") => PyType.Bool,
+    ("sys", "exit") => PyType.None,
+    ("sys.stdout" or "sys.stderr", "write") => PyType.Int,
+    ("sys.stdout" or "sys.stderr", "flush") => PyType.None,
     _ => null
   };
+
+  /// <summary>The type of a value of <c>sys</c> (#1740); <see langword="null"/> for a function, a stream or a name it has not.</summary>
+  public static PyType? SysValue(string name) => name switch {
+    "argv" => PyType.List(PyType.Str),
+    "platform" => PyType.Str,
+    "maxsize" => PyType.Int,
+    "version_info" => PyType.Tuple([PyType.Int, PyType.Int, PyType.Int]),
+    _ => null
+  };
+
+  /// <summary>The type of a value of the standard library a binding or its attribute names: a constant of <c>math</c>, a value of <c>sys</c>.</summary>
+  public static PyType? ValueType(ImportBinding binding, string? attribute) {
+    if (Constant(binding, attribute) is { } constant)
+      return constant.Type;
+
+    var (module, name) = binding.Name is null ? (binding.Module, attribute) : (binding.Module, binding.Name);
+    return binding.User is null && module == "sys" && name is not null ? SysValue(name) : null;
+  }
 
   /// <summary>The value of a constant of the standard library: <c>math.pi</c> and its kin; <see langword="null"/> for any other name.</summary>
   public static (PyType Type, IrExpr Value)? Constant(ImportBinding binding, string? attribute) {
