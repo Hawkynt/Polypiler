@@ -410,8 +410,9 @@ The OS exceptions (#1761) are the IR's error of the host, `IoError` (ADR 0010): 
 `FileExistsError`, `IsADirectoryError` and `NotADirectoryError` are `IoError` of one kind each, and
 `UnicodeDecodeError` is `IoError` of invalid data, made with `IoErrorOfKind` (#1851). As in Python,
 `except OSError` does not select it. In an import that decodes (`decode`, `str(b, encoding)` or
-`open`), `except ValueError` selects it as well (#1854), and the variable of that handler is an
-`Exception`. `e.errno` is the number POSIX gives the kind (`ENOENT` 2, `EACCES` 13, `EEXIST` 17, `EISDIR`
+`open`), `except ValueError` and `isinstance(e, ValueError)` select it as well (#1854), and the
+variable of that handler is an `Exception`. `isinstance` against an OS exception tests the kind as
+its handler does. `e.errno` is the number POSIX gives the kind (`ENOENT` 2, `EACCES` 13, `EEXIST` 17, `EISDIR`
 21, `ENOTDIR` 20; 0 for an error the host does not classify), `e.filename` the path, `e.strerror` the
 platform's message. A `try` one of whose handlers selects a kind is lowered as Python's handlers are:
 one clause that catches every exception and tests each handler in its order - its class, then the
@@ -508,8 +509,9 @@ Beside `py-number-widened`, `py-int-power-sign` and `py-complex-power`:
   made with `chr`, is one code point where Python has two.
 - The OS exceptions are told apart by the kind of the IR's error: an `OSError` the program raises
   itself, `FileNotFoundError("x")` included, is of no kind, so a handler of a subclass does not select
-  it; `UnicodeDecodeError` is a `ValueError` to a handler only in an import that decodes, and
-  `isinstance(e, ValueError)` is false for it; and `e.errno` is 0, not `None`, for an
+  it, nor does `isinstance`; an import that cannot decode cannot raise `UnicodeDecodeError`, so only
+  an import that decodes treats it as a `ValueError` - in a handler and in `isinstance`, which tests
+  the kind of the error as a handler does (#1854); and `e.errno` is 0, not `None`, for an
   error the host does not classify, `io.UnsupportedOperation` among them. Opening a directory raises
   `IsADirectoryError` on every system, where CPython on Windows raises `PermissionError`.
 

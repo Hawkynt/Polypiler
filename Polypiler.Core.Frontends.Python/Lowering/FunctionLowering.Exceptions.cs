@@ -99,6 +99,17 @@ internal sealed partial class FunctionLowering {
   }
 
   /// <summary>
+  /// Whether a value is of an IR class and, where a handler selects the IR's error of the host by its
+  /// kind, of that kind: what <c>isinstance</c> and a handler ask of an exception.
+  /// </summary>
+  private IrExpr Selecting(IrExpr value, IrClassType type, (IrIoErrorKind Kind, bool Equal)? selects) {
+    IrExpr test = new IrTypeTest(value, IrType.Object(type));
+    return selects is { } select
+      ? Binary(IrBinaryOp.LogicalAnd, test, Binary(select.Equal ? IrBinaryOp.Equal : IrBinaryOp.NotEqual, new IrFieldLoad(new IrCast(IrType.Object(type), value), IrExceptionClass.Kind), Int32((int)select.Kind)))
+      : test;
+  }
+
+  /// <summary>
   /// The clauses of a <c>try</c> one of whose handlers selects the IR's error of the host by its kind
   /// (#1761), as the one clause Python's handlers are: every exception caught, then each handler tested
   /// in its order - its class, and the kind for a subclass of <c>OSError</c> - and the exception raised

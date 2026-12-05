@@ -22,6 +22,9 @@ public sealed class PythonDecodeTests {
   [TestCase("    return str(object=n)\n", "String 200")]
   // A handler of ValueError around no decode: the module decodes elsewhere.
   [TestCase("    try:\n        return str(n // 0)\n    except ValueError as e:\n        return str(e)\n    except ZeroDivisionError:\n        return 'zero ' + b'x'.decode()\n", "String zero x")]
+  // isinstance asks what a handler asks: a decode error is a ValueError and an Exception, no OSError.
+  [TestCase("    try:\n        return bytes([n]).decode()\n    except Exception as e:\n        return str(isinstance(e, ValueError)) + str(isinstance(e, OSError)) + str(isinstance(e, UnicodeDecodeError)) + str(isinstance(e, KeyError))\n", "String TrueFalseTrueFalse")]
+  [TestCase("    try:\n        return str(n // 0)\n    except Exception as e:\n        return str(isinstance(e, ValueError)) + b'x'.decode()\n", "String Falsex")]
   public void TheResult_IsCPythons(string body, string expected)
     => Assert.That(PythonSnippet.Run("def f(n: int) -> str:\n" + body, "f", 200L), Is.EqualTo(expected));
 

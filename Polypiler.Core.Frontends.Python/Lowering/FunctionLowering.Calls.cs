@@ -298,9 +298,10 @@ internal sealed partial class FunctionLowering {
         if (declared.Ir is null)
           ClassDeclarations.Exception(declared, this._context);
 
-        // LookupError is also IndexError and KeyError, which do not derive from the class declared for it.
+        // LookupError is also IndexError and KeyError, which do not derive from the class declared for it;
+        // in an import that decodes, ValueError is also the IR's error of invalid data, UnicodeDecodeError (#1854).
         test = value.Type.Class!.DerivesFrom(declared) ? Not(new IrIsNull(value.Value))
-          : Classes.Caught(declared).Select(caught => (IrExpr)new IrTypeTest(value.Value, IrType.Object(caught))).Aggregate((any, next) => Binary(IrBinaryOp.LogicalOr, any, next));
+          : Classes.Handled(declared, this._context.Decodes).Select(handled => this.Selecting(value.Value, handled.Class, handled.Selects)).Aggregate((any, next) => Binary(IrBinaryOp.LogicalOr, any, next));
       } else {
         var holds = named.Text("id") switch {
           "int" => value.Type.Kind is PyKind.Int or PyKind.Bool || (value.Type.Kind == PyKind.Enum && value.Type.Class!.Kind == ClassKind.IntEnum),
