@@ -663,7 +663,7 @@ internal sealed partial class PerlLowerer {
   private IrLocal DeclareLocal(string name, IrType type, PerlLexical? lexical = null) {
     var unique = name;
     var suffix = 2;
-    while (this._locals.Any(l => l.Name == unique) || this._variables.Values.Any(l => l.Name == unique))
+    while (this._locals.Any(l => l.Name == unique) || this._variables.Values.Any(l => l.Name == unique) || this._innerNames.Contains(unique))
       unique = $"{name}_{suffix++}";
     var local = new IrLocal(unique, type);
     this._locals.Add(local);

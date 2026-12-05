@@ -196,9 +196,11 @@ internal sealed partial class PerlLowerer {
 
     // A single array target: `my @a = (1, 2, 3);`, `@m = (0, @l)`.
     if (lhsItems is [PerlVariable { Sigil: '@', Lexical: { } arrSlot } array]) {
-      // An array declared before keeps its element type.
+      // An array declared before keeps its element type; a map or a grep alone gives a new list of its own (#1906).
       var declared = this.TryLocal(arrSlot, out var existing);
-      var init = this.ListOfItems(rhsItems, statements, declared ? existing!.Type.Element : null);
+      var init = !declared && rhsItems is [var only] && IsListBlockCall(only)
+        ? this.LiftExpr(only, PerlWant.List)
+        : this.ListOfItems(rhsItems, statements, declared ? existing!.Type.Element : null);
       if (declared)
         statements.Add(new IrAssign(existing!, init));
       else {
@@ -210,6 +212,12 @@ internal sealed partial class PerlLowerer {
 
     // A single hash target: `my %h = (a => 1, b => 2);`, `%k = (%h, c => 3)`.
     if (lhsItems is [PerlVariable { Sigil: '%', Lexical: { } hashSlot } hash]) {
+      if (rhsItems is [var pairs] && IsListBlockCall(pairs)) {
+        this.LowerPairsAssign(hash, this.LiftExpr(pairs, PerlWant.List), statements);
+        return true;
+      }
+      if (rhsItems.Any(IsListBlockCall))
+        throw this.Fail(PerlFrontend.HashOrderUnsupported, "a map or a grep among other items assigned to a hash");
       var items = rhsItems.Select(item => (Hash: item is PerlVariable { Sigil: '%' } or PerlDeref { Sigil: '%' }, Value: this.LiftExpr(item, PerlWant.List))).ToArray();
       var valType = HashValueType(items, rhsItems);
       // A hash that exists is replaced: its new pairs are gathered first, as they may read it (#1915).
@@ -317,7 +325,7 @@ internal sealed partial class PerlLowerer {
   /// may stand on the right side (#1915). An array of another element type is refused.
   /// </summary>
   private IrExpr ListOfItems(IReadOnlyList<PerlExpr> rhsItems, List<IrStmt> statements, IrType? held = null) {
-    var items = rhsItems.Select(item => (Spread: IsArrayItem(item), Value: this.LiftExpr(item, PerlWant.List))).ToArray();
+    var items = rhsItems.Select(item => (Spread: IsArrayItem(item) || IsListBlockCall(item), Value: this.LiftExpr(item, PerlWant.List))).ToArray();
     var types = items.Select(item => item.Spread ? item.Value.Type.Element! : item.Value.Type).ToArray();
     // The items share one type, the wider of numbers of one kind, or are scalars of any kind (#1953).
     var elemType = held ?? (types.Length > 0 ? types.Skip(1).Aggregate(types[0], (shared, type) => this.CommonOrVariant(Sample(shared), Sample(type))) : IrType.I64);

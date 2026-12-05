@@ -413,7 +413,7 @@ internal sealed partial class PerlLowerer {
     }
 
     // Case B: `foreach my $e (@a)` / `for (@$a)` (#437)
-    var arrayOp = items.FirstOrDefault(c => c is PerlVariable { Sigil: '@' or '$' } or PerlDeref { Sigil: '@' });
+    var arrayOp = items.FirstOrDefault(c => c is PerlVariable { Sigil: '@' or '$' } or PerlDeref { Sigil: '@' } || IsListBlockCall(c));
     if (arrayOp is not null) {
       var arrExpr = arrayOp is PerlDeref { Reference: PerlVariable { Sigil: '$' } inner }
         ? this.LiftExpr(inner, PerlWant.Scalar)
@@ -523,7 +523,7 @@ internal sealed partial class PerlLowerer {
     foreach (var stmt in block.Statements) {
       if (stmt is IrAssign a && a.Local == local)
         return true;
-      if (IrTree.Expressions(stmt).OfType<IrStep>().Any(s => s.Target is IrLocalRef r && r.Local == local))
+      if (IrTree.Expressions(stmt).SelectMany(IrTree.Nodes).OfType<IrStep>().Any(s => s.Target is IrLocalRef r && r.Local == local))
         return true;
       foreach (var child in IrTree.Blocks(stmt))
         if (IsVarWritten(child, local))

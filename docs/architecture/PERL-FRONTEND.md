@@ -165,6 +165,19 @@ whose last target is an array or a hash gives the leading scalars the first valu
 and the array the rest, or the hash their pairs. `$| = 1` with a constant changes nothing. A hash
 element that is missing reads as the empty text.
 
+`map` and `grep` (#1906), in the block and the expression form, run where they stand: the loop over
+the list is the body of a function called there, so they work in any expression. Each element of the
+list is `$_` in turn. Where the list is one array (`@a`, `@$r`), `$_` is its element and a write to `$_`
+writes the array. Any other list (ranges, values, arrays, other `map`s and `grep`s) is gathered first,
+so a write to `$_` changes only the copy; where a scalar variable is among its items, a write to `$_` is
+refused with `PLY1720`. The block's last statement gives `map` its values in list context: none (`()`,
+a conditional's empty branch), one, or several (`$_ => 1`, `($_, $_)`, an array). The values share the
+type they all have, a wider number, or a scalar of any kind. `grep` keeps the elements whose value is
+true. In scalar context either gives the number of values. Assigned to a hash, the values pair up as
+keys and values. A `return` in the block, or a block that ends in a statement such as `if`, is refused
+with `PLY1710`. A `next` or `last` that leaves the block is refused with `PLY1711`. A range that is not
+of integers is refused with `PLY1710`, and a `map` among other items assigned to a hash with `PLY1741`.
+
 No statement is dropped (#1908). Any other top-level statement runs in `main`: a sub of the file
 named like a Moose directive is called, and a declaration whose value is computed runs. The code of an
 `END`, `INIT`, `CHECK` or `UNITCHECK` block is refused with `PLY1730`. A `Test::More` file runs its

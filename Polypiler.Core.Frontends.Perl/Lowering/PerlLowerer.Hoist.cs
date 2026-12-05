@@ -70,6 +70,7 @@ internal sealed partial class PerlLowerer {
       PerlBinary { Operator: "&&" or "||" or "//" or "and" or "or" } logical => [logical.Left],
       PerlTernary ternary => [ternary.Condition],
       PerlAnonSub or PerlDoBlock or PerlEvalBlock => [],
+      _ when IsListBlockCall(node) => [],
       _ => PerlWalk.Children(node)
     };
     var read = new HashSet<string>(before, StringComparer.Ordinal);
