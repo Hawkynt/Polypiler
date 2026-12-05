@@ -32,6 +32,8 @@ public sealed class VBScriptForModuleCounterTests {
     // A procedure counts with a variable of the module.
     new object[] { "Dim g\nSub Run\n  For g = 1 To 2 : Next\nEnd Sub\nRun\nWScript.Echo g\n", "3" },
     new object[] { "g = 0\nFunction Sum(n)\n  For g = 1 To n : Sum = Sum + g : Next\nEnd Function\nWScript.Echo Sum(4) & \"|\" & g\n", "10|5" },
+    // A module whose procedures pass a dynamic array and a counter by reference: the counter of the top level may hold an array, which adds no kind to its step (#1934).
+    new object[] { "Sub Shuffle(ByRef r(), a(), b(), ByRef i, ByRef ai, ByRef bi, al, bl)\n  r(i) = a(ai) : ai = ai + 1 : If ai > al Then Do : i = i + 1 : r(i) = b(bi) : bi = bi + 1 : Loop until bi = bl\nEnd Sub\nFunction Merger(a(), b(), bl)\n  Dim res(), ai, bi, i : ReDim res(ubound(a) + bl) : ai = 0 : bi = 0\n  For i = 0 To ubound(res)\n    If a(ai) < b(bi) Then Shuffle res, a, b, i, ai, bi, ubound(a), bl Else Shuffle res, b, a, i, bi, ai, bl, ubound(a)\n  Next : Merger = res\nEnd Function\nDim i\nFor i = 1 To 3 : s = s & i : Next\nWScript.Echo s & \"|\" & i\n", "123|4" },
     // A loop that runs no pass, a negative step, Exit For, a fractional step.
     new object[] { "For i = 5 To 1 : s = s & i : Next\nWScript.Echo \"[\" & s & \"]\" & i\n", "[]5" },
     new object[] { "For i = 3 To 1 Step -1 : s = s & i : Next\nWScript.Echo s & \"|\" & i\n", "321|0" },
