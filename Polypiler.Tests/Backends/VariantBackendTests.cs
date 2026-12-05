@@ -228,15 +228,22 @@ public sealed class VariantBackendTests {
   public void BackendWithoutTheType_RefusesIt(string backend, System.Func<IrModule, IReadOnlyList<Diagnostic>> check)
     => Assert.That(check(Nodes()), Is.Not.Empty, backend);
 
+  private static IEnumerable<TestCaseData> OthersWithoutVisualBasicText()
+    => Others().Where(data => !string.Equals((string)data.Arguments[0]!, "batch", System.StringComparison.Ordinal));
+
   /// <summary>A module that writes a Double as Visual Basic's CStr writes it.</summary>
   private static IrModule Formatted() {
     var x = new IrLocal("x", IrType.F64);
     return new IrModule("Text", [new IrFunction("F", true, IrType.String, [x], [], new IrBlock([new IrReturn(NumberTextOperations.VisualBasic(new IrLocalRef(x), ','))]))]);
   }
 
-  [TestCaseSource(nameof(Others))]
+  [TestCaseSource(nameof(OthersWithoutVisualBasicText))]
   public void BackendWithoutVisualBasicText_RefusesIt(string backend, System.Func<IrModule, IReadOnlyList<Diagnostic>> check)
     => Assert.That(check(Formatted()), Is.Not.Empty, backend);
+
+  [Test]
+  public void Batch_TakesVisualBasicText()
+    => Assert.That(BatchEmitter.Check(Formatted()), Is.Empty);
 
   /// <summary>VBScript's Variant carries the tags it has a subtype of, and its own conversions write Visual Basic's text.</summary>
   [Test]
