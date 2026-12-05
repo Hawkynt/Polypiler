@@ -43,6 +43,12 @@ public sealed class PythonIterNextTests {
   [TestCase("def f() -> int:\n    it = iter([1])\n    next(it)\n    next(it)\n    return 0\n", "raise StopIteration")]
   [TestCase("def f() -> int:\n    return next(map(lambda x: x * 2, [3, 4]))\n", "int 6")]
   [TestCase("def f() -> int:\n    return next(reversed([1, 2]))\n", "int 2")]
+  [TestCase("def f() -> int:\n    m = map(lambda x: x * 2, [3, 4])\n    a = next(m)\n    b = next(m)\n    return a * 10 + b\n", "int 68")]
+  [TestCase("def f() -> int:\n    r = reversed([1, 2, 3])\n    next(r)\n    return next(r)\n", "int 2")]
+  [TestCase("def f() -> int:\n    e = enumerate([5, 6])\n    next(e)\n    return next(e)[1]\n", "int 6")]
+  [TestCase("def f() -> int:\n    z = zip([1, 2], [3, 4])\n    next(z)\n    return next(z)[0]\n", "int 2")]
+  [TestCase("def f() -> int:\n    g = (x * 2 for x in [1, 2])\n    next(g)\n    return next(g)\n", "int 4")]
+  [TestCase("def f() -> int:\n    m = filter(lambda x: x > 1, [1, 2, 3])\n    next(m)\n    return next(m)\n", "int 3")]
   public void IterAndNext_BehaveAsInPython(string source, string expected)
     => Assert.That(PythonSnippet.Run(source, "f"), Is.EqualTo(expected));
 
