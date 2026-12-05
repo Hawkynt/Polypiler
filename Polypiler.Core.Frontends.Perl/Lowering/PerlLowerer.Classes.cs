@@ -720,6 +720,10 @@ internal sealed partial class PerlLowerer {
       return Undefined();
     }
 
+    // A receiver nothing types dispatches by the class of the object it holds (#1889).
+    if (!isSuper && receiver.Type.IsVariant)
+      return this.DispatchOnVariant(methodName, receiver, argOps);
+
     throw this.Fail(PerlFrontend.ObjectSystemUnsupported, isSuper ? $"->SUPER::{methodName}" : $"->{methodName}", cause: "OBJ-CLASSES");
   }
 

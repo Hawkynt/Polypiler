@@ -190,7 +190,21 @@ A parameter the body calls methods on (`$p->m(...)`) takes the class or role its
 same rules (#1888). The first lowering only records the calls, and the second types the receiver. A
 private sub whose callers pass several classes is called only through its copies (`_area__Sq`,
 `_area__Dbl`), so the sub itself is not emitted. A receiver that some caller passes no object to, or the
-original of a sub others may call, stays a variant, and its method calls are refused.
+original of a sub others may call, stays a variant.
+
+A method call on a variant dispatches by the class of the object it holds (#1889). The file's classes
+are a closed world. One function per method name and argument count (`PerlMethod_area_0`) tests the
+object's class, most derived first, and calls the method, a Moose reader or a Moose writer that class
+has. Other values die with perl's message:
+- an object of a class without the method: `Can't locate object method "m" via package "Box"`;
+- `undef`: `Can't call method "m" on an undefined value`;
+- an unblessed reference: `Can't call method "m" on unblessed reference`;
+- the empty string: `Can't call method "m" without a package or object reference`;
+- any other text: `Can't locate object method "m" via package "<text>"`, since the subset takes no
+  class by name.
+
+A method no class of the file has is still refused. An object of the file's classes boxes into a variant
+as an object reference.
 
 ## Subset
 

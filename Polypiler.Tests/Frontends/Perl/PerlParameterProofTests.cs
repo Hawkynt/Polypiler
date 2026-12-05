@@ -171,15 +171,13 @@ public sealed class PerlParameterProofTests {
   }
 
   /// <summary>
-  /// A caller that passes no object leaves the receiver a scalar of any kind, and a sub others may call keeps
-  /// an original whose receiver nothing types: both method calls stay refused (#1889 dispatches them).
+  /// A caller that passes no object leaves the receiver a scalar of any kind, as does a sub no caller types
+  /// and the original of a sub others may call: their method calls dispatch by the object's class (#1889).
   /// </summary>
-  [TestCase("sub _twice { my ($b) = @_; return 2 * $b->get(); }\nsub f { return _twice(5); }\n")]
-  [TestCase("sub twice { my ($b) = @_; return 2 * $b->get(); }\nsub f { return twice(Box->new(1)); }\n")]
-  [TestCase("sub _twice { my ($b) = @_; return 2 * $b->get(); }\n")]
-  public void AReceiverNoCallerTypes_StaysRefused(string source) {
-    var result = Import(Classes + source);
-    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Code), Is.EqualTo(new[] { "PLY1740" }), string.Join("\n", result.Diagnostics));
-  }
+  [TestCase("sub _twice { my ($b) = @_; return 2 * $b->get(); }\nsub f { return _twice(5); }\n", "_twice")]
+  [TestCase("sub twice { my ($b) = @_; return 2 * $b->get(); }\nsub f { return twice(Box->new(1)); }\n", "twice")]
+  [TestCase("sub _twice { my ($b) = @_; return 2 * $b->get(); }\n", "_twice")]
+  public void AReceiverNoCallerTypes_StaysAScalarOfAnyKind(string source, string sub)
+    => Assert.That(ParameterOf(Import(Classes + source), sub), Is.EqualTo(IrType.Variant));
 
 }
