@@ -415,8 +415,14 @@ platform's message. A `try` one of whose handlers selects a kind is lowered as P
 one clause that catches every exception and tests each handler in its order - its class, then the
 kind - raising again what none selects, after the `finally` blocks inside the `try` have run.
 
-`raise … from`, `except*`, exception classes with members, and `return`, `break` or `continue` in a
-`finally` are `PLY1843`.
+`raise E from C` (#1828) makes `E`, then `C`, and raises `E`. The cause shows only in a traceback
+and in `__cause__`, which the import does not take, so it is evaluated for what it does and not kept:
+`None`, a class of exception, an exception made of a message, a value of an exception or an optional
+one, or a call that gives `None`. A cause of any other type - CPython raises `TypeError` for it - is
+`PLY1843`, naming the type, and so is a class that is no exception.
+
+`except*`, exception classes with members, and `return`, `break` or `continue` in a `finally` are
+`PLY1843`.
 
 ## Files
 
