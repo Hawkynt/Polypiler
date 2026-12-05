@@ -68,6 +68,8 @@ public static class IrOperators {
       return integer;
     if (FloatOperationTable.Accepts(op, result, arguments) is { } floating)
       return floating;
+    if (Strings.StringOpcodes.Accepts(op, result, arguments) is { } encoded)
+      return encoded;
     if (StringOperations.Accepts(op, result, arguments) is { } text)
       return text;
     if (NumberTextOperations.Accepts(op, result, arguments) is { } number)

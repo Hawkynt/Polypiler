@@ -1,0 +1,32 @@
+id: INTRINSICS.StrSlice
+title: Range of an encoded string
+version: 1
+status: draft
+owner: Hawkynt
+issue: "#379"
+tests: [Polypiler.Tests/IR/StringTests.cs, Polypiler.Tests/IR/StringTwinTests.cs]
+introducedIn: P2
+compatibility: none
+reviewedRevision: 0
+normative: ""
+spec:
+  name: StrSlice
+  group: String
+  typeParameters: [{name: S, constraint: any}, {name: I, constraint: integer}]
+  parameters: [{name: text, type: S}, {name: start, type: I}, {name: length, type: I}, {name: unit, type: TYPES.i32}, {name: boundary, type: TYPES.i32}]
+  returns: [{name: slice, type: S}]
+  legality:
+    - {id: unit-constant, text: "unit is the constant 0 (code units) or 1 (scalars)", fact: none}
+    - {id: boundary-constant, text: "boundary is the constant 0 (a cut inside a scalar traps InvalidCast) or 1 (allowed; the result is of the unvalidated type)", fact: none}
+    - {id: range-in-string, text: "start and length are not negative and start + length is at most the length in the unit; otherwise IndexOutOfRange", fact: range}
+  effects: [pure]
+  exactness: {mode: exact}
+  reference:
+    algorithm: "the code units from the unit start for length units"
+    source: "The Unicode Standard 16.0, ch. 3 (D76-D93b, Table 3-7); the Rust and Python twins of tests/fixtures/ir/string"
+  mustSurviveUntil: IR.stage.legalized-target
+  requiresRuntime: true
+  vectors:
+    - {types: {S: TYPES.string_utf8, I: TYPES.i64}, inputs: [[110, 195, 169], 1, 2, 0, 0], outputs: [[195, 169]]}
+    - {types: {S: TYPES.string_utf8, I: TYPES.i64}, inputs: [[110, 195, 169], 0, 2, 0, 1], outputs: [[110, 195]]}
+    - {types: {S: TYPES.string_utf8, I: TYPES.i64}, inputs: [[97, 240, 159, 152, 128, 98], 1, 1, 1, 0], outputs: [[240, 159, 152, 128]]}
