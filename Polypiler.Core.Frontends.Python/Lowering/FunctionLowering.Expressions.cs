@@ -391,6 +391,9 @@ internal sealed partial class FunctionLowering {
   private IrExpr Compare(PyNode expression) {
     var ops = expression.Nodes("ops");
     var operands = expression.Nodes("comparators");
+    if (this.TypeCall(expression.Node("left")!))
+      return this.ClassComparison(expression);
+
     if (ops.Count == 1 && this.VersionComparison(expression.Node("left")!, ops[0].Kind, operands[0]) is { } folded)
       return folded;
 
