@@ -431,24 +431,16 @@ public static partial class BatchEmitter {
       }
 
       private void EmitOverflowTrapIfSet(string flagVar) {
-        var ok = this._owner.NewLabel("_ov_ok");
-        this.Line($"if !{flagVar}! EQU 0 goto :{ok}");
-        this.EmitTrap(IrExceptionClass.OverflowException, "IntegerOverflow");
-        this.Mark(ok);
+        this._owner.RequireHelper("trap");
+        this.Line($"if !{flagVar}! NEQ 0 (call :__ply_trap {this._owner._classIds[IrExceptionClass.OverflowException]} \"PLY_BATCH_TRAP=IntegerOverflow\" & goto :{this.CurrentUnwindLabel()})");
       }
 
       private void EmitSignedDivRem32(bool isRemainder, int slot) {
+        this._owner.RequireHelper("trap");
         this.EmitSlotToVar(slot, "_da");
         this.EmitSlotToVar(slot + 1, "_db");
-        var nz = this._owner.NewLabel("_dv_nz");
-        this.Line($"if not \"!_db!\"==\"0\" goto :{nz}");
-        this.EmitTrap(IrExceptionClass.DivideByZeroException, "DivideByZero");
-        this.Mark(nz);
-        var noOv = this._owner.NewLabel("_dv_ok");
-        this.Line($"if not \"!_da!\"==\"-2147483648\" goto :{noOv}");
-        this.Line($"if not \"!_db!\"==\"-1\" goto :{noOv}");
-        this.EmitTrap(IrExceptionClass.OverflowException, "IntegerOverflow");
-        this.Mark(noOv);
+        this.Line($"if \"!_db!\"==\"0\" (call :__ply_trap {this._owner._classIds[IrExceptionClass.DivideByZeroException]} \"PLY_BATCH_TRAP=DivideByZero\" & goto :{this.CurrentUnwindLabel()})");
+        this.Line($"if \"!_da!\"==\"-2147483648\" if \"!_db!\"==\"-1\" (call :__ply_trap {this._owner._classIds[IrExceptionClass.OverflowException]} \"PLY_BATCH_TRAP=IntegerOverflow\" & goto :{this.CurrentUnwindLabel()})");
         var op = isRemainder ? "%%" : "/";
         this.EmitFrame($"set /a \"{this.SlotVar(slot)}=_da{op}_db\"");
       }
@@ -456,11 +448,10 @@ public static partial class BatchEmitter {
       private void EmitOrderedCompare32(IrBinaryOp op, bool isSigned, int slot) {
         var l = this.SlotVar(slot);
         var r = this.SlotVar(slot + 1);
-        if (isSigned) {
-          this.EmitFrame($"set /a \"_ca={l}, _cb={r}\"");
-        } else {
-          this.EmitFrame($"set /a \"_ca={l}^(-2147483647-1), _cb={r}^(-2147483647-1)\"");
-        }
+        if (isSigned)
+          this.EmitFrame($"set /a \"_ca={l}, _cb={r}, _csa=(_ca>>31)&1, _csb=(_cb>>31)&1, _cma=_ca&2147483647, _cmb=_cb&2147483647\"");
+        else
+          this.EmitFrame($"set /a \"_ca={l}^(-2147483647-1), _cb={r}^(-2147483647-1), _csa=(_ca>>31)&1, _csb=(_cb>>31)&1, _cma=_ca&2147483647, _cmb=_cb&2147483647\"");
 
         var cmpOp = op switch {
           IrBinaryOp.Less => "LSS",
@@ -469,16 +460,7 @@ public static partial class BatchEmitter {
           _ => "GEQ"
         };
         var signOp = op is IrBinaryOp.Less or IrBinaryOp.LessOrEqual ? "GTR" : "LSS";
-        this.Line("set /a \"_csa=(_ca>>31)&1, _csb=(_cb>>31)&1\"");
-        var sameSign = this._owner.NewLabel("_cmp_s");
-        var cmpDone = this._owner.NewLabel("_cmp_d");
-        this.Line($"if !_csa! EQU !_csb! goto :{sameSign}");
-        this.EmitFrame($"if !_csa! {signOp} !_csb! (set \"{l}=1\") else (set \"{l}=0\")");
-        this.Jump(cmpDone);
-        this.Mark(sameSign);
-        this.Line("set /a \"_cma=_ca&2147483647, _cmb=_cb&2147483647\"");
-        this.EmitFrame($"if !_cma! {cmpOp} !_cmb! (set \"{l}=1\") else (set \"{l}=0\")");
-        this.Mark(cmpDone);
+        this.EmitFrame($"if !_csa! EQU !_csb! (if !_cma! {cmpOp} !_cmb! (set \"{l}=1\") else (set \"{l}=0\")) else if !_csa! {signOp} !_csb! (set \"{l}=1\") else (set \"{l}=0\")");
       }
 
       private void EmitBinary64(IrBinaryOp op, bool isSigned, int slot) {
@@ -848,10 +830,10 @@ public static partial class BatchEmitter {
           this.Line("set /a \"_la_real=_la_off+_la_idx\"");
           this.EmitFrame($"for %%A in (!_la_arr!) do for %%I in (!_la_real!) do set \"{this.SlotVar(slot)}=!_A_%%A_%%I!\"");
         } else {
-          this.EmitNullTrap("_la_id");
-          this.Line("for %%A in (!_la_id!) do set /a \"_la_len=_AL_%%A\"");
-          this.EmitBoundsTrap("_la_idx", "_la_len");
-          this.EmitFrame($"for %%A in (!_la_id!) do for %%I in (!_la_idx!) do set \"{this.SlotVar(slot)}=!_A_%%A_%%I!\"");
+          this._owner.RequireHelper("arr_get");
+          this.Line("call :__ply_arr_get \"!_la_id!\" \"!_la_idx!\"");
+          this.EmitCheckUnwind();
+          this.EmitVarToSlot("_RET", slot);
         }
 
         if (copyStruct && load.Type.IsStruct) {
@@ -864,21 +846,16 @@ public static partial class BatchEmitter {
       }
 
       private void EmitNullTrap(string idVar) {
-        var ok = this._owner.NewLabel("_nn_ok");
-        this.Line($"if not \"!{idVar}!\"==\"{_nullToken}\" goto :{ok}");
-        this.EmitTrap(IrExceptionClass.NullReferenceException, "NullReference");
-        this.Mark(ok);
+        this._owner.RequireHelper("trap");
+        this.Line($"if \"!{idVar}!\"==\"{_nullToken}\" (call :__ply_trap {this._owner._classIds[IrExceptionClass.NullReferenceException]} \"PLY_BATCH_TRAP=NullReference\" & goto :{this.CurrentUnwindLabel()})");
       }
 
       private void EmitBoundsTrap(string idxVar, string lenVar) {
-        var ok = this._owner.NewLabel("_bd_ok");
-        var bad = this._owner.NewLabel("_bd_bad");
+        this._owner.RequireHelper("trap");
+        var trapCall = $"call :__ply_trap {this._owner._classIds[IrExceptionClass.IndexOutOfRangeException]} \"PLY_BATCH_TRAP=IndexOutOfRange\" & goto :{this.CurrentUnwindLabel()}";
         this.Line($"set /a \"_bs=({idxVar}>>31)&1\"");
-        this.Line($"if !_bs! NEQ 0 goto :{bad}");
-        this.Line($"if !{idxVar}! LSS !{lenVar}! goto :{ok}");
-        this.Mark(bad);
-        this.EmitTrap(IrExceptionClass.IndexOutOfRangeException, "IndexOutOfRange");
-        this.Mark(ok);
+        this.Line($"if !_bs! NEQ 0 ({trapCall})");
+        this.Line($"if !{idxVar}! GEQ !{lenVar}! ({trapCall})");
       }
 
       private void EmitStructNew(IrStructNew structNew, int slot) {

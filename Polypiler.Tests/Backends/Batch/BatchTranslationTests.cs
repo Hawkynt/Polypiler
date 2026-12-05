@@ -347,6 +347,33 @@ public sealed class BatchTranslationTests {
     Assert.That(BatchEmitter.Check(unsupportedIntrinsic), Has.One.Matches<Diagnostic>(d => d.Code == "PLY2850"));
   }
 
+  [Test]
+  public void CompactsRepeatingInitArrayGuardComparisonAndFrameSequences() {
+    const string source = """
+      public static class Kernel {
+        private static readonly int[] Table = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+        public static int Run() {
+          int[] a = new int[6];
+          int acc = 0;
+          for (int i = 0; i < 6; ++i) {
+            a[i] = Table[i] + Table[i + 6];
+            if (a[i] > 10 && a[i] <= 20) acc += a[i];
+          }
+          return acc + a[0] + a[1] + a[2] + a[3] + a[4] + a[5];
+        }
+      }
+      """;
+    var script = Emit(source);
+    AssertPureBatch(script);
+    Assert.That(script, Does.Contain("for %%I in (").And.Contain("do set \"_ISA_%%I=1\""));
+    Assert.That(script, Does.Contain("for %%V in (").And.Contain("set \"_A_!_HID!_!_ci!=%%V\""));
+    Assert.That(script, Does.Contain(":__ply_arr_get").And.Contain(":__ply_arr_set"));
+    Assert.That(script, Does.Contain("for %%S in (!_SP!) do ("));
+    Assert.That(script, Does.Not.Contain(":_cmp_s").And.Not.Contain(":_cmp_d").And.Not.Contain(":_nn_ok").And.Not.Contain(":_bd_bad"));
+    var lines = script.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+    Assert.That(lines.Length, Is.LessThan(260), $"Expected compact cmd output (<260 lines), got {lines.Length}.");
+  }
+
   private static void AssertPureBatch(string script) {
     foreach (var forbidden in _forbiddenEngines)
       Assert.That(script.ToLowerInvariant(), Does.Not.Contain(forbidden));

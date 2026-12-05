@@ -222,6 +222,8 @@ public static partial class BatchEmitter {
         Dep("strridx", "strlen", "streq", "trap");
         Dep("substr", "strlen", "trap");
         Dep("strcode", "strlen", "trap");
+        Dep("arr_get", "trap");
+        Dep("arr_set", "trap");
         Dep("mulchk32", "trap");
         Dep("udiv32", "trap");
         Dep("cmp_i64", "cmp_u32");
@@ -241,6 +243,28 @@ public static partial class BatchEmitter {
       this.EmitSequenceHelpers(lines);
       this.EmitStringHelpers(lines);
       this.Emit64BitHelpers(lines);
+
+      if (this._usedHelpers.Contains("arr_get")) {
+        lines.Add(":__ply_arr_get");
+        lines.Add($"if \"%~1\"==\"{_nullToken}\" (call :__ply_trap {this._classIds[IrExceptionClass.NullReferenceException]} \"PLY_BATCH_TRAP=NullReference\" & goto :eof)");
+        lines.Add("set /a \"_ag_i=%~2, _ag_s=(_ag_i>>31)&1\"");
+        lines.Add("for %%A in (%~1) do set /a \"_ag_n=_AL_%%A\"");
+        lines.Add($"if !_ag_s! NEQ 0 (call :__ply_trap {this._classIds[IrExceptionClass.IndexOutOfRangeException]} \"PLY_BATCH_TRAP=IndexOutOfRange\" & goto :eof)");
+        lines.Add($"if !_ag_i! GEQ !_ag_n! (call :__ply_trap {this._classIds[IrExceptionClass.IndexOutOfRangeException]} \"PLY_BATCH_TRAP=IndexOutOfRange\" & goto :eof)");
+        lines.Add("for %%A in (%~1) do for %%I in (!_ag_i!) do set \"_RET=!_A_%%A_%%I!\"");
+        lines.Add("goto :eof");
+      }
+
+      if (this._usedHelpers.Contains("arr_set")) {
+        lines.Add(":__ply_arr_set");
+        lines.Add($"if \"%~1\"==\"{_nullToken}\" (call :__ply_trap {this._classIds[IrExceptionClass.NullReferenceException]} \"PLY_BATCH_TRAP=NullReference\" & goto :eof)");
+        lines.Add("set /a \"_as_i=%~2, _as_s=(_as_i>>31)&1\"");
+        lines.Add("for %%A in (%~1) do set /a \"_as_n=_AL_%%A\"");
+        lines.Add($"if !_as_s! NEQ 0 (call :__ply_trap {this._classIds[IrExceptionClass.IndexOutOfRangeException]} \"PLY_BATCH_TRAP=IndexOutOfRange\" & goto :eof)");
+        lines.Add($"if !_as_i! GEQ !_as_n! (call :__ply_trap {this._classIds[IrExceptionClass.IndexOutOfRangeException]} \"PLY_BATCH_TRAP=IndexOutOfRange\" & goto :eof)");
+        lines.Add("for %%A in (%~1) do for %%I in (!_as_i!) do set \"_A_%%A_%%I=%~3\"");
+        lines.Add("goto :eof");
+      }
 
       if (this._usedHelpers.Contains("cmp_u32")) {
         lines.Add(":__ply_cmp_u32");
