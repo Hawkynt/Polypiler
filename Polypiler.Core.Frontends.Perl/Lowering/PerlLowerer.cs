@@ -809,6 +809,10 @@ internal sealed partial class PerlLowerer {
       return new IrConditional(value, new IrConst(target, 1), new IrConst(target, 0));
     if (target == IrType.Bool)
       return this.Truth(value);
+    // A number with a fraction where only integers are held, an element of an array of integers that
+    // `/=` divides: perl keeps the fraction, which the element cannot.
+    if (value.Type.IsFloat && target.IsInteger)
+      throw this.Fail(PerlFrontend.ScalarUnsupported, $"storing {value.Type} where {target} is held");
     if (value.Type.IsNumeric && target.IsNumeric)
       return PerlBounds.Promote(value, target);
     throw this.Fail(PerlFrontend.ScalarUnsupported, $"converting {value.Type} to {target}");
