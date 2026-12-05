@@ -8303,8 +8303,8 @@
     },
     {
       "path": "tests/fixtures/vbscript/golden/Arrays.golden",
-      "sha256": "78b18190b3487a362fe25b607636272fc44e865629c77ddf3465d0447826c44a",
-      "bytes": 110253
+      "sha256": "4da76b0a58bd0a43d14aa646821492688354c636f201b8fef596e50feedf5862",
+      "bytes": 110432
     },
     {
       "path": "tests/fixtures/vbscript/golden/Builtins.golden",
@@ -8313,8 +8313,8 @@
     },
     {
       "path": "tests/fixtures/vbscript/golden/Classes.golden",
-      "sha256": "ffe8fa979b2549dc6e2e4c4bb5aea47ec4e101eaa07aee13833389b1f2acf78d",
-      "bytes": 91733
+      "sha256": "0221a6cb16c3233f715d3eaef7536c5d8f03446aad0f14bddbbf91532b2c0d21",
+      "bytes": 91824
     },
     {
       "path": "tests/fixtures/vbscript/golden/ControlFlow.golden",
@@ -8363,8 +8363,8 @@
     },
     {
       "path": "tests/fixtures/visualbasic/classic/golden/CurrencyDate.golden",
-      "sha256": "1d4379319b1a3841c69dfe894038f53d5a6622b92d9e03945ced17867a2ddc9a",
-      "bytes": 106437
+      "sha256": "732dca036e9470e90ff587cf0078c45b76b56875d931fda22e19831633dfd24e",
+      "bytes": 106521
     },
     {
       "path": "tests/fixtures/visualbasic/classic/golden/Inference.golden",
