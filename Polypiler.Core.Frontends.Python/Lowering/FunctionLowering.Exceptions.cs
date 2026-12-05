@@ -46,6 +46,11 @@ internal sealed partial class FunctionLowering {
   /// <summary>The exception a <c>raise</c> raises: a class of exception made without a message or with one, or an exception.</summary>
   private IrExpr Raised(PyNode raised) {
     var callee = raised.Is("Call") ? raised.Node("func")! : raised;
+    if (Classes.IsStructError(this.Scope.Module, callee, this.Scope.Resolve)) {
+      var error = this.HandlerClass(callee);
+      return raised.Is("Call") ? this.Construct(raised, error).Item1 : this.NewException(error, new IrStrConst(""));
+    }
+
     if (callee.Is("Name") && this.Scope.Resolve(callee) == Binding.Class && this.Scope.Class(callee) is { IsException: true } type)
       // A class raised without arguments: an exception whose message is empty, as str(e) gives it.
       return raised.Is("Call") ? this.Construct(raised, type).Item1 : this.NewException(type, new IrStrConst(""));

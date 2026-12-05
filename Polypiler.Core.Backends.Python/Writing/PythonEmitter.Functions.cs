@@ -191,7 +191,7 @@ public static partial class PythonEmitter {
           return Name(function);
         case IrBoundMethod bound:
           if (bound.Receiver is null)
-            return new PyAttribute(Name(this.TypeNameOf(this._owners[bound.Method.Function])), this.MethodName(bound.Method));
+            return new PyAttribute(this.TypeReference(this._owners[bound.Method.Function]), this.MethodName(bound.Method));
 
           return new PyAttribute(this.Place(bound.Receiver), this.MethodName(bound.Method));
         case IrBind bind:

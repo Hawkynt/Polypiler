@@ -215,8 +215,10 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
   /// <summary>An exception a <c>raise</c> makes: a class of exception, a call of one with at most a message, or a value.</summary>
   private void Exception(PyNode raised, string construct) {
     var callee = raised.Is("Call") ? raised.Node("func")! : raised;
-    if (callee.Is("Name") && this.Resolve(callee) == Binding.Class) {
-      if (Classes.Of(module, callee.Text("id")!) is { IsException: false })
+    // struct.error is a class of exception too (#2016).
+    var structError = Classes.IsStructError(module, callee, this.Resolve);
+    if (structError || callee.Is("Name") && this.Resolve(callee) == Binding.Class) {
+      if (!structError && Classes.Of(module, callee.Text("id")!) is { IsException: false })
         this.Refuse(raised, PythonFrontend.UnsupportedExceptionDescriptor, $"exception construct '{construct} {this.Quote(raised)}, which is no exception' is not supported by the Python frontend");
 
       if (raised.Is("Call")) {
@@ -241,6 +243,9 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
       if (handler.Node("type") is { } type) {
         var names = type.Is("Tuple") ? type.Nodes("elts") : [type];
         foreach (var name in names) {
+          if (Classes.IsStructError(module, name, this.Resolve))
+            continue;
+
           if (!name.Is("Name") || this.Resolve(name) != Binding.Class || Classes.Of(module, name.Text("id")!) is { IsException: false })
             this.Refuse(name, PythonFrontend.UnsupportedExceptionDescriptor, $"exception construct 'except {this.Quote(name)}, which names no exception class' is not supported by the Python frontend");
         }

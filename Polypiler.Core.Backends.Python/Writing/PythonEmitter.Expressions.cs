@@ -200,7 +200,7 @@ public static partial class PythonEmitter {
           return new PyCall(Name("len"), [this.Expression(length.Array)]);
         case IrNewArray { Type.Element.StructType: { } element } creation when this._mutableStructs.Contains(element):
           // Every element is a struct of its own.
-          return this.Helper(PythonHelpers.NewStructs, Name(this.TypeNameOf(element)), this.NonNegative(creation.Length) ? this.Expression(creation.Length) : this.Helper(PythonHelpers.Length, this.Expression(creation.Length)));
+          return this.Helper(PythonHelpers.NewStructs, this.TypeReference(element), this.NonNegative(creation.Length) ? this.Expression(creation.Length) : this.Helper(PythonHelpers.Length, this.Expression(creation.Length)));
         case IrNewArray creation:
           this.Annotation(creation.Type);
           return Binary(new PyList([this.FieldDefault(creation.Type.Element!)]), "*", this.NonNegative(creation.Length) ? this.Expression(creation.Length) : this.Helper(PythonHelpers.Length, this.Expression(creation.Length)));

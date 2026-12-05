@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
+using Polypiler.Core.Frontends.Python.Ast;
+using Polypiler.Core.Frontends.Python.Resolution;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Frontends.Python.Model;
@@ -68,7 +70,20 @@ internal sealed class Classes {
   public IEnumerable<ClassModel> Declared => this._made.Values.Where(type => _declared.ContainsKey(type.Name));
 
   /// <summary>The name of the built-in exception of Python an IR class stands for: the first of the library's, or the class's own name.</summary>
-  public static string PythonName(IrClassType type) => _library.FirstOrDefault(pair => pair.Value == type).Key ?? (type.Name == "StructError" ? "struct.error" : type.Name);
+  public static string PythonName(IrClassType type) => _library.FirstOrDefault(pair => pair.Value == type).Key ?? type.Builtin ?? type.Name;
+
+  /// <summary>
+  /// Whether a name in an <c>except</c> clause is <c>struct.error</c>: the attribute of the module
+  /// <c>struct</c> imported, or <c>error</c> imported from it (#2016).
+  /// </summary>
+  /// <param name="module">The module the name stands in.</param>
+  /// <param name="name">The name or attribute.</param>
+  /// <param name="resolve">What a name binds where it stands.</param>
+  public static bool IsStructError(ModuleModel module, PyNode name, System.Func<PyNode, Binding> resolve)
+    => name.Is("Attribute")
+      ? name.Text("attr") == "error" && name.Node("value")! is var owner && owner.Is("Name") && resolve(owner) == Binding.Import
+        && module.Imports[owner.Text("id")!] is { User: null, Module: "struct", Name: null }
+      : name.Is("Name") && resolve(name) == Binding.Import && module.Imports[name.Text("id")!] is { User: null, Module: "struct", Name: "error" };
 
   /// <summary>Whether a name is a built-in exception of the import.</summary>
   public static bool IsBuiltinException(string name) => _library.ContainsKey(name) || _aliases.Contains(name) || (_declared.ContainsKey(name) && name != "error");

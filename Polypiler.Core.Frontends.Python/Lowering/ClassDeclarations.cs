@@ -54,7 +54,7 @@ internal static class ClassDeclarations {
     foreach (var type in module.Classes.Values) {
       if (type.IsException) {
         var base_ = type.Base!.Kind == ClassKind.BuiltinException ? Exception(type.Base, context).Type : type.Base.Ir!;
-        var declared = Declare(type.Name, base_, context);
+        var declared = Declare(type.Name, null, base_, context);
         type.Ir = declared.Type;
         type.Constructor = declared.Constructor;
         continue;
@@ -153,16 +153,17 @@ internal static class ClassDeclarations {
 
     var base_ = Exception(builtin.Base!, context).Type;
     // struct.error is no name a class of every target can have: C# warns of a name of lower-case letters only.
-    var declared = Declare(builtin.Name == "error" ? "StructError" : builtin.Name, base_, context);
+    // The class records the built-in it stands for, which the Python backend writes in its place (#2016).
+    var declared = builtin.Name == "error" ? Declare("StructError", "struct.error", base_, context) : Declare(builtin.Name, builtin.Name, base_, context);
     builtin.Ir = declared.Type;
     builtin.Constructor = declared.Constructor;
     context.Exceptions[builtin.Name] = declared;
     return declared;
   }
 
-  /// <summary>Declares an exception class derived from another, with the constructor that passes its message on.</summary>
-  private static DeclaredException Declare(string name, IrClassType base_, LoweringContext context) {
-    var type = new IrClassType(name);
+  /// <summary>Declares an exception class derived from another, with the constructor that passes its message on; <paramref name="python"/> names the built-in it stands for.</summary>
+  private static DeclaredException Declare(string name, string? python, IrClassType base_, LoweringContext context) {
+    var type = new IrClassType(name) { Builtin = python };
     type.Inherit(base_, []);
     type.Define([]);
     var constructor = new IrConstructor($"{name}.__init__");
