@@ -57,6 +57,32 @@ public sealed class PerlScriptTests {
   public void AScript_WritesWhatPerlWrites(string source, string expected)
     => Assert.That(Printed(source), Is.EqualTo(expected));
 
+  /// <summary>
+  /// No top-level statement is dropped: what perl runs, main runs, and what main cannot run is refused.
+  /// Before #1900 a top-level call such as <c>f(4);</c> vanished from the translation.
+  /// </summary>
+  [TestCase("sub f { print \"f\\n\"; return 1; }\nf(4);\n", "f\n", TestName = "A call of a sub, whose value is dropped")]
+  [TestCase("sub f { print \"f\\n\"; return 1; }\nmy $x = f();\n", "f\n", TestName = "A declaration whose value a sub computes")]
+  [TestCase("sub has { print \"h\\n\"; return 1; }\nhas();\n", "h\n", TestName = "A sub of the file named as a Moose directive")]
+  [TestCase("sub f { print \"f\\n\"; return 1; }\nf() if 1;\n", "f\n", TestName = "A statement with a modifier")]
+  [TestCase("sub f { print \"f\\n\"; return 1; }\nif (1) { f(); }\n", "f\n", TestName = "A compound statement")]
+  public void NoTopLevelStatement_IsDropped(string source, string expected)
+    => Assert.That(Printed(source), Is.EqualTo(expected));
+
+  /// <summary>An empty phase block runs nothing.</summary>
+  [Test]
+  public void AnEmptyPhaseBlock_RunsNothing()
+    => Assert.That(Printed("END { }\nprint \"m\\n\";\n"), Is.EqualTo("m\n"));
+
+  /// <summary>A Test::More file runs its other statements in order, and its messages write as Test::More writes them.</summary>
+  [Test]
+  public void ATestFile_RunsEveryStatement() {
+    var result = PerlFrontend.Import("t.pl", "use Test::More;\nsub f { print \"f\\n\"; return 3; }\nmy $x = f();\nis($x, 3, 'three');\nnote('n');\ndiag(\"a\\nb\\n\");\ndone_testing();\n");
+    Assert.That(result.Diagnostics, Is.Empty, string.Join("\n", result.Diagnostics));
+    var host = Run(result.Module!, "test_t");
+    Assert.That((host.Output, host.Error), Is.EqualTo(("f\n# n\n", "# a\n# b\n")));
+  }
+
   /// <summary>STDERR is standard error.</summary>
   [Test]
   public void Stderr_IsStandardError() {
@@ -126,6 +152,7 @@ public sealed class PerlScriptTests {
   [TestCase("$\\ = \"\\n\";\nprint 1, 2;\n", "PLY1702", TestName = "The output record separator assigned")]
   [TestCase("my $n = 1;\nsub f { return $n; }\nprint f(), \"\\n\";\n", "PLY1702", TestName = "A top-level lexical a sub reads")]
   [TestCase("sub f { return print('a') || 0; }\nf();\n", "PLY1702", TestName = "print as a value")]
+  [TestCase("package P;\nsub v { print \"v\\n\"; return 1; }\nour @EXPORT_OK = (v());\n", "PLY1702", TestName = "An export list a sub computes runs, which a package variable cannot yet")]
   public void OutsideTheSubset_IsRefused(string source, string code)
     => Assert.That(Codes(source), Is.EqualTo(new[] { code }));
 

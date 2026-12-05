@@ -126,7 +126,8 @@ and `my` or `our` without a value. So does what the frontend reads as a declarat
 A file of subs and declarations alone has no `main`. A top-level `my` variable that a sub uses is still
 refused.
 
-No statement is dropped (#1908). The code of an `END`, `INIT`, `CHECK` or `UNITCHECK` block is refused
+No statement is dropped (#1908). Any other top-level statement runs in `main`: a sub of the file
+named like a Moose directive is called, and a declaration whose value is computed runs. The code of an `END`, `INIT`, `CHECK` or `UNITCHECK` block is refused
 with `PLY1730`. A `Test::More` file runs its statements in order. Its assertions throw when they fail,
 and `diag` and `note` write as Test::More writes them. `is_deeply`, an assertion missing its arguments
 and `cmp_ok` with an operator other than `==` are refused.
