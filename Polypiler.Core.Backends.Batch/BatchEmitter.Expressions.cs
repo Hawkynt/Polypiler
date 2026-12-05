@@ -460,7 +460,9 @@ public static partial class BatchEmitter {
           _ => "GEQ"
         };
         var signOp = op is IrBinaryOp.Less or IrBinaryOp.LessOrEqual ? "GTR" : "LSS";
-        this.EmitFrame($"if !_csa! EQU !_csb! (if !_cma! {cmpOp} !_cmb! (set \"{l}=1\") else (set \"{l}=0\")) else if !_csa! {signOp} !_csb! (set \"{l}=1\") else (set \"{l}=0\")");
+        this.Line($"if !_cma! {cmpOp} !_cmb! (set \"_cmg=1\") else (set \"_cmg=0\")");
+        this.Line($"if !_csa! {signOp} !_csb! (set \"_csg=1\") else (set \"_csg=0\")");
+        this.EmitFrame($"set /a \"_csd=_csa^_csb, {l}=(_csd&_csg)|((_csd^1)&_cmg)\"");
       }
 
       private void EmitBinary64(IrBinaryOp op, bool isSigned, int slot) {
