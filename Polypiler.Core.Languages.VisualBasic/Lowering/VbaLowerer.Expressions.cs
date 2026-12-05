@@ -97,6 +97,8 @@ internal sealed partial class VbaLowerer {
       var called = this.Call(ref signature, [], name.Line, name, []);
       return Returned(called, signature);
     }
+    if (VbaIntrinsicConstants.Of(name.Name) is { } intrinsic)
+      return intrinsic;
     if (this.Builtin(name.Name, [], name.Line) is { } builtin)
       return builtin;
     if (this.IsHost(name.Name))

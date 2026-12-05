@@ -21,6 +21,14 @@ operand; VBScript's precedence is the parser's tree, kept as it is. Code outside
 without declaring it is one of the module unless `Option Explicit` is on, and a script of constants
 alone is a module of constants.
 
+The built-in constants of Microsoft's list ([#1866](https://github.com/Hawkynt/Polypiler/issues/1866),
+`Lowering/VbaIntrinsicConstants.cs`) are known in every scope, in any letter case, with the kind cscript
+gives them: the strings `vbCr`, `vbCrLf`, `vbFormFeed`, `vbLf`, `vbNewLine`, `vbNullChar`,
+`vbNullString`, `vbTab` and `vbVerticalTab`; the colors and `vbObjectError` as `Long`s; the comparisons,
+days, week rules, date formats, message box buttons and answers, the tristate and the `VarType` kinds as
+`Integer`s. A name the script declares itself is its own, and an assignment to a constant is refused, as
+cscript refuses it: the name never becomes a variable of the module. VBA knows the same constants.
+
 Classes are classic classes: a `Dim` or `Public` field is public, `Class_Initialize` runs in `New`,
 `Property Get`/`Let`/`Set` are the classic accessors, `Set`, `Nothing`, `Is` and `Me` are the classic
 ones. A member is bound statically where the framework proves the class of the object; where it does
