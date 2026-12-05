@@ -95,6 +95,12 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
             if (theirs.Hint is null)
               this.Store(overridden, theirs, mine.Type, overridden.Node);
           }
+
+          // One rich comparison that declines makes every comparison of its slot one that may (#1946).
+          if (ClassCollector.Reflected.ContainsKey(method.Name) && method.Returns.Kind == PyKind.Optional != (overridden.Returns.Kind == PyKind.Optional)) {
+            this.Result(method, overridden.Returns, method.Node);
+            this.Result(overridden, method.Returns, overridden.Node);
+          }
         }
   }
 
@@ -124,6 +130,15 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
           diagnostics.Add(this.File.At(method.Node, PythonFrontend.UnsupportedClassDescriptor,
             $"'the override {method.Qualified} of another signature than {overridden.Qualified}' is outside the first Python subset (dataclasses, simple final classes, enums); it is imported by #1933"));
 
+    // A special method Python calls on its own gives what Python takes of it (#1946); a comparison returns a truth value or declines.
+    foreach (var type in module.Classes.Values.Where(type => type.Kind == ClassKind.Plain))
+      foreach (var method in type.Methods.Values.Where(method => !method.IsStatic && !method.IsProperty && SpecialResult(method) is not null)) {
+        var (fits, wanted) = SpecialResult(method)!.Value;
+        if (!fits || (ClassCollector.Reflected.ContainsKey(method.Name) && method.EndReachable))
+          diagnostics.Add(this.File.At(method.Node, PythonFrontend.UnsupportedClassDescriptor,
+            $"'the special method {method.Qualified} returning {(method.EndReachable ? "None" : method.Returns.ToString())} rather than {wanted}' is outside the first Python subset (dataclasses, simple final classes, enums); it is imported by #1946"));
+      }
+
     foreach (var type in module.Classes.Values)
       foreach (var field in type.Fields.Where(field => field.Type.IsIncomplete))
         diagnostics.Add(this.File.At(field.Node, PythonFrontend.MissingTypeDescriptor, $"the type of the attribute '{field.Name}' of '{type.Name}' is not known: no value of a known type is assigned to it"));
@@ -131,6 +146,16 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
     foreach (var global in module.GlobalVariables.Values.Where(global => global.Type.IsIncomplete))
       diagnostics.Add(this.File.At(global.Node, PythonFrontend.MissingTypeDescriptor, $"the type of the module variable '{global.Name}' is not known"));
   }
+
+  /// <summary>Whether a special method Python calls itself (#1946) returns what Python takes of it, and what that is; <see langword="null"/> for any other method.</summary>
+  private static (bool Fits, string Wanted)? SpecialResult(FunctionModel method) => method.Name switch {
+    "__str__" or "__repr__" => (method.Returns.Kind == PyKind.Str, "a str"),
+    "__bool__" or "__contains__" => (method.Returns.Kind == PyKind.Bool, "a bool"),
+    "__len__" or "__hash__" => (method.Returns.Kind == PyKind.Int, "an int"),
+    "__iter__" => (method.Returns.Kind == PyKind.Iterator, "an iterator"),
+    _ when ClassCollector.Reflected.ContainsKey(method.Name) => (method.Returns.Kind == PyKind.Bool || method.Returns == PyType.Optional(PyType.Bool), "a bool or NotImplemented"),
+    _ => null
+  };
 
   /// <summary>Whether anything in the import calls a function, which would pass its parameters a type.</summary>
   private bool Called(FunctionModel function)
@@ -175,6 +200,13 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
         var parameter = function.Parameters[index];
         if (index == 0 && function.Owner is { } owner && !function.IsStatic) {
           parameter.Type = owner.IsEnum ? PyType.Enum(owner) : PyType.Object(owner);
+          continue;
+        }
+
+        // The other operand of a rich comparison (#1946), hinted object or not at all: an object of the hierarchy, the one class every comparison of it can take.
+        if (index == 1 && function.Owner is { Kind: ClassKind.Plain } && !function.IsStatic && ClassCollector.Reflected.ContainsKey(function.Name)
+            && (parameter.Hint is null || (parameter.Hint.Is("Name") && parameter.Hint.Text("id") == "object" && !module.Classes.ContainsKey("object")))) {
+          parameter.Type = PyType.Object(function.Owner!.Lineage.Last());
           continue;
         }
 
@@ -272,6 +304,10 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
 
     if (function.EndReachable && !function.IsGenerator)
       this.Result(function, PyType.None, function.Node);
+
+    // A rich comparison that only ever declines (#1946) still gives an optional truth value.
+    if (function is { Owner.Kind: ClassKind.Plain, EndReachable: false, Returns.Kind: PyKind.None } && ClassCollector.Reflected.ContainsKey(function.Name))
+      this.Result(function, PyType.Optional(PyType.Bool), function.Node);
 
     if (function.IsGenerator && function.Returns.Kind == PyKind.Unknown && function.ReturnHint is { } hint && TypeHints.Of(hint, this._module) is { Kind: PyKind.Iterator } hinted)
       this.Result(function, hinted, hint);
@@ -375,7 +411,9 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
   private void Iteration(FunctionModel? function, PyNode target, PyNode iterable) {
     var scope = this.ScopeOf(function);
     var type = this.Elements(iterable, scope);
-    if (type.Kind == PyKind.Unknown && ExpressionTypes.Of(iterable, scope) is { IsIncomplete: false } whole && this._conflicts.Add($"iteration {iterable.Line},{iterable.Column}")) {
+    // An object whose __iter__ is not typed yet gives its elements in a later round (#1946).
+    if (type.Kind == PyKind.Unknown && ExpressionTypes.Of(iterable, scope) is { IsIncomplete: false } whole && !(whole.Kind == PyKind.Object && whole.Class!.Method("__iter__") is not null)
+        && this._conflicts.Add($"iteration {iterable.Line},{iterable.Column}")) {
       diagnostics.Add(this.File.At(iterable, PythonFrontend.UnsupportedIterationDescriptor, $"iteration over '{this.File.Quote(iterable)}' of the type {whole} is not supported"));
       return;
     }

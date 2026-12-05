@@ -301,6 +301,10 @@ internal sealed partial class FunctionLowering {
       return new IrReturn(this.ReturnedNone());
 
     var returned = this.Lower(value, this.Function.Returns);
+    // A function that returns an iterator (#1946), __iter__ returning iter(...): the IR's iterator function, which yields what the iterator gives.
+    if (this.Function.Returns.Kind == PyKind.Iterator)
+      return Block(new IrYieldFrom(this.Coerce(returned, this.Function.Returns, value)), new IrYieldBreak());
+
     if (returned.Type.Kind != PyKind.None)
       return new IrReturn(this.Coerce(returned, this.Function.Returns, value));
 

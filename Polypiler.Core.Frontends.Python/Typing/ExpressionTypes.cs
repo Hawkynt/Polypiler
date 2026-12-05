@@ -181,6 +181,8 @@ internal static class ExpressionTypes {
       Binding.Global => scope.Module.GlobalVariables[id].Type,
       Binding.Import when LibraryCallMap.ValueType(scope.Module.Imports[id], null) is { } library => library,
       Binding.Import when scope.Module.Imports[id] is { User: { } user, Name: { } imported } && user.Constants.TryGetValue(imported, out var value) => value.Type,
+      // A rich comparison that declines (#1946) gives no truth value: it is typed as None, which makes the result optional.
+      Binding.BuiltIn when id == "NotImplemented" => PyType.None,
       _ => PyType.Unknown
     };
   }
@@ -206,6 +208,8 @@ internal static class ExpressionTypes {
     PyKind.Dict => type.Key,
     PyKind.Str => PyType.Str,
     PyKind.Bytes or PyKind.ByteArray => PyType.Int,
+    // An object iterates what its __iter__ gives (#1946).
+    PyKind.Object when type.Class!.Kind == ClassKind.Plain && type.Class.Method("__iter__") is { } iterate => iterate.Returns.Kind == PyKind.Iterator ? iterate.Returns.Element : PyType.Unknown,
     PyKind.Tuple when type.Items.Count > 0 && type.Items.All(item => item == type.Items[0]) => type.Items[0],
     PyKind.Unknown => PyType.Unknown,
     _ => null
@@ -314,8 +318,10 @@ internal static class ExpressionTypes {
     PyType First() => types.Count > 0 ? types[0] : PyType.Unknown;
     PyType ElementOfFirst() => Element(First()) ?? PyType.Unknown;
     switch (name) {
-      case "int" or "round" or "len" or "ord":
+      case "int" or "round" or "len" or "ord" or "hash":
         return PyType.Int;
+      case "iter":
+        return Element(First()) is { } iterated ? PyType.Iterator(iterated) : PyType.Unknown;
       case "float":
         return PyType.Float;
       case "bool" or "any" or "all" or "isinstance":

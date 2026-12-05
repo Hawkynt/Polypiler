@@ -77,7 +77,13 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
         if (this._finally > 0)
           this.Refuse(statement, PythonFrontend.UnsupportedExceptionDescriptor, "exception construct 'return in finally' is not supported by the Python frontend");
 
-        if (statement.Node("value") is { } returned && !(returned.Is("Constant") && returned.ConstantKind == "none"))
+        // A rich comparison (#1946) returns a truth value or NotImplemented; None would be the result of the operator.
+        var comparison = this._function is { Owner.Kind: ClassKind.Plain, IsStatic: false } method && ClassCollector.Reflected.ContainsKey(method.Name);
+        if (comparison && statement.Node("value") is null or { Kind: "Constant", ConstantKind: "none" })
+          this.Refuse(statement, PythonFrontend.UnsupportedClassDescriptor, $"'the comparison {this._function!.Owner!.Name}.{this._function.Name} returning None' is outside the first Python subset (dataclasses, simple final classes, enums); it is imported by #1946");
+        else if (comparison && statement.Node("value") is { Kind: "Name" } declined && declined.Text("id") == "NotImplemented" && this.Resolve(declined) == Binding.BuiltIn)
+          break;
+        else if (statement.Node("value") is { } returned && !(returned.Is("Constant") && returned.ConstantKind == "none"))
           this.Expression(returned);
 
         break;
@@ -555,6 +561,9 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
         break;
       case Binding.Unknown:
         this.Refuse(name, PythonFrontend.UnresolvedDescriptor, $"'{id}' is neither part of this import nor in the Python call map");
+        break;
+      case Binding.BuiltIn when id == "NotImplemented":
+        this.Refuse(name, PythonFrontend.UnsupportedClassDescriptor, "'NotImplemented other than as the result of a rich comparison' is outside the first Python subset (dataclasses, simple final classes, enums); it is imported by #1946");
         break;
       case Binding.BuiltIn when id is not "None":
         if (!Classes.IsBuiltinException(id))
