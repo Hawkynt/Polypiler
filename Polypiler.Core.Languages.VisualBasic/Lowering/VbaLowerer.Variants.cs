@@ -552,13 +552,15 @@ internal sealed partial class VbaLowerer {
   private VbaValue VariantBinary(string op, VbaValue left, VbaValue right, int line) {
     var a = TagsOf(left);
     var b = TagsOf(right);
-    var typed = !left.Type.IsVariant && !right.Type.IsVariant;
     if (op is "=" or "<>" or "<" or "<=" or ">" or ">=")
       return this.VariantComparison(op, left, right, line);
     if (op == "&")
       return this.VariantConcatenation(left, right, line);
-    if (op == "+" && typed && a == VbaTags.String && b == VbaTags.String)
+    if (op == "+" && !left.Type.IsVariant && !right.Type.IsVariant && a == VbaTags.String && b == VbaTags.String)
       return new(new IrIntrinsic(IrIntrinsicOp.StrConcat, IrType.String, [left.Expr, right.Expr]), VbaType.String) { Tags = VbaTags.String };
+
+    // A string operand - a clone's String parameter - is converted as the helpers convert a Variant that holds one (#1865).
+    var typed = !left.Type.IsVariant && !right.Type.IsVariant && left.Type.Kind != VbaKind.String && right.Type.Kind != VbaKind.String;
 
     if (((a | b) & VbaTags.LongLong) != VbaTags.None)
       this.RefuseVariant(line, "the arithmetic of a Variant that holds a LongLong");
