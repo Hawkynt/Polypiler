@@ -691,10 +691,10 @@ public static partial class JavaScriptEmitter {
           // An object literal at the start of a statement would be read as a block; the printer puts it in parentheses.
           statements.Add(new JsExpressionStatement(this.Text(expression.Expression)));
           break;
-        case IrWriteLine:
-          if (this._refused.Add(nameof(IrWriteLine)))
-            this._problems.Add(InexpressibleDescriptor.At($"'WriteLine' cannot be expressed in JavaScript profile '{this._profile.LevelName}'"));
-
+        case IrWriteLine write:
+          // The text, then the line's end, each as the process writes to standard output, which writes nothing of a null text (#1900).
+          statements.Add(new JsExpressionStatement(this.Host(IrHost.Of(IrHostOp.WriteOutput, write.Value))));
+          statements.Add(new JsExpressionStatement(this.Host(IrHost.Of(IrHostOp.WriteOutput, new IrStrConst("\n")))));
           break;
         case IrIf conditional when this.CoalescingAssignment(conditional) is { } assigned:
           statements.Add(new JsExpressionStatement(assigned));
