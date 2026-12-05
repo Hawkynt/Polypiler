@@ -51,6 +51,8 @@ internal sealed class Classes {
     ["NotImplementedError"] = "RuntimeError",
     ["UnicodeEncodeError"] = "ValueError",
     ["AttributeError"] = "Exception",
+    // sys.exit raises it (#1740); its class keeps the code (PySystemExit).
+    [PySystemExit.Name] = "BaseException",
     ["error"] = "Exception"
   };
 

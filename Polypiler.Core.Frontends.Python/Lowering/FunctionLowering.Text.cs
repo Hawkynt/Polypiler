@@ -37,6 +37,10 @@ internal sealed partial class FunctionLowering {
     }
   }
 
+  /// <summary><c>str(x)</c> of an optional <c>int</c>, <c>float</c>, <c>bool</c> or <c>str</c> (#1740): <c>None</c>, or the text of the value it holds.</summary>
+  private IrExpr OptionalText(PyNode at, (IrExpr Value, PyType Type) value, string none = "None")
+    => this.Effect(this.Helpers.OptionalText(value.Value, none, held => this.Text(at, Exactly((new IrUnwrap(held), value.Type.Element!)), false)));
+
   /// <summary>The decimal digits of an <c>int</c>: those of a constant here, those of a fixed width by the IR's own conversion, any other by the helper.</summary>
   private IrExpr IntText(IrExpr value) => value switch {
     IrBigConst constant => new IrStrConst(constant.Value.ToString(CultureInfo.InvariantCulture)),
