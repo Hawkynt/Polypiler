@@ -163,6 +163,8 @@ them from, so that a handler matches as in Python. A class of the module derived
 | `NotImplementedError` | declared, derived from `InvalidOperationException` | |
 | `UnicodeEncodeError` | declared, derived from `ArgumentException` | |
 | `AttributeError` | declared, derived from `Exception` | |
+| `ImportError` | declared, derived from `Exception` | `ModuleNotFoundError` |
+| `ModuleNotFoundError` | declared, derived from `ImportError` (#1859) | |
 | `struct.error` | declared `error`, derived from `Exception` | |
 
 The clauses of a `try` are the `except` clauses in source order, one catch clause per class a tuple
