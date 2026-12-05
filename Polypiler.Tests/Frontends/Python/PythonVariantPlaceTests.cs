@@ -90,7 +90,7 @@ public sealed class PythonVariantPlaceTests {
   /// <summary>Operands no type holds together are still refused, naming the expression.</summary>
   [TestCase("def f(n: int) -> int:\n    return len(n or [1] or 2)\n", "gives values of types no type of the import holds both of")]
   [TestCase("def f(n: int) -> int:\n    return len([1] if n else 2)\n", "gives values of types no type of the import holds both of")]
-  [TestCase("from enum import Enum\n\n\nclass E(Enum):\n    A = 1\n    B = 2\n\n\nG = E.A\n\n\ndef f(n: int) -> int:\n    global G\n    G = E.B\n    return n\n", "a variable functions assign through global holds a number, a truth value or a str")]
+  [TestCase("from enum import Enum\n\n\nclass E(Enum):\n    A = 1\n    B = 2\n\n\nG = E.A\n\n\ndef f(n: int) -> int:\n    global G\n    G = E.B\n    return n\n", "a variable functions assign through global starts as a number, a truth value, a str or None")]
   public void BeyondTheSubset_IsRefused(string source, string named)
     => Assert.That(PythonSnippet.Refusals(source), Has.Some.Contains(named).And.None.Contains("PLY0001"));
 
