@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using Polypiler.Catalog;
 using Polypiler.Core;
+using Polypiler.Tooling.Catalog;
 using Polypiler.Tooling.Catalog.AdapterAudit;
 using Polypiler.Tooling.Corpus;
 using Polypiler.Tooling.Licensing;
@@ -9,6 +12,7 @@ using Polypiler.Tooling.Licensing;
 namespace Polypiler.Tooling.Commands;
 
 /// <summary>
+/// <c>polypiler-tooling catalog check [--catalog &lt;path&gt;]</c> runs <see cref="CheckVerb"/>;
 /// <c>polypiler-tooling catalog audit-adapter --audit &lt;file&gt; [--touch &lt;path&gt;]... [--corpus &lt;dir&gt;]</c>
 /// holds an adapter licence audit against the imported corpus: <c>corpus/upstream</c>,
 /// <c>tooling/corpus/corpus.lock.json</c> and <c>tooling/licensing</c> below the corpus root, which is
@@ -28,8 +32,10 @@ public sealed class CatalogCommand(string currentDirectory) {
 
   /// <summary>Runs the arguments that follow the verb and returns the exit code.</summary>
   public int Run(IReadOnlyList<string> args, TextWriter output, TextWriter error) {
+    if (args.Count > 0 && args[0] == CheckVerb.Name)
+      return new CheckVerb(currentDirectory, CatalogLocator.Default).Run([.. args.Skip(1)], output, error);
     if (args.Count == 0 || args[0] != "audit-adapter")
-      return Usage(error, args.Count == 0 ? "catalog needs 'audit-adapter'" : $"unknown catalog command '{args[0]}'");
+      return Usage(error, args.Count == 0 ? "catalog needs 'audit-adapter' or 'check'" : $"unknown catalog command '{args[0]}'");
 
     string? audit = null;
     string? corpus = null;
