@@ -195,6 +195,34 @@ first:
 Wine's VBScript raises 458 where cscript raises 13 for an operator on an array, so those rows
 compare on Windows only. The VBScript backend still refuses a `Sequence` variant.
 
+`Scripting.Dictionary` ([#1846](https://github.com/Hawkynt/Polypiler/issues/1846)) is the one ProgID
+`CreateObject` takes, as a literal matched without case; any other, and one that is no literal, is
+refused by name. A script that creates one carries a class of its own, written in VBScript in
+`Lowering/VBScriptDictionary.cs` and added to the module (`PlyDictionary`, or `PlyDictionary2` and so
+on where the script uses the name). Its object lives in a `Variant` of the tag `Object`, so `Set`,
+`Nothing`, `IsObject`, late binding and 438 for a member it lacks work as for a class of the script;
+`TypeName` gives `Dictionary`. Besides its `CompareMode` field the class has two maps of the IR in
+insertion order, from the canonical text of a key to the key as given and to the value, which its
+members reach through the built-ins `PlyIrDict…` of `Lowering/VbaLowerer.Dictionary.cs` in the shared
+component; only a member of that class names them. The text of a key is `E` for `Empty`, `N` for
+`Null`, `S` and the string, in lower case under text comparison, and `D` and the shortest digits of
+the `Double` of a number of any subtype, `Boolean`, `Date` and `Currency` among them, so `1`, `CLng(1)`,
+`1.0`, `CByte(1)` and `True`'s `-1` are one key and `"1"` is another. An object as a key raises 5, a
+documented limitation where VBScript compares it by identity.
+
+The members are cscript's: `Add` raises 457 for a key present, `Item(k)` and the default member `d(k)`
+read the value and add a missing key with `Empty`, `d(k) = v` and `Set d(k) = o` write it (a key
+present keeps the key it was first given, so text comparison keeps `"Abc"` after `d("aBC") = 2`),
+`Exists`, `Count`, `Remove` (32811 for a missing key), `RemoveAll`, `Keys` and `Items` as `Sequence`
+variants, `Key(k) = k2` renames in place (32811 for a missing key, 457 for one present), and
+`CompareMode` 0 binary or 1 text, which raises 5 on a dictionary that holds entries. `For Each` over a
+dictionary walks a copy of its keys in insertion order, a key removed and added again last. `Set o(i) = v`
+reaches the `Property Set` of a default member, and in a module that may hold arrays and objects in one
+`Variant`, `x(i)` and `x(i) = v` take the element where it holds an array and the default member where
+it holds an object, decided when they run. Wine's `scrrun` agrees on all of this but four rows, which
+compare on Windows only: it takes an object as a key, makes `Empty` and `""` one key, compares
+`0.1 + 0.2` and `0.3` as one, and has no `Currency` key (445).
+
 A dynamic array of the module (`Dim y()` outside a procedure) takes a `ReDim`, with or without
 `Preserve`, at the top of the script, in a procedure or in a method of a class
 ([#1768](https://github.com/Hawkynt/Polypiler/issues/1768)). A `ReDim` replaces such an array, but an

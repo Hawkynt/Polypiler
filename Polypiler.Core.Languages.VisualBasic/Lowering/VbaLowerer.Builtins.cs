@@ -321,6 +321,10 @@ internal sealed partial class VbaLowerer {
 
     if (this._raw && key.StartsWith("plyir", StringComparison.Ordinal))
       return this.Primitive(key, arguments, line);
+    if (key.StartsWith("plyirdict", StringComparison.Ordinal) && this.InDictionary)
+      return this.DictionaryValue(key, arguments, line);
+    if (this.Script && key == "createobject")
+      return this.CreateObject(arguments, line);
 
     // IsObject is VBScript's: a standard module has no objects to ask about.
     if (key is "isempty" or "isnull" or "vartype" or "typename" or "isnumeric" or "cvar" || key == "isobject" && this.Script) {

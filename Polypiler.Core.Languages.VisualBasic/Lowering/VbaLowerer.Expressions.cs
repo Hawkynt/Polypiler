@@ -140,7 +140,7 @@ internal sealed partial class VbaLowerer {
       // A variable that holds an object is called by its default member.
       if (this.Script && !this._procedures.ContainsKey(name.Name) && this.Lookup(name.Name) is { Type: { IsVariant: true } or { IsObject: true } } && this.Name(name) is var held
           && (held.Type.IsObject || (held.Tags & VbaTags.Object) != VbaTags.None))
-        return this.DefaultCall(held, call.Arguments, call.Line);
+        return this.ArrayOrObject(held, call.Arguments) ? this.ElementOrDefault(name, held, call.Arguments, call.Line) : this.DefaultCall(held, call.Arguments, call.Line);
 
       if (call.Arguments.Count == 1 && this.ArrayHolder(name) is { } holder) {
         this.RequireAllocated(name);
