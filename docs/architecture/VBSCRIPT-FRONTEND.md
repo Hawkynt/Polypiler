@@ -43,6 +43,17 @@ counter starts in the widest kind of the start, the end and the step (`For i = 1
 object, no 94 for a `Null` bound, an `Integer` counter), the oracle tests compare on Windows only. `On Error Resume Next`,
 `On Error GoTo 0` and the `Err` object are the classic ones, and the error numbers are VBScript's.
 
+The operands of an expression, the arguments of a call and the parts of a `WScript.Echo` run left to
+right, as cscript runs them ([#1925](https://github.com/Hawkynt/Polypiler/issues/1925)). The lowering
+runs some work before the statement: the temporary of a `Variant` a built-in converts, a method's
+receiver. Where an operand adds such work, every operand to its left that calls something is kept in a
+temporary at the point it was evaluated, so `F(1) & Len(F(2))` calls `F(1)` first. A method of an
+object reached through `Nothing` raises 424 after its arguments ran. cscript takes a variable operand
+by reference and reads it only when the operator or the call takes it: `v & Bump()`, where `Bump` sets
+`v` to 2, is `2x`. So in a script a call to the right of a variable runs in a temporary before the
+variable is read. In parentheses, `(v)`, the variable is a value read where it stands. A standard module
+shares the left-to-right order, but reads a variable where it stands: no oracle shows VBA's order.
+
 VBScript's own forms (#1745) take the shared lowering under `Script`; the classic Visual Basic module
 keeps refusing them. Under `On Error Resume Next` a `For`, a `For Each`, a `Do`, a `Select Case` and an
 `If` with `ElseIf` resume statement by statement inside. An error in the head of a `For` or a `For
