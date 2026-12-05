@@ -25,6 +25,9 @@ namespace Polypiler.Core.Frontends.Python.Resolution;
 /// </summary>
 internal sealed class AliasExpansion {
 
+  /// <summary>The field that marks a call made of an alias: CPython read its callee where the alias was assigned.</summary>
+  public const string AliasField = "#alias";
+
   private readonly HashSet<string> _taken;
 
   // The names a call can rebind under a function: bound in a function, a class or a lambda, declared global or
@@ -91,14 +94,16 @@ internal sealed class AliasExpansion {
           continue;
       }
 
-      // A receiver is read again at each call only where it is a variable of this function no call can rebind: a
-      // parameter it never assigns, or a local it binds once before the alias, both unseen by nested scopes. A
-      // global, a closure variable or an attribute path is kept where the alias was, as CPython binds it there.
+      // A receiver is read again at each call only where no call can rebind it: a parameter the function never
+      // assigns or a local it binds once before the alias, both unseen by nested scopes, or a name of the module or
+      // a built-in - a module, a class, a type such as int - that no function binds. A closure variable, a name the
+      // module binds again or an attribute path is kept where the alias was, as CPython binds it there.
       var steady = value.Is("Name") || (source.Is("Name") && Steady(source.Text("id")!));
       bool Steady(string name)
         => !declared.Contains(name) && !known.Contains(name)
           && (parameters.Contains(name) ? !bound.ContainsKey(name)
-            : bound.GetValueOrDefault(name) == 1 && own.FindIndex(node => Bindings(node).Contains(name)) < own.IndexOf(statement));
+            : bound.TryGetValue(name, out var count) ? count == 1 && own.FindIndex(node => Bindings(node).Contains(name)) < own.IndexOf(statement)
+            : !this._unsteady.Contains(name));
 
       PyNode Receiver(PyRange? at) => Copy(source, at);
       string? kept = null;
@@ -149,6 +154,9 @@ internal sealed class AliasExpansion {
       IEnumerable<PyNode?> children when field.Value is not string => (object?)children.Select(child => child is null ? null : Calls(child, replaced, callees)).ToList(),
       var value => value
     })).ToArray();
+    if (callees.ContainsKey(node))
+      return new PyNode(node.Kind, node.Range, [.. fields, (AliasField, true)]);
+
     return fields.Zip(node.Fields).All(pair => ReferenceEquals(pair.First.Item2, pair.Second.Value)) ? node : new PyNode(node.Kind, node.Range, fields);
   }
 
