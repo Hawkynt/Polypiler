@@ -89,8 +89,11 @@ internal sealed partial class VbaLowerer {
       return member;
     if (this._constants.TryGetValue(name.Name, out var constant))
       return constant;
-    if (this._globals.TryGetValue(name.Name, out var global))
-      return this.Returned(new IrGlobalRef(global.Global), global.Type);
+    if (this._globals.TryGetValue(name.Name, out var global)) {
+      var read = this.Returned(new IrGlobalRef(global.Global), global.Type);
+      // A module variable no statement may give an array holds none (#1822).
+      return this._arrayNames.Contains(name.Name) ? read : read with { Tags = read.Tags & ~VbaTags.ArrayFrom0 };
+    }
     if (this._held.TryGetValue(name.Name, out var held))
       return this.Returned(this.Held(held.Field), held.Type);
     if (this._procedures.TryGetValue(name.Name, out var signature) && signature.Returns is not null) {
@@ -137,13 +140,16 @@ internal sealed partial class VbaLowerer {
       // A variable that holds an object is called by its default member.
       if (this.Script && !this._procedures.ContainsKey(name.Name) && this.Lookup(name.Name) is { Type: { IsVariant: true } or { IsObject: true } } && this.Name(name) is var held
           && (held.Type.IsObject || (held.Tags & VbaTags.Object) != VbaTags.None))
-        return this.DefaultCall(held, call.Arguments, call.Line);
+        return this.ArrayOrObject(held, call.Arguments) ? this.ElementOrDefault(name, held, call.Arguments, call.Line) : this.DefaultCall(held, call.Arguments, call.Line);
 
       if (call.Arguments.Count == 1 && this.ArrayHolder(name) is { } holder) {
         this.RequireAllocated(name);
         return this.VariantElement(holder, call.Arguments[0], call.Line);
       }
 
+      // A script's variable that holds no array, read with an index, raises error 13 where it runs (#1822).
+      if (this.Script && this.Lookup(name.Name) is not null && !this._procedures.ContainsKey(name.Name))
+        return this.NoArray(VbaType.Variant, [this.Name(name), .. call.Arguments.Select(this.Expression)]);
       if ((this._inference?.Candidates.Contains(name.Name) == true || this.Lookup(name.Name) is { Type.IsVariant: true }) && !this._procedures.ContainsKey(name.Name))
         throw this.Unsupported(call.Line, $"an element of the Variant '{name.Name}', which may hold no array or another kind as well");
 
@@ -286,11 +292,11 @@ internal sealed partial class VbaLowerer {
     if (op is "Like" or "Is")
       throw this.Unsupported(binary.Line, op);
 
-    var left = this.Operand(this.LetValue(this.Expression(binary.Left)));
+    var left = this.Operand(this.LetValue(this.Expression(binary.Left)), op != "+");
     if (op is "And" or "Or" or "Xor" or "Eqv" or "Imp")
       return this.Logical(op, left, binary.Right, binary.Line);
 
-    var right = this.Operand(this.LetValue(this.Expression(binary.Right)));
+    var right = this.Operand(this.LetValue(this.Expression(binary.Right)), op != "+");
     if (left.IsVariant || right.IsVariant)
       return this.VariantBinary(op, left, right, binary.Line);
     if (op is "=" or "<>" or "<" or "<=" or ">" or ">=")
@@ -611,8 +617,8 @@ internal sealed partial class VbaLowerer {
   /// as -1 or 0 (255 as a <c>Byte</c>), a number to <c>Boolean</c> by whether it is zero.
   /// </summary>
   private IrExpr Coerce(VbaValue value, VbaType target, int line) {
-    // A value from outside may hold no array: one that may stays in the locals of its procedure (#1755).
-    if (target.IsVariant && HoldsArray(value))
+    // A value from outside holds an array only in a script that makes one (#1822); elsewhere one that may stays in the locals of its procedure (#1755).
+    if (target.IsVariant && HoldsArray(value) && !this._hasSequences)
       this.RefuseVariant(line, "a Variant that may hold an array, passed or stored beyond the locals of its procedure");
     if (value.Type == target)
       return value.Expr;

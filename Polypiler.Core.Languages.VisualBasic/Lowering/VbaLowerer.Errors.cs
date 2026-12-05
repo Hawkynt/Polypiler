@@ -28,8 +28,15 @@ internal sealed partial class VbaLowerer {
     9 => "Subscript out of range",
     11 => "Division by zero",
     13 => "Type mismatch",
+    53 => "File not found",
+    54 => "Bad file mode",
+    58 => "File already exists",
+    62 => "Input past end of file",
+    70 => "Permission denied",
     91 => "Object variable or With block variable not set",
     94 => "Invalid use of Null",
+    457 => "This key is already associated with an element of this collection",
+    32811 => "Element not found",
     _ => "Application-defined or object-defined error"
   };
 
