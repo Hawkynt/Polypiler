@@ -415,6 +415,9 @@ internal sealed partial class VbaLowerer {
 
   private static bool IsSingle(VbaTags tags) => tags != VbaTags.None && (tags & (tags - 1)) == VbaTags.None;
 
+  /// <summary>The kinds no operator turns into a number: <c>Null</c>, which passes through, and an object or an array, which raise 13 where they run (#1934).</summary>
+  private const VbaTags NoNumber = VbaTags.Null | VbaTags.Object | VbaTags.ArrayFrom0 | VbaTags.ArrayFrom1;
+
   /// <summary>The single kinds of a set.</summary>
   private static IEnumerable<VbaTags> Each(VbaTags tags) => Enum.GetValues<VbaTags>().Where(tag => IsSingle(tag) && (tags & tag) != VbaTags.None);
 
@@ -435,8 +438,8 @@ internal sealed partial class VbaLowerer {
   /// <summary>The kinds <c>+</c>, <c>-</c> or <c>*</c> of values of two sets of kinds may give.</summary>
   private static VbaTags ArithmeticTags(string op, VbaTags left, VbaTags right) {
     var result = ((left | right) & VbaTags.Null) != VbaTags.None ? VbaTags.Null : VbaTags.None;
-    foreach (var a in Each(left & ~(VbaTags.Null | VbaTags.Object)))
-      foreach (var b in Each(right & ~(VbaTags.Null | VbaTags.Object))) {
+    foreach (var a in Each(left & ~NoNumber))
+      foreach (var b in Each(right & ~NoNumber)) {
         if (op == "+" && a == VbaTags.String && b == VbaTags.String)
           result |= VbaTags.String;
         else if (op == "+" && (a == VbaTags.Empty) != (b == VbaTags.Empty))
@@ -455,8 +458,8 @@ internal sealed partial class VbaLowerer {
   private static VbaTags IntegerDivisionTags(VbaTags left, VbaTags right) {
     static VbaKind Whole(VbaTags tag) => tag is VbaTags.Single or VbaTags.Double or VbaTags.String or VbaTags.Currency or VbaTags.Date ? VbaKind.Long : Numeric(tag);
     var result = ((left | right) & VbaTags.Null) != VbaTags.None ? VbaTags.Null : VbaTags.None;
-    foreach (var a in Each(left & ~(VbaTags.Null | VbaTags.Object)))
-      foreach (var b in Each(right & ~(VbaTags.Null | VbaTags.Object)))
+    foreach (var a in Each(left & ~NoNumber))
+      foreach (var b in Each(right & ~NoNumber))
         result |= Chain(Promote(new(Whole(a)), new(Whole(b))).Kind);
     return result;
   }
@@ -464,7 +467,7 @@ internal sealed partial class VbaLowerer {
   /// <summary>The kinds a negation of a value of a set of kinds may give: of a <c>Byte</c>, a <c>Boolean</c> or <c>Empty</c> an <c>Integer</c>.</summary>
   private static VbaTags NegationTags(VbaTags operand) {
     var result = operand & VbaTags.Null;
-    foreach (var tag in Each(operand & ~(VbaTags.Null | VbaTags.Object)))
+    foreach (var tag in Each(operand & ~NoNumber))
       result |= Chain(tag is VbaTags.Byte or VbaTags.Boolean or VbaTags.Empty ? VbaKind.Integer : tag == VbaTags.String ? VbaKind.Double : TypeOf(tag)!.Kind);
     return result;
   }
