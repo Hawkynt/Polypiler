@@ -164,6 +164,10 @@ what each call passes, and the second applies it.
 - When a caller passes something else, such as a variant or a list to a hash parameter, the parameter
   stays a variant and dereferencing it is refused.
 
+An array declared with a list literal holds the type its items share: integers of different widths
+share the wider one, and items of different kinds (`('a', 1, 2.5)`) make a list of variants. An array
+declared before keeps its element type, and a later list literal holding another kind is refused.
+
 No call copies a list or a hash, so aliasing is kept. Reading a missing key from a map of variants gives
 `undef`.
 
