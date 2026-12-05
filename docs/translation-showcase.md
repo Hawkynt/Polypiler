@@ -868,49 +868,6 @@ call :fn_SafeAdd "!_CLI_A0!" "!_CLI_A1!"
 if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
-:__ply_trap
-set /a "_HID+=1"
-set "_O_!_HID!___t=%~1"
-set "_tm=%~2"
-set /a "_HID+=1"
-set "_S_s!_HID!=!_tm:~15!"
-set /a "_tid=_HID-1"
-for %%T in (!_tid!) do (
-  set "_O_%%T_f_Message=s!_HID!"
-  set "_O_%%T_f_InnerException=__PLY_NULL__"
-  set "_EX_OBJ=%%T"
-)
-set "_EX_TYPE=%~1"
-set "_EX_TRAP=%~2"
-set "_EX_ACTIVE=1"
-goto :eof
-:__ply_fmt_u32
-setlocal EnableExtensions EnableDelayedExpansion
-set /a "_x=%~1, _s=(_x>>31)&1"
-if !_s! EQU 0 (set "_RET=!_x!" & goto :_fu32_d)
-set /a "_h=(_x>>1)&2147483647, _q=_h/5, _r=(_x&1)+(_h%%5)*2"
-if !_r! GEQ 10 set /a "_q+=1, _r-=10"
-set "_RET=!_q!!_r!"
-:_fu32_d
-(
-  endlocal
-  set "_RET=%_RET%"
-)
-goto :eof
-:__ply_parse_u32
-setlocal EnableExtensions EnableDelayedExpansion
-set "_s=%~1"
-set /a "_acc=0"
-:_pu32_lp
-if not defined _s goto :_pu32_dn
-set "_ch=!_s:~0,1!"
-set "_s=!_s:~1!"
-set /a "_acc=_acc*10+_ch"
-goto :_pu32_lp
-:_pu32_dn
-set "_RET=!_acc!"
-(endlocal & set "_RET=%_RET%")
-goto :eof
 :fn_Mix
 setlocal EnableExtensions EnableDelayedExpansion
 set "_v0=%~1"
@@ -950,6 +907,49 @@ for %%S in (!_SP!) do set "_RET=!_F%%S_t0!"
 goto :_ret_fn_SafeAdd
 :_ret_fn_SafeAdd
 set /a "_SP-=1"
+goto :eof
+:__ply_fmt_u32
+setlocal EnableExtensions EnableDelayedExpansion
+set /a "_x=%~1, _s=(_x>>31)&1"
+if !_s! EQU 0 (set "_RET=!_x!" & goto :_fu32_d)
+set /a "_h=(_x>>1)&2147483647, _q=_h/5, _r=(_x&1)+(_h%%5)*2"
+if !_r! GEQ 10 set /a "_q+=1, _r-=10"
+set "_RET=!_q!!_r!"
+:_fu32_d
+(
+  endlocal
+  set "_RET=%_RET%"
+)
+goto :eof
+:__ply_parse_u32
+setlocal EnableExtensions EnableDelayedExpansion
+set "_s=%~1"
+set /a "_acc=0"
+:_pu32_lp
+if not defined _s goto :_pu32_dn
+set "_ch=!_s:~0,1!"
+set "_s=!_s:~1!"
+set /a "_acc=_acc*10+_ch"
+goto :_pu32_lp
+:_pu32_dn
+set "_RET=!_acc!"
+(endlocal & set "_RET=%_RET%")
+goto :eof
+:__ply_trap
+set /a "_HID+=1"
+set "_O_!_HID!___t=%~1"
+set "_tm=%~2"
+set /a "_HID+=1"
+set "_S_s!_HID!=!_tm:~15!"
+set /a "_tid=_HID-1"
+for %%T in (!_tid!) do (
+  set "_O_%%T_f_Message=s!_HID!"
+  set "_O_%%T_f_InnerException=__PLY_NULL__"
+  set "_EX_OBJ=%%T"
+)
+set "_EX_TYPE=%~1"
+set "_EX_TRAP=%~2"
+set "_EX_ACTIVE=1"
 goto :eof
 :__ply_init
 set "_ISA_1_1=1"
@@ -6008,22 +6008,6 @@ call :fn_Fib "!_CLI_A0!"
 if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
-:__ply_trap
-set /a "_HID+=1"
-set "_O_!_HID!___t=%~1"
-set "_tm=%~2"
-set /a "_HID+=1"
-set "_S_s!_HID!=!_tm:~15!"
-set /a "_tid=_HID-1"
-for %%T in (!_tid!) do (
-  set "_O_%%T_f_Message=s!_HID!"
-  set "_O_%%T_f_InnerException=__PLY_NULL__"
-  set "_EX_OBJ=%%T"
-)
-set "_EX_TYPE=%~1"
-set "_EX_TRAP=%~2"
-set "_EX_ACTIVE=1"
-goto :eof
 :fn_Gcd
 set /a "_SP+=1"
 for %%S in (!_SP!) do set "_F%%S_v0=%~1"
@@ -6108,6 +6092,22 @@ for %%S in (!_SP!) do set "_RET=!_F%%S_t0!"
 goto :_ret_fn_Fib
 :_ret_fn_Fib
 set /a "_SP-=1"
+goto :eof
+:__ply_trap
+set /a "_HID+=1"
+set "_O_!_HID!___t=%~1"
+set "_tm=%~2"
+set /a "_HID+=1"
+set "_S_s!_HID!=!_tm:~15!"
+set /a "_tid=_HID-1"
+for %%T in (!_tid!) do (
+  set "_O_%%T_f_Message=s!_HID!"
+  set "_O_%%T_f_InnerException=__PLY_NULL__"
+  set "_EX_OBJ=%%T"
+)
+set "_EX_TYPE=%~1"
+set "_EX_TRAP=%~2"
+set "_EX_ACTIVE=1"
 goto :eof
 :__ply_init
 set "_ISA_1_1=1"
@@ -14143,22 +14143,6 @@ call :fn_Run "!_CLI_A0!" "!_CLI_A1!" "!_CLI_A2!"
 if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
-:__ply_trap
-set /a "_HID+=1"
-set "_O_!_HID!___t=%~1"
-set "_tm=%~2"
-set /a "_HID+=1"
-set "_S_s!_HID!=!_tm:~15!"
-set /a "_tid=_HID-1"
-for %%T in (!_tid!) do (
-  set "_O_%%T_f_Message=s!_HID!"
-  set "_O_%%T_f_InnerException=__PLY_NULL__"
-  set "_EX_OBJ=%%T"
-)
-set "_EX_TYPE=%~1"
-set "_EX_TRAP=%~2"
-set "_EX_ACTIVE=1"
-goto :eof
 :fn_Run
 set /a "_SP+=1"
 for %%S in (!_SP!) do set "_F%%S_v0=%~1"
@@ -14313,6 +14297,22 @@ goto :_ret_fn_Accumulator_ctor2
 for %%O in (!_fs_obj!) do set "_O_%%O_f16_0=!_fs_val!"
 :_ret_fn_Accumulator_ctor2
 set /a "_SP-=1"
+goto :eof
+:__ply_trap
+set /a "_HID+=1"
+set "_O_!_HID!___t=%~1"
+set "_tm=%~2"
+set /a "_HID+=1"
+set "_S_s!_HID!=!_tm:~15!"
+set /a "_tid=_HID-1"
+for %%T in (!_tid!) do (
+  set "_O_%%T_f_Message=s!_HID!"
+  set "_O_%%T_f_InnerException=__PLY_NULL__"
+  set "_EX_OBJ=%%T"
+)
+set "_EX_TYPE=%~1"
+set "_EX_TRAP=%~2"
+set "_EX_ACTIVE=1"
 goto :eof
 :__ply_init
 set "_ISA_1_1=1"
@@ -20461,42 +20461,6 @@ call :fn_CopyValue "!_CLI_A0!"
 if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
-:__ply_copy_s1
-set /a "_SP+=1"
-for %%S in (!_SP!) do set "_F%%S_s=%~1"
-set /a "_HID+=1"
-for %%S in (!_SP!) do set "_F%%S_d=!_HID!"
-for %%S in (!_SP!) do for %%A in (!_F%%S_s!) do for %%B in (!_F%%S_d!) do set "_O_%%B_sf0=!_O_%%A_sf0!"
-for %%S in (!_SP!) do for %%A in (!_F%%S_s!) do for %%B in (!_F%%S_d!) do set "_O_%%B_sf1=!_O_%%A_sf1!"
-for %%S in (!_SP!) do set "_RET=!_F%%S_d!"
-set /a "_SP-=1"
-goto :eof
-:__ply_copy_s2
-set /a "_SP+=1"
-for %%S in (!_SP!) do set "_F%%S_s=%~1"
-set /a "_HID+=1"
-for %%S in (!_SP!) do set "_F%%S_d=!_HID!"
-for %%S in (!_SP!) do for %%A in (!_F%%S_s!) do for %%B in (!_F%%S_d!) do set "_O_%%B_sf0=!_O_%%A_sf0!"
-for %%S in (!_SP!) do for %%A in (!_F%%S_s!) do for %%B in (!_F%%S_d!) do set "_O_%%B_sf1=!_O_%%A_sf1!"
-for %%S in (!_SP!) do set "_RET=!_F%%S_d!"
-set /a "_SP-=1"
-goto :eof
-:__ply_eq_s1
-set /a "_SP+=1"
-for %%S in (!_SP!) do (set "_F%%S_a=%~1" & set "_F%%S_b=%~2")
-for %%S in (!_SP!) do for %%A in (!_F%%S_a!) do set "_ea=!_O_%%A_sf0!"
-for %%S in (!_SP!) do for %%B in (!_F%%S_b!) do set "_eb=!_O_%%B_sf0!"
-if not "!_ea!"=="!_eb!" goto :_ply_eq_s1_no
-for %%S in (!_SP!) do for %%A in (!_F%%S_a!) do set "_ea=!_O_%%A_sf1!"
-for %%S in (!_SP!) do for %%B in (!_F%%S_b!) do set "_eb=!_O_%%B_sf1!"
-if not "!_ea!"=="!_eb!" goto :_ply_eq_s1_no
-set "_RET=1"
-set /a "_SP-=1"
-goto :eof
-:_ply_eq_s1_no
-set "_RET=0"
-set /a "_SP-=1"
-goto :eof
 :fn_Dot
 setlocal EnableExtensions EnableDelayedExpansion
 set "_parg=%~1"
@@ -20610,6 +20574,42 @@ for %%S in (!_SP!) do set /a "_F%%S_t0=_F%%S_t0+_F%%S_t1"
 for %%S in (!_SP!) do set "_RET=!_F%%S_t0!"
 goto :_ret_fn_CopyValue
 :_ret_fn_CopyValue
+set /a "_SP-=1"
+goto :eof
+:__ply_copy_s1
+set /a "_SP+=1"
+for %%S in (!_SP!) do set "_F%%S_s=%~1"
+set /a "_HID+=1"
+for %%S in (!_SP!) do set "_F%%S_d=!_HID!"
+for %%S in (!_SP!) do for %%A in (!_F%%S_s!) do for %%B in (!_F%%S_d!) do set "_O_%%B_sf0=!_O_%%A_sf0!"
+for %%S in (!_SP!) do for %%A in (!_F%%S_s!) do for %%B in (!_F%%S_d!) do set "_O_%%B_sf1=!_O_%%A_sf1!"
+for %%S in (!_SP!) do set "_RET=!_F%%S_d!"
+set /a "_SP-=1"
+goto :eof
+:__ply_copy_s2
+set /a "_SP+=1"
+for %%S in (!_SP!) do set "_F%%S_s=%~1"
+set /a "_HID+=1"
+for %%S in (!_SP!) do set "_F%%S_d=!_HID!"
+for %%S in (!_SP!) do for %%A in (!_F%%S_s!) do for %%B in (!_F%%S_d!) do set "_O_%%B_sf0=!_O_%%A_sf0!"
+for %%S in (!_SP!) do for %%A in (!_F%%S_s!) do for %%B in (!_F%%S_d!) do set "_O_%%B_sf1=!_O_%%A_sf1!"
+for %%S in (!_SP!) do set "_RET=!_F%%S_d!"
+set /a "_SP-=1"
+goto :eof
+:__ply_eq_s1
+set /a "_SP+=1"
+for %%S in (!_SP!) do (set "_F%%S_a=%~1" & set "_F%%S_b=%~2")
+for %%S in (!_SP!) do for %%A in (!_F%%S_a!) do set "_ea=!_O_%%A_sf0!"
+for %%S in (!_SP!) do for %%B in (!_F%%S_b!) do set "_eb=!_O_%%B_sf0!"
+if not "!_ea!"=="!_eb!" goto :_ply_eq_s1_no
+for %%S in (!_SP!) do for %%A in (!_F%%S_a!) do set "_ea=!_O_%%A_sf1!"
+for %%S in (!_SP!) do for %%B in (!_F%%S_b!) do set "_eb=!_O_%%B_sf1!"
+if not "!_ea!"=="!_eb!" goto :_ply_eq_s1_no
+set "_RET=1"
+set /a "_SP-=1"
+goto :eof
+:_ply_eq_s1_no
+set "_RET=0"
 set /a "_SP-=1"
 goto :eof
 ```
@@ -28605,42 +28605,6 @@ call :fn_Measure "!_CLI_A0!" "!_CLI_A1!"
 if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
-:__ply_trap
-set /a "_HID+=1"
-set "_O_!_HID!___t=%~1"
-set "_tm=%~2"
-set /a "_HID+=1"
-set "_S_s!_HID!=!_tm:~15!"
-set /a "_tid=_HID-1"
-for %%T in (!_tid!) do (
-  set "_O_%%T_f_Message=s!_HID!"
-  set "_O_%%T_f_InnerException=__PLY_NULL__"
-  set "_EX_OBJ=%%T"
-)
-set "_EX_TYPE=%~1"
-set "_EX_TRAP=%~2"
-set "_EX_ACTIVE=1"
-goto :eof
-:__ply_req_c17
-set /a "_SP+=1"
-for %%S in (!_SP!) do (set "_F%%S_a=%~1" & set "_F%%S_b=%~2")
-if "%~1"=="%~2" (set "_RET=1" & set /a "_SP-=1" & goto :eof)
-if "%~1"=="__PLY_NULL__" (set "_RET=0" & set /a "_SP-=1" & goto :eof)
-if "%~2"=="__PLY_NULL__" (set "_RET=0" & set /a "_SP-=1" & goto :eof)
-for %%A in (%~1) do for %%B in (%~2) do if not "!_O_%%A___t!"=="!_O_%%B___t!" (set "_RET=0" & set /a "_SP-=1" & goto :eof)
-for %%S in (!_SP!) do for %%A in (!_F%%S_a!) do set "_ea=!_O_%%A_f17_0!"
-for %%S in (!_SP!) do for %%B in (!_F%%S_b!) do set "_eb=!_O_%%B_f17_0!"
-if not "!_ea!"=="!_eb!" goto :_ply_req_c17_no
-for %%S in (!_SP!) do for %%A in (!_F%%S_a!) do set "_ea=!_O_%%A_f17_1!"
-for %%S in (!_SP!) do for %%B in (!_F%%S_b!) do set "_eb=!_O_%%B_f17_1!"
-if not "!_ea!"=="!_eb!" goto :_ply_req_c17_no
-set "_RET=1"
-set /a "_SP-=1"
-goto :eof
-:_ply_req_c17_no
-set "_RET=0"
-set /a "_SP-=1"
-goto :eof
 :fn_Measure
 set /a "_SP+=1"
 for %%S in (!_SP!) do set "_F%%S_v0=%~1"
@@ -28839,6 +28803,42 @@ goto :_ret_fn_PointRecord_ctor
 :_nn_ok15
 for %%O in (!_fs_obj!) do set "_O_%%O_f17_1=!_fs_val!"
 :_ret_fn_PointRecord_ctor
+set /a "_SP-=1"
+goto :eof
+:__ply_trap
+set /a "_HID+=1"
+set "_O_!_HID!___t=%~1"
+set "_tm=%~2"
+set /a "_HID+=1"
+set "_S_s!_HID!=!_tm:~15!"
+set /a "_tid=_HID-1"
+for %%T in (!_tid!) do (
+  set "_O_%%T_f_Message=s!_HID!"
+  set "_O_%%T_f_InnerException=__PLY_NULL__"
+  set "_EX_OBJ=%%T"
+)
+set "_EX_TYPE=%~1"
+set "_EX_TRAP=%~2"
+set "_EX_ACTIVE=1"
+goto :eof
+:__ply_req_c17
+set /a "_SP+=1"
+for %%S in (!_SP!) do (set "_F%%S_a=%~1" & set "_F%%S_b=%~2")
+if "%~1"=="%~2" (set "_RET=1" & set /a "_SP-=1" & goto :eof)
+if "%~1"=="__PLY_NULL__" (set "_RET=0" & set /a "_SP-=1" & goto :eof)
+if "%~2"=="__PLY_NULL__" (set "_RET=0" & set /a "_SP-=1" & goto :eof)
+for %%A in (%~1) do for %%B in (%~2) do if not "!_O_%%A___t!"=="!_O_%%B___t!" (set "_RET=0" & set /a "_SP-=1" & goto :eof)
+for %%S in (!_SP!) do for %%A in (!_F%%S_a!) do set "_ea=!_O_%%A_f17_0!"
+for %%S in (!_SP!) do for %%B in (!_F%%S_b!) do set "_eb=!_O_%%B_f17_0!"
+if not "!_ea!"=="!_eb!" goto :_ply_req_c17_no
+for %%S in (!_SP!) do for %%A in (!_F%%S_a!) do set "_ea=!_O_%%A_f17_1!"
+for %%S in (!_SP!) do for %%B in (!_F%%S_b!) do set "_eb=!_O_%%B_f17_1!"
+if not "!_ea!"=="!_eb!" goto :_ply_req_c17_no
+set "_RET=1"
+set /a "_SP-=1"
+goto :eof
+:_ply_req_c17_no
+set "_RET=0"
 set /a "_SP-=1"
 goto :eof
 :__ply_init
@@ -35394,22 +35394,6 @@ call :fn_NextWeighted "!_CLI_A0!"
 if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
-:__ply_trap
-set /a "_HID+=1"
-set "_O_!_HID!___t=%~1"
-set "_tm=%~2"
-set /a "_HID+=1"
-set "_S_s!_HID!=!_tm:~15!"
-set /a "_tid=_HID-1"
-for %%T in (!_tid!) do (
-  set "_O_%%T_f_Message=s!_HID!"
-  set "_O_%%T_f_InnerException=__PLY_NULL__"
-  set "_EX_OBJ=%%T"
-)
-set "_EX_TYPE=%~1"
-set "_EX_TRAP=%~2"
-set "_EX_ACTIVE=1"
-goto :eof
 :fn_NextWeighted
 set /a "_SP+=1"
 for %%S in (!_SP!) do set "_F%%S_v0=%~1"
@@ -35448,6 +35432,22 @@ for %%S in (!_SP!) do set "_RET=!_F%%S_t0!"
 goto :_ret_fn_NextWeighted
 :_ret_fn_NextWeighted
 set /a "_SP-=1"
+goto :eof
+:__ply_trap
+set /a "_HID+=1"
+set "_O_!_HID!___t=%~1"
+set "_tm=%~2"
+set /a "_HID+=1"
+set "_S_s!_HID!=!_tm:~15!"
+set /a "_tid=_HID-1"
+for %%T in (!_tid!) do (
+  set "_O_%%T_f_Message=s!_HID!"
+  set "_O_%%T_f_InnerException=__PLY_NULL__"
+  set "_EX_OBJ=%%T"
+)
+set "_EX_TYPE=%~1"
+set "_EX_TRAP=%~2"
+set "_EX_ACTIVE=1"
 goto :eof
 :__ply_init
 set "_ISA_1_1=1"
@@ -43474,27 +43474,6 @@ call :fn_Measure "!_CLI_A0!" "!_CLI_A1!" "!_CLI_A2!"
 if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
-:__ply_trap
-set /a "_HID+=1"
-set "_O_!_HID!___t=%~1"
-set "_tm=%~2"
-set /a "_HID+=1"
-set "_S_s!_HID!=!_tm:~15!"
-set /a "_tid=_HID-1"
-for %%T in (!_tid!) do (
-  set "_O_%%T_f_Message=s!_HID!"
-  set "_O_%%T_f_InnerException=__PLY_NULL__"
-  set "_EX_OBJ=%%T"
-)
-set "_EX_TYPE=%~1"
-set "_EX_TRAP=%~2"
-set "_EX_ACTIVE=1"
-goto :eof
-:__ply_i_1
-for %%O in (%~1) do set "_vt=!_O_%%O___t!"
-if "!_vt!"=="18" goto :fn_Rect_Area
-if "!_vt!"=="19" goto :fn_Square_Area
-goto :eof
 :fn_Measure
 set /a "_SP+=1"
 for %%S in (!_SP!) do set "_F%%S_v0=%~1"
@@ -43695,6 +43674,27 @@ goto :_ret_fn_Square_ctor
 for %%O in (!_fs_obj!) do set "_O_%%O_f19_0=!_fs_val!"
 :_ret_fn_Square_ctor
 set /a "_SP-=1"
+goto :eof
+:__ply_trap
+set /a "_HID+=1"
+set "_O_!_HID!___t=%~1"
+set "_tm=%~2"
+set /a "_HID+=1"
+set "_S_s!_HID!=!_tm:~15!"
+set /a "_tid=_HID-1"
+for %%T in (!_tid!) do (
+  set "_O_%%T_f_Message=s!_HID!"
+  set "_O_%%T_f_InnerException=__PLY_NULL__"
+  set "_EX_OBJ=%%T"
+)
+set "_EX_TYPE=%~1"
+set "_EX_TRAP=%~2"
+set "_EX_ACTIVE=1"
+goto :eof
+:__ply_i_1
+for %%O in (%~1) do set "_vt=!_O_%%O___t!"
+if "!_vt!"=="18" goto :fn_Rect_Area
+if "!_vt!"=="19" goto :fn_Square_Area
 goto :eof
 :__ply_init
 set "_ISA_1_1=1"
@@ -50636,167 +50636,6 @@ if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 call :__ply_fmt_i64 "!_RET!"
 echo(!_RET!
 exit /b 0
-:__ply_trap
-set /a "_HID+=1"
-set "_O_!_HID!___t=%~1"
-set "_tm=%~2"
-set /a "_HID+=1"
-set "_S_s!_HID!=!_tm:~15!"
-set /a "_tid=_HID-1"
-for %%T in (!_tid!) do (
-  set "_O_%%T_f_Message=s!_HID!"
-  set "_O_%%T_f_InnerException=__PLY_NULL__"
-  set "_EX_OBJ=%%T"
-)
-set "_EX_TYPE=%~1"
-set "_EX_TRAP=%~2"
-set "_EX_ACTIVE=1"
-goto :eof
-:__ply_cmp_u32
-set /a "_cu32_a=%~1^(-2147483647-1), _cu32_b=%~2^(-2147483647-1), _cu32_sa=(_cu32_a>>31)&1, _cu32_sb=(_cu32_b>>31)&1"
-if !_cu32_sa! GTR !_cu32_sb! (set "_RET=-1" & goto :eof)
-if !_cu32_sa! LSS !_cu32_sb! (set "_RET=1" & goto :eof)
-set /a "_cu32_ma=_cu32_a&2147483647, _cu32_mb=_cu32_b&2147483647"
-if !_cu32_ma! LSS !_cu32_mb! (set "_RET=-1") else if !_cu32_ma! GTR !_cu32_mb! (set "_RET=1") else (set "_RET=0")
-goto :eof
-:__ply_add64
-for /f "tokens=1,2 delims=:" %%A in ("%~1") do set /a "_a64_h1=%%A, _a64_l1=%%B"
-for /f "tokens=1,2 delims=:" %%A in ("%~2") do set /a "_a64_h2=%%A, _a64_l2=%%B"
-set /a "_a64_lo=_a64_l1+_a64_l2, _a64_s1=(_a64_l1>>31)&1, _a64_s2=(_a64_l2>>31)&1, _a64_ss=(_a64_lo>>31)&1"
-set /a "_a64_cy=(_a64_s1&_a64_s2)|((_a64_s1|_a64_s2)&(_a64_ss^1)), _a64_hi=_a64_h1+_a64_h2+_a64_cy"
-set "_RET=!_a64_hi!:!_a64_lo!"
-goto :eof
-:__ply_sub64
-for /f "tokens=1,2 delims=:" %%A in ("%~1") do set /a "_s64_h1=%%A, _s64_l1=%%B"
-for /f "tokens=1,2 delims=:" %%A in ("%~2") do set /a "_s64_h2=%%A, _s64_l2=%%B"
-set /a "_s64_lo=_s64_l1-_s64_l2, _s64_s1=(_s64_l1>>31)&1, _s64_s2=(_s64_l2>>31)&1, _s64_sd=(_s64_lo>>31)&1"
-set /a "_s64_bw=((_s64_s1^1)&_s64_s2)|(((_s64_s1^_s64_s2)^1)&_s64_sd), _s64_hi=_s64_h1-_s64_h2-_s64_bw"
-set "_RET=!_s64_hi!:!_s64_lo!"
-goto :eof
-:__ply_neg64
-call :__ply_sub64 "0:0" "%~1"
-goto :eof
-:__ply_mul64
-for /f "tokens=1,2 delims=:" %%A in ("%~1") do set /a "_m64_h1=%%A, _m64_l1=%%B"
-for /f "tokens=1,2 delims=:" %%A in ("%~2") do set /a "_m64_h2=%%A, _m64_l2=%%B"
-set /a "_m64_a0=_m64_l1&65535, _m64_a1=(_m64_l1>>16)&65535, _m64_b0=_m64_l2&65535, _m64_b1=(_m64_l2>>16)&65535"
-set /a "_m64_p00=_m64_a0*_m64_b0, _m64_p01=_m64_a0*_m64_b1, _m64_p10=_m64_a1*_m64_b0, _m64_p11=_m64_a1*_m64_b1"
-set /a "_m64_m=((_m64_p00>>16)&65535)+(_m64_p01&65535)+(_m64_p10&65535)"
-set /a "_m64_hi=_m64_p11+((_m64_p01>>16)&65535)+((_m64_p10>>16)&65535)+((_m64_m>>16)&65535)+(_m64_h1*_m64_l2)+(_m64_l1*_m64_h2), _m64_lo=_m64_l1*_m64_l2"
-set "_RET=!_m64_hi!:!_m64_lo!"
-goto :eof
-:__ply_shl64
-for /f "tokens=1,2 delims=:" %%A in ("%~1") do set /a "_sl64_h=%%A, _sl64_l=%%B"
-set /a "_sl64_c=%~2&63"
-if !_sl64_c! EQU 0 (set "_RET=!_sl64_h!:!_sl64_l!" & goto :eof)
-if !_sl64_c! EQU 32 (set "_RET=!_sl64_l!:0" & goto :eof)
-if !_sl64_c! GTR 32 (set /a "_sl64_nh=_sl64_l<<(_sl64_c-32)" & set "_RET=!_sl64_nh!:0" & goto :eof)
-set /a "_sl64_rc=32-_sl64_c, _sl64_mk=2147483647>>(_sl64_rc-1), _sl64_nh=(_sl64_h<<_sl64_c)|((_sl64_l>>_sl64_rc)&_sl64_mk), _sl64_nl=_sl64_l<<_sl64_c"
-set "_RET=!_sl64_nh!:!_sl64_nl!"
-goto :eof
-:__ply_cmp_i64
-for /f "tokens=1,2 delims=:" %%A in ("%~1") do set /a "_ci64_h1=%%A, _ci64_l1=%%B"
-for /f "tokens=1,2 delims=:" %%A in ("%~2") do set /a "_ci64_h2=%%A, _ci64_l2=%%B"
-set /a "_ci64_s1=(_ci64_h1>>31)&1, _ci64_s2=(_ci64_h2>>31)&1"
-if !_ci64_s1! GTR !_ci64_s2! (set "_RET=-1" & goto :eof)
-if !_ci64_s1! LSS !_ci64_s2! (set "_RET=1" & goto :eof)
-set /a "_ci64_m1=_ci64_h1&2147483647, _ci64_m2=_ci64_h2&2147483647"
-if !_ci64_m1! LSS !_ci64_m2! (set "_RET=-1" & goto :eof)
-if !_ci64_m1! GTR !_ci64_m2! (set "_RET=1" & goto :eof)
-call :__ply_cmp_u32 "!_ci64_l1!" "!_ci64_l2!"
-goto :eof
-:__ply_cmp_u64
-for /f "tokens=1,2 delims=:" %%A in ("%~1") do set /a "_cu64_h1=%%A, _cu64_l1=%%B"
-for /f "tokens=1,2 delims=:" %%A in ("%~2") do set /a "_cu64_h2=%%A, _cu64_l2=%%B"
-call :__ply_cmp_u32 "!_cu64_h1!" "!_cu64_h2!"
-if "!_RET!"=="0" call :__ply_cmp_u32 "!_cu64_l1!" "!_cu64_l2!"
-goto :eof
-:__ply_udiv64
-if "%~2"=="0:0" (call :__ply_trap 3 "PLY_BATCH_TRAP=DivideByZero" & goto :eof)
-set "_u64_a=%~1"
-set "_u64_b=%~2"
-for /f "tokens=1,2 delims=:" %%A in ("!_u64_a!") do (set /a "_u64_ah=%%A, _u64_al=%%B")
-set "_u64_q=0:0"
-set "_u64_r=0:0"
-for /l %%I in (63,-1,0) do (
-  call :__ply_shl64 "!_u64_r!" "1"
-  set "_u64_r=!_RET!"
-  if %%I GEQ 32 (set /a "_bit=(_u64_ah>>(%%I-32))&1") else (set /a "_bit=(_u64_al>>%%I)&1")
-  if !_bit! EQU 1 (call :__ply_add64 "!_u64_r!" "0:1" & set "_u64_r=!_RET!")
-  call :__ply_cmp_u64 "!_u64_r!" "!_u64_b!"
-  if !_RET! GEQ 0 (
-    call :__ply_sub64 "!_u64_r!" "!_u64_b!"
-    set "_u64_r=!_RET!"
-    call :__ply_shl64 "0:1" "%%I"
-    call :__ply_add64 "!_u64_q!" "!_RET!"
-    set "_u64_q=!_RET!"
-  )
-)
-set "_RET=!_u64_q!"
-set "_REM=!_u64_r!"
-goto :eof
-:__ply_fmt_u64
-setlocal EnableExtensions EnableDelayedExpansion
-set "_v=%~1"
-for /f "tokens=1,2 delims=:" %%A in ("!_v!") do (set /a "_h=%%A, _l=%%B")
-if !_h! EQU 0 if !_l! GEQ 0 (set "_RET=!_l!" & goto :_fu64_out)
-set "_out="
-:_fu64_lp
-if "!_v!"=="0:0" goto :_fu64_dn
-call :__ply_udiv64 "!_v!" "0:10"
-set "_v=!_RET!"
-for /f "tokens=2 delims=:" %%D in ("!_REM!") do set "_out=%%D!_out!"
-goto :_fu64_lp
-:_fu64_dn
-if not defined _out set "_out=0"
-set "_RET=!_out!"
-:_fu64_out
-(endlocal & set "_RET=%_RET%")
-goto :eof
-:__ply_fmt_i64
-setlocal EnableExtensions EnableDelayedExpansion
-set "_v=%~1"
-for /f "tokens=1,2 delims=:" %%A in ("!_v!") do (set /a "_h=%%A, _l=%%B, _sg=(%%A>>31)&1")
-if !_h! EQU 0 if !_l! GEQ 0 (set "_RET=!_l!" & goto :_fi64_out)
-if !_h! EQU -1 if !_l! LSS 0 (set "_RET=!_l!" & goto :_fi64_out)
-if !_sg! EQU 0 goto :_fi64_pos
-call :__ply_neg64 "!_v!"
-call :__ply_fmt_u64 "!_RET!"
-set "_RET=-!_RET!"
-goto :_fi64_out
-:_fi64_pos
-call :__ply_fmt_u64 "!_v!"
-:_fi64_out
-(
-  endlocal
-  set "_RET=%_RET%"
-)
-goto :eof
-:__ply_parse_u64
-setlocal EnableExtensions EnableDelayedExpansion
-set "_s=%~1"
-set "_acc=0:0"
-:_pu64_lp
-if not defined _s goto :_pu64_dn
-set "_d=!_s:~0,1!"
-set "_s=!_s:~1!"
-call :__ply_mul64 "!_acc!" "0:10"
-call :__ply_add64 "!_RET!" "0:!_d!"
-set "_acc=!_RET!"
-goto :_pu64_lp
-:_pu64_dn
-set "_RET=!_acc!"
-(endlocal & set "_RET=%_RET%")
-goto :eof
-:__ply_parse_i64
-setlocal EnableExtensions EnableDelayedExpansion
-set "_s=%~1"
-set "_neg=0"
-if "!_s:~0,1!"=="-" (set "_neg=1" & set "_s=!_s:~1!")
-call :__ply_parse_u64 "!_s!"
-if "!_neg!"=="1" call :__ply_neg64 "!_RET!"
-(endlocal & set "_RET=%_RET%")
-goto :eof
 :fn_Run
 set /a "_SP+=1"
 for %%S in (!_SP!) do set "_F%%S_v0=%~1"
@@ -51028,6 +50867,167 @@ goto :_ret_fn_Clamp_i64_
   endlocal
   set "_RET=%_RET%"
 )
+goto :eof
+:__ply_add64
+for /f "tokens=1,2 delims=:" %%A in ("%~1") do set /a "_a64_h1=%%A, _a64_l1=%%B"
+for /f "tokens=1,2 delims=:" %%A in ("%~2") do set /a "_a64_h2=%%A, _a64_l2=%%B"
+set /a "_a64_lo=_a64_l1+_a64_l2, _a64_s1=(_a64_l1>>31)&1, _a64_s2=(_a64_l2>>31)&1, _a64_ss=(_a64_lo>>31)&1"
+set /a "_a64_cy=(_a64_s1&_a64_s2)|((_a64_s1|_a64_s2)&(_a64_ss^1)), _a64_hi=_a64_h1+_a64_h2+_a64_cy"
+set "_RET=!_a64_hi!:!_a64_lo!"
+goto :eof
+:__ply_sub64
+for /f "tokens=1,2 delims=:" %%A in ("%~1") do set /a "_s64_h1=%%A, _s64_l1=%%B"
+for /f "tokens=1,2 delims=:" %%A in ("%~2") do set /a "_s64_h2=%%A, _s64_l2=%%B"
+set /a "_s64_lo=_s64_l1-_s64_l2, _s64_s1=(_s64_l1>>31)&1, _s64_s2=(_s64_l2>>31)&1, _s64_sd=(_s64_lo>>31)&1"
+set /a "_s64_bw=((_s64_s1^1)&_s64_s2)|(((_s64_s1^_s64_s2)^1)&_s64_sd), _s64_hi=_s64_h1-_s64_h2-_s64_bw"
+set "_RET=!_s64_hi!:!_s64_lo!"
+goto :eof
+:__ply_neg64
+call :__ply_sub64 "0:0" "%~1"
+goto :eof
+:__ply_mul64
+for /f "tokens=1,2 delims=:" %%A in ("%~1") do set /a "_m64_h1=%%A, _m64_l1=%%B"
+for /f "tokens=1,2 delims=:" %%A in ("%~2") do set /a "_m64_h2=%%A, _m64_l2=%%B"
+set /a "_m64_a0=_m64_l1&65535, _m64_a1=(_m64_l1>>16)&65535, _m64_b0=_m64_l2&65535, _m64_b1=(_m64_l2>>16)&65535"
+set /a "_m64_p00=_m64_a0*_m64_b0, _m64_p01=_m64_a0*_m64_b1, _m64_p10=_m64_a1*_m64_b0, _m64_p11=_m64_a1*_m64_b1"
+set /a "_m64_m=((_m64_p00>>16)&65535)+(_m64_p01&65535)+(_m64_p10&65535)"
+set /a "_m64_hi=_m64_p11+((_m64_p01>>16)&65535)+((_m64_p10>>16)&65535)+((_m64_m>>16)&65535)+(_m64_h1*_m64_l2)+(_m64_l1*_m64_h2), _m64_lo=_m64_l1*_m64_l2"
+set "_RET=!_m64_hi!:!_m64_lo!"
+goto :eof
+:__ply_shl64
+for /f "tokens=1,2 delims=:" %%A in ("%~1") do set /a "_sl64_h=%%A, _sl64_l=%%B"
+set /a "_sl64_c=%~2&63"
+if !_sl64_c! EQU 0 (set "_RET=!_sl64_h!:!_sl64_l!" & goto :eof)
+if !_sl64_c! EQU 32 (set "_RET=!_sl64_l!:0" & goto :eof)
+if !_sl64_c! GTR 32 (set /a "_sl64_nh=_sl64_l<<(_sl64_c-32)" & set "_RET=!_sl64_nh!:0" & goto :eof)
+set /a "_sl64_rc=32-_sl64_c, _sl64_mk=2147483647>>(_sl64_rc-1), _sl64_nh=(_sl64_h<<_sl64_c)|((_sl64_l>>_sl64_rc)&_sl64_mk), _sl64_nl=_sl64_l<<_sl64_c"
+set "_RET=!_sl64_nh!:!_sl64_nl!"
+goto :eof
+:__ply_cmp_i64
+for /f "tokens=1,2 delims=:" %%A in ("%~1") do set /a "_ci64_h1=%%A, _ci64_l1=%%B"
+for /f "tokens=1,2 delims=:" %%A in ("%~2") do set /a "_ci64_h2=%%A, _ci64_l2=%%B"
+set /a "_ci64_s1=(_ci64_h1>>31)&1, _ci64_s2=(_ci64_h2>>31)&1"
+if !_ci64_s1! GTR !_ci64_s2! (set "_RET=-1" & goto :eof)
+if !_ci64_s1! LSS !_ci64_s2! (set "_RET=1" & goto :eof)
+set /a "_ci64_m1=_ci64_h1&2147483647, _ci64_m2=_ci64_h2&2147483647"
+if !_ci64_m1! LSS !_ci64_m2! (set "_RET=-1" & goto :eof)
+if !_ci64_m1! GTR !_ci64_m2! (set "_RET=1" & goto :eof)
+call :__ply_cmp_u32 "!_ci64_l1!" "!_ci64_l2!"
+goto :eof
+:__ply_cmp_u64
+for /f "tokens=1,2 delims=:" %%A in ("%~1") do set /a "_cu64_h1=%%A, _cu64_l1=%%B"
+for /f "tokens=1,2 delims=:" %%A in ("%~2") do set /a "_cu64_h2=%%A, _cu64_l2=%%B"
+call :__ply_cmp_u32 "!_cu64_h1!" "!_cu64_h2!"
+if "!_RET!"=="0" call :__ply_cmp_u32 "!_cu64_l1!" "!_cu64_l2!"
+goto :eof
+:__ply_udiv64
+if "%~2"=="0:0" (call :__ply_trap 3 "PLY_BATCH_TRAP=DivideByZero" & goto :eof)
+set "_u64_a=%~1"
+set "_u64_b=%~2"
+for /f "tokens=1,2 delims=:" %%A in ("!_u64_a!") do (set /a "_u64_ah=%%A, _u64_al=%%B")
+set "_u64_q=0:0"
+set "_u64_r=0:0"
+for /l %%I in (63,-1,0) do (
+  call :__ply_shl64 "!_u64_r!" "1"
+  set "_u64_r=!_RET!"
+  if %%I GEQ 32 (set /a "_bit=(_u64_ah>>(%%I-32))&1") else (set /a "_bit=(_u64_al>>%%I)&1")
+  if !_bit! EQU 1 (call :__ply_add64 "!_u64_r!" "0:1" & set "_u64_r=!_RET!")
+  call :__ply_cmp_u64 "!_u64_r!" "!_u64_b!"
+  if !_RET! GEQ 0 (
+    call :__ply_sub64 "!_u64_r!" "!_u64_b!"
+    set "_u64_r=!_RET!"
+    call :__ply_shl64 "0:1" "%%I"
+    call :__ply_add64 "!_u64_q!" "!_RET!"
+    set "_u64_q=!_RET!"
+  )
+)
+set "_RET=!_u64_q!"
+set "_REM=!_u64_r!"
+goto :eof
+:__ply_fmt_u64
+setlocal EnableExtensions EnableDelayedExpansion
+set "_v=%~1"
+for /f "tokens=1,2 delims=:" %%A in ("!_v!") do (set /a "_h=%%A, _l=%%B")
+if !_h! EQU 0 if !_l! GEQ 0 (set "_RET=!_l!" & goto :_fu64_out)
+set "_out="
+:_fu64_lp
+if "!_v!"=="0:0" goto :_fu64_dn
+call :__ply_udiv64 "!_v!" "0:10"
+set "_v=!_RET!"
+for /f "tokens=2 delims=:" %%D in ("!_REM!") do set "_out=%%D!_out!"
+goto :_fu64_lp
+:_fu64_dn
+if not defined _out set "_out=0"
+set "_RET=!_out!"
+:_fu64_out
+(endlocal & set "_RET=%_RET%")
+goto :eof
+:__ply_fmt_i64
+setlocal EnableExtensions EnableDelayedExpansion
+set "_v=%~1"
+for /f "tokens=1,2 delims=:" %%A in ("!_v!") do (set /a "_h=%%A, _l=%%B, _sg=(%%A>>31)&1")
+if !_h! EQU 0 if !_l! GEQ 0 (set "_RET=!_l!" & goto :_fi64_out)
+if !_h! EQU -1 if !_l! LSS 0 (set "_RET=!_l!" & goto :_fi64_out)
+if !_sg! EQU 0 goto :_fi64_pos
+call :__ply_neg64 "!_v!"
+call :__ply_fmt_u64 "!_RET!"
+set "_RET=-!_RET!"
+goto :_fi64_out
+:_fi64_pos
+call :__ply_fmt_u64 "!_v!"
+:_fi64_out
+(
+  endlocal
+  set "_RET=%_RET%"
+)
+goto :eof
+:__ply_parse_u64
+setlocal EnableExtensions EnableDelayedExpansion
+set "_s=%~1"
+set "_acc=0:0"
+:_pu64_lp
+if not defined _s goto :_pu64_dn
+set "_d=!_s:~0,1!"
+set "_s=!_s:~1!"
+call :__ply_mul64 "!_acc!" "0:10"
+call :__ply_add64 "!_RET!" "0:!_d!"
+set "_acc=!_RET!"
+goto :_pu64_lp
+:_pu64_dn
+set "_RET=!_acc!"
+(endlocal & set "_RET=%_RET%")
+goto :eof
+:__ply_parse_i64
+setlocal EnableExtensions EnableDelayedExpansion
+set "_s=%~1"
+set "_neg=0"
+if "!_s:~0,1!"=="-" (set "_neg=1" & set "_s=!_s:~1!")
+call :__ply_parse_u64 "!_s!"
+if "!_neg!"=="1" call :__ply_neg64 "!_RET!"
+(endlocal & set "_RET=%_RET%")
+goto :eof
+:__ply_cmp_u32
+set /a "_cu32_a=%~1^(-2147483647-1), _cu32_b=%~2^(-2147483647-1), _cu32_sa=(_cu32_a>>31)&1, _cu32_sb=(_cu32_b>>31)&1"
+if !_cu32_sa! GTR !_cu32_sb! (set "_RET=-1" & goto :eof)
+if !_cu32_sa! LSS !_cu32_sb! (set "_RET=1" & goto :eof)
+set /a "_cu32_ma=_cu32_a&2147483647, _cu32_mb=_cu32_b&2147483647"
+if !_cu32_ma! LSS !_cu32_mb! (set "_RET=-1") else if !_cu32_ma! GTR !_cu32_mb! (set "_RET=1") else (set "_RET=0")
+goto :eof
+:__ply_trap
+set /a "_HID+=1"
+set "_O_!_HID!___t=%~1"
+set "_tm=%~2"
+set /a "_HID+=1"
+set "_S_s!_HID!=!_tm:~15!"
+set /a "_tid=_HID-1"
+for %%T in (!_tid!) do (
+  set "_O_%%T_f_Message=s!_HID!"
+  set "_O_%%T_f_InnerException=__PLY_NULL__"
+  set "_EX_OBJ=%%T"
+)
+set "_EX_TYPE=%~1"
+set "_EX_TRAP=%~2"
+set "_EX_ACTIVE=1"
 goto :eof
 :__ply_init
 set "_ISA_1_1=1"
@@ -58239,22 +58239,6 @@ call :fn_Run "!_CLI_A0!" "!_CLI_A1!"
 if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
-:__ply_trap
-set /a "_HID+=1"
-set "_O_!_HID!___t=%~1"
-set "_tm=%~2"
-set /a "_HID+=1"
-set "_S_s!_HID!=!_tm:~15!"
-set /a "_tid=_HID-1"
-for %%T in (!_tid!) do (
-  set "_O_%%T_f_Message=s!_HID!"
-  set "_O_%%T_f_InnerException=__PLY_NULL__"
-  set "_EX_OBJ=%%T"
-)
-set "_EX_TYPE=%~1"
-set "_EX_TRAP=%~2"
-set "_EX_ACTIVE=1"
-goto :eof
 :fn_Run
 set /a "_SP+=1"
 for %%S in (!_SP!) do set "_F%%S_v0=%~1"
@@ -58308,6 +58292,22 @@ for %%S in (!_SP!) do set "_RET=!_F%%S_t0!"
 goto :_ret_fn_Run
 :_ret_fn_Run
 set /a "_SP-=1"
+goto :eof
+:__ply_trap
+set /a "_HID+=1"
+set "_O_!_HID!___t=%~1"
+set "_tm=%~2"
+set /a "_HID+=1"
+set "_S_s!_HID!=!_tm:~15!"
+set /a "_tid=_HID-1"
+for %%T in (!_tid!) do (
+  set "_O_%%T_f_Message=s!_HID!"
+  set "_O_%%T_f_InnerException=__PLY_NULL__"
+  set "_EX_OBJ=%%T"
+)
+set "_EX_TYPE=%~1"
+set "_EX_TRAP=%~2"
+set "_EX_ACTIVE=1"
 goto :eof
 :lam_0
 set /a "_SP+=1"
@@ -64321,22 +64321,6 @@ call :fn_Run "!_CLI_A0!" "!_CLI_A1!"
 if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
-:__ply_trap
-set /a "_HID+=1"
-set "_O_!_HID!___t=%~1"
-set "_tm=%~2"
-set /a "_HID+=1"
-set "_S_s!_HID!=!_tm:~15!"
-set /a "_tid=_HID-1"
-for %%T in (!_tid!) do (
-  set "_O_%%T_f_Message=s!_HID!"
-  set "_O_%%T_f_InnerException=__PLY_NULL__"
-  set "_EX_OBJ=%%T"
-)
-set "_EX_TYPE=%~1"
-set "_EX_TRAP=%~2"
-set "_EX_ACTIVE=1"
-goto :eof
 :fn_Square
 setlocal EnableExtensions EnableDelayedExpansion
 set "_v0=%~1"
@@ -64428,6 +64412,22 @@ for %%S in (!_SP!) do set "_RET=!_F%%S_t0!"
 goto :_ret_fn_Run
 :_ret_fn_Run
 set /a "_SP-=1"
+goto :eof
+:__ply_trap
+set /a "_HID+=1"
+set "_O_!_HID!___t=%~1"
+set "_tm=%~2"
+set /a "_HID+=1"
+set "_S_s!_HID!=!_tm:~15!"
+set /a "_tid=_HID-1"
+for %%T in (!_tid!) do (
+  set "_O_%%T_f_Message=s!_HID!"
+  set "_O_%%T_f_InnerException=__PLY_NULL__"
+  set "_EX_OBJ=%%T"
+)
+set "_EX_TYPE=%~1"
+set "_EX_TRAP=%~2"
+set "_EX_ACTIVE=1"
 goto :eof
 :__ply_init
 set "_ISA_1_1=1"
@@ -77364,98 +77364,6 @@ call :fn_Run "!_CLI_A0!"
 if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
-:__ply_trap
-set /a "_HID+=1"
-set "_O_!_HID!___t=%~1"
-set "_tm=%~2"
-set /a "_HID+=1"
-set "_S_s!_HID!=!_tm:~15!"
-set /a "_tid=_HID-1"
-for %%T in (!_tid!) do (
-  set "_O_%%T_f_Message=s!_HID!"
-  set "_O_%%T_f_InnerException=__PLY_NULL__"
-  set "_EX_OBJ=%%T"
-)
-set "_EX_TYPE=%~1"
-set "_EX_TRAP=%~2"
-set "_EX_ACTIVE=1"
-goto :eof
-:__ply_strlen
-setlocal EnableExtensions EnableDelayedExpansion
-for %%H in (%~1) do set "_s=!_S_%%H!"
-if not defined _s (set "_RET=0" & goto :_sl_out)
-set /a "_len=0"
-for %%P in (4096 2048 1024 512 256 128 64 32 16 8 4 2 1) do (if not "!_s:~%%P,1!"=="" (set /a "_len+=%%P" & set "_s=!_s:~%%P!"))
-set /a "_len+=1"
-set "_RET=!_len!"
-:_sl_out
-(endlocal & set "_RET=%_RET%")
-goto :eof
-:__ply_streq
-setlocal EnableExtensions EnableDelayedExpansion
-set "_h1=%~1"
-set "_h2=%~2"
-if "!_h1!"=="!_h2!" (set "_RET=1" & goto :_seq_out)
-if "!_h1!"=="__PLY_NULL__" (set "_RET=0" & goto :_seq_out)
-if "!_h2!"=="__PLY_NULL__" (set "_RET=0" & goto :_seq_out)
-call :__ply_strlen "!_h1!"
-set "_l1=!_RET!"
-call :__ply_strlen "!_h2!"
-if not "!_l1!"=="!_RET!" (set "_RET=0" & goto :_seq_out)
-if "!_l1!"=="0" (set "_RET=1" & goto :_seq_out)
-for %%A in (!_h1!) do set "_s1=!_S_%%A!"
-for %%B in (!_h2!) do set "_s2=!_S_%%B!"
-if "!_s1!"=="!_s2!" (set "_RET=1") else (set "_RET=0")
-:_seq_out
-(endlocal & set "_RET=%_RET%")
-goto :eof
-:__ply_map_find
-set "_mf_id=%~1"
-set "_mf_key=%~2"
-set "_mf_str=%~3"
-for %%M in (!_mf_id!) do set /a "_mf_n=_M_%%M_cap-1"
-if !_mf_n! LSS 0 (set "_RET=-1" & goto :eof)
-for /l %%I in (0,1,!_mf_n!) do (
-  for %%M in (!_mf_id!) do if defined _M_%%M_u_%%I (
-    set "_mf_k=!_M_%%M_k_%%I!"
-    if "!_mf_str!"=="1" (
-      call :__ply_streq "!_mf_k!" "!_mf_key!"
-      if "!_RET!"=="1" (set "_RET=%%I" & goto :eof)
-    ) else (
-      if "!_mf_k!"=="!_mf_key!" (set "_RET=%%I" & goto :eof)
-    )
-  )
-)
-set "_RET=-1"
-goto :eof
-:__ply_map_alloc
-set "_ma_id=%~1"
-for %%M in (!_ma_id!) do (set "_ma_ord=!_M_%%M_ord!" & set /a "_ma_fn=_M_%%M_fn" & set /a "_ma_cap=_M_%%M_cap")
-if "!_ma_ord!"=="1" if !_ma_fn! GTR 0 (
-  set /a "_ma_fn-=1"
-  for %%M in (!_ma_id!) do (set "_M_%%M_fn=!_ma_fn!" & for %%F in (!_ma_fn!) do set "_RET=!_M_%%M_f_%%F!")
-  goto :eof
-)
-set "_RET=!_ma_cap!"
-set /a "_ma_cap+=1"
-for %%M in (!_ma_id!) do set "_M_%%M_cap=!_ma_cap!"
-goto :eof
-:__ply_map_rem
-set "_mr_id=%~1"
-call :__ply_map_find "%~1" "%~2" "%~3"
-if "!_RET!"=="-1" (set "_RET=0" & goto :eof)
-set "_mr_sl=!_RET!"
-for %%M in (!_mr_id!) do (
-  for %%S in (!_mr_sl!) do set "_M_%%M_u_%%S="
-  set /a "_M_%%M_cnt-=1"
-  if "!_M_%%M_ord!"=="1" (
-    set /a "_fn=_M_%%M_fn"
-    for %%F in (!_fn!) do set "_M_%%M_f_%%F=!_mr_sl!"
-    set /a "_M_%%M_fn+=1"
-  )
-)
-set "_RET=1"
-goto :eof
 :fn_Run
 set /a "_SP+=1"
 for %%S in (!_SP!) do set "_F%%S_v0=%~1"
@@ -77661,6 +77569,95 @@ for %%S in (!_SP!) do set "_RET=!_F%%S_t0!"
 goto :_ret_fn_Run
 :_ret_fn_Run
 set /a "_SP-=1"
+goto :eof
+:__ply_map_find
+set "_mf_id=%~1"
+set "_mf_key=%~2"
+set "_mf_str=%~3"
+for %%M in (!_mf_id!) do set /a "_mf_n=_M_%%M_cap-1"
+if !_mf_n! LSS 0 (set "_RET=-1" & goto :eof)
+for /l %%I in (0,1,!_mf_n!) do (
+  for %%M in (!_mf_id!) do if defined _M_%%M_u_%%I (
+    set "_mf_k=!_M_%%M_k_%%I!"
+    if "!_mf_str!"=="1" (
+      call :__ply_streq "!_mf_k!" "!_mf_key!"
+      if "!_RET!"=="1" (set "_RET=%%I" & goto :eof)
+    ) else (
+      if "!_mf_k!"=="!_mf_key!" (set "_RET=%%I" & goto :eof)
+    )
+  )
+)
+set "_RET=-1"
+goto :eof
+:__ply_map_alloc
+set "_ma_id=%~1"
+for %%M in (!_ma_id!) do (set "_ma_ord=!_M_%%M_ord!" & set /a "_ma_fn=_M_%%M_fn" & set /a "_ma_cap=_M_%%M_cap")
+if "!_ma_ord!"=="1" if !_ma_fn! GTR 0 (
+  set /a "_ma_fn-=1"
+  for %%M in (!_ma_id!) do (set "_M_%%M_fn=!_ma_fn!" & for %%F in (!_ma_fn!) do set "_RET=!_M_%%M_f_%%F!")
+  goto :eof
+)
+set "_RET=!_ma_cap!"
+set /a "_ma_cap+=1"
+for %%M in (!_ma_id!) do set "_M_%%M_cap=!_ma_cap!"
+goto :eof
+:__ply_map_rem
+set "_mr_id=%~1"
+call :__ply_map_find "%~1" "%~2" "%~3"
+if "!_RET!"=="-1" (set "_RET=0" & goto :eof)
+set "_mr_sl=!_RET!"
+for %%M in (!_mr_id!) do (
+  for %%S in (!_mr_sl!) do set "_M_%%M_u_%%S="
+  set /a "_M_%%M_cnt-=1"
+  if "!_M_%%M_ord!"=="1" (
+    set /a "_fn=_M_%%M_fn"
+    for %%F in (!_fn!) do set "_M_%%M_f_%%F=!_mr_sl!"
+    set /a "_M_%%M_fn+=1"
+  )
+)
+set "_RET=1"
+goto :eof
+:__ply_strlen
+for %%H in (%~1) do set "_sl_s=!_S_%%H!"
+if not defined _sl_s (set "_RET=0" & goto :eof)
+set /a "_sl_len=0"
+for %%P in (4096 2048 1024 512 256 128 64 32 16 8 4 2 1) do (if not "!_sl_s:~%%P,1!"=="" (set /a "_sl_len+=%%P" & set "_sl_s=!_sl_s:~%%P!"))
+set /a "_sl_len+=1"
+set "_RET=!_sl_len!"
+goto :eof
+:__ply_streq
+setlocal EnableExtensions EnableDelayedExpansion
+set "_h1=%~1"
+set "_h2=%~2"
+if "!_h1!"=="!_h2!" (set "_RET=1" & goto :_seq_out)
+if "!_h1!"=="__PLY_NULL__" (set "_RET=0" & goto :_seq_out)
+if "!_h2!"=="__PLY_NULL__" (set "_RET=0" & goto :_seq_out)
+call :__ply_strlen "!_h1!"
+set "_l1=!_RET!"
+call :__ply_strlen "!_h2!"
+if not "!_l1!"=="!_RET!" (set "_RET=0" & goto :_seq_out)
+if "!_l1!"=="0" (set "_RET=1" & goto :_seq_out)
+for %%A in (!_h1!) do set "_s1=!_S_%%A!"
+for %%B in (!_h2!) do set "_s2=!_S_%%B!"
+if "!_s1!"=="!_s2!" (set "_RET=1") else (set "_RET=0")
+:_seq_out
+(endlocal & set "_RET=%_RET%")
+goto :eof
+:__ply_trap
+set /a "_HID+=1"
+set "_O_!_HID!___t=%~1"
+set "_tm=%~2"
+set /a "_HID+=1"
+set "_S_s!_HID!=!_tm:~15!"
+set /a "_tid=_HID-1"
+for %%T in (!_tid!) do (
+  set "_O_%%T_f_Message=s!_HID!"
+  set "_O_%%T_f_InnerException=__PLY_NULL__"
+  set "_EX_OBJ=%%T"
+)
+set "_EX_TYPE=%~1"
+set "_EX_TRAP=%~2"
+set "_EX_ACTIVE=1"
 goto :eof
 :__ply_init
 set "_ISA_1_1=1"
@@ -97864,22 +97861,6 @@ call :fn_TopSquaredSum "!_CLI_A0!" "!_CLI_A1!"
 if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
-:__ply_trap
-set /a "_HID+=1"
-set "_O_!_HID!___t=%~1"
-set "_tm=%~2"
-set /a "_HID+=1"
-set "_S_s!_HID!=!_tm:~15!"
-set /a "_tid=_HID-1"
-for %%T in (!_tid!) do (
-  set "_O_%%T_f_Message=s!_HID!"
-  set "_O_%%T_f_InnerException=__PLY_NULL__"
-  set "_EX_OBJ=%%T"
-)
-set "_EX_TYPE=%~1"
-set "_EX_TRAP=%~2"
-set "_EX_ACTIVE=1"
-goto :eof
 :fn_TopSquaredSum
 set /a "_SP+=1"
 for %%S in (!_SP!) do set "_F%%S_v0=%~1"
@@ -98016,6 +97997,22 @@ for %%S in (!_SP!) do set "_RET=!_F%%S_t0!"
 goto :_ret_fn_TopSquaredSum
 :_ret_fn_TopSquaredSum
 set /a "_SP-=1"
+goto :eof
+:__ply_trap
+set /a "_HID+=1"
+set "_O_!_HID!___t=%~1"
+set "_tm=%~2"
+set /a "_HID+=1"
+set "_S_s!_HID!=!_tm:~15!"
+set /a "_tid=_HID-1"
+for %%T in (!_tid!) do (
+  set "_O_%%T_f_Message=s!_HID!"
+  set "_O_%%T_f_InnerException=__PLY_NULL__"
+  set "_EX_OBJ=%%T"
+)
+set "_EX_TYPE=%~1"
+set "_EX_TRAP=%~2"
+set "_EX_ACTIVE=1"
 goto :eof
 :__ply_init
 set "_ISA_1_1=1"
@@ -106303,37 +106300,6 @@ call :fn_Evaluate "!_CLI_A0!"
 if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
-:__ply_trap
-set /a "_HID+=1"
-set "_O_!_HID!___t=%~1"
-set "_tm=%~2"
-set /a "_HID+=1"
-set "_S_s!_HID!=!_tm:~15!"
-set /a "_tid=_HID-1"
-for %%T in (!_tid!) do (
-  set "_O_%%T_f_Message=s!_HID!"
-  set "_O_%%T_f_InnerException=__PLY_NULL__"
-  set "_EX_OBJ=%%T"
-)
-set "_EX_TYPE=%~1"
-set "_EX_TRAP=%~2"
-set "_EX_ACTIVE=1"
-goto :eof
-:__ply_strlen
-setlocal EnableExtensions EnableDelayedExpansion
-for %%H in (%~1) do set "_s=!_S_%%H!"
-if not defined _s (set "_RET=0" & goto :_sl_out)
-set /a "_len=0"
-for %%P in (4096 2048 1024 512 256 128 64 32 16 8 4 2 1) do (if not "!_s:~%%P,1!"=="" (set /a "_len+=%%P" & set "_s=!_s:~%%P!"))
-set /a "_len+=1"
-set "_RET=!_len!"
-:_sl_out
-(endlocal & set "_RET=%_RET%")
-goto :eof
-:__ply_i_1
-for %%O in (%~1) do set "_vt=!_O_%%O___t!"
-if "!_vt!"=="18" goto :fn_ScopeTracker_Dispose
-goto :eof
 :fn_Evaluate
 set /a "_SP+=1"
 for %%S in (!_SP!) do set "_F%%S_v0=%~1"
@@ -106568,6 +106534,34 @@ for %%O in (!_eo!) do set "_O_%%O_f_Message=!_em!"
 for %%O in (!_eo!) do set "_O_%%O_f_InnerException=__PLY_NULL__"
 :_ret_fn_DomainException_ctor
 set /a "_SP-=1"
+goto :eof
+:__ply_strlen
+for %%H in (%~1) do set "_sl_s=!_S_%%H!"
+if not defined _sl_s (set "_RET=0" & goto :eof)
+set /a "_sl_len=0"
+for %%P in (4096 2048 1024 512 256 128 64 32 16 8 4 2 1) do (if not "!_sl_s:~%%P,1!"=="" (set /a "_sl_len+=%%P" & set "_sl_s=!_sl_s:~%%P!"))
+set /a "_sl_len+=1"
+set "_RET=!_sl_len!"
+goto :eof
+:__ply_trap
+set /a "_HID+=1"
+set "_O_!_HID!___t=%~1"
+set "_tm=%~2"
+set /a "_HID+=1"
+set "_S_s!_HID!=!_tm:~15!"
+set /a "_tid=_HID-1"
+for %%T in (!_tid!) do (
+  set "_O_%%T_f_Message=s!_HID!"
+  set "_O_%%T_f_InnerException=__PLY_NULL__"
+  set "_EX_OBJ=%%T"
+)
+set "_EX_TYPE=%~1"
+set "_EX_TRAP=%~2"
+set "_EX_ACTIVE=1"
+goto :eof
+:__ply_i_1
+for %%O in (%~1) do set "_vt=!_O_%%O___t!"
+if "!_vt!"=="18" goto :fn_ScopeTracker_Dispose
 goto :eof
 :__ply_init
 set "_ISA_1_1=1"
@@ -114755,22 +114749,6 @@ goto :__ply_worker_done
 :__ply_worker_done
 >"!_w_done!" echo(1
 exit /b 0
-:__ply_trap
-set /a "_HID+=1"
-set "_O_!_HID!___t=%~1"
-set "_tm=%~2"
-set /a "_HID+=1"
-set "_S_s!_HID!=!_tm:~15!"
-set /a "_tid=_HID-1"
-for %%T in (!_tid!) do (
-  set "_O_%%T_f_Message=s!_HID!"
-  set "_O_%%T_f_InnerException=__PLY_NULL__"
-  set "_EX_OBJ=%%T"
-)
-set "_EX_TYPE=%~1"
-set "_EX_TRAP=%~2"
-set "_EX_ACTIVE=1"
-goto :eof
 :fn_ComputeAsync
 set /a "_SP+=1"
 for %%S in (!_SP!) do set "_F%%S_v0=%~1"
@@ -114863,6 +114841,22 @@ for %%S in (!_SP!) do set "_RET=!_F%%S_t0!"
 goto :_ret_fn_CombineAsync
 :_ret_fn_CombineAsync
 set /a "_SP-=1"
+goto :eof
+:__ply_trap
+set /a "_HID+=1"
+set "_O_!_HID!___t=%~1"
+set "_tm=%~2"
+set /a "_HID+=1"
+set "_S_s!_HID!=!_tm:~15!"
+set /a "_tid=_HID-1"
+for %%T in (!_tid!) do (
+  set "_O_%%T_f_Message=s!_HID!"
+  set "_O_%%T_f_InnerException=__PLY_NULL__"
+  set "_EX_OBJ=%%T"
+)
+set "_EX_TYPE=%~1"
+set "_EX_TRAP=%~2"
+set "_EX_ACTIVE=1"
 goto :eof
 :__ply_init
 set "_ISA_1_1=1"
@@ -128913,56 +128907,6 @@ call :fn_SumSlice "!_CLI_A0!" "!_CLI_A1!" "!_CLI_A2!"
 if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
-:__ply_trap
-set /a "_HID+=1"
-set "_O_!_HID!___t=%~1"
-set "_tm=%~2"
-set /a "_HID+=1"
-set "_S_s!_HID!=!_tm:~15!"
-set /a "_tid=_HID-1"
-for %%T in (!_tid!) do (
-  set "_O_%%T_f_Message=s!_HID!"
-  set "_O_%%T_f_InnerException=__PLY_NULL__"
-  set "_EX_OBJ=%%T"
-)
-set "_EX_TYPE=%~1"
-set "_EX_TRAP=%~2"
-set "_EX_ACTIVE=1"
-goto :eof
-:__ply_fmt_u32
-setlocal EnableExtensions EnableDelayedExpansion
-set /a "_x=%~1, _s=(_x>>31)&1"
-if !_s! EQU 0 (set "_RET=!_x!" & goto :_fu32_d)
-set /a "_h=(_x>>1)&2147483647, _q=_h/5, _r=(_x&1)+(_h%%5)*2"
-if !_r! GEQ 10 set /a "_q+=1, _r-=10"
-set "_RET=!_q!!_r!"
-:_fu32_d
-(
-  endlocal
-  set "_RET=%_RET%"
-)
-goto :eof
-:__ply_parse_u32
-setlocal EnableExtensions EnableDelayedExpansion
-set "_s=%~1"
-set /a "_acc=0"
-:_pu32_lp
-if not defined _s goto :_pu32_dn
-set "_ch=!_s:~0,1!"
-set "_s=!_s:~1!"
-set /a "_acc=_acc*10+_ch"
-goto :_pu32_lp
-:_pu32_dn
-set "_RET=!_acc!"
-(endlocal & set "_RET=%_RET%")
-goto :eof
-:__ply_pext32
-setlocal EnableExtensions EnableDelayedExpansion
-set /a "_pv=%~1, _pm=%~2, _pr=0, _pn=0"
-for /l %%I in (0,1,31) do (set /a "_pb=(_pm>>%%I)&1" & if !_pb! EQU 1 (set /a "_pr|=(((_pv>>%%I)&1)<<_pn), _pn+=1"))
-set "_RET=!_pr!"
-(endlocal & set "_RET=%_RET%")
-goto :eof
 :fn_ExtractBits
 setlocal EnableExtensions EnableDelayedExpansion
 set "_v0=%~1"
@@ -129088,6 +129032,56 @@ for %%S in (!_SP!) do set "_RET=!_F%%S_t0!"
 goto :_ret_fn_SumSlice
 :_ret_fn_SumSlice
 set /a "_SP-=1"
+goto :eof
+:__ply_fmt_u32
+setlocal EnableExtensions EnableDelayedExpansion
+set /a "_x=%~1, _s=(_x>>31)&1"
+if !_s! EQU 0 (set "_RET=!_x!" & goto :_fu32_d)
+set /a "_h=(_x>>1)&2147483647, _q=_h/5, _r=(_x&1)+(_h%%5)*2"
+if !_r! GEQ 10 set /a "_q+=1, _r-=10"
+set "_RET=!_q!!_r!"
+:_fu32_d
+(
+  endlocal
+  set "_RET=%_RET%"
+)
+goto :eof
+:__ply_parse_u32
+setlocal EnableExtensions EnableDelayedExpansion
+set "_s=%~1"
+set /a "_acc=0"
+:_pu32_lp
+if not defined _s goto :_pu32_dn
+set "_ch=!_s:~0,1!"
+set "_s=!_s:~1!"
+set /a "_acc=_acc*10+_ch"
+goto :_pu32_lp
+:_pu32_dn
+set "_RET=!_acc!"
+(endlocal & set "_RET=%_RET%")
+goto :eof
+:__ply_pext32
+setlocal EnableExtensions EnableDelayedExpansion
+set /a "_pv=%~1, _pm=%~2, _pr=0, _pn=0"
+for /l %%I in (0,1,31) do (set /a "_pb=(_pm>>%%I)&1" & if !_pb! EQU 1 (set /a "_pr|=(((_pv>>%%I)&1)<<_pn), _pn+=1"))
+set "_RET=!_pr!"
+(endlocal & set "_RET=%_RET%")
+goto :eof
+:__ply_trap
+set /a "_HID+=1"
+set "_O_!_HID!___t=%~1"
+set "_tm=%~2"
+set /a "_HID+=1"
+set "_S_s!_HID!=!_tm:~15!"
+set /a "_tid=_HID-1"
+for %%T in (!_tid!) do (
+  set "_O_%%T_f_Message=s!_HID!"
+  set "_O_%%T_f_InnerException=__PLY_NULL__"
+  set "_EX_OBJ=%%T"
+)
+set "_EX_TYPE=%~1"
+set "_EX_TRAP=%~2"
+set "_EX_ACTIVE=1"
 goto :eof
 :__ply_init
 set "_ISA_1_1=1"
