@@ -119,7 +119,7 @@ public sealed class TypeLoweringTests {
     Assert.That(PythonSnippet.Run(source, "f", 1L), Is.EqualTo("float 5.5"));
   }
 
-  [TestCase("class A:\n    pass\n\nclass B(A):\n    pass\n", "error PLY1840: 'the base class A of B' is outside the first Python subset (dataclasses, simple final classes, enums); it is imported by #762")]
+  [TestCase("class B(dict):\n    pass\n", "error PLY1840: 'the base class dict of B' is outside the first Python subset (dataclasses, simple final classes, enums); it is imported by #762")]
   [TestCase("from typing import Generic, TypeVar\nT = TypeVar('T')\n\nclass Box(Generic[T]):\n    pass\n", "error PLY1841: generic declaration 'Generic[T]' is not supported; generic classes and functions are imported by #472")]
   [TestCase("class Box[T]:\n    pass\n", "error PLY1841: generic declaration 'class Box[…]' is not supported")]
   [TestCase("class A:\n    def f(self) -> int:\n        return super().f()\n", "error PLY1840: 'super()' is outside the first Python subset")]
