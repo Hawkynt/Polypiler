@@ -116,7 +116,7 @@ public sealed class TypingCoverageTests {
     => Assert.That(PythonSnippet.Run(source, function, arguments), Is.EqualTo(expected));
 
   /// <summary>A generator that yields from an empty list has no element type. Each is refused with exactly these diagnostics.</summary>
-  [TestCase("def g(n: int):\n    yield 1\n    yield 2.5\n\ndef f(n: int) -> float:\n    return sum(g(n))\n", "snippet.py(6,12): error PLY1820: sequence operation 'sum of float values', which CPython adds with compensation, is not supported by the Python frontend")]
+  [TestCase("def g(n: int):\n    yield 1\n    yield 2.5\n\ndef f(n: int) -> float:\n    return sum(g(n))\n", "snippet.py(6,12): error PLY1820: sequence operation 'sum of None | bool | int | float | str values', which CPython adds with compensation, is not supported by the Python frontend")]
   [TestCase("from typing import Iterator\n\ndef g(n: int) -> Iterator[int]:\n    if n > 100:\n        yield from []\n\ndef f(n: int) -> int:\n    return len(list(g(n)))\n", "snippet.py(5,20): error PLY1801: the type of the elements of '[]' is not known; add a type hint such as 'list[int]' to what holds it")]
   public void Generators_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));

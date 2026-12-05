@@ -56,11 +56,12 @@ public sealed class LoweringEdgeTests {
 
   /// <summary>A result of an int on one path and a float on another is a float.</summary>
   [Test]
-  public void ResultOfIntAndFloat_IsWidened() {
+  public void ResultOfIntAndFloat_KeepsEachValuesType() {
     const string source = "def f(c: bool) -> float:\n    if c:\n        return 1\n    return 2.5\n";
-    // CPython gives int 1 for True; the value is the same, the type the wider one (py-number-widened).
-    Assert.That(PythonSnippet.Run(source, "f", true), Is.EqualTo("float 1.0"));
-    Assert.That(PythonSnippet.Import(source).Caveats.Select(caveat => caveat.Id), Does.Contain(PythonFrontend.Widened));
+    // CPython gives the int 1 for True: the result keeps each value's type, and nothing is widened (#2010).
+    Assert.That(PythonSnippet.Run(source, "f", true), Is.EqualTo("int 1"));
+    Assert.That(PythonSnippet.Run(source, "f", false), Is.EqualTo("float 2.5"));
+    Assert.That(PythonSnippet.Import(source).Caveats.Select(caveat => caveat.Id), Does.Not.Contain(PythonFrontend.Widened));
   }
 
   [Test]

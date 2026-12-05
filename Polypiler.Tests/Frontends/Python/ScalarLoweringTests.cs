@@ -307,13 +307,13 @@ public sealed class ScalarLoweringTests {
 
   /// <summary>Test design 15: a variable that holds an int on one path and a float on another is a float, as a caveat says.</summary>
   [Test]
-  public void IntAndFloatInOneVariable_WidenToFloatWithACaveat() {
+  public void IntAndFloatInOneVariable_KeepTheirTypes() {
     const string source = "def f(c: bool) -> float:\n    x = 1\n    if c:\n        x = 1.5\n    return x * 2\n";
     var result = PythonSnippet.Import(source);
-    Assert.That(result.Caveats.Select(caveat => caveat.Id), Does.Contain(PythonFrontend.Widened));
+    Assert.That(result.Caveats.Select(caveat => caveat.Id), Does.Not.Contain(PythonFrontend.Widened));
     Assert.That(PythonOutcome.Interpreted(result.Module!, new PythonCall("f", [true])), Is.EqualTo("float 3.0"));
-    // CPython gives int 2 here; the value is the same, the type the wider one.
-    Assert.That(PythonOutcome.Interpreted(result.Module!, new PythonCall("f", [false])), Is.EqualTo("float 2.0"));
+    // CPython gives the int 2 here: x keeps the type of its value (#2010).
+    Assert.That(PythonOutcome.Interpreted(result.Module!, new PythonCall("f", [false])), Is.EqualTo("int 2"));
   }
 
   /// <summary>Test design 2: bool operands of the bitwise operators give a bool, mixed with an int an int.</summary>
