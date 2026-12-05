@@ -198,7 +198,7 @@ public static partial class JavaScriptEmitter {
         case IrIntrinsicOp.Max:
           return (Invoke("Math.max", all), true);
         case IrIntrinsicOp.Sqrt:
-          return (type == IrType.F32 ? this.Fround(Invoke("Math.sqrt", all)) : Invoke("Math.sqrt", all), true);
+          return (type.Representation == IrType.F32 ? this.Fround(Invoke("Math.sqrt", all)) : Invoke("Math.sqrt", all), true);
         case IrIntrinsicOp.Floor:
           return (Invoke("Math.floor", all), true);
         case IrIntrinsicOp.Ceiling:
@@ -208,7 +208,7 @@ public static partial class JavaScriptEmitter {
           this.Native("Math.trunc");
           return (Invoke("Math.trunc", all), true);
         case IrIntrinsicOp.FloatBits:
-          return (this.Helper(type == IrType.F64 ? "$bits64" : "$bits32", all), true);
+          return (this.Helper(type.Representation == IrType.F64 ? "$bits64" : "$bits32", all), true);
         case IrIntrinsicOp.RoundHalfUp:
           // The result is integral, and an integral number that a binary32 operand rounds to is a binary32 number.
           this.Native("Math.round");
@@ -256,10 +256,10 @@ public static partial class JavaScriptEmitter {
           return (this.Helper("$stepck", arguments), true);
         }
 
-        if (type == IrType.F64 || this.Native(Storage(type)))
+        if (type.Representation == IrType.F64 || this.Native(Storage(type)))
           return (this.Helper("$step", arguments), true);
 
-        if (type == IrType.F32)
+        if (type.Representation == IrType.F32)
           return (this.Helper("$stepf", arguments), true);
 
         arguments.AddRange([Number((32 - type.Bits).ToString(CultureInfo.InvariantCulture)), Flag(type.IsSigned)]);
@@ -274,8 +274,8 @@ public static partial class JavaScriptEmitter {
       var current = step.Postfix ? Previous : name;
       JsExpression One() => type.IsLong ? new JsBigInt(1) : Number("1");
       JsExpression Moved() => Infix(Dotted(current), step.Increment ? "+" : "-", One());
-      var stepped = type == IrType.F64 ? Moved()
-        : type == IrType.F32 ? this.Fround(Moved())
+      var stepped = type.Representation == IrType.F64 ? Moved()
+        : type.Representation == IrType.F32 ? this.Fround(Moved())
         : type.IsWideInteger ? Wrap(type, Moved()).Node
         : Narrow(type, Parenthesized(Moved()));
       if (!step.Postfix)
@@ -328,7 +328,7 @@ public static partial class JavaScriptEmitter {
     /// <summary>An operator on numbers: 32-bit integers and truth values.</summary>
     private (JsExpression Node, bool Atomic) Binary(IrBinary binary) {
       var type = binary.Left.Type;
-      var signed = type.Integral == IrType.I32;
+      var signed = type.Integral.Representation == IrType.I32;
       switch (binary.Op) {
         case IrBinaryOp.Multiply:
           var left = this.Text(binary.Left);
@@ -371,7 +371,7 @@ public static partial class JavaScriptEmitter {
     /// </summary>
     private (JsExpression Node, bool Atomic) Binary64(IrBinary binary) {
       var type = binary.Left.Type;
-      var signed = type.Integral == IrType.I64;
+      var signed = type.Integral.Representation == IrType.I64;
       switch (binary.Op) {
         case IrBinaryOp.Divide:
           return (this.Helper(signed ? "$div64" : "$udiv64", binary.Left, binary.Right), true);
@@ -436,7 +436,7 @@ public static partial class JavaScriptEmitter {
         _ => Sign(binary.Op)
       };
       var result = Infix(left, sign, right);
-      return binary.Type == IrType.F32 ? (this.Fround(result), true) : (result, false);
+      return binary.Type.Representation == IrType.F32 ? (this.Fround(result), true) : (result, false);
     }
 
     /// <summary>The operators JavaScript writes as the IR means them, whatever the type of the operands.</summary>
@@ -513,7 +513,7 @@ public static partial class JavaScriptEmitter {
     /// </summary>
     private (JsExpression Node, bool Atomic) ToFloat(IrConvert conversion) {
       var from = conversion.Operand.Type;
-      var single = conversion.Type == IrType.F32;
+      var single = conversion.Type.Representation == IrType.F32;
       if (from.IsLong && this.Halves)
         return this.Unlegalized("conversion", true);
 

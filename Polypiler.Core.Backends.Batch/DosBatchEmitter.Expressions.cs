@@ -205,7 +205,7 @@ public static partial class DosBatchEmitter {
         }
 
         var d32 = this.GetTemp(slot, false);
-        var val = integral == IrType.Bool ? (c.Value == 0 ? 0 : 1) : unchecked((int)IrOperators.Wrap(integral, c.Value));
+        var val = integral.Representation == IrType.Bool ? (c.Value == 0 ? 0 : 1) : unchecked((int)IrOperators.Wrap(integral, c.Value));
         this._w.EmitLoadConst32(d32.Lo, val);
         return d32;
       }
@@ -263,7 +263,7 @@ public static partial class DosBatchEmitter {
       }
 
       private void EmitBranch(IrExpr condition, string yes, string no, int slot) {
-        if (condition is IrConst c && c.Type == IrType.Bool) {
+        if (condition is IrConst c && c.Type.Representation == IrType.Bool) {
           this._w.Jump(c.Value == 0 ? no : yes);
           return;
         }
@@ -1393,7 +1393,7 @@ public static partial class DosBatchEmitter {
         this._w.Jump(targetLabel);
         this._w.Mark(res);
         this.CheckUnwind();
-        if (call.Type == IrType.Void)
+        if (call.Type.Representation == IrType.Void)
           return new("R0");
         var dst = this.GetTemp(slot, call.Type.Integral.IsLong);
         if (dst.Is64) {
@@ -1524,7 +1524,7 @@ public static partial class DosBatchEmitter {
         this._w.Mark(res);
         this.CheckUnwind();
         var retType = call.Type.IsAsync ? call.Type.Element! : call.Type;
-        if (retType == IrType.Void)
+        if (retType.Representation == IrType.Void)
           return new("R0");
         var dst = this.GetTemp(slot, retType.Integral.IsLong);
         if (dst.Is64) {
@@ -1653,7 +1653,7 @@ public static partial class DosBatchEmitter {
         this._w.Jump("PDDIS");
         this._w.Mark(res);
         this.CheckUnwind();
-        if (invoke.Type == IrType.Void)
+        if (invoke.Type.Representation == IrType.Void)
           return new("R0");
         var dst = this.GetTemp(slot, invoke.Type.Integral.IsLong);
         if (dst.Is64) {
@@ -2303,7 +2303,7 @@ public static partial class DosBatchEmitter {
             return this.EmitExpr(asyncExpr.Arguments[0], slot);
           case IrAsyncOp.WhenAll: {
             var count = asyncExpr.Arguments.Count;
-            var isVoid = asyncExpr.Type.Element == IrType.Void;
+            var isVoid = asyncExpr.Type.Element?.Representation == IrType.Void;
             var results = new SlotRef[count];
             var nextSlot = slot;
             for (var i = 0; i < count; ++i) {

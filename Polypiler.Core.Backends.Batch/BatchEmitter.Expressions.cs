@@ -207,7 +207,7 @@ public static partial class BatchEmitter {
       }
 
       private void EmitBranch(IrExpr condition, string yes, string no, int slot) {
-        if (condition is IrConst constant && constant.Type == IrType.Bool) {
+        if (condition is IrConst constant && constant.Type.Representation == IrType.Bool) {
           this.Jump(constant.Value == 0 ? no : yes);
           return;
         }
@@ -1021,7 +1021,7 @@ public static partial class BatchEmitter {
         var suffix = args.Count == 0 ? "" : " " + string.Join(" ", args);
         this.Line($"call :{targetLabel}{suffix}");
         this.EmitCheckUnwind();
-        if (call.Type != IrType.Void)
+        if (call.Type.Representation != IrType.Void)
           this.EmitVarToSlot("_RET", slot);
       }
 
@@ -1099,9 +1099,9 @@ public static partial class BatchEmitter {
         var suffix = args.Count == 0 ? "" : " " + string.Join(" ", args);
         this.Line($"call :{this._owner._functionLabels[call.Function]}{suffix}");
         this.EmitCheckUnwind();
-        if (call.Type != IrType.Void && !call.Type.IsAsync)
+        if (call.Type.Representation != IrType.Void && !call.Type.IsAsync)
           this.EmitVarToSlot("_RET", slot);
-        else if (call.Type.IsAsync && call.Type.Element != IrType.Void)
+        else if (call.Type.IsAsync && call.Type.Element?.Representation != IrType.Void)
           this.EmitVarToSlot("_RET", slot);
       }
 
@@ -1178,7 +1178,7 @@ public static partial class BatchEmitter {
         this.Line("for %%C in (!_iv_c!) do (set \"_iv_fn=!_O_%%C___fn!\" & set \"_iv_k=!_O_%%C___kind!\" & set \"_iv_r=!_O_%%C___recv!\")");
         this.Line($"if \"!_iv_k!\"==\"1\" (call :!_iv_fn! \"!_iv_c!\"{argsSuffix}) else if \"!_iv_k!\"==\"2\" (call :!_iv_fn! \"!_iv_r!\"{argsSuffix}) else (call :!_iv_fn!{argsSuffix})");
         this.EmitCheckUnwind();
-        if (invoke.Type != IrType.Void)
+        if (invoke.Type.Representation != IrType.Void)
           this.EmitVarToSlot("_RET", slot);
       }
 
@@ -1197,7 +1197,7 @@ public static partial class BatchEmitter {
         this.EmitExpr(cmp.Left, slot);
         this.EmitExpr(cmp.Right, slot + 1);
         var type = cmp.Left.Type.Integral;
-        if (type == IrType.Bool || (type.IsInteger && type.Bits < 32)) {
+        if (type.Representation == IrType.Bool || (type.IsInteger && type.Bits < 32)) {
           this.EmitFrame($"set /a \"{this.SlotVar(slot)}={this.SlotVar(slot)}-{this.SlotVar(slot + 1)}\"");
           return;
         }
@@ -1538,12 +1538,12 @@ public static partial class BatchEmitter {
 
       private static bool CanRunInParallelWorker(IrExpr arg)
         => arg is IrCall call && call.Arguments.Count <= 4
-          && call.Arguments.All(a => a.Type.Integral.IsInteger || a.Type == IrType.Bool)
-          && call.Type.Element is { } res && (res == IrType.Void || res.Integral.IsInteger || res == IrType.Bool);
+          && call.Arguments.All(a => a.Type.Integral.IsInteger || a.Type.Representation == IrType.Bool)
+          && call.Type.Element is { } res && (res.Representation == IrType.Void || res.Integral.IsInteger || res.Representation == IrType.Bool);
 
       private void EmitWhenAll(IrAsync whenAll, int slot) {
         var count = whenAll.Arguments.Count;
-        var isVoid = whenAll.Type.Element == IrType.Void;
+        var isVoid = whenAll.Type.Element?.Representation == IrType.Void;
         if (count >= 2 && whenAll.Arguments.All(CanRunInParallelWorker)) {
           // Real parallel multi-process execution via start "" /B cmd /c + file-I/O barrier!
           this._owner._needsWorker = true;

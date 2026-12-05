@@ -155,7 +155,7 @@ public static partial class BatchEmitter {
           this.RequireHelper(en.Underlying.IsSigned ? "fmt_i64" : "fmt_u64");
           lines.Add($"call :__ply_fmt_{(en.Underlying.IsSigned ? "i64" : "u64")} \"!_ev!\"");
           lines.Add("set /a \"_HID+=1\" & set \"_S_s!_HID!=!_RET!\" & set \"_RET=s!_HID!\" & goto :eof");
-        } else if (en.Underlying == IrType.U32) {
+        } else if (en.Underlying.Representation == IrType.U32) {
           this.RequireHelper("fmt_u32");
           lines.Add("call :__ply_fmt_u32 \"!_ev!\"");
           lines.Add("set /a \"_HID+=1\" & set \"_S_s!_HID!=!_RET!\" & set \"_RET=s!_HID!\" & goto :eof");

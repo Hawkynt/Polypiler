@@ -102,7 +102,7 @@ public abstract record DynamicType {
   /// <exception cref="ArgumentException">The type is <c>variant</c>, <c>void</c> or a union.</exception>
   public static DynamicType Exact(IrType type, IrVariantTag? tag, ValueRange? range) {
     ArgumentNullException.ThrowIfNull(type);
-    if (type.IsVariant || type == IrType.Void || type.IsUnion)
+    if (type.IsVariant || type.Representation == IrType.Void || type.IsUnion)
       throw new ArgumentException($"The type {type} is no exact element.", nameof(type));
     ValueRange? kept = null;
     if (range is { } bounds && type.IsInteger) {
