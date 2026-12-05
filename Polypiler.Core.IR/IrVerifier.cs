@@ -265,7 +265,7 @@ public static partial class IrVerifier {
           break;
         default:
           if (!this.ExceptionStatement(statement) && !this.SequenceStatement(statement))
-            this.Require(false, $"unknown statement {statement.GetType().Name}");
+            throw IrTree.Unknown(statement);
 
           break;
       }
@@ -515,8 +515,7 @@ public static partial class IrVerifier {
           this.Require(!step.Trap || !step.Type.IsFloat, $"a trapping step of the type {step.Type}");
           break;
         default:
-          this.Require(false, $"unknown expression {expression.GetType().Name}");
-          break;
+          throw IrTree.Unknown(expression);
       }
     }
 
