@@ -850,6 +850,24 @@ codes:
     area: ir
     owner: IR-INTERP
     surfaces: "ExecutionResult.Diagnostics of IrInterpreter.Run, outcome Aborted, never thrown, when an evaluator reports an access outside its region (EvaluationContext.OutOfBounds) under InterpreterOptions.Bounds = CheckAll; under Contract the access behaves as its contract says"
+  - code: PLY0172
+    severity: error
+    exit: InternalError
+    title: strings of two encodings
+    message: "'<operation>' mixes strings of <encoding> and <encoding>; transcode first"
+    rule: ir.string.mixed
+    area: ir
+    owner: IR-STRING
+    surfaces: "IrVerifier.Verify, for a StrConcat, StrEq or StrCmp whose arguments are encoded strings of two encodings (string<utf8> and string<utf16le>, for example); only a transcoding joins them"
+  - code: PLY0173
+    severity: error
+    exit: InternalError
+    title: malformed string constant
+    message: "string constant is not well-formed <encoding> at code unit <index>"
+    rule: ir.string.malformed
+    area: ir
+    owner: IR-STRING
+    surfaces: "IrVerifier.Verify, for a StrLiteral of a validated encoded string type whose code units are ill formed in the encoding; the index is the first code unit of the first maximal subpart that is ill formed. A constant of a type marked [unvalidated] may hold any units"
   - code: PLY0200
     severity: error
     exit: InvalidSource
