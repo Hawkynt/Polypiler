@@ -51,6 +51,10 @@ public sealed class VBScriptVariantArraysOutsideTests {
     new object?[] { "Dim g\nSub Fill(a)\n  a = Split(\"p,q,r\", \",\")\nEnd Sub\nFill g\nWScript.Echo UBound(g) & g(2)\n", "2r", null },
     // A function whose result is a module variable that holds an array.
     new object?[] { "Dim g\ng = Array(7, 8)\nFunction Fetch()\n  Fetch = g\nEnd Function\nDim y\ny = Fetch()\ny(0) = 1\nWScript.Echo UBound(Fetch()) & g(0) & y(0)\n", "171", null },
+    // A bound of For from outside, which may hold an array: 13 where it does.
+    new object?[] { "Dim a\na = Array(1)\nFunction L(n)\n  Dim i\n  For i = 1 To n : L = L + i : Next\nEnd Function\nWScript.Echo L(3)\n", "6", null },
+    new object?[] { "Function LP(n)\n  Dim i\n  For i = 1 To n : LP = LP & i & \" \" : Next\nEnd Function\nDim a\na = Split(LP(3))\nWScript.Echo UBound(a)\n", "3", null },
+    new object?[] { "Dim a\na = Array(1)\nFunction L(n)\n  Dim i\n  For i = n To 2 : L = L + i : Next\nEnd Function\nOn Error Resume Next\nDim r\nr = L(a)\nWScript.Echo Err.Number & \"|\" & L(\"1\")\n", "13|3", "458|3" },
     // Nested arrays and For Each over a module variable.
     new object?[] { "Dim m\nm = Array(Array(1, 2), Array(3))\nDim s, row\nFor Each row In m : s = s & UBound(row) : Next\nWScript.Echo s\n", "10", null },
     new object?[] { "Dim t, v, s\nt = Array(\"a\", \"b\")\nFor Each v In t : s = s & v : Next\nWScript.Echo s & TypeName(t) & VarType(t) & IsArray(t)\n", "abVariant()8204True", null },

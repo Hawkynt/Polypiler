@@ -889,12 +889,14 @@ internal sealed partial class VbaLowerer {
   /// <summary>
   /// A bound of VBScript's <c>For</c> as Microsoft's cscript takes it: <c>Null</c> raises 94 (Invalid use
   /// of Null), a String is converted to the number it reads as (13 where it reads as none) and
-  /// <c>Empty</c> to the <c>Integer</c> 0, as adding 0 converts them. A bound of VBA's is taken as it is.
+  /// <c>Empty</c> to the <c>Integer</c> 0, as adding 0 converts them, and an array raises 13 (#1822).
+  /// A bound of VBA's is taken as it is.
   /// </summary>
   private VbaValue Bound(VbaValue bound, int line) {
-    var tags = TagsOf(bound);
     if (!this.Script)
       return bound;
+    bound = this.Operand(bound, false);
+    var tags = TagsOf(bound);
     if ((tags & VbaTags.Null) != VbaTags.None) {
       var held = this.Temporary(IrType.Variant, this.Box(bound, line));
       this._pending.Add(new IrIf(new IrBinary(IrBinaryOp.Equal, new IrVariantTagOf(new IrLocalRef(held)), I32((int)IrVariantTag.Null)), new IrBlock([this.RaiseStatement(94)]), null));
