@@ -214,9 +214,17 @@ internal sealed partial class VbaLowerer {
       if (index < arguments.Count && signature.ByReferenceAt(index) && this.Referenced(arguments[index], line) is { } place) {
         places[index] = place;
         given.Add(place.Value);
-      } else if (index < arguments.Count)
-        given.Add(this.Expression(arguments[index]));
-      else if (parameter.Optional)
+      } else if (index < arguments.Count) {
+        var mark = this._pending.Count;
+        var argument = this.Expression(arguments[index]);
+        if (arguments.Take(index).Any(this.IsVariable))
+          argument = this.AfterVariable(argument);
+        // From the last to the first: each is declared at the mark, ahead of the ones declared there before it.
+        for (var earlier = index - 1; earlier >= 0; --earlier)
+          if (places[earlier] is null && given[earlier] is { } value)
+            given[earlier] = this.Settled(value, mark);
+        given.Add(argument);
+      } else if (parameter.Optional)
         given.Add(parameter.Default is { } value ? this.Expression(value) : null);
       else
         throw this.Unresolved(line, $"'{signature.Name}' needs the argument '{parameter.Name}'");
@@ -296,16 +304,23 @@ internal sealed partial class VbaLowerer {
 
   private VbaValue Binary(VbaBinary binary) {
     var op = binary.Operator;
-    if (op == "Is" && this.Script)
-      return this.Is(this.Expression(binary.Left), this.Expression(binary.Right));
+    if (op == "Is" && this.Script) {
+      var (subject, mark) = (this.Expression(binary.Left), this._pending.Count);
+      var other = this.Expression(binary.Right);
+      return this.Is(this.Settled(subject, mark), this.IsVariable(binary.Left) ? this.AfterVariable(other) : other);
+    }
     if (op is "Like" or "Is")
       throw this.Unsupported(binary.Line, op);
 
     var left = this.Operand(this.LetValue(this.Expression(binary.Left)), op != "+");
+    var before = this._pending.Count;
     if (op is "And" or "Or" or "Xor" or "Eqv" or "Imp")
-      return this.Logical(op, left, binary.Right, binary.Line);
+      return this.Logical(op, left, binary, before);
 
     var right = this.Operand(this.LetValue(this.Expression(binary.Right)), op != "+");
+    left = this.Settled(left, before);
+    if (this.IsVariable(binary.Left))
+      right = this.AfterVariable(right);
     if (left.IsVariant || right.IsVariant)
       return this.VariantBinary(op, left, right, binary.Line);
     if (op is "=" or "<>" or "<" or "<=" or ">" or ">=")
@@ -447,8 +462,11 @@ internal sealed partial class VbaLowerer {
   /// <c>And</c>, <c>Or</c>, <c>Xor</c>, <c>Eqv</c>, <c>Imp</c>: on two <c>Boolean</c>s logical, evaluating
   /// both operands as Visual Basic does; otherwise bitwise on the integers.
   /// </summary>
-  private VbaValue Logical(string op, VbaValue left, VbaExpr rightExpression, int line) {
-    var right = this.LetValue(this.Expression(rightExpression));
+  private VbaValue Logical(string op, VbaValue left, VbaBinary binary, int mark) {
+    var (right, line) = (this.LetValue(this.Expression(binary.Right)), binary.Line);
+    left = this.Settled(left, mark);
+    if (this.IsVariable(binary.Left))
+      right = this.AfterVariable(right);
     if (left.Type.IsVariant || right.Type.IsVariant || left.Promoted is not null || right.Promoted is not null)
       return this.VariantLogical(op, left, right, line);
     if (left.IsVariant || right.IsVariant) {
