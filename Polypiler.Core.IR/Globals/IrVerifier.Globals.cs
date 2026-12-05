@@ -97,9 +97,11 @@ public static partial class IrVerifier {
     _ => null
   };
 
-  /// <summary>Every statement within a statement, the statement first.</summary>
+  /// <summary>Every statement within a statement, the statement first, those in the bodies of its block values included.</summary>
   private static IEnumerable<IrStmt> Statements(IrStmt statement)
-    => (statement is IrBlock block ? block.Statements : IrTree.Blocks(statement).SelectMany(nested => nested.Statements)).SelectMany(Statements).Prepend(statement);
+    => (statement is IrBlock block ? block.Statements : IrTree.Blocks(statement).SelectMany(nested => nested.Statements)
+      .Concat(IrTree.Expressions(statement).SelectMany(IrTree.Nodes).OfType<IrBlockValue>().SelectMany(value => value.Body.Statements)))
+      .SelectMany(Statements).Prepend(statement);
 
   private sealed partial class FunctionCheck {
 

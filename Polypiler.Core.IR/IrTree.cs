@@ -54,6 +54,8 @@ public static class IrTree {
     IrUnionOf made => [made.Value],
     IrUnionTagOf tag => [tag.Value],
     IrUnionValue value => [value.Value],
+    // The body of a block value is statements: Nodes walks them, as the body of a lambda.
+    IrBlockValue value => [value.Value],
     _ => []
   };
 
@@ -157,6 +159,7 @@ public static class IrTree {
     IrUnionOf made => made with { Value = operands[0] },
     IrUnionTagOf => new IrUnionTagOf(operands[0]),
     IrUnionValue value => new IrUnionValue(operands[0], value.Member) { IsTested = value.IsTested },
+    IrBlockValue value => new IrBlockValue(value.Body, operands[0]),
     _ => expression
   };
 
@@ -232,6 +235,11 @@ public static class IrTree {
           yield return inner;
 
         continue;
+      }
+
+      if (node is IrBlockValue block) {
+        foreach (var inner in Nodes(block.Body))
+          yield return inner;
       }
 
       var operands = Operands(node);

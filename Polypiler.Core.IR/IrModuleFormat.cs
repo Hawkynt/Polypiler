@@ -70,7 +70,8 @@ public static partial class IrModuleFormat {
     BigConst, WriteLine,
     VariantOf, VariantTagOf, VariantValue,
     UnionOf, UnionTagOf, UnionValue,
-    Host
+    Host,
+    BlockValue
   }
 
   /// <summary>The kinds of declaration, as the byte after the name of a declaration says.</summary>
@@ -819,6 +820,7 @@ public static partial class IrModuleFormat {
       IrUnionOf => Tag.UnionOf,
       IrUnionTagOf => Tag.UnionTagOf,
       IrUnionValue => Tag.UnionValue,
+      IrBlockValue => Tag.BlockValue,
       _ => throw new ArgumentException($"The expression {expression.GetType().Name} has no form in bytes.", nameof(module))
     };
 
@@ -1055,6 +1057,10 @@ public static partial class IrModuleFormat {
           this.Count(value.Member);
           this.Node(value.Value);
           writer.Write(value.IsTested);
+          break;
+        case IrBlockValue block:
+          this.Node(block.Body);
+          this.Node(block.Value);
           break;
         default:
           var invocation = (IrInvoke)expression;
@@ -1575,12 +1581,12 @@ public static partial class IrModuleFormat {
         return Of(this._nodes, index, "node") as T ?? throw new InvalidDataException($"The node {index} is no {typeof(T).Name}.");
       }
 
-      if (tag > Tag.Host)
+      if (tag > Tag.BlockValue)
         throw new InvalidDataException($"{(int)tag} is no kind of node.");
 
       var slot = this._nodes.Count;
       this._nodes.Add(null);
-      object node = tag >= Tag.Block && tag is not (Tag.ArraySequence or Tag.Sequence or Tag.Await or Tag.Async or Tag.ForeignCall or Tag.LastError or Tag.BigConst or Tag.VariantOf or Tag.VariantTagOf or Tag.VariantValue or Tag.UnionOf or Tag.UnionTagOf or Tag.UnionValue or Tag.Host) ? this.Statement(tag) : this.Expression(tag);
+      object node = tag >= Tag.Block && tag is not (Tag.ArraySequence or Tag.Sequence or Tag.Await or Tag.Async or Tag.ForeignCall or Tag.LastError or Tag.BigConst or Tag.VariantOf or Tag.VariantTagOf or Tag.VariantValue or Tag.UnionOf or Tag.UnionTagOf or Tag.UnionValue or Tag.Host or Tag.BlockValue) ? this.Statement(tag) : this.Expression(tag);
       if (origins is not null)
         node = node is IrExpr expression ? expression with { Origins = origins } : (IrStmt)node with { Origins = origins };
 
@@ -1645,6 +1651,7 @@ public static partial class IrModuleFormat {
         Tag.UnionOf => new IrUnionOf(type, this.Count(), this.Node<IrExpr>()),
         Tag.UnionTagOf => new IrUnionTagOf(this.Node<IrExpr>()),
         Tag.UnionValue => this.UnionValue(),
+        Tag.BlockValue => new IrBlockValue(this.Node<IrBlock>(), this.Node<IrExpr>()),
         _ => new IrInvoke(type, this.Node<IrExpr>(), this.Nodes<IrExpr>())
       };
       return expression.Type == type ? expression : expression with { Type = type };
