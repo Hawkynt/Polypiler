@@ -340,8 +340,17 @@ inserting a key present keeps the key and replaces the value.
   `d.get(k)` of values no optional holds (a default works); `setdefault`, `update`, `popitem`,
   `fromkeys`, `set.pop` (arbitrary in Python), `union`, `intersection`, `difference`,
   `symmetric_difference`, `issubset`, `issuperset`, `isdisjoint` and the operators `| & - ^` of sets;
-  `frozenset`; `dict` of anything but a dict; a dict or set at module level (`PLY1810`), as a default
+  `dict` of anything but a dict; a dict or set at module level (`PLY1810`), as a default
   (`PLY1834`) or as an attribute (`PLY1840`).
+- **`frozenset`** (#1861) is the same set of the IR, of the type `frozenset[K]`, which is a type of its
+  own: a set never stands for a frozenset, nor the other way round. `frozenset()`, `frozenset(s)` and
+  `frozenset(iterable)` make one as `set` does, and the hint `frozenset[K]` (or `FrozenSet[K]`) takes
+  the elements a set takes. Everything a set does without changing itself works on it: `in`, `len`,
+  truth, the order-free built-ins above, `copy()`, `set(fs)`, and `==` with a set or a frozenset of the
+  same elements. `isinstance(x, set)` and `isinstance(x, frozenset)` are answered by the static type.
+  Every method that changes a set (`add`, `remove`, `discard`, `pop`, `clear`, `update` and the
+  `*_update` methods) is `PLY1842`, as a frozenset has no such attribute. A frozenset as a key or an
+  element, and a frozenset at module level, stay refused as a set does.
 
 ## Classes
 
@@ -511,7 +520,7 @@ the target has standard output: C# and JavaScript on node; every other backend r
 | `PLY1834` | a mutable default |
 | `PLY1840` | a class feature outside dataclasses, simple final classes and enums |
 | `PLY1841` | a generic declaration |
-| `PLY1842` | a `dict` or `set` operation outside the subset: a key that is no int, bool, str or plain object, an optional value, the iteration of a set where its order counts, a view kept as a value, a method other than those of [Dicts and sets](#dicts-and-sets) |
+| `PLY1842` | a `dict` or `set` operation outside the subset: a key that is no int, bool, str or plain object, an optional value, the iteration of a set where its order counts, a view kept as a value, a method other than those of [Dicts and sets](#dicts-and-sets), a change to a `frozenset` |
 | `PLY1843` | an exception construct outside the subset |
 | `PLY1844` | an attribute created dynamically |
 
