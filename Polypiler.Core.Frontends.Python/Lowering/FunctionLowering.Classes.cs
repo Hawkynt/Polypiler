@@ -22,7 +22,10 @@ internal sealed partial class FunctionLowering {
   private (IrExpr, PyType) Attribute(PyNode attribute) {
     var owner = attribute.Node("value")!;
     var name = attribute.Text("attr")!;
-    if (this.Scope.LibraryModule(owner) is not null && owner.Is("Name")) {
+    if (this.Scope.LibraryModule(owner) is { } library && owner.Is("Name")) {
+      if (library == "sys" && LibraryCallMap.SysValue(name) is not null)
+        return this.SysValue(attribute, name);
+
       return LibraryCallMap.Constant(this._module.Imports[owner.Text("id")!], name) is { } constant ? (constant.Value, constant.Type)
         : throw this.Refuse(attribute, PythonFrontend.EscapingFunctionDescriptor, SubsetCheck.Escaping(this.Quote(attribute)) + " (escaping function values: #753)");
     }
@@ -55,6 +58,9 @@ internal sealed partial class FunctionLowering {
 
     if (this.FileAttribute(name, owner) is { } file)
       return file;
+
+    if (PySys.ExitAttribute(owner.Type, name) is { } code)
+      return (new IrFieldLoad(new IrCast(IrType.Object(PySystemExit.Class.Type), owner.Value), PySystemExit.Class.Code), code);
 
     if (owner.Type.Kind != PyKind.Object)
       throw this.Unsupported(attribute, $"the attribute {name} of a value of the type {owner.Type}, which raises AttributeError,");
@@ -118,6 +124,13 @@ internal sealed partial class FunctionLowering {
       return (this.Effect(this.Helpers.EnumOf(this.Integer(value).Item1, type.EnumType!, type.Members.Select(member => member.Value).ToList(), type.Name)), PyType.Enum(type));
     }
 
+    if (type is { Name: PySystemExit.Name, Kind: ClassKind.BuiltinException }) {
+      if (call.Nodes("keywords").Count > 0 || arguments.Count > 1)
+        throw this.Refuse(call, PythonFrontend.UnsupportedExceptionDescriptor, $"exception construct 'a SystemExit made with other arguments than its code: {this.Quote(call)}' is not supported by the Python frontend");
+
+      return (this.SystemExitOf(arguments.Count == 0 ? null : arguments[0], false), PyType.Object(type));
+    }
+
     if (type.IsException) {
       if (call.Nodes("keywords").Count > 0 || arguments.Count > 1)
         throw this.Refuse(call, PythonFrontend.UnsupportedExceptionDescriptor, $"exception construct 'an exception made with other arguments than a message: {this.Quote(call)}' is not supported by the Python frontend");
@@ -145,6 +158,9 @@ internal sealed partial class FunctionLowering {
       return new IrNew(IrType.Object(library), IrExceptionClass.Constructor(library, 1), [message]);
 
     var declared = type.Kind == ClassKind.BuiltinException ? ClassDeclarations.Exception(type, this._context) : new DeclaredException(type.Ir!, type.Constructor!);
+    if (declared.Type == PySystemExit.Class.Type)
+      return NewSystemExit(message, new IrNone(PySystemExit.Class.Code.Type), new IrNull(IrType.String));
+
     return new IrNew(IrType.Object(declared.Type), declared.Constructor, [message]);
   }
 
