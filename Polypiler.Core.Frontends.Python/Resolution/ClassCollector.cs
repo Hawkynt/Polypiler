@@ -6,7 +6,7 @@ using Polypiler.Core.Frontends.Python.Model;
 namespace Polypiler.Core.Frontends.Python.Resolution;
 
 /// <summary>
-/// Reads a <c>class</c> statement into a <see cref="ClassModel"/>: a class without bases, a
+/// Reads a <c>class</c> statement into a <see cref="ClassModel"/>: a class without bases (or of <c>object</c> alone), a
 /// <c>@dataclass</c>, a <c>NamedTuple</c>, an <c>Enum</c> or <c>IntEnum</c> of integer members, or an
 /// exception class derived from a built-in exception or another of the module. <c>dataclass</c>,
 /// <c>Enum</c> and <c>NamedTuple</c> are recognised by the import that binds them, never by their bare
@@ -40,6 +40,10 @@ internal sealed class ClassCollector(ModuleModel module, List<Diagnostic> diagno
     }
 
     var bases = statement.Nodes("bases");
+    // object as the one base is no base: every class of Python 3 derives from it (#1933).
+    if (bases is [{ Kind: "Name" } only] && only.Text("id") == "object" && !this.Binds("object"))
+      bases = [];
+
     var (dataclass, frozen, eq) = (false, false, true);
     foreach (var decorator in statement.Nodes("decorator_list")) {
       if (this.Dataclass(decorator) is not { } options) {
@@ -80,6 +84,10 @@ internal sealed class ClassCollector(ModuleModel module, List<Diagnostic> diagno
     if (this.Body(type, statement))
       module.Classes[name] = type;
   }
+
+  /// <summary>Whether the module binds a name before the class statement: then it is no longer the built-in of that name.</summary>
+  private bool Binds(string name)
+    => module.Classes.ContainsKey(name) || module.Functions.ContainsKey(name) || module.Imports.ContainsKey(name) || module.Names.Contains(name);
 
   private void Generic(PyNode node, string what)
     => diagnostics.Add(module.File.At(node, PythonFrontend.UnsupportedGenericDescriptor, $"generic declaration '{what}' is not supported; generic classes and functions are imported by #472"));
