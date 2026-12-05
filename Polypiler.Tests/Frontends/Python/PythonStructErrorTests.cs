@@ -28,6 +28,7 @@ public sealed class PythonStructErrorTests {
   ("PropagatedToAnExceptionNotRaised", "import struct\n\n\ndef g(n: int) -> int:\n    return struct.unpack('<H', bytes(n))[0]\n\n\ndef f(n: int) -> str:\n    try:\n        return str(g(n))\n    except Exception as e:\n        return 'an Exception: ' + str(e)\n", 2L, "String 0"),
   ("RaisedByTheProgramNot", "import struct\n\n\ndef f(n: int) -> str:\n    try:\n        if n > 1:\n            raise struct.error('too big')\n        return 'small'\n    except struct.error as e:\n        return str(e)\n", 1L, "String small"),
   ("RaisedByTheProgram", "import struct\n\n\ndef f(n: int) -> str:\n    try:\n        if n > 1:\n            raise struct.error('too big')\n        return 'small'\n    except struct.error as e:\n        return str(e)\n", 2L, "String too big"),
+  ("RaisedWithoutAMessage", "import struct\n\n\ndef f(n: int) -> str:\n    try:\n        if n > 1:\n            raise struct.error\n        return 'small'\n    except struct.error as e:\n        return 'bare ' + str(e)\n", 2L, "String bare "),
   ("OfAModuleImportedUnderAnotherName", "import struct as s\n\n\ndef f(n: int) -> str:\n    try:\n        return str(s.unpack('<b', bytes(n))[0])\n    except s.error:\n        return 'short'\n", 0L, "String short"),
   ("OfAModuleImportedUnderAnotherNameNotRaised", "import struct as s\n\n\ndef f(n: int) -> str:\n    try:\n        return str(s.unpack('<b', bytes(n))[0])\n    except s.error:\n        return 'short'\n", 1L, "String 0")
   ];
@@ -71,5 +72,15 @@ public sealed class PythonStructErrorTests {
       Directory.Delete(work, true);
     }
   }
+
+  /// <summary>A name in an except clause that is no struct.error and no other exception class is refused by name.</summary>
+  [TestCase("import math\n\n\ndef f(n: int) -> int:\n    try:\n        return n\n    except math.pi:\n        return 0\n", "names no exception class")]
+  [TestCase("import math\n\n\ndef f(n: int) -> int:\n    try:\n        return n\n    except math.error:\n        return 0\n", "names no exception class")]
+  [TestCase("import struct\n\n\ndef f(n: int) -> int:\n    try:\n        return n\n    except struct.pack:\n        return 0\n", "names no exception class")]
+  [TestCase("import struct\n\n\ndef f(n: int) -> int:\n    try:\n        return n\n    except n.error:\n        return 0\n", "names no exception class")]
+  [TestCase("import struct\n\n\ndef f(n: int) -> int:\n    try:\n        return n\n    except struct.error.args:\n        return 0\n", "names no exception class")]
+  [TestCase("from struct import pack\n\n\ndef f(n: int) -> int:\n    try:\n        return n\n    except pack:\n        return 0\n", "names no exception class")]
+  public void BeyondTheSubset_IsRefused(string source, string named)
+    => Assert.That(PythonSnippet.Refusals(source), Has.Some.Contains(named).And.None.Contains("PLY0001"));
 
 }

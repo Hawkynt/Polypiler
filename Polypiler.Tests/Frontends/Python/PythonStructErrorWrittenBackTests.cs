@@ -1,5 +1,7 @@
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
+using Polypiler.Core.Frontends.Python.Model;
+using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
 
 namespace Polypiler.Tests.Frontends.Python;
@@ -31,6 +33,14 @@ public sealed class PythonStructErrorWrittenBackTests {
     var translated = PythonFixtures.Translate(PythonSnippet.Module("class StructError(Exception):\n    pass\n\n\ndef f(n: int) -> int:\n    if n > 1:\n        raise StructError('x')\n    return n\n"));
     Assert.That(translated.Problems, Is.Empty);
     Assert.That(translated.Source, Does.Contain("class StructError(Exception):"));
+  }
+
+  /// <summary>The Python name of a class: of the library, the built-in a declared class stands for, or the class's own.</summary>
+  [Test]
+  public void ThePythonNameOfAClass_IsItsBuiltInElseItsName() {
+    Assert.That(Classes.PythonName(IrExceptionClass.ArgumentException), Is.EqualTo("ValueError"));
+    Assert.That(Classes.PythonName(new IrClassType("StructError") { Builtin = "struct.error" }), Is.EqualTo("struct.error"));
+    Assert.That(Classes.PythonName(new IrClassType("StructError")), Is.EqualTo("StructError"));
   }
 
 }
