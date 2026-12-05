@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Polypiler.Core.Frontends.Python.Ast;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Frontends.Python.Model;
@@ -73,9 +74,23 @@ internal sealed class Classes {
   /// <summary>Whether a name is a built-in exception of the import.</summary>
   public static bool IsBuiltinException(string name) => _library.ContainsKey(name) || _aliases.Contains(name) || (_declared.ContainsKey(name) && name != "error");
 
-  /// <summary>A class of the module or a built-in exception by its name, or <see langword="null"/>.</summary>
-  public static ClassModel? Of(ModuleModel module, string name)
-    => module.Classes.TryGetValue(name, out var type) ? type : IsBuiltinException(name) ? Builtin(name) : null;
+  /// <summary>
+  /// The class a name the scope binds to a class names: of the module, imported from another module of the
+  /// import (#1955), or a built-in exception.
+  /// </summary>
+  public static ClassModel Of(ModuleModel module, string name)
+    => module.Classes.TryGetValue(name, out var type) ? type
+      : module.Imports.GetValueOrDefault(name) is { User: { } user, Name: { } imported } ? user.Classes[imported]
+      : Builtin(name);
+
+  /// <summary>
+  /// The class a class reference names: a name bound to a class, as <see cref="Of"/>, or <c>m.C</c> of a module
+  /// of the import (#1955), whose owner the subset check has found bound to an import; <see langword="null"/>
+  /// where that import is no module of the import or the module has no class of the name.
+  /// </summary>
+  public static ClassModel? Named(ModuleModel module, PyNode node)
+    => node.Kind == "Name" ? Of(module, node.Text("id")!)
+      : module.Imports[node.Node("value")!.Text("id")!] is { User: { } user, Name: null } ? user.Classes.GetValueOrDefault(node.Text("attr")!) : null;
 
   /// <summary>The class of a built-in exception; <c>error</c> is <c>struct.error</c>.</summary>
   public static ClassModel Builtin(string name) => Current.Make(name);

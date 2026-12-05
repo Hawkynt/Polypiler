@@ -102,6 +102,8 @@ internal static class ScopeResolver {
   private static Binding Module(ModuleModel module, string name)
     => module.Functions.ContainsKey(name) ? Binding.Function
       : module.Classes.ContainsKey(name) ? Binding.Class
+      // A class imported from another module of the import (#1955) is bound as one of the module's own.
+      : module.Imports.GetValueOrDefault(name) is { User: { } user, Name: { } imported } && user.Classes.ContainsKey(imported) ? Binding.Class
       : Classes.IsBuiltinException(name) && !module.Names.Contains(name) && !module.Imports.ContainsKey(name) ? Binding.Class
       : module.GlobalVariables.ContainsKey(name) ? Binding.Global
       : module.Names.Contains(name) ? Binding.Constant

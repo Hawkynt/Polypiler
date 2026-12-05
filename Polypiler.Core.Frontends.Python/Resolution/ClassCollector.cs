@@ -166,6 +166,12 @@ internal sealed class ClassCollector(ModuleModel module, List<Diagnostic> diagno
         return ClassKind.IntEnum;
     }
 
+    // A class of another module of the import (#1955): a plain class or an exception class, as one of the module's own.
+    if (this.Imported(@base) is { Kind: ClassKind.Plain or ClassKind.Exception } imported) {
+      parent = imported;
+      return imported.Kind;
+    }
+
     if (@base.Is("Name")) {
       var name = @base.Text("id")!;
       if (module.Classes.TryGetValue(name, out var declared) && declared.IsException) {
@@ -187,6 +193,17 @@ internal sealed class ClassCollector(ModuleModel module, List<Diagnostic> diagno
 
     return null;
   }
+
+  /// <summary>
+  /// The class of another module of the import a base names (#1955): <c>X</c> of <c>from m import X</c> (or
+  /// <c>as Y</c>), or <c>m.X</c> of <c>import m</c> (or <c>as y</c>, or <c>from pkg import m</c>); <see langword="null"/> for any other.
+  /// </summary>
+  private ClassModel? Imported(PyNode @base) => @base.Kind switch {
+    "Name" when module.Imports.GetValueOrDefault(@base.Text("id")!) is { User: { } user, Name: { } name } => user.Classes.GetValueOrDefault(name),
+    "Attribute" when @base.Node("value") is { Kind: "Name" } held && module.Imports.GetValueOrDefault(held.Text("id")!) is { User: { } user, Name: null }
+      => user.Classes.GetValueOrDefault(@base.Text("attr")!),
+    _ => null
+  };
 
   /// <summary>Reads the body of a class into its fields, members and methods; <see langword="false"/> where it was refused.</summary>
   private bool Body(ClassModel type, PyNode statement) {

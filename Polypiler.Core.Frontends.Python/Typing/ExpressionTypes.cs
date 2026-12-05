@@ -34,6 +34,13 @@ internal sealed record Scope(ModuleModel Module, FunctionModel? Function, IReadO
     return Classes.Of(this.Module, id);
   }
 
+  /// <summary>The class a class reference names (#1955): a name bound to a class, or <c>m.C</c> of a module of the import; <see langword="null"/> for any other.</summary>
+  public ClassModel? ClassNamed(PyNode node) => node.Kind switch {
+    "Name" when this.Resolve(node) == Binding.Class => this.Class(node),
+    "Attribute" when this.UserModule(node.Node("value")!) is { } user => user.Classes.GetValueOrDefault(node.Text("attr")!),
+    _ => null
+  };
+
   /// <summary>The function a name of a function node binds: of the module, nested, or imported from a module of the import.</summary>
   public FunctionModel? FunctionNamed(PyNode name) {
     var id = name.Text("id")!;
