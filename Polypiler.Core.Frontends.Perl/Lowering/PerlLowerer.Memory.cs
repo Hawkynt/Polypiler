@@ -174,12 +174,15 @@ internal sealed partial class PerlLowerer {
     // A single array target: `my @a = (1, 2, 3);`
     if (lhsItems is [PerlVariable { Sigil: '@', Lexical: { } arrSlot } array]) {
       var exprs = rhsItems.Select(e => this.LiftExpr(e, PerlWant.List)).ToArray();
-      var elemType = exprs.Length > 0 ? exprs[0].Type : IrType.I64;
-      var listType = IrType.List(elemType);
-      var init = new IrCollection(IrCollectionOp.ListOf, listType, exprs.Select(e => this.ToType(e, elemType)).ToArray());
-      if (this.TryLocal(arrSlot, out var existing))
-        statements.Add(new IrAssign(existing, init));
-      else {
+      // An array declared before keeps its element type.
+      if (this.TryLocal(arrSlot, out var existing)) {
+        var held = existing.Type.Element!;
+        statements.Add(new IrAssign(existing, new IrCollection(IrCollectionOp.ListOf, existing.Type, exprs.Select(e => this.ToType(e, held)).ToArray())));
+      } else {
+        // The items share one type, the wider of numbers of one kind, or are scalars of any kind (#1953).
+        var elemType = exprs.Length > 0 ? exprs.Skip(1).Aggregate(exprs[0].Type, (shared, e) => this.CommonOrVariant(Sample(shared), e)) : IrType.I64;
+        var listType = IrType.List(elemType);
+        var init = new IrCollection(IrCollectionOp.ListOf, listType, exprs.Select(e => this.ToCommon(e, elemType)).ToArray());
         var local = this.DeclareLocal(array.Name, listType, arrSlot);
         statements.Add(new IrDeclare(local, init));
       }
