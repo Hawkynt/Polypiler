@@ -11,11 +11,12 @@ namespace Polypiler.Core.Frontends.VBScript.Lowering;
 /// gets a class of its own, written below in VBScript, whose object the call makes. Its entries live in
 /// two maps of the IR in insertion order, from the canonical text of a key to the key as given and to
 /// its value; the members reach them through the built-ins <c>PlyIrDict…</c>, which the lowering takes
-/// only inside this class. A key's text is <c>E</c> for <c>Empty</c>, <c>N</c> for <c>Null</c>, <c>S</c>
-/// and the string, in lower case under text comparison, and <c>D</c> and the shortest digits of the
+/// only inside this class. A key's text is <c>N</c> for <c>Null</c>, <c>S</c> and the string, in lower
+/// case under text comparison, <c>S</c> alone for <c>Empty</c> as for <c>""</c>, as Microsoft's cscript
+/// takes them for one key, <c>O</c> and the number of an object in the order the dictionary first saw it,
+/// kept in a second dictionary made when the first object comes, so that an object is a key by identity, and <c>D</c> and the shortest digits of the
 /// <c>Double</c> of a number of any subtype, so that <c>1</c>, <c>CLng(1)</c>, <c>1.0</c> and
-/// <c>CByte(1)</c> are one key and <c>"1"</c> is another. An object as a key raises 5, where VBScript
-/// would compare it by identity.
+/// <c>CByte(1)</c> are one key and <c>"1"</c> is another.
 /// </summary>
 internal static class VBScriptDictionary {
 
@@ -29,16 +30,31 @@ internal static class VBScriptDictionary {
   private const string Source = """
     Class {0}
       Private mode
+      Private seen
 
       Private Sub Class_Initialize()
         mode = 0
       End Sub
 
+      Private Function ObjectNumber(o)
+        Dim i, all
+        If IsEmpty(seen) Then Set seen = New {0}
+        all = seen.Items
+        For i = 0 To UBound(all)
+          If all(i) Is o Then
+            ObjectNumber = i
+            Exit Function
+          End If
+        Next
+        ObjectNumber = seen.Count
+        seen.Add ObjectNumber, o
+      End Function
+
       Private Function KeyText(k)
         Dim number
         Select Case VarType(k)
           Case 0
-            KeyText = "E"
+            KeyText = "S"
           Case 1
             KeyText = "N"
           Case 8
@@ -54,6 +70,8 @@ internal static class VBScriptDictionary {
             Else
               KeyText = "D" & PlyIrDictNumber(number)
             End If
+          Case 9
+            KeyText = "O" & ObjectNumber(k)
           Case Else
             Err.Raise 5
         End Select

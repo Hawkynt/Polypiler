@@ -32,9 +32,11 @@ public sealed class VBScriptDictionaryTests {
     new object?[] { "Dim g\nSub Fill(x)\n  x.Add \"k\", 1\n  x(\"j\") = x(\"k\") + 1\nEnd Sub\nSet g = CreateObject(\"scripting.dictionary\")\nFill g\nFunction Total(x)\n  Dim k\n  For Each k In x : Total = Total + x(k) : Next\nEnd Function\nWScript.Echo Total(g) & g.Count\n", "32", null },
     // A class of the script named as the frontend's own: the dictionary takes another name.
     new object?[] { "Class PlyDictionary\n  Public V\nEnd Class\nDim o, d\nSet o = New PlyDictionary\nSet d = CreateObject(\"Scripting.Dictionary\")\nd.Add 1, 2\nWScript.Echo TypeName(o) & \" \" & TypeName(d) & d(1)\n", "PlyDictionary Dictionary2", null },
-    // Errors: a duplicate Add, Remove of a missing key, CompareMode on a filled dictionary, an object as a key, a member it does not have.
+    // Errors: a duplicate Add, Remove of a missing key, CompareMode on a filled dictionary, a member it does not have.
     new object?[] { New + "On Error Resume Next\nd.Add 1, \"a\"\nd.Add 1, \"b\"\nWScript.Echo Err.Number & d(1) : Err.Clear\nd.Remove \"nope\"\nWScript.Echo Err.Number & d.Count : Err.Clear\nd.CompareMode = 1\nWScript.Echo Err.Number & d.CompareMode : Err.Clear\nd.Foo\nWScript.Echo Err.Number : Err.Clear\n", "457a\n328111\n50\n438", null },
-    new object?[] { New + "On Error Resume Next\nd.Add d, 1\nWScript.Echo Err.Number & \" \" & d.Count\n", "5 0", "0 1" },
+    new object?[] { New + "On Error Resume Next\nd.Add d, 1\nWScript.Echo Err.Number & \" \" & d.Count\n", "0 1", null },
+    // An object is a key by identity: the same object finds its entry, another object is another key.
+    new object?[] { "Class Box\n  Public V\nEnd Class\nDim a, b, k\nSet a = New Box\nSet b = New Box\n" + New + "d.Add a, 1\nd(b) = 2\nd(a) = d(a) + 10\nWScript.Echo d.Count & d(a) & d(b) & d.Exists(a) & d.Exists(New Box)\nFor Each k In d : WScript.Echo TypeName(k) & (k Is b) : Next\nd.Remove a\nWScript.Echo d.Count & d.Exists(a) & d.Exists(b)\n", "2112TrueFalse\nBoxFalse\nBoxTrue\n1FalseTrue", null },
     new object?[] { New + "On Error Resume Next\nd.Add \"a\", 1\nd.Add \"b\", 2\nd.Key(\"q\") = \"r\"\nWScript.Echo Err.Number : Err.Clear\nd.Key(\"a\") = \"b\"\nWScript.Echo Err.Number & Join(d.Keys, \"\") : Err.Clear\n", "32811\n457ab", null },
     new object?[] { New + "d.Add 1, 2\nd.Add 3, 4\nOn Error Resume Next\nd.Add 1, 5\nWScript.Echo Err.Description\n", "This key is already associated with an element of this collection", null },
     // Boundaries: an empty dictionary, one entry, RemoveAll then Add, a key removed and added again.
@@ -48,7 +50,7 @@ public sealed class VBScriptDictionaryTests {
     new object?[] { New + "d.Add True, \"t\"\nOn Error Resume Next\nd.Add -1, \"m\"\nWScript.Echo Err.Number & d.Count & d(CDate(-1))\n", "4571t", null },
     new object?[] { New + "d(0.1 + 0.2) = \"x\"\nd(0.3) = \"y\"\nd(CSng(1.5)) = \"s\"\nd(1.5) = \"t\"\nWScript.Echo d.Count & d(CSng(1.5))\n", "3t", "2t" },
     new object?[] { New + "d.Add CCur(2), \"c\"\nWScript.Echo d.Count\nWScript.Echo d(2)\n", "1\nc", "445" },
-    new object?[] { New + "On Error Resume Next\nd.Add Empty, \"e\"\nd.Add \"\", \"s\"\nd.Add Null, \"n\"\nWScript.Echo d.Count & d(Empty) & d(\"\") & d(Null)\n", "3esn", "2een" },
+    new object?[] { New + "On Error Resume Next\nd.Add Empty, \"e\"\nd.Add \"\", \"s\"\nd.Add Null, \"n\"\nWScript.Echo d.Count & d(Empty) & d(\"\") & d(Null)\n", "2een", null },
     new object?[] { New + "d(\"Q\") = 1\nd(\"q\") = 2\nWScript.Echo d.Count & d(\"Q\") & d(\"q\")\nDim e\nSet e = CreateObject(\"Scripting.Dictionary\")\ne.CompareMode = 1\ne(\"Abc\") = 1\ne(\"aBC\") = 2\nWScript.Echo e.Count & Join(e.Keys) & e(\"ABC\") & e.Exists(\"abc\")\n", "212\n1Abc2True", null },
     new object?[] { New + "d(\"k\") = 5\nWScript.Echo d(\"k\") = d.Item(\"k\")\n", "-1", null },
     // A dictionary in a local, bound statically: Set of the default member, For Each, the members.
