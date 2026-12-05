@@ -76,6 +76,9 @@ internal sealed partial class FunctionLowering {
   /// <summary><c>a[i]</c> and <c>a[i:j:k]</c>.</summary>
   private (IrExpr, PyType) Subscript(PyNode subscript) {
     var index = subscript.Node("slice")!;
+    if (this.Scope.LibraryModule(subscript.Node("value")!) == "os.environ")
+      return (this.Effect(this.Helpers.OsEnvironItem(this.EnvironmentKey(index))), PyType.Str);
+
     var container = index.Is("Slice") ? this.Value(subscript.Node("value")!) : this.TakenApart(subscript.Node("value")!);
     if (index.Is("Slice"))
       return this.Slice(subscript, container, index);
