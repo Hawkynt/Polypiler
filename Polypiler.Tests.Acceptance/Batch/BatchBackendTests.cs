@@ -281,7 +281,7 @@ public sealed class BatchBackendTests {
         }
       }
       """;
-    Verify(source, 21);
+    Verify(source, 22);
   }
 
   [Test, RequiresToolchain("cmd")]
