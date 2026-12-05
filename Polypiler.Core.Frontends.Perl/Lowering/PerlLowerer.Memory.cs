@@ -83,7 +83,7 @@ internal sealed partial class PerlLowerer {
 
     // `my $x = EXPR;`
     if (target is PerlDeclaration { Parenthesized: false, Variables: [{ Sigil: '$', Lexical: { } slot } variable] } declaration) {
-      if (declaration.Kind == PerlDeclarator.Our)
+      if (!this.IsLexicalVariable(slot))
         throw this.Fail(PerlFrontend.MagicUnsupported, $"global scalar ${variable.Name}");
       if (this._closureLocals.ContainsKey(slot))
         throw this.Fail(PerlFrontend.EscapingClosure, variable.Name, cause: "OBJ-CLOSURES");
@@ -99,7 +99,7 @@ internal sealed partial class PerlLowerer {
     }
 
     // `my @a = (...)`, `my %h = (...)`, `my ($x, $y) = (...)`, `($x, $y) = ...`, `@a = ...`, `%h = ...`
-    if (target is PerlDeclaration { Kind: PerlDeclarator.My or PerlDeclarator.State } listDeclaration)
+    if (target is PerlDeclaration listDeclaration && (listDeclaration.Kind is PerlDeclarator.My or PerlDeclarator.State || listDeclaration.Variables.All(variable => variable.Lexical is { } lexical && this.IsLexicalVariable(lexical))))
       return this.LowerListAssign(value, listDeclaration.Variables.Cast<PerlExpr>().ToList(), statements);
     if (target is PerlList { Parenthesized: true } targetList)
       return this.LowerListAssign(value, targetList.Items, statements);
@@ -114,7 +114,7 @@ internal sealed partial class PerlLowerer {
     if (target is PerlElement { Aggregate: PerlVariable { Sigil: '@', Name: "_" } })
       throw this.Fail(PerlFrontend.SubUnsupported, "writing to @_/argument aliasing");
 
-    if (target is PerlVariable { Sigil: '$', Lexical: { Kind: not PerlDeclarator.Our } lexical } scalar) {
+    if (target is PerlVariable { Sigil: '$', Lexical: { } lexical } scalar && this.IsLexicalVariable(lexical)) {
       if (this._closureLocals.ContainsKey(lexical))
         throw this.Fail(PerlFrontend.EscapingClosure, scalar.Name, cause: "OBJ-CLOSURES");
       this.EmitScalarAssign(lexical, scalar.Name, this.LiftScalarValue(value), statements);
@@ -154,7 +154,7 @@ internal sealed partial class PerlLowerer {
 
   private bool StoreBack(PerlExpr target, IrExpr val, List<IrStmt> statements) {
     switch (target) {
-      case PerlVariable { Sigil: '$', Lexical: { Kind: not PerlDeclarator.Our } lexical } scalar:
+      case PerlVariable { Sigil: '$', Lexical: { } lexical } scalar:
         this.EmitScalarAssign(lexical, scalar.Name, val, statements);
         return true;
       case PerlVariable { Sigil: '$', Name: "_" } when this._topicVar is not null:
@@ -328,7 +328,7 @@ internal sealed partial class PerlLowerer {
   private IrExpr ListOfItems(IReadOnlyList<PerlExpr> rhsItems, List<IrStmt> statements, IrType? held = null) {
     var items = rhsItems.Select(item => (Spread: IsArrayItem(item) || IsListBlockCall(item), Value: this.LiftExpr(item, PerlWant.List))).ToArray();
     var types = items.Select(item => item.Spread ? item.Value.Type.Element! : item.Value.Type).ToArray();
-    // The items share one type, the wider of numbers of one kind, or are scalars of any kind (#1953).
+    // The items share one type, an array declared before (a package variable's too, #1945) keeps its own, the wider of numbers of one kind, or are scalars of any kind (#1953).
     var elemType = held ?? (types.Length > 0 ? types.Skip(1).Aggregate(types[0], (shared, type) => this.CommonOrVariant(Sample(shared), Sample(type))) : IrType.I64);
     IrExpr Converted(IrExpr value) => held is null ? this.ToCommon(value, elemType) : this.ToType(value, elemType);
     var listType = IrType.List(elemType);
@@ -344,7 +344,7 @@ internal sealed partial class PerlLowerer {
       }
       var inner = value.Type.Element!;
       // The elements of an array among scalars of any kind are boxed one by one.
-      if (inner != elemType && !(elemType.IsVariant && held is null))
+      if (inner != elemType && !elemType.IsVariant)
         throw this.Fail(PerlFrontend.ArrayUnsupported, $"an array of {inner} in a list of {elemType}");
       var element = this.TempLocal(inner, "_e");
       var source = value.Type.IsArray ? new IrCollection(IrCollectionOp.ListFromArray, IrType.List(inner), [value]) : value;
@@ -458,9 +458,9 @@ internal sealed partial class PerlLowerer {
   /// <summary>The aggregate an element reads: a lexical array or hash, or the reference a subscript chain or an expression gives.</summary>
   private IrExpr LowerAggregate(PerlExpr aggregate) {
     switch (aggregate) {
-      case PerlVariable { Sigil: '@', Lexical: { Kind: not PerlDeclarator.Our } a } array:
+      case PerlVariable { Sigil: '@', Lexical: { } a } array when this.IsLexicalVariable(a):
         return this.LowerPadAvRead(a, array.Name);
-      case PerlVariable { Sigil: '%', Lexical: { Kind: not PerlDeclarator.Our } h } hash:
+      case PerlVariable { Sigil: '%', Lexical: { } h } hash when this.IsLexicalVariable(h):
         return this.LowerPadHvRead(h, hash.Name);
       case PerlVariable { Sigil: '%' or '@' } global:
         if (_magicGlobals.Contains(ShortName(global.Name)))

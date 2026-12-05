@@ -169,6 +169,7 @@ internal sealed partial class PerlLowerer {
     if (this._subs.Count == 0 && !testFile && functions.Count == 0 && program is null)
       throw new Refusal(PerlFrontend.SubUnsupported, "a file without subroutines", 1);
 
+    this.CollectPackageVariables();
     foreach (var (key, entry) in this._subs.Where(sub => !this._replaced.Contains(sub.Key))) {
       this._signatures[key] = (this.ReturnTypeOf(entry.Package, entry.Name), this.PredictParameterTypes(entry.Package, entry.Name, entry.Sub));
       if (this._argsList is not null)

@@ -125,14 +125,14 @@ internal sealed partial class PerlLowerer {
   private IrExpr LowerVariable(PerlVariable variable, PerlWant want) {
     switch (variable.Sigil) {
       case '$':
-        if (variable.Lexical is { Kind: not PerlDeclarator.Our } lex) {
+        if (variable.Lexical is { } lex && this.IsLexicalVariable(lex)) {
           if (this.TryLocal(lex, out var local))
             return new IrLocalRef(local);
           throw this.Fail(PerlFrontend.ScalarUnsupported, $"the lexical ${variable.Name} of an enclosing scope");
         }
         return this.LowerGlobalScalarRead(variable.Name);
       case '@':
-        if (variable.Lexical is { Kind: not PerlDeclarator.Our } arrayLex)
+        if (variable.Lexical is { } arrayLex && this.IsLexicalVariable(arrayLex))
           return this.LowerPadAvRead(arrayLex, variable.Name);
         if (variable.Name == "_")
           return this._argsList is { } args ? new IrLocalRef(args) : throw this.Fail(PerlFrontend.SubUnsupported, "@_ outside parameter unpacking");
@@ -140,7 +140,7 @@ internal sealed partial class PerlLowerer {
           throw this.Fail(PerlFrontend.MagicUnsupported, $"@{variable.Name}");
         throw this.Fail(PerlFrontend.ReferenceUnsupported, "array dereference");
       case '%':
-        if (variable.Lexical is { Kind: not PerlDeclarator.Our } hashLex)
+        if (variable.Lexical is { } hashLex && this.IsLexicalVariable(hashLex))
           return this.LowerPadHvRead(hashLex, variable.Name);
         if (_magicGlobals.Contains(variable.Name))
           throw this.Fail(PerlFrontend.MagicUnsupported, $"%{variable.Name}/@{variable.Name}");

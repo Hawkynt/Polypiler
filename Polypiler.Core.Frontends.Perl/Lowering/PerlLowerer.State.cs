@@ -30,7 +30,7 @@ internal sealed partial class PerlLowerer {
     var anonymous = program.SelectMany(statement => PerlWalk.Descendants(statement)).OfType<PerlAnonSub>().Select(anon => anon.Sub);
     var used = new HashSet<PerlLexical>(Lexicals(functions.Concat(anonymous)), ReferenceEqualityComparer.Instance);
     used.ExceptWith(Lexicals(this._document.Subs.Select(declaration => declaration.Sub).Where(sub => !functions.Contains(sub))));
-    var taken = this._subs.Values.Select(entry => entry.Name).Append(this.ProgramName()).ToHashSet();
+    var taken = this._subs.Values.Select(entry => entry.Name).Append(this.ProgramName()).Concat(this._globals.Select(global => global.Name)).ToHashSet();
 
     foreach (var (lexical, type) in this.DeclaredTypes(program, used)) {
       var name = lexical.Name;

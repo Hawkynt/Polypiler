@@ -452,7 +452,7 @@ internal sealed partial class PerlLowerer {
     var seen = new HashSet<string>(StringComparer.Ordinal);
     foreach (var (_, sub) in pkg.Functions) {
       foreach (var node in PerlWalk.Descendants(sub.Body!, intoSubs: false)) {
-        if (node is not PerlVariable { Sigil: '%', Lexical: { Kind: not PerlDeclarator.Our } } hash)
+        if (node is not PerlVariable { Sigil: '%', Lexical.Kind: PerlDeclarator.My or PerlDeclarator.State } hash)
           continue;
         var rawName = hash.Name;
         if (!seen.Add(rawName))

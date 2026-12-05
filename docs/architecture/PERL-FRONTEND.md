@@ -137,6 +137,17 @@ assigned to a hash replaces the hash. Still refused, from the enclosing scope as
 declared as a fixed array or a reference, a lexical of a nested block, one a method uses, and one
 declared after the first statement `main` refuses.
 
+Package variables (#1945, perlmod "Packages" and "Symbol Tables"): a scalar, an array or a hash that no
+pad holds is the entry of the current package's symbol table, `$Pkg::name` and `$::name` (main) name one
+explicitly, and an `our` declaration aliases the entry for the rest of its scope. Both parsers bind such a
+name to one entry per package, sigil and name - a lexical of the kind `Package` that no pad lists, so
+the outline of the pads stays perl's - and leave perl's special variables (`$_`, `@ARGV`, `%ENV`, `$a`,
+`$b`, ...) and the arrays the module system reads (`@ISA`, `@EXPORT`, `$VERSION`, ...) unbound. Each entry
+is a global of the module, kept as the state of a script is and shared by every function: a scalar of any
+kind, a list or a map of scalars of any kind, `undef` or empty before any assignment. The global of a
+package other than `main` is named after it (`A_B_x`). `local` of a package variable, typeglobs and
+symbolic references stay refused.
+
 `sprintf FORMAT, LIST` and `printf FORMAT, LIST` take a constant format (#1904), which the lowering
 parses into literal text and directives: `%%`, `%c`, `%s`, `%d`/`%i`/`%D`, `%u`/`%U`, `%o`/`%O`, `%x`,
 `%X`, `%b`, `%B`, `%e`, `%E`, `%f`, `%F`, `%g`, `%G`, with the flags space, `+`, `-`, `0` and `#`, a

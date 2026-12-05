@@ -416,7 +416,7 @@ public sealed class PerlFrontendCoverageTests {
       ("sub f { my ($s) = @_; my $r = { $s => 1 }; return 1; }", "f.s: str\nf.return: i32", "PLY1741"),
       ("sub f { my $fn = sub { return 1; }; $fn = sub { return 2; }; return 1; }", "", "PLY1732"),
       ("sub f { my ($r) = @_; die $r; }", "f.r: record{ x: i32 }\nf.return: void", "PLY1742"),
-      ("sub f { return $::unknown_g; }", "f.return: i32", "PLY1743"),
+      ("sub f { return $::VERSION; }", "f.return: i32", "PLY1743"),
       ("sub f { my ($s) = @_; return pack($s, 1); }", "f.s: str\nf.return: seq<u8>", "PLY1723"),
       ("sub f { my ($n) = @_; return pack('V', $n); }", "f.n: u32\nf.return: seq<u8>", "PLY1723"),
       ("sub f { my ($b) = @_; return unpack('x2 C', $b); }", "f.b: seq<u8>\nf.return: u8", "PLY1723"),
@@ -599,11 +599,11 @@ public sealed class PerlFrontendCoverageTests {
       ("sub f { my ($a) = @_; push @$a, 1; return 1; }", "f.a: seq<i32>\nf.return: i32", "PLY1720"),
       ("sub f { my ($n) = @_; return \\($n + 1); }", "f.n: i32\nf.return: i32", "PLY1721"),
       ("sub f { return @ARGV; }", "f.return: i32", "PLY1743"),
-      ("sub f { return @::other_arr; }", "f.return: i32", "PLY1721"),
+      ("sub f { return @::EXPORT; }", "f.return: i32", "PLY1721"),
       ("sub f { my ($s) = @_; use integer; return $s + 1; }", "f.s: str\nf.return: i64", "PLY1702"),
       ("sub f { return \"\\x{100}\"; }", "f.return: str", "PLY1722"),
       ("sub f { return $_; }", "f.return: i32", "PLY1710"),
-      ("sub f { return $::other_global; }", "f.return: i32", "PLY1743"),
+      ("sub f { return $::AUTOLOAD; }", "f.return: i32", "PLY1743"),
       ("sub f { last OUTER; }", "f.return: i32", "PLY1711"),
     };
     foreach (var (source, c, expectedCode) in moreRefusals) {

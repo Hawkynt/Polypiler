@@ -143,7 +143,7 @@ internal sealed partial class PerlLowerer {
 
     // `$x++` and `--$x` of a scalar of any kind as a statement: its value is not wanted.
     if (want == PerlWant.Void && expression is PerlStep { Target: PerlVariable { Sigil: '$' } variable } step
-        && (variable.Lexical is { Kind: not PerlDeclarator.Our } lexical && this.TryLocal(lexical, out var stepped) || variable is { Name: "_", Lexical: null } && (stepped = this._topicVar!) is not null)
+        && (variable.Lexical is { } lexical && this.IsLexicalVariable(lexical) && this.TryLocal(lexical, out var stepped) || variable is { Name: "_", Lexical: null } && (stepped = this._topicVar!) is not null)
         && stepped.Type.IsVariant) {
       statements.Add(this.DynamicStep(stepped, step.Increment));
       return;
