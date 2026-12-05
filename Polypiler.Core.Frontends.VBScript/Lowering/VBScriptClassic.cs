@@ -118,6 +118,7 @@ internal static class VBScriptClassic {
     VbsIfStmt conditional => conditional.ThenBody.Concat(conditional.ElseIfs.SelectMany(branch => branch.Body)).Concat(conditional.ElseBody ?? []),
     VbsSelectStmt choice => choice.Cases.SelectMany(section => section.Body).Concat(choice.ElseBody ?? []),
     VbsDoLoopStmt loop => loop.Body,
+    VbsWithStmt block => block.Body,
     _ => []
   };
 
@@ -208,12 +209,51 @@ internal static class VBScriptClassic {
       return statement switch {
         VbsForEachStmt loop => ForEach(loop),
         VbsConstDecl constants => [.. constants.Constants.Select(constant => new VbaLocalConst(constant.Name, null, Constant(constant.Value), constant.Line))],
+        VbsWithStmt block => With(block),
         _ => [Statement(statement)]
       };
     } catch (Refused refused) {
       return [new VbaUnsupported(refused.Construct, refused.Line)];
     }
   }
+
+  /// <summary>The subjects of the <c>With</c> blocks the conversion is in, the innermost on top (#1881).</summary>
+  [ThreadStatic]
+  private static Stack<VbaExpr>? _with;
+
+  /// <summary>
+  /// <c>With subject</c> (#1881): the statements of its body, in which a member with nothing before it is
+  /// one of the subject. A member of the host or of <c>Err</c>, which the frontend takes by name, is the
+  /// subject as written; any other subject is evaluated once, at the <c>With</c>, into a holder of the
+  /// procedure that the block declares.
+  /// </summary>
+  private static IEnumerable<VbaStatement> With(VbsWithStmt block) {
+    var subject = Expression(block.Subject);
+    var statements = new List<VbaStatement>();
+    if (!ByName(block.Subject)) {
+      var holder = $"plyWith{block.Line}_{block.Column}";
+      statements.Add(new VbaDim([new VbaVariable(holder, null, false, [], block.Line)], block.Line));
+      statements.Add(new VbaSet(new VbaName(holder, "", block.Line), subject, block.Line));
+      subject = new VbaName(holder, "", block.Line);
+    }
+
+    _with ??= new();
+    _with.Push(subject);
+    try {
+      statements.AddRange(Statements(block.Body));
+    } finally {
+      _with.Pop();
+    }
+
+    return statements;
+  }
+
+  /// <summary>Whether a subject is a member of <c>WScript</c> or <c>Err</c>, which the frontend takes by its name, not as a value.</summary>
+  private static bool ByName(VbsExpr subject) => subject switch {
+    VbsMemberExpr member => ByName(member.Target),
+    VbsIdentExpr name => name.Name.Equals("WScript", StringComparison.OrdinalIgnoreCase) || name.Name.Equals("Err", StringComparison.OrdinalIgnoreCase),
+    _ => false
+  };
 
   /// <summary><c>For Each item In collection</c>: the counter and the holder of the collection declared, then the loop over it.</summary>
   private static IEnumerable<VbaStatement> ForEach(VbsForEachStmt loop) {
@@ -274,6 +314,8 @@ internal static class VBScriptClassic {
     VbsCallOrIndexExpr call => new VbaCall(Expression(call.Target), [.. call.Arguments.Select(Expression)], call.Line),
     VbsMemberExpr member => new VbaMember(Expression(member.Target), member.Member, member.Line),
     VbsParenExpr parenthesized => new VbaParenthesized(Expression(parenthesized.Inner), parenthesized.Line),
+    // cscript refuses a member with nothing before it outside a With: "Invalid or unqualified reference".
+    VbsWithExpr outside => _with is { Count: > 0 } subjects ? subjects.Peek() : throw new Refused("a member with no object before it outside a With block", outside.Line),
     _ => new VbaNew(((VbsNewExpr)expression).ClassName, expression.Line)
   };
 

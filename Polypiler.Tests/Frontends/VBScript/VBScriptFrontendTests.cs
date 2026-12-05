@@ -604,7 +604,7 @@ public sealed class VBScriptFrontendTests {
   [TestCase("Function F()\n  Dim x\n  x = a.\nEnd Function", VBScriptFrontend.SyntaxErrorCode, null)]
   [TestCase("Class C\n  Property Bad P()\n  End Property\nEnd Class", VBScriptFrontend.SyntaxErrorCode, null)]
   // PLY2601: Unsupported constructs
-  [TestCase("Sub S()\n  With x\n  End With\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode, null)]
+  [TestCase("Sub S()\n  x = .y\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode, null)]
   [TestCase("Sub S()\n  Erase a, b\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode, null)]
   [TestCase("Sub S()\n  Execute \"x=1\"\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode, null)]
   [TestCase("Sub S()\n  ExecuteGlobal \"x=1\"\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode, null)]

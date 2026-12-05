@@ -34,6 +34,7 @@ IDENT Identifier
 INTEGER IntLiteral
 FLOAT FloatLiteral
 STRING StringLiteral
+WITHDOT WithDot
 MEMBER - Member VBScriptToken
 ZERO - Zero VBScriptToken
 LINEEND - LineEnd VBScriptToken
@@ -139,8 +140,6 @@ Eval KwEval
 @remove LoopEnd
 @remove WendWord
 @remove WendEnd
-@remove WithBlock
-@remove WithLine
 @remove WithEnd
 @remove Statements
 @remove Label
@@ -296,7 +295,7 @@ UpperBounds[List<VbsExpr>]: !')' f=&&(Bound) r=(',' e=&&(Bound) { e })* { Gather
     | k='Call' t=&&(Postfix) { CallStatement(k, t) }
     | k='Set' t=&&(Postfix) &&(ExpectedEqual) v=&&(Expression) { new VbsAssignStmt(t, v, true, k.Line, k.Column) }
     | k='On' &&(ExpectedError) t=&&(OnErrorTarget) { OnError(k, t) }
-    | k='With' (!EOF !('End' 'With') ANYTOKEN)* ('End' 'With')? { new VbsUnsupportedStmt(k.Text, k.Line, k.Column) }
+    | k='With' s=&&(Expression) b=&&(WithBlock) &&(ExpectedEnd) &&(WithClose) { new VbsWithStmt(s, b, k.Line, k.Column) }
     | k='Erase' n=&&(VariableName) m=(',' ANY*)? { this.Erase(k, n, m is not null) }
     | k=('Execute' | 'ExecuteGlobal' | 'Eval') ANY* { new VbsUnsupportedStmt(k.Text, k.Line, k.Column) }
     | h=&&(HERE) s=&&(Postfix) t=&&(CallTail) { CallOrAssign(h, s, t) }
@@ -310,6 +309,11 @@ UpperBounds[List<VbsExpr>]: !')' f=&&(Bound) r=(',' e=&&(Bound) { e })* { Gather
     | &&(HERE) { this.Missing("expected 'Resume Next' or 'GoTo 0' after 'On Error'") }
 
 @replace DoTest[VbsDoTest]: 'While' e=&&(Expression) { new VbsDoTest(false, e) } | 'Until' e=&&(Expression) { new VbsDoTest(true, e) }
+
+# With: the statements up to End With (#1881); a member with nothing before it in them is one of the subject.
+@replace WithBlock[List<VbsStmt>]: s=WithLine* Blanks? { s }
+@replace WithLine[VbsStmt]: Blanks? !EOF !('End' 'With') s=&&(Statement) &&(EndStatement) { s }
+@add WithClose[VBScriptToken]: 'With' | &&(HERE) { this.Expected("'With'") }
 
 @replace NextBlock[List<VbsStmt>]: s=NextLine* Blanks? { s }
 @replace NextLine[VbsStmt]: Blanks? !EOF !'Next' s=&&(Statement) &&(EndStatement) { s }
@@ -403,6 +407,7 @@ UpperBounds[List<VbsExpr>]: !')' f=&&(Bound) r=(',' e=&&(Bound) { e })* { Gather
     | t='Me' { new VbsMeExpr(t.Line, t.Column) }
     | t='New' c=&&(ClassName) { new VbsNewExpr(c.Text, t.Line, t.Column) }
     | '(' e=&&(Expression) &&(ExpectedClose) { Parenthesized(e) }
+    | d=WITHDOT n=&&(MemberName) { new VbsMemberExpr(new VbsWithExpr(d.Line, d.Column), n.Text, n.Line, n.Column) }
     | t=&&(HERE) ANY? { this.BadPrimary(t) }
 
 # ---------------------------------------------------------------- What must follow: the error where it is missing, and nothing consumed

@@ -172,6 +172,11 @@ arguments it is that call's first argument and a syntax error, as in Microsoft's
 A name the top level declares twice, by `Dim`, `Const`, a procedure or a class, in any letter case, is
 cscript's compile error "Name redefined" (#1882); a variable the script assigns without declaring it
 lives beside a class of its name.
+`With subject … End With` (#1881) evaluates its subject once into a holder the block declares, unless
+the subject is a member of `WScript` or `Err`, which the frontend takes by name; a `.Member` with
+nothing before it is a member of the innermost subject. The lexer tells the two dots apart: a `.` after
+a name, a number or `)` is a member access, any other is the start of a `With` member, so `p .X` is no
+member of `p`, as Wine's cscript reads it.
 
 The lexer, `VBScriptLexer.cs`, stays written by hand as the token source (ADR 1000 decision 3): `Rem`
 is a comment only at the start of a statement, `'@param` and `'@return` comments are tokens, and a
