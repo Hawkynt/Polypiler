@@ -139,6 +139,7 @@ public static partial class DosBatchEmitter {
     private bool _needsPopCountTable;
     private bool _needsMemory;
     private bool _needsStrings;
+    private bool _usesTempBatch;
     private bool _needsExceptions;
     private bool _needsIsa;
     private bool _needsInit;
@@ -418,7 +419,6 @@ public static partial class DosBatchEmitter {
     private static string ExitLabel(int id) => "E" + id.ToString("X3", CultureInfo.InvariantCulture);
     private static string CliLabel(int id) => "C" + id.ToString("X3", CultureInfo.InvariantCulture);
     private static string RetReg(int id) => "RF" + id.ToString("X2", CultureInfo.InvariantCulture);
-    private static string AdderLabel(char left, char right, char carry) => $"A{left}{right}{carry}";
 
     private string Label() {
       if (this._nextLabel == 0x10000000)
@@ -444,16 +444,31 @@ public static partial class DosBatchEmitter {
       this.ReserveVar(_continuation, 8);
     }
 
-    private void RequireAdder() {
+    private void RequirePairOperands() {
+      this.ReserveVar("ZA", 1);
+      this.ReserveVar("ZB", 1);
+    }
+
+    private void RequireCrumbTables() {
       this.RequireL0();
+      this.RequirePairOperands();
+      this.ReserveVar("ZH", 1);
+      this.ReserveVar("ZL", 1);
+      this.ReserveVar("Z1", 1);
+      this.ReserveVar("Z2", 1);
+      this.ReserveVar("ZU", 8);
+    }
+
+    private void RequireAdder() {
+      this.RequireCrumbTables();
       this._needsAdder = true;
     }
 
     private void RequireNot() { this.RequireL0(); this._needsNot = true; }
-    private void RequireAnd() { this.RequireL0(); this._needsAnd = true; }
-    private void RequireOr() { this.RequireL0(); this._needsOr = true; }
-    private void RequireXor() { this.RequireL0(); this._needsXor = true; }
-    private void RequireCompare() { this.RequireL0(); this.ReserveVar(_flag, 1); this._needsCompare = true; }
+    private void RequireAnd() { this.RequireCrumbTables(); this.ReserveVar("ZO", 1); this._needsAnd = true; }
+    private void RequireOr() { this.RequireCrumbTables(); this.ReserveVar("ZO", 1); this._needsOr = true; }
+    private void RequireXor() { this.RequireCrumbTables(); this.ReserveVar("ZO", 1); this._needsXor = true; }
+    private void RequireCompare() { this.RequireL0(); this.RequirePairOperands(); this.ReserveVar(_flag, 1); this._needsCompare = true; }
     private void RequireSignFlip() { this.RequireL0(); this._needsSignFlip = true; }
     private void RequireShiftLeft() { this.RequireL0(); this._needsShiftLeft = true; }
     private void RequireShiftRight() { this.RequireL0(); this._needsShiftRight = true; }
@@ -484,7 +499,9 @@ public static partial class DosBatchEmitter {
       if (this._needsMemory)
         return;
       this._needsMemory = true;
+      this._usesTempBatch = true;
       this.RequireL0();
+      this.RequirePairOperands();
       this.Reg(0);
       this.Reg(1);
       this.ReserveVar("HP0", 1);
@@ -497,7 +514,9 @@ public static partial class DosBatchEmitter {
       if (this._needsStrings)
         return;
       this._needsStrings = true;
+      this._usesTempBatch = true;
       this.RequireL0();
+      this.RequirePairOperands();
       this.Reg(0);
       this.Reg(1);
       this.ReserveVar("SH0", 1);
@@ -613,6 +632,8 @@ public static partial class DosBatchEmitter {
       }
 
       this.Mark(_end);
+      if (this._usesTempBatch)
+        this.Line("IF EXIST _PLY.BAT DEL _PLY.BAT");
     }
 
     private void EmitSimpleKernel(IrFunction kernel) {
@@ -662,6 +683,8 @@ public static partial class DosBatchEmitter {
       this.Mark(_print);
       this.Line($"ECHO PLYRESULT={Read(_output)}");
       this.Mark(_end);
+      if (this._usesTempBatch)
+        this.Line("IF EXIST _PLY.BAT DEL _PLY.BAT");
     }
 
     private void EmitStringPoolInit() {
@@ -1070,8 +1093,21 @@ public static partial class DosBatchEmitter {
 
     private void EmitLoadConst32(string dst, int value) {
       var bits = unchecked((uint)value).ToString("X8", CultureInfo.InvariantCulture);
-      for (var i = 0; i < _digitCount; ++i)
-        this.Set(Digit(dst, i), bits[i].ToString());
+      var groups = new Dictionary<char, List<int>>(8);
+      for (var i = 0; i < _digitCount; ++i) {
+        if (!groups.TryGetValue(bits[i], out var positions)) {
+          positions = [];
+          groups[bits[i]] = positions;
+        }
+        positions.Add(i);
+      }
+
+      foreach (var (ch, positions) in groups) {
+        if (positions.Count == 1)
+          this.Set(Digit(dst, positions[0]), ch.ToString());
+        else
+          this.Line($"FOR %%D IN ({string.Join(' ', positions)}) DO SET {dst}%%D={ch}");
+      }
     }
 
     private void EmitCopySlot32(string dst, string src) {
@@ -1090,48 +1126,80 @@ public static partial class DosBatchEmitter {
       }
     }
 
-    private void EmitJumpIfZero32(string slot, string target) {
-      var notZero = this.Label();
-      for (var i = 0; i < _digitCount; ++i)
-        this.Line($"IF NOT {Read(Digit(slot, i))}==0 GOTO {notZero}");
-      this.Jump(target);
-      this.Mark(notZero);
+    private void EmitJumpIfZero32(string slot, string target)
+      => this.Line($"IF {PackSlot(slot)}==00000000 GOTO {target}");
+
+    private void EmitJumpIfNonZero32(string slot, string target)
+      => this.Line($"IF NOT {PackSlot(slot)}==00000000 GOTO {target}");
+
+    private void EmitSetIfHighBit(string nibbleRead, string targetVar, string value)
+      => this.Line($"FOR %%H IN (8 9 A B C D E F) DO IF {nibbleRead}==%%H SET {targetVar}={value}");
+
+    private void EmitSetIfOdd(string nibbleRead, string targetVar, string value)
+      => this.Line($"FOR %%H IN (1 3 5 7 9 B D F) DO IF {nibbleRead}==%%H SET {targetVar}={value}");
+
+    private void EmitAddNibble(string leftExpr, string rightExpr, string resumeLabel) {
+      this.Set("ZA", leftExpr);
+      this.Set("ZB", rightExpr);
+      this.Set(_continuation, resumeLabel);
+      this.Jump("A");
+      this.Mark(resumeLabel);
     }
 
-    private void EmitJumpIfNonZero32(string slot, string target) {
-      for (var i = 0; i < _digitCount; ++i)
-        this.Line($"IF NOT {Read(Digit(slot, i))}==0 GOTO {target}");
+    private void EmitBitwiseNibble(string opExpr, string leftExpr, string rightExpr, string resumeLabel) {
+      this.Set("ZO", opExpr);
+      this.Set("ZA", leftExpr);
+      this.Set("ZB", rightExpr);
+      this.Set(_continuation, resumeLabel);
+      this.Jump("PBIT");
+      this.Mark(resumeLabel);
+    }
+
+    private void EmitCompareNibble(string leftExpr, string rightExpr, string resumeLabel) {
+      this.Set("ZA", leftExpr);
+      this.Set("ZB", rightExpr);
+      this.Set(_continuation, resumeLabel);
+      this.Jump("DC");
+      this.Mark(resumeLabel);
     }
 
     private void EmitMemRead() {
       this.RequireMemory();
       var resume = this.Label();
+      this.Set("ZA", Read(Digit("R0", 6)));
+      this.Set("ZB", Read(Digit("R0", 7)));
       this.Set(_continuation, resume);
-      this.Jump($"MR{Read(Digit("R0", 6))}{Read(Digit("R0", 7))}");
+      this.Jump("MR");
       this.Mark(resume);
     }
 
     private void EmitMemWrite() {
       this.RequireMemory();
       var resume = this.Label();
+      this.Set("ZA", Read(Digit("R1", 6)));
+      this.Set("ZB", Read(Digit("R1", 7)));
       this.Set(_continuation, resume);
-      this.Jump($"MW{Read(Digit("R1", 6))}{Read(Digit("R1", 7))}");
+      this.Jump("MW");
       this.Mark(resume);
     }
 
     private void EmitStrReadToPlys(string handleSlot) {
       this.RequireStrings();
       var resume = this.Label();
+      this.Set("ZA", Read(Digit(handleSlot, 6)));
+      this.Set("ZB", Read(Digit(handleSlot, 7)));
       this.Set(_continuation, resume);
-      this.Jump($"GR{Read(Digit(handleSlot, 6))}{Read(Digit(handleSlot, 7))}");
+      this.Jump("GR");
       this.Mark(resume);
     }
 
     private void EmitStrReadToPlyq(string handleSlot) {
       this.RequireStrings();
       var resume = this.Label();
+      this.Set("ZA", Read(Digit(handleSlot, 6)));
+      this.Set("ZB", Read(Digit(handleSlot, 7)));
       this.Set(_continuation, resume);
-      this.Jump($"GQ{Read(Digit(handleSlot, 6))}{Read(Digit(handleSlot, 7))}");
+      this.Jump("GQ");
       this.Mark(resume);
     }
 

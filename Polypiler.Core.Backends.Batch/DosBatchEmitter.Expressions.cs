@@ -309,10 +309,7 @@ public static partial class DosBatchEmitter {
         this._w.RequireAdder();
         this._w.Set(_carry, "0");
         for (var d = _digitCount - 1; d >= 0; --d) {
-          var resume = this._w.Label();
-          this._w.Set(_continuation, resume);
-          this._w.Jump($"A{Read(Digit(left, d))}{Read(Digit(right, d))}{Read(_carry)}");
-          this._w.Mark(resume);
+          this._w.EmitAddNibble(Read(Digit(left, d)), Read(Digit(right, d)), this._w.Label());
           this._w.Set(Digit(dst, d), Read(_digitResult));
         }
       }
@@ -473,8 +470,7 @@ public static partial class DosBatchEmitter {
           case IrBinaryOp.NotEqual: {
             var neq = this._w.Label();
             var dn = this._w.Label();
-            for (var d = 0; d < _digitCount; ++d)
-              this._w.Line($"IF NOT {Read(Digit("R0", d))}=={Read(Digit("R1", d))} GOTO {neq}");
+            this._w.Line($"IF NOT {PackSlot("R0")}=={PackSlot("R1")} GOTO {neq}");
             this._w.EmitLoadConst32(d32.Lo, binary.Op == IrBinaryOp.Equal ? 1 : 0);
             this._w.Jump(dn);
             this._w.Mark(neq);
@@ -508,15 +504,12 @@ public static partial class DosBatchEmitter {
         this._w.ReserveVar("PLYK", 1);
         this._w.Set("PLYX", "0");
         this._w.Set("PLYY", "0");
-        foreach (var hi in "89ABCDEF") {
-          this._w.Line($"IF %R00%=={hi} SET PLYX=1");
-          this._w.Line($"IF %R10%=={hi} SET PLYY=1");
-        }
+        this._w.EmitSetIfHighBit("%R00%", "PLYX", "1");
+        this._w.EmitSetIfHighBit("%R10%", "PLYY", "1");
 
         this._w.CallL1(isSub ? "psub" : "padd");
         this._w.Set("PLYK", "0");
-        foreach (var hi in "89ABCDEF")
-          this._w.Line($"IF %R00%=={hi} SET PLYK=1");
+        this._w.EmitSetIfHighBit("%R00%", "PLYK", "1");
         var okLbl = this._w.Label();
         if (isSub) {
           // Overflow iff PLYX != PLYY and PLYK != PLYX.
@@ -549,10 +542,8 @@ public static partial class DosBatchEmitter {
         this._w.ReserveVar("PLYY", 1);
         this._w.Set("PLYX", "0");
         this._w.Set("PLYY", "0");
-        foreach (var hi in "89ABCDEF") {
-          this._w.Line($"IF %R00%=={hi} SET PLYX=1");
-          this._w.Line($"IF %R10%=={hi} SET PLYY=1");
-        }
+        this._w.EmitSetIfHighBit("%R00%", "PLYX", "1");
+        this._w.EmitSetIfHighBit("%R10%", "PLYY", "1");
 
         var p1 = this._w.Label();
         this._w.Line($"IF %PLYX%==0 GOTO {p1}");
@@ -636,10 +627,8 @@ public static partial class DosBatchEmitter {
           if (binary.Op is IrBinaryOp.Equal or IrBinaryOp.NotEqual) {
             var neq = this._w.Label();
             var dn = this._w.Label();
-            for (var d = 0; d < _digitCount; ++d) {
-              this._w.Line($"IF NOT {Read(Digit("R0", d))}=={Read(Digit("R2", d))} GOTO {neq}");
-              this._w.Line($"IF NOT {Read(Digit("R1", d))}=={Read(Digit("R3", d))} GOTO {neq}");
-            }
+            this._w.Line($"IF NOT {PackSlot("R0")}=={PackSlot("R2")} GOTO {neq}");
+            this._w.Line($"IF NOT {PackSlot("R1")}=={PackSlot("R3")} GOTO {neq}");
 
             this._w.EmitLoadConst32(bDst.Lo, binary.Op == IrBinaryOp.Equal ? 1 : 0);
             this._w.Jump(dn);
@@ -677,15 +666,12 @@ public static partial class DosBatchEmitter {
               this._w.ReserveVar("PLYK", 1);
               this._w.Set("PLYX", "0");
               this._w.Set("PLYY", "0");
-              foreach (var hi in "89ABCDEF") {
-                this._w.Line($"IF %R00%=={hi} SET PLYX=1");
-                this._w.Line($"IF %R20%=={hi} SET PLYY=1");
-              }
+              this._w.EmitSetIfHighBit("%R00%", "PLYX", "1");
+              this._w.EmitSetIfHighBit("%R20%", "PLYY", "1");
 
               this._w.CallL2(isSub ? "ps64" : "pa64");
               this._w.Set("PLYK", "0");
-              foreach (var hi in "89ABCDEF")
-                this._w.Line($"IF %R00%=={hi} SET PLYK=1");
+              this._w.EmitSetIfHighBit("%R00%", "PLYK", "1");
               var ok = this._w.Label();
               if (isSub) {
                 this._w.Line($"IF %PLYX%==%PLYY% GOTO {ok}");
