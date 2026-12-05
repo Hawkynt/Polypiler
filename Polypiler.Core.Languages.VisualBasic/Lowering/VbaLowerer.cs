@@ -327,17 +327,30 @@ internal sealed partial class VbaLowerer(string file, List<Diagnostic> diagnosti
       return element;
     if (field)
       throw this.Unsupported(variable.Line, $"the array field '{variable.Name}' of a Type");
-    if (variable.Bounds.Count > 1)
-      throw this.Unsupported(variable.Line, "a multidimensional array");
     if (element.Kind is VbaKind.String or VbaKind.Boolean)
       throw this.Unsupported(variable.Line, $"the array of {element}s '{variable.Name}', which the IR's arrays do not hold");
 
-    // A dynamic array takes the lower bound its first ReDim gives it.
+    // A dynamic array takes the lower bound and the dimensions its first ReDim gives it.
     var first = variable.IsDynamicArray ? ReDims(resized ?? [], variable.Name).FirstOrDefault() : null;
-    var lower = variable.Bounds.Count == 1 && variable.Bounds[0].Lower is { } given ? (int)this.ConstantValue(given, variable.Line)
-      : first is { Bounds: [{ Lower: { } redimmed }] } ? (int)this.ConstantValue(redimmed, variable.Line)
-      : this._optionBase;
-    return VbaType.ArrayOf(element, lower);
+    var bounds = variable.Bounds.Count > 0 ? variable.Bounds : first?.Bounds ?? [];
+    var lower = bounds.Count > 0 && bounds[0].Lower is { } given ? (int)this.ConstantValue(given, variable.Line) : this._optionBase;
+    var array = VbaType.ArrayOf(element, lower);
+    if (bounds.Count < 2)
+      return array;
+
+    // An array of more dimensions (#1871): each starts at the lower bound of the first.
+    if (bounds.Any(bound => (bound.Lower is { } own ? (int)this.ConstantValue(own, variable.Line) : this._optionBase) != lower))
+      throw this.Unsupported(variable.Line, $"the array '{variable.Name}' whose dimensions start at different lower bounds");
+    if (variable.Bounds.Count == 0) {
+      if (!element.IsVariant)
+        throw this.Unsupported(variable.Line, $"the dynamic multidimensional array of {element}s '{variable.Name}'");
+      return array with { Dimensions = bounds.Count };
+    }
+
+    var extents = bounds.Select(bound => (int)(this.ConstantValue(bound.Upper, variable.Line) - lower + 1)).ToList();
+    if (extents.Any(extent => extent < 1))
+      throw this.Unresolved(variable.Line, $"the array '{variable.Name}' has an upper bound below its lower bound");
+    return array with { Dimensions = bounds.Count, Extents = extents };
   }
 
   /// <summary>Every item of a <c>ReDim</c> of a name in statements and their blocks, in order.</summary>

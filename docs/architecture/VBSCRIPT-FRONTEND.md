@@ -5,7 +5,7 @@ generated from a grammar ([#1613](https://github.com/Hawkynt/Polypiler/issues/16
 Related: [grammars](GRAMMARS.md) · [classic Visual Basic frontend](VISUALBASIC-FRONTEND.md) · [pipeline](PIPELINE.md).
 
 `polypiler translate <file>.vbs --from vbscript --to <target> --output <directory> [--vbscript-contract <file>]`
-imports one script: `Option Explicit`, constants, `Dim`/`ReDim` (one dimension), functions, subs,
+imports one script: `Option Explicit`, constants, `Dim`/`ReDim` (of any number of dimensions), functions, subs,
 classes with fields and `Property Get`/`Let`/`Set`, every statement of the language, and the types
 that the doc comments (`'@param`, `'@return`) or the contract file state.
 
@@ -176,6 +176,19 @@ Preserve` of a variable that holds no array raises error 13, a hypothesis the Wi
 settles (Wine fails it as unimplemented). A `Variant` that may hold an array stays in the locals of
 its procedure: passed to another, returned or stored elsewhere it is refused, as a value from outside
 holds no array.
+
+An array variable may have more than one dimension
+([#1871](https://github.com/Hawkynt/Polypiler/issues/1871), `Lowering/VbaLowerer.Multidimensional.cs`):
+`Dim a(2, 3)`, or `Dim a()` and `ReDim a(n, m)`, of the procedure or the module. One IR array holds the
+elements, the first index fastest, as Visual Basic lays them out, so `a(i, j)` of `Dim a(2, 3)` is the
+element `i + 3 * j`. A fixed array's type carries the lengths of its dimensions; a dynamic one carries
+them in the array, one `Variant` each before the elements, as its `ReDim` gave them. Each index is
+checked against its dimension, and an index outside it, the wrong number of indices or a dimension of
+`UBound`/`LBound` outside the array raise 9, as in cscript. `ReDim Preserve` may change the last
+dimension only (9 otherwise) and keeps the elements that fit, which come first in the layout; `Erase`,
+`IsArray`, `VarType` (8204) and `TypeName` (`Variant()`) take such an array. Passing it, returning it,
+assigning it whole, `For Each` over it and the field of a class of more dimensions are refused for
+now, as is a `ReDim` to another number of dimensions.
 
 A dynamic array of the module (`Dim y()` outside a procedure) takes a `ReDim`, with or without
 `Preserve`, at the top of the script, in a procedure or in a method of a class

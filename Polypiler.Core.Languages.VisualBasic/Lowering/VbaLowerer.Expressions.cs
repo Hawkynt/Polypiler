@@ -83,6 +83,8 @@ internal sealed partial class VbaLowerer {
   private VbaValue Name(VbaName name) {
     if (this._localConstants.TryGetValue(name.Name, out var local))
       return local;
+    if (this.Multidimensional(name) is not null)
+      throw this.Unsupported(name.Line, $"the multidimensional array '{name.Name}' as a whole value, passed, returned or assigned");
     if (this._locals.TryGetValue(name.Name, out var variable))
       return new(new IrLocalRef(variable.Local), variable.Type) { Tags = this.Flowing(name.Name, variable.Type) ?? variable.Tags };
     if (this.ClassName(name.Name, [], name.Line, name) is { } member)
@@ -126,6 +128,8 @@ internal sealed partial class VbaLowerer {
       return member;
 
     if (call.Target is VbaName name) {
+      if (this.Multidimensional(name) is not null)
+        return this.MultidimensionalElement(name, call.Arguments, call.Line);
       if (this.Lookup(name.Name) is { Type.IsArray: true } || this._localConstants.ContainsKey(name.Name)) {
         if (call.Arguments.Count != 1)
           throw this.Unsupported(call.Line, "a multidimensional array");

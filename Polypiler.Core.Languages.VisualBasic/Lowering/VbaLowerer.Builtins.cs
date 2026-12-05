@@ -252,6 +252,13 @@ internal sealed partial class VbaLowerer {
     // VBScript has no Val, which Microsoft's cscript confirms (#1813): the name is the script's own.
     if (this.Script && key == "val")
       return null;
+    // An array of more dimensions is an array of Variants to the functions that look at one (#1871).
+    if (key is "isarray" or "vartype" or "typename" && arguments is [VbaName inspected] && this.Multidimensional(inspected) is { Type.Element.IsVariant: true })
+      return key switch {
+        "isarray" => new(new IrConst(IrType.Bool, 1), VbaType.Boolean),
+        "vartype" => new(I16(8204), VbaType.Integer),
+        _ => new(new IrStrConst("Variant()"), VbaType.String)
+      };
     // A Variant takes part only in the built-in functions that convert or look at one.
     var aware = key is "cbool" or "cbyte" or "cint" or "clng" or "clnglng" or "csng" or "cdbl" or "cstr" or "iif" or "isempty" or "isnull" or "vartype" or "typename" or "isnumeric" or "cvar" or "isobject"
         or "ccur" or "cdate" or "dateserial" or "timeserial" or "year" or "month" or "day" or "weekday" or "hour" or "minute" or "second"
@@ -493,6 +500,8 @@ internal sealed partial class VbaLowerer {
           var compared = new IrIntrinsic(IrIntrinsicOp.StrCompareOrdinal, IrType.I32, [Text(0).Expr, Text(1).Expr]);
           return new(new IrConvert(IrType.I16, compared, IrConversion.Wrap), VbaType.Integer);
         case "lbound" or "ubound":
+          if (arguments.Count is 1 or 2 && arguments[0] is VbaName multiple && this.Multidimensional(multiple) is not null)
+            return this.MultidimensionalBound(multiple, arguments.Count == 2 ? arguments[1] : null, key == "ubound", line);
           Arity(1);
           this.RequireAllocated(arguments[0]);
           var array = Argument(0);

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Frontends.VisualBasic.Lowering;
@@ -48,6 +49,25 @@ internal sealed record VbaType(VbaKind Kind, IrStructType? Record = null, VbaTyp
   public bool IsVariant => this.Kind == VbaKind.Variant;
 
   public static VbaType ArrayOf(VbaType element, int lowerBound) => new(VbaKind.Array, null, element, lowerBound);
+
+  /// <summary>
+  /// The number of dimensions of an array (#1871): one for the IR's own arrays. An array of more holds
+  /// its elements in one IR array, the first index fastest, as Visual Basic lays them out.
+  /// </summary>
+  public int Dimensions { get; init; } = 1;
+
+  /// <summary>
+  /// The lengths of the dimensions of a fixed array of more than one, which the type carries; a dynamic
+  /// one has <see langword="null"/> and carries them in the array, a <c>Variant</c> each before the
+  /// elements, as the <c>ReDim</c> that made it gave them.
+  /// </summary>
+  public IReadOnlyList<int>? Extents { get; init; }
+
+  /// <summary>Whether the array has more than one dimension.</summary>
+  public bool IsMultidimensional => this.Dimensions > 1;
+
+  /// <summary>The elements before the first element: the lengths of a dynamic array of more than one dimension.</summary>
+  public int Header => this.IsMultidimensional && this.Extents is null ? this.Dimensions : 0;
 
   public bool IsInteger => this.Kind is VbaKind.Byte or VbaKind.Integer or VbaKind.Long or VbaKind.LongLong;
 
