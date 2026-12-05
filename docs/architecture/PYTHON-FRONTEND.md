@@ -524,6 +524,18 @@ the target has standard output: C# and JavaScript on node; every other backend r
   shadowed built-in, a receiver bound again or reached by an attribute path, and any of them passed
   where no callback is taken stay `PLY1832`; a lambda passed to a callback nothing calls leaves
   the parameter's type unknown, `PLY1801`.
+- **`type(x)`** (#1927): read where the static type of `x` answers it. `type(x).__name__` and
+  `__qualname__` are the name of the class; `type(x) is C`, `is not`, `==`, `!=`, `in (C, D)` and
+  `not in` test the class against classes named, a built-in one or one of the import; the text,
+  `<class 'int'>` or `<class 'module.C'>`, is what `str()`, `repr()`, `format()` and f-strings
+  write; `type(self)(…)` makes a new object of a class of the module. A value of a built-in
+  type, an enum member and an object of a class without subclasses have one class, and the answer is
+  a constant; an exception caught by a class with subclasses in the import is tested against each of
+  them, the deepest first (`IrTypeTest`). The operand is evaluated once, where `type(x)` stands, and
+  an `if` whose test the types answer false leaves its body out. The class held, returned or
+  compared with another class, the three-argument form, other attributes of the class, a caught
+  built-in exception (which can be of any of its built-in subclasses), an optional and a new object
+  of anything but one class of the module stay refused.
 - **Generators**: a function with `yield` or `yield from` is an iterator function of #1327 - its
   body runs when the sequence is enumerated, and a `for` that leaves early closes it. A `yield` inside
   a `try` with handlers and a nested generator are `PLY1832`.
