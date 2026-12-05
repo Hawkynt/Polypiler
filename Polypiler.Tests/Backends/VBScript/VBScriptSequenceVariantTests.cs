@@ -23,7 +23,9 @@ public sealed class VBScriptSequenceVariantTests {
     new object[] { "Function Size(a)\n  Size = UBound(a) - LBound(a) + 1\nEnd Function\nWScript.Echo Size(Split(\"\")) & Size(Array(9)) & Size(Split(\"a b\", \" \"))\n", "012" },
     new object[] { "Sub Twice(a, b)\n  a(0) = 1\n  b(0) = 2\nEnd Sub\nDim x\nx = Array(0)\nTwice x, x\nWScript.Echo x(0)\n", "2" },
     new object[] { "Function Swap(a)\n  Dim t\n  t = a(0) : a(0) = a(1) : a(1) = t\n  Swap = a\nEnd Function\nDim x, y\nx = Array(1, 2)\ny = Swap(x)\ny(0) = 5\nWScript.Echo x(0) & x(1) & y(0)\n", "215" },
-    new object[] { "Sub SetFirst(a)\n  a(0) = 9\nEnd Sub\nFunction F()\n  Dim x\n  x = Array(1, 2)\n  SetFirst x\n  F = x(0)\nEnd Function\nWScript.Echo F()\n", "9" }
+    new object[] { "Sub SetFirst(a)\n  a(0) = 9\nEnd Sub\nFunction F()\n  Dim x\n  x = Array(1, 2)\n  SetFirst x\n  F = x(0)\nEnd Function\nWScript.Echo F()\n", "9" },
+    // Under On Error Resume Next the failed test of a kind leaves the statement: no native error of the rest replaces its 13, and r keeps Empty.
+    new object[] { "Function Ops(a)\n  On Error Resume Next\n  Dim r, s\n  r = a + 1 : s = s & Err.Number : Err.Clear\n  r = -a : s = s & Err.Number & IsEmpty(r)\n  Ops = s\nEnd Function\nWScript.Echo Ops(Array(1))\n", "1313True" }
   ];
 
   /// <summary>A module that makes a variant of an array, with the functions given.</summary>

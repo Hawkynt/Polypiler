@@ -367,6 +367,7 @@ public static partial class VBScriptEmitter {
       var idxTmp = this.NewTemp("ply_i");
       pre.Append(pad).Append(lenTmp).Append(" = ").Append(len).Append('\n');
       pre.Append(pad).Append("If ").Append(lenTmp).Append(" < 0 Then Err.Raise vbObjectError + 1002, \"OverflowException\", \"Arithmetic operation resulted in an overflow.\"\n");
+      this.LeaveOnRaise(pre, pad);
       pre.Append(pad).Append("If ").Append(lenTmp).Append(" = 0 Then\n");
       pre.Append(Indent(indent + 1)).Append(arrTmp).Append(" = Array()\n");
       pre.Append(pad).Append("Else\n");
@@ -558,6 +559,16 @@ public static partial class VBScriptEmitter {
       return tmp;
     }
 
+    /// <summary>
+    /// In the body of a try, which runs under <c>On Error Resume Next</c>, the test that leaves the body
+    /// after a raise of a statement's prelude: the rest of the statement would run on, and a native error
+    /// it raises, such as the type mismatch of a conversion, would take the place of the one raised.
+    /// </summary>
+    private void LeaveOnRaise(StringBuilder pre, string pad) {
+      if (this._tryBodyDepth > 0)
+        pre.Append(pad).Append("If Err.Number <> 0 Then Exit Do\n");
+    }
+
     private string EmitCast(IrCast cast, StringBuilder pre, int indent) {
       var pad = Indent(indent);
       var tmp = this.NewTemp("ply_cc");
@@ -565,6 +576,7 @@ public static partial class VBScriptEmitter {
       var targetName = cast.Type.Declaration!.Name;
       pre.Append(pad).Append("Set ").Append(tmp).Append(" = ").Append(val).Append('\n');
       pre.Append(pad).Append("If Not (").Append(tmp).Append(" Is Nothing) Then If Not ").Append(tmp).Append(".ply_is(").Append(VBScriptNaming.StringLiteral(targetName)).Append(") Then Err.Raise vbObjectError + 1006, \"InvalidCastException\", \"Specified cast is not valid.\"\n");
+      this.LeaveOnRaise(pre, pad);
       return tmp;
     }
 

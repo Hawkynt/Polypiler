@@ -68,12 +68,14 @@ public static partial class VBScriptEmitter {
       if (!value.IsTested && place) {
         pre.Append(Indent(indent)).Append("If Not IsArray(").Append(variant)
           .Append(") Then Err.Raise vbObjectError + 1006, \"InvalidCastException\", \"Specified cast is not valid.\"\n");
+        this.LeaveOnRaise(pre, Indent(indent));
       } else if (!value.IsTested) {
         var held = this.NewTemp("ply_v");
         var pad = Indent(indent);
         pre.Append(this.Store(IrType.Variant, held, variant, pad));
         pre.Append(pad).Append(value.Tag == IrVariantTag.Sequence ? $"If Not IsArray({held})" : $"If VarType({held}) <> {(int)value.Tag}")
           .Append(" Then Err.Raise vbObjectError + 1006, \"InvalidCastException\", \"Specified cast is not valid.\"\n");
+        this.LeaveOnRaise(pre, pad);
         variant = held;
       }
 
