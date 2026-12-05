@@ -783,7 +783,7 @@ jobs:
       - name: toolchains
         run: |
           mkdir -p artifacts/layer-native
-          $TOOLING toolchains probe --only dotnet-sdk,gcc,clang,llvm,lld,bubblewrap | tee artifacts/layer-native/probe.txt
+          $TOOLING toolchains probe --only dotnet-sdk,gcc,clang,llvm,lld,bubblewrap,doctest | tee artifacts/layer-native/probe.txt
       - name: build
         run: dotnet build Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj -c Release -warnaserror
       - name: test
