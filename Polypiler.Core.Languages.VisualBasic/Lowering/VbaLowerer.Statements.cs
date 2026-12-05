@@ -746,6 +746,8 @@ internal sealed partial class VbaLowerer {
 
     if (call.Target is VbaName { Name: var primitive } && primitive.StartsWith("PlyIrDict", StringComparison.OrdinalIgnoreCase) && this.InDictionary)
       return this.DictionaryStatement(primitive, call);
+    if (call.Target is VbaName { Name: var host } && host.StartsWith("PlyIrFile", StringComparison.OrdinalIgnoreCase) && this.InFileSystem)
+      return this.FileStatement(host, call);
     if (call.Target is VbaName name && this._procedures.TryGetValue(name.Name, out var signature)) {
       // A parenthesized argument is a value: VBScript passes it by value, also to a ByRef parameter.
       var arguments = call.Arguments.Select(argument => argument is VbaParenthesized parenthesized && !this.Script ? parenthesized.Inner : argument).ToList();

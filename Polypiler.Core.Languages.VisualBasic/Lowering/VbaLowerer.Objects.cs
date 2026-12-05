@@ -312,6 +312,7 @@ internal sealed partial class VbaLowerer {
     this.Member(info, (initialize ?? new VbaProcedure(true, false, "Class_Initialize", [], null, false, [], declaration.Line)) with { Name = constructor, Member = "Class_Initialize" }, procedures);
 
     this.DictionaryFields(info, fields);
+    this.FileFields(info, fields);
     type.Define(fields);
     info.Methods.AddRange(methods);
     this._declarations.Add(type);
@@ -483,8 +484,8 @@ internal sealed partial class VbaLowerer {
         var name = ((VbaName)set.Target).Name;
         IEnumerable<IrClassType?> given = set.Value switch {
           VbaNew creation when this._classes.TryGetValue(creation.Class, out var info) => [info.Type],
-          // CreateObject makes nothing but a dictionary: any other ProgID is refused.
-          VbaCall { Target: VbaName { Name: var called } } when this._dictionary is { } dictionary && string.Equals(called, "CreateObject", StringComparison.OrdinalIgnoreCase) => [dictionary.Type],
+          // CreateObject makes a dictionary or a file system: any other ProgID is refused.
+          VbaCall { Target: VbaName { Name: var called }, Arguments: [VbaString { Value: var progId }] } when string.Equals(called, "CreateObject", StringComparison.OrdinalIgnoreCase) && this.Created(progId) is { } created => [created.Type],
           VbaNothing => [],
           VbaName other when found.TryGetValue(other.Name, out var copied) => copied,
           _ => [null]
@@ -718,6 +719,9 @@ internal sealed partial class VbaLowerer {
 
     if (!info.Members.TryGetValue(name, out var member))
       return Raise(438);
+    // The optional arguments of the file system's members, which cscript gives a value of their own (#1852).
+    if (access == Access.Get)
+      arguments = this.WithOptional(info, name, arguments);
 
     // A value of the call: the kinds of the procedure's result for one by its plan, any for one of the declared method.
     VbaValue Value((IrExpr Call, Signature Signature, bool Kinds) call)

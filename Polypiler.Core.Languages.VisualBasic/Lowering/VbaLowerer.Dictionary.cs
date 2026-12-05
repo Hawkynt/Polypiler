@@ -37,8 +37,16 @@ internal sealed partial class VbaLowerer {
   /// <summary>Whether the procedure being lowered is a member of the dictionary's class, which alone names the built-ins of its maps.</summary>
   private bool InDictionary => this._dictionary is { } dictionary && ReferenceEquals(this._class, dictionary);
 
-  /// <summary>The name <c>TypeName</c> gives an object of a class: <c>Dictionary</c> for the dictionary's, the class's own otherwise.</summary>
-  private string TypeNameOf(ClassInfo info) => ReferenceEquals(info, this._dictionary) ? "Dictionary" : info.Type.Name;
+  /// <summary>
+  /// The name <c>TypeName</c> gives an object of a class: <c>Dictionary</c> for the dictionary's,
+  /// <c>FileSystemObject</c> and <c>TextStream</c> for those of the file system (#1852), the class's own
+  /// otherwise.
+  /// </summary>
+  private string TypeNameOf(ClassInfo info)
+    => ReferenceEquals(info, this._dictionary) ? "Dictionary"
+      : ReferenceEquals(info, this._fileSystem) ? "FileSystemObject"
+      : ReferenceEquals(info, this._textStream) ? "TextStream"
+      : info.Type.Name;
 
   /// <summary>The maps of the dictionary's class, added to its fields.</summary>
   private void DictionaryFields(ClassInfo info, List<IrField> fields) {
@@ -61,16 +69,23 @@ internal sealed partial class VbaLowerer {
   }
 
   /// <summary>
-  /// <c>CreateObject</c> in a script: a new dictionary for the ProgID <c>Scripting.Dictionary</c> as a
-  /// literal, matched without case; any other ProgID, and one that is no literal, is refused by name.
+  /// <c>CreateObject</c> in a script: a new dictionary for the ProgID <c>Scripting.Dictionary</c> and a
+  /// new file system for <c>Scripting.FileSystemObject</c> (#1852), each as a literal matched without
+  /// case; any other ProgID, and one that is no literal, is refused by name.
   /// </summary>
   private VbaValue CreateObject(IReadOnlyList<VbaExpr> arguments, int line) {
     if (arguments is not [VbaString { Value: var progId }])
       throw this.Unsupported(line, "CreateObject of a ProgID that is no string literal");
-    if (this._dictionary is not { } dictionary || !string.Equals(progId, "Scripting.Dictionary", StringComparison.OrdinalIgnoreCase))
+    if (this.Created(progId) is not { } created)
       throw this.Unsupported(line, $"CreateObject(\"{progId}\")");
-    return this.ObjectExpression(new VbaNew(dictionary.Type.Name, line));
+    return this.ObjectExpression(new VbaNew(created.Type.Name, line));
   }
+
+  /// <summary>The class whose object <c>CreateObject</c> of a ProgID makes, matched without case; <see langword="null"/> for one the script carries no class of.</summary>
+  private ClassInfo? Created(string progId)
+    => string.Equals(progId, "Scripting.Dictionary", StringComparison.OrdinalIgnoreCase) ? this._dictionary
+      : string.Equals(progId, "Scripting.FileSystemObject", StringComparison.OrdinalIgnoreCase) ? this._fileSystem
+      : null;
 
   /// <summary>The maps of the object a member of the dictionary runs on.</summary>
   private IrExpr Keys(IrExpr receiver) => new IrFieldLoad(receiver, this._dictionaryKeys!);

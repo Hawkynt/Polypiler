@@ -195,8 +195,8 @@ first:
 Wine's VBScript raises 458 where cscript raises 13 for an operator on an array, so those rows
 compare on Windows only. The VBScript backend still refuses a `Sequence` variant.
 
-`Scripting.Dictionary` ([#1846](https://github.com/Hawkynt/Polypiler/issues/1846)) is the one ProgID
-`CreateObject` takes, as a literal matched without case; any other, and one that is no literal, is
+`Scripting.Dictionary` ([#1846](https://github.com/Hawkynt/Polypiler/issues/1846)) is the first ProgID
+`CreateObject` takes, as a literal matched without case; any other but the file system below, and one that is no literal, is
 refused by name. A script that creates one carries a class of its own, written in VBScript in
 `Lowering/VBScriptDictionary.cs` and added to the module (`PlyDictionary`, or `PlyDictionary2` and so
 on where the script uses the name). Its object lives in a `Variant` of the tag `Object`, so `Set`,
@@ -222,6 +222,43 @@ reaches the `Property Set` of a default member, and in a module that may hold ar
 `Variant`, `x(i)` and `x(i) = v` take the element where it holds an array and the default member where
 it holds an object, decided when they run. Wine's `scrrun` agrees on all of this but two rows, which
 compare on Windows only: it compares `0.1 + 0.2` and `0.3` as one key, and has no `Currency` key (445).
+
+`Scripting.FileSystemObject` ([#1852](https://github.com/Hawkynt/Polypiler/issues/1852)) is the second
+ProgID `CreateObject` takes. A script that creates one carries two classes written in VBScript in
+`Lowering/VBScriptFileSystem.cs`: the file system (`PlyFileSystem`) and its text stream
+(`PlyTextStream`), renamed like the dictionary's where the script uses a name. `TypeName` gives
+`FileSystemObject` and `TextStream`. The classes reach the IR's host file operations through the
+built-ins `PlyIrFile…` of `Lowering/VbaLowerer.FileSystem.cs`, which only their members may name. A
+stream keeps the IR's open text file in a field of its own. Every file is opened as Latin-1 with lines
+ending at `\n`, the nearest the IR has to cscript's ANSI files. `ReadLine` drops a `CRLF` or `LF`, and a
+lone `CR` stays in the line, as cscript's `ReadLine` does.
+
+The host only says whether a path exists. A folder is therefore a path that exists and cannot be
+opened for reading because it is a directory; the interpreter and the C# and JavaScript hosts all
+report that case. VBScript has no optional parameters, so the lowering gives the members cscript's
+defaults where a call leaves arguments out. `OpenTextFile(path [, iomode [, create [, format]]])`
+defaults to mode 1, no create and ANSI. `CreateTextFile(path [, overwrite [, unicode]])` defaults to
+overwrite. `DeleteFile` takes an optional `force`, and `WriteLine` without an argument writes a bare
+`CRLF`.
+
+The members raise cscript's errors:
+- 5 for a mode other than 1, 2 or 8, and for `WriteBlankLines` of a negative count.
+- 53 for a missing file that is opened without `create`, and for `DeleteFile` of a missing file.
+- 58 for `CreateTextFile` without overwrite on an existing path.
+- 70 for a folder opened or created as a file.
+- 62 for `ReadLine` or `ReadAll` at the end; an empty file is at its end at once.
+- 54 for a stream used against its mode or after `Close`. A second `Close` does nothing.
+
+`AtEndOfStream` peeks one line, which the next read returns. `GetFileName`, `GetExtensionName`,
+`GetBaseName`, `GetParentFolderName` and `BuildPath` are pure VBScript and treat `\` and `/` as
+separators; a drive root keeps its separator (`C:\a` has the parent `C:\`).
+
+A Unicode file (`format` -1 or `True`, `unicode` `True`), `TristateUseDefault` (-2) and a format that
+is no literal of ANSI are refused by name. So is every member of cscript's objects that the classes
+lack, such as `GetFile`, `CopyFile`, `Skip`, `SkipLine` or `Line`, unless a class of the script has a
+member of that name. Wine's `scrrun` agrees on all of this except three rows, which compare on Windows
+only: it reads `/` as no separator in `BuildPath`, raises `E_FAIL` instead of 54 for a write after
+`Close`, and has no text for errors 54 and 62.
 
 A dynamic array of the module (`Dim y()` outside a procedure) takes a `ReDim`, with or without
 `Preserve`, at the top of the script, in a procedure or in a method of a class
