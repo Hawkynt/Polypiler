@@ -3009,6 +3009,15 @@ codes:
     area: mos65xx
     owner: ISA-6502-DECODE
     surfaces: "Mos6502Decoder.Decode and Disassemble at an address without a byte, or Disassemble at an address beyond $FFFF"
+  - code: PLY3415
+    severity: error
+    exit: UnsupportedConstruct
+    title: 6502 instruction without semantics
+    message: "$<address>: <mnemonic> has no semantics in this profile"
+    rule: mos6502.semantics.unsupported
+    area: mos65xx
+    owner: ISA-6502-SEM-CORE
+    surfaces: "Mos6502Semantics.Expand for ADC and SBC, whose binary and decimal arithmetic is the extension of #1026"
   - code: PLY3450
     severity: error
     exit: OracleFailure
