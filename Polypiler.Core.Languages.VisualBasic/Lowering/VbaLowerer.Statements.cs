@@ -119,7 +119,11 @@ internal sealed partial class VbaLowerer {
       }
     }
 
-    prologue.AddRange(this.DeclareAllocated(procedure.Body));
+    prologue.AddRange(this.DeclareAllocated(procedure));
+    // A parameter the procedure may release tells the call whether it leaves the array released (#1914).
+    for (var index = 0; index < signature.Parameters.Count; ++index)
+      if (this.Releases(procedure.Name, index) && signature.ByReferenceAt(index) && this._allocated.TryGetValue(signature.Parameters[index].Name, out var allocated))
+        writeBacks.Add(new IrStore(new IrGlobalRef(this.Released(procedure.Name)), I32(index), new IrConditional(new IrLocalRef(allocated), I32(0), I32(1))));
     var body = this.TopLevel(procedure.Body);
     if (this._result is not null)
       body.Add(this.Return());
@@ -563,7 +567,7 @@ internal sealed partial class VbaLowerer {
         if (this.Record(name.Name, assigned))
           return Pure(assigned.Expr) ? new IrBlock([]) : new IrExprStmt(assigned.Expr);
         if (variable is { Local: { } own, Type.IsVariant: true } && this.AssignedArray(own, assigned, binds) is { } whole)
-          return whole;
+          return this.Holding(name.Name, whole);
         // The result of a call is the callee's own copy already.
         if (!binds && !this._raw && variable.Type.IsVariant && HoldsArray(assigned) && assigned.Expr is not IrCall)
           assigned = assigned with { Expr = this.CopiedSequence(assigned) };
