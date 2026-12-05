@@ -164,7 +164,9 @@ what each call passes, and the second applies it.
 - When a caller passes something else, such as a variant or a list to a hash parameter, the parameter
   stays a variant and dereferencing it is refused.
 
-No call copies a list or a hash, so aliasing is kept. Reading a missing key from a map of variants gives
+`push @a, LIST;` and `unshift @a, LIST;` add every value of the list in order, an array among them as its
+elements as they were before the statement (#1952); several values or an array as the value of a `push`
+are refused with `PLY1720`. No call copies a list or a hash, so aliasing is kept. Reading a missing key from a map of variants gives
 `undef`.
 
 A sub that reads `@_` beyond its unpacking (`scalar(@_)`, `foreach (@_)`, `$_[$i]` next to a `my (...) =
