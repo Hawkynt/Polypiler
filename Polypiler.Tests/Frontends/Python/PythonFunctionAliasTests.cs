@@ -36,6 +36,7 @@ public sealed class PythonFunctionAliasTests {
   ("InComprehension", "def f(n: int) -> int:\n    sq = abs\n    return sum([sq(i - 2) for i in range(n)])\n", 5L, "int 6"),
   ("ClosureReceiverRebound", "def f(n: int) -> int:\n    items = [1]\n    old = items\n\n    def swap() -> None:\n        nonlocal items\n        items = [7, 8, 9]\n\n    def g() -> None:\n        add = items.append\n        swap()\n        add(n)\n\n    g()\n    return len(items) * 100 + len(old) * 10 + old[-1]\n", 4L, "int 324"),
   ("ParameterReceiverRebound", "def g(xs: list[int], n: int) -> int:\n    add = xs.append\n    xs = [0]\n    add(n)\n    return len(xs)\n\ndef f(n: int) -> int:\n    ys = [1, 2]\n    k = g(ys, n)\n    return k * 100 + len(ys) * 10 + ys[-1]\n", 5L, "int 135"),
+  ("ModuleClassAndTypeReceivers", "import math\n\n\nclass Util:\n    @staticmethod\n    def twice(x: int) -> int:\n        return 2 * x\n\n\ndef f(n: int) -> str:\n    root = math.isqrt\n    twice = Util.twice\n    decode = int.from_bytes\n    return str(root(n * n + 1)) + ' ' + str(twice(n)) + ' ' + str(decode(bytes([1, n]), 'big'))\n", 5L, "String 5 10 261"),
   ("ReceiverSeenByNested", "def f(n: int) -> int:\n    out: list[int] = []\n    add = out.append\n    add(n)\n\n    def size() -> int:\n        return len(out)\n\n    return size() * 10 + out[0]\n", 6L, "int 16")
   ];
 
@@ -79,7 +80,7 @@ public sealed class PythonFunctionAliasTests {
     }
   }
 
-  /// <summary>An alias that is no mere call - returned, passed, assigned twice, read in a nested function, used before it is set - stays a function value, refused.</summary>
+  /// <summary>An alias that is no mere call - returned, passed, assigned twice, read in a nested function, used before it is set - stays a function value, refused; so does a method of a receiver that may be None, which CPython reads where the alias is made.</summary>
   [TestCase("def f(n: int) -> int:\n    out: list[int] = []\n    put = out.append\n    g = put\n    return n\n")]
   [TestCase("def g(h: int) -> int:\n    return h\n\ndef f(n: int) -> int:\n    _len = len\n    return g(_len)\n")]
   [TestCase("def f(n: int) -> int:\n    out: list[int] = []\n    put = out.append\n    put = out.append\n    put(n)\n    return len(out)\n")]
@@ -93,6 +94,8 @@ public sealed class PythonFunctionAliasTests {
   [TestCase("def f(n: int) -> int:\n    out: list[int] = []\n    put = out.append\n    put(n)\n    match n:\n        case put:\n            pass\n    return len(out)\n")]
   [TestCase("def f(n: int) -> int:\n    import math as put\n    sq = put.sqrt\n    return int(sq(n))\n")]
   [TestCase("def f(put: list[int]) -> int:\n    put = put.append\n    put(1)\n    return 0\n")]
+  [TestCase("class A:\n    def show(self) -> int:\n        return 1\n\ndef g(n: int):\n    if n > 0:\n        return A()\n    return None\n\ndef f(n: int) -> int:\n    x = g(n)\n    show = x.show\n    print('between')\n    return show()\n")]
+  [TestCase("def f(n: int) -> int:\n    xs: list[int] | None = [n] if n > 0 else None\n    put = xs.append\n    put(n)\n    return n\n")]
   public void AnAliasThatEscapes_IsRefused(string source)
     => Assert.That(PythonSnippet.Refusals(source), Is.Not.Empty);
 
