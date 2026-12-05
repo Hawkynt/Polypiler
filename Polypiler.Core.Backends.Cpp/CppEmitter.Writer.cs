@@ -586,8 +586,13 @@ public static partial class CppEmitter {
         case IrTypeKind.Object:
           if (type.ClassType is { } cls && IrExceptionClass.IsException(cls))
             return this.ExceptionCppType(cls, inHeader);
+          // A class the module does not declare - the root object of the dynamic type's references (#1901) - has no C++ class.
+          if (!this._typeNames.TryGetValue(type.Declaration!, out var declared)) {
+            this.ReportUnsupportedType(type);
+            return "int";
+          }
           includes.Add("<memory>");
-          return $"std::shared_ptr<{this._typeNames[type.Declaration!]}>";
+          return $"std::shared_ptr<{declared}>";
         case IrTypeKind.Function: {
           includes.Add("<functional>");
           var sig = type.Signature!;
