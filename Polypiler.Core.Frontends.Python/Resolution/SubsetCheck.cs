@@ -3,6 +3,7 @@ using System.Linq;
 using Polypiler.Core.Frontends.Python.Ast;
 using Polypiler.Core.Frontends.Python.Lowering;
 using Polypiler.Core.Frontends.Python.Model;
+using Polypiler.Core.Frontends.Python.Typing;
 
 namespace Polypiler.Core.Frontends.Python.Resolution;
 
@@ -932,6 +933,10 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
       this.Refuse(callee, PythonFrontend.UnsupportedDictDescriptor, $"dict or set operation '{method}' is not supported by the Python frontend");
       return false;
     }
+
+    // super().m(…) in an instance method of a class with a base (#1933): the base's method, called on the object.
+    if (new Scope(module, this._function, bound).SuperClass(owner) is not null)
+      return true;
 
     this.Expression(owner);
 

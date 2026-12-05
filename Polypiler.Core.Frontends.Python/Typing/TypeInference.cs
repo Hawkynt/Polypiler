@@ -19,6 +19,9 @@ namespace Polypiler.Core.Frontends.Python.Typing;
 internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnlyDictionary<PyNode, Variable> bound, List<Diagnostic> diagnostics) {
 
   private readonly HashSet<string> _conflicts = [];
+
+  // The callees of the calls seen: a method read through its class is called there, never held (#1933).
+  private readonly HashSet<PyNode> _callees = new(ReferenceEqualityComparer.Instance);
   private bool _changed;
   private ModuleModel _module = null!;
 
@@ -44,6 +47,8 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
         this.MainGuard(module);
         foreach (var function in module.AllFunctions)
           this.Infer(function);
+
+        this.Overrides(module);
       }
 
       // A result only recursion reaches takes its hint, from which the rest follows.
@@ -75,6 +80,24 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
 
   private static PyType? Hinted(FunctionModel function, ModuleModel module) => TypeHints.Of(function.ReturnHint!, module);
 
+  /// <summary>
+  /// A method and its override take the same types (#1933): a call through the base may run either, so
+  /// what reaches the parameters of one without a hint reaches the other's, and both give one result.
+  /// </summary>
+  private void Overrides(ModuleModel module) {
+    foreach (var type in module.Classes.Values.Where(type => type is { Kind: ClassKind.Plain, Base: not null }))
+      foreach (var method in type.Methods.Values.Where(method => method.Name != "__init__" && !method.IsStatic))
+        if (type.Base!.Method(method.Name) is { } overridden && overridden.Arguments.Count() == method.Arguments.Count()) {
+          foreach (var (mine, theirs) in method.Arguments.Zip(overridden.Arguments)) {
+            if (mine.Hint is null)
+              this.Store(method, mine, theirs.Type, method.Node);
+
+            if (theirs.Hint is null)
+              this.Store(overridden, theirs, mine.Type, overridden.Node);
+          }
+        }
+  }
+
   private void Unknowns(ModuleModel module) {
     foreach (var function in module.AllFunctions) {
       foreach (var variable in function.Parameters.Concat(function.Locals.Values).Where(variable => variable.Type.IsIncomplete)) {
@@ -92,6 +115,14 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
       if (function.Returns.IsIncomplete && !(function.Returns.Kind == PyKind.Unknown && function.Owner is not null && function.Name == "__init__"))
         diagnostics.Add(this.File.At(function.Node, PythonFrontend.MissingTypeDescriptor, $"the result type of '{function.Qualified}' is not known: it has no return type hint and no return value of a known type"));
     }
+
+    // An override takes and gives what the method it redefines does: a call through the base runs either (#1933).
+    foreach (var type in module.Classes.Values.Where(type => type is { Kind: ClassKind.Plain, Base: not null }))
+      foreach (var method in type.Methods.Values.Where(method => method.Name != "__init__" && !method.IsStatic))
+        if (type.Base!.Method(method.Name) is { } overridden && (method.Returns != overridden.Returns
+            || !method.Arguments.Select(parameter => parameter.Type).SequenceEqual(overridden.Arguments.Select(parameter => parameter.Type))))
+          diagnostics.Add(this.File.At(method.Node, PythonFrontend.UnsupportedClassDescriptor,
+            $"'the override {method.Qualified} of another signature than {overridden.Qualified}' is outside the first Python subset (dataclasses, simple final classes, enums); it is imported by #1933"));
 
     foreach (var type in module.Classes.Values)
       foreach (var field in type.Fields.Where(field => field.Type.IsIncomplete))
@@ -167,6 +198,15 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
           field.Type = hinted;
         else
           diagnostics.Add(module.File.At(hint, PythonFrontend.MissingTypeDescriptor, $"the type hint '{module.File.Quote(hint)}' of the field '{field.Name}' of '{type.Name}' is not supported; supported are {TypeHints.Supported}"));
+      }
+
+    // A class attribute has the type of its literal (#1933); one shadowed below keeps it.
+    foreach (var type in module.Classes.Values)
+      foreach (var attribute in type.ClassAttributes) {
+        attribute.Type = ExpressionTypes.Of(attribute.Value, this.ScopeOf(null));
+        if (type.Base?.ClassAttribute(attribute.Name) is { } shadowed && shadowed.Type != attribute.Type)
+          diagnostics.Add(module.File.At(attribute.Node, PythonFrontend.MixedKindsDescriptor,
+            $"'{type.Name}.{attribute.Name}' holds values of the types {shadowed.Type} and {attribute.Type}, which no type of the import holds both of"));
       }
 
     // The constructor of a dataclass takes its fields, of their types.
@@ -453,6 +493,7 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
     foreach (var node in ScopeResolver.Walk(expression, true)) {
       switch (node.Kind) {
         case "Call":
+          this._callees.Add(node.Node("func")!);
           this.Call(function, node, scope);
           break;
         case "NamedExpr" when function is not null:
@@ -477,13 +518,15 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
     string? problem = null;
     var descriptor = PythonFrontend.UnsupportedClassDescriptor;
     if (owner.Is("Name") && scope.Resolve(owner) == Binding.Class && scope.Class(owner) is { } type) {
-      if (!(type.IsEnum && type.Members.Any(member => member.Name == name)) && type.Method(name) is not { IsStatic: true })
+      // A class attribute (#1933), and a method called through its class: a static one, or one of a base called with its object.
+      if (!(type.IsEnum && type.Members.Any(member => member.Name == name)) && type.ClassAttribute(name) is null
+          && type.Method(name) is not { IsStatic: true } && !(this._callees.Contains(attribute) && type.Method(name) is { IsProperty: false }))
         problem = $"'{this.File.Quote(attribute)}, a class attribute,' is outside the first Python subset (dataclasses, simple final classes, enums); it is imported by #481";
     } else if (ExpressionTypes.Of(owner, scope) is var value && (value.Kind == PyKind.Optional ? value.Element! : value) is var target) {
       if (target.Kind == PyKind.Enum && name is not ("value" or "name"))
         problem = $"'{name} of a member of an enum' is outside the first Python subset (dataclasses, simple final classes, enums); it is imported by #481";
 
-      if (target.Kind == PyKind.Object && target.Class!.Field(name) is null && target.Class.Method(name) is null && !(target.Class.IsException && name == "args")
+      if (target.Kind == PyKind.Object && target.Class!.Field(name) is null && target.Class.Method(name) is null && target.Class.ClassAttribute(name) is null && !(target.Class.IsException && name == "args")
           && Files.OsErrorAttribute(target, name) is null && PySys.ExitAttribute(target, name) is null) {
         descriptor = PythonFrontend.DynamicAttributeDescriptor;
         problem = $"attribute '{name}' of class '{target.Class.Name}' is created dynamically; only attributes assigned in __init__ or declared as dataclass fields are imported";
@@ -564,9 +607,10 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
     if (target is null)
       return;
 
-    var arguments = call.Nodes("args");
     var keywords = call.Nodes("keywords");
     var (called, calledModule) = target.Value;
+    // B.m(self, …): the object the first argument, the arguments of the method after it (#1933).
+    var arguments = Unbound(call, scope) ? [.. call.Nodes("args").Skip(1)] : call.Nodes("args");
     var parameters = called.Arguments.ToList();
     for (var index = 0; index < arguments.Count && index < parameters.Count; ++index)
       if (parameters[index].Hint is null)
@@ -578,6 +622,11 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
 
     _ = calledModule;
   }
+
+  /// <summary>Whether a call calls an instance method through its class, <c>B.m(self, …)</c>, with the object as its first argument (#1933).</summary>
+  public static bool Unbound(PyNode call, Scope scope)
+    => call.Node("func") is { Kind: "Attribute" } callee && callee.Node("value") is { Kind: "Name" } owner && scope.Resolve(owner) == Binding.Class
+      && scope.Class(owner)!.Method(callee.Text("attr")!) is { IsStatic: false, IsProperty: false };
 
   /// <summary>The function of the import a call calls, with its module: a function, a nested one, a method, a constructor's <c>__init__</c>.</summary>
   public static (FunctionModel Function, ModuleModel Module)? CallTarget(PyNode call, Scope scope) {
@@ -602,7 +651,10 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
         : user.Classes.TryGetValue(name, out var type) && type.Method("__init__") is { } constructor ? (constructor, user) : null;
 
     if (owner.Is("Name") && scope.Resolve(owner) == Binding.Class)
-      return scope.Class(owner)?.Method(name) is { IsStatic: true } method ? (method, scope.Module) : null;
+      return scope.Class(owner)!.Method(name) is { IsProperty: false } method ? (method, scope.Module) : null;
+
+    if (scope.SuperClass(owner) is { } @base)
+      return @base.Method(name) is { IsStatic: false, IsProperty: false } inherited ? (inherited, scope.Module) : null;
 
     var receiver = ExpressionTypes.Of(owner, scope);
     if (receiver.Kind == PyKind.Optional)

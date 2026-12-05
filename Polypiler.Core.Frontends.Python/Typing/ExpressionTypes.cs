@@ -45,6 +45,15 @@ internal sealed record Scope(ModuleModel Module, FunctionModel? Function, IReadO
     };
   }
 
+  /// <summary>
+  /// The base whose methods <c>super()</c> reaches (#1933): of the class of the method the call is in,
+  /// for <c>super()</c> without arguments in an instance method of a plain class with a base;
+  /// <see langword="null"/> for any other expression.
+  /// </summary>
+  public ClassModel? SuperClass(PyNode owner)
+    => owner is { Kind: "Call" } call && call.Node("func") is { Kind: "Name" } callee && callee.Text("id") == "super" && call.Nodes("args").Count == 0 && call.Nodes("keywords").Count == 0
+      && this.Resolve(callee) == Binding.Unknown && this.Function is { Parent: null, IsStatic: false, Owner: { Kind: ClassKind.Plain, Base: { } @base } } ? @base : null;
+
   /// <summary>The module of the import an attribute's owner names: <c>helper</c> of <c>helper.f</c>.</summary>
   public ModuleModel? UserModule(PyNode owner)
     => owner.Is("Name") && this.Resolve(owner) == Binding.Import && this.Module.Imports[owner.Text("id")!] is { User: { } user, Name: null } ? user : null;
@@ -238,6 +247,10 @@ internal static class ExpressionTypes {
     if (owner.Is("Name") && scope.Resolve(owner) == Binding.Class && scope.Class(owner) is { IsEnum: true } enumeration)
       return enumeration.Members.Any(member => member.Name == name) ? PyType.Enum(enumeration) : PyType.Unknown;
 
+    // A class attribute read through the class (#1933).
+    if (owner.Is("Name") && scope.Resolve(owner) == Binding.Class && scope.Class(owner) is { } declared)
+      return declared.ClassAttribute(name)?.Type ?? PyType.Unknown;
+
     if (scope.UserModule(owner) is { } user && user.Constants.TryGetValue(name, out var constant))
       return constant.Type;
 
@@ -262,6 +275,9 @@ internal static class ExpressionTypes {
 
     if (type.Class!.Field(name) is { } field)
       return field.Type;
+
+    if (type.Class.ClassAttribute(name) is { } shared)
+      return shared.Type;
 
     return type.Class.Method(name) is { IsProperty: true } property ? property.Returns : PyType.Unknown;
   }
@@ -393,8 +409,12 @@ internal static class ExpressionTypes {
       return user.Functions.TryGetValue(name, out var function) ? function.Returns
         : user.Classes.TryGetValue(name, out var type) ? (type.IsEnum ? PyType.Enum(type) : PyType.Object(type)) : PyType.Unknown;
 
+    // A static method, or an instance method of a base called with its object, B.m(self) (#1933).
     if (owner.Is("Name") && scope.Resolve(owner) == Binding.Class)
-      return scope.Class(owner)?.Method(name) is { IsStatic: true } method ? method.Returns : PyType.Unknown;
+      return scope.Class(owner)!.Method(name) is { IsProperty: false } method ? method.Returns : PyType.Unknown;
+
+    if (scope.SuperClass(owner) is { } @base)
+      return @base.Method(name) is { IsProperty: false, IsStatic: false } inherited ? inherited.Returns : PyType.Unknown;
 
     if (owner.Is("Name") && owner.Text("id") == "int" && scope.Resolve(owner) == Binding.BuiltIn)
       return name == "from_bytes" ? PyType.Int : PyType.Unknown;
