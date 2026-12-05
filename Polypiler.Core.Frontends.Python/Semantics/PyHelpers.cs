@@ -222,12 +222,13 @@ public static partial class PyHelpers {
     return functions.Any(function => function.Name == _tupleConstructor.Function) ? [TupleClass] : [];
   }
 
-  /// <summary>The constants a module that calls helpers declares: the table of <see cref="NonPrintable"/> where the <c>repr</c> of a <c>str</c> reads it.</summary>
+  /// <summary>The constants a module that calls helpers declares: the table of <see cref="NonPrintable"/> where the <c>repr</c> of a <c>str</c> reads it, and the case tables the case helpers read.</summary>
   /// <param name="functions">The helpers of the module, as <see cref="Closure"/> gives them.</param>
   /// <returns>The constants.</returns>
   public static IReadOnlyList<IrModuleConst> Constants(IEnumerable<IrFunction> functions) {
     ArgumentNullException.ThrowIfNull(functions);
-    return functions.Any(function => function.Name == Printable) ? [NonPrintable] : [];
+    var names = functions.Select(function => function.Name).ToHashSet(StringComparer.Ordinal);
+    return [.. names.Contains(Printable) ? [NonPrintable] : Array.Empty<IrModuleConst>(), .. CaseTables(names)];
   }
 
   #region The vocabulary
@@ -343,7 +344,7 @@ public static partial class PyHelpers {
       BuildAdd(), BuildSubtract(), BuildMultiply(), BuildTrueDivide(numbers), BuildFloorDivide(numbers), BuildModulo(numbers), BuildPower(numbers), BuildBits(),
       BuildNegate(), BuildPositive(), BuildInvert(), BuildTruthy(), BuildEqual(numbers), BuildSequenceEqual(), BuildOrder(), BuildCompare(numbers),
       BuildSequenceCompare(), BuildIs(), BuildStr(), BuildRepr(), BuildFloatRepr(), BuildStrRepr(), BuildPrintable(), BuildFormat(numbers), .. BuildFormatting(numbers),
-      BuildToInt(numbers), BuildToFloat(), BuildParseInt(), BuildParseFloat(), BuildDigits(), BuildLower()
+      BuildToInt(numbers), BuildToFloat(), BuildParseInt(), BuildParseFloat(), BuildDigits(), BuildLower(), .. BuildCasing()
     ];
     return functions.Concat(numbers.Functions).ToDictionary(function => function.Name, StringComparer.Ordinal);
   }

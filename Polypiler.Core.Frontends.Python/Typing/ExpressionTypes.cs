@@ -373,7 +373,7 @@ internal static class ExpressionTypes {
       (PyKind.Str, "startswith" or "endswith") => PyType.Bool,
       (PyKind.Str, "find" or "rfind") => PyType.Int,
       (PyKind.Str, "partition" or "rpartition") => StrParts,
-      (PyKind.Str, "removeprefix" or "removesuffix" or "ljust" or "rjust" or "center" or "zfill") => PyType.Str,
+      (PyKind.Str, "removeprefix" or "removesuffix" or "ljust" or "rjust" or "center" or "zfill" or "lower" or "upper" or "casefold") => PyType.Str,
       (PyKind.Int or PyKind.Bool, "to_bytes") => PyType.Bytes,
       (PyKind.File, _) => Files.MethodResult(receiver, name),
       (PyKind.Object, _) when receiver.Class!.Method(name) is { IsProperty: false } method => method.Returns,
