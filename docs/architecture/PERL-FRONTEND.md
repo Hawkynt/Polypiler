@@ -114,17 +114,29 @@ last statement of a sub) - a postfix increment in void context is a prefix one, 
 void context a branch; and it reads packages, exports (`our @EXPORT`/`@EXPORT_OK`), `@ISA`,
 `use parent`/`use base` and Moose's `has`/`extends`/`with`/`requires` from the tree.
 
-No statement is dropped (#1908). At the top level, what compiles to no code is skipped: subs, `use`,
-`package NAME;`, empty phase blocks, constant statements such as `1;`, and `my` or `our` without a
-value. So is what the frontend reads as a declaration:
+The top-level statements that run when perl runs the file are a script's program (#1900). In their
+order they become the public function `main` of the module, which takes nothing and returns nothing
+(`main_` where a sub of the file is named `main`). Its `my` variables are its locals. What compiles to
+no code stays out: subs, `use`, `package NAME;`, empty phase blocks, constant statements such as `1;`,
+and `my` or `our` without a value. So does what the frontend reads as a declaration:
 - constant values of `@ISA`, `@EXPORT`, `@EXPORT_OK`, `%EXPORT_TAGS` and `$VERSION`;
 - Moose's directives and `fieldhash`, where no sub of the file has that name;
 - `__PACKAGE__->meta->make_immutable`.
 
-Any other top-level code is refused with `PLY1730` at its line, and so is the code of an `END`,
-`INIT`, `CHECK` or `UNITCHECK` block. A `Test::More` file runs its statements in order. Its assertions
-throw when they fail, and `diag` and `note` write as Test::More writes them. `is_deeply`, an assertion
-missing its arguments and `cmp_ok` with an operator other than `==` are refused.
+A file of subs and declarations alone has no `main`. A top-level `my` variable that a sub uses is still
+refused.
+
+No statement is dropped (#1908). The code of an `END`, `INIT`, `CHECK` or `UNITCHECK` block is refused
+with `PLY1730`. A `Test::More` file runs its statements in order. Its assertions throw when they fail,
+and `diag` and `note` write as Test::More writes them. `is_deeply`, an assertion missing its arguments
+and `cmp_ok` with an operator other than `==` are refused.
+
+`print LIST` and `say LIST` write to standard output, or to standard error after `STDERR`. Each item
+is written as `.` converts it, and an array writes its elements one after another. There is no
+separator and no terminator (`$,` and `$\` unset). `say` ends the line, and no item writes `$_`. A text
+whose last item is a literal ending in `\n` is the IR's line write, which every target has. Any other
+text is the host's write (ADR 0010). As the last statement of a sub, `print` returns 1. A file handle
+other than `STDOUT` and `STDERR`, and `print` as a value, are refused.
 
 ## Scalars
 
@@ -217,6 +229,7 @@ as an object reference.
 | subs with `@_`, `shift`, `$_[N]`, signatures; closures over lexicals; packages and exports | functions, lambdas |
 | constant-key hashes as records, computed-key hashes as maps, `exists`, `delete`, `scalar(keys %h)` | classes and maps |
 | `die`, `eval`, `try`/`catch`/`finally` | exceptions |
+| a script's top-level code; `print`, `say` to `STDOUT` and `STDERR` | the function `main`; line writes and the host's writes |
 | blessed-hash, inside-out and Moose classes and roles | classes and interfaces |
 
 ## Diagnostics

@@ -93,6 +93,9 @@ internal sealed partial class PerlLowerer {
       case PerlCall { Builtin: true, Name: "die" } die:
         this.LowerDieStatement(die, statements);
         return;
+      case PerlCall { Builtin: true, Name: "print" or "say" } print:
+        this.LowerPrint(print, statements, implicitReturn);
+        return;
       case PerlEvalBlock eval when want == PerlWant.Void:
         this.LowerEvalStatement(eval, statements);
         return;

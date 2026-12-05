@@ -164,8 +164,9 @@ internal sealed partial class PerlLowerer {
     this.InitializeClassesAndInterfaces(shells, packages, functions);
     this.CollectPackages(packages);
     var testFile = this.ValidateTopLevel();
+    var program = testFile ? null : this.ProgramBody();
 
-    if (this._subs.Count == 0 && !testFile && functions.Count == 0)
+    if (this._subs.Count == 0 && !testFile && functions.Count == 0 && program is null)
       throw new Refusal(PerlFrontend.SubUnsupported, "a file without subroutines", 1);
 
     foreach (var (key, entry) in this._subs.Where(sub => !this._replaced.Contains(sub.Key))) {
@@ -187,9 +188,8 @@ internal sealed partial class PerlLowerer {
 
     if (testFile)
       this.LowerTestFile(file);
-    // Other top-level code is refused rather than dropped (#1908), after what the subs refuse of it.
-    else if (this.TopLevel().FirstOrDefault(this.IsTopLevelCode) is { } code)
-      throw new Refusal(PerlFrontend.SubUnsupported, "top-level code", code.Line);
+    else if (program is not null)
+      functions.Add(this.LowerProgram(program));
 
     foreach (var extra in this._loweredFunctions.Values) {
       if (!functions.Contains(extra))
@@ -301,7 +301,7 @@ internal sealed partial class PerlLowerer {
       return true;
 
     foreach (var node in nodes) {
-      if (node is PerlCall { Builtin: true, Name: "print" or "say" or "system" or "exec" or "open" } call)
+      if (node is PerlCall { Builtin: true, Name: "system" or "exec" or "open" } call)
         throw new Refusal(PerlFrontend.SubUnsupported, $"top-level {call.Name}", 1);
       if (node is PerlCall { Builtin: true, Name: "tie" })
         throw new Refusal(PerlFrontend.MagicUnsupported, "tie", 1);
