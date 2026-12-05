@@ -198,11 +198,6 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
   }
 
   private void Raise(PyNode statement) {
-    if (statement.Node("cause") is not null) {
-      this.Refuse(statement, PythonFrontend.UnsupportedExceptionDescriptor, "exception construct 'raise … from' is not supported by the Python frontend");
-      return;
-    }
-
     if (statement.Node("exc") is not { } raised) {
       if (this._handlers == 0)
         this.Refuse(statement, PythonFrontend.UnsupportedExceptionDescriptor, "exception construct 'raise outside an except clause' is not supported by the Python frontend");
@@ -210,10 +205,19 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
       return;
     }
 
+    this.Exception(raised, "raise");
+
+    // raise E from C: C is None, a class of exception or an exception, and is made after E.
+    if (statement.Node("cause") is { } cause)
+      this.Exception(cause, "raise … from");
+  }
+
+  /// <summary>An exception a <c>raise</c> makes: a class of exception, a call of one with at most a message, or a value.</summary>
+  private void Exception(PyNode raised, string construct) {
     var callee = raised.Is("Call") ? raised.Node("func")! : raised;
     if (callee.Is("Name") && this.Resolve(callee) == Binding.Class) {
       if (Classes.Of(module, callee.Text("id")!) is { IsException: false })
-        this.Refuse(raised, PythonFrontend.UnsupportedExceptionDescriptor, $"exception construct 'raise {this.Quote(raised)}, which is no exception' is not supported by the Python frontend");
+        this.Refuse(raised, PythonFrontend.UnsupportedExceptionDescriptor, $"exception construct '{construct} {this.Quote(raised)}, which is no exception' is not supported by the Python frontend");
 
       if (raised.Is("Call")) {
         if (raised.Nodes("keywords").Count > 0 || raised.Nodes("args").Count > 1)
