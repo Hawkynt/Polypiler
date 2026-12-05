@@ -50,6 +50,8 @@ internal sealed class Classes {
     ["LookupError"] = "Exception",
     ["NotImplementedError"] = "RuntimeError",
     ["UnicodeEncodeError"] = "ValueError",
+    ["ImportError"] = "Exception",
+    ["ModuleNotFoundError"] = "ImportError",
     ["AttributeError"] = "Exception",
     ["error"] = "Exception"
   };

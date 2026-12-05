@@ -89,6 +89,10 @@ internal sealed partial class FunctionLowering {
       if (variable.Type.Kind == PyKind.None)
         throw this.Unsupported(variable.Node, $"the variable {variable.Name}, which only ever holds None,");
 
+      // A variable of a built-in exception the module declares - the name of a handler - needs its class declared first.
+      if (variable.Type is { Kind: PyKind.Object, Class: { Ir: null, Kind: ClassKind.BuiltinException } declared })
+        ClassDeclarations.Exception(declared, this._context);
+
       var local = this.Fresh(variable.Name, PyTypes.Ir(variable.Type));
       this._variables[variable] = local;
       // Every read is definitely assigned (DefiniteAssignment); the zero only gives the declaration a value no path reads.

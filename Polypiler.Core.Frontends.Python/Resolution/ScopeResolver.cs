@@ -56,7 +56,7 @@ internal static class ScopeResolver {
     "ValueError", "TypeError", "IndexError", "KeyError", "ZeroDivisionError", "OverflowError", "ArithmeticError", "LookupError",
     "AssertionError", "RuntimeError", "NotImplementedError", "Exception", "BaseException", "UnicodeEncodeError",
     "open", "OSError", "IOError", "EnvironmentError", "FileNotFoundError", "PermissionError", "FileExistsError", "IsADirectoryError",
-    "NotADirectoryError", "UnicodeDecodeError"
+    "NotADirectoryError", "UnicodeDecodeError", "ImportError", "ModuleNotFoundError"
   };
 
   /// <summary>Collects the locals of a function and of the functions nested in it, and binds the names of its comprehensions and lambdas.</summary>
