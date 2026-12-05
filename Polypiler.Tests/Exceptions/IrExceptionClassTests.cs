@@ -73,9 +73,9 @@ public sealed class IrExceptionClassTests {
   }
 
   [Test]
-  public void Constructors_TakeNothingAMessageOrAMessageAndAnInnerException() {
+  public void Constructors_TakeNothingAMessageOrAMessageAndAnInnerException_AndIoErrorAKind() {
     foreach (var type in IrExceptionClass.All) {
-      Assert.That(type.Constructors, Has.Count.EqualTo(3), type.Name);
+      Assert.That(type.Constructors, Has.Count.EqualTo(type == IrExceptionClass.IoError ? 4 : 3), type.Name);
       Assert.That(IrExceptionClass.Parameters(IrExceptionClass.Constructor(type, 0)), Is.Empty);
       Assert.That(IrExceptionClass.Parameters(IrExceptionClass.Constructor(type, 1)), Is.EqualTo(new[] { IrType.String }));
       Assert.That(IrExceptionClass.Parameters(IrExceptionClass.Constructor(type, 2)), Is.EqualTo(new[] { IrType.String, IrExceptionClass.Reference }));

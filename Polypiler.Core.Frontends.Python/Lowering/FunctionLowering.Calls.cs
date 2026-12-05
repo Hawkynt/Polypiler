@@ -153,6 +153,8 @@ internal sealed partial class FunctionLowering {
     switch (receiver.Type.Kind) {
       case PyKind.Str when name == "encode":
         return this.Encode(call, receiver);
+      case PyKind.Bytes or PyKind.ByteArray when name == "decode":
+        return this.Decode(call, receiver);
       case PyKind.Int or PyKind.Bool when name == "to_bytes":
         return this.ToBytes(call, receiver);
       case PyKind.Object when receiver.Type.Class!.Method(name) is { IsProperty: false } method:
@@ -180,6 +182,9 @@ internal sealed partial class FunctionLowering {
 
     if (this.SequenceBuiltin(call, name, expected) is { } sequence)
       return sequence;
+
+    if (name == "str" && (call.Nodes("args").Count > 1 || call.Nodes("keywords").Count > 0))
+      return this.StrOfBytes(call);
 
     var arguments = call.Nodes("args");
     var arity = name switch {
@@ -298,9 +303,10 @@ internal sealed partial class FunctionLowering {
         if (declared.Ir is null)
           ClassDeclarations.Exception(declared, this._context);
 
-        // LookupError is also IndexError and KeyError, which do not derive from the class declared for it.
+        // LookupError is also IndexError and KeyError, which do not derive from the class declared for it;
+        // in an import that decodes, ValueError is also the IR's error of invalid data, UnicodeDecodeError (#1854).
         test = value.Type.Class!.DerivesFrom(declared) ? Not(new IrIsNull(value.Value))
-          : Classes.Caught(declared).Select(caught => (IrExpr)new IrTypeTest(value.Value, IrType.Object(caught))).Aggregate((any, next) => Binary(IrBinaryOp.LogicalOr, any, next));
+          : this.Handled(declared).Select(handled => Selecting(value.Value, handled.Class, handled.Selects)).Aggregate((any, next) => Binary(IrBinaryOp.LogicalOr, any, next));
       } else {
         var holds = named.Text("id") switch {
           "int" => value.Type.Kind is PyKind.Int or PyKind.Bool || (value.Type.Kind == PyKind.Enum && value.Type.Class!.Kind == ClassKind.IntEnum),

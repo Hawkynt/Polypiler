@@ -257,7 +257,8 @@ that may be denied. `tests/fixtures/ir/host/files.json` is the oracle's input: C
 every step, on a host of each line separator, is sealed beside it, and the interpreter, C# and node
 must give it. C# has the row `host files` in every profile and nests the classes `HostFile` and
 `IoError`; JavaScript has `fs` on the `node` host through `process.getBuiltinModule`; every other
-backend refuses each operation once: "it has no file system".
+backend refuses each operation once: "it has no file system", and refuses an `IoError` made of a
+kind (`IoErrorOfKind`, #1851) or a read of its `Kind` or `Path` once per function.
 
 An example IR fragment is illustrative, **not** a proposed parser grammar:
 

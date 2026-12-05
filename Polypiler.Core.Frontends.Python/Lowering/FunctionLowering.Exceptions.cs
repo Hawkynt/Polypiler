@@ -59,7 +59,7 @@ internal sealed partial class FunctionLowering {
       var classes = handler.Node("type") is not { } named ? [(IrExceptionClass.Exception, null)]
         : (named.Is("Tuple") ? named.Nodes("elts") : [named]).SelectMany(name => {
           var type = this.HandlerClass(name);
-          return Classes.Caught(type).Select(caught => (caught, this.Selection(type, caught)));
+          return this.Handled(type);
         }).ToList<(IrClassType Class, System.Func<IrExpr, IrExpr>? Selects)>();
       foreach (var (caught, selects) in classes) {
         IrLocal? local = null;
@@ -103,6 +103,31 @@ internal sealed partial class FunctionLowering {
   }
 
   /// <summary>
+  /// The IR classes a handler of a class catches, each with what it tests beyond the class (see
+  /// <see cref="Selection"/>): those of <see cref="Classes.Caught"/>, and for <c>ValueError</c> in an
+  /// import that decodes also the IR's error of invalid data, which is <c>UnicodeDecodeError</c> (#1854).
+  /// </summary>
+  private IEnumerable<(IrClassType Class, System.Func<IrExpr, IrExpr>? Selects)> Handled(ClassModel type) {
+    var caught = Classes.Caught(type).Select(caught => (caught, this.Selection(type, caught)));
+    return this._context.Decodes && Classes.IsValueError(type)
+      ? caught.Append((IrExceptionClass.IoError, KindIs(IrExceptionClass.IoError, (IrIoErrorKind.InvalidData, true))))
+      : caught;
+  }
+
+  /// <summary>
+  /// Whether a value is of an IR class and holds what a handler tests beyond the class: what
+  /// <c>isinstance</c> asks of an exception, as a handler would select it.
+  /// </summary>
+  private static IrExpr Selecting(IrExpr value, IrClassType type, System.Func<IrExpr, IrExpr>? selects) {
+    IrExpr test = new IrTypeTest(value, IrType.Object(type));
+    return selects is null ? test : Binary(IrBinaryOp.LogicalAnd, test, selects(value));
+  }
+
+  /// <summary>Tests the kind of the IR's error of the host held as an IR class (#1761).</summary>
+  private static System.Func<IrExpr, IrExpr> KindIs(IrClassType caught, (IrIoErrorKind Kind, bool Equal) select)
+    => error => Binary(select.Equal ? IrBinaryOp.Equal : IrBinaryOp.NotEqual, new IrFieldLoad(new IrCast(IrType.Object(caught), error), IrExceptionClass.Kind), Int32((int)select.Kind));
+
+  /// <summary>
   /// What a handler of a class tests beyond the class, given the exception: the kind of the IR's error
   /// of the host for a subclass of <c>OSError</c> (#1761), and for <c>except Exception</c> that the
   /// exception is no <c>SystemExit</c>, which derives from <c>BaseException</c> only (#1740);
@@ -110,7 +135,7 @@ internal sealed partial class FunctionLowering {
   /// </summary>
   private System.Func<IrExpr, IrExpr>? Selection(ClassModel type, IrClassType caught) {
     if (Classes.Selects(type) is { } select)
-      return error => Binary(select.Equal ? IrBinaryOp.Equal : IrBinaryOp.NotEqual, new IrFieldLoad(new IrCast(IrType.Object(caught), error), IrExceptionClass.Kind), Int32((int)select.Kind));
+      return KindIs(caught, select);
 
     if (type is not { Name: "Exception", Kind: ClassKind.BuiltinException } || !this._context.ExitsBySystemExit)
       return null;

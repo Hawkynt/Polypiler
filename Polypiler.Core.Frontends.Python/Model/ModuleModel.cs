@@ -67,6 +67,13 @@ internal sealed class ModuleModel {
   /// <summary>Whether the module is the one the import started from: its public functions are the exports.</summary>
   public bool IsMain { get; init; }
 
+  /// <summary>
+  /// Whether the module decodes text that may be invalid - <c>decode</c>, <c>str(b, encoding)</c> or
+  /// <c>open</c> - and so may raise <c>UnicodeDecodeError</c>, which a handler of <c>ValueError</c> then
+  /// also catches (#1854).
+  /// </summary>
+  public bool Decodes { get; set; }
+
   /// <summary>Whether the module is the <c>__init__.py</c> of a package.</summary>
   public bool IsPackage { get; init; }
 
