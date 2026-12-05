@@ -729,6 +729,9 @@ public static partial class VBScriptEmitter {
         case IrIntrinsicOp.CopySign:
           return $"{this.Use(VBScriptHelpers.CopySign)}({args[0]}, {args[1]})";
 
+        case IrIntrinsicOp.IsNegative:
+          return $"{this.Use(VBScriptHelpers.IsNegative)}({args[0]})";
+
         case IrIntrinsicOp.ToInt32:
           return $"{this.Use(VBScriptHelpers.I32)}(Fix(CDbl({args[0]})))";
 
