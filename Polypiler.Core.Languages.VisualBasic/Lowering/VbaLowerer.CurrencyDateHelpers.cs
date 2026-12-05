@@ -297,6 +297,14 @@ internal sealed partial class VbaLowerer {
         End If
     End Function
 
+    Private Function PlyVarRoundC(ByVal v As Variant, ByVal n As Long, ByVal p As Boolean) As Variant
+        If PlyIrVarType(v) = 6 Then
+            PlyVarRoundC = PlyVarRound(CDbl(PlyIrVarCur(v)) / 10000, n, p)
+        Else
+            PlyVarRoundC = PlyVarRound(v, n, p)
+        End If
+    End Function
+
     Private Function PlyVarAbsC(ByVal v As Variant) As Variant
         If PlyIrVarType(v) <> 6 Then
             PlyVarAbsC = PlyVarAbs(v)
