@@ -39,7 +39,9 @@ and so do all members of a script one of whose objects escapes. An object a
 not a collection" over anything else. `For` takes bounds of text or `Empty` as Microsoft's cscript
 does: text is a number or 13, `Empty` is 0, a `Null` bound raises 94 "Invalid use of Null", and the
 counter starts in the widest kind of the start, the end and the step (`For i = 1 To "3"` counts in
-`Double`s). Microsoft's cscript is the reference; where Wine's VBScript differs (13 for `CStr` of an
+`Double`s). The counter may be a variable of the module as well as a local (#1860): a name the top level
+counts with is one, declared or not. The loop reads and writes that variable itself, so a procedure the
+body calls sees the counter, and one that assigns it moves the loop on. Microsoft's cscript is the reference; where Wine's VBScript differs (13 for `CStr` of an
 object, no 94 for a `Null` bound, an `Integer` counter), the oracle tests compare on Windows only. `On Error Resume Next`,
 `On Error GoTo 0` and the `Err` object are the classic ones, and the error numbers are VBScript's.
 
