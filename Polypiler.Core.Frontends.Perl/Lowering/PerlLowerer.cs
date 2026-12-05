@@ -226,6 +226,10 @@ internal sealed partial class PerlLowerer {
       // The code of the other phases would run at its own time; it is refused rather than dropped (#1908).
       if (node is PerlPhaseBlock phase && phase.Body.Statements.Any(statement => !IsOpless(statement)))
         throw new Refusal(PerlFrontend.SubUnsupported, $"{phase.Phase} block", phase.Line);
+      if (node is PerlUse { Module: { } numberTheory } imported && IsNumberTheoryModule(numberTheory)) {
+        this.ImportNumberTheory(imported);
+        continue;
+      }
       if (node is not PerlUse { Module: { } module } use || use.EmptyImports)
         continue;
       if (module is "bigint" or "bignum" or "bigrat" or "Math::BigInt")

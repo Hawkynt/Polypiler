@@ -148,6 +148,18 @@ kind, a list or a map of scalars of any kind, `undef` or empty before any assign
 package other than `main` is named after it (`A_B_x`). `local` of a package variable, typeglobs and
 symbolic references stay refused.
 
+ntheory (Math::Prime::Util, #1966): `use ntheory` and `use Math::Prime::Util` with a list of names or
+`:all` import `is_prime`, `primes`, `divisors`, `factor` and `divisor_sum`, which also answer to their
+qualified names; a sub of the file's own keeps its name. Each call becomes a helper of the module over
+64-bit signed integers: `is_prime` is 2 for a prime and 0 otherwise (trial division by the primes to 37,
+then Miller-Rabin with the bases 2, 7, 61 below 2^32 and Sinclair's seven bases above), `primes` a
+reference to a new array of the primes in a range (a segmented sieve to an end of 2^34, every number
+tested past it), `factor` the prime factors with multiplicity and `divisors` the divisors, both ascending
+and their count in scalar context, `divisor_sum` their sum, which overflows rather than wraps. An argument
+is read as ntheory reads it - an integer as it is, anything else by its text, a sign and digits - and a
+wrong one dies with ntheory's message (`Parameter '-5' must be a non-negative integer`); an integer
+beyond 64 bits is refused when it runs. The other functions of ntheory stay refused with `PLY1733`.
+
 `sprintf FORMAT, LIST` and `printf FORMAT, LIST` take a constant format (#1904), which the lowering
 parses into literal text and directives: `%%`, `%c`, `%s`, `%d`/`%i`/`%D`, `%u`/`%U`, `%o`/`%O`, `%x`,
 `%X`, `%b`, `%B`, `%e`, `%E`, `%f`, `%F`, `%g`, `%G`, with the flags space, `+`, `-`, `0` and `#`, a

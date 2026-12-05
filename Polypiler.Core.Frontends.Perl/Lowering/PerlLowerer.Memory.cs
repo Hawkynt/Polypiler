@@ -198,7 +198,7 @@ internal sealed partial class PerlLowerer {
     if (lhsItems is [PerlVariable { Sigil: '@', Lexical: { } arrSlot } array]) {
       // An array declared before keeps its element type; a map or a grep alone gives a new list of its own (#1906).
       var declared = this.TryLocal(arrSlot, out var existing);
-      var init = !declared && rhsItems is [var only] && IsListBlockCall(only)
+      var init = !declared && rhsItems is [var only] && this.IsListCall(only)
         ? this.LiftExpr(only, PerlWant.List)
         : this.ListOfItems(rhsItems, statements, declared ? existing!.Type.Element : null);
       if (declared)
@@ -326,7 +326,7 @@ internal sealed partial class PerlLowerer {
   /// may stand on the right side (#1915). An array of another element type is refused.
   /// </summary>
   private IrExpr ListOfItems(IReadOnlyList<PerlExpr> rhsItems, List<IrStmt> statements, IrType? held = null) {
-    var items = rhsItems.Select(item => (Spread: IsArrayItem(item) || IsListBlockCall(item), Value: this.LiftExpr(item, PerlWant.List))).ToArray();
+    var items = rhsItems.Select(item => (Spread: IsArrayItem(item) || this.IsListCall(item), Value: this.LiftExpr(item, PerlWant.List))).ToArray();
     var types = items.Select(item => item.Spread ? item.Value.Type.Element! : item.Value.Type).ToArray();
     // The items share one type, an array declared before (a package variable's too, #1945) keeps its own, the wider of numbers of one kind, or are scalars of any kind (#1953).
     var elemType = held ?? (types.Length > 0 ? types.Skip(1).Aggregate(types[0], (shared, type) => this.CommonOrVariant(Sample(shared), Sample(type))) : IrType.I64);
@@ -433,6 +433,11 @@ internal sealed partial class PerlLowerer {
               ? new IrCollection(IrCollectionOp.ListCount, IrType.I32, [new IrLocalRef(local)])
               : new IrArrayLength(new IrLocalRef(local));
           return new IrLocalRef(local);
+        }
+        // The array ntheory's primes gives a reference to (#1966).
+        if (deref.Reference is PerlCall call && this.NumberTheoryFunction(call) == "primes") {
+          var primes = this.LowerNumberTheoryCall(call, PerlWant.List)!;
+          return want == PerlWant.Scalar ? new IrCollection(IrCollectionOp.ListCount, IrType.I32, [primes]) : primes;
         }
         throw this.Fail(PerlFrontend.ReferenceUnsupported, "array dereference");
       case '%':

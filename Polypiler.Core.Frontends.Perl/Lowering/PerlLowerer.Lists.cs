@@ -33,6 +33,9 @@ internal sealed partial class PerlLowerer {
   /// <summary>Whether an item of a list is a <c>map</c>, a <c>grep</c> or a <c>sort</c>, whose values perl interpolates into the list.</summary>
   private static bool IsListBlockCall(PerlExpr item) => item is PerlCall { Builtin: true, Name: "map" or "grep" or "sort" };
 
+  /// <summary>A call that gives a list: a map, a grep or a sort, or ntheory's divisors or factor (#1966).</summary>
+  private bool IsListCall(PerlExpr item) => IsListBlockCall(item) || item is PerlCall call && this.NumberTheoryFunction(call) is "divisors" or "factor";
+
   /// <summary>The items of a list, with the lists and word lists in it opened.</summary>
   private static IEnumerable<PerlExpr> Flattened(PerlExpr item) => item switch {
     PerlList list => list.Items.SelectMany(Flattened),
@@ -163,7 +166,7 @@ internal sealed partial class PerlLowerer {
       var type = start.Type == IrType.I32 && end.Type == IrType.I32 ? IrType.I32 : IrType.I64;
       return [new RangePiece(this.ToType(start, type), this.ToType(end, type), type)];
     }
-    return IsArrayItem(item) || IsListBlockCall(item)
+    return IsArrayItem(item) || this.IsListCall(item)
       ? [new SpreadPiece(this.LiftExpr(item, PerlWant.List))]
       : [new ValuePiece(this.LiftExpr(item, PerlWant.Scalar))];
   }

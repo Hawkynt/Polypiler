@@ -49,7 +49,7 @@ internal sealed partial class PerlLowerer {
   /// </summary>
   private IrExpr Added(IrExpr target, IReadOnlyList<PerlExpr> values, bool front, PerlWant want) {
     var elemType = target.Type.Element!;
-    if (want == PerlWant.Void && values is [var only] && !IsArrayItem(only) && !IsListBlockCall(only)) {
+    if (want == PerlWant.Void && values is [var only] && !IsArrayItem(only) && !this.IsListCall(only)) {
       var value = this.ToType(this.LiftExpr(only, PerlWant.List), elemType);
       return front
         ? new IrCollection(IrCollectionOp.ListInsert, IrType.Void, [target, new IrConst(IrType.I32, 0), value])

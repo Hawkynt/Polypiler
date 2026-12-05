@@ -283,7 +283,7 @@ public static partial class PerlHelpers {
       BuildLooksLikeNumber(), BuildNumify(), BuildToNumber(), BuildNumberValue(), BuildIntegerValue(), BuildNumberText(), BuildToString(),
       BuildTruthy(), BuildDefined(), BuildRef(), BuildAdd(), BuildSubtract(), BuildMultiply(), BuildDivide(), BuildModulo(),
       BuildPower(), BuildArithmetic(), BuildIncrement(), BuildNegate(), BuildConcatenate(), BuildNumericCompare(), BuildSpaceship(),
-      BuildStringCompare(), BuildCmp(), .. BuildFormatting()
+      BuildStringCompare(), BuildCmp(), .. BuildFormatting(), .. BuildNumberTheory()
     ];
     return functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
   }

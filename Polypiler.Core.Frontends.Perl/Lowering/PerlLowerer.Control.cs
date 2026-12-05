@@ -422,7 +422,7 @@ internal sealed partial class PerlLowerer {
     }
 
     // Case B: `foreach my $e (@a)` / `for (@$a)` (#437)
-    var arrayOp = items.FirstOrDefault(c => c is PerlVariable { Sigil: '@' or '$' } or PerlDeref { Sigil: '@' } || IsListBlockCall(c));
+    var arrayOp = items.FirstOrDefault(c => c is PerlVariable { Sigil: '@' or '$' } or PerlDeref { Sigil: '@' } || this.IsListCall(c));
     if (arrayOp is not null) {
       var arrExpr = arrayOp is PerlDeref { Reference: PerlVariable { Sigil: '$' } inner }
         ? this.LiftExpr(inner, PerlWant.Scalar)

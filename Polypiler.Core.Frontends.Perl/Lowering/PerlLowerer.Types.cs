@@ -12,7 +12,7 @@ internal sealed partial class PerlLowerer {
   /// <summary>A call: a builtin by its name, or a sub.</summary>
   private IrExpr LowerCallExpr(PerlCall call, PerlWant want) {
     if (!call.Builtin)
-      return this.LowerCall(call);
+      return this.LowerNumberTheoryCall(call, want) ?? this.LowerCall(call);
     switch (call.Name) {
       case "scalar":
         return this.LowerScalarContext(call.Arguments![0]);
