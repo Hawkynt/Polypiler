@@ -160,7 +160,7 @@ internal static class ExpressionTypes {
     return scope.Resolve(name) switch {
       Binding.Constant => scope.Module.Constants.TryGetValue(id, out var constant) ? constant.Type : PyType.Unknown,
       Binding.Global => scope.Module.GlobalVariables[id].Type,
-      Binding.Import when LibraryCallMap.Constant(scope.Module.Imports[id], null) is { } library => library.Type,
+      Binding.Import when LibraryCallMap.ValueType(scope.Module.Imports[id], null) is { } library => library,
       Binding.Import when scope.Module.Imports[id] is { User: { } user, Name: { } imported } && user.Constants.TryGetValue(imported, out var value) => value.Type,
       _ => PyType.Unknown
     };
@@ -204,7 +204,7 @@ internal static class ExpressionTypes {
     var owner = attribute.Node("value")!;
     var name = attribute.Text("attr")!;
     if (scope.LibraryModule(owner) is not null)
-      return owner.Is("Name") ? LibraryCallMap.Constant(scope.Module.Imports[owner.Text("id")!], name)?.Type ?? PyType.Unknown : PyType.Unknown;
+      return owner.Is("Name") ? LibraryCallMap.ValueType(scope.Module.Imports[owner.Text("id")!], name) ?? PyType.Unknown : PyType.Unknown;
 
     if (owner.Is("Name") && scope.Resolve(owner) == Binding.Class && scope.Class(owner) is { IsEnum: true } enumeration)
       return enumeration.Members.Any(member => member.Name == name) ? PyType.Enum(enumeration) : PyType.Unknown;
@@ -224,6 +224,9 @@ internal static class ExpressionTypes {
 
     if (Files.OsErrorAttribute(type, name) is { } error)
       return error;
+
+    if (PySys.ExitAttribute(type, name) is { } code)
+      return code;
 
     if (type.Kind != PyKind.Object)
       return PyType.Unknown;
@@ -253,7 +256,7 @@ internal static class ExpressionTypes {
 
     if (binding == Binding.Import && scope.Module.Imports[name] is { User: null } library)
       return library.Module == "math" && library.Name is { } mathName ? LibraryCallMap.MathResult(mathName) ?? PyType.Unknown
-        : library.Module == "struct" ? StructResult(library.Name!, arguments) : LibraryCallMap.OsResult(library.Module, library.Name!) ?? PyType.Unknown;
+        : library.Module == "struct" ? StructResult(library.Name!, arguments) : LibraryCallMap.HostResult(library.Module, library.Name!) ?? PyType.Unknown;
 
     if (binding != Binding.BuiltIn)
       return PyType.Unknown;
@@ -274,6 +277,8 @@ internal static class ExpressionTypes {
         return PyType.Bytes;
       case "bytearray":
         return PyType.ByteArray;
+      case "print":
+        return PyType.None;
       case "open":
         return Files.IsBinary(call) ? PyType.BinaryFile : PyType.TextFile;
       case "abs":
@@ -335,7 +340,7 @@ internal static class ExpressionTypes {
     var arguments = call.Nodes("args");
     if (scope.LibraryModule(owner) is { } library)
       return library == "math" ? LibraryCallMap.MathResult(name) ?? PyType.Unknown : library == "struct" ? StructResult(name, arguments)
-        : LibraryCallMap.OsResult(library, name) ?? PyType.Unknown;
+        : LibraryCallMap.HostResult(library, name) ?? PyType.Unknown;
 
     if (scope.UserModule(owner) is { } user)
       return user.Functions.TryGetValue(name, out var function) ? function.Returns

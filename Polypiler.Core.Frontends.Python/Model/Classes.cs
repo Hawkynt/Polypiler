@@ -51,6 +51,8 @@ internal sealed class Classes {
     ["NotImplementedError"] = "RuntimeError",
     ["UnicodeEncodeError"] = "ValueError",
     ["AttributeError"] = "Exception",
+    // sys.exit raises it (#1740); its class keeps the code (PySystemExit).
+    [PySystemExit.Name] = "BaseException",
     ["error"] = "Exception"
   };
 
@@ -117,16 +119,6 @@ internal sealed class Classes {
 
   /// <summary>Whether a class is the built-in <c>ValueError</c>, whose handler also catches <c>UnicodeDecodeError</c>.</summary>
   public static bool IsValueError(ClassModel type) => type.Kind == ClassKind.BuiltinException && type.Name == "ValueError";
-
-  /// <summary>
-  /// The IR classes a handler of a class catches, each with the kind of the IR's error of the host it
-  /// selects (#1761): those of <see cref="Caught"/>, and for <c>ValueError</c> in an import that decodes
-  /// also that error of invalid data, which is <c>UnicodeDecodeError</c> (#1854).
-  /// </summary>
-  public static IEnumerable<(IrClassType Class, (IrIoErrorKind Kind, bool Equal)? Selects)> Handled(ClassModel type, bool decodes) {
-    var caught = Caught(type).Select(caught => (caught, Selects(type)));
-    return decodes && IsValueError(type) ? caught.Append((IrExceptionClass.IoError, (IrIoErrorKind.InvalidData, true))) : caught;
-  }
 
   /// <summary>
   /// The kind of the IR's error of the host a handler of a built-in selects (#1761): a subclass of

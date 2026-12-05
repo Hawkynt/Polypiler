@@ -322,9 +322,11 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
       return Classes.Builtin("Exception");
 
     var named = (type.Is("Tuple") ? type.Nodes("elts") : [type]).Select(name => Classes.Of(this._module, name.Text("id")!)!).ToList();
+    // Exception and BaseException are both roots of the model: a tuple that mixes SystemExit (#1740)
+    // with an Exception goes past Exception to BaseException, which catches them all.
     var common = named[0];
-    while (!named.All(candidate => candidate.DerivesFrom(common)))
-      common = common.Base ?? Classes.Builtin("Exception");
+    while (common.Name != "BaseException" && !named.All(candidate => candidate.DerivesFrom(common)))
+      common = common.Base ?? Classes.Builtin(common.Name == "Exception" ? "BaseException" : "Exception");
 
     // A handler of ValueError in an import that decodes also holds a UnicodeDecodeError, which is no ValueError in the IR (#1854).
     return modules.Any(module => module.Decodes) && named.Any(Classes.IsValueError) ? Classes.Builtin("Exception") : common;
@@ -483,7 +485,7 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
         problem = $"'{name} of a member of an enum' is outside the first Python subset (dataclasses, simple final classes, enums); it is imported by #481";
 
       if (target.Kind == PyKind.Object && target.Class!.Field(name) is null && target.Class.Method(name) is null && !(target.Class.IsException && name == "args")
-          && Files.OsErrorAttribute(target, name) is null) {
+          && Files.OsErrorAttribute(target, name) is null && PySys.ExitAttribute(target, name) is null) {
         descriptor = PythonFrontend.DynamicAttributeDescriptor;
         problem = $"attribute '{name}' of class '{target.Class.Name}' is created dynamically; only attributes assigned in __init__ or declared as dataclass fields are imported";
       }

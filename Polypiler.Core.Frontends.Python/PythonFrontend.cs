@@ -359,7 +359,7 @@ public static class PythonFrontend {
 
     var notes = new LoweringNotes();
     var helpers = new PythonHelpers(modules.SelectMany(module => module.AllFunctions.Select(function => function.Name).Concat(module.Classes.Keys)).ToHashSet());
-    var context = new LoweringContext(bound, helpers, notes, options) { Decodes = modules.Any(module => module.Decodes) };
+    var context = new LoweringContext(bound, helpers, notes, options) { Decodes = modules.Any(module => module.Decodes), ExitsBySystemExit = PySystemExit.Used(modules) };
     if (diagnostics.Count == 0) {
       foreach (var module in modules) {
         Names(module);
