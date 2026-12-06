@@ -376,4 +376,129 @@ public sealed class BatchFrontendTests {
     Assert.That(IrInterpreter.Call(decLifted.Module!, "Run", []), Is.EqualTo(((~3) | (3 ^ 5) | (3 << 1)) + 1));
   }
 
+  [TestCase("findstr-hit.bat", 0, "alpha")]
+  [TestCase("findstr-miss.bat", 1, null)]
+  [TestCase("findstr-space.bat", 0, "alpha ")]
+  public void LiftsPinnedFindstrPipelineFixtures(string fixture, int expectedStatus, string? expectedLine) {
+    var path = Path.Combine(PrototypeFixture.RepositoryRoot, "tests", "fixtures", "batch", fixture);
+    var lifted = BatchFrontend.Import(path, File.ReadAllText(path));
+    Assert.That(lifted.Diagnostics, Is.Empty);
+
+    var output = new System.Collections.Generic.List<string>();
+    var status = (int)IrInterpreter.Instantiate(lifted.Module!, output.Add).Call("Run", [])!;
+    Assert.That(status, Is.EqualTo(expectedStatus));
+    Assert.That(output, Is.EqualTo(expectedLine is null ? Array.Empty<string>() : new[] { expectedLine }));
+  }
+
+  [Test]
+  public void RejectsPinnedUnknownStageFixtureWithoutExecuting() {
+    var path = Path.Combine(PrototypeFixture.RepositoryRoot, "tests", "fixtures", "batch", "unknown-stage.bat");
+    var lifted = BatchFrontend.Import(path, File.ReadAllText(path));
+    Assert.That(lifted.Module, Is.Null);
+    Assert.That(lifted.Diagnostics, Has.Count.EqualTo(1));
+    Assert.That((lifted.Diagnostics[0].Code, lifted.Diagnostics[0].Line), Is.EqualTo(("PLY2802", 3)));
+    Assert.That(lifted.Diagnostics[0].Message, Does.Contain("polypiler-test-unregistered"));
+  }
+
+  [TestCase("echo alpha|findstr /l /c:\"alpha\"", 0, "alpha")]
+  [TestCase("echo alpha|findstr /C:\"alpha\" /L", 0, "alpha")]
+  [TestCase("echo alpha|findstr.exe /L /C:\"alpha\"", 0, "alpha")]
+  [TestCase("echo alpha|findstr /l /c:\"beta\"", 1, null)]
+  [TestCase("echo alpha |findstr /l /c:\"alpha\"", 0, "alpha ")]
+  [TestCase("echo(|findstr /l /c:\"alpha\"", 1, null)]
+  [TestCase("echo(alpha|findstr /l /c:\"alpha\"", 0, "alpha")]
+  [TestCase("echo(Alpha|findstr /l /c:\"alpha\"", 1, null)]
+  [TestCase("echo(  alpha  |findstr /l /c:\"  alpha  \"", 0, "  alpha  ")]
+  [TestCase("echo(a+b[1]|findstr /l /c:\"a+b[1]\"", 0, "a+b[1]")]
+  [TestCase("echo(alpha alpha|findstr /l /c:\"alpha\"", 0, "alpha alpha")]
+  [TestCase("echo(\"quoted\"|findstr /l /c:\"quoted\"", 0, "\"quoted\"")]
+  [TestCase("echo\talpha|findstr /l /c:\"alpha\"", 0, "alpha")]
+  public void LiftsFindstrPipelineEquivalenceAndBoundaryCases(string pipeline, int expectedStatus, string? expectedLine) {
+    var source = "@echo off\r\n" + _prologue + pipeline + "\r\nexit /b %errorlevel%\r\n";
+    var lifted = BatchFrontend.Import("pipe.bat", source);
+    Assert.That(lifted.Diagnostics, Is.Empty);
+
+    var output = new System.Collections.Generic.List<string>();
+    var status = (int)IrInterpreter.Instantiate(lifted.Module!, output.Add).Call("Run", [])!;
+    Assert.That(status, Is.EqualTo(expectedStatus));
+    Assert.That(output, Is.EqualTo(expectedLine is null ? Array.Empty<string>() : new[] { expectedLine }));
+  }
+
+  [Test]
+  public void LiftsFindstrPipelineWithPercentAndPositionalExpansionAndMaxLength() {
+    const string expanded = """
+      @echo off
+      setlocal EnableExtensions DisableDelayedExpansion
+      set /a "n=42"
+      call :probe 7
+      exit /b %errorlevel%
+      :probe
+      echo val=%n%-%1|findstr /l /c:"val=42-7"
+      goto :eof
+      """;
+    var lifted = BatchFrontend.Import("pipe-exp.bat", expanded);
+    Assert.That(lifted.Diagnostics, Is.Empty);
+    var output = new System.Collections.Generic.List<string>();
+    Assert.That(IrInterpreter.Instantiate(lifted.Module!, output.Add).Call("Run", []), Is.EqualTo(0));
+    Assert.That(output, Is.EqualTo(new[] { "val=42-7" }));
+
+    // Pure variable payload with underscore/digit identifier and no surrounding literal text.
+    const string pureVar = "setlocal EnableExtensions DisableDelayedExpansion\nset /a \"_a_1=9\"\necho(%_a_1%|findstr /l /c:\"9\"\nexit /b %errorlevel%\n";
+    var pureLifted = BatchFrontend.Import("pure-var.bat", pureVar);
+    Assert.That(pureLifted.Diagnostics, Is.Empty);
+    var pureOut = new System.Collections.Generic.List<string>();
+    Assert.That(IrInterpreter.Instantiate(pureLifted.Module!, pureOut.Add).Call("Run", []), Is.EqualTo(0));
+    Assert.That(pureOut, Is.EqualTo(new[] { "9" }));
+
+    // 511-byte literal boundary succeeds; 512-byte literal is refused.
+    var maxPattern = new string('a', 510) + "Z";
+    var atLimit = BatchFrontend.Import("max511.bat", $"{_prologue}echo({maxPattern}|findstr /l /c:\"{maxPattern}\"\nexit /b %errorlevel%\n");
+    Assert.That(atLimit.Diagnostics, Is.Empty);
+    var maxOut = new System.Collections.Generic.List<string>();
+    Assert.That(IrInterpreter.Instantiate(atLimit.Module!, maxOut.Add).Call("Run", []), Is.EqualTo(0));
+    Assert.That(maxOut, Is.EqualTo(new[] { maxPattern }));
+
+    var overPattern = new string('a', 511) + "Z";
+    var overLimit = BatchFrontend.Import("max512.bat", $"{_prologue}echo({overPattern}|findstr /l /c:\"{overPattern}\"\nexit /b %errorlevel%\n");
+    Assert.That(overLimit.Module, Is.Null);
+    Assert.That(overLimit.Diagnostics[0].Code, Is.EqualTo("PLY2802"));
+  }
+
+  [TestCase("echo alpha|polypiler-unknown", "PLY2802", 2)]
+  [TestCase("echo alpha|findstr /l /c:\"alpha\"|findstr /l /c:\"a\"", "PLY2802", 2)]
+  [TestCase("echo alpha||findstr /l /c:\"alpha\"", "PLY2802", 2)]
+  [TestCase("|findstr /l /c:\"alpha\"", "PLY2800", 2)]
+  [TestCase("echo alpha|", "PLY2800", 2)]
+  [TestCase("echo alpha|findstr /l /c:\"alpha", "PLY2800", 2)]
+  [TestCase("(echo alpha)|findstr /l /c:\"alpha\"", "PLY2802", 2)]
+  [TestCase("type file.txt|findstr /l /c:\"alpha\"", "PLY2802", 2)]
+  [TestCase("echo|findstr /l /c:\"alpha\"", "PLY2802", 2)]
+  [TestCase("echo.alpha|findstr /l /c:\"alpha\"", "PLY2802", 2)]
+  [TestCase("echo alpha>out.txt|findstr /l /c:\"alpha\"", "PLY2802", 2)]
+  [TestCase("echo !alpha!|findstr /l /c:\"alpha\"", "PLY2802", 2)]
+  [TestCase("echo %1|findstr /l /c:\"1\"", "PLY2802", 2)]
+  [TestCase("echo %bad|findstr /l /c:\"bad\"", "PLY2802", 2)]
+  [TestCase("echo alpha%|findstr /l /c:\"alpha\"", "PLY2802", 2)]
+  [TestCase("echo %1bad%|findstr /l /c:\"bad\"", "PLY2802", 2)]
+  [TestCase("echo %a-b%|findstr /l /c:\"bad\"", "PLY2802", 2)]
+  [TestCase("echo alpha|findstr /l /c:\"alpha\" >out.txt", "PLY2802", 2)]
+  [TestCase("echo alpha|findstr /l /l /c:\"alpha\"", "PLY2802", 2)]
+  [TestCase("echo alpha|findstr /l /c:\"a\" /c:\"b\"", "PLY2802", 2)]
+  [TestCase("echo alpha|findstr /l /c:", "PLY2800", 2)]
+  [TestCase("echo alpha|findstr /l /c:alpha", "PLY2800", 2)]
+  [TestCase("echo alpha|findstr /l x", "PLY2802", 2)]
+  [TestCase("echo alpha|findstr /l /c:\"a\"x", "PLY2800", 2)]
+  [TestCase("echo alpha|findstr /l /c:\"%x%\"", "PLY2802", 2)]
+  [TestCase("echo alpha|findstr /l /c:\"a\\\"b\\\"\"", "PLY2802", 2)]
+  [TestCase("echo alpha|findstr /l /c:\"\"", "PLY2802", 2)]
+  [TestCase("echo alpha|findstr /i /l /c:\"alpha\"", "PLY2802", 2)]
+  [TestCase("echo alpha|findstr /c:\"alpha\"", "PLY2802", 2)]
+  [TestCase("echo alpha|findstr /l", "PLY2802", 2)]
+  public void RejectsInvalidOrUnsupportedFindstrPipelines(string pipeline, string code, int line) {
+    var lifted = BatchFrontend.Import("bad-pipe.bat", _prologue + pipeline + "\nexit /b %errorlevel%\n");
+    Assert.That(lifted.Module, Is.Null);
+    Assert.That(lifted.Diagnostics, Has.Count.EqualTo(1));
+    Assert.That((lifted.Diagnostics[0].Code, lifted.Diagnostics[0].Line), Is.EqualTo((code, line)));
+  }
+
 }

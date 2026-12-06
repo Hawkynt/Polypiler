@@ -67,15 +67,7 @@ A conversion exists only where a `ConversionContract` was registered for that pa
 - how exact it is (`Exact`, `Rounded`, `Lossy`, `Partial`);
 - the operation that performs it.
 
-`RepresentationBinding` carries the layers from the table above, plus the fewest bits that hold every value:
-
-- the semantic type;
-- the minimum bits;
-- the storage type;
-- the execution type;
-- the ABI type.
-
-`RepresentationBinding.Of` puts the semantic type on every layer. A layer may change only by a pass that proves the difference cannot be observed (#371, #259, #76).
+The registry carries no layers per type. The IR keeps a value's representation and the type a program observes as one `IrType` with a logical tag ([ADR 0011](../adr/0011-logical-type-tags.md)): `i64'Currency` is stored and computed as an `i64` and stays a `Currency` where it is printed, converted or boxed into a variant.
 
 The registry refuses a request by throwing a `TypeRegistryException`, whose diagnostic gives the reason:
 

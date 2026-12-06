@@ -88,9 +88,9 @@ public static partial class VBScriptEmitter {
       var type = unary.Type.Integral;
       return unary.Op switch {
         IrUnaryOp.LogicalNot => $"(Not ({operand}))",
-        IrUnaryOp.BitNot when type == IrType.I32 => $"{this.Use(VBScriptHelpers.Not32)}({operand})",
-        IrUnaryOp.BitNot when type == IrType.U32 => $"{this.Use(VBScriptHelpers.U32)}({this.Use(VBScriptHelpers.Not32)}({operand}))",
-        IrUnaryOp.BitNot when type == IrType.I64 => $"{this.Use(VBScriptHelpers.Not64)}({operand})",
+        IrUnaryOp.BitNot when type.Representation == IrType.I32 => $"{this.Use(VBScriptHelpers.Not32)}({operand})",
+        IrUnaryOp.BitNot when type.Representation == IrType.U32 => $"{this.Use(VBScriptHelpers.U32)}({this.Use(VBScriptHelpers.Not32)}({operand}))",
+        IrUnaryOp.BitNot when type.Representation == IrType.I64 => $"{this.Use(VBScriptHelpers.Not64)}({operand})",
         IrUnaryOp.BitNot => $"{this.Use(VBScriptHelpers.U64)}({this.Use(VBScriptHelpers.Not64)}({operand}))",
         IrUnaryOp.Negate when type.IsFloat => $"(-CDbl({operand}))",
         IrUnaryOp.Negate => this.WrapInteger(type, $"(-CDbl({operand}))"),
@@ -585,7 +585,7 @@ public static partial class VBScriptEmitter {
         return this.EmitStructEquals(new IrStructEquals(eq.Left, eq.Right), pre, indent);
       var l = this.EmitExpr(eq.Left, pre, indent);
       var r = this.EmitExpr(eq.Right, pre, indent);
-      if (eq.Left.Type == IrType.String)
+      if (eq.Left.Type.Representation == IrType.String)
         return $"(StrComp({l}, {r}, 0) = 0)";
       return $"(({l}) = ({r}))";
     }
@@ -594,7 +594,7 @@ public static partial class VBScriptEmitter {
       var pad = Indent(indent);
       var l = this.EmitExpr(cmp.Left, pre, indent);
       var r = this.EmitExpr(cmp.Right, pre, indent);
-      if (cmp.Left.Type == IrType.String)
+      if (cmp.Left.Type.Representation == IrType.String)
         return $"StrComp({l}, {r}, 0)";
       var lv = this.NewTemp("ply_cl");
       var rv = this.NewTemp("ply_cr");
@@ -805,16 +805,16 @@ public static partial class VBScriptEmitter {
 
         // Visual Basic's own conversions, which VBScript's CStr, CDbl and Round are.
         case IrIntrinsicOp.FormatVisualBasic:
-          return $"{this.Use(VBScriptHelpers.FmtVb)}({(intrinsic.Arguments[0].Type == IrType.F32 ? "CSng" : "CDbl")}({args[0]}), {args[1]})";
+          return $"{this.Use(VBScriptHelpers.FmtVb)}({(intrinsic.Arguments[0].Type.Representation == IrType.F32 ? "CSng" : "CDbl")}({args[0]}), {args[1]})";
 
         case IrIntrinsicOp.FormatRadix when intrinsic.Arguments.Skip(1).All(argument => argument is IrConst):
           return $"{this.Use(VBScriptHelpers.FmtRadix)}({args[0]}, {args[1]}, {args[2]}, {args[3]}, {(((IrConst)intrinsic.Arguments[4]).Value == (long)RadixMode.TwoComplement ? "True" : "False")}, {intrinsic.Arguments[0].Type.Bits})";
 
         case IrIntrinsicOp.ParseDotNet when intrinsic.Type.IsFloat:
-          return intrinsic.Type == IrType.F32 ? $"CSng({this.Use(VBScriptHelpers.ParseNum)}({args[0]}))" : $"{this.Use(VBScriptHelpers.ParseNum)}({args[0]})";
+          return intrinsic.Type.Representation == IrType.F32 ? $"CSng({this.Use(VBScriptHelpers.ParseNum)}({args[0]}))" : $"{this.Use(VBScriptHelpers.ParseNum)}({args[0]})";
 
         case IrIntrinsicOp.RoundDigits when intrinsic.Arguments[2] is IrConst { Value: (long)System.MidpointRounding.ToEven }:
-          return intrinsic.Type == IrType.F32 ? $"CSng(Round(CDbl({args[0]}), {args[1]}))" : $"Round(CDbl({args[0]}), {args[1]})";
+          return intrinsic.Type.Representation == IrType.F32 ? $"CSng(Round(CDbl({args[0]}), {args[1]}))" : $"Round(CDbl({args[0]}), {args[1]})";
 
         // VBScript's ^ is the C runtime's pow, within the ulp of the IR's contract.
         case IrIntrinsicOp.Pow:
@@ -826,7 +826,7 @@ public static partial class VBScriptEmitter {
     }
 
     private string EmitStringIntrinsic(IrIntrinsic intrinsic, string[] args) {
-      string Needle(int index) => intrinsic.Arguments[index].Type == IrType.String ? args[index] : $"ChrW({args[index]})";
+      string Needle(int index) => intrinsic.Arguments[index].Type.Representation == IrType.String ? args[index] : $"ChrW({args[index]})";
       return intrinsic.Op switch {
         IrIntrinsicOp.StrLength => $"Len({args[0]})",
         IrIntrinsicOp.StrCodeUnitAt => $"{this.Use(VBScriptHelpers.StrUnit)}({args[0]}, {args[1]})",

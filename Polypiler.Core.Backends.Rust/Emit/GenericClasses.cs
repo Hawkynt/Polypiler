@@ -101,7 +101,7 @@ internal static class GenericClasses {
       var function = member.Function;
       // The object is the first parameter, of the class; every other value is a scalar or a parameter: an array is only a field's.
       var values = function.Parameters.Skip(function.Parameters is [{ } first, ..] && first.Type == own ? 1 : 0).Concat(function.Locals).Select(local => local.Type);
-      if (member.Calls.Count > 0 || !values.All(standing.Scalar) || function.ReturnType != IrType.Void && !standing.Scalar(function.ReturnType)
+      if (member.Calls.Count > 0 || !values.All(standing.Scalar) || function.ReturnType.Representation != IrType.Void && !standing.Scalar(function.ReturnType)
           || !standing.Collect(function.Body, needs, Own))
         return null;
     }
