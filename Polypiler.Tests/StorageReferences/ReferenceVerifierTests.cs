@@ -23,7 +23,7 @@ public sealed class ReferenceVerifierTests {
     => Assert.That(Problems(module), Has.Some.Contains(message));
 
   private static IrModule WithMain(IReadOnlyList<IrLocal> locals, params IrStmt[] statements)
-    => Module(Main("F", locals, [.. statements, new IrReturn(I32(0))]));
+    => Module(Entry("F", locals, [.. statements, new IrReturn(I32(0))]));
 
   /// <summary>The helpers verify as they are.</summary>
   [Test]
@@ -32,10 +32,10 @@ public sealed class ReferenceVerifierTests {
   /// <summary>Test design: error, a reference used as a value, anywhere but as an argument for a reference or a binding.</summary>
   [Test]
   public void AReferenceAsAValue_IsRefused() {
-    Refused(Module(Main("F", [_a], new IrDeclare(_a, I32(0)), new IrReturn(Ref(_a)))), IrVerifier.ReferenceValue);
+    Refused(Module(Entry("F", [_a], new IrDeclare(_a, I32(0)), new IrReturn(Ref(_a)))), IrVerifier.ReferenceValue);
     Refused(WithMain([_a], new IrDeclare(_a, Ref(new IrGlobalRef(new IrGlobal("g", IrType.I32, null))))), IrVerifier.ReferenceValue);
     var take = new IrFunction("Take", false, IrType.Void, [new IrLocal("v", IrType.I32)], [], new IrBlock([new IrReturn(null)]));
-    Refused(Module(take, Main("F", [_a], new IrDeclare(_a, I32(0)), Call("Take", Ref(_a)), new IrReturn(I32(0)))), IrVerifier.ReferenceValue);
+    Refused(Module(take, Entry("F", [_a], new IrDeclare(_a, I32(0)), Call("Take", Ref(_a)), new IrReturn(I32(0)))), IrVerifier.ReferenceValue);
   }
 
   /// <summary>Test design: error, an argument for a <c>ref</c> or <c>out</c> parameter that is no reference.</summary>
@@ -267,7 +267,7 @@ public sealed class ReferenceVerifierTests {
     var global = new IrGlobal("table", arrays, new IrNewArray(arrays, I32(2)));
     var swap = new IrFunction("Swap", false, IrType.Void, [Reference("x", IrLocalMode.Ref, arrays)], [], new IrBlock([new IrReturn(null)]));
     var look = new IrFunction("LookAt", false, IrType.Void, [Reference("x", IrLocalMode.In, arrays)], [], new IrBlock([new IrReturn(null)]));
-    IrModule Passing(string callee) => new IrModule("M", [swap, look, Main("F", [], Call(callee, Ref(new IrGlobalRef(global))), new IrReturn(I32(0)))]) { Globals = [global] };
+    IrModule Passing(string callee) => new IrModule("M", [swap, look, Entry("F", [], Call(callee, Ref(new IrGlobalRef(global))), new IrReturn(I32(0)))]) { Globals = [global] };
     Refused(Passing("Swap"), "the array global 'table' is passed by reference");
     Assert.That(Problems(Passing("LookAt")), Is.Empty);
   }

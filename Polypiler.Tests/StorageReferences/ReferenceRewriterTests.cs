@@ -23,7 +23,7 @@ public sealed class ReferenceRewriterTests {
   private static readonly IrLocal _array = new("arr", IrType.Array(IrType.I32));
 
   /// <summary><c>int[] arr = new int[7]; ref int r = ref arr[5]; r = r + 5; Inc(ref r); return arr[5] + arr[6];</c>, which is 6.</summary>
-  private static IrModule Stored(IrLocal r) => Module(Main("F", [_array, r],
+  private static IrModule Stored(IrLocal r) => Module(Entry("F", [_array, r],
     new IrDeclare(_array, new IrNewArray(IrType.Array(IrType.I32), I32(7))),
     new IrDeclare(r, Ref(new IrArrayLoad(new IrLocalRef(_array), I32(5)))),
     new IrRefStore(r, Add(new IrRefLoad(r), I32(5))),
@@ -63,7 +63,7 @@ public sealed class ReferenceRewriterTests {
   public void TheRules_ReachTheValueWrittenThroughAReference() {
     var r = Reference("r", IrLocalMode.Ref);
     var (x, y) = (new IrLocal("x", IrType.I32), new IrLocal("y", IrType.I32));
-    var module = Module(Main("F", [_array, x, y, r],
+    var module = Module(Entry("F", [_array, x, y, r],
       new IrDeclare(_array, new IrNewArray(IrType.Array(IrType.I32), I32(1))),
       new IrDeclare(x, I32(3)),
       new IrDeclare(y, I32(5)),
@@ -81,7 +81,7 @@ public sealed class ReferenceRewriterTests {
   public void Inlining_LeavesAHelperThatTakesAReference() {
     var a = new IrLocal("a", IrType.I32);
     var one = new IrFunction("One", false, IrType.I32, [], [], new IrBlock([new IrReturn(I32(1))]));
-    var module = Module(one, Main("F", [a], new IrDeclare(a, new IrCall("One", IrType.I32, [])), Call("Inc", Ref(a)), new IrReturn(new IrLocalRef(a))))
+    var module = Module(one, Entry("F", [a], new IrDeclare(a, new IrCall("One", IrType.I32, [])), Call("Inc", Ref(a)), new IrReturn(new IrLocalRef(a))))
       with { Implementations = [("Inc", "Library"), ("One", "Library")] };
     var inlined = new Polypiler.Core.Optimize.Passes.O0006Inlining().Run(module, _ => true, (_, _) => { });
     var calls = IrTree.Nodes(F(inlined).Body).OfType<IrCall>().Select(call => call.Function).ToList();
@@ -100,7 +100,7 @@ public sealed class ReferenceRewriterTests {
       new IrDeclare(r, Ref(plain)),
       new IrReturn(new IrRefLoad(r))
     ]));
-    var function = Main("F", [], new IrReturn(new IrInvoke(IrType.I32, lambda, [])));
+    var function = Entry("F", [], new IrReturn(new IrInvoke(IrType.I32, lambda, [])));
     Assert.That(IrReferences.Bound(function), Is.EquivalentTo(new[] { r, plain }));
   }
 

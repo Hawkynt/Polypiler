@@ -71,7 +71,7 @@ internal static class ReferenceModules {
   }
 
   /// <summary>A public function that returns an <c>int</c> from its statements, over the given locals.</summary>
-  public static IrFunction Main(string name, IReadOnlyList<IrLocal> locals, params IrStmt[] statements)
+  public static IrFunction Entry(string name, IReadOnlyList<IrLocal> locals, params IrStmt[] statements)
     => new(name, true, IrType.I32, [], locals, new IrBlock(statements));
 
   /// <summary>A module of the helpers above and the given functions.</summary>

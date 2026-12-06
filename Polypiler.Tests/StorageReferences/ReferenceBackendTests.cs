@@ -32,7 +32,7 @@ public sealed class ReferenceBackendTests {
   private static readonly IrLocal _a = new("a", IrType.I32);
 
   /// <summary>The helpers of <see cref="ReferenceModules"/> and a function <c>F</c> that passes a local by reference.</summary>
-  private static IrModule Referencing() => Module(Main("F", [_a], new IrDeclare(_a, I32(1)), Call("Inc", Ref(_a)), new IrReturn(new IrLocalRef(_a))));
+  private static IrModule Referencing() => Module(Entry("F", [_a], new IrDeclare(_a, I32(1)), Call("Inc", Ref(_a)), new IrReturn(new IrLocalRef(_a))));
 
   /// <summary>The functions of <see cref="Referencing"/> that use references: every one of them.</summary>
   private static readonly string[] _functions = ["Inc", "Both", "Look", "Half", "Twice", "Ignore", "F"];
@@ -74,7 +74,7 @@ public sealed class ReferenceBackendTests {
     foreach (var function in _functions)
       Assert.That(problems.Select(Text), Has.Some.Contains($"{function}"));
 
-    var plain = new IrModule("M", [Main("F", [_a], new IrDeclare(_a, I32(1)), new IrReturn(new IrLocalRef(_a)))]);
+    var plain = new IrModule("M", [Entry("F", [_a], new IrDeclare(_a, I32(1)), new IrReturn(new IrLocalRef(_a)))]);
     Assert.That(check(plain).Select(Text), Has.None.Contains("reference to storage"));
   }
 

@@ -34,34 +34,34 @@ public sealed class ReferenceOptimizerTests {
 
   private static IEnumerable<TestCaseData> Modules() {
     // Constant propagation: a is 1 before the call and 2 after it.
-    yield return new TestCaseData(With(Main("F", [_a], new IrDeclare(_a, OneValue()), Call("Inc", Ref(_a)), new IrReturn(new IrLocalRef(_a))))).SetName("TheConstantOfAVariable_IsForgottenAtACallThatPassesIt");
+    yield return new TestCaseData(With(Entry("F", [_a], new IrDeclare(_a, OneValue()), Call("Inc", Ref(_a)), new IrReturn(new IrLocalRef(_a))))).SetName("TheConstantOfAVariable_IsForgottenAtACallThatPassesIt");
 
     // Copy propagation: b copies a, which the call then changes.
-    yield return new TestCaseData(With(Main("F", [_a, _b], new IrDeclare(_a, OneValue()), new IrDeclare(_b, new IrLocalRef(_a)), Call("Twice", Ref(_a)),
+    yield return new TestCaseData(With(Entry("F", [_a, _b], new IrDeclare(_a, OneValue()), new IrDeclare(_b, new IrLocalRef(_a)), Call("Twice", Ref(_a)),
       new IrReturn(Add(new IrBinary(IrBinaryOp.Multiply, new IrLocalRef(_b), I32(10)), new IrLocalRef(_a)))))).SetName("ACopyOfAVariable_IsNoAliasOnceACallChangesIt");
 
     // Dead stores: the value a holds is read by the call through in.
-    yield return new TestCaseData(With(Main("F", [_a, _b], new IrDeclare(_a, OneValue()), new IrDeclare(_b, I32(0)),
+    yield return new TestCaseData(With(Entry("F", [_a, _b], new IrDeclare(_a, OneValue()), new IrDeclare(_b, I32(0)),
       new IrReturn(Add(new IrCall("Look", IrType.I32, [Ref(_a), Ref(_b)]), new IrLocalRef(_b))))))
       .SetName("AValueReadOnlyThroughAReference_IsNoDeadStore");
 
     // A value assigned before a call that writes the variable, read after it.
-    yield return new TestCaseData(With(Main("F", [_a, _b], new IrDeclare(_a, null), new IrDeclare(_b, null), new IrAssign(_a, OneValue()), Call("Inc", Ref(_a)), new IrAssign(_b, new IrLocalRef(_a)), new IrReturn(new IrLocalRef(_a)))))
+    yield return new TestCaseData(With(Entry("F", [_a, _b], new IrDeclare(_a, null), new IrDeclare(_b, null), new IrAssign(_a, OneValue()), Call("Inc", Ref(_a)), new IrAssign(_b, new IrLocalRef(_a)), new IrReturn(new IrLocalRef(_a)))))
       .SetName("AnAssignmentBeforeACallThatWritesTheVariable_IsKept");
 
     // A loop: the call writes the counter the loop tests.
-    yield return new TestCaseData(With(Main("F", [_a, _b], new IrDeclare(_a, OneValue()), new IrDeclare(_b, I32(0)),
+    yield return new TestCaseData(With(Entry("F", [_a, _b], new IrDeclare(_a, OneValue()), new IrDeclare(_b, I32(0)),
       new IrWhile(new IrBinary(IrBinaryOp.Less, new IrLocalRef(_a), I32(4)), new IrBlock([Call("Inc", Ref(_a)), new IrAssign(_b, Add(new IrLocalRef(_b), I32(1)))])),
       new IrReturn(new IrLocalRef(_b))))).SetName("ALoopWhoseCounterACallWrites_RunsAsOften");
 
     // Two calls of a function that reads through in, with a write of the place between them.
-    yield return new TestCaseData(With(Main("F", [_a, _b], new IrDeclare(_a, OneValue()), new IrDeclare(_b, I32(0)),
+    yield return new TestCaseData(With(Entry("F", [_a, _b], new IrDeclare(_a, OneValue()), new IrDeclare(_b, I32(0)),
       new IrAssign(_b, new IrCall("Look", IrType.I32, [Ref(_a), Ref(_b)])),
       Call("Inc", Ref(_a)),
       new IrReturn(Add(new IrLocalRef(_b), new IrCall("Look", IrType.I32, [Ref(_a), Ref(_b)])))))).SetName("TwoReadsThroughAReference_AreNotMergedAcrossAWrite");
 
     // A small function that writes through its reference, a candidate for inlining.
-    yield return new TestCaseData(With(Main("F", [_a], new IrDeclare(_a, OneValue()), Call("Inc", Ref(_a)), Call("Twice", Ref(_a)), new IrReturn(new IrLocalRef(_a)))))
+    yield return new TestCaseData(With(Entry("F", [_a], new IrDeclare(_a, OneValue()), Call("Inc", Ref(_a)), Call("Twice", Ref(_a)), new IrReturn(new IrLocalRef(_a)))))
       .SetName("AFunctionThatTakesAReference_IsCalledOrInlinedExactly");
 
     // A reference local in a loop the passes may unroll.
@@ -70,7 +70,7 @@ public sealed class ReferenceOptimizerTests {
     // The sum of the elements goes through a reference bound before the loop, to the last element.
     var r = Reference("r", IrLocalMode.Ref);
     var sum = Reference("sum", IrLocalMode.Ref);
-    yield return new TestCaseData(With(Main("F", [array, i, r, sum], new IrDeclare(array, new IrNewArray(IrType.Array(IrType.I32), I32(4))),
+    yield return new TestCaseData(With(Entry("F", [array, i, r, sum], new IrDeclare(array, new IrNewArray(IrType.Array(IrType.I32), I32(4))),
       new IrDeclare(sum, Ref(new IrArrayLoad(new IrLocalRef(array), I32(3)))), new IrDeclare(i, new IrBinary(IrBinaryOp.Subtract, OneValue(), I32(1))),
       new IrFor(new IrBinary(IrBinaryOp.Less, new IrLocalRef(i), I32(3)), new IrBlock([
         new IrDeclare(r, Ref(new IrArrayLoad(new IrLocalRef(array), new IrLocalRef(i)))),
@@ -83,7 +83,7 @@ public sealed class ReferenceOptimizerTests {
     var t = new IrLocal("t", IrType.I32);
     var j = new IrLocal("j", IrType.I32);
     var outer = Reference("outer", IrLocalMode.Ref);
-    yield return new TestCaseData(With(Main("F", [array, j, t, outer], new IrDeclare(array, new IrNewArray(IrType.Array(IrType.I32), I32(1))),
+    yield return new TestCaseData(With(Entry("F", [array, j, t, outer], new IrDeclare(array, new IrNewArray(IrType.Array(IrType.I32), I32(1))),
       new IrDeclare(outer, Ref(new IrArrayLoad(new IrLocalRef(array), I32(0)))), new IrDeclare(j, new IrBinary(IrBinaryOp.Subtract, OneValue(), I32(1))),
       new IrFor(new IrBinary(IrBinaryOp.Less, new IrLocalRef(j), I32(3)), new IrBlock([
         new IrDeclare(t, Add(new IrLocalRef(j), I32(1))),

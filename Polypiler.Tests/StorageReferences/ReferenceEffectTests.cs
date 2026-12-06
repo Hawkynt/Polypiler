@@ -40,10 +40,10 @@ public sealed class ReferenceEffectTests {
   [Test]
   public void ACall_WritesThePlaceItPasses() {
     var global = new IrGlobal("g", IrType.I32, I32(0));
-    var byGlobal = Module(Main("F", [], Call("Twice", Ref(new IrGlobalRef(global))), new IrReturn(I32(0)))) with { Globals = [global] };
+    var byGlobal = Module(Entry("F", [], Call("Twice", Ref(new IrGlobalRef(global))), new IrReturn(I32(0)))) with { Globals = [global] };
     Assert.That(IrEffectQuery.Of(byGlobal, "F").Writes, Is.EquivalentTo(new[] { new IrPlace(IrPlaceKind.Global, "g") }));
 
-    var byElement = Module(Main("F", [_array], new IrDeclare(_array, new IrNewArray(IrType.Array(IrType.I32), I32(2))),
+    var byElement = Module(Entry("F", [_array], new IrDeclare(_array, new IrNewArray(IrType.Array(IrType.I32), I32(2))),
       Call("Inc", Ref(new IrArrayLoad(new IrLocalRef(_array), I32(1)))), new IrReturn(I32(0))));
     var element = IrEffectQuery.Of(byElement, "F");
     Assert.That(element.Writes, Is.EquivalentTo(new[] { Elements }));
@@ -51,7 +51,7 @@ public sealed class ReferenceEffectTests {
 
     var (holder, made, constructor) = ReferenceSemanticsTests.Holder();
     var o = new IrLocal("o", IrType.Object(holder));
-    var byField = Module(constructor, Main("F", [o], new IrDeclare(o, made), Call("Inc", Ref(new IrFieldLoad(new IrLocalRef(o), holder.Fields[0]))), new IrReturn(I32(0)))) with { Types = [holder] };
+    var byField = Module(constructor, Entry("F", [o], new IrDeclare(o, made), Call("Inc", Ref(new IrFieldLoad(new IrLocalRef(o), holder.Fields[0]))), new IrReturn(I32(0)))) with { Types = [holder] };
     Assert.That(IrEffectQuery.Of(byField, "F").Writes, Is.EquivalentTo(new[] { new IrPlace(IrPlaceKind.Field, "n") }));
   }
 
@@ -59,7 +59,7 @@ public sealed class ReferenceEffectTests {
   [Test]
   public void ACall_WritesTheCallersVariable() {
     var call = new IrCall("Inc", IrType.Void, [Ref(_a)]);
-    var module = Module(Main("F", [_a], new IrDeclare(_a, I32(0)), new IrExprStmt(call), new IrReturn(new IrLocalRef(_a))));
+    var module = Module(Entry("F", [_a], new IrDeclare(_a, I32(0)), new IrExprStmt(call), new IrReturn(new IrLocalRef(_a))));
     var table = IrEffectQuery.Of(module);
     Assert.That(table.Expression(call).Writes, Is.EquivalentTo(new[] { new IrPlace(IrPlaceKind.Local, "a") }));
     Assert.That(table.Node(call).Reads, Is.EquivalentTo(new[] { new IrPlace(IrPlaceKind.Local, "a") }));
@@ -74,11 +74,11 @@ public sealed class ReferenceEffectTests {
     var point = new IrStructType("P", [field]);
     var s = new IrLocal("s", IrType.Struct(point));
     var call = new IrCall("Inc", IrType.Void, [Ref(new IrFieldLoad(new IrLocalRef(s), field))]);
-    var module = Module(Main("F", [s], new IrDeclare(s, new IrStructNew(IrType.Struct(point), [I32(4)])), new IrExprStmt(call), new IrReturn(I32(0)))) with { Types = [point] };
+    var module = Module(Entry("F", [s], new IrDeclare(s, new IrStructNew(IrType.Struct(point), [I32(4)])), new IrExprStmt(call), new IrReturn(I32(0)))) with { Types = [point] };
     Assert.That(IrEffectQuery.Of(module).Expression(call).Writes, Is.EquivalentTo(new[] { new IrPlace(IrPlaceKind.Local, "s") }));
 
     var missing = new IrCall("Missing", IrType.Void, [Ref(_a)]);
-    var unknown = Module(Main("F", [_a], new IrDeclare(_a, I32(0)), new IrExprStmt(missing), new IrReturn(I32(0))));
+    var unknown = Module(Entry("F", [_a], new IrDeclare(_a, I32(0)), new IrExprStmt(missing), new IrReturn(I32(0))));
     Assert.That(IrEffectQuery.Of(unknown).Expression(missing).WritesEverything, Is.True);
   }
 
@@ -97,14 +97,14 @@ public sealed class ReferenceEffectTests {
       new IrGlobalAssign(global, Add(new IrGlobalRef(global), I32(1))),
       new IrReturn(null)]));
     var call = new IrCall("Bump", IrType.Void, [I32(2), Ref(_a)]);
-    var module = Module(bump, Main("F", [_a], new IrDeclare(_a, I32(0)), new IrExprStmt(call), new IrReturn(new IrLocalRef(_a)))) with { Globals = [global] };
+    var module = Module(bump, Entry("F", [_a], new IrDeclare(_a, I32(0)), new IrExprStmt(call), new IrReturn(new IrLocalRef(_a)))) with { Globals = [global] };
     var table = IrEffectQuery.Of(module);
     Assert.That(table.Expression(call).Writes, Is.EquivalentTo(new[] { new IrPlace(IrPlaceKind.Local, "a"), new IrPlace(IrPlaceKind.Global, "count") }));
     Assert.That(table.Function("F").Writes, Is.EquivalentTo(new[] { new IrPlace(IrPlaceKind.Global, "count") }));
 
     var y = Reference("y", IrLocalMode.In);
     var read = new IrFunction("Read", false, IrType.I32, [y], [], new IrBlock([new IrReturn(new IrRefLoad(y))]));
-    var values = Module(read, Main("F", [], new IrReturn(new IrCall("Read", IrType.I32, [I32(5)]))));
+    var values = Module(read, Entry("F", [], new IrReturn(new IrCall("Read", IrType.I32, [I32(5)]))));
     Assert.That(IrEffectQuery.Of(values, "F").IsPure, Is.True);
   }
 
@@ -112,7 +112,7 @@ public sealed class ReferenceEffectTests {
   [Test]
   public void AValuePassedIn_IsNoPlaceOfTheCaller() {
     var global = new IrGlobal("g", IrType.I32, I32(0));
-    var module = Module(Main("F", [], new IrReturn(new IrCall("Look", IrType.I32, [I32(7), Ref(new IrGlobalRef(global))])))) with { Globals = [global] };
+    var module = Module(Entry("F", [], new IrReturn(new IrCall("Look", IrType.I32, [I32(7), Ref(new IrGlobalRef(global))])))) with { Globals = [global] };
     var effects = IrEffectQuery.Of(module, "F");
     Assert.That(effects.Reads, Is.EquivalentTo(new[] { new IrPlace(IrPlaceKind.Global, "g") }));
     Assert.That(effects.Writes, Is.EquivalentTo(new[] { new IrPlace(IrPlaceKind.Global, "g") }));
@@ -122,7 +122,7 @@ public sealed class ReferenceEffectTests {
   [Test]
   public void AReferenceLocal_WritesItsPlace() {
     var r = Reference("r", IrLocalMode.Ref);
-    var module = Module(Main("F", [_array, r],
+    var module = Module(Entry("F", [_array, r],
       new IrDeclare(_array, new IrNewArray(IrType.Array(IrType.I32), I32(2))),
       new IrDeclare(r, Ref(new IrArrayLoad(new IrLocalRef(_array), I32(0)))),
       new IrRefStore(r, I32(3)),
@@ -137,7 +137,7 @@ public sealed class ReferenceEffectTests {
   [Test]
   public void AReferenceToAListElement_IsTheWorstCase() {
     var list = new IrLocal("list", IrType.List(IrType.I32));
-    var module = Module(Main("F", [list],
+    var module = Module(Entry("F", [list],
       new IrDeclare(list, new IrCollection(IrCollectionOp.ListNew, IrType.List(IrType.I32), [])),
       Call("Inc", Ref(new IrCollection(IrCollectionOp.ListGet, IrType.I32, [new IrLocalRef(list), I32(0)]))),
       new IrReturn(I32(0))));

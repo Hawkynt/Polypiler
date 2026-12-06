@@ -194,14 +194,17 @@ public static class ReferenceLegalization {
   }
 
   /// <summary>The place form of the reference locals of one function.</summary>
-  private sealed class Places(IrFunction function) : Rewriter(function) {
+  private sealed class Places : Rewriter {
 
+    private readonly IrFunction _function;
     private readonly Dictionary<IrLocal, Access> _bound = [];
 
+    public Places(IrFunction function) : base(function) => this._function = function;
+
     public IrFunction Function() {
-      this.Declared = [.. function.Locals];
-      var body = this.Block(function.Body);
-      return function with { Locals = [.. this.Declared.Where(local => !local.IsReference)], Body = body };
+      this.Declared = [.. this._function.Locals];
+      var body = this.Block(this._function.Body);
+      return this._function with { Locals = [.. this.Declared.Where(local => !local.IsReference)], Body = body };
     }
 
     private Access Through(IrLocal reference)
