@@ -77,6 +77,15 @@ public static partial class IrInterpreter {
           return operands[0] is string name && host.Environment(name) is { } value ? value : NullReference.Value;
         case IrHostOp.Program:
           return host.Program;
+        case IrHostOp.WallClock:
+          return host.WallClock;
+        case IrHostOp.LocalOffset:
+          return host.LocalOffset((long)operands[0]);
+        case IrHostOp.MonotonicClock:
+          return host.MonotonicClock;
+        case IrHostOp.Sleep:
+          host.Sleep((long)operands[0]);
+          return NullReference.Value;
         default:
           return host.Platform;
       }

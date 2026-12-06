@@ -116,7 +116,7 @@ public static partial class CSharpEmitter {
     /// <summary>The comparer a map or set of floating-point keys needs where the framework's hashes the NaNs and the zeros apart, or <see langword="null"/>.</summary>
     private CsExpression? KeyComparer(IrType key)
       => key.IsFloat && !this.HasApi("EqualityComparer<double>.Default normalising NaN and -0")
-        ? new CsObjectCreation(new CsType(this.Nested(key == IrType.F32 ? CSharpCollectionClasses.SingleKeysName : CSharpCollectionClasses.FloatKeysName)), [])
+        ? new CsObjectCreation(new CsType(this.Nested(key.Representation == IrType.F32 ? CSharpCollectionClasses.SingleKeysName : CSharpCollectionClasses.FloatKeysName)), [])
         : null;
 
     /// <summary>The C# type of a map or a set: <c>Dictionary</c>, <c>HashSet</c>, or the slots of the nested class.</summary>
@@ -243,6 +243,7 @@ public static partial class CSharpEmitter {
       CSharpCollectionClasses.VariantBoxName => CSharpCollectionClasses.VariantBox,
       CSharpHostFiles.HostFileName => CSharpHostFiles.HostFile,
       CSharpHostFiles.IoErrorName => CSharpHostFiles.IoError,
+      CSharpHostFiles.HostStreamsName => CSharpHostFiles.HostStreams,
       _ => CSharpCollectionClasses.SingleKeys
     })) with { Leading = CsTrivia.Blank });
 

@@ -69,7 +69,7 @@ public static partial class VBScriptEmitter {
         IrAwait awaitExpr => this.EmitAwait(awaitExpr, pre, indent),
         IrIntrinsic intrinsic => this.EmitIntrinsic(intrinsic, pre, indent),
         IrVariantOf made => this.EmitVariantOf(made, pre, indent),
-        IrVariantTagOf tag => $"VarType({this.EmitExpr(tag.Value, pre, indent)})",
+        IrVariantTagOf tag => this.EmitVariantTagOf(tag, pre, indent),
         IrVariantValue value => this.EmitVariantValue(value, pre, indent),
         _ => this.ReportConstruct(expression.GetType().Name)
       };
@@ -88,9 +88,9 @@ public static partial class VBScriptEmitter {
       var type = unary.Type.Integral;
       return unary.Op switch {
         IrUnaryOp.LogicalNot => $"(Not ({operand}))",
-        IrUnaryOp.BitNot when type == IrType.I32 => $"{this.Use(VBScriptHelpers.Not32)}({operand})",
-        IrUnaryOp.BitNot when type == IrType.U32 => $"{this.Use(VBScriptHelpers.U32)}({this.Use(VBScriptHelpers.Not32)}({operand}))",
-        IrUnaryOp.BitNot when type == IrType.I64 => $"{this.Use(VBScriptHelpers.Not64)}({operand})",
+        IrUnaryOp.BitNot when type.Representation == IrType.I32 => $"{this.Use(VBScriptHelpers.Not32)}({operand})",
+        IrUnaryOp.BitNot when type.Representation == IrType.U32 => $"{this.Use(VBScriptHelpers.U32)}({this.Use(VBScriptHelpers.Not32)}({operand}))",
+        IrUnaryOp.BitNot when type.Representation == IrType.I64 => $"{this.Use(VBScriptHelpers.Not64)}({operand})",
         IrUnaryOp.BitNot => $"{this.Use(VBScriptHelpers.U64)}({this.Use(VBScriptHelpers.Not64)}({operand}))",
         IrUnaryOp.Negate when type.IsFloat => $"(-CDbl({operand}))",
         IrUnaryOp.Negate => this.WrapInteger(type, $"(-CDbl({operand}))"),
@@ -367,6 +367,7 @@ public static partial class VBScriptEmitter {
       var idxTmp = this.NewTemp("ply_i");
       pre.Append(pad).Append(lenTmp).Append(" = ").Append(len).Append('\n');
       pre.Append(pad).Append("If ").Append(lenTmp).Append(" < 0 Then Err.Raise vbObjectError + 1002, \"OverflowException\", \"Arithmetic operation resulted in an overflow.\"\n");
+      this.LeaveOnRaise(pre, pad);
       pre.Append(pad).Append("If ").Append(lenTmp).Append(" = 0 Then\n");
       pre.Append(Indent(indent + 1)).Append(arrTmp).Append(" = Array()\n");
       pre.Append(pad).Append("Else\n");
@@ -558,6 +559,16 @@ public static partial class VBScriptEmitter {
       return tmp;
     }
 
+    /// <summary>
+    /// In the body of a try, which runs under <c>On Error Resume Next</c>, the test that leaves the body
+    /// after a raise of a statement's prelude: the rest of the statement would run on, and a native error
+    /// it raises, such as the type mismatch of a conversion, would take the place of the one raised.
+    /// </summary>
+    private void LeaveOnRaise(StringBuilder pre, string pad) {
+      if (this._tryBodyDepth > 0)
+        pre.Append(pad).Append("If Err.Number <> 0 Then Exit Do\n");
+    }
+
     private string EmitCast(IrCast cast, StringBuilder pre, int indent) {
       var pad = Indent(indent);
       var tmp = this.NewTemp("ply_cc");
@@ -565,6 +576,7 @@ public static partial class VBScriptEmitter {
       var targetName = cast.Type.Declaration!.Name;
       pre.Append(pad).Append("Set ").Append(tmp).Append(" = ").Append(val).Append('\n');
       pre.Append(pad).Append("If Not (").Append(tmp).Append(" Is Nothing) Then If Not ").Append(tmp).Append(".ply_is(").Append(VBScriptNaming.StringLiteral(targetName)).Append(") Then Err.Raise vbObjectError + 1006, \"InvalidCastException\", \"Specified cast is not valid.\"\n");
+      this.LeaveOnRaise(pre, pad);
       return tmp;
     }
 
@@ -573,7 +585,7 @@ public static partial class VBScriptEmitter {
         return this.EmitStructEquals(new IrStructEquals(eq.Left, eq.Right), pre, indent);
       var l = this.EmitExpr(eq.Left, pre, indent);
       var r = this.EmitExpr(eq.Right, pre, indent);
-      if (eq.Left.Type == IrType.String)
+      if (eq.Left.Type.Representation == IrType.String)
         return $"(StrComp({l}, {r}, 0) = 0)";
       return $"(({l}) = ({r}))";
     }
@@ -582,7 +594,7 @@ public static partial class VBScriptEmitter {
       var pad = Indent(indent);
       var l = this.EmitExpr(cmp.Left, pre, indent);
       var r = this.EmitExpr(cmp.Right, pre, indent);
-      if (cmp.Left.Type == IrType.String)
+      if (cmp.Left.Type.Representation == IrType.String)
         return $"StrComp({l}, {r}, 0)";
       var lv = this.NewTemp("ply_cl");
       var rv = this.NewTemp("ply_cr");
@@ -729,6 +741,9 @@ public static partial class VBScriptEmitter {
         case IrIntrinsicOp.CopySign:
           return $"{this.Use(VBScriptHelpers.CopySign)}({args[0]}, {args[1]})";
 
+        case IrIntrinsicOp.IsNegative:
+          return $"{this.Use(VBScriptHelpers.IsNegative)}({args[0]})";
+
         case IrIntrinsicOp.ToInt32:
           return $"{this.Use(VBScriptHelpers.I32)}(Fix(CDbl({args[0]})))";
 
@@ -790,16 +805,16 @@ public static partial class VBScriptEmitter {
 
         // Visual Basic's own conversions, which VBScript's CStr, CDbl and Round are.
         case IrIntrinsicOp.FormatVisualBasic:
-          return $"{this.Use(VBScriptHelpers.FmtVb)}({(intrinsic.Arguments[0].Type == IrType.F32 ? "CSng" : "CDbl")}({args[0]}), {args[1]})";
+          return $"{this.Use(VBScriptHelpers.FmtVb)}({(intrinsic.Arguments[0].Type.Representation == IrType.F32 ? "CSng" : "CDbl")}({args[0]}), {args[1]})";
 
         case IrIntrinsicOp.FormatRadix when intrinsic.Arguments.Skip(1).All(argument => argument is IrConst):
           return $"{this.Use(VBScriptHelpers.FmtRadix)}({args[0]}, {args[1]}, {args[2]}, {args[3]}, {(((IrConst)intrinsic.Arguments[4]).Value == (long)RadixMode.TwoComplement ? "True" : "False")}, {intrinsic.Arguments[0].Type.Bits})";
 
         case IrIntrinsicOp.ParseDotNet when intrinsic.Type.IsFloat:
-          return intrinsic.Type == IrType.F32 ? $"CSng({this.Use(VBScriptHelpers.ParseNum)}({args[0]}))" : $"{this.Use(VBScriptHelpers.ParseNum)}({args[0]})";
+          return intrinsic.Type.Representation == IrType.F32 ? $"CSng({this.Use(VBScriptHelpers.ParseNum)}({args[0]}))" : $"{this.Use(VBScriptHelpers.ParseNum)}({args[0]})";
 
         case IrIntrinsicOp.RoundDigits when intrinsic.Arguments[2] is IrConst { Value: (long)System.MidpointRounding.ToEven }:
-          return intrinsic.Type == IrType.F32 ? $"CSng(Round(CDbl({args[0]}), {args[1]}))" : $"Round(CDbl({args[0]}), {args[1]})";
+          return intrinsic.Type.Representation == IrType.F32 ? $"CSng(Round(CDbl({args[0]}), {args[1]}))" : $"Round(CDbl({args[0]}), {args[1]})";
 
         // VBScript's ^ is the C runtime's pow, within the ulp of the IR's contract.
         case IrIntrinsicOp.Pow:
@@ -811,7 +826,7 @@ public static partial class VBScriptEmitter {
     }
 
     private string EmitStringIntrinsic(IrIntrinsic intrinsic, string[] args) {
-      string Needle(int index) => intrinsic.Arguments[index].Type == IrType.String ? args[index] : $"ChrW({args[index]})";
+      string Needle(int index) => intrinsic.Arguments[index].Type.Representation == IrType.String ? args[index] : $"ChrW({args[index]})";
       return intrinsic.Op switch {
         IrIntrinsicOp.StrLength => $"Len({args[0]})",
         IrIntrinsicOp.StrCodeUnitAt => $"{this.Use(VBScriptHelpers.StrUnit)}({args[0]}, {args[1]})",

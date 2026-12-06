@@ -77,8 +77,8 @@ public sealed class HostInputTests {
   }
 
   [Test]
-  public void TheInput_FollowsTheFiles_SoThatWrittenModulesKeepTheirNumbers()
-    => Assert.That((int)IrHostOp.Input, Is.EqualTo((int)IrHostOp.Remove + 1));
+  public void TheInputAndTheProgram_FollowTheClock_SoThatWrittenModulesKeepTheirNumbers()
+    => Assert.That(((int)IrHostOp.Input, (int)IrHostOp.Program), Is.EqualTo(((int)IrHostOp.Sleep + 1, (int)IrHostOp.Sleep + 2)));
 
   [Test]
   public void TheVerifier_RefusesAnInputWithAnOperand()

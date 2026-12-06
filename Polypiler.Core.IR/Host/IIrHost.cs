@@ -26,6 +26,20 @@ public interface IIrHost {
 
   /// <summary>The full path of the program that runs (#1874).</summary>
   string Program { get; }
+  /// <summary>The wall clock: nanoseconds since 1970-01-01T00:00Z (#2067).</summary>
+  long WallClock { get; }
+
+  /// <summary>The monotonic clock: nanoseconds from an origin of the host's choosing, never decreasing.</summary>
+  long MonotonicClock { get; }
+
+  /// <summary>The whole seconds east of UTC the host's zone has at an instant, daylight saving included.</summary>
+  /// <param name="utcNanoseconds">The instant, as <see cref="WallClock"/> gives it.</param>
+  /// <returns>The offset in seconds.</returns>
+  long LocalOffset(long utcNanoseconds);
+
+  /// <summary>Waits at least a count of nanoseconds; a count below zero waits for none.</summary>
+  /// <param name="nanoseconds">The count.</param>
+  void Sleep(long nanoseconds);
 
   /// <summary>Writes text to a stream, without a terminator.</summary>
   /// <param name="stream">The stream.</param>
@@ -102,6 +116,45 @@ public sealed class FixedHost(IReadOnlyList<string> arguments, IReadOnlyDictiona
 
   /// <summary>The full path of the program; <c>/fixed/program</c> unless a test gives one.</summary>
   public string Program { get; init; } = "/fixed/program";
+  private long _wallClock = 1767323045250000000;
+  private long _monotonicClock;
+  private readonly List<long> _slept = [];
+
+  /// <summary>The wall clock, which a sleep advances; 2026-01-02T03:04:05.25Z unless a test gives another.</summary>
+  public long WallClock { get => this._wallClock; init => this._wallClock = value; }
+
+  /// <summary>The monotonic clock, which a sleep advances; zero unless a test gives another.</summary>
+  public long MonotonicClock { get => this._monotonicClock; init => this._monotonicClock = value; }
+
+  /// <summary>
+  /// The zone: from each instant on, in nanoseconds since 1970-01-01T00:00Z, the offset in seconds east
+  /// of UTC, sorted by the instant; the offset is zero before the first and where none is given.
+  /// </summary>
+  public IReadOnlyList<(long From, long Offset)> Zone { get; init; } = [];
+
+  /// <summary>The nanoseconds of each sleep, in order.</summary>
+  public IReadOnlyList<long> Slept => this._slept;
+
+  /// <inheritdoc />
+  public long LocalOffset(long utcNanoseconds) {
+    var offset = 0L;
+    foreach (var (from, seconds) in this.Zone) {
+      if (from > utcNanoseconds)
+        break;
+
+      offset = seconds;
+    }
+
+    return offset;
+  }
+
+  /// <inheritdoc />
+  public void Sleep(long nanoseconds) {
+    var slept = Math.Max(0, nanoseconds);
+    this._slept.Add(slept);
+    this._wallClock += slept;
+    this._monotonicClock += slept;
+  }
 
   /// <summary>What was written to standard output.</summary>
   public string Output => this._output.ToString();

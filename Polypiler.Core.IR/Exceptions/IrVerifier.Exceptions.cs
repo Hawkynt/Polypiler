@@ -32,7 +32,7 @@ public static partial class IrVerifier {
         var local = clause.Local;
         if (local is not null) {
           this.Require(this._locals.Contains(local), $"local '{local.Name}' is not among the locals of the function");
-          this.Require(local.Type == IrType.Object(clause.Class), $"the local '{local.Name}' of a catch clause has the type {local.Type}, not that of {clause.Class.Name}");
+          this.Require(local.Type.Representation == IrType.Object(clause.Class), $"the local '{local.Name}' of a catch clause has the type {local.Type}, not that of {clause.Class.Name}");
           this.Require(this._visible.Add(local), $"local '{local.Name}' is declared twice");
         }
 
@@ -105,7 +105,7 @@ public static partial class IrVerifier {
       var parameters = IrExceptionClass.Parameters(constructor)!;
       this.Require(chains && this.Self is { IsConstructor: true } self && self.Owner.Base == owner && call.Arguments is [IrLocalRef { Local: var receiver }, ..] && receiver == this.Receiver,
         $"the constructor '{call.Function}' of a library class is called other than first by a constructor of a class derived from it");
-      this.Require(call.Type == IrType.Void && call.Arguments.Count == parameters.Count + 1
+      this.Require(call.Type.Representation == IrType.Void && call.Arguments.Count == parameters.Count + 1
         && call.Arguments.Skip(1).Zip(parameters).All(pair => pair.First.Type.IsAssignableTo(pair.Second)),
         $"the arguments of the call of '{call.Function}' do not match its parameters");
       return true;

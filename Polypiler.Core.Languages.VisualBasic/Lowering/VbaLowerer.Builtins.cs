@@ -169,6 +169,14 @@ internal sealed partial class VbaLowerer {
         PlyPlaces = n
     End Function
 
+    Private Function PlyR8Text(ByVal d As Double) As String
+        PlyR8Text = PlyIrFormat(d)
+    End Function
+
+    Private Function PlyR4Text(ByVal d As Single) As String
+        PlyR4Text = PlyIrFormat(d)
+    End Function
+
     Private Function PlyReplace(ByVal s As String, ByVal find As String, ByVal replacement As String) As String
         If Len(find) = 0 Then
             PlyReplace = s
@@ -189,7 +197,8 @@ internal sealed partial class VbaLowerer {
     var parsed = VbaParser.Parse(HelperSource + "\n" + VariantHelperSource + "\n" + LocaleHelperSource + "\n" + CurrencyDateHelperSource + "\n" + PrintHelperSource);
     this._helperProcedures = parsed.Declarations.Cast<VbaProcedure>().ToDictionary(procedure => procedure.Name, StringComparer.Ordinal);
     foreach (var procedure in this._helperProcedures.Values)
-      this._helperSignatures[procedure.Name] = this.SignatureOf(procedure) with { IsPublic = false };
+      // A helper's result holds no array of the script's (#1822).
+      this._helperSignatures[procedure.Name] = this.SignatureOf(procedure) is var helper ? helper with { IsPublic = false, ResultTags = helper.ResultTags & ~VbaTags.ArrayFrom0 } : null!;
   }
 
   /// <summary>The call of a helper by name, which the module then carries.</summary>
@@ -197,7 +206,9 @@ internal sealed partial class VbaLowerer {
     this.ReadHelpers();
     var signature = this._helperSignatures[name];
     this._usedHelpers.Add(name);
-    return new IrCall(name, signature.Returns!.Ir, arguments);
+    // A Date the helper declares takes the days of an f64, which the operators compute (ADR 0011).
+    var retagged = arguments.Select((argument, index) => index < signature.Parameters.Count ? Retag(argument, signature.Parameters[index].Type.Ir) : argument).ToArray();
+    return new IrCall(name, signature.Returns!.Ir, retagged);
   }
 
   private VbaValue Helper(string name, params VbaValue[] arguments) {
@@ -229,15 +240,34 @@ internal sealed partial class VbaLowerer {
   }
 
   /// <summary>
+  /// The call of a function the script does not have, a built-in of the classic dialect such as
+  /// <c>Val</c>: its arguments are evaluated, then error 13, which Microsoft's cscript raises where the
+  /// call runs ("Type mismatch: 'Val'", #1813).
+  /// </summary>
+  private VbaValue NoSuchFunction(IReadOnlyList<VbaExpr> arguments) {
+    foreach (var argument in arguments) {
+      var evaluated = this.Expression(argument);
+      if (!Pure(evaluated.Expr))
+        this._pending.Add(new IrExprStmt(evaluated.Expr));
+    }
+
+    this._pending.Add(Throw(IrExceptionClass.InvalidCastException));
+    return new(new IrVariantOf(IrVariantTag.Empty, null), VbaType.Variant) { Tags = VbaTags.Empty };
+  }
+
+  /// <summary>
   /// A built-in function of the subset, or <see langword="null"/> where the name is none: the
   /// conversions, the numeric functions, the string functions by code unit, <c>LBound</c> and
   /// <c>UBound</c>, <c>IIf</c> and <c>Hex</c>.
   /// </summary>
   private VbaValue? Builtin(string name, IReadOnlyList<VbaExpr> arguments, int line) {
     var key = name.TrimEnd('$').ToLowerInvariant();
+    // VBScript has no Val, which Microsoft's cscript confirms (#1813): the name is the script's own.
+    if (this.Script && key == "val")
+      return null;
     // A Variant takes part only in the built-in functions that convert or look at one.
     var aware = key is "cbool" or "cbyte" or "cint" or "clng" or "clnglng" or "csng" or "cdbl" or "cstr" or "iif" or "isempty" or "isnull" or "vartype" or "typename" or "isnumeric" or "cvar" or "isobject"
-        or "ccur" or "cdate" or "dateserial" or "timeserial" or "year" or "month" or "day" or "weekday" or "hour" or "minute" or "second"
+        or "ccur" or "cdate" or "dateserial" or "timeserial" or "year" or "month" or "day" or "weekday" or "hour" or "minute" or "second" or "datediff"
       || key.StartsWith("plyir", StringComparison.Ordinal);
     // A built-in that does not look at what a Variant holds takes an object's default member, as
     // Microsoft's cscript does: 438 where the class has none, 91 for Nothing.
@@ -251,11 +281,20 @@ internal sealed partial class VbaLowerer {
     var nulls = new List<IrExpr>();
     VbaValue Argument(int index) {
       var value = index < arguments.Count ? this.Expression(arguments[index]) : throw this.Unresolved(line, $"{name} needs {index + 1} arguments");
+      // The built-in holds what it was given: a call is kept in a temporary where an argument to its right may add side work.
+      if (Calls(value.Expr) && arguments.Skip(index + 1).Any(this.MayAddWork) || arguments.Take(index).Any(this.IsVariable))
+        value = this.AfterVariable(value);
       if (!inspects)
         value = this.LetValue(value);
       // The bounds of the array a Variant may hold are its own (#1755).
-      if (!value.Type.IsVariant || aware || (HoldsArray(value) && key is "ubound" or "lbound"))
+      if (!value.Type.IsVariant || aware || (HoldsArray(value) && key is "ubound" or "lbound" or "join"))
         return value;
+      // A script's array operation on a Variant that holds no array raises error 13 where it runs (#1822).
+      if (this.Script && key is "ubound" or "lbound" or "join")
+        return value;
+      // Any other built-in of a value that may hold an array works on it as an operator does.
+      if (HoldsArray(value) && this._hasSequences)
+        value = this.Operand(value);
       // While the module is analysed, a Variant of one kind stands for that kind: the typing found may give it.
       if (this._phase == Phase.Analysing && TypeOf(value.Tags) is { IsArray: false } kind)
         return new(this.Unbox(value, kind, line), kind);
@@ -295,6 +334,23 @@ internal sealed partial class VbaLowerer {
 
     VbaValue Long(int index) => new(this.Coerce(Argument(index), VbaType.Long, line), VbaType.Long);
 
+    // DateDiff(interval, date1, date2 [, firstdayofweek [, firstweekofyear]]) (#1968): a Null date gives
+    // Null; the week of the year is evaluated and plays no part, as Microsoft's reference states.
+    VbaValue DateDiff() {
+      Arity(3, 4, 5);
+      var interval = Text(0);
+      IrExpr Dated(int index) {
+        var date = Argument(index);
+        return this.Coerce(date.Type.IsVariant ? this.WithoutNull(date, nulls) : date, VbaType.Date, line);
+      }
+      var from = Dated(1);
+      var to = Dated(2);
+      var first = arguments.Count >= 4 ? this.Coerce(Argument(3), VbaType.Integer, line) : I16(1);
+      if (arguments.Count == 5)
+        this.Temporary(IrType.Variant, this.Box(Argument(4), line));
+      return new(this.HelperCall("PlyDateDiff", interval.Expr, from, to, first), VbaType.Long);
+    }
+
     if (this._raw && key.StartsWith("plyir", StringComparison.Ordinal))
       return this.Primitive(key, arguments, line);
 
@@ -332,6 +388,8 @@ internal sealed partial class VbaLowerer {
           Arity(1);
           var part = Array.IndexOf<string>(["year", "month", "day", "hour", "minute", "second"], key) + 1;
           return new(this.HelperCall("PlyDatePart", this.Coerce(Argument(0), VbaType.Date, line), I16(part)), VbaType.Integer);
+        case "datediff":
+          return DateDiff();
         case "weekday":
           Arity(1, 2);
           var dated = this.Coerce(Argument(0), VbaType.Date, line);
@@ -446,6 +504,10 @@ internal sealed partial class VbaLowerer {
         case "join":
           Arity(1, 2);
           var joined = Argument(0);
+          if (HoldsArray(joined))
+            joined = new(new IrLocalRef(this.Temporary(_sequence.Ir, Payload(joined.Expr))), _sequence);
+          if (this.Script && !joined.Type.IsArray)
+            return this.NoArray(VbaType.String, joined);
           if (!joined.Type.IsArray)
             throw this.Mismatch(line, name, joined.Type);
           return this.Join(joined, arguments.Count == 2 ? Text(1) : new(new IrStrConst(" "), VbaType.String), line);
@@ -481,6 +543,8 @@ internal sealed partial class VbaLowerer {
           var array = Argument(0);
           if (HoldsArray(array))
             array = new(new IrLocalRef(this.Temporary(_sequence.Ir, Payload(array.Expr))), _sequence);
+          if (this.Script && !array.Type.IsArray)
+            return this.NoArray(VbaType.Long, array);
           if (!array.Type.IsArray)
             throw this.Mismatch(line, name, array.Type);
           if (key == "lbound")
@@ -511,7 +575,7 @@ internal sealed partial class VbaLowerer {
           Arity(1);
           return this.Helper("PlyVal", Text(0));
         case "array":
-          var items = arguments.Select(item => this.Box(this.Expression(item), line)).ToList();
+          var items = this.InOrder(arguments, item => this.Box(this.Expression(item), line));
           var listed = VbaType.ArrayOf(VbaType.Variant, this._optionBase);
           return new(items.Count == 0 ? new IrNewArray(listed.Ir, I32(0)) : new IrIntrinsic(IrIntrinsicOp.ArrayOf, listed.Ir, items), listed);
         case "isarray":
@@ -540,7 +604,7 @@ internal sealed partial class VbaLowerer {
       case "plyirgrp":
         return new(I32(this._locale.Group), VbaType.Long);
       case "plyirformat":
-        return new(NumberTextOperations.VisualBasic(values[0].Expr, this._locale.Decimal), VbaType.String);
+        return new(this.FloatText(values[0].Expr), VbaType.String);
       case "plyirparse":
         return new(new IrIntrinsic(IrIntrinsicOp.ParseDotNet, IrType.F64, [values[0].Expr]), VbaType.Double);
       case "plyirparses":

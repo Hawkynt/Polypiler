@@ -17,6 +17,39 @@ public static class CSharpHostFiles {
   /// <summary>The name of <see cref="IoError"/>.</summary>
   public const string IoErrorName = "IoError";
 
+  /// <summary>The name of <see cref="HostStreams"/>.</summary>
+  public const string HostStreamsName = "HostStreams";
+
+  /// <summary>
+  /// The standard output and error of the host process (#1740), written in UTF-8 without a mark on every
+  /// platform, as node writes them and as the text of the files is written: <c>Console.Out</c> takes the
+  /// console's code page on Windows, which a redirected stream keeps. Each write is flushed, so that
+  /// the two streams and any write of <c>Console</c> keep their order.
+  /// </summary>
+  public const string HostStreams = """
+    public static class HostStreams {
+
+      private static readonly global::System.IO.StreamWriter output = Open(global::System.Console.OpenStandardOutput());
+
+      private static readonly global::System.IO.StreamWriter error = Open(global::System.Console.OpenStandardError());
+
+      public static void Out(string text) {
+        output.Write(text);
+      }
+
+      public static void Err(string text) {
+        error.Write(text);
+      }
+
+      private static global::System.IO.StreamWriter Open(global::System.IO.Stream stream) {
+        global::System.IO.StreamWriter writer = new global::System.IO.StreamWriter(stream, new global::System.Text.UTF8Encoding(false));
+        writer.AutoFlush = true;
+        return writer;
+      }
+
+    }
+    """;
+
   /// <summary>
   /// The host-neutral error of the IR: an <c>IOException</c> with the kind - 0 other, 1 not found, 2
   /// permission denied, 3 already exists, 4 is a directory, 5 not a directory, 6 invalid data - and the

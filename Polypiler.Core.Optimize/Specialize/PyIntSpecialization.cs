@@ -132,6 +132,13 @@ public static class PyIntSpecialization {
 
     private readonly Dictionary<IrLocal, Range> _ranges = [];
     private readonly Dictionary<IrLocal, IrLocal> _narrowed = [];
+
+    /// <summary>
+    /// The variables written otherwise than by a declaration or an assignment of the function - a binding
+    /// expression, the element or value of a loop over a collection or a sequence, an assignment in a
+    /// lambda that captures them - whose writes no range of <see cref="Definitions"/> follows: each may hold any value.
+    /// </summary>
+    private readonly HashSet<IrLocal> _opaque = Opaque(function);
     private Dictionary<IrLocal, Range> _refined = [];
     private string _position = "";
 
@@ -220,6 +227,20 @@ public static class PyIntSpecialization {
         now.High == before.High || now.High is not { } high ? now.High : highs.Where(limit => limit >= high).Select(limit => (BigInteger?)limit).FirstOrDefault());
     }
 
+    private static HashSet<IrLocal> Opaque(IrFunction function) {
+      var opaque = IrPassSupport.Nodes(function.Body).OfType<IrBind>().Select(bind => bind.Local).ToHashSet();
+      foreach (var statement in IrPassSupport.Statements(function.Body))
+        if (statement is IrForEachCollection collection)
+          opaque.UnionWith(new[] { collection.Element, collection.Value }.OfType<IrLocal>());
+        else if (statement is IrForEachSequence sequence)
+          opaque.Add(sequence.Element);
+
+      foreach (var lambda in IrPassSupport.Nodes(function.Body).OfType<IrLambda>())
+        opaque.UnionWith(IrPassSupport.Statements(lambda.Body).OfType<IrAssign>().Select(assign => assign.Local).Where(lambda.Captures.Contains));
+
+      return opaque;
+    }
+
     /// <summary>Every assignment of a value to a local of the arbitrary-precision type, with what a loop's test proves about the counter where it is stepped.</summary>
     private IEnumerable<(IrLocal Local, IrExpr Value, Dictionary<IrLocal, Range> Refined)> Definitions(IrBlock block, Dictionary<IrLocal, Range> refined) {
       foreach (var statement in block.Statements) {
@@ -271,6 +292,8 @@ public static class PyIntSpecialization {
       switch (expression) {
         case IrBigConst constant:
           return Range.Of(constant.Value);
+        case IrLocalRef reference when this._opaque.Contains(reference.Local):
+          return Range.Unbounded;
         case IrLocalRef reference when this._refined.TryGetValue(reference.Local, out var refined):
           return refined;
         case IrLocalRef reference when !function.Parameters.Contains(reference.Local):

@@ -11,7 +11,7 @@ public static partial class PerlEmitter {
   private sealed partial class Writer {
 
     private bool IsStringBytes(IrType type)
-      => type.IsArray && type.Element == IrType.U8 && this._profile.ByteStorage == PerlByteStorage.String;
+      => type.IsArray && type.Element?.Representation == IrType.U8 && this._profile.ByteStorage == PerlByteStorage.String;
 
     private string EmitNewArray(IrNewArray array) {
       var len = this.EmitExpr(array.Length);
@@ -166,7 +166,7 @@ public static partial class PerlEmitter {
           return $"do {{ my ($_p, $_v) = ({args[0]}, {args[1]}); die \"NullReference: null pointer\\n\" unless defined $_p; my ($_b, $_o) = @$_p; die \"IndexOutOfRange: offset $_o\\n\" if $_o < 0 || $_o > $#$_b; $_b->[$_o] = $_v; }}";
 
         case IrIntrinsicOp.PointerCast:
-          if (intrinsic.Arguments[0].Type.Element != intrinsic.Type.Element && intrinsic.Type.Element != IrType.Void && intrinsic.Arguments[0].Type.Element != IrType.Void) {
+          if (intrinsic.Arguments[0].Type.Element != intrinsic.Type.Element && intrinsic.Type.Element?.Representation != IrType.Void && intrinsic.Arguments[0].Type.Element?.Representation != IrType.Void) {
             this.Problems.Add(Diagnostic.Create(PointerUnsupported, null, $"{intrinsic.Arguments[0].Type} -> {intrinsic.Type}"));
             return "0";
           }
@@ -282,7 +282,7 @@ public static partial class PerlEmitter {
         case IrIntrinsicOp.StrToCodeUnits:
           return $"[ map {{ ord($_) }} split(//, {args[0]}) ]";
         case IrIntrinsicOp.StrRepeat: {
-          var part = intrinsic.Arguments[0].Type == IrType.String ? args[0] : $"chr({args[0]})";
+          var part = intrinsic.Arguments[0].Type.Representation == IrType.String ? args[0] : $"chr({args[0]})";
           return $"do {{ my ($_s, $_n) = ({part}, {args[1]}); die \"Overflow: negative repeat\\n\" if $_n < 0; $_s x $_n }}";
         }
         case IrIntrinsicOp.StrSubstring:
@@ -294,38 +294,38 @@ public static partial class PerlEmitter {
         case IrIntrinsicOp.StrCompareOrdinal:
           return $"({args[0]} cmp {args[1]})";
         case IrIntrinsicOp.StrIndexOf: {
-          var needle = intrinsic.Arguments[1].Type == IrType.String ? args[1] : $"chr({args[1]})";
+          var needle = intrinsic.Arguments[1].Type.Representation == IrType.String ? args[1] : $"chr({args[1]})";
           return args.Length == 2
             ? $"index({args[0]}, {needle})"
             : $"do {{ my ($_s, $_n, $_f) = ({args[0]}, {needle}, {args[2]}); die \"IndexOutOfRange: index $_f\\n\" if $_f < 0 || $_f > length($_s); index($_s, $_n, $_f) }}";
         }
         case IrIntrinsicOp.StrLastIndexOf: {
-          var needle = intrinsic.Arguments[1].Type == IrType.String ? args[1] : $"chr({args[1]})";
+          var needle = intrinsic.Arguments[1].Type.Representation == IrType.String ? args[1] : $"chr({args[1]})";
           return args.Length == 2
             ? $"rindex({args[0]}, {needle})"
             : $"do {{ my ($_s, $_n, $_f) = ({args[0]}, {needle}, {args[2]}); die \"IndexOutOfRange: index $_f\\n\" if $_f < 0 || $_f > length($_s); rindex($_s, $_n, $_f) }}";
         }
         case IrIntrinsicOp.StrStartsWith: {
-          var needle = intrinsic.Arguments[1].Type == IrType.String ? args[1] : $"chr({args[1]})";
+          var needle = intrinsic.Arguments[1].Type.Representation == IrType.String ? args[1] : $"chr({args[1]})";
           return $"do {{ my ($_s, $_n) = ({args[0]}, {needle}); (length($_s) >= length($_n) && substr($_s, 0, length($_n)) eq $_n) ? 1 : 0 }}";
         }
         case IrIntrinsicOp.StrEndsWith: {
-          var needle = intrinsic.Arguments[1].Type == IrType.String ? args[1] : $"chr({args[1]})";
+          var needle = intrinsic.Arguments[1].Type.Representation == IrType.String ? args[1] : $"chr({args[1]})";
           return $"do {{ my ($_s, $_n) = ({args[0]}, {needle}); (length($_s) >= length($_n) && substr($_s, length($_s) - length($_n)) eq $_n) ? 1 : 0 }}";
         }
         case IrIntrinsicOp.StrContains: {
-          var needle = intrinsic.Arguments[1].Type == IrType.String ? args[1] : $"chr({args[1]})";
+          var needle = intrinsic.Arguments[1].Type.Representation == IrType.String ? args[1] : $"chr({args[1]})";
           return $"(index({args[0]}, {needle}) >= 0 ? 1 : 0)";
         }
         case IrIntrinsicOp.StrReplaceAll: {
-          var oldVal = intrinsic.Arguments[1].Type == IrType.String ? args[1] : $"chr({args[1]})";
-          var newVal = intrinsic.Arguments[2].Type == IrType.String ? args[2] : $"chr({args[2]})";
+          var oldVal = intrinsic.Arguments[1].Type.Representation == IrType.String ? args[1] : $"chr({args[1]})";
+          var newVal = intrinsic.Arguments[2].Type.Representation == IrType.String ? args[2] : $"chr({args[2]})";
           return $"do {{ my ($_s, $_o, $_n) = ({args[0]}, {oldVal}, {newVal}); die \"InvalidOperation: empty needle\\n\" if length($_o) == 0; $_s =~ s/\\Q$_o\\E/$_n/g; $_s }}";
         }
         case IrIntrinsicOp.StrReplaceFirst:
           return $"do {{ my ($_s, $_o, $_n) = ({args[0]}, {args[1]}, {args[2]}); $_s =~ s/\\Q$_o\\E/$_n/; $_s }}";
         case IrIntrinsicOp.StrSplit: {
-          var sep = intrinsic.Arguments[1].Type == IrType.String ? args[1] : $"chr({args[1]})";
+          var sep = intrinsic.Arguments[1].Type.Representation == IrType.String ? args[1] : $"chr({args[1]})";
           return $"do {{ my ($_s, $_p, $_l) = ({args[0]}, {sep}, {args[2]}); [ length($_p) == 0 ? split(//, $_s, $_l < 0 ? -1 : $_l) : split(/\\Q$_p\\E/, $_s, $_l < 0 ? -1 : $_l) ] }}";
         }
         case IrIntrinsicOp.StrJoin:
