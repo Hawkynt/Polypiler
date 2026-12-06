@@ -69,6 +69,27 @@ internal sealed partial class PythonHelpers {
     });
 
   /// <summary>
+  /// <c>sep.join(xs)</c> of a list of variants (#2135): every item that holds no <c>str</c> raises
+  /// <c>TypeError</c> naming its position and its type, as CPython's <c>stringlib</c> join does.
+  /// </summary>
+  public IrCall StrJoinVariants(IrExpr separator, IrExpr list, DeclaredException error)
+    => this.Call($"PyStrJoinVariants_{error.Type.Name}", IrType.String, [separator, list], name => {
+      var listType = IrType.List(IrType.Variant);
+      var (sep, xs, result, i) = (Local("sep", IrType.String), Local("xs", listType), Local("result", IrType.String), Local("i", IrType.I32));
+      var item = Get(Ref(xs), Ref(i), IrType.Variant);
+      var message = Concat(Concat(Concat(new IrStrConst("sequence item "), new IrIntrinsic(IrIntrinsicOp.FormatEcma, IrType.String, [Ref(i)])), new IrStrConst(": expected str instance, ")),
+        Concat(new IrCall(Semantics.PyHelpers.TypeName, IrType.String, [item]), new IrStrConst(" found")));
+      return Function(name, IrType.String, [sep, xs], [result, i],
+        new IrDeclare(result, new IrStrConst("")),
+        new IrDeclare(i, Int32(0)),
+        Counted(i, Count(Ref(xs)),
+          If(Not(Equal(new IrCall(Semantics.PyHelpers.Kind, IrType.I32, [item]), Int32(Semantics.PyHelpers.KindStr))), error.Raise(message)),
+          If(Binary(IrBinaryOp.Greater, Ref(i), Int32(0)), Append(result, Ref(sep))),
+          Append(result, new IrVariantValue(item, IrVariantTag.String))),
+        Return(Ref(result)));
+    });
+
+  /// <summary>
   /// <c>s.split(sep, maxsplit)</c> with a separator: the parts between its occurrences left to right,
   /// at most <c>maxsplit</c> splits where it is not negative; an empty separator raises <c>ValueError</c>.
   /// </summary>
