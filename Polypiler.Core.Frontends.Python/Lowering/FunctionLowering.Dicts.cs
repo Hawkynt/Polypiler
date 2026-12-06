@@ -100,9 +100,12 @@ internal sealed partial class FunctionLowering {
     return (this.Effect(this.Helpers.Drain(sequence, Ref(target))), type);
   }
 
-  /// <summary><c>dict()</c>, <c>dict(d)</c>, <c>set()</c>, <c>set(s)</c> and <c>set(it)</c>; any other form is refused.</summary>
+  /// <summary><c>dict()</c>, <c>dict(d)</c>, <c>dict([d, ]k=v, …)</c>, <c>set()</c>, <c>set(s)</c> and <c>set(it)</c>; any other form is refused.</summary>
   private (IrExpr, PyType) NewCollection(PyNode call, string name, PyType? expected) {
     var arguments = call.Nodes("args");
+    if (name == "dict" && call.Nodes("keywords").Count > 0 && arguments.Count < 2)
+      return this.KeywordDict(call, expected);
+
     if (call.Nodes("keywords").Count > 0 || arguments.Count > 1)
       throw this.DictRefusal(call, this.Quote(call));
 
@@ -128,6 +131,41 @@ internal sealed partial class FunctionLowering {
     var made = this.CollectionType(call, expected);
     var (values, _) = this.Elements(arguments[0]);
     return (this.Effect(this.Helpers.SetFrom(values, PyTypes.Ir(made))), made);
+  }
+
+  /// <summary>
+  /// <c>dict(k=v, …)</c> and <c>dict(m, k=v, …)</c> (#2058): the mapping and every value evaluated first,
+  /// in source order, as CPython evaluates the arguments of a call; then a copy of the mapping, or a new
+  /// dict, with each keyword put after it, a later key replacing the value of an earlier one.
+  /// </summary>
+  private (IrExpr, PyType) KeywordDict(PyNode call, PyType? expected) {
+    var arguments = call.Nodes("args");
+    var type = this.CollectionType(call, expected);
+    // A copy keeps the mapping's type: one of other keys, or of values the keywords' do not share, is refused.
+    if (arguments.Count == 1 && this.TypeOf(arguments[0]) is var source && source != type)
+      throw this.DictRefusal(call, this.Quote(call), $": the keywords of a dict of a value of the type {source}");
+
+    var irType = PyTypes.Ir(type);
+    IrExpr? mapping = null;
+    if (arguments.Count == 1) {
+      var held = this.Fresh("mapping", irType);
+      this._prefix.Add(new IrDeclare(held, this.Value(arguments[0]).Value));
+      mapping = Ref(held);
+    }
+
+    var values = new List<(string Key, IrExpr Value)>();
+    foreach (var keyword in call.Nodes("keywords")) {
+      var value = this.Fresh("value", irType.Element!);
+      this._prefix.Add(new IrDeclare(value, this.Coerce(this.Value(keyword.Node("value")!, type.Element), type.Element!, keyword.Node("value")!)));
+      values.Add((keyword.Text("arg")!, Ref(value)));
+    }
+
+    var target = this.Fresh("dict", irType);
+    this._prefix.Add(new IrDeclare(target, mapping is null ? new IrCollection(IrCollectionOp.MapNew, irType, []) : this.Effect(this.Helpers.DictCopy(mapping, irType))));
+    foreach (var (key, value) in values)
+      this._prefix.Add(new IrExprStmt(new IrCollection(IrCollectionOp.MapPut, IrType.Void, [Ref(target), new IrStrConst(key), value])));
+
+    return (Ref(target), type);
   }
 
   /// <summary><c>d[k]</c>: the value of a key; <c>KeyError</c> where it is absent.</summary>

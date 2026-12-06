@@ -199,7 +199,7 @@ public sealed class DictSetLoweringTests {
   [TestCase("    s = {1}\n    s.union({2})\n", "error PLY1842: dict or set operation 'union' is not supported")]
   [TestCase("    s = {1}\n    s.pop()\n", "error PLY1842: dict or set operation 'set.pop' is not supported")]
   [TestCase("    s = {1}\n    s.add(1, 2)\n", "error PLY1842: dict or set operation 'set.add' is not supported")]
-  [TestCase("    x = len(dict(a=1))\n", "error PLY1842: dict or set operation 'dict(a=1)' is not supported")]
+  [TestCase("    x = len(dict({1: 2}, a=1))\n", "error PLY1842: dict or set operation 'dict({1: 2}, a=1)' is not supported by the Python frontend: the keywords of a dict of a value of the type dict[int, int]")]
   [TestCase("    x = len(dict([(1, 2)]))\n", "error PLY1842: dict or set operation 'dict([(1, 2)])' is not supported by the Python frontend: dict of a value of the type list[tuple[int, int]]")]
   [TestCase("    x = frozenset([1])\n", "error PLY1842: dict or set operation 'frozenset([1])' is not supported")]
   [TestCase("    s = {1}\n    x = list(s)\n", "error PLY1842: dict or set operation 'iteration over a set, whose order Python leaves to the hash,' is not supported by the Python frontend; sorted(s) iterates it in order")]

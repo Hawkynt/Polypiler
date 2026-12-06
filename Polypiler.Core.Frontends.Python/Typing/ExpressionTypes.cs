@@ -363,6 +363,10 @@ internal static class ExpressionTypes {
       case "divmod" when types.Count == 2:
         var quotient = Binary("FloorDiv", types[0], types[1], arguments[1]);
         return PyType.Tuple([quotient, quotient]);
+      case "dict" when call.Nodes("keywords") is { Count: > 0 } named:
+        // dict(k=v, …) and dict(m, k=v, …) (#2058): keys of str; the values of a mapping of str keys joined with the keywords'.
+        var keyed = PyType.Dict(PyType.Str, Joined(named.Select(keyword => Of(keyword.Node("value")!, scope)), true, true));
+        return types.Count == 0 ? keyed : First() is { Kind: PyKind.Dict, Key.Kind: PyKind.Str } mapping ? PyTypes.Unite(mapping, keyed) ?? PyType.Unknown : keyed;
       case "dict":
         return types.Count == 0 ? PyType.Dict(PyType.Unknown, PyType.Unknown) : First().Kind == PyKind.Dict ? First() : PyType.Unknown;
       case "set":
