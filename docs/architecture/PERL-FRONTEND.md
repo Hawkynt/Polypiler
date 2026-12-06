@@ -222,3 +222,37 @@ one.
 operators, `tests/fixtures/perl/semantics/golden/operators.golden`), and `PerlTypingGoldenTests` holds
 the translations of every fixture of `tests/fixtures/perl/frontend` to C#, JavaScript, Python and Perl
 with their type reports, byte for byte (`tests/fixtures/perl/golden/translations`).
+
+## The runner
+
+`PerlRunner` ([#440](https://github.com/Hawkynt/Polypiler/issues/440), `Polypiler.Core.Verification/Runners`)
+is the language runner `perl` on the locked `perl`, built on `LanguageRunnerBase` (`ExecuteFunction`,
+`RunVectors`, `Record`) and an `IHelperRunner` (a script as `perl <script>`, a module `Name.pm` as
+`perl -I. -MName -e 1`). Perl has no separate compilation, so `Compile` is `perl -c -I.` of every
+`.pm` and `.pl` file; a rejection is `PLY0030` with one `PLY1791` per message that names a file and
+line. A call runs `polypiler_driver.pl` (`PerlDriverGenerator` in front of the driver and image codec
+`Runners/Perl/driver.txt`) with `perl -I.` in a process of its own per operation. The driver
+`require`s the module of the sub's package (`Div::div` in `Div.pm`), else every module, and calls the
+sub inside a block `eval` in the context the profile names: `perl/5;context=list`, scalar by default
+(`PerlSignatures.Context`). The signature always comes from the caller: a sub declares neither types
+nor context.
+
+The driver maps the images to Perl values: integers and `char16` are integer scalars, `f32` and `f64`
+float scalars (packed bit for bit, NaN payloads included), `bool` `1`/`0`, `utf8` and `utf16` character
+strings, `bytes` octet strings, `seq` and `tuple` array references, `record` hash references, `opt`
+`undef` or the value; `bigint` and `union` have no value here (`PLY1795`). In list context a `seq` or
+`tuple` result is the list the sub returns and any other result its one element. Arguments are passed
+as variables, so an `inout` or `out` parameter is read back through the alias `@_` gives. A result's
+kind is checked with the core module `B`, never coerced: an integer type takes an integer scalar
+(IOK, or the canonical text of an integer) inside its range, so `UV_MAX + 1`, which perl continues as
+a float, is `!result-type`, as is `undef` where no `opt` is declared. A `die` follows `PerlTrapTable`:
+`Illegal division by zero` and `Illegal modulus zero` are divide-by-zero; a message
+`Overflow:`, `IndexOutOfRange:`, `NullReference:`, `ContractViolation:` or `Unreachable:` is that kind's
+class; an exception object is `other:<ref>`, any other message `other:` with its non-word characters
+removed; the native name is the message without the location perl appends. Output of the sub under
+test is `PLY1795`; an `exit` inside it or a module that dies while it loads is `PLY1792`. `RunTests`
+runs each `t/*.t` with `perl -Ilib -I.` and reads its TAP: the plan, `ok` and `not ok` (with `# SKIP`
+and `# TODO`), `Bail out!`, and a missing or unmet plan as a failure; a failure's message is the
+diagnostic block `Test::More` printed. `PerlRunner.Explain` adds `PLY1794` with the call's values after
+each `PLY0051`/`PLY0052`. The acceptance tests (`PerlRunnerCaseTests`, `PerlRunnerTests`,
+`infra-run-pl.feature`) run in the layer `pyperl` against `tests/fixtures/runner-perl`.

@@ -307,6 +307,10 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY1775](PLY1775.md) | error | 3 (UnsupportedConstruct) | `the signature of export '<export>' uses '<construct>', which the Perl backend cannot expose` | #431 |
 | [PLY1782](PLY1782.md) | error | 3 (UnsupportedConstruct) | `'<construct>' is beyond the Perl backend's plain-Perl subset (hash records, constants, undef, die/eval)` | #434 |
 | [PLY1783](PLY1783.md) | error | 3 (UnsupportedConstruct) | `trap kind '<kind>' has no Perl mapping` | #434 |
+| [PLY1791](PLY1791.md) | error | 6 (TargetBuildFailure) | `the Perl toolchain rejected the input: <message> at <file> line <line>` | #440 |
+| [PLY1792](PLY1792.md) | error | 7 (OracleFailure) | `the Perl driver exited with code <code>: <standard error>` | #440 |
+| [PLY1794](PLY1794.md) | error | 5 (SemanticMismatch) | `call <index>: expected <values>, actual <values>` | #440 |
+| [PLY1795](PLY1795.md) | error | 7 (OracleFailure) | `<reason>` | #440 |
 
 ## PLY1800–PLY1899 · python
 
