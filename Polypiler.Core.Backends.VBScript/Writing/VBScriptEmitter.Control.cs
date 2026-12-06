@@ -281,13 +281,13 @@ public static partial class VBScriptEmitter {
         _ = this.EmitInvokeCore(invoke, text, indent, isStatement: true);
         return;
       }
-      if (expr is IrAwait awaitExpr && awaitExpr.Type == IrType.Void) {
+      if (expr is IrAwait awaitExpr && awaitExpr.Type.Representation == IrType.Void) {
         this.Use(VBScriptHelpers.TaskSupport);
         var operand = this.EmitExpr(awaitExpr.Operand, text, indent);
         text.Append(pad).Append("Call ply_task_await_void(").Append(operand).Append(")\n");
         return;
       }
-      if (expr is IrCollection col && col.Type == IrType.Void) {
+      if (expr is IrCollection col && col.Type.Representation == IrType.Void) {
         this.EmitVoidCollection(col, text, indent);
         return;
       }
@@ -378,7 +378,7 @@ public static partial class VBScriptEmitter {
 
     private bool TryEmitForToNext(IrDeclare initDecl, IrFor @for, StringBuilder text, int indent) {
       var iv = initDecl.Local;
-      if (iv.Type != IrType.I32 || @for.PerIteration.Count > 0 || this._boxedLocals.Contains(iv) || this._addrBoxedLocals.Contains(iv))
+      if (iv.Type.Representation != IrType.I32 || @for.PerIteration.Count > 0 || this._boxedLocals.Contains(iv) || this._addrBoxedLocals.Contains(iv))
         return false;
       if (@for.Condition is not IrBinary { Left: IrLocalRef { Local: var condLocal } } cmp || condLocal != iv)
         return false;
@@ -623,7 +623,7 @@ public static partial class VBScriptEmitter {
       var usesCnt = hasFinally && this._loops.Count > 0 && (ContainsDirectJump(@try.Body, false) || @try.Catches.Any(c => ContainsDirectJump(c.Body, false)));
 
       var retFlag = usesRet ? this.NewTemp("ply_rf") : null;
-      var retVal = usesRet && this._currentReturnType != IrType.Void ? this.NewTemp("ply_rv") : null;
+      var retVal = usesRet && this._currentReturnType.Representation != IrType.Void ? this.NewTemp("ply_rv") : null;
       var brkFlag = usesBrk ? this.NewTemp("ply_bf") : null;
       var cntFlag = usesCnt ? this.NewTemp("ply_cf") : null;
 

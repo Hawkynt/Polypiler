@@ -76,7 +76,7 @@ public static class TypeReport {
 
       places.AddRange(function.Parameters.Select(parameter => Place(parameter.Name, DynamicPlaceKind.Parameter, parameter.Type)));
       places.AddRange(function.Locals.Where(local => !function.Parameters.Contains(local)).Select(local => Place(local.Name, DynamicPlaceKind.Local, local.Type)));
-      if (function.ReturnType != IrType.Void)
+      if (function.ReturnType.Representation != IrType.Void)
         places.Add(Place(function.Name, DynamicPlaceKind.Result, function.ReturnType));
     }
 

@@ -139,7 +139,7 @@ public static class JavaScriptFloatApi {
   };
 
   /// <summary>Whether an operand that a lowering reads more than once can be read twice: a variable or a constant, also converted to a double.</summary>
-  private static bool IsReadable(IrExpr operand) => operand is IrLocalRef or IrConst || operand is IrConvert { Operand: IrLocalRef };
+  private static bool IsReadable(IrExpr operand) => operand is IrLocalRef or IrConst || operand is IrConvert { Operand: IrLocalRef } || operand is IrVariantValue { Value: IrLocalRef };
 
   private static IrIntrinsic Number(IrIntrinsicOp op, IReadOnlyList<IrExpr> arguments) => new(op, IrType.F64, arguments);
 
