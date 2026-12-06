@@ -215,7 +215,7 @@ public static partial class KotlinEmitter {
     var table = capabilities ?? KotlinCapabilities.Standard;
     var floats = FloatLegalization.Rewrite(intrinsic => Writes(intrinsic, profile, table));
     var helpers = KotlinLibrary.Rewrite(profile, table);
-    return LibraryLegalization.Lower(SequenceFusion.Run(module), implementations, (expression, calls) => floats(expression, calls) ?? helpers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.None)), implementations, (expression, calls) => floats(expression, calls) ?? helpers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
 
   /// <summary>

@@ -184,7 +184,7 @@ public static partial class PythonEmitter {
     var table = capabilities ?? PythonCapabilities.Standard;
     var floats = FloatLegalization.Rewrite(Writes);
     var helpers = PythonLibrary.Rewrite(profile, table);
-    return LibraryLegalization.Lower(SequenceFusion.Run(module), implementations, (expression, calls) => floats(expression, calls) ?? helpers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.None)), implementations, (expression, calls) => floats(expression, calls) ?? helpers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
 
   /// <summary>
@@ -197,7 +197,7 @@ public static partial class PythonEmitter {
   /// <param name="capabilities">The capability table; the standard one when <see langword="null"/>.</param>
   /// <returns>The module to emit.</returns>
   public static IrModule LegalizeHelpers(IrModule module, Func<IrModule> implementations, PythonProfile profile, PythonCapabilities? capabilities = null)
-    => LibraryLegalization.Lower(SequenceFusion.Run(module), implementations, (expression, calls) => PythonLibrary.Rewrite(profile, capabilities ?? PythonCapabilities.Standard)(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    => LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.None)), implementations, (expression, calls) => PythonLibrary.Rewrite(profile, capabilities ?? PythonCapabilities.Standard)(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
 
   /// <summary>
   /// The Python name of every function of a module, by its name in the IR: a public function's is

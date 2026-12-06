@@ -452,7 +452,7 @@ internal sealed partial class PerlLowerer {
     var seen = new HashSet<string>(StringComparer.Ordinal);
     foreach (var (_, sub) in pkg.Functions) {
       foreach (var node in PerlWalk.Descendants(sub.Body!, intoSubs: false)) {
-        if (node is not PerlVariable { Sigil: '%', Lexical: { Kind: not PerlDeclarator.Our } } hash)
+        if (node is not PerlVariable { Sigil: '%', Lexical.Kind: PerlDeclarator.My or PerlDeclarator.State } hash)
           continue;
         var rawName = hash.Name;
         if (!seen.Add(rawName))
@@ -656,6 +656,7 @@ internal sealed partial class PerlLowerer {
   }
 
   private IrExpr LowerMethodCall(PerlMethodCall call) {
+    this.CheckSeparatorFor(null, "a method call");
     var methodName = call.Name;
     if (call.DynamicName is not null || string.IsNullOrEmpty(methodName))
       throw this.Fail(PerlFrontend.ObjectSystemUnsupported, "->method", cause: "OBJ-CLASSES");
@@ -711,6 +712,18 @@ internal sealed partial class PerlLowerer {
         return new IrMethodCall(mRet, m, receiver, mArgs) { Kind = kind };
       }
     }
+
+    // A receiver whose class the callers decide (#1888): the first lowering only sees the arguments.
+    if (call.Invocant is PerlVariable { Lexical: { } lexical } && this._deferredReceivers.Contains(lexical) && receiver.Type.IsVariant) {
+      foreach (var argument in argOps)
+        this.LiftExpr(argument, PerlWant.List);
+      this._deferredCalls = true;
+      return Undefined();
+    }
+
+    // A receiver nothing types dispatches by the class of the object it holds (#1889).
+    if (!isSuper && receiver.Type.IsVariant)
+      return this.DispatchOnVariant(methodName, receiver, argOps);
 
     throw this.Fail(PerlFrontend.ObjectSystemUnsupported, isSuper ? $"->SUPER::{methodName}" : $"->{methodName}", cause: "OBJ-CLASSES");
   }

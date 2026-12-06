@@ -80,7 +80,7 @@ public static partial class DeDynamicize {
     }
 
     /// <summary>Whether a local is tracked and nothing but the walk's own statements write it.</summary>
-    private bool Plain(IrLocal local) => this._tracked.Contains(local) && !this._escaping.Contains(local);
+    private bool Plain(IrLocal local) => this._tracked.Contains(local) && !this._escaping.Contains(local) && !this._closureWritten.Contains(local);
 
     /// <summary>The locals a statement itself writes other than by an assignment: as <see cref="Written"/> finds them, not in the statements nested in it.</summary>
     private static IEnumerable<IrLocal> Declared(IrStmt statement) => statement switch {

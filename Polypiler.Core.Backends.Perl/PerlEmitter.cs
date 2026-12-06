@@ -123,7 +123,7 @@ public static partial class PerlEmitter {
     _ = mode;
     var floats = FloatLegalization.Rewrite(Writes);
     var integers = PerlLibrary.Rewrite();
-    return LibraryLegalization.Lower(SequenceFusion.Run(module), implementations,
+    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.None)), implementations,
       (expression, calls) => floats(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
 
