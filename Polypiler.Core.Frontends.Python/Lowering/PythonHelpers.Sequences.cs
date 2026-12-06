@@ -27,6 +27,15 @@ internal sealed partial class PythonHelpers {
     return text.ToString().Trim('_');
   }
 
+  /// <summary><c>next(it)</c>: the next value of the cursor; at its end the exception given, <c>StopIteration</c>, at every call (#1870).</summary>
+  public IrCall CursorNext(IrExpr cursor, IrType cursorType, IrExpr stop)
+    => this.Call($"PyNext_{Name(cursorType)}", cursorType.Element!, [cursor], name => {
+      var c = Local("cursor", cursorType);
+      return Function(name, cursorType.Element!, [c], [],
+        If(Not(IrCursors.Of(IrCursorOp.MoveNext, Ref(c))), new IrThrow(stop)),
+        Return(IrCursors.Of(IrCursorOp.Current, Ref(c))));
+    });
+
   private static IrExpr Count(IrExpr list) => new IrCollection(IrCollectionOp.ListCount, IrType.I32, [list]);
 
   /// <summary>A value of a type that no path reads, so that a local is assigned where it is declared: zero, false, empty, none or no reference.</summary>
@@ -469,18 +478,21 @@ internal sealed partial class PythonHelpers {
           Assign(at, Plus(Ref(at), Ref(width))))));
     });
 
-  /// <summary><c>range(start, stop, step)</c> as a sequence: <c>ValueError</c> for a zero step when it is made, the numbers when it is enumerated.</summary>
+  /// <summary>
+  /// <c>range(start, stop, step)</c> as a restartable sequence: <c>ValueError</c> for a zero step when it
+  /// is made, the numbers from the start whenever it is enumerated, as a range object gives them.
+  /// </summary>
   public IrCall Range(IrExpr start, IrExpr stop, IrExpr step) {
     // The step is checked where the range is made, as an argument: the iterator's body runs only when it is enumerated.
     var checkedStep = step is IrBigConst { Value.IsZero: false } ? step : this.Call("PyRangeStep", IrType.BigInt, [step], name => {
       var c = Local("step", IrType.BigInt);
       return Function(name, IrType.BigInt, [c], [], If(Equal(Ref(c), Big(0)), Raise(IrExceptionClass.ArgumentException, "range() arg 3 must not be zero")), Return(Ref(c)));
     });
-    return this.Call("PyRange", IrType.Sequence(IrType.BigInt, false), [start, stop, checkedStep], name => {
+    return this.Call("PyRange", IrType.Sequence(IrType.BigInt, true), [start, stop, checkedStep], name => {
       var (a, b, c, k, more) = (Local("start", IrType.BigInt), Local("stop", IrType.BigInt), Local("step", IrType.BigInt), Local("k", IrType.BigInt), Local("more", IrType.Bool));
       // The numbers are exact at every magnitude, so whether another one follows is the test of the bound by the sign of the step.
       IrExpr Inside() => Choose(Binary(IrBinaryOp.Greater, Ref(c), Big(0)), Less(Ref(k), Ref(b)), Binary(IrBinaryOp.Greater, Ref(k), Ref(b)));
-      return Function(name, IrType.Sequence(IrType.BigInt, false), [a, b, c], [k, more],
+      return Function(name, IrType.Sequence(IrType.BigInt, true), [a, b, c], [k, more],
         new IrDeclare(k, Ref(a)),
         new IrDeclare(more, Inside()),
         new IrWhile(Ref(more), Block(

@@ -357,8 +357,10 @@ internal sealed partial class FunctionLowering {
   /// </summary>
   private IrExpr Sequence(PyNode at, (IrExpr Value, PyType Type) source) {
     switch (source.Type.Kind) {
-      case PyKind.Iterator:
+      case PyKind.Iterator or PyKind.Range:
         return source.Value;
+      case PyKind.Cursor:
+        return IrCursors.Of(IrCursorOp.Rest, source.Value);
       case PyKind.List:
         return this.Effect(this.Helpers.ListIterator(source.Value, PyTypes.Ir(source.Type)));
       case PyKind.Table:
@@ -412,7 +414,7 @@ internal sealed partial class FunctionLowering {
           2 => (bounds[0], bounds[1], Big(1)),
           _ => (bounds[0], bounds[1], bounds[2])
         };
-        return (this.Effect(this.Helpers.Range(start, stop, step)), PyType.Iterator(PyType.Int));
+        return (this.Effect(this.Helpers.Range(start, stop, step)), PyType.Range);
       case "enumerate" when arguments.Count is 1 or 2 && iterable.Nodes("keywords").Count == 0:
         var source = this.Iterable(arguments[0]);
         var first = arguments.Count == 2 ? this.Integer(this.Plain(this.Value(arguments[1]), arguments[1])).Item1 : Big(0);

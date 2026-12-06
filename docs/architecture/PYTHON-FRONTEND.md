@@ -140,6 +140,8 @@ The IR is typed, so the frontend gives every value a static type:
 | an `Enum` or `IntEnum` | an enum of `i64` |
 | `T \| None`, `Optional[T]` of a number or tuple | `T?` |
 | a generator | a single-pass `seq<T>` (#1327) |
+| a `range` | a restartable `seq<bigint>`, iterated anew by every loop (#1870) |
+| the iterator `iter(x)` makes, `iter[T]` | `cursor<T>` (#1870) |
 | a module-level list of numbers | a global `T[]` nothing writes |
 
 - A **parameter** has the type of its hint - `int`, `float`, `bool`, `str`, `bytes`, `bytearray`,
@@ -309,6 +311,17 @@ CPython are described under [semantics tables](../reference/variants.md#semantic
   `reversed`, `sum` of integers (a sum of floats is refused: CPython 3.12 adds them with compensation),
   `min` and `max` with `key=` and `default=` (the first of equal keys; `ValueError` when empty), `any`,
   `all`, `ord`, `chr`.
+- **`iter` and `next`** (#1870). `iter(x)` of anything a `for` iterates is the IR's cursor, and
+  `iter(it)` of one is the iterator itself.
+  - `next(it)` gives the next value, or raises `StopIteration`, a class the module declares
+    (derived from `Exception`). `next(it, default)` gives the default at the end, where the default
+    has the iterator's element type.
+  - A `for` and the built-ins over an iterator take the values still ahead. A `for` that breaks
+    leaves the iterator after the last value it took, as CPython does.
+  - `next` also steps a generator, `map`, `filter`, `zip`, `enumerate` and `reversed` directly.
+  - `next` of anything else is `PLY1802`, and so is a default of another type. A `range` is its own
+    type, iterable but no iterator, so `next` of one is refused wherever a name, a parameter or a
+    result holds it, where CPython raises `TypeError`.
 - **Comprehensions and generator expressions** are pipelines of the sequence operations of #1329: the
   first iterable evaluated in the enclosing scope, a `Where` per `if`, a `SelectMany` per further
   `for`, a `Select` of the element - pulled element by element in the order Python's nested loops run;
