@@ -125,7 +125,7 @@ internal sealed partial class Lowering(TypeInference types) {
   /// </summary>
   private void CheckType(JsType type, string name, Node evidence, bool variable = false) {
 
-    if (type.Kind == JsKind.Conflict)
+    if (type is { Kind: JsKind.Conflict, IsDynamic: false })
       throw this.Refuse(evidence, JavaScriptFrontend.MixedKindsDescriptor, $"'{name}' holds both {type.Kinds.First} and {type.Kinds.Second}");
 
     // An Array the program stores values of two kinds into - new Array(n), then a string and a number (#1406).
@@ -589,6 +589,14 @@ internal sealed partial class Lowering(TypeInference types) {
           throw this.Unsupported(assignment, $"an assignment to the constant {name}");
 
         var place = Read(variable);
+        // undefined from a call of a function that returns nothing, into a variant: the call, then the value (#1593).
+        if (compound is null && place.Type == IrType.Variant && assignment.Right is CallExpression && types.Of(assignment.Right).Kind == JsKind.Undefined) {
+          this._assigned = [.. this._assigned, variable];
+          into.Add(new IrExprStmt(this.Expression(assignment.Right)));
+          into.Add(Write(variable, new IrVariantOf(IrVariantTag.Undefined, null)));
+          break;
+        }
+
         var value = compound is { } op
           ? this.To(this.Binary(op, target, assignment.Right, Coercion.None, assignment), place.Type, assignment)
           : this.Value(assignment.Right, place.Type);
@@ -676,7 +684,11 @@ internal sealed partial class Lowering(TypeInference types) {
       throw this.Unsupported(step, $"an assignment to the constant {name}");
 
     var op = step.Operator == Operator.Increment ? IrBinaryOp.Add : IrBinaryOp.Subtract;
-    into.Add(Write(variable, new IrBinary(op, read, new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, 1)))));
+    var one = new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, 1));
+    // A variant is stepped as the number ToNumber makes of it, which it then holds (#1593).
+    into.Add(Write(variable, read.Type == IrType.Variant
+      ? new IrVariantOf(IrVariantTag.F64, new IrBinary(op, this.Unboxed(read, IrType.F64, step), one))
+      : new IrBinary(op, read, one)));
   }
 
   /// <summary>A step of an array element: the IR's step, which reads and writes the element once and yields the value from before.</summary>

@@ -83,9 +83,10 @@ public sealed class JavaScriptSequenceImportTests {
   public void GeneratorAndNumber_AreMixedKinds()
     => Assert.That(Refused("function* g() { yield 1; } export function f() { let s = g(); s = 2; return 0; }"), Has.Some.Contains("PLY1105"));
 
+  /// <summary>Yields of two kinds are variants (#1593); node gives "1a".</summary>
   [Test]
-  public void YieldsOfTwoKinds_AreMixedKinds()
-    => Assert.That(Refused("function* g() { yield 1; yield 'a'; } export function f() { for (const v of g()) {} return 0; }"), Has.Some.Contains("PLY1105"));
+  public void YieldsOfTwoKinds_AreVariants()
+    => Assert.That(IrInterpreter.Call(JavaScriptFrontend.Import("m.mjs", "function* g() { yield 1; yield 'a'; } export function f() { let s = ''; for (const v of g()) s += v; return s; }").Module!, "f", []), Is.EqualTo("1a"));
 
   /// <summary>Test design 9: next() on a generator object outside a for...of is refused.</summary>
   [Test]

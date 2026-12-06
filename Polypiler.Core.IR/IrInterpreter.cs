@@ -444,7 +444,7 @@ public static partial class IrInterpreter {
         this.Session?.Record(function.Parameters[index], arguments[index]);
       }
 
-      if (this.Run(function.Body, frame) != Flow.Return && function.ReturnType != IrType.Void)
+      if (this.Run(function.Body, frame) != Flow.Return && function.ReturnType.Representation != IrType.Void)
         throw new InvalidOperationException($"'{function.Name}' ended without returning a value.");
 
       return frame.Result;
@@ -559,7 +559,7 @@ public static partial class IrInterpreter {
         case IrUsing scope:
           return this.Using(scope, frame);
         default:
-          return this.ExceptionStatement(statement, frame) ?? this.SequenceStatement(statement, frame) ?? throw new NotSupportedException($"Unknown statement {statement.GetType().Name}.");
+          return this.ExceptionStatement(statement, frame) ?? this.SequenceStatement(statement, frame) ?? throw IrTree.Unknown(statement);
       }
     }
 
@@ -693,7 +693,7 @@ public static partial class IrInterpreter {
           this.Run(block.Body, frame);
           return this.Evaluate(block.Value, frame);
         default:
-          throw new NotSupportedException($"Unknown expression {expression.GetType().Name}.");
+          throw IrTree.Unknown(expression);
       }
     }
 
@@ -889,10 +889,10 @@ public static partial class IrInterpreter {
         return IrBigInts.Evaluate(binary.Op, big, second is BigInteger other ? other : (long)second);
 
       var type = binary.Left.Type;
-      if (type == IrType.F32)
+      if (type.Representation == IrType.F32)
         return Binary(binary.Op, (float)first, (float)second);
 
-      if (type == IrType.F64)
+      if (type.Representation == IrType.F64)
         return Binary(binary.Op, (double)first, (double)second);
 
       var left = (long)first;
@@ -981,6 +981,10 @@ public static partial class IrInterpreter {
     private static object Convert(IrConvert conversion, object operand) {
       var from = conversion.Operand.Type;
       var to = conversion.Type;
+      // A change of the logical type alone changes no bit (ADR 0011).
+      if (from.Representation == to.Representation)
+        return operand;
+      (from, to) = (from.Representation, to.Representation);
       if (from.IsBigInt || to.IsBigInt)
         return ConvertBig(from, to, conversion.Contract, operand);
 

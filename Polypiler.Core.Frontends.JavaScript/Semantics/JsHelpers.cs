@@ -253,8 +253,7 @@ public static class JsHelpers {
       If(Is(t, IrVariantTag.Null), Return(new IrStrConst("null"))),
       If(Is(t, IrVariantTag.Bool), Return(Intrinsic(IrIntrinsicOp.FormatBoolEcma, IrType.String, Payload(v, IrVariantTag.Bool)))),
       If(Any(Is(t, IrVariantTag.Sequence), Is(t, IrVariantTag.Map), Is(t, IrVariantTag.Object)), Return(Call(ObjectText, IrType.String, Ref(v)))),
-      Refuse(),
-      Return(new IrStrConst("")));
+      Refuse());
   }
 
   /// <summary>ToBoolean (§7.1.2): the missing values false, a Number unless 0 or NaN, a string unless empty, every object true; a BigInt refused.</summary>

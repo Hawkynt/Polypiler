@@ -101,7 +101,7 @@ public static partial class JavaScriptEmitter {
 
       this.Native(name);
       var call = Invoke(name, all);
-      return (format == IrType.F32 ? this.Fround(call) : call, true);
+      return (format.Representation == IrType.F32 ? this.Fround(call) : call, true);
     }
 
   }

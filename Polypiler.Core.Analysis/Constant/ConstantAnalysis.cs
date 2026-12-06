@@ -68,7 +68,7 @@ public sealed class ConstantAnalysis : TreeDataflow<ConstantFact>, IFactProvider
   /// <inheritdoc/>
   protected override FactState<ConstantFact> Refine(IrExpr condition, bool outcome, FactState<ConstantFact> state, IrStmt branch) {
     switch (condition) {
-      case IrLocalRef reference when reference.Type == IrType.Bool:
+      case IrLocalRef reference when reference.Type.Representation == IrType.Bool:
         return state.With(reference.Local, ConstantFact.Of(outcome ? 1 : 0), [branch]);
       case IrUnary { Op: IrUnaryOp.LogicalNot } negation:
         return this.Refine(negation.Operand, !outcome, state, branch);
@@ -93,7 +93,7 @@ public sealed class ConstantAnalysis : TreeDataflow<ConstantFact>, IFactProvider
   }
 
   /// <summary>Whether values of a type are what the domain speaks of: integers and truth values.</summary>
-  private static bool Scalar(IrType type) => type.IsInteger || type == IrType.Bool;
+  private static bool Scalar(IrType type) => type.IsInteger || type.Representation == IrType.Bool;
 
   /// <summary>An operation on constants as the interpreter computes it; Unknown when it traps.</summary>
   private static ConstantFact Fold(IrExpr operation) {

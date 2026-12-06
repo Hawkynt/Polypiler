@@ -37,7 +37,7 @@ internal static partial class CSharpIntegerRows {
   ];
 
   /// <summary>The integer type of the width of a floating-point type.</summary>
-  private static IrType IntegerOf(IrType type) => type == IrType.F32 ? IrType.I32 : IrType.I64;
+  private static IrType IntegerOf(IrType type) => type.Representation == IrType.F32 ? IrType.I32 : IrType.I64;
 
   private static CSharpCapability FloatLoad(IrIntrinsicOp op, IrTypeKind kind, string order) {
     var method = $"{Binary}Read{(kind == IrTypeKind.F32 ? "Single" : "Double")}{order}";

@@ -55,7 +55,10 @@ internal enum Plan {
   CompareString,
 
   /// <summary><c>===</c> or <c>!==</c> of references to objects of one class, or of one and <c>null</c>: identity.</summary>
-  Identity
+  Identity,
+
+  /// <summary>An operator on a variant, or on values of kinds no typed operator takes: a call of a helper of JavaScript's semantics table (#1593).</summary>
+  Dynamic
 
 }
 
@@ -160,7 +163,7 @@ internal sealed partial class TypeInference {
 
         var left = this.Of(logical.Left);
         var joined = JsType.Join(logical.Operator == Operator.LogicalOr && left.Kind != JsKind.Null ? left.Present : left, this.Of(logical.Right));
-        return joined.Kind == JsKind.Conflict ? JsType.Unknown : joined;
+        return joined is { Kind: JsKind.Conflict, IsDynamic: false } ? JsType.Unknown : joined;
       case BinaryExpression binary:
         return this.Decide(binary.Operator, binary.Left, binary.Right, coercion).Result;
       case ConditionalExpression choice:
@@ -168,7 +171,7 @@ internal sealed partial class TypeInference {
         var proven = this.PresentBranch(choice);
         JsType Branch(Node branch) => branch == proven ? this.Of(branch).Present : this.Of(branch);
         var either = this.Narrowed(choice, Branch);
-        return either.Kind == JsKind.Conflict ? JsType.Unknown : either;
+        return either is { Kind: JsKind.Conflict, IsDynamic: false } ? JsType.Unknown : either;
       case ThisExpression:
         return this._scope!.Candidate.ThisClass is { } owner ? JsType.Object(owner) : JsType.Unknown;
       case ArrowFunctionExpression or FunctionExpression or FunctionDeclaration when this._scope!.Nested.TryGetValue(node, out var nested):
@@ -261,10 +264,10 @@ internal sealed partial class TypeInference {
         if (Word(coercion) is { } word && Depth(unary) <= ExactSumDepth && this.Of(unary.Argument, Modulo(coercion)).IsWord)
           return word;
 
-        return this.Of(unary.Argument).Kind == JsKind.Number ? JsType.F64 : JsType.Unknown;
+        return this.Of(unary.Argument).IsVariantable ? JsType.F64 : JsType.Unknown;
       case Operator.UnaryPlus:
         var operand = this.Of(unary.Argument);
-        return operand.Kind == JsKind.Number ? operand : JsType.Unknown;
+        return operand.Kind == JsKind.Number ? operand : operand.IsVariantable ? JsType.F64 : JsType.Unknown;
       default:
         return JsType.Unknown;
     }
@@ -371,8 +374,41 @@ internal sealed partial class TypeInference {
     return left.Within(signed) && right.Within(signed) ? signed : left.Within(unsigned) && right.Within(unsigned) ? unsigned : null;
   }
 
-  /// <summary>Decides how a binary operator is computed on two operands where a coercion is applied to its value.</summary>
+  /// <summary>
+  /// Decides how a binary operator is computed on two operands where a coercion is applied to its
+  /// value. An operand that is a variant, and two values of kinds no typed operator takes, such as
+  /// <c>true + 1</c>, are computed by JavaScript's semantics table (#1593).
+  /// </summary>
   public Operation Decide(Operator op, Node left, Node right, Coercion coercion) {
+    var (a, b) = (this.Of(left), this.Of(right));
+    // Text joined to anything is text, a variant as well.
+    if (this.DecideString(op, left, right) is { Plan: not Plan.Invalid } text)
+      return text;
+
+    if ((a.IsDynamic || b.IsDynamic) && DecideDynamic(op, a, b) is { } variant)
+      return variant;
+
+    var typed = this.DecideTyped(op, left, right, coercion);
+    return typed.Plan == Plan.Invalid && DecideDynamic(op, a, b) is { } dynamic ? dynamic : typed;
+  }
+
+  /// <summary>An operator on two values a variant holds, as the helpers of JavaScript's table compute it; <see langword="null"/> for one they do not.</summary>
+  private static Operation? DecideDynamic(Operator op, JsType left, JsType right) {
+    if (!left.IsVariantable || !right.IsVariantable)
+      return null;
+
+    return op switch {
+      Operator.Addition => new(Plan.Dynamic, JsType.Dynamic, IrType.Variant),
+      Operator.Subtraction or Operator.Multiplication or Operator.Division or Operator.Remainder or Operator.Exponentiation => new(Plan.Dynamic, JsType.F64, IrType.F64),
+      Operator.BitwiseOr or Operator.BitwiseXor or Operator.BitwiseAnd or Operator.LeftShift or Operator.RightShift => new(Plan.Dynamic, JsType.I32, IrType.I32),
+      Operator.UnsignedRightShift => new(Plan.Dynamic, JsType.U32, IrType.U32),
+      Operator.Equality or Operator.Inequality or Operator.StrictEquality or Operator.StrictInequality
+        or Operator.LessThan or Operator.LessThanOrEqual or Operator.GreaterThan or Operator.GreaterThanOrEqual => new(Plan.Dynamic, JsType.Boolean, IrType.Bool),
+      _ => null
+    };
+  }
+
+  private Operation DecideTyped(Operator op, Node left, Node right, Coercion coercion) {
     if (this.DecideString(op, left, right) is { } text)
       return text;
 

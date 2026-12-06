@@ -589,7 +589,7 @@ public static partial class RustEmitter {
 
         this._uses.Add("std::sync::atomic::" + atomic);
         var initial = global.Initializer switch {
-          null => global.Type == IrType.Bool ? new RsLiteral("false") : new RsLiteral("0"),
+          null => global.Type.Representation == IrType.Bool ? new RsLiteral("false") : new RsLiteral("0"),
           IrConst constant => Literal(constant),
           _ => this.Refuse("a global with a computed first value")
         };

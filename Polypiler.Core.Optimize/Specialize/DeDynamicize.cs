@@ -410,7 +410,7 @@ public static partial class DeDynamicize {
     }
 
     /// <summary>The exact element of a type, the dynamic one for a type no exact element has.</summary>
-    public static DynamicType Exact(IrType type) => type.IsVariant || type == IrType.Void || type.IsUnion ? DynamicType.Variant : DynamicType.Exact(type);
+    public static DynamicType Exact(IrType type) => type.IsVariant || type.Representation == IrType.Void || type.IsUnion ? DynamicType.Variant : DynamicType.Exact(type);
 
   }
 
