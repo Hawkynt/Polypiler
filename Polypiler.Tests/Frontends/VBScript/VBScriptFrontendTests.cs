@@ -611,7 +611,7 @@ public sealed class VBScriptFrontendTests {
   [TestCase("Sub S()\n  Eval \"1+1\"\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode, null)]
   [TestCase("Sub S()\n  On Error GoTo Handler\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode, null)]
   [TestCase("Sub S()\n  Dim a(2, 3)\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode, null)]
-  [TestCase("Function F()\n  F = CreateObject(\"Scripting.Dictionary\")\nEnd Function", VBScriptFrontend.UnsupportedConstructCode, null)]
+  [TestCase("Function F()\n  F = CreateObject(\"Scripting.FileSystemObject\")\nEnd Function", VBScriptFrontend.UnsupportedConstructCode, null)]
   [TestCase("Sub S()\n  Exit For\nEnd Sub", VBScriptFrontend.UnresolvedSymbolCode, null)]
   [TestCase("Const BAD = Foo()", VBScriptFrontend.SyntaxErrorCode, null)]
   [TestCase("Const BAD = Empty", VBScriptFrontend.UnsupportedConstructCode, null)]
