@@ -41,7 +41,7 @@ public static partial class BatchEmitter {
         ? IntegerLibrary.Call(intrinsic, calls)
         : null;
     var floats = FloatLegalization.Rewrite(WritesFloat);
-    return LibraryLegalization.Lower(SequenceFusion.Run(module), implementations,
+    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.None)), implementations,
       (expression, calls) => integers(expression, calls) ?? floats(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
 

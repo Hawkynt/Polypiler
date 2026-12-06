@@ -60,7 +60,7 @@ public static class MsilEmitter {
     var floats = FloatLegalization.Rewrite(WritesFloat);
     var integers = RewriteInteger();
     var ecma = RewriteEcma();
-    return LibraryLegalization.Lower(SequenceFusion.Run(module), implementations,
+    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.None)), implementations,
       (expression, calls) => floats(expression, calls) ?? ecma(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
 

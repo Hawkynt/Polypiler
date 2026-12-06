@@ -36,6 +36,9 @@ public static partial class DeDynamicize {
     private readonly IDynamicSemantics _table;
     private readonly HashSet<IrLocal> _tracked = [];
     private readonly HashSet<IrLocal> _escaping;
+
+    /// <summary>The variables a block value names: they change where the walk does not look, and it does not follow them (#1994).</summary>
+    private readonly HashSet<IrLocal> _opaque;
     private readonly Dictionary<IrLocal, DynamicFact> _reaching = [];
     private readonly Dictionary<IrLocal, DynamicFact> _assigned = [];
     private readonly HashSet<IrLocal> _impure = [];
@@ -49,7 +52,12 @@ public static partial class DeDynamicize {
     private readonly Dictionary<IrCall, List<DynamicFact>> _arguments = new(ReferenceEqualityComparer.Instance);
     private readonly Stack<Frame> _frames = new();
     private readonly Stack<List<DynamicState<IrLocal>>> _tries = new();
-    private readonly DynamicState<IrLocal> _entry;
+    private readonly HashSet<IrLocal> _captured = [];
+    private readonly HashSet<IrLocal> _closureWritten = [];
+    private readonly HashSet<IrLocal> _lambdaParameters = [];
+    private readonly List<IrLocal> _lambdaLocals = [];
+    private Dictionary<IrLocal, DynamicFact> _closed = [];
+    private DynamicState<IrLocal> _entry;
 
     public Walker(Program program, IrFunction function, Signature? signature) {
       this._program = program;
@@ -58,22 +66,58 @@ public static partial class DeDynamicize {
       this.Function = function;
       this.Signature = signature;
       this._escaping = Escaping(function.Body);
-      var facts = new List<KeyValuePair<IrLocal, DynamicFact>>();
-      for (var index = 0; index < function.Parameters.Count; ++index) {
-        var parameter = function.Parameters[index];
-        if (!parameter.Type.IsVariant)
-          continue;
+      this._opaque = IrBlockValues.Named(function.Body);
+      // A variable a block value names changes where the walk does not look (#1994): it is not followed at all.
+      this._escaping.UnionWith(this._opaque);
+      foreach (var parameter in function.Parameters.Where(parameter => parameter.Type.IsVariant && !this._opaque.Contains(parameter)))
         this._tracked.Add(parameter);
-        facts.Add(new(parameter, signature?.Parameters[index] is { } typed ? DynamicFact.Proven(typed) : this._domain.Unknown));
-      }
-
-      foreach (var local in function.Locals.Where(local => local.Type.IsVariant && !function.Parameters.Contains(local))) {
+      foreach (var local in function.Locals.Where(local => local.Type.IsVariant && !function.Parameters.Contains(local) && !this._opaque.Contains(local)))
         this._tracked.Add(local);
-        facts.Add(new(local, DynamicFact.Proven(DynamicType.OfTag(IrVariantTag.Empty))));
+
+      // The parameters and locals of every lambda are places of the walk too, and a local a lambda
+      // captures is one place shared by the function and every closure over it (#1976).
+      foreach (var lambda in IrTree.Nodes(function.Body).OfType<IrLambda>()) {
+        foreach (var parameter in lambda.Parameters.Where(parameter => parameter.Type.IsVariant)) {
+          this._tracked.Add(parameter);
+          this._lambdaParameters.Add(parameter);
+        }
+
+        foreach (var local in lambda.Locals.Where(local => local.Type.IsVariant && !lambda.Parameters.Contains(local))) {
+          this._tracked.Add(local);
+          this._lambdaLocals.Add(local);
+        }
+
+        this._captured.UnionWith(lambda.Captures);
+        this._closureWritten.UnionWith(Written(lambda.Body).Intersect(lambda.Captures));
       }
 
-      this._entry = new(facts, this._domain.Unknown);
+      this._captured.IntersectWith(this._tracked);
+      this._closureWritten.IntersectWith(this._tracked);
+      this._entry = this.Entry();
     }
+
+    /// <summary>
+    /// The state the body starts in: a parameter holds what the clone's signature says, else anything; a
+    /// local the language's value of no assignment yet. A local a closure writes may also hold, from the
+    /// start, whatever any of its assignments stores (#1976): a closure may run at any call.
+    /// </summary>
+    private DynamicState<IrLocal> Entry() {
+      var facts = new List<KeyValuePair<IrLocal, DynamicFact>>();
+      for (var index = 0; index < this.Function.Parameters.Count; ++index) {
+        var parameter = this.Function.Parameters[index];
+        if (parameter.Type.IsVariant && !this._opaque.Contains(parameter))
+          facts.Add(new(parameter, this.Signature?.Parameters[index] is { } typed ? DynamicFact.Proven(typed) : this._domain.Unknown));
+      }
+
+      foreach (var local in this.Function.Locals.Where(local => local.Type.IsVariant && !this.Function.Parameters.Contains(local) && !this._opaque.Contains(local)).Concat(this._lambdaLocals))
+        facts.Add(new(local, DynamicFact.Proven(Unassigned)));
+      foreach (var parameter in this._lambdaParameters)
+        facts.Add(new(parameter, this._domain.Unknown));
+      return new(facts.Select(fact => this._closureWritten.Contains(fact.Key) ? new KeyValuePair<IrLocal, DynamicFact>(fact.Key, this._domain.Join(fact.Value, this.Closed(fact.Key))) : fact), this._domain.Unknown);
+    }
+
+    /// <summary>The join of every value a captured local is assigned anywhere, in the function or in a closure, as the last round found it.</summary>
+    private DynamicFact Closed(IrLocal local) => this._closed.GetValueOrDefault(local, this._domain.Unreachable);
 
     public IrFunction Function { get; }
 
@@ -97,7 +141,7 @@ public static partial class DeDynamicize {
     /// <summary>The union the function or clone returns where its result is one (#1589), else <see langword="null"/>.</summary>
     public DynamicUnion? ResultUnion { get; private set; }
 
-    /// <summary>The locals the body binds, steps, captures or iterates with, or writes in a statement the walk does not model: they stay as they are.</summary>
+    /// <summary>The locals the body, or a lambda in it, binds, steps or iterates with, or writes in a statement the walk does not model: they stay as they are.</summary>
     private static HashSet<IrLocal> Escaping(IrBlock body) {
       var escaping = new HashSet<IrLocal>();
       foreach (var node in IrTree.Nodes(body)) {
@@ -105,8 +149,6 @@ public static partial class DeDynamicize {
           escaping.Add(bind.Local);
         else if (node is IrStep { Target: IrLocalRef target })
           escaping.Add(target.Local);
-        else if (node is IrLambda lambda)
-          escaping.UnionWith(lambda.Captures.Concat(IrTree.Nodes(lambda.Body).OfType<IrLocalRef>().Select(reference => reference.Local)));
       }
 
       void Visit(IrStmt statement) {
@@ -118,12 +160,31 @@ public static partial class DeDynamicize {
       }
 
       Visit(body);
+      foreach (var lambda in IrTree.Nodes(body).OfType<IrLambda>())
+        Visit(lambda.Body);
       return escaping;
     }
 
     public void Run() {
       this.Returned = this._domain.Unreachable;
       this.Block(this.Function.Body, this._entry);
+      // A captured local holds the join of every value assigned it, in the function and in every closure
+      // over it, which the walks find round after round, widened, until it stops growing (#1976). Out of
+      // rounds, the captured locals stay as they are.
+      for (var round = 0; this._captured.Count > 0; ++round) {
+        var closed = this._captured.ToDictionary(local => local,
+          local => this._escaping.Contains(local) ? this._domain.Unknown : this._domain.Widen(this.Closed(local), this._assigned.GetValueOrDefault(local, this._domain.Unreachable)));
+        if (closed.All(pair => pair.Value == this.Closed(pair.Key)))
+          break;
+        if (round >= this._program.Options.MostRounds) {
+          this._escaping.UnionWith(this._captured);
+          closed = this._captured.ToDictionary(local => local, _ => this._domain.Unknown);
+        }
+
+        this._closed = closed;
+        this._entry = this.Entry();
+        this.Block(this.Function.Body, this._entry);
+      }
       if (!this.Function.ReturnType.IsVariant)
         this.Returned = DynamicFact.Proven(Program.Exact(this.Function.ReturnType));
 
@@ -135,14 +196,14 @@ public static partial class DeDynamicize {
       // A local every read of which sees one exact type is that type; an assignment of another value
       // reaches no read, so it is a dead store, which the rewrite keeps only for its effects. A local
       // no read sees is the one exact type of every value assigned it but the initial Empty.
-      foreach (var local in this._tracked.Where(local => !this._escaping.Contains(local) && !this.Function.Parameters.Contains(local) && !this._impure.Contains(local))) {
+      foreach (var local in this._tracked.Where(local => !this._escaping.Contains(local) && !this.Function.Parameters.Contains(local) && !this._lambdaParameters.Contains(local) && !this._impure.Contains(local))) {
         var values = this._values.GetValueOrDefault(local, []);
         var fact = this._reaching.TryGetValue(local, out var read) ? read
           : DynamicFact.Proven(values.Where(value => value != Unassigned).Aggregate(DynamicType.Nothing, (joined, value) => DynamicType.Join(joined, value, this._domain.Policy)));
         if (fact is { IsStatic: true, Type.Plain: DynamicExact { BoxTag: not null } exact }
             && values.All(value => value.Plain == exact || DynamicType.Meet(value.Plain, exact, this._domain.Policy) is DynamicNothing))
           this.Retyped[local] = (local with { Type = exact.Type }, exact);
-        else if (this._program.Options.Unions && fact is { IsStatic: true, Type.Plain: DynamicUnion union } && union.ToIrType() is { } type
+        else if (this._program.Options.Unions && !this._captured.Contains(local) && !this._lambdaLocals.Contains(local) && fact is { IsStatic: true, Type.Plain: DynamicUnion union } && union.ToIrType() is { } type
             && union.Members.All(member => member is DynamicExact { BoxTag: not null })
             && values.All(value => union.Members.Contains(value.Plain) || Within(value.Plain, union) || DynamicType.Meet(value.Plain, union, this._domain.Policy) is DynamicNothing))
           // A local of two to four exact types, each value it is assigned one of them or a union of some of them, is their union.
@@ -264,16 +325,53 @@ public static partial class DeDynamicize {
         Int128.Max(Int128.Max(x.Min * y.Min, x.Min * y.Max), Int128.Max(x.Max * y.Min, x.Max * y.Max)));
     }
 
-    /// <summary>Records what an expression reads: the facts of the tracked locals, and the arguments of the calls of the module's functions.</summary>
+    /// <summary>Records what an expression reads: the facts of the tracked locals, and the arguments of the calls of the module's functions; the body of a lambda is walked where the lambda is made.</summary>
     private void Reads(IrExpr expression, DynamicState<IrLocal> state) {
-      foreach (var node in IrTree.Nodes(expression)) {
+      var pending = new Stack<IrExpr>();
+      pending.Push(expression);
+      while (pending.TryPop(out var node)) {
+        if (node is IrLambda lambda) {
+          this.Lambda(lambda, state);
+          continue;
+        }
+
         if (node is IrLocalRef reference && this._tracked.Contains(reference.Local))
           this.Reach(reference.Local, state[reference.Local], null);
         else if (node is IrCall call && this._program.Functions.ContainsKey(call.Function) && !this._table.IsHelper(call.Function)) {
           var facts = call.Arguments.Select(argument => this.Eval(argument, state)).ToList();
           this._arguments[call] = this._arguments.TryGetValue(call, out var known) ? [.. known.Zip(facts, this._domain.Join)] : facts;
         }
+
+        foreach (var operand in IrTree.Operands(node))
+          pending.Push(operand);
       }
+    }
+
+    /// <summary>
+    /// The body of a lambda, walked where the lambda is made (#1976): its captures hold what they hold
+    /// there or any value they are assigned anywhere, as the closure may run later; its parameters hold
+    /// anything and its locals start unassigned. Its returns, loops and handlers are its own.
+    /// </summary>
+    private void Lambda(IrLambda lambda, DynamicState<IrLocal> state) {
+      var entry = state;
+      foreach (var captured in lambda.Captures.Where(this._tracked.Contains))
+        entry = entry.With(captured, this._domain.Join(state[captured], this.Closed(captured)));
+      foreach (var parameter in lambda.Parameters.Where(this._tracked.Contains))
+        entry = entry.With(parameter, this._domain.Unknown);
+      foreach (var local in lambda.Locals.Where(local => this._tracked.Contains(local) && !lambda.Parameters.Contains(local)))
+        entry = entry.With(local, this._closureWritten.Contains(local) ? this._domain.Join(DynamicFact.Proven(Unassigned), this.Closed(local)) : DynamicFact.Proven(Unassigned));
+
+      var returned = this.Returned;
+      var frames = this._frames.ToArray();
+      var tries = this._tries.ToArray();
+      this._frames.Clear();
+      this._tries.Clear();
+      this.Block(lambda.Body, entry);
+      this.Returned = returned;
+      foreach (var frame in frames.Reverse())
+        this._frames.Push(frame);
+      foreach (var attempt in tries.Reverse())
+        this._tries.Push(attempt);
     }
 
     /// <summary>
@@ -398,7 +496,7 @@ public static partial class DeDynamicize {
         return state;
       var fact = this.Eval(value, state);
       this.Reach(local, fact, statement);
-      return state.With(local, fact);
+      return state.With(local, this._closureWritten.Contains(local) ? this._domain.Join(fact, this.Closed(local)) : fact);
     }
 
     private DynamicState<IrLocal>? If(IrIf conditional, DynamicState<IrLocal> state) {
@@ -575,7 +673,7 @@ public static partial class DeDynamicize {
             : this.Refine(either.Right, this.Refine(either.Left, state, false), false);
         case IrBinary { Op: IrBinaryOp.Equal or IrBinaryOp.NotEqual } test when this.TagTest(test.Left, test.Right) is var (local, tag):
           return (test.Op == IrBinaryOp.Equal) == truth ? this.Narrow(state, local, (long)tag) : this.Without(state, local, [(long)tag]);
-        case IrCall when truth && this._table.Classify(condition) is { Operation: DynamicOperation.LoopTest, Left: IrLocalRef { Local: var counter }, Right: { } limit, Step: { } step } && this._tracked.Contains(counter):
+        case IrCall when truth && this._table.Classify(condition) is { Operation: DynamicOperation.LoopTest, Left: IrLocalRef { Local: var counter }, Right: { } limit, Step: { } step } && this._tracked.Contains(counter) && !this._closureWritten.Contains(counter):
           return this.Bounded(state, counter, this.Eval(limit, state).Type, this.Eval(step, state).Type);
         default:
           return state;
@@ -608,12 +706,13 @@ public static partial class DeDynamicize {
       if (!Enum.IsDefined((IrVariantTag)tag) || IrVariants.PayloadType((IrVariantTag)tag) is null && !IrVariants.IsMissing((IrVariantTag)tag))
         return state;
       var narrowed = DynamicType.Meet(state[local].Type, DynamicType.OfTag((IrVariantTag)tag), this._domain.Policy);
-      return narrowed is DynamicNothing ? null : state.With(local, state[local] with { Type = narrowed, Certainty = Certainty.Proven });
+      // A closure may change a local it writes between the test and a read: the test proves no more than that the branch is reached.
+      return narrowed is DynamicNothing ? null : this._closureWritten.Contains(local) ? state : state.With(local, state[local] with { Type = narrowed, Certainty = Certainty.Proven });
     }
 
     private DynamicState<IrLocal>? Without(DynamicState<IrLocal> state, IrLocal local, IEnumerable<long> tags) {
       var rest = tags.Where(tag => Enum.IsDefined((IrVariantTag)tag)).Aggregate(state[local].Type, (type, tag) => Remove(type, (IrVariantTag)tag));
-      return rest is DynamicNothing ? null : state.With(local, state[local] with { Type = rest });
+      return rest is DynamicNothing ? null : this._closureWritten.Contains(local) ? state : state.With(local, state[local] with { Type = rest });
     }
 
     /// <summary>An element without the values of one tag.</summary>

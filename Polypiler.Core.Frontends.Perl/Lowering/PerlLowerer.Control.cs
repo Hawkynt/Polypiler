@@ -13,23 +13,33 @@ internal sealed partial class PerlLowerer {
   /// <paramref name="want"/> - the caller's for the body of a sub, which perl decides at run time.
   /// </summary>
   private void LowerStatements(IReadOnlyList<PerlStatement> nodes, List<IrStmt> statements, HashSet<PerlStatement>? consumed, PerlWant want, bool allowImplicitReturn) {
-    var last = nodes.LastOrDefault(n => !IsOpless(n) && (consumed is null || !consumed.Contains(n)));
-    foreach (var node in nodes) {
-      if (IsOpless(node))
-        continue;
-      this._line = node.Line;
-      this._integer = node.Integer;
-      if (consumed is not null && consumed.Contains(node))
-        continue;
-      var isLast = ReferenceEquals(node, last);
-      this.LowerStatement(node, statements, isLast ? want : PerlWant.Void, allowImplicitReturn && isLast);
+    var last = nodes.LastOrDefault(n => !IsOpless(n) && !IsSeparatorAssignment(n, out _) && (consumed is null || !consumed.Contains(n)));
+    // A `local $"` holds until the end of the block it is in.
+    var separator = this._listSeparator;
+    try {
+      foreach (var node in nodes) {
+        if (IsOpless(node))
+          continue;
+        this._line = node.Line;
+        this._integer = node.Integer;
+        if (consumed is not null && consumed.Contains(node))
+          continue;
+        if (IsSeparatorAssignment(node, out var assignment)) {
+          this.LowerSeparatorAssignment(assignment);
+          continue;
+        }
+        var isLast = ReferenceEquals(node, last);
+        this.LowerStatement(node, statements, isLast ? want : PerlWant.Void, allowImplicitReturn && isLast);
+      }
+    } finally {
+      this._listSeparator = separator;
     }
   }
 
   private void LowerStatement(PerlStatement node, List<IrStmt> statements, PerlWant want, bool implicitReturn) {
     switch (node) {
       case PerlIf ifStatement:
-        statements.Add(this.LowerIf(ifStatement, want));
+        statements.Add(this.Hoisting(ifStatement.Clauses[0].Condition, statements, () => this.LowerIf(ifStatement, want)));
         return;
       case PerlWhile loop:
         this.LowerWhile(loop, node.Label, statements);
@@ -60,7 +70,8 @@ internal sealed partial class PerlLowerer {
   private void LowerExpressionStatement(PerlExpressionStatement node, List<IrStmt> statements, PerlWant want, bool implicitReturn) {
     switch (node.Modifier) {
       case "if" or "unless":
-        this.LowerLogicalStatement(node.Modifier == "if" ? "and" : "or", node.ModifierExpression!, node.Expression, want, implicitReturn, statements);
+        this.Hoisting(node.ModifierExpression!, statements,
+          () => this.LowerLogicalStatement(node.Modifier == "if" ? "and" : "or", node.ModifierExpression!, node.Expression, want, implicitReturn, statements));
         return;
       case "while" or "until":
         if (node.Expression is PerlDoBlock)
@@ -71,7 +82,7 @@ internal sealed partial class PerlLowerer {
         this.LowerForEachLoop([], null, node.ModifierExpression!, [new PerlExpressionStatement(node.Expression) { Line = node.Line, Integer = node.Integer, Package = node.Package }], null, node.Label, statements);
         return;
     }
-    this.LowerExpressionAsStatement(node.Expression, statements, want, implicitReturn);
+    this.Hoisting(node.Expression is PerlAssign root ? root.Value : node.Expression, statements, () => this.LowerExpressionAsStatement(node.Expression, statements, want, implicitReturn));
   }
 
   /// <summary>An expression as a statement: control flow (<c>return</c>, <c>last</c>, <c>die</c>, conditionals), an assignment, or a value.</summary>
@@ -92,6 +103,9 @@ internal sealed partial class PerlLowerer {
         return;
       case PerlCall { Builtin: true, Name: "die" } die:
         this.LowerDieStatement(die, statements);
+        return;
+      case PerlCall { Builtin: true, Name: "print" or "say" or "printf" } print:
+        this.LowerPrint(print, statements, implicitReturn);
         return;
       case PerlEvalBlock eval when want == PerlWant.Void:
         this.LowerEvalStatement(eval, statements);
@@ -120,17 +134,16 @@ internal sealed partial class PerlLowerer {
         return;
     }
 
-    // `push @a, LIST;` and `unshift @a, LIST;` add every value of the list (#1952).
-    if (want == PerlWant.Void && expression is PerlCall { Builtin: true, Name: "push" or "unshift", Arguments: [_, var first, ..] arguments } added
-        && (arguments.Count > 2 || first is PerlVariable { Sigil: '@' } or PerlDeref { Sigil: '@' }) && this.LowerAddStatement(added, statements))
+    if (this.TryLowerAssignmentStatement(expression, statements)) {
+      // A scalar assignment the sub ends with is its value, the variable it assigns (#1907).
+      if (implicitReturn && this._currentReturnType != IrType.Void && expression is PerlAssign assign && IsScalarTarget(assign.Target))
+        statements.Add(new IrReturn(this.Returned(this.LiftExpr(assign.Target is PerlDeclaration { Variables: [var only] } ? only : assign.Target, PerlWant.Scalar))));
       return;
-
-    if (this.TryLowerAssignmentStatement(expression, statements))
-      return;
+    }
 
     // `$x++` and `--$x` of a scalar of any kind as a statement: its value is not wanted.
     if (want == PerlWant.Void && expression is PerlStep { Target: PerlVariable { Sigil: '$' } variable } step
-        && (variable.Lexical is { Kind: not PerlDeclarator.Our } lexical && this.TryLocal(lexical, out var stepped) || variable is { Name: "_", Lexical: null } && (stepped = this._topicVar!) is not null)
+        && (variable.Lexical is { } lexical && this.IsLexicalVariable(lexical) && this.TryLocal(lexical, out var stepped) || variable is { Name: "_", Lexical: null } && (stepped = this._topicVar!) is not null)
         && stepped.Type.IsVariant) {
       statements.Add(this.DynamicStep(stepped, step.Increment));
       return;
@@ -272,11 +285,19 @@ internal sealed partial class PerlLowerer {
   }
 
   private void LowerWhileLoop(bool until, PerlExpr? condition, IReadOnlyList<PerlStatement> body, string? label, List<IrStmt> statements) {
-    IrExpr cond = condition is null ? new IrConst(IrType.Bool, 1) : this.Truth(this.LiftExpr(condition, PerlWant.Scalar));
+    // A condition that assigns (#1905) assigns at the top of each iteration, which then leaves the loop
+    // where the condition fails.
+    var head = new List<IrStmt>();
+    IrExpr cond = condition is null ? new IrConst(IrType.Bool, 1) : this.Hoisting(condition, head, () => this.Truth(this.LiftExpr(condition, PerlWant.Scalar)));
     if (until)
       cond = new IrUnary(IrUnaryOp.LogicalNot, cond);
     this._loops.Push(new(label, isDoWhile: false));
     var items = new List<IrStmt>();
+    if (head.Count > 0) {
+      items.AddRange(head);
+      items.Add(new IrIf(new IrUnary(IrUnaryOp.LogicalNot, cond), new([new IrBreak()]), null));
+      cond = new IrConst(IrType.Bool, 1);
+    }
     var saved = (this._line, this._integer);
     this.LowerStatements(body, items, null, PerlWant.Void, allowImplicitReturn: false);
     (this._line, this._integer) = saved;
@@ -401,7 +422,7 @@ internal sealed partial class PerlLowerer {
     }
 
     // Case B: `foreach my $e (@a)` / `for (@$a)` (#437)
-    var arrayOp = items.FirstOrDefault(c => c is PerlVariable { Sigil: '@' or '$' } or PerlDeref { Sigil: '@' });
+    var arrayOp = items.FirstOrDefault(c => c is PerlVariable { Sigil: '@' or '$' } or PerlDeref { Sigil: '@' } || this.IsListCall(c));
     if (arrayOp is not null) {
       var arrExpr = arrayOp is PerlDeref { Reference: PerlVariable { Sigil: '$' } inner }
         ? this.LiftExpr(inner, PerlWant.Scalar)
@@ -511,7 +532,7 @@ internal sealed partial class PerlLowerer {
     foreach (var stmt in block.Statements) {
       if (stmt is IrAssign a && a.Local == local)
         return true;
-      if (IrTree.Expressions(stmt).OfType<IrStep>().Any(s => s.Target is IrLocalRef r && r.Local == local))
+      if (IrTree.Expressions(stmt).SelectMany(IrTree.Nodes).OfType<IrStep>().Any(s => s.Target is IrLocalRef r && r.Local == local))
         return true;
       foreach (var child in IrTree.Blocks(stmt))
         if (IsVarWritten(child, local))

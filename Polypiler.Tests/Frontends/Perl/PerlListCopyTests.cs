@@ -53,7 +53,7 @@ public sealed class PerlListCopyTests {
   /// <summary>What the copy cannot hold, or a list that does not pair up, is refused rather than translated.</summary>
   [TestCase("my @m = (1); my @s = ('x'); @m = (@s); return 1;", "PLY1720", TestName = "An array of strings into an array of integers declared before")]
   [TestCase("my %h = (a => 1); my %k = ('b', %h); return 1;", "PLY1741", TestName = "A hash where a value stands")]
-  [TestCase("my @l = ('a', 'b'); my %k = @l; return 1;", "PLY1741", TestName = "An array assigned to a hash")]
+  [TestCase("my @l = ('a', 'b'); my %k = (@l, 'c', 'd'); return 1;", "PLY1741", TestName = "An array among other items assigned to a hash")]
   [TestCase("my %k = (a => 1, 'b'); return 1;", "PLY1741", TestName = "An odd number of elements for a hash")]
   public void AListThatDoesNotFit_IsRefused(string body, string code)
     => Assert.That(PerlFrontend.Import("copy.pl", $"sub f {{ {body} }}\n").Diagnostics.Select(diagnostic => diagnostic.Code), Is.EqualTo(new[] { code }));
