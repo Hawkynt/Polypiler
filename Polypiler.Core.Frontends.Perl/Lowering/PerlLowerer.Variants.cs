@@ -46,6 +46,9 @@ internal sealed partial class PerlLowerer {
       return new IrVariantOf(IrVariantTag.I64, PerlBounds.Promote(value, IrType.I64));
     if (value is IrNone)
       return Undefined();
+    // An object of the file's classes, a blessed reference, as perl holds it in a scalar (#1889).
+    if (type.ClassType is { } objectClass && this._classesByIr.ContainsKey(objectClass))
+      return new IrVariantOf(IrVariantTag.Object, value);
     if (type.IsOptional && IsScalar(type.Underlying!))
       return IsPure(value) ? new IrConditional(new IrIsNone(value), Undefined(), this.Boxed(new IrUnwrap(value))) : this.ViaBoxer(value);
     throw this.Fail(PerlFrontend.ScalarUnsupported, $"converting {type} to a scalar");
