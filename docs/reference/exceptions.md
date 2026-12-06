@@ -167,6 +167,8 @@ them from, so that a handler matches as in Python. A class of the module derived
 | `NotImplementedError` | declared, derived from `InvalidOperationException` | |
 | `UnicodeEncodeError` | declared, derived from `ArgumentException` | |
 | `AttributeError` | declared, derived from `Exception` | |
+| `ImportError` | declared, derived from `Exception` | `ModuleNotFoundError` |
+| `ModuleNotFoundError` | declared, derived from `ImportError` (#1859) | |
 | `struct.error` | declared `error`, derived from `Exception` | |
 
 A declared class records the built-in it stands for (`IrClassType.Builtin`, #2016). The Python backend

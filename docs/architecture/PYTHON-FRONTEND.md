@@ -108,7 +108,12 @@ imports (`ImportError`, which `except ModuleNotFoundError` does not catch). The 
 are neither checked nor translated, and a module whose handler ran for a module outside the import
 carries the caveat `py-import-fallback`, naming those modules: CPython takes the body where such a
 module exists, a C accelerator for instance. A handler of another exception, a bare `except`,
-`except … as e` and `finally` are `PLY1810`, naming the shape. All the modules become
+`except … as e` and `finally` are `PLY1810`, naming the shape. Inside a function (#1859), an import
+whose module is outside the import in the same sense becomes the raise CPython makes when it runs,
+`raise ModuleNotFoundError("No module named 'm'")`, naming the first package that is missing. The
+statements after it in its block cannot run and are left out. The function's handlers then catch it
+as any exception, and the module carries `py-import-fallback`. An import inside a function that
+succeeds is still `PLY1833`. All the modules become
 one IR module; the functions of another module are named after it (`helper_twice`), and only the
 public functions of the module the import started from are its exports, or those its `__all__` names.
 
@@ -501,12 +506,13 @@ inserting a key present keeps the key and replaces the value.
 IR's library that stands for it - `ValueError` is `ArgumentException`, `ArithmeticError` is
 `ArithmeticException`, the base of `ZeroDivisionError` and `OverflowError` as in Python, a failing
 `assert` raises `AssertionException` - and `LookupError`, `NotImplementedError`, `UnicodeEncodeError`,
-`AttributeError` and `struct.error` are classes the module declares beside them, derived from the
-class Python derives them from. Each but `UnicodeEncodeError` records the built-in it stands for
-(`IrClassType.Builtin`, #2016), so that the Python backend writes Python's own; Python's
-`UnicodeEncodeError` takes five arguments and no message, so the module written back keeps a class of
-that name. `struct.error` is caught and raised by the
-attribute of the module `struct`, also imported under another name, or by `error` imported from it.
+`AttributeError`, `ImportError`, `ModuleNotFoundError` and `struct.error` are classes the module
+declares beside them, derived from the class Python derives them from (#1859). A class of these is
+declared before the variable of a handler that names it. Each but `UnicodeEncodeError` records the
+built-in it stands for (`IrClassType.Builtin`, #2016), so that the Python backend writes Python's own;
+Python's `UnicodeEncodeError` takes five arguments and no message, so the module written back keeps a
+class of that name. `struct.error` is caught and raised by the attribute of the module `struct`, also
+imported under another name, or by `error` imported from it.
 `class MyError(ValueError): pass` derives from that class.
 `except LookupError` also catches the library's `IndexError` and `KeyError`, which do not derive from
 the declared class, so `except LookupError as e` is refused.
