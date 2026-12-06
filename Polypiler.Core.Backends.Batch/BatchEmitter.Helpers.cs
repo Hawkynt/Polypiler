@@ -247,7 +247,7 @@ public static partial class BatchEmitter {
       if (this._usedHelpers.Contains("arr_get")) {
         lines.Add(":__ply_arr_get");
         lines.Add($"if \"%~1\"==\"{_nullToken}\" (call :__ply_trap {this._classIds[IrExceptionClass.NullReferenceException]} \"PLY_BATCH_TRAP=NullReference\" & goto :eof)");
-        lines.Add("set /a \"_ag_i=%~2, _ag_s=(_ag_i>>31)&1\"");
+        lines.Add("set \"_ag_i=%~2\" & set /a \"_ag_s=(_ag_i>>31)&1\"");
         lines.Add("for %%A in (%~1) do set /a \"_ag_n=_AL_%%A\"");
         lines.Add($"if !_ag_s! NEQ 0 (call :__ply_trap {this._classIds[IrExceptionClass.IndexOutOfRangeException]} \"PLY_BATCH_TRAP=IndexOutOfRange\" & goto :eof)");
         lines.Add($"if !_ag_i! GEQ !_ag_n! (call :__ply_trap {this._classIds[IrExceptionClass.IndexOutOfRangeException]} \"PLY_BATCH_TRAP=IndexOutOfRange\" & goto :eof)");
@@ -258,7 +258,7 @@ public static partial class BatchEmitter {
       if (this._usedHelpers.Contains("arr_set")) {
         lines.Add(":__ply_arr_set");
         lines.Add($"if \"%~1\"==\"{_nullToken}\" (call :__ply_trap {this._classIds[IrExceptionClass.NullReferenceException]} \"PLY_BATCH_TRAP=NullReference\" & goto :eof)");
-        lines.Add("set /a \"_as_i=%~2, _as_s=(_as_i>>31)&1\"");
+        lines.Add("set \"_as_i=%~2\" & set /a \"_as_s=(_as_i>>31)&1\"");
         lines.Add("for %%A in (%~1) do set /a \"_as_n=_AL_%%A\"");
         lines.Add($"if !_as_s! NEQ 0 (call :__ply_trap {this._classIds[IrExceptionClass.IndexOutOfRangeException]} \"PLY_BATCH_TRAP=IndexOutOfRange\" & goto :eof)");
         lines.Add($"if !_as_i! GEQ !_as_n! (call :__ply_trap {this._classIds[IrExceptionClass.IndexOutOfRangeException]} \"PLY_BATCH_TRAP=IndexOutOfRange\" & goto :eof)");

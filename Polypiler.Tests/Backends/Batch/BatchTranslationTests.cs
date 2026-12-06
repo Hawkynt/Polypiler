@@ -368,6 +368,7 @@ public sealed class BatchTranslationTests {
     Assert.That(script, Does.Contain("for %%I in (").And.Contain("do set \"_ISA_%%I=1\""));
     Assert.That(script, Does.Contain("for %%V in (").And.Contain("set \"_A_!_HID!_!_ci!=%%V\""));
     Assert.That(script, Does.Contain(":__ply_arr_get").And.Contain(":__ply_arr_set"));
+    Assert.That(script, Does.Contain("set \"_ag_i=%~2\" & set /a \"_ag_s=(_ag_i>>31)&1\"").And.Contain("set \"_as_i=%~2\" & set /a \"_as_s=(_as_i>>31)&1\""));
     Assert.That(script, Does.Contain("for %%S in (!_SP!) do ("));
     Assert.That(script, Does.Not.Contain(":_cmp_s").And.Not.Contain(":_cmp_d").And.Not.Contain(":_nn_ok").And.Not.Contain(":_bd_bad"));
     var lines = script.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);

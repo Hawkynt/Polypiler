@@ -18149,7 +18149,7 @@ set /a "_SP-=1"
 goto :eof
 :__ply_arr_get
 if "%~1"=="__PLY_NULL__" (call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference" & goto :eof)
-set /a "_ag_i=%~2, _ag_s=(_ag_i>>31)&1"
+set "_ag_i=%~2" & set /a "_ag_s=(_ag_i>>31)&1"
 for %%A in (%~1) do set /a "_ag_n=_AL_%%A"
 if !_ag_s! NEQ 0 (call :__ply_trap 5 "PLY_BATCH_TRAP=IndexOutOfRange" & goto :eof)
 if !_ag_i! GEQ !_ag_n! (call :__ply_trap 5 "PLY_BATCH_TRAP=IndexOutOfRange" & goto :eof)
@@ -31866,7 +31866,7 @@ set /a "_SP-=1"
 goto :eof
 :__ply_arr_get
 if "%~1"=="__PLY_NULL__" (call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference" & goto :eof)
-set /a "_ag_i=%~2, _ag_s=(_ag_i>>31)&1"
+set "_ag_i=%~2" & set /a "_ag_s=(_ag_i>>31)&1"
 for %%A in (%~1) do set /a "_ag_n=_AL_%%A"
 if !_ag_s! NEQ 0 (call :__ply_trap 5 "PLY_BATCH_TRAP=IndexOutOfRange" & goto :eof)
 if !_ag_i! GEQ !_ag_n! (call :__ply_trap 5 "PLY_BATCH_TRAP=IndexOutOfRange" & goto :eof)
@@ -37381,7 +37381,7 @@ if "!_s1!"=="!_s2!" (set "_RET=1") else (set "_RET=0")
 goto :eof
 :__ply_arr_get
 if "%~1"=="__PLY_NULL__" (call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference" & goto :eof)
-set /a "_ag_i=%~2, _ag_s=(_ag_i>>31)&1"
+set "_ag_i=%~2" & set /a "_ag_s=(_ag_i>>31)&1"
 for %%A in (%~1) do set /a "_ag_n=_AL_%%A"
 if !_ag_s! NEQ 0 (call :__ply_trap 5 "PLY_BATCH_TRAP=IndexOutOfRange" & goto :eof)
 if !_ag_i! GEQ !_ag_n! (call :__ply_trap 5 "PLY_BATCH_TRAP=IndexOutOfRange" & goto :eof)
@@ -45230,7 +45230,7 @@ set /a "_SP-=1"
 goto :eof
 :__ply_arr_get
 if "%~1"=="__PLY_NULL__" (call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference" & goto :eof)
-set /a "_ag_i=%~2, _ag_s=(_ag_i>>31)&1"
+set "_ag_i=%~2" & set /a "_ag_s=(_ag_i>>31)&1"
 for %%A in (%~1) do set /a "_ag_n=_AL_%%A"
 if !_ag_s! NEQ 0 (call :__ply_trap 5 "PLY_BATCH_TRAP=IndexOutOfRange" & goto :eof)
 if !_ag_i! GEQ !_ag_n! (call :__ply_trap 5 "PLY_BATCH_TRAP=IndexOutOfRange" & goto :eof)
@@ -53149,7 +53149,7 @@ set /a "_SP-=1"
 goto :eof
 :__ply_arr_get
 if "%~1"=="__PLY_NULL__" (call :__ply_trap 6 "PLY_BATCH_TRAP=NullReference" & goto :eof)
-set /a "_ag_i=%~2, _ag_s=(_ag_i>>31)&1"
+set "_ag_i=%~2" & set /a "_ag_s=(_ag_i>>31)&1"
 for %%A in (%~1) do set /a "_ag_n=_AL_%%A"
 if !_ag_s! NEQ 0 (call :__ply_trap 5 "PLY_BATCH_TRAP=IndexOutOfRange" & goto :eof)
 if !_ag_i! GEQ !_ag_n! (call :__ply_trap 5 "PLY_BATCH_TRAP=IndexOutOfRange" & goto :eof)
