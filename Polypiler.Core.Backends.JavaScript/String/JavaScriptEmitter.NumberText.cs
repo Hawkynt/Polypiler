@@ -109,7 +109,7 @@ public static partial class JavaScriptEmitter {
       var text = this.Text(intrinsic.Arguments[0]);
       var type = intrinsic.Type;
       if (type.IsFloat)
-        return this.Helper("$parseNet", [text, new JsBoolean(type == IrType.F32)]);
+        return this.Helper("$parseNet", [text, new JsBoolean(type.Representation == IrType.F32)]);
 
       if (type.IsLong)
         return this.Helper("$parseNet64", [text, new JsBoolean(type.IsSigned)]);

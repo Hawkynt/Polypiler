@@ -192,9 +192,9 @@ public sealed class DictSetLoweringTests {
   [TestCase("    d = {1: 'a'}\n    x = d.get(1)\n", "error PLY1842: dict or set operation 'get without a default from a dict of str values' is not supported by the Python frontend, which gives str | None")]
   [TestCase("    d = {1: 2}\n    x = d.get(1, 2.5)\n", "error PLY1842: dict or set operation 'get with a default of the type float from a dict of int values' is not supported")]
   [TestCase("    d = {1: 2}\n    x = d.get(1, default=2)\n", "error PLY1842: dict or set operation 'get with keyword arguments' is not supported")]
-  [TestCase("    d = {1: 2}\n    d.setdefault(1, 2)\n", "error PLY1842: dict or set operation 'setdefault' is not supported")]
+  [TestCase("    d = {1: 2}\n    d.union({3})\n", "error PLY1842: dict or set operation 'union' is not supported")]
   [TestCase("    d = {1: 2}\n    d.popitem()\n", "error PLY1842: dict or set operation 'popitem' is not supported")]
-  [TestCase("    d = {1: 2}\n    d.update({3: 4})\n", "error PLY1842: dict or set operation 'update' is not supported")]
+  [TestCase("    d = {1: 2}\n    d.fromkeys([3])\n", "error PLY1842: dict or set operation 'fromkeys' is not supported")]
   [TestCase("    d = {1: 2}\n    d.pop()\n", "error PLY1842: dict or set operation 'dict.pop' is not supported by the Python frontend with these arguments")]
   [TestCase("    s = {1}\n    s.union({2})\n", "error PLY1842: dict or set operation 'union' is not supported")]
   [TestCase("    s = {1}\n    s.pop()\n", "error PLY1842: dict or set operation 'set.pop' is not supported")]
@@ -233,8 +233,8 @@ public sealed class DictSetLoweringTests {
   [TestCase("    s = {1}\n    s.get(1)\n", "error PLY1842: dict or set operation 'set.get' is not supported")]
   [TestCase("    s = {1}\n    s.keys()\n", "error PLY1842: dict or set operation 'set.keys' is not supported")]
   [TestCase("    l = [1]\n    del l[0]\n", "error PLY1820: sequence operation 'del l[0]' is not supported by the Python frontend")]
-  [TestCase("    l = [1]\n    l.remove(1)\n", "error PLY1820: sequence operation 'remove' is not supported by the Python frontend")]
-  [TestCase("    l = [1]\n    l.clear()\n", "error PLY1820: sequence operation 'clear' is not supported by the Python frontend")]
+  [TestCase("    l = [1]\n    l.remove()\n", "error PLY1820: sequence operation 'remove' with these arguments is not supported by the Python frontend")]
+  [TestCase("    l = [1]\n    l.clear(1)\n", "error PLY1820: sequence operation 'clear' with these arguments is not supported by the Python frontend")]
   public void DictOrSetOutsideTheSubset_IsRefusedByName(string body, string diagnostic)
     => Assert.That(PythonSnippet.Refusals("from dataclasses import dataclass\n\n@dataclass\nclass P:\n    a: int\n\nclass C:\n    def __init__(self):\n        self.a = 1\n\n"
       + "def g(x: list[int]) -> int:\n    return 0\n\ndef f() -> int:\n" + body + "    return 0\n"),

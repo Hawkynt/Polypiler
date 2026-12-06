@@ -195,12 +195,12 @@ public static class IrGenerics {
   /// <summary>Whether <see cref="IrGenericEquals"/> is defined on a type: a number, a truth value or a reference.</summary>
   /// <param name="type">The type of both operands.</param>
   /// <returns><see langword="true"/> when the equality has a meaning on it.</returns>
-  public static bool Equates(IrType type) => type.IsNumeric || type == IrType.Bool || type.IsObject;
+  public static bool Equates(IrType type) => type.IsNumeric || type.Representation == IrType.Bool || type.IsObject;
 
   /// <summary>Whether <see cref="IrGenericCompare"/> is defined on a type: a number or a truth value.</summary>
   /// <param name="type">The type of both operands.</param>
   /// <returns><see langword="true"/> when the order has a meaning on it.</returns>
-  public static bool Orders(IrType type) => type.IsNumeric || type == IrType.Bool;
+  public static bool Orders(IrType type) => type.IsNumeric || type.Representation == IrType.Bool;
 
   /// <summary>
   /// The default value of a type, which <c>default(T)</c> is and <c>new T()</c> of a value type: zero,
@@ -528,9 +528,9 @@ public static class IrGenerics {
         IrFunctionRef reference => new IrFunctionRef(type(reference.Type), call(reference.Function)),
         IrBoundMethod bound => bound with { Method = this.Method(bound.Method), Type = type(bound.Type), Receiver = bound.Receiver is null ? null : this.Expression(bound.Receiver) },
         IrInvoke invocation => new IrInvoke(type(invocation.Type), this.Expression(invocation.Callee), this.Expressions(invocation.Arguments)),
-        IrNone none => new IrNone(type(none.Type)),
-        IrSome some => new IrSome(this.Expression(some.Value)),
-        IrIsNone test => new IrIsNone(this.Expression(test.Value)),
+        IrNone none => new IrNone(type(none.Type)) { Missing = none.Missing },
+        IrSome some => new IrSome(this.Expression(some.Value), some.Missing),
+        IrIsNone test => new IrIsNone(this.Expression(test.Value)) { Missing = test.Missing },
         IrUnwrap unwrap => new IrUnwrap(this.Expression(unwrap.Value)) { IsTested = unwrap.IsTested },
         IrCoalesce coalesce => new IrCoalesce(this.Expression(coalesce.Value), this.Expression(coalesce.Fallback)),
         IrIsNull test => new IrIsNull(this.Expression(test.Value)),

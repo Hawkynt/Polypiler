@@ -91,8 +91,11 @@ internal sealed partial class VbaLowerer {
       return member;
     if (this._constants.TryGetValue(name.Name, out var constant))
       return constant;
-    if (this._globals.TryGetValue(name.Name, out var global))
-      return this.Returned(new IrGlobalRef(global.Global), global.Type);
+    if (this._globals.TryGetValue(name.Name, out var global)) {
+      var read = this.Returned(new IrGlobalRef(global.Global), global.Type);
+      // A module variable no statement may give an array holds none (#1822).
+      return this._arrayNames.Contains(name.Name) ? read : read with { Tags = read.Tags & ~VbaTags.ArrayFrom0 };
+    }
     if (this._held.TryGetValue(name.Name, out var held))
       return this.Returned(this.Held(held.Field), held.Type);
     if (this._procedures.TryGetValue(name.Name, out var signature) && signature.Returns is not null) {
@@ -141,13 +144,16 @@ internal sealed partial class VbaLowerer {
       // A variable that holds an object is called by its default member.
       if (this.Script && !this._procedures.ContainsKey(name.Name) && this.Lookup(name.Name) is { Type: { IsVariant: true } or { IsObject: true } } && this.Name(name) is var held
           && (held.Type.IsObject || (held.Tags & VbaTags.Object) != VbaTags.None))
-        return this.DefaultCall(held, call.Arguments, call.Line);
+        return this.ArrayOrObject(held, call.Arguments) ? this.ElementOrDefault(name, held, call.Arguments, call.Line) : this.DefaultCall(held, call.Arguments, call.Line);
 
       if (call.Arguments.Count == 1 && this.ArrayHolder(name) is { } holder) {
         this.RequireAllocated(name);
         return this.VariantElement(holder, call.Arguments[0], call.Line);
       }
 
+      // A script's variable that holds no array, read with an index, raises error 13 where it runs (#1822).
+      if (this.Script && this.Lookup(name.Name) is not null && !this._procedures.ContainsKey(name.Name))
+        return this.NoArray(VbaType.Variant, [this.Name(name), .. call.Arguments.Select(this.Expression)]);
       if ((this._inference?.Candidates.Contains(name.Name) == true || this.Lookup(name.Name) is { Type.IsVariant: true }) && !this._procedures.ContainsKey(name.Name))
         throw this.Unsupported(call.Line, $"an element of the Variant '{name.Name}', which may hold no array or another kind as well");
 
@@ -212,9 +218,17 @@ internal sealed partial class VbaLowerer {
       if (index < arguments.Count && signature.ByReferenceAt(index) && this.Referenced(arguments[index], line) is { } place) {
         places[index] = place;
         given.Add(place.Value);
-      } else if (index < arguments.Count)
-        given.Add(this.Expression(arguments[index]));
-      else if (parameter.Optional)
+      } else if (index < arguments.Count) {
+        var mark = this._pending.Count;
+        var argument = this.Expression(arguments[index]);
+        if (arguments.Take(index).Any(this.IsVariable))
+          argument = this.AfterVariable(argument);
+        // From the last to the first: each is declared at the mark, ahead of the ones declared there before it.
+        for (var earlier = index - 1; earlier >= 0; --earlier)
+          if (places[earlier] is null && given[earlier] is { } value)
+            given[earlier] = this.Settled(value, mark);
+        given.Add(argument);
+      } else if (parameter.Optional)
         given.Add(parameter.Default is { } value ? this.Expression(value) : null);
       else
         throw this.Unresolved(line, $"'{signature.Name}' needs the argument '{parameter.Name}'");
@@ -231,12 +245,17 @@ internal sealed partial class VbaLowerer {
       } else {
         if (index < arguments.Count && parameter.Type.IsArray && argument.Type != parameter.Type)
           throw this.Unresolved(line, $"the array argument {index + 1} of '{signature.Name}' is '{argument.Type}' from {argument.Type.LowerBound}, the parameter '{parameter.Type}' from {parameter.Type.LowerBound}");
+        // An array passed by value is a copy of it (#1916): to a ByVal parameter, or in parentheses.
+        if (this.Script && places[index] is null && index < arguments.Count && (parameter.ByVal || arguments[index] is VbaParenthesized))
+          argument = this.ValueCopy(argument);
         value = this.Coerce(argument, parameter.Type, line);
       }
 
       values.Add(value);
       if (places[index] is { } passed)
         this.WriteBack(signature, index, passed, after, roots, line);
+      if (signature.Source is { } source && this.Releases(source.Name, index))
+        this.PassReleased(signature, index, index < arguments.Count ? arguments[index] : null, places[index] is not null, after, line);
     }
 
     if (signature.Name.StartsWith("Ply", StringComparison.Ordinal) && this._helperSignatures.ContainsKey(signature.Name))
@@ -244,6 +263,10 @@ internal sealed partial class VbaLowerer {
     var lowered = new IrCall(signature.Name, signature.Returns?.Ir ?? IrType.Void, values);
     return signature.Source is null ? lowered : this.Site(site, lowered);
   }
+
+  /// <summary>A value passed by value: an array, or a <c>Variant</c> that may hold one, copied; any other as it is.</summary>
+  private VbaValue ValueCopy(VbaValue value)
+    => value.Type == _sequence ? this.Copied(value) : HoldsArray(value) ? value with { Expr = this.CopiedSequence(value) } : value;
 
   private VbaValue Unary(VbaUnary unary) {
     var operand = this.Operand(this.LetValue(this.Expression(unary.Operand)));
@@ -285,16 +308,23 @@ internal sealed partial class VbaLowerer {
 
   private VbaValue Binary(VbaBinary binary) {
     var op = binary.Operator;
-    if (op == "Is" && this.Script)
-      return this.Is(this.Expression(binary.Left), this.Expression(binary.Right));
+    if (op == "Is" && this.Script) {
+      var (subject, mark) = (this.Expression(binary.Left), this._pending.Count);
+      var other = this.Expression(binary.Right);
+      return this.Is(this.Settled(subject, mark), this.IsVariable(binary.Left) ? this.AfterVariable(other) : other);
+    }
     if (op is "Like" or "Is")
       throw this.Unsupported(binary.Line, op);
 
-    var left = this.Operand(this.LetValue(this.Expression(binary.Left)));
+    var left = this.Operand(this.LetValue(this.Expression(binary.Left)), op != "+");
+    var before = this._pending.Count;
     if (op is "And" or "Or" or "Xor" or "Eqv" or "Imp")
-      return this.Logical(op, left, binary.Right, binary.Line);
+      return this.Logical(op, left, binary, before);
 
-    var right = this.Operand(this.LetValue(this.Expression(binary.Right)));
+    var right = this.Operand(this.LetValue(this.Expression(binary.Right)), op != "+");
+    left = this.Settled(left, before);
+    if (this.IsVariable(binary.Left))
+      right = this.AfterVariable(right);
     if (left.IsVariant || right.IsVariant)
       return this.VariantBinary(op, left, right, binary.Line);
     if (op is "=" or "<>" or "<" or "<=" or ">" or ">=")
@@ -436,8 +466,11 @@ internal sealed partial class VbaLowerer {
   /// <c>And</c>, <c>Or</c>, <c>Xor</c>, <c>Eqv</c>, <c>Imp</c>: on two <c>Boolean</c>s logical, evaluating
   /// both operands as Visual Basic does; otherwise bitwise on the integers.
   /// </summary>
-  private VbaValue Logical(string op, VbaValue left, VbaExpr rightExpression, int line) {
-    var right = this.LetValue(this.Expression(rightExpression));
+  private VbaValue Logical(string op, VbaValue left, VbaBinary binary, int mark) {
+    var (right, line) = (this.LetValue(this.Expression(binary.Right)), binary.Line);
+    left = this.Settled(left, mark);
+    if (this.IsVariable(binary.Left))
+      right = this.AfterVariable(right);
     if (left.Type.IsVariant || right.Type.IsVariant || left.Promoted is not null || right.Promoted is not null)
       return this.VariantLogical(op, left, right, line);
     if (left.IsVariant || right.IsVariant) {
@@ -614,9 +647,17 @@ internal sealed partial class VbaLowerer {
   /// to an integer rounded half to even, every number trapping where it does not fit, a <c>Boolean</c>
   /// as -1 or 0 (255 as a <c>Byte</c>), a number to <c>Boolean</c> by whether it is zero.
   /// </summary>
-  private IrExpr Coerce(VbaValue value, VbaType target, int line) {
-    // A value from outside may hold no array: one that may stays in the locals of its procedure (#1755).
-    if (target.IsVariant && HoldsArray(value))
+  private IrExpr Coerce(VbaValue value, VbaType target, int line) => Retag(this.Converted(value, target, line), target.Ir);
+
+  /// <summary>A value of a representation as one of the logical type of a place of it, a conversion that changes no bit (ADR 0011).</summary>
+  private static IrExpr Retag(IrExpr value, IrType type)
+    => value.Type == type || value.Type.Representation != type.Representation ? value
+      : value is IrConst constant ? new IrConst(type, constant.Value)
+      : new IrConvert(type, value);
+
+  private IrExpr Converted(VbaValue value, VbaType target, int line) {
+    // A value from outside holds an array only in a script that makes one (#1822); elsewhere one that may stays in the locals of its procedure (#1755).
+    if (target.IsVariant && HoldsArray(value) && !this._hasSequences)
       this.RefuseVariant(line, "a Variant that may hold an array, passed or stored beyond the locals of its procedure");
     if (value.Type == target)
       return value.Expr;

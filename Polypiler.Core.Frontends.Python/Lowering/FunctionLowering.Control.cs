@@ -317,7 +317,7 @@ internal sealed partial class FunctionLowering {
       if ((node.Is("Name") && node.Text("id") == name) || (node.Is("MatchAs") && node.Text("name") == name))
         return true;
 
-      foreach (var field in new[] { "value", "test", "left", "right", "operand", "func", "msg", "target", "iter", "subject", "pattern", "guard", "slice", "elt", "exc" })
+      foreach (var field in new[] { "value", "test", "left", "right", "operand", "func", "msg", "target", "iter", "subject", "pattern", "guard", "slice", "elt", "exc", "cause" })
         if (node.Node(field) is { } inner && Uses(inner))
           return true;
 
