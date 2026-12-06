@@ -8197,6 +8197,21 @@
       "bytes": 732
     },
     {
+      "path": "tests/fixtures/runner-perl/Add.vectors.json",
+      "sha256": "7321bbe2f21aaf5e72ad3ad5b2b42122708b75f5ad02a5cb0f51340b41b625d7",
+      "bytes": 672
+    },
+    {
+      "path": "tests/fixtures/runner-perl/Div.vectors.json",
+      "sha256": "a5e47ac0ad2e35d9544cef2f40a6995f3e575ce29fbe7df73f7c52196801a146",
+      "bytes": 900
+    },
+    {
+      "path": "tests/fixtures/runner-perl/Mismatch.vectors.json",
+      "sha256": "c91026982052993b8cc789bff7dca5c0c5ecd5e23fb009324fadba7f719e428d",
+      "bytes": 507
+    },
+    {
       "path": "tests/fixtures/rust/golden/trees/prototype_rust_closures.rs.tree.golden",
       "sha256": "865954b536137201e0f464dd53d3d8ab989e0b1214214fcd985e34cd2d71e3e2",
       "bytes": 32930
