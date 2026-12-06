@@ -341,7 +341,7 @@ jobs:
           path: '**/TestResults/*.trx'
           if-no-files-found: ignore
 
-  # Golden files (PRD 11.2): every one matches tests/fixtures/golden.lock.json and names an independent
+  # Golden files (PRD 11.2): every one matches its lock file below tests/fixtures/golden.lock and names an independent
   # source, and on a pull request no commit changes one together with code or without its line in a
   # file of its own in tests/fixtures/golden.changes/.
   golden-integrity:
