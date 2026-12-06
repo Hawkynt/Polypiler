@@ -999,7 +999,7 @@ public sealed class BatchRuntimeShowcaseTests {
       new IrReturn(R(lDef))
     ]));
     var script = EmitValid(new IrModule("BigAllMod", [fn]));
-    Assert.That(script, Does.Contain("set \"_BI_b0_s=0\"")
+    Assert.That(script, Does.Contain("_BI_b0_s=0,_BI_b0_n=0")
       .And.Contain(":__ply_bi_neg")
       .And.Contain(":__ply_bi_not")
       .And.Contain(":__ply_bi_add")
