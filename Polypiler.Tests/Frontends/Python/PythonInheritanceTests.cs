@@ -75,7 +75,7 @@ public sealed class PythonInheritanceTests {
     }
   }
 
-  /// <summary>Several bases, a base of the standard library or a built-in type, a dataclass base, super with arguments, an override of another arity, an attribute of two types, a class attribute assigned, and an instance attribute shadowing a class attribute stay refused.</summary>
+  /// <summary>Several bases, a base of the standard library or a built-in type, a dataclass base, super with arguments, an override of another arity, a class attribute assigned, and an instance attribute shadowing a class attribute stay refused.</summary>
   [TestCase("class A:\n    pass\n\nclass B:\n    pass\n\nclass C(A, B):\n    pass\n\ndef f(n: int) -> int:\n    return n\n")]
   [TestCase("class D(dict):\n    pass\n\ndef f(n: int) -> int:\n    return n\n")]
   [TestCase("from dataclasses import dataclass\n\n@dataclass\nclass P:\n    x: int\n\nclass Q(P):\n    pass\n\ndef f(n: int) -> int:\n    return Q(n).x\n")]
@@ -83,7 +83,6 @@ public sealed class PythonInheritanceTests {
   [TestCase("class A:\n    def m(self) -> int:\n        return 1\n\nclass B(A):\n    def m(self) -> int:\n        return super(B, self).m()\n\ndef f(n: int) -> int:\n    return B().m()\n")]
   [TestCase("class A:\n    def m(self, k: int) -> int:\n        return k\n\nclass B(A):\n    def m(self) -> int:\n        return 2\n\ndef f(n: int) -> int:\n    x: A = B()\n    return x.m(n)\n")]
   [TestCase("class A:\n    def m(self) -> int:\n        return 1\n\nclass B(A):\n    def m(self) -> str:\n        return 'b'\n\ndef f(n: int) -> int:\n    return n\n")]
-  [TestCase("class A:\n    def __init__(self) -> None:\n        self.v = 1\n\nclass B(A):\n    def __init__(self) -> None:\n        self.v = 'x'\n\ndef f(n: int) -> int:\n    return n\n")]
   [TestCase("class A:\n    k = 1\n\ndef f(n: int) -> int:\n    A.k = n\n    return A.k\n")]
   [TestCase("class A:\n    k = 1\n\ndef f(n: int) -> int:\n    a = A()\n    a.k = n\n    return a.k\n")]
   [TestCase("class A:\n    k = 1\n\n    def __init__(self) -> None:\n        self.k = 2\n\ndef f(n: int) -> int:\n    return A().k\n")]

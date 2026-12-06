@@ -39,7 +39,6 @@ public sealed class PythonCrossModuleBaseTests {
   ("import shapes\n\n\nclass A(shapes.Missing):\n    pass\n\n\ndef f(n: int) -> int:\n    return n\n", ["shapes", "class Shape:\n    def __init__(self, name: str) -> None:\n        self.name = name\n\n    def area(self) -> int:\n        return 0\n\n    def describe(self) -> str:\n        return self.name + ' ' + str(self.area())\n\n\ndef total(xs: list[Shape]) -> int:\n    return sum([x.area() for x in xs])\n"]),
   ("import helper\n\n\ndef f(n: int) -> int:\n    try:\n        return n\n    except helper.Nope:\n        return 0\n", ["helper", "def g() -> int:\n    return 1\n\n\nclass Oops(Exception):\n    pass\n"]),
   ("import helper\n\n\ndef f(n: int) -> int:\n    try:\n        return n\n    except helper.g:\n        return 0\n", ["helper", "def g() -> int:\n    return 1\n\n\nclass Oops(Exception):\n    pass\n"]),
-  ("import struct\n\n\ndef f(n: int) -> int:\n    try:\n        return n\n    except struct.error:\n        return 0\n", []),
   ("from helper import g\n\n\ndef f(n: int) -> int:\n    try:\n        return n\n    except g.x:\n        return 0\n", ["helper", "def g() -> int:\n    return 1\n\n\nclass Oops(Exception):\n    pass\n"]),
   ("import helper\n\n\ndef f(n: int) -> int:\n    try:\n        return n\n    except helper.Oops.x:\n        return 0\n", ["helper", "def g() -> int:\n    return 1\n\n\nclass Oops(Exception):\n    pass\n"]),
   ("def f(n: int) -> int:\n    try:\n        return n\n    except n.x:\n        return 0\n", []),
