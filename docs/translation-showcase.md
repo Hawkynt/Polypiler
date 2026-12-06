@@ -33,7 +33,7 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 | [Standard Output (Stdio)](#standard-output-stdio) | I/O & Interop | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ 10/14 | ✅ | `PLY1651` |
 | [Spans, Bit Permutations & Unsafe Pointers](#spans-bit-permutations--unsafe-pointers) | Low-Level & Performance | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2657`/`PLY2656` | `PLY2151` | `PLY1651` |
 | [Native Interop (P/Invoke)](#native-interop-pinvoke) | I/O & Interop | 1.00 | `PLY1152` | ✅ | ✅ | ✅ | `PLY1751` | `PLY2850`/`PLY2851` | ✅ | ✅ | ✅ | `PLY2650` | `PLY2657` | `PLY2170` | `PLY1666` |
-| [User-Defined Operator Overloading (Boundary)](#user-defined-operator-overloading-boundary) | Unsupported Boundaries | — | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
+| [User-Defined Addition](#user-defined-addition) | Types & Data | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Hardware SIMD Vectorization (Boundary)](#hardware-simd-vectorization-boundary) | Unsupported Boundaries | — | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
 | [Multithreading & Synchronization (Boundary)](#multithreading--synchronization-boundary) | Unsupported Boundaries | — | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
 | [File I/O (Boundary)](#file-io-boundary) | Unsupported Boundaries | — | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
@@ -64,7 +64,7 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 | [Standard Output (Stdio)](#standard-output-stdio) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Spans, Bit Permutations & Unsafe Pointers](#spans-bit-permutations--unsafe-pointers) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Native Interop (P/Invoke)](#native-interop-pinvoke) | `PLY1152` | `PLY1152` | `PLY1152` | `PLY1152` | `PLY1152` |
-| [User-Defined Operator Overloading (Boundary)](#user-defined-operator-overloading-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
+| [User-Defined Addition](#user-defined-addition) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Hardware SIMD Vectorization (Boundary)](#hardware-simd-vectorization-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
 | [Multithreading & Synchronization (Boundary)](#multithreading--synchronization-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
 | [File I/O (Boundary)](#file-io-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
@@ -95,7 +95,7 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 | [Standard Output (Stdio)](#standard-output-stdio) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Spans, Bit Permutations & Unsafe Pointers](#spans-bit-permutations--unsafe-pointers) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Native Interop (P/Invoke)](#native-interop-pinvoke) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [User-Defined Operator Overloading (Boundary)](#user-defined-operator-overloading-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
+| [User-Defined Addition](#user-defined-addition) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Hardware SIMD Vectorization (Boundary)](#hardware-simd-vectorization-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
 | [Multithreading & Synchronization (Boundary)](#multithreading--synchronization-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
 | [File I/O (Boundary)](#file-io-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
@@ -126,7 +126,7 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 | [Standard Output (Stdio)](#standard-output-stdio) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Spans, Bit Permutations & Unsafe Pointers](#spans-bit-permutations--unsafe-pointers) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Native Interop (P/Invoke)](#native-interop-pinvoke) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [User-Defined Operator Overloading (Boundary)](#user-defined-operator-overloading-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
+| [User-Defined Addition](#user-defined-addition) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Hardware SIMD Vectorization (Boundary)](#hardware-simd-vectorization-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
 | [Multithreading & Synchronization (Boundary)](#multithreading--synchronization-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
 | [File I/O (Boundary)](#file-io-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
@@ -157,7 +157,7 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 | [Standard Output (Stdio)](#standard-output-stdio) | ✅ | ✅ | ✅ |
 | [Spans, Bit Permutations & Unsafe Pointers](#spans-bit-permutations--unsafe-pointers) | ✅ | ✅ | ✅ |
 | [Native Interop (P/Invoke)](#native-interop-pinvoke) | ✅ | ✅ | ✅ |
-| [User-Defined Operator Overloading (Boundary)](#user-defined-operator-overloading-boundary) | `PLY1002` | `PLY1002` | `PLY1002` |
+| [User-Defined Addition](#user-defined-addition) | ✅ | ✅ | ✅ |
 | [Hardware SIMD Vectorization (Boundary)](#hardware-simd-vectorization-boundary) | `PLY1002` | `PLY1002` | `PLY1002` |
 | [Multithreading & Synchronization (Boundary)](#multithreading--synchronization-boundary) | `PLY1002` | `PLY1002` | `PLY1002` |
 | [File I/O (Boundary)](#file-io-boundary) | `PLY1002` | `PLY1002` | `PLY1002` |
@@ -188,7 +188,7 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 | [Standard Output (Stdio)](#standard-output-stdio) | ✅ | ✅ | ✅ |
 | [Spans, Bit Permutations & Unsafe Pointers](#spans-bit-permutations--unsafe-pointers) | ✅ | ✅ | ✅ |
 | [Native Interop (P/Invoke)](#native-interop-pinvoke) | `PLY1751` | `PLY1751` | `PLY1751` |
-| [User-Defined Operator Overloading (Boundary)](#user-defined-operator-overloading-boundary) | `PLY1002` | `PLY1002` | `PLY1002` |
+| [User-Defined Addition](#user-defined-addition) | ✅ | ✅ | ✅ |
 | [Hardware SIMD Vectorization (Boundary)](#hardware-simd-vectorization-boundary) | `PLY1002` | `PLY1002` | `PLY1002` |
 | [Multithreading & Synchronization (Boundary)](#multithreading--synchronization-boundary) | `PLY1002` | `PLY1002` | `PLY1002` |
 | [File I/O (Boundary)](#file-io-boundary) | `PLY1002` | `PLY1002` | `PLY1002` |
@@ -219,7 +219,7 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 | [Standard Output (Stdio)](#standard-output-stdio) | ✅ | ✅ |
 | [Spans, Bit Permutations & Unsafe Pointers](#spans-bit-permutations--unsafe-pointers) | ✅ | ✅ |
 | [Native Interop (P/Invoke)](#native-interop-pinvoke) | `PLY2850` | `PLY2851` |
-| [User-Defined Operator Overloading (Boundary)](#user-defined-operator-overloading-boundary) | `PLY1002` | `PLY1002` |
+| [User-Defined Addition](#user-defined-addition) | ✅ | ✅ |
 | [Hardware SIMD Vectorization (Boundary)](#hardware-simd-vectorization-boundary) | `PLY1002` | `PLY1002` |
 | [Multithreading & Synchronization (Boundary)](#multithreading--synchronization-boundary) | `PLY1002` | `PLY1002` |
 | [File I/O (Boundary)](#file-io-boundary) | `PLY1002` | `PLY1002` |
@@ -250,7 +250,7 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 | [Standard Output (Stdio)](#standard-output-stdio) | ✅ | ✅ |
 | [Spans, Bit Permutations & Unsafe Pointers](#spans-bit-permutations--unsafe-pointers) | ✅ | ✅ |
 | [Native Interop (P/Invoke)](#native-interop-pinvoke) | ✅ | ✅ |
-| [User-Defined Operator Overloading (Boundary)](#user-defined-operator-overloading-boundary) | `PLY1002` | `PLY1002` |
+| [User-Defined Addition](#user-defined-addition) | ✅ | ✅ |
 | [Hardware SIMD Vectorization (Boundary)](#hardware-simd-vectorization-boundary) | `PLY1002` | `PLY1002` |
 | [Multithreading & Synchronization (Boundary)](#multithreading--synchronization-boundary) | `PLY1002` | `PLY1002` |
 | [File I/O (Boundary)](#file-io-boundary) | `PLY1002` | `PLY1002` |
@@ -281,7 +281,7 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 | [Standard Output (Stdio)](#standard-output-stdio) | ✅ | ✅ | ✅ |
 | [Spans, Bit Permutations & Unsafe Pointers](#spans-bit-permutations--unsafe-pointers) | ✅ | ✅ | ✅ |
 | [Native Interop (P/Invoke)](#native-interop-pinvoke) | ✅ | ✅ | ✅ |
-| [User-Defined Operator Overloading (Boundary)](#user-defined-operator-overloading-boundary) | `PLY1002` | `PLY1002` | `PLY1002` |
+| [User-Defined Addition](#user-defined-addition) | ✅ | ✅ | ✅ |
 | [Hardware SIMD Vectorization (Boundary)](#hardware-simd-vectorization-boundary) | `PLY1002` | `PLY1002` | `PLY1002` |
 | [Multithreading & Synchronization (Boundary)](#multithreading--synchronization-boundary) | `PLY1002` | `PLY1002` | `PLY1002` |
 | [File I/O (Boundary)](#file-io-boundary) | `PLY1002` | `PLY1002` | `PLY1002` |
@@ -312,7 +312,7 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 | [Standard Output (Stdio)](#standard-output-stdio) | ✅ | ✅ | ✅ |
 | [Spans, Bit Permutations & Unsafe Pointers](#spans-bit-permutations--unsafe-pointers) | ✅ | ✅ | ✅ |
 | [Native Interop (P/Invoke)](#native-interop-pinvoke) | ✅ | ✅ | ✅ |
-| [User-Defined Operator Overloading (Boundary)](#user-defined-operator-overloading-boundary) | `PLY1002` | `PLY1002` | `PLY1002` |
+| [User-Defined Addition](#user-defined-addition) | ✅ | ✅ | ✅ |
 | [Hardware SIMD Vectorization (Boundary)](#hardware-simd-vectorization-boundary) | `PLY1002` | `PLY1002` | `PLY1002` |
 | [Multithreading & Synchronization (Boundary)](#multithreading--synchronization-boundary) | `PLY1002` | `PLY1002` | `PLY1002` |
 | [File I/O (Boundary)](#file-io-boundary) | `PLY1002` | `PLY1002` | `PLY1002` |
@@ -343,7 +343,7 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 | [Standard Output (Stdio)](#standard-output-stdio) | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Spans, Bit Permutations & Unsafe Pointers](#spans-bit-permutations--unsafe-pointers) | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2656` | `PLY2656` | `PLY2656` | `PLY2656` | `PLY2656` | `PLY2656` | `PLY2656` | `PLY2656` | `PLY2656` | `PLY2656` |
 | [Native Interop (P/Invoke)](#native-interop-pinvoke) | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` |
-| [User-Defined Operator Overloading (Boundary)](#user-defined-operator-overloading-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
+| [User-Defined Addition](#user-defined-addition) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Hardware SIMD Vectorization (Boundary)](#hardware-simd-vectorization-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
 | [Multithreading & Synchronization (Boundary)](#multithreading--synchronization-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
 | [File I/O (Boundary)](#file-io-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
@@ -374,7 +374,7 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 | [Standard Output (Stdio)](#standard-output-stdio) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Spans, Bit Permutations & Unsafe Pointers](#spans-bit-permutations--unsafe-pointers) | `PLY2151` | `PLY2151` | `PLY2151` | `PLY2151` | `PLY2151` |
 | [Native Interop (P/Invoke)](#native-interop-pinvoke) | `PLY2170` | `PLY2170` | `PLY2170` | `PLY2170` | `PLY2170` |
-| [User-Defined Operator Overloading (Boundary)](#user-defined-operator-overloading-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
+| [User-Defined Addition](#user-defined-addition) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Hardware SIMD Vectorization (Boundary)](#hardware-simd-vectorization-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
 | [Multithreading & Synchronization (Boundary)](#multithreading--synchronization-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
 | [File I/O (Boundary)](#file-io-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
@@ -405,7 +405,7 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 | [Standard Output (Stdio)](#standard-output-stdio) | `PLY1651` | `PLY1651` | `PLY1651` | `PLY1651` | `PLY1651` | `PLY1651` | `PLY1651` | `PLY1651` | `PLY1651` | `PLY1651` | `PLY1651` | `PLY1651` | `PLY1651` | `PLY1651` | `PLY1651` | `PLY1651` | `PLY1651` | `PLY1651` | `PLY1651` | `PLY1651` |
 | [Spans, Bit Permutations & Unsafe Pointers](#spans-bit-permutations--unsafe-pointers) | `PLY1651` | `PLY1651` | `PLY1651` | `PLY1651` | `PLY1651` | `PLY1651` | `PLY1651` | `PLY1651` | `PLY1651` | `PLY1651` | `PLY1651` | `PLY1651` | `PLY1651` | `PLY1651` | `PLY1651` | `PLY1651` | `PLY1651` | `PLY1651` | `PLY1651` | `PLY1651` |
 | [Native Interop (P/Invoke)](#native-interop-pinvoke) | `PLY1666` | `PLY1666` | `PLY1666` | `PLY1666` | `PLY1666` | `PLY1666` | `PLY1666` | `PLY1666` | `PLY1666` | `PLY1666` | `PLY1666` | `PLY1666` | `PLY1666` | `PLY1666` | `PLY1666` | `PLY1666` | `PLY1666` | `PLY1666` | `PLY1666` | `PLY1666` |
-| [User-Defined Operator Overloading (Boundary)](#user-defined-operator-overloading-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
+| [User-Defined Addition](#user-defined-addition) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Hardware SIMD Vectorization (Boundary)](#hardware-simd-vectorization-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
 | [Multithreading & Synchronization (Boundary)](#multithreading--synchronization-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
 | [File I/O (Boundary)](#file-io-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
@@ -65921,9 +65921,9 @@ std::int32_t measure(std::int32_t x, std::int32_t y);
 
 > **Refused by:** `javascript` (`es5`: `PLY1152`: 'geom_norm' (geom) is a native function, which JavaScript profile 'es5' cannot call; --bind geom=<module or global> supplies a binding; `es2015`: `PLY1152`: 'geom_norm' (geom) is a native function, which JavaScript profile 'es2015' cannot call; --bind geom=<module or global> supplies a binding; `es2017`: `PLY1152`: 'geom_norm' (geom) is a native function, which JavaScript profile 'es2017' cannot call; --bind geom=<module or global> supplies a binding; `es2020`: `PLY1152`: 'geom_norm' (geom) is a native function, which JavaScript profile 'es2020' cannot call; --bind geom=<module or global> supplies a binding; `es2022`: `PLY1152`: 'geom_norm' (geom) is a native function, which JavaScript profile 'es2022' cannot call; --bind geom=<module or global> supplies a binding); `perl` (`PLY1751`: operation 'IrForeignCall' cannot be emitted as Perl); `batch` (`cmd`: `PLY2850`: 'foreign native interop functions' cannot be emitted for the cmd Batch profile; `dos622`: `PLY2851`: 'foreign native interop functions' cannot be emitted for the dos622 Batch profile); `vbscript` (`PLY2650`: construct 'foreign function 'geom_norm'' cannot be emitted as VBScript); `visualbasic` (`visualbasic/vb6`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'visualbasic/vb6'; `visualbasic/vba6`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'visualbasic/vba6'; `visualbasic/vba7`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'visualbasic/vba7'; `visualbasic/vba7-64`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'visualbasic/vba7-64'; `vbnet/vb9`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'vbnet/vb9'; `vbnet/vb10`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'vbnet/vb10'; `vbnet/vb11`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'vbnet/vb11'; `vbnet/vb12`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'vbnet/vb12'; `vbnet/vb14`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'vbnet/vb14'; `vbnet/vb15`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'vbnet/vb15'; `vbnet/vb15.3`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'vbnet/vb15.3'; `vbnet/vb15.5`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'vbnet/vb15.5'; `vbnet/vb16`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'vbnet/vb16'; `vbnet/vb16.9`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'vbnet/vb16.9'); `go` (`PLY2170`: function feature 'foreign function geom_norm' cannot be emitted as Go); `kotlin` (`PLY1666`: the layout of the struct 'NativePoint' has no Kotlin form: a class of the JVM has no fields at offsets)
 
-## User-Defined Operator Overloading (Boundary)
+## User-Defined Addition
 
-Custom operator overloads on structs; explicitly refused until frontend lowering lands. Source: [`20-operator-overloading.cs`](showcase/20-operator-overloading.cs).
+The selected addition overload on a value struct is translated as a typed function call. Source: [`20-operator-overloading.cs`](showcase/20-operator-overloading.cs).
 
 ```csharp
 public readonly struct Money {
@@ -65932,12 +65932,2148 @@ public readonly struct Money {
   public static Money operator +(Money a, Money b) => new(a.Cents + b.Cents);
 }
 
-public static class OperatorOverloadingBoundary {
+public static class OperatorOverloading {
   public static int Total(int a, int b) => (new Money(a) + new Money(b)).Cents;
 }
 ```
 
-> **Frontend refusal (all backends & dialects):** `PLY1002`: 'an operator of a struct' is not supported yet
+<details>
+<summary><strong>JavaScript</strong> — 5 dialects (2 distinct outputs)</summary>
+
+<details>
+<summary>Dialect: <code>es5</code> (<code>OperatorOverloading.cjs</code>)</summary>
+
+```javascript
+// OperatorOverloading: generated by polypiler. Change the source, not this file.
+// JavaScript profile: es5, cjs.
+// A struct is an object of its fields, copied wherever the place it is read from can still be used.
+"use strict";
+
+// Total(a: number, b: number): number
+function Total(a, b) {
+  return Money_op_Addition0({ Cents: a }, { Cents: b }).Cents;
+}
+
+// Money_op_Addition0(a: Money, b: Money): Money
+function Money_op_Addition0(a, b) {
+  return { Cents: (a.Cents + b.Cents) | 0 };
+}
+
+exports.Total = Total;
+```
+
+</details>
+
+<details>
+<summary>Dialects: <code>es2015</code>, <code>es2017</code>, <code>es2020</code>, <code>es2022</code> (<code>OperatorOverloading.mjs</code>)</summary>
+
+```javascript
+// OperatorOverloading: generated by polypiler. Change the source, not this file.
+// JavaScript profile: es2015, esm.
+// A struct is an object of its fields, copied wherever the place it is read from can still be used.
+
+// Total(a: number, b: number): number
+export function Total(a, b) {
+  return Money_op_Addition0({ Cents: a }, { Cents: b }).Cents;
+}
+
+// Money_op_Addition0(a: Money, b: Money): Money
+function Money_op_Addition0(a, b) {
+  return { Cents: (a.Cents + b.Cents) | 0 };
+}
+```
+
+</details>
+
+</details>
+
+<details>
+<summary><strong>C#</strong> — 9 dialects (3 distinct outputs)</summary>
+
+<details>
+<summary>Dialects: <code>net2.0</code>, <code>net3.5</code> (<code>OperatorOverloading.cs</code>)</summary>
+
+```csharp
+// OperatorOverloading: generated by polypiler. Change the source, not this file.
+// Profile: net2.0, C# 2.
+
+public struct Money {
+
+  public readonly int Cents;
+
+  public Money(int Cents) {
+    this.Cents = Cents;
+  }
+
+}
+
+public static class OperatorOverloading {
+
+  public static int Total(int a, int b) {
+    return Money_op_Addition0(new Money(a), new Money(b)).Cents;
+  }
+
+  private static Money Money_op_Addition0(Money a, Money b) {
+    unchecked {
+      return new Money(a.Cents + b.Cents);
+    }
+  }
+
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>net4.6</code> (<code>OperatorOverloading.cs</code>)</summary>
+
+```csharp
+// OperatorOverloading: generated by polypiler. Change the source, not this file.
+// Profile: net4.6, C# 6.
+
+public struct Money {
+
+  public readonly int Cents;
+
+  public Money(int Cents) {
+    this.Cents = Cents;
+  }
+
+}
+
+public static class OperatorOverloading {
+
+  public static int Total(int a, int b) => Money_op_Addition0(new Money(a), new Money(b)).Cents;
+
+  private static Money Money_op_Addition0(Money a, Money b) => unchecked(new Money(a.Cents + b.Cents));
+
+}
+```
+
+</details>
+
+<details>
+<summary>Dialects: <code>net4.8</code>, <code>netstandard2.0</code>, <code>netstandard2.1</code>, <code>netcoreapp3.1</code>, <code>net8.0</code>, <code>net10.0</code> (<code>OperatorOverloading.cs</code>)</summary>
+
+```csharp
+// OperatorOverloading: generated by polypiler. Change the source, not this file.
+// Profile: net4.8, C# 7.3.
+
+public readonly struct Money {
+
+  public readonly int Cents;
+
+  public Money(int Cents) {
+    this.Cents = Cents;
+  }
+
+}
+
+public static class OperatorOverloading {
+
+  public static int Total(int a, int b) => Money_op_Addition0(new Money(a), new Money(b)).Cents;
+
+  private static Money Money_op_Addition0(Money a, Money b) => unchecked(new Money(a.Cents + b.Cents));
+
+}
+```
+
+</details>
+
+</details>
+
+<details>
+<summary><strong>Python</strong> — <code>py3.8</code>, <code>py3.9</code>, <code>py3.10</code>, <code>py3.11</code>, <code>py3.12</code>, <code>py3.13</code>, <code>py3.14</code> (identical output — <code>operator_overloading.py</code>)</summary>
+
+```python
+# OperatorOverloading: generated by polypiler. Change the source, not this file.
+# Python profile: py3.8.
+
+from __future__ import annotations
+from dataclasses import dataclass
+
+__all__ = ["Money", "total"]
+
+
+@dataclass(frozen=True)
+class Money:
+    cents: int = 0
+
+
+def total(a: int, b: int) -> int:
+    return _money_op_addition0(Money(a), Money(b)).cents
+
+
+def _money_op_addition0(a: Money, b: Money) -> Money:
+    return Money((((a.cents + b.cents) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)
+```
+
+</details>
+
+<details>
+<summary><strong>Rust</strong> — <code>rust2018</code>, <code>rust2021</code>, <code>rust2024</code> (identical output — <code>Cargo.toml</code>, <code>src/lib.rs</code>, <code>src/operator_overloading.rs</code>)</summary>
+
+**`Cargo.toml`**
+
+```toml
+[package]
+name = "operator_overloading"
+version = "0.1.0"
+edition = "2018"
+```
+
+**`src/lib.rs`**
+
+```rust
+//! operator_overloading: generated by polypiler. Change the source, not this file.
+//! Rust profile: rust2018 (Rust 1.31).
+#![forbid(unsafe_code)]
+
+pub mod operator_overloading;
+```
+
+**`src/operator_overloading.rs`**
+
+```rust
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Money {
+    pub cents: i32,
+}
+
+pub fn total(a: i32, b: i32) -> i32 {
+    money_op_addition0(Money { cents: a }, Money { cents: b }).cents
+}
+
+fn money_op_addition0(a: Money, b: Money) -> Money {
+    Money {
+        cents: a.cents.wrapping_add(b.cents),
+    }
+}
+```
+
+</details>
+
+<details>
+<summary><strong>Perl</strong> — 3 dialects (3 distinct outputs)</summary>
+
+<details>
+<summary>Dialect: <code>perl/5.6</code> (<code>lib/OperatorOverloading.pm</code>)</summary>
+
+```perl
+package OperatorOverloading;
+use 5.006;
+use strict;
+use warnings;
+use Exporter ();
+our @ISA = qw(Exporter);
+use Carp ();
+
+our $VERSION = '0.001';
+our @EXPORT_OK = qw(total);
+BEGIN { die "OperatorOverloading requires a perl with 64-bit integers\n" unless ~0 > 4294967295; }
+
+sub total {
+    use integer;
+    @_ == 2 or Carp::croak('usage: total($a_, $b_)');
+    my ($a_, $b_) = @_;
+    return (_money_op_addition0({ cents => $a_ }, { cents => $b_ }))->{cents};
+}
+
+sub _money_op_addition0 {
+    use integer;
+    my ($a_, $b_) = @_;
+    return { %{{ cents => (((((($a_)->{cents} + ($b_)->{cents})) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) }} };
+}
+
+1;
+
+__END__
+
+=head1 NAME
+
+OperatorOverloading
+
+=head1 SYNOPSIS
+
+    use OperatorOverloading qw(total);
+
+=head2 total($a_, $b_)
+
+Returns i32.
+
+=head2 Record Money
+
+Hash reference with keys: cents.
+
+=cut
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>perl/5.8</code> (<code>lib/OperatorOverloading.pm</code>)</summary>
+
+```perl
+package OperatorOverloading;
+use 5.008;
+use strict;
+use warnings;
+use Exporter ();
+our @ISA = qw(Exporter);
+use Carp ();
+
+our $VERSION = '0.001';
+our @EXPORT_OK = qw(total);
+BEGIN { die "OperatorOverloading requires a perl with 64-bit integers\n" unless ~0 > 4294967295; }
+
+sub total {
+    use integer;
+    @_ == 2 or Carp::croak('usage: total($a_, $b_)');
+    my ($a_, $b_) = @_;
+    return (_money_op_addition0({ cents => $a_ }, { cents => $b_ }))->{cents};
+}
+
+sub _money_op_addition0 {
+    use integer;
+    my ($a_, $b_) = @_;
+    return { %{{ cents => (((((($a_)->{cents} + ($b_)->{cents})) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) }} };
+}
+
+1;
+
+__END__
+
+=head1 NAME
+
+OperatorOverloading
+
+=head1 SYNOPSIS
+
+    use OperatorOverloading qw(total);
+
+=head2 total($a_, $b_)
+
+Returns i32.
+
+=head2 Record Money
+
+Hash reference with keys: cents.
+
+=cut
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>perl/5</code> (<code>lib/OperatorOverloading.pm</code>)</summary>
+
+```perl
+package OperatorOverloading;
+use strict;
+use warnings;
+use Exporter 'import';
+use Carp ();
+
+our $VERSION = '0.001';
+our @EXPORT_OK = qw(total);
+BEGIN { die "OperatorOverloading requires a perl with 64-bit integers\n" unless ~0 > 4294967295; }
+
+sub total {
+    use integer;
+    @_ == 2 or Carp::croak('usage: total($a_, $b_)');
+    my ($a_, $b_) = @_;
+    return (_money_op_addition0({ cents => $a_ }, { cents => $b_ }))->{cents};
+}
+
+sub _money_op_addition0 {
+    use integer;
+    my ($a_, $b_) = @_;
+    return { %{{ cents => (((((($a_)->{cents} + ($b_)->{cents})) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) }} };
+}
+
+1;
+
+__END__
+
+=head1 NAME
+
+OperatorOverloading
+
+=head1 SYNOPSIS
+
+    use OperatorOverloading qw(total);
+
+=head2 total($a_, $b_)
+
+Returns i32.
+
+=head2 Record Money
+
+Hash reference with keys: cents.
+
+=cut
+```
+
+</details>
+
+</details>
+
+<details>
+<summary><strong>Batch</strong> — 2 dialects (2 distinct outputs)</summary>
+
+<details>
+<summary>Dialect: <code>cmd</code> (<code>kernel.bat</code>)</summary>
+
+```bat
+@echo off
+setlocal EnableExtensions EnableDelayedExpansion
+set /a "_SP=0,_HID=0,_CS=0,_WID=0,_EX_ACTIVE=0,_EX_STK_N=0"
+if "%~1"=="Total" goto :__ply_cli_Total
+>&2 echo PLY_BATCH_ERROR=UnknownEntryPoint
+exit /b 1
+:__ply_cli_Total
+shift
+set "_raw=%~1"
+set /a "_CLI_A0=!_raw!"
+set "_raw=%~2"
+set /a "_CLI_A1=!_raw!"
+call :fn_Total "!_CLI_A0!" "!_CLI_A1!"
+if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
+echo(!_RET!
+exit /b 0
+:fn_Total
+set /a "_SP+=1"
+for %%S in (!_SP!) do (set "_F%%S_v0=%~1" & set "_F%%S_v1=%~2" & set "_F%%S_t1=!_F%%S_v0!")
+set /a "_HID+=1"
+for %%S in (!_SP!) do set "_F%%S_t0=!_HID!"
+for %%S in (!_SP!) do for %%O in (!_F%%S_t0!) do set "_O_%%O_sf0=!_F%%S_t1!"
+for %%S in (!_SP!) do set "_F%%S_t2=!_F%%S_v1!"
+set /a "_HID+=1"
+for %%S in (!_SP!) do set "_F%%S_t1=!_HID!"
+for %%S in (!_SP!) do for %%O in (!_F%%S_t1!) do set "_O_%%O_sf0=!_F%%S_t2!"
+for %%S in (!_SP!) do (set "_ca0=!_F%%S_t0!" & set "_ca1=!_F%%S_t1!")
+call :fn_Money_op_Addition0 "!_ca0!" "!_ca1!"
+if "!_EX_ACTIVE!"=="1" goto :_ret_fn_Total
+for %%S in (!_SP!) do (set "_F%%S_t0=!_RET!" & set "_fl_o=!_F%%S_t0!")
+for %%S in (!_SP!) do for %%O in (!_fl_o!) do set "_F%%S_t0=!_O_%%O_sf0!"
+for %%S in (!_SP!) do set "_RET=!_F%%S_t0!"
+goto :_ret_fn_Total
+:_ret_fn_Total
+set /a "_SP-=1"
+goto :eof
+:fn_Money_op_Addition0
+set /a "_SP+=1"
+set "_parg=%~1"
+call :__ply_copy_s1 "!_parg!"
+set "_parg=!_RET!"
+for %%S in (!_SP!) do set "_F%%S_v0=!_parg!"
+set "_parg=%~2"
+call :__ply_copy_s1 "!_parg!"
+set "_parg=!_RET!"
+for %%S in (!_SP!) do (set "_F%%S_v1=!_parg!" & set "_F%%S_t1=!_F%%S_v0!" & set "_fl_o=!_F%%S_t1!")
+for %%S in (!_SP!) do for %%O in (!_fl_o!) do set "_F%%S_t1=!_O_%%O_sf0!"
+for %%S in (!_SP!) do (set "_F%%S_t2=!_F%%S_v1!" & set "_fl_o=!_F%%S_t2!")
+for %%S in (!_SP!) do for %%O in (!_fl_o!) do set "_F%%S_t2=!_O_%%O_sf0!"
+for %%S in (!_SP!) do set /a "_F%%S_t1=_F%%S_t1+_F%%S_t2"
+set /a "_HID+=1"
+for %%S in (!_SP!) do set "_F%%S_t0=!_HID!"
+for %%S in (!_SP!) do for %%O in (!_F%%S_t0!) do set "_O_%%O_sf0=!_F%%S_t1!"
+for %%S in (!_SP!) do set "_cs_in=!_F%%S_t0!"
+call :__ply_copy_s1 "!_cs_in!"
+goto :_ret_fn_Money_op_Addition0
+:_ret_fn_Money_op_Addition0
+set /a "_SP-=1"
+goto :eof
+:__ply_copy_s1
+set /a "_SP+=1"
+for %%S in (!_SP!) do set "_F%%S_s=%~1"
+set /a "_HID+=1"
+for %%S in (!_SP!) do set "_F%%S_d=!_HID!"
+for %%S in (!_SP!) do for %%A in (!_F%%S_s!) do for %%B in (!_F%%S_d!) do set "_O_%%B_sf0=!_O_%%A_sf0!"
+for %%S in (!_SP!) do set "_RET=!_F%%S_d!"
+set /a "_SP-=1"
+goto :eof
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>dos622</code> (<code>kernel.bat</code>)</summary>
+
+```bat
+@ECHO OFF
+SET PLYRA=L000001B
+GOTO PLYINIT
+:L000001B
+IF "%1"=="Total" GOTO C000
+ECHO PLYERR=UnknownEntryPoint
+GOTO PLYEND
+:C000
+SHIFT
+SET PLYN=L000001C
+GOTO PPAR
+:L000001C
+SET P00=%R00%
+SET P01=%R01%
+SET P02=%R02%
+SET P03=%R03%
+SET P04=%R04%
+SET P05=%R05%
+SET P06=%R06%
+SET P07=%R07%
+SET PLYN=L000001D
+GOTO PPAR
+:L000001D
+SET P10=%R00%
+SET P11=%R01%
+SET P12=%R02%
+SET P13=%R03%
+SET P14=%R04%
+SET P15=%R05%
+SET P16=%R06%
+SET P17=%R07%
+SET PLYRA=L000001E
+GOTO F000
+:L000001E
+SET PLYOUT=%R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%
+ECHO PLYRESULT=%PLYOUT%
+GOTO PLYEND
+:F000
+SET RF00=%PLYRA%
+SET V0000=%P00%
+SET V0001=%P01%
+SET V0002=%P02%
+SET V0003=%P03%
+SET V0004=%P04%
+SET V0005=%P05%
+SET V0006=%P06%
+SET V0007=%P07%
+SET V0010=%P10%
+SET V0011=%P11%
+SET V0012=%P12%
+SET V0013=%P13%
+SET V0014=%P14%
+SET V0015=%P15%
+SET V0016=%P16%
+SET V0017=%P17%
+SET T0010=%V0000%
+SET T0011=%V0001%
+SET T0012=%V0002%
+SET T0013=%V0003%
+SET T0014=%V0004%
+SET T0015=%V0005%
+SET T0016=%V0006%
+SET T0017=%V0007%
+FOR %%D IN (0 1 2 3 4 5 6) DO SET R0%%D=0
+SET R07=1
+SET PLYN1=L0000000
+GOTO PMAL
+:L0000000
+SET T0000=%R00%
+SET T0001=%R01%
+SET T0002=%R02%
+SET T0003=%R03%
+SET T0004=%R04%
+SET T0005=%R05%
+SET T0006=%R06%
+SET T0007=%R07%
+SET R00=%T0000%
+SET R01=%T0001%
+SET R02=%T0002%
+SET R03=%T0003%
+SET R04=%T0004%
+SET R05=%T0005%
+SET R06=%T0006%
+SET R07=%T0007%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R1%%D=0
+SET PLYN1=L0000001
+GOTO PADD
+:L0000001
+SET R10=%R00%
+SET R11=%R01%
+SET R12=%R02%
+SET R13=%R03%
+SET R14=%R04%
+SET R15=%R05%
+SET R16=%R06%
+SET R17=%R07%
+SET R00=%T0010%
+SET R01=%T0011%
+SET R02=%T0012%
+SET R03=%T0013%
+SET R04=%T0014%
+SET R05=%T0015%
+SET R06=%T0016%
+SET R07=%T0017%
+SET ZA=%R16%
+SET ZB=%R17%
+SET PLYN=L0000002
+GOTO MW
+:L0000002
+SET T0020=%V0010%
+SET T0021=%V0011%
+SET T0022=%V0012%
+SET T0023=%V0013%
+SET T0024=%V0014%
+SET T0025=%V0015%
+SET T0026=%V0016%
+SET T0027=%V0017%
+FOR %%D IN (0 1 2 3 4 5 6) DO SET R0%%D=0
+SET R07=1
+SET PLYN1=L0000003
+GOTO PMAL
+:L0000003
+SET T0010=%R00%
+SET T0011=%R01%
+SET T0012=%R02%
+SET T0013=%R03%
+SET T0014=%R04%
+SET T0015=%R05%
+SET T0016=%R06%
+SET T0017=%R07%
+SET R00=%T0010%
+SET R01=%T0011%
+SET R02=%T0012%
+SET R03=%T0013%
+SET R04=%T0014%
+SET R05=%T0015%
+SET R06=%T0016%
+SET R07=%T0017%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R1%%D=0
+SET PLYN1=L0000004
+GOTO PADD
+:L0000004
+SET R10=%R00%
+SET R11=%R01%
+SET R12=%R02%
+SET R13=%R03%
+SET R14=%R04%
+SET R15=%R05%
+SET R16=%R06%
+SET R17=%R07%
+SET R00=%T0020%
+SET R01=%T0021%
+SET R02=%T0022%
+SET R03=%T0023%
+SET R04=%T0024%
+SET R05=%T0025%
+SET R06=%T0026%
+SET R07=%T0027%
+SET ZA=%R16%
+SET ZB=%R17%
+SET PLYN=L0000005
+GOTO MW
+:L0000005
+SET P00=%T0000%
+SET P01=%T0001%
+SET P02=%T0002%
+SET P03=%T0003%
+SET P04=%T0004%
+SET P05=%T0005%
+SET P06=%T0006%
+SET P07=%T0007%
+SET P10=%T0010%
+SET P11=%T0011%
+SET P12=%T0012%
+SET P13=%T0013%
+SET P14=%T0014%
+SET P15=%T0015%
+SET P16=%T0016%
+SET P17=%T0017%
+SET PLYRA=L0000006
+GOTO F001
+:L0000006
+SET T0000=%R00%
+SET T0001=%R01%
+SET T0002=%R02%
+SET T0003=%R03%
+SET T0004=%R04%
+SET T0005=%R05%
+SET T0006=%R06%
+SET T0007=%R07%
+SET T0020=%T0000%
+SET T0021=%T0001%
+SET T0022=%T0002%
+SET T0023=%T0003%
+SET T0024=%T0004%
+SET T0025=%T0005%
+SET T0026=%T0006%
+SET T0027=%T0007%
+SET R00=%T0020%
+SET R01=%T0021%
+SET R02=%T0022%
+SET R03=%T0023%
+SET R04=%T0024%
+SET R05=%T0025%
+SET R06=%T0026%
+SET R07=%T0027%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R1%%D=0
+SET PLYN1=L0000007
+GOTO PADD
+:L0000007
+SET ZA=%R06%
+SET ZB=%R07%
+SET PLYN=L0000008
+GOTO MR
+:L0000008
+SET T0000=%R00%
+SET T0001=%R01%
+SET T0002=%R02%
+SET T0003=%R03%
+SET T0004=%R04%
+SET T0005=%R05%
+SET T0006=%R06%
+SET T0007=%R07%
+SET R00=%T0000%
+SET R01=%T0001%
+SET R02=%T0002%
+SET R03=%T0003%
+SET R04=%T0004%
+SET R05=%T0005%
+SET R06=%T0006%
+SET R07=%T0007%
+GOTO E000
+:E000
+GOTO %RF00%
+:F001
+SET RF01=%PLYRA%
+SET PLYRA=L0000019
+GOTO RC001
+:L0000019
+SET V0020=%R00%
+SET V0021=%R01%
+SET V0022=%R02%
+SET V0023=%R03%
+SET V0024=%R04%
+SET V0025=%R05%
+SET V0026=%R06%
+SET V0027=%R07%
+SET P00=%P10%
+SET P01=%P11%
+SET P02=%P12%
+SET P03=%P13%
+SET P04=%P14%
+SET P05=%P15%
+SET P06=%P16%
+SET P07=%P17%
+SET PLYRA=L000001A
+GOTO RC001
+:L000001A
+SET V0030=%R00%
+SET V0031=%R01%
+SET V0032=%R02%
+SET V0033=%R03%
+SET V0034=%R04%
+SET V0035=%R05%
+SET V0036=%R06%
+SET V0037=%R07%
+SET T0040=%V0020%
+SET T0041=%V0021%
+SET T0042=%V0022%
+SET T0043=%V0023%
+SET T0044=%V0024%
+SET T0045=%V0025%
+SET T0046=%V0026%
+SET T0047=%V0027%
+SET T0060=%T0040%
+SET T0061=%T0041%
+SET T0062=%T0042%
+SET T0063=%T0043%
+SET T0064=%T0044%
+SET T0065=%T0045%
+SET T0066=%T0046%
+SET T0067=%T0047%
+SET R00=%T0060%
+SET R01=%T0061%
+SET R02=%T0062%
+SET R03=%T0063%
+SET R04=%T0064%
+SET R05=%T0065%
+SET R06=%T0066%
+SET R07=%T0067%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R1%%D=0
+SET PLYN1=L0000009
+GOTO PADD
+:L0000009
+SET ZA=%R06%
+SET ZB=%R07%
+SET PLYN=L000000A
+GOTO MR
+:L000000A
+SET T0040=%R00%
+SET T0041=%R01%
+SET T0042=%R02%
+SET T0043=%R03%
+SET T0044=%R04%
+SET T0045=%R05%
+SET T0046=%R06%
+SET T0047=%R07%
+SET T0050=%V0030%
+SET T0051=%V0031%
+SET T0052=%V0032%
+SET T0053=%V0033%
+SET T0054=%V0034%
+SET T0055=%V0035%
+SET T0056=%V0036%
+SET T0057=%V0037%
+SET T0070=%T0050%
+SET T0071=%T0051%
+SET T0072=%T0052%
+SET T0073=%T0053%
+SET T0074=%T0054%
+SET T0075=%T0055%
+SET T0076=%T0056%
+SET T0077=%T0057%
+SET R00=%T0070%
+SET R01=%T0071%
+SET R02=%T0072%
+SET R03=%T0073%
+SET R04=%T0074%
+SET R05=%T0075%
+SET R06=%T0076%
+SET R07=%T0077%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R1%%D=0
+SET PLYN1=L000000B
+GOTO PADD
+:L000000B
+SET ZA=%R06%
+SET ZB=%R07%
+SET PLYN=L000000C
+GOTO MR
+:L000000C
+SET T0050=%R00%
+SET T0051=%R01%
+SET T0052=%R02%
+SET T0053=%R03%
+SET T0054=%R04%
+SET T0055=%R05%
+SET T0056=%R06%
+SET T0057=%R07%
+SET PLYC=0
+SET ZA=%T0047%
+SET ZB=%T0057%
+SET PLYN=L000000D
+GOTO A
+:L000000D
+SET T0047=%PLYD%
+SET ZA=%T0046%
+SET ZB=%T0056%
+SET PLYN=L000000E
+GOTO A
+:L000000E
+SET T0046=%PLYD%
+SET ZA=%T0045%
+SET ZB=%T0055%
+SET PLYN=L000000F
+GOTO A
+:L000000F
+SET T0045=%PLYD%
+SET ZA=%T0044%
+SET ZB=%T0054%
+SET PLYN=L0000010
+GOTO A
+:L0000010
+SET T0044=%PLYD%
+SET ZA=%T0043%
+SET ZB=%T0053%
+SET PLYN=L0000011
+GOTO A
+:L0000011
+SET T0043=%PLYD%
+SET ZA=%T0042%
+SET ZB=%T0052%
+SET PLYN=L0000012
+GOTO A
+:L0000012
+SET T0042=%PLYD%
+SET ZA=%T0041%
+SET ZB=%T0051%
+SET PLYN=L0000013
+GOTO A
+:L0000013
+SET T0041=%PLYD%
+SET ZA=%T0040%
+SET ZB=%T0050%
+SET PLYN=L0000014
+GOTO A
+:L0000014
+SET T0040=%PLYD%
+FOR %%D IN (0 1 2 3 4 5 6) DO SET R0%%D=0
+SET R07=1
+SET PLYN1=L0000015
+GOTO PMAL
+:L0000015
+SET T0030=%R00%
+SET T0031=%R01%
+SET T0032=%R02%
+SET T0033=%R03%
+SET T0034=%R04%
+SET T0035=%R05%
+SET T0036=%R06%
+SET T0037=%R07%
+SET R00=%T0030%
+SET R01=%T0031%
+SET R02=%T0032%
+SET R03=%T0033%
+SET R04=%T0034%
+SET R05=%T0035%
+SET R06=%T0036%
+SET R07=%T0037%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R1%%D=0
+SET PLYN1=L0000016
+GOTO PADD
+:L0000016
+SET R10=%R00%
+SET R11=%R01%
+SET R12=%R02%
+SET R13=%R03%
+SET R14=%R04%
+SET R15=%R05%
+SET R16=%R06%
+SET R17=%R07%
+SET R00=%T0040%
+SET R01=%T0041%
+SET R02=%T0042%
+SET R03=%T0043%
+SET R04=%T0044%
+SET R05=%T0045%
+SET R06=%T0046%
+SET R07=%T0047%
+SET ZA=%R16%
+SET ZB=%R17%
+SET PLYN=L0000017
+GOTO MW
+:L0000017
+SET P00=%T0030%
+SET P01=%T0031%
+SET P02=%T0032%
+SET P03=%T0033%
+SET P04=%T0034%
+SET P05=%T0035%
+SET P06=%T0036%
+SET P07=%T0037%
+SET PLYRA=L0000018
+GOTO RC001
+:L0000018
+GOTO E001
+:E001
+GOTO %RF01%
+:RC001
+SET RC01R=%PLYRA%
+SET SC01S0=%P00%
+SET SC01S1=%P01%
+SET SC01S2=%P02%
+SET SC01S3=%P03%
+SET SC01S4=%P04%
+SET SC01S5=%P05%
+SET SC01S6=%P06%
+SET SC01S7=%P07%
+FOR %%D IN (0 1 2 3 4 5 6) DO SET R0%%D=0
+SET R07=1
+SET PLYN1=L000001F
+GOTO PMAL
+:L000001F
+SET SC01D0=%R00%
+SET SC01D1=%R01%
+SET SC01D2=%R02%
+SET SC01D3=%R03%
+SET SC01D4=%R04%
+SET SC01D5=%R05%
+SET SC01D6=%R06%
+SET SC01D7=%R07%
+SET R00=%SC01S0%
+SET R01=%SC01S1%
+SET R02=%SC01S2%
+SET R03=%SC01S3%
+SET R04=%SC01S4%
+SET R05=%SC01S5%
+SET R06=%SC01S6%
+SET R07=%SC01S7%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R1%%D=0
+SET PLYN1=L0000020
+GOTO PADD
+:L0000020
+SET ZA=%R06%
+SET ZB=%R07%
+SET PLYN=L0000021
+GOTO MR
+:L0000021
+SET R20=%R00%
+SET R21=%R01%
+SET R22=%R02%
+SET R23=%R03%
+SET R24=%R04%
+SET R25=%R05%
+SET R26=%R06%
+SET R27=%R07%
+SET R00=%SC01D0%
+SET R01=%SC01D1%
+SET R02=%SC01D2%
+SET R03=%SC01D3%
+SET R04=%SC01D4%
+SET R05=%SC01D5%
+SET R06=%SC01D6%
+SET R07=%SC01D7%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R1%%D=0
+SET PLYN1=L0000022
+GOTO PADD
+:L0000022
+SET R10=%R00%
+SET R11=%R01%
+SET R12=%R02%
+SET R13=%R03%
+SET R14=%R04%
+SET R15=%R05%
+SET R16=%R06%
+SET R17=%R07%
+SET R00=%R20%
+SET R01=%R21%
+SET R02=%R22%
+SET R03=%R23%
+SET R04=%R24%
+SET R05=%R25%
+SET R06=%R26%
+SET R07=%R27%
+SET ZA=%R16%
+SET ZB=%R17%
+SET PLYN=L0000023
+GOTO MW
+:L0000023
+SET R00=%SC01D0%
+SET R01=%SC01D1%
+SET R02=%SC01D2%
+SET R03=%SC01D3%
+SET R04=%SC01D4%
+SET R05=%SC01D5%
+SET R06=%SC01D6%
+SET R07=%SC01D7%
+GOTO %RC01R%
+:PLYINIT
+SET RFIN=%PLYRA%
+SET HP0=0
+SET HP1=1
+GOTO %RFIN%
+:PMAL
+SET R30=%R00%
+SET R31=%R01%
+SET R32=%R02%
+SET R33=%R03%
+SET R34=%R04%
+SET R35=%R05%
+SET R36=%R06%
+SET R37=%R07%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
+SET R26=%HP0%
+SET R27=%HP1%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+:H00000
+IF %R36%%R37%==00 GOTO H00001
+IF %HP0%==4 GOTO H00002
+SET ZA=%HP0%
+SET ZB=%HP1%
+SET PLYN=H00003
+GOTO MW
+:H00003
+SET PLYN=H00004
+GOTO IN%HP1%
+:H00004
+SET HP1=%PLYD%
+IF %PLYC%==0 GOTO H00005
+SET PLYN=H00006
+GOTO IN%HP0%
+:H00006
+SET HP0=%PLYD%
+:H00005
+SET PLYN=H00007
+GOTO DN%R37%
+:H00007
+SET R37=%PLYD%
+IF %PLYC%==0 GOTO H00008
+SET PLYN=H00009
+GOTO DN%R36%
+:H00009
+SET R36=%PLYD%
+:H00008
+GOTO H00000
+:H00002
+SET PLYEX=1
+SET ET0=0
+SET ET1=8
+SET PLYTR=OutOfMemory
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
+GOTO %PLYN1%
+:H00001
+SET R00=%R20%
+SET R01=%R21%
+SET R02=%R22%
+SET R03=%R23%
+SET R04=%R24%
+SET R05=%R25%
+SET R06=%R26%
+SET R07=%R27%
+GOTO %PLYN1%
+:PADD
+SET PLYC=0
+SET ZA=%R07%
+SET ZB=%R17%
+SET PLYN=H0000A
+GOTO A
+:H0000A
+SET R07=%PLYD%
+SET ZA=%R06%
+SET ZB=%R16%
+SET PLYN=H0000B
+GOTO A
+:H0000B
+SET R06=%PLYD%
+SET ZA=%R05%
+SET ZB=%R15%
+SET PLYN=H0000C
+GOTO A
+:H0000C
+SET R05=%PLYD%
+SET ZA=%R04%
+SET ZB=%R14%
+SET PLYN=H0000D
+GOTO A
+:H0000D
+SET R04=%PLYD%
+SET ZA=%R03%
+SET ZB=%R13%
+SET PLYN=H0000E
+GOTO A
+:H0000E
+SET R03=%PLYD%
+SET ZA=%R02%
+SET ZB=%R12%
+SET PLYN=H0000F
+GOTO A
+:H0000F
+SET R02=%PLYD%
+SET ZA=%R01%
+SET ZB=%R11%
+SET PLYN=H00010
+GOTO A
+:H00010
+SET R01=%PLYD%
+SET ZA=%R00%
+SET ZB=%R10%
+SET PLYN=H00011
+GOTO A
+:H00011
+SET R00=%PLYD%
+GOTO %PLYN1%
+:PPAR
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+:H00012
+IF "%1"=="." GOTO H00013
+IF "%1"=="" GOTO H00013
+SET R00=%R01%
+SET R01=%R02%
+SET R02=%R03%
+SET R03=%R04%
+SET R04=%R05%
+SET R05=%R06%
+SET R06=%R07%
+SET R07=%1
+SHIFT
+GOTO H00012
+:H00013
+IF NOT "%1"=="." GOTO H00014
+SHIFT
+:H00014
+GOTO %PLYN%
+:UH0
+SET ZH=0
+SET ZL=0
+GOTO %ZU%
+:UH1
+SET ZH=0
+SET ZL=1
+GOTO %ZU%
+:UH2
+SET ZH=0
+SET ZL=2
+GOTO %ZU%
+:UH3
+SET ZH=0
+SET ZL=3
+GOTO %ZU%
+:UH4
+SET ZH=1
+SET ZL=0
+GOTO %ZU%
+:UH5
+SET ZH=1
+SET ZL=1
+GOTO %ZU%
+:UH6
+SET ZH=1
+SET ZL=2
+GOTO %ZU%
+:UH7
+SET ZH=1
+SET ZL=3
+GOTO %ZU%
+:UH8
+SET ZH=2
+SET ZL=0
+GOTO %ZU%
+:UH9
+SET ZH=2
+SET ZL=1
+GOTO %ZU%
+:UHA
+SET ZH=2
+SET ZL=2
+GOTO %ZU%
+:UHB
+SET ZH=2
+SET ZL=3
+GOTO %ZU%
+:UHC
+SET ZH=3
+SET ZL=0
+GOTO %ZU%
+:UHD
+SET ZH=3
+SET ZL=1
+GOTO %ZU%
+:UHE
+SET ZH=3
+SET ZL=2
+GOTO %ZU%
+:UHF
+SET ZH=3
+SET ZL=3
+GOTO %ZU%
+:PK00
+SET PLYD=0
+GOTO %PLYN%
+:PK01
+SET PLYD=1
+GOTO %PLYN%
+:PK02
+SET PLYD=2
+GOTO %PLYN%
+:PK03
+SET PLYD=3
+GOTO %PLYN%
+:PK10
+SET PLYD=4
+GOTO %PLYN%
+:PK11
+SET PLYD=5
+GOTO %PLYN%
+:PK12
+SET PLYD=6
+GOTO %PLYN%
+:PK13
+SET PLYD=7
+GOTO %PLYN%
+:PK20
+SET PLYD=8
+GOTO %PLYN%
+:PK21
+SET PLYD=9
+GOTO %PLYN%
+:PK22
+SET PLYD=A
+GOTO %PLYN%
+:PK23
+SET PLYD=B
+GOTO %PLYN%
+:PK30
+SET PLYD=C
+GOTO %PLYN%
+:PK31
+SET PLYD=D
+GOTO %PLYN%
+:PK32
+SET PLYD=E
+GOTO %PLYN%
+:PK33
+SET PLYD=F
+GOTO %PLYN%
+:A
+SET ZU=AU1
+GOTO UH%ZA%
+:AU1
+SET Z1=%ZH%
+SET Z2=%ZL%
+SET ZU=AU2
+GOTO UH%ZB%
+:AU2
+SET ZU=AA1
+GOTO CA%Z2%%ZL%%PLYC%
+:AA1
+SET Z2=%PLYD%
+SET ZU=AA2
+GOTO CA%Z1%%ZH%%PLYC%
+:AA2
+GOTO PK%PLYD%%Z2%
+:CA000
+SET PLYD=0
+SET PLYC=0
+GOTO %ZU%
+:CA001
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA010
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA011
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA020
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA021
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA030
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA031
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA100
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA101
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA110
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA111
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA120
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA121
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA130
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA131
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA200
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA201
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA210
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA211
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA220
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA221
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA230
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA231
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA300
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA301
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA310
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA311
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA320
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA321
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA330
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA331
+SET PLYD=3
+SET PLYC=1
+GOTO %ZU%
+:IN0
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:IN1
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:IN2
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:IN3
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:IN4
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:IN5
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:IN6
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:IN7
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:IN8
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:IN9
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:INA
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:INB
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:INC
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:IND
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:INE
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:INF
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:DN0
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:DN1
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:DN2
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:DN3
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:DN4
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:DN5
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:DN6
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:DN7
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:DN8
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:DN9
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:DNA
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:DNB
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:DNC
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:DND
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:DNE
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:DNF
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:MR
+ECHO @SET R00=%%M%ZA%%ZB%0%%>_PLY.BAT
+ECHO @SET R01=%%M%ZA%%ZB%1%%>>_PLY.BAT
+ECHO @SET R02=%%M%ZA%%ZB%2%%>>_PLY.BAT
+ECHO @SET R03=%%M%ZA%%ZB%3%%>>_PLY.BAT
+ECHO @SET R04=%%M%ZA%%ZB%4%%>>_PLY.BAT
+ECHO @SET R05=%%M%ZA%%ZB%5%%>>_PLY.BAT
+ECHO @SET R06=%%M%ZA%%ZB%6%%>>_PLY.BAT
+ECHO @SET R07=%%M%ZA%%ZB%7%%>>_PLY.BAT
+CALL _PLY.BAT
+GOTO %PLYN%
+:MW
+SET M%ZA%%ZB%0=%R00%
+SET M%ZA%%ZB%1=%R01%
+SET M%ZA%%ZB%2=%R02%
+SET M%ZA%%ZB%3=%R03%
+SET M%ZA%%ZB%4=%R04%
+SET M%ZA%%ZB%5=%R05%
+SET M%ZA%%ZB%6=%R06%
+SET M%ZA%%ZB%7=%R07%
+GOTO %PLYN%
+:PLYTRAP
+ECHO PLYTRAP=%PLYTR%
+:PLYEND
+IF EXIST _PLY.BAT DEL _PLY.BAT
+```
+
+</details>
+
+</details>
+
+<details>
+<summary><strong>MSIL</strong> — <code>msil/net10</code>, <code>msil/net8</code> (identical output — <code>OperatorOverloading.dll</code> (disassembled))</summary>
+
+**`OperatorOverloading.dll`** *(disassembled mnemonics)*
+
+```il
+.assembly OperatorOverloading {}
+
+.class public sealed Money extends System.ValueType {
+  .field public int32 Cents
+}
+
+.class public abstract sealed OperatorOverloading extends System.Object {
+  .method public hidebysig static int32 Total(int32 a, int32 b) cil managed {
+    .maxstack 64
+    .locals init ([0] Money, [1] Money)
+    IL_0000: ldloca.s 0
+    IL_0002: initobj Money
+    IL_0008: ldloca.s 0
+    IL_000A: ldarg.0
+    IL_000B: stfld Cents
+    IL_0010: ldloc.0
+    IL_0011: ldloca.s 1
+    IL_0013: initobj Money
+    IL_0019: ldloca.s 1
+    IL_001B: ldarg.1
+    IL_001C: stfld Cents
+    IL_0021: ldloc.1
+    IL_0022: call Money OperatorOverloading::Money_op_Addition0(Money, Money)
+    IL_0027: ldfld Cents
+    IL_002C: ret
+    IL_002D: ldc.i4.0
+    IL_002E: ret
+  }
+  .method private hidebysig static Money Money_op_Addition0(Money a, Money b) cil managed {
+    .maxstack 64
+    .locals init ([0] Money, [1] Money)
+    IL_0000: ldloca.s 0
+    IL_0002: initobj Money
+    IL_0008: ldloca.s 0
+    IL_000A: ldarg.0
+    IL_000B: ldfld Cents
+    IL_0010: ldarg.1
+    IL_0011: ldfld Cents
+    IL_0016: add
+    IL_0017: stfld Cents
+    IL_001C: ldloc.0
+    IL_001D: ret
+    IL_001E: ldloca.s 1
+    IL_0020: initobj Money
+    IL_0026: ldloc.1
+    IL_0027: ret
+  }
+}
+```
+
+</details>
+
+<details>
+<summary><strong>JVM</strong> — <code>jvm/21</code>, <code>jvm/17</code>, <code>jvm/8</code> (identical output — <code>OperatorOverloading.jar</code> (disassembled))</summary>
+
+**`OperatorOverloading.jar`** *(disassembled mnemonics)*
+
+```text
+// classfile version 65.0
+public final class Money {
+  public I Cents;
+  public <init>()V;
+    Code: stack=1, locals=1
+      0: aload_0
+      1: invokespecial // Method java/lang/Object.<init>:()V
+      4: return
+  public <init>(I)V;
+    Code: stack=2, locals=2
+      0: aload_0
+      1: invokespecial // Method java/lang/Object.<init>:()V
+      4: aload_0
+      5: iload_1
+      6: putfield // Field Money.Cents:I
+      9: return
+  public copy()LMoney;;
+    Code: stack=2, locals=2
+      0: aconst_null
+      1: astore_1
+      2: new // class Money
+      5: dup
+      6: invokespecial // Method Money.<init>:()V
+      9: astore_1
+      10: aload_1
+      11: aload_0
+      12: getfield // Field Money.Cents:I
+      15: putfield // Field Money.Cents:I
+      18: aload_1
+      19: areturn
+  public static $eq(LMoney;LMoney;)Z;
+    Code: stack=2, locals=2
+      0: aload_0
+      1: getfield // Field Money.Cents:I
+      4: aload_1
+      5: getfield // Field Money.Cents:I
+      8: if_icmpne 13
+      11: iconst_1
+      12: ireturn
+      13: iconst_0
+      14: ireturn
+}
+
+// classfile version 65.0
+public class OperatorOverloading {
+  public <init>()V;
+    Code: stack=1, locals=1
+      0: aload_0
+      1: invokespecial // Method java/lang/Object.<init>:()V
+      4: return
+  public static Total(II)I;
+    Code: stack=4, locals=4
+      0: iconst_0
+      1: istore_2
+      2: iconst_0
+      3: istore_3
+      4: iload_0
+      5: istore_2
+      6: new // class Money
+      9: dup
+      10: iload_2
+      11: invokespecial // Method Money.<init>:(I)V
+      14: iload_1
+      15: istore_3
+      16: new // class Money
+      19: dup
+      20: iload_3
+      21: invokespecial // Method Money.<init>:(I)V
+      24: invokestatic // Method OperatorOverloading.Money_op_Addition0:(LMoney;LMoney;)LMoney;
+      27: getfield // Field Money.Cents:I
+      30: ireturn
+  static Money_op_Addition0(LMoney;LMoney;)LMoney;;
+    Code: stack=3, locals=3
+      0: iconst_0
+      1: istore_2
+      2: aload_0
+      3: getfield // Field Money.Cents:I
+      6: aload_1
+      7: getfield // Field Money.Cents:I
+      10: iadd
+      11: istore_2
+      12: new // class Money
+      15: dup
+      16: iload_2
+      17: invokespecial // Method Money.<init>:(I)V
+      20: areturn
+}
+```
+
+</details>
+
+<details>
+<summary><strong>C++</strong> — <code>cpp/cpp17</code>, <code>cpp/cpp20</code>, <code>cpp/cpp23</code> (identical output — <code>operator_overloading.cpp</code>, <code>operator_overloading.hpp</code>)</summary>
+
+**`operator_overloading.cpp`**
+
+```cpp
+#include "operator_overloading.hpp"
+
+namespace operator_overloading {
+
+static Money money_op_addition0(Money, Money);
+
+static Money money_op_addition0(Money a, Money b) {
+  return Money{static_cast<std::int32_t>(static_cast<std::uint32_t>((a).cents) + static_cast<std::uint32_t>((b).cents))};
+}
+
+std::int32_t total(std::int32_t a, std::int32_t b) {
+  return (money_op_addition0(Money{a}, Money{b})).cents;
+}
+
+} // namespace operator_overloading
+```
+
+**`operator_overloading.hpp`**
+
+```cpp
+#pragma once
+
+#include <cstdint>
+
+namespace operator_overloading {
+
+struct Money {
+  std::int32_t cents{};
+
+  bool operator==(const Money& other) const {
+    return (this->cents == other.cents);
+  }
+  bool operator!=(const Money& other) const { return !(*this == other); }
+};
+
+std::int32_t total(std::int32_t a, std::int32_t b);
+
+} // namespace operator_overloading
+```
+
+</details>
+
+<details>
+<summary><strong>VBScript</strong> — <code>vbscript/5.8</code> (<code>OperatorOverloading.vbs</code>)</summary>
+
+```vbscript
+Option Explicit
+
+Function ply_i32(ByVal x)
+  Dim m
+  m = CDbl(x)
+  m = m - Int(m / 4294967296.0) * 4294967296.0
+  If m >= 2147483648.0 Then m = m - 4294967296.0
+  ply_i32 = CLng(m)
+End Function
+
+
+Class Money
+  Public Cents
+  Private Sub Class_Initialize()
+    Cents = 0
+  End Sub
+  Public Function ply_clone()
+    Dim c
+    Set c = New Money
+    c.Cents = Cents
+    Set ply_clone = c
+  End Function
+  Public Function ply_equals(ByVal other)
+    If Cents <> other.Cents Then ply_equals = False : Exit Function
+    ply_equals = True
+  End Function
+End Class
+
+
+Function Total(ByVal a, ByVal b)
+  Dim ply_s1, ply_s2, ply_s3, ply_s4
+  Set ply_s1 = New Money
+  ply_s1.Cents = a
+  Set ply_s2 = (ply_s1).ply_clone()
+  Set ply_s3 = New Money
+  ply_s3.Cents = b
+  Set ply_s4 = (ply_s3).ply_clone()
+  Total = Money_op_Addition0(ply_s2, ply_s4).Cents
+  Exit Function
+End Function
+
+Function Money_op_Addition0(ByVal a, ByVal b)
+  Dim ply_s1, ply_s2
+  Set ply_s1 = New Money
+  ply_s1.Cents = ply_i32(CDbl(a.Cents) + CDbl(b.Cents))
+  Set ply_s2 = (ply_s1).ply_clone()
+  Set Money_op_Addition0 = ply_s2
+  Exit Function
+End Function
+```
+
+</details>
+
+<details>
+<summary><strong>Visual Basic (VB6/VBA, VB.NET)</strong> — 14 dialects (2 distinct outputs)</summary>
+
+<details>
+<summary>Dialects: <code>visualbasic/vb6</code>, <code>visualbasic/vba6</code>, <code>visualbasic/vba7</code>, <code>visualbasic/vba7-64</code> (<code>OperatorOverloading.bas</code>)</summary>
+
+```vb
+Attribute VB_Name = "OperatorOverloading"
+' OperatorOverloading: generated by polypiler. Change the source, not this file.
+' Visual Basic profile: visualbasic/vb6 (Visual Basic 6.0).
+' Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+Option Explicit
+
+Public Type Money
+    Cents As Long
+End Type
+
+Public Function Total(ByVal a As Long, ByVal b As Long) As Long
+    Dim tmp As Money
+    Dim tmp2 As Money
+    Dim tmp3 As Money
+    tmp = PlyMake_Money(a)
+    tmp2 = PlyMake_Money(b)
+    tmp3 = Money_op_Addition0(tmp, tmp2)
+    Total = tmp3.Cents
+End Function
+
+Private Function Money_op_Addition0(ByRef a As Money, ByRef b As Money) As Money
+    Money_op_Addition0 = PlyMake_Money(PlyAdd32(a.Cents, b.Cents))
+End Function
+
+Private Function PlyWrap32(ByVal d As Double) As Long
+    d = d - Int(d / 4294967296#) * 4294967296#
+    If d >= 2147483648# Then
+        d = d - 4294967296#
+    End If
+    PlyWrap32 = CLng(d)
+End Function
+
+Private Function PlyAdd32(ByVal a As Long, ByVal b As Long) As Long
+    PlyAdd32 = PlyWrap32(CDbl(a) + CDbl(b))
+End Function
+
+Private Function PlyMake_Money(ByVal vCents As Long) As Money
+    Dim r As Money
+    r.Cents = vCents
+    PlyMake_Money = r
+End Function
+```
+
+</details>
+
+<details>
+<summary>Dialects: <code>vbnet/vb9</code>, <code>vbnet/vb10</code>, <code>vbnet/vb11</code>, <code>vbnet/vb12</code>, <code>vbnet/vb14</code>, <code>vbnet/vb15</code>, <code>vbnet/vb15.3</code>, <code>vbnet/vb15.5</code>, <code>vbnet/vb16</code>, <code>vbnet/vb16.9</code> (<code>OperatorOverloading.vb</code>, <code>OperatorOverloading.vbproj</code>)</summary>
+
+**`OperatorOverloading.vb`**
+
+```text
+' OperatorOverloading: generated by polypiler. Change the source, not this file.
+' Visual Basic profile: vbnet/vb9 (Visual Basic 9 on .NET 10), compiled with RemoveIntegerChecks.
+
+Option Explicit On
+Option Strict On
+Option Infer On
+Option Compare Binary
+
+Public Module OperatorOverloading
+
+    Public Structure Money
+        Public ReadOnly Cents As Integer
+
+        Public Sub New(ByVal vCents As Integer)
+            Me.Cents = vCents
+        End Sub
+    End Structure
+
+    Public Function Total(ByVal a As Integer, ByVal b As Integer) As Integer
+        Return Money_op_Addition0(New Money(a), New Money(b)).Cents
+    End Function
+
+    Private Function Money_op_Addition0(ByVal a As Money, ByVal b As Money) As Money
+        Return New Money(a.Cents + b.Cents)
+    End Function
+
+End Module
+```
+
+**`OperatorOverloading.vbproj`**
+
+```text
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>9</LangVersion>
+    <RootNamespace></RootNamespace>
+    <OptionExplicit>On</OptionExplicit>
+    <OptionStrict>On</OptionStrict>
+    <OptionInfer>On</OptionInfer>
+    <OptionCompare>Binary</OptionCompare>
+    <RemoveIntegerChecks>true</RemoveIntegerChecks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+
+</Project>
+```
+
+</details>
+
+</details>
+
+<details>
+<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+
+<details>
+<summary>Dialect: <code>go1.18</code> (<code>go.mod</code>, <code>operator_overloading.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module operatoroverloading
+
+go 1.18
+```
+
+**`operator_overloading.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// OperatorOverloading: change the source, not this file.
+// Go profile: go1.18.
+
+package operatoroverloading
+
+type Money struct {
+	Cents int32
+}
+
+func Total(a, b int32) int32 {
+	return moneyOpAddition0(Money{Cents: a}, Money{Cents: b}).Cents
+}
+
+func moneyOpAddition0(a, b Money) Money {
+	return Money{Cents: a.Cents + b.Cents}
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.21</code> (<code>go.mod</code>, <code>operator_overloading.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module operatoroverloading
+
+go 1.21
+```
+
+**`operator_overloading.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// OperatorOverloading: change the source, not this file.
+// Go profile: go1.21.
+
+package operatoroverloading
+
+type Money struct {
+	Cents int32
+}
+
+func Total(a, b int32) int32 {
+	return moneyOpAddition0(Money{Cents: a}, Money{Cents: b}).Cents
+}
+
+func moneyOpAddition0(a, b Money) Money {
+	return Money{Cents: a.Cents + b.Cents}
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.22</code> (<code>go.mod</code>, <code>operator_overloading.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module operatoroverloading
+
+go 1.22
+```
+
+**`operator_overloading.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// OperatorOverloading: change the source, not this file.
+// Go profile: go1.22.
+
+package operatoroverloading
+
+type Money struct {
+	Cents int32
+}
+
+func Total(a, b int32) int32 {
+	return moneyOpAddition0(Money{Cents: a}, Money{Cents: b}).Cents
+}
+
+func moneyOpAddition0(a, b Money) Money {
+	return Money{Cents: a.Cents + b.Cents}
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.23</code> (<code>go.mod</code>, <code>operator_overloading.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module operatoroverloading
+
+go 1.23
+```
+
+**`operator_overloading.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// OperatorOverloading: change the source, not this file.
+// Go profile: go1.23.
+
+package operatoroverloading
+
+type Money struct {
+	Cents int32
+}
+
+func Total(a, b int32) int32 {
+	return moneyOpAddition0(Money{Cents: a}, Money{Cents: b}).Cents
+}
+
+func moneyOpAddition0(a, b Money) Money {
+	return Money{Cents: a.Cents + b.Cents}
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.27</code> (<code>go.mod</code>, <code>operator_overloading.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module operatoroverloading
+
+go 1.27
+```
+
+**`operator_overloading.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// OperatorOverloading: change the source, not this file.
+// Go profile: go1.27.
+
+package operatoroverloading
+
+type Money struct {
+	Cents int32
+}
+
+func Total(a, b int32) int32 {
+	return moneyOpAddition0(Money{Cents: a}, Money{Cents: b}).Cents
+}
+
+func moneyOpAddition0(a, b Money) Money {
+	return Money{Cents: a.Cents + b.Cents}
+}
+```
+
+</details>
+
+</details>
+
+<details>
+<summary><strong>Kotlin</strong> — <code>kotlin2.0</code>, <code>kotlin2.0-jvm11</code>, <code>kotlin2.0-jvm17</code>, <code>kotlin2.0-jvm21</code>, <code>kotlin2.1</code>, <code>kotlin2.1-jvm11</code>, <code>kotlin2.1-jvm17</code>, <code>kotlin2.1-jvm21</code>, <code>kotlin2.2</code>, <code>kotlin2.2-jvm11</code>, <code>kotlin2.2-jvm17</code>, <code>kotlin2.2-jvm21</code>, <code>kotlin2.3</code>, <code>kotlin2.3-jvm11</code>, <code>kotlin2.3-jvm17</code>, <code>kotlin2.3-jvm21</code>, <code>kotlin2.4</code>, <code>kotlin2.4-jvm11</code>, <code>kotlin2.4-jvm17</code>, <code>kotlin2.4-jvm21</code> (identical output — <code>OperatorOverloading.kt</code>)</summary>
+
+```kotlin
+// OperatorOverloading: generated by polypiler. Change the source, not this file.
+// Kotlin profile: kotlin2.0, JVM target 1.8.
+
+package operatoroverloading
+
+data class Money(val cents: Int = 0)
+
+fun total(a: Int, b: Int): Int = moneyOpAddition0(Money(a), Money(b)).cents
+
+private fun moneyOpAddition0(a: Money, b: Money): Money = Money(a.cents + b.cents)
+```
+
+</details>
 
 ## Hardware SIMD Vectorization (Boundary)
 
