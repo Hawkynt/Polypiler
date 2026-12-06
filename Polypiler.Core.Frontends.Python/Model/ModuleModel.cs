@@ -45,6 +45,12 @@ internal sealed record ImportBinding(string Module, string? Name, PyNode Node) {
 /// <summary>A module of the import: its functions, classes, constants, globals and imports.</summary>
 internal sealed class ModuleModel {
 
+  /// <summary>
+  /// The parameters whose default calls a function or a class of the module, in the order their defs
+  /// run: each is evaluated once, at import, into a variable of the module of its own (#2018).
+  /// </summary>
+  public List<Variable> DeferredDefaults { get; } = [];
+
   /// <summary>Describes a module.</summary>
   /// <param name="name">The name of the module, as an import names it.</param>
   /// <param name="file">The file the module is read from.</param>

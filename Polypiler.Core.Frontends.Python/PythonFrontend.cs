@@ -392,6 +392,23 @@ public static class PythonFrontend {
           global.Ir = new IrGlobal(Unique(module, global.Name, globals), PyTypes.Held(global.Type), Ir.Fit(value, PyTypes.Held(global.Type)));
           globals.Add(global.Ir);
         }
+
+        // A default that calls code of the module is a variable of its own, which the initializer gives its value (#2018).
+        // It starts as the zero of its type, which nothing reads before the initializer runs.
+        var lowering = new FunctionLowering(context, module, null);
+        foreach (var parameter in module.DeferredDefaults) {
+          var type = PyTypes.Ir(parameter.Type);
+          if (type.IsStruct || type.Element is { IsStruct: true }) {
+            diagnostics.Add(module.File.At(parameter.Default!, UnsupportedStatementDescriptor,
+              $"statement 'the default of parameter '{parameter.Name}' of the type {parameter.Type}, which calls code of the module,' is not supported by the Python frontend: a variable of the module holds no tuple"));
+            continue;
+          }
+
+          // The IR's own zero of an int, which an initializer of a global holds no arbitrary-precision constant for.
+          var held = new IrGlobal(Unique(module, $"_{parameter.Name}_default", globals), type, lowering.Nothing(parameter.Type) is { } zero and not IrBigConst ? zero : null);
+          parameter.DefaultValue = new ConstantValue(parameter.Type, null, held);
+          globals.Add(held);
+        }
       }
     }
 
@@ -408,6 +425,7 @@ public static class PythonFrontend {
       }
     }
 
+    var initializer = diagnostics.Count == 0 ? Defaults(modules, context, globals, lowered, diagnostics) : null;
     if (diagnostics.Count > 0)
       return new(null, [.. diagnostics.OrderBy(diagnostic => diagnostic.File == path ? 0 : 1).ThenBy(diagnostic => diagnostic.Line).ThenBy(diagnostic => diagnostic.Column)], [], []);
 
@@ -448,10 +466,101 @@ public static class PythonFrontend {
       Caveats = caveats,
       Types = [.. Tuples.Current.Structs, .. context.Types, .. Python.Semantics.PyHelpers.Types(variants)],
       Globals = [.. context.Tables, .. globals],
-      DynamicSemantics = dynamic ? Semantics.Language : null
+      DynamicSemantics = dynamic ? Semantics.Language : null,
+      Initializer = initializer
     };
+    if (initializer is not null && Raises(imported, modules) is { } raised)
+      return new(null, [raised], [], []);
+
     var contracts = options.RecordAnnotations ? Contracts(modules, notes) : [];
     return new(imported, [], [.. caveats.Select(id => new PythonCaveat(id, id == ImportFallback ? $"{_caveats[id]} (here: {string.Join(", ", collector.Fallbacks)})" : _caveats[id]))], contracts);
+  }
+
+  /// <summary>
+  /// The initializer that gives every default calling code of the module its value, in the order the
+  /// modules and their defs run (#2018), or <see langword="null"/> where there is none. A default whose
+  /// code reads or writes a variable of the module is refused: the initializer runs after every variable
+  /// has its first value, not where the def stands.
+  /// </summary>
+  private static string? Defaults(List<ModuleModel> modules, LoweringContext context, List<IrGlobal> globals, List<IrFunction> lowered, List<Diagnostic> diagnostics) {
+    var deferred = modules.SelectMany(module => module.DeferredDefaults.Select(parameter => (module, parameter))).ToList();
+    if (deferred.Count == 0)
+      return null;
+
+    var variables = modules.SelectMany(module => module.GlobalVariables.Values).Select(global => global.Ir!).ToHashSet();
+    var touching = Touching([.. lowered, .. context.Made], variables);
+    var statements = new List<IrStmt>();
+    var locals = new List<IrLocal>();
+    foreach (var (module, parameter) in deferred) {
+      try {
+        var (prefix, value, used) = new FunctionLowering(context, module, null).ModuleDefault(parameter.Default!, parameter.Type);
+        if (prefix.SelectMany(IrTree.Nodes).Concat(IrTree.Nodes(value)).OfType<IrCall>().Any(call => touching.Contains(call.Function)))
+          throw module.File.Refuse(parameter.Default!, UnsupportedStatementDescriptor,
+            $"statement 'the default of parameter '{parameter.Name}', which calls code that reads or writes a variable of the module,' is not supported by the Python frontend");
+
+        statements.AddRange(prefix);
+        statements.Add(new IrGlobalAssign(parameter.DefaultValue!.Table!, value));
+        locals.AddRange(used);
+      } catch (Refusal refusal) {
+        diagnostics.Add(refusal.Diagnostic);
+      }
+    }
+
+    var name = "__defaults";
+    while (lowered.Any(function => function.Name == name) || globals.Any(global => global.Name == name))
+      name += "_";
+
+    lowered.Add(new IrFunction(name, false, IrType.Void, [], locals, new IrBlock([.. statements, new IrReturn(null)])));
+    return name;
+  }
+
+  /// <summary>
+  /// The refusal of the first default that raises where the module is loaded, as a module-level
+  /// statement that raises is refused (#2018), or <see langword="null"/>: the interpreter runs the
+  /// initializer.
+  /// </summary>
+  private static Diagnostic? Raises(IrModule imported, List<ModuleModel> modules) {
+    try {
+      IrInterpreter.Instantiate(imported);
+      return null;
+    } catch (IrException exception) {
+      var (module, parameter) = modules.SelectMany(module => module.DeferredDefaults.Select(parameter => (module, parameter)))
+        .First(entry => Raises(imported, entry.parameter.DefaultValue!.Table!));
+      return module.File.At(parameter.Default!, UnsupportedStatementDescriptor,
+        $"statement 'the default of parameter '{parameter.Name}', which raises {Classes.PythonName(exception.Class)} when the module is imported,' is not supported by the Python frontend");
+    }
+  }
+
+  /// <summary>Whether the initializer raises before it has given a variable its value.</summary>
+  private static bool Raises(IrModule imported, IrGlobal held) {
+    var start = imported.Functions.First(function => function.Name == imported.Initializer);
+    var statements = start.Body.Statements;
+    var given = statements.OfType<IrGlobalAssign>().First(assign => ReferenceEquals(assign.Global, held));
+    var until = statements.TakeWhile(statement => !ReferenceEquals(statement, given)).Count() + 1;
+    var probe = imported with { Functions = [.. imported.Functions.Select(function => function == start ? function with { Body = new IrBlock([.. statements.Take(until), new IrReturn(null)]) } : function)] };
+    try {
+      IrInterpreter.Instantiate(probe);
+      return false;
+    } catch (IrException) {
+      return true;
+    }
+  }
+
+  /// <summary>The functions that read or write one of the variables, themselves or through a function they call.</summary>
+  private static HashSet<string> Touching(List<IrFunction> functions, HashSet<IrGlobal> variables) {
+    static IEnumerable<IrStmt> Statements(IrStmt statement)
+      => [statement, .. (statement is IrBlock block ? block.Statements : IrTree.Blocks(statement).SelectMany(nested => nested.Statements)).SelectMany(Statements)];
+    var calls = functions.ToDictionary(function => function.Name, function => IrTree.Nodes(function.Body).OfType<IrCall>().Select(call => call.Function).ToHashSet());
+    var touching = functions.Where(function => IrTree.Nodes(function.Body).OfType<IrGlobalRef>().Any(read => variables.Contains(read.Global))
+      || Statements(function.Body).OfType<IrGlobalAssign>().Any(write => variables.Contains(write.Global))).Select(function => function.Name).ToHashSet();
+    for (var changed = true; changed;) {
+      changed = false;
+      foreach (var (function, called) in calls)
+        if (!touching.Contains(function) && called.Overlaps(touching))
+          changed = touching.Add(function);
+    }
+
+    return touching;
   }
 
   /// <summary>The names the functions of a module have in the IR: their own in the module the import started from, the module's before them in another.</summary>
