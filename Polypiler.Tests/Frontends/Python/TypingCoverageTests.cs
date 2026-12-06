@@ -227,7 +227,7 @@ public sealed class TypingCoverageTests {
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 
   /// <summary>A field hinted None is refused. Each is refused with exactly these diagnostics.</summary>
-  [TestCase("from dataclasses import dataclass\n\n@dataclass\nclass D:\n    x: None\n\ndef f(n: int) -> int:\n    return 0\n", "snippet.py(5,8): error PLY1801: the type hint 'None' of the field 'x' of 'D' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K] (K an int, a bool, a str or a plain class), T | None and the classes of the module")]
+  [TestCase("from dataclasses import dataclass\n\n@dataclass\nclass D:\n    x: None\n\ndef f(n: int) -> int:\n    return 0\n", "snippet.py(5,8): error PLY1801: the type hint 'None' of the field 'x' of 'D' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K], frozenset[K] (K an int, a bool, a str or a plain class), T | None and the classes of the module")]
   public void Hints_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 

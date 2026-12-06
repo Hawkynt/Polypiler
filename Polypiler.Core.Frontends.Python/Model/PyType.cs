@@ -100,7 +100,7 @@ internal enum PyKind {
 /// </summary>
 internal sealed class PyType : IEquatable<PyType> {
 
-  private PyType(PyKind kind, PyType? element = null, IReadOnlyList<PyType>? items = null, ClassModel? @class = null, PyType? key = null, IReadOnlyList<FunctionModel>? targets = null, IReadOnlyList<PyNode>? lambdas = null) {
+  private PyType(PyKind kind, PyType? element = null, IReadOnlyList<PyType>? items = null, ClassModel? @class = null, PyType? key = null, IReadOnlyList<FunctionModel>? targets = null, IReadOnlyList<PyNode>? lambdas = null, bool frozen = false) {
     this.Kind = kind;
     this.Element = element;
     this.Items = items ?? [];
@@ -108,6 +108,7 @@ internal sealed class PyType : IEquatable<PyType> {
     this.Key = key;
     this.Targets = targets ?? [];
     this.Lambdas = lambdas ?? [];
+    this.IsFrozen = frozen;
   }
 
   /// <summary>The functions of the import a function value can be, in the order they were met; empty for every other type.</summary>
@@ -124,6 +125,9 @@ internal sealed class PyType : IEquatable<PyType> {
 
   /// <summary>The key type of a dict; otherwise <see langword="null"/>.</summary>
   public PyType? Key { get; }
+
+  /// <summary>Whether a set is a <c>frozenset</c>, which nothing changes; a frozenset and a set are two types.</summary>
+  public bool IsFrozen { get; }
 
   /// <summary>The types of the positions of a tuple; empty for every other type.</summary>
   public IReadOnlyList<PyType> Items { get; }
@@ -185,8 +189,8 @@ internal sealed class PyType : IEquatable<PyType> {
   /// <summary>A dict from keys of a type to values of a type.</summary>
   public static PyType Dict(PyType key, PyType value) => new(PyKind.Dict, value, key: key);
 
-  /// <summary>A set of elements of a type.</summary>
-  public static PyType Set(PyType element) => new(PyKind.Set, element);
+  /// <summary>A set of elements of a type, or a <c>frozenset</c> of them.</summary>
+  public static PyType Set(PyType element, bool frozen = false) => new(PyKind.Set, element, frozen: frozen);
 
   /// <summary>A function taking values of the parameter types and returning one of the result type, one of the targets or of the lambdas.</summary>
   public static PyType Function(IReadOnlyList<PyType> parameters, PyType result, IReadOnlyList<FunctionModel> targets, IReadOnlyList<PyNode>? lambdas = null)
@@ -220,7 +224,8 @@ internal sealed class PyType : IEquatable<PyType> {
   public bool Equals(PyType? other)
     => other is not null && this.Kind == other.Kind && Equals(this.Element, other.Element) && Equals(this.Key, other.Key) && ReferenceEquals(this.Class, other.Class) && this.Items.SequenceEqual(other.Items)
       && this.Targets.Count == other.Targets.Count && this.Targets.All(target => other.Targets.Contains(target))
-      && this.Lambdas.Count == other.Lambdas.Count && this.Lambdas.All(lambda => other.Lambdas.Contains(lambda));
+      && this.Lambdas.Count == other.Lambdas.Count && this.Lambdas.All(lambda => other.Lambdas.Contains(lambda))
+      && this.IsFrozen == other.IsFrozen;
 
   /// <inheritdoc/>
   public override bool Equals(object? obj) => this.Equals(obj as PyType);
@@ -252,7 +257,7 @@ internal sealed class PyType : IEquatable<PyType> {
     PyKind.Range => "range",
     PyKind.Table => $"tuple[{this.Element}, ...]",
     PyKind.Dict => $"dict[{this.Key}, {this.Element}]",
-    PyKind.Set => $"set[{this.Element}]",
+    PyKind.Set => $"{(this.IsFrozen ? "frozenset" : "set")}[{this.Element}]",
     PyKind.Variant => "None | bool | int | float | str",
     PyKind.File => this.Element!.Kind == PyKind.Bytes ? "BufferedIOBase" : "TextIOWrapper",
     PyKind.Function => $"Callable[[{string.Join(", ", this.Items)}], {this.Element}]",
@@ -362,8 +367,8 @@ internal static class PyTypes {
           PyKind.Cursor => PyType.Cursor(element),
           _ => PyType.Table(element)
         } : null;
-      case PyKind.Set:
-        return Exact(first.Element!, second.Element!) is { } member ? PyType.Set(member) : null;
+      case PyKind.Set when first.IsFrozen == second.IsFrozen:
+        return Exact(first.Element!, second.Element!) is { } member ? PyType.Set(member, first.IsFrozen) : null;
       case PyKind.Dict:
         return Exact(first.Key!, second.Key!) is { } key && Exact(first.Element!, second.Element!) is { } value ? PyType.Dict(key, value) : null;
       case PyKind.Tuple when first.Items.Count == second.Items.Count:

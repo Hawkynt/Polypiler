@@ -17,6 +17,11 @@ namespace Polypiler.Core.Frontends.Python.Lowering;
 /// </summary>
 internal sealed partial class FunctionLowering {
 
+  /// <summary>The methods of a set that change it, which a frozenset does not have.</summary>
+  private static readonly HashSet<string> _changes = [
+    "add", "remove", "discard", "pop", "clear", "update", "intersection_update", "difference_update", "symmetric_difference_update"
+  ];
+
   /// <summary>The type of the keys of a dict, or of the elements of a set.</summary>
   private static PyType KeyType(PyType collection) => collection.Kind == PyKind.Dict ? collection.Key! : collection.Element!;
 
@@ -100,7 +105,10 @@ internal sealed partial class FunctionLowering {
     return (this.Effect(this.Helpers.Drain(sequence, Ref(target))), type);
   }
 
-  /// <summary><c>dict()</c>, <c>dict(d)</c>, <c>dict([d, ]k=v, …)</c>, <c>set()</c>, <c>set(s)</c> and <c>set(it)</c>; any other form is refused.</summary>
+  /// <summary>
+  /// <c>dict()</c>, <c>dict(d)</c>, <c>dict([d, ]k=v, …)</c>, <c>set()</c>, <c>set(s)</c> and <c>set(it)</c>, and <c>frozenset</c> of
+  /// the same; any other form is refused. A copy of a set or a frozenset is of the type the name gives.
+  /// </summary>
   private (IrExpr, PyType) NewCollection(PyNode call, string name, PyType? expected) {
     var arguments = call.Nodes("args");
     if (name == "dict" && call.Nodes("keywords").Count > 0 && arguments.Count < 2)
@@ -125,7 +133,7 @@ internal sealed partial class FunctionLowering {
 
     if (source.Kind == PyKind.Set) {
       var copied = this.Value(arguments[0]);
-      return (this.Effect(this.Helpers.SetCopy(copied.Value, PyTypes.Ir(copied.Type))), copied.Type);
+      return (this.Effect(this.Helpers.SetCopy(copied.Value, PyTypes.Ir(copied.Type))), PyType.Set(copied.Type.Element!, name == "frozenset"));
     }
 
     var made = this.CollectionType(call, expected);
@@ -217,6 +225,9 @@ internal sealed partial class FunctionLowering {
     if (call.Nodes("keywords").Count > 0)
       throw this.DictRefusal(call, $"{name} with keyword arguments");
 
+    if (type.IsFrozen && _changes.Contains(name))
+      throw this.DictRefusal(call, $"{name} of a frozenset", ", as a frozenset has no such attribute");
+
     switch (name) {
       case "clear" when arguments.Count == 0:
         return (this.Effect(new IrCollection(dict ? IrCollectionOp.MapClear : IrCollectionOp.SetClear, IrType.Void, [receiver.Value])), PyType.None);
@@ -267,7 +278,7 @@ internal sealed partial class FunctionLowering {
       case "update" when !dict:
         return this.SetUpdate(call, receiver);
       default:
-        throw this.DictRefusal(call, dict ? $"dict.{name}" : $"set.{name}", " with these arguments");
+        throw this.DictRefusal(call, $"{(dict ? "dict" : type.IsFrozen ? "frozenset" : "set")}.{name}", " with these arguments");
     }
   }
 

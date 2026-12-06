@@ -126,7 +126,7 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
         diagnostics.Add(this.File.At(variable.Node, PythonFrontend.MissingTypeDescriptor,
           $"the type of '{variable.Name}' in '{function.Qualified}' is not known: "
           + (variable.Type.Kind == PyKind.List ? "nothing tells the type of its elements; add a type hint such as 'list[int]'"
-            : variable.Type.Kind is PyKind.Dict or PyKind.Set ? $"nothing tells the type of its {(variable.Type.Kind == PyKind.Dict ? "keys and values; add a type hint such as 'dict[str, int]'" : "elements; add a type hint such as 'set[int]'")}"
+            : variable.Type.Kind is PyKind.Dict or PyKind.Set ? $"nothing tells the type of its {(variable.Type.Kind == PyKind.Dict ? "keys and values; add a type hint such as 'dict[str, int]'" : $"elements; add a type hint such as '{(variable.Type.IsFrozen ? "frozenset" : "set")}[int]'")}"
             : "no value of a known type reaches it")));
 
       if (function.Returns.IsIncomplete && !(function.Returns.Kind == PyKind.Unknown && function.Owner is not null && function.Name == "__init__"))
@@ -540,7 +540,7 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
     if (current.Kind is not (PyKind.List or PyKind.Set) || !current.Element!.IsIncomplete)
       return;
 
-    this.Target(function, container, current.Kind == PyKind.List ? PyType.List(element) : PyType.Set(element));
+    this.Target(function, container, current.Kind == PyKind.List ? PyType.List(element) : PyType.Set(element, current.IsFrozen));
   }
 
   /// <summary>

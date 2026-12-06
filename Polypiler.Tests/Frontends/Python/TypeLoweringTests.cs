@@ -165,7 +165,7 @@ public sealed class TypeLoweringTests {
   [TestCase("    x = c.__dict__\n", "error PLY1844: attribute '__dict__' of class 'c' is created dynamically")]
   [TestCase("    x = {**{1: 2}}\n", "error PLY1842: dict or set operation '**{1: 2} in a display' is not supported")]
   [TestCase("    for x in {1, 2}:\n        pass\n", "error PLY1842: dict or set operation 'iteration over a set, whose order Python leaves to the hash,' is not supported")]
-  [TestCase("    x = frozenset()\n", "error PLY1842: dict or set operation 'frozenset()' is not supported")]
+  [TestCase("    x = frozenset([1], [2])\n", "error PLY1842: dict or set operation 'frozenset([1], [2])' is not supported")]
   [TestCase("    c.popitem()\n", "error PLY1842: dict or set operation 'popitem' is not supported")]
   [TestCase("    f.a = 2\n", "error PLY1840: 'assignment to the field a of the frozen F, which raises FrozenInstanceError,'")]
   [TestCase("    raise\n", "error PLY1843: exception construct 'raise outside an except clause' is not supported")]

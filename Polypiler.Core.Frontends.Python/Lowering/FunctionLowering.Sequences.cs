@@ -657,7 +657,7 @@ internal sealed partial class FunctionLowering {
       case "tuple" when arguments.Count == 1:
         var tuple = this.Value(arguments[0]);
         return tuple.Type.Kind == PyKind.Tuple ? tuple : throw this.Refuse(call, PythonFrontend.UnsupportedSequenceDescriptor, $"sequence operation 'tuple of a value of the type {tuple.Type}, whose length is not known' is not supported by the Python frontend");
-      case "dict" or "set":
+      case "dict" or "set" or "frozenset":
         return this.NewCollection(call, name, expected);
       case "sorted":
         return this.Sorted(call);
