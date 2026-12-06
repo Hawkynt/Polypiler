@@ -41,11 +41,15 @@ public sealed class SubsetCheckTests {
   public void Targets_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 
-  /// <summary>A module-level call of a function or of a plain class, which would run code at import, is refused. Each is refused with exactly these diagnostics.</summary>
+  /// <summary>
+  /// A module-level call of a function or of a plain class, which would run code at import, is refused
+  /// but in the value of an assignment to one name, which the initializer runs (#2028). Each is refused
+  /// with exactly these diagnostics.
+  /// </summary>
   [TestCase("from enum import Enum\n\nclass E(Enum):\n    A = 1\n\nX = E(1)\nY = ValueError(\"x\")\n\ndef f(n: int) -> int:\n    return 0\n", "snippet.py(7,5): error PLY1810: statement 'module-level ValueError(\"x\")' of the type ValueError is not supported by the Python frontend")]
   [TestCase("Y = ValueError(\"x\")\n\ndef f(n: int) -> int:\n    return 0\n", "snippet.py(1,5): error PLY1810: statement 'module-level ValueError(\"x\")' of the type ValueError is not supported by the Python frontend")]
-  [TestCase("def g(x: int) -> int:\n    return x\n\nX = g(1)\n", "snippet.py(4,5): error PLY1810: statement 'module-level call of g, which runs code of the module when it is imported,' is not supported by the Python frontend")]
-  [TestCase("class D:\n    def __init__(self) -> None:\n        self.v = 1\n\nX = D()\n", "snippet.py(5,5): error PLY1810: statement 'module-level call of D, which runs code of the module when it is imported,' is not supported by the Python frontend")]
+  [TestCase("def g(x: int) -> int:\n    return x\n\nX = 1\nX += g(1)\n", "snippet.py(5,6): error PLY1810: statement 'module-level call of g, which runs code of the module when it is imported,' is not supported by the Python frontend")]
+  [TestCase("class D:\n    def __init__(self) -> None:\n        self.v = 1\n\nX = Y = D()\n", "snippet.py(5,9): error PLY1810: statement 'module-level call of D, which runs code of the module when it is imported,' is not supported by the Python frontend")]
   public void ModuleCalls_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 
