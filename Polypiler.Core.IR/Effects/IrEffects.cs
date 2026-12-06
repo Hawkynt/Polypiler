@@ -577,7 +577,7 @@ public sealed class IrEffectTable {
             this.Add(callee(creation.Constructor.Function));
 
           return;
-        case IrInvoke or IrMethodCall or IrSequence or IrArraySequence or IrCollection or IrAwait or IrAsync or IrHost or IrForeignCall or IrLastError:
+        case IrInvoke or IrMethodCall or IrSequence or IrCursor or IrArraySequence or IrCollection or IrAwait or IrAsync or IrHost or IrForeignCall or IrLastError:
           this.Worst();
           return;
         case IrArrayLength or IrConstRef or IrStrConst or IrNull or IrStructNew or IrStructDefault or IrFieldLoad or IrFunctionRef

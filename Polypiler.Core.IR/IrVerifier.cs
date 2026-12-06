@@ -471,6 +471,9 @@ public static partial class IrVerifier {
         case IrSequence operation:
           this.SequenceOperation(operation);
           break;
+        case IrCursor operation:
+          this.CursorOperation(operation);
+          break;
         case IrAwait or IrAsync:
           this.AsyncExpression(expression);
           break;

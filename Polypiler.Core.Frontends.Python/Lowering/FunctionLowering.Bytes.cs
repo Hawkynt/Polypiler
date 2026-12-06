@@ -43,7 +43,7 @@ internal sealed partial class FunctionLowering {
         return (this.Effect(this.Helpers.ZeroBytes(this.Integer(this.Plain(source, call)).Item1)), type);
       case PyKind.Bytes or PyKind.ByteArray:
         return (this.Effect(this.Helpers.BytesCopy(source.Value)), type);
-      case PyKind.List or PyKind.Iterator or PyKind.Table when ExpressionTypes.Element(source.Type) is { Kind: PyKind.Int or PyKind.Bool } element:
+      case PyKind.List or PyKind.Iterator or PyKind.Range or PyKind.Table when ExpressionTypes.Element(source.Type) is { Kind: PyKind.Int or PyKind.Bool } element:
         var integers = element.Kind == PyKind.Int ? this.Sequence(call, source) : this.Widened(this.Sequence(call, source), element);
         return (this.Effect(this.Helpers.BytesOf(integers)), type);
       case PyKind.Str:

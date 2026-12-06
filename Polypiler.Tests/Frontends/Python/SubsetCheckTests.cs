@@ -185,8 +185,6 @@ public sealed class SubsetCheckTests {
   [TestCase("def f(n: int) -> str:\n    return bin(n)\n", "snippet.py(2,12): error PLY1822: string operation 'bin(n)' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> str:\n    return ascii(n)\n", "snippet.py(2,12): error PLY1822: string operation 'ascii(n)' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> int:\n    return memoryview(n)\n", "snippet.py(2,12): error PLY1820: sequence operation 'memoryview' is not supported by the Python frontend")]
-  [TestCase("def f(n: int) -> int:\n    return iter(n)\n", "snippet.py(2,12): error PLY1820: sequence operation 'iter' is not supported by the Python frontend")]
-  [TestCase("def f(n: int) -> int:\n    return next(n)\n", "snippet.py(2,12): error PLY1820: sequence operation 'next' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> int:\n    return super()\n", "snippet.py(2,12): error PLY1840: 'super()' is outside the first Python subset (dataclasses, simple final classes, enums)")]
   [TestCase("def f(n: int) -> int:\n    return frobnicate(n)\n", "snippet.py(2,12): error PLY1833: 'frobnicate' is neither part of this import nor in the Python call map")]
   public void UnknownNames_AreRefused(string source, string expected)

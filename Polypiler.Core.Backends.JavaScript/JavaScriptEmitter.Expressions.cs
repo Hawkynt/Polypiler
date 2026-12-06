@@ -126,6 +126,8 @@ public static partial class JavaScriptEmitter {
           return this.FunctionValue(expression);
         case IrArraySequence sequence:
           return this.ArraySequence(sequence);
+        case IrCursor cursor:
+          return this.CursorWrite(cursor);
         case IrAwait or IrAsync:
           return this.AsyncWrite(expression);
         case IrHost operation:
