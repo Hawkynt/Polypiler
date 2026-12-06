@@ -114,19 +114,12 @@ public sealed class JavaScriptInferenceTests {
     Assert.That(new[] { 1, 2, 3 }.Select(n => IrInterpreter.Call(module, "f", [n])), Is.EqualTo(new object[] { 2, 2, 0 }));
   }
 
-  /// <summary>Test design 11: a place that values of two kinds reach is PLY1105, at the value that made it two.</summary>
-  [TestCase("function f(n) { let x = 1; x = true; return 1; }", "'x' holds both number and boolean", 32)]
-  [TestCase("function f(n) { let x = true; x = n > 1 ? 2 : 3; return 1; }", "'x' holds both boolean and number", 35)]
+  /// <summary>Test design 11: a place that values of two kinds reach that no variant holds both of is PLY1105, at the value that made it two (#1593).</summary>
   [TestCase("function f(n) { let x = 1; x = 1n; return 1; }", "'x' holds both number and bigint", 32)]
   [TestCase("function f(n) { let x = new Uint8Array(1); x = new Int8Array(1); return 1; }", "'x' holds both uint8[] and int8[]", 48)]
   [TestCase("function f(n) { let x = [1]; x = new Int32Array(1); return 1; }", "'x' holds both int32[] and int32[]", 34)]
   [TestCase("function f(n) { let x = new Float64Array(1); x = [0.5]; return 1; }", "'x' holds both float64[] and float64[]", 50)]
-  [TestCase("function f(n) { let x = 1; x = true; x = 1n; return 1; }", "'x' holds both number and boolean", 32)]
-  [TestCase("function g() { } function f(n) { let x = 1; x = g(); return 1; }", "'x' holds both number and undefined", 49)]
-  [TestCase("function f(n) { let t = n > 1; t++; return 1; }", "'t' holds both boolean and number", 32)]
-  [TestCase("function f(n) { let t = n > 1; return t++; }", "'t' holds both boolean and number", 39)]
-  [TestCase("function f(n) { if (n > 1) return 1; return true; }", "'f' holds both number and boolean", 45)]
-  [TestCase("/** @param {boolean} t */ function f(t) { t = 1; return 1; }", "'t' holds both boolean and number", 47)]
+  [TestCase("function f(n) { let x = 1; x = true; x = 1n; return 1; }", "'x' holds both a variant and bigint", 42)]
   public void ValuesOfTwoKinds_AreRefused(string source, string message, int column) {
     var diagnostics = JavaScriptFrontend.Import("snippet.mjs", source).Diagnostics;
     Assert.That(diagnostics.Select(diagnostic => diagnostic.ToString()), Does.Contain($"snippet.mjs(1,{column}): error PLY1105: {message}"));
@@ -140,8 +133,9 @@ public sealed class JavaScriptInferenceTests {
   public void CalleeTheCallersDisagreeOn_IsRefusedWithItsCalls() {
     Assert.That(JavaScriptFrontend.Import("snippet.mjs", "function g(x) { return 1; } export function f() { return g(1) + g(true); }").Module!.Functions.Select(function => function.Name),
       Is.EqualTo(new[] { "g<i32>", "g<bool>", "f" }));
-    Assert.That(JavaScriptFrontend.Import("snippet.mjs", "export function g(x) { return x; } export function f() { return g(1) + g(true); }").Diagnostics.Select(diagnostic => diagnostic.Message),
-      Has.Some.Contains("'a call of g, which cannot be imported' is not supported yet"));
+    // An exported one takes a variant, which both calls pass (#1593): 1 + true is 2, as node gives.
+    Assert.That(IrInterpreter.Call(JavaScriptFrontend.Import("snippet.mjs", "export function g(x) { return x; } export function f() { return g(1) + g(true); }").Module!, "f", []),
+      Is.EqualTo(new IrVariant(IrVariantTag.F64, 2.0)));
 
     // A parameter that is handed nothing has no type either.
     Assert.That(JavaScriptFrontend.Import("snippet.mjs", "function h() { } function g(x) { return 1; } export function f() { return g(h()); }").Diagnostics.Select(diagnostic => diagnostic.Message), Is.EqualTo(new[] {
@@ -149,8 +143,8 @@ public sealed class JavaScriptInferenceTests {
       "'a call of g, which cannot be imported' is not supported yet"
     }));
 
-    // A call whose value is not used does not care what the function returns; the function is refused for itself.
-    Assert.That(Refusal("function g(n) { if (n > 1) return 1; return true; } export function f() { g(1); }").Message, Is.EqualTo("'g' holds both number and boolean"));
+    // A call whose value is not used does not care what the function returns, a variant here (#1593).
+    Assert.That(JavaScriptFrontend.Import("snippet.mjs", "function g(n) { if (n > 1) return 1; return true; } export function f() { g(1); }").Module!.Functions.Single(function => function.Name == "g").ReturnType, Is.EqualTo(IrType.Variant));
 
     // What a function without a bounded result returns has no bound in its callers either.
     Assert.That(JavaScriptFrontend.Import("snippet.mjs", "function g() { return 2n * 3n; } export function f() { return g(); }").Diagnostics.Select(diagnostic => diagnostic.Message), Is.EqualTo(new[] {

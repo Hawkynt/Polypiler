@@ -17,24 +17,63 @@ namespace Polypiler.Core.Frontends.Python.Lowering;
 /// </summary>
 internal sealed partial class FunctionLowering {
 
-  /// <summary><c>raise E</c>, <c>raise E("m")</c>, <c>raise e</c>, and bare <c>raise</c>, which raises the exception being handled again.</summary>
+  /// <summary>
+  /// <c>raise E</c>, <c>raise E("m")</c>, <c>raise e</c>, and bare <c>raise</c>, which raises the
+  /// exception being handled again. <c>raise E from C</c> makes <c>E</c>, then <c>C</c>, and raises
+  /// <c>E</c>: the cause shows only in a traceback and in <c>__cause__</c>, which the import does not
+  /// take, so a cause is evaluated for what it does and not kept.
+  /// </summary>
   private IEnumerable<IrStmt> RaiseStatement(PyNode statement) {
     if (statement.Node("exc") is not { } raised)
       return [new IrRethrow()];
 
-    var callee = raised.Is("Call") ? raised.Node("func")! : raised;
-    if (callee.Is("Name") && this.Scope.Resolve(callee) == Binding.Class && this.Scope.Class(callee) is { IsException: true } type) {
-      if (raised.Is("Call"))
-        return [new IrThrow(this.Construct(raised, type).Item1)];
+    var exception = this.Raised(raised);
+    if (statement.Node("cause") is not { } cause)
+      return [new IrThrow(exception)];
 
+    // The cause's own statements and what it does run after the exception is made: it is held first.
+    var held = this._prefix.Count;
+    var made = this.Cause(cause);
+    List<IrStmt> effects = [.. this._prefix.Skip(held), .. made is null ? [] : new IrStmt[] { new IrExprStmt(made) }];
+    this._prefix.RemoveRange(held, this._prefix.Count - held);
+    if (effects.Count == 0)
+      return [new IrThrow(exception)];
+
+    var temporary = this.Fresh("raised", exception.Type);
+    return [new IrDeclare(temporary, exception), .. effects, new IrThrow(Ref(temporary))];
+  }
+
+  /// <summary>The exception a <c>raise</c> raises: a class of exception made without a message or with one, or an exception.</summary>
+  private IrExpr Raised(PyNode raised) {
+    var callee = raised.Is("Call") ? raised.Node("func")! : raised;
+    if (callee.Is("Name") && this.Scope.Resolve(callee) == Binding.Class && this.Scope.Class(callee) is { IsException: true } type)
       // A class raised without arguments: an exception whose message is empty, as str(e) gives it.
-      return [new IrThrow(this.NewException(type, new IrStrConst("")))];
-    }
+      return raised.Is("Call") ? this.Construct(raised, type).Item1 : this.NewException(type, new IrStrConst(""));
 
     var value = this.Value(raised);
     return value.Type is { Kind: PyKind.Object, Class.IsException: true }
-      ? [new IrThrow(value.Value)]
+      ? value.Value
       : throw this.Refuse(raised, PythonFrontend.UnsupportedExceptionDescriptor, $"exception construct 'raise of a value of the type {value.Type}, which raises TypeError,' is not supported by the Python frontend");
+  }
+
+  /// <summary>
+  /// What the cause of <c>raise … from</c> does, or <see langword="null"/> where it does nothing: a
+  /// class of exception, an exception made of a message, <c>None</c>, or a value of an exception or
+  /// an optional one. Any other cause raises <c>TypeError</c> in CPython and is refused.
+  /// </summary>
+  private IrExpr? Cause(PyNode cause) {
+    var callee = cause.Is("Call") ? cause.Node("func")! : cause;
+    if (callee.Is("Name") && this.Scope.Resolve(callee) == Binding.Class)
+      return cause.Nodes("args") is [var message] ? Effect(this.Value(message).Value) : null;
+
+    // None, or a call that gives None, is evaluated as a statement is: no value is held.
+    var value = this.TypeOf(cause).Kind == PyKind.None ? this.Lower(cause) : this.Value(cause);
+    var exception = value.Type.Kind == PyKind.Optional ? value.Type.Element! : value.Type;
+    return value.Type.Kind == PyKind.None || exception is { Kind: PyKind.Object, Class.IsException: true }
+      ? Effect(value.Value)
+      : throw this.Refuse(cause, PythonFrontend.UnsupportedExceptionDescriptor, $"exception construct 'raise … from a value of the type {value.Type}, which raises TypeError,' is not supported by the Python frontend");
+
+    static IrExpr? Effect(IrExpr value) => value is IrConst or IrBigConst or IrLocalRef or IrStrConst or IrConstRef ? null : value;
   }
 
   /// <summary>
@@ -44,7 +83,7 @@ internal sealed partial class FunctionLowering {
   /// <c>finally</c> around all of it.
   /// </summary>
   private IEnumerable<IrStmt> Try(PyNode statement) {
-    if (this.Function.IsGenerator && statement.Nodes("handlers").Count > 0 && ContainsYield(statement.Nodes("body")))
+    if (this.Function.IsGenerator && statement.Nodes("handlers").Count > 0 && ScopeResolver.ContainsYield(statement.Nodes("body")))
       throw this.Refuse(statement, PythonFrontend.EscapingFunctionDescriptor, SubsetCheck.Escaping(this.Function.Name) + " (a yield inside a try with except: #760)");
 
     var body = this.Statements(statement.Nodes("body"));
@@ -54,18 +93,22 @@ internal sealed partial class FunctionLowering {
       body.Add(Assign(completed, Bool(true)));
 
     var catches = new List<IrCatch>();
-    var selecting = new List<(IrIoErrorKind Kind, bool Equal)?>();
+    var selecting = new List<System.Func<IrExpr, IrExpr>?>();
     foreach (var handler in statement.Nodes("handlers")) {
       var classes = handler.Node("type") is not { } named ? [(IrExceptionClass.Exception, null)]
         : (named.Is("Tuple") ? named.Nodes("elts") : [named]).SelectMany(name => {
           var type = this.HandlerClass(name);
-          return Classes.Caught(type).Select(caught => (caught, Classes.Selects(type)));
-        }).ToList<(IrClassType Class, (IrIoErrorKind Kind, bool Equal)? Selects)>();
+          return Classes.Caught(type).Select(caught => (caught, this.Selection(type, caught)));
+        }).ToList<(IrClassType Class, System.Func<IrExpr, IrExpr>? Selects)>();
       foreach (var (caught, selects) in classes) {
         IrLocal? local = null;
         var handled = new List<IrStmt>();
         if (handler.Text("name") is { } variableName) {
           var variable = this.Function.Find(variableName)!;
+          // LookupError's handler also catches the library's index and key errors, which its class cannot hold.
+          if (PyTypes.Ir(variable.Type).ClassType is { } held && !caught.DerivesFrom(held))
+            throw this.Unsupported(handler, $"except {this.Quote(handler.Node("type")!)} as {variableName}, which also catches {Classes.PythonName(caught)},");
+
           local = this.Fresh(variableName + "Caught", IrType.Object(caught));
           handled.Add(Assign(this.Local(variable), new IrCast(PyTypes.Ir(variable.Type), Ref(local))));
         }
@@ -99,13 +142,30 @@ internal sealed partial class FunctionLowering {
   }
 
   /// <summary>
-  /// The clauses of a <c>try</c> one of whose handlers selects the IR's error of the host by its kind
-  /// (#1761), as the one clause Python's handlers are: every exception caught, then each handler tested
-  /// in its order - its class, and the kind for a subclass of <c>OSError</c> - and the exception raised
-  /// again where none matches. The test runs when the exception reaches the handlers, after the
-  /// <c>finally</c> blocks inside the <c>try</c>, as Python runs it; a filter of the IR would run before them.
+  /// What a handler of a class tests beyond the class, given the exception: the kind of the IR's error
+  /// of the host for a subclass of <c>OSError</c> (#1761), and for <c>except Exception</c> that the
+  /// exception is no <c>SystemExit</c>, which derives from <c>BaseException</c> only (#1740);
+  /// <see langword="null"/> where the class is all.
   /// </summary>
-  private IrCatch Selected(IReadOnlyList<IrCatch> catches, IReadOnlyList<(IrIoErrorKind Kind, bool Equal)?> selecting) {
+  private System.Func<IrExpr, IrExpr>? Selection(ClassModel type, IrClassType caught) {
+    if (Classes.Selects(type) is { } select)
+      return error => Binary(select.Equal ? IrBinaryOp.Equal : IrBinaryOp.NotEqual, new IrFieldLoad(new IrCast(IrType.Object(caught), error), IrExceptionClass.Kind), Int32((int)select.Kind));
+
+    if (type is not { Name: "Exception", Kind: ClassKind.BuiltinException } || !this._context.ExitsBySystemExit)
+      return null;
+
+    var exit = this.DeclaredException(PySystemExit.Name).Type;
+    return error => Not(new IrTypeTest(error, IrType.Object(exit)));
+  }
+
+  /// <summary>
+  /// The clauses of a <c>try</c> one of whose handlers tests more than its class (see
+  /// <see cref="Selection"/>), as the one clause Python's handlers are: every exception caught, then
+  /// each handler tested in its order and the exception raised again where none matches. The test runs
+  /// when the exception reaches the handlers, after the <c>finally</c> blocks inside the <c>try</c>, as
+  /// Python runs it; a filter of the IR would run before them.
+  /// </summary>
+  private IrCatch Selected(IReadOnlyList<IrCatch> catches, IReadOnlyList<System.Func<IrExpr, IrExpr>?> selecting) {
     var error = this.Fresh("error", IrType.Object(IrExceptionClass.Exception));
     IrStmt chain = new IrRethrow();
     for (var index = catches.Count - 1; index >= 0; --index) {
@@ -113,7 +173,7 @@ internal sealed partial class FunctionLowering {
       var cast = new IrCast(IrType.Object(clause.Class), Ref(error));
       IrExpr test = clause.Class == IrExceptionClass.Exception ? Bool(true) : new IrTypeTest(Ref(error), IrType.Object(clause.Class));
       if (selects is { } select)
-        test = Binary(IrBinaryOp.LogicalAnd, test, Binary(select.Equal ? IrBinaryOp.Equal : IrBinaryOp.NotEqual, new IrFieldLoad(cast, IrExceptionClass.Kind), Int32((int)select.Kind)));
+        test = clause.Class == IrExceptionClass.Exception ? select(Ref(error)) : Binary(IrBinaryOp.LogicalAnd, test, select(Ref(error)));
 
       var body = new List<IrStmt>();
       if (clause.Local is { } local)
@@ -134,13 +194,6 @@ internal sealed partial class FunctionLowering {
 
     return type;
   }
-
-  /// <summary>Whether statements hold a <c>yield</c> outside the functions nested in them.</summary>
-  private static bool ContainsYield(IReadOnlyList<PyNode> statements)
-    => statements.Any(statement => statement.Kind != "FunctionDef"
-      && (ScopeResolver.Expressions(statement).Any(expression => ScopeResolver.Walk(expression).Any(node => node.Kind is "Yield" or "YieldFrom"))
-        || ContainsYield(statement.Nodes("body")) || ContainsYield(statement.Nodes("orelse")) || ContainsYield(statement.Nodes("finalbody"))
-        || statement.Nodes("handlers").Any(handler => ContainsYield(handler.Nodes("body")))));
 
   /// <summary>
   /// A nested <c>def</c>: the function value assigned to the local that holds it, made where the

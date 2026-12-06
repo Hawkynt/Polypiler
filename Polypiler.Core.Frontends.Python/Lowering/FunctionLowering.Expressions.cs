@@ -133,6 +133,8 @@ internal sealed partial class FunctionLowering {
       case Binding.Global:
         var global = this._module.GlobalVariables[id];
         return (new IrGlobalRef(global.Ir!), global.Type);
+      case Binding.Import when this._module.Imports[id] is { User: null, Module: "sys", Name: { } member } && LibraryCallMap.SysValue(member) is not null:
+        return this.SysValue(name, member);
       case Binding.Import when LibraryCallMap.Constant(this._module.Imports[id], null) is { } constant:
         return (constant.Value, constant.Type);
       case Binding.Import when this._module.Imports[id] is { User: { } user, Name: { } imported } && user.Constants.TryGetValue(imported, out var held):
@@ -378,6 +380,9 @@ internal sealed partial class FunctionLowering {
   private IrExpr Compare(PyNode expression) {
     var ops = expression.Nodes("ops");
     var operands = expression.Nodes("comparators");
+    if (ops.Count == 1 && this.VersionComparison(expression.Node("left")!, ops[0].Kind, operands[0]) is { } folded)
+      return folded;
+
     var left = this.Operand(expression.Node("left")!, ops[0].Kind);
     IrExpr? result = null;
     for (var index = 0; index < ops.Count; ++index) {
@@ -528,6 +533,9 @@ internal sealed partial class FunctionLowering {
       case PyKind.Optional when type.Element!.Kind == PyKind.Object:
         // None equals only None; an object compares by its __eq__ only with another object.
         return this.Effect(this.Helpers.OptionalEqual(left, right, PyTypes.Ir(type), (a, b) => this.SameTypeEquality(node, a, b, type.Element!)));
+      case PyKind.Optional when type.Element!.IsNumber:
+        // An item of a tuple that may be None (#1972): None equals only None, a number compares by value.
+        return this.Effect(this.Helpers.OptionalValueEqual(left, right, PyTypes.Ir(type), (a, b) => this.ElementEquality(node, a, b, type.Element!)));
       case PyKind.List:
         return this.Effect(this.Helpers.ListEqual(left, right, PyTypes.Ir(type), (x, y) => this.ElementEquality(node, x, y, type.Element!)));
       case PyKind.Tuple:

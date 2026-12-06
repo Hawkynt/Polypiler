@@ -56,7 +56,7 @@ internal static class ScopeResolver {
     "ValueError", "TypeError", "IndexError", "KeyError", "ZeroDivisionError", "OverflowError", "ArithmeticError", "LookupError",
     "AssertionError", "RuntimeError", "NotImplementedError", "Exception", "BaseException", "UnicodeEncodeError",
     "open", "OSError", "IOError", "EnvironmentError", "FileNotFoundError", "PermissionError", "FileExistsError", "IsADirectoryError",
-    "NotADirectoryError", "UnicodeDecodeError"
+    "NotADirectoryError", "UnicodeDecodeError", "print", "SystemExit"
   };
 
   /// <summary>Collects the locals of a function and of the functions nested in it, and binds the names of its comprehensions and lambdas.</summary>
@@ -186,9 +186,17 @@ internal static class ScopeResolver {
         Collect(function, inner, bound);
   }
 
+  /// <summary>Whether statements hold a <c>yield</c> outside the functions nested in them, which makes the function holding them a generator.</summary>
+  public static bool ContainsYield(IReadOnlyList<PyNode> statements)
+    => statements.Any(statement => statement.Kind != "FunctionDef"
+      && (Expressions(statement).Any(expression => Walk(expression).Any(node => node.Kind is "Yield" or "YieldFrom"))
+        || ContainsYield(statement.Nodes("body")) || ContainsYield(statement.Nodes("orelse")) || ContainsYield(statement.Nodes("finalbody"))
+        || statement.Nodes("handlers").Any(handler => ContainsYield(handler.Nodes("body")))
+        || statement.Nodes("cases").Any(matchCase => ContainsYield(matchCase.Nodes("body")))));
+
   /// <summary>The expressions a statement evaluates itself, not those of the statements in its blocks.</summary>
   public static IEnumerable<PyNode> Expressions(PyNode statement) {
-    foreach (var field in new[] { "value", "test", "iter", "subject", "msg", "exc", "target" })
+    foreach (var field in new[] { "value", "test", "iter", "subject", "msg", "exc", "cause", "target" })
       if (statement.Node(field) is { } expression)
         yield return expression;
 

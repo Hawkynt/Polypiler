@@ -61,4 +61,10 @@ internal sealed class LoweringContext(IReadOnlyDictionary<PyNode, Variable> boun
   /// <summary>The classes of file objects the module declares (#1761).</summary>
   public HashSet<PyFileClass> Files { get; } = [];
 
+  /// <summary>Whether the import can raise <c>SystemExit</c>, which <c>except Exception</c> then passes on (#1740).</summary>
+  public bool ExitsBySystemExit { get; init; }
+
+  /// <summary><c>sys.argv</c>, the global made on its first read (#1740).</summary>
+  public IrGlobal? Argv { get; set; }
+
 }
