@@ -444,7 +444,7 @@ public static partial class IrInterpreter {
 
       var frame = new Frame();
       for (var index = 0; index < arguments.Length; ++index) {
-        frame.Declare(function.Parameters[index], arguments[index]);
+        frame.Declare(function.Parameters[index], Parameter(function.Parameters[index], arguments[index]));
         this.Session?.Record(function.Parameters[index], arguments[index]);
       }
 
@@ -483,6 +483,10 @@ public static partial class IrInterpreter {
           return Flow.Next;
         case IrGlobalAssign assign:
           globals[assign.Global] = this.Evaluate(assign.Value, frame);
+          return Flow.Next;
+        case IrRefStore store:
+          var through = Through(store.Reference, frame);
+          through.Value = this.Evaluate(store.Value, frame);
           return Flow.Next;
         case IrStore store:
           var array = this.Evaluate(store.Array, frame);
@@ -589,6 +593,10 @@ public static partial class IrInterpreter {
           return Copied(read!);
         case IrGlobalRef reference:
           return Copied(globals[reference.Global]);
+        case IrRef reference:
+          return this.Bind(reference.Place, frame);
+        case IrRefLoad load:
+          return Copied(Through(load.Reference, frame).Value);
         case IrStrConst text:
           return text.Value;
         case IrBigConst big:
