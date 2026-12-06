@@ -119,7 +119,8 @@ where the `def` stands. The value of an expression is worked out by lowering it 
 running the IR in the interpreter; the source is never run. What the statements may hold is constant:
 numbers, strings, bytes, tuples, and lists of ints, floats or enum members built by displays or
 comprehensions, which become global arrays nothing writes. A module-level call of a function or a
-class of the module, an object, and a statement that raises at import are `PLY1810`. A default of a
+class of the module outside the value of an assignment to one name, an object, and a statement that
+raises at import are `PLY1810`. A default of a
 built-in call such as `abs(-3)`, or of an enum member by its value such as `E(2)`, is evaluated once.
 A default that calls a function or a class of the module, of a function, a method or a dataclass
 field, is a variable of the module of its own (#2018). The module's initializer gives it its value
@@ -132,8 +133,22 @@ in three cases:
   every variable has its first value and not where the def stands;
 - its value is a tuple, which no variable of the module holds.
 
-A default that raises when the module is imported is refused as such a statement is. A name
-functions assign through `global` is a global variable of the IR: a number, a truth value or a str,
+A default that raises when the module is imported is refused as such a statement is.
+
+A module-level name whose value calls a function or a class of the module, such as `TABLE = build()`
+or `CACHE = Cache()`, is a variable of the module the same initializer gives its value, in source
+order beside the defaults (#2028). Its type is the join of every value the module gives it, and a
+later value that reads it, `LIMIT = TABLE[3]`, is given its value there too. Such a name is refused
+with `PLY1810` where CPython would differ or no variable can hold it:
+
+- the value calls a function or a class defined only after the statement, directly or through what
+  it calls, which raises `NameError` in CPython;
+- the code it calls reads or writes a variable given its value later, or a name functions assign
+  through `global`;
+- it is assigned by `+=`, by a chained or a tuple target, or holds a tuple;
+- its value raises when the module is imported.
+
+A name functions assign through `global` is a global variable of the IR: a number, a truth value or a str,
 or a variant where functions assign it values of several of these types (#1985). One that starts as
 `None` is an optional of what functions assign it, a variant where they assign several types or
 nothing but `None` (#2011): `_instance = None` with `if _instance is None: _instance = compute()`

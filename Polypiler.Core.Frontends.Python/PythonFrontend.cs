@@ -396,20 +396,25 @@ public static class PythonFrontend {
           globals.Add(global.Ir);
         }
 
-        // A default that calls code of the module is a variable of its own, which the initializer gives its value (#2018).
-        // It starts as the zero of its type, which nothing reads before the initializer runs.
+        // A default or a module-level name whose value calls code of the module is a variable of its own, which the
+        // initializer gives its value (#2018, #2028). It starts as the zero of its type, which nothing reads before the initializer runs.
         var lowering = new FunctionLowering(context, module, null);
-        foreach (var parameter in module.DeferredDefaults) {
-          var type = PyTypes.Ir(parameter.Type);
-          if (type.IsStruct || type.Element is { IsStruct: true }) {
-            diagnostics.Add(module.File.At(parameter.Default!, UnsupportedStatementDescriptor,
-              $"statement 'the default of parameter '{parameter.Name}' of the type {parameter.Type}, which calls code of the module,' is not supported by the Python frontend: a variable of the module holds no tuple"));
+        foreach (var deferred in module.Deferred) {
+          if (deferred.Name is { } known && module.Constants[known].Table is { } assigned) {
+            deferred.Held = assigned;
             continue;
           }
 
-          // The IR's own zero of an int, which an initializer of a global holds no arbitrary-precision constant for.
-          var held = new IrGlobal(Unique(module, $"_{parameter.Name}_default", globals), type, lowering.Nothing(parameter.Type) is { } zero and not IrBigConst ? zero : null);
-          parameter.DefaultValue = new ConstantValue(parameter.Type, null, held);
+          var held = Held(module, deferred, lowering, globals, diagnostics);
+          if (held is null)
+            continue;
+
+          deferred.Held = held;
+          if (deferred.Parameter is { } parameter)
+            parameter.DefaultValue = new ConstantValue(parameter.Type, null, held);
+          else
+            module.Constants[deferred.Name!] = new ConstantValue(module.DeferredNames[deferred.Name!], null, held);
+
           globals.Add(held);
         }
       }
@@ -486,23 +491,34 @@ public static class PythonFrontend {
   /// has its first value, not where the def stands.
   /// </summary>
   private static string? Defaults(List<ModuleModel> modules, LoweringContext context, List<IrGlobal> globals, List<IrFunction> lowered, List<Diagnostic> diagnostics) {
-    var deferred = modules.SelectMany(module => module.DeferredDefaults.Select(parameter => (module, parameter))).ToList();
+    var deferred = modules.SelectMany(module => module.Deferred.Select(value => (module, value))).ToList();
     if (deferred.Count == 0)
       return null;
 
     var variables = modules.SelectMany(module => module.GlobalVariables.Values).Select(global => global.Ir!).ToHashSet();
-    var touching = Touching([.. lowered, .. context.Made], variables);
     var statements = new List<IrStmt>();
     var locals = new List<IrLocal>();
-    foreach (var (module, parameter) in deferred) {
+    for (var index = 0; index < deferred.Count; ++index) {
+      var (module, value) = deferred[index];
+      // The code a value calls may read what the initializer has given its value before, nothing it gives one later (#2028).
+      var later = deferred.Skip(index + 1).Select(entry => entry.value.Held!).Except(deferred.Take(index + 1).Select(entry => entry.value.Held!));
+      var touching = Touching([.. lowered, .. context.Made], [.. variables, .. later]);
+      // CPython runs the value where the statement stands: a function or a class defined after it is not there yet.
+      var undefined = Reaching([.. lowered, .. context.Made], Later(module, value.Position, lowered));
       try {
-        var (prefix, value, used) = new FunctionLowering(context, module, null).ModuleDefault(parameter.Default!, parameter.Type);
-        if (prefix.SelectMany(IrTree.Nodes).Concat(IrTree.Nodes(value)).OfType<IrCall>().Any(call => touching.Contains(call.Function)))
-          throw module.File.Refuse(parameter.Default!, UnsupportedStatementDescriptor,
-            $"statement 'the default of parameter '{parameter.Name}', which calls code that reads or writes a variable of the module,' is not supported by the Python frontend");
+        var (prefix, computed, used) = new FunctionLowering(context, module, null).ModuleDefault(value.Expression, value.Parameter?.Type ?? module.DeferredNames[value.Name!]);
+        var called = Called(prefix.SelectMany(IrTree.Nodes).Concat(IrTree.Nodes(computed))).ToList();
+        if (called.FirstOrDefault(undefined.Contains) is not null)
+          throw module.File.Refuse(value.Statement, UnsupportedStatementDescriptor,
+            $"statement '{value.Described}, which calls code the module defines only after it, which raises NameError,' is not supported by the Python frontend");
+
+        if (called.Any(touching.Contains))
+          throw module.File.Refuse(value.Statement, UnsupportedStatementDescriptor,
+            $"statement '{value.Described}, which calls code that reads or writes a variable of the module,' is not supported by the Python frontend");
 
         statements.AddRange(prefix);
-        statements.Add(new IrGlobalAssign(parameter.DefaultValue!.Table!, value));
+        statements.Add(new IrGlobalAssign(value.Held!, computed));
+        value.End = statements.Count;
         locals.AddRange(used);
       } catch (Refusal refusal) {
         diagnostics.Add(refusal.Diagnostic);
@@ -527,19 +543,16 @@ public static class PythonFrontend {
       IrInterpreter.Instantiate(imported);
       return null;
     } catch (IrException exception) {
-      var (module, parameter) = modules.SelectMany(module => module.DeferredDefaults.Select(parameter => (module, parameter)))
-        .First(entry => Raises(imported, entry.parameter.DefaultValue!.Table!));
-      return module.File.At(parameter.Default!, UnsupportedStatementDescriptor,
-        $"statement 'the default of parameter '{parameter.Name}', which raises {Classes.PythonName(exception.Class)} when the module is imported,' is not supported by the Python frontend");
+      var (module, value) = modules.SelectMany(module => module.Deferred.Select(value => (module, value))).First(entry => Raises(imported, entry.value.End));
+      return module.File.At(value.Statement, UnsupportedStatementDescriptor,
+        $"statement '{value.Described}, which raises {Classes.PythonName(exception.Class)} when the module is imported,' is not supported by the Python frontend");
     }
   }
 
-  /// <summary>Whether the initializer raises before it has given a variable its value.</summary>
-  private static bool Raises(IrModule imported, IrGlobal held) {
+  /// <summary>Whether the initializer raises before its first statements, up to a value's, have run.</summary>
+  private static bool Raises(IrModule imported, int until) {
     var start = imported.Functions.First(function => function.Name == imported.Initializer);
     var statements = start.Body.Statements;
-    var given = statements.OfType<IrGlobalAssign>().First(assign => ReferenceEquals(assign.Global, held));
-    var until = statements.TakeWhile(statement => !ReferenceEquals(statement, given)).Count() + 1;
     var probe = imported with { Functions = [.. imported.Functions.Select(function => function == start ? function with { Body = new IrBlock([.. statements.Take(until), new IrReturn(null)]) } : function)] };
     try {
       IrInterpreter.Instantiate(probe);
@@ -549,26 +562,65 @@ public static class PythonFrontend {
     }
   }
 
+  /// <summary>
+  /// The variable of the module a deferred value goes to, which starts as the zero of its type: the IR's
+  /// own zero of an int, which an initializer of a global holds no arbitrary-precision constant for.
+  /// <see langword="null"/> where a variable cannot hold the value: a tuple.
+  /// </summary>
+  private static IrGlobal? Held(ModuleModel module, DeferredValue deferred, FunctionLowering lowering, List<IrGlobal> globals, List<Diagnostic> diagnostics) {
+    var pyType = deferred.Parameter?.Type ?? module.DeferredNames[deferred.Name!];
+    var type = PyTypes.Ir(pyType);
+    if (type.IsStruct || type.Element is { IsStruct: true }) {
+      diagnostics.Add(module.File.At(deferred.Expression, UnsupportedStatementDescriptor,
+        $"statement '{deferred.Described} of the type {pyType}, which calls code of the module,' is not supported by the Python frontend: a variable of the module holds no tuple"));
+      return null;
+    }
+
+    var name = deferred.Parameter is { } of ? $"_{of.Name}_default" : deferred.Name!;
+    return new IrGlobal(Unique(module, name, globals), type, lowering.Nothing(pyType) is { } zero and not IrBigConst ? zero : null);
+  }
+
   /// <summary>The functions that read or write one of the variables, themselves or through a function they call.</summary>
   private static HashSet<string> Touching(List<IrFunction> functions, HashSet<IrGlobal> variables) {
     static IEnumerable<IrStmt> Statements(IrStmt statement)
       => [statement, .. (statement is IrBlock block ? block.Statements : IrTree.Blocks(statement).SelectMany(nested => nested.Statements)).SelectMany(Statements)];
-    var calls = functions.ToDictionary(function => function.Name, function => IrTree.Nodes(function.Body).OfType<IrCall>().Select(call => call.Function).ToHashSet());
-    var touching = functions.Where(function => IrTree.Nodes(function.Body).OfType<IrGlobalRef>().Any(read => variables.Contains(read.Global))
-      || Statements(function.Body).OfType<IrGlobalAssign>().Any(write => variables.Contains(write.Global))).Select(function => function.Name).ToHashSet();
+    return Reaching(functions, [.. functions.Where(function => IrTree.Nodes(function.Body).OfType<IrGlobalRef>().Any(read => variables.Contains(read.Global))
+      || Statements(function.Body).OfType<IrGlobalAssign>().Any(write => variables.Contains(write.Global))).Select(function => function.Name)]);
+  }
+
+  /// <summary>The functions given, and those that call one of them, directly or through a function they call.</summary>
+  private static HashSet<string> Reaching(List<IrFunction> functions, HashSet<string> reached) {
+    var calls = functions.ToDictionary(function => function.Name, function => Called(IrTree.Nodes(function.Body)).ToHashSet());
     for (var changed = true; changed;) {
       changed = false;
       foreach (var (function, called) in calls)
-        if (!touching.Contains(function) && called.Overlaps(touching))
-          changed = touching.Add(function);
+        if (!reached.Contains(function) && called.Overlaps(reached))
+          changed = reached.Add(function);
     }
 
-    return touching;
+    return reached;
+  }
+
+  /// <summary>The functions nodes call: by name, as a constructor, as a method or as a function value.</summary>
+  private static IEnumerable<string> Called(IEnumerable<IrExpr> nodes) => nodes.Select(node => node switch {
+    IrCall call => call.Function,
+    IrNew made => made.Constructor.Function,
+    IrMethodCall method => method.Method.Function,
+    IrFunctionRef reference => reference.Function,
+    _ => null
+  }).OfType<string>();
+
+  /// <summary>The functions of the IR of the functions and the classes a module defines after one of its statements (#2028).</summary>
+  private static HashSet<string> Later(ModuleModel module, int position, List<IrFunction> lowered) {
+    var later = module.Statements.Skip(position + 1).ToList();
+    var functions = later.Where(statement => statement.Is("FunctionDef")).Select(statement => module.Functions[statement.Text("name")!].IrName);
+    var classes = later.Where(statement => statement.Is("ClassDef")).Select(statement => module.Prefix + statement.Text("name") + ".").ToList();
+    return [.. functions, .. lowered.Select(function => function.Name).Where(name => classes.Any(type => name.StartsWith(type, System.StringComparison.Ordinal)))];
   }
 
   /// <summary>The names the functions of a module have in the IR: their own in the module the import started from, the module's before them in another.</summary>
   private static void Names(ModuleModel module) {
-    var prefix = module.IsMain ? "" : module.Name.Replace('.', '_') + "_";
+    var prefix = module.Prefix;
     foreach (var function in module.Functions.Values)
       function.IrName = prefix + function.Name;
   }

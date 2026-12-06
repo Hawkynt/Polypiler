@@ -259,8 +259,17 @@ public sealed class ModuleLoweringTests {
   public void FunctionFeatureOutsideTheSubset_IsRefusedWithItsCode(string source, string diagnostic)
     => Assert.That(PythonSnippet.Refusals(source), Has.Some.Contains(diagnostic));
 
-  [TestCase("X = f()\n\ndef f() -> int:\n    return 1\n", "error PLY1810: statement 'module-level call of f, which runs code of the module when it is imported,' is not supported")]
-  [TestCase("class C:\n    pass\n\nX = C()\n\ndef f() -> int:\n    return 1\n", "error PLY1810: statement 'module-level call of C, which runs code of the module when it is imported,' is not supported")]
+  [TestCase("X = f()\n\ndef f() -> int:\n    return 1\n", "error PLY1810: statement 'the module variable X, which calls code the module defines only after it, which raises NameError,' is not supported")]
+  [TestCase("X = g()\n\ndef g() -> int:\n    return h()\n\ndef h() -> int:\n    return 1\n\ndef f() -> int:\n    return X\n", "error PLY1810: statement 'the module variable X, which calls code the module defines only after it, which raises NameError,' is not supported")]
+  [TestCase("def g() -> int:\n    return C().v\n\nX = g()\n\nclass C:\n    def __init__(self) -> None:\n        self.v = 1\n\ndef f() -> int:\n    return X\n", "error PLY1810: statement 'the module variable X, which calls code the module defines only after it, which raises NameError,' is not supported")]
+  [TestCase("def g() -> int:\n    return sum(map(sq, [1, 2]))\n\nX = g()\n\ndef sq(v: int) -> int:\n    return v * v\n\ndef f() -> int:\n    return X\n", "error PLY1810: statement 'the module variable X, which calls code the module defines only after it, which raises NameError,' is not supported")]
+  [TestCase("def g() -> int:\n    return 1\n\nX = g()\n\ndef h(d: int = q()) -> int:\n    return d\n\ndef q() -> int:\n    return 2\n", "error PLY1810: statement 'the default of parameter 'd', which calls code the module defines only after it, which raises NameError,' is not supported")]
+  [TestCase("class C:\n    pass\n\nX, Y = C(), C()\n\ndef f() -> int:\n    return 1\n", "error PLY1810: statement 'module-level call of C, which runs code of the module when it is imported,' is not supported")]
+  [TestCase("def g() -> int:\n    return 1\n\nX = g()\nX += 1\n\ndef f() -> int:\n    return X\n", "error PLY1810: statement 'module-level X += 1, which reads or assigns a variable whose value calls code of the module,' is not supported")]
+  [TestCase("def g() -> int:\n    return 1\n\nX = g()\nX = Y = 5\n\ndef f() -> int:\n    return X\n", "error PLY1810: statement 'module-level X = Y = 5, which reads or assigns a variable whose value calls code of the module,' is not supported")]
+  [TestCase("def g() -> int:\n    return 1\n\nX = g()\nY, Z = X, 2\n\ndef f() -> int:\n    return Y\n", "error PLY1810: statement 'module-level Y, Z = X, 2, which reads or assigns a variable whose value calls code of the module,' is not supported")]
+  [TestCase("def g() -> int:\n    global X\n    X = 2\n    return 1\n\nX = g()\n\ndef f() -> int:\n    return X\n", "error PLY1810: statement 'module variable X, which functions assign through global and whose value calls code of the module,' is not supported")]
+  [TestCase("def g() -> list[int]:\n    return []\n\nX = g()\n\ndef f() -> int:\n    return 1\n", "error PLY1801: the type of the module variable 'X' is not known")]
   [TestCase("X = Y\nY = 1\n\ndef f() -> int:\n    return X\n", "error PLY1833: 'Y' is neither part of this import nor in the Python call map: it is used before the module assigns it, which raises NameError")]
   [TestCase("X = 1 // 0\n\ndef f() -> int:\n    return X\n", "error PLY1810: statement 'module-level 1 // 0, which raises ZeroDivisionError when the module is imported,' is not supported")]
   [TestCase("X = b'a'\n\ndef f() -> int:\n    global X\n    X = b'b'\n    return 0\n", "error PLY1810: statement 'module variable X of the type bytes' is not supported")]

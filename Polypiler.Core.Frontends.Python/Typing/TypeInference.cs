@@ -108,6 +108,9 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
       foreach (var field in type.Fields.Where(field => field.Type.IsIncomplete))
         diagnostics.Add(this.File.At(field.Node, PythonFrontend.MissingTypeDescriptor, $"the type of the attribute '{field.Name}' of '{type.Name}' is not known: no value of a known type is assigned to it"));
 
+    foreach (var deferred in module.Deferred.Where(deferred => deferred.Name is not null && module.DeferredNames[deferred.Name].IsIncomplete).DistinctBy(deferred => deferred.Name))
+      diagnostics.Add(this.File.At(deferred.Statement, PythonFrontend.MissingTypeDescriptor, $"the type of the module variable '{deferred.Name}' is not known"));
+
     foreach (var global in module.GlobalVariables.Values.Where(global => global.Type.IsIncomplete))
       diagnostics.Add(this.File.At(global.Node, PythonFrontend.MissingTypeDescriptor, $"the type of the module variable '{global.Name}' is not known"));
   }
@@ -197,6 +200,16 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
         continue;
 
       var value = statement.Node("value")!;
+      // A name the initializer gives its value (#2028) has the type of its values, which the calls in them pass their arguments to.
+      if (module.Deferred.Where(deferred => deferred.Statement == statement).Select(deferred => deferred.Name).FirstOrDefault() is { } deferred) {
+        this.Expression(null, value);
+        this.Merge($"{module.Name}.{deferred}", module.DeferredNames[deferred], ExpressionTypes.Of(value, scope), statement, joined => {
+          module.DeferredNames[deferred] = joined;
+          module.Constants[deferred] = new ConstantValue(joined, null, null);
+        }, () => { });
+        continue;
+      }
+
       foreach (var target in Collector.Assigned(statement)) {
         var type = statement.Is("Assign") && statement.Nodes("targets")[0].Is("Tuple")
           ? ExpressionTypes.Of(value, scope) is { Kind: PyKind.Tuple } tuple && tuple.Items.Count > Index(statement, target) ? tuple.Items[Index(statement, target)] : PyType.Unknown

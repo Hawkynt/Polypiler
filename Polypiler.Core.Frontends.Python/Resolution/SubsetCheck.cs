@@ -40,10 +40,18 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
   /// <summary>Checks the expressions of the module's own statements, which run once, at import.</summary>
   public void CheckModule() {
     this._function = null;
-    foreach (var statement in module.Statements.Where(statement => statement.Kind is "Assign" or "AnnAssign" or "AugAssign"))
+    foreach (var statement in module.Statements.Where(statement => statement.Kind is "Assign" or "AnnAssign" or "AugAssign")) {
+      // The value of an assignment to one name may call code of the module: the initializer runs it at import (#2028).
+      this._initialized = statement.Kind is "Assign" or "AnnAssign" && (statement.Is("Assign") ? statement.Nodes("targets") : [statement.Node("target")!]) is [{ Kind: "Name" }];
       foreach (var expression in ScopeResolver.Expressions(statement).Where(expression => !expression.Is("Name") || statement.Is("AugAssign")))
         this.Expression(expression);
+    }
+
+    this._initialized = false;
   }
+
+  /// <summary>Whether the expressions checked are the value of a module-level assignment to one name, which the initializer may run (#2028).</summary>
+  private bool _initialized;
 
   /// <summary>Checks the body of a function and of the functions nested in it; every construct outside the subset adds a diagnostic.</summary>
   public void Check(FunctionModel function) {
@@ -626,7 +634,7 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
 
     var name = callee.Is("Name") ? callee.Text("id")! : null;
     var binding = name is null ? Binding.Unknown : this.Resolve(callee);
-    if (this._function is null && binding is Binding.Function or Binding.Nested || this._function is null && binding == Binding.Class && Classes.Of(module, name!) is { IsEnum: false, IsException: false }) {
+    if (this._function is null && !this._initialized && (binding is Binding.Function or Binding.Nested || binding == Binding.Class && Classes.Of(module, name!)! is var called && !called.IsEnum && !called.IsException)) {
       this.Refuse(call, PythonFrontend.UnsupportedStatementDescriptor, $"statement 'module-level call of {name}, which runs code of the module when it is imported,' is not supported by the Python frontend");
       return;
     }
