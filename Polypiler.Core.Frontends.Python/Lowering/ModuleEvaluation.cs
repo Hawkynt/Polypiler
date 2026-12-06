@@ -199,6 +199,10 @@ internal sealed class ModuleEvaluation(LoweringContext context, Typing.TypeInfer
     if (prefix.Count == 0 && IsConstant(value))
       return new ConstantValue(type, value, null);
 
+    if (type.Kind == PyKind.Tuple && !Tuples.IsStruct(type))
+      throw module.File.Refuse(expression, PythonFrontend.UnsupportedStatementDescriptor,
+        $"statement 'module-level {module.File.Quote(expression)}' of the type {type} is not supported by the Python frontend: a module-level tuple that holds a str or a reference is a display of constants");
+
     if (type.Kind is PyKind.Object or PyKind.Iterator or PyKind.Range or PyKind.None or PyKind.Optional or PyKind.Dict or PyKind.Set)
       throw module.File.Refuse(expression, PythonFrontend.UnsupportedStatementDescriptor,
         $"statement 'module-level {module.File.Quote(expression)}' of the type {type} is not supported by the Python frontend");
@@ -206,7 +210,7 @@ internal sealed class ModuleEvaluation(LoweringContext context, Typing.TypeInfer
     // A list is read back as an array: the table every function then reads. Only the interpreter runs it, so its ints stay exact.
     var result = type.Kind == PyKind.List ? new IrCollection(IrCollectionOp.ListCopyToArray, IrType.Array(PyTypes.Ir(type.Element!)), [value]) : value;
     var function = new IrFunction("__value", true, result.Type, [], locals, Block([.. prefix, Return(result)]));
-    var probe = new IrModule(module.Name, [function, .. context.Helpers.Functions, .. context.Made]) { Types = [.. Tuples.Current.Structs, .. context.Types], Globals = [.. context.Tables] };
+    var probe = new IrModule(module.Name, [function, .. context.Helpers.Functions, .. context.Made, .. Tuples.Current.Constructors]) { Types = [.. Tuples.Current.Structs, .. context.Types], Globals = [.. context.Tables] };
     object? host;
     try {
       host = IrInterpreter.Call(probe, "__value", []);
@@ -244,6 +248,8 @@ internal sealed class ModuleEvaluation(LoweringContext context, Typing.TypeInfer
   private static bool IsConstant(IrExpr value) => value switch {
     IrConst or IrBigConst or IrStrConst => true,
     IrStructNew made => made.Arguments.All(IsConstant),
+    // A tuple that holds a str or a reference (#2107) is made where it is read: it never changes, so each read is as good as the one.
+    IrNew made when Tuples.IsClass(made.Type) => made.Arguments.All(IsConstant),
     IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } array => array.Arguments.All(IsConstant),
     _ => false
   };

@@ -134,7 +134,7 @@ internal sealed partial class FunctionLowering {
     PyKind.Enum => new IrConst(PyTypes.Ir(type), type.Class!.Members[0].Value),
     PyKind.Optional => this.None(type),
     PyKind.Object or PyKind.Bytes or PyKind.ByteArray or PyKind.Table => new IrNull(PyTypes.Ir(type)),
-    PyKind.Tuple => new IrStructDefault(PyTypes.Ir(type)),
+    PyKind.Tuple => PyTypes.Ir(type) is { IsStruct: true } structure ? new IrStructDefault(structure) : new IrNull(PyTypes.Ir(type)),
     PyKind.List => new IrCollection(IrCollectionOp.ListNew, PyTypes.Ir(type), []),
     PyKind.Dict => new IrCollection(IrCollectionOp.MapNew, PyTypes.Ir(type), []),
     PyKind.Set => new IrCollection(IrCollectionOp.SetNew, PyTypes.Ir(type), []),

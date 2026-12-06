@@ -279,7 +279,7 @@ internal static class PyTypes {
     PyKind.Str => IrType.String,
     PyKind.Bytes or PyKind.ByteArray => IrType.Array(IrType.U8),
     PyKind.List => IrType.List(Ir(type.Element!)),
-    PyKind.Tuple => IrType.Struct(Tuples.Of(type)),
+    PyKind.Tuple => Tuples.Of(type),
     PyKind.Object => type.Class!.Reference,
     PyKind.Enum => type.Class!.EnumType!.Type,
     PyKind.Optional => IsReference(type.Element!) ? Ir(type.Element!) : IrType.Optional(Held(type.Element!)),
@@ -304,7 +304,7 @@ internal static class PyTypes {
   public static IrType Held(PyType type) => type.Kind == PyKind.Int ? IrType.I64 : Ir(type);
 
   /// <summary>Whether a value of the type is a reference the IR writes <c>null</c> for, so that an optional of it is the reference itself.</summary>
-  public static bool IsReference(PyType type) => type.Kind is PyKind.Object or PyKind.File;
+  public static bool IsReference(PyType type) => type.Kind is PyKind.Object or PyKind.File || type.Kind == PyKind.Tuple && !Tuples.IsStruct(type);
 
   /// <summary>Whether a type can be the type an optional holds: a number, a tuple, an enum member or an object.</summary>
   public static bool Optionable(PyType type) => type.IsNumber || type.Kind is PyKind.Tuple or PyKind.Enum or PyKind.Object;

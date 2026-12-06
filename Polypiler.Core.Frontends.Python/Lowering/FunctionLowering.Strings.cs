@@ -203,7 +203,7 @@ internal sealed partial class FunctionLowering {
   private static IrExpr Item((IrExpr Value, PyType Type) tuple, IrExpr held, int index)
     => tuple.Value.Type.IsList
       ? new IrCollection(IrCollectionOp.ListGet, IrType.String, [held, Int32(index)])
-      : new IrFieldLoad(held, PyTypes.Ir(tuple.Type).StructType!.Fields[index]);
+      : new IrFieldLoad(held, PyTypes.Ir(tuple.Type).Declaration!.Fields[index]);
 
   /// <summary>The text of a <c>str</c> constant, or <see langword="null"/> for any other argument.</summary>
   private static string? ConstantText(PyNode argument) => argument.Is("Constant") && argument.ConstantKind == "str" ? argument.Text("value") : null;

@@ -458,6 +458,9 @@ internal sealed partial class FunctionLowering {
     return (Ref(temporary), value.Type);
   }
 
+  /// <summary>Whether a type is a float or a tuple that holds one, at any depth.</summary>
+  private static bool HasFloat(PyType type) => type.Kind == PyKind.Float || type.Kind == PyKind.Tuple && type.Items.Any(HasFloat);
+
   /// <summary>One comparison of two values: ordering and equality, identity (<c>is</c>) and membership (<c>in</c>).</summary>
   private IrExpr Comparison(PyNode node, string op, (IrExpr Value, PyType Type) left, (IrExpr Value, PyType Type) right) {
     if (IsVariant(left) || IsVariant(right))
@@ -490,6 +493,11 @@ internal sealed partial class FunctionLowering {
 
     if (op is not ("Eq" or "NotEq") && (a.Kind is PyKind.Dict or PyKind.Set || b.Kind is PyKind.Dict or PyKind.Set))
       throw this.DictRefusal(node, $"{_symbols[op]} of the types {left.Type} and {right.Type}", ", which compares subsets");
+
+    // Two tuples of one type order by their first items that differ (#2107); a float among them could be a NaN, which orders neither way.
+    if (op is not ("Eq" or "NotEq") && left.Type.Kind == PyKind.Tuple && left.Type == right.Type && !HasFloat(left.Type))
+      return this.Effect(this.Helpers.TupleOrder(left.Value, right.Value, PyTypes.Ir(left.Type), op, [.. left.Type.Items.Select(item => this.LessThan(node, item))],
+        [.. left.Type.Items.Select(item => (System.Func<IrExpr, IrExpr, IrExpr>)((x, y) => this.ElementEquality(node, x, y, item)))]));
 
     if (op is not ("Eq" or "NotEq"))
       throw a.Kind == PyKind.Str && b.Kind == PyKind.Str
@@ -577,7 +585,7 @@ internal sealed partial class FunctionLowering {
         return this.Effect(this.Helpers.ListEqual(left, right, PyTypes.Ir(type), (x, y) => this.ElementEquality(node, x, y, type.Element!)));
       case PyKind.Tuple:
         return this.Effect(this.Helpers.TupleEqual(left, right, PyTypes.Ir(type), (x, y) => {
-          var fields = PyTypes.Ir(type).StructType!.Fields;
+          var fields = PyTypes.Ir(type).Declaration!.Fields;
           return fields.Select((field, index) => this.ElementEquality(node, new IrFieldLoad(x, field), new IrFieldLoad(y, field), type.Items[index]))
             .Aggregate((IrExpr)Bool(true), (all, next) => Binary(IrBinaryOp.LogicalAnd, all, next));
         }));

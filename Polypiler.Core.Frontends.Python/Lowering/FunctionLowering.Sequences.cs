@@ -65,14 +65,13 @@ internal sealed partial class FunctionLowering {
 
     var result = PyType.Tuple(types);
     if (types.Any(type => !IsTupleItem(type)))
-      throw this.Unsupported(display, $"a tuple of the types {string.Join(", ", types)}; a tuple holds numbers, bytes, enum members, objects and tuples of them");
+      throw this.Unsupported(display, $"a tuple of the types {string.Join(", ", types)}; a tuple holds no iterator, range, function, file or bare None");
 
     return (MakeStruct(PyTypes.Ir(result), values), result);
   }
 
   /// <summary>Whether a value of a type can be an item of a tuple: what a field of a struct can hold.</summary>
-  private static bool IsTupleItem(PyType type) => type.IsNumber || type.IsBytes || type.Kind is PyKind.Tuple or PyKind.Enum or PyKind.Table
-    || (type.Kind == PyKind.Optional && type.Element!.IsNumber);
+  private static bool IsTupleItem(PyType type) => type.Kind is not (PyKind.Unknown or PyKind.None or PyKind.Iterator or PyKind.Cursor or PyKind.Range or PyKind.Function or PyKind.File);
 
   /// <summary><c>a[i]</c> and <c>a[i:j:k]</c>.</summary>
   private (IrExpr, PyType) Subscript(PyNode subscript) {
@@ -143,7 +142,7 @@ internal sealed partial class FunctionLowering {
         return (new IrArrayLoad(sequence.Value, index), sequence.Type.Element!);
       default:
         // A tuple of items of one type: the item of the index.
-        var fields = PyTypes.Ir(sequence.Type).StructType!.Fields;
+        var fields = PyTypes.Ir(sequence.Type).Declaration!.Fields;
         IrExpr chosen = new IrFieldLoad(sequence.Value, fields[^1]);
         for (var field = fields.Count - 2; field >= 0; --field)
           chosen = Choose(Equal(index, Int32(field)), new IrFieldLoad(sequence.Value, fields[field]), chosen);
@@ -170,12 +169,19 @@ internal sealed partial class FunctionLowering {
         return (Convert(IrType.I64, this.Length32(value)), PyType.Int);
       case PyKind.Tuple when value.Value is IrLocalRef or IrStructNew { Arguments.Count: 0 }:
         return (Int(value.Type.Items.Count), PyType.Int);
+      case PyKind.Tuple:
+        // Any other tuple is evaluated, for what it raises, and its type tells its length (#2107).
+        var tuple = new IrLocal("t", value.Value.Type);
+        return (this.Effect(this.Made("PyTupleLen_" + Named(value.Type), IrType.I64, [tuple], [], () => Block(Return(Int(value.Type.Items.Count))), value.Value)), PyType.Int);
       case PyKind.Object when value.Type.Class!.IrMethods.TryGetValue("__len__", out var length):
         return (this.Effect(MethodCall(PyTypes.Ir(value.Type.Class.Method("__len__")!.Returns), length, value.Value, [], false)), PyType.Int);
       default:
         throw this.Unsupported(at, $"len of a value of the type {value.Type}, which raises TypeError,");
     }
   }
+
+  /// <summary>A Python type as a part of the name of a helper made for it.</summary>
+  private static string Named(PyType type) => new([.. type.ToString().Select(c => char.IsLetterOrDigit(c) ? c : '_')]);
 
   /// <summary>The length of an object with <c>__len__</c>, or of a sequence, as an <c>int</c>.</summary>
   private IrExpr Length64((IrExpr Value, PyType Type) value, IrExpr? _) => Exactly(this.Len(this.Function.Node, value)).Value;
@@ -254,8 +260,8 @@ internal sealed partial class FunctionLowering {
       var setup = new List<IrStmt>();
       var (a, b) = (this.Kept(node, left, this._effects), this.Kept(node, right, this._effects));
       _ = setup;
-      var leftFields = PyTypes.Ir(left.Type).StructType!.Fields.Select(field => (IrExpr)new IrFieldLoad(a.Value, field));
-      var rightFields = PyTypes.Ir(right.Type).StructType!.Fields.Select(field => (IrExpr)new IrFieldLoad(b.Value, field));
+      var leftFields = PyTypes.Ir(left.Type).Declaration!.Fields.Select(field => (IrExpr)new IrFieldLoad(a.Value, field));
+      var rightFields = PyTypes.Ir(right.Type).Declaration!.Fields.Select(field => (IrExpr)new IrFieldLoad(b.Value, field));
       return (MakeStruct(PyTypes.Ir(type), [.. leftFields, .. rightFields]), type);
     }
 
@@ -380,7 +386,7 @@ internal sealed partial class FunctionLowering {
       case PyKind.Object:
         return this.Effect(ObjectIterator(source.Value, source.Type.Class!));
       case PyKind.Tuple when source.Type.Items.Count > 0 && source.Type.Items.All(item => item == source.Type.Items[0]) && IrType.Array(PyTypes.Held(source.Type.Items[0])).IsStorable:
-        var fields = PyTypes.Ir(source.Type).StructType!.Fields;
+        var fields = PyTypes.Ir(source.Type).Declaration!.Fields;
         var element = PyTypes.Held(source.Type.Items[0]);
         var held = this.Kept(at, source, this._effects);
         return this.ExactElements(new IrSequence(IrSequenceOp.FromArray, IrType.Sequence(element, true), [Intrinsic(IrIntrinsicOp.ArrayOf, IrType.Array(element), [.. fields.Select(field => (IrExpr)new IrFieldLoad(held.Value, field))])]));
@@ -624,7 +630,7 @@ internal sealed partial class FunctionLowering {
     var carrier = new Variable("item", target) { Type = item };
     return ([carrier], () => {
       var statements = new List<IrStmt>();
-      var fields = PyTypes.Ir(item).StructType!.Fields;
+      var fields = PyTypes.Ir(item).Declaration!.Fields;
       for (var index = 0; index < names.Count; ++index) {
         var variable = this._context.Bound[names[index]];
         var local = this.Fresh(variable.Name, PyTypes.Ir(variable.Type));
