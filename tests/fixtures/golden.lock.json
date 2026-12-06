@@ -2202,6 +2202,36 @@
       "bytes": 17364
     },
     {
+      "path": "tests/fixtures/catalog/model/bad-vector-set/vectors/restricted.vectors.json",
+      "sha256": "17dfa27fe6d1f21f5a45c64ccb852d65cae652c53d59fef83397ec0c205ff037",
+      "bytes": 433
+    },
+    {
+      "path": "tests/fixtures/catalog/model/broken-json/vectors/restricted.vectors.json",
+      "sha256": "1c8bed537893a431ee16fc8a52207ce433a23e47f3707f103acfc1b06322dc95",
+      "bytes": 438
+    },
+    {
+      "path": "tests/fixtures/catalog/model/duplicate-alias/vectors/restricted.vectors.json",
+      "sha256": "1c8bed537893a431ee16fc8a52207ce433a23e47f3707f103acfc1b06322dc95",
+      "bytes": 438
+    },
+    {
+      "path": "tests/fixtures/catalog/model/good/vectors/restricted.vectors.json",
+      "sha256": "1c8bed537893a431ee16fc8a52207ce433a23e47f3707f103acfc1b06322dc95",
+      "bytes": 438
+    },
+    {
+      "path": "tests/fixtures/catalog/model/reference-not-blocked/vectors/restricted.vectors.json",
+      "sha256": "1c8bed537893a431ee16fc8a52207ce433a23e47f3707f103acfc1b06322dc95",
+      "bytes": 438
+    },
+    {
+      "path": "tests/fixtures/catalog/model/schema-2/vectors/restricted.vectors.json",
+      "sha256": "1c8bed537893a431ee16fc8a52207ce433a23e47f3707f103acfc1b06322dc95",
+      "bytes": 438
+    },
+    {
       "path": "tests/fixtures/cli/verify/adler32.vectors.json",
       "sha256": "5a81cd2868043d8431c8a648cc70a93b6a405462b3b8d512b6c7fddf7a2da005",
       "bytes": 1111
@@ -7508,8 +7538,8 @@
     },
     {
       "path": "tests/fixtures/perl/golden/translations/constructs.pl.golden",
-      "sha256": "8bbcb61fe490f0ec63df905e9767109b18639e06f9316fdcf9e0669b2150e00f",
-      "bytes": 524296
+      "sha256": "b6661fe2d773bd3f01d54c318e6b6efc172ea7ba974ee9adaade3a3851ae8260",
+      "bytes": 526039
     },
     {
       "path": "tests/fixtures/perl/golden/translations/control.pl.golden",
@@ -7538,18 +7568,18 @@
     },
     {
       "path": "tests/fixtures/perl/golden/translations/moose.pl.golden",
-      "sha256": "3af94b619d17e85061e761e56b8ffaac17942c387793be08dc758af37e91d80a",
-      "bytes": 678
+      "sha256": "0edb54e2ac2a4e6a7443bb8537dc8e7a80a9adf91bffc92af923b8ad81aa2968",
+      "bytes": 492002
     },
     {
       "path": "tests/fixtures/perl/golden/translations/remaining.pl.golden",
-      "sha256": "1aefa8795395abcfa4aa919a7598b19d8098fe0e419c3fc9747ddd17757586d0",
-      "bytes": 512104
+      "sha256": "00210717af1ca055457968f712636987e8c97f2b7225c9b6869f95e089549c31",
+      "bytes": 512279
     },
     {
       "path": "tests/fixtures/perl/golden/translations/roles.pl.golden",
-      "sha256": "f55161e8ead548c48fafb61de9c902e2c8d33afca6b03641a5bc0bc0d0515673",
-      "bytes": 51836
+      "sha256": "79ecb6a29a1f4aaf4466e4ada25e0d055892686b9bce7ad224690d6e4d43070f",
+      "bytes": 51828
     },
     {
       "path": "tests/fixtures/perl/golden/translations/scalars.pm.golden",
@@ -7665,6 +7695,11 @@
       "path": "tests/fixtures/perl/semantics/golden/operators.golden",
       "sha256": "6086a012aa10215d8ecdc983f4acdfa3fcb8b100ac9e461c23e0064679bd3cdf",
       "bytes": 1951818
+    },
+    {
+      "path": "tests/fixtures/perl/sprintf/golden/sprintf.golden",
+      "sha256": "caad2258937be46eb18907685b8cf18d0809d0c3d91586d5a9c8dc77619548ae",
+      "bytes": 1758
     },
     {
       "path": "tests/fixtures/prototype/js/recorded/adler32.txt",

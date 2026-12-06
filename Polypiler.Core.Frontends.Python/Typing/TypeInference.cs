@@ -299,7 +299,7 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
         break;
       case "Try":
         foreach (var handler in statement.Nodes("handlers").Where(handler => handler.Text("name") is not null))
-          this.Store(function, function.Find(handler.Text("name")!)!, PyType.Object(this.Handled(handler)), handler);
+          this.Store(function, function.Find(handler.Text("name")!)!, PyType.Object(Holding(this.Handled(handler))), handler);
 
         break;
     }
@@ -332,6 +332,14 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
 
     return common;
   }
+
+  /// <summary>
+  /// The class whose variable holds what a handler of a class catches: the class itself, except for
+  /// <c>LookupError</c>, whose handler also catches the library's index and key errors, which derive
+  /// from no class of the module - its variable is an <c>Exception</c> (#1893).
+  /// </summary>
+  private static ClassModel Holding(ClassModel handled)
+    => handled is { Name: "LookupError", Kind: ClassKind.BuiltinException } ? handled.Base! : handled;
 
   /// <summary>The loop variables of a <c>for</c> or a comprehension: the elements of what it iterates.</summary>
   private void Iteration(FunctionModel? function, PyNode target, PyNode iterable) {
