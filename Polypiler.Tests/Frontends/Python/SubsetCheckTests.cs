@@ -50,6 +50,7 @@ public sealed class SubsetCheckTests {
   [TestCase("Y = ValueError(\"x\")\n\ndef f(n: int) -> int:\n    return 0\n", "snippet.py(1,5): error PLY1810: statement 'module-level ValueError(\"x\")' of the type ValueError is not supported by the Python frontend")]
   [TestCase("def g(x: int) -> int:\n    return x\n\nX = 1\nX += g(1)\n", "snippet.py(5,6): error PLY1810: statement 'module-level call of g, which runs code of the module when it is imported,' is not supported by the Python frontend")]
   [TestCase("class D:\n    def __init__(self) -> None:\n        self.v = 1\n\nX = Y = D()\n", "snippet.py(5,9): error PLY1810: statement 'module-level call of D, which runs code of the module when it is imported,' is not supported by the Python frontend")]
+  [TestCase("from enum import Enum\n\nclass E(Enum):\n    A = 1\n\nclass Oops(Exception):\n    pass\n\nX, Z = E(1), Oops(\"x\")\n\ndef f(n: int) -> int:\n    return 0\n", "snippet.py(9,14): error PLY1810: statement 'module-level Oops(\"x\")' of the type Oops is not supported by the Python frontend")]
   public void ModuleCalls_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 

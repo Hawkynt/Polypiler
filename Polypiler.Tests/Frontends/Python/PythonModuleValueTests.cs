@@ -26,7 +26,8 @@ public sealed class PythonModuleValueTests {
   ("ANameAssignedTwice", "def one() -> int:\n    return 1\n\n\ndef two(x: int) -> int:\n    return x + 2\n\n\nX = one()\nX = two(X)\n\n\ndef f(n: int) -> int:\n    return X * n\n", 5L, "int 15"),
   ("ReadByAMethod", "class Counter:\n    def __init__(self) -> None:\n        self.count = 0\n\n    def tick(self) -> int:\n        self.count += 1\n        return self.count\n\n\nSHARED = Counter()\n\n\nclass User:\n    def __init__(self, k: int):\n        self.k = k\n\n    def go(self) -> int:\n        return SHARED.tick() + self.k\n\n\ndef f(n: int) -> int:\n    return User(n).go() * 10 + User(n).go()\n", 2L, "int 34"),
   ("ACallThatReadsAnEarlierValue", "def first() -> int:\n    return 5\n\n\nP = first()\n\n\ndef second() -> int:\n    return P * 3\n\n\nQ = second()\n\n\ndef f(n: int) -> int:\n    return P + Q + n\n", 1L, "int 21"),
-  ("BesideADefaultThatCallsCode", "def g() -> int:\n    return 4\n\n\nV = g()\n\n\ndef h(n: int, d: int = g()) -> int:\n    return n + d + V\n\n\ndef f(n: int) -> int:\n    return h(n)\n", 1L, "int 9")
+  ("BesideADefaultThatCallsCode", "def g() -> int:\n    return 4\n\n\nV = g()\n\n\ndef h(n: int, d: int = g()) -> int:\n    return n + d + V\n\n\ndef f(n: int) -> int:\n    return h(n)\n", 1L, "int 9"),
+  ("AConstantAssignedAfterTheCall", "def g() -> int:\n    return 4\n\n\nX = g()\nY = X + 1\nX = 9\n\n\ndef f(n: int) -> int:\n    return X * 10 + Y + n\n", 1L, "int 96")
   ];
 
   private static IEnumerable<TestCaseData> Named(string method)
