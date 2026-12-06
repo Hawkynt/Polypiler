@@ -123,7 +123,8 @@ class of the module, an object, and a statement that raises at import are `PLY18
 default that calls a function or a class of the module, of a function, a method, a nested function
 or a dataclass field (#1380); a default of a built-in call such as `abs(-3)`, or of an enum member by its value such as `E(2)`,
 is evaluated once. A name
-functions assign through `global` is a global variable of the IR of a number type.
+functions assign through `global` is a global variable of the IR: a number, a truth value or a str,
+or a variant where functions assign it values of several of these types (#1985).
 
 ## Types
 
@@ -145,7 +146,8 @@ The IR is typed, so the frontend gives every value a static type:
 - A **parameter** has the type of its hint - `int`, `float`, `bool`, `str`, `bytes`, `bytearray`,
   `list[T]`, `tuple[...]`, `Optional[T]`, `T | None`, `Iterator[T]`, a class or an enum, also as a
   string forward reference. A parameter without a hint has the type of its default and of the
-  arguments the import's calls pass it; where nothing calls the function, `PLY1801` asks for a hint.
+  arguments the import's calls pass it; where nothing types it at all, it is a variant (#1985), as is
+  every place it reaches.
   The calls under `if __name__ == "__main__":` count too (#1738): the block is not translated, but
   `adler32(b"abc")` there makes `data` a `bytes`. A name the block assigns is no module variable, so
   an argument that reads one passes nothing. A parameter nothing else types is a `float` when its uses
@@ -156,13 +158,17 @@ The IR is typed, so the frontend gives every value a static type:
   `r = 1` as for `r = 1.0`, and CPython's `colorsys.rgb_to_yiq` translates without a hint. A comparison
   proves nothing, since it compares an `int` and a `float` exactly. Neither does another such
   parameter, since `a * b` of two ints is exact. Nor does `max(r, g, b)`, which keeps an `int` an `int`.
+  Where nothing proves a float, the parameter is a variant.
 - A **local**, an **attribute** of a plain class and a **result** have the type of the values that
   reach them - a hint on them is recorded, not trusted, except that it completes a value that tells
   nothing itself: `x: list[int] = []`, `x: Optional[int] = None`. An empty list takes its element
   type from what is appended or stored. The rules run to a fixed point.
 - Two number types **join** to the wider one (`py-number-widened`); a type and `None` join to an
-  optional of it. A name, a result or a conditional expression of values of several of `None`,
-  `bool`, `int`, `float` and `str` (or an optional number) is a **variant** (#1594, see below); a
+  optional of it, where a value is converted when it is stored. A name, a result, an attribute of a
+  plain class or a module variable of values of several of `None`, `bool`, `int`, `float` and `str`
+  (or an optional number) is a **variant** (#1594, #1985, see below). A conditional expression and
+  `and`/`or` give one operand as it stands, so two numbers of different types there are a variant
+  too: `n > 2 and n * 2` is `False` or an `int`, `n if n > 2 else 0.5` an `int` or a `float`; a
   list of `int` and a list of `float` join to nothing (`PLY1803`), and so does a variant where one
   type is held, an element of a list for one.
 - Every hint is recorded as a **source contract** in `PythonImportResult.Contracts`.

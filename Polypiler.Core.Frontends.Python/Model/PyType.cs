@@ -333,6 +333,17 @@ internal static class PyTypes {
   public static PyType? Unite(PyType first, PyType second)
     => Join(first, second) ?? (Dynamic(first) && Dynamic(second) ? PyType.Variant : null);
 
+  /// <summary>
+  /// The type of a value that is one of two operands as it stands, as <c>a or b</c> gives (#1985):
+  /// numbers of two types are no wider number but a variant, since the operand keeps its own type
+  /// (<c>n &gt; 2 and n * 2</c> is <c>False</c> or an <c>int</c>); else as <see cref="Unite"/>.
+  /// </summary>
+  public static PyType? Either(PyType first, PyType second)
+    => Numeric(first) is { } a && Numeric(second) is { } b && a != b && Dynamic(first) && Dynamic(second) ? PyType.Variant : Unite(first, second);
+
+  /// <summary>The number a type holds, itself or as an optional; <see langword="null"/> for any other type.</summary>
+  private static PyType? Numeric(PyType type) => (type.Kind == PyKind.Optional ? type.Element! : type) is { IsNumber: true } number ? number : null;
+
   /// <summary>Whether a value of the type can be held in a variant: a scalar, a str, an optional of one or a variant.</summary>
   public static bool Dynamic(PyType type)
     => type.Kind is PyKind.None or PyKind.Bool or PyKind.Int or PyKind.Float or PyKind.Str or PyKind.Variant

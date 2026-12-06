@@ -192,7 +192,6 @@ public sealed class LoweringBranchTests {
     => Assert.That(PythonSnippet.Run(source, function, arguments), Is.EqualTo(expected));
 
   /// <summary>Attributes hold tuples, optional objects, bytes, bools, strs and lists; an optional str or a tuple of a str is refused. Each is refused with exactly these diagnostics.</summary>
-  [TestCase("class C:\n    def __init__(self, n: int) -> None:\n        self.s = None\n\n    def name(self) -> None:\n        self.s = \"a\"\n\ndef f(n: int) -> int:\n    return 0\n", "snippet.py(3,9): error PLY1840: 'the attribute s of C of the type None | bool | int | float | str' is outside the first Python subset (dataclasses, simple final classes, enums): an attribute holds a number, a truth value, a str, bytes, a list, a tuple of numbers, an enum member or an object")]
   [TestCase("class C:\n    def __init__(self, n: int) -> None:\n        self.t = (n, \"a\")\n\ndef f(n: int) -> int:\n    return 0\n", "snippet.py(3,9): error PLY1840: 'the attribute t of C of the type tuple[int, str]' is outside the first Python subset (dataclasses, simple final classes, enums): an attribute holds a number, a truth value, a str, bytes, a list, a tuple of numbers, an enum member or an object")]
   public void Records_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
@@ -204,6 +203,7 @@ public sealed class LoweringBranchTests {
   [TestCase("G = 1\n\ndef f(n: int) -> float:\n    global G\n    G = 2.5\n    return G\n", "f", "float 2.5", 2L)]
   [TestCase("T = (1, 2)\nU = -(3)\nV = +4\n\ndef f(n: int, d: tuple[int, int] = T) -> int:\n    return d[1] + U + V\n\ndef g(n: int) -> int:\n    return f(n) + f(n, (5, 6))\n", "g", "int 10", 2L)]
   [TestCase("X: int = 5\nY: float = 2\n\ndef f(n: int) -> float:\n    return X + Y + n\n", "f", "int 9", 2L)]
+  [TestCase("G = \"a\"\n\ndef f(n: int) -> str:\n    global G\n    G = G + \"b\" * n\n    return G\n", "f", "String abb", 2L)]
   [TestCase("__all__ = [\"f\", \"g\"]\n\ndef f(n: int) -> int:\n    return n\n\ndef g(n: int) -> int:\n    return n\n", "f", "int 2", 2L)]
   public void ModuleValues_RunAsCPython(string source, string function, string expected, params object[] arguments)
     => Assert.That(PythonSnippet.Run(source, function, arguments), Is.EqualTo(expected));
@@ -212,7 +212,7 @@ public sealed class LoweringBranchTests {
   [TestCase("A, B = 3\n\ndef f(n: int) -> int:\n    return A\n", "snippet.py(1,8): error PLY1810: statement 'module-level unpacking of 3' is not supported by the Python frontend")]
   [TestCase("def g() -> int:\n    return 1\n\nA, B = g(), 2\n\ndef f(n: int) -> int:\n    return A\n", "snippet.py(4,8): error PLY1810: statement 'module-level call of g, which runs code of the module when it is imported,' is not supported by the Python frontend")]
   [TestCase("A, B = (1, 2)[0], 2\nC, D = [1, 2]\n\ndef f(n: int) -> int:\n    return A\n", "snippet.py(2,8): error PLY1810: statement 'module-level unpacking of [1, 2]' is not supported by the Python frontend")]
-  [TestCase("G = \"a\"\n\ndef f(n: int) -> int:\n    global G\n    G = \"b\"\n    return 0\n", "snippet.py(1,1): error PLY1810: statement 'module variable G of the type str' is not supported by the Python frontend: a variable functions assign through global holds a number or a truth value")]
+  [TestCase("G = (1, 2)\n\ndef f(n: int) -> int:\n    global G\n    G = (3, 4)\n    return 0\n", "snippet.py(1,1): error PLY1810: statement 'module variable G of the type tuple[int, int]' is not supported by the Python frontend: a variable functions assign through global holds a number, a truth value or a str")]
   [TestCase("T = [1, 2]\n\ndef f(n: int, d: list[int] = T) -> int:\n    return 0\n", "snippet.py(3,30): error PLY1834: the default of parameter 'd' is a mutable object shared across calls")]
   [TestCase("T = (1, [2])\n\ndef f(n: int) -> int:\n    return 0\n", "snippet.py(1,5): error PLY1802: 'a tuple of the types int, list[int]; a tuple holds numbers, bytes, enum members, objects and tuples of them' is not supported by the Python frontend")]
   [TestCase("T = 1 // 0\n\ndef f(n: int) -> int:\n    return 0\n", "snippet.py(1,5): error PLY1810: statement 'module-level 1 // 0, which raises ZeroDivisionError when the module is imported,' is not supported by the Python frontend")]

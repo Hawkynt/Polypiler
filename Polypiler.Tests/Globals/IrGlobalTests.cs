@@ -78,7 +78,9 @@ public sealed class IrGlobalTests {
     var call = new IrGlobal("call", IrType.I32, new IrCall("Twice", IrType.I32, [Ref(earlier)]));
     var list = new IrGlobal("list", IrType.Array(IrType.U16), new IrIntrinsic(IrIntrinsicOp.ArrayOf, IrType.Array(IrType.U16), [new IrConst(IrType.U16, 7)]));
     var created = new IrGlobal("created", IrType.Array(IrType.F64), new IrNewArray(IrType.Array(IrType.F64), Ref(literal)));
-    var module = new IrModule("M", [pure, Function("F", IrType.I32, new IrReturn(Ref(call)))], [constant]) { Globals = [none, literal, expression, earlier, call, list, created] };
+    // An arbitrary-precision constant is a constant too, also boxed into a variant (#1985).
+    var big = new IrGlobal("big", IrType.Variant, new IrVariantOf(IrVariantTag.BigInt, new IrBigConst(System.Numerics.BigInteger.Pow(2, 70))));
+    var module = new IrModule("M", [pure, Function("F", IrType.I32, new IrReturn(Ref(call)))], [constant]) { Globals = [none, literal, expression, earlier, call, list, created, big] };
     Assert.That(IrVerifier.Verify(module), Is.Empty);
 
     var instance = IrInterpreter.Instantiate(module);
