@@ -330,6 +330,10 @@ internal static class PyTypes {
     if (first.Kind != second.Kind)
       return null;
 
+    // Two objects of one hierarchy of plain classes: of the nearest class both derive from (#1933).
+    if (first.Kind == PyKind.Object && first.Class!.Kind == ClassKind.Plain && second.Class!.Kind == ClassKind.Plain)
+      return first.Class.Lineage.FirstOrDefault(second.Class.DerivesFrom) is { } common ? PyType.Object(common) : null;
+
     switch (first.Kind) {
       case PyKind.List or PyKind.Iterator or PyKind.Table:
         // Elements are never converted: a list of int is no list of float.
