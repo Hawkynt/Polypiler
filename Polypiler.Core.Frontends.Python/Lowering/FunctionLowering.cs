@@ -95,7 +95,8 @@ internal sealed partial class FunctionLowering {
     }
 
     var declarations = new List<IrStmt>();
-    foreach (var variable in this.Function.Locals.Values) {
+    // The variables of except clauses that bind their own (#1957) are declared beside the locals, in source order.
+    foreach (var variable in this.Function.Locals.Values.Concat(this.Function.Caught.Values.OrderBy(caught => (caught.Node.Line, caught.Node.Column)))) {
       if (variable.Type.Kind == PyKind.None)
         throw this.Unsupported(variable.Node, $"the variable {variable.Name}, which only ever holds None,");
 

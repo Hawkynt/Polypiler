@@ -63,6 +63,57 @@ internal static class ScopeResolver {
   public static void CollectLocals(FunctionModel function, IDictionary<PyNode, Variable> bound) {
     foreach (var statement in function.Body)
       Collect(function, statement, bound);
+
+    Handlers(function, bound);
+  }
+
+  /// <summary>Every node of a statement with its ancestors, nested functions and lambdas included.</summary>
+  public static IEnumerable<(PyNode Node, IReadOnlyList<PyNode> Parents)> Tree(PyNode root) {
+    var pending = new Stack<(PyNode Node, PyNode[] Parents)>([(root, [])]);
+    while (pending.Count > 0) {
+      var (node, parents) = pending.Pop();
+      yield return (node, parents);
+      PyNode[] inner = [.. parents, node];
+      foreach (var (_, value) in node.Fields) {
+        if (value is PyNode child)
+          pending.Push((child, inner));
+        else if (value is IEnumerable<PyNode> children)
+          foreach (var item in children)
+            pending.Push((item, inner));
+      }
+    }
+  }
+
+  /// <summary>
+  /// The variables of the <c>except … as e</c> clauses (#1957). CPython unbinds the name where the
+  /// clause ends, so where only such clauses bind a name of the function, and nothing but their own
+  /// bodies reads it, each clause binds a variable of its own, of the class it catches, and the names
+  /// in its body read that one; the function binds no variable of the name. A name the function also assigns, deletes or binds otherwise, one a
+  /// nested function, lambda, comprehension or class reads, or one a clause inside another clause of
+  /// it binds again keeps the one variable of the function.
+  /// </summary>
+  private static void Handlers(FunctionModel function, IDictionary<PyNode, Variable> bound) {
+    var nodes = function.Body.SelectMany(Tree).ToList();
+    var handlers = nodes.Where(entry => entry.Node.Is("ExceptHandler") && entry.Node.Text("name") is not null).ToList();
+    foreach (var name in handlers.Select(entry => entry.Node.Text("name")!).Distinct().Where(name => function.BindsOwn(name) && function.Locals.ContainsKey(name))) {
+      var clauses = handlers.Where(entry => entry.Node.Text("name") == name).ToList();
+      var reads = nodes.Where(entry => entry.Node.Is("Name") && entry.Node.Text("id") == name).ToList();
+      var elsewhere = nodes.Any(entry => !entry.Node.Is("ExceptHandler") && (entry.Node.Text("name") == name || entry.Node.Text("asname") == name));
+      if (elsewhere
+          || reads.Any(entry => entry.Node.Node("ctx")?.Kind != "Load" || !clauses.Any(clause => entry.Parents.Contains(clause.Node))
+            || entry.Parents.Any(parent => parent.Kind is "FunctionDef" or "AsyncFunctionDef" or "Lambda" or "ClassDef" or "ListComp" or "SetComp" or "DictComp" or "GeneratorExp"))
+          || clauses.Any(clause => clause.Parents.Any(parent => clauses.Any(other => ReferenceEquals(other.Node, parent)))))
+        continue;
+
+      // Nothing outside the clauses reads the name, so the function keeps no variable of it.
+      function.Locals.Remove(name);
+      foreach (var (clause, _) in clauses) {
+        var variable = new Variable(name, clause);
+        function.Caught[clause] = variable;
+        foreach (var (read, _) in reads.Where(entry => entry.Parents.Contains(clause)))
+          bound[read] = variable;
+      }
+    }
   }
 
   /// <summary>Binds the variables of the comprehensions in the module's own statements.</summary>

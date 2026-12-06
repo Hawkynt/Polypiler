@@ -24,7 +24,7 @@ internal static class FloatUses {
   /// <summary>The parameters of a function without a hint, a default or a type that its uses prove a <c>float</c>.</summary>
   public static IEnumerable<Variable> Proven(FunctionModel function, ModuleModel module) {
     var body = function.Node.Nodes("body");
-    var nodes = body.SelectMany(Tree).ToList();
+    var nodes = body.SelectMany(ScopeResolver.Tree).ToList();
     foreach (var parameter in function.Parameters.Where(parameter => parameter is { Hint: null, Default: null } && parameter.Type.Kind == PyKind.Unknown)) {
       var reads = nodes.Where(entry => entry.Node.Is("Name") && entry.Node.Text("id") == parameter.Name).ToList();
       if (reads.Count > 0 && reads.All(read => Operand(read.Node, read.Parents, new(function, module, nodes))))
@@ -80,22 +80,5 @@ internal static class FloatUses {
     "AnnAssign" when ReferenceEquals(statement.Node("target"), target) => statement.Node("value"),
     _ => null
   };
-
-  /// <summary>Every node of a statement with its ancestors, nested functions and lambdas included.</summary>
-  private static IEnumerable<(PyNode Node, IReadOnlyList<PyNode> Parents)> Tree(PyNode root) {
-    var pending = new Stack<(PyNode Node, PyNode[] Parents)>([(root, [])]);
-    while (pending.Count > 0) {
-      var (node, parents) = pending.Pop();
-      yield return (node, parents);
-      PyNode[] inner = [.. parents, node];
-      foreach (var (_, value) in node.Fields) {
-        if (value is PyNode child)
-          pending.Push((child, inner));
-        else if (value is IEnumerable<PyNode> children)
-          foreach (var item in children)
-            pending.Push((item, inner));
-      }
-    }
-  }
 
 }

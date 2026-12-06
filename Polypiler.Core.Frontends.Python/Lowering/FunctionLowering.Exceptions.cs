@@ -104,7 +104,7 @@ internal sealed partial class FunctionLowering {
         IrLocal? local = null;
         var handled = new List<IrStmt>();
         if (handler.Text("name") is { } variableName) {
-          var variable = this.Function.Find(variableName)!;
+          var variable = this.Function.Handled(handler);
           // LookupError's handler also catches the library's index and key errors, which its class cannot hold.
           if (PyTypes.Ir(variable.Type).ClassType is { } held && !caught.DerivesFrom(held))
             throw this.Unsupported(handler, $"except {this.Quote(handler.Node("type")!)} as {variableName}, which also catches {Classes.PythonName(caught)},");
