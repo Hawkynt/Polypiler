@@ -84,11 +84,11 @@ public static class TrapLibrary {
     var type = conversion.Type;
     var (low, high) = (IrOperators.Minimum(type), IrOperators.Maximum(type));
     if (conversion.Contract == IrConversion.Trap)
-      return type == IrType.U32
+      return type.Representation == IrType.U32
         ? calls.Call("FromDoubleCheckedUnsigned32", type, conversion.Operand, Bound(IrType.U32, high))
         : calls.Call("FromDoubleChecked32", type, conversion.Operand, Bound(IrType.I32, low), Bound(IrType.I32, high));
 
-    return type == IrType.U32
+    return type.Representation == IrType.U32
       ? calls.Call("SaturateToUInt32", type, conversion.Operand)
       : calls.Call("SaturateToInt32", type, conversion.Operand, Bound(IrType.I32, low), Bound(IrType.I32, high));
   }

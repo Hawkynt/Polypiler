@@ -16,7 +16,7 @@ namespace Polypiler.Tests.Frontends.VBScript;
 public sealed class VBScriptVariantArraysOutsideTests {
 
   /// <summary>The script, the lines cscript echoes, and what Wine's cscript echoes where it differs.</summary>
-  private static readonly object?[] _scripts = [
+  internal static readonly object?[] Scripts = [
     // A variable of the module.
     new object?[] { "Dim arr\narr = Array(\"a\", \"b\")\nWScript.Echo UBound(arr) - LBound(arr) + 1\n", "2", null },
     new object?[] { "Dim arr\nSub Fill()\n  arr = Array(\"a\", \"b\", \"c\")\nEnd Sub\nFill\nWScript.Echo UBound(arr) & arr(2)\n", "2c", null },
@@ -60,11 +60,11 @@ public sealed class VBScriptVariantArraysOutsideTests {
     new object?[] { "Dim t, v, s\nt = Array(\"a\", \"b\")\nFor Each v In t : s = s & v : Next\nWScript.Echo s & TypeName(t) & VarType(t) & IsArray(t)\n", "abVariant()8204True", null },
   ];
 
-  [TestCaseSource(nameof(_scripts))]
+  [TestCaseSource(nameof(Scripts))]
   public void TheScript_PrintsWhatCScriptPrints_InTheInterpreter(string script, string cscript, string? wine)
     => Assert.That(Run(script), Is.EqualTo(cscript));
 
-  [TestCaseSource(nameof(_scripts))]
+  [TestCaseSource(nameof(Scripts))]
   [Category("EndToEnd")]
   public void TheScript_PrintsWhatCScriptPrints(string script, string cscript, string? wine) {
     if (!OperatingSystem.IsWindows() && wine is not null)
