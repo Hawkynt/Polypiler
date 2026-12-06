@@ -25,7 +25,7 @@ internal sealed partial class MsilMethodCompiler {
     compiler.EmitStmt(function.Body);
 
     // Fallthrough for async<void> completes with Task.CompletedTask.
-    if (function.ReturnType.Element == IrType.Void) {
+    if (function.ReturnType.Element?.Representation == IrType.Void) {
       compiler._il.Call(ctx.GetTaskCompletedTask());
       compiler._il.StoreLocal(compiler._returnSlot);
     }
@@ -33,7 +33,7 @@ internal sealed partial class MsilMethodCompiler {
     compiler._il.MarkLabel(tryEnd);
 
     compiler._il.MarkLabel(catchStart);
-    if (function.ReturnType.Element == IrType.Void)
+    if (function.ReturnType.Element?.Representation == IrType.Void)
       compiler._il.Call(ctx.GetTaskFromExceptionVoid());
     else
       compiler._il.Call(ctx.GetTaskFromException(function.ReturnType.Element!));
@@ -54,7 +54,7 @@ internal sealed partial class MsilMethodCompiler {
   private void EmitAwait(IrAwait awaited) {
     var elem = awaited.Operand.Type.Element!;
     this.EmitExpr(awaited.Operand);
-    if (elem == IrType.Void) {
+    if (elem.Representation == IrType.Void) {
       var awaiterType = this._ctx.GetBclType("System.Runtime.CompilerServices", "TaskAwaiter");
       var awaiterSlot = this.AllocCustomTemp(enc => enc.Type(awaiterType, isValueType: true));
       this._il.OpCode(ILOpCode.Callvirt);
@@ -110,7 +110,7 @@ internal sealed partial class MsilMethodCompiler {
 
       case IrAsyncOp.WhenAll: {
         var resultElem = asyncOp.Type.Element!;
-        if (resultElem == IrType.Void) {
+        if (resultElem.Representation == IrType.Void) {
           this._il.LoadConstantI4(asyncOp.Arguments.Count);
           this._il.OpCode(ILOpCode.Newarr);
           this._il.Token(this._ctx.GetBclType("System.Threading.Tasks", "Task"));

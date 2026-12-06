@@ -32,7 +32,7 @@ public readonly record struct ValueRange(Int128 Min, Int128 Max) : IFact<ValueRa
   /// <returns>The range of the type.</returns>
   public static ValueRange Of(IrType type) {
     ArgumentNullException.ThrowIfNull(type);
-    return type.IsInteger ? new(IrOperators.Minimum(type), IrOperators.Maximum(type)) : type == IrType.Bool ? new(0, 1) : Unknown;
+    return type.IsInteger ? new(IrOperators.Minimum(type), IrOperators.Maximum(type)) : type.Representation == IrType.Bool ? new(0, 1) : Unknown;
   }
 
   /// <summary>Whether the range holds no value.</summary>
@@ -96,7 +96,7 @@ public sealed class RangeDomain : IFactDomain<ValueRange> {
 
   /// <inheritdoc/>
   public bool Contains(ValueRange fact, object value) => value is IrConst constant
-    ? fact.Contains(constant.Type == IrType.Bool ? constant.Value : IrOperators.Number(constant.Type, constant.Value))
+    ? fact.Contains(constant.Type.Representation == IrType.Bool ? constant.Value : IrOperators.Number(constant.Type, constant.Value))
     : fact.IsUnknown;
 
   /// <inheritdoc/>
