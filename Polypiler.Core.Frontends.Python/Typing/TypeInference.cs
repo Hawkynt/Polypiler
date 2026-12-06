@@ -233,6 +233,8 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
   }
 
   private void Infer(FunctionModel function) {
+    // A yield anywhere makes a generator, a return before it included: that return ends the generator and adds nothing to its elements (#1973).
+    function.IsGenerator |= ScopeResolver.ContainsYield(function.Body);
     foreach (var statement in function.Body)
       this.Statement(function, statement);
 

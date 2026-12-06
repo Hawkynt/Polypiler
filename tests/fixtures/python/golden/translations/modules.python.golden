@@ -211,7 +211,7 @@ def lambdas(n: int) -> int:
     _cursor = _lambdas_select(_py_list_iterator_list_bigint(values), lambda x: x * 2)
     try:
         for item in _cursor:
-            v = ((item & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
+            v = item
             total = total * 10 + _py_abs_int(v)
     finally:
         _cursor.close()
@@ -311,8 +311,8 @@ def generators(n: int) -> int:
     _cursor = _countdown(n)
     try:
         for item in _cursor:
-            v = ((item & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
-            total = ((((((total * 10) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000 + v) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
+            v = item
+            total = total * 10 + v
     finally:
         _cursor.close()
     return total + _py_sum_seq_bigint__single_pass(_countdown(n), 0) + len(_generators_to_list(_evens(n))) + _py_sum_seq_bigint__single_pass(_evens(n), 0)
@@ -323,9 +323,9 @@ def generator_early(n: int) -> int:
     _cursor = _countdown(10)
     try:
         for item in _cursor:
-            v = ((item & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
+            v = item
             if v == n:
-                return (((v * 100) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
+                return v * 100
     finally:
         _cursor.close()
     return -1
@@ -553,7 +553,7 @@ def _py_min_bigint_by_bigint_seq_bigint__single_pass_bound(
         for item in _cursor:
             lambdas_lambda2: int = _py_abs_int(item - 1)
             if not found or lambdas_lambda2 < best_key:
-                best = ((item & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
+                best = item
                 best_key = lambdas_lambda2
                 found = True
     finally:
@@ -574,7 +574,7 @@ def _py_max_bigint_by_bigint_seq_bigint__single_pass_bound(
         for item in _cursor:
             value: int = square(item)
             if not found or best_key < value:
-                best = ((item & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
+                best = item
                 best_key = value
                 found = True
     finally:
@@ -624,7 +624,7 @@ _count: int = 0
   "outputs": [
     {
       "path": "modules.py",
-      "sha256": "0bec78c0c8cfca621ce2110a225bb1819e168aecc4cb52042c20d856aa4b5f19",
+      "sha256": "5ab43f6986122a5e0794561bbb051e34e7d488744e77108e67e2200301b42719",
       "role": "source"
     }
   ],
@@ -711,7 +711,7 @@ _count: int = 0
     },
     {
       "name": "generator_early",
-      "signature": "i32 generator_early(bigint n)"
+      "signature": "bigint generator_early(bigint n)"
     },
     {
       "name": "imported",

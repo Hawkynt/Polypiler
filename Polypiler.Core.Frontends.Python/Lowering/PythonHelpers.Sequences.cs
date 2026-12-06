@@ -255,6 +255,15 @@ internal sealed partial class PythonHelpers {
         Return(equal(Ref(a), Ref(b))));
     });
 
+  /// <summary><c>a == b</c> of two values that may be <c>None</c> (#1972): <c>None</c> equals only <c>None</c>, two values compare by the equality given.</summary>
+  public IrCall OptionalValueEqual(IrExpr left, IrExpr right, IrType type, Func<IrExpr, IrExpr, IrExpr> equal)
+    => this.Call($"PyOptionalValueEqual_{Name(type)}", IrType.Bool, [left, right], name => {
+      var (a, b) = (Local("a", type), Local("b", type));
+      return Function(name, IrType.Bool, [a, b], [],
+        If(Or(new IrIsNone(Ref(a)), new IrIsNone(Ref(b))), Return(And(new IrIsNone(Ref(a)), new IrIsNone(Ref(b))))),
+        Return(equal(new IrUnwrap(Ref(a)), new IrUnwrap(Ref(b)))));
+    });
+
   /// <summary><c>a == b</c> of two tuples of one type: every item <c>==</c> to its counterpart.</summary>
   public IrCall TupleEqual(IrExpr left, IrExpr right, IrType tupleType, Func<IrExpr, IrExpr, IrExpr> equal)
     => this.Call($"PyTupleEqual_{Name(tupleType)}", IrType.Bool, [left, right], name => {

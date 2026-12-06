@@ -45,6 +45,20 @@ public sealed class PerlHelperCSharpTests {
     Assert.That(thrown!.InnerException, Is.InstanceOf<InvalidCastException>().With.Message.EqualTo(PerlHelpers.RefusedMessage));
   }
 
+  /// <summary>
+  /// <c>++</c> on a scalar of any kind, perl's magic increment through <c>looks_like_number</c>, compiles with
+  /// warnings as errors (#1921) and gives what perl gives.
+  /// </summary>
+  [TestCase("12", 13L)]
+  [TestCase("a9", "b0")]
+  [TestCase("Az", "Ba")]
+  [TestCase("zz", "aaa")]
+  public void TheIncrementCompilesWithWarningsAsErrors(string text, object expected) {
+    var module = Import("sub f { my ($x) = @_; $x++; return $x; }\n1;\n");
+    var compiled = GeneratedCSharp.CompileSource(LegalizedCSharp.Emit(module)[0].Content);
+    Assert.That(compiled.Method("f").Invoke(null, [text]), Is.EqualTo(expected));
+  }
+
   /// <summary>Every helper that refuses ends in its throw: no statement follows it in the IR.</summary>
   [Test]
   public void ARefusalEndsItsHelper() {

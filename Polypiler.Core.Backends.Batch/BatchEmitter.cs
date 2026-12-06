@@ -27,7 +27,7 @@ public static partial class BatchEmitter {
     ExitCode.UnsupportedConstruct, "'{0}' cannot be emitted for the cmd Batch profile", "batch.backend.profile");
 
   /// <summary>
-  /// Replaces integer, bit, and sequence intrinsics that the cmd Batch backend does not emit natively
+  /// Replaces integer, bit, floating-point, and sequence intrinsics that the cmd Batch backend does not emit natively
   /// with calls to Polypiler's verified IR libraries.
   /// </summary>
   /// <param name="module">The IR module to legalize.</param>
@@ -40,9 +40,20 @@ public static partial class BatchEmitter {
       expression is IrIntrinsic intrinsic && NeedsIntegerLibrary(intrinsic)
         ? IntegerLibrary.Call(intrinsic, calls)
         : null;
+    var floats = FloatLegalization.Rewrite(WritesFloat);
     return LibraryLegalization.Lower(SequenceFusion.Run(module), implementations,
-      (expression, calls) => integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+      (expression, calls) => integers(expression, calls) ?? floats(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
+
+  private static bool WritesFloat(IrIntrinsic intrinsic) => intrinsic.Op is
+    IrIntrinsicOp.Abs or IrIntrinsicOp.CopySign or IrIntrinsicOp.Sqrt
+    or IrIntrinsicOp.Min or IrIntrinsicOp.Max or IrIntrinsicOp.Sign or IrIntrinsicOp.Clamp
+    or IrIntrinsicOp.Truncate or IrIntrinsicOp.Floor or IrIntrinsicOp.Ceiling
+    or IrIntrinsicOp.RoundEven or IrIntrinsicOp.RoundAway or IrIntrinsicOp.RoundHalfUp
+    or IrIntrinsicOp.RoundDigits or IrIntrinsicOp.FloatBits or IrIntrinsicOp.BitsFloat
+    or IrIntrinsicOp.IsNaN or IrIntrinsicOp.IsInfinity or IrIntrinsicOp.IsFinite
+    or IrIntrinsicOp.IsNegative or IrIntrinsicOp.IsNormal or IrIntrinsicOp.IsSubnormal
+    or IrIntrinsicOp.IsInteger or IrIntrinsicOp.ToInt32 or IrIntrinsicOp.ToUint32;
 
   private static bool NeedsIntegerLibrary(IrIntrinsic intrinsic) {
     if (intrinsic.Arguments.Count == 0)
@@ -98,7 +109,7 @@ public static partial class BatchEmitter {
   /// <summary>Returns the single public parameterless Int32 kernel function when the module has that shape, otherwise <see langword="null"/>.</summary>
   internal static IrFunction? Kernel(IrModule module)
     => module.Functions is [{ IsPublic: true, ReturnType: var type, Parameters.Count: 0 } function]
-       && type == IrType.I32 && module.Constants.Count == 0 && module.Globals.Count == 0
+       && type.Representation == IrType.I32 && module.Constants.Count == 0 && module.Globals.Count == 0
        && module.Types.Count == 0 && module.Initializer is null ? function : null;
 
   private sealed class Refusal(string detail) : Exception(detail);
@@ -127,7 +138,6 @@ public static partial class BatchEmitter {
     private readonly HashSet<IrEnumType> _neededEnumIsDefined = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<IrEnumType> _neededEnumParse = new(ReferenceEqualityComparer.Instance);
     private readonly List<string> _extraSubroutines = [];
-    private readonly List<string> _functionLines = [];
     private Dictionary<string, string>? _opaqueStringIds;
     private int _nextLabel;
     private int _nextLambdaId;
@@ -136,6 +146,7 @@ public static partial class BatchEmitter {
     private bool _needsWorker;
     private bool _needsStringEscapes;
     private bool _needsInit;
+    private bool _usesBigInt;
 
     public UnifiedEmitter(IrModule module) {
       this._module = module;
@@ -150,43 +161,57 @@ public static partial class BatchEmitter {
       foreach (var type in this._module.Types) {
         if (type is IrStructType st)
           foreach (var field in st.Fields)
-            RequireSupportedType(field.Type);
+            this.RequireSupportedType(field.Type);
         else if (type is IrClassType cl)
           foreach (var field in cl.Fields)
-            RequireSupportedType(field.Type);
+            this.RequireSupportedType(field.Type);
       }
 
       foreach (var constant in this._module.Constants)
-        RequireSupportedType(constant.Type);
+        this.RequireSupportedType(constant.Type);
 
       foreach (var global in this._module.Globals)
-        RequireSupportedType(global.Type);
+        this.RequireSupportedType(global.Type);
 
       foreach (var function in this._module.Functions) {
-        RequireSupportedType(function.ReturnType);
+        this.RequireSupportedType(function.ReturnType);
         foreach (var p in function.Parameters)
-          RequireSupportedType(p.Type);
+          this.RequireSupportedType(p.Type);
         foreach (var l in function.Locals)
-          RequireSupportedType(l.Type);
+          this.RequireSupportedType(l.Type);
       }
     }
 
-    private static void RequireSupportedType(IrType type) {
+    private void RequireSupportedType(IrType type) {
       if (type.IsBigInt)
-        throw new Refusal("BigInt");
-      if (type.IsFloat)
-        throw new Refusal(type.ToString());
+        this._usesBigInt = true;
       if (type.Element is { } elem)
-        RequireSupportedType(elem);
+        this.RequireSupportedType(elem);
       if (type.Key is { } key)
-        RequireSupportedType(key);
+        this.RequireSupportedType(key);
       if (type.Underlying is { } under)
-        RequireSupportedType(under);
+        this.RequireSupportedType(under);
       if (type.Signature is { } sig) {
-        RequireSupportedType(sig.Result);
+        this.RequireSupportedType(sig.Result);
         foreach (var param in sig.Parameters)
-          RequireSupportedType(param);
+          this.RequireSupportedType(param);
       }
+    }
+
+    private string DefaultValueToken(IrType type) {
+      if (type.IsOptional)
+        return _noneToken;
+      if (type.IsNullable)
+        return _nullToken;
+      if (type.IsBigInt) {
+        this._usesBigInt = true;
+        return "b0";
+      }
+
+      if (type.Integral.IsLong || type == IrType.F64)
+        return "0:0";
+
+      return "0";
     }
 
     private void BuildTables() {
@@ -315,13 +340,18 @@ public static partial class BatchEmitter {
     }
 
     private void AnalyzePureSetlocalFunctions() {
+      // Skip setlocal frames when the module holds large constant tables: setlocal copies the full environment block.
+      if (this._module.Constants.Sum(c => c.Values.Count + c.Strings.Count) > 64)
+        return;
+
       var callGraph = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
       var stateful = new HashSet<string>(StringComparer.Ordinal);
 
       foreach (var fn in this._module.Functions) {
         var callees = new HashSet<string>(StringComparer.Ordinal);
         callGraph[fn.Name] = callees;
-        if (IrSequences.IsIterator(fn) || fn.IsAsync || fn.ReturnType.IsString || fn.ReturnType.IsStruct || fn.ReturnType.IsArray || fn.ReturnType.IsObject || fn.ReturnType.IsCollection) {
+        if (IrSequences.IsIterator(fn) || fn.IsAsync || fn.ReturnType.IsString || fn.ReturnType.IsStruct || fn.ReturnType.IsArray || fn.ReturnType.IsObject || fn.ReturnType.IsCollection || fn.ReturnType.IsBigInt
+          || fn.Parameters.Any(p => p.Type.IsBigInt) || fn.Locals.Any(l => l.Type.IsBigInt)) {
           stateful.Add(fn.Name);
           continue;
         }
@@ -392,8 +422,10 @@ public static partial class BatchEmitter {
                 break;
               case IrNew or IrMethodCall or IrStructNew or IrStructDefault or IrNewArray or IrArrayLoad or IrArrayLength
                 or IrLambda or IrFunctionRef or IrBoundMethod or IrInvoke or IrCollection or IrArraySequence
-                or IrAsync or IrAwait or IrThrowExpression or IrStrConst or IrCast or IrUnwrap
+                or IrAsync or IrAwait or IrThrowExpression or IrStrConst or IrBigConst or IrCast or IrUnwrap
                 or IrForeignCall or IrLastError:
+                return true;
+              case IrExpr typed when typed.Type.IsBigInt:
                 return true;
               case IrFieldLoad load when load.Target.Type.IsObject:
                 return true;
@@ -405,12 +437,20 @@ public static partial class BatchEmitter {
                 return true;
               case IrStep { Trap: true } or IrStep { Target: not IrLocalRef }:
                 return true;
-              case IrIntrinsic intrinsic when intrinsic.Op is not (IrIntrinsicOp.RotateLeft or IrIntrinsicOp.RotateRight
+              case IrIntrinsic intrinsic when (intrinsic.Arguments.Count > 0 && intrinsic.Arguments[0].Type.IsFloat
+                && intrinsic.Op is IrIntrinsicOp.Sign or IrIntrinsicOp.Clamp or IrIntrinsicOp.RoundDigits)
+                || intrinsic.Op is not (IrIntrinsicOp.RotateLeft or IrIntrinsicOp.RotateRight
                 or IrIntrinsicOp.ParallelBitExtract or IrIntrinsicOp.ParallelBitDeposit
                 or IrIntrinsicOp.PopCount or IrIntrinsicOp.LeadingZeroCount or IrIntrinsicOp.TrailingZeroCount
                 or IrIntrinsicOp.LeadingOneCount or IrIntrinsicOp.TrailingOneCount or IrIntrinsicOp.Log2
                 or IrIntrinsicOp.Parity or IrIntrinsicOp.ByteSwap or IrIntrinsicOp.BitReverse or IrIntrinsicOp.ReverseBitsInBytes
                 or IrIntrinsicOp.IsPow2 or IrIntrinsicOp.RoundUpPow2 or IrIntrinsicOp.AbsWrap
+                or IrIntrinsicOp.CopySign or IrIntrinsicOp.Sqrt or IrIntrinsicOp.FloatBits or IrIntrinsicOp.BitsFloat
+                or IrIntrinsicOp.IsNaN or IrIntrinsicOp.IsInfinity or IrIntrinsicOp.IsFinite or IrIntrinsicOp.IsNegative
+                or IrIntrinsicOp.IsNormal or IrIntrinsicOp.IsSubnormal or IrIntrinsicOp.IsInteger
+                or IrIntrinsicOp.Truncate or IrIntrinsicOp.Floor or IrIntrinsicOp.Ceiling
+                or IrIntrinsicOp.RoundEven or IrIntrinsicOp.RoundAway or IrIntrinsicOp.RoundHalfUp
+                or IrIntrinsicOp.ToInt32 or IrIntrinsicOp.ToUint32
                 or IrIntrinsicOp.Min or IrIntrinsicOp.Max or IrIntrinsicOp.Sign or IrIntrinsicOp.AddSaturate
                 or IrIntrinsicOp.SubSaturate or IrIntrinsicOp.MulSaturate or IrIntrinsicOp.AddOverflows
                 or IrIntrinsicOp.SubOverflows or IrIntrinsicOp.MulOverflows or IrIntrinsicOp.IsolateLowestSet
@@ -446,13 +486,21 @@ public static partial class BatchEmitter {
 
     public IReadOnlyList<string> EmitAll() {
       // Emit all functions first so we know exactly which helpers, trampolines, and init code are needed.
+      // Keep user functions ahead of runtime helpers and legalized library functions after runtime helpers
+      // so cmd.exe's forward label scans stay short and rarely wrap past large legalization tables.
+      var implNames = new HashSet<string>(this._module.Implementations.Select(pair => pair.Function), StringComparer.Ordinal);
+      var userFunctionLines = new List<string>();
+      var implFunctionLines = new List<string>();
       foreach (var function in this._module.Functions) {
         if (this.IsAbstractOrLibraryStub(function))
           continue;
 
         var writer = new FunctionWriter(this, function, this._pureSetlocalFunctions.Contains(function.Name), false, null, null);
         writer.EmitFunction();
-        this._functionLines.AddRange(writer.Lines);
+        if (implNames.Contains(function.Name))
+          implFunctionLines.AddRange(writer.Lines);
+        else
+          userFunctionLines.AddRange(writer.Lines);
       }
 
       var initLines = new List<string>();
@@ -461,14 +509,6 @@ public static partial class BatchEmitter {
       var enumLines = new List<string>();
       var helperLines = new List<string>();
 
-      this._needsInit = this._module.Constants.Count > 0
-        || this._module.Globals.Count > 0
-        || this._module.Initializer is not null
-        || this._module.Types.OfType<IrClassType>().Any()
-        || this._usedHelpers.Contains("trap");
-
-      if (this._needsInit)
-        this.EmitInitRoutine(initLines);
       this.EmitDynamicDispatchTrampolines(dispatchLines);
       this.EmitStructHelpers(structLines);
       this.EmitEnumHelpers(enumLines);
@@ -477,6 +517,18 @@ public static partial class BatchEmitter {
       this.EmitDispatcher(cliLines);
 
       this.ExpandHelperDependencies();
+
+      this._needsInit = this._module.Constants.Count > 0
+        || this._module.Globals.Count > 0
+        || this._module.Initializer is not null
+        || this._module.Types.OfType<IrClassType>().Any()
+        || this._usedHelpers.Contains("trap");
+
+      if (this._needsInit) {
+        this.EmitInitRoutine(initLines);
+        this.ExpandHelperDependencies();
+      }
+
       if (this._usedHelpers.Contains("strcode") || this._usedHelpers.Contains("fromcode"))
         this._needsStringEscapes = true;
 
@@ -487,13 +539,14 @@ public static partial class BatchEmitter {
       result.AddRange(cliLines);
       if (this._needsWorker)
         this.EmitWorkerEntrypoint(result);
-      result.AddRange(initLines);
-      result.AddRange(this._functionLines);
-      result.AddRange(this._extraSubroutines);
+      result.AddRange(userFunctionLines);
+      result.AddRange(helperLines);
       result.AddRange(dispatchLines);
       result.AddRange(structLines);
       result.AddRange(enumLines);
-      result.AddRange(helperLines);
+      result.AddRange(implFunctionLines);
+      result.AddRange(this._extraSubroutines);
+      result.AddRange(initLines);
 
       foreach (var line in result)
         CheckLineLength(line);
@@ -528,19 +581,16 @@ public static partial class BatchEmitter {
       if (this._needsWorker)
         lines.Add("if \"%~1\"==\"__ply_worker\" goto :__ply_worker");
 
-      lines.Add("set \"_SP=0\"");
-      lines.Add("set \"_HID=0\"");
-      lines.Add("set \"_CS=0\"");
-      lines.Add("set \"_WID=0\"");
-      lines.Add("set \"_EX_ACTIVE=0\"");
-      lines.Add("set \"_EX_STK_N=0\"");
+      lines.Add("set /a \"_SP=0,_HID=0,_CS=0,_WID=0,_EX_ACTIVE=0,_EX_STK_N=0\"");
+      if (this._usesBigInt)
+        lines.Add("set /a \"_BI_b0_s=0,_BI_b0_n=0\"");
       if (this._needsInit)
         lines.Add("call :__ply_init");
     }
 
     private void EmitDispatcher(List<string> lines) {
       var publicFns = this._module.Functions.Where(f => f.IsPublic).ToList();
-      var defaultKernel = publicFns.FirstOrDefault(f => f.Parameters.Count == 0 && f.ReturnType == IrType.I32)
+      var defaultKernel = publicFns.FirstOrDefault(f => f.Parameters.Count == 0 && f.ReturnType.Representation == IrType.I32)
         ?? (publicFns.Count == 1 && publicFns[0].Parameters.Count == 0 ? publicFns[0] : null);
 
       if (defaultKernel is not null)
@@ -553,7 +603,7 @@ public static partial class BatchEmitter {
         lines.Add(":__ply_default");
         lines.Add($"call :{this._functionLabels[defaultKernel.Name]}");
         lines.Add("if \"!_EX_ACTIVE!\"==\"1\" (>&2 echo !_EX_TRAP! & exit /b 97)");
-        if (defaultKernel.ReturnType == IrType.I32) {
+        if (defaultKernel.ReturnType.Representation == IrType.I32) {
           lines.Add("exit /b !_RET!");
         } else {
           this.EmitCliReturnFormat(lines, defaultKernel.ReturnType);
@@ -589,7 +639,7 @@ public static partial class BatchEmitter {
     private void EmitCliArgParse(List<string> lines, IrType type, string dstVar, int paramIndex) {
       var slot = paramIndex < 9 ? (paramIndex + 1).ToString(CultureInfo.InvariantCulture) : "9";
       var rawExpr = $"%~{slot}";
-      if (type == IrType.Bool) {
+      if (type.Representation == IrType.Bool) {
         lines.Add($"set \"_raw={rawExpr}\"");
         lines.Add($"if /i \"!_raw!\"==\"true\" (set \"{dstVar}=1\") else if \"!_raw!\"==\"1\" (set \"{dstVar}=1\") else (set \"{dstVar}=0\")");
         return;
@@ -659,23 +709,40 @@ public static partial class BatchEmitter {
 
     private void EmitCliArgParseFromVar(List<string> lines, IrType type, string dstVar, string srcVar) {
       var integral = type.Integral;
-      if (integral == IrType.Bool) {
+      if (integral.Representation == IrType.Bool) {
         lines.Add($"if /i \"!{srcVar}!\"==\"true\" (set \"{dstVar}=1\") else if \"!{srcVar}!\"==\"1\" (set \"{dstVar}=1\") else (set \"{dstVar}=0\")");
-      } else if (integral == IrType.U32) {
+      } else if (integral.Representation == IrType.U32) {
         this.RequireHelper("parse_u32");
         lines.Add($"call :__ply_parse_u32 \"!{srcVar}!\"");
         lines.Add($"set \"{dstVar}=!_RET!\"");
-      } else if (integral == IrType.I64) {
+      } else if (integral.Representation == IrType.I64) {
         this.RequireHelper("parse_i64");
         lines.Add($"call :__ply_parse_i64 \"!{srcVar}!\"");
         lines.Add($"set \"{dstVar}=!_RET!\"");
-      } else if (integral == IrType.U64) {
+      } else if (integral.Representation == IrType.U64) {
         this.RequireHelper("parse_u64");
         lines.Add($"call :__ply_parse_u64 \"!{srcVar}!\"");
         lines.Add($"set \"{dstVar}=!_RET!\"");
       } else if (integral.IsInteger) {
         lines.Add($"set /a \"{dstVar}=!{srcVar}!\"");
         this.EmitNarrowMask(lines, integral, dstVar);
+      } else if (type == IrType.F64) {
+        this.RequireHelper("f64_parse");
+        lines.Add($"set /a \"_HID+=1\" & set \"_S_s!_HID!=!{srcVar}!\"");
+        lines.Add("call :__ply_f64_parse \"s!_HID!\" \"0\"");
+        lines.Add($"set \"{dstVar}=!_RET!\"");
+      } else if (type == IrType.F32) {
+        this.RequireHelper("f64_parse");
+        this.RequireHelper("f32_conv");
+        lines.Add($"set /a \"_HID+=1\" & set \"_S_s!_HID!=!{srcVar}!\"");
+        lines.Add("call :__ply_f64_parse \"s!_HID!\" \"0\"");
+        lines.Add("call :__ply_f64_to_f32 \"!_RET!\"");
+        lines.Add($"set \"{dstVar}=!_RET!\"");
+      } else if (type.IsBigInt) {
+        this._usesBigInt = true;
+        this.RequireHelper("bi_parse");
+        lines.Add($"call :__ply_bi_parse \"!{srcVar}!\" \"0\"");
+        lines.Add($"set \"{dstVar}=!_RET!\"");
       } else if (type.IsString) {
         lines.Add($"if /i \"!{srcVar}!\"==\"null\" (set \"{dstVar}={_nullToken}\") else (set /a \"_HID+=1\" & set \"{dstVar}=s!_HID!\" & set \"_S_s!_HID!=!{srcVar}!\")");
       } else {
@@ -702,6 +769,21 @@ public static partial class BatchEmitter {
         this.RequireHelper("fmt_u64");
         lines.Add("call :__ply_fmt_u64 \"!_RET!\"");
         lines.Add("echo(!_RET!");
+      } else if (returnType == IrType.F64) {
+        this.RequireHelper("f64_fmt");
+        lines.Add("call :__ply_f64_fmt \"!_RET!\" \"0\" \"-1\" \"46\"");
+        lines.Add("for %%S in (!_RET!) do echo(!_S_%%S!");
+      } else if (returnType == IrType.F32) {
+        this.RequireHelper("f32_conv");
+        this.RequireHelper("f64_fmt");
+        lines.Add("call :__ply_f32_to_f64 \"!_RET!\"");
+        lines.Add("call :__ply_f64_fmt \"!_RET!\" \"0\" \"-1\" \"46\"");
+        lines.Add("for %%S in (!_RET!) do echo(!_S_%%S!");
+      } else if (returnType.IsBigInt) {
+        this._usesBigInt = true;
+        this.RequireHelper("bi_fmt");
+        lines.Add("call :__ply_bi_fmt \"!_RET!\"");
+        lines.Add("echo(!_RET!");
       } else if (returnType.IsString) {
         var nullLbl = this.NewLabel("_cs_nl");
         var dnLbl = this.NewLabel("_cs_dn");
@@ -718,12 +800,9 @@ public static partial class BatchEmitter {
 
     private void EmitWorkerEntrypoint(List<string> lines) {
       lines.Add(":__ply_worker");
-      lines.Add("set \"_SP=0\"");
-      lines.Add("set \"_HID=0\"");
-      lines.Add("set \"_CS=0\"");
-      lines.Add("set \"_WID=0\"");
-      lines.Add("set \"_EX_ACTIVE=0\"");
-      lines.Add("set \"_EX_STK_N=0\"");
+      lines.Add("set /a \"_SP=0,_HID=0,_CS=0,_WID=0,_EX_ACTIVE=0,_EX_STK_N=0\"");
+      if (this._usesBigInt)
+        lines.Add("set /a \"_BI_b0_s=0,_BI_b0_n=0\"");
       if (this._needsInit)
         lines.Add("call :__ply_init");
       lines.Add("set \"_w_res=%~2\"");
@@ -743,26 +822,32 @@ public static partial class BatchEmitter {
 
     private void EmitInitRoutine(List<string> lines) {
       lines.Add(":__ply_init");
-      // Emit _ISA_ type hierarchy table for all library exceptions + user classes.
+      // Emit _ISA_ type hierarchy table packed into chunked FOR loops.
+      var isaPairs = new List<string>();
       foreach (var ex in IrExceptionClass.All) {
         var subId = this._classIds[ex];
         foreach (var anc in ex.Lineage)
-          lines.Add($"set \"_ISA_{subId}_{this._classIds[anc]}=1\"");
+          isaPairs.Add($"{subId}_{this._classIds[anc]}");
       }
 
       foreach (var cl in this._module.Types.OfType<IrClassType>()) {
         var subId = this._classIds[cl];
         foreach (var anc in cl.Lineage)
-          lines.Add($"set \"_ISA_{subId}_{this._classIds[anc]}=1\"");
+          isaPairs.Add($"{subId}_{this._classIds[anc]}");
         foreach (var iface in cl.AllInterfaces)
-          lines.Add($"set \"_ISA_{subId}_{this._interfaceIds[iface]}=1\"");
+          isaPairs.Add($"{subId}_{this._interfaceIds[iface]}");
       }
 
-      // Emit module constants.
+      EmitPackedForList(lines, isaPairs, "for %%I in (", ") do set \"_ISA_%%I=1\"", 800);
+
+      // Emit module constants. Read-only lookup tables copied in solely by legalized library implementations
+      // do not consume the user's mutable/constant collection budget.
+      var userConstants = this.CollectUserReferencedConstants();
       foreach (var constant in this._module.Constants) {
         var varName = this._constVars[constant];
         if (constant.Type.IsArray) {
-          this.ReserveCollectionSlots(Math.Max(constant.Values.Count, constant.Strings.Count));
+          if (userConstants.Contains(constant))
+            this.ReserveCollectionSlots(Math.Max(constant.Values.Count, constant.Strings.Count));
           lines.Add("set /a \"_HID+=1\"");
           lines.Add($"set \"{varName}=!_HID!\"");
           var elemType = constant.Type.Element!;
@@ -776,9 +861,12 @@ public static partial class BatchEmitter {
             }
           } else {
             lines.Add($"set \"_AL_!_HID!={constant.Values.Count.ToString(CultureInfo.InvariantCulture)}\"");
-            for (var i = 0; i < constant.Values.Count; ++i) {
-              var formatted = FormatConstValue(elemType, constant.Values[i]);
-              lines.Add($"for %%H in (!{varName}!) do set \"_A_%%H_{i.ToString(CultureInfo.InvariantCulture)}={formatted}\"");
+            if (constant.Values.Count > 0) {
+              lines.Add("set \"_ci=0\"");
+              var items = new List<string>(constant.Values.Count);
+              for (var i = 0; i < constant.Values.Count; ++i)
+                items.Add(FormatConstValue(elemType, constant.Values[i]));
+              EmitPackedForList(lines, items, "for %%V in (", ") do (set \"_A_!_HID!_!_ci!=%%V\" & set /a \"_ci+=1\")", 800);
             }
           }
         } else if (constant.Type.IsString) {
@@ -817,6 +905,49 @@ public static partial class BatchEmitter {
       lines.Add("goto :eof");
     }
 
+    private static void EmitPackedForList(List<string> lines, IReadOnlyList<string> items, string prefix, string suffix, int maxLineLength) {
+      if (items.Count == 0)
+        return;
+      var budget = maxLineLength - prefix.Length - suffix.Length;
+      var chunk = new StringBuilder();
+      foreach (var item in items) {
+        if (chunk.Length > 0 && chunk.Length + 1 + item.Length > budget) {
+          lines.Add(prefix + chunk + suffix);
+          chunk.Clear();
+        }
+        if (chunk.Length > 0)
+          chunk.Append(' ');
+        chunk.Append(item);
+      }
+
+      if (chunk.Length > 0)
+        lines.Add(prefix + chunk + suffix);
+    }
+
+    private HashSet<IrModuleConst> CollectUserReferencedConstants() {
+      var result = new HashSet<IrModuleConst>(ReferenceEqualityComparer.Instance);
+      if (this._module.Implementations.Count == 0) {
+        foreach (var c in this._module.Constants)
+          result.Add(c);
+        return result;
+      }
+
+      var implNames = new HashSet<string>(this._module.Implementations.Select(pair => pair.Function), StringComparer.Ordinal);
+      foreach (var g in this._module.Globals)
+        if (g.Initializer is { } init)
+          foreach (var node in IrTree.Nodes(init))
+            if (node is IrConstRef cr)
+              result.Add(cr.Constant);
+
+      foreach (var fn in this._module.Functions)
+        if (!implNames.Contains(fn.Name))
+          foreach (var node in IrTree.Nodes(fn.Body))
+            if (node is IrConstRef cr)
+              result.Add(cr.Constant);
+
+      return result;
+    }
+
     private string EscapeStringLiteral(string text) {
       foreach (var ch in text)
         if (ch is < ' ' or > '~')
@@ -850,8 +981,17 @@ public static partial class BatchEmitter {
     }
 
     private static string FormatConstValue(IrType type, long value) {
+      if (type == IrType.F64) {
+        var hi = unchecked((int)(value >> 32));
+        var lo = unchecked((int)value);
+        return $"{hi.ToString(CultureInfo.InvariantCulture)}:{lo.ToString(CultureInfo.InvariantCulture)}";
+      }
+
+      if (type == IrType.F32)
+        return unchecked((int)value).ToString(CultureInfo.InvariantCulture);
+
       var integral = type.Integral;
-      if (integral == IrType.Bool)
+      if (integral.Representation == IrType.Bool)
         return value == 0 ? "0" : "1";
       if (integral.IsLong) {
         var hi = unchecked((int)(value >> 32));
