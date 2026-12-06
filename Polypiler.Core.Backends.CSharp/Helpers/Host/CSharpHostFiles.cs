@@ -106,7 +106,7 @@ public static class CSharpHostFiles {
   /// path, with the three constructors every library class has.
   /// </summary>
   public const string IoError = """
-    public sealed class IoError : global::System.IO.IOException {
+    public class IoError : global::System.IO.IOException {
 
       public readonly int Kind;
 
