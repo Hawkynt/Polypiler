@@ -579,7 +579,7 @@ The OS exceptions (#1761) are the IR's error of the host, `IoError` (ADR 0010): 
 variable of that handler is an `Exception`. `isinstance` against an OS exception tests the kind as
 its handler does. `e.errno` is the number POSIX gives the kind (`ENOENT` 2, `EACCES` 13, `EEXIST` 17, `EISDIR`
 21, `ENOTDIR` 20; 0 for an error the host does not classify), `e.filename` the path, `e.strerror` the
-platform's message. `str(e)`, `repr(e)` and f-strings give CPython's text (#2097): `[Errno 2] No such
+platform's message. `str(e)` (also of an optional error), `repr(e)`, `print(e)` and f-strings give CPython's text (#2097, #2083): `[Errno 2] No such
 file or directory: 'x'` and `FileNotFoundError(2, 'No such file or directory')` for an error of the
 host, the bare argument and `PermissionError('denied')` for one the program raises. A subclass the
 program raises, `FileNotFoundError('x')`, is of its kind, so its handler selects it. An OS error made
