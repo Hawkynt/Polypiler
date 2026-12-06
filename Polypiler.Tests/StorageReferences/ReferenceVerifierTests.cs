@@ -208,4 +208,68 @@ public sealed class ReferenceVerifierTests {
       Assert.That(Problems(Module(function)), Is.Empty, string.Join("; ", function.Body.Statements.Select(statement => statement.GetType().Name)));
   }
 
+  /// <summary>Test design: boundary, the paths the definite assignment of an <c>out</c> parameter meets at a filter, a finally, a using, dead code and calls it cannot resolve.</summary>
+  [Test]
+  public void AnOutParameter_IsFollowedThroughEveryStatement() {
+    var h = Reference("h", IrLocalMode.Out);
+    var c = new IrLocal("c", IrType.Bool);
+    var resource = new IrLocal("res", IrType.String);
+    IrFunction Of(params IrStmt[] statements) => new("O", false, IrType.Void, [c, h], [resource], new IrBlock([.. statements]));
+    IrStmt Write() => new IrRefStore(h, I32(1));
+    IrStmt Throw() => new IrThrow(new IrNew(IrType.Object(IrExceptionClass.Exception), IrExceptionClass.Exception.Constructors[0], []));
+    IrStmt Using(params IrStmt[] body) => new IrUsing(resource, new IrNull(IrType.String), new IrMethod("Dispose", "Dispose", false), new IrBlock([.. body]));
+    IReadOnlyList<string> Out(IrFunction function) => [.. Problems(Module(function)).Where(problem => problem.Contains("out parameter")).Select(problem => problem[(problem.IndexOf("': ", System.StringComparison.Ordinal) + 3)..])];
+    const string NotWritten = "the out parameter 'h' is not written on every path that returns";
+    const string ReadBefore = "the out parameter 'h' is read before it is written";
+
+    // A filter runs before the body of its catch and may run before the body of the try wrote anything.
+    var filter = new IrCatch(IrExceptionClass.Exception, null, new IrBinary(IrBinaryOp.Equal, new IrRefLoad(h), I32(1)), new IrBlock([]));
+    Assert.That(Out(Of(new IrTry(new IrBlock([Write()]), [filter], null), Write())), Is.EqualTo(new[] { ReadBefore }));
+    Assert.That(Out(Of(Write(), new IrTry(new IrBlock([]), [filter], null))), Is.Empty);
+
+    // A finally that throws ends every path; a body that returns leaves none to the finally's end.
+    Assert.That(Out(Of(new IrTry(new IrBlock([]), [], new IrBlock([Throw()])))), Is.Empty);
+    Assert.That(Out(Of(new IrTry(new IrBlock([Write(), new IrReturn(null)]), [], new IrBlock([])))), Is.Empty);
+    Assert.That(Out(Of(new IrTry(new IrBlock([new IrReturn(null)]), [], new IrBlock([Write()])))), Is.EqualTo(new[] { NotWritten }));
+
+    // The body of a using is a path of its own.
+    Assert.That(Out(Of(Using(Write()))), Is.Empty);
+    Assert.That(Out(Of(Using(new IrReturn(null)), Write())), Is.EqualTo(new[] { NotWritten }));
+
+    // A read through another reference, and a lambda, which holds none.
+    var x = Reference("x", IrLocalMode.Ref);
+    Assert.That(Out(new IrFunction("O", false, IrType.Void, [x, h], [], new IrBlock([new IrRefStore(h, new IrRefLoad(x))]))), Is.Empty);
+    var lambda = new IrLambda(IrType.Function(IrType.I32), [], [], [], new IrBlock([new IrReturn(I32(0))]));
+    Assert.That(Out(Of(new IrExprStmt(new IrInvoke(IrType.I32, lambda, [])), Write())), Is.Empty);
+
+    // Code after a return runs on no path.
+    Assert.That(Out(Of(Write(), new IrReturn(null), new IrRefStore(h, new IrRefLoad(h)))), Is.Empty);
+
+    // An argument for no parameter of the callee, or of a callee the module lacks, is read.
+    Assert.That(Out(Of(Call("Missing", Forward(h)), Write())), Is.EqualTo(new[] { ReadBefore }));
+    Assert.That(Out(Of(new IrExprStmt(new IrCall("Half", IrType.Bool, [I32(4), Forward(h), Forward(h)])))), Is.EqualTo(new[] { ReadBefore }));
+  }
+
+  /// <summary>Test design: error, the receiver of a method or an array global passed <c>ref</c>; boundary, either passed <c>in</c>.</summary>
+  [Test]
+  public void TheReceiverAndAnArrayGlobal_ArePassedInOnly() {
+    var (holder, _, constructor) = ReferenceSemanticsTests.Holder();
+    var objectType = IrType.Object(holder);
+    var self = constructor.Parameters[0];
+    var keep = new IrFunction("Keep", false, IrType.Void, [Reference("x", IrLocalMode.Ref, objectType)], [], new IrBlock([new IrReturn(null)]));
+    var peek = new IrFunction("Peek", false, IrType.Void, [Reference("x", IrLocalMode.In, objectType)], [], new IrBlock([new IrReturn(null)]));
+    IrModule Constructed(string callee) => new IrModule("M", [keep, peek,
+      constructor with { Body = new IrBlock([Call(callee, Ref(new IrLocalRef(self))), new IrReturn(null)]) }]) { Types = [holder] };
+    Refused(Constructed("Keep"), "the receiver of a method is passed by reference");
+    Assert.That(Problems(Constructed("Peek")), Is.Empty);
+
+    var arrays = IrType.Array(IrType.I32);
+    var global = new IrGlobal("table", arrays, new IrNewArray(arrays, I32(2)));
+    var swap = new IrFunction("Swap", false, IrType.Void, [Reference("x", IrLocalMode.Ref, arrays)], [], new IrBlock([new IrReturn(null)]));
+    var look = new IrFunction("LookAt", false, IrType.Void, [Reference("x", IrLocalMode.In, arrays)], [], new IrBlock([new IrReturn(null)]));
+    IrModule Passing(string callee) => new IrModule("M", [swap, look, Main("F", [], Call(callee, Ref(new IrGlobalRef(global))), new IrReturn(I32(0)))]) { Globals = [global] };
+    Refused(Passing("Swap"), "the array global 'table' is passed by reference");
+    Assert.That(Problems(Passing("LookAt")), Is.Empty);
+  }
+
 }

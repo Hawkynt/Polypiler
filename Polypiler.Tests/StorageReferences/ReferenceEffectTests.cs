@@ -67,6 +67,47 @@ public sealed class ReferenceEffectTests {
     Assert.That(table.IsRemovable(call), Is.False);
   }
 
+  /// <summary>Test design: equivalence, a field of a struct variable passed by reference is part of the variable; a call of a function the module lacks binds nothing.</summary>
+  [Test]
+  public void ACall_WritesTheVariableOfAStructField() {
+    var field = new IrField("n", IrType.I32, false);
+    var point = new IrStructType("P", [field]);
+    var s = new IrLocal("s", IrType.Struct(point));
+    var call = new IrCall("Inc", IrType.Void, [Ref(new IrFieldLoad(new IrLocalRef(s), field))]);
+    var module = Module(Main("F", [s], new IrDeclare(s, new IrStructNew(IrType.Struct(point), [I32(4)])), new IrExprStmt(call), new IrReturn(I32(0)))) with { Types = [point] };
+    Assert.That(IrEffectQuery.Of(module).Expression(call).Writes, Is.EquivalentTo(new[] { new IrPlace(IrPlaceKind.Local, "s") }));
+
+    var missing = new IrCall("Missing", IrType.Void, [Ref(_a)]);
+    var unknown = Module(Main("F", [_a], new IrDeclare(_a, I32(0)), new IrExprStmt(missing), new IrReturn(I32(0))));
+    Assert.That(IrEffectQuery.Of(unknown).Expression(missing).WritesEverything, Is.True);
+  }
+
+  /// <summary>
+  /// Test design: equivalence, a callee that writes its reference and a global besides, behind a parameter
+  /// passed by value: the call writes the caller's variable and the global; a function that only reads
+  /// what it is passed <c>in</c>, called with values alone, reads nothing of its caller.
+  /// </summary>
+  [Test]
+  public void ACall_PutsItsPlacesBesideTheCalleesOwn() {
+    var global = new IrGlobal("count", IrType.I32, I32(0));
+    var k = new IrLocal("k", IrType.I32);
+    var x = Reference("x", IrLocalMode.Ref);
+    var bump = new IrFunction("Bump", false, IrType.Void, [k, x], [], new IrBlock([
+      new IrRefStore(x, Add(new IrRefLoad(x), new IrLocalRef(k))),
+      new IrGlobalAssign(global, Add(new IrGlobalRef(global), I32(1))),
+      new IrReturn(null)]));
+    var call = new IrCall("Bump", IrType.Void, [I32(2), Ref(_a)]);
+    var module = Module(bump, Main("F", [_a], new IrDeclare(_a, I32(0)), new IrExprStmt(call), new IrReturn(new IrLocalRef(_a)))) with { Globals = [global] };
+    var table = IrEffectQuery.Of(module);
+    Assert.That(table.Expression(call).Writes, Is.EquivalentTo(new[] { new IrPlace(IrPlaceKind.Local, "a"), new IrPlace(IrPlaceKind.Global, "count") }));
+    Assert.That(table.Function("F").Writes, Is.EquivalentTo(new[] { new IrPlace(IrPlaceKind.Global, "count") }));
+
+    var y = Reference("y", IrLocalMode.In);
+    var read = new IrFunction("Read", false, IrType.I32, [y], [], new IrBlock([new IrReturn(new IrRefLoad(y))]));
+    var values = Module(read, Main("F", [], new IrReturn(new IrCall("Read", IrType.I32, [I32(5)]))));
+    Assert.That(IrEffectQuery.Of(values, "F").IsPure, Is.True);
+  }
+
   /// <summary>A value passed <c>in</c> is a variable of the call's own: the call touches no place of the caller for it.</summary>
   [Test]
   public void AValuePassedIn_IsNoPlaceOfTheCaller() {

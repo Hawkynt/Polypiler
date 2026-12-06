@@ -37,8 +37,9 @@ internal static class IrReferenceEffects {
           continue;
         }
 
+        // A value, which the call copied, binds no place of the caller.
         var index = parameters.ToList().FindIndex(parameter => parameter.IsReference && parameter.Name == place.Name);
-        if (index >= 0 && index < arguments.Count && arguments[index] is { } bound)
+        if (arguments.ElementAtOrDefault(index) is { } bound)
           result.UnionWith(bound);
       }
 
