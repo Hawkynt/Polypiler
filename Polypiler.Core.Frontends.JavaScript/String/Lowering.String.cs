@@ -145,6 +145,10 @@ internal sealed partial class Lowering {
     if (type.Kind == JsKind.Null || !type.IsAbsent)
       return new IrStrConst(kind);
 
+    // Of an optional of both missing values typeof tells which one it holds (#2029).
+    if (HoldsBoth(value.Type))
+      return new IrConditional(IsNull(value), new IrStrConst("object"), new IrConditional(new IrIsNone(value), new IrStrConst("undefined"), new IrStrConst(kind)));
+
     if (type.MayBeNull && type.MayBeUndefined)
       throw this.Refuse(unary, JavaScriptFrontend.MixedKindsDescriptor, $"typeof of '{types.Text(unary.Argument)}', which holds both null and undefined");
 

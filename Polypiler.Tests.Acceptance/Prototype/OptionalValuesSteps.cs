@@ -182,17 +182,15 @@ public sealed class OptionalValuesSteps(PrototypeScenario scenario) {
     Assert.That(File.ReadAllText(scenario.Workspace.Resolve(path)), Does.Contain(StepText.Unescape(function)));
   }
 
-  [When("^I run the translate command with " + StepText.Quoted + "$")]
-  public void TranslateCommand(string options)
-    => scenario.Polypiler.Run(["translate", scenario.Source, "--from", "javascript", .. CommandLine.Split(options), "--output", "out"]);
-
-  /// <summary>The command was refused with the code and what it names, and wrote nothing.</summary>
-  [Then(@"^the exit code is (\d+) and the output contains " + StepText.Quoted + " and " + StepText.Quoted + "$")]
-  public void Refused(int exitCode, string code, string subject) {
-    var result = scenario.Log.Last;
-    Assert.That(result.ExitCode, Is.EqualTo(exitCode), result.Output);
-    Assert.That(result.Output, Does.Contain(code).And.Contain(subject));
-    Assert.That(Directory.Exists(scenario.Workspace.Resolve("out")), Is.False);
+  /// <summary>
+  /// A number both absent values reach keeps them apart (#2029): the generated JavaScript answers each
+  /// as node answers the source.
+  /// </summary>
+  [Then(@"^f\(undefined\) returns 1, f\(null\) returns 2 and f\(3\) returns 3, as in node$")]
+  public void KeepsBothApart() {
+    const string Script = "console.log([f(undefined), f(null), f(3)].join(' '));";
+    Assert.That(ClassesSteps.Node(scenario.Workspace.Resolve(scenario.Source), true, "f", Script), Is.EqualTo("1 2 3"), "node");
+    Assert.That(ClassesSteps.Node(this._generated.Path, true, "f", Script), Is.EqualTo("1 2 3"), this._generated.Text);
   }
 
 }
