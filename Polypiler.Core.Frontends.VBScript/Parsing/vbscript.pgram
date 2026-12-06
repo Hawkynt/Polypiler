@@ -347,7 +347,7 @@ Eval KwEval
 @remove Subject
 @replace CallTail[VbsCallTail]:
     | '=' v=&&(Expression) { new VbsCallTail(true, [v]) }
-    | !(LINEEND | ':' | 'Else' | 'End' 'If') f=&&(Expression) r=(',' x=&&(Expression) { x })* { new VbsCallTail(false, Gathered(f, r)) }
+    | !(LINEEND | ':' | 'Else') f=&&(Expression) r=(',' x=&&(Expression) { x })* { new VbsCallTail(false, Gathered(f, r)) }
     | &&(HERE) { new VbsCallTail(false, null) }
 
 # ---------------------------------------------------------------- Expressions (VBScript 5.8 precedence, lowest first)

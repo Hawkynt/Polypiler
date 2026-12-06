@@ -167,7 +167,8 @@ VBScript has with its own under the same name, removes what VBScript lacks (type
 `Imp`, `Eqv`, labels, the forms of a call statement in parentheses) and adds what only it has;
 `polypiler-tooling grammar generate` makes `VBScriptParser.g.cs` of it. Keywords are token kinds of the
 lexer (`@literals`), so the parser compares kinds, not text. A single-line `If` may end with `End If`,
-after its last statement or after a `:`, as cscript takes it (#1879).
+after its last statement or after a `:`, as cscript takes it (#1879); right after a call without
+arguments it is that call's first argument and a syntax error, as in Microsoft's cscript.
 
 The lexer, `VBScriptLexer.cs`, stays written by hand as the token source (ADR 1000 decision 3): `Rem`
 is a comment only at the start of a statement, `'@param` and `'@return` comments are tokens, and a

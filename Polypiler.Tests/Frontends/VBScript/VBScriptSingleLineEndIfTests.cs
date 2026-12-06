@@ -21,9 +21,8 @@ public sealed class VBScriptSingleLineEndIfTests {
     // The helper of one line the tasks write, for a true and a false condition.
     new object[] { "Function IIf(a, b, c): If a Then IIf = b Else IIf = c End If: End Function\nWScript.Echo IIf(True, 1, 2) & IIf(False, 1, 2)\n", "12" },
     new object[] { "function iif(a,b,c) :if a then iif=b else iif =c end if : end function\nWScript.Echo iif(1 > 2, \"y\", \"n\")\n", "n" },
-    // After the last statement of the Then branch, without an Else; a call without arguments.
+    // After the last statement of the Then branch, without an Else.
     new object[] { "If 1 Then WScript.Echo \"x\" End If\nIf 0 Then WScript.Echo \"y\" End If\n", "x" },
-    new object[] { "Sub S\n  WScript.Echo \"s\"\nEnd Sub\nIf True Then S End If\n", "s" },
     // Several statements, after one ':' and after several, and more statements of the line after it.
     new object[] { "If 1 Then WScript.Echo \"p\" : WScript.Echo \"q\" End If\n", "p\nq" },
     new object[] { "If 1 Then x = 1 :: : End If : y = 2\nWScript.Echo x & y\n", "12" },
@@ -41,10 +40,15 @@ public sealed class VBScriptSingleLineEndIfTests {
   public void TheScript_PrintsWhatCScriptPrints(string script, string cscript)
     => Assert.That(CScriptHost.Lines(script, "vbs-end-if", keepEmpty: true), Is.EqualTo((0, cscript)));
 
-  /// <summary>An End If no If opened, a second one, and one after an empty branch, stay syntax errors, as in cscript.</summary>
+  /// <summary>
+  /// An End If no If opened, a second one, one after an empty branch, and one right after a call without
+  /// arguments, which takes it for its first argument, stay syntax errors, as in Microsoft's cscript
+  /// (Wine's accepts the last).
+  /// </summary>
   [TestCase("WScript.Echo 1\nEnd If\n")]
   [TestCase("If 1 Then x = 1 End If End If\n")]
   [TestCase("If 1 Then End If\n")]
+  [TestCase("Sub S\n  WScript.Echo \"s\"\nEnd Sub\nIf True Then S End If\n")]
   public void AnEndIfOutsideASingleLineIf_IsASyntaxError(string script)
     => Assert.That(VBScriptFrontend.Import("t.vbs", script).Diagnostics.Select(diagnostic => diagnostic.Code), Has.Some.EqualTo("PLY2600"));
 
