@@ -52,7 +52,7 @@ internal static class ScopeResolver {
   /// <summary>The built-ins the import knows, by their names.</summary>
   public static readonly IReadOnlySet<string> BuiltIns = new HashSet<string> {
     "int", "float", "bool", "abs", "round", "divmod", "pow", "range", "len", "list", "tuple", "bytes", "bytearray", "str", "dict", "set",
-    "min", "max", "sum", "any", "all", "sorted", "reversed", "enumerate", "zip", "map", "filter", "ord", "chr", "isinstance", "repr", "format", "iter", "hash", "NotImplemented",
+    "min", "max", "sum", "any", "all", "sorted", "reversed", "enumerate", "zip", "map", "filter", "ord", "chr", "isinstance", "repr", "format", "iter", "hash", "NotImplemented", "hasattr", "getattr",
     "ValueError", "TypeError", "IndexError", "KeyError", "ZeroDivisionError", "OverflowError", "ArithmeticError", "LookupError",
     "AssertionError", "RuntimeError", "NotImplementedError", "Exception", "BaseException", "UnicodeEncodeError",
     "open", "OSError", "IOError", "EnvironmentError", "FileNotFoundError", "PermissionError", "FileExistsError", "IsADirectoryError",

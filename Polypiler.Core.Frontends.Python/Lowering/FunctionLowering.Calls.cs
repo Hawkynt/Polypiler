@@ -255,6 +255,9 @@ internal sealed partial class FunctionLowering {
     if (name == "print")
       return (this.Printed(call), PyType.None);
 
+    if (name is "hasattr" or "getattr")
+      return this.ModuleAttribute(call, name);
+
     if (this.SequenceBuiltin(call, name, expected) is { } sequence)
       return sequence;
 
