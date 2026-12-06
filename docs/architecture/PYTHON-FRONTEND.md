@@ -529,8 +529,8 @@ the target has standard output: C# and JavaScript on node; every other backend r
 - **Lambdas** and functions of the import are values only as `key=` of `sorted`, `min` and `max`, and
   as the function of `map` and `filter`; anything else that lets a function value escape is `PLY1832`.
 - **Generators**: a function with `yield` or `yield from` is an iterator function of #1327 - its
-  body runs when the sequence is enumerated, and a `for` that leaves early closes it. A `yield` inside
-  a `try` with handlers and a nested generator are `PLY1832`.
+  body runs when the sequence is enumerated, a bare `return` anywhere in it ends the sequence (#1973),
+  and a `for` that leaves early closes it. A `yield` inside a `try` with handlers and a nested generator are `PLY1832`.
 - **The call map**: the built-ins above and `math.sqrt`, `isqrt`, `floor`, `ceil`, `trunc`, `fabs`,
   `copysign`, `gcd`, `isnan`, `isinf`, `isfinite`, `pi`, `e`, `tau`, `inf`, `nan`, each by the name its
   import binds; `math.sqrt` of a negative number raises `ValueError`, `math.floor` of a NaN `ValueError`
