@@ -257,7 +257,14 @@ CPython are described under [semantics tables](../reference/variants.md#semantic
   `\v`, `\f`, U+001C to U+001E, U+0085, U+2028, U+2029); `removeprefix` and `removesuffix`;
   `ljust`, `rjust` and `center` to a width of code points with a fill character of one code point
   (`TypeError` otherwise), `center` putting the odd one on the left as CPython does; `zfill` after a
-  leading sign. `partition` and `rpartition` (`ValueError` for an empty separator) are taken apart
+  leading sign. `lower`, `upper` and `casefold` (#1835, `PyHelpers.Case.cs`) map each code point
+  as CPython 3.14 does, by tables generated from the Unicode Character Database 16.0.0 it carries
+  (`Syntax/Unicode/casing.txt.gz`): the full mapping of `SpecialCasing.txt` without a condition,
+  else the simple one of `UnicodeData.txt`, and for `casefold` the folding of status C or F of
+  `CaseFolding.txt`, else the code point itself; `lower` turns a capital sigma into the final form
+  where a cased letter precedes it and none follows, case-ignorable code points skipped, as
+  CPython's `_PyUnicode_FinalSigma` decides. An end-to-end test compares the tables with what
+  CPython maps every code point to. `partition` and `rpartition` (`ValueError` for an empty separator) are taken apart
   where they are called, by `a, sep, b = s.partition(x)` or a constant index: a struct of the IR
   holds no str, so their tuple is not kept. A wrong argument count or type or a keyword CPython
   refuses, each of which raises `TypeError`, a constant that raises `ValueError` or `TypeError` when
@@ -326,9 +333,11 @@ inserting a key present keeps the key and replaces the value.
   `s.add(x)`); one nothing tells is `PLY1801`.
 - **Operations**: `d[k]` (`KeyError` where missing), `d[k] = v`, `d[k] op= v`, `del d[k]` (`KeyError`),
   `k in d`, `len`, the truth of an empty one, `d.get(k)` (an optional, of a value type an optional
-  holds), `d.get(k, default)`, `d.pop(k)` (`KeyError`), `d.pop(k, default)`, `d.clear()`, `d.copy()`;
-  `s.add`, `s.remove` (`KeyError`), `s.discard`, `x in s`, `s.clear()`, `s.copy()`; `==` and `!=` of two
-  of one type.
+  holds), `d.get(k, default)`, `d.pop(k)` (`KeyError`), `d.pop(k, default)`, `d.clear()`, `d.copy()`,
+  `d.setdefault(k, default)` and `d.update(other)` of a dict of the same types (#1848: each pair stored
+  in `other`'s order, `d.update(d)` changing nothing); `s.add`, `s.remove` (`KeyError`), `s.discard`,
+  `x in s`, `s.clear()`, `s.copy()`, `s.update(*iterables)` (#1848: every argument evaluated before the
+  first is inserted, as CPython does, elements of the set's type); `==` and `!=` of two of one type.
 - **Iteration of a dict**: `for k in d`, `d.keys()`, `d.values()`, `d.items()` - in a `for`, a
   comprehension or a built-in such as `list`, `sorted`, `sum`, `min`, `max`, `any`, `all` and
   `enumerate` - walk the map live in insertion order (`PyDict_keys`, `PyDict_values`, `PyDict_items`).
@@ -346,7 +355,8 @@ inserting a key present keeps the key and replaces the value.
 - **Refused** with `PLY1842`, naming the construct: a key of a `float` (Python tells two NaNs apart by
   identity, the IR does not), of a tuple or of an object a dataclass compares by its fields; a value
   that is an optional; `**` and `*` in a display; a view (`d.keys()` and its kin) kept as a value;
-  `d.get(k)` of values no optional holds (a default works); `setdefault`, `update`, `popitem`,
+  `d.get(k)` of values no optional holds (a default works); `setdefault` without a default, `update`
+  of pairs, of keywords or of a dict of other types, `popitem`,
   `fromkeys`, `set.pop` (arbitrary in Python), `union`, `intersection`, `difference`,
   `symmetric_difference`, `issubset`, `issuperset`, `isdisjoint` and the operators `| & - ^` of sets;
   `frozenset`; `dict` of anything but a dict; a dict or set at module level (`PLY1810`), as a default

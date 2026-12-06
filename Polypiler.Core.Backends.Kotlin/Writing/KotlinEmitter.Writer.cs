@@ -235,10 +235,10 @@ public static partial class KotlinEmitter {
       }
 
       this.Statements(function.Body, body);
-      if (function.ReturnType == IrType.Void && body.Count > 0 && body[^1] is KtReturn { Value: null })
+      if (function.ReturnType.Representation == IrType.Void && body.Count > 0 && body[^1] is KtReturn { Value: null })
         body.RemoveAt(body.Count - 1);
 
-      var result = function.ReturnType == IrType.Void ? null : this.TypeOf(function.ReturnType);
+      var result = function.ReturnType.Representation == IrType.Void ? null : this.TypeOf(function.ReturnType);
       var name = this._functions[function.Name];
       string[] modifiers = function.IsPublic ? [] : ["private"];
       if (body is [KtReturn { Value: { } single }])

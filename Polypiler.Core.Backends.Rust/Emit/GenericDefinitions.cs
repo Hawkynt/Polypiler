@@ -109,7 +109,7 @@ internal static class GenericDefinitions {
   private static Need[]? Needs(IrGenericTemplate template) {
     var standing = new Standing(template.Parameters);
     var function = template.Function;
-    if (template.Calls.Count > 0 || !function.Parameters.Concat(function.Locals).All(local => standing.Plain(local.Type)) || function.ReturnType != IrType.Void && !standing.Plain(function.ReturnType))
+    if (template.Calls.Count > 0 || !function.Parameters.Concat(function.Locals).All(local => standing.Plain(local.Type)) || function.ReturnType.Representation != IrType.Void && !standing.Plain(function.ReturnType))
       return null;
 
     // A parameter the signature does not name is one clippy calls unused (extra_unused_type_parameters).
@@ -137,7 +137,7 @@ internal static class GenericDefinitions {
 
   /// <summary>Whether a type argument has every bound a parameter needs with the meaning .NET gives the operations: a scalar, an integer or a truth value where it is compared.</summary>
   internal static bool Admits(IrType argument, Need need)
-    => RustEmitter.TypeName(argument) is not null && ((need & (Need.Equality | Need.Order)) == Need.None || argument.IsInteger || argument == IrType.Bool);
+    => RustEmitter.TypeName(argument) is not null && ((need & (Need.Equality | Need.Order)) == Need.None || argument.IsInteger || argument.Representation == IrType.Bool);
 
   /// <summary>The bounds of what a parameter needs, in the order they are written.</summary>
   internal static IReadOnlyList<string> Bounds(Need need) {
