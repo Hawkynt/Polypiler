@@ -135,7 +135,7 @@ public static partial class JavaScriptEmitter {
         return this.Write(left.Type.ClassType is { IsRecord: true } ? new IrStructEquals(left, right) : new IrReferenceEquals(left, right));
 
       if (!left.Type.IsFloat)
-        return this.Write(left.Type.IsArithmetic || left.Type == IrType.Bool ? new IrBinary(IrBinaryOp.Equal, left, right)
+        return this.Write(left.Type.IsArithmetic || left.Type.Representation == IrType.Bool ? new IrBinary(IrBinaryOp.Equal, left, right)
           : new IrBinary(IrBinaryOp.Equal, new IrConvert(IrType.I32, left), new IrConvert(IrType.I32, right)));
 
       if (this._sameValueZero >= 2 || !Simple(left) || !Simple(right))

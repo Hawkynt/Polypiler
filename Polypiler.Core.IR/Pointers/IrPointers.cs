@@ -69,14 +69,14 @@ public static class IrPointers {
     bool Pair() => arguments.Count == 2 && first.IsPointer && arguments[1] == first;
     return op switch {
       IrIntrinsicOp.Pin => arguments.Count is 1 or 2 && (first.IsArray || first.IsView) && first.Element!.IsNumeric
-        && arguments.Skip(1).All(type => type.IsWord) && result == IrType.Pointer(first.Element),
-      IrIntrinsicOp.AddressOf => arguments is [{ IsNumeric: true } local] && result == IrType.Pointer(local),
+        && arguments.Skip(1).All(type => type.IsWord) && result.Representation == IrType.Pointer(first.Element),
+      IrIntrinsicOp.AddressOf => arguments is [{ IsNumeric: true } local] && result.Representation == IrType.Pointer(local),
       IrIntrinsicOp.PointerAdd => arguments is [_, { IsWord: true }] && Typed(first) && result == first,
-      IrIntrinsicOp.PointerDifference => Pair() && Typed(first) && result == IrType.I64,
+      IrIntrinsicOp.PointerDifference => Pair() && Typed(first) && result.Representation == IrType.I64,
       IrIntrinsicOp.PointerLoad => arguments.Count == 1 && Typed(first) && result == first.Element,
-      IrIntrinsicOp.PointerStore => arguments.Count == 2 && Typed(first) && arguments[1] == first.Element && result == IrType.Void,
+      IrIntrinsicOp.PointerStore => arguments.Count == 2 && Typed(first) && arguments[1] == first.Element && result.Representation == IrType.Void,
       IrIntrinsicOp.PointerCast => arguments.Count == 1 && first.IsPointer && result.IsPointer && result.IsStorable,
-      _ => Pair() && result == IrType.Bool
+      _ => Pair() && result.Representation == IrType.Bool
     };
   }
 

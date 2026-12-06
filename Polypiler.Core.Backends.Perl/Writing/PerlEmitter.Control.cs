@@ -282,7 +282,7 @@ public static partial class PerlEmitter {
       if (stepDelta == 1 && cmp.Op is IrBinaryOp.Less or IrBinaryOp.LessOrEqual) {
         if (cmp.Op == IrBinaryOp.Less && initDecl.Initializer is IrConst { Value: 0 } &&
             cmp.Right is IrArrayLength { Array: IrLocalRef { Local: var arrLocal } } &&
-            !(arrLocal.Type.Element == IrType.U8 && this._profile.ByteStorage == PerlByteStorage.String) &&
+            !(arrLocal.Type.Element?.Representation == IrType.U8 && this._profile.ByteStorage == PerlByteStorage.String) &&
             !IsArrayWritten(@for.Body, arrLocal) &&
             TryMatchReadOnlyElementLoop(@for.Body, iv, arrLocal, out var elemLocal)) {
           var elemName = this.LocalName(elemLocal);
@@ -298,7 +298,7 @@ public static partial class PerlEmitter {
         var start = this.EmitExpr(initDecl.Initializer!);
         var bound = cmp.Op == IrBinaryOp.Less
           ? (cmp.Right is IrArrayLength { Array: IrLocalRef { Local: var arr } } &&
-             !(arr.Type.Element == IrType.U8 && this._profile.ByteStorage == PerlByteStorage.String)
+             !(arr.Type.Element?.Representation == IrType.U8 && this._profile.ByteStorage == PerlByteStorage.String)
               ? "$#" + this.LocalName(arr)
               : this.EmitExpr(cmp.Right) + " - 1")
           : this.EmitExpr(cmp.Right);
@@ -421,7 +421,7 @@ public static partial class PerlEmitter {
         var start = sorted[i];
         var end = start;
         var j = i + 1;
-        while (j < sorted.Count && sorted[j] == end + 1 && selType != IrType.U64) {
+        while (j < sorted.Count && sorted[j] == end + 1 && selType.Representation != IrType.U64) {
           end = sorted[j];
           ++j;
         }
@@ -557,7 +557,7 @@ public static partial class PerlEmitter {
 
       if (hasExit) {
         var resultType = this._currentFunction?.ReturnType is { IsAsync: true } asyncType ? asyncType.Element! : this._currentFunction?.ReturnType;
-        var replayVal = this._isIterator || resultType == IrType.Void ? null : retVal;
+        var replayVal = this._isIterator || resultType?.Representation == IrType.Void ? null : retVal;
         text.Append(pad).Append("if (").Append(retFlag).Append(") {\n");
         this.EmitOuterReturn(replayVal, text, indent + 1);
         text.Append(pad).Append("}\n");
