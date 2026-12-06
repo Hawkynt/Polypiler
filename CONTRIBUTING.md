@@ -613,6 +613,19 @@ runner with the command lines of `Polypiler.Tests.Acceptance/Infra/Ci/PythonComm
 `PerlCommands.cs`: `python -I -B`, `unittest discover -s . -p <file>` (because `-I` keeps the working
 directory off `sys.path`), `perl -c`, `perl -I.` and `prove -I.`.
 
+`layer-corpus` is the full cross-corpus layer (#30), run on every change: it imports the pinned corpus
+(the only step that reaches the network), `corpus verify`, `licenses scan --mode corpus` and
+`integrity check`, then runs `--filter "TestCategory=Layer.corpus"` - one test per entry of
+`tooling/corpus/matrix.yaml` (format: `spec/schemas/corpus-matrix.schema.json`): the fixture's own
+vectors through its source harness in the sandbox on the pinned runtime
+(`tests/fixtures/infra/ci/corpus/run-cipher-vectors.mjs` for a Cipher file, which loads Cipher's own
+framework from the corpus checkout), then each registered pair translated twice, its manifest held to
+`verified`, the two outputs compared with `rebuild compare` and the output scanned as a distribution -
+and last `report capabilities --check`. An e2e issue that registers a pair appends it to the matrix.
+`ci audit` checks the matrix against `tooling/corpus/corpus.yaml` and the lock (`PLY0026`), and the rule
+that every fixture runs in at least two languages: a notice on standard error while no pair exists,
+`PLY0076` from the first pair on.
+
 - **Every test of `Polypiler.Tests.Acceptance` names its layer**: `[Layer("core")]` on its class, or
   the tag `@Layer.core` on its feature file, exactly one.
 - **`tooling/ci/categories.yaml` names the step of every category the fast tier leaves out.**

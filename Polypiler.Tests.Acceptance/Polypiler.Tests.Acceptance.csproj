@@ -56,6 +56,7 @@
     <Compile Include="..\Polypiler.Tests\Recognize\Support\*.cs" LinkBase="Recognize\Support" />
     <Compile Include="..\Polypiler.Tests\Architecture\ModuleRules.cs" LinkBase="Infra\Support" />
     <Compile Include="..\Polypiler.Tests\Support\DocumentationChecks.cs" LinkBase="Infrastructure\Support" />
+    <Compile Include="..\Polypiler.Tests\Support\CorpusFixture.cs" LinkBase="Infrastructure\Support" />
     <Compile Include="..\tests\shared\Properties\*.cs" LinkBase="Properties" />
     <Compile Include="..\tests\shared\Cli\*.cs" LinkBase="Cli\Support" />
     <Compile Include="..\tests\shared\Backends\*.cs" LinkBase="Backends\Legalized" />
