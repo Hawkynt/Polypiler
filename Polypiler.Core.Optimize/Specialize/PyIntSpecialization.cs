@@ -139,6 +139,8 @@ public static class PyIntSpecialization {
     /// lambda that captures them - whose writes no range of <see cref="Definitions"/> follows: each may hold any value.
     /// </summary>
     private readonly HashSet<IrLocal> _opaque = Opaque(function);
+    /// <summary>The references and the variables bound to one, which a call or a write through a reference changes where no assignment stands (ADR 0013).</summary>
+    private readonly HashSet<IrLocal> _bound = IrReferences.Bound(function);
     private Dictionary<IrLocal, Range> _refined = [];
     private string _position = "";
 
@@ -152,6 +154,8 @@ public static class PyIntSpecialization {
         IrBind bind => [bind.Local],
         _ => (IEnumerable<IrLocal>)[]
       }).ToHashSet();
+      // A reference, and a variable one is bound to, keeps its type: the binding needs the type of the reference.
+      pinned.UnionWith(this._bound);
       foreach (var local in function.Locals.Where(local => local.Type.IsBigInt && !pinned.Contains(local))) {
         var range = this._ranges.GetValueOrDefault(local, Range.Unbounded);
         if (TypeFor(range) is { } type) {
@@ -229,6 +233,7 @@ public static class PyIntSpecialization {
 
     private static HashSet<IrLocal> Opaque(IrFunction function) {
       var opaque = IrPassSupport.Nodes(function.Body).OfType<IrBind>().Select(bind => bind.Local).ToHashSet();
+      opaque.UnionWith(IrReferences.Bound(function));
       foreach (var statement in IrPassSupport.Statements(function.Body))
         if (statement is IrForEachCollection collection)
           opaque.UnionWith(new[] { collection.Element, collection.Value }.OfType<IrLocal>());

@@ -88,6 +88,22 @@ public static class IrReferences {
   public static IEnumerable<IrLocal> Passed(IrExpr expression)
     => IrTree.Nodes(expression).OfType<IrRef>().Select(reference => Root(reference.Place)).OfType<IrLocal>();
 
+  /// <summary>
+  /// The variables of a function no pass may treat as a value of its own: the references - parameters and
+  /// reference locals - and every variable whose reference the function passes or binds, which a call or a
+  /// write through a reference may change where no assignment of it stands.
+  /// </summary>
+  /// <param name="function">The function.</param>
+  /// <returns>The variables, those of its lambdas included.</returns>
+  public static HashSet<IrLocal> Bound(IrFunction function) {
+    var bound = function.Parameters.Concat(function.Locals).Where(local => local.IsReference).ToHashSet();
+    foreach (var lambda in IrTree.Nodes(function.Body).OfType<IrLambda>())
+      bound.UnionWith(lambda.Locals.Where(local => local.IsReference));
+
+    bound.UnionWith(function.Body.Statements.SelectMany(IrTree.Nodes).SelectMany(Passed));
+    return bound;
+  }
+
   /// <summary>Every statement of a block, nested ones included, in pre-order.</summary>
   internal static IEnumerable<IrStmt> Statements(IrBlock block) {
     foreach (var statement in block.Statements) {
