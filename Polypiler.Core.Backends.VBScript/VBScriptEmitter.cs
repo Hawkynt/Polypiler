@@ -1,7 +1,6 @@
 using System;
 using System.Linq;
 using System.Collections.Generic;
-using System.Linq;
 using Polypiler.Core.IR;
 using Polypiler.Core.Legalize;
 using Polypiler.Core.Optimize.Target;
