@@ -643,7 +643,15 @@ internal sealed partial class VbaLowerer {
   /// to an integer rounded half to even, every number trapping where it does not fit, a <c>Boolean</c>
   /// as -1 or 0 (255 as a <c>Byte</c>), a number to <c>Boolean</c> by whether it is zero.
   /// </summary>
-  private IrExpr Coerce(VbaValue value, VbaType target, int line) {
+  private IrExpr Coerce(VbaValue value, VbaType target, int line) => Retag(this.Converted(value, target, line), target.Ir);
+
+  /// <summary>A value of a representation as one of the logical type of a place of it, a conversion that changes no bit (ADR 0011).</summary>
+  private static IrExpr Retag(IrExpr value, IrType type)
+    => value.Type == type || value.Type.Representation != type.Representation ? value
+      : value is IrConst constant ? new IrConst(type, constant.Value)
+      : new IrConvert(type, value);
+
+  private IrExpr Converted(VbaValue value, VbaType target, int line) {
     // A value from outside holds an array only in a script that makes one (#1822); elsewhere one that may stays in the locals of its procedure (#1755).
     if (target.IsVariant && HoldsArray(value) && !this._hasSequences)
       this.RefuseVariant(line, "a Variant that may hold an array, passed or stored beyond the locals of its procedure");
