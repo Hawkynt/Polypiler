@@ -431,10 +431,10 @@ public static partial class JavaScriptEmitter {
     /// eight to a line when it has more than that.
     /// </summary>
     private JsExpression Value(IrModuleConst constant) {
-      if (constant.Type == IrType.String)
+      if (constant.Type.Representation == IrType.String)
         return new JsString(constant.Strings[0]);
 
-      if (constant.Type.Element == IrType.String)
+      if (constant.Type.Element?.Representation == IrType.String)
         return new JsArray([.. constant.Strings.Select(text => new JsString(text))]) { Tabulated = true };
 
       if (constant.Type.Element is not { } element)
@@ -517,7 +517,7 @@ public static partial class JavaScriptEmitter {
       if (this.Member(type, value) is { } member)
         return (member, true);
 
-      if (type == IrType.Bool)
+      if (type.Representation == IrType.Bool)
         return (new JsBoolean(value != 0), true);
 
       if (type.IsFloat) {

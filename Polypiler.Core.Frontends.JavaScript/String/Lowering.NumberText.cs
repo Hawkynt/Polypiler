@@ -1,6 +1,7 @@
 using Acornima;
 using Acornima.Ast;
 using Polypiler.Core.Frontends.JavaScript.Inference;
+using Polypiler.Core.Frontends.JavaScript.Semantics;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Frontends.JavaScript;
@@ -28,6 +29,10 @@ internal sealed partial class Lowering {
   private IrExpr Written(Node node, string role) => this.Written(this.Evaluate(node), node, role);
 
   private IrExpr Written(Typed value, Node node, string role) {
+    // A variant is written as ToString writes the value it holds (#1593).
+    if (value.Expr.Type == IrType.Variant)
+      return this.Helper(JsHelpers.ToString, _str, value.Expr);
+
     if (value.Type.IsAbsent) {
       if (value.Type.MayBeNull && value.Type.MayBeUndefined)
         throw this.Unsupported(node, $"{value.Type.Describe()} as {role}, which JavaScript writes as either");

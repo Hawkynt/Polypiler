@@ -124,7 +124,8 @@ A value of the dynamic type `variant` ([variants](../reference/variants.md)) is 
 `[tag, payload]` - `[0]` for `Empty`, `[1]` for `Null` - since a JavaScript number cannot tell an
 `i16` from an `f64`: the tag is `v[0]`, a payload the frontend tested `v[1]`, one it did not
 `$variant(v, tag)`, which throws the `InvalidCastError`; a date is `[7, days]`, an array of the type
-an `Array` of pairs whose new elements are `[0]`. A payload of 64 bits, a currency too, is refused.
+an `Array` of pairs whose new elements are `[0]`. A payload of 64 bits is its `BigInt`, a currency its
+ten-thousandths (`[6, 15000n]`), where the profile has the type (ES2020 on); below it either is refused.
 A closed tagged union ([unions](../reference/unions.md), #1598) is the member's own value where
 `typeof` tells every member apart (`number`, `bigint`, `string`, `boolean`, and one struct, object or
 64-bit pair of halves as `object`): its tag `$unionTag(u, kinds)`, an untested payload
