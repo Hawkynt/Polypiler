@@ -11,7 +11,7 @@ namespace Polypiler.Tests.Frontends.Python;
 
 /// <summary>
 /// #2052: <c>hasattr</c> and <c>getattr</c> of a module by a constant name, answered as CPython 3.14
-/// answers them on linux, win32 and darwin. Where the answer depends on the platform it is the test of
+/// answers them in a script on linux, win32 and darwin. Where the answer depends on the platform it is the test of
 /// the host's platform where the program runs. The linux values are what CPython 3.14.10 gives; those of
 /// win32 and darwin are what typeshed's stubs state for 3.14.
 /// </summary>
@@ -24,6 +24,7 @@ public sealed class PythonModuleAttributeTests {
     ("EveryPlatform", "def f() -> str:\n    return str(hasattr(os, 'path')) + str(hasattr(sys, 'platform')) + str(hasattr(path, 'exists'))\n",
       "TrueTrueTrue", "TrueTrueTrue", "TrueTrueTrue"),
     ("NoPlatform", "def f() -> str:\n    return str(hasattr(sys, '_mercurial')) + str(hasattr(math, 'nope'))\n", "FalseFalse", "FalseFalse", "FalseFalse"),
+    ("OnlyInteractive", "def f() -> str:\n    return str(hasattr(sys, 'last_exc')) + str(hasattr(sys, 'ps1')) + getattr(sys, 'ps2', '-')\n", "FalseFalse-", "FalseFalse-", "FalseFalse-"),
     ("WindowsOnly", "def f() -> str:\n    return str(hasattr(os, 'O_BINARY')) + str(hasattr(sys, 'getwindowsversion'))\n", "FalseFalse", "TrueTrue", "FalseFalse"),
     ("PosixOnly", "def f() -> str:\n    return str(hasattr(os, 'getuid')) + str(hasattr(os, 'fork'))\n", "TrueTrue", "FalseFalse", "TrueTrue"),
     ("AsACondition", "def f() -> str:\n    if hasattr(os, 'getuid'):\n        return 'posix'\n    return 'other'\n", "posix", "other", "posix"),
@@ -63,11 +64,11 @@ public sealed class PythonModuleAttributeTests {
 
   [Test]
   public void AnAnswerOfEveryPlatform_IsAConstant()
-    => Assert.That(PythonSnippet.Module(Header + Cases[0].Source).Functions.Select(function => function.Name), Has.None.StartsWith("PySysPlatformIs"));
+    => Assert.That(PythonSnippet.Module(Header + Cases.Single(item => item.Name == "EveryPlatform").Source).Functions.Select(function => function.Name), Has.None.StartsWith("PySysPlatformIs"));
 
   [Test]
   public void AnAnswerOfSomePlatforms_TestsTheHostOnce()
-    => Assert.That(PythonSnippet.Module(Header + Cases[3].Source).Functions.Select(function => function.Name), Has.One.EqualTo("PySysPlatformIs_linux_darwin"));
+    => Assert.That(PythonSnippet.Module(Header + Cases.Single(item => item.Name == "PosixOnly").Source).Functions.Select(function => function.Name), Has.One.EqualTo("PySysPlatformIs_linux_darwin"));
 
   /// <summary>A module of the import answers by what it binds, whatever the version of Python.</summary>
   [TestCase(14)]
@@ -83,7 +84,7 @@ public sealed class PythonModuleAttributeTests {
     Assert.That(PythonOutcome.Interpreted(PythonFixture.Module(result), new PythonCall("f", [])), Is.EqualTo("str 'TrueTrueTrueTrueFalse101'").Or.EqualTo("String TrueTrueTrueTrueFalse101"));
   }
 
-  [TestCase("hasattr(sys, 'last_exc')", "which CPython answers by how it was built or run")]
+  [TestCase("hasattr(sys, 'gettotalrefcount')", "which CPython answers by how it was built or run")]
   [TestCase("hasattr(os, '__file__')", "which CPython answers by how it was built or run")]
   [TestCase("getattr(os, 'O_BINARY', 0)", "of an attribute only some platforms have")]
   [TestCase("getattr(sys, '_mercurial')", "which raises AttributeError")]
