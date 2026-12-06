@@ -43,6 +43,8 @@ public sealed class JavaScriptVariantTests {
     // A number that may be undefined and a string that may be null, into a variant: the absent value they hold, or their value.
     new object[] { "function m(n) { if (n > 0) return 1; }\nexport function f(n) { let x = \"a\"; if (n > 1) x = m(n - 2); return String(x); }", "f", new object[] { 0.0, 2.0, 3.0 }, new[] { "a", "undefined", "1" } },
     new object[] { "function s(n) { return n > 0 ? \"t\" : null; }\nexport function f(n) { let x = 1; if (n > 1) x = s(n - 2); return String(x); }", "f", new object[] { 0.0, 2.0, 3.0 }, new[] { "1", "null", "t" } },
+    // ?? of a variant: the fallback where it holds an absent value (#2062).
+    new object[] { "export function f(n) { let x = 1; if (n > 0) x = null; if (n > 1) x = 'a'; return String(x ?? 'z'); }", "f", new object[] { 0.0, 1.0, 2.0 }, new[] { "1", "z", "a" } },
     // !== of a truth value and a number.
     new object[] { "export function f(n) { const a = n > 0; return String(a !== n); }", "f", new object[] { 0.0, 1.0 }, new[] { "true", "true" } }
   ];
