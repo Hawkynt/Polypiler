@@ -95,7 +95,8 @@ internal sealed partial class FunctionLowering {
     }
 
     var declarations = new List<IrStmt>();
-    foreach (var variable in this.Function.Locals.Values) {
+    // The variables of except clauses that bind their own (#1957) are declared beside the locals, in source order.
+    foreach (var variable in this.Function.Locals.Values.Concat(this.Function.Caught.Values.OrderBy(caught => (caught.Node.Line, caught.Node.Column)))) {
       if (variable.Type.Kind == PyKind.None)
         throw this.Unsupported(variable.Node, $"the variable {variable.Name}, which only ever holds None,");
 
@@ -114,9 +115,6 @@ internal sealed partial class FunctionLowering {
     }
 
     var body = this.Statements(this.Function.Body);
-    if (this.Function.ReturnWidened)
-      this.Notes.Widens = true;
-
     if (this.Function.EndReachable && this.Function.Returns.Kind is PyKind.Optional or PyKind.Variant)
       body.Add(new IrReturn(this.ReturnedNone()));
 
@@ -151,7 +149,10 @@ internal sealed partial class FunctionLowering {
   };
 
   /// <summary><c>None</c> as a value of an optional type.</summary>
-  private IrExpr None(PyType optional)
+  private IrExpr None(PyType optional) => NoneOf(optional);
+
+  /// <summary>The <c>None</c> of an optional type: no reference for an object, else the IR's none.</summary>
+  internal static IrExpr NoneOf(PyType optional)
     => PyTypes.IsReference(optional.Element!) ? new IrNull(PyTypes.Ir(optional)) : new IrNone(PyTypes.Ir(optional));
 
   /// <summary>A name for a local unlike every other name of the function and of the functions it stands in.</summary>
@@ -244,6 +245,10 @@ internal sealed partial class FunctionLowering {
         var test = this.Truth(this.Value(statement.Node("test")!));
         var then = this.Statements(statement.Nodes("body"));
         var otherwise = statement.Nodes("orelse");
+        // A test the static types answer false (type(x) is C, #1927) leaves the body out: no target compiles code it never reaches.
+        if (test is IrConst { Value: 0 })
+          return otherwise.Count == 0 ? [] : this.Statements(otherwise);
+
         return [new IrIf(test, new(then), otherwise.Count == 0 ? null : new(this.Statements(otherwise)))];
       case "While":
         return this.While(statement);
@@ -296,7 +301,19 @@ internal sealed partial class FunctionLowering {
     if (value is null || (value.Is("Constant") && value.ConstantKind == "none"))
       return new IrReturn(this.ReturnedNone());
 
+    // A function that returns an iterator (#1946), __iter__ returning iter(...): the IR's iterator function, which yields what the
+    // iterator gives. It runs at the first element, so only iter() of what is the same then as at the call is taken (the subset check);
+    // any other iterator, a generator expression, map() or reversed(), would be made from what the state is then.
+    if (this.Function.Returns.Kind == PyKind.Iterator) {
+      if (value is not { Kind: "Call" } call || call.Node("func") is not { Kind: "Name" } callee || callee.Text("id") != "iter")
+        throw this.Refuse(value, PythonFrontend.UnsupportedIterationDescriptor, $"'{this.Function.Name} returning {this.Quote(value)}' is not supported: a function that returns an iterator runs when the first element is asked for rather than when it is called, so it returns iter(x) only (#1946)");
+
+      // iter(x) is a cursor elsewhere (#1870); here the function yields what x gives.
+      return Block(new IrYieldFrom(this.Coerce(this.Iterable(call.Nodes("args")[0]), this.Function.Returns, value)), new IrYieldBreak());
+    }
+
     var returned = this.Lower(value, this.Function.Returns);
+
     if (returned.Type.Kind != PyKind.None)
       return new IrReturn(this.Coerce(returned, this.Function.Returns, value));
 

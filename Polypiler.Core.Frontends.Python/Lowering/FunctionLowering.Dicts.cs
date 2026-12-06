@@ -18,6 +18,11 @@ namespace Polypiler.Core.Frontends.Python.Lowering;
 /// </summary>
 internal sealed partial class FunctionLowering {
 
+  /// <summary>The methods of a set that change it, which a frozenset does not have.</summary>
+  private static readonly HashSet<string> _changes = [
+    "add", "remove", "discard", "pop", "clear", "update", "intersection_update", "difference_update", "symmetric_difference_update"
+  ];
+
   /// <summary>The type of the keys of a dict, or of the elements of a set.</summary>
   private static PyType KeyType(PyType collection) => collection.Kind == PyKind.Dict ? collection.Key! : collection.Element!;
 
@@ -101,9 +106,15 @@ internal sealed partial class FunctionLowering {
     return (this.Effect(this.Helpers.Drain(sequence, Ref(target))), type);
   }
 
-  /// <summary><c>dict()</c>, <c>dict(d)</c>, <c>set()</c>, <c>set(s)</c> and <c>set(it)</c>; any other form is refused.</summary>
+  /// <summary>
+  /// <c>dict()</c>, <c>dict(d)</c>, <c>dict([d, ]k=v, …)</c>, <c>set()</c>, <c>set(s)</c> and <c>set(it)</c>, and <c>frozenset</c> of
+  /// the same; any other form is refused. A copy of a set or a frozenset is of the type the name gives.
+  /// </summary>
   private (IrExpr, PyType) NewCollection(PyNode call, string name, PyType? expected) {
     var arguments = call.Nodes("args");
+    if (name == "dict" && call.Nodes("keywords").Count > 0 && arguments.Count < 2)
+      return this.KeywordDict(call, expected);
+
     if (call.Nodes("keywords").Count > 0 || arguments.Count > 1)
       throw this.DictRefusal(call, this.Quote(call));
 
@@ -123,12 +134,47 @@ internal sealed partial class FunctionLowering {
 
     if (source.Kind == PyKind.Set) {
       var copied = this.Value(arguments[0]);
-      return (this.Effect(this.Helpers.SetCopy(copied.Value, PyTypes.Ir(copied.Type))), copied.Type);
+      return (this.Effect(this.Helpers.SetCopy(copied.Value, PyTypes.Ir(copied.Type))), PyType.Set(copied.Type.Element!, name == "frozenset"));
     }
 
     var made = this.CollectionType(call, expected);
     var (values, _) = this.Elements(arguments[0]);
     return (this.Effect(this.Helpers.SetFrom(values, PyTypes.Ir(made))), made);
+  }
+
+  /// <summary>
+  /// <c>dict(k=v, …)</c> and <c>dict(m, k=v, …)</c> (#2058): the mapping and every value evaluated first,
+  /// in source order, as CPython evaluates the arguments of a call; then a copy of the mapping, or a new
+  /// dict, with each keyword put after it, a later key replacing the value of an earlier one.
+  /// </summary>
+  private (IrExpr, PyType) KeywordDict(PyNode call, PyType? expected) {
+    var arguments = call.Nodes("args");
+    var type = this.CollectionType(call, expected);
+    // A copy keeps the mapping's type: one of other keys, or of values the keywords' do not share, is refused.
+    if (arguments.Count == 1 && this.TypeOf(arguments[0]) is var source && source != type)
+      throw this.DictRefusal(call, this.Quote(call), $": the keywords of a dict of a value of the type {source}");
+
+    var irType = PyTypes.Ir(type);
+    IrExpr? mapping = null;
+    if (arguments.Count == 1) {
+      var held = this.Fresh("mapping", irType);
+      this._prefix.Add(new IrDeclare(held, this.Value(arguments[0]).Value));
+      mapping = Ref(held);
+    }
+
+    var values = new List<(string Key, IrExpr Value)>();
+    foreach (var keyword in call.Nodes("keywords")) {
+      var value = this.Fresh("value", irType.Element!);
+      this._prefix.Add(new IrDeclare(value, this.Coerce(this.Value(keyword.Node("value")!, type.Element), type.Element!, keyword.Node("value")!)));
+      values.Add((keyword.Text("arg")!, Ref(value)));
+    }
+
+    var target = this.Fresh("dict", irType);
+    this._prefix.Add(new IrDeclare(target, mapping is null ? new IrCollection(IrCollectionOp.MapNew, irType, []) : this.Effect(this.Helpers.DictCopy(mapping, irType))));
+    foreach (var (key, value) in values)
+      this._prefix.Add(new IrExprStmt(new IrCollection(IrCollectionOp.MapPut, IrType.Void, [Ref(target), new IrStrConst(key), value])));
+
+    return (Ref(target), type);
   }
 
   /// <summary><c>d[k]</c>: the value of a key; <c>KeyError</c> of the key where it is absent.</summary>
@@ -190,6 +236,9 @@ internal sealed partial class FunctionLowering {
     if (call.Nodes("keywords").Count > 0)
       throw this.DictRefusal(call, $"{name} with keyword arguments");
 
+    if (type.IsFrozen && _changes.Contains(name))
+      throw this.DictRefusal(call, $"{name} of a frozenset", ", as a frozenset has no such attribute");
+
     switch (name) {
       case "clear" when arguments.Count == 0:
         return (this.Effect(new IrCollection(dict ? IrCollectionOp.MapClear : IrCollectionOp.SetClear, IrType.Void, [receiver.Value])), PyType.None);
@@ -240,7 +289,7 @@ internal sealed partial class FunctionLowering {
       case "update" when !dict:
         return this.SetUpdate(call, receiver);
       default:
-        throw this.DictRefusal(call, dict ? $"dict.{name}" : $"set.{name}", " with these arguments");
+        throw this.DictRefusal(call, $"{(dict ? "dict" : type.IsFrozen ? "frozenset" : "set")}.{name}", " with these arguments");
     }
   }
 

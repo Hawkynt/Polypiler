@@ -119,7 +119,7 @@ public sealed class TypeLoweringTests {
     Assert.That(PythonSnippet.Run(source, "f", 1L), Is.EqualTo("float 5.5"));
   }
 
-  [TestCase("class A:\n    pass\n\nclass B(A):\n    pass\n", "error PLY1840: 'the base class A of B' is outside the first Python subset (dataclasses, simple final classes, enums); it is imported by #762")]
+  [TestCase("class B(dict):\n    pass\n", "error PLY1840: 'the base class dict of B' is outside the first Python subset (dataclasses, simple final classes, enums); it is imported by #762")]
   [TestCase("from typing import Generic, TypeVar\nT = TypeVar('T')\n\nclass Box(Generic[T]):\n    pass\n", "error PLY1841: generic declaration 'Generic[T]' is not supported; generic classes and functions are imported by #472")]
   [TestCase("class Box[T]:\n    pass\n", "error PLY1841: generic declaration 'class Box[…]' is not supported")]
   [TestCase("class A:\n    def f(self) -> int:\n        return super().f()\n", "error PLY1840: 'super()' is outside the first Python subset")]
@@ -138,7 +138,7 @@ public sealed class TypeLoweringTests {
   [TestCase("from dataclasses import dataclass\nfrom typing import ClassVar\n\n@dataclass\nclass P:\n    x: ClassVar[int] = 1\n", "the class attribute x of P")]
   [TestCase("from dataclasses import dataclass\n\n@dataclass\nclass P:\n    x: int\n    y = 2\n", "the class attribute y = 2 of P")]
   [TestCase("def deco(c: int) -> int:\n    return c\n\n@deco\nclass P:\n    pass\n", "error PLY1840: 'the decorator deco of P'")]
-  [TestCase("class A:\n    count = 0\n", "error PLY1840: 'the class attribute count = 0 of A'")]
+  [TestCase("class A:\n    count = [0]\n", "error PLY1840: 'the class attribute count = [0] of A'")]
   [TestCase("class A(metaclass=type):\n    pass\n", "it is imported by #751")]
   [TestCase("class A(ValueError, KeyError):\n    pass\n", "error PLY1840: 'multiple inheritance of A' is outside the first Python subset (dataclasses, simple final classes, enums); it is imported by #762")]
   [TestCase("from typing import Protocol\n\nclass A(Protocol):\n    pass\n", "it is imported by #473")]
@@ -151,7 +151,7 @@ public sealed class TypeLoweringTests {
   [TestCase("class A:\n    def m(self) -> int:\n        return 1\n\n    def m(self) -> int:\n        return 2\n", "error PLY1840: 'the method m of A defined twice'")]
   [TestCase("class A:\n    pass\n\nclass A:\n    pass\n", "error PLY1840: 'redefinition of A'")]
   [TestCase("class A:\n    def m(self, *args: int) -> int:\n        return 1\n", "error PLY1830: '*args of m' is not supported for functions")]
-  [TestCase("class A:\n    def __init__(self):\n        self.m = 1\n\n    def m(self) -> int:\n        return 1\n", "error PLY1840: 'an attribute of A named as one of its methods'")]
+  [TestCase("class A:\n    def __init__(self):\n        self.m = 1\n\n    def m(self) -> int:\n        return 1\n", "error PLY1840: 'the attribute m of A, also a class attribute or a method'")]
   [TestCase("class E(ValueError):\n    def __init__(self):\n        pass\n", "error PLY1843: exception construct 'an exception class with members: E' is not supported")]
   public void ClassFeatureOutsideTheSubset_IsRefusedWithItsCode(string source, string diagnostic)
     => Assert.That(PythonSnippet.Refusals(source + "\ndef f() -> int:\n    return 0\n"), Has.Some.Contains(diagnostic));
@@ -165,7 +165,7 @@ public sealed class TypeLoweringTests {
   [TestCase("    x = c.__dict__\n", "error PLY1844: attribute '__dict__' of class 'c' is created dynamically")]
   [TestCase("    x = {**{1: 2}}\n", "error PLY1842: dict or set operation '**{1: 2} in a display' is not supported")]
   [TestCase("    for x in {1, 2}:\n        pass\n", "error PLY1842: dict or set operation 'iteration over a set, whose order Python leaves to the hash,' is not supported")]
-  [TestCase("    x = frozenset()\n", "error PLY1842: dict or set operation 'frozenset()' is not supported")]
+  [TestCase("    x = frozenset([1], [2])\n", "error PLY1842: dict or set operation 'frozenset([1], [2])' is not supported")]
   [TestCase("    c.popitem()\n", "error PLY1842: dict or set operation 'popitem' is not supported")]
   [TestCase("    f.a = 2\n", "error PLY1840: 'assignment to the field a of the frozen F, which raises FrozenInstanceError,'")]
   [TestCase("    raise\n", "error PLY1843: exception construct 'raise outside an except clause' is not supported")]
@@ -184,7 +184,7 @@ public sealed class TypeLoweringTests {
   [TestCase("    c.m\n", "error PLY1832: the function value 'c.m' escapes")]
   [TestCase("    x = E(1, 2)\n", "error PLY1802: 'E() of other than one value'")]
   [TestCase("    x = E(1.5)\n", "error PLY1802: 'E() of a value of the type float, which raises ValueError,'")]
-  [TestCase("    C.m(c)\n", "error PLY1840: 'C.m, a class attribute,'")]
+  [TestCase("    x = C.m\n", "error PLY1840: 'C.m, a class attribute,'")]
   [TestCase("    x = make().s(1)\n", "error PLY1802: 'the static method s called through a value that has to be evaluated'")]
   [TestCase("    o: int | None = None\n    x = o == 5\n", "error PLY1802: '== of the optional value of the type int | None; test it with 'is None' first'")]
   [TestCase("    x = None < 1\n", "error PLY1802: '< of None, which raises TypeError,'")]
