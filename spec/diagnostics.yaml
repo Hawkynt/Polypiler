@@ -3537,3 +3537,13 @@ codes:
     area: machine
     owner: "#942"
     surfaces: Discovery.Run when the instruction budget of DiscoveryOptions is spent; every function is incomplete
+
+  - code: PLY4080
+    severity: error
+    exit: UnsupportedConstruct
+    title: unsupported linked Linux ELF kernel
+    message: "'<construct>' cannot be emitted as a linked Linux ELF kernel"
+    rule: elf.backend.scalar
+    area: machine
+    owner: MACH-BIN-ELF
+    surfaces: polypiler translate --to elf for an entry or IR construct outside the freestanding scalar subset

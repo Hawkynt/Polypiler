@@ -15,6 +15,13 @@ public sealed class CSharpRecordImportTests {
 
   private const string Vec = "public struct Vec { public double X; public double Y; public Vec(double x, double y) { X = x; this.Y = y; } }";
 
+  private const string Addition = """
+    public readonly record struct S(int Value) {
+      public static S operator +(S left, S right) => new(unchecked(left.Value + right.Value));
+      public static S operator +(S left, int right) => new(left.Value * 10 + right);
+    }
+    """;
+
   private static IrModule Import(string source) {
     var result = CSharpFrontend.Import("Snippet.cs", source);
     Assert.That(result.Diagnostics, Is.Empty, string.Join("; ", result.Diagnostics));
@@ -105,7 +112,11 @@ public sealed class CSharpRecordImportTests {
   [TestCase("public struct S { public int X; static S() { } }", "a static constructor")]
   [TestCase("public struct S { public int X; public S(ref int x) { X = x; } }", "a constructor parameter with a modifier or a default value")]
   [TestCase("public struct S { public int X; public S(int x) { int y = x; X = y; } }", "a constructor with logic beyond giving each field a parameter or a constant")]
-  [TestCase("public struct S { public int X; public S(int x) { X = (x); } public static int operator +(S a, S b) => 0; }", "an operator of a struct")]
+  [TestCase("public struct S { public static int operator +(S value) => 0; }", "an operator of a struct")]
+  [TestCase("public struct S { public static int operator +(S a, S b) => 0; public static int operator checked +(S a, S b) => 1; }", "an operator of a struct")]
+  [TestCase("public struct S { public static implicit operator int(S value) => 0; }", "an operator of a struct")]
+  [TestCase("public struct S { public static extern S operator +(S left, S right); }", "an operator of a struct without a body")]
+  [TestCase("public struct S { public static S operator +(S left, S right) { decimal ignored = 0m; return left; } }", "decimal")]
   [TestCase("public struct S { public static int X; }", "a static field of a struct")]
   [TestCase("public struct S { public const int X = 1; }", "a const field of a struct")]
   [TestCase("public struct S { public struct T { } }", "a type nested in a struct")]
@@ -122,6 +133,57 @@ public sealed class CSharpRecordImportTests {
   [TestCase("public struct S { public S[] Many; }", "an array of S as a field")]
   public void Declaration_IsRefusedByName(string declaration, string what)
     => Assert.That(Refusal(declaration + " public static class C { public static int F() => 0; }").Message, Is.EqualTo($"'{what}' is not supported yet"));
+
+  [TestCase("public static int F() => (new S(20) + new S(22)).Value;", 42)]
+  [TestCase("public static int F() => (new S(20) + (short)22).Value;", 222)]
+  [TestCase("public static int F() => (new S(int.MaxValue) + new S(1)).Value;", int.MinValue)]
+  [TestCase("public static int F() => (default(S) + new S(0)).Value;", 0)]
+  public void Addition_BindsItsOverloadAndPreservesTheBody(string method, int expected)
+    => Assert.That(Run(Addition + " public static class C { " + method + " }"), Is.EqualTo(expected));
+
+  [Test]
+  public void Addition_UsesAnIdentifierDistinctFromSourceMembers() {
+    var module = Import(Addition + """
+      public struct S_op_Addition0_ { }
+      public static class C {
+        public static int S_op_Addition0() => 7;
+        public static int F() => (new S(20) + new S(22)).Value + S_op_Addition0();
+      }
+      """);
+    var helperNames = module.Functions.Where(function => !function.IsPublic).Select(function => function.Name).ToArray();
+    Assert.That(helperNames, Has.Length.EqualTo(2));
+    Assert.That(helperNames, Is.All.Not.Contains("."));
+    Assert.That(helperNames, Does.Not.Contain("S_op_Addition0").And.Not.Contain("S_op_Addition0_"));
+    Assert.That(IrInterpreter.Call(module, "F", []), Is.EqualTo(49));
+  }
+
+  [TestCase("public static S? F(S? left, S? right) => left + right;", "a lifted user-defined addition")]
+  [TestCase("public static S F(S left, S right) { left += right; return left; }", "compound assignment with a user-defined addition")]
+  public void UnsupportedAddition_IsRefusedAtTheUse(string method, string construct) {
+    var diagnostic = Refusal(Addition + " public static class C { " + method + " }");
+    Assert.That(diagnostic.Code, Is.EqualTo(CSharpFrontend.Unsupported));
+    Assert.That(diagnostic.Message, Is.EqualTo($"'{construct}' is not supported yet"));
+  }
+
+  [Test]
+  public void Addition_CanWriteAnArrayDeclaredOnTheModule() {
+    var result = Run("""
+      public struct S {
+        public static S operator +(S left, S right) {
+          C.Log[0] = 42;
+          return default;
+        }
+      }
+      public static class C {
+        internal static readonly int[] Log = [0];
+        public static int F() {
+          var sum = new S() + new S();
+          return Log[0];
+        }
+      }
+      """);
+    Assert.That(result, Is.EqualTo(42));
+  }
 
   /// <summary>Test design 10: the uses of a struct the construct table refuses.</summary>
   [TestCase("public static Vec F(Vec v) => v with { X = 1 };", "a with expression", "Vec")]

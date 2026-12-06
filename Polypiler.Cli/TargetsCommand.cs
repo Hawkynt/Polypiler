@@ -4,6 +4,7 @@ using System.CommandLine;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 using Polypiler.Core;
 
@@ -41,7 +42,7 @@ public sealed class TargetsCommand : ICliCommand {
     var option = (Option<string>)parse.CommandResult.Command.Options.First(o => o.Name == RunBatchOption);
     if (parse.GetResult(option) is not { Implicit: false }) {
       var targets = TranslateCommand.SupportedTargets()
-        .Select(entry => new TargetEntry(entry.Backend, entry.Profiles))
+        .Select(entry => new TargetEntry(entry.Backend, entry.Profiles, TranslateCommand.UsesExternalLinker(entry.Backend)))
         .ToArray();
       context.Output.WriteLine(JsonSerializer.Serialize(targets, _json));
       return (int)ExitCode.Success;
@@ -77,7 +78,8 @@ public sealed class TargetsCommand : ICliCommand {
     return (int)ExitCode.Success;
   }
 
-  private sealed record TargetEntry(string Backend, IReadOnlyList<string> Profiles);
+  private sealed record TargetEntry(string Backend, IReadOnlyList<string> Profiles,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool UsesExternalLinker);
 
   private sealed record BatchJob(string Id, string[] Args);
 
