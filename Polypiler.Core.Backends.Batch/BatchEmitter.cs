@@ -41,7 +41,7 @@ public static partial class BatchEmitter {
         ? IntegerLibrary.Call(intrinsic, calls)
         : null;
     var floats = FloatLegalization.Rewrite(WritesFloat);
-    return LibraryLegalization.Lower(SequenceFusion.Run(module), implementations,
+    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.None)), implementations,
       (expression, calls) => integers(expression, calls) ?? floats(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
 
@@ -93,7 +93,7 @@ public static partial class BatchEmitter {
 
   private static (IReadOnlyList<string> Lines, IReadOnlyList<Diagnostic> Diagnostics) Build(IrModule module) {
     ArgumentNullException.ThrowIfNull(module);
-    var verification = IrVerifier.Verify(module);
+    var verification = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "Batch").Select(refusal => Unsupported.At(refusal))).ToList();
     if (verification.Count > 0)
       return ([], verification);
 

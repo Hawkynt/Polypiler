@@ -161,7 +161,7 @@ public static partial class RustEmitter {
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(profile);
     ArgumentNullException.ThrowIfNull(passes);
-    var problems = IrVerifier.Verify(module);
+    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "Rust").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
     var (writer, crate) = problems.Count > 0 ? (null, null) : Written(module, profile, capabilities ?? RustCapabilities.Default, options ?? RustEmitOptions.Default);
     if (problems.Concat(writer?.Problems ?? []).FirstOrDefault() is { } problem)
       throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {problem.Message}.", nameof(module));
@@ -180,7 +180,7 @@ public static partial class RustEmitter {
   /// <returns>The findings of <see cref="IrVerifier"/>, or one diagnostic per construct the profile cannot write.</returns>
   public static IReadOnlyList<Diagnostic> Check(IrModule module, RustProfile profile, RustCapabilities? capabilities = null, RustEmitOptions? options = null) {
     ArgumentNullException.ThrowIfNull(module);
-    var problems = IrVerifier.Verify(module);
+    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "Rust").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
     if (problems.Count > 0)
       return problems;
 
@@ -283,7 +283,7 @@ public static partial class RustEmitter {
     module = IrOptionalReferences.ToNullable(module, held => !held.IsList);
     var floats = FloatLegalization.Rewrite(intrinsic => Writes(intrinsic, profile, table));
     LibraryRewrite helpers = (expression, calls) => expression is IrIntrinsic intrinsic && !Writes(intrinsic, profile, table) ? Library(intrinsic, calls) : null;
-    return LibraryLegalization.Lower(SequenceFusion.Run(module), implementations, (expression, calls) => floats(expression, calls) ?? helpers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.None)), implementations, (expression, calls) => floats(expression, calls) ?? helpers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
 
   /// <summary>The helper of the library for an intrinsic the profile does not write, or <see langword="null"/> where there is none.</summary>
