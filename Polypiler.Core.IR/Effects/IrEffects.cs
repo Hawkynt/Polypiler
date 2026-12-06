@@ -21,7 +21,13 @@ public enum IrPlaceKind {
   Elements,
 
   /// <summary>Storage outside the program (ADR 0012): the console, the files, the environment, the process; <see cref="IrResources"/> names them.</summary>
-  Resource
+  Resource,
+
+  /// <summary>
+  /// The place a parameter passed by reference names (ADR 0013), by the parameter's name: whatever the caller
+  /// passed, so it may be any place of the program. A call puts the place of its argument in its stead.
+  /// </summary>
+  Referent
 
 }
 
@@ -262,14 +268,14 @@ public sealed class IrEffectTable {
   public IrEffects Lambda(IrLambda lambda) {
     ArgumentNullException.ThrowIfNull(lambda);
     var captures = lambda.Captures.ToHashSet();
-    return new Walker(this.Function, captures.Contains).Block(lambda.Body).Result;
+    return new Walker(this.Function, captures.Contains, this.Parameters).Block(lambda.Body).Result;
   }
 
   /// <summary>What evaluating an expression of a function may do, its variables included (<see cref="IrPlaceKind.Local"/>); the bodies of its closures do not run.</summary>
   /// <param name="expression">The expression.</param>
   public IrEffects Expression(IrExpr expression) {
     ArgumentNullException.ThrowIfNull(expression);
-    var walker = new Walker(this.Function, _ => true);
+    var walker = new Walker(this.Function, _ => true, this.Parameters);
     walker.Expression(expression);
     return walker.Result;
   }
@@ -278,7 +284,7 @@ public sealed class IrEffectTable {
   /// <param name="node">The node.</param>
   public IrEffects Node(IrExpr node) {
     ArgumentNullException.ThrowIfNull(node);
-    var walker = new Walker(this.Function, _ => true);
+    var walker = new Walker(this.Function, _ => true, this.Parameters);
     walker.Node(node);
     return walker.Result;
   }
@@ -322,6 +328,9 @@ public sealed class IrEffectTable {
     };
     return own && IrTree.Operands(expression).All(this.IsRemovable);
   }
+
+  /// <summary>The parameters of a function of the list, which a call's references are bound to; <see langword="null"/> for a name it has no function of.</summary>
+  private IReadOnlyList<IrLocal>? Parameters(string name) => this._functions.GetValueOrDefault(name)?.Parameters;
 
   /// <summary>The functions a function calls directly, outside the bodies of its closures, which do not run where they are made.</summary>
   private IEnumerable<string> Callees(IrFunction function)
@@ -390,7 +399,7 @@ public sealed class IrEffectTable {
       changed = false;
       foreach (var member in members) {
         var own = Own(this._functions[member]);
-        var summary = own.Called.Aggregate(own.Effects, (joined, callee) => joined.With(Lookup(callee)));
+        var summary = own.Called.Aggregate(own.Effects, (joined, callee) => joined.With(this.Called(callee, Lookup(callee), own.Sites)));
         if (recursive)
           summary = summary with { MayNotTerminate = true };
 
@@ -406,22 +415,40 @@ public sealed class IrEffectTable {
       this._done[name] = summary;
   }
 
-  /// <summary>What a function's own statements do and the functions they call, kept for as long as the function lives.</summary>
-  private sealed record OwnEffects(IrEffects Effects, IReadOnlyList<string> Called);
+  /// <summary>
+  /// What the calls of one function do in the caller: the summary of the function with the places each
+  /// call passes by reference put in for its parameters (ADR 0013) - every call that passes a reference is
+  /// a site of its own - and with no place of a parameter for a function no call passes one to.
+  /// </summary>
+  private IrEffects Called(string callee, IrEffects effects, IReadOnlyList<CallSite> sites) {
+    if (!IrReferenceEffects.Names(effects))
+      return effects;
+
+    var parameters = this.Parameters(callee);
+    var at = sites.Where(site => site.Callee == callee).ToList();
+    return at.Count == 0 ? IrReferenceEffects.Instantiate(effects, parameters, [])
+      : at.Select(site => IrReferenceEffects.Instantiate(effects, parameters, site.Arguments)).Aggregate((joined, next) => joined.With(next));
+  }
+
+  /// <summary>A call that passes references: the callee and, for each argument, the places it binds, or <see langword="null"/> for a value.</summary>
+  private sealed record CallSite(string Callee, IReadOnlyList<IReadOnlySet<IrPlace>?> Arguments);
+
+  /// <summary>What a function's own statements do, the functions they call and the calls that pass references, kept for as long as the function lives.</summary>
+  private sealed record OwnEffects(IrEffects Effects, IReadOnlyList<string> Called, IReadOnlyList<CallSite> Sites);
 
   private static readonly ConditionalWeakTable<IrFunction, OwnEffects> _own = [];
 
   /// <summary>What a function does itself, its calls aside, and whom it calls: the worst case for one that does not run to its end where it is called.</summary>
   private static OwnEffects Own(IrFunction function) => _own.GetValue(function, _ => {
     if (Opaque(function))
-      return new(IrEffects.Unknown, []);
+      return new(IrEffects.Unknown, [], []);
 
     var called = new List<string>();
-    var effects = new Walker(name => {
+    var walker = new Walker(name => {
       called.Add(name);
       return IrEffects.None;
-    }, _ => false).Block(function.Body).Result;
-    return new(effects, [.. called.Distinct(StringComparer.Ordinal)]);
+    }, _ => false, null).Block(function.Body);
+    return new(walker.Result, [.. called.Distinct(StringComparer.Ordinal)], walker.Sites);
   });
 
   /// <summary>
@@ -431,7 +458,13 @@ public sealed class IrEffectTable {
   private static bool Opaque(IrFunction function) => function.IsAsync || IrSequences.IsIterator(function) || function.Body.Statements.Any(IrSequences.Suspends);
 
   /// <summary>Gathers the effects of a body, statement by statement and node by node, outside the bodies of closures.</summary>
-  private sealed class Walker(Func<string, IrEffects> callee, Func<IrLocal, bool> counts) {
+  private sealed class Walker(Func<string, IrEffects> callee, Func<IrLocal, bool> counts, Func<string, IReadOnlyList<IrLocal>?>? parameters) {
+
+    /// <summary>The places each reference local declared so far is bound to (ADR 0013).</summary>
+    private readonly Dictionary<IrLocal, IReadOnlySet<IrPlace>> _bound = [];
+
+    /// <summary>The calls walked that pass references, in order.</summary>
+    public List<CallSite> Sites { get; } = [];
 
     private readonly HashSet<IrPlace> _reads = [];
     private readonly HashSet<IrPlace> _writes = [];
@@ -483,6 +516,12 @@ public sealed class IrEffectTable {
         this.Expression(expression);
 
       switch (statement) {
+        case IrDeclare { Local.IsReference: true, Initializer: IrRef reference } declare:
+          this._bound[declare.Local] = this.Places(reference.Place);
+          break;
+        case IrRefStore store:
+          this._writes.UnionWith(this.Through(store.Reference));
+          break;
         case IrDeclare declare:
           this.Local(declare.Local, true);
           break;
@@ -546,6 +585,25 @@ public sealed class IrEffectTable {
       }
     }
 
+    /// <summary>
+    /// The places a reference is bound to: those of a reference local's place, and for a parameter passed by
+    /// reference - or a reference the walk saw no binding of - the place the caller passes.
+    /// </summary>
+    private IReadOnlySet<IrPlace> Through(IrLocal reference)
+      => this._bound.TryGetValue(reference, out var places) ? places : new HashSet<IrPlace> { new(IrPlaceKind.Referent, reference.Name) };
+
+    /// <summary>The places a place of a reference is part of: a variable that counts, a global, the elements of an array type, a field.</summary>
+    private IReadOnlySet<IrPlace> Places(IrExpr place) => place switch {
+      IrLocalRef reference => counts(reference.Local) ? new HashSet<IrPlace> { new(IrPlaceKind.Local, reference.Local.Name) } : new HashSet<IrPlace>(),
+      IrGlobalRef reference => new HashSet<IrPlace> { new(IrPlaceKind.Global, reference.Global.Name) },
+      IrArrayLoad load => new HashSet<IrPlace> { Elements(load.Array.Type) },
+      IrFieldLoad { Target.Type.IsObject: true } load => new HashSet<IrPlace> { new(IrPlaceKind.Field, load.Field.Name) },
+      IrFieldLoad load => this.Places(load.Target),
+      IrRefLoad load => this.Through(load.Reference),
+      // An element of a list: the collections are the worst case, which the binding already added.
+      _ => new HashSet<IrPlace>()
+    };
+
     private void Local(IrLocal local, bool write) {
       if (!counts(local))
         return;
@@ -594,6 +652,21 @@ public sealed class IrEffectTable {
       switch (node) {
         case IrLocalRef reference:
           this.Local(reference.Local, false);
+          return;
+        case IrRefLoad load:
+          this._reads.UnionWith(this.Through(load.Reference));
+          return;
+        case IrRef reference:
+          // Binding checks the array index and the object; the place is read and written only through the reference.
+          this._mayTrap |= reference.Place is IrArrayLoad or IrFieldLoad { Target.Type.IsObject: true } or IrCollection;
+          if (reference.Place is IrCollection)
+            this.Worst();
+
+          return;
+        case IrCall call when call.Arguments.Any(argument => argument is IrRef):
+          var arguments = call.Arguments.Select(argument => argument is IrRef bound ? this.Places(bound.Place) : null).ToList();
+          this.Sites.Add(new(call.Function, arguments));
+          this.Add(IrReferenceEffects.Instantiate(callee(call.Function), parameters?.Invoke(call.Function), arguments));
           return;
         case IrArrayLoad load:
           this._mayTrap = true;

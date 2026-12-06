@@ -70,6 +70,8 @@ public static partial class IrInterpreter {
       switch (target) {
         case IrLocalRef reference:
           return frame.Get(reference.Local);
+        case IrRefLoad reference:
+          return Through(reference.Reference, frame).Value;
         case IrArrayLoad load:
           var array = (Array)NotNull(this.Evaluate(load.Array, frame));
           return Load(array, Checked(array, (long)this.Evaluate(load.Index, frame)));
