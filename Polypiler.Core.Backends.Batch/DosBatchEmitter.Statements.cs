@@ -604,9 +604,9 @@ public static partial class DosBatchEmitter {
 
       private void EmitAssignDirect(IrLocal local, IrExpr value) {
         // Fast zero-extra-temp path for simple I32 local assignment (keeps 495-local budget exact!).
-        if (!this._captured.Contains(local) && !this._addrTaken.Contains(local) && local.Type == IrType.I32) {
+        if (!this._captured.Contains(local) && !this._addrTaken.Contains(local) && local.Type.Representation == IrType.I32) {
           var dst = this._locals[local].Lo;
-          if (value is IrConst { Type: var t } c && t == IrType.I32) {
+          if (value is IrConst { Type: var t } c && t.Representation == IrType.I32) {
             this._w.EmitLoadConst32(dst, unchecked((int)c.Value));
             return;
           }
@@ -998,7 +998,7 @@ public static partial class DosBatchEmitter {
             this._w.Set(_output, PackSlot(this.FinRetLoVar(finIdx)));
             this._w.Jump(_print);
           } else {
-            if (this._fn.ReturnType != IrType.Void) {
+            if (this._fn.ReturnType.Representation != IrType.Void) {
               if (this._fn.ReturnType.Integral.IsLong) {
                 this._w.EmitCopySlot32(this._w.Reg(0), this.FinRetHiVar(finIdx));
                 this._w.EmitCopySlot32(this._w.Reg(1), this.FinRetLoVar(finIdx));
@@ -1009,7 +1009,7 @@ public static partial class DosBatchEmitter {
 
             if (outerFin is not null) {
               this._w.Set(this.FinModeVar(outerFin.FinIndex), "1");
-              if (this._fn.ReturnType != IrType.Void) {
+              if (this._fn.ReturnType.Representation != IrType.Void) {
                 if (this._fn.ReturnType.Integral.IsLong) {
                   this._w.EmitCopySlot32(this.FinRetHiVar(outerFin.FinIndex), "R0");
                   this._w.EmitCopySlot32(this.FinRetLoVar(outerFin.FinIndex), "R1");
@@ -1357,7 +1357,7 @@ public static partial class DosBatchEmitter {
         var notRet = this._w.Label();
         this._w.Line($"IF NOT \"%PLYFC%\"==\"2\" GOTO {notRet}");
         this._w.Set("PLYFC", "0");
-        if (this._fn.ReturnType != IrType.Void) {
+        if (this._fn.ReturnType.Representation != IrType.Void) {
           this._w.ReserveSlotVars("FR0");
           this._w.EmitCopySlot32(this._w.Reg(0), "FR0");
           if (this._fn.ReturnType.Integral.IsLong) {
@@ -1369,7 +1369,7 @@ public static partial class DosBatchEmitter {
         var fin = this.FindEnclosingFinally(0);
         if (fin is not null) {
           this._w.Set(this.FinModeVar(fin.FinIndex), "1");
-          if (this._fn.ReturnType != IrType.Void)
+          if (this._fn.ReturnType.Representation != IrType.Void)
             this._w.EmitCopySlot32(this.FinRetLoVar(fin.FinIndex), "R0");
           this._w.Jump(fin.FinallyLabel!);
         } else {

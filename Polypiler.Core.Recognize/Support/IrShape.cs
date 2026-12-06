@@ -155,7 +155,7 @@ public static class IrShape {
     IrCall or IrStep or IrNewArray or IrGlobalRef or IrNew or IrMethodCall or IrBind or IrThrowExpression or IrInvoke or IrLambda or IrBoundMethod or IrSequence or IrAwait or IrAsync => false,
     IrForeignCall or IrLastError => false,
     IrFieldLoad load => !load.Target.Type.IsObject,
-    IrIntrinsic intrinsic => intrinsic.Type != IrType.Void && intrinsic.Op != IrIntrinsicOp.ArrayOf,
+    IrIntrinsic intrinsic => intrinsic.Type.Representation != IrType.Void && intrinsic.Op != IrIntrinsicOp.ArrayOf,
     _ => true
   };
 

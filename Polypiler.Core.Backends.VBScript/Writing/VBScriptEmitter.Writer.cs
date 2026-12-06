@@ -224,12 +224,12 @@ public static partial class VBScriptEmitter {
         if (constant.Type.IsArray) {
           dims.Append("Dim ").Append(name).Append('\n');
           var elem = constant.Type.Element!;
-          if (elem == IrType.String)
+          if (elem.Representation == IrType.String)
             init.Append("  ").Append(name).Append(" = Array(").AppendJoin(", ", constant.Strings.Select(VBScriptNaming.StringLiteral)).Append(")\n");
           else
             init.Append("  ").Append(name).Append(" = Array(").AppendJoin(", ", constant.Values.Select(v => FormatScalarLiteral(elem, v))).Append(")\n");
         } else {
-          var lit = constant.Type == IrType.String
+          var lit = constant.Type.Representation == IrType.String
             ? VBScriptNaming.StringLiteral(constant.Strings[0])
             : FormatScalarLiteral(constant.Type, constant.Values[0]);
           if (IsPureConstLiteral(lit)) {
@@ -394,7 +394,7 @@ public static partial class VBScriptEmitter {
     private void EmitFieldEqualsCheck(IrField field, string fname, StringBuilder text) {
       if (field.Type.IsStruct)
         text.Append("    If Not ").Append(fname).Append(".ply_equals(other.").Append(fname).Append(") Then ply_equals = False : Exit Function\n");
-      else if (field.Type == IrType.String)
+      else if (field.Type.Representation == IrType.String)
         text.Append("    If StrComp(").Append(fname).Append(", other.").Append(fname).Append(", 0) <> 0 Then ply_equals = False : Exit Function\n");
       else if (field.Type.IsArray && this.IsShared(field))
         text.Append("    If Not ").Append(this.Use(VBScriptHelpers.ArrEq)).Append('(').Append(fname).Append(".a, other.").Append(fname).Append(".a) Then ply_equals = False : Exit Function\n");
@@ -515,7 +515,7 @@ public static partial class VBScriptEmitter {
       }
 
       var header = new StringBuilder();
-      var isSub = !this._inAsyncFunction && function.ReturnType == IrType.Void;
+      var isSub = !this._inAsyncFunction && function.ReturnType.Representation == IrType.Void;
       header.Append(isSub ? "Sub " : "Function ").Append(this._currentFunctionVbsName).Append('(');
       header.AppendJoin(", ", paramDecls);
       header.Append(")\n");
@@ -553,10 +553,10 @@ public static partial class VBScriptEmitter {
         return ok & this.CheckType(type.Element!, context);
       }
       if (type.IsLazySequence || type.IsAsync || type.IsView || type.IsMemory || type.IsPointer)
-        return type.Element is null || type.Element == IrType.Void || this.CheckType(type.Element, context);
+        return type.Element is null || type.Element.Representation == IrType.Void || this.CheckType(type.Element, context);
       if (type.IsFunction) {
         var sig = type.Signature!;
-        var ok = sig.Result == IrType.Void || this.CheckType(sig.Result, context);
+        var ok = sig.Result.Representation == IrType.Void || this.CheckType(sig.Result, context);
         foreach (var p in sig.Parameters)
           ok &= this.CheckType(p, context);
         return ok;
@@ -624,9 +624,9 @@ public static partial class VBScriptEmitter {
         return "Nothing";
       if (type.IsStruct)
         return "New " + this._typeNames[type.StructType!];
-      if (type.IsArray || type == IrType.String)
+      if (type.IsArray || type.Representation == IrType.String)
         return "Null";
-      if (type == IrType.Bool)
+      if (type.Representation == IrType.Bool)
         return "False";
       if (type.IsFloat)
         return "0.0";
@@ -635,7 +635,7 @@ public static partial class VBScriptEmitter {
 
     private static string FormatScalarLiteral(IrType type, long value) {
       var integral = type.Integral;
-      if (integral == IrType.Bool)
+      if (integral.Representation == IrType.Bool)
         return value != 0 ? "True" : "False";
       if (integral.IsFloat)
         return FormatFloatLiteral(IrOperators.Float(integral, value));
@@ -643,13 +643,13 @@ public static partial class VBScriptEmitter {
     }
 
     private static string FormatIntLiteral(IrType type, long value) {
-      if (type == IrType.U64)
+      if (type.Representation == IrType.U64)
         return $"CDbl({((ulong)value).ToString(CultureInfo.InvariantCulture)}.0)";
-      if (type == IrType.U32) {
+      if (type.Representation == IrType.U32) {
         var u = (uint)value;
         return u > int.MaxValue ? $"CDbl({u.ToString(CultureInfo.InvariantCulture)}.0)" : u.ToString(CultureInfo.InvariantCulture);
       }
-      if (type == IrType.I64)
+      if (type.Representation == IrType.I64)
         return value is < int.MinValue or > int.MaxValue
           ? $"CDbl({value.ToString(CultureInfo.InvariantCulture)}.0)"
           : value.ToString(CultureInfo.InvariantCulture);
