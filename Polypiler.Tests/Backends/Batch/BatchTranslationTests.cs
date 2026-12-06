@@ -290,8 +290,6 @@ public sealed class BatchTranslationTests {
   }
 
   [TestCase("using System.Runtime.InteropServices; public static class Kernel { [DllImport(\"geom\")] private static extern int geom_norm(int x); public static int Run() => geom_norm(1); }")]
-  [TestCase("public static class Kernel { public static double Run() => 1.5; }")]
-  [TestCase("public static class Kernel { public static float Run() => 1.5f; }")]
   public void RefusesConstructsOutsideTheProfile(string source) {
     var (status, error, script) = Translate(source);
     Assert.That(status, Is.EqualTo(TranslateCommand.UnsupportedConstruct), error);
@@ -327,15 +325,17 @@ public sealed class BatchTranslationTests {
     Assert.That(cmdScript, Does.Contain("exit /b"));
     AssertPureBatch(cmdScript);
 
-    // Crafted IR refusals for cmd (BigInt, Float, Foreign, unsupported intrinsic)
+    // BigInt and Float are emitted natively in pure cmd.exe; foreign and unsupported intrinsics remain refused
     var bigParam = new IrLocal("x", IrType.BigInt);
     var bigIntMod = new IrModule("BigIntMod", [new IrFunction("Run", true, IrType.BigInt, [bigParam], [],
       new([new IrReturn(new IrLocalRef(bigParam))]))]);
-    Assert.That(BatchEmitter.Check(bigIntMod), Has.One.Matches<Diagnostic>(d => d.Code == "PLY2850"));
+    Assert.That(BatchEmitter.Check(bigIntMod), Is.Empty);
+    AssertPureBatch(BatchEmitter.Emit(bigIntMod)[0].Content);
 
     var floatMod = new IrModule("FloatMod", [new IrFunction("Run", true, IrType.F64, [], [],
       new([new IrReturn(new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, 1.5)))]))]);
-    Assert.That(BatchEmitter.Check(floatMod), Has.One.Matches<Diagnostic>(d => d.Code == "PLY2850"));
+    Assert.That(BatchEmitter.Check(floatMod), Is.Empty);
+    AssertPureBatch(BatchEmitter.Emit(floatMod)[0].Content);
 
     var foreignFn = new IrForeignFunction("ext", false, "geom", IrType.I32, [new IrForeignParameter("x", IrType.I32, IrMarshal.Blittable)]);
     var foreignMod = new IrModule("ForeignMod", [new IrFunction("Run", true, IrType.I32, [], [],

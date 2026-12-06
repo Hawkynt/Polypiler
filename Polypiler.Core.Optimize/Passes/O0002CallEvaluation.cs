@@ -84,7 +84,7 @@ public sealed class O0002CallEvaluation : IIrPass {
   /// <summary>The run of the pass over one module: its summaries, and the smallest module each function evaluated needs.</summary>
   private sealed class Evaluation(O0002CallEvaluation pass, IrModule module, Action<string> note) {
 
-    private readonly IrEffectTable _effects = IrEffects.Of(module);
+    private readonly IrEffectTable _effects = IrEffectQuery.Of(module);
     private readonly Dictionary<string, IrFunction> _functions = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
     private readonly Dictionary<string, IrModule?> _programs = new(StringComparer.Ordinal);
 

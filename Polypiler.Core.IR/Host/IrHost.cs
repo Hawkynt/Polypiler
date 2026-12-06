@@ -182,4 +182,10 @@ public static class IrHostOperations {
   /// <returns>The message.</returns>
   public static string Refusal(IrHostOp op, string profile) => $"host operation '{Name(op)}' cannot be expressed in profile '{profile}': it has no {(IsFile(op) ? "file system" : IsClock(op) ? "clock" : "process")}";
 
+  /// <summary>What a backend says of an operation of the clock that it does not write yet.</summary>
+  /// <param name="op">The operation.</param>
+  /// <param name="backend">The name of the backend.</param>
+  /// <returns>The message.</returns>
+  public static string ClockRefusal(IrHostOp op, string backend) => $"host operation '{Name(op)}' is not written by the {backend} backend: the clock (#2068)";
+
 }
