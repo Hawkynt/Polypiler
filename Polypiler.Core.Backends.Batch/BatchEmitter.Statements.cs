@@ -222,6 +222,45 @@ public static partial class BatchEmitter {
         }
 
         this.Line("goto :eof");
+        CompactFrameLines(this.Lines);
+      }
+
+      private static void CompactFrameLines(List<string> lines) {
+        const string prefix = "for %%S in (!_SP!) do ";
+        const int maxLineLength = 700;
+        var compacted = new List<string>(lines.Count);
+        var group = new List<string>();
+        var groupChars = prefix.Length + 2;
+
+        void Flush() {
+          if (group.Count == 0)
+            return;
+          compacted.Add(group.Count == 1 ? prefix + group[0] : $"{prefix}({string.Join(" & ", group)})");
+          group.Clear();
+          groupChars = prefix.Length + 2;
+        }
+
+        foreach (var line in lines) {
+          if (line.StartsWith(prefix, StringComparison.Ordinal)) {
+            var body = line[prefix.Length..];
+            if ((body.StartsWith("set \"", StringComparison.Ordinal) || body.StartsWith("set /a \"", StringComparison.Ordinal))
+              && body.IndexOfAny(['(', ')', '&', '|', '<', '>', '^']) < 0) {
+              var extra = group.Count == 0 ? body.Length : body.Length + 3;
+              if (group.Count > 0 && groupChars + extra > maxLineLength)
+                Flush();
+              group.Add(body);
+              groupChars += group.Count == 1 ? body.Length : body.Length + 3;
+              continue;
+            }
+          }
+
+          Flush();
+          compacted.Add(line);
+        }
+
+        Flush();
+        lines.Clear();
+        lines.AddRange(compacted);
       }
 
       private void EmitBindPositionalParameters() {
@@ -768,10 +807,9 @@ public static partial class BatchEmitter {
           this.Line("set /a \"_sa_real=_sa_off+_sa_idx\"");
           this.Line("for %%A in (!_sa_arr!) do for %%I in (!_sa_real!) do set \"_A_%%A_%%I=!_sa_val!\"");
         } else {
-          this.EmitNullTrap("_sa_id");
-          this.Line("for %%A in (!_sa_id!) do set /a \"_sa_len=_AL_%%A\"");
-          this.EmitBoundsTrap("_sa_idx", "_sa_len");
-          this.Line("for %%A in (!_sa_id!) do for %%I in (!_sa_idx!) do set \"_A_%%A_%%I=!_sa_val!\"");
+          this._owner.RequireHelper("arr_set");
+          this.Line("call :__ply_arr_set \"!_sa_id!\" \"!_sa_idx!\" \"!_sa_val!\"");
+          this.EmitCheckUnwind();
         }
       }
 
