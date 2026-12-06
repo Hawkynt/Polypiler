@@ -9,7 +9,7 @@ import struct
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
-__all__ = ["StructError", "Tuple1", "Tuple2", "Tuple3", "Tuple4", "UnicodeEncodeError", "adler32", "aliased_rows", "append_pop", "augmented_store", "bytearray_store", "bytes_index", "bytes_of_list", "bytes_ops", "bytes_slice", "characters", "comprehension", "concat_copy", "contains", "divmod_tuple", "encode", "encode_surrogate", "enumerated", "extend_self", "float_list", "folds", "from_bytes", "from_bytes_signed", "generator_any", "index", "iterate_growing", "list_equal", "list_of", "max_args", "min_empty", "nested_comprehension", "pop_empty", "repeat", "reversed_loop", "slice_open", "slice_sum", "sorted_by_key", "sorted_values", "store", "string_in", "string_iteration", "strings", "struct_big", "struct_floats", "struct_from", "struct_range", "struct_short", "struct_unpack", "sum_start", "swap_return", "to_bytes", "to_bytes_unsigned", "tuples", "zipped"]
+__all__ = ["Tuple1", "Tuple2", "Tuple3", "Tuple4", "UnicodeEncodeError", "adler32", "aliased_rows", "append_pop", "augmented_store", "bytearray_store", "bytes_index", "bytes_of_list", "bytes_ops", "bytes_slice", "characters", "comprehension", "concat_copy", "contains", "divmod_tuple", "encode", "encode_surrogate", "enumerated", "extend_self", "float_list", "folds", "from_bytes", "from_bytes_signed", "generator_any", "index", "iterate_growing", "list_equal", "list_of", "max_args", "min_empty", "nested_comprehension", "pop_empty", "repeat", "reversed_loop", "slice_open", "slice_sum", "sorted_by_key", "sorted_values", "store", "string_in", "string_iteration", "strings", "struct_big", "struct_floats", "struct_from", "struct_range", "struct_short", "struct_unpack", "sum_start", "swap_return", "to_bytes", "to_bytes_unsigned", "tuples", "zipped"]
 
 
 def _ply_checked(value: int, low: int, high: int) -> int:
@@ -234,11 +234,6 @@ class Tuple4:
 
     def __hash__(self) -> int:
         return hash((self.item0 if self.item0 == self.item0 else 0.0, self.item1 if self.item1 == self.item1 else 0.0, self.item2))
-
-
-class StructError(Exception):
-    def __init__(self, message: str) -> None:
-        super().__init__(message)
 
 
 class UnicodeEncodeError(ValueError):
@@ -1338,11 +1333,11 @@ def _py_to_bytes_big(value: int, length: int) -> list[int]:
 
 def _py_pack_little_hsbi(v0: int, v1: int, v2: int) -> list[int]:
     if v0 < 0 or v0 > 65535:
-        raise StructError("'H' format requires 0 <= number <= 65535")
+        raise struct.error("'H' format requires 0 <= number <= 65535")
     if v1 < -128 or v1 > 127:
-        raise StructError("'b' format requires -128 <= number <= 127")
+        raise struct.error("'b' format requires -128 <= number <= 127")
     if v2 < 0 or v2 > 4294967295:
-        raise StructError("'I' format requires 0 <= number <= 4294967295")
+        raise struct.error("'I' format requires 0 <= number <= 4294967295")
     result: list[int] = [0] * 7
     _ply_put_bytes(result, 0, (v0 & 0xFFFF).to_bytes(2, "little"))
     result[2] = v1 & 0xFF
@@ -1354,15 +1349,15 @@ def _py_unpack_little_hsbi(buffer: list[int]) -> Tuple1:
     length: int = len(buffer)
     offset: int = 0
     if length != 7:
-        raise StructError("unpack requires a buffer of 7 bytes")
+        raise struct.error("unpack requires a buffer of 7 bytes")
     return Tuple1(int.from_bytes(_ply_bytes(buffer, ((((((offset + 0) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000, 2), "little"), ((buffer[_ply_index(((((((offset + 2) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)] & 0xFF) ^ 0x80) - 0x80, int.from_bytes(_ply_bytes(buffer, ((((((offset + 3) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000, 4), "little"))
 
 
 def _py_pack_big_shq(v0: int, v1: int) -> list[int]:
     if v0 < -32768 or v0 > 32767:
-        raise StructError("'h' format requires -32768 <= number <= 32767")
+        raise struct.error("'h' format requires -32768 <= number <= 32767")
     if v1 < 0 or v1 > 9223372036854775807:
-        raise StructError("'Q' format requires 0 <= number <= 18446744073709551615")
+        raise struct.error("'Q' format requires 0 <= number <= 18446744073709551615")
     result: list[int] = [0] * 10
     _ply_put_bytes(result, 0, (((v0 & 0xFFFF) ^ 0x8000) - 0x8000).to_bytes(2, "big", signed=True))
     _ply_put_bytes(result, 2, (v1 & 0xFFFF_FFFF_FFFF_FFFF).to_bytes(8, "big"))
@@ -1373,7 +1368,7 @@ def _py_unpack_big_shq(buffer: list[int]) -> Tuple2:
     length: int = len(buffer)
     offset: int = 0
     if length != 10:
-        raise StructError("unpack requires a buffer of 10 bytes")
+        raise struct.error("unpack requires a buffer of 10 bytes")
     q1: int = int.from_bytes(_ply_bytes(buffer, ((((((offset + 2) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000, 8), "big")
     if q1 > 9223372036854775807:
         raise OverflowError("int too large")
@@ -1385,9 +1380,9 @@ def _py_unpack_from_big_q(buffer: list[int], offset: int) -> Tuple3:
     if offset < 0:
         offset = (((offset + length) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
     if offset < 0:
-        raise StructError("offset out of range for the buffer")
+        raise struct.error("offset out of range for the buffer")
     if (((length - offset) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 < 8:
-        raise StructError("unpack_from requires a buffer of at least 8 bytes")
+        raise struct.error("unpack_from requires a buffer of at least 8 bytes")
     q0: int = int.from_bytes(_ply_bytes(buffer, ((((((offset + 0) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000, 8), "big")
     if q0 > 9223372036854775807:
         raise OverflowError("int too large")
@@ -1408,9 +1403,9 @@ def _py_unpack_from_little_h(buffer: list[int], offset: int) -> Tuple3:
     if offset < 0:
         offset = (((offset + length) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
     if offset < 0:
-        raise StructError("offset out of range for the buffer")
+        raise struct.error("offset out of range for the buffer")
     if (((length - offset) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 < 2:
-        raise StructError("unpack_from requires a buffer of at least 2 bytes")
+        raise struct.error("unpack_from requires a buffer of at least 2 bytes")
     return Tuple3(int.from_bytes(_ply_bytes(buffer, ((((((offset + 0) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000, 2), "little"))
 
 
@@ -1429,7 +1424,7 @@ def _py_unpack_little_sfsdt(buffer: list[int]) -> Tuple4:
     length: int = len(buffer)
     offset: int = 0
     if length != 13:
-        raise StructError("unpack requires a buffer of 13 bytes")
+        raise struct.error("unpack requires a buffer of 13 bytes")
     return Tuple4(struct.unpack("<f", _ply_bytes(buffer, ((((((offset + 0) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000, 4))[0], struct.unpack("<d", _ply_bytes(buffer, ((((((offset + 4) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000, 8))[0], buffer[_ply_index(((((((offset + 12) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)] != 0)
 
 
@@ -1437,13 +1432,13 @@ def _py_unpack_little_i(buffer: list[int]) -> Tuple3:
     length: int = len(buffer)
     offset: int = 0
     if length != 4:
-        raise StructError("unpack requires a buffer of 4 bytes")
+        raise struct.error("unpack requires a buffer of 4 bytes")
     return Tuple3(int.from_bytes(_ply_bytes(buffer, ((((((offset + 0) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000, 4), "little"))
 
 
 def _py_pack_little_b(v0: int) -> list[int]:
     if v0 < 0 or v0 > 255:
-        raise StructError("'B' format requires 0 <= number <= 255")
+        raise struct.error("'B' format requires 0 <= number <= 255")
     result: list[int] = [0] * 1
     result[0] = v0 & 0xFF
     return result
@@ -1876,7 +1871,7 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
   "compiler": {
     "name": "polypiler",
     "version": "0.1.0",
-    "irVersion": 12
+    "irVersion": 13
   },
   "command": [
     "translate",
@@ -1908,7 +1903,7 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
   "outputs": [
     {
       "path": "memory.py",
-      "sha256": "ee452554ca350f68d7fac21cb9653eb0468bdf8afaad5f952aae7c52b94e20ab",
+      "sha256": "e391007c27cb11b5117aa99eefa1ce52d2d21817418eb9e56b416c7c8127de6f",
       "role": "source"
     }
   ],

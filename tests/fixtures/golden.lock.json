@@ -8063,8 +8063,8 @@
     },
     {
       "path": "tests/fixtures/python/golden/translations/memory.python.golden",
-      "sha256": "ec51f1f922a4c35ef01339985618ef33583f58f2ed3c5477cc34081cfaa37edc",
-      "bytes": 140813
+      "sha256": "6d44862512bbbe0a5e8da88bbbcd83c6bbb2e64d0e7f8d095b0d3c4f2e9d7ace",
+      "bytes": 140700
     },
     {
       "path": "tests/fixtures/python/golden/translations/modules.csharp.golden",
