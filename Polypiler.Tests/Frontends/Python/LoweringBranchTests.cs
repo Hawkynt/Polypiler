@@ -216,7 +216,6 @@ public sealed class LoweringBranchTests {
   [TestCase("T = [1, 2]\n\ndef f(n: int, d: list[int] = T) -> int:\n    return 0\n", "snippet.py(3,30): error PLY1834: the default of parameter 'd' is a mutable object shared across calls")]
   [TestCase("T = (1, [2])\n\ndef f(n: int) -> int:\n    return 0\n", "snippet.py(1,5): error PLY1802: 'a tuple of the types int, list[int]; a tuple holds numbers, bytes, enum members, objects and tuples of them' is not supported by the Python frontend")]
   [TestCase("T = 1 // 0\n\ndef f(n: int) -> int:\n    return 0\n", "snippet.py(1,5): error PLY1810: statement 'module-level 1 // 0, which raises ZeroDivisionError when the module is imported,' is not supported by the Python frontend")]
-  [TestCase("T = [\"a\"]\n\ndef f(n: int) -> int:\n    return 0\n", "snippet.py(1,5): error PLY1810: statement 'module-level [\"a\"]' of the type list[str] is not supported by the Python frontend: a module-level list holds ints, floats or members of an enum")]
   [TestCase("def f(n: int, d: bytearray = bytearray(b\"x\")) -> int:\n    return 0\n", "snippet.py(1,30): error PLY1834: the default of parameter 'd' is a mutable object shared across calls")]
   [TestCase("def f(n: int, d: bytearray = bytearray()) -> int:\n    return 0\n", "snippet.py(1,30): error PLY1834: the default of parameter 'd' is a mutable object shared across calls")]
   [TestCase("def f(n: int, d: list[int] = [i for i in range(2)]) -> int:\n    return 0\n", "snippet.py(1,30): error PLY1834: the default of parameter 'd' is a mutable object shared across calls")]

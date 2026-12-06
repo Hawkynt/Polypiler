@@ -142,7 +142,7 @@ public sealed class ModuleLoweringTests {
     const string source = "A = 2\nB = A * 3\nA += 1\nC, D = A, 'x'\nWEIGHTS = [0.5, 1.5]\nRAW = b'\\x01\\x02'\nPAIR = (1, 2.5)\n\n"
       + "def f(i: int) -> float:\n    return A + B + len(D) + WEIGHTS[i] + RAW[1] + PAIR[1] + C\n";
     Assert.That(PythonSnippet.Run(source, "f", 0L), Is.EqualTo("float 18.0"));
-    Assert.That(PythonSnippet.Refusals("FLAGS = [True]\n\ndef f() -> int:\n    return 0\n"), Has.Some.Contains("a module-level list holds ints, floats or members of an enum"));
+    Assert.That(PythonSnippet.Run("FLAGS = [True]\n\ndef f() -> int:\n    return len(FLAGS)\n", "f"), Is.EqualTo("int 1"));
   }
 
   [Test]
@@ -274,7 +274,6 @@ public sealed class ModuleLoweringTests {
   [TestCase("X = 1 // 0\n\ndef f() -> int:\n    return X\n", "error PLY1810: statement 'module-level 1 // 0, which raises ZeroDivisionError when the module is imported,' is not supported")]
   [TestCase("X = b'a'\n\ndef f() -> int:\n    global X\n    X = b'b'\n    return 0\n", "error PLY1810: statement 'module variable X of the type bytes' is not supported")]
   [TestCase("X, Y = [1, 2]\n\ndef f() -> int:\n    return X\n", "error PLY1810: statement 'module-level unpacking of [1, 2]' is not supported")]
-  [TestCase("X = ['a']\n\ndef f() -> int:\n    return len(X)\n", "error PLY1810: statement 'module-level ['a']' of the type list[str] is not supported by the Python frontend: a module-level list holds ints, floats or members of an enum")]
   [TestCase("X = None\n\ndef f() -> int:\n    return 0\n", "error PLY1802: 'the value None of None' is not supported")]
   [TestCase("for i in range(3):\n    pass\n\ndef f() -> int:\n    return 0\n", "error PLY1810: statement 'module-level for i in range(3):…' is not supported")]
   [TestCase("X = [1]\n\ndef f() -> int:\n    X.append(2)\n    return 0\n", "error PLY1820: sequence operation 'append' of a value of the type tuple[int, ...] is not supported")]
