@@ -121,6 +121,8 @@ internal sealed partial class VbaLowerer {
     if (call.Target is not VbaMember { Target: var stream, Name: var method })
       return null;
     var output = this.IsHostMember(stream, "StdOut");
+    if (this.IsHostMember(stream, "StdIn") && call.Arguments.Count == 0 && (Is(method, "ReadLine") || Is(method, "ReadAll")))
+      return new IrExprStmt(this.StdInRead(method, call.Line).Expr);
     if (!output && !this.IsHostMember(stream, "StdErr")) {
       if (this.IsHostMember(stream, "StdIn") || this.IsHostMember(stream, "Arguments"))
         throw this.Unsupported(call.Line, $"WScript.{((VbaMember)stream).Name}.{method}, a member of the host the frontend does not take");
