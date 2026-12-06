@@ -23,6 +23,7 @@ Probe programs and recorded output a record measured live under `docs/adr/eviden
 | [0009](0009-structured-tree-ir.md) | The structured typed tree IR is the IR | accepted | — |
 | [0010](0010-ir-host-layer.md) | The IR host layer: the process and its files as intrinsics with a capability per target profile | accepted | [#1739](https://github.com/Hawkynt/Polypiler/issues/1739) |
 | [0011](0011-logical-type-tags.md) | Logical types survive lowering as a tag on the IR type | accepted | [#1996](https://github.com/Hawkynt/Polypiler/issues/1996) |
+| [0012](0012-ir-effect-model.md) | The effect model of the IR: places, resources, volatile access and ordering | proposed | [#1995](https://github.com/Hawkynt/Polypiler/issues/1995) |
 | [0030](0030-cipher-source-licence.md) | Cipher source licence and its lowest pin | accepted | [#588](https://github.com/Hawkynt/Polypiler/issues/588) |
 | [0300](0300-static-types-first.md) | Static types first, dynamic last: one inference framework, semantics tables per language, `object` plus helpers before `dynamic` | accepted | [#1577](https://github.com/Hawkynt/Polypiler/issues/1577) |
 | [1000](1000-grammar-described-frontends.md) | Grammar-described frontends: our own PEG generator, overlays per dialect, hand lexers as token sources | accepted | [#1578](https://github.com/Hawkynt/Polypiler/issues/1578) |
