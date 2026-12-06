@@ -99,6 +99,9 @@ internal sealed class ModuleModel {
   /// <summary>Whether the module is the one the import started from: its public functions are the exports.</summary>
   public bool IsMain { get; init; }
 
+  /// <summary>What the names of the module's functions start with in the IR: nothing in the main module, the module's name in another.</summary>
+  public string Prefix => this.IsMain ? "" : this.Name.Replace('.', '_') + "_";
+
   /// <summary>Whether the module is the <c>__init__.py</c> of a package.</summary>
   public bool IsPackage { get; init; }
 

@@ -69,10 +69,11 @@ internal sealed class ModuleEvaluation(LoweringContext context, Typing.TypeInfer
     if (!calls && reads.Count == 0 && !again)
       return false;
 
-    if (statement.Is("AugAssign") || targets is not [{ Kind: "Name" } target])
+    if (statement.Is("AugAssign") || targets.Count != 1 || !targets[0].Is("Name"))
       throw module.File.Refuse(statement, PythonFrontend.UnsupportedStatementDescriptor,
         $"statement 'module-level {module.File.Quote(statement)}, which reads or assigns a variable whose value calls code of the module,' is not supported by the Python frontend");
 
+    var target = targets[0];
     var name = target.Text("id")!;
     if (module.GlobalVariables.ContainsKey(name))
       throw module.File.Refuse(target, PythonFrontend.UnsupportedStatementDescriptor,

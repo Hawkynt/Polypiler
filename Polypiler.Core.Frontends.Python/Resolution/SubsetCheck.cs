@@ -629,7 +629,7 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
 
     var name = callee.Is("Name") ? callee.Text("id")! : null;
     var binding = name is null ? Binding.Unknown : this.Resolve(callee);
-    if (!this._initialized && (this._function is null && binding is Binding.Function or Binding.Nested || this._function is null && binding == Binding.Class && Classes.Of(module, name!) is { IsEnum: false, IsException: false })) {
+    if (this._function is null && !this._initialized && (binding is Binding.Function or Binding.Nested || binding == Binding.Class && Classes.Of(module, name!) is { IsEnum: false, IsException: false })) {
       this.Refuse(call, PythonFrontend.UnsupportedStatementDescriptor, $"statement 'module-level call of {name}, which runs code of the module when it is imported,' is not supported by the Python frontend");
       return;
     }

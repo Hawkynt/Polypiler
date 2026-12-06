@@ -609,16 +609,15 @@ public static class PythonFrontend {
 
   /// <summary>The functions of the IR of the functions and the classes a module defines after one of its statements (#2028).</summary>
   private static HashSet<string> Later(ModuleModel module, int position, List<IrFunction> lowered) {
-    var prefix = module.IsMain ? "" : module.Name.Replace('.', '_') + "_";
     var later = module.Statements.Skip(position + 1).ToList();
     var functions = later.Where(statement => statement.Is("FunctionDef")).Select(statement => module.Functions[statement.Text("name")!].IrName);
-    var classes = later.Where(statement => statement.Is("ClassDef")).Select(statement => prefix + statement.Text("name") + ".").ToList();
+    var classes = later.Where(statement => statement.Is("ClassDef")).Select(statement => module.Prefix + statement.Text("name") + ".").ToList();
     return [.. functions, .. lowered.Select(function => function.Name).Where(name => classes.Any(type => name.StartsWith(type, System.StringComparison.Ordinal)))];
   }
 
   /// <summary>The names the functions of a module have in the IR: their own in the module the import started from, the module's before them in another.</summary>
   private static void Names(ModuleModel module) {
-    var prefix = module.IsMain ? "" : module.Name.Replace('.', '_') + "_";
+    var prefix = module.Prefix;
     foreach (var function in module.Functions.Values)
       function.IrName = prefix + function.Name;
   }

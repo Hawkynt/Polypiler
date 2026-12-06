@@ -195,7 +195,7 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
 
       var value = statement.Node("value")!;
       // A name the initializer gives its value (#2028) has the type of its values, which the calls in them pass their arguments to.
-      if (statement.Kind is "Assign" or "AnnAssign" && module.Deferred.FirstOrDefault(deferred => deferred.Statement == statement)?.Name is { } deferred) {
+      if (module.Deferred.Where(deferred => deferred.Statement == statement).Select(deferred => deferred.Name).FirstOrDefault() is { } deferred) {
         this.Expression(null, value);
         this.Merge($"{module.Name}.{deferred}", module.DeferredNames[deferred], ExpressionTypes.Of(value, scope), statement, joined => {
           module.DeferredNames[deferred] = joined;
