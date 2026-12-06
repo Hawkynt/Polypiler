@@ -126,6 +126,7 @@ public sealed class CSharpCapabilitiesTests {
     ("System.Index", "netstandard2.1"),
     ("System.Range", "netstandard2.1"),
     ("ArraySegment<T>", "net2.0"),
+    ("System.Threading.Volatile", "net4.6"),
     ("MemoryExtensions.AsSpan", "netstandard2.1"),
     ("Span<T>.Slice", "netstandard2.1"),
     ("Span<T>.Length", "netstandard2.1"),
