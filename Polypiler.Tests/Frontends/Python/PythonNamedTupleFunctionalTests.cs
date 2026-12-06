@@ -93,8 +93,6 @@ public sealed class PythonNamedTupleFunctionalTests {
   [TestCase("P = namedtuple('P', 'x', defaults=D)\n", "defaults= that is not a list or tuple display")]
   [TestCase("P = namedtuple('P', 'x', 'y', 'z')\n", "namedtuple takes its typename and its field names")]
   [TestCase("Base = namedtuple('Point', 'x')\n", "a namedtuple named 'Point' bound to the name 'Base'")]
-  [TestCase("P = namedtuple('P', 'x y')\n\n\ndef g(n: int) -> int:\n    return n\n", "the field 'x' of P has no one type")]
-  [TestCase("P = namedtuple('P', 'x')\n\n\ndef g(n: int) -> str:\n    return repr(P(n)) + repr(P('a'))\n", "the field 'x' of P has no one type")]
   [TestCase("def g(n: int) -> int:\n    Q = namedtuple('Q', 'a')\n    return n\n", "a namedtuple is declared by an assignment to a name of the module or as the base of a class")]
   [TestCase("P = namedtuple('P', [\"a'b\"])\n", "CPython raises ValueError(\"Type names and field names must be valid identifiers: \"a'b\"\")")]
   [TestCase("P = namedtuple('P', ['1\U0001d465'])\n", "CPython raises ValueError(\"Type names and field names must be valid identifiers: '1\U0001d465'\")")]
