@@ -189,7 +189,7 @@ public static partial class GoEmitter {
     ArgumentNullException.ThrowIfNull(profile);
     ArgumentNullException.ThrowIfNull(passes);
     module = SequenceFusion.Run(module);
-    var problems = IrVerifier.Verify(module).Concat(Settings(module, options)).ToList();
+    var problems = IrVerifier.Verify(module).Concat(Settings(module, options)).Concat(IrExceptionClass.KindRefusals(module, "Go").Select(refusal => InexpressibleDescriptor.At(refusal))).Concat(IrCursors.Refusals(module, "Go").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
     var writer = new Writer(profile, capabilities ?? GoCapabilities.Standard, mode, PackageName(module, options));
     var tree = problems.Count > 0 ? null : writer.Module(module);
     if (problems.Concat(writer.Problems).FirstOrDefault() is { } problem)
@@ -224,7 +224,7 @@ public static partial class GoEmitter {
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(profile);
     module = SequenceFusion.Run(module);
-    var problems = IrVerifier.Verify(module);
+    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "Go").Select(refusal => InexpressibleDescriptor.At(refusal))).Concat(IrCursors.Refusals(module, "Go").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
     if (problems.Count > 0)
       return problems;
 
@@ -265,7 +265,7 @@ public static partial class GoEmitter {
     ArgumentNullException.ThrowIfNull(profile);
     var floats = FloatLegalization.Rewrite(Writes);
     var helpers = GoLibrary.Rewrite();
-    return LibraryLegalization.Lower(SequenceFusion.Run(module), implementations, (expression, calls) => floats(expression, calls) ?? helpers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.None)), implementations, (expression, calls) => floats(expression, calls) ?? helpers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
 
   /// <summary>

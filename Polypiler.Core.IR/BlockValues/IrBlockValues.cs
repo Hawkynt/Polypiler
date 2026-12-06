@@ -1,0 +1,198 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Polypiler.Core.IR;
+
+/// <summary>
+/// Takes the block values out of a module as a target writes them (#1994); legalization runs it, with
+/// the forms the target's profile has, so the optimizer before it sees the block values themselves. A
+/// block value the statement evaluates first, before anything else of it, has its body run as statements
+/// in front of the statement, which every target writes. Any other, under <c>&amp;&amp;</c>, <c>||</c>,
+/// <c>?:</c>, in a loop's condition or after another operand, takes a form the target has: with
+/// <see cref="IrBlockValueForms.Lambda"/> the call of a lambda made where it stands, which runs the body
+/// and returns the value only when the source evaluates it, the locals the body declares the lambda's.
+/// A block value no form of the target writes stays, and <see cref="Refusals"/> names it.
+/// </summary>
+public static class IrBlockValues {
+
+  /// <summary>The code of a block value the target has no form for.</summary>
+  public const string Code = "PLY0102";
+
+  /// <summary>A block value that does not run first in its statement, in a function of a target that has no form for it.</summary>
+  [Diagnostic]
+  public static readonly DiagnosticDescriptor Unwritten = new(Code, DiagnosticSeverity.Error, ExitCode.UnsupportedConstruct,
+    "'{0}': {1} has no form yet for a statement inside an expression that does not run first in its statement", "ir.blockvalue.form");
+
+  /// <summary>The module without the block values the forms write; the module itself when it has none.</summary>
+  /// <param name="module">The module.</param>
+  /// <param name="forms">The forms the target writes besides the statements in front of the statement.</param>
+  /// <returns>The module whose functions hold no block value the forms write.</returns>
+  public static IrModule Lower(IrModule module, IrBlockValueForms forms) {
+    ArgumentNullException.ThrowIfNull(module);
+    if (!module.Functions.Any(Holds))
+      return module;
+
+    return module with { Functions = [.. module.Functions.Select(function => Lower(function, forms))] };
+  }
+
+  /// <summary>The function without the block values the forms write; the function itself when it has none.</summary>
+  /// <param name="function">The function.</param>
+  /// <param name="forms">The forms the target writes besides the statements in front of the statement.</param>
+  /// <returns>The function, which holds no block value the forms write.</returns>
+  public static IrFunction Lower(IrFunction function, IrBlockValueForms forms) {
+    ArgumentNullException.ThrowIfNull(function);
+    if (!Holds(function))
+      return function;
+
+    var lowering = new Lowering(forms);
+    var body = lowering.Block(function.Body);
+    return function with { Locals = [.. function.Locals.Where(local => !lowering.Moved.Contains(local))], Body = body };
+  }
+
+  /// <summary>Whether a function holds a block value, in a lambda of it too.</summary>
+  /// <param name="function">The function.</param>
+  /// <returns><see langword="true"/> when it holds one.</returns>
+  public static bool Holds(IrFunction function) => IrTree.Nodes(function.Body).OfType<IrBlockValue>().Any();
+
+  /// <summary>
+  /// Every variable the block values of a body read or write: an analysis that follows the statements
+  /// of the body but not those inside its expressions assumes nothing of them, as of the variables a
+  /// lambda captures.
+  /// </summary>
+  /// <param name="body">The body of a function.</param>
+  /// <returns>The variables; empty when the body holds no block value.</returns>
+  public static HashSet<IrLocal> Named(IrBlock body) {
+    ArgumentNullException.ThrowIfNull(body);
+    var named = new HashSet<IrLocal>();
+    foreach (var value in IrTree.Nodes(body).OfType<IrBlockValue>()) {
+      named.UnionWith(IrTree.Nodes(value).OfType<IrLocalRef>().Select(reference => reference.Local));
+      named.UnionWith(IrTree.Nodes(value).OfType<IrBind>().Select(bind => bind.Local));
+      named.UnionWith(IrTree.Nodes(value).OfType<IrLambda>().SelectMany(lambda => lambda.Captures));
+      named.UnionWith(Written(value.Body));
+    }
+
+    return named;
+  }
+
+  /// <summary>The variables the statements of a block write or declare, in its nested blocks too.</summary>
+  private static IEnumerable<IrLocal> Written(IrStmt statement) {
+    IEnumerable<IrLocal?> own = statement switch {
+      IrDeclare declare => [declare.Local],
+      IrAssign assign => [assign.Local],
+      IrFor loop => loop.PerIteration,
+      IrForEachCollection loop => [loop.Element, loop.Value],
+      IrForEachSequence loop => [loop.Element],
+      IrUsing scope => [scope.Resource],
+      IrTry attempt => attempt.Catches.Select(clause => clause.Local),
+      _ => []
+    };
+    var inner = statement is IrBlock block ? block.Statements : IrTree.Blocks(statement).SelectMany(nested => nested.Statements);
+    return own.OfType<IrLocal>().Concat(inner.SelectMany(Written));
+  }
+
+  /// <summary>One refusal per function of a module that still holds a block value, which the target named has no form for.</summary>
+  /// <param name="module">The module, as legalization left it.</param>
+  /// <param name="target">The name of the target language.</param>
+  /// <returns>The refusals; empty when no function holds a block value.</returns>
+  public static IReadOnlyList<Diagnostic> Refusals(IrModule module, string target) {
+    ArgumentNullException.ThrowIfNull(module);
+    return [.. module.Functions.Where(Holds).Select(function => Diagnostic.Create(Unwritten, null, function.Name, target))];
+  }
+
+  private sealed class Lowering(IrBlockValueForms forms) {
+
+    /// <summary>The locals the bodies made lambdas declare, which are no longer the function's.</summary>
+    public HashSet<IrLocal> Moved { get; } = [];
+
+    public IrBlock Block(IrBlock block) {
+      var statements = new List<IrStmt>();
+      foreach (var statement in block.Statements)
+        this.Statement(statement, statements);
+
+      return block with { Statements = statements };
+    }
+
+    /// <summary>A statement, after the bodies of the block values it evaluates first.</summary>
+    private void Statement(IrStmt statement, List<IrStmt> into) {
+      if (statement is IrBlock nested) {
+        into.Add(this.Block(nested));
+        return;
+      }
+
+      var expressions = IrTree.Expressions(statement).ToList();
+      // A loop's condition and an exception filter are evaluated again and again, or not at all: nothing
+      // of them runs in front of the statement.
+      if (expressions.Count > 0 && statement is not (IrWhile or IrDoWhile or IrFor or IrTry))
+        expressions[0] = this.Hoisted(expressions[0], into);
+
+      var blocks = IrTree.Blocks(statement).Select(this.Block).ToList();
+      into.Add(IrTree.With(statement, [.. expressions.Select(this.Expression)], blocks));
+    }
+
+    /// <summary>An expression whose block values on the path evaluated first have their bodies run in front of the statement.</summary>
+    private IrExpr Hoisted(IrExpr expression, List<IrStmt> into) {
+      if (expression is IrBlockValue block) {
+        foreach (var inner in block.Body.Statements)
+          this.Statement(inner, into);
+
+        return this.Hoisted(block.Value, into);
+      }
+
+      var operands = IrTree.Operands(expression);
+      if (operands.Count == 0 || expression is IrLambda)
+        return expression;
+
+      // The first operand is evaluated first and always, whatever the node does with the others.
+      return IrTree.With(expression, [this.Hoisted(operands[0], into), .. operands.Skip(1)]);
+    }
+
+    /// <summary>An expression whose block values are calls of lambdas, and whose lambdas hold none.</summary>
+    private IrExpr Expression(IrExpr expression) {
+      switch (expression) {
+        case IrBlockValue block when forms.HasFlag(IrBlockValueForms.Lambda):
+          return this.Called(block);
+        case IrBlockValue:
+          return expression;
+        case IrLambda lambda:
+          return this.Lambda(lambda);
+      }
+
+      var operands = IrTree.Operands(expression);
+      return operands.Count == 0 ? expression : IrTree.With(expression, [.. operands.Select(this.Expression)]);
+    }
+
+    /// <summary>A lambda whose body holds no block value; the locals its body's block values declare move to the lambdas made of them.</summary>
+    private IrLambda Lambda(IrLambda lambda) {
+      if (!IrTree.Nodes(lambda.Body).OfType<IrBlockValue>().Any())
+        return lambda;
+
+      var body = this.Block(lambda.Body);
+      return lambda with { Locals = [.. lambda.Locals.Where(local => !this.Moved.Contains(local))], Body = body };
+    }
+
+    /// <summary>The call of a lambda that runs the body of a block value and returns its value.</summary>
+    private IrInvoke Called(IrBlockValue block) {
+      // The bodies of the block values it evaluates first are its own statements now: their locals are the lambda's too.
+      var body = this.Block(block.Body);
+      var declared = Declared(body).ToList();
+      this.Moved.UnionWith(declared);
+      // A value of no type stands only where a statement evaluates it first, and runs in front of it.
+      var value = this.Expression(block.Value);
+      var lambda = IrLambda.Of([], value.Type, declared, body with { Statements = [.. body.Statements, new IrReturn(value)] });
+      return new IrInvoke(value.Type, lambda, []);
+    }
+
+    /// <summary>The locals a block declares, in its nested blocks too, but not in the lambdas in it.</summary>
+    private static IEnumerable<IrLocal> Declared(IrStmt statement) {
+      if (statement is IrDeclare declare)
+        yield return declare.Local;
+
+      foreach (var block in IrTree.Blocks(statement))
+        foreach (var inner in block.Statements.SelectMany(Declared))
+          yield return inner;
+    }
+
+  }
+
+}

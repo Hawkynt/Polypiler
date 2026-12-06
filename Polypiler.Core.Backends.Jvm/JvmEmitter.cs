@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using Polypiler.Core.IR;
 using Polypiler.Core.Legalize;
@@ -59,7 +60,7 @@ public static partial class JvmEmitter {
     var floats = FloatLegalization.Rewrite(intrinsic => floatMode == FloatMode.Accurate && JvmLibrary.WritesFloat(intrinsic));
     var ecma = JvmLibrary.EcmaRewrite();
     var integers = JvmLibrary.IntegerRewrite();
-    return LibraryLegalization.Lower(SequenceFusion.Run(module), implementations,
+    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.None)), implementations,
       (expression, calls) => floats(expression, calls) ?? ecma(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
 
@@ -69,7 +70,7 @@ public static partial class JvmEmitter {
   /// <returns>Verification and backend diagnostics; empty when emission will succeed.</returns>
   public static IReadOnlyList<Diagnostic> Check(IrModule module, JvmProfile? profile = null) {
     ArgumentNullException.ThrowIfNull(module);
-    var problems = IrVerifier.Verify(module);
+    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "JVM bytecode").Select(refusal => UnsupportedConstruct.At(refusal))).Concat(IrCursors.Refusals(module, "JVM bytecode").Select(refusal => UnsupportedConstruct.At(refusal))).ToList();
     if (problems.Count > 0)
       return problems;
 
@@ -96,7 +97,7 @@ public static partial class JvmEmitter {
     ArgumentNullException.ThrowIfNull(module);
     var effectiveProfile = profile ?? JvmProfile.Default;
     var effectiveOptions = options ?? JvmEmitOptions.Default;
-    var problems = IrVerifier.Verify(module);
+    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "JVM bytecode").Select(refusal => UnsupportedConstruct.At(refusal))).Concat(IrCursors.Refusals(module, "JVM bytecode").Select(refusal => UnsupportedConstruct.At(refusal))).ToList();
     if (problems.Count > 0)
       throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {problems[0].Message}.", nameof(module));
 

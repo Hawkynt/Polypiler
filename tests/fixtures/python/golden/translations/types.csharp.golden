@@ -4,7 +4,7 @@
   "compiler": {
     "name": "polypiler",
     "version": "0.1.0",
-    "irVersion": 12
+    "irVersion": 13
   },
   "command": [
     "translate",
@@ -36,7 +36,7 @@
   "outputs": [
     {
       "path": "types.cs",
-      "sha256": "6e442c1de81deaf99c4ee8948b7869da600dd5ff579919f1755481b83b496b14",
+      "sha256": "ac842061ea3c0db9bb34499482fff53f51f6e066cc3673314cafbc852d8deba4",
       "role": "source"
     }
   ],
@@ -454,7 +454,7 @@ public static class @types {
     return ((g.__len__() * (global::System.Numerics.BigInteger)1000L) + g.__getitem__(i)) + g.__getitem__((global::System.Numerics.BigInteger)0L);
   }
 
-  public static bool money(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger b) => new Money(a).__eq__(new Money(b));
+  public static bool money(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger b) => PyRich_types_Money_types_Money_Eq(new Money(a), new Money(b));
 
   internal static void _bump(Counter c, global::System.Numerics.BigInteger n) {
     c.add(n);
@@ -783,6 +783,8 @@ public static class @types {
     }
   }
 
+  internal static bool PyRich_types_Money_types_Money_Eq(Money v, Money w) => v.__eq__(w);
+
   internal static double PyFloatOfInt(global::System.Numerics.BigInteger a) {
     var result = BigToDouble(a);
     if (global::System.Double.IsInfinity(result)) {
@@ -1039,17 +1041,17 @@ public static class @types {
   "schemaVersion": 1,
   "module": "types",
   "summary": {
-    "places": 228,
+    "places": 231,
     "levels": {
-      "exact": 159,
-      "nominal": 59,
+      "exact": 160,
+      "nominal": 61,
       "shape": 0,
       "optional": 10,
       "union": 0,
       "variant": 0
     },
     "certainty": {
-      "proven": 228,
+      "proven": 231,
       "contextual": 0,
       "guarded": 0,
       "dynamic": 0
@@ -2335,6 +2337,28 @@ public static class @types {
     },
     {
       "name": "Pair.__eq__",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 1,
+          "nominal": 2,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyRich_types_Money_types_Money_Eq",
       "counts": {
         "places": 3,
         "levels": {

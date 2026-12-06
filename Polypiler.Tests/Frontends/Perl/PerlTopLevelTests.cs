@@ -7,8 +7,9 @@ using Polypiler.Core.IR;
 namespace Polypiler.Tests.Frontends.Perl;
 
 /// <summary>
-/// #1908: no statement of a Perl file is dropped from its translation. Top-level code, the setup of a
-/// Test::More file and the code of phase blocks are translated or refused with a diagnostic.
+/// #1908: no statement of a Perl file is dropped from its translation. The setup of a Test::More file and
+/// the code of phase blocks are translated or refused with a diagnostic; other top-level code runs in the
+/// script's <c>main</c> (#1900, <see cref="PerlScriptTests"/>).
 /// </summary>
 [TestFixture]
 public sealed class PerlTopLevelTests {
@@ -16,19 +17,6 @@ public sealed class PerlTopLevelTests {
   private static PerlImportResult Import(string source, string file = "top.pl") => PerlFrontend.Import(file, source);
 
   private static string[] Codes(string source) => [.. Import(source).Diagnostics.Select(diagnostic => diagnostic.Code)];
-
-  /// <summary>Top-level code is refused at its line rather than dropped.</summary>
-  [TestCase("sub f { return 1; }\nf(4);\n", 2, TestName = "A call of a sub")]
-  [TestCase("sub f { return 1; }\nmy $x = f();\n", 2, TestName = "A declaration whose value is computed")]
-  [TestCase("sub has { return 1; }\n\nhas();\n", 3, TestName = "A sub of the file named like a Moose directive")]
-  [TestCase("package P;\nsub v { return 1; }\nour @EXPORT_OK = (v());\n", 3, TestName = "An export list a sub computes")]
-  [TestCase("sub f { return 1; }\nf() if 1;\n", 2, TestName = "A statement with a modifier")]
-  [TestCase("sub f { return 1; }\nif (1) { f(); }\n", 2, TestName = "A compound statement")]
-  public void TopLevelCode_IsRefusedAtItsLine(string source, int line) {
-    var diagnostics = Import(source).Diagnostics;
-    Assert.That(diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Message.Contains("'top-level code'"), diagnostic.Line)),
-      Is.EqualTo(new[] { ("PLY1730", true, line) }), string.Join("\n", diagnostics));
-  }
 
   /// <summary>Declarations the frontend reads, and statements that compile to no code, are no code.</summary>
   [TestCase("package P;\nour @EXPORT_OK = ('f');\nour $VERSION = '1.0';\nour @ISA = qw(Exporter);\nmy %_pin;\nmy $x;\n1;\nsub f { return 1; }\n")]

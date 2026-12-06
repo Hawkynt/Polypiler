@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using Polypiler.Core.IR;
 using Polypiler.Core.Legalize;
@@ -68,7 +69,7 @@ public static partial class VBScriptEmitter {
     var floats = FloatLegalization.Rewrite(VBScriptLibrary.WritesFloat);
     var integers = VBScriptLibrary.Rewrite();
     return LibraryLegalization.Lower(
-      SequenceFusion.Run(module),
+      SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.None)),
       implementations,
       (expression, calls) => floats(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
@@ -79,7 +80,7 @@ public static partial class VBScriptEmitter {
   /// <returns>The verification and backend diagnostics; empty when emission will succeed.</returns>
   public static IReadOnlyList<Diagnostic> Check(IrModule module, VBScriptProfile? profile = null) {
     ArgumentNullException.ThrowIfNull(module);
-    var problems = IrVerifier.Verify(module);
+    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "VBScript").Select(refusal => UnsupportedConstruct.At(refusal))).Concat(IrCursors.Refusals(module, "VBScript").Select(refusal => UnsupportedConstruct.At(refusal))).ToList();
     if (problems.Count > 0)
       return problems;
 
@@ -107,7 +108,7 @@ public static partial class VBScriptEmitter {
     ArgumentNullException.ThrowIfNull(module);
     var effectiveProfile = profile ?? VBScriptProfile.Default;
     var effectiveOptions = options ?? VBScriptEmitOptions.Default;
-    var problems = IrVerifier.Verify(module);
+    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "VBScript").Select(refusal => UnsupportedConstruct.At(refusal))).Concat(IrCursors.Refusals(module, "VBScript").Select(refusal => UnsupportedConstruct.At(refusal))).ToList();
     if (problems.Count > 0)
       throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {problems[0].Message}.", nameof(module));
 

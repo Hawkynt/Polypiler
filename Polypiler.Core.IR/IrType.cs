@@ -145,8 +145,15 @@ public enum IrTypeKind {
   /// A closed tagged union of two to four member types (<see cref="IrUnionType"/>): a value is one
   /// member, with the member's index as its tag. What its operations mean is stated at <see cref="IrUnions"/>.
   /// </summary>
-  Union
+  Union,
 
+  /// <summary>
+  /// A cursor (#1870), <c>cursor&lt;T&gt;</c>: a reference to one position in a lazy sequence of
+  /// values of its <see cref="IrType.Element"/> type, which stays where the last step left it and which
+  /// no loop closes (<see cref="IrCursorOp"/>). C#'s <c>IEnumerator&lt;T&gt;</c>, an iterator object of
+  /// ECMA-262. A cursor is a reference that is never <c>null</c>.
+  /// </summary>
+  Cursor
 }
 
 /// <summary>
@@ -320,6 +327,14 @@ public sealed record IrType {
   /// <summary>Whether a sequence starts anew for every enumeration; <see langword="false"/> for a single-pass sequence and for every other type.</summary>
   public bool Restartable { get; private init; }
 
+  /// <summary>A cursor in a sequence of values of a type (<see cref="IrTypeKind.Cursor"/>).</summary>
+  /// <param name="element">The type of the values.</param>
+  /// <returns>The cursor type.</returns>
+  public static IrType Cursor(IrType element) => new(IrTypeKind.Cursor, element);
+
+  /// <summary>Whether the type is a cursor (<see cref="IrTypeKind.Cursor"/>).</summary>
+  public bool IsCursor => this.Kind == IrTypeKind.Cursor;
+
   /// <summary>Whether the type is a lazy sequence (<see cref="IrTypeKind.Sequence"/>), not an array or a view.</summary>
   public bool IsLazySequence => this.Kind == IrTypeKind.Sequence;
 
@@ -389,7 +404,23 @@ public sealed record IrType {
   /// </summary>
   /// <param name="underlying">The type of the value it holds when it holds one.</param>
   /// <returns>The optional type <c>T?</c>.</returns>
-  public static IrType Optional(IrType underlying) => new(underlying, IrTypeKind.Optional);
+  public static IrType Optional(IrType underlying) => new(underlying, IrTypeKind.Optional) { Missing = IrMissing.Null };
+
+  /// <summary>
+  /// The optional type over a type that holds one of a set of missing values when it holds no value
+  /// (#2029): <c>null</c> and <c>undefined</c> of JavaScript, <c>Empty</c> and <c>Null</c> of Visual
+  /// Basic. Of <see cref="IrMissing.Null"/> alone it is <see cref="Optional(IrType)"/>.
+  /// </summary>
+  /// <param name="underlying">The type of the value it holds when it holds one.</param>
+  /// <param name="missing">The missing values, at least one.</param>
+  /// <returns>The optional type.</returns>
+  public static IrType Optional(IrType underlying, IrMissing missing)
+    => missing != IrMissing.None && IrMissings.IsDefined(missing)
+      ? new(underlying, IrTypeKind.Optional) { Missing = missing }
+      : throw new System.ArgumentOutOfRangeException(nameof(missing), missing, "An optional type holds at least one missing value, and only those that exist.");
+
+  /// <summary>The missing values an optional type may hold (#2029); <see cref="IrMissing.None"/> for any other type. Part of the identity of the type.</summary>
+  public IrMissing Missing { get; private init; }
 
   /// <summary>Whether the type is an optional value <c>T?</c>.</summary>
   public bool IsOptional => this.Kind == IrTypeKind.Optional;
@@ -544,15 +575,15 @@ public sealed record IrType {
   public bool IsStorable => this.IsOptional ? this.Underlying!.IsOptionalValue || this.Underlying.IsOptionalReference && this.Underlying.IsStorable
     : this.IsPointer ? this.Element!.IsNumeric || this.Element == Void
     : this.IsCollection ? IrCollections.IsElement(this)
-    : this.IsLazySequence ? IrSequences.IsElement(this.Element!)
+    : this.IsLazySequence || this.IsCursor ? IrSequences.IsElement(this.Element!)
     : this.IsAsync ? false
     : this.IsUnion ? true
     : this.Kind != IrTypeKind.Void && (this.Element is null || this.Element.IsNumeric || (!this.IsView && !this.IsMemory && (this.Element.IsStruct || this.Element.IsString || this.Element.IsFunction || (this.IsArray && this.Element.IsVariant))));
 
-  /// <summary>The name of the type as the IR writes it, for example <c>i32</c>, <c>u8[]</c>, <c>str</c>, <c>i32?</c>, <c>i64'Currency</c> or the name of a struct.</summary>
+  /// <summary>The name of the type as the IR writes it, for example <c>i32</c>, <c>u8[]</c>, <c>str</c>, <c>i32?</c>, <c>f64?{null|undefined}</c>, <c>i64'Currency</c> or the name of a struct.</summary>
   public override string ToString()
     => this.Logical is { } logical ? $"{this.Representation}'{logical}"
-      : this.Underlying is { } underlying ? $"{underlying}?"
+      : this.Underlying is { } underlying ? (this.Missing == IrMissing.Null ? $"{underlying}?" : $"{underlying}?{{{IrMissings.Spell(this.Missing)}}}")
       : this.Declaration is { } declaration ? declaration.Name
       : this.Signature is { } signature ? signature.ToString()
       : this.UnionType is { } union ? union.ToString()
@@ -566,6 +597,7 @@ public sealed record IrType {
       : this.Kind == IrTypeKind.Memory ? $"memory<{this.Element}>"
       : this.Kind == IrTypeKind.ReadOnlyMemory ? $"readonly memory<{this.Element}>"
       : this.Kind == IrTypeKind.Sequence ? (this.Restartable ? $"seq<{this.Element}>" : $"seq<{this.Element}, single-pass>")
+      : this.Kind == IrTypeKind.Cursor ? $"cursor<{this.Element}>"
       : this.Kind == IrTypeKind.Pointer ? $"{this.Element}*"
       : this.Kind == IrTypeKind.Async ? (this.IsValueTask ? $"async<{this.Element}, value task>" : $"async<{this.Element}>")
       : $"{this.Element}[]";

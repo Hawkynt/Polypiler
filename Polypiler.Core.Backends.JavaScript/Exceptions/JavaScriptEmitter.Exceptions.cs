@@ -196,11 +196,14 @@ public static partial class JavaScriptEmitter {
 
     /// <summary>
     /// A new object of a library exception class: <c>new C(m)</c>, the message .NET gives it where the
-    /// source gives none, and an inner exception through the helper <c>$caused</c>.
+    /// source gives none, and an inner exception through the helper <c>$caused</c>. An
+    /// <c>IoError</c> of a kind is <c>new IoError(m, kind)</c>.
     /// </summary>
     private (JsExpression Node, bool Atomic) NewLibraryException(IrNew creation) {
       var type = creation.Type.ClassType!;
       var arguments = creation.Arguments.Select(this.Value).ToList();
+      if (creation.Constructor == IrExceptionClass.IoErrorOfKind)
+        return (new JsNew(Id(this.Error(type)), arguments), true);
       var created = new JsNew(Id(this.Error(type)), [arguments.Count > 0 ? arguments[0] : new JsString(IrExceptionClass.DefaultMessage(type))]);
       return (arguments.Count > 1 ? this.Helper("$caused", [created, arguments[1]]) : created, true);
     }

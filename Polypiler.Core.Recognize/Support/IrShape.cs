@@ -46,9 +46,9 @@ public static class IrShape {
       (IrStructEquals a, IrStructEquals b) => Same(a.Left, b.Left) && Same(a.Right, b.Right),
       (IrNull, IrNull) => true,
       (IrReferenceEquals a, IrReferenceEquals b) => Same(a.Left, b.Left) && Same(a.Right, b.Right),
-      (IrNone a, IrNone b) => a.Type == b.Type,
+      (IrNone a, IrNone b) => a.Type == b.Type && a.Missing == b.Missing,
       (IrSome a, IrSome b) => Same(a.Value, b.Value),
-      (IrIsNone a, IrIsNone b) => Same(a.Value, b.Value),
+      (IrIsNone a, IrIsNone b) => a.Missing == b.Missing && Same(a.Value, b.Value),
       (IrUnwrap a, IrUnwrap b) => a.IsTested == b.IsTested && Same(a.Value, b.Value),
       (IrCoalesce a, IrCoalesce b) => Same(a.Value, b.Value) && Same(a.Fallback, b.Fallback),
       (IrIsNull a, IrIsNull b) => Same(a.Value, b.Value),
@@ -63,6 +63,7 @@ public static class IrShape {
       (IrGenericCompare a, IrGenericCompare b) => Same(a.Left, b.Left) && Same(a.Right, b.Right),
       (IrCollection a, IrCollection b) => a.Op == b.Op && a.Type == b.Type && All(a.Arguments, b.Arguments),
       (IrSequence a, IrSequence b) => a.Op == b.Op && a.Type == b.Type && All(a.Arguments, b.Arguments),
+      (IrCursor a, IrCursor b) => a.Op == b.Op && a.Type == b.Type && All(a.Arguments, b.Arguments),
       _ => false
     };
   }
@@ -162,8 +163,8 @@ public static class IrShape {
     IrTypeTest test => test with { Value = operands[0] },
     IrCast cast => cast with { Value = operands[0] },
     IrAsCast cast => cast with { Value = operands[0] },
-    IrSome => new IrSome(operands[0]),
-    IrIsNone => new IrIsNone(operands[0]),
+    IrSome some => new IrSome(operands[0], some.Missing),
+    IrIsNone test => new IrIsNone(operands[0]) { Missing = test.Missing },
     IrUnwrap unwrap => unwrap with { Value = operands[0] },
     IrCoalesce => new IrCoalesce(operands[0], operands[1]),
     IrIsNull => new IrIsNull(operands[0]),
@@ -176,6 +177,7 @@ public static class IrShape {
     IrBoundMethod { Receiver: not null } bound => bound with { Receiver = operands[0] },
     IrArraySequence => new IrArraySequence(operands[0]),
     IrSequence operation => operation with { Arguments = operands },
+    IrCursor operation => operation with { Arguments = operands },
     IrAwait => new IrAwait(operands[0]),
     IrAsync operation => operation with { Arguments = operands },
     IrForeignCall call => call with { Arguments = operands },

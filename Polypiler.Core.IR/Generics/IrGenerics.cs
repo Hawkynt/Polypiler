@@ -335,6 +335,7 @@ public static class IrGenerics {
         IrTypeKind.Map => IrType.Map(Type(type.Key!), Type(element), type.Order),
         IrTypeKind.Set => IrType.Set(Type(element), type.Order),
         IrTypeKind.Sequence => IrType.Sequence(Type(element), type.Restartable),
+        IrTypeKind.Cursor => IrType.Cursor(Type(element)),
         _ => IrType.Array(Type(element))
       } : type;
 
@@ -528,9 +529,9 @@ public static class IrGenerics {
         IrFunctionRef reference => new IrFunctionRef(type(reference.Type), call(reference.Function)),
         IrBoundMethod bound => bound with { Method = this.Method(bound.Method), Type = type(bound.Type), Receiver = bound.Receiver is null ? null : this.Expression(bound.Receiver) },
         IrInvoke invocation => new IrInvoke(type(invocation.Type), this.Expression(invocation.Callee), this.Expressions(invocation.Arguments)),
-        IrNone none => new IrNone(type(none.Type)),
-        IrSome some => new IrSome(this.Expression(some.Value)),
-        IrIsNone test => new IrIsNone(this.Expression(test.Value)),
+        IrNone none => new IrNone(type(none.Type)) { Missing = none.Missing },
+        IrSome some => new IrSome(this.Expression(some.Value), some.Missing),
+        IrIsNone test => new IrIsNone(this.Expression(test.Value)) { Missing = test.Missing },
         IrUnwrap unwrap => new IrUnwrap(this.Expression(unwrap.Value)) { IsTested = unwrap.IsTested },
         IrCoalesce coalesce => new IrCoalesce(this.Expression(coalesce.Value), this.Expression(coalesce.Fallback)),
         IrIsNull test => new IrIsNull(this.Expression(test.Value)),
@@ -544,6 +545,7 @@ public static class IrGenerics {
         IrThrowExpression thrown => new IrThrowExpression(type(thrown.Type), this.Expression(thrown.Exception)),
         IrArraySequence sequence => new IrArraySequence(this.Expression(sequence.Array)),
         IrSequence operation => new IrSequence(operation.Op, type(operation.Type), this.Expressions(operation.Arguments)),
+        IrCursor operation => new IrCursor(operation.Op, type(operation.Type), this.Expressions(operation.Arguments)),
         IrAwait awaited => new IrAwait(this.Expression(awaited.Operand)),
         IrAsync operation => new IrAsync(operation.Op, type(operation.Type), this.Expressions(operation.Arguments)),
         IrHost operation => operation with { Arguments = this.Expressions(operation.Arguments) },

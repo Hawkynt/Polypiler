@@ -46,6 +46,11 @@ internal sealed partial class FunctionLowering {
   /// <summary>The exception a <c>raise</c> raises: a class of exception made without a message or with one, or an exception.</summary>
   private IrExpr Raised(PyNode raised) {
     var callee = raised.Is("Call") ? raised.Node("func")! : raised;
+    if (Classes.IsStructError(this.Scope.Module, callee, this.Scope.Resolve)) {
+      var error = this.HandlerClass(callee);
+      return raised.Is("Call") ? this.Construct(raised, error).Item1 : this.NewException(error, new IrStrConst(""));
+    }
+
     if (callee.Is("Name") && this.Scope.Resolve(callee) == Binding.Class && this.Scope.Class(callee) is { IsException: true } type)
       // A class raised without arguments: an exception whose message is empty, as str(e) gives it.
       return raised.Is("Call") ? this.Construct(raised, type).Item1 : this.NewException(type, new IrStrConst(""));
@@ -98,17 +103,14 @@ internal sealed partial class FunctionLowering {
       var classes = handler.Node("type") is not { } named ? [(IrExceptionClass.Exception, null)]
         : (named.Is("Tuple") ? named.Nodes("elts") : [named]).SelectMany(name => {
           var type = this.HandlerClass(name);
-          return Classes.Caught(type).Select(caught => (caught, this.Selection(type, caught)));
+          return this.Handled(type);
         }).ToList<(IrClassType Class, System.Func<IrExpr, IrExpr>? Selects)>();
       foreach (var (caught, selects) in classes) {
         IrLocal? local = null;
         var handled = new List<IrStmt>();
         if (handler.Text("name") is { } variableName) {
-          var variable = this.Function.Find(variableName)!;
-          // LookupError's handler also catches the library's index and key errors, which its class cannot hold.
-          if (PyTypes.Ir(variable.Type).ClassType is { } held && !caught.DerivesFrom(held))
-            throw this.Unsupported(handler, $"except {this.Quote(handler.Node("type")!)} as {variableName}, which also catches {Classes.PythonName(caught)},");
-
+          // The variable's class holds every class the handler catches: LookupError's is an Exception (#1893).
+          var variable = this.Function.Handled(handler);
           local = this.Fresh(variableName + "Caught", IrType.Object(caught));
           handled.Add(Assign(this.Local(variable), new IrCast(PyTypes.Ir(variable.Type), Ref(local))));
         }
@@ -142,6 +144,31 @@ internal sealed partial class FunctionLowering {
   }
 
   /// <summary>
+  /// The IR classes a handler of a class catches, each with what it tests beyond the class (see
+  /// <see cref="Selection"/>): those of <see cref="Classes.Caught"/>, and for <c>ValueError</c> in an
+  /// import that decodes also the IR's error of invalid data, which is <c>UnicodeDecodeError</c> (#1854).
+  /// </summary>
+  private IEnumerable<(IrClassType Class, System.Func<IrExpr, IrExpr>? Selects)> Handled(ClassModel type) {
+    var caught = Classes.Caught(type).Select(caught => (caught, this.Selection(type, caught)));
+    return this._context.Decodes && Classes.IsValueError(type)
+      ? caught.Append((IrExceptionClass.IoError, KindIs(IrExceptionClass.IoError, (IrIoErrorKind.InvalidData, true))))
+      : caught;
+  }
+
+  /// <summary>
+  /// Whether a value is of an IR class and holds what a handler tests beyond the class: what
+  /// <c>isinstance</c> asks of an exception, as a handler would select it.
+  /// </summary>
+  private static IrExpr Selecting(IrExpr value, IrClassType type, System.Func<IrExpr, IrExpr>? selects) {
+    IrExpr test = new IrTypeTest(value, IrType.Object(type));
+    return selects is null ? test : Binary(IrBinaryOp.LogicalAnd, test, selects(value));
+  }
+
+  /// <summary>Tests the kind of the IR's error of the host held as an IR class (#1761).</summary>
+  private static System.Func<IrExpr, IrExpr> KindIs(IrClassType caught, (IrIoErrorKind Kind, bool Equal) select)
+    => error => Binary(select.Equal ? IrBinaryOp.Equal : IrBinaryOp.NotEqual, new IrFieldLoad(new IrCast(IrType.Object(caught), error), IrExceptionClass.Kind), Int32((int)select.Kind));
+
+  /// <summary>
   /// What a handler of a class tests beyond the class, given the exception: the kind of the IR's error
   /// of the host for a subclass of <c>OSError</c> (#1761), and for <c>except Exception</c> that the
   /// exception is no <c>SystemExit</c>, which derives from <c>BaseException</c> only (#1740);
@@ -149,7 +176,7 @@ internal sealed partial class FunctionLowering {
   /// </summary>
   private System.Func<IrExpr, IrExpr>? Selection(ClassModel type, IrClassType caught) {
     if (Classes.Selects(type) is { } select)
-      return error => Binary(select.Equal ? IrBinaryOp.Equal : IrBinaryOp.NotEqual, new IrFieldLoad(new IrCast(IrType.Object(caught), error), IrExceptionClass.Kind), Int32((int)select.Kind));
+      return KindIs(caught, select);
 
     if (type is not { Name: "Exception", Kind: ClassKind.BuiltinException } || !this._context.ExitsBySystemExit)
       return null;
