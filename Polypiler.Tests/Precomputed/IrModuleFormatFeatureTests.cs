@@ -52,7 +52,8 @@ public sealed class IrModuleFormatFeatureTests {
     var make = new IrMethod("Make", "Square.Make", true) { Visibility = IrVisibility.Private };
     var squareConstructor = new IrConstructor("Square..ctor");
     square.DefineMembers([squareConstructor], [squareArea, make], [], []);
-    var pending = new IrClassType("Pending");
+    // The built-in of the source a class stands for reads back too (#2016).
+    var pending = new IrClassType("Pending") { Builtin = "struct.error" };
 
     var shapeType = IrType.Object(@base);
     var squareType = IrType.Object(square);
@@ -285,7 +286,7 @@ public sealed class IrModuleFormatFeatureTests {
 
   // --- what Read refuses ----------------------------------------------------------------------------
 
-  /// <summary>A class "D" with no fields, no members and no origin, whose hierarchy the action writes after its header.</summary>
+  /// <summary>A class "D" with no fields, no members, no built-in and no origin, whose hierarchy the action writes after its header.</summary>
   private static void Inheriting(BinaryWriter writer, Action<BinaryWriter> hierarchy) {
     writer.Write((byte)2);
     writer.Write(false);
@@ -295,6 +296,7 @@ public sealed class IrModuleFormatFeatureTests {
     writer.Write(false);
     writer.Write(true);
     writer.Write(false);
+    writer.Write("");
     writer.Write(false);
     hierarchy(writer);
   }

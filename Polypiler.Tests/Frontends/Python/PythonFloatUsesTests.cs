@@ -67,25 +67,23 @@ public sealed class PythonFloatUsesTests {
   [TestCase("return x * (1 < 2.0)", TestName = "AComparisonPartner_ProvesNothing")]
   [TestCase("return not x * 1.0", TestName = "ANotAroundAnOperand_StillProves")]
   public void AnyOtherUse_ProvesNothing(string body) {
+    // What proves no float leaves the parameter a variant (#1985), never a refusal.
     var refusals = PythonSnippet.Import($"def f(x):\n    {body}\n").Diagnostics.Select(diagnostic => diagnostic.ToString()).ToArray();
-    if (TestContext.CurrentContext.Test.Name == "ANotAroundAnOperand_StillProves")
-      Assert.That(refusals, Has.None.Contains("the type of 'x'"));
-    else
-      Assert.That(refusals, Has.Some.Contains("error PLY1801: the type of 'x' in 'f' is not known"));
+    Assert.That(refusals, Has.None.Contains("the type of 'x'"));
   }
 
   /// <summary>A function of the module called <c>float</c> is not the built-in.</summary>
   [Test]
-  public void AFunctionCalledFloat_IsNotTheBuiltIn()
-    => Assert.That(PythonSnippet.Refusals("def float(v: int) -> int:\n    return v\n\ndef f(x):\n    return x * float(2)\n"),
-      Has.Some.Contains("error PLY1801: the type of 'x' in 'f' is not known"));
+  public void AFunctionCalledFloat_IsNotTheBuiltIn() {
+    const string source = "def float(v: int) -> int:\n    return v\n\ndef f(x):\n    return x * float(2)\n";
+    Assert.That(PythonSnippet.Module(source).Functions.Single(function => function.Name == "f").Parameters.Select(parameter => parameter.Type), Is.EqualTo(new[] { IrType.Variant }));
+  }
 
   /// <summary>Another unproven parameter is no partner: two ints multiply exactly.</summary>
   [Test]
   public void AnotherParameter_IsNoPartner() {
-    var refusals = PythonSnippet.Refusals("def f(a, b):\n    return a * b + 0.5\n");
-    Assert.That(refusals, Has.Some.Contains("the type of 'a' in 'f' is not known"));
-    Assert.That(refusals, Has.Some.Contains("the type of 'b' in 'f' is not known"));
+    const string source = "def f(a, b):\n    return a * b + 0.5\n";
+    Assert.That(PythonSnippet.Module(source).Functions.Single(function => function.Name == "f").Parameters.Select(parameter => parameter.Type), Is.EqualTo(new[] { IrType.Variant, IrType.Variant }));
   }
 
   /// <summary>A call in the import types the parameter first; the uses only type what nothing else does.</summary>

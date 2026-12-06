@@ -14,11 +14,12 @@ public static partial class JavaScriptEmitter {
     /// process refuses it, once per operation.
     /// </summary>
     private JsExpression Host(IrHost operation) {
-      var clock = IrHostOperations.IsClock(operation.Op);
-      if (clock || !this._capabilities.Has(IrHostOperations.IsFile(operation.Op) ? "process.getBuiltinModule" : "process", this._profile)) {
-        // A write of the process and one of a file share their name, not their refusal. The clock
-        // (#2067) is not written yet in any profile (#2068).
-        var refusal = clock ? IrHostOperations.ClockRefusal(operation.Op, "JavaScript") : IrHostOperations.Refusal(operation.Op, this._profile.LevelName);
+      if (IrHostOperations.IsClock(operation.Op))
+        return this.Clock(operation);
+
+      if (!this._capabilities.Has(IrHostOperations.IsFile(operation.Op) ? "process.getBuiltinModule" : "process", this._profile)) {
+        // A write of the process and one of a file share their name, not their refusal.
+        var refusal = IrHostOperations.Refusal(operation.Op, this._profile.LevelName);
         if (this._refused.Add(refusal))
           this._problems.Add(InexpressibleDescriptor.At(refusal));
 
@@ -50,6 +51,18 @@ public static partial class JavaScriptEmitter {
         _ => this.Helper("$fileRemove", operation.Arguments[0])
       };
     }
+
+    /// <summary>
+    /// An operation of the clock (#2068), which every host has: <c>Date.now()</c> for the wall clock and
+    /// the zone, node's <c>process.hrtime</c> or <c>performance.now()</c> for the monotonic clock, and a
+    /// sleep by <c>Atomics.wait</c> where the thread may block, else a busy wait.
+    /// </summary>
+    private JsExpression Clock(IrHost operation) => operation.Op switch {
+      IrHostOp.WallClock => this.Helper("$clockWall", (IrExpr[])[]),
+      IrHostOp.LocalOffset => this.Helper("$clockOffset", operation.Arguments[0]),
+      IrHostOp.MonotonicClock => this.Helper("$clockMono", (IrExpr[])[]),
+      _ => this.Helper("$clockSleep", operation.Arguments[0])
+    };
 
   }
 

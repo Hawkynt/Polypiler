@@ -54,6 +54,9 @@ public sealed class JavaScriptCapabilities {
     new("process", 5, Node: true),
     new("process.getBuiltinModule", 5, Node: true),
 
+    // The clock (#2068): a sleep blocks with Atomics.wait where the thread may, else waits busily.
+    new("Atomics.wait", 2017, "a busy wait on Date.now"),
+
     // Syntax.
     new("var", 5),
     new("function", 5),

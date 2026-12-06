@@ -21,10 +21,9 @@ public sealed class SubsetCheckTests {
     return PythonOutcome.Interpreted(module, new PythonCall(function, arguments));
   }
 
-  /// <summary>An exception class imported from another module is no class the subset check knows, so raising or catching it is refused; so is a plain class imported. Each is refused with exactly these diagnostics.</summary>
-  [TestCase("from helper import Oops\n\ndef f(n: int) -> int:\n    try:\n        if n > 0:\n            raise Oops(\"x\")\n        return 0\n    except Oops:\n        return 1\n", "class Oops(Exception):\n    pass\n", "snippet.py(8,12): error PLY1843: exception construct 'except Oops, which names no exception class' is not supported by the Python frontend")]
+  /// <summary>A plain class imported from another module is no exception: raising or catching it is refused. Each is refused with exactly these diagnostics.</summary>
   [TestCase("from helper import Plain\n\ndef f(n: int) -> int:\n    try:\n        return 0\n    except Plain:\n        return 1\n", "class Plain:\n    def __init__(self) -> None:\n        self.v = 1\n", "snippet.py(6,12): error PLY1843: exception construct 'except Plain, which names no exception class' is not supported by the Python frontend")]
-  [TestCase("from helper import Plain\n\ndef f(n: int) -> int:\n    raise Plain()\n", "class Plain:\n    def __init__(self) -> None:\n        self.v = 1\n", "snippet.py(4,11): error PLY1843: exception construct 'raise of a value of the type Plain, which raises TypeError,' is not supported by the Python frontend")]
+  [TestCase("from helper import Plain\n\ndef f(n: int) -> int:\n    raise Plain()\n", "class Plain:\n    def __init__(self) -> None:\n        self.v = 1\n", "snippet.py(4,11): error PLY1843: exception construct 'raise Plain(), which is no exception' is not supported by the Python frontend")]
   public void Imported_AreRefused_WithHelper(string source, string helper, string expected) {
     var result = WithHelper(source, helper);
     Assert.That(result.Module, Is.Null);
@@ -41,11 +40,16 @@ public sealed class SubsetCheckTests {
   public void Targets_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 
-  /// <summary>A module-level call of a function or of a plain class, which would run code at import, is refused. Each is refused with exactly these diagnostics.</summary>
+  /// <summary>
+  /// A module-level call of a function or of a plain class, which would run code at import, is refused
+  /// but in the value of an assignment to one name, which the initializer runs (#2028). Each is refused
+  /// with exactly these diagnostics.
+  /// </summary>
   [TestCase("from enum import Enum\n\nclass E(Enum):\n    A = 1\n\nX = E(1)\nY = ValueError(\"x\")\n\ndef f(n: int) -> int:\n    return 0\n", "snippet.py(7,5): error PLY1810: statement 'module-level ValueError(\"x\")' of the type ValueError is not supported by the Python frontend")]
   [TestCase("Y = ValueError(\"x\")\n\ndef f(n: int) -> int:\n    return 0\n", "snippet.py(1,5): error PLY1810: statement 'module-level ValueError(\"x\")' of the type ValueError is not supported by the Python frontend")]
-  [TestCase("def g(x: int) -> int:\n    return x\n\nX = g(1)\n", "snippet.py(4,5): error PLY1810: statement 'module-level call of g, which runs code of the module when it is imported,' is not supported by the Python frontend")]
-  [TestCase("class D:\n    def __init__(self) -> None:\n        self.v = 1\n\nX = D()\n", "snippet.py(5,5): error PLY1810: statement 'module-level call of D, which runs code of the module when it is imported,' is not supported by the Python frontend")]
+  [TestCase("def g(x: int) -> int:\n    return x\n\nX = 1\nX += g(1)\n", "snippet.py(5,6): error PLY1810: statement 'module-level call of g, which runs code of the module when it is imported,' is not supported by the Python frontend")]
+  [TestCase("class D:\n    def __init__(self) -> None:\n        self.v = 1\n\nX = Y = D()\n", "snippet.py(5,9): error PLY1810: statement 'module-level call of D, which runs code of the module when it is imported,' is not supported by the Python frontend")]
+  [TestCase("from enum import Enum\n\nclass E(Enum):\n    A = 1\n\nclass Oops(Exception):\n    pass\n\nX, Z = E(1), Oops(\"x\")\n\ndef f(n: int) -> int:\n    return 0\n", "snippet.py(9,14): error PLY1810: statement 'module-level Oops(\"x\")' of the type Oops is not supported by the Python frontend")]
   public void ModuleCalls_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 
@@ -57,12 +61,12 @@ public sealed class SubsetCheckTests {
   /// <summary>The expressions outside the subset are refused by their family: complex numbers, Ellipsis, lambdas outside the built-ins that take them, async comprehensions, f-strings, '@', yield and await as values; a set display beside them. Each is refused with exactly these diagnostics.</summary>
   [TestCase("def f(n: int) -> int:\n    x = 1j\n    return 0\n", "snippet.py(2,9): error PLY1802: '1j' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> int:\n    x = ...\n    return 0\n", "snippet.py(2,9): error PLY1802: '...' is not supported by the Python frontend")]
-  [TestCase("def f(n: int) -> int:\n    x = lambda: 1\n    return 0\n", "snippet.py(2,9): error PLY1832: the function value 'lambda: 1' escapes, or 'lambda: 1' is a generator or coroutine; only direct calls, nested functions called by name and lambdas passed to the listed built-ins are imported (escaping function values: #753)")]
+  [TestCase("def f(n: int) -> int:\n    x = lambda: 1\n    return 0\n", "snippet.py(2,9): error PLY1832: the function value 'lambda: 1' escapes, or 'lambda: 1' is a generator or coroutine; only direct calls, nested functions called by name, lambdas passed to the listed built-ins and functions passed to a callback parameter are imported (escaping function values: #753)")]
   [TestCase("def f(n: int) -> int:\n    return [x async for x in n]\n", "snippet.py(2,12): error PLY1800: SyntaxError: asynchronous comprehension outside of an asynchronous function")]
   [TestCase("def f(n: int) -> str:\n    return f\"{n!a}\"\n", "snippet.py(2,14): error PLY1822: string operation 'f-string conversion !a' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> int:\n    return n @ n\n", "snippet.py(2,12): error PLY1802: '@' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> int:\n    n @= n\n    return n\n", "snippet.py(2,5): error PLY1802: '@' is not supported by the Python frontend")]
-  [TestCase("def f(n: int) -> int:\n    x = (yield n)\n    return 0\n", "snippet.py(2,10): error PLY1832: the function value 'f' escapes, or 'f' is a generator or coroutine; only direct calls, nested functions called by name and lambdas passed to the listed built-ins are imported (a yield used as a value: #760)")]
+  [TestCase("def f(n: int) -> int:\n    x = (yield n)\n    return 0\n", "snippet.py(2,10): error PLY1832: the function value 'f' escapes, or 'f' is a generator or coroutine; only direct calls, nested functions called by name, lambdas passed to the listed built-ins and functions passed to a callback parameter are imported (a yield used as a value: #760)")]
   [TestCase("def f(n: int) -> int:\n    x = await n\n    return 0\n", "snippet.py(2,9): error PLY1800: SyntaxError: 'await' outside async function")]
   public void Expressions_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
@@ -95,7 +99,7 @@ public sealed class SubsetCheckTests {
   [TestCase("def f(n: int) -> int:\n    raise ValueError(msg=\"x\")\n", "snippet.py(2,11): error PLY1843: exception construct 'an exception made with other arguments than a message: ValueError(msg=\"x\")' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> int:\n    if n:\n        def g() -> int:\n            return 1\n    return 0\n", "snippet.py(3,9): error PLY1830: 'def g inside a loop or conditional' is not supported for functions by the Python frontend")]
   [TestCase("def f(n: int) -> int:\n    def g() -> int:\n        return 1\n    def g() -> int:\n        return 2\n    return g()\n", "snippet.py(4,5): error PLY1830: 'redefinition of g' is not supported for functions by the Python frontend")]
-  [TestCase("def f(n: int) -> int:\n    async def g() -> int:\n        return 1\n    return 0\n", "snippet.py(2,5): error PLY1832: the function value 'g' escapes, or 'g' is a generator or coroutine; only direct calls, nested functions called by name and lambdas passed to the listed built-ins are imported (coroutines: #752)")]
+  [TestCase("def f(n: int) -> int:\n    async def g() -> int:\n        return 1\n    return 0\n", "snippet.py(2,5): error PLY1832: the function value 'g' escapes, or 'g' is a generator or coroutine; only direct calls, nested functions called by name, lambdas passed to the listed built-ins and functions passed to a callback parameter are imported (coroutines: #752)")]
   [TestCase("def f(n: int) -> int:\n    a, b = 1, 2, 3\n    return 0\n", "snippet.py(2,5): error PLY1810: statement 'tuple assignment whose right side is no tuple of as many values' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> int:\n    a, *b = 1, 2, 3\n    return 0\n", "snippet.py(2,5): error PLY1810: statement 'tuple assignment whose right side is no tuple of as many values' is not supported by the Python frontend\nsnippet.py(2,8): error PLY1810: statement 'starred assignment target' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> int:\n    a, (b, c) = 1, (2, 3)\n    return 0\n", "snippet.py(2,8): error PLY1810: statement 'nested tuple assignment' is not supported by the Python frontend")]
@@ -117,10 +121,10 @@ public sealed class SubsetCheckTests {
   [TestCase("def g(x: int) -> int:\n    return x\n\ndef f(n: int) -> int:\n    return g(*[n])\n", "snippet.py(5,12): error PLY1830: '*args and **kwargs in g(*[n])' is not supported for functions by the Python frontend")]
   [TestCase("def g(x: int) -> int:\n    return x\n\ndef f(n: int) -> int:\n    return g(**{})\n", "snippet.py(5,12): error PLY1830: '*args and **kwargs in g(**{})' is not supported for functions by the Python frontend")]
   [TestCase("def f(n: int) -> int:\n    return [1][0](n)\n", "snippet.py(2,12): error PLY1833: '[1][0]' is neither part of this import nor in the Python call map")]
-  [TestCase("def f(n: int) -> int:\n    h = n\n    return h(1)\n", "snippet.py(3,12): error PLY1832: the function value 'h' escapes, or 'h' is a generator or coroutine; only direct calls, nested functions called by name and lambdas passed to the listed built-ins are imported (a function value held by a variable: #753)")]
-  [TestCase("def f(n: int) -> int:\n    return filter(n)\n", "snippet.py(2,12): error PLY1832: the function value 'filter' escapes, or 'filter' is a generator or coroutine; only direct calls, nested functions called by name and lambdas passed to the listed built-ins are imported (map and filter take a lambda or a function of the module and one sequence)")]
+  [TestCase("def f(n: int) -> int:\n    h = n\n    return h(1)\n", "snippet.py(3,12): error PLY1832: the function value 'h' escapes, or 'h' is a generator or coroutine; only direct calls, nested functions called by name, lambdas passed to the listed built-ins and functions passed to a callback parameter are imported (a function value held by a variable: #753)")]
+  [TestCase("def f(n: int) -> int:\n    return filter(n)\n", "snippet.py(2,12): error PLY1832: the function value 'filter' escapes, or 'filter' is a generator or coroutine; only direct calls, nested functions called by name, lambdas passed to the listed built-ins and functions passed to a callback parameter are imported (map and filter take a lambda or a function of the module and one sequence)")]
   [TestCase("def f(n: int) -> int:\n    return len(sorted([1], cmp=1))\n", "snippet.py(2,28): error PLY1820: sequence operation 'sorted(cmp=…)' is not supported by the Python frontend")]
-  [TestCase("def f(n: int) -> str:\n    return str(n, n)\n", "snippet.py(2,12): error PLY1822: string operation 'str(n, n)' is not supported by the Python frontend")]
+  [TestCase("def f(n: int) -> str:\n    return str(n, n, n, n)\n", "snippet.py(2,12): error PLY1822: string operation 'str(n, n, n, n)' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> bool:\n    return isinstance(n, (int, float)) and not isinstance(n, ValueError)\n", "snippet.py(2,48): error PLY1802: 'isinstance of a value of the type int against ValueError' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> int:\n    for a, b in zip([1], [2], [3]):\n        pass\n    return 0\n", "snippet.py(2,17): error PLY1820: sequence operation 'zip of other than two sequences' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> int:\n    for a, b in enumerate():\n        pass\n    return 0\n", "snippet.py(2,17): error PLY1813: iteration over 'enumerate()' is not supported")]
@@ -168,8 +172,8 @@ public sealed class SubsetCheckTests {
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 
   /// <summary>map takes a lambda or a function of the module and one sequence, without keywords. Each is refused with exactly these diagnostics.</summary>
-  [TestCase("def f(n: int) -> int:\n    return len(map(n, [1]))\n", "snippet.py(2,16): error PLY1832: the function value 'map' escapes, or 'map' is a generator or coroutine; only direct calls, nested functions called by name and lambdas passed to the listed built-ins are imported (map and filter take a lambda or a function of the module and one sequence)")]
-  [TestCase("def f(n: int) -> int:\n    return len(list(map(lambda x: x, [1], key=1)))\n", "snippet.py(2,21): error PLY1832: the function value 'map' escapes, or 'map' is a generator or coroutine; only direct calls, nested functions called by name and lambdas passed to the listed built-ins are imported (map and filter take a lambda or a function of the module and one sequence)")]
+  [TestCase("def f(n: int) -> int:\n    return len(map(n, [1]))\n", "snippet.py(2,16): error PLY1832: the function value 'map' escapes, or 'map' is a generator or coroutine; only direct calls, nested functions called by name, lambdas passed to the listed built-ins and functions passed to a callback parameter are imported (map and filter take a lambda or a function of the module and one sequence)")]
+  [TestCase("def f(n: int) -> int:\n    return len(list(map(lambda x: x, [1], key=1)))\n", "snippet.py(2,21): error PLY1832: the function value 'map' escapes, or 'map' is a generator or coroutine; only direct calls, nested functions called by name, lambdas passed to the listed built-ins and functions passed to a callback parameter are imported (map and filter take a lambda or a function of the module and one sequence)")]
   public void FunctionValues_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 
@@ -185,8 +189,6 @@ public sealed class SubsetCheckTests {
   [TestCase("def f(n: int) -> str:\n    return bin(n)\n", "snippet.py(2,12): error PLY1822: string operation 'bin(n)' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> str:\n    return ascii(n)\n", "snippet.py(2,12): error PLY1822: string operation 'ascii(n)' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> int:\n    return memoryview(n)\n", "snippet.py(2,12): error PLY1820: sequence operation 'memoryview' is not supported by the Python frontend")]
-  [TestCase("def f(n: int) -> int:\n    return iter(n)\n", "snippet.py(2,12): error PLY1820: sequence operation 'iter' is not supported by the Python frontend")]
-  [TestCase("def f(n: int) -> int:\n    return next(n)\n", "snippet.py(2,12): error PLY1820: sequence operation 'next' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> int:\n    return super()\n", "snippet.py(2,12): error PLY1840: 'super()' is outside the first Python subset (dataclasses, simple final classes, enums)")]
   [TestCase("def f(n: int) -> int:\n    return frobnicate(n)\n", "snippet.py(2,12): error PLY1833: 'frobnicate' is neither part of this import nor in the Python call map")]
   public void UnknownNames_AreRefused(string source, string expected)

@@ -77,6 +77,18 @@ public static partial class IrVerifier {
     /// type is the one they give it, a further key follows an ordering and the second sequence of a
     /// <see cref="IrSequenceOp.Zip"/> is an array or a list.
     /// </summary>
+    /// <summary>An operation on a cursor: its operands, and the type <see cref="IrCursors.Signature"/> gives it.</summary>
+    private void CursorOperation(IrCursor operation) {
+      foreach (var argument in operation.Arguments)
+        this.Expression(argument);
+
+      var (type, problem) = IrCursors.Signature(operation.Op, [.. operation.Arguments.Select(argument => argument.Type)]);
+      if (type is null)
+        this.Require(false, problem!);
+      else
+        this.Require(operation.Type == type, $"{operation.Op} has the type {operation.Type}, expected {type}");
+    }
+
     private void SequenceOperation(IrSequence operation) {
       foreach (var argument in operation.Arguments)
         this.Expression(argument);
