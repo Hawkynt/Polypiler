@@ -159,8 +159,13 @@ public static class SequenceFusion {
       return new IrBlock(kept);
     }
 
-    /// <summary>A name no function of the module has: the function the chain stands in, a <c>$</c> and the operation that ends it.</summary>
-    private string Name(string owner, IrSequenceOp op) {
+    /// <summary>
+    /// A name no function of the module has: the function the chain stands in, a <c>$</c> and the
+    /// operation that ends it. The dot of a method's name, <c>Box.__init__</c>, becomes <c>_</c>: the
+    /// chain is a free function, whose name a backend declares as it stands (#1971).
+    /// </summary>
+    private string Name(string function, IrSequenceOp op) {
+      var owner = function.Replace('.', '_');
       var name = $"{owner}${op}";
       for (var index = 2; !this._names.Add(name); ++index)
         name = $"{owner}${op}{index}";
