@@ -36,7 +36,7 @@
   "outputs": [
     {
       "path": "types.mjs",
-      "sha256": "59ac4a5b409311983c00ad1bf214a0f87a3f28fa3052bee1371aaad811cbfd71",
+      "sha256": "ca5e95c03e7a4a0329fa48240e92c2b5e369dfc6c3fb124f66f93286544866dd",
       "role": "source"
     }
   ],
@@ -784,7 +784,7 @@ export function grid(i, v) {
 
 // money(a: bigint, b: bigint): boolean
 export function money(a, b) {
-  return new Money(a).__eq__(new Money(b));
+  return PyRich_types_Money_types_Money_Eq(new Money(a), new Money(b));
 }
 
 // _bump(c: Counter, n: bigint): void
@@ -1205,6 +1205,11 @@ export function raised_object(n) {
   }
 }
 
+// PyRich_types_Money_types_Money_Eq(v: Money, w: Money): boolean
+function PyRich_types_Money_types_Money_Eq(v, w) {
+  return v.__eq__(w);
+}
+
 // PyFloatOfInt(a: bigint): number
 function PyFloatOfInt(a) {
   let result = Number(a);
@@ -1441,17 +1446,17 @@ function PyByteArraySet(bytes, index, value) {
   "schemaVersion": 1,
   "module": "types",
   "summary": {
-    "places": 228,
+    "places": 231,
     "levels": {
-      "exact": 159,
-      "nominal": 59,
+      "exact": 160,
+      "nominal": 61,
       "shape": 0,
       "optional": 10,
       "union": 0,
       "variant": 0
     },
     "certainty": {
-      "proven": 228,
+      "proven": 231,
       "contextual": 0,
       "guarded": 0,
       "dynamic": 0
@@ -2737,6 +2742,28 @@ function PyByteArraySet(bytes, index, value) {
     },
     {
       "name": "Pair.__eq__",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 1,
+          "nominal": 2,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyRich_types_Money_types_Money_Eq",
       "counts": {
         "places": 3,
         "levels": {

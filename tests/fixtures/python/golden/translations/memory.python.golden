@@ -6,7 +6,7 @@
 from __future__ import annotations
 import math
 import struct
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 
 __all__ = ["Tuple1", "Tuple2", "Tuple3", "Tuple4", "UnicodeEncodeError", "adler32", "aliased_rows", "append_pop", "augmented_store", "bytearray_store", "bytes_index", "bytes_of_list", "bytes_ops", "bytes_slice", "characters", "comprehension", "concat_copy", "contains", "divmod_tuple", "encode", "encode_surrogate", "enumerated", "extend_self", "float_list", "folds", "from_bytes", "from_bytes_signed", "generator_any", "index", "iterate_growing", "list_equal", "list_of", "max_args", "min_empty", "nested_comprehension", "pop_empty", "repeat", "reversed_loop", "slice_open", "slice_sum", "sorted_by_key", "sorted_values", "store", "string_in", "string_iteration", "strings", "struct_big", "struct_floats", "struct_from", "struct_range", "struct_short", "struct_unpack", "sum_start", "swap_return", "to_bytes", "to_bytes_unsigned", "tuples", "zipped"]
@@ -53,6 +53,15 @@ def _ply_big_div(dividend: int, divisor: int) -> int:
 def _ply_big_rem(dividend: int, divisor: int) -> int:
     remainder = abs(dividend) % abs(divisor)
     return -remainder if dividend < 0 else remainder
+
+
+class _PlySequence:
+    def __init__(self, make: object, *args: object) -> None:
+        self._make = make
+        self._args = args
+
+    def __iter__(self) -> object:
+        return self._make(*self._args)
 
 
 def _ply_repeat(text: str, count: int) -> str:
@@ -289,7 +298,7 @@ def repeat(n: int) -> int:
 
 def aliased_rows(alias: bool) -> int:
     m: list[list[int]] = []
-    m = _py_repeat_list_list_bigint(_py_list_of1_list_list_bigint(_py_repeat_list_bigint(_py_list_of1_list_bigint(0), 2)), 2) if alias else _aliased_rows_to_list_bound(_py_range(0, 2, 1))
+    m = _py_repeat_list_list_bigint(_py_list_of1_list_list_bigint(_py_repeat_list_bigint(_py_list_of1_list_bigint(0), 2)), 2) if alias else _aliased_rows_to_list_bound(_py_once_seq_bigint(_py_range(0, 2, 1)))
     _py_list_set_list_bigint(_py_list_get_list_list_bigint(m, 0), 0, 1)
     return _py_list_get_list_bigint(_py_list_get_list_list_bigint(m, 1), 0)
 
@@ -446,7 +455,7 @@ def folds(n: int) -> int:
 
 
 def min_empty(n: int) -> int:
-    source: Iterable[int] = _py_range(0, n, 1)
+    source: Iterable[int] = _py_once_seq_bigint(_py_range(0, n, 1))
     list_: list[int] = []
     _cursor = source
     try:
@@ -462,12 +471,12 @@ def max_args(a: int, b: int) -> int:
 
 
 def sum_start(n: int) -> int:
-    return _py_sum_seq_bigint__single_pass(_py_list_iterator_list_bigint(_py_list_of3_list_bigint(1, 2, 3)), n) + _py_sum_seq_bigint__single_pass(_sum_start_select(_py_range(0, n, 1), lambda x: x * x), 0)
+    return _py_sum_seq_bigint__single_pass(_py_list_iterator_list_bigint(_py_list_of3_list_bigint(1, 2, 3)), n) + _py_sum_seq_bigint__single_pass(_sum_start_select(_py_once_seq_bigint(_py_range(0, n, 1)), lambda x: x * x), 0)
 
 
 def comprehension(n: int) -> int:
     r: list[int] = []
-    source: Iterable[int] = _py_range(0, n, 1)
+    source: Iterable[int] = _py_once_seq_bigint(_py_range(0, n, 1))
     list_: list[int] = []
     _cursor = source
     try:
@@ -486,7 +495,7 @@ def nested_comprehension(n: int) -> int:
     pairs: list[int] = []
     def _lambda(i: int) -> Iterable[int]:
         return _nested_comprehension_select(_py_range(0, i, 1), lambda j: (i + j) & 1 != 0, lambda j1: i * 10 + j1)
-    pairs = _nested_comprehension_to_list(_py_range(0, n, 1), _lambda)
+    pairs = _nested_comprehension_to_list(_py_once_seq_bigint(_py_range(0, n, 1)), _lambda)
     return _py_sum_seq_bigint__single_pass(_py_list_iterator_list_bigint(pairs), 0) + len(pairs)
 
 
@@ -848,12 +857,19 @@ def _py_repeat_list_list_bigint(
 
 
 def _py_range(start: int, stop: int, step: int) -> Iterable[int]:
-    k: int = start
-    more: bool = k < stop if step > 0 else k > stop
-    while more:
-        yield k
-        k = k + step
-        more = k < stop if step > 0 else k > stop
+    def _make(start: int, stop: int, step: int) -> Iterator[int]:
+        k: int = start
+        more: bool = k < stop if step > 0 else k > stop
+        while more:
+            yield k
+            k = k + step
+            more = k < stop if step > 0 else k > stop
+    return _PlySequence(_make, start, stop, step)
+
+
+def _py_once_seq_bigint(sequence: Iterable[int]) -> Iterable[int]:
+    for item in sequence:
+        yield item
 
 
 def _py_list_get_list_list_bigint(list_: list[list[int]], index_2: int) -> list[int]:
@@ -1678,14 +1694,16 @@ def _nested_comprehension_select(
     where: Callable[[int], bool],
     select: Callable[[int], int],
 ) -> Iterable[int]:
-    _cursor = source
-    try:
-        for x in _cursor:
+    def _make(
+        source: Iterable[int],
+        where: Callable[[int], bool],
+        select: Callable[[int], int],
+    ) -> Iterator[int]:
+        for x in source:
             if where(x):
                 y: int = select(x)
                 yield y
-    finally:
-        _cursor.close()
+    return _PlySequence(_make, source, where, select)
 
 
 def _nested_comprehension_to_list(
@@ -1696,12 +1714,8 @@ def _nested_comprehension_to_list(
     _cursor = source
     try:
         for x in _cursor:
-            _cursor_2 = selectmany(x)
-            try:
-                for z in _cursor_2:
-                    list_.append(z)
-            finally:
-                _cursor_2.close()
+            for z in selectmany(x):
+                list_.append(z)
     finally:
         _cursor.close()
     return list_
@@ -1709,12 +1723,8 @@ def _nested_comprehension_to_list(
 
 def _list_of_to_list(source: Iterable[int]) -> list[int]:
     list_: list[int] = []
-    _cursor = source
-    try:
-        for x in _cursor:
-            list_.append(x)
-    finally:
-        _cursor.close()
+    for x in source:
+        list_.append(x)
     return list_
 
 
@@ -1903,7 +1913,7 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
   "outputs": [
     {
       "path": "memory.py",
-      "sha256": "e391007c27cb11b5117aa99eefa1ce52d2d21817418eb9e56b416c7c8127de6f",
+      "sha256": "f39c5c34323f49e933df6b64b676a8aa476118d5556f9591da763970038fc44b",
       "role": "source"
     }
   ],
@@ -2145,6 +2155,14 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
   },
   "helpers": [
     {
+      "symbol": "_PlySequence",
+      "license": "MIT",
+      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.Python/Helpers",
+      "callSites": 2,
+      "size": 207,
+      "dependsOn": []
+    },
+    {
       "symbol": "_PlyView",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.Python/Helpers",
@@ -2379,9 +2397,9 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
   "schemaVersion": 1,
   "module": "memory",
   "summary": {
-    "places": 586,
+    "places": 589,
     "levels": {
-      "exact": 568,
+      "exact": 571,
       "nominal": 18,
       "shape": 0,
       "optional": 0,
@@ -2389,7 +2407,7 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
       "variant": 0
     },
     "certainty": {
-      "proven": 586,
+      "proven": 589,
       "contextual": 0,
       "guarded": 0,
       "dynamic": 0
@@ -3841,6 +3859,28 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
         },
         "certainty": {
           "proven": 6,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyOnce_seq_bigint",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 0
