@@ -18,7 +18,7 @@ internal static class LibraryCallMap {
     ["struct"] = ["pack", "unpack", "unpack_from", "calcsize", "error"],
     ["dataclasses"] = ["dataclass", "field"],
     ["enum"] = ["Enum", "IntEnum"],
-    ["typing"] = ["Optional", "NamedTuple", "Iterator", "Generator", "Iterable", "List", "Tuple", "Union", "Final", "ClassVar", "Generic", "TypeVar", "Protocol"],
+    ["typing"] = ["Optional", "NamedTuple", "Iterator", "Generator", "Iterable", "List", "Tuple", "Union", "Final", "ClassVar", "Generic", "TypeVar", "Protocol", "TYPE_CHECKING"],
     ["collections.abc"] = ["Iterator", "Generator", "Iterable"],
     // The files of the host (#1761): os.path is reached as an attribute of os, or imported from it.
     ["os"] = ["remove", "path"],

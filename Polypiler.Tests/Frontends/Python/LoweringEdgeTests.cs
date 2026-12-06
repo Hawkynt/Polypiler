@@ -131,12 +131,18 @@ public sealed class LoweringEdgeTests {
   public void MoreUnsupportedStatements_AreRefused(string body, string diagnostic)
     => Assert.That(PythonSnippet.Refusals("def f(x: int) -> int:\n" + body + "    return 0\n"), Has.Some.Contains(diagnostic));
 
-  /// <summary>Only <c>if __name__ == "__main__":</c> is left out of the module; every other module-level if is refused.</summary>
+  /// <summary>Only <c>if __name__ == "__main__":</c> is left out of the module; every other module-level if whose condition is no constant (#2039) is refused.</summary>
   [TestCase("if __name__ != \"__main__\":\n    pass\n")]
   [TestCase("if name == \"__main__\":\n    pass\n")]
   [TestCase("if __name__ == \"main\":\n    pass\n")]
   [TestCase("if __name__ == 1:\n    pass\n")]
-  [TestCase("if True:\n    pass\n")]
+  [TestCase("if len('a') == 1:\n    pass\n")]
+  [TestCase("if 'a':\n    pass\n")]
+  [TestCase("X = 1\nif not X:\n    pass\n")]
+  [TestCase("from typing import Optional as TYPE_CHECKING\nif TYPE_CHECKING:\n    pass\n")]
+  [TestCase("import typing\nif typing.Optional:\n    pass\n")]
+  [TestCase("import sys\nif sys.TYPE_CHECKING:\n    pass\n")]
+  [TestCase("if len('a').TYPE_CHECKING:\n    pass\n")]
   public void OtherModuleLevelIf_IsRefused(string statement)
     => Assert.That(PythonSnippet.Refusals("def f() -> int:\n    return 1\n\n" + statement), Has.Some.Contains("error PLY1810: statement 'module-level if"));
 
