@@ -42,9 +42,16 @@ public sealed class PerlPushAllTests {
     Assert.That(compiled.Method("f").Invoke(null, []), Is.EqualTo("0 9 1 2 6 7"));
   }
 
-  /// <summary>Several values, or an array, as a value are refused, as is a push onto no array.</summary>
-  [TestCase("sub f { my @l = (1); my $n = push @l, 2, 3; return $n; }\n1;\n", TestName = "Several values as a value")]
-  [TestCase("sub f { my @l = (1); my @m = (2); my $n = unshift @l, @m; return $n; }\n1;\n", TestName = "An array as a value")]
+  /// <summary>Several values, or an array, as a value give the new length, as perl's do (#1907).</summary>
+  [TestCase("my @l = (1); my $n = push @l, 2, 3;", 3, TestName = "Several values as a value")]
+  [TestCase("my @l = (1); my @m = (2); my $n = unshift @l, @m;", 2, TestName = "An array as a value")]
+  public void SeveralValuesAsAValue_GiveTheNewLength(string body, int expected) {
+    var result = PerlFrontend.Import("push.pl", $"sub f {{ {body} return $n; }}\n1;\n", new PerlImportOptions { Contracts = "f.return: i64" });
+    Assert.That(result.Diagnostics, Is.Empty, string.Join("\n", result.Diagnostics));
+    Assert.That(System.Convert.ToInt32(IrInterpreter.Call(result.Module!, "f", [])), Is.EqualTo(expected));
+  }
+
+  /// <summary>A push onto no array is refused.</summary>
   [TestCase("sub f { my %h = (a => 1); push %h, 2, 3; return 1; }\n1;\n", TestName = "A push onto a hash")]
   public void WhatPushDoesNotTake_IsRefused(string source)
     => Assert.That(PerlFrontend.Import("push.pl", source).Diagnostics.Select(diagnostic => diagnostic.Code), Is.EqualTo(new[] { "PLY1720" }));

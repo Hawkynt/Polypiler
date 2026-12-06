@@ -108,9 +108,30 @@ the manifest records each such function as the caveat `unverified-external` and 
 
 ## Python
 
-Python has no binding for a native function yet: a foreign call is refused with `PLY1851` in every profile, as
-`'the native call of strlen (libc.so.6)' cannot be expressed in Python profile 'py3.14'`, and so is the last error,
-`'the last error of a native call (Marshal.GetLastWin32Error)'`. A `ctypes` binding is future work.
+Python calls a native function through the standard library's `ctypes` (#1532). Each foreign function is a
+function of the module that finds the library and the entry point at the call, as .NET finds them at the first one,
+through the helper `_ply_native`: `ctypes.CDLL` by the library's name, or `WinDLL` for `StdCall` where Python has it.
+A library that is not there raises `DllNotFoundError` and a missing entry point `EntryPointNotFoundError`, the
+classes of the trap table for .NET's `DllNotFoundException` and `EntryPointNotFoundException`, derived from
+`Exception` as .NET's derive from no exception the IR knows; not `ctypes`' own `OSError` and `AttributeError` (#1379).
+
+| Marshalled kind | `ctypes` |
+| --- | --- |
+| number, enum | `c_int8` … `c_uint64`, `c_float`, `c_double`; `nint`/`nuint` `c_ssize_t`/`c_size_t` |
+| `bool` | `c_int32`, `c_uint8` or `c_int8` by its `MarshalAs`, the truth value as 0 or 1 |
+| string, ANSI or UTF-8 | `c_char_p` of its UTF-8 bytes |
+| string, UTF-16 | `c_char_p` of its UTF-16 bytes and two zero bytes, as .NET passes it everywhere, not the four-byte `wchar_t` of Linux (#1379) |
+| array | a `ctypes` array of a copy of the list, copied back unless the array is only `[In]` |
+| `out`, `ref`, `in` | `byref` of a `ctypes` value or `Structure`, copied back unless `in` |
+| struct | a `ctypes.Structure` or `Union` with the struct's layout and pack |
+| handle | `c_void_p` |
+
+The last error, `Marshal.GetLastWin32Error` or `Marshal.GetLastPInvokeError`, is `ctypes.get_last_error` where
+Python has it and `ctypes.get_errno` elsewhere; a function declared with `SetLastError = true` loads its library with
+`use_last_error` and `use_errno`, so that `ctypes` keeps the value right after the call and a call of another function
+does not change it. `PythonInteropTests` runs the C library fixture of the operating system, `Missing.cs`, a UTF-16
+string and errno after a failing `close` under the pinned CPython and compares every call with what .NET does. On
+Windows an ANSI string is still written as UTF-8 where .NET uses the system code page (#2024).
 
 ## Not supported yet
 

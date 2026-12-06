@@ -43,16 +43,38 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
     foreach (var statement in module.Statements.Where(statement => statement.Kind is "Assign" or "AnnAssign" or "AugAssign"))
       foreach (var expression in ScopeResolver.Expressions(statement).Where(expression => !expression.Is("Name") || statement.Is("AugAssign")))
         this.Expression(expression);
+
+    // The fields of a dataclass take their defaults as the parameters of its __init__.
+    foreach (var type in module.Classes.Values)
+      this.Defaults(type.Fields.Select(field => (field.Name, field.Default)));
   }
 
   /// <summary>Checks the body of a function and of the functions nested in it; every construct outside the subset adds a diagnostic.</summary>
   public void Check(FunctionModel function) {
+    // A default runs where the def runs, in the scope around the function.
+    this._function = function.Parent;
+    this.Defaults(function.Parameters.Select(parameter => (parameter.Name, parameter.Default)));
     this._function = function;
     foreach (var statement in function.Body)
       this.Statement(statement);
 
     foreach (var nested in function.Nested.Values)
       this.Check(nested);
+  }
+
+  /// <summary>
+  /// A default that calls a function or a class of the module runs that code where the def runs, at
+  /// import for a function or a dataclass of the module: refused by name as a module-level call is (#1380).
+  /// </summary>
+  private void Defaults(IEnumerable<(string Name, PyNode? Default)> parameters) {
+    foreach (var parameter in parameters.Where(parameter => parameter.Default is not null))
+      foreach (var call in ScopeResolver.Walk(parameter.Default!).Where(node => node.Is("Call") && node.Node("func")!.Is("Name"))) {
+        var name = call.Node("func")!.Text("id")!;
+        var binding = this.Resolve(call.Node("func")!);
+        if (binding is Binding.Function or Binding.Nested || binding == Binding.Class && Classes.Of(module, name) is { IsEnum: false, IsException: false })
+          this.Refuse(call, PythonFrontend.UnsupportedStatementDescriptor,
+            $"statement 'call of {name} in the default of parameter '{parameter.Name}', which runs code of the module where the def runs,' is not supported by the Python frontend");
+      }
   }
 
   private void Refuse(PyNode node, DiagnosticDescriptor descriptor, string message) => diagnostics.Add(this.File.At(node, descriptor, message));

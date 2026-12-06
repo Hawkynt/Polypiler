@@ -1,0 +1,186 @@
+{
+  "schemaVersion": 2,
+  "entries": [
+    {
+      "id": "demo.arithmetic.sum32",
+      "title": "Byte sum",
+      "summary": "The sum of the bytes modulo 2^32, big-endian",
+      "aliases": [
+        "byte-sum"
+      ],
+      "tags": [
+        "demo",
+        "arithmetic"
+      ],
+      "source": {
+        "repository": "Hawkynt/Polypiler",
+        "commit": "d3ccc8245ca720415594f44faa941ba28b7fa025",
+        "path": "tests/fixtures/catalog/model/src/sum32.cs",
+        "language": "LANGUAGES.csharp",
+        "profile": null
+      },
+      "alternates": [],
+      "exports": [
+        {
+          "name": "sum32",
+          "signature": "(bytes: u8[]) -> u32"
+        }
+      ],
+      "variants": [
+        {
+          "name": "wrapping",
+          "parameters": {
+            "width": "32"
+          }
+        }
+      ],
+      "vectors": [
+        {
+          "export": "sum32",
+          "input": "",
+          "output": "00000000",
+          "origin": "independent",
+          "reference": "python3: sum(b'') % 2**32"
+        },
+        {
+          "export": "sum32",
+          "input": "010203",
+          "output": "00000006",
+          "origin": "independent",
+          "reference": "python3: sum(b'\\\\x01\\\\x02\\\\x03') % 2**32"
+        },
+        {
+          "export": "sum32",
+          "input": "FFFF",
+          "output": "000001FE",
+          "origin": "independent",
+          "reference": "python3: sum(b'\\\\xff\\\\xff') % 2**32"
+        }
+      ],
+      "vectorSets": [],
+      "determinism": "deterministic",
+      "exactness": "exact",
+      "licence": "LGPL-3.0-or-later",
+      "redistribution": "notice-required",
+      "obligations": [
+        {
+          "kind": "notice",
+          "text": "keep the LGPL-3.0-or-later notice of the source",
+          "appliesTo": "all"
+        }
+      ],
+      "targets": [
+        {
+          "language": "LANGUAGES.csharp",
+          "profile": "net10",
+          "state": "planned"
+        }
+      ]
+    },
+    {
+      "id": "checksum.adler32",
+      "title": "Adler-32 checksum",
+      "summary": "Adler-32 checksum as used by zlib",
+      "aliases": [],
+      "tags": [
+        "checksum"
+      ],
+      "source": {
+        "repository": "Hawkynt/Hawkynt.github.io",
+        "commit": "b3a8a8e92cbca83475986391c3cac56f0b185d29",
+        "path": "Cipher/algorithms/checksum/adler.js",
+        "language": "LANGUAGES.javascript",
+        "profile": null
+      },
+      "alternates": [],
+      "exports": [
+        {
+          "name": "adler32",
+          "signature": "(bytes: u8[]) -> u32"
+        }
+      ],
+      "variants": [],
+      "vectors": [
+        {
+          "export": "adler32",
+          "input": "",
+          "output": "00000001",
+          "origin": "upstream",
+          "reference": "adler.js test list, RFC 1950"
+        },
+        {
+          "export": "adler32",
+          "input": "616263",
+          "output": "024D0127",
+          "origin": "independent",
+          "reference": "zlib adler32"
+        },
+        {
+          "export": "adler32",
+          "input": "57696B697065646961",
+          "output": "11E60398",
+          "origin": "independent",
+          "reference": "zlib adler32"
+        }
+      ],
+      "vectorSets": [],
+      "determinism": "deterministic",
+      "exactness": "exact",
+      "licence": "LGPL-3.0-or-later",
+      "redistribution": "notice-required",
+      "obligations": [
+        {
+          "kind": "notice",
+          "text": "keep the LGPL-3.0-or-later notice of the source",
+          "appliesTo": "all"
+        }
+      ],
+      "targets": []
+    },
+    {
+      "id": "demo.arithmetic.restricted",
+      "title": "Byte sum under a restrictive licence",
+      "summary": "The byte sum of demo.arithmetic.sum32 under a licence that forbids redistribution",
+      "aliases": [],
+      "tags": [
+        "demo"
+      ],
+      "source": {
+        "repository": "Hawkynt/Polypiler",
+        "commit": "d3ccc8245ca720415594f44faa941ba28b7fa025",
+        "path": "tests/fixtures/catalog/model/src/sum32.cs",
+        "language": "LANGUAGES.csharp",
+        "profile": null
+      },
+      "alternates": [],
+      "exports": [
+        {
+          "name": "sum32",
+          "signature": "(bytes: u8[]) -> u32"
+        }
+      ],
+      "variants": [],
+      "vectors": [],
+      "vectorSets": [
+        {
+          "export": "sum32",
+          "file": "vectors/restricted.vectors.json",
+          "origin": "independent",
+          "reference": "python3: sum(b) % 2**32"
+        }
+      ],
+      "determinism": "deterministic",
+      "exactness": "exact",
+      "licence": "LicenseRef-NoRedistribution",
+      "redistribution": "blocked",
+      "obligations": [
+        {
+          "kind": "no-redistribution",
+          "text": "nothing derived from the source leaves the machine",
+          "appliesTo": "all"
+        }
+      ],
+      "targets": []
+    }
+  ]
+}
