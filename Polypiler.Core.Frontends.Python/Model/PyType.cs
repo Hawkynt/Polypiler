@@ -362,7 +362,7 @@ internal static class PyTypes {
 
     // Two objects of one hierarchy of plain classes, or two exceptions: of the nearest class both derive from (#1933, #2116).
     if (first.Kind == PyKind.Object && Upcasts(first.Class!) && Upcasts(second.Class!))
-      return first.Class.Lineage.FirstOrDefault(second.Class.DerivesFrom) is { } common ? PyType.Object(common) : null;
+      return first.Class!.Lineage.FirstOrDefault(second.Class!.DerivesFrom) is { } common ? PyType.Object(common) : null;
 
     switch (first.Kind) {
       case PyKind.List or PyKind.Iterator or PyKind.Table or PyKind.Cursor:
