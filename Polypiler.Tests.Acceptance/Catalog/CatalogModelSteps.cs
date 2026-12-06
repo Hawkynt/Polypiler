@@ -133,7 +133,7 @@ public sealed class CatalogModelSteps(CommandLog log) : IDisposable {
   /// <summary>The repository is such a tree: its pin table lists the one repository and not the other.</summary>
   [Given("^the good catalogue inside a tree whose " + StepText.Quoted + " lists " + StepText.Quoted + " and not " + StepText.Quoted + "$")]
   public void GoodInTree(string corpus, string listed, string unlisted) {
-    var text = File.ReadAllText(Full(corpus));
+    var text = File.ReadAllText(Full(corpus)).ReplaceLineEndings("\n");
     Assert.That((text.Contains($"name: {listed}\n", StringComparison.Ordinal), text.Contains($"name: {unlisted}\n", StringComparison.Ordinal)), Is.EqualTo((true, false)));
     this._path = Full("tests/fixtures/catalog/model/good");
     this.Load();
