@@ -32,10 +32,22 @@ internal sealed record DeferredValue(Variable? Parameter, string? Name, PyNode E
   /// <summary>How many statements of the initializer run up to and with the one that gives the value.</summary>
   public int End { get; set; }
 
+  /// <summary>The branch of a module-level <c>if</c> the value is given in (#2039), or <see langword="null"/> where it is given on every path.</summary>
+  public ModuleGuard? Guard { get; init; }
+
   /// <summary>What a refusal calls the value: the default of a parameter, or the module variable.</summary>
   public string Described => this.Parameter is { } parameter ? $"the default of parameter '{parameter.Name}'" : $"the module variable {this.Name}";
 
 }
+
+/// <summary>
+/// The branch of a module-level <c>if</c> whose condition only the running module knows (#2039): the
+/// initializer runs a statement of the branch only where the variable of the module that holds the
+/// number of the branch taken holds this one.
+/// </summary>
+/// <param name="Index">The name of the variable that holds the number of the branch taken.</param>
+/// <param name="Branch">The number of the branch, from 0 for the <c>if</c>; the last is the <c>else</c>.</param>
+internal sealed record ModuleGuard(string Index, int Branch);
 
 /// <summary>A module-level name a function declares <c>global</c> and assigns: a variable of the module.</summary>
 /// <param name="Name">The name.</param>
@@ -76,6 +88,15 @@ internal sealed class ModuleModel {
 
   /// <summary>The module-level names the initializer gives their value (#2028), with the type inference gives them.</summary>
   public Dictionary<string, PyType> DeferredNames { get; } = [];
+
+  /// <summary>
+  /// The module-level statements that stand in a branch of a module-level <c>if</c> whose condition only
+  /// the running module knows (#2039), with their branch: the initializer runs them where that branch is taken.
+  /// </summary>
+  public Dictionary<PyNode, ModuleGuard> Guards { get; } = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>The assignments of the number of the branch a module-level <c>if</c> takes (#2039): the initializer runs them, never the compiler.</summary>
+  public HashSet<PyNode> Branches { get; } = new(ReferenceEqualityComparer.Instance);
 
   /// <summary>Describes a module.</summary>
   /// <param name="name">The name of the module, as an import names it.</param>

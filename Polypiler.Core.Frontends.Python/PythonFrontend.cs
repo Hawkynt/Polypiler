@@ -520,10 +520,22 @@ public static class PythonFrontend {
           throw module.File.Refuse(value.Statement, UnsupportedStatementDescriptor,
             $"statement '{value.Described}, which calls code that reads or writes a variable of the module,' is not supported by the Python frontend");
 
-        statements.AddRange(prefix);
-        statements.Add(new IrGlobalAssign(value.Held!, computed));
-        value.End = statements.Count;
         locals.AddRange(used);
+        if (value.Guard is { } guard) {
+          // A statement of a branch of a module-level if runs where the branch taken is its own (#2039).
+          var at = value.Statement.Range;
+          var test = PyAst.Make("Compare", at, PyAst.Make("Name", at, guard.Index, PyAst.Singleton("Load")), new List<PyNode> { PyAst.Singleton("Eq") },
+            new List<PyNode> { PyAst.Make("Constant", at, new System.Numerics.BigInteger(guard.Branch), null) });
+          var (before, taken, held) = new FunctionLowering(context, module, null).ModuleDefault(test, PyType.Bool);
+          locals.AddRange(held);
+          statements.AddRange(before);
+          statements.Add(new IrIf(taken, new IrBlock([.. prefix, new IrGlobalAssign(value.Held!, computed)]), null));
+        } else {
+          statements.AddRange(prefix);
+          statements.Add(new IrGlobalAssign(value.Held!, computed));
+        }
+
+        value.End = statements.Count;
       } catch (Refusal refusal) {
         diagnostics.Add(refusal.Diagnostic);
       }
@@ -544,7 +556,7 @@ public static class PythonFrontend {
   /// </summary>
   private static Diagnostic? Raises(IrModule imported, List<ModuleModel> modules) {
     try {
-      IrInterpreter.Instantiate(imported);
+      Instantiate(imported);
       return null;
     } catch (IrException exception) {
       var (module, value) = modules.SelectMany(module => module.Deferred.Select(value => (module, value))).First(entry => Raises(imported, entry.value.End));
@@ -553,13 +565,23 @@ public static class PythonFrontend {
     }
   }
 
+  /// <summary>
+  /// Runs the initializer of a module on every platform the IR's host knows: a module-level <c>if</c>
+  /// may test the platform (#2039), so what it raises on one platform is raised where the module is
+  /// imported there. The host has no arguments, no environment and no files.
+  /// </summary>
+  private static void Instantiate(IrModule imported) {
+    foreach (var platform in IrHostOperations.Platforms)
+      IrInterpreter.InstantiateHosted(imported, new FixedHost([], new Dictionary<string, string>(), platform));
+  }
+
   /// <summary>Whether the initializer raises before its first statements, up to a value's, have run.</summary>
   private static bool Raises(IrModule imported, int until) {
     var start = imported.Functions.First(function => function.Name == imported.Initializer);
     var statements = start.Body.Statements;
     var probe = imported with { Functions = [.. imported.Functions.Select(function => function == start ? function with { Body = new IrBlock([.. statements.Take(until), new IrReturn(null)]) } : function)] };
     try {
-      IrInterpreter.Instantiate(probe);
+      Instantiate(probe);
       return false;
     } catch (IrException) {
       return true;

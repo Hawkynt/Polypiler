@@ -66,7 +66,9 @@ internal sealed class ModuleEvaluation(LoweringContext context, Typing.TypeInfer
     var reads = ScopeResolver.Walk(value).Where(node => node.Is("Name") && module.DeferredNames.ContainsKey(node.Text("id")!)).ToList();
     var calls = SubsetCheck.ModuleCalls(module, value, name => ScopeResolver.Resolve(null, module, name.Text("id")!, context.Bound, name)).Any();
     var again = targets.Any(target => target.Is("Name") && module.DeferredNames.ContainsKey(target.Text("id")!));
-    if (!calls && reads.Count == 0 && !again && !this.Container(module, value))
+    // A statement of a branch, and the number of the branch taken, only the running module knows (#2039).
+    var guard = module.Guards.GetValueOrDefault(statement);
+    if (!calls && reads.Count == 0 && !again && guard is null && !module.Branches.Contains(statement) && !this.Container(module, value))
       return false;
 
     if (statement.Is("AugAssign") || targets.Count != 1 || !targets[0].Is("Name"))
@@ -79,9 +81,12 @@ internal sealed class ModuleEvaluation(LoweringContext context, Typing.TypeInfer
       throw module.File.Refuse(target, PythonFrontend.UnsupportedStatementDescriptor,
         $"statement 'module variable {name}, which functions assign through global and whose value calls code of the module,' is not supported by the Python frontend");
 
+    if (guard is not null && !module.DeferredNames.ContainsKey(name) && module.Constants.ContainsKey(name))
+      this.Earlier(module, name);
+
     module.DeferredNames.TryAdd(name, PyType.Unknown);
     module.Constants[name] = new ConstantValue(module.DeferredNames[name], null, null);
-    module.Deferred.Add(new DeferredValue(null, name, value, statement, this._at));
+    module.Deferred.Add(new DeferredValue(null, name, value, statement, this._at) { Guard = guard });
     return true;
   }
 
@@ -94,6 +99,27 @@ internal sealed class ModuleEvaluation(LoweringContext context, Typing.TypeInfer
     { Kind: PyKind.List } list => list.Element!.Kind is not (PyKind.Int or PyKind.Float or PyKind.Enum),
     _ => false
   };
+
+  /// <summary>
+  /// The value a name a branch assigns has before the module-level <c>if</c> (#2039): the branch not taken
+  /// leaves it, so the initializer gives the variable of the module that value first, where the module
+  /// assigned it. The assignment is one of one name; any other is refused.
+  /// </summary>
+  private void Earlier(ModuleModel module, string name) {
+    var position = Enumerable.Range(0, this._at).Last(position => Bound(module.Statements[position]).Contains(name));
+    var statement = module.Statements[position];
+    var targets = statement.Nodes("targets");
+    if (!statement.Is("AnnAssign") && !(statement.Is("Assign") && targets.Count == 1 && targets[0].Is("Name")))
+      throw module.File.Refuse(statement, PythonFrontend.UnsupportedStatementDescriptor,
+        $"statement 'module-level {module.File.Quote(statement)}, whose name a module-level if assigns again,' is not supported by the Python frontend");
+
+    // The number of the branch taken is given its value after it, so the value goes before the first value given after it.
+    module.Deferred.Insert(module.Deferred.FindIndex(deferred => deferred.Position > position), new DeferredValue(null, name, statement.Node("value")!, statement, position));
+  }
+
+  /// <summary>The names a module-level statement assigns: none for a def or a class.</summary>
+  private static IEnumerable<string> Bound(PyNode statement)
+    => statement.Kind is "Assign" or "AnnAssign" or "AugAssign" ? Collector.Assigned(statement).Select(target => target.Text("id")!) : [];
 
   /// <summary>
   /// Refuses a deferred value after which the module assigns a constant again: the code it calls reads
