@@ -79,7 +79,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       }
     }
 
-    this.FindWrittenArrays(classes);
+    this.FindWrittenArrays(parts);
     foreach (var (file, semantics, type) in classes) {
       path = file;
       model = semantics;
@@ -130,6 +130,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       }
     }
 
+    functions.AddRange(this.StructAdditionBodies());
     functions.AddRange(this.ClassBodies());
     functions.AddRange(this.DisposableSignature());
     functions = this.Instantiations(functions);
@@ -721,6 +722,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     if (model.GetSymbolInfo(assignment).Symbol is not IMethodSymbol operation)
       throw new UnsupportedException(assignment, assignment.Kind().ToString());
 
+    if (this._structAdditions.ContainsKey(operation))
+      throw new UnsupportedException(assignment, "compound assignment with a user-defined addition");
+
     var op = assignment.Kind() switch {
       SyntaxKind.AddAssignmentExpression => IrBinaryOp.Add,
       SyntaxKind.SubtractAssignmentExpression => IrBinaryOp.Subtract,
@@ -923,6 +927,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     if (this.ExceptionNatural(expression, type) is { } exceptionNode)
       return exceptionNode;
+
+    if (this.StructAddition(expression, type) is { } addition)
+      return addition;
 
     if (this.OptionalNatural(expression, type) is { } optionalNode)
       return optionalNode;
