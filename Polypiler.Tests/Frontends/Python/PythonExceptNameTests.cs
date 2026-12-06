@@ -65,9 +65,13 @@ public sealed class PythonExceptNameTests {
     }
   }
 
-  /// <summary>A name the function also assigns, or that a nested function reads, keeps one variable for every handler, and handlers of classes no type holds both of are refused as before.</summary>
+  /// <summary>A name the function also assigns or has as a parameter, that a nested function or a comprehension reads, that is read after the handlers or that a handler inside a handler binds again keeps one variable for every handler, and handlers of classes no type holds both of are refused as before.</summary>
   [TestCase("class AppError(Exception):\n    pass\n\n\nclass Missing(AppError):\n    pass\n\n\ndef f(n: int) -> str:\n    e = AppError('x')\n    try:\n        raise Missing('m')\n    except Missing as e:\n        return str(e)\n    except ValueError as e:\n        return str(e)\n", "holds values of the types")]
   [TestCase("class AppError(Exception):\n    pass\n\n\nclass Missing(AppError):\n    pass\n\n\ndef f(n: int) -> str:\n    try:\n        raise Missing('m')\n    except Missing as e:\n        def show() -> str:\n            return str(e)\n        return show()\n    except ValueError as e:\n        return str(e)\n", "holds values of the types")]
+  [TestCase("class AppError(Exception):\n    pass\n\n\nclass Missing(AppError):\n    pass\n\n\ndef f(n: int) -> str:\n    try:\n        raise Missing('m')\n    except Missing as e:\n        pass\n    except ValueError as e:\n        pass\n    return str(e)\n", "'e' may be unbound here")]
+  [TestCase("class AppError(Exception):\n    pass\n\n\nclass Missing(AppError):\n    pass\n\n\ndef f(n: int) -> str:\n    try:\n        raise Missing('m')\n    except Missing as e:\n        try:\n            raise ValueError('v')\n        except ValueError as e:\n            pass\n        return str(e)\n    except KeyError as e:\n        return str(e)\n", "holds values of the types Missing and KeyError")]
+  [TestCase("class AppError(Exception):\n    pass\n\n\nclass Missing(AppError):\n    pass\n\n\ndef f(n: int) -> str:\n    try:\n        raise Missing('m')\n    except Missing as e:\n        return ''.join([str(e) for _ in range(n)])\n    except ValueError as e:\n        return str(e)\n", "holds values of the types Missing and ValueError")]
+  [TestCase("class AppError(Exception):\n    pass\n\n\nclass Missing(AppError):\n    pass\n\n\ndef f(e: int) -> str:\n    try:\n        raise Missing('m')\n    except Missing as e:\n        return str(e)\n    except ValueError as e:\n        return str(e)\n", "holds values of the types int and Missing")]
   public void BeyondTheSubset_IsRefused(string source, string named)
     => Assert.That(PythonSnippet.Refusals(source), Has.Some.Contains(named).And.None.Contains("PLY0001"));
 
