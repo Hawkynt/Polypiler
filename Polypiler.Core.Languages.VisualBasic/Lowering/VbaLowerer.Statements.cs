@@ -333,6 +333,9 @@ internal sealed partial class VbaLowerer {
           return statement is VbaDim or VbaLocalConst or VbaExit ? lowered : [new IrTry(new IrBlock(lowered), this.Catches(handling), null)];
         case VbaFor loop when this.Script:
           return this.ResumedFor(this.Statement(loop), loop, 92, handling);
+        case VbaForEach each when this.Script && this.IsHostMember(each.Collection, "Arguments"):
+          var counted = OverArguments(each);
+          return this.ResumedFor(this.Statement(counted), counted, 92, handling);
         case VbaForEach each when this.Script:
           return this.ResumedForEach(each, handling);
         case VbaSelect when this.Script:
@@ -712,6 +715,8 @@ internal sealed partial class VbaLowerer {
   }
 
   private IEnumerable<IrStmt> CallStatement(VbaCallStatement call) {
+    if (this.HostWrite(call) is { } written)
+      return [written];
     if (call.Target is VbaMember { Target: VbaName { Name: var objectName }, Name: var method }) {
       if (string.Equals(objectName, "Err", StringComparison.OrdinalIgnoreCase)) {
         if (string.Equals(method, "Clear", StringComparison.OrdinalIgnoreCase) && call.Arguments.Count == 0)
@@ -724,8 +729,10 @@ internal sealed partial class VbaLowerer {
       }
 
       if (this.IsHost(objectName)) {
-        if (!string.Equals(method, "Echo", StringComparison.OrdinalIgnoreCase))
-          throw this.Unsupported(call.Line, $"WScript.{method}, a member of the host other than Echo");
+        if (Is(method, "Quit"))
+          return [this.Quit(call.Arguments, call.Line)];
+        if (!Is(method, "Echo"))
+          throw this.Unsupported(call.Line, $"WScript.{method}, a member of the host other than Echo and Quit");
         return [this.Echo(call.Arguments, call.Line)];
       }
 
@@ -871,6 +878,9 @@ internal sealed partial class VbaLowerer {
   /// </summary>
   private IEnumerable<IrStmt> ForEach(VbaForEach each) {
     // The holder is read only by the loop, which an error in the collection skips: what it holds is the collection's.
+    if (this.IsHostMember(each.Collection, "Arguments"))
+      return this.Statement(OverArguments(each));
+
     List<IrStmt> statements;
     if (this._inference is { Weak: true } inference) {
       inference.Weak = false;
