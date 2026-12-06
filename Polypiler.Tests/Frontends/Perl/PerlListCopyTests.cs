@@ -41,6 +41,20 @@ public sealed class PerlListCopyTests {
   public void AListAssignment_CopiesAsPerlDoes(string body, string expected)
     => Assert.That(Returned(body), Is.EqualTo(expected));
 
+  /// <summary>
+  /// #1977: an array declared with elements of one kind that is later given elements of another holds
+  /// scalars of any kind from its declaration on, as the fixpoint of ADR 0300 widens a place; nothing is refused.
+  /// </summary>
+  [TestCase("my @m = (1); my @s = ('x', 'y'); @m = (@s, 2); return join(',', @m);", "x,y,2", TestName = "An array of strings into an array of integers declared before")]
+  [TestCase("my @m = (1, 2); my @s = ('x'); @m = (@s); return scalar(@m) . $m[0];", "1x", TestName = "The widened array holds what it is given")]
+  [TestCase("my @m = (1); my @s = ('x'); @m = (@s); my @t = (2.5); @m = (@t); return $m[0] + 1;", "3.5", TestName = "An array widened once takes every kind after")]
+  [TestCase("my @m; my @s = ('x'); @m = (@s); return $m[0];", "x", TestName = "An array declared without elements, widened")]
+  public void AnArrayGivenElementsOfAnotherKind_HoldsScalarsOfAnyKind(string body, string expected) {
+    Assert.That(Returned(body), Is.EqualTo(expected));
+    var f = PerlFrontend.Import("copy.pl", $"sub f {{ {body} }}\n").Module!.Functions.Single(function => function.Name == "f");
+    Assert.That(f.Locals.First(local => local.Name == "m").Type, Is.EqualTo(IrType.List(IrType.Variant)));
+  }
+
   /// <summary>The C# of the copies compiles without complaint and, run, gives what perl gives.</summary>
   [Test]
   public void TheCSharpOfTheCopies_GivesWhatPerlGives() {
@@ -51,7 +65,6 @@ public sealed class PerlListCopyTests {
   }
 
   /// <summary>What the copy cannot hold, or a list that does not pair up, is refused rather than translated.</summary>
-  [TestCase("my @m = (1); my @s = ('x'); @m = (@s); return 1;", "PLY1720", TestName = "An array of strings into an array of integers declared before")]
   [TestCase("my %h = (a => 1); my %k = ('b', %h); return 1;", "PLY1741", TestName = "A hash where a value stands")]
   [TestCase("my @l = ('a', 'b'); my %k = @l; return 1;", "PLY1741", TestName = "An array assigned to a hash")]
   [TestCase("my %k = (a => 1, 'b'); return 1;", "PLY1741", TestName = "An odd number of elements for a hash")]

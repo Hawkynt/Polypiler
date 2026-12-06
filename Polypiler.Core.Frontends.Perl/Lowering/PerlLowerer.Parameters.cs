@@ -19,6 +19,9 @@ internal sealed partial class PerlLowerer {
   /// <summary>The types the callers pass, which the first lowering found; <see langword="null"/> during the first lowering.</summary>
   private PerlArgumentTypes? _callers;
 
+  /// <summary>The arrays that hold scalars of any kind from their declaration on, as an earlier run of the lowering found (#1977).</summary>
+  private HashSet<PerlLexical> _widened = [];
+
   /// <summary>The array- and hash-reference parameters of subs the file calls, whose callers decide their element type: the kind each takes.</summary>
   private readonly Dictionary<(string Key, int Index), IrTypeKind> _pending = [];
 

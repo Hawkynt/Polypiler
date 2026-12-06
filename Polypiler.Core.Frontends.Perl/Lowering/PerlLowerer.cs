@@ -91,6 +91,8 @@ internal sealed partial class PerlLowerer {
 
   public static PerlImportResult LowerTree(string file, PerlDocument document, IReadOnlyDictionary<string, PerlExpr?> constants, PerlImportOptions options) {
     try {
+      // The arrays given elements of another kind than those they were declared with, which hold scalars of any kind (#1977).
+      var widened = new HashSet<PerlLexical>();
       (PerlLowerer Lowerer, IrModule Module, PerlContracts Contracts) Lowered(PerlArgumentTypes? callers) {
         var packages = CollectPackageInfo(document);
         var shells = PreScanClassShells(document, packages);
@@ -100,8 +102,14 @@ internal sealed partial class PerlLowerer {
           return null;
         }
         var parsed = PerlContracts.Parse(options.Contracts, msg => new Refusal(PerlFrontend.CompileFailed, "compilation failed: " + msg, 1), ResolveNamed);
-        var made = new PerlLowerer(document, constants, packages, parsed, options) { _callers = callers };
-        return (made, made.BuildModule(file, shells), parsed);
+        while (true) {
+          var made = new PerlLowerer(document, constants, packages, parsed, options) { _callers = callers, _widened = widened };
+          try {
+            return (made, made.BuildModule(file, shells), parsed);
+          } catch (WidenArray widen) {
+            widened.Add(widen.Array);
+          }
+        }
       }
 
       // Parameters that callers pass arrays to take the callers' element types: the first lowering
@@ -848,6 +856,18 @@ internal sealed partial class PerlLowerer {
     public bool IsDoWhile { get; } = isDoWhile;
     public IrLocal? BreakFlag { get; set; }
     public IrLocal? ContinueFlag { get; set; }
+  }
+
+  /// <summary>
+  /// An array declared with elements of one kind is given elements of another (#1977): the lowering runs
+  /// again with the array holding scalars of any kind, as the fixpoint of ADR 0300 widens a place.
+  /// </summary>
+  /// <remarks>
+  /// Every place that declares an array declares a widened one with scalars of any kind, so a run never
+  /// widens the same array twice and the runs end.
+  /// </remarks>
+  private sealed class WidenArray(PerlLexical array) : Exception {
+    public PerlLexical Array { get; } = array;
   }
 
   private sealed class Refusal(DiagnosticDescriptor descriptor, string detail, int line, string? extra = null, string? cause = null) : Exception(detail) {
