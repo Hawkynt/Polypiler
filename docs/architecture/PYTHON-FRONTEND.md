@@ -160,6 +160,13 @@ with `PLY1810` where CPython would differ or no variable can hold it:
 - it is assigned by `+=`, by a chained or a tuple target, or holds a tuple;
 - its value raises when the module is imported.
 
+A module-level dict, and a list of other elements than ints, floats and members of an enum, such as
+`NAMES = {'a': 1}`, `WORDS = 'a b'.split()` or `SEEN = {}`, is such a variable too (#2057), whatever
+makes it: a display, a comprehension or a call. Every function reads and changes that one object, so
+`ALIAS = NAMES` and a change through either name are CPython's. Its type joins its value with what
+functions store in it, `SEEN[k] = 1`; the elements of a display of several scalar types are variants,
+`[1, 'two', 3.0]` a `list[variant]`. A module of such tables and no function stays refused.
+
 A name functions assign through `global` is a global variable of the IR: a number, a truth value or a str,
 or a variant where functions assign it values of several of these types (#1985). One that starts as
 `None` is an optional of what functions assign it, a variant where they assign several types or
@@ -185,6 +192,7 @@ The IR is typed, so the frontend gives every value a static type:
 | a `range` | a restartable `seq<bigint>`, iterated anew by every loop (#1870) |
 | the iterator `iter(x)` makes, `iter[T]` | `cursor<T>` (#1870) |
 | a module-level list of numbers | a global `T[]` nothing writes |
+| a module-level dict, or list of other elements | a global `map<K, V>` or `list<T>` the initializer assigns |
 
 - A **parameter** has the type of its hint - `int`, `float`, `bool`, `str`, `bytes`, `bytearray`,
   `list[T]`, `tuple[...]`, `Optional[T]`, `T | None`, `Iterator[T]`, a class or an enum, also as a
