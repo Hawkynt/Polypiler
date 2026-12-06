@@ -126,7 +126,7 @@ public sealed class O0464CallMerging : IIrPass {
 
         var variable = new IrLocal(IrPassSupport.Fresh("$" + Simple(call.Function), this._taken), call.Type);
         this.Made.Add(variable);
-        declared.Add(new IrDeclare(variable, call.Type.IsNumeric || call.Type == IrType.Bool ? new IrConst(call.Type, 0) : null));
+        declared.Add(new IrDeclare(variable, call.Type.IsNumeric || call.Type.Representation == IrType.Bool ? new IrConst(call.Type, 0) : null));
         // The first call as it is rebuilt, with what was merged inside its arguments.
         replacements[first] = rebuilt => new IrBind(variable, rebuilt);
         foreach (var merged in later)

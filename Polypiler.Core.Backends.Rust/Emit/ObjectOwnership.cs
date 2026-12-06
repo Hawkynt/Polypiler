@@ -72,7 +72,7 @@ internal sealed class ObjectOwnership {
 
   private static bool IsPlainField(IrType type) => type.IsArray && type.Element is { } element && IsValue(element) || IsValue(type);
 
-  private static bool IsValue(IrType type) => type.IsNumeric || type == IrType.Bool || type.IsEnum || type.StructType is { } nested && nested.Fields.All(field => IsValue(field.Type));
+  private static bool IsValue(IrType type) => type.IsNumeric || type.Representation == IrType.Bool || type.IsEnum || type.StructType is { } nested && nested.Fields.All(field => IsValue(field.Type));
 
   /// <summary>Every class a type names: itself, or the classes of its elements, keys, values and signature.</summary>
   private static IEnumerable<IrClassType> Mentioned(IrType? type) {

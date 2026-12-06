@@ -38,7 +38,7 @@ public static class ContractLiterals {
   }
 
   private static object Scalar(IrType type, JsonNode? literal) {
-    if (type == IrType.Bool) {
+    if (type.Representation == IrType.Bool) {
       var truth = Number(IrType.U8, literal);
       return truth.IsZero ? false : truth.IsOne ? true : throw Refused(type, literal);
     }
@@ -46,9 +46,9 @@ public static class ContractLiterals {
       throw Refused(type, literal);
 
     var number = Number(type, literal);
-    if (type == IrType.F32)
+    if (type.Representation == IrType.F32)
       return Hexadecimal(literal) ? BitConverter.Int32BitsToSingle((int)(uint)number) : (float)number;
-    if (type == IrType.F64)
+    if (type.Representation == IrType.F64)
       return Hexadecimal(literal) ? BitConverter.Int64BitsToDouble((long)(ulong)number) : (double)number;
 
     var value = (long)(ulong)(number & ulong.MaxValue);
