@@ -63,6 +63,7 @@ public static class IrShape {
       (IrGenericCompare a, IrGenericCompare b) => Same(a.Left, b.Left) && Same(a.Right, b.Right),
       (IrCollection a, IrCollection b) => a.Op == b.Op && a.Type == b.Type && All(a.Arguments, b.Arguments),
       (IrSequence a, IrSequence b) => a.Op == b.Op && a.Type == b.Type && All(a.Arguments, b.Arguments),
+      (IrCursor a, IrCursor b) => a.Op == b.Op && a.Type == b.Type && All(a.Arguments, b.Arguments),
       _ => false
     };
   }
@@ -176,6 +177,7 @@ public static class IrShape {
     IrBoundMethod { Receiver: not null } bound => bound with { Receiver = operands[0] },
     IrArraySequence => new IrArraySequence(operands[0]),
     IrSequence operation => operation with { Arguments = operands },
+    IrCursor operation => operation with { Arguments = operands },
     IrAwait => new IrAwait(operands[0]),
     IrAsync operation => operation with { Arguments = operands },
     IrForeignCall call => call with { Arguments = operands },

@@ -52,6 +52,9 @@ notices:
   - path: Polypiler.Core.Frontends.Python/THIRD-PARTY-NOTICE.Unicode.txt
     components:
       - { name: 'Unicode Character Database 16.0.0 (names, aliases, XID properties, normalization)', licence: Unicode-3.0 }
+  - path: Polypiler.Core.Frontends.Python/THIRD-PARTY-NOTICE.typeshed.txt
+    components:
+      - { name: 'typeshed stdlib stubs, module attributes per platform only (python/typeshed as bundled with mypy 2.4.0)', licence: Apache-2.0 }
   - path: Polypiler.Core.Frontends.CSharp/THIRD_PARTY_NOTICES.md
     components:
       - { name: 'Roslyn (Microsoft.CodeAnalysis.CSharp 5.3.0)', licence: MIT }

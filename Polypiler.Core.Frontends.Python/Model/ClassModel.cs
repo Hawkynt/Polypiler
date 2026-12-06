@@ -47,6 +47,23 @@ internal sealed record FieldModel(string Name, PyNode Node) {
 
 }
 
+/// <summary>
+/// A class attribute of a plain class (#1933): a name the class body binds to a constant, read through
+/// the class or through an object of it, where the class of the object may shadow it.
+/// </summary>
+/// <param name="Name">The name.</param>
+/// <param name="Value">The constant the body assigns.</param>
+/// <param name="Node">The assignment.</param>
+internal sealed record ClassAttributeModel(string Name, PyNode Value, PyNode Node) {
+
+  /// <summary>The type of the constant.</summary>
+  public PyType Type { get; set; } = PyType.Unknown;
+
+  /// <summary>The method of the IR class that reads it through an object.</summary>
+  public IrMethod? Ir { get; set; }
+
+}
+
 /// <summary>A class of the module, or a built-in exception, with what the import knows of it.</summary>
 internal sealed class ClassModel {
 
@@ -75,19 +92,25 @@ internal sealed class ClassModel {
   /// <summary>Whether <c>==</c> compares the fields: a dataclass with <c>eq=True</c> or a named tuple.</summary>
   public bool ComparesFields { get; init; }
 
-  /// <summary>The attributes of the objects, in declaration order.</summary>
+  /// <summary>The attributes of the objects the class adds to those of its base, in declaration order.</summary>
   public List<FieldModel> Fields { get; } = [];
+
+  /// <summary>The class attributes the class body binds, in declaration order (#1933).</summary>
+  public List<ClassAttributeModel> ClassAttributes { get; } = [];
+
+  /// <summary>The plain classes of the module whose base the class is (#1933).</summary>
+  public List<ClassModel> Subclasses { get; } = [];
 
   /// <summary>The parameters a construction binds its arguments to: of <c>__init__</c> without its receiver, or the fields of a dataclass with their defaults.</summary>
   public List<Variable> InitParameters { get; } = [];
 
-  /// <summary>The methods, by name: <c>__init__</c> and the special methods among them.</summary>
+  /// <summary>The methods the class itself defines, by name: <c>__init__</c> and the special methods among them.</summary>
   public Dictionary<string, FunctionModel> Methods { get; } = [];
 
   /// <summary>The members of an enum, with their values, in definition order.</summary>
   public List<(string Name, long Value, PyNode Node)> Members { get; } = [];
 
-  /// <summary>The exception class of the module or the built-in exception a class of exceptions derives from.</summary>
+  /// <summary>The class it derives from: of exceptions the exception class of the module or the built-in exception, of a plain class a plain class of the module (#1933).</summary>
   public ClassModel? Base { get; init; }
 
   /// <summary>The IR class of objects and exceptions; <see langword="null"/> for an enum.</summary>
@@ -96,8 +119,14 @@ internal sealed class ClassModel {
   /// <summary>The IR enum of an enum; otherwise <see langword="null"/>.</summary>
   public IrEnumType? EnumType { get; set; }
 
-  /// <summary>The constructor of the IR class, which <c>__init__</c> is.</summary>
+  /// <summary>The constructor of the IR class, which <c>__init__</c> is; of a class in a hierarchy one that sets nothing (#1933).</summary>
   public IrConstructor? Constructor { get; set; }
+
+  /// <summary>
+  /// Of a class in a hierarchy (#1933), the function that makes an object: the object constructed, then
+  /// the <c>__init__</c> of its class called on it as a method, so that a call in it reaches the overrides.
+  /// </summary>
+  public string? Factory { get; set; }
 
   /// <summary>The methods of the IR class, by their Python names.</summary>
   public Dictionary<string, IrMethod> IrMethods { get; } = [];
@@ -114,11 +143,29 @@ internal sealed class ClassModel {
   /// <summary>Whether objects of the class are records: a plain class, a dataclass or a named tuple.</summary>
   public bool IsRecord => this.Kind is ClassKind.Plain or ClassKind.Dataclass or ClassKind.NamedTuple;
 
-  /// <summary>An attribute by its name, or <see langword="null"/>.</summary>
-  public FieldModel? Field(string name) => this.Fields.FirstOrDefault(field => field.Name == name);
+  /// <summary>Whether the class is a plain class with a base or with subclasses: its methods are dispatched by the class of the object (#1933).</summary>
+  public bool InHierarchy => this.Kind == ClassKind.Plain && (this.Base is not null || this.Subclasses.Count > 0);
 
-  /// <summary>A method by its name, or <see langword="null"/>.</summary>
-  public FunctionModel? Method(string name) => this.Methods.GetValueOrDefault(name);
+  /// <summary>The class and its bases, the class first.</summary>
+  public IEnumerable<ClassModel> Lineage {
+    get {
+      for (var current = this; current is not null; current = current.Base)
+        yield return current;
+    }
+  }
+
+  /// <summary>An attribute of the objects by its name, of the class or of a base, or <see langword="null"/>.</summary>
+  public FieldModel? Field(string name) => this.Lineage.SelectMany(type => type.Fields).FirstOrDefault(field => field.Name == name);
+
+  /// <summary>A method by its name, the class's own or the nearest base's, or <see langword="null"/>.</summary>
+  public FunctionModel? Method(string name) => this.Lineage.Select(type => type.Methods.GetValueOrDefault(name)).FirstOrDefault(method => method is not null);
+
+  /// <summary>A class attribute by its name, the class's own or the nearest base's, or <see langword="null"/>.</summary>
+  public ClassAttributeModel? ClassAttribute(string name) => this.Lineage.SelectMany(type => type.ClassAttributes).FirstOrDefault(attribute => attribute.Name == name);
+
+  /// <summary>Whether a subclass, at any depth, defines a method or binds a class attribute of the name: then reading it through an object dispatches.</summary>
+  public bool RedefinedBelow(string name)
+    => this.Subclasses.Any(below => below.Methods.ContainsKey(name) || below.ClassAttributes.Any(attribute => attribute.Name == name) || below.RedefinedBelow(name));
 
   /// <summary>Whether the class is the class or derives from it.</summary>
   public bool DerivesFrom(ClassModel other) {

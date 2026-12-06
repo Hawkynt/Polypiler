@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Polypiler.Core.Frontends.Python.Ast;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Frontends.Python.Model;
@@ -67,7 +68,28 @@ internal enum PyKind {
   Variant,
 
   /// <summary>A file object of <c>open()</c> (#1761): its element is <c>str</c> for a text file, <c>bytes</c> for a binary one.</summary>
-  File
+  File,
+
+  /// <summary>The iterator <c>iter(x)</c> makes (#1870): the IR's cursor, which <c>next</c> steps and no loop closes.</summary>
+  Cursor,
+
+  /// <summary>
+  /// A <c>range</c> (#1870): iterable anew by every <c>for</c>, a restartable sequence of the IR, and no
+  /// iterator, so <c>next</c> of one is CPython's <c>TypeError</c>. Its element is <c>int</c>.
+  /// </summary>
+  Range,
+
+  /// <summary>
+  /// A function a callback parameter holds (#1911): the types of its parameters, its result, and the
+  /// functions of the import that reach it, which a call through it passes its arguments' types to.
+  /// </summary>
+  Function,
+
+  /// <summary>
+  /// The class <c>type(x)</c> gives (#1927), which the import holds only as its text,
+  /// <c>&lt;class 'name'&gt;</c>, for the places that read nothing but that text.
+  /// </summary>
+  Class
 
 }
 
@@ -78,13 +100,22 @@ internal enum PyKind {
 /// </summary>
 internal sealed class PyType : IEquatable<PyType> {
 
-  private PyType(PyKind kind, PyType? element = null, IReadOnlyList<PyType>? items = null, ClassModel? @class = null, PyType? key = null) {
+  private PyType(PyKind kind, PyType? element = null, IReadOnlyList<PyType>? items = null, ClassModel? @class = null, PyType? key = null, IReadOnlyList<FunctionModel>? targets = null, IReadOnlyList<PyNode>? lambdas = null, bool frozen = false) {
     this.Kind = kind;
     this.Element = element;
     this.Items = items ?? [];
     this.Class = @class;
     this.Key = key;
+    this.Targets = targets ?? [];
+    this.Lambdas = lambdas ?? [];
+    this.IsFrozen = frozen;
   }
+
+  /// <summary>The functions of the import a function value can be, in the order they were met; empty for every other type.</summary>
+  public IReadOnlyList<FunctionModel> Targets { get; }
+
+  /// <summary>The lambdas a function value can be (#1920), in the order they were met; empty for every other type.</summary>
+  public IReadOnlyList<PyNode> Lambdas { get; }
 
   /// <summary>The shape.</summary>
   public PyKind Kind { get; }
@@ -94,6 +125,9 @@ internal sealed class PyType : IEquatable<PyType> {
 
   /// <summary>The key type of a dict; otherwise <see langword="null"/>.</summary>
   public PyType? Key { get; }
+
+  /// <summary>Whether a set is a <c>frozenset</c>, which nothing changes; a frozenset and a set are two types.</summary>
+  public bool IsFrozen { get; }
 
   /// <summary>The types of the positions of a tuple; empty for every other type.</summary>
   public IReadOnlyList<PyType> Items { get; }
@@ -143,14 +177,27 @@ internal sealed class PyType : IEquatable<PyType> {
   /// <summary>The values a generator produces.</summary>
   public static PyType Iterator(PyType element) => new(PyKind.Iterator, element);
 
+  /// <summary>The iterator <c>iter(x)</c> makes of values of a type.</summary>
+  public static PyType Cursor(PyType element) => new(PyKind.Cursor, element);
+
+  /// <summary>A <c>range</c> of ints.</summary>
+  public static PyType Range { get; } = new(PyKind.Range, Int);
+
   /// <summary>A table of numbers of the module.</summary>
   public static PyType Table(PyType element) => new(PyKind.Table, element);
 
   /// <summary>A dict from keys of a type to values of a type.</summary>
   public static PyType Dict(PyType key, PyType value) => new(PyKind.Dict, value, key: key);
 
-  /// <summary>A set of elements of a type.</summary>
-  public static PyType Set(PyType element) => new(PyKind.Set, element);
+  /// <summary>A set of elements of a type, or a <c>frozenset</c> of them.</summary>
+  public static PyType Set(PyType element, bool frozen = false) => new(PyKind.Set, element, frozen: frozen);
+
+  /// <summary>A function taking values of the parameter types and returning one of the result type, one of the targets or of the lambdas.</summary>
+  public static PyType Function(IReadOnlyList<PyType> parameters, PyType result, IReadOnlyList<FunctionModel> targets, IReadOnlyList<PyNode>? lambdas = null)
+    => new(PyKind.Function, result, parameters, targets: targets, lambdas: lambdas);
+
+  /// <summary>The class <c>type(x)</c> gives, held as its text.</summary>
+  public static PyType ClassOfValue { get; } = new(PyKind.Class);
 
   /// <summary>A value of several scalar types.</summary>
   public static PyType Variant { get; } = new(PyKind.Variant);
@@ -175,7 +222,10 @@ internal sealed class PyType : IEquatable<PyType> {
 
   /// <inheritdoc/>
   public bool Equals(PyType? other)
-    => other is not null && this.Kind == other.Kind && Equals(this.Element, other.Element) && Equals(this.Key, other.Key) && ReferenceEquals(this.Class, other.Class) && this.Items.SequenceEqual(other.Items);
+    => other is not null && this.Kind == other.Kind && Equals(this.Element, other.Element) && Equals(this.Key, other.Key) && ReferenceEquals(this.Class, other.Class) && this.Items.SequenceEqual(other.Items)
+      && this.Targets.Count == other.Targets.Count && this.Targets.All(target => other.Targets.Contains(target))
+      && this.Lambdas.Count == other.Lambdas.Count && this.Lambdas.All(lambda => other.Lambdas.Contains(lambda))
+      && this.IsFrozen == other.IsFrozen;
 
   /// <inheritdoc/>
   public override bool Equals(object? obj) => this.Equals(obj as PyType);
@@ -203,11 +253,15 @@ internal sealed class PyType : IEquatable<PyType> {
     PyKind.Object or PyKind.Enum => this.Class!.Name,
     PyKind.Optional => $"{this.Element} | None",
     PyKind.Iterator => $"Iterator[{this.Element}]",
+    PyKind.Cursor => $"iter[{this.Element}]",
+    PyKind.Range => "range",
     PyKind.Table => $"tuple[{this.Element}, ...]",
     PyKind.Dict => $"dict[{this.Key}, {this.Element}]",
-    PyKind.Set => $"set[{this.Element}]",
+    PyKind.Set => $"{(this.IsFrozen ? "frozenset" : "set")}[{this.Element}]",
     PyKind.Variant => "None | bool | int | float | str",
     PyKind.File => this.Element!.Kind == PyKind.Bytes ? "BufferedIOBase" : "TextIOWrapper",
+    PyKind.Function => $"Callable[[{string.Join(", ", this.Items)}], {this.Element}]",
+    PyKind.Class => "type",
     _ => "unknown"
   };
 
@@ -230,12 +284,15 @@ internal static class PyTypes {
     PyKind.Enum => type.Class!.EnumType!.Type,
     PyKind.Optional => IsReference(type.Element!) ? Ir(type.Element!) : IrType.Optional(Held(type.Element!)),
     PyKind.Iterator => IrType.Sequence(Ir(type.Element!), false),
+    PyKind.Cursor => IrType.Cursor(Ir(type.Element!)),
+    PyKind.Range => IrType.Sequence(IrType.BigInt, true),
     PyKind.Table => IrType.Array(Held(type.Element!)),
     // A key and an element of a set are held as a field holds them: the IR keeps no bigint key.
     PyKind.Dict => IrType.Map(Held(type.Key!), Ir(type.Element!), MapOrder.Insertion),
     PyKind.Set => IrType.Set(Held(type.Element!), MapOrder.Insertion),
     PyKind.Variant => IrType.Variant,
     PyKind.File => IrType.Object(PyFileClass.Of(type.Element!.Kind == PyKind.Bytes).Type),
+    PyKind.Function => IrType.Function(new IrFunctionType([.. type.Items.Select(Ir)], Ir(type.Element!))),
     _ => throw new ArgumentOutOfRangeException(nameof(type), type, "An unknown type has no IR type.")
   };
 
@@ -262,8 +319,8 @@ internal static class PyTypes {
     => type.Kind is PyKind.Int or PyKind.Bool or PyKind.Str
       || (type.Kind == PyKind.Object && type.Class!.Kind == ClassKind.Plain && type.Class.Method("__eq__") is null);
 
-  /// <summary>Whether a type can be a value of a dict: anything a list can hold but an optional, <c>None</c> and a generator.</summary>
-  public static bool Mappable(PyType type) => type.Kind is not (PyKind.Optional or PyKind.None or PyKind.Iterator or PyKind.Unknown);
+  /// <summary>Whether a type can be a value of a dict: anything a list can hold but an optional, <c>None</c>, a generator and a range.</summary>
+  public static bool Mappable(PyType type) => type.Kind is not (PyKind.Optional or PyKind.None or PyKind.Iterator or PyKind.Range or PyKind.Unknown);
 
   /// <summary>Whether a type is a number: <c>bool</c>, <c>int</c> or <c>float</c>.</summary>
   public static bool IsNumber(PyType type) => type.IsNumber;
@@ -297,16 +354,21 @@ internal static class PyTypes {
     if (first.Kind != second.Kind)
       return null;
 
+    // Two objects of one hierarchy of plain classes: of the nearest class both derive from (#1933).
+    if (first.Kind == PyKind.Object && first.Class!.Kind == ClassKind.Plain && second.Class!.Kind == ClassKind.Plain)
+      return first.Class.Lineage.FirstOrDefault(second.Class.DerivesFrom) is { } common ? PyType.Object(common) : null;
+
     switch (first.Kind) {
-      case PyKind.List or PyKind.Iterator or PyKind.Table:
+      case PyKind.List or PyKind.Iterator or PyKind.Table or PyKind.Cursor:
         // Elements are never converted: a list of int is no list of float.
         return Exact(first.Element!, second.Element!) is { } element ? first.Kind switch {
           PyKind.List => PyType.List(element),
           PyKind.Iterator => PyType.Iterator(element),
+          PyKind.Cursor => PyType.Cursor(element),
           _ => PyType.Table(element)
         } : null;
-      case PyKind.Set:
-        return Exact(first.Element!, second.Element!) is { } member ? PyType.Set(member) : null;
+      case PyKind.Set when first.IsFrozen == second.IsFrozen:
+        return Exact(first.Element!, second.Element!) is { } member ? PyType.Set(member, first.IsFrozen) : null;
       case PyKind.Dict:
         return Exact(first.Key!, second.Key!) is { } key && Exact(first.Element!, second.Element!) is { } value ? PyType.Dict(key, value) : null;
       case PyKind.Tuple when first.Items.Count == second.Items.Count:
@@ -319,6 +381,17 @@ internal static class PyTypes {
         }
 
         return PyType.Tuple(items);
+      case PyKind.Function when first.Items.Count == second.Items.Count:
+        // Two functions of one signature: a call through the value may call either.
+        var parameters = new List<PyType>();
+        foreach (var (a, b) in first.Items.Zip(second.Items)) {
+          if (Exact(a, b) is not { } parameter)
+            return null;
+
+          parameters.Add(parameter);
+        }
+
+        return Exact(first.Element!, second.Element!) is { } result ? PyType.Function(parameters, result, [.. first.Targets.Union(second.Targets)], [.. first.Lambdas.Union(second.Lambdas)]) : null;
       default:
         return null;
     }
@@ -332,6 +405,17 @@ internal static class PyTypes {
   /// </summary>
   public static PyType? Unite(PyType first, PyType second)
     => Join(first, second) ?? (Dynamic(first) && Dynamic(second) ? PyType.Variant : null);
+
+  /// <summary>
+  /// The type of a value that is one of two operands as it stands, as <c>a or b</c> gives (#1985):
+  /// numbers of two types are no wider number but a variant, since the operand keeps its own type
+  /// (<c>n &gt; 2 and n * 2</c> is <c>False</c> or an <c>int</c>); else as <see cref="Unite"/>.
+  /// </summary>
+  public static PyType? Either(PyType first, PyType second)
+    => Numeric(first) is { } a && Numeric(second) is { } b && a != b && Dynamic(first) && Dynamic(second) ? PyType.Variant : Unite(first, second);
+
+  /// <summary>The number a type holds, itself or as an optional; <see langword="null"/> for any other type.</summary>
+  private static PyType? Numeric(PyType type) => (type.Kind == PyKind.Optional ? type.Element! : type) is { IsNumber: true } number ? number : null;
 
   /// <summary>Whether a value of the type can be held in a variant: a scalar, a str, an optional of one or a variant.</summary>
   public static bool Dynamic(PyType type)
