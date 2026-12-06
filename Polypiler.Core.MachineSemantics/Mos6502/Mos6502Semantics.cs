@@ -136,8 +136,13 @@ public sealed class Mos6502Semantics : IInstructionSemantics {
         break;
       case Mnemonic.CLC or Mnemonic.SEC or Mnemonic.CLI or Mnemonic.SEI or Mnemonic.CLV or Mnemonic.CLD or Mnemonic.SED:
         var (flag, value) = instruction.Mnemonic switch {
-          Mnemonic.CLC => (C, 0UL), Mnemonic.SEC => (C, 1UL), Mnemonic.CLI => (I, 0UL), Mnemonic.SEI => (I, 1UL),
-          Mnemonic.CLV => (V, 0UL), Mnemonic.CLD => (D, 0UL), _ => (D, 1UL)
+          Mnemonic.CLC => (C, 0UL),
+          Mnemonic.SEC => (C, 1UL),
+          Mnemonic.CLI => (I, 0UL),
+          Mnemonic.SEI => (I, 1UL),
+          Mnemonic.CLV => (V, 0UL),
+          Mnemonic.CLD => (D, 0UL),
+          _ => (D, 1UL)
         };
         code.SetFlag(flag, FragmentBuilder.Constant(value));
         break;
@@ -197,8 +202,12 @@ public sealed class Mos6502Semantics : IInstructionSemantics {
 
   private static void Transfer(FragmentBuilder code, Mnemonic mnemonic) {
     var (from, to) = mnemonic switch {
-      Mnemonic.TAX => (A, X), Mnemonic.TAY => (A, Y), Mnemonic.TXA => (X, A), Mnemonic.TYA => (Y, A),
-      Mnemonic.TSX => (SP, X), _ => (X, SP)
+      Mnemonic.TAX => (A, X),
+      Mnemonic.TAY => (A, Y),
+      Mnemonic.TXA => (X, A),
+      Mnemonic.TYA => (Y, A),
+      Mnemonic.TSX => (SP, X),
+      _ => (X, SP)
     };
     var value = code.Read(from);
     code.Write(to, value);
@@ -237,8 +246,14 @@ public sealed class Mos6502Semantics : IInstructionSemantics {
 
   private static void Branch(FragmentBuilder code, Mnemonic mnemonic) {
     var (flag, whenSet) = mnemonic switch {
-      Mnemonic.BPL => (N, false), Mnemonic.BMI => (N, true), Mnemonic.BVC => (V, false), Mnemonic.BVS => (V, true),
-      Mnemonic.BCC => (C, false), Mnemonic.BCS => (C, true), Mnemonic.BNE => (Z, false), _ => (Z, true)
+      Mnemonic.BPL => (N, false),
+      Mnemonic.BMI => (N, true),
+      Mnemonic.BVC => (V, false),
+      Mnemonic.BVS => (V, true),
+      Mnemonic.BCC => (C, false),
+      Mnemonic.BCS => (C, true),
+      Mnemonic.BNE => (Z, false),
+      _ => (Z, true)
     };
     code.Op(MachineOpcode.Eq, MachineType.Bool, code.Flag(flag), FragmentBuilder.Constant(whenSet ? 1UL : 0));
   }
