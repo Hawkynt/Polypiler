@@ -58,7 +58,7 @@ public sealed class O0100Rotate : ExpressionRule {
 
   private static IrExpr? Variable(IrExpr expression, RuleContext context, IrExpr count) {
     var variable = Core(count);
-    if (variable.Type != IrType.I32 || !IrShape.IsTrapFree(variable))
+    if (variable.Type.Representation != IrType.I32 || !IrShape.IsTrapFree(variable))
       return null;
 
     IrExpr? atom = null;

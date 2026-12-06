@@ -13,10 +13,10 @@ public static class IrOperators {
   /// <returns><see langword="true"/> when the operator applies.</returns>
   /// <remarks>Of the operators on one operand only the complement applies to an enum, of 32 or 64 bits.</remarks>
   public static bool Accepts(IrUnaryOp op, IrType operand) => operand.IsBigInt ? IrBigInts.Accepts(op) : (!operand.IsEnum || op == IrUnaryOp.BitNot) && op switch {
-    IrUnaryOp.Negate => operand.IsFloat || operand == IrType.I32 || operand == IrType.I64,
-    IrUnaryOp.NegateChecked => operand == IrType.I32 || operand == IrType.I64,
+    IrUnaryOp.Negate => operand.IsFloat || operand.Representation == IrType.I32 || operand.Representation == IrType.I64,
+    IrUnaryOp.NegateChecked => operand.Representation == IrType.I32 || operand.Representation == IrType.I64,
     IrUnaryOp.BitNot => operand.IsWideInteger,
-    _ => operand == IrType.Bool
+    _ => operand.Representation == IrType.Bool
   };
 
   /// <summary>Whether a binary operator is defined on a pair of operand types.</summary>
@@ -35,9 +35,9 @@ public static class IrOperators {
     : left.IsEnum || right.IsEnum
     ? right == left && (op is IrBinaryOp.Equal or IrBinaryOp.NotEqual || (op is IrBinaryOp.And or IrBinaryOp.Or or IrBinaryOp.Xor && left.IsWideInteger))
     : op switch {
-      IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr => left == IrType.Bool && right == IrType.Bool,
-      IrBinaryOp.Equal or IrBinaryOp.NotEqual => (left.IsArithmetic || left == IrType.Bool) && right == left,
-      IrBinaryOp.ShiftLeft or IrBinaryOp.ShiftRight or IrBinaryOp.ShiftRightLogical => left.IsWideInteger && right == IrType.I32,
+      IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr => left.Representation == IrType.Bool && right.Representation == IrType.Bool,
+      IrBinaryOp.Equal or IrBinaryOp.NotEqual => (left.IsArithmetic || left.Representation == IrType.Bool) && right == left,
+      IrBinaryOp.ShiftLeft or IrBinaryOp.ShiftRight or IrBinaryOp.ShiftRightLogical => left.IsWideInteger && right.Representation == IrType.I32,
       IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked or IrBinaryOp.MultiplyChecked
         or IrBinaryOp.And or IrBinaryOp.Or or IrBinaryOp.Xor => left.IsWideInteger && right == left,
       _ => left.IsArithmetic && right == left
@@ -88,16 +88,16 @@ public static class IrOperators {
     bool Float(IrType type) => type.IsFloat;
     return op switch {
       IrIntrinsicOp.ArrayOf => Table(result) && arguments.All(argument => argument == result.Element),
-      IrIntrinsicOp.ArrayCopy => result == IrType.Void && Are(Copied, type => type.IsWord, Same, type => type.IsWord, type => type.IsWord),
-      IrIntrinsicOp.ArrayFill => result == IrType.Void && Are(Numbers, type => type == first.Element),
-      IrIntrinsicOp.ArrayClear => result == IrType.Void && Are(Numbers),
+      IrIntrinsicOp.ArrayCopy => result.Representation == IrType.Void && Are(Copied, type => type.IsWord, Same, type => type.IsWord, type => type.IsWord),
+      IrIntrinsicOp.ArrayFill => result.Representation == IrType.Void && Are(Numbers, type => type == first.Element),
+      IrIntrinsicOp.ArrayClear => result.Representation == IrType.Void && Are(Numbers),
       IrIntrinsicOp.Abs => result == first && Are(Float),
       IrIntrinsicOp.Min or IrIntrinsicOp.Max => result == first && Are(Float, Same),
-      IrIntrinsicOp.Sign => result == IrType.I32 && Are(Float),
-      IrIntrinsicOp.FloatBits => Are(type => type.IsFloat) && result == (first == IrType.F64 ? IrType.I64 : IrType.I32),
-      IrIntrinsicOp.BitsFloat => Are(type => type == IrType.I32 || type == IrType.I64) && result == (first == IrType.I64 ? IrType.F64 : IrType.F32),
-      IrIntrinsicOp.ToInt32 => result == IrType.I32 && Are(type => type == IrType.F64),
-      IrIntrinsicOp.ToUint32 => result == IrType.U32 && Are(type => type == IrType.F64),
+      IrIntrinsicOp.Sign => result.Representation == IrType.I32 && Are(Float),
+      IrIntrinsicOp.FloatBits => Are(type => type.IsFloat) && result == (first.Representation == IrType.F64 ? IrType.I64 : IrType.I32),
+      IrIntrinsicOp.BitsFloat => Are(type => type.Representation == IrType.I32 || type.Representation == IrType.I64) && result == (first.Representation == IrType.I64 ? IrType.F64 : IrType.F32),
+      IrIntrinsicOp.ToInt32 => result.Representation == IrType.I32 && Are(type => type.Representation == IrType.F64),
+      IrIntrinsicOp.ToUint32 => result.Representation == IrType.U32 && Are(type => type.Representation == IrType.F64),
       _ => result == first && Are(type => type.IsFloat)
     };
   }
@@ -146,7 +146,7 @@ public static class IrOperators {
   /// <param name="value">The number; for <c>f32</c> it is rounded to binary32 first.</param>
   /// <returns>The value of <see cref="IrConst.Value"/> for the number.</returns>
   public static long Bits(IrType type, double value)
-    => type == IrType.F32 ? BitConverter.SingleToInt32Bits((float)value) : BitConverter.DoubleToInt64Bits(value);
+    => type.Representation == IrType.F32 ? BitConverter.SingleToInt32Bits((float)value) : BitConverter.DoubleToInt64Bits(value);
 
   /// <summary>
   /// ECMA-262's <c>ToInt32</c> and <c>ToUint32</c>: the number without its fraction, modulo 2^32, as
@@ -177,7 +177,7 @@ public static class IrOperators {
   /// <param name="bits">The value of <see cref="IrConst.Value"/>.</param>
   /// <returns>The number; a binary32 one widened exactly.</returns>
   public static double Float(IrType type, long bits)
-    => type == IrType.F32 ? BitConverter.Int32BitsToSingle((int)bits) : BitConverter.Int64BitsToDouble(bits);
+    => type.Representation == IrType.F32 ? BitConverter.Int32BitsToSingle((int)bits) : BitConverter.Int64BitsToDouble(bits);
 
   /// <summary>Whether every value of one integer type is also a value of another.</summary>
   /// <param name="type">The type that is to hold the values.</param>

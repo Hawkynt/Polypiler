@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using Polypiler.Backends.Testing;
 using Polypiler.Core;
 using Polypiler.Core.Backends.JavaScript;
 using Polypiler.Core.Backends.Perl;
@@ -129,10 +130,16 @@ public sealed class StandardOutputTests {
   }
 
   [Test]
-  public void BackendsWithoutAnOutputMappingDiagnoseTheStatement() {
+  public void JavaScriptOnNodeWritesTheLineToTheProcess() {
     var module = OutputEffectFixture.Module();
-    AssertRefusesOutput(JavaScriptEmitter.Check(module, JavaScriptProfile.Parse("es2022")));
+    Assert.That(LegalizedJavaScript.Check(module, JavaScriptProfile.Parse("es2022")), Is.Empty);
+    Assert.That(LegalizedJavaScript.Emit(module, JavaScriptProfile.Parse("es2022"))[0].Content, Does.Contain("$hostWrite(process.stdout, \"\\n\");"));
   }
+
+  [Test]
+  public void BackendsWithoutAnOutputMappingDiagnoseTheStatement()
+    => Assert.That(JavaScriptEmitter.Check(OutputEffectFixture.Module(), JavaScriptProfile.Parse("es2022", "iife", "Lib")).Select(problem => problem.Message),
+      Has.Some.Contains("HostWrite"));
 
   [Test]
   public void PythonBackendEmitsPrintForStandardOutput() {
@@ -166,9 +173,6 @@ public sealed class StandardOutputTests {
       Assert.That(source, Does.Contain("println!"), profile.Name);
     }
   }
-
-  private static void AssertRefusesOutput(IReadOnlyList<Diagnostic> diagnostics)
-    => Assert.That(diagnostics.Select(problem => problem.Message), Has.Some.Contains("WriteLine"));
 
   private static IrModule[] Variants(IrModule module) => [
     module,

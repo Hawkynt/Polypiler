@@ -27,7 +27,7 @@ internal sealed partial class VbaLowerer {
 
   /// <summary>The result of a built-in that gives <c>Null</c> where one of its string arguments is <c>Null</c>.</summary>
   private VbaValue NullThrough(VbaValue result, List<IrExpr> nulls, int line) {
-    var isNull = nulls.Aggregate((left, right) => new IrBinary(IrBinaryOp.Or, left, right));
+    var isNull = nulls.Aggregate((left, right) => new IrBinary(IrBinaryOp.LogicalOr, left, right));
     return new(new IrConditional(isNull, new IrVariantOf(IrVariantTag.Null, null), this.Box(result, line)), VbaType.Variant) { Tags = VbaTags.Null | TagsOf(result) };
   }
 

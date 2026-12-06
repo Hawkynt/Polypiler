@@ -99,7 +99,7 @@ public static partial class IrInterpreter {
         this.Session?.Record(lambda.Parameters[index], arguments[index]);
       }
 
-      if (this.Run(lambda.Body, frame) != Flow.Return && lambda.ReturnType != IrType.Void)
+      if (this.Run(lambda.Body, frame) != Flow.Return && lambda.ReturnType.Representation != IrType.Void)
         throw new InvalidOperationException("A lambda ended without returning a value.");
 
       return frame.Result;

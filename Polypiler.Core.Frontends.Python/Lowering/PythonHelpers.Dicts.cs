@@ -69,6 +69,33 @@ internal sealed partial class PythonHelpers {
         Return(Ref(copy)));
     });
 
+  /// <summary><c>s.update(it)</c>: the elements of a sequence inserted into a set, each as the set holds it.</summary>
+  public IrCall SetInsertAll(IrExpr set, IrExpr sequence, IrType setType)
+    => this.Call($"PySetInsertAll_{Name(sequence.Type)}_{Name(setType)}", IrType.Void, [set, sequence], name => {
+      var (target, source, item) = (Local("set", setType), Local("source", sequence.Type), Local("item", sequence.Type.Element!));
+      return Function(name, IrType.Void, [target, source], [item],
+        new IrForEachSequence(item, Ref(source), Block(Insert(Ref(target), Fit(Ref(item), setType.Element!)))));
+    });
+
+  /// <summary><c>d.update(other)</c>: each pair of the other dict stored in its order; a dict updated from itself stays as it is.</summary>
+  public IrCall DictUpdate(IrExpr map, IrExpr other, IrType mapType)
+    => this.Call($"PyDictUpdate_{Name(mapType)}", IrType.Void, [map, other], name => {
+      var (target, source, key, value) = (Local("map", mapType), Local("other", mapType), Local("key", mapType.Key!), Local("value", mapType.Element!));
+      return Function(name, IrType.Void, [target, source], [key, value],
+        If(new IrReferenceEquals(Ref(target), Ref(source)), new IrReturn(null)),
+        new IrForEachCollection(Ref(source), EnumerationMode.Live, key, value, Block(Put(Ref(target), Ref(key), Ref(value)))));
+    });
+
+  /// <summary><c>d.setdefault(k, v)</c>: the value of a key present, else the default stored and returned.</summary>
+  public IrCall DictSetDefault(IrExpr map, IrExpr key, IrExpr fallback, IrType mapType)
+    => this.Call($"PyDictSetDefault_{Name(mapType)}", mapType.Element!, [map, key, fallback], name => {
+      var (m, k, d) = (Local("map", mapType), Local("key", mapType.Key!), Local("fallback", mapType.Element!));
+      return Function(name, mapType.Element!, [m, k, d], [],
+        If(Has(Ref(m), Ref(k)), Return(Lookup(Ref(m), Ref(k)))),
+        Put(Ref(m), Ref(k), Ref(d)),
+        Return(Ref(d)));
+    });
+
   /// <summary><c>s.copy()</c> and <c>set(s)</c>: a new set of the same elements.</summary>
   public IrCall SetCopy(IrExpr set, IrType setType)
     => this.Call($"PySetCopy_{Name(setType)}", setType, [set], name => {

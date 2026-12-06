@@ -14,9 +14,11 @@ public static partial class JavaScriptEmitter {
     /// process refuses it, once per operation.
     /// </summary>
     private JsExpression Host(IrHost operation) {
-      if (!this._capabilities.Has(IrHostOperations.IsFile(operation.Op) ? "process.getBuiltinModule" : "process", this._profile)) {
-        // A write of the process and one of a file share their name, not their refusal.
-        var refusal = IrHostOperations.Refusal(operation.Op, this._profile.LevelName);
+      var clock = IrHostOperations.IsClock(operation.Op);
+      if (clock || !this._capabilities.Has(IrHostOperations.IsFile(operation.Op) ? "process.getBuiltinModule" : "process", this._profile)) {
+        // A write of the process and one of a file share their name, not their refusal. The clock
+        // (#2067) is not written yet in any profile (#2068).
+        var refusal = clock ? IrHostOperations.ClockRefusal(operation.Op, "JavaScript") : IrHostOperations.Refusal(operation.Op, this._profile.LevelName);
         if (this._refused.Add(refusal))
           this._problems.Add(InexpressibleDescriptor.At(refusal));
 
