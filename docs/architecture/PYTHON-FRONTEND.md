@@ -630,13 +630,46 @@ backend refuses the clock.
   - nanoseconds beyond the 64 bits of `PyTime_t`, infinities included, are
     `OverflowError('timestamp out of range for C PyTime_t')`;
   - a negative length is `ValueError('sleep length must be non-negative')`, after rounding away from
-    zero (`_PyTime_ROUND_TIMEOUT`), so -1e-10 is negative and 1e-10 sleeps one nanosecond.
-
-  The one difference from CPython: a length within those 64 bits that the platform rejects as too
-  long (Linux's `EINVAL` from about 292 years on) sleeps instead of raising `OSError`.
+    zero (`_PyTime_ROUND_TIMEOUT`), so -1e-10 is negative and 1e-10 sleeps one nanosecond;
+  - a deadline, the monotonic clock plus the length saturated at the 64 bits, that reaches their
+    maximum is `OSError(22, 'Invalid argument')`, as Linux's `clock_nanosleep` rejects it, so
+    `time.sleep(9223372036)` raises once the clock is past 0.854775807 s.
 - A keyword, a wrong count of arguments, and an argument of another type raise `TypeError` in
-  CPython, and the import refuses them with `PLY1802`. The calendar (`localtime`, `gmtime`,
-  `strftime` and the rest) is `PLY1833`, naming the call (#2069).
+  CPython, and the import refuses them with `PLY1802`.
+
+### The calendar
+
+`time.gmtime`, `localtime`, `mktime`, `asctime`, `ctime`, `strftime` and `struct_time` (#2069) compute
+the calendar in the IR over the clock and the host's offset from UTC (`LocalOffset`, #2067). The
+reference is CPython 3.14 on Linux with glibc; on other platforms a run takes the platform's offsets,
+and what only glibc answers is refused.
+
+- A `struct_time` is its nine fields and `tm_gmtoff`. `gmtime` and `localtime` take no argument,
+  `None`, an `int` or a `float` (floored, `ValueError` for a NaN, `OverflowError` for a timestamp
+  beyond `time_t`, and glibc's `OSError` of errno 75, 'Value too large for defined data type', for a year
+  beyond C's `int`; a year past `INT_MAX` wraps as CPython's `tm_year + 1900` does); `struct_time` takes a tuple
+  of nine. Indexing,
+  `len`, the `tm_*` attributes and `str()` read it; `tm_gmtoff` and `tm_zone` of a `struct_time` made
+  from a tuple are `None`.
+- `localtime`'s offset comes from the host's zone rules. Before 1677 it is the offset of the earliest
+  instant, after 2262 that of the first year from 2040 with the same leap-ness and weekday of
+  1 January. `tm_isdst` is the offset being above the lower of the offsets 183 days either side, as
+  the zone rules of the reference give it; `tm_zone`, and `tm_isdst` where the offset alone cannot
+  tell it (Dublin's winter, Moscow 2011), need the zone's own names and flags and are `PLY1833` (#2077).
+  The offset of local mean time, before a zone's first change (Berlin before 1893: 3208 seconds), is
+  whole minutes in C# and JavaScript (3240 and 3180), as .NET and `Date` read it; glibc, which
+  CPython reads, and the interpreter keep the seconds.
+- `asctime`, `ctime` and `strftime` check a tuple as CPython's `gettmarg` and `checktm` do, with their
+  messages. `strftime` takes a constant format of `%a %A %b %B %d %H %I %j %m %M %p %S %U %w %W %y %Y
+  %z %%` in the C locale; `%Z` and the other directives are `PLY1833`.
+- `mktime` takes a tuple whose `tm_isdst` is the constant -1 and searches for the instant as glibc does
+  (gnulib's `mktime.c`, converted, with its `ranged_convert`), its offset cache a global of the
+  program: a repeated hour gives the offset the previous call found, as on glibc, and no instant is
+  `OverflowError('mktime argument out of range')`. A known `tm_isdst` is `PLY1833` (#2077). In a
+  skipped hour glibc settles by the DST flag of its probes, which the import reads from the offsets
+  two, four and six months away; that agrees with glibc wherever daylight time is the higher offset
+  of the year, and #2077 brings the zone's own flag for the zones where it is not (Europe/Dublin,
+  Africa/Casablanca, Europe/Moscow in 2011).
 
 ## The host process
 
