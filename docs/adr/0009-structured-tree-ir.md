@@ -62,6 +62,11 @@ convert this to the SSA design of ADR 0001 or to make the tree the architecture.
    body before raising, for instance), it is an attribute owned by the issue that needs it. The
    stage documents under `spec/ir/stages/` and the `stages` range of an operation document stay as
    the names of these legality sets; they no longer imply a dialect or a stage tag on a function.
+   A block value (`IrBlockValue`, #1994), statements that run inside an expression, is one such
+   operation: the frontend makes it, the analyses and the optimizer before legalization see it whole,
+   and legalization takes it out with the forms the target's profile names (`IrBlockValueForms`):
+   statements in front of the statement where it runs first, the call of a lambda elsewhere for C#
+   and JavaScript. A target without a form for what remains refuses it with `PLY0102`.
 6. **Debugging and fixture form.** `IrModuleFormat` is the serialized form; a readable text dump may
    be added for debugging but is not a compatibility promise. The `.pir` text grammar with
    `stage(<Name>)` headers is withdrawn.

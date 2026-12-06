@@ -30,7 +30,17 @@ internal sealed partial class PythonHelpers {
 
   private static IrStmt Insert(IrExpr set, IrExpr element) => new IrExprStmt(new IrCollection(IrCollectionOp.SetAdd, IrType.Bool, [set, element]));
 
-  private static IrStmt RaiseKeyError() => Raise(IrExceptionClass.KeyNotFoundException, "key not found");
+  /// <summary><c>KeyError</c> of a key: its message the key's <c>repr</c>, which <c>str(e)</c> gives (KeyError_str).</summary>
+  private static IrStmt RaiseKeyError(IrExpr key, Func<IrExpr, IrExpr> text) => Raise(IrExceptionClass.KeyNotFoundException, text(key));
+
+  /// <summary><c>d[k]</c>: the value of a key; <c>KeyError</c> of the key where it is absent.</summary>
+  public IrCall DictItem(IrExpr map, IrExpr key, IrType mapType, Func<IrExpr, IrExpr> text)
+    => this.Call($"PyDictItem_{Name(mapType)}", mapType.Element!, [map, key], name => {
+      var (m, k) = (Local("map", mapType), Local("key", mapType.Key!));
+      return Function(name, mapType.Element!, [m, k], [],
+        If(Not(Has(Ref(m), Ref(k))), RaiseKeyError(Ref(k), text)),
+        Return(Lookup(Ref(m), Ref(k))));
+    });
 
   /// <summary><c>{k0: v0, k1: v1, …}</c>: a new dict, the pairs inserted in order; a key present again keeps its place and takes the later value.</summary>
   public IrCall DictOf(IReadOnlyList<IrExpr> pairs, IrType mapType)
@@ -126,11 +136,11 @@ internal sealed partial class PythonHelpers {
     });
 
   /// <summary><c>d.pop(k)</c>: the value of a key, which is removed; <c>KeyError</c> where it is absent.</summary>
-  public IrCall DictPop(IrExpr map, IrExpr key, IrType mapType)
+  public IrCall DictPop(IrExpr map, IrExpr key, IrType mapType, Func<IrExpr, IrExpr> text)
     => this.Call($"PyDictPop_{Name(mapType)}", mapType.Element!, [map, key], name => {
       var (m, k, v) = (Local("map", mapType), Local("key", mapType.Key!), Local("value", mapType.Element!));
       return Function(name, mapType.Element!, [m, k], [v],
-        If(Not(Has(Ref(m), Ref(k))), RaiseKeyError()),
+        If(Not(Has(Ref(m), Ref(k))), RaiseKeyError(Ref(k), text)),
         new IrDeclare(v, Lookup(Ref(m), Ref(k))),
         new IrExprStmt(new IrCollection(IrCollectionOp.MapRemove, IrType.Bool, [Ref(m), Ref(k)])),
         Return(Ref(v)));
@@ -148,19 +158,19 @@ internal sealed partial class PythonHelpers {
     });
 
   /// <summary><c>del d[k]</c>: the key removed; <c>KeyError</c> where it is absent.</summary>
-  public IrCall DictDelete(IrExpr map, IrExpr key, IrType mapType)
+  public IrCall DictDelete(IrExpr map, IrExpr key, IrType mapType, Func<IrExpr, IrExpr> text)
     => this.Call($"PyDictDelete_{Name(mapType)}", IrType.Void, [map, key], name => {
       var (m, k) = (Local("map", mapType), Local("key", mapType.Key!));
       return Function(name, IrType.Void, [m, k], [],
-        If(Not(new IrCollection(IrCollectionOp.MapRemove, IrType.Bool, [Ref(m), Ref(k)])), RaiseKeyError()));
+        If(Not(new IrCollection(IrCollectionOp.MapRemove, IrType.Bool, [Ref(m), Ref(k)])), RaiseKeyError(Ref(k), text)));
     });
 
   /// <summary><c>s.remove(x)</c>: the element removed; <c>KeyError</c> where it is absent.</summary>
-  public IrCall SetRemove(IrExpr set, IrExpr element, IrType setType)
+  public IrCall SetRemove(IrExpr set, IrExpr element, IrType setType, Func<IrExpr, IrExpr> text)
     => this.Call($"PySetRemove_{Name(setType)}", IrType.Void, [set, element], name => {
       var (s, e) = (Local("set", setType), Local("element", setType.Element!));
       return Function(name, IrType.Void, [s, e], [],
-        If(Not(new IrCollection(IrCollectionOp.SetRemove, IrType.Bool, [Ref(s), Ref(e)])), RaiseKeyError()));
+        If(Not(new IrCollection(IrCollectionOp.SetRemove, IrType.Bool, [Ref(s), Ref(e)])), RaiseKeyError(Ref(e), text)));
     });
 
   /// <summary>

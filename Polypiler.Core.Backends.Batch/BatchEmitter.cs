@@ -41,7 +41,7 @@ public static partial class BatchEmitter {
         ? IntegerLibrary.Call(intrinsic, calls)
         : null;
     var floats = FloatLegalization.Rewrite(WritesFloat);
-    return LibraryLegalization.Lower(SequenceFusion.Run(module), implementations,
+    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.None)), implementations,
       (expression, calls) => integers(expression, calls) ?? floats(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
 
@@ -93,7 +93,7 @@ public static partial class BatchEmitter {
 
   private static (IReadOnlyList<string> Lines, IReadOnlyList<Diagnostic> Diagnostics) Build(IrModule module) {
     ArgumentNullException.ThrowIfNull(module);
-    var verification = IrVerifier.Verify(module);
+    var verification = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "Batch").Select(refusal => Unsupported.At(refusal))).ToList();
     if (verification.Count > 0)
       return ([], verification);
 
@@ -581,16 +581,9 @@ public static partial class BatchEmitter {
       if (this._needsWorker)
         lines.Add("if \"%~1\"==\"__ply_worker\" goto :__ply_worker");
 
-      lines.Add("set \"_SP=0\"");
-      lines.Add("set \"_HID=0\"");
-      lines.Add("set \"_CS=0\"");
-      lines.Add("set \"_WID=0\"");
-      lines.Add("set \"_EX_ACTIVE=0\"");
-      lines.Add("set \"_EX_STK_N=0\"");
-      if (this._usesBigInt) {
-        lines.Add("set \"_BI_b0_s=0\"");
-        lines.Add("set \"_BI_b0_n=0\"");
-      }
+      lines.Add("set /a \"_SP=0,_HID=0,_CS=0,_WID=0,_EX_ACTIVE=0,_EX_STK_N=0\"");
+      if (this._usesBigInt)
+        lines.Add("set /a \"_BI_b0_s=0,_BI_b0_n=0\"");
       if (this._needsInit)
         lines.Add("call :__ply_init");
     }
@@ -807,16 +800,9 @@ public static partial class BatchEmitter {
 
     private void EmitWorkerEntrypoint(List<string> lines) {
       lines.Add(":__ply_worker");
-      lines.Add("set \"_SP=0\"");
-      lines.Add("set \"_HID=0\"");
-      lines.Add("set \"_CS=0\"");
-      lines.Add("set \"_WID=0\"");
-      lines.Add("set \"_EX_ACTIVE=0\"");
-      lines.Add("set \"_EX_STK_N=0\"");
-      if (this._usesBigInt) {
-        lines.Add("set \"_BI_b0_s=0\"");
-        lines.Add("set \"_BI_b0_n=0\"");
-      }
+      lines.Add("set /a \"_SP=0,_HID=0,_CS=0,_WID=0,_EX_ACTIVE=0,_EX_STK_N=0\"");
+      if (this._usesBigInt)
+        lines.Add("set /a \"_BI_b0_s=0,_BI_b0_n=0\"");
       if (this._needsInit)
         lines.Add("call :__ply_init");
       lines.Add("set \"_w_res=%~2\"");
@@ -836,20 +822,23 @@ public static partial class BatchEmitter {
 
     private void EmitInitRoutine(List<string> lines) {
       lines.Add(":__ply_init");
-      // Emit _ISA_ type hierarchy table for all library exceptions + user classes.
+      // Emit _ISA_ type hierarchy table packed into chunked FOR loops.
+      var isaPairs = new List<string>();
       foreach (var ex in IrExceptionClass.All) {
         var subId = this._classIds[ex];
         foreach (var anc in ex.Lineage)
-          lines.Add($"set \"_ISA_{subId}_{this._classIds[anc]}=1\"");
+          isaPairs.Add($"{subId}_{this._classIds[anc]}");
       }
 
       foreach (var cl in this._module.Types.OfType<IrClassType>()) {
         var subId = this._classIds[cl];
         foreach (var anc in cl.Lineage)
-          lines.Add($"set \"_ISA_{subId}_{this._classIds[anc]}=1\"");
+          isaPairs.Add($"{subId}_{this._classIds[anc]}");
         foreach (var iface in cl.AllInterfaces)
-          lines.Add($"set \"_ISA_{subId}_{this._interfaceIds[iface]}=1\"");
+          isaPairs.Add($"{subId}_{this._interfaceIds[iface]}");
       }
+
+      EmitPackedForList(lines, isaPairs, "for %%I in (", ") do set \"_ISA_%%I=1\"", 800);
 
       // Emit module constants. Read-only lookup tables copied in solely by legalized library implementations
       // do not consume the user's mutable/constant collection budget.
@@ -872,20 +861,13 @@ public static partial class BatchEmitter {
             }
           } else {
             lines.Add($"set \"_AL_!_HID!={constant.Values.Count.ToString(CultureInfo.InvariantCulture)}\"");
-            var packed = new StringBuilder();
-            for (var i = 0; i < constant.Values.Count; ++i) {
-              var formatted = FormatConstValue(elemType, constant.Values[i]);
-              var assign = $"set \"_A_!_HID!_{i.ToString(CultureInfo.InvariantCulture)}={formatted}\"";
-              if (packed.Length > 0 && packed.Length + 3 + assign.Length > 900) {
-                lines.Add(packed.ToString());
-                packed.Clear();
-              }
-              if (packed.Length > 0)
-                packed.Append(" & ");
-              packed.Append(assign);
+            if (constant.Values.Count > 0) {
+              lines.Add("set \"_ci=0\"");
+              var items = new List<string>(constant.Values.Count);
+              for (var i = 0; i < constant.Values.Count; ++i)
+                items.Add(FormatConstValue(elemType, constant.Values[i]));
+              EmitPackedForList(lines, items, "for %%V in (", ") do (set \"_A_!_HID!_!_ci!=%%V\" & set /a \"_ci+=1\")", 800);
             }
-            if (packed.Length > 0)
-              lines.Add(packed.ToString());
           }
         } else if (constant.Type.IsString) {
           var sLit = this.EscapeStringLiteral(constant.Strings[0]);
@@ -921,6 +903,25 @@ public static partial class BatchEmitter {
         lines.Add($"call :{this._functionLabels[initializer]}");
 
       lines.Add("goto :eof");
+    }
+
+    private static void EmitPackedForList(List<string> lines, IReadOnlyList<string> items, string prefix, string suffix, int maxLineLength) {
+      if (items.Count == 0)
+        return;
+      var budget = maxLineLength - prefix.Length - suffix.Length;
+      var chunk = new StringBuilder();
+      foreach (var item in items) {
+        if (chunk.Length > 0 && chunk.Length + 1 + item.Length > budget) {
+          lines.Add(prefix + chunk + suffix);
+          chunk.Clear();
+        }
+        if (chunk.Length > 0)
+          chunk.Append(' ');
+        chunk.Append(item);
+      }
+
+      if (chunk.Length > 0)
+        lines.Add(prefix + chunk + suffix);
     }
 
     private HashSet<IrModuleConst> CollectUserReferencedConstants() {

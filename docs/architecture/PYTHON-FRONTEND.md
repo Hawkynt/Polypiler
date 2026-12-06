@@ -108,7 +108,12 @@ imports (`ImportError`, which `except ModuleNotFoundError` does not catch). The 
 are neither checked nor translated, and a module whose handler ran for a module outside the import
 carries the caveat `py-import-fallback`, naming those modules: CPython takes the body where such a
 module exists, a C accelerator for instance. A handler of another exception, a bare `except`,
-`except … as e` and `finally` are `PLY1810`, naming the shape. All the modules become
+`except … as e` and `finally` are `PLY1810`, naming the shape. Inside a function (#1859), an import
+whose module is outside the import in the same sense becomes the raise CPython makes when it runs,
+`raise ModuleNotFoundError("No module named 'm'")`, naming the first package that is missing. The
+statements after it in its block cannot run and are left out. The function's handlers then catch it
+as any exception, and the module carries `py-import-fallback`. An import inside a function that
+succeeds is still `PLY1833`. All the modules become
 one IR module; the functions of another module are named after it (`helper_twice`), and only the
 public functions of the module the import started from are its exports, or those its `__all__` names.
 
@@ -119,7 +124,10 @@ where the `def` stands. The value of an expression is worked out by lowering it 
 running the IR in the interpreter; the source is never run. What the statements may hold is constant:
 numbers, strings, bytes, tuples, and lists of ints, floats or enum members built by displays or
 comprehensions, which become global arrays nothing writes. A module-level call of a function or a
-class of the module, an object, and a statement that raises at import are `PLY1810`; a name
+class of the module, an object, and a statement that raises at import are `PLY1810`, and so is a
+default that calls a function or a class of the module, of a function, a method, a nested function
+or a dataclass field (#1380); a default of a built-in call such as `abs(-3)`, or of an enum member by its value such as `E(2)`,
+is evaluated once. A name
 functions assign through `global` is a global variable of the IR of a number type.
 
 ## Types
@@ -390,14 +398,19 @@ inserting a key present keeps the key and replaces the value.
 IR's library that stands for it - `ValueError` is `ArgumentException`, `ArithmeticError` is
 `ArithmeticException`, the base of `ZeroDivisionError` and `OverflowError` as in Python, a failing
 `assert` raises `AssertionException` - and `LookupError`, `NotImplementedError`, `UnicodeEncodeError`,
-`AttributeError` and `struct.error` are classes the module declares beside them, derived from the
-class Python derives them from. `class MyError(ValueError): pass` derives from that class.
+`AttributeError`, `ImportError`, `ModuleNotFoundError` and `struct.error` are classes the module
+declares beside them, derived from the class Python derives them from (#1859). A class of these is
+declared before the variable of a handler that names it. `class MyError(ValueError): pass` derives from that class.
 `except LookupError` also catches the library's `IndexError` and `KeyError`, which do not derive from
-the declared class, so `except LookupError as e` is refused.
+the declared class. So the variable of `except LookupError as e` is an `Exception`, the nearest class
+that holds all three (#1893), and `isinstance(e, LookupError)` still tests every class the handler
+catches.
 [Exceptions](../reference/exceptions.md#python) has the table. `else` runs under a flag the body's last
 statement sets, outside the protected block; `finally` wraps both. The `str` of a `KeyError` of one
 argument is that argument's `repr`, as CPython's `KeyError.__str__` gives it, whatever type holds the
-exception later.
+exception later. A missing key of `d[k]`, `del d[k]`, `d.pop(k)` and `s.remove(x)` raises a `KeyError`
+of the key, an `int`, `bool` or `str`, so `str(e)` is its `repr` there too (#1893). A key that is an
+object keeps a message of its own, as its `repr` would name its address.
 
 `with` (#1758) inside a function, over a context manager class of the module - a class with
 `__enter__` and `__exit__`, called in the statement or held in a name - is expanded before scopes and

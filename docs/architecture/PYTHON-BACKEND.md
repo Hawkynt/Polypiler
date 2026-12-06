@@ -61,7 +61,7 @@ flowchart LR
 | array | `list` (`List` from `typing` before 3.9); a constant table a `tuple` |
 | `str` | `str` whose every character is one UTF-16 code unit - a character beyond the BMP is its two surrogates - so that lengths, indexes and the ordinal comparison are the IR's |
 | class | a class: `__init__` for its constructor, the fields its attributes with their defaults, methods, properties for accessors, static fields as class attributes; a base class and the interfaces the base does not implement as bases |
-| interface | a class whose methods raise `NotImplementedError`, which an implementing class derives from, so that a type test is `isinstance` |
+| interface | a class whose methods raise `NotImplementedError`, which an implementing class derives from, so that a type test is `isinstance`; an async method is an `async def` stub typed with its result (#1380) |
 | struct | a `@dataclass`, `frozen=True` where nothing writes one of its fields; a mutable one is copied with `copy.copy` wherever a value is read from a place that can still be used |
 | record class, equatable struct | `__eq__` and `__hash__` field by field as `IrStructEquals` says (a float by `Equals`: NaN equal to NaN) |
 | enum | `enum.IntEnum`, members in UPPER_SNAKE_CASE; a value is an `int`, the member where the IR names one |

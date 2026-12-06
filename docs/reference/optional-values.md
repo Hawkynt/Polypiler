@@ -21,6 +21,14 @@ Related: [repository README](../../README.md) · [classes](classes.md) · [value
   and `===` are. An optional value may be a field of a class that is no record (#1386); it is no field
   of a struct or a record and no element of an array or a [collection](collections.md) yet, and a new
   object holds none in it before its constructor runs.
+- **Missing values (#2029).** An optional type holds a set of missing values, `IrType.Missing`:
+  `Null`, JavaScript's `Undefined`, Visual Basic's `Empty`. `IrType.Optional(T)` is the set of `Null`
+  alone, the optional every frontend makes, written `T?`; `IrType.Optional(T, set)` of another set is
+  another type, written `f64?{null|undefined}`. `IrNone` says which missing value it is (the first of
+  the set unless it names one), `IrSome(v, set)` names the set of its type, and `IrIsNone` tests for
+  any missing value or, with `Missing`, for some of them. The module format writes a set only where it
+  is not `Null` alone. No frontend makes another set and no backend writes one yet: that is step 2 of
+  #2029.
 - **Operations.** `IrNone(T?)`, `IrSome(v)`, `IrIsNone(x)`, `IrUnwrap(x)` - which traps with
   `IrTrap.MissingValue` when `x` holds none - and `IrCoalesce(x, fallback)`, which evaluates `x` once
   and the fallback only when `x` holds none; the fallback is of `T` (the result is a `T`) or of `T?`.
@@ -34,9 +42,9 @@ Related: [repository README](../../README.md) · [classes](classes.md) · [value
 
 | Node | Meaning | Verifier |
 | --- | --- | --- |
-| `IrNone(T)` | no value | `T` is optional |
+| `IrNone(T)` | no value, one of the missing values of `T` | `T` is optional and holds that missing value |
 | `IrSome(v)` | the value as an optional one | `v` is a truth value, a number, a struct or a reference |
-| `IrIsNone(x)` | whether `x` holds none | `x` is optional |
+| `IrIsNone(x)` | whether `x` holds none, or one of the missing values it names | `x` is optional and holds those missing values |
 | `IrUnwrap(x)` | the value, a `MissingValue` trap for none | `x` is optional |
 | `IrCoalesce(x, f)` | `x`'s value, or `f` for none | `x` is optional, `f` of its type or of the type it holds |
 | `IrIsNull(r)` | whether a reference is `null` | `r` is an object, an array, a list (#1403), a string or a function value |
