@@ -14,8 +14,16 @@ namespace Polypiler.Core.Frontends.Python.Resolution;
 /// </summary>
 internal sealed class ClassCollector(ModuleModel module, List<Diagnostic> diagnostics) {
 
-  /// <summary>The special methods a class may define, beside <c>__init__</c>.</summary>
-  public static readonly IReadOnlySet<string> SpecialMethods = new HashSet<string> { "__init__", "__eq__", "__len__", "__getitem__", "__setitem__", "__enter__", "__exit__" };
+  /// <summary>The special methods a class may define, beside <c>__init__</c>; those of #1946 also redefined below.</summary>
+  public static readonly IReadOnlySet<string> SpecialMethods = new HashSet<string> {
+    "__init__", "__eq__", "__len__", "__getitem__", "__setitem__", "__enter__", "__exit__",
+    "__str__", "__repr__", "__ne__", "__hash__", "__lt__", "__le__", "__gt__", "__ge__", "__bool__", "__contains__", "__iter__"
+  };
+
+  /// <summary>The rich comparisons (#1946), each with the method Python asks of the right operand: <c>&lt;</c> of the left is <c>&gt;</c> of the right.</summary>
+  public static readonly IReadOnlyDictionary<string, string> Reflected = new Dictionary<string, string> {
+    ["__eq__"] = "__eq__", ["__ne__"] = "__ne__", ["__lt__"] = "__gt__", ["__gt__"] = "__lt__", ["__le__"] = "__ge__", ["__ge__"] = "__le__"
+  };
 
   private void Refuse(PyNode node, string feature, string issue)
     => diagnostics.Add(module.File.At(node, PythonFrontend.UnsupportedClassDescriptor,
@@ -335,8 +343,8 @@ internal sealed class ClassCollector(ModuleModel module, List<Diagnostic> diagno
       return;
     }
 
-    // An override (#1933): of a method of the same kind, never of a special method but __init__.
-    if (type.Base?.Method(name) is { } overridden && (overridden.IsStatic != isStatic || overridden.IsProperty != isProperty || (name != "__init__" && name.StartsWith("__", System.StringComparison.Ordinal)))) {
+    // An override (#1933): of a method of the same kind; of a special method one the import knows (#1946).
+    if (type.Base?.Method(name) is { } overridden && (overridden.IsStatic != isStatic || overridden.IsProperty != isProperty || (name.StartsWith("__", System.StringComparison.Ordinal) && !SpecialMethods.Contains(name)))) {
       this.Refuse(member, $"the method {name} of {type.Name}, which redefines a method of another kind or a special method of {type.Base.Name}", "#1933");
       return;
     }

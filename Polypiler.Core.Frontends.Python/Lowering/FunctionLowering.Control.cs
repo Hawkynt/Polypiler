@@ -57,6 +57,8 @@ internal sealed partial class FunctionLowering {
       PyKind.Iterator or PyKind.Range => this.Each(target, sequence, body),
       PyKind.Cursor => this.Each(target, (IrCursors.Of(IrCursorOp.Rest, sequence.Value), PyType.Iterator(sequence.Type.Element!)), body),
       PyKind.Dict or PyKind.Set => this.Each(target, (this.Sequence(iterable, sequence), PyType.Iterator(ExpressionTypes.Element(sequence.Type)!)), body),
+      // An object iterates what its __iter__ gives (#1946).
+      PyKind.Object => this.Each(target, (this.Sequence(iterable, sequence), PyType.Iterator(ExpressionTypes.Element(sequence.Type)!)), body),
       PyKind.Str => this.CodePoints(target, sequence, body),
       PyKind.File => this.Lines(target, sequence, body),
       PyKind.List or PyKind.Tuple or PyKind.Bytes or PyKind.ByteArray or PyKind.Table => this.Indexed(target, sequence, body),

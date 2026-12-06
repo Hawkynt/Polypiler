@@ -36,6 +36,8 @@ internal sealed partial class FunctionLowering {
         return this.Helper(PyHelpers.FloatRepr, IrType.String, value.Value);
       case PyKind.Optional when value.Type.Element!.Kind is PyKind.Int or PyKind.Float or PyKind.Bool or PyKind.Str:
         return this.OptionalText(at, value, repr: repr);
+      case PyKind.Object when value.Type.Class is { IsException: false, IsRecord: true } type:
+        return this.Effect(this.ObjectText(at, value.Value, type, repr));
       default:
         throw this.Refuse(at, PythonFrontend.UnsupportedStringDescriptor, $"string operation '{(repr ? "repr" : "str")}() of a value of the type {value.Type}' is not supported by the Python frontend");
     }
