@@ -100,7 +100,7 @@ internal sealed partial class FunctionLowering {
         ?? throw this.Unsupported(subscript, $"{this.Quote(subscript)} of an object of {container.Type.Class.Name}, which has no __getitem__, and raises TypeError");
       var method = container.Type.Class.Method("__getitem__")!;
       var argument = this.Coerce(this.Value(index, method.Parameters[1].Type), method.Parameters[1].Type, index);
-      return (this.Effect(new IrMethodCall(PyTypes.Ir(method.Returns), getter, container.Value, [argument])), method.Returns);
+      return (this.Effect(MethodCall(PyTypes.Ir(method.Returns), getter, container.Value, [argument], false)), method.Returns);
     }
 
     return this.Index(subscript, container, this.Value(index));
@@ -114,7 +114,7 @@ internal sealed partial class FunctionLowering {
     // The element an augmented store reads from an object: its __getitem__.
     if (container.Type.Kind == PyKind.Object && container.Type.Class!.IrMethods.GetValueOrDefault("__getitem__") is { } getter) {
       var method = container.Type.Class.Method("__getitem__")!;
-      return (this.Effect(new IrMethodCall(PyTypes.Ir(method.Returns), getter, container.Value, [this.Coerce(index, method.Parameters[1].Type, at)])), method.Returns);
+      return (this.Effect(MethodCall(PyTypes.Ir(method.Returns), getter, container.Value, [this.Coerce(index, method.Parameters[1].Type, at)], false)), method.Returns);
     }
 
     var position = ExpressionTypes.Value(index.Type);
@@ -170,7 +170,7 @@ internal sealed partial class FunctionLowering {
       case PyKind.Tuple when value.Value is IrLocalRef or IrStructNew { Arguments.Count: 0 }:
         return (Int(value.Type.Items.Count), PyType.Int);
       case PyKind.Object when value.Type.Class!.IrMethods.TryGetValue("__len__", out var length):
-        return (this.Effect(new IrMethodCall(PyTypes.Ir(value.Type.Class.Method("__len__")!.Returns), length, value.Value, [])), PyType.Int);
+        return (this.Effect(MethodCall(PyTypes.Ir(value.Type.Class.Method("__len__")!.Returns), length, value.Value, [], false)), PyType.Int);
       default:
         throw this.Unsupported(at, $"len of a value of the type {value.Type}, which raises TypeError,");
     }
@@ -207,8 +207,8 @@ internal sealed partial class FunctionLowering {
       case PyKind.Object when container.Type.Class!.IrMethods.TryGetValue("__setitem__", out var setter):
         var method = container.Type.Class.Method("__setitem__")!;
         var key = heldIndex ?? this.Value(indexNode, method.Parameters[1].Type);
-        result.Add(new IrExprStmt(this.Effect(new IrMethodCall(IrType.Void, setter, container.Value,
-          [this.Coerce(key, method.Parameters[1].Type, indexNode), this.Coerce(value, method.Parameters[2].Type, target)]))));
+        result.Add(new IrExprStmt(this.Effect(MethodCall(IrType.Void, setter, container.Value,
+          [this.Coerce(key, method.Parameters[1].Type, indexNode), this.Coerce(value, method.Parameters[2].Type, target)], false))));
         return result;
       default:
         throw this.Unsupported(target, $"assignment to an element of a value of the type {container.Type}, which raises TypeError,");
@@ -374,6 +374,8 @@ internal sealed partial class FunctionLowering {
         return this.DictIterator(source, "keys", at).Value;
       case PyKind.Set:
         throw this.DictRefusal(at, "iteration over a set, whose order Python leaves to the hash,", "; sorted(s) iterates it in order");
+      case PyKind.Object:
+        return this.Effect(ObjectIterator(source.Value, source.Type.Class!));
       case PyKind.Tuple when source.Type.Items.Count > 0 && source.Type.Items.All(item => item == source.Type.Items[0]) && IrType.Array(PyTypes.Held(source.Type.Items[0])).IsStorable:
         var fields = PyTypes.Ir(source.Type).StructType!.Fields;
         var element = PyTypes.Held(source.Type.Items[0]);
@@ -725,7 +727,8 @@ internal sealed partial class FunctionLowering {
     IrExpr? key = keyNode is null ? null : this.FunctionValue(keyNode, [element], out keyType);
     var fallback = keywords.FirstOrDefault(keyword => keyword.Text("arg") == "default")?.Node("value");
     IrExpr? fallbackValue = fallback is null ? null : this.Coerce(this.Value(fallback, element), element, fallback);
-    var less = this.LessThan(call, keyType);
+    // max asks whether an element is greater than the largest so far (#1946): of objects that is __gt__, then the reflected __lt__.
+    var less = !minimum && keyType is { Kind: PyKind.Object, Class.Kind: ClassKind.Plain } ? (best, value) => this.Rich(call, "Gt", value, keyType.Class!, best, keyType.Class!) : this.LessThan(call, keyType);
     return (this.Effect(this.Helpers.Extreme(values, PyTypes.Ir(element), key, PyTypes.Ir(keyType), minimum, fallbackValue, less, minimum ? "min() iterable argument is empty" : "max() iterable argument is empty")), element);
   }
 
@@ -764,6 +767,7 @@ internal sealed partial class FunctionLowering {
     PyKind.Bool or PyKind.Int or PyKind.Float => (a, b) => Binary(IrBinaryOp.Less, a, b),
     PyKind.Enum when type.Class!.Kind == ClassKind.IntEnum => (a, b) => Binary(IrBinaryOp.Less, Convert(IrType.I64, a), Convert(IrType.I64, b)),
     PyKind.Str => (a, b) => this.Helpers.StrLess(a, b),
+    PyKind.Object when type.Class!.Kind == ClassKind.Plain => (a, b) => this.Rich(at, "Lt", a, type.Class, b, type.Class),
     PyKind.Tuple => (a, b) => this.Helpers.TupleLess(a, b, PyTypes.Ir(type), type.Items.Select(item => this.LessThan(at, item)).ToList(),
       type.Items.Select(item => (System.Func<IrExpr, IrExpr, IrExpr>)((x, y) => this.ElementEquality(at, x, y, item))).ToList()),
     _ => throw this.Unsupported(at, $"ordering of values of the type {type}, which raises TypeError,")

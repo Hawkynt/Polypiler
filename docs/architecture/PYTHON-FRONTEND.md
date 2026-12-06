@@ -380,6 +380,29 @@ inserting a key present keeps the key and replaces the value.
   object attribute of its name and a method of its name are refused. An object of a class where its
   base is expected - a parameter, a result, a variable, the elements of a list or dict display, a
   conditional - is one of the base; `isinstance(x, B)` tests the class, `type(x)` gives the object's.
+- **Special methods** (#1946), inherited and redefined in subclasses like any method: `__str__` and
+  `__repr__` give `str()`, `repr()`, `print` and f-string fields (`str` is `__repr__` for a class
+  without `__str__`; the default `repr`, which shows where an object lies, is refused). The rich
+  comparisons `__eq__`, `__ne__`, `__lt__`, `__le__`, `__gt__` and `__ge__` run as the data model runs
+  them: the left operand's method, then the right's reflected one (`<` is `>` of the right), the right
+  first where its class is a proper subclass of the left's, each declining with `NotImplemented`;
+  when both decline `==` is identity, `!=` its negation and an ordering raises `TypeError` with
+  CPython's message. `!=` without `__ne__` negates `__eq__`. A comparison returns a `bool` or
+  `NotImplemented` - typed as an optional truth value - and its other operand, hinted `object` or not
+  at all, is an object of the hierarchy. `sorted`, `list.sort` and `min` use `<`, `max` `>`; a list
+  search or comparison tests identity before `==`, as `PyObject_RichCompareBool` does. `hash()` is
+  `__hash__`'s result, kept where an `i64` holds it (`-1` becoming `-2`) and else hashed as an
+  `int`; of an `int`, a `bool` and a tuple of them it is CPython's (modulo 2**61 - 1, and the
+  xxHash-based `tuplehash`); a class with `__eq__` but no `__hash__`, an object without `__hash__`
+  and a `str`, hashed with a per-run key, are refused. Truth is `__bool__`, else `__len__() != 0`,
+  else true. `in` is `__contains__`, else a search of what `__iter__` gives. `__iter__` - a generator
+  or a method returning `iter(...)` of a list, tuple, str or iterator - serves `for`, comprehensions,
+  `list()`, `sum`, `sorted`, `min`, `max`, `any` and `all`. A function returning an iterator becomes an
+  IR iterator function, which runs at the first element where CPython runs it at the call; so it is
+  only `return iter(x)` (a docstring aside) of a parameter or of an attribute of the receiver that no
+  code but an `__init__` assigns, which is the same object at both times. Statements before the
+  return - a `print`, a counter - an `x` read from other state, and any other iterator returned, a
+  generator expression or `reversed()`, are refused (`PLY1813`).
 - An **`Enum`** or **`IntEnum`** of integer literals is an IR enum: `E.A`, `.value`, `.name`, `E(v)`
   (`ValueError` for a value no member has), iteration in definition order and `match` on members. A
   member of a plain `Enum` equals only itself; an `IntEnum` member is also its integer.
@@ -387,7 +410,8 @@ inserting a key present keeps the key and replaces the value.
   optional; an attribute of `None` raises `AttributeError`.
 - Several bases (#762), a base of another module, of the standard library or a built-in type, a
   dataclass with a base or as one, `super()` with arguments or outside an instance method, the
-  redefinition of a special method other than `__init__`, `@classmethod`, metaclasses, operator methods,
+  `@classmethod`, metaclasses, operator methods such as `__add__` and `__call__`, iteration through
+  `__getitem__` alone, special methods assigned in the class body,
   class attributes that are no literal, `field(default_factory=...)` and nested classes are `PLY1840`, naming the issue
   that imports them; generics `PLY1841`; attributes created outside
   `__init__`, `setattr` and its kin `PLY1844`.

@@ -52,6 +52,9 @@ internal sealed class LoweringContext(IReadOnlyDictionary<PyNode, Variable> boun
   /// <summary>The functions lowered outside the functions of the source: synthesised constructors and equality.</summary>
   public List<IrFunction> Made { get; } = [];
 
+  /// <summary>The names of the functions made for the special methods of classes (#1946), each made once.</summary>
+  public HashSet<string> Specials { get; } = [];
+
   /// <summary>The tables of the module the lowering made, global arrays nothing writes: module-level lists of numbers and the member lists of enums.</summary>
   public List<IrGlobal> Tables { get; } = [];
 
