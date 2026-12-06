@@ -292,7 +292,7 @@ public static partial class PythonEmitter {
 
     /// <summary>Converts a <c>ctypes.Structure</c> value back into its Python dataclass struct counterpart.</summary>
     private PyExpression FromCStruct(IrStructType type, PyExpression value) {
-      var cls = Name(this.TypeNameOf(type));
+      var cls = this.TypeReference(type);
       var args = type.Fields.Select(field => {
         PyExpression member = new PyAttribute(value, this._memberNames[field]);
         if (field.Type.StructType is { } nested)

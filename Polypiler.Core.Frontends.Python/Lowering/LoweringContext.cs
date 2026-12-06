@@ -34,6 +34,9 @@ internal sealed class LoweringNotes {
 /// <summary>What every function lowering of an import shares: the names taken, the helpers, the notes and the options.</summary>
 internal sealed class LoweringContext(IReadOnlyDictionary<PyNode, Variable> bound, PythonHelpers helpers, LoweringNotes notes, PythonImportOptions options) {
 
+  /// <summary>Every class of the import, with the name of the module that declares it (#1927).</summary>
+  public IReadOnlyDictionary<ClassModel, string> ClassModules { get; init; } = new Dictionary<ClassModel, string>();
+
   /// <summary>The variables of comprehensions and lambdas, by the name nodes that read them.</summary>
   public IReadOnlyDictionary<PyNode, Variable> Bound { get; } = bound;
 
@@ -46,8 +49,14 @@ internal sealed class LoweringContext(IReadOnlyDictionary<PyNode, Variable> boun
   /// <summary>How the source is imported.</summary>
   public PythonImportOptions Options { get; } = options;
 
+  /// <summary>Whether a module of the import decodes text that may be invalid (<see cref="Model.ModuleModel.Decodes"/>).</summary>
+  public bool Decodes { get; init; }
+
   /// <summary>The functions lowered outside the functions of the source: synthesised constructors and equality.</summary>
   public List<IrFunction> Made { get; } = [];
+
+  /// <summary>The names of the functions made for the special methods of classes (#1946), each made once.</summary>
+  public HashSet<string> Specials { get; } = [];
 
   /// <summary>The tables of the module the lowering made, global arrays nothing writes: module-level lists of numbers and the member lists of enums.</summary>
   public List<IrGlobal> Tables { get; } = [];

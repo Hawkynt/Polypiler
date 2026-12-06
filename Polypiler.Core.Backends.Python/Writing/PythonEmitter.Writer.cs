@@ -152,7 +152,7 @@ public static partial class PythonEmitter {
 
     /// <summary>The names of the public types of the module, which <c>__all__</c> lists with its public functions.</summary>
     private IEnumerable<string> PublicTypes(IrModule module) => module.Types.Where(declaration => declaration switch {
-      IrClassType type => type.Visibility == IrVisibility.Public,
+      IrClassType type => type.Visibility == IrVisibility.Public && type.Builtin is null,
       IrInterfaceType contract => contract.Visibility == IrVisibility.Public,
       IrEnumType enumeration => enumeration.IsPublic,
       _ => true
@@ -228,7 +228,7 @@ public static partial class PythonEmitter {
         case { Kind: IrTypeKind.Bool }:
           return new PyName("bool");
         case { IsEnum: true }:
-          return new PyName(this.TypeNameOf(type.Declaration!));
+          return this.TypeReference(type.Declaration!);
         case { IsInteger: true } or { IsBigInt: true }:
           return new PyName("int");
         case { IsFloat: true }:
@@ -251,9 +251,9 @@ public static partial class PythonEmitter {
           this._lazyAnnotations = true;
           return new PyBinary(this.Annotation(underlying), "|", new PyNone());
         case { IsObject: true, Declaration: { } declaration }:
-          return new PyName(this.TypeNameOf(declaration));
+          return this.TypeReference(declaration);
         case { IsStruct: true, Declaration: { } declaration }:
-          return new PyName(this.TypeNameOf(declaration));
+          return this.TypeReference(declaration);
         case { IsFunction: true, Signature: { } signature }:
           this._lazyAnnotations = true;
           return new PySubscript(new PyName("Callable"), new PyTuple([new PyList([.. signature.Parameters.Select(this.Annotation)]), this.Annotation(signature.Result)]));
