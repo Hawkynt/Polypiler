@@ -287,10 +287,14 @@ public static partial class CppSignatureReader {
     };
 
     static ImageType Integer(int width, bool signed) => (width, signed) switch {
-      (1, true) => ImageType.I8, (1, false) => ImageType.U8,
-      (2, true) => ImageType.I16, (2, false) => ImageType.U16,
-      (4, true) => ImageType.I32, (4, false) => ImageType.U32,
-      (_, true) => ImageType.I64, _ => ImageType.U64
+      (1, true) => ImageType.I8,
+      (1, false) => ImageType.U8,
+      (2, true) => ImageType.I16,
+      (2, false) => ImageType.U16,
+      (4, true) => ImageType.I32,
+      (4, false) => ImageType.U32,
+      (_, true) => ImageType.I64,
+      _ => ImageType.U64
     };
   }
 
