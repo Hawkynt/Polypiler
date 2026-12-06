@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.Frontends.Python.Ast;
@@ -176,9 +177,19 @@ internal sealed partial class FunctionLowering {
     return (Ref(target), type);
   }
 
-  /// <summary><c>d[k]</c>: the value of a key; <c>KeyError</c> where it is absent.</summary>
+  /// <summary><c>d[k]</c>: the value of a key; <c>KeyError</c> of the key where it is absent.</summary>
   private (IrExpr, PyType) DictItem(PyNode at, (IrExpr Value, PyType Type) dict, (IrExpr Value, PyType Type) key)
-    => (this.Effect(new IrCollection(IrCollectionOp.MapGet, PyTypes.Ir(dict.Type.Element!), [dict.Value, this.HeldKey(key, dict.Type, at)])), dict.Type.Element!);
+    => (this.Effect(this.Helpers.DictItem(dict.Value, this.HeldKey(key, dict.Type, at), PyTypes.Ir(dict.Type), this.KeyText(at, dict.Type.Key!))), dict.Type.Element!);
+
+  /// <summary>
+  /// The message of the <c>KeyError</c> of a key held as a collection holds it: the key's <c>repr</c>,
+  /// which <c>str(e)</c> gives in Python. An object's <c>repr</c> names its address, which no
+  /// translation reproduces, so a key of an object keeps a message of its own.
+  /// </summary>
+  private Func<IrExpr, IrExpr> KeyText(PyNode at, PyType key)
+    => key.Kind is PyKind.Int or PyKind.Bool or PyKind.Str
+      ? held => this.Text(at, Exactly((Fit(held, PyTypes.Ir(key)), key)), true)
+      : _ => new IrStrConst("key not found");
 
   /// <summary><c>d[k] = v</c>: the key inserted with its value, or the value of the key present replaced.</summary>
   private IrStmt DictStore(PyNode target, (IrExpr Value, PyType Type) dict, (IrExpr Value, PyType Type) key, (IrExpr Value, PyType Type) value)
@@ -194,7 +205,7 @@ internal sealed partial class FunctionLowering {
         throw this.Refuse(target, PythonFrontend.UnsupportedSequenceDescriptor, $"sequence operation 'del {this.Quote(target)}' is not supported by the Python frontend");
 
       var key = this.HeldKey(target.Node("slice")!, container.Type);
-      result.Add(new IrExprStmt(this.Effect(this.Helpers.DictDelete(container.Value, key, PyTypes.Ir(container.Type)))));
+      result.Add(new IrExprStmt(this.Effect(this.Helpers.DictDelete(container.Value, key, PyTypes.Ir(container.Type), this.KeyText(target, container.Type.Key!)))));
     }
 
     return result;
@@ -248,7 +259,7 @@ internal sealed partial class FunctionLowering {
         }
 
         if (name == "pop")
-          return (this.Effect(this.Helpers.DictPop(receiver.Value, key, irType)), value);
+          return (this.Effect(this.Helpers.DictPop(receiver.Value, key, irType, this.KeyText(call, type.Key!))), value);
 
         if (!PyTypes.Optionable(value))
           throw this.DictRefusal(call, $"get without a default from a dict of {value} values", $", which gives {value} | None, an optional the import holds no value of; give a default");
@@ -259,7 +270,7 @@ internal sealed partial class FunctionLowering {
         var element = this.HeldKey(arguments[0], type);
         return (this.Effect(new IrCollection(name == "add" ? IrCollectionOp.SetAdd : IrCollectionOp.SetRemove, IrType.Bool, [receiver.Value, element])), PyType.None);
       case "remove" when !dict && arguments.Count == 1:
-        return (this.Effect(this.Helpers.SetRemove(receiver.Value, this.HeldKey(arguments[0], type), irType)), PyType.None);
+        return (this.Effect(this.Helpers.SetRemove(receiver.Value, this.HeldKey(arguments[0], type), irType, this.KeyText(call, type.Element!))), PyType.None);
       case "setdefault" when dict && arguments.Count == 2:
         var absent = this.HeldKey(arguments[0], type);
         var fallbackValue = this.Value(arguments[1], type.Element!);

@@ -534,11 +534,15 @@ class of that name. `struct.error` is caught and raised by the attribute of the 
 imported under another name, or by `error` imported from it.
 `class MyError(ValueError): pass` derives from that class.
 `except LookupError` also catches the library's `IndexError` and `KeyError`, which do not derive from
-the declared class, so `except LookupError as e` is refused.
+the declared class. So the variable of `except LookupError as e` is an `Exception`, the nearest class
+that holds all three (#1893), and `isinstance(e, LookupError)` still tests every class the handler
+catches.
 [Exceptions](../reference/exceptions.md#python) has the table. `else` runs under a flag the body's last
 statement sets, outside the protected block; `finally` wraps both. The `str` of a `KeyError` of one
 argument is that argument's `repr`, as CPython's `KeyError.__str__` gives it, whatever type holds the
-exception later.
+exception later. A missing key of `d[k]`, `del d[k]`, `d.pop(k)` and `s.remove(x)` raises a `KeyError`
+of the key, an `int`, `bool` or `str`, so `str(e)` is its `repr` there too (#1893). A key that is an
+object keeps a message of its own, as its `repr` would name its address.
 
 CPython unbinds the name of `except … as e` where the clause ends, so a function reuses `e` in handlers
 of unrelated classes. Where only such clauses bind a name, and nothing but their own bodies reads it,
