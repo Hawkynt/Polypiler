@@ -125,8 +125,8 @@ public static class KotlinHelpers {
       if (name == Sign(type))
         return Helper(name, [Parameter("a", TypeOf(type))], Type("Int"),
           new KtIf(Method(Name("a"), "isNaN"), Block(Throw("ArithmeticException", "Function does not accept floating point Not-a-Number values.")), null),
-          Return(new KtIfExpression(Binary(Name("a"), ">", Literal(type == IrType.F32 ? "0.0f" : "0.0")), Int(1),
-            new KtIfExpression(Binary(Name("a"), "<", Literal(type == IrType.F32 ? "0.0f" : "0.0")), Negate(Int(1)), Int(0)))));
+          Return(new KtIfExpression(Binary(Name("a"), ">", Literal(type.Representation == IrType.F32 ? "0.0f" : "0.0")), Int(1),
+            new KtIfExpression(Binary(Name("a"), "<", Literal(type.Representation == IrType.F32 ? "0.0f" : "0.0")), Negate(Int(1)), Int(0)))));
 
     foreach (var type in _floats)
       if (name == RoundAway(type))
@@ -173,7 +173,7 @@ public static class KotlinHelpers {
         Return(Method(Name("r"), KotlinTypes.To(type))));
     }
 
-    if (type == IrType.U32 && op == IrBinaryOp.MultiplyChecked)
+    if (type.Representation == IrType.U32 && op == IrBinaryOp.MultiplyChecked)
       return Helper(name, parameters, TypeOf(type),
         new KtVariable(false, "r", null, Binary(Method(a, "toULong"), "*", Method(b, "toULong"))),
         new KtIf(Binary(Name("r"), ">", Literal("4294967295uL")), Block(Overflowed()), null),
@@ -263,14 +263,14 @@ public static class KotlinHelpers {
   /// number is rounded in binary64, which holds every step exactly.
   /// </summary>
   private static KtFunction Rounding(string name, IrType type) {
-    KtExpression value = type == IrType.F32 ? Method(Name("a"), "toDouble") : Name("a");
+    KtExpression value = type.Representation == IrType.F32 ? Method(Name("a"), "toDouble") : Name("a");
     var truncated = Call(Member(Member(Name("kotlin"), "math"), "truncate"), Name("x"));
     KtExpression result = new KtIfExpression(Binary(Method(Name("Math"), "abs", Binary(Name("x"), "-", Name("t"))), ">=", Literal("0.5")),
       Binary(Name("t"), "+", Method(Name("Math"), "signum", Name("x"))), Name("t"));
     return Helper(name, [Parameter("a", TypeOf(type))], TypeOf(type),
       new KtVariable(false, "x", null, value),
       new KtVariable(false, "t", null, truncated),
-      Return(type == IrType.F32 ? Method(result, "toFloat") : result));
+      Return(type.Representation == IrType.F32 ? Method(result, "toFloat") : result));
   }
 
   /// <summary>The copy between two arrays, checked as a whole before anything is copied; <c>copyInto</c> copies as if through a buffer.</summary>

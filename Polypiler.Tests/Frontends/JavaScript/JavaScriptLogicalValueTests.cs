@@ -56,12 +56,11 @@ public sealed class JavaScriptLogicalValueTests {
     Assert.That(result.Module!.Functions.Single(function => function.Name == "f").Locals.Single(local => local.Name == "s").Type, Is.EqualTo(IrType.String));
   }
 
-  /// <summary>Error path: operands of two kinds stay refused.</summary>
+  /// <summary>Operands of two kinds: the value is either operand, a variant (#1593); node gives "x" and "2".</summary>
   [Test]
-  public void OperandsOfTwoKinds_AreRefused() {
-    var result = JavaScriptFrontend.Import("m.mjs", "function g() { return 1; } export function f() { const v = g() || 'x'; return 0; }");
-    Assert.That(result.Module, Is.Null);
-    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("|| on number and string"));
+  public void OperandsOfTwoKinds_AreAVariant() {
+    var result = JavaScriptFrontend.Import("m.mjs", "function g(n) { return n; } export function f(n) { const v = g(n) || 'x'; return String(v); }");
+    Assert.That(new[] { 0.0, 2.0 }.Select(n => IrInterpreter.Call(result.Module!, "f", [n])), Is.EqualTo(new[] { "x", "2" }));
   }
 
 }

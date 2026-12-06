@@ -36,7 +36,7 @@ public static partial class GoEmitter {
       switch (intrinsic.Op) {
         case IrIntrinsicOp.FloatBits when type.IsFloat: {
           var value = this.Expression(intrinsic.Arguments[0]);
-          return this.Result(result, Call(Member("math", type == IrType.F64 ? "Float64bits" : "Float32bits"), this.Typed(value, type)));
+          return this.Result(result, Call(Member("math", type.Representation == IrType.F64 ? "Float64bits" : "Float32bits"), this.Typed(value, type)));
         }
         case IrIntrinsicOp.BitsFloat when type.IsInteger: {
           var value = this.Expression(intrinsic.Arguments[0]);
@@ -84,8 +84,8 @@ public static partial class GoEmitter {
         }
         case IrIntrinsicOp.Sign when type.IsFloat: {
           var value = this.Expression(intrinsic.Arguments[0]);
-          var call = this.CallHelper(GoHelpers.Sign, IrType.I32, type == IrType.F32 ? this.Conversion(IrType.F64, value) : value);
-          return result == IrType.I32 ? call : this.Result(result, call);
+          var call = this.CallHelper(GoHelpers.Sign, IrType.I32, type.Representation == IrType.F32 ? this.Conversion(IrType.F64, value) : value);
+          return result.Representation == IrType.I32 ? call : this.Result(result, call);
         }
         case IrIntrinsicOp.Min or IrIntrinsicOp.Max when type.IsInteger: {
           var operands = this.Operands(intrinsic.Arguments);
