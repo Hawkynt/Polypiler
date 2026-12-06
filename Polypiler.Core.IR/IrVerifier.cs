@@ -478,6 +478,7 @@ public static partial class IrVerifier {
           foreach (var argument in operation.Arguments)
             this.Expression(argument);
 
+          this.Require(IrHostEffects.Declares(operation.Op), $"host operation {operation.Op} declares no effects (ADR 0012)");
           this.Require(IrHostOperations.Problem(operation) is null, IrHostOperations.Problem(operation)!);
           break;
         case IrForeignCall or IrLastError:
