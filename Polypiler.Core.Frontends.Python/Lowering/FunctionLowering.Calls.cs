@@ -22,6 +22,12 @@ internal sealed partial class FunctionLowering {
     if (callee.Is("Attribute"))
       return this.AttributeCall(call, callee, expected);
 
+    if (this.TypeCall(callee))
+      return this.NewOfClass(call, callee);
+
+    if (this.TypeCall(call))
+      return this.ClassText(call);
+
     var name = callee.Text("id")!;
     var binding = this.Scope.Resolve(callee);
     if (this.Scope.FunctionNamed(callee) is { } function)

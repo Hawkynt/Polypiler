@@ -138,8 +138,12 @@ internal static class ExpressionTypes {
         return PyType.Set(Inner("elt"));
       case "Subscript":
         return Subscript(expression, scope);
+      case "Attribute" when expression.Text("attr") is "__name__" or "__qualname__" && IsTypeCall(expression.Node("value")!, scope):
+        return PyType.Str;
       case "Attribute":
         return Attribute(expression, scope);
+      case "Call" when IsTypeCall(expression.Node("func")!, scope):
+        return Of(expression.Node("func")!.Nodes("args")[0], scope);
       case "Call":
         return Call(expression, scope);
       case "JoinedStr":
@@ -181,6 +185,11 @@ internal static class ExpressionTypes {
   /// </summary>
   private static PyType LambdaValue(PyNode lambda, Scope scope)
     => PyType.Function([.. lambda.Node("args")!.Nodes("args").Select(parameter => scope.Bound[parameter].Type)], Of(lambda.Node("body")!, scope), [], [lambda]);
+
+  /// <summary>Whether a node is a call of the built-in <c>type</c> with one argument (#1927).</summary>
+  public static bool IsTypeCall(PyNode node, Scope scope)
+    => node.Is("Call") && node.Node("func") is { Kind: "Name" } callee && callee.Text("id") == "type" && scope.Resolve(callee) == Binding.Unknown
+      && node.Nodes("args").Count == 1;
 
   /// <summary>The type of a function of the import as a value: its parameters' types, its result, and itself as the one function it can be.</summary>
   public static PyType FunctionValue(FunctionModel function) => PyType.Function([.. function.Arguments.Select(parameter => parameter.Type)], function.Returns, [function]);

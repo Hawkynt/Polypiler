@@ -34,6 +34,9 @@ internal sealed class LoweringNotes {
 /// <summary>What every function lowering of an import shares: the names taken, the helpers, the notes and the options.</summary>
 internal sealed class LoweringContext(IReadOnlyDictionary<PyNode, Variable> bound, PythonHelpers helpers, LoweringNotes notes, PythonImportOptions options) {
 
+  /// <summary>Every class of the import, with the name of the module that declares it (#1927).</summary>
+  public IReadOnlyDictionary<ClassModel, string> ClassModules { get; init; } = new Dictionary<ClassModel, string>();
+
   /// <summary>The variables of comprehensions and lambdas, by the name nodes that read them.</summary>
   public IReadOnlyDictionary<PyNode, Variable> Bound { get; } = bound;
 

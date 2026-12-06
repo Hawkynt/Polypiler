@@ -244,6 +244,10 @@ internal sealed partial class FunctionLowering {
         var test = this.Truth(this.Value(statement.Node("test")!));
         var then = this.Statements(statement.Nodes("body"));
         var otherwise = statement.Nodes("orelse");
+        // A test the static types answer false (type(x) is C, #1927) leaves the body out: no target compiles code it never reaches.
+        if (test is IrConst { Value: 0 })
+          return otherwise.Count == 0 ? [] : this.Statements(otherwise);
+
         return [new IrIf(test, new(then), otherwise.Count == 0 ? null : new(this.Statements(otherwise)))];
       case "While":
         return this.While(statement);

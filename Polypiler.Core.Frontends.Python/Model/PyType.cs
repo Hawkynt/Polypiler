@@ -83,7 +83,13 @@ internal enum PyKind {
   /// A function a callback parameter holds (#1911): the types of its parameters, its result, and the
   /// functions of the import that reach it, which a call through it passes its arguments' types to.
   /// </summary>
-  Function
+  Function,
+
+  /// <summary>
+  /// The class <c>type(x)</c> gives (#1927), which the import holds only as its text,
+  /// <c>&lt;class 'name'&gt;</c>, for the places that read nothing but that text.
+  /// </summary>
+  Class
 
 }
 
@@ -186,6 +192,9 @@ internal sealed class PyType : IEquatable<PyType> {
   public static PyType Function(IReadOnlyList<PyType> parameters, PyType result, IReadOnlyList<FunctionModel> targets, IReadOnlyList<PyNode>? lambdas = null)
     => new(PyKind.Function, result, parameters, targets: targets, lambdas: lambdas);
 
+  /// <summary>The class <c>type(x)</c> gives, held as its text.</summary>
+  public static PyType ClassOfValue { get; } = new(PyKind.Class);
+
   /// <summary>A value of several scalar types.</summary>
   public static PyType Variant { get; } = new(PyKind.Variant);
 
@@ -247,6 +256,7 @@ internal sealed class PyType : IEquatable<PyType> {
     PyKind.Variant => "None | bool | int | float | str",
     PyKind.File => this.Element!.Kind == PyKind.Bytes ? "BufferedIOBase" : "TextIOWrapper",
     PyKind.Function => $"Callable[[{string.Join(", ", this.Items)}], {this.Element}]",
+    PyKind.Class => "type",
     _ => "unknown"
   };
 

@@ -443,9 +443,14 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
         break;
       case "Compare":
         this.Expression(expression.Node("left")!);
-        // Every comparison operator Python has is in the subset; the operands decide.
+        // Every comparison operator Python has is in the subset; the operands decide. The class of
+        // type(x) is compared with classes named (#1927), a built-in one among them.
         foreach (var right in expression.Nodes("comparators"))
-          this.Expression(right);
+          if (!this.TypeCall(expression.Node("left")!))
+            this.Expression(right);
+          else
+            foreach (var named in (right.Is("Tuple") ? right.Nodes("elts") : [right]).Where(named => !(named.Is("Name") && TypeNames.Contains(named.Text("id")!) && this.Resolve(named) == Binding.BuiltIn)))
+              this.Expression(named);
 
         break;
       case "IfExp":
@@ -700,6 +705,14 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
       this.Expression(argument.Node("body")!);
   }
 
+  /// <summary>Whether a node is a call of the built-in <c>type</c> with one argument (#1927).</summary>
+  private bool TypeCall(PyNode node)
+    => node.Is("Call") && node.Node("func") is { Kind: "Name" } callee && callee.Text("id") == "type" && this.Resolve(callee) == Binding.Unknown
+      && node.Nodes("args") is [{ Kind: not "Starred" }] && node.Nodes("keywords").Count == 0;
+
+  /// <summary>The built-in classes whose objects the import holds, by name.</summary>
+  public static readonly IReadOnlySet<string> TypeNames = new HashSet<string> { "int", "float", "bool", "str", "bytes", "bytearray", "list", "tuple", "dict", "set" };
+
   /// <summary>Whether the parameters of a lambda are plain ones: no defaults, no <c>*args</c>, no <c>**kwargs</c>, none positional-only or keyword-only.</summary>
   private static bool Plain(PyNode parameters)
     => parameters.Nodes("defaults").Count == 0 && parameters.Node("vararg") is null && parameters.Node("kwarg") is null
@@ -785,6 +798,23 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
 
     if (arguments.Any(argument => argument.Is("Starred")) || keywords.Any(keyword => keyword.Text("arg") is null)) {
       this.Refuse(call, PythonFrontend.UnsupportedFunctionDescriptor, $"'*args and **kwargs in {this.Quote(call)}' is not supported for functions by the Python frontend");
+      return;
+    }
+
+    // type(x) (#1927): what it gives is read where the static type answers it; the lowering refuses the rest.
+    if (this.TypeCall(call)) {
+      this.Expression(arguments[0]);
+      return;
+    }
+
+    if (this.TypeCall(callee)) {
+      this.Expression(callee);
+      foreach (var argument in arguments)
+        this.Expression(argument);
+
+      foreach (var keyword in keywords)
+        this.Expression(keyword.Node("value")!);
+
       return;
     }
 
