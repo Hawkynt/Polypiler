@@ -69,6 +69,97 @@ internal sealed partial class FunctionLowering {
     return this.Effect(this.Helpers.Encode(text.Value, this.DeclaredException("UnicodeEncodeError")));
   }
 
+  /// <summary>
+  /// The encodings <c>decode</c> imports, by the name CPython's <c>encodings.normalize_encoding</c>
+  /// makes of each alias (<c>encodings.aliases</c> of CPython 3.14) and of the codec's own name.
+  /// </summary>
+  private static readonly IReadOnlyDictionary<string, PyCodec> _codecs = new Dictionary<string, PyCodec>(System.StringComparer.Ordinal) {
+    ["utf_8"] = PyCodec.Utf8, ["utf8"] = PyCodec.Utf8, ["u8"] = PyCodec.Utf8, ["utf"] = PyCodec.Utf8, ["cp65001"] = PyCodec.Utf8,
+    ["utf8_ucs2"] = PyCodec.Utf8, ["utf8_ucs4"] = PyCodec.Utf8,
+    ["ascii"] = PyCodec.Ascii, ["646"] = PyCodec.Ascii, ["ansi_x3.4_1968"] = PyCodec.Ascii, ["ansi_x3.4_1986"] = PyCodec.Ascii,
+    ["ansi_x3_4_1968"] = PyCodec.Ascii, ["cp367"] = PyCodec.Ascii, ["csascii"] = PyCodec.Ascii, ["ibm367"] = PyCodec.Ascii,
+    ["iso646_us"] = PyCodec.Ascii, ["iso_646.irv_1991"] = PyCodec.Ascii, ["iso_ir_6"] = PyCodec.Ascii, ["us"] = PyCodec.Ascii, ["us_ascii"] = PyCodec.Ascii,
+    ["latin_1"] = PyCodec.Latin1, ["8859"] = PyCodec.Latin1, ["cp819"] = PyCodec.Latin1, ["csisolatin1"] = PyCodec.Latin1, ["ibm819"] = PyCodec.Latin1,
+    ["iso8859"] = PyCodec.Latin1, ["iso8859_1"] = PyCodec.Latin1, ["iso_8859_1"] = PyCodec.Latin1, ["iso_8859_1_1987"] = PyCodec.Latin1,
+    ["iso_ir_100"] = PyCodec.Latin1, ["l1"] = PyCodec.Latin1, ["latin"] = PyCodec.Latin1, ["latin1"] = PyCodec.Latin1
+  };
+
+  /// <summary>
+  /// An encoding's name as <c>codecs.lookup</c> compares it: lower case, every run of characters other
+  /// than letters, digits and dots one underscore, none at either end.
+  /// </summary>
+  private static string NormalizedEncoding(string name) {
+    var normalized = new System.Text.StringBuilder();
+    var gap = false;
+    foreach (var character in name.ToLowerInvariant()) {
+      if (char.IsAsciiLetterOrDigit(character) || character == '.') {
+        if (gap && normalized.Length > 0)
+          normalized.Append('_');
+        normalized.Append(character);
+        gap = false;
+      } else {
+        gap = true;
+      }
+    }
+
+    return normalized.ToString();
+  }
+
+  /// <summary><c>b.decode(encoding, errors)</c> of bytes or a bytearray, each argument by position or by name.</summary>
+  private (IrExpr, PyType) Decode(PyNode call, (IrExpr Value, PyType Type) bytes) {
+    if (call.Nodes("args").Count > 2 || call.Nodes("keywords").Any(keyword => keyword.Text("arg") is not ("encoding" or "errors")))
+      throw this.Refuse(call, PythonFrontend.UnsupportedStringDescriptor, "string operation 'decode with these arguments' is not supported by the Python frontend");
+
+    return (this.Decoded(bytes.Value, Argument(call, 0, "encoding"), Argument(call, 1, "errors")), PyType.Str);
+  }
+
+  /// <summary>
+  /// <c>str(b, encoding, errors)</c>: the bytes decoded, each argument by position or by name (SubsetCheck
+  /// refused more than three and any other name).
+  /// </summary>
+  private (IrExpr, PyType) StrOfBytes(PyNode call) {
+    var source = Argument(call, 0, "object") ?? throw this.Unsupported(call, $"{this.Quote(call)} without its object");
+    var value = this.Value(source);
+    var (encoding, errors) = (Argument(call, 1, "encoding"), Argument(call, 2, "errors"));
+    if (encoding is null && errors is null)
+      return (this.Text(call, value, false), PyType.Str);
+
+    if (!value.Type.IsBytes)
+      throw this.Unsupported(call, $"str() of a value of the type {value.Type} with an encoding, which raises TypeError,");
+
+    return (this.Decoded(value.Value, encoding, errors), PyType.Str);
+  }
+
+  /// <summary>The decode of bytes by a constant encoding and error handler, UTF-8 and strict where none is given.</summary>
+  private IrExpr Decoded(IrExpr bytes, PyNode? encoding, PyNode? errors) {
+    var codec = PyCodec.Utf8;
+    if (encoding is not null) {
+      if (!(encoding.Is("Constant") && encoding.ConstantKind == "str"))
+        throw this.Refuse(encoding, PythonFrontend.UnsupportedStringDescriptor, "string operation 'decode from an encoding that is no constant' is not supported by the Python frontend");
+
+      var name = encoding.Text("value")!;
+      var normalized = NormalizedEncoding(name);
+      if (!_codecs.TryGetValue(normalized, out codec) && !_codecs.TryGetValue(normalized.Replace('.', '_'), out codec))
+        throw this.Refuse(encoding, PythonFrontend.UnsupportedStringDescriptor, $"string operation 'decode from {name}' is not supported by the Python frontend; UTF-8, ASCII and Latin-1 are");
+    }
+
+    var handler = PyDecodeErrors.Strict;
+    if (errors is not null) {
+      if (!(errors.Is("Constant") && errors.ConstantKind == "str"))
+        throw this.Refuse(errors, PythonFrontend.UnsupportedStringDescriptor, "string operation 'decode with an error handler that is no constant' is not supported by the Python frontend");
+
+      handler = errors.Text("value") switch {
+        "strict" => PyDecodeErrors.Strict,
+        "replace" => PyDecodeErrors.Replace,
+        "ignore" => PyDecodeErrors.Ignore,
+        var other => throw this.Refuse(errors, PythonFrontend.UnsupportedStringDescriptor, $"string operation 'decode with the error handler {other}' is not supported by the Python frontend; strict, replace and ignore are")
+      };
+    }
+
+    var decoded = this.Helpers.Decode(bytes, codec, handler);
+    return codec == PyCodec.Latin1 || handler != PyDecodeErrors.Strict ? decoded : this.Effect(decoded);
+  }
+
   /// <summary>Whether a byte order names the lowest byte first: <c>"little"</c>; <c>"big"</c> where none is named (SubsetCheck refused any other).</summary>
   private static bool Little(PyNode? order) => order?.Text("value") == "little";
 

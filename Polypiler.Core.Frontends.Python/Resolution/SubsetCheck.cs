@@ -17,7 +17,7 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
 
   /// <summary>The methods of strings and bytes the import refuses, by name.</summary>
   public static readonly IReadOnlySet<string> RefusedStringMethods = new HashSet<string> {
-    "decode", "hex", "fromhex", "isdigit", "isalpha", "isalnum", "isspace", "isupper", "islower", "title",
+    "hex", "fromhex", "isdigit", "isalpha", "isalnum", "isspace", "isupper", "islower", "title",
     "capitalize", "swapcase", "expandtabs", "translate", "maketrans"
   };
 
@@ -882,6 +882,8 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
 
     var name = callee.Is("Name") ? callee.Text("id")! : null;
     var binding = name is null ? Binding.Unknown : this.Resolve(callee);
+    if (name is "open" or "str" && binding == Binding.Unknown && (name == "open" || arguments.Count > 1 || keywords.Count > 0) || callee.Is("Attribute") && callee.Text("attr") == "decode")
+      module.Decodes = true;
     if (this._function is null && !this._initialized && (binding is Binding.Function or Binding.Nested || binding == Binding.Class && Classes.Of(module, name!)! is var called && !called.IsEnum && !called.IsException)) {
       this.Refuse(call, PythonFrontend.UnsupportedStatementDescriptor, $"statement 'module-level call of {name}, which runs code of the module when it is imported,' is not supported by the Python frontend");
       return;
@@ -916,6 +918,13 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
         case "repr" when arguments.Count == 1 && keywords.Count == 0:
           foreach (var argument in arguments)
             this.Expression(argument);
+
+          return;
+        case "str" when arguments.Count <= 3 && keywords.All(keyword => keyword.Text("arg") is "object" or "encoding" or "errors"):
+          foreach (var argument in arguments)
+            this.Expression(argument);
+          foreach (var keyword in keywords)
+            this.Expression(keyword.Node("value")!);
 
           return;
         case "isinstance" when arguments.Count == 2 && keywords.Count == 0:

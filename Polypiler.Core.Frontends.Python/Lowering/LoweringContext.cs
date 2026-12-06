@@ -49,6 +49,9 @@ internal sealed class LoweringContext(IReadOnlyDictionary<PyNode, Variable> boun
   /// <summary>How the source is imported.</summary>
   public PythonImportOptions Options { get; } = options;
 
+  /// <summary>Whether a module of the import decodes text that may be invalid (<see cref="Model.ModuleModel.Decodes"/>).</summary>
+  public bool Decodes { get; init; }
+
   /// <summary>The functions lowered outside the functions of the source: synthesised constructors and equality.</summary>
   public List<IrFunction> Made { get; } = [];
 

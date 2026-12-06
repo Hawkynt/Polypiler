@@ -102,6 +102,13 @@ internal sealed class ModuleModel {
   /// <summary>What the names of the module's functions start with in the IR: nothing in the main module, the module's name in another.</summary>
   public string Prefix => this.IsMain ? "" : this.Name.Replace('.', '_') + "_";
 
+  /// <summary>
+  /// Whether the module decodes text that may be invalid - <c>decode</c>, <c>str(b, encoding)</c> or
+  /// <c>open</c> - and so may raise <c>UnicodeDecodeError</c>, which a handler of <c>ValueError</c> then
+  /// also catches (#1854).
+  /// </summary>
+  public bool Decodes { get; set; }
+
   /// <summary>Whether the module is the <c>__init__.py</c> of a package.</summary>
   public bool IsPackage { get; init; }
 
