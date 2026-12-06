@@ -118,6 +118,40 @@ public sealed class ValueRecordsSteps(PrototypeScenario scenario) {
     });
   }
 
+  /// <summary>Selects the C# fixture whose operator bodies are compiled into the test assembly.</summary>
+  [Given("^the C# value addition fixture$")]
+  public void ValueAdditionFixture() => scenario.Script("ValueAdditions.cs", File.ReadAllText(RecordFixtures.PathOf("ValueAdditions.cs")));
+
+  /// <summary>Writes a call that the compiler binds to the lifted form of an overloaded operator.</summary>
+  [Given("^the C# fixture for lifted value addition$")]
+  public void LiftedAdditionFixture() => scenario.Script("Lifted.cs", """
+    public record struct Amount(int Cents) {
+      public static Amount operator +(Amount a, Amount b) => new(a.Cents + b.Cents);
+    }
+    public static class Lifted {
+      public static Amount? Add(Amount? a, Amount? b) => a + b;
+    }
+    """);
+
+  /// <summary>Runs the ordinary C# translation when a diagnostic is expected.</summary>
+  [When("^I run the C# value addition translation$")]
+  public void TranslateValueAddition() => scenario.Polypiler.Run("translate", scenario.Source, "--from", "csharp", "--to", "csharp", "--output", "out");
+
+  /// <summary>Compares the generated C# and JavaScript and the interpreter with the original assembly.</summary>
+  [Then(@"^Total\(20, 22\) returns 42 and Ordered\(\) returns 123 in \.NET, the interpreter, generated C# and Node.js$")]
+  public void AdditionAgreesWithDotNet() {
+    PrototypeCall[] calls = [new("Total", [20, 22]), new("Ordered", [])];
+    string[] expected = ["42", "123"];
+    var module = RecordFixtures.Imported("ValueAdditions");
+    var generated = GeneratedCSharp.Compile(this._generated.Text, true);
+    Assert.That(calls.Select(call => DotNet("ValueAdditions", call)), Is.EqualTo(expected));
+    Assert.That(calls.Select(call => PrototypeFixture.InterpretedOutcome(module, call)), Is.EqualTo(expected));
+    Assert.That(calls.Select(generated.Outcome), Is.EqualTo(expected));
+    var profile = Level("es5");
+    var javascript = scenario.Translate(scenario.Source, "csharp", "javascript", profile.Arguments);
+    Assert.That(Node(javascript, profile, calls), Is.EqualTo(expected));
+  }
+
   /// <summary>Writes a JavaScript function into a module of the scenario.</summary>
   [Given("^the JavaScript function " + StepText.Quoted + "$")]
   public void JavaScriptFunction(string function) => scenario.Script("f.js", StepText.Unescape(function));
