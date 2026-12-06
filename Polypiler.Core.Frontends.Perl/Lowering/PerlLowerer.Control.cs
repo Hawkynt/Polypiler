@@ -120,6 +120,11 @@ internal sealed partial class PerlLowerer {
         return;
     }
 
+    // `push @a, LIST;` and `unshift @a, LIST;` add every value of the list (#1952).
+    if (want == PerlWant.Void && expression is PerlCall { Builtin: true, Name: "push" or "unshift", Arguments: [_, var first, ..] arguments } added
+        && (arguments.Count > 2 || first is PerlVariable { Sigil: '@' } or PerlDeref { Sigil: '@' }) && this.LowerAddStatement(added, statements))
+      return;
+
     if (this.TryLowerAssignmentStatement(expression, statements))
       return;
 

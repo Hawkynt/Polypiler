@@ -14,18 +14,15 @@ namespace Polypiler.Core.Frontends.Python.Resolution;
 /// </summary>
 internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode, Variable> bound, List<Diagnostic> diagnostics) {
 
-  /// <summary>The methods of lists the import refuses, by name.</summary>
-  public static readonly IReadOnlySet<string> RefusedSequenceMethods = new HashSet<string> { "insert", "index", "count", "sort", "reverse" };
-
   /// <summary>The methods of strings and bytes the import refuses, by name.</summary>
   public static readonly IReadOnlySet<string> RefusedStringMethods = new HashSet<string> {
-    "decode", "upper", "lower", "hex", "fromhex", "isdigit", "isalpha", "isalnum", "isspace", "isupper", "islower", "title",
-    "capitalize", "casefold", "swapcase", "expandtabs", "translate", "maketrans"
+    "decode", "hex", "fromhex", "isdigit", "isalpha", "isalnum", "isspace", "isupper", "islower", "title",
+    "capitalize", "swapcase", "expandtabs", "translate", "maketrans"
   };
 
   /// <summary>The methods of dicts and sets the import refuses, by name.</summary>
   public static readonly IReadOnlySet<string> RefusedDictMethods = new HashSet<string> {
-    "setdefault", "update", "popitem", "union", "intersection", "difference", "symmetric_difference", "issubset", "issuperset", "isdisjoint", "fromkeys"
+    "popitem", "union", "intersection", "difference", "symmetric_difference", "issubset", "issuperset", "isdisjoint", "fromkeys"
   };
 
   private FunctionModel? _function;
@@ -46,16 +43,38 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
     foreach (var statement in module.Statements.Where(statement => statement.Kind is "Assign" or "AnnAssign" or "AugAssign"))
       foreach (var expression in ScopeResolver.Expressions(statement).Where(expression => !expression.Is("Name") || statement.Is("AugAssign")))
         this.Expression(expression);
+
+    // The fields of a dataclass take their defaults as the parameters of its __init__.
+    foreach (var type in module.Classes.Values)
+      this.Defaults(type.Fields.Select(field => (field.Name, field.Default)));
   }
 
   /// <summary>Checks the body of a function and of the functions nested in it; every construct outside the subset adds a diagnostic.</summary>
   public void Check(FunctionModel function) {
+    // A default runs where the def runs, in the scope around the function.
+    this._function = function.Parent;
+    this.Defaults(function.Parameters.Select(parameter => (parameter.Name, parameter.Default)));
     this._function = function;
     foreach (var statement in function.Body)
       this.Statement(statement);
 
     foreach (var nested in function.Nested.Values)
       this.Check(nested);
+  }
+
+  /// <summary>
+  /// A default that calls a function or a class of the module runs that code where the def runs, at
+  /// import for a function or a dataclass of the module: refused by name as a module-level call is (#1380).
+  /// </summary>
+  private void Defaults(IEnumerable<(string Name, PyNode? Default)> parameters) {
+    foreach (var parameter in parameters.Where(parameter => parameter.Default is not null))
+      foreach (var call in ScopeResolver.Walk(parameter.Default!).Where(node => node.Is("Call") && node.Node("func")!.Is("Name"))) {
+        var name = call.Node("func")!.Text("id")!;
+        var binding = this.Resolve(call.Node("func")!);
+        if (binding is Binding.Function or Binding.Nested || binding == Binding.Class && Classes.Of(module, name) is { IsEnum: false, IsException: false })
+          this.Refuse(call, PythonFrontend.UnsupportedStatementDescriptor,
+            $"statement 'call of {name} in the default of parameter '{parameter.Name}', which runs code of the module where the def runs,' is not supported by the Python frontend");
+      }
   }
 
   private void Refuse(PyNode node, DiagnosticDescriptor descriptor, string message) => diagnostics.Add(this.File.At(node, descriptor, message));
@@ -712,7 +731,7 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
     return false;
   }
 
-  /// <summary>Checks the callee of a call of a method; <see langword="false"/> where it was refused.</summary>
+  /// <summary>Checks the callee of a call of a method; <see langword="false"/> where it was refused or its arguments were checked here.</summary>
   private bool Method(PyNode call, PyNode callee) {
     var method = callee.Text("attr")!;
     var owner = callee.Node("value")!;
@@ -738,11 +757,6 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
     if (method == "to_bytes" && !declared && !this.ByteOrder(call, 1))
       return false;
 
-    if (!declared && RefusedSequenceMethods.Contains(method)) {
-      this.Refuse(callee, PythonFrontend.UnsupportedSequenceDescriptor, $"sequence operation '{method}' is not supported by the Python frontend");
-      return false;
-    }
-
     if (!declared && RefusedStringMethods.Contains(method)) {
       this.Refuse(callee, PythonFrontend.UnsupportedStringDescriptor, $"string operation '{method}' is not supported by the Python frontend");
       return false;
@@ -754,6 +768,21 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
     }
 
     this.Expression(owner);
+
+    // The key of list.sort is a function applied to the elements, as the key of sorted is.
+    if (!declared && method == "sort" && call.Nodes("keywords").FirstOrDefault(keyword => keyword.Text("arg") == "key")?.Node("value") is { } key && this.FunctionValue(key)) {
+      foreach (var argument in call.Nodes("args"))
+        this.Expression(argument);
+
+      foreach (var keyword in call.Nodes("keywords"))
+        if (keyword.Node("value") == key)
+          this.FunctionArgument(key);
+        else
+          this.Expression(keyword.Node("value")!);
+
+      return false;
+    }
+
     return true;
   }
 

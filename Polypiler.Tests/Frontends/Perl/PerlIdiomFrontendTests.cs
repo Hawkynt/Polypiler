@@ -37,6 +37,33 @@ public sealed class PerlIdiomFrontendTests {
   public void UnpackInScalarContext_GivesTheFirstValue(string source, long expected)
     => Assert.That(IrInterpreter.Call(Import(source + "\n1;\n", "g.return: i64\n"), "g", []), Is.EqualTo(expected));
 
+  /// <summary>
+  /// #1833: on a byte buffer too, a template in scalar context gives its first value, <c>undef</c> (here -1)
+  /// where the buffer is shorter than the field, not the whole buffer.
+  /// </summary>
+  [TestCase("C*", new byte[] { 5, 7 }, 5L)]
+  [TestCase("C*", new byte[] { 9 }, 9L)]
+  [TestCase("C*", new byte[0], -1L)]
+  [TestCase("C2", new byte[] { 5, 7 }, 5L)]
+  [TestCase("c*", new byte[] { 0xFF, 7 }, -1L)]
+  [TestCase("n*", new byte[] { 0, 5, 0, 7 }, 5L)]
+  [TestCase("n*", new byte[] { 1 }, -1L)]
+  [TestCase("v2", new byte[] { 5, 1, 7, 0 }, 261L)]
+  [TestCase("N*", new byte[] { 0, 0, 1, 2 }, 258L)]
+  public void UnpackInScalarContext_OfAByteBuffer_GivesTheFirstValue(string template, byte[] bytes, long expected) {
+    var module = Import($"sub f {{ my ($b) = @_; my $v = unpack('{template}', $b); return defined $v ? $v : -1; }}\n1;\n", "f.b: seq<u8>\nf.return: i64\n");
+    Assert.That(IrInterpreter.Call(module, "f", [bytes]), Is.EqualTo(expected));
+  }
+
+  /// <summary>The value in scalar context converts to a contract's integer type.</summary>
+  [Test]
+  public void UnpackInScalarContext_OfAByteBuffer_TakesTheReturnType() {
+    var module = Import("sub f { my ($b) = @_; my $n = unpack('C*', $b); return $n; }\n1;\n", "f.b: seq<u8>\nf.return: i32\n");
+    Assert.That(IrInterpreter.Call(module, "f", [new byte[] { 5, 7 }]), Is.EqualTo(5));
+    var compiled = GeneratedCSharp.CompileSource(LegalizedCSharp.Emit(module)[0].Content);
+    Assert.That((compiled.Method("f").Invoke(null, [new byte[] { 5, 7 }]), compiled.Method("f").Invoke(null, [new byte[] { 9 }])), Is.EqualTo((5, 9)));
+  }
+
   /// <summary>A parameter that holds a text in one call and a number in another, a scalar of any kind, unpacks as its text: 5 is "5", 53.</summary>
   [Test]
   public void UnpackInScalarContext_OfAScalarOfAnyKind_ReadsItsText() {

@@ -426,7 +426,7 @@ public sealed class PerlFrontendCoverageTests {
       ("sub f { my ($n) = @_; return $n x 2; }", "f.n: i32\nf.return: str", "PLY1720"),
       ("sub f { my ($n) = @_; return substr($n, 0, 1); }", "f.n: i32\nf.return: str", "PLY1722"),
       ("sub f { my ($n, $s) = @_; return join($n, $s, $s); }", "f.n: i32\nf.s: str\nf.return: str", "PLY1720"),
-      ("sub f { my $n = @_; return $n; }", "f.return: i32", "PLY1730"),
+      ("sub f { my $g = sub { my $n = @_; return $n; }; return 1; }", "f.return: i32", "PLY1730"),
       ("sub f { my ($n) = @_; return ${$n + 1}; }", "f.n: i32\nf.return: i32", "PLY1721"),
       ("sub f { my ($h) = @_; my $r = $h; return $r->{a}; }", "f.h: i32\nf.return: i32", "PLY1741"),
       ("sub f { my ($h) = @_; $h->{a} = 1; return 1; }", "f.h: i32\nf.return: i32", "PLY1741"),
