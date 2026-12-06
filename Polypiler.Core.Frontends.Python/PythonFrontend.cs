@@ -359,7 +359,7 @@ public static class PythonFrontend {
     var bound = new Dictionary<PyNode, Variable>(ReferenceEqualityComparer.Instance);
     var name = Path.GetFileNameWithoutExtension(path);
     var locate = Locator(path, options, diagnostics);
-    var collector = new Collector(locate, bound, diagnostics, shapes);
+    var collector = new Collector(locate, bound, diagnostics, shapes, Version(options));
     var main = collector.Collect(new ModuleSource(name, new SourceFile(path, source), tree), true);
     var modules = collector.Modules;
     // A namedtuple of the import (#2081): a first pass types its fields as the calls give them, the second declares it with those types.
