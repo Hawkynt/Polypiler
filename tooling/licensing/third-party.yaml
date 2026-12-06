@@ -121,6 +121,9 @@ notices:
   - path: Polypiler.Permutation/Networks/THIRD-PARTY-NOTICE.BitPerm.txt
     components:
       - { name: 'BitPerm (Hawkynt/Hawkynt.github.io b3a8a8e92cbca83475986391c3cac56f0b185d29)', licence: LGPL-3.0-or-later }
+  - path: Polypiler.Permutation/Primitives/THIRD-PARTY-NOTICE.BitPerm.txt
+    components:
+      - { name: 'BitPerm (Hawkynt/Hawkynt.github.io b3a8a8e92cbca83475986391c3cac56f0b185d29)', licence: LGPL-3.0-or-later }
   - path: Polypiler.Core.Syntax.Generator/THIRD-PARTY-NOTICE.CPython.txt
     components:
       - { name: 'CPython pegen grammar format, checks, left-recursion analysis and parser shape (python/cpython v3.14.8)', licence: PSF-2.0 }
