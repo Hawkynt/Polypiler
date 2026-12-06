@@ -141,7 +141,7 @@ internal static class IrPassSupport {
   /// the program has it.
   /// </summary>
   public static IrConst? Evaluate(IrExpr expression) {
-    if (!(expression.Type.IsInteger || expression.Type == IrType.Bool))
+    if (!(expression.Type.IsInteger || expression.Type.Representation == IrType.Bool))
       return null;
 
     var function = new IrFunction("value", true, expression.Type, [], [], new IrBlock([new IrReturn(expression)]));

@@ -109,7 +109,7 @@ public static partial class BatchEmitter {
   /// <summary>Returns the single public parameterless Int32 kernel function when the module has that shape, otherwise <see langword="null"/>.</summary>
   internal static IrFunction? Kernel(IrModule module)
     => module.Functions is [{ IsPublic: true, ReturnType: var type, Parameters.Count: 0 } function]
-       && type == IrType.I32 && module.Constants.Count == 0 && module.Globals.Count == 0
+       && type.Representation == IrType.I32 && module.Constants.Count == 0 && module.Globals.Count == 0
        && module.Types.Count == 0 && module.Initializer is null ? function : null;
 
   private sealed class Refusal(string detail) : Exception(detail);
@@ -597,7 +597,7 @@ public static partial class BatchEmitter {
 
     private void EmitDispatcher(List<string> lines) {
       var publicFns = this._module.Functions.Where(f => f.IsPublic).ToList();
-      var defaultKernel = publicFns.FirstOrDefault(f => f.Parameters.Count == 0 && f.ReturnType == IrType.I32)
+      var defaultKernel = publicFns.FirstOrDefault(f => f.Parameters.Count == 0 && f.ReturnType.Representation == IrType.I32)
         ?? (publicFns.Count == 1 && publicFns[0].Parameters.Count == 0 ? publicFns[0] : null);
 
       if (defaultKernel is not null)
@@ -610,7 +610,7 @@ public static partial class BatchEmitter {
         lines.Add(":__ply_default");
         lines.Add($"call :{this._functionLabels[defaultKernel.Name]}");
         lines.Add("if \"!_EX_ACTIVE!\"==\"1\" (>&2 echo !_EX_TRAP! & exit /b 97)");
-        if (defaultKernel.ReturnType == IrType.I32) {
+        if (defaultKernel.ReturnType.Representation == IrType.I32) {
           lines.Add("exit /b !_RET!");
         } else {
           this.EmitCliReturnFormat(lines, defaultKernel.ReturnType);
@@ -646,7 +646,7 @@ public static partial class BatchEmitter {
     private void EmitCliArgParse(List<string> lines, IrType type, string dstVar, int paramIndex) {
       var slot = paramIndex < 9 ? (paramIndex + 1).ToString(CultureInfo.InvariantCulture) : "9";
       var rawExpr = $"%~{slot}";
-      if (type == IrType.Bool) {
+      if (type.Representation == IrType.Bool) {
         lines.Add($"set \"_raw={rawExpr}\"");
         lines.Add($"if /i \"!_raw!\"==\"true\" (set \"{dstVar}=1\") else if \"!_raw!\"==\"1\" (set \"{dstVar}=1\") else (set \"{dstVar}=0\")");
         return;
@@ -716,17 +716,17 @@ public static partial class BatchEmitter {
 
     private void EmitCliArgParseFromVar(List<string> lines, IrType type, string dstVar, string srcVar) {
       var integral = type.Integral;
-      if (integral == IrType.Bool) {
+      if (integral.Representation == IrType.Bool) {
         lines.Add($"if /i \"!{srcVar}!\"==\"true\" (set \"{dstVar}=1\") else if \"!{srcVar}!\"==\"1\" (set \"{dstVar}=1\") else (set \"{dstVar}=0\")");
-      } else if (integral == IrType.U32) {
+      } else if (integral.Representation == IrType.U32) {
         this.RequireHelper("parse_u32");
         lines.Add($"call :__ply_parse_u32 \"!{srcVar}!\"");
         lines.Add($"set \"{dstVar}=!_RET!\"");
-      } else if (integral == IrType.I64) {
+      } else if (integral.Representation == IrType.I64) {
         this.RequireHelper("parse_i64");
         lines.Add($"call :__ply_parse_i64 \"!{srcVar}!\"");
         lines.Add($"set \"{dstVar}=!_RET!\"");
-      } else if (integral == IrType.U64) {
+      } else if (integral.Representation == IrType.U64) {
         this.RequireHelper("parse_u64");
         lines.Add($"call :__ply_parse_u64 \"!{srcVar}!\"");
         lines.Add($"set \"{dstVar}=!_RET!\"");
@@ -990,7 +990,7 @@ public static partial class BatchEmitter {
         return unchecked((int)value).ToString(CultureInfo.InvariantCulture);
 
       var integral = type.Integral;
-      if (integral == IrType.Bool)
+      if (integral.Representation == IrType.Bool)
         return value == 0 ? "0" : "1";
       if (integral.IsLong) {
         var hi = unchecked((int)(value >> 32));

@@ -188,10 +188,10 @@ public sealed class VariantBackendTests {
     var nodes = JavaScriptEmitter.Emit(Nodes(), JavaScriptProfile.Default).Single().Content;
     Assert.That(nodes, Does.Contain("function $variant(value, tag)").And.Contain("$variant(v, 2)").And.Contain("[2, "));
     Assert.That(JavaScriptEmitter.Emit(Nodes(IrVariantTag.Date), JavaScriptProfile.Default).Single().Content, Does.Contain("[7, "));
-    Assert.That(() => JavaScriptEmitter.Emit(Nodes(IrVariantTag.Currency), JavaScriptProfile.Default), Throws.ArgumentException.With.Message.Contains("a variant of the tag Currency"));
+    Assert.That(JavaScriptEmitter.Emit(Nodes(IrVariantTag.Currency), JavaScriptProfile.Default).Single().Content, Does.Contain("[6, ").And.Contain("$variant(v, 6)"), "the ten-thousandths as a BigInt");
     Assert.That(JavaScriptEmitter.Emit(Nodes(IrVariantTag.U64), JavaScriptProfile.Default).Single().Content, Does.Contain("[21, ").And.Contain("$variant(v, 21)"), "a BigInt payload");
     Assert.That(JavaScriptEmitter.Emit(Nodes(IrVariantTag.I64), JavaScriptProfile.Default).Single().Content, Does.Contain("[20, ").And.Contain("$variant(v, 20)"), "a BigInt payload");
-    foreach (var tag in new[] { IrVariantTag.I64, IrVariantTag.U64 })
+    foreach (var tag in new[] { IrVariantTag.I64, IrVariantTag.U64, IrVariantTag.Currency })
       Assert.That(() => JavaScriptEmitter.Emit(Nodes(tag), JavaScriptProfile.Parse("es5")), Throws.ArgumentException.With.Message.Contains($"a variant of the tag {tag}"), "no BigInt");
   }
 

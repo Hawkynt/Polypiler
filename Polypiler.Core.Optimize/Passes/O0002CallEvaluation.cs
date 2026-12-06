@@ -66,7 +66,7 @@ public sealed class O0002CallEvaluation : IIrPass {
   }
 
   /// <summary>Whether a type crosses into the interpreter and back as a constant: an integer or a truth value.</summary>
-  private static bool Constant(IrType type) => type.IsInteger || type == IrType.Bool;
+  private static bool Constant(IrType type) => type.IsInteger || type.Representation == IrType.Bool;
 
   /// <summary>A constant as the interpreter takes it across its boundary: a .NET value of exactly its type.</summary>
   private static object Host(IrConst constant) => constant.Type.Kind switch {

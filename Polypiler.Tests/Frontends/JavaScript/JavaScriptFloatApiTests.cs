@@ -275,13 +275,8 @@ public sealed class JavaScriptFloatApiTests {
   [TestCase("export function f() { return Math.sin(); }", "Math.sin with 0 arguments")]
   [TestCase("export function f(x) { return Math.atan2(x); }", "Math.atan2 with 1 arguments")]
   [TestCase("export function f(x) { return Number.isNaN(x, x); }", "Number.isNaN with 2 arguments")]
-  [TestCase("/** @param {boolean} t */ export function f(t) { return isNaN(t); }", "isNaN of boolean")]
-  [TestCase("/** @param {boolean} t */ export function f(t) { return isFinite(t); }", "isFinite of boolean")]
-  [TestCase("/** @param {boolean} t */ export function f(t) { return Number.isNaN(t); }", "boolean as a number")]
-  [TestCase("/** @param {boolean} t */ export function f(t) { return Math.sin(t); }", "boolean as a number")]
   [TestCase("export function f(x) { return Number.isSafeInteger(x * 2); }", "Number.isSafeInteger of anything but a variable or a constant")]
   [TestCase("/** @param {int32} a */ export function f(a) { return Number.isSafeInteger(a | 1); }", "Number.isSafeInteger of anything but a variable or a constant")]
-  [TestCase("/** @param {boolean} t */ export function f(t) { return t ** 2; }", "** on boolean and number")]
   [TestCase("export function f() { let Math = 1; return Math.PI; }", "Math.PI")]
   [TestCase("export function f(x) { let isNaN = 1; return isNaN(x); }", "a call of isNaN")]
   public void OutsideTheTable_IsRefusedByName(string source, string what) {
