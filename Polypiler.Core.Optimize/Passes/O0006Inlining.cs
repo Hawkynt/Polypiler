@@ -89,7 +89,7 @@ public sealed class O0006Inlining : IIrPass {
     => !function.IsAsync && IrPassSupport.Size(function.Body) <= Budget
       && !IrPassSupport.Nodes(function.Body).Any(node => node is IrLambda)
       && !Reaches(function.Name, function, functions)
-      && Exit(function.Body.Statements, function.ReturnType == IrType.Void ? null : new IrLocal("$result", function.ReturnType)) is not null;
+      && Exit(function.Body.Statements, function.ReturnType.Representation == IrType.Void ? null : new IrLocal("$result", function.ReturnType)) is not null;
 
   /// <summary>Whether a function calls a name, directly or through the functions it calls.</summary>
   private static bool Reaches(string name, IrFunction from, Dictionary<string, IrFunction> functions) {
@@ -279,7 +279,7 @@ public sealed class O0006Inlining : IIrPass {
       foreach (var local in callee.Parameters.Concat(callee.Locals).Distinct())
         renamed[local] = this.Local(local.Name, local.Type);
 
-      var result = callee.ReturnType == IrType.Void ? null : this.Local(callee.Name.TrimStart('$', '_') is { Length: > 0 } name ? char.ToLowerInvariant(name[0]) + name[1..] : "result", callee.ReturnType);
+      var result = callee.ReturnType.Representation == IrType.Void ? null : this.Local(callee.Name.TrimStart('$', '_') is { Length: > 0 } name ? char.ToLowerInvariant(name[0]) + name[1..] : "result", callee.ReturnType);
       var statements = new List<IrStmt>();
       if (result is not null)
         statements.Add(new IrDeclare(result, null));

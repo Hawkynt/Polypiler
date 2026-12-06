@@ -79,12 +79,12 @@ public static partial class PerlEmitter {
     private string EmitAsyncExpr(IrAsync asyncExpr) => asyncExpr.Op switch {
       IrAsyncOp.Completed => "{ done => 1, value => undef }",
       IrAsyncOp.FromResult => $"{this.HelperCall(PerlHelpers.TaskFromResult)}({this.CopyIfStruct(asyncExpr.Arguments[0].Type, this.EmitExpr(asyncExpr.Arguments[0]))})",
-      _ => $"{this.HelperCall(PerlHelpers.TaskWhenAll)}({(asyncExpr.Type.Element == IrType.Void ? "1" : "0")}{(asyncExpr.Arguments.Count > 0 ? ", " + string.Join(", ", asyncExpr.Arguments.Select(this.EmitExpr)) : "")})"
+      _ => $"{this.HelperCall(PerlHelpers.TaskWhenAll)}({(asyncExpr.Type.Element?.Representation == IrType.Void ? "1" : "0")}{(asyncExpr.Arguments.Count > 0 ? ", " + string.Join(", ", asyncExpr.Arguments.Select(this.EmitExpr)) : "")})"
     };
 
     private string EmitArraySequence(IrArraySequence arraySeq) {
       var arr = this.EmitExpr(arraySeq.Array);
-      if (arraySeq.Array.Type.Element == IrType.U8 && this._profile.ByteStorage == PerlByteStorage.String)
+      if (arraySeq.Array.Type.Element?.Representation == IrType.U8 && this._profile.ByteStorage == PerlByteStorage.String)
         return $"do {{ my $_a = {arr}; sub {{ my ($_yield) = @_; for my $_i (0 .. length($$_a) - 1) {{ return unless $_yield->(ord(substr($$_a, $_i, 1))); }} }} }}";
       return $"do {{ my $_a = {arr}; sub {{ my ($_yield) = @_; for my $_el (@$_a) {{ return unless $_yield->($_el); }} }} }}";
     }
@@ -157,9 +157,9 @@ public static partial class PerlEmitter {
         if (this.ArithmeticFits(binary))
           return plain;
 
-        if (type == IrType.I64)
+        if (type.Representation == IrType.I64)
           return this._integerFunction ? plain : $"do {{ use integer; {plain} }}";
-        if (type == IrType.U64)
+        if (type.Representation == IrType.U64)
           return $"((do {{ use integer; {left} {tok} {right} }}) & 18446744073709551615)";
 
         var expr = this._integerFunction ? plain : this.InInteger(plain);
@@ -198,7 +198,7 @@ public static partial class PerlEmitter {
     }
 
     private string RoundFloat(IrType type, string expr) {
-      if (type != IrType.F32)
+      if (type.Representation != IrType.F32)
         return expr;
       return $"{this.HelperCall(PerlHelpers.RoundF32)}({expr})";
     }
@@ -239,7 +239,7 @@ public static partial class PerlEmitter {
 
     private string EmitIntegerDivision(IrBinaryOp op, IrType type, string left, string right) {
       var isDiv = op == IrBinaryOp.Divide;
-      if (type == IrType.U64)
+      if (type.Representation == IrType.U64)
         return BindBinary(left, right, isDiv ? "($_l - $_l % $_r) / $_r" : "$_l % $_r");
 
       var body = this._integerFunction
@@ -265,7 +265,7 @@ public static partial class PerlEmitter {
             "$_l < 0 && ($_r > 0 ? $_l < do { use integer; " + min + " / $_r } : $_r < 0 && $_l < do { use integer; " + max + " / $_r })"
           : $"$_r != 0 && $_l > (({max} - {max} % $_r) / $_r)")
       };
-      var compute = type == IrType.U64
+      var compute = type.Representation == IrType.U64
         ? $"((do {{ use integer; $_l {tok} $_r }}) & 18446744073709551615)"
         : Wrap(type, $"do {{ use integer; $_l {tok} $_r }}");
       return BindBinary(left, right, $"(({overflows}) ? die(\"Overflow: value outside {type}\\n\") : {compute})");
@@ -273,12 +273,12 @@ public static partial class PerlEmitter {
 
     private string EmitShiftLeft(IrType type, string left, string right) {
       var mask = (type.Bits - 1).ToString(CultureInfo.InvariantCulture);
-      if (type == IrType.U64)
+      if (type.Representation == IrType.U64)
         return $"(({left}) << (({right}) & {mask}))";
       var shifted = this._integerFunction
         ? $"(({left}) << (({right}) & {mask}))"
         : $"do {{ use integer; ({left}) << (({right}) & {mask}) }}";
-      return type == IrType.I64 ? shifted : Wrap(type, shifted);
+      return type.Representation == IrType.I64 ? shifted : Wrap(type, shifted);
     }
 
     private string EmitArithmeticShiftRight(IrType type, string left, string right) {
@@ -299,7 +299,7 @@ public static partial class PerlEmitter {
       var shift = this._integerFunction
         ? $"do {{ no integer; ({unsigned}) >> (({right}) & {mask}) }}"
         : $"(({unsigned}) >> (({right}) & {mask}))";
-      return type == IrType.U64 ? shift : Wrap(type, shift);
+      return type.Representation == IrType.U64 ? shift : Wrap(type, shift);
     }
 
     private string EmitConvert(IrConvert convert) {
@@ -436,11 +436,11 @@ public static partial class PerlEmitter {
           }
           return this.RoundFloat(type, $"{this.HelperCall(PerlHelpers.FloatRoundAway)}({args[0]})");
         case IrIntrinsicOp.FloatBits:
-          return intrinsic.Arguments[0].Type == IrType.F32
+          return intrinsic.Arguments[0].Type.Representation == IrType.F32
             ? $"unpack('l', pack('f', {args[0]}))"
             : $"unpack('q', pack('d', {args[0]}))";
         case IrIntrinsicOp.BitsFloat:
-          return intrinsic.Arguments[0].Type == IrType.I32
+          return intrinsic.Arguments[0].Type.Representation == IrType.I32
             ? $"unpack('f', pack('l', {args[0]}))"
             : $"unpack('d', pack('q', {args[0]}))";
         case IrIntrinsicOp.IsNaN:
@@ -499,17 +499,17 @@ public static partial class PerlEmitter {
           var argType = intrinsic.Arguments[0].Type;
           if (argType.IsFloat) {
             var dotnet = intrinsic.Op == IrIntrinsicOp.FormatDotNet ? "1" : "0";
-            var isF32 = argType == IrType.F32 ? "1" : "0";
+            var isF32 = argType.Representation == IrType.F32 ? "1" : "0";
             return $"{this.HelperCall(PerlHelpers.FormatFloat)}({args[0]}, {dotnet}, {isF32})";
           }
-          return argType == IrType.U64 ? $"sprintf('%u', {args[0]})" : $"sprintf('%d', {args[0]})";
+          return argType.Representation == IrType.U64 ? $"sprintf('%u', {args[0]})" : $"sprintf('%d', {args[0]})";
         }
         case IrIntrinsicOp.FormatBoolDotNet:
           return $"(({args[0]}) ? 'True' : 'False')";
         case IrIntrinsicOp.FormatVisualBasic: {
           // %.15G (%.7G of an f32) rounds the exact value half to even, as VarBstrFromR8 does.
           var separator = NumberTextOperations.SeparatorOf(intrinsic)!.Value.ToString();
-          return $"{this.HelperCall(PerlHelpers.FormatVisualBasic)}({args[0]}, {(intrinsic.Arguments[0].Type == IrType.F32 ? 7 : 15)}, {PerlNaming.StringLiteral(separator)})";
+          return $"{this.HelperCall(PerlHelpers.FormatVisualBasic)}({args[0]}, {(intrinsic.Arguments[0].Type.Representation == IrType.F32 ? 7 : 15)}, {PerlNaming.StringLiteral(separator)})";
         }
         case IrIntrinsicOp.ParseNumberEcma:
           // ECMA-262's StringToNumber: perl's own numification takes other forms ("0 but true", " 12abc").
@@ -538,9 +538,9 @@ public static partial class PerlEmitter {
       => this._integerFunction ? expr : $"do {{ use integer; {expr} }}";
 
     private static string Wrap(IrType type, string expr) {
-      if (type == IrType.I64)
+      if (type.Representation == IrType.I64)
         return expr;
-      if (type == IrType.U64)
+      if (type.Representation == IrType.U64)
         return $"unpack('Q', pack('Q', {expr}))";
       var masked = $"(({expr}) & {Mask(type)})";
       if (!type.IsSigned)
@@ -551,12 +551,12 @@ public static partial class PerlEmitter {
 
     private static string FormatScalarConstant(IrType type, long value) {
       type = type.Integral;
-      if (type == IrType.Bool)
+      if (type.Representation == IrType.Bool)
         return value != 0 ? "1" : "0";
       if (!type.IsFloat)
         return FormatIntConstant(type, value);
 
-      if (type == IrType.F32) {
+      if (type.Representation == IrType.F32) {
         var bits = unchecked((uint)value);
         var f = BitConverter.UInt32BitsToSingle(bits);
         if (float.IsPositiveInfinity(f)) return "9**9**9";
@@ -579,7 +579,7 @@ public static partial class PerlEmitter {
     }
 
     private static string FormatIntConstant(IrType type, long value)
-      => type == IrType.U64
+      => type.Representation == IrType.U64
         ? unchecked((ulong)value).ToString(CultureInfo.InvariantCulture)
         : value.ToString(CultureInfo.InvariantCulture);
 

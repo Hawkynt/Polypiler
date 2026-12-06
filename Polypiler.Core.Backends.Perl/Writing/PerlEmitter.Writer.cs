@@ -263,10 +263,10 @@ public static partial class PerlEmitter {
         var name = this._constNames[constant];
         if (constant.Type.IsArray) {
           var elem = constant.Type.Element!;
-          if (elem == IrType.String) {
+          if (elem.Representation == IrType.String) {
             text.Append("my $").Append(name).Append(" = [")
               .AppendJoin(", ", constant.Strings.Select(PerlNaming.StringLiteral)).Append("];\n");
-          } else if (elem == IrType.U8 && this._profile.ByteStorage == PerlByteStorage.String) {
+          } else if (elem.Representation == IrType.U8 && this._profile.ByteStorage == PerlByteStorage.String) {
             var hex = string.Concat(constant.Values.Select(v => (v & 0xFF).ToString("x2", CultureInfo.InvariantCulture)));
             text.Append("my $").Append(name).Append(" = \\(my $_b_").Append(name)
               .Append(" = pack('H*', '").Append(hex).Append("'));\n");
@@ -274,7 +274,7 @@ public static partial class PerlEmitter {
             text.Append("my $").Append(name).Append(" = [")
               .AppendJoin(", ", constant.Values.Select(v => FormatScalarConstant(elem, v))).Append("];\n");
           }
-        } else if (constant.Type == IrType.String) {
+        } else if (constant.Type.Representation == IrType.String) {
           text.Append("my $").Append(name).Append(" = ")
             .Append(PerlNaming.StringLiteral(constant.Strings[0])).Append(";\n");
         } else {
@@ -339,7 +339,7 @@ public static partial class PerlEmitter {
       // String-or-array byte API shaping (#431) for exported read-only u8[] parameters in array storage mode.
       if (function.IsPublic && this._options.ShapeByteApi && this._profile.ByteStorage == PerlByteStorage.Array) {
         foreach (var parameter in function.Parameters) {
-          if (parameter.Type.IsArray && parameter.Type.Element == IrType.U8 && !IsArrayWritten(function.Body, parameter)) {
+          if (parameter.Type.IsArray && parameter.Type.Element?.Representation == IrType.U8 && !IsArrayWritten(function.Body, parameter)) {
             this._usesCarp = true;
             var pvar = this._locals[parameter];
             text.Append("    if (defined(").Append(pvar).Append(") && ref(").Append(pvar).Append(") ne 'ARRAY') {\n");
@@ -407,7 +407,7 @@ public static partial class PerlEmitter {
 
       this.EmitBlockStatements(function.Body, text, indent);
 
-      if (function.ReturnType == IrType.Void && !EndsWithReturn(function.Body))
+      if (function.ReturnType.Representation == IrType.Void && !EndsWithReturn(function.Body))
         text.Append(pad).Append("return;\n");
     }
 
@@ -428,7 +428,7 @@ public static partial class PerlEmitter {
     }
 
     private static bool NeedsMixed(IrType type)
-      => type.IsFloat || type == IrType.U64 || type.IsPointer || type.IsView || type.IsMemory
+      => type.IsFloat || type.Representation == IrType.U64 || type.IsPointer || type.IsView || type.IsMemory
         || ((type.IsAsync || type.IsLazySequence) && NeedsMixed(type.Element!));
 
     private static bool IsArrayWritten(IrBlock body, IrLocal parameter) {

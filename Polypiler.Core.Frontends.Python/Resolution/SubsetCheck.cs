@@ -14,18 +14,15 @@ namespace Polypiler.Core.Frontends.Python.Resolution;
 /// </summary>
 internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode, Variable> bound, List<Diagnostic> diagnostics) {
 
-  /// <summary>The methods of lists the import refuses, by name.</summary>
-  public static readonly IReadOnlySet<string> RefusedSequenceMethods = new HashSet<string> { "insert", "index", "count", "sort", "reverse" };
-
   /// <summary>The methods of strings and bytes the import refuses, by name.</summary>
   public static readonly IReadOnlySet<string> RefusedStringMethods = new HashSet<string> {
-    "decode", "upper", "lower", "hex", "fromhex", "isdigit", "isalpha", "isalnum", "isspace", "isupper", "islower", "title",
-    "capitalize", "casefold", "swapcase", "expandtabs", "translate", "maketrans"
+    "decode", "hex", "fromhex", "isdigit", "isalpha", "isalnum", "isspace", "isupper", "islower", "title",
+    "capitalize", "swapcase", "expandtabs", "translate", "maketrans"
   };
 
   /// <summary>The methods of dicts and sets the import refuses, by name.</summary>
   public static readonly IReadOnlySet<string> RefusedDictMethods = new HashSet<string> {
-    "setdefault", "update", "popitem", "union", "intersection", "difference", "symmetric_difference", "issubset", "issuperset", "isdisjoint", "fromkeys"
+    "popitem", "union", "intersection", "difference", "symmetric_difference", "issubset", "issuperset", "isdisjoint", "fromkeys"
   };
 
   private FunctionModel? _function;
@@ -201,11 +198,6 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
   }
 
   private void Raise(PyNode statement) {
-    if (statement.Node("cause") is not null) {
-      this.Refuse(statement, PythonFrontend.UnsupportedExceptionDescriptor, "exception construct 'raise … from' is not supported by the Python frontend");
-      return;
-    }
-
     if (statement.Node("exc") is not { } raised) {
       if (this._handlers == 0)
         this.Refuse(statement, PythonFrontend.UnsupportedExceptionDescriptor, "exception construct 'raise outside an except clause' is not supported by the Python frontend");
@@ -213,10 +205,19 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
       return;
     }
 
+    this.Exception(raised, "raise");
+
+    // raise E from C: C is None, a class of exception or an exception, and is made after E.
+    if (statement.Node("cause") is { } cause)
+      this.Exception(cause, "raise … from");
+  }
+
+  /// <summary>An exception a <c>raise</c> makes: a class of exception, a call of one with at most a message, or a value.</summary>
+  private void Exception(PyNode raised, string construct) {
     var callee = raised.Is("Call") ? raised.Node("func")! : raised;
     if (callee.Is("Name") && this.Resolve(callee) == Binding.Class) {
       if (Classes.Of(module, callee.Text("id")!) is { IsException: false })
-        this.Refuse(raised, PythonFrontend.UnsupportedExceptionDescriptor, $"exception construct 'raise {this.Quote(raised)}, which is no exception' is not supported by the Python frontend");
+        this.Refuse(raised, PythonFrontend.UnsupportedExceptionDescriptor, $"exception construct '{construct} {this.Quote(raised)}, which is no exception' is not supported by the Python frontend");
 
       if (raised.Is("Call")) {
         if (raised.Nodes("keywords").Count > 0 || raised.Nodes("args").Count > 1)
@@ -708,7 +709,7 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
     return false;
   }
 
-  /// <summary>Checks the callee of a call of a method; <see langword="false"/> where it was refused.</summary>
+  /// <summary>Checks the callee of a call of a method; <see langword="false"/> where it was refused or its arguments were checked here.</summary>
   private bool Method(PyNode call, PyNode callee) {
     var method = callee.Text("attr")!;
     var owner = callee.Node("value")!;
@@ -734,11 +735,6 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
     if (method == "to_bytes" && !declared && !this.ByteOrder(call, 1))
       return false;
 
-    if (!declared && RefusedSequenceMethods.Contains(method)) {
-      this.Refuse(callee, PythonFrontend.UnsupportedSequenceDescriptor, $"sequence operation '{method}' is not supported by the Python frontend");
-      return false;
-    }
-
     if (!declared && RefusedStringMethods.Contains(method)) {
       this.Refuse(callee, PythonFrontend.UnsupportedStringDescriptor, $"string operation '{method}' is not supported by the Python frontend");
       return false;
@@ -750,6 +746,21 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
     }
 
     this.Expression(owner);
+
+    // The key of list.sort is a function applied to the elements, as the key of sorted is.
+    if (!declared && method == "sort" && call.Nodes("keywords").FirstOrDefault(keyword => keyword.Text("arg") == "key")?.Node("value") is { } key && this.FunctionValue(key)) {
+      foreach (var argument in call.Nodes("args"))
+        this.Expression(argument);
+
+      foreach (var keyword in call.Nodes("keywords"))
+        if (keyword.Node("value") == key)
+          this.FunctionArgument(key);
+        else
+          this.Expression(keyword.Node("value")!);
+
+      return false;
+    }
+
     return true;
   }
 
