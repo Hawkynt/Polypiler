@@ -594,7 +594,7 @@ public static partial class PerlEmitter {
         var owner = cls.OwnerOf(field)!;
         var pVal = this.FormatObjectFieldRead(owner, field, "$_p");
         var qVal = this.FormatObjectFieldRead(owner, field, "$_q");
-        if (field.Type == IrType.String)
+        if (field.Type.Representation == IrType.String)
           text.Append("        return 0 if ").Append(pVal).Append(" ne ").Append(qVal).Append(";\n");
         else if (field.Type.IsFloat)
           text.Append("        if (").Append(pVal).Append(" == ").Append(pVal).Append(" || ").Append(qVal).Append(" == ").Append(qVal).Append(") { return 0 if ").Append(pVal).Append(" != ").Append(qVal).Append("; }\n");

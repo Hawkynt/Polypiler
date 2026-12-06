@@ -544,7 +544,7 @@ public static partial class RustEmitter {
       }
 
       var returnType = this._function.ReturnType.IsAsync ? this._function.ReturnType.Element! : this._function.ReturnType;
-      var returns = returnType != IrType.Void;
+      var returns = returnType.Representation != IrType.Void;
       if (ways == 1 && !completes) {
         body = Spliced(RustSyntaxRewriter.Rewrite(body, node => node is RsBreak { Value: RsCall { Callee: RsPath { Name: ReturnedMark or ThrownMark or JumpedMark } } marked } exit && exit.Label == frame.Label
           ? exit with { Value = marked.Arguments.Count > 0 && Mark(exit) != JumpedMark ? marked.Arguments[0] : null }

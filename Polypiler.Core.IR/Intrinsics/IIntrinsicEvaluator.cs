@@ -67,7 +67,7 @@ public sealed class InterpretedEvaluator(IrIntrinsicOp op) : IIntrinsicEvaluator
     var function = Function(this.Op, call, out var passed);
     try {
       var result = IrInterpreter.Call(new IrModule("Intrinsic", [function]), function.Name, [.. passed.Select(index => call.Arguments[index]!)]);
-      return EvaluationResult.Of(call.Type == IrType.Void ? call.Arguments.First(argument => argument is Array) : result);
+      return EvaluationResult.Of(call.Type.Representation == IrType.Void ? call.Arguments.First(argument => argument is Array) : result);
     } catch (IrTrapException trap) {
       return EvaluationResult.Trapped(trap.Trap);
     }
@@ -102,15 +102,15 @@ public sealed class InterpretedEvaluator(IrIntrinsicOp op) : IIntrinsicEvaluator
     passed = positions;
     var node = new IrIntrinsic(op, call.Type, operands);
     return new IrFunction("Evaluate", true, call.Type, parameters, [],
-      new IrBlock([call.Type == IrType.Void ? new IrExprStmt(node) : new IrReturn(node)]));
+      new IrBlock([call.Type.Representation == IrType.Void ? new IrExprStmt(node) : new IrReturn(node)]));
   }
 
   /// <summary>A scalar value or a string as a constant of its type, or <see langword="null"/> for a value of another kind.</summary>
   private static IrExpr? Constant(IrType type, object? value) => value switch {
-    string text when type == IrType.String => new IrStrConst(text),
-    bool truth when type == IrType.Bool => new IrConst(type, truth ? 1 : 0),
-    float single when type == IrType.F32 => new IrConst(type, BitConverter.SingleToInt32Bits(single)),
-    double number when type == IrType.F64 => new IrConst(type, BitConverter.DoubleToInt64Bits(number)),
+    string text when type.Representation == IrType.String => new IrStrConst(text),
+    bool truth when type.Representation == IrType.Bool => new IrConst(type, truth ? 1 : 0),
+    float single when type.Representation == IrType.F32 => new IrConst(type, BitConverter.SingleToInt32Bits(single)),
+    double number when type.Representation == IrType.F64 => new IrConst(type, BitConverter.DoubleToInt64Bits(number)),
     ulong wide when type.IsInteger => new IrConst(type, (long)wide),
     sbyte or byte or short or ushort or int or uint or long when type.IsInteger => new IrConst(type, System.Convert.ToInt64(value, System.Globalization.CultureInfo.InvariantCulture)),
     _ => null

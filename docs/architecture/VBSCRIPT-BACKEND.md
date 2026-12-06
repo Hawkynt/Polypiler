@@ -148,3 +148,27 @@ gives a copy. A store through the unwrap of anything but a local or a global is 
 
 Sharing an optional array through a holder, as #1785 shares a plain one, is not done: an optional
 place would have to hold a `ply_Arr` or `Nothing`.
+
+## A variant that holds an array
+
+Every VBScript array is a `Variant` already, so a variant of the IR's tag `Sequence` (#1839) is the
+array itself: `IrVariantOf(Sequence, a)` writes `a`, and its payload writes the variant. Where the
+frontend has not tested the tag, the payload is read after `If Not IsArray(...)`, which raises the
+invalid cast. The payload of a local or a global is read where it lies, since a copy into a
+temporary would take the stores into its elements.
+
+VBScript's `VarType` of an array is 8204, which the IR does not know. In a module that makes a
+`Sequence` variant, the tag is read through `ply_vtag`, which gives 257 for an array and `VarType`
+otherwise. Other modules keep `VarType`.
+
+The IR shares the array of a variant; VBScript copies it on every assignment. The frontend writes
+the copies VBScript makes as copies in the IR, so the places that still share are the ones a
+procedure is handed. A variant parameter whose array the procedure stores into, and which it never
+gives another value, is `ByRef`: the caller's variable sees the stores, as it does in the source.
+
+```vb
+Sub SetFirst(ByRef a)
+  If Not IsArray(a) Then Err.Raise vbObjectError + 1006, "InvalidCastException", "Specified cast is not valid."
+  a(0) = CInt(9)
+End Sub
+```

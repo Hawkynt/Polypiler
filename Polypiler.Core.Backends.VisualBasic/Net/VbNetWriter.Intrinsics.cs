@@ -41,9 +41,9 @@ internal sealed partial class VbNetWriter {
       return first.IsSigned ? Call("System.Math.Abs", arguments[0]) : arguments[0];
 
     switch (op) {
-      case IrIntrinsicOp.BitsFloat when first == IrType.I64:
+      case IrIntrinsicOp.BitsFloat when first.Representation == IrType.I64:
         return Call("System.BitConverter.Int64BitsToDouble", arguments[0]);
-      case IrIntrinsicOp.BitsFloat when first == IrType.I32:
+      case IrIntrinsicOp.BitsFloat when first.Representation == IrType.I32:
         return this.Has(VbNetCapabilities.SingleBits) ? Call("System.BitConverter.Int32BitsToSingle", arguments[0])
           : Call("System.BitConverter.ToSingle", Call("System.BitConverter.GetBytes", arguments[0]), new VnLiteral("0"));
       case IrIntrinsicOp.ArrayOf:
@@ -73,7 +73,7 @@ internal sealed partial class VbNetWriter {
   /// the zeros, otherwise <c>PlyMin</c>/<c>PlyMax</c>; <see langword="null"/> for any other.
   /// </summary>
   private VnExpression? FloatIntrinsic(IrIntrinsicOp op, IrType type, List<VnExpression> arguments) {
-    var single = type == IrType.F32;
+    var single = type.Representation == IrType.F32;
     VnExpression Rounded(VnExpression result) => single ? Call("CSng", result) : result;
     switch (op) {
       case IrIntrinsicOp.Sqrt:
@@ -112,7 +112,7 @@ internal sealed partial class VbNetWriter {
 
   /// <summary>A string operation of the IR through <c>System.String</c>, comparing by code unit; <see langword="null"/> for one it has no form of.</summary>
   private VnExpression? StringIntrinsic(IrIntrinsic intrinsic, List<VnExpression> arguments) {
-    bool Unit(int index) => intrinsic.Arguments[index].Type == IrType.U16;
+    bool Unit(int index) => intrinsic.Arguments[index].Type.Representation == IrType.U16;
     VnExpression Needle(int index) => Unit(index) ? Character(arguments[index]) : arguments[index];
     switch (intrinsic.Op) {
       case IrIntrinsicOp.StrConcat:

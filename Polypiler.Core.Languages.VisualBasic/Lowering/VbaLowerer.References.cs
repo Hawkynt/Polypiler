@@ -135,7 +135,8 @@ internal sealed partial class VbaLowerer {
     // The inference sees the output, of any kind; a local it typed takes it converted.
     this.Record(name, value);
     var coerced = this.Coerce(value, variable.Type, line);
-    return this.Write(variable, coerced);
+    // A local an Erase releases holds what the procedure left it, released or not as the call says (#1914).
+    return this.Holding(name, this.Write(variable, coerced));
   }
 
   /// <summary>

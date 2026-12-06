@@ -98,7 +98,7 @@ internal sealed record CounterLoop(IrLocal Counter, long Start, IrExpr Condition
 
   /// <summary>A counter constant of a counter's type.</summary>
   public static IrConst ValueOf(IrLocal counter, long value)
-    => counter.Type == IrType.F64 ? new(IrType.F64, IrOperators.Bits(IrType.F64, value)) : Images.Constant(counter.Type, value);
+    => counter.Type.Representation == IrType.F64 ? new(IrType.F64, IrOperators.Bits(IrType.F64, value)) : Images.Constant(counter.Type, value);
 
   /// <summary>Whether a statement adds one to a variable, an integer or a double that counts.</summary>
   public static bool Steps(IrStmt statement, IrLocal local) => Assignment(statement) is { } assignment && assignment.Local == local
