@@ -3222,6 +3222,24 @@ codes:
     area: machine
     owner: MACH-REGIONS
     surfaces: the MachineException of new AddressMap and the diagnostics of AddressMap.Validate
+  - code: PLY4023
+    severity: error
+    exit: InvalidSource
+    title: volatile access resized
+    message: "volatile access of <type> cannot be resized to <type>"
+    rule: ir.volatile.resize
+    area: machine
+    owner: "#146"
+    surfaces: the diagnostics of IrVerifier.Verify for a PointerCast or Reinterpret of a volatile pointer or view to an element of another width, and for an endian load or store on a volatile view
+  - code: PLY4024
+    severity: error
+    exit: InvalidSource
+    title: volatile view accessed in bulk or unqualified
+    message: "'<operation>' in '<function>' cannot be applied to the volatile view <type>; expand it to single volatile accesses | '<operation>' in '<function>' drops the volatile qualifier of <type>"
+    rule: ir.volatile.access
+    area: machine
+    owner: "#146"
+    surfaces: the diagnostics of IrVerifier.Verify for ViewCopy, ViewTryCopy, ViewFill, ViewEqual or ViewToArray on a volatile view, and for a pointer or view made from a volatile one without the qualifier
   - code: PLY4025
     severity: error
     exit: InvalidSource

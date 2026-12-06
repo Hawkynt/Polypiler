@@ -62,6 +62,7 @@ public static partial class IrVerifier {
     Generics(module, diagnostics);
     Disposables(types, functions, diagnostics);
     Pointers(module, diagnostics);
+    Volatiles(module, diagnostics);
     Timed(module, diagnostics);
 
     if (diagnostics.Count == 0)
@@ -504,7 +505,8 @@ public static partial class IrVerifier {
             else
               this.Expression(intrinsic.Arguments[index]);
 
-          this.Require(IrOperators.Accepts(intrinsic.Op, intrinsic.Type, intrinsic.Arguments.Select(argument => argument.Type).ToList()),
+          // The volatile qualifier is checked apart (IrVerifier.Volatile): an operation takes a volatile pointer or view as the plain one.
+          this.Require(IrOperators.Accepts(intrinsic.Op, intrinsic.Type.Unqualified, intrinsic.Arguments.Select(argument => argument.Type.Unqualified).ToList()),
             $"{intrinsic.Op} with the type {intrinsic.Type} is applied to ({string.Join(", ", intrinsic.Arguments.Select(argument => argument.Type))})");
           if (FloatOperationTable.Problem(intrinsic) is { } problem)
             this.Require(false, problem);

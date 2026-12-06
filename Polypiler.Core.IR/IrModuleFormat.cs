@@ -38,6 +38,8 @@ public static partial class IrModuleFormat {
 
   /// <summary>The byte before an optional type of other missing values than <c>null</c> alone (<see cref="IrType.Missing"/>, #2029), followed by the set and the type; one of <c>null</c> has none, so its bytes are those it always had.</summary>
   private const byte MissingType = 0xFA;
+  /// <summary>The byte before a volatile pointer or view (<see cref="IrType.IsVolatile"/>), followed by the type without the qualifier; a plain type has none, so its bytes are those it always had.</summary>
+  private const byte VolatileType = 0xF9;
 
   private static readonly byte[] _magic = "PLYIRMOD"u8.ToArray();
 
@@ -588,6 +590,12 @@ public static partial class IrModuleFormat {
     }
 
     private void Type(IrType type) {
+      if (type.IsVolatile) {
+        writer.Write(VolatileType);
+        this.Type(type.Unqualified);
+        return;
+      }
+
       if (type.IsOptional && type.Missing != IrMissing.Null) {
         writer.Write(MissingType);
         this.Count((int)type.Missing);
@@ -1500,6 +1508,11 @@ public static partial class IrModuleFormat {
       if (marker == LogicalType) {
         var logical = this.Enum<IrLogicalType>();
         return this.Type().As(logical);
+      }
+
+      if (marker == VolatileType) {
+        var qualified = this.Type();
+        return qualified.IsPointer || qualified.IsView ? qualified.Volatile() : throw new InvalidDataException($"A volatile {qualified} is neither a pointer nor a view.");
       }
 
       if (marker == MissingType) {
