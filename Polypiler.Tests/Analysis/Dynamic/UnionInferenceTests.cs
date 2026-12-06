@@ -107,7 +107,7 @@ public sealed class UnionInferenceTests {
     Assert.That(functions["G"].ReturnType.ToString(), Is.EqualTo("union<i16, str>"));
     Assert.That(functions["F"].ReturnType, Is.EqualTo(IrType.Variant), "a public function keeps its signature");
     Assert.That(result.Places.Single(place => place is { Function: "G", Kind: DynamicPlaceKind.Result }).Fact.Type, Is.InstanceOf<DynamicUnion>());
-    Assert.That(functions["F"].Locals.Select(local => local.Name), Has.Some.StartsWith("union"), "the result is boxed once, through a temporary");
+    Assert.That(functions["F"].Locals.Select(local => local.Name), Has.None.StartsWith("union"), "the union goes into F's own union, with no temporary left behind (#1978)");
     SameResults(Results, result.Module, [(short)1], [(short)2]);
     Assert.That(Typed(Results, DeDynamicizeOptions.Default).Module.Functions.Single(function => function.Name == "G").ReturnType, Is.EqualTo(IrType.Variant));
   }
@@ -172,7 +172,7 @@ public sealed class UnionInferenceTests {
 
   [Test]
   public void TheTemporary_TakesANameNoLocalHas() {
-    var source = Results.Replace("Public Function F(ByVal n As Integer)\n", "Public Function F(ByVal n As Integer)\nDim union1 As Integer\nunion1 = 2\n");
+    var source = Results.Replace("Public Function F(ByVal n As Integer)\nF = G(n)\n", "Public Function F(ByVal n As Integer)\nDim union1 As Integer\nunion1 = 2\nF = G(n) & union1\n");
     var typed = Typed(source).Module;
     Assert.That(typed.Functions.Single(function => function.Name == "F").Locals.Select(local => local.Name), Has.Some.EqualTo("union2"));
     SameResults(source, typed, [(short)1], [(short)2]);
