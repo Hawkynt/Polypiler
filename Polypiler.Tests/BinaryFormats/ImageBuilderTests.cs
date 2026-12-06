@@ -302,7 +302,8 @@ public sealed class ImageBuilderTests {
   /// <summary>With a catalog the ISA must have a machine profile; the profile's byte order and address width apply.</summary>
   [Test]
   public void Catalog_ChecksTheIsa() {
-    Assert.That(this.Refusal(Min(), BinaryTesting.Catalog).Message, Does.EndWith("isa 'x86' has no machine profile"));
+    Assert.That(this.Refusal(Min(json => json["isa"] = "sparc"), BinaryTesting.Catalog).Message, Does.EndWith("isa 'sparc' has no machine profile"));
+    Assert.That(this.Loaded(Min(), BinaryTesting.Catalog).Image.Isa, Is.EqualTo("x86"));
     Assert.That(this.Loaded(Min(json => json["isa"] = "x86-32"), BinaryTesting.Catalog).Image.Isa, Is.EqualTo("x86-32"));
     Assert.That(this.Refusal(Min(json => { json["isa"] = "x86-32"; json["byteOrder"] = "big"; }), BinaryTesting.Catalog).Message,
       Is.EqualTo("manifest states byteOrder 'big' but machine profile 'x86-32' states 'little'"));
