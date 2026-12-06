@@ -22,6 +22,9 @@ internal sealed partial class FunctionLowering {
   private (IrExpr, PyType) Attribute(PyNode attribute) {
     var owner = attribute.Node("value")!;
     var name = attribute.Text("attr")!;
+    if (this.TypeCall(owner))
+      return name is "__name__" or "__qualname__" ? this.ClassName(owner) : throw this.Unsupported(attribute, $"the attribute {name} of the class {this.Quote(owner)}");
+
     if (this.Scope.LibraryModule(owner) is { } library && owner.Is("Name")) {
       if (library == "sys" && LibraryCallMap.SysValue(name) is not null)
         return this.SysValue(attribute, name);

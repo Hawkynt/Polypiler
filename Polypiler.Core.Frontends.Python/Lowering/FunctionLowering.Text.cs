@@ -26,6 +26,8 @@ internal sealed partial class FunctionLowering {
     switch (value.Type.Kind) {
       case PyKind.Str:
         return repr ? this.Helper(PyHelpers.StrRepr, IrType.String, value.Value) : value.Value;
+      case PyKind.Class:
+        return value.Value;
       case PyKind.Bool:
         return value.Value is IrConst constant ? new IrStrConst(constant.Value != 0 ? "True" : "False") : Choose(value.Value, new IrStrConst("True"), new IrStrConst("False"));
       case PyKind.Int:
