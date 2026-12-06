@@ -549,8 +549,18 @@ of unrelated classes. Where only such clauses bind a name, and nothing but their
 each clause binds a variable of its own, of the class it catches (#1957). `except SystemExit as e`
 reads `e.code` beside `except Exception as e` in the same `try`. A name the function also assigns or
 deletes, one a nested function, lambda, comprehension or class reads, or one a clause inside another
-clause binds again keeps one variable for the function. Its handlers' classes must then join, or the
-function is refused with `PLY1803` as before.
+clause binds again keeps one variable for the function. Its handlers' classes join to the nearest
+exception class both derive from (#2116), so `except Missing as e` beside `except ValueError as e`
+holds an `Exception`; classes with none in common are refused with `PLY1803`. The name is unbound
+after every handler that binds it, also where the function bound it before the `try`, and a read
+there is refused with `PLY1811` as CPython raises `UnboundLocalError` (#2125).
+
+An exception goes where one of its base exception class is held, as an object of a plain class does
+(#2116): `describe(e: OSError)` takes the `FileNotFoundError` a failed `open` raised, or a
+`class MyOs(OSError)`, and `isinstance(e, FileNotFoundError)` inside it is still true. A function
+annotated `-> ValueError` returns a `MyErr(ValueError)`. A base where a class below it is held
+(`Exception` into a `ValueError` parameter) stays `PLY1803`. A class derived from `OSError` is a C#
+class derived from the `IoError` helper, which is open to subclasses.
 
 `with` (#1758) inside a function, over a context manager class of the module - a class with
 `__enter__` and `__exit__`, called in the statement or held in a name - is expanded before scopes and
