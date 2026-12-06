@@ -1183,8 +1183,8 @@
     },
     {
       "path": "tests/fixtures/backend/golden/optional/absent.js.csharp.golden",
-      "sha256": "0fe0207823a673615fa95afa66b972f79077afed98306c25fa5f92ddc32408ce",
-      "bytes": 52130
+      "sha256": "7ad20375b4e16f0303874d79e4fdd2e31caf453ec5f2168a3c4ecbab17fc70a7",
+      "bytes": 61406
     },
     {
       "path": "tests/fixtures/backend/golden/optional/absent.js.javascript.golden",
@@ -1193,8 +1193,8 @@
     },
     {
       "path": "tests/fixtures/backend/golden/optional/find.js.csharp.golden",
-      "sha256": "b0128186bc36717536a73390c37689598f10eb148991de6dec8a868dbd95a76e",
-      "bytes": 151006
+      "sha256": "fba6c8671136cf8f2b825a7006f956770cdf6876242b234b9bc4e8e1bec44fbf",
+      "bytes": 156814
     },
     {
       "path": "tests/fixtures/backend/golden/optional/find.js.javascript.golden",
