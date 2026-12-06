@@ -206,6 +206,10 @@ internal static class ExpressionTypes {
   };
 
   private static PyType Subscript(PyNode subscript, Scope scope) {
+    // A variable of the host's environment (#1931).
+    if (scope.LibraryModule(subscript.Node("value")!) == "os.environ")
+      return PyType.Str;
+
     var target = Of(subscript.Node("value")!, scope);
     var index = subscript.Node("slice")!;
     if (index.Is("Slice"))
@@ -288,7 +292,7 @@ internal static class ExpressionTypes {
 
     if (binding == Binding.Import && scope.Module.Imports[name] is { User: null } library)
       return library.Module == "math" && library.Name is { } mathName ? LibraryCallMap.MathResult(mathName) ?? PyType.Unknown
-        : library.Module == "struct" ? StructResult(library.Name!, arguments) : LibraryCallMap.HostResult(library.Module, library.Name!) ?? PyType.Unknown;
+        : library.Module == "struct" ? StructResult(library.Name!, arguments) : HostCall(library.Module, library.Name!, arguments, scope);
 
     if (binding != Binding.BuiltIn)
       return PyType.Unknown;
@@ -370,13 +374,27 @@ internal static class ExpressionTypes {
     _ => PyType.Unknown
   };
 
+  /// <summary>
+  /// The result of a function of the host: <c>os.getenv</c> and <c>os.environ.get</c> an optional
+  /// <c>str</c>, a <c>str</c> with a <c>str</c> default (#1931); <c>os.fspath</c> its argument's type.
+  /// </summary>
+  private static PyType HostCall(string module, string name, IReadOnlyList<PyNode> arguments, Scope scope) => (module, name) switch {
+    ("os", "getenv") or ("os.environ", "get") when arguments.Count == 2 => Of(arguments[1], scope).Kind switch {
+      PyKind.Str => PyType.Str,
+      PyKind.None => PyType.Optional(PyType.Str),
+      _ => PyType.Unknown
+    },
+    ("os", "fspath") when arguments.Count == 1 => Of(arguments[0], scope) is { Kind: PyKind.Str or PyKind.Bytes } path ? path : PyType.Unknown,
+    _ => LibraryCallMap.HostResult(module, name) ?? PyType.Unknown
+  };
+
   private static PyType Method(PyNode call, PyNode callee, Scope scope) {
     var owner = callee.Node("value")!;
     var name = callee.Text("attr")!;
     var arguments = call.Nodes("args");
     if (scope.LibraryModule(owner) is { } library)
       return library == "math" ? LibraryCallMap.MathResult(name) ?? PyType.Unknown : library == "struct" ? StructResult(name, arguments)
-        : LibraryCallMap.HostResult(library, name) ?? PyType.Unknown;
+        : HostCall(library, name, arguments, scope);
 
     if (scope.UserModule(owner) is { } user)
       return user.Functions.TryGetValue(name, out var function) ? function.Returns

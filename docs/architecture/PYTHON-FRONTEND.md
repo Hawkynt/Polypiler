@@ -575,7 +575,18 @@ the target has standard output: C# and JavaScript on node; every other backend r
   end to standard error. A translation has no entry of its own: the tests give the fixture's module one
   that does so (`PythonSysFixtureTests.Entry`).
 - `str()` of an optional `int`, `float`, `bool` or `str` is `None` or the text of the value.
-- `sys.path`, `sys.modules`, `sys._getframe`, `sys.settrace`, `sys.audit`, `sys.monitoring`,
+- `os.name`, `os.sep`, `os.pathsep`, `os.altsep`, `os.linesep` and `os.devnull` (#1931) belong to
+  the platform the program runs on, not the one that translated it: each is read from the host's
+  platform where the program reads it - `nt`, `\`, `;`, `/`, `\r\n` and `nul` on Windows, `posix`, `/`,
+  `:`, `None`, `\n` and `/dev/null` everywhere else - and never folded into a constant, so one
+  translation answers on both. `os.curdir` and `os.pardir` are `.` and `..`. Imported from `os` they
+  are the same.
+- The environment is the host's: `os.environ[k]` (`KeyError` of the name where it is not set),
+  `os.environ.get(k)` and `os.getenv(k)` (an optional `str`), either with a `str` default (a `str`),
+  `k in os.environ` and `not in`, of a `str` name; `from os import environ, getenv` binds them too.
+  `os.environ` written, deleted from, iterated or held as a value is `PLY1832`. `os.fspath(p)` of a
+  `str` or `bytes` is `p`.
+- `sys.path`, `sys.modules`, `sys.flags`, `sys._getframe`, `sys.settrace`, `sys.audit`, `sys.monitoring`,
   `sys.stdin`, `sys.version` and the other members of the interpreter are `PLY1833`, naming the member;
   `sys.stdout` taken as a value is `PLY1832`.
 
