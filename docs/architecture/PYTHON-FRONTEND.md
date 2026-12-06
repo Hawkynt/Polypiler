@@ -579,7 +579,11 @@ The OS exceptions (#1761) are the IR's error of the host, `IoError` (ADR 0010): 
 variable of that handler is an `Exception`. `isinstance` against an OS exception tests the kind as
 its handler does. `e.errno` is the number POSIX gives the kind (`ENOENT` 2, `EACCES` 13, `EEXIST` 17, `EISDIR`
 21, `ENOTDIR` 20; 0 for an error the host does not classify), `e.filename` the path, `e.strerror` the
-platform's message. A `try` one of whose handlers selects a kind is lowered as Python's handlers are:
+platform's message. `str(e)`, `repr(e)` and f-strings give CPython's text (#2097): `[Errno 2] No such
+file or directory: 'x'` and `FileNotFoundError(2, 'No such file or directory')` for an error of the
+host, the bare argument and `PermissionError('denied')` for one the program raises. A subclass the
+program raises, `FileNotFoundError('x')`, is of its kind, so its handler selects it. An OS error made
+with a number and a text, `OSError(22, 'bad')`, stays refused (`PLY1843`). A `try` one of whose handlers selects a kind is lowered as Python's handlers are:
 one clause that catches every exception and tests each handler in its order - its class, then the
 kind - raising again what none selects, after the `finally` blocks inside the `try` have run.
 
@@ -812,8 +816,8 @@ Beside `py-number-widened`, `py-int-power-sign` and `py-complex-power`:
 - `py-str-surrogates`: a str is held as UTF-16, so a lone high surrogate followed by a lone low one,
   made with `chr`, is one code point where Python has two.
 - The OS exceptions are told apart by the kind of the IR's error: an `OSError` the program raises
-  itself, `FileNotFoundError("x")` included, is of no kind, so a handler of a subclass does not select
-  it, nor does `isinstance`; an import that cannot decode cannot raise `UnicodeDecodeError`, so only
+  itself is of no kind, so a handler of a subclass does not select it, nor does `isinstance`; its
+  `e.strerror` is its text where CPython's is `None`; an import that cannot decode cannot raise `UnicodeDecodeError`, so only
   an import that decodes treats it as a `ValueError` - in a handler and in `isinstance`, which tests
   the kind of the error as a handler does (#1854); and `e.errno` is 0, not `None`, for an
   error the host does not classify, `io.UnsupportedOperation` among them. Opening a directory raises
