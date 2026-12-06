@@ -74,23 +74,25 @@ says; the test for none follows. `double? n = NaN; n == n` is `false`, as .NET c
 | Construct | IR | Status |
 | --- | --- | --- |
 | `null`, `undefined`, `void 0` joined with a number, a truth value or a bounded `BigInt` | `T?` (a number `undefined` reaches is a double) | supported |
+| the same where both `null` and `undefined` reach (#2029) | `T?{null\|undefined}`, which says which one it holds: `===`, `typeof`, `String`, ToNumber and a variant tell them apart | supported |
 | the same joined with an array or an object | `null` | supported |
 | `return;`, the end of a function that returns a value elsewhere, a missing argument | `undefined` | supported |
 | `x == null`, `x != null` | `IrIsNone` / `IrIsNull` - both absent values | supported |
-| `x === null`, `x === undefined` | `IrIsNone`; false where that absent value never reaches `x` | supported |
+| `x === null`, `x === undefined` | `IrIsNone`, of that one missing value where both reach `x`; false where it never reaches `x` | supported |
 | `a ?? b`, `a?.length`, `o?.f`, `x ??= v` | `IrCoalesce`, the conditional of `IrIsNull`, an `if` | supported |
 | `+`, `-`, `<`, a condition, an index … of a value that may be absent | ToNumber written out: `null` is 0, `undefined` a NaN, through `IrCoalesce` | supported |
-| a place both absent values reach that `===` tells apart | - | `PLY1105` |
-| arithmetic on a value both may be | - | `PLY1102` |
+| a place both absent values and values of two kinds reach (#1989) | `variant`: `null` and `undefined` are tags of their own; `typeof`, `===`, `==` through JavaScript's semantics table | supported |
+| arithmetic on a `BigInt` both may be | - | `PLY1102`, as node throws a TypeError |
 | a string that `null` reaches (#1370): a field set to `null` and later to a string | `str` that holds `null`; `!s` tests `null` and `""`, `s + 'x'` writes `null`, `s \|\| 'x'` is a string | supported |
 | `null` stored where JSDoc states an array without `null` (#1403): `/** @type {uint8[]} */ let r = null`, a field `this.d = null` later given a list | the array or list that may be `null`: the values, not the JSDoc, decide; `!r` and `r === null` test it, `r.length` of `null` traps with `IrTrap.NullReference`, as node throws a TypeError; a list no absent value reaches stays never `null` | supported |
 | `typeof x` of a value of a known kind (#1372) | the constant; of a value an absent value reaches, a test of absence | supported |
 | a string that `undefined` alone reaches (`pop`, `get`, a missing argument), `obj?.[key]`, `f?.()`, an object literal that may be absent | - | `PLY1102` naming it |
-| a string, or `typeof` of a value, that both absent values reach | - | `PLY1105` |
+| a string both absent values reach (#2029) | `variant`: a reference has one `null`, the variant a tag for each | supported |
+| `a ?? b` of a variant | `b` where its tag is `null` or `undefined` | supported |
 
 A parameter the function compares with `null` or `undefined` is one a caller may pass them as. A
 test proves a variable present in its branch, its `else`, and behind `&&` and `||`, unless the
-branch assigns it. The absent result of an exported function is spelled `undefined` where nothing
+branch assigns it; a strict test of a variable both reach proves nothing, as the other one may be there. The absent result of an exported function is spelled `undefined` where nothing
 but `undefined` reaches it (`if (n > 0) return n;`), `null` otherwise.
 
 ## C# backend

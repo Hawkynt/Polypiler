@@ -469,7 +469,8 @@ public static partial class JavaScriptEmitter {
         case IrTypeKind.Struct:
           return type.Declaration!.Name;
         case IrTypeKind.Optional:
-          return this.Describe(type.Underlying!) + " | null";
+          // An optional of several missing values names each one it holds (#2029).
+          return this.Describe(type.Underlying!) + " | " + IrMissings.Spell(type.Missing).Replace("|", " | ", System.StringComparison.Ordinal);
         case IrTypeKind.Object:
           return this.Name(type.Declaration!.Name);
         case IrTypeKind.Span or IrTypeKind.ReadOnlySpan or IrTypeKind.Memory or IrTypeKind.ReadOnlyMemory:
