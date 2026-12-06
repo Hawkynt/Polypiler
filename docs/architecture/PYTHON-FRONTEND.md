@@ -506,8 +506,22 @@ the target has standard output: C# and JavaScript on node; every other backend r
   cells do. A nested function may read a variable of its function only where that variable is assigned
   on every path to its `def` (`PLY1811`), and is defined once, outside loops and conditionals
   (`PLY1830`).
-- **Lambdas** and functions of the import are values only as `key=` of `sorted`, `min` and `max`, and
-  as the function of `map` and `filter`; anything else that lets a function value escape is `PLY1832`.
+- **Lambdas** and functions of the import are values only as `key=` of `sorted`, `min` and `max`, as
+  the function of `map` and `filter`, and passed to a callback parameter; anything else that lets a
+  function value escape is `PLY1832`.
+- **Callback parameters** (#1911): a parameter a function only calls, or passes on where another
+  function takes a callback, takes the name of a function of the import, of the module, nested in the
+  caller or imported, by position or by keyword. Its type is a function type (`PyKind.Function`): the
+  parameters' types, the result, and the functions that reach it. Two functions of one signature join;
+  any other pair is `PLY1803`. A call through the parameter passes its arguments' types to every
+  function that can reach it, as a direct call does, so an unannotated function passed in is typed by
+  the calls made through the parameter. `Callable[[A, B], R]` from `typing` or `collections.abc` gives
+  the signature as a hint. The lowering passes an `IrFunctionRef`, or the local of a nested function,
+  and calls through the parameter with `IrInvoke`. A callback parameter that is rebound, read by a
+  nested function or lambda, stored, returned or compared is no callback, and the function passed to
+  it stays `PLY1832`, as do built-ins, bound methods, lambdas and generators passed to a function of
+  the module, a function as a default or as a module value. A call through the parameter with keyword
+  arguments or the wrong number of them is `PLY1830`.
 - **Generators**: a function with `yield` or `yield from` is an iterator function of #1327 - its
   body runs when the sequence is enumerated, a bare `return` anywhere in it ends the sequence (#1973),
   and a `for` that leaves early closes it. A `yield` inside a `try` with handlers and a nested generator are `PLY1832`.

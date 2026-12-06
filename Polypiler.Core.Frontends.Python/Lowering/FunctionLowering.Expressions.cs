@@ -139,6 +139,11 @@ internal sealed partial class FunctionLowering {
         return (constant.Value, constant.Type);
       case Binding.Import when this._module.Imports[id] is { User: { } user, Name: { } imported } && user.Constants.TryGetValue(imported, out var held):
         return this.ConstantValue(held);
+      case Binding.Function or Binding.Nested or Binding.Import when this.Scope.FunctionNamed(name) is { IsGenerator: false } function
+          && ExpressionTypes.FunctionValue(function) is { IsIncomplete: false } type:
+        // A function passed to a callback parameter (#1911): the subset check let no other through in a function. A
+        // module value or a default is evaluated before the functions are typed, and stays refused below.
+        return (this.FunctionReference(function), type);
       default:
         throw this.Refuse(name, PythonFrontend.EscapingFunctionDescriptor, SubsetCheck.Escaping(id) + " (escaping function values: #753)");
     }
@@ -156,6 +161,10 @@ internal sealed partial class FunctionLowering {
   private IrExpr Coerce((IrExpr Value, PyType Type) value, PyType type, PyNode at) {
     value = Exactly(value);
     if (value.Type == type || (value.Type.IsIncomplete && value.Value.Type == PyTypes.Ir(type)))
+      return value.Value;
+
+    // One function where a parameter can hold several of its signature (#1911).
+    if (value.Type.Kind == PyKind.Function && type.Kind == PyKind.Function && value.Value.Type == PyTypes.Ir(type))
       return value.Value;
 
     if (type.Kind == PyKind.Variant)

@@ -143,7 +143,7 @@ public sealed class FunctionLoweringTests {
     Assert.That(PythonSnippet.Module(accepted).Functions.Select(function => function.Name), Is.EqualTo(new[] { "f" }));
     Assert.That(PythonSnippet.Refusals("import math\nfrom shutil import copy\nX = 1\nasync def g():\n    pass\n\ndef f() -> int:\n    return 1\nprint(X)\n"), Is.EqualTo(new[] {
       "snippet.py(2,1): error PLY1833: 'shutil' is neither part of this import nor in the Python call map",
-      "snippet.py(4,1): error PLY1832: the function value 'g' escapes, or 'g' is a generator or coroutine; only direct calls, nested functions called by name and lambdas passed to the listed built-ins are imported (coroutines: #752)",
+      "snippet.py(4,1): error PLY1832: the function value 'g' escapes, or 'g' is a generator or coroutine; only direct calls, nested functions called by name, lambdas passed to the listed built-ins and functions passed to a callback parameter are imported (coroutines: #752)",
       "snippet.py(9,1): error PLY1810: statement 'module-level print(X)' is not supported by the Python frontend"
     }));
     Assert.That(PythonSnippet.Refusals("\"\"\"Only a docstring.\"\"\"\n"), Is.EqualTo(new[] {

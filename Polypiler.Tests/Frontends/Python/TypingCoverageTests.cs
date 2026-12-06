@@ -60,7 +60,7 @@ public sealed class TypingCoverageTests {
 
   /// <summary>A function, a constant, a class, a dataclass and an enum of an imported module are typed through the module and through names imported from it; a name the module lacks is refused. Each is refused with exactly these diagnostics.</summary>
   [TestCase("import helper\n\ndef f(n: int) -> int:\n    return helper.nope(n)\n", "def g(x: int) -> int:\n    return x * 2\n", "snippet.py(4,12): error PLY1833: 'helper.nope' is neither part of this import nor in the Python call map")]
-  [TestCase("import helper\nfrom helper import E\n\ndef f(n: int) -> int:\n    e = helper.E(1)\n    return e.value + E.B.value\n", "from enum import Enum\n\nclass E(Enum):\n    A = 1\n    B = 2\n", "snippet.py(6,22): error PLY1832: the function value 'E' escapes, or 'E' is a generator or coroutine; only direct calls, nested functions called by name and lambdas passed to the listed built-ins are imported (escaping function values: #753)")]
+  [TestCase("import helper\nfrom helper import E\n\ndef f(n: int) -> int:\n    e = helper.E(1)\n    return e.value + E.B.value\n", "from enum import Enum\n\nclass E(Enum):\n    A = 1\n    B = 2\n", "snippet.py(6,22): error PLY1832: the function value 'E' escapes, or 'E' is a generator or coroutine; only direct calls, nested functions called by name, lambdas passed to the listed built-ins and functions passed to a callback parameter are imported (escaping function values: #753)")]
   public void Imports_AreRefused_WithHelper(string source, string helper, string expected) {
     var result = WithHelper(source, helper);
     Assert.That(result.Module, Is.Null);
