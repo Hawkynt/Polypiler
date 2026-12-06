@@ -120,7 +120,7 @@ public static partial class DosBatchEmitter {
         this.ReserveVar(spVar, 1);
         var afterSave = this.Label();
         this.Set(_continuation, afterSave);
-        this.Jump($"QS{fnId:X2}{Read(spVar)}");
+        this.Jump($"QS{fnId:X2}");
         this.Mark(afterSave);
         var afterInc = this.Label();
         this.Set(_continuation, afterInc);
@@ -199,41 +199,45 @@ public static partial class DosBatchEmitter {
         this.Set(spVar, Read(_digitResult));
         var afterRestore = this.Label();
         this.Set(_continuation, afterRestore);
-        this.Jump($"QR{fnId:X2}{Read(spVar)}");
+        this.Jump($"QR{fnId:X2}");
         this.Mark(afterRestore);
         this.Jump(Read(_retAddr));
 
-        // Emit frame save/restore tables into _extraSubroutines (depth 16: frames 0..F).
-        this.EmitRecursiveFrameTables(fnId, retReg, frameSlots);
+        // Emit frame save/restore helpers into _extraSubroutines (depth 16: frames 0..F).
+        this.EmitRecursiveFrameTables(fnId, spVar, retReg, frameSlots);
       } else {
         this.Jump(Read(retReg));
       }
     }
 
-    private void EmitRecursiveFrameTables(int fnId, string retReg, List<string> frameSlots) {
+    private void EmitRecursiveFrameTables(int fnId, string spVar, string retReg, List<string> frameSlots) {
+      this._usesTempBatch = true;
       var prev = this._activeOut;
       this._activeOut = this._extraSubroutines;
-      // Compute safe depth so we never exceed env capacity (up to 16 frames).
+      // Reserve env space for up to 16 nested frames (0..F).
       const int maxFrames = 16;
       for (var f = 0; f < maxFrames; ++f) {
         var fHex = _hex[f];
-        var rfSave = $"Q{fnId:X1}{fHex}R";
-        this.ReserveVar(rfSave, 8);
+        this.ReserveVar($"Q{fnId:X1}{fHex}R", 8);
         for (var s = 0; s < frameSlots.Count; ++s)
           this.ReserveSlotVars($"Q{fnId:X1}{fHex}{_hex[s]}");
-
-        this.Mark($"QS{fnId:X2}{fHex}");
-        this.Set(rfSave, Read(retReg));
-        for (var s = 0; s < frameSlots.Count; ++s)
-          this.EmitCopySlot32($"Q{fnId:X1}{fHex}{_hex[s]}", frameSlots[s]);
-        this.Jump(Read(_continuation));
-
-        this.Mark($"QR{fnId:X2}{fHex}");
-        this.Set(retReg, Read(rfSave));
-        for (var s = 0; s < frameSlots.Count; ++s)
-          this.EmitCopySlot32(frameSlots[s], $"Q{fnId:X1}{fHex}{_hex[s]}");
-        this.Jump(Read(_continuation));
       }
+
+      var spRead = Read(spVar);
+      this.Mark($"QS{fnId:X2}");
+      this.Set($"Q{fnId:X1}{spRead}R", Read(retReg));
+      for (var s = 0; s < frameSlots.Count; ++s)
+        for (var d = 0; d < _digitCount; ++d)
+          this.Set($"Q{fnId:X1}{spRead}{_hex[s]}{d}", Read(Digit(frameSlots[s], d)));
+      this.Jump(Read(_continuation));
+
+      this.Mark($"QR{fnId:X2}");
+      this.Line($"ECHO @SET {retReg}=%%Q{fnId:X1}{spRead}R%%>_PLY.BAT");
+      for (var s = 0; s < frameSlots.Count; ++s)
+        for (var d = 0; d < _digitCount; ++d)
+          this.Line($"ECHO @SET {Digit(frameSlots[s], d)}=%%Q{fnId:X1}{spRead}{_hex[s]}{d}%%>>_PLY.BAT");
+      this.Line("CALL _PLY.BAT");
+      this.Jump(Read(_continuation));
 
       this._activeOut = prev;
     }
@@ -604,9 +608,9 @@ public static partial class DosBatchEmitter {
 
       private void EmitAssignDirect(IrLocal local, IrExpr value) {
         // Fast zero-extra-temp path for simple I32 local assignment (keeps 495-local budget exact!).
-        if (!this._captured.Contains(local) && !this._addrTaken.Contains(local) && local.Type == IrType.I32) {
+        if (!this._captured.Contains(local) && !this._addrTaken.Contains(local) && local.Type.Representation == IrType.I32) {
           var dst = this._locals[local].Lo;
-          if (value is IrConst { Type: var t } c && t == IrType.I32) {
+          if (value is IrConst { Type: var t } c && t.Representation == IrType.I32) {
             this._w.EmitLoadConst32(dst, unchecked((int)c.Value));
             return;
           }
@@ -998,7 +1002,7 @@ public static partial class DosBatchEmitter {
             this._w.Set(_output, PackSlot(this.FinRetLoVar(finIdx)));
             this._w.Jump(_print);
           } else {
-            if (this._fn.ReturnType != IrType.Void) {
+            if (this._fn.ReturnType.Representation != IrType.Void) {
               if (this._fn.ReturnType.Integral.IsLong) {
                 this._w.EmitCopySlot32(this._w.Reg(0), this.FinRetHiVar(finIdx));
                 this._w.EmitCopySlot32(this._w.Reg(1), this.FinRetLoVar(finIdx));
@@ -1009,7 +1013,7 @@ public static partial class DosBatchEmitter {
 
             if (outerFin is not null) {
               this._w.Set(this.FinModeVar(outerFin.FinIndex), "1");
-              if (this._fn.ReturnType != IrType.Void) {
+              if (this._fn.ReturnType.Representation != IrType.Void) {
                 if (this._fn.ReturnType.Integral.IsLong) {
                   this._w.EmitCopySlot32(this.FinRetHiVar(outerFin.FinIndex), "R0");
                   this._w.EmitCopySlot32(this.FinRetLoVar(outerFin.FinIndex), "R1");
@@ -1357,7 +1361,7 @@ public static partial class DosBatchEmitter {
         var notRet = this._w.Label();
         this._w.Line($"IF NOT \"%PLYFC%\"==\"2\" GOTO {notRet}");
         this._w.Set("PLYFC", "0");
-        if (this._fn.ReturnType != IrType.Void) {
+        if (this._fn.ReturnType.Representation != IrType.Void) {
           this._w.ReserveSlotVars("FR0");
           this._w.EmitCopySlot32(this._w.Reg(0), "FR0");
           if (this._fn.ReturnType.Integral.IsLong) {
@@ -1369,7 +1373,7 @@ public static partial class DosBatchEmitter {
         var fin = this.FindEnclosingFinally(0);
         if (fin is not null) {
           this._w.Set(this.FinModeVar(fin.FinIndex), "1");
-          if (this._fn.ReturnType != IrType.Void)
+          if (this._fn.ReturnType.Representation != IrType.Void)
             this._w.EmitCopySlot32(this.FinRetLoVar(fin.FinIndex), "R0");
           this._w.Jump(fin.FinallyLabel!);
         } else {

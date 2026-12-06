@@ -366,7 +366,7 @@ public static partial class PythonEmitter {
     /// <summary>The value a field of a new object or struct has before anything writes it.</summary>
     private PyExpression FieldDefault(IrType type)
       => type.StructType is { } nested ? new PyCall(new PyName(this.TypeNameOf(nested)), [])
-        : type == IrType.Bool ? new PyBool(false)
+        : type.Representation == IrType.Bool ? new PyBool(false)
         : type.IsNumeric ? this.Zero(type.Integral)
         : type.IsMemory ? this.EmptyView(type)
         : type.IsVariant ? new PyTuple([Integer(0, IrType.I32)])

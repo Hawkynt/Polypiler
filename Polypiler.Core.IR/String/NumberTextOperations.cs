@@ -58,16 +58,16 @@ public static class NumberTextOperations {
       return null;
 
     bool Are(params Func<IrType, bool>[] rules) => arguments.Count == rules.Length && !rules.Where((rule, index) => !rule(arguments[index])).Any();
-    var text = result == IrType.String;
+    var text = result.Representation == IrType.String;
     return op switch {
-      IrIntrinsicOp.FormatEcma => text && Are(type => type == IrType.F64 || type.IsInteger),
+      IrIntrinsicOp.FormatEcma => text && Are(type => type.Representation == IrType.F64 || type.IsInteger),
       IrIntrinsicOp.FormatDotNet => text && Are(type => type.IsNumeric),
-      IrIntrinsicOp.FormatBoolEcma or IrIntrinsicOp.FormatBoolDotNet => text && Are(type => type == IrType.Bool),
-      IrIntrinsicOp.FormatRadix => text && Are(type => type.IsInteger, type => type == IrType.I32, type => type == IrType.I32, type => type == IrType.Bool, type => type == IrType.I32),
-      IrIntrinsicOp.FixedEcma or IrIntrinsicOp.FixedDotNet => text && Are(type => type == IrType.F64, type => type == IrType.I32),
-      IrIntrinsicOp.ParseNumberEcma or IrIntrinsicOp.ParseFloatEcma => result == IrType.F64 && Are(type => type.IsString),
-      IrIntrinsicOp.ParseIntEcma => result == IrType.F64 && (Are(type => type.IsString) || Are(type => type.IsString, type => type == IrType.I32)),
-      IrIntrinsicOp.FormatVisualBasic => text && Are(type => type.IsFloat, type => type == IrType.I32),
+      IrIntrinsicOp.FormatBoolEcma or IrIntrinsicOp.FormatBoolDotNet => text && Are(type => type.Representation == IrType.Bool),
+      IrIntrinsicOp.FormatRadix => text && Are(type => type.IsInteger, type => type.Representation == IrType.I32, type => type.Representation == IrType.I32, type => type.Representation == IrType.Bool, type => type.Representation == IrType.I32),
+      IrIntrinsicOp.FixedEcma or IrIntrinsicOp.FixedDotNet => text && Are(type => type.Representation == IrType.F64, type => type.Representation == IrType.I32),
+      IrIntrinsicOp.ParseNumberEcma or IrIntrinsicOp.ParseFloatEcma => result.Representation == IrType.F64 && Are(type => type.IsString),
+      IrIntrinsicOp.ParseIntEcma => result.Representation == IrType.F64 && (Are(type => type.IsString) || Are(type => type.IsString, type => type.Representation == IrType.I32)),
+      IrIntrinsicOp.FormatVisualBasic => text && Are(type => type.IsFloat, type => type.Representation == IrType.I32),
       _ => result.IsNumeric && Are(type => type.IsString)
     };
   }

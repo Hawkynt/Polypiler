@@ -101,7 +101,7 @@ public static partial class GoEmitter {
       IrConstRef reference => !reference.Constant.Type.IsArray,
       IrUnary unary => IsConstant(unary.Operand),
       IrBinary binary => IsConstant(binary.Left) && IsConstant(binary.Right),
-      IrConvert conversion => (conversion.Type.IsNumeric || conversion.Type == IrType.Bool) && IsConstant(conversion.Operand),
+      IrConvert conversion => (conversion.Type.IsNumeric || conversion.Type.Representation == IrType.Bool) && IsConstant(conversion.Operand),
       _ => false
     };
 
@@ -129,7 +129,7 @@ public static partial class GoEmitter {
 
     /// <summary>A constant of a type as Go writes it: a literal, or the call of <c>math</c> that makes an infinity, a NaN or the negative zero.</summary>
     private GoExpr Literal(IrType type, long value) {
-      if (type == IrType.Bool)
+      if (type.Representation == IrType.Bool)
         return new GoIdent(value != 0 ? "true" : "false") { Type = type };
 
       if (type.IsFloat)
@@ -145,15 +145,15 @@ public static partial class GoEmitter {
           ? new GoUnary("-", new GoInt(-(BigInteger)value)) { Type = type }
           : new GoInt(value) { Type = type };
 
-      var unsigned = type == IrType.U64 ? (ulong)value : (ulong)value & (ulong)IrOperators.Maximum(type);
+      var unsigned = type.Representation == IrType.U64 ? (ulong)value : (ulong)value & (ulong)IrOperators.Maximum(type);
       return new GoInt(unsigned, unsigned >= 0x10000) { Type = type };
     }
 
     private GoExpr FloatLiteral(IrType type, long bits) {
       var number = IrOperators.Float(type, bits);
-      GoExpr Single(GoExpr value) => type == IrType.F32 ? this.Conversion(IrType.F32, value) : value;
+      GoExpr Single(GoExpr value) => type.Representation == IrType.F32 ? this.Conversion(IrType.F32, value) : value;
       if (double.IsNaN(number))
-        return type == IrType.F32
+        return type.Representation == IrType.F32
           ? new GoCall(Member("math", "Float32frombits"), [new GoInt((uint)bits, true)]) { Type = type }
           : new GoCall(Member("math", "Float64frombits"), [new GoInt((ulong)bits, true)]) { Type = type };
 
@@ -164,7 +164,7 @@ public static partial class GoEmitter {
         return Single(Call(Member("math", "Copysign"), new GoInt(0), new GoUnary("-", new GoInt(1))));
 
       var magnitude = Math.Abs(number);
-      var text = (type == IrType.F32 ? ((float)magnitude).ToString("R", CultureInfo.InvariantCulture) : magnitude.ToString("R", CultureInfo.InvariantCulture))
+      var text = (type.Representation == IrType.F32 ? ((float)magnitude).ToString("R", CultureInfo.InvariantCulture) : magnitude.ToString("R", CultureInfo.InvariantCulture))
         .Replace("E", "e", StringComparison.Ordinal);
       // An integral number keeps a point, so that the literal reads as a floating-point one.
       if (!text.Contains('.') && !text.Contains('e'))
@@ -284,7 +284,7 @@ public static partial class GoEmitter {
       if (binary.Op is IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr)
         return this.ShortCircuit(binary);
 
-      if (type.IsBigInt || !(type.IsNumeric || type == IrType.Bool || (type.IsString && binary.Op is IrBinaryOp.Equal or IrBinaryOp.NotEqual)))
+      if (type.IsBigInt || !(type.IsNumeric || type.Representation == IrType.Bool || (type.IsString && binary.Op is IrBinaryOp.Equal or IrBinaryOp.NotEqual)))
         return this.Inexpressible($"{binary.Op} of {type}");
 
       switch (binary.Op) {
@@ -335,7 +335,7 @@ public static partial class GoEmitter {
     /// widened and the result narrowed, which is exact for the operations the backend writes this way.
     /// </summary>
     private GoExpr Wide(IrType type, Func<Func<GoExpr, GoExpr>, GoExpr> operation) {
-      if (type == IrType.F64)
+      if (type.Representation == IrType.F64)
         return operation(value => value) with { Type = type };
 
       return this.Conversion(IrType.F32, operation(value => IsUntyped(value) ? value : this.Conversion(IrType.F64, value)));
@@ -506,7 +506,7 @@ public static partial class GoEmitter {
       if (equality.Left.Type.Declaration is not IrStructType structure)
         return this.Inexpressible($"StructEquals of {equality.Left.Type}");
 
-      if (Fields(structure).Any(field => field.Type.IsArray || !(field.Type.IsNumeric || field.Type == IrType.Bool || field.Type.IsStruct || field.Type.IsString)))
+      if (Fields(structure).Any(field => field.Type.IsArray || !(field.Type.IsNumeric || field.Type.Representation == IrType.Bool || field.Type.IsStruct || field.Type.IsString)))
         return this.Inexpressible($"StructEquals of {structure.Name}, which has a field Go cannot compare");
 
       if (!Fields(structure).Any(field => field.Type.IsFloat))
@@ -607,17 +607,17 @@ public static partial class GoEmitter {
     private GoExpr Lambda(IrLambda lambda) {
       var signature = lambda.Type.Signature!;
       var parameters = lambda.Parameters.Select(parameter => new GoField([this.LocalName(parameter)], this.TypeOf(parameter.Type))).ToList();
-      IReadOnlyList<GoField> results = signature.Result == IrType.Void ? [] : [new GoField([], this.TypeOf(signature.Result))];
+      IReadOnlyList<GoField> results = signature.Result.Representation == IrType.Void ? [] : [new GoField([], this.TypeOf(signature.Result))];
       this._scopes.Add([.. lambda.Parameters]);
       var saved = this._prelude;
       this._prelude = [];
       var body = this.Statements(lambda.Body.Statements);
       this._prelude = saved;
       this._scopes.RemoveAt(this._scopes.Count - 1);
-      if (signature.Result == IrType.Void && body.Count > 0 && body[^1] is GoReturn { Results.Count: 0 })
+      if (signature.Result.Representation == IrType.Void && body.Count > 0 && body[^1] is GoReturn { Results.Count: 0 })
         body.RemoveAt(body.Count - 1);
 
-      if (signature.Result != IrType.Void && !Terminates(body))
+      if (signature.Result.Representation != IrType.Void && !Terminates(body))
         body.Add(new GoExprStmt(Call(Name("panic"), new GoString("unreachable"))));
 
       return new GoFuncLit(new GoFuncType(parameters, results), new GoBlock(body)) { Type = lambda.Type };

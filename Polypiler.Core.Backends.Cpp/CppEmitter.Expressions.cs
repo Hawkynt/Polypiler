@@ -33,7 +33,7 @@ public static partial class CppEmitter {
         IrFieldLoad fieldLoad => this.EmitFieldLoad(fieldLoad),
         IrStructEquals structEquals => this.EmitStructEquals(structEquals),
         IrNew objNew => this.EmitObjectNew(objNew),
-        IrNull n when n.Type == IrType.String => this.EmitStringLiteral(""),
+        IrNull n when n.Type.Representation == IrType.String => this.EmitStringLiteral(""),
         IrNull => "nullptr",
         IrMethodCall methodCall => this.EmitMethodCall(methodCall),
         IrReferenceEquals refEq => $"({this.EmitExpr(refEq.Left)} == {this.EmitExpr(refEq.Right)})",
@@ -98,7 +98,7 @@ public static partial class CppEmitter {
               callArgs[i] = args[i];
             }
           }
-          var retPrefix = call.Type == IrType.Void ? "" : "return ";
+          var retPrefix = call.Type.Representation == IrType.Void ? "" : "return ";
           return $"[&]() {{ {binds}{retPrefix}{targetName}({string.Join(", ", callArgs)}); }}()";
         }
       }
@@ -295,7 +295,7 @@ public static partial class CppEmitter {
 
       string NextExpr(string cur) {
         if (type.IsFloat)
-          return step.Increment ? $"({cur} + {(type == IrType.F32 ? "1.0f" : "1.0")})" : $"({cur} - {(type == IrType.F32 ? "1.0f" : "1.0")})";
+          return step.Increment ? $"({cur} + {(type.Representation == IrType.F32 ? "1.0f" : "1.0")})" : $"({cur} - {(type.Representation == IrType.F32 ? "1.0f" : "1.0")})";
         var unwrapped = this.UnwrapEnum(rawType, cur);
         string computed;
         if (step.Trap) {
@@ -594,7 +594,7 @@ public static partial class CppEmitter {
 
     private string EmitStringIntrinsic(IrIntrinsic intrinsic, string[] args) {
       string AsString(int index) {
-        if (intrinsic.Arguments[index].Type == IrType.String)
+        if (intrinsic.Arguments[index].Type.Representation == IrType.String)
           return args[index];
         this._sourceIncludes.Add("<string>");
         return $"std::string(1, static_cast<char>({args[index]}))";
@@ -945,7 +945,7 @@ public static partial class CppEmitter {
         binds.Append("auto ").Append(aVar).Append(" = ").Append(this.EmitExpr(invoke.Arguments[i])).Append("; ");
         argVars[i] = aVar;
       }
-      var retPrefix = invoke.Type == IrType.Void ? "" : "return ";
+      var retPrefix = invoke.Type.Representation == IrType.Void ? "" : "return ";
       return $"[&]() {{ {binds}{retPrefix}{CppHelpers.NonNullFn}({fnVar})({string.Join(", ", argVars)}); }}()";
     }
 
@@ -960,7 +960,7 @@ public static partial class CppEmitter {
         argNames.Add(name);
       }
       var ret = this.CppType(sig.Result, inHeader: false);
-      var retPrefix = sig.Result == IrType.Void ? "" : "return ";
+      var retPrefix = sig.Result.Representation == IrType.Void ? "" : "return ";
       return $"[]({string.Join(", ", parms)}) -> {ret} {{ {retPrefix}{target}({string.Join(", ", argNames)}); }}";
     }
 
@@ -975,7 +975,7 @@ public static partial class CppEmitter {
         argNames.Add(name);
       }
       var ret = this.CppType(sig.Result, inHeader: false);
-      var retPrefix = sig.Result == IrType.Void ? "" : "return ";
+      var retPrefix = sig.Result.Representation == IrType.Void ? "" : "return ";
       if (bound.Receiver is null) {
         var owner = this._classFunctionOwners[bound.Method.Function];
         return $"[]({string.Join(", ", parms)}) -> {ret} {{ {retPrefix}{this._typeNames[owner]}::{methodName}({string.Join(", ", argNames)}); }}";
@@ -1002,7 +1002,7 @@ public static partial class CppEmitter {
         default: {
           this.UseHelper(CppHelpers.WhenAll);
           var args = string.Join(", ", asyncExpr.Arguments.Select(this.EmitExpr));
-          if (asyncExpr.Type.Element == IrType.Void)
+          if (asyncExpr.Type.Element?.Representation == IrType.Void)
             return $"ply_when_all_void({{{args}}})";
           var elemCpp = this.CppType(asyncExpr.Type.Element!.Element!, inHeader: false);
           return $"ply_when_all_list<{elemCpp}>({{{args}}})";
@@ -1048,14 +1048,14 @@ public static partial class CppEmitter {
       }
 
       var rawCall = $"{fn.Symbol}({string.Join(", ", args)})";
-      var marshalledResult = call.Type == IrType.Void
+      var marshalledResult = call.Type.Representation == IrType.Void
         ? rawCall
         : this.MarshalForeignResult(call.Type, fn.Result, rawCall);
 
       if (pre.Length == 0 && post.Length == 0)
         return marshalledResult;
 
-      if (call.Type == IrType.Void)
+      if (call.Type.Representation == IrType.Void)
         return $"[&]() {{ {pre}{rawCall}; {post}}}()";
 
       var retVar = this.Temp("ply_fr");
@@ -1068,7 +1068,7 @@ public static partial class CppEmitter {
         case IrMarshalKind.Blittable:
           if (marshal.NativeSize) {
             this._sourceIncludes.Add("<cstdint>");
-            var native = param.Type == IrType.I64 ? "std::intptr_t" : "std::uintptr_t";
+            var native = param.Type.Representation == IrType.I64 ? "std::intptr_t" : "std::uintptr_t";
             return $"static_cast<{native}>({expr})";
           }
           return expr;
@@ -1093,7 +1093,7 @@ public static partial class CppEmitter {
             return $"({expr}).data()";
           this._sourceIncludes.Add("<cstdint>");
           var elem = param.Type.Element!;
-          var nativeElem = elem == IrType.I64 ? "std::intptr_t" : "std::uintptr_t";
+          var nativeElem = elem.Representation == IrType.I64 ? "std::intptr_t" : "std::uintptr_t";
           var arrVar = this.Temp("ply_br");
           var valVar = this.Temp("ply_bv");
           pre.Append("auto& ").Append(arrVar).Append(" = ").Append(expr).Append("; ")
@@ -1132,10 +1132,10 @@ public static partial class CppEmitter {
         return $"static_cast<{enumName}>({FormatIntLiteral(enumType.Underlying, value)})";
       }
 
-      if (type == IrType.Bool)
+      if (type.Representation == IrType.Bool)
         return value != 0 ? "true" : "false";
 
-      if (type == IrType.F32) {
+      if (type.Representation == IrType.F32) {
         var bits = unchecked((uint)value);
         var f = BitConverter.UInt32BitsToSingle(bits);
         if (float.IsNaN(f)) {
@@ -1158,7 +1158,7 @@ public static partial class CppEmitter {
         return text + "f";
       }
 
-      if (type == IrType.F64) {
+      if (type.Representation == IrType.F64) {
         var bits = unchecked((ulong)value);
         var d = BitConverter.UInt64BitsToDouble(bits);
         if (double.IsNaN(d)) {
