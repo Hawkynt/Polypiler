@@ -510,3 +510,4 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY4072](PLY4072.md) | warning | — | `byte <address> belongs to instructions starting at <address> and at <address>` | #942 |
 | [PLY4073](PLY4073.md) | warning | — | `control flow from <address> leaves the code at <address>` | #942 |
 | [PLY4074](PLY4074.md) | error | 10 (BudgetExceeded) | `discovery stopped after <n> instructions` | #942 |
+| [PLY4080](PLY4080.md) | error | 3 (UnsupportedConstruct) | `'<construct>' cannot be emitted as a linked Linux ELF kernel` | MACH-BIN-ELF |
