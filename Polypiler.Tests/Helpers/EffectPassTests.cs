@@ -307,7 +307,7 @@ internal sealed class EffectPassTests {
       public static int N(int k) => abs(k) + abs(k);
       """;
     var module = Legalized(methods);
-    var effects = IrEffects.Of(module);
+    var effects = IrEffectQuery.Of(module);
     Assert.That((effects.Function("A").Kinds, effects.Function("G").Kinds), Is.EqualTo(((IrEffectKinds)31, (IrEffectKinds)31)));
     Assert.That(effects.Function("N").WritesEverything, Is.True);
     var result = Optimized(module);
