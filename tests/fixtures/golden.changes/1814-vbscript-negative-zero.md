@@ -1,0 +1,4 @@
+- tests/fixtures/vbscript/golden/Arrays.golden: recorded again as the text of a Double or Single in a script writes a negative zero as -0, through the helpers PlyR8Text and PlyR4Text where the operand has an effect and an IsNegative test in place otherwise (#1814) (source: polypiler translate of the branch 1814-negative-zero-text)
+- tests/fixtures/vbscript/golden/Builtins.golden: recorded again for the same change (#1814) (source: polypiler translate of the branch 1814-negative-zero-text)
+- tests/fixtures/vbscript/golden/Classes.golden: recorded again for the same change (#1814) (source: polypiler translate of the branch 1814-negative-zero-text)
+- tests/fixtures/vbscript/golden/Operators.golden: recorded again for the same change (#1814) (source: polypiler translate of the branch 1814-negative-zero-text)

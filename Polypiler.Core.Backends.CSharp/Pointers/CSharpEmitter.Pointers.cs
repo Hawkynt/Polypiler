@@ -161,7 +161,7 @@ public static partial class CSharpEmitter {
           return (new CsBinary(this.Operand(arguments[0], Unary), "-", Bare(IrType.I32, -back.Value)), Loose);
         case IrIntrinsicOp.PointerAdd:
           return (new CsBinary(this.Operand(arguments[0], Unary), "+", this.Operand(Promoted(arguments[1]), Unary)), Loose);
-        case IrIntrinsicOp.PointerCast when intrinsic.Type.Element == IrType.Void:
+        case IrIntrinsicOp.PointerCast when intrinsic.Type.Element?.Representation == IrType.Void:
           // Every pointer converts to void* by itself.
           return this.Expression(arguments[0]);
         case IrIntrinsicOp.PointerCast:

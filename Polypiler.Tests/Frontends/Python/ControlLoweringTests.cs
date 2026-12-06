@@ -220,7 +220,6 @@ public sealed class ControlLoweringTests {
   [TestCase("    for a, b in range(3):\n        pass\n", "error PLY1810: statement 'unpacking a value of the type int into 2 names, which raises TypeError or ValueError,' is not supported")]
   [TestCase("    with x:\n        pass\n", "error PLY1843: exception construct 'with x' is not supported")]
   [TestCase("    del x\n", "error PLY1810: statement 'del' is not supported")]
-  [TestCase("    raise ValueError() from None\n", "error PLY1843: exception construct 'raise … from' is not supported")]
   [TestCase("    import math\n", "error PLY1833: 'import math' is neither part of this import nor in the Python call map: an import inside a function")]
   [TestCase("    *a, b = 1, 2\n", "error PLY1810: statement 'starred assignment target' is not supported")]
   [TestCase("    a, b = 1, 2, 3\n", "error PLY1810: statement 'tuple assignment whose right side is no tuple of as many values' is not supported")]

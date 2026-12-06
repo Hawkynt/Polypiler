@@ -352,7 +352,7 @@ public static partial class RustEmitter {
 
     /// <summary><c>|element| ply_same_value_f64(*element, v)</c>: the equality of floating-point numbers a list's search has, under which a NaN is found.</summary>
     private RsClosure SameValue(IrType element, IrExpr value)
-      => new(false, [new RsParameter("element", "")], new RsCall(new RsPath(this.StringHelper(element == IrType.F32 ? "ply_same_value_f32" : "ply_same_value_f64")),
+      => new(false, [new RsParameter("element", "")], new RsCall(new RsPath(this.StringHelper(element.Representation == IrType.F32 ? "ply_same_value_f32" : "ply_same_value_f64")),
         [new RsUnary("*", new RsPath("element")), this.Expression(value)]) { Type = IrType.Bool });
 
     /// <summary>

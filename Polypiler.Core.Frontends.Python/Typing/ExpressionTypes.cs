@@ -77,6 +77,9 @@ internal sealed record Scope(ModuleModel Module, FunctionModel? Function, IReadO
 /// </summary>
 internal static class ExpressionTypes {
 
+  /// <summary>The tuple <c>str.partition</c> and <c>str.rpartition</c> give (#1824): before, the separator, after.</summary>
+  public static PyType StrParts { get; } = PyType.Tuple([PyType.Str, PyType.Str, PyType.Str]);
+
   /// <summary>The type of an expression where it stands.</summary>
   public static PyType Of(PyNode expression, Scope scope) {
     PyType Inner(string field) => Of(expression.Node(field)!, scope);
@@ -157,7 +160,7 @@ internal static class ExpressionTypes {
     return scope.Resolve(name) switch {
       Binding.Constant => scope.Module.Constants.TryGetValue(id, out var constant) ? constant.Type : PyType.Unknown,
       Binding.Global => scope.Module.GlobalVariables[id].Type,
-      Binding.Import when LibraryCallMap.Constant(scope.Module.Imports[id], null) is { } library => library.Type,
+      Binding.Import when LibraryCallMap.ValueType(scope.Module.Imports[id], null) is { } library => library,
       Binding.Import when scope.Module.Imports[id] is { User: { } user, Name: { } imported } && user.Constants.TryGetValue(imported, out var value) => value.Type,
       _ => PyType.Unknown
     };
@@ -201,7 +204,7 @@ internal static class ExpressionTypes {
     var owner = attribute.Node("value")!;
     var name = attribute.Text("attr")!;
     if (scope.LibraryModule(owner) is not null)
-      return owner.Is("Name") ? LibraryCallMap.Constant(scope.Module.Imports[owner.Text("id")!], name)?.Type ?? PyType.Unknown : PyType.Unknown;
+      return owner.Is("Name") ? LibraryCallMap.ValueType(scope.Module.Imports[owner.Text("id")!], name) ?? PyType.Unknown : PyType.Unknown;
 
     if (owner.Is("Name") && scope.Resolve(owner) == Binding.Class && scope.Class(owner) is { IsEnum: true } enumeration)
       return enumeration.Members.Any(member => member.Name == name) ? PyType.Enum(enumeration) : PyType.Unknown;
@@ -221,6 +224,9 @@ internal static class ExpressionTypes {
 
     if (Files.OsErrorAttribute(type, name) is { } error)
       return error;
+
+    if (PySys.ExitAttribute(type, name) is { } code)
+      return code;
 
     if (type.Kind != PyKind.Object)
       return PyType.Unknown;
@@ -250,7 +256,7 @@ internal static class ExpressionTypes {
 
     if (binding == Binding.Import && scope.Module.Imports[name] is { User: null } library)
       return library.Module == "math" && library.Name is { } mathName ? LibraryCallMap.MathResult(mathName) ?? PyType.Unknown
-        : library.Module == "struct" ? StructResult(library.Name!, arguments) : LibraryCallMap.OsResult(library.Module, library.Name!) ?? PyType.Unknown;
+        : library.Module == "struct" ? StructResult(library.Name!, arguments) : LibraryCallMap.HostResult(library.Module, library.Name!) ?? PyType.Unknown;
 
     if (binding != Binding.BuiltIn)
       return PyType.Unknown;
@@ -271,6 +277,8 @@ internal static class ExpressionTypes {
         return PyType.Bytes;
       case "bytearray":
         return PyType.ByteArray;
+      case "print":
+        return PyType.None;
       case "open":
         return Files.IsBinary(call) ? PyType.BinaryFile : PyType.TextFile;
       case "abs":
@@ -332,7 +340,7 @@ internal static class ExpressionTypes {
     var arguments = call.Nodes("args");
     if (scope.LibraryModule(owner) is { } library)
       return library == "math" ? LibraryCallMap.MathResult(name) ?? PyType.Unknown : library == "struct" ? StructResult(name, arguments)
-        : LibraryCallMap.OsResult(library, name) ?? PyType.Unknown;
+        : LibraryCallMap.HostResult(library, name) ?? PyType.Unknown;
 
     if (scope.UserModule(owner) is { } user)
       return user.Functions.TryGetValue(name, out var function) ? function.Returns
@@ -349,7 +357,8 @@ internal static class ExpressionTypes {
       receiver = receiver.Element!;
 
     return (receiver.Kind, name) switch {
-      (PyKind.List, "append" or "extend") => PyType.None,
+      (PyKind.List, "append" or "extend" or "insert" or "remove" or "clear" or "reverse" or "sort") => PyType.None,
+      (PyKind.List, "index" or "count") => PyType.Int,
       (PyKind.List, "pop") => receiver.Element!,
       (PyKind.List or PyKind.Dict or PyKind.Set, "copy") => receiver,
       (PyKind.Dict, "get") => arguments.Count > 1 ? Joined([receiver.Element!, Of(arguments[1], scope)]) : PyType.Optional(receiver.Element!),
@@ -357,11 +366,15 @@ internal static class ExpressionTypes {
       (PyKind.Dict, "keys") => PyType.Iterator(receiver.Key!),
       (PyKind.Dict, "values") => PyType.Iterator(receiver.Element!),
       (PyKind.Dict, "items") => PyType.Iterator(PyType.Tuple([receiver.Key!, receiver.Element!])),
-      (PyKind.Dict or PyKind.Set, "clear") or (PyKind.Set, "add" or "remove" or "discard") => PyType.None,
+      (PyKind.Dict, "setdefault") => receiver.Element!,
+      (PyKind.Dict or PyKind.Set, "clear" or "update") or (PyKind.Set, "add" or "remove" or "discard") => PyType.None,
       (PyKind.Str, "encode") => PyType.Bytes,
       (PyKind.Str, "join" or "replace" or "strip" or "lstrip" or "rstrip" or "format") => PyType.Str,
-      (PyKind.Str, "split" or "rsplit") => PyType.List(PyType.Str),
+      (PyKind.Str, "split" or "rsplit" or "splitlines") => PyType.List(PyType.Str),
       (PyKind.Str, "startswith" or "endswith") => PyType.Bool,
+      (PyKind.Str, "find" or "rfind") => PyType.Int,
+      (PyKind.Str, "partition" or "rpartition") => StrParts,
+      (PyKind.Str, "removeprefix" or "removesuffix" or "ljust" or "rjust" or "center" or "zfill" or "lower" or "upper" or "casefold") => PyType.Str,
       (PyKind.Int or PyKind.Bool, "to_bytes") => PyType.Bytes,
       (PyKind.File, _) => Files.MethodResult(receiver, name),
       (PyKind.Object, _) when receiver.Class!.Method(name) is { IsProperty: false } method => method.Returns,

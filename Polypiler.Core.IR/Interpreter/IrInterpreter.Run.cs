@@ -56,7 +56,7 @@ public static partial class IrInterpreter {
     if (arguments.Length != parameters.Count || arguments.Where((argument, index) => argument.Type != parameters[index]).Any())
       return Refused([Diagnostic.Create(InterpreterDiagnostics.Arguments, null, InterpreterDiagnostics.Expects(function, string.Join(", ", parameters), string.Join(", ", arguments.Select(argument => argument.Type))))]);
 
-    if (target.ReturnType != IrType.Void && !IrValue.IsScalar(target.ReturnType))
+    if (target.ReturnType.Representation != IrType.Void && !IrValue.IsScalar(target.ReturnType))
       return Refused([Diagnostic.Create(InterpreterDiagnostics.Arguments, null, InterpreterDiagnostics.Returns(function, target.ReturnType))]);
 
     // A thread of its own gives the run the stack its call depth needs, whichever thread asked for it.
@@ -90,7 +90,7 @@ public static partial class IrInterpreter {
         machine.Invoke(program.Functions[start], []);
 
       var value = machine.Invoke(target, [.. arguments.Select(Carried)]);
-      return session.Result(Outcome.Returned, machine.StepsLeft) with { Value = target.ReturnType == IrType.Void ? null : Crossing(target.ReturnType, value!) };
+      return session.Result(Outcome.Returned, machine.StepsLeft) with { Value = target.ReturnType.Representation == IrType.Void ? null : Crossing(target.ReturnType, value!) };
     } catch (IrException thrown) when (session.Capture()) {
       return session.Result(Outcome.Trapped, machine.StepsLeft) with { Trap = (thrown as IrTrapException)?.Trap, Thrown = thrown.Class, At = session.Captured };
     } catch (UndefinedBehaviour) when (session.Capture()) {
@@ -215,7 +215,7 @@ public static partial class IrInterpreter {
     /// <summary>The evaluator a node is evaluated with in place of the interpreter's own meaning, or <see langword="null"/>.</summary>
     public IOpcodeEvaluator? Evaluator(IrIntrinsic node)
       => this.Options.Evaluators is { } registry
-        && (node.Type == IrType.Void || IrValue.IsScalar(node.Type))
+        && (node.Type.Representation == IrType.Void || IrValue.IsScalar(node.Type))
         && node.Arguments.All(argument => IrValue.IsScalar(argument.Type))
         ? registry.Resolve(IntrinsicId.Of(node.Op))
         : null;
@@ -235,7 +235,7 @@ public static partial class IrInterpreter {
       var declaration = module.ForeignFunctions.First(candidate => candidate.Name == call.Function);
       if (this.Options.Externals is not { } model
           || !call.Arguments.All(argument => IrValue.IsScalar(argument.Type))
-          || declaration.ReturnType != IrType.Void && !IrValue.IsScalar(declaration.ReturnType))
+          || declaration.ReturnType.Representation != IrType.Void && !IrValue.IsScalar(declaration.ReturnType))
         throw this.Abort(InterpreterDiagnostics.External, InterpreterDiagnostics.Unmodelled(call.Function));
 
       var values = arguments.Select((argument, index) => Crossing(call.Arguments[index].Type, argument)).ToImmutableArray();
@@ -247,7 +247,7 @@ public static partial class IrInterpreter {
 
     /// <summary>A value an evaluator or a model gave, carried; the end of the run when it is none of the type.</summary>
     private object? Checked(IrValue? result, IrType type, Func<string, string> message, DiagnosticDescriptor descriptor) {
-      if (type == IrType.Void ? result is null : result?.Type == type)
+      if (type.Representation == IrType.Void ? result is null : result?.Type == type)
         return result is null ? null : Carried(result);
 
       throw this.Abort(descriptor, message(result is null ? "nothing" : $"{result.Type} {result}"));

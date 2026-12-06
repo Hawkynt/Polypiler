@@ -209,7 +209,7 @@ public static partial class BatchEmitter {
 
         this.Mark(this._exitLabel);
         if (this._useSetlocal) {
-          if (this._function.ReturnType == IrType.Void) {
+          if (this._function.ReturnType.Representation == IrType.Void) {
             this.Line("endlocal");
           } else {
             this.Line("(");
@@ -329,17 +329,10 @@ public static partial class BatchEmitter {
       }
 
       public void EmitDefaultValue(IrType type, int dstSlot) {
-        if (type.IsOptional) {
-          this.EmitSetSlotLiteral(dstSlot, _noneToken);
-        } else if (type.IsNullable) {
-          this.EmitSetSlotLiteral(dstSlot, _nullToken);
-        } else if (type.Integral.IsLong) {
-          this.EmitSetSlotLiteral(dstSlot, "0:0");
-        } else if (type.IsStruct) {
+        if (type.IsStruct)
           this.EmitStructDefault(type.StructType!, dstSlot);
-        } else {
-          this.EmitSetSlotLiteral(dstSlot, "0");
-        }
+        else
+          this.EmitSetSlotLiteral(dstSlot, this._owner.DefaultValueToken(type));
       }
 
       private void EmitBlock(IrBlock block, LoopTargets targets) {
@@ -878,6 +871,9 @@ public static partial class BatchEmitter {
               break;
             case IrIntrinsic { Op: IrIntrinsicOp.FormatDotNet or IrIntrinsicOp.FormatEcma, Arguments: [var v] } when v.Type.IsInteger:
               total += v.Type.IsLong ? 20 : 11;
+              break;
+            case IrIntrinsic { Op: IrIntrinsicOp.FormatDotNet or IrIntrinsicOp.FormatEcma or IrIntrinsicOp.FormatVisualBasic or IrIntrinsicOp.FixedDotNet or IrIntrinsicOp.FixedEcma, Arguments: [var v, ..] } when v.Type.IsFloat:
+              total += 25;
               break;
             case IrIntrinsic { Op: IrIntrinsicOp.FormatBoolDotNet or IrIntrinsicOp.FormatBoolEcma }:
               total += 5;

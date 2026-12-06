@@ -2351,7 +2351,7 @@ codes:
     rule: python.exceptions
     area: python
     owner: "#453"
-    surfaces: "standard error of polypiler translate --from python, for raise ... from, with, except*, exception classes with members, return, break and continue in finally"
+    surfaces: "standard error of polypiler translate --from python, for a raise ... from whose cause is no exception, with, except*, exception classes with members, return, break and continue in finally"
   - code: PLY1844
     severity: error
     exit: UnsupportedConstruct

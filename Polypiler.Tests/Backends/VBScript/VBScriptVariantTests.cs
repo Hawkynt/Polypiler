@@ -111,8 +111,8 @@ public sealed class VBScriptVariantTests {
     Assert.That(tested, Does.Contain("f = CLng(v)").And.Not.Contain("VarType"));
     var untested = Emit(Returning(IrType.I32, [v], new IrVariantValue(new IrLocalRef(v), IrVariantTag.I32)));
     Assert.That(untested, Does.Contain("If VarType(ply_v1) <> 3 Then Err.Raise vbObjectError + 1006, \"InvalidCastException\""));
-    Assert.That(Emit(Returning(IrType.I64, [v], new IrVariantValue(new IrLocalRef(v), IrVariantTag.Currency) { IsTested = true })), Does.Contain("Round(CDbl(v) * 10000)"));
-    Assert.That(Emit(Returning(IrType.F64, [v], new IrVariantValue(new IrLocalRef(v), IrVariantTag.Date) { IsTested = true })), Does.Contain("f = CDbl(v)"));
+    Assert.That(Emit(Returning(IrType.I64.As(IrLogicalType.Currency), [v], new IrVariantValue(new IrLocalRef(v), IrVariantTag.Currency) { IsTested = true })), Does.Contain("Round(CDbl(v) * 10000)"));
+    Assert.That(Emit(Returning(IrType.F64.As(IrLogicalType.Date), [v], new IrVariantValue(new IrLocalRef(v), IrVariantTag.Date) { IsTested = true })), Does.Contain("f = CDbl(v)"));
   }
 
   [Test]
@@ -170,7 +170,7 @@ public sealed class VBScriptVariantTests {
       Make("vdate", IrVariantTag.Date, F64(2.5)), Make("vempty", IrVariantTag.Empty, null), Make("vnull", IrVariantTag.Null, null),
       Function("tag", IrType.I32, [v], new IrReturn(new IrVariantTagOf(new IrLocalRef(v)))),
       Function("aslong", IrType.I32, [v], new IrReturn(Bin(IrBinaryOp.Add, new IrVariantValue(new IrLocalRef(v), IrVariantTag.I32), I(1)))),
-      Function("cents", IrType.I64, [v], new IrReturn(new IrVariantValue(new IrLocalRef(v), IrVariantTag.Currency) { IsTested = true })),
+      Function("cents", IrType.I64.As(IrLogicalType.Currency), [v], new IrReturn(new IrVariantValue(new IrLocalRef(v), IrVariantTag.Currency) { IsTested = true })),
       Text("hexa", IrType.String, Radix(I(-1), 16, 1, true, RadixMode.TwoComplement)),
       Text("dec", IrType.String, Radix(I(-42), 10, 1, false, RadixMode.SignMagnitude)),
       Text("bin", IrType.String, Radix(I(5), 2, 8, false, RadixMode.SignMagnitude)),

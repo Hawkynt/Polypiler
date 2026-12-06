@@ -50,34 +50,39 @@ internal static class LegalizedCSharp {
 
 }
 
-/// <summary>The JavaScript backend as a test calls it on a module it built or imported, the helpers of the library bound in first (<see cref="JavaScriptEmitter.LegalizeHelpers"/>).</summary>
+/// <summary>
+/// The JavaScript backend as a test calls it on a module it built or imported, legalized as
+/// <c>translate</c> legalizes it (<see cref="JavaScriptEmitter.Legalize"/>, #1974): the helpers of the
+/// library bound in and every floating-point operation the profile cannot write replaced by its
+/// portable implementation, in the float mode the test asks for, else <see cref="FloatMode.Accurate"/>.
+/// </summary>
 internal static class LegalizedJavaScript {
 
   public static IReadOnlyList<GeneratedFile> Emit(IrModule module) => Emit(module, JavaScriptProfile.Default);
 
   public static IReadOnlyList<GeneratedFile> Emit(IrModule module, JavaScriptProfile profile, JavaScriptCapabilities? capabilities = null)
-    => JavaScriptEmitter.Emit(Helpers(module, profile, capabilities), profile, capabilities);
+    => JavaScriptEmitter.Emit(Helpers(module, profile, FloatMode.Accurate, capabilities), profile, capabilities);
 
   public static IReadOnlyList<GeneratedFile> Emit(IrModule module, JavaScriptProfile profile, FloatMode mode, JavaScriptCapabilities? capabilities = null)
-    => JavaScriptEmitter.Emit(Helpers(module, profile, capabilities), profile, mode, capabilities);
+    => JavaScriptEmitter.Emit(Helpers(module, profile, mode, capabilities), profile, mode, capabilities);
 
   public static TargetEmission Emit(IrModule module, JavaScriptProfile profile, FloatMode mode, JavaScriptCapabilities? capabilities, TargetPassOptions passes)
-    => JavaScriptEmitter.Emit(Helpers(module, profile, capabilities), profile, mode, capabilities, passes);
+    => JavaScriptEmitter.Emit(Helpers(module, profile, mode, capabilities), profile, mode, capabilities, passes);
 
   public static TargetPipelineResult<Polypiler.Core.Backends.JavaScript.Syntax.JsProgram> Build(
     IrModule module, JavaScriptProfile profile, FloatMode mode, JavaScriptCapabilities? capabilities, TargetPassOptions passes)
-    => JavaScriptEmitter.Build(Helpers(module, profile, capabilities), profile, mode, capabilities, passes);
+    => JavaScriptEmitter.Build(Helpers(module, profile, mode, capabilities), profile, mode, capabilities, passes);
 
   public static IReadOnlyList<Diagnostic> Check(IrModule module, JavaScriptProfile profile, JavaScriptCapabilities? capabilities = null)
-    => JavaScriptEmitter.Check(Helpers(module, profile, capabilities), profile, capabilities);
+    => JavaScriptEmitter.Check(Helpers(module, profile, FloatMode.Accurate, capabilities), profile, capabilities);
 
-  /// <summary>The module with the helpers bound in; a module the verifier refuses is left as it is, for the backend to report.</summary>
-  public static IrModule Helpers(IrModule module, JavaScriptProfile profile, JavaScriptCapabilities? capabilities) {
+  /// <summary>The module legalized as <c>translate</c> does; a module the verifier refuses is left as it is, for the backend to report.</summary>
+  public static IrModule Helpers(IrModule module, JavaScriptProfile profile, FloatMode mode, JavaScriptCapabilities? capabilities) {
     if (IrVerifier.Verify(module).Count > 0)
       return module;
 
     try {
-      return JavaScriptEmitter.LegalizeHelpers(module, () => PrecomputedImplementations.Module, profile, capabilities);
+      return JavaScriptEmitter.Legalize(module, () => PrecomputedImplementations.Module, profile, mode, capabilities);
     } catch (System.Exception exception) when (exception is System.ArgumentException or System.InvalidCastException or System.InvalidOperationException) {
       return module;
     }
