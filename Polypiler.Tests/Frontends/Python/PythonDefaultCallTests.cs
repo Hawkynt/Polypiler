@@ -11,7 +11,7 @@ using Polypiler.Tests.Precomputed.Support;
 namespace Polypiler.Tests.Frontends.Python;
 
 /// <summary>
-/// #1380: a default runs where the def runs: one of constants and of built-in calls is evaluated once, one that calls a function or a class of the module is refused by name, never a crash. Every expected value is what CPython 3.14 gives.
+/// #1380: a default runs where the def runs: one of constants and of built-in calls is evaluated once, one of a nested function that calls a function of the module is refused by name, never a crash. Every expected value is what CPython 3.14 gives.
 /// </summary>
 [TestFixture]
 public sealed class PythonDefaultCallTests {
@@ -62,15 +62,8 @@ public sealed class PythonDefaultCallTests {
     }
   }
 
-  /// <summary>A default that calls a function or a class of the module is refused by name (PLY1810), never a crash.</summary>
-  [TestCase("def g() -> list[int]:\n    return [1, 2]\n\n\ndef f(d: list[int] = g()) -> int:\n    return len(d)\n", "statement 'call of g in the default of parameter 'd', which runs code of the module where the def runs,'")]
-  [TestCase("def g() -> int:\n    return 2\n\n\ndef f(n: int, d: int = g()) -> int:\n    return n + d\n", "statement 'call of g in the default of parameter 'd', which runs code of the module where the def runs,'")]
-  [TestCase("def g() -> int:\n    return 2\n\n\ndef f(n: int, d: int = 1 + g()) -> int:\n    return n + d\n", "statement 'call of g in the default of parameter 'd', which runs code of the module where the def runs,'")]
-  [TestCase("def g() -> int:\n    return 2\n\n\ndef f(n: int, *, d: int = g()) -> int:\n    return n + d\n", "statement 'call of g in the default of parameter 'd', which runs code of the module where the def runs,'")]
-  [TestCase("def g() -> int:\n    return 2\n\n\nclass C:\n    def m(self, d: int = g()) -> int:\n        return d\n\n\ndef f(n: int) -> int:\n    return C().m()\n", "statement 'call of g in the default of parameter 'd', which runs code of the module where the def runs,'")]
+  /// <summary>A default of a nested function that calls a function of the module is refused by name (PLY1810), never a crash; one of a function of the module is a variable of its own (#2018).</summary>
   [TestCase("def g() -> int:\n    return 2\n\n\ndef f(n: int) -> int:\n    def h(d: int = g()) -> int:\n        return d\n    return h()\n", "statement 'call of g in the default of parameter 'd', which runs code of the module where the def runs,'")]
-  [TestCase("from dataclasses import dataclass\n\n\ndef g() -> int:\n    return 2\n\n\n@dataclass\nclass P:\n    d: int = g()\n\n\ndef f(n: int) -> int:\n    return P().d\n", "statement 'call of g in the default of parameter 'd', which runs code of the module where the def runs,'")]
-  [TestCase("class Q:\n    def __init__(self) -> None:\n        self.v = 1\n\n\ndef f(n: int, d: int = Q().v) -> int:\n    return n + d\n", "statement 'call of Q in the default of parameter 'd', which runs code of the module where the def runs,'")]
   public void BeyondTheSubset_IsRefused(string source, string named)
     => Assert.That(PythonSnippet.Refusals(source), Has.Some.Contains(named).And.None.Contains("PLY0001"));
 

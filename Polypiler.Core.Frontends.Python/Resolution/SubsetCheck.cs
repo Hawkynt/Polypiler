@@ -40,20 +40,26 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
   /// <summary>Checks the expressions of the module's own statements, which run once, at import.</summary>
   public void CheckModule() {
     this._function = null;
-    foreach (var statement in module.Statements.Where(statement => statement.Kind is "Assign" or "AnnAssign" or "AugAssign"))
+    foreach (var statement in module.Statements.Where(statement => statement.Kind is "Assign" or "AnnAssign" or "AugAssign")) {
+      // The value of an assignment to one name may call code of the module: the initializer runs it at import (#2028).
+      this._initialized = statement.Kind is "Assign" or "AnnAssign" && (statement.Is("Assign") ? statement.Nodes("targets") : [statement.Node("target")!]) is [{ Kind: "Name" }];
       foreach (var expression in ScopeResolver.Expressions(statement).Where(expression => !expression.Is("Name") || statement.Is("AugAssign")))
         this.Expression(expression);
+    }
 
-    // The fields of a dataclass take their defaults as the parameters of its __init__.
-    foreach (var type in module.Classes.Values)
-      this.Defaults(type.Fields.Select(field => (field.Name, field.Default)));
+    this._initialized = false;
   }
+
+  /// <summary>Whether the expressions checked are the value of a module-level assignment to one name, which the initializer may run (#2028).</summary>
+  private bool _initialized;
 
   /// <summary>Checks the body of a function and of the functions nested in it; every construct outside the subset adds a diagnostic.</summary>
   public void Check(FunctionModel function) {
     // A default runs where the def runs, in the scope around the function.
     this._function = function.Parent;
-    this.Defaults(function.Parameters.Select(parameter => (parameter.Name, parameter.Default)));
+    if (function.Parent is not null)
+      this.Defaults(function.Parameters);
+
     this._function = function;
     foreach (var statement in function.Body)
       this.Statement(statement);
@@ -63,19 +69,27 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
   }
 
   /// <summary>
-  /// A default that calls a function or a class of the module runs that code where the def runs, at
-  /// import for a function or a dataclass of the module: refused by name as a module-level call is (#1380).
+  /// A default of a nested function that calls a function or a class of the module runs that code
+  /// each time the enclosing function runs the def: refused by name (#1380). One of a function, a
+  /// method or a dataclass field of the module runs once, at import, into a variable of its own (#2018).
   /// </summary>
-  private void Defaults(IEnumerable<(string Name, PyNode? Default)> parameters) {
+  private void Defaults(IEnumerable<Variable> parameters) {
     foreach (var parameter in parameters.Where(parameter => parameter.Default is not null))
-      foreach (var call in ScopeResolver.Walk(parameter.Default!).Where(node => node.Is("Call") && node.Node("func")!.Is("Name"))) {
-        var name = call.Node("func")!.Text("id")!;
-        var binding = this.Resolve(call.Node("func")!);
-        if (binding is Binding.Function or Binding.Nested || binding == Binding.Class && Classes.Of(module, name) is { IsEnum: false, IsException: false })
-          this.Refuse(call, PythonFrontend.UnsupportedStatementDescriptor,
-            $"statement 'call of {name} in the default of parameter '{parameter.Name}', which runs code of the module where the def runs,' is not supported by the Python frontend");
-      }
+      foreach (var call in ModuleCalls(module, parameter.Default!, this.Resolve))
+        this.Refuse(call, PythonFrontend.UnsupportedStatementDescriptor,
+          $"statement 'call of {call.Node("func")!.Text("id")} in the default of parameter '{parameter.Name}', which runs code of the module where the def runs,' is not supported by the Python frontend");
   }
+
+  /// <summary>The calls of a function or a class of the module an expression makes, but those of an enum or an exception class.</summary>
+  /// <param name="module">The module.</param>
+  /// <param name="expression">The expression.</param>
+  /// <param name="resolve">What a name binds where the expression stands.</param>
+  public static IEnumerable<PyNode> ModuleCalls(ModuleModel module, PyNode expression, System.Func<PyNode, Binding> resolve)
+    => ScopeResolver.Walk(expression).Where(node => node.Is("Call") && node.Node("func")!.Is("Name") && resolve(node.Node("func")!) switch {
+      Binding.Function or Binding.Nested => true,
+      Binding.Class => Classes.Of(module, node.Node("func")!.Text("id")!) is { IsEnum: false, IsException: false },
+      _ => false
+    });
 
   private void Refuse(PyNode node, DiagnosticDescriptor descriptor, string message) => diagnostics.Add(this.File.At(node, descriptor, message));
 
@@ -615,7 +629,7 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
 
     var name = callee.Is("Name") ? callee.Text("id")! : null;
     var binding = name is null ? Binding.Unknown : this.Resolve(callee);
-    if (this._function is null && binding is Binding.Function or Binding.Nested || this._function is null && binding == Binding.Class && Classes.Of(module, name!) is { IsEnum: false, IsException: false }) {
+    if (this._function is null && !this._initialized && (binding is Binding.Function or Binding.Nested || binding == Binding.Class && Classes.Of(module, name!)! is var called && !called.IsEnum && !called.IsException)) {
       this.Refuse(call, PythonFrontend.UnsupportedStatementDescriptor, $"statement 'module-level call of {name}, which runs code of the module when it is imported,' is not supported by the Python frontend");
       return;
     }

@@ -15,6 +15,28 @@ namespace Polypiler.Core.Frontends.Python.Model;
 /// <param name="Table">The global of a table; <see langword="null"/> for a scalar.</param>
 internal sealed record ConstantValue(PyType Type, IrExpr? Value, IrGlobal? Table);
 
+/// <summary>
+/// What the module's initializer gives its value where the module is imported, in the order the module
+/// runs: a default that calls code of the module (#2018), or a module-level name whose value does (#2028).
+/// </summary>
+/// <param name="Parameter">The parameter of a default; <see langword="null"/> for a module-level name.</param>
+/// <param name="Name">The module-level name; <see langword="null"/> for a default.</param>
+/// <param name="Expression">The expression that gives the value.</param>
+/// <param name="Statement">The module-level statement of a name, or the default's expression.</param>
+/// <param name="Position">The index of the module-level statement that runs it: the assignment, or the def or class of a default.</param>
+internal sealed record DeferredValue(Variable? Parameter, string? Name, PyNode Expression, PyNode Statement, int Position) {
+
+  /// <summary>The variable of the module the value goes to.</summary>
+  public IrGlobal? Held { get; set; }
+
+  /// <summary>How many statements of the initializer run up to and with the one that gives the value.</summary>
+  public int End { get; set; }
+
+  /// <summary>What a refusal calls the value: the default of a parameter, or the module variable.</summary>
+  public string Described => this.Parameter is { } parameter ? $"the default of parameter '{parameter.Name}'" : $"the module variable {this.Name}";
+
+}
+
 /// <summary>A module-level name a function declares <c>global</c> and assigns: a variable of the module.</summary>
 /// <param name="Name">The name.</param>
 /// <param name="Node">The module-level assignment that gives it its first value.</param>
@@ -45,6 +67,16 @@ internal sealed record ImportBinding(string Module, string? Name, PyNode Node) {
 /// <summary>A module of the import: its functions, classes, constants, globals and imports.</summary>
 internal sealed class ModuleModel {
 
+  /// <summary>
+  /// The defaults and the module-level names whose value calls a function or a class of the module, in
+  /// the order the module runs them: each is evaluated at import, into a variable of the module of its
+  /// own (#2018, #2028).
+  /// </summary>
+  public List<DeferredValue> Deferred { get; } = [];
+
+  /// <summary>The module-level names the initializer gives their value (#2028), with the type inference gives them.</summary>
+  public Dictionary<string, PyType> DeferredNames { get; } = [];
+
   /// <summary>Describes a module.</summary>
   /// <param name="name">The name of the module, as an import names it.</param>
   /// <param name="file">The file the module is read from.</param>
@@ -66,6 +98,9 @@ internal sealed class ModuleModel {
 
   /// <summary>Whether the module is the one the import started from: its public functions are the exports.</summary>
   public bool IsMain { get; init; }
+
+  /// <summary>What the names of the module's functions start with in the IR: nothing in the main module, the module's name in another.</summary>
+  public string Prefix => this.IsMain ? "" : this.Name.Replace('.', '_') + "_";
 
   /// <summary>Whether the module is the <c>__init__.py</c> of a package.</summary>
   public bool IsPackage { get; init; }
