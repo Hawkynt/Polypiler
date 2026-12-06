@@ -232,7 +232,7 @@ public static partial class IrInterpreter {
   /// <summary>A constant as the interpreter carries a value of its type.</summary>
   private static object Constant(IrType type, long value) => type.Kind switch {
     // The default of an optional field: none.
-    IrTypeKind.Optional => Absent.Value,
+    IrTypeKind.Optional => Absent.Default(type),
     IrTypeKind.Bool => value != 0,
     IrTypeKind.F32 => (float)IrOperators.Float(type, value),
     IrTypeKind.F64 => IrOperators.Float(type, value),
