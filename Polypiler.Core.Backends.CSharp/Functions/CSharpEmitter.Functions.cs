@@ -35,6 +35,7 @@ public static partial class CSharpEmitter {
     IrTypeKind.Span => Readable(type.Element!, declared) + "Span",
     IrTypeKind.ReadOnlySpan => Readable(type.Element!, declared) + "ReadOnlySpan",
     IrTypeKind.Sequence => Readable(type.Element!, declared) + "Sequence",
+    IrTypeKind.Cursor => Readable(type.Element!, declared) + "Cursor",
     IrTypeKind.List => Readable(type.Element!, declared) + "List",
     IrTypeKind.Set => Readable(type.Element!, declared) + "Set",
     IrTypeKind.Map => Readable(type.Key!, declared) + Readable(type.Element!, declared) + "Map",

@@ -38,7 +38,7 @@ public static partial class PythonEmitter {
 
     /// <summary>A constant of an enum type: the member that has the value, or the number.</summary>
     private PyExpression EnumLiteral(IrEnumType type, long value)
-      => type.MemberOf(value) is { } member ? new PyAttribute(Name(this.TypeNameOf(type)), this._enumMembers.GetValueOrDefault(member) ?? PythonNaming.Snake(member.Name).ToUpperInvariant())
+      => type.MemberOf(value) is { } member ? new PyAttribute(this.TypeReference(type), this._enumMembers.GetValueOrDefault(member) ?? PythonNaming.Snake(member.Name).ToUpperInvariant())
         : Integer(Big(IrOperators.Number(type.Underlying, value)));
 
     /// <summary>The table of an enum's members as .NET names them, in the order of their unsigned values: <c>((value, "Name"), …)</c>.</summary>

@@ -123,6 +123,8 @@ internal sealed partial class FunctionLowering {
   /// <summary><c>os.remove(path)</c> and <c>os.path.exists(path)</c>.</summary>
   private (IrExpr, PyType) Os(PyNode call, string module, string name) {
     var arguments = call.Nodes("args");
+    if (name is "getenv" or "get" or "fspath" && call.Nodes("keywords").Count == 0)
+      return name == "fspath" ? this.FsPath(call, arguments) : this.Environment(call, arguments);
     if (LibraryCallMap.HostResult(module, name) is null || arguments.Count != 1 || call.Nodes("keywords").Count > 0)
       throw this.Refuse(call, PythonFrontend.UnresolvedDescriptor, $"'{module}.{name}' is neither part of this import nor in the Python call map");
 

@@ -2347,7 +2347,7 @@ codes:
     severity: error
     exit: UnsupportedConstruct
     title: function value escapes
-    message: "the function value '<name>' escapes, or '<name>' is a generator or coroutine; only direct calls, nested functions called by name and lambdas passed to the listed built-ins are imported"
+    message: "the function value '<name>' escapes, or '<name>' is a generator or coroutine; only direct calls, nested functions called by name, lambdas passed to the listed built-ins and functions passed to a callback parameter are imported"
     rule: python.function-values
     area: python
     owner: "#450"
