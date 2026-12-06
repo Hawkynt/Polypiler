@@ -1155,6 +1155,15 @@ codes:
     area: permutation
     owner: PERM-NETWORK
     surfaces: "PermutationModelException from PrimitiveRegistry.Require for a primitive asked for a width it does not support, and from NetworkLowering for an input, output or step width the IR has no integer type of (8, 16, 32 and 64 bits); the primitive is then 'input', 'output' or the step's operation"
+  - code: PLY0813
+    severity: error
+    exit: SemanticMismatch
+    title: multiply routing refuted by the exact product
+    message: "multiply routing refuted: x=<input> gives <actual>, the mapping requires <expected> on mask <mask>"
+    rule: permutation.multiply.exact
+    area: permutation
+    owner: PERM-MULFIX
+    surfaces: "MultiplyRoutingProof.Diagnose for a MultiplyVerdict.Refuted: the first input, in ascending order, on which the exact modular product of a multiply form differs from the mapping it was claimed to compute on the mapping's required bits, found by the exhaustive step or by the SMT solver"
   - code: PLY0950
     severity: error
     exit: LicenseBlocker
