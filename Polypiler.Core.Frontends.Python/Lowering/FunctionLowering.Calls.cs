@@ -28,6 +28,12 @@ internal sealed partial class FunctionLowering {
     if (this.TypeCall(call))
       return this.ClassText(call);
 
+    // A call of a value (#2059): the function a call returned or a container holds.
+    if (!callee.Is("Name")) {
+      var held = this.Value(callee);
+      return this.Invoke(call, held.Value, held.Type);
+    }
+
     var name = callee.Text("id")!;
     var binding = this.Scope.Resolve(callee);
     if (this.Scope.FunctionNamed(callee) is { } function)
@@ -111,19 +117,23 @@ internal sealed partial class FunctionLowering {
   /// A call through a callback parameter (#1911): the function the parameter holds, called with the
   /// arguments by position, each converted to the type the functions it can hold take.
   /// </summary>
-  private (IrExpr, PyType) CallThrough(PyNode call, Variable callback) {
-    if (callback.Type.Kind != PyKind.Function)
-      throw this.Refuse(call.Node("func")!, PythonFrontend.EscapingFunctionDescriptor, SubsetCheck.Escaping(callback.Name) + $" (a value of the type {callback.Type} called: #753)");
+  private (IrExpr, PyType) CallThrough(PyNode call, Variable callback)
+    => this.Invoke(call, Ref(this.Local(callback)), callback.Type);
+
+  /// <summary>A call of a function value of a type: the arguments by position, each converted to the type the functions it can hold take.</summary>
+  private (IrExpr, PyType) Invoke(PyNode call, IrExpr callee, PyType type) {
+    if (type.Kind != PyKind.Function)
+      throw this.Unsupported(call, $"{this.Quote(call)}, a call of a value of the type {type},");
 
     var arguments = call.Nodes("args");
-    var parameters = callback.Type.Items;
+    var parameters = type.Items;
     if (call.Nodes("keywords").Count > 0 || arguments.Count != parameters.Count)
       throw this.Refuse(call, PythonFrontend.UnsupportedFunctionDescriptor,
         $"'{(call.Nodes("keywords").Count > 0 ? "keyword arguments" : $"{arguments.Count} arguments for a function of {parameters.Count}")} in {this.Quote(call)}' is not supported for functions by the Python frontend");
 
     var values = arguments.Zip(parameters).Select(pair => this.Coerce(this.Value(pair.First, pair.Second), pair.Second, pair.First)).ToList();
-    var result = callback.Type.Element!;
-    return (this.Effect(new IrInvoke(PyTypes.Ir(result), Ref(this.Local(callback)), values)), result);
+    var result = type.Element!;
+    return (this.Effect(new IrInvoke(PyTypes.Ir(result), callee, values)), result);
   }
 
   /// <summary>

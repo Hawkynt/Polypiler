@@ -305,8 +305,9 @@ internal static class ExpressionTypes {
     if (callee.Is("Attribute"))
       return Method(call, callee, scope);
 
+    // A call of a value (#2059): what the functions it can hold return.
     if (!callee.Is("Name"))
-      return PyType.Unknown;
+      return Of(callee, scope) is { Kind: PyKind.Function } held ? held.Element! : PyType.Unknown;
 
     var name = callee.Text("id")!;
     var binding = scope.Resolve(callee);
