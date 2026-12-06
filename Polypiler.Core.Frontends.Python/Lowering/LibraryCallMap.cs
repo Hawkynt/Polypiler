@@ -26,7 +26,9 @@ internal static class LibraryCallMap {
     // The host process (#1740); the two streams are reached as attributes of sys, as os.path is.
     ["sys"] = ["argv", "platform", "maxsize", "version_info", "stdout", "stderr", "exit"],
     ["sys.stdout"] = ["write", "flush"],
-    ["sys.stderr"] = ["write", "flush"]
+    ["sys.stderr"] = ["write", "flush"],
+    // The clock of the host (#2068).
+    ["time"] = ["time", "time_ns", "monotonic", "monotonic_ns", "perf_counter", "perf_counter_ns", "sleep"]
   };
 
   /// <summary>Whether a module is one of the standard library the import knows.</summary>
@@ -43,13 +45,16 @@ internal static class LibraryCallMap {
     _ => null
   };
 
-  /// <summary>The type of the result of a function of the host: of <c>os</c> or <c>os.path</c> (#1761), of <c>sys</c> and its streams (#1740); <see langword="null"/> for any other.</summary>
+  /// <summary>The type of the result of a function of the host: of <c>os</c> or <c>os.path</c> (#1761), of <c>sys</c> and its streams (#1740), of <c>time</c> (#2068); <see langword="null"/> for any other.</summary>
   public static PyType? HostResult(string module, string name) => (module, name) switch {
     ("os", "remove") => PyType.None,
     ("os.path", "exists") => PyType.Bool,
     ("sys", "exit") => PyType.None,
     ("sys.stdout" or "sys.stderr", "write") => PyType.Int,
     ("sys.stdout" or "sys.stderr", "flush") => PyType.None,
+    ("time", "sleep") => PyType.None,
+    ("time", "time_ns" or "monotonic_ns" or "perf_counter_ns") => PyType.Int,
+    ("time", _) => PyType.Float,
     _ => null
   };
 
