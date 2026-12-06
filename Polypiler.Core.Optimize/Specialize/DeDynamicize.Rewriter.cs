@@ -15,6 +15,12 @@ public static partial class DeDynamicize {
     /// <summary>The locals the rewrite adds, each holding a value of a union it reads twice: declared at the start of the body.</summary>
     private readonly List<IrLocal> _temporaries = [];
 
+    /// <summary>How many lambdas the rewrite is inside: a return there is the lambda's, not the function's.</summary>
+    private int _lambdaDepth;
+
+    /// <summary>The names of every temporary the rewrite added, in the function and in its lambdas.</summary>
+    private readonly HashSet<string> _temporaryNames = new(System.StringComparer.Ordinal);
+
     /// <summary>The boxes the rewrite made of values of a union, each with the value it boxes, so that a box made a union again is that value.</summary>
     private readonly Dictionary<IrExpr, IrExpr> _boxed = new(ReferenceEqualityComparer.Instance);
 
@@ -107,9 +113,9 @@ public static partial class DeDynamicize {
             Local = typed.Local,
             Initializer = declare.Initializer is null || !this.Stores(declare.Initializer, state, typed.Type) ? null : this.Unboxed(declare.Initializer, state, typed.Type)
           };
-        case IrReturn { Value: { } value } result when this.ResultUnion is { } union:
+        case IrReturn { Value: { } value } result when this._lambdaDepth == 0 && this.ResultUnion is { } union:
           return result with { Value = this.Member(value, state, union) ?? Zero(this.ReturnType) };
-        case IrReturn { Value: { } value } result when !this.ReturnType.IsVariant && this.Function.ReturnType.IsVariant:
+        case IrReturn { Value: { } value } result when this._lambdaDepth == 0 && !this.ReturnType.IsVariant && this.Function.ReturnType.IsVariant:
           return result with { Value = this.Unboxed(value, state, (DynamicExact)this.Returned.Type) };
         case IrIf conditional when this._reached.TryGetValue(conditional, out var reached) && reached != (true, true) && reached != (false, false)
           && Pure(conditional.Condition):
@@ -185,12 +191,13 @@ public static partial class DeDynamicize {
     private (IrExpr First, IrExpr Again) Once(IrExpr value) {
       if (value is IrLocalRef)
         return (value, value);
-      var taken = this.Function.Parameters.Concat(this.Function.Locals).Concat(this._temporaries).Select(local => local.Name).ToHashSet(System.StringComparer.Ordinal);
+      var taken = this.Function.Parameters.Concat(this.Function.Locals).Concat(this._lambdaParameters).Concat(this._lambdaLocals).Select(local => local.Name).ToHashSet(System.StringComparer.Ordinal);
       var name = "union1";
-      for (var number = 2; taken.Contains(name); ++number)
+      for (var number = 2; taken.Contains(name) || this._temporaryNames.Contains(name); ++number)
         name = "union" + number;
       var temporary = new IrLocal(name, value.Type);
       this._temporaries.Add(temporary);
+      this._temporaryNames.Add(name);
       return (new IrBind(temporary, value), new IrLocalRef(temporary));
     }
 
@@ -227,6 +234,8 @@ public static partial class DeDynamicize {
     #region Expressions
 
     private IrExpr Rewritten(IrExpr expression, DynamicState<IrLocal>? state) {
+      if (expression is IrLambda lambda)
+        return this.Rewritten(lambda);
       if (state is not null && this._table.Classify(expression) is { } call && this.Expanded(expression, call, state) is { } expanded)
         return expanded;
 
@@ -255,6 +264,30 @@ public static partial class DeDynamicize {
         default:
           return rebuilt;
       }
+    }
+
+    /// <summary>
+    /// A lambda with the walk's findings applied to its body as to the function's (#1976): its captures,
+    /// parameters and locals the typed locals where the walk typed them, the temporaries its body needs
+    /// declared at its start.
+    /// </summary>
+    private IrLambda Rewritten(IrLambda lambda) {
+      var outer = this._temporaries.ToList();
+      this._temporaries.Clear();
+      ++this._lambdaDepth;
+      var body = (IrBlock)this.Rewritten(lambda.Body, null);
+      --this._lambdaDepth;
+      var temporaries = this._temporaries.ToList();
+      this._temporaries.Clear();
+      this._temporaries.AddRange(outer);
+      if (temporaries.Count > 0)
+        body = body with { Statements = [.. temporaries.Select(local => (IrStmt)new IrDeclare(local, null)), .. body.Statements] };
+      return lambda with {
+        Captures = [.. lambda.Captures.Select(this.Local)],
+        Parameters = [.. lambda.Parameters.Select(this.Local)],
+        Locals = [.. lambda.Locals.Select(this.Local), .. temporaries],
+        Body = body
+      };
     }
 
     /// <summary>An operation of the table whose operands are proven exact, expanded to typed IR; <see langword="null"/> where it keeps the helper.</summary>
