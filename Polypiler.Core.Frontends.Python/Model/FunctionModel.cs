@@ -132,6 +132,12 @@ internal sealed class FunctionModel {
   /// <summary>The locals beside the parameters, in the order they are first bound.</summary>
   public Dictionary<string, Variable> Locals { get; } = [];
 
+  /// <summary>The variable of each <c>except … as</c> clause that binds one of its own (#1957).</summary>
+  public Dictionary<PyNode, Variable> Caught { get; } = [];
+
+  /// <summary>The variable an <c>except … as</c> clause binds: its own, else the function's of the name.</summary>
+  public Variable Handled(PyNode handler) => this.Caught.GetValueOrDefault(handler) ?? this.Find(handler.Text("name")!)!;
+
   /// <summary>The statements of the body.</summary>
   public IReadOnlyList<PyNode> Body => this.Node.Nodes("body");
 
