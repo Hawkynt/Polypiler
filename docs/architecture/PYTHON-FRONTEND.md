@@ -149,14 +149,15 @@ only a type checker needs is never loaded.
 Any other condition, such as `sys.platform == 'win32'` or a test of a value the module computes, is
 true or false only where the program runs. The initializer evaluates the conditions of the `if` and
 its `elif`s once, at import, into a variable of the module that holds the number of the branch taken,
-and runs the assignments of that branch only, in their order; a name a branch leaves alone keeps the
+and runs the assignments of that branch only, in their order; a nested `if` is chosen the same way
+inside its branch, one of a constant condition is the branch it takes; a name a branch leaves alone keeps the
 value it had before the `if`. Every `def` of a branch is a function of its own, and the name it
 defines is a function of the module that calls the one of the branch taken with its arguments, so it
 is called, passed and read as any function. A parameter or a result every branch annotates alike
 keeps the annotation; the others are typed by the import's calls and the branches' results, a variant
 where the branches return values of several types. Refused by name with `PLY1810`: a branch that
 imports, defines a class or holds another statement than a `def`, an assignment of one name, a
-docstring or `pass` (a nested `if` included; an `elif` is not one); a name some path leaves unbound,
+docstring, `pass` or a nested `if`; a name some path leaves unbound,
 whose read raises `NameError`; a name the module binds otherwise, by an import, a `def` or a class;
 a name the branches assign that the module bound before by a tuple, a chain or `+=`; a def one
 branch makes twice; defs of one name with other parameter names. Refused with `PLY1830`: a def of a
