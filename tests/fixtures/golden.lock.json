@@ -8172,6 +8172,16 @@
       "bytes": 672
     },
     {
+      "path": "tests/fixtures/runner-java/adler32.vectors.json",
+      "sha256": "7ecd443859f118d661ae9647dc4ee832800f3019e661660cffa9bd9626d2c164",
+      "bytes": 946
+    },
+    {
+      "path": "tests/fixtures/runner-java/mismatch.vectors.json",
+      "sha256": "d3dce2cfd9304f9d3ab5aeb8f96d25acbc17b5cfac7020ce022a235c03c7b08f",
+      "bytes": 630
+    },
+    {
       "path": "tests/fixtures/runner-javascript/add.vectors.json",
       "sha256": "9c785456325e0237a042995a985ef16c0f64c700e30c7009f19b054f401c266f",
       "bytes": 893
