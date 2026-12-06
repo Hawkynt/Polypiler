@@ -1,3 +1,4 @@
+using System.Linq;
 using Polypiler.Core.Backends.JavaScript.Syntax;
 using Polypiler.Core.IR;
 
@@ -24,24 +25,92 @@ public static partial class JavaScriptEmitter {
     /// </summary>
     private (JsExpression Node, bool Atomic) Optional(IrExpr expression) {
       switch (expression) {
+        case IrNone { Missing: IrMissing.Undefined }:
+          return (new JsUnary("void", new JsNumber(0)), false);
+        case IrNone { Missing: IrMissing.Empty }:
+          return (this.Empty(), true);
         case IrNull or IrNone:
           return (new JsNull(), true);
         case IrSome some:
           return this.Expression(some.Value);
-        case IrIsNone test:
+        case IrIsNone test when test.Value.Type.Missing == IrMissing.Null:
           return (Infix(this.Operand(test.Value), "==", new JsNull()), false);
+        case IrIsNone test:
+          return (this.IsMissing(test.Value, test.Missing == IrMissing.None ? test.Value.Type.Missing : test.Missing), false);
         case IrIsNull test:
           return (Infix(this.Operand(test.Value), "==", new JsNull()), false);
         case IrUnwrap { IsTested: true } unwrap:
           return this.Expression(unwrap.Value);
+        case IrUnwrap unwrap when (unwrap.Value.Type.Missing & IrMissing.Empty) != 0:
+          return (this.Missing(unwrap.Value, held => this.Helper("$unwrap", [new JsNull()]), held => held), false);
         case IrUnwrap unwrap:
           return (this.Helper("$unwrap", unwrap.Value), true);
+        case IrCoalesce coalesce when (coalesce.Value.Type.Missing & IrMissing.Empty) != 0:
+          return (this.Missing(coalesce.Value, _ => this.Operand(coalesce.Fallback), held => held), false);
         case IrCoalesce coalesce:
           return (this.Coalesce(coalesce), false);
         default:
           var bind = (IrBind)expression;
           return (new JsAssignment(this.Variable(bind.Local), "=", this.Value(bind.Value)), false);
       }
+    }
+
+    /// <summary>Visual Basic's <c>Empty</c> in an optional of several missing values (#2029): the frozen object <c>$empty</c>, which no program makes.</summary>
+    private JsExpression Empty() {
+      this._used.Add("$empty");
+      return Id("$empty");
+    }
+
+    /// <summary>
+    /// The test of an optional of several missing values for some of them (#2029): <c>== null</c> for
+    /// both of JavaScript's, <c>=== null</c> or <c>=== void 0</c> for one, <c>=== $empty</c> for Visual
+    /// Basic's <c>Empty</c>, joined by <c>||</c> over the value evaluated once.
+    /// </summary>
+    private JsExpression IsMissing(IrExpr value, IrMissing set) => this.Once(value, held => {
+      var parts = new System.Collections.Generic.List<JsExpression>();
+      if ((set & (IrMissing.Null | IrMissing.Undefined)) == (IrMissing.Null | IrMissing.Undefined))
+        parts.Add(Infix(held(), "==", new JsNull()));
+      else if ((set & IrMissing.Null) != 0)
+        parts.Add(Infix(held(), "===", new JsNull()));
+      else if ((set & IrMissing.Undefined) != 0)
+        parts.Add(Infix(held(), "===", new JsUnary("void", new JsNumber(0))));
+
+      if ((set & IrMissing.Empty) != 0)
+        parts.Add(Infix(held(), "===", this.Empty()));
+
+      return parts.Aggregate((left, right) => Infix(left, "||", right));
+    });
+
+    /// <summary>
+    /// A conditional on whether an optional of several missing values that holds <c>Empty</c> holds any
+    /// missing value: <paramref name="missing"/> where it does, <paramref name="present"/> of the value
+    /// otherwise, the value evaluated once.
+    /// </summary>
+    private JsExpression Missing(IrExpr value, System.Func<JsExpression, JsExpression> missing, System.Func<JsExpression, JsExpression> present)
+      => this.Once(value, held => new JsConditional(Parenthesized(this.IsMissingOf(held, value.Type.Missing)), missing(held()), present(held())));
+
+    private JsExpression IsMissingOf(System.Func<JsExpression> held, IrMissing set) {
+      var test = Infix(held(), "==", new JsNull());
+      return (set & IrMissing.Empty) != 0 ? Infix(test, "||", Infix(held(), "===", this.Empty())) : test;
+    }
+
+    /// <summary>
+    /// An expression of a value read more than once: a variable as it is, anything else assigned to the
+    /// temporary <see cref="Coalesced"/> where it is read first.
+    /// </summary>
+    private JsExpression Once(IrExpr value, System.Func<System.Func<JsExpression>, JsExpression> body) {
+      if (value is IrLocalRef or IrGlobalRef)
+        return body(() => this.Operand(value));
+
+      this._coalesced = true;
+      var first = true;
+      return body(() => {
+        if (!first)
+          return Id(Coalesced);
+
+        first = false;
+        return Parenthesized(new JsAssignment(Id(Coalesced), "=", this.Value(value)));
+      });
     }
 
     /// <summary>
@@ -110,6 +179,12 @@ public static partial class JavaScriptEmitter {
       IrSome some => this.Value(some.Value),
       _ => this.Helper("$undef", value)
     };
+
+    /// <summary>
+    /// The value a variable declared without one starts as: none for an optional of several missing
+    /// values, its first missing value (#2029); nothing, which is <c>undefined</c>, for any other.
+    /// </summary>
+    private JsExpression? Unset(IrType type) => IrMissingSets.IsSet(type) ? this.Value(new IrNone(type)) : null;
 
   }
 
