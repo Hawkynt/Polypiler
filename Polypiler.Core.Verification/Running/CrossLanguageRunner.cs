@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -93,7 +94,22 @@ public sealed class CrossLanguageRunner(ISandbox sandbox, IToolchainResolver too
   /// <summary>The build step's standard error, followed by its standard output: compilers such as the .NET SDK write their errors there.</summary>
   private static string Cause(StepResult step) {
     var text = string.Join('\n', new[] { step.Stderr, step.Stdout }.Select(bytes => Encoding.UTF8.GetString(bytes).Trim()).Where(part => part.Length > 0));
-    return text.Length > 0 ? text : "the step printed nothing";
+    return text.Length > 0 ? text : SilentCause(step.ExitCode, step.WallTime, step.CpuTime);
+  }
+
+  /// <summary>
+  /// The cause of a build step that failed without a word: how long it ran, how much of that it
+  /// computed, and its exit code, in hexadecimal where it is no small number - a Windows status such as
+  /// <c>0xC0000142</c>, a process that could not start, reads as itself. A step that died before it
+  /// could print and one that ran its course silently then tell themselves apart (#2075).
+  /// </summary>
+  /// <param name="exitCode">The step's exit code.</param>
+  /// <param name="wallTime">How long it ran.</param>
+  /// <param name="cpuTime">The processor time of its tree.</param>
+  /// <returns>The cause.</returns>
+  public static string SilentCause(int exitCode, TimeSpan wallTime, TimeSpan cpuTime) {
+    var code = exitCode is >= 0 and <= 255 ? exitCode.ToString(CultureInfo.InvariantCulture) : $"0x{unchecked((uint)exitCode):X8}";
+    return string.Create(CultureInfo.InvariantCulture, $"the step printed nothing; it ran {(long)wallTime.TotalMilliseconds} ms ({(long)cpuTime.TotalMilliseconds} ms of processor time) and exited with {code}");
   }
 
   private RunResult Violated(StepResult step, RunPlan plan, string directory) {
