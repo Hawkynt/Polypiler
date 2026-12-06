@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Collections.Generic;
+using System.Linq;
 using Polypiler.Core.IR;
 using Polypiler.Core.Legalize;
 using Polypiler.Core.Optimize.Target;
@@ -73,6 +74,11 @@ public static partial class JvmEmitter {
     var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "JVM bytecode").Select(refusal => UnsupportedConstruct.At(refusal))).Concat(IrCursors.Refusals(module, "JVM bytecode").Select(refusal => UnsupportedConstruct.At(refusal))).ToList();
     if (problems.Count > 0)
       return problems;
+
+    // An array element is volatile on the JVM only through a VarHandle, which the backend does not write yet (#146, #2049).
+    var volatiles = IrVolatileTypes.Of(module);
+    if (volatiles.Count > 0)
+      return [.. volatiles.Select(use => UnsupportedType.At($"type '{use.Type}' in function '{use.Function}' is not supported by the JVM backend"))];
 
     var emitter = new ModuleEmitter(module, profile ?? JvmProfile.Default, JvmEmitOptions.Default);
     return emitter.CheckOnly();

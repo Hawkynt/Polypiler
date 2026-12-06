@@ -34,6 +34,11 @@ public static partial class DosBatchEmitter {
     var verification = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "DOS Batch").Select(refusal => Unsupported.At(refusal))).Concat(IrCursors.Refusals(module, "DOS Batch").Select(refusal => Unsupported.At(refusal))).ToList();
     if (verification.Count > 0)
       return ([], verification);
+
+    // Batch has no volatile access (#146).
+    var volatiles = IrVolatileTypes.Of(module);
+    if (volatiles.Count > 0)
+      return ([], [.. volatiles.Select(use => Diagnostic.Create(Unsupported, null, $"volatile access through {use.Type} in {use.Function}"))]);
     try {
       var lowered = SequenceFusion.Run(module);
       var writer = new Writer(lowered);

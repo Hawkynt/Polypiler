@@ -149,6 +149,11 @@ public static partial class PythonEmitter {
     if (problems.Count > 0)
       return problems;
 
+    // Python has no volatile access (#146).
+    var volatiles = IrVolatileTypes.Of(module);
+    if (volatiles.Count > 0)
+      return [.. volatiles.Select(use => TypeUnsupportedDescriptor.At($"type '{use.Type}' has no Python representation in profile '{profile.Name}'") with { Cause = $"function {use.Function}" })];
+
     var writer = new Writer(profile, capabilities ?? PythonCapabilities.Standard, FloatMode.Accurate);
     writer.Module(module);
     return writer.Problems;
