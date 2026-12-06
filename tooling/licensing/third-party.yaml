@@ -49,6 +49,9 @@ notices:
   - path: Polypiler.Core.Frontends.Python/THIRD-PARTY-NOTICE.CPython.txt
     components:
       - { name: 'CPython tokenizer, PEG grammar, parser actions, symbol table and code generator checks, and Lib/test snippets (python/cpython v3.14.8)', licence: PSF-2.0 }
+  - path: Polypiler.Core.Frontends.Python/THIRD-PARTY-NOTICE.gnulib-mktime.txt
+    components:
+      - { name: 'gnulib lib/mktime.c (__mktime_internal, ydhms_diff, __mon_yday)', licence: LGPL-2.1-or-later }
   - path: Polypiler.Core.Frontends.Python/THIRD-PARTY-NOTICE.Unicode.txt
     components:
       - { name: 'Unicode Character Database 16.0.0 (names, aliases, XID properties, normalization)', licence: Unicode-3.0 }
