@@ -104,9 +104,10 @@ public sealed class PythonVariantTests {
   public void TheTypeReport_CountsTheVariantsLeft() {
     var places = TypeReport.Places(Typed(true), PySemantics.Instance);
     var variants = places.Where(place => place.Level == TypeLevel.Variant).Select(place => $"{place.Function}.{place.Name}").ToList();
-    Assert.That(variants, Has.None.StartsWith("compare.").And.None.StartsWith("negate."));
-    Assert.That(variants, Has.Count.LessThanOrEqualTo(8), string.Join(", ", variants));
-    Assert.That(TypeReport.Ratio([.. places]), Is.GreaterThanOrEqualTo(0.76m));
+    // An int and a float in one place keep their own types (#2010), so compare.x and negate.x are variants too.
+    Assert.That(variants, Has.Some.StartsWith("compare.").And.Some.StartsWith("negate."));
+    Assert.That(variants, Has.Count.LessThanOrEqualTo(10), string.Join(", ", variants));
+    Assert.That(TypeReport.Ratio([.. places]), Is.GreaterThanOrEqualTo(0.70m));
   }
 
   [Test]

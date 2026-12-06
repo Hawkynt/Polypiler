@@ -23,16 +23,23 @@ internal sealed class ModuleEvaluation(LoweringContext context, Typing.TypeInfer
 
   private int _made;
 
+  /// <summary>The index of the module-level statement that runs.</summary>
+  private int _at;
+
   /// <summary>Runs the statements of a module.</summary>
   public void Run(ModuleModel module) {
     var lowering = new FunctionLowering(context, module, null);
-    foreach (var statement in module.Statements) {
+    for (this._at = 0; this._at < module.Statements.Count; ++this._at) {
+      var statement = module.Statements[this._at];
       try {
-        this.Statement(module, lowering, statement);
+        if (!this.Deferred(module, statement))
+          this.Statement(module, lowering, statement);
       } catch (Refusal refusal) {
         diagnostics.Add(refusal.Diagnostic);
       }
     }
+
+    this.Reassigned(module);
 
     // A nested function's defaults are evaluated where its def runs, in its function: of the import, those of constants only.
     foreach (var function in module.AllFunctions.Where(function => function.Parent is not null))
@@ -43,6 +50,57 @@ internal sealed class ModuleEvaluation(LoweringContext context, Typing.TypeInfer
           diagnostics.Add(refusal.Diagnostic);
         }
       }
+  }
+
+  /// <summary>
+  /// Whether a statement is one the initializer runs where the module is imported (#2028): an
+  /// assignment to one name whose value calls a function or a class of the module, reads a name such
+  /// an assignment gave its value, or assigns such a name again. The name becomes a variable of the
+  /// module, typed by inference; until then its value is not known.
+  /// </summary>
+  private bool Deferred(ModuleModel module, PyNode statement) {
+    if (statement.Kind is not ("Assign" or "AnnAssign" or "AugAssign") || statement.Node("value") is not { } value)
+      return false;
+
+    var targets = statement.Is("Assign") ? statement.Nodes("targets") : [statement.Node("target")!];
+    var reads = ScopeResolver.Walk(value).Where(node => node.Is("Name") && module.DeferredNames.ContainsKey(node.Text("id")!)).ToList();
+    var calls = SubsetCheck.ModuleCalls(module, value, name => ScopeResolver.Resolve(null, module, name.Text("id")!, context.Bound, name)).Any();
+    var again = targets.Any(target => target.Is("Name") && module.DeferredNames.ContainsKey(target.Text("id")!));
+    if (!calls && reads.Count == 0 && !again)
+      return false;
+
+    if (statement.Is("AugAssign") || targets.Count != 1 || !targets[0].Is("Name"))
+      throw module.File.Refuse(statement, PythonFrontend.UnsupportedStatementDescriptor,
+        $"statement 'module-level {module.File.Quote(statement)}, which reads or assigns a variable whose value calls code of the module,' is not supported by the Python frontend");
+
+    var target = targets[0];
+    var name = target.Text("id")!;
+    if (module.GlobalVariables.ContainsKey(name))
+      throw module.File.Refuse(target, PythonFrontend.UnsupportedStatementDescriptor,
+        $"statement 'module variable {name}, which functions assign through global and whose value calls code of the module,' is not supported by the Python frontend");
+
+    module.DeferredNames.TryAdd(name, PyType.Unknown);
+    module.Constants[name] = new ConstantValue(module.DeferredNames[name], null, null);
+    module.Deferred.Add(new DeferredValue(null, name, value, statement, this._at));
+    return true;
+  }
+
+  /// <summary>
+  /// Refuses a deferred value after which the module assigns a constant again: the code it calls reads
+  /// the constant's last value where CPython's reads the one it has at that point (#2028).
+  /// </summary>
+  private void Reassigned(ModuleModel module) {
+    var assigned = module.Statements.Select(statement => statement.Kind is "Assign" or "AnnAssign" or "AugAssign"
+      ? (statement.Is("Assign") ? statement.Nodes("targets") : [statement.Node("target")!]).SelectMany(target => target.Is("Tuple") ? target.Nodes("elts") : [target])
+        .Where(target => target.Is("Name")).Select(target => target.Text("id")!).ToHashSet()
+      : []).ToList();
+    foreach (var deferred in module.Deferred.Where(deferred => deferred.Name is not null)) {
+      var at = deferred.Position;
+      var before = assigned.Take(at + 1).SelectMany(names => names).Where(name => !module.DeferredNames.ContainsKey(name)).ToHashSet();
+      if (assigned.Skip(at + 1).SelectMany(names => names).FirstOrDefault(before.Contains) is { } again)
+        diagnostics.Add(module.File.At(deferred.Statement, PythonFrontend.UnsupportedStatementDescriptor,
+          $"statement 'module-level {module.File.Quote(deferred.Statement)}, after which the module assigns {again} again,' is not supported by the Python frontend"));
+    }
   }
 
   private void Statement(ModuleModel module, FunctionLowering lowering, PyNode statement) {
@@ -82,7 +140,9 @@ internal sealed class ModuleEvaluation(LoweringContext context, Typing.TypeInfer
         continue;
       }
 
-      this.Assign(module, target, this.Evaluate(module, lowering, value, null, target.Text("id")!));
+      // A module variable that starts as None takes its type from what functions assign it (#2011).
+      var none = value.Is("Constant") && value.ConstantKind == "none" && module.GlobalVariables.ContainsKey(target.Text("id")!);
+      this.Assign(module, target, none ? new ConstantValue(PyType.None, null, null) : this.Evaluate(module, lowering, value, null, target.Text("id")!));
     }
   }
 
@@ -90,9 +150,10 @@ internal sealed class ModuleEvaluation(LoweringContext context, Typing.TypeInfer
     var name = target.Text("id")!;
     module.Constants[name] = value;
     if (module.GlobalVariables.TryGetValue(name, out var global)) {
-      if (!(value.Type.IsNumber && value.Value is IrConst or IrBigConst))
+      // A str starts a variable too (#1985): one that functions assign another type is a variant.
+      if (!(value.Value switch { IrConst or IrBigConst => value.Type.IsNumber, IrStrConst => true, null => value.Type.Kind == PyKind.None, _ => false }))
         throw module.File.Refuse(target, PythonFrontend.UnsupportedStatementDescriptor,
-          $"statement 'module variable {name} of the type {value.Type}' is not supported by the Python frontend: a variable functions assign through global holds a number or a truth value");
+          $"statement 'module variable {name} of the type {value.Type}' is not supported by the Python frontend: a variable functions assign through global starts as a number, a truth value, a str or None");
 
       global.Initial = value;
       if (PyTypes.Join(global.Type, value.Type) is { } joined)
@@ -100,10 +161,21 @@ internal sealed class ModuleEvaluation(LoweringContext context, Typing.TypeInfer
     }
   }
 
-  /// <summary>The value of a parameter's default: evaluated now, once; one of a mutable type is refused.</summary>
-  private ConstantValue Default(ModuleModel module, FunctionLowering lowering, Variable parameter) {
-    // A display or a construction of a mutable object is refused by its form, before its elements would need a type.
+  /// <summary>
+  /// The value of a parameter's default: evaluated now, once; one of a mutable type is refused. One
+  /// that calls a function or a class of the module is evaluated where the module is loaded, into a
+  /// variable of its own, which every call without the argument reads (#2018): none yet.
+  /// </summary>
+  private ConstantValue? Default(ModuleModel module, FunctionLowering lowering, Variable parameter) {
     var node = parameter.Default!;
+    if (SubsetCheck.ModuleCalls(module, node, name => ScopeResolver.Resolve(null, module, name.Text("id")!, context.Bound, name)).Any()) {
+      if (!module.Deferred.Any(deferred => deferred.Parameter == parameter))
+        module.Deferred.Add(new DeferredValue(parameter, null, node, node, this._at));
+
+      return null;
+    }
+
+    // A display or a construction of a mutable object is refused by its form, before its elements would need a type.
     if (node.Kind is "List" or "ListComp" or "Dict" or "Set" or "DictComp" or "SetComp"
         || (node.Is("Call") && node.Node("func") is { Kind: "Name" } callee && callee.Text("id") is "list" or "bytearray" or "dict" or "set"))
       throw module.File.Refuse(node, PythonFrontend.MutableDefaultDescriptor, $"the default of parameter '{parameter.Name}' is a mutable object shared across calls");
@@ -127,7 +199,7 @@ internal sealed class ModuleEvaluation(LoweringContext context, Typing.TypeInfer
     if (prefix.Count == 0 && IsConstant(value))
       return new ConstantValue(type, value, null);
 
-    if (type.Kind is PyKind.Object or PyKind.Iterator or PyKind.None or PyKind.Optional or PyKind.Dict or PyKind.Set)
+    if (type.Kind is PyKind.Object or PyKind.Iterator or PyKind.Range or PyKind.None or PyKind.Optional or PyKind.Dict or PyKind.Set)
       throw module.File.Refuse(expression, PythonFrontend.UnsupportedStatementDescriptor,
         $"statement 'module-level {module.File.Quote(expression)}' of the type {type} is not supported by the Python frontend");
 

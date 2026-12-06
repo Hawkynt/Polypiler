@@ -221,7 +221,7 @@ export function repeat(n) {
 // aliased_rows(alias: boolean): bigint
 export function aliased_rows(alias) {
   let m = [];
-  m = alias ? PyRepeat_list_list_bigint(PyListOf1_list_list_bigint(PyRepeat_list_bigint(PyListOf1_list_bigint(0n), 2n)), 2n) : aliased_rows$ToList_Bound(PyRange(0n, 2n, 1n));
+  m = alias ? PyRepeat_list_list_bigint(PyListOf1_list_list_bigint(PyRepeat_list_bigint(PyListOf1_list_bigint(0n), 2n)), 2n) : aliased_rows$ToList_Bound(PyOnce_seq_bigint(PyRange(0n, 2n, 1n)));
   PyListSet_list_bigint(PyListGet_list_list_bigint(m, 0n), 0n, 1n);
   return PyListGet_list_bigint(PyListGet_list_list_bigint(m, 1n), 0n);
 }
@@ -395,7 +395,7 @@ export function folds(n) {
 
 // min_empty(n: bigint): bigint
 export function min_empty(n) {
-  let source = PyRange(0n, n, 1n);
+  let source = PyOnce_seq_bigint(PyRange(0n, n, 1n));
   let list = [];
   for (const x of source) {
     list.push(x);
@@ -410,13 +410,13 @@ export function max_args(a, b) {
 
 // sum_start(n: bigint): bigint
 export function sum_start(n) {
-  return PySum_seq_bigint__single_pass(PyListIterator_list_bigint(PyListOf3_list_bigint(1n, 2n, 3n)), n) + PySum_seq_bigint__single_pass(sum_start$Select(PyRange(0n, n, 1n), (x) => x * x), 0n);
+  return PySum_seq_bigint__single_pass(PyListIterator_list_bigint(PyListOf3_list_bigint(1n, 2n, 3n)), n) + PySum_seq_bigint__single_pass(sum_start$Select(PyOnce_seq_bigint(PyRange(0n, n, 1n)), (x) => x * x), 0n);
 }
 
 // comprehension(n: bigint): bigint
 export function comprehension(n) {
   let r = [];
-  let source = PyRange(0n, n, 1n);
+  let source = PyOnce_seq_bigint(PyRange(0n, n, 1n));
   let list = [];
   for (const x2 of source) {
     if ((x2 & 1n) !== 0n) {
@@ -432,7 +432,7 @@ export function comprehension(n) {
 // nested_comprehension(n: bigint): bigint
 export function nested_comprehension(n) {
   let pairs = [];
-  pairs = nested_comprehension$ToList(PyRange(0n, n, 1n), (i) => nested_comprehension$Select(PyRange(0n, i, 1n), (j) => ((i + j) & 1n) !== 0n, (j1) => (i * 10n) + j1));
+  pairs = nested_comprehension$ToList(PyOnce_seq_bigint(PyRange(0n, n, 1n)), (i) => nested_comprehension$Select(PyRange(0n, i, 1n), (j) => ((i + j) & 1n) !== 0n, (j1) => (i * 10n) + j1));
   return PySum_seq_bigint__single_pass(PyListIterator_list_bigint(pairs), 0n) + BigInt(pairs.length);
 }
 
@@ -853,13 +853,23 @@ function PyRepeat_list_list_bigint(sequence, times) {
 }
 
 // PyRange(start: bigint, stop: bigint, step: bigint): Iterable<bigint>
-function* PyRange(start, stop, step) {
-  let k = start;
-  let more = (step > 0n) ? (k < stop) : (k > stop);
-  while (more) {
-    yield k;
-    k = k + step;
-    more = (step > 0n) ? (k < stop) : (k > stop);
+function PyRange(start, stop, step) {
+  const $make = function* (start, stop, step) {
+    let k = start;
+    let more = (step > 0n) ? (k < stop) : (k > stop);
+    while (more) {
+      yield k;
+      k = k + step;
+      more = (step > 0n) ? (k < stop) : (k > stop);
+    }
+  };
+  return { [Symbol.iterator]: () => $make(start, stop, step) };
+}
+
+// PyOnce_seq_bigint(sequence: Iterable<bigint>): Iterable<bigint>
+function* PyOnce_seq_bigint(sequence) {
+  for (const item of sequence) {
+    yield item;
   }
 }
 
@@ -1950,13 +1960,16 @@ function* sum_start$Select(source, select) {
 }
 
 // nested_comprehension$Select(source: Iterable<bigint>, where: function, select: function): Iterable<bigint>
-function* nested_comprehension$Select(source, where, select) {
-  for (const x of source) {
-    if (where(x)) {
-      let y = select(x);
-      yield y;
+function nested_comprehension$Select(source, where, select) {
+  const $make = function* (source, where, select) {
+    for (const x of source) {
+      if (where(x)) {
+        let y = select(x);
+        yield y;
+      }
     }
-  }
+  };
+  return { [Symbol.iterator]: () => $make(source, where, select) };
 }
 
 // nested_comprehension$ToList(source: Iterable<bigint>, selectmany: function): Array<bigint>
@@ -2150,7 +2163,7 @@ function generator_any$All_Bound(source) {
   "compiler": {
     "name": "polypiler",
     "version": "0.1.0",
-    "irVersion": 12
+    "irVersion": 13
   },
   "command": [
     "translate",
@@ -2182,7 +2195,7 @@ function generator_any$All_Bound(source) {
   "outputs": [
     {
       "path": "memory.mjs",
-      "sha256": "3e4e0df7d8012725f6e25d12e5d9409c14094550e82e4c73790c2f3ebdf65a58",
+      "sha256": "209ae211d6291f012ea01f626edab12a9d9c9f491cd63bf1d4724472ff46507e",
       "role": "source"
     }
   ],
@@ -2767,9 +2780,9 @@ function generator_any$All_Bound(source) {
   "schemaVersion": 1,
   "module": "memory",
   "summary": {
-    "places": 586,
+    "places": 589,
     "levels": {
-      "exact": 568,
+      "exact": 571,
       "nominal": 18,
       "shape": 0,
       "optional": 0,
@@ -2777,7 +2790,7 @@ function generator_any$All_Bound(source) {
       "variant": 0
     },
     "certainty": {
-      "proven": 586,
+      "proven": 589,
       "contextual": 0,
       "guarded": 0,
       "dynamic": 0
@@ -4229,6 +4242,28 @@ function generator_any$All_Bound(source) {
         },
         "certainty": {
           "proven": 6,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyOnce_seq_bigint",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 0

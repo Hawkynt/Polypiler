@@ -19,6 +19,9 @@ namespace Polypiler.Core.Frontends.Python.Typing;
 internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnlyDictionary<PyNode, Variable> bound, List<Diagnostic> diagnostics) {
 
   private readonly HashSet<string> _conflicts = [];
+
+  // The callees of the calls seen: a method read through its class is called there, never held (#1933).
+  private readonly HashSet<PyNode> _callees = new(ReferenceEqualityComparer.Instance);
   private bool _changed;
   private ModuleModel _module = null!;
 
@@ -44,6 +47,8 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
         this.MainGuard(module);
         foreach (var function in module.AllFunctions)
           this.Infer(function);
+
+        this.Overrides(module);
       }
 
       // A result only recursion reaches takes its hint, from which the rest follows.
@@ -63,6 +68,20 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
               this.Store(function, parameter, PyType.Float, parameter.Node);
         }
 
+      // A parameter nothing types at all holds whatever a caller passes: a variant computed by Python's
+      // semantics table (ADR 0300, #1985), from which the places it reaches follow.
+      if (!this._changed)
+        foreach (var module in modules) {
+          this._module = module;
+          foreach (var function in module.AllFunctions)
+            foreach (var parameter in function.Parameters.Where(parameter => parameter.Type.Kind == PyKind.Unknown))
+              this.Store(function, parameter, PyType.Variant, parameter.Node);
+
+          // A module variable that starts as None and only ever holds None is a variant too (#2011).
+          foreach (var global in module.GlobalVariables.Values.Where(global => global.Type.Kind == PyKind.None))
+            this.Merge($"{module.Name}.{global.Name}", global.Type, PyType.Variant, global.Node, joined => global.Type = joined);
+        }
+
       if (!this._changed)
         break;
     }
@@ -75,36 +94,82 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
 
   private static PyType? Hinted(FunctionModel function, ModuleModel module) => TypeHints.Of(function.ReturnHint!, module);
 
+  /// <summary>
+  /// A method and its override take the same types (#1933): a call through the base may run either, so
+  /// what reaches the parameters of one without a hint reaches the other's, and both give one result.
+  /// </summary>
+  private void Overrides(ModuleModel module) {
+    foreach (var type in module.Classes.Values.Where(type => type is { Kind: ClassKind.Plain, Base: not null }))
+      foreach (var method in type.Methods.Values.Where(method => method.Name != "__init__" && !method.IsStatic))
+        if (type.Base!.Method(method.Name) is { } overridden && overridden.Arguments.Count() == method.Arguments.Count()) {
+          foreach (var (mine, theirs) in method.Arguments.Zip(overridden.Arguments)) {
+            if (mine.Hint is null)
+              this.Store(method, mine, theirs.Type, method.Node);
+
+            if (theirs.Hint is null)
+              this.Store(overridden, theirs, mine.Type, overridden.Node);
+          }
+
+          // One rich comparison that declines makes every comparison of its slot one that may (#1946).
+          if (ClassCollector.Reflected.ContainsKey(method.Name) && method.Returns.Kind == PyKind.Optional != (overridden.Returns.Kind == PyKind.Optional)) {
+            this.Result(method, overridden.Returns, method.Node);
+            this.Result(overridden, method.Returns, overridden.Node);
+          }
+        }
+  }
+
   private void Unknowns(ModuleModel module) {
     foreach (var function in module.AllFunctions) {
-      foreach (var variable in function.Parameters.Concat(function.Locals.Values).Where(variable => variable.Type.IsIncomplete)) {
-        var parameter = function.Parameters.Contains(variable);
-        var uncalled = parameter && !this.Called(function);
+      // A parameter nothing types is a variant by now (#1985): what stays unknown is a container's
+      // elements, or a local only values of no known type reach.
+      foreach (var variable in function.Parameters.Concat(function.Locals.Values).Where(variable => variable.Type.IsIncomplete))
         diagnostics.Add(this.File.At(variable.Node, PythonFrontend.MissingTypeDescriptor,
           $"the type of '{variable.Name}' in '{function.Qualified}' is not known: "
           + (variable.Type.Kind == PyKind.List ? "nothing tells the type of its elements; add a type hint such as 'list[int]'"
-            : variable.Type.Kind is PyKind.Dict or PyKind.Set ? $"nothing tells the type of its {(variable.Type.Kind == PyKind.Dict ? "keys and values; add a type hint such as 'dict[str, int]'" : "elements; add a type hint such as 'set[int]'")}"
-            : !parameter ? "no value of a known type reaches it"
-            : uncalled ? $"it has no type hint and nothing in the import calls '{function.Qualified}'; add a type hint such as '{variable.Name}: int'"
-            : "it has no type hint and no call of the import passes it a value of a known type")));
-      }
+            : variable.Type.Kind is PyKind.Dict or PyKind.Set ? $"nothing tells the type of its {(variable.Type.Kind == PyKind.Dict ? "keys and values; add a type hint such as 'dict[str, int]'" : $"elements; add a type hint such as '{(variable.Type.IsFrozen ? "frozenset" : "set")}[int]'")}"
+            : "no value of a known type reaches it")));
 
       if (function.Returns.IsIncomplete && !(function.Returns.Kind == PyKind.Unknown && function.Owner is not null && function.Name == "__init__"))
         diagnostics.Add(this.File.At(function.Node, PythonFrontend.MissingTypeDescriptor, $"the result type of '{function.Qualified}' is not known: it has no return type hint and no return value of a known type"));
     }
 
+    // An override takes and gives what the method it redefines does: a call through the base runs either (#1933).
+    foreach (var type in module.Classes.Values.Where(type => type is { Kind: ClassKind.Plain, Base: not null }))
+      foreach (var method in type.Methods.Values.Where(method => method.Name != "__init__" && !method.IsStatic))
+        if (type.Base!.Method(method.Name) is { } overridden && (method.Returns != overridden.Returns
+            || !method.Arguments.Select(parameter => parameter.Type).SequenceEqual(overridden.Arguments.Select(parameter => parameter.Type))))
+          diagnostics.Add(this.File.At(method.Node, PythonFrontend.UnsupportedClassDescriptor,
+            $"'the override {method.Qualified} of another signature than {overridden.Qualified}' is outside the first Python subset (dataclasses, simple final classes, enums); it is imported by #1933"));
+
+    // A special method Python calls on its own gives what Python takes of it (#1946); a comparison returns a truth value or declines.
+    foreach (var type in module.Classes.Values.Where(type => type.Kind == ClassKind.Plain))
+      foreach (var method in type.Methods.Values.Where(method => !method.IsStatic && !method.IsProperty && SpecialResult(method) is not null)) {
+        var (fits, wanted) = SpecialResult(method)!.Value;
+        if (!fits || (ClassCollector.Reflected.ContainsKey(method.Name) && method.EndReachable))
+          diagnostics.Add(this.File.At(method.Node, PythonFrontend.UnsupportedClassDescriptor,
+            $"'the special method {method.Qualified} returning {(method.EndReachable ? "None" : method.Returns.ToString())} rather than {wanted}' is outside the first Python subset (dataclasses, simple final classes, enums); it is imported by #1946"));
+      }
+
     foreach (var type in module.Classes.Values)
       foreach (var field in type.Fields.Where(field => field.Type.IsIncomplete))
         diagnostics.Add(this.File.At(field.Node, PythonFrontend.MissingTypeDescriptor, $"the type of the attribute '{field.Name}' of '{type.Name}' is not known: no value of a known type is assigned to it"));
+
+    foreach (var deferred in module.Deferred.Where(deferred => deferred.Name is not null && module.DeferredNames[deferred.Name].IsIncomplete).DistinctBy(deferred => deferred.Name))
+      diagnostics.Add(this.File.At(deferred.Statement, PythonFrontend.MissingTypeDescriptor, $"the type of the module variable '{deferred.Name}' is not known"));
 
     foreach (var global in module.GlobalVariables.Values.Where(global => global.Type.IsIncomplete))
       diagnostics.Add(this.File.At(global.Node, PythonFrontend.MissingTypeDescriptor, $"the type of the module variable '{global.Name}' is not known"));
   }
 
-  /// <summary>Whether anything in the import calls a function, which would pass its parameters a type.</summary>
-  private bool Called(FunctionModel function)
-    => modules.Any(module => module.Node.Nodes("body").Any(statement => ScopeResolver.Walk(statement, true).Concat(Descendants(statement)).Any(node => node.Is("Call") && node.Node("func") is { } callee
-      && (callee.Text("id") == function.Name || callee.Text("attr") == function.Name))));
+  /// <summary>Whether a special method Python calls itself (#1946) returns what Python takes of it, and what that is; <see langword="null"/> for any other method.</summary>
+  private static (bool Fits, string Wanted)? SpecialResult(FunctionModel method) => method.Name switch {
+    "__str__" or "__repr__" => (method.Returns.Kind == PyKind.Str, "a str"),
+    "__bool__" or "__contains__" => (method.Returns.Kind == PyKind.Bool, "a bool"),
+    "__len__" or "__hash__" => (method.Returns.Kind == PyKind.Int, "an int"),
+    "__iter__" => (method.Returns.Kind == PyKind.Iterator, "an iterator"),
+    _ when ClassCollector.Reflected.ContainsKey(method.Name) => (method.Returns.Kind == PyKind.Bool || method.Returns == PyType.Optional(PyType.Bool), "a bool or NotImplemented"),
+    _ => null
+  };
 
   private static IEnumerable<PyNode> Descendants(PyNode statement) {
     foreach (var field in new[] { "body", "orelse", "finalbody" })
@@ -147,6 +212,13 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
           continue;
         }
 
+        // The other operand of a rich comparison (#1946), hinted object or not at all: an object of the hierarchy, the one class every comparison of it can take.
+        if (index == 1 && function.Owner is { Kind: ClassKind.Plain } && !function.IsStatic && ClassCollector.Reflected.ContainsKey(function.Name)
+            && (parameter.Hint is null || (parameter.Hint.Is("Name") && parameter.Hint.Text("id") == "object" && !module.Classes.ContainsKey("object")))) {
+          parameter.Type = PyType.Object(function.Owner!.Lineage.Last());
+          continue;
+        }
+
         if (parameter.Hint is null)
           continue;
 
@@ -167,6 +239,15 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
           field.Type = hinted;
         else
           diagnostics.Add(module.File.At(hint, PythonFrontend.MissingTypeDescriptor, $"the type hint '{module.File.Quote(hint)}' of the field '{field.Name}' of '{type.Name}' is not supported; supported are {TypeHints.Supported}"));
+      }
+
+    // A class attribute has the type of its literal (#1933); one shadowed below keeps it.
+    foreach (var type in module.Classes.Values)
+      foreach (var attribute in type.ClassAttributes) {
+        attribute.Type = ExpressionTypes.Of(attribute.Value, this.ScopeOf(null));
+        if (type.Base?.ClassAttribute(attribute.Name) is { } shadowed && shadowed.Type != attribute.Type)
+          diagnostics.Add(module.File.At(attribute.Node, PythonFrontend.MixedKindsDescriptor,
+            $"'{type.Name}.{attribute.Name}' holds values of the types {shadowed.Type} and {attribute.Type}, which no type of the import holds both of"));
       }
 
     // The constructor of a dataclass takes its fields, of their types.
@@ -191,12 +272,22 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
         continue;
 
       var value = statement.Node("value")!;
+      // A name the initializer gives its value (#2028) has the type of its values, which the calls in them pass their arguments to.
+      if (module.Deferred.Where(deferred => deferred.Statement == statement).Select(deferred => deferred.Name).FirstOrDefault() is { } deferred) {
+        this.Expression(null, value);
+        this.Merge($"{module.Name}.{deferred}", module.DeferredNames[deferred], ExpressionTypes.Of(value, scope), statement, joined => {
+          module.DeferredNames[deferred] = joined;
+          module.Constants[deferred] = new ConstantValue(joined, null, null);
+        });
+        continue;
+      }
+
       foreach (var target in Collector.Assigned(statement)) {
         var type = statement.Is("Assign") && statement.Nodes("targets")[0].Is("Tuple")
           ? ExpressionTypes.Of(value, scope) is { Kind: PyKind.Tuple } tuple && tuple.Items.Count > Index(statement, target) ? tuple.Items[Index(statement, target)] : PyType.Unknown
           : ExpressionTypes.Of(value, scope);
         if (module.GlobalVariables.TryGetValue(target.Text("id")!, out var global))
-          this.Merge($"{module.Name}.{global.Name}", global.Type, type, target, joined => global.Type = joined, () => { });
+          this.Merge($"{module.Name}.{global.Name}", global.Type, type, target, joined => global.Type = joined);
       }
     }
 
@@ -234,6 +325,10 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
 
     if (function.EndReachable && !function.IsGenerator)
       this.Result(function, PyType.None, function.Node);
+
+    // A rich comparison that only ever declines (#1946) still gives an optional truth value.
+    if (function is { Owner.Kind: ClassKind.Plain, EndReachable: false, Returns.Kind: PyKind.None } && ClassCollector.Reflected.ContainsKey(function.Name))
+      this.Result(function, PyType.Optional(PyType.Bool), function.Node);
 
     if (function.IsGenerator && function.Returns.Kind == PyKind.Unknown && function.ReturnHint is { } hint && TypeHints.Of(hint, this._module) is { Kind: PyKind.Iterator } hinted)
       this.Result(function, hinted, hint);
@@ -284,7 +379,7 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
         if (returned is null)
           this.Result(function, PyType.None, statement);
         else
-          this.Result(function, ExpressionTypes.Of(returned, scope), statement);
+          this.Result(function, Returned(returned, ExpressionTypes.Of(returned, scope)), statement);
 
         break;
       case "Expr" when statement.Node("value") is { Kind: "Yield" } yielded:
@@ -299,7 +394,7 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
         break;
       case "Try":
         foreach (var handler in statement.Nodes("handlers").Where(handler => handler.Text("name") is not null))
-          this.Store(function, function.Find(handler.Text("name")!)!, PyType.Object(Holding(this.Handled(handler))), handler);
+          this.Store(function, function.Handled(handler), PyType.Object(Holding(this.Handled(function, handler))), handler);
 
         break;
     }
@@ -318,19 +413,20 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
   }
 
   /// <summary>The class of the exceptions an <c>except</c> clause catches: its class, the nearest common base of a tuple of them, <c>Exception</c> for a bare one.</summary>
-  public ClassModel Handled(PyNode handler) {
+  public ClassModel Handled(FunctionModel function, PyNode handler) {
     var type = handler.Node("type");
     if (type is null)
       return Classes.Builtin("Exception");
 
-    var named = (type.Is("Tuple") ? type.Nodes("elts") : [type]).Select(name => Classes.Of(this._module, name.Text("id")!)!).ToList();
+    var named = (type.Is("Tuple") ? type.Nodes("elts") : [type]).Select(name => this.ScopeOf(function).Class(name)!).ToList();
     // Exception and BaseException are both roots of the model: a tuple that mixes SystemExit (#1740)
     // with an Exception goes past Exception to BaseException, which catches them all.
     var common = named[0];
     while (common.Name != "BaseException" && !named.All(candidate => candidate.DerivesFrom(common)))
       common = common.Base ?? Classes.Builtin(common.Name == "Exception" ? "BaseException" : "Exception");
 
-    return common;
+    // A handler of ValueError in an import that decodes also holds a UnicodeDecodeError, which is no ValueError in the IR (#1854).
+    return modules.Any(module => module.Decodes) && named.Any(Classes.IsValueError) ? Classes.Builtin("Exception") : common;
   }
 
   /// <summary>
@@ -338,6 +434,15 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
   /// <c>LookupError</c>, whose handler also catches the library's index and key errors, which derive
   /// from no class of the module - its variable is an <c>Exception</c> (#1893).
   /// </summary>
+  /// <summary>
+  /// The type a return gives its function. <c>return iter(x)</c> makes the function one that returns an
+  /// iterator (#1946), the IR's iterator function that yields what <c>x</c> gives, where <c>iter(x)</c>
+  /// anywhere else is a cursor (#1870).
+  /// </summary>
+  private static PyType Returned(PyNode value, PyType type)
+    => type.Kind == PyKind.Cursor && value is { Kind: "Call" } call && call.Node("func") is { Kind: "Name" } callee && callee.Text("id") == "iter"
+      ? PyType.Iterator(type.Element!) : type;
+
   private static ClassModel Holding(ClassModel handled)
     => handled is { Name: "LookupError", Kind: ClassKind.BuiltinException } ? handled.Base! : handled;
 
@@ -345,7 +450,9 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
   private void Iteration(FunctionModel? function, PyNode target, PyNode iterable) {
     var scope = this.ScopeOf(function);
     var type = this.Elements(iterable, scope);
-    if (type.Kind == PyKind.Unknown && ExpressionTypes.Of(iterable, scope) is { IsIncomplete: false } whole && this._conflicts.Add($"iteration {iterable.Line},{iterable.Column}")) {
+    // An object whose __iter__ is not typed yet gives its elements in a later round (#1946).
+    if (type.Kind == PyKind.Unknown && ExpressionTypes.Of(iterable, scope) is { IsIncomplete: false } whole && !(whole.Kind == PyKind.Object && whole.Class!.Method("__iter__") is not null)
+        && this._conflicts.Add($"iteration {iterable.Line},{iterable.Column}")) {
       diagnostics.Add(this.File.At(iterable, PythonFrontend.UnsupportedIterationDescriptor, $"iteration over '{this.File.Quote(iterable)}' of the type {whole} is not supported"));
       return;
     }
@@ -429,7 +536,7 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
 
   private void Global(string name, PyType type, PyNode at) {
     var global = this._module.GlobalVariables[name];
-    this.Merge($"{this._module.Name}.{name}", global.Type, type, at, joined => global.Type = joined, () => { });
+    this.Merge($"{this._module.Name}.{name}", global.Type, type, at, joined => global.Type = joined);
   }
 
   private void Field(PyNode target, PyType type, Scope scope) {
@@ -438,7 +545,7 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
       owner = owner.Element!;
 
     if (owner.Kind == PyKind.Object && owner.Class!.Kind == ClassKind.Plain && owner.Class.Field(target.Text("attr")!) is { } field)
-      this.Merge($"{owner.Class.Name}.{field.Name}", field.Type, type, target, joined => field.Type = joined, () => { });
+      this.Merge($"{owner.Class.Name}.{field.Name}", field.Type, type, target, joined => field.Type = joined);
   }
 
   /// <summary>A container that has an element of a type stored, appended or added: a list or set variable or attribute takes the element type.</summary>
@@ -450,7 +557,7 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
     if (current.Kind is not (PyKind.List or PyKind.Set) || !current.Element!.IsIncomplete)
       return;
 
-    this.Target(function, container, current.Kind == PyKind.List ? PyType.List(element) : PyType.Set(element));
+    this.Target(function, container, current.Kind == PyKind.List ? PyType.List(element) : PyType.Set(element, current.IsFrozen));
   }
 
   /// <summary>
@@ -463,6 +570,7 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
     foreach (var node in ScopeResolver.Walk(expression, true)) {
       switch (node.Kind) {
         case "Call":
+          this._callees.Add(node.Node("func")!);
           this.Call(function, node, scope);
           break;
         case "NamedExpr" when function is not null:
@@ -487,13 +595,15 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
     string? problem = null;
     var descriptor = PythonFrontend.UnsupportedClassDescriptor;
     if (owner.Is("Name") && scope.Resolve(owner) == Binding.Class && scope.Class(owner) is { } type) {
-      if (!(type.IsEnum && type.Members.Any(member => member.Name == name)) && type.Method(name) is not { IsStatic: true })
+      // A class attribute (#1933), and a method called through its class: a static one, or one of a base called with its object.
+      if (!(type.IsEnum && type.Members.Any(member => member.Name == name)) && type.ClassAttribute(name) is null
+          && type.Method(name) is not { IsStatic: true } && !(this._callees.Contains(attribute) && type.Method(name) is { IsProperty: false }))
         problem = $"'{this.File.Quote(attribute)}, a class attribute,' is outside the first Python subset (dataclasses, simple final classes, enums); it is imported by #481";
     } else if (ExpressionTypes.Of(owner, scope) is var value && (value.Kind == PyKind.Optional ? value.Element! : value) is var target) {
       if (target.Kind == PyKind.Enum && name is not ("value" or "name"))
         problem = $"'{name} of a member of an enum' is outside the first Python subset (dataclasses, simple final classes, enums); it is imported by #481";
 
-      if (target.Kind == PyKind.Object && target.Class!.Field(name) is null && target.Class.Method(name) is null && !(target.Class.IsException && name == "args")
+      if (target.Kind == PyKind.Object && target.Class!.Field(name) is null && target.Class.Method(name) is null && target.Class.ClassAttribute(name) is null && !(target.Class.IsException && name == "args")
           && Files.OsErrorAttribute(target, name) is null && PySys.ExitAttribute(target, name) is null) {
         descriptor = PythonFrontend.DynamicAttributeDescriptor;
         problem = $"attribute '{name}' of class '{target.Class.Name}' is created dynamically; only attributes assigned in __init__ or declared as dataclass fields are imported";
@@ -555,13 +665,29 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
 
   /// <summary>The types a call of a function of the import passes its parameters without a hint.</summary>
   private void Arguments(PyNode call, Scope scope) {
+    // A call through a callback parameter passes its arguments to every function the parameter can hold (#1911).
+    if (call.Node("func") is { Kind: "Name" } held && scope.Variable(held) is { Type.Kind: PyKind.Function } callback) {
+      foreach (var function in callback.Type.Targets) {
+        var accepting = function.Arguments.ToList();
+        foreach (var (argument, parameter) in call.Nodes("args").Zip(accepting).Where(pair => pair.Second.Hint is null))
+          this.Store(function, parameter, ExpressionTypes.Of(argument, scope), argument);
+      }
+
+      foreach (var lambda in callback.Type.Lambdas)
+        foreach (var (argument, parameter) in call.Nodes("args").Zip(lambda.Node("args")!.Nodes("args")))
+          this.Store(null, bound[parameter], ExpressionTypes.Of(argument, scope), argument);
+
+      return;
+    }
+
     var target = CallTarget(call, scope);
     if (target is null)
       return;
 
-    var arguments = call.Nodes("args");
     var keywords = call.Nodes("keywords");
     var (called, calledModule) = target.Value;
+    // B.m(self, …): the object the first argument, the arguments of the method after it (#1933).
+    var arguments = Unbound(call, scope) ? [.. call.Nodes("args").Skip(1)] : call.Nodes("args");
     var parameters = called.Arguments.ToList();
     for (var index = 0; index < arguments.Count && index < parameters.Count; ++index)
       if (parameters[index].Hint is null)
@@ -573,6 +699,11 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
 
     _ = calledModule;
   }
+
+  /// <summary>Whether a call calls an instance method through its class, <c>B.m(self, …)</c>, with the object as its first argument (#1933).</summary>
+  public static bool Unbound(PyNode call, Scope scope)
+    => call.Node("func") is { Kind: "Attribute" } callee && callee.Node("value") is { Kind: "Name" } owner && scope.Resolve(owner) == Binding.Class
+      && scope.Class(owner)!.Method(callee.Text("attr")!) is { IsStatic: false, IsProperty: false };
 
   /// <summary>The function of the import a call calls, with its module: a function, a nested one, a method, a constructor's <c>__init__</c>.</summary>
   public static (FunctionModel Function, ModuleModel Module)? CallTarget(PyNode call, Scope scope) {
@@ -597,7 +728,10 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
         : user.Classes.TryGetValue(name, out var type) && type.Method("__init__") is { } constructor ? (constructor, user) : null;
 
     if (owner.Is("Name") && scope.Resolve(owner) == Binding.Class)
-      return scope.Class(owner)?.Method(name) is { IsStatic: true } method ? (method, scope.Module) : null;
+      return scope.Class(owner)!.Method(name) is { IsProperty: false } method ? (method, scope.Module) : null;
+
+    if (scope.SuperClass(owner) is { } @base)
+      return @base.Method(name) is { IsStatic: false, IsProperty: false } inherited ? (inherited, scope.Module) : null;
 
     var receiver = ExpressionTypes.Of(owner, scope);
     if (receiver.Kind == PyKind.Optional)
@@ -607,30 +741,31 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
   }
 
   private void Store(FunctionModel? function, Variable variable, PyType type, PyNode at)
-    => this.Merge($"{function?.Qualified ?? this._module.Name}.{variable.Name}", variable.Type, type, at, joined => variable.Type = joined, () => variable.Widened = true);
+    => this.Merge($"{function?.Qualified ?? this._module.Name}.{variable.Name}", variable.Type, type, at, joined => variable.Type = joined);
 
-  /// <summary>A value a generator yields: its element type is the join of every one, a narrower number converted where it is yielded.</summary>
+  /// <summary>A value a generator yields: its element type is the join of every one.</summary>
   private void Yielded(FunctionModel function, PyType element, PyNode at)
     => this.Merge(function.Qualified + " result", function.Returns.Kind == PyKind.Iterator ? function.Returns.Element! : function.Returns, element, at,
-      joined => function.Returns = PyType.Iterator(joined), () => function.ReturnWidened = true);
+      joined => function.Returns = PyType.Iterator(joined));
 
   private void Result(FunctionModel function, PyType type, PyNode at)
-    => this.Merge(function.Qualified + " result", function.Returns, type, at, joined => function.Returns = joined, () => function.ReturnWidened = true);
+    => this.Merge(function.Qualified + " result", function.Returns, type, at, joined => function.Returns = joined);
 
-  private void Merge(string what, PyType current, PyType type, PyNode at, System.Action<PyType> set, System.Action widened) {
+  /// <summary>
+  /// Joins a value into a place. Numbers of two types join to a variant, not the wider number: the
+  /// place keeps each value as it is, <c>True</c> a bool and <c>1</c> an int (#2010).
+  /// </summary>
+  private void Merge(string what, PyType current, PyType type, PyNode at, System.Action<PyType> set) {
     if (type.Kind == PyKind.Unknown)
       return;
 
-    if (PyTypes.Unite(current, type) is not { } joined) {
+    if (PyTypes.Either(current, type) is not { } joined) {
       if (this._conflicts.Add(what))
         diagnostics.Add(this.File.At(at, PythonFrontend.MixedKindsDescriptor,
           $"'{what}' holds values of the types {current} and {type}, which no type of the import holds both of"));
 
       return;
     }
-
-    if (joined != type && type.IsNumber && joined.IsNumber)
-      widened();
 
     if (joined != current) {
       set(joined);

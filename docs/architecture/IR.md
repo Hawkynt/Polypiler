@@ -268,6 +268,18 @@ must give it. C# has the row `host files` in every profile and nests the classes
 backend refuses each operation once: "it has no file system", and refuses an `IoError` made of a
 kind (`IoErrorOfKind`, #1851) or a read of its `Kind` or `Path` once per function.
 
+The clock (#2067) is shared by every frontend:
+- `HostWallClock` is the `i64` nanoseconds since 1970-01-01T00:00Z.
+- `HostLocalOffset(instant)` is the whole seconds east of UTC at an instant, so local time reads the
+  clock once.
+- `HostMonotonicClock` is the `i64` nanoseconds of a clock that never goes back.
+- `HostSleep(nanoseconds)` waits.
+
+A `FixedHost` gives a wall clock, a monotonic clock and a zone of transitions, and a sleep advances both
+clocks. C# has the row `host clock` in every profile and nests the class `HostClock`. JavaScript has
+the clock on every host and level (#2068). Every other backend refuses each operation once: "it has no
+clock".
+
 An example IR fragment is illustrative, **not** a proposed parser grammar:
 
     %a = Load8(program_ram, base + 0)

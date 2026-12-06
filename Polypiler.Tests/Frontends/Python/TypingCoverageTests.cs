@@ -55,12 +55,13 @@ public sealed class TypingCoverageTests {
   [TestCase("from helper import P\n\ndef f(n: int) -> int:\n    return P(n).v\n", "from dataclasses import dataclass\n\n@dataclass\nclass P:\n    v: int\n", "f", "int 2", 2L)]
   [TestCase("import helper\n\ndef f(n: int) -> int:\n    return helper.P(n).v\n", "from dataclasses import dataclass\n\n@dataclass\nclass P:\n    v: int\n", "f", "int 2", 2L)]
   [TestCase("from helper import K\n\ndef f(n: int) -> int:\n    return K + n\n", "K = 40\n", "f", "int 42", 2L)]
+  [TestCase("import helper\nfrom helper import E\n\ndef f(n: int) -> int:\n    e = helper.E(1)\n    return e.value + E.B.value\n", "from enum import Enum\n\nclass E(Enum):\n    A = 1\n    B = 2\n", "f", "int 3", 2L)]
+  [TestCase("from helper import Oops\n\ndef f(n: int) -> int:\n    try:\n        if n > 0:\n            raise Oops(\"x\")\n        return 0\n    except Oops:\n        return 1\n", "class Oops(Exception):\n    pass\n", "f", "int 1", 2L)]
   public void Imports_RunAsCPython_WithHelper(string source, string helper, string function, string expected, params object[] arguments)
     => Assert.That(RunWithHelper(source, helper, function, arguments), Is.EqualTo(expected));
 
   /// <summary>A function, a constant, a class, a dataclass and an enum of an imported module are typed through the module and through names imported from it; a name the module lacks is refused. Each is refused with exactly these diagnostics.</summary>
   [TestCase("import helper\n\ndef f(n: int) -> int:\n    return helper.nope(n)\n", "def g(x: int) -> int:\n    return x * 2\n", "snippet.py(4,12): error PLY1833: 'helper.nope' is neither part of this import nor in the Python call map")]
-  [TestCase("import helper\nfrom helper import E\n\ndef f(n: int) -> int:\n    e = helper.E(1)\n    return e.value + E.B.value\n", "from enum import Enum\n\nclass E(Enum):\n    A = 1\n    B = 2\n", "snippet.py(6,22): error PLY1832: the function value 'E' escapes, or 'E' is a generator or coroutine; only direct calls, nested functions called by name and lambdas passed to the listed built-ins are imported (escaping function values: #753)")]
   public void Imports_AreRefused_WithHelper(string source, string helper, string expected) {
     var result = WithHelper(source, helper);
     Assert.That(result.Module, Is.Null);
@@ -74,7 +75,6 @@ public sealed class TypingCoverageTests {
 
   /// <summary>A static method is called through its class and through a variable of it, not through a value that has to be evaluated. Each is refused with exactly these diagnostics.</summary>
   [TestCase("class C:\n    def __init__(self) -> None:\n        self.v = 1\n\n    @staticmethod\n    def s(x: int) -> int:\n        return x + 1\n\ndef make() -> C:\n    return C()\n\ndef f(n: int) -> int:\n    return make().s(n)\n", "snippet.py(13,12): error PLY1802: 'the static method s called through a value that has to be evaluated' is not supported by the Python frontend")]
-  [TestCase("class C:\n    def __init__(self) -> None:\n        self.v = 1\n\n    @staticmethod\n    def s(x):\n        return x + 1\n\ndef f(n: int) -> int:\n    return 0\n", "snippet.py(6,5): error PLY1801: the result type of 'C.s' is not known: it has no return type hint and no return value of a known type\nsnippet.py(6,11): error PLY1801: the type of 'x' in 'C.s' is not known: it has no type hint and nothing in the import calls 'C.s'; add a type hint such as 'x: int'")]
   public void StaticMethods_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 
@@ -117,7 +117,7 @@ public sealed class TypingCoverageTests {
     => Assert.That(PythonSnippet.Run(source, function, arguments), Is.EqualTo(expected));
 
   /// <summary>A generator that yields from an empty list has no element type. Each is refused with exactly these diagnostics.</summary>
-  [TestCase("def g(n: int):\n    yield 1\n    yield 2.5\n\ndef f(n: int) -> float:\n    return sum(g(n))\n", "snippet.py(6,12): error PLY1820: sequence operation 'sum of float values', which CPython adds with compensation, is not supported by the Python frontend")]
+  [TestCase("def g(n: int):\n    yield 1\n    yield 2.5\n\ndef f(n: int) -> float:\n    return sum(g(n))\n", "snippet.py(6,12): error PLY1820: sequence operation 'sum of None | bool | int | float | str values', which CPython adds with compensation, is not supported by the Python frontend")]
   [TestCase("from typing import Iterator\n\ndef g(n: int) -> Iterator[int]:\n    if n > 100:\n        yield from []\n\ndef f(n: int) -> int:\n    return len(list(g(n)))\n", "snippet.py(5,20): error PLY1801: the type of the elements of '[]' is not known; add a type hint such as 'list[int]' to what holds it")]
   public void Generators_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
@@ -193,7 +193,7 @@ public sealed class TypingCoverageTests {
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 
   /// <summary>A method is typed by its receiver: a method of a class through the class, a method of an int, an optional receiver, append as a value, a property called, a method a str does not have. Each is refused with exactly these diagnostics.</summary>
-  [TestCase("class C:\n    def __init__(self) -> None:\n        self.v = 1\n\n    def m(self) -> int:\n        return self.v\n\ndef f(n: int) -> int:\n    return C.m(C())\n", "snippet.py(9,12): error PLY1840: 'C.m, a class attribute,' is outside the first Python subset (dataclasses, simple final classes, enums); it is imported by #481")]
+  [TestCase("class C:\n    def __init__(self) -> None:\n        self.v = 1\n\n    def m(self) -> int:\n        return self.v\n\ndef f(n: int) -> int:\n    C.m\n    return 0\n", "snippet.py(9,5): error PLY1840: 'C.m, a class attribute,' is outside the first Python subset (dataclasses, simple final classes, enums); it is imported by #481")]
   [TestCase("def f(n: int) -> int:\n    return int.bit_length(n)\n", "snippet.py(2,12): error PLY1802: 'int.bit_length' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> int:\n    xs = [1]\n    y = xs.append(n)\n    return len(xs)\n", "snippet.py(3,5): error PLY1802: 'the variable y, which only ever holds None,' is not supported by the Python frontend")]
   [TestCase("class C:\n    def __init__(self) -> None:\n        self.v = 7\n\n    @property\n    def p(self) -> int:\n        return self.v\n\ndef f(n: int) -> int:\n    return C().p()\n", "snippet.py(10,12): error PLY1844: attribute 'p' of class 'C' is created dynamically; only attributes assigned in __init__ or declared as dataclass fields are imported")]
@@ -223,12 +223,11 @@ public sealed class TypingCoverageTests {
 
   /// <summary>A module list without elements and a parameter of a function nothing calls have no type. Each is refused with exactly these diagnostics.</summary>
   [TestCase("xs = []\n\ndef f(n: int) -> int:\n    return len(xs)\n", "snippet.py(1,6): error PLY1801: the type of the elements of '[]' is not known; add a type hint such as 'list[int]' to what holds it")]
-  [TestCase("def g(x):\n    return x\n\ndef f(n: int) -> int:\n    try:\n        return 1\n    except ValueError:\n        return 2\n    match n:\n        case 1:\n            return 3\n    return 0\n", "snippet.py(1,1): error PLY1801: the result type of 'g' is not known: it has no return type hint and no return value of a known type\nsnippet.py(1,7): error PLY1801: the type of 'x' in 'g' is not known: it has no type hint and nothing in the import calls 'g'; add a type hint such as 'x: int'")]
   public void Unknowns_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 
   /// <summary>A field hinted None is refused. Each is refused with exactly these diagnostics.</summary>
-  [TestCase("from dataclasses import dataclass\n\n@dataclass\nclass D:\n    x: None\n\ndef f(n: int) -> int:\n    return 0\n", "snippet.py(5,8): error PLY1801: the type hint 'None' of the field 'x' of 'D' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K] (K an int, a bool, a str or a plain class), T | None and the classes of the module")]
+  [TestCase("from dataclasses import dataclass\n\n@dataclass\nclass D:\n    x: None\n\ndef f(n: int) -> int:\n    return 0\n", "snippet.py(5,8): error PLY1801: the type hint 'None' of the field 'x' of 'D' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K], frozenset[K] (K an int, a bool, a str or a plain class), T | None and the classes of the module")]
   public void Hints_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 
