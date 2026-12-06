@@ -263,7 +263,7 @@ public sealed class TypeScriptRunnerCaseTests {
   [Test]
   public void ACompilerThatIsMissing_IsRefused() {
     var lockFile = Path.Combine(this._workspace!.FullName, "toolchains.lock");
-    var text = File.ReadAllText(Path.Combine(PrototypeFixture.RepositoryRoot, ToolchainLock.RepositoryPath));
+    var text = File.ReadAllText(Path.Combine(PrototypeFixture.RepositoryRoot, ToolchainLock.RepositoryPath)).ReplaceLineEndings("\n");
     var entry = text.IndexOf("\n  typescript:\n", StringComparison.Ordinal);
     var section = text[entry..text.IndexOf("source:", entry, StringComparison.Ordinal)];
     File.WriteAllText(lockFile, text.Replace(section, section.Replace("probe: [tsc,", "probe: [tsc-missing,", StringComparison.Ordinal), StringComparison.Ordinal));

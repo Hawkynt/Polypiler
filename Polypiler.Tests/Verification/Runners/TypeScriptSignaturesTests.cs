@@ -147,7 +147,7 @@ public sealed class TypeScriptSignaturesTests {
     Assert.That(TypeScriptSignatures.Read("export declare function f(a: NS.", "f").Single().Parameters[0].Type.ToString(), Is.EqualTo("NS"));
     Assert.That(TypeScriptSignatures.Read("export declare function f(a: 1.5): void;", "f").Single().Parameters[0].Type.ToString(), Is.EqualTo("1.5"));
     Assert.That(TypeScriptSignatures.Read("export { f", "f"), Is.Empty);
-    Assert.That(TypeScriptSignatures.Read("export declare function", ""+"f"), Is.Empty);
+    Assert.That(TypeScriptSignatures.Read("export declare function", "" + "f"), Is.Empty);
     Assert.That(TypeScriptSignatures.Read("declare { }\ninterface X extends Y", "f"), Is.Empty);
     Assert.That(TypeScriptSignatures.Read("export declare const f: (a", "f"), Is.Empty);
     Assert.That(TypeScriptSignatures.Read("export declare const f: (a)", "f"), Is.Empty);
