@@ -331,7 +331,10 @@ value is anything a list holds but an optional. An `int` and a `bool` key are on
 inserting a key present keeps the key and replaces the value.
 
 - **Displays and constructions**: `{k: v, …}`, `{e, …}`, `dict()`, `set()`, `dict(d)`, `set(s)`,
-  `set(iterable)`, dict and set comprehensions (the key evaluated before the value). An empty one takes
+  `set(iterable)`, `dict(k=v, …)` and `dict(d, k=v, …)` (#2058: keys of `str`, the mapping and every value
+  evaluated first, then each keyword put after the mapping's keys; values of several scalar types are
+  variants; a mapping of other keys or values is refused), dict and set comprehensions (the key evaluated
+  before the value). An empty one takes
   its types from a hint, from the place it goes to or from what is stored into it (`d[k] = v`,
   `s.add(x)`); one nothing tells is `PLY1801`.
 - **Operations**: `d[k]` (`KeyError` where missing), `d[k] = v`, `d[k] op= v`, `del d[k]` (`KeyError`),
