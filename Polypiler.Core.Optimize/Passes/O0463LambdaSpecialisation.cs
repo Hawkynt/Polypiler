@@ -243,7 +243,7 @@ public sealed class O0463LambdaSpecialisation : IIrPass {
 
       this.RemoveReplaced();
       var specialised = this._module with { Functions = [.. this._order.Select(name => this._functions[name])], Clones = this._clones };
-      var effects = IrEffects.Of(specialised);
+      var effects = IrEffectQuery.Of(specialised);
       return specialised with { ScopeFunctions = [.. this._scopeFunctions.Select(known => known.Effects is null ? known with { Effects = Effects(specialised, effects, known) } : known)] };
     }
 
