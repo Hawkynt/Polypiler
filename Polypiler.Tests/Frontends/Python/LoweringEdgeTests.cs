@@ -56,11 +56,12 @@ public sealed class LoweringEdgeTests {
 
   /// <summary>A result of an int on one path and a float on another is a float.</summary>
   [Test]
-  public void ResultOfIntAndFloat_IsWidened() {
+  public void ResultOfIntAndFloat_KeepsEachValuesType() {
     const string source = "def f(c: bool) -> float:\n    if c:\n        return 1\n    return 2.5\n";
-    // CPython gives int 1 for True; the value is the same, the type the wider one (py-number-widened).
-    Assert.That(PythonSnippet.Run(source, "f", true), Is.EqualTo("float 1.0"));
-    Assert.That(PythonSnippet.Import(source).Caveats.Select(caveat => caveat.Id), Does.Contain(PythonFrontend.Widened));
+    // CPython gives the int 1 for True: the result keeps each value's type, and nothing is widened (#2010).
+    Assert.That(PythonSnippet.Run(source, "f", true), Is.EqualTo("int 1"));
+    Assert.That(PythonSnippet.Run(source, "f", false), Is.EqualTo("float 2.5"));
+    Assert.That(PythonSnippet.Import(source).Caveats.Select(caveat => caveat.Id), Does.Not.Contain(PythonFrontend.Widened));
   }
 
   [Test]
@@ -112,7 +113,7 @@ public sealed class LoweringEdgeTests {
   [Test]
   public void NegativeHugeLiteral_IsExact_AndMultiLineConstruct_IsRefused() {
     Assert.That(PythonSnippet.Run("def f() -> int:\n    return -18446744073709551616\n", "f"), Is.EqualTo("int -18446744073709551616"));
-    Assert.That(PythonSnippet.Refusals("def f() -> int:\n    return len(frozenset([1,\n            2]))\n"), Has.Some.Contains("error PLY1842: dict or set operation 'frozenset([1,…' is not supported by the Python frontend"));
+    Assert.That(PythonSnippet.Refusals("def f() -> int:\n    return len(frozenset([1,\n            2], [3]))\n"), Has.Some.Contains("error PLY1842: dict or set operation 'frozenset([1,…' is not supported by the Python frontend"));
   }
 
   /// <summary>A conditional expression of a number and a call that returns None is refused: the call could not run before its None is given.</summary>
@@ -130,12 +131,18 @@ public sealed class LoweringEdgeTests {
   public void MoreUnsupportedStatements_AreRefused(string body, string diagnostic)
     => Assert.That(PythonSnippet.Refusals("def f(x: int) -> int:\n" + body + "    return 0\n"), Has.Some.Contains(diagnostic));
 
-  /// <summary>Only <c>if __name__ == "__main__":</c> is left out of the module; every other module-level if is refused.</summary>
+  /// <summary>Only <c>if __name__ == "__main__":</c> is left out of the module; every other module-level if whose condition is no constant (#2039) is refused.</summary>
   [TestCase("if __name__ != \"__main__\":\n    pass\n")]
   [TestCase("if name == \"__main__\":\n    pass\n")]
   [TestCase("if __name__ == \"main\":\n    pass\n")]
   [TestCase("if __name__ == 1:\n    pass\n")]
-  [TestCase("if True:\n    pass\n")]
+  [TestCase("if len('a') == 1:\n    pass\n")]
+  [TestCase("if 'a':\n    pass\n")]
+  [TestCase("X = 1\nif not X:\n    pass\n")]
+  [TestCase("from typing import Optional as TYPE_CHECKING\nif TYPE_CHECKING:\n    pass\n")]
+  [TestCase("import typing\nif typing.Optional:\n    pass\n")]
+  [TestCase("import sys\nif sys.TYPE_CHECKING:\n    pass\n")]
+  [TestCase("if len('a').TYPE_CHECKING:\n    pass\n")]
   public void OtherModuleLevelIf_IsRefused(string statement)
     => Assert.That(PythonSnippet.Refusals("def f() -> int:\n    return 1\n\n" + statement), Has.Some.Contains("error PLY1810: statement 'module-level if"));
 

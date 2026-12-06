@@ -9,6 +9,7 @@ on:
   workflow_dispatch: {}
 
 permissions:
+  actions: write
   contents: write
 
 concurrency:
@@ -73,3 +74,6 @@ jobs:
             }' > "$RUNNER_TEMP/commit.json"
           oid=$(gh api graphql --input "$RUNNER_TEMP/commit.json" --jq .data.createCommitOnBranch.commit.oid)
           echo "Committed the refreshed showcase as $oid."
+          # A commit made with the workflow token fires no push event, so the new head would carry no
+          # smoke run, and without one the pull request never boards the merge train.
+          gh workflow run smoke.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_HEAD_REF"

@@ -1,19 +1,10 @@
 name: CI
 
-# The gate a pull request has to pass. Rename Polypiler.slnx below to this repo's solution.
-#
-# It does NOT run on a push to main. A pull request must be green to merge, so re-running the same
-# matrix on the merge commit proves nothing and costs a machine — the nightly builds main after the
-# merge instead. `workflow_call` stays, because release.yml runs this as its own first gate.
-#
-# Almost everything lives in the shared reusable workflow; a repo with something exotic keeps that
-# one job here and lets the shared one do the rest.
+# The full battery. It does NOT run on a pull request or on a push to main: the merge train
+# (train.yml) dispatches it on the `merge-train` branch, once for a whole batch of pull requests that
+# each passed smoke.yml, and merges the batch when it is green. `workflow_call` stays, because
+# release.yml runs this as its own first gate. See the template's CONTRIBUTING.md, "The merge train".
 on:
-  pull_request:
-    branches: [main]
-  # The merge queue tests each group on a gh-readonly-queue/main/... branch; the required checks
-  # have to report there too, or the group never merges.
-  merge_group: {}
   workflow_call: {}
   workflow_dispatch: {}
 

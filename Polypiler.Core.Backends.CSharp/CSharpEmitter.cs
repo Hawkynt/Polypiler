@@ -499,7 +499,7 @@ public static partial class CSharpEmitter {
     IrNone or IrSome or IrIsNone or IrUnwrap or IrCoalesce or IrIsNull or IrBind or IrThrowExpression => IrTree.Operands(expression),
     IrCollection => IrTree.Operands(expression),
     IrLambda or IrFunctionRef or IrBoundMethod or IrInvoke => IrTree.Operands(expression),
-    IrArraySequence => IrTree.Operands(expression),
+    IrArraySequence or IrCursor => IrTree.Operands(expression),
     IrAwait or IrAsync => IrTree.Operands(expression),
     IrForeignCall or IrLastError => IrTree.Operands(expression),
     IrHost => IrTree.Operands(expression),
@@ -712,7 +712,7 @@ public static partial class CSharpEmitter {
       this._outer = module.Types.OfType<IrClassType>().Any(type => type.Fields.Select(field => field.Name).Concat(type.Methods.Select(method => method.Name))
         .Concat(type.Properties.Select(property => property.Name)).Contains(this.ClassName)) ? "global::" + this._class : this._class;
       // The nested classes of the collections give way to every name of the module and its helpers.
-      this._nested = Names([CSharpCollectionClasses.KeyedSlotsName, CSharpCollectionClasses.FloatKeysName, CSharpCollectionClasses.SingleKeysName, CSharpCollectionClasses.AssertionExceptionName, CSharpCollectionClasses.UninitializedName, CSharpCollectionClasses.VariantDateName, CSharpCollectionClasses.VariantBoxName, CSharpHostFiles.HostFileName, CSharpHostFiles.IoErrorName, CSharpHostFiles.HostStreamsName],
+      this._nested = Names([CSharpCollectionClasses.KeyedSlotsName, CSharpCollectionClasses.FloatKeysName, CSharpCollectionClasses.SingleKeysName, CSharpCollectionClasses.AssertionExceptionName, CSharpCollectionClasses.UninitializedName, CSharpCollectionClasses.VariantDateName, CSharpCollectionClasses.VariantBoxName, CSharpHostFiles.HostFileName, CSharpHostFiles.IoErrorName, CSharpHostFiles.HostStreamsName, CSharpHostFiles.HostClockName],
         [.. this._taken, .. this._typeNames.Values]);
     }
 
@@ -922,6 +922,7 @@ public static partial class CSharpEmitter {
         : type.IsCollection ? this.CollectionTypeName(type)
         : type.IsFunction ? this.FunctionTypeName(type)
         : type.IsLazySequence ? this.SequenceTypeName(type)
+        : type.IsCursor ? $"{CollectionsNamespace}IEnumerator<{this.TypeName(type.Element!)}>"
         : type.IsPointer ? this.TypeName(type.Element!) + "*"
         : type.IsAsync ? this.AsyncTypeName(type)
         : type.UnionType is { } union ? this.UnionName(union)

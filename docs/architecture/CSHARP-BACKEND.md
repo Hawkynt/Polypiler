@@ -146,6 +146,14 @@ its kind and path: a directory and a file in the place of a directory are found 
 opened, and `FileNotFoundException`, `DirectoryNotFoundException` and `UnauthorizedAccessException`
 are mapped by their type, never by their message. A read or write of a closed file throws
 `InvalidOperationException`, one the mode does not allow `NotSupportedException`.
+The clock (#2067, #2068) is the row `host clock`, which every profile has. The class nests
+`HostClock` (`CSharpHostFiles`), written in C# 2 against .NET Framework 2.0:
+- The wall clock is `DateTime.UtcNow` in nanoseconds since 1970.
+- The offset of the zone at an instant is `ToLocalTime()` of that instant, held to the range of
+  `DateTime`.
+- The monotonic clock is `Stopwatch.GetTimestamp()` scaled to nanoseconds without overflow.
+- A sleep is `Thread.Sleep` of at least the length, rounded up to whole ticks and given in pieces
+  that it takes.
 A table without a row refuses each of its operations with `PLY1053`.
 
 Both are unsupported-construct errors (exit 3). Invalid IR also receives verifier diagnostics.
