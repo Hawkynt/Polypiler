@@ -43,12 +43,13 @@ public static partial class CSharpEmitter {
   /// <summary>
   /// A profile without the row <see cref="CSharpHostRows.Process"/> cannot write an operation of the
   /// process, one without <see cref="CSharpHostRows.Files"/> an operation of the files:
-  /// <see cref="Inexpressible"/>, once per operation.
+  /// <see cref="Inexpressible"/>, once per operation. The operations of the clock (#2067) are not
+  /// written yet in any profile (#2068).
   /// </summary>
   private static IEnumerable<Diagnostic> HostProblems(IrModule module, CSharpProfile profile, CSharpCapabilities table)
     => module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).OfType<IrHost>()
-      .Where(operation => !table.HasApi(IrHostOperations.IsFile(operation.Op) ? CSharpHostRows.Files : CSharpHostRows.Process, profile))
-      .Select(operation => InexpressibleDescriptor.At(IrHostOperations.Refusal(operation.Op, profile.Name))).Distinct();
+      .Where(operation => IrHostOperations.IsClock(operation.Op) || !table.HasApi(IrHostOperations.IsFile(operation.Op) ? CSharpHostRows.Files : CSharpHostRows.Process, profile))
+      .Select(operation => InexpressibleDescriptor.At(IrHostOperations.IsClock(operation.Op) ? IrHostOperations.ClockRefusal(operation.Op, "C#") : IrHostOperations.Refusal(operation.Op, profile.Name))).Distinct();
 
   private sealed partial class Writer {
 

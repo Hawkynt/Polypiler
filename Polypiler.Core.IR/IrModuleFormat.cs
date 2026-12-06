@@ -36,6 +36,9 @@ public static partial class IrModuleFormat {
   /// <summary>The byte before a type with a logical tag (<see cref="IrType.Logical"/>), followed by the tag and the representation; an untagged type has none, so its bytes are those it always had.</summary>
   private const byte LogicalType = 0xFB;
 
+  /// <summary>The byte before an optional type of other missing values than <c>null</c> alone (<see cref="IrType.Missing"/>, #2029), followed by the set and the type; one of <c>null</c> has none, so its bytes are those it always had.</summary>
+  private const byte MissingType = 0xFA;
+
   private static readonly byte[] _magic = "PLYIRMOD"u8.ToArray();
 
   private const int HashSize = 32;
@@ -73,7 +76,8 @@ public static partial class IrModuleFormat {
     BigConst, WriteLine,
     VariantOf, VariantTagOf, VariantValue,
     UnionOf, UnionTagOf, UnionValue,
-    Host
+    Host,
+    MissingNone, MissingSome, IsMissing
   }
 
   /// <summary>The kinds of declaration, as the byte after the name of a declaration says.</summary>
@@ -583,6 +587,13 @@ public static partial class IrModuleFormat {
     }
 
     private void Type(IrType type) {
+      if (type.IsOptional && type.Missing != IrMissing.Null) {
+        writer.Write(MissingType);
+        this.Count((int)type.Missing);
+        this.Type(type.Underlying!);
+        return;
+      }
+
       if (type.Logical is { } logical) {
         writer.Write(LogicalType);
         this.Count((int)logical);
@@ -802,9 +813,9 @@ public static partial class IrModuleFormat {
       IrAsCast => Tag.AsCast,
       IrGenericEquals => Tag.GenericEquals,
       IrGenericCompare => Tag.GenericCompare,
-      IrNone => Tag.None,
-      IrSome => Tag.Some,
-      IrIsNone => Tag.IsNone,
+      IrNone none => none.Missing == IrMissings.First(none.Type.Missing) ? Tag.None : Tag.MissingNone,
+      IrSome some => some.Missing == IrMissing.Null ? Tag.Some : Tag.MissingSome,
+      IrIsNone test => test.Missing == IrMissing.None ? Tag.IsNone : Tag.IsMissing,
       IrUnwrap => Tag.Unwrap,
       IrCoalesce => Tag.Coalesce,
       IrIsNull => Tag.IsNull,
@@ -922,7 +933,11 @@ public static partial class IrModuleFormat {
         case IrStructNew creation:
           this.Nodes(creation.Arguments);
           break;
-        case IrStructDefault or IrNull or IrNone:
+        case IrNone none:
+          if (none.Missing != IrMissings.First(none.Type.Missing))
+            this.Count((int)none.Missing);
+          break;
+        case IrStructDefault or IrNull:
           break;
         case IrFieldLoad load:
           this.Field(load.Field);
@@ -973,6 +988,8 @@ public static partial class IrModuleFormat {
           break;
         case IrIsNone test:
           this.Node(test.Value);
+          if (test.Missing != IrMissing.None)
+            this.Count((int)test.Missing);
           break;
         case IrUnwrap unwrap:
           this.Node(unwrap.Value);
@@ -1466,11 +1483,22 @@ public static partial class IrModuleFormat {
 
     private IReadOnlyList<IrType> Types() => this.List(this.Type);
 
+    /// <summary>A set of missing values that is not empty (#2029).</summary>
+    private IrMissing Missing() {
+      var missing = (IrMissing)this.Count();
+      return missing != IrMissing.None && IrMissings.IsDefined(missing) ? missing : throw new InvalidDataException($"{(int)missing} is no set of missing values.");
+    }
+
     private IrType Type() {
       var marker = reader.ReadByte();
       if (marker == LogicalType) {
         var logical = this.Enum<IrLogicalType>();
         return this.Type().As(logical);
+      }
+
+      if (marker == MissingType) {
+        var missing = this.Missing();
+        return IrType.Optional(this.Type(), missing);
       }
 
       if (marker == EnumType)
@@ -1595,12 +1623,12 @@ public static partial class IrModuleFormat {
         return Of(this._nodes, index, "node") as T ?? throw new InvalidDataException($"The node {index} is no {typeof(T).Name}.");
       }
 
-      if (tag > Tag.Host)
+      if (tag > Tag.IsMissing)
         throw new InvalidDataException($"{(int)tag} is no kind of node.");
 
       var slot = this._nodes.Count;
       this._nodes.Add(null);
-      object node = tag >= Tag.Block && tag is not (Tag.ArraySequence or Tag.Sequence or Tag.Await or Tag.Async or Tag.ForeignCall or Tag.LastError or Tag.BigConst or Tag.VariantOf or Tag.VariantTagOf or Tag.VariantValue or Tag.UnionOf or Tag.UnionTagOf or Tag.UnionValue or Tag.Host) ? this.Statement(tag) : this.Expression(tag);
+      object node = tag >= Tag.Block && tag is not (Tag.ArraySequence or Tag.Sequence or Tag.Await or Tag.Async or Tag.ForeignCall or Tag.LastError or Tag.BigConst or Tag.VariantOf or Tag.VariantTagOf or Tag.VariantValue or Tag.UnionOf or Tag.UnionTagOf or Tag.UnionValue or Tag.Host or Tag.MissingNone or Tag.MissingSome or Tag.IsMissing) ? this.Statement(tag) : this.Expression(tag);
       if (origins is not null)
         node = node is IrExpr expression ? expression with { Origins = origins } : (IrStmt)node with { Origins = origins };
 
@@ -1641,8 +1669,11 @@ public static partial class IrModuleFormat {
         Tag.GenericEquals => new IrGenericEquals(this.Node<IrExpr>(), this.Node<IrExpr>()),
         Tag.GenericCompare => new IrGenericCompare(this.Node<IrExpr>(), this.Node<IrExpr>()),
         Tag.None => new IrNone(type),
+        Tag.MissingNone => new IrNone(type) { Missing = this.Missing() },
         Tag.Some => new IrSome(this.Node<IrExpr>()),
+        Tag.MissingSome => new IrSome(this.Node<IrExpr>(), type.Missing),
         Tag.IsNone => new IrIsNone(this.Node<IrExpr>()),
+        Tag.IsMissing => new IrIsNone(this.Node<IrExpr>()) { Missing = this.Missing() },
         Tag.Unwrap => new IrUnwrap(this.Node<IrExpr>()) { IsTested = reader.ReadBoolean() },
         Tag.Coalesce => new IrCoalesce(this.Node<IrExpr>(), this.Node<IrExpr>()),
         Tag.IsNull => new IrIsNull(this.Node<IrExpr>()),

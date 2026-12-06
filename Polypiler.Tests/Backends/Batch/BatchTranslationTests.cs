@@ -290,8 +290,6 @@ public sealed class BatchTranslationTests {
   }
 
   [TestCase("using System.Runtime.InteropServices; public static class Kernel { [DllImport(\"geom\")] private static extern int geom_norm(int x); public static int Run() => geom_norm(1); }")]
-  [TestCase("public static class Kernel { public static double Run() => 1.5; }")]
-  [TestCase("public static class Kernel { public static float Run() => 1.5f; }")]
   public void RefusesConstructsOutsideTheProfile(string source) {
     var (status, error, script) = Translate(source);
     Assert.That(status, Is.EqualTo(TranslateCommand.UnsupportedConstruct), error);
@@ -327,15 +325,17 @@ public sealed class BatchTranslationTests {
     Assert.That(cmdScript, Does.Contain("exit /b"));
     AssertPureBatch(cmdScript);
 
-    // Crafted IR refusals for cmd (BigInt, Float, Foreign, unsupported intrinsic)
+    // BigInt and Float are emitted natively in pure cmd.exe; foreign and unsupported intrinsics remain refused
     var bigParam = new IrLocal("x", IrType.BigInt);
     var bigIntMod = new IrModule("BigIntMod", [new IrFunction("Run", true, IrType.BigInt, [bigParam], [],
       new([new IrReturn(new IrLocalRef(bigParam))]))]);
-    Assert.That(BatchEmitter.Check(bigIntMod), Has.One.Matches<Diagnostic>(d => d.Code == "PLY2850"));
+    Assert.That(BatchEmitter.Check(bigIntMod), Is.Empty);
+    AssertPureBatch(BatchEmitter.Emit(bigIntMod)[0].Content);
 
     var floatMod = new IrModule("FloatMod", [new IrFunction("Run", true, IrType.F64, [], [],
       new([new IrReturn(new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, 1.5)))]))]);
-    Assert.That(BatchEmitter.Check(floatMod), Has.One.Matches<Diagnostic>(d => d.Code == "PLY2850"));
+    Assert.That(BatchEmitter.Check(floatMod), Is.Empty);
+    AssertPureBatch(BatchEmitter.Emit(floatMod)[0].Content);
 
     var foreignFn = new IrForeignFunction("ext", false, "geom", IrType.I32, [new IrForeignParameter("x", IrType.I32, IrMarshal.Blittable)]);
     var foreignMod = new IrModule("ForeignMod", [new IrFunction("Run", true, IrType.I32, [], [],
@@ -345,6 +345,34 @@ public sealed class BatchTranslationTests {
     var unsupportedIntrinsic = new IrModule("BadIntr", [new IrFunction("Run", true, IrType.Bool, [], [],
       new([new IrReturn(new IrIntrinsic(IrIntrinsicOp.RegexTest, IrType.Bool, [new IrStrConst("a"), new IrStrConst("a"), new IrStrConst("")]))]))]);
     Assert.That(BatchEmitter.Check(unsupportedIntrinsic), Has.One.Matches<Diagnostic>(d => d.Code == "PLY2850"));
+  }
+
+  [Test]
+  public void CompactsRepeatingInitArrayGuardComparisonAndFrameSequences() {
+    const string source = """
+      public static class Kernel {
+        private static readonly int[] Table = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+        public static int Run() {
+          int[] a = new int[6];
+          int acc = 0;
+          for (int i = 0; i < 6; ++i) {
+            a[i] = Table[i] + Table[i + 6];
+            if (a[i] > 10 && a[i] <= 20) acc += a[i];
+          }
+          return acc + a[0] + a[1] + a[2] + a[3] + a[4] + a[5];
+        }
+      }
+      """;
+    var script = Emit(source);
+    AssertPureBatch(script);
+    Assert.That(script, Does.Contain("for %%I in (").And.Contain("do set \"_ISA_%%I=1\""));
+    Assert.That(script, Does.Contain("for %%V in (").And.Contain("set \"_A_!_HID!_!_ci!=%%V\""));
+    Assert.That(script, Does.Contain(":__ply_arr_get").And.Contain(":__ply_arr_set"));
+    Assert.That(script, Does.Contain("set \"_ag_i=%~2\" & set /a \"_ag_s=(_ag_i>>31)&1\"").And.Contain("set \"_as_i=%~2\" & set /a \"_as_s=(_as_i>>31)&1\""));
+    Assert.That(script, Does.Contain("for %%S in (!_SP!) do ("));
+    Assert.That(script, Does.Not.Contain(":_cmp_s").And.Not.Contain(":_cmp_d").And.Not.Contain(":_nn_ok").And.Not.Contain(":_bd_bad"));
+    var lines = script.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+    Assert.That(lines.Length, Is.LessThan(260), $"Expected compact cmd output (<260 lines), got {lines.Length}.");
   }
 
   private static void AssertPureBatch(string script) {
