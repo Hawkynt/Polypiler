@@ -146,11 +146,17 @@ every access, and a field of a struct in a list is read, changed and written bac
 
 **The accessor box.** Where there are no references (JavaScript, Python, Java, Kotlin, Batch), a
 `Ref`/`Out` parameter becomes a box: an object of a closure `get` that reads the place and a closure
-`set` that writes it. An `In` parameter becomes the `get` closure alone. One IR pass does this too
+`set` that writes it. An `In` parameter becomes the `get` closure alone. The box is an object of a
+class `Reference`, one per type of the place, and not a struct, because a field of a struct cannot
+hold a function value. One object rather than two parameters keeps one parameter per reference, so
+a reference is passed on as itself. One IR pass does this too
 (`ReferenceLegalization.Accessors`), by lowering to `IrLambda`; each target then uses the closure
 lowering it already has. A call binds the place of its argument in a function it calls at once, so
 the array, the index and the object are evaluated and checked where the argument stands, in the
-order of the arguments. A local whose reference is passed becomes a captured variable, which each
+order of the arguments. Spilling them into temporaries before the statement instead would move their
+evaluation, and a trap of the binding, ahead of the arguments before them, which is exact only when
+those have no effect; the binding function is exact always, and both closures it makes share its
+parameters, so the place is evaluated once. A local whose reference is passed becomes a captured variable, which each
 target already shares between the function and its closures. The box is exact under aliasing: two
 accessors of one place see each other's writes. A public function with a reference parameter takes a
 box from its callers outside the module too.
