@@ -17,6 +17,9 @@ public static partial class BatchEmitter {
           case IrConst constant:
             this.EmitConst(constant, slot);
             return slot;
+          case IrBigConst bigConst:
+            this.EmitBigConst(bigConst, slot);
+            return slot;
           case IrStrConst strConst:
             this.EmitStrConst(strConst, slot);
             return slot;
@@ -240,6 +243,16 @@ public static partial class BatchEmitter {
       }
 
       private void EmitUnary(IrUnary unary, int slot) {
+        if (unary.Type.IsFloat) {
+          this.EmitFloatUnary(unary, slot);
+          return;
+        }
+
+        if (unary.Type.IsBigInt) {
+          this.EmitBigIntUnary(unary, slot);
+          return;
+        }
+
         this.EmitExpr(unary.Operand, slot);
         var integral = unary.Type.Integral;
         if (unary.Op == IrUnaryOp.LogicalNot) {
@@ -299,6 +312,16 @@ public static partial class BatchEmitter {
           this.Mark(no);
           this.EmitSetSlotLiteral(slot, "0");
           this.Mark(end);
+          return;
+        }
+
+        if (binary.Left.Type.IsFloat) {
+          this.EmitFloatBinary(binary, slot);
+          return;
+        }
+
+        if (binary.Left.Type.IsBigInt) {
+          this.EmitBigIntBinary(binary, slot);
           return;
         }
 
@@ -580,6 +603,16 @@ public static partial class BatchEmitter {
       }
 
       private void EmitConvert(IrConvert convert, int slot) {
+        if (convert.Operand.Type.IsBigInt || convert.Type.IsBigInt) {
+          this.EmitBigIntConvert(convert, slot);
+          return;
+        }
+
+        if (convert.Operand.Type.IsFloat || convert.Type.IsFloat) {
+          this.EmitFloatConvert(convert, slot);
+          return;
+        }
+
         this.EmitExpr(convert.Operand, slot);
         var src = convert.Operand.Type.Integral;
         var dst = convert.Type.Integral;
@@ -789,7 +822,7 @@ public static partial class BatchEmitter {
           this.Jump(initLp);
           this.Mark(initDone);
         } else {
-          var defTok = elemType.IsNullable ? _nullToken : elemType.Integral.IsLong ? "0:0" : "0";
+          var defTok = this._owner.DefaultValueToken(elemType);
           this.Line("set /a \"_na_lim=_na_len-1\"");
           this.Line($"if !_na_lim! GEQ 0 for /l %%I in (0,1,!_na_lim!) do set \"_A_!_na_id!_%%I={defTok}\"");
           this.EmitVarToSlot("_na_id", slot);
@@ -879,7 +912,7 @@ public static partial class BatchEmitter {
             this.EmitStructDefault(field.Type.StructType!, slot + 1);
             this.EmitFrame($"for %%O in (!{this.SlotVar(slot)}!) do set \"_O_%%O_{fk}=!{this.SlotVar(slot + 1)}!\"");
           } else {
-            var defTok = field.Type.IsOptional ? _noneToken : field.Type.IsNullable ? _nullToken : field.Type.Integral.IsLong ? "0:0" : "0";
+            var defTok = this._owner.DefaultValueToken(field.Type);
             this.EmitFrame($"for %%O in (!{this.SlotVar(slot)}!) do set \"_O_%%O_{fk}={defTok}\"");
           }
         }
@@ -937,7 +970,7 @@ public static partial class BatchEmitter {
             this.EmitStructDefault(field.Type.StructType!, slot + 1 + creation.Arguments.Count);
             this.EmitFrame($"for %%O in (!{this.SlotVar(slot)}!) do set \"_O_%%O_{fk}=!{this.SlotVar(slot + 1 + creation.Arguments.Count)}!\"");
           } else {
-            var defTok = field.Type.IsOptional ? _noneToken : field.Type.IsNullable ? _nullToken : field.Type.Integral.IsLong ? "0:0" : "0";
+            var defTok = this._owner.DefaultValueToken(field.Type);
             this.EmitFrame($"for %%O in (!{this.SlotVar(slot)}!) do set \"_O_%%O_{fk}={defTok}\"");
           }
         }
@@ -1190,6 +1223,25 @@ public static partial class BatchEmitter {
 
         this.EmitExpr(eq.Left, slot);
         this.EmitExpr(eq.Right, slot + 1);
+        if (eq.Left.Type.IsFloat) {
+          this._owner.RequireHelper("f64_cmp");
+          this._owner.RequireHelper("f64_class");
+          this.EmitFloatArgAsF64(eq.Left.Type == IrType.F32, slot, "_ge_a");
+          this.EmitFloatArgAsF64(eq.Right.Type == IrType.F32, slot + 1, "_ge_b");
+          this.Line("call :__ply_f64_cmp \"!_ge_a!\" \"!_ge_b!\"");
+          var done = this._owner.NewLabel("_ge_fd");
+          var nanChk = this._owner.NewLabel("_ge_fn");
+          this.Line($"if \"!_RET!\"==\"2\" goto :{nanChk}");
+          this.EmitFrame($"if \"!_RET!\"==\"0\" (set \"{this.SlotVar(slot)}=1\") else (set \"{this.SlotVar(slot)}=0\")");
+          this.Jump(done);
+          this.Mark(nanChk);
+          this.Line("call :__ply_f64_class \"!_ge_a!\" \"0\" & set \"_ge_na=!_RET!\"");
+          this.Line("call :__ply_f64_class \"!_ge_b!\" \"0\"");
+          this.EmitFrame($"if \"!_ge_na!\"==\"1\" (if \"!_RET!\"==\"1\" (set \"{this.SlotVar(slot)}=1\") else (set \"{this.SlotVar(slot)}=0\")) else (set \"{this.SlotVar(slot)}=0\")");
+          this.Mark(done);
+          return;
+        }
+
         this.EmitFrame($"if \"!{this.SlotVar(slot)}!\"==\"!{this.SlotVar(slot + 1)}!\" (set \"{this.SlotVar(slot)}=1\") else (set \"{this.SlotVar(slot)}=0\")");
       }
 
@@ -1197,6 +1249,24 @@ public static partial class BatchEmitter {
         this.EmitExpr(cmp.Left, slot);
         this.EmitExpr(cmp.Right, slot + 1);
         var type = cmp.Left.Type.Integral;
+        if (type.IsFloat) {
+          this._owner.RequireHelper("f64_cmp");
+          this._owner.RequireHelper("f64_class");
+          this.EmitFloatArgAsF64(type.Representation == IrType.F32, slot, "_gc_a");
+          this.EmitFloatArgAsF64(type.Representation == IrType.F32, slot + 1, "_gc_b");
+          this.Line("call :__ply_f64_cmp \"!_gc_a!\" \"!_gc_b!\"");
+          var fDone = this._owner.NewLabel("_gc_fd");
+          var nanChk = this._owner.NewLabel("_gc_fn");
+          this.Line($"if \"!_RET!\"==\"2\" goto :{nanChk}");
+          this.EmitVarToSlot("_RET", slot);
+          this.Jump(fDone);
+          this.Mark(nanChk);
+          this.Line("call :__ply_f64_class \"!_gc_a!\" \"0\" & set \"_gc_na=!_RET!\"");
+          this.Line("call :__ply_f64_class \"!_gc_b!\" \"0\"");
+          this.EmitFrame($"if \"!_gc_na!\"==\"1\" (if \"!_RET!\"==\"1\" (set \"{this.SlotVar(slot)}=0\") else (set \"{this.SlotVar(slot)}=-1\")) else (set \"{this.SlotVar(slot)}=1\")");
+          this.Mark(fDone);
+          return;
+        }
         if (type.Representation == IrType.Bool || (type.IsInteger && type.Bits < 32)) {
           this.EmitFrame($"set /a \"{this.SlotVar(slot)}={this.SlotVar(slot)}-{this.SlotVar(slot + 1)}\"");
           return;
@@ -1637,6 +1707,9 @@ public static partial class BatchEmitter {
         for (var i = 0; i < intrinsic.Arguments.Count; ++i)
           this.EmitExpr(intrinsic.Arguments[i], slot + 1 + i);
 
+        if (this.TryEmitFloatIntrinsic(intrinsic, slot))
+          return;
+
         switch (intrinsic.Op) {
           case IrIntrinsicOp.ArrayOf:
             this._owner.ReserveCollectionSlots(intrinsic.Arguments.Count);
@@ -1660,7 +1733,7 @@ public static partial class BatchEmitter {
           case IrIntrinsicOp.ArrayClear:
             this.EmitSlotToVar(slot + 1, "_ac_a");
             this.EmitNullTrap("_ac_a");
-            var defTok = intrinsic.Arguments[0].Type.Element!.Integral.IsLong ? "0:0" : "0";
+            var defTok = this._owner.DefaultValueToken(intrinsic.Arguments[0].Type.Element!);
             this.Line("for %%A in (!_ac_a!) do set /a \"_ac_lim=_AL_%%A-1\"");
             this.Line($"if !_ac_lim! GEQ 0 for /l %%I in (0,1,!_ac_lim!) do for %%A in (!_ac_a!) do set \"_A_%%A_%%I={defTok}\"");
             break;
@@ -2176,7 +2249,7 @@ public static partial class BatchEmitter {
 
       private void EmitStackAlloc(IrIntrinsic intrinsic, int slot) {
         var elem = intrinsic.Type.Element!;
-        var defTok = elem.Integral.IsLong ? "0:0" : "0";
+        var defTok = this._owner.DefaultValueToken(elem);
         this.EmitSlotToVar(slot + 1, "_sa_len");
         var ok = this._owner.NewLabel("_stk_ok");
         this.Line("set /a \"_sa_s=(_sa_len>>31)&1\"");

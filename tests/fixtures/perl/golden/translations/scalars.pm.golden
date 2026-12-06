@@ -1249,48 +1249,48 @@ public static class Cov {
   }
 
 }
-#### csharp types.json 6201
+#### csharp types.json 6200
 {
   "schemaVersion": 1,
   "module": "Cov",
   "summary": {
-    "places": 55,
+    "places": 52,
     "levels": {
       "exact": 20,
       "nominal": 0,
       "shape": 0,
       "optional": 0,
-      "union": 10,
+      "union": 7,
       "variant": 25
     },
     "certainty": {
-      "proven": 30,
+      "proven": 27,
       "contextual": 0,
       "guarded": 0,
       "dynamic": 25
     },
-    "staticRatio": 0.55
+    "staticRatio": 0.52
   },
   "functions": [
     {
       "name": "all_scalars",
       "counts": {
-        "places": 47,
+        "places": 44,
         "levels": {
           "exact": 16,
           "nominal": 0,
           "shape": 0,
           "optional": 0,
-          "union": 9,
+          "union": 6,
           "variant": 22
         },
         "certainty": {
-          "proven": 25,
+          "proven": 22,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 22
         },
-        "staticRatio": 0.53
+        "staticRatio": 0.50
       },
       "variants": [
         {
@@ -5261,48 +5261,48 @@ function FloatPowAddQint22(r, a, b) {
   $set(r, 4, BigInt.asUintN(64, ex));
   $set(r, 5, $get(a, 5));
 }
-#### javascript types.json 6201
+#### javascript types.json 6200
 {
   "schemaVersion": 1,
   "module": "Cov",
   "summary": {
-    "places": 55,
+    "places": 52,
     "levels": {
       "exact": 20,
       "nominal": 0,
       "shape": 0,
       "optional": 0,
-      "union": 10,
+      "union": 7,
       "variant": 25
     },
     "certainty": {
-      "proven": 30,
+      "proven": 27,
       "contextual": 0,
       "guarded": 0,
       "dynamic": 25
     },
-    "staticRatio": 0.55
+    "staticRatio": 0.52
   },
   "functions": [
     {
       "name": "all_scalars",
       "counts": {
-        "places": 47,
+        "places": 44,
         "levels": {
           "exact": 16,
           "nominal": 0,
           "shape": 0,
           "optional": 0,
-          "union": 9,
+          "union": 6,
           "variant": 22
         },
         "certainty": {
-          "proven": 25,
+          "proven": 22,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 22
         },
-        "staticRatio": 0.53
+        "staticRatio": 0.50
       },
       "variants": [
         {
@@ -8861,48 +8861,48 @@ def _float_pow_add_qint22(r: list[int], a: list[int], b: list[int]) -> None:
     r[3] = 0
     r[4] = ex & 0xFFFF_FFFF_FFFF_FFFF
     r[5] = a[5]
-#### python types.json 6201
+#### python types.json 6200
 {
   "schemaVersion": 1,
   "module": "Cov",
   "summary": {
-    "places": 55,
+    "places": 52,
     "levels": {
       "exact": 20,
       "nominal": 0,
       "shape": 0,
       "optional": 0,
-      "union": 10,
+      "union": 7,
       "variant": 25
     },
     "certainty": {
-      "proven": 30,
+      "proven": 27,
       "contextual": 0,
       "guarded": 0,
       "dynamic": 25
     },
-    "staticRatio": 0.55
+    "staticRatio": 0.52
   },
   "functions": [
     {
       "name": "all_scalars",
       "counts": {
-        "places": 47,
+        "places": 44,
         "levels": {
           "exact": 16,
           "nominal": 0,
           "shape": 0,
           "optional": 0,
-          "union": 9,
+          "union": 6,
           "variant": 22
         },
         "certainty": {
-          "proven": 25,
+          "proven": 22,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 22
         },
-        "staticRatio": 0.53
+        "staticRatio": 0.50
       },
       "variants": [
         {

@@ -32,7 +32,7 @@ public sealed class O0464CallMerging : IIrPass {
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(scope);
     ArgumentNullException.ThrowIfNull(applied);
-    var effects = IrEffects.Of(module);
+    var effects = IrEffectQuery.Of(module);
     var changed = false;
     var functions = module.Functions.Select(function => {
       if (!scope(function) || !IrPassSupport.Nodes(function.Body).OfType<IrCall>().Skip(1).Any())

@@ -55,9 +55,25 @@ the host reach each language's own exceptions?
      - `HostWrite(file, value)`: a string or bytes.
      - `HostClose(file)`.
      - `HostExists(path)` and `HostRemove(path)`.
+   - The clock (#2067), one set for every frontend (Python's `time`, VBScript's `Timer` and `Now`):
+     - `HostWallClock`: an `i64` count of nanoseconds since 1970-01-01T00:00Z. Nanoseconds rather than
+       `f64` seconds, which resolve only about 0.24 µs near the present and would make Python's
+       `time_ns` wrong by construction; a frontend that wants seconds divides.
+     - `HostLocalOffset(instant)`: the whole seconds east of UTC that the host's zone has at an `i64`
+       instant of `HostWallClock`, daylight saving included. It takes the instant: local time is
+       `w + HostLocalOffset(w) * 1e9` of one reading `w`, which cannot straddle a change of the offset
+       as two readings, the instant and the offset now, could.
+     - `HostMonotonicClock`: an `i64` count of nanoseconds from an origin of the host's choosing that
+       never decreases.
+     - `HostSleep(nanoseconds)`: waits at least that long; a count below zero waits for none.
+
+     Each reads the clock, so no pass merges, hoists or folds one. Under ADR 0012 the three reads are a
+     `Read` of the `Clock` resource and the sleep a `ReadWrite`. The fixed host gives a wall clock, a
+     monotonic clock and a zone as a list of transitions, and a sleep advances both clocks. C# and
+     JavaScript refuse the four by name until #2068 writes them.
 
    The verifier checks their operand types. The interpreter runs them against an `IIrHost` the caller
-   supplies. The tests give it a fixed host: fixed arguments, environment and platform, and an
+   supplies. The tests give it a fixed host: fixed arguments, environment, platform and clock, and an
    in-memory directory. The interpreter has no default host: an interpreted module that reaches a host
    operation without one fails with a stable message.
 
