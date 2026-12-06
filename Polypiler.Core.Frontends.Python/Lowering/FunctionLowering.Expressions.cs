@@ -547,6 +547,9 @@ internal sealed partial class FunctionLowering {
       case PyKind.Optional when type.Element!.Kind == PyKind.Object:
         // None equals only None; an object compares by its __eq__ only with another object.
         return this.Effect(this.Helpers.OptionalEqual(left, right, PyTypes.Ir(type), (a, b) => this.SameTypeEquality(node, a, b, type.Element!)));
+      case PyKind.Optional when type.Element!.IsNumber:
+        // An item of a tuple that may be None (#1972): None equals only None, a number compares by value.
+        return this.Effect(this.Helpers.OptionalValueEqual(left, right, PyTypes.Ir(type), (a, b) => this.ElementEquality(node, a, b, type.Element!)));
       case PyKind.List:
         return this.Effect(this.Helpers.ListEqual(left, right, PyTypes.Ir(type), (x, y) => this.ElementEquality(node, x, y, type.Element!)));
       case PyKind.Tuple:

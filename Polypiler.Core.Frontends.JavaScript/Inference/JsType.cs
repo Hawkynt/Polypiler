@@ -213,6 +213,19 @@ internal sealed record JsType {
   /// <summary>The two kinds of a conflict, as a diagnostic names them.</summary>
   public (string First, string Second) Kinds { get; private init; }
 
+  /// <summary>
+  /// Whether a conflict joins values a variant holds - numbers, truth values, strings, <c>null</c> and
+  /// <c>undefined</c> - which the place then holds as a <c>variant</c> under JavaScript's semantics
+  /// table (#1593).
+  /// </summary>
+  public bool IsDynamic { get; private init; }
+
+  /// <summary>A value of any of the kinds a variant holds: what an operator on one gives where the table states nothing narrower.</summary>
+  public static JsType Dynamic { get; } = new(JsKind.Conflict) { Kinds = ("number", "string"), IsDynamic = true };
+
+  /// <summary>Whether a variant holds every value of the type: a number, a truth value, a string, an absent value or a variant.</summary>
+  public bool IsVariantable => this.Kind is JsKind.Number or JsKind.Boolean or JsKind.String or JsKind.Undefined or JsKind.Null || this.IsDynamic;
+
   /// <summary>Nothing known yet.</summary>
   public static JsType Unknown { get; } = new(JsKind.Unknown);
 
@@ -365,6 +378,7 @@ internal sealed record JsType {
       JsKind.Set => IrType.Set(Held(this.Element!), MapOrder.Insertion),
       JsKind.Object => IrType.Object(this.Class!.Ir),
       JsKind.Sequence => this.Element!.Ir is { } produced ? (IrSequences.IsElement(produced) ? IrType.Sequence(produced, false) : null) : this.Element.Kind == JsKind.Unknown ? IrType.Sequence(IrType.F64, false) : null,
+      JsKind.Conflict when this.IsDynamic => IrType.Variant,
       _ => null
     };
 
@@ -388,6 +402,7 @@ internal sealed record JsType {
     JsKind.Null => Absence(this),
     JsKind.Function => "a function",
     JsKind.Sequence => $"a generator of {this.Element!.Describe()}",
+    JsKind.Conflict when this.IsDynamic => "a variant",
     _ => "nothing"
   };
 
@@ -428,11 +443,12 @@ internal sealed record JsType {
   /// Two kinds join to a conflict, which stays one whatever else is joined.
   /// </summary>
   public static JsType Join(JsType first, JsType second) {
+    // A variant joined to a value it does not hold is a conflict no variant holds either.
     if (first.Kind == JsKind.Conflict || second.Kind == JsKind.Unknown)
-      return first;
+      return first.IsDynamic && second.Kind != JsKind.Unknown && !second.IsVariantable ? Conflict(first, second) : first;
 
     if (second.Kind == JsKind.Conflict || first.Kind == JsKind.Unknown)
-      return second;
+      return second.IsDynamic && first.Kind != JsKind.Unknown && !first.IsVariantable ? Conflict(first, second) : second;
 
     // An absent value joins any value to that value, which may then be absent as well (#1322).
     if (first.IsAbsent || second.IsAbsent) {
@@ -542,7 +558,7 @@ internal sealed record JsType {
       : Conflict(instance, record);
 
   private static JsType Conflict(JsType first, JsType second)
-    => new(JsKind.Conflict) { Kinds = (first.Describe(), second.Describe()) };
+    => new(JsKind.Conflict) { Kinds = (first.Describe(), second.Describe()), IsDynamic = first.IsVariantable && second.IsVariantable };
 
   /// <summary>The range that holds both ranges: of literals as it is, otherwise widened to the smallest type that holds it; nothing when no type does.</summary>
   private static JsType? Hull(JsType first, JsType second, IrType[] types) {

@@ -95,15 +95,15 @@ public sealed class SmtRecognitionProver : IRecognitionProver {
     private readonly Dictionary<IrExpr, string> _values = new(ReferenceEqualityComparer.Instance);
 
     public string? Encode(IrExpr expression) {
-      if (!(expression.Type.IsInteger || expression.Type == IrType.Bool) || expression.Type.Bits > 64 || !IrShape.IsTrapFree(expression))
+      if (!(expression.Type.IsInteger || expression.Type.Representation == IrType.Bool) || expression.Type.Bits > 64 || !IrShape.IsTrapFree(expression))
         return null;
 
       var result = this.Value(expression);
-      this._lines.Add($"%r = Or.{Type(expression)} {result}, {(expression.Type == IrType.Bool ? "false" : "0")}");
+      this._lines.Add($"%r = Or.{Type(expression)} {result}, {(expression.Type.Representation == IrType.Bool ? "false" : "0")}");
       return string.Join("\n", this._lines);
     }
 
-    private static string Type(IrExpr expression) => expression.Type == IrType.Bool ? "bool" : "u" + expression.Type.Bits.ToString(CultureInfo.InvariantCulture);
+    private static string Type(IrExpr expression) => expression.Type.Representation == IrType.Bool ? "bool" : "u" + expression.Type.Bits.ToString(CultureInfo.InvariantCulture);
 
     private string Emit(string op, IrExpr expression, params string[] arguments) {
       var name = "%v" + this._lines.Count.ToString(CultureInfo.InvariantCulture);

@@ -10,6 +10,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Syntax\Unicode\names.txt.gz" LogicalName="Polypiler.Core.Frontends.Python.Unicode.names.txt.gz" />
     <EmbeddedResource Include="Syntax\Unicode\properties.txt.gz" LogicalName="Polypiler.Core.Frontends.Python.Unicode.properties.txt.gz" />
+    <EmbeddedResource Include="Syntax\Unicode\casing.txt.gz" LogicalName="Polypiler.Core.Frontends.Python.Unicode.casing.txt.gz" />
     <None Remove="Syntax\Unicode\generate.py" />
   </ItemGroup>
 

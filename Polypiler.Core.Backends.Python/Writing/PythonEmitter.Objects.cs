@@ -275,8 +275,9 @@ public static partial class PythonEmitter {
         if (signature is not null)
           parameters.AddRange(signature.Parameters.Skip(1).Select(parameter => new PyParameter(this.LocalName(parameter), this.Annotation(parameter.Type))));
 
-        var returns = signature is null ? new PyNone() : this.Annotation(signature.ReturnType);
-        body.Add(new PyFunctionDef(this.MemberName(method), parameters, returns, [new PyRaise(new PyName("NotImplementedError"))]));
+        // An async method is a coroutine stub typed with the result it gives, as an async function is (#1380).
+        var returns = signature is null ? new PyNone() : this.Annotation(signature.IsAsync ? signature.ReturnType.Element! : signature.ReturnType);
+        body.Add(new PyFunctionDef(this.MemberName(method), parameters, returns, [new PyRaise(new PyName("NotImplementedError"))]) { IsAsync = signature?.IsAsync == true });
         this.BeginFunction($"the interface '{type.Name}'");
       }
 
@@ -365,7 +366,7 @@ public static partial class PythonEmitter {
     /// <summary>The value a field of a new object or struct has before anything writes it.</summary>
     private PyExpression FieldDefault(IrType type)
       => type.StructType is { } nested ? new PyCall(new PyName(this.TypeNameOf(nested)), [])
-        : type == IrType.Bool ? new PyBool(false)
+        : type.Representation == IrType.Bool ? new PyBool(false)
         : type.IsNumeric ? this.Zero(type.Integral)
         : type.IsMemory ? this.EmptyView(type)
         : type.IsVariant ? new PyTuple([Integer(0, IrType.I32)])
