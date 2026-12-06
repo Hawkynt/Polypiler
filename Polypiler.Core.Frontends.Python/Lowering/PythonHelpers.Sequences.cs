@@ -35,6 +35,7 @@ internal sealed partial class PythonHelpers {
     { IsStruct: true } => new IrStructDefault(type),
     { IsString: true } => new IrStrConst(""),
     { IsList: true } => NewList(type), { IsNullable: true } or { IsLazySequence: true } => new IrNull(type),
+    { IsVariant: true } => new IrVariantOf(IrVariantTag.Null, null),
     _ when type == IrType.Bool => Bool(false),
     _ when type.IsBigInt => Big(0),
     _ => new IrConst(type, 0)
@@ -94,10 +95,10 @@ internal sealed partial class PythonHelpers {
   /// <summary>
   /// <c>str(x)</c> of an optional value that is no reference: <paramref name="none"/> for <c>None</c>,
   /// <c>"None"</c> as <c>str</c> gives it and empty as <c>sys.exit(None)</c> leaves it, or the text
-  /// <paramref name="text"/> makes of the value held.
+  /// <paramref name="text"/> makes of the value held, its <c>repr</c> where <paramref name="repr"/> is set.
   /// </summary>
-  public IrCall OptionalText(IrExpr value, string none, System.Func<IrExpr, IrExpr> text)
-    => this.Call($"PyStrOptional{(none.Length == 0 ? "Empty" : "")}_{Name(value.Type)}", IrType.String, [value], name => {
+  public IrCall OptionalText(IrExpr value, string none, System.Func<IrExpr, IrExpr> text, bool repr = false)
+    => this.Call($"Py{(repr ? "Repr" : "Str")}Optional{(none.Length == 0 ? "Empty" : "")}_{Name(value.Type)}", IrType.String, [value], name => {
       var v = Local("value", value.Type);
       return Function(name, IrType.String, [v], [], Return(Choose(new IrIsNone(Ref(v)), new IrStrConst(none), text(Ref(v)))));
     });

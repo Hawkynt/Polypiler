@@ -82,7 +82,9 @@ internal sealed class ModuleEvaluation(LoweringContext context, Typing.TypeInfer
         continue;
       }
 
-      this.Assign(module, target, this.Evaluate(module, lowering, value, null, target.Text("id")!));
+      // A module variable that starts as None takes its type from what functions assign it (#2011).
+      var none = value.Is("Constant") && value.ConstantKind == "none" && module.GlobalVariables.ContainsKey(target.Text("id")!);
+      this.Assign(module, target, none ? new ConstantValue(PyType.None, null, null) : this.Evaluate(module, lowering, value, null, target.Text("id")!));
     }
   }
 
@@ -90,9 +92,10 @@ internal sealed class ModuleEvaluation(LoweringContext context, Typing.TypeInfer
     var name = target.Text("id")!;
     module.Constants[name] = value;
     if (module.GlobalVariables.TryGetValue(name, out var global)) {
-      if (!(value.Type.IsNumber && value.Value is IrConst or IrBigConst))
+      // A str starts a variable too (#1985): one that functions assign another type is a variant.
+      if (!(value.Value switch { IrConst or IrBigConst => value.Type.IsNumber, IrStrConst => true, null => value.Type.Kind == PyKind.None, _ => false }))
         throw module.File.Refuse(target, PythonFrontend.UnsupportedStatementDescriptor,
-          $"statement 'module variable {name} of the type {value.Type}' is not supported by the Python frontend: a variable functions assign through global holds a number or a truth value");
+          $"statement 'module variable {name} of the type {value.Type}' is not supported by the Python frontend: a variable functions assign through global starts as a number, a truth value, a str or None");
 
       global.Initial = value;
       if (PyTypes.Join(global.Type, value.Type) is { } joined)

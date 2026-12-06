@@ -32,14 +32,19 @@ internal sealed partial class FunctionLowering {
         return this.IntText(value.Value);
       case PyKind.Float:
         return this.Helper(PyHelpers.FloatRepr, IrType.String, value.Value);
+      case PyKind.Optional when value.Type.Element!.Kind is PyKind.Int or PyKind.Float or PyKind.Bool or PyKind.Str:
+        return this.OptionalText(at, value, repr: repr);
       default:
         throw this.Refuse(at, PythonFrontend.UnsupportedStringDescriptor, $"string operation '{(repr ? "repr" : "str")}() of a value of the type {value.Type}' is not supported by the Python frontend");
     }
   }
 
-  /// <summary><c>str(x)</c> of an optional <c>int</c>, <c>float</c>, <c>bool</c> or <c>str</c> (#1740): <c>None</c>, or the text of the value it holds.</summary>
-  private IrExpr OptionalText(PyNode at, (IrExpr Value, PyType Type) value, string none = "None")
-    => this.Effect(this.Helpers.OptionalText(value.Value, none, held => this.Text(at, Exactly((new IrUnwrap(held), value.Type.Element!)), false)));
+  /// <summary>
+  /// <c>str(x)</c> or <c>repr(x)</c> of an optional <c>int</c>, <c>float</c>, <c>bool</c> or <c>str</c> (#1740, #2011):
+  /// <c>None</c>, or the text of the value it holds.
+  /// </summary>
+  private IrExpr OptionalText(PyNode at, (IrExpr Value, PyType Type) value, string none = "None", bool repr = false)
+    => this.Effect(this.Helpers.OptionalText(value.Value, none, held => this.Text(at, Exactly((new IrUnwrap(held), value.Type.Element!)), repr), repr));
 
   /// <summary>The decimal digits of an <c>int</c>: those of a constant here, those of a fixed width by the IR's own conversion, any other by the helper.</summary>
   private IrExpr IntText(IrExpr value) => value switch {
