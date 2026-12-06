@@ -212,6 +212,10 @@ internal sealed partial class FunctionLowering {
       return this.TemplateFormat(call, Constants.Text(owner));
 
     var receiver = this.Value(owner);
+    // An alias of a method of None (#1899) raises AttributeError where CPython reads the method, at the alias's assignment, not at its call.
+    if (receiver.Type.Kind == PyKind.Optional && call.Get(AliasExpansion.AliasField) is true)
+      throw this.Unsupported(call, $"the alias of the method {name} of {this.Quote(owner)}, a value that may be None, which CPython reads where the alias is assigned,");
+
     if (receiver.Type.Kind == PyKind.Optional)
       receiver = (this.Effect(this.Helpers.Unwrap(receiver.Value, PyTypes.Held(receiver.Type.Element!), this.DeclaredException("AttributeError"), $"'NoneType' object has no attribute '{name}'")), receiver.Type.Element!);
 

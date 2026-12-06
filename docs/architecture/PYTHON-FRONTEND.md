@@ -730,6 +730,21 @@ the target has standard output: C# and JavaScript on node; every other backend r
   shadowed built-in, a receiver bound again or reached by an attribute path, and any of them passed
   where no callback is taken stay `PLY1832`; a lambda passed to a callback nothing calls leaves
   the parameter's type unknown, `PLY1801`.
+- **Aliases** (#1899): CPython's local-alias idiom - `append = out.append`, `_len = len`,
+  `sq = square` - is expanded before the scopes are resolved (`AliasExpansion`). The variable must be
+  bound once, in a block before the statements that call it, read only as a callee, and unknown to the
+  functions nested in the function. Each call through it then calls what it names, and the assignment
+  goes. A receiver is read again at the call only when no call can rebind it: a parameter the function
+  never assigns, a local bound once before the alias, neither seen by a nested function, or a name of the
+  module or a built-in that no function binds or declares `global` and the module binds once at most - a
+  module (`root = math.isqrt`), a class (`twice = Util.twice`), a type (`decode = int.from_bytes`). Any
+  other receiver - a closure variable another function rebinds through `nonlocal`, an attribute path
+  such as `self.items`, a local bound again - is kept in a variable new to the module where the alias
+  stands, as Python binds it there. A receiver that may be None is refused (`PLY1802`): CPython raises
+  its `AttributeError` where the alias is made, the translation would raise it at the call. A copied
+  name must be a function of the module or a built-in that no function binds or declares `global` and
+  the module binds once at most. An alias that is returned, passed, assigned twice, read in a nested
+  function or copied from any other name stays a function value, `PLY1832`.
 - **`type(x)`** (#1927): read where the static type of `x` answers it. `type(x).__name__` and
   `__qualname__` are the name of the class; `type(x) is C`, `is not`, `==`, `!=`, `in (C, D)` and
   `not in` test the class against classes named, a built-in one or one of the import; the text,

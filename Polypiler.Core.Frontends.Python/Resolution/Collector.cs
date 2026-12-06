@@ -34,7 +34,7 @@ internal sealed class Collector(Func<string, ModuleSource?> locate, Dictionary<P
 
   /// <summary>Collects a module and every module of the import it imports.</summary>
   public ModuleModel Collect(ModuleSource source, bool main) {
-    var tree = CallbackExpansion.Expand(WithExpansion.Expand(source.Tree));
+    var tree = CallbackExpansion.Expand(AliasExpansion.Expand(WithExpansion.Expand(source.Tree)));
     var module = new ModuleModel(source.Name, source.File, tree) { IsMain = main, IsPackage = source.IsPackage };
     this._modules[source.Name] = module;
     this._loading.Add(source.Name);
