@@ -1,6 +1,8 @@
 # Machine vector files promise a byte-identical round trip through MachineVectorFile.Save, which
 # writes LF; keep them LF in every checkout.
 *.mvec.json text eol=lf
+# The lock file of each golden file (#2085) is '<sha256> <bytes>' and an LF, byte for byte.
+tests/fixtures/golden.lock/** text eol=lf
 # The gcc output of the interpreter fixtures is a sealed golden file; its hash is over LF bytes.
 tests/fixtures/native/mach-interp/golden/* text eol=lf
 # The golden translations of the classic Visual Basic fixtures compare byte for byte with LF output.
