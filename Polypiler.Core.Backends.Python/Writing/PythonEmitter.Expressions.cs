@@ -331,7 +331,8 @@ public static partial class PythonEmitter {
         return this.Literal(to, IrOperators.Wrap(to, constant.Value));
 
       var operand = this.Expression(conversion.Operand);
-      if (from == to)
+      // A change of the logical type alone changes no bit (ADR 0011).
+      if (from.Representation == to.Representation)
         return operand;
 
       if (from.IsBigInt || to.IsBigInt)

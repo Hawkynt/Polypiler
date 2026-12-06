@@ -8393,8 +8393,8 @@
     },
     {
       "path": "tests/fixtures/visualbasic/classic/golden/CurrencyDate.golden",
-      "sha256": "732dca036e9470e90ff587cf0078c45b76b56875d931fda22e19831633dfd24e",
-      "bytes": 106521
+      "sha256": "9237862cbda642146226e484ff89b006be34b6f0c5d070ade6bcf3f442089f1d",
+      "bytes": 151850
     },
     {
       "path": "tests/fixtures/visualbasic/classic/golden/Inference.golden",

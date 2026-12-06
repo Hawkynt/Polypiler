@@ -516,7 +516,8 @@ internal sealed partial class VbaLowerer {
       VbaKind.Array => throw this.Unsupported(line, $"a Variant that holds an array ({value.Type}) and may hold another kind, which the IR's dynamic type does not carry"),
       _ => throw this.Unsupported(line, $"a {value.Type} in a Variant")
     };
-    return new IrVariantOf(tag, value.Expr);
+    // A Currency and a Date are boxed as their logical type, which the tag names (ADR 0011).
+    return new IrVariantOf(tag, IrVariants.PayloadType(tag) is { } payload ? Retag(value.Expr, payload) : value.Expr);
   }
 
   private VbaValue Boxed(VbaValue value, int line) => new(this.Box(value, line), VbaType.Variant) { Tags = TagsOf(value) };
