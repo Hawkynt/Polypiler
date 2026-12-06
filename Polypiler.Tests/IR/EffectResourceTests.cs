@@ -35,6 +35,11 @@ internal sealed class EffectResourceTests {
     yield return new TestCaseData(IrHost.Of(IrHostOp.Close, file), "writes, traps writing FileSystem").SetName("Host_Close");
     yield return new TestCaseData(IrHost.Of(IrHostOp.Remove, S("f")), "writes, traps writing FileSystem").SetName("Host_Remove");
     yield return new TestCaseData(IrHost.Of(IrHostOp.Exists, S("f")), "reads reading FileSystem").SetName("Host_Exists");
+    var instant = new IrConst(IrType.I64, 0L);
+    yield return new TestCaseData(IrHost.Of(IrHostOp.WallClock), "reads reading Clock").SetName("Host_WallClock");
+    yield return new TestCaseData(IrHost.Of(IrHostOp.MonotonicClock), "reads reading Clock").SetName("Host_MonotonicClock");
+    yield return new TestCaseData(IrHost.Of(IrHostOp.LocalOffset, instant), "reads reading Environment").SetName("Host_LocalOffset");
+    yield return new TestCaseData(IrHost.Of(IrHostOp.Sleep, instant), "writes writing Clock").SetName("Host_Sleep");
   }
 
   /// <summary>Each operation touches what its row says, no more: none is the worst case.</summary>
@@ -138,6 +143,37 @@ internal sealed class EffectResourceTests {
     var hosts = IrTree.Nodes(result.Functions[0].Body).OfType<IrHost>().ToList();
     Assert.That(hosts.Select(host => host.Op), Is.EqualTo(new[] { IrHostOp.WriteOutput, IrHostOp.WriteOutput }));
     Assert.That(hosts.Select(host => ((IrStrConst)host.Arguments[0]).Value), Is.EqualTo(new[] { "a", "b" }));
+  }
+
+  /// <summary>
+  /// The criterion of #1995 with the clock itself: an unused read of the wall clock between two writes of
+  /// standard output goes, and the writes stay, in their order.
+  /// </summary>
+  [Test]
+  public void AnUnusedClockRead_GoesAndThePrintsStayInOrder() {
+    var now = new IrLocal("now", IrType.I64);
+    var module = new IrModule("M", [new IrFunction("F", true, IrType.Void, [], [now], new IrBlock([
+      new IrExprStmt(IrHost.Of(IrHostOp.WriteOutput, S("a"))),
+      new IrDeclare(now, IrHost.Of(IrHostOp.WallClock)),
+      new IrExprStmt(IrHost.Of(IrHostOp.WriteOutput, S("b"))),
+      new IrReturn(null)]))]);
+    var result = new O0005DeadCode().Run(module, _ => true, (_, _) => { });
+    Assert.That(IrVerifier.Verify(result), Is.Empty);
+    var hosts = IrTree.Nodes(result.Functions[0].Body).OfType<IrHost>().ToList();
+    Assert.That(hosts.Select(host => ((IrStrConst)host.Arguments[0]).Value), Is.EqualTo(new[] { "a", "b" }));
+  }
+
+  /// <summary>A read of a clock does not cross a sleep, and a sleep is never removed.</summary>
+  [Test]
+  public void AClockRead_StaysOnItsSideOfASleep() {
+    var read = IrHostEffects.Of(IrHost.Of(IrHostOp.MonotonicClock));
+    var sleep = IrHostEffects.Of(IrHost.Of(IrHostOp.Sleep, new IrConst(IrType.I64, 1L)));
+    Assert.That((read.Commutes(sleep), sleep.Commutes(read)), Is.EqualTo((false, false)));
+    var module = new IrModule("M", [new IrFunction("F", true, IrType.Void, [], [], new IrBlock([
+      new IrExprStmt(IrHost.Of(IrHostOp.Sleep, new IrConst(IrType.I64, 1L))),
+      new IrReturn(null)]))]);
+    var result = new O0005DeadCode().Run(module, _ => true, (_, _) => { });
+    Assert.That(IrTree.Nodes(result.Functions[0].Body).OfType<IrHost>().Select(host => host.Op), Is.EqualTo(new[] { IrHostOp.Sleep }));
   }
 
   /// <summary>An unused read of a file stays: it moves the position of the handle.</summary>

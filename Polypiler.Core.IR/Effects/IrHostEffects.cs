@@ -12,6 +12,7 @@ public static class IrHostEffects {
 
   private static readonly IrPlace _environment = IrResources.Of(IrResourceKind.Environment);
   private static readonly IrPlace _files = IrResources.Of(IrResourceKind.FileSystem);
+  private static readonly IrPlace _clock = IrResources.Of(IrResourceKind.Clock);
 
   private static readonly IrEffects _environmentRead = Reading(_environment);
   private static readonly IrEffects _filesRead = Reading(_files);
@@ -37,7 +38,13 @@ public static class IrHostEffects {
     [IrHostOp.WriteFile] = _ => _filesWritten,
     [IrHostOp.Close] = _ => _filesWritten,
     [IrHostOp.Remove] = _ => _filesWritten,
-    [IrHostOp.Exists] = _ => _filesRead
+    [IrHostOp.Exists] = _ => _filesRead,
+    [IrHostOp.WallClock] = _ => Reading(_clock),
+    [IrHostOp.MonotonicClock] = _ => Reading(_clock),
+    // The offset of an instant is a function of the instant and of the zone the environment sets.
+    [IrHostOp.LocalOffset] = _ => _environmentRead,
+    // A sleep moves both clocks: no read of a clock crosses it.
+    [IrHostOp.Sleep] = _ => Writing(_clock)
   };
 
   /// <summary>Whether an operation has its row.</summary>
