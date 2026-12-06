@@ -149,8 +149,11 @@ public sealed class CppRunnerSteps : IDisposable {
     => Assert.That(Directory.Exists(this._compiled!.Directory) && Directory.EnumerateFileSystemEntries(this._compiled.Directory).Any(), Is.False);
 
   [When(@"^ExecuteFunction is called for the export ""([\w:]+)"" with the signature ""(.+)"" and the input image ""([0-9a-f]+)""$")]
-  public void ExecuteMalformed(string export, string signature, string image)
-    => this._failure = Assert.Throws<LanguageRunnerException>(() => this.Runner.ExecuteFunction(this._workspace.FullName, export, CppRunnerTests.Signature(signature), Images(image)));
+  public void ExecuteMalformed(string export, string signature, string image) {
+    // The runner is resolved first, so a missing toolchain ends the scenario as inconclusive, not as the expected refusal.
+    var runner = this.Runner;
+    this._failure = Assert.Throws<LanguageRunnerException>(() => runner.ExecuteFunction(this._workspace.FullName, export, CppRunnerTests.Signature(signature), Images(image)));
+  }
 
   [Then(@"^the operation fails with diagnostic (PLY\d{4})$")]
   public void FailsWith(string code) => Assert.That(this._failure!.Diagnostics.Select(diagnostic => diagnostic.Code), Is.EqualTo(new[] { code }));

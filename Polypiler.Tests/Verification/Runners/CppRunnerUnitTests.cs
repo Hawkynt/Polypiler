@@ -43,7 +43,16 @@ public sealed class CppRunnerUnitTests {
     => Result(RunOutcome.BuildFailed, -1, "", "", Diagnostic.Create(RunnerDiagnostics.BuildFailed, null, compiler, 1) with { Cause = output });
 
   private static RunResult Built(string program)
-    => Result(RunOutcome.Completed, 0) with { Collected = new Dictionary<string, ReadOnlyMemory<byte>>(StringComparer.Ordinal) { [program] = new byte[] { 0x7f, (byte)'E' } } };
+    => Result(RunOutcome.Completed, 0) with { Collected = new Dictionary<string, ReadOnlyMemory<byte>>(StringComparer.Ordinal) { [Exe(program)] = new byte[] { 0x7f, (byte)'E' } } };
+
+  /// <summary>The file name of a program on this host: with <c>.exe</c> on Windows, as <see cref="CppRunnerOptions.Program"/> names it.</summary>
+  private static string Exe(string program) => program + (OperatingSystem.IsWindows() ? ".exe" : "");
+
+  /// <summary>How the runner names a status that ends the driver: a POSIX status above 128 is the signal's, a Windows one is the exit code.</summary>
+  private static string Ended(int exitCode, int signal) => OperatingSystem.IsWindows() ? $"exit code {exitCode}" : $"signal {signal}";
+
+  /// <summary>The status <c>abort()</c> ends a process with: 128 and <c>SIGABRT</c> on POSIX, 3 on Windows.</summary>
+  private static int AbortStatus => OperatingSystem.IsWindows() ? 3 : 134;
 
   private static RunResult Probe(string type) => Result(RunOutcome.Completed, 0, "{\"id\":\"0x1\",\"kind\":\"VarDecl\",\"name\":\"" + CppSignatureReader.ProbeVariable + "\",\"type\":{\"qualType\":\"" + type + "\"}}");
 
@@ -443,16 +452,16 @@ public sealed class CppRunnerUnitTests {
     var compiled = this.Runner(runner, _two with { WithoutSanitizers = new HashSet<string> { "msvc" } }).Compile(Input());
 
     Assert.That(compiled.Outcome, Is.EqualTo(RunOutcome.Completed), string.Join("\n", compiled.Diagnostics));
-    Assert.That(File.ReadAllLines(Path.Combine(compiled.Directory, "build.txt")), Is.EqualTo(new[] { "add", "driver-gcc-sanitize", "driver-clang-sanitize" }));
-    Assert.That(File.Exists(Path.Combine(compiled.Directory, "driver-clang-sanitize")), Is.True);
+    Assert.That(File.ReadAllLines(Path.Combine(compiled.Directory, "build.txt")), Is.EqualTo(new[] { "add", Exe("driver-gcc-sanitize"), Exe("driver-clang-sanitize") }));
+    Assert.That(File.Exists(Path.Combine(compiled.Directory, Exe("driver-clang-sanitize"))), Is.True);
     var probe = runner.Plans[0];
     Assert.That(probe.Execute.Toolchain, Is.EqualTo(CppRunner.Clang));
     Assert.That(probe.Execute.Arguments, Does.Contain("-ast-dump-filter=polypiler_probe_export").And.Not.Contain("-O2").And.Not.Contain("-pedantic-errors"));
     Assert.That(probe.Files.Keys, Is.EquivalentTo(new[] { "add.cpp", "notes.txt", CppSignatureReader.ProbeFile }));
     var build = runner.Plans[1];
-    Assert.That((build.Build[0].Toolchain, string.Join(" ", build.Build[0].Arguments.TakeLast(5))), Is.EqualTo((CppRunner.Gcc, CppDriverGenerator.FileName + " -o driver-gcc-sanitize -lstdc++ -lm")));
+    Assert.That((build.Build[0].Toolchain, string.Join(" ", build.Build[0].Arguments.TakeLast(5))), Is.EqualTo((CppRunner.Gcc, CppDriverGenerator.FileName + " -o " + Exe("driver-gcc-sanitize") + " -lstdc++ -lm")));
     Assert.That(build.Files.Keys, Does.Contain(CppDriverGenerator.FileName));
-    Assert.That(build.Collect, Is.EqualTo(new[] { "driver-gcc-sanitize" }));
+    Assert.That(build.Collect, Is.EqualTo(new[] { Exe("driver-gcc-sanitize") }));
     Assert.That(runner.Plans[2].Build[0].Arguments[0], Is.EqualTo("--driver-mode=g++"));
   }
 
@@ -567,8 +576,15 @@ public sealed class CppRunnerUnitTests {
 
   [Test]
   public void ExecuteFunction_WithADeathAsTheLastCall_StartsTheDriverOnce() {
-    var runner = new Scripted(Result(RunOutcome.Completed, 134, "03000000\n", Ready + "terminate called\n"));
+    var runner = new Scripted(Result(RunOutcome.Completed, AbortStatus, "03000000\n", Ready + "terminate called\n"));
     var cpp = this.Runner(runner);
+    if (OperatingSystem.IsWindows()) {
+      // A Windows status carries no signal, so an abort with nothing on standard error is no trap of the call.
+      var error = Assert.Throws<LanguageRunnerException>(() => cpp.ExecuteFunction(this.Build("add", "driver-gcc-sanitize"), "add", _ints, Pairs(2)))!;
+      Assert.That(error.Diagnostics.Last().Code, Is.EqualTo("PLY1492"));
+      return;
+    }
+
     var outcomes = cpp.ExecuteFunction(this.Build("add", "driver-gcc-sanitize"), "add", _ints, Pairs(2));
 
     Assert.That((outcomes[1].Trap!.ToString(), outcomes[1].NativeTrapName, cpp.DriverStarts), Is.EqualTo(("other:Abort", "Abort", 1)));
@@ -591,7 +607,6 @@ public sealed class CppRunnerUnitTests {
   }
 
   [TestCase(1, "", "", "the C++ driver died outside a call with exit code 1: ")]
-  [TestCase(134, "", "boom", "the C++ driver died outside a call with signal 6: boom")]
   [TestCase(1, "03000000\n", Ready + "nothing to read", "the C++ driver died outside a call with exit code 1: polypiler-driver: ready\nnothing to read")]
   [TestCase(3, "", Ready + "exit 3", "the C++ driver died outside a call with exit code 3: polypiler-driver: ready\nexit 3")]
   [TestCase(97, "", Ready, "the driver could not read input line 1: it does not decode completely under the signature")]
@@ -600,6 +615,14 @@ public sealed class CppRunnerUnitTests {
     var error = Assert.Throws<LanguageRunnerException>(() => this.Runner(runner).ExecuteFunction(this.Build("add", "driver-gcc-sanitize"), "add", _ints, Pairs(1)))!;
 
     Assert.That(error.Diagnostics.Last().Message, Is.EqualTo(message));
+  }
+
+  [Test]
+  public void ExecuteFunction_ReportsADriverKilledOutsideACall_WithTheSignalOfThePlatform() {
+    var runner = new Scripted(Result(RunOutcome.Completed, 134, "", "boom"));
+    var error = Assert.Throws<LanguageRunnerException>(() => this.Runner(runner).ExecuteFunction(this.Build("add", "driver-gcc-sanitize"), "add", _ints, Pairs(1)))!;
+
+    Assert.That(error.Diagnostics.Last().Message, Is.EqualTo($"the C++ driver died outside a call with {Ended(134, 6)}: boom"));
   }
 
   [Test]
@@ -708,7 +731,7 @@ public sealed class CppRunnerUnitTests {
     Assert.That(Assert.Throws<LanguageRunnerException>(() => this.Runner(new Scripted(timedOut), doctest: header).RunTests(project))!.Diagnostics.Single().Code, Is.EqualTo("PLY0031"));
 
     var silent = Assert.Throws<LanguageRunnerException>(() => this.Runner(new Scripted(Result(RunOutcome.Completed, 139, "", "crashed\n")), doctest: header).RunTests(project))!;
-    Assert.That(silent.Diagnostics.Single().Message, Is.EqualTo("the C++ driver died outside a call with signal 11: crashed"));
+    Assert.That(silent.Diagnostics.Single().Message, Is.EqualTo($"the C++ driver died outside a call with {Ended(139, 11)}: crashed"));
 
     Assert.That(() => this.Runner(new Scripted()).RunTests(project), Throws.TypeOf<LanguageRunnerException>().With.Message.EqualTo("the C++ runner was created without the doctest header"));
     Assert.That(() => this.Runner(new Scripted(), doctest: header).RunTests(" "), Throws.ArgumentException);
