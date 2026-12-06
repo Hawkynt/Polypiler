@@ -53,7 +53,8 @@ public sealed class RuleContext {
     this.Function = function;
     this.Target = target;
     this._parameters = [.. function.Parameters];
-    foreach (var statement in IrStatements.All(function.Body)) {
+    // The statements in the body of a block value write their variables as well (#2019).
+    foreach (var statement in IrStatements.Executed(function.Body)) {
       switch (statement) {
         case IrAssign assign:
           this.Count(assign.Local);

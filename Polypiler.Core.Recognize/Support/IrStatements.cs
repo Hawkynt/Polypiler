@@ -40,26 +40,38 @@ public static class IrStatements {
       yield return nested;
   }
 
+  /// <summary>
+  /// Every statement that runs as part of a statement: those of <see cref="All"/>, and those of the bodies
+  /// of the block values its expressions hold, at any depth (#2019).
+  /// </summary>
+  /// <param name="statement">The statement.</param>
+  /// <returns>The statements, those of the blocks first.</returns>
+  public static IEnumerable<IrStmt> Executed(IrStmt statement) => All(statement).Concat(AllExpressions(statement).SelectMany(IrShape.Nodes)
+    .OfType<IrBlockValue>().SelectMany(block => All(block.Body)));
+
   /// <summary>Every expression a statement evaluates, those of its blocks included.</summary>
   /// <param name="statement">The statement.</param>
   /// <returns>The top-level expressions.</returns>
   public static IEnumerable<IrExpr> AllExpressions(IrStmt statement) => All(statement).SelectMany(Expressions);
 
-  /// <summary>Whether a statement reads or writes a variable anywhere.</summary>
+  /// <summary>Whether a statement reads or writes a variable anywhere, in the body of a block value too.</summary>
   /// <param name="statement">The statement.</param>
   /// <param name="local">The variable.</param>
   /// <returns><see langword="true"/> when it names the variable.</returns>
   public static bool Mentions(IrStmt statement, IrLocal local)
-    => All(statement).Any(inner => inner is IrAssign assign && assign.Local == local || inner is IrDeclare declare && declare.Local == local
+    => Executed(statement).Any(inner => inner is IrAssign assign && assign.Local == local || inner is IrDeclare declare && declare.Local == local
         || inner is IrUsing scope && scope.Resource == local || inner is IrForEachSequence loop && loop.Element == local)
       || AllExpressions(statement).Any(expression => IrShape.Reads(expression, local));
 
-  /// <summary>The variables a statement writes anywhere: by assignment, declaration, step, or a store into one of their fields.</summary>
+  /// <summary>
+  /// The variables a statement writes anywhere, in the body of a block value too: by assignment,
+  /// declaration, step, or a store into one of their fields.
+  /// </summary>
   /// <param name="statement">The statement.</param>
   /// <returns>Each variable once.</returns>
   public static IReadOnlyCollection<IrLocal> Writes(IrStmt statement) {
     var written = new List<IrLocal>();
-    foreach (var inner in All(statement))
+    foreach (var inner in Executed(statement))
       if (inner is IrAssign assign)
         written.Add(assign.Local);
       else if (inner is IrDeclare declare)
@@ -92,6 +104,6 @@ public static class IrStatements {
   /// <summary>Whether a statement may leave its block other than by running to its end: a break, a continue or a return anywhere in it.</summary>
   /// <param name="statement">The statement.</param>
   /// <returns><see langword="true"/> when it holds a jump.</returns>
-  public static bool Jumps(IrStmt statement) => All(statement).Any(inner => inner is IrBreak or IrContinue or IrReturn);
+  public static bool Jumps(IrStmt statement) => Executed(statement).Any(inner => inner is IrBreak or IrContinue or IrReturn);
 
 }
