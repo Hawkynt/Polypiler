@@ -158,8 +158,14 @@ evaluation, and a trap of the binding, ahead of the arguments before them, which
 those have no effect; the binding function is exact always, and both closures it makes share its
 parameters, so the place is evaluated once. A local whose reference is passed becomes a captured variable, which each
 target already shares between the function and its closures. The box is exact under aliasing: two
-accessors of one place see each other's writes. A public function with a reference parameter takes a
-box from its callers outside the module too.
+accessors of one place see each other's writes.
+
+An exported function keeps its native signature for callers outside the module, by the pattern #2055
+uses for optional sets: on a box target the public function of that name takes the target's native
+form of the parameter and calls a private implementation `<name>Refs` that takes the box, binding the
+box to the caller's value; a target without a native form of a reference parameter refuses the
+exported function by name. `ReferenceLegalization.Accessors` of step 1 boxes every function alike;
+the wrapper comes with the first backend that writes the box (step 2).
 
 **Where a target's rules are narrower than the IR's.** Rust refuses two `&mut` of one place in one
 call. Some classic VB targets pass a property by copy. Each backend refuses such a case by name or
