@@ -182,7 +182,7 @@ public static partial class VBScriptEmitter {
       bodyText.Append(prologue);
       this.EmitBlock(lambda.Body, bodyText, 2);
 
-      var isSub = lambda.ReturnType == IrType.Void;
+      var isSub = lambda.ReturnType.Representation == IrType.Void;
       cls.Append(isSub ? "  Public Sub Invoke(" : "  Public Function Invoke(");
       cls.AppendJoin(", ", paramDecls);
       cls.Append(")\n");
@@ -240,7 +240,7 @@ public static partial class VBScriptEmitter {
         var pDecls = sig.Parameters.Select((p, i) => $"{(p.IsArray ? "ByRef" : "ByVal")} p_{i.ToString(CultureInfo.InvariantCulture)}").ToList();
         var pArgs = Enumerable.Range(0, pDecls.Count).Select(i => $"p_{i.ToString(CultureInfo.InvariantCulture)}");
         cls.Append("Class ").Append(className).Append('\n');
-        if (sig.Result == IrType.Void) {
+        if (sig.Result.Representation == IrType.Void) {
           cls.Append("  Public Sub Invoke(").AppendJoin(", ", pDecls).Append(")\n");
           cls.Append("    Call ").Append(targetFn).Append('(').AppendJoin(", ", pArgs).Append(")\n");
           cls.Append("  End Sub\n");
@@ -273,7 +273,7 @@ public static partial class VBScriptEmitter {
         var cls = new StringBuilder();
         cls.Append("Class ").Append(className).Append('\n');
         cls.Append("  Public recv\n");
-        if (sig.Result == IrType.Void) {
+        if (sig.Result.Representation == IrType.Void) {
           cls.Append("  Public Sub Invoke(").AppendJoin(", ", pDecls).Append(")\n");
           cls.Append("    Call ").Append(callTarget).Append('\n');
           cls.Append("  End Sub\n");
@@ -505,7 +505,7 @@ public static partial class VBScriptEmitter {
             pre.Append(pad).Append("Set ").Append(t).Append(" = ").Append(evaluated).Append('\n');
             taskTemps.Add(t);
           }
-          var isVoid = asyncExpr.Type.Element == IrType.Void ? "True" : "False";
+          var isVoid = asyncExpr.Type.Element?.Representation == IrType.Void ? "True" : "False";
           return $"ply_task_when_all(Array({string.Join(", ", taskTemps)}), {isVoid})";
         }
       }
