@@ -198,10 +198,13 @@ internal sealed partial class PerlLowerer {
     // A single array target: `my @a = (1, 2, 3);`, `@m = (0, @l)`.
     if (lhsItems is [PerlVariable { Sigil: '@', Lexical: { } arrSlot } array]) {
       // An array declared before keeps its element type; a map or a grep alone gives a new list of its own (#1906).
+      // One that is later given elements of another kind holds scalars of any kind from its declaration on:
+      // the lowering runs again with it widened (#1977).
       var declared = this.TryLocal(arrSlot, out var existing);
-      var init = !declared && rhsItems is [var only] && this.IsListCall(only)
+      var held = declared ? existing!.Type.Element : this._widened.Contains(arrSlot) ? IrType.Variant : null;
+      var init = !declared && held is null && rhsItems is [var only] && this.IsListCall(only)
         ? this.LiftExpr(only, PerlWant.List)
-        : this.ListOfItems(rhsItems, statements, declared ? existing!.Type.Element : null);
+        : this.ListOfItems(rhsItems, statements, held, declared ? arrSlot : null);
       if (declared)
         statements.Add(new IrAssign(existing!, init));
       else {
@@ -326,7 +329,7 @@ internal sealed partial class PerlLowerer {
   /// A list with an array among its items is gathered into a list of its own first, so that the target
   /// may stand on the right side (#1915). An array of another element type is refused.
   /// </summary>
-  private IrExpr ListOfItems(IReadOnlyList<PerlExpr> rhsItems, List<IrStmt> statements, IrType? held = null) {
+  private IrExpr ListOfItems(IReadOnlyList<PerlExpr> rhsItems, List<IrStmt> statements, IrType? held = null, PerlLexical? array = null) {
     var items = rhsItems.Select(item => (Spread: IsArrayItem(item) || this.IsListCall(item), Value: this.LiftExpr(item, PerlWant.List))).ToArray();
     var types = items.Select(item => item.Spread ? item.Value.Type.Element! : item.Value.Type).ToArray();
     // The items share one type, an array declared before (a package variable's too, #1945) keeps its own, the wider of numbers of one kind, or are scalars of any kind (#1953).
@@ -346,7 +349,7 @@ internal sealed partial class PerlLowerer {
       var inner = value.Type.Element!;
       // The elements of an array among scalars of any kind are boxed one by one.
       if (inner != elemType && !elemType.IsVariant)
-        throw this.Fail(PerlFrontend.ArrayUnsupported, $"an array of {inner} in a list of {elemType}");
+        throw array is null ? this.Fail(PerlFrontend.ArrayUnsupported, $"an array of {inner} in a list of {elemType}") : new WidenArray(array);
       var element = this.TempLocal(inner, "_e");
       var source = value.Type.IsArray ? new IrCollection(IrCollectionOp.ListFromArray, IrType.List(inner), [value]) : value;
       statements.Add(new IrForEachCollection(source, EnumerationMode.Live, element, null,
