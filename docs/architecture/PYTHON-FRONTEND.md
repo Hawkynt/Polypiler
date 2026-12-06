@@ -119,10 +119,20 @@ where the `def` stands. The value of an expression is worked out by lowering it 
 running the IR in the interpreter; the source is never run. What the statements may hold is constant:
 numbers, strings, bytes, tuples, and lists of ints, floats or enum members built by displays or
 comprehensions, which become global arrays nothing writes. A module-level call of a function or a
-class of the module, an object, and a statement that raises at import are `PLY1810`, and so is a
-default that calls a function or a class of the module, of a function, a method, a nested function
-or a dataclass field (#1380); a default of a built-in call such as `abs(-3)`, or of an enum member by its value such as `E(2)`,
-is evaluated once. A name
+class of the module, an object, and a statement that raises at import are `PLY1810`. A default of a
+built-in call such as `abs(-3)`, or of an enum member by its value such as `E(2)`, is evaluated once.
+A default that calls a function or a class of the module, of a function, a method or a dataclass
+field, is a variable of the module of its own (#2018). The module's initializer gives it its value
+once, in the order the defs run, and every call without the argument reads it, so a list or an object
+made there is shared by those calls as CPython shares it. Such a default is refused with `PLY1810`
+in three cases:
+
+- it belongs to a nested function, whose def runs each time the enclosing function runs (#1380);
+- the code it calls reads or writes a variable of the module, because the initializer runs after
+  every variable has its first value and not where the def stands;
+- its value is a tuple, which no variable of the module holds.
+
+A default that raises when the module is imported is refused as such a statement is. A name
 functions assign through `global` is a global variable of the IR: a number, a truth value or a str,
 or a variant where functions assign it values of several of these types (#1985). One that starts as
 `None` is an optional of what functions assign it, a variant where they assign several types or
