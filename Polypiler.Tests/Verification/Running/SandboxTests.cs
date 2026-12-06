@@ -268,7 +268,10 @@ public sealed class SandboxTests {
       ["LANG"] = "C.UTF-8",
       ["TZ"] = "UTC",
       ["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1",
-      ["DOTNET_NOLOGO"] = "1"
+      ["DOTNET_NOLOGO"] = "1",
+      ["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0",
+      ["MSBUILDDISABLENODEREUSE"] = "1",
+      ["UseSharedCompilation"] = "false"
     };
     if (OperatingSystem.IsWindows()) {
       var system = Environment.GetFolderPath(Environment.SpecialFolder.Windows);

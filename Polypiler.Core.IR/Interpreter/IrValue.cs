@@ -42,7 +42,7 @@ public sealed record IrValue {
   /// <returns>Whether it is scalar.</returns>
   public static bool IsScalar(IrType type) {
     ArgumentNullException.ThrowIfNull(type);
-    return type == IrType.Bool || type.IsInteger || type.IsFloat || type.IsBigInt;
+    return type.Representation == IrType.Bool || type.IsInteger || type.IsFloat || type.IsBigInt;
   }
 
   /// <summary>A truth value.</summary>
@@ -58,10 +58,10 @@ public sealed record IrValue {
   /// <exception cref="ArgumentOutOfRangeException"><paramref name="value"/> is no value of the type.</exception>
   public static IrValue Of(IrType type, long value) {
     ArgumentNullException.ThrowIfNull(type);
-    if (!type.IsInteger && type != IrType.Bool)
+    if (!type.IsInteger && type.Representation != IrType.Bool)
       throw new ArgumentException($"{type} is neither an integer type nor bool.", nameof(type));
 
-    var (low, high) = type == IrType.Bool ? (Int128.Zero, Int128.One) : (IrOperators.Minimum(type), IrOperators.Maximum(type));
+    var (low, high) = type.Representation == IrType.Bool ? (Int128.Zero, Int128.One) : (IrOperators.Minimum(type), IrOperators.Maximum(type));
     if (value < low || value > high)
       throw new ArgumentOutOfRangeException(nameof(value), value, $"no value of {type}");
 
@@ -120,6 +120,6 @@ public sealed record IrValue {
   };
 
   /// <summary>The width of the bit pattern of a type of fixed width.</summary>
-  private static int Width(IrType type) => type == IrType.Bool ? 1 : type.IsFloat ? type.Size * 8 : type.Bits;
+  private static int Width(IrType type) => type.Representation == IrType.Bool ? 1 : type.IsFloat ? type.Size * 8 : type.Bits;
 
 }
