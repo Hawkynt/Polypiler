@@ -124,7 +124,11 @@ default that calls a function or a class of the module, of a function, a method,
 or a dataclass field (#1380); a default of a built-in call such as `abs(-3)`, or of an enum member by its value such as `E(2)`,
 is evaluated once. A name
 functions assign through `global` is a global variable of the IR: a number, a truth value or a str,
-or a variant where functions assign it values of several of these types (#1985).
+or a variant where functions assign it values of several of these types (#1985). One that starts as
+`None` is an optional of what functions assign it, a variant where they assign several types or
+nothing but `None` (#2011): `_instance = None` with `if _instance is None: _instance = compute()`
+computes once. `str()`, `repr()` and the f-string of an optional number or str write `None` or the
+value's own text.
 
 ## Types
 
