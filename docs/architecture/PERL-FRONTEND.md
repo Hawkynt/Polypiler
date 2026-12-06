@@ -114,17 +114,130 @@ last statement of a sub) - a postfix increment in void context is a prefix one, 
 void context a branch; and it reads packages, exports (`our @EXPORT`/`@EXPORT_OK`), `@ISA`,
 `use parent`/`use base` and Moose's `has`/`extends`/`with`/`requires` from the tree.
 
-No statement is dropped (#1908). At the top level, what compiles to no code is skipped: subs, `use`,
-`package NAME;`, empty phase blocks, constant statements such as `1;`, and `my` or `our` without a
-value. So is what the frontend reads as a declaration:
+The top-level statements that run when perl runs the file are a script's program (#1900). In their
+order they become the public function `main` of the module, which takes nothing and returns nothing
+(`main_` where a sub of the file is named `main`). Its `my` variables are its locals. What compiles to
+no code stays out: subs, `use`, `package NAME;`, empty phase blocks, constant statements such as `1;`,
+and `my` or `our` without a value. So does what the frontend reads as a declaration:
 - constant values of `@ISA`, `@EXPORT`, `@EXPORT_OK`, `%EXPORT_TAGS` and `$VERSION`;
 - Moose's directives and `fieldhash`, where no sub of the file has that name;
 - `__PACKAGE__->meta->make_immutable`.
 
-Any other top-level code is refused with `PLY1730` at its line, and so is the code of an `END`,
-`INIT`, `CHECK` or `UNITCHECK` block. A `Test::More` file runs its statements in order. Its assertions
-throw when they fail, and `diag` and `note` write as Test::More writes them. `is_deeply`, an assertion
-missing its arguments and `cmp_ok` with an operator other than `==` are refused.
+A file of subs and declarations alone has no `main`.
+
+A top-level `my` scalar, list or hash that a sub uses, named or anonymous, is the module's state
+(#1903): a global of the module, named after the variable (`n_2` where a sub is named `n`). It keeps its
+value from one call to the next, as the variable of perl's file pad does. Each function reads and writes
+it through a local that stands in for it, and a pass replaces that local with the global once the
+functions are lowered. Its type is the one its declaration gives it in `main`, found by lowering `main`
+once and dropping the result. Before its declaration runs it holds `undef`, or an empty list or hash.
+The declaration assigns it where `main` reaches it. A `my` without a value keeps what a sub stored
+before, as perl's does: perl clears a lexical when its scope is left, not where it is declared. A list
+assigned to a hash replaces the hash. Still refused, from the enclosing scope as before: a variable
+declared as a fixed array or a reference, a lexical of a nested block, one a method uses, and one
+declared after the first statement `main` refuses.
+
+Package variables (#1945, perlmod "Packages" and "Symbol Tables"): a scalar, an array or a hash that no
+pad holds is the entry of the current package's symbol table, `$Pkg::name` and `$::name` (main) name one
+explicitly, and an `our` declaration aliases the entry for the rest of its scope. Both parsers bind such a
+name to one entry per package, sigil and name - a lexical of the kind `Package` that no pad lists, so
+the outline of the pads stays perl's - and leave perl's special variables (`$_`, `@ARGV`, `%ENV`, `$a`,
+`$b`, ...) and the arrays the module system reads (`@ISA`, `@EXPORT`, `$VERSION`, ...) unbound. Each entry
+is a global of the module, kept as the state of a script is and shared by every function: a scalar of any
+kind, a list or a map of scalars of any kind, `undef` or empty before any assignment. The global of a
+package other than `main` is named after it (`A_B_x`). `local` of a package variable, typeglobs and
+symbolic references stay refused.
+
+ntheory (Math::Prime::Util, #1966): `use ntheory` and `use Math::Prime::Util` with a list of names or
+`:all` import `is_prime`, `primes`, `divisors`, `factor` and `divisor_sum`, which also answer to their
+qualified names; a sub of the file's own keeps its name. Each call becomes a helper of the module over
+64-bit signed integers: `is_prime` is 2 for a prime and 0 otherwise (trial division by the primes to 37,
+then Miller-Rabin with the bases 2, 7, 61 below 2^32 and Sinclair's seven bases above), `primes` a
+reference to a new array of the primes in a range (a segmented sieve to an end of 2^34, every number
+tested past it), `factor` the prime factors with multiplicity and `divisors` the divisors, both ascending
+and their count in scalar context, `divisor_sum` their sum, which overflows rather than wraps. An argument
+is read as ntheory reads it - an integer as it is, anything else by its text, a sign and digits - and a
+wrong one dies with ntheory's message (`Parameter '-5' must be a non-negative integer`); an integer
+beyond 64 bits is refused when it runs. The other functions of ntheory stay refused with `PLY1733`.
+
+`sprintf FORMAT, LIST` and `printf FORMAT, LIST` take a constant format (#1904), which the lowering
+parses into literal text and directives: `%%`, `%c`, `%s`, `%d`/`%i`/`%D`, `%u`/`%U`, `%o`/`%O`, `%x`,
+`%X`, `%b`, `%B`, `%e`, `%E`, `%f`, `%F`, `%g`, `%G`, with the flags space, `+`, `-`, `0` and `#`, a
+width and a precision as digits, `*` or `*N$`, an explicit index `N$` and the size modifiers perl
+ignores. Each directive is the call of a helper with its flags, width and precision. A number's
+directive takes perl's IV of the argument, an infinity or a NaN as `Inf`, `-Inf` or `NaN`, and for a
+float the digits C's `printf` writes: the exact binary value rounded half to even, so `%.2f` of 0.125
+is `0.12` and `%.0f` of 2.5 is `2`. Those digits come from the functions Python's format specs use
+too, `FloatTextFunctions` of the IR, which the module carries under the frontend's prefix. A missing
+argument is `undef`, an extra one is evaluated and ignored, and a directive perl does not know writes
+itself. `printf` writes the text as `print` writes its items. Refused with `PLY1722`: a format that is
+not a constant, `%n`, `%p`, `%a` and the vector flag, an array or a list as an argument, arguments
+read twice, out of their order or not at all unless they are variables or constants, and `printf`
+used as a value. `tests/fixtures/perl/sprintf` holds the cases and perl's text of each.
+
+A scalar assignment whose value is used (#1905) - in a condition of `if`, `while`, `until` or a
+statement modifier, under `or` and `and`, in an operand or a `return` - assigns in front of the statement
+that holds it, and the variable is read where the assignment stood; a loop's condition assigns at the top
+of each iteration, which ends the loop where it fails. That keeps perl's order only where nothing comes
+first, so the assignment must lie on the path perl evaluates first, after variables and constants alone
+and none of them the variable it assigns. An assignment after a call or a read of its variable, one a
+short-circuit or a branch of a conditional may skip, a list assignment as a value and one in an `elsif`
+condition stay refused. `||=`, `&&=` and `//=` assign where the target is false, true or undefined;
+`&&=` on a hash element is refused, as perl creates the missing element as `undef`. A list assignment
+whose last target is an array or a hash gives the leading scalars the first values (`undef` past the end)
+and the array the rest, or the hash their pairs. `$| = 1` with a constant changes nothing. A hash
+element that is missing reads as the empty text.
+
+`map` and `grep` (#1906), in the block and the expression form, run where they stand: the loop over
+the list is the body of a function called there, so they work in any expression. Each element of the
+list is `$_` in turn. Where the list is one array (`@a`, `@$r`), `$_` is its element and a write to `$_`
+writes the array. Any other list (ranges, values, arrays, other `map`s and `grep`s) is gathered first,
+so a write to `$_` changes only the copy; where a scalar variable is among its items, a write to `$_` is
+refused with `PLY1720`. The block's last statement gives `map` its values in list context: none (`()`,
+a conditional's empty branch), one, or several (`$_ => 1`, `($_, $_)`, an array). The values share the
+type they all have, a wider number, or a scalar of any kind. `grep` keeps the elements whose value is
+true. In scalar context either gives the number of values. Assigned to a hash, the values pair up as
+keys and values. A `return` in the block, or a block that ends in a statement such as `if`, is refused
+with `PLY1710`. A `next` or `last` that leaves the block is refused with `PLY1711`. A range that is not
+of integers is refused with `PLY1710`, and a `map` among other items assigned to a hash with `PLY1741`.
+
+`shift` and `pop` (#1907) give the element they remove, `undef` when the array is empty: a scalar of
+any kind for an array of scalars of any kind or of strings, an optional or a reference otherwise; as a
+statement on an empty array they do nothing. Without an array they take `@_`. A sub that shifts past its
+leading `my $a = shift;` statements, or pops, takes its arguments as one list, so `my $c = shift; my %o =
+@_;` and `while (defined(my $v = shift))` work; an anonymous sub that does takes a list of scalars of
+any kind, which its calls gather. `push` and `unshift` add every value of their list in order (an array
+among them as its elements) and give the new number of elements. A hash assigned one array takes its
+pairs. A scalar assignment as the last statement of a sub is its value. A `shift` outside any sub, of
+`@ARGV`, stays refused with `PLY1720`.
+
+An array interpolated into a string (`"@a"`, `"@$r"`, `"@{$r}"`, #1949) is its elements joined with
+`$"`: a single space, or the constant a `local $" = '...';` statement gives it until the end of its
+block. `$"` is dynamically scoped, so while a separator other than the space holds, a call of a sub that
+may read it (one that interpolates an array, reads `$"` or calls what the file does not name), a call
+through a reference, a method call and an anonymous sub that may read it are refused with `PLY1743`, as
+are `$"` assigned without `local` and a separator not known when translating.
+
+`sort keys %h` and `sort values %h` without a comparator (#1950) are a new list of the keys, or of the
+values, sorted stably by their text compared by code point, as perl's default `cmp` orders them; the
+values keep their type. They go wherever a list goes: `join`, `print`, an array assignment, `foreach`,
+`map` and `grep`. `keys` and `values` without `sort` stay refused with `PLY1741`, as perl's hash order
+is not any target's, and so does `sort` of anything else or with a comparator. A number used as a key of
+a hash literal (`10 => 3`) is stored as its text.
+
+No statement is dropped (#1908). Any other top-level statement runs in `main`: a sub of the file
+named like a Moose directive is called, and a declaration whose value is computed runs. The code of an
+`END`, `INIT`, `CHECK` or `UNITCHECK` block is refused with `PLY1730`. A `Test::More` file runs its
+statements in order. Its assertions throw when they fail, and `diag` and `note` write as Test::More
+writes them. `is_deeply`, an assertion missing its arguments and `cmp_ok` with an operator other than
+`==` are refused.
+
+`print LIST` and `say LIST` write to standard output, or to standard error after `STDERR`. Each item
+is written as `.` converts it, and an array writes its elements one after another. There is no
+separator and no terminator (`$,` and `$\` unset). `say` ends the line, and no item writes `$_`. A text
+whose last item is a literal ending in `\n` is the IR's line write, which every target has. Any other
+text is the host's write (ADR 0010). As the last statement of a sub, `print` returns 1. A file handle
+other than `STDOUT` and `STDERR`, and `print` as a value, are refused.
 
 ## Scalars
 
@@ -186,6 +299,26 @@ above: `list<i32>` when every caller passes integers, one private copy per type 
 callers disagree or others may call the sub, and `list<variant>` only where a call mixes types or passes
 a variant. A flattened array or hash argument and an `@array` unpacked from such an `@_` are refused.
 
+A parameter the body calls methods on (`$p->m(...)`) takes the class or role its callers pass by the
+same rules (#1888). The first lowering only records the calls, and the second types the receiver. A
+private sub whose callers pass several classes is called only through its copies (`_area__Sq`,
+`_area__Dbl`), so the sub itself is not emitted. A receiver that some caller passes no object to, or the
+original of a sub others may call, stays a variant.
+
+A method call on a variant dispatches by the class of the object it holds (#1889). The file's classes
+are a closed world. One function per method name and argument count (`PerlMethod_area_0`) tests the
+object's class, most derived first, and calls the method, a Moose reader or a Moose writer that class
+has. Other values die with perl's message:
+- an object of a class without the method: `Can't locate object method "m" via package "Box"`;
+- `undef`: `Can't call method "m" on an undefined value`;
+- an unblessed reference: `Can't call method "m" on unblessed reference`;
+- the empty string: `Can't call method "m" without a package or object reference`;
+- any other text: `Can't locate object method "m" via package "<text>"`, since the subset takes no
+  class by name.
+
+A method no class of the file has is still refused. An object of the file's classes boxes into a variant
+as an object reference.
+
 ## Subset
 
 | Perl | IR |
@@ -197,6 +330,7 @@ a variant. A flattened array or hash argument and an `@array` unpacked from such
 | subs with `@_`, `shift`, `$_[N]`, signatures; closures over lexicals; packages and exports | functions, lambdas |
 | constant-key hashes as records, computed-key hashes as maps, `exists`, `delete`, `scalar(keys %h)` | classes and maps |
 | `die`, `eval`, `try`/`catch`/`finally` | exceptions |
+| a script's top-level code; `print`, `say` to `STDOUT` and `STDERR` | the function `main`; line writes and the host's writes |
 | blessed-hash, inside-out and Moose classes and roles | classes and interfaces |
 
 ## Diagnostics

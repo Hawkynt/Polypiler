@@ -43,7 +43,11 @@ the inner exception.
 #1760). Besides the message it has two read-only fields: `Kind`, the `i32` of an `IrIoErrorKind` (0
 `Other`, 1 `NotFound`, 2 `PermissionDenied`, 3 `AlreadyExists`, 4 `IsADirectory`, 5 `NotADirectory`,
 6 `InvalidData`), and `Path`, the path it concerns or `null`. An `IoError` a module makes itself has
-the kind `Other` and no path. The IR knows no language's names for it: each language's semantics
+no path and the kind `Other`, or with the constructor `IoError..ctor(str,i32)`
+(`IrExceptionClass.IoErrorOfKind`, #1851) the kind it names: a decode that fails is no operation of
+the host and fails with `InvalidData`. C# constructs it as `new IoError(message, kind)`, JavaScript
+as `new IoError(message, kind)`; every other backend refuses a module that makes one of a kind or
+reads its `Kind` or `Path`: "an IoError of a kind cannot be expressed in …: it has no file system". The IR knows no language's names for it: each language's semantics
 table maps the kind onto its own classes. C# nests `public sealed class IoError :
 System.IO.IOException` with the public fields `Kind` and `Path`; JavaScript declares the error class
 `IoError extends Error` with `kind` and `path`. The backends map their platform's errors onto it: C#
@@ -163,6 +167,8 @@ them from, so that a handler matches as in Python. A class of the module derived
 | `NotImplementedError` | declared, derived from `InvalidOperationException` | |
 | `UnicodeEncodeError` | declared, derived from `ArgumentException` | |
 | `AttributeError` | declared, derived from `Exception` | |
+| `ImportError` | declared, derived from `Exception` | `ModuleNotFoundError` |
+| `ModuleNotFoundError` | declared, derived from `ImportError` (#1859) | |
 | `struct.error` | declared `error`, derived from `Exception` | |
 
 The clauses of a `try` are the `except` clauses in source order, one catch clause per class a tuple
