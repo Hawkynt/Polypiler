@@ -241,7 +241,7 @@ public sealed class IrModuleFormatTests {
   }
 
   // The numbers of the layout, as IrModuleFormat writes them.
-  internal const byte Null = 0, Shared = 1, Const = 2, LocalRef = 4, Unary = 5, FieldLoad = 16, GlobalRef = 19, StrConst = 20, New = 21, MethodCall = 23, Block = 43, ExprStmt = 48, Try = 60, ForEachCollection = 62, ForEachSequence = 67, Sequence = 68, Await = 69, Async = 70, ForeignCall = 71, LastError = 72, BigConst = 73, WriteLine = 74, VariantValue = 77, UnionValue = 80, Host = 81, Cursor = 82;
+  internal const byte Null = 0, Shared = 1, Const = 2, LocalRef = 4, Unary = 5, FieldLoad = 16, GlobalRef = 19, StrConst = 20, New = 21, MethodCall = 23, Block = 43, ExprStmt = 48, Try = 60, ForEachCollection = 62, ForEachSequence = 67, Sequence = 68, Await = 69, Async = 70, ForeignCall = 71, LastError = 72, BigConst = 73, WriteLine = 74, VariantValue = 77, UnionValue = 80, Host = 81, IsMissing = 84, Cursor = 85;
 
   internal const byte I32 = (byte)IrTypeKind.I32;
 

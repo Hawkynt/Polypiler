@@ -49,6 +49,9 @@ public sealed class IrNodeExhaustivenessTests {
       return "x";
     if (type == typeof(bool))
       return false;
+    // An optional holds at least one missing value (#2029): None is no set of them.
+    if (type == typeof(IrMissing))
+      return IrMissing.Null;
     if (type.IsEnum)
       return Enum.GetValues(type).GetValue(0)!;
     if (type.IsPrimitive)
