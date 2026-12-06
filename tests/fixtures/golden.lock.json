@@ -7543,7 +7543,7 @@
     },
     {
       "path": "tests/fixtures/perl/golden/translations/remaining.pl.golden",
-      "sha256": "6e0bc18e40a0524899ed267008c721e2fff635183040a8f0931051144f4c5833",
+      "sha256": "1aefa8795395abcfa4aa919a7598b19d8098fe0e419c3fc9747ddd17757586d0",
       "bytes": 512104
     },
     {
@@ -7553,8 +7553,8 @@
     },
     {
       "path": "tests/fixtures/perl/golden/translations/scalars.pm.golden",
-      "sha256": "0bb6b59576dffd1e300ea717f9662f03cda1ccca042a53c8f04ed7680f00aa16",
-      "bytes": 484016
+      "sha256": "fc21ec29cdbbc1c12d3b7bac51e7301f7e9fce7e1cd4dd85954f314c09191f72",
+      "bytes": 484013
     },
     {
       "path": "tests/fixtures/perl/golden/translations/types.pl.golden",
