@@ -93,7 +93,7 @@ public static class IrUnions {
   /// <param name="type">The type.</param>
   public static bool IsMember(IrType type) {
     ArgumentNullException.ThrowIfNull(type);
-    return type.IsNumeric || type == IrType.Bool || type.IsString || type.IsStruct || type.IsObject || type.IsOptional;
+    return type.IsNumeric || type.Representation == IrType.Bool || type.IsString || type.IsStruct || type.IsObject || type.IsOptional;
   }
 
   /// <summary>

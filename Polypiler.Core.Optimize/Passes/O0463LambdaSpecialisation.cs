@@ -81,7 +81,7 @@ public sealed class O0463LambdaSpecialisation : IIrPass {
   }
 
   /// <summary>Whether a variable of the type fits in a cell: a number or a truth value, whose default is the constant 0.</summary>
-  private static bool Cellable(IrType type) => type.IsInteger || type == IrType.Bool || type == IrType.F32 || type == IrType.F64;
+  private static bool Cellable(IrType type) => type.IsInteger || type.Representation == IrType.Bool || type.Representation == IrType.F32 || type.Representation == IrType.F64;
 
   private static IrConst Index => new(IrType.I32, 0);
 

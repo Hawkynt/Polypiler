@@ -209,7 +209,7 @@ public static partial class BatchEmitter {
 
         this.Mark(this._exitLabel);
         if (this._useSetlocal) {
-          if (this._function.ReturnType == IrType.Void) {
+          if (this._function.ReturnType.Representation == IrType.Void) {
             this.Line("endlocal");
           } else {
             this.Line("(");

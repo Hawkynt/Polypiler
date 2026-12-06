@@ -71,7 +71,7 @@ public static partial class CSharpEmitter {
         case IrAsync all:
           // Without an argument the result type of the array is named, which no argument gives.
           var element = all.Type.Element!;
-          var method = all.Arguments.Count == 0 && element != IrType.Void ? $"Task.WhenAll<{this.TypeName(element.Element!)}>" : "Task.WhenAll";
+          var method = all.Arguments.Count == 0 && element.Representation != IrType.Void ? $"Task.WhenAll<{this.TypeName(element.Element!)}>" : "Task.WhenAll";
           return (new CsInvocation(CSharpFragments.Expression(TasksNamespace + method), [.. all.Arguments.Select(this.Text)]) { Type = all.Type }, Primary);
         default:
           return null;

@@ -234,7 +234,7 @@ public static partial class CppEmitter {
             modes[i] = ParamMode.MutRef;
           else
             modes[i] = ParamMode.ConstRef;
-        } else if (p.Type == IrType.String) {
+        } else if (p.Type.Representation == IrType.String) {
           modes[i] = IsLocalReassigned(fn.Body, p) ? ParamMode.Value : ParamMode.ConstRef;
         } else {
           modes[i] = ParamMode.Value;
@@ -307,7 +307,7 @@ public static partial class CppEmitter {
 
       text.Append("extern \"C\" {\n");
       foreach (var fn in unique) {
-        var ret = fn.ReturnType == IrType.Void ? "void" : this.ForeignCppType(fn.ReturnType, fn.Result, inHeader);
+        var ret = fn.ReturnType.Representation == IrType.Void ? "void" : this.ForeignCppType(fn.ReturnType, fn.Result, inHeader);
         var parms = string.Join(", ", fn.Parameters.Select(p =>
           $"{this.ForeignCppType(p.Type, p.Marshal, inHeader)} {CppNaming.Identifier(p.Name, "p")}"));
         text.Append("  ").Append(ret).Append(' ').Append(fn.Symbol).Append('(').Append(parms).Append(");\n");
@@ -377,14 +377,14 @@ public static partial class CppEmitter {
         var type = this.CppType(constant.Type, inHeader: false);
         if (constant.Type.IsArray) {
           var elem = constant.Type.Element!;
-          if (elem == IrType.String) {
+          if (elem.Representation == IrType.String) {
             text.Append("const ").Append(type).Append(' ').Append(name).Append(" = {")
               .AppendJoin(", ", constant.Strings.Select(CppNaming.StringLiteral)).Append("};\n");
           } else {
             text.Append("const ").Append(type).Append(' ').Append(name).Append(" = {")
               .AppendJoin(", ", constant.Values.Select(v => this.FormatScalarConstant(elem, v))).Append("};\n");
           }
-        } else if (constant.Type == IrType.String) {
+        } else if (constant.Type.Representation == IrType.String) {
           text.Append("const ").Append(type).Append(' ').Append(name).Append(" = ")
             .Append(CppNaming.StringLiteral(constant.Strings[0])).Append(";\n");
         } else {
@@ -532,7 +532,7 @@ public static partial class CppEmitter {
         text.Append(pad).Append("try {\n");
         this._asyncElementType = elemType;
         this.EmitBlockStatements(fn.Body, text, indent + 1);
-        if (elemType == IrType.Void && (fn.Body.Statements.Count == 0 || fn.Body.Statements[^1] is not IrReturn))
+        if (elemType.Representation == IrType.Void && (fn.Body.Statements.Count == 0 || fn.Body.Statements[^1] is not IrReturn))
           text.Append(Indent(indent + 1)).Append("return PlyTask<void>::completed();\n");
         this._asyncElementType = null;
         text.Append(pad).Append("} catch (...) {\n");
@@ -667,11 +667,11 @@ public static partial class CppEmitter {
       }
       if (type.IsObject || type.IsPointer)
         return "nullptr";
-      if (type == IrType.Bool)
+      if (type.Representation == IrType.Bool)
         return "false";
-      if (type == IrType.F32)
+      if (type.Representation == IrType.F32)
         return "0.0f";
-      if (type == IrType.F64)
+      if (type.Representation == IrType.F64)
         return "0.0";
       if (type.IsEnum)
         return $"{this.CppType(type, inHeader: false)}{{}}";
