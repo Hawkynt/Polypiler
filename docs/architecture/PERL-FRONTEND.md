@@ -164,8 +164,19 @@ what each call passes, and the second applies it.
 - When a caller passes something else, such as a variant or a list to a hash parameter, the parameter
   stays a variant and dereferencing it is refused.
 
-No call copies a list or a hash, so aliasing is kept. Reading a missing key from a map of variants gives
-`undef`.
+An array declared with a list literal holds the type its items share: integers of different widths
+share the wider one, and items of different kinds (`('a', 1, 2.5)`) make a list of variants. An array
+declared before keeps its element type, and a later list literal holding another kind is refused.
+
+A key of a hash literal is stored as its text, as perl stores it: `(10 => 1, 2.5 => 2)` has the keys
+`"10"` and `"2.5"` (#1961).
+
+`push @a, LIST;` and `unshift @a, LIST;` add every value of the list in order, an array among them as its
+elements as they were before the statement (#1952); several values or an array as the value of a `push`
+are refused with `PLY1720`. No call copies a list or a hash, so aliasing is kept. Reading a missing key from a map of variants gives
+`undef`. A map of strings reads the same way (#1947): a string has no optional form, so its element is a
+scalar of any kind, the string or `undef`. A number with a fraction stored where only integers are held,
+an element of an array of integers that `/=` divides, is refused with `PLY1702` (#1948).
 
 A sub that reads `@_` beyond its unpacking (`scalar(@_)`, `foreach (@_)`, `$_[$i]` next to a `my (...) =
 @_` or a leading `shift`) takes one parameter, its `@_` list, and each call packs its arguments into it

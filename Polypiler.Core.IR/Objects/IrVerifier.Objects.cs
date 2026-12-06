@@ -37,18 +37,18 @@ public static partial class IrVerifier {
         }
 
         if (!member.IsStatic)
-          Require(body.Parameters.Count > 0 && body.Parameters[0].Type == IrType.Object(type), $"the function '{function}' does not take the receiver of {type.Name} first");
+          Require(body.Parameters.Count > 0 && body.Parameters[0].Type.Representation == IrType.Object(type), $"the function '{function}' does not take the receiver of {type.Name} first");
 
         if (member.IsConstructor)
-          Require(body.ReturnType == IrType.Void, $"the constructor '{function}' returns a value");
+          Require(body.ReturnType.Representation == IrType.Void, $"the constructor '{function}' returns a value");
 
         var arity = body.Parameters.Count;
         switch (member.Method?.Kind) {
           case IrMethodKind.Getter:
-            Require(arity == 1 && body.ReturnType != IrType.Void, $"the getter '{function}' takes a value or returns none");
+            Require(arity == 1 && body.ReturnType.Representation != IrType.Void, $"the getter '{function}' takes a value or returns none");
             break;
           case IrMethodKind.Setter:
-            Require(arity == 2 && body.ReturnType == IrType.Void, $"the setter '{function}' does not take one value and return nothing");
+            Require(arity == 2 && body.ReturnType.Representation == IrType.Void, $"the setter '{function}' does not take one value and return nothing");
             break;
         }
       }

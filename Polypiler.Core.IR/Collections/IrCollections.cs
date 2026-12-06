@@ -184,7 +184,7 @@ public static class IrCollections {
   /// <returns><see langword="true"/> when the IR has the type.</returns>
   public static bool IsElement(IrType type) {
     static bool Holds(IrType element) => element.IsStorable && !element.IsView && !element.IsOptional;
-    static bool Keys(IrType key) => Holds(key) && (key.IsNumeric || key == IrType.Bool || key.IsString || key.IsObject);
+    static bool Keys(IrType key) => Holds(key) && (key.IsNumeric || key.Representation == IrType.Bool || key.IsString || key.IsObject);
 
     return type.Kind switch {
       IrTypeKind.List => Holds(type.Element!),

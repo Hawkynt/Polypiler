@@ -21,6 +21,9 @@ public static partial class IrVerifier {
     TypeTable types,
     List<Diagnostic> diagnostics) {
     var earlier = new HashSet<IrGlobal>(ReferenceEqualityComparer.Instance);
+    if (module.Globals.Count == 0)
+      return earlier;
+
     var impure = Impure(module);
     // The body of a member is reached through its class, never by a call of an initializer.
     impure.UnionWith(module.Types.OfType<IrClassType>().SelectMany(type => type.Functions));

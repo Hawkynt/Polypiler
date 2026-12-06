@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Polypiler.Core.Frontends.VisualBasic.Parsing;
 using Polypiler.Core.IR;
@@ -151,5 +152,52 @@ internal sealed partial class VbaLowerer {
       return null;
     return new IrAssign(local, binds || assigned.Expr is IrCall ? assigned.Expr : this.CopiedSequence(assigned));
   }
+
+  /// <summary>
+  /// The statements one way of lowering gives, with those its expressions need first: a branch of a
+  /// value that may hold an array or an object, which only one of the branches reads.
+  /// </summary>
+  private List<IrStmt> Branch(Func<IrStmt> lower) {
+    var saved = this._pending;
+    this._pending = [];
+    try {
+      var statement = lower();
+      return [.. this._pending, statement];
+    } finally {
+      this._pending = saved;
+    }
+  }
+
+  /// <summary>Whether a value may hold an array and an object both, as a value from outside does in a module of classes that makes arrays (#1912).</summary>
+  private bool ArrayOrObject(VbaValue value, IReadOnlyList<VbaExpr> indices)
+    => indices.Count == 1 && this._hasSequences && HoldsArray(value) && (value.Tags & VbaTags.Object) != VbaTags.None;
+
+  /// <summary>
+  /// <c>x(i)</c> of a <c>Variant</c> that may hold an array or an object: the element where it holds an
+  /// array, the default member's value otherwise, decided when it runs.
+  /// </summary>
+  private VbaValue ElementOrDefault(VbaExpr target, VbaValue held, IReadOnlyList<VbaExpr> indices, int line) {
+    var result = new IrLocal($"ply{++this._temporaries}", IrType.Variant);
+    this._declared.Add(result);
+    var element = this.Branch(() => new IrAssign(result, this.Box(this.VariantElement(held, indices[0], line), line)));
+    var member = this.Branch(() => new IrAssign(result, this.Box(this.DefaultCall(held, indices, line), line)));
+    this.RequireAllocated(target);
+    this._pending.Add(new IrDeclare(result, new IrVariantOf(IrVariantTag.Empty, null)));
+    this._pending.Add(new IrIf(IsSequence(held.Expr), new IrBlock(element), new IrBlock(member)));
+    return new(new IrLocalRef(result), VbaType.Variant) { Tags = this.Outside };
+  }
+
+  /// <summary>
+  /// <c>x(i) = v</c> into a <c>Variant</c> that may hold an array or an object: the element where it
+  /// holds an array, the default member otherwise, decided when it runs.
+  /// </summary>
+  private IrStmt StoreElementOrDefault(VbaValue held, IReadOnlyList<VbaExpr> indices, VbaExpr value, int line) {
+    var element = this.Branch(() => new IrStore(Payload(held.Expr), this.Index(indices[0], _sequence, line), this.Coerce(this.LetValue(this.Expression(value)), VbaType.Variant, line)));
+    var member = this.Branch(() => this.DefaultStore(held, indices, value, line));
+    return new IrIf(IsSequence(held.Expr), new IrBlock(element), new IrBlock(member));
+  }
+
+  /// <summary>Whether a <c>Variant</c> holds an array.</summary>
+  private static IrExpr IsSequence(IrExpr variant) => new IrBinary(IrBinaryOp.Equal, new IrVariantTagOf(variant), I32((int)IrVariantTag.Sequence));
 
 }

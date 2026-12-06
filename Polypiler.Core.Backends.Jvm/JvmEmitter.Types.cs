@@ -142,9 +142,9 @@ public static partial class JvmEmitter {
 
     private void EmitFieldEqualityBranchOnMismatch(JvmCodeBuilder code, ConstantPool pool, IrType type, JvmLabel mismatchLabel) {
       var integral = type.Integral;
-      if (integral == IrType.F32 || integral == IrType.F64) {
+      if (integral.Representation == IrType.F32 || integral.Representation == IrType.F64) {
         // .NET Double.Equals / Float.Equals: +0.0 == -0.0 and NaN == NaN.
-        var isF32 = integral == IrType.F32;
+        var isF32 = integral.Representation == IrType.F32;
         var vtype = isF32 ? VType.Float : VType.Double;
         var rSlot = code.AllocateLocal(vtype);
         var lSlot = code.AllocateLocal(vtype);
@@ -491,7 +491,7 @@ public static partial class JvmEmitter {
         var ownerInternal = this.FieldOwnerInternalName(load.Target.Type, load.Field);
         this.Code.EmitField(JvmOpcode.Getfield, ownerInternal, JvmTypeMapper.SanitizeIdentifier(load.Field.Name),
           this.Names.Descriptor(load.Field.Type), this.VTypeOf(load.Field.Type));
-        if (load.Field.Type.Integral == IrType.U8) {
+        if (load.Field.Type.Integral.Representation == IrType.U8) {
           this.Code.EmitConstInt(0xFF);
           this.Code.EmitOp(JvmOpcode.Iand, 2, VType.Int);
         } else if (load.Field.Type.IsStruct) {
@@ -516,7 +516,7 @@ public static partial class JvmEmitter {
         var ownerInternal = this.Names.DeclarationInternalName(ownerDecl);
         var methodName = JvmTypeMapper.SanitizeIdentifier(call.Method.Name);
         var fn = this._owner._functions[call.Method.Function];
-        var retVType = fn.ReturnType == IrType.Void ? (VType?)null : this.VTypeOf(fn.ReturnType);
+        var retVType = fn.ReturnType.Representation == IrType.Void ? (VType?)null : this.VTypeOf(fn.ReturnType);
 
         if (call.Method.IsStatic) {
           foreach (var arg in call.Arguments)
@@ -539,7 +539,7 @@ public static partial class JvmEmitter {
           }
         }
 
-        if (fn.ReturnType.Integral == IrType.U8) {
+        if (fn.ReturnType.Integral.Representation == IrType.U8) {
           this.Code.EmitConstInt(0xFF);
           this.Code.EmitOp(JvmOpcode.Iand, 2, VType.Int);
         }
@@ -593,10 +593,10 @@ public static partial class JvmEmitter {
         this.EmitExpr(left);
         this.EmitExpr(right);
         var type = left.Type.Integral;
-        if (type == IrType.Bool) {
+        if (type.Representation == IrType.Bool) {
           this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Boolean", "compare", "(ZZ)I", 2, VType.Int);
         } else if (type.IsFloat) {
-          var isF32 = type == IrType.F32;
+          var isF32 = type.Representation == IrType.F32;
           var vtype = isF32 ? VType.Float : VType.Double;
           var rSlot = this.Code.AllocateLocal(vtype);
           var lSlot = this.Code.AllocateLocal(vtype);
@@ -651,11 +651,11 @@ public static partial class JvmEmitter {
           this.Code.MarkLabel(endLabel);
         } else if (type.Bits < 32) {
           this.Code.EmitOp(JvmOpcode.Isub, 2, VType.Int);
-        } else if (type == IrType.I32) {
+        } else if (type.Representation == IrType.I32) {
           this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Integer", "compare", "(II)I", 2, VType.Int);
-        } else if (type == IrType.U32) {
+        } else if (type.Representation == IrType.U32) {
           this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Integer", "compareUnsigned", "(II)I", 2, VType.Int);
-        } else if (type == IrType.I64) {
+        } else if (type.Representation == IrType.I64) {
           this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Long", "compare", "(JJ)I", 2, VType.Int);
         } else {
           this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Long", "compareUnsigned", "(JJ)I", 2, VType.Int);
