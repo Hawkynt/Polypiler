@@ -260,7 +260,7 @@ public static class PythonFrontend {
   public const string ImportFallback = "py-import-fallback";
 
   private static readonly Dictionary<string, string> _caveats = new() {
-    [Widened] = "a bool or int stored where a variable, an argument or a result also holds wider numbers is converted to the wider type "
+    [Widened] = "a bool or int passed or stored where a type hint or a container holds a wider number is converted to the wider type "
       + "when it is stored; Python keeps the narrower value, which compares equal but has its own type",
     [PowerSign] = "an int raised to an int power whose sign the import does not know is an int, and a negative power raises ValueError, "
       + "where Python gives a float",
@@ -417,7 +417,7 @@ public static class PythonFrontend {
     if (collector.Fallbacks.Count > 0)
       caveats.Add(ImportFallback);
 
-    if (notes.Widens || modules.SelectMany(module => module.AllFunctions).Any(function => function.Parameters.Concat(function.Locals.Values).Any(variable => variable.Widened)))
+    if (notes.Widens)
       caveats.Add(Widened);
 
     if (notes.PowersBySignUnknown)

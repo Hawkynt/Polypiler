@@ -44,6 +44,7 @@ internal sealed partial class PythonHelpers {
     { IsStruct: true } => new IrStructDefault(type),
     { IsString: true } => new IrStrConst(""),
     { IsList: true } => NewList(type), { IsNullable: true } or { IsLazySequence: true } => new IrNull(type),
+    { IsVariant: true } => new IrVariantOf(IrVariantTag.Null, null),
     _ when type == IrType.Bool => Bool(false),
     _ when type.IsBigInt => Big(0),
     _ => new IrConst(type, 0)

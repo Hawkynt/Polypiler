@@ -130,9 +130,10 @@ public sealed class ModuleLoweringTests {
   }
 
   [Test]
-  public void FloatGlobal_TakesTheWiderTypeOfWhatFunctionsAssign() {
+  public void Global_OfAnIntAndAFloat_KeepsEachValuesType() {
+    // LAST starts as the int 0 and may become a float: a variant, so that it reads 0 until then (#2010).
     var module = PythonSnippet.Module("LAST = 0\n\ndef set_last(x: float) -> float:\n    global LAST\n    LAST = x\n    return LAST\n");
-    Assert.That(module.Globals.Single().Type, Is.EqualTo(IrType.F64));
+    Assert.That(module.Globals.Single().Type, Is.EqualTo(IrType.Variant));
     Assert.That(PythonOutcome.Interpreted(module, new PythonCall("set_last", [2.5])), Is.EqualTo("float 2.5"));
   }
 

@@ -165,12 +165,14 @@ The IR is typed, so the frontend gives every value a static type:
   reach them - a hint on them is recorded, not trusted, except that it completes a value that tells
   nothing itself: `x: list[int] = []`, `x: Optional[int] = None`. An empty list takes its element
   type from what is appended or stored. The rules run to a fixed point.
-- Two number types **join** to the wider one (`py-number-widened`); a type and `None` join to an
-  optional of it, where a value is converted when it is stored. A name, a result, an attribute of a
-  plain class or a module variable of values of several of `None`, `bool`, `int`, `float` and `str`
-  (or an optional number) is a **variant** (#1594, #1985, see below). A conditional expression and
-  `and`/`or` give one operand as it stands, so two numbers of different types there are a variant
-  too: `n > 2 and n * 2` is `False` or an `int`, `n if n > 2 else 0.5` an `int` or a `float`; a
+- A type and `None` join to an optional of it. A name, a parameter, a result, a generator's
+  elements, an attribute of a plain class or a module variable of values of several of `None`,
+  `bool`, `int`, `float` and `str` (or an optional number) is a **variant** (#1594, #1985, see
+  below), two number types included: `x = True` and later `x = 5` keeps `True` a bool, `total = 0`
+  and later `total += 0.5` keeps `0` an int until then (#2010). A conditional expression and
+  `and`/`or` give one operand as it stands the same way: `n > 2 and n * 2` is `False` or an `int`.
+  A number is still converted to a wider one where a hint or a container holds that type
+  (`py-number-widened`): an `int` passed to a parameter hinted `float`; a
   list of `int` and a list of `float` join to nothing (`PLY1803`), and so does a variant where one
   type is held, an element of a list for one.
 - Every hint is recorded as a **source contract** in `PythonImportResult.Contracts`.

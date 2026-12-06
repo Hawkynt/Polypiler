@@ -3,6 +3,7 @@ using System.Linq;
 using Polypiler.Core.Frontends.Python.Ast;
 using Polypiler.Core.Frontends.Python.Model;
 using Polypiler.Core.Frontends.Python.Resolution;
+using Polypiler.Core.Frontends.Python.Semantics;
 using Polypiler.Core.Frontends.Python.Typing;
 using Polypiler.Core.IR;
 using static Polypiler.Core.Frontends.Python.Lowering.Ir;
@@ -747,6 +748,8 @@ internal sealed partial class FunctionLowering {
     PyKind.Bool or PyKind.Int or PyKind.Float => (a, b) => Binary(IrBinaryOp.Less, a, b),
     PyKind.Enum when type.Class!.Kind == ClassKind.IntEnum => (a, b) => Binary(IrBinaryOp.Less, Convert(IrType.I64, a), Convert(IrType.I64, b)),
     PyKind.Str => (a, b) => this.Helpers.StrLess(a, b),
+    // Values of several types order by Python's semantics table, which raises TypeError for a str against a number (#2010).
+    PyKind.Variant => (a, b) => new IrCall(PyHelpers.Compare, IrType.Bool, [Int32(_variantOrders["Lt"]), a, b]),
     PyKind.Tuple => (a, b) => this.Helpers.TupleLess(a, b, PyTypes.Ir(type), type.Items.Select(item => this.LessThan(at, item)).ToList(),
       type.Items.Select(item => (System.Func<IrExpr, IrExpr, IrExpr>)((x, y) => this.ElementEquality(at, x, y, item))).ToList()),
     _ => throw this.Unsupported(at, $"ordering of values of the type {type}, which raises TypeError,")
