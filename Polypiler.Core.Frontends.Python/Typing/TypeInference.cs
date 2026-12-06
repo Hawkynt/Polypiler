@@ -322,9 +322,11 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
       return Classes.Builtin("Exception");
 
     var named = (type.Is("Tuple") ? type.Nodes("elts") : [type]).Select(name => Classes.Of(this._module, name.Text("id")!)!).ToList();
+    // Exception and BaseException are both roots of the model: a tuple that mixes SystemExit (#1740)
+    // with an Exception goes past Exception to BaseException, which catches them all.
     var common = named[0];
-    while (!named.All(candidate => candidate.DerivesFrom(common)))
-      common = common.Base ?? Classes.Builtin("Exception");
+    while (common.Name != "BaseException" && !named.All(candidate => candidate.DerivesFrom(common)))
+      common = common.Base ?? Classes.Builtin(common.Name == "Exception" ? "BaseException" : "Exception");
 
     return common;
   }
@@ -482,7 +484,7 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
         problem = $"'{name} of a member of an enum' is outside the first Python subset (dataclasses, simple final classes, enums); it is imported by #481";
 
       if (target.Kind == PyKind.Object && target.Class!.Field(name) is null && target.Class.Method(name) is null && !(target.Class.IsException && name == "args")
-          && Files.OsErrorAttribute(target, name) is null) {
+          && Files.OsErrorAttribute(target, name) is null && PySys.ExitAttribute(target, name) is null) {
         descriptor = PythonFrontend.DynamicAttributeDescriptor;
         problem = $"attribute '{name}' of class '{target.Class.Name}' is created dynamically; only attributes assigned in __init__ or declared as dataclass fields are imported";
       }
@@ -505,6 +507,8 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
         this.Container(callee.Node("value")!, ExpressionTypes.Of(arguments[0], scope), scope, function);
       else if (receiver.Kind == PyKind.List && method == "extend" && arguments.Count == 1 && ExpressionTypes.Element(ExpressionTypes.Of(arguments[0], scope)) is { } extended)
         this.Container(callee.Node("value")!, extended, scope, function);
+      else if (receiver.Kind == PyKind.List && method == "sort" && keywords.FirstOrDefault(keyword => keyword.Text("arg") == "key")?.Node("value") is { } key && (key.Is("Lambda") || key.Is("Name")))
+        this.Applied(key, receiver.Element!, function, scope);
     }
 
     // Lambdas and functions passed to the built-ins take the elements of the sequence they are applied to.
@@ -523,15 +527,20 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
         var element = name is "min" or "max" && arguments.Count > 1
           ? ExpressionTypes.Joined(arguments.Select(argument => ExpressionTypes.Of(argument, scope)))
           : ExpressionTypes.Element(ExpressionTypes.Of(source, scope)) ?? PyType.Unknown;
-        if (applied.Is("Lambda"))
-          foreach (var parameter in applied.Node("args")!.Nodes("args"))
-            this.Store(function, bound[parameter], element, parameter);
-        else if (scope.FunctionNamed(applied) is { } named && named.Arguments.FirstOrDefault() is { Hint: null } first)
-          this.Store(named, first, element, applied);
+        this.Applied(applied, element, function, scope);
       }
     }
 
     this.Arguments(call, scope);
+  }
+
+  /// <summary>A lambda or a function of the import applied to the elements of a sequence: its parameter takes their type.</summary>
+  private void Applied(PyNode applied, PyType element, FunctionModel? function, Scope scope) {
+    if (applied.Is("Lambda"))
+      foreach (var parameter in applied.Node("args")!.Nodes("args"))
+        this.Store(function, bound[parameter], element, parameter);
+    else if (scope.FunctionNamed(applied) is { } named && named.Arguments.FirstOrDefault() is { Hint: null } first)
+      this.Store(named, first, element, applied);
   }
 
   /// <summary>The types a call of a function of the import passes its parameters without a hint.</summary>

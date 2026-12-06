@@ -187,7 +187,8 @@ internal sealed partial class VbaLowerer {
     var parsed = VbaParser.Parse(HelperSource + "\n" + VariantHelperSource + "\n" + LocaleHelperSource + "\n" + CurrencyDateHelperSource + "\n" + PrintHelperSource);
     this._helperProcedures = parsed.Declarations.Cast<VbaProcedure>().ToDictionary(procedure => procedure.Name, StringComparer.Ordinal);
     foreach (var procedure in this._helperProcedures.Values)
-      this._helperSignatures[procedure.Name] = this.SignatureOf(procedure) with { IsPublic = false };
+      // A helper's result holds no array of the script's (#1822).
+      this._helperSignatures[procedure.Name] = this.SignatureOf(procedure) is var helper ? helper with { IsPublic = false, ResultTags = helper.ResultTags & ~VbaTags.ArrayFrom0 } : null!;
   }
 
   /// <summary>The call of a helper by name, which the module then carries.</summary>
@@ -195,7 +196,9 @@ internal sealed partial class VbaLowerer {
     this.ReadHelpers();
     var signature = this._helperSignatures[name];
     this._usedHelpers.Add(name);
-    return new IrCall(name, signature.Returns!.Ir, arguments);
+    // A Date the helper declares takes the days of an f64, which the operators compute (ADR 0011).
+    var retagged = arguments.Select((argument, index) => index < signature.Parameters.Count ? Retag(argument, signature.Parameters[index].Type.Ir) : argument).ToArray();
+    return new IrCall(name, signature.Returns!.Ir, retagged);
   }
 
   private VbaValue Helper(string name, params VbaValue[] arguments) {
@@ -268,11 +271,20 @@ internal sealed partial class VbaLowerer {
     var nulls = new List<IrExpr>();
     VbaValue Argument(int index) {
       var value = index < arguments.Count ? this.Expression(arguments[index]) : throw this.Unresolved(line, $"{name} needs {index + 1} arguments");
+      // The built-in holds what it was given: a call is kept in a temporary where an argument to its right may add side work.
+      if (Calls(value.Expr) && arguments.Skip(index + 1).Any(this.MayAddWork) || arguments.Take(index).Any(this.IsVariable))
+        value = this.AfterVariable(value);
       if (!inspects)
         value = this.LetValue(value);
       // The bounds of the array a Variant may hold are its own (#1755).
-      if (!value.Type.IsVariant || aware || (HoldsArray(value) && key is "ubound" or "lbound"))
+      if (!value.Type.IsVariant || aware || (HoldsArray(value) && key is "ubound" or "lbound" or "join"))
         return value;
+      // A script's array operation on a Variant that holds no array raises error 13 where it runs (#1822).
+      if (this.Script && key is "ubound" or "lbound" or "join")
+        return value;
+      // Any other built-in of a value that may hold an array works on it as an operator does.
+      if (HoldsArray(value) && this._hasSequences)
+        value = this.Operand(value);
       // While the module is analysed, a Variant of one kind stands for that kind: the typing found may give it.
       if (this._phase == Phase.Analysing && TypeOf(value.Tags) is { IsArray: false } kind)
         return new(this.Unbox(value, kind, line), kind);
@@ -463,6 +475,10 @@ internal sealed partial class VbaLowerer {
         case "join":
           Arity(1, 2);
           var joined = Argument(0);
+          if (HoldsArray(joined))
+            joined = new(new IrLocalRef(this.Temporary(_sequence.Ir, Payload(joined.Expr))), _sequence);
+          if (this.Script && !joined.Type.IsArray)
+            return this.NoArray(VbaType.String, joined);
           if (!joined.Type.IsArray)
             throw this.Mismatch(line, name, joined.Type);
           return this.Join(joined, arguments.Count == 2 ? Text(1) : new(new IrStrConst(" "), VbaType.String), line);
@@ -498,6 +514,8 @@ internal sealed partial class VbaLowerer {
           var array = Argument(0);
           if (HoldsArray(array))
             array = new(new IrLocalRef(this.Temporary(_sequence.Ir, Payload(array.Expr))), _sequence);
+          if (this.Script && !array.Type.IsArray)
+            return this.NoArray(VbaType.Long, array);
           if (!array.Type.IsArray)
             throw this.Mismatch(line, name, array.Type);
           if (key == "lbound")
@@ -528,7 +546,7 @@ internal sealed partial class VbaLowerer {
           Arity(1);
           return this.Helper("PlyVal", Text(0));
         case "array":
-          var items = arguments.Select(item => this.Box(this.Expression(item), line)).ToList();
+          var items = this.InOrder(arguments, item => this.Box(this.Expression(item), line));
           var listed = VbaType.ArrayOf(VbaType.Variant, this._optionBase);
           return new(items.Count == 0 ? new IrNewArray(listed.Ir, I32(0)) : new IrIntrinsic(IrIntrinsicOp.ArrayOf, listed.Ir, items), listed);
         case "isarray":

@@ -250,7 +250,7 @@ public static class IrForeign {
       if (!Fits(parameter.Type, parameter.Marshal, false))
         problems.Add($"the parameter '{parameter.Name}' of the type {parameter.Type} is marshalled as {Describe(parameter.Marshal)}");
 
-    if (function.ReturnType != IrType.Void && !Fits(function.ReturnType, function.Result, true))
+    if (function.ReturnType.Representation != IrType.Void && !Fits(function.ReturnType, function.Result, true))
       problems.Add($"the result of the type {function.ReturnType} is marshalled as {Describe(function.Result)}");
 
     if (function.Library.Length == 0)
@@ -270,12 +270,12 @@ public static class IrForeign {
   /// <summary>Whether a type fits a marshalling; a string, an array and a reference are never a result.</summary>
   private static bool Fits(IrType type, IrMarshal marshal, bool result) => marshal.Kind switch {
     IrMarshalKind.Blittable => (type.IsNumeric && (!marshal.NativeSize || type.IsLong)) || (type.IsPointer && !result && !marshal.NativeSize),
-    IrMarshalKind.Bool => type == IrType.Bool,
+    IrMarshalKind.Bool => type.Representation == IrType.Bool,
     IrMarshalKind.String => !result && type.IsString && marshal.Direction == IrMarshalDirection.In,
     IrMarshalKind.Array => !result && type.IsArray && type.Element!.IsNumeric,
-    IrMarshalKind.ByRef => !result && type.IsArray && (type.Element!.IsNumeric || type.Element.IsStruct) && (!marshal.NativeSize || type.Element == IrType.I64 || type.Element == IrType.U64),
+    IrMarshalKind.ByRef => !result && type.IsArray && (type.Element!.IsNumeric || type.Element.IsStruct) && (!marshal.NativeSize || type.Element.Representation == IrType.I64 || type.Element.Representation == IrType.U64),
     IrMarshalKind.Struct => type.IsStruct,
-    _ => type == IrType.I64
+    _ => type.Representation == IrType.I64
   };
 
 }

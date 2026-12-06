@@ -101,6 +101,43 @@ internal sealed partial class PerlLowerer {
     return key;
   }
 
+  /// <summary>The index under which the callers' types of a sub's <c>@_</c> list are recorded, apart from those of its parameters.</summary>
+  private const int ArgumentListIndex = -1;
+
+  /// <summary>
+  /// The type of the <c>@_</c> list of a sub that reads it as a list (#1765), static first: a list of the
+  /// one type every caller passes in it, else of scalars of any kind. A copy has the list it is made for.
+  /// </summary>
+  private IrType ArgumentListType(string package, string name) {
+    if (this._copyParameters.TryGetValue((package, name), out var copy) && copy.Index == ArgumentListIndex)
+      return copy.Type;
+    var mixed = IrType.List(IrType.Variant);
+    var key = package == "main" ? name : $"{package}::{name}";
+    if (this._callers is not null && this._callers.Kept.Contains((key, ArgumentListIndex)))
+      return mixed;
+    if (this._callers is not null && this._callers.Direct.TryGetValue((key, ArgumentListIndex), out var passed))
+      return passed;
+    this._pending[(key, ArgumentListIndex)] = IrTypeKind.List;
+    return mixed;
+  }
+
+  /// <summary>
+  /// The sub a call to one that reads <c>@_</c> as a list goes to: the copy made for the list of the one
+  /// type the call passes, else the sub itself. The first lowering records that list, or a scalar of any
+  /// kind where the call's arguments are mixed; a call without arguments says nothing.
+  /// </summary>
+  private string ListCallTarget(string key, IReadOnlyList<IrExpr> arguments) {
+    var types = arguments.Select(argument => argument.Type).Distinct().ToArray();
+    var passed = types is [var one] && !one.IsVariant ? IrType.List(one) : IrType.Variant;
+    if (types.Length > 0 && this._pending.ContainsKey((key, ArgumentListIndex)))
+      (this._passed.TryGetValue((key, ArgumentListIndex), out var list) ? list : this._passed[(key, ArgumentListIndex)] = []).Add(passed);
+    if (this._copies.TryGetValue(key, out var copies))
+      foreach (var (_, type, copyKey) in copies)
+        if (type == passed)
+          return copyKey;
+    return key;
+  }
+
   /// <summary>Whether a parameter of a kind takes what a call passes: a list a list, a hash a hash or a record a hash with fixed keys became.</summary>
   private static bool Fits(IrType passed, IrTypeKind kind) => passed.Kind == kind || kind == IrTypeKind.Map && passed.ClassType is not null;
 

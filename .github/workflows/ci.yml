@@ -11,6 +11,9 @@ name: CI
 on:
   pull_request:
     branches: [main]
+  # The merge queue tests each group on a gh-readonly-queue/main/... branch; the required checks
+  # have to report there too, or the group never merges.
+  merge_group: {}
   workflow_call: {}
   workflow_dispatch: {}
 

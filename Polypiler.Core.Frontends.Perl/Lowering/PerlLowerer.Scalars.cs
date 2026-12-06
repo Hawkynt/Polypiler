@@ -133,7 +133,7 @@ internal sealed partial class PerlLowerer {
         if (variable.Lexical is { Kind: not PerlDeclarator.Our } arrayLex)
           return this.LowerPadAvRead(arrayLex, variable.Name);
         if (variable.Name == "_")
-          throw this.Fail(PerlFrontend.SubUnsupported, "@_ outside parameter unpacking");
+          return this._argsList is { } args ? new IrLocalRef(args) : throw this.Fail(PerlFrontend.SubUnsupported, "@_ outside parameter unpacking");
         if (_magicGlobals.Contains(variable.Name))
           throw this.Fail(PerlFrontend.MagicUnsupported, $"@{variable.Name}");
         throw this.Fail(PerlFrontend.ReferenceUnsupported, "array dereference");

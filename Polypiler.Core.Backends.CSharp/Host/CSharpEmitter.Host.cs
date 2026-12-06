@@ -54,7 +54,7 @@ public static partial class CSharpEmitter {
 
     /// <summary>
     /// A host operation, or <see langword="null"/> for any other expression: the arguments after the
-    /// program, a write to <c>Console.Out</c> or <c>Console.Error</c>, <c>Environment.Exit</c>, an
+    /// program, a write in UTF-8 to standard output or error through the nested class <c>HostStreams</c>, <c>Environment.Exit</c>, an
     /// environment variable and the platform; the files through the nested class <c>HostFile</c>.
     /// </summary>
     private (CsExpression Node, int Binding)? HostNode(IrExpr expression) {
@@ -64,8 +64,8 @@ public static partial class CSharpEmitter {
       CsExpression node = operation.Op switch {
         IrHostOp.Arguments => CSharpFragments.Expression(
           $"new {CollectionsNamespace}List<string>({Environment}GetCommandLineArgs()).GetRange(1, {Environment}GetCommandLineArgs().Length - 1)"),
-        IrHostOp.WriteOutput => new CsInvocation(CSharpFragments.Expression("global::System.Console.Out.Write"), [this.Text(operation.Arguments[0])]),
-        IrHostOp.WriteError => new CsInvocation(CSharpFragments.Expression("global::System.Console.Error.Write"), [this.Text(operation.Arguments[0])]),
+        IrHostOp.WriteOutput or IrHostOp.WriteError => new CsInvocation(
+          new CsMemberAccess(CSharpFragments.Expression(this.Nested(CSharpHostFiles.HostStreamsName)), operation.Op == IrHostOp.WriteOutput ? "Out" : "Err"), [this.Text(operation.Arguments[0])]),
         IrHostOp.Exit => new CsInvocation(CSharpFragments.Expression(Environment + "Exit"), [this.Stored(operation.Arguments[0])]),
         IrHostOp.Environment => new CsInvocation(CSharpFragments.Expression(Environment + "GetEnvironmentVariable"), [this.Stored(operation.Arguments[0])]),
         IrHostOp.Platform => CSharpFragments.Expression(this._table.HasApi(CSharpHostRows.RuntimeInformation, this._profile) ? RuntimePlatform : FrameworkPlatform),
