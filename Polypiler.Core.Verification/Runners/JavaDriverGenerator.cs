@@ -47,7 +47,7 @@ public static class JavaDriverGenerator {
     if (method.Package is not null)
       text.Append("package ").Append(method.Package).Append(";\n\n");
 
-    text.Append(Support);
+    text.Append(Support.ReplaceLineEndings("\n"));
     text.Append("  private static String call(ByteBuffer input, ByteArrayOutputStream output) {\n");
     var arguments = new List<string>();
     for (var index = 0; index < method.Parameters.Count; ++index) {

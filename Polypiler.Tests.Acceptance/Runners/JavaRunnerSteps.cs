@@ -20,7 +20,7 @@ using Reqnroll;
 namespace Polypiler.Tests.Acceptance.Runners;
 
 /// <summary>
-/// The steps of <c>tests/features/infra/run-java.feature</c>: every unit is compiled by the pinned
+/// The steps of <c>tests/features/infra/infra-run-java.feature</c>: every unit is compiled by the pinned
 /// <c>javac</c> and run on the pinned JDK through <see cref="JavaRunner"/>; a scenario whose
 /// toolchains are missing is inconclusive, and fails with <c>POLYPILER_REQUIRE_TOOLCHAINS=1</c>.
 /// </summary>
