@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.Frontends.VBScript.Parsing;
+using Polypiler.Core.Frontends.VisualBasic.Lowering;
 using Polypiler.Core.Frontends.VisualBasic.Parsing;
 using Polypiler.Core.IR;
 
@@ -86,15 +87,18 @@ internal static class VBScriptClassic {
     _ => []
   };
 
+  /// <summary>The names a statement assigns or counts a loop with that may become a variable: a built-in constant never does (#1866).</summary>
+  private static IEnumerable<(string Name, int Line)> Assigned(VbsStmt statement) => Targets(statement).Where(name => !VbaIntrinsicConstants.IsConstant(name.Name));
+
   /// <summary>The names a statement assigns or counts a loop with, in its blocks too, each with its line.</summary>
-  private static IEnumerable<(string Name, int Line)> Assigned(VbsStmt statement) {
+  private static IEnumerable<(string Name, int Line)> Targets(VbsStmt statement) {
     IEnumerable<(string, int)> own = statement switch {
       VbsAssignStmt { Target: VbsIdentExpr name } => [(name.Name, name.Line)],
       VbsForStmt loop => [(loop.Variable, loop.Line)],
       VbsForEachStmt loop => [(loop.Variable, loop.Line)],
       _ => []
     };
-    return own.Concat(Inner(statement).SelectMany(Assigned));
+    return own.Concat(Inner(statement).SelectMany(Targets));
   }
 
   /// <summary>The names a statement declares as a local, a <c>Dim</c> or a <c>Const</c> in its blocks too.</summary>
