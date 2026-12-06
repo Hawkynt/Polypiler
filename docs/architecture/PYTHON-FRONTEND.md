@@ -364,7 +364,12 @@ inserting a key present keeps the key and replaces the value.
   is the list given, shared as in CPython, and a dataclass compares str and list fields by value. An
   optional str or list, a tuple holding a str, a dict or a set in an attribute is refused.
 - **Single inheritance** (#1933): a plain class may derive from one plain class of the module, to any
-  depth. Its objects have the attributes of its bases and those its own `__init__` adds; an attribute
+  depth, or of another module of the import (#1955), named `B` of `from m import B` (or `as C`) or `m.B`
+  of `import m` (or `as x`, or `from pkg import m`); an exception class likewise from an exception class
+  of another module. A class imported from another module of the import is bound as one of the module's
+  own: it is constructed, raised, caught (`except B`, `except m.B`), tested by `isinstance(x, B)` or
+  `isinstance(x, m.B)` and its methods called as `B.m(self)` there. A hierarchy may run over several
+  modules; `m.B.m(self)` and a class reached through a module-level alias stay refused. Its objects have the attributes of its bases and those its own `__init__` adds; an attribute
   assigned in both is the base's and has one type. A method a subclass redefines is virtual in the class
   that first defines it and an override below, so a call through an object of the base - also from the
   base's own methods and from `__init__` - runs the method of the object's class; an override takes and
@@ -408,7 +413,7 @@ inserting a key present keeps the key and replaces the value.
   member of a plain `Enum` equals only itself; an `IntEnum` member is also its integer.
 - **`None`**: a function that returns a value on some paths and falls off its end on others returns an
   optional; an attribute of `None` raises `AttributeError`.
-- Several bases (#762), a base of another module, of the standard library or a built-in type, a
+- Several bases (#762), a base of the standard library or a built-in type, a
   dataclass with a base or as one, `super()` with arguments or outside an instance method, the
   `@classmethod`, metaclasses, operator methods such as `__add__` and `__call__`, iteration through
   `__getitem__` alone, special methods assigned in the class body,

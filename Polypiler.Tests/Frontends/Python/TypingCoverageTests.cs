@@ -55,12 +55,13 @@ public sealed class TypingCoverageTests {
   [TestCase("from helper import P\n\ndef f(n: int) -> int:\n    return P(n).v\n", "from dataclasses import dataclass\n\n@dataclass\nclass P:\n    v: int\n", "f", "int 2", 2L)]
   [TestCase("import helper\n\ndef f(n: int) -> int:\n    return helper.P(n).v\n", "from dataclasses import dataclass\n\n@dataclass\nclass P:\n    v: int\n", "f", "int 2", 2L)]
   [TestCase("from helper import K\n\ndef f(n: int) -> int:\n    return K + n\n", "K = 40\n", "f", "int 42", 2L)]
+  [TestCase("import helper\nfrom helper import E\n\ndef f(n: int) -> int:\n    e = helper.E(1)\n    return e.value + E.B.value\n", "from enum import Enum\n\nclass E(Enum):\n    A = 1\n    B = 2\n", "f", "int 3", 2L)]
+  [TestCase("from helper import Oops\n\ndef f(n: int) -> int:\n    try:\n        if n > 0:\n            raise Oops(\"x\")\n        return 0\n    except Oops:\n        return 1\n", "class Oops(Exception):\n    pass\n", "f", "int 1", 2L)]
   public void Imports_RunAsCPython_WithHelper(string source, string helper, string function, string expected, params object[] arguments)
     => Assert.That(RunWithHelper(source, helper, function, arguments), Is.EqualTo(expected));
 
   /// <summary>A function, a constant, a class, a dataclass and an enum of an imported module are typed through the module and through names imported from it; a name the module lacks is refused. Each is refused with exactly these diagnostics.</summary>
   [TestCase("import helper\n\ndef f(n: int) -> int:\n    return helper.nope(n)\n", "def g(x: int) -> int:\n    return x * 2\n", "snippet.py(4,12): error PLY1833: 'helper.nope' is neither part of this import nor in the Python call map")]
-  [TestCase("import helper\nfrom helper import E\n\ndef f(n: int) -> int:\n    e = helper.E(1)\n    return e.value + E.B.value\n", "from enum import Enum\n\nclass E(Enum):\n    A = 1\n    B = 2\n", "snippet.py(6,22): error PLY1832: the function value 'E' escapes, or 'E' is a generator or coroutine; only direct calls, nested functions called by name, lambdas passed to the listed built-ins and functions passed to a callback parameter are imported (escaping function values: #753)")]
   public void Imports_AreRefused_WithHelper(string source, string helper, string expected) {
     var result = WithHelper(source, helper);
     Assert.That(result.Module, Is.Null);

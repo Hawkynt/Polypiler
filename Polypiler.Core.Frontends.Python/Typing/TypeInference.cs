@@ -397,7 +397,7 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
     if (type is null)
       return Classes.Builtin("Exception");
 
-    var named = (type.Is("Tuple") ? type.Nodes("elts") : [type]).Select(name => Classes.Of(this._module, name.Text("id")!)!).ToList();
+    var named = (type.Is("Tuple") ? type.Nodes("elts") : [type]).Select(name => Classes.Named(this._module, name)!).ToList();
     // Exception and BaseException are both roots of the model: a tuple that mixes SystemExit (#1740)
     // with an Exception goes past Exception to BaseException, which catches them all.
     var common = named[0];
