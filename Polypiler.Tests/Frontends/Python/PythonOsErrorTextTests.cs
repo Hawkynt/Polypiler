@@ -35,6 +35,10 @@ public sealed class PythonOsErrorTextTests {
     "String x|FileNotFoundError('x')|x"),
   ("ASubclassRaisedIsCaughtByItsClass", "def f(n: int) -> str:\n    try:\n        raise PermissionError('denied')\n    except FileNotFoundError:\n        return 'missing'\n    except PermissionError as e:\n        return str(e) + '|' + repr(e) + '|' + f'{e}'\n",
     "String denied|PermissionError('denied')|denied"),
+  ("AnOptionalError", "def f(n: int) -> str:\n    err = None\n    try:\n        os.remove('/polypiler-missing-2083')\n    except OSError as e:\n        err = e\n    return str(err)\n",
+    "String [Errno 2] No such file or directory: '/polypiler-missing-2083'"),
+  ("AnOptionalErrorThatIsNone", "def f(n: int) -> str:\n    err = None\n    try:\n        n = n + 1\n    except OSError as e:\n        err = e\n    return str(err)\n",
+    "String None"),
   ("ATextWithAQuote", "def f(n: int) -> str:\n    try:\n        os.remove(\"/polypiler-missing-2097'q\")\n    except OSError as e:\n        return str(e)\n    return 'none'\n",
     "String [Errno 2] No such file or directory: \"/polypiler-missing-2097'q\""),
   ];
@@ -82,6 +86,15 @@ public sealed class PythonOsErrorTextTests {
     }
   }
 
+
+  /// <summary><c>print(e)</c> of an OS error writes CPython's text (#2083); <c>print</c> of another exception its message.</summary>
+  [Test]
+  public void Print_WritesTheText() {
+    var host = new FixedHost([], new Dictionary<string, string>());
+    var source = "import os\n\n\ndef f(n: int) -> int:\n    try:\n        os.remove('/polypiler-missing-2083')\n    except OSError as e:\n        print(e)\n        print(e, 'x')\n    try:\n        raise ValueError('v')\n    except ValueError as e:\n        print(e)\n    return 0\n";
+    IrInterpreter.InstantiateHosted(PythonSnippet.Module(source), host).Call("f", new System.Numerics.BigInteger(1));
+    Assert.That(host.Output, Is.EqualTo("[Errno 2] No such file or directory: '/polypiler-missing-2083'\n[Errno 2] No such file or directory: '/polypiler-missing-2083' x\nv\n"));
+  }
 
   /// <summary>An OS error made with a number and a text, which CPython turns into the subclass of the number with that text as its strerror, stays refused by name.</summary>
   [Test]
