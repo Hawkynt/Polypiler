@@ -159,7 +159,7 @@ public static partial class PythonEmitter {
 
     /// <summary>The Python classes an <c>except</c> clause names for a class of the IR.</summary>
     private PyExpression CaughtClasses(IrClassType type)
-      => type.IsLibrary ? Name(this.LibraryClass(type)) : Name(this.TypeNameOf(type));
+      => type.IsLibrary ? Name(this.LibraryClass(type)) : this.TypeReference(type);
 
     /// <summary>
     /// The test that selects an exception of a class: <c>isinstance</c>; a <c>NullReferenceException</c>

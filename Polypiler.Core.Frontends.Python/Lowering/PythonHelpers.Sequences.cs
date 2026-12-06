@@ -27,6 +27,15 @@ internal sealed partial class PythonHelpers {
     return text.ToString().Trim('_');
   }
 
+  /// <summary><c>next(it)</c>: the next value of the cursor; at its end the exception given, <c>StopIteration</c>, at every call (#1870).</summary>
+  public IrCall CursorNext(IrExpr cursor, IrType cursorType, IrExpr stop)
+    => this.Call($"PyNext_{Name(cursorType)}", cursorType.Element!, [cursor], name => {
+      var c = Local("cursor", cursorType);
+      return Function(name, cursorType.Element!, [c], [],
+        If(Not(IrCursors.Of(IrCursorOp.MoveNext, Ref(c))), new IrThrow(stop)),
+        Return(IrCursors.Of(IrCursorOp.Current, Ref(c))));
+    });
+
   private static IrExpr Count(IrExpr list) => new IrCollection(IrCollectionOp.ListCount, IrType.I32, [list]);
 
   /// <summary>A value of a type that no path reads, so that a local is assigned where it is declared: zero, false, empty, none or no reference.</summary>
@@ -35,6 +44,7 @@ internal sealed partial class PythonHelpers {
     { IsStruct: true } => new IrStructDefault(type),
     { IsString: true } => new IrStrConst(""),
     { IsList: true } => NewList(type), { IsNullable: true } or { IsLazySequence: true } => new IrNull(type),
+    { IsVariant: true } => new IrVariantOf(IrVariantTag.Null, null),
     _ when type == IrType.Bool => Bool(false),
     _ when type.IsBigInt => Big(0),
     _ => new IrConst(type, 0)
@@ -94,10 +104,10 @@ internal sealed partial class PythonHelpers {
   /// <summary>
   /// <c>str(x)</c> of an optional value that is no reference: <paramref name="none"/> for <c>None</c>,
   /// <c>"None"</c> as <c>str</c> gives it and empty as <c>sys.exit(None)</c> leaves it, or the text
-  /// <paramref name="text"/> makes of the value held.
+  /// <paramref name="text"/> makes of the value held, its <c>repr</c> where <paramref name="repr"/> is set.
   /// </summary>
-  public IrCall OptionalText(IrExpr value, string none, System.Func<IrExpr, IrExpr> text)
-    => this.Call($"PyStrOptional{(none.Length == 0 ? "Empty" : "")}_{Name(value.Type)}", IrType.String, [value], name => {
+  public IrCall OptionalText(IrExpr value, string none, System.Func<IrExpr, IrExpr> text, bool repr = false)
+    => this.Call($"Py{(repr ? "Repr" : "Str")}Optional{(none.Length == 0 ? "Empty" : "")}_{Name(value.Type)}", IrType.String, [value], name => {
       var v = Local("value", value.Type);
       return Function(name, IrType.String, [v], [], Return(Choose(new IrIsNone(Ref(v)), new IrStrConst(none), text(Ref(v)))));
     });
@@ -446,6 +456,14 @@ internal sealed partial class PythonHelpers {
         new IrWhile(Less(Ref(i), Count(Ref(l))), Block(new IrYield(Get(Ref(l), Ref(i), listType.Element!)), Assign(i, Plus(Ref(i), Int32(1))))));
     });
 
+  /// <summary>The values of a sequence that starts anew on every enumeration, used up once: the iterator CPython's iter makes of a range.</summary>
+  public IrCall Once(IrExpr sequence)
+    => this.Call($"PyOnce_{Name(sequence.Type)}", IrType.Sequence(sequence.Type.Element!, false), [sequence], name => {
+      var (s, item) = (Local("sequence", sequence.Type), Local("item", sequence.Type.Element!));
+      return Function(name, IrType.Sequence(sequence.Type.Element!, false), [s], [item],
+        new IrForEachSequence(item, Ref(s), Block(new IrYield(Ref(item)))));
+    });
+
   /// <summary>The elements of a list from the last down, as a sequence: CPython's reverse iterator, which stops where the list shrank below its index.</summary>
   public IrCall ReversedIterator(IrExpr list, IrType listType)
     => this.Call($"PyReversedIterator_{Name(listType)}", IrType.Sequence(listType.Element!, false), [list], name => {
@@ -469,18 +487,21 @@ internal sealed partial class PythonHelpers {
           Assign(at, Plus(Ref(at), Ref(width))))));
     });
 
-  /// <summary><c>range(start, stop, step)</c> as a sequence: <c>ValueError</c> for a zero step when it is made, the numbers when it is enumerated.</summary>
+  /// <summary>
+  /// <c>range(start, stop, step)</c> as a restartable sequence: <c>ValueError</c> for a zero step when it
+  /// is made, the numbers from the start whenever it is enumerated, as a range object gives them.
+  /// </summary>
   public IrCall Range(IrExpr start, IrExpr stop, IrExpr step) {
     // The step is checked where the range is made, as an argument: the iterator's body runs only when it is enumerated.
     var checkedStep = step is IrBigConst { Value.IsZero: false } ? step : this.Call("PyRangeStep", IrType.BigInt, [step], name => {
       var c = Local("step", IrType.BigInt);
       return Function(name, IrType.BigInt, [c], [], If(Equal(Ref(c), Big(0)), Raise(IrExceptionClass.ArgumentException, "range() arg 3 must not be zero")), Return(Ref(c)));
     });
-    return this.Call("PyRange", IrType.Sequence(IrType.BigInt, false), [start, stop, checkedStep], name => {
+    return this.Call("PyRange", IrType.Sequence(IrType.BigInt, true), [start, stop, checkedStep], name => {
       var (a, b, c, k, more) = (Local("start", IrType.BigInt), Local("stop", IrType.BigInt), Local("step", IrType.BigInt), Local("k", IrType.BigInt), Local("more", IrType.Bool));
       // The numbers are exact at every magnitude, so whether another one follows is the test of the bound by the sign of the step.
       IrExpr Inside() => Choose(Binary(IrBinaryOp.Greater, Ref(c), Big(0)), Less(Ref(k), Ref(b)), Binary(IrBinaryOp.Greater, Ref(k), Ref(b)));
-      return Function(name, IrType.Sequence(IrType.BigInt, false), [a, b, c], [k, more],
+      return Function(name, IrType.Sequence(IrType.BigInt, true), [a, b, c], [k, more],
         new IrDeclare(k, Ref(a)),
         new IrDeclare(more, Inside()),
         new IrWhile(Ref(more), Block(

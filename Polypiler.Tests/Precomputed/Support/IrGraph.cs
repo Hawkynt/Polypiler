@@ -89,7 +89,7 @@ internal static class IrGraph {
         (IrClassType type, IrClassType twin) => [
           ("Fields", type.IsDefined ? type.Fields : null, twin.IsDefined ? twin.Fields : null),
           ("IsSealed", type.IsSealed, twin.IsSealed), ("IsAbstract", type.IsAbstract, twin.IsAbstract), ("IsRecord", type.IsRecord, twin.IsRecord),
-          ("Visibility", type.Visibility, twin.Visibility), ("Origin", type.Origin, twin.Origin),
+          ("Visibility", type.Visibility, twin.Visibility), ("Origin", type.Origin, twin.Origin), ("Builtin", type.Builtin, twin.Builtin),
           ("HasHierarchy", type.HasHierarchy, twin.HasHierarchy), ("Base", type.Base, twin.Base), ("Interfaces", type.Interfaces, twin.Interfaces),
           ("HasMembers", type.HasMembers, twin.HasMembers), ("Constructors", type.Constructors, twin.Constructors), ("Methods", type.Methods, twin.Methods),
           ("Properties", type.Properties, twin.Properties), ("StaticFields", type.StaticFields, twin.StaticFields)

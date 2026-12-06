@@ -6,7 +6,7 @@ using Polypiler.Core.Frontends.Python.Model;
 namespace Polypiler.Core.Frontends.Python.Resolution;
 
 /// <summary>
-/// Reads a <c>class</c> statement into a <see cref="ClassModel"/>: a class without bases, a
+/// Reads a <c>class</c> statement into a <see cref="ClassModel"/>: a class without bases (or of <c>object</c> alone), a
 /// <c>@dataclass</c>, a <c>NamedTuple</c>, an <c>Enum</c> or <c>IntEnum</c> of integer members, or an
 /// exception class derived from a built-in exception or another of the module. <c>dataclass</c>,
 /// <c>Enum</c> and <c>NamedTuple</c> are recognised by the import that binds them, never by their bare
@@ -14,8 +14,16 @@ namespace Polypiler.Core.Frontends.Python.Resolution;
 /// </summary>
 internal sealed class ClassCollector(ModuleModel module, List<Diagnostic> diagnostics) {
 
-  /// <summary>The special methods a class may define, beside <c>__init__</c>.</summary>
-  public static readonly IReadOnlySet<string> SpecialMethods = new HashSet<string> { "__init__", "__eq__", "__len__", "__getitem__", "__setitem__", "__enter__", "__exit__" };
+  /// <summary>The special methods a class may define, beside <c>__init__</c>; those of #1946 also redefined below.</summary>
+  public static readonly IReadOnlySet<string> SpecialMethods = new HashSet<string> {
+    "__init__", "__eq__", "__len__", "__getitem__", "__setitem__", "__enter__", "__exit__",
+    "__str__", "__repr__", "__ne__", "__hash__", "__lt__", "__le__", "__gt__", "__ge__", "__bool__", "__contains__", "__iter__"
+  };
+
+  /// <summary>The rich comparisons (#1946), each with the method Python asks of the right operand: <c>&lt;</c> of the left is <c>&gt;</c> of the right.</summary>
+  public static readonly IReadOnlyDictionary<string, string> Reflected = new Dictionary<string, string> {
+    ["__eq__"] = "__eq__", ["__ne__"] = "__ne__", ["__lt__"] = "__gt__", ["__gt__"] = "__lt__", ["__le__"] = "__ge__", ["__ge__"] = "__le__"
+  };
 
   private void Refuse(PyNode node, string feature, string issue)
     => diagnostics.Add(module.File.At(node, PythonFrontend.UnsupportedClassDescriptor,
@@ -40,6 +48,10 @@ internal sealed class ClassCollector(ModuleModel module, List<Diagnostic> diagno
     }
 
     var bases = statement.Nodes("bases");
+    // object as the one base is no base: every class of Python 3 derives from it (#1933).
+    if (bases is [{ Kind: "Name" } only] && only.Text("id") == "object" && !this.Binds("object"))
+      bases = [];
+
     var (dataclass, frozen, eq) = (false, false, true);
     foreach (var decorator in statement.Nodes("decorator_list")) {
       if (this.Dataclass(decorator) is not { } options) {
@@ -77,9 +89,16 @@ internal sealed class ClassCollector(ModuleModel module, List<Diagnostic> diagno
       type = new ClassModel(name, kind.Value, statement) { IsFrozen = kind == ClassKind.NamedTuple, ComparesFields = kind == ClassKind.NamedTuple, Base = parent };
     }
 
-    if (this.Body(type, statement))
+    if (this.Body(type, statement)) {
       module.Classes[name] = type;
+      if (type is { Kind: ClassKind.Plain, Base: { } derived })
+        derived.Subclasses.Add(type);
+    }
   }
+
+  /// <summary>Whether the module binds a name before the class statement: then it is no longer the built-in of that name.</summary>
+  private bool Binds(string name)
+    => module.Classes.ContainsKey(name) || module.Functions.ContainsKey(name) || module.Imports.ContainsKey(name) || module.Names.Contains(name);
 
   private void Generic(PyNode node, string what)
     => diagnostics.Add(module.File.At(node, PythonFrontend.UnsupportedGenericDescriptor, $"generic declaration '{what}' is not supported; generic classes and functions are imported by #472"));
@@ -147,11 +166,23 @@ internal sealed class ClassCollector(ModuleModel module, List<Diagnostic> diagno
         return ClassKind.IntEnum;
     }
 
+    // A class of another module of the import (#1955): a plain class or an exception class, as one of the module's own.
+    if (this.Imported(@base) is { Kind: ClassKind.Plain or ClassKind.Exception } imported) {
+      parent = imported;
+      return imported.Kind;
+    }
+
     if (@base.Is("Name")) {
       var name = @base.Text("id")!;
       if (module.Classes.TryGetValue(name, out var declared) && declared.IsException) {
         parent = declared;
         return ClassKind.Exception;
+      }
+
+      // A plain class of the module: single inheritance (#1933).
+      if (declared is { Kind: ClassKind.Plain }) {
+        parent = declared;
+        return ClassKind.Plain;
       }
 
       if (!module.Classes.ContainsKey(name) && !module.Imports.ContainsKey(name) && Classes.IsBuiltinException(name)) {
@@ -162,6 +193,17 @@ internal sealed class ClassCollector(ModuleModel module, List<Diagnostic> diagno
 
     return null;
   }
+
+  /// <summary>
+  /// The class of another module of the import a base names (#1955): <c>X</c> of <c>from m import X</c> (or
+  /// <c>as Y</c>), or <c>m.X</c> of <c>import m</c> (or <c>as y</c>, or <c>from pkg import m</c>); <see langword="null"/> for any other.
+  /// </summary>
+  private ClassModel? Imported(PyNode @base) => @base.Kind switch {
+    "Name" when module.Imports.GetValueOrDefault(@base.Text("id")!) is { User: { } user, Name: { } name } => user.Classes.GetValueOrDefault(name),
+    "Attribute" when @base.Node("value") is { Kind: "Name" } held && module.Imports.GetValueOrDefault(held.Text("id")!) is { User: { } user, Name: null }
+      => user.Classes.GetValueOrDefault(@base.Text("attr")!),
+    _ => null
+  };
 
   /// <summary>Reads the body of a class into its fields, members and methods; <see langword="false"/> where it was refused.</summary>
   private bool Body(ClassModel type, PyNode statement) {
@@ -184,6 +226,9 @@ internal sealed class ClassCollector(ModuleModel module, List<Diagnostic> diagno
         case ClassKind.Dataclass or ClassKind.NamedTuple when member.Is("AnnAssign"):
           this.Field(type, member);
           break;
+        case ClassKind.Plain when ClassAttributeValue(member) is { } attribute:
+          this.ClassAttribute(type, attribute.Name, attribute.Value, member);
+          break;
         default:
           if (member.Is("FunctionDef"))
             this.Method(type, member);
@@ -194,10 +239,32 @@ internal sealed class ClassCollector(ModuleModel module, List<Diagnostic> diagno
       }
     }
 
-    if (type.Kind == ClassKind.Plain && type.Method("__init__") is { } init)
+    if (type.Kind == ClassKind.Plain && type.Methods.GetValueOrDefault("__init__") is { } init)
       this.Attributes(type, init);
 
     return diagnostics.Count == before;
+  }
+
+  /// <summary>A class attribute a plain class's body binds (#1933): one name assigned a literal number, truth value or str, with or without a hint.</summary>
+  private static (string Name, PyNode Value)? ClassAttributeValue(PyNode member) {
+    var (target, value) = member.Kind switch {
+      "Assign" when member.Nodes("targets") is [var only] => (only, member.Node("value")),
+      "AnnAssign" => (member.Node("target")!, member.Node("value")),
+      _ => (null, null)
+    };
+    var literal = value is { Kind: "UnaryOp" } signed && signed.Operator() == "USub" ? signed.Node("operand") : value;
+    return target is { Kind: "Name" } && literal is { Kind: "Constant", ConstantKind: "int" or "float" or "bool" or "str" } && (ReferenceEquals(literal, value) || literal.ConstantKind is "int" or "float")
+      ? (target.Text("id")!, value!) : null;
+  }
+
+  /// <summary>A class attribute (#1933): refused where the class binds the name twice, has a method of it, or it is a special name.</summary>
+  private void ClassAttribute(ClassModel type, string name, PyNode value, PyNode member) {
+    if (type.ClassAttributes.Any(attribute => attribute.Name == name) || type.Method(name) is not null || name.StartsWith("__", System.StringComparison.Ordinal)) {
+      this.Refuse(member, $"the class attribute {name} of {type.Name}, which is also a method, special or bound twice", "#481");
+      return;
+    }
+
+    type.ClassAttributes.Add(new ClassAttributeModel(name, value, member));
   }
 
   private void Member(ClassModel type, PyNode member) {
@@ -288,6 +355,17 @@ internal sealed class ClassCollector(ModuleModel module, List<Diagnostic> diagno
       return;
     }
 
+    if (type.ClassAttribute(name) is not null) {
+      this.Refuse(member, $"the method {name} of {type.Name}, also a class attribute", "#481");
+      return;
+    }
+
+    // An override (#1933): of a method of the same kind; of a special method one the import knows (#1946).
+    if (type.Base?.Method(name) is { } overridden && (overridden.IsStatic != isStatic || overridden.IsProperty != isProperty || (name.StartsWith("__", System.StringComparison.Ordinal) && !SpecialMethods.Contains(name)))) {
+      this.Refuse(member, $"the method {name} of {type.Name}, which redefines a method of another kind or a special method of {type.Base.Name}", "#1933");
+      return;
+    }
+
     type.Methods[name] = new FunctionModel(member, type) { IsStatic = isStatic, IsProperty = isProperty };
   }
 
@@ -301,8 +379,13 @@ internal sealed class ClassCollector(ModuleModel module, List<Diagnostic> diagno
         _ => []
       };
       foreach (var target in targets)
-        if (target.Is("Attribute") && target.Node("value") is { Kind: "Name" } receiver && receiver.Text("id") == self && type.Field(target.Text("attr")!) is null)
-          type.Fields.Add(new FieldModel(target.Text("attr")!, target));
+        if (target.Is("Attribute") && target.Node("value") is { Kind: "Name" } receiver && receiver.Text("id") == self && type.Field(target.Text("attr")!) is null) {
+          // An attribute of the object never shadows a class attribute or a method (#1933).
+          if (type.ClassAttribute(target.Text("attr")!) is not null || type.Method(target.Text("attr")!) is not null)
+            this.Refuse(target, $"the attribute {target.Text("attr")} of {type.Name}, also a class attribute or a method", "#481");
+          else
+            type.Fields.Add(new FieldModel(target.Text("attr")!, target));
+        }
 
       foreach (var field in new[] { "body", "orelse", "finalbody" })
         foreach (var inner in statement.Nodes(field))
@@ -316,8 +399,6 @@ internal sealed class ClassCollector(ModuleModel module, List<Diagnostic> diagno
     foreach (var statement in init.Body)
       Visit(statement);
 
-    if (type.Methods.ContainsKey(type.Fields.FirstOrDefault(field => type.Methods.ContainsKey(field.Name))?.Name ?? ""))
-      this.Refuse(init.Node, $"an attribute of {type.Name} named as one of its methods", "#481");
   }
 
 }

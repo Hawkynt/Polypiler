@@ -19,7 +19,8 @@ internal static partial class JavaScriptHelpers {
   private static IEnumerable<string> HostOrder => [
     "$hostArgs", "$hostWrite", "$hostEnv", "$hostPlatform", "$hostProgram",
     "$fileKind", "$fileCheck", "$fileError", "$fileOpen", "$fileUsable", "$fileRest", "$fileLone", "$fileDecode", "$fileEncode",
-    "$fileRead", "$fileWrite", "$fileClose", "$fileExists", "$fileRemove", "$fileInput"
+    "$fileRead", "$fileWrite", "$fileClose", "$fileExists", "$fileRemove", "$fileInput",
+    "$clockNumber", "$clockMs", "$clockHalves", "$clockWall", "$clockOffset", "$clockMono", "$clockSleep"
   ];
 
   /// <summary>The text of a helper of the host for the profile; <see langword="null"/> for any other name.</summary>
@@ -235,6 +236,76 @@ internal static partial class JavaScriptHelpers {
         return { fd: 0, reading: true, binary: false, encoding: 0, newline: 1, closed: false, atStart: true, text: $fileDecode(0, Buffer.concat(chunks)), bytes: null, position: 0 };
       }
       """,
+    // The clock (#2068) in every host: nanoseconds as a BigInt, or below ECMAScript 2020 as the pair of
+    // halves (hi and lo unsigned), made exactly from JavaScript's milliseconds.
+    "$clockNumber" => native("BigInt")
+      ? Lines("function $clockNumber(value) {", "  return Number(value);", "}")
+      : Lines("function $clockNumber(value) {", "  return (value.hi >= 2147483648 ? value.hi - 4294967296 : value.hi) * 4294967296 + value.lo;", "}"),
+    // The whole milliseconds of an instant, rounded down exactly: a BigInt divides as an integer, and
+    // the halves take 2^32 apart as 4294 * 10^6 + 967296 so that no sum passes 2^53.
+    "$clockMs" => native("BigInt")
+      ? Lines("function $clockMs(instant) {", "  @const ms = instant / 1000000n;", "  return Number(ms * 1000000n > instant ? ms - 1n : ms);", "}")
+      : Lines(
+        "function $clockMs(instant) {",
+        "  @const hi = instant.hi >= 2147483648 ? instant.hi - 4294967296 : instant.hi;",
+        "  return hi * 4294 + Math.floor((hi * 967296 + instant.lo) / 1000000);",
+        "}"),
+    "$clockHalves" => """
+      function $clockHalves(value) {
+        @const hi = Math.floor(value / 4294967296);
+        return { hi: hi < 0 ? hi + 4294967296 : hi, lo: value - hi * 4294967296 };
+      }
+      """,
+    // Date.now() * 1e6 passes 2^53: the halves take the milliseconds apart in 16-bit pieces so that
+    // every product and sum stays exact.
+    "$clockWall" => native("BigInt")
+      ? Lines("function $clockWall() {", "  return BigInt(Date.now()) * 1000000n;", "}")
+      : """
+        function $clockWall() {
+          @const ms = Date.now();
+          @const high = Math.floor(ms / 65536);
+          @const scaled = high * 1000000;
+          @const top = Math.floor(scaled / 65536);
+          @const low = (scaled - top * 65536) * 65536 + (ms - high * 65536) * 1000000;
+          @const carry = Math.floor(low / 4294967296);
+          return { hi: top + carry, lo: low - carry * 4294967296 };
+        }
+        """,
+    // The offset of the zone at an instant held to the range of a Date, in whole seconds east of UTC.
+    "$clockOffset" => Lines(
+      "function $clockOffset(instant) {",
+      "  @const ms = Math.max(-8640000000000000, Math.min(8640000000000000, $clockMs(instant)));",
+      "  @const seconds = Math.round(-new Date(ms).getTimezoneOffset() * 60);",
+      native("BigInt") ? "  return BigInt(seconds);" : "  return $clockHalves(seconds);",
+      "}"),
+    // node's hrtime, else performance.now(), else Date.now(), never below the last reading.
+    "$clockMono" => Lines(
+      "function $clockMono() {",
+      native("BigInt")
+        ? "  @let now = typeof process !== \"undefined\" && process.hrtime && process.hrtime.bigint ? process.hrtime.bigint() : BigInt(Math.round((typeof performance !== \"undefined\" ? performance.now() : Date.now()) * 1000000));"
+        : "  @let now = Math.round((typeof performance !== \"undefined\" ? performance.now() : Date.now()) * 1000000);",
+      "  if ($clockMono.last !== void 0 && now < $clockMono.last) now = $clockMono.last;",
+      "  $clockMono.last = now;",
+      native("BigInt") ? "  return now;" : "  return $clockHalves(now);",
+      "}"),
+    // Atomics.wait where the thread may block (node, a worker); a busy wait on Date.now() otherwise and
+    // for what Atomics.wait leaves, so that the sleep lasts at least its length.
+    "$clockSleep" => Lines([
+      "function $clockSleep(nanoseconds) {",
+      "  @const ms = $clockNumber(nanoseconds) / 1000000;",
+      "  if (!(ms > 0)) return;",
+      "  @const end = Date.now() + ms + 1;",
+      .. native("Atomics.wait") ? [
+        "  if (typeof SharedArrayBuffer === \"function\" && typeof Atomics === \"object\") {",
+        "    try {",
+        "      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);",
+        "    } catch (error) {",
+        "    }",
+        "  }"
+      ] : (string[])[],
+      "  while (Date.now() < end) {",
+      "  }",
+      "}"]),
     _ => null
   };
 

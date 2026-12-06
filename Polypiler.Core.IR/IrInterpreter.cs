@@ -682,6 +682,8 @@ public static partial class IrInterpreter {
           return ArraySequence((Array)NotNull(this.Evaluate(sequence.Array, frame)));
         case IrSequence operation:
           return this.SequenceOperation(operation, frame);
+        case IrCursor operation:
+          return this.CursorOperation(operation, frame);
         case IrAwait awaited:
           return Awaited((Settled)this.Evaluate(awaited.Operand, frame));
         case IrAsync operation:

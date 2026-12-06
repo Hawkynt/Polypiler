@@ -14,6 +14,9 @@ public static class CSharpHostRows {
   /// <summary>The files (#1760): <c>FileStream</c> and the encodings of <c>System.Text</c>, in every profile.</summary>
   public const string Files = "host files";
 
+  /// <summary>The clock (#2067): <c>DateTime</c>, <c>Stopwatch</c> and <c>Thread.Sleep</c>, in every profile.</summary>
+  public const string Clock = "host clock";
+
   /// <summary><c>RuntimeInformation.IsOSPlatform</c>, which names the platform where <c>Environment.OSVersion</c> cannot tell Linux from macOS.</summary>
   public const string RuntimeInformation = "RuntimeInformation.IsOSPlatform";
 
@@ -42,14 +45,17 @@ public static partial class CSharpEmitter {
 
   /// <summary>
   /// A profile without the row <see cref="CSharpHostRows.Process"/> cannot write an operation of the
-  /// process, one without <see cref="CSharpHostRows.Files"/> an operation of the files:
-  /// <see cref="Inexpressible"/>, once per operation. The operations of the clock (#2067) are not
-  /// written yet in any profile (#2068).
+  /// process, one without <see cref="CSharpHostRows.Files"/> an operation of the files, one without
+  /// <see cref="CSharpHostRows.Clock"/> an operation of the clock: <see cref="Inexpressible"/>, once
+  /// per operation.
   /// </summary>
   private static IEnumerable<Diagnostic> HostProblems(IrModule module, CSharpProfile profile, CSharpCapabilities table)
     => module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).OfType<IrHost>()
-      .Where(operation => IrHostOperations.IsClock(operation.Op) || !table.HasApi(IrHostOperations.IsFile(operation.Op) ? CSharpHostRows.Files : CSharpHostRows.Process, profile))
-      .Select(operation => InexpressibleDescriptor.At(IrHostOperations.IsClock(operation.Op) ? IrHostOperations.ClockRefusal(operation.Op, "C#") : IrHostOperations.Refusal(operation.Op, profile.Name))).Distinct();
+      .Where(operation => !table.HasApi(Row(operation.Op), profile))
+      .Select(operation => InexpressibleDescriptor.At(IrHostOperations.Refusal(operation.Op, profile.Name))).Distinct();
+
+  /// <summary>The row of the capability table an operation needs.</summary>
+  private static string Row(IrHostOp op) => IrHostOperations.IsFile(op) ? CSharpHostRows.Files : IrHostOperations.IsClock(op) ? CSharpHostRows.Clock : CSharpHostRows.Process;
 
   private sealed partial class Writer {
 
@@ -71,9 +77,22 @@ public static partial class CSharpEmitter {
         IrHostOp.Environment => new CsInvocation(CSharpFragments.Expression(Environment + "GetEnvironmentVariable"), [this.Stored(operation.Arguments[0])]),
         IrHostOp.Platform => CSharpFragments.Expression(this._table.HasApi(CSharpHostRows.RuntimeInformation, this._profile) ? RuntimePlatform : FrameworkPlatform),
         IrHostOp.Program => CSharpFragments.Expression($"global::System.IO.Path.GetFullPath({Environment}GetCommandLineArgs()[0])"),
+        _ when IrHostOperations.IsClock(operation.Op) => this.ClockNode(operation),
         _ => this.FileNode(operation)
       };
       return (node with { Type = operation.Type }, Primary);
+    }
+
+    /// <summary>An operation of the clock (#2068): a method of the nested class <c>HostClock</c>.</summary>
+    private CsExpression ClockNode(IrHost operation) {
+      var type = CSharpFragments.Expression(this.Nested(CSharpHostFiles.HostClockName));
+      var method = operation.Op switch {
+        IrHostOp.WallClock => "Wall",
+        IrHostOp.LocalOffset => "Offset",
+        IrHostOp.MonotonicClock => "Monotonic",
+        _ => "Sleep"
+      };
+      return new CsInvocation(new CsMemberAccess(type, method), [.. operation.Arguments.Select(this.Stored)]);
     }
 
     /// <summary>

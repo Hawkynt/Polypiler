@@ -15,7 +15,7 @@ namespace Polypiler.Core.Frontends.Python.Typing;
 internal static class TypeHints {
 
   /// <summary>The names a hint gives the supported types, for the message of an unsupported one.</summary>
-  public const string Supported = "int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K] (K an int, a bool, a str or a plain class), T | None and the classes of the module";
+  public const string Supported = "int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K], frozenset[K] (K an int, a bool, a str or a plain class), T | None and the classes of the module";
 
   /// <summary>The type a hint names, or <see langword="null"/> for a hint the import does not know.</summary>
   public static PyType? Of(PyNode hint, ModuleModel module) {
@@ -112,6 +112,7 @@ internal static class TypeHints {
       "str" => PyType.Str,
       "bytes" => PyType.Bytes,
       "bytearray" => PyType.ByteArray,
+      "range" => PyType.Range,
       "None" => PyType.None,
       _ when Classes.IsBuiltinException(name) => PyType.Object(Classes.Builtin(name)),
       _ => null
@@ -135,6 +136,12 @@ internal static class TypeHints {
     var index = hint.Node("slice")!;
     var arguments = index.Is("Tuple") ? index.Nodes("elts") : [index];
     var name = head.Is("Name") && !module.Imports.ContainsKey(head.Text("id")!) ? head.Text("id") : new ClassCollector(module, []).Library(head, "typing") ?? new ClassCollector(module, []).Library(head, "collections.abc");
+    // Callable[[A, B], R] (#1911): a function of those parameters and that result; no function of the import is known to it yet.
+    if (name == "Callable")
+      return arguments is [{ Kind: "List" } accepted, var result] && accepted.Nodes("elts").Select(parameter => Of(parameter, module)).ToList() is var parameters
+        && parameters.All(parameter => parameter is { Kind: not (PyKind.None or PyKind.Iterator) }) && Of(result, module) is { Kind: not PyKind.Iterator } returned
+        ? PyType.Function([.. parameters!], returned, []) : null;
+
     var types = arguments.Select(argument => argument.Is("Constant") && argument.ConstantKind == "ellipsis" ? null : Of(argument, module)).ToList();
     return Generic(name, types);
   }
@@ -146,8 +153,8 @@ internal static class TypeHints {
         return PyType.List(element);
       case "dict" or "Dict" when types is [{ } key, { } value] && PyTypes.Keyable(key) && PyTypes.Mappable(value):
         return PyType.Dict(key, value);
-      case "set" or "Set" when types is [{ } member] && PyTypes.Keyable(member):
-        return PyType.Set(member);
+      case "set" or "Set" or "frozenset" or "FrozenSet" when types is [{ } member] && PyTypes.Keyable(member):
+        return PyType.Set(member, name is "frozenset" or "FrozenSet");
       case "tuple" or "Tuple" when types.Count > 0 && types.All(item => item is not null && item.Kind != PyKind.None):
         return PyType.Tuple([.. types!]);
       case "Optional" when types is [{ } underlying] && PyTypes.Optionable(underlying):

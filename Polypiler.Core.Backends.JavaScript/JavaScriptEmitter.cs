@@ -485,6 +485,8 @@ public static partial class JavaScriptEmitter {
           return $"Set<{this.Describe(type.Element!)}>";
         case IrTypeKind.Sequence:
           return $"{(this.Native("Symbol.iterator") ? "Iterable" : "{ $iterator() }")}<{this.Describe(type.Element!)}>";
+        case IrTypeKind.Cursor:
+          return $"{{ it: Iterator<{this.Describe(type.Element!)}>, value }}";
         case IrTypeKind.Async:
           return $"Promise<{this.Describe(type.Element!)}>";
         case IrTypeKind.BigInt:

@@ -76,8 +76,9 @@ the host reach each language's own exceptions?
 
      Each reads the clock, so no pass merges, hoists or folds one. Under ADR 0012 the three reads are a
      `Read` of the `Clock` resource and the sleep a `ReadWrite`. The fixed host gives a wall clock, a
-     monotonic clock and a zone as a list of transitions, and a sleep advances both clocks. C# and
-     JavaScript refuse the four by name until #2068 writes them.
+     monotonic clock and a zone as a list of transitions, and a sleep advances both clocks. C# has the
+     row `host clock` in every profile; JavaScript has the clock on every host and level, a sleep by
+     `Atomics.wait` where the thread may block and a busy wait elsewhere (#2068).
 
    The verifier checks their operand types. The interpreter runs them against an `IIrHost` the caller
    supplies. The tests give it a fixed host: fixed arguments, environment, platform and clock, and an
