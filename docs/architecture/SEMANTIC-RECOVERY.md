@@ -81,6 +81,19 @@ combined by `CompositeNetwork.Assemble` - or of the terms, exclusive or with the
 the constant-one mask, as BitPerm assembles them - which first checks each term's contract on its own
 network.
 
+The first primitive is `ShiftMaskPrimitive` (`shift`, `Polypiler.Permutation.Primitives`, #539). For the
+outputs still to route it offers, in this order, `mask` (the outputs that read the input bit at their own
+position: `And(x, Routed)`, cost `and`), then `left n` and `right n` for `n = 1 … w−1` ascending (the
+outputs that read the input bit `n` below or above them: `ShiftLeft(And(x, Routed >> n), n)` or
+`ShiftRightLogical(And(x, Routed << n), n)`, cost `and + shift`), where `w` is the larger of the mapping's
+widths. An inverted source counts as its source, since the assembly applies the inversion; a route that
+wraps around is never a shift; a table without `shift` gets only `mask`. Each output has one distance to
+its source, so the candidates are disjoint and together route every sourced output: their assembly
+computes the mapping. The left and right candidates are exactly those of BitPerm's `shl.findRoutings` and
+`shr.findRoutings`; `tooling/bitperm/shift-routings.mjs` runs those blocks of the pinned page on the 19
+exported test route maps, and `tests/fixtures/permutation/prim-shift/bitperm-routings.json` holds the
+result the tests compare with.
+
 ## De-unroll before re-unrolling
 
 A set of four independent indexed stores can become an iteration-domain operation only if their address expressions and effects permit it. The target may then choose a loop for 6502, register packing on x86-64 or SIMD for a wide processor.
