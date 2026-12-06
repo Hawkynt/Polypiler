@@ -217,7 +217,14 @@ internal sealed class ModuleEvaluation(LoweringContext context, Typing.TypeInfer
     // A list is read back as an array: the table every function then reads. Only the interpreter runs it, so its ints stay exact.
     var result = type.Kind == PyKind.List ? new IrCollection(IrCollectionOp.ListCopyToArray, IrType.Array(PyTypes.Ir(type.Element!)), [value]) : value;
     var function = new IrFunction("__value", true, result.Type, [], locals, Block([.. prefix, Return(result)]));
-    var probe = new IrModule(module.Name, [function, .. context.Helpers.Functions, .. context.Made]) { Types = [.. Tuples.Current.Structs, .. context.Types], Globals = [.. context.Tables] };
+    // The helpers of the semantics table it calls, as the module will hold them: a str method such as upper (the case tables) among them.
+    IrFunction[] own = [function, .. context.Helpers.Functions, .. context.Made];
+    var made = own.Select(item => item.Name).ToHashSet();
+    var semantics = Semantics.PyHelpers.Closure(own.SelectMany(item => IrTree.Nodes(item.Body)).OfType<IrCall>().Select(call => call.Function)
+        .Where(called => called.StartsWith(Semantics.PyHelpers.Prefix, StringComparison.Ordinal)).Distinct()).Where(item => !made.Contains(item.Name)).ToList();
+    var probe = new IrModule(module.Name, [.. own, .. semantics], Semantics.PyHelpers.Constants(semantics)) {
+      Types = [.. Tuples.Current.Structs, .. context.Types, .. Semantics.PyHelpers.Types(semantics)], Globals = [.. context.Tables]
+    };
     object? host;
     try {
       host = IrInterpreter.Call(probe, "__value", []);
