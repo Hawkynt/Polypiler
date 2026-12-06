@@ -508,6 +508,21 @@ the target has standard output: C# and JavaScript on node; every other backend r
   (`PLY1830`).
 - **Lambdas** and functions of the import are values only as `key=` of `sorted`, `min` and `max`, and
   as the function of `map` and `filter`; anything else that lets a function value escape is `PLY1832`.
+- **Aliases** (#1899): CPython's local-alias idiom - `append = out.append`, `_len = len`,
+  `sq = square` - is expanded before the scopes are resolved (`AliasExpansion`). The variable must be
+  bound once, in a block before the statements that call it, read only as a callee, and unknown to the
+  functions nested in the function. Each call through it then calls what it names, and the assignment
+  goes. A receiver is read again at the call only when no call can rebind it: a parameter the function
+  never assigns, a local bound once before the alias, neither seen by a nested function, or a name of the
+  module or a built-in that no function binds or declares `global` and the module binds once at most - a
+  module (`root = math.isqrt`), a class (`twice = Util.twice`), a type (`decode = int.from_bytes`). Any
+  other receiver - a closure variable another function rebinds through `nonlocal`, an attribute path
+  such as `self.items`, a local bound again - is kept in a variable new to the module where the alias
+  stands, as Python binds it there. A receiver that may be None is refused (`PLY1802`): CPython raises
+  its `AttributeError` where the alias is made, the translation would raise it at the call. A copied
+  name must be a function of the module or a built-in that no function binds or declares `global` and
+  the module binds once at most. An alias that is returned, passed, assigned twice, read in a nested
+  function or copied from any other name stays a function value, `PLY1832`.
 - **Generators**: a function with `yield` or `yield from` is an iterator function of #1327 - its
   body runs when the sequence is enumerated, a bare `return` anywhere in it ends the sequence (#1973),
   and a `for` that leaves early closes it. A `yield` inside a `try` with handlers and a nested generator are `PLY1832`.

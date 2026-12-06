@@ -220,7 +220,7 @@ public sealed class ModuleLoweringTests {
   [TestCase("def f(**kw: int) -> int:\n    return 0\n", "error PLY1830: '**kw of f' is not supported for functions")]
   [TestCase("def f(x: int):\n    return lambda y: x + y\n", "error PLY1832: the function value 'lambda y: x + y' escapes")]
   [TestCase("import numpy\ndef f() -> int:\n    return 1\n", "error PLY1833: 'numpy' is neither part of this import nor in the Python call map")]
-  [TestCase("def g() -> int:\n    return 1\n\ndef f() -> int:\n    h = g\n    return h()\n", "error PLY1832: the function value 'g' escapes")]
+  [TestCase("def g() -> int:\n    return 1\n\ndef f() -> int:\n    h = g\n    k = h\n    return k()\n", "error PLY1832: the function value 'g' escapes")]
   [TestCase("def g(k: int) -> int:\n    return k\n\ndef f() -> int:\n    return g(g)\n", "error PLY1832: the function value 'g' escapes")]
   [TestCase("def f() -> int:\n    def g() -> int:\n        return 1\n    return g\n", "error PLY1832: the function value 'g' escapes")]
   [TestCase("def f() -> int:\n    for i in range(3):\n        def g() -> int:\n            return i\n    return 0\n", "error PLY1830: 'def g inside a loop or conditional'")]
