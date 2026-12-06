@@ -188,6 +188,14 @@ internal sealed partial class Lowering {
     if (left.Expr is IrNull { Type.Kind: IrTypeKind.Void })
       return this.Value(logical.Right, type);
 
+    // A variant is absent where it holds null or undefined, which its tag tells (#2062).
+    if (left.Expr.Type == IrType.Variant) {
+      var (held, read) = this.Bound(left.Expr);
+      IrExpr Is(IrExpr value, IrVariantTag tag) => new IrBinary(IrBinaryOp.Equal, new IrVariantTagOf(value), new IrConst(IrType.I32, (int)tag));
+      var absent = new IrBinary(IrBinaryOp.LogicalOr, Is(held, IrVariantTag.Null), Is(read, IrVariantTag.Undefined));
+      return new IrConditional(absent, this.Value(logical.Right, type), this.To(left with { Expr = read }, type, logical.Left));
+    }
+
     if (left.Expr.Type.IsOptional) {
       var optional = type.IsOptional ? type : IrType.Optional(type);
       var value = this.ToOptional(left, optional, logical.Left) ?? left.Expr;
