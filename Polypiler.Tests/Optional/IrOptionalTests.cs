@@ -166,13 +166,22 @@ public sealed class IrOptionalTests {
     Assert.That(Assert.Throws<IrTrapException>(() => IrInterpreter.Call(module, "F", []))!.Trap, Is.EqualTo(IrTrap.NullReference));
   }
 
-  /// <summary>An optional value is no field of a struct or a class yet: those are of 17-lists-maps-sets and later.</summary>
+  /// <summary>An optional number or truth value is a field of a struct, as a Python tuple holds one (#1972).</summary>
   [Test]
-  public void OptionalField_IsRefused() {
+  public void OptionalNumberField_IsAFieldOfAStruct() {
     var type = new IrStructType("S");
-    type.Define([new IrField("v", Int, false)]);
+    type.Define([new IrField("v", Int, false), new IrField("w", IrType.Optional(IrType.F64), false), new IrField("b", IrType.Optional(IrType.Bool), false)]);
     var module = new IrModule("M", []) { Types = [type] };
-    Assert.That(Problems(module), Has.Some.Contains("the field 'v' has the type i32?"));
+    Assert.That(Problems(module), Is.Empty);
+  }
+
+  /// <summary>Error path: an optional string stays no field of a struct, which compares its fields by value.</summary>
+  [Test]
+  public void OptionalStringField_IsRefused() {
+    var type = new IrStructType("S");
+    type.Define([new IrField("v", IrType.Optional(IrType.String), false)]);
+    var module = new IrModule("M", []) { Types = [type] };
+    Assert.That(Problems(module), Has.Some.Contains("the field 'v' has the type"));
   }
 
   /// <summary>The function records the spelling of its absent result for JavaScript; null unless said otherwise.</summary>

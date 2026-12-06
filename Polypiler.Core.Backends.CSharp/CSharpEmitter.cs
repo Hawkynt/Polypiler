@@ -559,7 +559,7 @@ public static partial class CSharpEmitter {
   /// wherever it computes with one or stores one in an <c>int</c>.
   /// </summary>
   private static IrExpr Promoted(IrExpr expression)
-    => expression is IrConvert { Operand.Type: { IsInteger: true, Bits: < 32 } } conversion && conversion.Type == IrType.I32 ? conversion.Operand : expression;
+    => expression is IrConvert { Operand.Type: { IsInteger: true, Bits: < 32 } } conversion && conversion.Type.Representation == IrType.I32 ? conversion.Operand : expression;
 
   /// <summary>
   /// Whether the C# compiler would compute the expression itself. It then also judges it: a constant
@@ -712,7 +712,7 @@ public static partial class CSharpEmitter {
       this._outer = module.Types.OfType<IrClassType>().Any(type => type.Fields.Select(field => field.Name).Concat(type.Methods.Select(method => method.Name))
         .Concat(type.Properties.Select(property => property.Name)).Contains(this.ClassName)) ? "global::" + this._class : this._class;
       // The nested classes of the collections give way to every name of the module and its helpers.
-      this._nested = Names([CSharpCollectionClasses.KeyedSlotsName, CSharpCollectionClasses.FloatKeysName, CSharpCollectionClasses.SingleKeysName, CSharpCollectionClasses.AssertionExceptionName, CSharpCollectionClasses.UninitializedName, CSharpCollectionClasses.VariantDateName, CSharpCollectionClasses.VariantBoxName, CSharpHostFiles.HostFileName, CSharpHostFiles.IoErrorName],
+      this._nested = Names([CSharpCollectionClasses.KeyedSlotsName, CSharpCollectionClasses.FloatKeysName, CSharpCollectionClasses.SingleKeysName, CSharpCollectionClasses.AssertionExceptionName, CSharpCollectionClasses.UninitializedName, CSharpCollectionClasses.VariantDateName, CSharpCollectionClasses.VariantBoxName, CSharpHostFiles.HostFileName, CSharpHostFiles.IoErrorName, CSharpHostFiles.HostStreamsName],
         [.. this._taken, .. this._typeNames.Values]);
     }
 
@@ -866,10 +866,10 @@ public static partial class CSharpEmitter {
       if ((constant.Type.Element ?? constant.Type).IsEnum)
         return this.EnumConstant(constant, name);
 
-      if (constant.Type == IrType.String)
+      if (constant.Type.Representation == IrType.String)
         return new CsField(["private", "const"], new CsType("string"), name, new CsStringLiteral(constant.Strings[0]) { Type = IrType.String });
 
-      if (constant.Type.Element == IrType.String)
+      if (constant.Type.Element?.Representation == IrType.String)
         return new CsField(["private", "static", "readonly"], new CsType("string[]"), name,
           new CsArrayInitializer([.. constant.Strings.Select(text => new CsStringLiteral(text) { Type = IrType.String })]) { Tabulated = true });
 
@@ -1095,7 +1095,7 @@ public static partial class CSharpEmitter {
           return new CsAssignment(field, "=", this.Stored(store.Value));
         default:
           var expression = ((IrExprStmt)statement).Expression;
-          return expression.Type == IrType.Void || expression is IrCall or IrStep { Trap: false } or IrNew or IrMethodCall { Method.Kind: IrMethodKind.Method }
+          return expression.Type.Representation == IrType.Void || expression is IrCall or IrStep { Trap: false } or IrNew or IrMethodCall { Method.Kind: IrMethodKind.Method }
             ? this.Text(expression) : this.Discarded(expression);
       }
     }
@@ -1229,7 +1229,7 @@ public static partial class CSharpEmitter {
     /// floating-point number.
     /// </summary>
     private static (CsExpression Node, int Binding) Literal(IrType type, long value) {
-      if (type == IrType.Bool)
+      if (type.Representation == IrType.Bool)
         return (new CsBooleanLiteral(value != 0) { Type = type }, Primary);
 
       if (type.IsFloat) {
@@ -1256,7 +1256,7 @@ public static partial class CSharpEmitter {
       if (double.IsInfinity(value))
         return new CsMemberAccess(new CsName(name), value < 0 ? "NegativeInfinity" : "PositiveInfinity") { Type = type };
 
-      return new CsRealLiteral(value, type == IrType.F32) { Type = type };
+      return new CsRealLiteral(value, type.Representation == IrType.F32) { Type = type };
     }
 
     /// <summary>
@@ -1396,7 +1396,7 @@ public static partial class CSharpEmitter {
 
       // A floating-point variable compared with itself is the test for a NaN, which C# warns about (CS1718) when written so.
       if (binary is { Op: IrBinaryOp.Equal or IrBinaryOp.NotEqual, Left: IrLocalRef { Type.IsFloat: true } self, Right: IrLocalRef other } && self.Local == other.Local) {
-        var test = new CsInvocation(CSharpFragments.Expression(self.Type == IrType.F32 ? "float.IsNaN" : "double.IsNaN"), [this.Text(self)]) { Type = IrType.Bool };
+        var test = new CsInvocation(CSharpFragments.Expression(self.Type.Representation == IrType.F32 ? "float.IsNaN" : "double.IsNaN"), [this.Text(self)]) { Type = IrType.Bool };
         return binary.Op == IrBinaryOp.NotEqual ? (test, Primary) : (new CsPrefixUnary("!", test) { Type = IrType.Bool }, Unary);
       }
 
@@ -1426,7 +1426,7 @@ public static partial class CSharpEmitter {
       }
 
       // C# may compute a float expression more precisely than float; the cast makes it binary32 (ECMA-334, "Floating-point types").
-      return binary.Type == IrType.F32
+      return binary.Type.Representation == IrType.F32
         ? (new CsCast(new CsType("float"), new CsParenthesized(new CsBinary(left, symbol, right))), Cast)
         : (new CsBinary(left, symbol, right), Loose);
     }
@@ -1441,7 +1441,8 @@ public static partial class CSharpEmitter {
     private (CsExpression Node, int Binding) Convert(IrConvert conversion) {
       var from = conversion.Operand.Type;
       var to = conversion.Type;
-      if (from == to)
+      // A change of the logical type alone changes no bit (ADR 0011).
+      if (from.Representation == to.Representation)
         return this.Expression(conversion.Operand);
 
       if (from.IsBigInt || to.IsBigInt)

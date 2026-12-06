@@ -23,7 +23,7 @@ internal sealed partial class VbaLowerer {
 
   /// <summary><c>WScript.Echo</c>: the text of each argument, one space between two, as one line.</summary>
   private IrWriteLine Echo(IReadOnlyList<VbaExpr> arguments, int line) {
-    var parts = arguments.Select(argument => this.Echoed(this.LetValue(this.Expression(argument)), line)).ToList();
+    var parts = this.InOrder(arguments, argument => this.Echoed(this.LetValue(this.Expression(argument)), line));
     if (parts.Count == 0)
       return new IrWriteLine(new IrStrConst(""));
     var text = parts.Skip(1).Aggregate(parts[0], (joined, part) => new IrIntrinsic(IrIntrinsicOp.StrConcat, IrType.String, [joined, new IrStrConst(" "), part]));

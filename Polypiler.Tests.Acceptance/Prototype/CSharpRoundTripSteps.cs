@@ -141,11 +141,15 @@ public sealed class CSharpRoundTripSteps(PrototypeScenario scenario) {
     new IrReturn(new IrBinary(IrBinaryOp.Add, new IrConst(IrType.I32, 1), new IrConst(IrType.Bool, 1)))
   ]))]);
 
-  private sealed record Riddle : IrStmt;
-
-  /// <summary>Builds a module with a statement the C# backend does not know.</summary>
-  [Given("^an IR module containing a node kind unknown to the C# backend$")]
-  public void ModuleWithAnUnknownNode() => this._module = new IrModule("M", [new IrFunction("F", true, IrType.Void, [], [], new IrBlock([new Riddle()]))]);
+  /// <summary>
+  /// Builds a module with an operator the C# backend does not know. A node kind outside the IR is a defect
+  /// that every switch names (#1993), not a refusal: the unit tests pin that.
+  /// </summary>
+  [Given("^an IR module containing an operator unknown to the C# backend$")]
+  public void ModuleWithAnUnknownOperator() {
+    var a = new IrLocal("a", IrType.I32);
+    this._module = new IrModule("M", [new IrFunction("F", true, IrType.I32, [a], [], new IrBlock([new IrReturn(new IrUnary((IrUnaryOp)99, new IrLocalRef(a)))]))]);
+  }
 
   /// <summary>Checks the module and, where the check finds nothing, emits it.</summary>
   [When("^it is (?:emitted as C#|checked)$")]

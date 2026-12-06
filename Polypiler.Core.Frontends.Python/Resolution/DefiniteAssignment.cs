@@ -86,6 +86,9 @@ internal sealed class DefiniteAssignment(SourceFile file, FunctionModel function
         if (statement.Node("exc") is { } raised)
           this.Reads(raised, state);
 
+        if (statement.Node("cause") is { } cause)
+          this.Reads(cause, state);
+
         return null;
       case "If":
         this.Reads(statement.Node("test")!, state);

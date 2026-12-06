@@ -75,6 +75,17 @@ running the user's JavaScript.
 | Calls and assignments | Constraints propagated through parameters, locals and results |
 | Private functions called with different supported kinds | Specialized copies where the inference can separate the calls |
 | Bounded `BigInt` expressions | A fixed-width integer where the bounds prove it fits; unbounded values are refused |
+| Numbers, truth values, strings, `null` and `undefined` reaching one place | A `variant` (#1593): its operators are calls of the helpers of JavaScript's semantics table (`Semantics/JsHelpers.cs`), and the module names the table in `DynamicSemantics`, so the shared de-dynamicization narrows what the values prove after all |
+
+The source-level fixed point in `Inference/TypeInference.cs` stays where the types are inferred:
+assignments, calls, returns and uses are iterated until nothing changes. A place it cannot give one
+kind of those a variant holds becomes a variant instead of a refusal, and so does an operator whose
+operands no typed operator takes, such as `true + 1` or `'7' * 2`; a value goes into a variant with the
+tag of its kind and comes out of one as `ToNumber`, `ToString` or `ToBoolean` makes it. `Number.isNaN`
+and its kin convert nothing, so of a value that is no number they are false. Two kinds no variant
+holds both of, such as a number and an array, are still `PLY1105`. A `++` of a variant inside an
+expression and the `undefined` of a call of a function that returns nothing inside an expression are
+refused by name (`PLY1102`): the IR has no expression that both runs the effect and yields the value.
 
 The distinction between a number and its integer coercion matters. A double addition is not
 silently changed to wrapping `i32` arithmetic. An inferred integer parameter also narrows the
@@ -124,7 +135,7 @@ claim that every JavaScript input has the same behavior after translation.
 | `PLY1102` | A construct outside the subset; exit 3 |
 | `PLY1103` | A `BigInt` value is not proven bounded for the IR; exit 3 |
 | `PLY1104` | A requested export does not name a function; exit 3 |
-| `PLY1105` | Incompatible value kinds reach one typed value; exit 3 |
+| `PLY1105` | Value kinds no variant holds both of reach one typed value (a number and an array, say); exit 3 |
 | `PLY1106` | A read may precede definite assignment; exit 3 |
 | `PLY1107` | An observed thrown value is not a supported error value; exit 3 |
 
