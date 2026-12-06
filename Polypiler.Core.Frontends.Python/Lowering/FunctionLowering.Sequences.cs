@@ -499,6 +499,22 @@ internal sealed partial class FunctionLowering {
     return this.FunctionReference(named);
   }
 
+  /// <summary>
+  /// A lambda passed to a callback parameter (#1920), which the subset check let through nowhere else: its
+  /// parameters typed by the calls through the parameter, its body a value or, where it gives <c>None</c>,
+  /// a statement.
+  /// </summary>
+  private (IrExpr, PyType) LambdaValue(PyNode lambda) {
+    // Its type is complete: the parameter it is passed to is typed by it, and an incomplete one was refused first.
+    var type = this.TypeOf(lambda);
+    var variables = lambda.Node("args")!.Nodes("args").Select(argument => this._context.Bound[argument]).ToList();
+    var body = lambda.Node("body")!;
+    if (type.Element!.Kind != PyKind.None)
+      return (this.LambdaOf(variables, () => this.Coerce(this.Value(body), type.Element, body), () => PyTypes.Ir(type.Element)), type);
+
+    return (this.LambdaOf(variables, () => this.Lower(body).Value, () => IrType.Void, statement: true), type);
+  }
+
   /// <summary>A function of the import as a value: the local that holds a nested one, a reference to one of the module.</summary>
   private IrExpr FunctionReference(FunctionModel named)
     => named.Parent is not null ? Ref(this.NestedLocal(named)) : new IrFunctionRef(this.Signature(named), named.IrName);
@@ -507,7 +523,7 @@ internal sealed partial class FunctionLowering {
   /// A lambda whose parameters are variables of the source - of a comprehension or a lambda - and whose
   /// body is an expression lowered inside it: its temporaries are its own locals.
   /// </summary>
-  private IrLambda LambdaOf(IReadOnlyList<Variable> variables, System.Func<IrExpr> body, System.Func<IrType> result) {
+  private IrLambda LambdaOf(IReadOnlyList<Variable> variables, System.Func<IrExpr> body, System.Func<IrType> result, bool statement = false) {
     var parameters = variables.Select(variable => new IrLocal(this.Unique(variable.Name), PyTypes.Ir(variable.Type))).ToList();
     var saved = (this._prefix, this._locals, this._effects, this._statementEffects, this._conditional, this._heldEffects);
     var previous = variables.Select(variable => this._variables.GetValueOrDefault(variable)).ToList();
@@ -521,7 +537,7 @@ internal sealed partial class FunctionLowering {
 
     try {
       var value = body();
-      var statements = new List<IrStmt>(this._prefix) { Return(value) };
+      var statements = new List<IrStmt>(this._prefix) { statement ? new IrExprStmt(value) : Return(value) };
       return IrLambda.Of(parameters, result(), this._locals, Block(statements));
     } finally {
       for (var index = 0; index < variables.Count; ++index) {

@@ -86,6 +86,8 @@ internal sealed partial class FunctionLowering {
         return this.SetDisplay(expression, expected);
       case "DictComp" or "SetComp":
         return this.CollectionComprehension(expression, expected);
+      case "Lambda":
+        return this.LambdaValue(expression);
       default:
         // NamedExpr; SubsetCheck refused every other expression.
         return this.Walrus(expression);

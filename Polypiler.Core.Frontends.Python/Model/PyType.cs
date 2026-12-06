@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Polypiler.Core.Frontends.Python.Ast;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Frontends.Python.Model;
@@ -93,17 +94,21 @@ internal enum PyKind {
 /// </summary>
 internal sealed class PyType : IEquatable<PyType> {
 
-  private PyType(PyKind kind, PyType? element = null, IReadOnlyList<PyType>? items = null, ClassModel? @class = null, PyType? key = null, IReadOnlyList<FunctionModel>? targets = null) {
+  private PyType(PyKind kind, PyType? element = null, IReadOnlyList<PyType>? items = null, ClassModel? @class = null, PyType? key = null, IReadOnlyList<FunctionModel>? targets = null, IReadOnlyList<PyNode>? lambdas = null) {
     this.Kind = kind;
     this.Element = element;
     this.Items = items ?? [];
     this.Class = @class;
     this.Key = key;
     this.Targets = targets ?? [];
+    this.Lambdas = lambdas ?? [];
   }
 
   /// <summary>The functions of the import a function value can be, in the order they were met; empty for every other type.</summary>
   public IReadOnlyList<FunctionModel> Targets { get; }
+
+  /// <summary>The lambdas a function value can be (#1920), in the order they were met; empty for every other type.</summary>
+  public IReadOnlyList<PyNode> Lambdas { get; }
 
   /// <summary>The shape.</summary>
   public PyKind Kind { get; }
@@ -177,8 +182,9 @@ internal sealed class PyType : IEquatable<PyType> {
   /// <summary>A set of elements of a type.</summary>
   public static PyType Set(PyType element) => new(PyKind.Set, element);
 
-  /// <summary>A function taking values of the parameter types and returning one of the result type, one of the targets.</summary>
-  public static PyType Function(IReadOnlyList<PyType> parameters, PyType result, IReadOnlyList<FunctionModel> targets) => new(PyKind.Function, result, parameters, targets: targets);
+  /// <summary>A function taking values of the parameter types and returning one of the result type, one of the targets or of the lambdas.</summary>
+  public static PyType Function(IReadOnlyList<PyType> parameters, PyType result, IReadOnlyList<FunctionModel> targets, IReadOnlyList<PyNode>? lambdas = null)
+    => new(PyKind.Function, result, parameters, targets: targets, lambdas: lambdas);
 
   /// <summary>A value of several scalar types.</summary>
   public static PyType Variant { get; } = new(PyKind.Variant);
@@ -204,7 +210,8 @@ internal sealed class PyType : IEquatable<PyType> {
   /// <inheritdoc/>
   public bool Equals(PyType? other)
     => other is not null && this.Kind == other.Kind && Equals(this.Element, other.Element) && Equals(this.Key, other.Key) && ReferenceEquals(this.Class, other.Class) && this.Items.SequenceEqual(other.Items)
-      && this.Targets.Count == other.Targets.Count && this.Targets.All(target => other.Targets.Contains(target));
+      && this.Targets.Count == other.Targets.Count && this.Targets.All(target => other.Targets.Contains(target))
+      && this.Lambdas.Count == other.Lambdas.Count && this.Lambdas.All(lambda => other.Lambdas.Contains(lambda));
 
   /// <inheritdoc/>
   public override bool Equals(object? obj) => this.Equals(obj as PyType);
@@ -365,7 +372,7 @@ internal static class PyTypes {
           parameters.Add(parameter);
         }
 
-        return Exact(first.Element!, second.Element!) is { } result ? PyType.Function(parameters, result, [.. first.Targets.Union(second.Targets)]) : null;
+        return Exact(first.Element!, second.Element!) is { } result ? PyType.Function(parameters, result, [.. first.Targets.Union(second.Targets)], [.. first.Lambdas.Union(second.Lambdas)]) : null;
       default:
         return null;
     }
