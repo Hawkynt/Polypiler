@@ -168,7 +168,7 @@ internal sealed partial class VbaLowerer {
     }
   }
 
-  /// <summary>Whether a value may hold an array and an object both, as a value from outside does in a module of classes that makes arrays (#1846).</summary>
+  /// <summary>Whether a value may hold an array and an object both, as a value from outside does in a module of classes that makes arrays (#1912).</summary>
   private bool ArrayOrObject(VbaValue value, IReadOnlyList<VbaExpr> indices)
     => indices.Count == 1 && this._hasSequences && HoldsArray(value) && (value.Tags & VbaTags.Object) != VbaTags.None;
 

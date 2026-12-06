@@ -648,18 +648,18 @@ internal sealed partial class VbaLowerer {
     if (receiver.Type is { IsObject: true, Class: { } type }) {
       var info = this._classes[type.Name];
       var target = receiver.Expr;
-      var statements = new List<IrStmt>();
-      if (target is not (IrLocalRef { Local.Name: "Me" } or IrNew)) {
-        var held = this.Temporary(target.Type, target);
-        target = new IrLocalRef(held);
-        // Nothing has no member: error 424.
-        this._pending.Add(new IrIf(new IrReferenceEquals(target, new IrNull(target.Type)), new IrBlock([this.RaiseStatement(424)]), null));
-      }
+      if (target is IrLocalRef { Local.Name: "Me" } or IrNew)
+        return this.Reach(info, target, name, access, arguments, value is null ? null : this.Expression(value), false, line, site);
 
-      var stored = value is null ? (VbaValue?)null : this.Expression(value);
-      var result = this.Reach(info, target, name, access, arguments, stored, false, line, site);
-      statements.AddRange(result.Statements);
-      return (statements, result.Value);
+      var held = this.Temporary(target.Type, target);
+      target = new IrLocalRef(held);
+      // Nothing has no member: error 424, raised when the member is reached, after the value and the arguments ran (#1925).
+      VbaValue Evaluated(VbaValue given) => Calls(given.Expr) ? given with { Expr = new IrLocalRef(this.Temporary(given.Expr.Type, given.Expr)) } : given;
+      var stored = value is null ? (VbaValue?)null : Evaluated(this.Expression(value));
+      var values = this.InOrder(arguments).Select(Evaluated).ToList();
+      this._pending.Add(new IrIf(new IrReferenceEquals(target, new IrNull(target.Type)), new IrBlock([this.RaiseStatement(424)]), null));
+      var kept = stored is not { } given ? (VbaValue?)null : access == Access.Set ? this.SetValue(given) : this.LetValue(given);
+      return this.Reached(info, target, name, access, values, kept, false, line, site);
     }
 
     // A store that replaces an array field is refused where it stands, as the static one is, not in the late function.
@@ -669,7 +669,7 @@ internal sealed partial class VbaLowerer {
 
     // Late: the receiver and the arguments as Variants, then the function of the member.
     var boxed = new List<IrExpr> { this.Box(receiver, line) };
-    boxed.AddRange(arguments.Select(argument => this.Box(this.Expression(argument), line)));
+    boxed.AddRange(this.InOrder(arguments, argument => this.Box(this.Expression(argument), line)));
     var helper = this.LateHelper(access, name, arguments.Count);
     if (access == Access.Get)
       return ([], new VbaValue(this.ObjectHelper(helper, [.. boxed]), VbaType.Variant) { Tags = this.Outside });
@@ -686,7 +686,7 @@ internal sealed partial class VbaLowerer {
   /// arguments 450.
   /// </summary>
   private (List<IrStmt> Statements, VbaValue? Value) Reach(ClassInfo info, IrExpr receiver, string name, Access access, IReadOnlyList<VbaExpr> arguments, VbaValue? value, bool inside, int line, object? site) {
-    var values = arguments.Select(this.Expression).ToList();
+    var values = this.InOrder(arguments);
     var stored = value is not { } given ? (VbaValue?)null : access == Access.Set ? this.SetValue(given) : this.LetValue(given);
     return this.Reached(info, receiver, name, access, values, stored, inside, line, site);
   }
@@ -831,7 +831,7 @@ internal sealed partial class VbaLowerer {
       return this.Through(receiver, member, Access.Get, arguments, line, null);
 
     var name = this.DefaultHelper(Access.Get, arguments.Count);
-    return new(this.ObjectHelper(name, [this.Box(receiver, line), .. arguments.Select(argument => this.Box(this.Expression(argument), line))]), VbaType.Variant) { Tags = this.Outside };
+    return new(this.ObjectHelper(name, [this.Box(receiver, line), .. this.InOrder(arguments, argument => this.Box(this.Expression(argument), line))]), VbaType.Variant) { Tags = this.Outside };
   }
 
   /// <summary>
@@ -844,7 +844,7 @@ internal sealed partial class VbaLowerer {
 
     var name = this.DefaultHelper(access, arguments.Count);
     var given = new List<IrExpr> { this.Box(receiver, line) };
-    given.AddRange(arguments.Select(argument => this.Box(this.Expression(argument), line)));
+    given.AddRange(this.InOrder(arguments, argument => this.Box(this.Expression(argument), line)));
     var stored = this.Expression(value);
     given.Add(this.Box(access == Access.Set ? this.SetValue(stored) : this.LetValue(stored), line));
     return new IrExprStmt(this.ObjectHelper(name, [.. given]));

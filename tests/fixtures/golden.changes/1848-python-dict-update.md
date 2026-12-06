@@ -1,0 +1,1 @@
+- tests/fixtures/python/dictupdate/golden/dictupdate.golden: what CPython does for every function of tests/fixtures/python/dictupdate/dictupdate.py on every int from -3 to 12, the oracle of dict.update, dict.setdefault and set.update (#1848) (source: tests/fixtures/prototype/python/oracle.py run by CPython 3.14.10 with -I -B -X utf8)

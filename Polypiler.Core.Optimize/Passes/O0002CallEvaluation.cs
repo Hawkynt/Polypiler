@@ -66,7 +66,7 @@ public sealed class O0002CallEvaluation : IIrPass {
   }
 
   /// <summary>Whether a type crosses into the interpreter and back as a constant: an integer or a truth value.</summary>
-  private static bool Constant(IrType type) => type.IsInteger || type == IrType.Bool;
+  private static bool Constant(IrType type) => type.IsInteger || type.Representation == IrType.Bool;
 
   /// <summary>A constant as the interpreter takes it across its boundary: a .NET value of exactly its type.</summary>
   private static object Host(IrConst constant) => constant.Type.Kind switch {
@@ -84,7 +84,7 @@ public sealed class O0002CallEvaluation : IIrPass {
   /// <summary>The run of the pass over one module: its summaries, and the smallest module each function evaluated needs.</summary>
   private sealed class Evaluation(O0002CallEvaluation pass, IrModule module, Action<string> note) {
 
-    private readonly IrEffectTable _effects = IrEffects.Of(module);
+    private readonly IrEffectTable _effects = IrEffectQuery.Of(module);
     private readonly Dictionary<string, IrFunction> _functions = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
     private readonly Dictionary<string, IrModule?> _programs = new(StringComparer.Ordinal);
 

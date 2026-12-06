@@ -159,8 +159,13 @@ public static class SequenceFusion {
       return new IrBlock(kept);
     }
 
-    /// <summary>A name no function of the module has: the function the chain stands in, a <c>$</c> and the operation that ends it.</summary>
-    private string Name(string owner, IrSequenceOp op) {
+    /// <summary>
+    /// A name no function of the module has: the function the chain stands in, a <c>$</c> and the
+    /// operation that ends it. The dot of a method's name, <c>Box.__init__</c>, becomes <c>_</c>: the
+    /// chain is a free function, whose name a backend declares as it stands (#1971).
+    /// </summary>
+    private string Name(string function, IrSequenceOp op) {
+      var owner = function.Replace('.', '_');
       var name = $"{owner}${op}";
       for (var index = 2; !this._names.Add(name); ++index)
         name = $"{owner}${op}{index}";
@@ -523,10 +528,10 @@ public static class SequenceFusion {
           });
           return (before, (value, into) => into.Add(filtered ? new IrIf(Test(value), Block(Return(value)), null) : Return(value)), after);
         case IrSequenceOp.Sum:
-          var wide = element == IrType.F32 ? IrType.F64 : element;
+          var wide = element.Representation == IrType.F32 ? IrType.F64 : element;
           var sum = Declared("sum", wide, wide.IsFloat ? new IrConst(wide, IrOperators.Bits(wide, 0.0)) : new IrConst(wide, 0));
-          after.Add(Return(element == IrType.F32 ? new IrConvert(IrType.F32, Ref(sum)) : Ref(sum)));
-          return (before, (value, into) => into.Add(new IrAssign(sum, new IrBinary(wide.IsFloat ? IrBinaryOp.Add : IrBinaryOp.AddChecked, Ref(sum), element == IrType.F32 ? new IrConvert(IrType.F64, value) : value))), after);
+          after.Add(Return(element.Representation == IrType.F32 ? new IrConvert(IrType.F32, Ref(sum)) : Ref(sum)));
+          return (before, (value, into) => into.Add(new IrAssign(sum, new IrBinary(wide.IsFloat ? IrBinaryOp.Add : IrBinaryOp.AddChecked, Ref(sum), element.Representation == IrType.F32 ? new IrConvert(IrType.F64, value) : value))), after);
         case IrSequenceOp.Min or IrSequenceOp.Max:
           return this.Extreme(terminal.Op == IrSequenceOp.Max, element, zero, before, after);
         case IrSequenceOp.Aggregate:
