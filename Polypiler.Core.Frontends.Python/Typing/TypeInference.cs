@@ -202,6 +202,12 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
     }
   }
 
+  /// <summary>The type of a module-level expression, its calls typed first.</summary>
+  public PyType ModuleType(ModuleModel module, PyNode expression) {
+    this.ModuleExpression(module, expression);
+    return ExpressionTypes.Of(expression, this.ScopeOf(null));
+  }
+
   /// <summary>The types of the hints: of parameters, of results and of dataclass fields; a hint the import does not know adds a diagnostic.</summary>
   private void Hints(ModuleModel module) {
     foreach (var function in module.AllFunctions) {
@@ -275,10 +281,7 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
       // A name the initializer gives its value (#2028) has the type of its values, which the calls in them pass their arguments to.
       if (module.Deferred.Where(deferred => deferred.Statement == statement).Select(deferred => deferred.Name).FirstOrDefault() is { } deferred) {
         this.Expression(null, value);
-        this.Merge($"{module.Name}.{deferred}", module.DeferredNames[deferred], ExpressionTypes.Of(value, scope), statement, joined => {
-          module.DeferredNames[deferred] = joined;
-          module.Constants[deferred] = new ConstantValue(joined, null, null);
-        });
+        this.Deferred(deferred, ExpressionTypes.Of(value, scope), statement);
         continue;
       }
 
@@ -517,6 +520,8 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
           this.Store(function, variable, type, target);
         else if (scope.Resolve(target) == Binding.Global)
           this.Global(target.Text("id")!, type, target);
+        else if (this._module.DeferredNames.ContainsKey(target.Text("id")!))
+          this.Deferred(target.Text("id")!, type, target);
 
         break;
       case "Attribute":
@@ -533,6 +538,13 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
         break;
     }
   }
+
+  /// <summary>A variable of the module the initializer gives its value (#2028), whose container a function completes (#2057).</summary>
+  private void Deferred(string name, PyType type, PyNode at)
+    => this.Merge($"{this._module.Name}.{name}", this._module.DeferredNames[name], type, at, joined => {
+      this._module.DeferredNames[name] = joined;
+      this._module.Constants[name] = new ConstantValue(joined, null, null);
+    });
 
   private void Global(string name, PyType type, PyNode at) {
     var global = this._module.GlobalVariables[name];

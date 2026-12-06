@@ -66,7 +66,7 @@ internal sealed class ModuleEvaluation(LoweringContext context, Typing.TypeInfer
     var reads = ScopeResolver.Walk(value).Where(node => node.Is("Name") && module.DeferredNames.ContainsKey(node.Text("id")!)).ToList();
     var calls = SubsetCheck.ModuleCalls(module, value, name => ScopeResolver.Resolve(null, module, name.Text("id")!, context.Bound, name)).Any();
     var again = targets.Any(target => target.Is("Name") && module.DeferredNames.ContainsKey(target.Text("id")!));
-    if (!calls && reads.Count == 0 && !again)
+    if (!calls && reads.Count == 0 && !again && !this.Container(module, value))
       return false;
 
     if (statement.Is("AugAssign") || targets.Count != 1 || !targets[0].Is("Name"))
@@ -84,6 +84,16 @@ internal sealed class ModuleEvaluation(LoweringContext context, Typing.TypeInfer
     module.Deferred.Add(new DeferredValue(null, name, value, statement, this._at));
     return true;
   }
+
+  /// <summary>
+  /// Whether a value is a dict, or a list that is no table of ints, floats or members of an enum (#2057):
+  /// a variable of the module the initializer gives its value, which every function reads and changes.
+  /// </summary>
+  private bool Container(ModuleModel module, PyNode value) => typing.ModuleType(module, value) switch {
+    { Kind: PyKind.Dict } => true,
+    { Kind: PyKind.List } list => list.Element!.Kind is not (PyKind.Int or PyKind.Float or PyKind.Enum),
+    _ => false
+  };
 
   /// <summary>
   /// Refuses a deferred value after which the module assigns a constant again: the code it calls reads
@@ -199,7 +209,8 @@ internal sealed class ModuleEvaluation(LoweringContext context, Typing.TypeInfer
     if (prefix.Count == 0 && IsConstant(value))
       return new ConstantValue(type, value, null);
 
-    if (type.Kind is PyKind.Object or PyKind.Iterator or PyKind.Range or PyKind.None or PyKind.Optional or PyKind.Dict or PyKind.Set)
+    // A dict, and a list of other elements than a table holds, the initializer gives their values (#2057).
+    if (type.Kind is PyKind.Object or PyKind.Iterator or PyKind.Range or PyKind.None or PyKind.Optional or PyKind.Set)
       throw module.File.Refuse(expression, PythonFrontend.UnsupportedStatementDescriptor,
         $"statement 'module-level {module.File.Quote(expression)}' of the type {type} is not supported by the Python frontend");
 
@@ -218,10 +229,6 @@ internal sealed class ModuleEvaluation(LoweringContext context, Typing.TypeInfer
     // A table read again, such as U = T, is a table of its own with the same values: no function writes one.
     if (type.Kind is PyKind.List or PyKind.Table) {
       var element = type.Element!;
-      if (element.Kind is not (PyKind.Int or PyKind.Float or PyKind.Enum))
-        throw module.File.Refuse(expression, PythonFrontend.UnsupportedStatementDescriptor,
-          $"statement 'module-level {module.File.Quote(expression)}' of the type {type} is not supported by the Python frontend: a module-level list holds ints, floats or members of an enum");
-
       var values = ((Array)host!).Cast<object>().Select(item => Fit(Constant(element, item), PyTypes.Held(element))).ToList();
       var array = IrType.Array(PyTypes.Held(element));
       var table = new IrGlobal(Unique(module, name), array, Intrinsic(IrIntrinsicOp.ArrayOf, array, values));

@@ -137,7 +137,8 @@ internal static class ExpressionTypes {
       case "NamedExpr":
         return Inner("value");
       case "List":
-        return PyType.List(Joined(expression.Nodes("elts").Select(element => Of(element, scope)), true));
+        // A display makes a list of its own: elements of several scalar types are variants (#2057, ADR 0300).
+        return PyType.List(Joined(expression.Nodes("elts").Select(element => Of(element, scope)), true, true));
       case "Tuple":
         return PyType.Tuple([.. expression.Nodes("elts").Select(element => Of(element, scope))]);
       case "ListComp":
@@ -147,7 +148,7 @@ internal static class ExpressionTypes {
       case "Dict":
         // A key of None, the ** of a display, the subset check refused.
         var keys = Enumerable.Range(0, expression.Nodes("values").Count).Select(index => Of(expression.Item("keys", index)!, scope));
-        return PyType.Dict(Joined(keys, true), Joined(expression.Nodes("values").Select(value => Of(value, scope)), true));
+        return PyType.Dict(Joined(keys, true), Joined(expression.Nodes("values").Select(value => Of(value, scope)), true, true));
       case "Set":
         return PyType.Set(Joined(expression.Nodes("elts").Select(element => Of(element, scope)), true));
       case "DictComp":
