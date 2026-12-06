@@ -2202,6 +2202,36 @@
       "bytes": 17364
     },
     {
+      "path": "tests/fixtures/catalog/model/bad-vector-set/vectors/restricted.vectors.json",
+      "sha256": "17dfa27fe6d1f21f5a45c64ccb852d65cae652c53d59fef83397ec0c205ff037",
+      "bytes": 433
+    },
+    {
+      "path": "tests/fixtures/catalog/model/broken-json/vectors/restricted.vectors.json",
+      "sha256": "1c8bed537893a431ee16fc8a52207ce433a23e47f3707f103acfc1b06322dc95",
+      "bytes": 438
+    },
+    {
+      "path": "tests/fixtures/catalog/model/duplicate-alias/vectors/restricted.vectors.json",
+      "sha256": "1c8bed537893a431ee16fc8a52207ce433a23e47f3707f103acfc1b06322dc95",
+      "bytes": 438
+    },
+    {
+      "path": "tests/fixtures/catalog/model/good/vectors/restricted.vectors.json",
+      "sha256": "1c8bed537893a431ee16fc8a52207ce433a23e47f3707f103acfc1b06322dc95",
+      "bytes": 438
+    },
+    {
+      "path": "tests/fixtures/catalog/model/reference-not-blocked/vectors/restricted.vectors.json",
+      "sha256": "1c8bed537893a431ee16fc8a52207ce433a23e47f3707f103acfc1b06322dc95",
+      "bytes": 438
+    },
+    {
+      "path": "tests/fixtures/catalog/model/schema-2/vectors/restricted.vectors.json",
+      "sha256": "1c8bed537893a431ee16fc8a52207ce433a23e47f3707f103acfc1b06322dc95",
+      "bytes": 438
+    },
+    {
       "path": "tests/fixtures/cli/verify/adler32.vectors.json",
       "sha256": "5a81cd2868043d8431c8a648cc70a93b6a405462b3b8d512b6c7fddf7a2da005",
       "bytes": 1111
