@@ -234,6 +234,10 @@ public static partial class DeDynamicize {
           && (site.Target is not null || this._program.Walkers[Program.Key(site.Function, null)].ReturnType != direct.Type))
         return this.Cloned(direct, site, state);
 
+      // The body of a block value no walk followed: its calls are sent where they go, its variables stay as they are (#1994).
+      if (expression is IrBlockValue block)
+        return new IrBlockValue((IrBlock)this.Rewritten(block.Body, null), this.Rewritten(block.Value, null)) { Origins = block.Origins };
+
       var operands = IrTree.Operands(expression);
       var rebuilt = operands.Count == 0 ? expression : IrTree.With(expression, [.. operands.Select(operand => this.Rewritten(operand, state))]);
       switch (rebuilt) {

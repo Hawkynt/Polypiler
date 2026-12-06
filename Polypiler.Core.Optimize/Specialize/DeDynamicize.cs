@@ -459,6 +459,9 @@ public static partial class DeDynamicize {
     }
 
     Visit(body);
+    // What a block value's body writes or reads, no walk follows: the variable stays as it is (#1994).
+    if (body is IrBlock block)
+      written.UnionWith(IrBlockValues.Named(block));
     return written;
   }
 

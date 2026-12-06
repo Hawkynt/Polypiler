@@ -84,7 +84,8 @@ public sealed class IrPassPipeline {
     ArgumentNullException.ThrowIfNull(options);
     var applications = new List<RuleApplication>();
     var notes = new List<string>();
-    if (options.Level == OptimizationLevel.None)
+    // A block value legalization left is one the target has no form for, and the module is refused (#1994): no pass looks into one.
+    if (options.Level == OptimizationLevel.None || module.Functions.Any(IrBlockValues.Holds))
       return new(module, applications);
 
     var passes = this.Passes.Where(pass => !options.Disabled.Contains(pass.Id)).ToList();

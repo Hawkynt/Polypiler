@@ -58,16 +58,19 @@ public static partial class DeDynamicize {
       this.Function = function;
       this.Signature = signature;
       this._escaping = Escaping(function.Body);
+      // A variable a block value names changes where the walk does not look (#1994): it is not followed at all.
+      var opaque = IrBlockValues.Named(function.Body);
+      this._escaping.UnionWith(opaque);
       var facts = new List<KeyValuePair<IrLocal, DynamicFact>>();
       for (var index = 0; index < function.Parameters.Count; ++index) {
         var parameter = function.Parameters[index];
-        if (!parameter.Type.IsVariant)
+        if (!parameter.Type.IsVariant || opaque.Contains(parameter))
           continue;
         this._tracked.Add(parameter);
         facts.Add(new(parameter, signature?.Parameters[index] is { } typed ? DynamicFact.Proven(typed) : this._domain.Unknown));
       }
 
-      foreach (var local in function.Locals.Where(local => local.Type.IsVariant && !function.Parameters.Contains(local))) {
+      foreach (var local in function.Locals.Where(local => local.Type.IsVariant && !function.Parameters.Contains(local) && !opaque.Contains(local))) {
         this._tracked.Add(local);
         facts.Add(new(local, DynamicFact.Proven(DynamicType.OfTag(IrVariantTag.Empty))));
       }
