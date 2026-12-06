@@ -2397,6 +2397,51 @@ codes:
     area: python
     owner: BE-PY-FUNCTIONS
     surfaces: standard error of polypiler translate --to python; stops emission, no file is written
+  - code: PLY1991
+    severity: error
+    exit: TargetBuildFailure
+    title: the TypeScript compiler rejected the input
+    message: "the TypeScript compiler rejected the input: <file>(<line>,<column>): TS<id>: <text>"
+    rule: typescript.runner.compile
+    area: typescript
+    owner: "#747"
+    surfaces: the diagnostics of TypeScriptRunner.Compile, Derive and RunTests, after PLY0030, one for each error tsc reports
+  - code: PLY1992
+    severity: error
+    exit: OracleFailure
+    title: TypeScript driver crashed
+    message: "the TypeScript driver exited with code <code>: <standard error>"
+    rule: typescript.runner.crash
+    area: typescript
+    owner: "#747"
+    surfaces: the diagnostics of TypeScriptRunner for a module that throws or exits while it loads, an aborted engine, or a node --test run that printed no report
+  - code: PLY1994
+    severity: error
+    exit: SemanticMismatch
+    title: TypeScript call differs from its vector
+    message: "call <index>: expected <values>, actual <values>"
+    rule: typescript.runner.mismatch
+    area: typescript
+    owner: "#747"
+    surfaces: TypeScriptRunner.Explain, after the PLY0051 or PLY0052 of each vector that failed
+  - code: PLY1995
+    severity: error
+    exit: OracleFailure
+    title: TypeScript driver protocol error
+    message: "<reason>"
+    rule: typescript.runner.protocol
+    area: typescript
+    owner: "#747"
+    surfaces: "the diagnostics of TypeScriptRunner: driver output that is no image or trap line or has the wrong line count, output written by the function under test, an input image that does not fit the signature, a signature incompatible with the declaration, an export that does not exist or has no derivable signature, a program without an entry module"
+  - code: PLY1996
+    severity: error
+    exit: UnsupportedConstruct
+    title: TypeScript package not acceptable for the sandbox
+    message: "the package is not acceptable for the sandbox: <reason>"
+    rule: typescript.runner.package
+    area: typescript
+    owner: "#747"
+    surfaces: 'the diagnostics of TypeScriptRunner.Compile, Derive and RunTests for a package.json with dependencies or devDependencies or without "type": "module", or a CommonJS module; nothing is built or installed'
   - code: PLY2100
     severity: error
     exit: InvalidSource
