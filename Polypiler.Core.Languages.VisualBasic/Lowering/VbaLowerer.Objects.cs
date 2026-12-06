@@ -98,7 +98,79 @@ internal sealed partial class VbaLowerer {
   /// in one that can make a <c>Currency</c> that too, so that its operations take the helpers that know
   /// one. A module that makes none carries no 64-bit helper.
   /// </summary>
-  private VbaTags Outside => VbaTags.Any | (this._hasClasses ? VbaTags.Object : VbaTags.None) | (this._hasCurrency ? VbaTags.Currency : VbaTags.None);
+  private VbaTags Outside => VbaTags.Any | (this._hasClasses ? VbaTags.Object : VbaTags.None) | (this._hasCurrency ? VbaTags.Currency : VbaTags.None)
+    | (this._hasSequences && !this._raw ? VbaTags.ArrayFrom0 : VbaTags.None);
+
+  /// <summary>Whether a script can make an array a <c>Variant</c> holds, so that a value from outside may hold one (#1822).</summary>
+  private bool _hasSequences;
+
+  /// <summary>The names a script may give an array: of a module variable, the others hold none (#1822).</summary>
+  private HashSet<string> _arrayNames = new(StringComparer.OrdinalIgnoreCase);
+
+  /// <summary>
+  /// The names of the module's syntax that may get an array: the target of a <c>ReDim</c>, of an
+  /// assignment of a value that is no literal and no operator's result, the variable of a
+  /// <c>For Each</c>, and a name passed to a procedure, which may assign its parameter.
+  /// </summary>
+  private static void CollectArrayNames(object? node, HashSet<string> names) {
+    switch (node) {
+      case null or string:
+        return;
+      case VbaAssign { Target: VbaName target, Value: var value } when !Scalar(value):
+        names.Add(target.Name);
+        break;
+      case VbaReDim redim:
+        foreach (var item in redim.Items)
+          if (item.Target is VbaName redimmed)
+            names.Add(redimmed.Name);
+        break;
+      case VbaForEach each:
+        names.Add(each.Variable);
+        break;
+      case VbaCall call:
+        foreach (var argument in call.Arguments)
+          if (argument is VbaName passed)
+            names.Add(passed.Name);
+        break;
+      case VbaCallStatement call:
+        foreach (var argument in call.Arguments)
+          if (argument is VbaName passed)
+            names.Add(passed.Name);
+        break;
+    }
+
+    if (node is System.Collections.IEnumerable items) {
+      foreach (var item in items)
+        CollectArrayNames(item, names);
+      return;
+    }
+
+    if (node.GetType().Namespace != typeof(VbaNode).Namespace)
+      return;
+    foreach (var property in node.GetType().GetProperties())
+      if (property.GetIndexParameters().Length == 0)
+        CollectArrayNames(property.GetValue(node), names);
+  }
+
+  /// <summary>Whether an expression's value is never an array: a literal, or the result of an operator.</summary>
+  private static bool Scalar(VbaExpr value) => value switch {
+    VbaInteger or VbaFloat or VbaString or VbaDate or VbaBoolean or VbaEmpty or VbaNull or VbaNothing or VbaNew or VbaUnary or VbaBinary => true,
+    VbaParenthesized inner => Scalar(inner.Inner),
+    _ => false
+  };
+
+  /// <summary>
+  /// Whether a part of the module's syntax can make an array a <c>Variant</c> holds: a call of
+  /// <c>Array</c> or <c>Split</c>, or a <c>ReDim</c>.
+  /// </summary>
+  private static bool MakesSequence(object? node) => node switch {
+    null or string => false,
+    VbaReDim => true,
+    VbaName name => string.Equals(name.Name, "Array", StringComparison.OrdinalIgnoreCase) || string.Equals(name.Name, "Split", StringComparison.OrdinalIgnoreCase),
+    System.Collections.IEnumerable items => items.Cast<object?>().Any(MakesSequence),
+    _ => node.GetType().Namespace == typeof(VbaNode).Namespace
+      && node.GetType().GetProperties().Any(property => property.GetIndexParameters().Length == 0 && MakesSequence(property.GetValue(node)))
+  };
 
   /// <summary>
   /// Whether a part of the module's syntax can make a <c>Currency</c>: a type named so (a declaration,
@@ -572,18 +644,18 @@ internal sealed partial class VbaLowerer {
     if (receiver.Type is { IsObject: true, Class: { } type }) {
       var info = this._classes[type.Name];
       var target = receiver.Expr;
-      var statements = new List<IrStmt>();
-      if (target is not (IrLocalRef { Local.Name: "Me" } or IrNew)) {
-        var held = this.Temporary(target.Type, target);
-        target = new IrLocalRef(held);
-        // Nothing has no member: error 424.
-        this._pending.Add(new IrIf(new IrReferenceEquals(target, new IrNull(target.Type)), new IrBlock([this.RaiseStatement(424)]), null));
-      }
+      if (target is IrLocalRef { Local.Name: "Me" } or IrNew)
+        return this.Reach(info, target, name, access, arguments, value is null ? null : this.Expression(value), false, line, site);
 
-      var stored = value is null ? (VbaValue?)null : this.Expression(value);
-      var result = this.Reach(info, target, name, access, arguments, stored, false, line, site);
-      statements.AddRange(result.Statements);
-      return (statements, result.Value);
+      var held = this.Temporary(target.Type, target);
+      target = new IrLocalRef(held);
+      // Nothing has no member: error 424, raised when the member is reached, after the value and the arguments ran (#1925).
+      VbaValue Evaluated(VbaValue given) => Calls(given.Expr) ? given with { Expr = new IrLocalRef(this.Temporary(given.Expr.Type, given.Expr)) } : given;
+      var stored = value is null ? (VbaValue?)null : Evaluated(this.Expression(value));
+      var values = this.InOrder(arguments).Select(Evaluated).ToList();
+      this._pending.Add(new IrIf(new IrReferenceEquals(target, new IrNull(target.Type)), new IrBlock([this.RaiseStatement(424)]), null));
+      var kept = stored is not { } given ? (VbaValue?)null : access == Access.Set ? this.SetValue(given) : this.LetValue(given);
+      return this.Reached(info, target, name, access, values, kept, false, line, site);
     }
 
     // A store that replaces an array field is refused where it stands, as the static one is, not in the late function.
@@ -593,7 +665,7 @@ internal sealed partial class VbaLowerer {
 
     // Late: the receiver and the arguments as Variants, then the function of the member.
     var boxed = new List<IrExpr> { this.Box(receiver, line) };
-    boxed.AddRange(arguments.Select(argument => this.Box(this.Expression(argument), line)));
+    boxed.AddRange(this.InOrder(arguments, argument => this.Box(this.Expression(argument), line)));
     var helper = this.LateHelper(access, name, arguments.Count);
     if (access == Access.Get)
       return ([], new VbaValue(this.ObjectHelper(helper, [.. boxed]), VbaType.Variant) { Tags = this.Outside });
@@ -610,7 +682,7 @@ internal sealed partial class VbaLowerer {
   /// arguments 450.
   /// </summary>
   private (List<IrStmt> Statements, VbaValue? Value) Reach(ClassInfo info, IrExpr receiver, string name, Access access, IReadOnlyList<VbaExpr> arguments, VbaValue? value, bool inside, int line, object? site) {
-    var values = arguments.Select(this.Expression).ToList();
+    var values = this.InOrder(arguments);
     var stored = value is not { } given ? (VbaValue?)null : access == Access.Set ? this.SetValue(given) : this.LetValue(given);
     return this.Reached(info, receiver, name, access, values, stored, inside, line, site);
   }
@@ -753,7 +825,7 @@ internal sealed partial class VbaLowerer {
       return this.Through(receiver, member, Access.Get, arguments, line, null);
 
     var name = this.DefaultHelper(Access.Get, arguments.Count);
-    return new(this.ObjectHelper(name, [this.Box(receiver, line), .. arguments.Select(argument => this.Box(this.Expression(argument), line))]), VbaType.Variant) { Tags = this.Outside };
+    return new(this.ObjectHelper(name, [this.Box(receiver, line), .. this.InOrder(arguments, argument => this.Box(this.Expression(argument), line))]), VbaType.Variant) { Tags = this.Outside };
   }
 
   /// <summary>The store into an object with arguments, <c>o(1) = v</c>: the <c>Property Let</c> of its default member.</summary>
@@ -763,7 +835,7 @@ internal sealed partial class VbaLowerer {
 
     var name = this.DefaultHelper(Access.Let, arguments.Count);
     var given = new List<IrExpr> { this.Box(receiver, line) };
-    given.AddRange(arguments.Select(argument => this.Box(this.Expression(argument), line)));
+    given.AddRange(this.InOrder(arguments, argument => this.Box(this.Expression(argument), line)));
     given.Add(this.Box(this.LetValue(this.Expression(value)), line));
     return new IrExprStmt(this.ObjectHelper(name, [.. given]));
   }

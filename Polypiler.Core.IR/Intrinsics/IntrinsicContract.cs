@@ -57,7 +57,7 @@ public sealed record IntrinsicTypeParameter(string Name, IntrinsicConstraint Con
       IntrinsicConstraint.Unsigned => type.IsInteger && !type.IsSigned,
       IntrinsicConstraint.Signed => type.IsSigned,
       IntrinsicConstraint.Float => type.IsFloat,
-      _ => type.IsNumeric || type == IrType.Bool
+      _ => type.IsNumeric || type.Representation == IrType.Bool
     };
   }
 
@@ -221,7 +221,7 @@ public sealed record IntrinsicContract {
     }
 
     // A node of no value that writes an array in place: the result its contract names is that array.
-    if (node.Type == IrType.Void && this.Returns is [{ IsArray: true } written] && this.Parameters.Any(parameter => parameter == written with { Name = parameter.Name }))
+    if (node.Type.Representation == IrType.Void && this.Returns is [{ IsArray: true } written] && this.Parameters.Any(parameter => parameter == written with { Name = parameter.Name }))
       return null;
 
     return this.Returns.Count == 1 && !this.Binds(this.Returns[0], node.Type, bound)

@@ -50,6 +50,26 @@ public enum IrHostOp {
   Remove,
 
   /// <summary>
+  /// The wall clock (#2067): an <c>i64</c> count of nanoseconds since 1970-01-01T00:00Z, without operands.
+  /// It reads the clock, so it is never merged, hoisted or folded at compile time.
+  /// </summary>
+  WallClock,
+
+  /// <summary>
+  /// The whole seconds east of UTC the host's zone has at the instant of its one <c>i64</c> operand, a
+  /// count of nanoseconds since 1970-01-01T00:00Z as <see cref="WallClock"/> gives it, daylight saving
+  /// included. It takes the instant rather than reading the offset now, so that local time,
+  /// <c>w + LocalOffset(w) * 1e9</c>, reads the clock once and cannot straddle a change of the offset.
+  /// </summary>
+  LocalOffset,
+
+  /// <summary>A monotonic clock: an <c>i64</c> count of nanoseconds from an origin of the host's choosing that never decreases, without operands.</summary>
+  MonotonicClock,
+
+  /// <summary>Waits at least the nanoseconds of its one <c>i64</c> operand; a count below zero waits for none. It stands in an <see cref="IrExprStmt"/>.</summary>
+  Sleep,
+
+  /// <summary>
   /// Standard input as a <see cref="IrHostFiles.TextFile"/> opened as <see cref="IrHostOperations.InputFile"/>
   /// says (#1844); without operands. <see cref="ReadLine"/>, <see cref="Read"/> and <see cref="Close"/>
   /// apply to it as to a file the program opened.
@@ -58,7 +78,7 @@ public enum IrHostOp {
 
 }
 
-/// <summary>An operation of the process a program runs in or of its files (<see cref="IrHostOp"/>); a write, the exit, a close and a removal stand in an <see cref="IrExprStmt"/>.</summary>
+/// <summary>An operation of the process a program runs in or of its files (<see cref="IrHostOp"/>); a write, the exit, a close, a removal and a sleep stand in an <see cref="IrExprStmt"/>.</summary>
 /// <param name="Op">The operation.</param>
 /// <param name="Type">Its type (<see cref="IrHostOperations.TypeOf(IrHostOp, IReadOnlyList{IrExpr})"/>).</param>
 /// <param name="Arguments">The operands.</param>
@@ -101,6 +121,7 @@ public static class IrHostOperations {
     IrHostOp.Arguments => IrType.List(IrType.String),
     IrHostOp.Environment or IrHostOp.Platform or IrHostOp.Read or IrHostOp.ReadLine => IrType.String,
     IrHostOp.Exists => IrType.Bool,
+    IrHostOp.WallClock or IrHostOp.LocalOffset or IrHostOp.MonotonicClock => IrType.I64,
     IrHostOp.Open or IrHostOp.Input => IrHostFiles.TextFileType,
     _ => IrType.Void
   };
@@ -115,13 +136,20 @@ public static class IrHostOperations {
   /// <summary>Whether an operation is one of the files (#1760), which a target without a file system cannot express.</summary>
   /// <param name="op">The operation.</param>
   /// <returns><see langword="true"/> for the open, read, write, close, test and removal of a file, and for standard input, which is read as one.</returns>
-  public static bool IsFile(IrHostOp op) => op >= IrHostOp.Open;
+  public static bool IsFile(IrHostOp op) => op is IrHostOp.Open or IrHostOp.Read or IrHostOp.ReadLine or IrHostOp.WriteFile or IrHostOp.Close
+    or IrHostOp.Exists or IrHostOp.Remove or IrHostOp.Input;
+
+  /// <summary>Whether an operation is one of the clock (#2067), which reads or waits for the time.</summary>
+  /// <param name="op">The operation.</param>
+  /// <returns><see langword="true"/> for the wall clock, the local offset, the monotonic clock and the sleep.</returns>
+  public static bool IsClock(IrHostOp op) => op is IrHostOp.WallClock or IrHostOp.LocalOffset or IrHostOp.MonotonicClock or IrHostOp.Sleep;
 
   /// <summary>The types of the operands of an operation that is given no file.</summary>
   /// <param name="op">The operation.</param>
   /// <returns>Their types, in order; a text file for an operation on a file.</returns>
   public static IReadOnlyList<IrType> OperandsOf(IrHostOp op) => op switch {
-    IrHostOp.Arguments or IrHostOp.Platform or IrHostOp.Input => [],
+    IrHostOp.Arguments or IrHostOp.Platform or IrHostOp.Input or IrHostOp.WallClock or IrHostOp.MonotonicClock => [],
+    IrHostOp.LocalOffset or IrHostOp.Sleep => [IrType.I64],
     IrHostOp.Exit => [IrType.I32],
     IrHostOp.Read or IrHostOp.ReadLine or IrHostOp.Close => [IrHostFiles.TextFileType],
     IrHostOp.WriteFile => [IrHostFiles.TextFileType, IrType.String],
@@ -168,5 +196,11 @@ public static class IrHostOperations {
   /// <param name="profile">The name of the profile.</param>
   /// <returns>The message.</returns>
   public static string Refusal(IrHostOp op, string profile) => $"host operation '{Name(op)}' cannot be expressed in profile '{profile}': it has no {(IsFile(op) ? "file system" : "process")}";
+
+  /// <summary>What a backend says of an operation of the clock that it does not write yet.</summary>
+  /// <param name="op">The operation.</param>
+  /// <param name="backend">The name of the backend.</param>
+  /// <returns>The message.</returns>
+  public static string ClockRefusal(IrHostOp op, string backend) => $"host operation '{Name(op)}' is not written by the {backend} backend: the clock (#2068)";
 
 }

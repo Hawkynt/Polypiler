@@ -113,7 +113,7 @@ public static class ModuleReachability {
           MarkGlobal(field, "type " + owner.Name);
     }
 
-    var effects = IrEffects.Of(module);
+    var effects = IrEffectQuery.Of(module);
     foreach (var global in module.Globals)
       if (options.AllGlobalsLive || options.GlobalRoots.Contains(global.Name)
           || global.Initializer is { } value && !CanDiscard(value, effects))

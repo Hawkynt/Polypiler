@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.Frontends.Python.Ast;
 using Polypiler.Core.Frontends.Python.Model;
+using Polypiler.Core.Frontends.Python.Semantics;
 using Polypiler.Core.Frontends.Python.Typing;
 using Polypiler.Core.IR;
 using static Polypiler.Core.Frontends.Python.Lowering.Ir;
@@ -16,7 +17,11 @@ namespace Polypiler.Core.Frontends.Python.Lowering;
 internal sealed partial class FunctionLowering {
 
   /// <summary>The methods of <c>str</c> this file lowers.</summary>
-  public static readonly IReadOnlySet<string> StrMethods = new HashSet<string> { "join", "split", "rsplit", "startswith", "endswith", "replace", "strip", "lstrip", "rstrip" };
+  public static readonly IReadOnlySet<string> StrMethods = new HashSet<string> {
+    "join", "split", "rsplit", "startswith", "endswith", "replace", "strip", "lstrip", "rstrip",
+    "find", "rfind", "partition", "rpartition", "splitlines", "removeprefix", "removesuffix", "ljust", "rjust", "center", "zfill",
+    "lower", "upper", "casefold"
+  };
 
   /// <summary>A call of one of <see cref="StrMethods"/> on a <c>str</c>; <see langword="null"/> for any other method.</summary>
   private (IrExpr, PyType)? StrMethod(PyNode call, string name, (IrExpr Value, PyType Type) text) {
@@ -25,16 +30,31 @@ internal sealed partial class FunctionLowering {
 
     var arguments = call.Nodes("args");
     var keywords = call.Nodes("keywords");
-    var keywordNames = name is "split" or "rsplit" ? new[] { "sep", "maxsplit" } : [];
+    var keywordNames = name switch {
+      "split" or "rsplit" => new[] { "sep", "maxsplit" },
+      "splitlines" => ["keepends"],
+      _ => []
+    };
     if (keywords.FirstOrDefault(keyword => !keywordNames.Contains(keyword.Text("arg"))) is { } other)
       throw this.Unsupported(other, $"{name}() with the keyword argument {other.Text("arg")}");
 
-    var limits = (name, arguments.Count) switch {
-      ("join", not 1) or ("replace", < 2 or > 3) or ("startswith" or "endswith", < 1 or > 3) or ("strip" or "lstrip" or "rstrip", > 1) or ("split" or "rsplit", > 2) => true,
+    // splitlines takes keepends either way, so a keyword counts as an argument.
+    var given = name == "splitlines" ? arguments.Count + keywords.Count : arguments.Count;
+    var limits = (name, given) switch {
+      ("join", not 1) or ("replace", < 2 or > 3) or ("startswith" or "endswith" or "find" or "rfind", < 1 or > 3) or ("strip" or "lstrip" or "rstrip" or "splitlines", > 1)
+        or ("split" or "rsplit", > 2) or ("partition" or "rpartition" or "removeprefix" or "removesuffix" or "zfill", not 1) or ("ljust" or "rjust" or "center", < 1 or > 2)
+        or ("lower" or "upper" or "casefold", not 0) => true,
       _ => false
     };
     if (limits)
-      throw this.Unsupported(call, $"{name}() with {arguments.Count} arguments, which raises TypeError,");
+      throw this.Unsupported(call, $"{name}() with {given} arguments, which raises TypeError,");
+
+    if (this.SearchOrPadding(call, name, text, arguments, keywords) is { } searched)
+      return searched;
+
+    // The case mappings of CPython's Unicode database, never the target's (#1835).
+    if (name is "lower" or "upper" or "casefold")
+      return (this.Helper(name switch { "lower" => PyHelpers.StrLower, "upper" => PyHelpers.StrUpper, _ => PyHelpers.StrCasefold }, IrType.String, text.Value), PyType.Str);
 
     switch (name) {
       case "join":
@@ -115,5 +135,77 @@ internal sealed partial class FunctionLowering {
     var end = arguments.Count > 2 && !IsNone(arguments[2]) ? this.Count(arguments[2]) : Int(long.MaxValue);
     return this.Effect(affixes is null ? this.Helpers.StrMatches(text.Value, affix!, start, end, atEnd) : this.Helpers.StrMatchesAny(text.Value, affixes, start, end, atEnd));
   }
+
+  /// <summary>
+  /// The methods that search, split at a separator and pad (#1824), their arguments already counted;
+  /// <see langword="null"/> for the others. A constant argument CPython refuses once it is evaluated -
+  /// an empty separator, a fill character that is not one code point - is refused here.
+  /// </summary>
+  private (IrExpr, PyType)? SearchOrPadding(PyNode call, string name, (IrExpr Value, PyType Type) text, IReadOnlyList<PyNode> arguments, IReadOnlyList<PyNode> keywords) {
+    switch (name) {
+      case "find" or "rfind": {
+        var sub = this.Text(arguments[0]);
+        var start = arguments.Count > 1 && !IsNone(arguments[1]) ? this.Count(arguments[1]) : Int(0);
+        var end = arguments.Count > 2 && !IsNone(arguments[2]) ? this.Count(arguments[2]) : Int(long.MaxValue);
+        return (this.Effect(this.Helpers.StrFind(text.Value, sub, start, end, name == "rfind")), PyType.Int);
+      }
+      case "partition" or "rpartition":
+        if (ConstantText(arguments[0]) is "")
+          throw this.Unsupported(call, $"{name}() of an empty separator, which raises ValueError,");
+
+        // A struct of the IR holds no str: the three parts are a list, taken apart where they are made.
+        if (!ReferenceEquals(this._partitioned, call))
+          throw this.Unsupported(call, $"a tuple of the types str, str, str; a tuple holds numbers, bytes, enum members, objects and tuples of them, and {name}() is taken apart where it is called");
+
+        return (this.Effect(this.Helpers.StrPartition(text.Value, this.Text(arguments[0]), name == "rpartition")), ExpressionTypes.StrParts);
+      case "splitlines": {
+        var keep = Argument(arguments, keywords, 0, "keepends");
+        IrExpr keeping = keep is null ? Bool(false) : Binary(IrBinaryOp.NotEqual, this.Count(keep), Int(0));
+        return (this.Effect(this.Helpers.StrSplitLines(text.Value, keeping)), PyType.List(PyType.Str));
+      }
+      case "removeprefix" or "removesuffix":
+        return (this.Effect(this.Helpers.StrRemoveAffix(text.Value, this.Text(arguments[0]), name == "removesuffix")), PyType.Str);
+      case "zfill":
+        return (this.Effect(this.Helpers.StrZFill(text.Value, this.Count(arguments[0]))), PyType.Str);
+      case "ljust" or "rjust" or "center": {
+        var width = this.Count(arguments[0]);
+        if (arguments.Count > 1 && ConstantText(arguments[1]) is { } constant && constant.EnumerateRunes().Count() != 1)
+          throw this.Unsupported(call, $"{name}() of a fill character that is not one character, which raises TypeError,");
+
+        var fill = arguments.Count > 1 ? this.Text(arguments[1]) : new IrStrConst(" ");
+        var padding = name switch { "ljust" => PythonHelpers.Padding.Left, "rjust" => PythonHelpers.Padding.Right, _ => PythonHelpers.Padding.Center };
+        return (this.Effect(this.Helpers.StrPad(text.Value, width, fill, padding)), PyType.Str);
+      }
+      default:
+        return null;
+    }
+  }
+
+  /// <summary>
+  /// The call of <c>str.partition</c> or <c>str.rpartition</c> whose tuple is taken apart where it is
+  /// made - by <c>a, sep, b = …</c> or by a constant index - so that it is lowered as the list of its
+  /// three parts; <see langword="null"/> while there is none.
+  /// </summary>
+  private PyNode? _partitioned;
+
+  /// <summary>Lowers a value whose tuple, if it is a call of <c>partition</c> or <c>rpartition</c>, is taken apart at once: it is then the list of the three parts.</summary>
+  private (IrExpr Value, PyType Type) TakenApart(PyNode value) {
+    var outer = this._partitioned;
+    this._partitioned = value;
+    try {
+      return this.Value(value);
+    } finally {
+      this._partitioned = outer;
+    }
+  }
+
+  /// <summary>An item of a tuple taken apart: a field of its struct, or of the three parts of <c>partition</c> the list item.</summary>
+  private static IrExpr Item((IrExpr Value, PyType Type) tuple, IrExpr held, int index)
+    => tuple.Value.Type.IsList
+      ? new IrCollection(IrCollectionOp.ListGet, IrType.String, [held, Int32(index)])
+      : new IrFieldLoad(held, PyTypes.Ir(tuple.Type).StructType!.Fields[index]);
+
+  /// <summary>The text of a <c>str</c> constant, or <see langword="null"/> for any other argument.</summary>
+  private static string? ConstantText(PyNode argument) => argument.Is("Constant") && argument.ConstantKind == "str" ? argument.Text("value") : null;
 
 }

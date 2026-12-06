@@ -30,7 +30,7 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 | [LINQ](#linq) | Collections & Sequences | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Exceptions & Resource Scopes](#exceptions--resource-scopes) | Error Handling | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2656` | `PLY2150` | `PLY1682` |
 | [Tasks & Async/Await](#tasks--asyncawait) | Concurrency & Asynchrony | 1.00 | ⚠️ 4/5 | ⚠️ 7/9 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2655`/`PLY2657` | `PLY2170` | `PLY1651` |
-| [Standard Output (Stdio)](#standard-output-stdio) | I/O & Interop | 1.00 | `PLY1152` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ 10/14 | ✅ | `PLY1651` |
+| [Standard Output (Stdio)](#standard-output-stdio) | I/O & Interop | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ 10/14 | ✅ | `PLY1651` |
 | [Spans, Bit Permutations & Unsafe Pointers](#spans-bit-permutations--unsafe-pointers) | Low-Level & Performance | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2657`/`PLY2656` | `PLY2151` | `PLY1651` |
 | [Native Interop (P/Invoke)](#native-interop-pinvoke) | I/O & Interop | 1.00 | `PLY1152` | ✅ | ✅ | ✅ | `PLY1751` | `PLY2850`/`PLY2851` | ✅ | ✅ | ✅ | `PLY2650` | `PLY2657` | `PLY2170` | `PLY1666` |
 | [User-Defined Operator Overloading (Boundary)](#user-defined-operator-overloading-boundary) | Unsupported Boundaries | — | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
@@ -61,7 +61,7 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 | [LINQ](#linq) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Exceptions & Resource Scopes](#exceptions--resource-scopes) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Tasks & Async/Await](#tasks--asyncawait) | `PLY1152` | ✅ | ✅ | ✅ | ✅ |
-| [Standard Output (Stdio)](#standard-output-stdio) | `PLY1152` | `PLY1152` | `PLY1152` | `PLY1152` | `PLY1152` |
+| [Standard Output (Stdio)](#standard-output-stdio) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Spans, Bit Permutations & Unsafe Pointers](#spans-bit-permutations--unsafe-pointers) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Native Interop (P/Invoke)](#native-interop-pinvoke) | `PLY1152` | `PLY1152` | `PLY1152` | `PLY1152` | `PLY1152` |
 | [User-Defined Operator Overloading (Boundary)](#user-defined-operator-overloading-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
@@ -868,40 +868,6 @@ call :fn_SafeAdd "!_CLI_A0!" "!_CLI_A1!"
 if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
-:__ply_init
-set "_ISA_1_1=1"
-set "_ISA_2_2=1"
-set "_ISA_2_1=1"
-set "_ISA_3_3=1"
-set "_ISA_3_2=1"
-set "_ISA_3_1=1"
-set "_ISA_4_4=1"
-set "_ISA_4_2=1"
-set "_ISA_4_1=1"
-set "_ISA_5_5=1"
-set "_ISA_5_1=1"
-set "_ISA_6_6=1"
-set "_ISA_6_1=1"
-set "_ISA_7_7=1"
-set "_ISA_7_1=1"
-set "_ISA_8_8=1"
-set "_ISA_8_1=1"
-set "_ISA_9_9=1"
-set "_ISA_9_1=1"
-set "_ISA_10_10=1"
-set "_ISA_10_9=1"
-set "_ISA_10_1=1"
-set "_ISA_11_11=1"
-set "_ISA_11_1=1"
-set "_ISA_12_12=1"
-set "_ISA_12_1=1"
-set "_ISA_13_13=1"
-set "_ISA_13_1=1"
-set "_ISA_14_14=1"
-set "_ISA_14_1=1"
-set "_ISA_15_15=1"
-set "_ISA_15_1=1"
-goto :eof
 :fn_Mix
 setlocal EnableExtensions EnableDelayedExpansion
 set "_v0=%~1"
@@ -942,25 +908,9 @@ goto :_ret_fn_SafeAdd
 :_ret_fn_SafeAdd
 set /a "_SP-=1"
 goto :eof
-:__ply_trap
-set /a "_HID+=1"
-set "_O_!_HID!___t=%~1"
-set "_tm=%~2"
-set /a "_HID+=1"
-set "_S_s!_HID!=!_tm:~15!"
-set /a "_tid=_HID-1"
-for %%T in (!_tid!) do (
-  set "_O_%%T_f_Message=s!_HID!"
-  set "_O_%%T_f_InnerException=__PLY_NULL__"
-  set "_EX_OBJ=%%T"
-)
-set "_EX_TYPE=%~1"
-set "_EX_TRAP=%~2"
-set "_EX_ACTIVE=1"
-goto :eof
 :__ply_fmt_u32
 setlocal EnableExtensions EnableDelayedExpansion
-set /a "_x=%~1, _s=(_x>>31)&1"
+set "_x=%~1" & set /a "_s=(_x>>31)&1"
 if !_s! EQU 0 (set "_RET=!_x!" & goto :_fu32_d)
 set /a "_h=(_x>>1)&2147483647, _q=_h/5, _r=(_x&1)+(_h%%5)*2"
 if !_r! GEQ 10 set /a "_q+=1, _r-=10"
@@ -984,6 +934,56 @@ goto :_pu32_lp
 :_pu32_dn
 set "_RET=!_acc!"
 (endlocal & set "_RET=%_RET%")
+goto :eof
+:__ply_trap
+set /a "_HID+=1"
+set "_O_!_HID!___t=%~1"
+set "_tm=%~2"
+set /a "_HID+=1"
+set "_S_s!_HID!=!_tm:~15!"
+set /a "_tid=_HID-1"
+for %%T in (!_tid!) do (
+  set "_O_%%T_f_Message=s!_HID!"
+  set "_O_%%T_f_InnerException=__PLY_NULL__"
+  set "_EX_OBJ=%%T"
+)
+set "_EX_TYPE=%~1"
+set "_EX_TRAP=%~2"
+set "_EX_ACTIVE=1"
+goto :eof
+:__ply_init
+set "_ISA_1_1=1"
+set "_ISA_2_2=1"
+set "_ISA_2_1=1"
+set "_ISA_3_3=1"
+set "_ISA_3_2=1"
+set "_ISA_3_1=1"
+set "_ISA_4_4=1"
+set "_ISA_4_2=1"
+set "_ISA_4_1=1"
+set "_ISA_5_5=1"
+set "_ISA_5_1=1"
+set "_ISA_6_6=1"
+set "_ISA_6_1=1"
+set "_ISA_7_7=1"
+set "_ISA_7_1=1"
+set "_ISA_8_8=1"
+set "_ISA_8_1=1"
+set "_ISA_9_9=1"
+set "_ISA_9_1=1"
+set "_ISA_10_10=1"
+set "_ISA_10_9=1"
+set "_ISA_10_1=1"
+set "_ISA_11_11=1"
+set "_ISA_11_1=1"
+set "_ISA_12_12=1"
+set "_ISA_12_1=1"
+set "_ISA_13_13=1"
+set "_ISA_13_1=1"
+set "_ISA_14_14=1"
+set "_ISA_14_1=1"
+set "_ISA_15_15=1"
+set "_ISA_15_1=1"
 goto :eof
 ```
 
@@ -6008,40 +6008,6 @@ call :fn_Fib "!_CLI_A0!"
 if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
-:__ply_init
-set "_ISA_1_1=1"
-set "_ISA_2_2=1"
-set "_ISA_2_1=1"
-set "_ISA_3_3=1"
-set "_ISA_3_2=1"
-set "_ISA_3_1=1"
-set "_ISA_4_4=1"
-set "_ISA_4_2=1"
-set "_ISA_4_1=1"
-set "_ISA_5_5=1"
-set "_ISA_5_1=1"
-set "_ISA_6_6=1"
-set "_ISA_6_1=1"
-set "_ISA_7_7=1"
-set "_ISA_7_1=1"
-set "_ISA_8_8=1"
-set "_ISA_8_1=1"
-set "_ISA_9_9=1"
-set "_ISA_9_1=1"
-set "_ISA_10_10=1"
-set "_ISA_10_9=1"
-set "_ISA_10_1=1"
-set "_ISA_11_11=1"
-set "_ISA_11_1=1"
-set "_ISA_12_12=1"
-set "_ISA_12_1=1"
-set "_ISA_13_13=1"
-set "_ISA_13_1=1"
-set "_ISA_14_14=1"
-set "_ISA_14_1=1"
-set "_ISA_15_15=1"
-set "_ISA_15_1=1"
-goto :eof
 :fn_Gcd
 set /a "_SP+=1"
 for %%S in (!_SP!) do set "_F%%S_v0=%~1"
@@ -6142,6 +6108,40 @@ for %%T in (!_tid!) do (
 set "_EX_TYPE=%~1"
 set "_EX_TRAP=%~2"
 set "_EX_ACTIVE=1"
+goto :eof
+:__ply_init
+set "_ISA_1_1=1"
+set "_ISA_2_2=1"
+set "_ISA_2_1=1"
+set "_ISA_3_3=1"
+set "_ISA_3_2=1"
+set "_ISA_3_1=1"
+set "_ISA_4_4=1"
+set "_ISA_4_2=1"
+set "_ISA_4_1=1"
+set "_ISA_5_5=1"
+set "_ISA_5_1=1"
+set "_ISA_6_6=1"
+set "_ISA_6_1=1"
+set "_ISA_7_7=1"
+set "_ISA_7_1=1"
+set "_ISA_8_8=1"
+set "_ISA_8_1=1"
+set "_ISA_9_9=1"
+set "_ISA_9_1=1"
+set "_ISA_10_10=1"
+set "_ISA_10_9=1"
+set "_ISA_10_1=1"
+set "_ISA_11_11=1"
+set "_ISA_11_1=1"
+set "_ISA_12_12=1"
+set "_ISA_12_1=1"
+set "_ISA_13_13=1"
+set "_ISA_13_1=1"
+set "_ISA_14_14=1"
+set "_ISA_14_1=1"
+set "_ISA_15_15=1"
+set "_ISA_15_1=1"
 goto :eof
 ```
 
@@ -14143,41 +14143,6 @@ call :fn_Run "!_CLI_A0!" "!_CLI_A1!" "!_CLI_A2!"
 if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
-:__ply_init
-set "_ISA_1_1=1"
-set "_ISA_2_2=1"
-set "_ISA_2_1=1"
-set "_ISA_3_3=1"
-set "_ISA_3_2=1"
-set "_ISA_3_1=1"
-set "_ISA_4_4=1"
-set "_ISA_4_2=1"
-set "_ISA_4_1=1"
-set "_ISA_5_5=1"
-set "_ISA_5_1=1"
-set "_ISA_6_6=1"
-set "_ISA_6_1=1"
-set "_ISA_7_7=1"
-set "_ISA_7_1=1"
-set "_ISA_8_8=1"
-set "_ISA_8_1=1"
-set "_ISA_9_9=1"
-set "_ISA_9_1=1"
-set "_ISA_10_10=1"
-set "_ISA_10_9=1"
-set "_ISA_10_1=1"
-set "_ISA_11_11=1"
-set "_ISA_11_1=1"
-set "_ISA_12_12=1"
-set "_ISA_12_1=1"
-set "_ISA_13_13=1"
-set "_ISA_13_1=1"
-set "_ISA_14_14=1"
-set "_ISA_14_1=1"
-set "_ISA_15_15=1"
-set "_ISA_15_1=1"
-set "_ISA_16_16=1"
-goto :eof
 :fn_Run
 set /a "_SP+=1"
 for %%S in (!_SP!) do set "_F%%S_v0=%~1"
@@ -14348,6 +14313,41 @@ for %%T in (!_tid!) do (
 set "_EX_TYPE=%~1"
 set "_EX_TRAP=%~2"
 set "_EX_ACTIVE=1"
+goto :eof
+:__ply_init
+set "_ISA_1_1=1"
+set "_ISA_2_2=1"
+set "_ISA_2_1=1"
+set "_ISA_3_3=1"
+set "_ISA_3_2=1"
+set "_ISA_3_1=1"
+set "_ISA_4_4=1"
+set "_ISA_4_2=1"
+set "_ISA_4_1=1"
+set "_ISA_5_5=1"
+set "_ISA_5_1=1"
+set "_ISA_6_6=1"
+set "_ISA_6_1=1"
+set "_ISA_7_7=1"
+set "_ISA_7_1=1"
+set "_ISA_8_8=1"
+set "_ISA_8_1=1"
+set "_ISA_9_9=1"
+set "_ISA_9_1=1"
+set "_ISA_10_10=1"
+set "_ISA_10_9=1"
+set "_ISA_10_1=1"
+set "_ISA_11_11=1"
+set "_ISA_11_1=1"
+set "_ISA_12_12=1"
+set "_ISA_12_1=1"
+set "_ISA_13_13=1"
+set "_ISA_13_1=1"
+set "_ISA_14_14=1"
+set "_ISA_14_1=1"
+set "_ISA_15_15=1"
+set "_ISA_15_1=1"
+set "_ISA_16_16=1"
 goto :eof
 ```
 
@@ -28605,42 +28605,6 @@ call :fn_Measure "!_CLI_A0!" "!_CLI_A1!"
 if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
-:__ply_init
-set "_ISA_1_1=1"
-set "_ISA_2_2=1"
-set "_ISA_2_1=1"
-set "_ISA_3_3=1"
-set "_ISA_3_2=1"
-set "_ISA_3_1=1"
-set "_ISA_4_4=1"
-set "_ISA_4_2=1"
-set "_ISA_4_1=1"
-set "_ISA_5_5=1"
-set "_ISA_5_1=1"
-set "_ISA_6_6=1"
-set "_ISA_6_1=1"
-set "_ISA_7_7=1"
-set "_ISA_7_1=1"
-set "_ISA_8_8=1"
-set "_ISA_8_1=1"
-set "_ISA_9_9=1"
-set "_ISA_9_1=1"
-set "_ISA_10_10=1"
-set "_ISA_10_9=1"
-set "_ISA_10_1=1"
-set "_ISA_11_11=1"
-set "_ISA_11_1=1"
-set "_ISA_12_12=1"
-set "_ISA_12_1=1"
-set "_ISA_13_13=1"
-set "_ISA_13_1=1"
-set "_ISA_14_14=1"
-set "_ISA_14_1=1"
-set "_ISA_15_15=1"
-set "_ISA_15_1=1"
-set "_ISA_16_16=1"
-set "_ISA_17_17=1"
-goto :eof
 :fn_Measure
 set /a "_SP+=1"
 for %%S in (!_SP!) do set "_F%%S_v0=%~1"
@@ -28841,6 +28805,22 @@ for %%O in (!_fs_obj!) do set "_O_%%O_f17_1=!_fs_val!"
 :_ret_fn_PointRecord_ctor
 set /a "_SP-=1"
 goto :eof
+:__ply_trap
+set /a "_HID+=1"
+set "_O_!_HID!___t=%~1"
+set "_tm=%~2"
+set /a "_HID+=1"
+set "_S_s!_HID!=!_tm:~15!"
+set /a "_tid=_HID-1"
+for %%T in (!_tid!) do (
+  set "_O_%%T_f_Message=s!_HID!"
+  set "_O_%%T_f_InnerException=__PLY_NULL__"
+  set "_EX_OBJ=%%T"
+)
+set "_EX_TYPE=%~1"
+set "_EX_TRAP=%~2"
+set "_EX_ACTIVE=1"
+goto :eof
 :__ply_req_c17
 set /a "_SP+=1"
 for %%S in (!_SP!) do (set "_F%%S_a=%~1" & set "_F%%S_b=%~2")
@@ -28861,21 +28841,41 @@ goto :eof
 set "_RET=0"
 set /a "_SP-=1"
 goto :eof
-:__ply_trap
-set /a "_HID+=1"
-set "_O_!_HID!___t=%~1"
-set "_tm=%~2"
-set /a "_HID+=1"
-set "_S_s!_HID!=!_tm:~15!"
-set /a "_tid=_HID-1"
-for %%T in (!_tid!) do (
-  set "_O_%%T_f_Message=s!_HID!"
-  set "_O_%%T_f_InnerException=__PLY_NULL__"
-  set "_EX_OBJ=%%T"
-)
-set "_EX_TYPE=%~1"
-set "_EX_TRAP=%~2"
-set "_EX_ACTIVE=1"
+:__ply_init
+set "_ISA_1_1=1"
+set "_ISA_2_2=1"
+set "_ISA_2_1=1"
+set "_ISA_3_3=1"
+set "_ISA_3_2=1"
+set "_ISA_3_1=1"
+set "_ISA_4_4=1"
+set "_ISA_4_2=1"
+set "_ISA_4_1=1"
+set "_ISA_5_5=1"
+set "_ISA_5_1=1"
+set "_ISA_6_6=1"
+set "_ISA_6_1=1"
+set "_ISA_7_7=1"
+set "_ISA_7_1=1"
+set "_ISA_8_8=1"
+set "_ISA_8_1=1"
+set "_ISA_9_9=1"
+set "_ISA_9_1=1"
+set "_ISA_10_10=1"
+set "_ISA_10_9=1"
+set "_ISA_10_1=1"
+set "_ISA_11_11=1"
+set "_ISA_11_1=1"
+set "_ISA_12_12=1"
+set "_ISA_12_1=1"
+set "_ISA_13_13=1"
+set "_ISA_13_1=1"
+set "_ISA_14_14=1"
+set "_ISA_14_1=1"
+set "_ISA_15_15=1"
+set "_ISA_15_1=1"
+set "_ISA_16_16=1"
+set "_ISA_17_17=1"
 goto :eof
 ```
 
@@ -35394,52 +35394,6 @@ call :fn_NextWeighted "!_CLI_A0!"
 if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
-:__ply_init
-set "_ISA_1_1=1"
-set "_ISA_2_2=1"
-set "_ISA_2_1=1"
-set "_ISA_3_3=1"
-set "_ISA_3_2=1"
-set "_ISA_3_1=1"
-set "_ISA_4_4=1"
-set "_ISA_4_2=1"
-set "_ISA_4_1=1"
-set "_ISA_5_5=1"
-set "_ISA_5_1=1"
-set "_ISA_6_6=1"
-set "_ISA_6_1=1"
-set "_ISA_7_7=1"
-set "_ISA_7_1=1"
-set "_ISA_8_8=1"
-set "_ISA_8_1=1"
-set "_ISA_9_9=1"
-set "_ISA_9_1=1"
-set "_ISA_10_10=1"
-set "_ISA_10_9=1"
-set "_ISA_10_1=1"
-set "_ISA_11_11=1"
-set "_ISA_11_1=1"
-set "_ISA_12_12=1"
-set "_ISA_12_1=1"
-set "_ISA_13_13=1"
-set "_ISA_13_1=1"
-set "_ISA_14_14=1"
-set "_ISA_14_1=1"
-set "_ISA_15_15=1"
-set "_ISA_15_1=1"
-set "_K_0=7"
-set /a "_HID+=1"
-set "_K_1=!_HID!"
-set "_AL_!_HID!=4"
-for %%H in (!_K_1!) do set "_A_%%H_0=3"
-for %%H in (!_K_1!) do set "_A_%%H_1=5"
-for %%H in (!_K_1!) do set "_A_%%H_2=11"
-for %%H in (!_K_1!) do set "_A_%%H_3=17"
-set /a "_SP+=1"
-for %%S in (!_SP!) do set "_F%%S_t0=1"
-for %%S in (!_SP!) do set "_G_0=!_F%%S_t0!"
-set /a "_SP-=1"
-goto :eof
 :fn_NextWeighted
 set /a "_SP+=1"
 for %%S in (!_SP!) do set "_F%%S_v0=%~1"
@@ -35494,6 +35448,49 @@ for %%T in (!_tid!) do (
 set "_EX_TYPE=%~1"
 set "_EX_TRAP=%~2"
 set "_EX_ACTIVE=1"
+goto :eof
+:__ply_init
+set "_ISA_1_1=1"
+set "_ISA_2_2=1"
+set "_ISA_2_1=1"
+set "_ISA_3_3=1"
+set "_ISA_3_2=1"
+set "_ISA_3_1=1"
+set "_ISA_4_4=1"
+set "_ISA_4_2=1"
+set "_ISA_4_1=1"
+set "_ISA_5_5=1"
+set "_ISA_5_1=1"
+set "_ISA_6_6=1"
+set "_ISA_6_1=1"
+set "_ISA_7_7=1"
+set "_ISA_7_1=1"
+set "_ISA_8_8=1"
+set "_ISA_8_1=1"
+set "_ISA_9_9=1"
+set "_ISA_9_1=1"
+set "_ISA_10_10=1"
+set "_ISA_10_9=1"
+set "_ISA_10_1=1"
+set "_ISA_11_11=1"
+set "_ISA_11_1=1"
+set "_ISA_12_12=1"
+set "_ISA_12_1=1"
+set "_ISA_13_13=1"
+set "_ISA_13_1=1"
+set "_ISA_14_14=1"
+set "_ISA_14_1=1"
+set "_ISA_15_15=1"
+set "_ISA_15_1=1"
+set "_K_0=7"
+set /a "_HID+=1"
+set "_K_1=!_HID!"
+set "_AL_!_HID!=4"
+set "_A_!_HID!_0=3" & set "_A_!_HID!_1=5" & set "_A_!_HID!_2=11" & set "_A_!_HID!_3=17"
+set /a "_SP+=1"
+for %%S in (!_SP!) do set "_F%%S_t0=1"
+for %%S in (!_SP!) do set "_G_0=!_F%%S_t0!"
+set /a "_SP-=1"
 goto :eof
 ```
 
@@ -43477,48 +43474,6 @@ call :fn_Measure "!_CLI_A0!" "!_CLI_A1!" "!_CLI_A2!"
 if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
-:__ply_init
-set "_ISA_1_1=1"
-set "_ISA_2_2=1"
-set "_ISA_2_1=1"
-set "_ISA_3_3=1"
-set "_ISA_3_2=1"
-set "_ISA_3_1=1"
-set "_ISA_4_4=1"
-set "_ISA_4_2=1"
-set "_ISA_4_1=1"
-set "_ISA_5_5=1"
-set "_ISA_5_1=1"
-set "_ISA_6_6=1"
-set "_ISA_6_1=1"
-set "_ISA_7_7=1"
-set "_ISA_7_1=1"
-set "_ISA_8_8=1"
-set "_ISA_8_1=1"
-set "_ISA_9_9=1"
-set "_ISA_9_1=1"
-set "_ISA_10_10=1"
-set "_ISA_10_9=1"
-set "_ISA_10_1=1"
-set "_ISA_11_11=1"
-set "_ISA_11_1=1"
-set "_ISA_12_12=1"
-set "_ISA_12_1=1"
-set "_ISA_13_13=1"
-set "_ISA_13_1=1"
-set "_ISA_14_14=1"
-set "_ISA_14_1=1"
-set "_ISA_15_15=1"
-set "_ISA_15_1=1"
-set "_ISA_17_17=1"
-set "_ISA_17_16=1"
-set "_ISA_18_18=1"
-set "_ISA_18_17=1"
-set "_ISA_18_16=1"
-set "_ISA_19_19=1"
-set "_ISA_19_17=1"
-set "_ISA_19_16=1"
-goto :eof
 :fn_Measure
 set /a "_SP+=1"
 for %%S in (!_SP!) do set "_F%%S_v0=%~1"
@@ -43720,11 +43675,6 @@ for %%O in (!_fs_obj!) do set "_O_%%O_f19_0=!_fs_val!"
 :_ret_fn_Square_ctor
 set /a "_SP-=1"
 goto :eof
-:__ply_i_1
-for %%O in (%~1) do set "_vt=!_O_%%O___t!"
-if "!_vt!"=="18" goto :fn_Rect_Area
-if "!_vt!"=="19" goto :fn_Square_Area
-goto :eof
 :__ply_trap
 set /a "_HID+=1"
 set "_O_!_HID!___t=%~1"
@@ -43740,6 +43690,53 @@ for %%T in (!_tid!) do (
 set "_EX_TYPE=%~1"
 set "_EX_TRAP=%~2"
 set "_EX_ACTIVE=1"
+goto :eof
+:__ply_i_1
+for %%O in (%~1) do set "_vt=!_O_%%O___t!"
+if "!_vt!"=="18" goto :fn_Rect_Area
+if "!_vt!"=="19" goto :fn_Square_Area
+goto :eof
+:__ply_init
+set "_ISA_1_1=1"
+set "_ISA_2_2=1"
+set "_ISA_2_1=1"
+set "_ISA_3_3=1"
+set "_ISA_3_2=1"
+set "_ISA_3_1=1"
+set "_ISA_4_4=1"
+set "_ISA_4_2=1"
+set "_ISA_4_1=1"
+set "_ISA_5_5=1"
+set "_ISA_5_1=1"
+set "_ISA_6_6=1"
+set "_ISA_6_1=1"
+set "_ISA_7_7=1"
+set "_ISA_7_1=1"
+set "_ISA_8_8=1"
+set "_ISA_8_1=1"
+set "_ISA_9_9=1"
+set "_ISA_9_1=1"
+set "_ISA_10_10=1"
+set "_ISA_10_9=1"
+set "_ISA_10_1=1"
+set "_ISA_11_11=1"
+set "_ISA_11_1=1"
+set "_ISA_12_12=1"
+set "_ISA_12_1=1"
+set "_ISA_13_13=1"
+set "_ISA_13_1=1"
+set "_ISA_14_14=1"
+set "_ISA_14_1=1"
+set "_ISA_15_15=1"
+set "_ISA_15_1=1"
+set "_ISA_17_17=1"
+set "_ISA_17_16=1"
+set "_ISA_18_18=1"
+set "_ISA_18_17=1"
+set "_ISA_18_16=1"
+set "_ISA_19_19=1"
+set "_ISA_19_17=1"
+set "_ISA_19_16=1"
 goto :eof
 ```
 
@@ -50639,42 +50636,6 @@ if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 call :__ply_fmt_i64 "!_RET!"
 echo(!_RET!
 exit /b 0
-:__ply_init
-set "_ISA_1_1=1"
-set "_ISA_2_2=1"
-set "_ISA_2_1=1"
-set "_ISA_3_3=1"
-set "_ISA_3_2=1"
-set "_ISA_3_1=1"
-set "_ISA_4_4=1"
-set "_ISA_4_2=1"
-set "_ISA_4_1=1"
-set "_ISA_5_5=1"
-set "_ISA_5_1=1"
-set "_ISA_6_6=1"
-set "_ISA_6_1=1"
-set "_ISA_7_7=1"
-set "_ISA_7_1=1"
-set "_ISA_8_8=1"
-set "_ISA_8_1=1"
-set "_ISA_9_9=1"
-set "_ISA_9_1=1"
-set "_ISA_10_10=1"
-set "_ISA_10_9=1"
-set "_ISA_10_1=1"
-set "_ISA_11_11=1"
-set "_ISA_11_1=1"
-set "_ISA_12_12=1"
-set "_ISA_12_1=1"
-set "_ISA_13_13=1"
-set "_ISA_13_1=1"
-set "_ISA_14_14=1"
-set "_ISA_14_1=1"
-set "_ISA_15_15=1"
-set "_ISA_15_1=1"
-set "_ISA_16_16=1"
-set "_ISA_17_17=1"
-goto :eof
 :fn_Run
 set /a "_SP+=1"
 for %%S in (!_SP!) do set "_F%%S_v0=%~1"
@@ -50907,127 +50868,63 @@ goto :_ret_fn_Clamp_i64_
   set "_RET=%_RET%"
 )
 goto :eof
-:__ply_trap
-set /a "_HID+=1"
-set "_O_!_HID!___t=%~1"
-set "_tm=%~2"
-set /a "_HID+=1"
-set "_S_s!_HID!=!_tm:~15!"
-set /a "_tid=_HID-1"
-for %%T in (!_tid!) do (
-  set "_O_%%T_f_Message=s!_HID!"
-  set "_O_%%T_f_InnerException=__PLY_NULL__"
-  set "_EX_OBJ=%%T"
-)
-set "_EX_TYPE=%~1"
-set "_EX_TRAP=%~2"
-set "_EX_ACTIVE=1"
-goto :eof
-:__ply_cmp_u32
-setlocal EnableExtensions EnableDelayedExpansion
-set /a "_a=%~1^(-2147483647-1), _b=%~2^(-2147483647-1)"
-set /a "_sa=(_a>>31)&1, _sb=(_b>>31)&1"
-if !_sa! EQU !_sb! goto :_cu32_s
-if !_sa! GTR !_sb! (set "_RET=-1") else (set "_RET=1")
-goto :_cu32_d
-:_cu32_s
-set /a "_ma=_a&2147483647, _mb=_b&2147483647"
-if !_ma! LSS !_mb! (set "_RET=-1") else if !_ma! GTR !_mb! (set "_RET=1") else (set "_RET=0")
-:_cu32_d
-(
-  endlocal
-  set "_RET=%_RET%"
-)
-goto :eof
 :__ply_add64
-setlocal EnableExtensions EnableDelayedExpansion
-for /f "tokens=1,2 delims=:" %%A in ("%~1") do set /a "_h1=%%A, _l1=%%B"
-for /f "tokens=1,2 delims=:" %%A in ("%~2") do set /a "_h2=%%A, _l2=%%B"
-set /a "_lo=_l1+_l2, _s1=(_l1>>31)&1, _s2=(_l2>>31)&1, _ss=(_lo>>31)&1"
-set /a "_c1=_s1&_s2, _c2=_s1|_s2, _c3=_ss^1, _cy=_c1|(_c2&_c3), _hi=_h1+_h2+_cy"
-set "_RET=!_hi!:!_lo!"
-(
-  endlocal
-  set "_RET=%_RET%"
-)
+for /f "tokens=1,2 delims=:" %%A in ("%~1") do (set "_a64_h1=%%A" & set "_a64_l1=%%B")
+for /f "tokens=1,2 delims=:" %%A in ("%~2") do (set "_a64_h2=%%A" & set "_a64_l2=%%B")
+set /a "_a64_lo=_a64_l1+_a64_l2, _a64_s1=(_a64_l1>>31)&1, _a64_s2=(_a64_l2>>31)&1, _a64_ss=(_a64_lo>>31)&1"
+set /a "_a64_cy=(_a64_s1&_a64_s2)|((_a64_s1|_a64_s2)&(_a64_ss^1)), _a64_hi=_a64_h1+_a64_h2+_a64_cy"
+set "_RET=!_a64_hi!:!_a64_lo!"
 goto :eof
 :__ply_sub64
-setlocal EnableExtensions EnableDelayedExpansion
-for /f "tokens=1,2 delims=:" %%A in ("%~1") do set /a "_h1=%%A, _l1=%%B"
-for /f "tokens=1,2 delims=:" %%A in ("%~2") do set /a "_h2=%%A, _l2=%%B"
-set /a "_lo=_l1-_l2, _s1=(_l1>>31)&1, _s2=(_l2>>31)&1, _sd=(_lo>>31)&1"
-set /a "_b1=(_s1^1)&_s2, _b2=(_s1^_s2)^1, _bw=_b1|(_b2&_sd), _hi=_h1-_h2-_bw"
-set "_RET=!_hi!:!_lo!"
-(
-  endlocal
-  set "_RET=%_RET%"
-)
+for /f "tokens=1,2 delims=:" %%A in ("%~1") do (set "_s64_h1=%%A" & set "_s64_l1=%%B")
+for /f "tokens=1,2 delims=:" %%A in ("%~2") do (set "_s64_h2=%%A" & set "_s64_l2=%%B")
+set /a "_s64_lo=_s64_l1-_s64_l2, _s64_s1=(_s64_l1>>31)&1, _s64_s2=(_s64_l2>>31)&1, _s64_sd=(_s64_lo>>31)&1"
+set /a "_s64_bw=((_s64_s1^1)&_s64_s2)|(((_s64_s1^_s64_s2)^1)&_s64_sd), _s64_hi=_s64_h1-_s64_h2-_s64_bw"
+set "_RET=!_s64_hi!:!_s64_lo!"
 goto :eof
 :__ply_neg64
 call :__ply_sub64 "0:0" "%~1"
 goto :eof
 :__ply_mul64
-setlocal EnableExtensions EnableDelayedExpansion
-for /f "tokens=1,2 delims=:" %%A in ("%~1") do set /a "_h1=%%A, _l1=%%B"
-for /f "tokens=1,2 delims=:" %%A in ("%~2") do set /a "_h2=%%A, _l2=%%B"
-set /a "_a0=_l1&65535, _a1=(_l1>>16)&65535, _b0=_l2&65535, _b1=(_l2>>16)&65535"
-set /a "_p00=_a0*_b0, _p01=_a0*_b1, _p10=_a1*_b0, _p11=_a1*_b1"
-set /a "_m0=(_p00>>16)&65535, _m1=_p01&65535, _m2=_p10&65535, _m=_m0+_m1+_m2"
-set /a "_k1=(_p01>>16)&65535, _k2=(_p10>>16)&65535, _k3=(_m>>16)&65535"
-set /a "_k4=_h1*_l2, _k5=_l1*_h2, _hi=_p11+_k1+_k2+_k3+_k4+_k5, _lo=_l1*_l2"
-set "_RET=!_hi!:!_lo!"
-(
-  endlocal
-  set "_RET=%_RET%"
-)
+for /f "tokens=1,2 delims=:" %%A in ("%~1") do (set "_m64_h1=%%A" & set "_m64_l1=%%B")
+for /f "tokens=1,2 delims=:" %%A in ("%~2") do (set "_m64_h2=%%A" & set "_m64_l2=%%B")
+set /a "_m64_a0=_m64_l1&65535, _m64_a1=(_m64_l1>>16)&65535, _m64_b0=_m64_l2&65535, _m64_b1=(_m64_l2>>16)&65535"
+set /a "_m64_p00=_m64_a0*_m64_b0, _m64_p01=_m64_a0*_m64_b1, _m64_p10=_m64_a1*_m64_b0, _m64_p11=_m64_a1*_m64_b1"
+set /a "_m64_m=((_m64_p00>>16)&65535)+(_m64_p01&65535)+(_m64_p10&65535)"
+set /a "_m64_hi=_m64_p11+((_m64_p01>>16)&65535)+((_m64_p10>>16)&65535)+((_m64_m>>16)&65535)+(_m64_h1*_m64_l2)+(_m64_l1*_m64_h2), _m64_lo=_m64_l1*_m64_l2"
+set "_RET=!_m64_hi!:!_m64_lo!"
 goto :eof
 :__ply_shl64
-setlocal EnableExtensions EnableDelayedExpansion
-for /f "tokens=1,2 delims=:" %%A in ("%~1") do set /a "_h=%%A, _l=%%B"
-set /a "_c=%~2&63"
-if !_c! EQU 0 (set "_RET=!_h!:!_l!" & goto :_shl64_d)
-if !_c! EQU 32 (set "_RET=!_l!:0" & goto :_shl64_d)
-if !_c! GTR 32 (set /a "_nh=_l<<(_c-32)" & set "_RET=!_nh!:0" & goto :_shl64_d)
-set /a "_rc=32-_c, _mk=2147483647>>(_rc-1), _hi1=_h<<_c, _hi2=(_l>>_rc)&_mk, _nh=_hi1|_hi2, _nl=_l<<_c"
-set "_RET=!_nh!:!_nl!"
-:_shl64_d
-(
-  endlocal
-  set "_RET=%_RET%"
-)
+for /f "tokens=1,2 delims=:" %%A in ("%~1") do (set "_sl64_h=%%A" & set "_sl64_l=%%B")
+set /a "_sl64_c=%~2&63"
+if !_sl64_c! EQU 0 (set "_RET=!_sl64_h!:!_sl64_l!" & goto :eof)
+if !_sl64_c! EQU 32 (set "_RET=!_sl64_l!:0" & goto :eof)
+if !_sl64_c! GTR 32 (set /a "_sl64_nh=_sl64_l<<(_sl64_c-32)" & set "_RET=!_sl64_nh!:0" & goto :eof)
+set /a "_sl64_rc=32-_sl64_c, _sl64_mk=2147483647>>(_sl64_rc-1), _sl64_nh=(_sl64_h<<_sl64_c)|((_sl64_l>>_sl64_rc)&_sl64_mk), _sl64_nl=_sl64_l<<_sl64_c"
+set "_RET=!_sl64_nh!:!_sl64_nl!"
 goto :eof
 :__ply_cmp_i64
-setlocal EnableExtensions EnableDelayedExpansion
-for /f "tokens=1,2 delims=:" %%A in ("%~1") do (set /a "_h1=%%A, _l1=%%B")
-for /f "tokens=1,2 delims=:" %%A in ("%~2") do (set /a "_h2=%%A, _l2=%%B")
-set /a "_s1=(_h1>>31)&1, _s2=(_h2>>31)&1"
-if !_s1! EQU !_s2! goto :_ci64_s
-if !_s1! GTR !_s2! (set "_RET=-1") else (set "_RET=1")
-goto :_ci64_d
-:_ci64_s
-set /a "_m1=_h1&2147483647, _m2=_h2&2147483647"
-if !_m1! LSS !_m2! (set "_RET=-1" & goto :_ci64_d)
-if !_m1! GTR !_m2! (set "_RET=1" & goto :_ci64_d)
-call :__ply_cmp_u32 "!_l1!" "!_l2!"
-:_ci64_d
-(
-  endlocal
-  set "_RET=%_RET%"
-)
+for /f "tokens=1,2 delims=:" %%A in ("%~1") do (set "_ci64_h1=%%A" & set "_ci64_l1=%%B")
+for /f "tokens=1,2 delims=:" %%A in ("%~2") do (set "_ci64_h2=%%A" & set "_ci64_l2=%%B")
+set /a "_ci64_s1=(_ci64_h1>>31)&1, _ci64_s2=(_ci64_h2>>31)&1"
+if !_ci64_s1! GTR !_ci64_s2! (set "_RET=-1" & goto :eof)
+if !_ci64_s1! LSS !_ci64_s2! (set "_RET=1" & goto :eof)
+set /a "_ci64_m1=_ci64_h1&2147483647, _ci64_m2=_ci64_h2&2147483647"
+if !_ci64_m1! LSS !_ci64_m2! (set "_RET=-1" & goto :eof)
+if !_ci64_m1! GTR !_ci64_m2! (set "_RET=1" & goto :eof)
+call :__ply_cmp_u32 "!_ci64_l1!" "!_ci64_l2!"
 goto :eof
 :__ply_cmp_u64
-setlocal EnableExtensions EnableDelayedExpansion
-for /f "tokens=1,2 delims=:" %%A in ("%~1") do (set /a "_h1=%%A, _l1=%%B")
-for /f "tokens=1,2 delims=:" %%A in ("%~2") do (set /a "_h2=%%A, _l2=%%B")
-call :__ply_cmp_u32 "!_h1!" "!_h2!"
-if "!_RET!"=="0" call :__ply_cmp_u32 "!_l1!" "!_l2!"
-(endlocal & set "_RET=%_RET%")
+for /f "tokens=1,2 delims=:" %%A in ("%~1") do (set "_cu64_h1=%%A" & set "_cu64_l1=%%B")
+for /f "tokens=1,2 delims=:" %%A in ("%~2") do (set "_cu64_h2=%%A" & set "_cu64_l2=%%B")
+call :__ply_cmp_u32 "!_cu64_h1!" "!_cu64_h2!"
+if "!_RET!"=="0" call :__ply_cmp_u32 "!_cu64_l1!" "!_cu64_l2!"
 goto :eof
 :__ply_udiv64
 if "%~2"=="0:0" (call :__ply_trap 3 "PLY_BATCH_TRAP=DivideByZero" & goto :eof)
 set "_u64_a=%~1"
 set "_u64_b=%~2"
-for /f "tokens=1,2 delims=:" %%A in ("!_u64_a!") do (set /a "_u64_ah=%%A, _u64_al=%%B")
+for /f "tokens=1,2 delims=:" %%A in ("!_u64_a!") do (set "_u64_ah=%%A" & set "_u64_al=%%B")
 set "_u64_q=0:0"
 set "_u64_r=0:0"
 for /l %%I in (63,-1,0) do (
@@ -51050,7 +50947,7 @@ goto :eof
 :__ply_fmt_u64
 setlocal EnableExtensions EnableDelayedExpansion
 set "_v=%~1"
-for /f "tokens=1,2 delims=:" %%A in ("!_v!") do (set /a "_h=%%A, _l=%%B")
+for /f "tokens=1,2 delims=:" %%A in ("!_v!") do (set "_h=%%A" & set "_l=%%B")
 if !_h! EQU 0 if !_l! GEQ 0 (set "_RET=!_l!" & goto :_fu64_out)
 set "_out="
 :_fu64_lp
@@ -51068,7 +50965,7 @@ goto :eof
 :__ply_fmt_i64
 setlocal EnableExtensions EnableDelayedExpansion
 set "_v=%~1"
-for /f "tokens=1,2 delims=:" %%A in ("!_v!") do (set /a "_h=%%A, _l=%%B, _sg=(%%A>>31)&1")
+for /f "tokens=1,2 delims=:" %%A in ("!_v!") do (set "_h=%%A" & set "_l=%%B" & set /a "_sg=(_h>>31)&1")
 if !_h! EQU 0 if !_l! GEQ 0 (set "_RET=!_l!" & goto :_fi64_out)
 if !_h! EQU -1 if !_l! LSS 0 (set "_RET=!_l!" & goto :_fi64_out)
 if !_sg! EQU 0 goto :_fi64_pos
@@ -51108,6 +51005,65 @@ if "!_s:~0,1!"=="-" (set "_neg=1" & set "_s=!_s:~1!")
 call :__ply_parse_u64 "!_s!"
 if "!_neg!"=="1" call :__ply_neg64 "!_RET!"
 (endlocal & set "_RET=%_RET%")
+goto :eof
+:__ply_cmp_u32
+set "_cu32_a=%~1" & set "_cu32_b=%~2" & set /a "_cu32_a^=(-2147483647-1), _cu32_b^=(-2147483647-1), _cu32_sa=(_cu32_a>>31)&1, _cu32_sb=(_cu32_b>>31)&1"
+if !_cu32_sa! GTR !_cu32_sb! (set "_RET=-1" & goto :eof)
+if !_cu32_sa! LSS !_cu32_sb! (set "_RET=1" & goto :eof)
+set /a "_cu32_ma=_cu32_a&2147483647, _cu32_mb=_cu32_b&2147483647"
+if !_cu32_ma! LSS !_cu32_mb! (set "_RET=-1") else if !_cu32_ma! GTR !_cu32_mb! (set "_RET=1") else (set "_RET=0")
+goto :eof
+:__ply_trap
+set /a "_HID+=1"
+set "_O_!_HID!___t=%~1"
+set "_tm=%~2"
+set /a "_HID+=1"
+set "_S_s!_HID!=!_tm:~15!"
+set /a "_tid=_HID-1"
+for %%T in (!_tid!) do (
+  set "_O_%%T_f_Message=s!_HID!"
+  set "_O_%%T_f_InnerException=__PLY_NULL__"
+  set "_EX_OBJ=%%T"
+)
+set "_EX_TYPE=%~1"
+set "_EX_TRAP=%~2"
+set "_EX_ACTIVE=1"
+goto :eof
+:__ply_init
+set "_ISA_1_1=1"
+set "_ISA_2_2=1"
+set "_ISA_2_1=1"
+set "_ISA_3_3=1"
+set "_ISA_3_2=1"
+set "_ISA_3_1=1"
+set "_ISA_4_4=1"
+set "_ISA_4_2=1"
+set "_ISA_4_1=1"
+set "_ISA_5_5=1"
+set "_ISA_5_1=1"
+set "_ISA_6_6=1"
+set "_ISA_6_1=1"
+set "_ISA_7_7=1"
+set "_ISA_7_1=1"
+set "_ISA_8_8=1"
+set "_ISA_8_1=1"
+set "_ISA_9_9=1"
+set "_ISA_9_1=1"
+set "_ISA_10_10=1"
+set "_ISA_10_9=1"
+set "_ISA_10_1=1"
+set "_ISA_11_11=1"
+set "_ISA_11_1=1"
+set "_ISA_12_12=1"
+set "_ISA_12_1=1"
+set "_ISA_13_13=1"
+set "_ISA_13_1=1"
+set "_ISA_14_14=1"
+set "_ISA_14_1=1"
+set "_ISA_15_15=1"
+set "_ISA_15_1=1"
+set "_ISA_16_16=1"
+set "_ISA_17_17=1"
 goto :eof
 ```
 
@@ -58283,40 +58239,6 @@ call :fn_Run "!_CLI_A0!" "!_CLI_A1!"
 if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
-:__ply_init
-set "_ISA_1_1=1"
-set "_ISA_2_2=1"
-set "_ISA_2_1=1"
-set "_ISA_3_3=1"
-set "_ISA_3_2=1"
-set "_ISA_3_1=1"
-set "_ISA_4_4=1"
-set "_ISA_4_2=1"
-set "_ISA_4_1=1"
-set "_ISA_5_5=1"
-set "_ISA_5_1=1"
-set "_ISA_6_6=1"
-set "_ISA_6_1=1"
-set "_ISA_7_7=1"
-set "_ISA_7_1=1"
-set "_ISA_8_8=1"
-set "_ISA_8_1=1"
-set "_ISA_9_9=1"
-set "_ISA_9_1=1"
-set "_ISA_10_10=1"
-set "_ISA_10_9=1"
-set "_ISA_10_1=1"
-set "_ISA_11_11=1"
-set "_ISA_11_1=1"
-set "_ISA_12_12=1"
-set "_ISA_12_1=1"
-set "_ISA_13_13=1"
-set "_ISA_13_1=1"
-set "_ISA_14_14=1"
-set "_ISA_14_1=1"
-set "_ISA_15_15=1"
-set "_ISA_15_1=1"
-goto :eof
 :fn_Run
 set /a "_SP+=1"
 for %%S in (!_SP!) do set "_F%%S_v0=%~1"
@@ -58371,6 +58293,22 @@ goto :_ret_fn_Run
 :_ret_fn_Run
 set /a "_SP-=1"
 goto :eof
+:__ply_trap
+set /a "_HID+=1"
+set "_O_!_HID!___t=%~1"
+set "_tm=%~2"
+set /a "_HID+=1"
+set "_S_s!_HID!=!_tm:~15!"
+set /a "_tid=_HID-1"
+for %%T in (!_tid!) do (
+  set "_O_%%T_f_Message=s!_HID!"
+  set "_O_%%T_f_InnerException=__PLY_NULL__"
+  set "_EX_OBJ=%%T"
+)
+set "_EX_TYPE=%~1"
+set "_EX_TRAP=%~2"
+set "_EX_ACTIVE=1"
+goto :eof
 :lam_0
 set /a "_SP+=1"
 set "_clos_id=%~1"
@@ -58401,21 +58339,39 @@ goto :_ret_lam_1
 :_ret_lam_1
 set /a "_SP-=1"
 goto :eof
-:__ply_trap
-set /a "_HID+=1"
-set "_O_!_HID!___t=%~1"
-set "_tm=%~2"
-set /a "_HID+=1"
-set "_S_s!_HID!=!_tm:~15!"
-set /a "_tid=_HID-1"
-for %%T in (!_tid!) do (
-  set "_O_%%T_f_Message=s!_HID!"
-  set "_O_%%T_f_InnerException=__PLY_NULL__"
-  set "_EX_OBJ=%%T"
-)
-set "_EX_TYPE=%~1"
-set "_EX_TRAP=%~2"
-set "_EX_ACTIVE=1"
+:__ply_init
+set "_ISA_1_1=1"
+set "_ISA_2_2=1"
+set "_ISA_2_1=1"
+set "_ISA_3_3=1"
+set "_ISA_3_2=1"
+set "_ISA_3_1=1"
+set "_ISA_4_4=1"
+set "_ISA_4_2=1"
+set "_ISA_4_1=1"
+set "_ISA_5_5=1"
+set "_ISA_5_1=1"
+set "_ISA_6_6=1"
+set "_ISA_6_1=1"
+set "_ISA_7_7=1"
+set "_ISA_7_1=1"
+set "_ISA_8_8=1"
+set "_ISA_8_1=1"
+set "_ISA_9_9=1"
+set "_ISA_9_1=1"
+set "_ISA_10_10=1"
+set "_ISA_10_9=1"
+set "_ISA_10_1=1"
+set "_ISA_11_11=1"
+set "_ISA_11_1=1"
+set "_ISA_12_12=1"
+set "_ISA_12_1=1"
+set "_ISA_13_13=1"
+set "_ISA_13_1=1"
+set "_ISA_14_14=1"
+set "_ISA_14_1=1"
+set "_ISA_15_15=1"
+set "_ISA_15_1=1"
 goto :eof
 ```
 
@@ -64365,40 +64321,6 @@ call :fn_Run "!_CLI_A0!" "!_CLI_A1!"
 if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
-:__ply_init
-set "_ISA_1_1=1"
-set "_ISA_2_2=1"
-set "_ISA_2_1=1"
-set "_ISA_3_3=1"
-set "_ISA_3_2=1"
-set "_ISA_3_1=1"
-set "_ISA_4_4=1"
-set "_ISA_4_2=1"
-set "_ISA_4_1=1"
-set "_ISA_5_5=1"
-set "_ISA_5_1=1"
-set "_ISA_6_6=1"
-set "_ISA_6_1=1"
-set "_ISA_7_7=1"
-set "_ISA_7_1=1"
-set "_ISA_8_8=1"
-set "_ISA_8_1=1"
-set "_ISA_9_9=1"
-set "_ISA_9_1=1"
-set "_ISA_10_10=1"
-set "_ISA_10_9=1"
-set "_ISA_10_1=1"
-set "_ISA_11_11=1"
-set "_ISA_11_1=1"
-set "_ISA_12_12=1"
-set "_ISA_12_1=1"
-set "_ISA_13_13=1"
-set "_ISA_13_1=1"
-set "_ISA_14_14=1"
-set "_ISA_14_1=1"
-set "_ISA_15_15=1"
-set "_ISA_15_1=1"
-goto :eof
 :fn_Square
 setlocal EnableExtensions EnableDelayedExpansion
 set "_v0=%~1"
@@ -64506,6 +64428,40 @@ for %%T in (!_tid!) do (
 set "_EX_TYPE=%~1"
 set "_EX_TRAP=%~2"
 set "_EX_ACTIVE=1"
+goto :eof
+:__ply_init
+set "_ISA_1_1=1"
+set "_ISA_2_2=1"
+set "_ISA_2_1=1"
+set "_ISA_3_3=1"
+set "_ISA_3_2=1"
+set "_ISA_3_1=1"
+set "_ISA_4_4=1"
+set "_ISA_4_2=1"
+set "_ISA_4_1=1"
+set "_ISA_5_5=1"
+set "_ISA_5_1=1"
+set "_ISA_6_6=1"
+set "_ISA_6_1=1"
+set "_ISA_7_7=1"
+set "_ISA_7_1=1"
+set "_ISA_8_8=1"
+set "_ISA_8_1=1"
+set "_ISA_9_9=1"
+set "_ISA_9_1=1"
+set "_ISA_10_10=1"
+set "_ISA_10_9=1"
+set "_ISA_10_1=1"
+set "_ISA_11_11=1"
+set "_ISA_11_1=1"
+set "_ISA_12_12=1"
+set "_ISA_12_1=1"
+set "_ISA_13_13=1"
+set "_ISA_13_1=1"
+set "_ISA_14_14=1"
+set "_ISA_14_1=1"
+set "_ISA_15_15=1"
+set "_ISA_15_1=1"
 goto :eof
 ```
 
@@ -77408,40 +77364,6 @@ call :fn_Run "!_CLI_A0!"
 if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
-:__ply_init
-set "_ISA_1_1=1"
-set "_ISA_2_2=1"
-set "_ISA_2_1=1"
-set "_ISA_3_3=1"
-set "_ISA_3_2=1"
-set "_ISA_3_1=1"
-set "_ISA_4_4=1"
-set "_ISA_4_2=1"
-set "_ISA_4_1=1"
-set "_ISA_5_5=1"
-set "_ISA_5_1=1"
-set "_ISA_6_6=1"
-set "_ISA_6_1=1"
-set "_ISA_7_7=1"
-set "_ISA_7_1=1"
-set "_ISA_8_8=1"
-set "_ISA_8_1=1"
-set "_ISA_9_9=1"
-set "_ISA_9_1=1"
-set "_ISA_10_10=1"
-set "_ISA_10_9=1"
-set "_ISA_10_1=1"
-set "_ISA_11_11=1"
-set "_ISA_11_1=1"
-set "_ISA_12_12=1"
-set "_ISA_12_1=1"
-set "_ISA_13_13=1"
-set "_ISA_13_1=1"
-set "_ISA_14_14=1"
-set "_ISA_14_1=1"
-set "_ISA_15_15=1"
-set "_ISA_15_1=1"
-goto :eof
 :fn_Run
 set /a "_SP+=1"
 for %%S in (!_SP!) do set "_F%%S_v0=%~1"
@@ -77648,51 +77570,6 @@ goto :_ret_fn_Run
 :_ret_fn_Run
 set /a "_SP-=1"
 goto :eof
-:__ply_trap
-set /a "_HID+=1"
-set "_O_!_HID!___t=%~1"
-set "_tm=%~2"
-set /a "_HID+=1"
-set "_S_s!_HID!=!_tm:~15!"
-set /a "_tid=_HID-1"
-for %%T in (!_tid!) do (
-  set "_O_%%T_f_Message=s!_HID!"
-  set "_O_%%T_f_InnerException=__PLY_NULL__"
-  set "_EX_OBJ=%%T"
-)
-set "_EX_TYPE=%~1"
-set "_EX_TRAP=%~2"
-set "_EX_ACTIVE=1"
-goto :eof
-:__ply_strlen
-setlocal EnableExtensions EnableDelayedExpansion
-for %%H in (%~1) do set "_s=!_S_%%H!"
-if not defined _s (set "_RET=0" & goto :_sl_out)
-set /a "_len=0"
-for %%P in (4096 2048 1024 512 256 128 64 32 16 8 4 2 1) do (if not "!_s:~%%P,1!"=="" (set /a "_len+=%%P" & set "_s=!_s:~%%P!"))
-set /a "_len+=1"
-set "_RET=!_len!"
-:_sl_out
-(endlocal & set "_RET=%_RET%")
-goto :eof
-:__ply_streq
-setlocal EnableExtensions EnableDelayedExpansion
-set "_h1=%~1"
-set "_h2=%~2"
-if "!_h1!"=="!_h2!" (set "_RET=1" & goto :_seq_out)
-if "!_h1!"=="__PLY_NULL__" (set "_RET=0" & goto :_seq_out)
-if "!_h2!"=="__PLY_NULL__" (set "_RET=0" & goto :_seq_out)
-call :__ply_strlen "!_h1!"
-set "_l1=!_RET!"
-call :__ply_strlen "!_h2!"
-if not "!_l1!"=="!_RET!" (set "_RET=0" & goto :_seq_out)
-if "!_l1!"=="0" (set "_RET=1" & goto :_seq_out)
-for %%A in (!_h1!) do set "_s1=!_S_%%A!"
-for %%B in (!_h2!) do set "_s2=!_S_%%B!"
-if "!_s1!"=="!_s2!" (set "_RET=1") else (set "_RET=0")
-:_seq_out
-(endlocal & set "_RET=%_RET%")
-goto :eof
 :__ply_map_find
 set "_mf_id=%~1"
 set "_mf_key=%~2"
@@ -77739,6 +77616,82 @@ for %%M in (!_mr_id!) do (
   )
 )
 set "_RET=1"
+goto :eof
+:__ply_strlen
+for %%H in (%~1) do set "_sl_s=!_S_%%H!"
+if not defined _sl_s (set "_RET=0" & goto :eof)
+set /a "_sl_len=0"
+for %%P in (4096 2048 1024 512 256 128 64 32 16 8 4 2 1) do (if not "!_sl_s:~%%P,1!"=="" (set /a "_sl_len+=%%P" & set "_sl_s=!_sl_s:~%%P!"))
+set /a "_sl_len+=1"
+set "_RET=!_sl_len!"
+goto :eof
+:__ply_streq
+setlocal EnableExtensions EnableDelayedExpansion
+set "_h1=%~1"
+set "_h2=%~2"
+if "!_h1!"=="!_h2!" (set "_RET=1" & goto :_seq_out)
+if "!_h1!"=="__PLY_NULL__" (set "_RET=0" & goto :_seq_out)
+if "!_h2!"=="__PLY_NULL__" (set "_RET=0" & goto :_seq_out)
+call :__ply_strlen "!_h1!"
+set "_l1=!_RET!"
+call :__ply_strlen "!_h2!"
+if not "!_l1!"=="!_RET!" (set "_RET=0" & goto :_seq_out)
+if "!_l1!"=="0" (set "_RET=1" & goto :_seq_out)
+for %%A in (!_h1!) do set "_s1=!_S_%%A!"
+for %%B in (!_h2!) do set "_s2=!_S_%%B!"
+if "!_s1!"=="!_s2!" (set "_RET=1") else (set "_RET=0")
+:_seq_out
+(endlocal & set "_RET=%_RET%")
+goto :eof
+:__ply_trap
+set /a "_HID+=1"
+set "_O_!_HID!___t=%~1"
+set "_tm=%~2"
+set /a "_HID+=1"
+set "_S_s!_HID!=!_tm:~15!"
+set /a "_tid=_HID-1"
+for %%T in (!_tid!) do (
+  set "_O_%%T_f_Message=s!_HID!"
+  set "_O_%%T_f_InnerException=__PLY_NULL__"
+  set "_EX_OBJ=%%T"
+)
+set "_EX_TYPE=%~1"
+set "_EX_TRAP=%~2"
+set "_EX_ACTIVE=1"
+goto :eof
+:__ply_init
+set "_ISA_1_1=1"
+set "_ISA_2_2=1"
+set "_ISA_2_1=1"
+set "_ISA_3_3=1"
+set "_ISA_3_2=1"
+set "_ISA_3_1=1"
+set "_ISA_4_4=1"
+set "_ISA_4_2=1"
+set "_ISA_4_1=1"
+set "_ISA_5_5=1"
+set "_ISA_5_1=1"
+set "_ISA_6_6=1"
+set "_ISA_6_1=1"
+set "_ISA_7_7=1"
+set "_ISA_7_1=1"
+set "_ISA_8_8=1"
+set "_ISA_8_1=1"
+set "_ISA_9_9=1"
+set "_ISA_9_1=1"
+set "_ISA_10_10=1"
+set "_ISA_10_9=1"
+set "_ISA_10_1=1"
+set "_ISA_11_11=1"
+set "_ISA_11_1=1"
+set "_ISA_12_12=1"
+set "_ISA_12_1=1"
+set "_ISA_13_13=1"
+set "_ISA_13_1=1"
+set "_ISA_14_14=1"
+set "_ISA_14_1=1"
+set "_ISA_15_15=1"
+set "_ISA_15_1=1"
 goto :eof
 ```
 
@@ -97908,40 +97861,6 @@ call :fn_TopSquaredSum "!_CLI_A0!" "!_CLI_A1!"
 if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
-:__ply_init
-set "_ISA_1_1=1"
-set "_ISA_2_2=1"
-set "_ISA_2_1=1"
-set "_ISA_3_3=1"
-set "_ISA_3_2=1"
-set "_ISA_3_1=1"
-set "_ISA_4_4=1"
-set "_ISA_4_2=1"
-set "_ISA_4_1=1"
-set "_ISA_5_5=1"
-set "_ISA_5_1=1"
-set "_ISA_6_6=1"
-set "_ISA_6_1=1"
-set "_ISA_7_7=1"
-set "_ISA_7_1=1"
-set "_ISA_8_8=1"
-set "_ISA_8_1=1"
-set "_ISA_9_9=1"
-set "_ISA_9_1=1"
-set "_ISA_10_10=1"
-set "_ISA_10_9=1"
-set "_ISA_10_1=1"
-set "_ISA_11_11=1"
-set "_ISA_11_1=1"
-set "_ISA_12_12=1"
-set "_ISA_12_1=1"
-set "_ISA_13_13=1"
-set "_ISA_13_1=1"
-set "_ISA_14_14=1"
-set "_ISA_14_1=1"
-set "_ISA_15_15=1"
-set "_ISA_15_1=1"
-goto :eof
 :fn_TopSquaredSum
 set /a "_SP+=1"
 for %%S in (!_SP!) do set "_F%%S_v0=%~1"
@@ -98094,6 +98013,40 @@ for %%T in (!_tid!) do (
 set "_EX_TYPE=%~1"
 set "_EX_TRAP=%~2"
 set "_EX_ACTIVE=1"
+goto :eof
+:__ply_init
+set "_ISA_1_1=1"
+set "_ISA_2_2=1"
+set "_ISA_2_1=1"
+set "_ISA_3_3=1"
+set "_ISA_3_2=1"
+set "_ISA_3_1=1"
+set "_ISA_4_4=1"
+set "_ISA_4_2=1"
+set "_ISA_4_1=1"
+set "_ISA_5_5=1"
+set "_ISA_5_1=1"
+set "_ISA_6_6=1"
+set "_ISA_6_1=1"
+set "_ISA_7_7=1"
+set "_ISA_7_1=1"
+set "_ISA_8_8=1"
+set "_ISA_8_1=1"
+set "_ISA_9_9=1"
+set "_ISA_9_1=1"
+set "_ISA_10_10=1"
+set "_ISA_10_9=1"
+set "_ISA_10_1=1"
+set "_ISA_11_11=1"
+set "_ISA_11_1=1"
+set "_ISA_12_12=1"
+set "_ISA_12_1=1"
+set "_ISA_13_13=1"
+set "_ISA_13_1=1"
+set "_ISA_14_14=1"
+set "_ISA_14_1=1"
+set "_ISA_15_15=1"
+set "_ISA_15_1=1"
 goto :eof
 ```
 
@@ -106347,44 +106300,6 @@ call :fn_Evaluate "!_CLI_A0!"
 if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
-:__ply_init
-set "_ISA_1_1=1"
-set "_ISA_2_2=1"
-set "_ISA_2_1=1"
-set "_ISA_3_3=1"
-set "_ISA_3_2=1"
-set "_ISA_3_1=1"
-set "_ISA_4_4=1"
-set "_ISA_4_2=1"
-set "_ISA_4_1=1"
-set "_ISA_5_5=1"
-set "_ISA_5_1=1"
-set "_ISA_6_6=1"
-set "_ISA_6_1=1"
-set "_ISA_7_7=1"
-set "_ISA_7_1=1"
-set "_ISA_8_8=1"
-set "_ISA_8_1=1"
-set "_ISA_9_9=1"
-set "_ISA_9_1=1"
-set "_ISA_10_10=1"
-set "_ISA_10_9=1"
-set "_ISA_10_1=1"
-set "_ISA_11_11=1"
-set "_ISA_11_1=1"
-set "_ISA_12_12=1"
-set "_ISA_12_1=1"
-set "_ISA_13_13=1"
-set "_ISA_13_1=1"
-set "_ISA_14_14=1"
-set "_ISA_14_1=1"
-set "_ISA_15_15=1"
-set "_ISA_15_1=1"
-set "_ISA_17_17=1"
-set "_ISA_17_1=1"
-set "_ISA_18_18=1"
-set "_ISA_18_16=1"
-goto :eof
 :fn_Evaluate
 set /a "_SP+=1"
 for %%S in (!_SP!) do set "_F%%S_v0=%~1"
@@ -106620,9 +106535,13 @@ for %%O in (!_eo!) do set "_O_%%O_f_InnerException=__PLY_NULL__"
 :_ret_fn_DomainException_ctor
 set /a "_SP-=1"
 goto :eof
-:__ply_i_1
-for %%O in (%~1) do set "_vt=!_O_%%O___t!"
-if "!_vt!"=="18" goto :fn_ScopeTracker_Dispose
+:__ply_strlen
+for %%H in (%~1) do set "_sl_s=!_S_%%H!"
+if not defined _sl_s (set "_RET=0" & goto :eof)
+set /a "_sl_len=0"
+for %%P in (4096 2048 1024 512 256 128 64 32 16 8 4 2 1) do (if not "!_sl_s:~%%P,1!"=="" (set /a "_sl_len+=%%P" & set "_sl_s=!_sl_s:~%%P!"))
+set /a "_sl_len+=1"
+set "_RET=!_sl_len!"
 goto :eof
 :__ply_trap
 set /a "_HID+=1"
@@ -106640,16 +106559,47 @@ set "_EX_TYPE=%~1"
 set "_EX_TRAP=%~2"
 set "_EX_ACTIVE=1"
 goto :eof
-:__ply_strlen
-setlocal EnableExtensions EnableDelayedExpansion
-for %%H in (%~1) do set "_s=!_S_%%H!"
-if not defined _s (set "_RET=0" & goto :_sl_out)
-set /a "_len=0"
-for %%P in (4096 2048 1024 512 256 128 64 32 16 8 4 2 1) do (if not "!_s:~%%P,1!"=="" (set /a "_len+=%%P" & set "_s=!_s:~%%P!"))
-set /a "_len+=1"
-set "_RET=!_len!"
-:_sl_out
-(endlocal & set "_RET=%_RET%")
+:__ply_i_1
+for %%O in (%~1) do set "_vt=!_O_%%O___t!"
+if "!_vt!"=="18" goto :fn_ScopeTracker_Dispose
+goto :eof
+:__ply_init
+set "_ISA_1_1=1"
+set "_ISA_2_2=1"
+set "_ISA_2_1=1"
+set "_ISA_3_3=1"
+set "_ISA_3_2=1"
+set "_ISA_3_1=1"
+set "_ISA_4_4=1"
+set "_ISA_4_2=1"
+set "_ISA_4_1=1"
+set "_ISA_5_5=1"
+set "_ISA_5_1=1"
+set "_ISA_6_6=1"
+set "_ISA_6_1=1"
+set "_ISA_7_7=1"
+set "_ISA_7_1=1"
+set "_ISA_8_8=1"
+set "_ISA_8_1=1"
+set "_ISA_9_9=1"
+set "_ISA_9_1=1"
+set "_ISA_10_10=1"
+set "_ISA_10_9=1"
+set "_ISA_10_1=1"
+set "_ISA_11_11=1"
+set "_ISA_11_1=1"
+set "_ISA_12_12=1"
+set "_ISA_12_1=1"
+set "_ISA_13_13=1"
+set "_ISA_13_1=1"
+set "_ISA_14_14=1"
+set "_ISA_14_1=1"
+set "_ISA_15_15=1"
+set "_ISA_15_1=1"
+set "_ISA_17_17=1"
+set "_ISA_17_1=1"
+set "_ISA_18_18=1"
+set "_ISA_18_16=1"
 goto :eof
 ```
 
@@ -114799,40 +114749,6 @@ goto :__ply_worker_done
 :__ply_worker_done
 >"!_w_done!" echo(1
 exit /b 0
-:__ply_init
-set "_ISA_1_1=1"
-set "_ISA_2_2=1"
-set "_ISA_2_1=1"
-set "_ISA_3_3=1"
-set "_ISA_3_2=1"
-set "_ISA_3_1=1"
-set "_ISA_4_4=1"
-set "_ISA_4_2=1"
-set "_ISA_4_1=1"
-set "_ISA_5_5=1"
-set "_ISA_5_1=1"
-set "_ISA_6_6=1"
-set "_ISA_6_1=1"
-set "_ISA_7_7=1"
-set "_ISA_7_1=1"
-set "_ISA_8_8=1"
-set "_ISA_8_1=1"
-set "_ISA_9_9=1"
-set "_ISA_9_1=1"
-set "_ISA_10_10=1"
-set "_ISA_10_9=1"
-set "_ISA_10_1=1"
-set "_ISA_11_11=1"
-set "_ISA_11_1=1"
-set "_ISA_12_12=1"
-set "_ISA_12_1=1"
-set "_ISA_13_13=1"
-set "_ISA_13_1=1"
-set "_ISA_14_14=1"
-set "_ISA_14_1=1"
-set "_ISA_15_15=1"
-set "_ISA_15_1=1"
-goto :eof
 :fn_ComputeAsync
 set /a "_SP+=1"
 for %%S in (!_SP!) do set "_F%%S_v0=%~1"
@@ -114941,6 +114857,40 @@ for %%T in (!_tid!) do (
 set "_EX_TYPE=%~1"
 set "_EX_TRAP=%~2"
 set "_EX_ACTIVE=1"
+goto :eof
+:__ply_init
+set "_ISA_1_1=1"
+set "_ISA_2_2=1"
+set "_ISA_2_1=1"
+set "_ISA_3_3=1"
+set "_ISA_3_2=1"
+set "_ISA_3_1=1"
+set "_ISA_4_4=1"
+set "_ISA_4_2=1"
+set "_ISA_4_1=1"
+set "_ISA_5_5=1"
+set "_ISA_5_1=1"
+set "_ISA_6_6=1"
+set "_ISA_6_1=1"
+set "_ISA_7_7=1"
+set "_ISA_7_1=1"
+set "_ISA_8_8=1"
+set "_ISA_8_1=1"
+set "_ISA_9_9=1"
+set "_ISA_9_1=1"
+set "_ISA_10_10=1"
+set "_ISA_10_9=1"
+set "_ISA_10_1=1"
+set "_ISA_11_11=1"
+set "_ISA_11_1=1"
+set "_ISA_12_12=1"
+set "_ISA_12_1=1"
+set "_ISA_13_13=1"
+set "_ISA_13_1=1"
+set "_ISA_14_14=1"
+set "_ISA_14_1=1"
+set "_ISA_15_15=1"
+set "_ISA_15_1=1"
 goto :eof
 ```
 
@@ -120998,6 +120948,82 @@ public static class StdioShowcase {
   }
 }
 ```
+
+<details>
+<summary><strong>JavaScript</strong> — 5 dialects (2 distinct outputs)</summary>
+
+<details>
+<summary>Dialect: <code>es5</code> (<code>StdioShowcase.cjs</code>)</summary>
+
+```javascript
+// StdioShowcase: generated by polypiler. Change the source, not this file.
+// JavaScript profile: es5, cjs.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+// Caveats of the import: cs-invariant-culture.
+"use strict";
+
+function $imul(a, b) {
+  var high = (a >>> 16) & 0xFFFF;
+  var low = a & 0xFFFF;
+  return (low * (b & 0xFFFF) + (((high * (b & 0xFFFF) + low * ((b >>> 16) & 0xFFFF)) << 16) >>> 0)) | 0;
+}
+
+function $hostWrite(stream, text) {
+  if (text != null) stream.write(text);
+}
+
+// Run(): number
+function Run() {
+  var sum = 0;
+  {
+    var i = 1;
+    while (i <= 3) {
+      sum = (sum + $imul(i, i)) | 0;
+      $hostWrite(process.stdout, "step " + String(i) + ": sum=" + String(sum));
+      $hostWrite(process.stdout, "\n");
+      i = (i + 1) | 0;
+    }
+  }
+  return sum;
+}
+
+exports.Run = Run;
+```
+
+</details>
+
+<details>
+<summary>Dialects: <code>es2015</code>, <code>es2017</code>, <code>es2020</code>, <code>es2022</code> (<code>StdioShowcase.mjs</code>)</summary>
+
+```javascript
+// StdioShowcase: generated by polypiler. Change the source, not this file.
+// JavaScript profile: es2015, esm.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+// Caveats of the import: cs-invariant-culture.
+
+function $hostWrite(stream, text) {
+  if (text != null) stream.write(text);
+}
+
+// Run(): number
+export function Run() {
+  let sum = 0;
+  {
+    let i = 1;
+    while (i <= 3) {
+      sum = (sum + Math.imul(i, i)) | 0;
+      $hostWrite(process.stdout, "step " + String(i) + ": sum=" + String(sum));
+      $hostWrite(process.stdout, "\n");
+      i = (i + 1) | 0;
+    }
+  }
+  return sum;
+}
+```
+
+</details>
+
+</details>
 
 <details>
 <summary><strong>C#</strong> — <code>net2.0</code>, <code>net3.5</code>, <code>net4.6</code>, <code>net4.8</code>, <code>netstandard2.0</code>, <code>netstandard2.1</code>, <code>netcoreapp3.1</code>, <code>net8.0</code>, <code>net10.0</code> (identical output — <code>StdioShowcase.cs</code>)</summary>
@@ -127156,7 +127182,7 @@ func Run() int32 {
 
 </details>
 
-> **Refused by:** `javascript` (`es5`: `PLY1152`: 'WriteLine' cannot be expressed in JavaScript profile 'es5'; `es2015`: `PLY1152`: 'WriteLine' cannot be expressed in JavaScript profile 'es2015'; `es2017`: `PLY1152`: 'WriteLine' cannot be expressed in JavaScript profile 'es2017'; `es2020`: `PLY1152`: 'WriteLine' cannot be expressed in JavaScript profile 'es2020'; `es2022`: `PLY1152`: 'WriteLine' cannot be expressed in JavaScript profile 'es2022'); `kotlin` (`kotlin2.0`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.0' (function 'Run'); `kotlin2.0-jvm11`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.0-jvm11' (function 'Run'); `kotlin2.0-jvm17`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.0-jvm17' (function 'Run'); `kotlin2.0-jvm21`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.0-jvm21' (function 'Run'); `kotlin2.1`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.1' (function 'Run'); `kotlin2.1-jvm11`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.1-jvm11' (function 'Run'); `kotlin2.1-jvm17`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.1-jvm17' (function 'Run'); `kotlin2.1-jvm21`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.1-jvm21' (function 'Run'); `kotlin2.2`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.2' (function 'Run'); `kotlin2.2-jvm11`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.2-jvm11' (function 'Run'); `kotlin2.2-jvm17`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.2-jvm17' (function 'Run'); `kotlin2.2-jvm21`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.2-jvm21' (function 'Run'); `kotlin2.3`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.3' (function 'Run'); `kotlin2.3-jvm11`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.3-jvm11' (function 'Run'); `kotlin2.3-jvm17`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.3-jvm17' (function 'Run'); `kotlin2.3-jvm21`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.3-jvm21' (function 'Run'); `kotlin2.4`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.4' (function 'Run'); `kotlin2.4-jvm11`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.4-jvm11' (function 'Run'); `kotlin2.4-jvm17`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.4-jvm17' (function 'Run'); `kotlin2.4-jvm21`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.4-jvm21' (function 'Run'))
+> **Refused by:** `kotlin` (`kotlin2.0`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.0' (function 'Run'); `kotlin2.0-jvm11`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.0-jvm11' (function 'Run'); `kotlin2.0-jvm17`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.0-jvm17' (function 'Run'); `kotlin2.0-jvm21`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.0-jvm21' (function 'Run'); `kotlin2.1`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.1' (function 'Run'); `kotlin2.1-jvm11`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.1-jvm11' (function 'Run'); `kotlin2.1-jvm17`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.1-jvm17' (function 'Run'); `kotlin2.1-jvm21`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.1-jvm21' (function 'Run'); `kotlin2.2`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.2' (function 'Run'); `kotlin2.2-jvm11`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.2-jvm11' (function 'Run'); `kotlin2.2-jvm17`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.2-jvm17' (function 'Run'); `kotlin2.2-jvm21`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.2-jvm21' (function 'Run'); `kotlin2.3`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.3' (function 'Run'); `kotlin2.3-jvm11`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.3-jvm11' (function 'Run'); `kotlin2.3-jvm17`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.3-jvm17' (function 'Run'); `kotlin2.3-jvm21`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.3-jvm21' (function 'Run'); `kotlin2.4`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.4' (function 'Run'); `kotlin2.4-jvm11`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.4-jvm11' (function 'Run'); `kotlin2.4-jvm17`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.4-jvm17' (function 'Run'); `kotlin2.4-jvm21`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.4-jvm21' (function 'Run'))
 
 ## Spans, Bit Permutations & Unsafe Pointers
 
@@ -128957,40 +128983,6 @@ call :fn_SumSlice "!_CLI_A0!" "!_CLI_A1!" "!_CLI_A2!"
 if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
 echo(!_RET!
 exit /b 0
-:__ply_init
-set "_ISA_1_1=1"
-set "_ISA_2_2=1"
-set "_ISA_2_1=1"
-set "_ISA_3_3=1"
-set "_ISA_3_2=1"
-set "_ISA_3_1=1"
-set "_ISA_4_4=1"
-set "_ISA_4_2=1"
-set "_ISA_4_1=1"
-set "_ISA_5_5=1"
-set "_ISA_5_1=1"
-set "_ISA_6_6=1"
-set "_ISA_6_1=1"
-set "_ISA_7_7=1"
-set "_ISA_7_1=1"
-set "_ISA_8_8=1"
-set "_ISA_8_1=1"
-set "_ISA_9_9=1"
-set "_ISA_9_1=1"
-set "_ISA_10_10=1"
-set "_ISA_10_9=1"
-set "_ISA_10_1=1"
-set "_ISA_11_11=1"
-set "_ISA_11_1=1"
-set "_ISA_12_12=1"
-set "_ISA_12_1=1"
-set "_ISA_13_13=1"
-set "_ISA_13_1=1"
-set "_ISA_14_14=1"
-set "_ISA_14_1=1"
-set "_ISA_15_15=1"
-set "_ISA_15_1=1"
-goto :eof
 :fn_ExtractBits
 setlocal EnableExtensions EnableDelayedExpansion
 set "_v0=%~1"
@@ -129117,25 +129109,9 @@ goto :_ret_fn_SumSlice
 :_ret_fn_SumSlice
 set /a "_SP-=1"
 goto :eof
-:__ply_trap
-set /a "_HID+=1"
-set "_O_!_HID!___t=%~1"
-set "_tm=%~2"
-set /a "_HID+=1"
-set "_S_s!_HID!=!_tm:~15!"
-set /a "_tid=_HID-1"
-for %%T in (!_tid!) do (
-  set "_O_%%T_f_Message=s!_HID!"
-  set "_O_%%T_f_InnerException=__PLY_NULL__"
-  set "_EX_OBJ=%%T"
-)
-set "_EX_TYPE=%~1"
-set "_EX_TRAP=%~2"
-set "_EX_ACTIVE=1"
-goto :eof
 :__ply_fmt_u32
 setlocal EnableExtensions EnableDelayedExpansion
-set /a "_x=%~1, _s=(_x>>31)&1"
+set "_x=%~1" & set /a "_s=(_x>>31)&1"
 if !_s! EQU 0 (set "_RET=!_x!" & goto :_fu32_d)
 set /a "_h=(_x>>1)&2147483647, _q=_h/5, _r=(_x&1)+(_h%%5)*2"
 if !_r! GEQ 10 set /a "_q+=1, _r-=10"
@@ -129166,6 +129142,56 @@ set /a "_pv=%~1, _pm=%~2, _pr=0, _pn=0"
 for /l %%I in (0,1,31) do (set /a "_pb=(_pm>>%%I)&1" & if !_pb! EQU 1 (set /a "_pr|=(((_pv>>%%I)&1)<<_pn), _pn+=1"))
 set "_RET=!_pr!"
 (endlocal & set "_RET=%_RET%")
+goto :eof
+:__ply_trap
+set /a "_HID+=1"
+set "_O_!_HID!___t=%~1"
+set "_tm=%~2"
+set /a "_HID+=1"
+set "_S_s!_HID!=!_tm:~15!"
+set /a "_tid=_HID-1"
+for %%T in (!_tid!) do (
+  set "_O_%%T_f_Message=s!_HID!"
+  set "_O_%%T_f_InnerException=__PLY_NULL__"
+  set "_EX_OBJ=%%T"
+)
+set "_EX_TYPE=%~1"
+set "_EX_TRAP=%~2"
+set "_EX_ACTIVE=1"
+goto :eof
+:__ply_init
+set "_ISA_1_1=1"
+set "_ISA_2_2=1"
+set "_ISA_2_1=1"
+set "_ISA_3_3=1"
+set "_ISA_3_2=1"
+set "_ISA_3_1=1"
+set "_ISA_4_4=1"
+set "_ISA_4_2=1"
+set "_ISA_4_1=1"
+set "_ISA_5_5=1"
+set "_ISA_5_1=1"
+set "_ISA_6_6=1"
+set "_ISA_6_1=1"
+set "_ISA_7_7=1"
+set "_ISA_7_1=1"
+set "_ISA_8_8=1"
+set "_ISA_8_1=1"
+set "_ISA_9_9=1"
+set "_ISA_9_1=1"
+set "_ISA_10_10=1"
+set "_ISA_10_9=1"
+set "_ISA_10_1=1"
+set "_ISA_11_11=1"
+set "_ISA_11_1=1"
+set "_ISA_12_12=1"
+set "_ISA_12_1=1"
+set "_ISA_13_13=1"
+set "_ISA_13_1=1"
+set "_ISA_14_14=1"
+set "_ISA_14_1=1"
+set "_ISA_15_15=1"
+set "_ISA_15_1=1"
 goto :eof
 ```
 

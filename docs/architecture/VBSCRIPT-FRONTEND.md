@@ -39,9 +39,22 @@ and so do all members of a script one of whose objects escapes. An object a
 not a collection" over anything else. `For` takes bounds of text or `Empty` as Microsoft's cscript
 does: text is a number or 13, `Empty` is 0, a `Null` bound raises 94 "Invalid use of Null", and the
 counter starts in the widest kind of the start, the end and the step (`For i = 1 To "3"` counts in
-`Double`s). Microsoft's cscript is the reference; where Wine's VBScript differs (13 for `CStr` of an
+`Double`s). The counter may be a variable of the module as well as a local (#1860): a name the top level
+counts with is one, declared or not. The loop reads and writes that variable itself, so a procedure the
+body calls sees the counter, and one that assigns it moves the loop on. Microsoft's cscript is the reference; where Wine's VBScript differs (13 for `CStr` of an
 object, no 94 for a `Null` bound, an `Integer` counter), the oracle tests compare on Windows only. `On Error Resume Next`,
 `On Error GoTo 0` and the `Err` object are the classic ones, and the error numbers are VBScript's.
+
+The operands of an expression, the arguments of a call and the parts of a `WScript.Echo` run left to
+right, as cscript runs them ([#1925](https://github.com/Hawkynt/Polypiler/issues/1925)). The lowering
+runs some work before the statement: the temporary of a `Variant` a built-in converts, a method's
+receiver. Where an operand adds such work, every operand to its left that calls something is kept in a
+temporary at the point it was evaluated, so `F(1) & Len(F(2))` calls `F(1)` first. A method of an
+object reached through `Nothing` raises 424 after its arguments ran. cscript takes a variable operand
+by reference and reads it only when the operator or the call takes it: `v & Bump()`, where `Bump` sets
+`v` to 2, is `2x`. So in a script a call to the right of a variable runs in a temporary before the
+variable is read. In parentheses, `(v)`, the variable is a value read where it stands. A standard module
+shares the left-to-right order, but reads a variable where it stands: no oracle shows VBA's order.
 
 VBScript's own forms (#1745) take the shared lowering under `Script`; the classic Visual Basic module
 keeps refusing them. Under `On Error Resume Next` a `For`, a `For Each`, a `Do`, a `Select Case` and an
@@ -63,6 +76,10 @@ copies the reference, a class without one raises 438, a wrong number of argument
 `Nothing` or of a value that is no object 13. A `Property
 Get` takes parameters, and the `Property Let` or `Set` of the same name takes them before its value.
 
+`DateDiff` (#1968) counts the boundaries of its interval between two dates as the classic dialect
+does ([Visual Basic frontend](VISUALBASIC-FRONTEND.md)); its dates are converted as `CDate`, a `Null`
+one gives `Null`, and Wine's cscript, which implements it, agrees on every row.
+
 A built-in function takes a `Variant` whose kind nothing proved (#1806). While the module is analysed
 it keeps the value dynamic, so the framework sees the procedure and sends every call whose arguments
 it proves to a typed clone (`Twice(16)` calls `Twice_Integer`), whose built-ins are the typed ones.
@@ -75,14 +92,18 @@ it rounds to (`Lowering/VbaLowerer.VariantBuiltins.cs`). `Null` gives `Null` thr
 `Right`, `Mid`, `InStr`, `UCase`, `LCase`, `Trim`, `LTrim`, `RTrim`, `StrComp`, `Int`, `Fix`, `Abs`
 and `Hex`, as Microsoft's reference states, and error 94 through the others; Wine's VBScript raises
 13 for `Trim`, `StrComp`, `Sqr` and `Log` of `Null`, so those oracle tests compare on Windows only.
-`Round`, `String` of a `Variant` filler and a `Variant` that may hold an array keep their refusal.
+`Round`, `String` of a `Variant` filler and, in the classic dialect, a `Variant` that may hold an array keep their refusal.
 
 What the classic lowering does not take is a diagnostic, not a second lowering: a `Class_Terminate`
-with statements, a `Variant` that may hold an array passed or stored beyond the locals of its
-procedure, a
+with statements, in the classic dialect a `Variant` that may hold an array passed or stored beyond the
+locals of its procedure, a
 store that replaces an array field of a class, a contract of an array or an optional parameter, and the
 built-ins it lacks. Without `Option Explicit` a
 name a procedure assigns is a local of its own; a name it only reads and nobody declares is not.
+A built-in of the classic dialect that VBScript lacks is no built-in of a script: `Val` is the
+script's own function where it declares one, and a call of it otherwise evaluates its arguments and
+raises runtime error 13, as Microsoft's cscript does ([#1813](https://github.com/Hawkynt/Polypiler/issues/1813);
+Wine's cscript raises 438).
 
 `WScript`, the host's object, is no name the script declares (#1769): `WScript.Echo` writes a line
 in a procedure as at the top of the script, with `Option Explicit` or without, unless a variable of
@@ -106,6 +127,11 @@ The host's other members, its streams' other members, and `WScript` or `WScript.
 are refused by name instead of as an undeclared variable. Wine's cscript has no streams and no `For Each`
 over the arguments, and raises 5 for an index outside them, so those rows compare on Windows only. Wine's
 cscript has no `StdIn` either (445).
+
+A `Double` or `Single` negative zero is the text `-0` (#1814) through `CStr`, `&` and
+`WScript.Echo`, as Microsoft's cscript writes it (`WScript.Echo Fix(-0.5)` prints `-0`); an integer
+has no negative zero. The classic dialect keeps `0`, as LibreOffice writes it. Wine's cscript writes
+`0` too, so those rows compare on Windows only.
 
 ## Pipeline
 
@@ -180,9 +206,31 @@ the array from it; an operator on it, or on an array variable, raises error 13 a
 procedure with a jump, a label or a handler other than `On Error Resume Next` is left whole, and a
 variable passed to a procedure that may assign its parameter joins the webs it is passed in. `ReDim
 Preserve` of a variable that holds no array raises error 13, a hypothesis the Windows job's cscript
-settles (Wine fails it as unimplemented). A `Variant` that may hold an array stays in the locals of
-its procedure: passed to another, returned or stored elsewhere it is refused, as a value from outside
-holds no array.
+settles (Wine fails it as unimplemented).
+
+A `Variant` that holds an array crosses procedures (#1822): in a module variable, as an argument
+(`Mean(Array(3, 1, 4))`), as a result, and through a `ByRef` parameter. Two routes, the static one
+first:
+
+- **Proven by its calls.** The framework's clone of a procedure whose calls pass an array takes the
+  parameter as a `Variant()` (`Mean_ArrayFrom0(object[] a)`), and a result that is always an array is
+  one, as a scalar kind is carried.
+- **Dynamic where nothing is proven.** In a script that can make an array (`Array`, `Split`, a
+  `ReDim`), the kinds of a value from outside include the `Sequence` tag, as `Currency` joined them
+  in #1809. `UBound`, `LBound`, `Join`, an element and `For Each` take the array from it. An operator
+  or another built-in raises error 13 where it holds one, and an array operation on a value that
+  holds none raises error 13 where it runs, as cscript does. An assignment copies the array, and so
+  does an argument passed by value, to a `ByVal` parameter or in parentheses (#1916); a `ByRef`
+  argument shares it. In a script that declares a class, where such a value may hold an
+  object too, `x(i)` and `x(i) = v` take the element where it holds an array and the default member
+  where it holds an object, decided when they run (#1912). A module variable that no statement may
+  give an array (no `ReDim` of it, no assignment of anything but a literal or an operator's result,
+  never passed, never a `For Each` variable), a local whose assignments give none, and the result of
+  a helper keep their narrower kinds. A module that makes no array keeps its tags and its code.
+
+Wine's VBScript raises 458 where cscript raises 13 for an operator on an array, so those rows
+compare on Windows only. The VBScript backend writes a `Sequence` variant as the array itself
+(#1839, [the backend](VBSCRIPT-BACKEND.md#a-variant-that-holds-an-array)).
 
 A dynamic array of the module (`Dim y()` outside a procedure) takes a `ReDim`, with or without
 `Preserve`, at the top of the script, in a procedure or in a method of a class
@@ -206,8 +254,13 @@ also one of the module. A dynamic array of a procedure, or a `Variant` that hold
 released: its `UBound`, its `LBound` and its elements are runtime error 9 until a `ReDim` or an
 assignment gives it elements again, where `ReDim a(-1)` leaves the upper bound -1. The IR's array
 has no released state, so such a local gets a Boolean beside it that says whether it holds an
-array; `UBound`, `LBound` and an element check it first. `Erase` of a variable that holds no array,
-`Empty` too, is error 13. Refused: `Erase a, b`, which cscript stops at with error 450, and `Erase`
+array; `UBound`, `LBound` and an element check it first. A parameter is released too (#1914): a
+procedure that erases a parameter, or passes it on to one that does, has a global array of flags,
+one for each parameter. A call sets the flag before it calls, released or not as its local is, the
+procedure starts its own Boolean from it, and ends by leaving its own there, which a local passed
+by reference takes back. A variable of the module or an element passed so has no Boolean to take
+the release back, and is refused. `Erase` of a variable that holds no array, `Empty` too, is error
+13. Refused: `Erase a, b`, which cscript stops at with error 450, and `Erase`
 of a dynamic array of the module, whose release the object that holds it does not keep yet. The
 classic frontend keeps its own `Erase`: an array without elements, as its oracle has it.
 

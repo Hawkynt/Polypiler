@@ -72,6 +72,15 @@ internal sealed partial class FunctionLowering {
     return new IrFunction(this.Function.IrName, this._module.Exports(this.Function), this.ResultType(), parameters, this._locals, body);
   }
 
+  /// <summary>
+  /// Declares the class of a built-in exception a variable holds before the variable's local is made,
+  /// so that the local has the class's type: <c>except LookupError as e</c>, <c>except SystemExit as e</c>.
+  /// </summary>
+  private void DeclareBuiltin(PyType type) {
+    if ((type.Kind == PyKind.Optional ? type.Element! : type) is { Kind: PyKind.Object, Class: { Kind: ClassKind.BuiltinException, Ir: null } builtin })
+      ClassDeclarations.Exception(builtin, this._context);
+  }
+
   /// <summary>The IR type of the function's result: the sequence of a generator, nothing for <c>None</c>.</summary>
   private IrType ResultType() => PyTypes.Ir(this.Function.Returns);
 
@@ -79,6 +88,7 @@ internal sealed partial class FunctionLowering {
   private (List<IrLocal> Parameters, IrBlock Body) Body() {
     var parameters = new List<IrLocal>();
     foreach (var parameter in this.Function.Parameters) {
+      this.DeclareBuiltin(parameter.Type);
       var local = new IrLocal(this.Unique(parameter.Name), PyTypes.Ir(parameter.Type));
       this._variables[parameter] = local;
       parameters.Add(local);
@@ -89,6 +99,7 @@ internal sealed partial class FunctionLowering {
       if (variable.Type.Kind == PyKind.None)
         throw this.Unsupported(variable.Node, $"the variable {variable.Name}, which only ever holds None,");
 
+      this.DeclareBuiltin(variable.Type);
       var local = this.Fresh(variable.Name, PyTypes.Ir(variable.Type));
       this._variables[variable] = local;
       // Every read is definitely assigned (DefiniteAssignment); the zero only gives the declaration a value no path reads.
@@ -272,8 +283,9 @@ internal sealed partial class FunctionLowering {
         return [new IrYieldFrom(this.Iterable(expression.Node("value")!).Value)];
     }
 
-    var (value, _) = this.Lower(expression);
-    return [new IrExprStmt(value)];
+    var (value, type) = this.Lower(expression);
+    // A call that does nothing, sys.stdout.flush(), is no statement.
+    return type.Kind == PyKind.None && value is IrConst ? [] : [new IrExprStmt(value)];
   }
 
   private IrStmt ReturnStatement(PyNode statement) {
@@ -375,16 +387,15 @@ internal sealed partial class FunctionLowering {
   /// <summary><c>a, b = t</c> of a tuple value: the tuple evaluated once, then its items assigned in order; a length that differs is refused, as python raises.</summary>
   private IEnumerable<IrStmt> UnpackValue(PyNode targets, PyNode value) {
     var names = targets.Nodes("elts");
-    var tuple = this.Value(value);
+    var tuple = this.TakenApart(value);
     if (tuple.Type.Kind != PyKind.Tuple || tuple.Type.Items.Count != names.Count)
       throw this.Unsupported(value, $"unpacking {this.Quote(value)} of the type {tuple.Type} into {names.Count} names");
 
     var result = new List<IrStmt>();
     var held = this.Fresh("unpacked", tuple.Value.Type);
     result.Add(new IrDeclare(held, tuple.Value));
-    var fields = PyTypes.Ir(tuple.Type).StructType!.Fields;
     for (var index = 0; index < names.Count; ++index)
-      result.AddRange(this.Store(names[index], (new IrFieldLoad(Ref(held), fields[index]), tuple.Type.Items[index])));
+      result.AddRange(this.Store(names[index], (Item(tuple, Ref(held), index), tuple.Type.Items[index])));
 
     return result;
   }
