@@ -711,9 +711,16 @@ the target has standard output: C# and JavaScript on node; every other backend r
   cells do. A nested function may read a variable of its function only where that variable is assigned
   on every path to its `def` (`PLY1811`), and is defined once, outside loops and conditionals
   (`PLY1830`).
-- **Lambdas** and functions of the import are values only as `key=` of `sorted`, `min` and `max`, as
-  the function of `map` and `filter`, and passed to a callback parameter; anything else that lets a
-  function value escape is `PLY1832`.
+- **Lambdas** and functions of the import are values as `key=` of `sorted`, `min` and `max`, as
+  the function of `map` and `filter`, passed to a callback parameter, and - since #2059 - wherever a
+  value goes: held by a local, returned, kept in a list or a dict, captured by a nested function and
+  called through what holds it (`op = add if n > 0 else sub`, `make(3)(n)`, `ops['+'](a, b)`). The
+  type is the function type of the callbacks, so two functions of one signature join and a variable
+  assigned both is typed by both; a call through any expression of a function type passes its
+  arguments' types to every function and lambda that can reach it. A returned nested function or
+  lambda is a closure with an environment of its own per call, as Python's cells are. A call of a
+  value of another type is `PLY1802`; a generator function as a value, a lambda with defaults,
+  `*args` or `**kwargs`, and a call through a module constant or `global` stay `PLY1832`.
 - **Callback parameters** (#1911): a parameter a function only calls, or passes on where another
   function takes a callback, takes the name of a function of the import, of the module, nested in the
   caller or imported, by position or by keyword. Its type is a function type (`PyKind.Function`): the
@@ -722,10 +729,9 @@ the target has standard output: C# and JavaScript on node; every other backend r
   function that can reach it, as a direct call does, so an unannotated function passed in is typed by
   the calls made through the parameter. `Callable[[A, B], R]` from `typing` or `collections.abc` gives
   the signature as a hint. The lowering passes an `IrFunctionRef`, or the local of a nested function,
-  and calls through the parameter with `IrInvoke`. A callback parameter that is rebound, read by a
-  nested function or lambda, stored, returned or compared is no callback, and the function passed to
-  it stays `PLY1832`, as do generators passed to a function of the module, a function as a default or
-  as a module value. A call through the parameter with keyword arguments or the wrong number of them
+  and calls through the parameter with `IrInvoke`. A callback parameter that is compared, or kept in
+  a tuple or a typed list, refuses the function passed to it with `PLY1832`, as do generators passed
+  to a function of the module, a function as a default or as a module value. A call through the parameter with keyword arguments or the wrong number of them
   is `PLY1830`.
 - **Lambdas, built-ins and bound methods as callbacks** (#1920): a lambda with plain parameters
   passed to a callback parameter is one more function that reaches it - the function type lists its
