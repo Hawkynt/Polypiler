@@ -132,7 +132,7 @@ The IR is typed, so the frontend gives every value a static type:
 | `str` | `str`, read by code point (a pair of surrogates is one) |
 | `bytes`, `bytearray` | `u8[]`; a `bytes` is never written |
 | `list[T]` | `list<T>`, a reference with an identity |
-| `tuple[A, B]` of numbers, bytes, enum members and tuples | a read-only struct |
+| `tuple[A, B]` of numbers, bytes, enum members and tuples, a number or `bool` also `\| None` (#1972) | a read-only struct |
 | a class of the module | a sealed class; `T \| None` of it a reference that may be `null` |
 | an `Enum` or `IntEnum` | an enum of `i64` |
 | `T \| None`, `Optional[T]` of a number or tuple | `T?` |
@@ -197,7 +197,7 @@ width of an `int` to that specialization.
 | `**`, `pow(a, b)` | `PyPowerInt` for an `int` exponent that is a non-negative constant or of unknown sign (`py-int-power-sign`), `PyPowerFloat` for a negative constant one and for floats: `ZeroDivisionError` for `0.0` to a negative power, `OverflowError`, and `ArithmeticError` where CPython gives a complex (`py-complex-power`) |
 | `<<`, `>>` | a constant count the IR's `ShiftLeft`, `ShiftRight`; otherwise `PyShiftLeft`, `PyShiftRight`: `ValueError` for a negative count, `OverflowError` for a left shift beyond 2^31 - 1 bits |
 | `&`, `\|`, `^`, `~` | `And`, `Or`, `Xor`, `BitNot` on the infinite two's complement; of two `bool`s a `bool` |
-| `< <= > >= == !=` | of numbers the comparison, an `int` with a `float` exactly; of strs and bytes their contents; of lists and tuples element by element; of dicts the same keys with `==` values, of sets the same elements, in any order; of objects the class's `__eq__`, else identity; of two optional objects of one class `None` equal only to `None`; an optional against another type refused (`PLY1802`) |
+| `< <= > >= == !=` | of numbers the comparison, an `int` with a `float` exactly; of strs and bytes their contents; of lists and tuples element by element; of dicts the same keys with `==` values, of sets the same elements, in any order; of objects the class's `__eq__`, else identity; of two optional objects of one class or two optional numbers of a tuple `None` equal only to `None`; an optional against another type refused (`PLY1802`) |
 | `is`, `is not` | `None` against an optional, identity of objects and bytes, members of an enum by value; lists, numbers and strs refused (`PLY1820`, `PLY1802`) |
 | `in`, `not in` | a substring of a str; an element of a list, tuple, table or bytes by Python's `==` from the start (`py-float-identity`); a key of a dict, an element of a set (`MapContainsKey`, `SetContains`) |
 | `and`, `or`, `not`, `x if c else y` | the short-circuit operators, a choice that gives an operand, the truth of the value (zero, empty and `None` are false) |
@@ -506,8 +506,8 @@ the target has standard output: C# and JavaScript on node; every other backend r
 - **Lambdas** and functions of the import are values only as `key=` of `sorted`, `min` and `max`, and
   as the function of `map` and `filter`; anything else that lets a function value escape is `PLY1832`.
 - **Generators**: a function with `yield` or `yield from` is an iterator function of #1327 - its
-  body runs when the sequence is enumerated, and a `for` that leaves early closes it. A `yield` inside
-  a `try` with handlers and a nested generator are `PLY1832`.
+  body runs when the sequence is enumerated, a bare `return` anywhere in it ends the sequence (#1973),
+  and a `for` that leaves early closes it. A `yield` inside a `try` with handlers and a nested generator are `PLY1832`.
 - **The call map**: the built-ins above and `math.sqrt`, `isqrt`, `floor`, `ceil`, `trunc`, `fabs`,
   `copysign`, `gcd`, `isnan`, `isinf`, `isfinite`, `pi`, `e`, `tau`, `inf`, `nan`, each by the name its
   import binds; `math.sqrt` of a negative number raises `ValueError`, `math.floor` of a NaN `ValueError`

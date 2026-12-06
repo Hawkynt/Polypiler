@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -171,11 +172,11 @@ public sealed class IrModuleFormatTests {
 
   [Test]
   public void AnExpressionOfAnotherKind_IsRefused()
-    => Assert.That(() => IrModuleFormat.Write(With(new IrExprStmt(new Foreign()))), Throws.ArgumentException.With.Message.Contains("Foreign"));
+    => Assert.That(() => IrModuleFormat.Write(With(new IrExprStmt(new Foreign()))), Throws.TypeOf<UnreachableException>().With.Message.Contains("Foreign"));
 
   [Test]
   public void AStatementOfAnotherKind_IsRefused()
-    => Assert.That(() => IrModuleFormat.Write(With(new ForeignStatement())), Throws.ArgumentException.With.Message.Contains("ForeignStatement"));
+    => Assert.That(() => IrModuleFormat.Write(With(new ForeignStatement())), Throws.TypeOf<UnreachableException>().With.Message.Contains("ForeignStatement"));
 
   // --- what Read refuses ----------------------------------------------------------------------------
 
