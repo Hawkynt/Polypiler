@@ -105,7 +105,7 @@ public static partial class GoEmitter {
       foreach (var local in function.Locals)
         this.LocalName(local);
 
-      IReadOnlyList<GoField> results = function.ReturnType == IrType.Void ? [] : [new GoField([], this.TypeOf(function.ReturnType))];
+      IReadOnlyList<GoField> results = function.ReturnType.Representation == IrType.Void ? [] : [new GoField([], this.TypeOf(function.ReturnType))];
       this._scopes.Add([.. function.Parameters]);
       var body = new List<GoStmt>();
       // A local the body reads without declaring it is declared at the top, with its zero value.
@@ -117,10 +117,10 @@ public static partial class GoEmitter {
 
       body.AddRange(this.Statements(function.Body.Statements));
       this._scopes.Clear();
-      if (function.ReturnType == IrType.Void && body.Count > 0 && body[^1] is GoReturn { Results.Count: 0 })
+      if (function.ReturnType.Representation == IrType.Void && body.Count > 0 && body[^1] is GoReturn { Results.Count: 0 })
         body.RemoveAt(body.Count - 1);
 
-      if (function.ReturnType != IrType.Void && !Terminates(body))
+      if (function.ReturnType.Representation != IrType.Void && !Terminates(body))
         body.Add(new GoExprStmt(Call(Name("panic"), new GoString("unreachable"))));
 
       var goName = this._functions.TryGetValue(function.Name, out var known) ? known : GoNaming.Function(function.Name, false);

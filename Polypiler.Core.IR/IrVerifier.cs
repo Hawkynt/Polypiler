@@ -51,7 +51,7 @@ public static partial class IrVerifier {
     var foreign = Foreign(module, names, types, diagnostics);
     // The initializer runs once at load: it takes nothing, gives nothing and nothing outside calls it.
     if (module.Initializer is { } initializer
-        && !(functions.TryGetValue(initializer, out var start) && start is { IsPublic: false, Parameters.Count: 0, IsAsync: false } && start.ReturnType == IrType.Void))
+        && !(functions.TryGetValue(initializer, out var start) && start is { IsPublic: false, Parameters.Count: 0, IsAsync: false } && start.ReturnType.Representation == IrType.Void))
       diagnostics.Add(Error(initializer, "the initializer of the module is no private function of the module that takes and gives nothing"));
 
     // The functions are checked before the checks that walk every body of the module, so that a kind
@@ -102,7 +102,7 @@ public static partial class IrVerifier {
     private int _breakable;
 
     public void Run() {
-      this.Require(function.ReturnType.IsStorable || function.ReturnType == IrType.Void || (function.IsAsync && IrAsyncFunctions.IsResult(function.ReturnType.Element!)),
+      this.Require(function.ReturnType.IsStorable || function.ReturnType.Representation == IrType.Void || (function.IsAsync && IrAsyncFunctions.IsResult(function.ReturnType.Element!)),
         $"the return type {function.ReturnType} is not a type of the IR");
       this.Declared(function.ReturnType);
       this.UnionType(function.ReturnType);
@@ -258,7 +258,7 @@ public static partial class IrVerifier {
           this.Require(this._finally == 0, "a return inside a finally block");
           var returned = this.Returned;
           if (result.Value is null)
-            this.Require(returned == IrType.Void || returned.IsLazySequence, "a return without a value in a function that returns one");
+            this.Require(returned.Representation == IrType.Void || returned.IsLazySequence, "a return without a value in a function that returns one");
           else
             this.Value(result.Value, returned, "the value returned");
 

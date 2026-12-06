@@ -60,7 +60,7 @@ public static class RegexOperations {
 
   /// <summary>Whether a regular-expression operation takes the types, or <see langword="null"/> for an operation that is none.</summary>
   internal static bool? Accepts(IrIntrinsicOp op, IrType result, IReadOnlyList<IrType> arguments)
-    => IsRegex(op) ? result == IrType.Bool && arguments.Count == 3 && arguments.All(argument => argument.IsString) : null;
+    => IsRegex(op) ? result.Representation == IrType.Bool && arguments.Count == 3 && arguments.All(argument => argument.IsString) : null;
 
   /// <summary>
   /// What is wrong with a well-typed node of a regular-expression operation beyond its types, or

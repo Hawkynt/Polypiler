@@ -369,7 +369,7 @@ public sealed class CSharpCapability {
   public static CSharpCapability OfSaturation(string name, CSharpProfile? since, IrTypeKind target, string helper)
     => new CSharpCapability(name) { Since = since, Saturates = target }.WithLibrary((node, calls) => {
       var conversion = (IrConvert)node;
-      var value = conversion.Operand.Type == IrType.F64 ? conversion.Operand : new IrConvert(IrType.F64, conversion.Operand);
+      var value = conversion.Operand.Type.Representation == IrType.F64 ? conversion.Operand : new IrConvert(IrType.F64, conversion.Operand);
       return helper != "SaturateToInt32"
         ? calls.Call(helper, conversion.Type, value)
         : calls.Call(helper, conversion.Type, value,

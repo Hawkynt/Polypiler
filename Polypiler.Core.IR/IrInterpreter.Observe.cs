@@ -56,7 +56,7 @@ public sealed class IrObservation {
   }
 
   private static object? Observed(IrType type, object? value) => value switch {
-    bool truth when type == IrType.Bool => new IrConst(IrType.Bool, truth ? 1 : 0),
+    bool truth when type.Representation == IrType.Bool => new IrConst(IrType.Bool, truth ? 1 : 0),
     long number when type.IsInteger => new IrConst(type, number),
     _ when type.IsPointer => IrInterpreter.Observe(value),
     _ => null
