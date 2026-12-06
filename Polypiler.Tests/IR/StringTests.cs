@@ -355,8 +355,9 @@ public sealed class StringTests {
       Assert.That(text, Is.EqualTo(new IrText(Utf8, [0x6E, 0xC3, 0xA9])));
       Assert.That(text.GetHashCode(), Is.EqualTo(new IrText(Utf8, [0x6E, 0xC3, 0xA9]).GetHashCode()));
       Assert.That(text, Is.Not.EqualTo(new IrText(TextEncoding.Latin1, [0x6E, 0xC3, 0xA9])));
-      Assert.That(text.Equals((object?)null), Is.False);
       Assert.That(text.Equals("né"), Is.False);
+      object boxed = text;
+      Assert.That(boxed.Equals(null), Is.False);
       Assert.That(text.ToString(), Is.EqualTo("utf8[6E C3 A9]"));
       Assert.That(IrText.Of(Utf16, "n").ToString(), Is.EqualTo("utf16le[006E]"));
       Assert.That(new IrText(Utf8, []).ToString(), Is.EqualTo("utf8[]"));
