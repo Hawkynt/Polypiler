@@ -211,4 +211,14 @@ public sealed class IrOptionalTests {
     Assert.That(Problems(table), Has.Some.Contains("a constant of the type i32?"));
   }
 
+  /// <summary>An optional declared without a value holds none, as a field of a new object does: C#'s <c>int? x = default</c>, JavaScript's <c>let x;</c>.</summary>
+  [Test]
+  public void AnOptionalDeclaredWithoutAValue_HoldsNone() {
+    var x = new IrLocal("x", Int);
+    var tested = Module(F(IrType.Bool, [], [x], new IrDeclare(x, null), new IrReturn(new IrIsNone(new IrLocalRef(x)))));
+    var coalesced = Module(F(IrType.I32, [], [x], new IrDeclare(x, null), new IrReturn(new IrCoalesce(new IrLocalRef(x), I(7)))));
+    Assert.That(Problems(tested), Is.Empty);
+    Assert.That((IrInterpreter.Call(tested, "F", []), IrInterpreter.Call(coalesced, "F", [])), Is.EqualTo((true, 7)));
+  }
+
 }

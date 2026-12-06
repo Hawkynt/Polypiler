@@ -470,7 +470,9 @@ public static partial class IrInterpreter {
           return Flow.Next;
         case IrDeclare declare:
           // Every run of a declaration makes a new variable, which a closure made before keeps apart.
-          frame.Declare(declare.Local, declare.Initializer is null ? frame.Locals.GetValueOrDefault(declare.Local)?.Value : this.Evaluated(declare.Local, declare.Initializer, frame));
+          // An optional declared without a value starts as the first missing value of its type, as a field does.
+          frame.Declare(declare.Local, declare.Initializer is not null ? this.Evaluated(declare.Local, declare.Initializer, frame)
+            : frame.Locals.GetValueOrDefault(declare.Local)?.Value ?? (declare.Local.Type.IsOptional ? Absent.Default(declare.Local.Type) : null));
           return Flow.Next;
         case IrAssign assign:
           frame.Set(assign.Local, this.Evaluated(assign.Local, assign.Value, frame));
