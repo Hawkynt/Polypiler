@@ -46,12 +46,13 @@ internal sealed partial class PerlLowerer {
         break;
       }
       case '@': {
-        var local = this.DeclareLocal(variable.Name, IrType.List(IrType.I64), variable.Lexical);
+        // An array declared without a value holds scalars of any kind (#2000); the framework narrows its elements.
+        var local = this.DeclareLocal(variable.Name, IrType.List(IrType.Variant), variable.Lexical);
         statements.Add(new IrDeclare(local, new IrCollection(IrCollectionOp.ListNew, local.Type, [])));
         break;
       }
       default: {
-        var local = this.DeclareLocal(variable.Name, IrType.Map(IrType.String, IrType.I64, MapOrder.Insertion), variable.Lexical);
+        var local = this.DeclareLocal(variable.Name, IrType.Map(IrType.String, IrType.Variant, MapOrder.Insertion), variable.Lexical);
         statements.Add(new IrDeclare(local, new IrCollection(IrCollectionOp.MapNew, local.Type, [])));
         break;
       }
@@ -173,9 +174,11 @@ internal sealed partial class PerlLowerer {
 
     // A single array target: `my @a = (1, 2, 3);`, `@m = (0, @l)`.
     if (lhsItems is [PerlVariable { Sigil: '@', Lexical: { } arrSlot } array]) {
-      var init = this.ListOfItems(rhsItems, statements);
-      if (this.TryLocal(arrSlot, out var existing))
-        statements.Add(new IrAssign(existing, init));
+      // An array declared before keeps its element type.
+      var declared = this.TryLocal(arrSlot, out var existing);
+      var init = this.ListOfItems(rhsItems, statements, declared ? existing!.Type.Element : null);
+      if (declared)
+        statements.Add(new IrAssign(existing!, init));
       else {
         var local = this.DeclareLocal(array.Name, init.Type, arrSlot);
         statements.Add(new IrDeclare(local, init));
@@ -201,7 +204,8 @@ internal sealed partial class PerlLowerer {
         } else if (key is null)
           key = value;
         else {
-          statements.Add(new IrExprStmt(new IrCollection(IrCollectionOp.MapPut, IrType.Void, [new IrLocalRef(local), key, this.ToType(value, mapType.Element!)])));
+          // A key is its text: `10 => 3` stores the key "10" (#1961).
+          statements.Add(new IrExprStmt(new IrCollection(IrCollectionOp.MapPut, IrType.Void, [new IrLocalRef(local), this.ToStringExpr(key), this.ToType(value, mapType.Element!)])));
           key = null;
         }
       }
@@ -238,30 +242,31 @@ internal sealed partial class PerlLowerer {
   /// A list with an array among its items is gathered into a list of its own first, so that the target
   /// may stand on the right side (#1915). An array of another element type is refused.
   /// </summary>
-  private IrExpr ListOfItems(IReadOnlyList<PerlExpr> rhsItems, List<IrStmt> statements) {
+  private IrExpr ListOfItems(IReadOnlyList<PerlExpr> rhsItems, List<IrStmt> statements, IrType? held = null) {
     var items = rhsItems.Select(item => (Spread: IsArrayItem(item), Value: this.LiftExpr(item, PerlWant.List))).ToArray();
-    var elemType = items switch {
-      [] => IrType.I64,
-      [{ Spread: true } first, ..] => first.Value.Type.Element!,
-      [var first, ..] => first.Value.Type
-    };
+    var types = items.Select(item => item.Spread ? item.Value.Type.Element! : item.Value.Type).ToArray();
+    // The items share one type, the wider of numbers of one kind, or are scalars of any kind (#1953).
+    var elemType = held ?? (types.Length > 0 ? types.Skip(1).Aggregate(types[0], (shared, type) => this.CommonOrVariant(Sample(shared), Sample(type))) : IrType.I64);
+    IrExpr Converted(IrExpr value) => held is null ? this.ToCommon(value, elemType) : this.ToType(value, elemType);
     var listType = IrType.List(elemType);
     if (!items.Any(item => item.Spread))
-      return new IrCollection(IrCollectionOp.ListOf, listType, [.. items.Select(item => this.ToType(item.Value, elemType))]);
+      return new IrCollection(IrCollectionOp.ListOf, listType, [.. items.Select(item => Converted(item.Value))]);
 
     var copy = this.TempLocal(listType, "_copy");
     statements.Add(new IrDeclare(copy, new IrCollection(IrCollectionOp.ListNew, listType, [])));
     foreach (var (spread, value) in items) {
       if (!spread) {
-        statements.Add(new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(copy), this.ToType(value, elemType)])));
+        statements.Add(new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(copy), Converted(value)])));
         continue;
       }
-      if (value.Type.Element != elemType)
-        throw this.Fail(PerlFrontend.ArrayUnsupported, $"an array of {value.Type.Element} in a list of {elemType}");
-      var element = this.TempLocal(elemType, "_e");
-      var source = value.Type.IsArray ? new IrCollection(IrCollectionOp.ListFromArray, listType, [value]) : value;
+      var inner = value.Type.Element!;
+      // The elements of an array among scalars of any kind are boxed one by one.
+      if (inner != elemType && !(elemType.IsVariant && held is null))
+        throw this.Fail(PerlFrontend.ArrayUnsupported, $"an array of {inner} in a list of {elemType}");
+      var element = this.TempLocal(inner, "_e");
+      var source = value.Type.IsArray ? new IrCollection(IrCollectionOp.ListFromArray, IrType.List(inner), [value]) : value;
       statements.Add(new IrForEachCollection(source, EnumerationMode.Live, element, null,
-        new([new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(copy), new IrLocalRef(element)]))])));
+        new([new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(copy), Converted(new IrLocalRef(element))]))])));
     }
     return new IrLocalRef(copy);
   }

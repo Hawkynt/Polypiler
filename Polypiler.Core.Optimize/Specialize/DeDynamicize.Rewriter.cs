@@ -27,13 +27,16 @@ public static partial class DeDynamicize {
     public IrFunction Rewrite(string name, Dictionary<string, string> names) {
       this._names = names;
       var body = (IrBlock)this.Rewritten(this.Function.Body, this._entry);
-      if (this._temporaries.Count > 0)
-        body = body with { Statements = [.. this._temporaries.Select(local => (IrStmt)new IrDeclare(local, null)), .. body.Statements] };
+      // A temporary of an operand the rewrite tried to expand and then kept is in no statement.
+      var bound = IrTree.Nodes(body).OfType<IrBind>().Select(bind => bind.Local).ToHashSet();
+      var temporaries = this._temporaries.Where(bound.Contains).ToList();
+      if (temporaries.Count > 0)
+        body = body with { Statements = [.. temporaries.Select(local => (IrStmt)new IrDeclare(local, null)), .. body.Statements] };
       return this.Function with {
         Name = name,
         ReturnType = this.ReturnType,
         Parameters = [.. this.Function.Parameters.Select(this.Local)],
-        Locals = [.. this.Function.Locals.Select(this.Local), .. this._temporaries],
+        Locals = [.. this.Function.Locals.Select(this.Local), .. temporaries],
         Body = body
       };
     }
