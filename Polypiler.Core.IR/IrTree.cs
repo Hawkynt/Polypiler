@@ -110,7 +110,7 @@ public static class IrTree {
     IrForEachCollection loop => [loop.Body],
     IrForEachSequence loop => [loop.Body],
     IrDeclare or IrAssign or IrGlobalAssign or IrStore or IrFieldStore or IrExprStmt or IrWriteLine or IrReturn or IrThrow or IrRethrow
-      or IrBreak or IrContinue or IrYield or IrYieldBreak or IrYieldFrom => [],
+      or IrBreak or IrContinue or IrYield or IrYieldBreak or IrYieldFrom or IrRefStore => [],
     _ => throw Unknown(statement)
   };
 
