@@ -75,7 +75,8 @@ public sealed class JsSemantics : IDynamicSemantics {
 
   }
 
-  private static bool IsNumeric(IrType type) => type.IsArithmetic && !type.IsEnum;
+  /// <summary>Whether a type is one of JavaScript's Number: an arithmetic type that is no enum and no other logical type (a Date's days are no Number, ADR 0011).</summary>
+  private static bool IsNumeric(IrType type) => type.IsArithmetic && !type.IsEnum && type.Logical is null;
 
   #region Elements and kinds
 
@@ -257,6 +258,8 @@ public sealed class JsSemantics : IDynamicSemantics {
   private static IrExpr? Number(IrExpr? operand, DynamicExact? element) => element switch {
     null => null,
     { Tag: not null and not IrVariantTag.F64 and not IrVariantTag.I32 } => null,
+    // A logical type such as a Date is no Number (ADR 0011).
+    { Type.Logical: not null } => null,
     { Type.Kind: IrTypeKind.F64 } => operand,
     var number when IsNumeric(number.Type) => Real(operand!),
     _ => null

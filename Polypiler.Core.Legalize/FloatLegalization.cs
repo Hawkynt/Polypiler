@@ -63,7 +63,7 @@ public static class FloatLegalization {
   /// <summary>The name of the portable implementation of an intrinsic.</summary>
   private static string Implementation(IrIntrinsic intrinsic) {
     var operation = FloatOperationTable.Of(intrinsic.Op)!;
-    return intrinsic.Arguments[0].Type == IrType.F32 ? operation.SingleName! : operation.DoubleName!;
+    return intrinsic.Arguments[0].Type.Representation == IrType.F32 ? operation.SingleName! : operation.DoubleName!;
   }
 
 }
