@@ -232,7 +232,7 @@ public static partial class IrInterpreter {
   /// <summary>A constant as the interpreter carries a value of its type.</summary>
   private static object Constant(IrType type, long value) => type.Kind switch {
     // The default of an optional field: none.
-    IrTypeKind.Optional => Absent.Value,
+    IrTypeKind.Optional => Absent.Default(type),
     IrTypeKind.Bool => value != 0,
     IrTypeKind.F32 => (float)IrOperators.Float(type, value),
     IrTypeKind.F64 => IrOperators.Float(type, value),
@@ -559,7 +559,7 @@ public static partial class IrInterpreter {
         case IrUsing scope:
           return this.Using(scope, frame);
         default:
-          return this.ExceptionStatement(statement, frame) ?? this.SequenceStatement(statement, frame) ?? throw new NotSupportedException($"Unknown statement {statement.GetType().Name}.");
+          return this.ExceptionStatement(statement, frame) ?? this.SequenceStatement(statement, frame) ?? throw IrTree.Unknown(statement);
       }
     }
 
@@ -689,7 +689,7 @@ public static partial class IrInterpreter {
         case IrHost operation:
           return this.HostOperation(operation, frame);
         default:
-          throw new NotSupportedException($"Unknown expression {expression.GetType().Name}.");
+          throw IrTree.Unknown(expression);
       }
     }
 
