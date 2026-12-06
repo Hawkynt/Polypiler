@@ -271,7 +271,7 @@ public static partial class CSharpEmitter {
   /// <param name="capabilities">The capability table, or <see langword="null"/> for <see cref="CSharpCapabilities.Default"/>.</param>
   /// <returns>The module to emit.</returns>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, CSharpProfile profile, FloatMode mode, CSharpCapabilities? capabilities = null)
-    => LibraryLegalization.Lower(SequenceFusion.Run(module), implementations, Rewrite(profile, mode, capabilities ?? CSharpCapabilities.Default));
+    => LibraryLegalization.Lower(SequenceFusion.Run(IrMissingSets.ToStructs(module)), implementations, Rewrite(profile, mode, capabilities ?? CSharpCapabilities.Default));
 
   /// <summary>
   /// The module with every operation the profile has only as a helper of the library replaced by the

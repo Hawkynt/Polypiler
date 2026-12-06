@@ -574,7 +574,7 @@ public static partial class JavaScriptEmitter {
       var start = statements.Count;
       this._previous = false;
       this._coalesced = false;
-      this._undefined = function.IsPublic && function.Absent == IrAbsent.Undefined && function.ReturnType.IsOptional;
+      this._undefined = function.IsPublic && function.Absent == IrAbsent.Undefined && function.ReturnType.IsOptional && function.ReturnType.Missing == IrMissing.Null;
       this._generator = false;
       var pointers = this.Pointers(function, skipped);
       if (IrSequences.IsIterator(function))
@@ -667,7 +667,7 @@ public static partial class JavaScriptEmitter {
           statements.Add(new JsBlock(this.Statements(block)));
           break;
         case IrDeclare declare:
-          var initializer = declare.Initializer is null ? null : this.Value(declare.Initializer);
+          var initializer = declare.Initializer is null ? this.Unset(declare.Local.Type) : this.Value(declare.Initializer);
           var keyword = this.Let;
           statements.Add(new JsVariableDeclaration(keyword, [new JsDeclarator(this.Declare(declare.Local), initializer)]));
           break;
