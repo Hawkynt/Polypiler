@@ -393,6 +393,10 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
       this.Refuse(node, PythonFrontend.UnsupportedDescriptor, "'@' is not supported by the Python frontend");
   }
 
+  /// <summary>The refusal of an attribute reached by its name as a value.</summary>
+  private string Dynamic(string name, IReadOnlyList<PyNode> arguments)
+    => $"attribute '{name}' of class '{(arguments.Count > 0 ? this.Quote(arguments[0]) : "")}' is created dynamically; only attributes assigned in __init__ or declared as dataclass fields are imported";
+
   private Binding Resolve(PyNode name) => ScopeResolver.Resolve(this._function, module, name.Text("id")!, bound, name);
 
   private void Expression(PyNode expression) {
@@ -658,6 +662,17 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
               this.Expression(named);
 
           return;
+        // hasattr and getattr of a module by a constant name (#2052): what CPython answers on the platform; of anything else, refused by name.
+        case "hasattr" or "getattr":
+          if (AttributeTest.Of(call, module, this.Resolve) is not { } test) {
+            this.Refuse(callee, PythonFrontend.DynamicAttributeDescriptor, this.Dynamic(name, arguments));
+            return;
+          }
+
+          if (test.Default is { } fallback)
+            this.Expression(fallback);
+
+          return;
         case "zip" when arguments.Count != 2:
           this.Refuse(call, PythonFrontend.UnsupportedSequenceDescriptor, "sequence operation 'zip of other than two sequences' is not supported by the Python frontend");
           return;
@@ -670,8 +685,7 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
       }
     } else if (name is not null && binding == Binding.Unknown) {
       var (descriptor, message) = name switch {
-        "getattr" or "setattr" or "hasattr" or "delattr" or "vars" => (PythonFrontend.DynamicAttributeDescriptor,
-          $"attribute '{name}' of class '{(arguments.Count > 0 ? this.Quote(arguments[0]) : "")}' is created dynamically; only attributes assigned in __init__ or declared as dataclass fields are imported"),
+        "setattr" or "delattr" or "vars" => (PythonFrontend.DynamicAttributeDescriptor, this.Dynamic(name, arguments)),
         "frozenset" => (PythonFrontend.UnsupportedDictDescriptor, $"dict or set operation '{this.Quote(call)}' is not supported by the Python frontend"),
         "hex" or "oct" or "bin" or "ascii" => (PythonFrontend.UnsupportedStringDescriptor, $"string operation '{this.Quote(call)}' is not supported by the Python frontend"),
         "memoryview" or "iter" or "next" => (PythonFrontend.UnsupportedSequenceDescriptor, $"sequence operation '{name}' is not supported by the Python frontend"),
