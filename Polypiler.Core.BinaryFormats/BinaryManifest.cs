@@ -55,7 +55,7 @@ public sealed record ManifestImport(ulong Slot, string Symbol, string? Library, 
 public sealed class BinaryManifest {
 
   /// <summary>The containers the field <c>container</c> may name.</summary>
-  public static readonly ImmutableArray<string> Containers = ["com", "elf", "pe", "raw"];
+  public static readonly ImmutableArray<string> Containers = ["com", "elf", "mz", "pe", "raw"];
 
   /// <summary>The fields <see cref="CheckAgainst"/> compares.</summary>
   public static readonly ImmutableArray<string> CheckedFields = ["isa", "mode", "byteOrder", "container", "loadAddress"];

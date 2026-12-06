@@ -112,7 +112,7 @@ For these, the frontend *lifts* (decodes and recovers semantics) and the backend
 | GCC GIMPLE / GENERIC | GCC's own intermediate language, per GCC version | — | — | Feasibility study first: reached through a GCC plugin or dump, never through LLVM |
 | MOS 6502 | NMOS; 65C02 and 65C816 as variants | ⚠️ | — | Images load under a machine profile (built in: `c64`, `mos6502-bare`) from raw binaries, PRG files and `ca65` listings; the 151 documented NMOS opcodes decode in all 13 addressing modes (`Mos6502Decoder`, checked against `da65`), the 105 undocumented ones are refused; nothing is lifted yet. |
 | Zilog Z80 / Intel 8080 | | — | — | |
-| 8086 / x86-16 | real mode, DOS `MZ` and `COM` | ⚠️ | — | Explicit `COM` manifests load original bytes and the PSP-relative entry through the binary-image API. The typed decoder covers 8086 immediate word moves, software interrupts and near returns. |
+| 8086 / x86-16 | real mode, DOS `MZ` and `COM` | ⚠️ | — | Explicit `COM` manifests and DOS `MZ`/`ZM` executables load original bytes, entry addresses, recorded `SegmentBaseRelative` relocations and trailing overlays through the binary-image API without mutating file bytes (`MzReader`, `MzCodec`, `ComCodec`). The typed decoder covers 8086 immediate word moves, software interrupts and near returns. |
 | x86 (32-bit) / x64 | integer core; extensions in the table below | — | — | |
 | ARM32 / Thumb, AArch64 | AAPCS, AAPCS64 | — | — | |
 | Commodore BASIC tokenized | C64 PRG; VIC-20, C128 | — | — | |

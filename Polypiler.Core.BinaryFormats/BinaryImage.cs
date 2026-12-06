@@ -194,7 +194,10 @@ public enum RelocationKind {
   ImageRelative,
 
   /// <summary>A padding record with no relocation effect.</summary>
-  Padding
+  Padding,
+
+  /// <summary>A 16-bit DOS segment word to which the loader adds the load segment in paragraphs.</summary>
+  SegmentBaseRelative
 
 }
 
