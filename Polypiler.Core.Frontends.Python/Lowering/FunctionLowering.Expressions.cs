@@ -137,6 +137,8 @@ internal sealed partial class FunctionLowering {
         return (new IrGlobalRef(global.Ir!), global.Type);
       case Binding.Import when this._module.Imports[id] is { User: null, Module: "sys", Name: { } member } && LibraryCallMap.SysValue(member) is not null:
         return this.SysValue(name, member);
+      case Binding.Import when this._module.Imports[id] is { User: null, Module: "os", Name: { } member } && LibraryCallMap.OsValue(member) is { } type:
+        return (this.OsValue(member), type);
       case Binding.Import when LibraryCallMap.Constant(this._module.Imports[id], null) is { } constant:
         return (constant.Value, constant.Type);
       case Binding.Import when this._module.Imports[id] is { User: { } user, Name: { } imported } && user.Constants.TryGetValue(imported, out var held):
@@ -396,6 +398,11 @@ internal sealed partial class FunctionLowering {
 
     if (ops.Count == 1 && this.VersionComparison(expression.Node("left")!, ops[0].Kind, operands[0]) is { } folded)
       return folded;
+
+    if (ops.Count == 1 && ops[0].Kind is "In" or "NotIn" && this.Scope.LibraryModule(operands[0]) == "os.environ") {
+      var set = Not(new IrIsNull(IrHost.Of(IrHostOp.Environment, this.EnvironmentKey(expression.Node("left")!))));
+      return ops[0].Kind == "In" ? set : Not(set);
+    }
 
     var left = this.Operand(expression.Node("left")!, ops[0].Kind);
     IrExpr? result = null;

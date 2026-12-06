@@ -361,7 +361,7 @@ internal sealed partial class FunctionLowering {
     if (module == "struct")
       return this.Struct(call, name);
 
-    if (module is "os" or "os.path")
+    if (module is "os" or "os.path" or "os.environ")
       return this.Os(call, module, name);
 
     if (module is "sys" or "sys.stdout" or "sys.stderr")
