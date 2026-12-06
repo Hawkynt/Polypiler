@@ -8002,6 +8002,11 @@
       "bytes": 3735
     },
     {
+      "path": "tests/fixtures/python/decode/golden/decode.golden",
+      "sha256": "7488ab48aa4f6462d3eaf22fb6fbc12d43b012fdd57db14944f237a78a039207",
+      "bytes": 17264
+    },
+    {
       "path": "tests/fixtures/python/dictupdate/golden/dictupdate.golden",
       "sha256": "06cacfd5194574222bcb8919cd310c83983018c3394702151223bb85466a3ff7",
       "bytes": 7916

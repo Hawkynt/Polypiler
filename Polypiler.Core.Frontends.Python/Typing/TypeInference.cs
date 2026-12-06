@@ -330,7 +330,8 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
     while (common.Name != "BaseException" && !named.All(candidate => candidate.DerivesFrom(common)))
       common = common.Base ?? Classes.Builtin(common.Name == "Exception" ? "BaseException" : "Exception");
 
-    return common;
+    // A handler of ValueError in an import that decodes also holds a UnicodeDecodeError, which is no ValueError in the IR (#1854).
+    return modules.Any(module => module.Decodes) && named.Any(Classes.IsValueError) ? Classes.Builtin("Exception") : common;
   }
 
   /// <summary>The loop variables of a <c>for</c> or a comprehension: the elements of what it iterates.</summary>

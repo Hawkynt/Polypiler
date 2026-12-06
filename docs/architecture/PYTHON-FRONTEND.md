@@ -235,7 +235,17 @@ CPython are described under [semantics tables](../reference/variants.md#semantic
   distinct ones. `b = a` aliases, `a[:]`, `list(a)` and `a.copy()` copy.
 - **Methods**: `append`, `pop()` (`IndexError` when empty), `extend` (of the elements the argument has
   when the call starts, so `a.extend(a)` doubles), `copy`; `str.encode()` to UTF-8
-  (`UnicodeEncodeError` for a lone surrogate). The list methods of #1831 are helpers of
+  (`UnicodeEncodeError` for a lone surrogate); `b.decode(encoding, errors)` of bytes or a bytearray
+  and `str(b, encoding, errors)` (#1854, `PythonHelpers.Decode.cs`), each argument by position or by
+  name. Only a constant encoding is accepted. It may be UTF-8, ASCII or Latin-1 under any alias of
+  CPython's `encodings.aliases`, compared as `codecs.lookup` normalizes it. The handler must also be
+  a constant: `strict`, `replace` or `ignore`. UTF-8 is read as CPython's decoder reads it. An
+  invalid start byte, an invalid continuation (surrogates, overlong forms and values beyond U+10FFFF
+  among them) and a sequence the end cuts off are each one invalid part. `strict` raises
+  `UnicodeDecodeError` with CPython's message, for example "'utf-8' codec can't decode byte 0xff in
+  position 0: invalid start byte". `replace` puts one U+FFFD in its place, and `ignore` leaves it
+  out. Any other encoding or handler is `PLY1822`, as is either one given as a variable.
+  The list methods of #1831 are helpers of
   `PythonHelpers.Lists.cs` that do what CPython's `listobject.c` does: `insert(i, x)` with `i` from
   the end where it is negative and held to 0 .. `len`; `index(x[, start[, end]])` with the bounds
   clamped as a slice's (`ValueError: list.index(x): x not in list`); `count(x)`; `remove(x)`
@@ -423,8 +433,11 @@ there, as CPython does.
 The OS exceptions (#1761) are the IR's error of the host, `IoError` (ADR 0010): `OSError`, with
 `IOError` and `EnvironmentError` the same class, is `IoError`; `FileNotFoundError`, `PermissionError`,
 `FileExistsError`, `IsADirectoryError` and `NotADirectoryError` are `IoError` of one kind each, and
-`UnicodeDecodeError` is `IoError` of invalid data, which `except OSError` does not select, as in
-Python. `e.errno` is the number POSIX gives the kind (`ENOENT` 2, `EACCES` 13, `EEXIST` 17, `EISDIR`
+`UnicodeDecodeError` is `IoError` of invalid data, made with `IoErrorOfKind` (#1851). As in Python,
+`except OSError` does not select it. In an import that decodes (`decode`, `str(b, encoding)` or
+`open`), `except ValueError` and `isinstance(e, ValueError)` select it as well (#1854), and the
+variable of that handler is an `Exception`. `isinstance` against an OS exception tests the kind as
+its handler does. `e.errno` is the number POSIX gives the kind (`ENOENT` 2, `EACCES` 13, `EEXIST` 17, `EISDIR`
 21, `ENOTDIR` 20; 0 for an error the host does not classify), `e.filename` the path, `e.strerror` the
 platform's message. A `try` one of whose handlers selects a kind is lowered as Python's handlers are:
 one clause that catches every exception and tests each handler in its order - its class, then the
@@ -560,7 +573,9 @@ Beside `py-number-widened`, `py-int-power-sign` and `py-complex-power`:
   made with `chr`, is one code point where Python has two.
 - The OS exceptions are told apart by the kind of the IR's error: an `OSError` the program raises
   itself, `FileNotFoundError("x")` included, is of no kind, so a handler of a subclass does not select
-  it; `UnicodeDecodeError` is no `ValueError` to a handler; and `e.errno` is 0, not `None`, for an
+  it, nor does `isinstance`; an import that cannot decode cannot raise `UnicodeDecodeError`, so only
+  an import that decodes treats it as a `ValueError` - in a handler and in `isinstance`, which tests
+  the kind of the error as a handler does (#1854); and `e.errno` is 0, not `None`, for an
   error the host does not classify, `io.UnsupportedOperation` among them. Opening a directory raises
   `IsADirectoryError` on every system, where CPython on Windows raises `PermissionError`.
 - `sys`: `e.code` of `sys.exit("message")` is `None`, not the message, and of `sys.exit(True)` 1, not

@@ -103,7 +103,7 @@ internal sealed class Classes {
     "ZeroDivisionError" or "OverflowError" => "ArithmeticError",
     "BaseException" or "Exception" => null,
     _ when PyOsErrors.Subclasses.ContainsKey(name) => "OSError",
-    // UnicodeDecodeError is a ValueError in Python; the import catches it as the IR's error of invalid data only.
+    // UnicodeDecodeError is a ValueError in Python: a handler of ValueError also catches the IR's error of invalid data (#1854).
     "UnicodeDecodeError" => "ValueError",
     _ => "Exception"
   };
@@ -116,6 +116,9 @@ internal sealed class Classes {
     => type.Name == "LookupError" && type.Kind == ClassKind.BuiltinException
       ? [type.Ir!, IrExceptionClass.IndexOutOfRangeException, IrExceptionClass.KeyNotFoundException]
       : [type.Ir!];
+
+  /// <summary>Whether a class is the built-in <c>ValueError</c>, whose handler also catches <c>UnicodeDecodeError</c>.</summary>
+  public static bool IsValueError(ClassModel type) => type.Kind == ClassKind.BuiltinException && type.Name == "ValueError";
 
   /// <summary>
   /// The kind of the IR's error of the host a handler of a built-in selects (#1761): a subclass of

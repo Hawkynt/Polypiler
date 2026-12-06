@@ -369,6 +369,7 @@ internal static class ExpressionTypes {
       (PyKind.Dict, "setdefault") => receiver.Element!,
       (PyKind.Dict or PyKind.Set, "clear" or "update") or (PyKind.Set, "add" or "remove" or "discard") => PyType.None,
       (PyKind.Str, "encode") => PyType.Bytes,
+      (PyKind.Bytes or PyKind.ByteArray, "decode") => PyType.Str,
       (PyKind.Str, "join" or "replace" or "strip" or "lstrip" or "rstrip" or "format") => PyType.Str,
       (PyKind.Str, "split" or "rsplit" or "splitlines") => PyType.List(PyType.Str),
       (PyKind.Str, "startswith" or "endswith") => PyType.Bool,
