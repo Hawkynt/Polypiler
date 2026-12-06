@@ -43,7 +43,11 @@ public static partial class PythonEmitter {
   private static readonly (string Name, string Base)[] _declaredExceptions = [
     ("ArgumentOutOfRangeError", "ValueError"),
     ("FormatError", "ValueError"),
-    ("InvalidCastError", "TypeError")
+    ("InvalidCastError", "TypeError"),
+    // What .NET throws for a library or an entry point that is not there, which derive from no
+    // exception the IR knows (#1379).
+    ("DllNotFoundError", "Exception"),
+    ("EntryPointNotFoundError", "Exception")
   ];
 
   private sealed partial class Writer {

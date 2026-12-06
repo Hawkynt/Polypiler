@@ -43,7 +43,7 @@ public sealed class PythonFixtureTests {
     }
 
     if (run.Module.ForeignFunctions.Count > 0) {
-      Assert.Pass("module declares native foreign functions; native calls are verified by dedicated interop tests");
+      Assert.Pass("module declares native foreign functions: PythonInteropTests compares its native calls with .NET's");
       return;
     }
 
