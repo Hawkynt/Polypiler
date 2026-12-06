@@ -96,6 +96,13 @@ internal sealed partial class FunctionLowering {
     if (container.Type.Kind == PyKind.Dict)
       return this.DictItem(subscript, container, this.Value(index, container.Type.Key));
 
+    // A constant index of a named tuple reads its field; any other index needs the fields of one type (#2099).
+    if (container.Type.Kind == PyKind.Object && container.Type.Class!.Item(Constants.Integer(index)) is { Ir: { } field } item)
+      return (new IrFieldLoad(container.Value, field), item.Type);
+
+    if (container.Type is { Kind: PyKind.Object, Class: { Kind: ClassKind.NamedTuple } record } && !record.IrMethods.ContainsKey("__getitem__"))
+      throw this.Unsupported(subscript, $"the index {this.Quote(index)} of {this.Quote(subscript.Node("value")!)}, {record.FieldTypes},");
+
     if (container.Type.Kind == PyKind.Object) {
       var getter = container.Type.Class!.IrMethods.GetValueOrDefault("__getitem__")
         ?? throw this.Unsupported(subscript, $"{this.Quote(subscript)} of an object of {container.Type.Class.Name}, which has no __getitem__, and raises TypeError");

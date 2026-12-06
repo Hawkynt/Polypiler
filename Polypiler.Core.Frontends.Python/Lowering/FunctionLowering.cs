@@ -405,6 +405,16 @@ internal sealed partial class FunctionLowering {
   private IEnumerable<IrStmt> UnpackValue(PyNode targets, PyNode value) {
     var names = targets.Nodes("elts");
     var tuple = this.TakenApart(value);
+    // A named tuple gives its fields in their order (#2099).
+    if (tuple.Type is { Kind: PyKind.Object, Class: { Kind: ClassKind.NamedTuple } record } && record.Fields.Count == names.Count) {
+      var setup = new List<IrStmt>();
+      var whole = this.Once(tuple, setup);
+      foreach (var (name, field) in names.Zip(record.Fields))
+        setup.AddRange(this.Store(name, (new IrFieldLoad(whole.Value, field.Ir!), field.Type)));
+
+      return setup;
+    }
+
     if (tuple.Type.Kind != PyKind.Tuple || tuple.Type.Items.Count != names.Count)
       throw this.Unsupported(value, $"unpacking {this.Quote(value)} of the type {tuple.Type} into {names.Count} names");
 
