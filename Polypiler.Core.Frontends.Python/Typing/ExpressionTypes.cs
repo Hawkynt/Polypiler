@@ -291,8 +291,9 @@ internal static class ExpressionTypes {
         return PyType.Tuple([quotient, quotient]);
       case "dict":
         return types.Count == 0 ? PyType.Dict(PyType.Unknown, PyType.Unknown) : First().Kind == PyKind.Dict ? First() : PyType.Unknown;
-      case "set":
-        return types.Count == 0 ? PyType.Set(PyType.Unknown) : Element(First()) is { } member ? PyType.Set(member) : PyType.Unknown;
+      case "set" or "frozenset":
+        var frozen = name == "frozenset";
+        return types.Count == 0 ? PyType.Set(PyType.Unknown, frozen) : Element(First()) is { } member ? PyType.Set(member, frozen) : PyType.Unknown;
       case "list" or "sorted":
         return types.Count == 0 ? PyType.List(PyType.Unknown) : Element(First()) is { } element ? PyType.List(element.Kind == PyKind.Bool && First().IsBytes ? PyType.Int : element) : PyType.Unknown;
       case "reversed":

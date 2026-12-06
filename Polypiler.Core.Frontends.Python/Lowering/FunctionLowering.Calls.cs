@@ -311,6 +311,8 @@ internal sealed partial class FunctionLowering {
           "bytearray" => value.Type.Kind == PyKind.ByteArray,
           "list" => value.Type.Kind == PyKind.List,
           "tuple" => value.Type.Kind == PyKind.Tuple,
+          "set" => value.Type is { Kind: PyKind.Set, IsFrozen: false },
+          "frozenset" => value.Type is { Kind: PyKind.Set, IsFrozen: true },
           _ => throw this.Unsupported(call, $"isinstance of a value of the type {value.Type} against {this.Quote(named)}")
         };
         if (value.Value is not (IrLocalRef or IrConst or IrStrConst))

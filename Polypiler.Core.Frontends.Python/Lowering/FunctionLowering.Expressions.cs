@@ -515,7 +515,9 @@ internal sealed partial class FunctionLowering {
     if (a.IsBytes && b.IsBytes)
       return this.Effect(this.Helpers.BytesEqual(left.Value, right.Value));
 
-    if (left.Type != right.Type && !(left.Type.Kind == PyKind.List && right.Type.Kind == PyKind.List && PyTypes.Join(left.Type, right.Type) is not null))
+    // A set equals a frozenset of the same elements.
+    if (left.Type != right.Type && !(left.Type.Kind == PyKind.List && right.Type.Kind == PyKind.List && PyTypes.Join(left.Type, right.Type) is not null)
+        && !(left.Type.Kind == PyKind.Set && right.Type.Kind == PyKind.Set && left.Type.Element == right.Type.Element))
       throw this.Unsupported(node, $"== of the types {left.Type} and {right.Type}");
 
     return this.SameTypeEquality(node, left.Value, right.Value, left.Type);

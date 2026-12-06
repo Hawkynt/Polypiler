@@ -78,12 +78,13 @@ internal enum PyKind {
 /// </summary>
 internal sealed class PyType : IEquatable<PyType> {
 
-  private PyType(PyKind kind, PyType? element = null, IReadOnlyList<PyType>? items = null, ClassModel? @class = null, PyType? key = null) {
+  private PyType(PyKind kind, PyType? element = null, IReadOnlyList<PyType>? items = null, ClassModel? @class = null, PyType? key = null, bool frozen = false) {
     this.Kind = kind;
     this.Element = element;
     this.Items = items ?? [];
     this.Class = @class;
     this.Key = key;
+    this.IsFrozen = frozen;
   }
 
   /// <summary>The shape.</summary>
@@ -94,6 +95,9 @@ internal sealed class PyType : IEquatable<PyType> {
 
   /// <summary>The key type of a dict; otherwise <see langword="null"/>.</summary>
   public PyType? Key { get; }
+
+  /// <summary>Whether a set is a <c>frozenset</c>, which nothing changes; a frozenset and a set are two types.</summary>
+  public bool IsFrozen { get; }
 
   /// <summary>The types of the positions of a tuple; empty for every other type.</summary>
   public IReadOnlyList<PyType> Items { get; }
@@ -149,8 +153,8 @@ internal sealed class PyType : IEquatable<PyType> {
   /// <summary>A dict from keys of a type to values of a type.</summary>
   public static PyType Dict(PyType key, PyType value) => new(PyKind.Dict, value, key: key);
 
-  /// <summary>A set of elements of a type.</summary>
-  public static PyType Set(PyType element) => new(PyKind.Set, element);
+  /// <summary>A set of elements of a type, or a <c>frozenset</c> of them.</summary>
+  public static PyType Set(PyType element, bool frozen = false) => new(PyKind.Set, element, frozen: frozen);
 
   /// <summary>A value of several scalar types.</summary>
   public static PyType Variant { get; } = new(PyKind.Variant);
@@ -175,7 +179,8 @@ internal sealed class PyType : IEquatable<PyType> {
 
   /// <inheritdoc/>
   public bool Equals(PyType? other)
-    => other is not null && this.Kind == other.Kind && Equals(this.Element, other.Element) && Equals(this.Key, other.Key) && ReferenceEquals(this.Class, other.Class) && this.Items.SequenceEqual(other.Items);
+    => other is not null && this.Kind == other.Kind && Equals(this.Element, other.Element) && Equals(this.Key, other.Key) && ReferenceEquals(this.Class, other.Class) && this.Items.SequenceEqual(other.Items)
+      && this.IsFrozen == other.IsFrozen;
 
   /// <inheritdoc/>
   public override bool Equals(object? obj) => this.Equals(obj as PyType);
@@ -205,7 +210,7 @@ internal sealed class PyType : IEquatable<PyType> {
     PyKind.Iterator => $"Iterator[{this.Element}]",
     PyKind.Table => $"tuple[{this.Element}, ...]",
     PyKind.Dict => $"dict[{this.Key}, {this.Element}]",
-    PyKind.Set => $"set[{this.Element}]",
+    PyKind.Set => $"{(this.IsFrozen ? "frozenset" : "set")}[{this.Element}]",
     PyKind.Variant => "None | bool | int | float | str",
     PyKind.File => this.Element!.Kind == PyKind.Bytes ? "BufferedIOBase" : "TextIOWrapper",
     _ => "unknown"
@@ -305,8 +310,8 @@ internal static class PyTypes {
           PyKind.Iterator => PyType.Iterator(element),
           _ => PyType.Table(element)
         } : null;
-      case PyKind.Set:
-        return Exact(first.Element!, second.Element!) is { } member ? PyType.Set(member) : null;
+      case PyKind.Set when first.IsFrozen == second.IsFrozen:
+        return Exact(first.Element!, second.Element!) is { } member ? PyType.Set(member, first.IsFrozen) : null;
       case PyKind.Dict:
         return Exact(first.Key!, second.Key!) is { } key && Exact(first.Element!, second.Element!) is { } value ? PyType.Dict(key, value) : null;
       case PyKind.Tuple when first.Items.Count == second.Items.Count:

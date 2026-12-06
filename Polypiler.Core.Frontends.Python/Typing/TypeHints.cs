@@ -15,7 +15,7 @@ namespace Polypiler.Core.Frontends.Python.Typing;
 internal static class TypeHints {
 
   /// <summary>The names a hint gives the supported types, for the message of an unsupported one.</summary>
-  public const string Supported = "int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K] (K an int, a bool, a str or a plain class), T | None and the classes of the module";
+  public const string Supported = "int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K], frozenset[K] (K an int, a bool, a str or a plain class), T | None and the classes of the module";
 
   /// <summary>The type a hint names, or <see langword="null"/> for a hint the import does not know.</summary>
   public static PyType? Of(PyNode hint, ModuleModel module) {
@@ -146,8 +146,8 @@ internal static class TypeHints {
         return PyType.List(element);
       case "dict" or "Dict" when types is [{ } key, { } value] && PyTypes.Keyable(key) && PyTypes.Mappable(value):
         return PyType.Dict(key, value);
-      case "set" or "Set" when types is [{ } member] && PyTypes.Keyable(member):
-        return PyType.Set(member);
+      case "set" or "Set" or "frozenset" or "FrozenSet" when types is [{ } member] && PyTypes.Keyable(member):
+        return PyType.Set(member, name is "frozenset" or "FrozenSet");
       case "tuple" or "Tuple" when types.Count > 0 && types.All(item => item is not null && item.Kind != PyKind.None):
         return PyType.Tuple([.. types!]);
       case "Optional" when types is [{ } underlying] && PyTypes.Optionable(underlying):
