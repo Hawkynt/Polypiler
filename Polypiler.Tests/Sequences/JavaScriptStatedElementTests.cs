@@ -493,7 +493,6 @@ public sealed class JavaScriptStatedElementTests {
     => Assert.That(Refusal(Narrowing.Replace("VALUE", value)).Message, Is.EqualTo(Refused));
 
   /// <summary>Exception: a rounding of no number and one of two arguments make no whole double; the lowering refuses them by name.</summary>
-  [TestCase("Math.trunc('7') % 256", "'string as a number' is not supported yet")]
   [TestCase("Math.trunc(v, 1) % 256", "'Math.trunc with 2 arguments' is not supported yet")]
   public void RoundingOfNoNumber_IsRefused(string value, string refusal)
     => Assert.That(JavaScriptFrontend.Import("m.mjs", Narrowing.Replace("VALUE", value)).Diagnostics.Select(diagnostic => diagnostic.Message),

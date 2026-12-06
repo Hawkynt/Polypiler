@@ -14,7 +14,7 @@ public static partial class PerlEmitter {
     private string DefaultValue(IrType type) {
       if (type.IsOptional || type.IsNullable)
         return "undef";
-      if (type == IrType.Bool)
+      if (type.Representation == IrType.Bool)
         return "0";
       if (type.IsFloat)
         return "0.0";
@@ -213,7 +213,7 @@ public static partial class PerlEmitter {
     }
 
     private string EmitListSearch(IrType element, string list, string value, bool returnIndex) {
-      var cmp = element == IrType.String ? "$_l->[$_i] eq $_v" : "$_l->[$_i] == $_v";
+      var cmp = element.Representation == IrType.String ? "$_l->[$_i] eq $_v" : "$_l->[$_i] == $_v";
       var found = returnIndex ? "$_i" : "1";
       var missing = returnIndex ? "-1" : "0";
       return $"do {{ my ($_l, $_v) = ({list}, {value}); my $_res = {missing}; for my $_i (0 .. $#$_l) {{ if ({cmp}) {{ $_res = {found}; last; }} }} $_res }}";
@@ -266,7 +266,7 @@ public static partial class PerlEmitter {
       if (lambda.Parameters.Count > 0)
         text.Append("        my (").AppendJoin(", ", lambda.Parameters.Select(this.LocalName)).Append(") = @_;\n");
       this.EmitBlockStatements(lambda.Body, text, 2);
-      if (lambda.ReturnType == IrType.Void && !EndsWithReturn(lambda.Body))
+      if (lambda.ReturnType.Representation == IrType.Void && !EndsWithReturn(lambda.Body))
         text.Append("        return;\n");
       text.Append("    }");
 
@@ -360,7 +360,7 @@ public static partial class PerlEmitter {
 
       if (usesRet) {
         var resultType = this._currentFunction?.ReturnType is { IsAsync: true } asyncType ? asyncType.Element! : this._currentFunction?.ReturnType;
-        var replayVal = this._isIterator || resultType == IrType.Void ? null : retVal;
+        var replayVal = this._isIterator || resultType?.Representation == IrType.Void ? null : retVal;
         text.Append(pad).Append("if (").Append(retFlag).Append(") {\n");
         this.EmitOuterReturn(replayVal, text, indent + 1);
         text.Append(pad).Append("}\n");

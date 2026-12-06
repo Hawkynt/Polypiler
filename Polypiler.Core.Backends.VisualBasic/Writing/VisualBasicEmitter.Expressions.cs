@@ -32,14 +32,14 @@ public static partial class VisualBasicEmitter {
     private static bool Pure(IrExpr expression) => expression switch {
       IrConst or IrStrConst or IrLocalRef or IrGlobalRef or IrConstRef => true,
       IrUnary { Op: IrUnaryOp.NegateChecked } => false,
-      IrUnary { Operand: var operand, Type: var type } => !type.IsLong && Pure(operand) || type.IsFloat && Pure(operand) || type == IrType.Bool && Pure(operand),
+      IrUnary { Operand: var operand, Type: var type } => !type.IsLong && Pure(operand) || type.IsFloat && Pure(operand) || type.Representation == IrType.Bool && Pure(operand),
       IrBinary { Op: IrBinaryOp.Divide or IrBinaryOp.Remainder, Left.Type.IsFloat: false } => false,
       IrBinary { Op: IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked or IrBinaryOp.MultiplyChecked } => false,
       // Visual Basic's floating-point arithmetic raises an error where IEEE 754 gives an infinity or a NaN.
       IrBinary { Left.Type.IsFloat: true, Op: < IrBinaryOp.Equal } => false,
       IrBinary { Left.Type.IsLong: true, Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply or IrBinaryOp.ShiftLeft or IrBinaryOp.ShiftRight or IrBinaryOp.ShiftRightLogical } => false,
       IrBinary binary => Pure(binary.Left) && Pure(binary.Right),
-      IrConvert { Contract: IrConversion.Wrap, Operand: var operand, Type: var type } => !operand.Type.IsFloat && !(type.IsFloat && type == IrType.F32 && operand.Type == IrType.F64) && Pure(operand),
+      IrConvert { Contract: IrConversion.Wrap, Operand: var operand, Type: var type } => !operand.Type.IsFloat && !(type.IsFloat && type.Representation == IrType.F32 && operand.Type.Representation == IrType.F64) && Pure(operand),
       IrConditional conditional => Pure(conditional.Condition) && Pure(conditional.WhenTrue) && Pure(conditional.WhenFalse),
       IrFieldLoad load => Pure(load.Target),
       _ => false
@@ -287,7 +287,7 @@ public static partial class VisualBasicEmitter {
       var operands = this.Sequence([binary.Left, binary.Right]);
       var (left, right) = (operands[0], operands[1]);
       // Of two truth values the IR compares only for equality.
-      if (type == IrType.Bool)
+      if (type.Representation == IrType.Bool)
         return new VbBinary(left, binary.Op == IrBinaryOp.Equal ? "=" : "<>", right);
 
       if (type.IsFloat)
@@ -326,7 +326,7 @@ public static partial class VisualBasicEmitter {
 
       // A Single is rounded to binary32 after every operation, also where an interpreter computes in Double.
       var result = new VbBinary(left, symbol, right);
-      return type == IrType.F32 ? new VbCall(new VbName("CSng"), [result]) : result;
+      return type.Representation == IrType.F32 ? new VbCall(new VbName("CSng"), [result]) : result;
     }
 
     /// <summary>Whether an <c>i32</c> operand holds a value of at most 16 bits, so that a sum, difference or product of two cannot leave 32 bits.</summary>
@@ -644,7 +644,7 @@ public static partial class VisualBasicEmitter {
       var arguments = this.Sequence(intrinsic.Arguments);
       var first = intrinsic.Arguments.Count > 0 ? intrinsic.Arguments[0].Type : IrType.Void;
       if (first.IsFloat) {
-        VbExpression Rounded(VbExpression result) => first == IrType.F32 ? Call("CSng", result) : result;
+        VbExpression Rounded(VbExpression result) => first.Representation == IrType.F32 ? Call("CSng", result) : result;
         switch (op) {
           case IrIntrinsicOp.Sqrt:
             return Rounded(Call("Sqr", arguments[0]));
@@ -694,10 +694,10 @@ public static partial class VisualBasicEmitter {
         case IrIntrinsicOp.StrRepeat when !intrinsic.Arguments[0].Type.IsString:
           return this.CallHelper(VisualBasicHelpers.Repeat, Call("ChrW", arguments[0]), arguments[1]);
         case IrIntrinsicOp.FormatVisualBasic when NumberTextOperations.SeparatorOf(intrinsic) is { } separator:
-          return this.CallHelper(first == IrType.F32 ? VisualBasicHelpers.FormatSingle : VisualBasicHelpers.FormatDouble, arguments[0], new VbString(separator.ToString()));
+          return this.CallHelper(first.Representation == IrType.F32 ? VisualBasicHelpers.FormatSingle : VisualBasicHelpers.FormatDouble, arguments[0], new VbString(separator.ToString()));
         case IrIntrinsicOp.ParseDotNet when intrinsic.Type.IsFloat:
           var parsed = this.CallHelper(VisualBasicHelpers.ParseDouble, arguments[0]);
-          return intrinsic.Type == IrType.F32 ? Call("CSng", parsed) : parsed;
+          return intrinsic.Type.Representation == IrType.F32 ? Call("CSng", parsed) : parsed;
         case IrIntrinsicOp.FormatRadix when intrinsic.Arguments is [_, IrConst { Value: var radix }, IrConst { Value: 1 }, IrConst { Value: var upper }, IrConst { Value: var radixMode }]:
           return this.FormatRadix(intrinsic.Arguments[0].Type, arguments[0], radix, upper != 0, (RadixMode)radixMode) ?? this.Inexpressible(op.ToString());
         default:
