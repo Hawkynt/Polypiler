@@ -119,7 +119,10 @@ where the `def` stands. The value of an expression is worked out by lowering it 
 running the IR in the interpreter; the source is never run. What the statements may hold is constant:
 numbers, strings, bytes, tuples, and lists of ints, floats or enum members built by displays or
 comprehensions, which become global arrays nothing writes. A module-level call of a function or a
-class of the module, an object, and a statement that raises at import are `PLY1810`; a name
+class of the module, an object, and a statement that raises at import are `PLY1810`, and so is a
+default that calls a function or a class of the module, of a function, a method, a nested function
+or a dataclass field (#1380); a default of a built-in call such as `abs(-3)`, or of an enum member by its value such as `E(2)`,
+is evaluated once. A name
 functions assign through `global` is a global variable of the IR: a number, a truth value or a str,
 or a variant where functions assign it values of several of these types (#1985).
 
