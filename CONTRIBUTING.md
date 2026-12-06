@@ -55,7 +55,8 @@ to claim issues. Once you're on the list, `/claim` works on every `state:ready` 
   published document, a toolchain of the lock, or a pinned upstream file - and never Polypiler.
   Each has a lock file of its own, `tests/fixtures/golden.lock/<path of the golden file>.sha256`,
   holding `<sha256> <bytes>` and a line break, so two pull requests that change different golden
-  files never touch the same lock line (#2085); `polypiler-tooling integrity check` compares them, and in CI also refuses a commit that changes one
+  files never touch the same lock line (#2085; a branch made before then moves over with
+  `tooling/golden/migrate-lock.sh`); `polypiler-tooling integrity check` compares them, and in CI also refuses a commit that changes one
   together with code (`--base`). A deliberate change - regenerated with the reference tool, never
   edited to fit the output - is recorded with `integrity seal <path>...` and a line
   `- <path>: <reason> (source: <source>)` in a file of its own,
