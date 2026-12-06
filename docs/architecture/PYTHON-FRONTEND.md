@@ -123,7 +123,8 @@ turn - the functions see the last one - and a parameter's default is the value i
 where the `def` stands. The value of an expression is worked out by lowering it as a function would and
 running the IR in the interpreter; the source is never run. What the statements may hold is constant:
 numbers, strings, bytes, tuples, and lists of ints, floats or enum members built by displays or
-comprehensions, which become global arrays nothing writes. A module-level call of a function or a
+comprehensions, which become global arrays nothing writes. A tuple that holds a str or a reference is
+a display of constants there, such as `('m', 3)` (#2107). A module-level call of a function or a
 class of the module outside the value of an assignment to one name, an object, and a statement that
 raises at import are `PLY1810`. A default of a
 built-in call such as `abs(-3)`, or of an enum member by its value such as `E(2)`, is evaluated once.
@@ -177,7 +178,8 @@ The IR is typed, so the frontend gives every value a static type:
 | `str` | `str`, read by code point (a pair of surrogates is one) |
 | `bytes`, `bytearray` | `u8[]`; a `bytes` is never written |
 | `list[T]` | `list<T>`, a reference with an identity |
-| `tuple[A, B]` of numbers, bytes, enum members and tuples, a number or `bool` also `\| None` (#1972) | a read-only struct |
+| `tuple[A, B]` of numbers, bytes, enum members and such tuples, a number or `bool` also `\| None` (#1972) | a read-only struct |
+| `tuple[A, B]` holding anything else (#2107): a str, an object, a list, dict or set, an optional value, a variant | a class of read-only fields, one per position |
 | a class of the module | a class, sealed unless a class of the module derives from it; `T \| None` of it a reference that may be `null` |
 | an `Enum` or `IntEnum` | an enum of `i64` |
 | `T \| None`, `Optional[T]` of a number or tuple | `T?` |
@@ -251,7 +253,7 @@ width of an `int` to that specialization.
 | `**`, `pow(a, b)` | `PyPowerInt` for an `int` exponent that is a non-negative constant or of unknown sign (`py-int-power-sign`), `PyPowerFloat` for a negative constant one and for floats: `ZeroDivisionError` for `0.0` to a negative power, `OverflowError`, and `ArithmeticError` where CPython gives a complex (`py-complex-power`) |
 | `<<`, `>>` | a constant count the IR's `ShiftLeft`, `ShiftRight`; otherwise `PyShiftLeft`, `PyShiftRight`: `ValueError` for a negative count, `OverflowError` for a left shift beyond 2^31 - 1 bits |
 | `&`, `\|`, `^`, `~` | `And`, `Or`, `Xor`, `BitNot` on the infinite two's complement; of two `bool`s a `bool` |
-| `< <= > >= == !=` | of numbers the comparison, an `int` with a `float` exactly; of strs and bytes their contents; of lists and tuples element by element; of dicts the same keys with `==` values, of sets the same elements, in any order; of objects the class's `__eq__`, else identity; of two optional objects of one class or two optional numbers of a tuple `None` equal only to `None`; an optional against another type refused (`PLY1802`) |
+| `< <= > >= == !=` | of numbers the comparison, an `int` with a `float` exactly; of strs and bytes their contents; of lists and tuples element by element, tuples of one type also ordered by their first items that differ (a float among them refused, as a NaN orders neither way); of dicts the same keys with `==` values, of sets the same elements, in any order; of objects the class's `__eq__`, else identity; of two optional objects of one class or two optional numbers of a tuple `None` equal only to `None`; an optional against another type refused (`PLY1802`) |
 | `is`, `is not` | `None` against an optional, identity of objects and bytes, members of an enum by value; lists, numbers and strs refused (`PLY1820`, `PLY1802`) |
 | `in`, `not in` | a substring of a str; an element of a list, tuple, table or bytes by Python's `==` from the start (`py-float-identity`); a key of a dict, an element of a set (`MapContainsKey`, `SetContains`) |
 | `and`, `or`, `not`, `x if c else y` | the short-circuit operators, a choice that gives an operand, the truth of the value (zero, empty and `None` are false) |
@@ -329,8 +331,7 @@ CPython are described under [semantics tables](../reference/variants.md#semantic
   where a cased letter precedes it and none follows, case-ignorable code points skipped, as
   CPython's `_PyUnicode_FinalSigma` decides. An end-to-end test compares the tables with what
   CPython maps every code point to. `partition` and `rpartition` (`ValueError` for an empty separator) are taken apart
-  where they are called, by `a, sep, b = s.partition(x)` or a constant index: a struct of the IR
-  holds no str, so their tuple is not kept. A wrong argument count or type or a keyword CPython
+  where they are called, by `a, sep, b = s.partition(x)` or a constant index. A wrong argument count or type or a keyword CPython
   refuses, each of which raises `TypeError`, a constant that raises `ValueError` or `TypeError` when
   the call is made, and `replace(count=)`, which CPython takes from 3.13, are `PLY1802`; the methods of
   `bytes` stay `PLY1822`.
@@ -423,8 +424,7 @@ inserting a key present keeps the key and replaces the value.
   the last one, and a key removed and inserted again raises it when the walk meets it a second time; a
   value replaced is no change, and a `break` before the next step raises nothing. `for k, v in
   d.items()` and a comprehension `… for k, v in d.items()` read each value at its step, so keys and
-  values of any type are taken apart; other uses of `items()` make a tuple of the pair, which holds no
-  str, list or object.
+  values of any type are taken apart; other uses of `items()` make a tuple of the pair (#2107).
 - **A set has no order Python defines** - it iterates in the order of the hash - so a set is iterated
   only where no order can change the result: `sorted(s)`, `min(s)` and `max(s)` without a key of ints,
   bools and strs, `sum(s)` of integers, `any(s)` and `all(s)` of numbers and strs, `len`, `in`, `==`.
@@ -457,9 +457,9 @@ inserting a key present keeps the key and replaces the value.
   a **`NamedTuple`** is a frozen dataclass. `@staticmethod`, `@property` and the methods `__eq__`,
   `__len__`, `__getitem__`, `__setitem__` are what `==`, `len`, `obj[i]`, `obj[i] = v` and
   `obj[i] += v` call, `__enter__` and `__exit__` what `with` calls. An attribute of a class holds a
-  number, a str, bytes, a list, a tuple of numbers, an enum member or an object (#1759); a list stored
+  number, a str, bytes, a list, a tuple, an enum member or an object (#1759, #2107); a list stored
   is the list given, shared as in CPython, and a dataclass compares str and list fields by value. An
-  optional str or list, a tuple holding a str, a dict or a set in an attribute is refused.
+  optional str or list, a dict or a set in an attribute is refused.
 - **Single inheritance** (#1933): a plain class may derive from one plain class of the module, to any
   depth, or of another module of the import (#1955), named `B` of `from m import B` (or `as C`) or `m.B`
   of `import m` (or `as x`, or `from pkg import m`); an exception class likewise from an exception class
@@ -665,7 +665,7 @@ the target has standard output: C# and JavaScript on node; every other backend r
   of the standard library for another `--python-version`, and any other receiver or name are refused.
 - `sys.version_info` is `(3, minor, 0)` of the version the source is written for
   (`--python-version`); compared with a tuple of `int` constants, `sys.version_info >= (3, 8)`, it is a
-  constant of the import, as tuples are not ordered otherwise.
+  constant of the import.
 - `sys.exit(code)` raises `SystemExit`, which derives from `BaseException` only: `except SystemExit`,
   `except BaseException` and a bare `except` catch it, `except Exception` passes it on - an import that
   can raise it (a module imports `sys` or names `SystemExit`) tests each such handler for it, after the
