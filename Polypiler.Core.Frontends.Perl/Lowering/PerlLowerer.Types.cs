@@ -159,24 +159,25 @@ internal sealed partial class PerlLowerer {
     }
     if (target.Type.Kind == IrTypeKind.Map) {
       var k = this.ToType(this.LowerKey(key), target.Type.Key!);
-      if (target.Type.Element!.IsVariant)
+      // A string has no optional form for a missing value, so its read is a scalar of any kind, as a variant's is.
+      if (IrCollections.Absent(target.Type.Element!) is not { } absent || target.Type.Element!.IsVariant)
         return this.VariantHashRead(target, k);
-      return new IrCollection(IrCollectionOp.MapTryGet, IrCollections.Absent(target.Type.Element!)!, [target, k]);
+      return new IrCollection(IrCollectionOp.MapTryGet, absent, [target, k]);
     }
     throw this.Fail(PerlFrontend.HashOrderUnsupported, simple ? $"hash read on {target.Type}" : $"helem on {target.Type}");
   }
 
   /// <summary>
-  /// An element of a hash of scalars of any kind: the scalar under the key, <c>undef</c> where there is
-  /// none - a scalar of any kind holds <c>undef</c> itself, so the read needs no optional. A function of
-  /// the module, so that the hash and the key are evaluated once.
+  /// An element of a hash of scalars of any kind or of strings: the scalar under the key, <c>undef</c> where
+  /// there is none - a scalar of any kind holds <c>undef</c> itself, so the read needs no optional. A
+  /// function of the module, so that the hash and the key are evaluated once.
   /// </summary>
   private IrExpr VariantHashRead(IrExpr hash, IrExpr key) {
     var name = "PerlHashRead_" + new string([.. hash.Type.ToString().Select(c => char.IsLetterOrDigit(c) ? c : '_')]);
     return this.CallGenerated(name, () => {
       var (map, wanted) = (new IrLocal("hash", hash.Type), new IrLocal("key", key.Type));
       var present = new IrCollection(IrCollectionOp.MapContainsKey, IrType.Bool, [new IrLocalRef(map), new IrLocalRef(wanted)]);
-      var value = new IrCollection(IrCollectionOp.MapGet, IrType.Variant, [new IrLocalRef(map), new IrLocalRef(wanted)]);
+      var value = this.Boxed(new IrCollection(IrCollectionOp.MapGet, hash.Type.Element!, [new IrLocalRef(map), new IrLocalRef(wanted)]));
       return new IrFunction(name, false, IrType.Variant, [map, wanted], [],
         new IrBlock([new IrIf(present, new IrBlock([new IrReturn(value)]), null), new IrReturn(Undefined())]));
     }, hash, key);

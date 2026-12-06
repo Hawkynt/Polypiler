@@ -337,6 +337,8 @@ public static partial class JavaScriptFrontend {
     lowered.AddRange(lowering.Callbacks);
 
     lowered.AddRange(Classes.Define(classes, inference));
+    // The helpers of JavaScript's semantics table the variants are computed with (#1593).
+    lowered.AddRange(Polypiler.Core.Frontends.JavaScript.Semantics.JsHelpers.Closure(lowering.Helpers));
     ModuleState.CheckInitializers(state, lowered, lowering, diagnostics);
     ModuleState.CheckOrder(state, initializer is null ? null : functions.GetValueOrDefault(initializer), lowered, classes.Select(owner => owner.Ir), lowering.ModuleSites, lowering, diagnostics);
     if (diagnostics.Count > 0)
@@ -348,7 +350,8 @@ public static partial class JavaScriptFrontend {
       constants.Where(lowering.Constants.Contains).Select(constant => constant.Constant).ToList()) {
       Types = [.. enums.Select(named => named.Type).OfType<IrEnumType>(), .. lowering.Structs(lowered, inference.Shapes), .. classes.Select(owner => owner.Ir)],
       Globals = [.. state.Select(global => global.Global!)],
-      Initializer = initializer?.Name
+      Initializer = initializer?.Name,
+      DynamicSemantics = lowering.Helpers.Count > 0 ? Semantics.Language : null
     };
 
     // An overridden method called on the object a constructor is making would run before the fields of the derived class have their values in C#'s order and after it in JavaScript's.

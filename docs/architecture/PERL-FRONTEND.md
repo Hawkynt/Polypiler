@@ -114,6 +114,18 @@ last statement of a sub) - a postfix increment in void context is a prefix one, 
 void context a branch; and it reads packages, exports (`our @EXPORT`/`@EXPORT_OK`), `@ISA`,
 `use parent`/`use base` and Moose's `has`/`extends`/`with`/`requires` from the tree.
 
+No statement is dropped (#1908). At the top level, what compiles to no code is skipped: subs, `use`,
+`package NAME;`, empty phase blocks, constant statements such as `1;`, and `my` or `our` without a
+value. So is what the frontend reads as a declaration:
+- constant values of `@ISA`, `@EXPORT`, `@EXPORT_OK`, `%EXPORT_TAGS` and `$VERSION`;
+- Moose's directives and `fieldhash`, where no sub of the file has that name;
+- `__PACKAGE__->meta->make_immutable`.
+
+Any other top-level code is refused with `PLY1730` at its line, and so is the code of an `END`,
+`INIT`, `CHECK` or `UNITCHECK` block. A `Test::More` file runs its statements in order. Its assertions
+throw when they fail, and `diag` and `note` write as Test::More writes them. `is_deeply`, an assertion
+missing its arguments and `cmp_ok` with an operator other than `==` are refused.
+
 ## Scalars
 
 A scalar whose kind the source does not fix - a parameter or a result without a contract, `$_[N]`, a
@@ -152,8 +164,19 @@ what each call passes, and the second applies it.
 - When a caller passes something else, such as a variant or a list to a hash parameter, the parameter
   stays a variant and dereferencing it is refused.
 
-No call copies a list or a hash, so aliasing is kept. Reading a missing key from a map of variants gives
-`undef`.
+An array declared with a list literal holds the type its items share: integers of different widths
+share the wider one, and items of different kinds (`('a', 1, 2.5)`) make a list of variants. An array
+declared before keeps its element type, and a later list literal holding another kind is refused.
+
+A key of a hash literal is stored as its text, as perl stores it: `(10 => 1, 2.5 => 2)` has the keys
+`"10"` and `"2.5"` (#1961).
+
+`push @a, LIST;` and `unshift @a, LIST;` add every value of the list in order, an array among them as its
+elements as they were before the statement (#1952); several values or an array as the value of a `push`
+are refused with `PLY1720`. No call copies a list or a hash, so aliasing is kept. Reading a missing key from a map of variants gives
+`undef`. A map of strings reads the same way (#1947): a string has no optional form, so its element is a
+scalar of any kind, the string or `undef`. A number with a fraction stored where only integers are held,
+an element of an array of integers that `/=` divides, is refused with `PLY1702` (#1948).
 
 A sub that reads `@_` beyond its unpacking (`scalar(@_)`, `foreach (@_)`, `$_[$i]` next to a `my (...) =
 @_` or a leading `shift`) takes one parameter, its `@_` list, and each call packs its arguments into it

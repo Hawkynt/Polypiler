@@ -39,7 +39,7 @@ internal sealed partial class VbaLowerer {
     /// <summary>The kinds an element allows; <see cref="Unknown"/> for one the table does not know, such as a shape or an array.</summary>
     internal static VbaTags Tags(DynamicType type) => type switch {
       DynamicNothing => VbaTags.None,
-      DynamicExact exact => exact.Tag switch {
+      DynamicExact exact => exact.BoxTag switch {
         IrVariantTag.Currency => VbaTags.Currency,
         IrVariantTag.Date => VbaTags.Date,
         // An array a Variant holds, which a script may pass and return (#1822).
@@ -85,8 +85,8 @@ internal sealed partial class VbaLowerer {
       VbaTags.Single => DynamicType.Exact(IrType.F32),
       VbaTags.Double => DynamicType.Exact(IrType.F64),
       VbaTags.String => DynamicType.Exact(IrType.String),
-      VbaTags.Currency => DynamicType.Exact(IrType.I64, IrVariantTag.Currency),
-      _ => DynamicType.Exact(IrType.F64, IrVariantTag.Date)
+      VbaTags.Currency => DynamicType.Exact(IrType.I64.As(IrLogicalType.Currency)),
+      _ => DynamicType.Exact(IrType.F64.As(IrLogicalType.Date))
     };
 
     #endregion

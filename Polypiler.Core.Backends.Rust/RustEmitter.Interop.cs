@@ -208,7 +208,7 @@ public static partial class RustEmitter {
           continue;
 
         var externReturn = this.ForeignReturnAbiType(foreign);
-        var wrapperReturn = foreign.ReturnType == IrType.Void ? null : this.Type(foreign.ReturnType);
+        var wrapperReturn = foreign.ReturnType.Representation == IrType.Void ? null : this.Type(foreign.ReturnType);
 
         var externDecl = new RsFunction(externName, "", externParameters, externReturn, new RsBlock([], null) { IsDeclaration = true }) {
           Attributes = [$"link_name = \"{EscapeString(foreign.Symbol)}\""]
@@ -227,7 +227,7 @@ public static partial class RustEmitter {
         bodyStatements.Add(new RsComment($"SAFETY: calls foreign symbol '{foreign.Symbol}' in library '{foreign.Library}' with marshalled arguments."));
 
         RsExpression? tail;
-        if (foreign.ReturnType == IrType.Void) {
+        if (foreign.ReturnType.Representation == IrType.Void) {
           bodyStatements.Add(new RsExpressionStatement(unsafeCall));
           bodyStatements.AddRange(epilogue);
           tail = null;
@@ -278,7 +278,7 @@ public static partial class RustEmitter {
           var rustType = TypeName(parameter.Type)!;
           wrapperParameters.Add(new RsParameter(paramName, rustType));
           if (parameter.Marshal.NativeSize) {
-            var native = parameter.Type == IrType.U64 ? "usize" : "isize";
+            var native = parameter.Type.Representation == IrType.U64 ? "usize" : "isize";
             externParameters.Add(new RsParameter(paramName, native));
             callArguments.Add(new RsCast(path, native));
           } else {
@@ -327,7 +327,7 @@ public static partial class RustEmitter {
             return true;
           }
 
-          var native = elemType == IrType.U64 ? "usize" : "isize";
+          var native = elemType.Representation == IrType.U64 ? "usize" : "isize";
           var tmp = "_ply_ref_" + paramName.Replace("r#", "", StringComparison.Ordinal);
           externParameters.Add(new RsParameter(paramName, mutable ? $"*mut {native}" : $"*const {native}"));
           RsExpression initial = parameter.Marshal.Direction == IrMarshalDirection.Out

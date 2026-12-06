@@ -33,6 +33,9 @@ public static partial class IrModuleFormat {
   /// <summary>The byte that stands for the kind of an enum type, followed by its declaration: the kind of an enum type is that of its underlying type.</summary>
   private const byte EnumType = 0xFF;
 
+  /// <summary>The byte before a type with a logical tag (<see cref="IrType.Logical"/>), followed by the tag and the representation; an untagged type has none, so its bytes are those it always had.</summary>
+  private const byte LogicalType = 0xFB;
+
   private static readonly byte[] _magic = "PLYIRMOD"u8.ToArray();
 
   private const int HashSize = 32;
@@ -96,7 +99,7 @@ public static partial class IrModuleFormat {
   /// <returns>The bytes, which <see cref="Read"/> turns back into an equal module.</returns>
   /// <exception cref="ArgumentException">
   /// The module names a declaration, a field, a method, a constructor, a constant or a global that is
-  /// not its own, declares a class of the library, or holds a node that has no form in bytes.
+  /// not its own, or declares a class of the library.
   /// </exception>
   public static byte[] Write(IrModule module) {
     using var content = new MemoryStream();
@@ -580,6 +583,13 @@ public static partial class IrModuleFormat {
     }
 
     private void Type(IrType type) {
+      if (type.Logical is { } logical) {
+        writer.Write(LogicalType);
+        this.Count((int)logical);
+        this.Type(type.Representation);
+        return;
+      }
+
       if (type.IsEnum) {
         writer.Write(EnumType);
         this.Reference(type.Declaration!);
@@ -819,7 +829,7 @@ public static partial class IrModuleFormat {
       IrUnionOf => Tag.UnionOf,
       IrUnionTagOf => Tag.UnionTagOf,
       IrUnionValue => Tag.UnionValue,
-      _ => throw new ArgumentException($"The expression {expression.GetType().Name} has no form in bytes.", nameof(module))
+      _ => throw IrTree.Unknown(expression)
     };
 
     private static Tag TagOf(IrStmt statement) => statement switch {
@@ -848,7 +858,7 @@ public static partial class IrModuleFormat {
       IrYieldBreak => Tag.YieldBreak,
       IrYieldFrom => Tag.YieldFrom,
       IrForEachSequence => Tag.ForEachSequence,
-      _ => throw new ArgumentException($"The statement {statement.GetType().Name} has no form in bytes.", nameof(module))
+      _ => throw IrTree.Unknown(statement)
     };
 
     private void Expression(IrExpr expression) {
@@ -1056,11 +1066,12 @@ public static partial class IrModuleFormat {
           this.Node(value.Value);
           writer.Write(value.IsTested);
           break;
-        default:
-          var invocation = (IrInvoke)expression;
+        case IrInvoke invocation:
           this.Node(invocation.Callee);
           this.Nodes(invocation.Arguments);
           break;
+        default:
+          throw IrTree.Unknown(expression);
       }
     }
 
@@ -1168,6 +1179,10 @@ public static partial class IrModuleFormat {
           this.Node(loop.Sequence);
           this.Node(loop.Body);
           break;
+        case IrBreak or IrContinue or IrRethrow or IrYieldBreak:
+          break;
+        default:
+          throw IrTree.Unknown(statement);
       }
     }
 
@@ -1453,6 +1468,11 @@ public static partial class IrModuleFormat {
 
     private IrType Type() {
       var marker = reader.ReadByte();
+      if (marker == LogicalType) {
+        var logical = this.Enum<IrLogicalType>();
+        return this.Type().As(logical);
+      }
+
       if (marker == EnumType)
         return this.Declaration("type") is IrEnumType named ? named.Type : throw new InvalidDataException("An enum type names no enum.");
 

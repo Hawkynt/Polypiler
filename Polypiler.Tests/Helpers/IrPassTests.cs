@@ -264,6 +264,23 @@ public sealed class IrPassTests {
     SameOutcomes(module, result, _inputs);
   }
 
+  /// <summary>A copy that only retags its source (ADR 0011) is the source read as its own logical type.</summary>
+  [Test]
+  public void Propagation_MakesARetaggedCopyTheOriginalRetagged() {
+    var currency = IrType.I64.As(IrLogicalType.Currency);
+    var amount = new IrLocal("a", currency);
+    var copy = new IrLocal("c", IrType.I64);
+    var module = Module(Block(
+      new IrDeclare(amount, new IrConvert(currency, new IrConvert(IrType.I64, X))),
+      new IrDeclare(copy, new IrConvert(IrType.I64, new IrLocalRef(amount))),
+      new IrReturn(new IrConvert(IrType.I32, Op(IrBinaryOp.Add, new IrLocalRef(copy), new IrConst(IrType.I64, 1))))), Block(new IrReturn(P)), [amount, copy]);
+    Assert.That(IrVerifier.Verify(module), Is.Empty);
+    var (result, _) = Run(new O0003ConstantPropagation(), module);
+    Assert.That(IrVerifier.Verify(result), Is.Empty);
+    Assert.That(result.Functions[0].Body.Statements.OfType<IrDeclare>().Select(declare => declare.Local), Has.No.Member(copy));
+    SameOutcomes(module, result, _inputs);
+  }
+
   [Test]
   public void Propagation_LeavesAVariableALambdaNames() {
     var y = new IrLocal("y", IrType.I32);
