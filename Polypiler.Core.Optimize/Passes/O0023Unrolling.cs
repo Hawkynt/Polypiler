@@ -190,7 +190,7 @@ public sealed class O0023Unrolling : IIrPass {
       var renamed = new Dictionary<IrLocal, IrLocal>();
       foreach (var declare in IrPassSupport.Statements(body).OfType<IrDeclare>())
         if (!renamed.ContainsKey(declare.Local)) {
-          var local = new IrLocal(IrPassSupport.Fresh(declare.Local.Name, this._taken), declare.Local.Type);
+          var local = declare.Local with { Name = IrPassSupport.Fresh(declare.Local.Name, this._taken) };
           this._locals.Add(local);
           renamed[declare.Local] = local;
         }
@@ -199,10 +199,15 @@ public sealed class O0023Unrolling : IIrPass {
     }
 
     private static IrBlock Renamed(IrBlock block, Dictionary<IrLocal, IrLocal> renamed) {
-      IrExpr Expression(IrExpr expression) => IrShape.Map(expression, node => node is IrLocalRef reference && renamed.TryGetValue(reference.Local, out var local) ? new IrLocalRef(local) : null);
+      IrExpr Expression(IrExpr expression) => IrShape.Map(expression, node => node switch {
+        IrLocalRef reference when renamed.TryGetValue(reference.Local, out var local) => new IrLocalRef(local),
+        IrRefLoad through when renamed.TryGetValue(through.Reference, out var local) => new IrRefLoad(local),
+        _ => null
+      });
       return new IrBlock([.. block.Statements.Select(statement => IrPassSupport.Map(statement, Expression, inner => Renamed(inner, renamed)) switch {
         IrDeclare declare when renamed.TryGetValue(declare.Local, out var local) => declare with { Local = local },
         IrAssign assign when renamed.TryGetValue(assign.Local, out var local) => assign with { Local = local },
+        IrRefStore store when renamed.TryGetValue(store.Reference, out var local) => store with { Reference = local },
         var other => other
       })]);
     }

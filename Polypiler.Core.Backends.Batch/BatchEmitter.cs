@@ -41,7 +41,7 @@ public static partial class BatchEmitter {
         ? IntegerLibrary.Call(intrinsic, calls)
         : null;
     var floats = FloatLegalization.Rewrite(WritesFloat);
-    return LibraryLegalization.Lower(SequenceFusion.Run(module), implementations,
+    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.None)), implementations,
       (expression, calls) => integers(expression, calls) ?? floats(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
 
@@ -96,6 +96,16 @@ public static partial class BatchEmitter {
     var verification = IrVerifier.Verify(module);
     if (verification.Count > 0)
       return ([], verification);
+
+    // Batch has no volatile access (#146).
+    var volatiles = IrVolatileTypes.Of(module);
+    if (volatiles.Count > 0)
+      return ([], [.. volatiles.Select(use => Diagnostic.Create(Unsupported, null, $"volatile access through {use.Type} in {use.Function}"))]);
+
+    // No reference to storage is written yet: the C# frontend and the backends take them in step 2 of #1997 (ADR 0013).
+    var references = IrReferences.Of(module);
+    if (references.Count > 0)
+      return ([], [.. references.Select(function => Diagnostic.Create(Unsupported, null, $"reference to storage in {function}"))]);
 
     try {
       var lowered = SequenceFusion.Run(module);

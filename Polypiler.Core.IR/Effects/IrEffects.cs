@@ -18,7 +18,16 @@ public enum IrPlaceKind {
   Field,
 
   /// <summary>The elements of every array of one element type: the analysis does not tell arrays apart.</summary>
-  Elements
+  Elements,
+
+  /// <summary>Storage outside the program (ADR 0012): the console, the files, the environment, the process; <see cref="IrResources"/> names them.</summary>
+  Resource,
+
+  /// <summary>
+  /// The place a parameter passed by reference names (ADR 0013), by the parameter's name: whatever the caller
+  /// passed, so it may be any place of the program. A call puts the place of its argument in its stead.
+  /// </summary>
+  Referent
 
 }
 
@@ -69,6 +78,13 @@ public sealed record IrEffects {
   /// <summary>The storage it may write, outside its own variables.</summary>
   public IReadOnlySet<IrPlace> Writes { get; init; } = _none;
 
+  /// <summary>
+  /// The storage it accesses through a volatile pointer or view (#146), each also among <see cref="Reads"/>
+  /// and <see cref="Writes"/>: a volatile read is an event too. Such an access is never removed, merged,
+  /// duplicated or moved across another access of its target or across another volatile access.
+  /// </summary>
+  public IReadOnlySet<IrPlace> Volatile { get; init; } = _none;
+
   /// <summary>Whether it may read any storage at all.</summary>
   public bool ReadsEverything { get; init; }
 
@@ -96,7 +112,7 @@ public sealed record IrEffects {
   /// <summary>Whether it writes nothing and makes nothing, whatever it reads.</summary>
   public bool IsReadOnly => !this.WritesAnything && !this.Allocates;
 
-  /// <summary>Whether a call whose value nobody reads may go: it writes nothing, cannot trap and ends.</summary>
+  /// <summary>Whether a call whose value nobody reads may go: it writes nothing, cannot trap and ends. A volatile access writes its target, so it stays.</summary>
   public bool IsRemovable => !this.WritesAnything && !this.MayTrap && !this.MayNotTerminate;
 
   /// <summary>Whether it may write something another summary reads: then the two do not commute.</summary>
@@ -106,8 +122,28 @@ public sealed record IrEffects {
     if (!reader.ReadsAnything || !this.WritesAnything)
       return false;
 
-    return this.WritesEverything || reader.ReadsEverything || this.Writes.Overlaps(reader.Reads);
+    return this.WritesEverything || reader.ReadsEverything || IrResources.Overlap(this.Writes, reader.Reads);
   }
+
+  /// <summary>
+  /// Whether two pieces of code may swap (ADR 0012 decision 2): neither writes what the other reads or
+  /// writes. The three console streams count as one target, and a write of the process - its exit - is a
+  /// barrier to every access of every resource. A volatile access, which writes what it reads, keeps its
+  /// order with every access of its target and with every other volatile access, whatever its target (#146).
+  /// </summary>
+  /// <param name="other">The summary of the other piece.</param>
+  public bool Commutes(IrEffects other) {
+    ArgumentNullException.ThrowIfNull(other);
+    return !this.WritesWhatIsRead(other) && !other.WritesWhatIsRead(this) && !this.WritesWhatIsWritten(other) && !this.Bars(other) && !other.Bars(this)
+      && (this.Volatile.Count == 0 || other.Volatile.Count == 0);
+  }
+
+  private bool WritesWhatIsWritten(IrEffects other)
+    => this.WritesAnything && other.WritesAnything && (this.WritesEverything || other.WritesEverything || IrResources.Overlap(this.Writes, other.Writes));
+
+  /// <summary>Whether it exits the process while the other touches a resource; one that may touch anything conflicts with the exit already as a write.</summary>
+  private bool Bars(IrEffects other)
+    => this.Writes.Contains(IrResources.Of(IrResourceKind.Process)) && other.Reads.Concat(other.Writes).Any(place => place.Kind == IrPlaceKind.Resource);
 
   /// <summary>Both summaries at once: what either may do.</summary>
   /// <param name="other">The other summary.</param>
@@ -116,6 +152,7 @@ public sealed record IrEffects {
     return new() {
       Reads = Union(this.Reads, other.Reads),
       Writes = Union(this.Writes, other.Writes),
+      Volatile = Union(this.Volatile, other.Volatile),
       ReadsEverything = this.ReadsEverything || other.ReadsEverything,
       WritesEverything = this.WritesEverything || other.WritesEverything,
       Allocates = this.Allocates || other.Allocates,
@@ -131,7 +168,7 @@ public sealed record IrEffects {
   /// <param name="other">The other summary.</param>
   public bool Same(IrEffects other) {
     ArgumentNullException.ThrowIfNull(other);
-    return this.Reads.SetEquals(other.Reads) && this.Writes.SetEquals(other.Writes) && this.ReadsEverything == other.ReadsEverything
+    return this.Reads.SetEquals(other.Reads) && this.Writes.SetEquals(other.Writes) && this.Volatile.SetEquals(other.Volatile) && this.ReadsEverything == other.ReadsEverything
       && this.WritesEverything == other.WritesEverything && this.Allocates == other.Allocates && this.MayTrap == other.MayTrap && this.MayNotTerminate == other.MayNotTerminate;
   }
 
@@ -140,8 +177,9 @@ public sealed record IrEffects {
     => (this.ReadsAnything ? IrEffectKinds.Reads : 0) | (this.WritesAnything ? IrEffectKinds.Writes : 0) | (this.Allocates ? IrEffectKinds.Allocates : 0)
       | (this.MayTrap ? IrEffectKinds.Traps : 0) | (this.MayNotTerminate ? IrEffectKinds.MayNotTerminate : 0);
 
-  /// <summary>The summary as <c>--explain-opt</c> names it: <c>pure</c>, <c>reads k</c>, <c>writes n[]</c>, then whether it traps or may not end.</summary>
-  public override string ToString() => Describe(this.Kinds) + Places(" reading ", this.ReadsEverything, this.Reads) + Places(" writing ", this.WritesEverything, this.Writes);
+  /// <summary>The summary as <c>--explain-opt</c> names it: <c>pure</c>, <c>reads k</c>, <c>writes n[]</c>, then whether it traps or may not end, and the volatile targets.</summary>
+  public override string ToString() => Describe(this.Kinds) + Places(" reading ", this.ReadsEverything, this.Reads) + Places(" writing ", this.WritesEverything, this.Writes)
+    + Places(" volatile ", false, this.Volatile);
 
   /// <summary>The kinds of effect as words: <c>pure</c>, <c>reads</c> or <c>writes</c>, and <c>allocates</c>, <c>traps</c> and <c>may not end</c> as they apply.</summary>
   /// <param name="kinds">The kinds.</param>
@@ -230,14 +268,14 @@ public sealed class IrEffectTable {
   public IrEffects Lambda(IrLambda lambda) {
     ArgumentNullException.ThrowIfNull(lambda);
     var captures = lambda.Captures.ToHashSet();
-    return new Walker(this.Function, captures.Contains).Block(lambda.Body).Result;
+    return new Walker(this.Function, captures.Contains, this.Parameters).Block(lambda.Body).Result;
   }
 
   /// <summary>What evaluating an expression of a function may do, its variables included (<see cref="IrPlaceKind.Local"/>); the bodies of its closures do not run.</summary>
   /// <param name="expression">The expression.</param>
   public IrEffects Expression(IrExpr expression) {
     ArgumentNullException.ThrowIfNull(expression);
-    var walker = new Walker(this.Function, _ => true);
+    var walker = new Walker(this.Function, _ => true, this.Parameters);
     walker.Expression(expression);
     return walker.Result;
   }
@@ -246,7 +284,7 @@ public sealed class IrEffectTable {
   /// <param name="node">The node.</param>
   public IrEffects Node(IrExpr node) {
     ArgumentNullException.ThrowIfNull(node);
-    var walker = new Walker(this.Function, _ => true);
+    var walker = new Walker(this.Function, _ => true, this.Parameters);
     walker.Node(node);
     return walker.Result;
   }
@@ -282,9 +320,17 @@ public sealed class IrEffectTable {
     if (this.IsPure(expression))
       return true;
 
-    return (expression is IrCall call ? this.Function(call.Function).IsRemovable : IrPurity.IsSideEffectFreeNode(expression) && IrPurity.IsTrapFreeNode(expression))
-      && IrTree.Operands(expression).All(this.IsRemovable);
+    var own = expression switch {
+      IrCall call => this.Function(call.Function).IsRemovable,
+      // A host operation is removable as its row says: an unused read of the platform goes, a print stays.
+      IrHost operation => IrHostEffects.Of(operation).IsRemovable,
+      _ => IrPurity.IsSideEffectFreeNode(expression) && IrPurity.IsTrapFreeNode(expression)
+    };
+    return own && IrTree.Operands(expression).All(this.IsRemovable);
   }
+
+  /// <summary>The parameters of a function of the list, which a call's references are bound to; <see langword="null"/> for a name it has no function of.</summary>
+  private IReadOnlyList<IrLocal>? Parameters(string name) => this._functions.GetValueOrDefault(name)?.Parameters;
 
   /// <summary>The functions a function calls directly, outside the bodies of its closures, which do not run where they are made.</summary>
   private IEnumerable<string> Callees(IrFunction function)
@@ -353,7 +399,7 @@ public sealed class IrEffectTable {
       changed = false;
       foreach (var member in members) {
         var own = Own(this._functions[member]);
-        var summary = own.Called.Aggregate(own.Effects, (joined, callee) => joined.With(Lookup(callee)));
+        var summary = own.Called.Aggregate(own.Effects, (joined, callee) => joined.With(this.Called(callee, Lookup(callee), own.Sites)));
         if (recursive)
           summary = summary with { MayNotTerminate = true };
 
@@ -369,22 +415,40 @@ public sealed class IrEffectTable {
       this._done[name] = summary;
   }
 
-  /// <summary>What a function's own statements do and the functions they call, kept for as long as the function lives.</summary>
-  private sealed record OwnEffects(IrEffects Effects, IReadOnlyList<string> Called);
+  /// <summary>
+  /// What the calls of one function do in the caller: the summary of the function with the places each
+  /// call passes by reference put in for its parameters (ADR 0013) - every call that passes a reference is
+  /// a site of its own - and with no place of a parameter for a function no call passes one to.
+  /// </summary>
+  private IrEffects Called(string callee, IrEffects effects, IReadOnlyList<CallSite> sites) {
+    if (!IrReferenceEffects.Names(effects))
+      return effects;
+
+    var parameters = this.Parameters(callee);
+    var at = sites.Where(site => site.Callee == callee).ToList();
+    return at.Count == 0 ? IrReferenceEffects.Instantiate(effects, parameters, [])
+      : at.Select(site => IrReferenceEffects.Instantiate(effects, parameters, site.Arguments)).Aggregate((joined, next) => joined.With(next));
+  }
+
+  /// <summary>A call that passes references: the callee and, for each argument, the places it binds, or <see langword="null"/> for a value.</summary>
+  private sealed record CallSite(string Callee, IReadOnlyList<IReadOnlySet<IrPlace>?> Arguments);
+
+  /// <summary>What a function's own statements do, the functions they call and the calls that pass references, kept for as long as the function lives.</summary>
+  private sealed record OwnEffects(IrEffects Effects, IReadOnlyList<string> Called, IReadOnlyList<CallSite> Sites);
 
   private static readonly ConditionalWeakTable<IrFunction, OwnEffects> _own = [];
 
   /// <summary>What a function does itself, its calls aside, and whom it calls: the worst case for one that does not run to its end where it is called.</summary>
   private static OwnEffects Own(IrFunction function) => _own.GetValue(function, _ => {
     if (Opaque(function))
-      return new(IrEffects.Unknown, []);
+      return new(IrEffects.Unknown, [], []);
 
     var called = new List<string>();
-    var effects = new Walker(name => {
+    var walker = new Walker(name => {
       called.Add(name);
       return IrEffects.None;
-    }, _ => false).Block(function.Body).Result;
-    return new(effects, [.. called.Distinct(StringComparer.Ordinal)]);
+    }, _ => false, null).Block(function.Body);
+    return new(walker.Result, [.. called.Distinct(StringComparer.Ordinal)], walker.Sites);
   });
 
   /// <summary>
@@ -394,10 +458,17 @@ public sealed class IrEffectTable {
   private static bool Opaque(IrFunction function) => function.IsAsync || IrSequences.IsIterator(function) || function.Body.Statements.Any(IrSequences.Suspends);
 
   /// <summary>Gathers the effects of a body, statement by statement and node by node, outside the bodies of closures.</summary>
-  private sealed class Walker(Func<string, IrEffects> callee, Func<IrLocal, bool> counts) {
+  private sealed class Walker(Func<string, IrEffects> callee, Func<IrLocal, bool> counts, Func<string, IReadOnlyList<IrLocal>?>? parameters) {
+
+    /// <summary>The places each reference local declared so far is bound to (ADR 0013).</summary>
+    private readonly Dictionary<IrLocal, IReadOnlySet<IrPlace>> _bound = [];
+
+    /// <summary>The calls walked that pass references, in order.</summary>
+    public List<CallSite> Sites { get; } = [];
 
     private readonly HashSet<IrPlace> _reads = [];
     private readonly HashSet<IrPlace> _writes = [];
+    private readonly HashSet<IrPlace> _volatile = [];
     private bool _readsEverything;
     private bool _writesEverything;
     private bool _allocates;
@@ -407,6 +478,7 @@ public sealed class IrEffectTable {
     public IrEffects Result => new() {
       Reads = this._reads,
       Writes = this._writes,
+      Volatile = this._volatile,
       ReadsEverything = this._readsEverything,
       WritesEverything = this._writesEverything,
       Allocates = this._allocates,
@@ -419,6 +491,7 @@ public sealed class IrEffectTable {
     private void Add(IrEffects effects) {
       this._reads.UnionWith(effects.Reads);
       this._writes.UnionWith(effects.Writes);
+      this._volatile.UnionWith(effects.Volatile);
       this._readsEverything |= effects.ReadsEverything;
       this._writesEverything |= effects.WritesEverything;
       this._allocates |= effects.Allocates;
@@ -443,6 +516,12 @@ public sealed class IrEffectTable {
         this.Expression(expression);
 
       switch (statement) {
+        case IrDeclare { Local.IsReference: true, Initializer: IrRef reference } declare:
+          this._bound[declare.Local] = this.Places(reference.Place);
+          break;
+        case IrRefStore store:
+          this._writes.UnionWith(this.Through(store.Reference));
+          break;
         case IrDeclare declare:
           this.Local(declare.Local, true);
           break;
@@ -455,6 +534,7 @@ public sealed class IrEffectTable {
         case IrStore store:
           this._mayTrap = true;
           this._writes.Add(Elements(store.Array.Type));
+          this.Volatile(store.Array.Type);
           break;
         case IrFieldStore store:
           this.Store(new IrFieldLoad(store.Target, store.Field));
@@ -462,7 +542,14 @@ public sealed class IrEffectTable {
         case IrWhile or IrDoWhile or IrFor when !Bounded(statement):
           this._mayNotTerminate = true;
           break;
-        case IrWriteLine or IrForEachCollection or IrForEachSequence or IrUsing or IrYield or IrYieldFrom:
+        // A line of a number, a truth value or a string runs nothing of the program; one of an object may run its text conversion.
+        case IrWriteLine line when line.Value.Type.IsNumeric || line.Value.Type.IsString || line.Value.Type == IrType.Bool:
+          this.Add(IrHostEffects.ConsoleOutput);
+          break;
+        case IrWriteLine:
+          this.Worst();
+          break;
+        case IrForEachCollection or IrForEachSequence or IrUsing or IrYield or IrYieldFrom:
           this.Worst();
           break;
       }
@@ -498,6 +585,25 @@ public sealed class IrEffectTable {
       }
     }
 
+    /// <summary>
+    /// The places a reference is bound to: those of a reference local's place, and for a parameter passed by
+    /// reference - or a reference the walk saw no binding of - the place the caller passes.
+    /// </summary>
+    private IReadOnlySet<IrPlace> Through(IrLocal reference)
+      => this._bound.TryGetValue(reference, out var places) ? places : new HashSet<IrPlace> { new(IrPlaceKind.Referent, reference.Name) };
+
+    /// <summary>The places a place of a reference is part of: a variable that counts, a global, the elements of an array type, a field.</summary>
+    private IReadOnlySet<IrPlace> Places(IrExpr place) => place switch {
+      IrLocalRef reference => counts(reference.Local) ? new HashSet<IrPlace> { new(IrPlaceKind.Local, reference.Local.Name) } : new HashSet<IrPlace>(),
+      IrGlobalRef reference => new HashSet<IrPlace> { new(IrPlaceKind.Global, reference.Global.Name) },
+      IrArrayLoad load => new HashSet<IrPlace> { Elements(load.Array.Type) },
+      IrFieldLoad { Target.Type.IsObject: true } load => new HashSet<IrPlace> { new(IrPlaceKind.Field, load.Field.Name) },
+      IrFieldLoad load => this.Places(load.Target),
+      IrRefLoad load => this.Through(load.Reference),
+      // An element of a list: the collections are the worst case, which the binding already added.
+      _ => new HashSet<IrPlace>()
+    };
+
     private void Local(IrLocal local, bool write) {
       if (!counts(local))
         return;
@@ -506,6 +612,17 @@ public sealed class IrEffectTable {
     }
 
     private static IrPlace Elements(IrType array) => new(IrPlaceKind.Elements, array.Element!.ToString());
+
+    /// <summary>An access through a volatile view or pointer (#146): a read and a write of its elements, marked volatile.</summary>
+    private void Volatile(IrType sequence) {
+      if (!sequence.IsVolatile)
+        return;
+
+      var place = Elements(sequence);
+      this._reads.Add(place);
+      this._writes.Add(place);
+      this._volatile.Add(place);
+    }
 
     /// <summary>An exception thrown: a trap; a new one of the library's classes is made only to be thrown, which no caller that goes on sees.</summary>
     private void Thrown(IrExpr exception) {
@@ -536,12 +653,28 @@ public sealed class IrEffectTable {
         case IrLocalRef reference:
           this.Local(reference.Local, false);
           return;
+        case IrRefLoad load:
+          this._reads.UnionWith(this.Through(load.Reference));
+          return;
+        case IrRef reference:
+          // Binding checks the array index and the object; the place is read and written only through the reference.
+          this._mayTrap |= reference.Place is IrArrayLoad or IrFieldLoad { Target.Type.IsObject: true } or IrCollection;
+          if (reference.Place is IrCollection)
+            this.Worst();
+
+          return;
+        case IrCall call when call.Arguments.Any(argument => argument is IrRef):
+          var arguments = call.Arguments.Select(argument => argument is IrRef bound ? this.Places(bound.Place) : null).ToList();
+          this.Sites.Add(new(call.Function, arguments));
+          this.Add(IrReferenceEffects.Instantiate(callee(call.Function), parameters?.Invoke(call.Function), arguments));
+          return;
         case IrArrayLoad load:
           this._mayTrap = true;
           // A table of the module is never written.
           if (load.Array is not IrConstRef)
             this._reads.Add(Elements(load.Array.Type));
 
+          this.Volatile(load.Array.Type);
           return;
         case IrFieldLoad load when load.Target.Type.IsObject:
           this._mayTrap = true;
@@ -577,7 +710,10 @@ public sealed class IrEffectTable {
             this.Add(callee(creation.Constructor.Function));
 
           return;
-        case IrInvoke or IrMethodCall or IrSequence or IrArraySequence or IrCollection or IrAwait or IrAsync or IrHost or IrForeignCall or IrLastError:
+        case IrHost operation:
+          this.Add(IrHostEffects.Of(operation));
+          return;
+        case IrInvoke or IrMethodCall or IrSequence or IrArraySequence or IrCollection or IrAwait or IrAsync or IrForeignCall or IrLastError:
           this.Worst();
           return;
         case IrArrayLength or IrConstRef or IrStrConst or IrNull or IrStructNew or IrStructDefault or IrFieldLoad or IrFunctionRef
@@ -598,6 +734,10 @@ public sealed class IrEffectTable {
       this._mayTrap |= !IrPurity.IsTrapFreeNode(intrinsic);
       if (intrinsic.Type.Representation == IrType.Void || intrinsic.Type.IsPointer || intrinsic.Arguments.Any(argument => argument.Type.IsView || argument.Type.IsMemory || argument.Type.IsPointer)) {
         this.Worst();
+        // A load or store through a volatile pointer or view is a volatile access besides (#146).
+        foreach (var argument in intrinsic.Arguments.Where(argument => argument.Type.IsVolatile))
+          this.Volatile(argument.Type);
+
         return;
       }
 

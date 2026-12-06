@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 
 namespace Polypiler.Core.IR;
@@ -204,8 +205,25 @@ public sealed record IrType {
   /// </summary>
   public IrLogicalType? Logical { get; init; }
 
-  /// <summary>The type without its <see cref="Logical"/> tag: how its values are stored and computed.</summary>
-  public IrType Representation => this.Logical is null ? this : this with { Logical = null };
+  /// <summary>
+  /// Whether every load and store through a pointer or view of this type is a volatile access (#146): it
+  /// happens exactly as written, once each, in order, at its width. A qualifier of the type, as C's
+  /// <c>volatile int*</c>, and part of its identity; only pointers and views carry it.
+  /// </summary>
+  public bool IsVolatile { get; private init; }
+
+  /// <summary>The type without its <see cref="Logical"/> tag and its <see cref="IsVolatile"/> qualifier: how its values are stored and computed.</summary>
+  public IrType Representation => this.Logical is null && !this.IsVolatile ? this : this with { Logical = null, IsVolatile = false };
+
+  /// <summary>The type without its <see cref="IsVolatile"/> qualifier.</summary>
+  public IrType Unqualified => this.IsVolatile ? this with { IsVolatile = false } : this;
+
+  /// <summary>The pointer or view type whose accesses are volatile (#146).</summary>
+  /// <returns>The qualified type.</returns>
+  /// <exception cref="ArgumentException">The type is no pointer and no view.</exception>
+  public IrType Volatile() => this.IsPointer || this.IsView
+    ? this with { IsVolatile = true }
+    : throw new ArgumentException($"Only a pointer or a view is volatile, not {this}.");
 
   /// <summary>The type with this representation that a program observes as <paramref name="logical"/>.</summary>
   /// <param name="logical">The logical type.</param>
@@ -364,7 +382,8 @@ public sealed record IrType {
   /// <param name="target">The type the value goes to.</param>
   /// <returns><see langword="true"/> when the value can stand where the target type is expected.</returns>
   public bool IsAssignableTo(IrType? target) {
-    if (this == target)
+    // A pointer or view gains the volatile qualifier where it is assigned, as in C; it never loses it (#146).
+    if (this == target || target is { IsVolatile: true } && this == target.Unqualified)
       return true;
 
     if (!this.IsObject || target is not { IsObject: true })
@@ -567,7 +586,8 @@ public sealed record IrType {
 
   /// <summary>The name of the type as the IR writes it, for example <c>i32</c>, <c>u8[]</c>, <c>str</c>, <c>i32?</c>, <c>f64?{null|undefined}</c>, <c>i64'Currency</c> or the name of a struct.</summary>
   public override string ToString()
-    => this.Logical is { } logical ? $"{this.Representation}'{logical}"
+    => this.IsVolatile ? $"volatile {this.Unqualified}"
+      : this.Logical is { } logical ? $"{this.Representation}'{logical}"
       : this.Underlying is { } underlying ? (this.Missing == IrMissing.Null ? $"{underlying}?" : $"{underlying}?{{{IrMissings.Spell(this.Missing)}}}")
       : this.Declaration is { } declaration ? declaration.Name
       : this.Signature is { } signature ? signature.ToString()

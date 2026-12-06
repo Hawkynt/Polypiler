@@ -159,6 +159,16 @@ public static partial class JavaScriptEmitter {
     if (problems.Count > 0)
       return problems;
 
+    // A typed array's element may be read once for the whole loop: JavaScript has no volatile access yet (#146, #2051).
+    var volatiles = IrVolatileTypes.Of(module);
+    if (volatiles.Count > 0)
+      return [.. volatiles.Select(use => InexpressibleDescriptor.At($"'volatile access through {use.Type}' cannot be expressed in JavaScript profile '{profile.LevelName}'") with { Cause = $"function {use.Function}" })];
+
+    // No reference to storage is written yet: the C# frontend and the backends take them in step 2 of #1997 (ADR 0013).
+    var references = IrReferences.Of(module);
+    if (references.Count > 0)
+      return [.. references.Select(function => InexpressibleDescriptor.At($"'reference to storage' cannot be expressed in JavaScript profile '{profile.LevelName}'") with { Cause = $"function {function}" })];
+
     var writer = new Writer(profile, capabilities ?? JavaScriptCapabilities.Standard);
     writer.Module(module);
     return writer.Problems;

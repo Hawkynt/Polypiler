@@ -74,6 +74,8 @@ public static class IrStatements {
     written.AddRange(AllExpressions(statement).SelectMany(IrShape.Nodes).OfType<IrStep>()
       .Select(step => step.Target).OfType<IrLocalRef>().Select(reference => reference.Local));
     written.AddRange(AllExpressions(statement).SelectMany(IrShape.Nodes).OfType<IrBind>().Select(bind => bind.Local));
+    // A variable bound to a reference may be written through it by the call it is passed to (ADR 0013).
+    written.AddRange(AllExpressions(statement).SelectMany(IrReferences.Passed).Where(local => !local.IsReference));
     return written.Distinct().ToList();
   }
 

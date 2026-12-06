@@ -166,6 +166,12 @@ public static partial class CSharpEmitter {
           return this.Expression(arguments[0]);
         case IrIntrinsicOp.PointerCast:
           return (new CsCast(new CsType(this.TypeName(intrinsic.Type)), this.Operand(arguments[0], Cast)), Cast);
+        case IrIntrinsicOp.PointerLoad or IrIntrinsicOp.PointerStore when arguments[0].Type.IsVolatile:
+          // An access through a volatile pointer (#146) is Volatile.Read or Volatile.Write of the place it points to.
+          var place = new CsOutArgument(new CsPrefixUnary("*", this.Operand(arguments[0], Unary)) { Type = arguments[0].Type.Element }) { Keyword = "ref" };
+          return intrinsic.Op == IrIntrinsicOp.PointerLoad
+            ? (new CsInvocation(this.VolatileMember("Read"), [place]) { Type = intrinsic.Type }, Primary)
+            : (new CsInvocation(this.VolatileMember("Write"), [place, this.Stored(arguments[1])]), Primary);
         case IrIntrinsicOp.PointerLoad when arguments[0] is IrIntrinsic { Op: IrIntrinsicOp.PointerAdd, Arguments: [{ } pointer and not IrIntrinsic { Op: IrIntrinsicOp.PointerCast }, var count] }:
           // p[i] is *(p + i).
           return (new CsElementAccess(this.Operand(pointer, Primary), this.Text(Promoted(count))) { Type = intrinsic.Type }, Primary);

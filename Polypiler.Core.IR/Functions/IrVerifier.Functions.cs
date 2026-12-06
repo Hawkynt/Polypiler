@@ -67,6 +67,7 @@ public static partial class IrVerifier {
       this.Require(Matches(signature, lambda.Parameters.Select(parameter => parameter.Type), signature.Result), $"a lambda of the type {lambda.Type} takes ({string.Join(", ", lambda.Parameters.Select(parameter => parameter.Type))})");
       var own = lambda.Parameters.Concat(lambda.Locals).ToHashSet();
       foreach (var capture in lambda.Captures) {
+        this.Require(!capture.IsReference, $"the lambda captures the reference '{capture.Name}', which would outlive its call");
         this.Require(this._visible.Contains(capture), $"the lambda captures '{capture.Name}', which is not in scope where it stands");
         this.Require(!own.Contains(capture), $"the lambda captures '{capture.Name}', which it declares itself");
       }
@@ -77,6 +78,7 @@ public static partial class IrVerifier {
       this._visible.UnionWith(lambda.Captures);
       foreach (var parameter in lambda.Parameters) {
         this.Require(parameter.Type.IsStorable && !parameter.Type.IsView, $"parameter '{parameter.Name}' of a lambda has the type {parameter.Type}");
+        this.Require(!parameter.IsReference, $"parameter '{parameter.Name}' of a lambda is passed by reference, which a function type cannot say");
         this.Require(this._visible.Add(parameter), $"parameter '{parameter.Name}' of a lambda is declared twice");
       }
 

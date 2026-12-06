@@ -83,10 +83,12 @@ public sealed class O0006Inlining : IIrPass {
   internal static HashSet<string> Made(IrModule module)
     => new(module.Clones.Select(clone => clone.Function).Concat(module.ScopeFunctions.Where(function => function.IsLifted).Select(function => function.Name)), StringComparer.Ordinal);
 
-  /// <summary>Whether a function may be inlined: within the budget, no lambda, no call of itself through any chain of calls, and a single way out.</summary>
+  /// <summary>Whether a function may be inlined: within the budget, no reference, no lambda, no call of itself through any chain of calls, and a single way out.</summary>
   private static bool Inlinable(IrFunction function, Dictionary<string, IrFunction> functions)
     // An async function is awaited where it is called: its body is no expression of the caller's (#1330).
-    => !function.IsAsync && IrPassSupport.Size(function.Body) <= Budget
+    // A function that takes or binds a reference reads and writes its caller's places through it, which no
+    // copy of its body in the caller's would without a reference of its own (ADR 0013).
+    => !function.IsAsync && !IrReferences.Uses(function) && IrPassSupport.Size(function.Body) <= Budget
       && !IrPassSupport.Nodes(function.Body).Any(node => node is IrLambda)
       && !Reaches(function.Name, function, functions)
       && Exit(function.Body.Statements, function.ReturnType.Representation == IrType.Void ? null : new IrLocal("$result", function.ReturnType)) is not null;

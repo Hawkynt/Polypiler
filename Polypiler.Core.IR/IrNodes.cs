@@ -5,7 +5,18 @@ namespace Polypiler.Core.IR;
 /// <summary>A named, typed variable of a function: a parameter or a declared local.</summary>
 /// <param name="Name">The identifier as the source wrote it.</param>
 /// <param name="Type">The type of every value the variable holds.</param>
-public sealed record IrLocal(string Name, IrType Type);
+public sealed record IrLocal(string Name, IrType Type) {
+
+  /// <summary>
+  /// How the variable holds its value (ADR 0013): a value of its own, or a reference to a place - a parameter
+  /// passed by reference, or a reference local bound once at its declaration.
+  /// </summary>
+  public IrLocalMode Mode { get; init; }
+
+  /// <summary>Whether the variable is a reference to a place rather than a value of its own.</summary>
+  public bool IsReference => this.Mode != IrLocalMode.Value;
+
+}
 
 /// <summary>An expression; it evaluates its operands left to right and yields a value of <see cref="Type"/>.</summary>
 /// <param name="Type">The type of the value, which fixes width, signedness and wrap-around.</param>

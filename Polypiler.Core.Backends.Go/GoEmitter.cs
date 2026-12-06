@@ -228,6 +228,11 @@ public static partial class GoEmitter {
     if (problems.Count > 0)
       return problems;
 
+    // No reference to storage is written yet: the C# frontend and the backends take them in step 2 of #1997 (ADR 0013).
+    var references = IrReferences.Of(module);
+    if (references.Count > 0)
+      return [.. references.Select(function => InexpressibleDescriptor.At($"'reference to storage' cannot be expressed in Go profile '{profile.Name}'") with { Cause = $"function {function}" })];
+
     var settings = Settings(module, options).ToList();
     if (settings.Count > 0)
       return settings;
@@ -265,7 +270,7 @@ public static partial class GoEmitter {
     ArgumentNullException.ThrowIfNull(profile);
     var floats = FloatLegalization.Rewrite(Writes);
     var helpers = GoLibrary.Rewrite();
-    return LibraryLegalization.Lower(SequenceFusion.Run(module), implementations, (expression, calls) => floats(expression, calls) ?? helpers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.None)), implementations, (expression, calls) => floats(expression, calls) ?? helpers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
 
   /// <summary>

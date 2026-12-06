@@ -553,6 +553,9 @@ public static partial class CppEmitter {
       };
     }
 
+    /// <summary>The element of a pointer or view with the <c>volatile</c> its type has.</summary>
+    private static string Qualified(IrType type, string element) => type.IsVolatile ? "volatile " + element : element;
+
     private string CppType(IrType type, bool inHeader) {
       var includes = inHeader ? this._headerIncludes : this._sourceIncludes;
       if (type.EnumType is { } enumType)
@@ -623,7 +626,8 @@ public static partial class CppEmitter {
           return $"PlyTask<{this.CppType(type.Element!, inHeader)}>";
         }
         case IrTypeKind.Span or IrTypeKind.Memory: {
-          var elem = this.CppType(type.Element!, inHeader);
+          // A volatile view is a span of volatile elements: every access through it is one volatile access (#146).
+          var elem = Qualified(type, this.CppType(type.Element!, inHeader));
           if (this._profile.HasSpanHeader) {
             includes.Add("<span>");
             return $"std::span<{elem}>";
@@ -632,7 +636,7 @@ public static partial class CppEmitter {
           return $"PlySpan<{elem}>";
         }
         case IrTypeKind.ReadOnlySpan or IrTypeKind.ReadOnlyMemory: {
-          var elem = this.CppType(type.Element!, inHeader);
+          var elem = Qualified(type, this.CppType(type.Element!, inHeader));
           if (this._profile.HasSpanHeader) {
             includes.Add("<span>");
             return $"std::span<const {elem}>";
@@ -641,7 +645,7 @@ public static partial class CppEmitter {
           return $"PlySpan<const {elem}>";
         }
         case IrTypeKind.Pointer:
-          return $"{this.CppType(type.Element!, inHeader)}*";
+          return $"{Qualified(type, this.CppType(type.Element!, inHeader))}*";
         default:
           this.ReportUnsupportedType(type);
           return "int";

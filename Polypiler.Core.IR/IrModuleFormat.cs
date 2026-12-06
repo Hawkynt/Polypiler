@@ -28,7 +28,7 @@ public static partial class IrModuleFormat {
   private static readonly IReadOnlyList<IrClassType> LibraryClasses = [.. IrExceptionClass.All, IrVariants.RootObject, IrHostFiles.TextFile, IrHostFiles.BinaryFile];
 
   /// <summary>The version of the layout; bytes of another version are refused.</summary>
-  public const int Version = 12;
+  public const int Version = 14;
 
   /// <summary>The byte that stands for the kind of an enum type, followed by its declaration: the kind of an enum type is that of its underlying type.</summary>
   private const byte EnumType = 0xFF;
@@ -38,6 +38,8 @@ public static partial class IrModuleFormat {
 
   /// <summary>The byte before an optional type of other missing values than <c>null</c> alone (<see cref="IrType.Missing"/>, #2029), followed by the set and the type; one of <c>null</c> has none, so its bytes are those it always had.</summary>
   private const byte MissingType = 0xFA;
+  /// <summary>The byte before a volatile pointer or view (<see cref="IrType.IsVolatile"/>), followed by the type without the qualifier; a plain type has none, so its bytes are those it always had.</summary>
+  private const byte VolatileType = 0xF9;
 
   private static readonly byte[] _magic = "PLYIRMOD"u8.ToArray();
 
@@ -77,7 +79,9 @@ public static partial class IrModuleFormat {
     VariantOf, VariantTagOf, VariantValue,
     UnionOf, UnionTagOf, UnionValue,
     Host,
-    MissingNone, MissingSome, IsMissing
+    MissingNone, MissingSome, IsMissing,
+    BlockValue,
+    Ref, RefLoad, RefStore
   }
 
   /// <summary>The kinds of declaration, as the byte after the name of a declaration says.</summary>
@@ -587,6 +591,12 @@ public static partial class IrModuleFormat {
     }
 
     private void Type(IrType type) {
+      if (type.IsVolatile) {
+        writer.Write(VolatileType);
+        this.Type(type.Unqualified);
+        return;
+      }
+
       if (type.IsOptional && type.Missing != IrMissing.Null) {
         writer.Write(MissingType);
         this.Count((int)type.Missing);
@@ -733,6 +743,7 @@ public static partial class IrModuleFormat {
       this._locals.Add(local, this._locals.Count);
       writer.Write(local.Name);
       this.Type(local.Type);
+      writer.Write((byte)local.Mode);
     }
 
     private void OptionalLocal(IrLocal? local) {
@@ -840,6 +851,9 @@ public static partial class IrModuleFormat {
       IrUnionOf => Tag.UnionOf,
       IrUnionTagOf => Tag.UnionTagOf,
       IrUnionValue => Tag.UnionValue,
+      IrBlockValue => Tag.BlockValue,
+      IrRef => Tag.Ref,
+      IrRefLoad => Tag.RefLoad,
       _ => throw IrTree.Unknown(expression)
     };
 
@@ -869,6 +883,7 @@ public static partial class IrModuleFormat {
       IrYieldBreak => Tag.YieldBreak,
       IrYieldFrom => Tag.YieldFrom,
       IrForEachSequence => Tag.ForEachSequence,
+      IrRefStore => Tag.RefStore,
       _ => throw IrTree.Unknown(statement)
     };
 
@@ -1041,6 +1056,12 @@ public static partial class IrModuleFormat {
           this.Count((int)operation.Op);
           this.Nodes(operation.Arguments);
           break;
+        case IrRef reference:
+          this.Node(reference.Place);
+          break;
+        case IrRefLoad load:
+          this.Local(load.Reference);
+          break;
         case IrHost operation:
           this.Count((int)operation.Op);
           this.Nodes(operation.Arguments);
@@ -1083,6 +1104,10 @@ public static partial class IrModuleFormat {
           this.Node(value.Value);
           writer.Write(value.IsTested);
           break;
+        case IrBlockValue block:
+          this.Node(block.Body);
+          this.Node(block.Value);
+          break;
         case IrInvoke invocation:
           this.Node(invocation.Callee);
           this.Nodes(invocation.Arguments);
@@ -1124,6 +1149,10 @@ public static partial class IrModuleFormat {
           break;
         case IrWriteLine write:
           this.Node(write.Value);
+          break;
+        case IrRefStore store:
+          this.Local(store.Reference);
+          this.Node(store.Value);
           break;
         case IrIf conditional:
           this.Node(conditional.Condition);
@@ -1496,6 +1525,11 @@ public static partial class IrModuleFormat {
         return this.Type().As(logical);
       }
 
+      if (marker == VolatileType) {
+        var qualified = this.Type();
+        return qualified.IsPointer || qualified.IsView ? qualified.Volatile() : throw new InvalidDataException($"A volatile {qualified} is neither a pointer nor a view.");
+      }
+
       if (marker == MissingType) {
         var missing = this.Missing();
         return IrType.Optional(this.Type(), missing);
@@ -1594,12 +1628,17 @@ public static partial class IrModuleFormat {
       if (index != this._locals.Count)
         return Of(this._locals, index, "local");
 
-      var local = new IrLocal(reader.ReadString(), this.Type());
+      var local = new IrLocal(reader.ReadString(), this.Type()) { Mode = this.Mode() };
       this._locals.Add(local);
       return local;
     }
 
     private IrLocal? OptionalLocal() => reader.ReadBoolean() ? this.Local() : null;
+
+    private IrLocalMode Mode() {
+      var mode = reader.ReadByte();
+      return mode <= (byte)IrLocalMode.In ? (IrLocalMode)mode : throw new InvalidDataException($"{mode} is no mode of a variable.");
+    }
 
     private IReadOnlyList<T> Nodes<T>() where T : class => this.List(this.Node<T>);
 
@@ -1623,12 +1662,12 @@ public static partial class IrModuleFormat {
         return Of(this._nodes, index, "node") as T ?? throw new InvalidDataException($"The node {index} is no {typeof(T).Name}.");
       }
 
-      if (tag > Tag.IsMissing)
+      if (tag > Tag.RefStore)
         throw new InvalidDataException($"{(int)tag} is no kind of node.");
 
       var slot = this._nodes.Count;
       this._nodes.Add(null);
-      object node = tag >= Tag.Block && tag is not (Tag.ArraySequence or Tag.Sequence or Tag.Await or Tag.Async or Tag.ForeignCall or Tag.LastError or Tag.BigConst or Tag.VariantOf or Tag.VariantTagOf or Tag.VariantValue or Tag.UnionOf or Tag.UnionTagOf or Tag.UnionValue or Tag.Host or Tag.MissingNone or Tag.MissingSome or Tag.IsMissing) ? this.Statement(tag) : this.Expression(tag);
+      object node = tag >= Tag.Block && tag is not (Tag.ArraySequence or Tag.Sequence or Tag.Await or Tag.Async or Tag.ForeignCall or Tag.LastError or Tag.BigConst or Tag.VariantOf or Tag.VariantTagOf or Tag.VariantValue or Tag.UnionOf or Tag.UnionTagOf or Tag.UnionValue or Tag.Host or Tag.MissingNone or Tag.MissingSome or Tag.IsMissing or Tag.BlockValue or Tag.Ref or Tag.RefLoad) ? this.Statement(tag) : this.Expression(tag);
       if (origins is not null)
         node = node is IrExpr expression ? expression with { Origins = origins } : (IrStmt)node with { Origins = origins };
 
@@ -1696,6 +1735,9 @@ public static partial class IrModuleFormat {
         Tag.UnionOf => new IrUnionOf(type, this.Count(), this.Node<IrExpr>()),
         Tag.UnionTagOf => new IrUnionTagOf(this.Node<IrExpr>()),
         Tag.UnionValue => this.UnionValue(),
+        Tag.BlockValue => new IrBlockValue(this.Node<IrBlock>(), this.Node<IrExpr>()),
+        Tag.Ref => new IrRef(this.Node<IrExpr>()),
+        Tag.RefLoad => new IrRefLoad(this.Local()),
         _ => new IrInvoke(type, this.Node<IrExpr>(), this.Nodes<IrExpr>())
       };
       return expression.Type == type ? expression : expression with { Type = type };
@@ -1761,6 +1803,7 @@ public static partial class IrModuleFormat {
       Tag.YieldBreak => new IrYieldBreak(),
       Tag.YieldFrom => new IrYieldFrom(this.Node<IrExpr>()),
       Tag.ForEachSequence => new IrForEachSequence(this.Local(), this.Node<IrExpr>(), this.Node<IrBlock>()),
+      Tag.RefStore => new IrRefStore(this.Local(), this.Node<IrExpr>()),
       _ => new IrForEachCollection(this.Node<IrExpr>(), this.Enum<EnumerationMode>(), this.OptionalLocal(), this.OptionalLocal(), this.Node<IrBlock>())
     };
 
