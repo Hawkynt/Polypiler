@@ -229,7 +229,15 @@ internal sealed partial class VbaLowerer {
         if (info.Fields.ContainsKey(variable.Name))
           throw this.Unresolved(variable.Line, $"the field '{variable.Name}' of '{declaration.Name}' is declared twice");
 
-        var fieldType = variable.IsArray ? VbaType.ArrayOf(VbaType.Variant, 0) : VbaType.Variant;
+        // An array of more dimensions (#1871) has those its declaration or its first ReDim gives: in the
+        // module's bodies for an array of the module the class holds, in the class's own otherwise.
+        var fieldType = variable.IsArray
+          ? this.VariableType(variable with { Type = null }, false, ReferenceEquals(declaration, this._stateClass)
+            ? this._module.OfType<VbaProcedure>().Concat(this._module.OfType<VbaClassDeclaration>().SelectMany(owner => owner.Members)).SelectMany(procedure => procedure.Body)
+            : declaration.Members.SelectMany(member => member.Body))
+          : VbaType.Variant;
+        if (fieldType.IsArray && !fieldType.IsMultidimensional)
+          fieldType = VbaType.ArrayOf(VbaType.Variant, 0);
         var field = new IrField(variable.Name, fieldType.Ir, false) { Visibility = group.IsPublic ? IrVisibility.Public : IrVisibility.Private };
         fields.Add(field);
         info.Fields[variable.Name] = (field, fieldType, variable, group.IsPublic);
