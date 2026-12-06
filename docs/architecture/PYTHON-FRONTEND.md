@@ -475,6 +475,29 @@ an `OSError`, as CPython raises them. `os.path.exists` and `os.remove` (also `fr
 and `from os import remove`) are the IR's. Any other method, a size given to `read`, `seek`, `tell`
 and the other functions of `os` are `PLY1833`, naming the call.
 
+## The clock
+
+`time` (#2068) reads the IR's clock (#2067). C# and JavaScript run it on every profile; every other
+backend refuses the clock.
+
+- `time.time()`, `time.monotonic()` and `time.perf_counter()` are `float` seconds: the nanoseconds as
+  a `float`, divided by 1e9, as CPython divides them. `time.time_ns()`, `time.monotonic_ns()` and
+  `time.perf_counter_ns()` are the nanoseconds as an `int`. `perf_counter` is the monotonic clock, as
+  on CPython for Linux. JavaScript's wall clock counts milliseconds.
+- `time.sleep(secs)` takes an `int`, a `bool` or a `float` and checks it as CPython 3.14's `pytime.c`
+  does, in this order:
+  - a NaN is `ValueError('Invalid value NaN (not a number)')`;
+  - nanoseconds beyond the 64 bits of `PyTime_t`, infinities included, are
+    `OverflowError('timestamp out of range for C PyTime_t')`;
+  - a negative length is `ValueError('sleep length must be non-negative')`, after rounding away from
+    zero (`_PyTime_ROUND_TIMEOUT`), so -1e-10 is negative and 1e-10 sleeps one nanosecond.
+
+  The one difference from CPython: a length within those 64 bits that the platform rejects as too
+  long (Linux's `EINVAL` from about 292 years on) sleeps instead of raising `OSError`.
+- A keyword, a wrong count of arguments, and an argument of another type raise `TypeError` in
+  CPython, and the import refuses them with `PLY1802`. The calendar (`localtime`, `gmtime`,
+  `strftime` and the rest) is `PLY1833`, naming the call (#2069).
+
 ## The host process
 
 `sys` and `print()` (#1740) are the IR's host process (ADR 0010), so a translation of them runs where

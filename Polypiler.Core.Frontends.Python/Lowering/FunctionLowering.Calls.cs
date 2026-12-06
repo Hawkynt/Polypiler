@@ -344,6 +344,9 @@ internal sealed partial class FunctionLowering {
     if (module is "sys" or "sys.stdout" or "sys.stderr")
       return this.Sys(call, module, name);
 
+    if (module == "time")
+      return this.Time(call, name);
+
     if (module != "math" || call.Nodes("keywords").Count > 0)
       throw this.Refuse(call, PythonFrontend.UnresolvedDescriptor, $"'{module}.{name}' is neither part of this import nor in the Python call map");
 
