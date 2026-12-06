@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Core;
@@ -66,8 +67,6 @@ public sealed class IrTests {
     yield return Case("return without value", Module(IrType.I32, new IrReturn(null)), "a return without a value");
     yield return Case("return of the wrong type", Module(IrType.I32, new IrReturn(_true)), "the value returned has the type bool, expected i32");
     yield return Case("return of a value from void", Statement(new IrReturn(_one)), "the value returned has the type i32, expected void");
-    yield return Case("unknown statement", Statement(new Riddle()), "unknown statement Riddle");
-    yield return Case("unknown expression", Returning(new Mystery()), "unknown expression Mystery");
     yield return Case("byte constant too large", Returning(new IrConst(IrType.U8, 256)), "the constant 256 is not a value of u8");
     yield return Case("byte constant negative", Returning(new IrConst(IrType.U8, -1)), "the constant -1 is not a value of u8");
     yield return Case("i32 constant too large", Returning(new IrConst(IrType.I32, 1L << 31)), "is not a value of i32");
@@ -589,8 +588,15 @@ public sealed class IrTests {
   public void Interpreter_StopsOnIrItCannotRun() {
     Assert.That(() => Run(IrType.I32, Arguments()), Throws.InvalidOperationException.With.Message.Contains("'F' ended without returning a value"));
     Assert.That(() => Run(IrType.I32, Arguments(), new IrIf(new IrConst(IrType.Bool, 0), new IrBlock([new IrReturn(_one)]), null)), Throws.InvalidOperationException);
-    Assert.That(() => Run(IrType.Void, Arguments(), new Riddle()), Throws.TypeOf<NotSupportedException>().With.Message.Contains("Riddle"));
-    Assert.That(() => Run(IrType.I32, Arguments(), new IrReturn(new Mystery())), Throws.TypeOf<NotSupportedException>().With.Message.Contains("Mystery"));
+    Assert.That(() => Run(IrType.Void, Arguments(), new Riddle()), Throws.TypeOf<UnreachableException>().With.Message.Contains("Riddle"));
+    Assert.That(() => Run(IrType.I32, Arguments(), new IrReturn(new Mystery())), Throws.TypeOf<UnreachableException>().With.Message.Contains("Mystery"));
+  }
+
+  /// <summary>The verifier stops on a kind of node no switch of the IR's core has an arm for (#1993): a node added without one is no error of the program it checks.</summary>
+  [Test]
+  public void Verifier_StopsOnANodeItHasNoArmFor() {
+    Assert.That(() => IrVerifier.Verify(Module(IrType.Void, new Riddle())), Throws.TypeOf<UnreachableException>().With.Message.Contains("Riddle"));
+    Assert.That(() => IrVerifier.Verify(Returning(new Mystery())), Throws.TypeOf<UnreachableException>().With.Message.Contains("Mystery"));
   }
 
 }

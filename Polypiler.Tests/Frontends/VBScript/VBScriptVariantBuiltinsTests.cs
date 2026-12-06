@@ -37,6 +37,9 @@ public sealed class VBScriptVariantBuiltinsTests {
     new object?[] { "For Each x In Array(1, \"0\") : F = F & Show(Exp(x)) & Show(Log(x + 1)) & Show(Sin(x - x)) & Show(Cos(x - x)) & Show(Tan(x - x)) & Show(Atn(x - x)) & \" \" : Next", "Double:2.71828182845905Double:0.693147180559945Double:0Double:1Double:0Double:0 Double:1Double:0Double:0Double:1Double:0Double:0 ", null },
     new object?[] { "For Each x In Array(-3, \"2.5\", Empty, True) : F = F & Show(Sgn(x)) & \" \" : Next", "Integer:-1 Integer:1 Integer:0 Integer:-1 ", null },
     new object?[] { "For Each x In Array(123, True, \"abc\", Empty, 1.5) : F = F & Show(Len(x)) & \" \" : Next", "Long:3 Long:4 Long:3 Long:0 Long:3 ", null },
+    // A built-in of a Variant that may hold an array (#1822): error 13 where it holds one.
+    new object?[] { "Dim v\n v = Array(1)\n If Len(\"a\") = 1 Then v = \"ab\"\n F = Show(Len(v))", "Long:2", null },
+    new object?[] { "Dim v, n\n v = Array(1)\n If Len(\"a\") = 2 Then v = \"ab\"\n On Error Resume Next\n n = Len(v) : F = Err.Number", "13", null },
     new object?[] { "For Each x In Array(12345, \"abcde\") : F = F & Left(x, 2) & Right(x, 2) & Mid(x, 2, 2) & InStr(x, 3) & InStr(2, x, \"c\") & \" \" : Next", "12452330 abdebc03 ", null },
     new object?[] { "For Each x In Array(\" aB \", 12) : F = F & \"[\" & UCase(x) & LCase(x) & Trim(x) & LTrim(x) & RTrim(x) & \"]\" : Next", "[ AB  ab aBaB  aB][1212121212]", null },
     new object?[] { "For Each x In Array(123, \"a-b\") : F = F & Replace(x, 2, 9) & UBound(Split(x, \"-\")) & StrComp(x, \"a-b\") & Asc(x) & \" \" : Next", "1930-149 a-b1097 ", null },
@@ -86,10 +89,9 @@ public sealed class VBScriptVariantBuiltinsTests {
     });
   }
 
-  /// <summary>What keeps its refusal: <c>Round</c> and <c>String</c> of a filler that is a <c>Variant</c>, and a <c>Variant</c> that may hold an array.</summary>
+  /// <summary>What keeps its refusal: <c>Round</c> and <c>String</c> of a filler that is a <c>Variant</c>.</summary>
   [TestCase("Function F()\n  For Each x In Array(1.5, \"2.5\")\n    F = F & Round(x)\n  Next\nEnd Function\n", "Round of a Variant")]
   [TestCase("Function F()\n  For Each x In Array(\"a\", 66)\n    F = F & String(2, x)\n  Next\nEnd Function\n", "String of a Variant")]
-  [TestCase("Function F()\n  Dim v\n  v = Array(1)\n  If Len(\"a\") = 1 Then v = \"ab\"\n  F = Len(v)\nEnd Function\n", "Len of a Variant")]
   public void ABuiltinOutsideTheSubset_IsRefused(string source, string construct) {
     var result = VBScriptFrontend.Import("t.vbs", source);
     Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains(construct));

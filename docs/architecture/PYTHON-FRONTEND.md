@@ -119,7 +119,10 @@ where the `def` stands. The value of an expression is worked out by lowering it 
 running the IR in the interpreter; the source is never run. What the statements may hold is constant:
 numbers, strings, bytes, tuples, and lists of ints, floats or enum members built by displays or
 comprehensions, which become global arrays nothing writes. A module-level call of a function or a
-class of the module, an object, and a statement that raises at import are `PLY1810`; a name
+class of the module, an object, and a statement that raises at import are `PLY1810`, and so is a
+default that calls a function or a class of the module, of a function, a method, a nested function
+or a dataclass field (#1380); a default of a built-in call such as `abs(-3)`, or of an enum member by its value such as `E(2)`,
+is evaluated once. A name
 functions assign through `global` is a global variable of the IR of a number type.
 
 ## Types
@@ -132,7 +135,7 @@ The IR is typed, so the frontend gives every value a static type:
 | `str` | `str`, read by code point (a pair of surrogates is one) |
 | `bytes`, `bytearray` | `u8[]`; a `bytes` is never written |
 | `list[T]` | `list<T>`, a reference with an identity |
-| `tuple[A, B]` of numbers, bytes, enum members and tuples | a read-only struct |
+| `tuple[A, B]` of numbers, bytes, enum members and tuples, a number or `bool` also `\| None` (#1972) | a read-only struct |
 | a class of the module | a sealed class; `T \| None` of it a reference that may be `null` |
 | an `Enum` or `IntEnum` | an enum of `i64` |
 | `T \| None`, `Optional[T]` of a number or tuple | `T?` |
@@ -197,7 +200,7 @@ width of an `int` to that specialization.
 | `**`, `pow(a, b)` | `PyPowerInt` for an `int` exponent that is a non-negative constant or of unknown sign (`py-int-power-sign`), `PyPowerFloat` for a negative constant one and for floats: `ZeroDivisionError` for `0.0` to a negative power, `OverflowError`, and `ArithmeticError` where CPython gives a complex (`py-complex-power`) |
 | `<<`, `>>` | a constant count the IR's `ShiftLeft`, `ShiftRight`; otherwise `PyShiftLeft`, `PyShiftRight`: `ValueError` for a negative count, `OverflowError` for a left shift beyond 2^31 - 1 bits |
 | `&`, `\|`, `^`, `~` | `And`, `Or`, `Xor`, `BitNot` on the infinite two's complement; of two `bool`s a `bool` |
-| `< <= > >= == !=` | of numbers the comparison, an `int` with a `float` exactly; of strs and bytes their contents; of lists and tuples element by element; of dicts the same keys with `==` values, of sets the same elements, in any order; of objects the class's `__eq__`, else identity; of two optional objects of one class `None` equal only to `None`; an optional against another type refused (`PLY1802`) |
+| `< <= > >= == !=` | of numbers the comparison, an `int` with a `float` exactly; of strs and bytes their contents; of lists and tuples element by element; of dicts the same keys with `==` values, of sets the same elements, in any order; of objects the class's `__eq__`, else identity; of two optional objects of one class or two optional numbers of a tuple `None` equal only to `None`; an optional against another type refused (`PLY1802`) |
 | `is`, `is not` | `None` against an optional, identity of objects and bytes, members of an enum by value; lists, numbers and strs refused (`PLY1820`, `PLY1802`) |
 | `in`, `not in` | a substring of a str; an element of a list, tuple, table or bytes by Python's `==` from the start (`py-float-identity`); a key of a dict, an element of a set (`MapContainsKey`, `SetContains`) |
 | `and`, `or`, `not`, `x if c else y` | the short-circuit operators, a choice that gives an operand, the truth of the value (zero, empty and `None` are false) |
@@ -232,8 +235,17 @@ CPython are described under [semantics tables](../reference/variants.md#semantic
   distinct ones. `b = a` aliases, `a[:]`, `list(a)` and `a.copy()` copy.
 - **Methods**: `append`, `pop()` (`IndexError` when empty), `extend` (of the elements the argument has
   when the call starts, so `a.extend(a)` doubles), `copy`; `str.encode()` to UTF-8
-  (`UnicodeEncodeError` for a lone surrogate). Any other method is `PLY1820` (lists) or `PLY1822`
-  (strings).
+  (`UnicodeEncodeError` for a lone surrogate). The list methods of #1831 are helpers of
+  `PythonHelpers.Lists.cs` that do what CPython's `listobject.c` does: `insert(i, x)` with `i` from
+  the end where it is negative and held to 0 .. `len`; `index(x[, start[, end]])` with the bounds
+  clamped as a slice's (`ValueError: list.index(x): x not in list`); `count(x)`; `remove(x)`
+  (`ValueError: list.remove(x): x not in list`); `clear()`; `reverse()`; `pop(i)` from the end where
+  negative (`IndexError`: `pop from empty list`, `pop index out of range`); `sort(key=…,
+  reverse=…)` as `sorted` of the list written back in place, stable, the key a lambda or a function
+  of the module (a built-in such as `len` stays `PLY1832`, as for `sorted`). Elements are compared by
+  Python's `==` from the first, the length read anew at every step; a position is an `int` or a
+  `bool`, and one beyond 64 bits raises `OverflowError` (`py-int-held-64`). Other arguments, keywords
+  and methods are `PLY1820` (lists) or `PLY1822` (strings).
 - **`str` methods** (`PythonHelpers.Strings.cs`), each a helper that computes what CPython 3.14 does
   over code points: `sep.join(xs)` of a `list[str]` or a tuple display of strs; `split` and `rsplit`
   by a separator (`ValueError` for an empty one) or, without one or with `None`, at CPython's white
@@ -248,7 +260,14 @@ CPython are described under [semantics tables](../reference/variants.md#semantic
   `\v`, `\f`, U+001C to U+001E, U+0085, U+2028, U+2029); `removeprefix` and `removesuffix`;
   `ljust`, `rjust` and `center` to a width of code points with a fill character of one code point
   (`TypeError` otherwise), `center` putting the odd one on the left as CPython does; `zfill` after a
-  leading sign. `partition` and `rpartition` (`ValueError` for an empty separator) are taken apart
+  leading sign. `lower`, `upper` and `casefold` (#1835, `PyHelpers.Case.cs`) map each code point
+  as CPython 3.14 does, by tables generated from the Unicode Character Database 16.0.0 it carries
+  (`Syntax/Unicode/casing.txt.gz`): the full mapping of `SpecialCasing.txt` without a condition,
+  else the simple one of `UnicodeData.txt`, and for `casefold` the folding of status C or F of
+  `CaseFolding.txt`, else the code point itself; `lower` turns a capital sigma into the final form
+  where a cased letter precedes it and none follows, case-ignorable code points skipped, as
+  CPython's `_PyUnicode_FinalSigma` decides. An end-to-end test compares the tables with what
+  CPython maps every code point to. `partition` and `rpartition` (`ValueError` for an empty separator) are taken apart
   where they are called, by `a, sep, b = s.partition(x)` or a constant index: a struct of the IR
   holds no str, so their tuple is not kept. A wrong argument count or type or a keyword CPython
   refuses, each of which raises `TypeError`, a constant that raises `ValueError` or `TypeError` when
@@ -317,9 +336,11 @@ inserting a key present keeps the key and replaces the value.
   `s.add(x)`); one nothing tells is `PLY1801`.
 - **Operations**: `d[k]` (`KeyError` where missing), `d[k] = v`, `d[k] op= v`, `del d[k]` (`KeyError`),
   `k in d`, `len`, the truth of an empty one, `d.get(k)` (an optional, of a value type an optional
-  holds), `d.get(k, default)`, `d.pop(k)` (`KeyError`), `d.pop(k, default)`, `d.clear()`, `d.copy()`;
-  `s.add`, `s.remove` (`KeyError`), `s.discard`, `x in s`, `s.clear()`, `s.copy()`; `==` and `!=` of two
-  of one type.
+  holds), `d.get(k, default)`, `d.pop(k)` (`KeyError`), `d.pop(k, default)`, `d.clear()`, `d.copy()`,
+  `d.setdefault(k, default)` and `d.update(other)` of a dict of the same types (#1848: each pair stored
+  in `other`'s order, `d.update(d)` changing nothing); `s.add`, `s.remove` (`KeyError`), `s.discard`,
+  `x in s`, `s.clear()`, `s.copy()`, `s.update(*iterables)` (#1848: every argument evaluated before the
+  first is inserted, as CPython does, elements of the set's type); `==` and `!=` of two of one type.
 - **Iteration of a dict**: `for k in d`, `d.keys()`, `d.values()`, `d.items()` - in a `for`, a
   comprehension or a built-in such as `list`, `sorted`, `sum`, `min`, `max`, `any`, `all` and
   `enumerate` - walk the map live in insertion order (`PyDict_keys`, `PyDict_values`, `PyDict_items`).
@@ -337,7 +358,8 @@ inserting a key present keeps the key and replaces the value.
 - **Refused** with `PLY1842`, naming the construct: a key of a `float` (Python tells two NaNs apart by
   identity, the IR does not), of a tuple or of an object a dataclass compares by its fields; a value
   that is an optional; `**` and `*` in a display; a view (`d.keys()` and its kin) kept as a value;
-  `d.get(k)` of values no optional holds (a default works); `setdefault`, `update`, `popitem`,
+  `d.get(k)` of values no optional holds (a default works); `setdefault` without a default, `update`
+  of pairs, of keywords or of a dict of other types, `popitem`,
   `fromkeys`, `set.pop` (arbitrary in Python), `union`, `intersection`, `difference`,
   `symmetric_difference`, `issubset`, `issuperset`, `isdisjoint` and the operators `| & - ^` of sets;
   `frozenset`; `dict` of anything but a dict; a dict or set at module level (`PLY1810`), as a default
@@ -408,8 +430,14 @@ platform's message. A `try` one of whose handlers selects a kind is lowered as P
 one clause that catches every exception and tests each handler in its order - its class, then the
 kind - raising again what none selects, after the `finally` blocks inside the `try` have run.
 
-`raise … from`, `except*`, exception classes with members, and `return`, `break` or `continue` in a
-`finally` are `PLY1843`.
+`raise E from C` (#1828) makes `E`, then `C`, and raises `E`. The cause shows only in a traceback
+and in `__cause__`, which the import does not take, so it is evaluated for what it does and not kept:
+`None`, a class of exception, an exception made of a message, a value of an exception or an optional
+one, or a call that gives `None`. A cause of any other type - CPython raises `TypeError` for it - is
+`PLY1843`, naming the type, and so is a class that is no exception.
+
+`except*`, exception classes with members, and `return`, `break` or `continue` in a `finally` are
+`PLY1843`.
 
 ## Files
 
@@ -481,8 +509,8 @@ the target has standard output: C# and JavaScript on node; every other backend r
 - **Lambdas** and functions of the import are values only as `key=` of `sorted`, `min` and `max`, and
   as the function of `map` and `filter`; anything else that lets a function value escape is `PLY1832`.
 - **Generators**: a function with `yield` or `yield from` is an iterator function of #1327 - its
-  body runs when the sequence is enumerated, and a `for` that leaves early closes it. A `yield` inside
-  a `try` with handlers and a nested generator are `PLY1832`.
+  body runs when the sequence is enumerated, a bare `return` anywhere in it ends the sequence (#1973),
+  and a `for` that leaves early closes it. A `yield` inside a `try` with handlers and a nested generator are `PLY1832`.
 - **The call map**: the built-ins above and `math.sqrt`, `isqrt`, `floor`, `ceil`, `trunc`, `fabs`,
   `copysign`, `gcd`, `isnan`, `isinf`, `isfinite`, `pi`, `e`, `tau`, `inf`, `nan`, each by the name its
   import binds; `math.sqrt` of a negative number raises `ValueError`, `math.floor` of a NaN `ValueError`
@@ -524,8 +552,9 @@ Beside `py-number-widened`, `py-int-power-sign` and `py-complex-power`:
   beyond raises `OverflowError` - also where a key beyond 64 bits is only looked up, which Python
   answers with `KeyError` or `False`.
 
-- `py-float-identity`: CPython finds the very same NaN object equal to itself inside a list, a tuple
-  and `in`; the import compares by value, so a NaN is never equal.
+- `py-float-identity`: CPython finds the very same NaN object equal to itself inside a list, a tuple,
+  `in` and the list methods `index`, `count` and `remove`; the import compares by value, so a NaN is
+  never equal.
 - `py-sort-nan`: floats sorted with a NaN among them may come out in another order than timsort's.
 - `py-str-surrogates`: a str is held as UTF-16, so a lone high surrogate followed by a lone low one,
   made with `chr`, is one code point where Python has two.
