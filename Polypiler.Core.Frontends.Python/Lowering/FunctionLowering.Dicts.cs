@@ -222,6 +222,23 @@ internal sealed partial class FunctionLowering {
         return (this.Effect(new IrCollection(name == "add" ? IrCollectionOp.SetAdd : IrCollectionOp.SetRemove, IrType.Bool, [receiver.Value, element])), PyType.None);
       case "remove" when !dict && arguments.Count == 1:
         return (this.Effect(this.Helpers.SetRemove(receiver.Value, this.HeldKey(arguments[0], type), irType)), PyType.None);
+      case "setdefault" when dict && arguments.Count == 2:
+        var absent = this.HeldKey(arguments[0], type);
+        var fallbackValue = this.Value(arguments[1], type.Element!);
+        if (PyTypes.Join(fallbackValue.Type, type.Element!) != type.Element!)
+          throw this.DictRefusal(call, $"setdefault with a default of the type {fallbackValue.Type} into a dict of {type.Element} values");
+
+        return (this.Effect(this.Helpers.DictSetDefault(receiver.Value, absent, this.Coerce(fallbackValue, type.Element!, arguments[1]), irType)), type.Element!);
+      case "update" when dict && arguments.Count == 0:
+        return (receiver.Value, PyType.None);
+      case "update" when dict && arguments.Count == 1:
+        var other = this.Value(arguments[0]);
+        if (other.Type != type)
+          throw this.DictRefusal(call, $"update from a value of the type {other.Type} into a {type}", other.Type.Kind == PyKind.Dict ? "" : "; a dict of the same types is imported");
+
+        return (this.Effect(this.Helpers.DictUpdate(receiver.Value, other.Value, irType)), PyType.None);
+      case "update" when !dict:
+        return this.SetUpdate(call, receiver);
       default:
         throw this.DictRefusal(call, $"{(dict ? "dict" : type.IsFrozen ? "frozenset" : "set")}.{name}", " with these arguments");
     }
@@ -359,5 +376,34 @@ internal sealed partial class FunctionLowering {
 
   /// <summary>Whether the elements of a set of a type sort, and pick a smallest or largest one, alike in every order: distinct ints, bools and strs.</summary>
   private static bool TotallyOrdered(PyType element) => element.Kind is PyKind.Int or PyKind.Bool or PyKind.Str;
+
+
+  /// <summary>
+  /// <c>s.update(*others)</c>: the elements of each iterable inserted in turn. CPython evaluates every
+  /// argument before it inserts, so with more than one the set and the iterables are held first.
+  /// </summary>
+  private (IrExpr, PyType) SetUpdate(PyNode call, (IrExpr Value, PyType Type) receiver) {
+    var arguments = call.Nodes("args");
+    if (arguments.Count == 0)
+      return (receiver.Value, PyType.None);
+
+    var irType = PyTypes.Ir(receiver.Type);
+    var element = receiver.Type.Element!;
+    var several = arguments.Count > 1;
+    var set = several ? this.Kept(call, receiver, this._effects) : receiver;
+    var sources = new List<IrExpr>();
+    foreach (var argument in arguments) {
+      var (values, type) = this.Elements(argument, true);
+      if (PyTypes.Join(type, element) != element)
+        throw this.DictRefusal(argument, $"update with elements of the type {type} into a set of {element}");
+
+      sources.Add(several ? this.Kept(argument, (values, type), this._effects).Value : values);
+    }
+
+    for (var index = 0; index < sources.Count - 1; ++index)
+      this._prefix.Add(new IrExprStmt(this.Effect(this.Helpers.SetInsertAll(set.Value, sources[index], irType))));
+
+    return (this.Effect(this.Helpers.SetInsertAll(set.Value, sources[^1], irType)), PyType.None);
+  }
 
 }

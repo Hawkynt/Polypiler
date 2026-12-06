@@ -56,7 +56,7 @@ public sealed class DeadGlobalElimination : IIrPass {
   /// <summary>Logical payload size, excluding target-dependent references, alignment and headers.</summary>
   private static string DataBytes(IrGlobal global) {
     var element = global.Type.Element ?? global.Type;
-    var size = element == IrType.Bool ? 1 : element.Size;
+    var size = element.Representation == IrType.Bool ? 1 : element.Size;
     long? count = global.Initializer switch {
       IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } array => array.Arguments.Count,
       IrNewArray { Length: IrConst length } => length.Value,

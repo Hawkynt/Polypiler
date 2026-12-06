@@ -227,6 +227,8 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
   }
 
   private void Infer(FunctionModel function) {
+    // A yield anywhere makes a generator, a return before it included: that return ends the generator and adds nothing to its elements (#1973).
+    function.IsGenerator |= ScopeResolver.ContainsYield(function.Body);
     foreach (var statement in function.Body)
       this.Statement(function, statement);
 
@@ -507,6 +509,8 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
         this.Container(callee.Node("value")!, ExpressionTypes.Of(arguments[0], scope), scope, function);
       else if (receiver.Kind == PyKind.List && method == "extend" && arguments.Count == 1 && ExpressionTypes.Element(ExpressionTypes.Of(arguments[0], scope)) is { } extended)
         this.Container(callee.Node("value")!, extended, scope, function);
+      else if (receiver.Kind == PyKind.List && method == "sort" && keywords.FirstOrDefault(keyword => keyword.Text("arg") == "key")?.Node("value") is { } key && (key.Is("Lambda") || key.Is("Name")))
+        this.Applied(key, receiver.Element!, function, scope);
     }
 
     // Lambdas and functions passed to the built-ins take the elements of the sequence they are applied to.
@@ -525,15 +529,20 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
         var element = name is "min" or "max" && arguments.Count > 1
           ? ExpressionTypes.Joined(arguments.Select(argument => ExpressionTypes.Of(argument, scope)))
           : ExpressionTypes.Element(ExpressionTypes.Of(source, scope)) ?? PyType.Unknown;
-        if (applied.Is("Lambda"))
-          foreach (var parameter in applied.Node("args")!.Nodes("args"))
-            this.Store(function, bound[parameter], element, parameter);
-        else if (scope.FunctionNamed(applied) is { } named && named.Arguments.FirstOrDefault() is { Hint: null } first)
-          this.Store(named, first, element, applied);
+        this.Applied(applied, element, function, scope);
       }
     }
 
     this.Arguments(call, scope);
+  }
+
+  /// <summary>A lambda or a function of the import applied to the elements of a sequence: its parameter takes their type.</summary>
+  private void Applied(PyNode applied, PyType element, FunctionModel? function, Scope scope) {
+    if (applied.Is("Lambda"))
+      foreach (var parameter in applied.Node("args")!.Nodes("args"))
+        this.Store(function, bound[parameter], element, parameter);
+    else if (scope.FunctionNamed(applied) is { } named && named.Arguments.FirstOrDefault() is { Hint: null } first)
+      this.Store(named, first, element, applied);
   }
 
   /// <summary>The types a call of a function of the import passes its parameters without a hint.</summary>

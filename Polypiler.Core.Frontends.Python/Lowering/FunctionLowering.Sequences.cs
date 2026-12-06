@@ -270,20 +270,47 @@ internal sealed partial class FunctionLowering {
     return (this.Effect(this.Helpers.Repeat(sequence.Value, times, PyTypes.Ir(type), sequenceFirst)), type);
   }
 
-  /// <summary>The methods of lists: <c>append</c>, <c>pop()</c>, <c>extend</c>, <c>copy</c>; <see langword="null"/> for any other method or receiver.</summary>
+  /// <summary>
+  /// The methods of lists: <c>append</c>, <c>pop</c>, <c>extend</c>, <c>copy</c>, <c>insert</c>,
+  /// <c>index</c>, <c>count</c>, <c>remove</c>, <c>clear</c>, <c>reverse</c> and <c>sort</c>;
+  /// <see langword="null"/> for any other receiver.
+  /// </summary>
   private (IrExpr, PyType)? ListMethod(PyNode call, string name, (IrExpr Value, PyType Type) list) {
     if (list.Type.Kind != PyKind.List)
       return null;
 
     var arguments = call.Nodes("args");
+    var positional = call.Nodes("keywords").Count == 0;
     var element = list.Type.Element!;
     var listType = PyTypes.Ir(list.Type);
     switch (name) {
-      case "append" when arguments.Count == 1 && call.Nodes("keywords").Count == 0:
+      case "append" when arguments.Count == 1 && positional:
         var appended = this.Coerce(this.Value(arguments[0], element), element, arguments[0]);
         return (new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [list.Value, appended]), PyType.None);
-      case "pop" when arguments.Count == 0:
+      case "pop" when arguments.Count == 0 && positional:
         return (this.Effect(this.Helpers.Pop(list.Value, listType)), element);
+      case "pop" when arguments.Count == 1 && positional:
+        return (this.Effect(this.Helpers.ListPopAt(list.Value, this.Position(arguments[0]), listType)), element);
+      case "insert" when arguments.Count == 2 && positional:
+        var at = this.Position(arguments[0]);
+        return (this.Effect(this.Helpers.ListInsert(list.Value, at, this.Probe(arguments[1], element), listType)), PyType.None);
+      case "index" when arguments.Count is >= 1 and <= 3 && positional:
+        var sought = this.Probe(arguments[0], element);
+        var start = arguments.Count > 1 ? this.Position(arguments[1]) : Int(0);
+        var end = arguments.Count > 2 ? this.Position(arguments[2]) : Int(long.MaxValue);
+        return (this.Effect(this.Helpers.ListIndex(list.Value, sought, start, end, listType, this.Equality(call, element))), PyType.Int);
+      case "count" when arguments.Count == 1 && positional:
+        return (this.Effect(this.Helpers.ListCount(list.Value, this.Probe(arguments[0], element), listType, this.Equality(call, element))), PyType.Int);
+      case "remove" when arguments.Count == 1 && positional:
+        return (this.Effect(this.Helpers.ListRemove(list.Value, this.Probe(arguments[0], element), listType, this.Equality(call, element))), PyType.None);
+      case "clear" when arguments.Count == 0 && positional:
+        return (new IrCollection(IrCollectionOp.ListClear, IrType.Void, [list.Value]), PyType.None);
+      case "reverse" when arguments.Count == 0 && positional:
+        return (this.Effect(this.Helpers.ListReverse(list.Value, listType)), PyType.None);
+      case "sort" when arguments.Count == 0 && call.Nodes("keywords").All(keyword => keyword.Text("arg") is "key" or "reverse"):
+        var held = this.Kept(call, list, this._effects);
+        var sorted = this.SortedBy(call, this.Sequence(call, held), element).Item1;
+        return (this.Effect(this.Helpers.ListReplace(held.Value, sorted, listType)), PyType.None);
       case "extend" when arguments.Count == 1:
         var source = this.Value(arguments[0]);
         if (ExpressionTypes.Element(source.Type) != element && !(source.Type.Kind == PyKind.List && PyTypes.Join(source.Type, list.Type) is not null))
@@ -292,11 +319,27 @@ internal sealed partial class FunctionLowering {
         return (this.Effect(this.Helpers.Extend(list.Value, this.AsList(call, source, list.Type), listType)), PyType.None);
       case "copy" when arguments.Count == 0:
         return (this.Effect(this.Helpers.ListCopy(list.Value, listType)), list.Type);
-      case "remove" or "clear":
-        throw this.Refuse(call, PythonFrontend.UnsupportedSequenceDescriptor, $"sequence operation '{name}' is not supported by the Python frontend");
       default:
         throw this.Refuse(call, PythonFrontend.UnsupportedSequenceDescriptor, $"sequence operation '{name}' with these arguments is not supported by the Python frontend");
     }
+  }
+
+  /// <summary>An argument that must be an <c>int</c> (or a <c>bool</c>): a position of a list method, as an <c>i64</c>.</summary>
+  private IrExpr Position(PyNode argument) {
+    var value = this.Value(argument);
+    return value.Type.Kind is PyKind.Int or PyKind.Bool ? Fit(this.Integer(value).Item1, IrType.I64)
+      : throw this.Refuse(argument, PythonFrontend.UnsupportedSequenceDescriptor, $"sequence operation 'a position of the type {value.Type}, which raises TypeError,' is not supported by the Python frontend");
+  }
+
+  /// <summary>The value a list method looks for or puts in, as the list holds its elements.</summary>
+  private IrExpr Probe(PyNode argument, PyType element) => this.Coerce(this.Value(argument, element), element, argument);
+
+  /// <summary>Python's <c>==</c> of two elements of a list; a float list notes that a NaN is never found.</summary>
+  private System.Func<IrExpr, IrExpr, IrExpr> Equality(PyNode call, PyType element) {
+    if (element.Kind == PyKind.Float)
+      this.Notes.SearchesFloats = true;
+
+    return (x, y) => this.ElementEquality(call, x, y, element);
   }
 
   /// <summary>A sequence as a list of the import: a list itself, anything else copied into a new one.</summary>
@@ -675,6 +718,12 @@ internal sealed partial class FunctionLowering {
 
     var keywords = call.Nodes("keywords");
     var (values, element) = this.Elements(arguments[0], KeyFunction(keywords) is null && ExpressionTypes.Element(this.TypeOf(arguments[0])) is { } member && TotallyOrdered(member));
+    return this.SortedBy(call, values, element);
+  }
+
+  /// <summary>The elements of a sequence into a new list sorted by the <c>key=</c> and <c>reverse=</c> of a call of <c>sorted</c> or <c>list.sort</c>.</summary>
+  private (IrExpr, PyType) SortedBy(PyNode call, IrExpr values, PyType element) {
+    var keywords = call.Nodes("keywords");
     var keyNode = KeyFunction(keywords);
     var keyType = element;
     IrExpr? key = keyNode is null ? null : this.FunctionValue(keyNode, [element], out keyType);
