@@ -76,7 +76,13 @@ internal enum PyKind {
   /// A <c>range</c> (#1870): iterable anew by every <c>for</c>, a restartable sequence of the IR, and no
   /// iterator, so <c>next</c> of one is CPython's <c>TypeError</c>. Its element is <c>int</c>.
   /// </summary>
-  Range
+  Range,
+
+  /// <summary>
+  /// A function a callback parameter holds (#1911): the types of its parameters, its result, and the
+  /// functions of the import that reach it, which a call through it passes its arguments' types to.
+  /// </summary>
+  Function
 
 }
 
@@ -87,13 +93,17 @@ internal enum PyKind {
 /// </summary>
 internal sealed class PyType : IEquatable<PyType> {
 
-  private PyType(PyKind kind, PyType? element = null, IReadOnlyList<PyType>? items = null, ClassModel? @class = null, PyType? key = null) {
+  private PyType(PyKind kind, PyType? element = null, IReadOnlyList<PyType>? items = null, ClassModel? @class = null, PyType? key = null, IReadOnlyList<FunctionModel>? targets = null) {
     this.Kind = kind;
     this.Element = element;
     this.Items = items ?? [];
     this.Class = @class;
     this.Key = key;
+    this.Targets = targets ?? [];
   }
+
+  /// <summary>The functions of the import a function value can be, in the order they were met; empty for every other type.</summary>
+  public IReadOnlyList<FunctionModel> Targets { get; }
 
   /// <summary>The shape.</summary>
   public PyKind Kind { get; }
@@ -167,6 +177,9 @@ internal sealed class PyType : IEquatable<PyType> {
   /// <summary>A set of elements of a type.</summary>
   public static PyType Set(PyType element) => new(PyKind.Set, element);
 
+  /// <summary>A function taking values of the parameter types and returning one of the result type, one of the targets.</summary>
+  public static PyType Function(IReadOnlyList<PyType> parameters, PyType result, IReadOnlyList<FunctionModel> targets) => new(PyKind.Function, result, parameters, targets: targets);
+
   /// <summary>A value of several scalar types.</summary>
   public static PyType Variant { get; } = new(PyKind.Variant);
 
@@ -190,7 +203,8 @@ internal sealed class PyType : IEquatable<PyType> {
 
   /// <inheritdoc/>
   public bool Equals(PyType? other)
-    => other is not null && this.Kind == other.Kind && Equals(this.Element, other.Element) && Equals(this.Key, other.Key) && ReferenceEquals(this.Class, other.Class) && this.Items.SequenceEqual(other.Items);
+    => other is not null && this.Kind == other.Kind && Equals(this.Element, other.Element) && Equals(this.Key, other.Key) && ReferenceEquals(this.Class, other.Class) && this.Items.SequenceEqual(other.Items)
+      && this.Targets.Count == other.Targets.Count && this.Targets.All(target => other.Targets.Contains(target));
 
   /// <inheritdoc/>
   public override bool Equals(object? obj) => this.Equals(obj as PyType);
@@ -225,6 +239,7 @@ internal sealed class PyType : IEquatable<PyType> {
     PyKind.Set => $"set[{this.Element}]",
     PyKind.Variant => "None | bool | int | float | str",
     PyKind.File => this.Element!.Kind == PyKind.Bytes ? "BufferedIOBase" : "TextIOWrapper",
+    PyKind.Function => $"Callable[[{string.Join(", ", this.Items)}], {this.Element}]",
     _ => "unknown"
   };
 
@@ -255,6 +270,7 @@ internal static class PyTypes {
     PyKind.Set => IrType.Set(Held(type.Element!), MapOrder.Insertion),
     PyKind.Variant => IrType.Variant,
     PyKind.File => IrType.Object(PyFileClass.Of(type.Element!.Kind == PyKind.Bytes).Type),
+    PyKind.Function => IrType.Function(new IrFunctionType([.. type.Items.Select(Ir)], Ir(type.Element!))),
     _ => throw new ArgumentOutOfRangeException(nameof(type), type, "An unknown type has no IR type.")
   };
 
@@ -339,6 +355,17 @@ internal static class PyTypes {
         }
 
         return PyType.Tuple(items);
+      case PyKind.Function when first.Items.Count == second.Items.Count:
+        // Two functions of one signature: a call through the value may call either.
+        var parameters = new List<PyType>();
+        foreach (var (a, b) in first.Items.Zip(second.Items)) {
+          if (Exact(a, b) is not { } parameter)
+            return null;
+
+          parameters.Add(parameter);
+        }
+
+        return Exact(first.Element!, second.Element!) is { } result ? PyType.Function(parameters, result, [.. first.Targets.Union(second.Targets)]) : null;
       default:
         return null;
     }

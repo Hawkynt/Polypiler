@@ -566,6 +566,17 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
 
   /// <summary>The types a call of a function of the import passes its parameters without a hint.</summary>
   private void Arguments(PyNode call, Scope scope) {
+    // A call through a callback parameter passes its arguments to every function the parameter can hold (#1911).
+    if (call.Node("func") is { Kind: "Name" } held && scope.Variable(held) is { Type.Kind: PyKind.Function } callback) {
+      foreach (var function in callback.Type.Targets) {
+        var accepting = function.Arguments.ToList();
+        foreach (var (argument, parameter) in call.Nodes("args").Zip(accepting).Where(pair => pair.Second.Hint is null))
+          this.Store(function, parameter, ExpressionTypes.Of(argument, scope), argument);
+      }
+
+      return;
+    }
+
     var target = CallTarget(call, scope);
     if (target is null)
       return;

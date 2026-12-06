@@ -60,7 +60,7 @@ public sealed class LoweringBranchTests {
   [TestCase("T = [5, 6]\nF = [1.5]\n\ndef g(n: int):\n    yield n\n\ndef f(n: int) -> int:\n    xs = [1]\n    xs.extend(b\"ab\")\n    xs.extend((7, 8))\n    xs.extend(T)\n    xs.extend(range(2))\n    xs.extend(g(n))\n    xs.extend([])\n    ys = [\"a\"]\n    ys.extend(\"bc\")\n    zs = [0.5]\n    zs.extend(F)\n    return sum(xs) + len(ys) + len(zs)\n", "snippet.py(14,15): error PLY1801: the type of the elements of '[]' is not known; add a type hint such as 'list[int]' to what holds it")]
   [TestCase("def f(n: int) -> int:\n    xs = [1]\n    xs.extend([\"a\"])\n    return 0\n", "snippet.py(3,5): error PLY1802: 'extend of a list of int by a value of the type list[str]' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> int:\n    xs = [1]\n    xs.extend((1, 2.5))\n    return 0\n", "snippet.py(3,5): error PLY1802: 'extend of a list of int by a value of the type tuple[int, float]' is not supported by the Python frontend")]
-  [TestCase("from enum import Enum\n\nclass E(Enum):\n    A = 1\n    B = 2\n\ndef f(n: int) -> int:\n    xs = [E.A]\n    xs.extend(E)\n    return len(xs)\n", "snippet.py(9,15): error PLY1832: the function value 'E' escapes, or 'E' is a generator or coroutine; only direct calls, nested functions called by name and lambdas passed to the listed built-ins are imported (escaping function values: #753)")]
+  [TestCase("from enum import Enum\n\nclass E(Enum):\n    A = 1\n    B = 2\n\ndef f(n: int) -> int:\n    xs = [E.A]\n    xs.extend(E)\n    return len(xs)\n", "snippet.py(9,15): error PLY1832: the function value 'E' escapes, or 'E' is a generator or coroutine; only direct calls, nested functions called by name, lambdas passed to the listed built-ins and functions passed to a callback parameter are imported (escaping function values: #753)")]
   public void Extend_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 
@@ -234,7 +234,7 @@ public sealed class LoweringBranchTests {
     => Assert.That(PythonSnippet.Run(source, function, arguments), Is.EqualTo(expected));
 
   /// <summary>An exception class raised with and without a message; a yield inside try with except is refused; a comprehension inside try. Each is refused with exactly these diagnostics.</summary>
-  [TestCase("def g(n: int):\n    try:\n        yield n\n    except ValueError:\n        yield -1\n\ndef f(n: int) -> int:\n    return sum(g(n))\n", "snippet.py(2,5): error PLY1832: the function value 'g' escapes, or 'g' is a generator or coroutine; only direct calls, nested functions called by name and lambdas passed to the listed built-ins are imported (a yield inside a try with except: #760)")]
+  [TestCase("def g(n: int):\n    try:\n        yield n\n    except ValueError:\n        yield -1\n\ndef f(n: int) -> int:\n    return sum(g(n))\n", "snippet.py(2,5): error PLY1832: the function value 'g' escapes, or 'g' is a generator or coroutine; only direct calls, nested functions called by name, lambdas passed to the listed built-ins and functions passed to a callback parameter are imported (a yield inside a try with except: #760)")]
   public void Exceptions_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 

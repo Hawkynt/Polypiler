@@ -159,6 +159,10 @@ internal static class ExpressionTypes {
     if (scope.Variable(name) is { } variable)
       return variable.Type;
 
+    // A function of the import read as a value, which the subset check let through only as a callback (#1911).
+    if (scope.FunctionNamed(name) is { IsGenerator: false } function)
+      return FunctionValue(function);
+
     var id = name.Text("id")!;
     return scope.Resolve(name) switch {
       Binding.Constant => scope.Module.Constants.TryGetValue(id, out var constant) ? constant.Type : PyType.Unknown,
@@ -168,6 +172,9 @@ internal static class ExpressionTypes {
       _ => PyType.Unknown
     };
   }
+
+  /// <summary>The type of a function of the import as a value: its parameters' types, its result, and itself as the one function it can be.</summary>
+  public static PyType FunctionValue(FunctionModel function) => PyType.Function([.. function.Arguments.Select(parameter => parameter.Type)], function.Returns, [function]);
 
   /// <summary>The element a value of a type gives when it is indexed or iterated - of a dict its keys; <see langword="null"/> for a type that is no sequence.</summary>
   public static PyType? Element(PyType type) => type.Kind switch {
@@ -253,6 +260,10 @@ internal static class ExpressionTypes {
     var binding = scope.Resolve(callee);
     if (scope.FunctionNamed(callee) is { } function)
       return function.Returns;
+
+    // A call through a callback parameter returns what the functions it holds return.
+    if (scope.Variable(callee) is { Type.Kind: PyKind.Function } callback)
+      return callback.Type.Element!;
 
     if (binding is Binding.Class or Binding.Import && scope.Class(callee) is { } type)
       return type.IsEnum ? PyType.Enum(type) : PyType.Object(type);

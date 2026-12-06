@@ -496,12 +496,12 @@ internal sealed partial class FunctionLowering {
 
     var named = this.Scope.FunctionNamed(function)!;
     result = named.Returns;
-    if (named.Parent is not null)
-      return Ref(this.NestedLocal(named));
-
-    var signature = IrType.Function(new IrFunctionType([.. named.Parameters.Select(parameter => PyTypes.Ir(parameter.Type))], PyTypes.Ir(named.Returns)));
-    return new IrFunctionRef(signature, named.IrName);
+    return this.FunctionReference(named);
   }
+
+  /// <summary>A function of the import as a value: the local that holds a nested one, a reference to one of the module.</summary>
+  private IrExpr FunctionReference(FunctionModel named)
+    => named.Parent is not null ? Ref(this.NestedLocal(named)) : new IrFunctionRef(this.Signature(named), named.IrName);
 
   /// <summary>
   /// A lambda whose parameters are variables of the source - of a comprehension or a lambda - and whose
