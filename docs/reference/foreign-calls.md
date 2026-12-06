@@ -131,7 +131,7 @@ Python has it and `ctypes.get_errno` elsewhere; a function declared with `SetLas
 `use_last_error` and `use_errno`, so that `ctypes` keeps the value right after the call and a call of another function
 does not change it. `PythonInteropTests` runs the C library fixture of the operating system, `Missing.cs`, a UTF-16
 string and errno after a failing `close` under the pinned CPython and compares every call with what .NET does. On
-Windows an ANSI string is still written as UTF-8 where .NET uses the system code page.
+Windows an ANSI string is still written as UTF-8 where .NET uses the system code page (#2024).
 
 ## Not supported yet
 
