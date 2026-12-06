@@ -53,7 +53,8 @@ flowchart TB
 
 - **Built-in types:** the six rows of `spec/types/builtin.yaml` (`void`, `bool`, `iptr`, `uptr`, `exception` and `scope`). [`type.schema.json`](../../spec/types/type.schema.json) describes the file.
 - **The integer family:** `IntegerFamily` resolves `u<N>` and `i<N>` for every width from 1 to 65,536. It makes a descriptor only when a spelling is asked for. The storage is the width. The alignment is the next power of two of the width, at least 8 bits and at most 64; the layouts of wider integers wait for #895.
-- **Aliases:** the names in `spec/types/aliases.yaml`, grouped by namespace. Examples are `csharp:uint`, `c:uint32_t`, `pb:DWORD` and `bitbench:dword`, which all name `u32`.
+- **The string family:** `StringFamily` resolves `string<enc>` and `string<enc,unvalidated>` for the encodings `ascii`, `latin1`, `utf8` and `utf16le` (#379). `StringDescriptor` reads a spelling back. A string has no fixed storage; its alignment is that of a code unit. See [encoded strings](../reference/encoded-strings.md).
+- **Aliases:** the names in `spec/types/aliases.yaml`, grouped by namespace. Examples are `csharp:uint`, `c:uint32_t`, `pb:DWORD` and `bitbench:dword`, which all name `u32`. `csharp:string` names `string<utf16le,unvalidated>`, and `rust:str` and `python:str` name `string<utf8>`.
 
 Lookups are exact:
 
@@ -214,7 +215,8 @@ IR semantics should distinguish:
 - floating-point format, exceptional values, fused versus non-fused operations, rounding and domain;
 - reversible **Encode/Decode** versus numerical **Convert/Quantize** versus bitwise **Reinterpret**;
 - arrays/views/iterators/tensors, including laziness, mutation, exceptions and iteration order;
-- bit routing/permutations and Boolean transforms (not every routing is invertible).
+- bit routing/permutations and Boolean transforms (not every routing is invertible);
+- strings with an explicit encoding and indexing unit, `string<enc>` (#379, [encoded strings](../reference/encoded-strings.md)), next to the UTF-16 `str` of the prototype.
 
 Canonical intrinsic names permit recognition and late target-specific decomposition. They are not permission to ignore runtime semantics.
 

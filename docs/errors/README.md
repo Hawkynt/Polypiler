@@ -102,6 +102,8 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY0123](PLY0123.md) | error | 70 (InternalError) | `<what>` | IR-INTERP |
 | [PLY0124](PLY0124.md) | error | 70 (InternalError) | `module does not verify: <count> diagnostics` | IR-INTERP |
 | [PLY0142](PLY0142.md) | error | 70 (InternalError) | `'<operation>' accesses <access>, outside its region` | IR-INTERP |
+| [PLY0172](PLY0172.md) | error | 70 (InternalError) | `'<operation>' mixes strings of <encoding> and <encoding>; transcode first` | IR-STRING |
+| [PLY0173](PLY0173.md) | error | 70 (InternalError) | `string constant is not well-formed <encoding> at code unit <index>` | IR-STRING |
 
 ## PLY0200–PLY0299 · types
 

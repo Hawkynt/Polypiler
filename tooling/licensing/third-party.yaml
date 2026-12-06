@@ -142,6 +142,9 @@ notices:
   - path: tests/fixtures/ir/sourcemap/THIRD-PARTY-NOTICE.PB-Compiler.txt
     components:
       - { name: 'PB-Compiler FIXBCD.BAS (Hawkynt/PB-Compiler 0d73acbea185a2597357d53f7ce9acb44758ba76)', licence: LGPL-3.0-or-later }
+  - path: tests/fixtures/ir/string/THIRD-PARTY-NOTICE.PB-Compiler.txt
+    components:
+      - { name: 'PB-Compiler STRINGS.BAS and STRINGS.expected (Hawkynt/PB-Compiler 0d73acbea185a2597357d53f7ce9acb44758ba76)', licence: LGPL-3.0-or-later }
   - path: tests/fixtures/prototype/js/THIRD-PARTY-NOTICE.OpCodes.txt
     components:
       - { name: 'Cipher OpCodes.js (Hawkynt/Hawkynt.github.io b3a8a8e92cbca83475986391c3cac56f0b185d29)', licence: LGPL-3.0-or-later }
