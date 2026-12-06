@@ -67,6 +67,8 @@ convert this to the SSA design of ADR 0001 or to make the tree the architecture.
    and legalization takes it out with the forms the target's profile names (`IrBlockValueForms`):
    statements in front of the statement where it runs first, the call of a lambda elsewhere for C#
    and JavaScript. A target without a form for what remains refuses it with `PLY0102`.
+   The rules of the optimizer see the reads, writes and calls of its body (#2019): they apply beside
+   it and inside its value, but a rewrite never moves, merges or drops one.
 6. **Debugging and fixture form.** `IrModuleFormat` is the serialized form; a readable text dump may
    be added for debugging but is not a compatibility promise. The `.pir` text grammar with
    `stage(<Name>)` headers is withdrawn.
