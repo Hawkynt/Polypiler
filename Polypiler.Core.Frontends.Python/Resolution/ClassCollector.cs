@@ -246,7 +246,7 @@ internal sealed class ClassCollector(ModuleModel module, List<Diagnostic> diagno
 
     // A NamedTuple is a tuple (#2099): its text, length, items and copies are methods of the class.
     if (type.Kind == ClassKind.NamedTuple && diagnostics.Count == before)
-      foreach (var generated in NamedTupleMembers.Of(type, statement, module.File, module.Node)) {
+      foreach (var generated in NamedTupleMembers.Of(type, statement, module, module.Node)) {
         if (generated.Is("FunctionDef"))
           this.Method(type, generated);
         else

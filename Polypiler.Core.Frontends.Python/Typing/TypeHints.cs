@@ -40,6 +40,37 @@ internal static class TypeHints {
   }
 
   /// <summary>
+  /// The type a hint of a field names (#2120): as <see cref="Of"/>, and a union of several of <c>None</c>,
+  /// <c>bool</c>, <c>int</c>, <c>float</c> and <c>str</c> (<c>int | str</c>, <c>Union[int, str]</c>,
+  /// <c>Optional[int | str]</c>) the variant, which a field holds boxed.
+  /// </summary>
+  public static PyType? Field(PyNode hint, ModuleModel module)
+    => Of(hint, module) ?? (Scalars(hint, module) is { Count: >= 2 } ? PyType.Variant : null);
+
+  /// <summary>The kinds a hint of <c>None</c>, <c>bool</c>, <c>int</c>, <c>float</c> and <c>str</c> and their unions names; <see langword="null"/> for any other hint.</summary>
+  private static HashSet<PyKind>? Scalars(PyNode hint, ModuleModel module) {
+    if (hint.Is("BinOp") && hint.Operator() == "BitOr")
+      return Scalars(hint.Node("left")!, module) is { } left && Scalars(hint.Node("right")!, module) is { } right ? [.. left, .. right] : null;
+
+    var head = hint.Is("Subscript") ? hint.Node("value")! : null;
+    var name = head is null ? null : head.Is("Name") && !module.Imports.ContainsKey(head.Text("id")!) ? head.Text("id") : new ClassCollector(module, []).Library(head, "typing");
+    if (name is "Union" or "Optional") {
+      var index = hint.Node("slice")!;
+      var kinds = new HashSet<PyKind>(name == "Optional" ? [PyKind.None] : []);
+      foreach (var argument in index.Is("Tuple") ? index.Nodes("elts") : [index]) {
+        if (Scalars(argument, module) is not { } inner)
+          return null;
+
+        kinds.UnionWith(inner);
+      }
+
+      return kinds;
+    }
+
+    return Of(hint, module) is { Kind: PyKind.None or PyKind.Bool or PyKind.Int or PyKind.Float or PyKind.Str } scalar ? [scalar.Kind] : null;
+  }
+
+  /// <summary>
   /// A hint written as a string, a forward reference such as <c>'Optional[Node]'</c>: names, <c>None</c>,
   /// subscripts and <c>|</c>, read as the same hint written as code.
   /// </summary>

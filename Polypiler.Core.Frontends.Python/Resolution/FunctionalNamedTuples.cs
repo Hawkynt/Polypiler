@@ -28,14 +28,14 @@ internal sealed class NamedTupleShapes {
   /// <summary>The namedtuple classes of the import, by their module and their name.</summary>
   public HashSet<(string Module, string Class)> Declared { get; } = [];
 
-  /// <summary>The hint of each field of each namedtuple, by its module and its name; <see langword="null"/> for a field of no one type, which no call gives a value or the calls give values of several types.</summary>
-  public Dictionary<(string Module, string Class), IReadOnlyList<string?>> Hints { get; } = [];
+  /// <summary>The hint of each field of each namedtuple, by its module and its name: the variant for a field of no one type, which no call gives a value or the calls give values of several types (#2120).</summary>
+  public Dictionary<(string Module, string Class), IReadOnlyList<string>> Hints { get; } = [];
 
   /// <summary>Reads the types the first pass gave the parameters of the <c>__init__</c> of every namedtuple class.</summary>
   public void Harvest(IEnumerable<ModuleModel> modules) {
     foreach (var module in modules)
       foreach (var type in module.Classes.Values.Where(type => this.Declared.Contains((module.Name, type.Name)) && type.Method("__init__") is not null))
-        this.Hints[(module.Name, type.Name)] = [.. type.Method("__init__")!.Parameters.Skip(1).Select(parameter => parameter.Type.Kind is PyKind.Unknown or PyKind.Variant ? null : parameter.Type.ToString())];
+        this.Hints[(module.Name, type.Name)] = [.. type.Method("__init__")!.Parameters.Skip(1).Select(parameter => parameter.Type.Kind == PyKind.Unknown ? PyType.Variant.ToString() : parameter.Type.ToString())];
   }
 
 }
@@ -100,12 +100,6 @@ internal static class FunctionalNamedTuples {
       }
 
       var hints = shapes.Hints.GetValueOrDefault((module, name!));
-      if (!shapes.Probing && shapes.Probed && hints is not null && shape.Fields.Select((field, index) => (field, hint: hints.ElementAtOrDefault(index))).FirstOrDefault(pair => pair.hint is null) is { field: { } untyped }) {
-        diagnostics.Add(file.At(call, PythonFrontend.UnsupportedClassDescriptor,
-          $"'{file.Quote(call)}' is not supported by the Python frontend: the field '{untyped}' of {name} has no one type - no call of the import gives it a value, or the calls give it values of several types"));
-        continue;
-      }
-
       var docstring = statement.Is("ClassDef") && statement.Nodes("body") is [{ } head, ..] && IsDocstring(head) ? head.Node("value")!.Value as string : null;
       var made = Declare(name!, shape, members, shapes.Probing ? null : hints, statement);
       rewritten.Add(new PyNode(made.Kind, made.Range, [.. made.Fields,
@@ -200,7 +194,7 @@ internal static class FunctionalNamedTuples {
   }
 
   /// <summary>The class a namedtuple declares: a plain one whose <c>__init__</c> takes its fields where <paramref name="hints"/> is <see langword="null"/>, else a <c>NamedTuple</c> of those types.</summary>
-  private static PyNode Declare(string name, Declared shape, IReadOnlyList<PyNode> members, IReadOnlyList<string?>? hints, PyNode statement) {
+  private static PyNode Declare(string name, Declared shape, IReadOnlyList<PyNode> members, IReadOnlyList<string>? hints, PyNode statement) {
     var first = shape.Fields.Count - shape.Defaults.Count;
     var text = new StringBuilder();
     if (hints is null) {
@@ -224,7 +218,7 @@ internal static class FunctionalNamedTuples {
 
       // A hint placed at the call has no text of its own in the source; the members made from it read it here.
       for (var index = 0; index < shape.Fields.Count; ++index)
-        body[index] = body[index].With("annotation", Hinted(body[index].Node("annotation")!, hints[index]!));
+        body[index] = body[index].With("annotation", Hinted(body[index].Node("annotation")!, hints[index]));
     }
 
     if (shape.Fields.Count == 0 && members.Count > 0 && hints is not null)

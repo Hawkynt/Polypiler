@@ -5,6 +5,7 @@ using System.Text;
 using Polypiler.Core.Frontends.Python.Ast;
 using Polypiler.Core.Frontends.Python.Model;
 using Polypiler.Core.Frontends.Python.Syntax;
+using Polypiler.Core.Frontends.Python.Typing;
 
 namespace Polypiler.Core.Frontends.Python.Resolution;
 
@@ -77,9 +78,11 @@ internal static class NamedTupleMembers {
   }
 
   /// <summary>The members to add to a <c>NamedTuple</c> class - the methods and the assignment of <c>_fields</c> - those it defines itself left out.</summary>
-  public static IEnumerable<PyNode> Of(ClassModel type, PyNode statement, SourceFile file, PyNode module) {
+  public static IEnumerable<PyNode> Of(ClassModel type, PyNode statement, ModuleModel declaring, PyNode module) {
+    var file = declaring.File;
     var replaced = Walk(module).Where(node => node.Is("Attribute") && node.Text("attr")!.StartsWith(Replace, System.StringComparison.Ordinal)).Select(node => node.Text("attr")!).Distinct().ToList();
-    var source = Source(type, field => field.Node.Node("annotation")! is var hint && hint.Text(FunctionalNamedTuples.HintText) is { } text ? text : file.Quote(hint), replaced);
+    var source = Source(type, field => field.Node.Node("annotation")! is var hint && hint.Text(FunctionalNamedTuples.HintText) is { } text ? text : file.Quote(hint),
+      field => TypeHints.Field(field.Node.Node("annotation")!, declaring)?.Kind == PyKind.Variant, replaced);
     var parsed = PythonSyntax.Parse(source, 14).Module!;
     return parsed.Nodes("body")[0].Nodes("body").Select(member => Placed(member, statement.Range)).Where(member => Name(member) is var name && type.Method(name) is null && type.ClassAttribute(name) is null);
   }
@@ -88,7 +91,7 @@ internal static class NamedTupleMembers {
   private static string Name(PyNode member) => member.Text("name") ?? member.Nodes("targets")[0].Text("id")!;
 
   /// <summary>The text of a class holding the members.</summary>
-  private static string Source(ClassModel type, System.Func<FieldModel, string> hint, IReadOnlyList<string> replaced) {
+  private static string Source(ClassModel type, System.Func<FieldModel, string> hint, System.Func<FieldModel, bool> variant, IReadOnlyList<string> replaced) {
     var fields = type.Fields;
     var count = fields.Count.ToString(CultureInfo.InvariantCulture);
     var text = new StringBuilder("class _NamedTuple:\n");
@@ -99,8 +102,9 @@ internal static class NamedTupleMembers {
     if (fields.Count > 0 && fields.All(field => hint(field) is "int" or "float" or "bool"))
       text.Append($"    def {AsTuple}(self) -> tuple[{string.Join(", ", fields.Select(hint))}]:\n        return ({string.Join("", fields.Select(field => $"self.{field.Name}, "))})\n\n");
 
+    // A variant field (#2120) has no hint a parameter or a result can name: _make, _asdict, an index and iteration stay refused over it.
     var hints = fields.Select(hint).Distinct().ToList();
-    if (hints.Count == 1) {
+    if (hints.Count == 1 && !fields.Any(variant)) {
       var values = string.Join(", ", fields.Select((_, index) => $"values[{index.ToString(CultureInfo.InvariantCulture)}]"));
       text.Append($"    @staticmethod\n    def _make(values: list[{hints[0]}]):\n        if len(values) != {count}:\n            raise TypeError('Expected {count} arguments, got ' + str(len(values)))\n        return {type.Name}({values})\n\n");
       text.Append($"    def _asdict(self) -> dict[str, {hints[0]}]:\n        return {{{string.Join(", ", fields.Select(field => $"'{field.Name}': self.{field.Name}"))}}}\n\n");
@@ -122,7 +126,7 @@ internal static class NamedTupleMembers {
     foreach (var method in replaced) {
       var keys = method[Replace.Length..].Split("__");
       var unknown = keys.Where(key => fields.All(field => field.Name != key)).ToList();
-      var parameters = string.Join("", keys.Select(key => fields.FirstOrDefault(field => field.Name == key) is { } field ? $", {key}: {hint(field)}" : $", {key}"));
+      var parameters = string.Join("", keys.Select(key => fields.FirstOrDefault(field => field.Name == key) is { } field && !variant(field) ? $", {key}: {hint(field)}" : $", {key}"));
       text.Append($"\n    def {method}(self{parameters}) -> {type.Name}:\n");
       text.Append(unknown.Count > 0
         ? $"        raise TypeError(\"Got unexpected field names: [{string.Join(", ", unknown.Select(key => $"'{key}'"))}]\")\n"

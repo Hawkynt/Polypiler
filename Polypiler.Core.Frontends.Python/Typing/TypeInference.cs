@@ -241,7 +241,7 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
     foreach (var type in module.Classes.Values.Where(type => type.Kind is ClassKind.Dataclass or ClassKind.NamedTuple))
       foreach (var field in type.Fields) {
         var hint = field.Node.Node("annotation")!;
-        if (TypeHints.Of(hint, module) is { } hinted && hinted.Kind is not (PyKind.None or PyKind.Iterator))
+        if (TypeHints.Field(hint, module) is { } hinted && hinted.Kind is not (PyKind.None or PyKind.Iterator))
           field.Type = hinted;
         else
           diagnostics.Add(module.File.At(hint, PythonFrontend.MissingTypeDescriptor, $"the type hint '{module.File.Quote(hint)}' of the field '{field.Name}' of '{type.Name}' is not supported; supported are {TypeHints.Supported}"));
