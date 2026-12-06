@@ -138,16 +138,22 @@ A reference is never a value. Each rule below is a check of one node and the sco
 | Perl | `$_[k]` of the callee | `foreach` aliasing, or the place | the place |
 
 **The place form.** Wherever a reference local cannot be written natively, the backend writes its
-place. One IR pass does it for every backend: the bases and indices of the place go into
-temporaries, and each `IrRefLoad`/`IrRefStore` becomes the load or store of the place. That is exact,
-because the binding was evaluated once (decision 1).
+place. One IR pass does it for every backend (`ReferenceLegalization.PlaceForm`): the array, the index,
+the object and the list of the place go into temporaries where the reference was declared, the place
+is checked there, and each `IrRefLoad`/`IrRefStore` becomes the load or store of the place. That is
+exact, because the binding was evaluated once (decision 1). An element of a list is checked again at
+every access, and a field of a struct in a list is read, changed and written back.
 
 **The accessor box.** Where there are no references (JavaScript, Python, Java, Kotlin, Batch), a
-`Ref`/`Out`/`In` parameter becomes an accessor: a pair of functions that read and write the place.
-One IR pass does this too, by lowering to `IrLambda`. Each target then uses the closure lowering it
-already has. A local whose reference is passed becomes a captured variable, which each target already
-shares between the function and its closures. The box is exact under aliasing: two accessors of one
-place see each other's writes.
+`Ref`/`Out` parameter becomes a box: an object of a closure `get` that reads the place and a closure
+`set` that writes it. An `In` parameter becomes the `get` closure alone. One IR pass does this too
+(`ReferenceLegalization.Accessors`), by lowering to `IrLambda`; each target then uses the closure
+lowering it already has. A call binds the place of its argument in a function it calls at once, so
+the array, the index and the object are evaluated and checked where the argument stands, in the
+order of the arguments. A local whose reference is passed becomes a captured variable, which each
+target already shares between the function and its closures. The box is exact under aliasing: two
+accessors of one place see each other's writes. A public function with a reference parameter takes a
+box from its callers outside the module too.
 
 **Where a target's rules are narrower than the IR's.** Rust refuses two `&mut` of one place in one
 call. Some classic VB targets pass a property by copy. Each backend refuses such a case by name or
