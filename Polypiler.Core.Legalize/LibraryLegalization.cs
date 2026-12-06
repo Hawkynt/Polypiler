@@ -243,6 +243,7 @@ public static class LibraryLegalization {
       IrYield produced => new IrYield(this.Expression(produced.Value)),
       IrYieldFrom delegated => new IrYieldFrom(this.Expression(delegated.Sequence)),
       IrForEachSequence loop => loop with { Sequence = this.Expression(loop.Sequence), Body = this.Block(loop.Body) },
+      IrRefStore store => store with { Value = this.Expression(store.Value) },
       _ => statement
     };
 
@@ -322,6 +323,9 @@ public static class LibraryLegalization {
           return new IrGenericCompare(this.Expression(order.Left), this.Expression(order.Right));
         case IrLambda lambda:
           return lambda with { Body = this.Block(lambda.Body) };
+        case IrRef reference:
+          // The place stays a place: only its operands are legalized (ADR 0013).
+          return new IrRef(IrTree.With(reference.Place, [.. IrTree.Operands(reference.Place).Select(this.Expression)]));
         case IrBoundMethod { Receiver: { } receiver } bound:
           return bound with { Receiver = this.Expression(receiver) };
         case IrInvoke invocation:

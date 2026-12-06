@@ -456,7 +456,7 @@ public static class IrGenerics {
 
     private IrLocal Local(IrLocal local) {
       if (!this._locals.TryGetValue(local, out var made))
-        this._locals[local] = made = new IrLocal(local.Name, type(local.Type));
+        this._locals[local] = made = local with { Type = type(local.Type) };
 
       return made;
     }
@@ -490,6 +490,7 @@ public static class IrGenerics {
       IrYield produced => new IrYield(this.Expression(produced.Value)),
       IrYieldFrom delegated => new IrYieldFrom(this.Expression(delegated.Sequence)),
       IrForEachSequence loop => new IrForEachSequence(this.Local(loop.Element), this.Expression(loop.Sequence), this.Block(loop.Body)),
+      IrRefStore store => new IrRefStore(this.Local(store.Reference), this.Expression(store.Value)),
       _ => statement
     };
 
@@ -547,6 +548,8 @@ public static class IrGenerics {
         IrAwait awaited => new IrAwait(this.Expression(awaited.Operand)),
         IrAsync operation => new IrAsync(operation.Op, type(operation.Type), this.Expressions(operation.Arguments)),
         IrHost operation => operation with { Arguments = this.Expressions(operation.Arguments) },
+        IrRef reference => new IrRef(this.Expression(reference.Place)),
+        IrRefLoad through => new IrRefLoad(this.Local(through.Reference)),
         _ => expression
       };
       var result = special(expression) is { } replaced ? replaced : rebuilt;

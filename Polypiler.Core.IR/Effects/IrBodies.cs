@@ -16,7 +16,7 @@ public static class IrBodies {
       yield return nested;
   }
 
-  /// <summary>How often a block writes each variable other than by its declaration of it: assignments, steps, bindings, the resource of a using, the element of a loop over a sequence and a store into a field of it.</summary>
+  /// <summary>How often a block writes each variable other than by its declaration of it: assignments, steps, bindings, the resource of a using, the element of a loop over a sequence, a store into a field of it and a reference bound to it.</summary>
   /// <param name="body">The block, its lambdas included.</param>
   /// <returns>The number of writes of each variable written.</returns>
   public static Dictionary<IrLocal, int> Writes(IrBlock body) {
@@ -36,6 +36,9 @@ public static class IrBodies {
         writes[stepped] = writes.GetValueOrDefault(stepped) + 1;
       else if (node is IrBind bind)
         writes[bind.Local] = writes.GetValueOrDefault(bind.Local) + 1;
+      // A variable bound to a reference may be written through it, by the call it is passed to or later (ADR 0013).
+      else if (node is IrRef { Place: var place } && IrReferences.Root(place) is { IsReference: false } passed)
+        writes[passed] = writes.GetValueOrDefault(passed) + 1;
 
     return writes;
   }

@@ -248,6 +248,7 @@ public static class Optimizer {
       IrForEachSequence loop => loop with { Sequence = (IrExpr)parts[0], Body = (IrBlock)parts[1] },
       IrYield => new IrYield((IrExpr)parts[0]),
       IrYieldFrom => new IrYieldFrom((IrExpr)parts[0]),
+      IrRefStore store => store with { Value = (IrExpr)parts[0] },
       _ => value
     };
 

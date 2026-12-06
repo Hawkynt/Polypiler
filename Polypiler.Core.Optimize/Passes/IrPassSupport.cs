@@ -34,6 +34,7 @@ internal static class IrPassSupport {
     IrYield produced => new IrYield(expression(produced.Value)),
     IrYieldFrom delegated => new IrYieldFrom(expression(delegated.Sequence)),
     IrForEachSequence loop => loop with { Sequence = expression(loop.Sequence), Body = block(loop.Body) },
+    IrRefStore store => store with { Value = expression(store.Value) },
     _ => statement
   };
 
@@ -55,6 +56,8 @@ internal static class IrPassSupport {
         shared.UnionWith(IrStatements.Writes(statement));
     }
 
+    // A reference, and a variable a reference is bound to, changes where no assignment of it stands (ADR 0013).
+    shared.UnionWith(IrReferences.Bound(function));
     return shared;
   }
 
@@ -63,6 +66,10 @@ internal static class IrPassSupport {
     var reads = new Dictionary<IrLocal, int>();
     foreach (var reference in Nodes(body).OfType<IrLocalRef>())
       reads[reference.Local] = reads.GetValueOrDefault(reference.Local) + 1;
+
+    // A read or a write through a reference uses its binding.
+    foreach (var through in Nodes(body).OfType<IrRefLoad>().Select(load => load.Reference).Concat(Statements(body).OfType<IrRefStore>().Select(store => store.Reference)))
+      reads[through] = reads.GetValueOrDefault(through) + 1;
 
     return reads;
   }
