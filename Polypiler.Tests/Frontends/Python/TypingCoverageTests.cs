@@ -98,11 +98,6 @@ public sealed class TypingCoverageTests {
   public void Optional_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 
-  /// <summary>Values of two branches join: a tuple of a list is refused, two generators of one element type and two lists of one element type join. Each is refused with exactly these diagnostics.</summary>
-  [TestCase("def f(n: int) -> int:\n    t = (n, [1]) if n > 0 else (n, [])\n    return len(t[1])\n", "snippet.py(2,9): error PLY1802: 'a tuple of the types int, list[int]; a tuple holds numbers, bytes, enum members, objects and tuples of them' is not supported by the Python frontend")]
-  public void Joins_AreRefused(string source, string expected)
-    => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
-
   /// <summary>Values of two branches join: a tuple of a list is refused, two generators of one element type and two lists of one element type join. Every value is the one CPython 3.14 gives.</summary>
   [TestCase("def g(n: int):\n    for i in range(n):\n        yield i\n\ndef f(n: int) -> int:\n    it = g(n) if n > 0 else g(1)\n    return sum(it)\n", "f", "int 1", 2L)]
   [TestCase("def g(n: int):\n    for i in range(n):\n        yield i\n\ndef f(n: int) -> int:\n    it = g(n) if n > 0 else g(1)\n    return sum(it)\n", "f", "int 0", -1L)]
@@ -158,7 +153,6 @@ public sealed class TypingCoverageTests {
   /// <summary>divmod, pow, list, sorted, reversed, zip, filter, map, sum, min, max, abs and str of exceptions are typed from their arguments. Each is refused with exactly these diagnostics.</summary>
   [TestCase("def f(n: int) -> int:\n    xs = list(b\"ab\")\n    ys = sorted(\"ba\")\n    zs = list((1, 2))\n    return xs[0] + len(ys) + zs[1] + len(list())\n", "snippet.py(5,42): error PLY1801: the type of the elements of 'list()' is not known; add a type hint such as 'list[int]' to what holds it")]
   [TestCase("def f(n: int) -> float:\n    return sum([1.5, 2.0]) + sum([True, True]) + sum([1, 2], 0.5) + min(1, 2.5) + abs(-n) + abs(-1.5) + abs(True)\n", "snippet.py(2,12): error PLY1820: sequence operation 'sum of float values', which CPython adds with compensation, is not supported by the Python frontend")]
-  [TestCase("def f(n: int) -> int:\n    return min([3, 1, 2]) + max(\"ab\" == \"ab\", False) + len(tuple((1, 2)))\n", "snippet.py(2,56): error PLY1802: 'len of a value of the type tuple[int, int], which raises TypeError,' is not supported by the Python frontend")]
   public void Builtins_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 

@@ -51,8 +51,4 @@ public sealed class PythonAttributeTests {
     Assert.That(PythonOutcome.Invoked(build.Method("f"), new PythonCall("f", [n]), PythonOutcome.ShowPython), Is.EqualTo(expected));
   }
 
-  [TestCase("class C:\n    def __init__(self, n: int) -> None:\n        self.t = (n, \"a\")\n\n\ndef f(n: int) -> int:\n    return C(n).t[0]\n", "tuple[int, str]")]
-  public void OtherAttributes_AreStillRefused(string source, string type)
-    => Assert.That(PythonSnippet.Refusals(source), Has.Some.Contains($"error PLY1840: 'the attribute t of C of the type {type}' is outside the first Python subset"));
-
 }

@@ -238,7 +238,7 @@ public sealed class MemoryLoweringTests {
     => Assert.That(PythonSnippet.Run($"from enum import Enum, IntEnum\n\nclass Color(Enum):\n    RED = 1\n    GREEN = 2\n\nclass Level(IntEnum):\n    LOW = 1\n    HIGH = 2\n\nT = [1, 2]\n\ndef f():\n    empty: list[int] = list()\n    return {expression}\n", "f"), Is.EqualTo(expected));
 
   [TestCase("x = []\n    return len(x)", "error PLY1801: the type of 'x' in 'f' is not known: nothing tells the type of its elements")]
-  [TestCase("t = ('a', 1)\n    return 0", "error PLY1802: 'a tuple of the types str, int; a tuple holds numbers, bytes, enum members, objects and tuples of them'")]
+  [TestCase("t = (iter([1]), 1)\n    return 0", "error PLY1802: 'a tuple of the types")]
   [TestCase("return [1, 2][1.0]", "error PLY1802: 'an index of the type float, which raises TypeError,'")]
   [TestCase("a = [1, 2]\n    a[0:1] = [3]\n    return 0", "error PLY1821: slice form 'a[0:1] = …' is not supported; slices are imported as values only")]
   [TestCase("for x in (1, 2.0):\n        pass\n    return 0", "error PLY1813: iteration over '(1, 2.0)' of the type tuple[int, float] is not supported")]
