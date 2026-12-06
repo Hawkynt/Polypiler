@@ -39,7 +39,9 @@ and so do all members of a script one of whose objects escapes. An object a
 not a collection" over anything else. `For` takes bounds of text or `Empty` as Microsoft's cscript
 does: text is a number or 13, `Empty` is 0, a `Null` bound raises 94 "Invalid use of Null", and the
 counter starts in the widest kind of the start, the end and the step (`For i = 1 To "3"` counts in
-`Double`s). Microsoft's cscript is the reference; where Wine's VBScript differs (13 for `CStr` of an
+`Double`s). The counter may be a variable of the module as well as a local (#1860): a name the top level
+counts with is one, declared or not. The loop reads and writes that variable itself, so a procedure the
+body calls sees the counter, and one that assigns it moves the loop on. Microsoft's cscript is the reference; where Wine's VBScript differs (13 for `CStr` of an
 object, no 94 for a `Null` bound, an `Integer` counter), the oracle tests compare on Windows only. `On Error Resume Next`,
 `On Error GoTo 0` and the `Err` object are the classic ones, and the error numbers are VBScript's.
 
@@ -73,6 +75,10 @@ its result read as a value in turn, and what `o(1)` calls and `o(1) = v` stores 
 copies the reference, a class without one raises 438, a wrong number of arguments 450 and the call of
 `Nothing` or of a value that is no object 13. A `Property
 Get` takes parameters, and the `Property Let` or `Set` of the same name takes them before its value.
+
+`DateDiff` (#1968) counts the boundaries of its interval between two dates as the classic dialect
+does ([Visual Basic frontend](VISUALBASIC-FRONTEND.md)); its dates are converted as `CDate`, a `Null`
+one gives `Null`, and Wine's cscript, which implements it, agrees on every row.
 
 A built-in function takes a `Variant` whose kind nothing proved (#1806). While the module is analysed
 it keeps the value dynamic, so the framework sees the procedure and sends every call whose arguments

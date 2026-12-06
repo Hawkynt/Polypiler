@@ -464,7 +464,8 @@ public static partial class RustEmitter {
       if (TypeName(source) is null || TypeName(target) is null || source == IrType.Bool || target == IrType.Bool)
         return this.Refuse($"conversion from {source} to {target}");
 
-      if (source == target)
+      // A change of the logical type alone changes no bit (ADR 0011).
+      if (source.Representation == target.Representation)
         return this.Expression(convert.Operand);
 
       // A constant integer is converted here: a cast of a literal is what clippy's unnecessary_cast warns about.

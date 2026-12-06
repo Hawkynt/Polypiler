@@ -144,8 +144,8 @@ entry of that branch. Points compare by the identity of the block node, not by r
   interpreter, and the PB-Compiler cases it is converted from.
 - `DynamicFacts` (`Polypiler.Core.Analysis.Dynamic`, #1581) is the domain of what a dynamic place may
   hold ([ADR 0300](../adr/0300-static-types-first.md) decision 2): a `DynamicType` - `Nothing`, `Exact`
-  (one IR type, with the language's kind where two kinds share one, such as Visual Basic's `Currency` on
-  an `i64`), `Nominal`, `Shape`, `Optional` (the language's missing values `Null`, `Undefined`, `Empty`),
+  (one IR type, with the language's kind where two kinds share one IR type and no logical type tells
+  them apart; Visual Basic's `Currency` is the `i64'Currency` itself, which joins no `i64`), `Nominal`, `Shape`, `Optional` (the language's missing values `Null`, `Undefined`, `Empty`),
   `Union` (2 to 4 members) or `Variant` - with a `Certainty` from `Dynamic` to `Proven`. Elements are
   canonical: an optional is outermost, so a union's members are exact, nominal or shapes. Joins go up:
   two exact types join where the language's `IJoinPolicy` cannot tell them apart, two shapes of the same
