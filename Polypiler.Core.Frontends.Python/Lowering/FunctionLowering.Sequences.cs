@@ -427,7 +427,7 @@ internal sealed partial class FunctionLowering {
         var pair = PyType.Tuple([PyType.Int, source.Type.Element!]);
         return (this.Effect(this.Helpers.Enumerate(source.Value, first, PyTypes.Ir(source.Type), PyTypes.Ir(pair))), PyType.Iterator(pair));
       case "zip" when arguments.Count == 2 && iterable.Nodes("keywords").Count == 0:
-        var left = this.Iterable(arguments[0]);
+        var left = this.Once(this.Iterable(arguments[0]));
         var right = this.Value(arguments[1]);
         var second = right.Type.Kind == PyKind.List ? right
           : throw this.Refuse(arguments[1], PythonFrontend.UnsupportedSequenceDescriptor, $"sequence operation 'zip with a second argument of the type {right.Type}' is not supported by the Python frontend");
@@ -461,10 +461,18 @@ internal sealed partial class FunctionLowering {
     return (this.Sequence(iterable, value), PyType.Iterator(element));
   }
 
+  /// <summary>
+  /// The iterator Python's <c>map</c>, <c>filter</c>, <c>zip</c> and a generator expression take of their
+  /// source: of a range, which starts anew on every enumeration, its values used up once; any other
+  /// source as it is.
+  /// </summary>
+  private (IrExpr Value, PyType Type) Once((IrExpr Value, PyType Type) source)
+    => source.Value.Type.Restartable ? (this.Effect(this.Helpers.Once(source.Value)), source.Type) : source;
+
   /// <summary><c>map(f, xs)</c> and <c>filter(f, xs)</c>: the function applied to every element as it is pulled.</summary>
   private (IrExpr, PyType) MapFilter(PyNode call, bool map) {
     var arguments = call.Nodes("args");
-    var source = this.Iterable(arguments[1]);
+    var source = this.Once(this.Iterable(arguments[1]));
     var element = source.Type.Element!;
     var function = this.FunctionValue(arguments[0], [element], out var result);
     if (map)
@@ -567,7 +575,7 @@ internal sealed partial class FunctionLowering {
     if (element.IsIncomplete)
       throw this.Refuse(expression, PythonFrontend.MissingTypeDescriptor, $"the type of the elements of '{this.Quote(expression)}' is not known");
 
-    var source = this.ComprehensionSource(generators[0]);
+    var source = this.Once(this.ComprehensionSource(generators[0]));
     var elt = expression.Node("elt")!;
     return (this.Pipeline(generators, 0, source, () => this.Coerce(this.Value(elt, element), element, elt), PyTypes.Ir(element)), PyType.Iterator(element));
   }

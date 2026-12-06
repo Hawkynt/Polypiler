@@ -456,6 +456,14 @@ internal sealed partial class PythonHelpers {
         new IrWhile(Less(Ref(i), Count(Ref(l))), Block(new IrYield(Get(Ref(l), Ref(i), listType.Element!)), Assign(i, Plus(Ref(i), Int32(1))))));
     });
 
+  /// <summary>The values of a sequence that starts anew on every enumeration, used up once: the iterator CPython's iter makes of a range.</summary>
+  public IrCall Once(IrExpr sequence)
+    => this.Call($"PyOnce_{Name(sequence.Type)}", IrType.Sequence(sequence.Type.Element!, false), [sequence], name => {
+      var (s, item) = (Local("sequence", sequence.Type), Local("item", sequence.Type.Element!));
+      return Function(name, IrType.Sequence(sequence.Type.Element!, false), [s], [item],
+        new IrForEachSequence(item, Ref(s), Block(new IrYield(Ref(item)))));
+    });
+
   /// <summary>The elements of a list from the last down, as a sequence: CPython's reverse iterator, which stops where the list shrank below its index.</summary>
   public IrCall ReversedIterator(IrExpr list, IrType listType)
     => this.Call($"PyReversedIterator_{Name(listType)}", IrType.Sequence(listType.Element!, false), [list], name => {
