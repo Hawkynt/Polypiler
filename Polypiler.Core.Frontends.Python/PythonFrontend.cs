@@ -524,8 +524,12 @@ public static class PythonFrontend {
         if (value.Guard is { } guard) {
           // A statement of a branch of a module-level if runs where the branch taken is its own (#2039).
           var at = value.Statement.Range;
-          var test = PyAst.Make("Compare", at, PyAst.Make("Name", at, guard.Index, PyAst.Singleton("Load")), new List<PyNode> { PyAst.Singleton("Eq") },
-            new List<PyNode> { PyAst.Make("Constant", at, new System.Numerics.BigInteger(guard.Branch), null) });
+          var tests = new List<PyNode>();
+          for (var branch = guard; branch is not null; branch = branch.Outer)
+            tests.Insert(0, PyAst.Make("Compare", at, PyAst.Make("Name", at, branch.Index, PyAst.Singleton("Load")), new List<PyNode> { PyAst.Singleton("Eq") },
+              new List<PyNode> { PyAst.Make("Constant", at, new System.Numerics.BigInteger(branch.Branch), null) }));
+
+          var test = tests.Count == 1 ? tests[0] : PyAst.Make("BoolOp", at, PyAst.Singleton("And"), tests);
           var (before, taken, held) = new FunctionLowering(context, module, null).ModuleDefault(test, PyType.Bool);
           locals.AddRange(held);
           statements.AddRange(before);

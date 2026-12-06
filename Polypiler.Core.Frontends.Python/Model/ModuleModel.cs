@@ -47,7 +47,8 @@ internal sealed record DeferredValue(Variable? Parameter, string? Name, PyNode E
 /// </summary>
 /// <param name="Index">The name of the variable that holds the number of the branch taken.</param>
 /// <param name="Branch">The number of the branch, from 0 for the <c>if</c>; the last is the <c>else</c>.</param>
-internal sealed record ModuleGuard(string Index, int Branch);
+/// <param name="Outer">The branch a nested <c>if</c> stands in, or <see langword="null"/>.</param>
+internal sealed record ModuleGuard(string Index, int Branch, ModuleGuard? Outer);
 
 /// <summary>A module-level name a function declares <c>global</c> and assigns: a variable of the module.</summary>
 /// <param name="Name">The name.</param>

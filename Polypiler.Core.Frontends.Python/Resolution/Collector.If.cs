@@ -20,73 +20,170 @@ internal sealed partial class Collector {
 
   private int _branches;
 
-  private void RuntimeIf(ModuleModel module, PyNode statement) {
-    var tests = new List<PyNode>();
-    var bodies = new List<IReadOnlyList<PyNode>>();
-    for (var current = statement; ;) {
-      tests.Add(current.Node("test")!);
-      bodies.Add(current.Nodes("body"));
-      if (current.Nodes("orelse") is [{ Kind: "If" } next]) {
+  /// <summary>The conditions of an <c>if</c> and its <c>elif</c>s, and the bodies of their branches; the last is the <c>else</c>, empty where there is none.</summary>
+  private sealed record Chain(List<PyNode> Tests, List<IReadOnlyList<PyNode>> Bodies) {
+
+    public static Chain Of(PyNode statement) {
+      var chain = new Chain([], []);
+      for (var current = statement; ;) {
+        chain.Tests.Add(current.Node("test")!);
+        chain.Bodies.Add(current.Nodes("body"));
+        if (current.Nodes("orelse") is not [{ Kind: "If" } next]) {
+          chain.Bodies.Add(current.Nodes("orelse"));
+          return chain;
+        }
+
         current = next;
-        continue;
+      }
+    }
+
+  }
+
+  /// <summary>What the statements of a branch bind on every path through them: the defs by name and the names assigned.</summary>
+  private sealed record Bindings(Dictionary<string, List<PyNode>> Defs, HashSet<string> Values);
+
+  private void RuntimeIf(ModuleModel module, PyNode statement) {
+    var chain = Chain.Of(statement);
+    if (Problem(module, chain, [.. module.Names]) is { } problem) {
+      this.Refuse(module, problem.At, problem.At.Is("FunctionDef") ? PythonFrontend.UnsupportedFunctionDescriptor : PythonFrontend.UnsupportedStatementDescriptor,
+        problem.At.Is("FunctionDef") ? $"'{problem.Text}' is not supported for functions by the Python frontend" : $"statement '{problem.Text}' is not supported by the Python frontend");
+      return;
+    }
+
+    foreach (var (name, dispatcher) in this.Emit(module, chain, statement.Range, null)) {
+      module.Functions[name] = new FunctionModel(dispatcher);
+      module.Statements.Add(dispatcher);
+    }
+  }
+
+  /// <summary>The statements of a branch as they run: a nested <c>if</c> of a constant condition is the branch it takes.</summary>
+  private static IEnumerable<PyNode> Flat(ModuleModel module, IReadOnlyList<PyNode> body)
+    => body.SelectMany(inner => inner.Is("If") && Condition(module, inner.Node("test")!) is { } taken ? Flat(module, inner.Nodes(taken ? "body" : "orelse")) : [inner]);
+
+  /// <summary>What a branch binds on every path: its defs and assignments, and what a nested <c>if</c> binds on every one of its paths.</summary>
+  private static Bindings Binds(ModuleModel module, IReadOnlyList<PyNode> body) {
+    var binding = new Bindings([], []);
+    foreach (var inner in Flat(module, body)) {
+      if (inner.Is("FunctionDef"))
+        (binding.Defs.TryGetValue(inner.Text("name")!, out var defs) ? defs : binding.Defs[inner.Text("name")!] = []).Add(inner);
+      else if (inner.Kind is "Assign" or "AnnAssign")
+        binding.Values.UnionWith(Assigned(inner).Select(target => target.Text("id")!));
+      else if (inner.Is("If")) {
+        var branches = Chain.Of(inner).Bodies.Select(branch => Binds(module, branch)).ToList();
+        foreach (var name in branches[0].Defs.Keys.Where(name => branches.All(branch => branch.Defs.ContainsKey(name))))
+          (binding.Defs.TryGetValue(name, out var defs) ? defs : binding.Defs[name] = []).Add(branches[0].Defs[name][0]);
+
+        binding.Values.UnionWith(branches[0].Values.Where(name => branches.All(branch => branch.Values.Contains(name))));
+      }
+    }
+
+    return binding;
+  }
+
+  /// <summary>
+  /// Why a module-level <c>if</c> is outside the slice, with the node to name, or <see langword="null"/>:
+  /// a statement of a branch other than a def of plain parameters, an assignment of one name, a docstring,
+  /// <c>pass</c> or a nested <c>if</c>; a name a path leaves unbound, which CPython reads as a
+  /// <c>NameError</c>; a def of a name the module binds otherwise or that a branch defines twice; defs of
+  /// one name whose parameters differ, which a call binds differently.
+  /// </summary>
+  private static (PyNode At, string Text)? Problem(ModuleModel module, Chain chain, HashSet<string> before) {
+    var branches = new List<Bindings>();
+    foreach (var body in chain.Bodies) {
+      var bound = new HashSet<string>(before);
+      foreach (var inner in Flat(module, body)) {
+        if (inner.Is("If")) {
+          if (Problem(module, Chain.Of(inner), bound) is { } nested)
+            return nested;
+        } else if (Shape(module, inner) is { } shape) {
+          return (inner, inner.Is("FunctionDef") ? shape : $"module-level if with {shape}");
+        }
+
+        if (inner.Kind is "Assign" or "AnnAssign")
+          bound.UnionWith(Assigned(inner).Select(target => target.Text("id")!));
       }
 
-      bodies.Add(current.Nodes("orelse"));
-      break;
+      branches.Add(Binds(module, body));
     }
 
-    if (bodies.SelectMany(body => body).FirstOrDefault(inner => Shape(module, inner) is not null) is { } unsupported) {
-      this.Refuse(module, unsupported, unsupported.Is("FunctionDef") ? PythonFrontend.UnsupportedFunctionDescriptor : PythonFrontend.UnsupportedStatementDescriptor,
-        unsupported.Is("FunctionDef") ? $"'{Shape(module, unsupported)}' is not supported for functions by the Python frontend"
-          : $"statement 'module-level if with {Shape(module, unsupported)}' is not supported by the Python frontend");
-      return;
+    var at = chain.Tests[0];
+    var values = branches.SelectMany(branch => branch.Values).ToHashSet();
+    var partial = chain.Bodies.SelectMany(body => Assigns(module, body)).ToHashSet();
+    foreach (var name in branches.SelectMany(branch => branch.Defs.Keys).Distinct()) {
+      if (values.Contains(name) || partial.Contains(name) || before.Contains(name) || Declared(module, name))
+        return (at, $"module-level if that binds {name} again");
+
+      if (branches.Any(branch => branch.Defs.GetValueOrDefault(name) is { Count: > 1 }))
+        return (at, $"module-level if whose branch defines {name} twice");
+
+      if (branches.Any(branch => !branch.Defs.ContainsKey(name)))
+        return (at, $"the function {name}, which the branch not taken leaves unbound,");
+
+      if (branches.Select(branch => string.Join(",", branch.Defs[name][0].Node("args")!.Nodes("args").Select(argument => argument.Text("arg")))).Distinct().Count() > 1)
+        return (at, $"module-level if whose branches define {name} with other parameters");
     }
 
-    // What each branch binds: the defs by name, and the names it assigns.
-    var defined = bodies.Select(body => body.Where(inner => inner.Is("FunctionDef")).ToList()).ToList();
-    var assigned = bodies.Select(body => body.Where(inner => inner.Kind is "Assign" or "AnnAssign").SelectMany(Assigned).Select(target => target.Text("id")!).ToHashSet()).ToList();
-    var functions = defined.SelectMany(defs => defs).Select(def => def.Text("name")!).Distinct().ToList();
-    var values = assigned.SelectMany(names => names).Distinct().ToList();
-    if (Conflict(module, defined, assigned, functions, values) is { } conflict) {
-      this.Refuse(module, statement, PythonFrontend.UnsupportedStatementDescriptor, $"statement '{conflict}' is not supported by the Python frontend");
-      return;
+    foreach (var name in partial.Where(name => !before.Contains(name))) {
+      if (Declared(module, name))
+        return (at, $"module-level if that binds {name} again");
+
+      if (branches.Any(branch => !branch.Values.Contains(name)))
+        return (at, $"the module variable {name}, which the branch not taken leaves unbound,");
     }
 
+    return null;
+  }
+
+  /// <summary>Every name the statements of a branch assign on some path, those of nested <c>if</c>s included.</summary>
+  private static IEnumerable<string> Assigns(ModuleModel module, IReadOnlyList<PyNode> body)
+    => Flat(module, body).SelectMany(inner => inner.Is("If") ? Chain.Of(inner).Bodies.SelectMany(branch => Assigns(module, branch))
+      : inner.Kind is "Assign" or "AnnAssign" ? Assigned(inner).Select(target => target.Text("id")!) : []);
+
+  /// <summary>
+  /// Makes the statements of a module-level <c>if</c> statements of the module, each under the branch it
+  /// stands in, and gives the function of each name every branch defines, not yet registered.
+  /// </summary>
+  private Dictionary<string, PyNode> Emit(ModuleModel module, Chain chain, PyRange? at, ModuleGuard? outer) {
     var index = Unused(module, "_branch", ++this._branches);
-    var at = statement.Range;
-    PyNode value = Number(at, tests.Count);
-    for (var branch = tests.Count - 1; branch >= 0; --branch)
-      value = PyAst.Make("IfExp", tests[branch].Range, tests[branch], Number(at, branch), value);
+    PyNode value = Number(at, chain.Tests.Count);
+    for (var branch = chain.Tests.Count - 1; branch >= 0; --branch)
+      value = PyAst.Make("IfExp", chain.Tests[branch].Range, chain.Tests[branch], Number(at, branch), value);
 
     var chosen = PyAst.Make("Assign", at, new List<PyNode> { PyAst.Make("Name", at, index, PyAst.Singleton("Store")) }, value, null);
     module.Statements.Add(chosen);
     module.Branches.Add(chosen);
     module.Names.Add(index);
+    if (outer is not null)
+      module.Guards[chosen] = outer;
 
-    var renamed = new Dictionary<string, List<string>>();
-    for (var branch = 0; branch < bodies.Count; ++branch)
-      foreach (var inner in bodies[branch].Where(inner => inner.Kind is "FunctionDef" or "Assign" or "AnnAssign")) {
-        var guarded = inner;
-        if (inner.Is("FunctionDef")) {
-          var name = inner.Text("name")!;
-          var own = Unused(module, $"_{name.TrimStart('_')}", branch);
-          guarded = inner.With("name", own);
-          module.Functions[own] = new FunctionModel(guarded);
-          (renamed.TryGetValue(name, out var list) ? list : renamed[name] = []).Add(own);
-        } else {
-          foreach (var target in Assigned(inner))
-            module.Names.Add(target.Text("id")!);
-        }
-
-        module.Statements.Add(guarded);
-        module.Guards[guarded] = new ModuleGuard(index, branch);
+    var defined = new Dictionary<string, List<(string Own, PyNode Def)>>();
+    for (var branch = 0; branch < chain.Bodies.Count; ++branch) {
+      var guard = new ModuleGuard(index, branch, outer);
+      void Define(string name, PyNode def) {
+        var own = Unused(module, $"_{name.TrimStart('_')}", branch);
+        var renamed = def.With("name", own);
+        module.Functions[own] = new FunctionModel(renamed);
+        module.Statements.Add(renamed);
+        (defined.TryGetValue(name, out var list) ? list : defined[name] = []).Add((own, def));
       }
 
-    foreach (var (name, own) in renamed) {
-      var dispatcher = Dispatcher(module, at, name, index, defined.Select(defs => defs.First(def => def.Text("name") == name)).ToList(), own);
-      module.Functions[name] = new FunctionModel(dispatcher);
-      module.Statements.Add(dispatcher);
+      foreach (var inner in Flat(module, chain.Bodies[branch])) {
+        if (inner.Is("If")) {
+          foreach (var (name, dispatcher) in this.Emit(module, Chain.Of(inner), inner.Range, guard))
+            Define(name, dispatcher);
+        } else if (inner.Is("FunctionDef")) {
+          Define(inner.Text("name")!, inner);
+        } else if (inner.Kind is "Assign" or "AnnAssign") {
+          foreach (var target in Assigned(inner))
+            module.Names.Add(target.Text("id")!);
+
+          module.Statements.Add(inner);
+          module.Guards[inner] = guard;
+        }
+      }
     }
+
+    return defined.ToDictionary(entry => entry.Key, entry => Dispatcher(module, at, entry.Key, index, entry.Value));
   }
 
   /// <summary>
@@ -111,38 +208,6 @@ internal sealed partial class Collector {
       default:
         return module.File.Quote(statement);
     }
-  }
-
-  /// <summary>
-  /// Why the names the branches bind are outside the slice, or <see langword="null"/>: a name a path
-  /// leaves unbound, which CPython reads as a <c>NameError</c>; a def of a name the module binds otherwise
-  /// or that a branch defines twice; defs of one name whose parameters differ, which a call binds differently.
-  /// </summary>
-  private static string? Conflict(ModuleModel module, List<List<PyNode>> defined, List<HashSet<string>> assigned, List<string> functions, List<string> values) {
-    foreach (var name in functions) {
-      if (values.Contains(name) || module.Names.Contains(name) || Declared(module, name))
-        return $"module-level if that binds {name} again";
-
-      if (defined.Any(defs => defs.Count(def => def.Text("name") == name) > 1))
-        return $"module-level if whose branch defines {name} twice";
-
-      if (defined.Any(defs => defs.All(def => def.Text("name") != name)))
-        return $"the function {name}, which the branch not taken leaves unbound,";
-
-      var parameters = defined.Select(defs => string.Join(",", defs.First(def => def.Text("name") == name).Node("args")!.Nodes("args").Select(argument => argument.Text("arg")))).Distinct().ToList();
-      if (parameters.Count > 1)
-        return $"module-level if whose branches define {name} with other parameters";
-    }
-
-    foreach (var name in values.Where(name => !module.Names.Contains(name))) {
-      if (Declared(module, name))
-        return $"module-level if that binds {name} again";
-
-      if (assigned.Any(names => !names.Contains(name)))
-        return $"the module variable {name}, which the branch not taken leaves unbound,";
-    }
-
-    return null;
   }
 
   /// <summary>Whether the module binds a name by a <c>def</c>, a class or an import.</summary>
@@ -174,7 +239,9 @@ internal sealed partial class Collector {
   /// The function of the name the branches define: it calls the def of the branch taken with its
   /// arguments, by position. A parameter or a result every def annotates alike keeps the annotation.
   /// </summary>
-  private static PyNode Dispatcher(ModuleModel module, PyRange? at, string name, string index, List<PyNode> defs, List<string> own) {
+  private static PyNode Dispatcher(ModuleModel module, PyRange? at, string name, string index, List<(string Own, PyNode Def)> branches) {
+    var defs = branches.Select(branch => branch.Def).ToList();
+    var own = branches.Select(branch => branch.Own).ToList();
     PyNode? Alike(IEnumerable<PyNode?> annotations) {
       var all = annotations.ToList();
       return all.All(annotation => annotation is not null) && all.Select(annotation => module.File.Quote(annotation!)).Distinct().Count() == 1 ? all[0] : null;
