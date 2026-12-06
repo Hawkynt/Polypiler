@@ -1088,7 +1088,7 @@ internal static class MsilAssemblyBuilder {
         MetadataTokens.ParameterHandle(nextParamRow));
       nextMethodRow++;
 
-      if (foreign.ReturnType != IrType.Void && TryGetMarshallingBlob(foreign.Result, foreign.CharSet, out var retMarshal)) {
+      if (foreign.ReturnType.Representation != IrType.Void && TryGetMarshallingBlob(foreign.Result, foreign.CharSet, out var retMarshal)) {
         var retParam = metadata.AddParameter(ParameterAttributes.HasFieldMarshal, default, 0);
         metadata.AddMarshallingDescriptor(retParam, metadata.GetOrAddBlob(retMarshal));
         nextParamRow++;
@@ -1157,12 +1157,12 @@ internal static class MsilAssemblyBuilder {
   private static IrFunction? FindEntryPointCandidate(IReadOnlyList<IrFunction> functions) {
     static bool IsEligible(IrFunction fn) {
       var validParams = fn.Parameters.Count == 0
-        || (fn.Parameters.Count == 1 && fn.Parameters[0].Type == IrType.Array(IrType.String));
-      var validReturn = fn.ReturnType == IrType.Void
-        || fn.ReturnType == IrType.I32
-        || fn.ReturnType == IrType.I64
-        || fn.ReturnType == IrType.U32
-        || fn.ReturnType == IrType.U64;
+        || (fn.Parameters.Count == 1 && fn.Parameters[0].Type.Representation == IrType.Array(IrType.String));
+      var validReturn = fn.ReturnType.Representation == IrType.Void
+        || fn.ReturnType.Representation == IrType.I32
+        || fn.ReturnType.Representation == IrType.I64
+        || fn.ReturnType.Representation == IrType.U32
+        || fn.ReturnType.Representation == IrType.U64;
       return validParams && validReturn;
     }
 

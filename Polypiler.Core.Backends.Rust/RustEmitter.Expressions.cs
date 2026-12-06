@@ -34,7 +34,7 @@ public static partial class RustEmitter {
 
   /// <summary>A literal with its type as suffix, <c>5u32</c>, where nothing around it says the type; any other expression as it is.</summary>
   private static RsExpression Suffixed(RsExpression expression) => expression switch {
-    RsLiteral { Type: { } type } literal when TypeName(type) is { } name && type != IrType.Bool => literal with { Text = literal.Text + name },
+    RsLiteral { Type: { } type } literal when TypeName(type) is { } name && type.Representation != IrType.Bool => literal with { Text = literal.Text + name },
     RsIf { Then.Tail: { } then, Else: RsBlockExpression { Block.Tail: { } otherwise } elseBlock } choice
       => choice with { Then = choice.Then with { Tail = Suffixed(then) }, Else = elseBlock with { Block = elseBlock.Block with { Tail = Suffixed(otherwise) } } },
     RsIf { Then.Tail: { } then, Else: RsIf chained } choice
@@ -188,7 +188,7 @@ public static partial class RustEmitter {
       if (type.IsObject)
         return type.ClassType is { IsRecord: true } ? this.ObjectEquals(equality.Left, equality.Right) : this.SameObject(equality.Left, equality.Right);
       if (type.IsFloat)
-        return new RsCall(new RsPath(this.StringHelper(type == IrType.F32 ? "ply_same_value_f32" : "ply_same_value_f64")), [this.Expression(equality.Left), this.Expression(equality.Right)]) { Type = IrType.Bool };
+        return new RsCall(new RsPath(this.StringHelper(type.Representation == IrType.F32 ? "ply_same_value_f32" : "ply_same_value_f64")), [this.Expression(equality.Left), this.Expression(equality.Right)]) { Type = IrType.Bool };
       if (TypeName(type) is null)
         return this.Refuse($"the equality of a generic definition at {type}");
 
@@ -210,7 +210,7 @@ public static partial class RustEmitter {
       }
 
       if (type.IsFloat)
-        return new RsCall(new RsPath(this.StringHelper(type == IrType.F32 ? "ply_compare_f32" : "ply_compare_f64")), [left, right]) { Type = IrType.I32 };
+        return new RsCall(new RsPath(this.StringHelper(type.Representation == IrType.F32 ? "ply_compare_f32" : "ply_compare_f64")), [left, right]) { Type = IrType.I32 };
       if (TypeName(type) is null)
         return this.Refuse($"the order of a generic definition at {type}");
 
@@ -301,7 +301,7 @@ public static partial class RustEmitter {
         return this.BigBinary(binary);
 
       // A comparison with a truth value constant is the value itself or its negation (clippy's bool_comparison).
-      if (binary.Op is IrBinaryOp.Equal or IrBinaryOp.NotEqual && operandType == IrType.Bool) {
+      if (binary.Op is IrBinaryOp.Equal or IrBinaryOp.NotEqual && operandType.Representation == IrType.Bool) {
         if (binary.Right is IrConst right)
           return (right.Value != 0) == (binary.Op == IrBinaryOp.Equal) ? this.Expression(binary.Left) : this.Not(binary.Left);
         if (binary.Left is IrConst left)
@@ -401,7 +401,7 @@ public static partial class RustEmitter {
     /// <c>!c || x</c>, <c>c ? x : false</c> <c>c &amp;&amp; x</c>; <see langword="null"/> for any other choice.
     /// </summary>
     private static IrBinary? Lazy(IrConditional choice) {
-      if (choice.Type != IrType.Bool)
+      if (choice.Type.Representation != IrType.Bool)
         return null;
 
       var negated = new IrUnary(IrUnaryOp.LogicalNot, choice.Condition);
@@ -633,9 +633,9 @@ public static partial class RustEmitter {
         IrIntrinsicOp.IsNegative => Call("is_sign_negative"),
         IrIntrinsicOp.IsNormal => Call("is_normal"),
         IrIntrinsicOp.IsSubnormal => Call("is_subnormal"),
-        IrIntrinsicOp.FloatBits => As(Call("to_bits"), operand == IrType.F32 ? IrType.U32 : IrType.U64),
+        IrIntrinsicOp.FloatBits => As(Call("to_bits"), operand.Representation == IrType.F32 ? IrType.U32 : IrType.U64),
         IrIntrinsicOp.ToInt32 or IrIntrinsicOp.ToUint32 => new RsCall(new RsPath(this.WrappingFloatToInteger(type)), [first]) { Type = type },
-        _ => new RsCall(new RsPath(TypeName(type)! + "::from_bits"), [operand.IsSigned ? this.Cast(first, operand == IrType.I32 ? IrType.U32 : IrType.U64) : first]) { Type = type }
+        _ => new RsCall(new RsPath(TypeName(type)! + "::from_bits"), [operand.IsSigned ? this.Cast(first, operand.Representation == IrType.I32 ? IrType.U32 : IrType.U64) : first]) { Type = type }
       };
     }
 

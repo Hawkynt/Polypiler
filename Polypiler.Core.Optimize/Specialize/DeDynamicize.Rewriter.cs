@@ -68,7 +68,7 @@ public static partial class DeDynamicize {
         yield return new(name, local.Name, DynamicPlaceKind.Local, fact.Type is DynamicVariant ? this._domain.Unknown : fact, reason);
       }
 
-      if (this.Function.ReturnType != IrType.Void) {
+      if (this.Function.ReturnType.Representation != IrType.Void) {
         var result = this.ResultUnion is { } union ? DynamicFact.Proven(union) : !this.ReturnType.IsVariant ? Declared(this.ReturnType) : this.Signature is null ? this._domain.Unknown : this.Returned;
         yield return new(name, name, DynamicPlaceKind.Result, result.Type is DynamicVariant ? this._domain.Unknown : result,
           this.ReturnType.IsVariant ? (this.Signature is null ? "the result of a function the host or a dynamic call may call" : "returns more than one type") : null);
