@@ -27,6 +27,9 @@ internal sealed record Scope(ModuleModel Module, FunctionModel? Function, IReadO
 
   /// <summary>The class a name of a class node binds: of the module, imported from a module of the import, or a built-in exception.</summary>
   public ClassModel? Class(PyNode name) {
+    if (Classes.IsStructError(this.Module, name, this.Resolve))
+      return Classes.Builtin("error");
+
     var id = name.Text("id")!;
     if (this.Module.Imports.TryGetValue(id, out var binding))
       return binding.User is { } user && binding.Name is { } imported ? user.Classes.GetValueOrDefault(imported) : null;

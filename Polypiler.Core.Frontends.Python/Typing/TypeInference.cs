@@ -305,7 +305,7 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
         break;
       case "Try":
         foreach (var handler in statement.Nodes("handlers").Where(handler => handler.Text("name") is not null))
-          this.Store(function, function.Find(handler.Text("name")!)!, PyType.Object(this.Handled(handler)), handler);
+          this.Store(function, function.Find(handler.Text("name")!)!, PyType.Object(this.Handled(function, handler)), handler);
 
         break;
     }
@@ -324,12 +324,12 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
   }
 
   /// <summary>The class of the exceptions an <c>except</c> clause catches: its class, the nearest common base of a tuple of them, <c>Exception</c> for a bare one.</summary>
-  public ClassModel Handled(PyNode handler) {
+  public ClassModel Handled(FunctionModel function, PyNode handler) {
     var type = handler.Node("type");
     if (type is null)
       return Classes.Builtin("Exception");
 
-    var named = (type.Is("Tuple") ? type.Nodes("elts") : [type]).Select(name => Classes.Of(this._module, name.Text("id")!)!).ToList();
+    var named = (type.Is("Tuple") ? type.Nodes("elts") : [type]).Select(name => this.ScopeOf(function).Class(name)!).ToList();
     // Exception and BaseException are both roots of the model: a tuple that mixes SystemExit (#1740)
     // with an Exception goes past Exception to BaseException, which catches them all.
     var common = named[0];
