@@ -98,14 +98,13 @@ public sealed class ScalarLoweringTests {
     Assert.That(PythonSnippet.Import(source).Contracts, Is.EqualTo(new[] { "g.return: int" }));
   }
 
-  /// <summary>Scenario: an unannotated parameter nothing gives a type is refused; there is no dynamic type yet.</summary>
+  /// <summary>Scenario: an unannotated parameter nothing gives a type is a variant, and so is what it computes (#1985).</summary>
   [Test]
-  public void ParameterWithoutHintAndCall_IsRefused()
-    => Assert.That(PythonSnippet.Refusals("def f(a, b): return a + b\n"), Is.EqualTo(new[] {
-      "snippet.py(1,1): error PLY1801: the result type of 'f' is not known: it has no return type hint and no return value of a known type",
-      "snippet.py(1,7): error PLY1801: the type of 'a' in 'f' is not known: it has no type hint and nothing in the import calls 'f'; add a type hint such as 'a: int'",
-      "snippet.py(1,10): error PLY1801: the type of 'b' in 'f' is not known: it has no type hint and nothing in the import calls 'f'; add a type hint such as 'b: int'"
-    }));
+  public void ParameterWithoutHintAndCall_IsAVariant() {
+    const string source = "def f(a, b): return a + b\n";
+    Assert.That(PythonSnippet.Module(source).Functions.Single(function => function.Name == "f").Parameters.Select(parameter => parameter.Type), Is.EqualTo(new[] { IrType.Variant, IrType.Variant }));
+    Assert.That(PythonSnippet.Module(source).Functions.Single(function => function.Name == "f").ReturnType, Is.EqualTo(IrType.Variant));
+  }
 
   /// <summary>Scenario: an unsupported numeric type is refused.</summary>
   [Test]
@@ -391,11 +390,11 @@ public sealed class ScalarLoweringTests {
     Assert.That(PythonSnippet.Refusals("def f(a: float) -> int:\n    round = 3\n    return round(a)\n"), Has.Some.Contains("error PLY1832: the function value 'round' escapes"));
   }
 
-  /// <summary>Test design 2: and/or of mixed types widen; of None and a number they are refused.</summary>
+  /// <summary>Test design 2: and/or and a conditional of mixed types give the operand as it stands, as CPython does (#1985); of None and a number they are refused.</summary>
   [Test]
-  public void MixedOperandTypes_WidenOrAreRefused() {
+  public void MixedOperandTypes_KeepTheirTypeOrAreRefused() {
     Assert.That(PythonSnippet.Run(F("a: int, b: float", "float", "a or b"), "f", 0L, 2.5), Is.EqualTo("float 2.5"));
-    Assert.That(PythonSnippet.Run(F("a: int, b: float", "float", "a if a else b"), "f", 3L, 2.5), Is.EqualTo("float 3.0"));
+    Assert.That(PythonSnippet.Run(F("a: int, b: float", "float", "a if a else b"), "f", 3L, 2.5), Is.EqualTo("int 3"));
     const string none = "def g() -> None:\n    pass\n\ndef f(a: int) -> int:\n    return a or g()\n";
     Assert.That(PythonSnippet.Refusals(none), Is.EqualTo(new[] { "snippet.py(5,17): error PLY1802: 'the value None of g()' is not supported by the Python frontend" }));
     const string used = "def g() -> None:\n    pass\n\ndef f(a: int) -> int:\n    return g() + a\n";

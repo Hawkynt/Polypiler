@@ -110,9 +110,9 @@ internal static class ExpressionTypes {
       case "BoolOp":
         var values = expression.Nodes("values");
         // Of `or`, an operand before the last is the value only where it is true, so not None.
-        return Joined(values.Select((value, index) => index < values.Count - 1 && expression.Operator() == "Or" ? Truthy(Of(value, scope)) : Of(value, scope)), united: true);
+        return Either(values.Select((value, index) => index < values.Count - 1 && expression.Operator() == "Or" ? Truthy(Of(value, scope)) : Of(value, scope)));
       case "IfExp":
-        return Joined([Inner("body"), Inner("orelse")], united: true);
+        return Either([Inner("body"), Inner("orelse")]);
       case "NamedExpr":
         return Inner("value");
       case "List":
@@ -434,6 +434,14 @@ internal static class ExpressionTypes {
   /// <param name="types">The types.</param>
   /// <param name="partial">Whether an unknown type is left out instead, as the elements of a list display whose other elements tell.</param>
   /// <param name="united">Whether values of several scalar types are a variant (<see cref="PyTypes.Unite"/>), as the result of a conditional expression is.</param>
+  /// <summary>
+  /// The type of a value that is one of several operands as it stands, as a conditional expression and
+  /// <c>and</c>/<c>or</c> give one (#1985): an int and a float are no float but a variant; unknown where
+  /// an operand is unknown or no type holds them all.
+  /// </summary>
+  private static PyType Either(IEnumerable<PyType> types)
+    => types.Aggregate((PyType?)PyType.Unknown, (joined, type) => joined is null || type.Kind == PyKind.Unknown ? null : PyTypes.Either(joined, type)) ?? PyType.Unknown;
+
   public static PyType Joined(IEnumerable<PyType> types, bool partial = false, bool united = false) {
     PyType? result = PyType.Unknown;
     foreach (var type in types) {

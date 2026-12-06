@@ -83,7 +83,7 @@ internal static class ClassDeclarations {
   }
 
   /// <summary>Whether an attribute of a class can hold values of a type: what a field of an IR class can be.</summary>
-  public static bool Holds(PyType type) => type.IsNumber || type.IsBytes || type.Kind is PyKind.Object or PyKind.Enum or PyKind.Str or PyKind.List || (type.Kind == PyKind.Optional && type.Element!.Kind == PyKind.Object)
+  public static bool Holds(PyType type) => type.IsNumber || type.IsBytes || type.Kind is PyKind.Object or PyKind.Enum or PyKind.Str or PyKind.List or PyKind.Variant || (type.Kind == PyKind.Optional && type.Element!.Kind == PyKind.Object)
     || (type.Kind == PyKind.Tuple && type.Items.All(item => item.IsNumber || item.IsBytes || item.Kind is PyKind.Enum or PyKind.Tuple));
 
   /// <summary>
