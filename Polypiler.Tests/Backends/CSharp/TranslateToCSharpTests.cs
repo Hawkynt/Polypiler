@@ -142,15 +142,14 @@ public sealed class TranslateToCSharpTests {
       Assert.That(GeneratedCSharp.Compile(text, checking).Method("F").Invoke(null, [argument]), Is.EqualTo(expected));
   }
 
-  private sealed record Riddle : IrStmt;
-
   /// <summary>Test design 9: an IR construct the C# backend does not know is exit code 3 and writes nothing.</summary>
   [Test]
   public void UnknownConstruct_IsExitCode3AndWritesNothing() {
-    var module = new IrModule("M", [new IrFunction("F", true, IrType.Void, [], [], new IrBlock([new Riddle()]))]);
+    var a = new IrLocal("a", IrType.I32);
+    var module = new IrModule("M", [new IrFunction("F", true, IrType.I32, [a], [], new IrBlock([new IrReturn(new IrUnary((IrUnaryOp)99, new IrLocalRef(a)))]))]);
     var (exitCode, output, error) = this.Emit(module);
     Assert.That((exitCode, TranslateCommand.UnsupportedConstruct, output), Is.EqualTo((3, 3, "")));
-    Assert.That(error.TrimEnd(), Is.EqualTo("polypiler: error PLY1052: 'Riddle' is not supported by the C# backend yet"));
+    Assert.That(error.TrimEnd(), Is.EqualTo("polypiler: error PLY1052: '99' is not supported by the C# backend yet"));
     Assert.That(Directory.Exists(this._out), Is.False);
   }
 

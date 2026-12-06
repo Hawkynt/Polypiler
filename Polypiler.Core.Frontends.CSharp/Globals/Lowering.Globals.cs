@@ -145,7 +145,7 @@ internal sealed partial class Lowering {
   private void CheckInitializers(string name, IReadOnlyList<IrFunction> functions) {
     var impure = IrVerifier.Impure(new IrModule(name, functions));
     foreach (var (global, file, variable) in this._initialized) {
-      if (IrTree.Nodes(global.Initializer!).OfType<IrCall>().FirstOrDefault(call => impure.Contains(call.Function)) is not { } call)
+      if (global.Initializer is null || IrTree.Nodes(global.Initializer).OfType<IrCall>().FirstOrDefault(call => impure.Contains(call.Function)) is not { } call)
         continue;
 
       path = file;

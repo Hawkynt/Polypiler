@@ -107,7 +107,7 @@ public static partial class VisualBasicEmitter {
     private VbProcedure Function(IrFunction function, bool callsInit) {
       this.BeginFunction(function.Name, []);
       this._procedure = this._functions[function.Name];
-      this._isFunction = function.ReturnType != IrType.Void;
+      this._isFunction = function.ReturnType.Representation != IrType.Void;
       if (function.ReturnType.IsAsync)
         this.ControlRefused("async function");
 
