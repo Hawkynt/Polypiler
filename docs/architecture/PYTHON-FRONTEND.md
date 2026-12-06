@@ -571,7 +571,20 @@ inserting a key present keeps the key and replaces the value.
   a method named `_replace`, `_make`, `_asdict`, `_fields`, `__new__` or `__init__` (CPython raises
   `AttributeError`), `_fields` (a tuple of strs), `_replace` with `**` or by position
   or of a named tuple declared in another module of the import, and an index that is not constant,
-  iteration, `_make` and `_asdict` over fields of several types. `@staticmethod`, `@property` and the methods `__eq__`,
+  iteration, `_make` and `_asdict` over fields of several types.
+  **`collections.namedtuple`** (#2081), assigned to a name of the module (`P = namedtuple('P', 'x y')`,
+  `collections.namedtuple`, an alias of either) or as the one base of a class (`class R(namedtuple('R',
+  'url fragment')): ...`, its methods kept, a docstring and `__slots__ = ()` dropped), is the
+  `NamedTuple` class it declares, with the record protocol above. Its field names are a str split
+  on commas and spaces or a list or tuple of strs, `defaults=` a list or tuple for the rightmost
+  fields. The fields take the types the import's calls give them. A first pass declares the class
+  as a plain one whose `__init__` takes the fields without hints, so the fixpoint types them as any
+  parameter (ADR 0300). The second declares the `NamedTuple` with those types. The checks of
+  `namedtuple` refuse with CPython's messages: an invalid identifier, a keyword, a field starting
+  with `_`, a duplicate, more defaults than fields. Also refused by name: `rename=True`, `module=`,
+  a typename or field names that are not constant, a typename other than the name it is bound to,
+  a namedtuple anywhere else (in a function, a decorated class), and a field no call gives a value
+  or the calls give values of several types (a variant field). `@staticmethod`, `@property` and the methods `__eq__`,
   `__len__`, `__getitem__`, `__setitem__` are what `==`, `len`, `obj[i]`, `obj[i] = v` and
   `obj[i] += v` call, `__enter__` and `__exit__` what `with` calls. An attribute of a class holds a
   number, a str, bytes, a list, a tuple, an enum member or an object (#1759, #2107); a list stored
