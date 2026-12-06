@@ -378,6 +378,8 @@ internal sealed partial class VbaLowerer {
       return this.Primitive(key, arguments, line);
     if (key.StartsWith("plyirdict", StringComparison.Ordinal) && this.InDictionary)
       return this.DictionaryValue(key, arguments, line);
+    if (key.StartsWith("plyirfile", StringComparison.Ordinal) && this.InFileSystem)
+      return this.FileValue(key, arguments, line);
     if (this.Script && key == "createobject")
       return this.CreateObject(arguments, line);
 

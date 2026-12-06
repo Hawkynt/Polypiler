@@ -74,7 +74,7 @@ public sealed class VBScriptDictionaryTests {
   }
 
   /// <summary>Another ProgID, or one that is no literal, is refused by name.</summary>
-  [TestCase("Dim f\nSet f = CreateObject(\"Scripting.FileSystemObject\")\n", "CreateObject(\"Scripting.FileSystemObject\")")]
+  [TestCase("Dim f\nSet f = CreateObject(\"Scripting.Signer\")\n", "CreateObject(\"Scripting.Signer\")")]
   [TestCase("Dim p, f\np = \"Scripting.Dictionary\"\nSet f = CreateObject(p)\n", "CreateObject of a ProgID that is no string literal")]
   [TestCase("Dim f\nSet f = CreateObject(\"Scripting.Dictionary\", \"server\")\n", "CreateObject of a ProgID that is no string literal")]
   [TestCase("Dim f, d\nSet d = CreateObject(\"Scripting.Dictionary\")\nSet f = CreateObject(\"WScript.Shell\")\n", "CreateObject(\"WScript.Shell\")")]

@@ -160,35 +160,58 @@ internal static class VBScriptDictionary {
   /// <param name="fileName">The script's file, which diagnostics of the class would name.</param>
   /// <returns>The module and the name of the class, if any.</returns>
   public static (VbaModule Module, string? Class) Added(VbaModule module, string fileName) {
-    if (!Creates(module))
+    var (added, names) = AddedClasses(module, fileName, ProgId, [Name], Source);
+    return (added, names?[0]);
+  }
+
+  /// <summary>
+  /// The module with the classes of a ProgID added where the script creates an object of it, and the
+  /// names they take: each wanted name unless the script already uses it, then the name with <c>2</c>,
+  /// <c>3</c> and so on. The source names the classes <c>{0}</c>, <c>{1}</c> and so on.
+  /// </summary>
+  /// <param name="module">The script as a classic module.</param>
+  /// <param name="fileName">The script's file, which diagnostics of the classes would name.</param>
+  /// <param name="progId">The ProgID whose creation adds the classes.</param>
+  /// <param name="wanted">The names the classes take where the script leaves them free.</param>
+  /// <param name="source">The classes in VBScript.</param>
+  /// <returns>The module, and the names of the classes or <see langword="null"/> where the script creates no such object.</returns>
+  internal static (VbaModule Module, string[]? Names) AddedClasses(VbaModule module, string fileName, string progId, string[] wanted, string source) {
+    if (!Creates(module, progId))
       return (module, null);
 
     var taken = new HashSet<string>(module.Declarations.SelectMany(Names), StringComparer.OrdinalIgnoreCase);
-    var name = Name;
-    for (var suffix = 2; taken.Contains(name); ++suffix)
-      name = Name + suffix;
+    var names = new string[wanted.Length];
+    var text = source;
+    for (var index = 0; index < wanted.Length; ++index) {
+      var name = wanted[index];
+      for (var suffix = 2; taken.Contains(name); ++suffix)
+        name = wanted[index] + suffix;
+      taken.Add(name);
+      names[index] = name;
+      text = text.Replace("{" + index + "}", name, StringComparison.Ordinal);
+    }
 
     var diagnostics = new List<Diagnostic>();
-    var text = Source.Replace("{0}", name, StringComparison.Ordinal);
     var program = VBScriptParser.Parse(fileName, VBScriptLexer.Tokenize(fileName, text, diagnostics), diagnostics);
     var classic = VBScriptClassic.Module(program, VBScriptContracts.Parse(fileName, null, _ => null, diagnostics));
-    return (module with { Declarations = [.. module.Declarations, .. classic.Declarations.OfType<VbaClassDeclaration>()] }, name);
+    return (module with { Declarations = [.. module.Declarations, .. classic.Declarations.OfType<VbaClassDeclaration>()] }, names);
   }
 
-  /// <summary>Whether a call is <c>CreateObject</c> of the dictionary's ProgID as a literal, matched without case.</summary>
+  /// <summary>Whether a call is <c>CreateObject</c> of a ProgID as a literal, matched without case.</summary>
   /// <param name="call">The call.</param>
-  /// <returns><see langword="true"/> for a call that makes a dictionary.</returns>
-  public static bool IsCreation(VbaCall call)
-    => call is { Target: VbaName { Name: var called }, Arguments: [VbaString { Value: var progId }] }
-      && string.Equals(called, "CreateObject", StringComparison.OrdinalIgnoreCase) && string.Equals(progId, ProgId, StringComparison.OrdinalIgnoreCase);
+  /// <param name="progId">The ProgID.</param>
+  /// <returns><see langword="true"/> for a call that makes an object of the ProgID.</returns>
+  public static bool IsCreation(VbaCall call, string progId)
+    => call is { Target: VbaName { Name: var called }, Arguments: [VbaString { Value: var given }] }
+      && string.Equals(called, "CreateObject", StringComparison.OrdinalIgnoreCase) && string.Equals(given, progId, StringComparison.OrdinalIgnoreCase);
 
-  /// <summary>Whether a part of the module's syntax creates a dictionary.</summary>
-  private static bool Creates(object? node) => node switch {
+  /// <summary>Whether a part of the module's syntax creates an object of a ProgID.</summary>
+  private static bool Creates(object? node, string progId) => node switch {
     null or string => false,
-    VbaCall call when IsCreation(call) => true,
-    System.Collections.IEnumerable items => items.Cast<object?>().Any(Creates),
+    VbaCall call when IsCreation(call, progId) => true,
+    System.Collections.IEnumerable items => items.Cast<object?>().Any(item => Creates(item, progId)),
     _ => node.GetType().Namespace == typeof(VbaNode).Namespace
-      && node.GetType().GetProperties().Any(property => property.GetIndexParameters().Length == 0 && Creates(property.GetValue(node)))
+      && node.GetType().GetProperties().Any(property => property.GetIndexParameters().Length == 0 && Creates(property.GetValue(node), progId))
   };
 
   /// <summary>The names a declaration of the module takes.</summary>
