@@ -555,6 +555,10 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
           this.Store(function, parameter, ExpressionTypes.Of(argument, scope), argument);
       }
 
+      foreach (var lambda in callback.Type.Lambdas)
+        foreach (var (argument, parameter) in call.Nodes("args").Zip(lambda.Node("args")!.Nodes("args")))
+          this.Store(null, bound[parameter], ExpressionTypes.Of(argument, scope), argument);
+
       return;
     }
 
