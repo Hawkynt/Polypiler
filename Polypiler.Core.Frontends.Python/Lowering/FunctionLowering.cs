@@ -308,7 +308,8 @@ internal sealed partial class FunctionLowering {
       if (value is not { Kind: "Call" } call || call.Node("func") is not { Kind: "Name" } callee || callee.Text("id") != "iter")
         throw this.Refuse(value, PythonFrontend.UnsupportedIterationDescriptor, $"'{this.Function.Name} returning {this.Quote(value)}' is not supported: a function that returns an iterator runs when the first element is asked for rather than when it is called, so it returns iter(x) only (#1946)");
 
-      return Block(new IrYieldFrom(this.Coerce(this.Lower(value, this.Function.Returns), this.Function.Returns, value)), new IrYieldBreak());
+      // iter(x) is a cursor elsewhere (#1870); here the function yields what x gives.
+      return Block(new IrYieldFrom(this.Coerce(this.Iterable(call.Nodes("args")[0]), this.Function.Returns, value)), new IrYieldBreak());
     }
 
     var returned = this.Lower(value, this.Function.Returns);

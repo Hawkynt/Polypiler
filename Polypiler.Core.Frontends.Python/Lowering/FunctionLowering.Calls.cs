@@ -299,9 +299,6 @@ internal sealed partial class FunctionLowering {
         return this.DivModValue(call);
       case "range" or "enumerate" or "zip" or "map" or "filter":
         return this.Iterable(call);
-      case "iter":
-        // iter(x) (#1946): the iterator of what it iterates.
-        return this.Iterable(arguments[0]);
       case "hash":
         return (this.Hash(call, this.Value(arguments[0])), PyType.Int);
       case "int" or "float" or "bool" or "str" when arguments.Count == 0:

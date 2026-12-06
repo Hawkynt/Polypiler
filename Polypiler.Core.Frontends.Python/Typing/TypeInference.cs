@@ -278,7 +278,7 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
         this.Merge($"{module.Name}.{deferred}", module.DeferredNames[deferred], ExpressionTypes.Of(value, scope), statement, joined => {
           module.DeferredNames[deferred] = joined;
           module.Constants[deferred] = new ConstantValue(joined, null, null);
-        }, () => { });
+        });
         continue;
       }
 
@@ -379,7 +379,7 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
         if (returned is null)
           this.Result(function, PyType.None, statement);
         else
-          this.Result(function, ExpressionTypes.Of(returned, scope), statement);
+          this.Result(function, Returned(returned, ExpressionTypes.Of(returned, scope)), statement);
 
         break;
       case "Expr" when statement.Node("value") is { Kind: "Yield" } yielded:
@@ -434,6 +434,15 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
   /// <c>LookupError</c>, whose handler also catches the library's index and key errors, which derive
   /// from no class of the module - its variable is an <c>Exception</c> (#1893).
   /// </summary>
+  /// <summary>
+  /// The type a return gives its function. <c>return iter(x)</c> makes the function one that returns an
+  /// iterator (#1946), the IR's iterator function that yields what <c>x</c> gives, where <c>iter(x)</c>
+  /// anywhere else is a cursor (#1870).
+  /// </summary>
+  private static PyType Returned(PyNode value, PyType type)
+    => type.Kind == PyKind.Cursor && value is { Kind: "Call" } call && call.Node("func") is { Kind: "Name" } callee && callee.Text("id") == "iter"
+      ? PyType.Iterator(type.Element!) : type;
+
   private static ClassModel Holding(ClassModel handled)
     => handled is { Name: "LookupError", Kind: ClassKind.BuiltinException } ? handled.Base! : handled;
 

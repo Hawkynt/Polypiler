@@ -215,7 +215,7 @@ internal sealed partial class FunctionLowering {
 
   /// <summary>The class an <c>except</c> names: of the module, or a built-in exception, its IR class declared.</summary>
   private ClassModel HandlerClass(PyNode name) {
-    var type = Classes.Named(this._module, name)!;
+    var type = this.Scope.Class(name)!;
     if (type.Ir is null && type.Kind == ClassKind.BuiltinException)
       ClassDeclarations.Exception(type, this._context);
 

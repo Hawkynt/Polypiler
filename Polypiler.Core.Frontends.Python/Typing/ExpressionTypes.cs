@@ -332,8 +332,6 @@ internal static class ExpressionTypes {
     switch (name) {
       case "int" or "round" or "len" or "ord" or "hash":
         return PyType.Int;
-      case "iter":
-        return Element(First()) is { } iterated ? PyType.Iterator(iterated) : PyType.Unknown;
       case "float":
         return PyType.Float;
       case "bool" or "any" or "all" or "isinstance" or "hasattr":
