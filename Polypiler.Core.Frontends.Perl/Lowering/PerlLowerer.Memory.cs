@@ -32,11 +32,30 @@ internal sealed partial class PerlLowerer {
         return this.LowerAppend(append, statements);
       case PerlAssign compound when _compoundOps.TryGetValue(compound.Operator, out var op):
         return this.LowerCompoundAssign(compound, op, statements);
+      case PerlAssign { Operator: "||=" or "&&=" or "//=" } logical:
+        return this.LowerLogicalAssign(logical, statements);
     }
     return false;
   }
 
+  /// <summary>
+  /// <c>x ||= y</c>, <c>x &amp;&amp;= y</c>, <c>x //= y</c> as a statement (perlop, "Assignment Operators"): the
+  /// value is assigned where the target is false, true or undefined, and the right side is evaluated only then.
+  /// </summary>
+  private bool LowerLogicalAssign(PerlAssign assign, List<IrStmt> statements) {
+    // perl's &&= creates a missing element as undef, which a hash of one type of value cannot hold.
+    if (assign is { Operator: "&&=", Target: PerlElement { Hash: true } })
+      throw this.Fail(PerlFrontend.ScalarUnsupported, "&&= on a hash element");
+    var current = this.LiftExpr(assign.Target, PerlWant.Scalar);
+    var test = assign.Operator == "//=" ? DefinedOf(current) : this.Truth(current);
+    var then = new List<IrStmt>();
+    this.StoreBack(assign.Target, this.LiftExpr(assign.Value, PerlWant.Scalar), then);
+    statements.Add(new IrIf(assign.Operator == "&&=" ? test : new IrUnary(IrUnaryOp.LogicalNot, test), new(then), null));
+    return true;
+  }
+
   private void DeclareUninitialized(PerlVariable variable, List<IrStmt> statements) {
+    // A variable of the state keeps what a sub stored in it before its `my` ran, as perl's does.
     if (this._variables.ContainsKey(variable.Lexical!))
       return;
     switch (variable.Sigil) {
@@ -65,7 +84,7 @@ internal sealed partial class PerlLowerer {
 
     // `my $x = EXPR;`
     if (target is PerlDeclaration { Parenthesized: false, Variables: [{ Sigil: '$', Lexical: { } slot } variable] } declaration) {
-      if (declaration.Kind == PerlDeclarator.Our)
+      if (!this.IsLexicalVariable(slot))
         throw this.Fail(PerlFrontend.MagicUnsupported, $"global scalar ${variable.Name}");
       if (this._closureLocals.ContainsKey(slot))
         throw this.Fail(PerlFrontend.EscapingClosure, variable.Name, cause: "OBJ-CLOSURES");
@@ -81,18 +100,22 @@ internal sealed partial class PerlLowerer {
     }
 
     // `my @a = (...)`, `my %h = (...)`, `my ($x, $y) = (...)`, `($x, $y) = ...`, `@a = ...`, `%h = ...`
-    if (target is PerlDeclaration { Kind: PerlDeclarator.My or PerlDeclarator.State } listDeclaration)
+    if (target is PerlDeclaration listDeclaration && (listDeclaration.Kind is PerlDeclarator.My or PerlDeclarator.State || listDeclaration.Variables.All(variable => variable.Lexical is { } lexical && this.IsLexicalVariable(lexical))))
       return this.LowerListAssign(value, listDeclaration.Variables.Cast<PerlExpr>().ToList(), statements);
     if (target is PerlList { Parenthesized: true } targetList)
       return this.LowerListAssign(value, targetList.Items, statements);
     if (target is PerlVariable { Sigil: '@' or '%', Lexical: not null } aggregate)
       return this.LowerListAssign(value, [aggregate], statements);
 
+    // `$| = 1`: the targets write without perl's buffering, so a constant autoflush changes nothing (#1905).
+    if (target is PerlVariable { Sigil: '$', Name: "|", Lexical: null } && this.Fold(value) is not null)
+      return true;
+
     // Write to `$_[N]` -> PLY1730 (#436)
     if (target is PerlElement { Aggregate: PerlVariable { Sigil: '@', Name: "_" } })
       throw this.Fail(PerlFrontend.SubUnsupported, "writing to @_/argument aliasing");
 
-    if (target is PerlVariable { Sigil: '$', Lexical: { Kind: not PerlDeclarator.Our } lexical } scalar) {
+    if (target is PerlVariable { Sigil: '$', Lexical: { } lexical } scalar && this.IsLexicalVariable(lexical)) {
       if (this._closureLocals.ContainsKey(lexical))
         throw this.Fail(PerlFrontend.EscapingClosure, scalar.Name, cause: "OBJ-CLOSURES");
       this.EmitScalarAssign(lexical, scalar.Name, this.LiftScalarValue(value), statements);
@@ -132,7 +155,7 @@ internal sealed partial class PerlLowerer {
 
   private bool StoreBack(PerlExpr target, IrExpr val, List<IrStmt> statements) {
     switch (target) {
-      case PerlVariable { Sigil: '$', Lexical: { Kind: not PerlDeclarator.Our } lexical } scalar:
+      case PerlVariable { Sigil: '$', Lexical: { } lexical } scalar:
         this.EmitScalarAssign(lexical, scalar.Name, val, statements);
         return true;
       case PerlVariable { Sigil: '$', Name: "_" } when this._topicVar is not null:
@@ -174,9 +197,11 @@ internal sealed partial class PerlLowerer {
 
     // A single array target: `my @a = (1, 2, 3);`, `@m = (0, @l)`.
     if (lhsItems is [PerlVariable { Sigil: '@', Lexical: { } arrSlot } array]) {
-      // An array declared before keeps its element type.
+      // An array declared before keeps its element type; a map or a grep alone gives a new list of its own (#1906).
       var declared = this.TryLocal(arrSlot, out var existing);
-      var init = this.ListOfItems(rhsItems, statements, declared ? existing!.Type.Element : null);
+      var init = !declared && rhsItems is [var only] && this.IsListCall(only)
+        ? this.LiftExpr(only, PerlWant.List)
+        : this.ListOfItems(rhsItems, statements, declared ? existing!.Type.Element : null);
       if (declared)
         statements.Add(new IrAssign(existing!, init));
       else {
@@ -188,6 +213,12 @@ internal sealed partial class PerlLowerer {
 
     // A single hash target: `my %h = (a => 1, b => 2);`, `%k = (%h, c => 3)`.
     if (lhsItems is [PerlVariable { Sigil: '%', Lexical: { } hashSlot } hash]) {
+      if (rhsItems is [var pairs] && (IsListBlockCall(pairs) || IsArrayItem(pairs))) {
+        this.LowerPairsAssign(hash, this.LiftExpr(pairs, PerlWant.List), statements);
+        return true;
+      }
+      if (rhsItems.Any(IsListBlockCall))
+        throw this.Fail(PerlFrontend.HashOrderUnsupported, "a map or a grep among other items assigned to a hash");
       var items = rhsItems.Select(item => (Hash: item is PerlVariable { Sigil: '%' } or PerlDeref { Sigil: '%' }, Value: this.LiftExpr(item, PerlWant.List))).ToArray();
       var valType = HashValueType(items, rhsItems);
       // A hash that exists is replaced: its new pairs are gathered first, as they may read it (#1915).
@@ -202,7 +233,8 @@ internal sealed partial class PerlLowerer {
           statements.Add(new IrForEachCollection(value, EnumerationMode.Live, k, v, new([new IrExprStmt(new IrCollection(IrCollectionOp.MapPut, IrType.Void,
             [new IrLocalRef(local), new IrLocalRef(k), this.ToType(new IrLocalRef(v), mapType.Element!)]))])));
         } else if (key is null)
-          key = value;
+          // A key is its text: `10 => 3` stores the key "10".
+          key = this.ToStringExpr(value);
         else {
           // A key is its text: `10 => 3` stores the key "10" (#1961).
           statements.Add(new IrExprStmt(new IrCollection(IrCollectionOp.MapPut, IrType.Void, [new IrLocalRef(local), this.ToStringExpr(key), this.ToType(value, mapType.Element!)])));
@@ -211,6 +243,13 @@ internal sealed partial class PerlLowerer {
       }
       if (existed)
         statements.Add(new IrAssign(target, new IrLocalRef(local)));
+      return true;
+    }
+
+    // Scalars, then an array or a hash that takes the rest: `my ($h, @t) = (1, 2, 3);` (#1905).
+    if (lhsItems is [.., PerlVariable { Sigil: '@' or '%', Lexical: not null }] && lhsItems.Count > 1
+        && lhsItems.Take(lhsItems.Count - 1).All(l => l is PerlVariable { Sigil: '$', Lexical: not null })) {
+      this.LowerSlurpingAssign(rhsItems, lhsItems, statements);
       return true;
     }
 
@@ -233,6 +272,51 @@ internal sealed partial class PerlLowerer {
     return false;
   }
 
+  /// <summary>
+  /// <c>($s1, …, $sk, @a) = LIST</c> or <c>(…, %h) = LIST</c> (perldata, "List value constructors"): the
+  /// list is gathered first, each scalar takes its value or <c>undef</c> past the end, and the array the
+  /// values that are left - none when nothing is - or the hash their pairs, a key without a value taking
+  /// the element type's empty value.
+  /// </summary>
+  private void LowerSlurpingAssign(IReadOnlyList<PerlExpr> rhsItems, IReadOnlyList<PerlExpr> lhsItems, List<IrStmt> statements) {
+    // Values of several kinds, `(0, 'a', 1)`, are gathered as scalars of any kind.
+    var lifted = rhsItems.Select(item => this.LiftExpr(item, PerlWant.List)).ToArray();
+    var gathered = !rhsItems.Any(IsArrayItem) && lifted.Select(value => value.Type).Distinct().Count() > 1
+      ? new IrCollection(IrCollectionOp.ListOf, IrType.List(IrType.Variant), [.. lifted.Select(this.Boxed)])
+      : this.ListOfItems(rhsItems, statements);
+    var values = this.TempLocal(gathered.Type, "_la");
+    statements.Add(new IrDeclare(values, gathered));
+    var elemType = gathered.Type.Element!;
+    IrExpr Count() => new IrCollection(IrCollectionOp.ListCount, IrType.I32, [new IrLocalRef(values)]);
+    IrExpr At(IrExpr index) => new IrCollection(IrCollectionOp.ListGet, elemType, [new IrLocalRef(values), index]);
+    IrExpr Int(int value) => new IrConst(IrType.I32, value);
+    var scalars = lhsItems.Count - 1;
+    for (var i = 0; i < scalars; ++i) {
+      var variable = (PerlVariable)lhsItems[i];
+      var value = new IrConditional(new IrBinary(IrBinaryOp.Greater, Count(), Int(i)), this.Boxed(At(Int(i))), Undefined());
+      this.EmitScalarAssign(variable.Lexical!, variable.Name, value, statements);
+    }
+
+    var rest = (PerlVariable)lhsItems[^1];
+    var hash = rest.Sigil == '%';
+    var restType = hash ? IrType.Map(IrType.String, elemType, MapOrder.Insertion) : IrType.List(elemType);
+    var collected = this.TempLocal(restType, "_rest");
+    statements.Add(new IrDeclare(collected, new IrCollection(hash ? IrCollectionOp.MapNew : IrCollectionOp.ListNew, restType, [])));
+    var at = this.TempLocal(IrType.I32, "_i");
+    statements.Add(new IrDeclare(at, Int(scalars)));
+    var step = new IrAssign(at, new IrBinary(IrBinaryOp.Add, new IrLocalRef(at), Int(hash ? 2 : 1)));
+    IrStmt body = hash
+      ? new IrExprStmt(new IrCollection(IrCollectionOp.MapPut, IrType.Void, [new IrLocalRef(collected), this.ToStringExpr(At(new IrLocalRef(at))),
+        new IrConditional(new IrBinary(IrBinaryOp.Less, new IrBinary(IrBinaryOp.Add, new IrLocalRef(at), Int(1)), Count()),
+          At(new IrBinary(IrBinaryOp.Add, new IrLocalRef(at), Int(1))), DefaultExpr(elemType))]))
+      : new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(collected), At(new IrLocalRef(at))]));
+    statements.Add(new IrWhile(new IrBinary(IrBinaryOp.Less, new IrLocalRef(at), Count()), new([body, step])));
+    if (this.TryLocal(rest.Lexical!, out var existing))
+      statements.Add(new IrAssign(existing, this.ToType(new IrLocalRef(collected), existing.Type)));
+    else
+      statements.Add(new IrDeclare(this.DeclareLocal(rest.Name, restType, rest.Lexical), new IrLocalRef(collected)));
+  }
+
   /// <summary>Whether an item of a list is an array, which perl interpolates into the list as its elements.</summary>
   private static bool IsArrayItem(PerlExpr item) => item is PerlVariable { Sigil: '@' } or PerlDeref { Sigil: '@' };
 
@@ -243,9 +327,9 @@ internal sealed partial class PerlLowerer {
   /// may stand on the right side (#1915). An array of another element type is refused.
   /// </summary>
   private IrExpr ListOfItems(IReadOnlyList<PerlExpr> rhsItems, List<IrStmt> statements, IrType? held = null) {
-    var items = rhsItems.Select(item => (Spread: IsArrayItem(item), Value: this.LiftExpr(item, PerlWant.List))).ToArray();
+    var items = rhsItems.Select(item => (Spread: IsArrayItem(item) || this.IsListCall(item), Value: this.LiftExpr(item, PerlWant.List))).ToArray();
     var types = items.Select(item => item.Spread ? item.Value.Type.Element! : item.Value.Type).ToArray();
-    // The items share one type, the wider of numbers of one kind, or are scalars of any kind (#1953).
+    // The items share one type, an array declared before (a package variable's too, #1945) keeps its own, the wider of numbers of one kind, or are scalars of any kind (#1953).
     var elemType = held ?? (types.Length > 0 ? types.Skip(1).Aggregate(types[0], (shared, type) => this.CommonOrVariant(Sample(shared), Sample(type))) : IrType.I64);
     IrExpr Converted(IrExpr value) => held is null ? this.ToCommon(value, elemType) : this.ToType(value, elemType);
     var listType = IrType.List(elemType);
@@ -261,7 +345,7 @@ internal sealed partial class PerlLowerer {
       }
       var inner = value.Type.Element!;
       // The elements of an array among scalars of any kind are boxed one by one.
-      if (inner != elemType && !(elemType.IsVariant && held is null))
+      if (inner != elemType && !elemType.IsVariant)
         throw this.Fail(PerlFrontend.ArrayUnsupported, $"an array of {inner} in a list of {elemType}");
       var element = this.TempLocal(inner, "_e");
       var source = value.Type.IsArray ? new IrCollection(IrCollectionOp.ListFromArray, IrType.List(inner), [value]) : value;
@@ -351,6 +435,11 @@ internal sealed partial class PerlLowerer {
               : new IrArrayLength(new IrLocalRef(local));
           return new IrLocalRef(local);
         }
+        // The array ntheory's primes gives a reference to (#1966).
+        if (deref.Reference is PerlCall call && this.NumberTheoryFunction(call) == "primes") {
+          var primes = this.LowerNumberTheoryCall(call, PerlWant.List)!;
+          return want == PerlWant.Scalar ? new IrCollection(IrCollectionOp.ListCount, IrType.I32, [primes]) : primes;
+        }
         throw this.Fail(PerlFrontend.ReferenceUnsupported, "array dereference");
       case '%':
         if (deref.Reference is PerlVariable { Sigil: '$', Lexical: { } hashRef } && this.TryLocal(hashRef, out var map))
@@ -375,9 +464,9 @@ internal sealed partial class PerlLowerer {
   /// <summary>The aggregate an element reads: a lexical array or hash, or the reference a subscript chain or an expression gives.</summary>
   private IrExpr LowerAggregate(PerlExpr aggregate) {
     switch (aggregate) {
-      case PerlVariable { Sigil: '@', Lexical: { Kind: not PerlDeclarator.Our } a } array:
+      case PerlVariable { Sigil: '@', Lexical: { } a } array when this.IsLexicalVariable(a):
         return this.LowerPadAvRead(a, array.Name);
-      case PerlVariable { Sigil: '%', Lexical: { Kind: not PerlDeclarator.Our } h } hash:
+      case PerlVariable { Sigil: '%', Lexical: { } h } hash when this.IsLexicalVariable(h):
         return this.LowerPadHvRead(h, hash.Name);
       case PerlVariable { Sigil: '%' or '@' } global:
         if (_magicGlobals.Contains(ShortName(global.Name)))
@@ -443,63 +532,24 @@ internal sealed partial class PerlLowerer {
     this.EmitHashStore(current, element.Index, value, statements);
   }
 
-  /// <summary>
-  /// <c>push @a, LIST;</c> or <c>unshift @a, LIST;</c> as a statement (#1952, perlfunc): every value of
-  /// the list is added, in order - at the end, or in front with the first value first - and an array
-  /// among them adds its elements, as they were before the statement. <see langword="false"/> where the
-  /// target is no list, which <see cref="LowerListMutation"/> refuses.
-  /// </summary>
-  private bool LowerAddStatement(PerlCall op, List<IrStmt> statements) {
-    var kids = op.Arguments!;
-    var target = this.LiftExpr(kids[0], PerlWant.List);
-    if (!target.Type.IsList)
-      return false;
-    var elemType = target.Type.Element!;
-    var list = this.TempLocal(target.Type, "_target");
-    statements.Add(new IrDeclare(list, target));
-    var front = op.Name == "unshift";
-    var at = front ? this.TempLocal(IrType.I32, "_at") : null;
-    if (at is not null)
-      statements.Add(new IrDeclare(at, new IrConst(IrType.I32, 0)));
-    IEnumerable<IrStmt> Add(IrExpr value) => at is null
-      ? [new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(list), this.ToType(value, elemType)]))]
-      : [new IrExprStmt(new IrCollection(IrCollectionOp.ListInsert, IrType.Void, [new IrLocalRef(list), new IrLocalRef(at), this.ToType(value, elemType)])),
-        new IrAssign(at, new IrBinary(IrBinaryOp.Add, new IrLocalRef(at), new IrConst(IrType.I32, 1)))];
-    foreach (var kid in kids.Skip(1)) {
-      if (kid is not (PerlVariable { Sigil: '@' } or PerlDeref { Sigil: '@' })) {
-        statements.AddRange(Add(this.LiftExpr(kid, PerlWant.List)));
-        continue;
-      }
-      // The elements are copied first, so that `push @a, @a` adds each once.
-      var values = this.LiftExpr(kid, PerlWant.List);
-      var copy = new IrCollection(IrCollectionOp.ListFromArray, IrType.List(values.Type.Element!),
-        [values.Type.IsArray ? values : new IrCollection(IrCollectionOp.ListCopyToArray, IrType.Array(values.Type.Element!), [values])]);
-      var element = this.TempLocal(values.Type.Element!, "_e");
-      statements.Add(new IrForEachCollection(copy, EnumerationMode.Live, element, null, new([.. Add(new IrLocalRef(element))])));
-    }
-    return true;
-  }
-
-  private IrExpr LowerListMutation(PerlCall op) {
+  private IrExpr LowerListMutation(PerlCall op, PerlWant want) {
     var kids = op.Arguments ?? [];
+    // `shift` and `pop` without an array take the arguments of the sub they stand in (#1907).
     if (kids.Count == 0)
-      throw this.Fail(PerlFrontend.ArrayUnsupported, op.Name);
+      return op.Name is "shift" or "pop" && this._argsList is { } args
+        ? this.Removed(new IrLocalRef(args), op.Name == "shift")
+        : throw this.Fail(PerlFrontend.ArrayUnsupported, op.Name);
     var target = this.LiftExpr(kids[0], PerlWant.List);
     if (!target.Type.IsList)
       throw this.Fail(PerlFrontend.ArrayUnsupported, $"{op.Name} on non-list {target.Type}");
 
     var elemType = target.Type.Element!;
-    // As a value only one value is added here; several, or an array, only as a statement (#1952).
-    if (op.Name is "push" or "unshift" && (kids.Count > 2 || kids.Count == 2 && kids[1] is PerlVariable { Sigil: '@' } or PerlDeref { Sigil: '@' }))
-      throw this.Fail(PerlFrontend.ArrayUnsupported, $"{op.Name} of several values as a value");
-    if (op.Name == "push" && kids.Count >= 2)
-      return new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [target, this.ToType(this.LiftExpr(kids[1], PerlWant.List), elemType)]);
-    if (op.Name == "pop")
-      return new IrCollection(IrCollectionOp.ListRemoveLast, IrCollections.Absent(elemType)!, [target]);
-    if (op.Name == "unshift" && kids.Count >= 2)
-      return new IrCollection(IrCollectionOp.ListInsert, IrType.Void, [target, new IrConst(IrType.I32, 0), this.ToType(this.LiftExpr(kids[1], PerlWant.List), elemType)]);
-    if (op.Name == "shift")
-      return new IrCollection(IrCollectionOp.ListRemoveAt, IrType.Void, [target, new IrConst(IrType.I32, 0)]);
+    if (op.Name is "push" or "unshift" && kids.Count >= 2)
+      return this.Added(target, [.. kids.Skip(1)], op.Name == "unshift", want);
+    if (op.Name == "pop" && IrCollections.Absent(elemType) is { } absent)
+      return new IrCollection(IrCollectionOp.ListRemoveLast, absent, [target]);
+    if (op.Name is "shift" or "pop")
+      return this.Removed(target, op.Name == "shift");
 
     throw this.Fail(PerlFrontend.ArrayUnsupported, op.Name);
   }
@@ -612,6 +662,8 @@ internal sealed partial class PerlLowerer {
   private IrExpr ToStringExpr(IrExpr expr)
     => expr.Type == IrType.String ? expr
       : expr.Type.IsVariant ? new IrCall(PerlHelpers.ToString, IrType.String, [expr])
+      // An element that may be missing is undef there, which is the empty text (#1905).
+      : expr.Type.IsOptional && IsScalar(expr.Type) ? new IrCall(PerlHelpers.ToString, IrType.String, [this.Boxed(expr)])
       : expr.Type.IsFloat ? new IrCall(PerlHelpers.NumberText, IrType.String, [PerlBounds.Promote(expr, IrType.F64)])
       : expr.Type.IsNumeric ? new IrIntrinsic(IrIntrinsicOp.FormatDotNet, IrType.String, [expr])
       : expr.Type == IrType.Bool ? new IrConditional(expr, new IrStrConst("1"), new IrStrConst(""))

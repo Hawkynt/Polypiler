@@ -18,7 +18,10 @@ public enum IrPlaceKind {
   Field,
 
   /// <summary>The elements of every array of one element type: the analysis does not tell arrays apart.</summary>
-  Elements
+  Elements,
+
+  /// <summary>Storage outside the program (ADR 0012): the console, the files, the environment, the process; <see cref="IrResources"/> names them.</summary>
+  Resource
 
 }
 
@@ -106,8 +109,26 @@ public sealed record IrEffects {
     if (!reader.ReadsAnything || !this.WritesAnything)
       return false;
 
-    return this.WritesEverything || reader.ReadsEverything || this.Writes.Overlaps(reader.Reads);
+    return this.WritesEverything || reader.ReadsEverything || IrResources.Overlap(this.Writes, reader.Reads);
   }
+
+  /// <summary>
+  /// Whether two pieces of code may swap (ADR 0012 decision 2): neither writes what the other reads or
+  /// writes. The three console streams count as one target, and a write of the process - its exit - is a
+  /// barrier to every access of every resource.
+  /// </summary>
+  /// <param name="other">The summary of the other piece.</param>
+  public bool Commutes(IrEffects other) {
+    ArgumentNullException.ThrowIfNull(other);
+    return !this.WritesWhatIsRead(other) && !other.WritesWhatIsRead(this) && !this.WritesWhatIsWritten(other) && !this.Bars(other) && !other.Bars(this);
+  }
+
+  private bool WritesWhatIsWritten(IrEffects other)
+    => this.WritesAnything && other.WritesAnything && (this.WritesEverything || other.WritesEverything || IrResources.Overlap(this.Writes, other.Writes));
+
+  /// <summary>Whether it exits the process while the other touches a resource; one that may touch anything conflicts with the exit already as a write.</summary>
+  private bool Bars(IrEffects other)
+    => this.Writes.Contains(IrResources.Of(IrResourceKind.Process)) && other.Reads.Concat(other.Writes).Any(place => place.Kind == IrPlaceKind.Resource);
 
   /// <summary>Both summaries at once: what either may do.</summary>
   /// <param name="other">The other summary.</param>
@@ -282,8 +303,13 @@ public sealed class IrEffectTable {
     if (this.IsPure(expression))
       return true;
 
-    return (expression is IrCall call ? this.Function(call.Function).IsRemovable : IrPurity.IsSideEffectFreeNode(expression) && IrPurity.IsTrapFreeNode(expression))
-      && IrTree.Operands(expression).All(this.IsRemovable);
+    var own = expression switch {
+      IrCall call => this.Function(call.Function).IsRemovable,
+      // A host operation is removable as its row says: an unused read of the platform goes, a print stays.
+      IrHost operation => IrHostEffects.Of(operation).IsRemovable,
+      _ => IrPurity.IsSideEffectFreeNode(expression) && IrPurity.IsTrapFreeNode(expression)
+    };
+    return own && IrTree.Operands(expression).All(this.IsRemovable);
   }
 
   /// <summary>The functions a function calls directly, outside the bodies of its closures, which do not run where they are made.</summary>
@@ -462,7 +488,14 @@ public sealed class IrEffectTable {
         case IrWhile or IrDoWhile or IrFor when !Bounded(statement):
           this._mayNotTerminate = true;
           break;
-        case IrWriteLine or IrForEachCollection or IrForEachSequence or IrUsing or IrYield or IrYieldFrom:
+        // A line of a number, a truth value or a string runs nothing of the program; one of an object may run its text conversion.
+        case IrWriteLine line when line.Value.Type.IsNumeric || line.Value.Type.IsString || line.Value.Type == IrType.Bool:
+          this.Add(IrHostEffects.ConsoleOutput);
+          break;
+        case IrWriteLine:
+          this.Worst();
+          break;
+        case IrForEachCollection or IrForEachSequence or IrUsing or IrYield or IrYieldFrom:
           this.Worst();
           break;
       }
@@ -577,7 +610,10 @@ public sealed class IrEffectTable {
             this.Add(callee(creation.Constructor.Function));
 
           return;
-        case IrInvoke or IrMethodCall or IrSequence or IrArraySequence or IrCollection or IrAwait or IrAsync or IrHost or IrForeignCall or IrLastError:
+        case IrHost operation:
+          this.Add(IrHostEffects.Of(operation));
+          return;
+        case IrInvoke or IrMethodCall or IrSequence or IrArraySequence or IrCollection or IrAwait or IrAsync or IrForeignCall or IrLastError:
           this.Worst();
           return;
         case IrArrayLength or IrConstRef or IrStrConst or IrNull or IrStructNew or IrStructDefault or IrFieldLoad or IrFunctionRef

@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "fixture": "catalog.demo.arithmetic.restricted",
+  "provenance": {
+    "kind": "reference-run",
+    "source": "python",
+    "detail": "python3 -c \"print('%08X' % (sum(b'\\x01\\x02\\x03') % 2**32))\" prints 00000006",
+    "generatedBy": "python"
+  },
+  "vectors": [
+    {
+      "name": "one-two-three",
+      "input": {
+        "hex": "010203"
+      },
+      "expected": {
+        "hex": "00000006"
+      }
+    }
+  ]
+}

@@ -93,6 +93,18 @@ internal sealed partial class Lowering {
         return this.ObjectLiteral(literal, IrType.Void);
       case ChainExpression chain:
         return this.Chain(chain);
+      case AssignmentExpression { Left: Identifier target } assignment when this._model.Bindings.GetValueOrDefault(target) is Variable:
+        // An assignment inside an expression is its value: the variable as the assignment leaves it (#1994).
+        var assigning = new List<IrStmt>();
+        this.Assignment(assignment, assigning);
+        return new IrBlockValue(new IrBlock(assigning), this.Expression(target));
+      case SequenceExpression sequence:
+        // The comma: every expression but the last for what it does, the last as the value (#1994).
+        var effects = new List<IrStmt>();
+        foreach (var part in sequence.Expressions.Take(sequence.Expressions.Count - 1))
+          this.Effect(part, effects);
+
+        return new IrBlockValue(new IrBlock(effects), this.Expression(sequence.Expressions[^1], coercion));
       default:
         throw this.Unsupported(node, Describe(node) ?? types.Text(node));
     }

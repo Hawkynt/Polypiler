@@ -156,9 +156,6 @@ public static class StepLauncher {
 
   /// <summary>Starts the process, puts it under the sandbox's watch, serves its pipes and watches it to its end.</summary>
   private static (StepEnd End, int ExitCode, long Peak, TimeSpan Cpu) StartAndWatch(ISandbox sandbox, ProcessStartInfo info, ReadOnlyMemory<byte> stdin, OutputCapture capture, RunLimits limits, Stopwatch clock, CancellationToken cancellationToken) {
-    long launcherPeak;
-    using (var self = Process.GetCurrentProcess())
-      launcherPeak = self.PeakWorkingSet64;
     var process = Process.Start(info)!;
     IProcessTreeMonitor monitor;
     try {
@@ -182,7 +179,7 @@ public static class StepLauncher {
       try {
         var (end, peak, cpu) = Watch(process, monitor, capture, limits, clock, cancellationToken);
         if (usage.Wait(_drainTime) && usage.Result is { } accounted)
-          (peak, cpu) = (accounted.Peak(peak, launcherPeak), accounted.CpuTime > cpu ? accounted.CpuTime : cpu);
+          (peak, cpu) = (accounted.Peak(peak, LauncherPeak()), accounted.CpuTime > cpu ? accounted.CpuTime : cpu);
         return (end, process.ExitCode, peak, cpu);
       } finally {
         // A pipe still open after the drain time is held by a reading thread; closing it under that
@@ -191,6 +188,12 @@ public static class StepLauncher {
           process.Dispose();
       }
     }
+  }
+
+  /// <summary>The launcher's own peak resident set so far; read after a step, it bounds what the step inherited (<see cref="ExitUsage.Peak"/>).</summary>
+  private static long LauncherPeak() {
+    using var self = Process.GetCurrentProcess();
+    return self.PeakWorkingSet64;
   }
 
   /// <summary>
