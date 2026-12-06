@@ -60,7 +60,7 @@ public sealed class VolatileTypeTests {
   public void AVolatileTypeThatIsNoPointerNorView_IsRefusedByTheReader() {
     var bytes = IrModuleFormatTests.Expression(writer => {
       writer.Write(IrModuleFormatTests.Const);
-      writer.Write((byte)0xFA);
+      writer.Write((byte)0xF9);
       writer.Write(IrModuleFormatTests.I32);
       writer.Write(7L);
     });
