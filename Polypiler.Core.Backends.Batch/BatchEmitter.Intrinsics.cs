@@ -178,7 +178,7 @@ public static partial class BatchEmitter {
       }
 
       private void EmitStringOrUnitArg(IrType argType, int argSlot, string dstVar) {
-        if (argType == IrType.U16) {
+        if (argType.Representation == IrType.U16) {
           this._owner.RequireHelper("fromcode");
           this.EmitSlotToVar(argSlot, "_uc_v");
           this.Line("call :__ply_fromcode \"!_uc_v!\"");

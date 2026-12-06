@@ -196,7 +196,9 @@ internal sealed partial class VbaLowerer {
     this.ReadHelpers();
     var signature = this._helperSignatures[name];
     this._usedHelpers.Add(name);
-    return new IrCall(name, signature.Returns!.Ir, arguments);
+    // A Date the helper declares takes the days of an f64, which the operators compute (ADR 0011).
+    var retagged = arguments.Select((argument, index) => index < signature.Parameters.Count ? Retag(argument, signature.Parameters[index].Type.Ir) : argument).ToArray();
+    return new IrCall(name, signature.Returns!.Ir, retagged);
   }
 
   private VbaValue Helper(string name, params VbaValue[] arguments) {
@@ -269,6 +271,9 @@ internal sealed partial class VbaLowerer {
     var nulls = new List<IrExpr>();
     VbaValue Argument(int index) {
       var value = index < arguments.Count ? this.Expression(arguments[index]) : throw this.Unresolved(line, $"{name} needs {index + 1} arguments");
+      // The built-in holds what it was given: a call is kept in a temporary where an argument to its right may add side work.
+      if (Calls(value.Expr) && arguments.Skip(index + 1).Any(this.MayAddWork) || arguments.Take(index).Any(this.IsVariable))
+        value = this.AfterVariable(value);
       if (!inspects)
         value = this.LetValue(value);
       // The bounds of the array a Variant may hold are its own (#1755).
@@ -541,7 +546,7 @@ internal sealed partial class VbaLowerer {
           Arity(1);
           return this.Helper("PlyVal", Text(0));
         case "array":
-          var items = arguments.Select(item => this.Box(this.Expression(item), line)).ToList();
+          var items = this.InOrder(arguments, item => this.Box(this.Expression(item), line));
           var listed = VbaType.ArrayOf(VbaType.Variant, this._optionBase);
           return new(items.Count == 0 ? new IrNewArray(listed.Ir, I32(0)) : new IrIntrinsic(IrIntrinsicOp.ArrayOf, listed.Ir, items), listed);
         case "isarray":

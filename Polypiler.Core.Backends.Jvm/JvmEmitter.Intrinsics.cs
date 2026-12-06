@@ -44,8 +44,8 @@ public static partial class JvmEmitter {
         or IrIntrinsicOp.PointerGreater or IrIntrinsicOp.PointerGreaterOrEqual
         or IrIntrinsicOp.PointerLoad or IrIntrinsicOp.PointerStore => true,
       IrIntrinsicOp.PointerCast => intrinsic.Arguments[0].Type.Element == intrinsic.Type.Element
-        || intrinsic.Arguments[0].Type.Element == IrType.Void
-        || intrinsic.Type.Element == IrType.Void,
+        || intrinsic.Arguments[0].Type.Element?.Representation == IrType.Void
+        || intrinsic.Type.Element?.Representation == IrType.Void,
       IrIntrinsicOp.Reinterpret => intrinsic.Arguments[0].Type.Element == intrinsic.Type.Element,
       IrIntrinsicOp.FormatEcma => intrinsic.Arguments[0].Type.IsInteger,
       IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig or IrIntrinsicOp.StoreLittle or IrIntrinsicOp.StoreBig
@@ -94,21 +94,21 @@ public static partial class JvmEmitter {
           case IrIntrinsicOp.CopySign:
             this.EmitExpr(args[0]);
             this.EmitExpr(args[1]);
-            if (args[0].Type == IrType.F32)
+            if (args[0].Type.Representation == IrType.F32)
               this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Math", "copySign", "(FF)F", 2, VType.Float);
             else
               this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Math", "copySign", "(DD)D", 2, VType.Double);
             break;
           case IrIntrinsicOp.FloatBits:
             this.EmitExpr(args[0]);
-            if (args[0].Type == IrType.F32)
+            if (args[0].Type.Representation == IrType.F32)
               this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Float", "floatToRawIntBits", "(F)I", 1, VType.Int);
             else
               this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Double", "doubleToRawLongBits", "(D)J", 1, VType.Long);
             break;
           case IrIntrinsicOp.BitsFloat:
             this.EmitExpr(args[0]);
-            if (args[0].Type == IrType.I32)
+            if (args[0].Type.Representation == IrType.I32)
               this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Float", "intBitsToFloat", "(I)F", 1, VType.Float);
             else
               this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Double", "longBitsToDouble", "(J)D", 1, VType.Double);
@@ -329,7 +329,7 @@ public static partial class JvmEmitter {
             break;
           case IrIntrinsicOp.PointerCast:
             this.EmitExpr(args[0]);
-            if (intrinsic.Type.Element != IrType.Void && args[0].Type.Element == IrType.Void)
+            if (intrinsic.Type.Element?.Representation != IrType.Void && args[0].Type.Element?.Representation == IrType.Void)
               this.Code.EmitCheckCast(this._owner.EnsurePointerClass(intrinsic.Type.Element!));
             break;
         }
@@ -538,7 +538,7 @@ public static partial class JvmEmitter {
         this.Code.EmitLoad(idxSlot, VType.Int);
         this.Code.EmitOp(JvmOpcode.Iadd, 2, VType.Int);
         this.Code.EmitOp(JvmTypeMapper.ArrayLoadOpcode(elem), 2, this.VTypeOf(elem));
-        if (elem.Integral == IrType.U8) {
+        if (elem.Integral.Representation == IrType.U8) {
           this.Code.EmitConstInt(0xFF);
           this.Code.EmitOp(JvmOpcode.Iand, 2, VType.Int);
         }
@@ -1023,7 +1023,7 @@ public static partial class JvmEmitter {
         this.Code.EmitLoad(ptrSlot, ptrVType);
         this.Code.EmitField(JvmOpcode.Getfield, ptrClass, "offset", "I", VType.Int);
         this.Code.EmitOp(JvmTypeMapper.ArrayLoadOpcode(elem), 2, this.VTypeOf(elem));
-        if (elem.Integral == IrType.U8) {
+        if (elem.Integral.Representation == IrType.U8) {
           this.Code.EmitConstInt(0xFF);
           this.Code.EmitOp(JvmOpcode.Iand, 2, VType.Int);
         }
@@ -1184,13 +1184,13 @@ public static partial class JvmEmitter {
       private void EmitAbs(IrExpr arg) {
         this.EmitExpr(arg);
         var type = arg.Type.Integral;
-        if (type == IrType.F32) {
+        if (type.Representation == IrType.F32) {
           this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Math", "abs", "(F)F", 1, VType.Float);
-        } else if (type == IrType.F64) {
+        } else if (type.Representation == IrType.F64) {
           this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Math", "abs", "(D)D", 1, VType.Double);
         } else if (!type.IsSigned) {
           // Unsigned value is already non-negative.
-        } else if (type == IrType.I64) {
+        } else if (type.Representation == IrType.I64) {
           var vSlot = this.Code.AllocateLocal(VType.Long);
           this.Code.EmitStore(vSlot, VType.Long);
           var okLabel = this.Code.DefineLabel();
@@ -1221,14 +1221,14 @@ public static partial class JvmEmitter {
         this.EmitExpr(right);
         var type = left.Type.Integral;
         var method = isMin ? "min" : "max";
-        if (type == IrType.F32) {
+        if (type.Representation == IrType.F32) {
           this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Math", method, "(FF)F", 2, VType.Float);
-        } else if (type == IrType.F64) {
+        } else if (type.Representation == IrType.F64) {
           this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Math", method, "(DD)D", 2, VType.Double);
-        } else if (type == IrType.I64) {
+        } else if (type.Representation == IrType.I64) {
           this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Math", method, "(JJ)J", 2, VType.Long);
-        } else if (type == IrType.U32 || type == IrType.U64) {
-          var vtype = type == IrType.U64 ? VType.Long : VType.Int;
+        } else if (type.Representation == IrType.U32 || type.Representation == IrType.U64) {
+          var vtype = type.Representation == IrType.U64 ? VType.Long : VType.Int;
           var rSlot = this.Code.AllocateLocal(vtype);
           var lSlot = this.Code.AllocateLocal(vtype);
           this.Code.EmitStore(rSlot, vtype);
@@ -1237,7 +1237,7 @@ public static partial class JvmEmitter {
           var end = this.Code.DefineLabel();
           this.Code.EmitLoad(lSlot, vtype);
           this.Code.EmitLoad(rSlot, vtype);
-          if (type == IrType.U64)
+          if (type.Representation == IrType.U64)
             this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Long", "compareUnsigned", "(JJ)I", 2, VType.Int);
           else
             this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Integer", "compareUnsigned", "(II)I", 2, VType.Int);
@@ -1254,7 +1254,7 @@ public static partial class JvmEmitter {
 
       private void EmitFloatSign(IrExpr arg) {
         this.EmitExpr(arg);
-        if (arg.Type == IrType.F32)
+        if (arg.Type.Representation == IrType.F32)
           this.Code.EmitOp(JvmOpcode.F2d, 1, VType.Double);
 
         var xSlot = this.Code.AllocateLocal(VType.Double);
@@ -1291,7 +1291,7 @@ public static partial class JvmEmitter {
       }
 
       private void EmitMathUnaryFloat(IrExpr arg, string method) {
-        var isF32 = arg.Type == IrType.F32;
+        var isF32 = arg.Type.Representation == IrType.F32;
         this.EmitExpr(arg);
         if (isF32)
           this.Code.EmitOp(JvmOpcode.F2d, 1, VType.Double);
@@ -1301,7 +1301,7 @@ public static partial class JvmEmitter {
       }
 
       private void EmitTruncate(IrExpr arg) {
-        var isF32 = arg.Type == IrType.F32;
+        var isF32 = arg.Type.Representation == IrType.F32;
         this.EmitExpr(arg);
         if (isF32)
           this.Code.EmitOp(JvmOpcode.F2d, 1, VType.Double);
@@ -1326,7 +1326,7 @@ public static partial class JvmEmitter {
       }
 
       private void EmitRoundAway(IrExpr arg) {
-        var isF32 = arg.Type == IrType.F32;
+        var isF32 = arg.Type.Representation == IrType.F32;
         this.EmitExpr(arg);
         if (isF32)
           this.Code.EmitOp(JvmOpcode.F2d, 1, VType.Double);
@@ -1387,7 +1387,7 @@ public static partial class JvmEmitter {
 
       private void EmitFloatPredicate(IrExpr arg, string method) {
         this.EmitExpr(arg);
-        if (arg.Type == IrType.F32)
+        if (arg.Type.Representation == IrType.F32)
           this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Float", method, "(F)Z", 1, VType.Int);
         else
           this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Double", method, "(D)Z", 1, VType.Int);
@@ -1395,7 +1395,7 @@ public static partial class JvmEmitter {
 
       private void EmitIsNegative(IrExpr arg) {
         this.EmitExpr(arg);
-        if (arg.Type == IrType.F32) {
+        if (arg.Type.Representation == IrType.F32) {
           this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Float", "floatToRawIntBits", "(F)I", 1, VType.Int);
           this.Code.EmitConstInt(31);
           this.Code.EmitOp(JvmOpcode.Iushr, 2, VType.Int);
@@ -1413,7 +1413,7 @@ public static partial class JvmEmitter {
         var expSlot = this.Code.AllocateLocal(VType.Int);
         this.EmitExpr(arg);
         int maxExp;
-        if (arg.Type == IrType.F32) {
+        if (arg.Type.Representation == IrType.F32) {
           this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Float", "floatToRawIntBits", "(F)I", 1, VType.Int);
           this.Code.EmitConstInt(23);
           this.Code.EmitOp(JvmOpcode.Iushr, 2, VType.Int);
@@ -1447,7 +1447,7 @@ public static partial class JvmEmitter {
         var falseLabel = this.Code.DefineLabel();
         var endLabel = this.Code.DefineLabel();
         this.EmitExpr(arg);
-        if (arg.Type == IrType.F32) {
+        if (arg.Type.Representation == IrType.F32) {
           var bitsSlot = this.Code.AllocateLocal(VType.Int);
           this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Float", "floatToRawIntBits", "(F)I", 1, VType.Int);
           this.Code.EmitConstInt(0x7FFFFFFF);
@@ -1687,11 +1687,11 @@ public static partial class JvmEmitter {
           }
         }
 
-        if (resultType == IrType.I16)
+        if (resultType.Representation == IrType.I16)
           this.Code.EmitOp(JvmOpcode.I2s, 1, VType.Int);
-        else if (resultType == IrType.F32)
+        else if (resultType.Representation == IrType.F32)
           this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Float", "intBitsToFloat", "(I)F", 1, VType.Float);
-        else if (resultType == IrType.F64)
+        else if (resultType.Representation == IrType.F64)
           this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Double", "longBitsToDouble", "(J)D", 1, VType.Double);
       }
 
@@ -1707,9 +1707,9 @@ public static partial class JvmEmitter {
         this.EmitExpr(idxExpr);
         this.Code.EmitStore(idxSlot, VType.Int);
         this.EmitExpr(valExpr);
-        if (valType == IrType.F32)
+        if (valType.Representation == IrType.F32)
           this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Float", "floatToRawIntBits", "(F)I", 1, VType.Int);
-        else if (valType == IrType.F64)
+        else if (valType.Representation == IrType.F64)
           this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Double", "doubleToRawLongBits", "(D)J", 1, VType.Long);
         this.Code.EmitStore(valSlot, wide ? VType.Long : VType.Int);
 

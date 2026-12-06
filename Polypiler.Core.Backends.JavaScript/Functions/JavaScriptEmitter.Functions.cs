@@ -244,7 +244,7 @@ public static partial class JavaScriptEmitter {
       var arguments = signature.Parameters.Select((type, index) => new IrLocal($"a{index + 1}", type)).ToList();
       var receiver = bound.Receiver is null ? null : new IrLocal("o", bound.Receiver.Type);
       var call = new IrMethodCall(signature.Result, bound.Method, receiver is null ? null : new IrLocalRef(receiver), [.. arguments.Select(argument => new IrLocalRef(argument))]) { Kind = bound.Kind };
-      var inner = IrLambda.Of(arguments, signature.Result, [], new IrBlock([signature.Result == IrType.Void ? new IrExprStmt(call) : new IrReturn(call)]));
+      var inner = IrLambda.Of(arguments, signature.Result, [], new IrBlock([signature.Result.Representation == IrType.Void ? new IrExprStmt(call) : new IrReturn(call)]));
       if (receiver is null)
         return inner;
 
