@@ -273,7 +273,7 @@ internal sealed partial class Lowering {
   /// A <c>[SkipLocalsInit]</c> leaves what <c>stackalloc</c> gives unspecified, which the IR fixes as zeros: it is
   /// refused on the method, its class and the module.
   /// </summary>
-  private void RefuseSkipLocalsInit(MethodDeclarationSyntax method) {
+  private void RefuseSkipLocalsInit(BaseMethodDeclarationSyntax method) {
     var attributes = method.AncestorsAndSelf().OfType<MemberDeclarationSyntax>().SelectMany(member => member.AttributeLists)
       .Concat(method.SyntaxTree.GetCompilationUnitRoot().AttributeLists)
       .SelectMany(list => list.Attributes);

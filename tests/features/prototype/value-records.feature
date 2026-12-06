@@ -47,3 +47,13 @@ Feature: Value records
     Given the JavaScript function "export function f(a) { const p = { x: a }; const q = { x: a }; return p === q; }"
     When I run the translate command to C#
     Then the exit code is 3 and the output contains "PLY1102" and "==="
+
+  Scenario: User-defined addition keeps the selected overload and the evaluation order
+    Given the C# value addition fixture
+    When it is translated with "--to csharp --profile net10.0"
+    Then Total(20, 22) returns 42 and Ordered() returns 123 in .NET, the interpreter, generated C# and Node.js
+
+  Scenario: Lifted user-defined addition is refused
+    Given the C# fixture for lifted value addition
+    When I run the C# value addition translation
+    Then the exit code is 3 and the output contains "PLY1002" and "a lifted user-defined addition"

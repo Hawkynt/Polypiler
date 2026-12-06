@@ -23,3 +23,6 @@ jobs:
   train:
     uses: Hawkynt/RepositoryTemplate/.github/workflows/merge-train.yml@v1
     secrets: inherit
+    with:
+      # Regenerate the derived documents on main after every landing.
+      refresh-workflows: refresh-showcase.yml
