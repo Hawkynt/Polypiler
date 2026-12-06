@@ -138,8 +138,10 @@ public sealed class JavaScriptModuleGraphTests {
     Assert.That(IrInterpreter.Call(module, "f", []), Is.EqualTo(21));
     Assert.That(module.Functions.Where(function => function.Name != "f").Select(function => function.IsPublic), Is.All.False);
     Assert.That(module.Functions.Single(function => function.Name == "pick").Parameters.Single().Type, Is.EqualTo(IrType.Bool));
+    // Imported alone, the function is called from outside as well: its parameter is a variant that a number and the truth value reach (#1593).
     var alone = JavaScriptFrontend.Import("lib.js", "function pick(flag) { return flag ? 1 : 2; } function g() { return pick(true); }");
-    Assert.That(alone.Diagnostics, Is.Not.Empty, "a function of a script imported alone is called from outside");
+    Assert.That(alone.Module!.Functions.Single(function => function.Name == "pick").Parameters.Single().Type, Is.EqualTo(IrType.Variant));
+    Assert.That(IrInterpreter.Call(alone.Module, "g", []), Is.EqualTo(1));
   }
 
   [Test]

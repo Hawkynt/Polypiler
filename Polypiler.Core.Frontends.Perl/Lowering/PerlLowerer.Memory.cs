@@ -46,12 +46,13 @@ internal sealed partial class PerlLowerer {
         break;
       }
       case '@': {
-        var local = this.DeclareLocal(variable.Name, IrType.List(IrType.I64), variable.Lexical);
+        // An array declared without a value holds scalars of any kind (#2000); the framework narrows its elements.
+        var local = this.DeclareLocal(variable.Name, IrType.List(IrType.Variant), variable.Lexical);
         statements.Add(new IrDeclare(local, new IrCollection(IrCollectionOp.ListNew, local.Type, [])));
         break;
       }
       default: {
-        var local = this.DeclareLocal(variable.Name, IrType.Map(IrType.String, IrType.I64, MapOrder.Insertion), variable.Lexical);
+        var local = this.DeclareLocal(variable.Name, IrType.Map(IrType.String, IrType.Variant, MapOrder.Insertion), variable.Lexical);
         statements.Add(new IrDeclare(local, new IrCollection(IrCollectionOp.MapNew, local.Type, [])));
         break;
       }
