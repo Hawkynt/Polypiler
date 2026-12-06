@@ -227,3 +227,30 @@ PE32+ x64/long64 entry RVA=0x1000 section=.text import=KERNEL32.dll!ExitProcess 
 ## Direct emission and read-back
 
 Direct Polypiler executable targets and typed recovery are tracked for [DOS COM and MZ](https://github.com/Hawkynt/Polypiler/issues/1047), [Linux ELF32 and ELF64](https://github.com/Hawkynt/Polypiler/issues/1520), [Windows PE32 and PE32+](https://github.com/Hawkynt/Polypiler/issues/1521), and [native x86 lifting](https://github.com/Hawkynt/Polypiler/issues/1522). CPU profile work is tracked for [80286, 80386 and Pentium](https://github.com/Hawkynt/Polypiler/issues/1523) and [x86-32 extensions](https://github.com/Hawkynt/Polypiler/issues/1528). The existing [x86-64 ISA level reference](../reference/x64-isa-levels.md) documents the cumulative v1 through v4 feature sets.
+
+## Read back a Linux x86-64 ELF function
+
+The fixture below is a freestanding ELF64 with three sized function symbols. Select the
+parameterless `polypiler_run` symbol. Polypiler decodes its actual instructions, follows the local
+direct calls, and writes the recovered Int32 functions to `recovered/RecoveredElf.cs`.
+[Fixture and build commands](../../tests/fixtures/native/elf-x64-scalar/README.md)
+
+```bash
+polypiler translate tests/fixtures/native/elf-x64-scalar/scalar.elf \
+  --from elf --export polypiler_run --to csharp --opt none --output recovered
+```
+
+The fixture computes `42`. The acceptance test builds the recovered source on .NET 10 and checks
+that `RecoveredElf.Run()` returns that value. The same command works with a freestanding ELF64
+carrying the same symbol and a supported call chain. Lifting admits straight-line Int32 moves and
+addition with local calls and returns. Process startup, dynamic loading and other instructions are
+outside this profile.
+
+The .NET SDK can build a small console driver for the recovered file.
+
+```bash
+dotnet new console --framework net10.0 --output readback-app
+cp recovered/RecoveredElf.cs readback-app/
+printf 'System.Console.WriteLine(RecoveredElf.Run());\n' > readback-app/Program.cs
+dotnet run --project readback-app --configuration Release
+```

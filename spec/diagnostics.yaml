@@ -3492,3 +3492,21 @@ codes:
     area: machine
     owner: "#942"
     surfaces: Discovery.Run when the instruction budget of DiscoveryOptions is spent; every function is incomplete
+  - code: PLY4090
+    severity: error
+    exit: InvalidSource
+    title: invalid x86-64 instruction
+    message: "invalid x86-64 instruction in '<file>' at <address>"
+    rule: machine.elf.scalar.instruction
+    area: machine
+    owner: "#1575"
+    surfaces: ELF scalar recovery for an invalid or truncated instruction in the selected function or a direct callee
+  - code: PLY4091
+    severity: error
+    exit: UnsupportedConstruct
+    title: unsupported ELF scalar recovery
+    message: "ELF scalar recovery of '<file>' cannot continue: <detail>"
+    rule: machine.elf.scalar.contract
+    area: machine
+    owner: "#1575"
+    surfaces: ELF scalar recovery for an unsupported image, symbol, call, instruction, stack frame or register dataflow
