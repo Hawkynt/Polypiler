@@ -110,7 +110,7 @@ internal sealed partial class PerlLowerer {
       // Parameters that callers pass arrays to take the callers' element types: the first lowering
       // sees what they pass, the second gives each such sub those types (#1595).
       var (lowerer, module, contracts) = Lowered(null);
-      if (lowerer._passed.Count > 0)
+      if (lowerer._passed.Count > 0 || lowerer._deferredCalls)
         (lowerer, module, contracts) = Lowered(PerlArgumentTypes.Of(lowerer._passed, lowerer._subs, lowerer._recordTypes));
       var problems = IrVerifier.Verify(module);
       return problems.Count == 0
@@ -167,22 +167,26 @@ internal sealed partial class PerlLowerer {
     this.InitializeClassesAndInterfaces(shells, packages, functions);
     this.CollectPackages(packages);
     var testFile = this.ValidateTopLevel();
+    var program = testFile ? null : this.ProgramBody();
 
-    if (this._subs.Count == 0 && !testFile && functions.Count == 0)
+    if (this._subs.Count == 0 && !testFile && functions.Count == 0 && program is null)
       throw new Refusal(PerlFrontend.SubUnsupported, "a file without subroutines", 1);
 
-    foreach (var (key, entry) in this._subs) {
+    this.CollectPackageVariables();
+    foreach (var (key, entry) in this._subs.Where(sub => !this._replaced.Contains(sub.Key))) {
       this._signatures[key] = (this.ReturnTypeOf(entry.Package, entry.Name), this.PredictParameterTypes(entry.Package, entry.Name, entry.Sub));
       if (this._argsList is not null)
         this._listSubs.Add(key);
     }
-    foreach (var (key, entry) in this._subs.OrderBy(e => e.Key, StringComparer.Ordinal))
+    foreach (var (key, entry) in this._subs.Where(sub => !this._replaced.Contains(sub.Key)).OrderBy(e => e.Key, StringComparer.Ordinal))
       if (this.InferResult(entry.Package, entry.Name, entry.Sub) is { } result) {
         this._inferredResults[(entry.Package, entry.Name)] = result;
         this._signatures[key] = (result, this._signatures[key].ParamTypes);
       }
+    if (program is not null)
+      this.CollectModuleState(program);
 
-    foreach (var (_, entry) in this._subs.OrderBy(e => e.Key, StringComparer.Ordinal)) {
+    foreach (var (_, entry) in this._subs.Where(sub => !this._replaced.Contains(sub.Key)).OrderBy(e => e.Key, StringComparer.Ordinal)) {
       var fn = this.LowerSubroutine(entry.Package, entry.Name, entry.Sub, entry.IsPublic);
       this._loweredFunctions[entry.Name] = fn;
       functions.Add(fn);
@@ -190,9 +194,8 @@ internal sealed partial class PerlLowerer {
 
     if (testFile)
       this.LowerTestFile(file);
-    // Other top-level code is refused rather than dropped (#1908), after what the subs refuse of it.
-    else if (this.TopLevel().FirstOrDefault(this.IsTopLevelCode) is { } code)
-      throw new Refusal(PerlFrontend.SubUnsupported, "top-level code", code.Line);
+    else if (program is not null)
+      functions.Add(this.LowerProgram(program));
 
     foreach (var extra in this._loweredFunctions.Values) {
       if (!functions.Contains(extra))
@@ -200,7 +203,7 @@ internal sealed partial class PerlLowerer {
     }
 
     var moduleName = this.ChooseModuleName(file);
-    var module = new IrModule(moduleName, WithHelpers([.. functions, .. this._generated.Values])) {
+    var module = new IrModule(moduleName, WithHelpers([.. functions.Select(this.WithModuleState), .. this._generated.Values])) {
       Types = this._types,
       Globals = this._globals
     };
@@ -226,6 +229,10 @@ internal sealed partial class PerlLowerer {
       // The code of the other phases would run at its own time; it is refused rather than dropped (#1908).
       if (node is PerlPhaseBlock phase && phase.Body.Statements.Any(statement => !IsOpless(statement)))
         throw new Refusal(PerlFrontend.SubUnsupported, $"{phase.Phase} block", phase.Line);
+      if (node is PerlUse { Module: { } numberTheory } imported && IsNumberTheoryModule(numberTheory)) {
+        this.ImportNumberTheory(imported);
+        continue;
+      }
       if (node is not PerlUse { Module: { } module } use || use.EmptyImports)
         continue;
       if (module is "bigint" or "bignum" or "bigrat" or "Math::BigInt")
@@ -304,7 +311,7 @@ internal sealed partial class PerlLowerer {
       return true;
 
     foreach (var node in nodes) {
-      if (node is PerlCall { Builtin: true, Name: "print" or "say" or "system" or "exec" or "open" } call)
+      if (node is PerlCall { Builtin: true, Name: "system" or "exec" or "open" } call)
         throw new Refusal(PerlFrontend.SubUnsupported, $"top-level {call.Name}", 1);
       if (node is PerlCall { Builtin: true, Name: "tie" })
         throw new Refusal(PerlFrontend.MagicUnsupported, "tie", 1);
@@ -397,6 +404,7 @@ internal sealed partial class PerlLowerer {
     this._line = sub?.Line ?? 1;
     this._integer = false;
     this._tempCounter = 0;
+    this.SeedModuleState();
   }
 
   /// <summary>The type a sub returns: its contract's, or a scalar of any kind.</summary>
@@ -596,7 +604,9 @@ internal sealed partial class PerlLowerer {
       foreach (var node in walked)
         if (node is PerlElement { Hash: false, Aggregate: PerlVariable { Sigil: '@', Name: "_", Lexical: null } aggregate, Index: PerlNumber { Value.IsIntegral: true } index } && index.Value.Integer is >= 0 and < 256)
           allowed.Add(aggregate);
-    return walked.Any(node => node is PerlVariable { Sigil: '@', Name: "_", Lexical: null } && !allowed.Contains(node));
+    // A `shift` or a `pop` without an array past the leading `my $a = shift;` takes from the list (#1907).
+    return walked.Any(node => node is PerlVariable { Sigil: '@', Name: "_", Lexical: null } && !allowed.Contains(node)
+      || node is PerlCall { Builtin: true, Name: "shift" or "pop", Arguments: null or [] } && !allowed.Contains(node));
   }
 
   /// <summary>
@@ -666,7 +676,7 @@ internal sealed partial class PerlLowerer {
   private IrLocal DeclareLocal(string name, IrType type, PerlLexical? lexical = null) {
     var unique = name;
     var suffix = 2;
-    while (this._locals.Any(l => l.Name == unique) || this._variables.Values.Any(l => l.Name == unique))
+    while (this._locals.Any(l => l.Name == unique) || this._variables.Values.Any(l => l.Name == unique) || this._innerNames.Contains(unique))
       unique = $"{name}_{suffix++}";
     var local = new IrLocal(unique, type);
     this._locals.Add(local);
@@ -734,6 +744,7 @@ internal sealed partial class PerlLowerer {
 
     if (lookupKey is null)
       throw this.Fail(PerlFrontend.UnresolvedModule, calleeName);
+    this.CheckSeparatorFor(this._subs[lookupKey].Sub, $"a call of {shortName}");
 
     var args = argOps.Select(a => this.LiftExpr(a, PerlWant.List)).ToList();
     // A sub that reads its @_ as a list takes every argument in it (#1765): of the type its list holds, or
@@ -758,8 +769,9 @@ internal sealed partial class PerlLowerer {
     for (var i = args.Count; i < parameterTypes.Count; ++i)
       args.Add(DefaultExpr(parameterTypes[i]));
     // A scalar of any kind passes boxed, and one taken where the sub's contract fixes a kind unboxed.
-    var passed = args.Take(parameterTypes.Count).Select((argument, index) => argument.Type.IsVariant || parameterTypes[index].IsVariant
-      ? this.ToType(argument, parameterTypes[index]) : argument).ToList();
+    // An object passed to a receiver whose class the callers decide is only recorded by the first lowering (#1888).
+    var passed = args.Take(parameterTypes.Count).Select((argument, index) => this.DeferredReceiver(lookupKey, index, argument) ? Undefined()
+      : argument.Type.IsVariant || parameterTypes[index].IsVariant ? this.ToType(argument, parameterTypes[index]) : argument).ToList();
     var extra = args.Skip(parameterTypes.Count).ToList();
     if (extra.All(IsPure))
       return new IrCall(irTarget, retType, passed);

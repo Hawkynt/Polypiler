@@ -178,6 +178,11 @@ internal sealed partial class TypeInference {
         return JsType.Function(nested.Shape);
       case NullLiteral:
         return JsType.Null;
+      case AssignmentExpression { Left: Identifier target }:
+        // An assignment inside an expression yields the variable as it leaves it (#1994).
+        return this.Of(target);
+      case SequenceExpression sequence:
+        return this.Of(sequence.Expressions[^1], coercion);
       case NewExpression creation when this.Names.ClassNamed(creation.Callee) is { } created:
         return JsType.Object(created);
       case MemberExpression member when this._scope!.Bindings.GetValueOrDefault(member) is Variable field:

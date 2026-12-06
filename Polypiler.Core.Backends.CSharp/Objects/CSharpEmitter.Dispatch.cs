@@ -20,13 +20,15 @@ public static partial class CSharpEmitter {
     /// <summary>
     /// The modifiers of a method: its visibility - <c>public</c> for an implementation of a method of
     /// an interface - and <c>static</c>, <c>abstract</c>, <c>virtual</c>, <c>override</c> or
-    /// <c>sealed override</c> as its dispatch says.
+    /// <c>sealed override</c> as its dispatch says. A class written <c>sealed</c> declares no new virtual
+    /// member (CS0549): its virtual method, which only implements an interface, is written without it.
     /// </summary>
-    private List<string> MethodModifiers(IrMethod method) {
+    private List<string> MethodModifiers(IrMethod method, bool sealedOwner = false) {
       var visibility = method.Implements.Count > 0 ? "public" : Visibility(method.Visibility);
       return method.Dispatch switch {
         IrDispatch.Static => [visibility, "static"],
         IrDispatch.Abstract => [visibility, "abstract"],
+        IrDispatch.Virtual when sealedOwner => [visibility],
         IrDispatch.Virtual => [visibility, "virtual"],
         IrDispatch.Override => method.IsSealedOverride ? [visibility, "sealed", "override"] : [visibility, "override"],
         _ => [visibility]
