@@ -96,7 +96,8 @@ public sealed class PerlSprintfTests {
   /// <summary>perl, run again on the recorder, still writes the sealed recording.</summary>
   [Test, Category("EndToEnd")]
   public void TheRecording_IsWhatPerlWrites() {
-    var start = new ProcessStartInfo("perl", [Path.Combine(Fixture, "record.pl")]) { RedirectStandardOutput = true, RedirectStandardError = true };
+    // From its folder: a perl of Git for Windows reads a path with backslashes as one name, and the recorder finds its cases beside itself.
+    var start = new ProcessStartInfo("perl", ["record.pl"]) { WorkingDirectory = Fixture, RedirectStandardOutput = true, RedirectStandardError = true };
     using var process = Process.Start(start)!;
     var output = process.StandardOutput.ReadToEnd();
     var error = process.StandardError.ReadToEnd();
