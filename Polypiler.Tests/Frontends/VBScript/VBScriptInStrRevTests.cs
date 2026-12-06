@@ -33,8 +33,8 @@ public sealed class VBScriptInStrRevTests {
     new object?[] { "WScript.Echo InStrRev(\"abc\", \"b\", \"2\") & InStrRev(\"abc\", \"b\", 2.5) & InStrRev(1234, 3) & TypeName(InStrRev(\"a\", \"a\"))\n", "223Long", null },
     // Text comparison ignores case, binary comparison does not.
     new object?[] { "WScript.Echo InStrRev(\"ABab\", \"ab\", -1, 1) & InStrRev(\"ABab\", \"AB\", -1, 0) & InStrRev(\"aXbxc\", \"x\", -1, 1) & InStrRev(\"aXbxc\", \"X\", -1, 0)\n", "3142", null },
-    // Null in the string or the text to find gives Null; Wine's cscript raises 94.
-    new object?[] { "On Error Resume Next\nx = 7 : x = InStrRev(Null, \"a\") : a = IsNull(x) & \"|\" & Err.Number : Err.Clear\nx = 7 : x = InStrRev(\"a\", Null) : WScript.Echo a & \"|\" & IsNull(x) & \"|\" & Err.Number\n", "True|0|True|0", "False|94|False|94" },
+    // Null in the string or the text to find raises 94 (Microsoft's reference says Null; cscript does not).
+    new object?[] { "On Error Resume Next\nx = 7 : x = InStrRev(Null, \"a\") : a = IsNull(x) & \"|\" & Err.Number : Err.Clear\nx = 7 : x = InStrRev(\"a\", Null) : WScript.Echo a & \"|\" & IsNull(x) & \"|\" & Err.Number\n", "False|94|False|94", null },
     // StrReverse of text, of the empty string, of a number and of Empty.
     new object?[] { "WScript.Echo StrReverse(\"abc\") & \"|\" & StrReverse(\"\") & \"|\" & StrReverse(12) & \"|\" & StrReverse(Empty) & \"|\" & TypeName(StrReverse(\"a\"))\n", "cba||21||String", null },
     // StrReverse of Null is an error; Wine's cscript raises 13.

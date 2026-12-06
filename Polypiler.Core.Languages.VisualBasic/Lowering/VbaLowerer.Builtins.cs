@@ -300,7 +300,9 @@ internal sealed partial class VbaLowerer {
       or "len" or "left" or "right" or "mid" or "instr" or "instrrev" or "strreverse" or "ucase" or "lcase" or "trim" or "ltrim" or "rtrim" or "replace" or "split"
       or "asc" or "ascw" or "chr" or "chrw" or "space" or "val" or "strcomp";
     // The ones that give Null for a Null string, as Microsoft's reference states; the others raise error 94.
-    var passesNull = key is "len" or "left" or "right" or "mid" or "instr" or "instrrev" or "ucase" or "lcase" or "trim" or "ltrim" or "rtrim" or "strcomp";
+    // VBScript's InStrRev raises 94 for Null in Microsoft's cscript, whatever the reference says.
+    var passesNull = key is "len" or "left" or "right" or "mid" or "instr" or "ucase" or "lcase" or "trim" or "ltrim" or "rtrim" or "strcomp"
+      || key == "instrrev" && !this.Script;
     var nulls = new List<IrExpr>();
     VbaValue Argument(int index) {
       var value = index < arguments.Count ? this.Expression(arguments[index]) : throw this.Unresolved(line, $"{name} needs {index + 1} arguments");
