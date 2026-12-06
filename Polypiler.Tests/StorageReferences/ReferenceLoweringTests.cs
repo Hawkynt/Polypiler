@@ -50,46 +50,46 @@ public sealed class ReferenceLoweringTests {
   private static IEnumerable<TestCaseData> Modules() {
     TestCaseData Case(string name, IrModule module) => new TestCaseData(module).SetName(name);
 
-    yield return Case("ALocal", Module(Main("F", [_a], new IrDeclare(_a, I32(1)), Call("Inc", Ref(_a)), Call("Twice", Ref(_a)), new IrReturn(new IrLocalRef(_a)))));
-    yield return Case("AnElement", Module(Main("F", [_array, _i], NewArray(3), new IrDeclare(_i, I32(1)), Call("Inc", Ref(Element(new IrLocalRef(_i)))), Call("Twice", Ref(Element(2))),
+    yield return Case("ALocal", Module(Entry("F", [_a], new IrDeclare(_a, I32(1)), Call("Inc", Ref(_a)), Call("Twice", Ref(_a)), new IrReturn(new IrLocalRef(_a)))));
+    yield return Case("AnElement", Module(Entry("F", [_array, _i], NewArray(3), new IrDeclare(_i, I32(1)), Call("Inc", Ref(Element(new IrLocalRef(_i)))), Call("Twice", Ref(Element(2))),
       new IrReturn(Add(new IrBinary(IrBinaryOp.Multiply, Element(1), I32(10)), Element(2))))));
     var global = new IrGlobal("g", IrType.I32, I32(5));
-    yield return Case("AGlobal", Module(Main("F", [], Call("Twice", Ref(new IrGlobalRef(global))), new IrReturn(new IrGlobalRef(global)))) with { Globals = [global] });
+    yield return Case("AGlobal", Module(Entry("F", [], Call("Twice", Ref(new IrGlobalRef(global))), new IrReturn(new IrGlobalRef(global)))) with { Globals = [global] });
     var s = new IrLocal("s", Point);
-    yield return Case("AFieldOfAStruct", Structs(Main("F", [s], new IrDeclare(s, NewPoint(4)), Call("Inc", Ref(new IrFieldLoad(new IrLocalRef(s), _n))), new IrReturn(new IrFieldLoad(new IrLocalRef(s), _n)))));
+    yield return Case("AFieldOfAStruct", Structs(Entry("F", [s], new IrDeclare(s, NewPoint(4)), Call("Inc", Ref(new IrFieldLoad(new IrLocalRef(s), _n))), new IrReturn(new IrFieldLoad(new IrLocalRef(s), _n)))));
     var (holder, made, constructor) = ReferenceSemanticsTests.Holder();
     var o = new IrLocal("o", IrType.Object(holder));
-    yield return Case("AFieldOfAnObject", Module(constructor, Main("F", [o], new IrDeclare(o, made), Call("Twice", Ref(new IrFieldLoad(new IrLocalRef(o), holder.Fields[0]))),
+    yield return Case("AFieldOfAnObject", Module(constructor, Entry("F", [o], new IrDeclare(o, made), Call("Twice", Ref(new IrFieldLoad(new IrLocalRef(o), holder.Fields[0]))),
       new IrReturn(new IrFieldLoad(new IrLocalRef(o), holder.Fields[0])))) with { Types = [holder] });
-    yield return Case("TwoReferencesOfOnePlace", Module(Main("F", [_a], new IrDeclare(_a, I32(0)), Call("Both", Ref(_a), Ref(_a)), new IrReturn(new IrLocalRef(_a)))));
-    yield return Case("InIsAReference", Module(Main("F", [_a], new IrDeclare(_a, I32(1)), new IrReturn(new IrCall("Look", IrType.I32, [Ref(_a), Ref(_a)])))));
-    yield return Case("InOfAValue", Module(Main("F", [_a], new IrDeclare(_a, I32(1)),
+    yield return Case("TwoReferencesOfOnePlace", Module(Entry("F", [_a], new IrDeclare(_a, I32(0)), Call("Both", Ref(_a), Ref(_a)), new IrReturn(new IrLocalRef(_a)))));
+    yield return Case("InIsAReference", Module(Entry("F", [_a], new IrDeclare(_a, I32(1)), new IrReturn(new IrCall("Look", IrType.I32, [Ref(_a), Ref(_a)])))));
+    yield return Case("InOfAValue", Module(Entry("F", [_a], new IrDeclare(_a, I32(1)),
       new IrReturn(Add(new IrCall("Look", IrType.I32, [I32(7), Ref(_a)]), new IrCall("Look", IrType.I32, [Add(new IrLocalRef(_a), I32(1)), Ref(_a)]))))));
     var half = new IrLocal("half", IrType.I32);
     var even = new IrLocal("even", IrType.Bool);
-    yield return Case("Out", Module(Main("F", [half, even], new IrDeclare(half, I32(0)), new IrDeclare(even, new IrCall("Half", IrType.Bool, [I32(9), Ref(half)])),
+    yield return Case("Out", Module(Entry("F", [half, even], new IrDeclare(half, I32(0)), new IrDeclare(even, new IrCall("Half", IrType.Bool, [I32(9), Ref(half)])),
       new IrReturn(new IrConditional(new IrLocalRef(even), I32(-1), new IrLocalRef(half))))));
 
     // A reference local, bound once: a later change of the index does not move it.
     var r = Reference("r", IrLocalMode.Ref);
-    yield return Case("AReferenceLocal", Module(Main("F", [_array, _i, r], NewArray(3), new IrDeclare(_i, I32(1)),
+    yield return Case("AReferenceLocal", Module(Entry("F", [_array, _i, r], NewArray(3), new IrDeclare(_i, I32(1)),
       new IrDeclare(r, Ref(Element(new IrLocalRef(_i)))), new IrAssign(_i, I32(2)), new IrRefStore(r, Add(new IrRefLoad(r), I32(5))), Call("Inc", Forward(r)),
       new IrReturn(Add(new IrBinary(IrBinaryOp.Multiply, Element(1), I32(10)), Element(2))))));
     var q = Reference("q", IrLocalMode.Ref);
-    yield return Case("AReferenceLocalOfAReferenceLocal", Module(Main("F", [_a, r, q], new IrDeclare(_a, I32(2)), new IrDeclare(r, Ref(_a)), new IrDeclare(q, Forward(r)),
+    yield return Case("AReferenceLocalOfAReferenceLocal", Module(Entry("F", [_a, r, q], new IrDeclare(_a, I32(2)), new IrDeclare(r, Ref(_a)), new IrDeclare(q, Forward(r)),
       new IrRefStore(q, I32(7)), new IrReturn(Add(new IrRefLoad(r), new IrLocalRef(_a))))));
     var read = Reference("read", IrLocalMode.In);
-    yield return Case("AStructFieldReachesTheCurrentStruct", Structs(Main("F", [s, read], new IrDeclare(s, NewPoint(4)), new IrDeclare(read, Ref(new IrFieldLoad(new IrLocalRef(s), _n))),
+    yield return Case("AStructFieldReachesTheCurrentStruct", Structs(Entry("F", [s, read], new IrDeclare(s, NewPoint(4)), new IrDeclare(read, Ref(new IrFieldLoad(new IrLocalRef(s), _n))),
       new IrAssign(s, NewPoint(8)), new IrReturn(new IrRefLoad(read)))));
 
     // A field written through a reference to a struct: in the parameter, and through a box.
     var p = Reference("p", IrLocalMode.Ref, Point);
     var set = new IrFunction("Set", false, IrType.Void, [p], [], new IrBlock([new IrFieldStore(new IrRefLoad(p), _n, Add(new IrFieldLoad(new IrRefLoad(p), _n), I32(3))),
       Call("Inc", Ref(new IrFieldLoad(new IrRefLoad(p), _n))), new IrReturn(null)]));
-    yield return Case("AFieldStoreThroughAParameter", Structs(set, Main("F", [s], new IrDeclare(s, NewPoint(1)), Call("Set", Ref(s)), new IrReturn(new IrFieldLoad(new IrLocalRef(s), _n)))));
+    yield return Case("AFieldStoreThroughAParameter", Structs(set, Entry("F", [s], new IrDeclare(s, NewPoint(1)), Call("Set", Ref(s)), new IrReturn(new IrFieldLoad(new IrLocalRef(s), _n)))));
     var points = new IrLocal("points", IrType.Array(Point));
     var at = Reference("at", IrLocalMode.Ref, Point);
-    yield return Case("AFieldStoreThroughAReferenceLocal", Structs(set, Main("F", [points, at],
+    yield return Case("AFieldStoreThroughAReferenceLocal", Structs(set, Entry("F", [points, at],
       new IrDeclare(points, new IrNewArray(IrType.Array(Point), I32(2))), new IrDeclare(at, Ref(new IrArrayLoad(new IrLocalRef(points), I32(1)))),
       new IrFieldStore(new IrRefLoad(at), _n, I32(4)), Call("Set", Forward(at)),
       new IrReturn(new IrFieldLoad(new IrArrayLoad(new IrLocalRef(points), I32(1)), _n)))));
@@ -104,7 +104,7 @@ public sealed class ReferenceLoweringTests {
     var qs = new IrLocal("qs", IrType.List(qType));
     var qr = Reference("qr", IrLocalMode.Ref, qType);
     IrExpr FirstQ() => new IrCollection(IrCollectionOp.ListGet, qType, [new IrLocalRef(qs), I32(0)]);
-    yield return Case("AFieldOfAStructInAStruct", Module(setInner, Main("F", [qs, qr],
+    yield return Case("AFieldOfAStructInAStruct", Module(setInner, Entry("F", [qs, qr],
       new IrDeclare(qs, new IrCollection(IrCollectionOp.ListNew, IrType.List(qType), [])),
       new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(qs), new IrStructNew(qType, [NewPoint(1)])])),
       new IrDeclare(qr, Ref(FirstQ())),
@@ -118,21 +118,21 @@ public sealed class ReferenceLoweringTests {
     var z = Reference("z", IrLocalMode.Ref);
     var mixed = new IrFunction("Mixed", false, IrType.I32, [x], [], new IrBlock([new IrReturn(new IrCall("Look", IrType.I32, [Forward(x), Forward(x)]))]));
     var passIn = new IrFunction("PassIn", false, IrType.I32, [y, z], [], new IrBlock([new IrReturn(new IrCall("Look", IrType.I32, [Forward(y), Forward(z)]))]));
-    yield return Case("ReferencesPassedOn", Module(mixed, passIn, Main("F", [_a, _b], new IrDeclare(_a, I32(1)), new IrDeclare(_b, I32(2)),
+    yield return Case("ReferencesPassedOn", Module(mixed, passIn, Entry("F", [_a, _b], new IrDeclare(_a, I32(1)), new IrDeclare(_b, I32(2)),
       new IrReturn(Add(new IrBinary(IrBinaryOp.Multiply, new IrCall("Mixed", IrType.I32, [Ref(_a)]), I32(100)), new IrCall("PassIn", IrType.I32, [Ref(_a), Ref(_a)]))))));
 
     // An element of a list, checked at every access; a struct in a list is written back.
-    yield return Case("AListElement", Module(Main("F", [_list, r], [.. List(1, 2), new IrDeclare(r, Ref(At(1))), new IrRefStore(r, I32(9)), Call("Twice", Ref(At(0))),
+    yield return Case("AListElement", Module(Entry("F", [_list, r], [.. List(1, 2), new IrDeclare(r, Ref(At(1))), new IrRefStore(r, I32(9)), Call("Twice", Ref(At(0))),
       new IrReturn(Add(At(1), At(0)))])));
     var structs = new IrLocal("structs", IrType.List(Point));
-    yield return Case("AStructInAList", Structs(set, Main("F", [structs], new IrDeclare(structs, new IrCollection(IrCollectionOp.ListNew, IrType.List(Point), [])),
+    yield return Case("AStructInAList", Structs(set, Entry("F", [structs], new IrDeclare(structs, new IrCollection(IrCollectionOp.ListNew, IrType.List(Point), [])),
       new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(structs), NewPoint(5)])),
       Call("Inc", Ref(new IrFieldLoad(new IrCollection(IrCollectionOp.ListGet, Point, [new IrLocalRef(structs), I32(0)]), _n))),
       Call("Set", Ref(new IrCollection(IrCollectionOp.ListGet, Point, [new IrLocalRef(structs), I32(0)]))),
       new IrReturn(new IrFieldLoad(new IrCollection(IrCollectionOp.ListGet, Point, [new IrLocalRef(structs), I32(0)]), _n)))));
 
     // A reference local in a loop and in a lambda.
-    yield return Case("AReferenceLocalInALoop", Module(Main("F", [_array, _i, r], NewArray(3), new IrDeclare(_i, I32(0)),
+    yield return Case("AReferenceLocalInALoop", Module(Entry("F", [_array, _i, r], NewArray(3), new IrDeclare(_i, I32(0)),
       new IrWhile(new IrBinary(IrBinaryOp.Less, new IrLocalRef(_i), I32(3)), new IrBlock([
         new IrDeclare(r, Ref(Element(new IrLocalRef(_i)))), new IrRefStore(r, Add(new IrRefLoad(r), new IrLocalRef(_i))), new IrAssign(_i, Add(new IrLocalRef(_i), I32(1)))])),
       new IrReturn(Add(Element(2), Element(1))))));
@@ -140,13 +140,13 @@ public sealed class ReferenceLoweringTests {
     var cell = new IrLocal("cell", IrType.I32);
     var lambda = new IrLambda(IrType.Function(IrType.I32), [], [], [cell, inner], new IrBlock([
       new IrDeclare(cell, I32(3)), new IrDeclare(inner, Ref(cell)), Call("Inc", Forward(inner)), new IrReturn(new IrRefLoad(inner))]));
-    yield return Case("AReferenceLocalInALambda", Module(Main("F", [], new IrReturn(new IrInvoke(IrType.I32, lambda, [])))));
+    yield return Case("AReferenceLocalInALambda", Module(Entry("F", [], new IrReturn(new IrInvoke(IrType.I32, lambda, [])))));
 
     // Traps: where the reference is bound, and at an access of a list element that is gone.
-    yield return Case("AMissingElementTraps", Module(Main("F", [_array], NewArray(3), Call("Ignore", Ref(Element(3))), new IrReturn(I32(0)))));
-    yield return Case("ANullArrayTraps", Module(Main("F", [_array], new IrDeclare(_array, new IrNull(IrType.Array(IrType.I32))), Call("Ignore", Ref(Element(0))), new IrReturn(I32(0)))));
-    yield return Case("AMissingListElementTrapsWhenBound", Module(Main("F", [_list, r], [.. List(), new IrDeclare(r, Ref(At(0))), new IrReturn(I32(0))])));
-    yield return Case("AShrunkListTrapsAtAccess", Module(Main("F", [_list, r], [.. List(1, 2), new IrDeclare(r, Ref(At(1))),
+    yield return Case("AMissingElementTraps", Module(Entry("F", [_array], NewArray(3), Call("Ignore", Ref(Element(3))), new IrReturn(I32(0)))));
+    yield return Case("ANullArrayTraps", Module(Entry("F", [_array], new IrDeclare(_array, new IrNull(IrType.Array(IrType.I32))), Call("Ignore", Ref(Element(0))), new IrReturn(I32(0)))));
+    yield return Case("AMissingListElementTrapsWhenBound", Module(Entry("F", [_list, r], [.. List(), new IrDeclare(r, Ref(At(0))), new IrReturn(I32(0))])));
+    yield return Case("AShrunkListTrapsAtAccess", Module(Entry("F", [_list, r], [.. List(1, 2), new IrDeclare(r, Ref(At(1))),
       new IrExprStmt(new IrCollection(IrCollectionOp.ListRemoveAt, IrType.Void, [new IrLocalRef(_list), I32(1)])), new IrReturn(new IrRefLoad(r))])));
   }
 
@@ -179,11 +179,11 @@ public sealed class ReferenceLoweringTests {
   /// <summary>A module without references is left as it is.</summary>
   [Test]
   public void AModuleWithoutReferences_IsLeftAlone() {
-    var module = new IrModule("M", [Main("F", [], new IrReturn(I32(1)))]);
+    var module = new IrModule("M", [Entry("F", [], new IrReturn(I32(1)))]);
     Assert.That(ReferenceLegalization.PlaceForm(module), Is.SameAs(module));
     Assert.That(ReferenceLegalization.Accessors(module), Is.SameAs(module));
     var r = Reference("r", IrLocalMode.Ref);
-    var local = new IrModule("M", [Main("F", [_a, r], new IrDeclare(_a, I32(1)), new IrDeclare(r, Ref(_a)), new IrRefStore(r, I32(2)), new IrReturn(new IrLocalRef(_a)))]);
+    var local = new IrModule("M", [Entry("F", [_a, r], new IrDeclare(_a, I32(1)), new IrDeclare(r, Ref(_a)), new IrRefStore(r, I32(2)), new IrReturn(new IrLocalRef(_a)))]);
     Assert.That(ReferenceLegalization.Accessors(local).Types, Is.Empty);
     Assert.That(Outcome(ReferenceLegalization.Accessors(local)), Is.EqualTo(2));
     Assert.That(() => ReferenceLegalization.PlaceForm(null!), Throws.ArgumentNullException);
@@ -193,7 +193,7 @@ public sealed class ReferenceLoweringTests {
   [Test]
   public void TheBoxes_TakeFreeNames() {
     var taken = new IrStructType("Reference", [new IrField("x", IrType.I32, false)]);
-    var module = Module(Main("F", [_a], new IrDeclare(_a, I32(0)), Call("Both", Ref(_a), Ref(_a)), Call("Inc", Ref(_a)), new IrReturn(new IrLocalRef(_a)))) with { Types = [taken] };
+    var module = Module(Entry("F", [_a], new IrDeclare(_a, I32(0)), Call("Both", Ref(_a), Ref(_a)), Call("Inc", Ref(_a)), new IrReturn(new IrLocalRef(_a)))) with { Types = [taken] };
     var lowered = ReferenceLegalization.Accessors(module);
     Assert.That(lowered.Types.Select(type => type.Name), Is.EqualTo(new[] { "Reference", "Reference1" }));
     Assert.That(Outcome(lowered), Is.EqualTo(11 + 1));

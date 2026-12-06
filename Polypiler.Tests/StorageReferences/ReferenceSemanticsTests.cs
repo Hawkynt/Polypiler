@@ -29,14 +29,14 @@ public sealed class ReferenceSemanticsTests {
   /// <summary>Test design: happy path, a reference to a local.</summary>
   [Test]
   public void ARefOfALocal_WritesTheLocal() {
-    var module = Module(Main("F", [_a], new IrDeclare(_a, I32(1)), Call("Inc", Ref(_a)), Call("Inc", Ref(_a)), new IrReturn(new IrLocalRef(_a))));
+    var module = Module(Entry("F", [_a], new IrDeclare(_a, I32(1)), Call("Inc", Ref(_a)), Call("Inc", Ref(_a)), new IrReturn(new IrLocalRef(_a))));
     Assert.That(Run(module), Is.EqualTo(3));
   }
 
   /// <summary>Test design: happy path, a reference to an element of an array.</summary>
   [Test]
   public void ARefOfAnElement_WritesTheElement() {
-    var module = Module(Main("F", [_array], NewArray(3), Call("Inc", Ref(Element(1))), Call("Inc", Ref(Element(1))),
+    var module = Module(Entry("F", [_array], NewArray(3), Call("Inc", Ref(Element(1))), Call("Inc", Ref(Element(1))),
       new IrReturn(Add(new IrBinary(IrBinaryOp.Multiply, Element(1), I32(10)), Element(0)))));
     Assert.That(Run(module), Is.EqualTo(20));
   }
@@ -45,7 +45,7 @@ public sealed class ReferenceSemanticsTests {
   [Test]
   public void ARefOfAGlobal_WritesTheGlobal() {
     var global = new IrGlobal("g", IrType.I32, I32(5));
-    var module = Module(Main("F", [], Call("Twice", Ref(new IrGlobalRef(global))), new IrReturn(new IrGlobalRef(global)))) with { Globals = [global] };
+    var module = Module(Entry("F", [], Call("Twice", Ref(new IrGlobalRef(global))), new IrReturn(new IrGlobalRef(global)))) with { Globals = [global] };
     Assert.That(Run(module), Is.EqualTo(7));
   }
 
@@ -55,7 +55,7 @@ public sealed class ReferenceSemanticsTests {
     var field = new IrField("n", IrType.I32, false);
     var point = new IrStructType("P", [field]);
     var s = new IrLocal("s", IrType.Struct(point));
-    var module = Module(Main("F", [s],
+    var module = Module(Entry("F", [s],
       new IrDeclare(s, new IrStructNew(IrType.Struct(point), [I32(4)])),
       Call("Inc", Ref(new IrFieldLoad(new IrLocalRef(s), field))),
       new IrReturn(new IrFieldLoad(new IrLocalRef(s), field)))) with { Types = [point] };
@@ -63,7 +63,7 @@ public sealed class ReferenceSemanticsTests {
 
     var (holder, made, constructor) = Holder();
     var o = new IrLocal("o", IrType.Object(holder));
-    var objects = Module(constructor, Main("F", [o],
+    var objects = Module(constructor, Entry("F", [o],
       new IrDeclare(o, made),
       Call("Twice", Ref(new IrFieldLoad(new IrLocalRef(o), holder.Fields[0]))),
       new IrReturn(new IrFieldLoad(new IrLocalRef(o), holder.Fields[0])))) with { Types = [holder] };
@@ -84,18 +84,18 @@ public sealed class ReferenceSemanticsTests {
   /// <summary>Test design: boundary, two references to one place passed to one call see each other's writes.</summary>
   [Test]
   public void TwoRefsOfOnePlace_SeeEachOthersWrites() {
-    var module = Module(Main("F", [_a], new IrDeclare(_a, I32(0)), Call("Both", Ref(_a), Ref(_a)), new IrReturn(new IrLocalRef(_a))));
+    var module = Module(Entry("F", [_a], new IrDeclare(_a, I32(0)), Call("Both", Ref(_a), Ref(_a)), new IrReturn(new IrLocalRef(_a))));
     Assert.That(Run(module), Is.EqualTo(11));
   }
 
   /// <summary>Test design: equivalence, an <c>in</c> argument that is a place is a reference: a write of the place by another path during the call is seen.</summary>
   [Test]
   public void AnInArgument_IsAReferenceNotACopy() {
-    var module = Module(Main("F", [_a], new IrDeclare(_a, I32(1)), new IrReturn(new IrCall("Look", IrType.I32, [Ref(_a), Ref(_a)]))));
+    var module = Module(Entry("F", [_a], new IrDeclare(_a, I32(1)), new IrReturn(new IrCall("Look", IrType.I32, [Ref(_a), Ref(_a)]))));
     Assert.That(Run(module), Is.EqualTo(11));
 
     // A value passed in is a variable of the call's own.
-    var value = Module(Main("F", [_a], new IrDeclare(_a, I32(1)), new IrReturn(new IrCall("Look", IrType.I32, [I32(7), Ref(_a)]))));
+    var value = Module(Entry("F", [_a], new IrDeclare(_a, I32(1)), new IrReturn(new IrCall("Look", IrType.I32, [I32(7), Ref(_a)]))));
     Assert.That(Run(value), Is.EqualTo(7));
   }
 
@@ -104,7 +104,7 @@ public sealed class ReferenceSemanticsTests {
   public void AnOutParameter_IsWrittenByTheCall() {
     var half = new IrLocal("half", IrType.I32);
     var even = new IrLocal("even", IrType.Bool);
-    var module = Module(Main("F", [half, even],
+    var module = Module(Entry("F", [half, even],
       new IrDeclare(half, I32(0)),
       new IrDeclare(even, new IrCall("Half", IrType.Bool, [I32(9), Ref(half)])),
       new IrReturn(new IrConditional(new IrLocalRef(even), I32(-1), new IrLocalRef(half)))));
@@ -114,7 +114,7 @@ public sealed class ReferenceSemanticsTests {
   /// <summary>A reference passed on reaches the caller's place.</summary>
   [Test]
   public void ARefPassedOn_ReachesTheFirstPlace() {
-    var module = Module(Main("F", [_a], new IrDeclare(_a, I32(0)), Call("Twice", Ref(_a)), Call("Twice", Ref(_a)), new IrReturn(new IrLocalRef(_a))));
+    var module = Module(Entry("F", [_a], new IrDeclare(_a, I32(0)), Call("Twice", Ref(_a)), Call("Twice", Ref(_a)), new IrReturn(new IrLocalRef(_a))));
     Assert.That(Run(module), Is.EqualTo(4));
   }
 
@@ -126,7 +126,7 @@ public sealed class ReferenceSemanticsTests {
   public void ARefLocal_IsBoundOnceAtItsDeclaration() {
     var i = new IrLocal("i", IrType.I32);
     var r = Reference("r", IrLocalMode.Ref);
-    var module = Module(Main("F", [_array, i, r],
+    var module = Module(Entry("F", [_array, i, r],
       NewArray(3),
       new IrDeclare(i, I32(1)),
       new IrDeclare(r, Ref(new IrArrayLoad(new IrLocalRef(_array), new IrLocalRef(i)))),
@@ -144,7 +144,7 @@ public sealed class ReferenceSemanticsTests {
     var point = new IrStructType("P", [field]);
     var s = new IrLocal("s", IrType.Struct(point));
     var r = Reference("r", IrLocalMode.In);
-    var module = Module(Main("F", [s, r],
+    var module = Module(Entry("F", [s, r],
       new IrDeclare(s, new IrStructNew(IrType.Struct(point), [I32(4)])),
       new IrDeclare(r, Ref(new IrFieldLoad(new IrLocalRef(s), field))),
       new IrAssign(s, new IrStructNew(IrType.Struct(point), [I32(8)])),
@@ -161,7 +161,7 @@ public sealed class ReferenceSemanticsTests {
     var p = Reference("p", IrLocalMode.Ref, type);
     var set = new IrFunction("Set", false, IrType.Void, [p], [], new IrBlock([new IrFieldStore(new IrRefLoad(p), field, I32(3)), new IrReturn(null)]));
     var s = new IrLocal("s", type);
-    var module = Module(set, Main("F", [s],
+    var module = Module(set, Entry("F", [s],
       new IrDeclare(s, new IrStructNew(type, [I32(1)])),
       Call("Set", Ref(s)),
       new IrReturn(new IrFieldLoad(new IrLocalRef(s), field)))) with { Types = [point] };
@@ -171,13 +171,13 @@ public sealed class ReferenceSemanticsTests {
   /// <summary>Test design: boundary, an element is checked when the reference is bound, also by a call that never touches it; on the last element it is not.</summary>
   [Test]
   public void ARefOfAMissingElement_TrapsWhenBound() {
-    var outside = Module(Main("F", [_array], NewArray(3), Call("Ignore", Ref(Element(3))), new IrReturn(I32(0))));
+    var outside = Module(Entry("F", [_array], NewArray(3), Call("Ignore", Ref(Element(3))), new IrReturn(I32(0))));
     Assert.That(() => Run(outside), Throws.TypeOf<IrTrapException>().With.Property(nameof(IrTrapException.Trap)).EqualTo(IrTrap.IndexOutOfRange));
 
-    var last = Module(Main("F", [_array], NewArray(3), Call("Inc", Ref(Element(2))), new IrReturn(Element(2))));
+    var last = Module(Entry("F", [_array], NewArray(3), Call("Inc", Ref(Element(2))), new IrReturn(Element(2))));
     Assert.That(Run(last), Is.EqualTo(1));
 
-    var none = Module(Main("F", [_array], new IrDeclare(_array, new IrNull(IrType.Array(IrType.I32))), Call("Ignore", Ref(Element(0))), new IrReturn(I32(0))));
+    var none = Module(Entry("F", [_array], new IrDeclare(_array, new IrNull(IrType.Array(IrType.I32))), Call("Ignore", Ref(Element(0))), new IrReturn(I32(0))));
     Assert.That(() => Run(none), Throws.TypeOf<IrTrapException>().With.Property(nameof(IrTrapException.Trap)).EqualTo(IrTrap.NullReference));
   }
 
@@ -189,7 +189,7 @@ public sealed class ReferenceSemanticsTests {
     IrExpr Count() => new IrCollection(IrCollectionOp.ListCount, IrType.I32, [new IrLocalRef(list)]);
     IrStmt Append(long value) => new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(list), I32(value)]));
     IrExpr At(long index) => new IrCollection(IrCollectionOp.ListGet, IrType.I32, [new IrLocalRef(list), I32(index)]);
-    var grown = Module(Main("F", [list, r],
+    var grown = Module(Entry("F", [list, r],
       new IrDeclare(list, new IrCollection(IrCollectionOp.ListNew, IrType.List(IrType.I32), [])),
       Append(1), Append(2),
       new IrDeclare(r, Ref(At(1))),
@@ -197,7 +197,7 @@ public sealed class ReferenceSemanticsTests {
       new IrReturn(Add(At(1), Count()))));
     Assert.That(Run(grown), Is.EqualTo(11));
 
-    var shrunk = Module(Main("F", [list, r],
+    var shrunk = Module(Entry("F", [list, r],
       new IrDeclare(list, new IrCollection(IrCollectionOp.ListNew, IrType.List(IrType.I32), [])),
       Append(1), Append(2),
       new IrDeclare(r, Ref(At(1))),
@@ -205,7 +205,7 @@ public sealed class ReferenceSemanticsTests {
       new IrReturn(new IrRefLoad(r))));
     Assert.That(() => Run(shrunk), Throws.TypeOf<IrTrapException>().With.Property(nameof(IrTrapException.Trap)).EqualTo(IrTrap.ArgumentOutOfRange));
 
-    var missing = Module(Main("F", [list, r],
+    var missing = Module(Entry("F", [list, r],
       new IrDeclare(list, new IrCollection(IrCollectionOp.ListNew, IrType.List(IrType.I32), [])),
       new IrDeclare(r, Ref(At(0))),
       new IrReturn(I32(0))));
@@ -227,7 +227,7 @@ public sealed class ReferenceSemanticsTests {
   public void TheModuleFormat_KeepsReferences() {
     var i = new IrLocal("i", IrType.I32);
     var r = Reference("r", IrLocalMode.Ref);
-    var module = Module(Main("F", [_array, i, r],
+    var module = Module(Entry("F", [_array, i, r],
       NewArray(3),
       new IrDeclare(i, I32(1)),
       new IrDeclare(r, Ref(new IrArrayLoad(new IrLocalRef(_array), new IrLocalRef(i)))),

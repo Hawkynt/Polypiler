@@ -136,9 +136,11 @@ public static class PyIntSpecialization {
     /// <summary>
     /// The variables written otherwise than by a declaration or an assignment of the function - a binding
     /// expression, the element or value of a loop over a collection or a sequence, an assignment in a
-    /// lambda that captures them - whose writes no range of <see cref="Definitions"/> follows: each may hold any value.
+    /// lambda that captures them, a reference or a variable bound to one (ADR 0013) - whose writes no range of
+    /// <see cref="Definitions"/> follows: each may hold any value.
     /// </summary>
     private readonly HashSet<IrLocal> _opaque = Opaque(function);
+
     /// <summary>The references and the variables bound to one, which a call or a write through a reference changes where no assignment stands (ADR 0013).</summary>
     private readonly HashSet<IrLocal> _bound = IrReferences.Bound(function);
     private Dictionary<IrLocal, Range> _refined = [];
