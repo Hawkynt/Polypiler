@@ -196,7 +196,9 @@ internal sealed partial class VbaLowerer {
     this.ReadHelpers();
     var signature = this._helperSignatures[name];
     this._usedHelpers.Add(name);
-    return new IrCall(name, signature.Returns!.Ir, arguments);
+    // A Date the helper declares takes the days of an f64, which the operators compute (ADR 0011).
+    var retagged = arguments.Select((argument, index) => index < signature.Parameters.Count ? Retag(argument, signature.Parameters[index].Type.Ir) : argument).ToArray();
+    return new IrCall(name, signature.Returns!.Ir, retagged);
   }
 
   private VbaValue Helper(string name, params VbaValue[] arguments) {

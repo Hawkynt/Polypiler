@@ -29,6 +29,7 @@ public sealed class PerlListCopyTests {
   [TestCase("my @l = (1, 2); my @m = @l; push @m, 3; return scalar(@l) * 10 + scalar(@m);", "23", TestName = "The copy is an array of its own")]
   [TestCase("my @l = (1, 2); my @m = (0, @l, 3); return join(',', @m);", "0,1,2,3", TestName = "An array among scalars")]
   [TestCase("my @l = (1, 2); my @m = (@l, @l); return scalar(@m);", "4", TestName = "Two arrays")]
+  [TestCase("my @l = (1); my @s = ('x'); my @m = (@l, @s, 2); return join(',', @m);", "1,x,2", TestName = "Arrays of different element types are scalars of any kind (#1953)")]
   [TestCase("my @e; my @m = @e; return scalar(@m);", "0", TestName = "An empty array")]
   [TestCase("my @m = (1, 2); @m = (@m, 4); return join(',', @m);", "1,2,4", TestName = "The array itself on the right side")]
   [TestCase("my $r = [1, 2]; my @m = @$r; return scalar(@m);", "2", TestName = "A dereferenced array")]
@@ -50,7 +51,7 @@ public sealed class PerlListCopyTests {
   }
 
   /// <summary>What the copy cannot hold, or a list that does not pair up, is refused rather than translated.</summary>
-  [TestCase("my @l = (1); my @s = ('x'); my @m = (@l, @s); return 1;", "PLY1720", TestName = "Arrays of different element types")]
+  [TestCase("my @m = (1); my @s = ('x'); @m = (@s); return 1;", "PLY1720", TestName = "An array of strings into an array of integers declared before")]
   [TestCase("my %h = (a => 1); my %k = ('b', %h); return 1;", "PLY1741", TestName = "A hash where a value stands")]
   [TestCase("my @l = ('a', 'b'); my %k = @l; return 1;", "PLY1741", TestName = "An array assigned to a hash")]
   [TestCase("my %k = (a => 1, 'b'); return 1;", "PLY1741", TestName = "An odd number of elements for a hash")]
