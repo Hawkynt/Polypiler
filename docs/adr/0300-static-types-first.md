@@ -23,10 +23,10 @@ five frontends each compute it their own way:
 | JavaScript | least fixed point over the assignments and calls of a file, a copy of a function per call site the import asks for (`Inference/TypeInference.cs`); object literals become structs by shape | refuses: `PLY1105` values of two kinds |
 | Python | fixed point; two numbers join to the wider, `None` to an optional, empty lists from their appends (`Typing/TypeInference.cs`) | refuses: `PLY1803` |
 | Perl | during lowering, no inference pass of its own (`Lowering/PerlLowerer.Types.cs`) | refuses: `PLY1702` and its siblings |
-| VBScript | four passes over procedures, class fields and globals inside the lowerer, with hints from use (`VBScriptLowerer.InferProcedureTypes`) | a default: what stays unknown becomes `i32` (`i32[]` for arrays) |
+| VBScript | when this record was written, four passes over procedures, class fields and globals inside the lowerer, with hints from use; since #1592 as the classic Visual Basic module it is (`Lowering/VBScriptClassic.cs`), typed by this framework | then a default, `i32` (`i32[]` for arrays); since #1592 the IR's `variant` with Visual Basic's helpers |
 | Classic Visual Basic | flow-sensitive, by lowering a procedure until the kinds stop growing (#1556, `VbaLowerer.Variants.cs`); across the module by call-site clones, at most 4 per procedure and 12 rounds (#1564, `VbaLowerer.Specialisation.cs`) | the IR's `variant` with Visual Basic's helpers |
 
-Five fixed points of one idea, of five strengths; three refuse what they cannot prove, one guesses, and only one falls back to a dynamic value. The older
+Five fixed points of one idea, of five strengths; three refused what they could not prove, one guessed, and only one fell back to a dynamic value. The older
 backlog designed the same engine for a Source Semantic IR with a `dyn` type and `Dyn.*` operations
 (#187, #253, #199); [ADR 0009](0009-structured-tree-ir.md) made the tree the only IR and #1556 gave it
 the dynamic type it now has, `variant`.
@@ -225,10 +225,10 @@ Where this record is silent, the implementation of epic #1579 decided:
 - **VBScript's migration** (#1592) lowers a program of procedures as the classic Visual Basic module it
   is: the classic language is a component both frontends share (`Polypiler.Core.Languages.VisualBasic`,
   #1633), so VBScript's values are VBA's `Variant`s typed by the framework, with no type nobody proved,
-  and a public procedure keeps the `Variant` signature its host calls it with. A program the classic
-  lowering does not take yet - classes, objects, `For Each`, `On Error`, code outside a procedure,
-  bounds that may be text - keeps VBScript's own lowering and its `i32` default until the classic
-  lowering takes it.
+  and a public procedure keeps the `Variant` signature its host calls it with. Classes and the code
+  outside every procedure (the script's `Main`) are lowered the same way. VBScript's own lowering and
+  its `i32` default are gone: a place nobody proves stays a `Variant`, and a construct with no classic
+  form is reported where it stands as an unsupported construct.
 - **Closures** (#1976). The body of a lambda is walked where the lambda is made, and its own locals are
   typed as a function's are; its parameters stay variants, as a closure may be called with anything. A
   local a lambda captures holds, inside the closure, what it holds where the lambda is made joined with

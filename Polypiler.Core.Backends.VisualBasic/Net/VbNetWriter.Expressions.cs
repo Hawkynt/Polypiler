@@ -129,7 +129,7 @@ internal sealed partial class VbNetWriter {
   private static string Decimal(long value) => value.ToString(CultureInfo.InvariantCulture);
 
   private static VnExpression FloatLiteral(IrType type, double value) {
-    var single = type == IrType.F32;
+    var single = type.Representation == IrType.F32;
     var name = single ? "Single" : "Double";
     if (double.IsNaN(value))
       return new VnLiteral(name + ".NaN");

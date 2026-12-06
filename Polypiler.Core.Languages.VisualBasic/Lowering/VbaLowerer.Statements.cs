@@ -119,7 +119,11 @@ internal sealed partial class VbaLowerer {
       }
     }
 
-    prologue.AddRange(this.DeclareAllocated(procedure.Body));
+    prologue.AddRange(this.DeclareAllocated(procedure));
+    // A parameter the procedure may release tells the call whether it leaves the array released (#1914).
+    for (var index = 0; index < signature.Parameters.Count; ++index)
+      if (this.Releases(procedure.Name, index) && signature.ByReferenceAt(index) && this._allocated.TryGetValue(signature.Parameters[index].Name, out var allocated))
+        writeBacks.Add(new IrStore(new IrGlobalRef(this.Released(procedure.Name)), I32(index), new IrConditional(new IrLocalRef(allocated), I32(0), I32(1))));
     var body = this.TopLevel(procedure.Body);
     if (this._result is not null)
       body.Add(this.Return());
@@ -563,7 +567,7 @@ internal sealed partial class VbaLowerer {
         if (this.Record(name.Name, assigned))
           return Pure(assigned.Expr) ? new IrBlock([]) : new IrExprStmt(assigned.Expr);
         if (variable is { Local: { } own, Type.IsVariant: true } && this.AssignedArray(own, assigned, binds) is { } whole)
-          return whole;
+          return this.Holding(name.Name, whole);
         // The result of a call is the callee's own copy already.
         if (!binds && !this._raw && variable.Type.IsVariant && HoldsArray(assigned) && assigned.Expr is not IrCall)
           assigned = assigned with { Expr = this.CopiedSequence(assigned) };
@@ -819,17 +823,19 @@ internal sealed partial class VbaLowerer {
   /// as Visual Basic's does - also after the last pass.
   /// </summary>
   private IEnumerable<IrStmt> For(VbaFor loop) {
-    if (this.Lookup(loop.Variable) is { Local: { } dynamic, Type.IsVariant: true })
+    // The counter is the variable itself, a local or one of the module (#1860): the body and the procedures it calls see it.
+    var variable = this.Lookup(loop.Variable);
+    if (variable is { Type.IsVariant: true } dynamic)
       return this.VariantFor(loop, dynamic);
-    if (this.Lookup(loop.Variable) is not { Local: { } counter, Type: var type } || !type.IsNumeric || type.Kind == VbaKind.Boolean)
-      throw this.Unresolved(loop.Line, $"the counter '{loop.Variable}' is no numeric variable of the procedure");
+    if (variable is not { Type: var type } counter || !type.IsNumeric || type.Kind == VbaKind.Boolean)
+      throw this.Unresolved(loop.Line, $"the counter '{loop.Variable}' is no numeric variable of the procedure or the module");
 
     if (type.IsScaled)
       throw this.Unsupported(loop.Line, $"a For loop over the {type} counter '{loop.Variable}'");
 
     var startValue = this.Expression(loop.Start);
     var start = this.Temporary(type.Ir, this.Coerce(startValue, type, loop.Line));
-    var statements = new List<IrStmt> { new IrAssign(counter, new IrLocalRef(start)) };
+    var statements = new List<IrStmt> { this.Write(counter, new IrLocalRef(start)) };
     var endValue = this.Expression(loop.End);
     var end = this.Temporary(type.Ir, this.Coerce(endValue, type, loop.Line));
     var stepValue = loop.Step is null ? new VbaValue(new IrConst(type.Ir, type.IsFloat ? IrOperators.Bits(type.Ir, 1.0) : 1), type) : this.Expression(loop.Step);
@@ -838,7 +844,7 @@ internal sealed partial class VbaLowerer {
     if (variant)
       this.Record(loop.Variable, Steady(startValue, endValue, stepValue) == type.Kind ? new(startValue.Expr, type) : new(startValue.Expr, VbaType.Variant) { Tags = this.Outside });
     var step = this.Temporary(type.Ir, this.Coerce(stepValue, type, loop.Line));
-    var current = new VbaValue(new IrLocalRef(counter), type);
+    var current = new VbaValue(this.Read(counter), type);
     var limit = new VbaValue(new IrLocalRef(end), type);
     var by = new VbaValue(new IrLocalRef(step), type);
     var zero = new VbaValue(new IrConst(type.Ir, 0), type);
@@ -852,7 +858,7 @@ internal sealed partial class VbaLowerer {
     this._loops.Pop();
     this.LeaveLoop(loop, head);
     var advance = variant
-      ? [new IrAssign(counter, this.Arithmetic("+", type, current, by).Expr)]
+      ? [this.Write(counter, this.Arithmetic("+", type, current, by).Expr)]
       : this.Statement(new VbaAssign(new VbaName(loop.Variable, "", loop.Line), new VbaBinary(new VbaName(loop.Variable, "", loop.Line), "+", new VbaName(this.HoldName(step, type), "", loop.Line), loop.Line), loop.Line));
     statements.Add(this.Lowered(loop, new IrFor(condition, new IrBlock(body), new IrBlock(advance))));
     return statements;

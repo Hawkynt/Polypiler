@@ -211,6 +211,8 @@ public sealed class O0003ConstantPropagation : IIrPass {
     /// <summary>
     /// A variable declared as a copy of another, where neither is written again, a lambda names
     /// neither and the variable is declared once, is the other one: every read of it reads the other.
+    /// A copy that only changes the logical type (ADR 0011), such as an <c>i64</c> of an
+    /// <c>i64'Currency</c>, reads the other retagged.
     /// </summary>
     private IrBlock Copies(IrBlock body) {
       var writes = IrPassSupport.Writes(body);
@@ -218,7 +220,7 @@ public sealed class O0003ConstantPropagation : IIrPass {
       var parameters = function.Parameters.ToHashSet();
       var copies = new Dictionary<IrLocal, IrLocal>();
       foreach (var declare in IrPassSupport.Statements(body).OfType<IrDeclare>())
-        if (declare.Initializer is IrLocalRef { Local: var source } && source.Type == declare.Local.Type
+        if (Copied(declare.Initializer) is { } source && source.Type.Representation == declare.Local.Type.Representation
             && !writes.ContainsKey(declare.Local) && !writes.ContainsKey(source) && declarations.GetValueOrDefault(declare.Local) == 1
             && (parameters.Contains(source) || declarations.GetValueOrDefault(source) == 1)
             && !this._shared.Contains(declare.Local) && !this._shared.Contains(source) && !parameters.Contains(declare.Local))
@@ -230,9 +232,17 @@ public sealed class O0003ConstantPropagation : IIrPass {
       IrLocal Resolve(IrLocal local) => copies.TryGetValue(local, out var source) ? Resolve(source) : local;
       this.Changed = true;
       applied(function.Name, "1");
+      IrExpr Read(IrLocal local) => Resolve(local) is var source && source.Type == local.Type ? new IrLocalRef(source) : new IrConvert(local.Type, new IrLocalRef(source));
       return this.Rewrite(body, statement => statement is IrDeclare declare && copies.ContainsKey(declare.Local) ? null : statement,
-        expression => IrShape.Map(expression, node => node is IrLocalRef reference && copies.ContainsKey(reference.Local) ? new IrLocalRef(Resolve(reference.Local)) : null));
+        expression => IrShape.Map(expression, node => node is IrLocalRef reference && copies.ContainsKey(reference.Local) ? Read(reference.Local) : null));
     }
+
+    /// <summary>The variable an initializer copies: a read of it, or a read of it as another logical type of its representation.</summary>
+    private static IrLocal? Copied(IrExpr? initializer) => initializer switch {
+      IrLocalRef reference => reference.Local,
+      IrConvert { Operand: IrLocalRef reference } retag when retag.Type.Representation == reference.Type.Representation => reference.Local,
+      _ => null
+    };
 
     /// <summary>A block with every statement kept or dropped and every expression mapped, the blocks within included.</summary>
     private IrBlock Rewrite(IrBlock block, Func<IrStmt, IrStmt?> keep, Func<IrExpr, IrExpr> expression) {

@@ -3,6 +3,7 @@ using System.Linq;
 using Acornima;
 using Acornima.Ast;
 using Polypiler.Core.Frontends.JavaScript.Inference;
+using Polypiler.Core.Frontends.JavaScript.Semantics;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Frontends.JavaScript;
@@ -146,6 +147,9 @@ internal sealed partial class Lowering {
       return step.Prefix ? throw this.Unsupported(step, "a prefix ++ or -- on an array element inside an expression") : Read(this.StepElement(step));
 
     var read = this.Expression(target);
+    if (read.Type == IrType.Variant)
+      throw this.Unsupported(step, "a ++ or -- of a variant inside an expression");
+
     return this._model.Bindings[target] is Variable { IsConstant: false }
       ? new IrStep(read, step.Operator == Operator.Increment, !step.Prefix, false)
       : throw this.Unsupported(step, $"an assignment to the constant {target.Name}");
@@ -178,7 +182,9 @@ internal sealed partial class Lowering {
         return new IrUnary(IrUnaryOp.Negate, this.Float(unary.Argument));
       case Operator.UnaryPlus:
         var operand = this.Evaluate(unary.Argument);
-        return operand.Type.Kind == JsKind.Number ? operand.Expr : throw this.Unsupported(unary, $"unary + on {operand.Type.Describe()}");
+        return operand.Type.Kind == JsKind.Number ? operand.Expr
+          : operand.Type.IsVariantable ? this.Float(operand, unary.Argument)
+          : throw this.Unsupported(unary, $"unary + on {operand.Type.Describe()}");
       default:
         throw this.Unsupported(unary, OperatorText(unary.Operator));
     }
@@ -279,6 +285,9 @@ internal sealed partial class Lowering {
         break;
       case Plan.Identity:
         expression = this.Identity(op, left, right, whole);
+        break;
+      case Plan.Dynamic:
+        expression = this.DynamicBinary(op, left, right);
         break;
       default:
         // An operand that is refused for what it is comes first: it is the reason the operator has no type.
@@ -489,8 +498,9 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>
-  /// A call of a function of the floating-point table: every argument as a double. The global
-  /// <c>isNaN</c> and <c>isFinite</c> apply <c>ToNumber</c>, which the subset has only for a number.
+  /// A call of a function of the floating-point table: every argument as a double, as <c>ToNumber</c>
+  /// makes it of a value of another kind (#1593). <c>Number.isNaN</c>, <c>isFinite</c>,
+  /// <c>isInteger</c> and <c>isSafeInteger</c> convert nothing: of a value that is no number they are false.
   /// </summary>
   private IrExpr Library(CallExpression call, JavaScriptFloatMember member) {
     if (member.Arity is { } arity && call.Arguments.Count != arity)
@@ -499,8 +509,8 @@ internal sealed partial class Lowering {
     var arguments = new List<IrExpr>();
     foreach (var argument in call.Arguments) {
       var value = this.Evaluate(argument);
-      if (member.Coerces && value.Type.Kind != JsKind.Number)
-        throw this.Unsupported(call, $"{member.Name} of {value.Type.Describe()}");
+      if (member.Name.StartsWith("Number.is", System.StringComparison.Ordinal) && value.Type.Kind != JsKind.Number && value.Type.IsVariantable)
+        return this.NumberTest(member, value, argument);
 
       arguments.Add(this.Float(value, argument));
     }
@@ -513,7 +523,7 @@ internal sealed partial class Lowering {
       return this.Invocation(call);
 
     var target = types.ModelOf(callee);
-    if (target.Problem is not null || target.Parameters.Exists(parameter => parameter.Entry.Kind == JsKind.Conflict || parameter.Entry.Ir is { IsStorable: false }))
+    if (target.Problem is not null || target.Parameters.Exists(parameter => parameter.Entry is { Kind: JsKind.Conflict, IsDynamic: false } || parameter.Entry.Ir is { IsStorable: false }))
       throw this.Unsupported(call, $"a call of {callee.Name}, which cannot be imported");
 
     if (call.Arguments.Count > target.Parameters.Count)
@@ -600,6 +610,8 @@ internal sealed partial class Lowering {
     switch (value.Type.Kind) {
       case JsKind.Boolean:
         return value.Expr;
+      case JsKind.Conflict:
+        return this.Helper(JsHelpers.Truthy, IrType.Bool, value.Expr);
       case JsKind.Number when value.Type.IsInteger:
         var word = Convert(value.Expr, value.Type.Within(IrType.I32) ? IrType.I32 : IrType.U32);
         return new IrBinary(IrBinaryOp.NotEqual, word, new IrConst(word.Type, 0));
@@ -648,6 +660,10 @@ internal sealed partial class Lowering {
 
   /// <summary>A number as a double: an integer of up to 32 bits and a binary32 number are doubles exactly.</summary>
   private IrExpr Float(Typed value, Node node) {
+    // A variant, a truth value and a string are numbers as ToNumber makes them (#1593).
+    if (value.Type.Kind != JsKind.Number && value.Type.IsVariantable)
+      return this.Unboxed(this.Boxed(value, node), IrType.F64, node);
+
     value = this.Present(value, node);
     if (value.Type.Kind != JsKind.Number)
       throw this.Unsupported(node, $"{value.Type.Describe()} as a number");
@@ -744,6 +760,13 @@ internal sealed partial class Lowering {
   /// that JSDoc states does not bend, and a value it does not hold is refused, as is one of another kind.
   /// </summary>
   private IrExpr To(Typed value, IrType type, Node node) {
+    // A variant takes a value of any kind it holds, and gives one as ECMA-262 converts it (#1593).
+    if (type == IrType.Variant)
+      return this.Boxed(value, node);
+
+    if (value.Expr.Type == IrType.Variant)
+      return this.Unboxed(value.Expr, type, node);
+
     if (this.ToOptional(value, type, node) is { } optional)
       return optional;
 

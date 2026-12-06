@@ -18,14 +18,14 @@
 #                distribution's package ships no ROMs, and the Flathub build cannot start inside the
 #                sandbox. Commands: x64sc, x128, xvic, petcat, c1541. xvfb-run (the distribution's
 #                xvfb, with xdpyinfo for the probe) is the display the runner starts the emulators under.
-#   pcbasic      the PyPI release in a virtual environment at <prefix>/pcbasic, the folder the caller
-#                exports as PCBASIC_HOME.
+#   pcbasic      the PyPI release in a virtual environment at <cache>/pcbasic-<version>, the folder the
+#                caller exports as PCBASIC_HOME.
 #   cc65         ca65, ld65 and da65 built from the source archive of the release tag V<version>, the
 #                independent assembler, linker and disassembler the MOS 6502 loaders and decoder are
 #                compared with.
 #
-# llvm, the VICE build and the cc65 build are kept in <cache>, which the job restores and saves with actions/cache
-# under a key of their versions; a filled cache is used as it is.
+# llvm, the VICE build, the pcbasic environment and the cc65 build are kept in <cache>, which the job
+# restores and saves with actions/cache under a key of their versions; a filled cache is used as it is.
 #
 # Usage: install.sh <env file> <prefix> <cache>
 set -euo pipefail
@@ -114,10 +114,17 @@ if [ ! -x "$vice_root/usr/local/bin/x64sc" ]; then
 fi
 sudo cp -a "$vice_root/usr/local/." /usr/local/
 
-# pcbasic
-python3 -m venv "$prefix/pcbasic"
-"$prefix/pcbasic/bin/pip" install --quiet --disable-pip-version-check "pcbasic==$(version pcbasic)"
-ln -sfn "$prefix/pcbasic/bin/pcbasic" "$prefix/bin/pcbasic"
+# pcbasic: installed once per version into <cache>/pcbasic-<version>. The install from PyPI alone has
+# taken 18 minutes on a runner (#1816). A cached environment that no longer starts - its Python
+# replaced by an update of the runner image, say - is made again rather than used broken.
+pcbasic=$(version pcbasic)
+pcbasic_root="$cache/pcbasic-$pcbasic"
+if ! "$pcbasic_root/bin/pcbasic" --version > /dev/null 2>&1; then
+  rm -rf "$pcbasic_root"
+  python3 -m venv "$pcbasic_root"
+  "$pcbasic_root/bin/pip" install --quiet --disable-pip-version-check "pcbasic==$pcbasic"
+fi
+ln -sfn "$pcbasic_root/bin/pcbasic" "$prefix/bin/pcbasic"
 
 # cc65: ca65, ld65 and da65 only, built once per version into <cache>/cc65-<version>-<build>, at the same
 # x86-64-v2 baseline as VICE. CFLAGS goes through the environment: the Makefile adds its include

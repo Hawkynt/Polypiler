@@ -111,9 +111,9 @@ public static partial class RustEmitter {
         statements.Add(this.SharedDeclaration(parameter, new RsPath(this._locals[parameter]) { Type = parameter.Type }));
       statements.AddRange(this.NestedFunctions());
       this.Statements(function.Body.Statements, statements);
-      if (this._throwing.Contains(function.Name) && returnType == IrType.Void && !(statements.Count > 0 && Diverges(statements[^1])))
+      if (this._throwing.Contains(function.Name) && returnType.Representation == IrType.Void && !(statements.Count > 0 && Diverges(statements[^1])))
         statements.Add(new RsExpressionStatement(this.Returned(null)));
-      var body = Tidy.Function(new RsBlock(statements, null), returnType == IrType.Void && !this._throwing.Contains(function.Name));
+      var body = Tidy.Function(new RsBlock(statements, null), returnType.Representation == IrType.Void && !this._throwing.Contains(function.Name));
       var lifetime = Lifetime(function, this._arrayFacts).Length > 0 ? "'a" : "";
       var written = new RsFunction(name, function.IsPublic || this._free.ContainsKey(function.Name) ? "pub" : "", parameters, returns, body) {
         IsAsync = function.IsAsync,
