@@ -769,6 +769,15 @@ codes:
     area: ir
     owner: PROTOTYPE
     surfaces: "standard error of polypiler translate, as 'error PLY0101: <reason>' with the reason that the executable carries no float-implementations resource or the reason IrModuleFormat refuses its bytes, when a strict float translation needs the float-implementations module the executable embeds and it is absent or does not read back"
+  - code: PLY0102
+    severity: error
+    exit: UnsupportedConstruct
+    title: optional of several missing values the target does not write
+    message: "'<type>', an optional of several missing values, cannot be written by the <backend> backend"
+    rule: ir.missing-set
+    area: ir
+    owner: "#2029"
+    surfaces: "standard error of polypiler translate, for a module that holds an optional of more than one of null, undefined and Empty (IrType.Missing) in a field of a declaration, or whose value has no tag of the variant, for a target other than javascript, csharp, python, rust and cpp, which write it natively or as a struct; every other target writes the rest as a variant"
   - code: PLY0115
     severity: error
     exit: InternalError
