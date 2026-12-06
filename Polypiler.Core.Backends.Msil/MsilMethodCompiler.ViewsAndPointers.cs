@@ -149,13 +149,13 @@ internal sealed partial class MsilMethodCompiler {
       }
     }
 
-    if (type == IrType.I8)
+    if (type.Representation == IrType.I8)
       compiler._il.OpCode(ILOpCode.Conv_i1);
-    else if (type == IrType.I16)
+    else if (type.Representation == IrType.I16)
       compiler._il.OpCode(ILOpCode.Conv_i2);
-    else if (type == IrType.F32)
+    else if (type.Representation == IrType.F32)
       compiler._il.Call(ctx.GetStaticMethodRef("System", "BitConverter", "Int32BitsToSingle", IrType.F32, IrType.I32));
-    else if (type == IrType.F64)
+    else if (type.Representation == IrType.F64)
       compiler._il.Call(ctx.GetStaticMethodRef("System", "BitConverter", "Int64BitsToDouble", IrType.F64, IrType.I64));
     compiler._il.OpCode(ILOpCode.Ret);
 
@@ -207,9 +207,9 @@ internal sealed partial class MsilMethodCompiler {
     var is64 = size == 8;
     var bitsSlot = compiler.AllocTemp(is64 ? IrType.U64 : IrType.U32);
     compiler._il.LoadArgument(1);
-    if (type == IrType.F32)
+    if (type.Representation == IrType.F32)
       compiler._il.Call(ctx.GetStaticMethodRef("System", "BitConverter", "SingleToInt32Bits", IrType.I32, IrType.F32));
-    else if (type == IrType.F64)
+    else if (type.Representation == IrType.F64)
       compiler._il.Call(ctx.GetStaticMethodRef("System", "BitConverter", "DoubleToInt64Bits", IrType.I64, IrType.F64));
     compiler._il.StoreLocal(bitsSlot);
 
@@ -586,13 +586,13 @@ internal sealed partial class MsilMethodCompiler {
     } else {
       this._il.LoadConstantI4(type.Bits);
       this._il.Call(isExtract ? this._ctx.Pext32Handle : this._ctx.Pdep32Handle);
-      if (type == IrType.I8)
+      if (type.Representation == IrType.I8)
         this._il.OpCode(ILOpCode.Conv_i1);
-      else if (type == IrType.U8)
+      else if (type.Representation == IrType.U8)
         this._il.OpCode(ILOpCode.Conv_u1);
-      else if (type == IrType.I16)
+      else if (type.Representation == IrType.I16)
         this._il.OpCode(ILOpCode.Conv_i2);
-      else if (type == IrType.U16)
+      else if (type.Representation == IrType.U16)
         this._il.OpCode(ILOpCode.Conv_u2);
     }
   }
@@ -857,12 +857,12 @@ internal sealed partial class MsilMethodCompiler {
     this.EmitLoadElement(elem);
     this._il.StoreLocal(bSlot);
 
-    if (elem == IrType.F32) {
+    if (elem.Representation == IrType.F32) {
       this._il.LoadLocalAddress(aSlot);
       this._il.LoadLocal(bSlot);
       this._il.Call(this._ctx.GetInstanceMethodRef("System", "Single", "Equals", IrType.Bool, IrType.F32));
       this._il.Branch(ILOpCode.Brfalse, falseLabel);
-    } else if (elem == IrType.F64) {
+    } else if (elem.Representation == IrType.F64) {
       this._il.LoadLocalAddress(aSlot);
       this._il.LoadLocal(bSlot);
       this._il.Call(this._ctx.GetInstanceMethodRef("System", "Double", "Equals", IrType.Bool, IrType.F64));
@@ -1199,9 +1199,9 @@ internal sealed partial class MsilMethodCompiler {
     this.EmitExpr(indexExpr);
     this._il.StoreLocal(idxSlot);
     this.EmitExpr(valueExpr);
-    if (valueType == IrType.F32)
+    if (valueType.Representation == IrType.F32)
       this._il.Call(this._ctx.GetStaticMethodRef("System", "BitConverter", "SingleToInt32Bits", IrType.I32, IrType.F32));
-    else if (valueType == IrType.F64)
+    else if (valueType.Representation == IrType.F64)
       this._il.Call(this._ctx.GetStaticMethodRef("System", "BitConverter", "DoubleToInt64Bits", IrType.I64, IrType.F64));
     this._il.StoreLocal(bitsSlot);
 

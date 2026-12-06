@@ -73,9 +73,11 @@ public sealed class UnionInferenceTests {
   }
 
   [Test]
-  public void TwoKindsOfOneType_AreNoUnionOfTheIr() {
+  public void TwoLogicalTypesOfOneRepresentation_AreAUnion() {
     const string source = "Public Function F(ByVal c As Boolean)\nDim v\nIf c Then\nv = CDbl(1)\nElse\nv = CDate(1)\nEnd If\nF = v\nEnd Function\n";
-    Assert.That(TypeOf(Typed(source).Module, "v"), Is.EqualTo(IrType.Variant), "a Double and a Date are both f64");
+    var typed = Typed(source).Module;
+    Assert.That(TypeOf(typed, "v").ToString(), Is.EqualTo("union<f64, f64'Date>"), "a Double and a Date are two logical types of the f64 (ADR 0011)");
+    SameResults(source, typed, [true], [false]);
   }
 
   [Test]

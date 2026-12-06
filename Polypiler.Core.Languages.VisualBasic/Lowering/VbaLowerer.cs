@@ -116,6 +116,7 @@ internal sealed partial class VbaLowerer(string file, List<Diagnostic> diagnosti
 
     this.DeclareState();
     this.PassByReference(procedures);
+    this.ReleaseParameters(procedures);
     this.PrivateMembers(procedures);
     var functions = this.LowerAll(procedures);
     if (diagnostics.Count > 0)
@@ -127,7 +128,7 @@ internal sealed partial class VbaLowerer(string file, List<Diagnostic> diagnosti
       return null;
 
     this.DefineClasses(functions);
-    var globals = this.Globals().Concat(this._outputs.Values).ToList();
+    var globals = this.Globals().Concat(this._outputs.Values).Concat(this._released.Values).ToList();
     if (this.StateAccessor() is { } accessor)
       functions.Add(accessor);
     // A script of constants alone is the table they make.
