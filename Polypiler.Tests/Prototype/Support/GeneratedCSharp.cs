@@ -42,7 +42,7 @@ internal sealed class GeneratedCSharp {
   public static GeneratedCSharp Compile(string source, bool checkOverflow, bool fullyOptimized = false) {
     var image = _builds.GetOrAdd((source, checkOverflow, fullyOptimized), key => new(() => Build(key.Source, key.CheckOverflow, key.FullyOptimized))).Value;
     // The structs of the module stand beside the class; the class is the one static, so abstract and sealed, type.
-    return new GeneratedCSharp(Assembly.Load(image).GetExportedTypes().Single(type => type is { IsAbstract: true, IsSealed: true }));
+    return new GeneratedCSharp(Assembly.Load(image).GetExportedTypes().Single(type => type is { IsAbstract: true, IsSealed: true, IsNested: false }));
   }
 
   /// <summary>
@@ -63,7 +63,7 @@ internal sealed class GeneratedCSharp {
   /// <exception cref="InvalidOperationException">The compiler reported an error or a warning.</exception>
   public static GeneratedCSharp CompileSource(string source) {
     var image = _sources.GetOrAdd(source, key => new(() => Build(key, false, false, _libraries.Value))).Value;
-    return new GeneratedCSharp(Assembly.Load(image).GetExportedTypes().Single(type => type is { IsAbstract: true, IsSealed: true }));
+    return new GeneratedCSharp(Assembly.Load(image).GetExportedTypes().Single(type => type is { IsAbstract: true, IsSealed: true, IsNested: false }));
   }
 
   private static readonly ConcurrentDictionary<string, Lazy<byte[]>> _sources = new();

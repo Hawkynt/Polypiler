@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Core.Backends.CSharp;
+using Polypiler.Backends.Testing;
 using Polypiler.Core.Backends.JavaScript;
 using Polypiler.Core.Backends.Python;
 using Polypiler.Core.Backends.Rust;
@@ -12,8 +13,7 @@ namespace Polypiler.Tests.IR;
 /// <summary>
 /// The clock of the IR (#2067, ADR 0010): the wall clock and the monotonic clock in nanoseconds, the
 /// offset of the host's zone at an instant and the sleep, run by the interpreter against a fixed host,
-/// checked by the verifier, kept by the module format, and refused by name by the backends until #2068
-/// writes them.
+/// checked by the verifier, kept by the module format, and written by C# and JavaScript (#2068).
 /// </summary>
 [TestFixture]
 public sealed class HostClockTests {
@@ -171,14 +171,48 @@ public sealed class HostClockTests {
   private static readonly string[] _clock = ["HostWallClock", "HostLocalOffset", "HostMonotonicClock", "HostSleep"];
 
   [Test]
-  public void CSharp_RefusesEachOperationOnceByName()
-    => Assert.That(CSharpEmitter.Check(Clock(), CSharpProfile.Net100).Select(problem => problem.Message),
-      Is.EquivalentTo(_clock.Select(name => $"host operation '{name}' is not written by the C# backend: the clock (#2068)")));
+  public void CSharp_WritesTheClockOfDotNet() {
+    var text = CSharpEmitter.Emit(Clock(), CSharpProfile.Net100).Single().Content;
+    Assert.That(text, Does.Contain("DateTime.UtcNow.Ticks").And.Contain("ToLocalTime()").And.Contain("Stopwatch.GetTimestamp()").And.Contain("Thread.Sleep"));
+  }
 
   [Test]
-  public void JavaScript_RefusesEachOperationOnceByName()
-    => Assert.That(JavaScriptEmitter.Check(Clock(), JavaScriptProfile.Default).Select(problem => problem.Message),
-      Is.EquivalentTo(_clock.Select(name => $"host operation '{name}' is not written by the JavaScript backend: the clock (#2068)")));
+  public void CSharp_WithoutTheRow_RefusesEachOperationOnce() {
+    var table = new CSharpCapabilities(CSharpCapabilities.Default.Rows.Where(row => row.Name != CSharpHostRows.Clock));
+    Assert.That(CSharpEmitter.Check(Clock(), CSharpProfile.Net100, table).Select(problem => problem.Message),
+      Is.EquivalentTo(_clock.Select(name => $"host operation '{name}' cannot be expressed in profile 'net10.0': it has no clock")));
+  }
+
+  [Test]
+  public void CSharp_EveryProfileHasTheClock() {
+    foreach (var profile in CSharpProfile.All)
+      Assert.That(CSharpCapabilities.Default.HasApi(CSharpHostRows.Clock, profile), Is.True, profile.Name);
+  }
+
+  private static IEnumerable<CSharpProfile> CSharpProfiles => CSharpProfile.All;
+
+  /// <summary>The clock through <c>HostClock</c> is what the compiler of each profile accepts.</summary>
+  [TestCaseSource(nameof(CSharpProfiles))]
+  [Category("Slow")]
+  public void CSharp_EveryProfile_WritesTheClockItsCompilerAccepts(CSharpProfile profile) {
+    var text = CSharpEmitter.Emit(Clock(), profile).Single().Content;
+    Assert.That(Polypiler.Prototype.Testing.GeneratedCSharp.ComplaintsFor(text, profile.Name, profile.LanguageVersionName), Is.Empty, text);
+  }
+
+  [TestCase("es2022", "esm", null, true, true)]
+  [TestCase("es2017", "cjs", null, false, true)]
+  [TestCase("es5", "cjs", null, false, false)]
+  [TestCase("es2022", "iife", null, true, true)]
+  [TestCase("es2022", "esm", JavaScriptHost.Browser, true, true)]
+  public void JavaScript_WritesTheClockInEveryHost(string level, string module, JavaScriptHost? host, bool big, bool atomics) {
+    var profile = JavaScriptProfile.Parse(level, module, module == "iife" ? "Lib" : null);
+    if (host is { } given)
+      profile = profile with { Host = given };
+
+    Assert.That(LegalizedJavaScript.Check(Clock(), profile), Is.Empty);
+    var text = LegalizedJavaScript.Emit(Clock(), profile).Single().Content;
+    Assert.That((text.Contains("1000000n"), text.Contains("Atomics.wait"), text.Contains("Date.now()"), text.Contains("getTimezoneOffset()")), Is.EqualTo((big, atomics, true, true)), text);
+  }
 
   [Test]
   public void Python_HasNoClockYet() => Assert.That(PythonEmitter.Check(Clock(), PythonProfile.Default), Is.Not.Empty);
