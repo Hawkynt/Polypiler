@@ -1,0 +1,1 @@
+- tests/fixtures/python/case/golden/case.golden: what CPython does for every function of tests/fixtures/python/case/case.py on every int from -3 to 12, the oracle of str.lower, upper and casefold (#1835) (source: tests/fixtures/prototype/python/oracle.py run by CPython 3.14.10 with -I -B)

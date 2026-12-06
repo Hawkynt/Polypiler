@@ -390,7 +390,7 @@ export function sorted_by_key(n) {
 export function folds(n) {
   let a = [];
   a = PyListOf4_list_bigint(n, 3n, -1n, 8n);
-  return ((((PySum_seq_bigint__single_pass(PyListIterator_list_bigint(a), 0n) * 1000n) + BigInt.asIntN(64, BigInt(PyMax_bigint_seq_bigint__single_pass(PyListIterator_list_bigint(a))) * 100n)) + BigInt.asIntN(64, BigInt(PyMin_bigint_seq_bigint__single_pass(PyListIterator_list_bigint(a))) * 10n)) + BigInt(folds$AnyWhere_Bound(PyListIterator_list_bigint(a)) ? 1 : 0)) + BigInt(folds$All_Bound(PyListIterator_list_bigint(a)) ? 1 : 0);
+  return ((((PySum_seq_bigint__single_pass(PyListIterator_list_bigint(a), 0n) * 1000n) + (PyMax_bigint_seq_bigint__single_pass(PyListIterator_list_bigint(a)) * 100n)) + (PyMin_bigint_seq_bigint__single_pass(PyListIterator_list_bigint(a)) * 10n)) + BigInt(folds$AnyWhere_Bound(PyListIterator_list_bigint(a)) ? 1 : 0)) + BigInt(folds$All_Bound(PyListIterator_list_bigint(a)) ? 1 : 0);
 }
 
 // min_empty(n: bigint): bigint
@@ -400,12 +400,12 @@ export function min_empty(n) {
   for (const x of source) {
     list.push(x);
   }
-  return BigInt(PyMin_bigint_seq_bigint__single_pass(PyListIterator_list_bigint(list)));
+  return PyMin_bigint_seq_bigint__single_pass(PyListIterator_list_bigint(list));
 }
 
 // max_args(a: bigint, b: bigint): bigint
 export function max_args(a, b) {
-  return BigInt.asIntN(64, BigInt(PyMax_bigint_seq_bigint__single_pass(PyListIterator_list_bigint(PyListOf3_list_bigint(a, b, 3n)))) - BigInt(PyMin_bigint_seq_bigint__single_pass(PyListIterator_list_bigint(PyListOf2_list_bigint(a, b)))));
+  return PyMax_bigint_seq_bigint__single_pass(PyListIterator_list_bigint(PyListOf3_list_bigint(a, b, 3n))) - PyMin_bigint_seq_bigint__single_pass(PyListIterator_list_bigint(PyListOf2_list_bigint(a, b)));
 }
 
 // sum_start(n: bigint): bigint
@@ -1077,15 +1077,15 @@ function PySum_seq_bigint__single_pass(sequence, total) {
   return total;
 }
 
-// PyMax_bigint_seq_bigint__single_pass(sequence: Iterable<bigint>): number
+// PyMax_bigint_seq_bigint__single_pass(sequence: Iterable<bigint>): bigint
 function PyMax_bigint_seq_bigint__single_pass(sequence) {
   let found = false;
-  let best = 0;
-  let bestKey = 0;
+  let best = 0n;
+  let bestKey = 0n;
   for (const item of sequence) {
-    let value = Number(BigInt.asIntN(32, item));
+    let value = item;
     if ((!found) || (bestKey < value)) {
-      best = Number(BigInt.asIntN(32, item));
+      best = item;
       bestKey = value;
       found = true;
     }
@@ -1096,15 +1096,15 @@ function PyMax_bigint_seq_bigint__single_pass(sequence) {
   return best;
 }
 
-// PyMin_bigint_seq_bigint__single_pass(sequence: Iterable<bigint>): number
+// PyMin_bigint_seq_bigint__single_pass(sequence: Iterable<bigint>): bigint
 function PyMin_bigint_seq_bigint__single_pass(sequence) {
   let found = false;
-  let best = 0;
-  let bestKey = 0;
+  let best = 0n;
+  let bestKey = 0n;
   for (const item of sequence) {
-    let value = Number(BigInt.asIntN(32, item));
+    let value = item;
     if ((!found) || (value < bestKey)) {
-      best = Number(BigInt.asIntN(32, item));
+      best = item;
       bestKey = value;
       found = true;
     }
@@ -1215,10 +1215,10 @@ function PyByteArraySet(bytes, index, value) {
 function PyBytesOf_seq_bigint__single_pass(values) {
   let list = [];
   for (const item of values) {
-    if ((Number(BigInt.asIntN(32, item)) < 0) || (Number(BigInt.asIntN(32, item)) > 255)) {
+    if ((item < 0n) || (item > 255n)) {
       throw new ArgumentError("bytes must be in range(0, 256)");
     }
-    list.push(BigInt(Number(BigInt.asIntN(32, item))));
+    list.push($bigfit(item, -9223372036854775808n, 9223372036854775807n));
   }
   let result = new Uint8Array($len(list.length));
   let i = 0;
@@ -2182,7 +2182,7 @@ function generator_any$All_Bound(source) {
   "outputs": [
     {
       "path": "memory.mjs",
-      "sha256": "be64359c83ba5834229c51d0e100f37e8eaf716433808268b5636bee8a838f76",
+      "sha256": "3e4e0df7d8012725f6e25d12e5d9409c14094550e82e4c73790c2f3ebdf65a58",
       "role": "source"
     }
   ],
@@ -2424,7 +2424,7 @@ function generator_any$All_Bound(source) {
       "symbol": "$bigfit",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 40,
+      "callSites": 41,
       "size": 135,
       "dependsOn": [
         "OverflowError"

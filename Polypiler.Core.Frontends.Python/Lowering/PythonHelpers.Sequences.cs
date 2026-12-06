@@ -91,6 +91,17 @@ internal sealed partial class PythonHelpers {
       return Function(name, IrType.String, [v], [], Return(Choose(new IrIsNull(Ref(v)), new IrStrConst("None"), new IrFieldLoad(Ref(v), IrExceptionClass.Message))));
     });
 
+  /// <summary>
+  /// <c>str(x)</c> of an optional value that is no reference: <paramref name="none"/> for <c>None</c>,
+  /// <c>"None"</c> as <c>str</c> gives it and empty as <c>sys.exit(None)</c> leaves it, or the text
+  /// <paramref name="text"/> makes of the value held.
+  /// </summary>
+  public IrCall OptionalText(IrExpr value, string none, System.Func<IrExpr, IrExpr> text)
+    => this.Call($"PyStrOptional{(none.Length == 0 ? "Empty" : "")}_{Name(value.Type)}", IrType.String, [value], name => {
+      var v = Local("value", value.Type);
+      return Function(name, IrType.String, [v], [], Return(Choose(new IrIsNone(Ref(v)), new IrStrConst(none), text(Ref(v)))));
+    });
+
   /// <summary>A new list of the values given, in order.</summary>
   public IrCall ListOf(IReadOnlyList<IrExpr> values, IrType listType)
     => this.Call($"PyListOf{values.Count}_{Name(listType)}", listType, values, name => {
@@ -241,6 +252,15 @@ internal sealed partial class PythonHelpers {
       return Function(name, IrType.Bool, [a, b], [],
         If(Or(new IrIsNull(Ref(a)), new IrIsNull(Ref(b))), Return(new IrReferenceEquals(Ref(a), Ref(b)))),
         Return(equal(Ref(a), Ref(b))));
+    });
+
+  /// <summary><c>a == b</c> of two values that may be <c>None</c> (#1972): <c>None</c> equals only <c>None</c>, two values compare by the equality given.</summary>
+  public IrCall OptionalValueEqual(IrExpr left, IrExpr right, IrType type, Func<IrExpr, IrExpr, IrExpr> equal)
+    => this.Call($"PyOptionalValueEqual_{Name(type)}", IrType.Bool, [left, right], name => {
+      var (a, b) = (Local("a", type), Local("b", type));
+      return Function(name, IrType.Bool, [a, b], [],
+        If(Or(new IrIsNone(Ref(a)), new IrIsNone(Ref(b))), Return(And(new IrIsNone(Ref(a)), new IrIsNone(Ref(b))))),
+        Return(equal(new IrUnwrap(Ref(a)), new IrUnwrap(Ref(b)))));
     });
 
   /// <summary><c>a == b</c> of two tuples of one type: every item <c>==</c> to its counterpart.</summary>

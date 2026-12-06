@@ -35,16 +35,11 @@ public static partial class PyHelpers {
 
   private const string Spec = "PlyPySpec";
   private const string FloatSpec = "PlyPyFormatFloatSpec";
-  private const string DoubleText = "PlyPyDoubleText";
   private const string Layout = "PlyPyLayout";
   private const string Group = "PlyPyGroup";
   private const string Radix = "PlyPyRadix";
-  private const string Pow10 = "PlyPyPow10";
-  private const string Scaled = "PlyPyScaled";
-  private const string DecimalExponent = "PlyPyDecimalExponent";
   private const string Points = "PlyPyPoints";
   private const string UnknownCode = "PlyPyUnknownCode";
-  private const string Repeated = "PlyPyRepeated";
 
   // The fields of a parsed spec, the indices of the i32[] PlyPySpec gives.
   private const int FieldFill = 0, FieldAlign = 1, FieldSign = 2, FieldZ = 3, FieldAlternate = 4, FieldWidth = 5, FieldThousands = 6;
@@ -55,9 +50,12 @@ public static partial class PyHelpers {
 
   private static readonly IrType _fields = IrType.Array(IrType.I32);
 
+  /// <summary>The text of a double at a precision, shared with the other frontends (<see cref="FloatTextFunctions"/>).</summary>
+  private static readonly string DoubleText = FloatTextFunctions.DoubleText(Prefix), Repeated = FloatTextFunctions.Repeated(Prefix);
+
   private static IrFunction[] BuildFormatting(PythonHelpers numbers)
-    => [BuildSpec(), BuildFormatStr(), BuildFormatInt(numbers), BuildFormatBool(), BuildFormatFloat(), BuildFloatSpec(), BuildDoubleText(), BuildLayout(),
-      BuildGroup(), BuildRadix(), BuildPow10(), BuildScaled(), BuildDecimalExponent(), BuildPoints(), BuildUnknownCode(), BuildRepeated(), BuildFormatValue()];
+    => [BuildSpec(), BuildFormatStr(), BuildFormatInt(numbers), BuildFormatBool(), BuildFormatFloat(), BuildFloatSpec(), BuildLayout(),
+      BuildGroup(), BuildRadix(), BuildPoints(), BuildUnknownCode(), BuildFormatValue(), .. FloatTextFunctions.Build(Prefix)];
 
   private static IrExpr Field(IrLocal fields, int index) => new IrArrayLoad(Ref(fields), Int32(index));
 
@@ -197,14 +195,6 @@ public static partial class PyHelpers {
   /// <summary><c>(i32 type, str type name)</c>: CPython's <c>ValueError</c> for a presentation type the value does not take.</summary>
   private static IrStmt Unknown(IrExpr type, IrExpr name)
     => ValueError(Text("Unknown format code "), Call(UnknownCode, _str, type), Text(" for object of type '"), name, Text("'"));
-
-  /// <summary><c>(str, i32) → str</c>: a text repeated, none for a count below one.</summary>
-  private static IrFunction BuildRepeated() {
-    var (text, count) = (Local("text", _str), Local("count", _i32));
-    return Function(Repeated, _str, [text, count],
-      If(Binary(IrBinaryOp.LessOrEqual, Ref(count), Int32(0)), Return(Text(""))),
-      Return(Intrinsic(IrIntrinsicOp.StrRepeat, _str, Ref(text), Ref(count))));
-  }
 
   /// <summary><c>str → i32</c>: the count of code points of a text, a pair of surrogates one of them.</summary>
   private static IrFunction BuildPoints() {
@@ -361,148 +351,6 @@ public static partial class PyHelpers {
       While(All2(Within(), Digit(UnitAt(Ref(body), Ref(i)))), Increment(i)),
       Declare(frac, Substring(Ref(body), Ref(start), Minus(Ref(i), Ref(start)))),
       Return(Call(Layout, _str, Ref(fields), Ref(fill), Ref(signChar), Text(""), Ref(digits), Ref(hasDecimal), Ref(frac), Substring(Ref(body), Ref(i)))));
-  }
-
-  /// <summary>
-  /// <c>(f64, i32 code, i32 precision, bool alternate, bool addDot0, bool noNegativeZero) → str</c>:
-  /// <c>PyOS_double_to_string</c> of the codes <c>e E f F g G r</c>. The digits are <c>_Py_dg_dtoa</c>'s:
-  /// the shortest that read back for <c>r</c>, else the exact value rounded half to even to as many
-  /// significant digits (<c>e</c>, <c>g</c>) or places (<c>f</c>), trailing zeros dropped.
-  /// </summary>
-  private static IrFunction BuildDoubleText() {
-    var (x, code, precision, alternate, addDot0, noNegativeZero) = (Local("x", _f64), Local("code", _i32), Local("precision", _i32), Local("alternate", _bool),
-      Local("addDot0", _bool), Local("noNegativeZero", _bool));
-    var (upper, mode, negative, a, digits, decpt, s, at, mantissa, power, point, whole) = (Local("upper", _bool), Local("mode", _i32), Local("negative", _bool), Local("a", _f64),
-      Local("digits", _str), Local("decpt", _i32), Local("s", _str), Local("at", _i32), Local("mantissa", _str), Local("power", _i32), Local("point", _i32), Local("whole", _str));
-    var (bits, exponent, num, den, k, scaled) = (Local("bits", IrType.I64), Local("exponent", _i32), Local("num", _big), Local("den", _big), Local("k", _i32), Local("scaled", _big));
-    var (size, useExp, exp, vstart, vend, r) = (Local("size", _i32), Local("useExp", _bool), Local("exp", _i32), Local("vstart", _i32), Local("vend", _i32), Local("r", _str));
-    IrExpr GreaterThan(IrExpr left, IrExpr right) => Binary(IrBinaryOp.Greater, left, right);
-    IrExpr AtMost(IrExpr left, IrExpr right) => Binary(IrBinaryOp.LessOrEqual, left, right);
-    return Function(DoubleText, _str, [x, code, precision, alternate, addDot0, noNegativeZero],
-      Declare(upper, Any(Equal(Ref(code), Unit('E')), Equal(Ref(code), Unit('F')), Equal(Ref(code), Unit('G')))),
-      If(Ref(upper), Assign(code, Plus(Ref(code), Int32('a' - 'A')))),
-      // _Py_dg_dtoa's modes: 0 the shortest, 2 significant digits, 3 places after the point.
-      Declare(mode, Choose(Equal(Ref(code), Unit('r')), Int32(0), Choose(Equal(Ref(code), Unit('f')), Int32(3), Int32(2)))),
-      If(Equal(Ref(code), Unit('e')), Increment(precision)),
-      If(All2(Equal(Ref(code), Unit('g')), Equal(Ref(precision), Int32(0))), Assign(precision, Int32(1))),
-      If(Intrinsic(IrIntrinsicOp.IsNaN, _bool, Ref(x)), Return(Choose(Ref(upper), Text("NAN"), Text("nan")))),
-      Declare(negative, Intrinsic(IrIntrinsicOp.IsNegative, _bool, Ref(x))),
-      If(Intrinsic(IrIntrinsicOp.IsInfinity, _bool, Ref(x)), Return(Cat(Choose(Ref(negative), Text("-"), Text("")), Choose(Ref(upper), Text("INF"), Text("inf"))))),
-      Declare(a, Intrinsic(IrIntrinsicOp.Abs, _f64, Ref(x))),
-      Declare(digits, Text("0")),
-      Declare(decpt, Int32(1)),
-      If(Unequal(Ref(a), Float(0)),
-        IfElse(Equal(Ref(mode), Int32(0)), [
-          // The shortest digits that read back, those of ECMA-262's Number::toString.
-          Declare(s, Intrinsic(IrIntrinsicOp.FormatEcma, _str, Ref(a))),
-          Declare(at, Intrinsic(IrIntrinsicOp.StrIndexOf, _i32, Ref(s), Text("e"))),
-          Declare(mantissa, Ref(s)),
-          Declare(power, Int32(0)),
-          If(AtLeast(Ref(at), Int32(0)),
-            Assign(mantissa, Substring(Ref(s), Int32(0), Ref(at))),
-            Assign(power, new IrConvert(_i32, Intrinsic(IrIntrinsicOp.ParseNumberEcma, _f64, Substring(Ref(s), Plus(Ref(at), Int32(1)))), IrConversion.Trap))),
-          Declare(point, Intrinsic(IrIntrinsicOp.StrIndexOf, _i32, Ref(mantissa), Text("."))),
-          Declare(whole, Ref(mantissa)),
-          Assign(digits, Ref(mantissa)),
-          If(AtLeast(Ref(point), Int32(0)),
-            Assign(whole, Substring(Ref(mantissa), Int32(0), Ref(point))),
-            Assign(digits, Cat(Ref(whole), Substring(Ref(mantissa), Plus(Ref(point), Int32(1)))))),
-          Assign(decpt, Plus(Length(Ref(whole)), Ref(power))),
-          While(Intrinsic(IrIntrinsicOp.StrStartsWith, _bool, Ref(digits), Text("0")), Assign(digits, Substring(Ref(digits), Int32(1))), Assign(decpt, Minus(Ref(decpt), Int32(1))))
-        ], [
-          // The exact value num / den: the significand and the power of two of the bits.
-          Declare(bits, Intrinsic(IrIntrinsicOp.FloatBits, IrType.I64, Ref(a))),
-          Declare(exponent, Convert(_i32, Binary(IrBinaryOp.ShiftRightLogical, Ref(bits), Int32(52)))),
-          Declare(num, Convert(_big, Binary(IrBinaryOp.And, Ref(bits), new IrConst(IrType.I64, (1L << 52) - 1)))),
-          IfElse(Equal(Ref(exponent), Int32(0)), [Assign(exponent, Int32(1))], [Assign(num, Plus(Ref(num), Big(BigInteger.One << 52)))]),
-          Assign(exponent, Minus(Ref(exponent), Int32(1075))),
-          Declare(den, Big(1)),
-          IfElse(AtLeast(Ref(exponent), Int32(0)), [Assign(num, Binary(IrBinaryOp.ShiftLeft, Ref(num), Ref(exponent)))], [
-            Assign(den, Binary(IrBinaryOp.ShiftLeft, Ref(den), new IrUnary(IrUnaryOp.Negate, Ref(exponent))))
-          ]),
-          Declare(scaled, Big(0)),
-          IfElse(Equal(Ref(mode), Int32(2)), [
-            Declare(k, Call(DecimalExponent, _i32, Ref(num), Ref(den))),
-            Assign(scaled, Call(Scaled, _big, Ref(num), Ref(den), Minus(Minus(Ref(precision), Int32(1)), Ref(k)))),
-            If(Equal(Ref(scaled), Call(Pow10, _big, Ref(precision))), Assign(scaled, Call(Pow10, _big, Minus(Ref(precision), Int32(1)))), Increment(k)),
-            Assign(digits, Call(IntText, _str, Ref(scaled))),
-            Assign(decpt, Plus(Ref(k), Int32(1)))
-          ], [
-            Assign(scaled, Call(Scaled, _big, Ref(num), Ref(den), Ref(precision))),
-            IfElse(Equal(Ref(scaled), Big(0)), [Assign(digits, Text("")), Assign(decpt, new IrUnary(IrUnaryOp.Negate, Ref(precision)))], [
-              Assign(digits, Call(IntText, _str, Ref(scaled))),
-              Assign(decpt, Minus(Length(Ref(digits)), Ref(precision)))
-            ])
-          ])
-        ]),
-        While(Intrinsic(IrIntrinsicOp.StrEndsWith, _bool, Ref(digits), Text("0")), Assign(digits, Substring(Ref(digits), Int32(0), Minus(Length(Ref(digits)), Int32(1)))))),
-      If(All2(All2(Ref(noNegativeZero), Ref(negative)), Any(Equal(Length(Ref(digits)), Int32(0)), Intrinsic(IrIntrinsicOp.StrEquals, _bool, Ref(digits), Text("0")))),
-        Assign(negative, Bool(false))),
-      // format_float_short: the slice vdigits[vstart:vend] of the digits padded with zeros on both sides.
-      Declare(size, Length(Ref(digits))),
-      Declare(vend, Ref(size)),
-      Declare(useExp, Bool(false)),
-      If(Equal(Ref(code), Unit('e')), Assign(useExp, Bool(true)), Assign(vend, Ref(precision))),
-      If(Equal(Ref(code), Unit('f')), Assign(vend, Plus(Ref(decpt), Ref(precision)))),
-      If(Equal(Ref(code), Unit('g')),
-        If(Any(AtMost(Ref(decpt), Int32(-4)), GreaterThan(Ref(decpt), Choose(Ref(addDot0), Minus(Ref(precision), Int32(1)), Ref(precision)))), Assign(useExp, Bool(true))),
-        If(Ref(alternate), Assign(vend, Ref(precision)))),
-      If(All2(Equal(Ref(code), Unit('r')), Any(AtMost(Ref(decpt), Int32(-4)), GreaterThan(Ref(decpt), Int32(16)))), Assign(useExp, Bool(true))),
-      Declare(exp, Int32(0)),
-      If(Ref(useExp), Assign(exp, Minus(Ref(decpt), Int32(1))), Assign(decpt, Int32(1))),
-      Declare(vstart, Choose(AtMost(Ref(decpt), Int32(0)), Minus(Ref(decpt), Int32(1)), Int32(0))),
-      IfElse(All2(Not(Ref(useExp)), Ref(addDot0)), [Assign(vend, Max(Ref(vend), Plus(Ref(decpt), Int32(1))))], [Assign(vend, Max(Ref(vend), Ref(decpt)))]),
-      Declare(r, Choose(Ref(negative), Text("-"), Text(""))),
-      IfElse(AtMost(Ref(decpt), Int32(0)), [Append(r, Cat(Zeros(Minus(Ref(decpt), Ref(vstart))), Text("."), Zeros(new IrUnary(IrUnaryOp.Negate, Ref(decpt)))))], [
-        Append(r, Zeros(new IrUnary(IrUnaryOp.Negate, Ref(vstart))))
-      ]),
-      IfElse(All2(GreaterThan(Ref(decpt), Int32(0)), AtMost(Ref(decpt), Ref(size))), [
-        Append(r, Cat(Substring(Ref(digits), Int32(0), Ref(decpt)), Text("."), Substring(Ref(digits), Ref(decpt))))
-      ], [Append(r, Ref(digits))]),
-      IfElse(Less(Ref(size), Ref(decpt)), [Append(r, Cat(Zeros(Minus(Ref(decpt), Ref(size))), Text("."), Zeros(Minus(Ref(vend), Ref(decpt)))))], [
-        Append(r, Zeros(Minus(Ref(vend), Ref(size))))
-      ]),
-      If(All2(Intrinsic(IrIntrinsicOp.StrEndsWith, _bool, Ref(r), Text(".")), Not(Ref(alternate))), Assign(r, Substring(Ref(r), Int32(0), Minus(Length(Ref(r)), Int32(1))))),
-      If(Ref(useExp),
-        Append(r, Cat(Choose(Ref(upper), Text("E"), Text("e")), Choose(Less(Ref(exp), Int32(0)), Text("-"), Text("+")),
-          Intrinsic(IrIntrinsicOp.StrPadStart, _str, Intrinsic(IrIntrinsicOp.FormatEcma, _str, Intrinsic(IrIntrinsicOp.Abs, _i32, Ref(exp))), Int32(2), Text("0"))))),
-      Return(Ref(r)));
-  }
-
-  /// <summary><c>i32 → bigint</c>: ten to a power that is not negative.</summary>
-  private static IrFunction BuildPow10() {
-    var (count, r) = (Local("count", _i32), Local("r", _big));
-    return Function(Pow10, _big, [count],
-      Declare(r, Big(1)),
-      While(Binary(IrBinaryOp.Greater, Ref(count), Int32(0)), Assign(r, Binary(IrBinaryOp.Multiply, Ref(r), Big(10))), Assign(count, Minus(Ref(count), Int32(1)))),
-      Return(Ref(r)));
-  }
-
-  /// <summary><c>(bigint num, bigint den, i32 shift) → bigint</c>: num / den × 10^shift rounded half to even.</summary>
-  private static IrFunction BuildScaled() {
-    var (num, den, shift, q, r) = (Local("num", _big), Local("den", _big), Local("shift", _i32), Local("q", _big), Local("r", _big));
-    return Function(Scaled, _big, [num, den, shift],
-      IfElse(AtLeast(Ref(shift), Int32(0)), [Assign(num, Binary(IrBinaryOp.Multiply, Ref(num), Call(Pow10, _big, Ref(shift))))], [
-        Assign(den, Binary(IrBinaryOp.Multiply, Ref(den), Call(Pow10, _big, new IrUnary(IrUnaryOp.Negate, Ref(shift)))))
-      ]),
-      Declare(q, Binary(IrBinaryOp.Divide, Ref(num), Ref(den))),
-      Declare(r, Binary(IrBinaryOp.Multiply, Binary(IrBinaryOp.Remainder, Ref(num), Ref(den)), Big(2))),
-      If(Any(Binary(IrBinaryOp.Greater, Ref(r), Ref(den)), All2(Equal(Ref(r), Ref(den)), Equal(Binary(IrBinaryOp.Remainder, Ref(q), Big(2)), Big(1)))),
-        Assign(q, Plus(Ref(q), Big(1)))),
-      Return(Ref(q)));
-  }
-
-  /// <summary><c>(bigint num, bigint den) → i32</c>: the k with 10^k ≤ num / den &lt; 10^(k+1), from the counts of their digits.</summary>
-  private static IrFunction BuildDecimalExponent() {
-    var (num, den, k) = (Local("num", _big), Local("den", _big), Local("k", _i32));
-    return Function(DecimalExponent, _i32, [num, den],
-      Declare(k, Minus(Length(Call(IntText, _str, Ref(num))), Length(Call(IntText, _str, Ref(den))))),
-      IfElse(AtLeast(Ref(k), Int32(0)), [
-        If(Less(Ref(num), Binary(IrBinaryOp.Multiply, Ref(den), Call(Pow10, _big, Ref(k)))), Return(Minus(Ref(k), Int32(1))))
-      ], [
-        If(Less(Binary(IrBinaryOp.Multiply, Ref(num), Call(Pow10, _big, new IrUnary(IrUnaryOp.Negate, Ref(k)))), Ref(den)), Return(Minus(Ref(k), Int32(1))))
-      ]),
-      Return(Ref(k)));
   }
 
   #endregion

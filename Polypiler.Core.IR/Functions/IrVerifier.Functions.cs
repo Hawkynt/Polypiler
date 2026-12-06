@@ -18,7 +18,7 @@ public static partial class IrVerifier {
         this.Declared(parameter);
       }
 
-      this.Require(signature.Result == IrType.Void || (signature.Result.IsStorable && !signature.Result.IsView && !OnHeap(signature.Result)), $"a function type returns the type {signature.Result}");
+      this.Require(signature.Result.Representation == IrType.Void || (signature.Result.IsStorable && !signature.Result.IsView && !OnHeap(signature.Result)), $"a function type returns the type {signature.Result}");
       this.Declared(signature.Result);
     }
 
