@@ -1,3 +1,4 @@
+using System.Linq;
 using Polypiler.Core.Frontends.Python.Model;
 using Polypiler.Core.IR;
 using static Polypiler.Core.Frontends.Python.Lowering.Ir;
@@ -31,6 +32,17 @@ internal sealed partial class PythonHelpers {
         If(Intrinsic(IrIntrinsicOp.StrEquals, IrType.Bool, Ref(platform), new IrStrConst("windows")), Return(new IrStrConst(PySys.Platforms["windows"]))),
         Return(Ref(platform)));
     });
+
+  /// <summary>Whether the host is one of some platforms (#2052): <c>hasattr</c> of an attribute CPython has on those only.</summary>
+  public IrCall SysPlatformIs(PyPlatforms platforms) {
+    var names = new[] { (PyPlatforms.Linux, "linux"), (PyPlatforms.Windows, "windows"), (PyPlatforms.Darwin, "darwin") }.Where(pair => platforms.HasFlag(pair.Item1)).Select(pair => pair.Item2).ToList();
+    return this.Call("PySysPlatformIs_" + string.Join("_", names), IrType.Bool, [], made => {
+      var platform = Local("platform", IrType.String);
+      return Function(made, IrType.Bool, [], [platform],
+        new IrDeclare(platform, IrHost.Of(IrHostOp.Platform)),
+        Return(names.Select(name => (IrExpr)Intrinsic(IrIntrinsicOp.StrEquals, IrType.Bool, Ref(platform), new IrStrConst(name))).Aggregate((first, second) => Binary(IrBinaryOp.LogicalOr, first, second))));
+    });
+  }
 
   /// <summary><c>sys.stdout.write(s)</c> or <c>sys.stderr.write(s)</c>: the text written as it is, and its count of code points.</summary>
   public IrCall SysWrite(IrExpr text, bool error)

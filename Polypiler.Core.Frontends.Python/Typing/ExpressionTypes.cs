@@ -269,8 +269,15 @@ internal static class ExpressionTypes {
         return PyType.Int;
       case "float":
         return PyType.Float;
-      case "bool" or "any" or "all" or "isinstance":
+      case "bool" or "any" or "all" or "isinstance" or "hasattr":
         return PyType.Bool;
+      case "getattr":
+        // Of a module by a constant name (#2052): the attribute where every platform has it, the default where none has.
+        return AttributeTest.Of(call, scope.Module, scope.Resolve) switch {
+          { Where: PyPlatforms.All } test => Of(test.Read(call), scope),
+          { Where: PyPlatforms.None, Default: { } fallback } => Of(fallback, scope),
+          _ => PyType.Unknown
+        };
       case "str" or "chr" or "repr" or "format":
         return PyType.Str;
       case "bytes":
