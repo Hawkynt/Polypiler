@@ -52,7 +52,7 @@ public sealed class HostFilesBackendTests {
   [Test]
   public void CSharp_WritesTheNestedClassesOfTheFiles() {
     var text = CSharpEmitter.Emit(Every(), CSharpProfile.Net100).Single().Content;
-    Assert.That(text, Does.Contain("public sealed class HostFile").And.Contain("public sealed class IoError : global::System.IO.IOException")
+    Assert.That(text, Does.Contain("public sealed class HostFile").And.Contain("public class IoError : global::System.IO.IOException")
       .And.Contain("HostFile.Open(\"t.txt\", 1, 4, 3)").And.Contain(".ReadBytes(true)").And.Contain(".WriteText(").And.Contain("global::System.NotSupportedException"));
   }
 
