@@ -1,12 +1,9 @@
 name: Nightly
 
-# Fires on a merge to main. CI no longer runs on a push, because a pull request has to be green
-# before it can merge — so the code landing here has already been tested, and this builds it rather
-# than testing it again. Does NOT push to NuGet: publishing is release-only.
-#
-# The trade-off, stated plainly: a squash merge produces a commit no run ever saw. It carries the
-# pull request's tree onto a base that may have moved, so a semantic conflict between two separately
-# green pull requests would first show up here, as a failed nightly build.
+# Fires after the merge train lands on main: the train dispatches it, because a merge made with
+# GITHUB_TOKEN fires no push event. The code landing here already passed the full battery as exactly
+# this tree, so this builds it rather than testing it again. Does NOT push to NuGet: publishing is
+# release-only.
 on:
   push:
     branches: [main]

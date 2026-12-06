@@ -82,6 +82,22 @@ is not set) and `process.platform` mapped onto `linux`, `windows`, `darwin` and 
 no process: each host operation is refused once with "host operation '<name>' cannot be expressed in
 profile '<profile>': it has no process".
 
+The clock (#2067, #2068) works on every host and level, because `Date` is ECMAScript's own. The wall
+clock is `Date.now()` in nanoseconds: a `BigInt` from ES2020, below that the pair of halves, made
+exactly from the milliseconds in 16-bit pieces. The offset of the zone at an instant is
+`getTimezoneOffset()` of that instant, in whole seconds east of UTC. The monotonic clock is node's
+`process.hrtime.bigint()`, else `performance.now()`, else `Date.now()`, and it never goes below its last
+reading. A sleep blocks with `Atomics.wait` (the capability `Atomics.wait`, ES2017) where the thread may
+block, on node and in a worker. Where `Atomics.wait` throws (a browser's main thread), where
+`SharedArrayBuffer` is missing, and below ES2017, it waits busily on `Date.now()`. A busy wait also
+covers what `Atomics.wait` leaves of the length, so a sleep lasts at least as long as asked.
+
+| Level | Wall clock and offset | Monotonic clock | Sleep |
+| --- | --- | --- | --- |
+| ES5, ES2015, ES2016 | `Date`, nanoseconds as halves | `performance.now()` or `Date.now()`, as halves | busy wait on `Date.now()` |
+| ES2017 | `Date`, nanoseconds as halves | `performance.now()` or `Date.now()`, as halves | `Atomics.wait` where allowed, else busy wait |
+| ES2020, ES2022 | `Date`, nanoseconds as `BigInt` | `process.hrtime.bigint()`, `performance.now()` or `Date.now()` | `Atomics.wait` where allowed, else busy wait |
+
 The files (#1760) are node's synchronous `fs`, which `process.getBuiltinModule("fs")` gives an ES
 module and a script alike: `$fileOpen` returns an object of the descriptor, the mode and what is left to
 read; `$fileRead` decodes a text file at its first read (`TextDecoder` with `fatal` for UTF-8, a

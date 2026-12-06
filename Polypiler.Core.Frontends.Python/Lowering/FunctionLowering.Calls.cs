@@ -22,10 +22,19 @@ internal sealed partial class FunctionLowering {
     if (callee.Is("Attribute"))
       return this.AttributeCall(call, callee, expected);
 
+    if (this.TypeCall(callee))
+      return this.NewOfClass(call, callee);
+
+    if (this.TypeCall(call))
+      return this.ClassText(call);
+
     var name = callee.Text("id")!;
     var binding = this.Scope.Resolve(callee);
     if (this.Scope.FunctionNamed(callee) is { } function)
       return this.CallFunction(call, function, null);
+
+    if (this.Scope.Variable(callee) is { } callback)
+      return this.CallThrough(call, callback);
 
     if (binding is Binding.Class or Binding.Import && this.Scope.Class(callee) is { } type)
       return this.Construct(call, type);
@@ -38,18 +47,83 @@ internal sealed partial class FunctionLowering {
     return this.Builtin(call, name, expected);
   }
 
+  /// <summary>A call of a method: by the class of the object for a method a subclass redefines (#1933), unless the call names the method itself.</summary>
+  private static IrMethodCall MethodCall(IrType type, IrMethod method, IrExpr? receiver, IReadOnlyList<IrExpr> arguments, bool direct)
+    => new(type, method, receiver, arguments) { Kind = !method.IsVirtual ? IrMethodCallKind.Direct : direct ? IrMethodCallKind.Base : IrMethodCallKind.Virtual };
+
   /// <summary>A call of a function of the import: by name, through the value of a nested one, or as a method on a receiver.</summary>
-  private (IrExpr, PyType) CallFunction(PyNode call, FunctionModel function, IrExpr? receiver) {
+  private (IrExpr, PyType) CallFunction(PyNode call, FunctionModel function, IrExpr? receiver, bool direct = false) {
     var arguments = this.Bind(call, [.. function.Arguments], function.Qualified);
     var result = function.Returns;
     var type = PyTypes.Ir(result);
     if (function.Parent is not null)
       return (this.Effect(new IrInvoke(type, Ref(this.NestedLocal(function)), arguments)), result);
 
+    // The __init__ of a class in a hierarchy, called by super().__init__ or B.__init__(self), takes the object first (#1933).
+    if (function is { Name: "__init__", Owner.InHierarchy: true })
+      return (this.Effect(new IrCall(function.IrName, type, [receiver!, .. arguments])), result);
+
     if (function.Owner is { } owner)
-      return (this.Effect(new IrMethodCall(type, owner.IrMethods[function.Name], function.IsStatic ? null : receiver, arguments)), result);
+      return (this.Effect(MethodCall(type, owner.IrMethods[function.Name], function.IsStatic ? null : receiver, arguments, direct)), result);
 
     return (this.Effect(new IrCall(function.IrName, type, arguments)), result);
+  }
+
+  /// <summary>
+  /// <c>B.m(obj, …)</c> (#1933): the method of the class named, never an override, called on the object
+  /// given first, which is of the class or of a class derived from it.
+  /// </summary>
+  private (IrExpr, PyType) Unbound(PyNode call, ClassModel declared, FunctionModel method) {
+    var arguments = call.Nodes("args");
+    if (arguments.Count == 0 || arguments[0].Is("Starred"))
+      throw this.Unsupported(call, $"{this.Quote(call)} without the object first, which raises TypeError,");
+
+    var receiver = this.Value(arguments[0]);
+    if (receiver.Type.Kind != PyKind.Object || !receiver.Type.Class!.DerivesFrom(declared))
+      throw this.Unsupported(call, $"{this.Quote(call)} of a value of the type {receiver.Type}");
+
+    // A method a subclass redefines is called past its overrides only as super() would call it: from a method of a class below, on its own object.
+    if (method.Name != "__init__" && method.Owner!.IrMethods[method.Name].IsVirtual && !(this.Function is { Owner.Base: { } above, IsStatic: false, Parent: null }
+        && above.Method(method.Name) == method && arguments[0] is { Kind: "Name" } self && this.Scope.Variable(self) == this.Function.Parameters[0]))
+      throw this.Unsupported(call, $"{this.Quote(call)}, a method its subclasses redefine called other than as super() calls it,");
+
+    var rest = PyAst.Make("Call", call.Range, call.Node("func"), arguments.Skip(1).ToList(), call.Nodes("keywords"));
+    return this.CallFunction(rest, method, receiver.Value, direct: true);
+  }
+
+  /// <summary>
+  /// <c>super().m(…)</c> in a method of a class with a base (#1933): the method of the nearest base that
+  /// has it, never an override, called on the method's object; <c>super().__init__()</c> where no base
+  /// has one is <c>object.__init__</c>, which does nothing.
+  /// </summary>
+  private (IrExpr, PyType) Super(PyNode call, ClassModel @base, string name) {
+    var self = Ref(this.Local(this.Function.Parameters[0]));
+    if (@base.Method(name) is { IsStatic: false, IsProperty: false } method)
+      return this.CallFunction(call, method, self, direct: true);
+
+    if (name == "__init__" && call.Nodes("args").Count == 0 && call.Nodes("keywords").Count == 0)
+      return (Bool(false), PyType.None);
+
+    throw this.Unsupported(call, $"{this.Quote(call)}, which the bases of {this.Function.Owner!.Name} do not have as a method,");
+  }
+
+  /// <summary>
+  /// A call through a callback parameter (#1911): the function the parameter holds, called with the
+  /// arguments by position, each converted to the type the functions it can hold take.
+  /// </summary>
+  private (IrExpr, PyType) CallThrough(PyNode call, Variable callback) {
+    if (callback.Type.Kind != PyKind.Function)
+      throw this.Refuse(call.Node("func")!, PythonFrontend.EscapingFunctionDescriptor, SubsetCheck.Escaping(callback.Name) + $" (a value of the type {callback.Type} called: #753)");
+
+    var arguments = call.Nodes("args");
+    var parameters = callback.Type.Items;
+    if (call.Nodes("keywords").Count > 0 || arguments.Count != parameters.Count)
+      throw this.Refuse(call, PythonFrontend.UnsupportedFunctionDescriptor,
+        $"'{(call.Nodes("keywords").Count > 0 ? "keyword arguments" : $"{arguments.Count} arguments for a function of {parameters.Count}")} in {this.Quote(call)}' is not supported for functions by the Python frontend");
+
+    var values = arguments.Zip(parameters).Select(pair => this.Coerce(this.Value(pair.First, pair.Second), pair.Second, pair.First)).ToList();
+    var result = callback.Type.Element!;
+    return (this.Effect(new IrInvoke(PyTypes.Ir(result), Ref(this.Local(callback)), values)), result);
   }
 
   /// <summary>
@@ -124,9 +198,12 @@ internal sealed partial class FunctionLowering {
         : throw this.Refuse(callee, PythonFrontend.UnresolvedDescriptor, $"'{this.Quote(callee)}' is neither part of this import nor in the Python call map");
     }
 
-    // The inference refused every attribute of a class but its static methods.
+    // The inference refused every attribute of a class but its static methods and, called, its instance methods.
     if (owner.Is("Name") && this.Scope.Resolve(owner) == Binding.Class && this.Scope.Class(owner) is { } declared)
-      return this.CallFunction(call, declared.Method(name)!, null);
+      return declared.Method(name) is { IsStatic: false } unbound ? this.Unbound(call, declared, unbound) : this.CallFunction(call, declared.Method(name)!, null);
+
+    if (this.Scope.SuperClass(owner) is { } @base)
+      return this.Super(call, @base, name);
 
     if (owner.Is("Name") && owner.Text("id") == "int" && this.Scope.Resolve(owner) == Binding.BuiltIn)
       return name == "from_bytes" ? this.FromBytes(call) : throw this.Unsupported(callee, $"int.{name}");
@@ -135,6 +212,10 @@ internal sealed partial class FunctionLowering {
       return this.TemplateFormat(call, Constants.Text(owner));
 
     var receiver = this.Value(owner);
+    // An alias of a method of None (#1899) raises AttributeError where CPython reads the method, at the alias's assignment, not at its call.
+    if (receiver.Type.Kind == PyKind.Optional && call.Get(AliasExpansion.AliasField) is true)
+      throw this.Unsupported(call, $"the alias of the method {name} of {this.Quote(owner)}, a value that may be None, which CPython reads where the alias is assigned,");
+
     if (receiver.Type.Kind == PyKind.Optional)
       receiver = (this.Effect(this.Helpers.Unwrap(receiver.Value, PyTypes.Held(receiver.Type.Element!), this.DeclaredException("AttributeError"), $"'NoneType' object has no attribute '{name}'")), receiver.Type.Element!);
 
@@ -153,6 +234,8 @@ internal sealed partial class FunctionLowering {
     switch (receiver.Type.Kind) {
       case PyKind.Str when name == "encode":
         return this.Encode(call, receiver);
+      case PyKind.Bytes or PyKind.ByteArray when name == "decode":
+        return this.Decode(call, receiver);
       case PyKind.Int or PyKind.Bool when name == "to_bytes":
         return this.ToBytes(call, receiver);
       case PyKind.Object when receiver.Type.Class!.Method(name) is { IsProperty: false } method:
@@ -178,12 +261,19 @@ internal sealed partial class FunctionLowering {
     if (name == "print")
       return (this.Printed(call), PyType.None);
 
+    if (name is "hasattr" or "getattr")
+      return this.ModuleAttribute(call, name);
+
     if (this.SequenceBuiltin(call, name, expected) is { } sequence)
       return sequence;
+
+    if (name == "str" && (call.Nodes("args").Count > 1 || call.Nodes("keywords").Count > 0))
+      return this.StrOfBytes(call);
 
     var arguments = call.Nodes("args");
     var arity = name switch {
       "pow" or "divmod" or "isinstance" => (2, 2),
+      "next" => (1, 2),
       "int" or "float" or "bool" or "str" => (0, 1),
       "bytes" or "bytearray" => (0, 2),
       "range" => (1, 3),
@@ -201,10 +291,16 @@ internal sealed partial class FunctionLowering {
         return this.MakeBytes(call, name == "bytes");
       case "isinstance":
         return this.IsInstance(call);
+      case "iter":
+        return this.Iter(call);
+      case "next":
+        return this.Next(call);
       case "divmod" when arguments.Count == 2:
         return this.DivModValue(call);
       case "range" or "enumerate" or "zip" or "map" or "filter":
         return this.Iterable(call);
+      case "hash":
+        return (this.Hash(call, this.Value(arguments[0])), PyType.Int);
       case "int" or "float" or "bool" or "str" when arguments.Count == 0:
         return name switch {
           "int" => (Big(0), PyType.Int),
@@ -290,17 +386,17 @@ internal sealed partial class FunctionLowering {
     var classes = arguments[1].Is("Tuple") ? arguments[1].Nodes("elts") : [arguments[1]];
     IrExpr? result = null;
     foreach (var named in classes) {
-      if (!named.Is("Name"))
-        throw this.Unsupported(call, $"isinstance against {this.Quote(named)}");
-
       IrExpr test;
-      if (this.Scope.Resolve(named) == Binding.Class && this.Scope.Class(named) is { } declared && value.Type.Kind == PyKind.Object) {
+      if (this.Scope.ClassNamed(named) is { } declared && value.Type.Kind == PyKind.Object) {
         if (declared.Ir is null)
           ClassDeclarations.Exception(declared, this._context);
 
-        // LookupError is also IndexError and KeyError, which do not derive from the class declared for it.
+        // LookupError is also IndexError and KeyError, which do not derive from the class declared for it;
+        // in an import that decodes, ValueError is also the IR's error of invalid data, UnicodeDecodeError (#1854).
         test = value.Type.Class!.DerivesFrom(declared) ? Not(new IrIsNull(value.Value))
-          : Classes.Caught(declared).Select(caught => (IrExpr)new IrTypeTest(value.Value, IrType.Object(caught))).Aggregate((any, next) => Binary(IrBinaryOp.LogicalOr, any, next));
+          : this.Handled(declared).Select(handled => Selecting(value.Value, handled.Class, handled.Selects)).Aggregate((any, next) => Binary(IrBinaryOp.LogicalOr, any, next));
+      } else if (!named.Is("Name")) {
+        throw this.Unsupported(call, $"isinstance against {this.Quote(named)}");
       } else {
         var holds = named.Text("id") switch {
           "int" => value.Type.Kind is PyKind.Int or PyKind.Bool || (value.Type.Kind == PyKind.Enum && value.Type.Class!.Kind == ClassKind.IntEnum),
@@ -311,6 +407,8 @@ internal sealed partial class FunctionLowering {
           "bytearray" => value.Type.Kind == PyKind.ByteArray,
           "list" => value.Type.Kind == PyKind.List,
           "tuple" => value.Type.Kind == PyKind.Tuple,
+          "set" => value.Type is { Kind: PyKind.Set, IsFrozen: false },
+          "frozenset" => value.Type is { Kind: PyKind.Set, IsFrozen: true },
           _ => throw this.Unsupported(call, $"isinstance of a value of the type {value.Type} against {this.Quote(named)}")
         };
         if (value.Value is not (IrLocalRef or IrConst or IrStrConst))
@@ -333,11 +431,14 @@ internal sealed partial class FunctionLowering {
     if (module == "struct")
       return this.Struct(call, name);
 
-    if (module is "os" or "os.path")
+    if (module is "os" or "os.path" or "os.environ")
       return this.Os(call, module, name);
 
     if (module is "sys" or "sys.stdout" or "sys.stderr")
       return this.Sys(call, module, name);
+
+    if (module == "time")
+      return this.Time(call, name);
 
     if (module != "math" || call.Nodes("keywords").Count > 0)
       throw this.Refuse(call, PythonFrontend.UnresolvedDescriptor, $"'{module}.{name}' is neither part of this import nor in the Python call map");
