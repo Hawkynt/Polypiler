@@ -4,7 +4,6 @@ using System.Linq;
 using NUnit.Framework;
 using Polypiler.Core.IR;
 using Polypiler.Core.Legalize;
-using Polypiler.Core.Optimize.Passes;
 using Polypiler.Core.Recognize;
 
 namespace Polypiler.Tests.Variant;
@@ -273,8 +272,8 @@ public sealed class IrVariantTests {
     Assert.That(IrShape.IsTrapFreeNode(new IrVariantValue(R(V), IrVariantTag.I32)), Is.False);
     var trapping = new IrModule("M", [new IrFunction("F", true, IrType.I32, [V], [], new IrBlock([new IrReturn(new IrVariantValue(R(V), IrVariantTag.I32))]))]);
     var total = new IrModule("M", [new IrFunction("F", true, IrType.I32, [V], [], new IrBlock([new IrReturn(new IrVariantTagOf(R(V)))]))]);
-    Assert.That(IrEffects.Of(trapping, "F").MayTrap, Is.True);
-    Assert.That(IrEffects.Of(total, "F").MayTrap, Is.False);
+    Assert.That(IrEffectQuery.Of(trapping, "F").MayTrap, Is.True);
+    Assert.That(IrEffectQuery.Of(total, "F").MayTrap, Is.False);
   }
 
   [Test]
