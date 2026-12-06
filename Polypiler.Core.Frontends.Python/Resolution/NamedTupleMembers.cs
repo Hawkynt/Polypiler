@@ -63,7 +63,7 @@ internal static class NamedTupleMembers {
   }
 
   /// <summary>Every node of a tree, the node first.</summary>
-  private static IEnumerable<PyNode> Walk(PyNode node) {
+  internal static IEnumerable<PyNode> Walk(PyNode node) {
     yield return node;
     foreach (var (_, value) in node.Fields) {
       if (value is PyNode child) {
@@ -79,7 +79,7 @@ internal static class NamedTupleMembers {
   /// <summary>The members to add to a <c>NamedTuple</c> class - the methods and the assignment of <c>_fields</c> - those it defines itself left out.</summary>
   public static IEnumerable<PyNode> Of(ClassModel type, PyNode statement, SourceFile file, PyNode module) {
     var replaced = Walk(module).Where(node => node.Is("Attribute") && node.Text("attr")!.StartsWith(Replace, System.StringComparison.Ordinal)).Select(node => node.Text("attr")!).Distinct().ToList();
-    var source = Source(type, field => file.Quote(field.Node.Node("annotation")!), replaced);
+    var source = Source(type, field => field.Node.Node("annotation")! is var hint && hint.Text(FunctionalNamedTuples.HintText) is { } text ? text : file.Quote(hint), replaced);
     var parsed = PythonSyntax.Parse(source, 14).Module!;
     return parsed.Nodes("body")[0].Nodes("body").Select(member => Placed(member, statement.Range)).Where(member => Name(member) is var name && type.Method(name) is null && type.ClassAttribute(name) is null);
   }
@@ -133,7 +133,7 @@ internal static class NamedTupleMembers {
   }
 
   /// <summary>A node and every node inside it at one range.</summary>
-  private static PyNode Placed(PyNode node, PyRange? range)
+  internal static PyNode Placed(PyNode node, PyRange? range)
     => new(node.Kind, range, [.. node.Fields.Select(field => (field.Name, Placed(field.Value, range)))]);
 
   private static object? Placed(object? value, PyRange? range) => value switch {

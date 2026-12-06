@@ -44,6 +44,9 @@ internal sealed class PyLexer : Polypiler.Core.Syntax.ITokenSource<PyToken> {
     "except", "finally", "for", "from", "global", "if", "import", "in", "is", "lambda", "nonlocal", "not", "or", "pass", "raise",
     "return", "try", "while", "with", "yield"];
 
+  /// <summary>Whether a name is a keyword of the language, as <c>keyword.iskeyword</c> answers.</summary>
+  public static bool IsKeyword(string name) => _keywords.Contains(name);
+
   private readonly byte[] _b;
   private int _cur;
   private int _inp;

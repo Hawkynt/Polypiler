@@ -24,7 +24,7 @@ internal sealed record ModuleSource(string Name, SourceFile File, PyNode Tree, b
 /// at module level other than these, a docstring, <c>pass</c>, <c>from __future__ import</c> and the
 /// block under <c>if __name__ == "__main__":</c>, which a translation does not run, is refused.
 /// </summary>
-internal sealed partial class Collector(Func<string, ModuleSource?> locate, Dictionary<PyNode, Variable> bound, List<Diagnostic> diagnostics) {
+internal sealed partial class Collector(Func<string, ModuleSource?> locate, Dictionary<PyNode, Variable> bound, List<Diagnostic> diagnostics, NamedTupleShapes? shapes = null) {
 
   private readonly Dictionary<string, ModuleModel> _modules = [];
   private readonly HashSet<string> _loading = [];
@@ -37,7 +37,8 @@ internal sealed partial class Collector(Func<string, ModuleSource?> locate, Dict
 
   /// <summary>Collects a module and every module of the import it imports.</summary>
   public ModuleModel Collect(ModuleSource source, bool main) {
-    var tree = NamedTupleMembers.Expand(CallbackExpansion.Expand(AliasExpansion.Expand(WithExpansion.Expand(source.Tree))));
+    var tree = CallbackExpansion.Expand(AliasExpansion.Expand(WithExpansion.Expand(source.Tree)));
+    tree = NamedTupleMembers.Expand(FunctionalNamedTuples.Expand(tree, source.Name, source.File, shapes ?? new(), diagnostics));
     var module = new ModuleModel(source.Name, source.File, tree) { IsMain = main, IsPackage = source.IsPackage };
     this._modules[source.Name] = module;
     this._loading.Add(source.Name);

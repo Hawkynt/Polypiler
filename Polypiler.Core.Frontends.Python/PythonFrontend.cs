@@ -353,14 +353,23 @@ public static class PythonFrontend {
   private static Diagnostic Refusal(string path, PyError error)
     => SyntaxErrorDescriptor.At($"{error.Type}: {error.Text}", path, System.Math.Max(1, error.Line), System.Math.Max(1, error.Column));
 
-  private static PythonImportResult Run(string path, string source, PyNode tree, PythonImportOptions options) {
+  private static PythonImportResult Run(string path, string source, PyNode tree, PythonImportOptions options, NamedTupleShapes? shapes = null) {
+    shapes ??= new();
     var diagnostics = new List<Diagnostic>();
     var bound = new Dictionary<PyNode, Variable>(ReferenceEqualityComparer.Instance);
     var name = Path.GetFileNameWithoutExtension(path);
     var locate = Locator(path, options, diagnostics);
-    var collector = new Collector(locate, bound, diagnostics);
+    var collector = new Collector(locate, bound, diagnostics, shapes);
     var main = collector.Collect(new ModuleSource(name, new SourceFile(path, source), tree), true);
     var modules = collector.Modules;
+    // A namedtuple of the import (#2081): a first pass types its fields as the calls give them, the second declares it with those types.
+    if (shapes.Found && !shapes.Probing && !shapes.Probed) {
+      shapes.Probing = true;
+      _ = Run(path, source, tree, options, shapes);
+      (shapes.Probing, shapes.Probed) = (false, true);
+      return Run(path, source, tree, options, shapes);
+    }
+
     ModuleDeletions.Check(modules, diagnostics);
     if (main.Functions.Count == 0 && main.Classes.Count == 0 && diagnostics.Count == 0)
       diagnostics.Add(main.File.At(main.Node, UnsupportedStatementDescriptor, "statement 'a module without a function' is not supported by the Python frontend"));
@@ -397,8 +406,17 @@ public static class PythonFrontend {
         foreach (var function in module.AllFunctions)
           new DefiniteAssignment(module.File, function, bound, diagnostics).Run();
 
-    if (diagnostics.Count == 0)
+    var inferred = diagnostics.Count == 0;
+    if (inferred)
       new TypeInference(modules, bound, diagnostics).Run();
+
+    // The first pass of a namedtuple ends with its types, where the import got as far as typing them; else the second reports what stopped it.
+    if (shapes.Probing) {
+      if (inferred)
+        shapes.Harvest(modules);
+
+      return new(null, [.. diagnostics], [], []);
+    }
 
     var lowered = new List<IrFunction>();
     var globals = new List<IrGlobal>();
