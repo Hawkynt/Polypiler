@@ -343,7 +343,7 @@ public static partial class PyHelpers {
       BuildTupleConstructor(), BuildKind(), BuildTypeName(), BuildIntOf(), BuildFloatOf(numbers), BuildMakeTuple(), BuildItems(), BuildJoin(), BuildRepeat(),
       BuildAdd(), BuildSubtract(), BuildMultiply(), BuildTrueDivide(numbers), BuildFloorDivide(numbers), BuildModulo(numbers), BuildPower(numbers), BuildBits(),
       BuildNegate(), BuildPositive(), BuildInvert(), BuildTruthy(), BuildEqual(numbers), BuildSequenceEqual(), BuildOrder(), BuildCompare(numbers),
-      BuildSequenceCompare(), BuildIs(), BuildStr(), BuildRepr(), BuildIntText(), BuildFloatRepr(), BuildStrRepr(), BuildPrintable(), BuildFormat(numbers), .. BuildFormatting(numbers),
+      BuildSequenceCompare(), BuildIs(), BuildStr(), BuildRepr(), BuildFloatRepr(), BuildStrRepr(), BuildPrintable(), BuildFormat(numbers), .. BuildFormatting(numbers),
       BuildToInt(numbers), BuildToFloat(), BuildParseInt(), BuildParseFloat(), BuildDigits(), BuildLower(), .. BuildCasing()
     ];
     return functions.Concat(numbers.Functions).ToDictionary(function => function.Name, StringComparer.Ordinal);
@@ -773,18 +773,6 @@ public static partial class PyHelpers {
         Increment(i)),
       If(All2(Ir.Equal(Ref(k), Int32(KindTuple)), Ir.Equal(Ref(n), Int32(1))), Append(r, Text(","))),
       Return(Cat(Ref(r), Choose(Ir.Equal(Ref(k), Int32(KindList)), Text("]"), Text(")")))));
-  }
-
-  /// <summary>The decimal digits of an <c>int</c>, eighteen at a time.</summary>
-  private static IrFunction BuildIntText() {
-    var n = Local("n", _big);
-    var chunk = Big(BigInteger.Pow(10, 18));
-    IrExpr Digits(IrExpr value) => Intrinsic(IrIntrinsicOp.FormatEcma, _str, new IrConvert(IrType.I64, value, IrConversion.Wrap));
-    return Function(IntText, _str, [n],
-      If(Less(Ref(n), Big(0)), Return(Cat(Text("-"), Call(IntText, _str, new IrUnary(IrUnaryOp.Negate, Ref(n)))))),
-      If(Less(Ref(n), chunk), Return(Digits(Ref(n)))),
-      Return(Cat(Call(IntText, _str, Binary(IrBinaryOp.Divide, Ref(n), chunk)),
-        Intrinsic(IrIntrinsicOp.StrPadStart, _str, Digits(Binary(IrBinaryOp.Remainder, Ref(n), chunk)), Int32(18), Text("0")))));
   }
 
   /// <summary>

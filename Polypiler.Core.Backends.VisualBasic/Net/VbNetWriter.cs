@@ -225,7 +225,7 @@ internal sealed partial class VbNetWriter(VisualBasicProfile profile, VbNetCapab
     this.BeginFunction(function.Name, [this._functions[function.Name]]);
     var parameters = function.Parameters.Select(parameter => new VnParameter(this.LocalName(parameter), this.TypeName(parameter.Type))).ToList();
     var body = this.Statements(function.Body);
-    var isFunction = function.ReturnType != IrType.Void;
+    var isFunction = function.ReturnType.Representation != IrType.Void;
     if (isFunction && body is not [.., VnReturn or VnThrow])
       body.Add(new VnReturn(this.Default(function.ReturnType)));
 

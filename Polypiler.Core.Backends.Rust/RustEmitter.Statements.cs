@@ -176,7 +176,7 @@ public static partial class RustEmitter {
         case IrExprStmt expression: {
           var written = this.Expression(expression.Expression);
           // A call that propagates inside a try body, its value unused: the error alone, if let Err(error) = f(x) { break 't0 error; }.
-          if (written is RsMatch { Arms: [{ Patterns: ["Ok(value)"] }, { Patterns: ["Err(error)"] } failure] } propagated && expression.Expression.Type != IrType.Void)
+          if (written is RsMatch { Arms: [{ Patterns: ["Ok(value)"] }, { Patterns: ["Err(error)"] } failure] } propagated && expression.Expression.Type.Representation != IrType.Void)
             written = new RsIf(new RsLetCondition("Err(error)", propagated.Scrutinee), new RsBlock([new RsExpressionStatement(failure.Body)], null), null);
           into.Add(new RsExpressionStatement(written));
           return Diverges(into[^1]);
@@ -471,7 +471,7 @@ public static partial class RustEmitter {
     /// any other three statements.
     /// </summary>
     private RsStatement? InclusiveLoop(IReadOnlyList<IrStmt> statements, int index) {
-      if (index + 2 >= statements.Count || statements[index] is not IrDeclare { Initializer: { } empty } flag || flag.Local.Type != IrType.Bool
+      if (index + 2 >= statements.Count || statements[index] is not IrDeclare { Initializer: { } empty } flag || flag.Local.Type.Representation != IrType.Bool
         || statements[index + 1] is not IrDeclare { Initializer: { } start, Local: { Type.IsInteger: true } local })
         return null;
 

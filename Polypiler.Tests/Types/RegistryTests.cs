@@ -15,8 +15,8 @@ using Polypiler.Tooling.Spec;
 namespace Polypiler.Tests.Types;
 
 /// <summary>
-/// The semantic type registry (#133): spellings, the integer family, aliases, conversion contracts and
-/// representation bindings, and the refusals PLY0200 to PLY0204. The rows of the work order's test
+/// The semantic type registry (#133): spellings, the integer family, aliases, conversion contracts,
+/// and the refusals PLY0200 to PLY0204. The rows of the work order's test
 /// design are named in the comments.
 /// </summary>
 [TestFixture]
@@ -380,17 +380,6 @@ public sealed class RegistryTests {
         Assert.That(type.AlignmentBits, Is.EqualTo((long)body["layout"]!["alignment"]! * 8), path);
         Assert.That(type.IsSigned, Is.EqualTo((string)body["signedness"]! == "signed"), path);
       }
-    });
-  }
-
-  // The representation binding.
-  [Test]
-  public void ABinding_DefaultsToTheSemanticTypeOnEveryLayer() {
-    var binding = RepresentationBinding.Of(TypeRegistry.CreateDefault().Require("i64"));
-    Assert.Multiple(() => {
-      Assert.That(binding.MinimumBits, Is.EqualTo(64));
-      Assert.That(new[] { binding.Semantic, binding.Storage, binding.Execution, binding.Abi }, Is.All.EqualTo(new TypeId("i64")));
-      Assert.That(() => RepresentationBinding.Of(null!), Throws.ArgumentNullException);
     });
   }
 

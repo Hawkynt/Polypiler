@@ -46,12 +46,13 @@ internal sealed partial class PerlLowerer {
         break;
       }
       case '@': {
-        var local = this.DeclareLocal(variable.Name, IrType.List(IrType.I64), variable.Lexical);
+        // An array declared without a value holds scalars of any kind (#2000); the framework narrows its elements.
+        var local = this.DeclareLocal(variable.Name, IrType.List(IrType.Variant), variable.Lexical);
         statements.Add(new IrDeclare(local, new IrCollection(IrCollectionOp.ListNew, local.Type, [])));
         break;
       }
       default: {
-        var local = this.DeclareLocal(variable.Name, IrType.Map(IrType.String, IrType.I64, MapOrder.Insertion), variable.Lexical);
+        var local = this.DeclareLocal(variable.Name, IrType.Map(IrType.String, IrType.Variant, MapOrder.Insertion), variable.Lexical);
         statements.Add(new IrDeclare(local, new IrCollection(IrCollectionOp.MapNew, local.Type, [])));
         break;
       }
@@ -171,34 +172,45 @@ internal sealed partial class PerlLowerer {
   private bool LowerListAssign(PerlExpr rhsList, IReadOnlyList<PerlExpr> lhsItems, List<IrStmt> statements) {
     var rhsItems = ListItems(rhsList);
 
-    // A single array target: `my @a = (1, 2, 3);`
+    // A single array target: `my @a = (1, 2, 3);`, `@m = (0, @l)`.
     if (lhsItems is [PerlVariable { Sigil: '@', Lexical: { } arrSlot } array]) {
-      var exprs = rhsItems.Select(e => this.LiftExpr(e, PerlWant.List)).ToArray();
-      var elemType = exprs.Length > 0 ? exprs[0].Type : IrType.I64;
-      var listType = IrType.List(elemType);
-      var init = new IrCollection(IrCollectionOp.ListOf, listType, exprs.Select(e => this.ToType(e, elemType)).ToArray());
-      if (this.TryLocal(arrSlot, out var existing))
-        statements.Add(new IrAssign(existing, init));
+      // An array declared before keeps its element type.
+      var declared = this.TryLocal(arrSlot, out var existing);
+      var init = this.ListOfItems(rhsItems, statements, declared ? existing!.Type.Element : null);
+      if (declared)
+        statements.Add(new IrAssign(existing!, init));
       else {
-        var local = this.DeclareLocal(array.Name, listType, arrSlot);
+        var local = this.DeclareLocal(array.Name, init.Type, arrSlot);
         statements.Add(new IrDeclare(local, init));
       }
       return true;
     }
 
-    // A single hash target: `my %h = (a => 1, b => 2);`
+    // A single hash target: `my %h = (a => 1, b => 2);`, `%k = (%h, c => 3)`.
     if (lhsItems is [PerlVariable { Sigil: '%', Lexical: { } hashSlot } hash]) {
-      var pairs = rhsItems.Select(e => this.LiftExpr(e, PerlWant.List)).ToArray();
-      var valType = pairs.Length >= 2 ? pairs[1].Type : IrType.I64;
-      var mapType = IrType.Map(IrType.String, valType, MapOrder.Insertion);
-      var existed = this.TryLocal(hashSlot, out var local);
-      if (!existed) {
-        local = this.DeclareLocal(hash.Name, mapType, hashSlot);
-        statements.Add(new IrDeclare(local, new IrCollection(IrCollectionOp.MapNew, mapType, [])));
+      var items = rhsItems.Select(item => (Hash: item is PerlVariable { Sigil: '%' } or PerlDeref { Sigil: '%' }, Value: this.LiftExpr(item, PerlWant.List))).ToArray();
+      var valType = HashValueType(items, rhsItems);
+      // A hash that exists is replaced: its new pairs are gathered first, as they may read it (#1915).
+      var existed = this.TryLocal(hashSlot, out var target);
+      var mapType = existed ? target.Type : IrType.Map(IrType.String, valType, MapOrder.Insertion);
+      var local = existed ? this.TempLocal(mapType, "_copy") : this.DeclareLocal(hash.Name, mapType, hashSlot);
+      statements.Add(new IrDeclare(local, new IrCollection(IrCollectionOp.MapNew, mapType, [])));
+      IrExpr? key = null;
+      foreach (var (isHash, value) in items) {
+        if (isHash) {
+          var (k, v) = (this.TempLocal(IrType.String, "_k"), this.TempLocal(value.Type.Element!, "_v"));
+          statements.Add(new IrForEachCollection(value, EnumerationMode.Live, k, v, new([new IrExprStmt(new IrCollection(IrCollectionOp.MapPut, IrType.Void,
+            [new IrLocalRef(local), new IrLocalRef(k), this.ToType(new IrLocalRef(v), mapType.Element!)]))])));
+        } else if (key is null)
+          key = value;
+        else {
+          // A key is its text: `10 => 3` stores the key "10" (#1961).
+          statements.Add(new IrExprStmt(new IrCollection(IrCollectionOp.MapPut, IrType.Void, [new IrLocalRef(local), this.ToStringExpr(key), this.ToType(value, mapType.Element!)])));
+          key = null;
+        }
       }
-      for (var i = 0; i + 1 < pairs.Length; i += 2)
-        statements.Add(new IrExprStmt(new IrCollection(IrCollectionOp.MapPut, IrType.Void,
-          [new IrLocalRef(local), pairs[i], this.ToType(pairs[i + 1], valType)])));
+      if (existed)
+        statements.Add(new IrAssign(target, new IrLocalRef(local)));
       return true;
     }
 
@@ -219,6 +231,69 @@ internal sealed partial class PerlLowerer {
     }
 
     return false;
+  }
+
+  /// <summary>Whether an item of a list is an array, which perl interpolates into the list as its elements.</summary>
+  private static bool IsArrayItem(PerlExpr item) => item is PerlVariable { Sigil: '@' } or PerlDeref { Sigil: '@' };
+
+  /// <summary>
+  /// A new list of the items of a list assigned to an array, in order: a scalar as one element, an array
+  /// as its elements (perlop, "List value constructors"), all of the element type of the first item.
+  /// A list with an array among its items is gathered into a list of its own first, so that the target
+  /// may stand on the right side (#1915). An array of another element type is refused.
+  /// </summary>
+  private IrExpr ListOfItems(IReadOnlyList<PerlExpr> rhsItems, List<IrStmt> statements, IrType? held = null) {
+    var items = rhsItems.Select(item => (Spread: IsArrayItem(item), Value: this.LiftExpr(item, PerlWant.List))).ToArray();
+    var types = items.Select(item => item.Spread ? item.Value.Type.Element! : item.Value.Type).ToArray();
+    // The items share one type, the wider of numbers of one kind, or are scalars of any kind (#1953).
+    var elemType = held ?? (types.Length > 0 ? types.Skip(1).Aggregate(types[0], (shared, type) => this.CommonOrVariant(Sample(shared), Sample(type))) : IrType.I64);
+    IrExpr Converted(IrExpr value) => held is null ? this.ToCommon(value, elemType) : this.ToType(value, elemType);
+    var listType = IrType.List(elemType);
+    if (!items.Any(item => item.Spread))
+      return new IrCollection(IrCollectionOp.ListOf, listType, [.. items.Select(item => Converted(item.Value))]);
+
+    var copy = this.TempLocal(listType, "_copy");
+    statements.Add(new IrDeclare(copy, new IrCollection(IrCollectionOp.ListNew, listType, [])));
+    foreach (var (spread, value) in items) {
+      if (!spread) {
+        statements.Add(new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(copy), Converted(value)])));
+        continue;
+      }
+      var inner = value.Type.Element!;
+      // The elements of an array among scalars of any kind are boxed one by one.
+      if (inner != elemType && !(elemType.IsVariant && held is null))
+        throw this.Fail(PerlFrontend.ArrayUnsupported, $"an array of {inner} in a list of {elemType}");
+      var element = this.TempLocal(inner, "_e");
+      var source = value.Type.IsArray ? new IrCollection(IrCollectionOp.ListFromArray, IrType.List(inner), [value]) : value;
+      statements.Add(new IrForEachCollection(source, EnumerationMode.Live, element, null,
+        new([new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(copy), Converted(new IrLocalRef(element))]))])));
+    }
+    return new IrLocalRef(copy);
+  }
+
+  /// <summary>
+  /// The type of the values of a list assigned to a hash: that of the first value, a scalar after a key or
+  /// the values of a hash. A hash where a value stands, an array, or a key without its value is refused:
+  /// the list would not pair up as the frontend reads it (#1915).
+  /// </summary>
+  private IrType HashValueType(IReadOnlyList<(bool Hash, IrExpr Value)> items, IReadOnlyList<PerlExpr> rhsItems) {
+    if (rhsItems.Any(IsArrayItem))
+      throw this.Fail(PerlFrontend.HashOrderUnsupported, "an array assigned to a hash");
+    IrType? valType = null;
+    var position = 0;
+    foreach (var (isHash, value) in items) {
+      if (isHash) {
+        if (position % 2 == 1)
+          throw this.Fail(PerlFrontend.HashOrderUnsupported, "a hash where a value of a list assigned to a hash stands");
+        valType ??= value.Type.Element;
+        continue;
+      }
+      if (position++ % 2 == 1)
+        valType ??= value.Type;
+    }
+    if (position % 2 == 1)
+      throw this.Fail(PerlFrontend.HashOrderUnsupported, "an odd number of elements assigned to a hash");
+    return valType ?? IrType.I64;
   }
 
   private IrExpr LowerScalarContext(PerlExpr inner) {
@@ -368,6 +443,43 @@ internal sealed partial class PerlLowerer {
     this.EmitHashStore(current, element.Index, value, statements);
   }
 
+  /// <summary>
+  /// <c>push @a, LIST;</c> or <c>unshift @a, LIST;</c> as a statement (#1952, perlfunc): every value of
+  /// the list is added, in order - at the end, or in front with the first value first - and an array
+  /// among them adds its elements, as they were before the statement. <see langword="false"/> where the
+  /// target is no list, which <see cref="LowerListMutation"/> refuses.
+  /// </summary>
+  private bool LowerAddStatement(PerlCall op, List<IrStmt> statements) {
+    var kids = op.Arguments!;
+    var target = this.LiftExpr(kids[0], PerlWant.List);
+    if (!target.Type.IsList)
+      return false;
+    var elemType = target.Type.Element!;
+    var list = this.TempLocal(target.Type, "_target");
+    statements.Add(new IrDeclare(list, target));
+    var front = op.Name == "unshift";
+    var at = front ? this.TempLocal(IrType.I32, "_at") : null;
+    if (at is not null)
+      statements.Add(new IrDeclare(at, new IrConst(IrType.I32, 0)));
+    IEnumerable<IrStmt> Add(IrExpr value) => at is null
+      ? [new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(list), this.ToType(value, elemType)]))]
+      : [new IrExprStmt(new IrCollection(IrCollectionOp.ListInsert, IrType.Void, [new IrLocalRef(list), new IrLocalRef(at), this.ToType(value, elemType)])),
+        new IrAssign(at, new IrBinary(IrBinaryOp.Add, new IrLocalRef(at), new IrConst(IrType.I32, 1)))];
+    foreach (var kid in kids.Skip(1)) {
+      if (kid is not (PerlVariable { Sigil: '@' } or PerlDeref { Sigil: '@' })) {
+        statements.AddRange(Add(this.LiftExpr(kid, PerlWant.List)));
+        continue;
+      }
+      // The elements are copied first, so that `push @a, @a` adds each once.
+      var values = this.LiftExpr(kid, PerlWant.List);
+      var copy = new IrCollection(IrCollectionOp.ListFromArray, IrType.List(values.Type.Element!),
+        [values.Type.IsArray ? values : new IrCollection(IrCollectionOp.ListCopyToArray, IrType.Array(values.Type.Element!), [values])]);
+      var element = this.TempLocal(values.Type.Element!, "_e");
+      statements.Add(new IrForEachCollection(copy, EnumerationMode.Live, element, null, new([.. Add(new IrLocalRef(element))])));
+    }
+    return true;
+  }
+
   private IrExpr LowerListMutation(PerlCall op) {
     var kids = op.Arguments ?? [];
     if (kids.Count == 0)
@@ -377,6 +489,9 @@ internal sealed partial class PerlLowerer {
       throw this.Fail(PerlFrontend.ArrayUnsupported, $"{op.Name} on non-list {target.Type}");
 
     var elemType = target.Type.Element!;
+    // As a value only one value is added here; several, or an array, only as a statement (#1952).
+    if (op.Name is "push" or "unshift" && (kids.Count > 2 || kids.Count == 2 && kids[1] is PerlVariable { Sigil: '@' } or PerlDeref { Sigil: '@' }))
+      throw this.Fail(PerlFrontend.ArrayUnsupported, $"{op.Name} of several values as a value");
     if (op.Name == "push" && kids.Count >= 2)
       return new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [target, this.ToType(this.LiftExpr(kids[1], PerlWant.List), elemType)]);
     if (op.Name == "pop")

@@ -47,6 +47,9 @@ internal sealed partial class PerlLowerer {
   private readonly Dictionary<string, (string Package, string Name, PerlSub Sub, bool IsPublic)> _subs = new(StringComparer.Ordinal);
   private readonly Dictionary<string, IrFunction> _loweredFunctions = new(StringComparer.Ordinal);
   private readonly Dictionary<string, (IrType ReturnType, List<IrType> ParamTypes)> _signatures = new(StringComparer.Ordinal);
+
+  /// <summary>The position of the array each sub unpacks its <c>@_</c> into, which takes every argument from there on (#2001).</summary>
+  private readonly Dictionary<(string Package, string Name), int> _slurping = [];
   private readonly List<IrTypeDeclaration> _types = [];
   private readonly Dictionary<string, IrClassType> _recordTypes = new(StringComparer.Ordinal);
   private readonly List<IrGlobal> _globals = [];
@@ -501,6 +504,8 @@ internal sealed partial class PerlLowerer {
       foreach (var target in unpack.Variables) {
         if (target.Sigil is '$' or '@') {
           var lex = target.Name;
+          if (target.Sigil == '@')
+            this._slurping.TryAdd((package, name), parameters.Count);
           var ptype = this.ProvenParameter(sub, package, name, parameters.Count, target.Lexical, this.ResolveParamType(package, name, lex, target.Sigil == '@'));
           var param = new IrLocal(lex, ptype);
           if (!this._variables.TryAdd(target.Lexical!, param))
@@ -654,7 +659,8 @@ internal sealed partial class PerlLowerer {
   private IrType ResolveParamType(string package, string func, string paramName, bool isArray) {
     if (this._contracts.TryGetType(package, this.Original(package, func), paramName, out var type))
       return type;
-    return isArray ? IrType.List(IrType.I64) : IrType.Variant;
+    // An array a sub unpacks its arguments into holds scalars of any kind, as perl's does (#2001).
+    return isArray ? IrType.List(IrType.Variant) : IrType.Variant;
   }
 
   private IrLocal DeclareLocal(string name, IrType type, PerlLexical? lexical = null) {
@@ -746,6 +752,8 @@ internal sealed partial class PerlLowerer {
     var entry = this._subs[lookupKey];
     var irTarget = this.IrFunctionName(entry.Package, entry.Name);
     var (retType, parameterTypes) = this._signatures[lookupKey];
+    if (this._slurping.TryGetValue((entry.Package, entry.Name), out var slurp) && slurp < args.Count)
+      args = [.. args.Take(slurp), this.Slurped(args.Skip(slurp).ToList(), parameterTypes[slurp])];
     // A sub called with fewer arguments than it unpacks sees undef in the rest.
     for (var i = args.Count; i < parameterTypes.Count; ++i)
       args.Add(DefaultExpr(parameterTypes[i]));
@@ -757,6 +765,47 @@ internal sealed partial class PerlLowerer {
       return new IrCall(irTarget, retType, passed);
     return this.CallDroppingExtras(irTarget, retType, passed, extra);
   }
+
+  /// <summary>
+  /// The arguments a call passes from the array a sub unpacks its <c>@_</c> into on (#2001): perl
+  /// flattens them, an array by its elements and a hash by its keys and values, into a new array, so
+  /// the sub's array is a copy whatever it is passed. Scalars alone make the list in place; anything
+  /// flattened goes through a function of the module that takes every argument once, in its order.
+  /// </summary>
+  private IrExpr Slurped(List<IrExpr> arguments, IrType list) {
+    var element = list.Element!;
+    if (!arguments.Any(Flattens))
+      return new IrCollection(IrCollectionOp.ListOf, list, [.. arguments.Select(argument => this.ToType(argument, element))]);
+    var name = "PerlSlurp_" + string.Join('_', arguments.Prepend(new IrNone(list)).Select(argument => new string([.. argument.Type.ToString().Select(c => char.IsLetterOrDigit(c) ? c : '_')])));
+    return this.CallGenerated(name, () => {
+      var parameters = arguments.Select((argument, index) => new IrLocal($"a{index}", argument.Type)).ToList();
+      var result = new IrLocal("items", list);
+      var locals = new List<IrLocal> { result };
+      IrStmt Add(IrExpr item) => new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(result), this.ToType(item, element)]));
+      var body = new List<IrStmt> { new IrDeclare(result, new IrCollection(IrCollectionOp.ListNew, list, [])) };
+      foreach (var parameter in parameters) {
+        var type = parameter.Type;
+        if (!Flattens(new IrLocalRef(parameter))) {
+          body.Add(Add(new IrLocalRef(parameter)));
+          continue;
+        }
+        IrExpr source = type.IsArray ? new IrCollection(IrCollectionOp.ListFromArray, IrType.List(type.Element!), [new IrLocalRef(parameter)]) : new IrLocalRef(parameter);
+        var map = type.Kind == IrTypeKind.Map;
+        var key = new IrLocal($"k{locals.Count}", map ? type.Key! : type.Element!);
+        var value = map ? new IrLocal($"v{locals.Count}", type.Element!) : null;
+        locals.Add(key);
+        if (value is not null)
+          locals.Add(value);
+        IrStmt[] adds = value is null ? [Add(new IrLocalRef(key))] : [Add(new IrLocalRef(key)), Add(new IrLocalRef(value))];
+        body.Add(new IrForEachCollection(source, EnumerationMode.Checked, key, value, new IrBlock(adds)));
+      }
+      body.Add(new IrReturn(new IrLocalRef(result)));
+      return new IrFunction(name, false, list, parameters, locals, new IrBlock(body));
+    }, [.. arguments]);
+  }
+
+  /// <summary>Whether perl flattens an argument into the list it passes: an array or a hash, not a scalar.</summary>
+  private static bool Flattens(IrExpr argument) => argument.Type is { IsList: true } or { IsArray: true } or { Kind: IrTypeKind.Map };
 
   /// <summary>
   /// A call with more arguments than the sub unpacks (#1765): perl passes them in <c>@_</c>, which the
@@ -789,8 +838,9 @@ internal sealed partial class PerlLowerer {
     if (type.IsInteger) return new IrConst(type, 0);
     if (type == IrType.String) return new IrStrConst("");
     if (type.IsOptional) return new IrNone(type);
-    if (type.IsNullable) return new IrNull(type);
+    // An array not passed is empty, not missing (#2001).
     if (type.IsList) return new IrCollection(IrCollectionOp.ListNew, type, []);
+    if (type.IsNullable) return new IrNull(type);
     return new IrCollection(IrCollectionOp.MapNew, type, []);
   }
 
@@ -809,6 +859,10 @@ internal sealed partial class PerlLowerer {
       return new IrConditional(value, new IrConst(target, 1), new IrConst(target, 0));
     if (target == IrType.Bool)
       return this.Truth(value);
+    // A number with a fraction where only integers are held, an element of an array of integers that
+    // `/=` divides: perl keeps the fraction, which the element cannot.
+    if (value.Type.IsFloat && target.IsInteger)
+      throw this.Fail(PerlFrontend.ScalarUnsupported, $"storing {value.Type} where {target} is held");
     if (value.Type.IsNumeric && target.IsNumeric)
       return PerlBounds.Promote(value, target);
     throw this.Fail(PerlFrontend.ScalarUnsupported, $"converting {value.Type} to {target}");
