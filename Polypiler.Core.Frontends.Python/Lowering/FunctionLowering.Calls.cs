@@ -377,17 +377,16 @@ internal sealed partial class FunctionLowering {
     var classes = arguments[1].Is("Tuple") ? arguments[1].Nodes("elts") : [arguments[1]];
     IrExpr? result = null;
     foreach (var named in classes) {
-      if (!named.Is("Name"))
-        throw this.Unsupported(call, $"isinstance against {this.Quote(named)}");
-
       IrExpr test;
-      if (this.Scope.Resolve(named) == Binding.Class && this.Scope.Class(named) is { } declared && value.Type.Kind == PyKind.Object) {
+      if (this.Scope.ClassNamed(named) is { } declared && value.Type.Kind == PyKind.Object) {
         if (declared.Ir is null)
           ClassDeclarations.Exception(declared, this._context);
 
         // LookupError is also IndexError and KeyError, which do not derive from the class declared for it.
         test = value.Type.Class!.DerivesFrom(declared) ? Not(new IrIsNull(value.Value))
           : Classes.Caught(declared).Select(caught => (IrExpr)new IrTypeTest(value.Value, IrType.Object(caught))).Aggregate((any, next) => Binary(IrBinaryOp.LogicalOr, any, next));
+      } else if (!named.Is("Name")) {
+        throw this.Unsupported(call, $"isinstance against {this.Quote(named)}");
       } else {
         var holds = named.Text("id") switch {
           "int" => value.Type.Kind is PyKind.Int or PyKind.Bool || (value.Type.Kind == PyKind.Enum && value.Type.Class!.Kind == ClassKind.IntEnum),

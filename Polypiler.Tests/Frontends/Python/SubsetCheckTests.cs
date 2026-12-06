@@ -21,10 +21,9 @@ public sealed class SubsetCheckTests {
     return PythonOutcome.Interpreted(module, new PythonCall(function, arguments));
   }
 
-  /// <summary>An exception class imported from another module is no class the subset check knows, so raising or catching it is refused; so is a plain class imported. Each is refused with exactly these diagnostics.</summary>
-  [TestCase("from helper import Oops\n\ndef f(n: int) -> int:\n    try:\n        if n > 0:\n            raise Oops(\"x\")\n        return 0\n    except Oops:\n        return 1\n", "class Oops(Exception):\n    pass\n", "snippet.py(8,12): error PLY1843: exception construct 'except Oops, which names no exception class' is not supported by the Python frontend")]
+  /// <summary>A plain class imported from another module is no exception: raising or catching it is refused. Each is refused with exactly these diagnostics.</summary>
   [TestCase("from helper import Plain\n\ndef f(n: int) -> int:\n    try:\n        return 0\n    except Plain:\n        return 1\n", "class Plain:\n    def __init__(self) -> None:\n        self.v = 1\n", "snippet.py(6,12): error PLY1843: exception construct 'except Plain, which names no exception class' is not supported by the Python frontend")]
-  [TestCase("from helper import Plain\n\ndef f(n: int) -> int:\n    raise Plain()\n", "class Plain:\n    def __init__(self) -> None:\n        self.v = 1\n", "snippet.py(4,11): error PLY1843: exception construct 'raise of a value of the type Plain, which raises TypeError,' is not supported by the Python frontend")]
+  [TestCase("from helper import Plain\n\ndef f(n: int) -> int:\n    raise Plain()\n", "class Plain:\n    def __init__(self) -> None:\n        self.v = 1\n", "snippet.py(4,11): error PLY1843: exception construct 'raise Plain(), which is no exception' is not supported by the Python frontend")]
   public void Imported_AreRefused_WithHelper(string source, string helper, string expected) {
     var result = WithHelper(source, helper);
     Assert.That(result.Module, Is.Null);

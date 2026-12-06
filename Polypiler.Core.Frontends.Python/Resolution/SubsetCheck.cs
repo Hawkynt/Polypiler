@@ -291,7 +291,10 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
           if (Classes.IsStructError(module, name, this.Resolve))
             continue;
 
-          if (!name.Is("Name") || this.Resolve(name) != Binding.Class || Classes.Of(module, name.Text("id")!) is { IsException: false })
+          // A class of the module or of another module of the import (#1955), by its name or as m.C.
+          var named = name.Is("Name") ? this.Resolve(name) == Binding.Class
+            : name is { Kind: "Attribute" } && name.Node("value") is { Kind: "Name" } owner && this.Resolve(owner) == Binding.Import;
+          if (!named || Classes.Named(module, name) is not { IsException: true })
             this.Refuse(name, PythonFrontend.UnsupportedExceptionDescriptor, $"exception construct 'except {this.Quote(name)}, which names no exception class' is not supported by the Python frontend");
         }
       }
