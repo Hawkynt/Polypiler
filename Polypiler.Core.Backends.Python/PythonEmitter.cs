@@ -117,7 +117,7 @@ public static partial class PythonEmitter {
     ArgumentNullException.ThrowIfNull(profile);
     ArgumentNullException.ThrowIfNull(passes);
     module = SequenceFusion.Run(module);
-    var problems = IrVerifier.Verify(module);
+    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "Python").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
     var writer = new Writer(profile, capabilities ?? PythonCapabilities.Standard, mode);
     var tree = problems.Count > 0 ? null : writer.Module(module);
     if (problems.Concat(writer.Problems).FirstOrDefault() is { } problem)
@@ -145,7 +145,7 @@ public static partial class PythonEmitter {
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(profile);
     module = SequenceFusion.Run(module);
-    var problems = IrVerifier.Verify(module);
+    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "Python").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
     if (problems.Count > 0)
       return problems;
 
@@ -184,7 +184,7 @@ public static partial class PythonEmitter {
     var table = capabilities ?? PythonCapabilities.Standard;
     var floats = FloatLegalization.Rewrite(Writes);
     var helpers = PythonLibrary.Rewrite(profile, table);
-    return LibraryLegalization.Lower(SequenceFusion.Run(IrMissingSets.ToStructs(module)), implementations, (expression, calls) => floats(expression, calls) ?? helpers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(IrMissingSets.ToStructs(module), IrBlockValueForms.None)), implementations, (expression, calls) => floats(expression, calls) ?? helpers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
 
   /// <summary>
@@ -197,7 +197,7 @@ public static partial class PythonEmitter {
   /// <param name="capabilities">The capability table; the standard one when <see langword="null"/>.</param>
   /// <returns>The module to emit.</returns>
   public static IrModule LegalizeHelpers(IrModule module, Func<IrModule> implementations, PythonProfile profile, PythonCapabilities? capabilities = null)
-    => LibraryLegalization.Lower(SequenceFusion.Run(module), implementations, (expression, calls) => PythonLibrary.Rewrite(profile, capabilities ?? PythonCapabilities.Standard)(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    => LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.None)), implementations, (expression, calls) => PythonLibrary.Rewrite(profile, capabilities ?? PythonCapabilities.Standard)(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
 
   /// <summary>
   /// The Python name of every function of a module, by its name in the IR: a public function's is

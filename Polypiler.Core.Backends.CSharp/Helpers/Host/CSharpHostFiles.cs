@@ -71,6 +71,10 @@ public static class CSharpHostFiles {
       public IoError(string message, global::System.Exception innerException) : base(message, innerException) {
       }
 
+      public IoError(string message, int kind) : base(message) {
+        this.Kind = kind;
+      }
+
       public IoError(int kind, string path, string message) : base(message) {
         this.Kind = kind;
         this.Path = path;

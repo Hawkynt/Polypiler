@@ -499,6 +499,15 @@ public sealed partial class TranslateCommand : ICliCommand {
       return InternalError;
     }
 
+    // A statement inside an expression that the target has no form for stays a block value (#1994).
+    var unwritten = IrBlockValues.Refusals(module, backend.Name);
+    if (unwritten.Count > 0) {
+      foreach (var refusal in unwritten)
+        context.Report(refusal);
+
+      return UnsupportedConstruct;
+    }
+
     // The helpers legalization bound into the module are optimised with the code that calls them; the
     // backend checks the module it is going to write, a function value the passes bound to its one
     // callee no longer in it. A module the verifier rejects gets no pass: the backend says why it

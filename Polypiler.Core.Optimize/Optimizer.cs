@@ -57,8 +57,11 @@ public static class Optimizer {
     var functions = module.Functions.ToList();
     for (var pass = 0; pass < options.PassLimit; ++pass) {
       var before = applications.Count;
+      // The rules do not look into the body of a block value, nor know what it writes (#1994): a function
+      // that holds one stays as it is until legalization takes its block values out.
       for (var index = 0; index < functions.Count; ++index)
-        functions[index] = new Pass(module with { Functions = functions }, index, rules, options, applications, notes).Run();
+        if (!IrBlockValues.Holds(functions[index]))
+          functions[index] = new Pass(module with { Functions = functions }, index, rules, options, applications, notes).Run();
 
       if (applications.Count == before)
         break;

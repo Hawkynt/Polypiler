@@ -89,7 +89,10 @@ internal static class Ir {
   /// The raise of a Python exception: the IR's exception class that stands for it, made with
   /// python's message (docs/reference/exceptions.md, "Python").
   /// </summary>
-  public static IrThrow Raise(IrClassType type, string message)
-    => new(new IrNew(IrType.Object(type), IrExceptionClass.Constructor(type, 1), [new IrStrConst(message)]));
+  public static IrThrow Raise(IrClassType type, string message) => Raise(type, new IrStrConst(message));
+
+  /// <summary>The raise of a Python exception with a message computed when it is raised.</summary>
+  public static IrThrow Raise(IrClassType type, IrExpr message)
+    => new(new IrNew(IrType.Object(type), IrExceptionClass.Constructor(type, 1), [message]));
 
 }

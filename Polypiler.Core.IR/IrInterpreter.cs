@@ -690,6 +690,10 @@ public static partial class IrInterpreter {
           return this.Foreign(expression, frame);
         case IrHost operation:
           return this.HostOperation(operation, frame);
+        case IrBlockValue block:
+          // The body leaves only by its end or by an exception (the verifier sees to it).
+          this.Run(block.Body, frame);
+          return this.Evaluate(block.Value, frame);
         default:
           throw IrTree.Unknown(expression);
       }

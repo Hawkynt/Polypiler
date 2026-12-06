@@ -180,9 +180,9 @@ public sealed class IrMissingSetsLoweringTests {
     };
     Assert.That(IrMissingSets.Of(module), Is.EqualTo(new[] { "i32?{null|undefined}", "bool?{null|undefined|empty}", "str?{undefined|empty}" }));
     Assert.That(IrMissingSets.Refusals(module, "go").Select(refusal => (refusal.Code, refusal.Message)), Is.EqualTo(new[] {
-      ("PLY0102", "'i32?{null|undefined}', an optional of several missing values, cannot be written by the go backend"),
-      ("PLY0102", "'bool?{null|undefined|empty}', an optional of several missing values, cannot be written by the go backend"),
-      ("PLY0102", "'str?{undefined|empty}', an optional of several missing values, cannot be written by the go backend")
+      ("PLY0103", "'i32?{null|undefined}', an optional of several missing values, cannot be written by the go backend"),
+      ("PLY0103", "'bool?{null|undefined|empty}', an optional of several missing values, cannot be written by the go backend"),
+      ("PLY0103", "'str?{undefined|empty}', an optional of several missing values, cannot be written by the go backend")
     }));
   }
 
@@ -202,7 +202,7 @@ public sealed class IrMissingSetsLoweringTests {
       var options = new Dictionary<string, string> { ["--to"] = "go", ["--output"] = directory };
       Assert.That(TranslateCommand.Emit(Scenario(), options, output, error), Is.EqualTo(TranslateCommand.UnsupportedConstruct));
       Assert.That((output.ToString(), error.ToString().TrimEnd()), Is.EqualTo(("",
-        "polypiler: error PLY0102: 'f64?{null|undefined|empty}', an optional of several missing values, cannot be written by the go backend")));
+        "polypiler: error PLY0103: 'f64?{null|undefined|empty}', an optional of several missing values, cannot be written by the go backend")));
       Assert.That(Directory.Exists(directory), Is.False);
     } finally {
       if (Directory.Exists(directory))
@@ -235,7 +235,7 @@ public sealed class IrMissingSetsLoweringTests {
       using var error = new StringWriter();
       var options = new Dictionary<string, string> { ["--to"] = backend, ["--output"] = directory };
       Assert.That(TranslateCommand.Emit(Boxed(asStatic), options, output, error), Is.EqualTo(TranslateCommand.UnsupportedConstruct));
-      Assert.That((output.ToString(), error.ToString().TrimEnd()), Is.EqualTo(("", "polypiler: error PLY0102: " + message)));
+      Assert.That((output.ToString(), error.ToString().TrimEnd()), Is.EqualTo(("", "polypiler: error PLY0103: " + message)));
       Assert.That(Directory.Exists(directory), Is.False);
     } finally {
       if (Directory.Exists(directory))

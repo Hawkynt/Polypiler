@@ -17,7 +17,7 @@ namespace Polypiler.Core.IR;
 public static class IrMissingSets {
 
   /// <summary>The code of an optional of several missing values that the target does not write (#2029).</summary>
-  public const string Unwritten = "PLY0102";
+  public const string Unwritten = "PLY0103";
 
   /// <summary>The registered diagnostic of <see cref="Unwritten"/>, as <c>spec/diagnostics.yaml</c> records it.</summary>
   [Diagnostic]

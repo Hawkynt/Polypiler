@@ -47,11 +47,15 @@ public readonly record struct ExitUsage(TimeSpan CpuTime, long PeakMemoryBytes) 
 
   /// <summary>
   /// The peak memory of a step: the sampled peak, or the kernel's figure where it is larger and also
-  /// above the launcher's own peak when the step started. Up to that peak the kernel's figure may be
-  /// the launcher's inherited high-water mark and says nothing about the step.
+  /// above the launcher's own peak after the step ended. Up to that peak the kernel's figure may be the
+  /// launcher's inherited high-water mark and says nothing about the step. The mark is inherited as it
+  /// stands when the child replaces the launcher's address space, and a high-water mark never falls, so
+  /// the launcher's peak read after the step is at least whatever the step inherited. Read before the
+  /// step starts it is not: a launcher that grows between that read and the fork - other tests, a
+  /// coverage collector - passes its own peak off as the step's (#2080).
   /// </summary>
   /// <param name="sampled">The largest resident memory of the step's tree that was sampled.</param>
-  /// <param name="launcherPeak">The launcher's own peak resident set when it started the step.</param>
+  /// <param name="launcherPeak">The launcher's own peak resident set, read after the step ended.</param>
   public long Peak(long sampled, long launcherPeak) => this.PeakMemoryBytes > launcherPeak ? Math.Max(sampled, this.PeakMemoryBytes) : sampled;
 
   /// <summary>The number of the <c>waitid</c> system call of an architecture; <see langword="null"/> for one this class does not know.</summary>

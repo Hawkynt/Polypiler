@@ -69,6 +69,7 @@ public static class Program {
       output.WriteLine($"       {Name} {BenchCommand.Verb} compare --baseline <dir> --current <dir> [--budgets <file>] [--out <file.md>]");
       output.WriteLine($"       {Name} {BenchCommand.Verb} {ParserBenchCommand.Verb} --language <go|python> --corpus <dir> [--rounds <n>] [--out <file.json>]");
       output.WriteLine($"       {Name} {CatalogCommand.Verb} audit-adapter --audit <file> [--touch <path>]... [--corpus <dir>]");
+      output.WriteLine($"       {Name} {CatalogCommand.Verb} check [--catalog <path>]");
       output.WriteLine($"       {Name} {ImportBitPermCommand.Verb} {ImportBitPermCommand.Import} [--fixtures <dir>] [--out <dir>] [--check]");
       output.WriteLine($"       {Name} {RebuildCommand.Verb} check --output <dir> [--runs <n>] [--input <path>]... [--wall-time <seconds>] [--memory <MiB>] -- <toolchain key> <args>");
       output.WriteLine($"       {Name} {RebuildCommand.Verb} compare <first dir> <second dir>");

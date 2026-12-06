@@ -740,7 +740,6 @@ internal sealed partial class Lowering(TypeInference types) {
     ThisExpression => "this",
     ObjectExpression => "an object literal",
     TemplateLiteral or TaggedTemplateExpression => "a template string",
-    SequenceExpression => "the comma operator",
     AssignmentExpression => "an assignment inside an expression",
     ChainExpression => "?.",
     _ => null
