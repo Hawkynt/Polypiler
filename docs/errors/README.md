@@ -448,6 +448,16 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY3603](PLY3603.md) | error | 4 (InvalidSource) | `<segment>:<offset>: instruction is truncated after <count> byte(s)` | #1576 |
 | [PLY3646](PLY3646.md) | error | 4 (InvalidSource) | `invalid DOS COM file: <reason>` | FMT-DOS-COM-READER |
 
+## PLY3700–PLY3799 · x86
+
+| Code | Severity | Exit code | Message | Owner |
+| --- | --- | --- | --- | --- |
+| [PLY3700](PLY3700.md) | error | 3 (UnsupportedConstruct) | `bytes <bytes> at <address> are not a defined x86 instruction in mode <mode>` | ISA-X86-DECODE-CORE |
+| [PLY3701](PLY3701.md) | error | 3 (UnsupportedConstruct) | `instruction at <address> is truncated after <count> byte(s)` | ISA-X86-DECODE-CORE |
+| [PLY3702](PLY3702.md) | error | 3 (UnsupportedConstruct) | `instruction at <address> exceeds 15 bytes` | ISA-X86-DECODE-CORE |
+| [PLY3703](PLY3703.md) | warning | — | `'<mnemonic>' at <address> belongs to group '<group>', which is decoded but not lifted; it is kept as an opaque instruction` | ISA-X86-DECODE-CORE |
+| [PLY3704](PLY3704.md) | error | 3 (UnsupportedConstruct) | `mode '<mode>' is not a mode of ISA 'x86'` | ISA-X86-DECODE-CORE |
+
 ## PLY3900–PLY3999 · tokenized-basic
 
 | Code | Severity | Exit code | Message | Owner |

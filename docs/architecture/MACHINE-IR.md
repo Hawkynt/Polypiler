@@ -305,6 +305,15 @@ result is deterministic. `DiscoveryReport` writes it as the canonical JSON of th
 toy ISA of the tests (`Polypiler.Tooling/Fuzz/ToyIsa.cs`), and the fuzz target `discovery-toy`
 checks termination and determinism.
 
+The protected32 x86 decoder wraps Iced and produces an `X86Instruction` with the raw bytes, typed
+operands, operand and address widths, legacy prefixes, and direct targets. The decoder implements
+`IDisassembler`, so discovery can consume it from a machine-code source. The embedded
+[instruction group table](../../spec/binary/x86/instructions.yaml) distinguishes integer and
+control-flow forms from opaque system, segment, atomic, and floating-point forms. The
+[x86 register profile](../../spec/machine/x86.yaml) records sub-registers, EFLAGS bits, and
+the protected32 stack layout. The decoder accepts an explicit mode and records errors for
+undefined, truncated, overlong, or mode-mismatched encodings.
+
 ## Ports
 
 `Polypiler.Core.MachineSemantics.Ports` declares, once for every CPU: `IMachineCodeSource`,

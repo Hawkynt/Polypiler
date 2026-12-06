@@ -155,6 +155,7 @@ packages:
   - { id: coverlet.collector, version: 6.0.4, licence: MIT }
   - { id: FsCheck, version: 3.6.0, licence: BSD-3-Clause }
   - { id: Gherkin, version: 35.0.0, licence: MIT }
+  - { id: Iced, version: 1.21.0, licence: MIT }
   - { id: JsonSchema.Net, version: 8.0.5, licence: MIT }
   - { id: LibObjectFile, version: 2.3.1, licence: BSD-2-Clause }
   - { id: Microsoft.CodeAnalysis.CSharp, version: 4.14.0, licence: MIT }

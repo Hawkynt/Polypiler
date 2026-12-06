@@ -32,6 +32,7 @@
   <Project Path="Polypiler.Core.Frontends.Rust/Polypiler.Core.Frontends.Rust.csproj" />
   <Project Path="Polypiler.Core.Frontends.VBScript/Polypiler.Core.Frontends.VBScript.csproj" />
   <Project Path="Polypiler.Core.Frontends.VisualBasic/Polypiler.Core.Frontends.VisualBasic.csproj" />
+  <Project Path="Polypiler.Core.Frontends.X86/Polypiler.Core.Frontends.X86.csproj" />
   <Project Path="Polypiler.Core.Languages.VisualBasic/Polypiler.Core.Languages.VisualBasic.csproj" />
   <Project Path="Polypiler.Core.IR/Polypiler.Core.IR.csproj" />
   <Project Path="Polypiler.Core.Legalize/Polypiler.Core.Legalize.csproj" />

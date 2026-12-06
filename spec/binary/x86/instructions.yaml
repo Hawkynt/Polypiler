@@ -1,0 +1,56 @@
+id: BINARY.x86.instructions
+title: Protected32 instruction groups
+version: 1
+status: draft
+owner: Hawkynt
+issue: ISA-X86-DECODE-CORE
+tests: [tests/features/native/isa-x86-decode-core.feature]
+introducedIn: P3
+compatibility: none
+reviewedRevision: 0
+normative: https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html
+spec:
+  kind: instructions
+  cpu: {name: x86, variant: protected32, byteOrder: little}
+  groups:
+    - name: integer
+      policy: semantic
+      mnemonics: [mov, movzx, movsx, lea, xchg, cbw, cwde, cwd, cdq, add, adc, sub, sbb, cmp, inc, dec, neg, mul, imul, div, idiv, and, or, xor, not, test, shl, sal, shr, sar, rol, ror, rcl, rcr, shld, shrd, nop]
+    - name: control
+      policy: semantic
+      mnemonics: [jmp, call, ret, jcxz, jecxz, loop, loope, loopne, jo, jno, jb, jae, je, jne, jbe, ja, js, jns, jp, jnp, jl, jge, jle, jg]
+    - name: condition
+      policy: semantic
+      mnemonics: [seto, setno, setb, setae, sete, setne, setbe, seta, sets, setns, setp, setnp, setl, setge, setle, setg, cmovo, cmovno, cmovb, cmovae, cmove, cmovne, cmovbe, cmova, cmovs, cmovns, cmovp, cmovnp, cmovl, cmovge, cmovle, cmovg]
+    - name: stack
+      policy: semantic
+      mnemonics: [push, pop, leave, enter, pusha, popa, pushad, popad]
+    - name: flags
+      policy: semantic
+      mnemonics: [clc, stc, cmc, cld, std, lahf, sahf]
+    - name: io
+      policy: semantic
+      mnemonics: [in, out]
+    - name: trap
+      policy: semantic
+      mnemonics: [int, int3, into, ud2, hlt, cli, sti]
+    - name: legacy
+      policy: opaque
+      mnemonics: [pushf, popf, pushfd, popfd, xlatb, bound]
+    - name: bcd
+      policy: opaque
+      mnemonics: [aaa, aas, aam, aad, daa, das]
+    - name: atomic
+      policy: opaque
+      mnemonics: [xadd, cmpxchg, cmpxchg8b]
+    - name: segment
+      policy: opaque
+      mnemonics: [retf, lds, les, lfs, lgs, lss]
+    - {name: legacy-addressing, policy: opaque}
+    - name: float-simd
+      policy: opaque
+      mnemonics: [fwait, wait]
+      featurePrefixes: [FPU, MMX, SSE, SSSE, AVX, FMA, F16C, D3NOW]
+    - name: system
+      policy: opaque
+      mnemonics: [lgdt, sgdt, lidt, sidt, lldt, sldt, ltr, str, rdmsr, wrmsr, sysenter, sysexit, cpuid, rdtsc, rdtscp, invlpg, smsw, lmsw, clts, invd, wbinvd, rsm, pause]
