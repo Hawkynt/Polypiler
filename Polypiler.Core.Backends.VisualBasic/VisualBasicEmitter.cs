@@ -198,7 +198,7 @@ public static partial class VisualBasicEmitter {
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(profile);
     module = SequenceFusion.Run(module);
-    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "Visual Basic").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
+    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "Visual Basic").Select(refusal => InexpressibleDescriptor.At(refusal))).Concat(IrCursors.Refusals(module, "Visual Basic").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
     var writer = new VbNetWriter(profile, capabilities, mode);
     var tree = problems.Count > 0 ? null : writer.Module(module);
     if (problems.Concat(writer.Problems).FirstOrDefault() is { } problem)
@@ -222,7 +222,7 @@ public static partial class VisualBasicEmitter {
     ArgumentNullException.ThrowIfNull(profile);
     ArgumentNullException.ThrowIfNull(passes);
     module = SequenceFusion.Run(module);
-    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "Visual Basic").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
+    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "Visual Basic").Select(refusal => InexpressibleDescriptor.At(refusal))).Concat(IrCursors.Refusals(module, "Visual Basic").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
     var writer = new Writer(profile, capabilities ?? VisualBasicCapabilities.Standard, mode);
     var tree = problems.Count > 0 ? null : writer.Module(module);
     if (problems.Concat(writer.Problems).FirstOrDefault() is { } problem)
@@ -250,7 +250,7 @@ public static partial class VisualBasicEmitter {
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(profile);
     module = SequenceFusion.Run(module);
-    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "Visual Basic").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
+    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "Visual Basic").Select(refusal => InexpressibleDescriptor.At(refusal))).Concat(IrCursors.Refusals(module, "Visual Basic").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
     if (problems.Count > 0)
       return problems;
 

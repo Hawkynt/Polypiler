@@ -70,7 +70,7 @@ public static partial class JvmEmitter {
   /// <returns>Verification and backend diagnostics; empty when emission will succeed.</returns>
   public static IReadOnlyList<Diagnostic> Check(IrModule module, JvmProfile? profile = null) {
     ArgumentNullException.ThrowIfNull(module);
-    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "JVM bytecode").Select(refusal => UnsupportedConstruct.At(refusal))).ToList();
+    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "JVM bytecode").Select(refusal => UnsupportedConstruct.At(refusal))).Concat(IrCursors.Refusals(module, "JVM bytecode").Select(refusal => UnsupportedConstruct.At(refusal))).ToList();
     if (problems.Count > 0)
       return problems;
 
@@ -97,7 +97,7 @@ public static partial class JvmEmitter {
     ArgumentNullException.ThrowIfNull(module);
     var effectiveProfile = profile ?? JvmProfile.Default;
     var effectiveOptions = options ?? JvmEmitOptions.Default;
-    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "JVM bytecode").Select(refusal => UnsupportedConstruct.At(refusal))).ToList();
+    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "JVM bytecode").Select(refusal => UnsupportedConstruct.At(refusal))).Concat(IrCursors.Refusals(module, "JVM bytecode").Select(refusal => UnsupportedConstruct.At(refusal))).ToList();
     if (problems.Count > 0)
       throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {problems[0].Message}.", nameof(module));
 
