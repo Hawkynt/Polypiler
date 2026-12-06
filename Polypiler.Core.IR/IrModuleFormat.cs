@@ -28,7 +28,7 @@ public static partial class IrModuleFormat {
   private static readonly IReadOnlyList<IrClassType> LibraryClasses = [.. IrExceptionClass.All, IrVariants.RootObject, IrHostFiles.TextFile, IrHostFiles.BinaryFile];
 
   /// <summary>The version of the layout; bytes of another version are refused.</summary>
-  public const int Version = 12;
+  public const int Version = 13;
 
   /// <summary>The byte that stands for the kind of an enum type, followed by its declaration: the kind of an enum type is that of its underlying type.</summary>
   private const byte EnumType = 0xFF;
@@ -373,6 +373,7 @@ public static partial class IrModuleFormat {
           writer.Write(type.IsDefined);
           writer.Write(type.HasHierarchy);
           writer.Write(type.HasMembers);
+          writer.Write(type.Builtin ?? "");
           writer.Write(type.Origin is not null);
           if (type.Origin is { } origin) {
             if (origin.Template is not null)
@@ -1333,10 +1334,11 @@ public static partial class IrModuleFormat {
           bool isSealed = reader.ReadBoolean(), isAbstract = reader.ReadBoolean(), isRecord = reader.ReadBoolean();
           var visibility = this.Enum<IrVisibility>();
           bool isDefined = reader.ReadBoolean(), hasHierarchy = reader.ReadBoolean(), hasMembers = reader.ReadBoolean();
+          var builtin = reader.ReadString();
           List<IrType> arguments = [];
           List<IrGenericConstraint> constraints = [];
           var origin = reader.ReadBoolean() ? new IrGenericOrigin(reader.ReadString(), this.Strings(), arguments, constraints) { ClassTemplate = this.ClassTemplate() } : null;
-          var type = new IrClassType(declared) { IsSealed = isSealed, IsAbstract = isAbstract, IsRecord = isRecord, IsShape = isShape, Visibility = visibility, Origin = origin };
+          var type = new IrClassType(declared) { IsSealed = isSealed, IsAbstract = isAbstract, IsRecord = isRecord, IsShape = isShape, Visibility = visibility, Origin = origin, Builtin = builtin.Length == 0 ? null : builtin };
           if (isDefined)
             defined.Add(type);
 

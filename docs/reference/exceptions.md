@@ -165,6 +165,12 @@ them from, so that a handler matches as in Python. A class of the module derived
 | `AttributeError` | declared, derived from `Exception` | |
 | `struct.error` | declared `error`, derived from `Exception` | |
 
+A declared class records the built-in it stands for (`IrClassType.Builtin`, #2016). The Python backend
+writes that built-in in place of a class of its own: `raise struct.error(…)` and `except struct.error`,
+`LookupError` as Python's own. `UnicodeEncodeError` records none: Python's takes five arguments and no
+message, so the module written back declares a class of that name. The other backends write the declared class, `StructError` for
+`struct.error`, a name every target accepts.
+
 The clauses of a `try` are the `except` clauses in source order, one catch clause per class a tuple
 names. `else` runs after the body under a flag the body's last statement sets, outside the
 protected block, so that the handlers do not catch what it raises; `finally` is the `finally` of a
