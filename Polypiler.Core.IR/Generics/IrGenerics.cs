@@ -536,7 +536,8 @@ public static class IrGenerics {
         IrNone none => new IrNone(type(none.Type)) { Missing = none.Missing },
         IrSome some => new IrSome(this.Expression(some.Value), some.Missing),
         IrIsNone test => new IrIsNone(this.Expression(test.Value)) { Missing = test.Missing },
-        IrUnwrap unwrap => new IrUnwrap(this.Expression(unwrap.Value)) { IsTested = unwrap.IsTested },
+        // Its own type, mapped: the value may have become a type that holds no underlying one, a variant (#2029).
+        IrUnwrap unwrap => new IrUnwrap(this.Expression(unwrap.Value)) { IsTested = unwrap.IsTested, Type = type(unwrap.Type) },
         IrCoalesce coalesce => new IrCoalesce(this.Expression(coalesce.Value), this.Expression(coalesce.Fallback)),
         IrIsNull test => new IrIsNull(this.Expression(test.Value)),
         IrVariantOf made => made with { Value = made.Value is null ? null : this.Expression(made.Value) },

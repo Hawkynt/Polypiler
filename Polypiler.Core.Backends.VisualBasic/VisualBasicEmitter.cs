@@ -287,8 +287,10 @@ public static partial class VisualBasicEmitter {
   /// <param name="profile">The profile.</param>
   /// <param name="mode">The floating-point mode; Visual Basic writes the same in both.</param>
   /// <returns>The module to emit.</returns>
+  /// <remarks>In classic Visual Basic an optional (#2029) other than one of Null alone over a string, an array or an object is written as a Variant.</remarks>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, VisualBasicProfile profile, FloatMode mode) {
     ArgumentNullException.ThrowIfNull(profile);
+    module = IrMissingSets.ToVariants(module, profile.IsNet ? null : type => type.Missing == IrMissing.Null && type.Underlying!.IsNullable);
     var floats = FloatLegalization.Rewrite(Writes);
     LibraryRewrite integers = (expression, calls) => expression is IrIntrinsic intrinsic && intrinsic.Arguments.Count > 0 && IntegerLibrary.Operand(intrinsic).IsInteger
       ? IntegerLibrary.Call(intrinsic, calls) : null;

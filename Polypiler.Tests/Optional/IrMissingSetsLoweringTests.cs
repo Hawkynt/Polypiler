@@ -192,18 +192,36 @@ public sealed class IrMissingSetsLoweringTests {
     Assert.That(() => IrMissingSets.ToStructs(null!), Throws.ArgumentNullException);
   }
 
-  /// <summary>The CLI refuses the set by name, exit code 3, for a backend that writes neither form, and writes nothing.</summary>
-  [Test]
-  public void ABackendWithoutTheSet_RefusesItByName() {
+  /// <summary><c>F(n)</c>: a number that is Empty below 1, Null below 2 and <c>n</c> otherwise, as Visual Basic's variable holds it; 0, 1 and 2 by which.</summary>
+  private static IrModule Visual() {
+    var set = IrType.Optional(IrType.F64, IrMissing.Null | IrMissing.Empty);
+    var n = new IrLocal("n", IrType.F64);
+    var x = new IrLocal("x", set);
+    return new IrModule("M", [new IrFunction("F", true, IrType.F64, [n], [x], new IrBlock([
+      new IrDeclare(x, null),
+      new IrIf(Less(new IrLocalRef(n), 2), new IrBlock([new IrIf(Less(new IrLocalRef(n), 1), new IrBlock([]), new IrBlock([new IrAssign(x, new IrNone(set) { Missing = IrMissing.Null })]))]),
+        new IrBlock([new IrAssign(x, new IrSome(new IrLocalRef(n), set.Missing))])),
+      new IrReturn(new IrConditional(new IrIsNone(new IrLocalRef(x)) { Missing = IrMissing.Empty }, D(0), new IrConditional(new IrIsNone(new IrLocalRef(x)), D(1), new IrUnwrap(new IrLocalRef(x)) { IsTested = true })))
+    ]))]);
+  }
+
+  /// <summary>
+  /// A backend that writes neither form is given the set as a variant (#2029, step 2c): VBScript writes
+  /// it; Go, which writes no variant, refuses the variant by name, exit code 3, and writes nothing.
+  /// </summary>
+  [TestCase("vbscript", 0, "")]
+  [TestCase("javascript", 0, "")]
+  [TestCase("go", 3, "polypiler: error PLY2150: type 'variant' has no Go representation")]
+  public void ABackendWithoutTheSet_IsGivenAVariant(string backend, int exit, string error) {
     var directory = Path.Combine(Path.GetTempPath(), "polypiler-" + Guid.NewGuid().ToString("N"));
     try {
       using var output = new StringWriter();
-      using var error = new StringWriter();
-      var options = new Dictionary<string, string> { ["--to"] = "go", ["--output"] = directory };
-      Assert.That(TranslateCommand.Emit(Scenario(), options, output, error), Is.EqualTo(TranslateCommand.UnsupportedConstruct));
-      Assert.That((output.ToString(), error.ToString().TrimEnd()), Is.EqualTo(("",
-        "polypiler: error PLY0102: 'f64?{null|undefined|empty}', an optional of several missing values, cannot be written by the go backend")));
-      Assert.That(Directory.Exists(directory), Is.False);
+      using var errors = new StringWriter();
+      var options = new Dictionary<string, string> { ["--to"] = backend, ["--output"] = directory };
+      Assert.That(TranslateCommand.Emit(Visual(), options, output, errors), Is.EqualTo(exit), errors.ToString());
+      Assert.That(errors.ToString(), exit == 0 ? Is.Empty : Does.Contain(error));
+      Assert.That(errors.ToString(), Does.Not.Contain("PLY0102"));
+      Assert.That(Directory.Exists(directory), Is.EqualTo(exit == 0));
     } finally {
       if (Directory.Exists(directory))
         Directory.Delete(directory, true);
@@ -227,7 +245,7 @@ public sealed class IrMissingSetsLoweringTests {
   [TestCase("javascript", false, "'f64?{null|undefined|empty}', an optional of several missing values, in the field 'Box.held' cannot be written by the javascript backend yet")]
   [TestCase("csharp", false, "'f64?{null|undefined|empty}', an optional of several missing values, in the field 'Box.held' cannot be written by the csharp backend yet")]
   [TestCase("python", true, "'f64?{null|undefined|empty}', an optional of several missing values, in the field 'Box.Box.shared' cannot be written by the python backend yet")]
-  [TestCase("go", false, "'f64?{null|undefined|empty}', an optional of several missing values, cannot be written by the go backend")]
+  [TestCase("go", false, "'f64?{null|undefined|empty}', an optional of several missing values, in the field 'Box.held' cannot be written by the go backend yet")]
   public void AFieldOfTheSet_IsRefusedByEveryBackend(string backend, bool asStatic, string message) {
     var directory = Path.Combine(Path.GetTempPath(), "polypiler-" + Guid.NewGuid().ToString("N"));
     try {

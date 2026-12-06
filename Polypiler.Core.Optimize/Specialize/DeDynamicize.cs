@@ -74,7 +74,15 @@ public sealed record DynamicFunctionTyping(
   IReadOnlyDictionary<IrStmt, IReadOnlyDictionary<IrLocal, DynamicType>> Heads,
   IReadOnlyDictionary<IrCall, string> Calls,
   DynamicFact Returned,
-  IrType ReturnType);
+  IrType ReturnType) {
+
+  /// <summary>
+  /// The variant locals proven to hold one exact type or some missing values (#2029), each with the
+  /// optional it is stored as; a local of <see cref="Typed"/> is none of them.
+  /// </summary>
+  public IReadOnlyDictionary<IrLocal, IrMissingLocals.Storage> Optionals { get; init; } = new Dictionary<IrLocal, IrMissingLocals.Storage>();
+
+}
 
 /// <summary>The module the de-dynamicization made and what it found for every place of the functions it typed.</summary>
 /// <param name="Module">The module.</param>

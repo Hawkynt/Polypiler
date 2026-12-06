@@ -302,10 +302,14 @@ public sealed class VisualBasicEmitterTests {
   [TestCase("public static double F(double a, double b) => a % b;", "PLY2657")]
   [TestCase("public static int F(int[] a) { int[] b = a; b[0] = 1; return a[0]; }", "PLY2657")]
   [TestCase("public static void F(int[] a) { a = new int[1]; }", "PLY2657")]
-  [TestCase("public static int F(int? a) => a ?? 0;", "PLY2656")]
   [TestCase("public static string F(string s) => s.Trim();", "PLY2657")]
   public void ConstructsWithoutAVisualBasicForm_AreRefusedByName(string methods, string code)
     => Assert.That(Refused(methods), Does.Contain(code));
+
+  /// <summary>An optional number, which classic Visual Basic has no type for, is a <c>Variant</c> that is <c>Null</c> for none (#2029).</summary>
+  [Test]
+  public void AnOptionalNumber_IsAVariant()
+    => Assert.That(Emitted("public static int F(int? a) => a ?? 0;"), Does.Contain("ByVal a As Variant").And.Contain("VarType("));
 
   [Test]
   public void PublicNamesThatDifferOnlyInCase_Collide() {
