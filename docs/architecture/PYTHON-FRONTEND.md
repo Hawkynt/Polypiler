@@ -188,7 +188,11 @@ The IR is typed, so the frontend gives every value a static type:
 
 - A **parameter** has the type of its hint - `int`, `float`, `bool`, `str`, `bytes`, `bytearray`,
   `list[T]`, `tuple[...]`, `Optional[T]`, `T | None`, `Iterator[T]`, a class or an enum, also as a
-  string forward reference. A parameter without a hint has the type of its default and of the
+  string forward reference. A union of two or more of `None`, `bool`, `int`, `float` and `str` -
+  `int | str`, `Union[int, float, str]`, `Optional[Union[int, str]]`, `int | str | None` - is a
+  variant (#2128), for a parameter, a result, an annotated local and a dataclass field alike. So is
+  `int | float`: the value keeps its own type, so `str(1)` stays `'1'`. A union with a container or a
+  class is refused (`PLY1801`). A parameter without a hint has the type of its default and of the
   arguments the import's calls pass it; where nothing types it at all, it is a variant (#1985), as is
   every place it reaches.
   The calls under `if __name__ == "__main__":` count too (#1738): the block is not translated, but
@@ -270,7 +274,9 @@ semantics table, `PythonFrontend.Semantics` (`PyHelpers`), which raise `TypeErro
 does. The module names the table (`IrModule.DynamicSemantics`), so the shared framework types every
 variant the program proves: an operation of known operands becomes typed IR, a local of two to four
 types a union where the backend writes one, and what stays a variant is counted by
-`translate --type-report`. `in` with a variant, a variant where one type is held and a container
+`translate --type-report`. `isinstance(v, T)` of a variant held in a name, `T` one of `int`, `bool`,
+`float`, `str`, `list` and `tuple`, tests the kind of the value it holds (#2128); it does not narrow
+`v`, so `v.upper()` after it is still refused. `in` with a variant, a variant where one type is held and a container
 of values of several types are refused (`PLY1802`, `PLY1803`). The table and how it is held to
 CPython are described under [semantics tables](../reference/variants.md#semantics-tables).
 
