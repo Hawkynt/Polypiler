@@ -122,12 +122,12 @@ public static class IrHostOperations {
   /// <summary>Whether an operation is one of the files (#1760), which a target without a file system cannot express.</summary>
   /// <param name="op">The operation.</param>
   /// <returns><see langword="true"/> for the open, read, write, close, test and removal of a file.</returns>
-  public static bool IsFile(IrHostOp op) => op is >= IrHostOp.Open and <= IrHostOp.Remove;
+  public static bool IsFile(IrHostOp op) => op is IrHostOp.Open or IrHostOp.Read or IrHostOp.ReadLine or IrHostOp.WriteFile or IrHostOp.Close or IrHostOp.Exists or IrHostOp.Remove;
 
   /// <summary>Whether an operation is one of the clock (#2067), which reads or waits for the time.</summary>
   /// <param name="op">The operation.</param>
   /// <returns><see langword="true"/> for the wall clock, the local offset, the monotonic clock and the sleep.</returns>
-  public static bool IsClock(IrHostOp op) => op >= IrHostOp.WallClock;
+  public static bool IsClock(IrHostOp op) => op is IrHostOp.WallClock or IrHostOp.LocalOffset or IrHostOp.MonotonicClock or IrHostOp.Sleep;
 
   /// <summary>The types of the operands of an operation that is given no file.</summary>
   /// <param name="op">The operation.</param>
@@ -180,7 +180,7 @@ public static class IrHostOperations {
   /// <param name="op">The operation.</param>
   /// <param name="profile">The name of the profile.</param>
   /// <returns>The message.</returns>
-  public static string Refusal(IrHostOp op, string profile) => $"host operation '{Name(op)}' cannot be expressed in profile '{profile}': it has no {(IsFile(op) ? "file system" : "process")}";
+  public static string Refusal(IrHostOp op, string profile) => $"host operation '{Name(op)}' cannot be expressed in profile '{profile}': it has no {(IsFile(op) ? "file system" : IsClock(op) ? "clock" : "process")}";
 
   /// <summary>What a backend says of an operation of the clock that it does not write yet.</summary>
   /// <param name="op">The operation.</param>

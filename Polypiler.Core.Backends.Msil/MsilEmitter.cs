@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using Polypiler.Core.IR;
 using Polypiler.Core.Legalize;
@@ -59,7 +60,7 @@ public static class MsilEmitter {
     var floats = FloatLegalization.Rewrite(WritesFloat);
     var integers = RewriteInteger();
     var ecma = RewriteEcma();
-    return LibraryLegalization.Lower(SequenceFusion.Run(module), implementations,
+    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.None)), implementations,
       (expression, calls) => floats(expression, calls) ?? ecma(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
 
@@ -70,7 +71,7 @@ public static class MsilEmitter {
   public static IReadOnlyList<Diagnostic> Check(IrModule module, MsilProfile? profile = null) {
     ArgumentNullException.ThrowIfNull(module);
     _ = profile;
-    var problems = IrVerifier.Verify(module);
+    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "MSIL").Select(refusal => UnsupportedConstruct.At(refusal))).Concat(IrCursors.Refusals(module, "MSIL").Select(refusal => UnsupportedConstruct.At(refusal))).ToList();
     if (problems.Count > 0)
       return problems;
 

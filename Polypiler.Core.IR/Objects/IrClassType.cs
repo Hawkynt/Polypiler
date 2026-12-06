@@ -249,6 +249,14 @@ public sealed class IrClassType : IrTypeDeclaration {
   /// <summary>Who may name the class.</summary>
   public IrVisibility Visibility { get; init; } = IrVisibility.Public;
 
+  /// <summary>
+  /// The built-in exception of the source language the class stands for, such as Python's
+  /// <c>struct.error</c> or <c>UnicodeEncodeError</c>; <see langword="null"/> for a class of the
+  /// program. A backend of that language writes the built-in in place of the class (#2016), every other
+  /// one the class.
+  /// </summary>
+  public string? Builtin { get; init; }
+
   /// <summary>The generic class the class is one instantiation of; <see langword="null"/> for a class of its own.</summary>
   public IrGenericOrigin? Origin { get; init; }
 

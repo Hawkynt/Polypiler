@@ -61,7 +61,7 @@ public static partial class IrVerifier {
 
   /// <summary>Whether a node may stand in the initializer of a global.</summary>
   private static bool IsStatic(IrExpr node, HashSet<string> impure) => node switch {
-    IrConst or IrStrConst or IrNull or IrConstRef or IrGlobalRef or IrUnary or IrBinary or IrConvert or IrConditional or IrNewArray or IrVariantOf or IrVariantTagOf or IrVariantValue or IrUnionOf or IrUnionTagOf or IrUnionValue => true,
+    IrConst or IrBigConst or IrStrConst or IrNull or IrNone or IrConstRef or IrGlobalRef or IrUnary or IrBinary or IrConvert or IrConditional or IrNewArray or IrVariantOf or IrVariantTagOf or IrVariantValue or IrUnionOf or IrUnionTagOf or IrUnionValue => true,
     IrIntrinsic intrinsic => intrinsic.Op == IrIntrinsicOp.ArrayOf || StringOperations.IsString(intrinsic.Op) || NumberTextOperations.IsNumberText(intrinsic.Op) || EnumOperations.IsEnum(intrinsic.Op)
       || RegexOperations.IsRegex(intrinsic.Op),
     // A new collection, empty or of static elements, observes nothing (#1365).
@@ -100,9 +100,11 @@ public static partial class IrVerifier {
     _ => null
   };
 
-  /// <summary>Every statement within a statement, the statement first.</summary>
+  /// <summary>Every statement within a statement, the statement first, those in the bodies of its block values included.</summary>
   private static IEnumerable<IrStmt> Statements(IrStmt statement)
-    => (statement is IrBlock block ? block.Statements : IrTree.Blocks(statement).SelectMany(nested => nested.Statements)).SelectMany(Statements).Prepend(statement);
+    => (statement is IrBlock block ? block.Statements : IrTree.Blocks(statement).SelectMany(nested => nested.Statements)
+      .Concat(IrTree.Expressions(statement).SelectMany(IrTree.Nodes).OfType<IrBlockValue>().SelectMany(value => value.Body.Statements)))
+      .SelectMany(Statements).Prepend(statement);
 
   private sealed partial class FunctionCheck {
 

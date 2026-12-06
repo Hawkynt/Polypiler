@@ -39,9 +39,7 @@ public sealed class PythonRoundTripTests {
   private static readonly Dictionary<string, string> _declared = new(StringComparer.Ordinal) {
     ["raise InvalidCastError"] = "raise TypeError",
     ["raise ArgumentOutOfRangeError"] = "raise ValueError",
-    ["raise FormatError"] = "raise ValueError",
-    // struct.error is imported as the class StructError, a name every target can have (ClassDeclarations.Exception).
-    ["raise StructError"] = "raise error"
+    ["raise FormatError"] = "raise ValueError"
   };
 
   [TestCaseSource(nameof(Fixtures)), RequiresToolchain("python")]

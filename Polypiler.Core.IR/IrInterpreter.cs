@@ -680,6 +680,8 @@ public static partial class IrInterpreter {
           return ArraySequence((Array)NotNull(this.Evaluate(sequence.Array, frame)));
         case IrSequence operation:
           return this.SequenceOperation(operation, frame);
+        case IrCursor operation:
+          return this.CursorOperation(operation, frame);
         case IrAwait awaited:
           return Awaited((Settled)this.Evaluate(awaited.Operand, frame));
         case IrAsync operation:
@@ -688,6 +690,10 @@ public static partial class IrInterpreter {
           return this.Foreign(expression, frame);
         case IrHost operation:
           return this.HostOperation(operation, frame);
+        case IrBlockValue block:
+          // The body leaves only by its end or by an exception (the verifier sees to it).
+          this.Run(block.Body, frame);
+          return this.Evaluate(block.Value, frame);
         default:
           throw IrTree.Unknown(expression);
       }

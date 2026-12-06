@@ -111,16 +111,13 @@ public static partial class PythonEmitter {
       var returns = this.Annotation(function.ReturnType);
       var body = new List<PyStatement>();
 
-      var libName = this.Temporary();
       var fnName = this.Temporary();
       PyExpression loader = function.Convention == IrCallingConvention.StdCall
         ? new PyCall(Name("getattr"), [Name("ctypes"), new PyString("WinDLL"), new PyAttribute(Name("ctypes"), "CDLL")])
         : new PyAttribute(Name("ctypes"), "CDLL");
-      List<PyKeyword> loaderKeywords = function.SetLastError == true
-        ? [new("use_last_error", new PyBool(true)), new("use_errno", new PyBool(true))]
-        : [];
-      body.Add(new PyAssign(Name(libName), new PyCall(loader, [new PyString(function.Library)]) { Keywords = loaderKeywords }));
-      body.Add(new PyAssign(Name(fnName), new PyCall(Name("getattr"), [Name(libName), new PyString(function.Symbol)])));
+      // The library and the entry point are found at the call, as .NET finds them at the first one; a
+      // missing one raises what .NET throws (#1379).
+      body.Add(new PyAssign(Name(fnName), this.Helper(PythonHelpers.Native, loader, new PyString(function.Library), new PyString(function.Symbol), new PyBool(function.SetLastError == true))));
 
       var argTypes = new List<PyExpression>();
       var callArgs = new List<PyExpression>();
@@ -187,7 +184,9 @@ public static partial class PythonEmitter {
         IrBoolForm.I1 => CType("c_int8"),
         _ => CType("c_int32")
       },
-      IrMarshalKind.String => marshal.Encoding == IrStringEncoding.Unicode ? CType("c_wchar_p") : CType("c_char_p"),
+      // A UTF-16 string is its bytes, as .NET passes it on every system: ctypes' c_wchar_p is the
+      // wchar_t of the C library, four bytes on Linux (#1379).
+      IrMarshalKind.String => CType("c_char_p"),
       IrMarshalKind.Array => new PyCall(CType("POINTER"), [this.CTypeForScalar(type.Element!, nativeSize: false)]),
       IrMarshalKind.ByRef => new PyCall(CType("POINTER"), [
         type.Element!.StructType is { } st
@@ -233,9 +232,9 @@ public static partial class PythonEmitter {
         case IrMarshalKind.Bool:
           return new PyConditional(arg, Integer(1), Integer(0));
         case IrMarshalKind.String:
-          if (marshal.Encoding == IrStringEncoding.Unicode)
-            return arg;
-          return new PyConditional(Compare(arg, "is", new PyNone()), new PyNone(), new PyCall(new PyAttribute(arg, "encode"), [new PyString("utf-8")]));
+          return new PyConditional(Compare(arg, "is", new PyNone()), new PyNone(), marshal.Encoding == IrStringEncoding.Unicode
+            ? Binary(new PyCall(new PyAttribute(arg, "encode"), [new PyString("utf-16-le"), new PyString("surrogatepass")]), "+", new PyCall(Name("bytes"), [Integer(2)]))
+            : new PyCall(new PyAttribute(arg, "encode"), [new PyString("utf-8")]));
         case IrMarshalKind.Struct:
           return this.ToCStruct(parameter.Type.StructType!, arg);
         case IrMarshalKind.Array: {
@@ -293,7 +292,7 @@ public static partial class PythonEmitter {
 
     /// <summary>Converts a <c>ctypes.Structure</c> value back into its Python dataclass struct counterpart.</summary>
     private PyExpression FromCStruct(IrStructType type, PyExpression value) {
-      var cls = Name(this.TypeNameOf(type));
+      var cls = this.TypeReference(type);
       var args = type.Fields.Select(field => {
         PyExpression member = new PyAttribute(value, this._memberNames[field]);
         if (field.Type.StructType is { } nested)

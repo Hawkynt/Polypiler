@@ -51,18 +51,73 @@ internal static class ScopeResolver {
 
   /// <summary>The built-ins the import knows, by their names.</summary>
   public static readonly IReadOnlySet<string> BuiltIns = new HashSet<string> {
-    "int", "float", "bool", "abs", "round", "divmod", "pow", "range", "len", "list", "tuple", "bytes", "bytearray", "str", "dict", "set",
-    "min", "max", "sum", "any", "all", "sorted", "reversed", "enumerate", "zip", "map", "filter", "ord", "chr", "isinstance", "repr", "format",
+    "int", "float", "bool", "abs", "round", "divmod", "pow", "range", "len", "list", "tuple", "bytes", "bytearray", "str", "dict", "set", "frozenset",
+    "min", "max", "sum", "any", "all", "sorted", "reversed", "enumerate", "zip", "map", "filter", "ord", "chr", "isinstance", "repr", "format", "iter", "hash", "NotImplemented", "hasattr", "getattr",
     "ValueError", "TypeError", "IndexError", "KeyError", "ZeroDivisionError", "OverflowError", "ArithmeticError", "LookupError",
     "AssertionError", "RuntimeError", "NotImplementedError", "Exception", "BaseException", "UnicodeEncodeError",
     "open", "OSError", "IOError", "EnvironmentError", "FileNotFoundError", "PermissionError", "FileExistsError", "IsADirectoryError",
-    "NotADirectoryError", "UnicodeDecodeError", "print", "SystemExit"
+    "NotADirectoryError", "UnicodeDecodeError", "print", "SystemExit", "iter", "next", "StopIteration", "ImportError", "ModuleNotFoundError"
   };
 
   /// <summary>Collects the locals of a function and of the functions nested in it, and binds the names of its comprehensions and lambdas.</summary>
   public static void CollectLocals(FunctionModel function, IDictionary<PyNode, Variable> bound) {
     foreach (var statement in function.Body)
       Collect(function, statement, bound);
+
+    Handlers(function, bound);
+  }
+
+  /// <summary>Every node of a statement with its ancestors, nested functions and lambdas included.</summary>
+  public static IEnumerable<(PyNode Node, IReadOnlyList<PyNode> Parents)> Tree(PyNode root) {
+    var pending = new Stack<(PyNode Node, PyNode[] Parents)>([(root, [])]);
+    while (pending.Count > 0) {
+      var (node, parents) = pending.Pop();
+      yield return (node, parents);
+      PyNode[] inner = [.. parents, node];
+      foreach (var (_, value) in node.Fields) {
+        if (value is PyNode child)
+          pending.Push((child, inner));
+        else if (value is IEnumerable<PyNode?> children)
+          // A display's ** leaves its key empty.
+          foreach (var item in children.OfType<PyNode>())
+            pending.Push((item, inner));
+      }
+    }
+  }
+
+  /// <summary>The nodes that open a scope of their own inside a function.</summary>
+  private static readonly HashSet<string> Scoping = ["FunctionDef", "AsyncFunctionDef", "Lambda", "ClassDef", "ListComp", "SetComp", "DictComp", "GeneratorExp"];
+
+  /// <summary>
+  /// The variables of the <c>except … as e</c> clauses (#1957). CPython unbinds the name where the
+  /// clause ends, so where only such clauses bind a name of the function, and nothing but their own
+  /// bodies reads it, each clause binds a variable of its own, of the class it catches, and the names
+  /// in its body read that one; the function binds no variable of the name. A name the function also assigns, deletes or binds otherwise, one a
+  /// nested function, lambda, comprehension or class reads, or one a clause inside another clause of
+  /// it binds again keeps the one variable of the function.
+  /// </summary>
+  private static void Handlers(FunctionModel function, IDictionary<PyNode, Variable> bound) {
+    var nodes = function.Body.SelectMany(Tree).ToList();
+    var handlers = nodes.Where(entry => entry.Node.Is("ExceptHandler") && entry.Node.Text("name") is not null).ToList();
+    // A name a parameter, global or nonlocal binds is no local of the function.
+    foreach (var name in handlers.Select(entry => entry.Node.Text("name")!).Distinct().Where(function.Locals.ContainsKey)) {
+      var clauses = handlers.Where(entry => entry.Node.Text("name") == name).ToList();
+      var reads = nodes.Where(entry => entry.Node.Is("Name") && entry.Node.Text("id") == name).ToList();
+      var elsewhere = nodes.Any(entry => !entry.Node.Is("ExceptHandler") && new[] { entry.Node.Text("name"), entry.Node.Text("asname") }.Contains(name));
+      if (elsewhere
+          || reads.Any(entry => entry.Node.Node("ctx")!.Kind != "Load" || !clauses.Any(clause => entry.Parents.Contains(clause.Node)) || entry.Parents.Any(parent => Scoping.Contains(parent.Kind)))
+          || clauses.Any(clause => clause.Parents.Any(parent => clauses.Any(other => ReferenceEquals(other.Node, parent)))))
+        continue;
+
+      // Nothing outside the clauses reads the name, so the function keeps no variable of it.
+      function.Locals.Remove(name);
+      foreach (var (clause, _) in clauses) {
+        var variable = new Variable(name, clause);
+        function.Caught[clause] = variable;
+        foreach (var (read, _) in reads.Where(entry => entry.Parents.Contains(clause)))
+          bound[read] = variable;
+      }
+    }
   }
 
   /// <summary>Binds the variables of the comprehensions in the module's own statements.</summary>
@@ -102,6 +157,8 @@ internal static class ScopeResolver {
   private static Binding Module(ModuleModel module, string name)
     => module.Functions.ContainsKey(name) ? Binding.Function
       : module.Classes.ContainsKey(name) ? Binding.Class
+      // A class imported from another module of the import (#1955) is bound as one of the module's own.
+      : module.Imports.GetValueOrDefault(name) is { User: { } user, Name: { } imported } && user.Classes.ContainsKey(imported) ? Binding.Class
       : Classes.IsBuiltinException(name) && !module.Names.Contains(name) && !module.Imports.ContainsKey(name) ? Binding.Class
       : module.GlobalVariables.ContainsKey(name) ? Binding.Global
       : module.Names.Contains(name) ? Binding.Constant

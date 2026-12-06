@@ -45,6 +45,7 @@ public static class IrTree {
     IrBoundMethod { Receiver: { } receiver } => [receiver],
     IrArraySequence sequence => [sequence.Array],
     IrSequence operation => operation.Arguments,
+    IrCursor operation => operation.Arguments,
     IrAwait awaited => [awaited.Operand],
     IrAsync operation => operation.Arguments,
     IrHost operation => operation.Arguments,
@@ -55,6 +56,8 @@ public static class IrTree {
     IrUnionOf made => [made.Value],
     IrUnionTagOf tag => [tag.Value],
     IrUnionValue value => [value.Value],
+    // The body of a block value is statements: Nodes walks them, as the body of a lambda.
+    IrBlockValue value => [value.Value],
     // A lambda's body is no operand: it runs when the lambda is called, not where it is made.
     IrConst or IrBigConst or IrStrConst or IrConstRef or IrLocalRef or IrGlobalRef or IrFunctionRef or IrLambda or IrNone or IrNull or IrStructDefault or IrLastError or IrBoundMethod or IrVariantOf => [],
     _ => throw Unknown(expression)
@@ -153,6 +156,7 @@ public static class IrTree {
     IrBoundMethod { Receiver: not null } bound => bound with { Receiver = operands[0] },
     IrArraySequence => new IrArraySequence(operands[0]),
     IrSequence operation => operation with { Arguments = operands },
+    IrCursor operation => operation with { Arguments = operands },
     IrAwait => new IrAwait(operands[0]),
     IrAsync operation => operation with { Arguments = operands },
     IrHost operation => operation with { Arguments = operands },
@@ -163,6 +167,7 @@ public static class IrTree {
     IrUnionOf made => made with { Value = operands[0] },
     IrUnionTagOf => new IrUnionTagOf(operands[0]),
     IrUnionValue value => new IrUnionValue(operands[0], value.Member) { IsTested = value.IsTested },
+    IrBlockValue value => new IrBlockValue(value.Body, operands[0]),
     IrConst or IrBigConst or IrStrConst or IrConstRef or IrLocalRef or IrGlobalRef or IrFunctionRef or IrLambda or IrNone or IrNull or IrStructDefault or IrLastError or IrBoundMethod or IrVariantOf => expression,
     _ => throw Unknown(expression)
   };
@@ -246,6 +251,11 @@ public static class IrTree {
           yield return inner;
 
         continue;
+      }
+
+      if (node is IrBlockValue block) {
+        foreach (var inner in Nodes(block.Body))
+          yield return inner;
       }
 
       var operands = Operands(node);

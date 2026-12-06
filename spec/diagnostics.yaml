@@ -769,6 +769,15 @@ codes:
     area: ir
     owner: PROTOTYPE
     surfaces: "standard error of polypiler translate, as 'error PLY0101: <reason>' with the reason that the executable carries no float-implementations resource or the reason IrModuleFormat refuses its bytes, when a strict float translation needs the float-implementations module the executable embeds and it is absent or does not read back"
+  - code: PLY0102
+    severity: error
+    exit: UnsupportedConstruct
+    title: no form for a statement inside an expression
+    message: "'<function>': <language> has no form yet for a statement inside an expression that does not run first in its statement"
+    rule: ir.blockvalue.form
+    area: ir
+    owner: "#1994"
+    surfaces: "standard error of polypiler translate, from IrBlockValues.Refusals after legalization, for a function that still holds a block value - an assignment or a comma inside a JavaScript expression under &&, || or ?:, in a loop's condition or after another operand - when the target's profile names no form for it"
   - code: PLY0115
     severity: error
     exit: InternalError
@@ -1155,6 +1164,15 @@ codes:
     area: permutation
     owner: PERM-NETWORK
     surfaces: "PermutationModelException from PrimitiveRegistry.Require for a primitive asked for a width it does not support, and from NetworkLowering for an input, output or step width the IR has no integer type of (8, 16, 32 and 64 bits); the primitive is then 'input', 'output' or the step's operation"
+  - code: PLY0900
+    severity: error
+    exit: EnvironmentError
+    title: catalogue breaks a model rule
+    message: "<subject> violates rule '<rule>': <detail>"
+    rule: catalog.model
+    area: catalog
+    owner: CAT-MODEL
+    surfaces: "standard error of polypiler-tooling catalog check, once per CatalogProblem of CatalogLoader.Load; the subject is \"catalogue entry '<id>'\" or, for a problem without an entry, \"catalogue '<path>'\"; the rules are index-format, id-grammar, unique-id, alias-collision, use-requires-blocked, gpl-needs-notice, obligation-missing, vector-set-missing, export-unknown and alternate-is-source"
   - code: PLY0950
     severity: error
     exit: LicenseBlocker
@@ -2009,7 +2027,7 @@ codes:
     rule: perl.frontend.string
     area: perl
     owner: "#437"
-    surfaces: "standard error of polypiler translate --from perl for regular expressions, sprintf, split and wide characters above 255"
+    surfaces: "standard error of polypiler translate --from perl for regular expressions, sprintf of a format that is not a constant, split and wide characters above 255"
   - code: PLY1723
     severity: error
     exit: UnsupportedConstruct
@@ -2293,7 +2311,7 @@ codes:
     severity: error
     exit: UnsupportedConstruct
     title: function value escapes
-    message: "the function value '<name>' escapes, or '<name>' is a generator or coroutine; only direct calls, nested functions called by name and lambdas passed to the listed built-ins are imported"
+    message: "the function value '<name>' escapes, or '<name>' is a generator or coroutine; only direct calls, nested functions called by name, lambdas passed to the listed built-ins and functions passed to a callback parameter are imported"
     rule: python.function-values
     area: python
     owner: "#450"

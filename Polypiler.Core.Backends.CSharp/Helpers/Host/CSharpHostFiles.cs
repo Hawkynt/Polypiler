@@ -20,6 +20,56 @@ public static class CSharpHostFiles {
   /// <summary>The name of <see cref="HostStreams"/>.</summary>
   public const string HostStreamsName = "HostStreams";
 
+  /// <summary>The name of <see cref="HostClock"/>.</summary>
+  public const string HostClockName = "HostClock";
+
+  /// <summary>
+  /// The clock of the host (#2067, #2068) in nanoseconds: the wall clock from <c>DateTime.UtcNow</c>
+  /// in ticks of 100 ns since 0001-01-01, less the ticks of 1970-01-01; the offset of the local zone at
+  /// an instant as <c>ToLocalTime</c> gives it, the instant held to the range of <c>DateTime</c>; the
+  /// monotonic clock from <c>Stopwatch</c>, scaled to nanoseconds in whole seconds and remainder so that
+  /// no product overflows; and a sleep of at least the count, rounded up to whole ticks, in pieces that
+  /// <c>Thread.Sleep</c> takes. C# 2 against .NET Framework 2.0, as every profile has it.
+  /// </summary>
+  public const string HostClock = """
+    public static class HostClock {
+
+      private const long Epoch = 621355968000000000L;
+
+      public static long Wall() {
+        return (global::System.DateTime.UtcNow.Ticks - Epoch) * 100L;
+      }
+
+      public static long Offset(long nanoseconds) {
+        long ticks = nanoseconds / 100L;
+        if (ticks < -Epoch)
+          ticks = -Epoch;
+
+        if (ticks > global::System.DateTime.MaxValue.Ticks - Epoch)
+          ticks = global::System.DateTime.MaxValue.Ticks - Epoch;
+
+        global::System.DateTime utc = new global::System.DateTime(Epoch + ticks, global::System.DateTimeKind.Utc);
+        return (long)(utc.ToLocalTime() - utc).TotalSeconds;
+      }
+
+      public static long Monotonic() {
+        long ticks = global::System.Diagnostics.Stopwatch.GetTimestamp();
+        long frequency = global::System.Diagnostics.Stopwatch.Frequency;
+        return ticks / frequency * 1000000000L + ticks % frequency * 1000000000L / frequency;
+      }
+
+      public static void Sleep(long nanoseconds) {
+        long ticks = nanoseconds / 100L + (nanoseconds % 100L > 0L ? 1L : 0L);
+        while (ticks > 0L) {
+          long piece = ticks < 20000000000L ? ticks : 20000000000L;
+          global::System.Threading.Thread.Sleep(new global::System.TimeSpan(piece));
+          ticks -= piece;
+        }
+      }
+
+    }
+    """;
+
   /// <summary>
   /// The standard output and error of the host process (#1740), written in UTF-8 without a mark on every
   /// platform, as node writes them and as the text of the files is written: <c>Console.Out</c> takes the
@@ -69,6 +119,10 @@ public static class CSharpHostFiles {
       }
 
       public IoError(string message, global::System.Exception innerException) : base(message, innerException) {
+      }
+
+      public IoError(string message, int kind) : base(message) {
+        this.Kind = kind;
       }
 
       public IoError(int kind, string path, string message) : base(message) {
