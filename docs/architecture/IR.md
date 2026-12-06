@@ -128,6 +128,22 @@ entry of that branch. Points compare by the identity of the block node, not by r
   `False` when every possible pointer leaves its region. A pointer bumped in a loop keeps its site but
   loses its offset to widening: narrowing by the loop's trip count is not done yet. The IR stores no
   pointer to memory and has no integer-to-pointer conversion, so those sources of the issue do not arise.
+- `KnownBitsAnalysis` (`Polypiler.Core.Analysis.KnownBits`, #89) knows, for every integer and truth
+  variable, the bits that are 0 and the bits that are 1 on every execution reaching a point
+  (`KnownBits(Width, Zeros, Ones)`, the bits of a signed value those of its two's complement, a truth value
+  one bit). Constants know every bit; `&`, `|`, `^`, `~`, shifts by a constant (the count masked as the
+  IR masks it, an arithmetic shift copying a known sign bit), conversions (truncation, zero or sign
+  extension by the source's signedness), rotations by a constant, `BitReverse` and `ByteSwap` move the
+  masks; a shift by an unknown count keeps only the low or high zeros every count keeps; a sum or
+  difference knows a bit where the operand bits and every possible carry are known (the tnum operations
+  of Vishwanathan et al., CGO 2022); a product keeps the sum of the operands' low zeros; a bit count
+  leaves the bits above its largest value 0. Branches join to the bits both sides agree on. The edge of
+  `v == c` gives `v` the bits of `c`, that of `(v & m) == c` the bits of `c` under the bits known 1 in
+  `m`; an equality a known bit contradicts is decided, and so is an unsigned ordering the smallest and
+  largest values the bits allow settle. `ValueFacts.KnownBitsAt` asks through the facade and
+  `KnownBitsAnalysis.Key` through the analysis manager. The tests hold every transfer function against
+  every member of every pair of abstract operands at width 4, and the facts against 10 000 seeded random
+  functions (seed 303) in the interpreter.
 - `ScalarEvolution` (`Polypiler.Core.Analysis.Scev`, #350) describes the loops of a function: an
   induction variable is one a loop writes exactly once, by `v = v ± s` or `v++` with an invariant `s`,
   directly in its body before any `continue`, or in an `IrFor`'s step. Read where a pass starts, it is an
