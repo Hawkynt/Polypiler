@@ -345,6 +345,17 @@ No JavaScript level a profile targets has Explicit Resource Management, so `try`
   (recovering `using` from it is O0257). A `using` or `await using` declaration is the parser's syntax
   error (`PLY1100`), a `[Symbol.dispose]` or `[Symbol.asyncDispose]` method of a class `PLY1102`.
 
+## Perl
+
+**The runner** ([#440](https://github.com/Hawkynt/Polypiler/issues/440), `PerlTrapTable`) classifies what
+a sub died with: perl's own `Illegal division by zero` and `Illegal modulus zero` are `divide-by-zero`;
+a message that starts with a canonical kind and a colon is that kind's class (`Overflow` `overflow`,
+`IndexOutOfRange` `bounds`, `NullReference` `null`, `ContractViolation` `invalid-argument`,
+`Unreachable` `unreachable`); an exception object is `other:` and its class (`ref($@)`); every other
+message `other:` and the message without its location and non-word characters. The native name is the
+first line of the message without the ` at <file> line <n>.` perl appends, as in
+`!divide-by-zero Illegal division by zero`.
+
 ## Rust
 
 **Frontend.** A Rust panic has no type and no handler in the imported subset; it becomes the throw of the class of
