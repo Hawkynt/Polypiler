@@ -17,6 +17,7 @@ namespace Polypiler.Tests.Frontends.Python;
 public sealed class PythonFunctionValueTests {
 
   private static readonly (string Name, string Source, long Argument, string Expected)[] Cases = [
+  ("AGeneratorFunction", "def gen(n: int):\n    yield n\n\n\ndef f(n: int) -> int:\n    g = gen\n    return sum(g(n)) + sum(g(n + 1))\n", 1L, "int 3"),
   ("ChosenIntoALocal", "def add(a: int, b: int) -> int:\n    return a + b\n\n\ndef sub(a: int, b: int) -> int:\n    return a - b\n\n\ndef f(n: int) -> int:\n    op = add if n > 0 else sub\n    return op(n, 2)\n", 5L, "int 7"),
   ("ChosenTheOtherWay", "def add(a: int, b: int) -> int:\n    return a + b\n\n\ndef sub(a: int, b: int) -> int:\n    return a - b\n\n\ndef f(n: int) -> int:\n    op = add if n > 0 else sub\n    return op(n, 2)\n", -1L, "int -3"),
   ("AssignedInBranches", "def add(a: int, b: int) -> int:\n    return a + b\n\n\ndef sub(a: int, b: int) -> int:\n    return a - b\n\n\ndef f(n: int) -> int:\n    if n > 2:\n        op = add\n    else:\n        op = sub\n    return op(10, n)\n", 1L, "int 9"),
@@ -76,7 +77,6 @@ public sealed class PythonFunctionValueTests {
   }
 
   /// <summary>A generator function is no function value: it stays refused.</summary>
-  [TestCase("def gen(n: int):\n    yield n\n\n\ndef f(n: int) -> int:\n    g = gen\n    return sum(g(n))\n", "a generator function as a value")]
   public void BeyondTheSubset_IsRefused(string source, string named)
     => Assert.That(PythonSnippet.Refusals(source), Has.Some.Contains(named).And.None.Contains("PLY0001"));
 

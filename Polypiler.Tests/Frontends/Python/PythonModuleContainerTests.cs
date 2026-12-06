@@ -17,6 +17,7 @@ namespace Polypiler.Tests.Frontends.Python;
 public sealed class PythonModuleContainerTests {
 
   private static readonly (string Name, string Source, long Argument, string Expected)[] Cases = [
+  ("ADictOfKeywords", "OPTIONS = dict(a='x')\n\n\ndef f(n: int) -> str:\n    return OPTIONS['a'] + str(len(OPTIONS))\n", 1L, "String x1"),
   ("DictOfStrToInt", "NAMES = {'a': 1, 'b': 2}\n\n\ndef f(n: int) -> int:\n    return NAMES.get('b', 0) + NAMES.get('z', n)\n", 5L, "int 7"),
   ("ListOfStr", "WORDS = ['x', 'yy', 'zzz']\n\n\ndef f(n: int) -> str:\n    return WORDS[n]\n", 2L, "String zzz"),
   ("ChangedByFunctions", "TABLE: dict[str, list[str]] = {'a': ['b']}\n\n\ndef add(k: str) -> int:\n    if k not in TABLE:\n        TABLE[k] = []\n    TABLE[k].append(k)\n    return len(TABLE)\n\n\ndef f(n: int) -> int:\n    add('c')\n    return add('a') + len(TABLE['a']) + n\n", 0L, "int 4"),
@@ -75,7 +76,6 @@ public sealed class PythonModuleContainerTests {
   }
 
   /// <summary>What stays refused: a value that raises where the module is imported, and a module with only a table.</summary>
-  [TestCase("OPTIONS = dict(a='x')\n\n\ndef f(n: int) -> str:\n    return OPTIONS['a']\n", "the type of the module variable 'OPTIONS' is not known")]
   [TestCase("D = {'a': 1}['b']\n\n\ndef f(n: int) -> int:\n    return n\n", "raises KeyError when the module is imported")]
   [TestCase("NAMES = {'a': 1}\n", "a module without a function")]
   public void BeyondTheSubset_IsRefused(string source, string named)
