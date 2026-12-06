@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Polypiler.Core.IR;
 using Polypiler.Core.Legalize;
 using Polypiler.Core.Optimize.Target;
@@ -73,6 +74,11 @@ public static class MsilEmitter {
     var problems = IrVerifier.Verify(module);
     if (problems.Count > 0)
       return problems;
+
+    // The CLI's volatile. prefix takes no element access: the backend has no volatile access yet (#146, #2050).
+    var volatiles = IrVolatileTypes.Of(module);
+    if (volatiles.Count > 0)
+      return [.. volatiles.Select(use => Diagnostic.Create(UnsupportedType, null, use.Type.ToString()) with { Cause = $"function {use.Function}" })];
 
     return MsilChecker.Check(module);
   }

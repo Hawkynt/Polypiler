@@ -138,6 +138,11 @@ public static partial class PerlEmitter {
     if (problems.Count > 0)
       return problems;
 
+    // Perl has no volatile access (#146).
+    var volatiles = IrVolatileTypes.Of(module);
+    if (volatiles.Count > 0)
+      return [.. volatiles.Select(use => Diagnostic.Create(TypeUnsupported, null, use.Type.ToString(), (profile ?? PerlProfile.Default).Name) with { Cause = $"function {use.Function}" })];
+
     var writer = new Writer(profile ?? PerlProfile.Default, options ?? PerlEmitOptions.Default);
     writer.EmitModule(module);
     return writer.Problems;
