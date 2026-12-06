@@ -49,6 +49,7 @@ public static class IrPurity {
     IrBoundMethod { Receiver: { } receiver } => [receiver],
     IrArraySequence sequence => [sequence.Array],
     IrSequence operation => operation.Arguments,
+    IrCursor operation => operation.Arguments,
     IrAwait awaited => [awaited.Operand],
     IrAsync operation => operation.Arguments,
     IrForeignCall call => call.Arguments,
@@ -93,7 +94,7 @@ public static class IrPurity {
   /// <param name="node">The node.</param>
   /// <returns><see langword="true"/> when the node itself has no effect.</returns>
   public static bool IsSideEffectFreeNode(IrExpr node) => node switch {
-    IrCall or IrStep or IrNewArray or IrGlobalRef or IrNew or IrMethodCall or IrBind or IrThrowExpression or IrInvoke or IrLambda or IrBoundMethod or IrSequence or IrAwait or IrAsync => false,
+    IrCall or IrStep or IrNewArray or IrGlobalRef or IrNew or IrMethodCall or IrBind or IrThrowExpression or IrInvoke or IrLambda or IrBoundMethod or IrSequence or IrCursor or IrAwait or IrAsync => false,
     // A block value runs statements, which may write anything (#1994).
     IrForeignCall or IrLastError or IrBlockValue => false,
     IrFieldLoad load => !load.Target.Type.IsObject,

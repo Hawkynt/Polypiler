@@ -4,7 +4,7 @@
   "compiler": {
     "name": "polypiler",
     "version": "0.1.0",
-    "irVersion": 12
+    "irVersion": 13
   },
   "command": [
     "translate",
@@ -36,7 +36,7 @@
   "outputs": [
     {
       "path": "types.py",
-      "sha256": "4242b6bf029fc0f2038194c2606363a503742d28436345b2d6a321421dd684b0",
+      "sha256": "bce1a1b8651c399bf8ffff2607938deb98904466403d3453a2978886818a7da8",
       "role": "source"
     }
   ],
@@ -351,7 +351,7 @@ import enum
 import math
 import struct
 
-__all__ = ["AttributeError", "Color", "Counter", "DeepError", "Frozen", "Grid", "Identity", "LookupError", "Method", "Money", "MyError", "NotImplementedError", "Pair", "Point", "bare_except", "catches", "counter", "dataclass_equality", "else_finally", "enum_compare", "enum_iteration", "enum_value", "frozen", "grid", "handlers", "identity", "instance_check", "int_enum", "lookup", "loop_finally", "maybe", "money", "named_tuple", "nested_try", "none_attribute", "not_implemented", "optional_arithmetic", "optional_object", "optional_truth", "optional_value", "plain_equality", "point", "raise_in_handler", "raised_object", "raises", "reraise", "sharing", "uncaught", "user_errors"]
+__all__ = ["Color", "Counter", "DeepError", "Frozen", "Grid", "Identity", "Method", "Money", "MyError", "Pair", "Point", "bare_except", "catches", "counter", "dataclass_equality", "else_finally", "enum_compare", "enum_iteration", "enum_value", "frozen", "grid", "handlers", "identity", "instance_check", "int_enum", "lookup", "loop_finally", "maybe", "money", "named_tuple", "nested_try", "none_attribute", "not_implemented", "optional_arithmetic", "optional_object", "optional_truth", "optional_value", "plain_equality", "point", "raise_in_handler", "raised_object", "raises", "reraise", "sharing", "uncaught", "user_errors"]
 
 
 def _ply_checked(value: int, low: int, high: int) -> int:
@@ -545,22 +545,7 @@ class Pair:
         return self is other or True and self.left == other.left and self.right == other.right
 
 
-class AttributeError(Exception):
-    def __init__(self, message: str) -> None:
-        super().__init__(message)
-
-
-class LookupError(Exception):
-    def __init__(self, message: str) -> None:
-        super().__init__(message)
-
-
 class MyError(ValueError):
-    def __init__(self, message: str) -> None:
-        super().__init__(message)
-
-
-class NotImplementedError(RuntimeError):
     def __init__(self, message: str) -> None:
         super().__init__(message)
 
@@ -619,7 +604,7 @@ def grid(i: int, v: int) -> int:
 
 
 def money(a: int, b: int) -> bool:
-    return Money(a).eq(Money(b))
+    return _py_rich_types_money_types_money_eq(Money(a), Money(b))
 
 
 def _bump(c: Counter, n: int) -> None:
@@ -920,6 +905,10 @@ def raised_object(n: int) -> int:
             raise
 
 
+def _py_rich_types_money_types_money_eq(v: Money, w: Money) -> bool:
+    return v.eq(w)
+
+
 def _py_float_of_int(a: int) -> float:
     result: float = _ply_big_float(a)
     float_is_infinity: bool = struct.unpack("<q", struct.pack("<d", result))[0] & 9223372036854775807 == 9218868437227405312
@@ -1110,17 +1099,17 @@ _color_members: list[Color] = [Color.RED, Color.GREEN, Color.BLUE]
   "schemaVersion": 1,
   "module": "types",
   "summary": {
-    "places": 228,
+    "places": 231,
     "levels": {
-      "exact": 159,
-      "nominal": 59,
+      "exact": 160,
+      "nominal": 61,
       "shape": 0,
       "optional": 10,
       "union": 0,
       "variant": 0
     },
     "certainty": {
-      "proven": 228,
+      "proven": 231,
       "contextual": 0,
       "guarded": 0,
       "dynamic": 0
@@ -2406,6 +2395,28 @@ _color_members: list[Color] = [Color.RED, Color.GREEN, Color.BLUE]
     },
     {
       "name": "Pair.__eq__",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 1,
+          "nominal": 2,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyRich_types_Money_types_Money_Eq",
       "counts": {
         "places": 3,
         "levels": {

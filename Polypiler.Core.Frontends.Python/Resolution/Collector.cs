@@ -34,7 +34,7 @@ internal sealed class Collector(Func<string, ModuleSource?> locate, Dictionary<P
 
   /// <summary>Collects a module and every module of the import it imports.</summary>
   public ModuleModel Collect(ModuleSource source, bool main) {
-    var tree = WithExpansion.Expand(source.Tree);
+    var tree = CallbackExpansion.Expand(AliasExpansion.Expand(WithExpansion.Expand(source.Tree)));
     var module = new ModuleModel(source.Name, source.File, tree) { IsMain = main, IsPackage = source.IsPackage };
     this._modules[source.Name] = module;
     this._loading.Add(source.Name);
@@ -107,6 +107,12 @@ internal sealed class Collector(Func<string, ModuleSource?> locate, Dictionary<P
         break;
       case "If" when IsMainGuard(statement):
         module.MainGuard.Add(statement);
+        break;
+      // A condition CPython knows before the module runs (#2039): the branch it takes stands at module level, the other is never run.
+      case "If" when Condition(module, statement.Node("test")!) is { } taken:
+        foreach (var inner in statement.Nodes(taken ? "body" : "orelse"))
+          this.Statement(module, inner);
+
         break;
       case "Import":
         this.Import(module, statement);
@@ -393,6 +399,26 @@ internal sealed class Collector(Func<string, ModuleSource?> locate, Dictionary<P
   }
 
   /// <summary>Whether a statement is <c>if __name__ == "__main__":</c>.</summary>
+  /// <summary>
+  /// The truth of a module-level condition that is the same wherever the module runs (#2039):
+  /// <c>True</c>, <c>False</c>, an int literal, <c>typing.TYPE_CHECKING</c> (false when the module
+  /// runs), <c>__debug__</c> (true, as the subset runs <c>assert</c>) and <c>not</c> of one; <see langword="null"/>
+  /// for any other, such as a test of the platform, which only the running module knows.
+  /// </summary>
+  private static bool? Condition(ModuleModel module, PyNode test) => test.Kind switch {
+    "Constant" => test.Value switch {
+      bool truth => truth,
+      System.Numerics.BigInteger number => !number.IsZero,
+      _ => null
+    },
+    "Name" when test.Text("id") == "__debug__" => true,
+    "Name" => module.Imports.GetValueOrDefault(test.Text("id")!) is { Module: "typing", Name: "TYPE_CHECKING", User: null } ? false : null,
+    "Attribute" => test.Text("attr") == "TYPE_CHECKING" && test.Node("value") is { Kind: "Name" } owner
+      && module.Imports.GetValueOrDefault(owner.Text("id")!) is { Module: "typing", Name: null, User: null } ? false : null,
+    "UnaryOp" when test.Operator() == "Not" => !Condition(module, test.Node("operand")!),
+    _ => null
+  };
+
   public static bool IsMainGuard(PyNode statement)
     => statement.Node("test") is { Kind: "Compare" } test && test.Nodes("ops") is [{ Kind: "Eq" }]
       && test.Node("left") is { Kind: "Name" } left && left.Text("id") == "__name__"

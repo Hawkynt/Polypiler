@@ -13,7 +13,7 @@ namespace Polypiler.Core.Backends.JavaScript;
 internal static partial class JavaScriptHelpers {
 
   /// <summary>The names of the helpers of sequences, in their order.</summary>
-  private static IEnumerable<string> SequenceOrder => ["$generator", "$closeAll", "$iterate", "$arrayIterator"];
+  private static IEnumerable<string> SequenceOrder => ["$generator", "$closeAll", "$iterate", "$arrayIterator", "$moveNext"];
 
   /// <summary>The text of a helper of sequences, the same at every level; <see langword="null"/> for any other name.</summary>
   private static string? SequenceSource(string name) => name switch {
@@ -71,6 +71,13 @@ internal static partial class JavaScriptHelpers {
       "  if (failed) throw error;",
       "}"),
     "$iterate" => Lines("function $iterate(sequence) {", "  return sequence.$iterator ? sequence.$iterator() : sequence;", "}"),
+    // A step of a cursor (#1870), { it, value }: the next value of its iterator kept, whether there was one given; the iterator is never closed.
+    "$moveNext" => Lines(
+      "function $moveNext(cursor) {",
+      "  var result = cursor.it.next();",
+      "  cursor.value = result.value;",
+      "  return !result.done;",
+      "}"),
     "$arrayIterator" => Lines(
       "function $arrayIterator(array) {",
       "  return {",
