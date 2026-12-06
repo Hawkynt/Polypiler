@@ -6,7 +6,7 @@
 from __future__ import annotations
 import math
 import struct
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 __all__ = ["StructError", "Tuple1", "Tuple2", "Tuple3", "Tuple4", "UnicodeEncodeError", "adler32", "aliased_rows", "append_pop", "augmented_store", "bytearray_store", "bytes_index", "bytes_of_list", "bytes_ops", "bytes_slice", "characters", "comprehension", "concat_copy", "contains", "divmod_tuple", "encode", "encode_surrogate", "enumerated", "extend_self", "float_list", "folds", "from_bytes", "from_bytes_signed", "generator_any", "index", "iterate_growing", "list_equal", "list_of", "max_args", "min_empty", "nested_comprehension", "pop_empty", "repeat", "reversed_loop", "slice_open", "slice_sum", "sorted_by_key", "sorted_values", "store", "string_in", "string_iteration", "strings", "struct_big", "struct_floats", "struct_from", "struct_range", "struct_short", "struct_unpack", "sum_start", "swap_return", "to_bytes", "to_bytes_unsigned", "tuples", "zipped"]
@@ -53,15 +53,6 @@ def _ply_big_div(dividend: int, divisor: int) -> int:
 def _ply_big_rem(dividend: int, divisor: int) -> int:
     remainder = abs(dividend) % abs(divisor)
     return -remainder if dividend < 0 else remainder
-
-
-class _PlySequence:
-    def __init__(self, make: object, *args: object) -> None:
-        self._make = make
-        self._args = args
-
-    def __iter__(self) -> object:
-        return self._make(*self._args)
 
 
 def _ply_repeat(text: str, count: int) -> str:
@@ -456,33 +447,41 @@ def sorted_by_key(n: int) -> int:
 def folds(n: int) -> int:
     a: list[int] = []
     a = _py_list_of4_list_bigint(n, 3, -1, 8)
-    return _py_sum_seq_bigint__single_pass(_py_list_iterator_list_bigint(a), 0) * 1000 + ((((_py_max_bigint_seq_bigint__single_pass(_py_list_iterator_list_bigint(a)) * 100) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) + ((((_py_min_bigint_seq_bigint__single_pass(_py_list_iterator_list_bigint(a)) * 10) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) + (1 if _folds_any_where_bound(_py_list_iterator_list_bigint(a)) else 0) + (1 if _folds_all_bound(_py_list_iterator_list_bigint(a)) else 0)
+    return _py_sum_seq_bigint__single_pass(_py_list_iterator_list_bigint(a), 0) * 1000 + _py_max_bigint_seq_bigint__single_pass(_py_list_iterator_list_bigint(a)) * 100 + _py_min_bigint_seq_bigint__single_pass(_py_list_iterator_list_bigint(a)) * 10 + (1 if _folds_any_where_bound(_py_list_iterator_list_bigint(a)) else 0) + (1 if _folds_all_bound(_py_list_iterator_list_bigint(a)) else 0)
 
 
 def min_empty(n: int) -> int:
     source: Iterable[int] = _py_range(0, n, 1)
     list_: list[int] = []
-    for x in source:
-        list_.append(x)
+    _cursor = source
+    try:
+        for x in _cursor:
+            list_.append(x)
+    finally:
+        _cursor.close()
     return _py_min_bigint_seq_bigint__single_pass(_py_list_iterator_list_bigint(list_))
 
 
 def max_args(a: int, b: int) -> int:
-    return (((_py_max_bigint_seq_bigint__single_pass(_py_list_iterator_list_bigint(_py_list_of3_list_bigint(a, b, 3))) - _py_min_bigint_seq_bigint__single_pass(_py_list_iterator_list_bigint(_py_list_of2_list_bigint(a, b)))) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
+    return _py_max_bigint_seq_bigint__single_pass(_py_list_iterator_list_bigint(_py_list_of3_list_bigint(a, b, 3))) - _py_min_bigint_seq_bigint__single_pass(_py_list_iterator_list_bigint(_py_list_of2_list_bigint(a, b)))
 
 
 def sum_start(n: int) -> int:
-    return _py_sum_seq_bigint__single_pass(_py_list_iterator_list_bigint(_py_list_of3_list_bigint(1, 2, 3)), n) + _py_sum_seq_bigint(_sum_start_select(_py_range(0, n, 1), lambda x: x * x), 0)
+    return _py_sum_seq_bigint__single_pass(_py_list_iterator_list_bigint(_py_list_of3_list_bigint(1, 2, 3)), n) + _py_sum_seq_bigint__single_pass(_sum_start_select(_py_range(0, n, 1), lambda x: x * x), 0)
 
 
 def comprehension(n: int) -> int:
     r: list[int] = []
     source: Iterable[int] = _py_range(0, n, 1)
     list_: list[int] = []
-    for x2 in source:
-        if x2 & 1 != 0:
-            x22: int = x2
-            list_.append(x22 * x22)
+    _cursor = source
+    try:
+        for x2 in _cursor:
+            if x2 & 1 != 0:
+                x22: int = x2
+                list_.append(x22 * x22)
+    finally:
+        _cursor.close()
     r = list_
     r.append(99)
     return len(r) * 1000 + _py_list_get_list_bigint(r, 0) + _py_list_get_list_bigint(r, -1)
@@ -854,14 +853,12 @@ def _py_repeat_list_list_bigint(
 
 
 def _py_range(start: int, stop: int, step: int) -> Iterable[int]:
-    def _make(start: int, stop: int, step: int) -> Iterator[int]:
-        k: int = start
-        more: bool = k < stop if step > 0 else k > stop
-        while more:
-            yield k
-            k = k + step
-            more = k < stop if step > 0 else k > stop
-    return _PlySequence(_make, start, stop, step)
+    k: int = start
+    more: bool = k < stop if step > 0 else k > stop
+    while more:
+        yield k
+        k = k + step
+        more = k < stop if step > 0 else k > stop
 
 
 def _py_list_get_list_list_bigint(list_: list[list[int]], index_2: int) -> list[int]:
@@ -1048,9 +1045,9 @@ def _py_max_bigint_seq_bigint__single_pass(sequence: Iterable[int]) -> int:
     _cursor = sequence
     try:
         for item in _cursor:
-            value: int = ((item & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
+            value: int = item
             if not found or best_key < value:
-                best = ((item & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
+                best = item
                 best_key = value
                 found = True
     finally:
@@ -1067,9 +1064,9 @@ def _py_min_bigint_seq_bigint__single_pass(sequence: Iterable[int]) -> int:
     _cursor = sequence
     try:
         for item in _cursor:
-            value: int = ((item & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
+            value: int = item
             if not found or value < best_key:
-                best = ((item & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
+                best = item
                 best_key = value
                 found = True
     finally:
@@ -1077,12 +1074,6 @@ def _py_min_bigint_seq_bigint__single_pass(sequence: Iterable[int]) -> int:
     if not found:
         raise ValueError("min() iterable argument is empty")
     return best
-
-
-def _py_sum_seq_bigint(sequence: Iterable[int], total: int) -> int:
-    for item in sequence:
-        total = total + item
-    return total
 
 
 def _py_reversed_iterator_list_bigint(list_: list[int]) -> Iterable[int]:
@@ -1169,9 +1160,9 @@ def _py_bytes_of_seq_bigint__single_pass(values: Iterable[int]) -> list[int]:
     _cursor = values
     try:
         for item in _cursor:
-            if ((item & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000 < 0 or ((item & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000 > 255:
+            if item < 0 or item > 255:
                 raise ValueError("bytes must be in range(0, 256)")
-            list_.append(((item & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)
+            list_.append(_ply_checked(item, -9223372036854775808, 9223372036854775807))
     finally:
         _cursor.close()
     result: list[int] = [0] * _ply_length(len(list_))
@@ -1678,11 +1669,13 @@ def _sum_start_select(
     source: Iterable[int],
     select: Callable[[int], int],
 ) -> Iterable[int]:
-    def _make(source: Iterable[int], select: Callable[[int], int]) -> Iterator[int]:
-        for x in source:
+    _cursor = source
+    try:
+        for x in _cursor:
             y: int = select(x)
             yield y
-    return _PlySequence(_make, source, select)
+    finally:
+        _cursor.close()
 
 
 def _nested_comprehension_select(
@@ -1690,16 +1683,14 @@ def _nested_comprehension_select(
     where: Callable[[int], bool],
     select: Callable[[int], int],
 ) -> Iterable[int]:
-    def _make(
-        source: Iterable[int],
-        where: Callable[[int], bool],
-        select: Callable[[int], int],
-    ) -> Iterator[int]:
-        for x in source:
+    _cursor = source
+    try:
+        for x in _cursor:
             if where(x):
                 y: int = select(x)
                 yield y
-    return _PlySequence(_make, source, where, select)
+    finally:
+        _cursor.close()
 
 
 def _nested_comprehension_to_list(
@@ -1707,16 +1698,28 @@ def _nested_comprehension_to_list(
     selectmany: Callable[[int], Iterable[int]],
 ) -> list[int]:
     list_: list[int] = []
-    for x in source:
-        for z in selectmany(x):
-            list_.append(z)
+    _cursor = source
+    try:
+        for x in _cursor:
+            _cursor_2 = selectmany(x)
+            try:
+                for z in _cursor_2:
+                    list_.append(z)
+            finally:
+                _cursor_2.close()
+    finally:
+        _cursor.close()
     return list_
 
 
 def _list_of_to_list(source: Iterable[int]) -> list[int]:
     list_: list[int] = []
-    for x in source:
-        list_.append(x)
+    _cursor = source
+    try:
+        for x in _cursor:
+            list_.append(x)
+    finally:
+        _cursor.close()
     return list_
 
 
@@ -1763,9 +1766,13 @@ def _float_is_finite_f(x: float) -> bool:
 
 def _aliased_rows_to_list_bound(source: Iterable[int]) -> list[list[int]]:
     list_: list[list[int]] = []
-    for x in source:
-        aliased_rows_lambda: list[int] = _py_repeat_list_bigint(_py_list_of1_list_bigint(0), 2)
-        list_.append(aliased_rows_lambda)
+    _cursor = source
+    try:
+        for x in _cursor:
+            aliased_rows_lambda: list[int] = _py_repeat_list_bigint(_py_list_of1_list_bigint(0), 2)
+            list_.append(aliased_rows_lambda)
+    finally:
+        _cursor.close()
     return list_
 
 
@@ -1901,7 +1908,7 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
   "outputs": [
     {
       "path": "memory.py",
-      "sha256": "a5edd3370da68be6250f2c2c80a0e9cda318a9c56096f14839f732d351f307db",
+      "sha256": "ee452554ca350f68d7fac21cb9653eb0468bdf8afaad5f952aae7c52b94e20ab",
       "role": "source"
     }
   ],
@@ -2143,14 +2150,6 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
   },
   "helpers": [
     {
-      "symbol": "_PlySequence",
-      "license": "MIT",
-      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.Python/Helpers",
-      "callSites": 3,
-      "size": 207,
-      "dependsOn": []
-    },
-    {
       "symbol": "_PlyView",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.Python/Helpers",
@@ -2200,7 +2199,7 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
       "symbol": "_ply_checked",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.Python/Helpers",
-      "callSites": 40,
+      "callSites": 41,
       "size": 159,
       "dependsOn": []
     },
@@ -2385,9 +2384,9 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
   "schemaVersion": 1,
   "module": "memory",
   "summary": {
-    "places": 590,
+    "places": 586,
     "levels": {
-      "exact": 572,
+      "exact": 568,
       "nominal": 18,
       "shape": 0,
       "optional": 0,
@@ -2395,7 +2394,7 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
       "variant": 0
     },
     "certainty": {
-      "proven": 590,
+      "proven": 586,
       "contextual": 0,
       "guarded": 0,
       "dynamic": 0
@@ -4221,28 +4220,6 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
         },
         "certainty": {
           "proven": 7,
-          "contextual": 0,
-          "guarded": 0,
-          "dynamic": 0
-        },
-        "staticRatio": 1.00
-      },
-      "variants": []
-    },
-    {
-      "name": "PySum_seq_bigint",
-      "counts": {
-        "places": 4,
-        "levels": {
-          "exact": 4,
-          "nominal": 0,
-          "shape": 0,
-          "optional": 0,
-          "union": 0,
-          "variant": 0
-        },
-        "certainty": {
-          "proven": 4,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 0

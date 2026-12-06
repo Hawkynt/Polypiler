@@ -62,7 +62,7 @@ internal static partial class JavaScriptLibrary {
     if (!type.IsFloat)
       return IntegerLibrary.Call(node, calls);
 
-    var integer = type == IrType.F32 ? IrType.I32 : IrType.I64;
+    var integer = type.Representation == IrType.F32 ? IrType.I32 : IrType.I64;
     return node.Op is IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig
       ? new IrIntrinsic(IrIntrinsicOp.BitsFloat, node.Type, [calls.Legalize(node with { Type = integer })])
       : calls.Legalize(node with { Arguments = [node.Arguments[0], node.Arguments[1], new IrIntrinsic(IrIntrinsicOp.FloatBits, integer, [node.Arguments[2]])] });

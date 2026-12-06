@@ -233,7 +233,7 @@ public static partial class CSharpEmitter {
       CsExpression? expression = null;
       if (arrow && lambda.Body.Statements is [IrReturn { Value: { } value }])
         expression = this.Stored(value);
-      else if (arrow && lambda.ReturnType == IrType.Void && lambda.Body.Statements is [IrAssign or IrGlobalAssign or IrStore or IrFieldStore or IrExprStmt])
+      else if (arrow && lambda.ReturnType.Representation == IrType.Void && lambda.Body.Statements is [IrAssign or IrGlobalAssign or IrStore or IrFieldStore or IrExprStmt])
         expression = this.Effect(lambda.Body.Statements[0]);
       else
         body = new CsBlock(this.Statements(lambda.Body));

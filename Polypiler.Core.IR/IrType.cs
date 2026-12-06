@@ -157,8 +157,26 @@ public enum IrTypeKind {
 }
 
 /// <summary>
-/// A type of the prototype IR. Two types are equal when kind and element type are, and for a
-/// declared type when the declaration is the same one: declared types are nominal.
+/// A type a program observes that shares its representation with another (ADR 0011): a tag on an
+/// <see cref="IrType"/>, whose <see cref="IrType.Representation"/> says how its values are stored and
+/// computed.
+/// </summary>
+public enum IrLogicalType {
+
+  /// <summary>Visual Basic's <c>Currency</c>: an <c>i64</c> of ten-thousandths.</summary>
+  Currency,
+
+  /// <summary>Visual Basic's <c>Date</c>: an <c>f64</c> of days since 1899-12-30.</summary>
+  Date,
+
+  /// <summary>C#'s <c>char</c>: a <c>u16</c>, a UTF-16 code unit.</summary>
+  Char
+
+}
+
+/// <summary>
+/// A type of the prototype IR. Two types are equal when kind, element type and logical tag are, and
+/// for a declared type when the declaration is the same one: declared types are nominal.
 /// </summary>
 public sealed record IrType {
 
@@ -185,6 +203,21 @@ public sealed record IrType {
 
   /// <summary>The declaration of a declared type, such as a struct; otherwise <see langword="null"/>.</summary>
   public IrTypeDeclaration? Declaration { get; }
+
+  /// <summary>
+  /// The type a program observes when it is not the representation itself, for example
+  /// <see cref="IrLogicalType.Currency"/> on an <c>i64</c>; otherwise <see langword="null"/>. It is part
+  /// of the identity of the type: a tagged type is not equal to its <see cref="Representation"/>.
+  /// </summary>
+  public IrLogicalType? Logical { get; init; }
+
+  /// <summary>The type without its <see cref="Logical"/> tag: how its values are stored and computed.</summary>
+  public IrType Representation => this.Logical is null ? this : this with { Logical = null };
+
+  /// <summary>The type with this representation that a program observes as <paramref name="logical"/>.</summary>
+  /// <param name="logical">The logical type.</param>
+  /// <returns>The tagged type.</returns>
+  public IrType As(IrLogicalType logical) => this.Logical == logical ? this : this with { Logical = logical };
 
   /// <summary>No value.</summary>
   public static IrType Void { get; } = new(IrTypeKind.Void, null);
@@ -466,8 +499,8 @@ public sealed record IrType {
   /// <summary>Whether the type is an enum, an integer type with names.</summary>
   public bool IsEnum => this.Declaration is IrEnumType;
 
-  /// <summary>The integer type of the values of an enum type; any other type itself.</summary>
-  public IrType Integral => this.Declaration is IrEnumType declared ? declared.Underlying : this;
+  /// <summary>The integer type of the values of an enum type, the <see cref="Representation"/> of a logical type; any other type itself.</summary>
+  public IrType Integral => this.Declaration is IrEnumType declared ? declared.Underlying : this.Representation;
 
   /// <summary>Whether the type is the string type <c>str</c>.</summary>
   public bool IsString => this.Kind == IrTypeKind.String;
@@ -531,9 +564,10 @@ public sealed record IrType {
     : this.IsUnion ? true
     : this.Kind != IrTypeKind.Void && (this.Element is null || this.Element.IsNumeric || (!this.IsView && !this.IsMemory && (this.Element.IsStruct || this.Element.IsString || this.Element.IsFunction || (this.IsArray && this.Element.IsVariant))));
 
-  /// <summary>The name of the type as the IR writes it, for example <c>i32</c>, <c>u8[]</c>, <c>str</c>, <c>i32?</c> or the name of a struct.</summary>
+  /// <summary>The name of the type as the IR writes it, for example <c>i32</c>, <c>u8[]</c>, <c>str</c>, <c>i32?</c>, <c>i64'Currency</c> or the name of a struct.</summary>
   public override string ToString()
-    => this.Underlying is { } underlying ? $"{underlying}?"
+    => this.Logical is { } logical ? $"{this.Representation}'{logical}"
+      : this.Underlying is { } underlying ? $"{underlying}?"
       : this.Declaration is { } declaration ? declaration.Name
       : this.Signature is { } signature ? signature.ToString()
       : this.UnionType is { } union ? union.ToString()

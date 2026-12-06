@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.Frontends.Python.Ast;
 using Polypiler.Core.Frontends.Python.Model;
+using Polypiler.Core.Frontends.Python.Semantics;
 using Polypiler.Core.Frontends.Python.Typing;
 using Polypiler.Core.IR;
 using static Polypiler.Core.Frontends.Python.Lowering.Ir;
@@ -18,7 +19,8 @@ internal sealed partial class FunctionLowering {
   /// <summary>The methods of <c>str</c> this file lowers.</summary>
   public static readonly IReadOnlySet<string> StrMethods = new HashSet<string> {
     "join", "split", "rsplit", "startswith", "endswith", "replace", "strip", "lstrip", "rstrip",
-    "find", "rfind", "partition", "rpartition", "splitlines", "removeprefix", "removesuffix", "ljust", "rjust", "center", "zfill"
+    "find", "rfind", "partition", "rpartition", "splitlines", "removeprefix", "removesuffix", "ljust", "rjust", "center", "zfill",
+    "lower", "upper", "casefold"
   };
 
   /// <summary>A call of one of <see cref="StrMethods"/> on a <c>str</c>; <see langword="null"/> for any other method.</summary>
@@ -40,7 +42,8 @@ internal sealed partial class FunctionLowering {
     var given = name == "splitlines" ? arguments.Count + keywords.Count : arguments.Count;
     var limits = (name, given) switch {
       ("join", not 1) or ("replace", < 2 or > 3) or ("startswith" or "endswith" or "find" or "rfind", < 1 or > 3) or ("strip" or "lstrip" or "rstrip" or "splitlines", > 1)
-        or ("split" or "rsplit", > 2) or ("partition" or "rpartition" or "removeprefix" or "removesuffix" or "zfill", not 1) or ("ljust" or "rjust" or "center", < 1 or > 2) => true,
+        or ("split" or "rsplit", > 2) or ("partition" or "rpartition" or "removeprefix" or "removesuffix" or "zfill", not 1) or ("ljust" or "rjust" or "center", < 1 or > 2)
+        or ("lower" or "upper" or "casefold", not 0) => true,
       _ => false
     };
     if (limits)
@@ -48,6 +51,10 @@ internal sealed partial class FunctionLowering {
 
     if (this.SearchOrPadding(call, name, text, arguments, keywords) is { } searched)
       return searched;
+
+    // The case mappings of CPython's Unicode database, never the target's (#1835).
+    if (name is "lower" or "upper" or "casefold")
+      return (this.Helper(name switch { "lower" => PyHelpers.StrLower, "upper" => PyHelpers.StrUpper, _ => PyHelpers.StrCasefold }, IrType.String, text.Value), PyType.Str);
 
     switch (name) {
       case "join":

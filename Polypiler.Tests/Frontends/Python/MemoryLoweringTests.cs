@@ -260,9 +260,9 @@ public sealed class MemoryLoweringTests {
     => Assert.That(PythonSnippet.Refusals($"def f() -> int:\n    {expression}\n    return 0\n"), Has.Some.Contains(diagnostic));
 
   /// <summary>Test design 17: the operations outside the subset, each with its code.</summary>
-  [TestCase("a.sort()", "error PLY1820: sequence operation 'sort' is not supported")]
-  [TestCase("a.insert(0, 1)", "error PLY1820: sequence operation 'insert' is not supported")]
-  [TestCase("a.pop(0)", "error PLY1820: sequence operation 'pop' with these arguments is not supported")]
+  [TestCase("a.sort(None)", "error PLY1820: sequence operation 'sort' with these arguments is not supported")]
+  [TestCase("a.insert(0)", "error PLY1820: sequence operation 'insert' with these arguments is not supported")]
+  [TestCase("a.pop(0, 1)", "error PLY1820: sequence operation 'pop' with these arguments is not supported")]
   [TestCase("a.extend(1)", "error PLY1802: 'extend of a list of int by a value of the type int' is not supported")]
   [TestCase("a is a", "error PLY1820: sequence operation 'is between values of the types list[int] and list[int]' is not supported")]
   [TestCase("a < a", "error PLY1820: sequence operation '< of the types list[int] and list[int]' is not supported")]

@@ -219,13 +219,13 @@ export function square(x) {
 // lambdas(n: bigint): bigint
 export function lambdas(n) {
   let values = [];
-  let v = 0;
+  let v = 0n;
   let evens = [];
   values = PyListOf4_list_bigint(3n, -1n, n, 2n);
   let total = 0n;
   for (const item of lambdas$Select(PyListIterator_list_bigint(values), (x) => x * 2n)) {
-    v = Number(BigInt.asIntN(32, item));
-    total = (total * 10n) + PyAbsInt(BigInt(v));
+    v = item;
+    total = (total * 10n) + PyAbsInt(v);
   }
   let source = PyListIterator_list_bigint(values);
   let list = [];
@@ -235,12 +235,12 @@ export function lambdas(n) {
     }
   }
   evens = list;
-  return ((total + (BigInt(evens.length) * 1000n)) + BigInt(PyMin_bigint_By_bigint_seq_bigint__single_pass_Bound(PyListIterator_list_bigint(values)))) + PySum_seq_bigint__single_pass(lambdas$Select2(PyListIterator_list_bigint(values), (x3) => x3 + 1n), 0n);
+  return ((total + (BigInt(evens.length) * 1000n)) + PyMin_bigint_By_bigint_seq_bigint__single_pass_Bound(PyListIterator_list_bigint(values))) + PySum_seq_bigint__single_pass(lambdas$Select2(PyListIterator_list_bigint(values), (x3) => x3 + 1n), 0n);
 }
 
 // map_function(n: bigint): bigint
 export function map_function(n) {
-  return PySum_seq_bigint(map_function$Select(PyRange(0n, n, 1n), square), 0n) + BigInt(PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound(PyListIterator_list_bigint(PyListOf3_list_bigint(n, -n, 2n))));
+  return PySum_seq_bigint__single_pass(map_function$Select(PyRange(0n, n, 1n), square), 0n) + PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound(PyListIterator_list_bigint(PyListOf3_list_bigint(n, -n, 2n)));
 }
 
 // module_table(i: bigint): bigint
@@ -326,26 +326,26 @@ function* _evens(n) {
 
 // generators(n: bigint): bigint
 export function generators(n) {
-  let total = 0;
-  let v = 0;
-  total = 0;
+  let total = 0n;
+  let v = 0n;
+  total = 0n;
   for (const item of _countdown(n)) {
-    v = Number(BigInt.asIntN(32, item));
-    total = (Math.imul(total, 10) + v) | 0;
+    v = item;
+    total = (total * 10n) + v;
   }
-  return ((BigInt(total) + PySum_seq_bigint__single_pass(_countdown(n), 0n)) + BigInt(generators$ToList(_evens(n)).length)) + PySum_seq_bigint__single_pass(_evens(n), 0n);
+  return ((total + PySum_seq_bigint__single_pass(_countdown(n), 0n)) + BigInt(generators$ToList(_evens(n)).length)) + PySum_seq_bigint__single_pass(_evens(n), 0n);
 }
 
-// generator_early(n: bigint): number
+// generator_early(n: bigint): bigint
 export function generator_early(n) {
-  let v = 0;
+  let v = 0n;
   for (const item of _countdown(10n)) {
-    v = Number(BigInt.asIntN(32, item));
-    if (BigInt(v) === n) {
-      return Math.imul(v, 100);
+    v = item;
+    if (v === n) {
+      return v * 100n;
     }
   }
-  return -1;
+  return -1n;
 }
 
 // imported(n: bigint): bigint
@@ -354,17 +354,14 @@ export function imported(n) {
 }
 
 // PyRange(start: bigint, stop: bigint, step: bigint): Iterable<bigint>
-function PyRange(start, stop, step) {
-  const $make = function* (start, stop, step) {
-    let k = start;
-    let more = (step > 0n) ? (k < stop) : (k > stop);
-    while (more) {
-      yield k;
-      k = k + step;
-      more = (step > 0n) ? (k < stop) : (k > stop);
-    }
-  };
-  return { [Symbol.iterator]: () => $make(start, stop, step) };
+function* PyRange(start, stop, step) {
+  let k = start;
+  let more = (step > 0n) ? (k < stop) : (k > stop);
+  while (more) {
+    yield k;
+    k = k + step;
+    more = (step > 0n) ? (k < stop) : (k > stop);
+  }
 }
 
 // PyListOf1_list_bigint(v0: bigint): Array<bigint>
@@ -414,14 +411,6 @@ function PyAbsInt(a) {
 
 // PySum_seq_bigint__single_pass(sequence: Iterable<bigint>, total: bigint): bigint
 function PySum_seq_bigint__single_pass(sequence, total) {
-  for (const item of sequence) {
-    total = total + item;
-  }
-  return total;
-}
-
-// PySum_seq_bigint(sequence: Iterable<bigint>, total: bigint): bigint
-function PySum_seq_bigint(sequence, total) {
   for (const item of sequence) {
     total = total + item;
   }
@@ -534,14 +523,11 @@ function* lambdas$Select2(source, select) {
 }
 
 // map_function$Select(source: Iterable<bigint>, select: function): Iterable<bigint>
-function map_function$Select(source, select) {
-  const $make = function* (source, select) {
-    for (const x of source) {
-      let y = select(x);
-      yield y;
-    }
-  };
-  return { [Symbol.iterator]: () => $make(source, select) };
+function* map_function$Select(source, select) {
+  for (const x of source) {
+    let y = select(x);
+    yield y;
+  }
 }
 
 // walrus$Select(source: Iterable<bigint>, where: function, select: function): Iterable<bigint>
@@ -563,15 +549,15 @@ function generators$ToList(source) {
   return list;
 }
 
-// PyMin_bigint_By_bigint_seq_bigint__single_pass_Bound(sequence: Iterable<bigint>): number
+// PyMin_bigint_By_bigint_seq_bigint__single_pass_Bound(sequence: Iterable<bigint>): bigint
 function PyMin_bigint_By_bigint_seq_bigint__single_pass_Bound(sequence) {
   let found = false;
-  let best = 0;
+  let best = 0n;
   let bestKey = 0n;
   for (const item of sequence) {
     let lambdas_Lambda2 = PyAbsInt(item - 1n);
     if ((!found) || (lambdas_Lambda2 < bestKey)) {
-      best = Number(BigInt.asIntN(32, item));
+      best = item;
       bestKey = lambdas_Lambda2;
       found = true;
     }
@@ -582,15 +568,15 @@ function PyMin_bigint_By_bigint_seq_bigint__single_pass_Bound(sequence) {
   return best;
 }
 
-// PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound(sequence: Iterable<bigint>): number
+// PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound(sequence: Iterable<bigint>): bigint
 function PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound(sequence) {
   let found = false;
-  let best = 0;
+  let best = 0n;
   let bestKey = 0n;
   for (const item of sequence) {
     let value = square(item);
     if ((!found) || (bestKey < value)) {
-      best = Number(BigInt.asIntN(32, item));
+      best = item;
       bestKey = value;
       found = true;
     }
@@ -638,7 +624,7 @@ function PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound(sequence) {
   "outputs": [
     {
       "path": "modules.mjs",
-      "sha256": "1850990a376c82e608df4a67fbe05500610503fdf13d79092966ac3eb9fc9aee",
+      "sha256": "3e880a31d98503a64335318d26a61d899187dbc68adbe53cbbe4e46db79bab6f",
       "role": "source"
     }
   ],
@@ -725,7 +711,7 @@ function PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound(sequence) {
     },
     {
       "name": "generator_early",
-      "signature": "i32 generator_early(bigint n)"
+      "signature": "bigint generator_early(bigint n)"
     },
     {
       "name": "imported",
@@ -968,9 +954,9 @@ function PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound(sequence) {
   "schemaVersion": 1,
   "module": "modules",
   "summary": {
-    "places": 167,
+    "places": 163,
     "levels": {
-      "exact": 166,
+      "exact": 162,
       "nominal": 1,
       "shape": 0,
       "optional": 0,
@@ -978,7 +964,7 @@ function PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound(sequence) {
       "variant": 0
     },
     "certainty": {
-      "proven": 167,
+      "proven": 163,
       "contextual": 0,
       "guarded": 0,
       "dynamic": 0
@@ -1780,28 +1766,6 @@ function PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound(sequence) {
     },
     {
       "name": "PySum_seq_bigint__single_pass",
-      "counts": {
-        "places": 4,
-        "levels": {
-          "exact": 4,
-          "nominal": 0,
-          "shape": 0,
-          "optional": 0,
-          "union": 0,
-          "variant": 0
-        },
-        "certainty": {
-          "proven": 4,
-          "contextual": 0,
-          "guarded": 0,
-          "dynamic": 0
-        },
-        "staticRatio": 1.00
-      },
-      "variants": []
-    },
-    {
-      "name": "PySum_seq_bigint",
       "counts": {
         "places": 4,
         "levels": {

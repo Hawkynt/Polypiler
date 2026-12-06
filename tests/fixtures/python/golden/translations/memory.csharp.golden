@@ -76,7 +76,7 @@ public static class @memory {
 
   public static global::System.Numerics.BigInteger aliased_rows(bool alias) {
     var m = new global::System.Collections.Generic.List<global::System.Collections.Generic.List<global::System.Numerics.BigInteger>>();
-    m = alias ? PyRepeat_list_list_bigint(PyListOf1_list_list_bigint(PyRepeat_list_bigint(PyListOf1_list_bigint((global::System.Numerics.BigInteger)0L), 2)), 2) : aliased_rows_ToList_Bound(PyRange((global::System.Numerics.BigInteger)0L, (global::System.Numerics.BigInteger)2L, (global::System.Numerics.BigInteger)1L));
+    m = alias ? PyRepeat_list_list_bigint(PyListOf1_list_list_bigint(PyRepeat_list_bigint(PyListOf1_list_bigint((global::System.Numerics.BigInteger)0L), 2)), 2) : aliased_rows_ToList_Bound(SinglePass(PyRange((global::System.Numerics.BigInteger)0L, (global::System.Numerics.BigInteger)2L, (global::System.Numerics.BigInteger)1L).GetEnumerator()));
     PyListSet_list_bigint(PyListGet_list_list_bigint(m, 0), 0, (global::System.Numerics.BigInteger)1L);
     return PyListGet_list_bigint(PyListGet_list_list_bigint(m, 1), 0);
   }
@@ -238,29 +238,27 @@ public static class @memory {
   }
 
   public static global::System.Numerics.BigInteger folds(global::System.Numerics.BigInteger n) {
-    unchecked {
-      var a = new global::System.Collections.Generic.List<global::System.Numerics.BigInteger>();
-      a = PyListOf4_list_bigint(n, (global::System.Numerics.BigInteger)3L, (global::System.Numerics.BigInteger)(-1L), (global::System.Numerics.BigInteger)8L);
-      return ((((PySum_seq_bigint__single_pass(SinglePass(PyListIterator_list_bigint(a).GetEnumerator()), (global::System.Numerics.BigInteger)0L) * (global::System.Numerics.BigInteger)1000L) + (global::System.Numerics.BigInteger)((long)PyMax_bigint_seq_bigint__single_pass(SinglePass(PyListIterator_list_bigint(a).GetEnumerator())) * 100L)) + (global::System.Numerics.BigInteger)((long)PyMin_bigint_seq_bigint__single_pass(SinglePass(PyListIterator_list_bigint(a).GetEnumerator())) * 10L)) + (global::System.Numerics.BigInteger)(folds_AnyWhere_Bound(SinglePass(PyListIterator_list_bigint(a).GetEnumerator())) ? 1 : 0)) + (global::System.Numerics.BigInteger)(folds_All_Bound(SinglePass(PyListIterator_list_bigint(a).GetEnumerator())) ? 1 : 0);
-    }
+    var a = new global::System.Collections.Generic.List<global::System.Numerics.BigInteger>();
+    a = PyListOf4_list_bigint(n, (global::System.Numerics.BigInteger)3L, (global::System.Numerics.BigInteger)(-1L), (global::System.Numerics.BigInteger)8L);
+    return ((((PySum_seq_bigint__single_pass(SinglePass(PyListIterator_list_bigint(a).GetEnumerator()), (global::System.Numerics.BigInteger)0L) * (global::System.Numerics.BigInteger)1000L) + (PyMax_bigint_seq_bigint__single_pass(SinglePass(PyListIterator_list_bigint(a).GetEnumerator())) * (global::System.Numerics.BigInteger)100L)) + (PyMin_bigint_seq_bigint__single_pass(SinglePass(PyListIterator_list_bigint(a).GetEnumerator())) * (global::System.Numerics.BigInteger)10L)) + (global::System.Numerics.BigInteger)(folds_AnyWhere_Bound(SinglePass(PyListIterator_list_bigint(a).GetEnumerator())) ? 1 : 0)) + (global::System.Numerics.BigInteger)(folds_All_Bound(SinglePass(PyListIterator_list_bigint(a).GetEnumerator())) ? 1 : 0);
   }
 
   public static global::System.Numerics.BigInteger min_empty(global::System.Numerics.BigInteger n) {
-    var source = PyRange((global::System.Numerics.BigInteger)0L, n, (global::System.Numerics.BigInteger)1L);
+    var source = SinglePass(PyRange((global::System.Numerics.BigInteger)0L, n, (global::System.Numerics.BigInteger)1L).GetEnumerator());
     var list = new global::System.Collections.Generic.List<global::System.Numerics.BigInteger>();
     foreach (global::System.Numerics.BigInteger x in source) {
       list.Add(x);
     }
-    return (global::System.Numerics.BigInteger)PyMin_bigint_seq_bigint__single_pass(SinglePass(PyListIterator_list_bigint(list).GetEnumerator()));
+    return PyMin_bigint_seq_bigint__single_pass(SinglePass(PyListIterator_list_bigint(list).GetEnumerator()));
   }
 
-  public static global::System.Numerics.BigInteger max_args(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger b) => unchecked((global::System.Numerics.BigInteger)((long)PyMax_bigint_seq_bigint__single_pass(SinglePass(PyListIterator_list_bigint(PyListOf3_list_bigint(a, b, (global::System.Numerics.BigInteger)3L)).GetEnumerator())) - (long)PyMin_bigint_seq_bigint__single_pass(SinglePass(PyListIterator_list_bigint(PyListOf2_list_bigint(a, b)).GetEnumerator()))));
+  public static global::System.Numerics.BigInteger max_args(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger b) => PyMax_bigint_seq_bigint__single_pass(SinglePass(PyListIterator_list_bigint(PyListOf3_list_bigint(a, b, (global::System.Numerics.BigInteger)3L)).GetEnumerator())) - PyMin_bigint_seq_bigint__single_pass(SinglePass(PyListIterator_list_bigint(PyListOf2_list_bigint(a, b)).GetEnumerator()));
 
-  public static global::System.Numerics.BigInteger sum_start(global::System.Numerics.BigInteger n) => PySum_seq_bigint__single_pass(SinglePass(PyListIterator_list_bigint(PyListOf3_list_bigint((global::System.Numerics.BigInteger)1L, (global::System.Numerics.BigInteger)2L, (global::System.Numerics.BigInteger)3L)).GetEnumerator()), n) + PySum_seq_bigint(sum_start_Select(PyRange((global::System.Numerics.BigInteger)0L, n, (global::System.Numerics.BigInteger)1L), static x => x * x), (global::System.Numerics.BigInteger)0L);
+  public static global::System.Numerics.BigInteger sum_start(global::System.Numerics.BigInteger n) => PySum_seq_bigint__single_pass(SinglePass(PyListIterator_list_bigint(PyListOf3_list_bigint((global::System.Numerics.BigInteger)1L, (global::System.Numerics.BigInteger)2L, (global::System.Numerics.BigInteger)3L)).GetEnumerator()), n) + PySum_seq_bigint__single_pass(SinglePass(sum_start_Select(SinglePass(PyRange((global::System.Numerics.BigInteger)0L, n, (global::System.Numerics.BigInteger)1L).GetEnumerator()), static x => x * x).GetEnumerator()), (global::System.Numerics.BigInteger)0L);
 
   public static global::System.Numerics.BigInteger comprehension(global::System.Numerics.BigInteger n) {
     var r = new global::System.Collections.Generic.List<global::System.Numerics.BigInteger>();
-    var source = PyRange((global::System.Numerics.BigInteger)0L, n, (global::System.Numerics.BigInteger)1L);
+    var source = SinglePass(PyRange((global::System.Numerics.BigInteger)0L, n, (global::System.Numerics.BigInteger)1L).GetEnumerator());
     var list = new global::System.Collections.Generic.List<global::System.Numerics.BigInteger>();
     foreach (global::System.Numerics.BigInteger x2 in source) {
       if ((x2 & (global::System.Numerics.BigInteger)1L) != (global::System.Numerics.BigInteger)0L) {
@@ -275,7 +273,7 @@ public static class @memory {
 
   public static global::System.Numerics.BigInteger nested_comprehension(global::System.Numerics.BigInteger n) {
     var pairs = new global::System.Collections.Generic.List<global::System.Numerics.BigInteger>();
-    pairs = nested_comprehension_ToList(PyRange((global::System.Numerics.BigInteger)0L, n, (global::System.Numerics.BigInteger)1L), static i => nested_comprehension_Select(PyRange((global::System.Numerics.BigInteger)0L, i, (global::System.Numerics.BigInteger)1L), j => ((i + j) & (global::System.Numerics.BigInteger)1L) != (global::System.Numerics.BigInteger)0L, j1 => (i * (global::System.Numerics.BigInteger)10L) + j1));
+    pairs = nested_comprehension_ToList(SinglePass(PyRange((global::System.Numerics.BigInteger)0L, n, (global::System.Numerics.BigInteger)1L).GetEnumerator()), static i => SinglePass(nested_comprehension_Select(SinglePass(PyRange((global::System.Numerics.BigInteger)0L, i, (global::System.Numerics.BigInteger)1L).GetEnumerator()), j => ((i + j) & (global::System.Numerics.BigInteger)1L) != (global::System.Numerics.BigInteger)0L, j1 => (i * (global::System.Numerics.BigInteger)10L) + j1).GetEnumerator()));
     return PySum_seq_bigint__single_pass(SinglePass(PyListIterator_list_bigint(pairs).GetEnumerator()), (global::System.Numerics.BigInteger)0L) + (global::System.Numerics.BigInteger)(long)pairs.Count;
   }
 
@@ -284,7 +282,7 @@ public static class @memory {
   public static global::System.Numerics.BigInteger list_of(global::System.Numerics.BigInteger n) {
     var a = new global::System.Collections.Generic.List<global::System.Numerics.BigInteger>();
     var b = new global::System.Collections.Generic.List<global::System.Numerics.BigInteger>();
-    a = list_of_ToList(PyRange((global::System.Numerics.BigInteger)0L, n, (global::System.Numerics.BigInteger)1L));
+    a = list_of_ToList(SinglePass(PyRange((global::System.Numerics.BigInteger)0L, n, (global::System.Numerics.BigInteger)1L).GetEnumerator()));
     b = list_of_ToList2(SinglePass(PyReversedIterator_list_bigint(a).GetEnumerator()));
     return (PySum_seq_bigint__single_pass(SinglePass(PyListIterator_list_bigint(a).GetEnumerator()), (global::System.Numerics.BigInteger)0L) * (global::System.Numerics.BigInteger)100L) + ((b.Count != 0) ? PyListGet_list_bigint(b, 0) : (global::System.Numerics.BigInteger)(-1L));
   }
@@ -895,51 +893,40 @@ public static class @memory {
     return total;
   }
 
-  internal static int PyMax_bigint_seq_bigint__single_pass(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> sequence) {
-    unchecked {
-      bool found = false;
-      int best = 0;
-      int bestKey = 0;
-      foreach (global::System.Numerics.BigInteger item in sequence) {
-        var value = (int)(uint)(item & uint.MaxValue);
-        if (!found || (bestKey < value)) {
-          best = (int)(uint)(item & uint.MaxValue);
-          bestKey = value;
-          found = true;
-        }
-      }
-      if (!found) {
-        throw new global::System.ArgumentException("max() iterable argument is empty");
-      }
-      return best;
-    }
-  }
-
-  internal static int PyMin_bigint_seq_bigint__single_pass(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> sequence) {
-    unchecked {
-      bool found = false;
-      int best = 0;
-      int bestKey = 0;
-      foreach (global::System.Numerics.BigInteger item in sequence) {
-        var value = (int)(uint)(item & uint.MaxValue);
-        if (!found || (value < bestKey)) {
-          best = (int)(uint)(item & uint.MaxValue);
-          bestKey = value;
-          found = true;
-        }
-      }
-      if (!found) {
-        throw new global::System.ArgumentException("min() iterable argument is empty");
-      }
-      return best;
-    }
-  }
-
-  internal static global::System.Numerics.BigInteger PySum_seq_bigint(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> sequence, global::System.Numerics.BigInteger total) {
+  internal static global::System.Numerics.BigInteger PyMax_bigint_seq_bigint__single_pass(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> sequence) {
+    bool found = false;
+    var best = (global::System.Numerics.BigInteger)0L;
+    var bestKey = (global::System.Numerics.BigInteger)0L;
     foreach (global::System.Numerics.BigInteger item in sequence) {
-      total = total + item;
+      var value = item;
+      if (!found || (bestKey < value)) {
+        best = item;
+        bestKey = value;
+        found = true;
+      }
     }
-    return total;
+    if (!found) {
+      throw new global::System.ArgumentException("max() iterable argument is empty");
+    }
+    return best;
+  }
+
+  internal static global::System.Numerics.BigInteger PyMin_bigint_seq_bigint__single_pass(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> sequence) {
+    bool found = false;
+    var best = (global::System.Numerics.BigInteger)0L;
+    var bestKey = (global::System.Numerics.BigInteger)0L;
+    foreach (global::System.Numerics.BigInteger item in sequence) {
+      var value = item;
+      if (!found || (value < bestKey)) {
+        best = item;
+        bestKey = value;
+        found = true;
+      }
+    }
+    if (!found) {
+      throw new global::System.ArgumentException("min() iterable argument is empty");
+    }
+    return best;
   }
 
   internal static global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> PyReversedIterator_list_bigint(global::System.Collections.Generic.List<global::System.Numerics.BigInteger> list) {
@@ -1049,10 +1036,10 @@ public static class @memory {
     unchecked {
       var list = new global::System.Collections.Generic.List<long>();
       foreach (global::System.Numerics.BigInteger item in values) {
-        if (((int)(uint)(item & uint.MaxValue) < 0) || ((int)(uint)(item & uint.MaxValue) > 255)) {
+        if ((item < (global::System.Numerics.BigInteger)0L) || (item > (global::System.Numerics.BigInteger)255L)) {
           throw new global::System.ArgumentException("bytes must be in range(0, 256)");
         }
-        list.Add((long)(int)(uint)(item & uint.MaxValue));
+        list.Add(checked((long)item));
       }
       var result = new byte[list.Count];
       int i = 0;
@@ -1992,7 +1979,7 @@ public static class @memory {
   "outputs": [
     {
       "path": "memory.cs",
-      "sha256": "e2e79bc29454c10430a343473dd07975c7b89bd864d4d7527a5a7343354906a8",
+      "sha256": "bbba5eb55c3694a1b5638ee1160f93d9ecddca7b4d183402d6cf8703ba8b1e0d",
       "role": "source"
     }
   ],
@@ -2252,7 +2239,7 @@ public static class @memory {
       "symbol": "SinglePass<T>(global::System.Collections.Generic.IEnumerator<T> cursor)",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.CSharp/Helpers",
-      "callSites": 20,
+      "callSites": 29,
       "size": 263,
       "dependsOn": []
     }
@@ -2326,9 +2313,9 @@ public static class @memory {
   "schemaVersion": 1,
   "module": "memory",
   "summary": {
-    "places": 590,
+    "places": 586,
     "levels": {
-      "exact": 572,
+      "exact": 568,
       "nominal": 18,
       "shape": 0,
       "optional": 0,
@@ -2336,7 +2323,7 @@ public static class @memory {
       "variant": 0
     },
     "certainty": {
-      "proven": 590,
+      "proven": 586,
       "contextual": 0,
       "guarded": 0,
       "dynamic": 0
@@ -4162,28 +4149,6 @@ public static class @memory {
         },
         "certainty": {
           "proven": 7,
-          "contextual": 0,
-          "guarded": 0,
-          "dynamic": 0
-        },
-        "staticRatio": 1.00
-      },
-      "variants": []
-    },
-    {
-      "name": "PySum_seq_bigint",
-      "counts": {
-        "places": 4,
-        "levels": {
-          "exact": 4,
-          "nominal": 0,
-          "shape": 0,
-          "optional": 0,
-          "union": 0,
-          "variant": 0
-        },
-        "certainty": {
-          "proven": 4,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 0

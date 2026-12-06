@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 
 namespace Polypiler.Core.IR;
@@ -55,7 +56,9 @@ public static class IrTree {
     IrUnionOf made => [made.Value],
     IrUnionTagOf tag => [tag.Value],
     IrUnionValue value => [value.Value],
-    _ => []
+    // A lambda's body is no operand: it runs when the lambda is called, not where it is made.
+    IrConst or IrBigConst or IrStrConst or IrConstRef or IrLocalRef or IrGlobalRef or IrFunctionRef or IrLambda or IrNone or IrNull or IrStructDefault or IrLastError or IrBoundMethod or IrVariantOf => [],
+    _ => throw Unknown(expression)
   };
 
   /// <summary>The expressions a statement evaluates itself, without those of the blocks it holds.</summary>
@@ -82,7 +85,8 @@ public static class IrTree {
     IrYield produced => [produced.Value],
     IrYieldFrom delegated => [delegated.Sequence],
     IrForEachSequence loop => [loop.Sequence],
-    _ => []
+    IrDeclare or IrReturn or IrBlock or IrBreak or IrContinue or IrRethrow or IrYieldBreak => [],
+    _ => throw Unknown(statement)
   };
 
   /// <summary>The blocks a statement holds directly; a block is its own.</summary>
@@ -100,7 +104,9 @@ public static class IrTree {
     IrUsing scope => [scope.Body],
     IrForEachCollection loop => [loop.Body],
     IrForEachSequence loop => [loop.Body],
-    _ => []
+    IrDeclare or IrAssign or IrGlobalAssign or IrStore or IrFieldStore or IrExprStmt or IrWriteLine or IrReturn or IrThrow or IrRethrow
+      or IrBreak or IrContinue or IrYield or IrYieldBreak or IrYieldFrom => [],
+    _ => throw Unknown(statement)
   };
 
   /// <summary>An expression with new operands, in the order <see cref="Operands"/> lists them.</summary>
@@ -159,7 +165,8 @@ public static class IrTree {
     IrUnionOf made => made with { Value = operands[0] },
     IrUnionTagOf => new IrUnionTagOf(operands[0]),
     IrUnionValue value => new IrUnionValue(operands[0], value.Member) { IsTested = value.IsTested },
-    _ => expression
+    IrConst or IrBigConst or IrStrConst or IrConstRef or IrLocalRef or IrGlobalRef or IrFunctionRef or IrLambda or IrNone or IrNull or IrStructDefault or IrLastError or IrBoundMethod or IrVariantOf => expression,
+    _ => throw Unknown(expression)
   };
 
   /// <summary>
@@ -214,10 +221,17 @@ public static class IrTree {
         return delegated with { Sequence = expressions[0] };
       case IrForEachSequence loop:
         return loop with { Sequence = expressions[0], Body = blocks[0] };
-      default:
+      case IrDeclare or IrReturn or IrBlock or IrBreak or IrContinue or IrRethrow or IrYieldBreak:
         return statement;
+      default:
+        throw Unknown(statement);
     }
   }
+
+  /// <summary>The failure of a switch over the nodes of the IR that meets a kind it has no arm for: a node added without one.</summary>
+  /// <param name="node">The node.</param>
+  /// <returns>The exception to throw, naming the kind.</returns>
+  public static UnreachableException Unknown(object node) => new($"The IR node {node.GetType().Name} has no arm here; every switch over the nodes names each kind.");
 
   /// <summary>Every node of an expression, the expression first; the nodes of the body of a lambda are among them.</summary>
   /// <param name="expression">The expression.</param>

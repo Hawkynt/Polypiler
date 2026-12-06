@@ -6,7 +6,7 @@
 from __future__ import annotations
 import math
 import struct
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 __all__ = ["Limits", "Tuple1", "call_kinds", "closure", "counter_closure", "defaults", "generator_early", "generators", "global_counter", "imported", "integer_math", "lambdas", "late_binding", "map_function", "math_calls", "math_ints", "math_sqrt", "module_table", "order", "recursive_nested", "square", "two_levels", "walrus", "weights"]
@@ -68,15 +68,6 @@ def _ply_float_big(value: float) -> int:
     if not math.isfinite(value):
         raise OverflowError("integer overflow")
     return int(value)
-
-
-class _PlySequence:
-    def __init__(self, make: object, *args: object) -> None:
-        self._make = make
-        self._args = args
-
-    def __iter__(self) -> object:
-        return self._make(*self._args)
 
 
 def _ply_list_get(items: list, index: int) -> object:
@@ -220,7 +211,7 @@ def lambdas(n: int) -> int:
     _cursor = _lambdas_select(_py_list_iterator_list_bigint(values), lambda x: x * 2)
     try:
         for item in _cursor:
-            v = ((item & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
+            v = item
             total = total * 10 + _py_abs_int(v)
     finally:
         _cursor.close()
@@ -238,7 +229,7 @@ def lambdas(n: int) -> int:
 
 
 def map_function(n: int) -> int:
-    return _py_sum_seq_bigint(_map_function_select(_py_range(0, n, 1), square), 0) + _py_max_bigint_by_bigint_seq_bigint__single_pass_bound(_py_list_iterator_list_bigint(_py_list_of3_list_bigint(n, -n, 2)))
+    return _py_sum_seq_bigint__single_pass(_map_function_select(_py_range(0, n, 1), square), 0) + _py_max_bigint_by_bigint_seq_bigint__single_pass_bound(_py_list_iterator_list_bigint(_py_list_of3_list_bigint(n, -n, 2)))
 
 
 def module_table(i: int) -> int:
@@ -320,8 +311,8 @@ def generators(n: int) -> int:
     _cursor = _countdown(n)
     try:
         for item in _cursor:
-            v = ((item & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
-            total = ((((((total * 10) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000 + v) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
+            v = item
+            total = total * 10 + v
     finally:
         _cursor.close()
     return total + _py_sum_seq_bigint__single_pass(_countdown(n), 0) + len(_generators_to_list(_evens(n))) + _py_sum_seq_bigint__single_pass(_evens(n), 0)
@@ -332,9 +323,9 @@ def generator_early(n: int) -> int:
     _cursor = _countdown(10)
     try:
         for item in _cursor:
-            v = ((item & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
+            v = item
             if v == n:
-                return (((v * 100) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
+                return v * 100
     finally:
         _cursor.close()
     return -1
@@ -345,14 +336,12 @@ def imported(n: int) -> int:
 
 
 def _py_range(start: int, stop: int, step: int) -> Iterable[int]:
-    def _make(start: int, stop: int, step: int) -> Iterator[int]:
-        k: int = start
-        more: bool = k < stop if step > 0 else k > stop
-        while more:
-            yield k
-            k = k + step
-            more = k < stop if step > 0 else k > stop
-    return _PlySequence(_make, start, stop, step)
+    k: int = start
+    more: bool = k < stop if step > 0 else k > stop
+    while more:
+        yield k
+        k = k + step
+        more = k < stop if step > 0 else k > stop
 
 
 def _py_list_of1_list_bigint(v0: int) -> list[int]:
@@ -398,12 +387,6 @@ def _py_sum_seq_bigint__single_pass(sequence: Iterable[int], total: int) -> int:
             total = total + item
     finally:
         _cursor.close()
-    return total
-
-
-def _py_sum_seq_bigint(sequence: Iterable[int], total: int) -> int:
-    for item in sequence:
-        total = total + item
     return total
 
 
@@ -508,11 +491,13 @@ def _map_function_select(
     source: Iterable[int],
     select: Callable[[int], int],
 ) -> Iterable[int]:
-    def _make(source: Iterable[int], select: Callable[[int], int]) -> Iterator[int]:
-        for x in source:
+    _cursor = source
+    try:
+        for x in _cursor:
             y: int = select(x)
             yield y
-    return _PlySequence(_make, source, select)
+    finally:
+        _cursor.close()
 
 
 def _walrus_select(
@@ -568,7 +553,7 @@ def _py_min_bigint_by_bigint_seq_bigint__single_pass_bound(
         for item in _cursor:
             lambdas_lambda2: int = _py_abs_int(item - 1)
             if not found or lambdas_lambda2 < best_key:
-                best = ((item & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
+                best = item
                 best_key = lambdas_lambda2
                 found = True
     finally:
@@ -589,7 +574,7 @@ def _py_max_bigint_by_bigint_seq_bigint__single_pass_bound(
         for item in _cursor:
             value: int = square(item)
             if not found or best_key < value:
-                best = ((item & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
+                best = item
                 best_key = value
                 found = True
     finally:
@@ -639,7 +624,7 @@ _count: int = 0
   "outputs": [
     {
       "path": "modules.py",
-      "sha256": "89787e83c4d9aa32dae7bbecb97cc0e6d26728d91bda51c4c5ce08d9c15e2b8a",
+      "sha256": "5ab43f6986122a5e0794561bbb051e34e7d488744e77108e67e2200301b42719",
       "role": "source"
     }
   ],
@@ -726,7 +711,7 @@ _count: int = 0
     },
     {
       "name": "generator_early",
-      "signature": "i32 generator_early(bigint n)"
+      "signature": "bigint generator_early(bigint n)"
     },
     {
       "name": "imported",
@@ -747,14 +732,6 @@ _count: int = 0
     "natives": []
   },
   "helpers": [
-    {
-      "symbol": "_PlySequence",
-      "license": "MIT",
-      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.Python/Helpers",
-      "callSites": 2,
-      "size": 207,
-      "dependsOn": []
-    },
     {
       "symbol": "_float_copy_sign",
       "license": "MIT",
@@ -929,9 +906,9 @@ _count: int = 0
   "schemaVersion": 1,
   "module": "modules",
   "summary": {
-    "places": 167,
+    "places": 163,
     "levels": {
-      "exact": 166,
+      "exact": 162,
       "nominal": 1,
       "shape": 0,
       "optional": 0,
@@ -939,7 +916,7 @@ _count: int = 0
       "variant": 0
     },
     "certainty": {
-      "proven": 167,
+      "proven": 163,
       "contextual": 0,
       "guarded": 0,
       "dynamic": 0
@@ -1741,28 +1718,6 @@ _count: int = 0
     },
     {
       "name": "PySum_seq_bigint__single_pass",
-      "counts": {
-        "places": 4,
-        "levels": {
-          "exact": 4,
-          "nominal": 0,
-          "shape": 0,
-          "optional": 0,
-          "union": 0,
-          "variant": 0
-        },
-        "certainty": {
-          "proven": 4,
-          "contextual": 0,
-          "guarded": 0,
-          "dynamic": 0
-        },
-        "staticRatio": 1.00
-      },
-      "variants": []
-    },
-    {
-      "name": "PySum_seq_bigint",
       "counts": {
         "places": 4,
         "levels": {
