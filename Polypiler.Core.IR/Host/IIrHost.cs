@@ -24,6 +24,8 @@ public interface IIrHost {
   /// <summary>The platform, one of <see cref="IrHostOperations.Platforms"/>.</summary>
   string Platform { get; }
 
+  /// <summary>The full path of the program that runs (#1874).</summary>
+  string Program { get; }
   /// <summary>The wall clock: nanoseconds since 1970-01-01T00:00Z (#2067).</summary>
   long WallClock { get; }
 
@@ -65,6 +67,10 @@ public interface IIrHost {
   /// <param name="path">The path.</param>
   /// <exception cref="IrIoException">The host cannot remove it.</exception>
   void Remove(string path);
+
+  /// <summary>Standard input as a file read as bytes (#1844); every call gives the same stream.</summary>
+  /// <returns>The stream.</returns>
+  IIrHostFile Input();
 
 }
 
@@ -108,6 +114,8 @@ public sealed class FixedHost(IReadOnlyList<string> arguments, IReadOnlyDictiona
   /// <inheritdoc />
   public string Platform { get; } = platform;
 
+  /// <summary>The full path of the program; <c>/fixed/program</c> unless a test gives one.</summary>
+  public string Program { get; init; } = "/fixed/program";
   private long _wallClock = 1767323045250000000;
   private long _monotonicClock;
   private readonly List<long> _slept = [];
@@ -153,6 +161,14 @@ public sealed class FixedHost(IReadOnlyList<string> arguments, IReadOnlyDictiona
 
   /// <summary>What was written to standard error.</summary>
   public string Error => this._error.ToString();
+
+  /// <summary>The text standard input holds, read as UTF-8; empty unless a test gives one.</summary>
+  public string StandardInput { get; init; } = "";
+
+  private MemoryFile? _input;
+
+  /// <inheritdoc />
+  public IIrHostFile Input() => this._input ??= new MemoryFile([.. Encoding.UTF8.GetBytes(this.StandardInput)]);
 
   /// <inheritdoc />
   public void Write(IrHostStream stream, string text) => (stream == IrHostStream.Output ? this._output : this._error).Append(text);

@@ -469,7 +469,8 @@ public static partial class JavaScriptEmitter {
         case IrTypeKind.Struct:
           return type.Declaration!.Name;
         case IrTypeKind.Optional:
-          return this.Describe(type.Underlying!) + " | null";
+          // An optional of several missing values names each one it holds (#2029).
+          return this.Describe(type.Underlying!) + " | " + IrMissings.Spell(type.Missing).Replace("|", " | ", System.StringComparison.Ordinal);
         case IrTypeKind.Object:
           return this.Name(type.Declaration!.Name);
         case IrTypeKind.Span or IrTypeKind.ReadOnlySpan or IrTypeKind.Memory or IrTypeKind.ReadOnlyMemory:
@@ -574,7 +575,7 @@ public static partial class JavaScriptEmitter {
       var start = statements.Count;
       this._previous = false;
       this._coalesced = false;
-      this._undefined = function.IsPublic && function.Absent == IrAbsent.Undefined && function.ReturnType.IsOptional;
+      this._undefined = function.IsPublic && function.Absent == IrAbsent.Undefined && function.ReturnType.IsOptional && function.ReturnType.Missing == IrMissing.Null;
       this._generator = false;
       var pointers = this.Pointers(function, skipped);
       if (IrSequences.IsIterator(function))
@@ -667,7 +668,7 @@ public static partial class JavaScriptEmitter {
           statements.Add(new JsBlock(this.Statements(block)));
           break;
         case IrDeclare declare:
-          var initializer = declare.Initializer is null ? null : this.Value(declare.Initializer);
+          var initializer = declare.Initializer is null ? this.Unset(declare.Local.Type) : this.Value(declare.Initializer);
           var keyword = this.Let;
           statements.Add(new JsVariableDeclaration(keyword, [new JsDeclarator(this.Declare(declare.Local), initializer)]));
           break;

@@ -173,10 +173,10 @@ internal sealed class ArrayCallbacks {
         statements.Add(this.Loop(array, length, (index, element) => {
           var value = this.Local("x", element.Type);
           IrExpr found = method == "findIndex" ? index
-            : result.IsOptional ? new IrSome(Converted(Ref(value), result.Underlying!)) : Converted(Ref(value), result);
+            : result.IsOptional ? new IrSome(Converted(Ref(value), result.Underlying!), result.Missing) : Converted(Ref(value), result);
           return [new IrDeclare(value, element), new IrIf(Truthy(Call(callback, Ref(value), index, array))!, new IrBlock([Return(found)]), null)];
         }));
-        statements.Add(Return(method == "findIndex" ? I32(-1) : result.IsOptional ? new IrNone(result) : new IrNull(result)));
+        statements.Add(Return(method == "findIndex" ? I32(-1) : result.IsOptional ? new IrNone(result) { Missing = (result.Missing & IrMissing.Undefined) != 0 ? IrMissing.Undefined : IrMissings.First(result.Missing) } : new IrNull(result)));
         break;
       }
       case "reduce" or "reduceRight":

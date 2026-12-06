@@ -333,6 +333,9 @@ internal sealed partial class VbaLowerer {
           return statement is VbaDim or VbaLocalConst or VbaExit ? lowered : [new IrTry(new IrBlock(lowered), this.Catches(handling), null)];
         case VbaFor loop when this.Script:
           return this.ResumedFor(this.Statement(loop), loop, 92, handling);
+        case VbaForEach each when this.Script && this.IsHostMember(each.Collection, "Arguments"):
+          var counted = OverArguments(each);
+          return this.ResumedFor(this.Statement(counted), counted, 92, handling);
         case VbaForEach each when this.Script:
           return this.ResumedForEach(each, handling);
         case VbaSelect when this.Script:
@@ -551,7 +554,7 @@ internal sealed partial class VbaLowerer {
       // A store into a variable that holds an object with arguments is one into its default member.
       case VbaCall { Target: VbaName held, Arguments: var indices } when this.Script && this.Lookup(held.Name) is { Type: { IsVariant: true } or { IsObject: true } } && this.Name(held) is var receiver
           && (receiver.Type.IsObject || (receiver.Tags & VbaTags.Object) != VbaTags.None):
-        return this.ArrayOrObject(receiver, indices) ? this.StoreElementOrDefault(receiver, indices, value, line) : this.DefaultStore(receiver, indices, value, line);
+        return this.ArrayOrObject(receiver, indices) ? this.StoreElementOrDefault(receiver, indices, value, line, Access.Let) : this.DefaultStore(receiver, indices, value, line);
       // VBScript has no records: a member is one of an object.
       case VbaMember { Target: var owner } member when this.Script && !IsErr(owner):
         return this.Stored(owner, member.Name, Access.Let, [], value, line, target);
@@ -620,6 +623,10 @@ internal sealed partial class VbaLowerer {
         return this.Stored(owner, member.Name, Access.Set, [], value, line, target);
       case VbaCall { Target: VbaMember { Target: var owner } member, Arguments: var indices } when !IsErr(owner):
         return this.Stored(owner, member.Name, Access.Set, indices, value, line, target);
+      // A Set into a variable that holds an object with arguments is one into its default member (#1846).
+      case VbaCall { Target: VbaName held, Arguments: var indices } when this.Script && this.Lookup(held.Name) is { Type: { IsVariant: true } or { IsObject: true } }
+          && this.Name(held) is var receiver && (receiver.Type.IsObject || (receiver.Tags & VbaTags.Object) != VbaTags.None):
+        return this.ArrayOrObject(receiver, indices) ? this.StoreElementOrDefault(receiver, indices, value, line, Access.Set) : this.DefaultStore(receiver, indices, value, line, Access.Set);
       case VbaName name when this.Lookup(name.Name) is { } variable:
         var assigned = this.SetValue(this.Expression(value));
         if (this.Record(name.Name, assigned))
@@ -712,6 +719,8 @@ internal sealed partial class VbaLowerer {
   }
 
   private IEnumerable<IrStmt> CallStatement(VbaCallStatement call) {
+    if (this.HostWrite(call) is { } written)
+      return [written];
     if (call.Target is VbaMember { Target: VbaName { Name: var objectName }, Name: var method }) {
       if (string.Equals(objectName, "Err", StringComparison.OrdinalIgnoreCase)) {
         if (string.Equals(method, "Clear", StringComparison.OrdinalIgnoreCase) && call.Arguments.Count == 0)
@@ -724,8 +733,10 @@ internal sealed partial class VbaLowerer {
       }
 
       if (this.IsHost(objectName)) {
-        if (!string.Equals(method, "Echo", StringComparison.OrdinalIgnoreCase))
-          throw this.Unsupported(call.Line, $"WScript.{method}, a member of the host other than Echo");
+        if (Is(method, "Quit"))
+          return [this.Quit(call.Arguments, call.Line)];
+        if (!Is(method, "Echo"))
+          throw this.Unsupported(call.Line, $"WScript.{method}, a member of the host other than Echo and Quit");
         return [this.Echo(call.Arguments, call.Line)];
       }
 
@@ -744,6 +755,10 @@ internal sealed partial class VbaLowerer {
     if (this.Script && call.Target is VbaMember { Target: var owner } member && !IsErr(owner))
       return [this.Stored(owner, member.Name, Access.Get, call.Arguments.Select(argument => argument is VbaParenthesized parenthesized ? parenthesized.Inner : argument).ToList(), null, call.Line, call)];
 
+    if (call.Target is VbaName { Name: var primitive } && primitive.StartsWith("PlyIrDict", StringComparison.OrdinalIgnoreCase) && this.InDictionary)
+      return this.DictionaryStatement(primitive, call);
+    if (call.Target is VbaName { Name: var host } && host.StartsWith("PlyIrFile", StringComparison.OrdinalIgnoreCase) && this.InFileSystem)
+      return this.FileStatement(host, call);
     if (call.Target is VbaName name && this._procedures.TryGetValue(name.Name, out var signature)) {
       // A parenthesized argument is a value: VBScript passes it by value, also to a ByRef parameter.
       var arguments = call.Arguments.Select(argument => argument is VbaParenthesized parenthesized && !this.Script ? parenthesized.Inner : argument).ToList();
@@ -871,6 +886,9 @@ internal sealed partial class VbaLowerer {
   /// </summary>
   private IEnumerable<IrStmt> ForEach(VbaForEach each) {
     // The holder is read only by the loop, which an error in the collection skips: what it holds is the collection's.
+    if (this.IsHostMember(each.Collection, "Arguments"))
+      return this.Statement(OverArguments(each));
+
     List<IrStmt> statements;
     if (this._inference is { Weak: true } inference) {
       inference.Weak = false;
@@ -882,6 +900,12 @@ internal sealed partial class VbaLowerer {
     var holder = this.Lookup(each.Holder)!.Value;
     if (holder.Type.IsArray)
       return [.. statements, .. this.Statement(each.Loop)];
+
+    // A dictionary is walked by the array of its keys (#1846).
+    if (holder.Type.IsVariant && this._dictionary is not null) {
+      statements.AddRange(this.DictionaryKeysOf(holder.Local!));
+      this.Record(each.Holder, new(new IrLocalRef(holder.Local!), VbaType.Variant) { Tags = this.Name(new VbaName(each.Holder, "", each.Line)).Tags | VbaTags.ArrayFrom0 });
+    }
 
     // A Variant that may hold an array: the loop where it holds one (#1822).
     if (holder.Type.IsVariant && this._hasSequences && HoldsArray(this.Name(new VbaName(each.Holder, "", each.Line)))) {

@@ -28,8 +28,15 @@ internal sealed partial class VbaLowerer {
     9 => "Subscript out of range",
     11 => "Division by zero",
     13 => "Type mismatch",
+    53 => "File not found",
+    54 => "Bad file mode",
+    58 => "File already exists",
+    62 => "Input past end of file",
+    70 => "Permission denied",
     91 => "Object variable or With block variable not set",
     94 => "Invalid use of Null",
+    457 => "This key is already associated with an element of this collection",
+    32811 => "Element not found",
     _ => "Application-defined or object-defined error"
   };
 
@@ -48,8 +55,9 @@ internal sealed partial class VbaLowerer {
     var statements = declarations.OfType<VbaProcedure>().Concat(declarations.OfType<VbaClassDeclaration>().SelectMany(type => type.Members)).SelectMany(procedure => All(procedure.Body)).ToList();
     if (statements.SelectMany(Roots).SelectMany(Expressions).Any(IsErrDescription))
       this._errDescription = new IrGlobal("ErrDescription", IrType.String, new IrStrConst(""));
-    // The errors of objects, and VBScript's 94 of a For loop's Null bound, are raised as the base exception too.
-    if (statements.OfType<VbaCallStatement>().Any(IsRaisedAsBase) || declarations.OfType<VbaClassDeclaration>().Any() || this.Script && statements.OfType<VbaFor>().Any())
+    this.PrepareStdIn(statements.SelectMany(Roots).SelectMany(Expressions));
+    // The errors of objects, VBScript's 94 of a For loop's Null bound and 62 of a read past the end of standard input are raised as the base exception too.
+    if (statements.OfType<VbaCallStatement>().Any(IsRaisedAsBase) || declarations.OfType<VbaClassDeclaration>().Any() || this.Script && statements.OfType<VbaFor>().Any() || this._stdIn is not null)
       this._errRaised = new IrGlobal("ErrRaised", IrType.I32, new IrConst(IrType.I32, 0));
     this.PreparePrint(statements);
   }
@@ -75,6 +83,7 @@ internal sealed partial class VbaLowerer {
     VbaIf conditional => conditional.Branches.Select(branch => branch.Condition),
     VbaSelect select => [select.Value, .. select.Cases.SelectMany(section => section.Clauses).SelectMany(clause => clause.Upper is { } upper ? [clause.Value, upper] : new[] { clause.Value })],
     VbaFor loop => loop.Step is { } step ? [loop.Start, loop.End, step] : [loop.Start, loop.End],
+    VbaForEach each => [each.Collection],
     VbaDo { Condition: { } condition } => [condition],
     VbaError error => [error.Number],
     VbaLocalConst constant => [constant.Value],
