@@ -111,8 +111,8 @@ internal sealed partial class Lowering {
 
     var strict = op is Operator.StrictEquality or Operator.StrictInequality;
     var type = types.Of(other);
-    // Two objects, or one and null, compare by identity, as the classes do.
-    if (strict && type.Kind == JsKind.Object)
+    // Two objects, or one and null, compare by identity, as the classes do; a variant by its tag, as the table does (#1989).
+    if (type.IsDynamic || (strict && type.Kind == JsKind.Object))
       return null;
 
     var equal = op is Operator.Equality or Operator.StrictEquality;

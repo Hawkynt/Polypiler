@@ -4,6 +4,7 @@ using System.Text;
 using Acornima;
 using Acornima.Ast;
 using Polypiler.Core.Frontends.JavaScript.Inference;
+using Polypiler.Core.Frontends.JavaScript.Semantics;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Frontends.JavaScript;
@@ -115,6 +116,10 @@ internal sealed partial class Lowering {
   /// </summary>
   private IrExpr TypeOf(UnaryExpression unary) {
     var type = types.Of(unary.Argument);
+    // Of a variant the tag tells (#1989): null is "object", undefined "undefined".
+    if (type.IsDynamic)
+      return this.Helper(JsHelpers.TypeOf, _str, this.Boxed(this.Evaluate(unary.Argument), unary.Argument));
+
     var kind = type.Kind switch {
       JsKind.Boolean => "boolean",
       JsKind.Number => "number",
