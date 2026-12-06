@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Collections.Generic;
+using System.Linq;
 using Polypiler.Core.IR;
 using Polypiler.Core.Legalize;
 using Polypiler.Core.Optimize.Target;
@@ -79,6 +80,11 @@ public static partial class CppEmitter {
     var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "C++").Select(refusal => UnsupportedConstruct.At(refusal))).Concat(IrCursors.Refusals(module, "C++").Select(refusal => UnsupportedConstruct.At(refusal))).ToList();
     if (problems.Count > 0)
       return problems;
+
+    // No reference to storage is written yet: the C# frontend and the backends take them in step 2 of #1997 (ADR 0013).
+    var references = IrReferences.Of(module);
+    if (references.Count > 0)
+      return [.. references.Select(function => Diagnostic.Create(UnsupportedConstruct, null, "reference to storage") with { Cause = $"function {function}" })];
 
     var writer = new Writer(profile ?? CppProfile.Default, CppEmitOptions.Default);
     writer.EmitModule(module);

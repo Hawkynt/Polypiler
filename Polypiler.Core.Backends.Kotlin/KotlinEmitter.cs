@@ -176,6 +176,11 @@ public static partial class KotlinEmitter {
     if (problems.Count > 0)
       return problems;
 
+    // No reference to storage is written yet: the C# frontend and the backends take them in step 2 of #1997 (ADR 0013).
+    var references = IrReferences.Of(module);
+    if (references.Count > 0)
+      return [.. references.Select(function => InexpressibleDescriptor.At($"'reference to storage' cannot be expressed in Kotlin profile '{profile.Name}'") with { Cause = $"function {function}" })];
+
     var writer = new Writer(profile, capabilities ?? KotlinCapabilities.Standard, FloatMode.Accurate);
     writer.Module(module);
     return writer.Problems;
