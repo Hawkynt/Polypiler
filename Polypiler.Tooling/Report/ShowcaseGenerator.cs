@@ -13,7 +13,12 @@ namespace Polypiler.Tooling.Report;
 /// <summary>A target backend together with all of its supported dialect profiles.</summary>
 /// <param name="Backend">The backend name passed to <c>--to</c>.</param>
 /// <param name="Profiles">The dialect profile names passed to <c>--profile</c>, in canonical order.</param>
-public sealed record ShowcaseTarget(string Backend, IReadOnlyList<string> Profiles);
+public sealed record ShowcaseTarget(string Backend, IReadOnlyList<string> Profiles) {
+
+  /// <summary>Whether translation depends on a locally installed native linker.</summary>
+  public bool UsesExternalLinker { get; init; }
+
+}
 
 /// <summary>A curated C# showcase example read from <c>docs/showcase/</c>.</summary>
 /// <param name="FileName">The file name, e.g. <c>04-structs-and-records.cs</c>.</param>
@@ -94,8 +99,11 @@ public static partial class ShowcaseGenerator {
     return result;
   }
 
-  /// <summary>Discovers all supported target backends and their dialect profiles from <c>polypiler targets</c>.</summary>
-  public static IReadOnlyList<ShowcaseTarget> DiscoverTargets(IProcessRunner runner, IReadOnlyList<string> polypiler) {
+  /// <summary>Discovers supported target backends and their dialect profiles from <c>polypiler targets</c>.</summary>
+  /// <param name="runner">Process runner invoking <paramref name="polypiler"/>.</param>
+  /// <param name="polypiler">Command prefix for <c>polypiler</c>.</param>
+  /// <param name="includeExternalLinkers">Whether to include targets that depend on an external native linker.</param>
+  public static IReadOnlyList<ShowcaseTarget> DiscoverTargets(IProcessRunner runner, IReadOnlyList<string> polypiler, bool includeExternalLinkers = false) {
     ArgumentNullException.ThrowIfNull(runner);
     ArgumentNullException.ThrowIfNull(polypiler);
     var result = runner.Run([.. polypiler, "targets"], _discoveryTimeout);
@@ -112,7 +120,7 @@ public static partial class ShowcaseGenerator {
     if (targets is null || targets.Count == 0)
       throw new InvalidOperationException("could not discover target backends from 'polypiler targets'");
 
-    return targets;
+    return includeExternalLinkers ? targets : [.. targets.Where(target => !target.UsesExternalLinker)];
   }
 
   /// <summary>Translates all examples across all discovered backends and dialects and renders the complete Markdown document.</summary>
@@ -568,6 +576,7 @@ public static partial class ShowcaseGenerator {
     "rust" => "Rust",
     "perl" => "Perl",
     "cpp" => "C++",
+    "elf" => "ELF",
     "vbscript" => "VBScript",
     "visualbasic" => "Visual Basic (VB6/VBA, VB.NET)",
     "batch" => "Batch",
