@@ -618,7 +618,7 @@ public static partial class DosBatchEmitter {
     private void EmitSimpleKernel(IrFunction kernel) {
       var localMap = new Dictionary<IrLocal, SlotRef>(ReferenceEqualityComparer.Instance);
       foreach (var local in kernel.Locals) {
-        if (local.Type != IrType.I32 && local.Type.IsFloat)
+        if (local.Type.Representation != IrType.I32 && local.Type.IsFloat)
           throw new Refusal($"local {local.Name} of type {local.Type}");
         localMap[local] = this.AllocateLocalSlot(local.Type);
       }
@@ -844,7 +844,7 @@ public static partial class DosBatchEmitter {
     }
 
     private void EmitCliParseArg(IrType type, SlotRef dst) {
-      if (type == IrType.Bool) {
+      if (type.Representation == IrType.Bool) {
         var setOne = this.Label();
         var done = this.Label();
         this.Line($"IF \"%1\"==\"1\" GOTO {setOne}");

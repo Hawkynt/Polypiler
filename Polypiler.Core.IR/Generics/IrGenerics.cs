@@ -195,12 +195,12 @@ public static class IrGenerics {
   /// <summary>Whether <see cref="IrGenericEquals"/> is defined on a type: a number, a truth value or a reference.</summary>
   /// <param name="type">The type of both operands.</param>
   /// <returns><see langword="true"/> when the equality has a meaning on it.</returns>
-  public static bool Equates(IrType type) => type.IsNumeric || type == IrType.Bool || type.IsObject;
+  public static bool Equates(IrType type) => type.IsNumeric || type.Representation == IrType.Bool || type.IsObject;
 
   /// <summary>Whether <see cref="IrGenericCompare"/> is defined on a type: a number or a truth value.</summary>
   /// <param name="type">The type of both operands.</param>
   /// <returns><see langword="true"/> when the order has a meaning on it.</returns>
-  public static bool Orders(IrType type) => type.IsNumeric || type == IrType.Bool;
+  public static bool Orders(IrType type) => type.IsNumeric || type.Representation == IrType.Bool;
 
   /// <summary>
   /// The default value of a type, which <c>default(T)</c> is and <c>new T()</c> of a value type: zero,

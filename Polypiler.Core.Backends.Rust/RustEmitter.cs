@@ -295,7 +295,7 @@ public static partial class RustEmitter {
     if (!operand.IsFloat)
       return IntegerLibrary.Operand(intrinsic).IsInteger ? IntegerLibrary.Call(intrinsic, calls) : null;
 
-    var single = operand == IrType.F32;
+    var single = operand.Representation == IrType.F32;
     var name = intrinsic.Op switch {
       IrIntrinsicOp.Min => single ? "MinimumSingle" : "MinimumDouble",
       IrIntrinsicOp.Max => single ? "MaximumSingle" : "MaximumDouble",
@@ -338,7 +338,7 @@ public static partial class RustEmitter {
     ArgumentNullException.ThrowIfNull(constant);
     var type = constant.Type;
     var name = TypeName(type)!;
-    if (type == IrType.Bool)
+    if (type.Representation == IrType.Bool)
       return new RsLiteral(constant.Value != 0 ? "true" : "false") { Type = type };
 
     if (type.IsInteger) {
@@ -351,16 +351,16 @@ public static partial class RustEmitter {
 
     var number = IrOperators.Float(type, constant.Value);
     if (double.IsNaN(number)) {
-      var canonical = type == IrType.F32 ? 0x7FC00000L : 0x7FF8000000000000L;
-      return (constant.Value & (type == IrType.F32 ? 0xFFFFFFFFL : -1L)) == canonical
+      var canonical = type.Representation == IrType.F32 ? 0x7FC00000L : 0x7FF8000000000000L;
+      return (constant.Value & (type.Representation == IrType.F32 ? 0xFFFFFFFFL : -1L)) == canonical
         ? new RsPath(name + "::NAN") { Type = type }
-        : new RsCall(new RsPath(name + "::from_bits"), [new RsLiteral("0x" + constant.Value.ToString(type == IrType.F32 ? "x8" : "x16", CultureInfo.InvariantCulture)[(type == IrType.F32 ? ^8 : ^16)..])]) { Type = type };
+        : new RsCall(new RsPath(name + "::from_bits"), [new RsLiteral("0x" + constant.Value.ToString(type.Representation == IrType.F32 ? "x8" : "x16", CultureInfo.InvariantCulture)[(type.Representation == IrType.F32 ? ^8 : ^16)..])]) { Type = type };
     }
 
     if (double.IsInfinity(number))
       return new RsPath(name + (number > 0 ? "::INFINITY" : "::NEG_INFINITY")) { Type = type };
 
-    var text = type == IrType.F32 ? ((float)number).ToString("R", CultureInfo.InvariantCulture) : number.ToString("R", CultureInfo.InvariantCulture);
+    var text = type.Representation == IrType.F32 ? ((float)number).ToString("R", CultureInfo.InvariantCulture) : number.ToString("R", CultureInfo.InvariantCulture);
     text = text.Replace("E+", "e", StringComparison.Ordinal).Replace("E-", "e-", StringComparison.Ordinal);
     if (!text.Contains('.') && !text.Contains('e'))
       text += ".0";

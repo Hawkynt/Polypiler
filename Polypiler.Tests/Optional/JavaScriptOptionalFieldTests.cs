@@ -13,7 +13,7 @@ namespace Polypiler.Tests.Optional;
 /// An optional value as a field of a class, as the Cipher framework's <c>Algorithm</c> has
 /// <c>this.year = null</c> before an algorithm gives it its year: <c>T?</c> in the IR, <c>int?</c> in
 /// C#, <c>null</c> in JavaScript, and none in a new object before its constructor runs. A struct keeps
-/// none: a record compares its fields, which C# and JavaScript would do differently for an absent one.
+/// only an optional number or truth value (#1972), which compares alike in C# and JavaScript.
 /// The expected values are node's.
 /// </summary>
 [TestFixture]
@@ -62,12 +62,12 @@ public sealed class JavaScriptOptionalFieldTests {
     Assert.That(IrInterpreter.Call(module, "f", []), Is.EqualTo(true));
   }
 
-  /// <summary>Error path: an optional field of a struct stays refused by the verifier.</summary>
+  /// <summary>Error path: an optional string as a field of a struct stays refused by the verifier.</summary>
   [Test]
-  public void OptionalFieldOfAStruct_IsRefused() {
-    var record = new IrStructType("P", [new IrField("x", IrType.Optional(IrType.I32), false)]);
+  public void OptionalStringFieldOfAStruct_IsRefused() {
+    var record = new IrStructType("P", [new IrField("x", IrType.Optional(IrType.String), false)]);
     var module = new IrModule("M", [new IrFunction("f", true, IrType.I32, [], [], new IrBlock([new IrReturn(new IrConst(IrType.I32, 0))]))]) { Types = [record] };
-    Assert.That(IrVerifier.Verify(module).Select(diagnostic => diagnostic.Message), Has.Some.Contains("the field 'x' has the type i32?"));
+    Assert.That(IrVerifier.Verify(module).Select(diagnostic => diagnostic.Message), Has.Some.Contains("the field 'x' has the type"));
   }
 
 }

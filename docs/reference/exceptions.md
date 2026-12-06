@@ -172,8 +172,8 @@ them from, so that a handler matches as in Python. A class of the module derived
 The clauses of a `try` are the `except` clauses in source order, one catch clause per class a tuple
 names. `else` runs after the body under a flag the body's last statement sets, outside the
 protected block, so that the handlers do not catch what it raises; `finally` is the `finally` of a
-`try` around both. `return`, `break` and `continue` in a `finally` block, `raise … from`, `with` and
-`except*` are refused (`PLY1843`), and so is a `yield` inside a `try` with handlers, which the IR has
+`try` around both. `raise E from C` raises `E` after evaluating `C`, which is not kept. `return`,
+`break` and `continue` in a `finally` block, `with` and `except*` are refused (`PLY1843`), and so is a `yield` inside a `try` with handlers, which the IR has
 no form for.
 
 An operation that fails raises the exception CPython raises, as the class of the IR that stands for
