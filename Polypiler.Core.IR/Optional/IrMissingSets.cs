@@ -132,6 +132,8 @@ public static class IrMissingSets {
     foreach (var (field, type) in Fields(module).Take(1))
       throw new ArgumentException($"'{type}', an optional of several missing values, in the field '{field}' is not lowered yet", nameof(module));
 
+    module = Bounded(module);
+
     // One struct per set: the first missing value, which a place starts as, differs between sets.
     var structs = new Dictionary<IrType, IrType>();
     var sets = new Dictionary<IrType, IrType>();
@@ -221,6 +223,53 @@ public static class IrMissingSets {
       Globals = written,
       Types = [.. module.Types, .. structs.Values.Select(type => type.Declaration!)]
     };
+  }
+
+  /// <summary>
+  /// The module with every public function that takes or gives an optional of several missing values
+  /// behind a public function of the same name that takes and gives the optional of <c>null</c> alone,
+  /// as a caller of the target has it: <c>null</c> in is the first missing value of the set, any missing
+  /// value out is <c>null</c>, as the interpreter's boundary has them. The function itself stays,
+  /// renamed and private. A method of a class is left as it is.
+  /// </summary>
+  private static IrModule Bounded(IrModule module) {
+    var members = module.Types.OfType<IrClassType>().SelectMany(type => type.Functions).ToHashSet(StringComparer.Ordinal);
+    var names = module.Functions.Select(function => function.Name).ToHashSet(StringComparer.Ordinal);
+    var functions = new List<IrFunction>();
+    foreach (var function in module.Functions) {
+      if (!function.IsPublic || members.Contains(function.Name) || !function.Parameters.Select(parameter => parameter.Type).Append(function.ReturnType).Any(IsSet)) {
+        functions.Add(function);
+        continue;
+      }
+
+      var inner = function.Name + "Sets";
+      for (var suffix = 1; !names.Add(inner); ++suffix)
+        inner = function.Name + "Sets" + suffix;
+
+      functions.Add(function with { Name = inner, IsPublic = false });
+      functions.Add(Boundary(function, inner));
+    }
+
+    return module with { Functions = functions };
+  }
+
+  /// <summary>The public function of a boundary: its sets as the optional of <c>null</c> alone, converted both ways around the call.</summary>
+  private static IrFunction Boundary(IrFunction function, string inner) {
+    static IrType Plain(IrType type) => IsSet(type) ? IrType.Optional(type.Underlying!) : type;
+    var parameters = function.Parameters.Select(parameter => new IrLocal(parameter.Name, Plain(parameter.Type))).ToList();
+    var arguments = function.Parameters.Zip(parameters, (original, given) => IsSet(original.Type)
+      ? new IrConditional(new IrIsNone(new IrLocalRef(given)), new IrNone(original.Type), new IrSome(new IrUnwrap(new IrLocalRef(given)) { IsTested = true }, original.Type.Missing))
+      : (IrExpr)new IrLocalRef(given)).ToList();
+    IrExpr call = new IrCall(inner, function.ReturnType, arguments);
+    if (!IsSet(function.ReturnType))
+      return new IrFunction(function.Name, true, function.ReturnType, parameters, [], new IrBlock([function.ReturnType == IrType.Void ? new IrExprStmt(call) : new IrReturn(call)])) { Absent = function.Absent };
+
+    var result = new IrLocal("result", function.ReturnType);
+    var plain = Plain(function.ReturnType);
+    return new IrFunction(function.Name, true, plain, parameters, [result], new IrBlock([
+      new IrDeclare(result, call),
+      new IrReturn(new IrConditional(new IrIsNone(new IrLocalRef(result)), new IrNone(plain), new IrSome(new IrUnwrap(new IrLocalRef(result)) { IsTested = true })))
+    ])) { Absent = function.Absent };
   }
 
   /// <summary>The name of the struct of a set: <c>Missing_f64</c> for all three, <c>Missing_str_null_undefined</c>, <c>Missing_u8_arr_null_empty</c>.</summary>

@@ -250,4 +250,48 @@ public sealed class IrMissingSetsLoweringTests {
     Assert.That(IrMissingSets.FieldRefusals(Scenario(), "csharp"), Is.Empty);
   }
 
+  /// <summary>
+  /// <c>P(x)</c>, public: 1 where <c>x</c> is null, 2 where it is undefined, <c>x * 2</c> otherwise; the
+  /// result is none where <c>x</c> is 0.
+  /// </summary>
+  public static IrModule Public() {
+    var x = new IrLocal("x", Number);
+    IrExpr X() => new IrLocalRef(x);
+    var value = new IrBinary(IrBinaryOp.Multiply, new IrUnwrap(X()) { IsTested = true }, D(2));
+    return new IrModule("M", [new IrFunction("P", true, Number, [x], [], new IrBlock([
+      new IrReturn(new IrConditional(new IrIsNone(X()) { Missing = IrMissing.Null }, new IrSome(D(1), IrMissings.All),
+        new IrConditional(new IrIsNone(X()), new IrSome(D(2), IrMissings.All),
+          new IrConditional(new IrBinary(IrBinaryOp.Equal, new IrUnwrap(X()) { IsTested = true }, D(0)), new IrNone(Number) { Missing = IrMissing.Empty }, new IrSome(value, IrMissings.All)))))
+    ]))]);
+  }
+
+  /// <summary>
+  /// A public function keeps the optional of null alone at its boundary, as a caller of the target has
+  /// it: null in is the first missing value, any missing value out is null. The function itself stays, private.
+  /// </summary>
+  [Test]
+  public void APublicFunction_TakesAndGivesTheOptionalOfNull() {
+    var module = Public();
+    var lowered = IrMissingSets.ToStructs(module);
+    Assert.That(IrVerifier.Verify(lowered), Is.Empty);
+    Assert.That(lowered.Functions.Select(function => (function.Name, function.IsPublic)), Is.EqualTo(new[] { ("PSets", false), ("P", true) }));
+    var boundary = lowered.Functions[1];
+    Assert.That((boundary.Parameters.Single().Type, boundary.ReturnType), Is.EqualTo((IrType.Optional(IrType.F64), IrType.Optional(IrType.F64))));
+    foreach (var argument in new object?[] { null, 0.0, 3.0 })
+      Assert.That(IrInterpreter.Call(lowered, "P", [argument!]), Is.EqualTo(IrInterpreter.Call(module, "P", [argument!])), $"{argument}");
+    Assert.That(IrInterpreter.Call(lowered, "P", [3.0]), Is.EqualTo(6.0));
+    Assert.That(IrInterpreter.Call(lowered, "P", [0.0]), Is.Null);
+  }
+
+  /// <summary>Boundary: the name of the function behind a boundary is one the module does not have yet; a method of a class keeps its sets.</summary>
+  [Test]
+  public void TheFunctionBehindTheBoundary_HasANameOfItsOwn() {
+    var module = Public();
+    var taken = module with { Functions = [.. module.Functions, new IrFunction("PSets", false, IrType.I32, [], [], new IrBlock([new IrReturn(new IrConst(IrType.I32, 0))]))] };
+    Assert.That(IrMissingSets.ToStructs(taken).Functions.Select(function => function.Name), Is.EqualTo(new[] { "PSets1", "P", "PSets" }));
+    var y = new IrLocal("y", Number);
+    var procedure = new IrFunction("Q", true, IrType.Void, [y], [], new IrBlock([]));
+    Assert.That(IrMissingSets.ToStructs(new IrModule("M", [procedure])).Functions.Select(function => (function.Name, function.ReturnType)), Is.EqualTo(new[] { ("QSets", IrType.Void), ("Q", IrType.Void) }));
+  }
+
 }

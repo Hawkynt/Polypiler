@@ -78,6 +78,8 @@ public sealed class MissingSetBackendTests {
       .Concat(Pairs.Select(pair => (bool)compared.Method("Eq").Invoke(null, [pair.Left, pair.Right])! ? "true" : "false"));
     Assert.That(actual, Is.EqualTo(Expected()), text);
     Assert.That(() => build.Method("U").Invoke(null, [1.0]), Throws.Exception, text);
+    var boundary = GeneratedCSharp.Compile(Emitted(IrMissingSetsLoweringTests.Public()), false).Method("P");
+    Assert.That(new object?[] { null, 0.0, 3.0 }.Select(argument => boundary.Invoke(null, [argument])), Is.EqualTo(new object?[] { 1.0, null, 6.0 }));
     Assert.That(build.Method("U").Invoke(null, [4.0]), Is.EqualTo(4.0), text);
   }
 
