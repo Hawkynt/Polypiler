@@ -6,8 +6,9 @@ usage: python3.14 -I generate.py <typeshed>/stdlib > attributes.txt
 typeshed's stubs (Apache-2.0, see THIRD-PARTY-NOTICE.typeshed.txt) state by their sys.platform and
 sys.version_info conditions which platform has which name. The CPython 3.14 that runs this script is
 the oracle for linux: where its dir() and the stubs disagree - an attribute of some builds only, such
-as sys.gettotalrefcount, or set only interactively, such as sys.last_exc - and for a name only dir()
-lists, the other platforms are not known and the line says '?'. A name on no line is on no platform.
+as sys.gettotalrefcount - and for a name only dir() lists, the other platforms are not known and the
+line says '?'. A name only the interactive interpreter sets, such as sys.last_exc, is on no platform: a
+translated program runs as a script. A name on no line is on no platform.
 """
 import ast, importlib, os, sys
 
@@ -15,6 +16,8 @@ MODULES = ["math", "os", "os.path", "struct", "sys"]
 PLATFORMS = {"l": "linux", "w": "win32", "d": "darwin"}
 # Every module has these, whatever its platform.
 COMMON = {"__name__", "__doc__", "__package__", "__loader__", "__spec__"}
+# Only the interactive interpreter sets these; a translated program is a script, which has none of them.
+INTERACTIVE = {("sys", "last_exc"), ("sys", "last_type"), ("sys", "last_value"), ("sys", "last_traceback"), ("sys", "ps1"), ("sys", "ps2")}
 root = sys.argv[1]
 
 
@@ -77,6 +80,8 @@ for module in MODULES:
     for name in sorted(set().union(*per.values()) | live):
         if name in COMMON and name in live:
             platforms = "lwd"
+        elif (module, name) in INTERACTIVE:
+            platforms = ""
         elif name in live and (name not in per["l"]):
             platforms = "?"
         elif name not in live and name in per["l"]:

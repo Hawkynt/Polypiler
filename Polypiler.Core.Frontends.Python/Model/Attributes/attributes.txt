@@ -734,10 +734,6 @@ sys intern lwd
 sys is_finalizing lwd
 sys is_remote_debug_enabled lwd
 sys is_stack_trampoline_active lwd
-sys last_exc ?
-sys last_traceback ?
-sys last_type ?
-sys last_value ?
 sys maxsize lwd
 sys maxunicode lwd
 sys meta_path lwd
@@ -750,8 +746,6 @@ sys path_importer_cache lwd
 sys platform lwd
 sys platlibdir lwd
 sys prefix lwd
-sys ps1 ?
-sys ps2 ?
 sys pycache_prefix lwd
 sys remote_exec lwd
 sys set_asyncgen_hooks lwd

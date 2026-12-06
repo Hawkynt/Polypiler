@@ -36,6 +36,7 @@ internal sealed partial class FunctionLowering {
       PyPlatforms.All => this.Lower(test.Read(call)),
       PyPlatforms.None when test.Default is { } absent => this.Lower(absent),
       PyPlatforms.None => throw this.Unsupported(call, $"{this.Quote(call)}, which raises AttributeError,"),
+      // No attribute the subset reads off a module is on some platforms only: its read would be refused anyway.
       _ => throw this.Unsupported(call, $"{this.Quote(call)} of an attribute only some platforms have")
     };
   }
