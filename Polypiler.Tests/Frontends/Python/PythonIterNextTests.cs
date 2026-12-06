@@ -20,6 +20,8 @@ public sealed class PythonIterNextTests {
 
   private const string Ended = "def f() -> int:\n    it = iter([1])\n    next(it)\n    try:\n        next(it)\n    except StopIteration:\n        return 7\n    return 0\n";
 
+  private const string UsedUpOnce = "def f() -> int:\n    m = map(lambda x: x * 2, range(3))\n    z = zip(range(3), [4, 5, 6])\n    g = (x * 3 for x in range(3) if x > 0)\n    a = len(list(m)) * 1000 + len(list(z)) * 100 + sum(g)\n    return a * 10 + len(list(m)) + len(list(z)) + sum(g) + sum(map(lambda x: x, range(3)))\n";
+
   private const string BreakLeaves = "def f() -> int:\n    it = iter([1, 2, 3])\n    for x in it:\n        if x == 2:\n            break\n    return next(it)\n";
 
   /// <summary>The scenario of the issue: reading ahead by one, then the rest.</summary>
@@ -53,6 +55,20 @@ public sealed class PythonIterNextTests {
   public void IterAndNext_BehaveAsInPython(string source, string expected)
     => Assert.That(PythonSnippet.Run(source, "f"), Is.EqualTo(expected));
 
+  /// <summary>
+  /// A range starts anew on every enumeration, but map, filter, zip, enumerate and a generator
+  /// expression over it are iterators: held and read twice, the second read finds them used up.
+  /// </summary>
+  [TestCase("def f() -> int:\n    m = map(lambda x: x * 2, range(3))\n    a = len(list(m))\n    return a * 10 + len(list(m))\n", "int 30")]
+  [TestCase("def f() -> int:\n    m = filter(lambda x: x > 0, range(3))\n    a = len(list(m))\n    return a * 10 + len(list(m))\n", "int 20")]
+  [TestCase("def f() -> int:\n    z = zip(range(3), [4, 5, 6])\n    a = len(list(z))\n    return a * 10 + len(list(z))\n", "int 30")]
+  [TestCase("def f() -> int:\n    e = enumerate(range(3))\n    a = len(list(e))\n    return a * 10 + len(list(e))\n", "int 30")]
+  [TestCase("def f() -> int:\n    g = (x * 2 for x in range(3))\n    a = sum(g)\n    return a * 10 + sum(g)\n", "int 60")]
+  [TestCase("def f() -> int:\n    m = map(lambda x: x * 2, range(3))\n    next(m)\n    return sum(m)\n", "int 6")]
+  [TestCase(UsedUpOnce, "int 33093")]
+  public void AnIteratorOverARange_IsUsedUpOnce(string source, string expected)
+    => Assert.That(PythonSnippet.Run(source, "f"), Is.EqualTo(expected));
+
   /// <summary>The forms outside the subset, each refused by name.</summary>
   [TestCase("    iter(5)\n", "iteration over '5' of the type int is not supported")]
   [TestCase("    next([1])\n", "next of a value of the type list[int], which is no iterator")]
@@ -69,6 +85,7 @@ public sealed class PythonIterNextTests {
   [TestCase(Ended)]
   [TestCase(BreakLeaves)]
   [TestCase(Generator)]
+  [TestCase(UsedUpOnce)]
   [Category("Slow")]
   public void TheEmittedCSharp_AgreesWithTheInterpreter(string source) {
     var module = PythonSnippet.Module(source);
