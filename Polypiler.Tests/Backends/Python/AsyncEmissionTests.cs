@@ -101,6 +101,25 @@ public sealed class AsyncEmissionTests {
     Assert.That(PythonSyntaxRewriter.Shape(read), Is.EqualTo(PythonSyntaxRewriter.Shape(translated.Tree!)));
   }
 
+  /// <summary>An interface method that returns a task is an <c>async def</c> stub typed with its result, beside one that does not (#1380).</summary>
+  [Test]
+  public void AsyncMethodOfAnInterface_IsAnAsyncStubTypedWithItsResult() {
+    var contract = new IrInterfaceType("ISource");
+    var read = new IrMethod("Read", "ISource.Read", false) { Dispatch = IrDispatch.Abstract };
+    var size = new IrMethod("Size", "ISource.Size", false) { Dispatch = IrDispatch.Abstract };
+    contract.DefineMembers([read, size], [], []);
+    var self = L("self", IrType.Object(contract));
+    var module = new IrModule("M", [
+      new IrFunction("ISource.Read", false, IrType.Async(IrType.I32), [self], [], new IrBlock([])),
+      new IrFunction("ISource.Size", false, IrType.I32, [self], [], new IrBlock([]))
+    ]) { Types = [contract] };
+    Assert.That(Problems(module), Is.Empty);
+    var source = Emit(module);
+    Assert.That(source, Does.Contain("    async def read(self) -> int:\n        raise NotImplementedError\n"));
+    Assert.That(source, Does.Contain("    def size(self) -> int:\n        raise NotImplementedError\n"));
+    AssertRoundTrip(module, PythonProfile.Default, source);
+  }
+
   private static IrModule Native(params IrStmt[] body) => new("M", [Function("f", IrType.I32, [], body)]) {
     ForeignFunctions = [new IrForeignFunction("Abs", false, "libc.so.6", IrType.I32, [new IrForeignParameter("x", IrType.I32, IrMarshal.Blittable)]) { EntryPoint = "abs" }]
   };

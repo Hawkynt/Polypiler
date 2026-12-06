@@ -233,7 +233,7 @@ public static partial class RustEmitter {
       var element = pointer.Type.Element;
       if (region is null || element is null || !element.IsNumeric || Width(element) == Width(region.Element))
         return 1;
-      if (region.Element == IrType.U8)
+      if (region.Element.Representation == IrType.U8)
         return Width(element);
 
       this.Refuse($"a pointer of {element} into the memory of {region.Element}");
@@ -243,8 +243,8 @@ public static partial class RustEmitter {
     /// <summary>An integer offset as an <c>i64</c>.</summary>
     private RsExpression Widened(IrExpr offset)
       => offset is IrConst constant ? new RsLiteral(IrOperators.Number(offset.Type, constant.Value).ToString(CultureInfo.InvariantCulture)) { Type = IrType.I64 }
-        : offset.Type == IrType.I64 ? this.Expression(offset)
-        : offset.Type == IrType.U64 ? this.Cast(this.Expression(offset), IrType.I64)
+        : offset.Type.Representation == IrType.I64 ? this.Expression(offset)
+        : offset.Type.Representation == IrType.U64 ? this.Cast(this.Expression(offset), IrType.I64)
         : new RsCall(new RsPath("i64::from"), [this.Expression(offset)]) { Type = IrType.I64 };
 
     /// <summary>The slice a region is: the pinned variable, the array of a <c>stackalloc</c>, the slice of a pointer parameter.</summary>
@@ -302,7 +302,7 @@ public static partial class RustEmitter {
       var index = this.PointerIndex(pointer);
       if (Width(type) == Width(region.Element))
         return Reinterpreted(this.Element(region, index), region.Element, type);
-      if (region.Element != IrType.U8)
+      if (region.Element.Representation != IrType.U8)
         return this.Refuse($"a pointer of {type} into the memory of {region.Element}");
 
       var bytes = new RsIndex(this.RegionSlice(region, false), this.PointerRange(index, Width(type), this.RegionSlice(region, false), region.Nullable));
@@ -325,7 +325,7 @@ public static partial class RustEmitter {
         return new RsAssign(this.Element(region, index), "=", Reinterpreted(this.Expression(value), type, region.Element));
       }
 
-      if (region.Element != IrType.U8)
+      if (region.Element.Representation != IrType.U8)
         return this.Refuse($"a pointer of {type} into the memory of {region.Element}");
 
       // The value, then its place, bound before the slice is borrowed exclusively to be written.
@@ -346,7 +346,7 @@ public static partial class RustEmitter {
       if (from == to)
         return value;
 
-      var bits = from.IsFloat ? new RsMethodCall(Operand13(value), "to_bits", []) { Type = from == IrType.F32 ? IrType.U32 : IrType.U64 } : value;
+      var bits = from.IsFloat ? new RsMethodCall(Operand13(value), "to_bits", []) { Type = from.Representation == IrType.F32 ? IrType.U32 : IrType.U64 } : value;
       var unsigned = Width(to) == 4 ? IrType.U32 : Width(to) == 8 ? IrType.U64 : null;
       if (to.IsFloat) {
         // A literal takes the type from_bits wants: a cast of it would be clippy's unnecessary_cast.
