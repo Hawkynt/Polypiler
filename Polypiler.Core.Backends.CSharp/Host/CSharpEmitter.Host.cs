@@ -56,7 +56,7 @@ public static partial class CSharpEmitter {
     /// <summary>
     /// A host operation, or <see langword="null"/> for any other expression: the arguments after the
     /// program, a write in UTF-8 to standard output or error through the nested class <c>HostStreams</c>, <c>Environment.Exit</c>, an
-    /// environment variable and the platform; the files through the nested class <c>HostFile</c>.
+    /// environment variable, the platform and the program's full path; the files through the nested class <c>HostFile</c>.
     /// </summary>
     private (CsExpression Node, int Binding)? HostNode(IrExpr expression) {
       if (expression is not IrHost operation)
@@ -70,6 +70,7 @@ public static partial class CSharpEmitter {
         IrHostOp.Exit => new CsInvocation(CSharpFragments.Expression(Environment + "Exit"), [this.Stored(operation.Arguments[0])]),
         IrHostOp.Environment => new CsInvocation(CSharpFragments.Expression(Environment + "GetEnvironmentVariable"), [this.Stored(operation.Arguments[0])]),
         IrHostOp.Platform => CSharpFragments.Expression(this._table.HasApi(CSharpHostRows.RuntimeInformation, this._profile) ? RuntimePlatform : FrameworkPlatform),
+        IrHostOp.Program => CSharpFragments.Expression($"global::System.IO.Path.GetFullPath({Environment}GetCommandLineArgs()[0])"),
         _ => this.FileNode(operation)
       };
       return (node with { Type = operation.Type }, Primary);

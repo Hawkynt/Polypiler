@@ -24,6 +24,8 @@ public interface IIrHost {
   /// <summary>The platform, one of <see cref="IrHostOperations.Platforms"/>.</summary>
   string Platform { get; }
 
+  /// <summary>The full path of the program that runs (#1874).</summary>
+  string Program { get; }
   /// <summary>The wall clock: nanoseconds since 1970-01-01T00:00Z (#2067).</summary>
   long WallClock { get; }
 
@@ -112,6 +114,8 @@ public sealed class FixedHost(IReadOnlyList<string> arguments, IReadOnlyDictiona
   /// <inheritdoc />
   public string Platform { get; } = platform;
 
+  /// <summary>The full path of the program; <c>/fixed/program</c> unless a test gives one.</summary>
+  public string Program { get; init; } = "/fixed/program";
   private long _wallClock = 1767323045250000000;
   private long _monotonicClock;
   private readonly List<long> _slept = [];

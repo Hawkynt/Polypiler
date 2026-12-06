@@ -6,7 +6,7 @@ namespace Polypiler.Core.Backends.JavaScript;
 /// <summary>
 /// The helpers of the host (ADR 0010) on node: the arguments after the script, a write that writes
 /// nothing for a null string, an environment variable that is null when it is not set, and the platform
-/// in the IR's four names. The files (#1760) are node's synchronous <c>fs</c>, which
+/// in the IR's four names, and the full path of the script (#1874). The files (#1760) are node's synchronous <c>fs</c>, which
 /// <c>process.getBuiltinModule</c> gives a script and a module alike: an open file is an object of its
 /// descriptor, its mode and the text or bytes left to read; the encodings and newline handlings follow
 /// the IR's statement of them (<c>Polypiler.Core.IR.IrFileText</c>), each error of node is an
@@ -17,7 +17,7 @@ internal static partial class JavaScriptHelpers {
 
   /// <summary>The names of the helpers of the host, in their order.</summary>
   private static IEnumerable<string> HostOrder => [
-    "$hostArgs", "$hostWrite", "$hostEnv", "$hostPlatform",
+    "$hostArgs", "$hostWrite", "$hostEnv", "$hostPlatform", "$hostProgram",
     "$fileKind", "$fileCheck", "$fileError", "$fileOpen", "$fileUsable", "$fileRest", "$fileLone", "$fileDecode", "$fileEncode",
     "$fileRead", "$fileWrite", "$fileClose", "$fileExists", "$fileRemove", "$fileInput"
   ];
@@ -44,6 +44,8 @@ internal static partial class JavaScriptHelpers {
       "      return \"other\";",
       "  }",
       "}"),
+    // node gives the script it runs as a full path; a program read from standard input or -e has none.
+    "$hostProgram" => Lines("function $hostProgram() {", "  return process.argv.length > 1 ? process.argv[1] : \"\";", "}"),
     // 0 for no entry, 1 for a file, 2 for a directory.
     "$fileKind" => """
       function $fileKind(path) {

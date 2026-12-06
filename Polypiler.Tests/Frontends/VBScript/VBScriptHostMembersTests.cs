@@ -63,7 +63,7 @@ public sealed class VBScriptHostMembersTests {
 
   /// <summary>The host's other members, and its object as a value, are refused by name.</summary>
   [TestCase("WScript.Sleep 100\n", "WScript.Sleep, a member of the host other than Echo and Quit")]
-  [TestCase("Dim n\nn = WScript.ScriptName\n", "WScript.ScriptName as a value")]
+  [TestCase("Dim n\nn = WScript.Version\n", "WScript.Version as a value")]
   [TestCase("Dim a\nSet a = WScript.Arguments\n", "WScript.Arguments as a value")]
   [TestCase("Dim n\nn = WScript.Arguments.Named\n", "WScript.Arguments.Named, a member of the host's arguments")]
   [TestCase("Dim n\nn = WScript.Arguments()\n", "an argument of the script taken without exactly one index")]

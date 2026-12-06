@@ -74,7 +74,14 @@ public enum IrHostOp {
   /// says (#1844); without operands. <see cref="ReadLine"/>, <see cref="Read"/> and <see cref="Close"/>
   /// apply to it as to a file the program opened.
   /// </summary>
-  Input
+  Input,
+
+  /// <summary>
+  /// The full path of the program that runs, a string; without operands (#1874). It is an operation of
+  /// the process, not of the files: a translated program gives its own path, as a script host gives the
+  /// script's.
+  /// </summary>
+  Program
 
 }
 
@@ -119,7 +126,7 @@ public static class IrHostOperations {
   /// <returns>Its type; a text file for <see cref="IrHostOp.Open"/>, a string for a read.</returns>
   public static IrType TypeOf(IrHostOp op) => op switch {
     IrHostOp.Arguments => IrType.List(IrType.String),
-    IrHostOp.Environment or IrHostOp.Platform or IrHostOp.Read or IrHostOp.ReadLine => IrType.String,
+    IrHostOp.Environment or IrHostOp.Platform or IrHostOp.Program or IrHostOp.Read or IrHostOp.ReadLine => IrType.String,
     IrHostOp.Exists => IrType.Bool,
     IrHostOp.WallClock or IrHostOp.LocalOffset or IrHostOp.MonotonicClock => IrType.I64,
     IrHostOp.Open or IrHostOp.Input => IrHostFiles.TextFileType,
@@ -148,7 +155,7 @@ public static class IrHostOperations {
   /// <param name="op">The operation.</param>
   /// <returns>Their types, in order; a text file for an operation on a file.</returns>
   public static IReadOnlyList<IrType> OperandsOf(IrHostOp op) => op switch {
-    IrHostOp.Arguments or IrHostOp.Platform or IrHostOp.Input or IrHostOp.WallClock or IrHostOp.MonotonicClock => [],
+    IrHostOp.Arguments or IrHostOp.Platform or IrHostOp.Input or IrHostOp.Program or IrHostOp.WallClock or IrHostOp.MonotonicClock => [],
     IrHostOp.LocalOffset or IrHostOp.Sleep => [IrType.I64],
     IrHostOp.Exit => [IrType.I32],
     IrHostOp.Read or IrHostOp.ReadLine or IrHostOp.Close => [IrHostFiles.TextFileType],
