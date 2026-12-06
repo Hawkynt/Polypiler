@@ -6932,9 +6932,109 @@
       "bytes": 2687
     },
     {
+      "path": "tests/fixtures/cpp/golden/trees/cpp_runner_adler32.cpp.tree.golden",
+      "sha256": "2e7817cca3f900be5144882f141689b44f4feb038ccbb380cf3ff19ebbc4e356",
+      "bytes": 85
+    },
+    {
+      "path": "tests/fixtures/cpp/golden/trees/cpp_runner_char_sign.cpp.tree.golden",
+      "sha256": "e7f6619c272d7a1d2e3e9e2ed3e022d7e0d426103f204367d90d0609519364ea",
+      "bytes": 376
+    },
+    {
+      "path": "tests/fixtures/cpp/golden/trees/cpp_runner_compiler_id.cpp.tree.golden",
+      "sha256": "de27a0b679c1781f6321b37bc84b98e5c1e7b152be09a8413c740cb36cb273d3",
+      "bytes": 108
+    },
+    {
+      "path": "tests/fixtures/cpp/golden/trees/cpp_runner_conformance.cpp.tree.golden",
+      "sha256": "ec3cf8143181d14dbcc86b1e79edc275ef696de7e9c758d3173ef5916fe54c44",
+      "bytes": 1670
+    },
+    {
+      "path": "tests/fixtures/cpp/golden/trees/cpp_runner_doctest_calc_test.cpp.tree.golden",
+      "sha256": "01ec8c8b30b2b2df551fe7a53f2c29847ed88dbfa03d9bf51051c6baf1d6c51d",
+      "bytes": 102
+    },
+    {
+      "path": "tests/fixtures/cpp/golden/trees/cpp_runner_heap_overflow.cpp.tree.golden",
+      "sha256": "e6348ea5de74fcfe7028db583448aeca767540600b88b7763c0d4b3d04415b34",
+      "bytes": 1206
+    },
+    {
+      "path": "tests/fixtures/cpp/golden/trees/cpp_runner_main_program.cpp.tree.golden",
+      "sha256": "69c7b6bff6963e2d3d16fc6e75f2f10e5fc6b3be0a6a4765b0b9d187d771408f",
+      "bytes": 90
+    },
+    {
+      "path": "tests/fixtures/cpp/golden/trees/cpp_runner_overloads.cpp.tree.golden",
+      "sha256": "f58797e2c0ad4a11e87cbaac41824f225351a1bced3111d39f83b37019d2abd5",
+      "bytes": 1945
+    },
+    {
+      "path": "tests/fixtures/cpp/golden/trees/cpp_runner_prints.cpp.tree.golden",
+      "sha256": "e43efb586fe1369bcae11f2c754a26e8b061feb3e6e3019aeb0c239528c3f9ee",
+      "bytes": 566
+    },
+    {
+      "path": "tests/fixtures/cpp/golden/trees/cpp_runner_reverse.cpp.tree.golden",
+      "sha256": "51de0580c12e5ed4e89cc8166804ff10a13d3e347f6e9eb9fd736426a60f2405",
+      "bytes": 2972
+    },
+    {
+      "path": "tests/fixtures/cpp/golden/trees/cpp_runner_rotl32.cpp.tree.golden",
+      "sha256": "0823c0950d0f18f5d08e86b5cd6638b4fb42d6bf6e4e78717f5275570579dfb8",
+      "bytes": 900
+    },
+    {
+      "path": "tests/fixtures/cpp/golden/trees/cpp_runner_spin.cpp.tree.golden",
+      "sha256": "ff776ee9779902d5d71fc7e7036500cfb8ddd0d09144fa75050145ca65fbcd01",
+      "bytes": 88
+    },
+    {
+      "path": "tests/fixtures/cpp/golden/trees/cpp_runner_static_abort.cpp.tree.golden",
+      "sha256": "5aebe4df4cd98646230d49a5f75732ac92f785e989e9902f749c1b632ad0ca9c",
+      "bytes": 90
+    },
+    {
+      "path": "tests/fixtures/cpp/golden/trees/cpp_runner_syntax_error.cpp.tree.golden",
+      "sha256": "3dafdfb3a8cd3ac37aa7f95e197702b5a294000bd8c0bf4f57a2027121129dab",
+      "bytes": 89
+    },
+    {
+      "path": "tests/fixtures/cpp/golden/trees/cpp_runner_throws.cpp.tree.golden",
+      "sha256": "79f5fe0ee316d507c9f0dde36aeceff89149cca926475e660560fc772b104be7",
+      "bytes": 870
+    },
+    {
+      "path": "tests/fixtures/cpp/golden/trees/cpp_runner_transport.cpp.tree.golden",
+      "sha256": "2e94783c6222caac493a729c5e8692cf926ac1b5e1e06d6447bae12053c21d39",
+      "bytes": 9635
+    },
+    {
+      "path": "tests/fixtures/cpp/golden/trees/cpp_runner_traps.cpp.tree.golden",
+      "sha256": "a0eacd14c272d4726bd92a01ecab88642d03a5757f2beab0080d3868b38c4e11",
+      "bytes": 116
+    },
+    {
       "path": "tests/fixtures/cpp/golden/trees/infra_ci_native_adler32.cpp.tree.golden",
       "sha256": "0b11ce71e168ba3be00453422e3e429d9e3f6fb700c5cb33f110cc67cb40f50c",
       "bytes": 110
+    },
+    {
+      "path": "tests/fixtures/cpp/runner/adler32.vectors.json",
+      "sha256": "4ff806a8d8f3839f08b93ccea464734bad3aad1671e4e6c11e6c52e414e526c8",
+      "bytes": 695
+    },
+    {
+      "path": "tests/fixtures/cpp/runner/rotl32.vectors.json",
+      "sha256": "8cd510fb68fed7ca4ecc9b841205c6586144c8b7ea2d832af977cb830ead6f55",
+      "bytes": 687
+    },
+    {
+      "path": "tests/fixtures/cpp/runner/throws.vectors.json",
+      "sha256": "4b04cd69f27a9f5aa2f845b43128fe0a7c19d464593c6ee8a9cca2ad16fd987d",
+      "bytes": 626
     },
     {
       "path": "tests/fixtures/ir/host/golden/files.golden.json",
