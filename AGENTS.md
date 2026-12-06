@@ -42,9 +42,9 @@ Issues are written to the standard in [`ISSUES.md`](ISSUES.md): no work starts o
 2. Starting work: label the issue `in-flight` and create a branch named after it
    (`<number>-<short-slug>`).
 3. Commit there and push until done; open a **squash** pull request whose body says `Closes #<number>`.
-4. Merge when green by adding it to the merge queue (`gh pr merge <number> --squash --auto`): the queue
-   tests it on top of `main`, merges it, closes the issue and GitHub deletes the branch. Nobody needs
-   to update a branch that is merely behind.
+4. Merge when green and up to date with `main` (`gh pr merge <number> --squash --delete-branch`). The merge
+   closes the issue and GitHub deletes the branch. GitHub's merge queue is not available for repositories
+   owned by a user account, so a pull request that falls behind `main` is updated and tested again.
 
 ## The loop (always, in this order)
 

@@ -28,7 +28,7 @@ internal static class JvmTypeMapper {
   /// <summary>Whether an IR type is represented as a JVM primitive (non-reference) value.</summary>
   public static bool IsJvmPrimitive(IrType type) {
     var integral = type.Integral;
-    return integral == IrType.Bool || integral.IsNumeric;
+    return integral.Representation == IrType.Bool || integral.IsNumeric;
   }
 
   /// <summary>Returns the number of JVM local/stack slots occupied by a non-void IR type (2 for 64-bit, 1 otherwise).</summary>
@@ -84,7 +84,7 @@ internal static class JvmTypeMapper {
 
   /// <summary>Returns the JVM return opcode for a return type.</summary>
   public static JvmOpcode ReturnOpcode(IrType type) {
-    if (type == IrType.Void)
+    if (type.Representation == IrType.Void)
       return JvmOpcode.Return;
     if (!IsJvmPrimitive(type))
       return JvmOpcode.Areturn;
@@ -228,7 +228,7 @@ internal sealed class JvmModuleNames {
 
   /// <summary>Returns the internal JVM name of the bounded pointer helper class for <paramref name="element"/>.</summary>
   public string PointerClassName(IrType element)
-    => element == IrType.Void ? "java/lang/Object" : this.ModuleInternalName + "$Ptr_" + this.TypeKey(element);
+    => element.Representation == IrType.Void ? "java/lang/Object" : this.ModuleInternalName + "$Ptr_" + this.TypeKey(element);
 
   /// <summary>Returns the internal JVM class/array name representing a non-primitive IR type.</summary>
   public string ReferenceInternalName(IrType type) {
@@ -269,7 +269,7 @@ internal sealed class JvmModuleNames {
       return this.Descriptor(type.Integral);
     if (type.IsArray)
       return "[" + this.Descriptor(type.Element!);
-    if (type == IrType.Void)
+    if (type.Representation == IrType.Void)
       return "V";
     if (!JvmTypeMapper.IsJvmPrimitive(type))
       return "L" + this.ReferenceInternalName(type) + ";";

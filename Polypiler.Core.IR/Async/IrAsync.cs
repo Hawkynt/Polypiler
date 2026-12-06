@@ -51,7 +51,7 @@ public static class IrAsyncFunctions {
   /// <param name="result">The type of the result.</param>
   /// <returns><see langword="true"/> when an async function may return it.</returns>
   public static bool IsResult(IrType result)
-    => result == IrType.Void || (result.IsStorable && !result.IsView && !result.IsMemory && !result.IsPointer && !result.IsLazySequence);
+    => result.Representation == IrType.Void || (result.IsStorable && !result.IsView && !result.IsMemory && !result.IsPointer && !result.IsLazySequence);
 
   /// <summary>
   /// The type of an operation on its operands, or why it has none: <see cref="IrAsyncOp.Completed"/>
@@ -67,7 +67,7 @@ public static class IrAsyncFunctions {
       case IrAsyncOp.Completed:
         return arguments.Count == 0 ? (IrType.Async(IrType.Void), null) : (null, "Completed takes no operand");
       case IrAsyncOp.FromResult:
-        return arguments is [var value] && value != IrType.Void && IsResult(value) ? (IrType.Async(value), null) : (null, "FromResult takes one value");
+        return arguments is [var value] && value.Representation != IrType.Void && IsResult(value) ? (IrType.Async(value), null) : (null, "FromResult takes one value");
       default:
         if (arguments.Any(argument => !argument.IsAsync || argument.IsValueTask))
           return (null, "WhenAll takes async values");
@@ -77,7 +77,7 @@ public static class IrAsyncFunctions {
           return (null, "WhenAll takes async values of one result type");
 
         var result = results.Count == 1 ? results[0] : element ?? IrType.Void;
-        return result == IrType.Void ? (IrType.Async(IrType.Void), null)
+        return result.Representation == IrType.Void ? (IrType.Async(IrType.Void), null)
           : IsResult(IrType.Array(result)) ? (IrType.Async(IrType.Array(result)), null)
           : (null, $"WhenAll of results of the type {result}, of which there is no array");
     }
@@ -150,7 +150,7 @@ public static class IrAsyncFunctions {
     IrNew creation => creation.Type.ClassType is not { IsLibrary: true },
     IrFieldStore store => store.Target.Type.IsObject || !IsLocal(store.Target),
     IrStep step => step.Target is not IrLocalRef,
-    IrIntrinsic intrinsic => intrinsic.Type == IrType.Void,
+    IrIntrinsic intrinsic => intrinsic.Type.Representation == IrType.Void,
     _ => false
   };
 

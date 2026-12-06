@@ -116,7 +116,7 @@ public static partial class RustEmitter {
         this._owned = [];
         var body = this.ClosureBody(lambda);
         this._owned = owned;
-        yield return new RsItemStatement(new RsFunction(this._locals[local], "", parameters, lambda.ReturnType == IrType.Void ? null : this.SignatureType(lambda.ReturnType), body));
+        yield return new RsItemStatement(new RsFunction(this._locals[local], "", parameters, lambda.ReturnType.Representation == IrType.Void ? null : this.SignatureType(lambda.ReturnType), body));
       }
     }
 
@@ -136,7 +136,7 @@ public static partial class RustEmitter {
       this._closureResults.RemoveAt(this._closureResults.Count - 1);
       this._breakables.AddRange(breakables);
       this._tries.AddRange(tries);
-      return Tidy.Function(new RsBlock(statements, null), lambda.ReturnType == IrType.Void);
+      return Tidy.Function(new RsBlock(statements, null), lambda.ReturnType.Representation == IrType.Void);
     }
 
     /// <summary>The parameters of the lambdas of the function being written that their bodies assign.</summary>
@@ -313,7 +313,7 @@ public static partial class RustEmitter {
       }
 
       var function = this._module.Functions.First(candidate => candidate.Name == reference.Function);
-      if (function.Parameters.Any(parameter => !IsValue(parameter.Type)) || function.ReturnType != IrType.Void && !IsValue(function.ReturnType))
+      if (function.Parameters.Any(parameter => !IsValue(parameter.Type)) || function.ReturnType.Representation != IrType.Void && !IsValue(function.ReturnType))
         return this.Refuse("a function that takes or gives more than values as a function value");
 
       return this.FunctionObject(reference.Type, new RsPath(name) { Type = reference.Type });
@@ -342,7 +342,7 @@ public static partial class RustEmitter {
         this._locals[parameter] = this.Temporary(Naming.RustNames.Snake(source.Name, this.Edition).Replace("r#", "", StringComparison.Ordinal));
 
       var call = new IrCall(method.Name, signature.Result, [new IrLocalRef(receiver), .. parameters.Select(parameter => (IrExpr)new IrLocalRef(parameter))]);
-      var lambda = new IrLambda(bound.Type, [receiver], parameters, [], new IrBlock([signature.Result == IrType.Void ? new IrExprStmt(call) : new IrReturn(call)]));
+      var lambda = new IrLambda(bound.Type, [receiver], parameters, [], new IrBlock([signature.Result.Representation == IrType.Void ? new IrExprStmt(call) : new IrReturn(call)]));
       var bindings = new List<RsStatement> { new RsLet(this._locals[receiver], false, null, this.ObjectValue(bound.Receiver, false)) };
       return this.MadeClosure(lambda, bindings, [.. this._owned, receiver], true);
     }
