@@ -260,7 +260,7 @@ public static class PythonFrontend {
   public const string ImportFallback = "py-import-fallback";
 
   private static readonly Dictionary<string, string> _caveats = new() {
-    [Widened] = "a bool or int stored where a variable, an argument or a result also holds wider numbers is converted to the wider type "
+    [Widened] = "a bool or int passed or stored where a type hint or a container holds a wider number is converted to the wider type "
       + "when it is stored; Python keeps the narrower value, which compares equal but has its own type",
     [PowerSign] = "an int raised to an int power whose sign the import does not know is an int, and a negative power raises ValueError, "
       + "where Python gives a float",
@@ -388,7 +388,9 @@ public static class PythonFrontend {
         foreach (var global in module.GlobalVariables.Values) {
           var initial = global.Initial!;
           // A variable of the module holds an int as a field does (PyTypes.Held); a bool or an int a float variable starts with is that float.
-          var value = initial.Type == global.Type ? initial.Value! : initial.Value is IrBigConst integer ? Ir.Float((double)integer.Value) : Ir.Float(((IrConst)initial.Value!).Value);
+          var value = initial.Type == global.Type ? initial.Value!
+            : global.Type.Kind == PyKind.Variant ? Variant(initial)
+            : initial.Value is IrBigConst integer ? Ir.Float((double)integer.Value) : Ir.Float(((IrConst)initial.Value!).Value);
           global.Ir = new IrGlobal(Unique(module, global.Name, globals), PyTypes.Held(global.Type), Ir.Fit(value, PyTypes.Held(global.Type)));
           globals.Add(global.Ir);
         }
@@ -415,7 +417,7 @@ public static class PythonFrontend {
     if (collector.Fallbacks.Count > 0)
       caveats.Add(ImportFallback);
 
-    if (notes.Widens || modules.SelectMany(module => module.AllFunctions).Any(function => function.Parameters.Concat(function.Locals.Values).Any(variable => variable.Widened)))
+    if (notes.Widens)
       caveats.Add(Widened);
 
     if (notes.PowersBySignUnknown)
@@ -509,6 +511,17 @@ public static class PythonFrontend {
 
     return new ModuleSource(name, new SourceFile(path, source), parsed.Module!, package);
   }
+
+  /// <summary>
+  /// The first value of a module variable that holds values of several types (#1985): the constant
+  /// tagged with its type, an <c>int</c> as the arbitrary-precision integer; it starts as a number, a truth value or a str.
+  /// </summary>
+  private static IrExpr Variant(ConstantValue initial) => initial.Type.Kind switch {
+    PyKind.Bool => new IrVariantOf(IrVariantTag.Bool, initial.Value!),
+    PyKind.Int => new IrVariantOf(IrVariantTag.BigInt, Ir.Fit(initial.Value!, IrType.BigInt)),
+    PyKind.Float => new IrVariantOf(IrVariantTag.F64, initial.Value!),
+    _ => new IrVariantOf(IrVariantTag.String, initial.Value!)
+  };
 
   /// <summary>The description of a caveat, by its name.</summary>
   /// <param name="id">The name of the caveat, such as <see cref="Widened"/>.</param>

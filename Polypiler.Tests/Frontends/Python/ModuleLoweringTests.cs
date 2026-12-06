@@ -130,9 +130,10 @@ public sealed class ModuleLoweringTests {
   }
 
   [Test]
-  public void FloatGlobal_TakesTheWiderTypeOfWhatFunctionsAssign() {
+  public void Global_OfAnIntAndAFloat_KeepsEachValuesType() {
+    // LAST starts as the int 0 and may become a float: a variant, so that it reads 0 until then (#2010).
     var module = PythonSnippet.Module("LAST = 0\n\ndef set_last(x: float) -> float:\n    global LAST\n    LAST = x\n    return LAST\n");
-    Assert.That(module.Globals.Single().Type, Is.EqualTo(IrType.F64));
+    Assert.That(module.Globals.Single().Type, Is.EqualTo(IrType.Variant));
     Assert.That(PythonOutcome.Interpreted(module, new PythonCall("set_last", [2.5])), Is.EqualTo("float 2.5"));
   }
 
@@ -262,7 +263,7 @@ public sealed class ModuleLoweringTests {
   [TestCase("class C:\n    pass\n\nX = C()\n\ndef f() -> int:\n    return 1\n", "error PLY1810: statement 'module-level call of C, which runs code of the module when it is imported,' is not supported")]
   [TestCase("X = Y\nY = 1\n\ndef f() -> int:\n    return X\n", "error PLY1833: 'Y' is neither part of this import nor in the Python call map: it is used before the module assigns it, which raises NameError")]
   [TestCase("X = 1 // 0\n\ndef f() -> int:\n    return X\n", "error PLY1810: statement 'module-level 1 // 0, which raises ZeroDivisionError when the module is imported,' is not supported")]
-  [TestCase("X = 'a'\n\ndef f() -> int:\n    global X\n    X = 'b'\n    return 0\n", "error PLY1810: statement 'module variable X of the type str' is not supported")]
+  [TestCase("X = b'a'\n\ndef f() -> int:\n    global X\n    X = b'b'\n    return 0\n", "error PLY1810: statement 'module variable X of the type bytes' is not supported")]
   [TestCase("X, Y = [1, 2]\n\ndef f() -> int:\n    return X\n", "error PLY1810: statement 'module-level unpacking of [1, 2]' is not supported")]
   [TestCase("X = ['a']\n\ndef f() -> int:\n    return len(X)\n", "error PLY1810: statement 'module-level ['a']' of the type list[str] is not supported by the Python frontend: a module-level list holds ints, floats or members of an enum")]
   [TestCase("X = None\n\ndef f() -> int:\n    return 0\n", "error PLY1802: 'the value None of None' is not supported")]

@@ -107,9 +107,10 @@ public sealed class FunctionLoweringTests {
       Has.Some.Contains("error PLY1801: the return type hint 'set[float]' of 'f' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K] (K an int, a bool, a str or a plain class), T | None and the classes of the module and None"));
 
   [Test]
-  public void ParameterOfTwoKindsOfCalls_IsTheWiderOne() {
+  public void ParameterOfTwoKindsOfCalls_KeepsEachValuesType() {
+    // An int and a float passed to one parameter keep their own types: a variant (#2010).
     const string source = "def _sq(x):\n    return x * x\n\ndef f(a: int, b: float) -> float:\n    return _sq(a) + _sq(b)\n";
-    Assert.That(PythonSnippet.Module(source).Functions.Single(function => function.Name == "_sq").Parameters.Single().Type, Is.EqualTo(IrType.F64));
+    Assert.That(PythonSnippet.Module(source).Functions.Single(function => function.Name == "_sq").Parameters.Single().Type, Is.EqualTo(IrType.Variant));
     Assert.That(PythonSnippet.Run(source, "f", 3L, 0.5), Is.EqualTo("float 9.25"));
   }
 
