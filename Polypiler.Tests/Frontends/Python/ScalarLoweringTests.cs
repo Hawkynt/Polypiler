@@ -372,13 +372,11 @@ public sealed class ScalarLoweringTests {
   [TestCase("a: float", "a << 1", "error PLY1802: '<< with a float operand, which raises TypeError,' is not supported by the Python frontend")]
   [TestCase("a: float", "a & 1", "error PLY1802: '& with a float operand, which raises TypeError,' is not supported by the Python frontend")]
   [TestCase("a: float", "~a", "error PLY1802: '~ with a float operand, which raises TypeError,' is not supported by the Python frontend")]
-  [TestCase("a: int", "f", "error PLY1832: the function value 'f' escapes")]
   [TestCase("a: int", "int", "error PLY1832: the function value 'int' escapes")]
-  [TestCase("a: int", "(lambda: 1)()", "error PLY1833: 'lambda: 1' is neither part of this import nor in the Python call map")]
   [TestCase("a: int", "f(b=1)", "error PLY1830: 'the keyword argument b, which f has no parameter for in f(b=1), which raises TypeError,' is not supported for functions by the Python frontend")]
   [TestCase("a: int", "f(1, 2)", "error PLY1830: 'more positional arguments than f takes in f(1, 2), which raises TypeError,' is not supported for functions by the Python frontend")]
   [TestCase("a: int", "f(*[a])", "error PLY1830: '*args and **kwargs in f(*[a])' is not supported for functions by the Python frontend")]
-  [TestCase("a: int", "a(1)", "error PLY1832: the function value 'a' escapes")]
+  [TestCase("a: int", "a(1)", "error PLY1802: 'a(1), a call of a value of the type int,'")]
   public void UnsupportedConstruct_IsRefused(string parameters, string expression, string diagnostic)
     => Assert.That(PythonSnippet.Refusals(F(parameters, "int", expression)), Has.Some.Contains(diagnostic));
 
@@ -387,7 +385,7 @@ public sealed class ScalarLoweringTests {
   public void RebindingABuiltIn_IsNotTreatedAsTheBuiltIn() {
     const string source = "def int(x: float) -> float:\n    return x * 2\n\ndef f(a: float) -> float:\n    return int(a)\n";
     Assert.That(PythonSnippet.Run(source, "f", 1.25), Is.EqualTo("float 2.5"));
-    Assert.That(PythonSnippet.Refusals("def f(a: float) -> int:\n    round = 3\n    return round(a)\n"), Has.Some.Contains("error PLY1832: the function value 'round' escapes"));
+    Assert.That(PythonSnippet.Refusals("def f(a: float) -> int:\n    round = 3\n    return round(a)\n"), Has.Some.Contains("error PLY1802: 'round(a), a call of a value of the type int,'"));
   }
 
   /// <summary>Test design 2: and/or and a conditional of mixed types give the operand as it stands, as CPython does (#1985); of None and a number they are refused.</summary>

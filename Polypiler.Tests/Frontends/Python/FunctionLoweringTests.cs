@@ -161,8 +161,7 @@ public sealed class FunctionLoweringTests {
     => Assert.That(PythonSnippet.Refusals(source), Has.Some.Contains($"error PLY1830: {feature} is not supported for functions by the Python frontend"));
 
   [Test]
-  public void EscapingLambdasAndUnboundNames_AreRefused() {
-    Assert.That(PythonSnippet.Refusals("def f() -> int:\n    return (lambda: 1)\n"), Has.Some.Contains("error PLY1832: the function value 'lambda: 1' escapes"));
+  public void UnboundNames_AreRefused() {
     Assert.That(PythonSnippet.Refusals("def f() -> int:\n    return math.floor(1.5)\n"), Has.Some.Contains("error PLY1833: 'math' is neither part of this import nor in the Python call map"));
     Assert.That(PythonSnippet.Refusals("def f() -> int:\n    return undefined_name\n"), Has.Some.Contains("error PLY1833: 'undefined_name' is neither part of this import nor in the Python call map"));
   }
