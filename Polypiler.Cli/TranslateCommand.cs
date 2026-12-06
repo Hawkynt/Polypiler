@@ -221,6 +221,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     Msil(Implementations),
     Jvm(Implementations),
     Cpp(Implementations),
+    Elf(),
     VBScript(Implementations),
     VisualBasic(Implementations),
     Go(GoCapabilities.Standard, Implementations),
@@ -547,13 +548,21 @@ public sealed partial class TranslateCommand : ICliCommand {
         var bytes = generated.GetBytes();
         // A crate's sources lie in a folder of the output (src/lib.rs).
         Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(full, generated.Path))!);
-        File.WriteAllBytes(Path.Combine(full, generated.Path), bytes);
-        outputs.Add(new(ManifestWriter.PortablePath(generated.Path), ManifestWriter.Sha256(bytes), ManifestOutputRole.Source));
+        var destination = Path.Combine(full, generated.Path);
+        if (backend.LinksNativeExecutable)
+          LinkedElf.Publish(destination, bytes);
+        else
+          File.WriteAllBytes(destination, bytes);
+        outputs.Add(new(ManifestWriter.PortablePath(generated.Path), ManifestWriter.Sha256(bytes),
+          backend.LinksNativeExecutable ? ManifestOutputRole.Build : ManifestOutputRole.Source));
         context.Output.WriteLine(Path.Combine(directory, generated.Path));
       }
 
       if (record is not null)
         ManifestWriter.Write(TranslationManifest(module, options, context, backend, record, full, outputs, helpers), full);
+    } catch (LinkedElfFailure failure) {
+      context.Report(failure.Problem);
+      return (int)failure.Problem.ExitCode!.Value;
     } catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException) {
       CliPaths.NotCreatable(directory, exception.Message, context);
       return (int)ExitCode.EnvironmentError;
@@ -884,6 +893,17 @@ public sealed partial class TranslateCommand : ICliCommand {
   /// <summary>Lists every supported target backend and its dialect profiles in canonical order.</summary>
   public static IReadOnlyList<(string Backend, IReadOnlyList<string> Profiles)> SupportedTargets()
     => [.. _backends.Select(backend => (backend.Name, backend.Profiles))];
+
+  internal static bool UsesExternalLinker(string target) => _backends.Any(backend => backend.Name == target && backend.LinksNativeExecutable);
+
+  private static Backend Elf() => new("elf", "clang",
+    options => options.GetValueOrDefault(Profile, LinkedElf.DefaultProfile), RuleTarget.Neutral,
+    [new(Profile, Choice(LinkedElf.Profiles))],
+    options => options.GetValueOrDefault(Profile) is { } profile && !LinkedElf.Profiles.Contains(profile) ? $"unknown ELF profile '{profile}'" : null,
+    (module, _) => module,
+    (module, _) => LinkedElf.Check(module),
+    (module, options, _, _) => LinkedElf.Emit(module, options.GetValueOrDefault(Profile, LinkedElf.DefaultProfile)),
+    LinkedElf.Profiles, LinksNativeExecutable: true);
 
   /// <summary>The JavaScript backend with a capability table; <c>--profile</c> names the language level.</summary>
   private static Backend JavaScript(JavaScriptCapabilities capabilities, Func<IrModule> implementations) => new(
@@ -1296,7 +1316,8 @@ public sealed partial class TranslateCommand : ICliCommand {
     Func<IrModule, IReadOnlyDictionary<string, string>, IReadOnlyList<Diagnostic>> Check,
     Func<IrModule, IReadOnlyDictionary<string, string>, TargetPassOptions, CrateLayout?, TargetEmission> Emit,
     IReadOnlyList<string> Profiles,
-    Func<IReadOnlyDictionary<string, string>, string>? ProfileRuntime = null) {
+    Func<IReadOnlyDictionary<string, string>, string>? ProfileRuntime = null,
+    bool LinksNativeExecutable = false) {
 
     /// <summary>Whether an option belongs to this language.</summary>
     public bool Has(string option) => this.Options.Any(candidate => candidate.Name == option);
