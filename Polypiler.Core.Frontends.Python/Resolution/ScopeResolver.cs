@@ -77,12 +77,16 @@ internal static class ScopeResolver {
       foreach (var (_, value) in node.Fields) {
         if (value is PyNode child)
           pending.Push((child, inner));
-        else if (value is IEnumerable<PyNode> children)
-          foreach (var item in children)
+        else if (value is IEnumerable<PyNode?> children)
+          // A display's ** leaves its key empty.
+          foreach (var item in children.OfType<PyNode>())
             pending.Push((item, inner));
       }
     }
   }
+
+  /// <summary>The nodes that open a scope of their own inside a function.</summary>
+  private static readonly HashSet<string> Scoping = ["FunctionDef", "AsyncFunctionDef", "Lambda", "ClassDef", "ListComp", "SetComp", "DictComp", "GeneratorExp"];
 
   /// <summary>
   /// The variables of the <c>except … as e</c> clauses (#1957). CPython unbinds the name where the
@@ -95,13 +99,13 @@ internal static class ScopeResolver {
   private static void Handlers(FunctionModel function, IDictionary<PyNode, Variable> bound) {
     var nodes = function.Body.SelectMany(Tree).ToList();
     var handlers = nodes.Where(entry => entry.Node.Is("ExceptHandler") && entry.Node.Text("name") is not null).ToList();
-    foreach (var name in handlers.Select(entry => entry.Node.Text("name")!).Distinct().Where(name => function.BindsOwn(name) && function.Locals.ContainsKey(name))) {
+    // A name a parameter, global or nonlocal binds is no local of the function.
+    foreach (var name in handlers.Select(entry => entry.Node.Text("name")!).Distinct().Where(function.Locals.ContainsKey)) {
       var clauses = handlers.Where(entry => entry.Node.Text("name") == name).ToList();
       var reads = nodes.Where(entry => entry.Node.Is("Name") && entry.Node.Text("id") == name).ToList();
-      var elsewhere = nodes.Any(entry => !entry.Node.Is("ExceptHandler") && (entry.Node.Text("name") == name || entry.Node.Text("asname") == name));
+      var elsewhere = nodes.Any(entry => !entry.Node.Is("ExceptHandler") && new[] { entry.Node.Text("name"), entry.Node.Text("asname") }.Contains(name));
       if (elsewhere
-          || reads.Any(entry => entry.Node.Node("ctx")?.Kind != "Load" || !clauses.Any(clause => entry.Parents.Contains(clause.Node))
-            || entry.Parents.Any(parent => parent.Kind is "FunctionDef" or "AsyncFunctionDef" or "Lambda" or "ClassDef" or "ListComp" or "SetComp" or "DictComp" or "GeneratorExp"))
+          || reads.Any(entry => entry.Node.Node("ctx")!.Kind != "Load" || !clauses.Any(clause => entry.Parents.Contains(clause.Node)) || entry.Parents.Any(parent => Scoping.Contains(parent.Kind)))
           || clauses.Any(clause => clause.Parents.Any(parent => clauses.Any(other => ReferenceEquals(other.Node, parent)))))
         continue;
 
