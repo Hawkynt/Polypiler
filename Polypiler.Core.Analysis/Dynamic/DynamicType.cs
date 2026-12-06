@@ -104,6 +104,9 @@ public abstract record DynamicType {
     ArgumentNullException.ThrowIfNull(type);
     if (type.IsVariant || type.Representation == IrType.Void || type.IsUnion)
       throw new ArgumentException($"The type {type} is no exact element.", nameof(type));
+    // A kind that is a logical type of the IR is the type: i64 of the tag Currency is i64'Currency (ADR 0011).
+    if (tag is { } kind && IrVariants.PayloadType(kind) is { Logical: not null } logical && logical.Representation == type)
+      type = logical;
     ValueRange? kept = null;
     if (range is { } bounds && type.IsInteger) {
       var whole = ValueRange.Of(type);
@@ -300,7 +303,8 @@ public abstract record DynamicType {
   private static DynamicType? Merge(DynamicType left, DynamicType right, IJoinPolicy policy) => (left, right) switch {
     _ when left == right => left,
     (DynamicExact a, DynamicExact b) when a.Type == b.Type && a.Tag == b.Tag => new DynamicExact(a.Type, a.Tag, a.Range is { } x && b.Range is { } y ? new ValueRange(Int128.Min(x.Min, y.Min), Int128.Max(x.Max, y.Max)) : null),
-    (DynamicExact a, DynamicExact b) when a.Tag is null && b.Tag is null && policy.Join(a.Type, b.Type) is { } joined => new DynamicExact(joined, null, null),
+    // Two logical types of one representation stay apart: a Currency never joins an i64 (ADR 0011).
+    (DynamicExact a, DynamicExact b) when a.Tag is null && b.Tag is null && a.Type.Logical == b.Type.Logical && policy.Join(a.Type, b.Type) is { } joined => new DynamicExact(joined, null, null),
     (DynamicShape a, DynamicShape b) when a.Fields.Keys.SequenceEqual(b.Fields.Keys) => Shape(a.Fields.ToDictionary(field => field.Key, field => Join(field.Value, b.Fields[field.Key], policy))),
     _ => null
   };
@@ -309,7 +313,7 @@ public abstract record DynamicType {
   private static DynamicType Below(DynamicType left, DynamicType right, IJoinPolicy policy) => (left, right) switch {
     _ when left == right => left,
     (DynamicExact a, DynamicExact b) when a.Type == b.Type && a.Tag == b.Tag => Exact(a.Type, a.Tag, a.Range is { } x && b.Range is { } y ? new ValueRange(Int128.Max(x.Min, y.Min), Int128.Min(x.Max, y.Max)) : a.Range ?? b.Range),
-    (DynamicExact a, DynamicExact b) when a.Tag is null && b.Tag is null && policy.Join(a.Type, b.Type) is { } joined => joined == a.Type ? b.Plain : joined == b.Type ? a.Plain : Nothing,
+    (DynamicExact a, DynamicExact b) when a.Tag is null && b.Tag is null && a.Type.Logical == b.Type.Logical && policy.Join(a.Type, b.Type) is { } joined => joined == a.Type ? b.Plain : joined == b.Type ? a.Plain : Nothing,
     (DynamicShape a, DynamicShape b) when a.Fields.Keys.SequenceEqual(b.Fields.Keys) => Shape(a.Fields.ToDictionary(field => field.Key, field => Meet(field.Value, b.Fields[field.Key], policy))),
     _ => Nothing
   };
