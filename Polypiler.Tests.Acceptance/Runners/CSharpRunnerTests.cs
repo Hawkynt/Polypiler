@@ -345,11 +345,22 @@ public sealed class CSharpRunnerTests {
     Assert.Throws<InvalidOperationException>(() => runner.Record(input, first));
   }
 
-  [Test]
+  /// <summary>
+  /// The limits of the NUnit run: <c>dotnet test</c> restores, builds and starts a test host, three
+  /// processes of the SDK one after the other. On windows-2025 runners it took 11.6 to 13.4 s on a cold
+  /// runner and 9.6 to 11.1 s warm, alone; beside the parallel acceptance tests 12.4 to 33.5 s over twelve
+  /// suite runs, and twice more than the default 60 s in CI (#2074). The test runs alone, and under a
+  /// wall time of two minutes: nine times the slowest run alone, more than three times the slowest
+  /// beside the suite. The limit itself is covered by the PLY0031 tests with a program that never ends.
+  /// </summary>
+  private static readonly RunLimits _testRunLimits = new(TimeSpan.FromMinutes(2), RunLimits.Default.MemoryBytes, RunLimits.Default.OutputBytes, RunLimits.Default.Processes);
+
+  [Test, NonParallelizable]
   public void TheNUnitProject_ReportsItsPassingAndFailingTests() {
     TestReport report;
     try {
-      report = Runner(this._workspace!.FullName).RunTests(Path.Combine(Fixtures, "Tests"));
+      report = new CSharpRunner(new CrossLanguageRunner(RunnerTesting.Host, RunnerTesting.Toolchains), this._workspace!.FullName, _testRunLimits)
+        .RunTests(Path.Combine(Fixtures, "Tests"));
     } catch (LanguageRunnerException error) {
       Assert.Fail(string.Join("\n", error.Diagnostics));
       throw;

@@ -1,0 +1,291 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using Polypiler.Core.Frontends.VisualBasic;
+using Polypiler.Core.IR;
+using Polypiler.Core.Optimize;
+using Polypiler.Core.Optimize.Passes;
+using Polypiler.Core.Optimize.Specialize;
+
+namespace Polypiler.Tests.IR;
+
+/// <summary>
+/// #1994: an expression that runs statements and then yields a value - its tree, its checks, its run, its
+/// bytes - and the lowering that takes it out of a module: its body in front of the statement where the
+/// statement evaluates it first, the call of a lambda everywhere else. Every lowered module verifies and
+/// computes what the module it came from computes.
+/// </summary>
+[TestFixture]
+public sealed class IrBlockValueTests {
+
+  private static readonly IrLocal X = new("x", IrType.I32);
+  private static readonly IrLocal Y = new("y", IrType.I32);
+  private static readonly IrLocal T = new("t", IrType.I32);
+  private static readonly IrLocal Flag = new("flag", IrType.Bool);
+
+  private static IrExpr I(int value) => new IrConst(IrType.I32, value);
+
+  private static IrExpr R(IrLocal local) => new IrLocalRef(local);
+
+  private static IrExpr Add(IrExpr left, IrExpr right) => new IrBinary(IrBinaryOp.Add, left, right);
+
+  /// <summary><c>x++</c> as a value: the old value of <c>x</c>, which is one more after it.</summary>
+  private static IrBlockValue PostIncrement() => new(new IrBlock([new IrDeclare(T, R(X)), new IrAssign(X, Add(R(X), I(1)))]), R(T));
+
+  /// <summary><c>F(flag)</c>, which declares <c>x</c> as 5, runs the statements and returns <c>x * 100 + y</c>.</summary>
+  private static IrModule Module(IReadOnlyList<IrLocal> locals, params IrStmt[] statements) => new("M", [
+    new IrFunction("F", true, IrType.I32, [Flag], [X, Y, .. locals], new IrBlock([
+      new IrDeclare(X, I(5)),
+      new IrDeclare(Y, I(0)),
+      .. statements,
+      new IrReturn(Add(new IrBinary(IrBinaryOp.Multiply, R(X), I(100)), R(Y)))
+    ]))
+  ]);
+
+  /// <summary>The module verifies, its lowering has no block value left and verifies, and both compute the same for both flags.</summary>
+  private static IrModule Lowered(IrModule module, params int[] expected) {
+    Assert.That(IrVerifier.Verify(module), Is.Empty);
+    var lowered = IrBlockValues.Lower(module, IrBlockValueForms.Lambda);
+    Assert.That(IrVerifier.Verify(lowered), Is.Empty);
+    Assert.That(lowered.Functions.SelectMany(function => IrTree.Nodes(function.Body)).OfType<IrBlockValue>(), Is.Empty);
+    foreach (var (flag, index) in new[] { true, false }.Select((flag, index) => (flag, index))) {
+      Assert.That(IrInterpreter.Call(module, "F", [flag]), Is.EqualTo(expected[index]), $"F({flag})");
+      Assert.That(IrInterpreter.Call(lowered, "F", [flag]), Is.EqualTo(expected[index]), $"lowered F({flag})");
+    }
+
+    var read = IrModuleFormat.Read(IrModuleFormat.Write(module));
+    Assert.That(IrModuleFormat.Write(read), Is.EqualTo(IrModuleFormat.Write(module)), "the bytes of the module read back");
+    return lowered;
+  }
+
+  private static IrFunction F(IrModule module) => module.Functions.Single(function => function.Name == "F");
+
+  [Test]
+  public void AStepFirstInTheStatement_RunsInFrontOfIt() {
+    var lowered = Lowered(Module([T], new IrAssign(Y, Add(PostIncrement(), I(1)))), 606, 606);
+    Assert.That(F(lowered).Body.Statements.OfType<IrDeclare>().Select(declare => declare.Local), Has.Member(T), "the body is the function's");
+    Assert.That(IrTree.Nodes(F(lowered).Body).OfType<IrLambda>(), Is.Empty);
+  }
+
+  /// <summary>A step in a nested block is lowered in its block; a lambda without a block value beside it stays as it is.</summary>
+  [Test]
+  public void ANestedBlock_AndALambdaWithoutABlockValue() {
+    var f = new IrLocal("f", IrType.Function(IrType.I32));
+    var lambda = IrLambda.Of([], IrType.I32, [], new IrBlock([new IrReturn(I(4))]));
+    var module = Module([T, f], new IrDeclare(f, lambda), new IrBlock([new IrAssign(Y, Add(PostIncrement(), new IrInvoke(IrType.I32, R(f), [])))]));
+    var lowered = Lowered(module, 609, 609);
+    Assert.That(F(lowered).Body.Statements.OfType<IrBlock>().Single().Statements.OfType<IrDeclare>().Select(declare => declare.Local), Has.Member(T));
+    Assert.That(IrTree.Nodes(F(lowered).Body).OfType<IrLambda>().Single(), Is.SameAs(lambda));
+  }
+
+  [Test]
+  public void AStepUnderAnd_RunsOnlyWhenTheLeftHolds() {
+    var condition = new IrBinary(IrBinaryOp.LogicalAnd, R(Flag), new IrBinary(IrBinaryOp.Greater, PostIncrement(), I(2)));
+    var lowered = Lowered(Module([T], new IrIf(condition, new IrBlock([new IrAssign(Y, I(1))]), null)), 601, 500);
+    Assert.That(IrTree.Nodes(F(lowered).Body).OfType<IrLambda>().Single().Locals, Is.EqualTo(new[] { T }));
+    Assert.That(F(lowered).Locals, Has.No.Member(T), "the local is the lambda's");
+  }
+
+  [Test]
+  public void AStepInAChoice_RunsOnlyInItsBranch() {
+    var choice = new IrConditional(R(Flag), PostIncrement(), I(9));
+    Lowered(Module([T], new IrAssign(Y, choice)), 605, 509);
+  }
+
+  [Test]
+  public void AStepInALoopsCondition_RunsBeforeEveryTest() {
+    var loop = new IrWhile(new IrBinary(IrBinaryOp.Less, PostIncrement(), I(8)), new IrBlock([new IrAssign(Y, Add(R(Y), I(1)))]));
+    Lowered(Module([T], loop), 903, 903);
+  }
+
+  [Test]
+  public void AStepAfterAnotherArgument_KeepsTheOrderOfTheArguments() {
+    var call = new IrCall("G", IrType.I32, [R(X), PostIncrement()]);
+    var module = Module([T], new IrAssign(Y, call));
+    var g = new IrLocal("a", IrType.I32);
+    var h = new IrLocal("b", IrType.I32);
+    module = module with { Functions = [.. module.Functions, new IrFunction("G", false, IrType.I32, [g, h], [], new IrBlock([new IrReturn(new IrBinary(IrBinaryOp.Subtract, R(g), R(h)))]))] };
+    Lowered(module, 600, 600);
+  }
+
+  [Test]
+  public void NestedBlockValues_AndOnesWithoutStatements_OrOnlyDeclarations() {
+    var u = new IrLocal("u", IrType.I32);
+    var inner = new IrBlockValue(new IrBlock([new IrDeclare(u, I(7))]), R(u));
+    var outer = new IrBlockValue(new IrBlock([new IrAssign(X, inner)]), new IrBlockValue(new IrBlock([]), R(X)));
+    Lowered(Module([u], new IrAssign(Y, new IrConditional(R(Flag), outer, I(1)))), 707, 501);
+    Lowered(Module([u], new IrAssign(Y, outer)), 707, 707);
+  }
+
+  [Test]
+  public void AVoidValue_IsAStatementsAndRunsInFrontOfIt() {
+    var nothing = new IrFunction("Nothing", false, IrType.Void, [], [], new IrBlock([new IrReturn(null)]));
+    var value = new IrBlockValue(new IrBlock([new IrAssign(X, I(3))]), new IrCall("Nothing", IrType.Void, []));
+    var module = Module([], new IrIf(R(Flag), new IrBlock([new IrExprStmt(value)]), null));
+    module = module with { Functions = [.. module.Functions, nothing] };
+    var lowered = Lowered(module, 300, 500);
+    Assert.That(IrTree.Nodes(F(lowered).Body).OfType<IrLambda>(), Is.Empty, "a value of no type is a statement's, and runs in front of it");
+  }
+
+  [Test]
+  public void ALambdaHoldingABlockValue_HasItLoweredInItsBody() {
+    var f = new IrLocal("f", IrType.Function(IrType.I32));
+    var lambda = IrLambda.Of([], IrType.I32, [T], new IrBlock([new IrReturn(new IrBinary(IrBinaryOp.LogicalOr, R(Flag), new IrBinary(IrBinaryOp.Equal, PostIncrement(), I(5))) is var test ? new IrConditional(test, I(1), I(2)) : null)]));
+    var module = Module([f], new IrDeclare(f, lambda), new IrAssign(Y, new IrInvoke(IrType.I32, R(f), [])));
+    var lowered = Lowered(module, 501, 601);
+    Assert.That(IrTree.Nodes(F(lowered).Body).OfType<IrLambda>().First().Locals, Has.No.Member(T));
+  }
+
+  [Test]
+  public void ABodyThatThrows_StopsTheExpression_BeforeTheLaterOperands() {
+    var thrown = new IrThrow(new IrNew(IrType.Object(IrExceptionClass.Exception), IrExceptionClass.Constructor(IrExceptionClass.Exception, 0), []));
+    var value = new IrBlockValue(new IrBlock([new IrIf(R(Flag), new IrBlock([thrown]), null)]), I(1));
+    var module = Module([], new IrAssign(Y, new IrBinary(IrBinaryOp.LogicalOr, new IrConst(IrType.Bool, 0), new IrBinary(IrBinaryOp.Equal, value, new IrBlockValue(new IrBlock([new IrAssign(X, I(9))]), I(1)))) is var test ? new IrConditional(test, I(1), I(0)) : I(0)));
+    Assert.That(IrVerifier.Verify(module), Is.Empty);
+    var lowered = IrBlockValues.Lower(module, IrBlockValueForms.Lambda);
+    foreach (var each in new[] { module, lowered }) {
+      Assert.That(() => IrInterpreter.Call(each, "F", [true]), Throws.Exception);
+      Assert.That(IrInterpreter.Call(each, "F", [false]), Is.EqualTo(901));
+    }
+  }
+
+  [Test]
+  public void TheTree_SeesTheBody_AndRebuildsTheValue() {
+    var value = PostIncrement();
+    Assert.That(IrTree.Operands(value), Is.EqualTo(new[] { R(T) }));
+    Assert.That(IrTree.Nodes(value).OfType<IrBinary>(), Has.Exactly(1).Items, "the step in the body");
+    var rebuilt = (IrBlockValue)IrTree.With(value, [I(4)]);
+    Assert.That((rebuilt.Body, rebuilt.Value), Is.EqualTo((value.Body, I(4))));
+  }
+
+  /// <summary>The verifier: the body's declarations are seen by the value and nowhere after; nothing leaves the body but its end.</summary>
+  [TestCase("return", "a block value whose body leaves it other than by its end")]
+  [TestCase("break", "a block value whose body leaves it other than by its end")]
+  [TestCase("continue in a switch", "a block value whose body leaves it other than by its end")]
+  [TestCase("read after", "'t' is used outside the scope that declares it")]
+  public void TheVerifier_RefusesABodyThatLeaves_AndALocalOfItReadAfter(string form, string message) {
+    var leaving = form switch {
+      "return" => new IrBlockValue(new IrBlock([new IrIf(R(Flag), new IrBlock([new IrReturn(I(1))]), null)]), I(1)),
+      "break" => new IrBlockValue(new IrBlock([new IrBreak()]), I(1)),
+      "continue in a switch" => new IrBlockValue(new IrBlock([new IrSwitch(I(1), [new IrSwitchSection([1], false, new IrBlock([new IrContinue()]))])]), I(1)),
+      _ => (IrExpr)PostIncrement()
+    };
+    IrStmt[] statements = form == "read after"
+      ? [new IrAssign(Y, leaving), new IrAssign(Y, R(T))]
+      : [new IrWhile(R(Flag), new IrBlock([new IrAssign(Y, leaving), new IrBreak()]))];
+    Assert.That(IrVerifier.Verify(Module([T], statements)).Select(problem => problem.ToString()), Has.Some.Contains(message));
+  }
+
+  [Test]
+  public void LoopsAndSwitchesOfTheBody_MayBeLeft() {
+    var u = new IrLocal("u", IrType.I32);
+    var body = new IrBlock([
+      new IrDeclare(u, I(0)),
+      new IrWhile(new IrConst(IrType.Bool, 1), new IrBlock([new IrAssign(u, Add(R(u), I(1))), new IrIf(new IrBinary(IrBinaryOp.Less, R(u), I(3)), new IrBlock([new IrContinue()]), null), new IrBreak()])),
+      new IrSwitch(R(u), [new IrSwitchSection([3], false, new IrBlock([new IrBreak()]))])
+    ]);
+    Lowered(Module([u], new IrAssign(Y, new IrConditional(R(Flag), new IrBlockValue(body, R(u)), I(4)))), 503, 504);
+  }
+
+  [Test]
+  public void AModuleWithoutBlockValues_IsReturnedAsItIs() {
+    var module = Module([], new IrAssign(Y, I(1)));
+    Assert.That(IrBlockValues.Lower(module, IrBlockValueForms.Lambda), Is.SameAs(module));
+    Assert.That(() => IrBlockValues.Lower((IrModule)null!, IrBlockValueForms.Lambda), Throws.ArgumentNullException);
+    Assert.That(() => IrBlockValues.Lower((IrFunction)null!, IrBlockValueForms.Lambda), Throws.ArgumentNullException);
+    Assert.That(IrBlockValues.Refusals(module, "python"), Is.Empty);
+    Assert.That(() => IrBlockValues.Refusals(null!, "python"), Throws.ArgumentNullException);
+    Assert.That(() => IrBlockValues.Named(null!), Throws.ArgumentNullException);
+  }
+
+  /// <summary>A target without the lambda form: the step that runs first becomes statements, the one under <c>&amp;&amp;</c> stays and is named.</summary>
+  [Test]
+  public void WithoutTheLambdaForm_OnlyAStepThatRunsFirst_IsTakenOut() {
+    var u = new IrLocal("u", IrType.I32);
+    var first = new IrBlockValue(new IrBlock([new IrDeclare(u, R(X)), new IrAssign(X, Add(R(X), I(2)))]), R(u));
+    var hoisted = Lowered(Module([u], new IrAssign(Y, Add(first, I(1)))), 706, 706);
+    Assert.That(IrBlockValues.Lower(Module([u], new IrAssign(Y, Add(first, I(1)))), IrBlockValueForms.None).Functions.Any(IrBlockValues.Holds), Is.False);
+    Assert.That(IrTree.Nodes(F(hoisted).Body).OfType<IrLambda>(), Is.Empty);
+
+    var condition = new IrBinary(IrBinaryOp.LogicalAnd, R(Flag), new IrBinary(IrBinaryOp.Greater, PostIncrement(), I(2)));
+    var module = Module([T, u], new IrAssign(Y, Add(first, I(1))), new IrIf(condition, new IrBlock([new IrAssign(Y, I(1))]), null));
+    var lowered = IrBlockValues.Lower(module, IrBlockValueForms.None);
+    Assert.That(IrVerifier.Verify(lowered), Is.Empty);
+    Assert.That(IrTree.Nodes(F(lowered).Body).OfType<IrBlockValue>().Single(), Is.SameAs(condition.Right is IrBinary test ? test.Left : null), "the step under && stays as it is");
+    Assert.That(IrBlockValues.Refusals(lowered, "python").Select(problem => problem.ToString()),
+      Is.EqualTo(new[] { "error PLY0102: 'F': python has no form yet for a statement inside an expression that does not run first in its statement" }));
+    Assert.That(IrBlockValues.Refusals(lowered, "python").Single().Code, Is.EqualTo(IrBlockValues.Code));
+    Assert.That(IrInterpreter.Call(lowered, "F", [true]), Is.EqualTo(IrInterpreter.Call(module, "F", [true])));
+  }
+
+  /// <summary>The variables a function's block values read or write, whatever statement of the body writes them.</summary>
+  [Test]
+  public void Named_TheVariablesOfTheBlockValues_AndNoOthers() {
+    IrLocal L(string name) => new(name, IrType.I32);
+    var (declared, assigned, iterated, element, value, sequenced, resource, caught, bound, captured, read, outside) =
+      (L("declared"), L("assigned"), L("iterated"), L("element"), L("value"), L("sequenced"), L("resource"), L("caught"), L("bound"), L("captured"), L("read"), L("outside"));
+    var empty = new IrBlock([]);
+    var dispose = new IrMethod("Dispose", "Dispose", false);
+    var body = new IrBlock([
+      new IrDeclare(declared, I(1)),
+      new IrAssign(assigned, R(read)),
+      new IrFor(new IrConst(IrType.Bool, 0), empty, empty) { PerIteration = [iterated] },
+      new IrForEachCollection(R(read), EnumerationMode.Checked, element, value, empty),
+      new IrForEachCollection(R(read), EnumerationMode.Checked, null, null, empty),
+      new IrForEachSequence(sequenced, R(read), empty),
+      new IrUsing(resource, R(read), dispose, empty),
+      new IrTry(empty, [new IrCatch(IrExceptionClass.Exception, caught, null, empty), new IrCatch(IrExceptionClass.Exception, null, null, empty)], null),
+      new IrIf(new IrConst(IrType.Bool, 1), new IrBlock([new IrExprStmt(new IrBind(bound, I(2)))]), null)
+    ]);
+    var lambda = IrLambda.Of([], IrType.I32, [], new IrBlock([new IrReturn(R(captured))]));
+    var function = new IrBlock([
+      new IrAssign(outside, I(0)),
+      new IrExprStmt(new IrBlockValue(body, new IrInvoke(IrType.I32, lambda, [])))
+    ]);
+    Assert.That(IrBlockValues.Named(function), Is.EquivalentTo(new[] { declared, assigned, iterated, element, value, sequenced, resource, caught, bound, captured, read }));
+    Assert.That(IrBlockValues.Named(new IrBlock([new IrAssign(outside, I(0))])), Is.Empty);
+  }
+
+  [Test]
+  public void ABlockValue_IsNoExpressionWithoutEffects() {
+    Assert.That(Polypiler.Core.Recognize.IrShape.IsSideEffectFreeNode(new IrBlockValue(new IrBlock([]), I(1))), Is.False);
+    Assert.That(Polypiler.Core.Recognize.IrShape.IsSideEffectFree(new IrBinary(IrBinaryOp.Add, I(1), PostIncrement())), Is.False);
+  }
+
+  /// <summary>The rules leave a function with a block value as it is; the passes after legalization a module that still holds one, which is refused.</summary>
+  [Test]
+  public void TheOptimizer_LeavesAFunctionWithABlockValue_AsItIs() {
+    var condition = new IrBinary(IrBinaryOp.LogicalAnd, R(Flag), new IrBinary(IrBinaryOp.Greater, PostIncrement(), I(2)));
+    var module = Module([T], new IrAssign(Y, Add(I(2), I(3))), new IrIf(condition, new IrBlock([new IrAssign(Y, I(1))]), null));
+    var other = new IrFunction("G", true, IrType.I32, [], [], new IrBlock([new IrReturn(Add(I(2), I(3)))]));
+    module = module with { Functions = [.. module.Functions, other] };
+    var optimized = Optimizer.Run(module, new OptimizerOptions());
+    Assert.That(F(optimized.Module), Is.SameAs(F(module)));
+    Assert.That(optimized.Applications.Select(application => application.Function), Has.No.Member("F"));
+    var passed = IrPassPipeline.Default.Run(module, new OptimizerOptions());
+    Assert.That((passed.Module, passed.Applications.Count), Is.EqualTo((module, 0)));
+  }
+
+  /// <summary>A variable a block value writes is one the de-dynamicization does not follow: it stays a variant, and the module computes what it computed.</summary>
+  [Test]
+  public void TheDeDynamicization_LeavesAVariableABlockValueWrites_AVariant() {
+    const string source = "Public Function F(ByVal c As Boolean)\nDim s, t\ns = CDbl(1)\nt = CDbl(2)\nF = s & t\nEnd Function\n";
+    var imported = VisualBasicFrontend.Import("Test.bas", source, new VisualBasicImportOptions { Inference = VisualBasicInference.Dynamic });
+    Assert.That(imported.Diagnostics, Is.Empty);
+    var function = imported.Module!.Functions.Single(candidate => candidate.Name == "F");
+    var s = function.Locals.Single(local => local.Name == "s");
+    IrStmt Map(IrStmt statement) => statement is IrAssign { Local.Name: "t" } assign
+      ? assign with { Value = new IrBlockValue(new IrBlock([new IrAssign(s, new IrVariantOf(IrVariantTag.String, new IrStrConst("a")))]), assign.Value) }
+      : statement is IrBlock block ? block with { Statements = [.. block.Statements.Select(Map)] }
+      : IrTree.With(statement, IrTree.Expressions(statement), [.. IrTree.Blocks(statement).Select(inner => (IrBlock)Map(inner))]);
+    var module = imported.Module with { Functions = [.. imported.Module.Functions.Select(candidate => candidate == function ? function with { Body = (IrBlock)Map(function.Body) } : candidate)] };
+    Assert.That(module.Functions.Any(IrBlockValues.Holds), Is.True);
+    var typed = DeDynamicize.Run(module, VisualBasicFrontend.Semantics, DeDynamicizeOptions.Default);
+    Assert.That(IrVerifier.Verify(typed), Is.Empty);
+    Assert.That(typed.Functions.Single(candidate => candidate.Name == "F").Locals.Single(local => local.Name == "s").Type, Is.EqualTo(IrType.Variant));
+    Assert.That(IrInterpreter.Call(typed, "F", [true]), Is.EqualTo(IrInterpreter.Call(module, "F", [true])));
+    Assert.That(IrInterpreter.Call(module, "F", [true]), Is.EqualTo(new IrVariant(IrVariantTag.String, "a2")));
+  }
+
+}

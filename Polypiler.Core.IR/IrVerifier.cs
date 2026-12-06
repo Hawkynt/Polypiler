@@ -306,6 +306,19 @@ public static partial class IrVerifier {
       this.Require(defaults <= 1, "a switch with more than one default section");
     }
 
+    /// <summary>
+    /// Whether a statement of the body of a block value leaves it other than by its end: a return, a
+    /// yield, or a break or continue of no loop or switch of the body. A lambda in it is no part of it.
+    /// </summary>
+    private static bool Leaves(IrStmt statement, bool inLoop, bool inBreakable) => statement switch {
+      IrReturn or IrYield or IrYieldBreak or IrYieldFrom => true,
+      IrBreak => !inBreakable,
+      IrContinue => !inLoop,
+      IrWhile or IrDoWhile or IrFor or IrForEachCollection or IrForEachSequence => IrTree.Blocks(statement).Any(block => block.Statements.Any(inner => Leaves(inner, true, true))),
+      IrSwitch => IrTree.Blocks(statement).Any(block => block.Statements.Any(inner => Leaves(inner, inLoop, true))),
+      _ => IrTree.Blocks(statement).Any(block => block.Statements.Any(inner => Leaves(inner, inLoop, inBreakable)))
+    };
+
     private void InScope(IrLocal local)
       => this.Require(this._visible.Contains(local), $"'{local.Name}' is used outside the scope that declares it");
 
@@ -478,6 +491,7 @@ public static partial class IrVerifier {
           foreach (var argument in operation.Arguments)
             this.Expression(argument);
 
+          this.Require(IrHostEffects.Declares(operation.Op), $"host operation {operation.Op} declares no effects (ADR 0012)");
           this.Require(IrHostOperations.Problem(operation) is null, IrHostOperations.Problem(operation)!);
           break;
         case IrForeignCall or IrLastError:
@@ -519,6 +533,15 @@ public static partial class IrVerifier {
           this.Require(step.Target is IrLocalRef or IrGlobalRef or IrArrayLoad, $"a step of a {step.Target.GetType().Name}");
           this.Require(step.Type.IsNumeric, $"a step of the type {step.Type}");
           this.Require(!step.Trap || !step.Type.IsFloat, $"a trapping step of the type {step.Type}");
+          break;
+        case IrBlockValue block:
+          this.Require(!block.Body.Statements.Any(statement => Leaves(statement, false, false)), "a block value whose body leaves it other than by its end");
+          var declared = new List<IrLocal>();
+          foreach (var statement in block.Body.Statements)
+            this.Statement(statement, declared);
+
+          this.Expression(block.Value);
+          this._visible.ExceptWith(declared);
           break;
         default:
           throw IrTree.Unknown(expression);

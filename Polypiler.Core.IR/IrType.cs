@@ -413,7 +413,23 @@ public sealed record IrType {
   /// </summary>
   /// <param name="underlying">The type of the value it holds when it holds one.</param>
   /// <returns>The optional type <c>T?</c>.</returns>
-  public static IrType Optional(IrType underlying) => new(underlying, IrTypeKind.Optional);
+  public static IrType Optional(IrType underlying) => new(underlying, IrTypeKind.Optional) { Missing = IrMissing.Null };
+
+  /// <summary>
+  /// The optional type over a type that holds one of a set of missing values when it holds no value
+  /// (#2029): <c>null</c> and <c>undefined</c> of JavaScript, <c>Empty</c> and <c>Null</c> of Visual
+  /// Basic. Of <see cref="IrMissing.Null"/> alone it is <see cref="Optional(IrType)"/>.
+  /// </summary>
+  /// <param name="underlying">The type of the value it holds when it holds one.</param>
+  /// <param name="missing">The missing values, at least one.</param>
+  /// <returns>The optional type.</returns>
+  public static IrType Optional(IrType underlying, IrMissing missing)
+    => missing != IrMissing.None && IrMissings.IsDefined(missing)
+      ? new(underlying, IrTypeKind.Optional) { Missing = missing }
+      : throw new System.ArgumentOutOfRangeException(nameof(missing), missing, "An optional type holds at least one missing value, and only those that exist.");
+
+  /// <summary>The missing values an optional type may hold (#2029); <see cref="IrMissing.None"/> for any other type. Part of the identity of the type.</summary>
+  public IrMissing Missing { get; private init; }
 
   /// <summary>Whether the type is an optional value <c>T?</c>.</summary>
   public bool IsOptional => this.Kind == IrTypeKind.Optional;
@@ -573,10 +589,10 @@ public sealed record IrType {
     : this.IsUnion ? true
     : this.Kind != IrTypeKind.Void && (this.Element is null || this.Element.IsNumeric || (!this.IsView && !this.IsMemory && (this.Element.IsStruct || this.Element.IsString || this.Element.IsFunction || (this.IsArray && this.Element.IsVariant))));
 
-  /// <summary>The name of the type as the IR writes it, for example <c>i32</c>, <c>u8[]</c>, <c>str</c>, <c>i32?</c>, <c>i64'Currency</c> or the name of a struct.</summary>
+  /// <summary>The name of the type as the IR writes it, for example <c>i32</c>, <c>u8[]</c>, <c>str</c>, <c>i32?</c>, <c>f64?{null|undefined}</c>, <c>i64'Currency</c> or the name of a struct.</summary>
   public override string ToString()
     => this.Logical is { } logical ? $"{this.Representation}'{logical}"
-      : this.Underlying is { } underlying ? $"{underlying}?"
+      : this.Underlying is { } underlying ? (this.Missing == IrMissing.Null ? $"{underlying}?" : $"{underlying}?{{{IrMissings.Spell(this.Missing)}}}")
       : this.Declaration is { } declaration ? declaration.Name
       : this.Signature is { } signature ? signature.ToString()
       : this.UnionType is { } union ? union.ToString()
