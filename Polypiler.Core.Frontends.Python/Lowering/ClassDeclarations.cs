@@ -46,10 +46,12 @@ internal static class ClassDeclarations {
   /// </summary>
   public static void Records(ModuleModel module, LoweringContext context, List<Diagnostic> diagnostics) {
     // Every class is made before any field is: a field may hold an object of the class itself or of one declared later.
-    foreach (var type in module.Classes.Values.Where(type => type.IsRecord)) {
-      type.Ir = new IrClassType(type.Name) { IsSealed = true };
-      type.Ir.Inherit(null, []);
-    }
+    foreach (var type in module.Classes.Values.Where(type => type.IsRecord))
+      type.Ir = new IrClassType(type.Name) { IsSealed = type.Subclasses.Count == 0 };
+
+    // A plain class derives from its base (#1933), declared before it.
+    foreach (var type in module.Classes.Values.Where(type => type.IsRecord))
+      type.Ir!.Inherit(type.Base?.Ir, []);
 
     foreach (var type in module.Classes.Values) {
       if (type.IsException) {
@@ -93,13 +95,32 @@ internal static class ClassDeclarations {
   public static void Members(ModuleModel module, LoweringContext context, FunctionLowering equality) {
     foreach (var type in module.Classes.Values.Where(type => type.IsRecord && type.Ir is not null)) {
       var methods = new List<IrMethod>();
+      var prefix = module.IsMain ? "" : module.Name.Replace('.', '_') + "_";
       foreach (var method in type.Methods.Values.Where(method => method.Name != "__init__")) {
-        var made = new IrMethod(method.Name, method.IrName, method.IsStatic) { Dispatch = method.IsStatic ? IrDispatch.Static : IrDispatch.Instance };
+        var made = method.IsStatic ? new IrMethod(method.Name, method.IrName, true) { Dispatch = IrDispatch.Static }
+          : Dispatched(type, method.Name, method.IrName, type.Base?.Method(method.Name) is { } overridden ? overridden.Owner!.IrMethods[method.Name] : null);
         type.IrMethods[method.Name] = made;
         methods.Add(made);
       }
 
-      var prefix = module.IsMain ? "" : module.Name.Replace('.', '_') + "_";
+      // The methods of the bases are reached through the class as well, by their Python names.
+      foreach (var (inherited, method) in type.Base?.IrMethods ?? [])
+        type.IrMethods.TryAdd(inherited, method);
+
+      foreach (var attribute in type.ClassAttributes) {
+        var name = $"{prefix}{type.Name}.{attribute.Name}";
+        var self = new IrLocal("self", type.Reference);
+        context.Made.Add(new IrFunction(name, false, PyTypes.Ir(attribute.Type), [self], [], Block(Return(equality.ClassAttributeValue(attribute)))));
+        attribute.Ir = Dispatched(type, attribute.Name, name, type.Base?.ClassAttribute(attribute.Name)?.Ir);
+        methods.Add(attribute.Ir);
+      }
+
+      if (type.InHierarchy) {
+        Hierarchy(type, prefix, context);
+        type.Ir!.DefineMembers([type.Constructor!], methods, [], []);
+        continue;
+      }
+
       var constructorName = $"{prefix}{type.Name}.__init__";
       type.Constructor = new IrConstructor(constructorName);
       if (type.Method("__init__") is { } init) {
@@ -127,6 +148,39 @@ internal static class ClassDeclarations {
 
       type.Ir!.DefineMembers([type.Constructor], methods, [], []);
     }
+  }
+
+  /// <summary>
+  /// A method of a class in a hierarchy, or the reader of a class attribute (#1933): an override of the
+  /// one of a base it redefines, virtual where a subclass redefines it, otherwise a method of its class.
+  /// </summary>
+  private static IrMethod Dispatched(ClassModel type, string name, string function, IrMethod? overridden)
+    => overridden is not null ? new IrMethod(name, function, false) { Dispatch = IrDispatch.Override, Overrides = overridden }
+      : new IrMethod(name, function, false) { Dispatch = type.RedefinedBelow(name) ? IrDispatch.Virtual : IrDispatch.Instance };
+
+  /// <summary>
+  /// The construction of an object of a class in a hierarchy (#1933): a constructor that sets nothing
+  /// and runs none of its bases', and a factory that constructs the object and calls the <c>__init__</c>
+  /// its class has, its own or the nearest base's, on it. Python makes the object first and then calls
+  /// <c>__init__</c> on it, so a method it calls is the override of the object's class.
+  /// </summary>
+  private static void Hierarchy(ClassModel type, string prefix, LoweringContext context) {
+    // The __init__ of a class in a hierarchy is a function of the module that takes the object first:
+    // each class has its own, of its own signature, which no dispatch selects and no subclass hides.
+    if (type.Methods.GetValueOrDefault("__init__") is { } own)
+      own.IrName = $"PyInit_{prefix}{type.Name}";
+
+    type.Constructor = new IrConstructor($"{prefix}{type.Name}.__new__") { SkipsBase = type.Base is not null };
+    context.Made.Add(new IrFunction(type.Constructor.Function, false, IrType.Void, [new IrLocal("self", type.Reference)], [], Block()));
+    type.Factory = $"PyNew_{prefix}{type.Name}";
+    var made = new IrLocal("made", type.Reference);
+    var parameters = type.InitParameters.Select(parameter => new IrLocal(parameter.Name, PyTypes.Ir(parameter.Type))).ToList();
+    var body = new List<IrStmt> { new IrDeclare(made, new IrNew(type.Reference, type.Constructor, [])) };
+    if (type.Method("__init__") is { } init)
+      body.Add(new IrExprStmt(new IrCall(init.IrName, IrType.Void, [Ref(made), .. parameters.Select(Ref)])));
+
+    body.Add(Return(Ref(made)));
+    context.Made.Add(new IrFunction(type.Factory, false, type.Reference, parameters, [made], Block(body)));
   }
 
   /// <summary>

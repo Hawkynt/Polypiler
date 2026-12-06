@@ -173,7 +173,7 @@ The IR is typed, so the frontend gives every value a static type:
 | `bytes`, `bytearray` | `u8[]`; a `bytes` is never written |
 | `list[T]` | `list<T>`, a reference with an identity |
 | `tuple[A, B]` of numbers, bytes, enum members and tuples, a number or `bool` also `\| None` (#1972) | a read-only struct |
-| a class of the module | a sealed class; `T \| None` of it a reference that may be `null` |
+| a class of the module | a class, sealed unless a class of the module derives from it; `T \| None` of it a reference that may be `null` |
 | an `Enum` or `IntEnum` | an enum of `i64` |
 | `T \| None`, `Optional[T]` of a number or tuple | `T?` |
 | a generator | a single-pass `seq<T>` (#1327) |
@@ -424,7 +424,7 @@ inserting a key present keeps the key and replaces the value.
 
 ## Classes
 
-- A **plain class** without bases has the attributes `__init__` assigns to its receiver; a
+- A **plain class** without bases, or of `object` alone, has the attributes `__init__` assigns to its receiver; a
   **`@dataclass`** (with `frozen`, `eq`, `slots`, `repr`) the annotated fields with their defaults, a
   constructor made from them that binds keyword arguments, and a field-wise `__eq__` unless `eq=False`;
   a **`NamedTuple`** is a frozen dataclass. `@staticmethod`, `@property` and the methods `__eq__`,
@@ -433,13 +433,32 @@ inserting a key present keeps the key and replaces the value.
   number, a str, bytes, a list, a tuple of numbers, an enum member or an object (#1759); a list stored
   is the list given, shared as in CPython, and a dataclass compares str and list fields by value. An
   optional str or list, a tuple holding a str, a dict or a set in an attribute is refused.
+- **Single inheritance** (#1933): a plain class may derive from one plain class of the module, to any
+  depth. Its objects have the attributes of its bases and those its own `__init__` adds; an attribute
+  assigned in both is the base's and has one type. A method a subclass redefines is virtual in the class
+  that first defines it and an override below, so a call through an object of the base - also from the
+  base's own methods and from `__init__` - runs the method of the object's class; an override takes and
+  gives the types of the method it redefines (`PLY1840` otherwise), and a parameter without a hint
+  takes what reaches either. A class without `__init__` takes its nearest base's. An object is made as
+  Python makes it: constructed with every attribute unset, then the `__init__` its class has is called
+  on it, so a method `__init__` calls is the override. `super().m(…)` and `super().__init__(…)`, in an
+  instance method, call the nearest base's method past the overrides (`super().__init__()` where no base
+  has one does nothing); `B.m(self, …)` calls `B`'s method on the object, past the overrides only where
+  it is the one `super()` would reach. A class attribute, one name bound to a number, truth value or str
+  literal in the class body, is read through the class as that constant and through an object as the
+  value of the object's class, which a subclass may shadow with one of the same type; assigning it, an
+  object attribute of its name and a method of its name are refused. An object of a class where its
+  base is expected - a parameter, a result, a variable, the elements of a list or dict display, a
+  conditional - is one of the base; `isinstance(x, B)` tests the class, `type(x)` gives the object's.
 - An **`Enum`** or **`IntEnum`** of integer literals is an IR enum: `E.A`, `.value`, `.name`, `E(v)`
   (`ValueError` for a value no member has), iteration in definition order and `match` on members. A
   member of a plain `Enum` equals only itself; an `IntEnum` member is also its integer.
 - **`None`**: a function that returns a value on some paths and falls off its end on others returns an
   optional; an attribute of `None` raises `AttributeError`.
-- Bases (other than the exception form), `super()`, `@classmethod`, metaclasses, operator methods,
-  class attributes, `field(default_factory=...)` and nested classes are `PLY1840`, naming the issue
+- Several bases (#762), a base of another module, of the standard library or a built-in type, a
+  dataclass with a base or as one, `super()` with arguments or outside an instance method, the
+  redefinition of a special method other than `__init__`, `@classmethod`, metaclasses, operator methods,
+  class attributes that are no literal, `field(default_factory=...)` and nested classes are `PLY1840`, naming the issue
   that imports them; generics `PLY1841`; attributes created outside
   `__init__`, `setattr` and its kin `PLY1844`.
 

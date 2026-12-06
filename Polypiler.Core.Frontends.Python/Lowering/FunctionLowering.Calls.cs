@@ -47,18 +47,64 @@ internal sealed partial class FunctionLowering {
     return this.Builtin(call, name, expected);
   }
 
+  /// <summary>A call of a method: by the class of the object for a method a subclass redefines (#1933), unless the call names the method itself.</summary>
+  private static IrMethodCall MethodCall(IrType type, IrMethod method, IrExpr? receiver, IReadOnlyList<IrExpr> arguments, bool direct)
+    => new(type, method, receiver, arguments) { Kind = !method.IsVirtual ? IrMethodCallKind.Direct : direct ? IrMethodCallKind.Base : IrMethodCallKind.Virtual };
+
   /// <summary>A call of a function of the import: by name, through the value of a nested one, or as a method on a receiver.</summary>
-  private (IrExpr, PyType) CallFunction(PyNode call, FunctionModel function, IrExpr? receiver) {
+  private (IrExpr, PyType) CallFunction(PyNode call, FunctionModel function, IrExpr? receiver, bool direct = false) {
     var arguments = this.Bind(call, [.. function.Arguments], function.Qualified);
     var result = function.Returns;
     var type = PyTypes.Ir(result);
     if (function.Parent is not null)
       return (this.Effect(new IrInvoke(type, Ref(this.NestedLocal(function)), arguments)), result);
 
+    // The __init__ of a class in a hierarchy, called by super().__init__ or B.__init__(self), takes the object first (#1933).
+    if (function is { Name: "__init__", Owner.InHierarchy: true })
+      return (this.Effect(new IrCall(function.IrName, type, [receiver!, .. arguments])), result);
+
     if (function.Owner is { } owner)
-      return (this.Effect(new IrMethodCall(type, owner.IrMethods[function.Name], function.IsStatic ? null : receiver, arguments)), result);
+      return (this.Effect(MethodCall(type, owner.IrMethods[function.Name], function.IsStatic ? null : receiver, arguments, direct)), result);
 
     return (this.Effect(new IrCall(function.IrName, type, arguments)), result);
+  }
+
+  /// <summary>
+  /// <c>B.m(obj, …)</c> (#1933): the method of the class named, never an override, called on the object
+  /// given first, which is of the class or of a class derived from it.
+  /// </summary>
+  private (IrExpr, PyType) Unbound(PyNode call, ClassModel declared, FunctionModel method) {
+    var arguments = call.Nodes("args");
+    if (arguments.Count == 0 || arguments[0].Is("Starred"))
+      throw this.Unsupported(call, $"{this.Quote(call)} without the object first, which raises TypeError,");
+
+    var receiver = this.Value(arguments[0]);
+    if (receiver.Type.Kind != PyKind.Object || !receiver.Type.Class!.DerivesFrom(declared))
+      throw this.Unsupported(call, $"{this.Quote(call)} of a value of the type {receiver.Type}");
+
+    // A method a subclass redefines is called past its overrides only as super() would call it: from a method of a class below, on its own object.
+    if (method.Name != "__init__" && method.Owner!.IrMethods[method.Name].IsVirtual && !(this.Function is { Owner.Base: { } above, IsStatic: false, Parent: null }
+        && above.Method(method.Name) == method && arguments[0] is { Kind: "Name" } self && this.Scope.Variable(self) == this.Function.Parameters[0]))
+      throw this.Unsupported(call, $"{this.Quote(call)}, a method its subclasses redefine called other than as super() calls it,");
+
+    var rest = PyAst.Make("Call", call.Range, call.Node("func"), arguments.Skip(1).ToList(), call.Nodes("keywords"));
+    return this.CallFunction(rest, method, receiver.Value, direct: true);
+  }
+
+  /// <summary>
+  /// <c>super().m(…)</c> in a method of a class with a base (#1933): the method of the nearest base that
+  /// has it, never an override, called on the method's object; <c>super().__init__()</c> where no base
+  /// has one is <c>object.__init__</c>, which does nothing.
+  /// </summary>
+  private (IrExpr, PyType) Super(PyNode call, ClassModel @base, string name) {
+    var self = Ref(this.Local(this.Function.Parameters[0]));
+    if (@base.Method(name) is { IsStatic: false, IsProperty: false } method)
+      return this.CallFunction(call, method, self, direct: true);
+
+    if (name == "__init__" && call.Nodes("args").Count == 0 && call.Nodes("keywords").Count == 0)
+      return (Bool(false), PyType.None);
+
+    throw this.Unsupported(call, $"{this.Quote(call)}, which the bases of {this.Function.Owner!.Name} do not have as a method,");
   }
 
   /// <summary>
@@ -152,9 +198,12 @@ internal sealed partial class FunctionLowering {
         : throw this.Refuse(callee, PythonFrontend.UnresolvedDescriptor, $"'{this.Quote(callee)}' is neither part of this import nor in the Python call map");
     }
 
-    // The inference refused every attribute of a class but its static methods.
+    // The inference refused every attribute of a class but its static methods and, called, its instance methods.
     if (owner.Is("Name") && this.Scope.Resolve(owner) == Binding.Class && this.Scope.Class(owner) is { } declared)
-      return this.CallFunction(call, declared.Method(name)!, null);
+      return declared.Method(name) is { IsStatic: false } unbound ? this.Unbound(call, declared, unbound) : this.CallFunction(call, declared.Method(name)!, null);
+
+    if (this.Scope.SuperClass(owner) is { } @base)
+      return this.Super(call, @base, name);
 
     if (owner.Is("Name") && owner.Text("id") == "int" && this.Scope.Resolve(owner) == Binding.BuiltIn)
       return name == "from_bytes" ? this.FromBytes(call) : throw this.Unsupported(callee, $"int.{name}");
