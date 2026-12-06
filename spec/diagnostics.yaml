@@ -378,9 +378,10 @@ codes:
     exit: LicenseBlocker
     title: SBOM component unlicensed
     message: "SBOM component '<component>' lacks a licence"
+    rule: licences.sbom
     area: infrastructure
     owner: INFRA-SBOM
-    reserved: true
+    surfaces: "standard error of polypiler-tooling sbom generate, and the diagnostics of SbomWriter.Write and Render, for a component whose licence is empty, does not parse as an SPDX expression, or is NOASSERTION while the package redistributes it; nothing is written"
   - code: PLY0038
     severity: error
     exit: EnvironmentError

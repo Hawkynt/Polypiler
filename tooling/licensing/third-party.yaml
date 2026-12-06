@@ -127,6 +127,9 @@ notices:
   - path: tests/fixtures/bench/cipher/THIRD-PARTY-NOTICE.Cipher.txt
     components:
       - { name: 'Cipher checksums (Hawkynt/Hawkynt.github.io b3a8a8e92cbca83475986391c3cac56f0b185d29)', licence: LGPL-3.0-or-later }
+  - path: spec/schemas/third-party/cyclonedx/THIRD-PARTY-NOTICE.CycloneDX.txt
+    components:
+      - { name: 'CycloneDX 1.6 JSON schema (CycloneDX/specification 1.6.2, e833d732337dd33aceb45ff1991f896796f1e5e7)', licence: Apache-2.0 }
   - path: tests/fixtures/bitperm/THIRD-PARTY-NOTICE.BitPerm.txt
     components:
       - { name: 'BitPerm (Hawkynt/Hawkynt.github.io b3a8a8e92cbca83475986391c3cac56f0b185d29)', licence: LGPL-3.0-or-later }
