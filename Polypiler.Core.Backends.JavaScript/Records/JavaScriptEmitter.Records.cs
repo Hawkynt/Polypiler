@@ -249,7 +249,7 @@ public static partial class JavaScriptEmitter {
     /// <summary>The default value of a struct: a literal of zeros, falses and defaults.</summary>
     private JsObject Default(IrStructType type)
       => this.Literal(type.Fields.Select(field => (field.Name, field.Type.StructType is { } nested ? this.Default(nested)
-        : field.Type == IrType.Bool ? new JsBoolean(false) : this.Zero(field.Type))));
+        : field.Type.Representation == IrType.Bool ? new JsBoolean(false) : this.Zero(field.Type))));
 
     private (JsExpression Node, bool Atomic) Struct(IrExpr expression) {
       switch (expression) {
