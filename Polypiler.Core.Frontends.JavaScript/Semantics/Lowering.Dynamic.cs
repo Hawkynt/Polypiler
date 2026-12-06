@@ -41,6 +41,10 @@ internal sealed partial class Lowering {
     if (type == IrType.Void)
       throw this.Unsupported(node, $"the undefined of {types.Text(node)} inside an expression");
 
+    // An optional of the IR has one absent value: one that both reach no longer says which it holds (#2029).
+    if (value.Type is { MayBeNull: true, MayBeUndefined: true })
+      throw this.Refuse(node, JavaScriptFrontend.MixedKindsDescriptor, $"'{types.Text(node)}' holds both null and undefined");
+
     if (type.IsOptional) {
       // A scalar that one absent value may reach: that value where it is absent, the scalar where it is present.
       var (first, again) = this.Bound(expr);
