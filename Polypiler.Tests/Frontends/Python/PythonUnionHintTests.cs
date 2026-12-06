@@ -89,11 +89,11 @@ public sealed class PythonUnionHintTests {
     }
   }
 
-  /// <summary>A union with a container or a class, a str method of a variant, and <c>isinstance</c> of a variant that has to be evaluated or against a class stay refused by name.</summary>
+  /// <summary>A union with a container or a class, a method of a variant that several kinds have (#2133), and <c>isinstance</c> of a variant that has to be evaluated or against a class stay refused by name.</summary>
   [TestCase("def g(n: list[int] | str) -> int:\n    return 0\n", "PLY1801", "the type hint 'list[int] | str' of 'n'")]
   [TestCase("class A:\n    pass\n\n\nclass B:\n    pass\n\n\ndef g(n: A | B) -> int:\n    return 0\n", "PLY1801", "the type hint 'A | B' of 'n'")]
   [TestCase("from typing import Optional\n\n\ndef g(n: Optional[None]) -> int:\n    return 0\n", "PLY1801", "the type hint 'Optional[None]' of 'n'")]
-  [TestCase("def g(n: int | str) -> str:\n    if isinstance(n, str):\n        return n.upper()\n    return ''\n", "PLY1820", "'upper' of a value of the type")]
+  [TestCase("def g(n: int | str) -> int:\n    if isinstance(n, str):\n        return n.count('a')\n    return 0\n", "PLY1820", "'count' of a value of the type")]
   [TestCase("def h(n: int) -> int | str:\n    return n\n\n\ndef g(n: int) -> bool:\n    return isinstance(h(n), int)\n", "PLY1802", "isinstance of h(n), which has to be evaluated")]
   [TestCase("class A:\n    pass\n\n\ndef g(n: int | str) -> bool:\n    return isinstance(n, A)\n", "PLY1802", "isinstance of a value of the type")]
   public void BeyondTheSubset_IsRefused(string source, string code, string named)
