@@ -53,8 +53,9 @@ to claim issues. Once you're on the list, `/claim` works on every `state:ready` 
   `golden.provenance.json` marker covers (the MPFR vectors of `tests/vectors/float`, the node
   recordings of `tests/fixtures/prototype/js/recorded`). Each names an independent source - a
   published document, a toolchain of the lock, or a pinned upstream file - and never Polypiler.
-  [`tests/fixtures/golden.lock.json`](tests/fixtures/golden.lock.json) holds their hashes;
-  `polypiler-tooling integrity check` compares them, and in CI also refuses a commit that changes one
+  Each has a lock file of its own, `tests/fixtures/golden.lock/<path of the golden file>.sha256`,
+  holding `<sha256> <bytes>` and a line break, so two pull requests that change different golden
+  files never touch the same lock line (#2085); `polypiler-tooling integrity check` compares them, and in CI also refuses a commit that changes one
   together with code (`--base`). A deliberate change - regenerated with the reference tool, never
   edited to fit the output - is recorded with `integrity seal <path>...` and a line
   `- <path>: <reason> (source: <source>)` in a file of its own,
