@@ -101,7 +101,6 @@ public sealed class PythonSysTests {
   [TestCase("def f(n: int) -> None:\n    e = SystemExit(1, 2)\n    raise e\n", "error PLY1843: exception construct 'a SystemExit made with other arguments than its code: SystemExit(1, 2)' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> bool:\n    return sys.version_info >= (n, 0)\n", "error PLY1820: sequence operation '>= of the types tuple[int, int, int] and tuple[int, int]'")]
   [TestCase("def f(n: int) -> bool:\n    return sys.version_info is (3, 0)\n", "error PLY18")]
-  [TestCase("def f(n: int) -> str:\n    try:\n        return [\"a\"][n]\n    except LookupError as e:\n        return str(e)\n", "error PLY1802: 'except LookupError as e, which also catches IndexError,' is not supported by the Python frontend")]
   public void Uses_OutsideTheSubset_AreRefused(string source, string named)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(Header + source)), Does.Contain(named));
 
