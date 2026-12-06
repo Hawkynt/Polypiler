@@ -131,11 +131,8 @@ internal sealed class IrOutParameters {
         foreach (var expression in IrTree.Expressions(statement))
           this.Expression(expression, written);
 
-        HashSet<IrLocal>? path = written;
-        foreach (var block in IrTree.Blocks(statement))
-          path = path is null ? null : this.Block(block, path);
-
-        return path;
+        // What remains has at most one block: the body of a using.
+        return IrTree.Blocks(statement) is [var body] ? this.Block(body, written) : written;
     }
   }
 
@@ -177,7 +174,7 @@ internal sealed class IrOutParameters {
   private void Expression(IrExpr expression, HashSet<IrLocal> written) {
     switch (expression) {
       case IrRefLoad load:
-        if (load.Reference.Mode == IrLocalMode.Out && this._outs.Contains(load.Reference) && !written.Contains(load.Reference))
+        if (load.Reference.Mode == IrLocalMode.Out && !written.Contains(load.Reference))
           this.Report($"the out parameter '{load.Reference.Name}' is read before it is written");
 
         return;
@@ -202,11 +199,11 @@ internal sealed class IrOutParameters {
 
   /// <summary>A call: the arguments in order, then the <c>out</c> parameters passed on to an <c>out</c> parameter are written.</summary>
   private void Call(IrCall call, HashSet<IrLocal> written) {
-    var parameters = this._functions(call.Function)?.Parameters;
+    var parameters = this._functions(call.Function)?.Parameters ?? [];
     var passed = new List<IrLocal>();
     for (var index = 0; index < call.Arguments.Count; ++index) {
       var argument = call.Arguments[index];
-      var mode = parameters is not null && index < parameters.Count ? parameters[index].Mode : IrLocalMode.Value;
+      var mode = parameters.ElementAtOrDefault(index)?.Mode ?? IrLocalMode.Value;
       if (argument is IrRef { Place: IrRefLoad { Reference.Mode: IrLocalMode.Out } forwarded } && mode == IrLocalMode.Out) {
         passed.Add(forwarded.Reference);
         continue;
