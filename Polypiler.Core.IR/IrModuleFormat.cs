@@ -631,6 +631,10 @@ public static partial class IrModuleFormat {
           this.Type(type.Element!);
           writer.Write(type.IsValueTask);
           break;
+        case IrTypeKind.EncodedString:
+          this.Count((int)type.Encoding!.Value);
+          writer.Write(type.Validated);
+          break;
       }
     }
 
@@ -1501,6 +1505,7 @@ public static partial class IrModuleFormat {
         IrTypeKind.BigInt => IrType.BigInt,
         IrTypeKind.Variant => IrType.Variant,
         IrTypeKind.Union => IrType.Union([.. this.Types()]),
+        IrTypeKind.EncodedString => IrType.EncodedString(this.Enum<Strings.TextEncoding>(), reader.ReadBoolean()),
         < IrTypeKind.Array => _primitives[(int)kind],
         _ => throw new InvalidDataException($"{(int)kind} is no kind of type.")
       };

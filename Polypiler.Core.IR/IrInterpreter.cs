@@ -268,6 +268,10 @@ public static partial class IrInterpreter {
     if (type.IsUnion)
       return AcceptedUnion(type, value);
 
+    // A string of an encoding is a value of its encoding, well formed when its type says so (#379).
+    if (type.IsEncodedString)
+      return value is Strings.IrText text && text.Encoding == type.Encoding && (!type.Validated || text.IsWellFormed) ? text : null;
+
     if (type.Element is { IsVariant: true } && type.IsArray)
       return AcceptedVariants(value);
 
@@ -369,7 +373,7 @@ public static partial class IrInterpreter {
     View view => ToArray(view),
     Record record => record.Fields.Select((field, index) => ToHost(type.StructType!.Fields[index].Type, field)).ToArray(),
     NullReference => null,
-    null or Array or bool or Instance => value,
+    null or Array or bool or Instance or Strings.IrText => value,
     _ => External(HostType(type), value)
   };
 
@@ -726,6 +730,8 @@ public static partial class IrInterpreter {
           Array.Clear(cleared);
           return null;
         default:
+          if (Strings.StringOpcodes.Handles(intrinsic))
+            return Strings.StringEvaluators.Evaluate(intrinsic, arguments);
           if (StringOperations.IsString(intrinsic.Op))
             return StringOperations.Evaluate(intrinsic, arguments);
           if (NumberTextOperations.IsNumberText(intrinsic.Op))
