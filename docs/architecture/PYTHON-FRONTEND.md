@@ -135,6 +135,13 @@ in three cases:
 
 A default that raises when the module is imported is refused as such a statement is.
 
+A module-level `if` whose condition has the same truth wherever the module runs is decided when the
+module is read (#2039): `True`, `False`, an int literal, `typing.TYPE_CHECKING` (false, imported
+from `typing` or read as `typing.TYPE_CHECKING`), `__debug__` (true, as the subset runs `assert`) and
+`not` of one. The branch CPython takes stands at module level; the other is never read, so an import
+only a type checker needs is never loaded. Tests of the platform, such as `sys.platform == 'win32'`,
+are true or false only where the program runs and stay `PLY1810` for now.
+
 A module-level name whose value calls a function or a class of the module, such as `TABLE = build()`
 or `CACHE = Cache()`, is a variable of the module the same initializer gives its value, in source
 order beside the defaults (#2028). Its type is the join of every value the module gives it, and a
