@@ -512,6 +512,14 @@ statement sets, outside the protected block; `finally` wraps both. The `str` of 
 argument is that argument's `repr`, as CPython's `KeyError.__str__` gives it, whatever type holds the
 exception later.
 
+CPython unbinds the name of `except … as e` where the clause ends, so a function reuses `e` in handlers
+of unrelated classes. Where only such clauses bind a name, and nothing but their own bodies reads it,
+each clause binds a variable of its own, of the class it catches (#1957). `except SystemExit as e`
+reads `e.code` beside `except Exception as e` in the same `try`. A name the function also assigns or
+deletes, one a nested function, lambda, comprehension or class reads, or one a clause inside another
+clause binds again keeps one variable for the function. Its handlers' classes must then join, or the
+function is refused with `PLY1803` as before.
+
 `with` (#1758) inside a function, over a context manager class of the module - a class with
 `__enter__` and `__exit__`, called in the statement or held in a name - is expanded before scopes and
 types are read (`Resolution/WithExpansion`) into PEP 343's statements: the manager in a variable,

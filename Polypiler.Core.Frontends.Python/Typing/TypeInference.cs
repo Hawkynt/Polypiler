@@ -394,7 +394,7 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
         break;
       case "Try":
         foreach (var handler in statement.Nodes("handlers").Where(handler => handler.Text("name") is not null))
-          this.Store(function, function.Find(handler.Text("name")!)!, PyType.Object(this.Handled(function, handler)), handler);
+          this.Store(function, function.Handled(handler), PyType.Object(this.Handled(function, handler)), handler);
 
         break;
     }
