@@ -559,7 +559,7 @@ public static partial class IrInterpreter {
         case IrUsing scope:
           return this.Using(scope, frame);
         default:
-          return this.ExceptionStatement(statement, frame) ?? this.SequenceStatement(statement, frame) ?? throw new NotSupportedException($"Unknown statement {statement.GetType().Name}.");
+          return this.ExceptionStatement(statement, frame) ?? this.SequenceStatement(statement, frame) ?? throw IrTree.Unknown(statement);
       }
     }
 
@@ -689,7 +689,7 @@ public static partial class IrInterpreter {
         case IrHost operation:
           return this.HostOperation(operation, frame);
         default:
-          throw new NotSupportedException($"Unknown expression {expression.GetType().Name}.");
+          throw IrTree.Unknown(expression);
       }
     }
 
