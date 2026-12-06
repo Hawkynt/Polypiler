@@ -201,6 +201,7 @@ public sealed class HostClockTests {
 
   [TestCase("es2022", "esm", null, true, true)]
   [TestCase("es2017", "cjs", null, false, true)]
+  [TestCase("es2015", "cjs", null, false, false)]
   [TestCase("es5", "cjs", null, false, false)]
   [TestCase("es2022", "iife", null, true, true)]
   [TestCase("es2022", "esm", JavaScriptHost.Browser, true, true)]
