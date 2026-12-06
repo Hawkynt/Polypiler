@@ -110,8 +110,47 @@ public sealed class AsyncEmissionTests {
     var module = Native(new IrExprStmt(new IrForeignCall("Abs", IrType.I32, [I(-1)])), new IrReturn(new IrForeignCall("Abs", IrType.I32, [I(-2)])));
     Assert.That(Problems(module), Is.Empty);
     var source = Emit(module);
-    Assert.That(source, Does.Contain("import ctypes\n").And.Contain("ctypes.CDLL(\"libc.so.6\")").And.Contain("getattr(_t1, \"abs\")").And.Contain("ctypes.c_int32"));
+    Assert.That(source, Does.Contain("import ctypes\n").And.Contain("_ply_native(ctypes.CDLL, \"libc.so.6\", \"abs\", False)").And.Contain("ctypes.c_int32"));
+    Assert.That(source, Does.Contain("class DllNotFoundError(Exception):").And.Contain("class EntryPointNotFoundError(Exception):"));
     AssertRoundTrip(module, PythonProfile.Default, source);
+  }
+
+  /// <summary>
+  /// A library that is not there and an entry point a library lacks raise what .NET throws at the first
+  /// call, DllNotFoundException and EntryPointNotFoundException, under the names of the trap table, not
+  /// ctypes' OSError and AttributeError (#1379). Both derive from Exception, as .NET's derive from no
+  /// exception the IR knows.
+  /// </summary>
+  [Test]
+  public void MissingNativeCode_RaisesWhatDotNetThrows_UnderPython3() {
+    var module = new IrModule("M", [
+      Function("noLibrary", IrType.I32, [], new IrReturn(new IrForeignCall("NoLibrary", IrType.I32, []))),
+      Function("noEntry", IrType.I32, [], new IrReturn(new IrForeignCall("NoEntry", IrType.I32, [])))
+    ]) {
+      ForeignFunctions = [
+        new IrForeignFunction("NoLibrary", false, "polypiler-no-such-library", IrType.I32, []),
+        new IrForeignFunction("NoEntry", false, OperatingSystem.IsWindows() ? "msvcrt" : "libc.so.6", IrType.I32, []) { EntryPoint = "polypiler_no_such_function" }
+      ]
+    };
+    var source = Emit(module);
+    AssertRoundTrip(module, PythonProfile.Default, source);
+    if (!File.Exists("/usr/bin/python3"))
+      return;
+
+    RunPython3(source + """
+
+      def raised(call):
+          try:
+              call()
+          except Exception as error:
+              return type(error).__name__, isinstance(error, (OSError, AttributeError)), str(error)
+          return None
+
+
+      assert raised(no_library) == ("DllNotFoundError", False, "Unable to load shared library 'polypiler-no-such-library'"), raised(no_library)
+      assert raised(no_entry)[:2] == ("EntryPointNotFoundError", False), raised(no_entry)
+      assert "polypiler_no_such_function" in raised(no_entry)[2]
+      """);
   }
 
   [Test]
@@ -191,7 +230,7 @@ public sealed class AsyncEmissionTests {
       var profile = PythonProfile.Parse(name);
       Assert.That(PythonEmitter.Check(module, profile), Is.Empty, name);
       var source = PythonEmitter.Emit(module, profile)[0].Content;
-      Assert.That(source, Does.Contain("ctypes.Structure").And.Contain("ctypes.Union").And.Contain("_pack_ = 1").And.Contain("use_last_error=True").And.Contain("\"WinDLL\""), name);
+      Assert.That(source, Does.Contain("ctypes.Structure").And.Contain("ctypes.Union").And.Contain("_pack_ = 1").And.Contain("use_last_error=errors").And.Contain("\"WinDLL\""), name);
       AssertRoundTrip(module, profile, source);
     }
   }
@@ -203,7 +242,7 @@ public sealed class AsyncEmissionTests {
       var profile = PythonProfile.Parse(name);
       Assert.That(PythonEmitter.Check(mod, profile), Is.Empty, name);
       var source = PythonEmitter.Emit(mod, profile)[0].Content;
-      Assert.That(source, Does.Contain("import ctypes\n").And.Contain("class _CtypesNativePoint(ctypes.Structure):").And.Contain("ctypes.CDLL(\"geom\")"), name);
+      Assert.That(source, Does.Contain("import ctypes\n").And.Contain("class _CtypesNativePoint(ctypes.Structure):").And.Contain("_ply_native(ctypes.CDLL, \"geom\", "), name);
       AssertRoundTrip(mod, profile, source);
     }
   }
