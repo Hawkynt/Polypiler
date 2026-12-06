@@ -1441,7 +1441,8 @@ public static partial class CSharpEmitter {
     private (CsExpression Node, int Binding) Convert(IrConvert conversion) {
       var from = conversion.Operand.Type;
       var to = conversion.Type;
-      if (from == to)
+      // A change of the logical type alone changes no bit (ADR 0011).
+      if (from.Representation == to.Representation)
         return this.Expression(conversion.Operand);
 
       if (from.IsBigInt || to.IsBigInt)

@@ -147,6 +147,9 @@ internal sealed partial class PerlLowerer {
     return this._bounds.CommonType(left, right, m => this.Fail(PerlFrontend.ScalarUnsupported, m));
   }
 
+  /// <summary>A value of a type, which only its type is asked of.</summary>
+  private static IrExpr Sample(IrType type) => new IrLocalRef(new IrLocal("sample", type));
+
   /// <summary>An expression the lowering builds, or <see langword="null"/> where it refuses one with an <see cref="InvalidOperationException"/>.</summary>
   private IrExpr? TryExact(Func<IrExpr> build) {
     try {

@@ -2,10 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
-using Polypiler.Core.IR;
-using Polypiler.Core.Recognize;
 
-namespace Polypiler.Core.Optimize.Passes;
+namespace Polypiler.Core.IR;
 
 /// <summary>What kind of storage a <see cref="IrPlace"/> is.</summary>
 public enum IrPlaceKind {
@@ -47,7 +45,7 @@ public sealed record IrPlace(IrPlaceKind Kind, string Name) {
 /// </para>
 /// <para>
 /// The summary is computed bottom-up over the calls of the module, the functions that call each other
-/// together until nothing changes (<see cref="Of(IrModule, string)"/>); recursion counts as possibly
+/// together until nothing changes (<see cref="IrEffectQuery.Of(IrModule, string)"/>); recursion counts as possibly
 /// running forever, and so does a loop the analysis finds no bound for. A call through a function value,
 /// a method, an iterator, an async function or an await, a native function, a sequence, a collection, a pointer and a function the module
 /// does not have is the worst case: it may read and write everything, trap and run forever. Summaries
@@ -165,12 +163,21 @@ public sealed record IrEffects {
   private static string Places(string verb, bool everything, IReadOnlySet<IrPlace> places)
     => everything ? verb + "anything" : places.Count == 0 ? "" : verb + string.Join(", ", places.Select(place => place.ToString()).Order(StringComparer.Ordinal));
 
-  // ---------------------------------------------------------------- the summaries of a module
+}
+
+/// <summary>
+/// The one query for effect summaries (ADR 0012): the summaries of the functions of a module, kept for
+/// as long as its list of functions lives. What a function's own statements do is kept for as long as
+/// the function itself lives, so a pass that rewrites some functions of a module has only those walked
+/// again; the summaries of the new list join them over the calls.
+/// </summary>
+public static class IrEffectQuery {
 
   private static readonly ConditionalWeakTable<IReadOnlyList<IrFunction>, IrEffectTable> _tables = [];
 
   /// <summary>The summaries of the functions of a module, kept for as long as its list of functions lives.</summary>
   /// <param name="module">The module.</param>
+  /// <returns>The table of the summaries, each computed when it is first asked for.</returns>
   public static IrEffectTable Of(IrModule module) {
     ArgumentNullException.ThrowIfNull(module);
     return _tables.GetValue(module.Functions, functions => new IrEffectTable(functions));
@@ -179,6 +186,7 @@ public sealed record IrEffects {
   /// <summary>The summary of a function of a module; the worst case for a name the module has no function of.</summary>
   /// <param name="module">The module.</param>
   /// <param name="function">The name of the function.</param>
+  /// <returns>The summary.</returns>
   public static IrEffects Of(IrModule module, string function) => Of(module).Function(function);
 
 }
@@ -245,20 +253,20 @@ public sealed class IrEffectTable {
 
   /// <summary>
   /// Whether an expression may be evaluated anywhere, any number of times or not at all: every node has
-  /// no effect and never traps (<see cref="IrPassSupport.IsPure(IrExpr)"/>), or is a call of a function
+  /// no effect and never traps (<see cref="IrPurity.IsPure(IrExpr)"/>), or is a call of a function
   /// that is pure, cannot trap and ends.
   /// </summary>
   /// <param name="expression">The expression.</param>
   public bool IsPure(IrExpr expression) {
     ArgumentNullException.ThrowIfNull(expression);
-    if (IrPassSupport.IsPure(expression))
+    if (IrPurity.IsPure(expression))
       return true;
 
     if (this._purity.TryGetValue(expression, out var known))
       return known.Value;
 
     var pure = (expression is IrCall call ? this.Function(call.Function) is { IsPure: true, MayTrap: false, MayNotTerminate: false }
-      : IrShape.IsSideEffectFreeNode(expression) && IrShape.IsTrapFreeNode(expression)) && IrTree.Operands(expression).All(this.IsPure);
+      : IrPurity.IsSideEffectFreeNode(expression) && IrPurity.IsTrapFreeNode(expression)) && IrTree.Operands(expression).All(this.IsPure);
     this._purity.AddOrUpdate(expression, new StrongBox<bool>(pure));
     return pure;
   }
@@ -274,7 +282,7 @@ public sealed class IrEffectTable {
     if (this.IsPure(expression))
       return true;
 
-    return (expression is IrCall call ? this.Function(call.Function).IsRemovable : IrShape.IsSideEffectFreeNode(expression) && IrShape.IsTrapFreeNode(expression))
+    return (expression is IrCall call ? this.Function(call.Function).IsRemovable : IrPurity.IsSideEffectFreeNode(expression) && IrPurity.IsTrapFreeNode(expression))
       && IrTree.Operands(expression).All(this.IsRemovable);
   }
 
@@ -337,15 +345,15 @@ public sealed class IrEffectTable {
 
   }
 
-  /// <summary>The summaries of functions that call each other: from no effect up, every member walked again until none changes.</summary>
+  /// <summary>The summaries of functions that call each other: from no effect up, what each does itself joined with what it calls until none changes.</summary>
   private void Summarise(IReadOnlyList<string> members, bool recursive) {
     var current = members.ToDictionary(member => member, _ => recursive ? IrEffects.None with { MayNotTerminate = true } : IrEffects.None, StringComparer.Ordinal);
     IrEffects Lookup(string name) => current.TryGetValue(name, out var inside) ? inside : this.Function(name);
     for (var changed = true; changed;) {
       changed = false;
       foreach (var member in members) {
-        var function = this._functions[member];
-        var summary = Opaque(function) ? IrEffects.Unknown : new Walker(Lookup, _ => false).Block(function.Body).Result;
+        var own = Own(this._functions[member]);
+        var summary = own.Called.Aggregate(own.Effects, (joined, callee) => joined.With(Lookup(callee)));
         if (recursive)
           summary = summary with { MayNotTerminate = true };
 
@@ -360,6 +368,24 @@ public sealed class IrEffectTable {
     foreach (var (name, summary) in current)
       this._done[name] = summary;
   }
+
+  /// <summary>What a function's own statements do and the functions they call, kept for as long as the function lives.</summary>
+  private sealed record OwnEffects(IrEffects Effects, IReadOnlyList<string> Called);
+
+  private static readonly ConditionalWeakTable<IrFunction, OwnEffects> _own = [];
+
+  /// <summary>What a function does itself, its calls aside, and whom it calls: the worst case for one that does not run to its end where it is called.</summary>
+  private static OwnEffects Own(IrFunction function) => _own.GetValue(function, _ => {
+    if (Opaque(function))
+      return new(IrEffects.Unknown, []);
+
+    var called = new List<string>();
+    var effects = new Walker(name => {
+      called.Add(name);
+      return IrEffects.None;
+    }, _ => false).Block(function.Body).Result;
+    return new(effects, [.. called.Distinct(StringComparer.Ordinal)]);
+  });
 
   /// <summary>
   /// Whether a function does not run to its end where it is called: an iterator, whose effects happen as
@@ -559,7 +585,7 @@ public sealed class IrEffectTable {
           this._mayTrap |= node is IrArrayLength;
           return;
         default:
-          this._mayTrap |= !IrShape.IsTrapFreeNode(node);
+          this._mayTrap |= !IrPurity.IsTrapFreeNode(node);
           return;
       }
     }
@@ -569,7 +595,7 @@ public sealed class IrEffectTable {
     /// and the worst case for one that writes - it returns nothing - or works on memory or pointers.
     /// </summary>
     private void Intrinsic(IrIntrinsic intrinsic) {
-      this._mayTrap |= !IrShape.IsTrapFreeNode(intrinsic);
+      this._mayTrap |= !IrPurity.IsTrapFreeNode(intrinsic);
       if (intrinsic.Type.Representation == IrType.Void || intrinsic.Type.IsPointer || intrinsic.Arguments.Any(argument => argument.Type.IsView || argument.Type.IsMemory || argument.Type.IsPointer)) {
         this.Worst();
         return;
@@ -591,7 +617,7 @@ public sealed class IrEffectTable {
   /// no closure captures it. Each pass then brings the variable one closer to the bound it cannot step
   /// over, so it cannot wrap around.
   /// </summary>
-  internal static bool Bounded(IrStmt loop) {
+  private static bool Bounded(IrStmt loop) {
     var (condition, body, step) = loop switch {
       IrWhile run => (run.Condition, run.Body, null),
       IrFor run => (run.Condition, run.Body, run.Step),
@@ -601,12 +627,12 @@ public sealed class IrEffectTable {
       return false;
 
     var everything = new IrBlock([new IrExprStmt(condition), body!, .. step is null ? Array.Empty<IrStmt>() : [step]]);
-    var writes = IrPassSupport.Writes(everything);
-    if (writes.GetValueOrDefault(counter) != 1 || IrPassSupport.Nodes(everything).OfType<IrLambda>().Any(lambda => lambda.Captures.Contains(counter)) || !Invariant(compare.Right, writes))
+    var writes = IrBodies.Writes(everything);
+    if (writes.GetValueOrDefault(counter) != 1 || everything.Statements.SelectMany(IrTree.Nodes).OfType<IrLambda>().Any(lambda => lambda.Captures.Contains(counter)) || !Invariant(compare.Right, writes))
       return false;
 
     var last = step is null ? body!.Statements.LastOrDefault() : step.Statements.LastOrDefault();
-    if (step is null && IrPassSupport.Statements(body!).Any(statement => statement is IrContinue))
+    if (step is null && IrBodies.Statements(body!).Any(statement => statement is IrContinue))
       return false;
 
     var up = compare.Op == IrBinaryOp.Less;

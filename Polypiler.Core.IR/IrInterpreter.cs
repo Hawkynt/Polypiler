@@ -559,7 +559,7 @@ public static partial class IrInterpreter {
         case IrUsing scope:
           return this.Using(scope, frame);
         default:
-          return this.ExceptionStatement(statement, frame) ?? this.SequenceStatement(statement, frame) ?? throw new NotSupportedException($"Unknown statement {statement.GetType().Name}.");
+          return this.ExceptionStatement(statement, frame) ?? this.SequenceStatement(statement, frame) ?? throw IrTree.Unknown(statement);
       }
     }
 
@@ -689,7 +689,7 @@ public static partial class IrInterpreter {
         case IrHost operation:
           return this.HostOperation(operation, frame);
         default:
-          throw new NotSupportedException($"Unknown expression {expression.GetType().Name}.");
+          throw IrTree.Unknown(expression);
       }
     }
 
@@ -977,6 +977,10 @@ public static partial class IrInterpreter {
     private static object Convert(IrConvert conversion, object operand) {
       var from = conversion.Operand.Type;
       var to = conversion.Type;
+      // A change of the logical type alone changes no bit (ADR 0011).
+      if (from.Representation == to.Representation)
+        return operand;
+      (from, to) = (from.Representation, to.Representation);
       if (from.IsBigInt || to.IsBigInt)
         return ConvertBig(from, to, conversion.Contract, operand);
 

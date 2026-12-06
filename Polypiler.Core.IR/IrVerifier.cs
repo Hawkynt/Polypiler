@@ -48,18 +48,21 @@ public static partial class IrVerifier {
     var globals = Globals(module, names, functions, constants, types, diagnostics);
     var members = Members(module, types, functions, diagnostics);
     var signatures = Hierarchy(types, functions, diagnostics);
-    Generics(module, diagnostics);
-    Disposables(types, functions, diagnostics);
-    Pointers(module, diagnostics);
-    Timed(module, diagnostics);
     var foreign = Foreign(module, names, types, diagnostics);
     // The initializer runs once at load: it takes nothing, gives nothing and nothing outside calls it.
     if (module.Initializer is { } initializer
         && !(functions.TryGetValue(initializer, out var start) && start is { IsPublic: false, Parameters.Count: 0, IsAsync: false } && start.ReturnType.Representation == IrType.Void))
       diagnostics.Add(Error(initializer, "the initializer of the module is no private function of the module that takes and gives nothing"));
 
+    // The functions are checked before the checks that walk every body of the module, so that a kind
+    // of node no arm of the check names stops it here, named (#1993).
     foreach (var function in module.Functions)
       new FunctionCheck(function, functions, constants, types, diagnostics) { Globals = globals, Members = members, Signatures = signatures, ForeignFunctions = foreign }.Run();
+
+    Generics(module, diagnostics);
+    Disposables(types, functions, diagnostics);
+    Pointers(module, diagnostics);
+    Timed(module, diagnostics);
 
     if (diagnostics.Count == 0)
       foreach (var (constructor, call) in IrConstruction.VirtualCalls(module))
@@ -265,7 +268,7 @@ public static partial class IrVerifier {
           break;
         default:
           if (!this.ExceptionStatement(statement) && !this.SequenceStatement(statement))
-            this.Require(false, $"unknown statement {statement.GetType().Name}");
+            throw IrTree.Unknown(statement);
 
           break;
       }
@@ -515,8 +518,7 @@ public static partial class IrVerifier {
           this.Require(!step.Trap || !step.Type.IsFloat, $"a trapping step of the type {step.Type}");
           break;
         default:
-          this.Require(false, $"unknown expression {expression.GetType().Name}");
-          break;
+          throw IrTree.Unknown(expression);
       }
     }
 

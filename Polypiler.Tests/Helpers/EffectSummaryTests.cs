@@ -6,7 +6,6 @@ using Polypiler.Cli;
 using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.Frontends.CSharp;
 using Polypiler.Core.IR;
-using Polypiler.Core.Optimize.Passes;
 using Polypiler.Prototype.Testing;
 
 namespace Polypiler.Tests.Helpers;
@@ -28,7 +27,7 @@ internal sealed class EffectSummaryTests {
     return CSharpEmitter.Legalize(imported.Module!, () => PrecomputedImplementations.Module, CSharpProfile.Default, FloatMode.Accurate);
   }
 
-  private static IrEffects Of(string methods, string function) => IrEffects.Of(Legalized(methods), function);
+  private static IrEffects Of(string methods, string function) => IrEffectQuery.Of(Legalized(methods), function);
 
   private static IrPlace Global(string name) => new(IrPlaceKind.Global, name);
 
@@ -80,7 +79,7 @@ internal sealed class EffectSummaryTests {
       """;
     var imported = CSharpFrontend.Import("Box.cs", source);
     Assert.That(imported.Module, Is.Not.Null, string.Join(Environment.NewLine, imported.Diagnostics));
-    var table = IrEffects.Of(imported.Module!);
+    var table = IrEffectQuery.Of(imported.Module!);
     Assert.That(table.Function("Get").Reads, Is.EquivalentTo(new[] { new IrPlace(IrPlaceKind.Field, "Value") }));
     Assert.That(table.Function("Put").Writes, Is.EquivalentTo(new[] { new IrPlace(IrPlaceKind.Field, "Value") }));
     Assert.That(table.Function("Get").MayTrap && table.Function("Put").MayTrap, Is.True);
@@ -91,7 +90,7 @@ internal sealed class EffectSummaryTests {
   [Test]
   public void Closures_ReadAndWriteTheirCaptures() {
     var module = Legalized("static int F(int k) { int n = 0; Func<int> lim = () => k * 2; Func<int> inc = () => ++n; return lim() + inc(); }");
-    var table = IrEffects.Of(module);
+    var table = IrEffectQuery.Of(module);
     var lambdas = IrTree.Nodes(module.Functions.Single(function => function.Name == "F").Body).OfType<IrLambda>().ToList();
     Assert.That(table.Lambda(lambdas[0]).ToString(), Is.EqualTo("reads reading k"));
     Assert.That(table.Lambda(lambdas[1]).ToString(), Is.EqualTo("writes reading n writing n"));
@@ -102,12 +101,32 @@ internal sealed class EffectSummaryTests {
   [Test]
   public void Unknown_IteratorAndStruct() {
     var module = Legalized("static System.Collections.Generic.IEnumerable<int> It(int n) { yield return n; } public struct P { public int X; } static int F(int x) { P p = new P(); p.X = x; return p.X; }");
-    var table = IrEffects.Of(module);
+    var table = IrEffectQuery.Of(module);
     Assert.That(table.Function("NoSuchFunction"), Is.SameAs(IrEffects.Unknown));
     Assert.That(table.Function("It").Kinds, Is.EqualTo((IrEffectKinds)31));
     Assert.That(table.Function("F"), Is.Not.Null.And.Property(nameof(IrEffects.IsPure)).True, "a field of a struct in a variable is that variable");
-    Assert.That(IrEffects.Of(module), Is.SameAs(table), "kept per list of functions");
-    Assert.That(IrEffects.Of(module with { Functions = [.. module.Functions] }), Is.Not.SameAs(table), "a new list is analysed again");
+    Assert.That(IrEffectQuery.Of(module), Is.SameAs(table), "kept per list of functions");
+    Assert.That(IrEffectQuery.Of(module with { Functions = [.. module.Functions] }), Is.Not.SameAs(table), "a new list is analysed again");
+  }
+
+  /// <summary>
+  /// What a function does itself is kept with the function (ADR 0012): a new list of functions that keeps
+  /// a function that calls nothing gives it the very summary of the old list, and a function that was
+  /// replaced is walked again, its callers' summaries joined anew.
+  /// </summary>
+  [Test]
+  public void AFunctionANewListKeeps_IsNotWalkedAgain() {
+    var module = Legalized("static int[] t = new int[4]; static int Leaf(int x) => x + 1; static int Writer(int x) { t[0] = x; return x; } static int F(int x) => Leaf(x) + Writer(x);");
+    var table = IrEffectQuery.Of(module);
+    Assert.That(table.Function("F").WritesAnything, Is.True);
+    var writer = module.Functions.Single(function => function.Name == "Writer");
+    var quiet = writer with { Body = new IrBlock([new IrReturn(new IrLocalRef(writer.Parameters[0]))]) };
+    var changed = module with { Functions = [.. module.Functions.Select(function => function == writer ? quiet : function)] };
+    var again = IrEffectQuery.Of(changed);
+    Assert.That(again, Is.Not.SameAs(table));
+    Assert.That(again.Function("Leaf"), Is.SameAs(table.Function("Leaf")), "the function kept keeps its summary");
+    Assert.That(again.Function("Writer").WritesAnything, Is.False, "the function replaced is walked again");
+    Assert.That(again.Function("F").WritesAnything, Is.False, "and its callers joined anew");
   }
 
   /// <summary>Whether a write meets a read: of the same place, of anything, and of nothing.</summary>
@@ -142,7 +161,7 @@ internal sealed class EffectSummaryTests {
 
   /// <summary>The summary of a function <c>F(n, a)</c> with locals <c>i</c> of a body.</summary>
   private static IrEffects Body(params IrStmt[] statements)
-    => IrEffects.Of(new IrModule("M", [new IrFunction("F", true, IrType.I32, [_n, _a], [_i], new IrBlock([.. statements, new IrReturn(Int(0))]))]), "F");
+    => IrEffectQuery.Of(new IrModule("M", [new IrFunction("F", true, IrType.I32, [_n, _a], [_i], new IrBlock([.. statements, new IrReturn(Int(0))]))]), "F");
 
   private static IrStmt Up => new IrAssign(_i, Op(IrBinaryOp.Add, Ref(_i), Int(1)));
 
@@ -194,10 +213,10 @@ internal sealed class EffectSummaryTests {
       new IrExprStmt(new IrStep(new IrGlobalRef(g), true, false, false)),
       new IrFieldStore(new IrArrayLoad(Ref(points), Int(0)), x, Int(1)),
       new IrReturn(Int(0))]))]) { Globals = [g], Types = [point] };
-    Assert.That(IrEffects.Of(module, "F").ToString(), Is.EqualTo("writes, traps reading P[], g, i32[] writing P[], g, i32[]"));
+    Assert.That(IrEffectQuery.Of(module, "F").ToString(), Is.EqualTo("writes, traps reading P[], g, i32[] writing P[], g, i32[]"));
     var nowhere = new IrModule("M", [new IrFunction("F", true, IrType.I32, [], [], new IrBlock([
       new IrFieldStore(new IrStructNew(IrType.Struct(point), [Int(0)]), x, Int(1)), new IrReturn(Int(0))]))]) { Types = [point] };
-    Assert.That(IrEffects.Of(nowhere, "F").WritesEverything, Is.True);
+    Assert.That(IrEffectQuery.Of(nowhere, "F").WritesEverything, Is.True);
   }
 
   /// <summary>What is thrown: a new exception of the library is a trap only; any other exception is evaluated as it is, a trap all the same.</summary>
@@ -208,7 +227,7 @@ internal sealed class EffectSummaryTests {
       new IrDeclare(e, new IrNull(e.Type)),
       new IrIf(Ref(_n), new IrBlock([new IrThrow(Ref(e))]), null),
       new IrReturn(new IrThrowExpression(IrType.I32, Ref(e)))]))]);
-    Assert.That(IrEffects.Of(module, "F").Kinds, Is.EqualTo(IrEffectKinds.Traps));
+    Assert.That(IrEffectQuery.Of(module, "F").Kinds, Is.EqualTo(IrEffectKinds.Traps));
   }
 
   /// <summary>The operations of the IR: one that writes or works on a view is the worst case, one that makes an array allocates, one given an array reads its elements.</summary>
@@ -217,7 +236,7 @@ internal sealed class EffectSummaryTests {
     var span = new IrLocal("s", IrType.Span(IrType.I32));
     var bytes = new IrLocal("b", IrType.Array(IrType.U8));
     IrEffects Of(IrExpr expression, params IrLocal[] parameters)
-      => IrEffects.Of(new IrModule("M", [new IrFunction("F", true, IrType.I32, parameters, [], new IrBlock([new IrExprStmt(expression), new IrReturn(Int(0))]))]), "F");
+      => IrEffectQuery.Of(new IrModule("M", [new IrFunction("F", true, IrType.I32, parameters, [], new IrBlock([new IrExprStmt(expression), new IrReturn(Int(0))]))]), "F");
     Assert.That(Of(new IrIntrinsic(IrIntrinsicOp.ArrayFill, IrType.Void, [Ref(_a), Int(1)]), _a).WritesEverything, Is.True);
     Assert.That(Of(new IrIntrinsic(IrIntrinsicOp.ViewLength, IrType.I32, [Ref(span)]), span).ReadsEverything, Is.True);
     Assert.That(Of(new IrIntrinsic(IrIntrinsicOp.LoadLittle, IrType.U32, [Ref(bytes), Int(0)]), bytes).ToString(), Is.EqualTo("reads, traps reading u8[]"));
@@ -229,7 +248,7 @@ internal sealed class EffectSummaryTests {
   [Test]
   public void IsPure_OfCalls() {
     var module = Legalized("static int Sq(int x) => x * x; static int Div(int x) => 10 / x; static int Fib(int n) => n < 2 ? n : Fib(n - 1) + Fib(n - 2); static int g; static int G() => g;");
-    var table = IrEffects.Of(module);
+    var table = IrEffectQuery.Of(module);
     IrExpr Call(string name, params long[] arguments) => new IrCall(name, IrType.I32, [.. arguments.Select(value => (IrExpr)new IrConst(IrType.I32, value))]);
     Assert.That(table.IsPure(new IrBinary(IrBinaryOp.Add, Call("Sq", 2), new IrConst(IrType.I32, 1))), Is.True);
     Assert.That(table.IsPure(Call("Div", 2)), Is.False, "may trap");

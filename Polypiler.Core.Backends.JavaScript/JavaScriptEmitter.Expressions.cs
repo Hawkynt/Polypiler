@@ -457,6 +457,10 @@ public static partial class JavaScriptEmitter {
     private (JsExpression Node, bool Atomic) Convert(IrConvert conversion) {
       var from = conversion.Operand.Type;
       var to = conversion.Type;
+      // A change of the logical type alone changes no bit (ADR 0011).
+      if (from.Representation == to.Representation)
+        return this.Expression(conversion.Operand);
+
       if (from.IsBigInt || to.IsBigInt)
         return this.ConvertBig(conversion);
 
