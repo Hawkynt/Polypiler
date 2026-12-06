@@ -19,7 +19,7 @@ internal static partial class JavaScriptHelpers {
   private static IEnumerable<string> HostOrder => [
     "$hostArgs", "$hostWrite", "$hostEnv", "$hostPlatform",
     "$fileKind", "$fileCheck", "$fileError", "$fileOpen", "$fileUsable", "$fileRest", "$fileLone", "$fileDecode", "$fileEncode",
-    "$fileRead", "$fileWrite", "$fileClose", "$fileExists", "$fileRemove"
+    "$fileRead", "$fileWrite", "$fileClose", "$fileExists", "$fileRemove", "$fileInput"
   ];
 
   /// <summary>The text of a helper of the host for the profile; <see langword="null"/> for any other name.</summary>
@@ -209,6 +209,28 @@ internal static partial class JavaScriptHelpers {
         } catch (error) {
           throw $fileError(error, path);
         }
+      }
+      """,
+    // Standard input (#1844), read whole at once as a pipe gives it: node reports the end of a pipe on
+    // Windows as the error EOF, and a descriptor that would block as EAGAIN.
+    "$fileInput" => """
+      function $fileInput() {
+        @const fs = process.getBuiltinModule("fs");
+        @const chunks = [];
+        @const buffer = Buffer.alloc(65536);
+        while (true) {
+          @let count;
+          try {
+            count = fs.readSync(0, buffer, 0, buffer.length, null);
+          } catch (error) {
+            if (error.code === "EAGAIN") continue;
+            if (error.code === "EOF") break;
+            throw $fileError(error, null);
+          }
+          if (count === 0) break;
+          chunks.push(Buffer.from(buffer.subarray(0, count)));
+        }
+        return { fd: 0, reading: true, binary: false, encoding: 0, newline: 1, closed: false, atStart: true, text: $fileDecode(0, Buffer.concat(chunks)), bytes: null, position: 0 };
       }
       """,
     _ => null

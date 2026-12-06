@@ -77,11 +77,14 @@ public static partial class CSharpEmitter {
 
     /// <summary>
     /// An operation of the files: <c>HostFile.Open</c> with the mode, the encoding and the newline
-    /// handling as numbers, the read and write of text or bytes by the kind of the file, its close, and
-    /// <c>HostFile.Exists</c> and <c>HostFile.Remove</c>.
+    /// handling as numbers, the read and write of text or bytes by the kind of the file, its close,
+    /// <c>HostFile.Exists</c> and <c>HostFile.Remove</c>, and standard input as <c>HostFile.Input</c>.
     /// </summary>
     private CsExpression FileNode(IrHost operation) {
       var type = CSharpFragments.Expression(this.Nested(CSharpHostFiles.HostFileName));
+      if (operation.Op == IrHostOp.Input)
+        return new CsInvocation(new CsMemberAccess(type, "Input"), []);
+
       var binary = operation.Arguments[0].Type == IrHostFiles.BinaryFileType;
       return operation.Op switch {
         IrHostOp.Open => new CsInvocation(new CsMemberAccess(type, "Open"), [

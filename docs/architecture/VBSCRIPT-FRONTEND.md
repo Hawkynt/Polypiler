@@ -125,10 +125,16 @@ The IR's host operations carry the members a command-line script uses (#1842):
 - `WScript.Quit [code]` is the host's exit, with the code as `CLng` converts it, or 0 without one.
 - `WScript.StdOut` and `WScript.StdErr` write to standard output and error. `Write` writes the text of
   its argument as `CStr` gives it, `WriteLine` adds `vbCrLf`, and `WriteBlankLines n` writes n line ends.
+- `WScript.StdIn` reads standard input, `IrHostOp.Input`, opened once per script at its first read (#1844).
+  `ReadLine` gives the next line without its line end (`vbCrLf`, `vbLf` or `vbCr`), `ReadAll` the rest
+  with its line ends, and `AtEndOfStream` reads a line ahead into a global that the next read takes
+  first. A read at the end raises 62. `Read(n)`, `Skip`, `SkipLine`, `Line`, `Column` and `Close` are
+  refused by name.
 
 The host's other members, its streams' other members, and `WScript` or `WScript.Arguments` as a value
 are refused by name instead of as an undeclared variable. Wine's cscript has no streams and no `For Each`
-over the arguments, and raises 5 for an index outside them, so those rows compare on Windows only.
+over the arguments, and raises 5 for an index outside them, so those rows compare on Windows only. Wine's
+cscript has no `StdIn` either (445).
 
 A `Double` or `Single` negative zero is the text `-0` (#1814) through `CStr`, `&` and
 `WScript.Echo`, as Microsoft's cscript writes it (`WScript.Echo Fix(-0.5)` prints `-0`); an integer

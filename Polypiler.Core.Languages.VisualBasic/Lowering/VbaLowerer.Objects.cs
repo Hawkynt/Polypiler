@@ -745,6 +745,7 @@ internal sealed partial class VbaLowerer {
   private static string ObjectError(int number) => number switch {
     9 => "Subscript out of range",
     13 => "Type mismatch",
+    62 => "Input past end of file",
     92 => "For loop not initialized",
     94 => "Invalid use of Null",
     91 => "Object variable not set",

@@ -11,7 +11,7 @@ public static partial class JavaScriptEmitter {
     /// A host operation (ADR 0010) on node: <c>process.argv</c> after the script, a write to
     /// <c>process.stdout</c> or <c>process.stderr</c>, <c>process.exit</c>, <c>process.env</c> and
     /// <c>process.platform</c>, and the files through node's <c>fs</c> (#1760). A profile without node's
-    /// process refuses it, once per operation.
+    /// process refuses it, once per operation. Standard input is file descriptor 0 (#1844).
     /// </summary>
     private JsExpression Host(IrHost operation) {
       var clock = IrHostOperations.IsClock(operation.Op);
@@ -47,6 +47,7 @@ public static partial class JavaScriptEmitter {
         IrHostOp.WriteFile => this.Helper("$fileWrite", operation.Arguments[0], operation.Arguments[1]),
         IrHostOp.Close => this.Helper("$fileClose", operation.Arguments[0]),
         IrHostOp.Exists => this.Helper("$fileExists", operation.Arguments[0]),
+        IrHostOp.Input => this.Helper("$fileInput", (IrExpr[])[]),
         _ => this.Helper("$fileRemove", operation.Arguments[0])
       };
     }

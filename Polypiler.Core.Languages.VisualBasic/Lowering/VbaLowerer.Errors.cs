@@ -48,8 +48,9 @@ internal sealed partial class VbaLowerer {
     var statements = declarations.OfType<VbaProcedure>().Concat(declarations.OfType<VbaClassDeclaration>().SelectMany(type => type.Members)).SelectMany(procedure => All(procedure.Body)).ToList();
     if (statements.SelectMany(Roots).SelectMany(Expressions).Any(IsErrDescription))
       this._errDescription = new IrGlobal("ErrDescription", IrType.String, new IrStrConst(""));
-    // The errors of objects, and VBScript's 94 of a For loop's Null bound, are raised as the base exception too.
-    if (statements.OfType<VbaCallStatement>().Any(IsRaisedAsBase) || declarations.OfType<VbaClassDeclaration>().Any() || this.Script && statements.OfType<VbaFor>().Any())
+    this.PrepareStdIn(statements.SelectMany(Roots).SelectMany(Expressions));
+    // The errors of objects, VBScript's 94 of a For loop's Null bound and 62 of a read past the end of standard input are raised as the base exception too.
+    if (statements.OfType<VbaCallStatement>().Any(IsRaisedAsBase) || declarations.OfType<VbaClassDeclaration>().Any() || this.Script && statements.OfType<VbaFor>().Any() || this._stdIn is not null)
       this._errRaised = new IrGlobal("ErrRaised", IrType.I32, new IrConst(IrType.I32, 0));
     this.PreparePrint(statements);
   }
@@ -75,6 +76,7 @@ internal sealed partial class VbaLowerer {
     VbaIf conditional => conditional.Branches.Select(branch => branch.Condition),
     VbaSelect select => [select.Value, .. select.Cases.SelectMany(section => section.Clauses).SelectMany(clause => clause.Upper is { } upper ? [clause.Value, upper] : new[] { clause.Value })],
     VbaFor loop => loop.Step is { } step ? [loop.Start, loop.End, step] : [loop.Start, loop.End],
+    VbaForEach each => [each.Collection],
     VbaDo { Condition: { } condition } => [condition],
     VbaError error => [error.Number],
     VbaLocalConst constant => [constant.Value],

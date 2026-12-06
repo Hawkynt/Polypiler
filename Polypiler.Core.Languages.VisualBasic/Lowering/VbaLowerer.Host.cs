@@ -12,8 +12,8 @@ namespace Polypiler.Core.Frontends.VisualBasic.Lowering;
 /// standard output, one space between two, as the host converts them: <c>Null</c> as <c>null</c>, a
 /// <c>Boolean</c> as <c>-1</c> or <c>0</c> (the conversion to text without its words), every other
 /// value as <c>CStr</c> writes it. <c>WScript.Arguments</c> is the host's arguments, <c>WScript.Quit</c>
-/// its exit, <c>WScript.StdOut</c> and <c>WScript.StdErr</c> its output streams (#1842). The host's
-/// other members are refused by name.
+/// its exit, <c>WScript.StdOut</c> and <c>WScript.StdErr</c> its output streams (#1842),
+/// <c>WScript.StdIn</c> its standard input (#1844). The host's other members are refused by name.
 /// </summary>
 internal sealed partial class VbaLowerer {
 
@@ -65,6 +65,8 @@ internal sealed partial class VbaLowerer {
         return new(new IrCollection(IrCollectionOp.ListCount, IrType.I32, [Arguments()]), VbaType.Long);
       throw this.Unsupported(member.Line, $"WScript.Arguments.{member.Name}, a member of the host's arguments other than Count, Length and Item");
     }
+    if (this.IsHostMember(member.Target, "StdIn"))
+      return this.StdInRead(member.Name, member.Line);
     if (member.Target is not VbaName { Name: var host } || !this.IsHost(host))
       return null;
     throw this.Unsupported(member.Line, $"WScript.{member.Name} as a value, a member of the host the frontend does not take");
@@ -84,6 +86,11 @@ internal sealed partial class VbaLowerer {
 
   /// <summary>An argument of the script, <c>WScript.Arguments(i)</c> or <c>.Item(i)</c>; an index outside them raises 9.</summary>
   private VbaValue? HostArgument(VbaCall call) {
+    if (call.Target is VbaMember { Target: var stream, Name: var read } && this.IsHostMember(stream, "StdIn")) {
+      if (call.Arguments.Count != 0)
+        throw this.Unsupported(call.Line, $"WScript.StdIn.{read} with {call.Arguments.Count} arguments");
+      return this.StdInRead(read, call.Line);
+    }
     if (!this.IsHostMember(call.Target, "Arguments") && !(call.Target is VbaMember { Target: var arguments, Name: var item } && Is(item, "Item") && this.IsHostMember(arguments, "Arguments")))
       return null;
     if (call.Arguments.Count != 1)
@@ -151,5 +158,97 @@ internal sealed partial class VbaLowerer {
 
     return new IrExprStmt(IrHost.Of(output ? IrHostOp.WriteOutput : IrHostOp.WriteError, text));
   }
+
+  #region Standard input
+
+  /// <summary>Standard input, opened at its first read; made where the script names <c>WScript.StdIn</c>.</summary>
+  private IrGlobal? _stdIn;
+
+  /// <summary>The line <c>AtEndOfStream</c> read ahead, with its line end, empty at the end; null when none waits.</summary>
+  private IrGlobal? _stdInAhead;
+
+  /// <summary>Whether an expression names <c>WScript.StdIn</c>, as <see cref="PrepareErr"/> finds it before anything is declared.</summary>
+  private bool NamesStdIn(VbaExpr expression)
+    => this.Script && expression is VbaMember { Target: VbaName { Name: var host }, Name: var member } && Is(host, "WScript") && Is(member, "StdIn");
+
+  /// <summary>Makes the globals of standard input where a script names it.</summary>
+  private void PrepareStdIn(IEnumerable<VbaExpr> expressions) {
+    if (!expressions.Any(this.NamesStdIn))
+      return;
+    this._stdIn = new IrGlobal("StdIn", IrHostFiles.TextFileType, null);
+    this._stdInAhead = new IrGlobal("StdInAhead", IrType.String, new IrNull(IrType.String));
+  }
+
+  /// <summary>The globals of standard input the module uses.</summary>
+  private IEnumerable<IrGlobal> StdInGlobals() => this._stdIn is { } input ? [input, this._stdInAhead!] : [];
+
+  /// <summary>
+  /// A read of <c>WScript.StdIn</c>: <c>ReadLine</c> the next line without its line end,
+  /// <c>ReadAll</c> the rest, <c>AtEndOfStream</c> whether nothing is left; a read at the end raises 62.
+  /// Its other members are refused by name.
+  /// </summary>
+  private VbaValue StdInRead(string member, int line) {
+    var (name, type) = Is(member, "ReadLine") ? ("PlyStdInLine", VbaType.String)
+      : Is(member, "ReadAll") ? ("PlyStdInAll", VbaType.String)
+      : Is(member, "AtEndOfStream") ? ("PlyStdInEnd", VbaType.Boolean)
+      : throw this.Unsupported(line, $"WScript.StdIn.{member}, a member of the host's standard input other than ReadLine, ReadAll and AtEndOfStream");
+    this._objectHelpers.TryAdd(name, () => this.StdInHelper(name));
+    return new(new IrCall(name, type.Ir, []), type);
+  }
+
+  /// <summary>
+  /// The functions of standard input: <c>PlyStdIn</c> opens it once; <c>PlyStdInNext</c> gives the line
+  /// read ahead, else the next one, with its line end; <c>PlyStdInLine</c>, <c>PlyStdInAll</c> and
+  /// <c>PlyStdInEnd</c> are the three members.
+  /// </summary>
+  private IrFunction StdInHelper(string name) {
+    var input = this._stdIn!;
+    var ahead = this._stdInAhead!;
+    var text = new IrLocal("t", IrType.String);
+    var length = new IrLocal("n", IrType.I32);
+    IrExpr Ahead() => new IrGlobalRef(ahead);
+    IrExpr Text() => new IrLocalRef(text);
+    IrExpr File() => new IrCall("PlyStdIn", IrHostFiles.TextFileType, []);
+    IrExpr Empty(IrExpr value) => new IrBinary(IrBinaryOp.Equal, new IrIntrinsic(IrIntrinsicOp.StrLength, IrType.I32, [value]), I32(0));
+    IrStmt AtEnd() => new IrIf(Empty(Text()), new IrBlock([this.RaiseStatement(62)]), null);
+    IrExpr Ends(string end) => new IrIntrinsic(IrIntrinsicOp.StrEndsWith, IrType.Bool, [Text(), new IrStrConst(end)]);
+    IrExpr Cut(int count) => new IrIntrinsic(IrIntrinsicOp.StrSubstring, IrType.String, [Text(), I32(0), new IrBinary(IrBinaryOp.Subtract, new IrLocalRef(length), I32(count))]);
+    if (name != "PlyStdIn")
+      this._objectHelpers.TryAdd("PlyStdIn", () => this.StdInHelper("PlyStdIn"));
+    if (name is "PlyStdInLine" or "PlyStdInAll")
+      this._objectHelpers.TryAdd("PlyStdInNext", () => this.StdInHelper("PlyStdInNext"));
+    IrExpr Next() => new IrCall("PlyStdInNext", IrType.String, []);
+    return name switch {
+      "PlyStdIn" => new IrFunction(name, false, IrHostFiles.TextFileType, [], [], new IrBlock([
+        new IrIf(new IrIsNull(new IrGlobalRef(input)), new IrBlock([new IrGlobalAssign(input, IrHost.Of(IrHostOp.Input))]), null),
+        new IrReturn(new IrGlobalRef(input))
+      ])),
+      "PlyStdInNext" => new IrFunction(name, false, IrType.String, [], [text], new IrBlock([
+        new IrDeclare(text, Ahead()),
+        new IrIf(new IrIsNull(Text()), new IrBlock([new IrReturn(IrHost.Of(IrHostOp.ReadLine, File()))]), null),
+        new IrGlobalAssign(ahead, new IrNull(IrType.String)),
+        new IrReturn(Text())
+      ])),
+      "PlyStdInEnd" => new IrFunction(name, false, IrType.Bool, [], [], new IrBlock([
+        new IrIf(new IrIsNull(Ahead()), new IrBlock([new IrGlobalAssign(ahead, IrHost.Of(IrHostOp.ReadLine, File()))]), null),
+        new IrReturn(Empty(Ahead()))
+      ])),
+      "PlyStdInAll" => new IrFunction(name, false, IrType.String, [], [text], new IrBlock([
+        new IrDeclare(text, new IrIntrinsic(IrIntrinsicOp.StrConcat, IrType.String, [Next(), IrHost.Of(IrHostOp.Read, File())])),
+        AtEnd(),
+        new IrReturn(Text())
+      ])),
+      _ => new IrFunction(name, false, IrType.String, [], [text, length], new IrBlock([
+        new IrDeclare(text, Next()),
+        AtEnd(),
+        new IrDeclare(length, new IrIntrinsic(IrIntrinsicOp.StrLength, IrType.I32, [Text()])),
+        new IrIf(Ends("\r\n"), new IrBlock([new IrReturn(Cut(2))]), null),
+        new IrIf(new IrBinary(IrBinaryOp.LogicalOr, Ends("\n"), Ends("\r")), new IrBlock([new IrReturn(Cut(1))]), null),
+        new IrReturn(Text())
+      ]))
+    };
+  }
+
+  #endregion
 
 }

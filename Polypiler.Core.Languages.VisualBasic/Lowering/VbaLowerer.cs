@@ -140,12 +140,12 @@ internal sealed partial class VbaLowerer(string file, List<Diagnostic> diagnosti
     };
   }
 
-  /// <summary>The globals of the module's variables, the module's object among them, and those of <c>Err</c>.</summary>
+  /// <summary>The globals of the module's variables, the module's object among them, and those of <c>Err</c>, <c>Debug.Print</c> and standard input.</summary>
   private IEnumerable<IrGlobal> Globals() {
     var globals = this._globals.Values.Select(global => global.Global);
     if (this._state is { } state)
       globals = globals.Append(state);
-    return globals.Concat(this.ErrGlobals()).Concat(this.PrintGlobals());
+    return globals.Concat(this.ErrGlobals()).Concat(this.PrintGlobals()).Concat(this.StdInGlobals());
   }
 
   /// <summary>The constants of the module as the constants of the IR's module, each a number, a truth value or a string.</summary>

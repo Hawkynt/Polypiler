@@ -105,6 +105,8 @@ public static partial class IrInterpreter {
           case IrHostOp.Remove:
             host.Remove((string)NotNull(operands[0]));
             return NullReference.Value;
+          case IrHostOp.Input:
+            return new OpenFile(host.Input(), IrHostOperations.InputFile);
         }
 
         var file = (OpenFile)NotNull(operands[0]);

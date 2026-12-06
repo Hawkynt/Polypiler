@@ -66,6 +66,10 @@ public interface IIrHost {
   /// <exception cref="IrIoException">The host cannot remove it.</exception>
   void Remove(string path);
 
+  /// <summary>Standard input as a file read as bytes (#1844); every call gives the same stream.</summary>
+  /// <returns>The stream.</returns>
+  IIrHostFile Input();
+
 }
 
 /// <summary>A file a host opened, read and written as bytes.</summary>
@@ -153,6 +157,14 @@ public sealed class FixedHost(IReadOnlyList<string> arguments, IReadOnlyDictiona
 
   /// <summary>What was written to standard error.</summary>
   public string Error => this._error.ToString();
+
+  /// <summary>The text standard input holds, read as UTF-8; empty unless a test gives one.</summary>
+  public string StandardInput { get; init; } = "";
+
+  private MemoryFile? _input;
+
+  /// <inheritdoc />
+  public IIrHostFile Input() => this._input ??= new MemoryFile([.. Encoding.UTF8.GetBytes(this.StandardInput)]);
 
   /// <inheritdoc />
   public void Write(IrHostStream stream, string text) => (stream == IrHostStream.Output ? this._output : this._error).Append(text);
