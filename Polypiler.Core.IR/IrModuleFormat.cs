@@ -38,6 +38,8 @@ public static partial class IrModuleFormat {
 
   /// <summary>The byte before an optional type of other missing values than <c>null</c> alone (<see cref="IrType.Missing"/>, #2029), followed by the set and the type; one of <c>null</c> has none, so its bytes are those it always had.</summary>
   private const byte MissingType = 0xFA;
+  /// <summary>The byte before a volatile pointer or view (<see cref="IrType.IsVolatile"/>), followed by the type without the qualifier; a plain type has none, so its bytes are those it always had.</summary>
+  private const byte VolatileType = 0xF9;
 
   private static readonly byte[] _magic = "PLYIRMOD"u8.ToArray();
 
@@ -77,7 +79,8 @@ public static partial class IrModuleFormat {
     VariantOf, VariantTagOf, VariantValue,
     UnionOf, UnionTagOf, UnionValue,
     Host,
-    MissingNone, MissingSome, IsMissing
+    MissingNone, MissingSome, IsMissing,
+    BlockValue
   }
 
   /// <summary>The kinds of declaration, as the byte after the name of a declaration says.</summary>
@@ -587,6 +590,12 @@ public static partial class IrModuleFormat {
     }
 
     private void Type(IrType type) {
+      if (type.IsVolatile) {
+        writer.Write(VolatileType);
+        this.Type(type.Unqualified);
+        return;
+      }
+
       if (type.IsOptional && type.Missing != IrMissing.Null) {
         writer.Write(MissingType);
         this.Count((int)type.Missing);
@@ -840,6 +849,7 @@ public static partial class IrModuleFormat {
       IrUnionOf => Tag.UnionOf,
       IrUnionTagOf => Tag.UnionTagOf,
       IrUnionValue => Tag.UnionValue,
+      IrBlockValue => Tag.BlockValue,
       _ => throw IrTree.Unknown(expression)
     };
 
@@ -1082,6 +1092,10 @@ public static partial class IrModuleFormat {
           this.Count(value.Member);
           this.Node(value.Value);
           writer.Write(value.IsTested);
+          break;
+        case IrBlockValue block:
+          this.Node(block.Body);
+          this.Node(block.Value);
           break;
         case IrInvoke invocation:
           this.Node(invocation.Callee);
@@ -1496,6 +1510,11 @@ public static partial class IrModuleFormat {
         return this.Type().As(logical);
       }
 
+      if (marker == VolatileType) {
+        var qualified = this.Type();
+        return qualified.IsPointer || qualified.IsView ? qualified.Volatile() : throw new InvalidDataException($"A volatile {qualified} is neither a pointer nor a view.");
+      }
+
       if (marker == MissingType) {
         var missing = this.Missing();
         return IrType.Optional(this.Type(), missing);
@@ -1623,12 +1642,12 @@ public static partial class IrModuleFormat {
         return Of(this._nodes, index, "node") as T ?? throw new InvalidDataException($"The node {index} is no {typeof(T).Name}.");
       }
 
-      if (tag > Tag.IsMissing)
+      if (tag > Tag.BlockValue)
         throw new InvalidDataException($"{(int)tag} is no kind of node.");
 
       var slot = this._nodes.Count;
       this._nodes.Add(null);
-      object node = tag >= Tag.Block && tag is not (Tag.ArraySequence or Tag.Sequence or Tag.Await or Tag.Async or Tag.ForeignCall or Tag.LastError or Tag.BigConst or Tag.VariantOf or Tag.VariantTagOf or Tag.VariantValue or Tag.UnionOf or Tag.UnionTagOf or Tag.UnionValue or Tag.Host or Tag.MissingNone or Tag.MissingSome or Tag.IsMissing) ? this.Statement(tag) : this.Expression(tag);
+      object node = tag >= Tag.Block && tag is not (Tag.ArraySequence or Tag.Sequence or Tag.Await or Tag.Async or Tag.ForeignCall or Tag.LastError or Tag.BigConst or Tag.VariantOf or Tag.VariantTagOf or Tag.VariantValue or Tag.UnionOf or Tag.UnionTagOf or Tag.UnionValue or Tag.Host or Tag.MissingNone or Tag.MissingSome or Tag.IsMissing or Tag.BlockValue) ? this.Statement(tag) : this.Expression(tag);
       if (origins is not null)
         node = node is IrExpr expression ? expression with { Origins = origins } : (IrStmt)node with { Origins = origins };
 
@@ -1696,6 +1715,7 @@ public static partial class IrModuleFormat {
         Tag.UnionOf => new IrUnionOf(type, this.Count(), this.Node<IrExpr>()),
         Tag.UnionTagOf => new IrUnionTagOf(this.Node<IrExpr>()),
         Tag.UnionValue => this.UnionValue(),
+        Tag.BlockValue => new IrBlockValue(this.Node<IrBlock>(), this.Node<IrExpr>()),
         _ => new IrInvoke(type, this.Node<IrExpr>(), this.Nodes<IrExpr>())
       };
       return expression.Type == type ? expression : expression with { Type = type };

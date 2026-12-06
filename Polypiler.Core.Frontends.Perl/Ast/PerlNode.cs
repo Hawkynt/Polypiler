@@ -10,9 +10,12 @@ internal abstract record PerlNode {
 
 }
 
-/// <summary>How a lexical variable is declared.</summary>
+/// <summary>
+/// How a lexical variable is declared; <see cref="Package"/> is no declaration but the entry of a package
+/// variable that a name no pad holds resolves to (#1945).
+/// </summary>
 internal enum PerlDeclarator {
-  My, Our, State
+  My, Our, State, Package
 }
 
 /// <summary>

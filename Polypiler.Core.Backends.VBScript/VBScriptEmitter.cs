@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Polypiler.Core.IR;
 using Polypiler.Core.Legalize;
 using Polypiler.Core.Optimize.Target;
@@ -68,7 +69,7 @@ public static partial class VBScriptEmitter {
     var floats = FloatLegalization.Rewrite(VBScriptLibrary.WritesFloat);
     var integers = VBScriptLibrary.Rewrite();
     return LibraryLegalization.Lower(
-      SequenceFusion.Run(module),
+      SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.None)),
       implementations,
       (expression, calls) => floats(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
@@ -82,6 +83,11 @@ public static partial class VBScriptEmitter {
     var problems = IrVerifier.Verify(module);
     if (problems.Count > 0)
       return problems;
+
+    // VBScript has no volatile access (#146).
+    var volatiles = IrVolatileTypes.Of(module);
+    if (volatiles.Count > 0)
+      return [.. volatiles.Select(use => Diagnostic.Create(UnsupportedType, null, use.Type.ToString(), (profile ?? VBScriptProfile.Default).Name) with { Cause = $"function {use.Function}" })];
 
     var writer = new Writer(profile ?? VBScriptProfile.Default, VBScriptEmitOptions.Default);
     writer.EmitModule(module);

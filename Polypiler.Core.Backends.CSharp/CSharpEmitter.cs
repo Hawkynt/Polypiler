@@ -271,7 +271,7 @@ public static partial class CSharpEmitter {
   /// <param name="capabilities">The capability table, or <see langword="null"/> for <see cref="CSharpCapabilities.Default"/>.</param>
   /// <returns>The module to emit.</returns>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, CSharpProfile profile, FloatMode mode, CSharpCapabilities? capabilities = null)
-    => LibraryLegalization.Lower(SequenceFusion.Run(module), implementations, Rewrite(profile, mode, capabilities ?? CSharpCapabilities.Default));
+    => LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.Lambda)), implementations, Rewrite(profile, mode, capabilities ?? CSharpCapabilities.Default));
 
   /// <summary>
   /// The module with every operation the profile has only as a helper of the library replaced by the
@@ -284,7 +284,7 @@ public static partial class CSharpEmitter {
   /// <param name="capabilities">The capability table, or <see langword="null"/> for <see cref="CSharpCapabilities.Default"/>.</param>
   /// <returns>The module to emit.</returns>
   public static IrModule LegalizeHelpers(IrModule module, Func<IrModule> implementations, CSharpProfile profile, CSharpCapabilities? capabilities = null)
-    => LibraryLegalization.Lower(SequenceFusion.Run(module), implementations, Helpers(profile, capabilities ?? CSharpCapabilities.Default));
+    => LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.Lambda)), implementations, Helpers(profile, capabilities ?? CSharpCapabilities.Default));
 
   /// <summary>What legalization replaces for a profile: the floating-point operations first, then every operation the profile has only as a helper of the library.</summary>
   private static LibraryRewrite Rewrite(CSharpProfile profile, FloatMode mode, CSharpCapabilities table) {
@@ -1084,6 +1084,8 @@ public static partial class CSharpEmitter {
         case IrGlobalAssign assign:
           var global = this.GlobalName(assign.Global);
           return new CsAssignment(global, "=", this.Stored(assign.Value));
+        case IrStore store when store.Array.Type.IsVolatile:
+          return this.VolatileStore(store);
         case IrStore store when this.Segmented(store.Array):
           return this.SegmentStore(store);
         case IrStore store:
@@ -1343,6 +1345,8 @@ public static partial class CSharpEmitter {
           var condition = this.Operand(choice.Condition, Unary);
           var whenTrue = this.Operand(choice.WhenTrue, Unary);
           return (new CsConditional(condition, whenTrue, this.Operand(choice.WhenFalse, Unary)), Loose);
+        case IrArrayLoad load when load.Array.Type.IsVolatile:
+          return (this.VolatileLoad(load), Primary);
         case IrArrayLoad load when this.Segmented(load.Array):
           return (this.SegmentElement(load), Primary);
         case IrArrayLoad load:

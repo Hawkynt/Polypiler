@@ -94,9 +94,13 @@ public static class IrPurity {
   /// <returns><see langword="true"/> when the node itself has no effect.</returns>
   public static bool IsSideEffectFreeNode(IrExpr node) => node switch {
     IrCall or IrStep or IrNewArray or IrGlobalRef or IrNew or IrMethodCall or IrBind or IrThrowExpression or IrInvoke or IrLambda or IrBoundMethod or IrSequence or IrAwait or IrAsync => false,
-    IrForeignCall or IrLastError => false,
+    // A block value runs statements, which may write anything (#1994).
+    IrForeignCall or IrLastError or IrBlockValue => false,
     IrFieldLoad load => !load.Target.Type.IsObject,
-    IrIntrinsic intrinsic => intrinsic.Type.Representation != IrType.Void && intrinsic.Op != IrIntrinsicOp.ArrayOf,
+    // A load through a volatile view or pointer is an event of its own (#146): it never merges, moves or goes.
+    IrArrayLoad load => !load.Array.Type.IsVolatile,
+    IrIntrinsic intrinsic => intrinsic.Type.Representation != IrType.Void && intrinsic.Op != IrIntrinsicOp.ArrayOf
+      && !intrinsic.Arguments.Any(argument => argument.Type.IsVolatile),
     _ => true
   };
 

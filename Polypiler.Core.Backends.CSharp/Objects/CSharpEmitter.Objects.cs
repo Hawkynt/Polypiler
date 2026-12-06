@@ -145,7 +145,7 @@ public static partial class CSharpEmitter {
         if (method.Dispatch == IrDispatch.Abstract)
           (body, expression) = (null, null);
 
-        members.Add(new CsMethod(Unsafe(this.MethodModifiers(method), function), new CsType(this.TypeName(function.ReturnType)), names[method], [], parameters, body, expression));
+        members.Add(new CsMethod(Unsafe(this.MethodModifiers(method, !type.IsAbstract && !this.Derived(type)), function), new CsType(this.TypeName(function.ReturnType)), names[method], [], parameters, body, expression));
       }
 
       IReadOnlyList<string> declared = [Visibility(type.Visibility), .. type.IsAbstract ? ["abstract"] : this.Derived(type) ? (string[])[] : ["sealed"]];
@@ -189,7 +189,7 @@ public static partial class CSharpEmitter {
     private CsProperty Property(IrClassType type, IrProperty property, Dictionary<string, IrFunction> functions) {
       var names = this.MemberNames(type);
       // A computed property is as virtual as its accessors, which are both of one dispatch (#1368).
-      var modifiers = property.BackingField is null && (property.Getter ?? property.Setter) is { } accessor ? [.. this.MethodModifiers(accessor)] : new[] { Visibility(property.Visibility) };
+      var modifiers = property.BackingField is null && (property.Getter ?? property.Setter) is { } accessor ? [.. this.MethodModifiers(accessor, !type.IsAbstract && !this.Derived(type))] : new[] { Visibility(property.Visibility) };
       var propertyType = new CsType(this.TypeName(property.Type));
       if (property.BackingField is { } field) {
         if (this.AutoProperties) {

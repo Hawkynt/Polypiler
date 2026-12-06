@@ -184,6 +184,11 @@ public static partial class RustEmitter {
     if (problems.Count > 0)
       return problems;
 
+    // ptr::read_volatile and ptr::write_volatile are unsafe, which the crate does not write for a view yet (#146, #2048).
+    var volatiles = IrVolatileTypes.Of(module);
+    if (volatiles.Count > 0)
+      return [.. volatiles.Select(use => InexpressibleDescriptor.At($"'volatile access through {use.Type}' cannot be expressed in Rust profile '{profile.Name}' (in function {use.Function})"))];
+
     return Written(module, profile, capabilities ?? RustCapabilities.Default, options ?? RustEmitOptions.Default).Writer.Problems;
   }
 
@@ -283,7 +288,7 @@ public static partial class RustEmitter {
     module = IrOptionalReferences.ToNullable(module, held => !held.IsList);
     var floats = FloatLegalization.Rewrite(intrinsic => Writes(intrinsic, profile, table));
     LibraryRewrite helpers = (expression, calls) => expression is IrIntrinsic intrinsic && !Writes(intrinsic, profile, table) ? Library(intrinsic, calls) : null;
-    return LibraryLegalization.Lower(SequenceFusion.Run(module), implementations, (expression, calls) => floats(expression, calls) ?? helpers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.None)), implementations, (expression, calls) => floats(expression, calls) ?? helpers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
 
   /// <summary>The helper of the library for an intrinsic the profile does not write, or <see langword="null"/> where there is none.</summary>

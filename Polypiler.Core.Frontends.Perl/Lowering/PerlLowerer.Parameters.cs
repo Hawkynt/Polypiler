@@ -44,7 +44,11 @@ internal sealed partial class PerlLowerer {
   private void RegisterCopies(string key, string package, string name, PerlSub sub) {
     if (this._callers is null || !this._callers.Copies.TryGetValue(key, out var copies))
       return;
-    foreach (var (index, type, suffix) in copies) {
+    // A sub only the file calls whose receiver its copies take is called through them alone (#1888).
+    if (!this._subs[key].IsPublic && copies.Any(copy => copy.Type.IsObject))
+      this._replaced.Add(key);
+    foreach (var (index, passed, suffix) in copies) {
+      var type = this.Current(passed);
       var copyName = $"{name}__{suffix}";
       var copyKey = package == "main" ? copyName : $"{package}::{copyName}";
       this._subs[copyKey] = (package, copyName, sub, false);
@@ -55,9 +59,19 @@ internal sealed partial class PerlLowerer {
   }
 
   /// <summary>
+  /// The method receivers (#1888) whose class the first lowering leaves to the callers: their method calls
+  /// lower to a placeholder there, and the file is lowered a second time, which types or refuses them.
+  /// </summary>
+  private readonly HashSet<PerlLexical> _deferredReceivers = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>Whether the first lowering left a method call to the callers, so that a second lowering must follow.</summary>
+  private bool _deferredCalls;
+
+  /// <summary>
   /// The type of a scalar parameter: <paramref name="resolved"/>, unless that is a scalar of any kind and
   /// the body uses the parameter as an array reference. Then it is a list, nested as deep as the body
   /// indexes it, of the element type its callers pass; of scalars of any kind where no caller says more.
+  /// A parameter the body calls methods on takes the class (or role) its callers pass (#1888).
   /// </summary>
   private IrType ProvenParameter(PerlSub sub, string package, string name, int index, PerlLexical? lexical, IrType resolved) {
     if (this._copyParameters.TryGetValue((package, name), out var copy) && copy.Index == index)
@@ -71,6 +85,8 @@ internal sealed partial class PerlLowerer {
     if (depth == 0)
       if (UsedAsHashReference(sub, lexical))
         type = IrType.Map(IrType.String, resolved, MapOrder.Insertion);
+      else if (UsedAsReceiver(sub, lexical) && this.IsCalled(name))
+        return this.ReceiverParameter(package, name, index, lexical, resolved);
       else
         return resolved;
     if (!this.IsCalled(name))
@@ -84,6 +100,49 @@ internal sealed partial class PerlLowerer {
     this._pending[(key, index)] = type.Kind;
     return type;
   }
+
+  /// <summary>
+  /// A parameter the body calls methods on (#1888): the class its callers pass, where they agree; a scalar
+  /// of any kind where some caller passes anything else. The first lowering records the parameter as
+  /// pending, of the kind of objects, and defers its method calls to the second.
+  /// </summary>
+  private IrType ReceiverParameter(string package, string name, int index, PerlLexical lexical, IrType resolved) {
+    var key = package == "main" ? name : $"{package}::{name}";
+    if (this._callers is not null && this._callers.Direct.TryGetValue((key, index), out var passed))
+      return this.Current(passed);
+    if (this._callers is null) {
+      this._pending[(key, index)] = IrTypeKind.Object;
+      this._deferredReceivers.Add(lexical);
+    }
+    return resolved;
+  }
+
+  /// <summary>
+  /// Whether the first lowering passes an object to a receiver parameter whose class the callers decide: the
+  /// call is only recorded there, and the second lowering passes the object to the parameter of its class.
+  /// </summary>
+  private bool DeferredReceiver(string key, int index, IrExpr argument)
+    => this._callers is null && argument.Type.IsObject && this._pending.TryGetValue((key, index), out var kind) && kind == IrTypeKind.Object;
+
+  /// <summary>The subs only the file calls whose copies take every call, which are not lowered themselves (#1888).</summary>
+  private readonly HashSet<string> _replaced = new(StringComparer.Ordinal);
+
+  /// <summary>
+  /// A type the first lowering found, in this lowering's declarations: the class or role of the same name,
+  /// which each lowering declares anew; any other type as it is.
+  /// </summary>
+  private IrType Current(IrType type) {
+    if (type.ClassType is { } found && this._classesByPkg.Values.FirstOrDefault(info => info.IrClass.Name == found.Name) is { } info)
+      return IrType.Object(info.IrClass);
+    if (type.InterfaceType is { } role && this._interfacesByPkg.Values.FirstOrDefault(candidate => candidate.Name == role.Name) is { } current)
+      return IrType.Object(current);
+    return type;
+  }
+
+  /// <summary>Whether a sub's body calls a method on a lexical: <c>$p-&gt;m(...)</c>.</summary>
+  private static bool UsedAsReceiver(PerlSub sub, PerlLexical lexical)
+    => PerlWalk.Descendants(sub.Body!, intoSubs: false).Any(node => node is PerlMethodCall { Invocant: PerlVariable { Sigil: '$' } variable }
+      && ReferenceEquals(variable.Lexical, lexical));
 
   /// <summary>
   /// The sub a call goes to: the copy made for the list type the call passes, else the sub itself. A list
