@@ -75,6 +75,15 @@ public static partial class IrInterpreter {
           throw new IrExitException((int)System.Convert.ToInt64(operands[0], System.Globalization.CultureInfo.InvariantCulture));
         case IrHostOp.Environment:
           return operands[0] is string name && host.Environment(name) is { } value ? value : NullReference.Value;
+        case IrHostOp.WallClock:
+          return host.WallClock;
+        case IrHostOp.LocalOffset:
+          return host.LocalOffset((long)operands[0]);
+        case IrHostOp.MonotonicClock:
+          return host.MonotonicClock;
+        case IrHostOp.Sleep:
+          host.Sleep((long)operands[0]);
+          return NullReference.Value;
         default:
           return host.Platform;
       }

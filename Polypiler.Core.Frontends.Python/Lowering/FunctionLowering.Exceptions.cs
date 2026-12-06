@@ -88,7 +88,7 @@ internal sealed partial class FunctionLowering {
   /// <c>finally</c> around all of it.
   /// </summary>
   private IEnumerable<IrStmt> Try(PyNode statement) {
-    if (this.Function.IsGenerator && statement.Nodes("handlers").Count > 0 && ContainsYield(statement.Nodes("body")))
+    if (this.Function.IsGenerator && statement.Nodes("handlers").Count > 0 && ScopeResolver.ContainsYield(statement.Nodes("body")))
       throw this.Refuse(statement, PythonFrontend.EscapingFunctionDescriptor, SubsetCheck.Escaping(this.Function.Name) + " (a yield inside a try with except: #760)");
 
     var body = this.Statements(statement.Nodes("body"));
@@ -199,13 +199,6 @@ internal sealed partial class FunctionLowering {
 
     return type;
   }
-
-  /// <summary>Whether statements hold a <c>yield</c> outside the functions nested in them.</summary>
-  private static bool ContainsYield(IReadOnlyList<PyNode> statements)
-    => statements.Any(statement => statement.Kind != "FunctionDef"
-      && (ScopeResolver.Expressions(statement).Any(expression => ScopeResolver.Walk(expression).Any(node => node.Kind is "Yield" or "YieldFrom"))
-        || ContainsYield(statement.Nodes("body")) || ContainsYield(statement.Nodes("orelse")) || ContainsYield(statement.Nodes("finalbody"))
-        || statement.Nodes("handlers").Any(handler => ContainsYield(handler.Nodes("body")))));
 
   /// <summary>
   /// A nested <c>def</c>: the function value assigned to the local that holds it, made where the

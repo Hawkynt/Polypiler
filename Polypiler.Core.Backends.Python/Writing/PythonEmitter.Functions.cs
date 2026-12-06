@@ -162,7 +162,7 @@ public static partial class PythonEmitter {
 
         var annotated = this._annotated.ToList();
         body.AddRange(this.Statements(lambda.Body.Statements));
-        if (lambda.Type.Signature!.Result == IrType.Void && body.Count > 0 && body[^1] is PyReturn { Value: null })
+        if (lambda.Type.Signature!.Result.Representation == IrType.Void && body.Count > 0 && body[^1] is PyReturn { Value: null })
           body.RemoveAt(body.Count - 1);
 
         return new PyFunctionDef(name, parameters, this.Annotation(lambda.Type.Signature!.Result), body);

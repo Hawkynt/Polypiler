@@ -302,7 +302,7 @@ public static partial class PythonEmitter {
     }
 
     /// <summary>The zero of a number type or <c>False</c>.</summary>
-    private PyExpression Zero(IrType type) => type.IsFloat ? new PyFloat(0.0) { Type = type } : type == IrType.Bool ? new PyBool(false) { Type = type } : new PyInt(0) { Type = type };
+    private PyExpression Zero(IrType type) => type.IsFloat ? new PyFloat(0.0) { Type = type } : type.Representation == IrType.Bool ? new PyBool(false) { Type = type } : new PyInt(0) { Type = type };
 
     /// <summary>
     /// A function with its parameters and result typed; a trailing <c>return</c> of a function without
@@ -337,7 +337,7 @@ public static partial class PythonEmitter {
         body.Add(new PyAssign(Name(this.LocalName(parameter)), new PyList([Name(this.LocalName(parameter))])));
 
       body.AddRange(this.FunctionBody(function));
-      if (result == IrType.Void && body.Count > 0 && body[^1] is PyReturn { Value: null })
+      if (result.Representation == IrType.Void && body.Count > 0 && body[^1] is PyReturn { Value: null })
         body.RemoveAt(body.Count - 1);
 
       if (this._assignedGlobals.Count > 0)

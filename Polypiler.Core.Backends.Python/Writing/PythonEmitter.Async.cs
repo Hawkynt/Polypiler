@@ -133,13 +133,13 @@ public static partial class PythonEmitter {
       }
 
       body.Add(new PyAssign(new PyAttribute(Name(fnName), "argtypes"), new PyList(argTypes)));
-      PyExpression restype = function.ReturnType == IrType.Void
+      PyExpression restype = function.ReturnType.Representation == IrType.Void
         ? new PyNone()
         : this.CTypeForMarshal(function.ReturnType, function.Result);
       body.Add(new PyAssign(new PyAttribute(Name(fnName), "restype"), restype));
 
       var rawCall = new PyCall(Name(fnName), callArgs);
-      if (function.ReturnType == IrType.Void) {
+      if (function.ReturnType.Representation == IrType.Void) {
         body.Add(new PyExpressionStatement(rawCall));
         body.AddRange(post);
       } else if (post.Count == 0 && function.Result.Kind == IrMarshalKind.Blittable) {
@@ -171,7 +171,7 @@ public static partial class PythonEmitter {
 
     /// <summary>The <c>ctypes</c> type expression for a field of a <c>ctypes.Structure</c>.</summary>
     private PyExpression CTypeForField(IrType type) {
-      if (type == IrType.Bool)
+      if (type.Representation == IrType.Bool)
         return CType("c_int32");
       if (type.StructType is { } nested)
         return Name(this.CStructClassName(nested));
@@ -205,7 +205,7 @@ public static partial class PythonEmitter {
 
       var integral = type.Integral;
       if (nativeSize)
-        return CType(integral == IrType.I64 ? "c_ssize_t" : "c_size_t");
+        return CType(integral.Representation == IrType.I64 ? "c_ssize_t" : "c_size_t");
 
       return integral.Kind switch {
         IrTypeKind.I8 => CType("c_int8"),
@@ -284,7 +284,7 @@ public static partial class PythonEmitter {
         PyExpression member = new PyAttribute(value, this._memberNames[field]);
         if (field.Type.StructType is { } nested)
           return this.ToCStruct(nested, member);
-        if (field.Type == IrType.Bool)
+        if (field.Type.Representation == IrType.Bool)
           return new PyConditional(member, Integer(1), Integer(0));
         return member;
       }).ToList();
@@ -298,7 +298,7 @@ public static partial class PythonEmitter {
         PyExpression member = new PyAttribute(value, this._memberNames[field]);
         if (field.Type.StructType is { } nested)
           return this.FromCStruct(nested, member);
-        if (field.Type == IrType.Bool)
+        if (field.Type.Representation == IrType.Bool)
           return new PyCall(Name("bool"), [member]);
         return member;
       }).ToList();
