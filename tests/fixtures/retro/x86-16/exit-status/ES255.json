@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "image": {
+    "path": "ES255.COM",
+    "sha256": "f59c9af2570ead1a4a4407d46b91351b5538df36908de184f9c8119b363c8b0e"
+  },
+  "container": "com",
+  "isa": "i8086",
+  "mode": "real16",
+  "loadAddress": "0x1100",
+  "entries": [
+    {
+      "name": "start",
+      "address": "0x1100",
+      "abi": "dos () -> u8"
+    }
+  ]
+}
