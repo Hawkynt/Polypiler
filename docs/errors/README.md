@@ -132,6 +132,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY0302](PLY0302.md) | error | 70 (InternalError) | `unsound fact: <domain> claims <fact> for <value> at <point>, observed <observed>` | ANA-FACADE |
 | [PLY0303](PLY0303.md) | error | 70 (InternalError) | `analysis '<analysis>' depends on itself through <path>` | ANA-MANAGER |
 | [PLY0304](PLY0304.md) | error | 70 (InternalError) | `stale fact: '<analysis>' result for '<function>' was read after the IR changed without invalidation` | ANA-MANAGER |
+| [PLY0354](PLY0354.md) | error | 70 (InternalError) | `pass '<id>' declared analysis '<analysis>' preserved but changed its result in '<function>'` | #157 |
 | [PLY0355](PLY0355.md) | error | 3 (UnsupportedConstruct) | `target profile '<language>/<profile>' has no cost profile` | OPT-COST |
 | [PLY0356](PLY0356.md) | error | 4 (InvalidSource) | `cost profile '<path>': <key>: <problem>` | OPT-COST |
 
@@ -140,6 +141,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | Code | Severity | Exit code | Message | Owner |
 | --- | --- | --- | --- | --- |
 | [PLY0400](PLY0400.md) | error | 10 (BudgetExceeded) | `the proof of <rule> ran out of its time limit of <milliseconds> ms before its work limit; the rewrite chosen would depend on the speed of the machine` | #1700 |
+| [PLY0401](PLY0401.md) | warning | — | `internal error in rule <rule> at <site>: <exception type>: <message>; the rewrite was not applied` | #1998 |
 
 ## PLY0700–PLY0799 · objects
 
@@ -495,6 +497,8 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY4009](PLY4009.md) | error | 4 (InvalidSource) | `address ranges '<a>' and '<b>' overlap at <address>` | MACH-REGIONS |
 | [PLY4010](PLY4010.md) | warning | — | `'<instruction>' at <where> accesses constant address <address>, which no declared region covers; treated as unknown memory` | MACH-REGIONS |
 | [PLY4011](PLY4011.md) | error | 4 (InvalidSource) | `address range '<name>' ends before it starts; or: address range '<name>' exceeds the <bits>-bit address space of '<isa>'` | MACH-REGIONS |
+| [PLY4023](PLY4023.md) | error | 4 (InvalidSource) | `volatile access of <type> cannot be resized to <type>` | #146 |
+| [PLY4024](PLY4024.md) | error | 4 (InvalidSource) | `'<operation>' in '<function>' cannot be applied to the volatile view <type>; expand it to single volatile accesses \| '<operation>' in '<function>' drops the volatile qualifier of <type>` | #146 |
 | [PLY4025](PLY4025.md) | error | 4 (InvalidSource) | `interrupt vector <vector> is outside 0..<last> for machine profile '<profile>'; or: trap kind '<kind>' requires a vector` | MACH-TRAP |
 | [PLY4026](PLY4026.md) | warning | — | `software interrupt <vector> at <where> has no service contract; all registers and unknown memory are assumed read and written` | MACH-TRAP |
 | [PLY4030](PLY4030.md) | error | 1 (EnvironmentError) | `machine vector file '<file>' is not valid: <reason>` | MACH-TRACE |

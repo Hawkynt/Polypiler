@@ -682,6 +682,7 @@ internal sealed partial class VbaLowerer {
 
   /// <summary>A member reached through a value: statically where it is a reference of a class, late-bound otherwise.</summary>
   private (List<IrStmt> Statements, VbaValue? Value) Through(VbaValue receiver, string name, Access access, IReadOnlyList<VbaExpr> arguments, VbaExpr? value, int line, object? site) {
+    this.RefuseErrObject(arguments, line);
     receiver = this.Known(receiver);
     if (receiver.Type is { IsObject: true, Class: { } type }) {
       var info = this._classes[type.Name];
@@ -777,11 +778,19 @@ internal sealed partial class VbaLowerer {
           return ([new IrExprStmt(this.Invoke(body.Method, receiver, arguments, site, line).Call)], empty);
         return ([], Value(this.Invoke(body.Method, receiver, arguments, site, line)));
       case Access.Get when member.Get is { } get && (get.IsPublic || inside):
+        // Arguments to a property of a match that takes none go to the default member of its value, as
+        // COM's do: m.SubMatches(0) (#1895). A class of the script raises 450 there, as cscript does.
+        if (get.Arity == 0 && arguments.Count > 0 && this.RegExpTypeName(info) is not null)
+          return ([], this.DefaultOf(Value(this.Invoke(get.Method, receiver, [], site, line)), arguments, line));
         return arguments.Count == get.Arity ? ([], Value(this.Invoke(get.Method, receiver, arguments, site, line))) : Raise(450);
       default:
         return Raise(438);
     }
   }
+
+  /// <summary>The default member of a value read with arguments already lowered, decided when it runs.</summary>
+  private VbaValue DefaultOf(VbaValue value, IReadOnlyList<VbaValue> arguments, int line)
+    => new(this.ObjectHelper(this.DefaultHelper(Access.Get, arguments.Count), [this.Box(value, line), .. arguments.Select(argument => this.Box(argument, line))]), VbaType.Variant) { Tags = this.Outside };
 
   /// <summary>The statement that raises a runtime error of VBScript by its number.</summary>
   private IrStmt RaiseStatement(int number) => new IrExprStmt(this.ObjectHelper("PlyRaise", new IrConst(IrType.I32, number), new IrStrConst(ObjectError(number))));
@@ -866,6 +875,7 @@ internal sealed partial class VbaLowerer {
   /// reference of a class that has one, late-bound otherwise, which raises 438 for a class without one.
   /// </summary>
   private VbaValue DefaultCall(VbaValue receiver, IReadOnlyList<VbaExpr> arguments, int line) {
+    this.RefuseErrObject(arguments, line);
     if (receiver.Type is { IsObject: true, Class: { } type } && this._classes[type.Name].Default is { } member)
       return this.Through(receiver, member, Access.Get, arguments, line, null);
 

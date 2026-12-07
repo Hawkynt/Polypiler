@@ -161,6 +161,9 @@ internal sealed record VbsNullLit(int Line, int Column) : VbsExpr(Line, Column);
 
 internal sealed record VbsNothingLit(int Line, int Column) : VbsExpr(Line, Column);
 
+/// <summary>An argument left out between commas, <c>F(1, , 3)</c> or <c>MsgBox x, , t</c> (#1923).</summary>
+internal sealed record VbsOmitted(int Line, int Column) : VbsExpr(Line, Column);
+
 internal sealed record VbsIdentExpr(string Name, int Line, int Column) : VbsExpr(Line, Column);
 
 /// <summary>The object a <c>.Member</c> with nothing before it is a member of: the subject of the innermost <c>With</c> (#1881).</summary>

@@ -130,7 +130,7 @@ public static partial class CSharpEmitter {
   };
 
   /// <summary>The keyword of a scalar IR type in C#, such as <c>uint</c> for <c>u32</c>.</summary>
-  internal static string Keyword(IrType type) => _types[type.Kind];
+  internal static string Keyword(IrType type) => type.Logical == IrLogicalType.Char ? "char" : _types[type.Kind];
 
   /// <summary>Says why a module cannot be emitted for the default profile.</summary>
   /// <param name="module">The module to check.</param>
@@ -926,7 +926,7 @@ public static partial class CSharpEmitter {
         : type.IsPointer ? this.TypeName(type.Element!) + "*"
         : type.IsAsync ? this.AsyncTypeName(type)
         : type.UnionType is { } union ? this.UnionName(union)
-        : type.Element is null ? _types[type.Kind] : this.TypeName(type.Element) + "[]";
+        : type.Element is null ? Keyword(type) : this.TypeName(type.Element) + "[]";
 
     /// <summary>The statements of a block, which is a block to C# as well: a declaration space of its own.</summary>
     private List<CsStatement> Statements(IrBlock block) {
@@ -1085,6 +1085,8 @@ public static partial class CSharpEmitter {
         case IrGlobalAssign assign:
           var global = this.GlobalName(assign.Global);
           return new CsAssignment(global, "=", this.Stored(assign.Value));
+        case IrStore store when store.Array.Type.IsVolatile:
+          return this.VolatileStore(store);
         case IrStore store when this.Segmented(store.Array):
           return this.SegmentStore(store);
         case IrStore store:
@@ -1222,7 +1224,7 @@ public static partial class CSharpEmitter {
     private static System.Numerics.BigInteger Number(IrType type, long value) => (System.Numerics.BigInteger)IrOperators.Number(type, value);
 
     /// <summary>A constant where C# knows its type: an integer as its digits, anything else as its literal.</summary>
-    private static CsExpression Bare(IrType type, long value) => type.IsInteger ? new CsIntegerLiteral(Number(type, value)) { Type = type } : Literal(type, value).Node;
+    private static CsExpression Bare(IrType type, long value) => type.IsInteger && type.Logical != IrLogicalType.Char ? new CsIntegerLiteral(Number(type, value)) { Type = type } : Literal(type, value).Node;
 
     /// <summary>
     /// A constant as an expression of exactly its type: a suffix where C# has one, a cast for the
@@ -1237,6 +1239,10 @@ public static partial class CSharpEmitter {
         var real = Real(type, IrOperators.Float(type, value));
         return (real, CSharpPrinter.Precedence(real) < 15 ? Unary : Primary);
       }
+
+      // A character as itself (ADR 0011): C# keeps char apart from ushort.
+      if (type.Logical == IrLogicalType.Char)
+        return (new CsCharLiteral((char)value) { Type = type }, Primary);
 
       var number = Number(type, value);
       var binding = number.Sign < 0 ? Unary : Primary;
@@ -1344,6 +1350,8 @@ public static partial class CSharpEmitter {
           var condition = this.Operand(choice.Condition, Unary);
           var whenTrue = this.Operand(choice.WhenTrue, Unary);
           return (new CsConditional(condition, whenTrue, this.Operand(choice.WhenFalse, Unary)), Loose);
+        case IrArrayLoad load when load.Array.Type.IsVolatile:
+          return (this.VolatileLoad(load), Primary);
         case IrArrayLoad load when this.Segmented(load.Array):
           return (this.SegmentElement(load), Primary);
         case IrArrayLoad load:
@@ -1442,9 +1450,11 @@ public static partial class CSharpEmitter {
     private (CsExpression Node, int Binding) Convert(IrConvert conversion) {
       var from = conversion.Operand.Type;
       var to = conversion.Type;
-      // A change of the logical type alone changes no bit (ADR 0011).
+      // A change of the logical type alone changes no bit (ADR 0011); C# casts between char and ushort, which it keeps apart.
       if (from.Representation == to.Representation)
-        return this.Expression(conversion.Operand);
+        return from.Logical != to.Logical && (from.Logical == IrLogicalType.Char || to.Logical == IrLogicalType.Char)
+          ? (new CsCast(new CsType(this.TypeName(to)), this.Operand(conversion.Operand, Cast)), Cast)
+          : this.Expression(conversion.Operand);
 
       if (from.IsBigInt || to.IsBigInt)
         return this.BigConvert(conversion);

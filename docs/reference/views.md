@@ -42,6 +42,22 @@ as `IrTypeKind.Memory` and `IrTypeKind.ReadOnlyMemory`.
   wherever they take a `u8[]`. On a view, a value outside it traps with `ArgumentOutOfRange`, as
   `BinaryPrimitives` on a span throws.
 
+- **Volatile views.** `volatile span<T>` and `volatile readonly span<T>` (#146), like `volatile T*`
+  in C: every load and store through one is a volatile access of its elements. The optimizer never
+  removes, merges, duplicates or moves one across another access of the same elements or across another
+  volatile access, and the effect summary records it as a read and a write
+  ([ADR 0012](../adr/0012-ir-effect-model.md)). A plain view passes where a volatile one is expected;
+  `ViewOf` and `Slice` may add the qualifier, never drop it. The verifier refuses what would break single
+  accesses at the source's width: a bulk operation (`ViewCopy`, `ViewTryCopy`, `ViewFill`, `ViewEqual`,
+  `ViewToArray`) on a volatile view and a view or pointer made from one without the qualifier are
+  `PLY4024`; a `Reinterpret`, `PointerCast` or endian load or store that reads the elements at another
+  width is `PLY4023`. A pointer is volatile the same way (`volatile i32*`). C# writes each access with
+  `Volatile.Read`/`Volatile.Write` (below), C++ a span of volatile elements (`std::span<volatile T>`,
+  `PlySpan<volatile T>` on C++17). JavaScript, Python, Rust, Perl, Batch, MSIL, the JVM and VBScript have
+  no volatile access in their backends yet and refuse each volatile type by name, rather than write plain
+  accesses their compilers may merge or hoist. C++'s `p[i]++` through a volatile pointer, on its own as a
+  statement, is one volatile read and one volatile write; one whose value is used is refused.
+
 ## Operations
 
 | IR | Arguments | Trap |
@@ -126,6 +142,7 @@ or a closure is not imported yet. `for…of` over a plain `Array` is refused.
 | `ViewCopy`, `ViewTryCopy`, `ViewFill`, `ViewEqual`, `ViewToArray` | helpers (`Array.Copy` handles the overlap, `EqualityComparer<T>.Default` compares) | `CopyTo`, `TryCopyTo`, `Fill`, `MemoryExtensions.SequenceEqual`, `ToArray` |
 | `Reinterpret` | helper `ViewCast<TFrom, TTo>`: a copy through `Buffer.BlockCopy` | `MemoryMarshal.Cast<TFrom, TTo>` |
 | endian loads and stores on a view | helpers `LoadView`, `StoreView` | `BinaryPrimitives.Read…(v.Slice(i))`; a store through helper `StoreSpan`, which evaluates the value before it checks |
+| element load and store on a volatile view | `Thread.VolatileRead(ref v.Array[ViewIndex(v, i)])` and `Thread.VolatileWrite` up to `net3.5`, `Volatile.Read` and `Volatile.Write` from `net4.6` on | `Volatile.Read(ref v[i])`, `Volatile.Write(ref v[i], x)`; a read-only span through `MemoryMarshal.CreateSpan(ref MemoryMarshal.GetReference(v), v.Length)[i]` |
 
 `Span<T>`, `MemoryExtensions`, `MemoryMarshal` and `BinaryPrimitives` are part of .NET Standard 2.1
 and absent from its 2.0 (the reference assemblies, checked on 2026-11-14). Every C# profile from C# 8

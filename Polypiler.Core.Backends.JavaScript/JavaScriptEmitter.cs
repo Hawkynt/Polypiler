@@ -159,6 +159,11 @@ public static partial class JavaScriptEmitter {
     if (problems.Count > 0)
       return problems;
 
+    // A typed array's element may be read once for the whole loop: JavaScript has no volatile access yet (#146, #2051).
+    var volatiles = IrVolatileTypes.Of(module);
+    if (volatiles.Count > 0)
+      return [.. volatiles.Select(use => InexpressibleDescriptor.At($"'volatile access through {use.Type}' cannot be expressed in JavaScript profile '{profile.LevelName}'") with { Cause = $"function {use.Function}" })];
+
     var writer = new Writer(profile, capabilities ?? JavaScriptCapabilities.Standard);
     writer.Module(module);
     return writer.Problems;

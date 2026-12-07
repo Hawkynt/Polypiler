@@ -192,8 +192,13 @@ The machine lifter emits these targets on the IR operations it makes. The mappin
      now remove an unused stable read such as the platform name, and an unused clock read once a
      clock operation exists. The golden fragment states each translation that newly loses a dead
      read.
-  3. Add volatile accesses and the MachineIR mapping, together with #146. Until then `volatile` is in
-     the vocabulary, but nothing makes a volatile access.
+  3. Add volatile accesses and the MachineIR mapping, together with #146. Volatile is a qualifier of
+     the pointer and view types, as C's `volatile int*` is: every load and store through such a type is
+     a volatile access of its elements, recorded in the summary's `Volatile` set besides its read and
+     write. `VolatileContract` answers what a transformation may do with one, the verifier refuses bulk
+     and resized accesses (`PLY4023`, `PLY4024`), and `MachineChannelTargets` in
+     `Polypiler.Core.MachineSemantics` is the table of §5. The first producer is C++'s `volatile` on a
+     pointer.
 - `Clock` and `Random` are in the vocabulary, with their rows above, before the IR has an operation
   that reads them; the operations of #1885 (`Timer`, `Rnd`) add their rows to the host table when they
   land: `Timer` a `Clock` read, `Rnd` and `Randomize` a `Random` `ReadWrite`.

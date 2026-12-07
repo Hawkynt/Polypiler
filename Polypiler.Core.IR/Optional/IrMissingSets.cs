@@ -226,6 +226,134 @@ public static class IrMissingSets {
   }
 
   /// <summary>
+  /// The sets of a module that <see cref="ToVariants"/> cannot write as a variant: an optional whose
+  /// value has no tag of the variant, such as a struct, or that a field of a declaration holds.
+  /// </summary>
+  /// <param name="module">The module.</param>
+  /// <param name="backend">The name of the backend, as <c>--to</c> names it.</param>
+  /// <returns>The refusals; empty where every set becomes a variant.</returns>
+  public static IReadOnlyList<Diagnostic> VariantRefusals(IrModule module, string backend) {
+    ArgumentNullException.ThrowIfNull(module);
+    var found = new List<string>();
+    foreach (var type in Types(module))
+      Untagged(type, found);
+
+    return [.. FieldRefusals(module, backend),
+      .. found.Select(type => UnwrittenDescriptor.At($"'{type}', an optional of several missing values, cannot be written by the {backend} backend: its value has no variant to hold it"))];
+  }
+
+  private static void Untagged(IrType type, List<string> found) {
+    if (IsSet(type) && IrVariants.TagOf(type.Underlying!) is null && !found.Contains(type.ToString()))
+      found.Add(type.ToString());
+
+    foreach (var part in Parts(type))
+      Untagged(part, found);
+  }
+
+  /// <summary>
+  /// The module with every optional of several missing values written as a variant, for a backend
+  /// that writes variants but not such optionals (#2029): a variant holds <c>Empty</c>, <c>Null</c> and
+  /// <c>undefined</c> as tags of their own, so nothing is lost. None is the variant of its missing value,
+  /// some the variant of the value, a test for none a test of the tag against the missing values it asks
+  /// for, unwrap the payload of the value's tag and <c>??</c> the fallback where the tag is a missing
+  /// one. A variable that starts without a value starts as the first missing value of its set, as the
+  /// optional does. Every set must have a tag for its value and no field may hold one
+  /// (<see cref="VariantRefusals"/>).
+  /// </summary>
+  /// <param name="module">The module.</param>
+  /// <param name="written">
+  /// For a backend that writes only some optionals of one missing value, the ones it writes: every
+  /// other optional whose value has a tag becomes a variant too, as in Visual Basic and VBScript, where
+  /// the value was a <c>Variant</c> to begin with. <see langword="null"/>, the default, changes only the
+  /// sets.
+  /// </param>
+  /// <returns>The module.</returns>
+  /// <exception cref="ArgumentException">A set cannot be written as a variant.</exception>
+  public static IrModule ToVariants(IrModule module, Func<IrType, bool>? written = null) {
+    ArgumentNullException.ThrowIfNull(module);
+    bool Held(IrType type) => IsSet(type)
+      || (written is not null && type.IsOptional && !written(type) && IrVariants.TagOf(type.Underlying!) is not null);
+    bool Holds(IrType type) => Held(type) || Parts(type).Any(Holds);
+    if (!Types(module).Any(Holds))
+      return module;
+
+    if (VariantRefusals(module, "variant").FirstOrDefault() is { } refusal)
+      throw new ArgumentException(refusal.Message, nameof(module));
+
+    // A variable of a set that starts without a value starts as the first missing value of its set,
+    // not as the variant's Empty: made explicit while the set is still known.
+    IrStmt Started(IrStmt statement) => statement is IrDeclare { Initializer: null } declare && Held(declare.Local.Type)
+      ? new IrDeclare(declare.Local, new IrNone(declare.Local.Type))
+      : statement;
+    var starts = new IrGenerics.Rewriter(type => type, name => name, _ => null) { AfterStatement = Started };
+    module = module with { Functions = [.. module.Functions.Select(starts.Function)] };
+
+    IrType Type(IrType type) => Held(type) ? IrType.Variant
+      : type.Signature is { } signature ? IrType.Function(new IrFunctionType([.. signature.Parameters.Select(Type)], Type(signature.Result)))
+      : type.Element is { } element && type.Kind is IrTypeKind.Array or IrTypeKind.List ? (type.IsList ? IrType.List(Type(element)) : IrType.Array(Type(element)))
+      : type.Element is { } value && type.Kind == IrTypeKind.Map ? IrType.Map(Type(type.Key!), Type(value), type.Order)
+      : type.Element is { } member && type.Kind == IrTypeKind.Set ? IrType.Set(Type(member), type.Order)
+      : type;
+
+    var temporaries = new List<IrLocal>();
+    IrExpr After(IrExpr expression) => expression switch {
+      IrNone none when none.Type.IsVariant => Absent(none.Missing),
+      IrSome some when Held(some.Type) => new IrVariantOf(IrVariants.TagOf(some.Value.Type)!.Value, some.Value),
+      IrIsNone test when test.Value.Type.IsVariant => Tagged(Once(test.Value, temporaries), test.Missing == IrMissing.None ? IrMissings.All : test.Missing),
+      IrUnwrap unwrap when unwrap.Value.Type.IsVariant => new IrVariantValue(unwrap.Value, IrVariants.TagOf(unwrap.Type)!.Value) { IsTested = unwrap.IsTested },
+      IrCoalesce coalesce when coalesce.Value.Type.IsVariant => Fallen(coalesce, temporaries),
+      IrLambda lambda => IrOptionalReferences.Claimed(lambda, temporaries),
+      _ => expression
+    };
+
+    var rewriter = new IrGenerics.Rewriter(Type, name => name, _ => null) { After = After };
+    var globals = new Dictionary<IrGlobal, IrGlobal>(ReferenceEqualityComparer.Instance);
+    foreach (var global in module.Globals)
+      globals[global] = Held(global.Type)
+        ? global with { Type = IrType.Variant, Initializer = Absent(IrMissings.First(global.Type.Missing)) }
+        : global with { Type = Type(global.Type), Initializer = global.Initializer is { } initializer ? rewriter.Expression(initializer) : null };
+
+    rewriter.Globals = globals;
+    var functions = new List<IrFunction>();
+    foreach (var function in module.Functions) {
+      temporaries.Clear();
+      var rewritten = rewriter.Function(function);
+      functions.Add(temporaries.Count == 0 ? rewritten : rewritten with {
+        Locals = [.. rewritten.Locals, .. temporaries],
+        Body = new IrBlock([.. temporaries.Select(local => (IrStmt)new IrDeclare(local, null)), .. rewritten.Body.Statements])
+      });
+    }
+
+    return module with { Functions = functions, Globals = [.. module.Globals.Select(global => globals[global])] };
+  }
+
+  /// <summary>The variant of one missing value.</summary>
+  private static IrVariantOf Absent(IrMissing missing) => new(missing switch {
+    IrMissing.Null => IrVariantTag.Null,
+    IrMissing.Undefined => IrVariantTag.Undefined,
+    _ => IrVariantTag.Empty
+  }, null);
+
+  /// <summary>Whether a variant holds one of the missing values of a set: its tag is one of theirs, the variant read once.</summary>
+  private static IrExpr Tagged((IrExpr First, IrExpr Again) value, IrMissing set) {
+    var (first, again) = value;
+    IrExpr? test = null;
+    foreach (var missing in new[] { IrMissing.Null, IrMissing.Undefined, IrMissing.Empty }.Where(missing => (set & missing) != 0)) {
+      var one = new IrBinary(IrBinaryOp.Equal, new IrVariantTagOf(test is null ? first : again), new IrConst(IrType.I32, (long)Absent(missing).Tag));
+      test = test is null ? one : new IrBinary(IrBinaryOp.LogicalOr, test, one);
+    }
+
+    return test!;
+  }
+
+  /// <summary><c>x ?? f</c> of a variant: <c>f</c> where it holds a missing value; else <c>x</c> itself where the fallback is a set too, or its value.</summary>
+  private static IrConditional Fallen(IrCoalesce coalesce, List<IrLocal> temporaries) {
+    var (first, again) = Once(coalesce.Value, temporaries);
+    var held = coalesce.Fallback.Type.IsVariant ? again : new IrVariantValue(again, IrVariants.TagOf(coalesce.Type)!.Value) { IsTested = true };
+    return new IrConditional(Tagged((first, again), IrMissings.All), coalesce.Fallback, held);
+  }
+
+  /// <summary>
   /// The module with every public function that takes or gives an optional of several missing values
   /// behind a public function of the same name that takes and gives the optional of <c>null</c> alone,
   /// as a caller of the target has it: <c>null</c> in is the first missing value of the set, any missing

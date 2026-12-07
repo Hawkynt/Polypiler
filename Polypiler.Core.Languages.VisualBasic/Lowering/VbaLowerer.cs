@@ -96,14 +96,17 @@ internal sealed partial class VbaLowerer(string file, List<Diagnostic> diagnosti
     this._hasClasses = parsed.Declarations.OfType<VbaClassDeclaration>().Any();
     this._hasCurrency = MakesCurrency(parsed);
     // A dictionary's Keys and Items are arrays in a Variant (#1846); so is a fixed array passed to a procedure (#1886).
-    this._hasSequences = this.Script && (MakesSequence(parsed) || PassesFixedArray(parsed) || this.Dictionary is not null);
+    this._hasSequences = this.Script && (MakesSequence(parsed) || PassesFixedArray(parsed) || this.Dictionary is not null || this.ArrayList is not null || this.RegExp is not null || this.FileObjects is not null);
     if (this._hasSequences)
       CollectArrayNames(parsed, this._arrayNames);
     parsed = this.HoldReplacedArrays(parsed);
     this.NameClasses(parsed.Declarations.OfType<VbaClassDeclaration>());
     this._dictionary = this.Dictionary is { } dictionary ? this._classes[dictionary] : null;
     this._fileSystem = this.FileSystem is { } system ? this._classes[system] : null;
+    this._arrayList = this.ArrayList is { } arrayList ? this._classes[arrayList] : null;
     this._textStream = this.TextStream is { } stream ? this._classes[stream] : null;
+    this.NameFileObjects();
+    this.NameRegExp();
     this.RefuseFileSystem(parsed);
     this.PrepareErr(parsed.Declarations);
     var name = parsed.Name ?? Path.GetFileNameWithoutExtension(file);
@@ -150,7 +153,7 @@ internal sealed partial class VbaLowerer(string file, List<Diagnostic> diagnosti
     var globals = this._globals.Values.Select(global => global.Global);
     if (this._state is { } state)
       globals = globals.Append(state);
-    return globals.Concat(this.ErrGlobals()).Concat(this.PrintGlobals()).Concat(this.StdInGlobals());
+    return globals.Concat(this.ErrGlobals()).Concat(this.PrintGlobals()).Concat(this.StdInGlobals()).Concat(this.RndGlobals());
   }
 
   /// <summary>The constants of the module as the constants of the IR's module, each a number, a truth value or a string.</summary>
@@ -214,6 +217,7 @@ internal sealed partial class VbaLowerer(string file, List<Diagnostic> diagnosti
         break;
       case VbaClassDeclaration type:
         this.DeclareClass(type, procedures);
+        this.ExecuteOf(type);
         break;
       case VbaUnsupportedDeclaration unsupported:
         throw this.Unsupported(unsupported.Line, unsupported.Construct);

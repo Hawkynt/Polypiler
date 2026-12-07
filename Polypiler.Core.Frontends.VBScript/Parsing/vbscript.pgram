@@ -354,7 +354,7 @@ UpperBounds[List<VbsExpr>]: !')' f=&&(Bound) r=(',' e=&&(Bound) { e })* { Gather
 @remove Subject
 @replace CallTail[VbsCallTail]:
     | '=' v=&&(Expression) { new VbsCallTail(true, [v]) }
-    | !(LINEEND | ':' | 'Else') f=&&(Expression) r=(',' x=&&(Expression) { x })* { new VbsCallTail(false, Gathered(f, r)) }
+    | !(LINEEND | ':' | 'Else') f=&&(Argument) r=(',' x=&&(Argument) { x })* { new VbsCallTail(false, Gathered(f, r)) }
     | &&(HERE) { new VbsCallTail(false, null) }
 
 # ---------------------------------------------------------------- Expressions (VBScript 5.8 precedence, lowest first)
@@ -391,7 +391,10 @@ UpperBounds[List<VbsExpr>]: !')' f=&&(Bound) r=(',' e=&&(Bound) { e })* { Gather
 @replace Postfix[VbsExpr]: p=&&(Primary) s=[Suffix+] { Suffixes(p, s) }
 @replace Suffix[VbsSuffix]:
     | '.' n=&&(MemberName) { new VbsSuffix(n, null) }
-    | '(' a[List<VbsExpr>]=(!')' f=&&(Expression) r=(',' x=&&(Expression) { x })* { Gathered(f, r) })? &&(ExpectedClose) { new VbsSuffix(null, a ?? []) }
+    | '(' a[List<VbsExpr>]=(!')' f=&&(Argument) r=(',' x=&&(Argument) { x })* { Gathered(f, r) })? &&(ExpectedClose) { new VbsSuffix(null, a ?? []) }
+# An argument left out before a ',' is an omitted one (#1923); the last argument is never left out,
+# which cscript's parser takes for a syntax error.
+@add Argument[VbsExpr]: &',' t=&&(HERE) { new VbsOmitted(t.Line, t.Column) } | &&(Expression)
 @replace MemberName[VBScriptToken]: MEMBER | &&(HERE) { this.Missing("expected member name after '.', found '" + this.Peek().Text + "'") }
 
 @replace Primary[VbsExpr]:

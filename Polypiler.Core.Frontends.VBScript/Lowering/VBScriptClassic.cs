@@ -315,6 +315,7 @@ internal static class VBScriptClassic {
     VbsEmptyLit empty => new VbaEmpty(empty.Line),
     VbsNullLit none => new VbaNull(none.Line),
     VbsNothingLit nothing => new VbaNothing(nothing.Line),
+    VbsOmitted omitted => new VbaOmitted(omitted.Line),
     VbsMeExpr me => new VbaMe(me.Line),
     VbsIdentExpr name => new VbaName(name.Name, "", name.Line),
     // A unary plus is its operand, as the classic parser reads it.

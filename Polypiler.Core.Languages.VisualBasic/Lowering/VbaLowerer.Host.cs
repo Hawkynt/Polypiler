@@ -30,6 +30,28 @@ internal sealed partial class VbaLowerer {
     return new IrWriteLine(text);
   }
 
+  /// <summary>
+  /// <c>MsgBox</c> as a statement (#1923): cscript opens a modal dialog, which a console translation has
+  /// no form of. The host model writes the prompt to standard output as <c>WScript.Echo</c> writes a
+  /// value, after the buttons, the title, the help file and the context are evaluated, in order, and
+  /// dropped. Its value, the button pressed, is refused where it is used.
+  /// </summary>
+  private IEnumerable<IrStmt> MsgBox(IReadOnlyList<VbaExpr> arguments, int line) {
+    if (arguments.Count == 0 || arguments[0] is VbaOmitted)
+      throw this.Unresolved(line, "MsgBox without a prompt");
+    if (arguments.Count > 5)
+      throw this.Unresolved(line, $"MsgBox takes at most 5 arguments, not {arguments.Count}");
+
+    var prompt = this.Temporary(IrType.String, this.Echoed(this.LetValue(this.Expression(arguments[0])), line));
+    foreach (var argument in arguments.Skip(1).Where(argument => argument is not VbaOmitted)) {
+      var value = this.Expression(argument);
+      if (!Pure(value.Expr))
+        this._pending.Add(new IrExprStmt(value.Expr));
+    }
+
+    return [new IrWriteLine(new IrLocalRef(prompt))];
+  }
+
   /// <summary>The text the host writes a value as.</summary>
   private IrExpr Echoed(VbaValue value, int line) {
     if (value.Type.Kind == VbaKind.Boolean && !value.Type.IsVariant)

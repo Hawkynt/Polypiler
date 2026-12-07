@@ -134,6 +134,13 @@ public static class ManifestWriter {
       ["disabled"] = Strings(manifest.Optimization.Disabled),
       ["passes"] = List(manifest.Optimization.Passes, pass => new JsonObject { ["id"] = pass.Id, ["proofClass"] = pass.ProofClass })
     };
+    if (manifest.Compatibility is { } compatibility)
+      root["compatibility"] = new JsonObject {
+        ["level"] = compatibility.Level,
+        ["floatingPoint"] = compatibility.FloatingPoint,
+        ["kept"] = Strings(compatibility.Kept)
+      };
+
     root["warnings"] = List(manifest.Warnings, Message);
     root["toolchains"] = List(manifest.Toolchains.OrderBy(toolchain => toolchain.Key, StringComparer.Ordinal), toolchain => new JsonObject {
       ["key"] = toolchain.Key, ["version"] = toolchain.Version
