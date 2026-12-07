@@ -505,6 +505,27 @@ Explicit` too, as cscript does ([#1891](https://github.com/Hawkynt/Polypiler/iss
 procedure or a method, a local of it, unless the script, the class or the procedure already has
 the name. A name both resized and assigned is declared once, as the array.
 
+`ADODB.Stream` ([#1924](https://github.com/Hawkynt/Polypiler/issues/1924)) is made by `CreateObject`
+as a text stream. Its class, in `Lowering/VBScriptAdoStream.cs`, is VBScript too, and `TypeName` gives
+it as `Stream`. It keeps the stream's text and the position of the next character in fields.
+- `Charset` is `Unicode` until it is set. A file is read and written in `utf-8`, with its byte order
+  mark skipped where it is read and written where the file is saved, in `iso-8859-1`, or in
+  `Unicode`, UTF-16 little-endian: the mark `FF FE` written, skipped where it is read, a last odd byte
+  dropped. Another charset raises 3001 where a file is loaded or saved; a literal one is refused by name.
+- `Type` is 2 (`adTypeText`); setting it to anything else raises 3001, a literal one is refused.
+- `Open`, `Close`, `State`, `EOS`, `LoadFromFile`, `ReadText` (all of it, -1 or a count),
+  `WriteText` (with `adWriteLine`, a CRLF) and `SaveToFile` (with `adSaveCreateOverWrite`).
+- A member of a closed stream raises 3704, `Open` of an open one 3705, a file that cannot be read
+  3002, and `SaveToFile` onto a file without `adSaveCreateOverWrite` 3004.
+- A line keeps its separator: nothing is translated.
+- `Read`, `Write`, `Position`, `Size`, `LineSeparator`, `SkipLine`, `CopyTo`, `Flush`, `SetEOS`,
+  `Mode`, `Cancel` and `ReadText` of a line (-2) are refused by name, unless a class of the script
+  has a member of that name.
+
+The members reach the host's files through `PlyIrFileKind`, `PlyIrFileLoad` and `PlyIrFileSave`,
+which only a member of the class can call. Wine's msado15 has no `LoadFromFile`, so the rows follow
+Microsoft's ADO reference and compare with cscript on the Windows job only.
+
 A dynamic array of the module (`Dim y()` outside a procedure) takes a `ReDim`, with or without
 `Preserve`, at the top of the script, in a procedure or in a method of a class
 ([#1768](https://github.com/Hawkynt/Polypiler/issues/1768)). A `ReDim` replaces such an array, but an
