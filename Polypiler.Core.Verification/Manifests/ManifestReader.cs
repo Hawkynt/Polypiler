@@ -120,6 +120,9 @@ public static class ManifestReader {
       Caveats = List(root["caveats"], Message),
       Optimization = new(Text(optimization, "level"), Strings(optimization["disabled"]),
         List(optimization["passes"], pass => new ManifestPass(Text(pass, "id"), Text(pass, "proofClass")))),
+      Compatibility = root["compatibility"] is { } compatibility
+        ? new(Text(compatibility, "level"), Text(compatibility, "floatingPoint"), Strings(compatibility["kept"]))
+        : null,
       Warnings = List(root["warnings"], Message),
       Toolchains = List(root["toolchains"], toolchain => new ManifestToolchain(Text(toolchain, "key"), Text(toolchain, "version"))),
       Build = root["build"] is { } build ? new(Text(build, "toolchain"), Text(build, "command"), Int(build, "exitCode")) : null,
