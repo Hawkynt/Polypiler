@@ -1,0 +1,9 @@
+STRINGS.BAS and STRINGS.expected are copied unchanged from PB-Compiler, part of Hawkynt/PB-Compiler
+(https://github.com/Hawkynt/PB-Compiler), commit 0d73acbea185a2597357d53f7ce9acb44758ba76:
+
+  tests/STRINGS.BAS       sha256 297408757eb7c533d7b00e3ea39f5f16db6642cd91aa782a8dfd561f6aa8d9fb
+  tests/STRINGS.expected  sha256 d56d821eec8dcb296e60ab605fc2ef9799c03e1f59dbfa490ed0534293487b53
+
+STRINGS.expected is what the PowerBASIC program prints; the byte-string operations of STRINGS.BAS are
+re-expressed on string<latin1> in Polypiler.Tests/IR/StringTests.cs. PB-Compiler is licensed under the
+GNU Lesser General Public License, version 3 or later.

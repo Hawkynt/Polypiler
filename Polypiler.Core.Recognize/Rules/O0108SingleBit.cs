@@ -39,12 +39,12 @@ public sealed class O0108SingleBit : ExpressionRule {
     };
     if (candidate is null) {
       if (reason is not null)
-        context.Note?.Invoke($"O0108 not applied: {reason}");
+        context.Refuse("O0108", reason);
       return null;
     }
 
     if (!IrShape.IsTrapFree(expression)) {
-      context.Note?.Invoke("O0108 not applied: operand may trap or have effects");
+      context.Refuse("O0108", "operand may trap or have effects");
       return null;
     }
 

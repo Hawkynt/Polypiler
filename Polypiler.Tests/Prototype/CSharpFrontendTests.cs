@@ -231,7 +231,7 @@ public sealed class CSharpFrontendTests {
   [TestCase("byte", "u8")]
   [TestCase("short", "i16")]
   [TestCase("ushort", "u16")]
-  [TestCase("char", "u16")]
+  [TestCase("char", "u16'Char")]
   [TestCase("int", "i32")]
   [TestCase("uint", "u32")]
   [TestCase("long", "i64")]
@@ -435,7 +435,7 @@ public sealed class CSharpFrontendTests {
       + "public static long F(int i) => K + L; public static double G() => B ? H : X; public static uint I(int i) => T[i] + (uint)Snippet.T.Length;");
     Assert.That(module.Constants.Select(constant => (constant.Name, constant.Type.ToString(), string.Join(",", constant.Values))), Is.EqualTo(new[] {
       ("K", "i32", "2"), ("L", "i64", "3"), ("H", "f64", "4602678819172646912"), ("B", "bool", "1"), ("T", "u32[]", "1,2"),
-      ("U", "u64[]", "-1"), ("C", "u16[]", "97"), ("E", "f32[]", ""), ("X", "i8", "-1"), ("Y", "i8", "1")
+      ("U", "u64[]", "-1"), ("C", "u16'Char[]", "97"), ("E", "f32[]", ""), ("X", "i8", "-1"), ("Y", "i8", "1")
     }));
     Assert.That(Returned(module.Functions[0]), Is.EqualTo(new IrConst(IrType.I64, 5)));
     var choice = (IrConditional)Returned(module.Functions[1]);

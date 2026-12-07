@@ -38,6 +38,8 @@ internal sealed partial class VbaLowerer {
         return new(new IrVariantOf(IrVariantTag.Empty, null), VbaType.Variant) { Tags = VbaTags.Empty };
       case VbaNull:
         return new(new IrVariantOf(IrVariantTag.Null, null), VbaType.Variant) { Tags = VbaTags.Null };
+      case VbaOmitted omitted:
+        throw this.Unsupported(omitted.Line, "an omitted argument outside a call of a built-in function");
       case VbaParenthesized parenthesized:
         return this.Expression(parenthesized.Inner);
       case VbaName name:
@@ -83,6 +85,8 @@ internal sealed partial class VbaLowerer {
   private VbaValue Name(VbaName name) {
     if (this._localConstants.TryGetValue(name.Name, out var local))
       return local;
+    if (this.Multidimensional(name) is not null)
+      throw this.Unsupported(name.Line, $"the multidimensional array '{name.Name}' as a whole value, passed, returned or assigned");
     if (this._locals.TryGetValue(name.Name, out var variable))
       return new(new IrLocalRef(variable.Local), variable.Type) { Tags = this.Flowing(name.Name, variable.Type) ?? variable.Tags };
     if (this.ClassName(name.Name, [], name.Line, name) is { } member)
@@ -100,8 +104,13 @@ internal sealed partial class VbaLowerer {
       var called = this.Call(ref signature, [], name.Line, name, []);
       return Returned(called, signature);
     }
+    if (VbaIntrinsicConstants.Of(name.Name) is { } intrinsic)
+      return intrinsic;
     if (this.Builtin(name.Name, [], name.Line) is { } builtin)
       return builtin;
+    // Err read as a value is its number, the default member of the object (#1935).
+    if (IsErr(name))
+      return new(new IrGlobalRef(this.Err), VbaType.Long);
     if (this.IsHost(name.Name))
       throw this.Unsupported(name.Line, "WScript as a value, which only a call of WScript.Echo takes");
 
@@ -109,6 +118,8 @@ internal sealed partial class VbaLowerer {
   }
 
   private VbaValue Member(VbaMember member) {
+    if (this.HostMember(member) is { } host)
+      return host;
     if (member.Target is VbaName { Name: var objectName } && string.Equals(objectName, "Err", StringComparison.OrdinalIgnoreCase)) {
       if (string.Equals(member.Name, "Number", StringComparison.OrdinalIgnoreCase))
         return new(new IrGlobalRef(this.Err), VbaType.Long);
@@ -125,10 +136,14 @@ internal sealed partial class VbaLowerer {
   }
 
   private VbaValue Call(VbaCall call) {
+    if (this.HostArgument(call) is { } argument)
+      return argument;
     if (call.Target is VbaName named && !this._locals.ContainsKey(named.Name) && this.ClassName(named.Name, call.Arguments, call.Line, call) is { } member)
       return member;
 
     if (call.Target is VbaName name) {
+      if (this.Multidimensional(name) is not null)
+        return this.MultidimensionalElement(name, call.Arguments, call.Line);
       if (this.Lookup(name.Name) is { Type.IsArray: true } || this._localConstants.ContainsKey(name.Name)) {
         if (call.Arguments.Count != 1)
           throw this.Unsupported(call.Line, "a multidimensional array");
@@ -161,6 +176,9 @@ internal sealed partial class VbaLowerer {
         return this.WritingBack(Returned(called, signature), after, call.Line);
       }
 
+      // A dialog's answer as a value: nobody answers it, and a script must not branch on an invented one (#1923).
+      if (this.Script && (string.Equals(name.Name, "MsgBox", StringComparison.OrdinalIgnoreCase) || string.Equals(name.Name, "InputBox", StringComparison.OrdinalIgnoreCase)))
+        throw this.Unsupported(call.Line, $"{name.Name} as a value, the answer of a dialog the translation does not show");
       if (this.Builtin(name.Name, call.Arguments, call.Line) is { } builtin)
         return builtin;
 
@@ -176,6 +194,11 @@ internal sealed partial class VbaLowerer {
 
     // An element of an array that is a field: r.values(i).
     var target = this.Expression(call.Target);
+    // A value that may hold an object, called with arguments: its default member, re.Execute(s)(0) (#1895).
+    if (this.Script && !target.Type.IsArray && (target.Type.IsObject || (target.Tags & VbaTags.Object) != VbaTags.None)) {
+      var held = target with { Expr = new IrLocalRef(this.Temporary(target.Type.Ir, target.Expr)) };
+      return this.ArrayOrObject(held, call.Arguments) ? this.ElementOrDefault(call.Target, held, call.Arguments, call.Line) : this.DefaultCall(held, call.Arguments, call.Line);
+    }
     if (!target.Type.IsArray || call.Arguments.Count != 1)
       throw this.Unsupported(call.Line, "the call of a member");
     return this.Element(new IrArrayLoad(target.Expr, this.Index(call.Arguments[0], target.Type, call.Line)), target.Type.Element!);
@@ -206,7 +229,11 @@ internal sealed partial class VbaLowerer {
   private IrCall Call(ref Signature signature, IReadOnlyList<VbaExpr> arguments, int line, object site, List<IrStmt> after) {
     if (arguments.Count > signature.Parameters.Count)
       throw this.Unresolved(line, $"'{signature.Name}' takes {signature.Parameters.Count} arguments, not {arguments.Count}");
+    // cscript passes an omitted argument as a Variant of the subtype Error, which the IR has no form of (#1923).
+    if (arguments.Any(argument => argument is VbaOmitted))
+      throw this.Unsupported(line, $"an omitted argument of '{signature.Source?.Name ?? signature.Name}', which cscript passes as a value of the subtype Error");
 
+    this.RefuseErrObject(arguments, line);
     var given = new List<VbaValue?>();
     var places = new (VbaValue Value, string Root, bool Global, Func<VbaValue, IrStmt> WriteBack)?[signature.Parameters.Count];
     for (var index = 0; index < signature.Parameters.Count; ++index) {

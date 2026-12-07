@@ -39,7 +39,7 @@ Feature: Optional values and null
     When it is translated to C# and to JavaScript with "--profile es2022"
     Then g(0) returns undefined, not null, as in node, and the C# method returns null, the one absent value of C#
 
-  Scenario: Two absent values the program tells apart are refused
+  Scenario: Two absent values the program tells apart stay apart
     Given the fixture "optional/absent.js" with "export function f(x) { return x === undefined ? 1 : x === null ? 2 : x; }"
-    When I run the translate command with "--to csharp"
-    Then the exit code is 3 and the output contains "PLY1105" and "holds both null and undefined"
+    When it is translated with "--to javascript --profile es2020"
+    Then f(undefined) returns 1, f(null) returns 2 and f(3) returns 3, as in node

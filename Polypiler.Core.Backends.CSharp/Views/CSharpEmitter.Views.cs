@@ -28,6 +28,33 @@ public static partial class CSharpEmitter {
     /// <summary>Whether an expression is a view the profile writes as an <c>ArraySegment&lt;T&gt;</c>.</summary>
     private bool Segmented(IrExpr expression) => expression.Type.IsView && !this.Spans;
 
+    /// <summary>
+    /// A load through a volatile view (#146): <c>Volatile.Read</c> of the element's place, from .NET
+    /// Framework 4.5 on, and <c>Thread.VolatileRead</c> before it. The place of a read-only span is the
+    /// element of a span over the same memory, whose indexer checks the index as the read-only one would.
+    /// </summary>
+    private CsExpression VolatileLoad(IrArrayLoad load)
+      => new CsInvocation(this.VolatileMember("Read"), [this.VolatilePlace(load)]) { Type = load.Type };
+
+    /// <summary>A store through a volatile view (#146): <c>Volatile.Write</c> of the element's place, or <c>Thread.VolatileWrite</c>.</summary>
+    private CsExpression VolatileStore(IrStore store)
+      => new CsInvocation(this.VolatileMember("Write"), [this.VolatilePlace(new IrArrayLoad(store.Array, store.Index)), this.Stored(store.Value)]);
+
+    private CsExpression VolatileMember(string access)
+      => CSharpFragments.Expression(this._table.HasApi("System.Threading.Volatile", this._profile) ? "global::System.Threading.Volatile." + access : "global::System.Threading.Thread.Volatile" + access);
+
+    private CsOutArgument VolatilePlace(IrArrayLoad load) {
+      if (!this.Spans)
+        return new(this.SegmentPlace(load)) { Keyword = "ref" };
+      if (load.Array.Type.Kind == IrTypeKind.Span)
+        return new(this.Element(load.Array, load.Index)) { Keyword = "ref" };
+
+      const string Marshal = "global::System.Runtime.InteropServices.MemoryMarshal.";
+      var view = this.Operand(load.Array, Primary);
+      var writable = CSharpFragments.Fill(Marshal + "CreateSpan(ref " + Marshal + "GetReference({0}), {0}.Length)", [view], () => "");
+      return new(new CsElementAccess(writable, this.AtRunTime(Promoted(load.Index), load.Index is IrConst { Value: >= 0 }, Loose)) { Type = load.Type }) { Keyword = "ref" };
+    }
+
     /// <summary>The C# type of a view or a memory in the profile.</summary>
     private string ViewTypeName(IrType type) {
       var element = this.TypeName(type.Element!);

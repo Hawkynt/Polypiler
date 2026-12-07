@@ -359,6 +359,17 @@ def _float_is_finite(x: float) -> bool:
       }
     ]
   },
+  "compatibility": {
+    "level": "semantic",
+    "floatingPoint": "accurate",
+    "kept": [
+      "results",
+      "traps",
+      "memoryAtEffects",
+      "externalEffects",
+      "floatingPoint"
+    ]
+  },
   "warnings": [],
   "toolchains": [],
   "commands": {

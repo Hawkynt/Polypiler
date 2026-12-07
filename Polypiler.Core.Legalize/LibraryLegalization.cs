@@ -333,9 +333,9 @@ public static class LibraryLegalization {
         case IrAsCast cast:
           return cast with { Value = this.Expression(cast.Value) };
         case IrSome some:
-          return new IrSome(this.Expression(some.Value));
+          return new IrSome(this.Expression(some.Value), some.Missing);
         case IrIsNone test:
-          return new IrIsNone(this.Expression(test.Value));
+          return test with { Value = this.Expression(test.Value) };
         case IrUnwrap unwrap:
           return unwrap with { Value = this.Expression(unwrap.Value) };
         case IrCoalesce coalesce:

@@ -392,7 +392,7 @@ internal sealed partial class CppGrammarParser {
   private bool fold_is_name() => this.Top() is CppIdentExpr or CppMemberExpr;
 
   private bool var_decl() {
-    if (this.IsKeywordHere("const") || this.IsKeywordHere("constexpr") || this.IsKeywordHere("auto"))
+    if (this.IsKeywordHere("const") || this.IsKeywordHere("constexpr") || this.IsKeywordHere("auto") || this.IsKeywordHere("volatile"))
       return true;
 
     if (!this.IsTypeStartAt(this.Mark))
@@ -467,7 +467,7 @@ internal sealed partial class CppGrammarParser {
       return false;
 
     var text = token.Text;
-    if (text is "const" or "constexpr" or "auto")
+    if (text is "const" or "constexpr" or "auto" or "volatile")
       return true;
 
     if (_primitiveStarters.Contains(text) || this._knownTypes.Contains(text))
@@ -522,11 +522,10 @@ internal sealed partial class CppGrammarParser {
   /// <summary>
   /// The index after the type at <paramref name="at"/>, or -1 where none stands: the consumption of
   /// <c>TypeRef</c> read without consuming - the same primitive words, the same arguments inside the
-  /// angles, the same split of a <c>>></c>, the same <c>const</c>s and the same pointer or reference.
+  /// angles, the same split of a <c>>></c>, the same <c>const</c>s and <c>volatile</c>s and the same pointer or reference.
   /// </summary>
   private int ScanType(int at, ref bool pending) {
-    if (this.IsKeywordAt(at, "const"))
-      ++at;
+    at = this.ScanQualifiers(at);
 
     if (this.TokenAt(at).Kind == CppTokenKind.Identifier && _multiWordStarters.Contains(this.TokenAt(at).Text)) {
       ++at;
@@ -545,9 +544,7 @@ internal sealed partial class CppGrammarParser {
       }
     }
 
-    if (this.IsKeywordAt(at, "const"))
-      ++at;
-
+    at = this.ScanQualifiers(at);
     if (this.TokenAt(at).Kind == CppTokenKind.Star) {
       ++at;
       if (this.IsKeywordAt(at, "const"))
@@ -555,6 +552,14 @@ internal sealed partial class CppGrammarParser {
     } else if (this.TokenAt(at).Kind == CppTokenKind.Amp) {
       ++at;
     }
+
+    return at;
+  }
+
+  /// <summary>The index after the <c>const</c>s and <c>volatile</c>s at <paramref name="at"/>, as <c>Qualifiers</c> reads them.</summary>
+  private int ScanQualifiers(int at) {
+    while (this.IsKeywordAt(at, "const") || this.IsKeywordAt(at, "volatile"))
+      ++at;
 
     return at;
   }
@@ -737,6 +742,9 @@ internal sealed partial class CppGrammarParser {
     return elements;
   }
 
+  private Qualifiers QualifierFlags(List<CppToken> qualifiers)
+    => new(qualifiers.Any(token => token.Text == "const"), qualifiers.Any(token => token.Text == "volatile"));
+
   private Modifiers ModifierFlags(List<CppToken> modifiers)
     => new(modifiers.Any(token => token.Text == "static"), modifiers.Any(token => token.Text is "const" or "constexpr"));
 
@@ -844,3 +852,6 @@ internal sealed record CallArgs(IReadOnlyList<CppExpr> Arguments);
 /// <param name="IsStatic">Whether <c>static</c> stood in front.</param>
 /// <param name="IsConst">Whether <c>const</c> or <c>constexpr</c> stood in front.</param>
 internal sealed record Modifiers(bool IsStatic, bool IsConst);
+
+/// <summary>The qualifiers that stand before or after the name of a type.</summary>
+internal sealed record Qualifiers(bool IsConst, bool IsVolatile);

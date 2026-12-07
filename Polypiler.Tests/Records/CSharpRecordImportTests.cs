@@ -239,7 +239,7 @@ public sealed class CSharpRecordImportTests {
       + "&& new R(true, 1, 2, 3, 4, 'c', 5, 6, 7, 8, 9, x, a) != new R(false, 1, 2, 3, 4, 'c', 5, 6, 7, 8, 9, x, a); }";
     var module = Import(Source);
     Assert.That(((IrStructType)module.Types[0]).Fields.Select(field => field.Type.ToString()),
-      Is.EqualTo(new[] { "bool", "i8", "u8", "i16", "u16", "u16", "i32", "u32", "i64", "u64", "f32", "f64", "i32[]" }));
+      Is.EqualTo(new[] { "bool", "i8", "u8", "i16", "u16", "u16'Char", "i32", "u32", "i64", "u64", "f32", "f64", "i32[]" }));
     Assert.That(IrInterpreter.Call(module, "F", [new[] { 1 }, double.NaN]), Is.True);
   }
 

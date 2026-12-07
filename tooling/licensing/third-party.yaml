@@ -19,6 +19,9 @@ notices:
   - path: Polypiler.Cli/THIRD_PARTY_NOTICES.md
     components:
       - { name: 'System.CommandLine 2.0.15', licence: MIT }
+  - path: Polypiler.Core.Analysis/KnownBits/THIRD-PARTY-NOTICE.PB-Compiler.txt
+    components:
+      - { name: 'PB-Compiler IrKnownBitsAnalysis (Hawkynt/PB-Compiler 0d73acbea185a2597357d53f7ce9acb44758ba76)', licence: LGPL-3.0-or-later }
   - path: Polypiler.Core.Analysis/Scev/THIRD-PARTY-NOTICE.PB-Compiler.txt
     components:
       - { name: 'PB-Compiler IrScalarEvolution (Hawkynt/PB-Compiler 0d73acbea185a2597357d53f7ce9acb44758ba76)', licence: LGPL-3.0-or-later }
@@ -49,6 +52,9 @@ notices:
   - path: Polypiler.Core.Frontends.Python/THIRD-PARTY-NOTICE.CPython.txt
     components:
       - { name: 'CPython tokenizer, PEG grammar, parser actions, symbol table and code generator checks, and Lib/test snippets (python/cpython v3.14.8)', licence: PSF-2.0 }
+  - path: Polypiler.Core.Frontends.Python/THIRD-PARTY-NOTICE.gnulib-mktime.txt
+    components:
+      - { name: 'gnulib lib/mktime.c (__mktime_internal, ydhms_diff, __mon_yday)', licence: LGPL-2.1-or-later }
   - path: Polypiler.Core.Frontends.Python/THIRD-PARTY-NOTICE.Unicode.txt
     components:
       - { name: 'Unicode Character Database 16.0.0 (names, aliases, XID properties, normalization)', licence: Unicode-3.0 }
@@ -61,6 +67,9 @@ notices:
   - path: Polypiler.Core.Frontends.VisualBasic/THIRD_PARTY_NOTICES.md
     components:
       - { name: 'Roslyn (Microsoft.CodeAnalysis.VisualBasic 5.3.0)', licence: MIT }
+  - path: Polypiler.Core.Languages.VisualBasic/THIRD-PARTY-NOTICE.Wine.txt
+    components:
+      - { name: 'Wine dlls/vbscript/global.c, the generator of Rnd and Randomize', licence: LGPL-2.1-or-later }
   - path: Polypiler.Core.Frontends.JavaScript/THIRD_PARTY_NOTICES.md
     components:
       - { name: 'Acornima 1.9.1', licence: BSD-3-Clause }
@@ -118,7 +127,13 @@ notices:
   - path: Polypiler.Core.Verification/Proofs/THIRD-PARTY-NOTICE.Z3.txt
     components:
       - { name: 'Z3 (Microsoft.Z3 4.11.2, Z3Prover/z3 8e6f17ebd011a352b3e67fcec03dcd4378a1472c)', licence: MIT }
+  - path: Polypiler.Permutation/Multiply/THIRD-PARTY-NOTICE.BitPerm.txt
+    components:
+      - { name: 'BitPerm (Hawkynt/Hawkynt.github.io b3a8a8e92cbca83475986391c3cac56f0b185d29)', licence: LGPL-3.0-or-later }
   - path: Polypiler.Permutation/Networks/THIRD-PARTY-NOTICE.BitPerm.txt
+    components:
+      - { name: 'BitPerm (Hawkynt/Hawkynt.github.io b3a8a8e92cbca83475986391c3cac56f0b185d29)', licence: LGPL-3.0-or-later }
+  - path: Polypiler.Permutation/Primitives/THIRD-PARTY-NOTICE.BitPerm.txt
     components:
       - { name: 'BitPerm (Hawkynt/Hawkynt.github.io b3a8a8e92cbca83475986391c3cac56f0b185d29)', licence: LGPL-3.0-or-later }
   - path: Polypiler.Core.Syntax.Generator/THIRD-PARTY-NOTICE.CPython.txt
@@ -127,6 +142,9 @@ notices:
   - path: tests/fixtures/bench/cipher/THIRD-PARTY-NOTICE.Cipher.txt
     components:
       - { name: 'Cipher checksums (Hawkynt/Hawkynt.github.io b3a8a8e92cbca83475986391c3cac56f0b185d29)', licence: LGPL-3.0-or-later }
+  - path: spec/schemas/third-party/cyclonedx/THIRD-PARTY-NOTICE.CycloneDX.txt
+    components:
+      - { name: 'CycloneDX 1.6 JSON schema (CycloneDX/specification 1.6.2, e833d732337dd33aceb45ff1991f896796f1e5e7)', licence: Apache-2.0 }
   - path: tests/fixtures/bitperm/THIRD-PARTY-NOTICE.BitPerm.txt
     components:
       - { name: 'BitPerm (Hawkynt/Hawkynt.github.io b3a8a8e92cbca83475986391c3cac56f0b185d29)', licence: LGPL-3.0-or-later }
@@ -136,6 +154,9 @@ notices:
   - path: tests/fixtures/ir/sourcemap/THIRD-PARTY-NOTICE.PB-Compiler.txt
     components:
       - { name: 'PB-Compiler FIXBCD.BAS (Hawkynt/PB-Compiler 0d73acbea185a2597357d53f7ce9acb44758ba76)', licence: LGPL-3.0-or-later }
+  - path: tests/fixtures/ir/string/THIRD-PARTY-NOTICE.PB-Compiler.txt
+    components:
+      - { name: 'PB-Compiler STRINGS.BAS and STRINGS.expected (Hawkynt/PB-Compiler 0d73acbea185a2597357d53f7ce9acb44758ba76)', licence: LGPL-3.0-or-later }
   - path: tests/fixtures/prototype/js/THIRD-PARTY-NOTICE.OpCodes.txt
     components:
       - { name: 'Cipher OpCodes.js (Hawkynt/Hawkynt.github.io b3a8a8e92cbca83475986391c3cac56f0b185d29)', licence: LGPL-3.0-or-later }

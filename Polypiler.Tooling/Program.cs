@@ -10,6 +10,7 @@ using Polypiler.Tooling.Fuzz;
 using Polypiler.Tooling.Permutations;
 using Polypiler.Tooling.Rebuild;
 using Polypiler.Tooling.Report;
+using Polypiler.Tooling.Sbom;
 
 namespace Polypiler.Tooling;
 
@@ -65,6 +66,7 @@ public static class Program {
       output.WriteLine($"       {Name} {IntegrityCommand.Verb} seal <path>...");
       output.WriteLine($"       {Name} {LicensesCommand.Verb} scan --mode corpus|distribution [--root <dir>] [--report <file>] [--policy <file>]");
       output.WriteLine($"       {Name} {LicensesCommand.Verb} inventory [--policy <file>]");
+      output.WriteLine($"       {Name} {SbomCommand.Verb} generate (--manifest <file> | --inventory <file>) --out <dir> [--policy <file>]");
       output.WriteLine($"       {Name} {BenchCommand.Verb} run (--id <id> | --all) [--out <dir>]");
       output.WriteLine($"       {Name} {BenchCommand.Verb} compare --baseline <dir> --current <dir> [--budgets <file>] [--out <file.md>]");
       output.WriteLine($"       {Name} {BenchCommand.Verb} {ParserBenchCommand.Verb} --language <go|python> --corpus <dir> [--rounds <n>] [--out <file.json>]");
@@ -117,6 +119,8 @@ public static class Program {
       return new IntegrityCommand().Run(args[1..], output, error);
     if (args[0] == LicensesCommand.Verb)
       return new LicensesCommand().Run(args[1..], output, error);
+    if (args[0] == SbomCommand.Verb)
+      return new SbomCommand().Run(args[1..], output, error);
     if (args[0] == BenchCommand.Verb && args.Length > 1 && args[1] == ParserBenchCommand.Verb)
       return new ParserBenchCommand().Run(args[2..], output, error);
     if (args[0] == BenchCommand.Verb)

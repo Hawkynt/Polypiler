@@ -76,10 +76,14 @@ The rule decides on the exact meaning of the IR, not on a likely one. Its fixtur
 - A store between that changes the value (`v = v >> 8;`).
 - Bytes that are not whole bytes of the value (`(byte)(v >> 4)`).
 - A JavaScript index `i + k`.
+- Under a compatibility contract that keeps the width of every memory access, `--compat hardware`
+  ([ADR 0014](../adr/0014-compatibility-contract.md)): the byte stores stay as written, and
+  `--explain-opt` prints `O0141 not applied: the hardware compatibility contract keeps the width of
+  every memory access ('F')`.
 
 ## Switching it off
 
-`--disable-opt O0141`; on at `--opt default`, off at `--opt none`.
+`--disable-opt O0141`; on at `--opt default`, off at `--opt none`. `--compat hardware` keeps it from firing as well.
 
 ## Interactions with other passes
 

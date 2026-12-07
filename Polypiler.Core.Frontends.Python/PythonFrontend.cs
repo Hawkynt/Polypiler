@@ -346,6 +346,7 @@ public static class PythonFrontend {
     var collector = new Collector(locate, bound, diagnostics);
     var main = collector.Collect(new ModuleSource(name, new SourceFile(path, source), tree), true);
     var modules = collector.Modules;
+    ModuleDeletions.Check(modules, diagnostics);
     if (main.Functions.Count == 0 && main.Classes.Count == 0 && diagnostics.Count == 0)
       diagnostics.Add(main.File.At(main.Node, UnsupportedStatementDescriptor, "statement 'a module without a function' is not supported by the Python frontend"));
 

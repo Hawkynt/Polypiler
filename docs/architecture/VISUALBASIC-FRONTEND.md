@@ -111,7 +111,7 @@ already was.
 | `/`, `^`, floating-point `+ - *` | the IR's, checked by `PlyCheckD`/`PlyDivD`/`PlyPow`: error 6 for an infinite result, 11 for a zero divisor, 6 for 0/0 |
 | `\`, `Mod` | operands rounded half to even to integers, then truncating division and remainder |
 | `And`, `Or`, `Xor`, `Eqv`, `Imp`, `Not` | logical on two `Boolean`s, evaluating both operands; bitwise otherwise |
-| `&`, `CStr`, a number assigned to a `String` | concatenation; an integer in decimal, a `Single`/`Double` by `FormatVisualBasic` (15 or 7 significant digits, `1E+20`, `1E-05`, the locale's decimal separator), a `Currency` with up to four decimals |
+| `&`, `CStr`, a number assigned to a `String` | concatenation; an integer in decimal, a `Single`/`Double` by `FormatVisualBasic` (15 or 7 significant digits, `1E+20`, `0.00001` but `1.5E-07`, the locale's decimal separator), a `Currency` with up to four decimals |
 | `CDbl`/`CSng`/`CLng`/… of a `String`, a `String` with a number, a `String` condition, `IsNumeric` | `PlyNumText`: blanks, a sign, digits with the locale's group separator, its decimal separator, an exponent after `E` or `D`, `&H`/`&O`, to the canonical text `ParseDotNet` reads exactly; error 13 for no number, 6 beyond the range; `"True"`/`"False"` as a `Boolean` |
 | `Val` | `PlyVal`: blanks anywhere, a point in every locale, the longest number at the start, `&H`/`&O` as `Integer`/`Long` bits, 0 without one |
 | `CInt`, `CLng`, `CByte`, implicit conversion | half to even, trapping outside the type |
@@ -242,7 +242,9 @@ module; it types what the default types and also the temporaries of a `For` loop
 `Declare`, `Static`, `GoSub`/`Return`, `GoTo`, `With`, `For Each`, `Set`, `ParamArray`, a parameter
 passed by reference and assigned, `Err.Source` and the rest of `Err`, `InStr` with a comparison that is no
 constant, arrays of `String` or `Boolean`,
-multidimensional arrays and the functions it does not import (`Format`, `Str`, `StrReverse`, `Now`, `Date`,
+a dynamic multidimensional array of anything but `Variant`s, one whose dimensions start at different lower
+bounds, or one passed, returned or assigned whole (a variable of more dimensions is taken, #1871, as the
+[VBScript frontend](VBSCRIPT-FRONTEND.md) describes), and the functions it does not import (`Format`, `Str`, `StrReverse`, `Now`, `Date`,
 `Time`, `DateAdd`, `DateDiff`, `IsDate`, `CDec`, …). `PLY2648` is a name that names nothing or a type mismatch.
 `Err` is not cleared when a procedure ends - documented by VBA, not done by LibreOffice (ADR 2600).
 

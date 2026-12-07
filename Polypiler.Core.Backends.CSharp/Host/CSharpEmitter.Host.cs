@@ -62,7 +62,7 @@ public static partial class CSharpEmitter {
     /// <summary>
     /// A host operation, or <see langword="null"/> for any other expression: the arguments after the
     /// program, a write in UTF-8 to standard output or error through the nested class <c>HostStreams</c>, <c>Environment.Exit</c>, an
-    /// environment variable and the platform; the files through the nested class <c>HostFile</c>.
+    /// environment variable, the platform and the program's full path; the files through the nested class <c>HostFile</c>.
     /// </summary>
     private (CsExpression Node, int Binding)? HostNode(IrExpr expression) {
       if (expression is not IrHost operation)
@@ -76,6 +76,7 @@ public static partial class CSharpEmitter {
         IrHostOp.Exit => new CsInvocation(CSharpFragments.Expression(Environment + "Exit"), [this.Stored(operation.Arguments[0])]),
         IrHostOp.Environment => new CsInvocation(CSharpFragments.Expression(Environment + "GetEnvironmentVariable"), [this.Stored(operation.Arguments[0])]),
         IrHostOp.Platform => CSharpFragments.Expression(this._table.HasApi(CSharpHostRows.RuntimeInformation, this._profile) ? RuntimePlatform : FrameworkPlatform),
+        IrHostOp.Program => CSharpFragments.Expression($"global::System.IO.Path.GetFullPath({Environment}GetCommandLineArgs()[0])"),
         _ when IrHostOperations.IsClock(operation.Op) => this.ClockNode(operation),
         _ => this.FileNode(operation)
       };
@@ -96,11 +97,16 @@ public static partial class CSharpEmitter {
 
     /// <summary>
     /// An operation of the files: <c>HostFile.Open</c> with the mode, the encoding and the newline
-    /// handling as numbers, the read and write of text or bytes by the kind of the file, its close, and
-    /// <c>HostFile.Exists</c> and <c>HostFile.Remove</c>.
+    /// handling as numbers, the read and write of text or bytes by the kind of the file, its close,
+    /// <c>HostFile.Exists</c>, <c>HostFile.Remove</c>, standard input as <c>HostFile.Input</c>, and the
+    /// directories' <c>HostFile.MakeDirectory</c>, <c>HostFile.RemoveDirectory</c>, <c>HostFile.List</c>
+    /// and <c>HostFile.Size</c> (#1942).
     /// </summary>
     private CsExpression FileNode(IrHost operation) {
       var type = CSharpFragments.Expression(this.Nested(CSharpHostFiles.HostFileName));
+      if (operation.Op == IrHostOp.Input)
+        return new CsInvocation(new CsMemberAccess(type, "Input"), []);
+
       var binary = operation.Arguments[0].Type == IrHostFiles.BinaryFileType;
       return operation.Op switch {
         IrHostOp.Open => new CsInvocation(new CsMemberAccess(type, "Open"), [
@@ -112,7 +118,7 @@ public static partial class CSharpEmitter {
         IrHostOp.Read or IrHostOp.ReadLine => new CsInvocation(new CsMemberAccess(this.Operand(operation.Arguments[0], Primary), binary ? "ReadBytes" : "ReadText"), [new CsBooleanLiteral(operation.Op == IrHostOp.ReadLine)]),
         IrHostOp.WriteFile => new CsInvocation(new CsMemberAccess(this.Operand(operation.Arguments[0], Primary), binary ? "WriteBytes" : "WriteText"), [this.Stored(operation.Arguments[1])]),
         IrHostOp.Close => new CsInvocation(new CsMemberAccess(this.Operand(operation.Arguments[0], Primary), "Close"), []),
-        _ => new CsInvocation(new CsMemberAccess(type, operation.Op == IrHostOp.Exists ? "Exists" : "Remove"), [this.Stored(operation.Arguments[0])])
+        _ => new CsInvocation(new CsMemberAccess(type, operation.Op.ToString()), [this.Stored(operation.Arguments[0])])
       };
     }
 

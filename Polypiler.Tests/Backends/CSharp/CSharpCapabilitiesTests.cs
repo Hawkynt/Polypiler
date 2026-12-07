@@ -126,6 +126,7 @@ public sealed class CSharpCapabilitiesTests {
     ("System.Index", "netstandard2.1"),
     ("System.Range", "netstandard2.1"),
     ("ArraySegment<T>", "net2.0"),
+    ("System.Threading.Volatile", "net4.6"),
     ("MemoryExtensions.AsSpan", "netstandard2.1"),
     ("Span<T>.Slice", "netstandard2.1"),
     ("Span<T>.Length", "netstandard2.1"),
@@ -379,7 +380,7 @@ public sealed class CSharpCapabilitiesTests {
     => row.Operation is { } op && FloatOperationTable.Of(op) is { DoubleName: not null } && row.Operands.All(kind => kind is IrTypeKind.F32 or IrTypeKind.F64);
 
   /// <summary>Whether a row writes a string operation, a conversion between numbers and text or an operation on enums, which their own emission tests test.</summary>
-  internal static bool IsStringRow(CSharpCapability row) => row.Operation is { } op && (StringOperations.IsString(op) || NumberTextOperations.IsNumberText(op) || EnumOperations.IsEnum(op) || RegexOperations.IsRegex(op));
+  internal static bool IsStringRow(CSharpCapability row) => row.Operation is { } op && (StringOperations.IsString(op) || NumberTextOperations.IsNumberText(op) || EnumOperations.IsEnum(op) || RegexOperations.IsRegex(op) || op == IrIntrinsicOp.RegexExec);
 
   /// <summary>The table names every API and every feature of the language the issue lists, each with the first profile or version that has it.</summary>
   [Test]
@@ -552,7 +553,7 @@ public sealed class CSharpCapabilitiesTests {
     string[] classes = [CSharpCollectionClasses.KeyedSlots, CSharpCollectionClasses.FloatKeys, CSharpCollectionClasses.SingleKeys];
     var text = $"public static class Helpers {{\n\n{string.Join("\n\n", helpers.Select(helper => "  " + string.Join("\n  ", helper.Lines(helper.Name))).Concat(classes))}\n\n}}\n";
     // The operations are helpers of the library now; what stays with the backend is the language and the runtime it stands in for.
-    Assert.That(helpers, Has.Count.EqualTo(50));
+    Assert.That(helpers, Has.Count.EqualTo(51));
     var span = $"public static class Helpers {{\n\n  {string.Join("\n  ", CSharpViewHelpers.StoreSpan.Lines("StoreSpan"))}\n\n}}\n";
     Assert.That(GeneratedCSharp.ComplaintsFor(span, "netstandard2.1", "8"), Is.Empty, span);
     var big = $"public static class Helpers {{\n\n  {string.Join("\n  ", CSharpBigIntegerHelpers.BigToDouble.Lines("BigToDouble"))}\n\n}}\n";

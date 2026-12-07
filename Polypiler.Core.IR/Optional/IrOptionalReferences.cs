@@ -82,7 +82,7 @@ public static class IrOptionalReferences {
   }
 
   /// <summary>A lambda with the temporaries its body binds declared as its own; the function keeps the rest.</summary>
-  private static IrLambda Claimed(IrLambda lambda, List<IrLocal> temporaries) {
+  internal static IrLambda Claimed(IrLambda lambda, List<IrLocal> temporaries) {
     var bound = IrTree.Nodes(lambda.Body).OfType<IrBind>().Select(bind => bind.Local).ToHashSet(ReferenceEqualityComparer.Instance);
     var own = temporaries.Where(bound.Contains).ToList();
     if (own.Count == 0)
