@@ -917,6 +917,17 @@ _count: int = 0
       }
     ]
   },
+  "compatibility": {
+    "level": "semantic",
+    "floatingPoint": "accurate",
+    "kept": [
+      "results",
+      "traps",
+      "memoryAtEffects",
+      "externalEffects",
+      "floatingPoint"
+    ]
+  },
   "warnings": [],
   "toolchains": [],
   "commands": {

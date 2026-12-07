@@ -363,8 +363,18 @@ public sealed partial class TranslateCommand : ICliCommand {
     _ => null
   };
 
-  /// <summary>The contract of <c>--compat</c>, or <see langword="null"/> for a value that names no level.</summary>
-  private static CompatibilityContract? ContractOf(IReadOnlyDictionary<string, string> options) => CompatibilityContract.Named(options.GetValueOrDefault(Compat, CompatibilityContract.Default.Name));
+  /// <summary>The level <c>--compat</c> names, or <see langword="null"/> for a value that names no level; the default contract without it.</summary>
+  private static CompatibilityContract? LevelOfCompat(IReadOnlyDictionary<string, string> options) => CompatibilityContract.Named(options.GetValueOrDefault(Compat, CompatibilityContract.Default.Name));
+
+  /// <summary>The default contract of every source language (ADR 0014): what a translation keeps when <c>--compat</c> is not given.</summary>
+  internal static IReadOnlyDictionary<string, CompatibilityContract> SourceContracts { get; } = _frontends.ToDictionary(frontend => frontend.Name, frontend => frontend.Contract, StringComparer.Ordinal);
+
+  /// <summary>
+  /// The contract of a translation whose options are valid: the level of <c>--compat</c>, else the default of
+  /// the source language, with the floating-point profile of <c>--float</c>.
+  /// </summary>
+  private static CompatibilityContract ContractOf(IReadOnlyDictionary<string, string> options)
+    => (options.ContainsKey(Compat) ? LevelOfCompat(options)! : SourceContracts[options[From]]) with { Float = FloatModeOf(options) };
 
   /// <summary>The levels <c>--compat</c> takes: those that are not reserved.</summary>
   private static string AvailableLevels() => string.Join(" and ", CompatibilityContract.Names.Where(name => !CompatibilityContract.Named(name)!.IsReserved));
@@ -384,7 +394,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     if (LevelOf(options) is null)
       return $"unknown optimization level '{options[Opt]}'; the levels are none and default";
 
-    switch (ContractOf(options)) {
+    switch (LevelOfCompat(options)) {
       case null:
         return $"unknown compatibility level '{options[Compat]}'; the levels are {AvailableLevels()}, and {string.Join(" and ", CompatibilityContract.Names.Where(name => CompatibilityContract.Named(name)!.IsReserved))} is reserved";
       case { IsReserved: true } reserved:
@@ -423,7 +433,7 @@ public sealed partial class TranslateCommand : ICliCommand {
       Level = LevelOf(options)!.Value,
       Disabled = disabled,
       Target = backend.Target,
-      Contract = ContractOf(options)!,
+      Contract = ContractOf(options),
       Prover = new Polypiler.Core.Verification.Proofs.SmtRecognitionProver()
     });
     IReadOnlyList<RuleApplication> applications = [.. specialized.Applications, .. result.Applications];
@@ -1238,6 +1248,10 @@ public sealed partial class TranslateCommand : ICliCommand {
     => [.. helpers.SelectMany(helper => helper.Licence.Split(" AND ", StringSplitOptions.TrimEntries)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
       .Select(licence => $"{licence}: keep the copyright and licence notice of the helpers under it ({EmittedHelper.GrantUrl} and the notices of their origins)")];
 
+  /// <summary>The record of a contract in the manifest: its level, its floating-point profile and the dimensions it keeps.</summary>
+  private static ManifestCompatibility CompatibilityRecord(CompatibilityContract contract)
+    => new(contract.Name, contract.Float == FloatMode.Strict ? "strict" : "accurate", [.. contract.Kept.Select(CompatibilityContract.NameOf)]);
+
   /// <summary>
   /// The manifest of a translation, in the state <c>generated</c>. Every path in it is relative to the
   /// output directory, so the command line it records writes the same output again when run there.
@@ -1272,6 +1286,7 @@ public sealed partial class TranslateCommand : ICliCommand {
       Caveats = [.. record.Caveats, .. ForeignCaveats(module, options, backend)],
       Optimization = new(options.GetValueOrDefault(Opt, "default"), options.TryGetValue(DisableOpt, out var disabled) ? disabled.Split(',') : [],
         [.. record.Applications.Select(application => application.Id).Distinct().Select(id => new ManifestPass(id, "unproven"))]),
+      Compatibility = CompatibilityRecord(ContractOf(options)),
       Warnings = ManifestMessage.WarningsOf(context.Diagnostics.Items),
       Toolchains = [],
       Commands = new(CliContext.Invocation(command), null)
@@ -1313,6 +1328,9 @@ public sealed partial class TranslateCommand : ICliCommand {
     Func<IReadOnlyDictionary<string, string>, string?> Misuse,
     Func<string, string, IReadOnlyDictionary<string, string>, CliContext, (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats)>? Import,
     Func<string, byte[], IReadOnlyDictionary<string, string>, CliContext, (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats)>? ImportBytes = null) {
+
+    /// <summary>What a translation from this language keeps unless <c>--compat</c> says otherwise (ADR 0014).</summary>
+    public CompatibilityContract Contract { get; init; } = CompatibilityContract.Semantic;
 
     /// <summary>Whether an option belongs to this language.</summary>
     public bool Has(string option) => this.Options.Any(candidate => candidate.Name == option);

@@ -80,6 +80,33 @@ where the rule would otherwise have fired.
 and every `RuleContext` of a run sees it. An unknown level is a usage error (`PLY0003`) that lists the
 levels and names the reserved one. So is `timing` itself.
 
+### 5. The default of a source language, floating point and the manifest
+
+Every source language has a default contract. `translate` uses it when `--compat` is not given. Today
+every source is a high-level language whose definition says nothing about access widths, so each one
+defaults to `semantic`. A machine-code source, as `recover` will read it (#880), is the first that
+could default to `hardware`.
+
+The contract also carries the floating-point profile of ADR 0005, which `FloatingPoint` keeps results
+to. That is `accurate` unless `--float strict` asks for bit-exact results.
+
+The manifest records the contract as `compatibility`: the level, the floating-point profile and the
+dimensions kept, in their order:
+
+```json
+"compatibility": {
+  "level": "semantic",
+  "floatingPoint": "accurate",
+  "kept": ["results", "traps", "memoryAtEffects", "externalEffects", "floatingPoint"]
+}
+```
+
+A manifest written before the contract was recorded has no `compatibility` and still validates.
+
+`Traps` has no switch. Every level keeps the kind and the order of every trap, so no rule could be
+freed by it. A rule that would move a trap does not fire at any level, as before. A looser trap level
+needs its own decision.
+
 ## Consequences
 
 - The work is three steps, each its own pull request:
@@ -87,8 +114,9 @@ levels and names the reserved one. So is `timing` itself.
      (byte loads into one load) and O0141 (byte stores into one store) refuse under `hardware`.
   2. The effect query of ADR 0012 consults the contract, and so do the passes that reorder memory or
      I/O. Under the strictest available level, no device access is reordered.
-  3. A default per source profile, the floating-point dimension tied to `--float` and ADR 0005, and the
-     trap dimension spelled out for the rules that move a trap.
+  3. A default per source language, the floating-point profile of `--float` in the contract, and the
+     contract in the manifest (decision 5). This step comes before step 2, which waits for the
+     volatile and device accesses of #146.
 - A dimension that every level keeps (`Results`, `Traps`, ...) is still asked by name. When a looser
   level arrives later, such as an approximating floating-point mode, the rules that ask already
   follow it.
