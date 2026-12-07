@@ -45,7 +45,7 @@ public sealed class VisualBasicCurrencyDateTests {
   public void Currency_InAVariant_NeverPromotes(string body, string expected) => Assert.That(Result(body), Is.EqualTo(expected));
 
   [TestCase("F = CStr(CDbl(#1:30 PM#))", "0.5625")]
-  [TestCase("F = CStr(CDbl(#12:30:00 AM#))", "0.0208333333333333")]
+  [TestCase("F = CStr(CDbl(#12:30:00 AM#))", "2.08333333333333E-02")]
   [TestCase("F = CStr(CDbl(#1/2/99#)) & \" \" & CStr(CDbl(#1/2/29#))", "36162 47120")]
   [TestCase("F = CStr(CDbl(#12/29/1899 6:00 AM#))", "-1.25")]
   [TestCase("Dim d As Date\nd = #1/2/2000#\nF = CStr(CDbl(d - 1)) & \" \" & CStr(CDbl(-d)) & \" \" & CStr(CLng(d + 0.6)) & \" \" & TypeName(d / 2)", "36526 -36527 36528 Double")]

@@ -22,7 +22,7 @@ public sealed class VBScriptRandomTests {
     // The sequence from the start, 0 repeating the last value, and the type.
     new object[] { "WScript.Echo Rnd & \" \" & Rnd & \" \" & Rnd(0) & \" \" & TypeName(Rnd)\n", "0.7055475 0.533424 0.533424 Single" },
     // A negative argument seeds from its bits: the same number, the same value.
-    new object[] { "WScript.Echo Rnd(-1) & \" \" & Rnd & \" \" & Rnd(-0.5) & \" \" & Rnd(-1)\n", "0.224007 0.03584582 0.724007 0.224007" },
+    new object[] { "WScript.Echo Rnd(-1) & \" \" & Rnd & \" \" & Rnd(-0.5) & \" \" & Rnd(-1)\n", "0.224007 3.584582E-02 0.724007 0.224007" },
     // Randomize mixes its number into the state, whose low byte stays.
     new object[] { "Randomize 1\nWScript.Echo Rnd & \" \" & Rnd\nRandomize 2.5\nWScript.Echo Rnd\nRandomize 0\nWScript.Echo Rnd\n", "0.7648737 0.1054455\n0.7733358\n0.8562281" },
     new object[] { "Randomize(1)\nWScript.Echo Rnd\n", "0.7648737" },
@@ -101,23 +101,27 @@ public sealed class VBScriptRandomTests {
     Assert.That(Polypiler.Core.Backends.JavaScript.JavaScriptEmitter.Check(legalized, profile), Is.Empty);
   }
 
-  /// <summary>C# and node give the sequence Wine's cscript gives, in their own 64-bit arithmetic.</summary>
+  /// <summary>C# and node give the sequence cscript gives, in their own 64-bit arithmetic, written as Microsoft's cscript writes a Single.</summary>
   [Test]
   [Category("EndToEnd")]
   public void CSharpAndNode_GiveTheSameSequence() {
     var result = VBScriptFrontend.Import("t.vbs", "WScript.StdOut.Write Rnd & \" \" & Rnd(-1) & \" \" & Rnd & \" \" & Rnd(0) & \" \" & Rnd(-1)\nRandomize 1\nWScript.StdOut.Write \" \" & Rnd & \" \" & TypeName(Timer) & (Timer >= 0 And Timer < 86400)\n");
     Assert.That(result.Diagnostics, Is.Empty, () => string.Join(Environment.NewLine, result.Diagnostics));
-    const string expected = "0.7055475 0.224007 0.03584582 0.03584582 0.224007 0.3335753 SingleTrue";
+    const string expected = "0.7055475 0.224007 3.584582E-02 3.584582E-02 0.224007 0.3335753 SingleTrue";
     Assert.That(VBScriptStdInTests.RunCSharp(result.Module!, ""), Is.EqualTo(expected));
     Assert.That(VBScriptStdInTests.RunNode(result.Module!, ""), Is.EqualTo(expected));
   }
 
-  /// <summary>cscript gives the same sequence for the same seed.</summary>
+  /// <summary>
+  /// cscript gives the same sequence for the same seed. Microsoft's writes a Single that would need more
+  /// than seven decimal places in the exponent form, Wine's as C's <c>%G</c> does.
+  /// </summary>
   [Test]
   [Category("EndToEnd")]
   public void CScript_GivesTheSameSequence() {
     const string script = "WScript.Echo Rnd(-1) & \" \" & Rnd\nRandomize 1\nWScript.Echo Rnd\n";
-    Assert.That(CScriptHost.Lines(script, "vbs-rnd"), Is.EqualTo((0, "0.224007 0.03584582\n0.2414885")));
+    var second = OperatingSystem.IsWindows() ? "3.584582E-02" : "0.03584582";
+    Assert.That(CScriptHost.Lines(script, "vbs-rnd"), Is.EqualTo((0, $"0.224007 {second}\n0.2414885")));
   }
 
 }
