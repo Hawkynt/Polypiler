@@ -164,6 +164,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY0810](PLY0810.md) | error | 3 (UnsupportedConstruct) | `network step <n> (<op>): <problem>` | PERM-NETWORK |
 | [PLY0811](PLY0811.md) | error | 4 (InvalidSource) | `primitive '<primitive>' is not available in cost table '<table>'` | PERM-NETWORK |
 | [PLY0812](PLY0812.md) | error | 4 (InvalidSource) | `primitive '<primitive>' does not support width <width>` | PERM-NETWORK |
+| [PLY0813](PLY0813.md) | error | 5 (SemanticMismatch) | `multiply routing refuted: x=<input> gives <actual>, the mapping requires <expected> on mask <mask>` | PERM-MULFIX |
 
 ## PLY0900–PLY0999 · catalog
 
