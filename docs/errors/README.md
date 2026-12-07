@@ -468,6 +468,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY3602](PLY3602.md) | error | 3 (UnsupportedConstruct) | `<segment>:<offset>: opcode 0x<opcode> is outside the supported 8086 decoder subset` | #1576 |
 | [PLY3603](PLY3603.md) | error | 4 (InvalidSource) | `<segment>:<offset>: instruction is truncated after <count> byte(s)` | #1576 |
 | [PLY3646](PLY3646.md) | error | 4 (InvalidSource) | `invalid DOS COM file: <reason>` | FMT-DOS-COM-READER |
+| [PLY3647](PLY3647.md) | error | 3 (UnsupportedConstruct) | `<segment>:<offset>: <construct> is outside the DOS COM exit-status recovery profile` | #1651 |
 
 ## PLY3900–PLY3999 · tokenized-basic
 

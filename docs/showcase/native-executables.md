@@ -28,6 +28,30 @@ RELOC=42
 NORELOC=1
 ```
 
+### A DOS process status recovered to Python
+
+`DosComExitRecovery` follows a COM program from PSP:0100h through its immediate moves to `AX` up to
+`INT 21h` function 4Ch, and recovers the status in `AL` as a function `exit_status`. The Python
+backend writes it unchanged; the acceptance scenario loads that module with `runpy` and exits with
+what the function returns. For `ES42.COM` (`B8 2A 4C CD 21 90`, the last byte never decoded) it
+writes:
+
+```python
+def exit_status() -> int:
+    return 42
+```
+
+and CPython exits with status 42 and no output. A move to another register, another interrupt or
+service, or a near return is `PLY3647` with its address. The four
+[exit-status fixtures](../../tests/fixtures/retro/x86-16/exit-status/README.md) cover statuses 0, 1,
+255 and 42. `DosComExitNativeTests` runs them under the same MS-DOS 6.22 guest and compares the
+statuses DOS observes with [`EXPECTED.TXT`](../../tests/fixtures/retro/x86-16/exit-status/EXPECTED.TXT).
+
+```bash
+dotnet test Polypiler.Tests.Acceptance -c Release \
+  --filter 'FullyQualifiedName~RecoverADOSCOMProcessStatusToPythonFeature|FullyQualifiedName~DosComExitNativeTests'
+```
+
 ## Linux ELF with one translation command
 
 The linked ELF target accepts a C# kernel with a parameterless Int32 `Run`. It produces a static
