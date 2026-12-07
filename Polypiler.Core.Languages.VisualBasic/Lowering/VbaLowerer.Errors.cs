@@ -33,6 +33,7 @@ internal sealed partial class VbaLowerer {
     58 => "File already exists",
     62 => "Input past end of file",
     70 => "Permission denied",
+    76 => "Path not found",
     91 => "Object variable or With block variable not set",
     94 => "Invalid use of Null",
     457 => "This key is already associated with an element of this collection",
@@ -63,6 +64,19 @@ internal sealed partial class VbaLowerer {
   }
 
   private static bool IsErr(VbaExpr expression) => expression is VbaName { Name: var name } && string.Equals(name, "Err", StringComparison.OrdinalIgnoreCase);
+
+  /// <summary>Whether an expression is the <c>Err</c> object itself: the bare name, where no variable of the module has it.</summary>
+  private bool IsErrObject(VbaExpr expression) => IsErr(expression) && this.Lookup("Err") is null && !this._localConstants.ContainsKey("Err") && !this._constants.ContainsKey("Err");
+
+  /// <summary>
+  /// Refuses the <c>Err</c> object where it is passed as an object: as an argument of a procedure or a
+  /// member, or the value of a <c>Set</c> (#1935). The translation keeps <c>Err</c> as its number, which
+  /// is what a value, an operator and a built-in function read; a callee could ask the object for a member.
+  /// </summary>
+  private void RefuseErrObject(IReadOnlyList<VbaExpr> expressions, int line) {
+    if (expressions.Any(this.IsErrObject))
+      throw this.Unsupported(line, "the Err object passed as an object, to a procedure, to a member or by Set, where the translation keeps its number");
+  }
 
   private static bool IsErrDescription(VbaExpr expression) => expression is VbaMember { Name: var member } access && IsErr(access.Target) && string.Equals(member, "Description", StringComparison.OrdinalIgnoreCase);
 

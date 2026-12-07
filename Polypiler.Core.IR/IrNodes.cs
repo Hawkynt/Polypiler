@@ -1135,7 +1135,15 @@ public enum IrIntrinsicOp {
   StrFromScalar,
 
   /// <summary><c>(u16 constant, …) → string&lt;enc&gt;</c>: a constant string, one constant argument per code unit.</summary>
-  StrLiteral
+  StrLiteral,
+
+  /// <c>(str subject, str pattern, i32 start) → i32[]</c>: the first match from <c>start</c> on of a
+  /// regular expression known only when the program runs (#1895), its pattern in the canonical form
+  /// <see cref="RegexRuntime"/> describes, which .NET and ECMAScript read alike. The result is the start
+  /// and the length of the match and then of each group, -1 and 0 for a group that took part in no
+  /// match; an empty array where nothing matches, or where <c>start</c> is past the subject.
+  /// </summary>
+  RegexExec
 
 }
 

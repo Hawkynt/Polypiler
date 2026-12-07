@@ -50,6 +50,33 @@ public static class VolatileContract {
     return other is { ReadsAnything: false, WritesAnything: false, MayTrap: false };
   }
 
+  /// <summary>
+  /// Whether two pieces of code may swap under a compatibility contract (ADR 0014). A volatile or device
+  /// access keeps its order at every level, as <see cref="MayReorder(IrEffects, IrEffects)"/> says; the
+  /// contract decides about ordinary memory. Every available level keeps memory at effect points and the
+  /// order of external effects, which the effect model keeps already, so the answer is the effect model's.
+  /// </summary>
+  /// <param name="first">The summary of the piece that runs first.</param>
+  /// <param name="second">The summary of the piece that runs second.</param>
+  /// <param name="contract">What the translation keeps.</param>
+  public static bool MayReorder(IrEffects first, IrEffects second, CompatibilityContract contract) {
+    // A looser level, one that let memory between effects or external effects move, would answer here.
+    ArgumentNullException.ThrowIfNull(contract);
+    return MayReorder(first, second);
+  }
+
+  /// <summary>
+  /// Whether an access may be split, widened or narrowed under a compatibility contract (ADR 0014): never
+  /// a volatile one, and an access of ordinary memory not where the contract keeps
+  /// <see cref="CompatibilityDimension.AccessWidths"/>. Code that touches no storage has no width to keep.
+  /// </summary>
+  /// <param name="effects">The summary of the accesses.</param>
+  /// <param name="contract">What the translation keeps.</param>
+  public static bool MayResize(IrEffects effects, CompatibilityContract contract) {
+    ArgumentNullException.ThrowIfNull(contract);
+    return MayResize(effects) && !(contract.Keeps(CompatibilityDimension.AccessWidths) && (effects.ReadsAnything || effects.WritesAnything));
+  }
+
   /// <summary>Whether an access may be split, widened or narrowed - two bytes read as one word, a word as two halves: never a volatile one.</summary>
   /// <param name="effects">The summary of the access.</param>
   public static bool MayResize(IrEffects effects) {

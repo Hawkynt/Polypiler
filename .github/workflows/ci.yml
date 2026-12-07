@@ -220,7 +220,7 @@ jobs:
           - part: acceptance-load
             project: Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 35
     permissions:
       contents: read
     env:
@@ -561,6 +561,75 @@ jobs:
         if: always()
         with:
           name: layer-js-${{ matrix.os }}
+          path: artifacts/
+          if-no-files-found: warn
+
+  # The full cross-corpus layer of PRD §7.3 (tooling/ci/layers/corpus.yaml, #30): the corpus as a whole.
+  # The pinned corpus is imported - the only step that reaches the network - and verified against its
+  # lock, its licences and the golden files are checked, then the tests tagged Layer.corpus run every
+  # fixture of tooling/corpus/matrix.yaml: its own vectors on the pinned runtime, and each registered pair
+  # translated with --verify, rebuilt and licence-checked. The committed capability report may claim
+  # nothing this run did not show. The job stops at the first failing step and still uploads artifacts/.
+  layer-corpus:
+    name: layer-corpus ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+      POLYPILER_REQUIRE_TOOLCHAINS: '1'
+      DOTNET_NOLOGO: 'true'
+      TOOLING: dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release --no-build --
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      # global.json holds every later dotnet to the SDK the lock pins, as in layer-core.
+      - name: ci env
+        id: env
+        run: |
+          dotnet build Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -warnaserror
+          $TOOLING ci env --layer corpus > "$RUNNER_TEMP/toolchains.env"
+          tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/toolchains.env"
+          sdk=$($TOOLING ci env --layer core | sed -n 's/^dotnet-sdk=//p')
+          printf '{ "sdk": { "version": "%s", "rollForward": "disable" } }\n' "$sdk" > global.json
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ steps.env.outputs.node }}
+      - name: toolchains
+        run: |
+          mkdir -p artifacts
+          $TOOLING toolchains probe --only node,git | tee artifacts/probe.txt
+      - name: corpus import
+        run: $TOOLING corpus import
+      - name: corpus verify
+        run: $TOOLING corpus verify
+      - name: licences and integrity
+        run: |
+          $TOOLING licenses scan --mode corpus --report artifacts/licenses/report.json
+          $TOOLING integrity check
+      - name: build
+        run: dotnet build Polypiler.slnx -c Release -warnaserror
+      - name: test
+        run: dotnet test Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj -c Release --no-build --filter "TestCategory=Layer.corpus" --logger "trx;LogFileName=layer-corpus.trx" --logger "console;verbosity=detailed" --results-directory artifacts
+      - name: report capabilities --check
+        run: $TOOLING report capabilities --gates artifacts/gates --check
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: layer-corpus-${{ matrix.os == 'windows-latest' && 'windows-x64' || 'linux-x64' }}
           path: artifacts/
           if-no-files-found: warn
 
@@ -1172,3 +1241,51 @@ jobs:
           name: parser-bench
           path: artifacts/bench
           if-no-files-found: warn
+
+  # GITHUB_TOKEN-dispatched runs do not emit downstream workflow_run events, so Train never wakes
+  # when a merge-train CI run finishes unless CI dispatches it explicitly. Runs without checking out
+  # pull request code and passes the run id so Train waits for this run to reach `completed`.
+  wake-train:
+    name: wake merge train
+    if: ${{ always() && github.ref_name == 'merge-train' }}
+    needs:
+      - ci
+      - generated-docs
+      - licence-fence
+      - coverage-shard
+      - coverage-gate
+      - layer-core
+      - target-sweep
+      - golden-integrity
+      - bitperm-drift
+      - cipher-kat
+      - layer-basic
+      - layer-js
+      - layer-jvm
+      - layer-native
+      - layer-pyperl
+      - layer-go
+      - layer-rust
+      - layer-visualbasic
+      - rebuild-check
+      - parser-bench
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+    steps:
+      - name: Dispatch Train workflow
+        continue-on-error: true
+        run: |
+          for attempt in 1 2 3; do
+            if gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/train.yml/dispatches" \
+              -f ref=main \
+              -f "inputs[wait_for_run]=${GITHUB_RUN_ID}"; then
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1

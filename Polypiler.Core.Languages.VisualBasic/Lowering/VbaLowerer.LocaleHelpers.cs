@@ -8,7 +8,8 @@ internal sealed partial class VbaLowerer {
   /// group separator, the locale's decimal separator, an exponent after <c>E</c> or <c>D</c>, or
   /// <c>&amp;H</c>/<c>&amp;O</c> and its digits - and gives the number as the canonical text the IR's
   /// <c>ParseDotNet</c> reads exactly, or <c>""</c> for a text of no number; <c>PlyIrDec</c> and
-  /// <c>PlyIrGrp</c> are the two separators of the locale of the import. <c>PlyVal</c> is <c>Val</c>,
+  /// <c>PlyIrGrp</c> are the two separators of the locale of the import. <c>PlyFmtNum</c> is
+  /// <c>FormatNumber</c>: the 15 digits <c>CStr</c> writes, rounded half away from zero (#1937). <c>PlyVal</c> is <c>Val</c>,
   /// which reads every locale alike: blanks anywhere, a point, the longest number at the start.
   /// </summary>
   private const string LocaleHelperSource = """
@@ -163,6 +164,89 @@ internal sealed partial class VbaLowerer {
 
     Private Function PlyIsNumText(ByVal s As String) As Boolean
         PlyIsNumText = Len(PlyNumText(s)) > 0
+    End Function
+
+    Private Function PlyFmtNum(ByVal x As Double, ByVal digits As Long, ByVal lead As Long, ByVal paren As Long, ByVal grouped As Long) As String
+        Dim s As String, m As String, w As String, i As Long, n As Long, c As Long, e As Long, es As Long, p As Long, q As Long, k As Long, dec As Long, neg As Boolean
+        If digits < 0 Then digits = 2
+        dec = PlyIrDec()
+        s = PlyIrFormat(x)
+        n = Len(s)
+        If PlyIrCodeUnit(s, 0) = 45 Then
+            neg = True
+            i = 1
+        End If
+        p = -1
+        Do While i < n
+            c = PlyIrCodeUnit(s, i)
+            If c >= 48 And c <= 57 Then
+                m = m & PlyIrFromCodeUnit(c)
+            ElseIf c = dec Then
+                p = Len(m)
+            Else
+                Exit Do
+            End If
+            i = i + 1
+        Loop
+        If p < 0 Then p = Len(m)
+        If i < n Then
+            es = 1
+            i = i + 1
+            c = PlyIrCodeUnit(s, i)
+            If c = 45 Then es = -1
+            If c = 43 Or c = 45 Then i = i + 1
+            Do While i < n
+                e = e * 10 + PlyIrCodeUnit(s, i) - 48
+                i = i + 1
+            Loop
+            p = p + es * e
+        End If
+        If p < 1 Then
+            m = PlyIrRepeat(48, 1 - p) & m
+            p = 1
+        End If
+        q = p + digits
+        If Len(m) < q + 1 Then m = m & PlyIrRepeat(48, q + 1 - Len(m))
+        c = PlyIrCodeUnit(m, q)
+        m = PlyIrSubstring(m, 0, q)
+        If c >= 53 Then
+            k = q - 1
+            Do While k >= 0
+                c = PlyIrCodeUnit(m, k)
+                If c < 57 Then
+                    m = PlyIrSubstring(m, 0, k) & PlyIrFromCodeUnit(c + 1) & PlyIrRepeat(48, q - 1 - k)
+                    Exit Do
+                End If
+                k = k - 1
+            Loop
+            If k < 0 Then
+                m = "1" & PlyIrRepeat(48, q)
+                p = p + 1
+            End If
+        End If
+        k = 0
+        Do While k < p - 1
+            If PlyIrCodeUnit(m, k) <> 48 Then Exit Do
+            k = k + 1
+        Loop
+        w = PlyIrSubstring(m, k, p - k)
+        If w = "0" And lead = 0 Then w = ""
+        If grouped <> 0 Then
+            k = Len(w)
+            Do While k > 3
+                w = PlyIrSubstring(w, 0, k - 3) & PlyIrFromCodeUnit(PlyIrGrp()) & PlyIrSubstring(w, k - 3, Len(w) - k + 3)
+                k = k - 3
+            Loop
+        End If
+        If digits > 0 Then w = w & PlyIrFromCodeUnit(dec) & PlyIrSubstring(m, p, digits)
+        If neg Then
+            If paren <> 0 And paren <> -2 Then
+                w = "(" & w & ")"
+            Else
+                w = "-" & w
+            End If
+        End If
+        PlyFmtNum = w
     End Function
 
     Private Function PlyVal(ByVal s As String) As Double

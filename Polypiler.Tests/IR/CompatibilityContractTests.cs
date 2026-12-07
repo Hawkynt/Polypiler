@@ -85,4 +85,20 @@ public sealed class CompatibilityContractTests {
   public void OnlyTiming_IsReserved()
     => Assert.That(Enum.GetValues<CompatibilityLevel>().Where(level => CompatibilityContract.Of(level).IsReserved), Is.EqualTo(new[] { CompatibilityLevel.Timing }));
 
+  /// <summary>The contract carries the floating-point profile of ADR 0005, accurate unless said, beside its level.</summary>
+  [Test]
+  public void TheFloatingPointProfile_IsAccurateUnlessSaid() {
+    Assert.That(Enum.GetValues<CompatibilityLevel>().Select(level => CompatibilityContract.Of(level).Float), Has.All.EqualTo(FloatMode.Accurate));
+    var strict = CompatibilityContract.Hardware with { Float = FloatMode.Strict };
+    Assert.That((strict.Level, strict.Float, strict.Name), Is.EqualTo((CompatibilityLevel.Hardware, FloatMode.Strict, "hardware")));
+    Assert.That(strict.Kept, Is.EqualTo(CompatibilityContract.Hardware.Kept));
+    Assert.That(strict, Is.Not.EqualTo(CompatibilityContract.Hardware));
+  }
+
+  [TestCase(CompatibilityDimension.Results, "results")]
+  [TestCase(CompatibilityDimension.MemoryAtEffects, "memoryAtEffects")]
+  [TestCase(CompatibilityDimension.AccessWidths, "accessWidths")]
+  [TestCase(CompatibilityDimension.FloatingPoint, "floatingPoint")]
+  public void NameOf_IsTheDimensionInCamelCase(CompatibilityDimension dimension, string name) => Assert.That(CompatibilityContract.NameOf(dimension), Is.EqualTo(name));
+
 }

@@ -51,8 +51,28 @@ public sealed class HostProgramTests {
   }
 
   [Test]
-  public void TheProgram_IsLastInTheEnumeration_SoThatWrittenModulesKeepTheirNumbers()
-    => Assert.That(Enum.GetValues<IrHostOp>().Last(), Is.EqualTo(IrHostOp.Program));
+  public void TheDirectories_FollowTheProgram_SoThatWrittenModulesKeepTheirNumbers()
+    => Assert.That((int)IrHostOp.MakeDirectory, Is.EqualTo((int)IrHostOp.Program + 1));
+
+  /// <summary>
+  /// Every operation is of exactly one group, listed by name rather than by a range of numbers, so that
+  /// an operation appended later is classified on purpose: this table fails until it is.
+  /// </summary>
+  [Test]
+  public void EveryOperation_IsOfExactlyOneGroup() {
+    var groups = new Dictionary<IrHostOp, string> {
+      [IrHostOp.Arguments] = "process", [IrHostOp.WriteOutput] = "process", [IrHostOp.WriteError] = "process", [IrHostOp.Exit] = "process",
+      [IrHostOp.Environment] = "process", [IrHostOp.Platform] = "process", [IrHostOp.Program] = "process",
+      [IrHostOp.Open] = "file", [IrHostOp.Read] = "file", [IrHostOp.ReadLine] = "file", [IrHostOp.WriteFile] = "file", [IrHostOp.Close] = "file",
+      [IrHostOp.Exists] = "file", [IrHostOp.Remove] = "file", [IrHostOp.Input] = "file",
+      [IrHostOp.MakeDirectory] = "file", [IrHostOp.RemoveDirectory] = "file", [IrHostOp.List] = "file", [IrHostOp.Size] = "file",
+      [IrHostOp.WallClock] = "clock", [IrHostOp.LocalOffset] = "clock", [IrHostOp.MonotonicClock] = "clock", [IrHostOp.Sleep] = "clock"
+    };
+    Assert.That(Enum.GetValues<IrHostOp>(), Is.EquivalentTo(groups.Keys), "an operation without a group");
+    foreach (var (op, group) in groups)
+      Assert.That(IrHostOperations.IsFile(op) ? "file" : IrHostOperations.IsClock(op) ? "clock" : "process", Is.EqualTo(group), op.ToString());
+    Assert.That(groups.Keys.Count(op => IrHostOperations.IsFile(op) && IrHostOperations.IsClock(op)), Is.Zero);
+  }
 
   [Test]
   public void TheVerifier_RefusesAProgramWithAnOperand()

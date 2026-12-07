@@ -24,5 +24,33 @@ jobs:
     with:
       solution: Polypiler.slnx
       dotnet-version: '10.0.x'
+      # Match ci.yml's -warnaserror so warnings are caught before a pull request boards the train.
+      build-args: -p:TreatWarningsAsErrors=true
       # Keep in step with ci.yml — the README check is cheap enough for this tier.
       repo-readme: true
+
+  # Bot-dispatched smoke runs (e.g. from refresh-showcase.yml) do not emit workflow_run for Train.
+  wake-train:
+    name: wake merge train
+    if: ${{ success() && github.event_name == 'workflow_dispatch' }}
+    needs: smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+    steps:
+      - name: Dispatch Train workflow
+        continue-on-error: true
+        run: |
+          for attempt in 1 2 3; do
+            if gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/train.yml/dispatches" \
+              -f ref=main \
+              -f "inputs[wait_for_run]=${GITHUB_RUN_ID}"; then
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1

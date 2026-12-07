@@ -11,7 +11,8 @@ public static partial class JavaScriptEmitter {
     /// A host operation (ADR 0010) on node: <c>process.argv</c> after the script, a write to
     /// <c>process.stdout</c> or <c>process.stderr</c>, <c>process.exit</c>, <c>process.env</c> and
     /// <c>process.platform</c>, the script's path in <c>process.argv</c>, and the files through node's <c>fs</c> (#1760). A profile without node's
-    /// process refuses it, once per operation. Standard input is file descriptor 0 (#1844).
+    /// process refuses it, once per operation. Standard input is file descriptor 0 (#1844). The directories (#1942) are <c>mkdirSync</c>,
+    /// <c>rmdirSync</c>, <c>readdirSync</c> sorted by code unit, and <c>statSync</c>'s size.
     /// </summary>
     private JsExpression Host(IrHost operation) {
       if (IrHostOperations.IsClock(operation.Op))
@@ -50,6 +51,10 @@ public static partial class JavaScriptEmitter {
         IrHostOp.Close => this.Helper("$fileClose", operation.Arguments[0]),
         IrHostOp.Exists => this.Helper("$fileExists", operation.Arguments[0]),
         IrHostOp.Input => this.Helper("$fileInput", (IrExpr[])[]),
+        IrHostOp.MakeDirectory => this.Helper("$dirMake", operation.Arguments[0]),
+        IrHostOp.RemoveDirectory => this.Helper("$dirRemove", operation.Arguments[0]),
+        IrHostOp.List => this.Helper("$dirList", operation.Arguments[0]),
+        IrHostOp.Size => this.Helper("$fileSize", operation.Arguments[0]),
         _ => this.Helper("$fileRemove", operation.Arguments[0])
       };
     }

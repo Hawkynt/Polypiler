@@ -4,11 +4,17 @@ Run it with CPython 3.14 as `python3 -I -B record_files.py` from any directory. 
 fresh temporary directory twice: once on a host whose line separator is "\\n" (linux) and once on one
 whose separator is "\\r\\n" (windows), where a universal newline handling writes newline='\\r\\n', as
 CPython on Windows writes newline=None. A step's result is its value - the text read, the bytes read in
-hex, whether a path exists - or the error it raised: the kind of the IR's IoError, with the path, or
-"closed" (ValueError) and "unsupported" (io.UnsupportedOperation). At the end the bytes of every file
-of the directory are recorded in hex.
+hex, whether a path exists, the names of a directory, the size of a file - or the error it raised: the
+kind of the IR's IoError, with the path, or "closed" (ValueError) and "unsupported"
+(io.UnsupportedOperation). At the end the bytes of every file of the directory are recorded in hex.
+
+The steps on directories (#1942) are os.mkdir, os.rmdir, os.listdir and os.path.getsize. Where the
+IR's statement of them is narrower than CPython, the step says so before it calls: listdir gives the
+names in ordinal order, and size of a directory raises IsADirectoryError, as getsize does not. A
+directory removed that is not empty raises OSError with ENOTEMPTY, the IR's DirectoryNotEmpty.
 """
 
+import errno
 import io
 import json
 import os
@@ -35,6 +41,8 @@ def error(exception):
         return {"error": "InvalidData"}
     if isinstance(exception, OSError):
         kind = next((name for type_, name in KINDS if isinstance(exception, type_)), "Other")
+        if kind == "Other" and exception.errno == errno.ENOTEMPTY:
+            kind = "DirectoryNotEmpty"
         return {"error": kind, "path": exception.filename}
     if isinstance(exception, ValueError):
         return {"error": "closed"}
@@ -81,6 +89,18 @@ def run(scenario, host):
             elif op == "remove":
                 os.remove(step["path"])
                 value = None
+            elif op == "mkdir":
+                os.mkdir(step["path"])
+                value = None
+            elif op == "rmdir":
+                os.rmdir(step["path"])
+                value = None
+            elif op == "listdir":
+                value = {"names": sorted(os.listdir(step["path"]))}
+            elif op == "size":
+                if os.path.isdir(step["path"]):
+                    raise IsADirectoryError(errno.EISDIR, os.strerror(errno.EISDIR), step["path"])
+                value = {"size": os.path.getsize(step["path"])}
             else:
                 raise ValueError("no step " + op)
             if isinstance(value, bytes):

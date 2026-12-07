@@ -97,6 +97,20 @@ public sealed record CompatibilityContract(CompatibilityLevel Level) {
     _ => throw new ArgumentOutOfRangeException(nameof(dimension), dimension, "no compatibility dimension")
   };
 
+  /// <summary>The name of a dimension, as the manifest records it: the dimension in camel case.</summary>
+  /// <param name="dimension">The dimension.</param>
+  /// <returns>Its name.</returns>
+  public static string NameOf(CompatibilityDimension dimension) {
+    var name = dimension.ToString();
+    return char.ToLowerInvariant(name[0]) + name[1..];
+  }
+
+  /// <summary>
+  /// The floating-point profile of ADR 0005 that <see cref="CompatibilityDimension.FloatingPoint"/> keeps
+  /// results to: <see cref="FloatMode.Accurate"/> unless said, <see cref="FloatMode.Strict"/> bit for bit.
+  /// </summary>
+  public FloatMode Float { get; init; } = FloatMode.Accurate;
+
   /// <summary>The name of the level, as <c>--compat</c> takes it.</summary>
   public string Name => this.Level.ToString().ToLowerInvariant();
 

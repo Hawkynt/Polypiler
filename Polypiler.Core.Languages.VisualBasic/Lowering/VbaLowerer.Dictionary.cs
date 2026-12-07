@@ -39,14 +39,16 @@ internal sealed partial class VbaLowerer {
 
   /// <summary>
   /// The name <c>TypeName</c> gives an object of a class: <c>Dictionary</c> for the dictionary's,
-  /// <c>FileSystemObject</c> and <c>TextStream</c> for those of the file system (#1852), the class's own
-  /// otherwise.
+  /// <c>FileSystemObject</c> and <c>TextStream</c> for those of the file system (#1852), <c>ArrayList</c>
+  /// for the ArrayList's (#1890), <c>Folder</c>, <c>File</c>, <c>Folders</c> and <c>Files</c> for the file
+  /// system's objects (#1942), the class's own otherwise.
   /// </summary>
   private string TypeNameOf(ClassInfo info)
     => ReferenceEquals(info, this._dictionary) ? "Dictionary"
       : ReferenceEquals(info, this._fileSystem) ? "FileSystemObject"
       : ReferenceEquals(info, this._textStream) ? "TextStream"
-      : info.Type.Name;
+      : ReferenceEquals(info, this._arrayList) ? "ArrayList"
+      : this.RegExpTypeName(info) ?? this.FileObjectTypeName(info) ?? info.Type.Name;
 
   /// <summary>The maps of the dictionary's class, added to its fields.</summary>
   private void DictionaryFields(ClassInfo info, List<IrField> fields) {
@@ -70,7 +72,8 @@ internal sealed partial class VbaLowerer {
 
   /// <summary>
   /// <c>CreateObject</c> in a script: a new dictionary for the ProgID <c>Scripting.Dictionary</c> and a
-  /// new file system for <c>Scripting.FileSystemObject</c> (#1852), each as a literal matched without
+  /// new file system for <c>Scripting.FileSystemObject</c> (#1852) and a new ArrayList for
+  /// <c>System.Collections.ArrayList</c> (#1890), each as a literal matched without
   /// case; any other ProgID, and one that is no literal, is refused by name.
   /// </summary>
   private VbaValue CreateObject(IReadOnlyList<VbaExpr> arguments, int line) {
@@ -85,6 +88,8 @@ internal sealed partial class VbaLowerer {
   private ClassInfo? Created(string progId)
     => string.Equals(progId, "Scripting.Dictionary", StringComparison.OrdinalIgnoreCase) ? this._dictionary
       : string.Equals(progId, "Scripting.FileSystemObject", StringComparison.OrdinalIgnoreCase) ? this._fileSystem
+      : string.Equals(progId, "System.Collections.ArrayList", StringComparison.OrdinalIgnoreCase) ? this._arrayList
+      : string.Equals(progId, "VBScript.RegExp", StringComparison.OrdinalIgnoreCase) ? this._regExp
       : null;
 
   /// <summary>The maps of the object a member of the dictionary runs on.</summary>

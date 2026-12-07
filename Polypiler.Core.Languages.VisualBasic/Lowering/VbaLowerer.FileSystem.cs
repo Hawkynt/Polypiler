@@ -14,7 +14,10 @@ namespace Polypiler.Core.Frontends.VisualBasic.Lowering;
 /// built-ins <c>PlyIrFile…</c>, which only a procedure of these classes names: <c>PlyIrFileKind</c>
 /// (0 for a path that names nothing, 1 for a file, 2 for a folder), <c>PlyIrFileReadLine</c> and
 /// <c>PlyIrFileRead</c> as values, <c>PlyIrFileOpen</c> with the mode of <see cref="IrHostMode"/> as a
-/// literal, <c>PlyIrFileWrite</c>, <c>PlyIrFileClose</c> and <c>PlyIrFileRemove</c> as statements. A
+/// literal, <c>PlyIrFileWrite</c>, <c>PlyIrFileClose</c> and <c>PlyIrFileRemove</c> as statements. The
+/// folder, the file and their collections (#1942) add <c>PlyIrFileList</c>, the names in a folder as an
+/// array, and <c>PlyIrFileSize</c>, a <c>Double</c>, as values, <c>PlyIrFileMakeDir</c> and
+/// <c>PlyIrFileRemoveDir</c> as statements. A
 /// file is opened as Latin-1 whose lines end at <c>\n</c>, as cscript reads an ANSI file. The members
 /// cscript has and the classes have not, and a Unicode file, are refused by name.
 /// </summary>
@@ -31,18 +34,56 @@ internal sealed partial class VbaLowerer {
 
   private ClassInfo? _textStream;
 
+  /// <summary>
+  /// The names of the classes of a folder, a file, and the collections of folders and of files (#1942),
+  /// added with the file system; <see langword="null"/> where the script creates none.
+  /// </summary>
+  public IReadOnlyList<string>? FileObjects { get; init; }
+
+  /// <summary>The classes of a folder, a file and their collections, once the classes are named.</summary>
+  private ClassInfo? _folder, _fileObject, _folders, _files;
+
   /// <summary>The open file of a text stream.</summary>
   private IrField? _file;
 
   /// <summary>The members of cscript's file system and text stream that the classes do not take: each is refused by name.</summary>
+  /// <remarks>
+  /// A folder's and a file's <c>Path</c> and <c>ParentFolder</c> are absolute paths the IR's host does not
+  /// give; their dates, attributes, short names and drive, and the copy, move and stream of them, the
+  /// classes do not have.
+  /// </remarks>
   private static readonly HashSet<string> _notTaken = new([
-    "CopyFile", "CopyFolder", "CreateFolder", "DeleteFolder", "DriveExists", "Drives", "GetAbsolutePathName",
-    "GetDrive", "GetDriveName", "GetFile", "GetFileVersion", "GetFolder", "GetSpecialFolder", "GetStandardStream",
-    "GetTempName", "MoveFile", "MoveFolder", "AtEndOfLine", "Column", "Line", "Read", "Skip", "SkipLine"
+    "CopyFile", "CopyFolder", "DriveExists", "Drives", "GetAbsolutePathName",
+    "GetDrive", "GetDriveName", "GetFileVersion", "GetSpecialFolder", "GetStandardStream",
+    "GetTempName", "MoveFile", "MoveFolder",
+    "Path", "ParentFolder", "DateCreated", "DateLastAccessed", "DateLastModified", "Attributes", "ShortName", "ShortPath",
+    "Drive", "IsRootFolder", "OpenAsTextStream", "Copy", "Move"
   ], StringComparer.OrdinalIgnoreCase);
 
   /// <summary>Whether the procedure being lowered is a member of a class of the file system, which alone names the built-ins of the host's files.</summary>
-  private bool InFileSystem => this._class is { } owner && (ReferenceEquals(owner, this._fileSystem) || ReferenceEquals(owner, this._textStream));
+  private bool InFileSystem => this._class is { } owner && (ReferenceEquals(owner, this._fileSystem) || ReferenceEquals(owner, this._textStream) || this.IsFileObject(owner));
+
+  /// <summary>Whether a class is that of a folder, a file or a collection of them (#1942).</summary>
+  private bool IsFileObject(ClassInfo info)
+    => ReferenceEquals(info, this._folder) || ReferenceEquals(info, this._fileObject) || ReferenceEquals(info, this._folders) || ReferenceEquals(info, this._files);
+
+  /// <summary>The classes of a folder, a file and their collections, by the names the frontend gave them.</summary>
+  private void NameFileObjects() {
+    if (this.FileObjects is not [var folder, var file, var folders, var files])
+      return;
+    this._folder = this._classes[folder];
+    this._fileObject = this._classes[file];
+    this._folders = this._classes[folders];
+    this._files = this._classes[files];
+  }
+
+  /// <summary>The name <c>TypeName</c> gives an object of a folder, a file or a collection of them; <see langword="null"/> for any other class.</summary>
+  private string? FileObjectTypeName(ClassInfo info)
+    => ReferenceEquals(info, this._folder) ? "Folder"
+      : ReferenceEquals(info, this._fileObject) ? "File"
+      : ReferenceEquals(info, this._folders) ? "Folders"
+      : ReferenceEquals(info, this._files) ? "Files"
+      : null;
 
   /// <summary>The field of the open file, added to those of the text stream's class.</summary>
   private void FileFields(ClassInfo info, List<IrField> fields) {
@@ -55,18 +96,24 @@ internal sealed partial class VbaLowerer {
   /// <summary>
   /// The arguments of a member of the file system with those it leaves out given cscript's defaults:
   /// <c>OpenTextFile</c> reads, creates nothing and takes ANSI, <c>CreateTextFile</c> overwrites in ANSI,
-  /// <c>DeleteFile</c> spares a read-only file and <c>WriteLine</c> writes an empty line.
+  /// <c>DeleteFile</c> spares a read-only file and <c>WriteLine</c> writes an empty line; the ArrayList's
+  /// <c>IndexOf</c> is given <c>Empty</c> for its start, on which it raises 5 (#1890);
+  /// <c>DeleteFolder</c> and the <c>Delete</c> of a folder or a file spare what is read-only (#1942).
   /// </summary>
   private IReadOnlyList<VbaValue> WithOptional(ClassInfo info, string name, IReadOnlyList<VbaValue> arguments) {
-    if (!ReferenceEquals(info, this._fileSystem) && !ReferenceEquals(info, this._textStream))
+    if (!ReferenceEquals(info, this._fileSystem) && !ReferenceEquals(info, this._textStream) && !ReferenceEquals(info, this._arrayList) && !this.IsFileObject(info))
       return arguments;
     VbaValue Number(int value) => new(new IrConst(IrType.I16, value), VbaType.Integer);
+    var empty = new VbaValue(new IrVariantOf(IrVariantTag.Empty, null), VbaType.Variant) { Tags = VbaTags.Empty };
     VbaValue Truth(bool value) => new(new IrConst(IrType.Bool, value ? 1 : 0), VbaType.Boolean);
     (int Required, VbaValue[] Optional) member = name.ToLowerInvariant() switch {
       "opentextfile" => (1, [Number(1), Truth(false), Number(0)]),
       "createtextfile" => (1, [Truth(true), Truth(false)]),
-      "deletefile" => (1, [Truth(false)]),
+      "deletefile" or "deletefolder" => (1, [Truth(false)]),
+      "delete" => (0, [Truth(false)]),
       "writeline" => (0, [new(new IrStrConst(""), VbaType.String)]),
+      // The ArrayList's IndexOf without its start (#1890), which raises 5 as in Microsoft's cscript.
+      "indexof" when ReferenceEquals(info, this._arrayList) => (1, [empty]),
       _ => (0, [])
     };
     if (arguments.Count < member.Required || arguments.Count >= member.Required + member.Optional.Length)
@@ -85,9 +132,27 @@ internal sealed partial class VbaLowerer {
         return new(new IrLocalRef(this.Kind(path)), VbaType.Long);
       case "plyirfilereadline":
         return new(IrHost.Of(IrHostOp.ReadLine, this.File), VbaType.String);
+      case "plyirfilelist":
+        return this.Names(this.Coerce(this.Expression(arguments[0]), VbaType.String, line));
+      case "plyirfilesize":
+        return new(IrHost.Of(IrHostOp.Size, this.Coerce(this.Expression(arguments[0]), VbaType.String, line)), VbaType.Double);
       default:
         return new(IrHost.Of(IrHostOp.Read, this.File), VbaType.String);
     }
+  }
+
+  /// <summary>The names of the entries of a folder as a new array of Variants from 0 (#1942).</summary>
+  private VbaValue Names(IrExpr path) {
+    var names = this.Temporary(IrType.List(IrType.String), IrHost.Of(IrHostOp.List, path));
+    var items = this.Temporary(_sequence.Ir, NewArray(_sequence, new IrCollection(IrCollectionOp.ListCount, IrType.I32, [new IrLocalRef(names)])));
+    var index = this.Temporary(IrType.I32, I32(0));
+    var name = new IrLocal($"ply{++this._temporaries}", IrType.String);
+    this._declared.Add(name);
+    this._pending.Add(new IrForEachCollection(new IrLocalRef(names), EnumerationMode.Checked, name, null, new IrBlock([
+      new IrStore(new IrLocalRef(items), new IrLocalRef(index), new IrVariantOf(IrVariantTag.String, new IrLocalRef(name))),
+      new IrAssign(index, new IrBinary(IrBinaryOp.Add, new IrLocalRef(index), I32(1)))
+    ])));
+    return new(new IrLocalRef(items), _sequence);
   }
 
   /// <summary>
@@ -123,6 +188,10 @@ internal sealed partial class VbaLowerer {
         return [new IrExprStmt(IrHost.Of(IrHostOp.WriteFile, this.File, Text(0)))];
       case "plyirfileclose":
         return [new IrExprStmt(IrHost.Of(IrHostOp.Close, this.File))];
+      case "plyirfilemakedir":
+        return [new IrExprStmt(IrHost.Of(IrHostOp.MakeDirectory, Text(0)))];
+      case "plyirfileremovedir":
+        return [new IrExprStmt(IrHost.Of(IrHostOp.RemoveDirectory, Text(0)))];
       default:
         return [new IrExprStmt(IrHost.Of(IrHostOp.Remove, Text(0)))];
     }

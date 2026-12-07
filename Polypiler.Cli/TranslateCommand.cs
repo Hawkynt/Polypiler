@@ -39,6 +39,9 @@ using Polypiler.Core.Backends.CSharp.Passes;
 using Polypiler.Core.Backends.JavaScript.Passes;
 using Polypiler.Core.Backends.Python.Passes;
 using Polypiler.Core.Backends.Rust.Passes;
+using Polypiler.Core.Backends.Go.Passes;
+using Polypiler.Core.Backends.Kotlin.Passes;
+using Polypiler.Core.Backends.VisualBasic.Passes;
 using Polypiler.Core.Optimize;
 using Polypiler.Core.Optimize.Passes;
 using Polypiler.Core.Optimize.Specialize;
@@ -363,28 +366,39 @@ public sealed partial class TranslateCommand : ICliCommand {
     _ => null
   };
 
-  /// <summary>The contract of <c>--compat</c>, or <see langword="null"/> for a value that names no level.</summary>
-  private static CompatibilityContract? ContractOf(IReadOnlyDictionary<string, string> options) => CompatibilityContract.Named(options.GetValueOrDefault(Compat, CompatibilityContract.Default.Name));
+  /// <summary>The level <c>--compat</c> names, or <see langword="null"/> for a value that names no level; the default contract without it.</summary>
+  private static CompatibilityContract? LevelOfCompat(IReadOnlyDictionary<string, string> options) => CompatibilityContract.Named(options.GetValueOrDefault(Compat, CompatibilityContract.Default.Name));
+
+  /// <summary>The default contract of every source language (ADR 0014): what a translation keeps when <c>--compat</c> is not given.</summary>
+  internal static IReadOnlyDictionary<string, CompatibilityContract> SourceContracts { get; } = _frontends.ToDictionary(frontend => frontend.Name, frontend => frontend.Contract, StringComparer.Ordinal);
+
+  /// <summary>
+  /// The contract of a translation whose options are valid: the level of <c>--compat</c>, else the default of
+  /// the source language, with the floating-point profile of <c>--float</c>.
+  /// </summary>
+  private static CompatibilityContract ContractOf(IReadOnlyDictionary<string, string> options)
+    => (options.ContainsKey(Compat) ? LevelOfCompat(options)! : SourceContracts[options[From]]) with { Float = FloatModeOf(options) };
 
   /// <summary>The levels <c>--compat</c> takes: those that are not reserved.</summary>
   private static string AvailableLevels() => string.Join(" and ", CompatibilityContract.Names.Where(name => !CompatibilityContract.Named(name)!.IsReserved));
 
   /// <summary>
-  /// The optimization numbers of the pipeline: the rules of the IR optimizer, the passes over the
-  /// legalized module and the target passes of every backend, which share one namespace, in the order
-  /// of their numbers.
+  /// The optimization numbers of the pipeline (#157): those of <see cref="PassRegistry.Core"/> - the
+  /// required specialisation, the rules and the passes over the legalized module - and the target passes
+  /// of every backend, which share one namespace.
   /// </summary>
-  private static readonly string[] _optimizations = [
-    .. RuleTable.Default.Ids.Concat(IrPassPipeline.Default.Ids).Append(PyIntSpecialization.Id).Concat(CSharpTargetPasses.Pipeline.Ids).Concat(JavaScriptTargetPasses.Pipeline.Ids).Concat(PythonTargetPasses.Pipeline.Ids).Concat(RustTargetPasses.Pipeline.Ids).Concat(Polypiler.Core.Backends.Kotlin.Passes.KotlinTargetPasses.Pipeline.Ids)
-      .Distinct().Order(StringComparer.Ordinal)
-  ];
+  internal static PassRegistry Registry { get; } = PassRegistry.Core.With([
+    .. CSharpTargetPasses.Pipeline.Entries, .. JavaScriptTargetPasses.Pipeline.Entries, .. PythonTargetPasses.Pipeline.Entries,
+    .. RustTargetPasses.Pipeline.Entries, .. KotlinTargetPasses.Pipeline.Entries, .. GoTargetPasses.Pipeline.Entries,
+    .. VisualBasicTargetPasses.Pipeline.Entries
+  ]);
 
   /// <summary>What is wrong with the pipeline options: an unknown level, or an optimization number the pipeline does not have; the foundation refuses an empty item.</summary>
   private static string? PipelineMisuse(IReadOnlyDictionary<string, string> options) {
     if (LevelOf(options) is null)
       return $"unknown optimization level '{options[Opt]}'; the levels are none and default";
 
-    switch (ContractOf(options)) {
+    switch (LevelOfCompat(options)) {
       case null:
         return $"unknown compatibility level '{options[Compat]}'; the levels are {AvailableLevels()}, and {string.Join(" and ", CompatibilityContract.Names.Where(name => CompatibilityContract.Named(name)!.IsReserved))} is reserved";
       case { IsReserved: true } reserved:
@@ -394,11 +408,11 @@ public sealed partial class TranslateCommand : ICliCommand {
     if (!options.TryGetValue(DisableOpt, out var list))
       return null;
 
-    var unknown = list.Split(',').FirstOrDefault(id => !_optimizations.Contains(id));
+    var unknown = list.Split(',').FirstOrDefault(id => Registry.Find(id) is null);
     return unknown switch {
       null => null,
       _ when !IrRule.IsId(unknown) => $"'{unknown}' is not an optimization number of the form O####",
-      _ => $"unknown optimization '{unknown}'; the pipeline has {string.Join(", ", _optimizations)}"
+      _ => $"unknown optimization '{unknown}'; the pipeline has {string.Join(", ", Registry.Ids)}"
     };
   }
 
@@ -415,7 +429,7 @@ public sealed partial class TranslateCommand : ICliCommand {
   private static (IrModule Module, IReadOnlyList<RuleApplication> Applications) Optimized(string file, IrModule module, IReadOnlyDictionary<string, string> options, CliContext context, Backend backend) {
     var disabled = options.TryGetValue(DisableOpt, out var list) ? list.Split(',').ToHashSet() : [];
     // The specialization of the arbitrary-precision integer is required: it runs at every level, --opt none too.
-    var specialized = disabled.Contains(PyIntSpecialization.Id) ? new OptimizationResult(module, []) : PyIntSpecialization.Run(module);
+    var specialized = Registry.Runs(PyIntSpecialization.Id, LevelOf(options)!.Value, disabled) ? PyIntSpecialization.Run(module) : new OptimizationResult(module, []);
     // So is the de-dynamicization (ADR 0300), for a module whose variants a semantics table types.
     if (specialized.Module.DynamicSemantics is { } language && _semantics.TryGetValue(language, out var table))
       specialized = specialized with { Module = DeDynamicize.Run(specialized.Module, table, new DeDynamicizeOptions { Unions = backend.WritesUnions }) };
@@ -423,10 +437,11 @@ public sealed partial class TranslateCommand : ICliCommand {
       Level = LevelOf(options)!.Value,
       Disabled = disabled,
       Target = backend.Target.Legalized(probe => backend.Lower(probe, options), probe => backend.Check(probe, options).Count == 0),
-      Contract = ContractOf(options)!,
+      Contract = ContractOf(options),
       Prover = new Polypiler.Core.Verification.Proofs.SmtRecognitionProver()
     });
     IReadOnlyList<RuleApplication> applications = [.. specialized.Applications, .. result.Applications];
+    ReportRuleFailures(result, context);
     if (options.ContainsKey(ExplainOpt)) {
       foreach (var application in applications)
         context.Note($"{file}: opt {application}");
@@ -436,6 +451,15 @@ public sealed partial class TranslateCommand : ICliCommand {
     }
 
     return (result.Module, applications);
+  }
+
+  /// <summary>
+  /// Reports every rule whose check failed as the warning <c>PLY0401</c> (#1998): the rule was refused there and
+  /// the translation went on, but the failure is an internal error the user sees.
+  /// </summary>
+  internal static void ReportRuleFailures(OptimizationResult result, CliContext context) {
+    foreach (var failure in result.Remarks.OfType<RefusedRemark>().Where(remark => remark.Reason == RefusalReason.Error))
+      context.Report(Diagnostic.Create(OptimizerDiagnostics.RuleFailed, null, failure.Rule, failure.Site, failure.Detail));
   }
 
   /// <summary>The semantics tables of the dynamic languages, by the language a module names (<see cref="IrModule.DynamicSemantics"/>) and by the source language of the command.</summary>
@@ -1238,6 +1262,10 @@ public sealed partial class TranslateCommand : ICliCommand {
     => [.. helpers.SelectMany(helper => helper.Licence.Split(" AND ", StringSplitOptions.TrimEntries)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
       .Select(licence => $"{licence}: keep the copyright and licence notice of the helpers under it ({EmittedHelper.GrantUrl} and the notices of their origins)")];
 
+  /// <summary>The record of a contract in the manifest: its level, its floating-point profile and the dimensions it keeps.</summary>
+  private static ManifestCompatibility CompatibilityRecord(CompatibilityContract contract)
+    => new(contract.Name, contract.Float == FloatMode.Strict ? "strict" : "accurate", [.. contract.Kept.Select(CompatibilityContract.NameOf)]);
+
   /// <summary>
   /// The manifest of a translation, in the state <c>generated</c>. Every path in it is relative to the
   /// output directory, so the command line it records writes the same output again when run there.
@@ -1272,6 +1300,7 @@ public sealed partial class TranslateCommand : ICliCommand {
       Caveats = [.. record.Caveats, .. ForeignCaveats(module, options, backend)],
       Optimization = new(options.GetValueOrDefault(Opt, "default"), options.TryGetValue(DisableOpt, out var disabled) ? disabled.Split(',') : [],
         [.. record.Applications.Select(application => application.Id).Distinct().Select(id => new ManifestPass(id, "unproven"))]),
+      Compatibility = CompatibilityRecord(ContractOf(options)),
       Warnings = ManifestMessage.WarningsOf(context.Diagnostics.Items),
       Toolchains = [],
       Commands = new(CliContext.Invocation(command), null)
@@ -1313,6 +1342,9 @@ public sealed partial class TranslateCommand : ICliCommand {
     Func<IReadOnlyDictionary<string, string>, string?> Misuse,
     Func<string, string, IReadOnlyDictionary<string, string>, CliContext, (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats)>? Import,
     Func<string, byte[], IReadOnlyDictionary<string, string>, CliContext, (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats)>? ImportBytes = null) {
+
+    /// <summary>What a translation from this language keeps unless <c>--compat</c> says otherwise (ADR 0014).</summary>
+    public CompatibilityContract Contract { get; init; } = CompatibilityContract.Semantic;
 
     /// <summary>Whether an option belongs to this language.</summary>
     public bool Has(string option) => this.Options.Any(candidate => candidate.Name == option);

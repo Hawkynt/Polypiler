@@ -39,6 +39,15 @@ its branches and across the module by clones per call-site signature - and leave
 as it is. `translate --type-report <path|->` writes what the translation made of every place, by the
 lattice level and certainty of its type, with the static ratio (`spec/schemas/type-report.schema.json`).
 
+Every optimization number is registered once in a `PassRegistry` ([#157](https://github.com/Hawkynt/Polypiler/issues/157)) with its stage and its kind. The stages run in a fixed order:
+
+1. `Specialize`: the required passes;
+2. `Rules`: the rule fixpoint;
+3. `ModulePasses`: the passes over the legalized module;
+4. `Target`: the passes over a backend's syntax tree.
+
+A **required** pass, such as O0062, runs at every level. An **optional** one runs from `--opt default` on. Either kind stops running when `--disable-opt` names it. The registry is also the namespace `--disable-opt` checks: an unknown number is refused, and the message lists the numbers the registry has. The target passes of several backends share a number, as O0501 does for each backend's removal of unused declarations, and count as one entry. A number registered again in another stage or of another kind is refused when the registry is built.
+
 ## Detailed phases
 
 | Phase | Receives | Produces | Must preserve |
@@ -57,6 +66,8 @@ lattice level and certainty of its type, with the static ratio (`spec/schemas/ty
 Phase 1 of a source frontend is a parser generated from a grammar where one exists ([ADR 1000](../adr/1000-grammar-described-frontends.md)): `polypiler-tooling grammar generate` turns a grammar in pegen's format into the C# half of a partial parser class, and the hand-written half supplies the token source, the hooks and the helpers the actions call. Both halves run on `Polypiler.Core.Syntax`, the runtime every generated parser shares: a token buffer filled only as far as the rules read, memo tables per rule made on first use and keyed by position and hook state, the nesting limit, the farthest failure, and the two passes in which the `invalid_*` rules give the reference compiler's messages. The grammars and their format are described in [grammars](GRAMMARS.md).
 
 Stage 7 is built for the helpers of the prototype ([#1353](https://github.com/Hawkynt/Polypiler/issues/1353)): legalization replaces every operation the profile has no native form of by the call of its helper from the one IR library and copies the helper into the module ([backends](BACKENDS.md#helpers-one-library-in-the-ir)). Between legalization and emission the passes over the legalized module run over the helpers and every function a helper was inlined into, round after round until nothing changes: [O0463](../optimizations/O0463-lambda-specialisation.md) specialisation of functions for the lambdas passed to them ([#1360](https://github.com/Hawkynt/Polypiler/issues/1360)) - a function value that stays in the function it is made in is lifted into a function of the module, and its callee copied with it bound -, [O0006](../optimizations/O0006-inlining.md) inlining under a size budget of the helpers, the lifted functions and the copies, [O0003](../optimizations/O0003-sccp.md) constant propagation, [O0001](../optimizations/O0001-constant-folding.md) constant folding, [O0002](../optimizations/O0002-partial-evaluation.md) compile-time evaluation of pure calls with constant arguments, [O0464](../optimizations/O0464-call-merging.md) merging of identical pure and read-only calls, [O0005](../optimizations/O0005-dead-code-elimination.md) dead-code removal and [O0023](../optimizations/O0023-loop-unrolling.md) full unrolling of short counted loops and [O0381](../optimizations/O0381-dead-function-elimination.md) module-wide removal of unreachable functions together with [O0383](../optimizations/O0383-global-dead-code-elimination.md) removal of unreferenced globals. The atomic sweep follows code and data references from exports, frontend test entry points, initialization, retained type declarations and host/profile global roots; disabling O0381 keeps every function as a data root, and disabling O0383 keeps every global initializer as a function root. Initializers whose effects, modeled traps or termination are uncertain remain roots. Evaluation, merging and the removal of unused calls ask the effect summary of each function ([#1361](https://github.com/Hawkynt/Polypiler/issues/1361), `IrEffects`): what it reads and writes outside its own variables, whether it allocates, may trap and may run forever, computed bottom-up over the calls, recursion and loops without a proven bound counting as possibly endless and calls through function values as the worst case; evaluation and merging look at every function, as specialisation and inlining do.
+
+The passes over the legalized module share the analyses of [#88](https://github.com/Hawkynt/Polypiler/issues/88) through a `PassContext` ([#157](https://github.com/Hawkynt/Polypiler/issues/157)): one `AnalysisManager` per function, kept from pass to pass. After a pass changes a function, every result is dropped except those the pass declares preserved (`IIrPass.Preserves`, none unless the pass says so). A pass that asks for no analysis runs as before. With `OptimizerOptions.VerifyPreserved`, which is on in every test and in a debug build, each preserved result is computed again on the changed function and compared with the cached one. A difference is the internal error [PLY0354](../errors/PLY0354.md).
 
 Stage 5 knows what stage 7 can keep ([#2162](https://github.com/Hawkynt/Polypiler/issues/2162)): `translate` gives the rules the capability set of the chosen profile (`RuleTarget.Legalized`), in which an operation is native when the backend's legalization leaves a function that only computes it unchanged and the backend's check accepts what legalization left, asked once per operator, type and constant operands. A check that refuses the same function without the operation as well (an ELF kernel without its `Run`) decides nothing. A recognition rule whose result holds an intrinsic or a binary operation of an operator and type the replaced code did not hold, and that the profile has no native form of, does not apply; `--explain-opt` reports it as `Oxxxx not applied: target-capability: the target has no native RotateLeft of u32 ('F')`. A rotate written as two shifts therefore stays two shifts on JavaScript and on .NET before Core 3.0, instead of becoming a helper that inlining turns back into shifts; .NET Core 3.0 and later get `BitOperations.RotateLeft`. Visual Basic for Applications keeps a minimum written as a selection, because its legalization keeps `Min` and its check refuses it. A legalization or check that cannot take the probe function on its own decides nothing, and the operation counts as native. Tests and tools that call the optimizer without a backend use `RuleTarget.Neutral`, on which every operation is native.
 
@@ -97,6 +108,19 @@ refusals, a refusal by the compatibility contract (`--compat`,
 `OptimizerOptions.Prover = new SmtRecognitionProver()`; recognition itself has no
 dependency on the verification module. `CreateObligation` exports the same
 obligation for independent exhaustive checks and evidence.
+
+Beside the notes, the optimizer returns structured remarks (`OptimizationResult.Remarks`, #1998). An
+`AppliedRemark` names the rule, the site (the function and the path of its statement) and the proof,
+if the rule needed one. A `RefusedRemark` names the rule, the site, a reason code and the detail. The
+codes are `shape`, `effects`, `alias`, `bounds`, `volatility`, `trap-order`, `target-capability`,
+`profitability`, `proof`, `contract` and `error`. A rule refuses through `RuleContext.Refuse`. When the
+rule only states its reason in words, one table in `RuleContext` turns the words into a code.
+
+A rule whose check throws is refused at that site with the code `error`, and the other rules go on.
+This is still an internal error, never a quiet one: `translate` reports it as the warning `PLY0401`,
+and the test suite fails when any product rule throws (`RuleFailureGuard`). A prover that has to stop
+the compilation, such as a proof out of time (`PLY0400`), throws a `RecognitionStopException`, which
+goes through.
 
 O0126 reciprocal division asks no solver: a 32-bit division by a constant does
 not finish within the budget and a 64-bit high product would need 128 bits.

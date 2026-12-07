@@ -38,6 +38,7 @@
   <ItemGroup>
     <EmbeddedResource Include="..\spec\schemas\meta.schema.json" LogicalName="meta.schema.json" Link="Spec\meta.schema.json" />
     <EmbeddedResource Include="..\spec\schemas\ci-layer.schema.json" LogicalName="ci-layer.schema.json" Link="Ci\ci-layer.schema.json" />
+    <EmbeddedResource Include="..\spec\schemas\corpus-matrix.schema.json" LogicalName="corpus-matrix.schema.json" Link="Corpus\corpus-matrix.schema.json" />
     <EmbeddedResource Include="..\spec\schemas\adapter-audit.schema.json" LogicalName="adapter-audit.schema.json" Link="Catalog\AdapterAudit\adapter-audit.schema.json" />
     <!-- The test projects cipher kat writes around a translation to C# and to Rust. -->
     <EmbeddedResource Include="Cipher\Templates\*.txt" LogicalName="Cipher.%(Filename)%(Extension)" WithCulture="false" />
