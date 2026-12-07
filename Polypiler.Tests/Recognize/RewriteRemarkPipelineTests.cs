@@ -166,4 +166,11 @@ public sealed class RewriteRemarkPipelineTests {
   public void AnAppliedRemark_CarriesWhatItsProofShowed()
     => Assert.That(Optimized(Abs).Remarks, Has.Member(new AppliedRemark("O0121", new("G", "1"), "smt-bitvector", "Abs.i32[wrap] from compare-select")));
 
+  /// <summary>Two rewrites of the same rule inside one statement are both recorded as applied remarks.</summary>
+  [Test]
+  public void TwoApplicationsInOneStatement_AreBothRecorded() {
+    var result = Optimized("public static uint F(uint x, uint y) => ((x << 7) | (x >> 25)) ^ ((y << 13) | (y >> 19));");
+    Assert.That(result.Remarks.OfType<AppliedRemark>().Count(remark => remark.Rule == "O0100"), Is.EqualTo(2));
+  }
+
 }
