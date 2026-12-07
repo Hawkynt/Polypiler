@@ -171,7 +171,7 @@ public sealed class RuleContext {
   /// <summary>
   /// Whether a rule may replace accesses by accesses of another width (ADR 0014): never a volatile access,
   /// and ordinary memory not where the contract keeps the width of every access. A refusal is reported
-  /// as a note that names the rule, the reason and the function.
+  /// with the reason code <see cref="RefusalReason.Volatility"/> or <see cref="RefusalReason.Contract"/>.
   /// </summary>
   /// <param name="id">The rule.</param>
   /// <param name="accesses">The summary of the accesses it would replace (<see cref="IrEffectTable.Statements"/>).</param>
@@ -179,7 +179,7 @@ public sealed class RuleContext {
   public bool MayResize(string id, IrEffects accesses) {
     ArgumentNullException.ThrowIfNull(accesses);
     if (!VolatileContract.MayResize(accesses)) {
-      this.Note?.Invoke($"{id} not applied: a volatile access keeps its width ('{this.Function.Name}')");
+      this.Refuse(id, RefusalReason.Volatility, "a volatile access keeps its width");
       return false;
     }
 
