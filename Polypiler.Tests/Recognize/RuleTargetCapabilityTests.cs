@@ -219,7 +219,17 @@ public sealed class RuleTargetCapabilityTests {
     Assert.That(context.Lacks("O0100", [], [new IrLocalRef(_x)]), Is.False);
     Assert.That(notes, Is.Empty);
     Assert.That(context.Lacks("O0100", [], [_rotate]), Is.True);
-    Assert.That(notes, Is.EqualTo(new[] { "O0100 not applied: target-capability: the target has no native RotateLeft of u32 ('F')" }));
+    Assert.That(notes, Is.EqualTo(new[] { "O0100 not applied: the target has no native RotateLeft of u32 ('F')" }));
+  }
+
+  [Test]
+  public void Lacks_ReportsARemarkWithTheReasonTargetCapability() {
+    var remarks = new List<RewriteRemark>();
+    var context = new RuleContext(Snippet(Rotate).Functions[0], RuleTarget.Neutral.Legalized(Replacing(IrIntrinsicOp.RotateLeft))) { Remark = remarks.Add };
+    context.BeginAttempt(() => "1");
+    Assert.That(context.Lacks("O0100", [], [_rotate]), Is.True);
+    Assert.That(remarks, Is.EqualTo(new[] { new RefusedRemark("O0100", new("F", "1"), RefusalReason.TargetCapability, "the target has no native RotateLeft of u32 ('F')") }));
+    Assert.That(remarks[0].ToString(), Is.EqualTo("O0100 refused (target-capability): 'F' statement 1: the target has no native RotateLeft of u32 ('F')"));
   }
 
   [Test]
@@ -237,7 +247,7 @@ public sealed class RuleTargetCapabilityTests {
     var source = Snippet(Rotate);
     var result = Optimize(source, RuleTarget.Neutral.Legalized(Replacing(IrIntrinsicOp.RotateLeft)));
     Assert.That(result.Applications, Has.None.Matches<RuleApplication>(application => application.Id == "O0100"));
-    Assert.That(result.Notes, Does.Contain("O0100 not applied: target-capability: the target has no native RotateLeft of u32 ('F')"));
+    Assert.That(result.Notes, Does.Contain("O0100 not applied: the target has no native RotateLeft of u32 ('F')"));
     Assert.That(IrText.Of(result.Module), Is.EqualTo(IrText.Of(source)));
   }
 
@@ -251,7 +261,7 @@ public sealed class RuleTargetCapabilityTests {
   public void AStatementRule_DoesNotProduceAMissingOperation() {
     var result = Optimize(Snippet(Count), RuleTarget.Neutral.Legalized(Replacing(IrIntrinsicOp.PopCount)));
     Assert.That(result.Applications, Has.None.Matches<RuleApplication>(application => application.Id == "O0101"));
-    Assert.That(result.Notes, Has.Some.StartsWith("O0101 not applied: target-capability: the target has no native PopCount"));
+    Assert.That(result.Notes, Has.Some.StartsWith("O0101 not applied: the target has no native PopCount"));
   }
 
   [Test]
@@ -270,7 +280,7 @@ public sealed class RuleTargetCapabilityTests {
   public void Translate_AsksTheProfile(string to, string profile, bool native) {
     var (exitCode, text, error) = this.Translate(Rotate, to, "--profile", profile, "--explain-opt");
     Assert.That(exitCode, Is.EqualTo((int)ExitCode.Success), error);
-    Assert.That(error.Contains("Snippet.cs: opt O0100 not applied: target-capability: the target has no native RotateLeft of u32 ('F')", StringComparison.Ordinal), Is.EqualTo(!native));
+    Assert.That(error.Contains("Snippet.cs: opt O0100 not applied: the target has no native RotateLeft of u32 ('F')", StringComparison.Ordinal), Is.EqualTo(!native));
     Assert.That(error.Contains("Snippet.cs: opt O0100 rotate from a shift pair: 'F' statement 1", StringComparison.Ordinal), Is.EqualTo(native));
     Assert.That(text.Contains("<< 8", StringComparison.Ordinal), Is.EqualTo(!native));
   }
@@ -281,7 +291,7 @@ public sealed class RuleTargetCapabilityTests {
   public void Translate_AsksTheCheckToo(string to, bool native) {
     var (exitCode, _, error) = this.Translate("public static int F(int a, int b) => a < b ? a : b;", to, "--explain-opt");
     Assert.That(exitCode, Is.EqualTo((int)ExitCode.Success), error);
-    Assert.That(error.Contains("Snippet.cs: opt O0120 not applied: target-capability: the target has no native Min of i32 ('F')", StringComparison.Ordinal), Is.EqualTo(!native));
+    Assert.That(error.Contains("Snippet.cs: opt O0120 not applied: the target has no native Min of i32 ('F')", StringComparison.Ordinal), Is.EqualTo(!native));
   }
 
 }

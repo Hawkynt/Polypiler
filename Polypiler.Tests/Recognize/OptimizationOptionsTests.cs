@@ -80,7 +80,7 @@ public sealed class OptimizationOptionsTests {
     var lines = error.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line.TrimEnd('\r')).ToList();
     // The rules first, in the order they applied; then the notes, the refusals among them: JavaScript has no native rotate (#2162).
     Assert.That(lines[0], Does.EndWith("Snippet.cs: opt O0121 wrapping absolute value from a sign mask or a selection: 'G' statement 1"));
-    Assert.That(lines[1], Does.EndWith("Snippet.cs: opt O0100 not applied: target-capability: the target has no native RotateLeft of u32 ('F')"));
+    Assert.That(lines[1], Does.EndWith("Snippet.cs: opt O0100 not applied: the target has no native RotateLeft of u32 ('F')"));
     Assert.That(lines[2], Does.EndWith("Snippet.cs: opt O0121 applied: Abs.i32[wrap] from compare-select [proof: smt-bitvector]"));
     Assert.That(lines.Skip(3), Has.All.Matches<string>(line => System.Text.RegularExpressions.Regex.IsMatch(line, @"Snippet\.cs: opt O00(01|03|05|06|23) ")));
   }
