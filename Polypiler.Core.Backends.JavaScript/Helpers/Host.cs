@@ -58,12 +58,12 @@ internal static partial class JavaScriptHelpers {
         }
       }
       """,
-    "$fileCheck" => """
+    "$fileCheck" => $$"""
       function $fileCheck(path) {
         for (@let index = 1; index < path.length; ++index) {
-          if ((path[index] === "/" || path[index] === "\\") && $fileKind(path.substring(0, index)) === 1) throw new IoError("Not a directory", 5, path);
+          if ((path[index] === "/" || path[index] === "\\") && $fileKind(path.substring(0, index)) === 1) throw new IoError("Not a directory", {{(int)IrIoErrorKind.NotADirectory}}, path);
         }
-        if ($fileKind(path) === 2) throw new IoError("Is a directory", 4, path);
+        if ($fileKind(path) === 2) throw new IoError("Is a directory", {{(int)IrIoErrorKind.IsADirectory}}, path);
       }
       """,
     // The kinds are the numbers of IrIoErrorKind, taken from it so that an appended kind cannot shift them.
@@ -113,40 +113,40 @@ internal static partial class JavaScriptHelpers {
         return false;
       }
       """,
-    "$fileDecode" => """
+    "$fileDecode" => $$"""
       function $fileDecode(encoding, bytes) {
         if (encoding === 2 || encoding === 3) {
           for (@let index = 0; encoding === 3 && index < bytes.length; ++index) {
-            if (bytes[index] >= 128) throw new IoError("'ascii' codec can't decode byte in position " + index, 6, null);
+            if (bytes[index] >= 128) throw new IoError("'ascii' codec can't decode byte in position " + index, {{(int)IrIoErrorKind.InvalidData}}, null);
           }
           return bytes.toString("latin1");
         }
         if (encoding === 4) {
-          if (bytes.length % 2 !== 0) throw new IoError("'utf-16' codec can't decode the last byte: truncated data", 6, null);
+          if (bytes.length % 2 !== 0) throw new IoError("'utf-16' codec can't decode the last byte: truncated data", {{(int)IrIoErrorKind.InvalidData}}, null);
           if (bytes.length === 0) return "";
           @const big = bytes[0] === 0xFE && bytes[1] === 0xFF;
-          if (!big && !(bytes[0] === 0xFF && bytes[1] === 0xFE)) throw new IoError("'utf-16' codec can't decode bytes in position 0-1: Stream does not start with BOM", 6, null);
+          if (!big && !(bytes[0] === 0xFF && bytes[1] === 0xFE)) throw new IoError("'utf-16' codec can't decode bytes in position 0-1: Stream does not start with BOM", {{(int)IrIoErrorKind.InvalidData}}, null);
           @const body = Buffer.from(bytes.subarray(2));
           @const text = (big ? body.swap16() : body).toString("utf16le");
-          if ($fileLone(text)) throw new IoError("'utf-16' codec can't decode: illegal encoding", 6, null);
+          if ($fileLone(text)) throw new IoError("'utf-16' codec can't decode: illegal encoding", {{(int)IrIoErrorKind.InvalidData}}, null);
           return text;
         }
         try {
           return new TextDecoder("utf-8", { fatal: true, ignoreBOM: encoding === 0 }).decode(bytes);
         } catch (error) {
-          throw new IoError(error.message, 6, null);
+          throw new IoError(error.message, {{(int)IrIoErrorKind.InvalidData}}, null);
         }
       }
       """,
-    "$fileEncode" => """
+    "$fileEncode" => $$"""
       function $fileEncode(file, text) {
         if (file.encoding === 2 || file.encoding === 3) {
           for (@let index = 0; index < text.length; ++index) {
-            if (text.charCodeAt(index) > (file.encoding === 2 ? 255 : 127)) throw new IoError("codec can't encode character in position " + index, 6, null);
+            if (text.charCodeAt(index) > (file.encoding === 2 ? 255 : 127)) throw new IoError("codec can't encode character in position " + index, {{(int)IrIoErrorKind.InvalidData}}, null);
           }
           return Buffer.from(text, "latin1");
         }
-        if ($fileLone(text)) throw new IoError("codec can't encode a surrogate", 6, null);
+        if ($fileLone(text)) throw new IoError("codec can't encode a surrogate", {{(int)IrIoErrorKind.InvalidData}}, null);
         @const mark = !file.atStart || file.encoding === 0 ? [] : file.encoding === 1 ? [0xEF, 0xBB, 0xBF] : [0xFF, 0xFE];
         return Buffer.concat([Buffer.from(mark), Buffer.from(text, file.encoding === 4 ? "utf16le" : "utf8")]);
       }
@@ -205,10 +205,10 @@ internal static partial class JavaScriptHelpers {
       }
       """,
     "$fileExists" => Lines("function $fileExists(path) {", "  return $fileKind(path) !== 0;", "}"),
-    "$fileRemove" => """
+    "$fileRemove" => $$"""
       function $fileRemove(path) {
         $fileCheck(path);
-        if ($fileKind(path) === 0) throw new IoError("No such file or directory", 1, path);
+        if ($fileKind(path) === 0) throw new IoError("No such file or directory", {{(int)IrIoErrorKind.NotFound}}, path);
         try {
           process.getBuiltinModule("fs").unlinkSync(path);
         } catch (error) {
@@ -309,18 +309,22 @@ internal static partial class JavaScriptHelpers {
       "  }",
       "}"]),
     // A directory of the path is a file, or the path names no directory (#1942).
-    "$dirOf" => """
+    "$dirOf" => $$"""
       function $dirOf(path) {
         for (@let index = 1; index < path.length; ++index) {
-          if ((path[index] === "/" || path[index] === "\\") && $fileKind(path.substring(0, index)) === 1) throw new IoError("Not a directory", 5, path);
+          if ((path[index] === "/" || path[index] === "\\") && $fileKind(path.substring(0, index)) === 1) throw new IoError("Not a directory", {{(int)IrIoErrorKind.NotADirectory}}, path);
         }
         @const kind = $fileKind(path);
-        if (kind === 1) throw new IoError("Not a directory", 5, path);
-        if (kind === 0) throw new IoError("No such file or directory", 1, path);
+        if (kind === 1) throw new IoError("Not a directory", {{(int)IrIoErrorKind.NotADirectory}}, path);
+        if (kind === 0) throw new IoError("No such file or directory", {{(int)IrIoErrorKind.NotFound}}, path);
       }
       """,
-    "$dirMake" => """
+    // Windows gives ENOENT where a prefix of the path is a file; the IR's kind is NotADirectory on every host.
+    "$dirMake" => $$"""
       function $dirMake(path) {
+        for (@let index = 1; index < path.length; ++index) {
+          if ((path[index] === "/" || path[index] === "\\") && $fileKind(path.substring(0, index)) === 1) throw new IoError("Not a directory", {{(int)IrIoErrorKind.NotADirectory}}, path);
+        }
         try {
           process.getBuiltinModule("fs").mkdirSync(path);
         } catch (error) {
