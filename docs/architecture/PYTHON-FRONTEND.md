@@ -216,6 +216,12 @@ The IR is typed, so the frontend gives every value a static type:
   (`py-number-widened`): an `int` passed to a parameter hinted `float`; a
   list of `int` and a list of `float` join to nothing (`PLY1803`), and so does a variant where one
   type is held, an element of a list for one.
+- A **list of optionals** - hinted `list[int | None]` or `list[Optional[float]]`, or a display such as
+  `[n, None]` or `['a', None]` - holds its items as variants, as no collection of the IR holds an
+  optional (#2139): its items are read, written, iterated, compared with `None` and passed back as
+  optionals as CPython has them. Such a hint on a local is trusted over a display of values a
+  variant holds, so `xs: list[int | None] = [n]` can later take `None`. A list of an optional tuple,
+  which no variant holds, is `PLY1820`.
 - Every hint is recorded as a **source contract** in `PythonImportResult.Contracts`.
 
 ### `int` is exact
