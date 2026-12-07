@@ -105,7 +105,9 @@ public static class VbSyntaxRewriter {
   private static void Write(StringBuilder text, VbNode node) {
     text.Append(node.GetType().Name[2..]);
     var detail = node switch {
-      VbModule module => module.Name,
+      VbModule module => (module.IsClass ? "Class " : "") + module.Name,
+      VbAssign assign => assign.IsSet ? "Set" : "",
+      VbNew created => created.Type,
       VbInteger integer => integer.Value.ToString(CultureInfo.InvariantCulture) + integer.Suffix + (integer.Hex ? "h" : ""),
       VbFloat number => BitConverter.DoubleToInt64Bits(number.Value).ToString(CultureInfo.InvariantCulture) + (number.IsSingle ? "!" : ""),
       VbString literal => literal.Value,
