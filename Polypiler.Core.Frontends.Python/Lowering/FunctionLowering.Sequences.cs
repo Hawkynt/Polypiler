@@ -25,6 +25,9 @@ internal sealed partial class FunctionLowering {
   /// </summary>
   private (IrExpr, PyType) ListDisplay(PyNode display, PyType? expected) {
     var type = this.TypeOf(display);
+    if (expected is { Kind: PyKind.SequenceOf })
+      expected = PyType.List(expected.Element!);
+
     if (type.IsIncomplete && expected is { Kind: PyKind.List } && PyTypes.Join(type, expected) is { IsIncomplete: false } joined)
       type = joined;
 
@@ -139,6 +142,7 @@ internal sealed partial class FunctionLowering {
       PyKind.Table => (this.Effect(this.Helpers.ArrayGet(container.Value, integer, PyTypes.Ir(container.Type))), container.Type.Element!),
       PyKind.Str => (this.Effect(this.Helpers.StrGet(container.Value, integer)), PyType.Str),
       PyKind.Range => (this.Effect(this.Helpers.RangeItem(container.Value, integer)), PyType.Int),
+      PyKind.SequenceOf => (this.Effect(this.Helpers.SequenceItem(container.Value, integer, PyTypes.Ir(container.Type))), PyType.Int),
       _ => throw this.Unsupported(at, $"an index of a value of the type {container.Type}")
     };
   }
@@ -183,6 +187,8 @@ internal sealed partial class FunctionLowering {
         return (Int(value.Type.Items.Count), PyType.Int);
       case PyKind.Range:
         return (this.Effect(this.Helpers.RangeLength(value.Value)), PyType.Int);
+      case PyKind.SequenceOf:
+        return (this.Effect(this.Helpers.SequenceLength(value.Value, PyTypes.Ir(value.Type))), PyType.Int);
       case PyKind.StructTime when value.Value is IrLocalRef:
         return (Int(PyStructTime.Fields.Count), PyType.Int);
       case PyKind.Object when value.Type.Class!.IrMethods.TryGetValue("__len__", out var length):
@@ -384,6 +390,8 @@ internal sealed partial class FunctionLowering {
         return source.Value;
       case PyKind.Range:
         return this.Effect(this.Helpers.RangeItems(source.Value));
+      case PyKind.SequenceOf:
+        return this.Effect(this.Helpers.SequenceItems(source.Value, PyTypes.Ir(source.Type)));
       case PyKind.Cursor:
         return IrCursors.Of(IrCursorOp.Rest, source.Value);
       case PyKind.List:
