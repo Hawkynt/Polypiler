@@ -174,8 +174,9 @@ internal sealed partial class FunctionLowering {
     if (value.Type == type || (value.Type.IsIncomplete && value.Value.Type == PyTypes.Ir(type)))
       return value.Value;
 
-    // An object where one of its base is held (#1933): a reference to it is one to the base.
-    if (value.Type.Kind == PyKind.Object && type.Kind == PyKind.Object && value.Type.Class!.Kind == ClassKind.Plain && value.Type.Class.DerivesFrom(type.Class!))
+    // An object where one of its base is held (#1933), an exception where one of its base exception is
+    // (#2116): a reference to it is one to the base.
+    if (value.Type.Kind == PyKind.Object && type.Kind == PyKind.Object && PyTypes.Upcasts(value.Type.Class!) && value.Type.Class!.DerivesFrom(type.Class!))
       return value.Value;
 
     // One function where a parameter can hold several of its signature (#1911).

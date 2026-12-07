@@ -365,6 +365,12 @@ internal static class PyTypes {
   public static bool IsNumber(PyType type) => type.IsNumber;
 
   /// <summary>
+  /// Whether an object of a class is held where one of its base is: one of a plain class (#1933), and an
+  /// exception of the module or a built-in one (#2116).
+  /// </summary>
+  public static bool Upcasts(ClassModel model) => model.Kind is ClassKind.Plain or ClassKind.Exception or ClassKind.BuiltinException;
+
+  /// <summary>
   /// The type that holds the values of two types: the wider of two numbers, since a <c>bool</c> is an
   /// <c>int</c> and an <c>int</c> converts to a <c>float</c>; an optional of a type and <c>None</c>;
   /// a list or tuple whose unknown parts the other one knows. <see langword="null"/> where no type holds both.
@@ -393,9 +399,9 @@ internal static class PyTypes {
     if (first.Kind != second.Kind)
       return null;
 
-    // Two objects of one hierarchy of plain classes: of the nearest class both derive from (#1933).
-    if (first.Kind == PyKind.Object && first.Class!.Kind == ClassKind.Plain && second.Class!.Kind == ClassKind.Plain)
-      return first.Class.Lineage.FirstOrDefault(second.Class.DerivesFrom) is { } common ? PyType.Object(common) : null;
+    // Two objects of one hierarchy of plain classes, or two exceptions: of the nearest class both derive from (#1933, #2116).
+    if (first.Kind == PyKind.Object && Upcasts(first.Class!) && Upcasts(second.Class!))
+      return first.Class!.Lineage.FirstOrDefault(second.Class!.DerivesFrom) is { } common ? PyType.Object(common) : null;
 
     switch (first.Kind) {
       case PyKind.List or PyKind.Iterator or PyKind.Table or PyKind.Cursor:
