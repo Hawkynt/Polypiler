@@ -39,6 +39,8 @@ public sealed class PythonOsErrorTextTests {
     "String [Errno 2] No such file or directory: '/polypiler-missing-2083'"),
   ("AnOptionalErrorThatIsNone", "def f(n: int) -> str:\n    err = None\n    try:\n        n = n + 1\n    except OSError as e:\n        err = e\n    return str(err)\n",
     "String None"),
+  ("AnOverflowOfTheCalendar", "import time\n\n\ndef f(n: int) -> str:\n    try:\n        time.gmtime(2 ** 62)\n    except OSError as e:\n        return text(e)\n    return 'none'\n",
+    "String [Errno 75] Value too large for defined data type|OSError(75, 'Value too large for defined data type')|[Errno 75] Value too large for defined data type"),
   ("ATextWithAQuote", "def f(n: int) -> str:\n    try:\n        os.remove(\"/polypiler-missing-2097'q\")\n    except OSError as e:\n        return str(e)\n    return 'none'\n",
     "String [Errno 2] No such file or directory: \"/polypiler-missing-2097'q\""),
   ];
