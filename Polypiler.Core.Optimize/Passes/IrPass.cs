@@ -130,6 +130,7 @@ public sealed class IrPassPipeline {
             scope.Add(function);
         }
 
+        var previous = module.Functions;
         var existing = module.Functions.Select(function => function.Name).ToHashSet(StringComparer.Ordinal);
         module = pass switch {
           O0463LambdaSpecialisation specialisation => specialisation.Run(module, Looked, Applied, Note),
@@ -139,11 +140,11 @@ public sealed class IrPassPipeline {
             jointSweep ? (function, position) => applications.Add(new("O0381", "dead function elimination", function, position)) : null),
           _ => pass.Run(module, Looked, Applied, analyses)
         };
+        if (options.Verify)
+          Verify(pass, previous, module);
         analyses.Settle(pass, module);
         // What specialisation made - lifted lambdas and copies - is looked at like the helpers.
         scope.UnionWith(module.Functions.Select(function => function.Name).Where(name => !existing.Contains(name)));
-        if (options.Verify && IrVerifier.Verify(module) is { Count: > 0 } problems)
-          throw new InvalidOperationException($"{pass.Id} {pass.Name} left the module ill-typed: {string.Join("; ", problems)}");
       }
 
       changed = applications.Count > before;
@@ -187,6 +188,23 @@ public sealed class IrPassPipeline {
   private static string Classification(IrScopeFunction known)
     => $"O0463 lambda specialisation: '{known.Name}' of '{known.Scope}' is {(known.Class == IrCaptureClass.Static ? "static" : "capturing")}, {(known.IsLifted ? "lifted" : "a closure")}, "
       + (known.Effects is { } effects ? IrEffects.Describe(effects) : "unclassified");
+
+  /// <summary>
+  /// Checks again the functions a pass changed or made, all in one run of the verifier; the others are
+  /// as the verifier last accepted them (#157). Only when it rejects them is each checked on its own, so
+  /// that the failure names its function.
+  /// </summary>
+  /// <exception cref="PassVerificationException">The verifier rejects a function the pass changed.</exception>
+  private static void Verify(IIrPass pass, IReadOnlyList<IrFunction> before, IrModule after) {
+    var unchanged = new HashSet<IrFunction>(before, ReferenceEqualityComparer.Instance);
+    var changed = after.Functions.Where(function => !unchanged.Contains(function)).Select(function => function.Name).ToHashSet(StringComparer.Ordinal);
+    if (changed.Count == 0 || IrVerifier.Verify(after, changed).Count == 0)
+      return;
+
+    foreach (var function in after.Functions.Where(function => changed.Contains(function.Name)))
+      if (IrVerifier.Verify(after, new HashSet<string>(StringComparer.Ordinal) { function.Name }) is { Count: > 0 } problems)
+        throw new PassVerificationException(pass.Id, function.Name, [.. problems.Select(problem => problem.Message)]);
+  }
 
   /// <summary>
   /// The functions the next round looks at: those a round changed, and those that call one of them,

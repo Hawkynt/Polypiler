@@ -14,8 +14,9 @@ public static class OriginRule {
 
   /// <summary>Checks the sources and origins of a module.</summary>
   /// <param name="module">The module.</param>
+  /// <param name="functions">The names of the functions whose instructions are checked; <see langword="null"/> checks every one.</param>
   /// <returns>One diagnostic per violation, in the order of the sources and of the instructions.</returns>
-  public static IReadOnlyList<Diagnostic> Check(IrModule module) {
+  public static IReadOnlyList<Diagnostic> Check(IrModule module, IReadOnlySet<string>? functions = null) {
     var diagnostics = new List<Diagnostic>();
     foreach (var source in module.Sources.Where(source => source.Problem is not null))
       diagnostics.Add(Diagnostic.Create(SourceMapDiagnostics.MalformedLocation, null, source.Reference));
@@ -29,7 +30,7 @@ public static class OriginRule {
           diagnostics.Add(Diagnostic.Create(SourceMapDiagnostics.UndeclaredSource, null, origin.SourceIndex, module.Sources.Count));
     }
 
-    foreach (var function in module.Functions)
+    foreach (var function in module.Functions.Where(function => functions?.Contains(function.Name) ?? true))
       foreach (var (number, statement) in IrOrigins.Instructions(function)) {
         if (module.Sources.Count > 0 && statement.Origins.Count == 0)
           diagnostics.Add(Diagnostic.Create(SourceMapDiagnostics.MissingOrigin, null, Name(number, statement), function.Name));

@@ -16,7 +16,16 @@ public static partial class IrVerifier {
   /// <summary>Checks every function of a module.</summary>
   /// <param name="module">The module to check.</param>
   /// <returns>One diagnostic per violated rule; empty when the module is well-typed.</returns>
-  public static IReadOnlyList<Diagnostic> Verify(IrModule module) {
+  public static IReadOnlyList<Diagnostic> Verify(IrModule module) => Verify(module, null);
+
+  /// <summary>
+  /// Checks the declarations of a module and only the bodies of some of its functions: those a pass
+  /// changed, the rest being as the verifier last accepted them (#157).
+  /// </summary>
+  /// <param name="module">The module to check.</param>
+  /// <param name="bodies">The names of the functions whose bodies are checked; <see langword="null"/> checks every one.</param>
+  /// <returns>One diagnostic per violated rule; empty when the module is well-typed.</returns>
+  public static IReadOnlyList<Diagnostic> Verify(IrModule module, IReadOnlySet<string>? bodies) {
     var diagnostics = new List<Diagnostic>();
     var functions = new Dictionary<string, IrFunction>();
     foreach (var function in module.Functions)
@@ -56,7 +65,7 @@ public static partial class IrVerifier {
 
     // The functions are checked before the checks that walk every body of the module, so that a kind
     // of node no arm of the check names stops it here, named (#1993).
-    foreach (var function in module.Functions)
+    foreach (var function in module.Functions.Where(function => bodies?.Contains(function.Name) ?? true))
       new FunctionCheck(function, functions, constants, types, diagnostics) { Globals = globals, Members = members, Signatures = signatures, ForeignFunctions = foreign }.Run();
 
     Generics(module, diagnostics);
@@ -69,7 +78,7 @@ public static partial class IrVerifier {
       foreach (var (constructor, call) in IrConstruction.VirtualCalls(module))
         diagnostics.Add(Error(constructor, $"a virtual call of '{call.Method.Name}' on 'this' during construction"));
 
-    diagnostics.AddRange(OriginRule.Check(module));
+    diagnostics.AddRange(OriginRule.Check(module, bodies));
     return diagnostics;
   }
 

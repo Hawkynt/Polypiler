@@ -1047,6 +1047,15 @@ codes:
     area: optimization
     owner: "#157"
     surfaces: "standard error of polypiler translate, when the rule fixpoint (stage 'rules', cap OptimizerOptions.PassLimit) or the passes over the legalized module (stage 'module passes', cap IrPassPipeline.RoundLimit) still changed the module in their last iteration, or when a function spent its work-unit budget (OptimizationBudget: 64 units per statement and expression node plus 10 000) and was left as it is for the rest of the stage; the output is valid and written"
+  - code: PLY0353
+    severity: error
+    exit: InternalError
+    title: a pass produced invalid IR
+    message: "pass '<id>' produced invalid IR in '<function>': <verifier messages>"
+    rule: optimize.pass-verification
+    area: optimization
+    owner: "#157"
+    surfaces: "standard error of polypiler translate, when a rule of the rule fixpoint or a pass over the legalized module leaves a function the IR verifier rejects; only the functions the rule or pass changed or made are verified again, the verifier's own messages follow the colon, and no output is written; the PassVerificationException of Optimizer.Run and IrPassPipeline.Run with OptimizerOptions.Verify"
   - code: PLY0354
     severity: error
     exit: InternalError
