@@ -422,7 +422,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     var result = Optimizer.Run(specialized.Module, new OptimizerOptions {
       Level = LevelOf(options)!.Value,
       Disabled = disabled,
-      Target = backend.Target.Legalized(probe => backend.Lower(probe, options)),
+      Target = backend.Target.Legalized(probe => backend.Lower(probe, options), probe => backend.Check(probe, options).Count == 0),
       Contract = ContractOf(options)!,
       Prover = new Polypiler.Core.Verification.Proofs.SmtRecognitionProver()
     });

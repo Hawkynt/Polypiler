@@ -28,18 +28,21 @@ public sealed record RuleTarget(bool RemainderFromQuotient) {
   public Func<IrExpr, bool>? Native { get; init; }
 
   /// <summary>
-  /// The target whose capability set is what the backend's legalization leaves as it is: an operation is
-  /// native when legalizing a function that only computes it keeps that function unchanged, and missing
-  /// when legalizing replaces it, by a library helper or by a sequence of other operations. A legalization
-  /// that cannot take the function on its own decides nothing here, and the operation counts as native.
-  /// Each answer is asked once.
+  /// The target whose capability set is what the backend's legalization leaves as it is and its check
+  /// accepts: an operation is native when legalizing a function that only computes it keeps that function
+  /// unchanged and the check accepts the result, and missing when legalizing replaces it, by a library
+  /// helper or by a sequence of other operations, or when the check refuses what legalization left. A
+  /// check that refuses even the same function without the operation - a module that lacks an entry
+  /// point, say - decides nothing, and neither does a legalization or a check that cannot take the
+  /// function on its own: the operation counts as native. Each answer is asked once.
   /// </summary>
   /// <param name="lower">The backend's legalization for the chosen profile.</param>
+  /// <param name="accepts">The backend's check for the chosen profile, whether it can emit a legalized module; absent accepts every module.</param>
   /// <returns>The target with its capability set.</returns>
-  public RuleTarget Legalized(Func<IrModule, IrModule> lower) {
+  public RuleTarget Legalized(Func<IrModule, IrModule> lower, Func<IrModule, bool>? accepts = null) {
     ArgumentNullException.ThrowIfNull(lower);
     var answers = new ConcurrentDictionary<string, bool>();
-    return this with { Native = operation => answers.GetOrAdd(Signature(operation), _ => Survives(operation, lower)) };
+    return this with { Native = operation => answers.GetOrAdd(Signature(operation), _ => Survives(operation, lower, accepts ?? (_ => true))) };
   }
 
   /// <summary>Whether the target has a native form of an intrinsic of the operands and the result given.</summary>
@@ -82,24 +85,25 @@ public sealed record RuleTarget(bool RemainderFromQuotient) {
   private static string Signature(IrExpr operation)
     => $"{Describe(operation)}({string.Join(", ", IrShape.Operands(operation).Select(operand => operand is IrConst constant ? $"{constant.Type} {constant.Value}" : operand.Type.ToString()))})";
 
-  private static bool Survives(IrExpr operation, Func<IrModule, IrModule> lower) {
+  private static bool Survives(IrExpr operation, Func<IrModule, IrModule> lower, Func<IrModule, bool> accepts) {
     var parameters = IrShape.Operands(operation).OfType<IrLocalRef>().Select(reference => reference.Local).ToList();
     // An operation of no value, such as a store, is a statement of its own.
     IrStmt statement = operation.Type == IrType.Void ? new IrExprStmt(operation) : new IrReturn(operation);
     var probe = new IrFunction(ProbeName, true, operation.Type, parameters, [], new IrBlock([statement]));
-    IrModule lowered;
+    // The same parameters and nothing done with them: what the check says of the module around the operation.
+    var empty = new IrModule(ProbeName, [new IrFunction(ProbeName, true, IrType.Void, parameters, [], new IrBlock([]))]);
     try {
-      lowered = lower(new IrModule(ProbeName, [probe]));
+      var lowered = lower(new IrModule(ProbeName, [probe]));
+      var kept = lowered.Functions.FirstOrDefault(function => function.Name == ProbeName) is { Body.Statements: [var single] }
+        && single switch {
+          IrExprStmt { Expression: var value } => IrShape.Same(value, operation),
+          IrReturn { Value: { } value } => IrShape.Same(value, operation),
+          _ => false
+        };
+      return kept && (accepts(lowered) || !accepts(empty));
     } catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException or ArgumentException) {
       return true;
     }
-
-    return lowered.Functions.FirstOrDefault(function => function.Name == ProbeName) is { Body.Statements: [var kept] }
-      && kept switch {
-        IrExprStmt { Expression: var value } => IrShape.Same(value, operation),
-        IrReturn { Value: { } value } => IrShape.Same(value, operation),
-        _ => false
-      };
   }
 
 }
