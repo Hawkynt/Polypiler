@@ -155,6 +155,10 @@ internal static class TypeHints {
         && parameters.All(parameter => parameter is { Kind: not (PyKind.None or PyKind.Iterator) }) && Of(result, module) is { Kind: not PyKind.Iterator } returned
         ? PyType.Function([.. parameters!], returned, []) : null;
 
+    // tuple[T, ...] (#780): a tuple of any length whose items have that type.
+    if (name is "tuple" or "Tuple" && arguments is [var item, { Kind: "Constant", ConstantKind: "ellipsis" }])
+      return Of(item, module) is { Kind: not (PyKind.None or PyKind.Iterator) } element ? PyType.TupleOf(element) : null;
+
     var types = arguments.Select(argument => argument.Is("Constant") && argument.ConstantKind == "ellipsis" ? null : Of(argument, module)).ToList();
     return Generic(name, types);
   }

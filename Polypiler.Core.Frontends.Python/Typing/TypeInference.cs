@@ -506,7 +506,8 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
         var items = value.Kind is "Tuple" or "List" && value.Nodes("elts").Count == names.Count
           ? value.Nodes("elts").Select(element => ExpressionTypes.Of(element, scope)).ToList()
           : assigned.Kind == PyKind.Tuple && assigned.Items.Count == names.Count ? [.. assigned.Items]
-          : assigned is { Kind: PyKind.Object, Class: { Kind: ClassKind.NamedTuple } record } && record.Fields.Count == names.Count ? [.. record.Fields.Select(field => field.Type)] : null;
+          : assigned is { Kind: PyKind.Object, Class: { Kind: ClassKind.NamedTuple } record } && record.Fields.Count == names.Count ? [.. record.Fields.Select(field => field.Type)]
+          : assigned.Kind == PyKind.TupleOf ? [.. names.Select(_ => assigned.Element!)] : null;
         if (items is not null)
           foreach (var (name, item) in names.Zip(items))
             this.Target(function, name, item);

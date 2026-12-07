@@ -148,6 +148,7 @@ internal sealed partial class FunctionLowering {
     var integer = this.Integer(this.Plain(index, at)).Item1;
     return container.Type.Kind switch {
       PyKind.List => (this.Effect(this.Helpers.ListGet(container.Value, integer, PyTypes.Ir(container.Type))), container.Type.Element!),
+      PyKind.TupleOf => (this.Effect(this.Helpers.TupleGet(container.Value, integer, PyTypes.Ir(container.Type))), container.Type.Element!),
       PyKind.Bytes or PyKind.ByteArray => (this.Effect(this.Helpers.BytesGet(container.Value, integer)), PyType.Int),
       PyKind.Table => (this.Effect(this.Helpers.ArrayGet(container.Value, integer, PyTypes.Ir(container.Type))), container.Type.Element!),
       PyKind.Str => (this.Effect(this.Helpers.StrGet(container.Value, integer)), PyType.Str),
@@ -160,7 +161,7 @@ internal sealed partial class FunctionLowering {
   /// <summary>The element at an index known to lie within the sequence, as a loop reads it: no check, no conversion of the index.</summary>
   private (IrExpr Value, PyType Type) ElementAt((IrExpr Value, PyType Type) sequence, IrExpr index) {
     switch (sequence.Type.Kind) {
-      case PyKind.List:
+      case PyKind.List or PyKind.TupleOf:
         return (new IrCollection(IrCollectionOp.ListGet, PyTypes.Ir(sequence.Type.Element!), [sequence.Value, index]), sequence.Type.Element!);
       case PyKind.Bytes or PyKind.ByteArray:
         return (Convert(IrType.I64, new IrArrayLoad(sequence.Value, index)), PyType.Int);
@@ -179,7 +180,7 @@ internal sealed partial class FunctionLowering {
 
   /// <summary>The number of elements of a sequence as an <c>i32</c>; of a str its code units, which only its emptiness is read from.</summary>
   private IrExpr Length32((IrExpr Value, PyType Type) sequence) => sequence.Type.Kind switch {
-    PyKind.List => new IrCollection(IrCollectionOp.ListCount, IrType.I32, [sequence.Value]),
+    PyKind.List or PyKind.TupleOf => new IrCollection(IrCollectionOp.ListCount, IrType.I32, [sequence.Value]),
     PyKind.Str => Intrinsic(IrIntrinsicOp.StrLength, IrType.I32, sequence.Value),
     PyKind.Tuple => Int32(sequence.Type.Items.Count),
     PyKind.Dict or PyKind.Set => CollectionCount(sequence),
@@ -191,7 +192,7 @@ internal sealed partial class FunctionLowering {
     switch (value.Type.Kind) {
       case PyKind.Str:
         return (this.Effect(this.Helpers.CodePointCount(value.Value)), PyType.Int);
-      case PyKind.List or PyKind.Bytes or PyKind.ByteArray or PyKind.Table or PyKind.Dict or PyKind.Set:
+      case PyKind.List or PyKind.TupleOf or PyKind.Bytes or PyKind.ByteArray or PyKind.Table or PyKind.Dict or PyKind.Set:
         return (Convert(IrType.I64, this.Length32(value)), PyType.Int);
       case PyKind.Tuple when value.Value is IrLocalRef or IrStructNew { Arguments.Count: 0 }:
         return (Int(value.Type.Items.Count), PyType.Int);
@@ -256,8 +257,12 @@ internal sealed partial class FunctionLowering {
 
   /// <summary><c>a[i:j:k]</c>: a new sequence of the same type, its bounds clamped as <c>slice.indices</c> clamps them; a zero step raises <c>ValueError</c>.</summary>
   private (IrExpr, PyType) Slice(PyNode at, (IrExpr Value, PyType Type) container, PyNode slice) {
-    if (container.Type.Kind == PyKind.Tuple)
+    if (container.Type.Kind == PyKind.Tuple && (Constants.SlicePositions(slice, container.Type.Items.Count) is not null || ZeroStep(slice) || !Homogeneous(container.Type)))
       return this.TupleSlice(at, container, slice);
+
+    // A tuple whose items have one type, sliced by bounds known only when the slice runs: a tuple of any length (#780).
+    if (container.Type.Kind == PyKind.Tuple)
+      container = (this.Coerce(container, PyType.TupleOf(container.Type.Items[0]), at), PyType.TupleOf(container.Type.Items[0]));
 
     var bounds = new List<IrExpr>();
     foreach (var field in new[] { "lower", "upper", "step" }) {
@@ -280,11 +285,17 @@ internal sealed partial class FunctionLowering {
       return (this.Effect(this.Helpers.RangeSlice(container.Value, bounds)), PyType.Range);
 
     var type = container.Type.Kind == PyKind.Table ? PyType.List(container.Type.Element!) : container.Type;
-    if (container.Type.Kind is not (PyKind.List or PyKind.Str or PyKind.Bytes or PyKind.ByteArray or PyKind.Table))
+    if (container.Type.Kind is not (PyKind.List or PyKind.TupleOf or PyKind.Str or PyKind.Bytes or PyKind.ByteArray or PyKind.Table))
       throw this.Refuse(at, PythonFrontend.UnsupportedSliceDescriptor, $"slice form '{this.Quote(at)}' of a value of the type {container.Type} is not supported; slices are imported as values only");
 
     return (this.Effect(this.Helpers.Slice(container.Value, PyTypes.Ir(container.Type), PyTypes.Ir(type), bounds)), type);
   }
+
+  /// <summary>Whether a slice has the constant step zero.</summary>
+  private static bool ZeroStep(PyNode slice) => slice.Node("step") is { } step && Constants.Integer(step) is { IsZero: true };
+
+  /// <summary>Whether a tuple has items, all of one type.</summary>
+  private static bool Homogeneous(PyType tuple) => tuple.Items.Count > 0 && tuple.Items.All(item => item == tuple.Items[0]);
 
   /// <summary>
   /// <c>t[i:j:k]</c> of a tuple with constant bounds (#780): a new tuple of the items at the positions
@@ -292,7 +303,7 @@ internal sealed partial class FunctionLowering {
   /// </summary>
   private (IrExpr, PyType) TupleSlice(PyNode at, (IrExpr Value, PyType Type) tuple, PyNode slice) {
     // A step of zero raises ValueError when the slice runs, after the tuple and the bounds are evaluated.
-    if (slice.Node("step") is { } step && Constants.Integer(step) is { IsZero: true }) {
+    if (ZeroStep(slice)) {
       this.Kept(at, tuple, this._effects);
       foreach (var field in new[] { "lower", "upper" })
         if (slice.Node(field) is { } bound && !(bound.Is("Constant") && bound.ConstantKind == "none"))
@@ -302,7 +313,7 @@ internal sealed partial class FunctionLowering {
     }
 
     var positions = Constants.SlicePositions(slice, tuple.Type.Items.Count)
-      ?? throw this.Refuse(at, PythonFrontend.UnsupportedSliceDescriptor, $"slice form '{this.Quote(at)}' of a tuple is not supported: its bounds are not known at compile time");
+      ?? throw this.Refuse(at, PythonFrontend.UnsupportedSliceDescriptor, $"slice form '{this.Quote(at)}' of a tuple of the types {string.Join(", ", tuple.Type.Items)} is not supported: its bounds are not known at compile time");
     var held = positions.Count == 1 ? tuple : this.Kept(at, tuple, this._effects);
     var result = PyType.Tuple([.. positions.Select(position => tuple.Type.Items[position])]);
     return (MakeStruct(PyTypes.Ir(result), [.. positions.Select(position => Item(held, held.Value, position))]), result);
@@ -436,7 +447,7 @@ internal sealed partial class FunctionLowering {
         return this.Effect(this.Helpers.SequenceItems(source.Value, PyTypes.Ir(source.Type)));
       case PyKind.Cursor:
         return IrCursors.Of(IrCursorOp.Rest, source.Value);
-      case PyKind.List:
+      case PyKind.List or PyKind.TupleOf:
         return this.Effect(this.Helpers.ListIterator(source.Value, PyTypes.Ir(source.Type)));
       case PyKind.Table:
         return this.ExactElements(new IrSequence(IrSequenceOp.FromArray, IrType.Sequence(PyTypes.Held(source.Type.Element!), true), [source.Value]));
@@ -746,8 +757,13 @@ internal sealed partial class FunctionLowering {
         var list = PyType.List(element);
         return (new IrSequence(IrSequenceOp.ToList, PyTypes.Ir(list), [sequence]), list);
       case "tuple" when arguments.Count == 1:
-        var tuple = this.Value(arguments[0]);
-        return tuple.Type.Kind == PyKind.Tuple ? tuple : throw this.Refuse(call, PythonFrontend.UnsupportedSequenceDescriptor, $"sequence operation 'tuple of a value of the type {tuple.Type}, whose length is not known' is not supported by the Python frontend");
+        // tuple() of a tuple is that tuple; of any other iterable a new tuple of any length of its elements (#780).
+        if (this.TypeOf(arguments[0]).Kind is PyKind.Tuple or PyKind.TupleOf)
+          return this.Value(arguments[0]);
+
+        var (items, itemType) = this.Elements(arguments[0]);
+        var made = PyType.TupleOf(itemType);
+        return (new IrSequence(IrSequenceOp.ToList, PyTypes.Ir(made), [items]), made);
       case "dict" or "set" or "frozenset":
         return this.NewCollection(call, name, expected);
       case "sorted":

@@ -219,7 +219,7 @@ internal static class ExpressionTypes {
 
   /// <summary>The element a value of a type gives when it is indexed or iterated - of a dict its keys; <see langword="null"/> for a type that is no sequence.</summary>
   public static PyType? Element(PyType type) => type.Kind switch {
-    PyKind.List or PyKind.Table or PyKind.Iterator or PyKind.Set or PyKind.File or PyKind.Cursor or PyKind.Range or PyKind.SequenceOf => type.Element,
+    PyKind.List or PyKind.Table or PyKind.Iterator or PyKind.Set or PyKind.File or PyKind.Cursor or PyKind.Range or PyKind.SequenceOf or PyKind.TupleOf => type.Element,
     PyKind.Dict => type.Key,
     PyKind.Str => PyType.Str,
     PyKind.Bytes or PyKind.ByteArray => PyType.Int,
@@ -243,6 +243,9 @@ internal static class ExpressionTypes {
         PyKind.Table => PyType.List(target.Element!),
         PyKind.Tuple when index.Node("step") is { } step && Constants.Integer(step) is { IsZero: true } => PyType.Tuple([]),
         PyKind.Tuple when Constants.SlicePositions(index, target.Items.Count) is { } positions => PyType.Tuple([.. positions.Select(position => target.Items[position])]),
+        // Bounds known only when the slice runs: a tuple of any length, where every item has one type (#780).
+        PyKind.Tuple when target.Items.Count > 0 && target.Items.All(item => item == target.Items[0]) => PyType.TupleOf(target.Items[0]),
+        PyKind.TupleOf => target,
         _ => PyType.Unknown
       };
 
@@ -395,7 +398,8 @@ internal static class ExpressionTypes {
       case "next":
         return First().Kind is PyKind.Cursor or PyKind.Iterator or PyKind.Range ? First().Element! : PyType.Unknown;
       case "tuple":
-        return First().Kind == PyKind.Tuple ? First() : PyType.Unknown;
+        // tuple() of a tuple is the tuple; of any other iterable a tuple of any length of its elements (#780).
+        return First().Kind is PyKind.Tuple or PyKind.TupleOf ? First() : ElementOfFirst() is { Kind: not PyKind.Unknown } item ? PyType.TupleOf(item) : PyType.Unknown;
       case "sum":
         var summed = Value(ElementOfFirst());
         var start = types.Count > 1 ? Value(types[1]) : PyType.Int;
