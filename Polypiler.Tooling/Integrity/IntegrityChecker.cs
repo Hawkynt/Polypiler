@@ -10,7 +10,7 @@ using Polypiler.Tooling.Toolchains;
 namespace Polypiler.Tooling.Integrity;
 
 /// <summary>
-/// The golden-vector gate below one repository root: compares every golden file with the golden lock,
+/// The golden-vector gate below one repository root: compares every golden file with its lock file,
 /// holds every vector file and provenance marker to the provenance rules, and seals a deliberate
 /// change. A provenance is independent when Polypiler did not generate it, a <c>reference-run</c> names
 /// a key of <c>tooling/toolchains.lock</c>, and an <c>upstream-embedded</c> source is a file of
@@ -42,7 +42,7 @@ public sealed class IntegrityChecker {
   public IReadOnlyList<Diagnostic> Check() {
     GoldenLock lockFile;
     try {
-      lockFile = GoldenLock.Load(this.Resolve(GoldenLock.RepositoryPath));
+      lockFile = GoldenLock.Load(this._root);
     } catch (IntegrityException exception) {
       return exception.Diagnostics;
     }
@@ -69,8 +69,8 @@ public sealed class IntegrityChecker {
   }
 
   /// <summary>
-  /// Records the named golden files in the lock as they are on disk now; a named file that no longer
-  /// exists loses its entry. Nothing is written when one of them breaks a provenance rule, is not
+  /// Records the named golden files in the lock as they are on disk now, each in its own lock file; a
+  /// named file that no longer exists loses its lock file. Nothing is written when one of them breaks a provenance rule, is not
   /// golden, or the lock cannot be read.
   /// </summary>
   /// <param name="paths">The files, below the repository root, with <c>/</c> separators.</param>
@@ -79,7 +79,7 @@ public sealed class IntegrityChecker {
   public IReadOnlyList<Diagnostic> Seal(IReadOnlyList<string> paths) {
     GoldenLock lockFile;
     try {
-      lockFile = GoldenLock.Load(this.Resolve(GoldenLock.RepositoryPath));
+      lockFile = GoldenLock.Load(this._root);
     } catch (IntegrityException exception) {
       return exception.Diagnostics;
     }
@@ -108,9 +108,7 @@ public sealed class IntegrityChecker {
     if (problems.Count > 0)
       return [.. problems.Distinct()];
 
-    var target = this.Resolve(GoldenLock.RepositoryPath);
-    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-    File.WriteAllText(target, lockFile.With(changes).ToJson());
+    GoldenLock.Write(this._root, changes);
     return [];
   }
 
