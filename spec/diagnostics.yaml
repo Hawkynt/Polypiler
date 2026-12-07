@@ -3278,6 +3278,15 @@ codes:
     area: x86-16
     owner: FMT-DOS-COM-READER
     surfaces: "the failure of ComCodec.Read for an empty or oversized COM image or a full DOS EXE signature"
+  - code: PLY3647
+    severity: error
+    exit: UnsupportedConstruct
+    title: instruction outside the DOS COM exit-status recovery
+    message: "<segment>:<offset>: <construct> is outside the DOS COM exit-status recovery profile"
+    rule: x86.dos.exit-status
+    area: x86-16
+    owner: "#1651"
+    surfaces: DosComExitRecovery.Recover for a reachable instruction other than an immediate move to AX or INT 21h function 4Ch
   - code: PLY3900
     severity: error
     exit: InvalidSource
