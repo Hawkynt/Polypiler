@@ -215,15 +215,16 @@ which .NET and ECMAScript read the same way:
 - Groups are `( )`, `(?: )`, `(?= )`, `(?! )`, `(?<= )` and `(?<! )`, with `|` and the quantifiers
   `* + ? {n} {n,} {n,m}`, greedy and lazy.
 - `^` is the start of the subject. A backreference is `\1` to `\9`.
-
-Two rules of ECMAScript differ from .NET's, and `RegexRuntime.ToDotNet` writes them out for .NET:
-| ECMAScript | .NET |
-| --- | --- |
-| a backreference to a group without a match matches the empty string | `\1` becomes `(?(1)\1|)` |
-| a repetition forgets the groups inside it (`RepeatMatcher`, §22.2.2.3.1) | each repeated group begins with `(?:(?<-N>)|)` for each group N inside it, and its content goes into a group of its own |
+- A backreference to a group without a match matches the empty string, as in ECMAScript;
+  `RegexRuntime.ToDotNet` writes `\1` as `(?(1)\1|)` for .NET.
+- A group inside a repetition keeps its capture of an earlier repetition where a later one has none,
+  as .NET does and as Microsoft's VBScript does: `(?:(a)|b)+` on `ab` gives `a` for group 1, where
+  ECMAScript's `RepeatMatcher` (§22.2.2.3.1) forgets it.
 
 The interpreter runs the result with `Regex` (culture-invariant, cached by pattern), and the C# backend
 through a helper of its own that does the same, from .NET Framework 2.0 on. The JavaScript backend
 calls the helper `$regexExec`, which reads the indices of the groups through the flag `d` of
 ECMAScript 2022 and names the global `RegExp`, which a class of the module may shadow; the capability
-table refuses the operation on an older profile. The other backends refuse it.
+table refuses the operation on an older profile. Since ECMAScript forgets a group inside a repetition,
+the helper throws where a match leaves such a group without a capture, rather than give a result the
+canonical form does not. The other backends refuse the operation.

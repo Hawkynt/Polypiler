@@ -4,8 +4,9 @@ namespace Polypiler.Core.Backends.CSharp;
 /// <summary>
 /// The helper of <c>RegexExec</c> (#1895): the first match of a canonical pattern from a start on,
 /// as <c>Polypiler.Core.IR.RegexRuntime</c> computes it for the interpreter. Each backreference is
-/// written as a test of its group, so that one to a group without a match matches the empty string,
-/// and each repeated group forgets the groups inside it at every repetition, both as in ECMAScript.
+/// written as a test of its group, so that one to a group without a match matches the empty string, as
+/// in ECMAScript; a group inside a repetition keeps its capture of an earlier repetition, as .NET and
+/// Microsoft's VBScript keep it.
 /// </summary>
 public static class CSharpRegexHelpers {
 
@@ -15,9 +16,6 @@ public static class CSharpRegexHelpers {
     "  return new int[0];",
     "}",
     "global::System.Text.StringBuilder written = new global::System.Text.StringBuilder();",
-    "global::System.Collections.Generic.List<int> contents = new global::System.Collections.Generic.List<int>();",
-    "global::System.Collections.Generic.List<int> firsts = new global::System.Collections.Generic.List<int>();",
-    "int groups = 0;",
     "bool inClass = false;",
     "for (int index = 0; index < pattern.Length; index++) {",
     "  char unit = pattern[index];",
@@ -35,40 +33,6 @@ public static class CSharpRegexHelpers {
     "    inClass = unit != 93;",
     "  } else if (unit == 91) {",
     "    inClass = true;",
-    "  } else if (unit == 40) {",
-    "    int prefix = index + 1 < pattern.Length && pattern[index + 1] == 63 ? (index + 2 < pattern.Length && pattern[index + 2] == 60 ? 3 : 2) : 0;",
-    "    written.Append(pattern, index + 1, prefix);",
-    "    index += prefix;",
-    "    if (prefix == 0) {",
-    "      groups++;",
-    "    }",
-    "    contents.Add(written.Length);",
-    "    firsts.Add(groups + 1);",
-    "  } else if (unit == 41 && contents.Count > 0) {",
-    "    int content = contents[contents.Count - 1];",
-    "    int first = firsts[firsts.Count - 1];",
-    "    contents.RemoveAt(contents.Count - 1);",
-    "    firsts.RemoveAt(firsts.Count - 1);",
-    "    bool repeats = false;",
-    "    if (index + 1 < pattern.Length && (pattern[index + 1] == 42 || pattern[index + 1] == 43)) {",
-    "      repeats = true;",
-    "    } else if (index + 1 < pattern.Length && pattern[index + 1] == 123) {",
-    "      int close = pattern.IndexOf(\"}\", index + 1, global::System.StringComparison.Ordinal);",
-    "      if (close > 0) {",
-    "        string bounds = pattern.Substring(index + 2, close - index - 2);",
-    "        string most = bounds.Substring(bounds.IndexOf(\",\", global::System.StringComparison.Ordinal) + 1);",
-    "        int count;",
-    "        repeats = most.Length == 0 || !int.TryParse(most, global::System.Globalization.NumberStyles.None, global::System.Globalization.CultureInfo.InvariantCulture, out count) || count > 1;",
-    "      }",
-    "    }",
-    "    if (first <= groups && repeats) {",
-    "      global::System.Text.StringBuilder forget = new global::System.Text.StringBuilder();",
-    "      for (int group = first; group <= groups; group++) {",
-    "        forget.Append(\"(?:(?<-\").Append(group).Append(\">)|)\");",
-    "      }",
-    "      written.Insert(written.Length - 1, \")\");",
-    "      written.Insert(content, forget.Append(\"(?:\").ToString());",
-    "    }",
     "  }",
     "}",
     "global::System.Text.RegularExpressions.Match match = new global::System.Text.RegularExpressions.Regex(written.ToString(), global::System.Text.RegularExpressions.RegexOptions.CultureInvariant).Match(subject, start);",

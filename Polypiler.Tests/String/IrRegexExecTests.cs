@@ -64,28 +64,31 @@ public sealed class IrRegexExecTests {
     Assert.That(Evaluated(Exec("x", "\\1(a)|x", 0)), Is.EqualTo(new[] { 0, 1, -1, 0 }));
   }
 
-  /// <summary>A group inside a repetition is forgotten where a later repetition does not take it, as in ECMAScript.</summary>
-  [TestCase("(?:(a)|b)+", "ab", new[] { 0, 2, -1, 0 })]
-  [TestCase("(?:(a)|b)*", "ab", new[] { 0, 2, -1, 0 })]
-  [TestCase("(?:(a)|b){2}", "ab", new[] { 0, 2, -1, 0 })]
-  [TestCase("(?:(a)|b){1,}", "ab", new[] { 0, 2, -1, 0 })]
-  [TestCase("(?:(a)|b){0,2}", "ab", new[] { 0, 2, -1, 0 })]
-  [TestCase("((a)|b)+", "ab", new[] { 0, 2, 1, 1, -1, 0 })]
+  /// <summary>
+  /// A group inside a repetition keeps its last capture where a later repetition does not take it, as in
+  /// .NET and in Microsoft's VBScript; ECMAScript forgets it, so node refuses such a match.
+  /// </summary>
+  [TestCase("(?:(a)|b)+", "ab", new[] { 0, 2, 0, 1 })]
+  [TestCase("(?:(a)|b)*", "ab", new[] { 0, 2, 0, 1 })]
+  [TestCase("(?:(a)|b){2}", "ab", new[] { 0, 2, 0, 1 })]
+  [TestCase("(?:(a)|b){1,}", "ab", new[] { 0, 2, 0, 1 })]
+  [TestCase("(?:(a)|b){0,2}", "ab", new[] { 0, 2, 0, 1 })]
+  [TestCase("((a)|b)+", "ab", new[] { 0, 2, 1, 1, 0, 1 })]
   [TestCase("(?:(a)|b)?b", "ab", new[] { 0, 2, 0, 1 })]
   [TestCase("(?:(a)|b){1}b", "ab", new[] { 0, 2, 0, 1 })]
   [TestCase("(?:(a)|b){0,1}b", "ab", new[] { 0, 2, 0, 1 })]
-  [TestCase("(?:(?:(a)|b)c)+", "acbc", new[] { 0, 4, -1, 0 })]
-  public void AGroupInsideARepetition_IsForgotten(string pattern, string subject, int[] expected)
+  [TestCase("(?:(?:(a)|b)c)+", "acbc", new[] { 0, 4, 0, 1 })]
+  public void AGroupInsideARepetition_KeepsItsLastCapture(string pattern, string subject, int[] expected)
     => Assert.That(Evaluated(Exec(subject, pattern, 0)), Is.EqualTo(expected));
 
   [TestCase("(a)\\1", "(a)(?(1)\\1|)")]
   [TestCase("[\\1)(]", "[\\1)(]")]
   [TestCase("a\\", "a\\")]
   [TestCase("a)", "a)")]
-  [TestCase("(?:(a))+", "(?:(?:(?<-1>)|)(?:(a)))+")]
-  [TestCase("(?<=(a))+", "(?<=(?:(?<-1>)|)(?:(a)))+")]
+  [TestCase("(?:(a))+", "(?:(a))+")]
+  [TestCase("(?<=(a))+", "(?<=(a))+")]
   [TestCase("(?:(a)){x", "(?:(a)){x")]
-  [TestCase("(?:(a)){x}", "(?:(?:(?<-1>)|)(?:(a))){x}")]
+  [TestCase("(?:(a)){x}", "(?:(a)){x}")]
   [TestCase("(?:a)+", "(?:a)+")]
   public void DotNet_IsGivenThePatternWithTheseForms(string pattern, string expected)
     => Assert.That(RegexRuntime.ToDotNet(pattern), Is.EqualTo(expected));

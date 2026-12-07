@@ -15,7 +15,9 @@ namespace Polypiler.Core.IR;
 /// <c>(?&lt;! )</c>; the quantifiers <c>* + ? {n} {n,} {n,m}</c>, greedy and lazy; <c>|</c>; <c>^</c> for the
 /// start of the subject; <c>(?!)</c> for no match. A backreference <c>\1</c>…<c>\9</c> to a group that
 /// took part in no match matches the empty string, as in ECMAScript: .NET is given
-/// <c>(?(1)\1|)</c> in its place.
+/// <c>(?(1)\1|)</c> in its place. A group inside a repetition keeps its capture of an earlier
+/// repetition where a later one has none, as .NET and Microsoft's VBScript keep it; ECMAScript forgets
+/// it, so node refuses such a match where it runs (see the helper <c>$regexExec</c>).
 /// </summary>
 public static class RegexRuntime {
 
@@ -28,18 +30,15 @@ public static class RegexRuntime {
       : null;
 
   /// <summary>
-  /// The pattern as .NET reads it. Each backreference is written as a test of its group. Each group
-  /// that repeats begins every repetition by forgetting the groups inside it, as ECMAScript's
-  /// <c>RepeatMatcher</c> does (§22.2.2.3.1), where .NET would keep a group of an earlier repetition:
-  /// <c>(?:(?&lt;-N&gt;)|)</c> takes the capture of group N back where it has one, in front of the content,
-  /// which is put into a group of its own.
+  /// The pattern as .NET reads it: each backreference written as a test of its group, so that one to a
+  /// group without a match matches the empty string, as in ECMAScript. A group inside a repetition keeps
+  /// its capture of an earlier repetition where a later one has none, as .NET does and as Microsoft's
+  /// VBScript does (JScript 5.5's engine), where ECMAScript's <c>RepeatMatcher</c> would forget it.
   /// </summary>
   /// <param name="pattern">The canonical pattern.</param>
   /// <returns>The .NET pattern.</returns>
   public static string ToDotNet(string pattern) {
     var written = new StringBuilder();
-    var open = new Stack<(int Content, int First)>();
-    var groups = 0;
     var inClass = false;
     for (var index = 0; index < pattern.Length; ++index) {
       var unit = pattern[index];
@@ -53,63 +52,13 @@ public static class RegexRuntime {
       }
 
       written.Append(unit);
-      if (inClass) {
+      if (inClass)
         inClass = unit != ']';
-        continue;
-      }
-
-      switch (unit) {
-        case '[':
-          inClass = true;
-          break;
-        case '(':
-          var prefix = Prefix(pattern, index);
-          written.Append(pattern, index + 1, prefix);
-          index += prefix;
-          if (prefix == 0)
-            ++groups;
-          open.Push((written.Length, groups + 1));
-          break;
-        case ')' when open.Count > 0:
-          var (content, first) = open.Pop();
-          if (first <= groups && Repeats(pattern, index + 1)) {
-            var forget = new StringBuilder();
-            for (var group = first; group <= groups; ++group)
-              forget.Append("(?:(?<-").Append(group).Append(">)|)");
-            // The content may be an alternation: it goes into a group of its own behind what forgets.
-            written.Insert(written.Length - 1, ')');
-            written.Insert(content, forget.Append("(?:").ToString());
-          }
-
-          break;
-      }
+      else if (unit == '[')
+        inClass = true;
     }
 
     return written.ToString();
-  }
-
-  /// <summary>The length of what follows the parenthesis of a group before its content: 0 for a group that captures.</summary>
-  private static int Prefix(string pattern, int index) {
-    if (index + 1 >= pattern.Length || pattern[index + 1] != '?')
-      return 0;
-    return index + 2 < pattern.Length && pattern[index + 2] == '<' ? 3 : 2;
-  }
-
-  /// <summary>Whether a quantifier at the position lets what it follows match more than once.</summary>
-  private static bool Repeats(string pattern, int index) {
-    if (index >= pattern.Length)
-      return false;
-    if (pattern[index] is '*' or '+')
-      return true;
-    if (pattern[index] != '{')
-      return false;
-
-    var close = pattern.IndexOf('}', index);
-    if (close < 0)
-      return false;
-    var bounds = pattern.Substring(index + 1, close - index - 1).Split(',');
-    var most = bounds.Length == 1 ? bounds[0] : bounds[1];
-    return most.Length == 0 || !int.TryParse(most, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var count) || count > 1;
   }
 
   /// <summary>The first match of the canonical pattern in the subject from a start on.</summary>
