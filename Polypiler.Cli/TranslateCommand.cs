@@ -948,6 +948,19 @@ public sealed partial class TranslateCommand : ICliCommand {
   public static IReadOnlyList<(string Backend, IReadOnlyList<string> Profiles)> SupportedTargets()
     => [.. _backends.Select(backend => (backend.Name, backend.Profiles))];
 
+  /// <summary>
+  /// What <c>translate</c> legalizes for the backend and the options of a command line: the module after
+  /// the optionals of several missing values became variants where the backend writes none, lowered by
+  /// the backend. The tests of legalization on its own output ask it (#2162 step B).
+  /// </summary>
+  /// <param name="module">The optimized module.</param>
+  /// <param name="options">The options, <c>--to</c> naming the backend.</param>
+  /// <returns>The legalized module.</returns>
+  internal static IrModule Legalize(IrModule module, IReadOnlyDictionary<string, string> options) {
+    var backend = _backends.First(candidate => candidate.Name == options[To]);
+    return backend.Lower(backend.WritesMissingSets ? module : IrMissingSets.ToVariants(module), options);
+  }
+
   internal static bool UsesExternalLinker(string target) => _backends.Any(backend => backend.Name == target && backend.LinksNativeExecutable);
 
   private static Backend Elf() => new("elf", "clang",
