@@ -28,8 +28,11 @@ Related: [repository README](../../README.md) · [classes](classes.md) · [value
   the set unless it names one), `IrSome(v, set)` names the set of its type, and `IrIsNone` tests for
   any missing value or, with `Missing`, for some of them. The module format writes a set only where it
   is not `Null` alone. A variable or a global declared without a value starts as the first missing
-  value of its set. No frontend makes another set yet; the backends write one as
-  [below](#optionals-of-several-missing-values).
+  value of its set. The VBScript and Visual Basic frontends type a `Variant` local that holds one type
+  or a missing value as the optional of that type and its missing values (`i16?{empty}`,
+  `f64?{empty|null}`), and the generic de-dynamicization does the same for a dynamic local; a local
+  taken by reference (`ByRef`, `For`, `ReDim`, `For Each`) stays a variant. The backends write a set
+  as [below](#optionals-of-several-missing-values).
 - **Operations.** `IrNone(T?)`, `IrSome(v)`, `IrIsNone(x)`, `IrUnwrap(x)` - which traps with
   `IrTrap.MissingValue` when `x` holds none - and `IrCoalesce(x, fallback)`, which evaluates `x` once
   and the fallback only when `x` holds none; the fallback is of `T` (the result is a `T`) or of `T?`.
@@ -135,10 +138,10 @@ How each backend writes an optional whose set is more than `Null` alone (#2029).
 | --- | --- |
 | JavaScript | natively: `null`, `undefined` (`void 0`) and `$empty`, a frozen object of the module that stands for `Empty`. A test for any missing value is `x == null \|\| x === $empty`, for one of them `x === null`, `x === void 0` or `x === $empty`; a variable declared without a value starts as the first missing value of its set |
 | C#, Python, Rust, C++ | the struct `Missing_<T>` (`Missing_<T>_<set>` for a set other than all three) of two fields, `missing` - the `IrMissing` value it holds, 0 where it holds a value - and `value`, the value or the default of `T`. The struct is equatable: two are equal where both hold the same missing value or equal values. A test is `(missing & set) != 0`; unwrap and `??` read the value through an optional of `Null` alone and trap as before. A global of such a type becomes two globals, `<name>Missing` and `<name>Value`. A public function keeps the optional of `null` alone at its boundary, as a caller of the target has it: `null` in is the first missing value of the set, any missing value out is `null`; the function behind it is private, `<name>Sets`. `IrMissingSets.ToStructs` lowers the module in each backend's `Legalize` |
-| every other | refused before it writes anything: `PLY0103` names the type and the backend |
+| every other | a variant (`IrMissingSets.ToVariants`): `Empty`, `Null` and `undefined` are tags of their own, none is the variant of its missing value, some the variant of the value, a test for none a test of the tag, unwrap the payload of the value's tag and `??` the fallback where the tag is a missing one. Visual Basic writes every optional but one of `Null` alone over a string, an array or an object this way, and VBScript every optional but one of `Null` alone, as the `Variant` it was. A set whose value has no tag of the variant, such as a struct, is refused before anything is written: `PLY0103` names the type and the backend |
 
 The IR holds no optional as an element or a key of a collection, so a set never keys a map. A field
-of a class of such a type is not lowered yet.
+of a class of such a type is not lowered yet, and is refused with `PLY0103` by every backend.
 
 ## Optional references by backend
 

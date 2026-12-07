@@ -155,7 +155,8 @@ internal sealed partial class VbaLowerer {
     try {
       if (inference is not null)
         this.Prepare(procedure, inference, typing);
-      return this.LowerProcedure(procedure, signature);
+      var lowered = this.LowerProcedure(procedure, signature);
+      return inference is null ? lowered : IrMissingLocals.Store(lowered, this.Optionals(inference, typing));
     } finally {
       // What was seen up to a refusal still tells the arrays apart.
       if (this._phase == Phase.Analysing && inference is not null)
@@ -163,6 +164,21 @@ internal sealed partial class VbaLowerer {
       this._inference = null;
       this._typing = null;
     }
+  }
+
+  /// <summary>
+  /// The <c>Variant</c> locals the framework proved to hold one exact type or <c>Empty</c> and <c>Null</c>
+  /// (#2029), when the module is written: each is stored as an optional of them. A local given a fixed
+  /// type is none of them, and neither is one written by reference, which the store leaves as it is.
+  /// </summary>
+  private Dictionary<string, IrMissingLocals.Storage> Optionals(Inference inference, DynamicFunctionTyping? typing) {
+    var optionals = new Dictionary<string, IrMissingLocals.Storage>(StringComparer.OrdinalIgnoreCase);
+    if (this._phase != Phase.Writing || !this._writeTypes || typing is null)
+      return optionals;
+    foreach (var (local, storage) in typing.Optionals)
+      if (inference.Candidates.Contains(local.Name) && !inference.Fixed.ContainsKey(local.Name))
+        optionals[local.Name] = storage;
+    return optionals;
   }
 
   /// <summary>Gives the inference of a procedure its arrays and, when the module is written, the framework's typing.</summary>
