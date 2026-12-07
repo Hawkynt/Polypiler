@@ -2384,6 +2384,17 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
       }
     ]
   },
+  "compatibility": {
+    "level": "semantic",
+    "floatingPoint": "accurate",
+    "kept": [
+      "results",
+      "traps",
+      "memoryAtEffects",
+      "externalEffects",
+      "floatingPoint"
+    ]
+  },
   "warnings": [],
   "toolchains": [],
   "commands": {

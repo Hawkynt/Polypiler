@@ -26,7 +26,7 @@ public sealed class HostFilesTests {
 
   [Test]
   public void TheScenarios_AreThoseOfTheFixture()
-    => Assert.That(Scenarios.ToList(), Has.Member("write-universal").And.Member("errors").And.Member("misuse").And.Count.EqualTo(17));
+    => Assert.That(Scenarios.ToList(), Has.Member("write-universal").And.Member("errors").And.Member("misuse").And.Member("directories").And.Member("directory-errors").And.Count.EqualTo(19));
 
   // The fixed host's directory.
 
@@ -48,6 +48,22 @@ public sealed class HostFilesTests {
     file.Write([1, 2]);
     file.Close();
     Assert.That((host.Exists("d"), host.Exists("d/t.bin"), host.Files["d/t.bin"]), Is.EqualTo((true, true, new byte[] { 1, 2 })));
+  }
+
+  [Test]
+  public void AFixedHost_ListsADirectoryItWasGiven_AndDeniesOne() {
+    var host = new FixedHost([], _none);
+    host.AddDirectory("d");
+    host.AddDirectory("d/b");
+    host.Open("d/a.txt", IrHostMode.Write).Write([1, 2, 3]);
+    host.Open("d/b/c.txt", IrHostMode.Write).Close();
+    Assert.That((host.List("."), host.List("d"), host.Size("d/a.txt")), Is.EqualTo((new[] { "d" }, new[] { "a.txt", "b" }, 3L)));
+    host.Deny("d/x");
+    Assert.That(() => host.MakeDirectory("d/x"), Throws.TypeOf<IrIoException>().With.Property("Kind").EqualTo(IrIoErrorKind.PermissionDenied));
+    host.Deny("d/b/c");
+    host.AddDirectory("d/b/c");
+    Assert.That(() => host.RemoveDirectory("d/b/c"), Throws.TypeOf<IrIoException>().With.Property("Kind").EqualTo(IrIoErrorKind.PermissionDenied));
+    Assert.That(() => host.RemoveDirectory("d/b"), Throws.TypeOf<IrIoException>().With.Property("Kind").EqualTo(IrIoErrorKind.DirectoryNotEmpty).And.Message.EqualTo("Directory not empty"));
   }
 
   [Test]
@@ -247,7 +263,8 @@ public sealed class HostFilesTests {
     IrExpr[] operations = [
       IrHost.Open(S("t"), IrFileOpen.Text(IrHostMode.Append, IrTextEncoding.Utf16, IrNewline.Cr)), IrHost.Open(S("t"), IrFileOpen.Bytes(IrHostMode.Exclusive)),
       IrHost.Of(IrHostOp.Read, _text), IrHost.Of(IrHostOp.ReadLine, _binary), IrHost.Of(IrHostOp.WriteFile, _text, S("x")), IrHost.Of(IrHostOp.WriteFile, _binary, _bytes),
-      IrHost.Of(IrHostOp.Close, _binary), IrHost.Of(IrHostOp.Exists, S("t")), IrHost.Of(IrHostOp.Remove, S("t"))
+      IrHost.Of(IrHostOp.Close, _binary), IrHost.Of(IrHostOp.Exists, S("t")), IrHost.Of(IrHostOp.Remove, S("t")),
+      IrHost.Of(IrHostOp.MakeDirectory, S("d")), IrHost.Of(IrHostOp.RemoveDirectory, S("d")), IrHost.Of(IrHostOp.List, S("d")), IrHost.Of(IrHostOp.Size, S("t"))
     ];
     Assert.That(operations.SelectMany(Problems), Is.Empty);
   }
@@ -256,15 +273,22 @@ public sealed class HostFilesTests {
   [TestCase(IrHostOp.Open, "TextFile")]
   [TestCase(IrHostOp.Exists, "bool")]
   [TestCase(IrHostOp.Remove, "void")]
+  [TestCase(IrHostOp.MakeDirectory, "void")]
+  [TestCase(IrHostOp.RemoveDirectory, "void")]
+  [TestCase(IrHostOp.List, "list<str>")]
+  [TestCase(IrHostOp.Size, "f64")]
   public void AnOperation_HasItsTypeWithoutOperands(IrHostOp op, string type) => Assert.That(IrHostOperations.TypeOf(op).ToString(), Is.EqualTo(type));
 
   [TestCase(IrHostOp.Open, true)]
   [TestCase(IrHostOp.Remove, true)]
+  [TestCase(IrHostOp.List, true)]
+  [TestCase(IrHostOp.Size, true)]
   [TestCase(IrHostOp.Platform, false)]
   public void AnOperation_IsOneOfTheFilesOrOfTheProcess(IrHostOp op, bool file) => Assert.That(IrHostOperations.IsFile(op), Is.EqualTo(file));
 
   [TestCase(IrHostOp.WriteFile, "HostWrite")]
   [TestCase(IrHostOp.ReadLine, "HostReadLine")]
+  [TestCase(IrHostOp.MakeDirectory, "HostMakeDirectory")]
   public void AFileOperation_IsNamedAsTheADRNamesIt(IrHostOp op, string name) => Assert.That(IrHostOperations.Name(op), Is.EqualTo(name));
 
   [Test]

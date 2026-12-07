@@ -1,0 +1,25 @@
+Origin: https://gitlab.winehq.org/wine/wine/-/blob/master/dlls/vbscript/global.c
+Licence: LGPL-2.1-or-later
+
+Polypiler.Core.Languages.VisualBasic converts, from Wine's VBScript engine (dlls/vbscript/global.c),
+under the following licence:
+- Lowering/VbaLowerer.Random.cs: the generator of Rnd and the seeding of Randomize (the 24-bit
+  state, its start &H50000, the step state * &H43FD43FD + &HC39EC3, the seed of a negative argument
+  from its bits as a Single, and the mix of Randomize's number as a Double into the state), carried
+  across into the IR the lowering builds.
+
+Copyright 2011 Jacek Caban for CodeWeavers
+
+This library is free software; you can redistribute it and/or
+modify it under the terms of the GNU Lesser General Public
+License as published by the Free Software Foundation; either
+version 2.1 of the License, or (at your option) any later version.
+
+This library is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+Lesser General Public License for more details.
+
+You should have received a copy of the GNU Lesser General Public
+License along with this library; if not, write to the Free Software
+Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA

@@ -232,7 +232,7 @@ public sealed class NodeRunnerUnitTests {
 
   [Test]
   public void ATapReport_GivesTheCountsAndTheFailures() {
-    var report = NodeRunner.ReadTap(_tap.ReplaceLineEndings("\r\n"))!;
+    var report = TapParser.Read(_tap.ReplaceLineEndings("\r\n"))!;
 
     Assert.That((report.Total, report.Passed, report.Failed, report.Skipped), Is.EqualTo((5, 1, 4, 2)));
     Assert.That(report.Failures, Is.EqualTo(new[] {
@@ -243,10 +243,10 @@ public sealed class NodeRunnerUnitTests {
 
   [Test]
   public void ATapReportWithoutCounts_IsNone() {
-    Assert.That(NodeRunner.ReadTap("TAP version 13\nok 1 - x\n"), Is.Null);
-    Assert.That(NodeRunner.ReadTap("# tests 1\nnot ok 1 - end\n  error: |-")!.Failures.Single(), Is.EqualTo(new TestFailure("end", "")));
-    Assert.That(NodeRunner.ReadTap("# tests 1\nnot ok 1 - final")!.Failures.Single(), Is.EqualTo(new TestFailure("final", "")));
-    var bare = NodeRunner.ReadTap("# tests 2\n")!;
+    Assert.That(TapParser.Read("TAP version 13\nok 1 - x\n"), Is.Null);
+    Assert.That(TapParser.Read("# tests 1\nnot ok 1 - end\n  error: |-")!.Failures.Single(), Is.EqualTo(new TestFailure("end", "")));
+    Assert.That(TapParser.Read("# tests 1\nnot ok 1 - final")!.Failures.Single(), Is.EqualTo(new TestFailure("final", "")));
+    var bare = TapParser.Read("# tests 2\n")!;
     Assert.That((bare.Total, bare.Passed, bare.Failed, bare.Skipped, bare.Failures.Count), Is.EqualTo((2, 0, 0, 0, 0)));
   }
 
@@ -366,7 +366,7 @@ public sealed class NodeRunnerUnitTests {
     Assert.Throws<ArgumentException>(() => runner.RunHelper("", [], default));
     Assert.Throws<ArgumentNullException>(() => runner.RunHelper("a.mjs", null!, default));
     Assert.Throws<ArgumentException>(() => runner.RunTests(""));
-    Assert.Throws<ArgumentNullException>(() => NodeRunner.ReadTap(null!));
+    Assert.Throws<ArgumentNullException>(() => TapParser.Read(null!));
     Assert.Throws<ArgumentNullException>(() => NodeRunner.SyntaxError(null!, []));
     Assert.Throws<ArgumentNullException>(() => NodeRunner.SyntaxError("", null!));
     Assert.Throws<ArgumentNullException>(() => NodeRunner.Explain(null!, Vectors("")));

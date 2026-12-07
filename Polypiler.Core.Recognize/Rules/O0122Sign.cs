@@ -46,12 +46,12 @@ public sealed class O0122Sign : ExpressionRule {
     };
     if (value is null) {
       if (reason is not null)
-        context.Note?.Invoke($"O0122 not applied: {reason}");
+        context.Refuse("O0122", reason);
       return null;
     }
 
     if (!IrShape.IsTrapFree(expression)) {
-      context.Note?.Invoke("O0122 not applied: operand may trap or have effects");
+      context.Refuse("O0122", "operand may trap or have effects");
       return null;
     }
 

@@ -149,6 +149,11 @@ public static partial class PythonEmitter {
     if (problems.Count > 0)
       return problems;
 
+    // Python has no volatile access (#146).
+    var volatiles = IrVolatileTypes.Of(module);
+    if (volatiles.Count > 0)
+      return [.. volatiles.Select(use => TypeUnsupportedDescriptor.At($"type '{use.Type}' has no Python representation in profile '{profile.Name}'") with { Cause = $"function {use.Function}" })];
+
     var writer = new Writer(profile, capabilities ?? PythonCapabilities.Standard, FloatMode.Accurate);
     writer.Module(module);
     return writer.Problems;
@@ -184,7 +189,7 @@ public static partial class PythonEmitter {
     var table = capabilities ?? PythonCapabilities.Standard;
     var floats = FloatLegalization.Rewrite(Writes);
     var helpers = PythonLibrary.Rewrite(profile, table);
-    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.None)), implementations, (expression, calls) => floats(expression, calls) ?? helpers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(IrMissingSets.ToStructs(module), IrBlockValueForms.None)), implementations, (expression, calls) => floats(expression, calls) ?? helpers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
 
   /// <summary>

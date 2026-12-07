@@ -1,2 +1,2 @@
-# The reference vectors are golden files: tests/fixtures/golden.lock.json hashes their bytes, which must be the same on every platform.
+# The reference vectors are golden files: their lock files below tests/fixtures/golden.lock hash their bytes, which must be the same on every platform.
 * -text

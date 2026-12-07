@@ -105,7 +105,7 @@ internal sealed partial class Lowering(TypeInference types) {
         if (!this._returnType.IsOptional && !this._returnType.IsNullable)
           throw this.Unsupported(model.Candidate.Anchor, "a function that can end without returning its value");
 
-        body = new IrBlock([.. body.Statements, new IrReturn(this._returnType.IsOptional ? new IrNone(this._returnType) : new IrNull(this._returnType))]);
+        body = new IrBlock([.. body.Statements, new IrReturn(this._returnType.IsOptional ? None(this._returnType, true) : new IrNull(this._returnType))]);
       }
 
       // A member is reached through its class, never by its name from outside the module.
@@ -134,10 +134,6 @@ internal sealed partial class Lowering(TypeInference types) {
 
     if (type.Kind == JsKind.BigInt && type.Ir is null)
       throw this.Unbounded(evidence);
-
-    // A string is a reference that may be null (#1370); a place both null and undefined reach could not tell them apart.
-    if (type is { Kind: JsKind.String, MayBeNull: true, MayBeUndefined: true })
-      throw this.Refuse(evidence, JavaScriptFrontend.MixedKindsDescriptor, $"'{name}' holds both null and undefined");
 
     // An object literal that may be absent has no type of the IR: a struct is never null. Undefined alone, which pop,
     // get and a missing argument give a string, is no value the IR has for one.
@@ -331,7 +327,7 @@ internal sealed partial class Lowering(TypeInference types) {
 
   private void Return(ReturnStatement result, List<IrStmt> into) {
     if (result.Argument is null || (this._returnType == IrType.Void && types.Names.IsAbsentLiteral(result.Argument) && result.Argument is not NullLiteral)) {
-      into.Add(new IrReturn(this._returnType.IsOptional ? new IrNone(this._returnType) : this._returnType.IsNullable ? new IrNull(this._returnType) : null));
+      into.Add(new IrReturn(this._returnType.IsOptional ? None(this._returnType, result.Argument is not NullLiteral) : this._returnType.IsNullable ? new IrNull(this._returnType) : null));
       return;
     }
 

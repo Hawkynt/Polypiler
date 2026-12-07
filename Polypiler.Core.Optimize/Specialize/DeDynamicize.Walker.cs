@@ -208,6 +208,10 @@ public static partial class DeDynamicize {
             && values.All(value => union.Members.Contains(value.Plain) || Within(value.Plain, union) || DynamicType.Meet(value.Plain, union, this._domain.Policy) is DynamicNothing))
           // A local of two to four exact types, each value it is assigned one of them or a union of some of them, is their union.
           this.Unioned[local] = (local with { Type = type }, union);
+        else
+          // A local of one exact type that may still hold Empty or Null is an optional of them (#2029);
+          // a target that writes no such optional is given a variant again (IrMissingSets.ToVariants).
+          this.MakeOptional(local, fact, values);
       }
 
       if (this.Signature is { } signature)
@@ -242,7 +246,9 @@ public static partial class DeDynamicize {
         this._tracked.ToDictionary(local => local, local => this._escaping.Contains(local) ? DynamicType.Variant : this._assigned.GetValueOrDefault(local, this._domain.Unreachable).Type.Plain),
         this._heads.ToDictionary<KeyValuePair<IrStmt, DynamicState<IrLocal>>, IrStmt, IReadOnlyDictionary<IrLocal, DynamicType>>(pair => pair.Key, pair => Plain(pair.Value), ReferenceEqualityComparer.Instance),
         this.Calls.ToDictionary<KeyValuePair<IrCall, CallSite>, IrCall, string>(pair => pair.Key, pair => pair.Value.Target is { } clone ? names[Program.Key(pair.Value.Function, clone)] : pair.Value.Function, ReferenceEqualityComparer.Instance),
-        this.Returned with { Type = this.Returned.Type.Plain }, this.ReturnType);
+        this.Returned with { Type = this.Returned.Type.Plain }, this.ReturnType) {
+        Optionals = this.Optionals.ToDictionary(pair => pair.Key, pair => new IrMissingLocals.Storage(pair.Value.Local.Type, pair.Value.Present.BoxTag!.Value))
+      };
     }
 
     /// <summary>The element of a local that holds the language's value of no assignment yet, Visual Basic's <c>Empty</c>.</summary>

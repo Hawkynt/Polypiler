@@ -300,7 +300,7 @@ codes:
     rule: golden.lock
     area: infrastructure
     owner: INFRA-INTEGRITY
-    surfaces: "standard error of polypiler-tooling integrity check and seal; reasons are 'hash differs from the golden lock', 'not in the golden lock', 'missing on disk', 'changed together with '<file>'[, ...] in commit <sha>', 'no entry in tests/fixtures/golden.changes/', 'the entry is in the frozen tests/fixtures/golden.changes.md; put it in a file of its own in tests/fixtures/golden.changes/', 'the entry in tests/fixtures/golden.changes/ does not name the source '<source>'' and 'not a valid golden lock: <reason>' for tests/fixtures/golden.lock.json itself"
+    surfaces: "standard error of polypiler-tooling integrity check and seal; reasons are 'hash differs from the golden lock', 'not in the golden lock', 'missing on disk', 'changed together with '<file>'[, ...] in commit <sha>', 'no entry in tests/fixtures/golden.changes/', 'the entry is in the frozen tests/fixtures/golden.changes.md; put it in a file of its own in tests/fixtures/golden.changes/', 'the entry in tests/fixtures/golden.changes/ does not name the source '<source>'' and 'not a valid golden lock file: <reason>' for a file below tests/fixtures/golden.lock itself"
   - code: PLY0028
     severity: error
     exit: EnvironmentError
@@ -378,9 +378,10 @@ codes:
     exit: LicenseBlocker
     title: SBOM component unlicensed
     message: "SBOM component '<component>' lacks a licence"
+    rule: licences.sbom
     area: infrastructure
     owner: INFRA-SBOM
-    reserved: true
+    surfaces: "standard error of polypiler-tooling sbom generate, and the diagnostics of SbomWriter.Write and Render, for a component whose licence is empty, does not parse as an SPDX expression, or is NOASSERTION while the package redistributes it; nothing is written"
   - code: PLY0038
     severity: error
     exit: EnvironmentError
@@ -778,6 +779,15 @@ codes:
     area: ir
     owner: "#1994"
     surfaces: "standard error of polypiler translate, from IrBlockValues.Refusals after legalization, for a function that still holds a block value - an assignment or a comma inside a JavaScript expression under &&, || or ?:, in a loop's condition or after another operand - when the target's profile names no form for it"
+  - code: PLY0103
+    severity: error
+    exit: UnsupportedConstruct
+    title: optional of several missing values the target does not write
+    message: "'<type>', an optional of several missing values, cannot be written by the <backend> backend"
+    rule: ir.missing-set
+    area: ir
+    owner: "#2029"
+    surfaces: "standard error of polypiler translate, for a module that holds an optional of more than one of null, undefined and Empty (IrType.Missing) in a field of a declaration, or whose value has no tag of the variant, for a target other than javascript, csharp, python, rust and cpp, which write it natively or as a struct; every other target writes the rest as a variant"
   - code: PLY0115
     severity: error
     exit: InternalError
@@ -859,6 +869,24 @@ codes:
     area: ir
     owner: IR-INTERP
     surfaces: "ExecutionResult.Diagnostics of IrInterpreter.Run, outcome Aborted, never thrown, when an evaluator reports an access outside its region (EvaluationContext.OutOfBounds) under InterpreterOptions.Bounds = CheckAll; under Contract the access behaves as its contract says"
+  - code: PLY0172
+    severity: error
+    exit: InternalError
+    title: strings of two encodings
+    message: "'<operation>' mixes strings of <encoding> and <encoding>; transcode first"
+    rule: ir.string.mixed
+    area: ir
+    owner: IR-STRING
+    surfaces: "IrVerifier.Verify, for a StrConcat, StrEq or StrCmp whose arguments are encoded strings of two encodings (string<utf8> and string<utf16le>, for example); only a transcoding joins them"
+  - code: PLY0173
+    severity: error
+    exit: InternalError
+    title: malformed string constant
+    message: "string constant is not well-formed <encoding> at code unit <index>"
+    rule: ir.string.malformed
+    area: ir
+    owner: IR-STRING
+    surfaces: "IrVerifier.Verify, for a StrLiteral of a validated encoded string type whose code units are ill formed in the encoding; the index is the first code unit of the first maximal subpart that is ill formed. A constant of a type marked [unvalidated] may hold any units"
   - code: PLY0200
     severity: error
     exit: InvalidSource
@@ -1011,6 +1039,15 @@ codes:
     area: optimization
     owner: ANA-MANAGER
     surfaces: "the FactException of AnalysisManager.Get, ModuleAnalysisManager.Get and a cached fact of AnalysisManager.Facts read after Edit and before Invalidate, when CheckStaleReads is on, as it is by default in a debug build"
+  - code: PLY0354
+    severity: error
+    exit: InternalError
+    title: a pass declared a changed analysis preserved
+    message: "pass '<id>' declared analysis '<analysis>' preserved but changed its result in '<function>'"
+    rule: optimize.preserved-analysis
+    area: optimization
+    owner: "#157"
+    surfaces: "the PreservationException of IrPassPipeline.Run with OptimizerOptions.VerifyPreserved, on in every test and in a debug build: after a pass over the legalized module changed a function, every analysis result of that function the pass declared preserved (IIrPass.Preserves) is computed again on the changed function and compared with the cached one"
   - code: PLY0355
     severity: error
     exit: UnsupportedConstruct
@@ -1038,6 +1075,14 @@ codes:
     area: recognition
     owner: "#1700"
     surfaces: "standard error of polypiler translate, when the solver proof of a recognition candidate runs out of the time limit of its ProofBudget before its work limit; the ProofTimeLimitException of SmtRecognitionProver.Prove"
+  - code: PLY0401
+    severity: warning
+    title: internal error in a rule
+    message: "internal error in rule <rule> at <site>: <exception type>: <message>; the rewrite was not applied"
+    rule: recognition.rule-failure
+    area: recognition
+    owner: "#1998"
+    surfaces: "standard error of polypiler translate, when the check of an optimizer rule throws: the rule is refused at that site with the reason code error, the pipeline goes on, and --explain-opt lists the refusal"
   - code: PLY0700
     severity: error
     exit: UsageError
@@ -1164,6 +1209,15 @@ codes:
     area: permutation
     owner: PERM-NETWORK
     surfaces: "PermutationModelException from PrimitiveRegistry.Require for a primitive asked for a width it does not support, and from NetworkLowering for an input, output or step width the IR has no integer type of (8, 16, 32 and 64 bits); the primitive is then 'input', 'output' or the step's operation"
+  - code: PLY0813
+    severity: error
+    exit: SemanticMismatch
+    title: multiply routing refuted by the exact product
+    message: "multiply routing refuted: x=<input> gives <actual>, the mapping requires <expected> on mask <mask>"
+    rule: permutation.multiply.exact
+    area: permutation
+    owner: PERM-MULFIX
+    surfaces: "MultiplyRoutingProof.Diagnose for a MultiplyVerdict.Refuted: the first input, in ascending order, on which the exact modular product of a multiply form differs from the mapping it was claimed to compute on the mapping's required bits, found by the exhaustive step or by the SMT solver"
   - code: PLY0900
     severity: error
     exit: EnvironmentError
@@ -2181,6 +2235,42 @@ codes:
     area: perl
     owner: "#434"
     surfaces: "standard error of polypiler translate --to perl for unmapped exception or trap kinds"
+  - code: PLY1791
+    severity: error
+    exit: TargetBuildFailure
+    title: the Perl toolchain rejected the input
+    message: "the Perl toolchain rejected the input: <message> at <file> line <line>"
+    rule: perl.runner.compile
+    area: perl
+    owner: "#440"
+    surfaces: the diagnostics of PerlRunner.Compile, after PLY0030, one for each message of perl -c that names a file and line
+  - code: PLY1792
+    severity: error
+    exit: OracleFailure
+    title: Perl driver crashed
+    message: "the Perl driver exited with code <code>: <standard error>"
+    rule: perl.runner.crash
+    area: perl
+    owner: "#440"
+    surfaces: the diagnostics of PerlRunner for a module that dies while it loads, an exit inside the sub, or a distribution without t/*.t
+  - code: PLY1794
+    severity: error
+    exit: SemanticMismatch
+    title: Perl call differs from its vector
+    message: "call <index>: expected <values>, actual <values>"
+    rule: perl.runner.mismatch
+    area: perl
+    owner: "#440"
+    surfaces: PerlRunner.Explain, after the PLY0051 or PLY0052 of each vector that failed
+  - code: PLY1795
+    severity: error
+    exit: OracleFailure
+    title: Perl driver protocol error
+    message: "<reason>"
+    rule: perl.runner.protocol
+    area: perl
+    owner: "#440"
+    surfaces: "the diagnostics of PerlRunner: driver output that is no image or trap line or has the wrong line count, output written by the sub under test or by a module while it loads, an input image that does not fit the signature, a signature with a type the driver cannot carry (bigint, union), an export that is no defined sub"
   - code: PLY1800
     severity: error
     exit: InvalidSource
@@ -2415,6 +2505,51 @@ codes:
     area: python
     owner: BE-PY-FUNCTIONS
     surfaces: standard error of polypiler translate --to python; stops emission, no file is written
+  - code: PLY1991
+    severity: error
+    exit: TargetBuildFailure
+    title: the TypeScript compiler rejected the input
+    message: "the TypeScript compiler rejected the input: <file>(<line>,<column>): TS<id>: <text>"
+    rule: typescript.runner.compile
+    area: typescript
+    owner: "#747"
+    surfaces: the diagnostics of TypeScriptRunner.Compile, Derive and RunTests, after PLY0030, one for each error tsc reports
+  - code: PLY1992
+    severity: error
+    exit: OracleFailure
+    title: TypeScript driver crashed
+    message: "the TypeScript driver exited with code <code>: <standard error>"
+    rule: typescript.runner.crash
+    area: typescript
+    owner: "#747"
+    surfaces: the diagnostics of TypeScriptRunner for a module that throws or exits while it loads, an aborted engine, or a node --test run that printed no report
+  - code: PLY1994
+    severity: error
+    exit: SemanticMismatch
+    title: TypeScript call differs from its vector
+    message: "call <index>: expected <values>, actual <values>"
+    rule: typescript.runner.mismatch
+    area: typescript
+    owner: "#747"
+    surfaces: TypeScriptRunner.Explain, after the PLY0051 or PLY0052 of each vector that failed
+  - code: PLY1995
+    severity: error
+    exit: OracleFailure
+    title: TypeScript driver protocol error
+    message: "<reason>"
+    rule: typescript.runner.protocol
+    area: typescript
+    owner: "#747"
+    surfaces: "the diagnostics of TypeScriptRunner: driver output that is no image or trap line or has the wrong line count, output written by the function under test, an input image that does not fit the signature, a signature incompatible with the declaration, an export that does not exist or has no derivable signature, a program without an entry module"
+  - code: PLY1996
+    severity: error
+    exit: UnsupportedConstruct
+    title: TypeScript package not acceptable for the sandbox
+    message: "the package is not acceptable for the sandbox: <reason>"
+    rule: typescript.runner.package
+    area: typescript
+    owner: "#747"
+    surfaces: 'the diagnostics of TypeScriptRunner.Compile, Derive and RunTests for a package.json with dependencies or devDependencies or without "type": "module", or a CommonJS module; nothing is built or installed'
   - code: PLY2091
     severity: error
     exit: TargetBuildFailure
@@ -3072,6 +3207,15 @@ codes:
     area: mos65xx
     owner: ISA-6502-DECODE
     surfaces: "Mos6502Decoder.Decode and Disassemble at an address without a byte, or Disassemble at an address beyond $FFFF"
+  - code: PLY3415
+    severity: error
+    exit: UnsupportedConstruct
+    title: 6502 instruction without semantics
+    message: "$<address>: <mnemonic> has no semantics in this profile"
+    rule: mos6502.semantics.unsupported
+    area: mos65xx
+    owner: ISA-6502-SEM-CORE
+    surfaces: "Mos6502Semantics.Expand for ADC and SBC, whose binary and decimal arithmetic is the extension of #1026"
   - code: PLY3450
     severity: error
     exit: OracleFailure
@@ -3276,6 +3420,24 @@ codes:
     area: machine
     owner: MACH-REGIONS
     surfaces: the MachineException of new AddressMap and the diagnostics of AddressMap.Validate
+  - code: PLY4023
+    severity: error
+    exit: InvalidSource
+    title: volatile access resized
+    message: "volatile access of <type> cannot be resized to <type>"
+    rule: ir.volatile.resize
+    area: machine
+    owner: "#146"
+    surfaces: the diagnostics of IrVerifier.Verify for a PointerCast or Reinterpret of a volatile pointer or view to an element of another width, and for an endian load or store on a volatile view
+  - code: PLY4024
+    severity: error
+    exit: InvalidSource
+    title: volatile view accessed in bulk or unqualified
+    message: "'<operation>' in '<function>' cannot be applied to the volatile view <type>; expand it to single volatile accesses | '<operation>' in '<function>' drops the volatile qualifier of <type>"
+    rule: ir.volatile.access
+    area: machine
+    owner: "#146"
+    surfaces: the diagnostics of IrVerifier.Verify for ViewCopy, ViewTryCopy, ViewFill, ViewEqual or ViewToArray on a volatile view, and for a pointer or view made from a volatile one without the qualifier
   - code: PLY4025
     severity: error
     exit: InvalidSource

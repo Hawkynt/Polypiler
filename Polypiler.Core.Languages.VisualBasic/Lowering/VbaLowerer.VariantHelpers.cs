@@ -234,6 +234,10 @@ internal sealed partial class VbaLowerer {
         PlyVarCStr = PlyVarText(v)
     End Function
 
+    Private Function PlyVarMismatchText() As String
+        Error 13
+    End Function
+
     Private Function PlyVarConcat(ByVal a As Variant, ByVal b As Variant) As Variant
         If PlyIrVarType(a) = 1 And PlyIrVarType(b) = 1 Then
             PlyVarConcat = Null

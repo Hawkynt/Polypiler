@@ -168,6 +168,11 @@ public static partial class JavaScriptEmitter {
         return this.NumberText(intrinsic);
       if (EnumOperations.IsEnum(intrinsic.Op))
         return this.EnumOperation(intrinsic);
+      if (intrinsic.Op == IrIntrinsicOp.RegexExec) {
+        // A pattern made at run time, in the canonical form both .NET and ECMAScript read alike (#1895).
+        this.Native("RegExp hasIndices");
+        return (this.Helper("$regexExec", [.. arguments.Select(this.Text)]), true);
+      }
       if (RegexOperations.IsRegex(intrinsic.Op)) {
         // The literal as the source wrote it, which every level of ECMAScript reads alike (#1399).
         var (pattern, flags) = RegexOperations.Of(intrinsic);

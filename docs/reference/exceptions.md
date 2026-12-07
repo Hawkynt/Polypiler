@@ -42,10 +42,12 @@ the inner exception.
 `IoError` is the host-neutral error of a host operation that failed ([ADR 0010](../adr/0010-ir-host-layer.md),
 #1760). Besides the message it has two read-only fields: `Kind`, the `i32` of an `IrIoErrorKind` (0
 `Other`, 1 `NotFound`, 2 `PermissionDenied`, 3 `AlreadyExists`, 4 `IsADirectory`, 5 `NotADirectory`,
-6 `InvalidData`), and `Path`, the path it concerns or `null`. An `IoError` a module makes itself has
+6 `InvalidData`, 7 `ValueTooLarge`, 8 `InvalidArgument`), and `Path`, the path it concerns or `null`. An `IoError` a module makes itself has
 no path and the kind `Other`, or with the constructor `IoError..ctor(str,i32)`
 (`IrExceptionClass.IoErrorOfKind`, #1851) the kind it names: a decode that fails is no operation of
-the host and fails with `InvalidData`. C# constructs it as `new IoError(message, kind)`, JavaScript
+the host and fails with `InvalidData`, and a year beyond C's `int` in Python's `time` is glibc's
+`EOVERFLOW`, `ValueTooLarge`, and a sleep past the monotonic clock's limit is Linux's `EINVAL`,
+`InvalidArgument` (#2069). C# constructs it as `new IoError(message, kind)`, JavaScript
 as `new IoError(message, kind)`; every other backend refuses a module that makes one of a kind or
 reads its `Kind` or `Path`: "an IoError of a kind cannot be expressed in …: it has no file system". The IR knows no language's names for it: each language's semantics
 table maps the kind onto its own classes. C# nests `public sealed class IoError :
@@ -345,6 +347,17 @@ No JavaScript level a profile targets has Explicit Resource Management, so `try`
   (recovering `using` from it is O0257). A `using` or `await using` declaration is the parser's syntax
   error (`PLY1100`), a `[Symbol.dispose]` or `[Symbol.asyncDispose]` method of a class `PLY1102`.
 
+## Perl
+
+**The runner** ([#440](https://github.com/Hawkynt/Polypiler/issues/440), `PerlTrapTable`) classifies what
+a sub died with: perl's own `Illegal division by zero` and `Illegal modulus zero` are `divide-by-zero`;
+a message that starts with a canonical kind and a colon is that kind's class (`Overflow` `overflow`,
+`IndexOutOfRange` `bounds`, `NullReference` `null`, `ContractViolation` `invalid-argument`,
+`Unreachable` `unreachable`); an exception object is `other:` and its class (`ref($@)`); every other
+message `other:` and the message without its location and non-word characters. The native name is the
+first line of the message without the ` at <file> line <n>.` perl appends, as in
+`!divide-by-zero Illegal division by zero`.
+
 ## Rust
 
 **Frontend.** A Rust panic has no type and no handler in the imported subset; it becomes the throw of the class of
@@ -477,6 +490,17 @@ the JVM with `-XX:-OmitStackTraceInFastThrow`, so an implicit exception of compi
 message and the first two rows tell a division by zero from an overflow by it, unlike the Kotlin
 runner, which has to read a missing message as a division by zero. A `null` result or `inout` array
 where the signature has no `opt` is `result-type`, with the native name `null`.
+
+## TypeScript
+
+**The runner** ([#747](https://github.com/Hawkynt/Polypiler/issues/747), `TypeScriptTraps`) classifies
+what a function threw by its constructor name and message: `RangeError` with the message
+`Division by zero` (a `bigint` division) `divide-by-zero`; a `RangeError` for an invalid array, typed
+array or array buffer length `invalid-argument`; a `RangeError` that names bounds or an offset
+(`DataView` reads past the end, `set` with an offset past the end) `bounds`; every other error
+`other:` and its constructor name, so a class of the program's own stays itself; a thrown value that
+is no `Error` `other:` and its `typeof`. The driver prints the constructor name as the native name,
+as in `!invalid-argument RangeError`.
 
 ## Visual Basic
 
