@@ -353,8 +353,8 @@
     },
     {
       "path": "tests/fixtures/backend/golden/collections/WordFrequency.cs.csharp.golden",
-      "sha256": "4a2d144291a787ac6887e54c23a7dafc8c0d3d3e93549d0ed143982c218100fb",
-      "bytes": 157758
+      "sha256": "5ae7b9f35b0f741975f09987887f10a75624f4658846d3bd1dfa7c0ab44593ea",
+      "bytes": 157470
     },
     {
       "path": "tests/fixtures/backend/golden/collections/WordFrequency.cs.javascript.golden",
@@ -1653,8 +1653,8 @@
     },
     {
       "path": "tests/fixtures/backend/golden/resources/Scopes.cs.csharp.golden",
-      "sha256": "272933d7fa575de32e907bf410bf1e6d388653811bbf7a2f06c3dd5eea833cbc",
-      "bytes": 199534
+      "sha256": "85f69ad85c8ee6c746b6fe524d1b19e1ab26422983ecd330f2c5f006db907d58",
+      "bytes": 198958
     },
     {
       "path": "tests/fixtures/backend/golden/resources/Scopes.cs.javascript.golden",
@@ -1823,8 +1823,8 @@
     },
     {
       "path": "tests/fixtures/backend/golden/state/Journal.cs.csharp.golden",
-      "sha256": "b5333eeb3f2be56b69e78391e584a0715fb99ca32b1152b67619800d896a49e6",
-      "bytes": 23718
+      "sha256": "4e089c39e2af0c2635f7b2fe774f2e812a334b01f6785bddae6753a9f60baf35",
+      "bytes": 23430
     },
     {
       "path": "tests/fixtures/backend/golden/state/Journal.cs.javascript.golden",
@@ -1913,8 +1913,8 @@
     },
     {
       "path": "tests/fixtures/backend/golden/strings/Fnv1aText.cs.csharp.golden",
-      "sha256": "3ce337dac50987fbfe7e0f7f2e66c12396c93cab6f30adbc8f1ae9dcb4af6426",
-      "bytes": 34706
+      "sha256": "b0f6e6e3fa06f3da0d5771e6c81fe6c2a2c933b5ac90df8dbac03d2d40cec004",
+      "bytes": 34122
     },
     {
       "path": "tests/fixtures/backend/golden/strings/Fnv1aText.cs.javascript.golden",
@@ -1923,8 +1923,8 @@
     },
     {
       "path": "tests/fixtures/backend/golden/strings/Hex.cs.csharp.golden",
-      "sha256": "58c1e67b0428ec57f352665c41e0514f725e0de6fc19b46da27ad0d0a5f67a67",
-      "bytes": 40894
+      "sha256": "32b6feb1bd6d22429cd9fa8973c7db0a5eeb56e330dc85b0fd5196fbb419c3fb",
+      "bytes": 39022
     },
     {
       "path": "tests/fixtures/backend/golden/strings/Hex.cs.javascript.golden",
@@ -1933,8 +1933,8 @@
     },
     {
       "path": "tests/fixtures/backend/golden/strings/Tokens.cs.csharp.golden",
-      "sha256": "541840826367ea0b127f83f675dda5ba34a5623007cfa5a8e4538d3752a63053",
-      "bytes": 75650
+      "sha256": "81e9393c73099bfb5a562d70666d7c7eca96bd1835ca4101a28f54bc64d5683f",
+      "bytes": 75002
     },
     {
       "path": "tests/fixtures/backend/golden/strings/Tokens.cs.javascript.golden",
@@ -1943,8 +1943,8 @@
     },
     {
       "path": "tests/fixtures/backend/golden/strings/Traps.cs.csharp.golden",
-      "sha256": "312feceed397f86f8e755b0bee227cb3ff0ca567a9ce51a703d03317b48c019f",
-      "bytes": 66262
+      "sha256": "b5eeb68c9273f0e4fc2a9e9d29c437e81a190c9c90fcf2587db5c8dc5477491f",
+      "bytes": 64670
     },
     {
       "path": "tests/fixtures/backend/golden/strings/Traps.cs.javascript.golden",
@@ -2013,8 +2013,8 @@
     },
     {
       "path": "tests/fixtures/backend/golden/wide/Conversions.cs.csharp.golden",
-      "sha256": "bb9b5111f0d34bc0ff62570855becb8ae99bf1468d92282502e75f060e5bd538",
-      "bytes": 613622
+      "sha256": "664607fb1f40630fa5015377d1738baa29be2104142ad9ce6de6713bb91c8c71",
+      "bytes": 610454
     },
     {
       "path": "tests/fixtures/backend/golden/wide/Conversions.cs.javascript.golden",
@@ -2093,8 +2093,8 @@
     },
     {
       "path": "tests/fixtures/backend/golden/wide/Library.cs.csharp.golden",
-      "sha256": "f440e5c0006e0c4154987aa841918c770fd4e0a760d6ce862b7a28749edc38f3",
-      "bytes": 394546
+      "sha256": "74d2baf63ded538e1a5ec49de03e33443d237cb5348621d384c84cc0366e874d",
+      "bytes": 394978
     },
     {
       "path": "tests/fixtures/backend/golden/wide/Library.cs.javascript.golden",
@@ -2103,8 +2103,8 @@
     },
     {
       "path": "tests/fixtures/backend/golden/wide/OperatorsWide.cs.csharp.golden",
-      "sha256": "039800caa6209b05dfc3949bfc92ec13ac25c6811afbb2f573abb5a50d29e271",
-      "bytes": 1398506
+      "sha256": "488dad5234c723804a9f5c1184db6f38dbb5561f4072dc173157f2904a9479ac",
+      "bytes": 1389830
     },
     {
       "path": "tests/fixtures/backend/golden/wide/OperatorsWide.cs.javascript.golden",
@@ -2133,8 +2133,8 @@
     },
     {
       "path": "tests/fixtures/backend/golden/wide/StatementsWide.cs.csharp.golden",
-      "sha256": "9fb4aceda2809ba52e8d8dc464244f5abc851c262c4151dcf3b5908ac983b5c1",
-      "bytes": 440598
+      "sha256": "25eb02e19f2cd531851474759aa1bb50c23dac65295725f48198f6df92b9e7e8",
+      "bytes": 440482
     },
     {
       "path": "tests/fixtures/backend/golden/wide/StatementsWide.cs.javascript.golden",
@@ -2143,8 +2143,8 @@
     },
     {
       "path": "tests/fixtures/backend/golden/wide/Tables.cs.csharp.golden",
-      "sha256": "f2c0743ca532908913ecd1af7d30661eae702dcf911de682931189f48be4bc5d",
-      "bytes": 331114
+      "sha256": "4767cc3797be538acf9f6c0096f46fcfcac3fedfb347877d9d94f29b66c1fa7c",
+      "bytes": 330754
     },
     {
       "path": "tests/fixtures/backend/golden/wide/Tables.cs.javascript.golden",
