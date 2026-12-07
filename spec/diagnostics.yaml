@@ -3323,6 +3323,50 @@ codes:
     area: x86-16
     owner: FMT-DOS-COM-READER
     surfaces: "the failure of ComCodec.Read for an empty or oversized COM image or a full DOS EXE signature"
+  - code: PLY3700
+    severity: error
+    exit: UnsupportedConstruct
+    title: invalid x86 encoding
+    message: "bytes <bytes> at <address> are not a defined x86 instruction in mode <mode>"
+    rule: isa.x86.invalid
+    area: x86
+    owner: ISA-X86-DECODE-CORE
+    surfaces: X86Decoder.Decode for undefined or unlisted protected32 encodings
+  - code: PLY3701
+    severity: error
+    exit: UnsupportedConstruct
+    title: truncated x86 instruction
+    message: "instruction at <address> is truncated after <count> byte(s)"
+    rule: isa.x86.truncated
+    area: x86
+    owner: ISA-X86-DECODE-CORE
+    surfaces: X86Decoder.Decode when the input ends in an instruction
+  - code: PLY3702
+    severity: error
+    exit: UnsupportedConstruct
+    title: x86 instruction longer than 15 bytes
+    message: "instruction at <address> exceeds 15 bytes"
+    rule: isa.x86.length
+    area: x86
+    owner: ISA-X86-DECODE-CORE
+    surfaces: X86Decoder.Decode when an encoding requires more than 15 bytes
+  - code: PLY3703
+    severity: warning
+    title: x86 instruction in an opaque group
+    message: "'<mnemonic>' at <address> belongs to group '<group>', which is decoded but not lifted; it is kept as an opaque instruction"
+    rule: isa.x86.opaque
+    area: x86
+    owner: ISA-X86-DECODE-CORE
+    surfaces: X86Decoder.Decode when the instruction table marks the group opaque
+  - code: PLY3704
+    severity: error
+    exit: UnsupportedConstruct
+    title: x86 instruction or mode mismatch
+    message: "mode '<mode>' is not a mode of ISA 'x86'"
+    rule: isa.x86.mode
+    area: x86
+    owner: ISA-X86-DECODE-CORE
+    surfaces: X86Decoder.Decode for a mode other than protected32 or a complete long-mode-only instruction
   - code: PLY3900
     severity: error
     exit: InvalidSource

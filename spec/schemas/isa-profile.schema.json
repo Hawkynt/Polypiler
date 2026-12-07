@@ -28,6 +28,24 @@
         }
       }
     },
+    "stack": {
+      "type": "object",
+      "required": ["pointer", "direction", "slotBytes", "redZoneBytes", "returnAddress"],
+      "additionalProperties": false,
+      "properties": {
+        "pointer": { "type": "string", "minLength": 1 },
+        "framePointer": { "type": "string", "minLength": 1 },
+        "direction": { "enum": ["down", "up"] },
+        "slotBytes": { "type": "integer", "minimum": 1 },
+        "redZoneBytes": { "type": "integer", "minimum": 0 },
+        "returnAddress": {
+          "type": "object",
+          "required": ["stackOffset"],
+          "additionalProperties": false,
+          "properties": { "stackOffset": { "type": "integer", "minimum": 0 } }
+        }
+      }
+    },
     "flags": {
       "type": "array",
       "items": {
