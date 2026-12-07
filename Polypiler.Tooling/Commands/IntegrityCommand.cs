@@ -9,8 +9,8 @@ using Polypiler.Tooling.Integrity;
 namespace Polypiler.Tooling.Commands;
 
 /// <summary>
-/// <c>polypiler-tooling integrity check [--base &lt;git ref&gt;]</c> compares every golden file with
-/// <c>tests/fixtures/golden.lock.json</c>, holds every vector file and provenance marker to the
+/// <c>polypiler-tooling integrity check [--base &lt;git ref&gt;]</c> compares every golden file with its
+/// lock file below <c>tests/fixtures/golden.lock</c>, holds every vector file and provenance marker to the
 /// provenance rules and, with <c>--base</c>, every commit after the base to the pull-request rule; it
 /// writes nothing. <c>integrity seal &lt;path&gt;...</c> records a deliberate change of the named files
 /// in the lock. The repository root is the nearest directory, from the current one upwards, that holds
@@ -90,7 +90,7 @@ public sealed class IntegrityCommand(GitProcess git, string currentDirectory) {
     if (problems.Count > 0)
       return Report(error, problems);
 
-    output.WriteLine($"{paths.Distinct(StringComparer.Ordinal).Count()} golden files sealed in {GoldenLock.RepositoryPath}");
+    output.WriteLine($"{paths.Distinct(StringComparer.Ordinal).Count()} golden files sealed in {GoldenLock.Folder}/");
     return Program.Success;
   }
 
