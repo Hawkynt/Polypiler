@@ -332,7 +332,11 @@ CPython are described under [semantics tables](../reference/variants.md#semantic
   `bool`, and one beyond 64 bits raises `OverflowError` (`py-int-held-64`). Other arguments, keywords
   and methods are `PLY1820` (lists) or `PLY1822` (strings).
 - **`str` methods** (`PythonHelpers.Strings.cs`), each a helper that computes what CPython 3.14 does
-  over code points: `sep.join(xs)` of a `list[str]` or a tuple display of strs; `split` and `rsplit`
+  over code points: `sep.join(xs)` of a `list[str]`, a tuple display of strs, or any other iterable of
+  `str` or of variants - a generator expression, a generator, `map`, `filter`, `iter`, `reversed`, a
+  `str` - collected into a list first as CPython's `PySequence_Fast` does, a variant that holds no
+  `str` raising `TypeError('sequence item <i>: expected str instance, <type> found')` (#2135); a set
+  stays refused for its hash order and a tuple value of strs for the tuple; `split` and `rsplit`
   by a separator (`ValueError` for an empty one) or, without one or with `None`, at CPython's white
   space (`str.isspace`, U+001C to U+001F included), with `maxsplit` positional or by keyword, the
   arguments evaluated in the order they are written; `replace(old, new[, count])` (an empty `old`
