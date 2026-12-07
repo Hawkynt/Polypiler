@@ -343,8 +343,11 @@ CPython are described under [semantics tables](../reference/variants.md#semantic
   `str.isprintable` refuses as `\xhh`, `\uhhhh` or `\Uhhhhhhhh` by a table of the Unicode Character
   Database 16.0.0 (`PlyPyNonPrintable`, a constant of the module that reads it). An f-string joins
   its parts in the order they are written, each field `str` or with `!r` (and the `=` of a
-  self-documenting field) `repr`. `!a`, `ascii()`, t-strings and the text of a list, a tuple, a
-  dict, bytes or an object stay `PLY1822`.
+  self-documenting field) `repr`. A list is its `repr` either way, as CPython's `list_repr` builds
+  it: `[`, the `repr` of each item joined by `, `, `]`, through a `PyReprList_<type>` helper per list
+  type, nested lists by the helper of theirs (#2134); a list of items without such a `repr` is refused
+  as that item's `repr` is. `!a`, `ascii()`, t-strings and the text of a tuple, a dict, bytes, an
+  enum member or an object stay `PLY1822`.
 - **Format specs** (#1750): `format(x)`, `format(x, spec)`, an f-string field with a spec (nested
   fields in it included, `f'{x:>{w}.{p}f}'`) and `str.format` on a constant template give CPython's
   text of an `int`, a `bool`, a `float`, a `str` and a value of several of them. The spec is read at
