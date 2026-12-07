@@ -293,6 +293,12 @@ ranges prove that exact, so a masked hash such as `(h * 0x100000001B3) & 0xFFFFF
 natively. #452 imports every value as `dyn`; the repository imports a typed value and leaves only the
 width of an `int` to that specialization.
 
+The protocols of the data model - subscription, slices, `len`, iteration, `in` and attribute access - are
+resolved while the frontend lowers: each calls the one special method the inferred type has. That is
+[O0063](../optimizations/O0063-python-protocol-specialization.md), a required specialization; with
+`--disable-opt O0063` the frontend refuses the first such operation with PLY1824, whatever the target,
+because it has no dynamic form of it (`PythonImportOptions.ResolveProtocols`).
+
 ## Operations
 
 | Python | IR |
