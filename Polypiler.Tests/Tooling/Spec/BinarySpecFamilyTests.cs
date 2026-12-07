@@ -40,6 +40,8 @@ public sealed class BinarySpecFamilyTests {
 
   private static string FormatText => File.ReadAllText(Path.Combine(_fixtures, "format", Format));
 
+  private static string CoreGroupsText => File.ReadAllText(Repository(CoreGroups));
+
   private static string Invalid(string name) => File.ReadAllText(Path.Combine(_fixtures, "invalid", name));
 
   /// <summary>A text with one occurrence of a part replaced.</summary>
@@ -106,13 +108,15 @@ public sealed class BinarySpecFamilyTests {
   /// </summary>
   [TestCase(Instructions)]
   [TestCase(Tokens)]
-  [TestCase(CoreGroups)]
   public void SeedDocument_IsValid(string path) => Assert.That(Lines((path, Seed(path))), Is.Empty);
+
+  [Test]
+  public void CoreGroupsDocument_IsValid() => Assert.That(Lines((CoreGroups, CoreGroupsText)), Is.Empty);
 
   [TestCase("name: control", "name: integer", "group-unique")]
   [TestCase("mnemonics: [jmp, call", "mnemonics: [mov, call", "group-mnemonic-unique")]
   public void AGroupAndItsMnemonicsMustHaveUniqueNames(string original, string replacement, string rule) {
-    var changed = Replace(Seed(CoreGroups), original, replacement);
+    var changed = Replace(CoreGroupsText, original, replacement);
     var diagnostic = Lines((CoreGroups, changed)).Single();
     Assert.That(diagnostic, Does.Contain($"rule: {rule}"));
   }
