@@ -39,6 +39,9 @@ using Polypiler.Core.Backends.CSharp.Passes;
 using Polypiler.Core.Backends.JavaScript.Passes;
 using Polypiler.Core.Backends.Python.Passes;
 using Polypiler.Core.Backends.Rust.Passes;
+using Polypiler.Core.Backends.Go.Passes;
+using Polypiler.Core.Backends.Kotlin.Passes;
+using Polypiler.Core.Backends.VisualBasic.Passes;
 using Polypiler.Core.Optimize;
 using Polypiler.Core.Optimize.Passes;
 using Polypiler.Core.Optimize.Specialize;
@@ -100,6 +103,7 @@ public sealed partial class TranslateCommand : ICliCommand {
   private const string Opt = "--opt";
   private const string DisableOpt = "--disable-opt";
   private const string ExplainOpt = "--explain-opt";
+  private const string Compat = "--compat";
   private const string TypeReportOption = "--type-report";
   private const string Instantiate = "--instantiate";
   private const string Bind = "--bind";
@@ -141,6 +145,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     [Opt] = "the optimization level",
     [DisableOpt] = "optimizations not to apply",
     [ExplainOpt] = "write every optimization applied to standard error",
+    [Compat] = "the compatibility contract: semantic (the default) keeps what the source language defines, hardware also the width of every memory access (ADR 0014)",
     [TypeReportOption] = "write how statically typed the translation is, as JSON, to a file or to standard output for -",
     [Export] = "the functions or methods to translate (JavaScript, MSIL, JVM or ELF); required for ELF",
     [ExplainTypes] = "JavaScript: write why every value has its type to standard output",
@@ -191,7 +196,7 @@ public sealed partial class TranslateCommand : ICliCommand {
   public string Description => "translate a source file into another language; a prototype for small subsets of its languages, see the README for the planned interface";
 
   /// <summary>The options of the pass pipeline, which every pair of languages takes.</summary>
-  private static readonly OptionSpec[] _pipeline = [new(Opt, "<none|default>"), new(DisableOpt, "<O####>[,<O####>...]"), new(ExplainOpt, null), new(TypeReportOption, "<path|->")];
+  private static readonly OptionSpec[] _pipeline = [new(Opt, "<none|default>"), new(DisableOpt, "<O####>[,<O####>...]"), new(ExplainOpt, null), new(Compat, "<semantic|hardware>"), new(TypeReportOption, "<path|->")];
 
   /// <summary>The source languages; another one is another entry.</summary>
   private static readonly Frontend[] _frontends = [
@@ -222,6 +227,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     Msil(Implementations),
     Jvm(Implementations),
     Cpp(Implementations),
+    Elf(),
     VBScript(Implementations),
     VisualBasic(Implementations),
     Go(GoCapabilities.Standard, Implementations),
@@ -361,29 +367,53 @@ public sealed partial class TranslateCommand : ICliCommand {
     _ => null
   };
 
+  /// <summary>The level <c>--compat</c> names, or <see langword="null"/> for a value that names no level; the default contract without it.</summary>
+  private static CompatibilityContract? LevelOfCompat(IReadOnlyDictionary<string, string> options) => CompatibilityContract.Named(options.GetValueOrDefault(Compat, CompatibilityContract.Default.Name));
+
+  /// <summary>The default contract of every source language (ADR 0014): what a translation keeps when <c>--compat</c> is not given.</summary>
+  internal static IReadOnlyDictionary<string, CompatibilityContract> SourceContracts { get; } = _frontends.ToDictionary(frontend => frontend.Name, frontend => frontend.Contract, StringComparer.Ordinal);
+
   /// <summary>
-  /// The optimization numbers of the pipeline: the rules of the IR optimizer, the passes over the
-  /// legalized module and the target passes of every backend, which share one namespace, in the order
-  /// of their numbers.
+  /// The contract of a translation whose options are valid: the level of <c>--compat</c>, else the default of
+  /// the source language, with the floating-point profile of <c>--float</c>.
   /// </summary>
-  private static readonly string[] _optimizations = [
-    .. RuleTable.Default.Ids.Concat(IrPassPipeline.Default.Ids).Append(PyIntSpecialization.Id).Concat(CSharpTargetPasses.Pipeline.Ids).Concat(JavaScriptTargetPasses.Pipeline.Ids).Concat(PythonTargetPasses.Pipeline.Ids).Concat(RustTargetPasses.Pipeline.Ids).Concat(Polypiler.Core.Backends.Kotlin.Passes.KotlinTargetPasses.Pipeline.Ids)
-      .Distinct().Order(StringComparer.Ordinal)
-  ];
+  private static CompatibilityContract ContractOf(IReadOnlyDictionary<string, string> options)
+    => (options.ContainsKey(Compat) ? LevelOfCompat(options)! : SourceContracts[options[From]]) with { Float = FloatModeOf(options) };
+
+  /// <summary>The levels <c>--compat</c> takes: those that are not reserved.</summary>
+  private static string AvailableLevels() => string.Join(" and ", CompatibilityContract.Names.Where(name => !CompatibilityContract.Named(name)!.IsReserved));
+
+  /// <summary>
+  /// The optimization numbers of the pipeline (#157): those of <see cref="PassRegistry.Core"/> - the
+  /// required specialisation, the rules and the passes over the legalized module - and the target passes
+  /// of every backend, which share one namespace.
+  /// </summary>
+  internal static PassRegistry Registry { get; } = PassRegistry.Core.With([
+    .. CSharpTargetPasses.Pipeline.Entries, .. JavaScriptTargetPasses.Pipeline.Entries, .. PythonTargetPasses.Pipeline.Entries,
+    .. RustTargetPasses.Pipeline.Entries, .. KotlinTargetPasses.Pipeline.Entries, .. GoTargetPasses.Pipeline.Entries,
+    .. VisualBasicTargetPasses.Pipeline.Entries
+  ]);
 
   /// <summary>What is wrong with the pipeline options: an unknown level, or an optimization number the pipeline does not have; the foundation refuses an empty item.</summary>
   private static string? PipelineMisuse(IReadOnlyDictionary<string, string> options) {
     if (LevelOf(options) is null)
       return $"unknown optimization level '{options[Opt]}'; the levels are none and default";
 
+    switch (LevelOfCompat(options)) {
+      case null:
+        return $"unknown compatibility level '{options[Compat]}'; the levels are {AvailableLevels()}, and {string.Join(" and ", CompatibilityContract.Names.Where(name => CompatibilityContract.Named(name)!.IsReserved))} is reserved";
+      case { IsReserved: true } reserved:
+        return $"the compatibility level '{reserved.Name}' is reserved; the levels are {AvailableLevels()}";
+    }
+
     if (!options.TryGetValue(DisableOpt, out var list))
       return null;
 
-    var unknown = list.Split(',').FirstOrDefault(id => !_optimizations.Contains(id));
+    var unknown = list.Split(',').FirstOrDefault(id => Registry.Find(id) is null);
     return unknown switch {
       null => null,
       _ when !IrRule.IsId(unknown) => $"'{unknown}' is not an optimization number of the form O####",
-      _ => $"unknown optimization '{unknown}'; the pipeline has {string.Join(", ", _optimizations)}"
+      _ => $"unknown optimization '{unknown}'; the pipeline has {string.Join(", ", Registry.Ids)}"
     };
   }
 
@@ -400,7 +430,7 @@ public sealed partial class TranslateCommand : ICliCommand {
   private static (IrModule Module, IReadOnlyList<RuleApplication> Applications) Optimized(string file, IrModule module, IReadOnlyDictionary<string, string> options, CliContext context, Backend backend) {
     var disabled = options.TryGetValue(DisableOpt, out var list) ? list.Split(',').ToHashSet() : [];
     // The specialization of the arbitrary-precision integer is required: it runs at every level, --opt none too.
-    var specialized = disabled.Contains(PyIntSpecialization.Id) ? new OptimizationResult(module, []) : PyIntSpecialization.Run(module);
+    var specialized = Registry.Runs(PyIntSpecialization.Id, LevelOf(options)!.Value, disabled) ? PyIntSpecialization.Run(module) : new OptimizationResult(module, []);
     // So is the de-dynamicization (ADR 0300), for a module whose variants a semantics table types.
     if (specialized.Module.DynamicSemantics is { } language && _semantics.TryGetValue(language, out var table))
       specialized = specialized with { Module = DeDynamicize.Run(specialized.Module, table, new DeDynamicizeOptions { Unions = backend.WritesUnions }) };
@@ -408,9 +438,11 @@ public sealed partial class TranslateCommand : ICliCommand {
       Level = LevelOf(options)!.Value,
       Disabled = disabled,
       Target = backend.Target,
+      Contract = ContractOf(options),
       Prover = new Polypiler.Core.Verification.Proofs.SmtRecognitionProver()
     });
     IReadOnlyList<RuleApplication> applications = [.. specialized.Applications, .. result.Applications];
+    ReportRuleFailures(result, context);
     if (options.ContainsKey(ExplainOpt)) {
       foreach (var application in applications)
         context.Note($"{file}: opt {application}");
@@ -420,6 +452,15 @@ public sealed partial class TranslateCommand : ICliCommand {
     }
 
     return (result.Module, applications);
+  }
+
+  /// <summary>
+  /// Reports every rule whose check failed as the warning <c>PLY0401</c> (#1998): the rule was refused there and
+  /// the translation went on, but the failure is an internal error the user sees.
+  /// </summary>
+  internal static void ReportRuleFailures(OptimizationResult result, CliContext context) {
+    foreach (var failure in result.Remarks.OfType<RefusedRemark>().Where(remark => remark.Reason == RefusalReason.Error))
+      context.Report(Diagnostic.Create(OptimizerDiagnostics.RuleFailed, null, failure.Rule, failure.Site, failure.Detail));
   }
 
   /// <summary>The semantics tables of the dynamic languages, by the language a module names (<see cref="IrModule.DynamicSemantics"/>) and by the source language of the command.</summary>
@@ -483,6 +524,20 @@ public sealed partial class TranslateCommand : ICliCommand {
   /// every change of a target pass is written to the error stream as a note, as the rules are.
   /// </summary>
   private static int Emit(IrModule module, IReadOnlyDictionary<string, string> options, CliContext context, Backend backend, Record? record = null) {
+    // An optional of several missing values (#2029) is written natively or as a struct where the target
+    // writes it, and as a variant, which holds the missing values as tags of their own, everywhere else.
+    // A field of such a type is not lowered yet, so every backend refuses it.
+    var refusals = backend.WritesMissingSets ? IrMissingSets.FieldRefusals(module, backend.Name) : IrMissingSets.VariantRefusals(module, backend.Name);
+    if (refusals.Count > 0) {
+      foreach (var refusal in refusals)
+        context.Report(refusal);
+
+      return UnsupportedConstruct;
+    }
+
+    if (!backend.WritesMissingSets)
+      module = IrMissingSets.ToVariants(module);
+
     try {
       module = backend.Lower(module, options);
     } catch (InvalidDataException exception) {
@@ -548,13 +603,21 @@ public sealed partial class TranslateCommand : ICliCommand {
         var bytes = generated.GetBytes();
         // A crate's sources lie in a folder of the output (src/lib.rs).
         Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(full, generated.Path))!);
-        File.WriteAllBytes(Path.Combine(full, generated.Path), bytes);
-        outputs.Add(new(ManifestWriter.PortablePath(generated.Path), ManifestWriter.Sha256(bytes), ManifestOutputRole.Source));
+        var destination = Path.Combine(full, generated.Path);
+        if (backend.LinksNativeExecutable)
+          LinkedElf.Publish(destination, bytes);
+        else
+          File.WriteAllBytes(destination, bytes);
+        outputs.Add(new(ManifestWriter.PortablePath(generated.Path), ManifestWriter.Sha256(bytes),
+          backend.LinksNativeExecutable ? ManifestOutputRole.Build : ManifestOutputRole.Source));
         context.Output.WriteLine(Path.Combine(directory, generated.Path));
       }
 
       if (record is not null)
         ManifestWriter.Write(TranslationManifest(module, options, context, backend, record, full, outputs, helpers), full);
+    } catch (LinkedElfFailure failure) {
+      context.Report(failure.Problem);
+      return (int)failure.Problem.ExitCode!.Value;
     } catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException) {
       CliPaths.NotCreatable(directory, exception.Message, context);
       return (int)ExitCode.EnvironmentError;
@@ -886,6 +949,17 @@ public sealed partial class TranslateCommand : ICliCommand {
   public static IReadOnlyList<(string Backend, IReadOnlyList<string> Profiles)> SupportedTargets()
     => [.. _backends.Select(backend => (backend.Name, backend.Profiles))];
 
+  internal static bool UsesExternalLinker(string target) => _backends.Any(backend => backend.Name == target && backend.LinksNativeExecutable);
+
+  private static Backend Elf() => new("elf", "clang",
+    options => options.GetValueOrDefault(Profile, LinkedElf.DefaultProfile), RuleTarget.Neutral,
+    [new(Profile, Choice(LinkedElf.Profiles))],
+    options => options.GetValueOrDefault(Profile) is { } profile && !LinkedElf.Profiles.Contains(profile) ? $"unknown ELF profile '{profile}'" : null,
+    (module, _) => module,
+    (module, _) => LinkedElf.Check(module),
+    (module, options, _, _) => LinkedElf.Emit(module, options.GetValueOrDefault(Profile, LinkedElf.DefaultProfile)),
+    LinkedElf.Profiles, LinksNativeExecutable: true);
+
   /// <summary>The JavaScript backend with a capability table; <c>--profile</c> names the language level.</summary>
   private static Backend JavaScript(JavaScriptCapabilities capabilities, Func<IrModule> implementations) => new(
     "javascript",
@@ -897,7 +971,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     (module, options) => JavaScriptEmitter.Legalize(module, implementations, JavaScriptProfileOf(options).Profile!, FloatModeOf(options), capabilities),
     (module, options) => JavaScriptEmitter.Check(module, JavaScriptProfileOf(options).Profile!, capabilities),
     (module, options, passes, _) => JavaScriptEmitter.Emit(module, JavaScriptProfileOf(options).Profile!, FloatModeOf(options), capabilities, passes),
-    JavaScriptProfile.LevelNames) { WritesUnions = true };
+    JavaScriptProfile.LevelNames) { WritesUnions = true, WritesMissingSets = true };
 
   /// <summary>The JavaScript profile the options of a command line name, or what is wrong with them.</summary>
   private static (JavaScriptProfile? Profile, string? Error) JavaScriptProfileOf(IReadOnlyDictionary<string, string> options) {
@@ -925,7 +999,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     (module, options) => CSharpEmitter.Legalize(module, implementations, CSharpProfileOf(options), FloatModeOf(options), capabilities),
     (module, options) => CSharpEmitter.Check(module, CSharpProfileOf(options), capabilities),
     (module, options, passes, _) => CSharpEmitter.Emit(module, CSharpProfileOf(options), FloatModeOf(options), options.GetValueOrDefault(Namespace), capabilities, passes),
-    [.. CSharpProfile.All.Select(profile => profile.Name)]) { WritesUnions = true };
+    [.. CSharpProfile.All.Select(profile => profile.Name)]) { WritesUnions = true, WritesMissingSets = true };
 
   private static Backend Batch(Func<IrModule> implementations) => new("batch", "cmd", options => options.GetValueOrDefault(Profile, BatchEmitter.Profile), RuleTarget.Neutral,
     [new(Profile, "<cmd|dos622>")],
@@ -984,7 +1058,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     (module, options, _, _) => CppEmitter.EmitTarget(module, CppProfileOf(options).Profile!, new CppEmitOptions {
       Namespace = options.GetValueOrDefault(Namespace)
     }),
-    CppProfile.Names);
+    CppProfile.Names) { WritesMissingSets = true };
 
   private static (CppProfile? Profile, string? Error) CppProfileOf(IReadOnlyDictionary<string, string> options) {
     CppProfile.TryParse(options.GetValueOrDefault(Profile), out var profile, out var error);
@@ -1079,7 +1153,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     (module, options) => PythonEmitter.Legalize(module, implementations, PythonProfileOf(options).Profile!, FloatModeOf(options), capabilities),
     (module, options) => PythonEmitter.Check(module, PythonProfileOf(options).Profile!, capabilities),
     (module, options, passes, _) => PythonEmitter.Emit(module, PythonProfileOf(options).Profile!, FloatModeOf(options), capabilities, passes),
-    PythonProfile.Names) { WritesUnions = true };
+    PythonProfile.Names) { WritesUnions = true, WritesMissingSets = true };
 
   /// <summary>The Kotlin backend; <c>--profile</c> names the language version and, after <c>-jvm</c>, the JVM target (<c>kotlin2.4-jvm17</c>).</summary>
   private static Backend Kotlin(Func<IrModule> implementations) => new("kotlin",
@@ -1121,7 +1195,7 @@ public sealed partial class TranslateCommand : ICliCommand {
       CrateRoot = layout?.Modules.Count > 0,
       TestFunctions = layout?.Tests ?? []
     }),
-    [.. RustProfile.All.Select(profile => profile.Name)]);
+    [.. RustProfile.All.Select(profile => profile.Name)]) { WritesMissingSets = true };
 
   /// <summary>The Rust profile the options of a command line name, unsafe code allowed by <c>--allow-unsafe</c>, or what is wrong with them.</summary>
   private static (RustProfile? Profile, string? Error) RustProfileOf(IReadOnlyDictionary<string, string> options) {
@@ -1189,6 +1263,10 @@ public sealed partial class TranslateCommand : ICliCommand {
     => [.. helpers.SelectMany(helper => helper.Licence.Split(" AND ", StringSplitOptions.TrimEntries)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
       .Select(licence => $"{licence}: keep the copyright and licence notice of the helpers under it ({EmittedHelper.GrantUrl} and the notices of their origins)")];
 
+  /// <summary>The record of a contract in the manifest: its level, its floating-point profile and the dimensions it keeps.</summary>
+  private static ManifestCompatibility CompatibilityRecord(CompatibilityContract contract)
+    => new(contract.Name, contract.Float == FloatMode.Strict ? "strict" : "accurate", [.. contract.Kept.Select(CompatibilityContract.NameOf)]);
+
   /// <summary>
   /// The manifest of a translation, in the state <c>generated</c>. Every path in it is relative to the
   /// output directory, so the command line it records writes the same output again when run there.
@@ -1223,6 +1301,7 @@ public sealed partial class TranslateCommand : ICliCommand {
       Caveats = [.. record.Caveats, .. ForeignCaveats(module, options, backend)],
       Optimization = new(options.GetValueOrDefault(Opt, "default"), options.TryGetValue(DisableOpt, out var disabled) ? disabled.Split(',') : [],
         [.. record.Applications.Select(application => application.Id).Distinct().Select(id => new ManifestPass(id, "unproven"))]),
+      Compatibility = CompatibilityRecord(ContractOf(options)),
       Warnings = ManifestMessage.WarningsOf(context.Diagnostics.Items),
       Toolchains = [],
       Commands = new(CliContext.Invocation(command), null)
@@ -1265,6 +1344,9 @@ public sealed partial class TranslateCommand : ICliCommand {
     Func<string, string, IReadOnlyDictionary<string, string>, CliContext, (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats)>? Import,
     Func<string, byte[], IReadOnlyDictionary<string, string>, CliContext, (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats)>? ImportBytes = null) {
 
+    /// <summary>What a translation from this language keeps unless <c>--compat</c> says otherwise (ADR 0014).</summary>
+    public CompatibilityContract Contract { get; init; } = CompatibilityContract.Semantic;
+
     /// <summary>Whether an option belongs to this language.</summary>
     public bool Has(string option) => this.Options.Any(candidate => candidate.Name == option);
 
@@ -1297,10 +1379,14 @@ public sealed partial class TranslateCommand : ICliCommand {
     Func<IrModule, IReadOnlyDictionary<string, string>, IReadOnlyList<Diagnostic>> Check,
     Func<IrModule, IReadOnlyDictionary<string, string>, TargetPassOptions, CrateLayout?, TargetEmission> Emit,
     IReadOnlyList<string> Profiles,
-    Func<IReadOnlyDictionary<string, string>, string>? ProfileRuntime = null) {
+    Func<IReadOnlyDictionary<string, string>, string>? ProfileRuntime = null,
+    bool LinksNativeExecutable = false) {
 
     /// <summary>Whether an option belongs to this language.</summary>
     public bool Has(string option) => this.Options.Any(candidate => candidate.Name == option);
+
+    /// <summary>Whether the backend writes an optional of several missing values (#2029): JavaScript natively, C#, Python, Rust and C++ as a struct.</summary>
+    public bool WritesMissingSets { get; init; }
 
     /// <summary>Whether the backend writes closed unions (#1596, #1598, #1599), so that the de-dynamicization makes them (ADR 0300 level 5).</summary>
     public bool WritesUnions { get; init; }

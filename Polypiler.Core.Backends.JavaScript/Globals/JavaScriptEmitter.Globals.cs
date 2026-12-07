@@ -43,6 +43,8 @@ public static partial class JavaScriptEmitter {
         var keyword = global.Type.IsArray && this.Native("const") ? "const" : this.Let;
         var value = global.Initializer is { } initializer ? this.Value(initializer)
           : global.Type.IsObject ? this.Value(new IrNull(global.Type))
+          // An optional starts as the first missing value of its type (#2029).
+          : global.Type.IsOptional ? this.Value(new IrNone(global.Type))
           : this.Constant(global.Type, 0).Node;
         declarations.Add(new JsVariableDeclaration(keyword, [new JsDeclarator(name, value)]) {
           Leading = declarations.Count == 0 ? JsTrivia.Blank : JsTrivia.None

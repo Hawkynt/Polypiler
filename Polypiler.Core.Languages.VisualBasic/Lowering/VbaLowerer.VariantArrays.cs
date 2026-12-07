@@ -188,12 +188,15 @@ internal sealed partial class VbaLowerer {
   }
 
   /// <summary>
-  /// <c>x(i) = v</c> into a <c>Variant</c> that may hold an array or an object: the element where it
-  /// holds an array, the default member otherwise, decided when it runs.
+  /// <c>x(i) = v</c> or <c>Set x(i) = v</c> into a <c>Variant</c> that may hold an array or an object: the
+  /// element where it holds an array, the default member otherwise, decided when it runs.
   /// </summary>
-  private IrStmt StoreElementOrDefault(VbaValue held, IReadOnlyList<VbaExpr> indices, VbaExpr value, int line) {
-    var element = this.Branch(() => new IrStore(Payload(held.Expr), this.Index(indices[0], _sequence, line), this.Coerce(this.LetValue(this.Expression(value)), VbaType.Variant, line)));
-    var member = this.Branch(() => this.DefaultStore(held, indices, value, line));
+  private IrStmt StoreElementOrDefault(VbaValue held, IReadOnlyList<VbaExpr> indices, VbaExpr value, int line, Access access) {
+    var element = this.Branch(() => {
+      var stored = this.Expression(value);
+      return new IrStore(Payload(held.Expr), this.Index(indices[0], _sequence, line), this.Coerce(access == Access.Set ? this.SetValue(stored) : this.LetValue(stored), VbaType.Variant, line));
+    });
+    var member = this.Branch(() => this.DefaultStore(held, indices, value, line, access));
     return new IrIf(IsSequence(held.Expr), new IrBlock(element), new IrBlock(member));
   }
 

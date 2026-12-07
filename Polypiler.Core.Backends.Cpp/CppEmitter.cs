@@ -59,7 +59,7 @@ public static partial class CppEmitter {
       expression is IrIntrinsic intrinsic && NeedsIntegerLibrary(intrinsic)
         ? IntegerLibrary.Call(intrinsic, calls)
         : null;
-    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.None)), implementations,
+    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(IrMissingSets.ToStructs(module), IrBlockValueForms.None)), implementations,
       (expression, calls) => floats(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
 
@@ -76,7 +76,7 @@ public static partial class CppEmitter {
   /// <returns>The verification and backend diagnostics; empty when emission will succeed.</returns>
   public static IReadOnlyList<Diagnostic> Check(IrModule module, CppProfile? profile = null) {
     ArgumentNullException.ThrowIfNull(module);
-    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "C++").Select(refusal => UnsupportedConstruct.At(refusal))).ToList();
+    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "C++").Select(refusal => UnsupportedConstruct.At(refusal))).Concat(IrCursors.Refusals(module, "C++").Select(refusal => UnsupportedConstruct.At(refusal))).ToList();
     if (problems.Count > 0)
       return problems;
 
@@ -102,7 +102,7 @@ public static partial class CppEmitter {
   /// <exception cref="ArgumentException">The module fails verification or contains an unsupported construct.</exception>
   public static TargetEmission EmitTarget(IrModule module, CppProfile? profile = null, CppEmitOptions? options = null) {
     ArgumentNullException.ThrowIfNull(module);
-    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "C++").Select(refusal => UnsupportedConstruct.At(refusal))).ToList();
+    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "C++").Select(refusal => UnsupportedConstruct.At(refusal))).Concat(IrCursors.Refusals(module, "C++").Select(refusal => UnsupportedConstruct.At(refusal))).ToList();
     if (problems.Count > 0)
       throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {problems[0].Message}.", nameof(module));
 

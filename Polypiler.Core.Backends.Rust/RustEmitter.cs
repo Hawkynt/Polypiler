@@ -161,7 +161,7 @@ public static partial class RustEmitter {
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(profile);
     ArgumentNullException.ThrowIfNull(passes);
-    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "Rust").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
+    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "Rust").Select(refusal => InexpressibleDescriptor.At(refusal))).Concat(IrCursors.Refusals(module, "Rust").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
     var (writer, crate) = problems.Count > 0 ? (null, null) : Written(module, profile, capabilities ?? RustCapabilities.Default, options ?? RustEmitOptions.Default);
     if (problems.Concat(writer?.Problems ?? []).FirstOrDefault() is { } problem)
       throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {problem.Message}.", nameof(module));
@@ -180,9 +180,14 @@ public static partial class RustEmitter {
   /// <returns>The findings of <see cref="IrVerifier"/>, or one diagnostic per construct the profile cannot write.</returns>
   public static IReadOnlyList<Diagnostic> Check(IrModule module, RustProfile profile, RustCapabilities? capabilities = null, RustEmitOptions? options = null) {
     ArgumentNullException.ThrowIfNull(module);
-    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "Rust").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
+    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "Rust").Select(refusal => InexpressibleDescriptor.At(refusal))).Concat(IrCursors.Refusals(module, "Rust").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
     if (problems.Count > 0)
       return problems;
+
+    // ptr::read_volatile and ptr::write_volatile are unsafe, which the crate does not write for a view yet (#146, #2048).
+    var volatiles = IrVolatileTypes.Of(module);
+    if (volatiles.Count > 0)
+      return [.. volatiles.Select(use => InexpressibleDescriptor.At($"'volatile access through {use.Type}' cannot be expressed in Rust profile '{profile.Name}' (in function {use.Function})"))];
 
     return Written(module, profile, capabilities ?? RustCapabilities.Default, options ?? RustEmitOptions.Default).Writer.Problems;
   }
@@ -280,7 +285,8 @@ public static partial class RustEmitter {
     var table = capabilities ?? RustCapabilities.Default;
     // An optional of an array, a string, an object or a function value is the Option the reference
     // that may be null already is (#1756); a list's stays an optional of the shared list.
-    module = IrOptionalReferences.ToNullable(module, held => !held.IsList);
+    // An optional of several missing values is its struct of the missing value and the value (#2029).
+    module = IrOptionalReferences.ToNullable(IrMissingSets.ToStructs(module), held => !held.IsList);
     var floats = FloatLegalization.Rewrite(intrinsic => Writes(intrinsic, profile, table));
     LibraryRewrite helpers = (expression, calls) => expression is IrIntrinsic intrinsic && !Writes(intrinsic, profile, table) ? Library(intrinsic, calls) : null;
     return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.None)), implementations, (expression, calls) => floats(expression, calls) ?? helpers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));

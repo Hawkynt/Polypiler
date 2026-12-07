@@ -4,7 +4,7 @@
   "compiler": {
     "name": "polypiler",
     "version": "0.1.0",
-    "irVersion": 12
+    "irVersion": 13
   },
   "command": [
     "translate",
@@ -1121,6 +1121,17 @@
         "id": "O0023",
         "proofClass": "unproven"
       }
+    ]
+  },
+  "compatibility": {
+    "level": "semantic",
+    "floatingPoint": "accurate",
+    "kept": [
+      "results",
+      "traps",
+      "memoryAtEffects",
+      "externalEffects",
+      "floatingPoint"
     ]
   },
   "warnings": [],

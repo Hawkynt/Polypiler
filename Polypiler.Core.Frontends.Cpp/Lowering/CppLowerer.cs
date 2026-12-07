@@ -386,6 +386,12 @@ internal sealed partial class CppLowerer {
   // ---------------------------------------------------------------- type resolution
 
   internal IrType ResolveType(CppTypeRef typeRef, bool isLocal, IReadOnlyDictionary<string, IrType>? typeSubst) {
+    // A volatile pointer is a volatile view (#146); a volatile object of any other kind has no form in the IR.
+    if (typeRef.IsVolatile) {
+      var plain = this.ResolveType(typeRef with { IsVolatile = false }, isLocal, typeSubst);
+      return plain.IsView ? plain.Volatile() : throw this.UnsupportedType(typeRef.Span, $"volatile {typeRef.Name}{(typeRef.IsPointer ? "*" : "")}");
+    }
+
     var baseName = StripStd(StripLeadingColons(typeRef.Name));
 
     if (typeSubst is not null && typeSubst.TryGetValue(baseName, out var subst))
@@ -851,6 +857,11 @@ internal sealed partial class CppLowerer {
   }
 
   private void LowerExprStmt(FunctionContext ctx, CppExpr expr, List<IrStmt> output) {
+    // A step through a volatile pointer whose value nobody reads is one volatile read, the add and one
+    // volatile write, as C performs it (#146): it is the compound assignment p[i] += 1.
+    if (expr is CppUnaryExpr { Op: "++" or "--" } step && IsVolatileElement(ctx, step.Operand))
+      expr = new CppAssignExpr(step.Op == "++" ? "+=" : "-=", step.Operand, new CppIntLiteral(1, false, 32, step.Span), step.Span);
+
     if (expr is CppAssignExpr assign) {
       this.LowerAssignStmt(ctx, assign, output);
       return;
@@ -860,6 +871,10 @@ internal sealed partial class CppLowerer {
   }
 
   private void LowerAssignStmt(FunctionContext ctx, CppAssignExpr assign, List<IrStmt> output) {
+    // A store through a pointer, *p = val, stores its first element, as p[0] = val does.
+    if (assign.Target is CppUnaryExpr { Op: "*", IsPostfix: false } deref)
+      assign = assign with { Target = new CppIndexExpr(deref.Operand, new CppIntLiteral(0, false, 32, deref.Span), deref.Span) };
+
     // Handle list element assignment: vec[i] = val
     if (assign.Target is CppIndexExpr idxExpr) {
       var target = this.LowerExpr(ctx, idxExpr.Target, null);
@@ -1025,9 +1040,22 @@ internal sealed partial class CppLowerer {
     return false;
   }
 
+  /// <summary>Whether an operand is an element read through a variable that is a volatile pointer: <c>*p</c> or <c>p[i]</c>.</summary>
+  private static bool IsVolatileElement(FunctionContext ctx, CppExpr operand)
+    => operand switch {
+      CppUnaryExpr { Op: "*", IsPostfix: false, Operand: CppIdentExpr pointer } => ctx.Lookup(pointer.Name) is { Type.IsVolatile: true },
+      CppIndexExpr { Target: CppIdentExpr pointer } => ctx.Lookup(pointer.Name) is { Type.IsVolatile: true },
+      _ => false
+    };
+
   private IrExpr LowerUnary(FunctionContext ctx, CppUnaryExpr unary) {
     if (unary.Op is "++" or "--") {
       var target = this.LowerExpr(ctx, unary.Operand, null);
+      // A step whose value is read reads and writes its place in one; through a volatile pointer those are two
+      // accesses the IR keeps apart, which only a step on its own as a statement is lowered to (#2047).
+      if (target is IrArrayLoad { Array.Type.IsVolatile: true })
+        throw this.Unsupported(unary.Span, $"'{unary.Op}' through a volatile pointer whose value is used");
+
       if (target is IrLocalRef or IrGlobalRef or IrArrayLoad && target.Type.IsNumeric)
         return new IrStep(target, unary.Op == "++", unary.IsPostfix, false);
 

@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+using Polypiler.Core.IR;
+
 namespace Polypiler.Core.Backends.CSharp;
 
 /// <summary>
@@ -19,6 +21,56 @@ public static class CSharpHostFiles {
 
   /// <summary>The name of <see cref="HostStreams"/>.</summary>
   public const string HostStreamsName = "HostStreams";
+
+  /// <summary>The name of <see cref="HostClock"/>.</summary>
+  public const string HostClockName = "HostClock";
+
+  /// <summary>
+  /// The clock of the host (#2067, #2068) in nanoseconds: the wall clock from <c>DateTime.UtcNow</c>
+  /// in ticks of 100 ns since 0001-01-01, less the ticks of 1970-01-01; the offset of the local zone at
+  /// an instant as <c>ToLocalTime</c> gives it, the instant held to the range of <c>DateTime</c>; the
+  /// monotonic clock from <c>Stopwatch</c>, scaled to nanoseconds in whole seconds and remainder so that
+  /// no product overflows; and a sleep of at least the count, rounded up to whole ticks, in pieces that
+  /// <c>Thread.Sleep</c> takes. C# 2 against .NET Framework 2.0, as every profile has it.
+  /// </summary>
+  public const string HostClock = """
+    public static class HostClock {
+
+      private const long Epoch = 621355968000000000L;
+
+      public static long Wall() {
+        return (global::System.DateTime.UtcNow.Ticks - Epoch) * 100L;
+      }
+
+      public static long Offset(long nanoseconds) {
+        long ticks = nanoseconds / 100L;
+        if (ticks < -Epoch)
+          ticks = -Epoch;
+
+        if (ticks > global::System.DateTime.MaxValue.Ticks - Epoch)
+          ticks = global::System.DateTime.MaxValue.Ticks - Epoch;
+
+        global::System.DateTime utc = new global::System.DateTime(Epoch + ticks, global::System.DateTimeKind.Utc);
+        return (long)(utc.ToLocalTime() - utc).TotalSeconds;
+      }
+
+      public static long Monotonic() {
+        long ticks = global::System.Diagnostics.Stopwatch.GetTimestamp();
+        long frequency = global::System.Diagnostics.Stopwatch.Frequency;
+        return ticks / frequency * 1000000000L + ticks % frequency * 1000000000L / frequency;
+      }
+
+      public static void Sleep(long nanoseconds) {
+        long ticks = nanoseconds / 100L + (nanoseconds % 100L > 0L ? 1L : 0L);
+        while (ticks > 0L) {
+          long piece = ticks < 20000000000L ? ticks : 20000000000L;
+          global::System.Threading.Thread.Sleep(new global::System.TimeSpan(piece));
+          ticks -= piece;
+        }
+      }
+
+    }
+    """;
 
   /// <summary>
   /// The standard output and error of the host process (#1740), written in UTF-8 without a mark on every
@@ -51,9 +103,8 @@ public static class CSharpHostFiles {
     """;
 
   /// <summary>
-  /// The host-neutral error of the IR: an <c>IOException</c> with the kind - 0 other, 1 not found, 2
-  /// permission denied, 3 already exists, 4 is a directory, 5 not a directory, 6 invalid data - and the
-  /// path, with the three constructors every library class has.
+  /// The host-neutral error of the IR: an <c>IOException</c> with the kind, the number of its
+  /// <see cref="IrIoErrorKind"/>, and the path, with the three constructors every library class has.
   /// </summary>
   public const string IoError = """
     public sealed class IoError : global::System.IO.IOException {
@@ -89,11 +140,12 @@ public static class CSharpHostFiles {
   /// 1 untranslated, 2 <c>\n</c>, 3 <c>\r\n</c>, 4 <c>\r</c>). A text file is decoded whole at its first
   /// read. A read or write of a closed file throws <c>InvalidOperationException</c>, one the mode does
   /// not allow <c>NotSupportedException</c>; every failure of the host is an <c>IoError</c>.
+  /// <c>Input</c> is standard input, read as UTF-8 with its line ends untranslated (#1844).
   /// </summary>
-  public const string HostFile = """
+  public static readonly string HostFile = $$"""
     public sealed class HostFile {
 
-      private readonly global::System.IO.FileStream stream;
+      private readonly global::System.IO.Stream stream;
 
       private readonly bool reading;
 
@@ -111,7 +163,7 @@ public static class CSharpHostFiles {
 
       private int position;
 
-      private HostFile(global::System.IO.FileStream stream, bool reading, int encoding, int newline, bool atStart) {
+      private HostFile(global::System.IO.Stream stream, bool reading, int encoding, int newline, bool atStart) {
         this.stream = stream;
         this.reading = reading;
         this.encoding = encoding;
@@ -122,23 +174,27 @@ public static class CSharpHostFiles {
       public static HostFile Open(string path, int mode, int encoding, int newline) {
         Check(path);
         if (mode == 3 && Exists(path))
-          throw new IoError(3, path, "File exists");
+          throw new IoError({{(int)IrIoErrorKind.AlreadyExists}}, path, "File exists");
 
         global::System.IO.FileMode opening = mode == 0 ? global::System.IO.FileMode.Open : mode == 1 ? global::System.IO.FileMode.Create : mode == 2 ? global::System.IO.FileMode.Append : global::System.IO.FileMode.CreateNew;
         global::System.IO.FileStream stream;
         try {
           stream = new global::System.IO.FileStream(path, opening, mode == 0 ? global::System.IO.FileAccess.Read : global::System.IO.FileAccess.Write, global::System.IO.FileShare.ReadWrite);
         } catch (global::System.IO.FileNotFoundException exception) {
-          throw new IoError(1, path, exception.Message);
+          throw new IoError({{(int)IrIoErrorKind.NotFound}}, path, exception.Message);
         } catch (global::System.IO.DirectoryNotFoundException exception) {
-          throw new IoError(1, path, exception.Message);
+          throw new IoError({{(int)IrIoErrorKind.NotFound}}, path, exception.Message);
         } catch (global::System.UnauthorizedAccessException exception) {
-          throw new IoError(2, path, exception.Message);
+          throw new IoError({{(int)IrIoErrorKind.PermissionDenied}}, path, exception.Message);
         } catch (global::System.IO.IOException exception) {
           throw new IoError(mode == 3 && Exists(path) ? 3 : 0, path, exception.Message);
         }
 
         return new HostFile(stream, mode == 0, encoding, newline, mode != 2 || stream.Length == 0);
+      }
+
+      public static HostFile Input() {
+        return new HostFile(global::System.Console.OpenStandardInput(), true, 0, 1, true);
       }
 
       public static bool Exists(string path) {
@@ -148,24 +204,91 @@ public static class CSharpHostFiles {
       public static void Remove(string path) {
         Check(path);
         if (!global::System.IO.File.Exists(path))
-          throw new IoError(1, path, "No such file or directory");
+          throw new IoError({{(int)IrIoErrorKind.NotFound}}, path, "No such file or directory");
 
         try {
           global::System.IO.File.Delete(path);
         } catch (global::System.UnauthorizedAccessException exception) {
-          throw new IoError(2, path, exception.Message);
+          throw new IoError({{(int)IrIoErrorKind.PermissionDenied}}, path, exception.Message);
         } catch (global::System.IO.IOException exception) {
-          throw new IoError(0, path, exception.Message);
+          throw new IoError({{(int)IrIoErrorKind.Other}}, path, exception.Message);
         }
       }
 
-      private static void Check(string path) {
+      public static void MakeDirectory(string path) {
+        Parents(path);
+        if (Exists(path))
+          throw new IoError({{(int)IrIoErrorKind.AlreadyExists}}, path, "File exists");
+
+        string parent = global::System.IO.Path.GetDirectoryName(path);
+        if (parent != null && parent.Length > 0 && !global::System.IO.Directory.Exists(parent))
+          throw new IoError({{(int)IrIoErrorKind.NotFound}}, path, "No such file or directory");
+
+        try {
+          global::System.IO.Directory.CreateDirectory(path);
+        } catch (global::System.UnauthorizedAccessException exception) {
+          throw new IoError({{(int)IrIoErrorKind.PermissionDenied}}, path, exception.Message);
+        } catch (global::System.IO.IOException exception) {
+          throw new IoError({{(int)IrIoErrorKind.Other}}, path, exception.Message);
+        }
+      }
+
+      public static void RemoveDirectory(string path) {
+        Directory(path);
+        if (global::System.IO.Directory.GetFileSystemEntries(path).Length > 0)
+          throw new IoError({{(int)IrIoErrorKind.DirectoryNotEmpty}}, path, "Directory not empty");
+
+        try {
+          global::System.IO.Directory.Delete(path);
+        } catch (global::System.UnauthorizedAccessException exception) {
+          throw new IoError({{(int)IrIoErrorKind.PermissionDenied}}, path, exception.Message);
+        } catch (global::System.IO.IOException exception) {
+          throw new IoError({{(int)IrIoErrorKind.Other}}, path, exception.Message);
+        }
+      }
+
+      public static global::System.Collections.Generic.List<string> List(string path) {
+        Directory(path);
+        string[] entries;
+        try {
+          entries = global::System.IO.Directory.GetFileSystemEntries(path);
+        } catch (global::System.UnauthorizedAccessException exception) {
+          throw new IoError({{(int)IrIoErrorKind.PermissionDenied}}, path, exception.Message);
+        }
+
+        for (int index = 0; index < entries.Length; ++index)
+          entries[index] = global::System.IO.Path.GetFileName(entries[index]);
+        global::System.Array.Sort(entries, global::System.StringComparer.Ordinal);
+        return new global::System.Collections.Generic.List<string>(entries);
+      }
+
+      public static double Size(string path) {
+        Check(path);
+        if (!global::System.IO.File.Exists(path))
+          throw new IoError({{(int)IrIoErrorKind.NotFound}}, path, "No such file or directory");
+
+        return new global::System.IO.FileInfo(path).Length;
+      }
+
+      private static void Directory(string path) {
+        Parents(path);
+        if (global::System.IO.File.Exists(path))
+          throw new IoError({{(int)IrIoErrorKind.NotADirectory}}, path, "Not a directory");
+
+        if (!global::System.IO.Directory.Exists(path))
+          throw new IoError({{(int)IrIoErrorKind.NotFound}}, path, "No such file or directory");
+      }
+
+      private static void Parents(string path) {
         for (int index = 0; index < path.Length; ++index)
           if ((path[index] == 47 || path[index] == 92) && index > 0 && global::System.IO.File.Exists(path.Substring(0, index)))
-            throw new IoError(5, path, "Not a directory");
+            throw new IoError({{(int)IrIoErrorKind.NotADirectory}}, path, "Not a directory");
+      }
 
+      private static void Check(string path) {
+        Parents(path);
         if (global::System.IO.Directory.Exists(path))
-          throw new IoError(4, path, "Is a directory");
+          throw new IoError({{(int)IrIoErrorKind.IsADirectory}}, path, "Is a directory");
       }
 
       public string ReadText(bool line) {
@@ -261,7 +384,7 @@ public static class CSharpHostFiles {
             char[] chars = new char[value.Length];
             for (int index = 0; index < value.Length; ++index) {
               if (this.encoding == 3 && value[index] >= 128)
-                throw new IoError(6, null, "'ascii' codec can't decode byte in position " + index);
+                throw new IoError({{(int)IrIoErrorKind.InvalidData}}, null, "'ascii' codec can't decode byte in position " + index);
 
               chars[index] = (char)value[index];
             }
@@ -271,14 +394,14 @@ public static class CSharpHostFiles {
 
           if (this.encoding == 4) {
             if (value.Length % 2 != 0)
-              throw new IoError(6, null, "'utf-16' codec can't decode the last byte: truncated data");
+              throw new IoError({{(int)IrIoErrorKind.InvalidData}}, null, "'utf-16' codec can't decode the last byte: truncated data");
 
             if (value.Length == 0)
               return "";
 
             bool bigEndian = value[0] == 0xFE && value[1] == 0xFF;
             if (!bigEndian && !(value[0] == 0xFF && value[1] == 0xFE))
-              throw new IoError(6, null, "'utf-16' codec can't decode bytes in position 0-1: Stream does not start with BOM");
+              throw new IoError({{(int)IrIoErrorKind.InvalidData}}, null, "'utf-16' codec can't decode bytes in position 0-1: Stream does not start with BOM");
 
             return new global::System.Text.UnicodeEncoding(bigEndian, false, true).GetString(value, 2, value.Length - 2);
           }
@@ -286,7 +409,7 @@ public static class CSharpHostFiles {
           int skip = this.encoding == 1 && value.Length >= 3 && value[0] == 0xEF && value[1] == 0xBB && value[2] == 0xBF ? 3 : 0;
           return new global::System.Text.UTF8Encoding(false, true).GetString(value, skip, value.Length - skip);
         } catch (global::System.Text.DecoderFallbackException exception) {
-          throw new IoError(6, null, exception.Message);
+          throw new IoError({{(int)IrIoErrorKind.InvalidData}}, null, exception.Message);
         }
       }
 
@@ -296,7 +419,7 @@ public static class CSharpHostFiles {
             byte[] narrow = new byte[value.Length];
             for (int index = 0; index < value.Length; ++index) {
               if (value[index] > (this.encoding == 2 ? 255 : 127))
-                throw new IoError(6, null, "codec can't encode character in position " + index);
+                throw new IoError({{(int)IrIoErrorKind.InvalidData}}, null, "codec can't encode character in position " + index);
 
               narrow[index] = (byte)value[index];
             }
@@ -311,7 +434,7 @@ public static class CSharpHostFiles {
           encoded.CopyTo(marked, mark.Length);
           return marked;
         } catch (global::System.Text.EncoderFallbackException exception) {
-          throw new IoError(6, null, exception.Message);
+          throw new IoError({{(int)IrIoErrorKind.InvalidData}}, null, exception.Message);
         }
       }
 

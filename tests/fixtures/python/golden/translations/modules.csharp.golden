@@ -133,7 +133,7 @@ public static class @modules {
     return ((total + ((global::System.Numerics.BigInteger)(long)evens.Count * (global::System.Numerics.BigInteger)1000L)) + PyMin_bigint_By_bigint_seq_bigint__single_pass_Bound(SinglePass(PyListIterator_list_bigint(values).GetEnumerator()))) + PySum_seq_bigint__single_pass(SinglePass(lambdas_Select2(SinglePass(PyListIterator_list_bigint(values).GetEnumerator()), static x3 => x3 + (global::System.Numerics.BigInteger)1L).GetEnumerator()), (global::System.Numerics.BigInteger)0L);
   }
 
-  public static global::System.Numerics.BigInteger map_function(global::System.Numerics.BigInteger n) => PySum_seq_bigint__single_pass(SinglePass(map_function_Select(SinglePass(PyRange((global::System.Numerics.BigInteger)0L, n, (global::System.Numerics.BigInteger)1L).GetEnumerator()), square).GetEnumerator()), (global::System.Numerics.BigInteger)0L) + PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound(SinglePass(PyListIterator_list_bigint(PyListOf3_list_bigint(n, -n, (global::System.Numerics.BigInteger)2L)).GetEnumerator()));
+  public static global::System.Numerics.BigInteger map_function(global::System.Numerics.BigInteger n) => PySum_seq_bigint__single_pass(SinglePass(map_function_Select(SinglePass(PyOnce_seq_bigint(PyRange((global::System.Numerics.BigInteger)0L, n, (global::System.Numerics.BigInteger)1L)).GetEnumerator()), square).GetEnumerator()), (global::System.Numerics.BigInteger)0L) + PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound(SinglePass(PyListIterator_list_bigint(PyListOf3_list_bigint(n, -n, (global::System.Numerics.BigInteger)2L)).GetEnumerator()));
 
   public static global::System.Numerics.BigInteger module_table(global::System.Numerics.BigInteger i) => (global::System.Numerics.BigInteger)PyTableGet_i64(TABLE, checked((long)i)) + (global::System.Numerics.BigInteger)(long)TABLE.Length;
 
@@ -228,6 +228,12 @@ public static class @modules {
       yield return k;
       k = k + step;
       more = (step > (global::System.Numerics.BigInteger)0L) ? (k < stop) : (k > stop);
+    }
+  }
+
+  internal static global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> PyOnce_seq_bigint(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> sequence) {
+    foreach (global::System.Numerics.BigInteger item in sequence) {
+      yield return item;
     }
   }
 
@@ -469,7 +475,7 @@ public static class @modules {
   "compiler": {
     "name": "polypiler",
     "version": "0.1.0",
-    "irVersion": 12
+    "irVersion": 13
   },
   "command": [
     "translate",
@@ -501,7 +507,7 @@ public static class @modules {
   "outputs": [
     {
       "path": "modules.cs",
-      "sha256": "cf6f41b4b6ed02613b81184833841b06e48ab36b78faa3c49b2e89f228f410c4",
+      "sha256": "691b6039371265d99606c76ce91dee5f86083b34011e7c2c0bdc9fae78b61bca",
       "role": "source"
     }
   ],
@@ -668,6 +674,17 @@ public static class @modules {
       }
     ]
   },
+  "compatibility": {
+    "level": "semantic",
+    "floatingPoint": "accurate",
+    "kept": [
+      "results",
+      "traps",
+      "memoryAtEffects",
+      "externalEffects",
+      "floatingPoint"
+    ]
+  },
   "warnings": [],
   "toolchains": [],
   "commands": {
@@ -681,9 +698,9 @@ public static class @modules {
   "schemaVersion": 1,
   "module": "modules",
   "summary": {
-    "places": 163,
+    "places": 166,
     "levels": {
-      "exact": 162,
+      "exact": 165,
       "nominal": 1,
       "shape": 0,
       "optional": 0,
@@ -691,7 +708,7 @@ public static class @modules {
       "variant": 0
     },
     "certainty": {
-      "proven": 163,
+      "proven": 166,
       "contextual": 0,
       "guarded": 0,
       "dynamic": 0
@@ -1351,6 +1368,28 @@ public static class @modules {
         },
         "certainty": {
           "proven": 6,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyOnce_seq_bigint",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 0

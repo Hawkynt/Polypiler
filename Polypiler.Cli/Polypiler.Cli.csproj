@@ -42,6 +42,7 @@
     <ProjectReference Include="..\Polypiler.Core.Backends.Rust\Polypiler.Core.Backends.Rust.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Backends.VBScript\Polypiler.Core.Backends.VBScript.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Backends.VisualBasic\Polypiler.Core.Backends.VisualBasic.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.BinaryFormats\Polypiler.Core.BinaryFormats.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.Batch\Polypiler.Core.Frontends.Batch.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.Cpp\Polypiler.Core.Frontends.Cpp.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.CSharp\Polypiler.Core.Frontends.CSharp.csproj" />

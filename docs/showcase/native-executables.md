@@ -5,9 +5,9 @@ These examples show the files produced, how their headers and code can be inspec
 | Width and platform | Build path | Observed evidence |
 | --- | --- | --- |
 | 16-bit DOS | Pinned 8086 code and DOS loader fixtures | MS-DOS 6.22 runs COM and MZ files and applies declared relocations |
-| 32-bit Linux | Polypiler C++17 output, Clang and LLD | ELF32 for Intel 80386, exit status 42 |
+| 32-bit Linux | Polypiler linked ELF target using Clang and LLD | ELF32 for Intel 80386, exit status 42 |
 | 32-bit Windows | Same Polypiler C++17 output, Clang and LLD | PE32 for i386, entry RVA `0x1000` and `ExitProcess` import read by LLVM and Polypiler |
-| 64-bit Linux | Same Polypiler C++17 output, GCC | ELF64 for x86-64, exit status 42 |
+| 64-bit Linux | Polypiler linked ELF target using Clang and LLD | ELF64 for x86-64, exit status 42 |
 | 64-bit Windows | Same Polypiler C++17 output, Clang and LLD | PE32+ for x86-64, entry RVA `0x1000` and `ExitProcess` import read by LLVM and Polypiler |
 
 ## 16-bit DOS
@@ -27,6 +27,28 @@ MZ=42
 RELOC=42
 NORELOC=1
 ```
+
+## Linux ELF with one translation command
+
+The linked ELF target accepts a C# kernel with a parameterless Int32 `Run`. It produces a static
+`kernel.elf` and validates it with Polypiler's ELF reader before writing the file.
+Put `clang` and `ld.lld` on `PATH` and run the following from the repository root.
+[Linked ELF contract](../reference/linked-elf.md)
+
+```bash
+polypiler translate tests/fixtures/native/executable/NativeSample.cs \
+  --from csharp --to elf --profile linux-i386 --opt none --output elf32
+polypiler translate tests/fixtures/native/executable/NativeSample.cs \
+  --from csharp --to elf --profile linux-x86_64 --opt none --output elf64
+
+status=0
+elf64/kernel.elf || status=$?
+printf 'exit=%s\n' "$status"
+llvm-readelf --file-header elf64/kernel.elf
+```
+
+The sample exits 42 in both profiles. The compiler and linker commands below also show how to
+build and inspect the separate C++ artifacts.
 
 ## C# input for Linux and Windows
 

@@ -75,6 +75,8 @@ public static partial class IrInterpreter {
           throw new IrExitException((int)System.Convert.ToInt64(operands[0], System.Globalization.CultureInfo.InvariantCulture));
         case IrHostOp.Environment:
           return operands[0] is string name && host.Environment(name) is { } value ? value : NullReference.Value;
+        case IrHostOp.Program:
+          return host.Program;
         case IrHostOp.WallClock:
           return host.WallClock;
         case IrHostOp.LocalOffset:
@@ -105,6 +107,20 @@ public static partial class IrInterpreter {
           case IrHostOp.Remove:
             host.Remove((string)NotNull(operands[0]));
             return NullReference.Value;
+          case IrHostOp.Input:
+            return new OpenFile(host.Input(), IrHostOperations.InputFile);
+          case IrHostOp.MakeDirectory:
+            host.MakeDirectory((string)NotNull(operands[0]));
+            return NullReference.Value;
+          case IrHostOp.RemoveDirectory:
+            host.RemoveDirectory((string)NotNull(operands[0]));
+            return NullReference.Value;
+          case IrHostOp.List:
+            var names = new ListValue();
+            names.Items.AddRange(host.List((string)NotNull(operands[0])));
+            return names;
+          case IrHostOp.Size:
+            return (double)host.Size((string)NotNull(operands[0]));
         }
 
         var file = (OpenFile)NotNull(operands[0]);

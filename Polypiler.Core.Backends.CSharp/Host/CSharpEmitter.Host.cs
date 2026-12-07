@@ -14,6 +14,9 @@ public static class CSharpHostRows {
   /// <summary>The files (#1760): <c>FileStream</c> and the encodings of <c>System.Text</c>, in every profile.</summary>
   public const string Files = "host files";
 
+  /// <summary>The clock (#2067): <c>DateTime</c>, <c>Stopwatch</c> and <c>Thread.Sleep</c>, in every profile.</summary>
+  public const string Clock = "host clock";
+
   /// <summary><c>RuntimeInformation.IsOSPlatform</c>, which names the platform where <c>Environment.OSVersion</c> cannot tell Linux from macOS.</summary>
   public const string RuntimeInformation = "RuntimeInformation.IsOSPlatform";
 
@@ -42,21 +45,24 @@ public static partial class CSharpEmitter {
 
   /// <summary>
   /// A profile without the row <see cref="CSharpHostRows.Process"/> cannot write an operation of the
-  /// process, one without <see cref="CSharpHostRows.Files"/> an operation of the files:
-  /// <see cref="Inexpressible"/>, once per operation. The operations of the clock (#2067) are not
-  /// written yet in any profile (#2068).
+  /// process, one without <see cref="CSharpHostRows.Files"/> an operation of the files, one without
+  /// <see cref="CSharpHostRows.Clock"/> an operation of the clock: <see cref="Inexpressible"/>, once
+  /// per operation.
   /// </summary>
   private static IEnumerable<Diagnostic> HostProblems(IrModule module, CSharpProfile profile, CSharpCapabilities table)
     => module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).OfType<IrHost>()
-      .Where(operation => IrHostOperations.IsClock(operation.Op) || !table.HasApi(IrHostOperations.IsFile(operation.Op) ? CSharpHostRows.Files : CSharpHostRows.Process, profile))
-      .Select(operation => InexpressibleDescriptor.At(IrHostOperations.IsClock(operation.Op) ? IrHostOperations.ClockRefusal(operation.Op, "C#") : IrHostOperations.Refusal(operation.Op, profile.Name))).Distinct();
+      .Where(operation => !table.HasApi(Row(operation.Op), profile))
+      .Select(operation => InexpressibleDescriptor.At(IrHostOperations.Refusal(operation.Op, profile.Name))).Distinct();
+
+  /// <summary>The row of the capability table an operation needs.</summary>
+  private static string Row(IrHostOp op) => IrHostOperations.IsFile(op) ? CSharpHostRows.Files : IrHostOperations.IsClock(op) ? CSharpHostRows.Clock : CSharpHostRows.Process;
 
   private sealed partial class Writer {
 
     /// <summary>
     /// A host operation, or <see langword="null"/> for any other expression: the arguments after the
     /// program, a write in UTF-8 to standard output or error through the nested class <c>HostStreams</c>, <c>Environment.Exit</c>, an
-    /// environment variable and the platform; the files through the nested class <c>HostFile</c>.
+    /// environment variable, the platform and the program's full path; the files through the nested class <c>HostFile</c>.
     /// </summary>
     private (CsExpression Node, int Binding)? HostNode(IrExpr expression) {
       if (expression is not IrHost operation)
@@ -70,18 +76,37 @@ public static partial class CSharpEmitter {
         IrHostOp.Exit => new CsInvocation(CSharpFragments.Expression(Environment + "Exit"), [this.Stored(operation.Arguments[0])]),
         IrHostOp.Environment => new CsInvocation(CSharpFragments.Expression(Environment + "GetEnvironmentVariable"), [this.Stored(operation.Arguments[0])]),
         IrHostOp.Platform => CSharpFragments.Expression(this._table.HasApi(CSharpHostRows.RuntimeInformation, this._profile) ? RuntimePlatform : FrameworkPlatform),
+        IrHostOp.Program => CSharpFragments.Expression($"global::System.IO.Path.GetFullPath({Environment}GetCommandLineArgs()[0])"),
+        _ when IrHostOperations.IsClock(operation.Op) => this.ClockNode(operation),
         _ => this.FileNode(operation)
       };
       return (node with { Type = operation.Type }, Primary);
     }
 
+    /// <summary>An operation of the clock (#2068): a method of the nested class <c>HostClock</c>.</summary>
+    private CsExpression ClockNode(IrHost operation) {
+      var type = CSharpFragments.Expression(this.Nested(CSharpHostFiles.HostClockName));
+      var method = operation.Op switch {
+        IrHostOp.WallClock => "Wall",
+        IrHostOp.LocalOffset => "Offset",
+        IrHostOp.MonotonicClock => "Monotonic",
+        _ => "Sleep"
+      };
+      return new CsInvocation(new CsMemberAccess(type, method), [.. operation.Arguments.Select(this.Stored)]);
+    }
+
     /// <summary>
     /// An operation of the files: <c>HostFile.Open</c> with the mode, the encoding and the newline
-    /// handling as numbers, the read and write of text or bytes by the kind of the file, its close, and
-    /// <c>HostFile.Exists</c> and <c>HostFile.Remove</c>.
+    /// handling as numbers, the read and write of text or bytes by the kind of the file, its close,
+    /// <c>HostFile.Exists</c>, <c>HostFile.Remove</c>, standard input as <c>HostFile.Input</c>, and the
+    /// directories' <c>HostFile.MakeDirectory</c>, <c>HostFile.RemoveDirectory</c>, <c>HostFile.List</c>
+    /// and <c>HostFile.Size</c> (#1942).
     /// </summary>
     private CsExpression FileNode(IrHost operation) {
       var type = CSharpFragments.Expression(this.Nested(CSharpHostFiles.HostFileName));
+      if (operation.Op == IrHostOp.Input)
+        return new CsInvocation(new CsMemberAccess(type, "Input"), []);
+
       var binary = operation.Arguments[0].Type == IrHostFiles.BinaryFileType;
       return operation.Op switch {
         IrHostOp.Open => new CsInvocation(new CsMemberAccess(type, "Open"), [
@@ -93,7 +118,7 @@ public static partial class CSharpEmitter {
         IrHostOp.Read or IrHostOp.ReadLine => new CsInvocation(new CsMemberAccess(this.Operand(operation.Arguments[0], Primary), binary ? "ReadBytes" : "ReadText"), [new CsBooleanLiteral(operation.Op == IrHostOp.ReadLine)]),
         IrHostOp.WriteFile => new CsInvocation(new CsMemberAccess(this.Operand(operation.Arguments[0], Primary), binary ? "WriteBytes" : "WriteText"), [this.Stored(operation.Arguments[1])]),
         IrHostOp.Close => new CsInvocation(new CsMemberAccess(this.Operand(operation.Arguments[0], Primary), "Close"), []),
-        _ => new CsInvocation(new CsMemberAccess(type, operation.Op == IrHostOp.Exists ? "Exists" : "Remove"), [this.Stored(operation.Arguments[0])])
+        _ => new CsInvocation(new CsMemberAccess(type, operation.Op.ToString()), [this.Stored(operation.Arguments[0])])
       };
     }
 

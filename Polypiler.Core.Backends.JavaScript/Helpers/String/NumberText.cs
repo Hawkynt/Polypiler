@@ -167,7 +167,7 @@ internal static partial class JavaScriptHelpers {
         }
         while (digits.length > 1 && digits.charAt(digits.length - 1) === "0") digits = digits.substring(0, digits.length - 1);
         @const sign = x < 0 ? "-" : "";
-        if (first < -4 || first >= p) {
+        if (first >= p || digits.length - 1 - first > p) {
           @const m = first < 0 ? -first : first;
           return sign + digits.charAt(0) + (digits.length > 1 ? s + digits.substring(1) : "") + (first < 0 ? "E-" : "E+") + (m < 10 ? "0" : "") + m;
         }

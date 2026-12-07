@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Polypiler.Core.Analysis.Manager;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Optimize.Passes;
@@ -24,6 +25,17 @@ public interface IIrPass {
   /// <param name="applied">Receives every change: the function and the position of the statement it was made at.</param>
   /// <returns>The module, the same object when nothing changed.</returns>
   IrModule Run(IrModule module, Func<IrFunction, bool> scope, Action<string, string> applied);
+
+  /// <summary>Runs the pass once, with the analyses of the functions (#157): a pass that asks for none runs as <see cref="Run(IrModule, Func{IrFunction, bool}, Action{string, string})"/>.</summary>
+  /// <param name="module">The module.</param>
+  /// <param name="scope">Whether the pass looks at a function.</param>
+  /// <param name="applied">Receives every change.</param>
+  /// <param name="context">The analyses of the functions, kept from pass to pass.</param>
+  /// <returns>The module, the same object when nothing changed.</returns>
+  IrModule Run(IrModule module, Func<IrFunction, bool> scope, Action<string, string> applied, PassContext context) => this.Run(module, scope, applied);
+
+  /// <summary>The analyses whose results stay valid for a function the pass changed; none unless the pass says so.</summary>
+  PreservedAnalyses Preserves => PreservedAnalyses.None;
 
 }
 
@@ -92,6 +104,7 @@ public sealed class IrPassPipeline {
     var jointSweep = passes.Any(pass => pass is DeadFunctionElimination) && passes.Any(pass => pass is DeadGlobalElimination);
     var scope = module.Implementations.Select(pair => pair.Function).ToHashSet(StringComparer.Ordinal);
     HashSet<string>? dirty = null;
+    var analyses = new PassContext(options.VerifyPreserved);
     for (var round = 0; round < RoundLimit; ++round) {
       var before = applications.Count;
       var start = module.Functions;
@@ -117,8 +130,9 @@ public sealed class IrPassPipeline {
           DeadFunctionElimination elimination => elimination.Run(module, Looked, Applied, Note, options.Roots),
           DeadGlobalElimination elimination => elimination.Run(module, Looked, Applied, Note, options.Roots, options.GlobalRoots,
             jointSweep ? (function, position) => applications.Add(new("O0381", "dead function elimination", function, position)) : null),
-          _ => pass.Run(module, Looked, Applied)
+          _ => pass.Run(module, Looked, Applied, analyses)
         };
+        analyses.Settle(pass, module);
         // What specialisation made - lifted lambdas and copies - is looked at like the helpers.
         scope.UnionWith(module.Functions.Select(function => function.Name).Where(name => !existing.Contains(name)));
         if (options.Verify && IrVerifier.Verify(module) is { Count: > 0 } problems)

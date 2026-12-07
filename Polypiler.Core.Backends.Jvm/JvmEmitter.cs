@@ -70,9 +70,14 @@ public static partial class JvmEmitter {
   /// <returns>Verification and backend diagnostics; empty when emission will succeed.</returns>
   public static IReadOnlyList<Diagnostic> Check(IrModule module, JvmProfile? profile = null) {
     ArgumentNullException.ThrowIfNull(module);
-    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "JVM bytecode").Select(refusal => UnsupportedConstruct.At(refusal))).ToList();
+    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "JVM bytecode").Select(refusal => UnsupportedConstruct.At(refusal))).Concat(IrCursors.Refusals(module, "JVM bytecode").Select(refusal => UnsupportedConstruct.At(refusal))).ToList();
     if (problems.Count > 0)
       return problems;
+
+    // An array element is volatile on the JVM only through a VarHandle, which the backend does not write yet (#146, #2049).
+    var volatiles = IrVolatileTypes.Of(module);
+    if (volatiles.Count > 0)
+      return [.. volatiles.Select(use => UnsupportedType.At($"type '{use.Type}' in function '{use.Function}' is not supported by the JVM backend"))];
 
     var emitter = new ModuleEmitter(module, profile ?? JvmProfile.Default, JvmEmitOptions.Default);
     return emitter.CheckOnly();
@@ -97,7 +102,7 @@ public static partial class JvmEmitter {
     ArgumentNullException.ThrowIfNull(module);
     var effectiveProfile = profile ?? JvmProfile.Default;
     var effectiveOptions = options ?? JvmEmitOptions.Default;
-    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "JVM bytecode").Select(refusal => UnsupportedConstruct.At(refusal))).ToList();
+    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "JVM bytecode").Select(refusal => UnsupportedConstruct.At(refusal))).Concat(IrCursors.Refusals(module, "JVM bytecode").Select(refusal => UnsupportedConstruct.At(refusal))).ToList();
     if (problems.Count > 0)
       throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {problems[0].Message}.", nameof(module));
 

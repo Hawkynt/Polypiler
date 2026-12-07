@@ -49,7 +49,7 @@ internal enum VbsBinaryOp {
   Xor
 }
 
-internal sealed record VbsDimVar(string Name, VbsExpr? UpperBound, bool IsArray, int Line, int Column);
+internal sealed record VbsDimVar(string Name, IReadOnlyList<VbsExpr> UpperBounds, bool IsArray, int Line, int Column);
 
 internal sealed record VbsParam(string Name, bool ByRef, int Line, int Column);
 
@@ -153,6 +153,9 @@ internal sealed record VbsEmptyLit(int Line, int Column) : VbsExpr(Line, Column)
 internal sealed record VbsNullLit(int Line, int Column) : VbsExpr(Line, Column);
 
 internal sealed record VbsNothingLit(int Line, int Column) : VbsExpr(Line, Column);
+
+/// <summary>An argument left out between commas, <c>F(1, , 3)</c> or <c>MsgBox x, , t</c> (#1923).</summary>
+internal sealed record VbsOmitted(int Line, int Column) : VbsExpr(Line, Column);
 
 internal sealed record VbsIdentExpr(string Name, int Line, int Column) : VbsExpr(Line, Column);
 

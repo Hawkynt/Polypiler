@@ -80,15 +80,21 @@ public sealed class VisualBasicVariantTests {
     => Assert.That(LocalType(Import(Function("Long", body)), "v").ToString(), Is.EqualTo(type));
 
   [TestCase("Dim v\nF = v", "read before its first assignment")]
-  [TestCase("Dim v\nIf F = 0 Then v = 1\nF = v", "assigned in one branch only")]
-  [TestCase("Dim v\nSelect Case F\nCase 0\nv = 1\nEnd Select\nF = v", "assigned in one case only")]
   [TestCase("Dim v\nv = 1\nv = \"a\"\nF = 0", "of two types")]
   [TestCase("Dim v\nv = CInt(32767)\nv = v + 1\nF = v", "promoted")]
   [TestCase("Dim v\nv = Null\nF = 0", "Null")]
-  [TestCase("Dim v\nOn Error Resume Next\nv = 1\nF = v", "skipped by On Error Resume Next")]
-  [TestCase("Dim v\nDo While F < 3\nF = F + 1\nv = 1\nLoop\nF = v", "assigned in a loop only")]
-  public void LocalOfSeveralKindsOrEmpty_StaysAVariant(string body, string because)
+  public void LocalOfSeveralKinds_StaysAVariant(string body, string because)
     => Assert.That(LocalType(Import(Function("Long", body)), "v"), Is.EqualTo(IrType.Variant), because);
+
+  [TestCase("Dim v\nIf F = 0 Then v = 1\nF = v", "1", "assigned in one branch only")]
+  [TestCase("Dim v\nSelect Case F\nCase 1\nv = 1\nEnd Select\nF = v", "0", "assigned in one case only")]
+  [TestCase("Dim v\nOn Error Resume Next\nv = 1\nF = v", "1", "skipped by On Error Resume Next")]
+  [TestCase("Dim v\nDo While F < 3\nF = F + 1\nv = 1\nLoop\nF = F + v", "4", "assigned in a loop only")]
+  public void LocalOfOneTypeOrEmpty_IsAnOptionalOfEmpty(string body, string expected, string because) {
+    var module = Import(Function("Long", body));
+    Assert.That(LocalType(module, "v").ToString(), Is.EqualTo("i16?{empty}"), because);
+    Assert.That(Run(module, "F"), Is.EqualTo(expected), because);
+  }
 
   [TestCase("Dim v\nv = CInt(32767)\nv = v + 1\nF = TypeName(v) & \" \" & v", "Long 32768")]
   [TestCase("Dim v\nv = CInt(-32768)\nv = v - 1\nF = TypeName(v) & \" \" & v", "Long -32769")]
@@ -347,7 +353,7 @@ public sealed class VisualBasicVariantTests {
   public void ErrorHandler_SeesWhatTheGuardedCodeMayHaveAssigned() {
     var source = Function("String", "Dim v\nOn Error GoTo Failed\nv = 1\nv = 1 \\ 0\nF = \"none\"\nExit Function\nFailed:\nF = TypeName(v)");
     var module = Import(source);
-    Assert.That(LocalType(module, "v"), Is.EqualTo(IrType.Variant));
+    Assert.That(LocalType(module, "v").ToString(), Is.EqualTo("i16?{empty}"));
     Assert.That(Run(module, "F"), Is.EqualTo("Integer"));
     var resume = Function("String", "Dim v\nOn Error GoTo Failed\nv = 1\nv = 1 \\ 0\nF = TypeName(v)\nExit Function\nFailed:\nResume Next");
     Assert.That(Run(Import(resume), "F"), Is.EqualTo("Integer"));

@@ -44,7 +44,16 @@ public static class IrHostEffects {
     // The offset of an instant is a function of the instant and of the zone the environment sets.
     [IrHostOp.LocalOffset] = _ => _environmentRead,
     // A sleep moves both clocks: no read of a clock crosses it.
-    [IrHostOp.Sleep] = _ => Writing(_clock)
+    [IrHostOp.Sleep] = _ => Writing(_clock),
+    // Standard input as a handle (#1844): a new object over the console's input; its reads are those of a file.
+    [IrHostOp.Input] = _ => Reading(IrResources.Of(IrResourceKind.ConsoleIn)) with { Allocates = true },
+    // The program's full path (#1874), fixed for the run as the arguments are.
+    [IrHostOp.Program] = _ => _environmentRead,
+    // The directories (#1942): a missing or busy one traps; a listing is a new list.
+    [IrHostOp.MakeDirectory] = _ => _filesWritten,
+    [IrHostOp.RemoveDirectory] = _ => _filesWritten,
+    [IrHostOp.List] = _ => _filesRead with { Allocates = true, MayTrap = true },
+    [IrHostOp.Size] = _ => _filesRead with { MayTrap = true }
   };
 
   /// <summary>Whether an operation has its row.</summary>
