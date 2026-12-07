@@ -52,8 +52,7 @@ public sealed class OptimizationOptionsTests {
   [TestCase("none", false)]
   [TestCase("default", true)]
   public void Opt_ChoosesTheLevel(string level, bool rotated) {
-    // The inlining of the helper - in the IR (O0006) and in the backend (O0500) - would write the rotation as shifts again.
-    var (exitCode, text, _) = this.Translate(Rotate, "javascript", "--opt", level, "--disable-opt", "O0006,O0500");
+    var (exitCode, text, _) = this.Translate(Rotate, "csharp", "--profile", "net10.0", "--opt", level);
     Assert.That(exitCode, Is.EqualTo((int)ExitCode.Success));
     Assert.That(text.Contains("<< 8", StringComparison.Ordinal), Is.EqualTo(!rotated));
   }
@@ -79,24 +78,24 @@ public sealed class OptimizationOptionsTests {
     var (exitCode, _, error) = this.Translate(Rotate + " public static int G(int x) => x < 0 ? -x : x;", "javascript", "--explain-opt", "--disable-opt", "O0500,O0501");
     Assert.That(exitCode, Is.EqualTo((int)ExitCode.Success));
     var lines = error.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line.TrimEnd('\r')).ToList();
-    // The rules first, in the order they applied; then the passes over the helpers legalization bound in.
-    Assert.That(lines[0], Does.EndWith("Snippet.cs: opt O0100 rotate from a shift pair: 'F' statement 1"));
-    Assert.That(lines[1], Does.EndWith("Snippet.cs: opt O0121 wrapping absolute value from a sign mask or a selection: 'G' statement 1"));
+    // The rules first, in the order they applied; then the notes, the refusals among them: JavaScript has no native rotate (#2162).
+    Assert.That(lines[0], Does.EndWith("Snippet.cs: opt O0121 wrapping absolute value from a sign mask or a selection: 'G' statement 1"));
+    Assert.That(lines[1], Does.EndWith("Snippet.cs: opt O0100 not applied: target-capability: the target has no native RotateLeft of u32 ('F')"));
     Assert.That(lines[2], Does.EndWith("Snippet.cs: opt O0121 applied: Abs.i32[wrap] from compare-select [proof: smt-bitvector]"));
-    Assert.That(lines[3], Does.EndWith("Snippet.cs: opt O0006 inlining: 'F' statement 1"));
     Assert.That(lines.Skip(3), Has.All.Matches<string>(line => System.Text.RegularExpressions.Regex.IsMatch(line, @"Snippet\.cs: opt O00(01|03|05|06|23) ")));
   }
 
   /// <summary>
   /// <c>--compat</c> chooses the compatibility contract (ADR 0014): under <c>semantic</c>, the default,
   /// two byte stores merge into one; under <c>hardware</c> they stay, and <c>--explain-opt</c> names the contract.
+  /// Python has a native endian store; the C# store is a helper in every profile, so C# keeps the bytes (#2162).
   /// </summary>
   [TestCase(null, true)]
   [TestCase("semantic", true)]
   [TestCase("hardware", false)]
   public void Compat_ChoosesTheContract(string? level, bool merged) {
     const string stores = "public static byte[] F(byte[] b, int i, uint v) { b[i] = (byte)v; b[i + 1] = (byte)(v >> 8); return b; }";
-    var (exitCode, _, error) = level is null ? this.Translate(stores, "csharp", "--explain-opt") : this.Translate(stores, "csharp", "--explain-opt", "--compat", level);
+    var (exitCode, _, error) = level is null ? this.Translate(stores, "python", "--explain-opt") : this.Translate(stores, "python", "--explain-opt", "--compat", level);
     Assert.That(exitCode, Is.EqualTo((int)ExitCode.Success));
     Assert.That(error.Contains("Snippet.cs: opt O0141 endian store from byte stores", StringComparison.Ordinal), Is.EqualTo(merged));
     Assert.That(error.Contains("Snippet.cs: opt O0141 not applied: the hardware compatibility contract keeps the width of every memory access ('F')", StringComparison.Ordinal), Is.EqualTo(!merged));
