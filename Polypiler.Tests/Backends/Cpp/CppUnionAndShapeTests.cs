@@ -63,7 +63,7 @@ public sealed class CppUnionAndShapeTests {
     var calls = UnionCases.Calls();
     var expected = string.Concat(calls.Select(call => UnionCases.Expected(module, call.Function, call.Arguments) + "\n"));
     var driver = Driver("unions.hpp", "unions", calls.Select(call => $"{Snake(call.Function)}({string.Join(", ", call.Arguments)})"));
-    CompileAndRunAllStandards(module, driver, output => Assert.That(output, Is.EqualTo(expected)));
+    CompileAndRunAllStandards(module, driver, output => Assert.That(output.ReplaceLineEndings("\n"), Is.EqualTo(expected)));
   }
 
   /// <summary>Test design 5: a record written through an alias is read through the original, as the IR shares it.</summary>
@@ -72,7 +72,7 @@ public sealed class CppUnionAndShapeTests {
     var calls = ShapeCases.Calls();
     var expected = string.Concat(calls.Select(call => ShapeCases.Expected(call) + "\n"));
     var driver = Driver("shapes.hpp", "shapes", calls.Select(call => $"{Snake(call.Function)}({(call.Argument is bool flag ? (flag ? "true" : "false") : call.Argument)})"));
-    CompileAndRunAllStandards(ShapeCases.Module(), driver, output => Assert.That(output, Is.EqualTo(expected)));
+    CompileAndRunAllStandards(ShapeCases.Module(), driver, output => Assert.That(output.ReplaceLineEndings("\n"), Is.EqualTo(expected)));
   }
 
   /// <summary>Two values of a union with a struct member are not compared: the struct's own <c>==</c> counts a NaN field equal to a NaN.</summary>
