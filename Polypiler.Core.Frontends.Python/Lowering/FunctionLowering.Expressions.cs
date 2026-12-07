@@ -717,6 +717,7 @@ internal sealed partial class FunctionLowering {
   /// Python's <c>==</c> from the first element on. The element is evaluated before the sequence.
   /// </summary>
   private IrExpr Membership(PyNode node, (IrExpr Value, PyType Type) element, (IrExpr Value, PyType Type) sequence) {
+    this.Protocol(node, "__contains__");
     switch (sequence.Type.Kind) {
       case PyKind.Object when sequence.Type.Class is { Kind: ClassKind.Plain } container:
         return this.ObjectMembership(node, element, sequence.Value, container);

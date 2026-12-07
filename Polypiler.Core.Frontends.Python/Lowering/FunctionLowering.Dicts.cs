@@ -338,6 +338,7 @@ internal sealed partial class FunctionLowering {
   /// </summary>
   private (IrExpr Value, PyType Type) ComprehensionSource(PyNode generator) {
     var iterable = generator.Node("iter")!;
+    this.Protocol(iterable, "__iter__");
     if (!(generator.Node("target") is { Kind: "Tuple" } target && target.Nodes("elts").Count == 2 && this.IsView(iterable, "items")
         && this.TypeOf(iterable.Node("func")!.Node("value")!) is var type && !Tuples.IsStruct(PyType.Tuple([type.Key!, type.Element!]))))
       return this.Iterable(iterable);

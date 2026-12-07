@@ -93,6 +93,7 @@ internal sealed partial class FunctionLowering {
     if (this.IsTimeValue(subscript.Node("value")!, "tzname") && Constants.Integer(index) is { } which && which >= -2 && which < 2)
       return (this.Effect(this.Helpers.TimeZoneName(which == 1 || which == -1)), PyType.Str);
 
+    this.Protocol(subscript, "__getitem__");
     var container = index.Is("Slice") ? this.Value(subscript.Node("value")!) : this.TakenApart(subscript.Node("value")!);
     if (index.Is("Slice"))
       return this.Slice(subscript, container, index);
@@ -189,6 +190,7 @@ internal sealed partial class FunctionLowering {
 
   /// <summary><c>len(x)</c>: the elements of a sequence, the code points of a str, the <c>__len__</c> of an object.</summary>
   private (IrExpr, PyType) Len(PyNode at, (IrExpr Value, PyType Type) value) {
+    this.Protocol(at, "__len__");
     switch (value.Type.Kind) {
       case PyKind.Str:
         return (this.Effect(this.Helpers.CodePointCount(value.Value)), PyType.Int);
@@ -221,6 +223,7 @@ internal sealed partial class FunctionLowering {
 
   /// <summary><c>a[i] = v</c>: the value first, then the sequence and the index, then the store.</summary>
   private List<IrStmt> StoreElement(PyNode target, (IrExpr Value, PyType Type) value, (IrExpr Value, PyType Type)? heldContainer = null, (IrExpr Value, PyType Type)? heldIndex = null) {
+    this.Protocol(target, "__setitem__");
     var result = new List<IrStmt>();
     if (heldContainer is null && value.Value is not (IrConst or IrLocalRef or IrStrConst))
       value = this.Once(value, result);
@@ -509,6 +512,7 @@ internal sealed partial class FunctionLowering {
   /// generator expression. Its arguments are evaluated now, its elements when it is enumerated.
   /// </summary>
   private (IrExpr Value, PyType Type) Iterable(PyNode iterable) {
+    this.Protocol(iterable, "__iter__");
     var arguments = iterable.Nodes("args");
     switch (this.BuiltinCall(iterable)) {
       case "range" when arguments.Count is >= 1 and <= 3 && iterable.Nodes("keywords").Count == 0:
