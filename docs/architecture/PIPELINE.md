@@ -128,7 +128,13 @@ first remarked, and each rule's remarks in the order they happened. An applicati
 [proof: <proof>]` when it needed a proof. A refusal is `O0100 not applied (effects): 'G' statement 1:
 operand may trap or have effects`. `--remarks <path|->` writes the same remarks as JSON (`RemarkReport`,
 `schemaVersion` 1): rule, function, statement and status. An application adds its proof and detail,
-and a refusal its reason and detail.
+and a refusal its reason and detail. `spec/schemas/remarks.schema.json` describes the form, and the
+tests check the writer against it for every reason code ([#157](https://github.com/Hawkynt/Polypiler/issues/157)).
+
+A translation is deterministic: the order of the stages, of the rules and of the passes is fixed, and
+nothing depends on the clock or on the order of a hash set. The measurement of PRD §4.2 is a test of the `Slow` tier: every
+fixture of the recognition rules and of O0062 is translated 20 times by the command line, and the
+SHA-256 of the files written and of the remarks has one value per fixture.
 
 The passes over the legalized module report remarks too. Every application is an `AppliedRemark`.
 The dead-code passes O0381 and O0383 give theirs the proof class `structural` and what they removed.
