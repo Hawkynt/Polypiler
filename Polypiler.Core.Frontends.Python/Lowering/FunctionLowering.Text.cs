@@ -42,6 +42,9 @@ internal sealed partial class FunctionLowering {
         return this.Effect(this.Helpers.OsErrorText(value.Value, repr));
       case PyKind.Object when value.Type.Class is { IsException: false, IsRecord: true } type:
         return this.Effect(this.ObjectText(at, value.Value, type, repr));
+      case PyKind.List:
+        // A list holds its items as its element type does; each is the repr of that type, refused by name where that is (#2134).
+        return this.Effect(this.Helpers.ListText(value.Value, item => this.Text(at, Exactly((item, value.Type.Element!)), true)));
       case PyKind.StructTime:
         return this.StructTimeText(at, value);
       default:

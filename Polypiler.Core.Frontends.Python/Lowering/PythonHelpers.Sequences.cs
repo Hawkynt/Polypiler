@@ -114,6 +114,23 @@ internal sealed partial class PythonHelpers {
       return Function(name, IrType.String, [v], [], Return(Choose(new IrIsNone(Ref(v)), new IrStrConst(none), text(Ref(v)))));
     });
 
+  /// <summary>
+  /// <c>repr</c> of a list (#2134), which is its <c>str</c> as well: <c>[</c>, the <c>repr</c> of each item
+  /// joined by <c>, </c>, <c>]</c>, as CPython's <c>list_repr</c> builds it.
+  /// </summary>
+  public IrCall ListText(IrExpr value, System.Func<IrExpr, IrExpr> item) {
+    // The text of an item is lowered first, so that an item without a repr is refused before the helper is named.
+    var (l, result, i) = (Local("list", value.Type), Local("result", IrType.String), Local("i", IrType.I32));
+    var text = item(Get(Ref(l), Ref(i), value.Type.Element!));
+    return this.Call($"PyReprList_{Name(value.Type)}", IrType.String, [value], name => Function(name, IrType.String, [l], [result, i],
+      new IrDeclare(result, new IrStrConst("[")),
+      new IrDeclare(i, Int32(0)),
+      Counted(i, Count(Ref(l)),
+        If(Binary(IrBinaryOp.Greater, Ref(i), Int32(0)), Append(result, new IrStrConst(", "))),
+        Append(result, text)),
+      Return(Concat(Ref(result), new IrStrConst("]")))));
+  }
+
   /// <summary>A new list of the values given, in order.</summary>
   public IrCall ListOf(IReadOnlyList<IrExpr> values, IrType listType)
     => this.Call($"PyListOf{values.Count}_{Name(listType)}", listType, values, name => {
