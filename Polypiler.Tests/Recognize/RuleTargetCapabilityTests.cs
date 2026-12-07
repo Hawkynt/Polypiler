@@ -170,6 +170,28 @@ public sealed class RuleTargetCapabilityTests {
     Assert.That(replaced.Has(store), Is.False);
   }
 
+  /// <summary>What legalization keeps is native only when the check accepts it, unless the check refuses the module around it anyway.</summary>
+  [TestCase(true, true, true)]
+  [TestCase(false, true, false)]
+  [TestCase(false, false, true)]
+  public void TheCheck_DecidesWhatLegalizationKeeps(bool acceptsProbe, bool acceptsEmpty, bool native) {
+    var target = RuleTarget.Neutral.Legalized(module => module,
+      module => module.Functions.Single().Body.Statements.Count == 0 ? acceptsEmpty : acceptsProbe);
+    Assert.That(target.Has(_rotate), Is.EqualTo(native));
+  }
+
+  [Test]
+  public void TheCheck_IsNotAskedOfWhatLegalizationReplaced() {
+    var checks = 0;
+    var target = RuleTarget.Neutral.Legalized(Replacing(IrIntrinsicOp.RotateLeft), _ => ++checks > 0);
+    Assert.That(target.Has(_rotate), Is.False);
+    Assert.That(checks, Is.Zero);
+  }
+
+  [Test]
+  public void ACheckThatCannotTakeTheProbe_DecidesNothing()
+    => Assert.That(RuleTarget.Neutral.Legalized(module => module, _ => throw new NotSupportedException()).Has(_rotate), Is.True);
+
   [Test]
   public void AnyOtherExpression_IsNative() {
     var target = RuleTarget.Neutral.Legalized(_ => throw new IndexOutOfRangeException());
@@ -251,6 +273,15 @@ public sealed class RuleTargetCapabilityTests {
     Assert.That(error.Contains("Snippet.cs: opt O0100 not applied: target-capability: the target has no native RotateLeft of u32 ('F')", StringComparison.Ordinal), Is.EqualTo(!native));
     Assert.That(error.Contains("Snippet.cs: opt O0100 rotate from a shift pair: 'F' statement 1", StringComparison.Ordinal), Is.EqualTo(native));
     Assert.That(text.Contains("<< 8", StringComparison.Ordinal), Is.EqualTo(!native));
+  }
+
+  /// <summary>Legalization for Visual Basic for Applications keeps a minimum that its check refuses: the selection stays, and the translation succeeds.</summary>
+  [TestCase("visualbasic", false)]
+  [TestCase("javascript", true)]
+  public void Translate_AsksTheCheckToo(string to, bool native) {
+    var (exitCode, _, error) = this.Translate("public static int F(int a, int b) => a < b ? a : b;", to, "--explain-opt");
+    Assert.That(exitCode, Is.EqualTo((int)ExitCode.Success), error);
+    Assert.That(error.Contains("Snippet.cs: opt O0120 not applied: target-capability: the target has no native Min of i32 ('F')", StringComparison.Ordinal), Is.EqualTo(!native));
   }
 
 }
