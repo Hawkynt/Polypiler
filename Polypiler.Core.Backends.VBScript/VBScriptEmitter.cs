@@ -86,6 +86,11 @@ public static partial class VBScriptEmitter {
     if (problems.Count > 0)
       return problems;
 
+    // VBScript has no volatile access (#146).
+    var volatiles = IrVolatileTypes.Of(module);
+    if (volatiles.Count > 0)
+      return [.. volatiles.Select(use => Diagnostic.Create(UnsupportedType, null, use.Type.ToString(), (profile ?? VBScriptProfile.Default).Name) with { Cause = $"function {use.Function}" })];
+
     var writer = new Writer(profile ?? VBScriptProfile.Default, VBScriptEmitOptions.Default);
     writer.EmitModule(module);
     return writer.Problems;
