@@ -43,6 +43,9 @@ projects:
 
 sameLayerExceptions:
   - { from: Polypiler.Core.Recovery, to: Polypiler.Core.Recognize }
+  # Recovery reads a loaded image and decodes it with the machine layer (#1651).
+  - { from: Polypiler.Core.Recovery, to: Polypiler.Core.BinaryFormats }
+  - { from: Polypiler.Core.Recovery, to: Polypiler.Core.MachineSemantics }
   - { from: Polypiler.Core.Legalize, to: Polypiler.Core.Optimize }
   # Classic Visual Basic types its Variants with the shared de-dynamicization (DeDynamicize.Typing, #1591).
   - { from: Polypiler.Core.Languages.VisualBasic, to: Polypiler.Core.Optimize }
