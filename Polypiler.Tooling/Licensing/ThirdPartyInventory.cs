@@ -119,9 +119,10 @@ public sealed class ThirdPartyInventory {
   private static Diagnostic Problem(string file, YamlNode node, string reason)
     => LicenceDiagnostics.Invalid(What, reason, file, (int)node.Start.Line, (int)node.Start.Column);
 
-  /// <summary>Whether a file name is a third-party notice's.</summary>
+  /// <summary>Whether a file name is a third-party notice's; the golden lock file of a notice (#2085) is not one.</summary>
   public static bool IsNotice(string name)
-    => name.StartsWith("THIRD-PARTY-NOTICE", StringComparison.Ordinal) || name.StartsWith("THIRD_PARTY_NOTICES", StringComparison.Ordinal);
+    => (name.StartsWith("THIRD-PARTY-NOTICE", StringComparison.Ordinal) || name.StartsWith("THIRD_PARTY_NOTICES", StringComparison.Ordinal))
+      && !name.EndsWith(Integrity.GoldenLock.Extension, StringComparison.Ordinal);
 
   /// <summary>Holds the inventory against the repository below a root and the policy.</summary>
   /// <returns>Every problem, in the order: unlisted or stale notices, unlisted or stale packages, licences.</returns>
