@@ -270,7 +270,7 @@ public sealed class RuleTargetCapabilityTests {
   public void Translate_AsksTheProfile(string to, string profile, bool native) {
     var (exitCode, text, error) = this.Translate(Rotate, to, "--profile", profile, "--explain-opt");
     Assert.That(exitCode, Is.EqualTo((int)ExitCode.Success), error);
-    Assert.That(error.Contains("Snippet.cs: opt O0100 not applied: target-capability: the target has no native RotateLeft of u32 ('F')", StringComparison.Ordinal), Is.EqualTo(!native));
+    Assert.That(error.Contains("Snippet.cs: opt O0100 not applied (target-capability): 'F' statement 1: the target has no native RotateLeft of u32 ('F')", StringComparison.Ordinal), Is.EqualTo(!native));
     Assert.That(error.Contains("Snippet.cs: opt O0100 rotate from a shift pair: 'F' statement 1", StringComparison.Ordinal), Is.EqualTo(native));
     Assert.That(text.Contains("<< 8", StringComparison.Ordinal), Is.EqualTo(!native));
   }
@@ -281,7 +281,7 @@ public sealed class RuleTargetCapabilityTests {
   public void Translate_AsksTheCheckToo(string to, bool native) {
     var (exitCode, _, error) = this.Translate("public static int F(int a, int b) => a < b ? a : b;", to, "--explain-opt");
     Assert.That(exitCode, Is.EqualTo((int)ExitCode.Success), error);
-    Assert.That(error.Contains("Snippet.cs: opt O0120 not applied: target-capability: the target has no native Min of i32 ('F')", StringComparison.Ordinal), Is.EqualTo(!native));
+    Assert.That(error.Contains("Snippet.cs: opt O0120 not applied (target-capability): 'F' statement 1: the target has no native Min of i32 ('F')", StringComparison.Ordinal), Is.EqualTo(!native));
   }
 
 }
