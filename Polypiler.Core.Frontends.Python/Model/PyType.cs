@@ -89,7 +89,27 @@ internal enum PyKind {
   /// The class <c>type(x)</c> gives (#1927), which the import holds only as its text,
   /// <c>&lt;class 'name'&gt;</c>, for the places that read nothing but that text.
   /// </summary>
-  Class
+  Class,
+
+  /// <summary>A <c>time.struct_time</c> (#2069): nine <c>int</c> fields, and what its origin tells of its zone.</summary>
+  StructTime
+
+}
+
+/// <summary>Where a <c>time.struct_time</c> comes from, which decides what the import knows of its zone (#2069).</summary>
+internal enum TimeOrigin {
+
+  /// <summary>Not a <c>struct_time</c>.</summary>
+  None,
+
+  /// <summary>Made from a sequence of nine values: <c>tm_gmtoff</c> and <c>tm_zone</c> are <c>None</c>.</summary>
+  Sequence,
+
+  /// <summary>Of <c>gmtime</c>: <c>tm_isdst</c> 0, <c>tm_gmtoff</c> 0, <c>tm_zone</c> <c>'GMT'</c>.</summary>
+  Utc,
+
+  /// <summary>Of <c>localtime</c>: <c>tm_gmtoff</c> is the offset of the zone; its DST flag and its name the IR does not know (#2077).</summary>
+  Local
 
 }
 
@@ -100,8 +120,9 @@ internal enum PyKind {
 /// </summary>
 internal sealed class PyType : IEquatable<PyType> {
 
-  private PyType(PyKind kind, PyType? element = null, IReadOnlyList<PyType>? items = null, ClassModel? @class = null, PyType? key = null, IReadOnlyList<FunctionModel>? targets = null, IReadOnlyList<PyNode>? lambdas = null, bool frozen = false) {
+  private PyType(PyKind kind, PyType? element = null, IReadOnlyList<PyType>? items = null, ClassModel? @class = null, PyType? key = null, IReadOnlyList<FunctionModel>? targets = null, IReadOnlyList<PyNode>? lambdas = null, bool frozen = false, TimeOrigin origin = TimeOrigin.None) {
     this.Kind = kind;
+    this.Origin = origin;
     this.Element = element;
     this.Items = items ?? [];
     this.Class = @class;
@@ -134,6 +155,9 @@ internal sealed class PyType : IEquatable<PyType> {
 
   /// <summary>The class of an object or an enum; otherwise <see langword="null"/>.</summary>
   public ClassModel? Class { get; }
+
+  /// <summary>Where a <c>struct_time</c> comes from; <see cref="TimeOrigin.None"/> for every other type.</summary>
+  public TimeOrigin Origin { get; }
 
   /// <summary>Not known yet.</summary>
   public static PyType Unknown { get; } = new(PyKind.Unknown);
@@ -208,6 +232,9 @@ internal sealed class PyType : IEquatable<PyType> {
   /// <summary>A file object of a binary mode, which reads and writes <c>bytes</c>.</summary>
   public static PyType BinaryFile { get; } = new(PyKind.File, Bytes);
 
+  /// <summary>A <c>time.struct_time</c> of an origin (#2069).</summary>
+  public static PyType StructTime(TimeOrigin origin) => new(PyKind.StructTime, origin: origin);
+
   /// <summary>Whether the type is a number: <c>bool</c>, <c>int</c> or <c>float</c>.</summary>
   public bool IsNumber => this.Kind is PyKind.Bool or PyKind.Int or PyKind.Float;
 
@@ -225,7 +252,7 @@ internal sealed class PyType : IEquatable<PyType> {
     => other is not null && this.Kind == other.Kind && Equals(this.Element, other.Element) && Equals(this.Key, other.Key) && ReferenceEquals(this.Class, other.Class) && this.Items.SequenceEqual(other.Items)
       && this.Targets.Count == other.Targets.Count && this.Targets.All(target => other.Targets.Contains(target))
       && this.Lambdas.Count == other.Lambdas.Count && this.Lambdas.All(lambda => other.Lambdas.Contains(lambda))
-      && this.IsFrozen == other.IsFrozen;
+      && this.IsFrozen == other.IsFrozen && this.Origin == other.Origin;
 
   /// <inheritdoc/>
   public override bool Equals(object? obj) => this.Equals(obj as PyType);
@@ -262,6 +289,7 @@ internal sealed class PyType : IEquatable<PyType> {
     PyKind.File => this.Element!.Kind == PyKind.Bytes ? "BufferedIOBase" : "TextIOWrapper",
     PyKind.Function => $"Callable[[{string.Join(", ", this.Items)}], {this.Element}]",
     PyKind.Class => "type",
+    PyKind.StructTime => "time.struct_time",
     _ => "unknown"
   };
 
@@ -269,6 +297,12 @@ internal sealed class PyType : IEquatable<PyType> {
 
 /// <summary>The rules of the types: their IR type and how two of them join.</summary>
 internal static class PyTypes {
+
+  /// <summary>
+  /// The fields of a <c>struct_time</c> as the IR holds them (#2069): the nine of the tuple, then
+  /// <c>tm_gmtoff</c>, each an <c>i64</c> as every <c>int</c> a tuple holds.
+  /// </summary>
+  public static PyType StructTimeFields { get; } = PyType.Tuple([.. Enumerable.Repeat(PyType.Int, 10)]);
 
   /// <summary>The IR type of a Python type.</summary>
   public static IrType Ir(PyType type) => type.Kind switch {
@@ -293,6 +327,7 @@ internal static class PyTypes {
     PyKind.Variant => IrType.Variant,
     PyKind.File => IrType.Object(PyFileClass.Of(type.Element!.Kind == PyKind.Bytes).Type),
     PyKind.Function => IrType.Function(new IrFunctionType([.. type.Items.Select(Ir)], Ir(type.Element!))),
+    PyKind.StructTime => Tuples.Of(StructTimeFields),
     _ => throw new ArgumentOutOfRangeException(nameof(type), type, "An unknown type has no IR type.")
   };
 

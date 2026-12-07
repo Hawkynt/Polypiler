@@ -118,8 +118,21 @@ internal sealed partial class FunctionLowering {
     if (this.Function.EndReachable && this.Function.Returns.Kind is PyKind.Optional or PyKind.Variant)
       body.Add(new IrReturn(this.ReturnedNone()));
 
-    return (parameters, Block([.. declarations, .. body]));
+    var block = Block([.. declarations, .. body]);
+    if (!this.Function.IsGenerator)
+      return (parameters, block);
+
+    // A generator yields inside a try with except as Python does, through the rewrite of IteratorTries (#1883).
+    block = IteratorTries.Lower(block, this.Fresh);
+    if (Unrewritten(block))
+      throw this.Refuse(this.Function.Node, PythonFrontend.EscapingFunctionDescriptor, SubsetCheck.Escaping(this.Function.Name) + " (a yield inside a try with except, in a match or a loop over a dict: #760)");
+
+    return (parameters, block);
   }
+
+  /// <summary>Whether a try with catch clauses still yields after the rewrite: a shape IteratorTries leaves alone.</summary>
+  private static bool Unrewritten(IrStmt statement)
+    => (statement is IrTry { Catches.Count: > 0 } attempt && IteratorTries.Yields(attempt)) || IrTree.Blocks(statement).Any(block => block.Statements.Any(Unrewritten));
 
   /// <summary>The function type of the value a nested function is.</summary>
   private IrType Signature(FunctionModel nested)

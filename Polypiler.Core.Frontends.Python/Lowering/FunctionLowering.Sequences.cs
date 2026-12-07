@@ -95,6 +95,9 @@ internal sealed partial class FunctionLowering {
     if (container.Type.Kind == PyKind.Dict)
       return this.DictItem(subscript, container, this.Value(index, container.Type.Key));
 
+    if (container.Type.Kind == PyKind.StructTime)
+      return this.StructTimeItem(subscript, index, container);
+
     if (container.Type.Kind == PyKind.Object) {
       var getter = container.Type.Class!.IrMethods.GetValueOrDefault("__getitem__")
         ?? throw this.Unsupported(subscript, $"{this.Quote(subscript)} of an object of {container.Type.Class.Name}, which has no __getitem__, and raises TypeError");
@@ -173,6 +176,8 @@ internal sealed partial class FunctionLowering {
         // Any other tuple is evaluated, for what it raises, and its type tells its length (#2107).
         var tuple = new IrLocal("t", value.Value.Type);
         return (this.Effect(this.Made("PyTupleLen_" + Named(value.Type), IrType.I64, [tuple], [], () => Block(Return(Int(value.Type.Items.Count))), value.Value)), PyType.Int);
+      case PyKind.StructTime when value.Value is IrLocalRef:
+        return (Int(PyStructTime.Fields.Count), PyType.Int);
       case PyKind.Object when value.Type.Class!.IrMethods.TryGetValue("__len__", out var length):
         return (this.Effect(MethodCall(PyTypes.Ir(value.Type.Class.Method("__len__")!.Returns), length, value.Value, [], false)), PyType.Int);
       default:

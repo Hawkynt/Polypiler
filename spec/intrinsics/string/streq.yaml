@@ -1,0 +1,30 @@
+id: INTRINSICS.StrEq
+title: Equality of encoded strings
+version: 1
+status: draft
+owner: Hawkynt
+issue: "#379"
+tests: [Polypiler.Tests/IR/StringTests.cs, Polypiler.Tests/IR/StringTwinTests.cs]
+introducedIn: P2
+compatibility: none
+reviewedRevision: 0
+normative: ""
+spec:
+  name: StrEq
+  group: String
+  typeParameters: [{name: S, constraint: any}]
+  parameters: [{name: left, type: S}, {name: right, type: S}]
+  returns: [{name: equal, type: TYPES.bool}]
+  legality:
+    - {id: same-encoding, text: "both strings have one encoding; strings of two encodings are PLY0172", fact: range}
+  effects: [pure]
+  exactness: {mode: exact}
+  reference:
+    algorithm: "the same code units in the same order; no normalization"
+    source: "The Unicode Standard 16.0, ch. 3 (D76-D93b, Table 3-7); the Rust and Python twins of tests/fixtures/ir/string"
+  mustSurviveUntil: IR.stage.legalized-target
+  requiresRuntime: true
+  vectors:
+    - {types: {S: TYPES.string_utf8}, inputs: [[97, 98], [97, 98]], outputs: [1]}
+    - {types: {S: TYPES.string_utf8}, inputs: [[195, 169], [101, 204, 129]], outputs: [0]}
+    - {types: {S: TYPES.string_utf8}, inputs: [[], []], outputs: [1]}

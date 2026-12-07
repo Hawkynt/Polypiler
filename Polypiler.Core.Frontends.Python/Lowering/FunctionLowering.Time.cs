@@ -16,6 +16,9 @@ internal sealed partial class FunctionLowering {
 
   /// <summary>A call of a function of <c>time</c>; a keyword or a count of arguments CPython refuses is refused here with its <c>TypeError</c>.</summary>
   private (IrExpr, PyType) Time(PyNode call, string name) {
+    if (name is "struct_time" or "gmtime" or "localtime" or "mktime" or "asctime" or "ctime" or "strftime")
+      return this.Calendar(call, name);
+
     var arguments = call.Nodes("args");
     var sleep = name == "sleep";
     if (call.Nodes("keywords").Count > 0 || arguments.Count != (sleep ? 1 : 0))

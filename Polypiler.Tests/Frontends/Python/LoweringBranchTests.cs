@@ -214,17 +214,12 @@ public sealed class LoweringBranchTests {
   public void ModuleValues_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 
-  /// <summary>An exception class raised with and without a message; a yield inside try with except is refused; a comprehension inside try. Every value is the one CPython 3.14 gives.</summary>
+  /// <summary>An exception class raised with and without a message; a comprehension inside try. Every value is the one CPython 3.14 gives.</summary>
   [TestCase("class Oops(Exception):\n    pass\n\ndef f(n: int) -> int:\n    try:\n        if n > 1:\n            raise Oops(\"big\")\n        raise Oops\n    except Oops as e:\n        return len(str(e))\n", "f", "int 3", 2L)]
   [TestCase("def f(n: int) -> int:\n    try:\n        x = [i for i in range(n)]\n    except ValueError:\n        return -1\n    return len(x)\n", "f", "int 2", 2L)]
   [TestCase("def f(n: int) -> int:\n    try:\n        x = [i for i in range(n)]\n    except ValueError:\n        return -1\n    return len(x)\n", "f", "int 0", 0L)]
   public void Exceptions_RunAsCPython(string source, string function, string expected, params object[] arguments)
     => Assert.That(PythonSnippet.Run(source, function, arguments), Is.EqualTo(expected));
-
-  /// <summary>An exception class raised with and without a message; a yield inside try with except is refused; a comprehension inside try. Each is refused with exactly these diagnostics.</summary>
-  [TestCase("def g(n: int):\n    try:\n        yield n\n    except ValueError:\n        yield -1\n\ndef f(n: int) -> int:\n    return sum(g(n))\n", "snippet.py(2,5): error PLY1832: the function value 'g' escapes, or 'g' is a generator or coroutine; only direct calls, nested functions called by name, lambdas passed to the listed built-ins and functions passed to a callback parameter are imported (a yield inside a try with except: #760)")]
-  public void Exceptions_AreRefused(string source, string expected)
-    => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 
   /// <summary>Definite assignment through while True, finally and a false constant condition. Every value is the one CPython 3.14 gives.</summary>
   [TestCase("def f(n: int) -> int:\n    while True:\n        if n > 1:\n            x = 1\n            break\n        x = 2\n        break\n    return x\n", "f", "int 1", 2L)]
