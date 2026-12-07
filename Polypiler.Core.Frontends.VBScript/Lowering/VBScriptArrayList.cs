@@ -10,8 +10,9 @@ namespace Polypiler.Core.Frontends.VBScript.Lowering;
 /// .NET (the same subtype and an equal value, objects by identity), an index outside the list raises
 /// -2146233086 (<c>ArgumentOutOfRangeException</c>), a range past its end -2147024809
 /// (<c>ArgumentException</c>), and a <c>Sort</c> of elements that do not compare -2146233079
-/// (<c>InvalidOperationException</c>). The lowering gives <c>IndexOf</c> and <c>LastIndexOf</c> the
-/// start they leave out.
+/// (<c>InvalidOperationException</c>). COM shows one overload of each method, the one Microsoft's cscript
+/// reaches: <c>IndexOf(value, startIndex)</c>, which raises 5 without its start, <c>LastIndexOf(value)</c>
+/// and <c>Reverse()</c>; a call with the arguments of another overload is refused, where cscript raises 450.
 /// </summary>
 internal static class VBScriptArrayList {
 
@@ -171,6 +172,8 @@ internal static class VBScriptArrayList {
 
       Public Function IndexOf(v, start)
         Dim i
+        ' COM shows IndexOf(value, startIndex) alone: without the start Microsoft's cscript raises 5.
+        If IsEmpty(start) Then Err.Raise 5
         Check start, n
         For i = start To n - 1
           If Same(items(i), v) Then
@@ -181,14 +184,10 @@ internal static class VBScriptArrayList {
         IndexOf = -1
       End Function
 
-      Public Function LastIndexOf(v, start)
-        Dim i, last
+      Public Function LastIndexOf(v)
+        Dim i
         LastIndexOf = -1
-        If n = 0 Then Exit Function
-        last = start
-        If IsEmpty(last) Then last = n - 1
-        Check last, n - 1
-        For i = last To 0 Step -1
+        For i = n - 1 To 0 Step -1
           If Same(items(i), v) Then
             LastIndexOf = i
             Exit Function

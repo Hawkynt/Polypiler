@@ -53,7 +53,7 @@ body calls sees the counter, and one that assigns it moves the loop on. Microsof
 object, no 94 for a `Null` bound, an `Integer` counter), the oracle tests compare on Windows only. `On Error Resume Next`,
 `On Error GoTo 0` and the `Err` object are the classic ones, and the error numbers are VBScript's. The bare `Err` read as a value is
 its default member `Number` ([#1935](https://github.com/Hawkynt/Polypiler/issues/1935)), so
-`If err = &h80070006& Then` compares the number. `TypeName`, `VarType` and `IsObject` see the object.
+`If err = &h80070006& Then` compares the number. `TypeName` and `IsObject` see the object, `VarType` the type of its number (3), as Microsoft's cscript gives it.
 Passing the object to a procedure or a member, or `Set` of it, is refused by name, because the
 translation keeps only the number.
 
@@ -366,7 +366,8 @@ order) and `PlyIrFileSize`.
 - `CreateFolder(path)` gives the new folder; 58 where the path exists, 76 where its parent is missing.
 - `GetFolder(path)` gives a folder, 76 where none is; `GetFile(path)` a file, 53 where none is.
 - `DeleteFolder(path [, force])` and a folder's `Delete` remove it with everything in it, 76 where it
-  is missing. A file's `Delete` removes it, 53 where it is missing.
+  is missing; `DeleteFolder` of a file leaves it without an error. A file's `Delete` removes it, 53
+  where it is missing.
 - A folder has `Name`, `Files` and `SubFolders`; a file has `Name` and `Size`, a `Long` up to
   2147483647 and a `Double` beyond, as `scrrun` gives it. A collection has `Count` and `For Each`,
   which walks the array its `PlyItems` gives, as for the regular expression's matches.
@@ -375,9 +376,9 @@ A folder and a file hold the path they were reached by and their name, its last 
 entries are reached by its path, a `/` and their name. cscript's `Path` and `ParentFolder` are absolute
 paths, and so is the name of a folder reached as `.`, `..` or a drive's root; the IR's host gives no
 absolute path, so `Path` and `ParentFolder` are refused by name and that name raises 5. Wine's
-`scrrun` answers four rows otherwise, which compare on Windows only: `CreateFolder` under a missing
-parent raises `0x80070003` instead of 76, `GetFile` of a folder `E_FAIL` instead of 53, `DeleteFolder`
-of a missing folder 53 instead of 76, and of a file nothing instead of 76.
+`scrrun` answers three rows otherwise, which compare on Windows only: `CreateFolder` under a missing
+parent raises `0x80070003` instead of 76, `GetFile` of a folder `E_FAIL` instead of 53, and
+`DeleteFolder` of a missing folder 53 instead of 76.
 
 A Unicode file (`format` -1 or `True`, `unicode` `True`), `TristateUseDefault` (-2) and a format that
 is no literal of ANSI are refused by name. So is every member of cscript's objects that the classes
@@ -395,8 +396,9 @@ reaches it through COM:
 - `Add` gives the new index. `Count`, and the default `Item` read and written with `Let` and `Set`.
 - `Insert`, `RemoveAt`, `RemoveRange`, `Remove` (nothing happens for a value absent), `Clear`,
   `Reverse`, `Contains`.
-- `IndexOf` and `LastIndexOf`, whose left-out start the lowering gives as it gives the file system's
-  defaults: 0, and the last element.
+- COM shows one overload of each method, and Microsoft's cscript reaches only that one:
+  `IndexOf(value, start)`, which raises 5 without its start, `LastIndexOf(value)` and `Reverse()`. A
+  call with the arguments of another overload, where cscript raises 450, is refused.
 - `ToArray`, a `Sequence` variant. `For Each` walks a copy of the elements.
 
 Equality is `Object.Equals` of the values COM hands to .NET: the same subtype and an equal value, so
@@ -415,7 +417,9 @@ in `Lowering/VBScriptRegExp.cs`, are VBScript too: `RegExp`, `PlyMatchCollection
 - `Test`, `Execute` and `Replace`. `Replace` takes `$1`…`$99`, `$&`, `` $` ``, `$'` and `$$`, and leaves
   any other `$` as text. An empty match under `Global` moves on by one character.
 - A collection of matches has `Count`, the default `Item` and `For Each`. A match has `Value` (the
-  default), `FirstIndex`, `Length` and `SubMatches`. A group that took part in no match is `Empty`.
+  default), `FirstIndex`, `Length` and `SubMatches`. A group that took part in no match is `Empty`; a
+  group inside a repetition keeps its capture of an earlier repetition, as Microsoft's engine does
+  (node throws where it would have to forget one).
 
 VBScript cannot declare a member named `Execute`, as it is a statement. The class declares
 `PlyExecute`, and the lowering lets a call by either name reach it. A property of a match that takes
@@ -439,11 +443,15 @@ built-in `PlyIrRegexExec`. The translation:
 - A backreference is `\1`…`\9` where the pattern has that many groups. Otherwise, as in ECMAScript's
   Annex B, the digits are an octal escape, and `\8` and `\9` are the digits themselves. A
   backreference past `\9` raises 5017. Under `IgnoreCase` a backreference compares case and all.
-- `\xHH`, `\uHHHH` and `\cX` without their digits or letter are the letter itself, or the backslash
-  for `\c`, as Annex B reads them. So is a `{` that starts no quantifier.
-- What is outside the syntax raises 5017 (*Syntax error in regular expression*) where the expression
-  is used: an unbalanced group, an unterminated class, a quantifier with nothing to repeat or after
-  an assertion, a range out of order, `(?<…)` and any other `(?`. Wine raises -2147467259 instead.
+- `\xHH` and `\uHHHH` without their digits are the letter itself, as Annex B reads them. So is a `{`
+  that starts no quantifier. `\c` takes the character after it, whatever it is, `Mod 32`, as
+  Microsoft's cscript does (`\c1` matches no `\c1`); at the end of the pattern it is taken for NUL, a
+  hypothesis.
+- What is outside the syntax raises Microsoft's error where the expression is used: 5020 (*Expected
+  ')'*) for a group not closed, 5019 (*Expected ']'*) for a class not closed, 5018 (*Unexpected
+  quantifier*) for a quantifier with nothing to repeat or after an assertion, 5021 (*Invalid range in
+  character set*) for a range out of order, and 5017 (*Syntax error in regular expression*) for
+  `(?<…)`, any other `(?` and the rest. Wine raises -2147467259 instead.
 
 Wine's cscript is the oracle except for the rows above and two more: Wine never returns from an
 empty match under `Global`, and it has no `For Each` over `SubMatches`.

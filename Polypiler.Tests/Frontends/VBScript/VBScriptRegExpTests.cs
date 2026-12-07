@@ -30,8 +30,6 @@ public sealed class VBScriptRegExpTests {
     // The issue's example: Test, Execute with SubMatches and For Each, Replace under Global.
     new object[] { New + "re.Pattern = \"(\\d{1,3}\\.){3}\\d{1,3}\"\nre.Global = True\nWScript.Echo re.Test(\"ip 10.0.0.1\") & \" \" & TypeName(re)\nFor Each m In re.Execute(\"1.2.3.4 and 5.6.7.8\")\n  WScript.Echo m.FirstIndex & \" \" & m.Value & \" \" & m.SubMatches(0) & \" \" & m.Length\nNext\nre.Pattern = \"\\s+\"\nWScript.Echo re.Replace(\"a  b   c\", \" \")\n",
       "True IRegExp2\n0 1.2.3.4 3. 7\n12 5.6.7.8 7. 7\na b c" },
-    // A group inside a repetition is forgotten where a later repetition does not take it, as in ECMAScript.
-    new object[] { New + "re.Pattern = \"(?:(a)|b)+\"\nSet ms = re.Execute(\"ab\")\nWScript.Echo ms.Count & \"|\" & ms(0) & \"|\" & TypeName(ms(0).SubMatches(0))\n", "1|ab|Empty" },
     // Lazy quantifiers, IgnoreCase and every form of the replacement text.
     new object[] { New + "re.Pattern = \"([a-z]+?)\\s+(\\d?)\"\nre.IgnoreCase = True\nre.Global = True\nWScript.Echo re.Replace(\"ABC 1 def x\", \"[$2$1$$$&]\")\n", "[1ABC$ABC 1] [def$def ]x" },
     // MultiLine ^ and $ at a line break, \b.
@@ -51,8 +49,8 @@ public sealed class VBScriptRegExpTests {
     // A backreference, escapes, a bounded quantifier, lookahead, classes with shorthand sets.
     new object[] { New + "re.Pattern = \"(\\w)\\1\"\nWScript.Echo re.Execute(\"abccd\")(0)\nre.Pattern = \"\\x41B\\t\"\nWScript.Echo re.Test(\"AB\" & Chr(9))\nre.Pattern = \"a{2,3}\"\nre.Global = True\nWScript.Echo re.Replace(\"aaaaaaa\", \"-\")\nre.Pattern = \"\\d+(?=%)\"\nWScript.Echo re.Execute(\"5 10% 20\")(0)\nre.Pattern = \"q(?!u)\"\nWScript.Echo re.Execute(\"quit qat\")(0).FirstIndex\nre.Pattern = \"[\\d.]+\"\nWScript.Echo re.Execute(\"v1.25b\")(0)\nre.Pattern = \"\\D\\W\\S\"\nWScript.Echo re.Test(\"a b\") & re.Test(\"x!y\")\n",
       "cc\n-1\n--a\n10\n5\n1.25\nTrueTrue" },
-    // Annex B: an octal escape where no group has the number, in a class too; \c, \x and \u without their letter or digits, a { that starts no quantifier.
-    new object[] { New + "re.Pattern = \"\\0a\\1x[\\2]\\101\"\nWScript.Echo re.Test(Chr(0) & \"a\" & Chr(1) & \"x\" & Chr(2) & \"A\") & re.Test(\"ax\")\nre.Pattern = \"\\c\\cJ\\x4\\u12g{,2}a{x\"\nWScript.Echo re.Test(\"\\c\" & Chr(10) & \"x4u12g{,2}a{x\")\n", "TrueFalse\n-1" }
+    // Annex B: an octal escape where no group has the number, in a class too; \x and \u without their digits, a { that starts no quantifier.
+    new object[] { New + "re.Pattern = \"\\0a\\1x[\\2]\\101\"\nWScript.Echo re.Test(Chr(0) & \"a\" & Chr(1) & \"x\" & Chr(2) & \"A\") & re.Test(\"ax\")\nre.Pattern = \"\\cJ\\x4\\u12g{,2}a{x\"\nWScript.Echo re.Test(Chr(10) & \"x4u12g{,2}a{x\")\n", "TrueFalse\n-1" }
   ];
 
   /// <summary>A function's value called with arguments is called by its default member; a property of the script's that takes none raises 450, as Wine's cscript shows.</summary>
@@ -70,8 +68,13 @@ public sealed class VBScriptRegExpTests {
   private static readonly object[] _windows = [
     // \8 names no group and is the digit, as ECMAScript's Annex B reads it; Wine reads a backslash and the digit.
     new object[] { New + "re.Pattern = \"a\\8\"\nWScript.Echo re.Test(\"a8\") & re.Test(\"a\\8\")\n", "TrueFalse" },
-    // A pattern outside the syntax raises 5017; Wine raises E_FAIL.
-    new object[] { New + "re.Pattern = \"a(b\"\nOn Error Resume Next\nx = re.Test(\"ab\")\nWScript.Echo Err.Number\nErr.Clear\nre.Pattern = \"*a\"\nx = re.Test(\"a\")\nWScript.Echo Err.Number\nErr.Clear\nre.Pattern = \"[a\"\nx = re.Execute(\"a\").Count\nWScript.Echo Err.Number\nErr.Clear\nre.Pattern = \"(?<=a)b\"\nx = re.Replace(\"ab\", \"\")\nWScript.Echo Err.Number\n", "5017\n5017\n5017\n5017" },
+    // A pattern outside the syntax raises Microsoft's error: 5020 for a group not closed, 5018 for a
+    // quantifier with nothing to repeat, 5019 for a class not closed, 5017 for the rest; Wine raises E_FAIL.
+    new object[] { New + "re.Pattern = \"a(b\"\nOn Error Resume Next\nx = re.Test(\"ab\")\nWScript.Echo Err.Number\nErr.Clear\nre.Pattern = \"*a\"\nx = re.Test(\"a\")\nWScript.Echo Err.Number\nErr.Clear\nre.Pattern = \"[a\"\nx = re.Execute(\"a\").Count\nWScript.Echo Err.Number\nErr.Clear\nre.Pattern = \"(?<=a)b\"\nx = re.Replace(\"ab\", \"\")\nWScript.Echo Err.Number\n", "5020\n5018\n5019\n5017" },
+    // A group inside a repetition keeps its capture of an earlier repetition; Wine forgets it, as ECMAScript does.
+    new object[] { New + "re.Pattern = \"(?:(a)|b)+\"\nSet ms = re.Execute(\"ab\")\nWScript.Echo ms.Count & \"|\" & ms(0) & \"|\" & ms(0).SubMatches(0) & TypeName(ms(0).SubMatches(0))\nre.Pattern = \"((a)|b)+\"\nSet ms = re.Execute(\"ab\")\nWScript.Echo ms(0).SubMatches(0) & ms(0).SubMatches(1)\nre.Pattern = \"(a)|b\"\nWScript.Echo TypeName(re.Execute(\"b\")(0).SubMatches(0))\n", "1|ab|aString\nba\nEmpty" },
+    // \c before a character that is no letter is no "\c" and the character, nor is \c at the end; Wine reads the backslash and the letter.
+    new object[] { New + "re.Pattern = \"\\c1\"\nWScript.Echo re.Test(\"\\c1\")\nre.Pattern = \"\\c\"\nWScript.Echo re.Test(\"\\c\")\nre.Pattern = \"\\c\\cJ\"\nWScript.Echo re.Test(\"\\c\" & Chr(10))\nre.Pattern = \"\\cJ\"\nWScript.Echo re.Test(Chr(10))\n", "0\n0\n0\n-1" },
     // An empty match under Global moves on by one character; Wine loops.
     new object[] { New + "re.Pattern = \"a*\"\nre.Global = True\nWScript.Echo re.Replace(\"baaac\", \"-\") & \" \" & re.Execute(\"baa\").Count\n", "-b--c- 3" },
     // For Each over the groups of a match, and TypeName of the collection, the match and the groups.
@@ -106,8 +109,8 @@ public sealed class VBScriptRegExpTests {
 
   /// <summary>A function of the script and the text it gives, which C# and node give alike: Wine's cscript gives it too.</summary>
   private static readonly object[] _functions = [
-    // A group inside a repetition forgotten, a match from a start past 0, the default members.
-    new object[] { "Set re = New RegExp\n  re.Pattern = \"(?:(a)|b)+\"\n  Set m = re.Execute(\"xab\")(0)\n  F = m.FirstIndex & \"|\" & m & \"|\" & IsEmpty(m.SubMatches(0))", "1|ab|True" },
+    // A group inside a repetition that the last repetition sets, a match from a start past 0, the default members.
+    new object[] { "Set re = New RegExp\n  re.Pattern = \"(?:(a)|b)+\"\n  Set m = re.Execute(\"xba\")(0)\n  F = m.FirstIndex & \"|\" & m & \"|\" & m.SubMatches(0)", "1|ba|a" },
     // A backreference to a group without a match matches the empty string; Global, IgnoreCase, MultiLine.
     new object[] { "Set re = New RegExp\n  re.Pattern = \"(a)?b\\1c\"\n  F = re.Test(\"bc\")\n  re.Pattern = \"^[a-c]\\w*$\"\n  re.Global = True\n  re.IgnoreCase = True\n  re.MultiLine = True\n  F = F & re.Replace(\"Ab\" & Chr(10) & \"zz\" & Chr(10) & \"c1\", \"<$&>\")", "True<Ab>\nzz\n<c1>" },
     // Lookahead, \b, a bounded repetition of a group, $` and $'.
@@ -148,6 +151,35 @@ public sealed class VBScriptRegExpTests {
       File.WriteAllText(Path.Combine(build, "t" + profile.Extension), text);
       File.WriteAllText(Path.Combine(build, "run.mjs"), "const m = await import(\"./t" + profile.Extension + "\");\nprocess.stdout.write(String(m.F()[1]));\n");
       Assert.That(Start("node", Path.Combine(build, "run.mjs"), build), Is.EqualTo(expected), text);
+    } finally {
+      Directory.Delete(build, true);
+    }
+  }
+
+  /// <summary>
+  /// A group inside a repetition that a later repetition leaves without a capture: the interpreter and C#
+  /// keep the earlier one, as Microsoft's VBScript does; node, whose ECMAScript forgets it, throws rather
+  /// than give another text.
+  /// </summary>
+  [Test]
+  [Category("EndToEnd")]
+  public void AGroupForgottenByEcmaScript_IsKeptInCSharp_AndThrowsOnNode() {
+    const string body = "Set re = New RegExp\n  re.Pattern = \"(?:(a)|b)+\"\n  F = re.Execute(\"ab\")(0).SubMatches(0)";
+    Assert.That(IrInterpreter.Instantiate(Function(body)).Call("F") is IrVariant variant ? variant.Value : null, Is.EqualTo("a"));
+    TheFunction_GivesTheText_InCSharp(body, "a");
+    var profile = JavaScriptProfile.Default;
+    var text = JavaScriptEmitter.Emit(JavaScriptEmitter.Legalize(Function(body), () => PrecomputedImplementations.Module, profile, FloatMode.Accurate), profile).Single().Content;
+    var build = Directory.CreateTempSubdirectory("polypiler-regexp-").FullName;
+    try {
+      File.WriteAllText(Path.Combine(build, "t" + profile.Extension), text);
+      File.WriteAllText(Path.Combine(build, "run.mjs"), "const m = await import(\"./t" + profile.Extension + "\");\nm.F();\n");
+      var start = new ProcessStartInfo("node", [Path.Combine(build, "run.mjs")]) { WorkingDirectory = build, RedirectStandardOutput = true, RedirectStandardError = true };
+      using var process = Process.Start(start)!;
+      var error = process.StandardError.ReadToEndAsync();
+      process.StandardOutput.ReadToEnd();
+      process.WaitForExit();
+      Assert.That((process.ExitCode, error.Result), Is.Not.EqualTo((0, "")));
+      Assert.That(error.Result, Does.Contain("inside a repetition has no capture"));
     } finally {
       Directory.Delete(build, true);
     }

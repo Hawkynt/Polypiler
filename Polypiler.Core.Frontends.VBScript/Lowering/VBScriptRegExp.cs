@@ -14,7 +14,10 @@ namespace Polypiler.Core.Frontends.VBScript.Lowering;
 /// class of its two cases, <c>$</c> the end of the subject or, under <c>MultiLine</c>, also the place
 /// before a line break, <c>\b</c> and <c>\B</c> lookarounds over the word characters. <c>.</c> leaves out
 /// the line feed and <c>\s</c> is <c>[ \f\n\r\t\v]</c>, as Microsoft's documentation describes them. A
-/// pattern outside the syntax raises 5017 where the expression is used.
+/// pattern outside the syntax raises Microsoft's error where the expression is used: 5020 for a group
+/// not closed, 5019 for a class not closed, 5018 for a quantifier with nothing to repeat, 5021 for a
+/// range out of order, 5017 for the rest. A group inside a repetition keeps its capture of an earlier
+/// repetition, as Microsoft's engine does.
 /// </summary>
 internal static class VBScriptRegExp {
 
@@ -213,7 +216,7 @@ internal static class VBScriptRegExp {
             q = Braces()
           End If
           If q <> "" Then
-            If Not quantifiable Then Err.Raise 5017
+            If Not quantifiable Then Err.Raise 5018
             If Peek() = "?" Then
               q = q & "?"
               pos = pos + 1
@@ -289,7 +292,7 @@ internal static class VBScriptRegExp {
           End If
           pos = pos + Len(open) - 1
           r = open & Disjunction()
-          If Peek() <> ")" Then Err.Raise 5017
+          If Peek() <> ")" Then Err.Raise 5020
           pos = pos + 1
           r = r & ")"
           quantifiable = q
@@ -298,10 +301,10 @@ internal static class VBScriptRegExp {
         ElseIf c = "\" Then
           r = Escape()
         ElseIf c = "*" Or c = "+" Or c = "?" Then
-          Err.Raise 5017
+          Err.Raise 5018
         ElseIf c = "{" Then
           pos = pos - 1
-          If Braces() <> "" Then Err.Raise 5017
+          If Braces() <> "" Then Err.Raise 5018
           pos = pos + 1
           r = Lit(123)
         Else
@@ -324,15 +327,15 @@ internal static class VBScriptRegExp {
       End Function
 
       Private Function Control()
-        Dim c, v
-        Control = -1
+        Dim c
+        ' Microsoft's cscript takes the character after \c, whatever it is, Mod 32: \c1 is no "\c1" and
+        ' \c\ swallows the backslash. At the end of the pattern \c matches no "\c" either; the NUL it is
+        ' taken for here is a hypothesis.
+        Control = 0
         c = Peek()
         If Len(c) = 1 Then
-          v = Code(c)
-          If (v >= 65 And v <= 90) Or (v >= 97 And v <= 122) Then
-            pos = pos + 1
-            Control = v Mod 32
-          End If
+          pos = pos + 1
+          Control = Code(c) Mod 32
         End If
       End Function
 
@@ -354,14 +357,7 @@ internal static class VBScriptRegExp {
           If v < 0 Then v = 117
           Escaped = v
         End If
-        If c = "c" Then
-          v = Control()
-          If v < 0 Then
-            pos = pos - 1
-            v = 92
-          End If
-          Escaped = v
-        End If
+        If c = "c" Then Escaped = Control()
       End Function
 
       Private Function Escape()
@@ -448,13 +444,13 @@ internal static class VBScriptRegExp {
         End If
         r = ""
         Do
-          If pos > Len(src) Then Err.Raise 5017
+          If pos > Len(src) Then Err.Raise 5019
           If Peek() = "]" Then Exit Do
           lo = ClassAtom()
           If lo >= 0 And Peek() = "-" And pos + 1 <= Len(src) And Mid(src, pos + 1, 1) <> "]" Then
             pos = pos + 1
             hi = ClassAtom()
-            If hi < 0 Or hi < lo Then Err.Raise 5017
+            If hi < 0 Or hi < lo Then Err.Raise 5021
             r = r & Span(lo, hi)
           ElseIf lo >= 0 Then
             r = r & Span(lo, lo)

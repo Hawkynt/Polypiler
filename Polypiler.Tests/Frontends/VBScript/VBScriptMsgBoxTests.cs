@@ -62,24 +62,32 @@ public sealed class VBScriptMsgBoxTests {
   }
 
   /// <summary>
-  /// Built-ins given an omitted argument, as Microsoft documents them: the argument takes its default.
-  /// Wine's cscript raises 13 for each, so only Microsoft's cscript on Windows settles them; the
-  /// translation refuses them until it has (#1923).
+  /// Err.Raise with an omitted source takes its default, which Wine's cscript does not: only Microsoft's
+  /// cscript on Windows settles it.
   /// </summary>
   private static readonly object[] _windows = [
-    new object[] { "On Error Resume Next\nErr.Raise 5, , \"d\"\nWScript.Echo Err.Number & \"|\" & Err.Description\n", "5|d" },
-    new object[] { "WScript.Echo Replace(\"aXaXa\", \"a\", \"b\", , 2)\n", "bXbXa" },
-    new object[] { "WScript.Echo InStr(, \"abc\", \"c\")\n", "3" },
-    new object[] { "WScript.Echo Split(\"a b c\", , 2)(1)\n", "b c" }
+    new object[] { "On Error Resume Next\nErr.Raise 5, , \"d\"\nWScript.Echo Err.Number & \"|\" & Err.Description\n", "5|d" }
   ];
 
   [TestCaseSource(nameof(_windows))]
   [Category("EndToEnd")]
-  public void AnOmittedArgumentOfABuiltin_IsWhatCScriptPrints_OnWindows(string script, string expected) {
+  public void AnOmittedArgumentOfErrRaise_IsWhatCScriptPrints_OnWindows(string script, string expected) {
     if (!OperatingSystem.IsWindows())
       Assert.Ignore("Wine's cscript raises 13 here; Microsoft's cscript on Windows is the reference.");
     Assert.That(CScriptHost.Lines(script, "vbs-omitted"), Is.EqualTo((0, expected)));
   }
+
+  /// <summary>
+  /// A built-in given an omitted argument raises 13 (type mismatch) in Microsoft's cscript and in Wine's
+  /// alike, not the default Microsoft documents: the value of the subtype Error is no number or string.
+  /// The translation refuses the form by name (#1923).
+  /// </summary>
+  [TestCase("On Error Resume Next\nx = Replace(\"aXaXa\", \"a\", \"b\", , 2)\nWScript.Echo Err.Number\n", "13")]
+  [TestCase("On Error Resume Next\nx = InStr(, \"abc\", \"c\")\nWScript.Echo Err.Number\n", "13")]
+  [TestCase("On Error Resume Next\nx = Split(\"a b c\", , 2)\nWScript.Echo Err.Number\n", "13")]
+  [Category("EndToEnd")]
+  public void AnOmittedArgumentOfABuiltin_IsATypeMismatchInCScript(string script, string expected)
+    => Assert.That(CScriptHost.Lines(script, "vbs-omitted"), Is.EqualTo((0, expected)));
 
   /// <summary>What is refused, by name.</summary>
   [TestCase("x = MsgBox(\"q\", 4, \"t\")\n", "MsgBox as a value")]

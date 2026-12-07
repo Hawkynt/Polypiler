@@ -106,6 +106,8 @@ internal static class VBScriptFileSystem {
       End Function
 
       Public Sub DeleteFolder(path, force)
+        ' A file of the name is left as it is, without an error, as Microsoft's cscript leaves it.
+        If PlyIrFileKind(path) = 1 Then Exit Sub
         GetFolder(path).Delete force
       End Sub
 

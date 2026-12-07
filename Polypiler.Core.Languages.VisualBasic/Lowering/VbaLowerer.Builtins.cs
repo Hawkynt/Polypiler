@@ -285,8 +285,8 @@ internal sealed partial class VbaLowerer {
   /// </summary>
   private VbaValue? Builtin(string name, IReadOnlyList<VbaExpr> arguments, int line) {
     var key = name.TrimEnd('$').ToLowerInvariant();
-    // cscript passes an omitted argument as a value of the subtype Error, which a built-in takes as it
-    // will: no oracle settles each one, so it is refused (#1923). FormatNumber takes one after its
+    // cscript passes an omitted argument as a value of the subtype Error, which Replace, InStr and Split
+    // reject with 13 in Microsoft's cscript; the form is refused (#1923). FormatNumber takes one after its
     // number as the regional setting (#1937).
     if (arguments.Select((argument, index) => argument is VbaOmitted && (key != "formatnumber" || index == 0)).Any(omitted => omitted))
       throw this.Unsupported(line, $"an omitted argument of the built-in function '{name}'");
@@ -404,7 +404,9 @@ internal sealed partial class VbaLowerer {
       return key switch {
         "typename" => new(new IrStrConst(this.Script ? "Object" : "ErrObject"), VbaType.String),
         "isobject" => new(new IrConst(IrType.Bool, 1), VbaType.Boolean),
-        _ => new(new IrConst(IrType.I16, 9), VbaType.Integer)
+        // VarType of an object with a default member is the type of its value: Microsoft's cscript gives 3,
+        // the Long of Err.Number.
+        _ => new(new IrConst(IrType.I16, this.Script ? 3 : 9), VbaType.Integer)
       };
     // IsObject is VBScript's: a standard module has no objects to ask about.
     if (key is "isempty" or "isnull" or "vartype" or "typename" or "isnumeric" or "cvar" || key == "isobject" && this.Script) {

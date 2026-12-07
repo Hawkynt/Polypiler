@@ -97,7 +97,7 @@ internal sealed partial class VbaLowerer {
   /// The arguments of a member of the file system with those it leaves out given cscript's defaults:
   /// <c>OpenTextFile</c> reads, creates nothing and takes ANSI, <c>CreateTextFile</c> overwrites in ANSI,
   /// <c>DeleteFile</c> spares a read-only file and <c>WriteLine</c> writes an empty line; the ArrayList's
-  /// <c>IndexOf</c> searches from 0 and its <c>LastIndexOf</c> from the last element (#1890);
+  /// <c>IndexOf</c> is given <c>Empty</c> for its start, on which it raises 5 (#1890);
   /// <c>DeleteFolder</c> and the <c>Delete</c> of a folder or a file spare what is read-only (#1942).
   /// </summary>
   private IReadOnlyList<VbaValue> WithOptional(ClassInfo info, string name, IReadOnlyList<VbaValue> arguments) {
@@ -112,9 +112,8 @@ internal sealed partial class VbaLowerer {
       "deletefile" or "deletefolder" => (1, [Truth(false)]),
       "delete" => (0, [Truth(false)]),
       "writeline" => (0, [new(new IrStrConst(""), VbaType.String)]),
-      // The start of the ArrayList's searches (#1890): 0 for IndexOf, the last element for LastIndexOf.
-      "indexof" when ReferenceEquals(info, this._arrayList) => (1, [Number(0)]),
-      "lastindexof" when ReferenceEquals(info, this._arrayList) => (1, [empty]),
+      // The ArrayList's IndexOf without its start (#1890), which raises 5 as in Microsoft's cscript.
+      "indexof" when ReferenceEquals(info, this._arrayList) => (1, [empty]),
       _ => (0, [])
     };
     if (arguments.Count < member.Required || arguments.Count >= member.Required + member.Optional.Length)
