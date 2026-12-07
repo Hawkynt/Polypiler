@@ -319,6 +319,8 @@ internal sealed partial class VbaLowerer {
     info.Constructor = new IrConstructor(constructor);
     this.Member(info, (initialize ?? new VbaProcedure(true, false, "Class_Initialize", [], null, false, [], declaration.Line)) with { Name = constructor, Member = "Class_Initialize" }, procedures);
 
+    this.DictionaryFields(info, fields);
+    this.FileFields(info, fields);
     type.Define(fields);
     info.Methods.AddRange(methods);
     this._declarations.Add(type);
@@ -466,7 +468,7 @@ internal sealed partial class VbaLowerer {
     if (!IsConstructor(function))
       return [];
 
-    return info.Fields.Values.Select(field => (IrStmt)new IrFieldStore(new IrLocalRef(this._me), field.Field, this.Initial(field.Variable, field.Type))).ToList();
+    return info.Fields.Values.Select(field => (IrStmt)new IrFieldStore(new IrLocalRef(this._me), field.Field, this.Initial(field.Variable, field.Type))).Concat(this.DictionaryInitial(info, this._me)).ToList();
   }
 
   #endregion
@@ -490,6 +492,8 @@ internal sealed partial class VbaLowerer {
         var name = ((VbaName)set.Target).Name;
         IEnumerable<IrClassType?> given = set.Value switch {
           VbaNew creation when this._classes.TryGetValue(creation.Class, out var info) => [info.Type],
+          // CreateObject makes a dictionary or a file system: any other ProgID is refused.
+          VbaCall { Target: VbaName { Name: var called }, Arguments: [VbaString { Value: var progId }] } when string.Equals(called, "CreateObject", StringComparison.OrdinalIgnoreCase) && this.Created(progId) is { } created => [created.Type],
           VbaNothing => [],
           VbaName other when found.TryGetValue(other.Name, out var copied) => copied,
           _ => [null]
@@ -723,6 +727,9 @@ internal sealed partial class VbaLowerer {
 
     if (!info.Members.TryGetValue(name, out var member))
       return Raise(438);
+    // The optional arguments of the file system's members, which cscript gives a value of their own (#1852).
+    if (access == Access.Get)
+      arguments = this.WithOptional(info, name, arguments);
 
     // A value of the call: the kinds of the procedure's result for one by its plan, any for one of the declared method.
     VbaValue Value((IrExpr Call, Signature Signature, bool Kinds) call)
@@ -753,6 +760,7 @@ internal sealed partial class VbaLowerer {
   private static string ObjectError(int number) => number switch {
     9 => "Subscript out of range",
     13 => "Type mismatch",
+    62 => "Input past end of file",
     92 => "For loop not initialized",
     94 => "Invalid use of Null",
     91 => "Object variable not set",
@@ -774,7 +782,7 @@ internal sealed partial class VbaLowerer {
       "PlyRaise" => IrType.Void,
       "PlyVarTypeNameO" => IrType.String,
       "PlyVarObj" => IrVariants.RootObjectType,
-      _ when name.StartsWith("PlyLateLet", StringComparison.Ordinal) || name.StartsWith("PlyLateSet", StringComparison.Ordinal) || name.StartsWith("PlyDefaultLet", StringComparison.Ordinal) => IrType.Void,
+      _ when name.StartsWith("PlyLateLet", StringComparison.Ordinal) || name.StartsWith("PlyLateSet", StringComparison.Ordinal) || name.StartsWith("PlyDefaultLet", StringComparison.Ordinal) || name.StartsWith("PlyDefaultSet", StringComparison.Ordinal) => IrType.Void,
       _ => IrType.Variant
     };
     return new IrCall(name, type, arguments);
@@ -815,10 +823,10 @@ internal sealed partial class VbaLowerer {
   /// The tests of an object against each class with a default member, the call of the member with the
   /// arguments in the first that it is, and what the caller does with the result.
   /// </summary>
-  private IEnumerable<IrStmt> Defaults(IrExpr target, IReadOnlyList<VbaValue> arguments, Func<IrExpr, IReadOnlyList<IrStmt>> then, IrExpr? stored = null) {
+  private IEnumerable<IrStmt> Defaults(IrExpr target, IReadOnlyList<VbaValue> arguments, Func<IrExpr, IReadOnlyList<IrStmt>> then, IrExpr? stored = null, Access access = Access.Let) {
     foreach (var info in this._classes.Values.Where(info => info.Default is not null)) {
       var typed = new IrCast(IrType.Object(info.Type), target);
-      var (reached, result) = this.Reached(info, typed, info.Default!, stored is null ? Access.Get : Access.Let, arguments, stored is null ? null : new VbaValue(stored, VbaType.Variant) { Tags = this.Outside }, false, 0, null);
+      var (reached, result) = this.Reached(info, typed, info.Default!, stored is null ? Access.Get : access, arguments, stored is null ? null : new VbaValue(stored, VbaType.Variant) { Tags = this.Outside }, false, 0, null);
       yield return new IrIf(new IrTypeTest(target, IrType.Object(info.Type)), new IrBlock([.. reached, .. then(result is { } read ? this.Box(read, 0) : null!)]), null);
     }
   }
@@ -835,15 +843,19 @@ internal sealed partial class VbaLowerer {
     return new(this.ObjectHelper(name, [this.Box(receiver, line), .. this.InOrder(arguments, argument => this.Box(this.Expression(argument), line))]), VbaType.Variant) { Tags = this.Outside };
   }
 
-  /// <summary>The store into an object with arguments, <c>o(1) = v</c>: the <c>Property Let</c> of its default member.</summary>
-  private IrStmt DefaultStore(VbaValue receiver, IReadOnlyList<VbaExpr> arguments, VbaExpr value, int line) {
+  /// <summary>
+  /// The store into an object with arguments, <c>o(1) = v</c>: the <c>Property Let</c> of its default
+  /// member; <c>Set o(1) = v</c> its <c>Property Set</c> (#1846).
+  /// </summary>
+  private IrStmt DefaultStore(VbaValue receiver, IReadOnlyList<VbaExpr> arguments, VbaExpr value, int line, Access access = Access.Let) {
     if (receiver.Type is { IsObject: true, Class: { } type } && this._classes[type.Name].Default is { } member)
-      return new IrBlock(this.Through(receiver, member, Access.Let, arguments, value, line, null).Statements);
+      return new IrBlock(this.Through(receiver, member, access, arguments, value, line, null).Statements);
 
-    var name = this.DefaultHelper(Access.Let, arguments.Count);
+    var name = this.DefaultHelper(access, arguments.Count);
     var given = new List<IrExpr> { this.Box(receiver, line) };
     given.AddRange(this.InOrder(arguments, argument => this.Box(this.Expression(argument), line)));
-    given.Add(this.Box(this.LetValue(this.Expression(value)), line));
+    var stored = this.Expression(value);
+    given.Add(this.Box(access == Access.Set ? this.SetValue(stored) : this.LetValue(stored), line));
     return new IrExprStmt(this.ObjectHelper(name, [.. given]));
   }
 
@@ -871,7 +883,7 @@ internal sealed partial class VbaLowerer {
       new IrIf(new IrBinary(IrBinaryOp.NotEqual, new IrVariantTagOf(new IrLocalRef(receiver)), I32(9)), new IrBlock([this.RaiseStatement(13)]), null),
       new IrDeclare(target, held),
       new IrIf(new IrReferenceEquals(new IrLocalRef(target), new IrNull(IrVariants.RootObjectType)), new IrBlock([this.RaiseStatement(13)]), null),
-      .. this.Defaults(new IrLocalRef(target), given, result => [new IrReturn(result)], value is null ? null : new IrLocalRef(value)),
+      .. this.Defaults(new IrLocalRef(target), given, result => [new IrReturn(result)], value is null ? null : new IrLocalRef(value), access),
       this.RaiseStatement(438)
     ];
     if (value is null)
@@ -904,7 +916,7 @@ internal sealed partial class VbaLowerer {
     var payload = new IrVariantValue(new IrLocalRef(value), IrVariantTag.Object) { IsTested = true };
     var objects = new List<IrStmt> { new IrIf(new IrReferenceEquals(payload, new IrNull(IrVariants.RootObjectType)), new IrBlock([new IrReturn(new IrStrConst("Nothing"))]), null) };
     foreach (var info in this._classes.Values)
-      objects.Add(new IrIf(new IrTypeTest(payload, IrType.Object(info.Type)), new IrBlock([new IrReturn(new IrStrConst(info.Type.Name))]), null));
+      objects.Add(new IrIf(new IrTypeTest(payload, IrType.Object(info.Type)), new IrBlock([new IrReturn(new IrStrConst(this.TypeNameOf(info)))]), null));
     objects.Add(new IrReturn(new IrStrConst("Object")));
     statements.Add(new IrIf(new IrBinary(IrBinaryOp.Equal, new IrVariantTagOf(new IrLocalRef(value)), I32(9)), new IrBlock(objects), null));
     statements.Add(new IrReturn(this.HelperCall("PlyVarTypeName", new IrLocalRef(value))));

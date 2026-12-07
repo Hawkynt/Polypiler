@@ -21,6 +21,14 @@ operand; VBScript's precedence is the parser's tree, kept as it is. Code outside
 without declaring it is one of the module unless `Option Explicit` is on, and a script of constants
 alone is a module of constants.
 
+The built-in constants of Microsoft's list ([#1866](https://github.com/Hawkynt/Polypiler/issues/1866),
+`Lowering/VbaIntrinsicConstants.cs`) are known in every scope, in any letter case, with the kind cscript
+gives them: the strings `vbCr`, `vbCrLf`, `vbFormFeed`, `vbLf`, `vbNewLine`, `vbNullChar`,
+`vbNullString`, `vbTab` and `vbVerticalTab`; the colors and `vbObjectError` as `Long`s; the comparisons,
+days, week rules, date formats, message box buttons and answers, the tristate and the `VarType` kinds as
+`Integer`s. A name the script declares itself is its own, and an assignment to a constant is refused, as
+cscript refuses it: the name never becomes a variable of the module. VBA knows the same constants.
+
 Classes are classic classes: a `Dim` or `Public` field is public, `Class_Initialize` runs in `New`,
 `Property Get`/`Let`/`Set` are the classic accessors, `Set`, `Nothing`, `Is` and `Me` are the classic
 ones. A member is bound statically where the framework proves the class of the object; where it does
@@ -109,8 +117,27 @@ Wine's cscript raises 438).
 in a procedure as at the top of the script, with `Option Explicit` or without, unless a variable of
 that name hides it (`Lowering/VbaLowerer.Host.cs`). Its arguments are joined by one space and written
 as the host converts them - `Null` as `null`, a `Boolean` as `-1` or `0`, `Empty` as nothing, every
-other value as `CStr` writes it. The host's other members, and `WScript` as a value, are refused by
-name instead of as an undeclared variable.
+other value as `CStr` writes it.
+
+The IR's host operations carry the members a command-line script uses (#1842):
+- `WScript.Arguments` is `IrHostOp.Arguments`. It takes `.Count`, `.Length`, `(i)`, `.Item(i)` and `For Each`,
+  which lowers to a counted loop over the arguments. An index outside them raises 9.
+- `WScript.Quit [code]` is the host's exit, with the code as `CLng` converts it, or 0 without one.
+- `WScript.StdOut` and `WScript.StdErr` write to standard output and error. `Write` writes the text of
+  its argument as `CStr` gives it, `WriteLine` adds `vbCrLf`, and `WriteBlankLines n` writes n line ends.
+- `WScript.StdIn` reads standard input, `IrHostOp.Input`, opened once per script at its first read (#1844).
+  `ReadLine` gives the next line without its line end (`vbCrLf`, `vbLf` or `vbCr`), `ReadAll` the rest
+  with its line ends, and `AtEndOfStream` reads a line ahead into a global that the next read takes
+  first. A read at the end raises 62. `Read(n)`, `Skip`, `SkipLine`, `Line`, `Column` and `Close` are
+  refused by name.
+- `WScript.ScriptFullName` is `IrHostOp.Program`, the full path of the program that runs: in a translation
+  the program the script became, as cscript gives the script it runs (#1874). `WScript.ScriptName` is
+  its text after the last `\` or `/`. Both are read only.
+
+The host's other members, its streams' other members, and `WScript` or `WScript.Arguments` as a value
+are refused by name instead of as an undeclared variable. Wine's cscript has no streams and no `For Each`
+over the arguments, and raises 5 for an index outside them, so those rows compare on Windows only. Wine's
+cscript has no `StdIn` either (445).
 
 A `Double` or `Single` negative zero is the text `-0` (#1814) through `CStr`, `&` and
 `WScript.Echo`, as Microsoft's cscript writes it (`WScript.Echo Fix(-0.5)` prints `-0`); an integer
@@ -139,7 +166,9 @@ comparisons, unary minus above `^` (`-2 ^ 2` is 4). The overlay replaces each ru
 VBScript has with its own under the same name, removes what VBScript lacks (types, enums, `Like`,
 `Imp`, `Eqv`, labels, the forms of a call statement in parentheses) and adds what only it has;
 `polypiler-tooling grammar generate` makes `VBScriptParser.g.cs` of it. Keywords are token kinds of the
-lexer (`@literals`), so the parser compares kinds, not text.
+lexer (`@literals`), so the parser compares kinds, not text. A single-line `If` may end with `End If`,
+after its last statement or after a `:`, as cscript takes it (#1879); right after a call without
+arguments it is that call's first argument and a syntax error, as in Microsoft's cscript.
 
 The lexer, `VBScriptLexer.cs`, stays written by hand as the token source (ADR 1000 decision 3): `Rem`
 is a comment only at the start of a statement, `'@param` and `'@return` comments are tokens, and a
@@ -215,6 +244,75 @@ first:
 Wine's VBScript raises 458 where cscript raises 13 for an operator on an array, so those rows
 compare on Windows only. The VBScript backend writes a `Sequence` variant as the array itself
 (#1839, [the backend](VBSCRIPT-BACKEND.md#a-variant-that-holds-an-array)).
+
+`Scripting.Dictionary` ([#1846](https://github.com/Hawkynt/Polypiler/issues/1846)) is the first ProgID
+`CreateObject` takes, as a literal matched without case; any other but the file system below, and one that is no literal, is
+refused by name. A script that creates one carries a class of its own, written in VBScript in
+`Lowering/VBScriptDictionary.cs` and added to the module (`PlyDictionary`, or `PlyDictionary2` and so
+on where the script uses the name). Its object lives in a `Variant` of the tag `Object`, so `Set`,
+`Nothing`, `IsObject`, late binding and 438 for a member it lacks work as for a class of the script;
+`TypeName` gives `Dictionary`. Besides its `CompareMode` field the class has two maps of the IR in
+insertion order, from the canonical text of a key to the key as given and to the value, which its
+members reach through the built-ins `PlyIrDict…` of `Lowering/VbaLowerer.Dictionary.cs` in the shared
+component; only a member of that class names them. The text of a key is `N` for `Null`, `S` and
+the string, in lower case under text comparison (`Empty` is `S` alone, one key with `""`), `O` and the
+number of an object in the order the dictionary first saw it, found with `Is` in a second dictionary
+made when the first object comes, so an object is a key by identity, and `D` and the shortest digits of
+the `Double` of a number of any subtype, `Boolean`, `Date` and `Currency` among them, so `1`, `CLng(1)`,
+`1.0`, `CByte(1)` and `True`'s `-1` are one key and `"1"` is another.
+
+The members are cscript's: `Add` raises 457 for a key present, `Item(k)` and the default member `d(k)`
+read the value and add a missing key with `Empty`, `d(k) = v` and `Set d(k) = o` write it (a key
+present keeps the key it was first given, so text comparison keeps `"Abc"` after `d("aBC") = 2`),
+`Exists`, `Count`, `Remove` (32811 for a missing key), `RemoveAll`, `Keys` and `Items` as `Sequence`
+variants, `Key(k) = k2` renames in place (32811 for a missing key, 457 for one present), and
+`CompareMode` 0 binary or 1 text, which raises 5 on a dictionary that holds entries. `For Each` over a
+dictionary walks a copy of its keys in insertion order, a key removed and added again last. `Set o(i) = v`
+reaches the `Property Set` of a default member, and in a module that may hold arrays and objects in one
+`Variant`, `x(i)` and `x(i) = v` take the element where it holds an array and the default member where
+it holds an object, decided when they run. Wine's `scrrun` agrees on all of this but two rows, which
+compare on Windows only: it compares `0.1 + 0.2` and `0.3` as one key, and has no `Currency` key (445).
+
+`Scripting.FileSystemObject` ([#1852](https://github.com/Hawkynt/Polypiler/issues/1852)) is the second
+ProgID `CreateObject` takes. A script that creates one carries two classes written in VBScript in
+`Lowering/VBScriptFileSystem.cs`: the file system (`PlyFileSystem`) and its text stream
+(`PlyTextStream`), renamed like the dictionary's where the script uses a name. `TypeName` gives
+`FileSystemObject` and `TextStream`. The classes reach the IR's host file operations through the
+built-ins `PlyIrFile…` of `Lowering/VbaLowerer.FileSystem.cs`, which only their members may name. A
+stream keeps the IR's open text file in a field of its own. Every file is opened as Latin-1 with lines
+ending at `\n`, the nearest the IR has to cscript's ANSI files. `ReadLine` drops a `CRLF` or `LF`, and a
+lone `CR` stays in the line, as cscript's `ReadLine` does.
+
+The host only says whether a path exists. A folder is therefore a path that exists and cannot be
+opened for reading because it is a directory; the interpreter and the C# and JavaScript hosts all
+report that case. VBScript has no optional parameters, so the lowering gives the members cscript's
+defaults where a call leaves arguments out. `OpenTextFile(path [, iomode [, create [, format]]])`
+defaults to mode 1, no create and ANSI. `CreateTextFile(path [, overwrite [, unicode]])` defaults to
+overwrite. `DeleteFile` takes an optional `force`, and `WriteLine` without an argument writes a bare
+`CRLF`.
+
+The members raise cscript's errors:
+- 5 for a mode other than 1, 2 or 8, and for `WriteBlankLines` of a negative count.
+- 53 for a missing file that is opened without `create`, and for `DeleteFile` of a missing file.
+- 58 for `CreateTextFile` without overwrite on an existing file.
+- 70 for a folder opened or created as a file, whatever the overwrite.
+- 62 for `ReadLine` or `ReadAll` at the end; an empty file is at its end at once.
+- 54 for a stream used against its mode, which it keeps after `Close`, and 91 for one used after
+  `Close` in its own mode; `AtEndOfStream` of a closed stream raises 91 in either. A second `Close`
+  does nothing.
+
+`AtEndOfStream` peeks one line, which the next read returns. `GetFileName`, `GetExtensionName`,
+`GetBaseName`, `GetParentFolderName` and `BuildPath` are pure VBScript and treat `\` and `/` as
+separators; a drive root keeps its separator (`C:\a` has the parent `C:\`), and `BuildPath` with an
+empty name gives the path as it is.
+
+A Unicode file (`format` -1 or `True`, `unicode` `True`), `TristateUseDefault` (-2) and a format that
+is no literal of ANSI are refused by name. So is every member of cscript's objects that the classes
+lack, such as `GetFile`, `CopyFile`, `Skip`, `SkipLine` or `Line`, unless a class of the script has a
+member of that name. Wine's `scrrun` agrees on all of this except a few rows, which compare on Windows
+only: it reads `/` as no separator in `BuildPath` and adds one before an empty name, raises `E_FAIL`
+instead of 91 for a write after `Close` and 54 instead of 91 for `AtEndOfStream` after it, raises 58
+for a folder created without overwrite, and has no text for errors 54 and 62.
 
 An array variable may have more than one dimension
 ([#1871](https://github.com/Hawkynt/Polypiler/issues/1871), `Lowering/VbaLowerer.Multidimensional.cs`):

@@ -87,12 +87,14 @@ public sealed class JavaScriptOptionalImportTests {
   [TestCase("assigned", IrAbsent.Null)]
   public void AbsentResult_IsTheSpellingOfTheSource(string function, IrAbsent absent) => Assert.That(Function(function).Absent, Is.EqualTo(absent));
 
-  /// <summary>Test design 4: both absent values told apart are refused with PLY1105.</summary>
+  /// <summary>Test design 4: both absent values told apart are an optional of both (#2029); null from the host is null.</summary>
   [Test]
-  public void BothAbsentValuesToldApart_AreRefused() {
+  public void BothAbsentValuesToldApart_AreKeptApart() {
     var result = JavaScriptFrontend.Import("absent.js", File.ReadAllText(OptionalFixtures.PathOf("absent.js")));
-    Assert.That(result.Module, Is.Null);
-    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.ToString()), Is.EqualTo(new[] { "absent.js(4,31): error PLY1105: 'x' holds both null and undefined, and the program tells them apart" }));
+    Assert.That(result.Diagnostics, Is.Empty);
+    var f = result.Module!.Functions.Single();
+    Assert.That(f.Parameters.Single().Type.ToString(), Is.EqualTo("f64?{null|undefined}"));
+    Assert.That((IrInterpreter.Call(result.Module, "f", [null!]), IrInterpreter.Call(result.Module, "f", [3.0])), Is.EqualTo((2.0, 3.0)));
   }
 
   private static IReadOnlyList<string> Problems(string source) {
@@ -103,11 +105,11 @@ public sealed class JavaScriptOptionalImportTests {
   /// <summary>Test design 10: what stays outside the subset is refused, naming it.</summary>
   [TestCase("/** @param {Int32Array} o */ export function f(o) { return o?.[1] ?? 0; }", "obj?.[key]")]
   [TestCase("/** @param {Int32Array} a */ export function f(a) { return a?.length?.x; }", "?. on number")]
-  [TestCase("export function f(x) { const y = x == null ? 1 : 2; return x + y; }", "which may be null or undefined")]
+  [TestCase("export function f(x) { const y = x == null ? 1 : 2; return x + y; }", "")]
   [TestCase("export function f(n) { const s = n > 0 ? \"a\" : null; return 1; }", "")]
   [TestCase("export function f(n) { let x = n; x ??= 1; return 1; }", "")]
   [TestCase("export function f(n) { const o = { a: n }; o.a ??= 1; return 1; }", "??= of anything but a variable")]
-  [TestCase("export function f(n) { return n === undefined ? 1 : n === null ? 2 : 3; }", "holds both null and undefined")]
+  [TestCase("export function f(n) { return n === undefined ? 1 : n === null ? 2 : 3; }", "")]
   [TestCase("function g() { return 1; } export function f(n) { return g() === null ? 1 : 2; }", "which is never either")]
   [TestCase("export function f(n) { const x = n > 0 ? n : null; return x ?? \"s\"; }", "?? on number or null and string")]
   [TestCase("export function f(n) { const s = \"ab\"; return s?.length ?? 0; }", "")]

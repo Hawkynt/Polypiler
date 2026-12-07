@@ -95,11 +95,16 @@ internal sealed partial class VbaLowerer(string file, List<Diagnostic> diagnosti
     this._module = parsed.Declarations;
     this._hasClasses = parsed.Declarations.OfType<VbaClassDeclaration>().Any();
     this._hasCurrency = MakesCurrency(parsed);
-    this._hasSequences = this.Script && MakesSequence(parsed);
+    // A dictionary's Keys and Items are arrays in a Variant (#1846).
+    this._hasSequences = this.Script && (MakesSequence(parsed) || this.Dictionary is not null);
     if (this._hasSequences)
       CollectArrayNames(parsed, this._arrayNames);
     parsed = this.HoldReplacedArrays(parsed);
     this.NameClasses(parsed.Declarations.OfType<VbaClassDeclaration>());
+    this._dictionary = this.Dictionary is { } dictionary ? this._classes[dictionary] : null;
+    this._fileSystem = this.FileSystem is { } system ? this._classes[system] : null;
+    this._textStream = this.TextStream is { } stream ? this._classes[stream] : null;
+    this.RefuseFileSystem(parsed);
     this.PrepareErr(parsed.Declarations);
     var name = parsed.Name ?? Path.GetFileNameWithoutExtension(file);
     var procedures = new List<VbaProcedure>();
@@ -140,12 +145,12 @@ internal sealed partial class VbaLowerer(string file, List<Diagnostic> diagnosti
     };
   }
 
-  /// <summary>The globals of the module's variables, the module's object among them, and those of <c>Err</c>.</summary>
+  /// <summary>The globals of the module's variables, the module's object among them, and those of <c>Err</c>, <c>Debug.Print</c> and standard input.</summary>
   private IEnumerable<IrGlobal> Globals() {
     var globals = this._globals.Values.Select(global => global.Global);
     if (this._state is { } state)
       globals = globals.Append(state);
-    return globals.Concat(this.ErrGlobals()).Concat(this.PrintGlobals());
+    return globals.Concat(this.ErrGlobals()).Concat(this.PrintGlobals()).Concat(this.StdInGlobals());
   }
 
   /// <summary>The constants of the module as the constants of the IR's module, each a number, a truth value or a string.</summary>

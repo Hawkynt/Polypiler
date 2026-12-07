@@ -62,7 +62,7 @@ public static partial class CSharpEmitter {
     /// <summary>
     /// A host operation, or <see langword="null"/> for any other expression: the arguments after the
     /// program, a write in UTF-8 to standard output or error through the nested class <c>HostStreams</c>, <c>Environment.Exit</c>, an
-    /// environment variable and the platform; the files through the nested class <c>HostFile</c>.
+    /// environment variable, the platform and the program's full path; the files through the nested class <c>HostFile</c>.
     /// </summary>
     private (CsExpression Node, int Binding)? HostNode(IrExpr expression) {
       if (expression is not IrHost operation)
@@ -76,6 +76,7 @@ public static partial class CSharpEmitter {
         IrHostOp.Exit => new CsInvocation(CSharpFragments.Expression(Environment + "Exit"), [this.Stored(operation.Arguments[0])]),
         IrHostOp.Environment => new CsInvocation(CSharpFragments.Expression(Environment + "GetEnvironmentVariable"), [this.Stored(operation.Arguments[0])]),
         IrHostOp.Platform => CSharpFragments.Expression(this._table.HasApi(CSharpHostRows.RuntimeInformation, this._profile) ? RuntimePlatform : FrameworkPlatform),
+        IrHostOp.Program => CSharpFragments.Expression($"global::System.IO.Path.GetFullPath({Environment}GetCommandLineArgs()[0])"),
         _ when IrHostOperations.IsClock(operation.Op) => this.ClockNode(operation),
         _ => this.FileNode(operation)
       };
@@ -96,11 +97,14 @@ public static partial class CSharpEmitter {
 
     /// <summary>
     /// An operation of the files: <c>HostFile.Open</c> with the mode, the encoding and the newline
-    /// handling as numbers, the read and write of text or bytes by the kind of the file, its close, and
-    /// <c>HostFile.Exists</c> and <c>HostFile.Remove</c>.
+    /// handling as numbers, the read and write of text or bytes by the kind of the file, its close,
+    /// <c>HostFile.Exists</c> and <c>HostFile.Remove</c>, and standard input as <c>HostFile.Input</c>.
     /// </summary>
     private CsExpression FileNode(IrHost operation) {
       var type = CSharpFragments.Expression(this.Nested(CSharpHostFiles.HostFileName));
+      if (operation.Op == IrHostOp.Input)
+        return new CsInvocation(new CsMemberAccess(type, "Input"), []);
+
       var binary = operation.Arguments[0].Type == IrHostFiles.BinaryFileType;
       return operation.Op switch {
         IrHostOp.Open => new CsInvocation(new CsMemberAccess(type, "Open"), [

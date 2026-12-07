@@ -335,7 +335,7 @@ public static partial class JavaScriptEmitter {
         this.Statement(declare, statements);
 
       var declarators = tail.Select(declare => {
-        var initializer = declare.Initializer is null ? null : this.Value(declare.Initializer);
+        var initializer = declare.Initializer is null ? this.Unset(declare.Local.Type) : this.Value(declare.Initializer);
         return new JsDeclarator(this.Declare(declare.Local), initializer);
       }).ToList();
       this._headed.Add(loop);

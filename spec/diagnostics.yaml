@@ -778,6 +778,15 @@ codes:
     area: ir
     owner: "#1994"
     surfaces: "standard error of polypiler translate, from IrBlockValues.Refusals after legalization, for a function that still holds a block value - an assignment or a comma inside a JavaScript expression under &&, || or ?:, in a loop's condition or after another operand - when the target's profile names no form for it"
+  - code: PLY0103
+    severity: error
+    exit: UnsupportedConstruct
+    title: optional of several missing values the target does not write
+    message: "'<type>', an optional of several missing values, cannot be written by the <backend> backend"
+    rule: ir.missing-set
+    area: ir
+    owner: "#2029"
+    surfaces: "standard error of polypiler translate, for a module that holds an optional of more than one of null, undefined and Empty (IrType.Missing) and a target other than javascript, csharp, python, rust and cpp, which write it"
   - code: PLY0115
     severity: error
     exit: InternalError
