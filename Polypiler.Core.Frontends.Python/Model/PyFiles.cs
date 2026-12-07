@@ -103,6 +103,12 @@ internal static class PyOsErrors {
   /// <summary>The kinds whose <c>errno</c> POSIX fixes: those of the subclasses, and <c>EOVERFLOW</c> and <c>EINVAL</c>, which a plain <c>OSError</c> carries.</summary>
   public static IReadOnlyList<IrIoErrorKind> Numbered { get; } = [.. Subclasses.Values, IrIoErrorKind.ValueTooLarge, IrIoErrorKind.InvalidArgument];
 
+  /// <summary>
+  /// The kinds of a plain <c>OSError</c> that only the host raises, about no path, with the platform's text
+  /// as their message: <c>EOVERFLOW</c> of <c>time.gmtime</c> and <c>time.localtime</c> (#2069).
+  /// </summary>
+  public static IReadOnlyList<IrIoErrorKind> Pathless { get; } = [IrIoErrorKind.ValueTooLarge];
+
   /// <summary><c>errno</c> of a kind: <c>ENOENT</c> 2, <c>EACCES</c> 13, <c>EEXIST</c> 17, <c>EISDIR</c> 21, <c>ENOTDIR</c> 20, <c>EOVERFLOW</c> 75, <c>EINVAL</c> 22 (Linux); 0 for one the host does not classify.</summary>
   public static long Errno(IrIoErrorKind kind) => kind switch {
     IrIoErrorKind.NotFound => 2,

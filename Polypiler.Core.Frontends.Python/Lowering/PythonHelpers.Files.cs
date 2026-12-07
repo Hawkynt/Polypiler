@@ -111,7 +111,9 @@ internal sealed partial class PythonHelpers {
   /// make it. An error of the host - of a kind with a number, about a path - is
   /// <c>[Errno n] strerror: 'path'</c>, its <c>repr</c> <c>FileNotFoundError(n, 'strerror')</c>, the
   /// <c>strerror</c> of the kind and never the host's own message. One the program raised with a text is
-  /// that text, its <c>repr</c> the class of its kind around the text's <c>repr</c>.
+  /// that text, its <c>repr</c> the class of its kind around the text's <c>repr</c>. An error of the host
+  /// about no path (<see cref="PyOsErrors.Pathless"/>) is <c>[Errno n] strerror</c>, its <c>repr</c>
+  /// <c>OSError(n, 'strerror')</c>.
   /// </summary>
   public IrCall OsErrorText(IrExpr error, bool repr)
     => this.Call(repr ? "PyOsErrorRepr" : "PyOsErrorStr", IrType.String, [error], made => {
@@ -125,6 +127,14 @@ internal sealed partial class PythonHelpers {
         body.Add(If(And(Equal(kind, Int32((int)of)), Not(new IrIsNull(path))), Return(repr
           ? new IrStrConst($"{name}({number}, '{PyOsErrors.Strerror(of)}')")
           : Text(new IrStrConst($"[Errno {number}] {PyOsErrors.Strerror(of)}: "), Quoted(path)))));
+      }
+
+      // An error of the host about no path, of a kind only the host raises: [Errno n] and its text, as time.gmtime's EOVERFLOW (#2083).
+      foreach (var of in PyOsErrors.Pathless) {
+        var number = PyOsErrors.Errno(of).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        body.Add(If(Equal(kind, Int32((int)of)), Return(repr
+          ? Text(new IrStrConst($"OSError({number}, "), Quoted(message), new IrStrConst(")"))
+          : Text(new IrStrConst($"[Errno {number}] "), message))));
       }
 
       if (!repr)
