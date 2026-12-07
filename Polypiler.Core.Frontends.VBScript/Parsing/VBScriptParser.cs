@@ -12,7 +12,7 @@ internal sealed record VbsConstParts(string Name, VbsExpr Value);
 internal sealed record VbsProcedureParts(VBScriptToken Name, List<VbsParam>? Parameters, List<string> Docs, List<VbsStmt> Body);
 
 /// <summary>The parentheses after a variable's name, with the upper bound in them or none.</summary>
-internal sealed record VbsDimensions(VbsExpr? Bound);
+internal sealed record VbsDimensions(List<VbsExpr> Bounds);
 
 /// <summary>What follows <c>If condition Then</c>.</summary>
 internal sealed record VbsIfShape(List<VbsStmt> Then, List<VbsElseIf> ElseIfs, List<VbsStmt>? Else);
@@ -58,7 +58,6 @@ internal sealed partial class VBScriptParser {
   private readonly string _file;
   private readonly List<Diagnostic> _diagnostics;
   private int _inClass;
-  private VBScriptToken? _name;
 
   private VBScriptParser(string file, IReadOnlyList<VBScriptToken> tokens, List<Diagnostic> diagnostics) : base(new VBScriptTokenSource(tokens)) {
     this._file = file;
@@ -123,8 +122,6 @@ internal sealed partial class VBScriptParser {
   /// <summary>The error of what is expected and missing: <c>expected X, found 'y'</c> at the token at the position.</summary>
   private VBScriptToken Expected(string what) => this.Missing($"expected {what}, found '{this.Peek().Text}'");
 
-  /// <summary>Records the name of the variable being declared, which an error in its parentheses is reported at.</summary>
-  private VBScriptToken Named(VBScriptToken name) => this._name = name;
 
   /// <summary>The error of a statement that goes on where it should end, cscript's "Expected end of statement"; the rest of it is skipped.</summary>
   private object Unexpected(VBScriptToken token) {
@@ -198,7 +195,7 @@ internal sealed partial class VBScriptParser {
 
   /// <summary><c>ReDim</c>, each of whose variables gives its upper bound: one without is an error at its name, as cscript stops at it when it compiles.</summary>
   private VbsReDimStmt ReDim(VBScriptToken keyword, VBScriptToken? preserve, List<VbsDimVar> variables) {
-    foreach (var variable in variables.Where(variable => variable.UpperBound is null))
+    foreach (var variable in variables.Where(variable => variable.UpperBounds.Count == 0))
       this._diagnostics.Add(Diagnostic.Create(VBScriptFrontend.SyntaxError, new(this._file, variable.Line, variable.Column, variable.Line, variable.Column), $"expected the upper bound of '{variable.Name}' in ReDim"));
     return new(preserve is not null, variables, keyword.Line, keyword.Column);
   }
@@ -209,13 +206,6 @@ internal sealed partial class VBScriptParser {
   /// </summary>
   private VbsStmt Erase(VBScriptToken keyword, VBScriptToken name, bool more)
     => more ? new VbsUnsupportedStmt("Erase of more than one array", keyword.Line, keyword.Column) : new VbsEraseStmt(name.Text, keyword.Line, keyword.Column);
-
-  /// <summary>The upper bound of an array; a second one is refused, at the variable's name, as VBScript arrays have one dimension here.</summary>
-  private VbsExpr Bound(VbsExpr bound, bool more) {
-    if (more)
-      this._diagnostics.Add(Diagnostic.Create(VBScriptFrontend.UnsupportedConstruct, new(this._file, this._name!.Line, this._name.Column, this._name.Line, this._name.Column), "multi-dimensional arrays"));
-    return bound;
-  }
 
   private static VbsIfStmt If(VBScriptToken keyword, VbsExpr condition, VbsIfShape shape)
     => new(condition, shape.Then, shape.ElseIfs, shape.Else, keyword.Line, keyword.Column);

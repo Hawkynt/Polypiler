@@ -102,6 +102,8 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY0123](PLY0123.md) | error | 70 (InternalError) | `<what>` | IR-INTERP |
 | [PLY0124](PLY0124.md) | error | 70 (InternalError) | `module does not verify: <count> diagnostics` | IR-INTERP |
 | [PLY0142](PLY0142.md) | error | 70 (InternalError) | `'<operation>' accesses <access>, outside its region` | IR-INTERP |
+| [PLY0172](PLY0172.md) | error | 70 (InternalError) | `'<operation>' mixes strings of <encoding> and <encoding>; transcode first` | IR-STRING |
+| [PLY0173](PLY0173.md) | error | 70 (InternalError) | `string constant is not well-formed <encoding> at code unit <index>` | IR-STRING |
 
 ## PLY0200–PLY0299 · types
 
@@ -309,6 +311,10 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY1775](PLY1775.md) | error | 3 (UnsupportedConstruct) | `the signature of export '<export>' uses '<construct>', which the Perl backend cannot expose` | #431 |
 | [PLY1782](PLY1782.md) | error | 3 (UnsupportedConstruct) | `'<construct>' is beyond the Perl backend's plain-Perl subset (hash records, constants, undef, die/eval)` | #434 |
 | [PLY1783](PLY1783.md) | error | 3 (UnsupportedConstruct) | `trap kind '<kind>' has no Perl mapping` | #434 |
+| [PLY1791](PLY1791.md) | error | 6 (TargetBuildFailure) | `the Perl toolchain rejected the input: <message> at <file> line <line>` | #440 |
+| [PLY1792](PLY1792.md) | error | 7 (OracleFailure) | `the Perl driver exited with code <code>: <standard error>` | #440 |
+| [PLY1794](PLY1794.md) | error | 5 (SemanticMismatch) | `call <index>: expected <values>, actual <values>` | #440 |
+| [PLY1795](PLY1795.md) | error | 7 (OracleFailure) | `<reason>` | #440 |
 
 ## PLY1800–PLY1899 · python
 
@@ -438,6 +444,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY3410](PLY3410.md) | error | 3 (UnsupportedConstruct) | `$<address>: opcode $<opcode> is not a documented NMOS 6502 instruction` | ISA-6502-DECODE |
 | [PLY3411](PLY3411.md) | error | 4 (InvalidSource) | `$<address>: <mnemonic> needs <needed> operand byte(s), <available> available` | ISA-6502-DECODE |
 | [PLY3412](PLY3412.md) | error | 4 (InvalidSource) | `$<address>: no byte to decode` | ISA-6502-DECODE |
+| [PLY3415](PLY3415.md) | error | 3 (UnsupportedConstruct) | `$<address>: <mnemonic> has no semantics in this profile` | ISA-6502-SEM-CORE |
 | [PLY3450](PLY3450.md) | error | 7 (OracleFailure) | `fixture '<fixture>' cannot be run by the <oracle> oracle: <reason>` | ISA-6502-ORACLE |
 
 ## PLY3600–PLY3699 · x86-16
@@ -506,3 +513,4 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY4072](PLY4072.md) | warning | — | `byte <address> belongs to instructions starting at <address> and at <address>` | #942 |
 | [PLY4073](PLY4073.md) | warning | — | `control flow from <address> leaves the code at <address>` | #942 |
 | [PLY4074](PLY4074.md) | error | 10 (BudgetExceeded) | `discovery stopped after <n> instructions` | #942 |
+| [PLY4080](PLY4080.md) | error | 3 (UnsupportedConstruct) | `'<construct>' cannot be emitted as a linked Linux ELF kernel` | MACH-BIN-ELF |

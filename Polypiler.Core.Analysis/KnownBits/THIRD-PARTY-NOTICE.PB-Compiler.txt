@@ -1,0 +1,19 @@
+Origin: https://github.com/Hawkynt/PB-Compiler/tree/0d73acbea185a2597357d53f7ce9acb44758ba76/PowerBasic.Compiler/Ir/Analysis
+Licence: LGPL-3.0-or-later
+
+KnownBits.cs, KnownBitsTransfer.cs and KnownBitsAnalysis.cs are converted from PB-Compiler, part of
+Hawkynt/PB-Compiler (https://github.com/Hawkynt/PB-Compiler), commit
+0d73acbea185a2597357d53f7ce9acb44758ba76:
+
+  PowerBasic.Compiler/Ir/Analysis/IrKnownBitsAnalysis.cs
+  PowerBasic.Compiler.Tests/Ir/IrKnownBitsAnalysisTests.cs (the cases ported to KnownBitsAnalysisTests)
+  PowerBasic.Compiler.Tests/Ir/KnownBitsSimplifyTests.cs (the facts its folds rest on, ported likewise)
+
+PB-Compiler knows the zero and one bits of the 64-bit-or-narrower integer values of its SSA IR through
+the bitwise operations, shifts by a constant, width changes, selects and phis, and the low zero bits of
+sums and products. The conversion carries the masks to any width, runs them as a forward dataflow over
+the structured tree IR, and adds the carry-aware sum and difference (the tnum operations of
+Vishwanathan, Shachnai, Narayana and Nagarakatte, "Sound, Precise, and Fast Abstract Interpreters with
+Tnums", CGO 2022), shifts by an unknown count, rotations, reversals, bit counts, edge refinement and
+the decided comparisons. PB-Compiler is licensed under the GNU Lesser General Public License, version 3
+or later.
