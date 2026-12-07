@@ -3259,6 +3259,42 @@ codes:
     area: tokenized-basic
     owner: "#1005"
     surfaces: CbmBasicPrgLoader.Load when the file ends where a link or a line number is expected
+  - code: PLY3910
+    severity: error
+    exit: InvalidSource
+    title: byte is no token of the dialect
+    message: "line <n>: byte $<byte> is not a token of dialect '<dialect>'"
+    rule: tokenized-basic.codec.token
+    area: tokenized-basic
+    owner: "#1008"
+    surfaces: "ITokenizedBasicDialect.Detokenize for a byte outside strings, REM and DATA that the dialect's token table does not hold, such as a C128 token in a C64 program; the byte is still listed, as {$XX}"
+  - code: PLY3911
+    severity: error
+    exit: InvalidSource
+    title: character without a PETSCII code
+    message: "line <n>: character U+<code> has no PETSCII code"
+    rule: tokenized-basic.codec.character
+    area: tokenized-basic
+    owner: "#1008"
+    surfaces: "ITokenizedBasicDialect.Tokenize for a character of the listing text outside the PETSCII codes $20-$5F and the lower-case letters, such as an accented letter; the character is left out"
+  - code: PLY3912
+    severity: error
+    exit: InvalidSource
+    title: malformed escape in BASIC text
+    message: "line <n>: malformed escape '<escape>': <reason>"
+    rule: tokenized-basic.codec.escape
+    area: tokenized-basic
+    owner: "#1008"
+    surfaces: "ITokenizedBasicDialect.Tokenize for an escape that is not {$XX} with two hexadecimal digits or {pi}, an escape of the zero byte, which ends a line, or a { without a closing brace"
+  - code: PLY3913
+    severity: error
+    exit: InvalidSource
+    title: listing line without a line number
+    message: "listing line <n>: expected a line number from 0 to 63999"
+    rule: tokenized-basic.codec.number
+    area: tokenized-basic
+    owner: "#1008"
+    surfaces: CbmBasicListing.FromText for a line of the listing that does not start with a line number from 0 to 63999; the line is left out
   - code: PLY3935
     severity: error
     exit: OracleFailure
