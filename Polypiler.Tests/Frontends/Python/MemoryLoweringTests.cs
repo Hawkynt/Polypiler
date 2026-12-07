@@ -266,7 +266,6 @@ public sealed class MemoryLoweringTests {
   [TestCase("a.extend(1)", "error PLY1802: 'extend of a list of int by a value of the type int' is not supported")]
   [TestCase("a is a", "error PLY1820: sequence operation 'is between values of the types list[int] and list[int]' is not supported")]
   [TestCase("a < a", "error PLY1820: sequence operation '< of the types list[int] and list[int]' is not supported")]
-  [TestCase("tuple(a)", "error PLY1820: sequence operation 'tuple of a value of the type list[int], whose length is not known' is not supported")]
   [TestCase("1 in 5", "error PLY1820: sequence operation 'in of the types int and int' is not supported")]
   [TestCase("[*a]", "error PLY1820: sequence operation '*a in a display' is not supported")]
   [TestCase("max(a, b=1)", "error PLY1820: sequence operation 'max(b=…)' is not supported")]

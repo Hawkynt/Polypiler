@@ -82,10 +82,10 @@ public sealed class PythonTupleSliceTests {
     }
   }
 
-  /// <summary>A slice whose bounds are not constants, refused by name.</summary>
-  [TestCase("    t = (n, 2, 3)\n    return len(t[n:])\n", "slice form 't[n:]' of a tuple is not supported: its bounds are not known at compile time")]
-  [TestCase("    t = (n, 2, 3)\n    return len(t[::n])\n", "slice form 't[::n]' of a tuple is not supported: its bounds are not known at compile time")]
-  [TestCase("    t = (n, 2, 3)\n    return len(t[:True])\n", "its bounds are not known at compile time")]
+  /// <summary>A slice of a tuple of items of several types whose bounds are not constants, refused by name; one of a single item type is a tuple of any length (PythonTupleOfAnyLengthTests).</summary>
+  [TestCase("    t = (n, 2.5, 3)\n    return len(t[n:])\n", "slice form 't[n:]' of a tuple of the types int, float, int is not supported: its bounds are not known at compile time")]
+  [TestCase("    t = (n, 2.5, 3)\n    return len(t[::n])\n", "slice form 't[::n]' of a tuple of the types int, float, int is not supported: its bounds are not known at compile time")]
+  [TestCase("    t = (n, 2.5, 3)\n    return len(t[:True])\n", "its bounds are not known at compile time")]
   public void FormsOutsideTheSubset_AreRefused(string body, string diagnostic)
     => Assert.That(PythonSnippet.Refusals("def f(n: int) -> int:\n" + body), Has.Some.Contains(diagnostic));
 
