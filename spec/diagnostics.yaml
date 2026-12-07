@@ -1506,6 +1506,77 @@ codes:
     area: cpp
     owner: "#399"
     surfaces: standard error of polypiler translate --to cpp; stops emission
+  - code: PLY1491
+    severity: error
+    exit: TargetBuildFailure
+    title: C++ compiler rejected the input
+    message: "<compiler> (<configuration>) rejected the input: <first error line>"
+    rule: cpp.runner.compile
+    area: cpp
+    owner: "#412"
+    surfaces: "the diagnostics of CppRunner.Compile and RunTests, after PLY0030, once per compiler that rejects the sources or the driver"
+  - code: PLY1492
+    severity: error
+    exit: OracleFailure
+    title: C++ driver died outside a call
+    message: "the C++ driver died outside a call with <exit code or signal>: <standard error>"
+    rule: cpp.runner.crash
+    area: cpp
+    owner: "#412"
+    surfaces: "the diagnostics of CppRunner.ExecuteFunction for a driver that died before its first call, after its last line or without evidence of a trap; of RunTests for a test executable that wrote no report"
+  - code: PLY1494
+    severity: error
+    exit: OracleFailure
+    title: C++ call outcome differs
+    message: "tuple <index>: expected <expected>, actual <actual>"
+    rule: cpp.runner.mismatch
+    area: cpp
+    owner: "#412"
+    surfaces: "CppRunner.Explain, after the PLY0051 or PLY0052 of a vector that failed"
+  - code: PLY1495
+    severity: error
+    exit: OracleFailure
+    title: C++ driver protocol error
+    message: "<reason>"
+    rule: cpp.runner.protocol
+    area: cpp
+    owner: "#412"
+    surfaces: "the diagnostics of CppRunner.ExecuteFunction: driver output that is no image or trap line, an input image that does not decode completely under the signature"
+  - code: PLY1496
+    severity: error
+    exit: OracleFailure
+    title: C++ builds disagree
+    message: "tuple <index>: <build> gives <outcome>, <build> gives <outcome>"
+    rule: cpp.runner.disagreement
+    area: cpp
+    owner: "#412"
+    surfaces: "the diagnostics of CppRunner.ExecuteFunction when two compilers or configurations give different outcomes for a call that is not undefined"
+  - code: PLY1497
+    severity: error
+    exit: OracleFailure
+    title: C++ call has undefined behaviour
+    message: "tuple <index> has undefined behaviour: <first report line>"
+    rule: cpp.runner.undefined
+    area: cpp
+    owner: "#412"
+    surfaces: "the diagnostics of CppRunner.ExecuteFunction without AllowUndefinedBehaviour, and CppRunner.Explain for a vector expecting a value"
+  - code: PLY1498
+    severity: error
+    exit: OracleFailure
+    title: C++ declaration does not fit
+    message: "<reason>"
+    rule: cpp.runner.declaration
+    area: cpp
+    owner: "#412"
+    surfaces: "the diagnostics of CppRunner.Compile and Derive, before anything is built: an export that is not found or is overloaded, a type without an image, a signature that does not fit the declaration"
+  - code: PLY1499
+    severity: info
+    title: C++ sanitize build skipped
+    message: "the sanitize build of <compiler> was skipped: the platform has no sanitizers for it"
+    rule: cpp.runner.sanitizers
+    area: cpp
+    owner: "#412"
+    surfaces: "the diagnostics of a successful CppRunner.Compile on a platform whose row of native.sanitizers.yaml says none"
   - code: PLY1500
     severity: error
     exit: InvalidSource

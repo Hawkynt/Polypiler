@@ -219,6 +219,14 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY1450](PLY1450.md) | error | 3 (UnsupportedConstruct) | `construct '<construct>' cannot be emitted as C++` | #399 |
 | [PLY1451](PLY1451.md) | error | 3 (UnsupportedConstruct) | `type '<type>' has no C++ representation in profile '<profile>'` | #399 |
 | [PLY1452](PLY1452.md) | error | 3 (UnsupportedConstruct) | `intrinsic '<intrinsic>' cannot be emitted as C++` | #399 |
+| [PLY1491](PLY1491.md) | error | 6 (TargetBuildFailure) | `<compiler> (<configuration>) rejected the input: <first error line>` | #412 |
+| [PLY1492](PLY1492.md) | error | 7 (OracleFailure) | `the C++ driver died outside a call with <exit code or signal>: <standard error>` | #412 |
+| [PLY1494](PLY1494.md) | error | 7 (OracleFailure) | `tuple <index>: expected <expected>, actual <actual>` | #412 |
+| [PLY1495](PLY1495.md) | error | 7 (OracleFailure) | `<reason>` | #412 |
+| [PLY1496](PLY1496.md) | error | 7 (OracleFailure) | `tuple <index>: <build> gives <outcome>, <build> gives <outcome>` | #412 |
+| [PLY1497](PLY1497.md) | error | 7 (OracleFailure) | `tuple <index> has undefined behaviour: <first report line>` | #412 |
+| [PLY1498](PLY1498.md) | error | 7 (OracleFailure) | `<reason>` | #412 |
+| [PLY1499](PLY1499.md) | info | — | `the sanitize build of <compiler> was skipped: the platform has no sanitizers for it` | #412 |
 
 ## PLY1500–PLY1599 · rust
 

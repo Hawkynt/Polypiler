@@ -1,0 +1,7 @@
+CppTranslationUnit(Declarations: [
+  CppFuncDecl(Body: CppBlockStmt(Span: 5:52-5:52, Statements: [
+    CppReturnStmt(Span: 5:54-5:59, Value: CppCallExpr(Arguments: [
+      CppCastExpr(Kind: "static_cast", Operand: CppIdentExpr(Name: "i", Span: 5:91-5:91), Span: 5:66-5:76, TargetType: CppTypeRef(Name: "std::size_t", Span: 5:78-5:80))], Callee: CppMemberExpr(Member: "at", Span: 5:61-5:61, Target: CppIdentExpr(Name: "v", Span: 5:61-5:61)), Span: 5:61-5:61))]), Name: "at", Params: [
+    CppParamDecl(Name: "v", Span: 5:8-5:12, Type: CppTypeRef(IsConst: true, IsReference: true, Name: "std::vector", Span: 5:8-5:12, TypeArgs: [
+      CppTypeArg(Type: CppTypeRef(Name: "int", Span: 5:26-5:28))]))
+    CppParamDecl(Name: "i", Span: 5:35-5:37, Type: CppTypeRef(Name: "std::uint64_t", Span: 5:35-5:37))], ReturnType: CppTypeRef(Name: "int", Span: 5:1-5:3), Span: 5:1-5:3)])

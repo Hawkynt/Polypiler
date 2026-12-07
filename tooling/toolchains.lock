@@ -141,6 +141,19 @@ toolchains:
     platforms: [windows]
     licence: LicenseRef-Microsoft-Windows
     source: https://learn.microsoft.com/windows-server/get-started/windows-server-release-info
+  # The single-header test framework of generated C++ packages, vendored verbatim under
+  # Vendored/doctest (MIT); CppRunner.RunTests compiles against that copy. The probe preprocesses the
+  # header with the host gcc and pastes its version macros into one line; it runs from the
+  # repository root, as `polypiler-tooling toolchains probe` does.
+  doctest:
+    version: "2.5.3"
+    kind: package
+    requires: gcc
+    probe: [gcc, -x, c++, -E, -P, -imacros, Vendored/doctest/doctest.h, tooling/ci/doctest-version.cpp]
+    versionPattern: '^doctest (?<version>\d+\.\d+\.\d+)$'
+    platforms: [linux]
+    licence: MIT
+    source: https://github.com/doctest/doctest/releases/tag/v2.5.3
   dosbox-x:
     version: "2026.01.02"
     probe: [dosbox-x, --version]
