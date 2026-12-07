@@ -173,11 +173,11 @@ public sealed partial class PythonCalendarTests {
   }
 
   /// <summary>The cases of <c>mktime</c>, which settles a time by the zone's DST flags that JavaScript has no record of (#2077).</summary>
-  private static readonly HashSet<int> _mktime = [.. Regex.Matches(Source, @"^def c(\d+)\(\) -> str:\n(?:(?!def ).*\n)*?.*mktime", RegexOptions.Multiline).Select(match => int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture))];
+  private static readonly HashSet<int> _mktime = [.. Regex.Matches(Source.ReplaceLineEndings("\n"), @"^def c(\d+)\(\) -> str:\n(?:(?!def ).*\n)*?.*mktime", RegexOptions.Multiline).Select(match => int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture))];
 
   /// <summary>The cases without those of <c>mktime</c>, whose functions give "mktime" instead.</summary>
   private static string WithoutMktime
-    => Regex.Replace(Source, @"^def c(\d+)\(\) -> str:\n(?:    .*\n|\n(?=    ))*", match => _mktime.Contains(int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture))
+    => Regex.Replace(Source.ReplaceLineEndings("\n"), @"^def c(\d+)\(\) -> str:\n(?:    .*\n|\n(?=    ))*", match => _mktime.Contains(int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture))
       ? $"def c{match.Groups[1].Value}() -> str:\n    return 'mktime'\n" : match.Value, RegexOptions.Multiline);
 
   [Test]
