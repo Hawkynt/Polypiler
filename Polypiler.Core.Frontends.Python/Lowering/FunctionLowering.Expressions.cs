@@ -182,6 +182,10 @@ internal sealed partial class FunctionLowering {
     if (type.Kind == PyKind.Variant)
       return this.Boxed(value, at);
 
+    // A list or a range where a sequence union of both is held (#2170): the kind and the one list it is.
+    if (type.Kind == PyKind.SequenceOf && value.Type.Kind is PyKind.List or PyKind.Range && PyTypes.Join(value.Type, type) == type)
+      return this.Helpers.Sequence(PyTypes.Ir(type), value.Type.Kind == PyKind.Range ? SequenceKinds.Range : SequenceKinds.List, value.Value);
+
     if (value.Type.Kind == PyKind.Variant)
       throw this.Refuse(at, PythonFrontend.MixedKindsDescriptor, $"'{this.Quote(at)}' gives a value of several types where one of the type {type} is held");
 
@@ -279,6 +283,8 @@ internal sealed partial class FunctionLowering {
       case PyKind.Range:
         // A range is true when it has a value; its truth never overflows, as its len can (range_bool).
         return Binary(IrBinaryOp.NotEqual, this.Effect(this.Helpers.RangeCount(value.Value)), Big(0));
+      case PyKind.SequenceOf:
+        return this.Effect(this.Helpers.SequenceTruth(value.Value, PyTypes.Ir(value.Type)));
       default:
         throw new Refusal(this.File.At(this.Function.Node, PythonFrontend.UnsupportedDescriptor, $"'the truth of a value of the type {value.Type}' is not supported by the Python frontend"));
     }
@@ -679,6 +685,8 @@ internal sealed partial class FunctionLowering {
       // An int in a range is computed from its bounds, as CPython's range_contains_long does.
       case PyKind.Range when ExpressionTypes.Value(element.Type) is { Kind: PyKind.Int or PyKind.Bool }:
         return this.Effect(this.Helpers.RangeContains(this.Integer(this.Plain(element, node)).Item1, sequence.Value));
+      case PyKind.SequenceOf when ExpressionTypes.Value(element.Type) is { Kind: PyKind.Int or PyKind.Bool }:
+        return this.Effect(this.Helpers.SequenceContains(this.Integer(this.Plain(element, node)).Item1, sequence.Value, PyTypes.Ir(sequence.Type)));
       case PyKind.List or PyKind.Table:
         var type = sequence.Type.Element!;
         var probe = this.Coerce(element, type, node);

@@ -199,6 +199,7 @@ The IR is typed, so the frontend gives every value a static type:
 | `T \| None`, `Optional[T]` of a number or tuple | `T?` |
 | a generator | a single-pass `seq<T>` (#1327) |
 | a `range` | a `list<bigint>` of its start, stop and step that nothing writes; iterated anew by every loop (#1870), its `len`, index, slice and `in` computed from the three (#780) |
+| a place a `list[int]` and a `range` both reach, `list[int] \| range` | an object of a sealed class of the kind it holds and the list or range itself, set once (#2170) |
 | the iterator `iter(x)` makes, `iter[T]` | `cursor<T>` (#1870) |
 | a module-level list of numbers | a global `T[]` nothing writes |
 
@@ -406,11 +407,18 @@ CPython are described under [semantics tables](../reference/variants.md#semantic
   `range(0, 3)` (the step only where it is not 1); `==` compares two ranges as sequences
   (`range(0) == range(2, 2)`, as CPython's `range_equals`), and a range equals no list or tuple.
   `list`, `sum`, `sorted`, `min`, `max` and `extend` take its values; it is true when it has one. A `for` directly over
-  `range(...)` stays the counted loop. A range never passes for a list: a name or unannotated
-  parameter that both reach is `PLY1803` until they join to a variant (#2170), and a range where a
+  `range(...)` stays the counted loop. A range never passes for a list, and a range where a
   `list[int]` parameter is declared stays `PLY1803`. `in` of a float, a store into a range,
   `tuple(r)` (#2170), `+`, `*` and `<` (which raise `TypeError`) and an index or slice bound of
   another type are `PLY1820` and `PLY1802`.
+- A **sequence union** (#2170, step 1): a name, an unannotated parameter or a return that a list of
+  `int` reaches at one place and a range at another holds `list[int] | range`, a closed union (ADR 0300
+  level 5), not a variant: the kind of what it holds and the list or range itself, so a write to the
+  list through another name stays seen. `len`, `s[i]` (with the `IndexError` text of the one it
+  holds), `for`, comprehensions, `in` and `not in` of an `int` and truth read whichever it is, as
+  CPython reads it; an empty `[]` it receives is a `list[int]`. A write through it (`append`, a store
+  into an element), a slice, a list of another element type and the rest of the sequence operations
+  are `PLY1820`, `PLY1821` and `PLY1803` until the next steps of #2170.
 - **Comprehensions and generator expressions** are pipelines of the sequence operations of #1329: the
   first iterable evaluated in the enclosing scope, a `Where` per `if`, a `SelectMany` per further
   `for`, a `Select` of the element - pulled element by element in the order Python's nested loops run;

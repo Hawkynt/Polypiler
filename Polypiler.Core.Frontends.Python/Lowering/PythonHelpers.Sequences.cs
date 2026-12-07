@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using Polypiler.Core.Frontends.Python.Model;
 using Polypiler.Core.IR;
 using static Polypiler.Core.Frontends.Python.Lowering.Ir;
 
@@ -534,6 +535,75 @@ internal sealed partial class PythonHelpers {
         If(Not(Equal(RangeStart(Ref(a)), RangeStart(Ref(b)))), Return(Bool(false))),
         If(Equal(Ref(n), Big(1)), Return(Bool(true))),
         Return(Equal(RangeStepOf(Ref(a)), RangeStepOf(Ref(b)))));
+    });
+
+  /// <summary>Whether a sequence union holds a range (#2170): its kind field, which <see cref="SequenceKinds"/> numbers.</summary>
+  private static IrExpr HoldsRange(IrExpr sequence, IrType type) => Equal(new IrFieldLoad(sequence, type.ClassType!.Fields[0]), Int(SequenceKinds.Range));
+
+  /// <summary>The list a sequence union holds: the list itself, or the start, stop and step of its range.</summary>
+  private static IrExpr SequenceList(IrExpr sequence, IrType type) => new IrFieldLoad(sequence, type.ClassType!.Fields[1]);
+
+  /// <summary>
+  /// A sequence union of a list or a range (#2170): a new object of its class, which holds the kind
+  /// and the list itself, so a write to the list stays seen through it.
+  /// </summary>
+  public IrNew Sequence(IrType type, long kind, IrExpr list) {
+    var declared = type.ClassType!;
+    var constructor = declared.Constructors[0];
+    if (!this._made.ContainsKey(constructor.Function)) {
+      var (self, k, items) = (Local("self", type), Local("kind", IrType.I64), Local("items", declared.Fields[1].Type));
+      this._made[constructor.Function] = new IrFunction(constructor.Function, false, IrType.Void, [self, k, items], [],
+        Block(new IrFieldStore(Ref(self), declared.Fields[0], Ref(k)), new IrFieldStore(Ref(self), declared.Fields[1], Ref(items))));
+    }
+
+    return new IrNew(type, constructor, [Int(kind), list]);
+  }
+
+  /// <summary><c>len(s)</c> of a sequence union (#2170): the length of the range or of the list it holds.</summary>
+  public IrCall SequenceLength(IrExpr sequence, IrType type)
+    => this.Call($"PySequenceLength_{Name(type)}", IrType.BigInt, [sequence], name => {
+      var q = Local("sequence", type);
+      return Function(name, IrType.BigInt, [q], [],
+        If(HoldsRange(Ref(q), type), Return(this.RangeLength(SequenceList(Ref(q), type)))),
+        Return(Convert(IrType.BigInt, Convert(IrType.I64, Count(SequenceList(Ref(q), type))))));
+    });
+
+  /// <summary>The truth of a sequence union: whether the range or the list it holds has a value.</summary>
+  public IrCall SequenceTruth(IrExpr sequence, IrType type)
+    => this.Call($"PySequenceTruth_{Name(type)}", IrType.Bool, [sequence], name => {
+      var q = Local("sequence", type);
+      return Function(name, IrType.Bool, [q], [],
+        If(HoldsRange(Ref(q), type), Return(Binary(IrBinaryOp.NotEqual, this.RangeCount(SequenceList(Ref(q), type)), Big(0)))),
+        Return(Binary(IrBinaryOp.NotEqual, Count(SequenceList(Ref(q), type)), Int32(0))));
+    });
+
+  /// <summary><c>s[i]</c> of a sequence union: the item of the range or of the list, each with its own <c>IndexError</c>.</summary>
+  public IrCall SequenceItem(IrExpr sequence, IrExpr index, IrType type)
+    => this.Call($"PySequenceItem_{Name(type)}", IrType.BigInt, [sequence, index], name => {
+      var (q, i) = (Local("sequence", type), Local("index", IrType.BigInt));
+      var list = type.ClassType!.Fields[1].Type;
+      return Function(name, IrType.BigInt, [q, i], [],
+        If(HoldsRange(Ref(q), type), Return(this.RangeItem(SequenceList(Ref(q), type), Ref(i)))),
+        Return(this.ListGet(SequenceList(Ref(q), type), Ref(i), list)));
+    });
+
+  /// <summary><c>x in s</c> of an <c>int</c> and a sequence union: computed from the bounds of a range, searched in a list.</summary>
+  public IrCall SequenceContains(IrExpr value, IrExpr sequence, IrType type)
+    => this.Call($"PySequenceContains_{Name(type)}", IrType.Bool, [value, sequence], name => {
+      var (x, q) = (Local("value", IrType.BigInt), Local("sequence", type));
+      var list = type.ClassType!.Fields[1].Type;
+      return Function(name, IrType.Bool, [x, q], [],
+        If(HoldsRange(Ref(q), type), Return(this.RangeContains(Ref(x), SequenceList(Ref(q), type)))),
+        Return(this.Contains(Ref(x), SequenceList(Ref(q), type), IrType.BigInt, list, Equal)));
+    });
+
+  /// <summary>The values of a sequence union, as <c>for</c> takes them: those of the range, or of the list against its current length.</summary>
+  public IrCall SequenceItems(IrExpr sequence, IrType type)
+    => this.Call($"PySequenceItems_{Name(type)}", IrType.Sequence(IrType.BigInt, false), [sequence], name => {
+      var q = Local("sequence", type);
+      var list = type.ClassType!.Fields[1].Type;
+      return Function(name, IrType.Sequence(IrType.BigInt, false), [q], [],
+        new IrIf(HoldsRange(Ref(q), type), Block(new IrYieldFrom(this.RangeItems(SequenceList(Ref(q), type)))), Block(new IrYieldFrom(this.ListIterator(SequenceList(Ref(q), type), list)))));
     });
 
   /// <summary>The values of a range, as <c>for</c> takes them.</summary>
