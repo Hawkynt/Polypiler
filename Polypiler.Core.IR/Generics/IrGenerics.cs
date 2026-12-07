@@ -442,6 +442,9 @@ public static class IrGenerics {
     /// <summary>Replaces a node after it was rebuilt; <see langword="null"/> for none.</summary>
     public Func<IrExpr, IrExpr>? After { get; init; }
 
+    /// <summary>Replaces a statement after it was rebuilt; <see langword="null"/> for none.</summary>
+    public Func<IrStmt, IrStmt>? AfterStatement { get; init; }
+
     private IrField Field(IrField field) => this.Members?.Fields.GetValueOrDefault(field) ?? field;
 
     private IrConstructor Constructor(IrConstructor constructor) => this.Members?.Constructors.GetValueOrDefault(constructor) ?? constructor;
@@ -466,7 +469,9 @@ public static class IrGenerics {
 
     private IrBlock Block(IrBlock block) => new([.. block.Statements.Select(this.Statement)]);
 
-    private IrStmt Statement(IrStmt statement) => statement switch {
+    private IrStmt Statement(IrStmt statement) => this.AfterStatement is { } after ? after(this.Rebuilt(statement)) : this.Rebuilt(statement);
+
+    private IrStmt Rebuilt(IrStmt statement) => statement switch {
       IrBlock block => this.Block(block),
       IrDeclare declare => new IrDeclare(this.Local(declare.Local), declare.Initializer is null ? null : this.Expression(declare.Initializer)),
       IrAssign assign => new IrAssign(this.Local(assign.Local), this.Expression(assign.Value)),

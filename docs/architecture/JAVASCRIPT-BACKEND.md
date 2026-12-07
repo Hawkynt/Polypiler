@@ -233,7 +233,52 @@ divide-by-zero; a `TypeError` reading or setting properties of `null`/`undefined
 array or buffer length is invalid-argument; any other named error is `other:<name>`, any other value
 `other:NonError`. Output written by the function under test is `PLY1195`, as is driver output that is
 no image or trap line. A module that throws while loading, or a missing export, is `PLY1192`.
-`RunTests` runs `node --test --test-reporter=tap` and reads the TAP counts and failures.
+`RunTests` runs `node --test --test-reporter=tap` and reads the TAP counts and failures (`TapParser`).
 `NodeRunner.Explain` adds `PLY1194` with the call's values after each `PLY0051`/`PLY0052`. The
 acceptance tests (`NodeRunnerCaseTests`, `NodeRunnerTests`, `infra-run-js.feature`) run in the
 layer `js` against `tests/fixtures/runner-javascript`.
+
+### The TypeScript runner
+
+`TypeScriptRunner` ([#747](https://github.com/Hawkynt/Polypiler/issues/747)) is the language runner
+`typescript` on the locked `node` and `typescript`, built on `LanguageRunnerBase` and an
+`IHelperRunner` (`node <script>`). Every build is `tsc -p . --pretty false` with the runner's
+`tsconfig.json` (`strict`, `target: ES2022`, `module: NodeNext`, `rootDir: .`, `outDir: out`,
+declarations on, no ambient `types`) and a `package.json` of `"type": "module"` where the program has
+none; a rejection is `PLY0030` with one `PLY1991` per compiler error, carrying its `TS` id, text and
+source range. A package must be an ES module without dependencies, since nothing is installed:
+otherwise `PLY1996` and no build. The entry module is `index.ts`, else `index.mts`, else the one
+TypeScript module. A call compiles the unit together with `driver.ts` (`TypeScriptDriverGenerator`:
+the JavaScript driver and image codec above, opted out of type checking, with exit codes 97 for a
+protocol error and 98 for a missing export) and runs `node out/driver.js`.
+
+The signature of an export comes from the declaration file `tsc` writes for the entry module
+(`TypeScriptSignatures`). `Derive` maps it by the table of #747; a supplied signature always wins
+and is only checked against the declaration, `PLY1995` when it does not fit:
+
+| TypeScript declaration | Derived image | A supplied signature may also name |
+| --- | --- | --- |
+| `number` | `f64` | `f32`, `char16`, every integer type up to 32 bits |
+| `bigint` | `bigint` | `i64`, `u64` |
+| `boolean`, `string` | `bool`, `utf16` | `utf8` for a `string` |
+| `Uint8Array` | `bytes` | `seq<u8>` |
+| the other typed arrays (`Uint8ClampedArray` too) | `seq` of their element | - |
+| `T[]`, `readonly T[]`, `Array<T>`, `ReadonlyArray<T>` | `seq<T>`, passed as a plain array | - |
+| `T \| undefined`, `T \| null`, optional parameter or member | `opt<T>`; an absent value is `undefined` unless the type admits `null` | `T` itself |
+| a tuple of two or more elements | `tuple<…>` | - |
+| an interface or object type of the above | `record{…}` in declaration order | the fields in any order |
+| `void` result | no result | - |
+
+A function, a class instance, `any`, `unknown`, a generic or overloaded export and a rest parameter
+have no derived image (`PLY1995`); `any` and `unknown` accept every supplied type. An array, tuple or
+record may be `inout`; TypeScript passes nothing else by reference. A number given an integer type is
+converted exactly, and a result outside the type's range or not an integer is `!result-type`.
+Thrown values follow `TypeScriptTraps`: `RangeError: Division by zero` is divide-by-zero, a
+`RangeError` for an invalid array, typed array or buffer length invalid-argument, one that names
+bounds or an offset (`DataView`, `set`) bounds; every other error is `other:<constructor name>` and a
+thrown value that is no error `other:<typeof>`. A module that exits or throws while it loads is
+`PLY1992` with its exit code. `RunTests` compiles a package (its own `tsconfig.json`, else the
+runner's) and runs `node --test` on the compiled test files in `out` (`*.test.js`, `*.test.mjs`,
+`*-test.js`, `*_test.js`). `TypeScriptRunner.Explain` adds `PLY1994`. The acceptance tests
+(`TypeScriptRunnerCaseTests`, `TypeScriptRunnerTests`, `infra-run-ts.feature`) run in the layer `js`
+against `tests/fixtures/runner-typescript`.

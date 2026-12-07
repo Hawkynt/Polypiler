@@ -147,6 +147,22 @@ from `typing` or read as `typing.TYPE_CHECKING`), `__debug__` (true, as the subs
 only a type checker needs is never loaded. Tests of the platform, such as `sys.platform == 'win32'`,
 are true or false only where the program runs and stay `PLY1810` for now.
 
+A module-level `del` of names (#2076), such as `del _helper` or `del re, _names` once the module is
+built, emits nothing. Each name must be bound where the `del` runs: a function, a class, an import,
+a constant or a module variable. A second `del` and a `del` of an unbound name are CPython's
+`NameError` at import and refused with `PLY1810`. A deleted name is no name of the module after the
+import, so it is no export. Code that ran before the `del` keeps what it made, so a constant computed
+by a deleted helper keeps its value. A name bound again after its `del` is a new binding from there.
+Everything that would read the name after the `del` is refused with `PLY1810` naming the reader:
+- a later module-level statement, up to the one that binds the name again;
+- a function or method of the module, unless it binds the name itself or belongs to a function or
+  class that is deleted too;
+- another module of the import, through `from m import name` or `m.name`;
+- `__all__`;
+- a `global` declaration of the name.
+CPython raises `NameError`, `AttributeError` or `ImportError` in those places. `del x[i]`,
+`del obj.attr` and a `del` inside a module-level `if`, `try` or `for` stay refused.
+
 A module-level name whose value calls a function or a class of the module, such as `TABLE = build()`
 or `CACHE = Cache()`, is a variable of the module the same initializer gives its value, in source
 order beside the defaults (#2028). Its type is the join of every value the module gives it, and a
@@ -566,8 +582,8 @@ never read takes those three parameters instead. An `__exit__` that returns noth
 A file of `open()` is the one manager of the library: its `__exit__` closes it and never suppresses, so
 the expansion raises the exception again without a test and what the block assigns is bound after the
 `with`. Any other manager of a library (locks, `contextlib`), a target other than a name and a `with`
-at module level are refused with `PLY1843` or `PLY1810`, naming the `with`, a `yield` inside one as
-inside a `try` with `except` (#760). A function whose end a suppressed exception reaches returns `None`
+at module level are refused with `PLY1843` or `PLY1810`, naming the `with`; a `yield` inside one is
+lowered as one inside a `try` with `except` (#1883). A function whose end a suppressed exception reaches returns `None`
 there, as CPython does.
 
 The OS exceptions (#1761) are the IR's error of the host, `IoError` (ADR 0010): `OSError`, with
@@ -630,13 +646,46 @@ backend refuses the clock.
   - nanoseconds beyond the 64 bits of `PyTime_t`, infinities included, are
     `OverflowError('timestamp out of range for C PyTime_t')`;
   - a negative length is `ValueError('sleep length must be non-negative')`, after rounding away from
-    zero (`_PyTime_ROUND_TIMEOUT`), so -1e-10 is negative and 1e-10 sleeps one nanosecond.
-
-  The one difference from CPython: a length within those 64 bits that the platform rejects as too
-  long (Linux's `EINVAL` from about 292 years on) sleeps instead of raising `OSError`.
+    zero (`_PyTime_ROUND_TIMEOUT`), so -1e-10 is negative and 1e-10 sleeps one nanosecond;
+  - a deadline, the monotonic clock plus the length saturated at the 64 bits, that reaches their
+    maximum is `OSError(22, 'Invalid argument')`, as Linux's `clock_nanosleep` rejects it, so
+    `time.sleep(9223372036)` raises once the clock is past 0.854775807 s.
 - A keyword, a wrong count of arguments, and an argument of another type raise `TypeError` in
-  CPython, and the import refuses them with `PLY1802`. The calendar (`localtime`, `gmtime`,
-  `strftime` and the rest) is `PLY1833`, naming the call (#2069).
+  CPython, and the import refuses them with `PLY1802`.
+
+### The calendar
+
+`time.gmtime`, `localtime`, `mktime`, `asctime`, `ctime`, `strftime` and `struct_time` (#2069) compute
+the calendar in the IR over the clock and the host's offset from UTC (`LocalOffset`, #2067). The
+reference is CPython 3.14 on Linux with glibc; on other platforms a run takes the platform's offsets,
+and what only glibc answers is refused.
+
+- A `struct_time` is its nine fields and `tm_gmtoff`. `gmtime` and `localtime` take no argument,
+  `None`, an `int` or a `float` (floored, `ValueError` for a NaN, `OverflowError` for a timestamp
+  beyond `time_t`, and glibc's `OSError` of errno 75, 'Value too large for defined data type', for a year
+  beyond C's `int`; a year past `INT_MAX` wraps as CPython's `tm_year + 1900` does); `struct_time` takes a tuple
+  of nine. Indexing,
+  `len`, the `tm_*` attributes and `str()` read it; `tm_gmtoff` and `tm_zone` of a `struct_time` made
+  from a tuple are `None`.
+- `localtime`'s offset comes from the host's zone rules. Before 1677 it is the offset of the earliest
+  instant, after 2262 that of the first year from 2040 with the same leap-ness and weekday of
+  1 January. `tm_isdst` is the offset being above the lower of the offsets 183 days either side, as
+  the zone rules of the reference give it; `tm_zone`, and `tm_isdst` where the offset alone cannot
+  tell it (Dublin's winter, Moscow 2011), need the zone's own names and flags and are `PLY1833` (#2077).
+  The offset of local mean time, before a zone's first change (Berlin before 1893: 3208 seconds), is
+  whole minutes in C# and JavaScript (3240 and 3180), as .NET and `Date` read it; glibc, which
+  CPython reads, and the interpreter keep the seconds.
+- `asctime`, `ctime` and `strftime` check a tuple as CPython's `gettmarg` and `checktm` do, with their
+  messages. `strftime` takes a constant format of `%a %A %b %B %d %H %I %j %m %M %p %S %U %w %W %y %Y
+  %z %%` in the C locale; `%Z` and the other directives are `PLY1833`.
+- `mktime` takes a tuple whose `tm_isdst` is the constant -1 and searches for the instant as glibc does
+  (gnulib's `mktime.c`, converted, with its `ranged_convert`), its offset cache a global of the
+  program: a repeated hour gives the offset the previous call found, as on glibc, and no instant is
+  `OverflowError('mktime argument out of range')`. A known `tm_isdst` is `PLY1833` (#2077). In a
+  skipped hour glibc settles by the DST flag of its probes, which the import reads from the offsets
+  two, four and six months away; that agrees with glibc wherever daylight time is the higher offset
+  of the year, and #2077 brings the zone's own flag for the zones where it is not (Europe/Dublin,
+  Africa/Casablanca, Europe/Moscow in 2011).
 
 ## The host process
 
@@ -763,7 +812,16 @@ the target has standard output: C# and JavaScript on node; every other backend r
   of anything but one class of the module stay refused.
 - **Generators**: a function with `yield` or `yield from` is an iterator function of #1327 - its
   body runs when the sequence is enumerated, a bare `return` anywhere in it ends the sequence (#1973),
-  and a `for` that leaves early closes it. A `yield` inside a `try` with handlers and a nested generator are `PLY1832`.
+  and a `for` that leaves early closes it. A `yield` inside
+  a `try` with `except` or inside a `with` is lowered by
+  [`IteratorTries`](../reference/sequences.md#a-yield-inside-a-try-with-handlers) (#1883), for the
+  interpreter, C# and JavaScript. It stays `PLY1832` in a `finally` block, in a `match`, in a loop over a dict, and
+  wherever the try has a handler it cannot rebuild. A nested generator becomes a function of the module
+  whose first parameters are the variables it captures, and the nested name holds a lambda that calls
+  it. That keeps CPython's meaning only when those values cannot change after the `def`. So a nested
+  generator is `PLY1832` when it assigns a variable of the function around it, captures a variable of
+  a function further out, captures a variable assigned after the `def`, or calls a function nested
+  beside it. `send`, `throw` and `close` of a generator are outside the subset.
 - **The call map**: the built-ins above and `math.sqrt`, `isqrt`, `floor`, `ceil`, `trunc`, `fabs`,
   `copysign`, `gcd`, `isnan`, `isinf`, `isfinite`, `pi`, `e`, `tau`, `inf`, `nan`, each by the name its
   import binds; `math.sqrt` of a negative number raises `ValueError`, `math.floor` of a NaN `ValueError`

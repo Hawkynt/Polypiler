@@ -49,7 +49,7 @@ internal enum VbsBinaryOp {
   Xor
 }
 
-internal sealed record VbsDimVar(string Name, VbsExpr? UpperBound, bool IsArray, int Line, int Column);
+internal sealed record VbsDimVar(string Name, IReadOnlyList<VbsExpr> UpperBounds, bool IsArray, int Line, int Column);
 
 internal sealed record VbsParam(string Name, bool ByRef, int Line, int Column);
 

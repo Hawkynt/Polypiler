@@ -55,6 +55,13 @@ the host reach each language's own exceptions?
      - `HostWrite(file, value)`: a string or bytes.
      - `HostClose(file)`.
      - `HostExists(path)` and `HostRemove(path)`.
+   - Standard input (#1844):
+     - `HostInput`: standard input as a `host_file` of text, read as UTF-8 with its line ends
+       untranslated. `HostReadLine`, `HostRead` and `HostClose` apply to it. In C# it is
+       `Console.OpenStandardInput`, on node file descriptor 0, read whole at the first read.
+   - The program (#1874):
+     - `HostProgram`: the full path of the program that runs, a string, an operation of the process. In
+       C# it is `Path.GetFullPath(Environment.GetCommandLineArgs()[0])`, on node `process.argv[1]`.
    - The clock (#2067), one set for every frontend (Python's `time`, VBScript's `Timer` and `Now`):
      - `HostWallClock`: an `i64` count of nanoseconds since 1970-01-01T00:00Z. Nanoseconds rather than
        `f64` seconds, which resolve only about 0.24 µs near the present and would make Python's
@@ -99,7 +106,8 @@ the host reach each language's own exceptions?
 3. **Errors are host-neutral.** A host operation that fails raises the library exception class
    `IrExceptionClass.IoError`. Its fields are:
    - a `Kind` of `IrIoErrorKind`: `NotFound`, `PermissionDenied`, `AlreadyExists`, `IsADirectory`,
-     `NotADirectory`, `InvalidData` (a byte that does not decode) and `Other`;
+     `NotADirectory`, `InvalidData` (a byte that does not decode), `ValueTooLarge` (POSIX's
+     `EOVERFLOW`), `InvalidArgument` (POSIX's `EINVAL`) and `Other`;
    - the `Path` it concerns, or none;
    - the platform's message.
 

@@ -269,9 +269,10 @@ Eval KwEval
 # ---------------------------------------------------------------- Declarations in statements
 
 @replace VariableList[List<VbsDimVar>]: f=&&(Variable) r=(',' v=&&(Variable) { v })* { Gathered(f, r) }
-@replace Variable[VbsDimVar]: n=&&(VariableName) d=Dimensions? { new VbsDimVar(n.Text, d?.Bound, d is not null, n.Line, n.Column) }
-@replace Dimensions[VbsDimensions]: '(' b=Bound? &&(ExpectedClose) { new VbsDimensions(b) }
-@replace Bound[VbsExpr]: !')' e=&&(Expression) m=(',' (!')' ANYTOKEN)*)? { this.Bound(e, m is not null) }
+@replace Variable[VbsDimVar]: n=&&(VariableName) d=Dimensions? { new VbsDimVar(n.Text, d?.Bounds ?? [], d is not null, n.Line, n.Column) }
+@replace Dimensions[VbsDimensions]: '(' b=UpperBounds? &&(ExpectedClose) { new VbsDimensions(b ?? []) }
+@replace Bound[VbsExpr]: e=&&(Expression) { e }
+UpperBounds[List<VbsExpr>]: !')' f=&&(Bound) r=(',' e=&&(Bound) { e })* { Gathered(f, r) }
 
 # ---------------------------------------------------------------- Statements
 
@@ -316,9 +317,10 @@ Eval KwEval
 @replace WendBlock[List<VbsStmt>]: s=WendLine* Blanks? { s }
 @replace WendLine[VbsStmt]: Blanks? !EOF !'Wend' s=&&(Statement) &&(EndStatement) { s }
 
-# If: on one line when anything but the end of the line follows Then, a block otherwise.
+# If: on one line when anything but the end of the line follows Then, a block otherwise. A single-line If
+# may end with End If, after its last statement or a ':', as cscript takes it (#1879).
 @replace IfForm[VbsIfShape]:
-    | !LINEEND t=&&(SingleIf) e=('Else' x=&&(Inline) { x })? { new VbsIfShape(t, [], e) }
+    | !LINEEND t=&&(SingleIf) e=('Else' x=&&(Inline) { x })? ('End' 'If')? { new VbsIfShape(t, [], e) }
     | t=&&(IfBlock) i=ElseIfPart* e=ElsePart? &&(ExpectedEnd) &&(IfClose) { new VbsIfShape(t, i, e) }
 @replace IfBlock[List<VbsStmt>]: s=IfLine* Blanks? { s }
 @remove IfPart
@@ -329,9 +331,9 @@ Eval KwEval
 @replace IfClose[VBScriptToken]: 'If' | &&(HERE) { this.Expected("'If'") }
 
 # The statements of a single-line If's branch, up to the end of the line (or Else, after Then), ':' between.
-@replace SingleIf[List<VbsStmt>]: ':'* f[List<VbsStmt>]=(!LINEEND !'Else' s=&&(Statement) r=(':'+ !LINEEND !'Else' x=&&(Statement) { x })* ':'* { Gathered(s, r) })? { f ?? [] }
+@replace SingleIf[List<VbsStmt>]: ':'* f[List<VbsStmt>]=(!LINEEND !'Else' s=&&(Statement) r=(':'+ !LINEEND !'Else' !('End' 'If') x=&&(Statement) { x })* ':'* { Gathered(s, r) })? { f ?? [] }
 @remove SingleThen
-@replace Inline[List<VbsStmt>]: ':'* f[List<VbsStmt>]=(!LINEEND s=&&(Statement) r=(':'+ !LINEEND x=&&(Statement) { x })* ':'* { Gathered(s, r) })? { f ?? [] }
+@replace Inline[List<VbsStmt>]: ':'* f[List<VbsStmt>]=(!LINEEND s=&&(Statement) r=(':'+ !LINEEND !('End' 'If') x=&&(Statement) { x })* ':'* { Gathered(s, r) })? { f ?? [] }
 
 # Select Case: arms after Case, Case Else last, up to End Select.
 @replace SelectArms[VbsSelectShape]: a=CaseArm* e=CaseElse? &&(ExpectedEnd) &&(SelectClose) { new VbsSelectShape(a, e) }
@@ -421,7 +423,7 @@ Eval KwEval
 @add ExpectedError[VBScriptToken]: 'Error' | &&(HERE) { this.Expected("'Error'") }
 
 @add ConstantName[VBScriptToken]: IDENT | &&(HERE) { this.Expected("constant name") }
-@add VariableName[VBScriptToken]: t=IDENT { this.Named(t) } | &&(HERE) { this.Named(this.Expected("variable name")) }
+@add VariableName[VBScriptToken]: t=IDENT { t } | &&(HERE) { this.Expected("variable name") }
 @add ProcedureName[VBScriptToken]: IDENT | &&(HERE) { this.Expected("procedure name") }
 @add ParameterName[VBScriptToken]: IDENT | &&(HERE) { this.Expected("parameter name") }
 @add ClassName[VBScriptToken]: IDENT | &&(HERE) { this.Expected("class name") }

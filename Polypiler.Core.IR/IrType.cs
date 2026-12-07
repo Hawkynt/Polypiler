@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using Polypiler.Core.IR.Strings;
 
 namespace Polypiler.Core.IR;
 
@@ -149,6 +150,14 @@ public enum IrTypeKind {
   Union,
 
   /// <summary>
+  /// An immutable string of code units of an encoding, <c>string&lt;enc&gt;</c> (#379): its
+  /// <see cref="IrType.Encoding"/> says what the units are and <see cref="IrType.Validated"/> whether the
+  /// units are known to be well formed. It is a value, never <c>null</c>; every index and length of it
+  /// names its unit. <c>docs/reference/encoded-strings.md</c> states what its operations mean.
+  /// </summary>
+  EncodedString,
+
+  /// <summary>
   /// A cursor (#1870), <c>cursor&lt;T&gt;</c>: a reference to one position in a lazy sequence of
   /// values of its <see cref="IrType.Element"/> type, which stays where the last step left it and which
   /// no loop closes (<see cref="IrCursorOp"/>). C#'s <c>IEnumerator&lt;T&gt;</c>, an iterator object of
@@ -287,6 +296,21 @@ public sealed record IrType {
 
   /// <summary>An immutable sequence of UTF-16 code units, written <c>str</c>: a reference, which may be <c>null</c> (#1370).</summary>
   public static IrType String { get; } = new(IrTypeKind.String, null);
+
+  /// <summary>An immutable string of code units of an encoding (<see cref="IrTypeKind.EncodedString"/>): <c>string&lt;utf8&gt;</c>, or <c>string&lt;utf16le&gt;[unvalidated]</c> when its units need not be well formed.</summary>
+  /// <param name="encoding">The encoding.</param>
+  /// <param name="validated">Whether every value of the type is well formed in the encoding.</param>
+  /// <returns>The type.</returns>
+  public static IrType EncodedString(TextEncoding encoding, bool validated) => new(IrTypeKind.EncodedString, null) { Encoding = encoding, Validated = validated };
+
+  /// <summary>The encoding of an <see cref="IrTypeKind.EncodedString"/>, otherwise <see langword="null"/>.</summary>
+  public TextEncoding? Encoding { get; private init; }
+
+  /// <summary>Whether every value of an <see cref="IrTypeKind.EncodedString"/> is well formed; <see langword="false"/> of every other type.</summary>
+  public bool Validated { get; private init; }
+
+  /// <summary>Whether the type is a string of an encoding (<see cref="IrTypeKind.EncodedString"/>), not the UTF-16 <see cref="String"/>.</summary>
+  public bool IsEncodedString => this.Kind == IrTypeKind.EncodedString;
 
   /// <summary>The array type with the given element type.</summary>
   /// <param name="element">The type of every element.</param>
@@ -608,6 +632,7 @@ public sealed record IrType {
       : this.Signature is { } signature ? signature.ToString()
       : this.UnionType is { } union ? union.ToString()
       : this.IsString ? "str"
+      : this.Encoding is { } encoding ? $"string<{TextEncodings.Name(encoding)}>{(this.Validated ? "" : "[unvalidated]")}"
       : this.Element is null ? this.Kind.ToString().ToLowerInvariant()
       : this.Kind == IrTypeKind.Span ? $"span<{this.Element}>"
       : this.Kind == IrTypeKind.ReadOnlySpan ? $"readonly span<{this.Element}>"

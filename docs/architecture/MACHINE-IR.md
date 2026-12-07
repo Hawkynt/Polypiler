@@ -269,6 +269,30 @@ is the `IDisassembler` of the ISA `mos6502`, mode `nmos`.
   (`pb-compiler-matrix.txt`), and the fuzz target `mos6502-decode` checks that any bytes give
   instructions or one decoder diagnostic.
 
+`Mos6502Semantics` ([#1027](https://github.com/Hawkynt/Polypiler/issues/1027)) is the `IInstructionSemantics`
+of `mos6502`. It gives 54 of the 56 documented mnemonics their meaning in MachineIR; `ADC` and `SBC` with the
+decimal mode are [#1026](https://github.com/Hawkynt/Polypiler/issues/1026) and are `PLY3415` here.
+- **State.** Only the names of `spec/machine/mos6502.yaml`: the registers `A X Y SP` as `u8`, and the
+  flags `N V D I Z C`, each read and written on its own. An instruction writes only the flags it defines,
+  and never makes one undefined.
+- **Memory.** Every memory operand is a `Load.u8` or `Store.u8` at a computed `u16` address, in bus order:
+  pointer low byte, pointer high byte, operand, store. Whether the address is RAM, ROM or a device is the
+  region classifier's decision, not this one's. Dummy bus accesses are not modelled.
+- **Addresses.** `EffectiveAddress` computes all 13 modes. Page-zero indexing and the pointer fetches of
+  `(zp,X)` and `(zp),Y` stay inside page zero, absolute indexing wraps at 65536, and `JMP (p)` keeps the
+  NMOS defect: its high byte comes from `(p & 0xFF00) | ((p + 1) & 0xFF)`.
+- **Stack.** A push stores at `0x0100 + SP` and then decrements `SP`; a pull increments first. `PHP` and
+  `BRK` push `N V 1 1 D I Z C`, and `PLP` and `RTI` ignore bits 4 and 5 (`StatusByte` packs and unpacks the
+  byte). `JSR` pushes its own address + 2, high byte first, and `RTS` adds one to what it pulls.
+- **Fragment.** A fragment has no terminator; `Flow` and `Targets` are the decoder's. Where the successor
+  is computed, the last value of the fragment names it: the condition of a branch (taken when true), the
+  address of `JMP (p)`, the return address of `RTS` and `RTI`, or the handler `BRK` reads from `0xFFFE`.
+  `BRK` ends with `MachineTrap[kind=breakpoint, resumes=false]`. Value names carry the instruction's
+  address (`%mC000_0`), so fragments can be joined without renaming.
+- **Checks.** The vendored sample of SingleStepTests/65x02 (`tests/fixtures/retro/singlestep/6502`, 200
+  cases for each of the 135 opcodes, pinned by `singlestep.lock`) is run through the machine interpreter.
+  Each case must reach the published registers, flags, `PC` and RAM bytes.
+
 ## Discovery
 
 `Polypiler.Core.BinaryFormats.Discovery` finds functions, blocks and code bytes by recursive traversal
