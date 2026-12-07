@@ -509,15 +509,19 @@ public sealed partial class TranslateCommand : ICliCommand {
   /// every change of a target pass is written to the error stream as a note, as the rules are.
   /// </summary>
   private static int Emit(IrModule module, IReadOnlyDictionary<string, string> options, CliContext context, Backend backend, Record? record = null) {
-    // An optional of several missing values (#2029) only where the target writes it: natively or as a struct.
+    // An optional of several missing values (#2029) is written natively or as a struct where the target
+    // writes it, and as a variant, which holds the missing values as tags of their own, everywhere else.
     // A field of such a type is not lowered yet, so every backend refuses it.
-    var refusals = backend.WritesMissingSets ? IrMissingSets.FieldRefusals(module, backend.Name) : IrMissingSets.Refusals(module, backend.Name);
+    var refusals = backend.WritesMissingSets ? IrMissingSets.FieldRefusals(module, backend.Name) : IrMissingSets.VariantRefusals(module, backend.Name);
     if (refusals.Count > 0) {
       foreach (var refusal in refusals)
         context.Report(refusal);
 
       return UnsupportedConstruct;
     }
+
+    if (!backend.WritesMissingSets)
+      module = IrMissingSets.ToVariants(module);
 
     try {
       module = backend.Lower(module, options);
