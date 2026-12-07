@@ -47,6 +47,7 @@ internal sealed partial class VbaLowerer {
     => ReferenceEquals(info, this._dictionary) ? "Dictionary"
       : ReferenceEquals(info, this._fileSystem) ? "FileSystemObject"
       : ReferenceEquals(info, this._textStream) ? "TextStream"
+      : ReferenceEquals(info, this._adoStream) ? "Stream"
       : ReferenceEquals(info, this._arrayList) ? "ArrayList"
       : this.RegExpTypeName(info) ?? this.FileObjectTypeName(info) ?? info.Type.Name;
 
@@ -88,6 +89,7 @@ internal sealed partial class VbaLowerer {
   private ClassInfo? Created(string progId)
     => string.Equals(progId, "Scripting.Dictionary", StringComparison.OrdinalIgnoreCase) ? this._dictionary
       : string.Equals(progId, "Scripting.FileSystemObject", StringComparison.OrdinalIgnoreCase) ? this._fileSystem
+      : string.Equals(progId, "ADODB.Stream", StringComparison.OrdinalIgnoreCase) ? this._adoStream
       : string.Equals(progId, "System.Collections.ArrayList", StringComparison.OrdinalIgnoreCase) ? this._arrayList
       : string.Equals(progId, "VBScript.RegExp", StringComparison.OrdinalIgnoreCase) ? this._regExp
       : null;

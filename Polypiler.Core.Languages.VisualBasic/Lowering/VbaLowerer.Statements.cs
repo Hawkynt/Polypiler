@@ -1021,7 +1021,7 @@ internal sealed partial class VbaLowerer {
     // A dynamic array that is a field of the class the procedure belongs to (#1890).
     if (item.Target is VbaName bare && this.IsClassName(bare.Name) && this._class!.Fields.TryGetValue(bare.Name, out var own) && own.Type.IsArray) {
       var me = new IrLocalRef(this._me!);
-      return this.Resized(own.Type, item, preserve, line, () => new IrFieldLoad(me, own.Field), created => new IrFieldStore(me, own.Field, created));
+      return [.. this.Resized(own.Type, item, preserve, line, () => new IrFieldLoad(me, own.Field), created => new IrFieldStore(me, own.Field, created)), .. this.FieldAllocated(me, own.Field, true)];
     }
     if (item.Target is not VbaName name || this.Lookup(name.Name) is not { Type.IsArray: true } variable)
       throw this.Unresolved(line, "ReDim of something that is no array variable");

@@ -279,6 +279,9 @@ internal sealed partial class VbaLowerer {
         this.WriteBack(signature, index, passed, after, roots, line);
       if (signature.Source is { } source && this.Releases(source.Name, index))
         this.PassReleased(signature, index, index < arguments.Count ? arguments[index] : null, places[index] is not null, after, line);
+      // A dynamic array passed by reference to a procedure that releases none may come back sized (#1892).
+      else if (places[index] is not null && index < arguments.Count && arguments[index] is VbaName sized)
+        after.AddRange(this.Allocated(sized.Name, true));
     }
 
     if (signature.Name.StartsWith("Ply", StringComparison.Ordinal) && this._helperSignatures.ContainsKey(signature.Name))
