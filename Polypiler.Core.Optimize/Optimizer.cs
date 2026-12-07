@@ -191,7 +191,8 @@ public static class Optimizer {
 
     private void Applied(IrRule rule, string position) {
       applications.Add(new(rule.Id, rule.Name, this._function.Name, position));
-      remarks.Add(new AppliedRemark(rule.Id, new(this._function.Name, position), this._context.ReportApplication()));
+      var (proof, detail) = this._context.ReportApplication();
+      remarks.Add(new AppliedRemark(rule.Id, new(this._function.Name, position), proof, detail));
       if (!options.Verify)
         return;
 

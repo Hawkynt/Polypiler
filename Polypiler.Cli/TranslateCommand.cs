@@ -105,6 +105,7 @@ public sealed partial class TranslateCommand : ICliCommand {
   private const string ExplainOpt = "--explain-opt";
   private const string Compat = "--compat";
   private const string TypeReportOption = "--type-report";
+  private const string RemarksOption = "--remarks";
   private const string Instantiate = "--instantiate";
   private const string Bind = "--bind";
   private const string RustVersion = "--rust-version";
@@ -146,6 +147,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     [DisableOpt] = "optimizations not to apply",
     [ExplainOpt] = "write every optimization applied to standard error",
     [Compat] = "the compatibility contract: semantic (the default) keeps what the source language defines, hardware also the width of every memory access (ADR 0014)",
+    [RemarksOption] = "write every rewrite the rules applied or refused, with its proof or its reason code, as JSON, to a file or to standard output for -",
     [TypeReportOption] = "write how statically typed the translation is, as JSON, to a file or to standard output for -",
     [Export] = "JavaScript, MSIL and JVM: the functions or methods to translate",
     [ExplainTypes] = "JavaScript: write why every value has its type to standard output",
@@ -196,7 +198,7 @@ public sealed partial class TranslateCommand : ICliCommand {
   public string Description => "translate a source file into another language; a prototype for small subsets of its languages, see the README for the planned interface";
 
   /// <summary>The options of the pass pipeline, which every pair of languages takes.</summary>
-  private static readonly OptionSpec[] _pipeline = [new(Opt, "<none|default>"), new(DisableOpt, "<O####>[,<O####>...]"), new(ExplainOpt, null), new(Compat, "<semantic|hardware>"), new(TypeReportOption, "<path|->")];
+  private static readonly OptionSpec[] _pipeline = [new(Opt, "<none|default>"), new(DisableOpt, "<O####>[,<O####>...]"), new(ExplainOpt, null), new(Compat, "<semantic|hardware>"), new(TypeReportOption, "<path|->"), new(RemarksOption, "<path|->")];
 
   /// <summary>The source languages; another one is another entry.</summary>
   private static readonly Frontend[] _frontends = [
@@ -348,8 +350,10 @@ public sealed partial class TranslateCommand : ICliCommand {
     if (UnusedBinding(module, options) is { } unused)
       return Refuse(context, unused);
 
-    var (optimized, applications) = Optimized(file, module, options, context, backend);
+    var (optimized, applications, remarks) = Optimized(file, module, options, context, backend);
     if (options.TryGetValue(TypeReportOption, out var report) && !WriteTypeReport(report, optimized, frontend.Name, context))
+      return (int)ExitCode.EnvironmentError;
+    if (options.TryGetValue(RemarksOption, out var path) && !WriteReport(path, RemarkReport.Json(remarks), context))
       return (int)ExitCode.EnvironmentError;
     return Emit(optimized, options, context, backend, new Record(file, bytes, frontend.Name, caveats, applications, frontend.ImportBytes is not null));
   }
@@ -426,7 +430,7 @@ public sealed partial class TranslateCommand : ICliCommand {
   /// Runs the pass pipeline on an imported module with the options of the command line; with
   /// <c>--explain-opt</c> every rule application is written to the error stream as a note.
   /// </summary>
-  private static (IrModule Module, IReadOnlyList<RuleApplication> Applications) Optimized(string file, IrModule module, IReadOnlyDictionary<string, string> options, CliContext context, Backend backend) {
+  private static (IrModule Module, IReadOnlyList<RuleApplication> Applications, IReadOnlyList<RewriteRemark> Remarks) Optimized(string file, IrModule module, IReadOnlyDictionary<string, string> options, CliContext context, Backend backend) {
     var disabled = options.TryGetValue(DisableOpt, out var list) ? list.Split(',').ToHashSet() : [];
     // The specialization of the arbitrary-precision integer is required: it runs at every level, --opt none too.
     var specialized = Registry.Runs(PyIntSpecialization.Id, LevelOf(options)!.Value, disabled) ? PyIntSpecialization.Run(module) : new OptimizationResult(module, []);
@@ -443,14 +447,14 @@ public sealed partial class TranslateCommand : ICliCommand {
     IReadOnlyList<RuleApplication> applications = [.. specialized.Applications, .. result.Applications];
     ReportRuleFailures(result, context);
     if (options.ContainsKey(ExplainOpt)) {
-      foreach (var application in applications)
+      foreach (var application in specialized.Applications)
         context.Note($"{file}: opt {application}");
 
-      foreach (var note in result.Notes)
-        context.Note($"{file}: opt {note}");
+      foreach (var line in RemarkReport.Lines(result))
+        context.Note($"{file}: opt {line}");
     }
 
-    return (result.Module, applications);
+    return (result.Module, applications, result.Remarks);
   }
 
   /// <summary>
@@ -476,8 +480,11 @@ public sealed partial class TranslateCommand : ICliCommand {
   /// Writes the static-typing report of a translation (ADR 0300 decision 7) to a file, or to standard
   /// output for <c>-</c>; a path that cannot be written is <c>PLY0005</c>, and nothing is written then.
   /// </summary>
-  private static bool WriteTypeReport(string path, IrModule module, string language, CliContext context) {
-    var json = TypeReport.Json(module, _semantics.GetValueOrDefault(module.DynamicSemantics ?? language));
+  private static bool WriteTypeReport(string path, IrModule module, string language, CliContext context)
+    => WriteReport(path, TypeReport.Json(module, _semantics.GetValueOrDefault(module.DynamicSemantics ?? language)), context);
+
+  /// <summary>Writes a JSON report to a file, or to standard output for <c>-</c>; a path that cannot be written is <c>PLY0005</c>, and nothing is written then.</summary>
+  private static bool WriteReport(string path, string json, CliContext context) {
     if (path == "-") {
       context.Output.Write(json);
       return true;
@@ -1274,7 +1281,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     var input = InputPath(output, context.Resolve(record.File));
     List<string> command = ["translate", input, From, options[From], To, options[To], Output, "."];
     // The report of the static typing is no part of the output, and its path no path of it.
-    foreach (var (name, value) in options.Where(option => !_required.Contains(option.Key) && option.Key != TypeReportOption))
+    foreach (var (name, value) in options.Where(option => !_required.Contains(option.Key) && option.Key is not (TypeReportOption or RemarksOption)))
       command.AddRange(name is ExplainOpt or ExplainTypes or TypedArrays or AllowUnsafe ? [name] : [name, value]);
 
     command.AddRange(context.ContributedArguments);
