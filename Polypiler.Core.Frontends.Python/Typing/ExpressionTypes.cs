@@ -236,7 +236,7 @@ internal static class ExpressionTypes {
     var index = subscript.Node("slice")!;
     if (index.Is("Slice"))
       return target.Kind switch {
-        PyKind.List or PyKind.Str or PyKind.Bytes or PyKind.ByteArray => target,
+        PyKind.List or PyKind.Str or PyKind.Bytes or PyKind.ByteArray or PyKind.Range => target,
         PyKind.Table => PyType.List(target.Element!),
         _ => PyType.Unknown
       };

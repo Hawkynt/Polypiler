@@ -276,6 +276,9 @@ internal sealed partial class FunctionLowering {
         return Not(new IrIsNull(value.Value));
       case PyKind.Tuple when value.Value is IrLocalRef or IrStructNew { Arguments.Count: 0 }:
         return Bool(value.Type.Items.Count > 0);
+      case PyKind.Range:
+        // A range is true when it has a value; its truth never overflows, as its len can (range_bool).
+        return Binary(IrBinaryOp.NotEqual, this.Effect(this.Helpers.RangeCount(value.Value)), Big(0));
       default:
         throw new Refusal(this.File.At(this.Function.Node, PythonFrontend.UnsupportedDescriptor, $"'the truth of a value of the type {value.Type}' is not supported by the Python frontend"));
     }
@@ -550,6 +553,13 @@ internal sealed partial class FunctionLowering {
     if (a.IsBytes && b.IsBytes)
       return this.Effect(this.Helpers.BytesEqual(left.Value, right.Value));
 
+    // A range equals no list and no tuple, whatever their elements (#780): both are evaluated, the answer is no.
+    if (left.Type.Kind == PyKind.Range != (right.Type.Kind == PyKind.Range) && (left.Type.Kind is PyKind.List or PyKind.Tuple || right.Type.Kind is PyKind.List or PyKind.Tuple)) {
+      this.Kept(node, left, this._effects);
+      this.Kept(node, right, this._effects);
+      return Bool(false);
+    }
+
     // A set equals a frozenset of the same elements.
     if (left.Type != right.Type && !(left.Type.Kind == PyKind.List && right.Type.Kind == PyKind.List && PyTypes.Join(left.Type, right.Type) is not null)
         && !(left.Type.Kind == PyKind.Set && right.Type.Kind == PyKind.Set && left.Type.Element == right.Type.Element))
@@ -585,6 +595,8 @@ internal sealed partial class FunctionLowering {
         return this.Effect(this.Helpers.DictEqual(left, right, PyTypes.Ir(type), (x, y) => this.ElementEquality(node, x, y, type.Element!)));
       case PyKind.Set:
         return this.Effect(this.Helpers.SetEqual(left, right, PyTypes.Ir(type)));
+      case PyKind.Range:
+        return this.Effect(this.Helpers.RangeEqual(left, right));
       case PyKind.Object when type.Class!.Kind == ClassKind.Plain:
         return this.Effect(this.Rich(node, "Eq", left, type.Class, right, type.Class));
       case PyKind.Object:
@@ -654,6 +666,9 @@ internal sealed partial class FunctionLowering {
         return this.Effect(this.Helpers.StrContains(element.Value, sequence.Value));
       case PyKind.Bytes or PyKind.ByteArray when ExpressionTypes.Value(element.Type) is { Kind: PyKind.Int or PyKind.Bool }:
         return this.Effect(this.Helpers.BytesContains(this.Integer(this.Plain(element, node)).Item1, sequence.Value));
+      // An int in a range is computed from its bounds, as CPython's range_contains_long does.
+      case PyKind.Range when ExpressionTypes.Value(element.Type) is { Kind: PyKind.Int or PyKind.Bool }:
+        return this.Effect(this.Helpers.RangeContains(this.Integer(this.Plain(element, node)).Item1, sequence.Value));
       case PyKind.List or PyKind.Table:
         var type = sequence.Type.Element!;
         var probe = this.Coerce(element, type, node);

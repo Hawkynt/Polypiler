@@ -131,6 +131,7 @@ internal sealed partial class FunctionLowering {
       PyKind.Bytes or PyKind.ByteArray => (this.Effect(this.Helpers.BytesGet(container.Value, integer)), PyType.Int),
       PyKind.Table => (this.Effect(this.Helpers.ArrayGet(container.Value, integer, PyTypes.Ir(container.Type))), container.Type.Element!),
       PyKind.Str => (this.Effect(this.Helpers.StrGet(container.Value, integer)), PyType.Str),
+      PyKind.Range => (this.Effect(this.Helpers.RangeItem(container.Value, integer)), PyType.Int),
       _ => throw this.Unsupported(at, $"an index of a value of the type {container.Type}")
     };
   }
@@ -173,6 +174,8 @@ internal sealed partial class FunctionLowering {
         return (Convert(IrType.I64, this.Length32(value)), PyType.Int);
       case PyKind.Tuple when value.Value is IrLocalRef or IrStructNew { Arguments.Count: 0 }:
         return (Int(value.Type.Items.Count), PyType.Int);
+      case PyKind.Range:
+        return (this.Effect(this.Helpers.RangeLength(value.Value)), PyType.Int);
       case PyKind.StructTime when value.Value is IrLocalRef:
         return (Int(PyStructTime.Fields.Count), PyType.Int);
       case PyKind.Object when value.Type.Class!.IrMethods.TryGetValue("__len__", out var length):
@@ -238,6 +241,10 @@ internal sealed partial class FunctionLowering {
       bounds.Add(Bool(true));
       bounds.Add(this.Integer(this.Plain(value, bound)).Item1);
     }
+
+    // A slice of a range is a range, its bounds computed rather than its values copied.
+    if (container.Type.Kind == PyKind.Range)
+      return (this.Effect(this.Helpers.RangeSlice(container.Value, bounds)), PyType.Range);
 
     var type = container.Type.Kind == PyKind.Table ? PyType.List(container.Type.Element!) : container.Type;
     if (container.Type.Kind is not (PyKind.List or PyKind.Str or PyKind.Bytes or PyKind.ByteArray or PyKind.Table))
@@ -366,8 +373,10 @@ internal sealed partial class FunctionLowering {
   /// </summary>
   private IrExpr Sequence(PyNode at, (IrExpr Value, PyType Type) source) {
     switch (source.Type.Kind) {
-      case PyKind.Iterator or PyKind.Range:
+      case PyKind.Iterator:
         return source.Value;
+      case PyKind.Range:
+        return this.Effect(this.Helpers.RangeItems(source.Value));
       case PyKind.Cursor:
         return IrCursors.Of(IrCursorOp.Rest, source.Value);
       case PyKind.List:
@@ -405,6 +414,27 @@ internal sealed partial class FunctionLowering {
     return new IrSequence(IrSequenceOp.Select, IrType.Sequence(IrType.BigInt, sequence.Type.Restartable), [sequence, exact]);
   }
 
+  /// <summary>The start, stop and step of <c>range(...)</c>, each an exact <c>int</c>; any other argument raises <c>TypeError</c>.</summary>
+  private (IrExpr Start, IrExpr Stop, IrExpr Step) RangeBounds(PyNode call) {
+    var bounds = call.Nodes("args").Select(argument => {
+      var value = this.Value(argument);
+      return ExpressionTypes.Value(value.Type) is { Kind: PyKind.Int or PyKind.Bool }
+        ? this.Integer(this.Plain(value, argument)).Item1
+        : throw this.Refuse(argument, PythonFrontend.UnsupportedIterationDescriptor, $"iteration over '{this.Quote(call)}' is not supported: a {value.Type} argument raises TypeError");
+    }).ToList();
+    return bounds.Count switch {
+      1 => (Big(0), bounds[0], Big(1)),
+      2 => (bounds[0], bounds[1], Big(1)),
+      _ => (bounds[0], bounds[1], bounds[2])
+    };
+  }
+
+  /// <summary><c>range(...)</c> as a value (#780): its start, stop and step, which <c>len</c>, an index, a slice and <c>in</c> read.</summary>
+  private (IrExpr, PyType) RangeValue(PyNode call) {
+    var (start, stop, step) = this.RangeBounds(call);
+    return (this.Effect(this.Helpers.RangeOf(start, stop, step)), PyType.Range);
+  }
+
   /// <summary>
   /// An iterable as a lazy sequence, the built-ins that make one included: <c>range</c>,
   /// <c>enumerate</c>, <c>zip</c>, <c>reversed</c>, <c>map</c>, <c>filter</c>, an enum class and a
@@ -414,23 +444,14 @@ internal sealed partial class FunctionLowering {
     var arguments = iterable.Nodes("args");
     switch (this.BuiltinCall(iterable)) {
       case "range" when arguments.Count is >= 1 and <= 3 && iterable.Nodes("keywords").Count == 0:
-        var bounds = arguments.Select(argument => {
-          var value = this.Value(argument);
-          return ExpressionTypes.Value(value.Type) is { Kind: PyKind.Int or PyKind.Bool }
-            ? this.Integer(this.Plain(value, argument)).Item1
-            : throw this.Refuse(argument, PythonFrontend.UnsupportedIterationDescriptor, $"iteration over '{this.Quote(iterable)}' is not supported: a {value.Type} argument raises TypeError");
-        }).ToList();
-        var (start, stop, step) = bounds.Count switch {
-          1 => (Big(0), bounds[0], (IrExpr)Big(1)),
-          2 => (bounds[0], bounds[1], Big(1)),
-          _ => (bounds[0], bounds[1], bounds[2])
-        };
-        return (this.Effect(this.Helpers.Range(start, stop, step)), PyType.Range);
+        // Taken apart at once, a range is never a value: its values, lazily.
+        var (start, stop, step) = this.RangeBounds(iterable);
+        return (this.Effect(this.Helpers.Range(start, stop, step)), PyType.Iterator(PyType.Int));
       case "enumerate" when arguments.Count is 1 or 2 && iterable.Nodes("keywords").Count == 0:
         var source = this.Iterable(arguments[0]);
         var first = arguments.Count == 2 ? this.Integer(this.Plain(this.Value(arguments[1]), arguments[1])).Item1 : Big(0);
         var pair = PyType.Tuple([PyType.Int, source.Type.Element!]);
-        return (this.Effect(this.Helpers.Enumerate(source.Value, first, PyTypes.Ir(source.Type), PyTypes.Ir(pair))), PyType.Iterator(pair));
+        return (this.Effect(this.Helpers.Enumerate(source.Value, first, source.Value.Type, PyTypes.Ir(pair))), PyType.Iterator(pair));
       case "zip" when arguments.Count == 2 && iterable.Nodes("keywords").Count == 0:
         var left = this.Once(this.Iterable(arguments[0]));
         var right = this.Value(arguments[1]);
