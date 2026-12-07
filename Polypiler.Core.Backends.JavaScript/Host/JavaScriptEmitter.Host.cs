@@ -14,6 +14,16 @@ public static partial class JavaScriptEmitter {
     /// process refuses it, once per operation.
     /// </summary>
     private JsExpression Host(IrHost operation) {
+      if (IrHostOperations.IsZoneRecord(operation.Op)) {
+        // Neither Intl nor the offsets give the zone file's type record (#2077): Dublin keeps daylight time in winter, and Intl's short names are no abbreviations.
+        var refusal = IrHostOperations.Refusal(operation.Op, this._profile.LevelName);
+        if (this._refused.Add(refusal))
+          this._problems.Add(InexpressibleDescriptor.At(refusal));
+
+        this.Text(operation.Arguments[0]);
+        return new JsNull();
+      }
+
       if (IrHostOperations.IsClock(operation.Op))
         return this.Clock(operation);
 

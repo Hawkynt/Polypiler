@@ -80,6 +80,9 @@ internal sealed partial class FunctionLowering {
     if (this.Scope.LibraryModule(subscript.Node("value")!) == "os.environ")
       return (this.Effect(this.Helpers.OsEnvironItem(this.EnvironmentKey(index))), PyType.Str);
 
+    if (this.IsTimeValue(subscript.Node("value")!, "tzname") && Constants.Integer(index) is { } which && which >= -2 && which < 2)
+      return (this.Effect(this.Helpers.TimeZoneName(which == 1 || which == -1)), PyType.Str);
+
     var container = index.Is("Slice") ? this.Value(subscript.Node("value")!) : this.TakenApart(subscript.Node("value")!);
     if (index.Is("Slice"))
       return this.Slice(subscript, container, index);

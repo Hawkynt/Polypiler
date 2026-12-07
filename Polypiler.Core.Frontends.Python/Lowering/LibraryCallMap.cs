@@ -31,7 +31,7 @@ internal static class LibraryCallMap {
     ["sys.stderr"] = ["write", "flush"],
     // The clock of the host (#2068) and the calendar on it (#2069).
     ["time"] = ["time", "time_ns", "monotonic", "monotonic_ns", "perf_counter", "perf_counter_ns", "sleep",
-      "struct_time", "gmtime", "localtime", "mktime", "asctime", "ctime", "strftime"]
+      "struct_time", "gmtime", "localtime", "mktime", "asctime", "ctime", "strftime", "tzname", "daylight", "timezone", "altzone"]
   };
 
   /// <summary>Whether a module is one of the standard library the import knows.</summary>
@@ -100,13 +100,28 @@ internal static class LibraryCallMap {
     _ => null
   };
 
+  /// <summary>
+  /// The type of a value of <c>time</c> that names the zone (#2077): <c>tzname</c>, a tuple of two
+  /// <c>str</c>, and <c>daylight</c>, <c>timezone</c> and <c>altzone</c>; <see langword="null"/> for a function.
+  /// </summary>
+  public static PyType? TimeValue(string name) => name switch {
+    "tzname" => PyType.Tuple([PyType.Str, PyType.Str]),
+    "daylight" or "timezone" or "altzone" => PyType.Int,
+    _ => null
+  };
+
   /// <summary>The type of a value of the standard library a binding or its attribute names: a constant of <c>math</c>, a value of <c>sys</c>.</summary>
   public static PyType? ValueType(ImportBinding binding, string? attribute) {
     if (Constant(binding, attribute) is { } constant)
       return constant.Type;
 
     var (module, name) = binding.Name is null ? (binding.Module, attribute) : (binding.Module, binding.Name);
-    return binding.User is not null || name is null ? null : module == "sys" ? SysValue(name) : module == "os" ? OsValue(name) : null;
+    return binding.User is not null || name is null ? null : module switch {
+      "sys" => SysValue(name),
+      "os" => OsValue(name),
+      "time" => TimeValue(name),
+      _ => null
+    };
   }
 
   /// <summary>The value of a constant of the standard library: <c>math.pi</c> and its kin; <see langword="null"/> for any other name.</summary>

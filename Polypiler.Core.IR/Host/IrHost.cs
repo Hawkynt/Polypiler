@@ -67,7 +67,20 @@ public enum IrHostOp {
   MonotonicClock,
 
   /// <summary>Waits at least the nanoseconds of its one <c>i64</c> operand; a count below zero waits for none. It stands in an <see cref="IrExprStmt"/>.</summary>
-  Sleep
+  Sleep,
+
+  /// <summary>
+  /// Whether the type of the host's zone in force at the instant of its one <c>i64</c> operand, as
+  /// <see cref="LocalOffset"/> takes it, is daylight saving time, a <c>bool</c> (#2077): the flag of the
+  /// zone file's type record, which offsets cannot tell (Europe/Dublin keeps daylight time in winter).
+  /// </summary>
+  LocalIsDst,
+
+  /// <summary>
+  /// The abbreviation of the type of the host's zone in force at the instant of its one <c>i64</c>
+  /// operand, as <see cref="LocalOffset"/> takes it, a string (#2077): <c>CEST</c>, <c>IST</c>, <c>+04</c>.
+  /// </summary>
+  LocalAbbreviation
 
 }
 
@@ -105,8 +118,8 @@ public static class IrHostOperations {
   /// <returns>Its type; a text file for <see cref="IrHostOp.Open"/>, a string for a read.</returns>
   public static IrType TypeOf(IrHostOp op) => op switch {
     IrHostOp.Arguments => IrType.List(IrType.String),
-    IrHostOp.Environment or IrHostOp.Platform or IrHostOp.Read or IrHostOp.ReadLine => IrType.String,
-    IrHostOp.Exists => IrType.Bool,
+    IrHostOp.Environment or IrHostOp.Platform or IrHostOp.Read or IrHostOp.ReadLine or IrHostOp.LocalAbbreviation => IrType.String,
+    IrHostOp.Exists or IrHostOp.LocalIsDst => IrType.Bool,
     IrHostOp.WallClock or IrHostOp.LocalOffset or IrHostOp.MonotonicClock => IrType.I64,
     IrHostOp.Open => IrHostFiles.TextFileType,
     _ => IrType.Void
@@ -126,15 +139,20 @@ public static class IrHostOperations {
 
   /// <summary>Whether an operation is one of the clock (#2067), which reads or waits for the time.</summary>
   /// <param name="op">The operation.</param>
-  /// <returns><see langword="true"/> for the wall clock, the local offset, the monotonic clock and the sleep.</returns>
-  public static bool IsClock(IrHostOp op) => op is IrHostOp.WallClock or IrHostOp.LocalOffset or IrHostOp.MonotonicClock or IrHostOp.Sleep;
+  /// <returns><see langword="true"/> for the wall clock, the local offset, the monotonic clock, the sleep and the zone's type record.</returns>
+  public static bool IsClock(IrHostOp op) => op is IrHostOp.WallClock or IrHostOp.LocalOffset or IrHostOp.MonotonicClock or IrHostOp.Sleep || IsZoneRecord(op);
+
+  /// <summary>Whether an operation reads the type record of the zone (#2077), which a host may have a clock without.</summary>
+  /// <param name="op">The operation.</param>
+  /// <returns><see langword="true"/> for the DST flag and the abbreviation of the zone.</returns>
+  public static bool IsZoneRecord(IrHostOp op) => op is IrHostOp.LocalIsDst or IrHostOp.LocalAbbreviation;
 
   /// <summary>The types of the operands of an operation that is given no file.</summary>
   /// <param name="op">The operation.</param>
   /// <returns>Their types, in order; a text file for an operation on a file.</returns>
   public static IReadOnlyList<IrType> OperandsOf(IrHostOp op) => op switch {
     IrHostOp.Arguments or IrHostOp.Platform or IrHostOp.WallClock or IrHostOp.MonotonicClock => [],
-    IrHostOp.LocalOffset or IrHostOp.Sleep => [IrType.I64],
+    IrHostOp.LocalOffset or IrHostOp.Sleep or IrHostOp.LocalIsDst or IrHostOp.LocalAbbreviation => [IrType.I64],
     IrHostOp.Exit => [IrType.I32],
     IrHostOp.Read or IrHostOp.ReadLine or IrHostOp.Close => [IrHostFiles.TextFileType],
     IrHostOp.WriteFile => [IrHostFiles.TextFileType, IrType.String],
@@ -180,7 +198,7 @@ public static class IrHostOperations {
   /// <param name="op">The operation.</param>
   /// <param name="profile">The name of the profile.</param>
   /// <returns>The message.</returns>
-  public static string Refusal(IrHostOp op, string profile) => $"host operation '{Name(op)}' cannot be expressed in profile '{profile}': it has no {(IsFile(op) ? "file system" : IsClock(op) ? "clock" : "process")}";
+  public static string Refusal(IrHostOp op, string profile) => $"host operation '{Name(op)}' cannot be expressed in profile '{profile}': it has no {(IsFile(op) ? "file system" : IsZoneRecord(op) ? "zone record" : IsClock(op) ? "clock" : "process")}";
 
   /// <summary>What a backend says of an operation of the clock that it does not write yet.</summary>
   /// <param name="op">The operation.</param>

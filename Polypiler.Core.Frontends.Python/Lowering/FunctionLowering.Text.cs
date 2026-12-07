@@ -39,7 +39,7 @@ internal sealed partial class FunctionLowering {
       case PyKind.Object when value.Type.Class is { IsException: false, IsRecord: true } type:
         return this.Effect(this.ObjectText(at, value.Value, type, repr));
       case PyKind.StructTime:
-        return this.StructTimeText(at, value);
+        return this.StructTimeText(value);
       default:
         throw this.Refuse(at, PythonFrontend.UnsupportedStringDescriptor, $"string operation '{(repr ? "repr" : "str")}() of a value of the type {value.Type}' is not supported by the Python frontend");
     }

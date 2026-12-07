@@ -32,6 +32,9 @@ internal sealed partial class FunctionLowering {
       if (library == "os" && LibraryCallMap.OsValue(name) is { } osType)
         return (this.OsValue(name), osType);
 
+      if (library == "time" && LibraryCallMap.TimeValue(name) is not null)
+        return this.TimeValue(attribute, name);
+
       return LibraryCallMap.Constant(this._module.Imports[owner.Text("id")!], name) is { } constant ? (constant.Value, constant.Type)
         : throw this.Refuse(attribute, PythonFrontend.EscapingFunctionDescriptor, SubsetCheck.Escaping(this.Quote(attribute)) + " (escaping function values: #753)");
     }

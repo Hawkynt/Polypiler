@@ -43,6 +43,9 @@ public static class IrHostEffects {
     [IrHostOp.MonotonicClock] = _ => Reading(_clock),
     // The offset of an instant is a function of the instant and of the zone the environment sets.
     [IrHostOp.LocalOffset] = _ => _environmentRead,
+    // So are the DST flag and the abbreviation of its zone type (#2077).
+    [IrHostOp.LocalIsDst] = _ => _environmentRead,
+    [IrHostOp.LocalAbbreviation] = _ => _environmentRead,
     // A sleep moves both clocks: no read of a clock crosses it.
     [IrHostOp.Sleep] = _ => Writing(_clock)
   };
