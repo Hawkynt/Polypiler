@@ -114,7 +114,10 @@ internal sealed partial class FunctionLowering {
       case "bytes":
         return (this.BytesConstant((byte[])node.Value!), PyType.Bytes);
       case "none":
-        return expected is { Kind: PyKind.Optional } ? (this.None(expected), expected) : (new IrConst(IrType.Void, 0), PyType.None);
+        // None where a variant is held, a parameter hinted with a union of several types (#2128), is the variant's None.
+        return expected is { Kind: PyKind.Optional } ? (this.None(expected), expected)
+          : expected is { Kind: PyKind.Variant } ? (new IrVariantOf(IrVariantTag.Null, null), PyType.Variant)
+          : (new IrConst(IrType.Void, 0), PyType.None);
       default:
         return IntegerConstant(Constants.Integer(node)!.Value);
     }

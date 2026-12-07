@@ -350,7 +350,11 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
       case "AnnAssign" when statement.Node("value") is { } value:
         // A hint completes a value whose own type is incomplete, an empty list: it is the one thing that tells its elements.
         var own = ExpressionTypes.Of(value, scope);
-        if ((own.IsIncomplete || own.Kind == PyKind.None) && TypeHints.Of(statement.Node("annotation")!, this._module) is { } hinted && PyTypes.Join(own, hinted) is { IsIncomplete: false } completed)
+        // A list hinted to hold optional values holds variants (#2139); a list of values a variant holds is that list.
+        if (own.Kind == PyKind.List && TypeHints.Of(statement.Node("annotation")!, this._module) is { Kind: PyKind.List, Element.Kind: PyKind.Variant } variants
+          && (own.IsIncomplete || PyTypes.Dynamic(own.Element!)))
+          this.Target(function, statement.Node("target")!, variants);
+        else if ((own.IsIncomplete || own.Kind == PyKind.None) && TypeHints.Of(statement.Node("annotation")!, this._module) is { } hinted && PyTypes.Join(own, hinted) is { IsIncomplete: false } completed)
           this.Target(function, statement.Node("target")!, completed);
         else
           this.Assign(function, [statement.Node("target")!], value);

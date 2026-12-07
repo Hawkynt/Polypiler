@@ -183,8 +183,12 @@ internal sealed class PyType : IEquatable<PyType> {
   /// <summary>A <c>bytearray</c>.</summary>
   public static PyType ByteArray { get; } = new(PyKind.ByteArray);
 
-  /// <summary>A list of elements of a type.</summary>
-  public static PyType List(PyType element) => new(PyKind.List, element);
+  /// <summary>
+  /// A list of elements of a type. A list of an optional <c>bool</c>, <c>int</c>, <c>float</c> or <c>str</c>
+  /// holds its items as variants, as no collection of the IR holds an optional (#2139, ADR 0300).
+  /// </summary>
+  public static PyType List(PyType element)
+    => new(PyKind.List, element is { Kind: PyKind.Optional, Element.Kind: PyKind.Bool or PyKind.Int or PyKind.Float or PyKind.Str } ? Variant : element);
 
   /// <summary>A tuple of values of the types, in order.</summary>
   public static PyType Tuple(IReadOnlyList<PyType> items) => new(PyKind.Tuple, items: items);

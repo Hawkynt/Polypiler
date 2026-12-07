@@ -31,6 +31,14 @@ internal sealed partial class FunctionLowering {
     if (type.IsIncomplete)
       throw this.Refuse(display, PythonFrontend.MissingTypeDescriptor, $"the type of the elements of '{this.Quote(display)}' is not known; add a type hint such as 'list[int]' to what holds it");
 
+    // A display of values a variant holds, such as [None], where a list of variants is expected is that list (#2139).
+    if (expected is { Kind: PyKind.List, Element.Kind: PyKind.Variant } && type is { Kind: PyKind.List } && PyTypes.Dynamic(type.Element!))
+      type = expected;
+
+    // An optional the IR holds in no collection and no variant holds either, an optional tuple, is refused by name (#2139).
+    if (!PyTypes.Ir(type).IsStorable)
+      throw this.Refuse(display, PythonFrontend.UnsupportedSequenceDescriptor, $"sequence operation 'a list of {type.Element}' is not supported by the Python frontend");
+
     var element = type.Element!;
     var values = display.Nodes("elts").Select(item => this.Coerce(this.Value(item, element), element, item)).ToList();
     return (this.ListOf(values, type), type);
