@@ -392,6 +392,8 @@ public sealed class VisualBasicEmitterTests {
     Assert.That(VisualBasicNaming.Valid("1a", "f"), Is.EqualTo("x1a"));
     Assert.That(VisualBasicNaming.Valid("__", "f"), Is.EqualTo("f"));
     Assert.That(VisualBasicNaming.Valid("Loop", "f"), Is.EqualTo("Loop_"));
+    // Alias is a keyword of Declare, in VBA and in LibreOffice Basic alike: a procedure of that name does not compile.
+    Assert.That(VisualBasicNaming.Valid("Alias", "f"), Is.EqualTo("Alias_"));
     Assert.That(VisualBasicNaming.Valid(new string('a', 300), "f"), Has.Length.EqualTo(255));
     Assert.That(VisualBasicNaming.Free("a", name => name is "a" or "a2"), Is.EqualTo("a3"));
     Assert.That(() => VisualBasicNaming.Module(null!), Throws.ArgumentNullException);
