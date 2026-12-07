@@ -8408,8 +8408,8 @@
     },
     {
       "path": "tests/fixtures/vbscript/golden/Arrays.golden",
-      "sha256": "102420f223eeb9cb9591151aaa1a01a78eda0ef8d4a8a9e009bebe8c69dcd4ad",
-      "bytes": 110503
+      "sha256": "b28418e572370217821404145d960ac5208d3bd220e26deb55ada5f4dcc1e218",
+      "bytes": 119218
     },
     {
       "path": "tests/fixtures/vbscript/golden/Builtins.golden",
