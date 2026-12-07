@@ -6978,8 +6978,8 @@
     },
     {
       "path": "tests/fixtures/ir/host/golden/files.golden.json",
-      "sha256": "4a1fff6b85ab1beac86262bef60bcd8d312a50ba1d0b8c68c6ab65a02bab406d",
-      "bytes": 25072
+      "sha256": "98d8fa50ce4a7c5756e3a0bbe573636565fd638dc459e2c21f6ffe177884dc7d",
+      "bytes": 29700
     },
     {
       "path": "tests/fixtures/javascript/golden/probes.golden",
