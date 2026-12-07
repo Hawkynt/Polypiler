@@ -31,6 +31,9 @@ public sealed record OptimizationResult(IrModule Module, IReadOnlyList<RuleAppli
   /// <summary>Explanations of applications and refusals, each once, as <c>--explain-opt</c> prints them.</summary>
   public IReadOnlyList<string> Notes { get; init; } = [];
 
+  /// <summary>Where a stage ended before its fixed point (#157), in the order it happened.</summary>
+  public IReadOnlyList<OptimizationStop> Stops { get; init; } = [];
+
 }
 
 /// <summary>
@@ -55,19 +58,41 @@ public static class Optimizer {
 
     var rules = options.Rules.Rules.Where(rule => !options.Disabled.Contains(rule.Id)).ToList();
     var functions = module.Functions.ToList();
+    var stops = new List<OptimizationStop>();
+    // The budget of a function is checked before each pass over it; the pass that crosses it completes,
+    // so that the function is what a whole pass left.
+    var budgets = functions.Select(options.Budget.For).ToArray();
+    var spent = new long[functions.Count];
+    var exhausted = new bool[functions.Count];
+    var changed = false;
     for (var pass = 0; pass < options.PassLimit; ++pass) {
       var before = applications.Count;
       // The rules do not look into the body of a block value, nor know what it writes (#1994): a function
       // that holds one stays as it is until legalization takes its block values out.
-      for (var index = 0; index < functions.Count; ++index)
-        if (!IrBlockValues.Holds(functions[index]))
-          functions[index] = new Pass(module with { Functions = functions }, index, rules, options, applications, notes).Run();
+      for (var index = 0; index < functions.Count; ++index) {
+        if (exhausted[index] || IrBlockValues.Holds(functions[index]))
+          continue;
 
-      if (applications.Count == before)
+        if (spent[index] > budgets[index]) {
+          stops.Add(OptimizationStop.Budget(OptimizationStop.RulesStage, functions[index].Name));
+          exhausted[index] = true;
+          continue;
+        }
+
+        var run = new Pass(module with { Functions = functions }, index, rules, options, applications, notes);
+        functions[index] = run.Run();
+        spent[index] += run.Units;
+      }
+
+      changed = applications.Count > before;
+      if (!changed)
         break;
     }
 
-    return new(module with { Functions = functions }, applications) { Notes = [.. notes] };
+    if (changed)
+      stops.Add(OptimizationStop.Cap(OptimizationStop.RulesStage, options.PassLimit));
+
+    return new(module with { Functions = functions }, applications) { Notes = [.. notes], Stops = stops };
   }
 
   /// <summary>One pass over one function, on a mirror of its tree that can be changed in place and read back at any time.</summary>
@@ -76,6 +101,9 @@ public static class Optimizer {
     private readonly IrFunction _function = module.Functions[index];
     private readonly RuleContext _context = new(module.Functions[index], options.Target) { Prover = options.Prover, Contract = options.Contract, Note = note => notes.Add(note) };
     private Node _root = null!;
+
+    /// <summary>The work units of the pass: one for every statement and every expression offered to the rules.</summary>
+    public long Units { get; private set; }
 
     public IrFunction Run() {
       this._root = Node.Of(this._function.Body, null);
@@ -105,6 +133,7 @@ public static class Optimizer {
 
     private void Statements(Node block) {
       for (var position = 0; position < block.Children.Count;) {
+        ++this.Units;
         var statements = block.Children.Select(statement => (IrStmt)statement.Freeze()).ToList();
         StatementRewrite? rewrite = null;
         var rule = rules.FirstOrDefault(candidate => {
@@ -127,6 +156,7 @@ public static class Optimizer {
 
     /// <summary>Offers an expression to the rules before its operands; the first rule that applies replaces it.</summary>
     private bool Expression(Node node) {
+      ++this.Units;
       var expression = (IrExpr)node.Freeze();
       IrExpr? replacement = null;
       // A rule that would put back what is there - its own result, met again - does not apply.

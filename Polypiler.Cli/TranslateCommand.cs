@@ -427,6 +427,7 @@ public sealed partial class TranslateCommand : ICliCommand {
       Prover = new Polypiler.Core.Verification.Proofs.SmtRecognitionProver()
     });
     IReadOnlyList<RuleApplication> applications = [.. specialized.Applications, .. result.Applications];
+    ReportStops(result, context);
     if (options.ContainsKey(ExplainOpt)) {
       foreach (var application in applications)
         context.Note($"{file}: opt {application}");
@@ -436,6 +437,15 @@ public sealed partial class TranslateCommand : ICliCommand {
     }
 
     return (result.Module, applications);
+  }
+
+  /// <summary>
+  /// Reports every stage that ended before its fixed point as the warning <c>PLY0352</c> (#157): the
+  /// output is valid and written, but the optimizer was cut short by its cap or a function's budget.
+  /// </summary>
+  internal static void ReportStops(OptimizationResult result, CliContext context) {
+    foreach (var stop in result.Stops)
+      context.Report(Diagnostic.Create(OptimizationStop.Descriptor, null, stop));
   }
 
   /// <summary>The semantics tables of the dynamic languages, by the language a module names (<see cref="IrModule.DynamicSemantics"/>) and by the source language of the command.</summary>
@@ -541,6 +551,7 @@ public sealed partial class TranslateCommand : ICliCommand {
         Disabled = disabled
       });
     module = passes.Module;
+    ReportStops(passes, context);
     var problems = backend.Check(module, options);
     if (problems.Count > 0) {
       foreach (var problem in problems)
