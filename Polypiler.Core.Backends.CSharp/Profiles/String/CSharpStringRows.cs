@@ -7,7 +7,8 @@ namespace Polypiler.Core.Backends.CSharp;
 /// The rows of the capability table for the string operations of the IR. Every search, comparison
 /// and replacement is written with its ordinal member, never with one that compares by culture; a
 /// code unit is a <c>ushort</c> in the generated class and is cast to <c>char</c> where a member
-/// takes one. What no framework has - the replacement of the first occurrence, ECMA-262's white
+/// takes one; C#'s own <c>char</c> (<c>u16'Char</c>, ADR 0011) is read, made into a string and taken
+/// apart as a <c>char</c>. What no framework has - the replacement of the first occurrence, ECMA-262's white
 /// space, padding with a string, the code point of a lone surrogate - is a helper in every profile.
 /// </summary>
 internal static class CSharpStringRows {
@@ -20,11 +21,16 @@ internal static class CSharpStringRows {
   /// <summary>Every row of the string operations.</summary>
   public static IEnumerable<CSharpCapability> All => [
     Written("String.Length", IrIntrinsicOp.StrLength, _text, "{0}.Length"),
+    Written("String.Chars[Int32] as a char", IrIntrinsicOp.StrCodeUnitAt, _text, "{0}[{1}]").When(intrinsic => IsChar(intrinsic.Type)),
     Written("String.Chars[Int32]", IrIntrinsicOp.StrCodeUnitAt, _text, "(ushort){0}[{1}]"),
     CSharpCapability.OfOperation("String.Concat(String, String)", CSharpProfile.Net20, IrIntrinsicOp.StrConcat, _text, new CSharpForm("string.Concat")),
+    Written("Char.ToString(Char) of a char", IrIntrinsicOp.StrFromCodeUnit, _unit, "char.ToString({0})").When(intrinsic => IsChar(intrinsic.Arguments[0].Type)),
     Written("Char.ToString(Char)", IrIntrinsicOp.StrFromCodeUnit, _unit, "char.ToString((char){0})"),
+    Written("String(Char[])", IrIntrinsicOp.StrFromCodeUnits, [IrTypeKind.Array], "new string({0})").When(intrinsic => intrinsic.Arguments.Count == 1 && IsChar(intrinsic.Arguments[0].Type.Element!)),
+    Written("String(Char[], Int32, Int32)", IrIntrinsicOp.StrFromCodeUnits, [IrTypeKind.Array], "new string({0}, {1}, {2})").When(intrinsic => IsChar(intrinsic.Arguments[0].Type.Element!)),
     Helped("String(Char[]) from code units", IrIntrinsicOp.StrFromCodeUnits, [IrTypeKind.Array], "{h}({0})", CSharpStringHelpers.FromAllCodeUnits).When(Arguments(1)),
     Helped("String(Char[], Int32, Int32) from code units", IrIntrinsicOp.StrFromCodeUnits, [IrTypeKind.Array], "{h}({0}, {1}, {2})", CSharpStringHelpers.FromCodeUnits),
+    Written("String.ToCharArray()", IrIntrinsicOp.StrToCodeUnits, _text, "{0}.ToCharArray()").When(intrinsic => IsChar(intrinsic.Type.Element!)),
     Helped("String.ToCharArray() as code units", IrIntrinsicOp.StrToCodeUnits, _text, "{h}({0})", CSharpStringHelpers.ToCodeUnits),
     Written("String(Char, Int32)", IrIntrinsicOp.StrRepeat, _unit, "new string((char){0}, {1})"),
     Helped("repetition of a string", IrIntrinsicOp.StrRepeat, _text, "{h}({0}, {1})", CSharpStringHelpers.Repeat),
@@ -70,6 +76,9 @@ internal static class CSharpStringRows {
     Helped("codePointAt of ECMA-262", IrIntrinsicOp.StrCodePointAt, _text, "{h}({0}, {1})", CSharpStringHelpers.CodePointAt),
     Written("Char.IsSurrogatePair(String, Int32)", IrIntrinsicOp.StrNextCodePoint, _text, "(char.IsSurrogatePair({0}, {1}) ? 2 : 1)")
   ];
+
+  /// <summary>Whether a type is C#'s <c>char</c> (ADR 0011), which C# writes without a cast from <c>ushort</c>.</summary>
+  private static bool IsChar(IrType type) => type.Logical == IrLogicalType.Char;
 
   /// <summary>Whether a node has the given number of arguments, which tells the short form of an operation from the long one.</summary>
   private static System.Func<IrIntrinsic, bool> Arguments(int count) => intrinsic => intrinsic.Arguments.Count == count;

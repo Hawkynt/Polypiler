@@ -110,7 +110,9 @@ numbers and text](number-text.md).
 Every operation is a row of `CSharpCapabilities` (`CSharpStringRows`); a row may hold a condition
 on the node, which chooses the form of a trim by its white-space set and of a split by its limit.
 Every search and comparison is written with its ordinal member; a code unit is a `ushort` and is
-cast to `char` where a member takes one.
+cast to `char` where a member takes one. C#'s own `char` (`u16'Char`, ADR 0011) stays a `char`: a
+code unit of a string is `s[i]`, `ToCharArray()` and `new string(char[])` are the framework's members,
+and `char.ToString(c)` takes it as it is.
 
 | IR | net2.0 · net3.5 | net4.6 · net4.8 · netstandard2.0 | netstandard2.1 and later |
 | --- | --- | --- | --- |
