@@ -31,6 +31,9 @@ public sealed record OptimizationResult(IrModule Module, IReadOnlyList<RuleAppli
   /// <summary>Explanations of applications and refusals, each once, as <c>--explain-opt</c> prints them.</summary>
   public IReadOnlyList<string> Notes { get; init; } = [];
 
+  /// <summary>The structured remarks (#1998): every application with its proof and every refusal with its reason code, each once, in the order they happened.</summary>
+  public IReadOnlyList<RewriteRemark> Remarks { get; init; } = [];
+
 }
 
 /// <summary>
@@ -42,6 +45,12 @@ public sealed record OptimizationResult(IrModule Module, IReadOnlyList<RuleAppli
 /// </summary>
 public static class Optimizer {
 
+  /// <summary>
+  /// Raised when the check of a rule fails with an exception: the rule is refused with <see cref="RefusalReason.Error"/>
+  /// and the pipeline goes on, but the failure is an internal error that a host reports and a test run must not see.
+  /// </summary>
+  public static event Action<IrRule, RefusedRemark>? RuleFailed;
+
   /// <summary>Optimizes a module.</summary>
   /// <param name="module">The module, as the frontend made it.</param>
   /// <param name="options">What runs.</param>
@@ -50,6 +59,7 @@ public static class Optimizer {
   public static OptimizationResult Run(IrModule module, OptimizerOptions options) {
     var applications = new List<RuleApplication>();
     var notes = new HashSet<string>(StringComparer.Ordinal);
+    var remarks = new Remarks();
     if (options.Level == OptimizationLevel.None)
       return new(module, applications);
 
@@ -61,20 +71,37 @@ public static class Optimizer {
       // that holds one stays as it is until legalization takes its block values out.
       for (var index = 0; index < functions.Count; ++index)
         if (!IrBlockValues.Holds(functions[index]))
-          functions[index] = new Pass(module with { Functions = functions }, index, rules, options, applications, notes).Run();
+          functions[index] = new Pass(module with { Functions = functions }, index, rules, options, applications, notes, remarks).Run();
 
       if (applications.Count == before)
         break;
     }
 
-    return new(module with { Functions = functions }, applications) { Notes = [.. notes] };
+    return new(module with { Functions = functions }, applications) { Notes = [.. notes], Remarks = remarks.All };
+  }
+
+  /// <summary>The remarks of a run, each once, in the order they first happened.</summary>
+  private sealed class Remarks {
+
+    private readonly HashSet<RewriteRemark> _seen = [];
+    private readonly List<RewriteRemark> _all = [];
+
+    public IReadOnlyList<RewriteRemark> All => this._all;
+
+    public void Add(RewriteRemark remark) {
+      if (this._seen.Add(remark))
+        this._all.Add(remark);
+    }
+
   }
 
   /// <summary>One pass over one function, on a mirror of its tree that can be changed in place and read back at any time.</summary>
-  private sealed class Pass(IrModule module, int index, IReadOnlyList<IrRule> rules, OptimizerOptions options, List<RuleApplication> applications, HashSet<string> notes) {
+  private sealed class Pass(IrModule module, int index, IReadOnlyList<IrRule> rules, OptimizerOptions options, List<RuleApplication> applications, HashSet<string> notes, Remarks remarks) {
 
     private readonly IrFunction _function = module.Functions[index];
-    private readonly RuleContext _context = new(module.Functions[index], options.Target) { Prover = options.Prover, Contract = options.Contract, Note = note => notes.Add(note) };
+    private readonly RuleContext _context = new(module.Functions[index], options.Target) {
+      Prover = options.Prover, Contract = options.Contract, Note = note => notes.Add(note), Remark = remarks.Add
+    };
     private Node _root = null!;
 
     public IrFunction Run() {
@@ -107,9 +134,10 @@ public static class Optimizer {
       for (var position = 0; position < block.Children.Count;) {
         var statements = block.Children.Select(statement => (IrStmt)statement.Freeze()).ToList();
         StatementRewrite? rewrite = null;
+        var at = block.Children[position];
         var rule = rules.FirstOrDefault(candidate => {
-          this._context.BeginAttempt();
-          return candidate.TryApply(statements, position, this._context, out rewrite);
+          this._context.BeginAttempt(() => this.Position(at));
+          return this.Checked(candidate, () => candidate.TryApply(statements, position, this._context, out rewrite));
         });
         if (rule is null || rewrite is null) {
           ++position;
@@ -131,8 +159,8 @@ public static class Optimizer {
       IrExpr? replacement = null;
       // A rule that would put back what is there - its own result, met again - does not apply.
       var rule = rules.FirstOrDefault(candidate => {
-        this._context.BeginAttempt();
-        return candidate.TryApply(expression, this._context, out replacement) && !IrShape.Same(replacement, expression);
+        this._context.BeginAttempt(() => this.Position(node));
+        return this.Checked(candidate, () => candidate.TryApply(expression, this._context, out replacement)) && !IrShape.Same(replacement!, expression);
       });
       if (rule is null || replacement is null)
         return false;
@@ -145,9 +173,25 @@ public static class Optimizer {
       return true;
     }
 
+    /// <summary>
+    /// Runs the check of a rule. An exception out of it - other than a prover's stop - is an internal error of
+    /// the rule: the rule is refused with <see cref="RefusalReason.Error"/>, <see cref="RuleFailed"/> is raised
+    /// and the pipeline goes on.
+    /// </summary>
+    private bool Checked(IrRule rule, Func<bool> check) {
+      try {
+        return check();
+      } catch (Exception exception) when (exception is not RecognitionStopException) {
+        var detail = $"{exception.GetType().FullName}: {exception.Message}";
+        this._context.Refuse(rule.Id, RefusalReason.Error, detail);
+        RuleFailed?.Invoke(rule, new(rule.Id, this._context.Site, RefusalReason.Error, detail));
+        return false;
+      }
+    }
+
     private void Applied(IrRule rule, string position) {
       applications.Add(new(rule.Id, rule.Name, this._function.Name, position));
-      this._context.ReportApplication();
+      remarks.Add(new AppliedRemark(rule.Id, new(this._function.Name, position), this._context.ReportApplication()));
       if (!options.Verify)
         return;
 

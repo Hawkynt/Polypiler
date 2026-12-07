@@ -78,7 +78,7 @@ public sealed class O0140EndianLoad : ExpressionRule {
       return null;
 
     // One wide load in place of the byte loads is another access width (ADR 0014).
-    if (context.Forbids(this.Id, CompatibilityDimension.AccessWidths))
+    if (!context.MayResize(this.Id, context.Effects.Statements(loads.Select(entry => new IrExprStmt(entry.Load)))))
       return null;
 
     var type = count switch {

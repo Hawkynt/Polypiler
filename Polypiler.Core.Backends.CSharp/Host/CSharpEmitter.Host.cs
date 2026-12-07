@@ -98,7 +98,9 @@ public static partial class CSharpEmitter {
     /// <summary>
     /// An operation of the files: <c>HostFile.Open</c> with the mode, the encoding and the newline
     /// handling as numbers, the read and write of text or bytes by the kind of the file, its close,
-    /// <c>HostFile.Exists</c> and <c>HostFile.Remove</c>, and standard input as <c>HostFile.Input</c>.
+    /// <c>HostFile.Exists</c>, <c>HostFile.Remove</c>, standard input as <c>HostFile.Input</c>, and the
+    /// directories' <c>HostFile.MakeDirectory</c>, <c>HostFile.RemoveDirectory</c>, <c>HostFile.List</c>
+    /// and <c>HostFile.Size</c> (#1942).
     /// </summary>
     private CsExpression FileNode(IrHost operation) {
       var type = CSharpFragments.Expression(this.Nested(CSharpHostFiles.HostFileName));
@@ -116,7 +118,7 @@ public static partial class CSharpEmitter {
         IrHostOp.Read or IrHostOp.ReadLine => new CsInvocation(new CsMemberAccess(this.Operand(operation.Arguments[0], Primary), binary ? "ReadBytes" : "ReadText"), [new CsBooleanLiteral(operation.Op == IrHostOp.ReadLine)]),
         IrHostOp.WriteFile => new CsInvocation(new CsMemberAccess(this.Operand(operation.Arguments[0], Primary), binary ? "WriteBytes" : "WriteText"), [this.Stored(operation.Arguments[1])]),
         IrHostOp.Close => new CsInvocation(new CsMemberAccess(this.Operand(operation.Arguments[0], Primary), "Close"), []),
-        _ => new CsInvocation(new CsMemberAccess(type, operation.Op == IrHostOp.Exists ? "Exists" : "Remove"), [this.Stored(operation.Arguments[0])])
+        _ => new CsInvocation(new CsMemberAccess(type, operation.Op.ToString()), [this.Stored(operation.Arguments[0])])
       };
     }
 

@@ -74,11 +74,55 @@ O0141 not applied: the hardware compatibility contract keeps the width of every 
 The question is asked only after the rule has recognized its pattern, so a refusal is reported only
 where the rule would otherwise have fired.
 
+A rule that replaces memory accesses asks about the accesses themselves (step 2). The effect query of
+ADR 0012 answers with the contract: `VolatileContract.MayResize(effects, contract)` and
+`VolatileContract.MayReorder(first, second, contract)`.
+
+- A volatile or device access keeps its width and its order at every level.
+- An access of ordinary memory keeps its width where the contract keeps `AccessWidths`.
+- Code that touches no storage has no width to keep.
+- Every available level keeps memory at effect points and the order of external effects, which the
+  effect model keeps already, so a reordering is allowed exactly where the effect model allows it.
+  Under `hardware`, the strictest available level, no device access moves past another access.
+
+O0140 and O0141 call `RuleContext.MayResize(id, accesses)` with the summary of the loads or stores
+they would replace (`IrEffectTable.Statements`). A refusal for a volatile access is reported as
+`O0141 not applied: a volatile access keeps its width ('F')`, and a refusal by the contract as above.
+The passes over the legalized module move only pure code and drop only removable code. The effect
+model keeps both under every contract, so those passes need no question of their own.
+
 ### 4. Where it comes from
 
 `translate --compat <semantic|hardware>` chooses the level. `OptimizerOptions.Contract` carries it,
 and every `RuleContext` of a run sees it. An unknown level is a usage error (`PLY0003`) that lists the
 levels and names the reserved one. So is `timing` itself.
+
+### 5. The default of a source language, floating point and the manifest
+
+Every source language has a default contract. `translate` uses it when `--compat` is not given. Today
+every source is a high-level language whose definition says nothing about access widths, so each one
+defaults to `semantic`. A machine-code source, as `recover` will read it (#880), is the first that
+could default to `hardware`.
+
+The contract also carries the floating-point profile of ADR 0005, which `FloatingPoint` keeps results
+to. That is `accurate` unless `--float strict` asks for bit-exact results.
+
+The manifest records the contract as `compatibility`: the level, the floating-point profile and the
+dimensions kept, in their order:
+
+```json
+"compatibility": {
+  "level": "semantic",
+  "floatingPoint": "accurate",
+  "kept": ["results", "traps", "memoryAtEffects", "externalEffects", "floatingPoint"]
+}
+```
+
+A manifest written before the contract was recorded has no `compatibility` and still validates.
+
+`Traps` has no switch. Every level keeps the kind and the order of every trap, so no rule could be
+freed by it. A rule that would move a trap does not fire at any level, as before. A looser trap level
+needs its own decision.
 
 ## Consequences
 
@@ -87,8 +131,9 @@ levels and names the reserved one. So is `timing` itself.
      (byte loads into one load) and O0141 (byte stores into one store) refuse under `hardware`.
   2. The effect query of ADR 0012 consults the contract, and so do the passes that reorder memory or
      I/O. Under the strictest available level, no device access is reordered.
-  3. A default per source profile, the floating-point dimension tied to `--float` and ADR 0005, and the
-     trap dimension spelled out for the rules that move a trap.
+  3. A default per source language, the floating-point profile of `--float` in the contract, and the
+     contract in the manifest (decision 5). This step comes before step 2, which waits for the
+     volatile and device accesses of #146.
 - A dimension that every level keeps (`Results`, `Traps`, ...) is still asked by name. When a looser
   level arrives later, such as an approximating floating-point mode, the rules that ask already
   follow it.

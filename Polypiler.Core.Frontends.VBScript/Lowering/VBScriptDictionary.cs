@@ -174,9 +174,10 @@ internal static class VBScriptDictionary {
   /// <param name="progId">The ProgID whose creation adds the classes.</param>
   /// <param name="wanted">The names the classes take where the script leaves them free.</param>
   /// <param name="source">The classes in VBScript.</param>
+  /// <param name="created">The class whose <c>New</c> also creates such an object, or <see langword="null"/>.</param>
   /// <returns>The module, and the names of the classes or <see langword="null"/> where the script creates no such object.</returns>
-  internal static (VbaModule Module, string[]? Names) AddedClasses(VbaModule module, string fileName, string progId, string[] wanted, string source) {
-    if (!Creates(module, progId))
+  internal static (VbaModule Module, string[]? Names) AddedClasses(VbaModule module, string fileName, string progId, string[] wanted, string source, string? created = null) {
+    if (!Creates(module, progId, created))
       return (module, null);
 
     var taken = new HashSet<string>(module.Declarations.SelectMany(Names), StringComparer.OrdinalIgnoreCase);
@@ -205,13 +206,14 @@ internal static class VBScriptDictionary {
     => call is { Target: VbaName { Name: var called }, Arguments: [VbaString { Value: var given }] }
       && string.Equals(called, "CreateObject", StringComparison.OrdinalIgnoreCase) && string.Equals(given, progId, StringComparison.OrdinalIgnoreCase);
 
-  /// <summary>Whether a part of the module's syntax creates an object of a ProgID.</summary>
-  private static bool Creates(object? node, string progId) => node switch {
+  /// <summary>Whether a part of the module's syntax creates an object of a ProgID, or <c>New</c> of a class.</summary>
+  private static bool Creates(object? node, string progId, string? created) => node switch {
     null or string => false,
     VbaCall call when IsCreation(call, progId) => true,
-    System.Collections.IEnumerable items => items.Cast<object?>().Any(item => Creates(item, progId)),
+    VbaNew made when created is not null && string.Equals(made.Class, created, StringComparison.OrdinalIgnoreCase) => true,
+    System.Collections.IEnumerable items => items.Cast<object?>().Any(item => Creates(item, progId, created)),
     _ => node.GetType().Namespace == typeof(VbaNode).Namespace
-      && node.GetType().GetProperties().Any(property => property.GetIndexParameters().Length == 0 && Creates(property.GetValue(node), progId))
+      && node.GetType().GetProperties().Any(property => property.GetIndexParameters().Length == 0 && Creates(property.GetValue(node), progId, created))
   };
 
   /// <summary>The names a declaration of the module takes.</summary>

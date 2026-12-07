@@ -85,7 +85,10 @@ public enum IrIoErrorKind {
   ValueTooLarge,
 
   /// <summary>An argument the platform rejects: POSIX's <c>EINVAL</c>, such as a sleep whose deadline is beyond the kernel's clock.</summary>
-  InvalidArgument
+  InvalidArgument,
+
+  /// <summary>A directory removed that still has entries (#1942).</summary>
+  DirectoryNotEmpty
 
 }
 

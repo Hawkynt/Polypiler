@@ -44,7 +44,7 @@ public sealed class O0141EndianStore : IrRule {
     foreach (var count in new[] { 8, 4, 2 })
       if (index + count <= statements.Count && Combined(statements.Skip(index).Take(count).ToList(), context) is { } combined) {
         // One wide store in place of the byte stores is another access width (ADR 0014).
-        if (context.Forbids(this.Id, CompatibilityDimension.AccessWidths))
+        if (!context.MayResize(this.Id, context.Effects.Statements(statements.Skip(index).Take(count))))
           return false;
 
         rewrite = new(count, [combined]);
