@@ -74,7 +74,7 @@ public static class Optimizer {
   private sealed class Pass(IrModule module, int index, IReadOnlyList<IrRule> rules, OptimizerOptions options, List<RuleApplication> applications, HashSet<string> notes) {
 
     private readonly IrFunction _function = module.Functions[index];
-    private readonly RuleContext _context = new(module.Functions[index], options.Target) { Prover = options.Prover, Note = note => notes.Add(note) };
+    private readonly RuleContext _context = new(module.Functions[index], options.Target) { Prover = options.Prover, Contract = options.Contract, Note = note => notes.Add(note) };
     private Node _root = null!;
 
     public IrFunction Run() {

@@ -104,6 +104,24 @@ public sealed class RuleContext {
   /// <summary>Receives proof verdicts and precondition refusals.</summary>
   public Action<string>? Note { get; init; }
 
+  /// <summary>Which observable behaviour the translation keeps (ADR 0014); <see cref="CompatibilityContract.Semantic"/> unless said.</summary>
+  public CompatibilityContract Contract { get; init; } = CompatibilityContract.Default;
+
+  /// <summary>
+  /// Whether the contract forbids a rewrite that changes a dimension it keeps; a refusal is reported
+  /// as a note that names the contract and the function.
+  /// </summary>
+  /// <param name="id">The rule.</param>
+  /// <param name="dimension">What the rewrite changes.</param>
+  /// <returns><see langword="true"/> when the rewrite must not apply.</returns>
+  public bool Forbids(string id, CompatibilityDimension dimension) {
+    if (!this.Contract.Keeps(dimension))
+      return false;
+
+    this.Note?.Invoke($"{id} not applied: the {this.Contract.Name} compatibility contract keeps {CompatibilityContract.Describe(dimension)} ('{this.Function.Name}')");
+    return true;
+  }
+
   /// <summary>Starts a rule attempt, discarding any uncommitted proof report from the previous attempt.</summary>
   public void BeginAttempt() => this._proofNote = null;
 

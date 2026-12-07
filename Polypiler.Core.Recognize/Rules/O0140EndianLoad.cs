@@ -77,6 +77,10 @@ public sealed class O0140EndianLoad : ExpressionRule {
     if (!guarded && loads.Any(entry => entry.Index.Traps) && (lowest != 0 || first.Index.Amount != 0 || first.Index.Traps))
       return null;
 
+    // One wide load in place of the byte loads is another access width (ADR 0014).
+    if (context.Forbids(this.Id, CompatibilityDimension.AccessWidths))
+      return null;
+
     var type = count switch {
       2 => expression.Type.IsSigned ? IrType.I16 : IrType.U16,
       4 => expression.Type.IsSigned ? IrType.I32 : IrType.U32,
