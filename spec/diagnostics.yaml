@@ -1039,6 +1039,15 @@ codes:
     area: optimization
     owner: ANA-MANAGER
     surfaces: "the FactException of AnalysisManager.Get, ModuleAnalysisManager.Get and a cached fact of AnalysisManager.Facts read after Edit and before Invalidate, when CheckStaleReads is on, as it is by default in a debug build"
+  - code: PLY0354
+    severity: error
+    exit: InternalError
+    title: a pass declared a changed analysis preserved
+    message: "pass '<id>' declared analysis '<analysis>' preserved but changed its result in '<function>'"
+    rule: optimize.preserved-analysis
+    area: optimization
+    owner: "#157"
+    surfaces: "the PreservationException of IrPassPipeline.Run with OptimizerOptions.VerifyPreserved, on in every test and in a debug build: after a pass over the legalized module changed a function, every analysis result of that function the pass declared preserved (IIrPass.Preserves) is computed again on the changed function and compared with the cached one"
   - code: PLY0355
     severity: error
     exit: UnsupportedConstruct

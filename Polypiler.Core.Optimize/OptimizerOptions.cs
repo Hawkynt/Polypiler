@@ -40,6 +40,9 @@ public sealed record OptimizerOptions {
   /// <summary>Whether the IR verifier checks the module after every rule application, failing loudly on a rule that breaks it.</summary>
   public bool Verify { get; init; } = DefaultVerify;
 
+  /// <summary>Whether, after a pass over the legalized module, every analysis result it declared preserved is computed again and compared (#157, <c>PLY0354</c>).</summary>
+  public bool VerifyPreserved { get; init; } = DefaultVerify;
+
   /// <summary>What the target says about the costs some rules ask for.</summary>
   public RuleTarget Target { get; init; } = RuleTarget.Neutral;
 
