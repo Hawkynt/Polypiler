@@ -85,7 +85,7 @@ internal sealed partial class Lowering {
       if (values.TryGetValue(field.Key, out var value))
         arguments.Add(value);
       else if (field.Variable.Type.IsAbsent)
-        arguments.Add(type.IsOptional ? new IrNone(type) : new IrNull(type));
+        arguments.Add(type.IsOptional ? None(type, true) : new IrNull(type));
       else
         throw this.Refuse(literal, JavaScriptFrontend.MixedKindsDescriptor, $"'{types.Text(literal)}' is no {typedef.Name}: it leaves out {field.Key}, which {typedef.Name} requires");
     }

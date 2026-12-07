@@ -59,10 +59,14 @@ The rule decides on the exact meaning of the IR, not on a likely one. Its fixtur
 - Fewer bytes than the width of the expression: `b[i] | b[i + 1] << 8` as an `int`.
 - In JavaScript, the highest byte loaded first (`b[i + 3] << 24 | … | b[i]`): its index could overflow
   before the base fails.
+- Under a compatibility contract that keeps the width of every memory access, `--compat hardware`
+  ([ADR 0014](../adr/0014-compatibility-contract.md)): the byte loads stay as written, and
+  `--explain-opt` prints `O0140 not applied: the hardware compatibility contract keeps the width of
+  every memory access ('F')`.
 
 ## Switching it off
 
-`--disable-opt O0140`; on at `--opt default`, off at `--opt none`.
+`--disable-opt O0140`; on at `--opt default`, off at `--opt none`. `--compat hardware` keeps it from firing as well.
 
 ## Interactions with other passes
 

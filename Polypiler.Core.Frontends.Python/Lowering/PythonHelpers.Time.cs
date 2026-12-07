@@ -17,6 +17,23 @@ internal sealed partial class PythonHelpers {
   /// <summary>The largest count of whole seconds whose nanoseconds a <c>PyTime_t</c> holds.</summary>
   private const long SleepSeconds = long.MaxValue / 1_000_000_000;
 
+  /// <summary>
+  /// The sleep of a checked count of nanoseconds, as CPython 3.14's <c>pysleep</c> does it on Linux: the
+  /// deadline is the monotonic clock plus the count, saturated at <c>PyTime_t</c>'s maximum, and
+  /// <c>clock_nanosleep</c> rejects a deadline at that maximum, which CPython raises as
+  /// <c>OSError(22, 'Invalid argument')</c>.
+  /// </summary>
+  private IrCall SleepFor(IrExpr nanoseconds)
+    => this.Call("PyTimeSleepFor", IrType.Void, [nanoseconds], made => {
+      var (ns, now) = (Local("ns", IrType.I64), Local("now", IrType.I64));
+      return Function(made, IrType.Void, [ns], [now],
+        new IrDeclare(now, IrHost.Of(IrHostOp.MonotonicClock)),
+        If(Binary(IrBinaryOp.GreaterOrEqual, Ref(ns), Binary(IrBinaryOp.Subtract, Int(long.MaxValue), Ref(now))),
+          new IrThrow(new IrNew(IrType.Object(IrExceptionClass.IoError), IrExceptionClass.IoErrorOfKind, [new IrStrConst("Invalid argument"), Int32((int)IrIoErrorKind.InvalidArgument)]))),
+        new IrExprStmt(IrHost.Of(IrHostOp.Sleep, Ref(ns))),
+        new IrReturn(null));
+    });
+
   /// <summary><c>time.sleep(x)</c> of a <c>float</c>.</summary>
   public IrCall SleepFloat(IrExpr x)
     => this.Call("PyTimeSleepFloat", IrType.Void, [x], made => {
@@ -31,7 +48,7 @@ internal sealed partial class PythonHelpers {
           Raise(IrExceptionClass.OverflowException, SleepOverflow)),
         new IrDeclare(ns, new IrConvert(IrType.I64, Ref(d), IrConversion.Saturate)),
         If(Binary(IrBinaryOp.Less, Ref(ns), Int(0)), Raise(IrExceptionClass.ArgumentException, SleepNegative)),
-        new IrExprStmt(IrHost.Of(IrHostOp.Sleep, Ref(ns))),
+        new IrExprStmt(this.SleepFor(Ref(ns))),
         new IrReturn(null));
     });
 
@@ -43,7 +60,7 @@ internal sealed partial class PythonHelpers {
         If(Binary(IrBinaryOp.LogicalOr, Binary(IrBinaryOp.Less, Ref(seconds), Big(-SleepSeconds)), Binary(IrBinaryOp.Greater, Ref(seconds), Big(SleepSeconds))),
           Raise(IrExceptionClass.OverflowException, SleepOverflow)),
         If(Binary(IrBinaryOp.Less, Ref(seconds), Big(0)), Raise(IrExceptionClass.ArgumentException, SleepNegative)),
-        new IrExprStmt(IrHost.Of(IrHostOp.Sleep, Binary(IrBinaryOp.Multiply, new IrConvert(IrType.I64, Ref(seconds), IrConversion.Trap), Int(1_000_000_000)))),
+        new IrExprStmt(this.SleepFor(Binary(IrBinaryOp.Multiply, new IrConvert(IrType.I64, Ref(seconds), IrConversion.Trap), Int(1_000_000_000)))),
         new IrReturn(null));
     });
 

@@ -4,6 +4,7 @@ using System.Text;
 using Acornima;
 using Acornima.Ast;
 using Polypiler.Core.Frontends.JavaScript.Inference;
+using Polypiler.Core.Frontends.JavaScript.Semantics;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Frontends.JavaScript;
@@ -115,6 +116,10 @@ internal sealed partial class Lowering {
   /// </summary>
   private IrExpr TypeOf(UnaryExpression unary) {
     var type = types.Of(unary.Argument);
+    // Of a variant the tag tells (#1989): null is "object", undefined "undefined".
+    if (type.IsDynamic)
+      return this.Helper(JsHelpers.TypeOf, _str, this.Boxed(this.Evaluate(unary.Argument), unary.Argument));
+
     var kind = type.Kind switch {
       JsKind.Boolean => "boolean",
       JsKind.Number => "number",
@@ -139,6 +144,10 @@ internal sealed partial class Lowering {
     // Of an object, an array or null alike typeof is object; where an absent value of another spelling reaches the value, a test tells.
     if (type.Kind == JsKind.Null || !type.IsAbsent)
       return new IrStrConst(kind);
+
+    // Of an optional of both missing values typeof tells which one it holds (#2029).
+    if (HoldsBoth(value.Type))
+      return new IrConditional(IsNull(value), new IrStrConst("object"), new IrConditional(new IrIsNone(value), new IrStrConst("undefined"), new IrStrConst(kind)));
 
     if (type.MayBeNull && type.MayBeUndefined)
       throw this.Refuse(unary, JavaScriptFrontend.MixedKindsDescriptor, $"typeof of '{types.Text(unary.Argument)}', which holds both null and undefined");

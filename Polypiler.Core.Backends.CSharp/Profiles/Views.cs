@@ -29,6 +29,7 @@ internal static class CSharpViewRows {
     CSharpCapability.OfApi("System.Index", CSharpProfile.NetStandard21),
     CSharpCapability.OfApi("System.Range", CSharpProfile.NetStandard21),
     CSharpCapability.OfApi("ArraySegment<T>", CSharpProfile.Net20),
+    CSharpCapability.OfApi("System.Threading.Volatile", CSharpProfile.Net46),
     Row("MemoryExtensions.AsSpan", IrIntrinsicOp.ViewOf, Memory + "AsSpan", CSharpViewHelpers.ViewOf),
     Row("Span<T>.Slice", IrIntrinsicOp.Slice, "Slice", CSharpViewHelpers.Slice),
     Row("Span<T>.Length", IrIntrinsicOp.ViewLength, "Length", null),

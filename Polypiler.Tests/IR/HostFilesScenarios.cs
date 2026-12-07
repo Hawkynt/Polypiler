@@ -13,6 +13,7 @@ namespace Polypiler.Tests.IR;
 /// did with them (<c>golden/files.golden.json</c>). A module's <c>Run</c> takes each step in a try and
 /// writes a line of its outcome to standard output: <c>-</c> for none, <c>true</c> or <c>false</c>,
 /// <c>s:</c> and the UTF-16 code units of a string read in hex, <c>b:</c> and the bytes read in hex,
+/// <c>l:</c> and the names of a directory, each in hex, joined by commas, <c>n:</c> and the size of a file,
 /// <c>!</c> and the kind and path of an <see cref="IrExceptionClass.IoError"/>, and <c>!closed</c> and
 /// <c>!unsupported</c> for the two traps.
 /// </summary>
@@ -53,9 +54,32 @@ internal static class HostFilesScenarios {
       JsonValueKind.Null => "-",
       JsonValueKind.True => "true",
       JsonValueKind.False => "false",
-      JsonValueKind.String => "s:" + string.Concat(value.GetString()!.Select(unit => ((int)unit).ToString("x4"))),
+      JsonValueKind.String => "s:" + Units(value.GetString()!),
+      _ when value.TryGetProperty("names", out var names) => "l:" + string.Join(",", names.EnumerateArray().Select(name => Units(name.GetString()!))),
+      _ when value.TryGetProperty("size", out var size) => "n:" + size.GetInt64().ToString(System.Globalization.CultureInfo.InvariantCulture),
       _ => "b:" + value.GetProperty("bytes").GetString()
     };
+  }
+
+  /// <summary>The UTF-16 code units of a text in hex, 4 digits each.</summary>
+  private static string Units(string text) => string.Concat(text.Select(unit => ((int)unit).ToString("x4")));
+
+  /// <summary>The hex of each name of a list, joined by commas, as a function of the module.</summary>
+  private static IrFunction NamesFunction() {
+    var names = new IrLocal("names", IrType.List(IrType.String));
+    var index = new IrLocal("index", IrType.I32);
+    var joined = new IrLocal("joined", IrType.String);
+    var count = new IrCollection(IrCollectionOp.ListCount, IrType.I32, [new IrLocalRef(names)]);
+    var name = new IrCollection(IrCollectionOp.ListGet, IrType.String, [new IrLocalRef(names), new IrLocalRef(index)]);
+    return new IrFunction("Names", false, IrType.String, [names], [index, joined], new IrBlock([
+      new IrDeclare(joined, S("")),
+      new IrDeclare(index, I(0)),
+      new IrWhile(new IrBinary(IrBinaryOp.Less, new IrLocalRef(index), count), new IrBlock([
+        new IrAssign(joined, Concat(new IrLocalRef(joined), new IrConditional(new IrBinary(IrBinaryOp.Equal, new IrLocalRef(index), I(0)), S(""), S(",")), new IrCall("Hex", IrType.String, [name]))),
+        new IrAssign(index, new IrBinary(IrBinaryOp.Add, new IrLocalRef(index), I(1)))
+      ])),
+      new IrReturn(new IrLocalRef(joined))
+    ]));
   }
 
   private static IrConst I(int value) => new(IrType.I32, value);
@@ -106,6 +130,7 @@ internal static class HostFilesScenarios {
     return new IrModule("HostFiles", [
       Hex("Hex", IrType.String, 4),
       Hex("HexBytes", IrHostFiles.Bytes, 2),
+      NamesFunction(),
       new IrFunction("Run", true, IrType.Void, [], locals, new IrBlock([
         .. files.Values.Select(file => new IrDeclare(file, new IrNull(file.Type))),
         .. body,
@@ -159,6 +184,14 @@ internal static class HostFilesScenarios {
         return Done(new IrExprStmt(IrHost.Of(IrHostOp.Close, new IrLocalRef(Opened()))));
       case "exists":
         return Out(new IrConditional(IrHost.Of(IrHostOp.Exists, Path()), S("true\n"), S("false\n")));
+      case "mkdir":
+        return Done(new IrExprStmt(IrHost.Of(IrHostOp.MakeDirectory, Path())));
+      case "rmdir":
+        return Done(new IrExprStmt(IrHost.Of(IrHostOp.RemoveDirectory, Path())));
+      case "listdir":
+        return Out(Concat(S("l:"), new IrCall("Names", IrType.String, [IrHost.Of(IrHostOp.List, Path())]), S("\n")));
+      case "size":
+        return Out(Concat(S("n:"), new IrIntrinsic(IrIntrinsicOp.FormatEcma, IrType.String, [IrHost.Of(IrHostOp.Size, Path())]), S("\n")));
       default:
         return Done(new IrExprStmt(IrHost.Of(IrHostOp.Remove, Path())));
     }

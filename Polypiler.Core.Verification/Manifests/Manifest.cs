@@ -80,6 +80,9 @@ public sealed record Manifest {
   /// <summary>The optimization level and the passes applied.</summary>
   public required ManifestOptimization Optimization { get; init; }
 
+  /// <summary>The compatibility contract of ADR 0014; <see langword="null"/> in a manifest written before it was recorded.</summary>
+  public ManifestCompatibility? Compatibility { get; init; }
+
   /// <summary>The warnings of the run.</summary>
   public required IReadOnlyList<ManifestMessage> Warnings { get; init; }
 
@@ -240,6 +243,12 @@ public sealed record ManifestMessage(string Code, string Message) {
     => [.. diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Warning).Select(diagnostic => new ManifestMessage(diagnostic.Code, diagnostic.Message))];
 
 }
+
+/// <summary>The compatibility contract of the translation (ADR 0014): which observable behaviour it keeps.</summary>
+/// <param name="Level">The level: <c>semantic</c>, <c>hardware</c> or <c>timing</c>.</param>
+/// <param name="FloatingPoint">The floating-point profile of ADR 0005 the results are kept to.</param>
+/// <param name="Kept">The dimensions kept, by their names, in their order.</param>
+public sealed record ManifestCompatibility(string Level, string FloatingPoint, IReadOnlyList<string> Kept);
 
 /// <summary>The optimization of a run.</summary>
 /// <param name="Level">The level, as <c>--opt</c> names it.</param>

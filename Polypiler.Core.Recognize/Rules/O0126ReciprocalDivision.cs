@@ -69,7 +69,7 @@ public sealed class O0126ReciprocalDivision : ExpressionRule {
 
     // An arithmetic high product shifted, without the correction that makes it truncate.
     if (Signed(expression, context) is { } uncorrected && Certify(uncorrected) is { Refusal: null })
-      context.Note?.Invoke("O0126 not applied: missing sign correction");
+      context.Refuse("O0126", "missing sign correction");
     return null;
   }
 
@@ -78,17 +78,17 @@ public sealed class O0126ReciprocalDivision : ExpressionRule {
     var certificate = Certify(quotient);
     if (certificate.Refusal is { } refusal) {
       if (certificate.Meant)
-        context.Note?.Invoke($"O0126 not applied: {refusal}");
+        context.Refuse("O0126", refusal);
       return null;
     }
 
     if (remainderOf is { } multiplied && multiplied != certificate.Divisor) {
-      context.Note?.Invoke("O0126 not applied: remainder uses another divisor");
+      context.Refuse("O0126", "remainder uses another divisor");
       return null;
     }
 
     if (!IrShape.IsTrapFree(expression)) {
-      context.Note?.Invoke("O0126 not applied: operand may trap or have effects");
+      context.Refuse("O0126", "operand may trap or have effects");
       return null;
     }
 
@@ -119,12 +119,12 @@ public sealed class O0126ReciprocalDivision : ExpressionRule {
         continue;
 
       if (multiplied != divisor) {
-        context.Note?.Invoke("O0126 not applied: remainder uses another divisor");
+        context.Refuse("O0126", "remainder uses another divisor");
         return null;
       }
 
       if (!IrShape.IsTrapFree(expression)) {
-        context.Note?.Invoke("O0126 not applied: operand may trap or have effects");
+        context.Refuse("O0126", "operand may trap or have effects");
         return null;
       }
 

@@ -1,0 +1,40 @@
+{
+  "subject": {
+    "name": "dual-helpers",
+    "version": "1.0.0",
+    "kind": "source",
+    "licence": "MIT AND Apache-2.0",
+    "origin": null,
+    "sha256": null,
+    "redistributed": true
+  },
+  "components": [
+    {
+      "name": "zeta",
+      "version": "1.0.0",
+      "kind": "helper",
+      "licence": "MIT",
+      "origin": null,
+      "sha256": null,
+      "redistributed": true
+    },
+    {
+      "name": "alpha",
+      "version": "1.0.0",
+      "kind": "helper",
+      "licence": "MIT OR Apache-2.0",
+      "origin": null,
+      "sha256": null,
+      "redistributed": true
+    },
+    {
+      "name": "mid",
+      "version": "1.0.0",
+      "kind": "helper",
+      "licence": "Apache-2.0",
+      "origin": null,
+      "sha256": null,
+      "redistributed": true
+    }
+  ]
+}

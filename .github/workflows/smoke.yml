@@ -1,25 +1,56 @@
 name: Smoke
 
-# The fast tier, on every push to a working branch. Rename Polypiler.slnx below.
-#
-# It answers one question — "is what I just pushed broken?" — and answers it in minutes: one OS,
-# fast tests only, no coverage, no package-README check. The pull request is where the matrix, the
-# slow categories and the reporting metrics live.
-#
-# Never on main: that branch takes changes through pull requests, which already ran the full gate.
+# The reduced battery, on every push to a working branch: one OS, fast tests only. A green run on a
+# pull request's head is what lets it board the merge train, which runs the full battery (ci.yml) once
+# per batch. A fork's push does not reach this repository, so a pull request from a fork runs it
+# through the pull_request event; for a branch of this repo that job is skipped, the push already ran
+# it. Never on main or merge-train: those take changes only from the train.
 on:
   push:
-    branches-ignore: [main, master]
+    branches-ignore: [main, master, merge-train]
+  pull_request:
+    branches: [main]
   workflow_dispatch: {}
+
+permissions:
+  contents: read
 
 jobs:
   # The `if:` guard keeps this from running in RepositoryTemplate itself, which has no solution to
   # build. It is harmless in generated repos: their name never equals the template's.
   smoke:
-    if: ${{ github.repository != 'Hawkynt/RepositoryTemplate' }}
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     uses: Hawkynt/RepositoryTemplate/.github/workflows/dotnet-smoke.yml@v1
     with:
       solution: Polypiler.slnx
       dotnet-version: '10.0.x'
+      # Match ci.yml's -warnaserror so warnings are caught before a pull request boards the train.
+      build-args: -p:TreatWarningsAsErrors=true
       # Keep in step with ci.yml — the README check is cheap enough for this tier.
       repo-readme: true
+
+  # Bot-dispatched smoke runs (e.g. from refresh-showcase.yml) do not emit workflow_run for Train.
+  wake-train:
+    name: wake merge train
+    if: ${{ success() && github.event_name == 'workflow_dispatch' }}
+    needs: smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+    steps:
+      - name: Dispatch Train workflow
+        continue-on-error: true
+        run: |
+          for attempt in 1 2 3; do
+            if gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/train.yml/dispatches" \
+              -f ref=main \
+              -f "inputs[wait_for_run]=${GITHUB_RUN_ID}"; then
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1

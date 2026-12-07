@@ -589,7 +589,7 @@ internal static class CSharpNumberTextHelpers {
       digits = digits.TrimEnd(zero);
       string sign = value < 0 ? "-" : "";
       string point = ((char)separator).ToString();
-      if (first < -4 || first >= precision) {
+      if (first >= precision || digits.Length - 1 - first > precision) {
         int magnitude = first < 0 ? -first : first;
         return sign + digits.Substring(0, 1) + (digits.Length > 1 ? point + digits.Substring(1) : "") + (first < 0 ? "E-" : "E+") + magnitude.ToString("00", global::System.Globalization.CultureInfo.InvariantCulture);
       }

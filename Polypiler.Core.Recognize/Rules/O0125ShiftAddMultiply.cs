@@ -51,12 +51,12 @@ public sealed class O0125ShiftAddMultiply : ExpressionRule {
     if (reason is null && (coefficient == 0 || BitOperations.IsPow2(coefficient)))
       reason = "coefficient is trivial";
     if (reason is not null) {
-      context.Note?.Invoke($"O0125 not applied: {reason}");
+      context.Refuse("O0125", reason);
       return null;
     }
 
     if (!IrShape.IsTrapFree(expression)) {
-      context.Note?.Invoke("O0125 not applied: operand may trap or have effects");
+      context.Refuse("O0125", "operand may trap or have effects");
       return null;
     }
 
