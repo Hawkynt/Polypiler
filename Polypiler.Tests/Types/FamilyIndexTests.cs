@@ -17,7 +17,7 @@ public sealed class FamilyIndexTests {
   public void EveryEntry_NamesAFamilyAndAnIssue() {
     var entries = TypeOracles.Families();
     Assert.Multiple(() => {
-      Assert.That(entries, Has.Count.EqualTo(30));
+      Assert.That(entries, Has.Count.EqualTo(31));
       Assert.That(entries.Select(entry => entry.Name), Is.Unique);
       Assert.That(entries.Select(entry => entry.Family), Is.All.Matches<string>(family => Enum.TryParse<TypeFamily>(family, out _)));
       Assert.That(entries.Select(entry => entry.Issue), Is.All.Positive);
