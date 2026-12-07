@@ -116,7 +116,7 @@ public sealed class EffectSummarySteps(PrototypeScenario scenario) {
     var output = "out-" + Guid.NewGuid().ToString("N");
     var result = scenario.Polypiler.Run(["translate", scenario.Source, "--from", "csharp", "--to", "csharp", "--output", output, "--profile", "net10.0", "--explain-opt"]);
     Assert.That(result.ExitCode, Is.Zero, result.Output);
-    Assert.That(result.Output, Does.Contain("O0002 compile-time evaluation: 'R' keeps its call of 'Fib'"), result.Output);
+    Assert.That(result.Output, Does.Contain("O0002 not applied (profitability): 'R': keeps its call of 'Fib'"), result.Output);
     var text = File.ReadAllText(Directory.GetFiles(scenario.Workspace.Resolve(output)).Single(path => Path.GetFileName(path) != "polypiler.manifest.json"));
     Assert.That(Member(text, "public static int R("), Does.Contain(StepText.Unescape(call)), text);
     Assert.That(Member(text, "public static int G("), Does.Not.Contain("Fib("), text);
