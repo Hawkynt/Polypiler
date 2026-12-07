@@ -32,7 +32,7 @@ internal static class VBScriptFixedArrays {
     var variables = declarations.SelectMany(declaration => declaration.Variables).ToList();
     var scope = new HashSet<string>(enclosing, StringComparer.OrdinalIgnoreCase);
     scope.ExceptWith(variables.Select(variable => variable.Name).Concat(parameters));
-    scope.UnionWith(variables.Where(variable => variable.UpperBound is not null).Select(variable => variable.Name));
+    scope.UnionWith(variables.Where(variable => variable.UpperBounds.Count > 0).Select(variable => variable.Name));
     return scope;
   }
 

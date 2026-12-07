@@ -88,13 +88,18 @@ internal static class PyOsErrors {
     ["NotADirectoryError"] = IrIoErrorKind.NotADirectory
   };
 
-  /// <summary><c>errno</c> of a kind: <c>ENOENT</c> 2, <c>EACCES</c> 13, <c>EEXIST</c> 17, <c>EISDIR</c> 21, <c>ENOTDIR</c> 20; 0 for one the host does not classify.</summary>
+  /// <summary>The kinds whose <c>errno</c> POSIX fixes: those of the subclasses, and <c>EOVERFLOW</c> and <c>EINVAL</c>, which a plain <c>OSError</c> carries.</summary>
+  public static IReadOnlyList<IrIoErrorKind> Numbered { get; } = [.. Subclasses.Values, IrIoErrorKind.ValueTooLarge, IrIoErrorKind.InvalidArgument];
+
+  /// <summary><c>errno</c> of a kind: <c>ENOENT</c> 2, <c>EACCES</c> 13, <c>EEXIST</c> 17, <c>EISDIR</c> 21, <c>ENOTDIR</c> 20, <c>EOVERFLOW</c> 75, <c>EINVAL</c> 22 (Linux); 0 for one the host does not classify.</summary>
   public static long Errno(IrIoErrorKind kind) => kind switch {
     IrIoErrorKind.NotFound => 2,
     IrIoErrorKind.PermissionDenied => 13,
     IrIoErrorKind.AlreadyExists => 17,
     IrIoErrorKind.IsADirectory => 21,
     IrIoErrorKind.NotADirectory => 20,
+    IrIoErrorKind.ValueTooLarge => 75,
+    IrIoErrorKind.InvalidArgument => 22,
     _ => 0
   };
 

@@ -1,0 +1,18 @@
+Origin: https://git.savannah.gnu.org/cgit/gnulib.git/tree/lib/mktime.c
+Licence: LGPL-2.1-or-later
+
+Polypiler.Core.Frontends.Python converts, from gnulib's lib/mktime.c (the mktime of the GNU C
+Library), under the GNU Lesser General Public License, version 2.1 or later:
+- Lowering/PythonHelpers.Calendar.cs: __mon_yday, ydhms_diff and the search of __mktime_internal
+  (its six probes under _LIBC, the offset cache localtime_offset and the step past a skipped hour),
+  written as IR helpers that the Python frontend gives `time.mktime`.
+
+Copyright (C) 1993-2025 Free Software Foundation, Inc.
+
+The GNU C Library is free software; you can redistribute it and/or modify it under the terms of
+the GNU Lesser General Public License as published by the Free Software Foundation; either version
+2.1 of the License, or (at your option) any later version.
+
+The GNU C Library is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Lesser General Public License for more details.
