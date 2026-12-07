@@ -69,6 +69,8 @@ Stage 7 is built for the helpers of the prototype ([#1353](https://github.com/Ha
 
 The passes over the legalized module share the analyses of [#88](https://github.com/Hawkynt/Polypiler/issues/88) through a `PassContext` ([#157](https://github.com/Hawkynt/Polypiler/issues/157)): one `AnalysisManager` per function, kept from pass to pass. After a pass changes a function, every result is dropped except those the pass declares preserved (`IIrPass.Preserves`, none unless the pass says so). A pass that asks for no analysis runs as before. With `OptimizerOptions.VerifyPreserved`, which is on in every test and in a debug build, each preserved result is computed again on the changed function and compared with the cached one. A difference is the internal error [PLY0354](../errors/PLY0354.md).
 
+Legalization leaves its own output as it is ([#2162](https://github.com/Hawkynt/Polypiler/issues/2162)): every backend in every profile, given a module it legalized with its helpers bound in, returns the same module, by the IR text, for every prototype fixture (`BackendLoweringIdempotenceTests`). A return from the passes over the legalized module to the rules may therefore legalize the functions they changed once more.
+
 Stage 8 is built for the C# and the JavaScript backend of the prototype: each builds a typed syntax tree of its language from the IR, the capability table contributing tree fragments, runs the target passes (`O0500` helper inlining, `O0501` unused declaration removal) between building and printing, and only its printer makes text. `--opt`, `--disable-opt` and `--explain-opt` govern the passes over the legalized module and the target passes as they govern the IR rules. See [backends](BACKENDS.md).
 
 ## Semantic recognition is not mandatory rewriting
