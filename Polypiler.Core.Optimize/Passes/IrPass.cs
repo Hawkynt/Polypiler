@@ -96,6 +96,7 @@ public sealed class IrPassPipeline {
     ArgumentNullException.ThrowIfNull(options);
     var applications = new List<RuleApplication>();
     var notes = new List<string>();
+    var remarks = new List<RewriteRemark>();
     // A block value legalization left is one the target has no form for, and the module is refused (#1994): no pass looks into one.
     if (options.Level == OptimizationLevel.None || module.Functions.Any(IrBlockValues.Holds))
       return new(module, applications);
@@ -119,17 +120,18 @@ public sealed class IrPassPipeline {
         bool Looked(IrFunction function) => (dirty is null || dirty.Contains(function.Name)) && (everywhere || scope.Contains(function.Name));
         void Applied(string function, string position) {
           applications.Add(new(pass.Id, pass.Name, function, position));
+          Remark(new AppliedRemark(pass.Id, new(function, position), null));
           if (everywhere)
             scope.Add(function);
         }
 
         var existing = module.Functions.Select(function => function.Name).ToHashSet(StringComparer.Ordinal);
         module = pass switch {
-          O0463LambdaSpecialisation specialisation => specialisation.Run(module, Looked, Applied, Note),
-          O0002CallEvaluation evaluation => evaluation.Run(module, Looked, Applied, Note),
-          DeadFunctionElimination elimination => elimination.Run(module, Looked, Applied, Note, options.Roots),
+          O0463LambdaSpecialisation specialisation => specialisation.Run(module, Looked, Applied, Note, Remark),
+          O0002CallEvaluation evaluation => evaluation.Run(module, Looked, Applied, Note, Remark),
+          DeadFunctionElimination elimination => elimination.Run(module, Looked, Applied, Note, options.Roots, Remark),
           DeadGlobalElimination elimination => elimination.Run(module, Looked, Applied, Note, options.Roots, options.GlobalRoots,
-            jointSweep ? (function, position) => applications.Add(new("O0381", "dead function elimination", function, position)) : null),
+            jointSweep ? Swept : null, Remark),
           _ => pass.Run(module, Looked, Applied, analyses)
         };
         analyses.Settle(pass, module);
@@ -145,14 +147,31 @@ public sealed class IrPassPipeline {
       dirty = Dirty(start, module.Functions);
     }
 
-    foreach (var known in module.ScopeFunctions)
-      Note(Classification(known));
+    var classes = module.ScopeFunctions.Select(Classification).ToList();
+    foreach (var known in classes)
+      Note(known);
 
-    return new(module, applications) { Notes = notes };
+    return new(module, applications) { Notes = notes, Remarks = remarks, Information = classes };
+
+    // The joint sweep removes dead functions as it removes dead globals: O0381's applications, recorded as its own.
+    void Swept(string function, string position) {
+      applications.Add(new("O0381", "dead function elimination", function, position));
+      Remark(new AppliedRemark("O0381", new(function, position), null));
+    }
 
     void Note(string note) {
       if (!notes.Contains(note))
         notes.Add(note);
+    }
+
+    // A pass that proves what it applied says so after the pipeline recorded the application: the proof takes its place.
+    void Remark(RewriteRemark remark) {
+      var plain = remark is AppliedRemark { Proof: not null } proven
+        ? remarks.FindIndex(other => other is AppliedRemark { Proof: null } applied && applied.Rule == proven.Rule && applied.Site == proven.Site) : -1;
+      if (plain >= 0)
+        remarks[plain] = remark;
+      else if (!remarks.Contains(remark))
+        remarks.Add(remark);
     }
   }
 

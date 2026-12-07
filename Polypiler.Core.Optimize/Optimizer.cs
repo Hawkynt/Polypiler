@@ -31,6 +31,9 @@ public sealed record OptimizationResult(IrModule Module, IReadOnlyList<RuleAppli
   /// <summary>Explanations of applications and refusals, each once, as <c>--explain-opt</c> prints them.</summary>
   public IReadOnlyList<string> Notes { get; init; } = [];
 
+  /// <summary>What a pass says that is no rewrite, such as the class of a function of a scope, as <c>--explain-opt</c> prints it.</summary>
+  public IReadOnlyList<string> Information { get; init; } = [];
+
   /// <summary>The structured remarks (#1998): every application with its proof and every refusal with its reason code, each once, in the order they happened.</summary>
   public IReadOnlyList<RewriteRemark> Remarks { get; init; } = [];
 
@@ -100,7 +103,8 @@ public static class Optimizer {
 
     private readonly IrFunction _function = module.Functions[index];
     private readonly RuleContext _context = new(module.Functions[index], options.Target) {
-      Prover = options.Prover, Contract = options.Contract, Note = note => notes.Add(note), Remark = remarks.Add
+      Prover = options.Prover, Contract = options.Contract, Note = note => notes.Add(note), Remark = remarks.Add,
+      Facts = options.Facts.GetValueOrDefault(module.Functions[index].Name) ?? [], Authorised = options.Authorised
     };
     private Node _root = null!;
 
