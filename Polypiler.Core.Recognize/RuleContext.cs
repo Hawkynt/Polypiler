@@ -42,6 +42,19 @@ public sealed class RuleContext {
   private readonly HashSet<IrLocal> _parameters;
   private readonly List<RuleFrame> _frames = [];
   private string? _proofNote;
+  private string? _proof;
+  private Func<string>? _position;
+
+  /// <summary>The reason codes of the refusals the rules state in words; a refusal not listed is one of <see cref="RefusalReason.Shape"/>.</summary>
+  private static readonly Dictionary<string, RefusalReason> _reasons = new(StringComparer.Ordinal) {
+    ["operand may trap or have effects"] = RefusalReason.Effects,
+    ["loop body has effects"] = RefusalReason.Effects,
+    ["checked arithmetic"] = RefusalReason.TrapOrder,
+    ["non-wrapping arithmetic"] = RefusalReason.TrapOrder,
+    ["input may be zero"] = RefusalReason.Bounds,
+    ["expression too large"] = RefusalReason.Profitability,
+    ["coefficient is trivial"] = RefusalReason.Profitability
+  };
 
   /// <summary>The detail of a refuted proof: a counterexample exists.</summary>
   public const string NotEquivalent = "not equivalent";
@@ -104,6 +117,31 @@ public sealed class RuleContext {
   /// <summary>Receives proof verdicts and precondition refusals.</summary>
   public Action<string>? Note { get; init; }
 
+  /// <summary>Receives the structured remark of every refusal (#1998).</summary>
+  public Action<RefusedRemark>? Remark { get; init; }
+
+  /// <summary>The reason code of a refusal a rule states in words.</summary>
+  /// <param name="detail">The words.</param>
+  /// <returns>Its code: <see cref="RefusalReason.Shape"/> unless the words name another check.</returns>
+  public static RefusalReason ReasonOf(string detail) => _reasons.TryGetValue(detail, out var reason) ? reason : RefusalReason.Shape;
+
+  /// <summary>Reports that a rule refuses its candidate, with the reason code its words have (<see cref="ReasonOf"/>).</summary>
+  /// <param name="id">The rule.</param>
+  /// <param name="detail">What the check found.</param>
+  public void Refuse(string id, string detail) => this.Refuse(id, ReasonOf(detail), detail);
+
+  /// <summary>Reports that a rule refuses its candidate: a note for <c>--explain-opt</c> and a structured remark.</summary>
+  /// <param name="id">The rule.</param>
+  /// <param name="reason">The code of the check.</param>
+  /// <param name="detail">What the check found.</param>
+  public void Refuse(string id, RefusalReason reason, string detail) {
+    this.Note?.Invoke($"{id} not applied: {detail}");
+    this.Remark?.Invoke(new(id, this.Site, reason, detail));
+  }
+
+  /// <summary>Where the current attempt is: the function, and the statement the pipeline said when it began the attempt.</summary>
+  public RemarkSite Site => new(this.Function.Name, this._position?.Invoke() ?? "");
+
   /// <summary>Which observable behaviour the translation keeps (ADR 0014); <see cref="CompatibilityContract.Semantic"/> unless said.</summary>
   public CompatibilityContract Contract { get; init; } = CompatibilityContract.Default;
 
@@ -118,19 +156,28 @@ public sealed class RuleContext {
     if (!this.Contract.Keeps(dimension))
       return false;
 
-    this.Note?.Invoke($"{id} not applied: the {this.Contract.Name} compatibility contract keeps {CompatibilityContract.Describe(dimension)} ('{this.Function.Name}')");
+    this.Refuse(id, RefusalReason.Contract, $"the {this.Contract.Name} compatibility contract keeps {CompatibilityContract.Describe(dimension)} ('{this.Function.Name}')");
     return true;
   }
 
   /// <summary>Starts a rule attempt, discarding any uncommitted proof report from the previous attempt.</summary>
-  public void BeginAttempt() => this._proofNote = null;
+  /// <param name="position">The path of the statement the attempt is at, computed only when a remark needs it; none outside a pipeline.</param>
+  public void BeginAttempt(Func<string>? position = null) {
+    this._proofNote = null;
+    this._proof = null;
+    this._position = position;
+  }
 
   /// <summary>Reports the proof of a replacement only after the host has committed that replacement.</summary>
-  public void ReportApplication() {
+  /// <returns>The proof of the replacement, or <see langword="null"/> for one that needed none.</returns>
+  public string? ReportApplication() {
     if (this._proofNote is { } note)
       this.Note?.Invoke(note);
 
+    var proof = this._proof;
     this._proofNote = null;
+    this._proof = null;
+    return proof;
   }
 
   /// <summary>Proves a replacement; refusals are immediate, while success is reported by <see cref="ReportApplication"/>.</summary>
@@ -145,10 +192,13 @@ public sealed class RuleContext {
   /// <returns>The replacement only when proved.</returns>
   public IrExpr? Confirm(string id, IrExpr before, IrExpr after, string description, string? refutation = null) {
     var proof = this.Prover?.Prove(id, before, after, this) ?? new RecognitionProof(false, "proof unavailable");
-    if (proof.Proved)
+    if (proof.Proved) {
       this._proofNote = $"{id} applied: {description} [proof: {proof.Detail}]";
-    else
-      this.Note?.Invoke($"{id} not applied: {(refutation is not null && proof.Detail == NotEquivalent ? refutation : proof.Detail)}");
+      this._proof = proof.Detail;
+    } else {
+      this.Refuse(id, RefusalReason.Proof, refutation is not null && proof.Detail == NotEquivalent ? refutation : proof.Detail);
+    }
+
     return proof.Proved ? after : null;
   }
 
@@ -163,6 +213,7 @@ public sealed class RuleContext {
   /// <returns>The replacement.</returns>
   public IrExpr Certify(string id, IrExpr after, string description, string proofClass) {
     this._proofNote = $"{id} applied: {description} [proof: {proofClass}]";
+    this._proof = proofClass;
     return after;
   }
 

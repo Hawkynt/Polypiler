@@ -96,6 +96,19 @@ refusals, a refusal by the compatibility contract (`--compat`,
 dependency on the verification module. `CreateObligation` exports the same
 obligation for independent exhaustive checks and evidence.
 
+Beside the notes, the optimizer returns structured remarks (`OptimizationResult.Remarks`, #1998). An
+`AppliedRemark` names the rule, the site (the function and the path of its statement) and the proof,
+if the rule needed one. A `RefusedRemark` names the rule, the site, a reason code and the detail. The
+codes are `shape`, `effects`, `alias`, `bounds`, `volatility`, `trap-order`, `target-capability`,
+`profitability`, `proof`, `contract` and `error`. A rule refuses through `RuleContext.Refuse`. When the
+rule only states its reason in words, one table in `RuleContext` turns the words into a code.
+
+A rule whose check throws is refused at that site with the code `error`, and the other rules go on.
+This is still an internal error, never a quiet one: `translate` reports it as the warning `PLY0401`,
+and the test suite fails when any product rule throws (`RuleFailureGuard`). A prover that has to stop
+the compilation, such as a proof out of time (`PLY0400`), throws a `RecognitionStopException`, which
+goes through.
+
 O0126 reciprocal division asks no solver: a 32-bit division by a constant does
 not finish within the budget and a 64-bit high product would need 128 bits.
 It derives the divisor from the multiplier and the shift and checks an exact
