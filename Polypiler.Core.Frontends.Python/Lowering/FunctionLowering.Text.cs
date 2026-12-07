@@ -46,7 +46,7 @@ internal sealed partial class FunctionLowering {
         // A list holds its items as its element type does; each is the repr of that type, refused by name where that is (#2134).
         return this.Effect(this.Helpers.ListText(value.Value, item => this.Text(at, Exactly((item, value.Type.Element!)), true)));
       case PyKind.StructTime:
-        return this.StructTimeText(at, value);
+        return this.StructTimeText(value);
       default:
         throw this.Refuse(at, PythonFrontend.UnsupportedStringDescriptor, $"string operation '{(repr ? "repr" : "str")}() of a value of the type {value.Type}' is not supported by the Python frontend");
     }

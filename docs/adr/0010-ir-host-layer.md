@@ -73,6 +73,12 @@ the host reach each language's own exceptions?
      - `HostMonotonicClock`: an `i64` count of nanoseconds from an origin of the host's choosing that
        never decreases.
      - `HostSleep(nanoseconds)`: waits at least that long; a count below zero waits for none.
+     - `HostLocalIsDst(instant)` and `HostLocalAbbreviation(instant)` (#2077): the `bool` DST flag and
+       the string abbreviation of the type of the host's zone in force at an `i64` instant, as the
+       zone file records them. Offsets cannot tell the flag: Europe/Dublin keeps daylight time in
+       winter at the lower offset. Like every host operation each returns a scalar. Under ADR 0012
+       they read the `Environment`, as the offset does. JavaScript refuses them: neither `Date` nor
+       `Intl` gives the zone file's flag.
 
      Each reads the clock, so no pass merges, hoists or folds one. Under ADR 0012 the three reads are a
      `Read` of the `Clock` resource and the sleep a `ReadWrite`. The fixed host gives a wall clock, a

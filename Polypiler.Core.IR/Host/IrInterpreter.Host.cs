@@ -81,6 +81,10 @@ public static partial class IrInterpreter {
           return host.WallClock;
         case IrHostOp.LocalOffset:
           return host.LocalOffset((long)operands[0]);
+        case IrHostOp.LocalIsDst:
+          return host.LocalIsDst((long)operands[0]);
+        case IrHostOp.LocalAbbreviation:
+          return host.LocalAbbreviation((long)operands[0]);
         case IrHostOp.MonotonicClock:
           return host.MonotonicClock;
         case IrHostOp.Sleep:

@@ -713,9 +713,10 @@ backend refuses the clock.
 ### The calendar
 
 `time.gmtime`, `localtime`, `mktime`, `asctime`, `ctime`, `strftime` and `struct_time` (#2069) compute
-the calendar in the IR over the clock and the host's offset from UTC (`LocalOffset`, #2067). The
-reference is CPython 3.14 on Linux with glibc; on other platforms a run takes the platform's offsets,
-and what only glibc answers is refused.
+the calendar in the IR over the clock and the host's offset from UTC (`LocalOffset`, #2067), and read
+the type record of the host's zone, its DST flag and abbreviation, by `LocalIsDst` and
+`LocalAbbreviation` (#2077). The reference is CPython 3.14 on Linux with glibc 2.44; on other
+platforms a run takes the platform's offsets and names, and what only glibc answers is refused.
 
 - A `struct_time` is its nine fields and `tm_gmtoff`. `gmtime` and `localtime` take no argument,
   `None`, an `int` or a `float` (floored, `ValueError` for a NaN, `OverflowError` for a timestamp
@@ -726,23 +727,36 @@ and what only glibc answers is refused.
   from a tuple are `None`.
 - `localtime`'s offset comes from the host's zone rules. Before 1677 it is the offset of the earliest
   instant, after 2262 that of the first year from 2040 with the same leap-ness and weekday of
-  1 January. `tm_isdst` is the offset being above the lower of the offsets 183 days either side, as
-  the zone rules of the reference give it; `tm_zone`, and `tm_isdst` where the offset alone cannot
-  tell it (Dublin's winter, Moscow 2011), need the zone's own names and flags and are `PLY1833` (#2077).
+  1 January. `tm_isdst` and `tm_zone` are the flag and abbreviation of the zone's type in force, as
+  the zone file has them: Dublin's winter GMT is daylight time (`tm_isdst` 1) and its summer IST
+  standard, Moscow after March 2011 is MSK at both offsets. `str()` and `repr()` of a local time
+  carry the flag. A `struct_time` made of a tuple keeps the flag it was given.
   The offset of local mean time, before a zone's first change (Berlin before 1893: 3208 seconds), is
   whole minutes in C# and JavaScript (3240 and 3180), as .NET and `Date` read it; glibc, which
   CPython reads, and the interpreter keep the seconds.
 - `asctime`, `ctime` and `strftime` check a tuple as CPython's `gettmarg` and `checktm` do, with their
   messages. `strftime` takes a constant format of `%a %A %b %B %d %H %I %j %m %M %p %S %U %w %W %y %Y
-  %z %%` in the C locale; `%Z` and the other directives are `PLY1833`.
-- `mktime` takes a tuple whose `tm_isdst` is the constant -1 and searches for the instant as glibc does
-  (gnulib's `mktime.c`, converted, with its `ranged_convert`), its offset cache a global of the
+  %z %Z %%` in the C locale; the other directives are `PLY1833`. `%Z` is the zone's abbreviation for
+  no time or a local time, and `GMT` for `gmtime`'s; of a time tuple glibc writes `tzname[tm_isdst]`,
+  which each call of `localtime` sets again, and that is `PLY1833`.
+- `mktime` takes a tuple or `struct_time` of any `tm_isdst` and searches for the instant as glibc
+  2.44 does (its `mktime.c`, converted, with its `ranged_convert`), its offset cache a global of the
   program: a repeated hour gives the offset the previous call found, as on glibc, and no instant is
-  `OverflowError('mktime argument out of range')`. A known `tm_isdst` is `PLY1833` (#2077). In a
-  skipped hour glibc settles by the DST flag of its probes, which the import reads from the offsets
-  two, four and six months away; that agrees with glibc wherever daylight time is the higher offset
-  of the year, and #2077 brings the zone's own flag for the zones where it is not (Europe/Dublin,
-  Africa/Casablanca, Europe/Moscow in 2011).
+  `OverflowError('mktime argument out of range')`. A skipped hour is settled by the zone's DST flags
+  of the probes (#2077), so Europe/Dublin, Africa/Casablanca and Europe/Moscow in 2011 give glibc's
+  side of the gap. A flag of 0 or 1 that the time found does not have takes the offset of the nearest
+  time that has it, probed a week at a time up to about seven years either side; where none has it,
+  an hour of daylight time is assumed (UTC: `tm_isdst` 1 is an hour earlier). JavaScript has no zone
+  record, neither `Date` nor `Intl` gives glibc's flag, so it refuses `mktime` by name (`it has no
+  zone record`); #2142 tracks giving it back for the times outside a gap.
+
+- `time.tzname[0]` and `[1]` (also `[-1]` and `[-2]`), `daylight`, `timezone` and `altzone` are
+  computed at each read as CPython's `init_timezone` computes them at import: from the zone's types
+  in force on 1 January and 1 July of the clock's year (as an average year of 365.25 days rounds it),
+  swapped where January keeps the daylight time, as in Sydney. `tzname` as a value, or indexed by
+  anything else, is `PLY1833`: no tuple of str is held.
+- JavaScript refuses the zone record by name (`it has no zone record`): `tm_isdst` and `tm_zone` of a
+  local time, `str()` of one, `%Z`, `mktime`, `tzname`, `daylight`, `timezone` and `altzone`.
 
 ## The host process
 

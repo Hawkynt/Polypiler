@@ -38,6 +38,16 @@ public interface IIrHost {
   /// <returns>The offset in seconds.</returns>
   long LocalOffset(long utcNanoseconds);
 
+  /// <summary>Whether the type of the host's zone in force at an instant is daylight saving time (#2077).</summary>
+  /// <param name="utcNanoseconds">The instant, as <see cref="WallClock"/> gives it.</param>
+  /// <returns>The flag of the zone type.</returns>
+  bool LocalIsDst(long utcNanoseconds);
+
+  /// <summary>The abbreviation of the type of the host's zone in force at an instant (#2077).</summary>
+  /// <param name="utcNanoseconds">The instant, as <see cref="WallClock"/> gives it.</param>
+  /// <returns>The abbreviation.</returns>
+  string LocalAbbreviation(long utcNanoseconds);
+
   /// <summary>Waits at least a count of nanoseconds; a count below zero waits for none.</summary>
   /// <param name="nanoseconds">The count.</param>
   void Sleep(long nanoseconds);
@@ -97,6 +107,19 @@ public interface IIrHost {
 
 }
 
+/// <summary>A transition of a zone (#2077): from an instant on, the type in force, as a zone file's type record gives it.</summary>
+/// <param name="From">The instant, in nanoseconds since 1970-01-01T00:00Z.</param>
+/// <param name="Offset">The offset in seconds east of UTC.</param>
+/// <param name="IsDst">Whether the type is daylight saving time.</param>
+/// <param name="Abbreviation">The abbreviation of the type.</param>
+public readonly record struct IrZoneType(long From, long Offset, bool IsDst = false, string Abbreviation = "UTC") {
+
+  /// <summary>A transition of an offset alone, standard time named UTC, as a test gives one that reads no more.</summary>
+  /// <param name="transition">The instant and the offset.</param>
+  public static implicit operator IrZoneType((long From, long Offset) transition) => new(transition.From, transition.Offset);
+
+}
+
 /// <summary>A file a host opened, read and written as bytes.</summary>
 public interface IIrHostFile {
 
@@ -150,25 +173,35 @@ public sealed class FixedHost(IReadOnlyList<string> arguments, IReadOnlyDictiona
   public long MonotonicClock { get => this._monotonicClock; init => this._monotonicClock = value; }
 
   /// <summary>
-  /// The zone: from each instant on, in nanoseconds since 1970-01-01T00:00Z, the offset in seconds east
-  /// of UTC, sorted by the instant; the offset is zero before the first and where none is given.
+  /// The zone: from each instant on, in nanoseconds since 1970-01-01T00:00Z, the type in force - its
+  /// offset in seconds east of UTC, its DST flag and its abbreviation - sorted by the instant; before the
+  /// first and where none is given, UTC (#2077).
   /// </summary>
-  public IReadOnlyList<(long From, long Offset)> Zone { get; init; } = [];
+  public IReadOnlyList<IrZoneType> Zone { get; init; } = [];
 
   /// <summary>The nanoseconds of each sleep, in order.</summary>
   public IReadOnlyList<long> Slept => this._slept;
 
   /// <inheritdoc />
-  public long LocalOffset(long utcNanoseconds) {
-    var offset = 0L;
-    foreach (var (from, seconds) in this.Zone) {
-      if (from > utcNanoseconds)
+  public long LocalOffset(long utcNanoseconds) => this.TypeAt(utcNanoseconds).Offset;
+
+  /// <inheritdoc />
+  public bool LocalIsDst(long utcNanoseconds) => this.TypeAt(utcNanoseconds).IsDst;
+
+  /// <inheritdoc />
+  public string LocalAbbreviation(long utcNanoseconds) => this.TypeAt(utcNanoseconds).Abbreviation;
+
+  /// <summary>The type of the zone in force at an instant: that of the last transition at or before it, else UTC.</summary>
+  private IrZoneType TypeAt(long utcNanoseconds) {
+    var type = new IrZoneType(long.MinValue, 0);
+    foreach (var transition in this.Zone) {
+      if (transition.From > utcNanoseconds)
         break;
 
-      offset = seconds;
+      type = transition;
     }
 
-    return offset;
+    return type;
   }
 
   /// <inheritdoc />

@@ -142,6 +142,8 @@ internal sealed partial class FunctionLowering {
         return this.SysValue(name, member);
       case Binding.Import when this._module.Imports[id] is { User: null, Module: "os", Name: { } member } && LibraryCallMap.OsValue(member) is { } type:
         return (this.OsValue(member), type);
+      case Binding.Import when this._module.Imports[id] is { User: null, Module: "time", Name: { } member } && LibraryCallMap.TimeValue(member) is not null:
+        return this.TimeValue(name, member);
       case Binding.Import when LibraryCallMap.Constant(this._module.Imports[id], null) is { } constant:
         return (constant.Value, constant.Type);
       case Binding.Import when this._module.Imports[id] is { User: { } user, Name: { } imported } && user.Constants.TryGetValue(imported, out var held):

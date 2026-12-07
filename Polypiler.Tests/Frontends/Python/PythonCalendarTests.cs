@@ -47,19 +47,23 @@ public sealed partial class PythonCalendarTests {
   /// <summary>The years whose offsets the cases read, at 1678 and 1970 to 2050.</summary>
   private static readonly int[] _years = [1969, 1970, 2022, 2023, 2024, 2025, 2026, 2027, 2045, 2050];
 
-  private static FixedHost Host((long From, long Offset)[] zone) => new([], new Dictionary<string, string>()) { Zone = zone };
+  /// <summary>Berlin's types by their offsets: CEST the daylight time, CET and local mean time standard.</summary>
+  private static IrZoneType[] Typed((long From, long Offset)[] zone)
+    => [.. zone.Select(change => new IrZoneType(change.From, change.Offset, change.Offset == 7200, change.Offset switch { 7200 => "CEST", 3600 => "CET", _ => "LMT" }))];
+
+  private static FixedHost Host(IrZoneType[] zone) => new([], new Dictionary<string, string>()) { Zone = zone };
 
   private static string[] Expected => [.. Cases.Select(item => $"{item.Name}: {item.Expected}")];
 
   /// <summary>What the cases give run in order in the interpreter on a zone.</summary>
-  private static string[] Interpreted((long From, long Offset)[] zone) {
+  private static string[] Interpreted(IrZoneType[] zone) {
     var instance = IrInterpreter.InstantiateHosted(PythonSnippet.Module(Source), Host(zone));
     return [.. Cases.Select((item, index) => $"{item.Name}: {instance.Call("f", new BigInteger(index))}")];
   }
 
   [Test]
   public void TheInterpreter_RunsAsCPython()
-    => Assert.That(Interpreted(_berlin), Is.EqualTo(Expected));
+    => Assert.That(Interpreted(Typed(_berlin)), Is.EqualTo(Expected));
 
   /// <summary>Without seconds or a time tuple, the clock's instant: 2026-01-02 03:04:05.25 UTC on the fixed host, 04:04:05 in Berlin.</summary>
   [TestCase("return time.ctime()", "Fri Jan  2 04:04:05 2026")]
@@ -71,7 +75,7 @@ public sealed partial class PythonCalendarTests {
   [TestCase("return strftime('%A', gmtime(0))", "Thursday")]
   public void TheClock_IsTheInstantOfNow(string body, string expected) {
     var source = $"import time\nfrom time import gmtime, strftime\n\n\ndef f(n: int) -> str:\n    {body}\n";
-    var instance = IrInterpreter.InstantiateHosted(PythonSnippet.Module(source), Host(_berlin));
+    var instance = IrInterpreter.InstantiateHosted(PythonSnippet.Module(source), Host(Typed(_berlin)));
     Assert.That(instance.Call("f", new BigInteger(0)), Is.EqualTo(expected));
   }
 
@@ -80,29 +84,20 @@ public sealed partial class PythonCalendarTests {
   public void TheCache_BelongsToTheProgram() {
     const string ambiguous = "import time\n\n\ndef f(n: int) -> float:\n    if n == 1:\n        time.mktime((2026, 7, 15, 12, 0, 0, 0, 0, -1))\n    return time.mktime((2026, 10, 25, 2, 30, 0, 0, 0, -1))\n";
     var module = PythonSnippet.Module(ambiguous);
-    var first = IrInterpreter.InstantiateHosted(module, Host(_berlin));
-    var second = IrInterpreter.InstantiateHosted(module, Host(_berlin));
+    var first = IrInterpreter.InstantiateHosted(module, Host(Typed(_berlin)));
+    var second = IrInterpreter.InstantiateHosted(module, Host(Typed(_berlin)));
     Assert.That((first.Call("f", new BigInteger(1)), second.Call("f", new BigInteger(0))), Is.EqualTo((1792888200.0, 1792891800.0)));
   }
 
-  [TestCase("def f(n: int) -> int:\n    return time.localtime(n).tm_isdst\n", "error PLY1833: 'time.localtime(...).tm_isdst' is neither part of this import nor in the Python call map")]
-  [TestCase("def f(n: int) -> str:\n    return time.localtime(n).tm_zone\n", "error PLY1833: 'time.localtime(...).tm_zone' is neither part of this import nor in the Python call map")]
-  [TestCase("def f(n: int) -> int:\n    return time.localtime(n)[8]\n", "error PLY1833: 'time.localtime(...).tm_isdst' is neither part of this import nor in the Python call map")]
-  [TestCase("def f(n: int) -> int:\n    return time.localtime(n)[-1]\n", "error PLY1833: 'time.localtime(...).tm_isdst' is neither part of this import nor in the Python call map")]
-  [TestCase("def f(n: int) -> str:\n    return str(time.localtime(n))\n", "error PLY1833: 'time.localtime(...).tm_isdst' is neither part of this import nor in the Python call map")]
-  [TestCase("def f(n: int) -> str:\n    return f'{time.localtime(n)!r}'\n", "error PLY1833: 'time.localtime(...).tm_isdst' is neither part of this import nor in the Python call map")]
-  [TestCase("def f(n: int) -> float:\n    return time.mktime(time.localtime(n))\n", "error PLY1833: 'time.mktime' of a tm_isdst other than the constant -1 is neither part of this import nor in the Python call map")]
-  [TestCase("def f(n: int) -> float:\n    return time.mktime((2026, 7, 15, 12, 0, 0, 0, 0, 0))\n", "error PLY1833: 'time.mktime' of a tm_isdst other than the constant -1")]
-  [TestCase("def f(n: int) -> float:\n    return time.mktime((2026, 7, 15, 12, 0, 0, 0, 0, n))\n", "error PLY1833: 'time.mktime' of a tm_isdst other than the constant -1")]
-  [TestCase("def f(n: int) -> float:\n    return time.mktime(time.struct_time((2026, 7, 15, 12, 0, 0, 0, 0, 1)))\n", "error PLY1833: 'time.mktime' of a tm_isdst other than the constant -1")]
-  [TestCase("def f(n: int) -> str:\n    return time.strftime('%Z')\n", "error PLY1833: ''%Z' in time.strftime' is neither part of this import nor in the Python call map: it names the zone (#2077)")]
+  [TestCase("def f(n: int) -> str:\n    return time.strftime('%Z', (2026, 7, 15, 12, 0, 0, 0, 0, 1))\n", "error PLY1833: ''%Z' in time.strftime' of a time tuple is neither part of this import nor in the Python call map: glibc names its zone by tzname[tm_isdst], which each call of localtime sets again")]
   [TestCase("def f(n: int) -> str:\n    return time.strftime('%c')\n", "error PLY1833: ''%c' in time.strftime' is neither part of this import nor in the Python call map")]
   [TestCase("def f(n: int) -> str:\n    return time.strftime('%-d')\n", "error PLY1833: ''%-' in time.strftime' is neither part of this import nor in the Python call map")]
   [TestCase("def f(n: int) -> str:\n    return time.strftime('100%')\n", "error PLY1833: ''%' in time.strftime' is neither part of this import nor in the Python call map")]
   [TestCase("def f(n: int) -> str:\n    return time.strftime('%\U0001F600')\n", "error PLY1833: ''%\U0001F600' in time.strftime' is neither part of this import nor in the Python call map")]
   [TestCase("def f(s: str) -> str:\n    return time.strftime(s)\n", "error PLY1833: 'time.strftime' of a format other than a str constant is neither part of this import nor in the Python call map")]
-  [TestCase("def f(n: int) -> str:\n    return str(time.tzname)\n", "error PLY1833: 'time.tzname' is neither part of this import nor in the Python call map")]
-  [TestCase("def f(n: int) -> int:\n    return time.timezone\n", "error PLY1833: 'time.timezone' is neither part of this import nor in the Python call map")]
+  [TestCase("def f(n: int) -> str:\n    return str(time.tzname)\n", "error PLY1833: 'time.tzname' as a value is neither part of this import nor in the Python call map: a tuple of str is held nowhere; tzname[0] and tzname[1] are read")]
+  [TestCase("def f(n: int) -> str:\n    return time.tzname[n]\n", "error PLY1833: 'time.tzname' as a value is neither part of this import nor in the Python call map")]
+  [TestCase("def f(n: int) -> str:\n    return time.tzname[2]\n", "error PLY1833: 'time.tzname' as a value is neither part of this import nor in the Python call map")]
   [TestCase("def f(n: int) -> str:\n    return str(time.strptime('2026', '%Y'))\n", "error PLY1833: 'time.strptime' is neither part of this import nor in the Python call map")]
   [TestCase("def f(n: int) -> str:\n    return time.ctime(secs=n)\n", "error PLY1802: 'time.ctime(secs=n), which raises TypeError,' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> str:\n    return str(time.gmtime(n, n))\n", "error PLY1802: 'time.gmtime(n, n), which raises TypeError,' is not supported by the Python frontend")]
@@ -121,20 +116,25 @@ public sealed partial class PythonCalendarTests {
   /// The zone the native programs run in, as the interpreter's fixed host: Europe/Berlin where
   /// <c>TZ</c> sets it, else the machine's, read from .NET about the years of the cases.
   /// </summary>
-  private static (long From, long Offset)[] NativeZone() {
+  private static IrZoneType[] NativeZone() {
     if (!OperatingSystem.IsWindows())
-      return _berlin;
+      return Typed(_berlin);
 
     var zone = TimeZoneInfo.Local;
-    long Offset(long seconds) => (long)zone.GetUtcOffset(DateTimeOffset.FromUnixTimeSeconds(seconds).UtcDateTime).TotalSeconds;
+    IrZoneType Type(long seconds, long from) {
+      var instant = DateTimeOffset.FromUnixTimeSeconds(seconds).UtcDateTime;
+      var dst = zone.IsDaylightSavingTime(instant);
+      return new(from, (long)zone.GetUtcOffset(instant).TotalSeconds, dst, dst ? zone.DaylightName : zone.StandardName);
+    }
+
     var first = new DateTimeOffset(1678, 1, 1, 0, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
-    var changes = new List<(long From, long Offset)> { (long.MinValue, Offset(first)) };
+    var changes = new List<IrZoneType> { Type(first, long.MinValue) };
     foreach (var year in _years) {
       var start = new DateTimeOffset(year, 1, 1, 0, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
       var end = new DateTimeOffset(year + 1, 1, 1, 0, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
       for (var at = start; at < end; at += 900)
-        if (Offset(at) != changes[^1].Offset)
-          changes.Add((at * Second, Offset(at)));
+        if (Type(at, 0) is var type && (type.Offset, type.IsDst) != (changes[^1].Offset, changes[^1].IsDst))
+          changes.Add(type with { From = at * Second });
     }
 
     return [.. changes];
@@ -172,12 +172,26 @@ public sealed partial class PythonCalendarTests {
     }
   }
 
+  /// <summary>The cases of <c>mktime</c>, which settles a time by the zone's DST flags that JavaScript has no record of (#2077).</summary>
+  private static readonly HashSet<int> _mktime = [.. Regex.Matches(Source, @"^def c(\d+)\(\) -> str:\n(?:(?!def ).*\n)*?.*mktime", RegexOptions.Multiline).Select(match => int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture))];
+
+  /// <summary>The cases without those of <c>mktime</c>, whose functions give "mktime" instead.</summary>
+  private static string WithoutMktime
+    => Regex.Replace(Source, @"^def c(\d+)\(\) -> str:\n(?:    .*\n|\n(?=    ))*", match => _mktime.Contains(int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture))
+      ? $"def c{match.Groups[1].Value}() -> str:\n    return 'mktime'\n" : match.Value, RegexOptions.Multiline);
+
+  [Test]
+  public void JavaScript_RefusesMktimeByName() {
+    var problems = LegalizedJavaScript.Check(PythonSnippet.Module(Source), JavaScriptProfile.Parse("es2022", "esm")).Select(problem => problem.Message);
+    Assert.That((_mktime.Count, problems.Distinct()), Is.EqualTo((12, new[] { "host operation 'HostLocalIsDst' cannot be expressed in profile 'es2022': it has no zone record" })));
+  }
+
   [TestCase("es2022", "esm")]
   [TestCase("es2020", "cjs")]
   [Category("EndToEnd")]
   public void TheEmittedJavaScript_OnNode_RunsAsCPython(string level, string format) {
     var profile = JavaScriptProfile.Parse(level, format);
-    var text = LegalizedJavaScript.Emit(PythonSnippet.Module(Source), profile).Single().Content;
+    var text = LegalizedJavaScript.Emit(PythonSnippet.Module(WithoutMktime), profile).Single().Content;
     var work = Directory.CreateTempSubdirectory("polypiler-calendar-").FullName;
     try {
       File.WriteAllText(Path.Combine(work, "calendar" + profile.Extension), text);
@@ -185,7 +199,8 @@ public sealed partial class PythonCalendarTests {
         const m = await import("./calendar{{profile.Extension}}");
         process.stdout.write((m.default ?? m).everything());
         """);
-      Assert.That(Native(Named(Start("node", work, [Path.Combine(work, "run.mjs")]))), Is.EqualTo(NativeExpected), text);
+      Assert.That(Native(Named(Start("node", work, [Path.Combine(work, "run.mjs")]))),
+        Is.EqualTo(NativeExpected.Select(line => line.Split(": ", 2)[0] is var name && _mktime.Contains(Array.FindIndex(Cases, item => item.Name == name)) ? $"{name}: mktime" : line)), text);
     } finally {
       Directory.Delete(work, true);
     }
@@ -213,7 +228,7 @@ public sealed partial class PythonCalendarTests {
   }
 
   /// <summary>Compiles C# to a console program against the assemblies of the running framework.</summary>
-  private static void Compile(string source, string path) {
+  internal static void Compile(string source, string path) {
     var assemblies = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
       .Where(file => Path.GetFileName(file).StartsWith("System.", StringComparison.Ordinal) || Path.GetFileName(file) is "netstandard.dll" or "mscorlib.dll")
       .Select(file => MetadataReference.CreateFromFile(file));
@@ -223,13 +238,13 @@ public sealed partial class PythonCalendarTests {
     Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.ToString()), Is.Empty, source);
   }
 
-  /// <summary>Starts a program in the zone of Europe/Berlin and gives what it wrote to standard output.</summary>
-  private static string Start(string program, string directory, IEnumerable<string> arguments) {
+  /// <summary>Starts a program in a zone, Europe/Berlin unless another is given, and gives what it wrote to standard output.</summary>
+  internal static string Start(string program, string directory, IEnumerable<string> arguments, string zone = "Europe/Berlin") {
     var start = new ProcessStartInfo(program, arguments) {
       WorkingDirectory = directory, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = new UTF8Encoding(false)
     };
     if (!OperatingSystem.IsWindows())
-      start.Environment["TZ"] = "Europe/Berlin";
+      start.Environment["TZ"] = zone;
 
     using var process = Process.Start(start)!;
     var error = process.StandardError.ReadToEndAsync();
