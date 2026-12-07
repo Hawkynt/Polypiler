@@ -56,8 +56,8 @@ public sealed class VBScriptRegExpTests {
   /// <summary>A function's value called with arguments is called by its default member; a property of the script's that takes none raises 450, as Wine's cscript shows.</summary>
   [Test]
   public void AValueCalledWithArguments_IsCalledByItsDefaultMember() {
-    const string Classes = "Class P\n  Public Default Property Get Item(i)\n    Item = i * 2\n  End Property\nEnd Class\nClass Q\n  Public Property Get Prop()\n    Set Prop = New P\n  End Property\nEnd Class\nFunction Make()\n  Set Make = New P\nEnd Function\nDim q\nSet q = New Q\n";
-    var result = VBScriptFrontend.Import("t.vbs", Classes + "WScript.Echo Make()(3) & \" \" & q.Prop()(4)\nOn Error Resume Next\nx = q.Prop(5)\nWScript.Echo Err.Number\n");
+    const string Classes = "Class P\n  Public Default Property Get Item(i)\n    Item = i * 2\n  End Property\nEnd Class\nClass Q\n  Public Property Get Prop()\n    Set Prop = New P\n  End Property\nEnd Class\nFunction Make()\n  Set Make = New P\nEnd Function\nDim holder\nSet holder = New Q\n";
+    var result = VBScriptFrontend.Import("t.vbs", Classes + "WScript.Echo Make()(3) & \" \" & holder.Prop()(4)\nOn Error Resume Next\nx = holder.Prop(5)\nWScript.Echo Err.Number\n");
     Assert.That(result.Diagnostics, Is.Empty, () => string.Join(Environment.NewLine, result.Diagnostics));
     var lines = new List<string>();
     IrInterpreter.Instantiate(result.Module!, lines.Add).Call("Main");
