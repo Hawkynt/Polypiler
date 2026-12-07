@@ -120,6 +120,14 @@ and the test suite fails when any product rule throws (`RuleFailureGuard`). A pr
 the compilation, such as a proof out of time (`PLY0400`), throws a `RecognitionStopException`, which
 goes through.
 
+`--explain-opt` prints the remarks of the rules grouped by rule. The rules appear in the order they
+first remarked, and each rule's remarks in the order they happened. An application keeps its line
+`O0100 rotate from a shift pair: 'F' statement 1`, followed by `O0121 applied: <what was proven>
+[proof: <proof>]` when it needed a proof. A refusal is `O0100 not applied (effects): 'G' statement 1:
+operand may trap or have effects`. `--remarks <path|->` writes the same remarks as JSON (`RemarkReport`,
+`schemaVersion` 1): rule, function, statement and status. An application adds its proof and detail,
+and a refusal its reason and detail.
+
 O0126 reciprocal division asks no solver: a 32-bit division by a constant does
 not finish within the budget and a 64-bit high product would need 128 bits.
 It derives the divisor from the multiplier and the shift and checks an exact

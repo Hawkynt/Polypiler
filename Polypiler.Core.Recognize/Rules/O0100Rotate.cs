@@ -20,6 +20,8 @@ namespace Polypiler.Core.Recognize.Rules;
 /// </summary>
 public sealed class O0100Rotate : ExpressionRule {
 
+  private const string Trapping = "operand may trap or have effects";
+
   /// <summary>Creates the rule.</summary>
   public O0100Rotate() : base("O0100", "rotate from a shift pair") { }
 
@@ -37,8 +39,14 @@ public sealed class O0100Rotate : ExpressionRule {
 
   private static IrExpr? Constant(IrExpr expression, RuleContext context, bool left) {
     if (WeightEvaluator.Evaluate(expression, context) is not { } value || Images.Rotation(value) is not var (atom, count)
-      || count == 0 || !IrShape.IsTrapFree(atom) || (atom.Type.Bits == 16 && count == 8))
+      || count == 0 || (atom.Type.Bits == 16 && count == 8))
       return null;
+
+    // The rotated value is evaluated once instead of twice: one that can trap would trap once.
+    if (!IrShape.IsTrapFree(atom)) {
+      context.Refuse("O0100", Trapping);
+      return null;
+    }
 
     var width = atom.Type.Bits;
     var rotated = left
@@ -74,8 +82,10 @@ public sealed class O0100Rotate : ExpressionRule {
       directions[1] &= amount == (width - residue % width) % width;
     }
 
-    if (!IrShape.IsTrapFree(atom!))
+    if (!IrShape.IsTrapFree(atom!)) {
+      context.Refuse("O0100", Trapping);
       return null;
+    }
 
     var op = directions[0] ? IrIntrinsicOp.RotateLeft : directions[1] ? IrIntrinsicOp.RotateRight : (IrIntrinsicOp?)null;
     return op is { } direction ? Images.Fit(Images.Call(direction, atom!.Type, atom, variable), expression.Type) : null;

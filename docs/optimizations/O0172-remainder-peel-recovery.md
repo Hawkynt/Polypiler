@@ -57,7 +57,7 @@ intermediate accumulator) and used elsewhere stay computed.
 `smt-bitvector` for domain adjacency and the equality of the merged trip count with
 the sum of the fragments' trip counts for all `n`; structural isomorphism of the bodies (checked by an
 independent graph comparison); `loop-inductive` threading obligation for carried values; bounded
-`exhaustive` interpretation for `n` ∈ 0..2k+1. A failed, unknown or out-of-work obligation (a work budget each) leaves the IR unchanged and reports `not applied: proof work limit` or the failing precondition.
+`exhaustive` interpretation for `n` ∈ 0..2k+1. A failed, unknown or out-of-work obligation (a work budget each) leaves the IR unchanged and reports a `not applied (proof)` remark with the detail `proof work limit` or the failing precondition.
 
 ## When it must not fire
 

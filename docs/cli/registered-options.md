@@ -31,6 +31,7 @@ default, allowed values, whether it is recorded and the normal spelling of its v
 | `--target-triple` | `translate` | #851 | target triple an `llvm` output is compiled, linked and executed for (PRD §10) |
 | `--llvm-version` | `translate` | #860 | LLVM version an `llvm` input or output is held to (PRD §10: `--llvm-version pinned`) |
 | `--compat` | `translate` | #1999 | the compatibility contract: which observable behaviour a translation keeps, `semantic` (default) or `hardware`; `timing` is reserved (ADR 0014) |
+| `--remarks` | `translate` | #1998 | the remarks of the rules as JSON: every rewrite applied with its proof, every rewrite refused with its reason code and detail |
 | `--type-report` | `translate` | #1590 | a JSON report of how statically typed the translation is: places per lattice level and certainty, the static ratio, why each variant stays one |
 
 ## Registered options

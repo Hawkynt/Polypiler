@@ -63,7 +63,7 @@ exit in the original, so no secret-dependent branch is *introduced*.
 pairwise equal) discharged by SMT for one symbolic iteration and both exits; bounds and effect
 preconditions as fact obligations; bounded `exhaustive` interpretation for `n` ∈ 0..3 over all 8-bit
 contents. A failed, unknown or out-of-work obligation (a work budget each) leaves the IR unchanged and
-reports `not applied: proof work limit` or the failing precondition.
+reports a `not applied (proof)` remark with the detail `proof work limit` or the failing precondition.
 
 ## When it must not fire
 
