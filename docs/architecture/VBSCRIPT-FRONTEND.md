@@ -101,12 +101,13 @@ it rounds to (`Lowering/VbaLowerer.VariantBuiltins.cs`). `Null` gives `Null` thr
 and `Hex`, as Microsoft's reference states, and error 94 through the others; Wine's VBScript raises
 13 for `Trim`, `StrComp`, `Sqr` and `Log` of `Null`, so those oracle tests compare on Windows only.
 In a script, `Round` and `String` of a `Variant` decide by what it holds when they run (#1967).
-`Round` keeps an `Integer`, a `Long` and a `Boolean`, gives a `Double` rounded to even of any other
-number and of a numeric string, and raises 13 for `Null`, as Wine's cscript does. `String` gives `Null`
-where its count or its character is `Null`, repeats the first character of a string, and of a number
-the character of its code `Mod 256`, as Microsoft's reference states; a typed number takes the same
-`Mod 256`. Wine's `String` takes strings alone, so the rows of a number and of `Null` compare on
-Windows only. In the classic dialect `Round` and `String` of a `Variant` and a `Variant` that may hold
+`Round` keeps the kind of every number, rounded to even (a `Currency` exactly, by its scaled integer),
+gives the `Integer` 0 for `Empty` and a `Double` for a numeric string, and raises 94 for `Null`, as
+Microsoft's cscript does. `String` raises 94 where its count or its character is `Null`, repeats the
+first character of a string, and of a number takes the character of the low byte of its code converted
+as an `Integer` (so -191 is "A" and 65601 overflows), as Microsoft's cscript does; a typed number takes
+the same. Wine's `Round` gives a `Double` of the other kinds and Wine's `String` takes strings alone,
+so those rows compare on Windows only. In the classic dialect `Round` and `String` of a `Variant` and a `Variant` that may hold
 an array keep their refusal.
 
 What the classic lowering does not take is a diagnostic, not a second lowering: a `Class_Terminate`

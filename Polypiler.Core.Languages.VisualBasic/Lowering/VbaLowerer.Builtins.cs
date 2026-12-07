@@ -589,9 +589,12 @@ internal sealed partial class VbaLowerer {
           if (filler.Type.IsVariant)
             throw this.Unsupported(line, $"{name} of a Variant");
           var count = new VbaValue(this.Coerce(counted, VbaType.Long, line), VbaType.Long);
-          // A number is the code of a character Mod 256, as Microsoft's reference states (#1967).
-          return filler.Type.Kind == VbaKind.String ? this.Helper("PlyRepeat", count, filler)
-            : this.Helper("PlyRepeat", count, this.Helper("PlyChr", new VbaValue(new IrBinary(IrBinaryOp.Remainder, this.Coerce(filler, VbaType.Long, line), I32(256)), VbaType.Long)));
+          if (filler.Type.Kind == VbaKind.String)
+            return this.Helper("PlyRepeat", count, filler);
+          // A number is the code of a character as an Integer, of which its low byte counts, as Microsoft's cscript takes it (#1967).
+          var unit = new VbaValue(this.Coerce(filler, VbaType.Integer, line), VbaType.Integer);
+          var low = new VbaValue(new IrBinary(IrBinaryOp.And, this.Coerce(unit, VbaType.Long, line), I32(255)), VbaType.Long);
+          return this.Helper("PlyRepeat", count, this.Helper("PlyChr", low));
         case "strcomp":
           Arity(2, 3);
           if (arguments.Count == 3 && this.Expression(arguments[2]).Expr is not IrConst { Value: 0 })

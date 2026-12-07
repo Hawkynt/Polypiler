@@ -70,26 +70,27 @@ internal sealed partial class VbaLowerer {
   }
 
   /// <summary>
-  /// <c>Round</c> of a <c>Variant</c> (#1967), as Wine's cscript gives it: an <c>Integer</c>, a <c>Long</c>
-  /// or a <c>Boolean</c> as it is, any other number and a numeric string a <c>Double</c> rounded to
-  /// even, error 13 for <c>Null</c>.
+  /// <c>Round</c> of a <c>Variant</c> (#1967), as Microsoft's cscript gives it: a number of every kind
+  /// keeps its kind, rounded to even, <c>Empty</c> is the <c>Integer</c> 0, a numeric string a
+  /// <c>Double</c>, and <c>Null</c> is error 94.
   /// </summary>
   private VbaValue VariantRound(VbaValue value, VbaValue? places) {
     var tags = VbaTags.None;
     foreach (var tag in Each(value.Tags))
-      tags |= tag is VbaTags.Integer or VbaTags.Long or VbaTags.Boolean ? tag : tag == VbaTags.Null ? VbaTags.None : VbaTags.Double;
+      tags |= tag switch { VbaTags.Null => VbaTags.None, VbaTags.Empty => VbaTags.Integer, VbaTags.String => VbaTags.Double, _ => tag };
     var digits = places is { } given ? this.HelperCall("PlyPlaces", given.Expr) : I32(0);
     var call = this.HelperCall(VariantHelper("PlyVarRound", value), value.Expr, digits, new IrConst(IrType.Bool, places is null ? 0 : 1));
     return new(call, VbaType.Variant) { Tags = tags == VbaTags.None ? VbaTags.Double : tags };
   }
 
   /// <summary>
-  /// <c>String</c> of a <c>Variant</c> count or character (#1967): <c>Null</c> where either is, the first
-  /// character of a string, of a number the character of its code <c>Mod 256</c>.
+  /// <c>String</c> of a <c>Variant</c> count or character (#1967), as Microsoft's cscript gives it: error
+  /// 94 where either is <c>Null</c>, the first character of a string, of a number the character of the low
+  /// byte of its code as an <c>Integer</c>.
   /// </summary>
   private VbaValue VariantString(VbaValue count, VbaValue filler, int line)
     => new(this.HelperCall("PlyVarString", this.Box(count, line), this.Box(filler, line)), VbaType.Variant) {
-      Tags = VbaTags.String | ((count.Tags | filler.Tags) & VbaTags.Null)
+      Tags = VbaTags.String
     };
 
   /// <summary><c>Hex</c> of a <c>Variant</c>: the digits of the integer it holds in its width, a <c>Boolean</c> as an <c>Integer</c>, of any other number the <c>Long</c> it rounds to; <c>Null</c> for <c>Null</c>.</summary>

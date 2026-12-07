@@ -298,10 +298,22 @@ internal sealed partial class VbaLowerer {
     End Function
 
     Private Function PlyVarRoundC(ByVal v As Variant, ByVal n As Long, ByVal p As Boolean) As Variant
-        If PlyIrVarType(v) = 6 Then
-            PlyVarRoundC = PlyVarRound(CDbl(PlyIrVarCur(v)) / 10000, n, p)
-        Else
+        Dim c As LongLong, u As LongLong, q As LongLong, r As LongLong, i As Long
+        If PlyIrVarType(v) <> 6 Then
             PlyVarRoundC = PlyVarRound(v, n, p)
+        ElseIf n >= 4 Then
+            PlyVarRoundC = v
+        Else
+            u = 10000
+            For i = 1 To n
+                u = u \ 10
+            Next
+            c = PlyIrVarCur(v)
+            q = c \ u
+            r = c Mod u
+            If r * 2 > u Or (r * 2 = u And q Mod 2 <> 0) Then q = q + 1
+            If r * 2 < -u Or (r * 2 = -u And q Mod 2 <> 0) Then q = q - 1
+            PlyVarRoundC = PlyIrMkCur(q * u)
         End If
     End Function
 
