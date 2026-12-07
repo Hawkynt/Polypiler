@@ -109,7 +109,8 @@ public static class Optimizer {
         StatementRewrite? rewrite = null;
         var rule = rules.FirstOrDefault(candidate => {
           this._context.BeginAttempt();
-          return candidate.TryApply(statements, position, this._context, out rewrite);
+          return candidate.TryApply(statements, position, this._context, out rewrite)
+            && !this._context.Lacks(candidate.Id, statements.Skip(position).Take(rewrite.Count).SelectMany(IrStatements.AllExpressions), rewrite.Statements.SelectMany(IrStatements.AllExpressions));
         });
         if (rule is null || rewrite is null) {
           ++position;
@@ -132,7 +133,8 @@ public static class Optimizer {
       // A rule that would put back what is there - its own result, met again - does not apply.
       var rule = rules.FirstOrDefault(candidate => {
         this._context.BeginAttempt();
-        return candidate.TryApply(expression, this._context, out replacement) && !IrShape.Same(replacement, expression);
+        return candidate.TryApply(expression, this._context, out replacement) && !IrShape.Same(replacement, expression)
+          && !this._context.Lacks(candidate.Id, [expression], [replacement]);
       });
       if (rule is null || replacement is null)
         return false;

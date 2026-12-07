@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.IR;
@@ -15,8 +16,91 @@ namespace Polypiler.Core.Recognize;
 /// </param>
 public sealed record RuleTarget(bool RemainderFromQuotient) {
 
-  /// <summary>A target that has said nothing: every question is answered no.</summary>
+  private const string ProbeName = "probe";
+
+  /// <summary>A target that has said nothing: every question of cost is answered no, and every operation is native.</summary>
   public static RuleTarget Neutral { get; } = new(false);
+
+  /// <summary>
+  /// Whether the target has a native form of an operation, asked with the operation whose operands are
+  /// parameters or constants; <see langword="null"/> means every operation is native.
+  /// </summary>
+  public Func<IrExpr, bool>? Native { get; init; }
+
+  /// <summary>
+  /// The target whose capability set is what the backend's legalization leaves as it is: an operation is
+  /// native when legalizing a function that only computes it keeps that function unchanged, and missing
+  /// when legalizing replaces it, by a library helper or by a sequence of other operations. A legalization
+  /// that cannot take the function on its own decides nothing here, and the operation counts as native.
+  /// Each answer is asked once.
+  /// </summary>
+  /// <param name="lower">The backend's legalization for the chosen profile.</param>
+  /// <returns>The target with its capability set.</returns>
+  public RuleTarget Legalized(Func<IrModule, IrModule> lower) {
+    ArgumentNullException.ThrowIfNull(lower);
+    var answers = new ConcurrentDictionary<string, bool>();
+    return this with { Native = operation => answers.GetOrAdd(Signature(operation), _ => Survives(operation, lower)) };
+  }
+
+  /// <summary>Whether the target has a native form of an intrinsic of the operands and the result given.</summary>
+  /// <param name="operation">The intrinsic.</param>
+  /// <returns><see langword="true"/> when it has.</returns>
+  public bool Has(IrIntrinsic operation) => this.Asks(operation);
+
+  /// <summary>Whether the target has a native form of a binary operator on operands of a type.</summary>
+  /// <param name="op">The operator.</param>
+  /// <param name="type">The type of both operands.</param>
+  /// <returns><see langword="true"/> when it has.</returns>
+  public bool Has(IrBinaryOp op, IrType type) => this.Asks(new IrBinary(op, new IrLocalRef(new("p0", type)), new IrLocalRef(new("p1", type))));
+
+  /// <summary>Whether the target has a native form of an intrinsic or binary operation; any other expression is native.</summary>
+  /// <param name="operation">The operation, its operands as the rule produced them.</param>
+  /// <returns><see langword="true"/> when it has.</returns>
+  public bool Has(IrExpr operation) => operation switch {
+    IrIntrinsic or IrBinary => this.Asks(operation),
+    _ => true
+  };
+
+  /// <summary>Names an intrinsic or binary operation by its operator and its result type, as a refusal reports it.</summary>
+  /// <param name="operation">The operation.</param>
+  /// <returns>The name, or <see langword="null"/> for any other expression.</returns>
+  public static string? Describe(IrExpr operation) => operation switch {
+    IrIntrinsic intrinsic => $"{intrinsic.Op} of {intrinsic.Type}",
+    IrBinary binary => $"{binary.Op} of {binary.Left.Type}",
+    _ => null
+  };
+
+  private bool Asks(IrExpr operation) => this.Native is not { } native || native(Probe(operation));
+
+  /// <summary>The operation with each operand that is not a constant replaced by a parameter of its type.</summary>
+  private static IrExpr Probe(IrExpr operation) {
+    var operands = IrShape.Operands(operation);
+    var probes = operands.Select((operand, index) => operand is IrConst ? operand : new IrLocalRef(new($"p{index}", operand.Type))).ToList();
+    return IrShape.With(operation, probes);
+  }
+
+  private static string Signature(IrExpr operation)
+    => $"{Describe(operation)}({string.Join(", ", IrShape.Operands(operation).Select(operand => operand is IrConst constant ? $"{constant.Type} {constant.Value}" : operand.Type.ToString()))})";
+
+  private static bool Survives(IrExpr operation, Func<IrModule, IrModule> lower) {
+    var parameters = IrShape.Operands(operation).OfType<IrLocalRef>().Select(reference => reference.Local).ToList();
+    // An operation of no value, such as a store, is a statement of its own.
+    IrStmt statement = operation.Type == IrType.Void ? new IrExprStmt(operation) : new IrReturn(operation);
+    var probe = new IrFunction(ProbeName, true, operation.Type, parameters, [], new IrBlock([statement]));
+    IrModule lowered;
+    try {
+      lowered = lower(new IrModule(ProbeName, [probe]));
+    } catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException or ArgumentException) {
+      return true;
+    }
+
+    return lowered.Functions.FirstOrDefault(function => function.Name == ProbeName) is { Body.Statements: [var kept] }
+      && kept switch {
+        IrExprStmt { Expression: var value } => IrShape.Same(value, operation),
+        IrReturn { Value: { } value } => IrShape.Same(value, operation),
+        _ => false
+      };
+  }
 
 }
 
@@ -119,6 +203,30 @@ public sealed class RuleContext {
       return false;
 
     this.Note?.Invoke($"{id} not applied: the {this.Contract.Name} compatibility contract keeps {CompatibilityContract.Describe(dimension)} ('{this.Function.Name}')");
+    return true;
+  }
+
+  /// <summary>
+  /// Whether a rewrite would produce an operation the target has no native form of: an intrinsic or a
+  /// binary operation of the replacement whose operator and type the replaced code did not hold already.
+  /// A refusal is reported with the reason <c>target-capability</c>, and the uncommitted proof report of
+  /// the attempt is dropped.
+  /// </summary>
+  /// <param name="id">The rule.</param>
+  /// <param name="before">The expressions the rewrite replaces.</param>
+  /// <param name="after">The expressions that replace them.</param>
+  /// <returns><see langword="true"/> when the rewrite must not apply.</returns>
+  public bool Lacks(string id, IEnumerable<IrExpr> before, IEnumerable<IrExpr> after) {
+    if (this.Target.Native is null)
+      return false;
+
+    var held = before.SelectMany(IrShape.Nodes).Select(RuleTarget.Describe).OfType<string>().ToHashSet();
+    var missing = after.SelectMany(IrShape.Nodes).FirstOrDefault(node => RuleTarget.Describe(node) is { } name && !held.Contains(name) && !this.Target.Has(node));
+    if (missing is null)
+      return false;
+
+    this._proofNote = null;
+    this.Note?.Invoke($"{id} not applied: target-capability: the target has no native {RuleTarget.Describe(missing)} ('{this.Function.Name}')");
     return true;
   }
 
