@@ -75,10 +75,11 @@ internal static class CorpusLayer {
   /// </summary>
   /// <param name="entry">The entry.</param>
   /// <param name="pair">The pair.</param>
-  /// <param name="scratch">A directory of the test's own; its <c>gates</c> folder receives the record.</param>
+  /// <param name="scratch">A directory of the test's own; its <c>gates</c> folder receives the record unless <paramref name="gates"/> names another.</param>
   /// <param name="translate">The translation, by output directory.</param>
+  /// <param name="gates">The gate directory that receives the record, or <see langword="null"/> for the scratch directory's <c>gates</c> folder.</param>
   /// <returns>Why the pair fails, or <see langword="null"/>.</returns>
-  public static string? CheckPair(CorpusMatrixEntry entry, CorpusMatrixPair pair, string scratch, Func<string, CommandResult> translate) {
+  public static string? CheckPair(CorpusMatrixEntry entry, CorpusMatrixPair pair, string scratch, Func<string, CommandResult> translate, string? gates = null) {
     var name = $"pair {entry.Source.Language} -> {pair.To}";
     var first = Path.Combine(scratch, "first");
     var translated = translate(first);
@@ -107,9 +108,9 @@ internal static class CorpusLayer {
     if (licensed.ExitCode != 0)
       return $"{name} fails the distribution scan: {licensed.Stderr.Trim()}";
 
-    var recorder = new GateRecorder(Path.Combine(scratch, "gates"));
+    var recorder = new GateRecorder(gates ?? Path.Combine(scratch, "gates"));
     var key = new PairKey(entry.Source.Language, pair.To, entry.Source.Profile, pair.TargetProfile);
-    var evidence = Path.Combine(recorder.Root, "evidence", Manifest.FileName);
+    var evidence = Path.Combine(recorder.Root, "evidence", Path.GetFileNameWithoutExtension(key.FileName), entry.Fixture, Manifest.FileName);
     Directory.CreateDirectory(Path.GetDirectoryName(evidence)!);
     File.Copy(manifestFile, evidence, true);
     foreach (var state in new[] { GateState.Emitted, GateState.Compiled, GateState.Executed, GateState.Verified })
