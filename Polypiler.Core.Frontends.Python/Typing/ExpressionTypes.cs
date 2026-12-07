@@ -238,6 +238,8 @@ internal static class ExpressionTypes {
       return target.Kind switch {
         PyKind.List or PyKind.Str or PyKind.Bytes or PyKind.ByteArray => target,
         PyKind.Table => PyType.List(target.Element!),
+        PyKind.Tuple when index.Node("step") is { } step && Constants.Integer(step) is { IsZero: true } => PyType.Tuple([]),
+        PyKind.Tuple when Constants.SlicePositions(index, target.Items.Count) is { } positions => PyType.Tuple([.. positions.Select(position => target.Items[position])]),
         _ => PyType.Unknown
       };
 

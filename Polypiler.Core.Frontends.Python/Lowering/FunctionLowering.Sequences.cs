@@ -223,6 +223,9 @@ internal sealed partial class FunctionLowering {
 
   /// <summary><c>a[i:j:k]</c>: a new sequence of the same type, its bounds clamped as <c>slice.indices</c> clamps them; a zero step raises <c>ValueError</c>.</summary>
   private (IrExpr, PyType) Slice(PyNode at, (IrExpr Value, PyType Type) container, PyNode slice) {
+    if (container.Type.Kind == PyKind.Tuple)
+      return this.TupleSlice(at, container, slice);
+
     var bounds = new List<IrExpr>();
     foreach (var field in new[] { "lower", "upper", "step" }) {
       if (slice.Node(field) is not { } bound || (bound.Is("Constant") && bound.ConstantKind == "none")) {
@@ -244,6 +247,28 @@ internal sealed partial class FunctionLowering {
       throw this.Refuse(at, PythonFrontend.UnsupportedSliceDescriptor, $"slice form '{this.Quote(at)}' of a value of the type {container.Type} is not supported; slices are imported as values only");
 
     return (this.Effect(this.Helpers.Slice(container.Value, PyTypes.Ir(container.Type), PyTypes.Ir(type), bounds)), type);
+  }
+
+  /// <summary>
+  /// <c>t[i:j:k]</c> of a tuple with constant bounds (#780): a new tuple of the items at the positions
+  /// <c>slice.indices</c> gives for its length, which is known; the tuple is evaluated once.
+  /// </summary>
+  private (IrExpr, PyType) TupleSlice(PyNode at, (IrExpr Value, PyType Type) tuple, PyNode slice) {
+    // A step of zero raises ValueError when the slice runs, after the tuple and the bounds are evaluated.
+    if (slice.Node("step") is { } step && Constants.Integer(step) is { IsZero: true }) {
+      this.Kept(at, tuple, this._effects);
+      foreach (var field in new[] { "lower", "upper" })
+        if (slice.Node(field) is { } bound && !(bound.Is("Constant") && bound.ConstantKind == "none"))
+          this.Kept(bound, this.Value(bound), this._effects);
+
+      return (this.Effect(this.Helpers.SliceStepZero(PyTypes.Ir(PyType.Tuple([])))), PyType.Tuple([]));
+    }
+
+    var positions = Constants.SlicePositions(slice, tuple.Type.Items.Count)
+      ?? throw this.Refuse(at, PythonFrontend.UnsupportedSliceDescriptor, $"slice form '{this.Quote(at)}' of a tuple is not supported: its bounds are not known at compile time");
+    var held = positions.Count == 1 ? tuple : this.Kept(at, tuple, this._effects);
+    var result = PyType.Tuple([.. positions.Select(position => tuple.Type.Items[position])]);
+    return (MakeStruct(PyTypes.Ir(result), [.. positions.Select(position => Item(held, held.Value, position))]), result);
   }
 
   /// <summary><c>+</c> and <c>*</c> of sequences: a new list, str, bytes or tuple of both, or of one repeated.</summary>
