@@ -117,7 +117,7 @@ For these, the frontend *lifts* (decodes and recovers semantics) and the backend
 | 8086 / x86-16 | real mode, DOS `MZ` and `COM` | ⚠️ | — | Explicit `COM` manifests load original bytes and the PSP-relative entry through the binary-image API. The typed decoder covers 8086 immediate word moves, software interrupts and near returns. |
 | x86 (32-bit) / x64 | integer core; extensions in the table below | — | — | |
 | ARM32 / Thumb, AArch64 | AAPCS, AAPCS64 | — | — | |
-| Commodore BASIC tokenized | C64 PRG; VIC-20, C128 | — | — | |
+| Commodore BASIC tokenized | C64 PRG; VIC-20, C128 | — | — | C64 PRGs split into lines (#1005); the BASIC V2 token codec lists a line's bytes as `LIST` shows them and tokenizes the text back as the ROM does, byte-exact both ways and checked against `petcat` (#1008); no statements are parsed yet. |
 | GW-BASIC tokenized | | — | — | |
 | Microsoft BASIC p-code | per dialect, after an inventory | — | — | |
 
