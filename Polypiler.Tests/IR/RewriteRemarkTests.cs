@@ -38,7 +38,9 @@ public sealed class RewriteRemarkTests {
 
   [Test]
   public void Remarks_AreValues() {
-    Assert.That(new RefusedRemark("O0102", new("F", "3"), RefusalReason.Shape, "x"), Is.EqualTo(new RefusedRemark("O0102", new("F", "3"), RefusalReason.Shape, "x")));
+    var left = new RefusedRemark("O0102", new("F", "3"), RefusalReason.Shape, "x");
+    var right = new RefusedRemark("O0102", new("F", "3"), RefusalReason.Shape, "x");
+    Assert.That(left, Is.EqualTo(right));
     Assert.That(new AppliedRemark("O0100", new("F", "1"), null), Is.Not.EqualTo(new AppliedRemark("O0100", new("F", "2"), null)));
   }
 
