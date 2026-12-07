@@ -69,6 +69,9 @@ internal sealed partial class FunctionLowering {
     if (this.FileAttribute(name, owner) is { } file)
       return file;
 
+    if (owner.Type.Kind == PyKind.StructTime)
+      return this.StructTimeAttribute(attribute, name, owner);
+
     if (PySys.ExitAttribute(owner.Type, name) is { } code)
       return (new IrFieldLoad(new IrCast(IrType.Object(PySystemExit.Class.Type), owner.Value), PySystemExit.Class.Code), code);
 

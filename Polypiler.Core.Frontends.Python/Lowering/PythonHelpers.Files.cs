@@ -100,7 +100,7 @@ internal sealed partial class PythonHelpers {
     => this.Call("PyErrno", IrType.BigInt, [error], made => {
       var e = Local("e", IrType.Object(IrExceptionClass.IoError));
       IrExpr errno = Big(0);
-      foreach (var kind in PyOsErrors.Subclasses.Values.Reverse())
+      foreach (var kind in PyOsErrors.Numbered.Reverse())
         errno = Choose(Equal(new IrFieldLoad(Ref(e), IrExceptionClass.Kind), Int32((int)kind)), Big(PyOsErrors.Errno(kind)), errno);
 
       return Function(made, IrType.BigInt, [e], [], Return(errno));

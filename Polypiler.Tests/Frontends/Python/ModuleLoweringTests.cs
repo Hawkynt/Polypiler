@@ -225,7 +225,7 @@ public sealed class ModuleLoweringTests {
   [TestCase("def g(k: int) -> int:\n    return k\n\ndef f() -> int:\n    return g(g)\n", "error PLY1832: the function value 'g' escapes")]
   [TestCase("def f() -> int:\n    def g() -> int:\n        return 1\n    return g\n", "error PLY1832: the function value 'g' escapes")]
   [TestCase("def f() -> int:\n    for i in range(3):\n        def g() -> int:\n            return i\n    return 0\n", "error PLY1830: 'def g inside a loop or conditional'")]
-  [TestCase("def f() -> int:\n    def g() -> int:\n        yield 1\n    return 0\n", "error PLY1832: the function value 'g' escapes, or 'g' is a generator or coroutine")]
+  [TestCase("def f() -> int:\n    n = 1\n    def g():\n        yield n\n    n = 2\n    return sum(g())\n", "error PLY1832: the function value 'g' escapes, or 'g' is a generator or coroutine")]
   [TestCase("def f() -> int:\n    def g() -> int:\n        return 1\n    def g() -> int:\n        return 2\n    return g()\n", "error PLY1830: 'redefinition of g'")]
   [TestCase("def f() -> int:\n    @staticmethod\n    def g() -> int:\n        return 1\n    return g()\n", "error PLY1830: 'a decorator of g'")]
   [TestCase("async def f() -> int:\n    return 0\n", "error PLY1832: the function value 'f' escapes, or 'f' is a generator or coroutine")]

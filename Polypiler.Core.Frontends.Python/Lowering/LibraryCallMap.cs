@@ -29,8 +29,9 @@ internal static class LibraryCallMap {
     ["sys"] = ["argv", "platform", "maxsize", "version_info", "stdout", "stderr", "exit"],
     ["sys.stdout"] = ["write", "flush"],
     ["sys.stderr"] = ["write", "flush"],
-    // The clock of the host (#2068).
-    ["time"] = ["time", "time_ns", "monotonic", "monotonic_ns", "perf_counter", "perf_counter_ns", "sleep"]
+    // The clock of the host (#2068) and the calendar on it (#2069).
+    ["time"] = ["time", "time_ns", "monotonic", "monotonic_ns", "perf_counter", "perf_counter_ns", "sleep",
+      "struct_time", "gmtime", "localtime", "mktime", "asctime", "ctime", "strftime"]
   };
 
   /// <summary>Whether a module is one of the standard library the import knows.</summary>
@@ -47,7 +48,7 @@ internal static class LibraryCallMap {
     _ => null
   };
 
-  /// <summary>The type of the result of a function of the host: of <c>os</c> or <c>os.path</c> (#1761), of <c>sys</c> and its streams (#1740), of <c>time</c> (#2068); <see langword="null"/> for any other.</summary>
+  /// <summary>The type of the result of a function of the host: of <c>os</c> or <c>os.path</c> (#1761), of <c>sys</c> and its streams (#1740), of <c>time</c> (#2068, #2069); <see langword="null"/> for any other.</summary>
   public static PyType? HostResult(string module, string name) => (module, name) switch {
     ("os", "remove") => PyType.None,
     ("os.path", "exists") => PyType.Bool,
@@ -58,6 +59,10 @@ internal static class LibraryCallMap {
     ("sys.stdout" or "sys.stderr", "flush") => PyType.None,
     ("time", "sleep") => PyType.None,
     ("time", "time_ns" or "monotonic_ns" or "perf_counter_ns") => PyType.Int,
+    ("time", "struct_time") => PyType.StructTime(TimeOrigin.Sequence),
+    ("time", "gmtime") => PyType.StructTime(TimeOrigin.Utc),
+    ("time", "localtime") => PyType.StructTime(TimeOrigin.Local),
+    ("time", "asctime" or "ctime" or "strftime") => PyType.Str,
     ("time", _) => PyType.Float,
     _ => null
   };

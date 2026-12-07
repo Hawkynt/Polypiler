@@ -1095,7 +1095,47 @@ public enum IrIntrinsicOp {
   /// below the digits; <c>0</c> for both zeros, <c>1.#INF</c>, <c>-1.#INF</c>, <c>-1.#IND</c>; the
   /// separator, a constant code unit, in place of the point (#1565, docs/reference/number-text.md).
   /// </summary>
-  FormatVisualBasic
+  FormatVisualBasic,
+
+  /// <summary>
+  /// <c>(string&lt;enc&gt;, i32 unit) → integer</c>: the length of an encoded string in the constant
+  /// <see cref="Strings.IndexUnit"/>, code units or scalars (#379, docs/reference/encoded-strings.md).
+  /// </summary>
+  StrLen,
+
+  /// <summary>
+  /// <c>(string&lt;enc&gt;, integer index, i32 unit) → unit</c>: the code unit (<c>u8</c>, <c>u16</c> of
+  /// UTF-16) or the scalar (<c>u32</c>) at an index in the constant unit; <see cref="IrTrap.IndexOutOfRange"/> outside the string.
+  /// </summary>
+  StrAt,
+
+  /// <summary>
+  /// <c>(string&lt;enc&gt;, integer start, integer length, i32 unit, i32 boundary) → string&lt;enc&gt;</c>: a
+  /// range in the constant unit; <see cref="IrTrap.IndexOutOfRange"/> outside the string, and for a cut
+  /// inside a scalar what the constant <see cref="Strings.SliceBoundary"/> says.
+  /// </summary>
+  StrSlice,
+
+  /// <summary><c>(string&lt;enc&gt;, string&lt;enc&gt;) → bool</c>: the same code units in the same order, without normalization.</summary>
+  StrEq,
+
+  /// <summary><c>(string&lt;enc&gt;, string&lt;enc&gt;) → i32</c>: -1, 0 or 1 by the first differing code unit, a proper prefix first.</summary>
+  StrCmp,
+
+  /// <summary>
+  /// <c>(unit[], i32 policy) → string&lt;enc&gt;</c>: a string of the code units of an array, checked as
+  /// the constant <see cref="Strings.UnitsPolicy"/> says.
+  /// </summary>
+  StrFromUnits,
+
+  /// <summary><c>string&lt;enc&gt; → unit[]</c>: a new array of the code units.</summary>
+  StrUnits,
+
+  /// <summary><c>integer → string&lt;enc&gt;</c>: the string of one scalar; <see cref="IrTrap.InvalidCast"/> for a value the encoding has no scalar for.</summary>
+  StrFromScalar,
+
+  /// <summary><c>(u16 constant, …) → string&lt;enc&gt;</c>: a constant string, one constant argument per code unit.</summary>
+  StrLiteral
 
 }
 
