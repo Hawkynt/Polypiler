@@ -8267,6 +8267,16 @@
       "bytes": 507
     },
     {
+      "path": "tests/fixtures/runner-typescript/adler32.vectors.json",
+      "sha256": "88a17fa523cd53cddae2435a86e607609e22bd342259c97cf4a0a37925054c6d",
+      "bytes": 722
+    },
+    {
+      "path": "tests/fixtures/runner-typescript/mismatch.vectors.json",
+      "sha256": "aed2228c1bd1546bd3b5fdea98b30486f7b55b460bceaeae7da1c2230600da35",
+      "bytes": 521
+    },
+    {
       "path": "tests/fixtures/rust/golden/trees/prototype_rust_closures.rs.tree.golden",
       "sha256": "865954b536137201e0f464dd53d3d8ab989e0b1214214fcd985e34cd2d71e3e2",
       "bytes": 32930

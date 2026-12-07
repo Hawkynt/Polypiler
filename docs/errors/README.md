@@ -347,6 +347,16 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY1858](PLY1858.md) | error | 3 (UnsupportedConstruct) | `control construct '<construct>' has no Python form (function '<function>')` | BE-PY-CONTROL |
 | [PLY1874](PLY1874.md) | error | 3 (UnsupportedConstruct) | `exports '<a>' and '<b>' both map to the Python name '<name>'; or: export '<a>' has no valid Python name` | BE-PY-FUNCTIONS |
 
+## PLY1900–PLY1999 · typescript
+
+| Code | Severity | Exit code | Message | Owner |
+| --- | --- | --- | --- | --- |
+| [PLY1991](PLY1991.md) | error | 6 (TargetBuildFailure) | `the TypeScript compiler rejected the input: <file>(<line>,<column>): TS<id>: <text>` | #747 |
+| [PLY1992](PLY1992.md) | error | 7 (OracleFailure) | `the TypeScript driver exited with code <code>: <standard error>` | #747 |
+| [PLY1994](PLY1994.md) | error | 5 (SemanticMismatch) | `call <index>: expected <values>, actual <values>` | #747 |
+| [PLY1995](PLY1995.md) | error | 7 (OracleFailure) | `<reason>` | #747 |
+| [PLY1996](PLY1996.md) | error | 3 (UnsupportedConstruct) | `the package is not acceptable for the sandbox: <reason>` | #747 |
+
 ## PLY2100–PLY2199 · go
 
 | Code | Severity | Exit code | Message | Owner |
