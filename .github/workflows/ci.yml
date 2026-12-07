@@ -637,7 +637,8 @@ jobs:
   # the versions tooling/toolchains.lock pins, as `ci env` prints them, and the acceptance tests that
   # compile Java and Kotlin with warnings as errors, run them on that JDK and compare their outputs.
   # The JDK is Temurin's: a lock version without a dot is the GA release, which setup-java names x.0.0.
-  # kotlinc goes to /opt, outside the home and /tmp that the runner's sandbox hides from its steps.
+  # kotlinc goes to /opt, outside the home and /tmp that the runner's sandbox hides from its steps, and
+  # so does the JUnit console launcher, with bin/junit to start it on that JDK (JUNIT_HOME).
   layer-jvm:
     name: layer-jvm ${{ matrix.os }}
     strategy:
@@ -681,8 +682,17 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/kotlinc.zip" "https://github.com/JetBrains/kotlin/releases/download/v$KOTLINC/kotlin-compiler-$KOTLINC.zip"
           sudo unzip -q "$RUNNER_TEMP/kotlinc.zip" -d /opt
           echo /opt/kotlinc/bin >> "$GITHUB_PATH"
+      - name: install junit
+        env:
+          JUNIT: ${{ steps.env.outputs.junit }}
+        run: |
+          sudo mkdir -p /opt/junit/bin
+          sudo curl -fsSL -o /opt/junit/junit-platform-console-standalone.jar "https://repo1.maven.org/maven2/org/junit/platform/junit-platform-console-standalone/$JUNIT/junit-platform-console-standalone-$JUNIT.jar"
+          printf '#!/bin/sh\nexec "$JAVA_HOME/bin/java" -jar "$(dirname "$0")/../junit-platform-console-standalone.jar" "$@"\n' | sudo tee /opt/junit/bin/junit > /dev/null
+          sudo chmod +x /opt/junit/bin/junit
+          echo JUNIT_HOME=/opt/junit >> "$GITHUB_ENV"
       - name: toolchains
-        run: $TOOLING toolchains probe --only jdk,kotlinc
+        run: $TOOLING toolchains probe --only jdk,junit,kotlinc
       - name: build
         run: dotnet build Polypiler.Tests.Acceptance -c Release -warnaserror
       - name: test
@@ -724,6 +734,7 @@ jobs:
       TOOLING: dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release --no-build --
       ARCHIVE: https://archive.archlinux.org/repos/2026/10/25
       PACKAGES: git icu gcc clang llvm lld python compiler-rt bubblewrap
+      QEMU_PACKAGE: qemu-user-static-11.1.3-1-x86_64.pkg.tar.zst
     defaults:
       run:
         shell: bash
@@ -736,7 +747,7 @@ jobs:
       - name: archive cache key
         if: runner.os == 'Linux'
         id: pacman-key
-        run: echo "key=pacman-$(printf '%s\n%s\n' "$ARCHIVE" "$PACKAGES" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+        run: echo "key=pacman-$(printf '%s\n%s\n%s\n' "$ARCHIVE" "$PACKAGES" "$QEMU_PACKAGE" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
       - name: archive cache
         if: runner.os == 'Linux'
         id: pacman-cache
@@ -766,6 +777,19 @@ jobs:
           }
           attempt pacman -S $refresh -uu --noconfirm
           attempt pacman -S --noconfirm --needed $PACKAGES
+          # The pinned QEMU was built after the compiler snapshot.
+          qemu_archive=https://archive.archlinux.org/packages/q/qemu-user-static
+          qemu_file=/var/cache/pacman/pkg/$QEMU_PACKAGE
+          if [ ! -s "$qemu_file" ] || [ ! -s "$qemu_file.sig" ]; then
+            attempt curl -fSL --connect-timeout 15 --max-time 180 -o "$qemu_file" "$qemu_archive/$QEMU_PACKAGE"
+            attempt curl -fSL --connect-timeout 15 --max-time 30 -o "$qemu_file.sig" "$qemu_archive/$QEMU_PACKAGE.sig"
+          fi
+          echo "2cc771423fa4c38d4f557dddf29d15c082a156f71e4f7af498318dbb7bd6b775  $qemu_file" | sha256sum --check
+          pacman-key --verify "$qemu_file.sig" "$qemu_file"
+          pacman -U --noconfirm "$qemu_file"
+          qemu_bin=$(mktemp -d /tmp/polypiler-qemu-bin.XXXXXX)
+          ln -s /usr/bin/qemu-x86_64-static "$qemu_bin/qemu-x86_64"
+          echo "$qemu_bin" >> "$GITHUB_PATH"
       - name: archive cache save
         if: runner.os == 'Linux' && steps.pacman-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
@@ -797,13 +821,13 @@ jobs:
           if [ "$RUNNER_OS" = macOS ]; then
             name="LLVM-$VERSION-macOS-ARM64"
             members=("$name/bin/clang" "$name/bin/clang-${VERSION%%.*}" "$name/lib/clang"
-              "$name/bin/ld.lld" "$name/bin/lld" "$name/bin/llvm-config" "$name/bin/llvm-readelf"
+              "$name/bin/ld.lld" "$name/bin/lld" "$name/bin/llvm-config" "$name/bin/llvm-readelf" "$name/bin/llvm-mc"
               "$name/bin/llvm-readobj" "$name/bin/llvm-objdump" "$name/bin/llvm-objcopy" "$name/bin/llvm-strip"
               "$name/bin/llvm-dlltool" "$name/bin/llvm-ar")
           else
             name="clang+llvm-$VERSION-x86_64-pc-windows-msvc"
             members=("$name/bin/clang.exe" "$name/bin/lld-link.exe" "$name/lib/clang"
-              "$name/bin/ld.lld.exe" "$name/bin/lld.exe" "$name/bin/llvm-config.exe" "$name/bin/llvm-readelf.exe"
+              "$name/bin/ld.lld.exe" "$name/bin/lld.exe" "$name/bin/llvm-config.exe" "$name/bin/llvm-readelf.exe" "$name/bin/llvm-mc.exe"
               "$name/bin/llvm-readobj.exe" "$name/bin/llvm-objdump.exe" "$name/bin/llvm-objcopy.exe" "$name/bin/llvm-strip.exe"
               "$name/bin/llvm-dlltool.exe" "$name/bin/llvm-ar.exe")
           fi
@@ -845,7 +869,7 @@ jobs:
       - name: toolchains
         run: |
           mkdir -p artifacts/layer-native
-          $TOOLING toolchains probe --only dotnet-sdk,gcc,clang,llvm,lld,bubblewrap | tee artifacts/layer-native/probe.txt
+          $TOOLING toolchains probe --only dotnet-sdk,gcc,clang,llvm,lld,bubblewrap,doctest,qemu-user | tee artifacts/layer-native/probe.txt
       - name: build
         run: dotnet build Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj -c Release -warnaserror
       - name: test
@@ -1267,6 +1291,7 @@ jobs:
       - layer-go
       - layer-rust
       - layer-visualbasic
+      - layer-corpus
       - rebuild-check
       - parser-bench
     runs-on: ubuntu-latest

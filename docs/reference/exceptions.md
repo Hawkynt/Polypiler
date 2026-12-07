@@ -470,6 +470,27 @@ with "Failed requirement.", `check` and `error` `InvalidOperationException`. Kot
 needs no exception the IR's does not: the smallest value divided by -1 wraps, through a function of the
 module. `try`/`catch` is refused (#425).
 
+## Java
+
+**The runner** ([#713](https://github.com/Hawkynt/Polypiler/issues/713), `JavaTraps`) runs a static method
+of a Java unit through a generated driver (`JavaRunner`, `JavaDriverGenerator`) and classifies what it
+throws by the issue's table, the first row whose class is the exception's or one of its bases:
+
+| Java throws | Trap class |
+| --- | --- |
+| `ArithmeticException` with the message `/ by zero` | `divide-by-zero` |
+| `ArithmeticException` with any other message (`integer overflow`, `long overflow`) | `overflow` |
+| `ArrayIndexOutOfBoundsException`, `StringIndexOutOfBoundsException`, `IndexOutOfBoundsException` | `bounds` |
+| `NullPointerException` | `null` |
+| `IllegalArgumentException` (and so `NumberFormatException`), `NegativeArraySizeException` | `invalid-argument` |
+| every other `Throwable` | `other:` and its simple name |
+
+The driver prints the simple name as the native name: `!divide-by-zero ArithmeticException`. It runs
+the JVM with `-XX:-OmitStackTraceInFastThrow`, so an implicit exception of compiled code keeps its
+message and the first two rows tell a division by zero from an overflow by it, unlike the Kotlin
+runner, which has to read a missing message as a division by zero. A `null` result or `inout` array
+where the signature has no `opt` is `result-type`, with the native name `null`.
+
 ## TypeScript
 
 **The runner** ([#747](https://github.com/Hawkynt/Polypiler/issues/747), `TypeScriptTraps`) classifies
@@ -537,6 +558,47 @@ condition of an `If` or a `Do While` goes on inside it, one in the value of a `S
 `Err.Number`/`Clear`/`Raise` to the IR's exceptions as a state machine with this table
 ([frontend](../architecture/VISUALBASIC-FRONTEND.md#jumps-and-unstructured-error-handling)); the
 backend writes the IR's try and catch, not `On Error`.
+
+## C++
+
+**The runner** ([#412](https://github.com/Hawkynt/Polypiler/issues/412), `CppTrapTable`) runs every call
+on `gcc` and `clang`, each in a `sanitize` build (`-fsanitize=address,undefined,float-cast-overflow
+-fno-sanitize-recover=all`) and a `release` build (`-O2`). An uncaught exception is caught by the
+generated driver in this order, so that a derived type takes the class of its first listed base; the
+native name is the demangled dynamic type.
+
+| Exception | Trap class | Driver line (example) |
+| --- | --- | --- |
+| `std::out_of_range` or a type derived from it | `bounds` | `!bounds std::out_of_range` |
+| `std::invalid_argument`, `std::length_error` | `invalid-argument` | `!invalid-argument std::invalid_argument` |
+| `std::domain_error` | `divide-by-zero` | `!divide-by-zero std::domain_error` |
+| `std::overflow_error`, `std::underflow_error` | `overflow` | `!overflow std::overflow_error` |
+| any other type derived from `std::exception` | `other` | `!other:std::runtime_error std::runtime_error` |
+| any other type | `other` | `!other:UnknownException UnknownException` |
+
+A sanitizer report, `ply_trap <code>` or a signal ends the driver instead. The runner reads the class of
+the call that was running from standard error and the exit status, first match wins, and restarts the
+driver on the remaining calls; a death before the first call or after the last is `PLY1492`.
+
+| Evidence | Native name | Trap class |
+| --- | --- | --- |
+| `ply_trap <code>` | the kind the package's status table gives the code | `DivideByZero` `divide-by-zero`, `Overflow` `overflow`, `IndexOutOfRange` `bounds`, `NullReference` `null`, `Unreachable` `unreachable`, `ContractViolation` `invalid-argument`, any other `other` |
+| `runtime error: signed integer overflow`, `negation of`, `division of` … `cannot be represented`, … `is outside the range of representable values` | `UndefinedBehaviour` | `overflow` |
+| `runtime error: division by zero` | `UndefinedBehaviour` | `divide-by-zero` |
+| `runtime error: shift exponent` …, `left shift of` … | `UndefinedBehaviour` | `invalid-shift` |
+| `runtime error: index` … `out of bounds` | `UndefinedBehaviour` | `bounds` |
+| `runtime error:` … `null pointer` | `UndefinedBehaviour` | `null` |
+| `runtime error: execution reached` … | `UndefinedBehaviour` | `unreachable` |
+| any other `runtime error:` | `UndefinedBehaviour` | `other` |
+| `ERROR: AddressSanitizer: SEGV` on the zero page | `MemoryError` | `null` |
+| any other `ERROR: AddressSanitizer:` report | `MemoryError` | `bounds` |
+| `SIGABRT` without any of the above, such as `std::terminate` | `Abort` | `other` |
+| any other signal | `Signal` | `other` |
+
+The outcomes returned are those of `gcc`/`sanitize`; every other build must agree on every call
+(`PLY1496`) except one that build answers with `UndefinedBehaviour` or `MemoryError`, which the other
+builds may answer with anything. A runner that does not allow undefined behaviour, as a backend's does,
+fails such a call with `PLY1497`.
 
 ## Known differences
 

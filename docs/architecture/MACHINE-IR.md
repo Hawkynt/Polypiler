@@ -157,6 +157,20 @@ disagrees with one case. A fixture of another ISA or mode, or a vector whose `SP
 return address, is `PLY3450`. `Py65EmulatorOracle` is the same machine as an `IVerificationOracle`, and
 `EmulatorOracles.ForIsa` finds the oracle registered for an ISA.
 
+### x86-64 snippet oracle
+
+The Linux QEMU user-mode oracle runs a bounded raw `long64` snippet through the isolated
+cross-language runner. It loads the initial integer registers and modeled flags from a
+`MachineVectorFile`. It captures the projected state after the snippet reaches its declared
+fall-through, before the capture code writes its result. The native acceptance fixture records
+EAX zero-extension, preserved RDI and R8, and the carry and direction flags.
+[Fixture and commands](../../tests/fixtures/native/x64/qemu-snippet/README.md)
+
+The snippet starts at guest address `0x500000` and can contain up to 512 bytes. The wrapper owns
+the stack and instruction pointer. The supported projection covers full-width general-purpose
+registers other than RSP, and the seven modeled flags. ABI calls, memory and event observations,
+and instruction or cycle limits are outside the profile.
+
 ## Binary input
 
 A binary enters as a `BinaryImage` (sections with permissions, symbols, relocations, imports, entries,
@@ -365,6 +379,15 @@ result is deterministic. `DiscoveryReport` writes it as the canonical JSON of th
 `tests/fixtures/native/mach-bin-discovery/*.expected.json`. Those files are derived by hand from the
 toy ISA of the tests (`Polypiler.Tooling/Fuzz/ToyIsa.cs`), and the fuzz target `discovery-toy`
 checks termination and determinism.
+
+The protected32 x86 decoder wraps Iced and produces an `X86Instruction` with the raw bytes, typed
+operands, operand and address widths, legacy prefixes, and direct targets. The decoder implements
+`IDisassembler`, so discovery can consume it from a machine-code source. The embedded
+[instruction group table](../../spec/binary/x86/instructions.yaml) distinguishes integer and
+control-flow forms from opaque system, segment, atomic, and floating-point forms. The
+[x86 register profile](../../spec/machine/x86.yaml) records sub-registers, EFLAGS bits, and
+the protected32 stack layout. The decoder accepts an explicit mode and records errors for
+undefined, truncated, overlong, or mode-mismatched encodings.
 
 ## Ports
 

@@ -53,8 +53,11 @@ public sealed class CrossLanguageRunner(ISandbox sandbox, IToolchainResolver too
 
     var directory = RunDirectory.Create(plan.Files);
     foreach (var step in plan.Steps)
-      if (step.BuiltProgram is { } program)
-        executables[step.Toolchain] = ToolchainResolution.Found(Path.GetFullPath(Path.Combine(directory, program)));
+      if (step.BuiltProgram is { } program) {
+        var path = Path.GetFullPath(Path.Combine(directory, program));
+        MakeExecutable(path);
+        executables[step.Toolchain] = ToolchainResolution.Found(path);
+      }
 
     try {
       var buildTime = TimeSpan.Zero;
@@ -76,6 +79,16 @@ public sealed class CrossLanguageRunner(ISandbox sandbox, IToolchainResolver too
     } finally {
       RunDirectory.Delete(directory);
     }
+  }
+
+  /// <summary>
+  /// Lets a program the plan's files carry be started: a build collected by an earlier run and staged
+  /// again comes back as plain bytes. A program the build steps will write does not exist yet and is
+  /// left to them.
+  /// </summary>
+  private static void MakeExecutable(string path) {
+    if (!OperatingSystem.IsWindows() && File.Exists(path))
+      File.SetUnixFileMode(path, File.GetUnixFileMode(path) | UnixFileMode.UserExecute);
   }
 
   /// <summary>The files of <see cref="RunPlan.Collect"/> that exist in the directory, a directory's files included.</summary>

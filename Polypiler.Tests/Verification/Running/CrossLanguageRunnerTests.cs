@@ -302,6 +302,25 @@ public sealed class CrossLanguageRunnerTests {
     Assert.That(asked, Is.EqualTo(new[] { DotNet }), "a built program is not a toolchain of the lock");
   }
 
+  /// <summary>
+  /// A program an earlier run built and collected is started again from a plan's files, which carry
+  /// only bytes: the runner makes it executable, as a language runner's driver needs.
+  /// </summary>
+  [Test]
+  public async Task ABuiltProgramStagedAgain_IsMadeExecutable() {
+    var dotnet = Toolchains.Resolve(DotNet).Executable!;
+    var root = Path.GetDirectoryName(File.ResolveLinkTarget(dotnet, true)?.FullName ?? dotnet)!;
+    var launcher = ProcessSpec.Built(OperatingSystem.IsWindows() ? @"out\hello.exe" : "out/hello") with {
+      Environment = new Dictionary<string, string> { ["DOTNET_ROOT"] = root }
+    };
+    var build = new RunPlan(FixtureFiles("hello"), [new ProcessSpec(DotNet, "build", "-c", "Release", "-o", "out")], new ProcessSpec(DotNet, "--version"), RunLimits.Default, TrustLevel.Trusted) { Collect = ["out"] };
+    var built = await Run(Host, build);
+    Assert.That(built.Outcome, Is.EqualTo(RunOutcome.Completed), string.Join("\n", built.Diagnostics.Select(diagnostic => diagnostic.Cause)));
+
+    var result = await Run(Host, new RunPlan(built.Collected, [], launcher, RunLimits.Default, TrustLevel.Trusted));
+    Assert.That((result.Outcome, Encoding.UTF8.GetString(result.Stdout.Span)), Is.EqualTo((RunOutcome.Completed, "hello 42\n")), Encoding.UTF8.GetString(result.Stderr.Span));
+  }
+
   /// <summary>Test design 13: the SDK writes its errors to standard output, which becomes the cause.</summary>
   [Test]
   public async Task TheBrokenProject_FailsToBuild() {

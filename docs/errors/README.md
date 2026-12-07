@@ -228,6 +228,14 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY1450](PLY1450.md) | error | 3 (UnsupportedConstruct) | `construct '<construct>' cannot be emitted as C++` | #399 |
 | [PLY1451](PLY1451.md) | error | 3 (UnsupportedConstruct) | `type '<type>' has no C++ representation in profile '<profile>'` | #399 |
 | [PLY1452](PLY1452.md) | error | 3 (UnsupportedConstruct) | `intrinsic '<intrinsic>' cannot be emitted as C++` | #399 |
+| [PLY1491](PLY1491.md) | error | 6 (TargetBuildFailure) | `<compiler> (<configuration>) rejected the input: <first error line>` | #412 |
+| [PLY1492](PLY1492.md) | error | 7 (OracleFailure) | `the C++ driver died outside a call with <exit code or signal>: <standard error>` | #412 |
+| [PLY1494](PLY1494.md) | error | 7 (OracleFailure) | `tuple <index>: expected <expected>, actual <actual>` | #412 |
+| [PLY1495](PLY1495.md) | error | 7 (OracleFailure) | `<reason>` | #412 |
+| [PLY1496](PLY1496.md) | error | 7 (OracleFailure) | `tuple <index>: <build> gives <outcome>, <build> gives <outcome>` | #412 |
+| [PLY1497](PLY1497.md) | error | 7 (OracleFailure) | `tuple <index> has undefined behaviour: <first report line>` | #412 |
+| [PLY1498](PLY1498.md) | error | 7 (OracleFailure) | `<reason>` | #412 |
+| [PLY1499](PLY1499.md) | info | — | `the sanitize build of <compiler> was skipped: the platform has no sanitizers for it` | #412 |
 
 ## PLY1500–PLY1599 · rust
 
@@ -370,6 +378,16 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY1995](PLY1995.md) | error | 7 (OracleFailure) | `<reason>` | #747 |
 | [PLY1996](PLY1996.md) | error | 3 (UnsupportedConstruct) | `the package is not acceptable for the sandbox: <reason>` | #747 |
 
+## PLY2000–PLY2099 · java
+
+| Code | Severity | Exit code | Message | Owner |
+| --- | --- | --- | --- | --- |
+| [PLY2091](PLY2091.md) | error | 6 (TargetBuildFailure) | `javac rejected the input: <every error as file:line:column: javac key: text>` | #713 |
+| [PLY2092](PLY2092.md) | error | 7 (OracleFailure) | `the Java driver died with exit code <code>: <standard error>` | #713 |
+| [PLY2094](PLY2094.md) | error | 7 (OracleFailure) | `call <call>: expected <expected>, actual <actual>` | #713 |
+| [PLY2095](PLY2095.md) | error | 7 (OracleFailure) | `<reason>` | #713 |
+| [PLY2096](PLY2096.md) | error | 7 (OracleFailure) | `<reason>` | #713 |
+
 ## PLY2100–PLY2199 · go
 
 | Code | Severity | Exit code | Message | Owner |
@@ -482,6 +500,16 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY3645](PLY3645.md) | warning | — | `<count> byte(s) follow the load module and are kept as an overlay` | #1657 |
 | [PLY3646](PLY3646.md) | error | 4 (InvalidSource) | `invalid DOS COM file: <reason>` | FMT-DOS-COM-READER |
 | [PLY3647](PLY3647.md) | error | 3 (UnsupportedConstruct) | `<segment>:<offset>: <construct> is outside the DOS COM exit-status recovery profile` | #1651 |
+
+## PLY3700–PLY3799 · x86
+
+| Code | Severity | Exit code | Message | Owner |
+| --- | --- | --- | --- | --- |
+| [PLY3700](PLY3700.md) | error | 3 (UnsupportedConstruct) | `bytes <bytes> at <address> are not a defined x86 instruction in mode <mode>` | ISA-X86-DECODE-CORE |
+| [PLY3701](PLY3701.md) | error | 3 (UnsupportedConstruct) | `instruction at <address> is truncated after <count> byte(s)` | ISA-X86-DECODE-CORE |
+| [PLY3702](PLY3702.md) | error | 3 (UnsupportedConstruct) | `instruction at <address> exceeds 15 bytes` | ISA-X86-DECODE-CORE |
+| [PLY3703](PLY3703.md) | warning | — | `'<mnemonic>' at <address> belongs to group '<group>', which is decoded but not lifted; it is kept as an opaque instruction` | ISA-X86-DECODE-CORE |
+| [PLY3704](PLY3704.md) | error | 3 (UnsupportedConstruct) | `mode '<mode>' is not a mode of ISA 'x86'` | ISA-X86-DECODE-CORE |
 
 ## PLY3900–PLY3999 · tokenized-basic
 
