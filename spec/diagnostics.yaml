@@ -868,6 +868,24 @@ codes:
     area: ir
     owner: IR-INTERP
     surfaces: "ExecutionResult.Diagnostics of IrInterpreter.Run, outcome Aborted, never thrown, when an evaluator reports an access outside its region (EvaluationContext.OutOfBounds) under InterpreterOptions.Bounds = CheckAll; under Contract the access behaves as its contract says"
+  - code: PLY0172
+    severity: error
+    exit: InternalError
+    title: strings of two encodings
+    message: "'<operation>' mixes strings of <encoding> and <encoding>; transcode first"
+    rule: ir.string.mixed
+    area: ir
+    owner: IR-STRING
+    surfaces: "IrVerifier.Verify, for a StrConcat, StrEq or StrCmp whose arguments are encoded strings of two encodings (string<utf8> and string<utf16le>, for example); only a transcoding joins them"
+  - code: PLY0173
+    severity: error
+    exit: InternalError
+    title: malformed string constant
+    message: "string constant is not well-formed <encoding> at code unit <index>"
+    rule: ir.string.malformed
+    area: ir
+    owner: IR-STRING
+    surfaces: "IrVerifier.Verify, for a StrLiteral of a validated encoded string type whose code units are ill formed in the encoding; the index is the first code unit of the first maximal subpart that is ill formed. A constant of a type marked [unvalidated] may hold any units"
   - code: PLY0200
     severity: error
     exit: InvalidSource
@@ -2190,6 +2208,42 @@ codes:
     area: perl
     owner: "#434"
     surfaces: "standard error of polypiler translate --to perl for unmapped exception or trap kinds"
+  - code: PLY1791
+    severity: error
+    exit: TargetBuildFailure
+    title: the Perl toolchain rejected the input
+    message: "the Perl toolchain rejected the input: <message> at <file> line <line>"
+    rule: perl.runner.compile
+    area: perl
+    owner: "#440"
+    surfaces: the diagnostics of PerlRunner.Compile, after PLY0030, one for each message of perl -c that names a file and line
+  - code: PLY1792
+    severity: error
+    exit: OracleFailure
+    title: Perl driver crashed
+    message: "the Perl driver exited with code <code>: <standard error>"
+    rule: perl.runner.crash
+    area: perl
+    owner: "#440"
+    surfaces: the diagnostics of PerlRunner for a module that dies while it loads, an exit inside the sub, or a distribution without t/*.t
+  - code: PLY1794
+    severity: error
+    exit: SemanticMismatch
+    title: Perl call differs from its vector
+    message: "call <index>: expected <values>, actual <values>"
+    rule: perl.runner.mismatch
+    area: perl
+    owner: "#440"
+    surfaces: PerlRunner.Explain, after the PLY0051 or PLY0052 of each vector that failed
+  - code: PLY1795
+    severity: error
+    exit: OracleFailure
+    title: Perl driver protocol error
+    message: "<reason>"
+    rule: perl.runner.protocol
+    area: perl
+    owner: "#440"
+    surfaces: "the diagnostics of PerlRunner: driver output that is no image or trap line or has the wrong line count, output written by the sub under test or by a module while it loads, an input image that does not fit the signature, a signature with a type the driver cannot carry (bigint, union), an export that is no defined sub"
   - code: PLY1800
     severity: error
     exit: InvalidSource
@@ -3036,6 +3090,15 @@ codes:
     area: mos65xx
     owner: ISA-6502-DECODE
     surfaces: "Mos6502Decoder.Decode and Disassemble at an address without a byte, or Disassemble at an address beyond $FFFF"
+  - code: PLY3415
+    severity: error
+    exit: UnsupportedConstruct
+    title: 6502 instruction without semantics
+    message: "$<address>: <mnemonic> has no semantics in this profile"
+    rule: mos6502.semantics.unsupported
+    area: mos65xx
+    owner: ISA-6502-SEM-CORE
+    surfaces: "Mos6502Semantics.Expand for ADC and SBC, whose binary and decimal arithmetic is the extension of #1026"
   - code: PLY3450
     severity: error
     exit: OracleFailure

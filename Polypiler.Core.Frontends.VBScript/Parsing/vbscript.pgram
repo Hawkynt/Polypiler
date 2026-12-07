@@ -269,9 +269,10 @@ Eval KwEval
 # ---------------------------------------------------------------- Declarations in statements
 
 @replace VariableList[List<VbsDimVar>]: f=&&(Variable) r=(',' v=&&(Variable) { v })* { Gathered(f, r) }
-@replace Variable[VbsDimVar]: n=&&(VariableName) d=Dimensions? { new VbsDimVar(n.Text, d?.Bound, d is not null, n.Line, n.Column) }
-@replace Dimensions[VbsDimensions]: '(' b=Bound? &&(ExpectedClose) { new VbsDimensions(b) }
-@replace Bound[VbsExpr]: !')' e=&&(Expression) m=(',' (!')' ANYTOKEN)*)? { this.Bound(e, m is not null) }
+@replace Variable[VbsDimVar]: n=&&(VariableName) d=Dimensions? { new VbsDimVar(n.Text, d?.Bounds ?? [], d is not null, n.Line, n.Column) }
+@replace Dimensions[VbsDimensions]: '(' b=UpperBounds? &&(ExpectedClose) { new VbsDimensions(b ?? []) }
+@replace Bound[VbsExpr]: e=&&(Expression) { e }
+UpperBounds[List<VbsExpr>]: !')' f=&&(Bound) r=(',' e=&&(Bound) { e })* { Gathered(f, r) }
 
 # ---------------------------------------------------------------- Statements
 
@@ -422,7 +423,7 @@ Eval KwEval
 @add ExpectedError[VBScriptToken]: 'Error' | &&(HERE) { this.Expected("'Error'") }
 
 @add ConstantName[VBScriptToken]: IDENT | &&(HERE) { this.Expected("constant name") }
-@add VariableName[VBScriptToken]: t=IDENT { this.Named(t) } | &&(HERE) { this.Named(this.Expected("variable name")) }
+@add VariableName[VBScriptToken]: t=IDENT { t } | &&(HERE) { this.Expected("variable name") }
 @add ProcedureName[VBScriptToken]: IDENT | &&(HERE) { this.Expected("procedure name") }
 @add ParameterName[VBScriptToken]: IDENT | &&(HERE) { this.Expected("parameter name") }
 @add ClassName[VBScriptToken]: IDENT | &&(HERE) { this.Expected("class name") }

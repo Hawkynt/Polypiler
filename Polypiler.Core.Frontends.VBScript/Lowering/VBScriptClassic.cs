@@ -192,7 +192,7 @@ internal static class VBScriptClassic {
   }
 
   private static VbaVariable Variable(VbsDimVar variable, VbaTypeRef? type = null)
-    => new(variable.Name, type, variable.IsArray && variable.UpperBound is null, variable.UpperBound is { } upper ? [new VbaBound(null, Expression(upper))] : [], variable.Line);
+    => new(variable.Name, type, variable.IsArray && variable.UpperBounds.Count == 0, [.. variable.UpperBounds.Select(upper => new VbaBound(null, Expression(upper)))], variable.Line);
 
   private static List<VbaStatement> Statements(IReadOnlyList<VbsStmt> statements) => [.. statements.SelectMany(Converted)];
 
@@ -220,7 +220,7 @@ internal static class VBScriptClassic {
     VbsDimDecl dim => new VbaDim([.. dim.Variables.Select(variable => Variable(variable))], dim.Line),
     // The parser reports a ReDim without a bound, as cscript does.
     VbsReDimStmt redim
-      => new VbaReDim(redim.Preserve, [.. redim.Variables.Select(variable => new VbaReDimItem(new VbaName(variable.Name, "", variable.Line), [new VbaBound(null, Expression(variable.UpperBound!))], null))], redim.Line),
+      => new VbaReDim(redim.Preserve, [.. redim.Variables.Select(variable => new VbaReDimItem(new VbaName(variable.Name, "", variable.Line), [.. variable.UpperBounds.Select(upper => new VbaBound(null, Expression(upper)))], null))], redim.Line),
     VbsEraseStmt erase => new VbaErase([new VbaName(erase.Name, "", erase.Line)], erase.Line),
     VbsAssignStmt { IsSet: true } set => new VbaSet(Expression(set.Target), Expression(set.Value), set.Line),
     VbsAssignStmt assign => new VbaAssign(Expression(assign.Target), Expression(assign.Value), assign.Line),

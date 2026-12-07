@@ -513,6 +513,9 @@ public static partial class IrVerifier {
             this.Require(false, problem);
           if (StringOperations.Problem(intrinsic) is { } malformed)
             this.Require(false, malformed);
+          foreach (var encoded in Strings.StringRules.Problems(intrinsic))
+            this.Require(false, encoded);
+          diagnostics.AddRange(Strings.StringRules.Diagnostics(intrinsic));
           if (NumberTextOperations.Problem(intrinsic) is { } unformatted)
             this.Require(false, unformatted);
           if (EnumOperations.Problem(intrinsic) is { } unnamed)
