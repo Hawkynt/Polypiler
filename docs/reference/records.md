@@ -57,7 +57,9 @@ type by the declaration it names.
 | object initializer `new T { F = v }` | in a declaration, an assignment to a variable or a `return`: `IrStructDefault` then `IrFieldStore`s on the variable or a temporary; inside an expression: one `IrStructNew` | supported |
 | field read / write on a local, a parameter, an array element, a nested field; compound assignment and `++` as a statement | `IrFieldLoad`, `IrFieldStore` | supported |
 | `==`, `!=`, `Equals(T)` of a record struct | `IrStructEquals` | supported |
-| `Equals(object)`, `GetHashCode`, `ToString`, `with`, `ref`/`in`/`out`, methods, properties, operators | — | `PLY1002` naming it |
+| User-defined static binary `+` on a struct or record struct | Private `IrFunction` and `IrCall`, with operands evaluated once in source order | supported |
+| Lifted user-defined addition, compound assignment through the overload, checked or other user-defined operators, user-defined conversions | — | `PLY1002` |
+| `Equals(object)`, `GetHashCode`, `ToString`, `with`, `ref`/`in`/`out`, methods, properties | — | `PLY1002` naming it |
 | `==` on a plain struct, `ValueType.Equals` | — | `PLY1000` from Roslyn / `PLY1002` |
 | a constructor with any other statement, field initializers, a constructor that calls another | — | `PLY1002` |
 | `ref struct`, `partial`, generic structs, interfaces, attributes such as `StructLayout`, static members | — | `PLY1002` |

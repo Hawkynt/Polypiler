@@ -1612,6 +1612,16 @@
       "bytes": 47128
     },
     {
+      "path": "tests/fixtures/backend/golden/records/ValueAdditions.cs.csharp.golden",
+      "sha256": "6fd2ec5de105be42e96962faf0334ebad0d879c9859de58777d1b82a92a9b013",
+      "bytes": 38932
+    },
+    {
+      "path": "tests/fixtures/backend/golden/records/ValueAdditions.cs.javascript.golden",
+      "sha256": "eddc4ed1f7504cc064a519ce7c504a88c9c56e3166ad8e0270e5f92acf8c0908",
+      "bytes": 37612
+    },
+    {
       "path": "tests/fixtures/backend/golden/records/aliasing.js.csharp.golden",
       "sha256": "5c0ab9627d410fee69e954ab399786bcf3ce260b6de469e3e6d69152e655b7e4",
       "bytes": 1122
@@ -8240,6 +8250,21 @@
       "path": "tests/fixtures/runner-kotlin/sum.vectors.json",
       "sha256": "5314ca60d027997e5318123af96d85025dcaf10a79120c3d605bc671468ac73c",
       "bytes": 732
+    },
+    {
+      "path": "tests/fixtures/runner-perl/Add.vectors.json",
+      "sha256": "7321bbe2f21aaf5e72ad3ad5b2b42122708b75f5ad02a5cb0f51340b41b625d7",
+      "bytes": 672
+    },
+    {
+      "path": "tests/fixtures/runner-perl/Div.vectors.json",
+      "sha256": "a5e47ac0ad2e35d9544cef2f40a6995f3e575ce29fbe7df73f7c52196801a146",
+      "bytes": 900
+    },
+    {
+      "path": "tests/fixtures/runner-perl/Mismatch.vectors.json",
+      "sha256": "c91026982052993b8cc789bff7dca5c0c5ecd5e23fb009324fadba7f719e428d",
+      "bytes": 507
     },
     {
       "path": "tests/fixtures/rust/golden/trees/prototype_rust_closures.rs.tree.golden",
