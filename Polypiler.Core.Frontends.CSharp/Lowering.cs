@@ -15,6 +15,9 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// </summary>
 internal sealed partial class Lowering(string path, BoundModel model) {
 
+  /// <summary>C#'s <c>char</c>: a UTF-16 code unit that the IR keeps apart from <c>ushort</c> (ADR 0011).</summary>
+  internal static readonly IrType CharType = IrType.U16.As(IrLogicalType.Char);
+
   /// <summary>
   /// The methods of the class that stand for an operation of the IR, by their names: a call of one is
   /// that operation, and the method itself is no function of the module. A library of Polypiler's own
@@ -339,8 +342,10 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         return IrType.U8;
       case SpecialType.System_Int16:
         return IrType.I16;
-      case SpecialType.System_UInt16 or SpecialType.System_Char:
+      case SpecialType.System_UInt16:
         return IrType.U16;
+      case SpecialType.System_Char:
+        return CharType;
       case SpecialType.System_Int32:
         return IrType.I32;
       case SpecialType.System_UInt32:
@@ -513,7 +518,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     var item = this.Local(symbol.Name, this.Map(symbol.Type, loop.Type));
     this._variables[symbol] = item;
     // Over a string the loop reads code units, as C# enumerates a string.
-    IrExpr read = array.Type.IsString ? Str(IrIntrinsicOp.StrCodeUnitAt, IrType.U16, array, new IrLocalRef(index)) : new IrArrayLoad(array, new IrLocalRef(index));
+    IrExpr read = array.Type.IsString ? Str(IrIntrinsicOp.StrCodeUnitAt, CharType, array, new IrLocalRef(index)) : new IrArrayLoad(array, new IrLocalRef(index));
     var element = Convert(read, item.Type, this.IsChecked(loop));
     var body = new IrBlock([new IrDeclare(item, element), .. this.Body(loop.Statement).Statements]);
     IrExpr length = array.Type.IsString ? Str(IrIntrinsicOp.StrLength, IrType.I32, array)
@@ -978,7 +983,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       case ElementAccessExpressionSyntax { ArgumentList.Arguments: [{ Expression: PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.IndexExpression } fromEnd }] } element:
         return this.FromEnd(element, fromEnd);
       case ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element when model.GetTypeInfo(element.Expression).Type?.SpecialType == SpecialType.System_String:
-        return Str(IrIntrinsicOp.StrCodeUnitAt, IrType.U16, this.Value(element.Expression), this.Index(element.ArgumentList.Arguments[0].Expression));
+        return Str(IrIntrinsicOp.StrCodeUnitAt, CharType, this.Value(element.Expression), this.Index(element.ArgumentList.Arguments[0].Expression));
       case ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element:
         return new IrArrayLoad(this.Read(element.Expression), this.Index(element.ArgumentList.Arguments[0].Expression));
       case MemberAccessExpressionSyntax { Name.Identifier.Text: "Length" } member when model.GetTypeInfo(member.Expression).Type?.SpecialType == SpecialType.System_String:
