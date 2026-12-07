@@ -13,7 +13,7 @@ namespace Polypiler.Tooling.Commands;
 /// repository at <c>--root</c>, the current directory by default.
 /// <list type="bullet">
 /// <item><c>ci audit</c> runs <see cref="CiAudit"/>: one line per layer, then
-/// <c>&lt;n&gt; categories, &lt;m&gt; problems</c> on standard output, every problem on standard error.</item>
+/// <c>&lt;n&gt; categories, &lt;m&gt; problems</c> on standard output, every problem and every notice on standard error.</item>
 /// <item><c>ci matrix --changed &lt;file&gt;</c> prints, as a JSON array sorted by name, the layers the
 /// changed paths of the file (one per line) select, the <c>always</c> layers included; <c>--all</c>
 /// prints every layer.</item>
@@ -92,6 +92,9 @@ public static class CiCommand {
     foreach (var line in result.Layers)
       output.WriteLine(line);
     output.WriteLine($"{result.Categories} categories, {result.Problems.Count} problems");
+    // A notice is no problem: it goes beside them on standard error and does not change the exit code.
+    foreach (var notice in result.Notices)
+      error.WriteLine($"{Program.Name}: notice: {notice}");
     return Report(result.Problems, error);
   }
 

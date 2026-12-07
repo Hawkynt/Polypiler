@@ -70,7 +70,11 @@ to claim issues. Once you're on the list, `/claim` works on every `state:ready` 
   licences (`GPL-2.0-only`, AGPL) and model weights are refused. A file's licence is its
   `SPDX-License-Identifier` header, else a reviewed override of the policy, else its nearest
   `LICENSE`/`COPYING` file, recognized by the texts in `tooling/licensing/texts/`; a `licences.yaml`
-  at the root of a scanned tree says which variant (`-only`, `-or-later`) a shared text means. The
+  at the root of a scanned tree says which variant (`-only`, `-or-later`) a shared text means. In
+  the corpus, a fixture's declared licence that an adapter audit (`spec/adapters/*/licence-audit.yaml`)
+  records for the file, with a notice imported at the pin, takes the place of the licence file (source
+  `notice`); such a file under a licence the policy does not list is reference-only in corpus mode
+  while its audit keeps it unused (decision `blocked` or `reference-only`, no `usedBy`). The
   report goes to `artifacts/licenses/report.json`. `licenses inventory` checks that every
   `THIRD-PARTY-NOTICE.*` file and every NuGet package is listed in
   [`tooling/licensing/third-party.yaml`](tooling/licensing/third-party.yaml) with an allowed licence,
@@ -623,6 +627,19 @@ the runner image's interpreters, and no package from PyPI or CPAN), probes them 
 runner with the command lines of `Polypiler.Tests.Acceptance/Infra/Ci/PythonCommands.cs` and
 `PerlCommands.cs`: `python -I -B`, `unittest discover -s . -p <file>` (because `-I` keeps the working
 directory off `sys.path`), `perl -c`, `perl -I.` and `prove -I.`.
+
+`layer-corpus` is the full cross-corpus layer (#30), run on every change: it imports the pinned corpus
+(the only step that reaches the network), `corpus verify`, `licenses scan --mode corpus` and
+`integrity check`, then runs `--filter "TestCategory=Layer.corpus"` - one test per entry of
+`tooling/corpus/matrix.yaml` (format: `spec/schemas/corpus-matrix.schema.json`): the fixture's own
+vectors through its source harness in the sandbox on the pinned runtime
+(`tests/fixtures/infra/ci/corpus/run-cipher-vectors.mjs` for a Cipher file, which loads Cipher's own
+framework from the corpus checkout), then each registered pair translated twice, its manifest held to
+`verified`, the two outputs compared with `rebuild compare` and the output scanned as a distribution -
+and last `report capabilities --check`. An e2e issue that registers a pair appends it to the matrix.
+`ci audit` checks the matrix against `tooling/corpus/corpus.yaml` and the lock (`PLY0026`), and the rule
+that every fixture runs in at least two languages: a notice on standard error while no pair exists,
+`PLY0076` from the first pair on.
 
 - **Every test of `Polypiler.Tests.Acceptance` names its layer**: `[Layer("core")]` on its class, or
   the tag `@Layer.core` on its feature file, exactly one.

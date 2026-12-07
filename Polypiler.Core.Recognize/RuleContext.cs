@@ -44,6 +44,7 @@ public sealed class RuleContext {
   private IrEffectTable? _effects;
   private string? _proofNote;
   private string? _proof;
+  private string? _proven;
   private Func<string>? _position;
 
   /// <summary>The reason codes of the refusals the rules state in words; a refusal not listed is one of <see cref="RefusalReason.Shape"/>.</summary>
@@ -53,6 +54,9 @@ public sealed class RuleContext {
     ["checked arithmetic"] = RefusalReason.TrapOrder,
     ["non-wrapping arithmetic"] = RefusalReason.TrapOrder,
     ["input may be zero"] = RefusalReason.Bounds,
+    ["reciprocal is not exact for the operand range"] = RefusalReason.Bounds,
+    ["multiplication may wrap"] = RefusalReason.Bounds,
+    ["divisor out of range"] = RefusalReason.Bounds,
     ["expression too large"] = RefusalReason.Profitability,
     ["coefficient is trivial"] = RefusalReason.Profitability
   };
@@ -148,7 +152,7 @@ public sealed class RuleContext {
 
   /// <summary>
   /// Whether the contract forbids a rewrite that changes a dimension it keeps; a refusal is reported
-  /// as a note that names the contract and the function.
+  /// with the reason code <see cref="RefusalReason.Contract"/> and names the contract.
   /// </summary>
   /// <param name="id">The rule.</param>
   /// <param name="dimension">What the rewrite changes.</param>
@@ -157,7 +161,7 @@ public sealed class RuleContext {
     if (!this.Contract.Keeps(dimension))
       return false;
 
-    this.Refuse(id, RefusalReason.Contract, $"the {this.Contract.Name} compatibility contract keeps {CompatibilityContract.Describe(dimension)} ('{this.Function.Name}')");
+    this.Refuse(id, RefusalReason.Contract, $"the {this.Contract.Name} compatibility contract keeps {CompatibilityContract.Describe(dimension)}");
     return true;
   }
 
@@ -167,7 +171,7 @@ public sealed class RuleContext {
   /// <summary>
   /// Whether a rule may replace accesses by accesses of another width (ADR 0014): never a volatile access,
   /// and ordinary memory not where the contract keeps the width of every access. A refusal is reported
-  /// as a note that names the rule, the reason and the function.
+  /// with the reason code <see cref="RefusalReason.Volatility"/> or <see cref="RefusalReason.Contract"/>.
   /// </summary>
   /// <param name="id">The rule.</param>
   /// <param name="accesses">The summary of the accesses it would replace (<see cref="IrEffectTable.Statements"/>).</param>
@@ -175,7 +179,7 @@ public sealed class RuleContext {
   public bool MayResize(string id, IrEffects accesses) {
     ArgumentNullException.ThrowIfNull(accesses);
     if (!VolatileContract.MayResize(accesses)) {
-      this.Note?.Invoke($"{id} not applied: a volatile access keeps its width ('{this.Function.Name}')");
+      this.Refuse(id, RefusalReason.Volatility, "a volatile access keeps its width");
       return false;
     }
 
@@ -187,19 +191,21 @@ public sealed class RuleContext {
   public void BeginAttempt(Func<string>? position = null) {
     this._proofNote = null;
     this._proof = null;
+    this._proven = null;
     this._position = position;
   }
 
   /// <summary>Reports the proof of a replacement only after the host has committed that replacement.</summary>
-  /// <returns>The proof of the replacement, or <see langword="null"/> for one that needed none.</returns>
-  public string? ReportApplication() {
+  /// <returns>The proof of the replacement and what it showed, or two <see langword="null"/>s for one that needed none.</returns>
+  public (string? Proof, string? Detail) ReportApplication() {
     if (this._proofNote is { } note)
       this.Note?.Invoke(note);
 
-    var proof = this._proof;
+    var report = (this._proof, this._proven);
     this._proofNote = null;
     this._proof = null;
-    return proof;
+    this._proven = null;
+    return report;
   }
 
   /// <summary>Proves a replacement; refusals are immediate, while success is reported by <see cref="ReportApplication"/>.</summary>
@@ -217,6 +223,7 @@ public sealed class RuleContext {
     if (proof.Proved) {
       this._proofNote = $"{id} applied: {description} [proof: {proof.Detail}]";
       this._proof = proof.Detail;
+      this._proven = description;
     } else {
       this.Refuse(id, RefusalReason.Proof, refutation is not null && proof.Detail == NotEquivalent ? refutation : proof.Detail);
     }
@@ -236,6 +243,7 @@ public sealed class RuleContext {
   public IrExpr Certify(string id, IrExpr after, string description, string proofClass) {
     this._proofNote = $"{id} applied: {description} [proof: {proofClass}]";
     this._proof = proofClass;
+    this._proven = description;
     return after;
   }
 

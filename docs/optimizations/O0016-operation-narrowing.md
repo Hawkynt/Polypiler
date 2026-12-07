@@ -50,7 +50,7 @@ The semantic type of the replaced value is unchanged for every user outside the 
 
 ## How it is proven
 
-`range-facts+smt-bitvector` (range form), `smt-bitvector` (demanded form), plus `exhaustive-8bit` for the 16 → 8 instances. a solver work budget per obligation; out of work, the operation stays wide (`not applied: proof work limit`).
+`range-facts+smt-bitvector` (range form), `smt-bitvector` (demanded form), plus `exhaustive-8bit` for the 16 → 8 instances. a solver work budget per obligation; out of work, the operation stays wide (a `not applied (proof)` remark with the detail `proof work limit`).
 
 ## When it must not fire
 

@@ -43,10 +43,11 @@ public sealed class LicenceReport {
   /// <summary>The entry of a path, or <see langword="null"/>.</summary>
   public LicenceReportEntry? Entry(string path) => this.Entries.FirstOrDefault(entry => entry.Path == path);
 
-  /// <summary>The text of a source in the report: <c>header</c>, <c>override</c> or <c>licence-file</c>.</summary>
+  /// <summary>The text of a source in the report: <c>header</c>, <c>override</c>, <c>licence-file</c> or <c>notice</c>.</summary>
   public static string Name(LicenceSource source) => source switch {
     LicenceSource.Header => "header",
     LicenceSource.Override => "override",
+    LicenceSource.Notice => "notice",
     _ => "licence-file"
   };
 

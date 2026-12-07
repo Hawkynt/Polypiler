@@ -67,13 +67,21 @@ public sealed class VbNetCapabilities {
   /// </summary>
   public const string WhiteSpaceTrim = "WhiteSpaceTrim";
 
+  /// <summary>
+  /// A closed tagged union as an <c>Object</c> whose member <c>TypeOf … Is</c> tells and
+  /// <c>DirectCast</c> reads under <c>Option Strict On</c> (#1604): every language version and
+  /// framework. A table without it refuses a union by name.
+  /// </summary>
+  public const string UnionObject = "UnionObject";
+
   /// <summary>The table of the language versions and frameworks as their references state them.</summary>
   public static VbNetCapabilities Standard { get; } = new([
     new(ImplicitLineContinuation, new Version(10, 0), null, "an explicit ' _' continuation"),
     new(SingleBits, null, VisualBasicFramework.NetStandard21, "BitConverter.GetBytes"),
     new(SignedZeroMinMax, null, VisualBasicFramework.NetCoreApp31, "PlyMin, PlyMax"),
     new(ShortestFloatText, null, VisualBasicFramework.NetCoreApp31),
-    new(WhiteSpaceTrim, null, VisualBasicFramework.Net46)
+    new(WhiteSpaceTrim, null, VisualBasicFramework.Net46),
+    new(UnionObject, null, null)
   ]);
 
   /// <summary>The entries, in the order given.</summary>

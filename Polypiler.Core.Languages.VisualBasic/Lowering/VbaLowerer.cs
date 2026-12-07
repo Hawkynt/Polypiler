@@ -95,8 +95,8 @@ internal sealed partial class VbaLowerer(string file, List<Diagnostic> diagnosti
     this._module = parsed.Declarations;
     this._hasClasses = parsed.Declarations.OfType<VbaClassDeclaration>().Any();
     this._hasCurrency = MakesCurrency(parsed);
-    // A dictionary's Keys and Items are arrays in a Variant (#1846).
-    this._hasSequences = this.Script && (MakesSequence(parsed) || this.Dictionary is not null || this.ArrayList is not null || this.RegExp is not null || this.FileObjects is not null);
+    // A dictionary's Keys and Items are arrays in a Variant (#1846); so is a fixed array passed to a procedure (#1886).
+    this._hasSequences = this.Script && (MakesSequence(parsed) || PassesFixedArray(parsed) || this.Dictionary is not null || this.ArrayList is not null || this.RegExp is not null || this.FileObjects is not null);
     if (this._hasSequences)
       CollectArrayNames(parsed, this._arrayNames);
     parsed = this.HoldReplacedArrays(parsed);

@@ -64,7 +64,10 @@ public sealed class VbNetBackendTests {
 
   [Test]
   public void Capabilities_ReportWhatTheyCannotAnswer() {
-    Assert.That(VbNetCapabilities.Standard.Missing(VisualBasicProfile.Parse("vbnet/vb9/net2.0")), Is.EqualTo(VbNetCapabilities.Standard.Entries.Select(entry => entry.Name)));
+    // The floor lacks every construct but those every version and framework has.
+    Assert.That(VbNetCapabilities.Standard.Missing(VisualBasicProfile.Parse("vbnet/vb9/net2.0")),
+      Is.EqualTo(VbNetCapabilities.Standard.Entries.Where(entry => entry.Language is not null || entry.Framework is not null).Select(entry => entry.Name)));
+    Assert.That(VbNetCapabilities.Standard.Has(VbNetCapabilities.UnionObject, VisualBasicProfile.Parse("vbnet/vb9/net2.0")), Is.True);
     Assert.That(VbNetCapabilities.Standard.Missing(VisualBasicProfile.VbNetLatest), Is.Empty);
     Assert.That(() => VbNetCapabilities.Standard["Nothing"], Throws.ArgumentException);
     Assert.That(() => VbNetCapabilities.Standard.Has(VbNetCapabilities.SingleBits, VisualBasicProfile.Vba7), Throws.ArgumentException);

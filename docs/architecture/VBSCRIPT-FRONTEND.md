@@ -117,7 +117,15 @@ it rounds to (`Lowering/VbaLowerer.VariantBuiltins.cs`). `Null` gives `Null` thr
 `Right`, `Mid`, `InStr`, `UCase`, `LCase`, `Trim`, `LTrim`, `RTrim`, `StrComp`, `Int`, `Fix`, `Abs`
 and `Hex`, as Microsoft's reference states, and error 94 through the others; Wine's VBScript raises
 13 for `Trim`, `StrComp`, `Sqr` and `Log` of `Null`, so those oracle tests compare on Windows only.
-`Round`, `String` of a `Variant` filler and, in the classic dialect, a `Variant` that may hold an array keep their refusal.
+In a script, `Round` and `String` of a `Variant` decide by what it holds when they run (#1967).
+`Round` keeps the kind of every number, rounded to even (a `Currency` exactly, by its scaled integer),
+gives the `Integer` 0 for `Empty` and a `Double` for a numeric string, and raises 94 for `Null`, as
+Microsoft's cscript does. `String` raises 94 where its count or its character is `Null`, repeats the
+first character of a string, and of a number takes the character of the low byte of its code converted
+as an `Integer` (so -191 is "A" and 65601 overflows), as Microsoft's cscript does; a typed number takes
+the same. Wine's `Round` gives a `Double` of the other kinds and Wine's `String` takes strings alone,
+so those rows compare on Windows only. In the classic dialect `Round` and `String` of a `Variant` and a `Variant` that may hold
+an array keep their refusal.
 
 What the classic lowering does not take is a diagnostic, not a second lowering: a `Class_Terminate`
 with statements, in the classic dialect a `Variant` that may hold an array passed or stored beyond the
@@ -221,6 +229,15 @@ VBScript has with its own under the same name, removes what VBScript lacks (type
 lexer (`@literals`), so the parser compares kinds, not text. A single-line `If` may end with `End If`,
 after its last statement or after a `:`, as cscript takes it (#1879); right after a call without
 arguments it is that call's first argument and a syntax error, as in Microsoft's cscript.
+A name the top level declares twice, by `Dim`, `Const`, a procedure or a class, in any letter case, is
+cscript's compile error "Name redefined" (#1882). A name no declaration makes a variable stays the
+class's, so an assignment to it, `Set p = New P`, is Microsoft's run-time error 501 "Illegal
+assignment" and the frontend refuses it; a local a procedure declares may take a class's name.
+`With subject … End With` (#1881) evaluates its subject once into a holder the block declares, unless
+the subject is a member of `WScript` or `Err`, which the frontend takes by name; a `.Member` with
+nothing before it is a member of the innermost subject. The lexer tells the two dots apart: a `.` after
+a name, a number or `)` is a member access, any other is the start of a `With` member, so `p .X` is no
+member of `p`, as Wine's cscript reads it.
 
 The lexer, `VBScriptLexer.cs`, stays written by hand as the token source (ADR 1000 decision 3): `Rem`
 is a comment only at the start of a statement, `'@param` and `'@return` comments are tokens, and a
@@ -281,7 +298,7 @@ first:
   parameter as a `Variant()` (`Mean_ArrayFrom0(object[] a)`), and a result that is always an array is
   one, as a scalar kind is carried.
 - **Dynamic where nothing is proven.** In a script that can make an array (`Array`, `Split`, a
-  `ReDim`), the kinds of a value from outside include the `Sequence` tag, as `Currency` joined them
+  `ReDim`, or a fixed array passed to one of its procedures, #1886), the kinds of a value from outside include the `Sequence` tag, as `Currency` joined them
   in #1809. `UBound`, `LBound`, `Join`, an element and `For Each` take the array from it. An operator
   or another built-in raises error 13 where it holds one, and an array operation on a value that
   holds none raises error 13 where it runs, as cscript does. An assignment copies the array, and so
@@ -481,6 +498,12 @@ dimension only (9 otherwise) and keeps the elements that fit, which come first i
 `IsArray`, `VarType` (8204) and `TypeName` (`Variant()`) take such an array. Passing it, returning it,
 assigning it whole, `For Each` over it and the field of a class of more dimensions are refused for
 now, as is a `ReDim` to another number of dimensions.
+
+A `ReDim` of a name that no `Dim` declared declares the dynamic array it sizes, under `Option
+Explicit` too, as cscript does ([#1891](https://github.com/Hawkynt/Polypiler/issues/1891)).
+`VBScriptClassic` adds the declaration: at the top of the script, a variable of the script; in a
+procedure or a method, a local of it, unless the script, the class or the procedure already has
+the name. A name both resized and assigned is declared once, as the array.
 
 A dynamic array of the module (`Dim y()` outside a procedure) takes a `ReDim`, with or without
 `Preserve`, at the top of the script, in a procedure or in a method of a class

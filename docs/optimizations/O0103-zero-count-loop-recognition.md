@@ -127,15 +127,15 @@ replacement.
 
 - An unguarded loop whose input may be zero, including a guard on another
   variable, a guard `x < 0`, or a write to `x` after the guard:
-  `O0103 not applied: input may be zero`.
-- A bit-length loop with an arithmetic shift: `O0103 not applied: arithmetic right shift`.
+  `O0103 not applied (bounds): 'F' statement 1: input may be zero`.
+- A bit-length loop with an arithmetic shift: `O0103 not applied (shape): 'F' statement 1: arithmetic right shift`.
 - A bound other than the width (`n < 31`, `n < 33`, `n < 32` over a `ulong`):
-  `O0103 not applied: bound differs from width`.
+  `O0103 not applied (shape): 'F' statement 1: bound differs from width`.
 - A counter that starts elsewhere than 0 (a scan from bit 1 gives 32 for 1), a
   test of a bit the count does not reach, a shift by two, a second shifted
   variable, a counter that steps by two, a left-shifting `v != 0` loop or a
-  narrow signed bit-length loop: `O0103 not applied: unrecognized loop form`.
-- A store or a call in the body: `O0103 not applied: loop body has effects`.
+  narrow signed bit-length loop: `O0103 not applied (shape): 'F' statement 1: unrecognized loop form`.
+- A store or a call in the body: `O0103 not applied (effects): 'F' statement 1: loop body has effects`.
 - Loops that do not scan bits — a search `while (i < n && a[i] != 0)`, a plain
   counted loop — are silent.
 

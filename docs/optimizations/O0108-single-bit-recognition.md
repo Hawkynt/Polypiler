@@ -96,13 +96,13 @@ replacement.
 
 - A mask shifted at 32 bits and widened: `x | (ulong)(1 << n)` on a `ulong` sets
   the whole upper half for `n = 31` and bit 8 for `n = 40`:
-  `O0108 not applied: mask computed at another width`.
+  `O0108 not applied (shape): 'F' statement 1: mask computed at another width`.
 - A shifted constant other than one, `x | (2u << n)`:
-  `O0108 not applied: shifted constant is not 1`.
+  `O0108 not applied (shape): 'F' statement 1: shifted constant is not 1`.
 - A tested field wider than one bit, `((x >> n) & 3) != 0`:
-  `O0108 not applied: field wider than one bit`.
+  `O0108 not applied (shape): 'F' statement 1: field wider than one bit`.
 - A value or position that may trap or act:
-  `O0108 not applied: operand may trap or have effects`.
+  `O0108 not applied (effects): 'F' statement 1: operand may trap or have effects`.
 - A constant mask, `x | 0x10`, which is already canonical, and
   `(x & (1 << i)) == 1`, which holds only for `i = 0`: silent.
 

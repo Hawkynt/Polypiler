@@ -310,7 +310,7 @@ internal sealed partial class VbaLowerer {
     // A built-in that converts a Variant of no proven kind as cscript does: as CDbl, CStr or CLng (#1806).
     var converts = key is "sqr" or "log" or "exp" or "sin" or "cos" or "tan" or "atn" or "sgn" or "int" or "fix" or "abs" or "hex"
       or "len" or "left" or "right" or "mid" or "instr" or "instrrev" or "strreverse" or "ucase" or "lcase" or "trim" or "ltrim" or "rtrim" or "replace" or "split"
-      or "asc" or "ascw" or "chr" or "chrw" or "space" or "val" or "strcomp";
+      or "asc" or "ascw" or "chr" or "chrw" or "space" or "val" or "strcomp" or "string" or "round";
     // The ones that give Null for a Null string, as Microsoft's reference states; the others raise error 94.
     // VBScript's InStrRev raises 94 for Null in Microsoft's cscript, whatever the reference says.
     var passesNull = key is "len" or "left" or "right" or "mid" or "instr" or "ucase" or "lcase" or "trim" or "ltrim" or "rtrim" or "strcomp"
@@ -475,6 +475,11 @@ internal sealed partial class VbaLowerer {
           Arity(1, 2);
           var rounded = Argument(0);
           var places = arguments.Count == 2 ? Long(1) : (VbaValue?)null;
+          // A Variant is rounded by what it holds when it runs (#1967).
+          if (rounded.Type.IsVariant && this.Script)
+            return this.VariantRound(rounded, places);
+          if (rounded.Type.IsVariant)
+            throw this.Unsupported(line, $"{name} of a Variant");
           if (rounded.Type.IsInteger)
             return rounded;
           if (!rounded.Type.IsFloat)
@@ -599,11 +604,20 @@ internal sealed partial class VbaLowerer {
           return this.Helper("PlyRepeat", Long(0), new(new IrStrConst(" "), VbaType.String));
         case "string":
           Arity(2);
-          var count = Long(0);
+          var counted = Argument(0);
           var filler = Argument(1);
+          // A Variant count or character is decided when it runs (#1967).
+          if ((counted.Type.IsVariant || filler.Type.IsVariant) && this.Script)
+            return this.VariantString(counted, filler, line);
           if (filler.Type.IsVariant)
             throw this.Unsupported(line, $"{name} of a Variant");
-          return filler.Type.Kind == VbaKind.String ? this.Helper("PlyRepeat", count, filler) : this.Helper("PlyRepeat", count, this.Helper("PlyChrW", filler));
+          var count = new VbaValue(this.Coerce(counted, VbaType.Long, line), VbaType.Long);
+          if (filler.Type.Kind == VbaKind.String)
+            return this.Helper("PlyRepeat", count, filler);
+          // A number is the code of a character as an Integer, of which its low byte counts, as Microsoft's cscript takes it (#1967).
+          var unit = new VbaValue(this.Coerce(filler, VbaType.Integer, line), VbaType.Integer);
+          var low = new VbaValue(new IrBinary(IrBinaryOp.And, this.Coerce(unit, VbaType.Long, line), I32(255)), VbaType.Long);
+          return this.Helper("PlyRepeat", count, this.Helper("PlyChr", low));
         case "strcomp":
           Arity(2, 3);
           if (arguments.Count == 3 && this.Expression(arguments[2]).Expr is not IrConst { Value: 0 })

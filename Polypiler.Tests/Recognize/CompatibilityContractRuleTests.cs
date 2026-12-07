@@ -45,7 +45,7 @@ public sealed class CompatibilityContractRuleTests {
     var contract = CompatibilityContract.Of(level);
     var result = Optimized(methods, contract);
     Assert.That(result.Applications.Select(application => application.Id), Has.No.Member(id));
-    Assert.That(result.Notes.Where(note => note.Contains("contract", System.StringComparison.Ordinal)), Is.EqualTo(new[] { $"{id} not applied: the {contract.Name} compatibility contract keeps the width of every memory access ('F')" }));
+    Assert.That(result.Notes.Where(note => note.Contains("contract", System.StringComparison.Ordinal)), Is.EqualTo(new[] { $"{id} not applied: the {contract.Name} compatibility contract keeps the width of every memory access" }));
   }
 
   /// <summary>A rule that leaves the accesses as they are is not the contract's business.</summary>

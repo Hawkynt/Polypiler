@@ -59,7 +59,11 @@ internal sealed record VbsCaseClause(IReadOnlyList<VbsExpr> Expressions, IReadOn
 
 internal abstract record VbsStmt(int Line, int Column);
 
-internal sealed record VbsConstDecl(string Name, VbsExpr Value, bool IsPublic, int Line, int Column) : VbsStmt(Line, Column);
+/// <summary>One constant of a <c>Const</c> statement: its name, where the name is, and its literal value.</summary>
+internal sealed record VbsConstant(string Name, VbsExpr Value, int Line, int Column);
+
+/// <summary>A <c>Const</c> statement: the constants of its list, in their order (#1884).</summary>
+internal sealed record VbsConstDecl(IReadOnlyList<VbsConstant> Constants, bool IsPublic, int Line, int Column) : VbsStmt(Line, Column);
 
 internal sealed record VbsDimDecl(IReadOnlyList<VbsDimVar> Variables, bool IsPublic, int Line, int Column) : VbsStmt(Line, Column);
 
@@ -132,6 +136,9 @@ internal sealed record VbsDoLoopStmt(
   int Line,
   int Column) : VbsStmt(Line, Column);
 
+/// <summary><c>With subject</c> … <c>End With</c> (#1881): the subject evaluated once, which a <see cref="VbsWithExpr"/> of the body stands for.</summary>
+internal sealed record VbsWithStmt(VbsExpr Subject, IReadOnlyList<VbsStmt> Body, int Line, int Column) : VbsStmt(Line, Column);
+
 internal sealed record VbsExitStmt(VbsExitKind Kind, int Line, int Column) : VbsStmt(Line, Column);
 
 internal sealed record VbsOnErrorStmt(bool ResumeNext, int Line, int Column) : VbsStmt(Line, Column);
@@ -158,6 +165,9 @@ internal sealed record VbsNothingLit(int Line, int Column) : VbsExpr(Line, Colum
 internal sealed record VbsOmitted(int Line, int Column) : VbsExpr(Line, Column);
 
 internal sealed record VbsIdentExpr(string Name, int Line, int Column) : VbsExpr(Line, Column);
+
+/// <summary>The object a <c>.Member</c> with nothing before it is a member of: the subject of the innermost <c>With</c> (#1881).</summary>
+internal sealed record VbsWithExpr(int Line, int Column) : VbsExpr(Line, Column);
 
 internal sealed record VbsMeExpr(int Line, int Column) : VbsExpr(Line, Column);
 

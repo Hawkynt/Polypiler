@@ -479,6 +479,10 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY3903](PLY3903.md) | error | 4 (InvalidSource) | `line <n> at offset <offset> is not terminated` | #1005 |
 | [PLY3904](PLY3904.md) | warning | — | `line number <n> follows <previous> \| line number <n> exceeds 63999` | #1005 |
 | [PLY3905](PLY3905.md) | error | 4 (InvalidSource) | `program ends at offset <offset> without an end marker` | #1005 |
+| [PLY3910](PLY3910.md) | error | 4 (InvalidSource) | `line <n>: byte $<byte> is not a token of dialect '<dialect>'` | #1008 |
+| [PLY3911](PLY3911.md) | error | 4 (InvalidSource) | `line <n>: character U+<code> has no PETSCII code` | #1008 |
+| [PLY3912](PLY3912.md) | error | 4 (InvalidSource) | `line <n>: malformed escape '<escape>': <reason>` | #1008 |
+| [PLY3913](PLY3913.md) | error | 4 (InvalidSource) | `listing line <n>: expected a line number from 0 to 63999` | #1008 |
 | [PLY3935](PLY3935.md) | error | 7 (OracleFailure) | `VICE run of '<program>' failed: <cause>` | FMT-CBMBASIC-ORACLE |
 | [PLY3936](PLY3936.md) | error | 7 (OracleFailure) | `petcat <operation> failed for dialect '<dialect>': <cause>` | FMT-CBMBASIC-ORACLE |
 | [PLY3960](PLY3960.md) | error | 7 (OracleFailure) | `PC-BASIC <operation> failed: <cause>` | FMT-GWBASIC-ORACLE |
@@ -530,3 +534,5 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY4073](PLY4073.md) | warning | — | `control flow from <address> leaves the code at <address>` | #942 |
 | [PLY4074](PLY4074.md) | error | 10 (BudgetExceeded) | `discovery stopped after <n> instructions` | #942 |
 | [PLY4080](PLY4080.md) | error | 3 (UnsupportedConstruct) | `'<construct>' cannot be emitted as a linked Linux ELF kernel` | MACH-BIN-ELF |
+| [PLY4090](PLY4090.md) | error | 4 (InvalidSource) | `invalid x86-64 instruction in '<file>' at <address>` | #1575 |
+| [PLY4091](PLY4091.md) | error | 3 (UnsupportedConstruct) | `ELF scalar recovery of '<file>' cannot continue: <detail>` | #1575 |

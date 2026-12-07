@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using Polypiler.Core;
 using Polypiler.Core.Verification.Manifests;
+using Polypiler.Tooling.Catalog.AdapterAudit;
 using Polypiler.Tooling.Corpus;
 
 namespace Polypiler.Tooling.Licensing;
@@ -41,13 +42,25 @@ public sealed class LicenceScanner(LicencePolicy policy, LicenceTexts texts) {
     return new(entries, diagnostics);
   }
 
+  /// <summary>Scans every file of the lock in the imported corpus below a repository root, with no adapter audit.</summary>
+  public LicenceReport ScanCorpus(string root, CorpusManifest manifest, CorpusLock lockFile, LicenceMode mode)
+    => this.ScanCorpus(root, manifest, lockFile, mode, []);
+
   /// <summary>
   /// Scans every file of the lock in the imported corpus below a repository root. A file's licence
   /// file is looked for up to its repository's folder; the declared licence of the first fixture that
   /// names the file selects the variant of a shared text, the repository's for any other file. A file
   /// the lock lists that is not imported is a <c>PLY0023</c>.
+  /// <para>
+  /// A declaration an adapter audit backs with a notice (<see cref="NoticeRecord"/>) is the file's
+  /// licence when no header or override names one: its terms come from that notice, so the licence
+  /// file of the repository is not held against it. Such a file under a licence the policy does not
+  /// allow is reference-only in corpus mode when its audit decides it is not usable and no issue uses
+  /// it, since the corpus then holds it only as the audit's evidence.
+  /// </para>
   /// </summary>
-  public LicenceReport ScanCorpus(string root, CorpusManifest manifest, CorpusLock lockFile, LicenceMode mode) {
+  /// <param name="audits">The adapter audits (<c>spec/adapters/*/licence-audit.yaml</c>) whose records may back a declaration.</param>
+  public LicenceReport ScanCorpus(string root, CorpusManifest manifest, CorpusLock lockFile, LicenceMode mode, IReadOnlyList<AdapterAudit> audits) {
     var detector = new LicenceDetector(policy, texts);
     var entries = new List<LicenceReportEntry>();
     var diagnostics = new List<Diagnostic>();
@@ -62,10 +75,32 @@ public sealed class LicenceScanner(LicencePolicy policy, LicenceTexts texts) {
 
       var declared = manifest.Fixtures.FirstOrDefault(fixture => fixture.Repository == entry.Repository && fixture.Files.Contains(entry.Path))?.Licence
         ?? manifest.Repository(entry.Repository)?.Licence;
-      entries.Add(this.Check(detector, repository, file, entry.Location, declared, mode, diagnostics));
+      var detection = detector.Detect(repository, file, entry.Location, declared);
+      var record = NoticeRecord(root, audits, entry, declared);
+      if (record is not null && detection is { Source: LicenceSource.LicenceFile } or { Source: null, Undetermined: null })
+        entries.Add(this.Check(LicenceDetector.FromNotice(record.Licence), entry.Location, mode, diagnostics, record));
+      else
+        entries.Add(this.Check(detection, entry.Location, mode, diagnostics, null));
     }
 
     return new(entries, diagnostics);
+  }
+
+  /// <summary>
+  /// The audit record that backs a declaration with a notice, or <see langword="null"/>: the record of
+  /// the file in an audit of its repository at its commit, describing these bytes, naming the declared
+  /// licence, and naming a notice that is imported beside the file.
+  /// </summary>
+  private static AuditRecord? NoticeRecord(string root, IReadOnlyList<AdapterAudit> audits, CorpusLockEntry entry, string? declared) {
+    var record = audits
+      .Where(audit => audit.Repository == entry.Repository && audit.Commit == entry.Commit)
+      .Select(audit => audit.Record(entry.Path))
+      .OfType<AuditRecord>()
+      .FirstOrDefault();
+    return record is { Origin: { } origin } && record.Licence == declared && record.Sha256 == entry.Sha256
+      && File.Exists(CorpusImporter.FilePath(root, entry.Repository, entry.Commit, origin.Notice))
+      ? record
+      : null;
   }
 
   /// <summary>
@@ -182,8 +217,11 @@ public sealed class LicenceScanner(LicencePolicy policy, LicenceTexts texts) {
     return (own, LicenceDeclarations.None);
   }
 
-  private LicenceReportEntry Check(LicenceDetector detector, string root, string file, string path, string? declared, LicenceMode mode, List<Diagnostic> diagnostics) {
-    var detection = detector.Detect(root, file, path, declared);
+  private LicenceReportEntry Check(LicenceDetector detector, string root, string file, string path, string? declared, LicenceMode mode, List<Diagnostic> diagnostics)
+    => this.Check(detector.Detect(root, file, path, declared), path, mode, diagnostics, null);
+
+  /// <param name="record">The audit record a notice-backed detection rests on, or <see langword="null"/>.</param>
+  private LicenceReportEntry Check(LicenceDetection detection, string path, LicenceMode mode, List<Diagnostic> diagnostics, AuditRecord? record) {
     var source = detection.Licence is null ? null : detection.Source;
     if (mode == LicenceMode.Distribution && policy.IsRestricted(path) && policy.Override(path) is null) {
       diagnostics.Add(LicenceDiagnostics.Refused($"'{path}' is a restricted asset and may not be redistributed"));
@@ -201,6 +239,8 @@ public sealed class LicenceScanner(LicencePolicy policy, LicenceTexts texts) {
     }
 
     var status = policy.Evaluate(detection.Expression!, mode);
+    if (status == LicenceStatus.Denied && mode == LicenceMode.Corpus && record is { Decision: not AuditDecision.Usable, UsedBy.Count: 0 })
+      status = LicenceStatus.ReferenceOnly;
     if (status == LicenceStatus.Denied)
       diagnostics.Add(LicenceDiagnostics.Refused($"'{path}': licence '{detection.Licence}' is denied in {LicenceReport.Name(mode)} mode{this.PendingNote(detection.Expression!)}"));
     return new(path, detection.Licence, source, status);
