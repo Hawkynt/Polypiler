@@ -182,16 +182,20 @@ internal sealed class ClassModel {
 }
 
 /// <summary>
-/// The structs of the tuples of an import: one per sequence of item types, made the first time a
-/// tuple of those types is lowered and declared by the module. An import runs on one thread; the
-/// registry of the import running is <see cref="Current"/>.
+/// The types of the tuples of an import: one per sequence of item types, made the first time a tuple
+/// of those types is lowered and declared by the module. A tuple of numbers, bytes, enum members and
+/// tuples of them is a struct of the IR; a tuple that holds anything else (#2107) - a str, an object, a
+/// list, a dict, a set, an optional value or a variant - is a class of read-only fields with a
+/// constructor that sets them, as a struct of the IR holds no reference. A tuple never changes, so a
+/// reference to it is a value as good as a copy; equality and order compare its items. An import runs
+/// on one thread; the registry of the import running is <see cref="Current"/>.
 /// </summary>
 internal sealed class Tuples {
 
   [System.ThreadStatic]
   private static Tuples? _current;
 
-  private readonly List<(PyType Type, IrStructType Struct)> _made = [];
+  private readonly List<(PyType Type, IrTypeDeclaration Declared, IrConstructor? Constructor)> _made = [];
 
   /// <summary>The registry of the import running on this thread.</summary>
   public static Tuples Current {
@@ -199,22 +203,57 @@ internal sealed class Tuples {
     set => _current = value;
   }
 
-  /// <summary>The structs made so far, in the order they were made.</summary>
-  public IReadOnlyList<IrStructType> Structs => [.. this._made.Select(made => made.Struct)];
+  /// <summary>The types made so far, in the order they were made.</summary>
+  public IReadOnlyList<IrTypeDeclaration> Structs => [.. this._made.Select(made => made.Declared)];
 
-  /// <summary>The struct of a tuple type of the import running.</summary>
-  public static IrStructType Of(PyType tuple) => Current.Struct(tuple);
+  /// <summary>The constructors of the tuples that are classes, which the module declares with them.</summary>
+  public IReadOnlyList<IrFunction> Constructors
+    => [.. this._made.Where(made => made.Constructor is not null).Select(made => Constructor((IrClassType)made.Declared, made.Constructor!))];
 
-  private IrStructType Struct(PyType tuple) {
-    foreach (var (type, made) in this._made)
+  /// <summary>Whether a tuple of these items is a struct of the IR: every item a number, bytes, an enum member, a table or a tuple that is one too, or an optional number.</summary>
+  public static bool IsStruct(PyType tuple) => tuple.Items.All(item => item.IsNumber || item.IsBytes || item.Kind is PyKind.Enum or PyKind.Table
+    || item.Kind == PyKind.Tuple && IsStruct(item) || item.Kind == PyKind.Optional && item.Element!.IsNumber);
+
+  /// <summary>The IR type of a tuple type of the import running: the struct, or a reference to the class.</summary>
+  public static IrType Of(PyType tuple) => Current.Declared(tuple) switch {
+    IrStructType made => IrType.Struct(made),
+    var made => IrType.Object((IrClassType)made)
+  };
+
+  /// <summary>The constructor of a tuple that is a class.</summary>
+  public static IrConstructor ConstructorOf(IrType type) => Current._made.First(made => ReferenceEquals(made.Declared, type.Declaration)).Constructor!;
+
+  /// <summary>Whether an IR type is a tuple that is a class.</summary>
+  public static bool IsClass(IrType type) => type.ClassType is { } declared && Current._made.Any(made => ReferenceEquals(made.Declared, declared));
+
+  private IrTypeDeclaration Declared(PyType tuple) {
+    foreach (var (type, made, _) in this._made)
       if (type == tuple)
         return made;
 
     var name = "Tuple" + (this._made.Count + 1);
     var fields = tuple.Items.Select((item, index) => new IrField("Item" + index, PyTypes.Held(item), true)).ToList();
-    var declared = new IrStructType(name, fields) { IsEquatable = true };
-    this._made.Add((tuple, declared));
-    return declared;
+    if (IsStruct(tuple)) {
+      var declared = new IrStructType(name, fields) { IsEquatable = true };
+      this._made.Add((tuple, declared, null));
+      return declared;
+    }
+
+    var holder = new IrClassType(name);
+    holder.Inherit(null, []);
+    holder.Define(fields);
+    var constructor = new IrConstructor(name + ".__init__");
+    holder.DefineMembers([constructor], [], [], []);
+    this._made.Add((tuple, holder, constructor));
+    return holder;
+  }
+
+  /// <summary>The constructor of a tuple that is a class: each field set from its parameter.</summary>
+  private static IrFunction Constructor(IrClassType type, IrConstructor constructor) {
+    var self = new IrLocal("self", IrType.Object(type));
+    var items = type.Fields.Select(field => new IrLocal(field.Name.ToLowerInvariant(), field.Type)).ToList();
+    return new IrFunction(constructor.Function, false, IrType.Void, [self, .. items], [],
+      new IrBlock([.. type.Fields.Zip(items).Select(pair => (IrStmt)new IrFieldStore(new IrLocalRef(self), pair.First, new IrLocalRef(pair.Second)))]));
   }
 
 }

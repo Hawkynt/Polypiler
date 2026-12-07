@@ -464,7 +464,7 @@ public static class PythonFrontend {
     if (notes.Characters)
       caveats.Add(Surrogates);
 
-    IrFunction[] own = [.. lowered, .. context.Made, .. helpers.Functions];
+    IrFunction[] own = [.. lowered, .. context.Made, .. helpers.Functions, .. Tuples.Current.Constructors];
     // A value of several types is computed by the helpers of the semantics table: those it calls and theirs, once each (#1594).
     var made = own.Select(function => function.Name).ToHashSet();
     var variants = Python.Semantics.PyHelpers.Closure(own.SelectMany(function => IrTree.Nodes(function.Body)).OfType<IrCall>().Select(call => call.Function)

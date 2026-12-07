@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using Polypiler.Core.Frontends.Python.Model;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Frontends.Python.Lowering;
@@ -37,8 +38,11 @@ internal static class Ir {
       : value;
 
   /// <summary>A struct - a tuple - made of values, each as its field holds it.</summary>
-  public static IrStructNew MakeStruct(IrType type, IEnumerable<IrExpr> values)
-    => new(type, [.. type.StructType!.Fields.Zip(values).Select(pair => Fit(pair.Second, pair.First.Type))]);
+  public static IrExpr MakeStruct(IrType type, IEnumerable<IrExpr> values) {
+    IrExpr[] fitted = [.. type.Declaration!.Fields.Zip(values).Select(pair => Fit(pair.Second, pair.First.Type))];
+    // A tuple that holds a reference is an object of its class (#2107).
+    return type.IsStruct ? new IrStructNew(type, fitted) : new IrNew(type, Tuples.ConstructorOf(type), fitted);
+  }
 
   /// <summary>An <c>i32</c> constant.</summary>
   public static IrConst Int32(int value) => new(IrType.I32, value);

@@ -226,8 +226,8 @@ internal sealed partial class PythonHelpers {
   /// <summary><c>x in t</c> of a tuple of one item type: the items tried in order.</summary>
   public IrCall TupleContains(IrExpr value, IrExpr tuple, IrType tupleType, Func<IrExpr, IrExpr, IrExpr> equal)
     => this.Call($"PyTupleContains_{Name(tupleType)}", IrType.Bool, [value, tuple], name => {
-      var (v, t) = (Local("value", tupleType.StructType!.Fields[0].Type), Local("tuple", tupleType));
-      var found = tupleType.StructType.Fields.Select(field => equal(Ref(v), new IrFieldLoad(Ref(t), field))).Aggregate((IrExpr)Bool(false), Or);
+      var (v, t) = (Local("value", tupleType.Declaration!.Fields[0].Type), Local("tuple", tupleType));
+      var found = tupleType.Declaration.Fields.Select(field => equal(Ref(v), new IrFieldLoad(Ref(t), field))).Aggregate((IrExpr)Bool(false), Or);
       return Function(name, IrType.Bool, [v, t], [], Return(found));
     });
 
@@ -662,16 +662,30 @@ internal sealed partial class PythonHelpers {
 
   /// <summary>Python's <c>a &lt; b</c> of two tuples of one type: by the first items that are not <c>==</c>.</summary>
   public IrCall TupleLess(IrExpr left, IrExpr right, IrType tupleType, IReadOnlyList<Func<IrExpr, IrExpr, IrExpr>> less, IReadOnlyList<Func<IrExpr, IrExpr, IrExpr>> equal)
-    => this.Call($"PyTupleLess_{Name(tupleType)}", IrType.Bool, [left, right], name => {
+    => this.TupleOrder(left, right, tupleType, "Lt", less, equal);
+
+  /// <summary>
+  /// Python's <c>&lt;</c>, <c>&gt;</c>, <c>&lt;=</c> or <c>&gt;=</c> of two tuples of one type (#2107): the
+  /// first items that are not <c>==</c> decide, by the item's <c>&lt;</c> one way or the other; where every
+  /// item is equal, the tuples are, so only <c>&lt;=</c> and <c>&gt;=</c> hold. No item is a float, whose NaN
+  /// orders neither way.
+  /// </summary>
+  public IrCall TupleOrder(IrExpr left, IrExpr right, IrType tupleType, string op, IReadOnlyList<Func<IrExpr, IrExpr, IrExpr>> less, IReadOnlyList<Func<IrExpr, IrExpr, IrExpr>> equal)
+    => this.Call($"{(op == "Lt" ? "PyTupleLess" : "PyTuple" + op)}_{Name(tupleType)}", IrType.Bool, [left, right], name => {
       var (a, b) = (Local("a", tupleType), Local("b", tupleType));
       var body = new List<IrStmt>();
-      var fields = tupleType.StructType!.Fields;
+      var fields = tupleType.Declaration!.Fields;
       for (var index = 0; index < fields.Count; ++index) {
         var (x, y) = (new IrFieldLoad(Ref(a), fields[index]), new IrFieldLoad(Ref(b), fields[index]));
-        body.Add(If(Not(equal[index](x, y)), Return(less[index](x, y))));
+        body.Add(If(Not(equal[index](x, y)), Return(op switch {
+          "Lt" => less[index](x, y),
+          "Gt" => less[index](y, x),
+          "LtE" => Not(less[index](y, x)),
+          _ => Not(less[index](x, y))
+        })));
       }
 
-      body.Add(Return(Bool(false)));
+      body.Add(Return(Bool(op is "LtE" or "GtE")));
       return Function(name, IrType.Bool, [a, b], [], body);
     });
 

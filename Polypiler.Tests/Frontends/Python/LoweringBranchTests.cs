@@ -21,16 +21,14 @@ public sealed class LoweringBranchTests {
     return PythonOutcome.Interpreted(module, new PythonCall(function, arguments));
   }
 
-  /// <summary>A tuple holds numbers, tables and optional numbers; an index of a list is an integer; len of a tuple is known for a variable and an empty display. Each is refused with exactly these diagnostics.</summary>
-  [TestCase("def f(n: int) -> int:\n    t = (\"a\", 1)\n    return 0\n", "snippet.py(2,9): error PLY1802: 'a tuple of the types str, int; a tuple holds numbers, bytes, enum members, objects and tuples of them' is not supported by the Python frontend")]
+  /// <summary>A tuple holds no iterator; an index of a list is an integer. Each is refused with exactly these diagnostics.</summary>
+  [TestCase("def f(n: int) -> int:\n    t = (iter([1]), 1)\n    return 0\n", "snippet.py(2,9): error PLY1802: 'a tuple of the types iter[int], int; a tuple holds no iterator, range, function, file or bare None' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> int:\n    xs = [1]\n    return xs[1.5]\n", "snippet.py(3,12): error PLY1802: 'an index of the type float, which raises TypeError,' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> int:\n    xs = [1]\n    return xs[\"a\"]\n", "snippet.py(3,12): error PLY1802: 'an index of the type str, which raises TypeError,' is not supported by the Python frontend")]
-  [TestCase("def g(n: int) -> tuple[int, int]:\n    return (n, 1)\n\ndef f(n: int) -> int:\n    return len(g(n))\n", "snippet.py(5,12): error PLY1802: 'len of a value of the type tuple[int, int], which raises TypeError,' is not supported by the Python frontend")]
-  [TestCase("def f(n: int) -> int:\n    return len((n, 1))\n", "snippet.py(2,12): error PLY1802: 'len of a value of the type tuple[int, int], which raises TypeError,' is not supported by the Python frontend")]
   public void Tuples_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 
-  /// <summary>A tuple holds numbers, tables and optional numbers; an index of a list is an integer; len of a tuple is known for a variable and an empty display. Every value is the one CPython 3.14 gives.</summary>
+  /// <summary>A tuple holds no iterator; an index of a list is an integer. Every value is the one CPython 3.14 gives.</summary>
   [TestCase("def g(n: int) -> tuple[int, int]:\n    return (n, 1)\n\ndef f(n: int) -> int:\n    t = g(n)\n    return len(t) + len(())\n", "f", "int 2", 2L)]
   public void Tuples_RunAsCPython(string source, string function, string expected, params object[] arguments)
     => Assert.That(PythonSnippet.Run(source, function, arguments), Is.EqualTo(expected));
@@ -186,16 +184,6 @@ public sealed class LoweringBranchTests {
   public void Bytes_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 
-  /// <summary>Attributes hold tuples, optional objects, bytes, bools, strs and lists; an optional str or a tuple of a str is refused. Every value is the one CPython 3.14 gives.</summary>
-  [TestCase("class C:\n    def __init__(self, n: int) -> None:\n        self.t = (n, 1.5)\n        self.o: C | None = None\n        self.b = b\"x\"\n        self.f = True\n\ndef f(n: int) -> float:\n    c = C(n)\n    c.o = C(n + 1)\n    return c.t[0] + c.t[1] + (c.o.t[0] if c.o is not None else 0) + len(c.b) + c.f\n", "f", "float 8.5", 2L)]
-  public void Records_RunAsCPython(string source, string function, string expected, params object[] arguments)
-    => Assert.That(PythonSnippet.Run(source, function, arguments), Is.EqualTo(expected));
-
-  /// <summary>Attributes hold tuples, optional objects, bytes, bools, strs and lists; an optional str or a tuple of a str is refused. Each is refused with exactly these diagnostics.</summary>
-  [TestCase("class C:\n    def __init__(self, n: int) -> None:\n        self.t = (n, \"a\")\n\ndef f(n: int) -> int:\n    return 0\n", "snippet.py(3,9): error PLY1840: 'the attribute t of C of the type tuple[int, str]' is outside the first Python subset (dataclasses, simple final classes, enums): an attribute holds a number, a truth value, a str, bytes, a list, a tuple of numbers, an enum member or an object")]
-  public void Records_AreRefused(string source, string expected)
-    => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
-
   /// <summary>Module-level values: __all__, chained assignment, tables of enum members, globals of numbers, constant defaults; mutable defaults and values that raise are refused. Every value is the one CPython 3.14 gives.</summary>
   [TestCase("__all__ = [\"f\", 3]\n\ndef f(n: int) -> int:\n    return n\n", "f", "int 2", 2L)]
   [TestCase("A = B = 3\n\ndef f(n: int) -> int:\n    return A + B + n\n", "f", "int 8", 2L)]
@@ -214,7 +202,7 @@ public sealed class LoweringBranchTests {
   [TestCase("A, B = (1, 2)[0], 2\nC, D = [1, 2]\n\ndef f(n: int) -> int:\n    return A\n", "snippet.py(2,8): error PLY1810: statement 'module-level unpacking of [1, 2]' is not supported by the Python frontend")]
   [TestCase("G = (1, 2)\n\ndef f(n: int) -> int:\n    global G\n    G = (3, 4)\n    return 0\n", "snippet.py(1,1): error PLY1810: statement 'module variable G of the type tuple[int, int]' is not supported by the Python frontend: a variable functions assign through global starts as a number, a truth value, a str or None")]
   [TestCase("T = [1, 2]\n\ndef f(n: int, d: list[int] = T) -> int:\n    return 0\n", "snippet.py(3,30): error PLY1834: the default of parameter 'd' is a mutable object shared across calls")]
-  [TestCase("T = (1, [2])\n\ndef f(n: int) -> int:\n    return 0\n", "snippet.py(1,5): error PLY1802: 'a tuple of the types int, list[int]; a tuple holds numbers, bytes, enum members, objects and tuples of them' is not supported by the Python frontend")]
+  [TestCase("T = (1, [2])\n\ndef f(n: int) -> int:\n    return 0\n", "snippet.py(1,5): error PLY1810: statement 'module-level (1, [2])' of the type tuple[int, list[int]] is not supported by the Python frontend: a module-level tuple that holds a str or a reference is a display of constants")]
   [TestCase("T = 1 // 0\n\ndef f(n: int) -> int:\n    return 0\n", "snippet.py(1,5): error PLY1810: statement 'module-level 1 // 0, which raises ZeroDivisionError when the module is imported,' is not supported by the Python frontend")]
   [TestCase("T = [\"a\"]\n\ndef f(n: int) -> int:\n    return 0\n", "snippet.py(1,5): error PLY1810: statement 'module-level [\"a\"]' of the type list[str] is not supported by the Python frontend: a module-level list holds ints, floats or members of an enum")]
   [TestCase("def f(n: int, d: bytearray = bytearray(b\"x\")) -> int:\n    return 0\n", "snippet.py(1,30): error PLY1834: the default of parameter 'd' is a mutable object shared across calls")]

@@ -81,7 +81,7 @@ internal sealed partial class FunctionLowering {
 
     var result = new List<IrStmt>();
     var held = this.Once(value, result);
-    var fields = PyTypes.Ir(value.Type).StructType!.Fields;
+    var fields = PyTypes.Ir(value.Type).Declaration!.Fields;
     for (var index = 0; index < names.Count; ++index)
       result.AddRange(this.Store(names[index], (new IrFieldLoad(held.Value, fields[index]), value.Type.Items[index])));
 
