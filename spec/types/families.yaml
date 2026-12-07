@@ -30,6 +30,7 @@ families:
   - {name: binary-coded decimals, family: DecimalInteger, spellings: ["bcd*"], resolves: [], issue: 891, status: pending}
   - {name: ZigZag and Gray encoded integers, family: EncodedInteger, spellings: ["zigzag*", "gray*"], resolves: [zigzag32, gray8], issue: 893, status: pending}
   - {name: 96- and 128-bit integer layouts, family: Integer, spellings: [i96, u96, i128, u128], resolves: [i96, u96, i128, u128], issue: 895, status: pending}
+  - {name: encoded strings, family: EncodedText, spellings: ["string<enc>", "string<enc,unvalidated>"], resolves: ["string<ascii>", "string<latin1>", "string<utf8>", "string<utf16le>", "string<utf16le,unvalidated>"], issue: 379, status: available}
   - {name: text encodings, family: EncodedText, spellings: [], resolves: [], issue: 899, status: pending}
   - {name: timestamps, family: Timestamp, spellings: [], resolves: [], issue: 900, status: pending}
   - {name: audio samples, family: Sample, spellings: [], resolves: [], issue: 890, status: pending}

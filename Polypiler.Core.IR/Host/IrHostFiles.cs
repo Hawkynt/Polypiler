@@ -79,7 +79,13 @@ public enum IrIoErrorKind {
   NotADirectory,
 
   /// <summary>Bytes that do not decode, or text that does not encode, in the encoding of a text file.</summary>
-  InvalidData
+  InvalidData,
+
+  /// <summary>A value too large for the type the platform holds it in: POSIX's <c>EOVERFLOW</c>, such as a year beyond C's <c>int</c>.</summary>
+  ValueTooLarge,
+
+  /// <summary>An argument the platform rejects: POSIX's <c>EINVAL</c>, such as a sleep whose deadline is beyond the kernel's clock.</summary>
+  InvalidArgument
 
 }
 

@@ -1,0 +1,149 @@
+{
+  "producedBy": "node tooling/bitperm/shift-routings.mjs --page <pinned BitPerm/index.html> --routemaps tests/fixtures/permutation/bitperm-routemaps.json",
+  "routings": {
+    "test-16-shl-findroutings-correctly-identifies-routable-bits": {
+      "width": 8,
+      "left": [
+        {"amount": 4, "routed": "0x70"}
+      ],
+      "right": []
+    },
+    "test-17-shl-findroutings-excludes-bits-that-cannot-be-routed-by-this-shift": {
+      "width": 8,
+      "left": [
+        {"amount": 4, "routed": "0x10"},
+        {"amount": 5, "routed": "0x20"}
+      ],
+      "right": []
+    },
+    "test-18-bmi2-findroutings-rejects-duplicate-sources": {
+      "width": 8,
+      "left": [],
+      "right": [
+        {"amount": 4, "routed": "0x2"},
+        {"amount": 5, "routed": "0x1"}
+      ]
+    },
+    "test-19-bmi2-findroutings-accepts-unique-sources": {
+      "width": 8,
+      "left": [],
+      "right": [
+        {"amount": 5, "routed": "0x7"}
+      ]
+    },
+    "test-20-mul-findroutings-avoids-collision-prone-patterns": {
+      "width": 8,
+      "left": [
+        {"amount": 4, "routed": "0x10"}
+      ],
+      "right": []
+    },
+    "test-22-pshufb-findroutings-rejects-non-byte-aligned-permutation": {
+      "width": 64,
+      "left": [],
+      "right": [
+        {"amount": 9, "routed": "0x1"}
+      ]
+    },
+    "test-25-generatealloperations-finds-correct-operations": {
+      "width": 8,
+      "left": [
+        {"amount": 4, "routed": "0xF0"}
+      ],
+      "right": []
+    },
+    "test-26-verifyoperationreport-shl-reports-match-reality": {
+      "width": 8,
+      "left": [
+        {"amount": 4, "routed": "0x30"}
+      ],
+      "right": []
+    },
+    "test-28-solveexhaustive-identity-permutation-no-change": {
+      "width": 8,
+      "left": [],
+      "right": []
+    },
+    "test-29-solveexhaustive-rotation-permutation": {
+      "width": 8,
+      "left": [
+        {"amount": 3, "routed": "0xF8"}
+      ],
+      "right": [
+        {"amount": 5, "routed": "0x7"}
+      ]
+    },
+    "test-30-solveexhaustive-empty-permutation": {
+      "width": 8,
+      "left": [],
+      "right": []
+    },
+    "test-31-solveexhaustive-two-different-shifts-needed": {
+      "width": 8,
+      "left": [
+        {"amount": 2, "routed": "0x4"},
+        {"amount": 3, "routed": "0x80"}
+      ],
+      "right": []
+    },
+    "test-32-mixed-some-bits-swap-some-stay-some-shift": {
+      "width": 8,
+      "left": [
+        {"amount": 1, "routed": "0x4"},
+        {"amount": 2, "routed": "0x20"}
+      ],
+      "right": [
+        {"amount": 1, "routed": "0x2"}
+      ]
+    },
+    "test-33-duplicate-same-source-to-multiple-destinations": {
+      "width": 8,
+      "left": [
+        {"amount": 2, "routed": "0x4"},
+        {"amount": 4, "routed": "0x10"}
+      ],
+      "right": []
+    },
+    "test-35-swap-adjacent-bits-hardest-case": {
+      "width": 8,
+      "left": [
+        {"amount": 1, "routed": "0x2"}
+      ],
+      "right": [
+        {"amount": 1, "routed": "0x1"}
+      ]
+    },
+    "test-36-swap-non-adjacent-bits-equidistant-1-rotation": {
+      "width": 8,
+      "left": [
+        {"amount": 4, "routed": "0x10"}
+      ],
+      "right": [
+        {"amount": 4, "routed": "0x1"}
+      ]
+    },
+    "test-37-swap-non-equidistant-bits-needs-2-ops": {
+      "width": 8,
+      "left": [
+        {"amount": 3, "routed": "0x8"}
+      ],
+      "right": [
+        {"amount": 3, "routed": "0x1"}
+      ]
+    },
+    "test-46-mul-findroutings-handles-sparse-source-pattern": {
+      "width": 8,
+      "left": [
+        {"amount": 3, "routed": "0x88"}
+      ],
+      "right": []
+    },
+    "test-47-mul-findroutings-rejects-collision-prone-patterns": {
+      "width": 8,
+      "left": [
+        {"amount": 1, "routed": "0x6"}
+      ],
+      "right": []
+    }
+  }
+}
