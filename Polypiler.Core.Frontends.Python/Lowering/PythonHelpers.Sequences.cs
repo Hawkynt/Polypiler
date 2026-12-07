@@ -98,7 +98,9 @@ internal sealed partial class PythonHelpers {
   public IrCall OptionalExceptionText(IrExpr value)
     => this.Call($"PyStrOptional_{Name(value.Type)}", IrType.String, [value], name => {
       var v = Local("value", value.Type);
-      return Function(name, IrType.String, [v], [], Return(Choose(new IrIsNull(Ref(v)), new IrStrConst("None"), new IrFieldLoad(Ref(v), IrExceptionClass.Message))));
+      // An OS error reads as CPython's OSError_str (#2083), any other exception its message.
+      IrExpr text = value.Type.ClassType == IrExceptionClass.IoError ? this.OsErrorText(Ref(v), false) : new IrFieldLoad(Ref(v), IrExceptionClass.Message);
+      return Function(name, IrType.String, [v], [], Return(Choose(new IrIsNull(Ref(v)), new IrStrConst("None"), text)));
     });
 
   /// <summary>

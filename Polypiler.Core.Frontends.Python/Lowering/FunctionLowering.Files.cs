@@ -147,7 +147,7 @@ internal sealed partial class FunctionLowering {
       return (new IrFieldLoad(owner.Value, IrExceptionClass.Path), PyType.Str);
 
     if (name == "strerror")
-      return (new IrFieldLoad(owner.Value, IrExceptionClass.Message), PyType.Str);
+      return (this.Effect(this.Helpers.Strerror(owner.Value)), PyType.Str);
 
     return (this.Effect(this.Helpers.Errno(owner.Value)), PyType.Int);
   }

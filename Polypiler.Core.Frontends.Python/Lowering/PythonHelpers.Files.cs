@@ -1,5 +1,6 @@
 using System.Linq;
 using Polypiler.Core.Frontends.Python.Model;
+using Polypiler.Core.Frontends.Python.Semantics;
 using Polypiler.Core.IR;
 using static Polypiler.Core.Frontends.Python.Lowering.Ir;
 
@@ -103,6 +104,45 @@ internal sealed partial class PythonHelpers {
         errno = Choose(Equal(new IrFieldLoad(Ref(e), IrExceptionClass.Kind), Int32((int)kind)), Big(PyOsErrors.Errno(kind)), errno);
 
       return Function(made, IrType.BigInt, [e], [], Return(errno));
+    });
+
+  /// <summary>
+  /// The text of an OS exception (#2097), as CPython's <c>OSError_str</c> and <c>BaseException_repr</c>
+  /// make it. An error of the host - of a kind with a number, about a path - is
+  /// <c>[Errno n] strerror: 'path'</c>, its <c>repr</c> <c>FileNotFoundError(n, 'strerror')</c>, the
+  /// <c>strerror</c> of the kind and never the host's own message. One the program raised with a text is
+  /// that text, its <c>repr</c> the class of its kind around the text's <c>repr</c>.
+  /// </summary>
+  public IrCall OsErrorText(IrExpr error, bool repr)
+    => this.Call(repr ? "PyOsErrorRepr" : "PyOsErrorStr", IrType.String, [error], made => {
+      var e = Local("e", IrType.Object(IrExceptionClass.IoError));
+      var (kind, path, message) = (new IrFieldLoad(Ref(e), IrExceptionClass.Kind), new IrFieldLoad(Ref(e), IrExceptionClass.Path), new IrFieldLoad(Ref(e), IrExceptionClass.Message));
+      IrExpr Text(params IrExpr[] parts) => Intrinsic(IrIntrinsicOp.StrConcat, IrType.String, parts);
+      IrExpr Quoted(IrExpr text) => new IrCall(PyHelpers.StrRepr, IrType.String, [text]);
+      var body = new System.Collections.Generic.List<IrStmt>();
+      foreach (var (name, of) in PyOsErrors.Subclasses) {
+        var number = PyOsErrors.Errno(of).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        body.Add(If(And(Equal(kind, Int32((int)of)), Not(new IrIsNull(path))), Return(repr
+          ? new IrStrConst($"{name}({number}, '{PyOsErrors.Strerror(of)}')")
+          : Text(new IrStrConst($"[Errno {number}] {PyOsErrors.Strerror(of)}: "), Quoted(path)))));
+      }
+
+      if (!repr)
+        return Function(made, IrType.String, [e], [], [.. body, Return(message)]);
+
+      foreach (var (name, of) in PyOsErrors.Subclasses)
+        body.Add(If(Equal(kind, Int32((int)of)), Return(Text(new IrStrConst(name + "("), Quoted(message), new IrStrConst(")")))));
+
+      return Function(made, IrType.String, [e], [], [.. body, Return(Text(new IrStrConst("OSError("), Quoted(message), new IrStrConst(")")))]);
+    });
+
+  /// <summary><c>e.strerror</c> of an OS exception: of an error of the host the <c>strerror</c> of its kind (#2097), else its text.</summary>
+  public IrCall Strerror(IrExpr error)
+    => this.Call("PyStrerror", IrType.String, [error], made => {
+      var e = Local("e", IrType.Object(IrExceptionClass.IoError));
+      var (kind, path) = (new IrFieldLoad(Ref(e), IrExceptionClass.Kind), new IrFieldLoad(Ref(e), IrExceptionClass.Path));
+      var body = PyOsErrors.Subclasses.Values.Select(of => (IrStmt)If(And(Equal(kind, Int32((int)of)), Not(new IrIsNull(path))), Return(new IrStrConst(PyOsErrors.Strerror(of))))).ToList();
+      return Function(made, IrType.String, [e], [], [.. body, Return(new IrFieldLoad(Ref(e), IrExceptionClass.Message))]);
     });
 
   /// <summary><c>f.__enter__()</c>: the file itself; <c>ValueError</c> for a closed one.</summary>

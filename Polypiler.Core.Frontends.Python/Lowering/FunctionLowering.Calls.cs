@@ -327,6 +327,8 @@ internal sealed partial class FunctionLowering {
         return (this.Effect(this.Helpers.Chr(this.Integer(this.Plain(argument, call)).Item1)), PyType.Str);
       case "str" when argument.Type.Kind == PyKind.Str:
         return argument;
+      case "str" when Files.IsOsError(argument.Type):
+        return (this.Effect(this.Helpers.OsErrorText(argument.Value, false)), PyType.Str);
       case "str" when argument.Type is { Kind: PyKind.Object, Class.IsException: true }:
         // The str of an exception made with one argument is its message.
         return (new IrFieldLoad(argument.Value, IrExceptionClass.Message), PyType.Str);
