@@ -103,6 +103,9 @@ internal sealed partial class FunctionLowering {
     if (container.Type is { Kind: PyKind.Object, Class: { Kind: ClassKind.NamedTuple } record } && !record.IrMethods.ContainsKey("__getitem__"))
       throw this.Unsupported(subscript, $"the index {this.Quote(index)} of {this.Quote(subscript.Node("value")!)}, {record.FieldTypes},");
 
+    if (container.Type.Kind == PyKind.StructTime)
+      return this.StructTimeItem(subscript, index, container);
+
     if (container.Type.Kind == PyKind.Object) {
       var getter = container.Type.Class!.IrMethods.GetValueOrDefault("__getitem__")
         ?? throw this.Unsupported(subscript, $"{this.Quote(subscript)} of an object of {container.Type.Class.Name}, which has no __getitem__, and raises TypeError");
@@ -177,6 +180,8 @@ internal sealed partial class FunctionLowering {
         return (Convert(IrType.I64, this.Length32(value)), PyType.Int);
       case PyKind.Tuple when value.Value is IrLocalRef or IrStructNew { Arguments.Count: 0 }:
         return (Int(value.Type.Items.Count), PyType.Int);
+      case PyKind.StructTime when value.Value is IrLocalRef:
+        return (Int(PyStructTime.Fields.Count), PyType.Int);
       case PyKind.Object when value.Type.Class!.IrMethods.TryGetValue("__len__", out var length):
         return (this.Effect(MethodCall(PyTypes.Ir(value.Type.Class.Method("__len__")!.Returns), length, value.Value, [], false)), PyType.Int);
       default:

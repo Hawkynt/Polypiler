@@ -142,6 +142,35 @@ and turns `Next`, `NextOr` and `Rest` into functions of the module over `MoveNex
 - **Every other backend** refuses a function that keeps or steps a cursor: "a stateful iterator cannot
   be expressed in X", with the backend's code for an unsupported construct.
 
+## A yield inside a try with handlers
+
+C# cannot yield inside a `try` that has a catch clause, so the verifier refuses it. A frontend whose
+language can do it (Python, #1883) lowers its iterator functions with `IteratorTries.Lower` first. Each
+`try` with catch clauses whose body yields becomes catch-free code:
+
+- **The body** runs inside `do { … } while (false)`. Each run of statements without a yield sits in a
+  `try` whose one catch keeps the exception in a local `caught` and breaks out. The run's declarations
+  move in front of that `try`.
+- **A statement that yields** is rebuilt so that everything that can throw is guarded:
+  - The condition of an `if`, a `while` and a counted `for` (a step that adds or subtracts a constant)
+    is computed into a guarded temporary. The loop becomes `while (true)` with a guarded test.
+  - A yielded value is computed into a guarded temporary unless it is a constant or a local.
+  - A loop over a sequence and a `yield from` step a cursor (`Open`, `MoveNext`, `Current`), each step
+    guarded.
+  - A nested `try` with only a `finally` keeps it. Its `finally` runs guarded, and a check after the
+    `try` leaves when it threw.
+  - After each rebuilt loop, a check leaves when `caught` is set.
+- **Jumps**: a `break` or `continue` that leaves the `try` sets a flag, leaves the wrapper and is taken
+  after the dispatch.
+- **The dispatch**: when `caught` is set, `try { throw caught; }` runs with the original catch clauses,
+  which only select a handler and bind its variable. The selected handler then runs outside any
+  `try`, so it can yield. A bare rethrow in a handler becomes `throw caught`.
+
+The lowering leaves a `try` alone, and the verifier still refuses it, when it has an exception filter,
+a yield in its `finally`, or a yield inside a `switch`, a loop over a collection, a do-while other
+than `while (false)`, or a `for` with any other step. The rewrite uses cursors, so only the
+interpreter, C# and JavaScript run the result; every other backend refuses it as it refuses a cursor.
+
 ## Known differences
 
 - An exception a `finally` block of the iterator throws while the cursor is closed by an exception of

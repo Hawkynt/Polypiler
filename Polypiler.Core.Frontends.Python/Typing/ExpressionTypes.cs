@@ -252,6 +252,9 @@ internal static class ExpressionTypes {
     if (target.Kind == PyKind.Object && target.Class!.Item(Constants.Integer(index)) is { } field)
       return field.Type;
 
+    if (target.Kind == PyKind.StructTime)
+      return PyType.Int;
+
     if (target.Kind == PyKind.Object && target.Class!.Method("__getitem__") is { } getter)
       return getter.Returns;
 
@@ -283,6 +286,9 @@ internal static class ExpressionTypes {
 
     if (type.Kind == PyKind.File)
       return name == "closed" ? PyType.Bool : PyType.Unknown;
+
+    if (type.Kind == PyKind.StructTime)
+      return PyStructTime.Attribute(type, name) ?? PyType.Unknown;
 
     if (Files.OsErrorAttribute(type, name) is { } error)
       return error;
