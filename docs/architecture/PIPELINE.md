@@ -39,6 +39,15 @@ its branches and across the module by clones per call-site signature - and leave
 as it is. `translate --type-report <path|->` writes what the translation made of every place, by the
 lattice level and certainty of its type, with the static ratio (`spec/schemas/type-report.schema.json`).
 
+Every optimization number is registered once in a `PassRegistry` ([#157](https://github.com/Hawkynt/Polypiler/issues/157)) with its stage and its kind. The stages run in a fixed order:
+
+1. `Specialize`: the required passes;
+2. `Rules`: the rule fixpoint;
+3. `ModulePasses`: the passes over the legalized module;
+4. `Target`: the passes over a backend's syntax tree.
+
+A **required** pass, such as O0062, runs at every level. An **optional** one runs from `--opt default` on. Either kind stops running when `--disable-opt` names it. The registry is also the namespace `--disable-opt` checks: an unknown number is refused, and the message lists the numbers the registry has. The target passes of several backends share a number, as O0501 does for each backend's removal of unused declarations, and count as one entry. A number registered again in another stage or of another kind is refused when the registry is built.
+
 ## Detailed phases
 
 | Phase | Receives | Produces | Must preserve |
