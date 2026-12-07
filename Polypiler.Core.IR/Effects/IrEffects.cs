@@ -283,6 +283,13 @@ public sealed class IrEffectTable {
     return walker.Result;
   }
 
+  /// <summary>What running some statements of a function may do, its variables included (<see cref="IrPlaceKind.Local"/>); the bodies of its closures do not run.</summary>
+  /// <param name="statements">The statements, such as the accesses a rewrite would replace.</param>
+  public IrEffects Statements(IEnumerable<IrStmt> statements) {
+    ArgumentNullException.ThrowIfNull(statements);
+    return new Walker(this.Function, _ => true).Block(new IrBlock([.. statements])).Result;
+  }
+
   /// <summary>
   /// Whether an expression may be evaluated anywhere, any number of times or not at all: every node has
   /// no effect and never traps (<see cref="IrPurity.IsPure(IrExpr)"/>), or is a call of a function

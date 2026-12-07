@@ -41,6 +41,7 @@ public sealed class RuleContext {
   private readonly Dictionary<IrLocal, IrExpr> _initializers = [];
   private readonly HashSet<IrLocal> _parameters;
   private readonly List<RuleFrame> _frames = [];
+  private IrEffectTable? _effects;
   private string? _proofNote;
 
   /// <summary>The detail of a refuted proof: a counterexample exists.</summary>
@@ -120,6 +121,27 @@ public sealed class RuleContext {
 
     this.Note?.Invoke($"{id} not applied: the {this.Contract.Name} compatibility contract keeps {CompatibilityContract.Describe(dimension)} ('{this.Function.Name}')");
     return true;
+  }
+
+  /// <summary>The effect summaries of the function, for the questions a rule asks of the accesses it would replace (ADR 0012).</summary>
+  public IrEffectTable Effects => this._effects ??= IrEffectQuery.Of(new IrModule(this.Function.Name, [this.Function]));
+
+  /// <summary>
+  /// Whether a rule may replace accesses by accesses of another width (ADR 0014): never a volatile access,
+  /// and ordinary memory not where the contract keeps the width of every access. A refusal is reported
+  /// as a note that names the rule, the reason and the function.
+  /// </summary>
+  /// <param name="id">The rule.</param>
+  /// <param name="accesses">The summary of the accesses it would replace (<see cref="IrEffectTable.Statements"/>).</param>
+  /// <returns><see langword="true"/> when the rule may apply.</returns>
+  public bool MayResize(string id, IrEffects accesses) {
+    ArgumentNullException.ThrowIfNull(accesses);
+    if (!VolatileContract.MayResize(accesses)) {
+      this.Note?.Invoke($"{id} not applied: a volatile access keeps its width ('{this.Function.Name}')");
+      return false;
+    }
+
+    return VolatileContract.MayResize(accesses, this.Contract) || !this.Forbids(id, CompatibilityDimension.AccessWidths);
   }
 
   /// <summary>Starts a rule attempt, discarding any uncommitted proof report from the previous attempt.</summary>
