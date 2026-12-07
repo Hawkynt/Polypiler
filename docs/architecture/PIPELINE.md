@@ -90,7 +90,8 @@ with `PLY0400` instead of writing code a faster machine would write differently
 O0120's subtract-sign form, where `a - b` must not overflow — has the proof
 establish it from the actual conversions and reports a refutation as that
 condition (`subtraction may overflow`). `--explain-opt` includes proof classes and
-refusals. Library hosts enable these proof-dependent rules with
+refusals, a refusal by the compatibility contract (`--compat`,
+[ADR 0014](../adr/0014-compatibility-contract.md)) among them. Library hosts enable these proof-dependent rules with
 `OptimizerOptions.Prover = new SmtRecognitionProver()`; recognition itself has no
 dependency on the verification module. `CreateObligation` exports the same
 obligation for independent exhaustive checks and evidence.
