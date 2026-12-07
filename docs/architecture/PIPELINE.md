@@ -130,6 +130,25 @@ operand may trap or have effects`. `--remarks <path|->` writes the same remarks 
 `schemaVersion` 1): rule, function, statement and status. An application adds its proof and detail,
 and a refusal its reason and detail.
 
+The passes over the legalized module report remarks too. Every application is an `AppliedRemark`.
+The dead-code passes O0381 and O0383 give theirs the proof class `structural` and what they removed.
+O0002 refuses a call its evaluation budget leaves as it is, and O0463 a call whose function values
+its limits leave as they are, both with the code `profitability`. The class of a function of a scope is
+no rewrite: it is `Information`, printed after the remarks.
+
+A fact has a status (`FactStatus`, #1998), and the same vocabulary serves recognition, recovery and the
+optimizer:
+
+- `Proven`: shown by the IR, by a proof or by a checked certificate.
+- `Assumed`: taken on trust from an option or a contract, such as a calling convention.
+- `Hypothesised`: guessed, such as a name or a likely type.
+
+`OptimizerOptions.Facts` supplies facts about the values of variables, as `IrValueFact`s by function.
+`RuleContext.Definition` uses one where the IR gives the variable no definition of its own. Only a
+proven fact, or an assumed one whose source is in `OptimizerOptions.Authorised`, can drive a rewrite. A
+hypothesised fact never does: it is for naming and presentation only. As with an initializer, the
+variable must be stable and the value must be free of traps.
+
 O0126 reciprocal division asks no solver: a 32-bit division by a constant does
 not finish within the budget and a 64-bit high product would need 128 bits.
 It derives the divisor from the multiplier and the shift and checks an exact
