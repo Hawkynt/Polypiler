@@ -276,11 +276,15 @@ The clock (#2067) is shared by every frontend:
   clock once.
 - `HostMonotonicClock` is the `i64` nanoseconds of a clock that never goes back.
 - `HostSleep(nanoseconds)` waits.
+- `HostLocalIsDst(instant)` and `HostLocalAbbreviation(instant)` are the DST flag and the abbreviation
+  of the zone's type in force at an instant, as the zone file records them (#2077).
 
 A `FixedHost` gives a wall clock, a monotonic clock and a zone of transitions, and a sleep advances both
-clocks. C# has the row `host clock` in every profile and nests the class `HostClock`. JavaScript has
-the clock on every host and level (#2068). Every other backend refuses each operation once: "it has no
-clock".
+clocks, its zone's types giving each its flag and abbreviation. C# has the row `host clock` in every profile and nests the class `HostClock`, which reads the type record from
+the TZif file `TZ` names and the POSIX rule at its end on Unix, and from `TimeZoneInfo` (`TimeZone`
+before .NET 3.5) on Windows. JavaScript has the clock on every host and level (#2068) but no zone
+record: it refuses the flag and the abbreviation once each, "it has no zone record". Every other
+backend refuses each operation once: "it has no clock".
 
 An example IR fragment is illustrative, **not** a proposed parser grammar:
 
