@@ -36,7 +36,7 @@
   "outputs": [
     {
       "path": "types.py",
-      "sha256": "bce1a1b8651c399bf8ffff2607938deb98904466403d3453a2978886818a7da8",
+      "sha256": "5a26235608a0dd0eccf83a30f9f999d1536d04b9aa049cf44451541adab62c04",
       "role": "source"
     }
   ],
@@ -184,6 +184,8 @@
   ],
   "intrinsics": [
     "INTRINSICS.FloatBits",
+    "INTRINSICS.FormatEcma",
+    "INTRINSICS.StrConcat",
     "INTRINSICS.StrLength",
     "INTRINSICS.StrNextCodePoint"
   ],
@@ -220,7 +222,7 @@
       "symbol": "_ply_big_rem",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.Python/Helpers",
-      "callSites": 2,
+      "callSites": 3,
       "size": 152,
       "dependsOn": []
     },
@@ -328,6 +330,10 @@
         "proofClass": "unproven"
       },
       {
+        "id": "O0001",
+        "proofClass": "unproven"
+      },
+      {
         "id": "O0005",
         "proofClass": "unproven"
       }
@@ -361,8 +367,10 @@ from __future__ import annotations
 import enum
 import math
 import struct
+from collections.abc import Iterable
+from dataclasses import dataclass
 
-__all__ = ["Color", "Counter", "DeepError", "Frozen", "Grid", "Identity", "Method", "Money", "MyError", "Pair", "Point", "bare_except", "catches", "counter", "dataclass_equality", "else_finally", "enum_compare", "enum_iteration", "enum_value", "frozen", "grid", "handlers", "identity", "instance_check", "int_enum", "lookup", "loop_finally", "maybe", "money", "named_tuple", "nested_try", "none_attribute", "not_implemented", "optional_arithmetic", "optional_object", "optional_truth", "optional_value", "plain_equality", "point", "raise_in_handler", "raised_object", "raises", "reraise", "sharing", "uncaught", "user_errors"]
+__all__ = ["Color", "Counter", "DeepError", "Frozen", "Grid", "Identity", "Method", "Money", "MyError", "Pair", "Point", "Tuple1", "bare_except", "catches", "counter", "dataclass_equality", "else_finally", "enum_compare", "enum_iteration", "enum_value", "frozen", "grid", "handlers", "identity", "instance_check", "int_enum", "lookup", "loop_finally", "maybe", "money", "named_tuple", "nested_try", "none_attribute", "not_implemented", "optional_arithmetic", "optional_object", "optional_truth", "optional_value", "plain_equality", "point", "raise_in_handler", "raised_object", "raises", "reraise", "sharing", "uncaught", "user_errors"]
 
 
 def _ply_checked(value: int, low: int, high: int) -> int:
@@ -465,6 +473,18 @@ class Method(enum.IntEnum):
     GREEDY_HM = 2
 
 
+@dataclass(eq=False, frozen=True)
+class Tuple1:
+    item0: int = 0
+    item1: int = 0
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, Tuple1) and self.item0 == other.item0 and self.item1 == other.item1
+
+    def __hash__(self) -> int:
+        return hash((self.item0, self.item1))
+
+
 class Point:
     def __init__(self, x: int, y: int) -> None:
         self.x = 0
@@ -551,6 +571,38 @@ class Pair:
         self.right = 0
         self.left = _ply_checked(left, -9223372036854775808, 9223372036854775807)
         self.right = _ply_checked(right, -9223372036854775808, 9223372036854775807)
+
+    def repr(self) -> str:
+        return "Pair(" + "left=" + str(self.left) + ", " + "right=" + str(self.right) + ")"
+
+    def len(self) -> int:
+        return 2
+
+    def as_tuple(self) -> Tuple1:
+        return Tuple1(self.left, self.right)
+
+    @staticmethod
+    def make(values: list[int]) -> Pair:
+        if len(values) != 2:
+            raise InvalidCastError("Expected 2 arguments, got " + str(len(values)))
+        return Pair(_py_list_get_list_bigint(values, 0), _py_list_get_list_bigint(values, 1))
+
+    def asdict(self) -> dict[str, int]:
+        return _py_dict_of2_map_str__bigint__insertion("left", self.left, "right", self.right)
+
+    def getitem(self, i: int) -> int:
+        if i == 0 or i == -2:
+            return self.left
+        if i == 1 or i == -1:
+            return self.right
+        raise IndexError("tuple index out of range")
+
+    def iter(self) -> Iterable[int]:
+        yield self.left
+        yield self.right
+
+    def hash(self) -> int:
+        return _py_hash_tuple_tuple_int__int(Tuple1(self.left, self.right))
 
     def eq(self, other: Pair) -> bool:
         return self is other or True and self.left == other.left and self.right == other.right
@@ -920,6 +972,26 @@ def _py_rich_types_money_types_money_eq(v: Money, w: Money) -> bool:
     return v.eq(w)
 
 
+def _py_hash_int(x: int) -> int:
+    m: int = ((_ply_big_rem(-x if x < 0 else x, 2305843009213693951) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
+    if x < 0:
+        return -2 if m == 1 else (((0 - m) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
+    return m
+
+
+def _py_hash_tuple_tuple_int__int(t: Tuple1) -> int:
+    acc: int = (2870177450012600261 + (((_py_hash_int(t.item0) & 0xFFFF_FFFF_FFFF_FFFF) * 14029467366897019727) & 0xFFFF_FFFF_FFFF_FFFF)) & 0xFFFF_FFFF_FFFF_FFFF
+    value: int = acc
+    acc = ((value << 31) & 0xFFFF_FFFF_FFFF_FFFF) | (value >> 33)
+    acc = (acc * 11400714785074694791) & 0xFFFF_FFFF_FFFF_FFFF
+    acc = (acc + (((_py_hash_int(t.item1) & 0xFFFF_FFFF_FFFF_FFFF) * 14029467366897019727) & 0xFFFF_FFFF_FFFF_FFFF)) & 0xFFFF_FFFF_FFFF_FFFF
+    value2: int = acc
+    acc = ((value2 << 31) & 0xFFFF_FFFF_FFFF_FFFF) | (value2 >> 33)
+    acc = (acc * 11400714785074694791) & 0xFFFF_FFFF_FFFF_FFFF
+    acc = (acc + 2870177450013471924) & 0xFFFF_FFFF_FFFF_FFFF
+    return 1546275796 if acc == 18446744073709551615 else ((acc & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
+
+
 def _py_float_of_int(a: int) -> float:
     result: float = _ply_big_float(a)
     float_is_infinity: bool = struct.unpack("<q", struct.pack("<d", result))[0] & 9223372036854775807 == 9218868437227405312
@@ -1100,6 +1172,18 @@ def _py_byte_array_set(bytes_: list[int], index: int, value: int) -> None:
     bytes_[_ply_index(((index & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)] = value & 0xFF
 
 
+def _py_dict_of2_map_str__bigint__insertion(
+    k0: str,
+    v0: int,
+    k1: str,
+    v1: int,
+) -> dict[str, int]:
+    map_: dict[str, int] = {}
+    map_[k0] = v0
+    map_[k1] = v1
+    return map_
+
+
 def _float_is_finite(x: float) -> bool:
     return struct.unpack("<q", struct.pack("<d", x))[0] & 9223372036854775807 < 9218868437227405312
 
@@ -1110,17 +1194,17 @@ _color_members: list[Color] = [Color.RED, Color.GREEN, Color.BLUE]
   "schemaVersion": 1,
   "module": "types",
   "summary": {
-    "places": 231,
+    "places": 260,
     "levels": {
-      "exact": 160,
-      "nominal": 61,
+      "exact": 179,
+      "nominal": 71,
       "shape": 0,
       "optional": 10,
       "union": 0,
       "variant": 0
     },
     "certainty": {
-      "proven": 231,
+      "proven": 260,
       "contextual": 0,
       "guarded": 0,
       "dynamic": 0
@@ -2229,6 +2313,182 @@ _color_members: list[Color] = [Color.RED, Color.GREEN, Color.BLUE]
       "variants": []
     },
     {
+      "name": "Pair.__repr__",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Pair.__len__",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Pair._as_tuple",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 0,
+          "nominal": 2,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Pair._make",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Pair._asdict",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Pair.__getitem__",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 2,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Pair.__iter__",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Pair.__hash__",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
       "name": "MyError.__init__",
       "counts": {
         "places": 2,
@@ -2506,6 +2766,50 @@ _color_members: list[Color] = [Color.RED, Color.GREEN, Color.BLUE]
         },
         "certainty": {
           "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyHashInt",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyHashTuple_tuple_int__int_",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 2,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 0
@@ -2858,6 +3162,28 @@ _color_members: list[Color] = [Color.RED, Color.GREEN, Color.BLUE]
         },
         "certainty": {
           "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyDictOf2_map_str__bigint__insertion",
+      "counts": {
+        "places": 6,
+        "levels": {
+          "exact": 6,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 6,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 0

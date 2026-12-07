@@ -34,6 +34,9 @@ public sealed record BinaryImage(string Container, string Isa, string Mode, Byte
   /// <summary>The export table entries, when the container supplies them.</summary>
   public ImmutableArray<ImageExport> Exports { get; init; } = [];
 
+  /// <summary>Whether the container declares an interpreter or dynamic loader data.</summary>
+  public bool RequiresRuntimeLoader { get; init; }
+
   /// <summary>Ranges whose instruction set or data state differs from adjacent ranges.</summary>
   public ImmutableArray<ImageModeRange> ModeRanges { get; init; } = [];
 
@@ -60,7 +63,7 @@ public sealed record BinaryImage(string Container, string Isa, string Mode, Byte
       && this.Sections.SequenceEqual(other.Sections) && this.Symbols.SequenceEqual(other.Symbols) && this.Relocations.SequenceEqual(other.Relocations)
       && this.Imports.SequenceEqual(other.Imports) && this.Entries.SequenceEqual(other.Entries) && this.ObjectType == other.ObjectType
       && this.PreferredImageBase == other.PreferredImageBase && this.EntryPointRva == other.EntryPointRva
-      && this.Exports.SequenceEqual(other.Exports) && this.ModeRanges.SequenceEqual(other.ModeRanges);
+      && this.Exports.SequenceEqual(other.Exports) && this.RequiresRuntimeLoader == other.RequiresRuntimeLoader && this.ModeRanges.SequenceEqual(other.ModeRanges);
 
   /// <inheritdoc/>
   public override int GetHashCode() => HashCode.Combine(this.Container, this.Isa, this.Mode, this.ByteOrder, this.Sections.Length);

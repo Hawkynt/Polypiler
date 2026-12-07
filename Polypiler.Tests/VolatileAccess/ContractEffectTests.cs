@@ -91,7 +91,7 @@ public sealed class ContractEffectTests {
 
   /// <summary>A rule asks its context before it resizes accesses: a volatile access refuses at every level, ordinary memory where the contract keeps widths, and a note says which.</summary>
   [TestCase(CompatibilityLevel.Semantic, true, null)]
-  [TestCase(CompatibilityLevel.Hardware, false, "O0140 not applied: the hardware compatibility contract keeps the width of every memory access ('F')")]
+  [TestCase(CompatibilityLevel.Hardware, false, "O0140 not applied: the hardware compatibility contract keeps the width of every memory access")]
   public void ARuleThatResizesOrdinaryMemory_AsksTheContract(CompatibilityLevel level, bool allowed, string? note) {
     var notes = new List<string>();
     var context = new RuleContext(Function(), RuleTarget.Neutral) { Contract = CompatibilityContract.Of(level), Note = notes.Add };
@@ -103,9 +103,11 @@ public sealed class ContractEffectTests {
   [TestCase(CompatibilityLevel.Hardware)]
   public void ARuleThatResizesAVolatileAccess_IsRefusedAtEveryLevel(CompatibilityLevel level) {
     var notes = new List<string>();
-    var context = new RuleContext(Function(), RuleTarget.Neutral) { Contract = CompatibilityContract.Of(level), Note = notes.Add };
+    var remarks = new List<RefusedRemark>();
+    var context = new RuleContext(Function(), RuleTarget.Neutral) { Contract = CompatibilityContract.Of(level), Note = notes.Add, Remark = remarks.Add };
     Assert.That(context.MayResize("O0141", context.Effects.Statements([new IrStore(new IrLocalRef(_status), Zero, Zero)])), Is.False);
-    Assert.That(notes, Is.EqualTo(new[] { "O0141 not applied: a volatile access keeps its width ('F')" }));
+    Assert.That(notes, Is.EqualTo(new[] { "O0141 not applied: a volatile access keeps its width" }));
+    Assert.That(remarks.Select(remark => (remark.Rule, remark.Site.Function, remark.Reason)), Is.EqualTo(new[] { ("O0141", "F", RefusalReason.Volatility) }));
   }
 
 }

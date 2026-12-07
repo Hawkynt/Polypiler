@@ -43,7 +43,7 @@ public sealed class RewriteRemarkPipelineTests {
   public void AppliedRemarks_CarryTheirProof() {
     var remarks = Optimized(Rotate + " " + Abs).Remarks.OfType<AppliedRemark>().ToList();
     Assert.That(remarks, Has.Member(new AppliedRemark("O0100", new("F", "1"), null)));
-    Assert.That(remarks, Has.Member(new AppliedRemark("O0121", new("G", "1"), "smt-bitvector")));
+    Assert.That(remarks, Has.Member(new AppliedRemark("O0121", new("G", "1"), "smt-bitvector", "Abs.i32[wrap] from compare-select")));
   }
 
   /// <summary>One site, three rules, three reasons: two shapes and the contract.</summary>
@@ -84,6 +84,9 @@ public sealed class RewriteRemarkPipelineTests {
   [TestCase("checked arithmetic", RefusalReason.TrapOrder)]
   [TestCase("non-wrapping arithmetic", RefusalReason.TrapOrder)]
   [TestCase("input may be zero", RefusalReason.Bounds)]
+  [TestCase("reciprocal is not exact for the operand range", RefusalReason.Bounds)]
+  [TestCase("multiplication may wrap", RefusalReason.Bounds)]
+  [TestCase("divisor out of range", RefusalReason.Bounds)]
   [TestCase("expression too large", RefusalReason.Profitability)]
   [TestCase("coefficient is trivial", RefusalReason.Profitability)]
   [TestCase("more than one variable", RefusalReason.Shape)]
@@ -148,6 +151,26 @@ public sealed class RewriteRemarkPipelineTests {
     TranslateCommand.ReportRuleFailures(result, context);
     Assert.That(error.ToString().TrimEnd(), Is.EqualTo(
       "polypiler: warning PLY0401: internal error in rule O0999 at 'F' statement 2: System.InvalidOperationException: broken check; the rewrite was not applied"));
+  }
+
+  /// <summary>A rotation of an operand that can trap is refused: evaluated once, it would trap once (O0100, constant and variable count).</summary>
+  [TestCase("public static uint G(uint[] a, int i) => (a[i] << 8) | (a[i] >> 24);")]
+  [TestCase("public static uint G(uint[] a, int i, int n) => (a[i] << n) | (a[i] >> (32 - n));")]
+  public void ARotationOfATrappingOperand_IsRefusedForItsEffects(string method) {
+    var result = Optimized(method);
+    Assert.That(result.Remarks, Has.Member(new RefusedRemark("O0100", new("G", "1"), RefusalReason.Effects, "operand may trap or have effects")));
+    Assert.That(result.Applications.Select(application => application.Id), Has.No.Member("O0100"));
+  }
+
+  [Test]
+  public void AnAppliedRemark_CarriesWhatItsProofShowed()
+    => Assert.That(Optimized(Abs).Remarks, Has.Member(new AppliedRemark("O0121", new("G", "1"), "smt-bitvector", "Abs.i32[wrap] from compare-select")));
+
+  /// <summary>Two rewrites of the same rule inside one statement are both recorded as applied remarks.</summary>
+  [Test]
+  public void TwoApplicationsInOneStatement_AreBothRecorded() {
+    var result = Optimized("public static uint F(uint x, uint y) => ((x << 7) | (x >> 25)) ^ ((y << 13) | (y >> 19));");
+    Assert.That(result.Remarks.OfType<AppliedRemark>().Count(remark => remark.Rule == "O0100"), Is.EqualTo(2));
   }
 
 }

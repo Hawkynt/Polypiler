@@ -221,7 +221,7 @@ internal static class ExpressionTypes {
     PyKind.Str => PyType.Str,
     PyKind.Bytes or PyKind.ByteArray => PyType.Int,
     // An object iterates what its __iter__ gives (#1946).
-    PyKind.Object when type.Class!.Kind == ClassKind.Plain && type.Class.Method("__iter__") is { } iterate => iterate.Returns.Kind == PyKind.Iterator ? iterate.Returns.Element : PyType.Unknown,
+    PyKind.Object when type.Class!.Kind is ClassKind.Plain or ClassKind.NamedTuple && type.Class.Method("__iter__") is { } iterate => iterate.Returns.Kind == PyKind.Iterator ? iterate.Returns.Element : PyType.Unknown,
     PyKind.Tuple when type.Items.Count > 0 && type.Items.All(item => item == type.Items[0]) => type.Items[0],
     PyKind.Unknown => PyType.Unknown,
     _ => null
@@ -247,6 +247,10 @@ internal static class ExpressionTypes {
 
     if (target.Kind == PyKind.Dict)
       return target.Element!;
+
+    // A constant index of a named tuple reads its field (#2099).
+    if (target.Kind == PyKind.Object && target.Class!.Item(Constants.Integer(index)) is { } field)
+      return field.Type;
 
     if (target.Kind == PyKind.StructTime)
       return PyType.Int;

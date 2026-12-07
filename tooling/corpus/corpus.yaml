@@ -55,7 +55,8 @@ fixtures:
     repository: Hawkynt/Hawkynt.github.io
     path: Cipher/algorithms/checksum/adler.js
     export: AdlerAlgorithm
-    dependencies: [Cipher/OpCodes.js]
+    # The file requires the framework and OpCodes.js; the source harness of the corpus layer (#30) loads both as pinned.
+    dependencies: [Cipher/AlgorithmFramework.js, Cipher/OpCodes.js]
     run: [node, '{file}']
     vectors: { kind: embedded, source: "the tests of new AdlerAlgorithm('32')" }
     licence: LGPL-3.0-or-later

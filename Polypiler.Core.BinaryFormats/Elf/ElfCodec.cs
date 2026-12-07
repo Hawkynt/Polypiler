@@ -125,6 +125,7 @@ public sealed class ElfCodec : IBinaryCodec {
     var image = new BinaryImage(this.Id, isa, mode, big ? ByteOrder.Big : ByteOrder.Little, sections, symbols,
       relocations.ToImmutable(), imports.ToImmutable(), entry == 0 ? [] : [isa == "arm32" ? entry & ~1UL : entry]) {
       ObjectType = type,
+      RequiresRuntimeLoader = elf.Segments.Any(segment => segment.Type == ElfSegmentTypeCore.Interpreter || segment.Type == ElfSegmentTypeCore.Dynamic),
       ModeRanges = modes
     };
     return BinaryResult<BinaryImage>.Success(image, warnings.ToImmutable());

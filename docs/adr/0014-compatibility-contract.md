@@ -64,11 +64,12 @@ width at every level, because ADR 0012 marks it volatile. The contract decides a
 ### 3. How a rewrite asks
 
 A rule calls `RuleContext.Forbids(id, dimension)` once it has a replacement and before it applies it.
-If the contract keeps the dimension, the rule does not apply. A note then names the rule, the
-contract, what the contract keeps and the function, and `--explain-opt` prints it:
+If the contract keeps the dimension, the rule does not apply. A refusal remark with the reason code
+`contract` (#1998) then names the rule, the site, the contract and what it keeps, and `--explain-opt`
+prints it:
 
 ```text
-O0141 not applied: the hardware compatibility contract keeps the width of every memory access ('F')
+O0141 not applied (contract): 'F' statement 1: the hardware compatibility contract keeps the width of every memory access
 ```
 
 The question is asked only after the rule has recognized its pattern, so a refusal is reported only
@@ -87,7 +88,8 @@ ADR 0012 answers with the contract: `VolatileContract.MayResize(effects, contrac
 
 O0140 and O0141 call `RuleContext.MayResize(id, accesses)` with the summary of the loads or stores
 they would replace (`IrEffectTable.Statements`). A refusal for a volatile access is reported as
-`O0141 not applied: a volatile access keeps its width ('F')`, and a refusal by the contract as above.
+`O0141 not applied: a volatile access keeps its width` with the reason code `volatility`, and a refusal
+by the contract as above, with the reason code `contract`.
 The passes over the legalized module move only pure code and drop only removable code. The effect
 model keeps both under every contract, so those passes need no question of their own.
 

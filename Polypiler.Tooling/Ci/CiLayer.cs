@@ -125,7 +125,7 @@ public sealed record CiLayer(string Name, string File, IReadOnlyList<string> Too
   private static string[] Strings(JsonNode? array) => [.. array!.AsArray().Select(item => item!.GetValue<string>())];
 
   /// <summary>The errors of the list output, as <c>&lt;pointer&gt;: &lt;message&gt;</c>; the root is <c>/</c>.</summary>
-  private static IEnumerable<string> SchemaErrors(EvaluationResults results) {
+  internal static IEnumerable<string> SchemaErrors(EvaluationResults results) {
     foreach (var detail in new[] { results }.Concat(results.Details ?? []))
       foreach (var error in detail.Errors ?? new Dictionary<string, string>()) {
         var pointer = detail.InstanceLocation.ToString();

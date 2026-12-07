@@ -226,6 +226,30 @@ target `dos-mz-read` exercises both the typed reader and the codec.
   fixtures of `tests/fixtures/retro/cbmbasic/load`. The fuzz target `cbmbasic-load` checks that any
   input gives a program or a diagnostic.
 
+The token codec (`CbmBasicV2Dialect`, an `ITokenizedBasicDialect`, and `CbmBasicListing`,
+[#1008](https://github.com/Hawkynt/Polypiler/issues/1008)) turns a line's content bytes into the text `LIST`
+shows and that text back into the bytes the machine stores when the line is typed.
+- **Token table.** `spec/binary/c64-basic-v2/tokens.yaml` holds the 76 keywords `$80` `END` to `$CB` `GO`
+  in ROM order, and `$FF`, π, listed as `{pi}`. A second dialect is a second document.
+- **Text form.** The PETSCII codes `$20`-`$5F` are the ASCII character of the same code (`\` for the
+  pound sign, `^` and `_` for the arrows); every other byte is `{$XX}`. A listing line is the line
+  number, one blank, then the content with no blank added or removed.
+- **Tokenizing.** The ROM's CRUNCH (`$A579`): inside quotes, after `REM` and in `DATA` items up to a
+  colon outside quotes everything is copied. Elsewhere `?` is `PRINT`, and at every other position the
+  first keyword in table order whose text follows is taken, also inside an identifier (`TOTAL` starts
+  with `TO`). Lower-case letters are the unshifted keys, the upper-case letters of the listing.
+- **Detokenizing.** A byte the tokenizer would read differently as text is written as `{$XX}`, so any
+  content lists and tokenizes back to exactly its bytes. Such bytes are letters that spell a keyword,
+  a `?`, a keyword that runs on into another (`GO` before `TO`), or a byte of `$80` and above after
+  `REM` or in `DATA`.
+- **Errors.** A byte outside literals that is no token is `PLY3910` and is still listed as an escape.
+  A character with no PETSCII code is `PLY3911`. A malformed escape, `{$00}` among them, is `PLY3912`.
+  A listing line without a line number from 0 to 63999 is `PLY3913`.
+- **Checks.** `petcat` lists and tokenizes the fixtures of `tests/fixtures/retro/cbmbasic/tokens` as the
+  codec does. Its README names where petcat differs on purpose: it keeps `?`, drops blanks before the
+  first statement, and lists keyword bytes after `REM` and in `DATA`. The fuzz target
+  `cbmbasic-tokens` checks the round trip of any content.
+
 A 6502 image is loaded under a machine profile ([#1024](https://github.com/Hawkynt/Polypiler/issues/1024)).
 The profile (`MachineProfile`, `Polypiler.Core.MachineSemantics.Profiles`) states what a byte file does not.
 - **Profile document.** JSON as `spec/schemas/machine-profile.schema.json` describes it: `id`, `cpu`, the

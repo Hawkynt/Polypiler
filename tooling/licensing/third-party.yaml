@@ -46,6 +46,9 @@ notices:
   - path: Polypiler.Core.BinaryFormats/Dos/THIRD-PARTY-NOTICE.libexe.txt
     components:
       - { name: 'libexe exe_mz_header.h (libyal/libexe 653d3c4f904367f979055e9be48da1edf498871b)', licence: LGPL-3.0-or-later }
+  - path: Polypiler.Core.Frontends.Elf/THIRD_PARTY_NOTICES.md
+    components:
+      - { name: 'Iced 1.21.0', licence: MIT }
   - path: Polypiler.Core.Frontends.Go/THIRD-PARTY-NOTICE.Go.txt
     components:
       - { name: 'Go specification grammar, go/scanner, go/parser, go/constant, go/build/constraint and math constants (golang/go go1.27.4)', licence: BSD-3-Clause }
@@ -182,6 +185,7 @@ packages:
   - { id: coverlet.collector, version: 6.0.4, licence: MIT }
   - { id: FsCheck, version: 3.6.0, licence: BSD-3-Clause }
   - { id: Gherkin, version: 35.0.0, licence: MIT }
+  - { id: Iced, version: 1.21.0, licence: MIT }
   - { id: JsonSchema.Net, version: 8.0.5, licence: MIT }
   - { id: LibObjectFile, version: 2.3.1, licence: BSD-2-Clause }
   - { id: Microsoft.CodeAnalysis.CSharp, version: 4.14.0, licence: MIT }

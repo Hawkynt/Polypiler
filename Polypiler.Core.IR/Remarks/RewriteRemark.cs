@@ -77,10 +77,11 @@ public abstract record RewriteRemark(string Rule, RemarkSite Site) {
 /// <param name="Rule">The optimization number.</param>
 /// <param name="Site">Where.</param>
 /// <param name="Proof">The proof class or the prover's verdict; <see langword="null"/> for a rule whose match is its own justification.</param>
-public sealed record AppliedRemark(string Rule, RemarkSite Site, string? Proof) : RewriteRemark(Rule, Site) {
+/// <param name="Detail">What the proof showed: the recovered operation and its source form; <see langword="null"/> without a proof.</param>
+public sealed record AppliedRemark(string Rule, RemarkSite Site, string? Proof, string? Detail = null) : RewriteRemark(Rule, Site) {
 
   /// <inheritdoc/>
-  public override string ToString() => $"{this.Rule} applied: {this.Site}" + (this.Proof is null ? "" : $" [proof: {this.Proof}]");
+  public override string ToString() => $"{this.Rule} applied: {this.Site}" + (this.Detail is null ? "" : $": {this.Detail}") + (this.Proof is null ? "" : $" [proof: {this.Proof}]");
 
 }
 

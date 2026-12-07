@@ -41,7 +41,7 @@ With `N` the selector width, `min`/`max` the smallest and largest member and `wi
 
 ## How it is proven
 
-`exhaustive-8bit` over the whole rule family and `exhaustive-16bit` on the fixtures; `smt-bitvector` per instance at 32 and 64 bit with a work budget — out of work, the `Switch` is left to the other strategies (`not applied: proof work limit`).
+`exhaustive-8bit` over the whole rule family and `exhaustive-16bit` on the fixtures; `smt-bitvector` per instance at 32 and 64 bit with a work budget — out of work, the `Switch` is left to the other strategies (a `not applied (proof)` remark with the detail `proof work limit`).
 
 ## When it must not fire
 

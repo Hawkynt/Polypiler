@@ -99,7 +99,49 @@ public sealed class OptimizationOptionsTests {
     var (exitCode, _, error) = level is null ? this.Translate(stores, "csharp", "--explain-opt") : this.Translate(stores, "csharp", "--explain-opt", "--compat", level);
     Assert.That(exitCode, Is.EqualTo((int)ExitCode.Success));
     Assert.That(error.Contains("Snippet.cs: opt O0141 endian store from byte stores", StringComparison.Ordinal), Is.EqualTo(merged));
-    Assert.That(error.Contains("Snippet.cs: opt O0141 not applied: the hardware compatibility contract keeps the width of every memory access ('F')", StringComparison.Ordinal), Is.EqualTo(!merged));
+    Assert.That(error.Contains("Snippet.cs: opt O0141 not applied (contract): 'F' statement 1: the hardware compatibility contract keeps the width of every memory access", StringComparison.Ordinal), Is.EqualTo(!merged));
+  }
+
+  /// <summary>
+  /// The acceptance case of #1998: one rotate applies, one is blocked; <c>--explain-opt</c> lists both together, the
+  /// refused one with its reason code and detail, and the rule with a proof with that proof.
+  /// </summary>
+  [Test]
+  public void ExplainOpt_ListsAppliedAndRefusedRewrites_GroupedByRule() {
+    const string methods = Rotate + " public static uint G(uint[] a, int i) => (a[i] << 8) | (a[i] >> 24);" + " public static int H(int x) => x < 0 ? -x : x;";
+    var (exitCode, _, error) = this.Translate(methods, "csharp", "--explain-opt", "--disable-opt", "O0006");
+    Assert.That(exitCode, Is.EqualTo((int)ExitCode.Success));
+    var lines = error.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line.TrimEnd('\r')).ToList();
+    var rotate = lines.FindIndex(line => line.EndsWith("Snippet.cs: opt O0100 rotate from a shift pair: 'F' statement 1", StringComparison.Ordinal));
+    Assert.That(rotate, Is.Not.Negative);
+    Assert.That(lines[rotate + 1], Does.EndWith("Snippet.cs: opt O0100 not applied (effects): 'G' statement 1: operand may trap or have effects"));
+    Assert.That(lines, Has.Some.EndsWith("Snippet.cs: opt O0121 applied: Abs.i32[wrap] from compare-select [proof: smt-bitvector]"));
+  }
+
+  /// <summary><c>--remarks</c> writes the remarks as JSON, to standard output for <c>-</c> or to a file, and the manifest's command line leaves it out.</summary>
+  [Test]
+  public void Remarks_WritesTheRemarksAsJson() {
+    var source = Path.Combine(this._directory, "Snippet.cs");
+    File.WriteAllText(source, PrototypeFixture.Wrap(Rotate));
+    var output = Path.Combine(this._directory, "out");
+    var report = Path.Combine(this._directory, "remarks.json");
+    using var standard = new StringWriter();
+    using var error = new StringWriter();
+    Assert.That(Program.Run(["translate", source, "--from", "csharp", "--to", "csharp", "--output", output, "--remarks", report], standard, error), Is.EqualTo((int)ExitCode.Success));
+    var json = File.ReadAllText(report);
+    Assert.That(json, Does.StartWith("{\n  \"schemaVersion\": 1,\n  \"remarks\": [\n    {\n      \"rule\": \"O0100\",\n      \"function\": \"F\""));
+    Assert.That(File.ReadAllText(Path.Combine(output, Manifest.FileName)), Does.Not.Contain("--remarks"));
+
+    var (exitCode, text, _) = this.Translate(Rotate, "csharp", "--remarks", "-");
+    Assert.That(exitCode, Is.EqualTo((int)ExitCode.Success));
+    Assert.That(text, Does.Not.Contain("schemaVersion"), "the JSON goes to standard output, not into a file of the output");
+  }
+
+  [Test]
+  public void Remarks_ToAPathThatCannotBeWritten_IsAnEnvironmentError() {
+    var (exitCode, _, error) = this.Translate(Rotate, "csharp", "--remarks", Path.Combine(this._directory, "missing", "remarks.json"));
+    Assert.That(exitCode, Is.EqualTo((int)ExitCode.EnvironmentError));
+    Assert.That(error, Does.Contain("PLY0005"));
   }
 
   [Test]
