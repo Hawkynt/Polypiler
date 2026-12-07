@@ -147,6 +147,22 @@ from `typing` or read as `typing.TYPE_CHECKING`), `__debug__` (true, as the subs
 only a type checker needs is never loaded. Tests of the platform, such as `sys.platform == 'win32'`,
 are true or false only where the program runs and stay `PLY1810` for now.
 
+A module-level `del` of names (#2076), such as `del _helper` or `del re, _names` once the module is
+built, emits nothing. Each name must be bound where the `del` runs: a function, a class, an import,
+a constant or a module variable. A second `del` and a `del` of an unbound name are CPython's
+`NameError` at import and refused with `PLY1810`. A deleted name is no name of the module after the
+import, so it is no export. Code that ran before the `del` keeps what it made, so a constant computed
+by a deleted helper keeps its value. A name bound again after its `del` is a new binding from there.
+Everything that would read the name after the `del` is refused with `PLY1810` naming the reader:
+- a later module-level statement, up to the one that binds the name again;
+- a function or method of the module, unless it binds the name itself or belongs to a function or
+  class that is deleted too;
+- another module of the import, through `from m import name` or `m.name`;
+- `__all__`;
+- a `global` declaration of the name.
+CPython raises `NameError`, `AttributeError` or `ImportError` in those places. `del x[i]`,
+`del obj.attr` and a `del` inside a module-level `if`, `try` or `for` stay refused.
+
 A module-level name whose value calls a function or a class of the module, such as `TABLE = build()`
 or `CACHE = Cache()`, is a variable of the module the same initializer gives its value, in source
 order beside the defaults (#2028). Its type is the join of every value the module gives it, and a

@@ -1,0 +1,35 @@
+{
+  "subject": {
+    "name": "no-licence",
+    "version": "1.0.0",
+    "kind": "source",
+    "licence": "LGPL-3.0-or-later",
+    "origin": null,
+    "sha256": null,
+    "redistributed": true
+  },
+  "components": [
+    {
+      "name": "tests/ARITH.BAS",
+      "version": "0d73acbea185a2597357d53f7ce9acb44758ba76",
+      "kind": "source",
+      "licence": "LGPL-3.0-or-later",
+      "origin": {
+        "repository": "Hawkynt/PB-Compiler",
+        "commit": "0d73acbea185a2597357d53f7ce9acb44758ba76",
+        "path": "tests/ARITH.BAS"
+      },
+      "sha256": "d704c9abf317c777d1da383b8bf80a0075ffd905f0dfceb70b0a47c2242dc359",
+      "redistributed": true
+    },
+    {
+      "name": "mystery-helper",
+      "version": "1.0.0",
+      "kind": "helper",
+      "licence": "",
+      "origin": null,
+      "sha256": null,
+      "redistributed": true
+    }
+  ]
+}

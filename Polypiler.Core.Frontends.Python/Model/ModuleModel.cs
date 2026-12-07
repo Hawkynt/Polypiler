@@ -53,6 +53,20 @@ internal sealed record GlobalModel(string Name, PyNode Node) {
 
 }
 
+/// <summary>A name a module-level <c>del</c> deletes (#2076).</summary>
+internal sealed class Deletion(PyNode statement, string name) {
+
+  /// <summary>The <c>del</c> statement.</summary>
+  public PyNode Statement { get; } = statement;
+
+  /// <summary>The name it deletes.</summary>
+  public string Name { get; } = name;
+
+  /// <summary>The module-level statement that binds the name again after it, or <see langword="null"/> where none does.</summary>
+  public PyNode? Rebound { get; set; }
+
+}
+
 /// <summary>What an imported name is bound to.</summary>
 /// <param name="Module">The module: one of the standard library's (<c>math</c>, <c>struct</c>, …) or a module of the import.</param>
 /// <param name="Name">The name imported from it with <c>from … import</c>; <see langword="null"/> for the module itself.</param>
@@ -130,6 +144,12 @@ internal sealed class ModuleModel {
   /// <summary>The names imports bind, by the name they bind.</summary>
   public Dictionary<string, ImportBinding> Imports { get; } = [];
 
+  /// <summary>The <c>del</c> of names at module level (#2076), one per name, in source order.</summary>
+  public List<Deletion> Deletions { get; } = [];
+
+  /// <summary>Whether a name is deleted at module level and not bound again after it (#2076): it is no name of the module once it is imported.</summary>
+  public bool IsDeleted(string name) => this.Deletions.Any(deletion => deletion.Name == name && deletion.Rebound is null);
+
   /// <summary>The names <c>__all__</c> lists, or <see langword="null"/> where the module has none.</summary>
   public IReadOnlyList<string>? All { get; set; }
 
@@ -152,7 +172,7 @@ internal sealed class ModuleModel {
 
   /// <summary>Whether a function of the module is exported: listed in <c>__all__</c>, or public where there is none.</summary>
   public bool Exports(FunctionModel function)
-    => this.IsMain && function.Owner is null && function.Parent is null && (this.All?.Contains(function.Name) ?? function.IsPublic);
+    => this.IsMain && function.Owner is null && function.Parent is null && !this.IsDeleted(function.Name) && (this.All?.Contains(function.Name) ?? function.IsPublic);
 
   /// <inheritdoc/>
   public override string ToString() => this.Name;

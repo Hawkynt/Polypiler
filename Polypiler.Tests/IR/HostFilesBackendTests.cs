@@ -33,11 +33,15 @@ public sealed class HostFilesBackendTests {
         { "op": "readline", "file": "b" },
         { "op": "close", "file": "b" },
         { "op": "exists", "path": "t.bin" },
-        { "op": "remove", "path": "t.bin" }
+        { "op": "remove", "path": "t.bin" },
+        { "op": "mkdir", "path": "d" },
+        { "op": "listdir", "path": "d" },
+        { "op": "size", "path": "t.txt" },
+        { "op": "rmdir", "path": "d" }
       ] }
       """).RootElement);
 
-  private static readonly string[] _refusals = ["HostOpen", "HostWrite", "HostRead", "HostReadLine", "HostClose", "HostExists", "HostRemove"];
+  private static readonly string[] _refusals = ["HostOpen", "HostWrite", "HostRead", "HostReadLine", "HostClose", "HostExists", "HostRemove", "HostMakeDirectory", "HostList", "HostSize", "HostRemoveDirectory"];
 
   private static IEnumerable<CSharpProfile> CSharpProfiles => CSharpProfile.All;
 
@@ -53,7 +57,8 @@ public sealed class HostFilesBackendTests {
   public void CSharp_WritesTheNestedClassesOfTheFiles() {
     var text = CSharpEmitter.Emit(Every(), CSharpProfile.Net100).Single().Content;
     Assert.That(text, Does.Contain("public sealed class HostFile").And.Contain("public sealed class IoError : global::System.IO.IOException")
-      .And.Contain("HostFile.Open(\"t.txt\", 1, 4, 3)").And.Contain(".ReadBytes(true)").And.Contain(".WriteText(").And.Contain("global::System.NotSupportedException"));
+      .And.Contain("HostFile.Open(\"t.txt\", 1, 4, 3)").And.Contain(".ReadBytes(true)").And.Contain(".WriteText(").And.Contain("global::System.NotSupportedException")
+      .And.Contain("HostFile.MakeDirectory(\"d\")").And.Contain("HostFile.List(\"d\")").And.Contain("HostFile.Size(\"t.txt\")").And.Contain("HostFile.RemoveDirectory(\"d\")"));
   }
 
   [Test]
@@ -78,7 +83,8 @@ public sealed class HostFilesBackendTests {
   public void JavaScript_OnNode_WritesTheFilesOfFs() {
     var text = JavaScriptEmitter.Emit(Every(), JavaScriptProfile.Default).Single().Content;
     Assert.That(text, Does.Contain("process.getBuiltinModule(\"fs\")").And.Contain("class IoError extends Error").And.Contain("this.kind = kind")
-      .And.Contain("$fileOpen(\"t.txt\", 1, false, 4, 3)").And.Contain("new Uint8Array(read)"));
+      .And.Contain("$fileOpen(\"t.txt\", 1, false, 4, 3)").And.Contain("new Uint8Array(read)")
+      .And.Contain("$dirMake(\"d\")").And.Contain("$dirList(\"d\")").And.Contain("$fileSize(\"t.txt\")").And.Contain("$dirRemove(\"d\")"));
   }
 
   [Test]

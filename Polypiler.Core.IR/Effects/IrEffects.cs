@@ -72,6 +72,13 @@ public sealed record IrEffects {
   /// <summary>The storage it may write, outside its own variables.</summary>
   public IReadOnlySet<IrPlace> Writes { get; init; } = _none;
 
+  /// <summary>
+  /// The storage it accesses through a volatile pointer or view (#146), each also among <see cref="Reads"/>
+  /// and <see cref="Writes"/>: a volatile read is an event too. Such an access is never removed, merged,
+  /// duplicated or moved across another access of its target or across another volatile access.
+  /// </summary>
+  public IReadOnlySet<IrPlace> Volatile { get; init; } = _none;
+
   /// <summary>Whether it may read any storage at all.</summary>
   public bool ReadsEverything { get; init; }
 
@@ -99,7 +106,7 @@ public sealed record IrEffects {
   /// <summary>Whether it writes nothing and makes nothing, whatever it reads.</summary>
   public bool IsReadOnly => !this.WritesAnything && !this.Allocates;
 
-  /// <summary>Whether a call whose value nobody reads may go: it writes nothing, cannot trap and ends.</summary>
+  /// <summary>Whether a call whose value nobody reads may go: it writes nothing, cannot trap and ends. A volatile access writes its target, so it stays.</summary>
   public bool IsRemovable => !this.WritesAnything && !this.MayTrap && !this.MayNotTerminate;
 
   /// <summary>Whether it may write something another summary reads: then the two do not commute.</summary>
@@ -115,12 +122,14 @@ public sealed record IrEffects {
   /// <summary>
   /// Whether two pieces of code may swap (ADR 0012 decision 2): neither writes what the other reads or
   /// writes. The three console streams count as one target, and a write of the process - its exit - is a
-  /// barrier to every access of every resource.
+  /// barrier to every access of every resource. A volatile access, which writes what it reads, keeps its
+  /// order with every access of its target and with every other volatile access, whatever its target (#146).
   /// </summary>
   /// <param name="other">The summary of the other piece.</param>
   public bool Commutes(IrEffects other) {
     ArgumentNullException.ThrowIfNull(other);
-    return !this.WritesWhatIsRead(other) && !other.WritesWhatIsRead(this) && !this.WritesWhatIsWritten(other) && !this.Bars(other) && !other.Bars(this);
+    return !this.WritesWhatIsRead(other) && !other.WritesWhatIsRead(this) && !this.WritesWhatIsWritten(other) && !this.Bars(other) && !other.Bars(this)
+      && (this.Volatile.Count == 0 || other.Volatile.Count == 0);
   }
 
   private bool WritesWhatIsWritten(IrEffects other)
@@ -137,6 +146,7 @@ public sealed record IrEffects {
     return new() {
       Reads = Union(this.Reads, other.Reads),
       Writes = Union(this.Writes, other.Writes),
+      Volatile = Union(this.Volatile, other.Volatile),
       ReadsEverything = this.ReadsEverything || other.ReadsEverything,
       WritesEverything = this.WritesEverything || other.WritesEverything,
       Allocates = this.Allocates || other.Allocates,
@@ -152,7 +162,7 @@ public sealed record IrEffects {
   /// <param name="other">The other summary.</param>
   public bool Same(IrEffects other) {
     ArgumentNullException.ThrowIfNull(other);
-    return this.Reads.SetEquals(other.Reads) && this.Writes.SetEquals(other.Writes) && this.ReadsEverything == other.ReadsEverything
+    return this.Reads.SetEquals(other.Reads) && this.Writes.SetEquals(other.Writes) && this.Volatile.SetEquals(other.Volatile) && this.ReadsEverything == other.ReadsEverything
       && this.WritesEverything == other.WritesEverything && this.Allocates == other.Allocates && this.MayTrap == other.MayTrap && this.MayNotTerminate == other.MayNotTerminate;
   }
 
@@ -161,8 +171,9 @@ public sealed record IrEffects {
     => (this.ReadsAnything ? IrEffectKinds.Reads : 0) | (this.WritesAnything ? IrEffectKinds.Writes : 0) | (this.Allocates ? IrEffectKinds.Allocates : 0)
       | (this.MayTrap ? IrEffectKinds.Traps : 0) | (this.MayNotTerminate ? IrEffectKinds.MayNotTerminate : 0);
 
-  /// <summary>The summary as <c>--explain-opt</c> names it: <c>pure</c>, <c>reads k</c>, <c>writes n[]</c>, then whether it traps or may not end.</summary>
-  public override string ToString() => Describe(this.Kinds) + Places(" reading ", this.ReadsEverything, this.Reads) + Places(" writing ", this.WritesEverything, this.Writes);
+  /// <summary>The summary as <c>--explain-opt</c> names it: <c>pure</c>, <c>reads k</c>, <c>writes n[]</c>, then whether it traps or may not end, and the volatile targets.</summary>
+  public override string ToString() => Describe(this.Kinds) + Places(" reading ", this.ReadsEverything, this.Reads) + Places(" writing ", this.WritesEverything, this.Writes)
+    + Places(" volatile ", false, this.Volatile);
 
   /// <summary>The kinds of effect as words: <c>pure</c>, <c>reads</c> or <c>writes</c>, and <c>allocates</c>, <c>traps</c> and <c>may not end</c> as they apply.</summary>
   /// <param name="kinds">The kinds.</param>
@@ -270,6 +281,13 @@ public sealed class IrEffectTable {
     var walker = new Walker(this.Function, _ => true);
     walker.Node(node);
     return walker.Result;
+  }
+
+  /// <summary>What running some statements of a function may do, its variables included (<see cref="IrPlaceKind.Local"/>); the bodies of its closures do not run.</summary>
+  /// <param name="statements">The statements, such as the accesses a rewrite would replace.</param>
+  public IrEffects Statements(IEnumerable<IrStmt> statements) {
+    ArgumentNullException.ThrowIfNull(statements);
+    return new Walker(this.Function, _ => true).Block(new IrBlock([.. statements])).Result;
   }
 
   /// <summary>
@@ -424,6 +442,7 @@ public sealed class IrEffectTable {
 
     private readonly HashSet<IrPlace> _reads = [];
     private readonly HashSet<IrPlace> _writes = [];
+    private readonly HashSet<IrPlace> _volatile = [];
     private bool _readsEverything;
     private bool _writesEverything;
     private bool _allocates;
@@ -433,6 +452,7 @@ public sealed class IrEffectTable {
     public IrEffects Result => new() {
       Reads = this._reads,
       Writes = this._writes,
+      Volatile = this._volatile,
       ReadsEverything = this._readsEverything,
       WritesEverything = this._writesEverything,
       Allocates = this._allocates,
@@ -445,6 +465,7 @@ public sealed class IrEffectTable {
     private void Add(IrEffects effects) {
       this._reads.UnionWith(effects.Reads);
       this._writes.UnionWith(effects.Writes);
+      this._volatile.UnionWith(effects.Volatile);
       this._readsEverything |= effects.ReadsEverything;
       this._writesEverything |= effects.WritesEverything;
       this._allocates |= effects.Allocates;
@@ -481,6 +502,7 @@ public sealed class IrEffectTable {
         case IrStore store:
           this._mayTrap = true;
           this._writes.Add(Elements(store.Array.Type));
+          this.Volatile(store.Array.Type);
           break;
         case IrFieldStore store:
           this.Store(new IrFieldLoad(store.Target, store.Field));
@@ -540,6 +562,17 @@ public sealed class IrEffectTable {
 
     private static IrPlace Elements(IrType array) => new(IrPlaceKind.Elements, array.Element!.ToString());
 
+    /// <summary>An access through a volatile view or pointer (#146): a read and a write of its elements, marked volatile.</summary>
+    private void Volatile(IrType sequence) {
+      if (!sequence.IsVolatile)
+        return;
+
+      var place = Elements(sequence);
+      this._reads.Add(place);
+      this._writes.Add(place);
+      this._volatile.Add(place);
+    }
+
     /// <summary>An exception thrown: a trap; a new one of the library's classes is made only to be thrown, which no caller that goes on sees.</summary>
     private void Thrown(IrExpr exception) {
       this._mayTrap = true;
@@ -575,6 +608,7 @@ public sealed class IrEffectTable {
           if (load.Array is not IrConstRef)
             this._reads.Add(Elements(load.Array.Type));
 
+          this.Volatile(load.Array.Type);
           return;
         case IrFieldLoad load when load.Target.Type.IsObject:
           this._mayTrap = true;
@@ -634,6 +668,10 @@ public sealed class IrEffectTable {
       this._mayTrap |= !IrPurity.IsTrapFreeNode(intrinsic);
       if (intrinsic.Type.Representation == IrType.Void || intrinsic.Type.IsPointer || intrinsic.Arguments.Any(argument => argument.Type.IsView || argument.Type.IsMemory || argument.Type.IsPointer)) {
         this.Worst();
+        // A load or store through a volatile pointer or view is a volatile access besides (#146).
+        foreach (var argument in intrinsic.Arguments.Where(argument => argument.Type.IsVolatile))
+          this.Volatile(argument.Type);
+
         return;
       }
 

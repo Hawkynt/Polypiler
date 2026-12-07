@@ -91,6 +91,10 @@ public sealed record CsRealLiteral(double Value, bool IsSingle = false) : CsExpr
 /// <param name="Value">The value.</param>
 public sealed record CsBooleanLiteral(bool Value) : CsExpression;
 
+/// <summary>A character literal, such as <c>'a'</c> or <c>'\u0000'</c>.</summary>
+/// <param name="Value">The UTF-16 code unit.</param>
+public sealed record CsCharLiteral(char Value) : CsExpression;
+
 /// <summary>A string literal.</summary>
 /// <param name="Value">The characters.</param>
 public sealed record CsStringLiteral(string Value) : CsExpression;

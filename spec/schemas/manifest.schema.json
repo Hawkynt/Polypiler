@@ -155,6 +155,17 @@
       }
     },
     "caveats": { "type": "array", "items": { "$ref": "#/$defs/message" } },
+    "compatibility": {
+      "type": "object",
+      "description": "The compatibility contract of ADR 0014: the level, the floating-point profile of ADR 0005 its results are kept to, and the dimensions it keeps. Absent in a manifest written before the contract was recorded.",
+      "required": ["level", "floatingPoint", "kept"],
+      "additionalProperties": false,
+      "properties": {
+        "level": { "enum": ["semantic", "hardware", "timing"] },
+        "floatingPoint": { "enum": ["strict", "accurate", "fast"] },
+        "kept": { "type": "array", "uniqueItems": true, "items": { "enum": ["results", "traps", "memoryAtEffects", "externalEffects", "accessWidths", "timing", "floatingPoint"] } }
+      }
+    },
     "optimization": {
       "type": "object",
       "required": ["level", "disabled", "passes"],

@@ -182,7 +182,7 @@ public sealed class CSharpEmitterWideTests {
   [TestCase("uint", "ulong", "(uint)(a + 1)", "(uint)(a + 1UL)")]
   [TestCase("sbyte", "int", "(sbyte)a", "(sbyte)a")]
   [TestCase("short", "long", "(short)a", "(short)a")]
-  [TestCase("char", "int", "(char)a", "(ushort)a")]
+  [TestCase("char", "int", "(char)a", "(char)a")]
   [TestCase("double", "int", "a", "(double)a")]
   [TestCase("double", "ulong", "a", "(double)a")]
   [TestCase("float", "long", "a", "(float)a")]

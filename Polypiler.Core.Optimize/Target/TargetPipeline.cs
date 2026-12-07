@@ -100,6 +100,9 @@ public sealed class TargetPipeline<TTree, TProfile> {
   /// <summary>The numbers of the passes, in order.</summary>
   public IEnumerable<string> Ids => this.Passes.Select(pass => pass.Id);
 
+  /// <summary>The passes as entries of a <see cref="PassRegistry"/>: optional, in the target stage.</summary>
+  public IEnumerable<PassEntry> Entries => this.Passes.Select(pass => new PassEntry(pass.Id, pass.Name, PassStage.Target, PassKind.Optional));
+
   /// <summary>Runs the passes the options let run.</summary>
   /// <param name="tree">The tree as the backend built it.</param>
   /// <param name="profile">The profile.</param>

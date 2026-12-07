@@ -1,0 +1,2 @@
+- tests/fixtures/vbscript/golden/Arrays.golden: unchanged against main; the history of this branch carries the commits of #1822 that recorded it again, merged into main on their own (#1846) (source: polypiler translate of the branch 1822-variant-arrays-outside)
+- tests/fixtures/vbscript/golden/ControlFlow.golden: unchanged against main for the same reason (#1846) (source: polypiler translate of the branch 1822-variant-arrays-outside)
