@@ -116,6 +116,15 @@ internal static class UnionCases {
     ]) { Types = [Point, Box] };
   }
 
+  /// <summary>The functions of the cases over unions of numbers, Booleans and strings alone.</summary>
+  public static readonly string[] ScalarFunctions = ["Tag", "Text", "Amount", "Tested", "Same", "Differs", "FourTag", "FourDouble"];
+
+  /// <summary>The module of the cases over unions of numbers, Booleans and strings alone, without the struct and the class.</summary>
+  public static IrModule ScalarModule() {
+    var module = Module();
+    return module with { Functions = [.. module.Functions.Where(function => ScalarFunctions.Contains(function.Name) || function.Name is "Make" or "Pick")], Types = [] };
+  }
+
   /// <summary>Every call of the cases: each function with each branch of its maker and one past them.</summary>
   public static IReadOnlyList<(string Function, int[] Arguments)> Calls() {
     var calls = new List<(string, int[])>();
