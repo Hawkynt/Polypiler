@@ -137,7 +137,10 @@ internal static class ExpressionTypes {
       case "NamedExpr":
         return Inner("value");
       case "List":
-        return PyType.List(Joined(expression.Nodes("elts").Select(element => Of(element, scope)), true));
+        var items = expression.Nodes("elts").Select(element => Of(element, scope)).ToList();
+        var joined = Joined(items, true);
+        // A display of str and None, which no optional holds, holds variants as a list of optionals does (#2139).
+        return PyType.List(joined.Kind == PyKind.Unknown && items.Any(item => item.Kind == PyKind.None) && items.All(PyTypes.Dynamic) ? PyType.Variant : joined);
       case "Tuple":
         return PyType.Tuple([.. expression.Nodes("elts").Select(element => Of(element, scope))]);
       case "ListComp":
