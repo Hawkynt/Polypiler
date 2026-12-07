@@ -66,7 +66,8 @@ public sealed class HostProgramTests {
       [IrHostOp.Open] = "file", [IrHostOp.Read] = "file", [IrHostOp.ReadLine] = "file", [IrHostOp.WriteFile] = "file", [IrHostOp.Close] = "file",
       [IrHostOp.Exists] = "file", [IrHostOp.Remove] = "file", [IrHostOp.Input] = "file",
       [IrHostOp.MakeDirectory] = "file", [IrHostOp.RemoveDirectory] = "file", [IrHostOp.List] = "file", [IrHostOp.Size] = "file",
-      [IrHostOp.WallClock] = "clock", [IrHostOp.LocalOffset] = "clock", [IrHostOp.MonotonicClock] = "clock", [IrHostOp.Sleep] = "clock"
+      [IrHostOp.WallClock] = "clock", [IrHostOp.LocalOffset] = "clock", [IrHostOp.MonotonicClock] = "clock", [IrHostOp.Sleep] = "clock",
+      [IrHostOp.LocalIsDst] = "clock", [IrHostOp.LocalAbbreviation] = "clock"
     };
     Assert.That(Enum.GetValues<IrHostOp>(), Is.EquivalentTo(groups.Keys), "an operation without a group");
     foreach (var (op, group) in groups)
