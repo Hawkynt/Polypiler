@@ -150,9 +150,18 @@ internal static class PerlHelpers {
           return '-1.#IND' if $v != $v;
           return $v > 0 ? '1.#INF' : '-1.#INF' if $v == 9**9**9 || $v == -9**9**9;
           return '0' if $v == 0;
-          my $t = sprintf('%.' . $precision . 'G', $v);
-          $t =~ s/\./$point/;
-          return $t;
+          my ($m, $e) = sprintf('%.' . ($precision - 1) . 'e', $v) =~ /^-?([\d.]+)e([-+]\d+)$/;
+          (my $digits = $m) =~ s/\.//;
+          $digits =~ s/0+$//;
+          my $first = $e + 0;
+          my $sign = $v < 0 ? '-' : '';
+          my $n = length $digits;
+          if ($first >= $precision || $n - 1 - $first > $precision) {
+              return $sign . substr($digits, 0, 1) . ($n > 1 ? $point . substr($digits, 1) : '') . ($first < 0 ? 'E-' : 'E+') . sprintf('%02d', abs $first);
+          }
+          return $sign . '0' . $point . ('0' x (-$first - 1)) . $digits if $first < 0;
+          return $sign . $digits . ('0' x ($first + 1 - $n)) if $n <= $first + 1;
+          return $sign . substr($digits, 0, $first + 1) . $point . substr($digits, $first + 1);
       }
       """,
     [FloatCopySign] = """

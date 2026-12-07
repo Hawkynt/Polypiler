@@ -335,6 +335,7 @@ public static class IrGenerics {
         IrTypeKind.Map => IrType.Map(Type(type.Key!), Type(element), type.Order),
         IrTypeKind.Set => IrType.Set(Type(element), type.Order),
         IrTypeKind.Sequence => IrType.Sequence(Type(element), type.Restartable),
+        IrTypeKind.Cursor => IrType.Cursor(Type(element)),
         _ => IrType.Array(Type(element))
       } : type;
 
@@ -441,6 +442,9 @@ public static class IrGenerics {
     /// <summary>Replaces a node after it was rebuilt; <see langword="null"/> for none.</summary>
     public Func<IrExpr, IrExpr>? After { get; init; }
 
+    /// <summary>Replaces a statement after it was rebuilt; <see langword="null"/> for none.</summary>
+    public Func<IrStmt, IrStmt>? AfterStatement { get; init; }
+
     private IrField Field(IrField field) => this.Members?.Fields.GetValueOrDefault(field) ?? field;
 
     private IrConstructor Constructor(IrConstructor constructor) => this.Members?.Constructors.GetValueOrDefault(constructor) ?? constructor;
@@ -465,7 +469,9 @@ public static class IrGenerics {
 
     private IrBlock Block(IrBlock block) => new([.. block.Statements.Select(this.Statement)]);
 
-    private IrStmt Statement(IrStmt statement) => statement switch {
+    private IrStmt Statement(IrStmt statement) => this.AfterStatement is { } after ? after(this.Rebuilt(statement)) : this.Rebuilt(statement);
+
+    private IrStmt Rebuilt(IrStmt statement) => statement switch {
       IrBlock block => this.Block(block),
       IrDeclare declare => new IrDeclare(this.Local(declare.Local), declare.Initializer is null ? null : this.Expression(declare.Initializer)),
       IrAssign assign => new IrAssign(this.Local(assign.Local), this.Expression(assign.Value)),
@@ -531,7 +537,8 @@ public static class IrGenerics {
         IrNone none => new IrNone(type(none.Type)) { Missing = none.Missing },
         IrSome some => new IrSome(this.Expression(some.Value), some.Missing),
         IrIsNone test => new IrIsNone(this.Expression(test.Value)) { Missing = test.Missing },
-        IrUnwrap unwrap => new IrUnwrap(this.Expression(unwrap.Value)) { IsTested = unwrap.IsTested },
+        // Its own type, mapped: the value may have become a type that holds no underlying one, a variant (#2029).
+        IrUnwrap unwrap => new IrUnwrap(this.Expression(unwrap.Value)) { IsTested = unwrap.IsTested, Type = type(unwrap.Type) },
         IrCoalesce coalesce => new IrCoalesce(this.Expression(coalesce.Value), this.Expression(coalesce.Fallback)),
         IrIsNull test => new IrIsNull(this.Expression(test.Value)),
         IrVariantOf made => made with { Value = made.Value is null ? null : this.Expression(made.Value) },
@@ -544,6 +551,7 @@ public static class IrGenerics {
         IrThrowExpression thrown => new IrThrowExpression(type(thrown.Type), this.Expression(thrown.Exception)),
         IrArraySequence sequence => new IrArraySequence(this.Expression(sequence.Array)),
         IrSequence operation => new IrSequence(operation.Op, type(operation.Type), this.Expressions(operation.Arguments)),
+        IrCursor operation => new IrCursor(operation.Op, type(operation.Type), this.Expressions(operation.Arguments)),
         IrAwait awaited => new IrAwait(this.Expression(awaited.Operand)),
         IrAsync operation => new IrAsync(operation.Op, type(operation.Type), this.Expressions(operation.Arguments)),
         IrHost operation => operation with { Arguments = this.Expressions(operation.Arguments) },

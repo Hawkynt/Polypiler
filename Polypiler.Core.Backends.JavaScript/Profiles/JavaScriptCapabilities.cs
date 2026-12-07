@@ -54,6 +54,9 @@ public sealed class JavaScriptCapabilities {
     new("process", 5, Node: true),
     new("process.getBuiltinModule", 5, Node: true),
 
+    // The clock (#2068): a sleep blocks with Atomics.wait where the thread may, else waits busily.
+    new("Atomics.wait", 2017, "a busy wait on Date.now"),
+
     // Syntax.
     new("var", 5),
     new("function", 5),
@@ -239,7 +242,9 @@ public sealed class JavaScriptCapabilities {
     new("async function", 2017, "$async"),
     new("Promise.allSettled", 2020, "Promise.all"),
     // The test of a regular-expression literal (#1399), which ECMAScript 5 has with every construct of the subset.
-    new(".test", 5)
+    new(".test", 5),
+    // The first match of a pattern made at run time (#1895): the start and length of each group need the flag d.
+    new("RegExp hasIndices", 2022)
   ]);
 
   /// <summary>The entries, in the order they were given.</summary>

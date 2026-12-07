@@ -1,0 +1,53 @@
+{
+  "producedBy": "by hand: every product is integer multiplication modulo 2^width, recomputed by MultiplyRoutingProofTests",
+  "counterexamples": [
+    {
+      "name": "adjacent collision",
+      "width": 8,
+      "preMask": "0x03",
+      "multiplier": "0x03",
+      "claim": "8:[0,?,1,?,?,?,?,?]",
+      "input": "0x03",
+      "actual": "0x09",
+      "expected": "0x05",
+      "mask": "0x05",
+      "why": "true on both basis inputs (1 -> 0x03, 2 -> 0x06) and in the OR model (3 -> 0x07); 3 * 3 = 9 clears bit 2"
+    },
+    {
+      "name": "carry into an empty column",
+      "width": 8,
+      "preMask": "0x03",
+      "multiplier": "0x03",
+      "claim": "8:[?,?,?,=0,?,?,?,?]",
+      "input": "0x03",
+      "actual": "0x09",
+      "expected": "0x00",
+      "mask": "0x08",
+      "why": "no contributor lands on bit 3, but the carry out of column 1 and 2 does"
+    },
+    {
+      "name": "distant collision",
+      "width": 8,
+      "preMask": "0x11",
+      "multiplier": "0x11",
+      "claim": "8:[0,?,?,?,?,=0,?,?]",
+      "input": "0x11",
+      "actual": "0x21",
+      "expected": "0x01",
+      "mask": "0x21",
+      "why": "true for 0x01 (-> 0x11) and 0x10 (-> 0x10); 0x11 * 0x11 = 0x121, bit 5 is the carry out of column 4"
+    },
+    {
+      "name": "carry skips an empty column",
+      "width": 32,
+      "preMask": "0x1111",
+      "multiplier": "0x1111",
+      "claim": "32:[?,?,?,?,?,?,?,?,?,?,?,?,?,?,=0,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?]",
+      "input": "0x1111",
+      "actual": "0x1234321",
+      "expected": "0x0",
+      "mask": "0x4000",
+      "why": "columns 13 and 14 have no contributor; column 12 sums to 4 and its carry of 2 passes column 13"
+    }
+  ]
+}

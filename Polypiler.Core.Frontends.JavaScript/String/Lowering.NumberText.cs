@@ -34,6 +34,13 @@ internal sealed partial class Lowering {
       return this.Helper(JsHelpers.ToString, _str, value.Expr);
 
     if (value.Type.IsAbsent) {
+      if (HoldsBoth(value.Expr.Type)) {
+        // An optional of both missing values is written as the one it holds (#2029).
+        var (once, test) = this.Bound(value.Expr);
+        return new IrConditional(IsNull(once), new IrStrConst("null"),
+          new IrConditional(new IrIsNone(test), new IrStrConst("undefined"), this.Written(new Typed(new IrUnwrap(test) { IsTested = true }, value.Type.Present), node, role)));
+      }
+
       if (value.Type.MayBeNull && value.Type.MayBeUndefined)
         throw this.Unsupported(node, $"{value.Type.Describe()} as {role}, which JavaScript writes as either");
 

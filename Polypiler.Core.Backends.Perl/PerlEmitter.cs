@@ -134,9 +134,14 @@ public static partial class PerlEmitter {
   /// <returns>The verification and backend diagnostics; empty when emission will succeed.</returns>
   public static IReadOnlyList<Diagnostic> Check(IrModule module, PerlProfile? profile = null, PerlEmitOptions? options = null) {
     ArgumentNullException.ThrowIfNull(module);
-    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "Perl").Select(refusal => OperationUnsupported.At(refusal))).ToList();
+    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "Perl").Select(refusal => OperationUnsupported.At(refusal))).Concat(IrCursors.Refusals(module, "Perl").Select(refusal => OperationUnsupported.At(refusal))).ToList();
     if (problems.Count > 0)
       return problems;
+
+    // Perl has no volatile access (#146).
+    var volatiles = IrVolatileTypes.Of(module);
+    if (volatiles.Count > 0)
+      return [.. volatiles.Select(use => Diagnostic.Create(TypeUnsupported, null, use.Type.ToString(), (profile ?? PerlProfile.Default).Name) with { Cause = $"function {use.Function}" })];
 
     var writer = new Writer(profile ?? PerlProfile.Default, options ?? PerlEmitOptions.Default);
     writer.EmitModule(module);
@@ -161,7 +166,7 @@ public static partial class PerlEmitter {
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(profile);
     var effective = options ?? PerlEmitOptions.Default;
-    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "Perl").Select(refusal => OperationUnsupported.At(refusal))).ToList();
+    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "Perl").Select(refusal => OperationUnsupported.At(refusal))).Concat(IrCursors.Refusals(module, "Perl").Select(refusal => OperationUnsupported.At(refusal))).ToList();
     if (problems.Count > 0)
       throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {problems[0].Message}.", nameof(module));
 

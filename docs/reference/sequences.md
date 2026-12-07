@@ -36,6 +36,7 @@ Related: [repository README](../../README.md) · [collections](collections.md) �
 | `IrYieldFrom(Sequence)` | produce every value of another sequence; closing the outer cursor closes the inner one first | a sequence of the element type |
 | `IrForEachSequence(Element, Sequence, Body)` | a loop over a sequence, closed however it ends | the element a local of the function of the element type, in scope in the body only |
 | `IrArraySequence(Array)` | the elements of an array as a restartable sequence, each read when it is reached | of an array |
+| `IrCursor(Op, Type, Arguments)` | an operation on a cursor ([Cursors](#cursors)) | the operands `IrCursors.Signature` takes, and the type it gives |
 
 An iterator function has no `IrReturn` with a value. The interpreter runs the body of every
 enumeration as a coroutine on a thread of its own, which the consumer and the body hand control to
@@ -111,6 +112,64 @@ sequence: a variable is enumerated through a clone (restartable), a single-pass 
 moved. A sequence parameter is `impl Iterator<Item = T> + Clone`, or a generic of the iterator's
 struct; an array or a string an iterator takes is borrowed for the struct's lifetime. Other forms are
 refused with `PLY1558` naming them ([the Rust backend](../architecture/RUST-BACKEND.md#lazy-sequences)).
+
+## Cursors
+
+A cursor (#1870), `cursor<T>` (`IrTypeKind.Cursor`), is a reference to one position in a sequence
+that stays where the last step left it. A loop over a single-pass sequence closes its cursor however
+it is left, as `for…of` closes a generator. A cursor is never closed: a loop over `Rest` that breaks
+leaves the cursor after the last value it took. That is Python's iterator, which `iter` makes and
+`next` steps. `IrCursor` has six operations (`IrCursorOp`), which evaluate their arguments first:
+
+| Operation | Type | Meaning |
+| --- | --- | --- |
+| `Open` | `seq<T> → cursor<T>` | A new cursor before the first value; of a single-pass sequence, its one cursor. |
+| `MoveNext` | `cursor<T> → bool` | Goes on to the next value; `false` at the end and at every step after it. |
+| `Current` | `cursor<T> → T` | The value the last `MoveNext` that gave `true` reached. |
+| `Next` | `cursor<T> → T` | The next value. At the end it throws `InvalidOperationException` "Sequence contains no more elements", at every call. |
+| `NextOr` | `(cursor<T>, T) → T` | The next value, or the fallback at the end. |
+| `Rest` | `cursor<T> → seq<T, single-pass>` | The values still ahead, each pulled when it is reached. Closing it leaves the cursor open. |
+
+A cursor holds the elements a sequence holds. Sequence fusion lowers the chains inside the operations
+and turns `Next`, `NextOr` and `Rest` into functions of the module over `MoveNext` and `Current`
+(`$cursorNext`, `$cursorNextOr`, the iterator `$cursorRest`), so a backend writes only the first three.
+
+- **C#:** a cursor is the sequence's `IEnumerator<T>`, which nothing disposes. `Open` is
+  `GetEnumerator()`, and the steps are `MoveNext()` and `Current`.
+- **JavaScript:** a cursor is `{ it, value }`. Its iterator is `s[Symbol.iterator]()` from
+  ECMAScript 2015, and below that the cursor `$iterate` opens. `$moveNext` keeps the value of a step,
+  and nothing calls `return()` on the iterator.
+- **Every other backend** refuses a function that keeps or steps a cursor: "a stateful iterator cannot
+  be expressed in X", with the backend's code for an unsupported construct.
+
+## A yield inside a try with handlers
+
+C# cannot yield inside a `try` that has a catch clause, so the verifier refuses it. A frontend whose
+language can do it (Python, #1883) lowers its iterator functions with `IteratorTries.Lower` first. Each
+`try` with catch clauses whose body yields becomes catch-free code:
+
+- **The body** runs inside `do { … } while (false)`. Each run of statements without a yield sits in a
+  `try` whose one catch keeps the exception in a local `caught` and breaks out. The run's declarations
+  move in front of that `try`.
+- **A statement that yields** is rebuilt so that everything that can throw is guarded:
+  - The condition of an `if`, a `while` and a counted `for` (a step that adds or subtracts a constant)
+    is computed into a guarded temporary. The loop becomes `while (true)` with a guarded test.
+  - A yielded value is computed into a guarded temporary unless it is a constant or a local.
+  - A loop over a sequence and a `yield from` step a cursor (`Open`, `MoveNext`, `Current`), each step
+    guarded.
+  - A nested `try` with only a `finally` keeps it. Its `finally` runs guarded, and a check after the
+    `try` leaves when it threw.
+  - After each rebuilt loop, a check leaves when `caught` is set.
+- **Jumps**: a `break` or `continue` that leaves the `try` sets a flag, leaves the wrapper and is taken
+  after the dispatch.
+- **The dispatch**: when `caught` is set, `try { throw caught; }` runs with the original catch clauses,
+  which only select a handler and bind its variable. The selected handler then runs outside any
+  `try`, so it can yield. A bare rethrow in a handler becomes `throw caught`.
+
+The lowering leaves a `try` alone, and the verifier still refuses it, when it has an exception filter,
+a yield in its `finally`, or a yield inside a `switch`, a loop over a collection, a do-while other
+than `while (false)`, or a `for` with any other step. The rewrite uses cursors, so only the
+interpreter, C# and JavaScript run the result; every other backend refuses it as it refuses a cursor.
 
 ## Known differences
 

@@ -240,7 +240,7 @@ export function lambdas(n) {
 
 // map_function(n: bigint): bigint
 export function map_function(n) {
-  return PySum_seq_bigint__single_pass(map_function$Select(PyRange(0n, n, 1n), square), 0n) + PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound(PyListIterator_list_bigint(PyListOf3_list_bigint(n, -n, 2n)));
+  return PySum_seq_bigint__single_pass(map_function$Select(PyOnce_seq_bigint(PyRange(0n, n, 1n)), square), 0n) + PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound(PyListIterator_list_bigint(PyListOf3_list_bigint(n, -n, 2n)));
 }
 
 // module_table(i: bigint): bigint
@@ -354,13 +354,23 @@ export function imported(n) {
 }
 
 // PyRange(start: bigint, stop: bigint, step: bigint): Iterable<bigint>
-function* PyRange(start, stop, step) {
-  let k = start;
-  let more = (step > 0n) ? (k < stop) : (k > stop);
-  while (more) {
-    yield k;
-    k = k + step;
-    more = (step > 0n) ? (k < stop) : (k > stop);
+function PyRange(start, stop, step) {
+  const $make = function* (start, stop, step) {
+    let k = start;
+    let more = (step > 0n) ? (k < stop) : (k > stop);
+    while (more) {
+      yield k;
+      k = k + step;
+      more = (step > 0n) ? (k < stop) : (k > stop);
+    }
+  };
+  return { [Symbol.iterator]: () => $make(start, stop, step) };
+}
+
+// PyOnce_seq_bigint(sequence: Iterable<bigint>): Iterable<bigint>
+function* PyOnce_seq_bigint(sequence) {
+  for (const item of sequence) {
+    yield item;
   }
 }
 
@@ -592,7 +602,7 @@ function PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound(sequence) {
   "compiler": {
     "name": "polypiler",
     "version": "0.1.0",
-    "irVersion": 12
+    "irVersion": 13
   },
   "command": [
     "translate",
@@ -624,7 +634,7 @@ function PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound(sequence) {
   "outputs": [
     {
       "path": "modules.mjs",
-      "sha256": "3e880a31d98503a64335318d26a61d899187dbc68adbe53cbbe4e46db79bab6f",
+      "sha256": "e1f2e4d9b8271f35553b6afb801b450608bf8f3d4932c972157b103fbd0783d0",
       "role": "source"
     }
   ],
@@ -941,6 +951,17 @@ function PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound(sequence) {
       }
     ]
   },
+  "compatibility": {
+    "level": "semantic",
+    "floatingPoint": "accurate",
+    "kept": [
+      "results",
+      "traps",
+      "memoryAtEffects",
+      "externalEffects",
+      "floatingPoint"
+    ]
+  },
   "warnings": [],
   "toolchains": [],
   "commands": {
@@ -954,9 +975,9 @@ function PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound(sequence) {
   "schemaVersion": 1,
   "module": "modules",
   "summary": {
-    "places": 163,
+    "places": 166,
     "levels": {
-      "exact": 162,
+      "exact": 165,
       "nominal": 1,
       "shape": 0,
       "optional": 0,
@@ -964,7 +985,7 @@ function PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound(sequence) {
       "variant": 0
     },
     "certainty": {
-      "proven": 163,
+      "proven": 166,
       "contextual": 0,
       "guarded": 0,
       "dynamic": 0
@@ -1624,6 +1645,28 @@ function PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound(sequence) {
         },
         "certainty": {
           "proven": 6,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyOnce_seq_bigint",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 0

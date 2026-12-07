@@ -67,7 +67,46 @@ public enum IrHostOp {
   MonotonicClock,
 
   /// <summary>Waits at least the nanoseconds of its one <c>i64</c> operand; a count below zero waits for none. It stands in an <see cref="IrExprStmt"/>.</summary>
-  Sleep
+  Sleep,
+
+  /// <summary>
+  /// Standard input as a <see cref="IrHostFiles.TextFile"/> opened as <see cref="IrHostOperations.InputFile"/>
+  /// says (#1844); without operands. <see cref="ReadLine"/>, <see cref="Read"/> and <see cref="Close"/>
+  /// apply to it as to a file the program opened.
+  /// </summary>
+  Input,
+
+  /// <summary>
+  /// The full path of the program that runs, a string; without operands (#1874). It is an operation of
+  /// the process, not of the files: a translated program gives its own path, as a script host gives the
+  /// script's.
+  /// </summary>
+  Program,
+
+  /// <summary>
+  /// Makes the directory its one string operand names, whose parent must exist (#1942); it raises
+  /// <see cref="IrExceptionClass.IoError"/> for a path that exists, a missing parent or one that is a file.
+  /// </summary>
+  MakeDirectory,
+
+  /// <summary>
+  /// Removes the empty directory its one string operand names (#1942); it raises
+  /// <see cref="IrExceptionClass.IoError"/> for a missing directory, a file, and one that is not empty.
+  /// </summary>
+  RemoveDirectory,
+
+  /// <summary>
+  /// The names of the entries of the directory its one string operand names, files and directories
+  /// alike, in ordinal order: a <c>list&lt;string&gt;</c> (#1942). It raises
+  /// <see cref="IrExceptionClass.IoError"/> for a missing directory and a file.
+  /// </summary>
+  List,
+
+  /// <summary>
+  /// The length in bytes of the file its one string operand names, an <c>f64</c>, exact up to 2^53
+  /// (#1942). It raises <see cref="IrExceptionClass.IoError"/> for a missing file and a directory.
+  /// </summary>
+  Size
 
 }
 
@@ -97,6 +136,13 @@ public sealed record IrHost(IrHostOp Op, IrType Type, IReadOnlyList<IrExpr> Argu
 /// <summary>The rules of the host operations (ADR 0010): their types, names and the refusal of a target without a process or a file system.</summary>
 public static class IrHostOperations {
 
+  /// <summary>
+  /// How <see cref="IrHostOp.Input"/> opens standard input: a text file read as UTF-8 whose lines end at
+  /// <c>\n</c>, <c>\r\n</c> or <c>\r</c> and whose text is not translated, so that a read gives the
+  /// line ends the input holds.
+  /// </summary>
+  public static IrFileOpen InputFile { get; } = IrFileOpen.Text(IrHostMode.Read, IrTextEncoding.Utf8, IrNewline.Untranslated);
+
   /// <summary>The names <see cref="IrHostOp.Platform"/> gives: Linux, Windows, macOS, and every other system.</summary>
   public static IReadOnlyList<string> Platforms { get; } = ["linux", "windows", "darwin", "other"];
 
@@ -104,11 +150,12 @@ public static class IrHostOperations {
   /// <param name="op">The operation.</param>
   /// <returns>Its type; a text file for <see cref="IrHostOp.Open"/>, a string for a read.</returns>
   public static IrType TypeOf(IrHostOp op) => op switch {
-    IrHostOp.Arguments => IrType.List(IrType.String),
-    IrHostOp.Environment or IrHostOp.Platform or IrHostOp.Read or IrHostOp.ReadLine => IrType.String,
+    IrHostOp.Arguments or IrHostOp.List => IrType.List(IrType.String),
+    IrHostOp.Size => IrType.F64,
+    IrHostOp.Environment or IrHostOp.Platform or IrHostOp.Program or IrHostOp.Read or IrHostOp.ReadLine => IrType.String,
     IrHostOp.Exists => IrType.Bool,
     IrHostOp.WallClock or IrHostOp.LocalOffset or IrHostOp.MonotonicClock => IrType.I64,
-    IrHostOp.Open => IrHostFiles.TextFileType,
+    IrHostOp.Open or IrHostOp.Input => IrHostFiles.TextFileType,
     _ => IrType.Void
   };
 
@@ -121,19 +168,20 @@ public static class IrHostOperations {
 
   /// <summary>Whether an operation is one of the files (#1760), which a target without a file system cannot express.</summary>
   /// <param name="op">The operation.</param>
-  /// <returns><see langword="true"/> for the open, read, write, close, test and removal of a file.</returns>
-  public static bool IsFile(IrHostOp op) => op is >= IrHostOp.Open and <= IrHostOp.Remove;
+  /// <returns><see langword="true"/> for the open, read, write, close, test and removal of a file, for standard input, which is read as one, and for the operations on directories.</returns>
+  public static bool IsFile(IrHostOp op) => op is IrHostOp.Open or IrHostOp.Read or IrHostOp.ReadLine or IrHostOp.WriteFile or IrHostOp.Close
+    or IrHostOp.Exists or IrHostOp.Remove or IrHostOp.Input or IrHostOp.MakeDirectory or IrHostOp.RemoveDirectory or IrHostOp.List or IrHostOp.Size;
 
   /// <summary>Whether an operation is one of the clock (#2067), which reads or waits for the time.</summary>
   /// <param name="op">The operation.</param>
   /// <returns><see langword="true"/> for the wall clock, the local offset, the monotonic clock and the sleep.</returns>
-  public static bool IsClock(IrHostOp op) => op >= IrHostOp.WallClock;
+  public static bool IsClock(IrHostOp op) => op is IrHostOp.WallClock or IrHostOp.LocalOffset or IrHostOp.MonotonicClock or IrHostOp.Sleep;
 
   /// <summary>The types of the operands of an operation that is given no file.</summary>
   /// <param name="op">The operation.</param>
   /// <returns>Their types, in order; a text file for an operation on a file.</returns>
   public static IReadOnlyList<IrType> OperandsOf(IrHostOp op) => op switch {
-    IrHostOp.Arguments or IrHostOp.Platform or IrHostOp.WallClock or IrHostOp.MonotonicClock => [],
+    IrHostOp.Arguments or IrHostOp.Platform or IrHostOp.Input or IrHostOp.Program or IrHostOp.WallClock or IrHostOp.MonotonicClock => [],
     IrHostOp.LocalOffset or IrHostOp.Sleep => [IrType.I64],
     IrHostOp.Exit => [IrType.I32],
     IrHostOp.Read or IrHostOp.ReadLine or IrHostOp.Close => [IrHostFiles.TextFileType],
@@ -180,7 +228,7 @@ public static class IrHostOperations {
   /// <param name="op">The operation.</param>
   /// <param name="profile">The name of the profile.</param>
   /// <returns>The message.</returns>
-  public static string Refusal(IrHostOp op, string profile) => $"host operation '{Name(op)}' cannot be expressed in profile '{profile}': it has no {(IsFile(op) ? "file system" : "process")}";
+  public static string Refusal(IrHostOp op, string profile) => $"host operation '{Name(op)}' cannot be expressed in profile '{profile}': it has no {(IsFile(op) ? "file system" : IsClock(op) ? "clock" : "process")}";
 
   /// <summary>What a backend says of an operation of the clock that it does not write yet.</summary>
   /// <param name="op">The operation.</param>

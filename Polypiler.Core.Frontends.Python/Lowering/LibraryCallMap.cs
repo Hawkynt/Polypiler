@@ -18,15 +18,20 @@ internal static class LibraryCallMap {
     ["struct"] = ["pack", "unpack", "unpack_from", "calcsize", "error"],
     ["dataclasses"] = ["dataclass", "field"],
     ["enum"] = ["Enum", "IntEnum"],
-    ["typing"] = ["Optional", "NamedTuple", "Iterator", "Generator", "Iterable", "List", "Tuple", "Union", "Final", "ClassVar", "Generic", "TypeVar", "Protocol"],
-    ["collections.abc"] = ["Iterator", "Generator", "Iterable"],
+    ["typing"] = ["Optional", "NamedTuple", "Iterator", "Generator", "Iterable", "List", "Tuple", "Union", "Final", "ClassVar", "Generic", "TypeVar", "Protocol", "TYPE_CHECKING", "Callable"],
+    ["collections.abc"] = ["Iterator", "Generator", "Iterable", "Callable"],
     // The files of the host (#1761): os.path is reached as an attribute of os, or imported from it.
-    ["os"] = ["remove", "path"],
+    ["os"] = ["remove", "path", "name", "sep", "pathsep", "altsep", "linesep", "devnull", "curdir", "pardir", "environ", "getenv", "fspath"],
     ["os.path"] = ["exists"],
+    // The environment of the host (#1931), reached as an attribute of os as os.path is.
+    ["os.environ"] = ["get"],
     // The host process (#1740); the two streams are reached as attributes of sys, as os.path is.
     ["sys"] = ["argv", "platform", "maxsize", "version_info", "stdout", "stderr", "exit"],
     ["sys.stdout"] = ["write", "flush"],
-    ["sys.stderr"] = ["write", "flush"]
+    ["sys.stderr"] = ["write", "flush"],
+    // The clock of the host (#2068) and the calendar on it (#2069).
+    ["time"] = ["time", "time_ns", "monotonic", "monotonic_ns", "perf_counter", "perf_counter_ns", "sleep",
+      "struct_time", "gmtime", "localtime", "mktime", "asctime", "ctime", "strftime"]
   };
 
   /// <summary>Whether a module is one of the standard library the import knows.</summary>
@@ -43,14 +48,47 @@ internal static class LibraryCallMap {
     _ => null
   };
 
-  /// <summary>The type of the result of a function of the host: of <c>os</c> or <c>os.path</c> (#1761), of <c>sys</c> and its streams (#1740); <see langword="null"/> for any other.</summary>
+  /// <summary>The type of the result of a function of the host: of <c>os</c> or <c>os.path</c> (#1761), of <c>sys</c> and its streams (#1740), of <c>time</c> (#2068, #2069); <see langword="null"/> for any other.</summary>
   public static PyType? HostResult(string module, string name) => (module, name) switch {
     ("os", "remove") => PyType.None,
     ("os.path", "exists") => PyType.Bool,
+    ("os", "getenv") or ("os.environ", "get") => PyType.Optional(PyType.Str),
+    ("os", "fspath") => PyType.Str,
     ("sys", "exit") => PyType.None,
     ("sys.stdout" or "sys.stderr", "write") => PyType.Int,
     ("sys.stdout" or "sys.stderr", "flush") => PyType.None,
+    ("time", "sleep") => PyType.None,
+    ("time", "time_ns" or "monotonic_ns" or "perf_counter_ns") => PyType.Int,
+    ("time", "struct_time") => PyType.StructTime(TimeOrigin.Sequence),
+    ("time", "gmtime") => PyType.StructTime(TimeOrigin.Utc),
+    ("time", "localtime") => PyType.StructTime(TimeOrigin.Local),
+    ("time", "asctime" or "ctime" or "strftime") => PyType.Str,
+    ("time", _) => PyType.Float,
     _ => null
+  };
+
+  /// <summary>
+  /// The type of a constant of <c>os</c> (#1931): <c>altsep</c> is <c>None</c> but on Windows, the rest
+  /// are <c>str</c>; <see langword="null"/> for a function, the environment or a name it has not.
+  /// </summary>
+  public static PyType? OsValue(string name) => name switch {
+    "altsep" => PyType.Optional(PyType.Str),
+    "name" or "sep" or "pathsep" or "linesep" or "devnull" or "curdir" or "pardir" => PyType.Str,
+    _ => null
+  };
+
+  /// <summary>
+  /// The constants of <c>os</c> that belong to the platform the program runs on, by name: the value on
+  /// Windows and the value everywhere else, <see langword="null"/> for <c>None</c>. They are read from the
+  /// host's platform where they are read, never where the program was translated.
+  /// </summary>
+  public static IReadOnlyDictionary<string, (string Windows, string? Elsewhere)> PlatformConstants { get; } = new Dictionary<string, (string, string?)> {
+    ["name"] = ("nt", "posix"),
+    ["sep"] = ("\\", "/"),
+    ["pathsep"] = (";", ":"),
+    ["altsep"] = ("/", null),
+    ["linesep"] = ("\r\n", "\n"),
+    ["devnull"] = ("nul", "/dev/null")
   };
 
   /// <summary>The type of a value of <c>sys</c> (#1740); <see langword="null"/> for a function, a stream or a name it has not.</summary>
@@ -68,7 +106,7 @@ internal static class LibraryCallMap {
       return constant.Type;
 
     var (module, name) = binding.Name is null ? (binding.Module, attribute) : (binding.Module, binding.Name);
-    return binding.User is null && module == "sys" && name is not null ? SysValue(name) : null;
+    return binding.User is not null || name is null ? null : module == "sys" ? SysValue(name) : module == "os" ? OsValue(name) : null;
   }
 
   /// <summary>The value of a constant of the standard library: <c>math.pi</c> and its kin; <see langword="null"/> for any other name.</summary>

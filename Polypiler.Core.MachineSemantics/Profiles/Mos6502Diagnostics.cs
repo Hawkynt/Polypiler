@@ -1,7 +1,7 @@
 namespace Polypiler.Core.MachineSemantics.Profiles;
 
 /// <summary>
-/// The diagnostics of 6502 machine profiles and image loading (#1024) and of the instruction decoder (#1018), as <c>spec/diagnostics.yaml</c>
+/// The diagnostics of 6502 machine profiles and image loading (#1024) of the instruction decoder (#1018) and of the instruction semantics (#1027), as <c>spec/diagnostics.yaml</c>
 /// registers them in the block <c>PLY3400</c>–<c>PLY3499</c> of the 65xx family.
 /// </summary>
 public static class Mos6502Diagnostics {
@@ -37,5 +37,9 @@ public static class Mos6502Diagnostics {
   /// <summary><c>PLY3412</c>: a decode request at an address without a byte. Argument: the address.</summary>
   [Diagnostic]
   public static readonly DiagnosticDescriptor NoByte = new("PLY3412", DiagnosticSeverity.Error, ExitCode.InvalidSource, "${0:X4}: no byte to decode", "mos6502.decode.no-byte");
+
+  /// <summary><c>PLY3415</c>: an instruction the semantics in use do not expand. Arguments: the address, the mnemonic.</summary>
+  [Diagnostic]
+  public static readonly DiagnosticDescriptor NoSemantics = new("PLY3415", DiagnosticSeverity.Error, ExitCode.UnsupportedConstruct, "${0:X4}: {1} has no semantics in this profile", "mos6502.semantics.unsupported");
 
 }

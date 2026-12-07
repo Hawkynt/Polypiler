@@ -235,7 +235,7 @@ function PyModuloInt(a, b) {
   "compiler": {
     "name": "polypiler",
     "version": "0.1.0",
-    "irVersion": 12
+    "irVersion": 13
   },
   "command": [
     "translate",
@@ -429,6 +429,17 @@ function PyModuloInt(a, b) {
         "id": "O0005",
         "proofClass": "unproven"
       }
+    ]
+  },
+  "compatibility": {
+    "level": "semantic",
+    "floatingPoint": "accurate",
+    "kept": [
+      "results",
+      "traps",
+      "memoryAtEffects",
+      "externalEffects",
+      "floatingPoint"
     ]
   },
   "warnings": [],

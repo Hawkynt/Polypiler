@@ -61,9 +61,11 @@ public static partial class VBScriptEmitter {
   /// <param name="profile">The target VBScript profile, or <see langword="null"/> for default.</param>
   /// <param name="floatMode">The floating-point mode.</param>
   /// <returns>The legalized module.</returns>
+  /// <remarks>An optional of several missing values (#2029) or of one other than Null is written as the Variant it was in VBScript.</remarks>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, VBScriptProfile? profile = null, FloatMode floatMode = FloatMode.Accurate) {
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(implementations);
+    module = IrMissingSets.ToVariants(module, type => type.Missing == IrMissing.Null);
     _ = profile;
     _ = floatMode;
     var floats = FloatLegalization.Rewrite(VBScriptLibrary.WritesFloat);
@@ -80,9 +82,14 @@ public static partial class VBScriptEmitter {
   /// <returns>The verification and backend diagnostics; empty when emission will succeed.</returns>
   public static IReadOnlyList<Diagnostic> Check(IrModule module, VBScriptProfile? profile = null) {
     ArgumentNullException.ThrowIfNull(module);
-    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "VBScript").Select(refusal => UnsupportedConstruct.At(refusal))).ToList();
+    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "VBScript").Select(refusal => UnsupportedConstruct.At(refusal))).Concat(IrCursors.Refusals(module, "VBScript").Select(refusal => UnsupportedConstruct.At(refusal))).ToList();
     if (problems.Count > 0)
       return problems;
+
+    // VBScript has no volatile access (#146).
+    var volatiles = IrVolatileTypes.Of(module);
+    if (volatiles.Count > 0)
+      return [.. volatiles.Select(use => Diagnostic.Create(UnsupportedType, null, use.Type.ToString(), (profile ?? VBScriptProfile.Default).Name) with { Cause = $"function {use.Function}" })];
 
     var writer = new Writer(profile ?? VBScriptProfile.Default, VBScriptEmitOptions.Default);
     writer.EmitModule(module);
@@ -108,7 +115,7 @@ public static partial class VBScriptEmitter {
     ArgumentNullException.ThrowIfNull(module);
     var effectiveProfile = profile ?? VBScriptProfile.Default;
     var effectiveOptions = options ?? VBScriptEmitOptions.Default;
-    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "VBScript").Select(refusal => UnsupportedConstruct.At(refusal))).ToList();
+    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "VBScript").Select(refusal => UnsupportedConstruct.At(refusal))).Concat(IrCursors.Refusals(module, "VBScript").Select(refusal => UnsupportedConstruct.At(refusal))).ToList();
     if (problems.Count > 0)
       throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {problems[0].Message}.", nameof(module));
 

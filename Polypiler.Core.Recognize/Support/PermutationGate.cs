@@ -34,7 +34,7 @@ internal static class PermutationGate {
     if (!HasSwapMask(nodes, width) || nodes.Count(node => node is IrBinary or IrUnary or IrConvert or IrIntrinsic) <= 8 * BitOperations.Log2((uint)width))
       return true;
 
-    context.Note?.Invoke("O0105 not applied: expression too large");
+    context.Refuse("O0105", "expression too large");
     return false;
   }
 
@@ -53,7 +53,7 @@ internal static class PermutationGate {
     var reason = bytes
       ? shifts.Any(shift => shift.Op == IrBinaryOp.ShiftRight && shift.Type.IsSigned) ? "sign bits reach the result" : "byte provenance is not a reversal"
       : "not equivalent to ReverseBits";
-    context.Note?.Invoke($"{(bytes ? "O0106" : "O0105")} not applied: {reason}");
+    context.Refuse(bytes ? "O0106" : "O0105", reason);
   }
 
   public static void LoopRefused(IReadOnlyList<IrStmt> statements, int index, RuleContext context, string id, int unit) {
@@ -73,6 +73,6 @@ internal static class PermutationGate {
       reason = unit == 8 ? "trip count differs from byte count" : "trip count differs from width";
 
     if (reason is not null)
-      context.Note?.Invoke($"{id} not applied: {reason}");
+      context.Refuse(id, reason);
   }
 }

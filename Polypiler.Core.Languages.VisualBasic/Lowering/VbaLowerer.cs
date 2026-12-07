@@ -95,11 +95,19 @@ internal sealed partial class VbaLowerer(string file, List<Diagnostic> diagnosti
     this._module = parsed.Declarations;
     this._hasClasses = parsed.Declarations.OfType<VbaClassDeclaration>().Any();
     this._hasCurrency = MakesCurrency(parsed);
-    this._hasSequences = this.Script && MakesSequence(parsed);
+    // A dictionary's Keys and Items are arrays in a Variant (#1846).
+    this._hasSequences = this.Script && (MakesSequence(parsed) || this.Dictionary is not null || this.ArrayList is not null || this.RegExp is not null || this.FileObjects is not null);
     if (this._hasSequences)
       CollectArrayNames(parsed, this._arrayNames);
     parsed = this.HoldReplacedArrays(parsed);
     this.NameClasses(parsed.Declarations.OfType<VbaClassDeclaration>());
+    this._dictionary = this.Dictionary is { } dictionary ? this._classes[dictionary] : null;
+    this._fileSystem = this.FileSystem is { } system ? this._classes[system] : null;
+    this._arrayList = this.ArrayList is { } arrayList ? this._classes[arrayList] : null;
+    this._textStream = this.TextStream is { } stream ? this._classes[stream] : null;
+    this.NameFileObjects();
+    this.NameRegExp();
+    this.RefuseFileSystem(parsed);
     this.PrepareErr(parsed.Declarations);
     var name = parsed.Name ?? Path.GetFileNameWithoutExtension(file);
     var procedures = new List<VbaProcedure>();
@@ -140,12 +148,12 @@ internal sealed partial class VbaLowerer(string file, List<Diagnostic> diagnosti
     };
   }
 
-  /// <summary>The globals of the module's variables, the module's object among them, and those of <c>Err</c>.</summary>
+  /// <summary>The globals of the module's variables, the module's object among them, and those of <c>Err</c>, <c>Debug.Print</c> and standard input.</summary>
   private IEnumerable<IrGlobal> Globals() {
     var globals = this._globals.Values.Select(global => global.Global);
     if (this._state is { } state)
       globals = globals.Append(state);
-    return globals.Concat(this.ErrGlobals()).Concat(this.PrintGlobals());
+    return globals.Concat(this.ErrGlobals()).Concat(this.PrintGlobals()).Concat(this.StdInGlobals()).Concat(this.RndGlobals());
   }
 
   /// <summary>The constants of the module as the constants of the IR's module, each a number, a truth value or a string.</summary>
@@ -209,6 +217,7 @@ internal sealed partial class VbaLowerer(string file, List<Diagnostic> diagnosti
         break;
       case VbaClassDeclaration type:
         this.DeclareClass(type, procedures);
+        this.ExecuteOf(type);
         break;
       case VbaUnsupportedDeclaration unsupported:
         throw this.Unsupported(unsupported.Line, unsupported.Construct);
@@ -331,17 +340,30 @@ internal sealed partial class VbaLowerer(string file, List<Diagnostic> diagnosti
       return element;
     if (field)
       throw this.Unsupported(variable.Line, $"the array field '{variable.Name}' of a Type");
-    if (variable.Bounds.Count > 1)
-      throw this.Unsupported(variable.Line, "a multidimensional array");
     if (element.Kind is VbaKind.String or VbaKind.Boolean)
       throw this.Unsupported(variable.Line, $"the array of {element}s '{variable.Name}', which the IR's arrays do not hold");
 
-    // A dynamic array takes the lower bound its first ReDim gives it.
+    // A dynamic array takes the lower bound and the dimensions its first ReDim gives it.
     var first = variable.IsDynamicArray ? ReDims(resized ?? [], variable.Name).FirstOrDefault() : null;
-    var lower = variable.Bounds.Count == 1 && variable.Bounds[0].Lower is { } given ? (int)this.ConstantValue(given, variable.Line)
-      : first is { Bounds: [{ Lower: { } redimmed }] } ? (int)this.ConstantValue(redimmed, variable.Line)
-      : this._optionBase;
-    return VbaType.ArrayOf(element, lower);
+    var bounds = variable.Bounds.Count > 0 ? variable.Bounds : first?.Bounds ?? [];
+    var lower = bounds.Count > 0 && bounds[0].Lower is { } given ? (int)this.ConstantValue(given, variable.Line) : this._optionBase;
+    var array = VbaType.ArrayOf(element, lower);
+    if (bounds.Count < 2)
+      return array;
+
+    // An array of more dimensions (#1871): each starts at the lower bound of the first.
+    if (bounds.Any(bound => (bound.Lower is { } own ? (int)this.ConstantValue(own, variable.Line) : this._optionBase) != lower))
+      throw this.Unsupported(variable.Line, $"the array '{variable.Name}' whose dimensions start at different lower bounds");
+    if (variable.Bounds.Count == 0) {
+      if (!element.IsVariant)
+        throw this.Unsupported(variable.Line, $"the dynamic multidimensional array of {element}s '{variable.Name}'");
+      return array with { Dimensions = bounds.Count };
+    }
+
+    var extents = bounds.Select(bound => (int)(this.ConstantValue(bound.Upper, variable.Line) - lower + 1)).ToList();
+    if (extents.Any(extent => extent < 1))
+      throw this.Unresolved(variable.Line, $"the array '{variable.Name}' has an upper bound below its lower bound");
+    return array with { Dimensions = bounds.Count, Extents = extents };
   }
 
   /// <summary>Every item of a <c>ReDim</c> of a name in statements and their blocks, in order.</summary>

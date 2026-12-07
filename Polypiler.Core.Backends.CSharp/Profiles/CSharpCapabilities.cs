@@ -460,6 +460,7 @@ public sealed class CSharpCapabilities {
     // The host (ADR 0010): the process in every profile, and the platform by RuntimeInformation where the profile has it.
     CSharpCapability.OfApi(CSharpHostRows.Process, CSharpProfile.Net20),
     CSharpCapability.OfApi(CSharpHostRows.Files, CSharpProfile.Net20),
+    CSharpCapability.OfApi(CSharpHostRows.Clock, CSharpProfile.Net20),
     CSharpCapability.OfApi(CSharpHostRows.RuntimeInformation, CSharpProfile.NetStandard20),
 
     // The defects of the runtime. RyuJIT's shift-xor rotation was measured on .NET 8.0.31 and 10.0.12, x64, in
@@ -581,7 +582,11 @@ public sealed class CSharpCapabilities {
     CSharpCapability.OfApi("BigInteger to double, rounded to nearest", CSharpProfile.Net46, CSharpBigIntegerHelpers.BigToDouble),
 
     // The test of a regular expression of #1399: IsMatch of a static Regex field per pattern, which the emitter writes; every framework has it.
-    CSharpCapability.OfOperation("Regex.IsMatch(String)", CSharpProfile.Net20, IrIntrinsicOp.RegexTest, [IrTypeKind.String], new CSharpForm("IsMatch"))
+    CSharpCapability.OfOperation("Regex.IsMatch(String)", CSharpProfile.Net20, IrIntrinsicOp.RegexTest, [IrTypeKind.String], new CSharpForm("IsMatch")),
+
+    // The first match of a pattern made at run time, of #1895: a helper over Regex, which every framework has.
+    CSharpCapability.OfOperation("Regex.Match(String, Int32) of a canonical pattern", null, IrIntrinsicOp.RegexExec, [IrTypeKind.String, IrTypeKind.String, IrTypeKind.I32], null,
+      new CSharpForm(null, Template: "{h}({0}, {1}, {2})"), CSharpRegexHelpers.Exec)
   ]) { RemainderFromQuotient = true };
 
   /// <summary>The name of the row of the arbitrary-precision integer.</summary>

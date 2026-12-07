@@ -68,7 +68,10 @@ public static class IrOperators {
       return integer;
     if (FloatOperationTable.Accepts(op, result, arguments) is { } floating)
       return floating;
-    if (StringOperations.Accepts(op, result, arguments) is { } text)
+    // A string operation takes a character as the code unit it is (ADR 0011): its tag says how it prints, not what it is.
+    if (Strings.StringOpcodes.Accepts(op, CodeUnits(result), [.. arguments.Select(CodeUnits)]) is { } encoded)
+      return encoded;
+    if (StringOperations.Accepts(op, CodeUnits(result), [.. arguments.Select(CodeUnits)]) is { } text)
       return text;
     if (NumberTextOperations.Accepts(op, result, arguments) is { } number)
       return number;
@@ -76,6 +79,8 @@ public static class IrOperators {
       return named;
     if (RegexOperations.Accepts(op, result, arguments) is { } matched)
       return matched;
+    if (RegexRuntime.Accepts(op, result, arguments) is { } executed)
+      return executed;
 
     bool Are(params Func<IrType, bool>[] rules) => arguments.Count == rules.Length && !rules.Where((rule, index) => !rule(arguments[index])).Any();
     bool Table(IrType type) => type.IsArray && type.IsStorable;
@@ -101,6 +106,12 @@ public static class IrOperators {
       _ => result == first && Are(type => type.IsFloat)
     };
   }
+
+  /// <summary>A character, or an array of them, as the code units it consists of: the <see cref="IrLogicalType.Char"/> tag removed.</summary>
+  private static IrType CodeUnits(IrType type)
+    => type.Logical == IrLogicalType.Char ? type.Representation
+      : type.Kind == IrTypeKind.Array && type.Element!.Logical == IrLogicalType.Char ? IrType.Array(type.Element.Representation)
+      : type;
 
   /// <summary>Whether an operator traps instead of wrapping around when its result does not fit.</summary>
   /// <param name="op">The operator.</param>

@@ -968,6 +968,177 @@
      "t.bin": "",
      "t.txt": "780a"
     }
+   },
+   "directories": {
+    "steps": [
+     {
+      "value": {
+       "names": []
+      }
+     },
+     {
+      "value": null
+     },
+     {
+      "value": true
+     },
+     {
+      "value": {
+       "names": []
+      }
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": {
+       "names": [
+        "e",
+        "f.txt",
+        "z.txt"
+       ]
+      }
+     },
+     {
+      "value": {
+       "names": [
+        "d"
+       ]
+      }
+     },
+     {
+      "value": {
+       "size": 4
+      }
+     },
+     {
+      "value": {
+       "size": 0
+      }
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": {
+       "names": []
+      }
+     },
+     {
+      "value": null
+     },
+     {
+      "value": false
+     }
+    ],
+    "files": {}
+   },
+   "directory-errors": {
+    "steps": [
+     {
+      "value": null
+     },
+     {
+      "error": "AlreadyExists",
+      "path": "d"
+     },
+     {
+      "error": "NotFound",
+      "path": "m/n"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "AlreadyExists",
+      "path": "t.txt"
+     },
+     {
+      "error": "NotADirectory",
+      "path": "t.txt/x"
+     },
+     {
+      "error": "NotADirectory",
+      "path": "t.txt"
+     },
+     {
+      "error": "NotFound",
+      "path": "m"
+     },
+     {
+      "error": "NotADirectory",
+      "path": "t.txt/x"
+     },
+     {
+      "error": "IsADirectory",
+      "path": "d"
+     },
+     {
+      "error": "NotFound",
+      "path": "m.txt"
+     },
+     {
+      "error": "NotADirectory",
+      "path": "t.txt/x"
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "DirectoryNotEmpty",
+      "path": "d"
+     },
+     {
+      "error": "NotFound",
+      "path": "m"
+     },
+     {
+      "error": "NotADirectory",
+      "path": "t.txt"
+     },
+     {
+      "error": "NotADirectory",
+      "path": "t.txt/x"
+     },
+     {
+      "error": "IsADirectory",
+      "path": "d"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     }
+    ],
+    "files": {}
    }
   },
   "windows": {
@@ -1937,6 +2108,177 @@
      "t.bin": "",
      "t.txt": "780a"
     }
+   },
+   "directories": {
+    "steps": [
+     {
+      "value": {
+       "names": []
+      }
+     },
+     {
+      "value": null
+     },
+     {
+      "value": true
+     },
+     {
+      "value": {
+       "names": []
+      }
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": {
+       "names": [
+        "e",
+        "f.txt",
+        "z.txt"
+       ]
+      }
+     },
+     {
+      "value": {
+       "names": [
+        "d"
+       ]
+      }
+     },
+     {
+      "value": {
+       "size": 4
+      }
+     },
+     {
+      "value": {
+       "size": 0
+      }
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": {
+       "names": []
+      }
+     },
+     {
+      "value": null
+     },
+     {
+      "value": false
+     }
+    ],
+    "files": {}
+   },
+   "directory-errors": {
+    "steps": [
+     {
+      "value": null
+     },
+     {
+      "error": "AlreadyExists",
+      "path": "d"
+     },
+     {
+      "error": "NotFound",
+      "path": "m/n"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "AlreadyExists",
+      "path": "t.txt"
+     },
+     {
+      "error": "NotADirectory",
+      "path": "t.txt/x"
+     },
+     {
+      "error": "NotADirectory",
+      "path": "t.txt"
+     },
+     {
+      "error": "NotFound",
+      "path": "m"
+     },
+     {
+      "error": "NotADirectory",
+      "path": "t.txt/x"
+     },
+     {
+      "error": "IsADirectory",
+      "path": "d"
+     },
+     {
+      "error": "NotFound",
+      "path": "m.txt"
+     },
+     {
+      "error": "NotADirectory",
+      "path": "t.txt/x"
+     },
+     {
+      "value": null
+     },
+     {
+      "error": "DirectoryNotEmpty",
+      "path": "d"
+     },
+     {
+      "error": "NotFound",
+      "path": "m"
+     },
+     {
+      "error": "NotADirectory",
+      "path": "t.txt"
+     },
+     {
+      "error": "NotADirectory",
+      "path": "t.txt/x"
+     },
+     {
+      "error": "IsADirectory",
+      "path": "d"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": null
+     }
+    ],
+    "files": {}
    }
   }
  }

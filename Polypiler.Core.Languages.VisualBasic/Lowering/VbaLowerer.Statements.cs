@@ -152,6 +152,8 @@ internal sealed partial class VbaLowerer {
     if (!type.IsArray || variable.Bounds.Count == 0)
       return this.Default(type, variable.Line);
 
+    if (type.Extents is { } extents)
+      return NewArray(type, new IrConst(IrType.I32, extents.Aggregate(1L, (product, extent) => product * extent)));
     var upper = this.ConstantValue(variable.Bounds[0].Upper, variable.Line);
     var length = upper - type.LowerBound + 1;
     if (length < 1)
@@ -333,6 +335,9 @@ internal sealed partial class VbaLowerer {
           return statement is VbaDim or VbaLocalConst or VbaExit ? lowered : [new IrTry(new IrBlock(lowered), this.Catches(handling), null)];
         case VbaFor loop when this.Script:
           return this.ResumedFor(this.Statement(loop), loop, 92, handling);
+        case VbaForEach each when this.Script && this.IsHostMember(each.Collection, "Arguments"):
+          var counted = OverArguments(each);
+          return this.ResumedFor(this.Statement(counted), counted, 92, handling);
         case VbaForEach each when this.Script:
           return this.ResumedForEach(each, handling);
         case VbaSelect when this.Script:
@@ -542,6 +547,8 @@ internal sealed partial class VbaLowerer {
 
   private IrStmt Assign(VbaExpr target, VbaExpr value, int line, bool binds = false) {
     switch (target) {
+      case VbaCall { Target: VbaName multiple, Arguments: var indices } when this.Multidimensional(multiple) is not null:
+        return this.MultidimensionalStore(multiple, indices, value, line);
       case VbaName bare when this.IsClassName(bare.Name):
         if (this.Script && this._class!.Fields.TryGetValue(bare.Name, out var arrayField) && arrayField.Variable.IsArray)
           return this.LetIntoArray(value);
@@ -551,7 +558,7 @@ internal sealed partial class VbaLowerer {
       // A store into a variable that holds an object with arguments is one into its default member.
       case VbaCall { Target: VbaName held, Arguments: var indices } when this.Script && this.Lookup(held.Name) is { Type: { IsVariant: true } or { IsObject: true } } && this.Name(held) is var receiver
           && (receiver.Type.IsObject || (receiver.Tags & VbaTags.Object) != VbaTags.None):
-        return this.ArrayOrObject(receiver, indices) ? this.StoreElementOrDefault(receiver, indices, value, line) : this.DefaultStore(receiver, indices, value, line);
+        return this.ArrayOrObject(receiver, indices) ? this.StoreElementOrDefault(receiver, indices, value, line, Access.Let) : this.DefaultStore(receiver, indices, value, line);
       // VBScript has no records: a member is one of an object.
       case VbaMember { Target: var owner } member when this.Script && !IsErr(owner):
         return this.Stored(owner, member.Name, Access.Let, [], value, line, target);
@@ -613,6 +620,7 @@ internal sealed partial class VbaLowerer {
   /// variable, a field, an element or a property of an object.
   /// </summary>
   private IrStmt Set(VbaExpr target, VbaExpr value, int line) {
+    this.RefuseErrObject([value], line);
     switch (target) {
       case VbaName bare when this.IsClassName(bare.Name):
         return this.ClassStore(bare.Name, [], value, Access.Set, line, target);
@@ -620,6 +628,10 @@ internal sealed partial class VbaLowerer {
         return this.Stored(owner, member.Name, Access.Set, [], value, line, target);
       case VbaCall { Target: VbaMember { Target: var owner } member, Arguments: var indices } when !IsErr(owner):
         return this.Stored(owner, member.Name, Access.Set, indices, value, line, target);
+      // A Set into a variable that holds an object with arguments is one into its default member (#1846).
+      case VbaCall { Target: VbaName held, Arguments: var indices } when this.Script && this.Lookup(held.Name) is { Type: { IsVariant: true } or { IsObject: true } }
+          && this.Name(held) is var receiver && (receiver.Type.IsObject || (receiver.Tags & VbaTags.Object) != VbaTags.None):
+        return this.ArrayOrObject(receiver, indices) ? this.StoreElementOrDefault(receiver, indices, value, line, Access.Set) : this.DefaultStore(receiver, indices, value, line, Access.Set);
       case VbaName name when this.Lookup(name.Name) is { } variable:
         var assigned = this.SetValue(this.Expression(value));
         if (this.Record(name.Name, assigned))
@@ -712,6 +724,8 @@ internal sealed partial class VbaLowerer {
   }
 
   private IEnumerable<IrStmt> CallStatement(VbaCallStatement call) {
+    if (this.HostWrite(call) is { } written)
+      return [written];
     if (call.Target is VbaMember { Target: VbaName { Name: var objectName }, Name: var method }) {
       if (string.Equals(objectName, "Err", StringComparison.OrdinalIgnoreCase)) {
         if (string.Equals(method, "Clear", StringComparison.OrdinalIgnoreCase) && call.Arguments.Count == 0)
@@ -724,8 +738,10 @@ internal sealed partial class VbaLowerer {
       }
 
       if (this.IsHost(objectName)) {
-        if (!string.Equals(method, "Echo", StringComparison.OrdinalIgnoreCase))
-          throw this.Unsupported(call.Line, $"WScript.{method}, a member of the host other than Echo");
+        if (Is(method, "Quit"))
+          return [this.Quit(call.Arguments, call.Line)];
+        if (!Is(method, "Echo"))
+          throw this.Unsupported(call.Line, $"WScript.{method}, a member of the host other than Echo and Quit");
         return [this.Echo(call.Arguments, call.Line)];
       }
 
@@ -744,6 +760,10 @@ internal sealed partial class VbaLowerer {
     if (this.Script && call.Target is VbaMember { Target: var owner } member && !IsErr(owner))
       return [this.Stored(owner, member.Name, Access.Get, call.Arguments.Select(argument => argument is VbaParenthesized parenthesized ? parenthesized.Inner : argument).ToList(), null, call.Line, call)];
 
+    if (call.Target is VbaName { Name: var primitive } && primitive.StartsWith("PlyIrDict", StringComparison.OrdinalIgnoreCase) && this.InDictionary)
+      return this.DictionaryStatement(primitive, call);
+    if (call.Target is VbaName { Name: var host } && host.StartsWith("PlyIrFile", StringComparison.OrdinalIgnoreCase) && this.InFileSystem)
+      return this.FileStatement(host, call);
     if (call.Target is VbaName name && this._procedures.TryGetValue(name.Name, out var signature)) {
       // A parenthesized argument is a value: VBScript passes it by value, also to a ByRef parameter.
       var arguments = call.Arguments.Select(argument => argument is VbaParenthesized parenthesized && !this.Script ? parenthesized.Inner : argument).ToList();
@@ -751,6 +771,11 @@ internal sealed partial class VbaLowerer {
       var called = this.Call(signature, arguments, call.Line, call, after);
       return [WritingBack(new IrExprStmt(called), after)];
     }
+
+    if (call.Target is VbaName { Name: var randomize } && Is(randomize, "Randomize"))
+      return this.Randomize(call.Arguments, call.Line);
+    if (this.Script && call.Target is VbaName { Name: var dialog } && string.Equals(dialog, "MsgBox", StringComparison.OrdinalIgnoreCase) && this.Lookup(dialog) is null)
+      return this.MsgBox(call.Arguments, call.Line);
 
     throw call.Target is VbaName unknown
       ? this.Unresolved(call.Line, $"'{unknown.Name}' is no procedure of the module")
@@ -871,6 +896,9 @@ internal sealed partial class VbaLowerer {
   /// </summary>
   private IEnumerable<IrStmt> ForEach(VbaForEach each) {
     // The holder is read only by the loop, which an error in the collection skips: what it holds is the collection's.
+    if (this.IsHostMember(each.Collection, "Arguments"))
+      return this.Statement(OverArguments(each));
+
     List<IrStmt> statements;
     if (this._inference is { Weak: true } inference) {
       inference.Weak = false;
@@ -882,6 +910,25 @@ internal sealed partial class VbaLowerer {
     var holder = this.Lookup(each.Holder)!.Value;
     if (holder.Type.IsArray)
       return [.. statements, .. this.Statement(each.Loop)];
+
+    // A dictionary is walked by the array of its keys (#1846), an ArrayList by that of its elements (#1890).
+    // The matches of a regular expression and the groups of a match by the array their PlyItems gives (#1895).
+    // The folders and files of a folder by the array their PlyItems gives (#1942).
+    if (holder.Type.IsVariant && (this._dictionary is not null || this._arrayList is not null || this._regExp is not null || this._folders is not null)) {
+      if (this._dictionary is not null)
+        statements.AddRange(this.DictionaryKeysOf(holder.Local!));
+      if (this._arrayList is not null)
+        statements.AddRange(this.ItemsOf(holder.Local!, this._arrayList, "ToArray"));
+      if (this._regExp is not null) {
+        statements.AddRange(this.ItemsOf(holder.Local!, this._matches!, "PlyItems"));
+        statements.AddRange(this.ItemsOf(holder.Local!, this._subMatches!, "PlyItems"));
+      }
+      if (this._folders is not null) {
+        statements.AddRange(this.ItemsOf(holder.Local!, this._folders, "PlyItems"));
+        statements.AddRange(this.ItemsOf(holder.Local!, this._files!, "PlyItems"));
+      }
+      this.Record(each.Holder, new(new IrLocalRef(holder.Local!), VbaType.Variant) { Tags = this.Name(new VbaName(each.Holder, "", each.Line)).Tags | VbaTags.ArrayFrom0 });
+    }
 
     // A Variant that may hold an array: the loop where it holds one (#1822).
     if (holder.Type.IsVariant && this._hasSequences && HoldsArray(this.Name(new VbaName(each.Holder, "", each.Line)))) {
@@ -959,19 +1006,37 @@ internal sealed partial class VbaLowerer {
 
   /// <summary><c>ReDim</c>: a new array of the bounds, the lower one a constant that is the variable's; <c>Preserve</c> copies what fits.</summary>
   private IEnumerable<IrStmt> ReDim(VbaReDimItem item, bool preserve, int line) {
+    if (item.Target is VbaName multiple && this.Multidimensional(multiple) is { } dimensioned) {
+      if (dimensioned.Type.Extents is not null)
+        throw this.Unsupported(line, $"ReDim of the fixed multidimensional array '{multiple.Name}'");
+      return this.MultidimensionalReDim(multiple, dimensioned, item, preserve, line);
+    }
     if (item.Bounds.Count != 1)
       throw this.Unsupported(line, "a multidimensional array");
     if (this.VariantLocal(item.Target) is { } held)
       return this.VariantReDim(((VbaName)item.Target).Name, held, item, preserve, line);
+    // A parameter of a script is a Variant that ReDim gives an array, written back where it is passed by reference (#1909).
+    if (this.Script && item.Target is VbaName { Name: var named } && this._locals.TryGetValue(named, out var parameter) && parameter is { IsParameter: true, Type.IsVariant: true })
+      return this.VariantReDim(named, parameter.Local, item, preserve, line);
+    // A dynamic array that is a field of the class the procedure belongs to (#1890).
+    if (item.Target is VbaName bare && this.IsClassName(bare.Name) && this._class!.Fields.TryGetValue(bare.Name, out var own) && own.Type.IsArray) {
+      var me = new IrLocalRef(this._me!);
+      return this.Resized(own.Type, item, preserve, line, () => new IrFieldLoad(me, own.Field), created => new IrFieldStore(me, own.Field, created));
+    }
     if (item.Target is not VbaName name || this.Lookup(name.Name) is not { Type.IsArray: true } variable)
       throw this.Unresolved(line, "ReDim of something that is no array variable");
 
     if (variable.Global is not null)
       throw this.Unsupported(line, $"ReDim of the module-level array '{name.Name}', which the IR's globals cannot replace");
 
+    return [.. this.Resized(variable.Type, item, preserve, line, () => this.Read(variable), created => this.Write(variable, created)), .. this.Allocated(name.Name, true)];
+  }
+
+  /// <summary>The statements of a <c>ReDim</c> of an array of a type, read and written as given.</summary>
+  private List<IrStmt> Resized(VbaType type, VbaReDimItem item, bool preserve, int line, Func<IrExpr> old, Func<IrExpr, IrStmt> write) {
     var lower = item.Bounds[0].Lower is { } given ? this.ConstantValue(given, line) : this._optionBase;
-    if (lower != variable.Type.LowerBound)
-      throw this.Unsupported(line, $"ReDim with the lower bound {lower} of an array declared with {variable.Type.LowerBound}");
+    if (lower != type.LowerBound)
+      throw this.Unsupported(line, $"ReDim with the lower bound {lower} of an array declared with {type.LowerBound}");
 
     var upper = this.Coerce(this.Expression(item.Bounds[0].Upper), VbaType.Long, line);
     var length = this.Temporary(IrType.I32, new IrBinary(IrBinaryOp.AddChecked, new IrBinary(IrBinaryOp.SubtractChecked, upper, new IrConst(IrType.I32, lower)), new IrConst(IrType.I32, 1)));
@@ -980,20 +1045,18 @@ internal sealed partial class VbaLowerer {
     // bound below that is error 9 there too, a hypothesis Wine's cscript cannot confirm.
     var least = this.Script ? 0 : 1;
     this._pending.Add(new IrIf(new IrBinary(IrBinaryOp.Less, new IrLocalRef(length), new IrConst(IrType.I32, least)), new IrBlock([Throw(IrExceptionClass.IndexOutOfRangeException)]), null));
-    var created = NewArray(variable.Type, new IrLocalRef(length));
-    IrExpr Old() => this.Read(variable);
+    var created = NewArray(type, new IrLocalRef(length));
     var statements = new List<IrStmt>();
     if (preserve) {
-      var fresh = this.Temporary(variable.Type.Ir, created);
-      if (variable.Type.Element!.Kind == VbaKind.Record)
+      var fresh = this.Temporary(type.Ir, created);
+      if (type.Element!.Kind == VbaKind.Record)
         throw this.Unsupported(line, "ReDim Preserve of an array of records");
-      var kept = new IrConditional(new IrBinary(IrBinaryOp.Less, new IrArrayLength(Old()), new IrLocalRef(length)), new IrArrayLength(Old()), new IrLocalRef(length));
-      statements.Add(this.CopyElements(variable.Type, Old(), new IrLocalRef(fresh), kept));
+      var kept = new IrConditional(new IrBinary(IrBinaryOp.Less, new IrArrayLength(old()), new IrLocalRef(length)), new IrArrayLength(old()), new IrLocalRef(length));
+      statements.Add(this.CopyElements(type, old(), new IrLocalRef(fresh), kept));
       created = new IrLocalRef(fresh);
     }
 
-    statements.Add(this.Write(variable, created));
-    statements.AddRange(this.Allocated(name.Name, true));
+    statements.Add(write(created));
     return statements;
   }
 

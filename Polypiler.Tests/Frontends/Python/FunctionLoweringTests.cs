@@ -53,8 +53,8 @@ public sealed class FunctionLoweringTests {
     Assert.That(PythonOutcome.Interpreted(result.Module!, new PythonCall("f", [3L])), Is.EqualTo("float 1.5"));
   }
 
-  [TestCase("x: list", "error PLY1801: the type hint 'list' of 'x' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K] (K an int, a bool, a str or a plain class), T | None and the classes of the module")]
-  [TestCase("x: None", "error PLY1801: the type hint 'None' of 'x' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K] (K an int, a bool, a str or a plain class), T | None and the classes of the module")]
+  [TestCase("x: list", "error PLY1801: the type hint 'list' of 'x' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K], frozenset[K] (K an int, a bool, a str or a plain class), T | None and the classes of the module")]
+  [TestCase("x: None", "error PLY1801: the type hint 'None' of 'x' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K], frozenset[K] (K an int, a bool, a str or a plain class), T | None and the classes of the module")]
   [TestCase("x: 'float'", null)]
   public void ParameterHints_AreTheSupportedTypes(string parameter, string? diagnostic) {
     var source = $"def f({parameter}) -> float:\n    return x + 1\n";
@@ -104,12 +104,13 @@ public sealed class FunctionLoweringTests {
   [Test]
   public void UnsupportedReturnHint_IsRefused()
     => Assert.That(PythonSnippet.Refusals("def f(x: int) -> set[float]:\n    return x\n"),
-      Has.Some.Contains("error PLY1801: the return type hint 'set[float]' of 'f' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K] (K an int, a bool, a str or a plain class), T | None and the classes of the module and None"));
+      Has.Some.Contains("error PLY1801: the return type hint 'set[float]' of 'f' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K], frozenset[K] (K an int, a bool, a str or a plain class), T | None and the classes of the module and None"));
 
   [Test]
-  public void ParameterOfTwoKindsOfCalls_IsTheWiderOne() {
+  public void ParameterOfTwoKindsOfCalls_KeepsEachValuesType() {
+    // An int and a float passed to one parameter keep their own types: a variant (#2010).
     const string source = "def _sq(x):\n    return x * x\n\ndef f(a: int, b: float) -> float:\n    return _sq(a) + _sq(b)\n";
-    Assert.That(PythonSnippet.Module(source).Functions.Single(function => function.Name == "_sq").Parameters.Single().Type, Is.EqualTo(IrType.F64));
+    Assert.That(PythonSnippet.Module(source).Functions.Single(function => function.Name == "_sq").Parameters.Single().Type, Is.EqualTo(IrType.Variant));
     Assert.That(PythonSnippet.Run(source, "f", 3L, 0.5), Is.EqualTo("float 9.25"));
   }
 
@@ -143,7 +144,7 @@ public sealed class FunctionLoweringTests {
     Assert.That(PythonSnippet.Module(accepted).Functions.Select(function => function.Name), Is.EqualTo(new[] { "f" }));
     Assert.That(PythonSnippet.Refusals("import math\nfrom shutil import copy\nX = 1\nasync def g():\n    pass\n\ndef f() -> int:\n    return 1\nprint(X)\n"), Is.EqualTo(new[] {
       "snippet.py(2,1): error PLY1833: 'shutil' is neither part of this import nor in the Python call map",
-      "snippet.py(4,1): error PLY1832: the function value 'g' escapes, or 'g' is a generator or coroutine; only direct calls, nested functions called by name and lambdas passed to the listed built-ins are imported (coroutines: #752)",
+      "snippet.py(4,1): error PLY1832: the function value 'g' escapes, or 'g' is a generator or coroutine; only direct calls, nested functions called by name, lambdas passed to the listed built-ins and functions passed to a callback parameter are imported (coroutines: #752)",
       "snippet.py(9,1): error PLY1810: statement 'module-level print(X)' is not supported by the Python frontend"
     }));
     Assert.That(PythonSnippet.Refusals("\"\"\"Only a docstring.\"\"\"\n"), Is.EqualTo(new[] {

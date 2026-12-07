@@ -1,5 +1,5 @@
 {
-  "comment": "The scenarios of the IR's host files (#1760, ADR 0010). Each runs in a fresh directory of its own. A step opens (mode r, w, a or x; binary or a text encoding and newline handling), reads, reads a line, writes text, bytes (hex) or UTF-16 code units (hex, for a lone surrogate), closes, tests for or removes a path. golden/files.golden.json holds what CPython does with each step, recorded by record_files.py.",
+  "comment": "The scenarios of the IR's host files (#1760, ADR 0010). Each runs in a fresh directory of its own. A step opens (mode r, w, a or x; binary or a text encoding and newline handling), reads, reads a line, writes text, bytes (hex) or UTF-16 code units (hex, for a lone surrogate), closes, tests for or removes a path, makes, removes or lists a directory, or gives the size of a file (#1942). golden/files.golden.json holds what CPython does with each step, recorded by record_files.py.",
   "scenarios": [
     {
       "name": "write-universal",
@@ -356,6 +356,58 @@
         { "op": "open", "file": "b", "path": "t.bin", "mode": "r", "binary": true },
         { "op": "write", "file": "b", "bytes": "00" },
         { "op": "close", "file": "b" }
+      ]
+    },
+    {
+      "name": "directories",
+      "steps": [
+        { "op": "listdir", "path": "." },
+        { "op": "mkdir", "path": "d" },
+        { "op": "exists", "path": "d" },
+        { "op": "listdir", "path": "d" },
+        { "op": "mkdir", "path": "d/e" },
+        { "op": "open", "file": "f", "path": "d/f.txt", "mode": "w", "encoding": "utf-8", "newline": "lf" },
+        { "op": "write", "file": "f", "text": "abc\n" },
+        { "op": "close", "file": "f" },
+        { "op": "open", "file": "z", "path": "d/z.txt", "mode": "w", "encoding": "utf-8", "newline": "lf" },
+        { "op": "close", "file": "z" },
+        { "op": "listdir", "path": "d" },
+        { "op": "listdir", "path": "." },
+        { "op": "size", "path": "d/f.txt" },
+        { "op": "size", "path": "d/z.txt" },
+        { "op": "remove", "path": "d/f.txt" },
+        { "op": "remove", "path": "d/z.txt" },
+        { "op": "rmdir", "path": "d/e" },
+        { "op": "listdir", "path": "d" },
+        { "op": "rmdir", "path": "d" },
+        { "op": "exists", "path": "d" }
+      ]
+    },
+    {
+      "name": "directory-errors",
+      "steps": [
+        { "op": "mkdir", "path": "d" },
+        { "op": "mkdir", "path": "d" },
+        { "op": "mkdir", "path": "m/n" },
+        { "op": "open", "file": "f", "path": "t.txt", "mode": "w", "encoding": "utf-8", "newline": "lf" },
+        { "op": "close", "file": "f" },
+        { "op": "mkdir", "path": "t.txt" },
+        { "op": "mkdir", "path": "t.txt/x" },
+        { "op": "listdir", "path": "t.txt" },
+        { "op": "listdir", "path": "m" },
+        { "op": "listdir", "path": "t.txt/x" },
+        { "op": "size", "path": "d" },
+        { "op": "size", "path": "m.txt" },
+        { "op": "size", "path": "t.txt/x" },
+        { "op": "mkdir", "path": "d/e" },
+        { "op": "rmdir", "path": "d" },
+        { "op": "rmdir", "path": "m" },
+        { "op": "rmdir", "path": "t.txt" },
+        { "op": "rmdir", "path": "t.txt/x" },
+        { "op": "remove", "path": "d" },
+        { "op": "rmdir", "path": "d/e" },
+        { "op": "rmdir", "path": "d" },
+        { "op": "remove", "path": "t.txt" }
       ]
     }
   ]

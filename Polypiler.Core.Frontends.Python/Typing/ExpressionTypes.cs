@@ -27,12 +27,24 @@ internal sealed record Scope(ModuleModel Module, FunctionModel? Function, IReadO
 
   /// <summary>The class a name of a class node binds: of the module, imported from a module of the import, or a built-in exception.</summary>
   public ClassModel? Class(PyNode name) {
+    if (Classes.IsStructError(this.Module, name, this.Resolve))
+      return Classes.Builtin("error");
+    if (name.Is("Attribute"))
+      return Classes.Named(this.Module, name);
+
     var id = name.Text("id")!;
     if (this.Module.Imports.TryGetValue(id, out var binding))
       return binding.User is { } user && binding.Name is { } imported ? user.Classes.GetValueOrDefault(imported) : null;
 
     return Classes.Of(this.Module, id);
   }
+
+  /// <summary>The class a class reference names (#1955): a name bound to a class, or <c>m.C</c> of a module of the import; <see langword="null"/> for any other.</summary>
+  public ClassModel? ClassNamed(PyNode node) => node.Kind switch {
+    "Name" when this.Resolve(node) == Binding.Class => this.Class(node),
+    "Attribute" when this.UserModule(node.Node("value")!) is { } user => user.Classes.GetValueOrDefault(node.Text("attr")!),
+    _ => null
+  };
 
   /// <summary>The function a name of a function node binds: of the module, nested, or imported from a module of the import.</summary>
   public FunctionModel? FunctionNamed(PyNode name) {
@@ -44,6 +56,15 @@ internal sealed record Scope(ModuleModel Module, FunctionModel? Function, IReadO
       _ => null
     };
   }
+
+  /// <summary>
+  /// The base whose methods <c>super()</c> reaches (#1933): of the class of the method the call is in,
+  /// for <c>super()</c> without arguments in an instance method of a plain class with a base;
+  /// <see langword="null"/> for any other expression.
+  /// </summary>
+  public ClassModel? SuperClass(PyNode owner)
+    => owner is { Kind: "Call" } call && call.Node("func") is { Kind: "Name" } callee && callee.Text("id") == "super" && call.Nodes("args").Count == 0 && call.Nodes("keywords").Count == 0
+      && this.Resolve(callee) == Binding.Unknown && this.Function is { Parent: null, IsStatic: false, Owner: { Kind: ClassKind.Plain, Base: { } @base } } ? @base : null;
 
   /// <summary>The module of the import an attribute's owner names: <c>helper</c> of <c>helper.f</c>.</summary>
   public ModuleModel? UserModule(PyNode owner)
@@ -110,9 +131,9 @@ internal static class ExpressionTypes {
       case "BoolOp":
         var values = expression.Nodes("values");
         // Of `or`, an operand before the last is the value only where it is true, so not None.
-        return Joined(values.Select((value, index) => index < values.Count - 1 && expression.Operator() == "Or" ? Truthy(Of(value, scope)) : Of(value, scope)), united: true);
+        return Either(values.Select((value, index) => index < values.Count - 1 && expression.Operator() == "Or" ? Truthy(Of(value, scope)) : Of(value, scope)));
       case "IfExp":
-        return Joined([Inner("body"), Inner("orelse")], united: true);
+        return Either([Inner("body"), Inner("orelse")]);
       case "NamedExpr":
         return Inner("value");
       case "List":
@@ -135,12 +156,18 @@ internal static class ExpressionTypes {
         return PyType.Set(Inner("elt"));
       case "Subscript":
         return Subscript(expression, scope);
+      case "Attribute" when expression.Text("attr") is "__name__" or "__qualname__" && IsTypeCall(expression.Node("value")!, scope):
+        return PyType.Str;
       case "Attribute":
         return Attribute(expression, scope);
+      case "Call" when IsTypeCall(expression.Node("func")!, scope):
+        return Of(expression.Node("func")!.Nodes("args")[0], scope);
       case "Call":
         return Call(expression, scope);
       case "JoinedStr":
         return PyType.Str;
+      case "Lambda":
+        return LambdaValue(expression, scope);
       default:
         return PyType.Unknown;
     }
@@ -156,28 +183,55 @@ internal static class ExpressionTypes {
     if (scope.Variable(name) is { } variable)
       return variable.Type;
 
+    // A function of the import read as a value, which the subset check let through only as a callback (#1911).
+    if (scope.FunctionNamed(name) is { IsGenerator: false } function)
+      return FunctionValue(function);
+
     var id = name.Text("id")!;
     return scope.Resolve(name) switch {
       Binding.Constant => scope.Module.Constants.TryGetValue(id, out var constant) ? constant.Type : PyType.Unknown,
       Binding.Global => scope.Module.GlobalVariables[id].Type,
       Binding.Import when LibraryCallMap.ValueType(scope.Module.Imports[id], null) is { } library => library,
       Binding.Import when scope.Module.Imports[id] is { User: { } user, Name: { } imported } && user.Constants.TryGetValue(imported, out var value) => value.Type,
+      // A rich comparison that declines (#1946) gives no truth value: it is typed as None, which makes the result optional.
+      Binding.BuiltIn when id == "NotImplemented" => PyType.None,
       _ => PyType.Unknown
     };
   }
 
+  /// <summary>
+  /// The type of a lambda as a value (#1920), which the subset check let through only as a callback: its
+  /// parameters' types, those of the calls through the parameter it is passed to, and its body's.
+  /// </summary>
+  private static PyType LambdaValue(PyNode lambda, Scope scope)
+    => PyType.Function([.. lambda.Node("args")!.Nodes("args").Select(parameter => scope.Bound[parameter].Type)], Of(lambda.Node("body")!, scope), [], [lambda]);
+
+  /// <summary>Whether a node is a call of the built-in <c>type</c> with one argument (#1927).</summary>
+  public static bool IsTypeCall(PyNode node, Scope scope)
+    => node.Is("Call") && node.Node("func") is { Kind: "Name" } callee && callee.Text("id") == "type" && scope.Resolve(callee) == Binding.Unknown
+      && node.Nodes("args").Count == 1;
+
+  /// <summary>The type of a function of the import as a value: its parameters' types, its result, and itself as the one function it can be.</summary>
+  public static PyType FunctionValue(FunctionModel function) => PyType.Function([.. function.Arguments.Select(parameter => parameter.Type)], function.Returns, [function]);
+
   /// <summary>The element a value of a type gives when it is indexed or iterated - of a dict its keys; <see langword="null"/> for a type that is no sequence.</summary>
   public static PyType? Element(PyType type) => type.Kind switch {
-    PyKind.List or PyKind.Table or PyKind.Iterator or PyKind.Set or PyKind.File => type.Element,
+    PyKind.List or PyKind.Table or PyKind.Iterator or PyKind.Set or PyKind.File or PyKind.Cursor or PyKind.Range => type.Element,
     PyKind.Dict => type.Key,
     PyKind.Str => PyType.Str,
     PyKind.Bytes or PyKind.ByteArray => PyType.Int,
+    // An object iterates what its __iter__ gives (#1946).
+    PyKind.Object when type.Class!.Kind == ClassKind.Plain && type.Class.Method("__iter__") is { } iterate => iterate.Returns.Kind == PyKind.Iterator ? iterate.Returns.Element : PyType.Unknown,
     PyKind.Tuple when type.Items.Count > 0 && type.Items.All(item => item == type.Items[0]) => type.Items[0],
     PyKind.Unknown => PyType.Unknown,
     _ => null
   };
 
   private static PyType Subscript(PyNode subscript, Scope scope) {
+    // A variable of the host's environment (#1931).
+    if (scope.LibraryModule(subscript.Node("value")!) == "os.environ")
+      return PyType.Str;
+
     var target = Of(subscript.Node("value")!, scope);
     var index = subscript.Node("slice")!;
     if (index.Is("Slice"))
@@ -194,6 +248,9 @@ internal static class ExpressionTypes {
     if (target.Kind == PyKind.Dict)
       return target.Element!;
 
+    if (target.Kind == PyKind.StructTime)
+      return PyType.Int;
+
     if (target.Kind == PyKind.Object && target.Class!.Method("__getitem__") is { } getter)
       return getter.Returns;
 
@@ -209,6 +266,10 @@ internal static class ExpressionTypes {
     if (owner.Is("Name") && scope.Resolve(owner) == Binding.Class && scope.Class(owner) is { IsEnum: true } enumeration)
       return enumeration.Members.Any(member => member.Name == name) ? PyType.Enum(enumeration) : PyType.Unknown;
 
+    // A class attribute read through the class (#1933).
+    if (owner.Is("Name") && scope.Resolve(owner) == Binding.Class && scope.Class(owner) is { } declared)
+      return declared.ClassAttribute(name)?.Type ?? PyType.Unknown;
+
     if (scope.UserModule(owner) is { } user && user.Constants.TryGetValue(name, out var constant))
       return constant.Type;
 
@@ -222,6 +283,9 @@ internal static class ExpressionTypes {
     if (type.Kind == PyKind.File)
       return name == "closed" ? PyType.Bool : PyType.Unknown;
 
+    if (type.Kind == PyKind.StructTime)
+      return PyStructTime.Attribute(type, name) ?? PyType.Unknown;
+
     if (Files.OsErrorAttribute(type, name) is { } error)
       return error;
 
@@ -233,6 +297,9 @@ internal static class ExpressionTypes {
 
     if (type.Class!.Field(name) is { } field)
       return field.Type;
+
+    if (type.Class.ClassAttribute(name) is { } shared)
+      return shared.Type;
 
     return type.Class.Method(name) is { IsProperty: true } property ? property.Returns : PyType.Unknown;
   }
@@ -251,12 +318,16 @@ internal static class ExpressionTypes {
     if (scope.FunctionNamed(callee) is { } function)
       return function.Returns;
 
+    // A call through a callback parameter returns what the functions it holds return.
+    if (scope.Variable(callee) is { Type.Kind: PyKind.Function } callback)
+      return callback.Type.Element!;
+
     if (binding is Binding.Class or Binding.Import && scope.Class(callee) is { } type)
       return type.IsEnum ? PyType.Enum(type) : PyType.Object(type);
 
     if (binding == Binding.Import && scope.Module.Imports[name] is { User: null } library)
       return library.Module == "math" && library.Name is { } mathName ? LibraryCallMap.MathResult(mathName) ?? PyType.Unknown
-        : library.Module == "struct" ? StructResult(library.Name!, arguments) : LibraryCallMap.HostResult(library.Module, library.Name!) ?? PyType.Unknown;
+        : library.Module == "struct" ? StructResult(library.Name!, arguments) : HostCall(library.Module, library.Name!, arguments, scope);
 
     if (binding != Binding.BuiltIn)
       return PyType.Unknown;
@@ -265,12 +336,19 @@ internal static class ExpressionTypes {
     PyType First() => types.Count > 0 ? types[0] : PyType.Unknown;
     PyType ElementOfFirst() => Element(First()) ?? PyType.Unknown;
     switch (name) {
-      case "int" or "round" or "len" or "ord":
+      case "int" or "round" or "len" or "ord" or "hash":
         return PyType.Int;
       case "float":
         return PyType.Float;
-      case "bool" or "any" or "all" or "isinstance":
+      case "bool" or "any" or "all" or "isinstance" or "hasattr":
         return PyType.Bool;
+      case "getattr":
+        // Of a module by a constant name (#2052): the attribute where every platform has it, the default where none has.
+        return AttributeTest.Of(call, scope.Module, scope.Resolve) switch {
+          { Where: PyPlatforms.All } test => Of(test.Read(call), scope),
+          { Where: PyPlatforms.None, Default: { } fallback } => Of(fallback, scope),
+          _ => PyType.Unknown
+        };
       case "str" or "chr" or "repr" or "format":
         return PyType.Str;
       case "bytes":
@@ -289,14 +367,23 @@ internal static class ExpressionTypes {
       case "divmod" when types.Count == 2:
         var quotient = Binary("FloorDiv", types[0], types[1], arguments[1]);
         return PyType.Tuple([quotient, quotient]);
+      case "dict" when call.Nodes("keywords") is { Count: > 0 } named:
+        // dict(k=v, …) and dict(m, k=v, …) (#2058): keys of str; the values of a mapping of str keys joined with the keywords'.
+        var keyed = PyType.Dict(PyType.Str, Joined(named.Select(keyword => Of(keyword.Node("value")!, scope)), true, true));
+        return types.Count == 0 ? keyed : First() is { Kind: PyKind.Dict, Key.Kind: PyKind.Str } mapping ? PyTypes.Unite(mapping, keyed) ?? PyType.Unknown : keyed;
       case "dict":
         return types.Count == 0 ? PyType.Dict(PyType.Unknown, PyType.Unknown) : First().Kind == PyKind.Dict ? First() : PyType.Unknown;
-      case "set":
-        return types.Count == 0 ? PyType.Set(PyType.Unknown) : Element(First()) is { } member ? PyType.Set(member) : PyType.Unknown;
+      case "set" or "frozenset":
+        var frozen = name == "frozenset";
+        return types.Count == 0 ? PyType.Set(PyType.Unknown, frozen) : Element(First()) is { } member ? PyType.Set(member, frozen) : PyType.Unknown;
       case "list" or "sorted":
         return types.Count == 0 ? PyType.List(PyType.Unknown) : Element(First()) is { } element ? PyType.List(element.Kind == PyKind.Bool && First().IsBytes ? PyType.Int : element) : PyType.Unknown;
       case "reversed":
         return Element(First()) is { } reversed ? PyType.Iterator(reversed) : PyType.Unknown;
+      case "iter":
+        return First().Kind == PyKind.Cursor ? First() : Element(First()) is { } stepped ? PyType.Cursor(stepped) : PyType.Unknown;
+      case "next":
+        return First().Kind is PyKind.Cursor or PyKind.Iterator or PyKind.Range ? First().Element! : PyType.Unknown;
       case "tuple":
         return First().Kind == PyKind.Tuple ? First() : PyType.Unknown;
       case "sum":
@@ -309,7 +396,7 @@ internal static class ExpressionTypes {
 
         return Joined(types);
       case "range":
-        return PyType.Iterator(PyType.Int);
+        return PyType.Range;
       case "enumerate":
         return PyType.Iterator(PyType.Tuple([PyType.Int, ElementOfFirst()]));
       case "zip" when types.Count == 2:
@@ -334,20 +421,38 @@ internal static class ExpressionTypes {
     _ => PyType.Unknown
   };
 
+  /// <summary>
+  /// The result of a function of the host: <c>os.getenv</c> and <c>os.environ.get</c> an optional
+  /// <c>str</c>, a <c>str</c> with a <c>str</c> default (#1931); <c>os.fspath</c> its argument's type.
+  /// </summary>
+  private static PyType HostCall(string module, string name, IReadOnlyList<PyNode> arguments, Scope scope) => (module, name) switch {
+    ("os", "getenv") or ("os.environ", "get") when arguments.Count == 2 => Of(arguments[1], scope).Kind switch {
+      PyKind.Str => PyType.Str,
+      PyKind.None => PyType.Optional(PyType.Str),
+      _ => PyType.Unknown
+    },
+    ("os", "fspath") when arguments.Count == 1 => Of(arguments[0], scope) is { Kind: PyKind.Str or PyKind.Bytes } path ? path : PyType.Unknown,
+    _ => LibraryCallMap.HostResult(module, name) ?? PyType.Unknown
+  };
+
   private static PyType Method(PyNode call, PyNode callee, Scope scope) {
     var owner = callee.Node("value")!;
     var name = callee.Text("attr")!;
     var arguments = call.Nodes("args");
     if (scope.LibraryModule(owner) is { } library)
       return library == "math" ? LibraryCallMap.MathResult(name) ?? PyType.Unknown : library == "struct" ? StructResult(name, arguments)
-        : LibraryCallMap.HostResult(library, name) ?? PyType.Unknown;
+        : HostCall(library, name, arguments, scope);
 
     if (scope.UserModule(owner) is { } user)
       return user.Functions.TryGetValue(name, out var function) ? function.Returns
         : user.Classes.TryGetValue(name, out var type) ? (type.IsEnum ? PyType.Enum(type) : PyType.Object(type)) : PyType.Unknown;
 
+    // A static method, or an instance method of a base called with its object, B.m(self) (#1933).
     if (owner.Is("Name") && scope.Resolve(owner) == Binding.Class)
-      return scope.Class(owner)?.Method(name) is { IsStatic: true } method ? method.Returns : PyType.Unknown;
+      return scope.Class(owner)!.Method(name) is { IsProperty: false } method ? method.Returns : PyType.Unknown;
+
+    if (scope.SuperClass(owner) is { } @base)
+      return @base.Method(name) is { IsProperty: false, IsStatic: false } inherited ? inherited.Returns : PyType.Unknown;
 
     if (owner.Is("Name") && owner.Text("id") == "int" && scope.Resolve(owner) == Binding.BuiltIn)
       return name == "from_bytes" ? PyType.Int : PyType.Unknown;
@@ -369,6 +474,7 @@ internal static class ExpressionTypes {
       (PyKind.Dict, "setdefault") => receiver.Element!,
       (PyKind.Dict or PyKind.Set, "clear" or "update") or (PyKind.Set, "add" or "remove" or "discard") => PyType.None,
       (PyKind.Str, "encode") => PyType.Bytes,
+      (PyKind.Bytes or PyKind.ByteArray, "decode") => PyType.Str,
       (PyKind.Str, "join" or "replace" or "strip" or "lstrip" or "rstrip" or "format") => PyType.Str,
       (PyKind.Str, "split" or "rsplit" or "splitlines") => PyType.List(PyType.Str),
       (PyKind.Str, "startswith" or "endswith") => PyType.Bool,
@@ -430,6 +536,14 @@ internal static class ExpressionTypes {
   /// <param name="types">The types.</param>
   /// <param name="partial">Whether an unknown type is left out instead, as the elements of a list display whose other elements tell.</param>
   /// <param name="united">Whether values of several scalar types are a variant (<see cref="PyTypes.Unite"/>), as the result of a conditional expression is.</param>
+  /// <summary>
+  /// The type of a value that is one of several operands as it stands, as a conditional expression and
+  /// <c>and</c>/<c>or</c> give one (#1985): an int and a float are no float but a variant; unknown where
+  /// an operand is unknown or no type holds them all.
+  /// </summary>
+  private static PyType Either(IEnumerable<PyType> types)
+    => types.Aggregate((PyType?)PyType.Unknown, (joined, type) => joined is null || type.Kind == PyKind.Unknown ? null : PyTypes.Either(joined, type)) ?? PyType.Unknown;
+
   public static PyType Joined(IEnumerable<PyType> types, bool partial = false, bool united = false) {
     PyType? result = PyType.Unknown;
     foreach (var type in types) {
