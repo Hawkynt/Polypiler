@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Polypiler.Core;
+using Polypiler.Tooling.Corpus;
 using Polypiler.Tooling.Toolchains;
 
 namespace Polypiler.Tooling.Ci;
@@ -10,8 +11,13 @@ namespace Polypiler.Tooling.Ci;
 /// <summary>What one run of <see cref="CiAudit"/> found.</summary>
 /// <param name="Layers">One line per valid layer file: its file, job, toolchains and acceptance tests.</param>
 /// <param name="Categories">The number of categories of the category file.</param>
-/// <param name="Problems">Every <c>PLY0075</c> and <c>PLY0076</c>, in the order the checks ran.</param>
-public sealed record CiAuditResult(IReadOnlyList<string> Layers, int Categories, IReadOnlyList<Diagnostic> Problems);
+/// <param name="Problems">Every <c>PLY0075</c> and <c>PLY0076</c>, and the <c>PLY0026</c> of an invalid corpus matrix, in the order the checks ran.</param>
+public sealed record CiAuditResult(IReadOnlyList<string> Layers, int Categories, IReadOnlyList<Diagnostic> Problems) {
+
+  /// <summary>What the audit points out without failing: the fixtures of the corpus matrix that run in one language while no pair exists.</summary>
+  public IReadOnlyList<string> Notices { get; init; } = [];
+
+}
 
 /// <summary>
 /// <c>polypiler-tooling ci audit</c>: holds the layer files, the workflow, the toolchain lock, the test
@@ -55,11 +61,37 @@ public static class CiAudit {
       problems.AddRange(CheckCategory(category, workflow, tests));
 
     problems.AddRange(AdrNumbering.Check(root));
+    var notices = CheckMatrix(root, lockKeys, problems);
     var lines = layers.Select(layer => {
       var count = tests.Count(test => test.Layers.Contains(TestEntry.LayerPrefix + layer.Name));
       return $"layer {layer.Name}: {layer.File}, job {layer.Job}, toolchains {string.Join(" ", layer.Toolchains)}, {count} acceptance tests";
     });
-    return new([.. lines], categories.Count, problems);
+    return new([.. lines], categories.Count, problems) { Notices = notices };
+  }
+
+  /// <summary>
+  /// The corpus matrix of a repository that has one (#30): valid against its schema, the corpus and the
+  /// lock, and the minimum-pairs rule - notices while no pair exists, <c>PLY0076</c> once one does.
+  /// </summary>
+  private static IReadOnlyList<string> CheckMatrix(string root, IReadOnlySet<string> lockKeys, List<Diagnostic> problems) {
+    if (!File.Exists(Path.Combine(root, CorpusMatrix.RepositoryPath)))
+      return [];
+
+    CorpusManifest corpus;
+    try {
+      corpus = CorpusManifest.Load(Path.Combine(root, CorpusManifest.RepositoryPath));
+    } catch (CorpusException exception) {
+      problems.AddRange(exception.Diagnostics);
+      return [];
+    }
+
+    problems.AddRange(CorpusMatrix.Load(root, corpus, lockKeys, out var matrix));
+    if (matrix is null)
+      return [];
+
+    var (notices, errors) = matrix.MinimumPairs();
+    problems.AddRange(errors);
+    return notices;
   }
 
   private static HashSet<string> LockKeys(string root) {

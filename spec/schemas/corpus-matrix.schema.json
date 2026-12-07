@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Hawkynt/Polypiler/spec/schemas/corpus-matrix.schema.json",
+  "title": "Polypiler corpus matrix",
+  "description": "tooling/corpus/matrix.yaml, written in YAML: what the full cross-corpus layer (job layer-corpus) runs for each pinned fixture - its own vectors in its source language, then every registered translation pair. 'polypiler-tooling ci audit' also requires every fixture to be an ID of tooling/corpus/corpus.yaml, every toolchain a key of tooling/toolchains.lock, the entries sorted by fixture and the pairs by 'to' then 'targetProfile'.",
+  "type": "object",
+  "required": ["schema", "entries"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": 1 },
+    "entries": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/entry" }
+    }
+  },
+  "$defs": {
+    "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$" },
+    "entry": {
+      "type": "object",
+      "required": ["fixture", "source", "pairs"],
+      "additionalProperties": false,
+      "properties": {
+        "fixture": {
+          "description": "A fixture ID of tooling/corpus/corpus.yaml.",
+          "$ref": "#/$defs/name"
+        },
+        "source": {
+          "description": "How the fixture's own vectors run in its source language.",
+          "type": "object",
+          "required": ["language", "profile", "toolchain", "harness"],
+          "additionalProperties": false,
+          "properties": {
+            "language": { "description": "The language as polypiler's --from names it.", "$ref": "#/$defs/name" },
+            "profile": { "description": "The source profile.", "$ref": "#/$defs/name" },
+            "toolchain": { "description": "The key of tooling/toolchains.lock the harness runs on.", "$ref": "#/$defs/name" },
+            "harness": {
+              "description": "The harness, a path in the repository: run as '<toolchain> <harness> <path of the fixture file>', it prints one line per vector and last '<n> vectors, <m> failed', and exits 0 only when m is 0 and n is at least 1.",
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._/-]+$"
+            }
+          }
+        },
+        "pairs": {
+          "description": "The translation pairs registered for the fixture.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["to", "targetProfile", "exports", "issue"],
+            "additionalProperties": false,
+            "properties": {
+              "to": { "description": "The target language as polypiler's --to names it.", "$ref": "#/$defs/name" },
+              "targetProfile": { "description": "The target profile.", "$ref": "#/$defs/name" },
+              "exports": { "description": "The symbols the pair exports and verifies.", "type": "array", "items": { "type": "string", "minLength": 1 } },
+              "issue": { "description": "The backlog ID of the e2e issue that registered the pair.", "type": "string", "pattern": "^[A-Z0-9]+(-[A-Z0-9]+)*$" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

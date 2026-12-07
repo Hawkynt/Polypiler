@@ -226,6 +226,11 @@ internal sealed class ClassCollector(ModuleModel module, List<Diagnostic> diagno
         case ClassKind.Dataclass or ClassKind.NamedTuple when member.Is("AnnAssign"):
           this.Field(type, member);
           break;
+        // typing.NamedTuple refuses to have the members of its protocol replaced (#2099).
+        case ClassKind.NamedTuple when member.Is("FunctionDef") && member.Text("name") is "_replace" or "_make" or "_asdict" or "_fields" or "__new__" or "__init__":
+          diagnostics.Add(module.File.At(member, PythonFrontend.UnsupportedClassDescriptor,
+            $"'def {member.Text("name")} in the NamedTuple {type.Name}' is not supported by the Python frontend: CPython raises AttributeError('Cannot overwrite NamedTuple attribute {member.Text("name")}')"));
+          break;
         case ClassKind.Plain when ClassAttributeValue(member) is { } attribute:
           this.ClassAttribute(type, attribute.Name, attribute.Value, member);
           break;
@@ -238,6 +243,15 @@ internal sealed class ClassCollector(ModuleModel module, List<Diagnostic> diagno
           break;
       }
     }
+
+    // A NamedTuple is a tuple (#2099): its text, length, items and copies are methods of the class.
+    if (type.Kind == ClassKind.NamedTuple && diagnostics.Count == before)
+      foreach (var generated in NamedTupleMembers.Of(type, statement, module.File, module.Node)) {
+        if (generated.Is("FunctionDef"))
+          this.Method(type, generated);
+        else
+          this.ClassAttribute(type, "_fields", generated.Node("value")!, generated);
+      }
 
     if (type.Kind == ClassKind.Plain && type.Methods.GetValueOrDefault("__init__") is { } init)
       this.Attributes(type, init);

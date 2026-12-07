@@ -73,6 +73,34 @@ public sealed class LicensesCommandTests {
   }
 
   [Test]
+  public void CorpusScan_TakesTheNoticesOfTheAdapterAuditsOfTheRepository_AndRefusesAnInvalidAudit() {
+    var commit = new string('a', 40);
+    var licence = File.ReadAllBytes(Path.Combine(PrototypeFixture.RepositoryRoot, "LICENSE"));
+    var model = "weights\n"u8.ToArray();
+    var notice = "MIT\n"u8.ToArray();
+    Scratch.Write(this._root, CorpusManifest.RepositoryPath, $"schema: 1\nrepositories:\n  - {{ name: o/r, url: 'https://example.invalid/r.git', commit: {commit}, licence: LGPL-3.0-or-later, licenceFiles: [LICENSE] }}\nfixtures:\n  - {{ id: o.model, repository: o/r, path: m.bin, export: m, dependencies: [], run: [sha256sum, '{{file}}'], vectors: {{ kind: published, source: audit }}, licence: MIT, determinism: deterministic, tolerance: exact, profiles: [] }}\n");
+    Scratch.Write(this._root, CorpusLock.RepositoryPath, new CorpusLock([
+      new("o/r", commit, "LICENSE", CorpusLockEntry.Hash(licence), licence.Length),
+      new("o/r", commit, "NOTICE.txt", CorpusLockEntry.Hash(notice), notice.Length),
+      new("o/r", commit, "m.bin", CorpusLockEntry.Hash(model), model.Length)]).ToJson());
+    Scratch.Write(this._root, $"corpus/upstream/o/r@{commit}/LICENSE", licence);
+    Scratch.Write(this._root, $"corpus/upstream/o/r@{commit}/NOTICE.txt", notice);
+    Scratch.Write(this._root, $"corpus/upstream/o/r@{commit}/m.bin", model);
+    var (exitCode, _, error) = this.Run("scan", "--mode", "corpus");
+    Assert.That((exitCode, error.Contains("PLY0024", StringComparison.Ordinal)), Is.EqualTo((8, true)), error);
+
+    Directory.CreateDirectory(Path.Combine(this._root, "spec", "adapters", "no-audit"));
+    Scratch.Write(this._root, "spec/adapters/up/licence-audit.yaml", $"schema: 1\nrepository: o/r\ncommit: {commit}\nclearance: {{ status: pending, adr: null, date: null }}\nrecords:\n  - path: m.bin\n    kind: model\n    sha256: '{CorpusLockEntry.Hash(model)}'\n    bytes: {model.Length}\n    licence: MIT\n    origin: {{ project: up, url: 'https://example.org/up', licence: MIT, notice: NOTICE.txt }}\n    obligations: [notice]\n    decision: usable\n    usedBy: [ADP-NCNN-SHIM]\n    reviewer: owner\n    reviewedAt: 2026-11-14\nexternal: []\n");
+    (exitCode, _, error) = this.Run("scan", "--mode", "corpus");
+    Assert.That((exitCode, error), Is.EqualTo((0, "")));
+    Assert.That(File.ReadAllText(Path.Combine(this._root, "artifacts", "licenses", "report.json")), Does.Contain($"\"path\": \"o/r@{commit}/m.bin\",\n    \"licence\": \"MIT\",\n    \"source\": \"notice\""));
+
+    Scratch.Write(this._root, "spec/adapters/up/licence-audit.yaml", "schema: 1\n");
+    (exitCode, _, error) = this.Run("scan", "--mode", "corpus");
+    Assert.That((exitCode == 0, error.Contains("PLY0950", StringComparison.Ordinal)), Is.EqualTo((false, true)), error);
+  }
+
+  [Test]
   public void CorpusScanWithoutManifest_IsPly0026() {
     var (exitCode, _, error) = this.Run("scan", "--mode", "corpus");
     Assert.That((exitCode, error.Contains("PLY0026", StringComparison.Ordinal)), Is.EqualTo((1, true)), error);

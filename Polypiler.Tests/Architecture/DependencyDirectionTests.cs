@@ -52,6 +52,7 @@ public sealed class DependencyDirectionTests {
     "Polypiler.Core.Frontends.Batch",
     "Polypiler.Core.Frontends.CSharp",
     "Polypiler.Core.Frontends.Cpp",
+    "Polypiler.Core.Frontends.Elf",
     "Polypiler.Core.Frontends.Go",
     "Polypiler.Core.Frontends.JavaScript",
     "Polypiler.Core.Frontends.Jvm",

@@ -291,7 +291,7 @@ codes:
     rule: corpus.manifest
     area: infrastructure
     owner: INFRA-CORPUS
-    surfaces: "standard error of polypiler-tooling corpus import, verify and discover; reasons include a schema violation of corpus.yaml or corpus.lock.json, a fixture naming an undeclared repository, a duplicated fixture ID, an absolute path or one containing '..', a file under corpus/upstream that is not in the lock, a file not yet in the lock and an unknown fixture or repository asked for; also standard error of polypiler-tooling licenses scan and licenses inventory with the reasons 'licence policy: <detail>' (tooling/licensing/policy.yaml or its DECISIONS.md), 'licence declarations: <detail>' (licences.yaml of a scanned tree) and 'licence inventory: <detail>' (tooling/licensing/third-party.yaml); also standard error of polypiler-tooling rebuild check and rebuild compare with the reason 'rebuild ignore: <detail>' for a tooling/ci/rebuild-ignore.yaml that is not schema 1, has an unknown key, an entry without its reason or a manifest pointer that is not an RFC 6901 pointer below the root"
+    surfaces: "standard error of polypiler-tooling corpus import, verify and discover; reasons include a schema violation of corpus.yaml or corpus.lock.json, a fixture naming an undeclared repository, a duplicated fixture ID, an absolute path or one containing '..', a file under corpus/upstream that is not in the lock, a file not yet in the lock and an unknown fixture or repository asked for; also standard error of polypiler-tooling licenses scan and licenses inventory with the reasons 'licence policy: <detail>' (tooling/licensing/policy.yaml or its DECISIONS.md), 'licence declarations: <detail>' (licences.yaml of a scanned tree) and 'licence inventory: <detail>' (tooling/licensing/third-party.yaml); also standard error of polypiler-tooling rebuild check and rebuild compare with the reason 'rebuild ignore: <detail>' for a tooling/ci/rebuild-ignore.yaml that is not schema 1, has an unknown key, an entry without its reason or a manifest pointer that is not an RFC 6901 pointer below the root; and of polypiler-tooling ci audit for tooling/corpus/matrix.yaml ('tooling/corpus/matrix.yaml: <reason>'): a schema violation, an empty matrix, an unknown fixture or toolchain, entries not sorted by fixture or pairs not sorted by to and targetProfile"
   - code: PLY0027
     severity: error
     exit: EnvironmentError
@@ -300,7 +300,7 @@ codes:
     rule: golden.lock
     area: infrastructure
     owner: INFRA-INTEGRITY
-    surfaces: "standard error of polypiler-tooling integrity check and seal; reasons are 'hash differs from the golden lock', 'not in the golden lock', 'missing on disk', 'changed together with '<file>'[, ...] in commit <sha>', 'no entry in tests/fixtures/golden.changes/', 'the entry is in the frozen tests/fixtures/golden.changes.md; put it in a file of its own in tests/fixtures/golden.changes/', 'the entry in tests/fixtures/golden.changes/ does not name the source '<source>'' and 'not a valid golden lock: <reason>' for tests/fixtures/golden.lock.json itself"
+    surfaces: "standard error of polypiler-tooling integrity check and seal; reasons are 'hash differs from the golden lock', 'not in the golden lock', 'missing on disk', 'changed together with '<file>'[, ...] in commit <sha>', 'no entry in tests/fixtures/golden.changes/', 'the entry is in the frozen tests/fixtures/golden.changes.md; put it in a file of its own in tests/fixtures/golden.changes/', 'the entry in tests/fixtures/golden.changes/ does not name the source '<source>'' and 'not a valid golden lock file: <reason>' for a file below tests/fixtures/golden.lock itself"
   - code: PLY0028
     severity: error
     exit: EnvironmentError
@@ -658,7 +658,7 @@ codes:
     rule: ci.unrun
     area: infrastructure
     owner: INFRA-CI-CORE
-    surfaces: "standard error of polypiler-tooling ci audit, for a category of tooling/ci/categories.yaml whose step does not run it ('category '<name>' is not run by any step: <reason>') or that has no tests and is not pending, and for a test of the acceptance project without exactly one Layer category, in a layer without a layer file, or requiring a toolchain its layer does not provide"
+    surfaces: "standard error of polypiler-tooling ci audit, for a category of tooling/ci/categories.yaml whose step does not run it ('category '<name>' is not run by any step: <reason>') or that has no tests and is not pending, and for a test of the acceptance project without exactly one Layer category, in a layer without a layer file, or requiring a toolchain its layer does not provide, and for a fixture of tooling/corpus/matrix.yaml that runs in one language only once any pair is registered ('corpus fixture '<id>' runs in one language only (<language>); PRD §7.1 item 7 asks for at least two'; before the first pair the same text is a notice)"
   - code: PLY0077
     severity: error
     exit: EnvironmentError
@@ -3276,6 +3276,42 @@ codes:
     area: tokenized-basic
     owner: "#1005"
     surfaces: CbmBasicPrgLoader.Load when the file ends where a link or a line number is expected
+  - code: PLY3910
+    severity: error
+    exit: InvalidSource
+    title: byte is no token of the dialect
+    message: "line <n>: byte $<byte> is not a token of dialect '<dialect>'"
+    rule: tokenized-basic.codec.token
+    area: tokenized-basic
+    owner: "#1008"
+    surfaces: "ITokenizedBasicDialect.Detokenize for a byte outside strings, REM and DATA that the dialect's token table does not hold, such as a C128 token in a C64 program; the byte is still listed, as {$XX}"
+  - code: PLY3911
+    severity: error
+    exit: InvalidSource
+    title: character without a PETSCII code
+    message: "line <n>: character U+<code> has no PETSCII code"
+    rule: tokenized-basic.codec.character
+    area: tokenized-basic
+    owner: "#1008"
+    surfaces: "ITokenizedBasicDialect.Tokenize for a character of the listing text outside the PETSCII codes $20-$5F and the lower-case letters, such as an accented letter; the character is left out"
+  - code: PLY3912
+    severity: error
+    exit: InvalidSource
+    title: malformed escape in BASIC text
+    message: "line <n>: malformed escape '<escape>': <reason>"
+    rule: tokenized-basic.codec.escape
+    area: tokenized-basic
+    owner: "#1008"
+    surfaces: "ITokenizedBasicDialect.Tokenize for an escape that is not {$XX} with two hexadecimal digits or {pi}, an escape of the zero byte, which ends a line, or a { without a closing brace"
+  - code: PLY3913
+    severity: error
+    exit: InvalidSource
+    title: listing line without a line number
+    message: "listing line <n>: expected a line number from 0 to 63999"
+    rule: tokenized-basic.codec.number
+    area: tokenized-basic
+    owner: "#1008"
+    surfaces: CbmBasicListing.FromText for a line of the listing that does not start with a line number from 0 to 63999; the line is left out
   - code: PLY3935
     severity: error
     exit: OracleFailure
@@ -3671,7 +3707,6 @@ codes:
     area: machine
     owner: "#942"
     surfaces: Discovery.Run when the instruction budget of DiscoveryOptions is spent; every function is incomplete
-
   - code: PLY4080
     severity: error
     exit: UnsupportedConstruct
@@ -3681,3 +3716,21 @@ codes:
     area: machine
     owner: MACH-BIN-ELF
     surfaces: polypiler translate --to elf for an entry or IR construct outside the freestanding scalar subset
+  - code: PLY4090
+    severity: error
+    exit: InvalidSource
+    title: invalid x86-64 instruction
+    message: "invalid x86-64 instruction in '<file>' at <address>"
+    rule: machine.elf.scalar.instruction
+    area: machine
+    owner: "#1575"
+    surfaces: ELF scalar recovery for an invalid or truncated instruction in the selected function or a direct callee
+  - code: PLY4091
+    severity: error
+    exit: UnsupportedConstruct
+    title: unsupported ELF scalar recovery
+    message: "ELF scalar recovery of '<file>' cannot continue: <detail>"
+    rule: machine.elf.scalar.contract
+    area: machine
+    owner: "#1575"
+    surfaces: ELF scalar recovery for an unsupported image, symbol, call, instruction, stack frame or register dataflow

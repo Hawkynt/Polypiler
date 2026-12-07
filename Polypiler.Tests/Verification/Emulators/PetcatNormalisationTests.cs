@@ -65,6 +65,7 @@ public sealed class PetcatNormalisationTests {
   [TestCase("10 a", "10 A")]
   [TestCase("10 {clr", "10 {CLR")]
   [TestCase("10 {clr}", "10 {clr}")]
+  [TestCase("10 A={pi}", "10 a=~")]
   public void AListing_IsWrittenAsPetcatReadsIt(string listing, string petcat) {
     Assert.That(Petcat.ToPetcatText(listing), Is.EqualTo(petcat));
   }

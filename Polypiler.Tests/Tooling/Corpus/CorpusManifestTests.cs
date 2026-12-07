@@ -245,7 +245,7 @@ public sealed class CorpusManifestTests {
     Assert.That(manifest.Repository("Hawkynt/Hawkynt.github.io")!.LicenceFiles, Is.EqualTo(new[] { "LICENSE", "Cipher/LICENSE" }));
 
     var adler = manifest.Fixture("cipher.checksum.adler32")!;
-    Assert.That(adler.Files, Is.EqualTo(new[] { "Cipher/algorithms/checksum/adler.js", "Cipher/OpCodes.js" }));
+    Assert.That(adler.Files, Is.EqualTo(new[] { "Cipher/algorithms/checksum/adler.js", "Cipher/AlgorithmFramework.js", "Cipher/OpCodes.js" }));
     Assert.That(adler.Licence, Is.EqualTo("LGPL-3.0-or-later"));
   }
 

@@ -57,7 +57,19 @@ public sealed class VBScriptVariantBuiltinsTests {
     new object?[] { "On Error Resume Next : x = Array(Null)(0)\n n = Sqr(x) : F = F & Err.Number : Err.Clear\n n = Log(x) : F = F & Err.Number", "9494", "Wine's Sqr and Log of Null are error 13" },
     new object?[] { "On Error Resume Next : x = Array(\"x\")(0)\n n = Sqr(x) : F = F & Err.Number : Err.Clear\n n = Int(x) : F = F & Err.Number : Err.Clear\n n = Abs(\"\") : F = F & Err.Number : Err.Clear\n n = Hex(x) : F = F & Err.Number", "13131313", null },
     new object?[] { "On Error Resume Next : x = Array(4294967296)(0)\n n = Hex(x) : F = F & Err.Number : Err.Clear\n n = Hex(-2147483649) : F = F & Err.Number", "66", null },
-    new object?[] { "On Error Resume Next\n n = Abs(CInt(-32768)) : F = F & Err.Number & TypeName(n) & n & \"|\" : Err.Clear\n n = Abs(Array(CLng(-2147483647) - 1)(0)) : F = F & Err.Number & TypeName(n) & n", "0Long32768|0Double2147483648", "Wine's Abs of the least Integer and Long is error 6" }
+    new object?[] { "On Error Resume Next\n n = Abs(CInt(-32768)) : F = F & Err.Number & TypeName(n) & n & \"|\" : Err.Clear\n n = Abs(Array(CLng(-2147483647) - 1)(0)) : F = F & Err.Number & TypeName(n) & n", "0Long32768|0Double2147483648", "Wine's Abs of the least Integer and Long is error 6" },
+    // Round and String of a Variant (#1967): Round keeps the kind of every number, rounded to even; Empty is the Integer 0, a numeric string a Double.
+    new object?[] { "For Each x In Array(2.5, 3.5, CInt(7), CLng(8), True, \"2.5\", Empty, CSng(1.25), CByte(9), CCur(2.5)) : F = F & Show(Round(x)) & \" \" : Next", "Double:2 Double:4 Integer:7 Long:8 Boolean:True Double:2 Integer:0 Single:1 Byte:9 Currency:2 ", "Wine's Round gives a Double of Empty, a Single, a Byte and a Currency" },
+    new object?[] { "For Each x In Array(CCur(2.55), CCur(1.2345), CSng(1.35), Empty) : F = F & Show(Round(x, 1)) & Show(Round(x, 3)) & \" \" : Next", "Currency:2.6Currency:2.55 Currency:1.2Currency:1.234 Single:1.4Single:1.35 Integer:0Integer:0 ", "Wine's Round gives a Double of a Currency, a Single and Empty" },
+    new object?[] { "For Each x In Array(2.25, \"0.125\", CInt(7), 1) : F = F & Show(Round(x, 1)) & Show(Round(x, 2)) & Show(Round(x, 0)) & \" \" : Next", "Double:2.2Double:2.25Double:2 Double:0.1Double:0.12Double:0 Integer:7Integer:7Integer:7 Integer:1Integer:1Integer:1 ", null },
+    new object?[] { "On Error Resume Next : x = Array(Null, \"x\", 2.5)\n n = Round(x(0)) : F = F & Err.Number : Err.Clear\n n = Round(x(1)) : F = F & Err.Number : Err.Clear\n n = Round(x(2), -1) : F = F & Err.Number : Err.Clear\n n = Round(x(2), 15) : F = F & Err.Number & n", "9413502.5", "Wine's Round of Null is error 13" },
+    // String repeats the first character of a string Variant; its count is converted as CLng.
+    new object?[] { "For Each x In Array(\"ab\", \"-\", \"x\") : For Each n In Array(2, \"3\", 0, 2.5) : F = F & \"[\" & String(n, x) & \"]\" : Next : Next", "[aa][aaa][][aa][--][---][][--][xx][xxx][][xx]", null },
+    new object?[] { "On Error Resume Next : x = Array(\"\", -1, \"a\")\n n = String(2, x(0)) : F = F & Err.Number : Err.Clear\n n = String(x(1), x(2)) : F = F & Err.Number : Err.Clear\n n = String(x(1), \"a\") : F = F & Err.Number", "555", null },
+    // A number is the code of the character as an Integer, of which the low byte counts, and Null is error 94, as Microsoft's cscript gives it; Wine's String takes strings alone.
+    // A character past ASCII is shown by its code: cscript writes it in the console's code page, which the test cannot read back as the character.
+    new object?[] { "For Each x In Array(65, 321, CByte(66), 67.5) : F = F & String(2, x) : Next\n F = F & String(2, 321) & AscW(String(1, 255))", "AAAABBDDAA255", "Wine's String of a number is error 445" },
+    new object?[] { "On Error Resume Next : x = Array(Null, -191, 3, 65601)\n n = String(x(2), x(0)) : F = F & Err.Number : Err.Clear\n n = String(x(0), \"a\") : F = F & Err.Number : Err.Clear\n F = F & String(2, x(1)) & AscW(String(1, -1)) & AscW(String(1, -256))\n n = String(2, x(3)) : F = F & Err.Number", "9494AA25506", "Wine's String of Null is error 445, of a Null count error 13" }
   ];
 
   [TestCaseSource(nameof(_converted))]
@@ -87,14 +99,6 @@ public sealed class VBScriptVariantBuiltinsTests {
       Assert.That(typed.Parameters.Single().Type.Kind, Is.EqualTo(kind));
       Assert.That(Text(Call(module, "F")), Is.EqualTo(expected));
     });
-  }
-
-  /// <summary>What keeps its refusal: <c>Round</c> and <c>String</c> of a filler that is a <c>Variant</c>.</summary>
-  [TestCase("Function F()\n  For Each x In Array(1.5, \"2.5\")\n    F = F & Round(x)\n  Next\nEnd Function\n", "Round of a Variant")]
-  [TestCase("Function F()\n  For Each x In Array(\"a\", 66)\n    F = F & String(2, x)\n  Next\nEnd Function\n", "String of a Variant")]
-  public void ABuiltinOutsideTheSubset_IsRefused(string source, string construct) {
-    var result = VBScriptFrontend.Import("t.vbs", source);
-    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains(construct));
   }
 
   private static string Program(string body) => Prelude + "Function F()\n" + body + "\nEnd Function\n";

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Polypiler.Core;
+using Polypiler.Tooling.Catalog.AdapterAudit;
 using Polypiler.Tooling.Corpus;
 using Polypiler.Tooling.Licensing;
 
@@ -11,7 +12,8 @@ namespace Polypiler.Tooling.Commands;
 /// <summary>
 /// <c>polypiler-tooling licenses scan --mode corpus|distribution|project [--root &lt;dir&gt;] [--report &lt;file&gt;] [--policy &lt;file&gt;]</c>
 /// scans files for their licences: without <c>--root</c> the imported corpus of
-/// <c>tooling/corpus/corpus.lock.json</c> (corpus mode only), with it every file below the folder. A
+/// <c>tooling/corpus/corpus.lock.json</c> (corpus mode only), whose declarations the adapter audits of
+/// <c>spec/adapters/*/licence-audit.yaml</c> may back with notices, with it every file below the folder. A
 /// distribution root that holds a <c>polypiler.manifest.json</c> is a generated package: its effective
 /// licence is computed from the manifest's inputs and helpers, held against the licence the manifest
 /// states, and written to <see cref="PackageLicence.FileName"/> beside the report. Project mode checks
@@ -70,6 +72,8 @@ public sealed class LicensesCommand(string currentDirectory) {
         : Inventory(policy, root, output, error);
     } catch (CorpusException exception) {
       return Report(error, exception.Diagnostics);
+    } catch (AdapterAuditException exception) {
+      return Report(error, exception.Diagnostics);
     }
   }
 
@@ -95,7 +99,7 @@ public sealed class LicensesCommand(string currentDirectory) {
     } else {
       var manifest = CorpusManifest.Load(Path.Combine(root, CorpusManifest.RepositoryPath.Replace('/', Path.DirectorySeparatorChar)));
       var lockFile = CorpusLock.Load(Path.Combine(root, CorpusLock.RepositoryPath.Replace('/', Path.DirectorySeparatorChar)));
-      report = scanner.ScanCorpus(root, manifest, lockFile, mode);
+      report = scanner.ScanCorpus(root, manifest, lockFile, mode, AdapterAudit.LoadAll(root));
     }
 
     var file = values.TryGetValue("--report", out var reportName) ? Path.GetFullPath(reportName, currentDirectory) : Path.Combine(root, LicenceReport.DefaultPath.Replace('/', Path.DirectorySeparatorChar));

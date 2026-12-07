@@ -62,7 +62,7 @@ compared with the original sequence by `smt-bitvector` on the argument values); 
 for summarized bodies (`EffectFact` obligations instantiating the callee summary per iteration) plus
 the `loop-inductive` obligation of the sequence rule that consumes the result; bounded `exhaustive`
 interpretation with the callee's real body for `k`, `n` ≤ 4. A failed, unknown or out-of-work obligation
-(a work budget each) leaves the IR unchanged and reports `not applied: proof work limit` or the failing
+(a work budget each) leaves the IR unchanged and reports a `not applied (proof)` remark with the detail `proof work limit` or the failing
 precondition.
 
 ## When it must not fire

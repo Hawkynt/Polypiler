@@ -1,0 +1,11 @@
+# The full cross-corpus layer (PRD §7.3, last row; #30): the pinned corpus as a whole - its integrity, its
+# licences, each fixture's own vectors on the pinned runtime, and every translation pair of
+# tooling/corpus/matrix.yaml compiled, run and reproduced - run by the job layer-corpus of
+# .github/workflows/ci.yml on the tests tagged Layer.corpus. It runs on every change.
+# Format: spec/schemas/ci-layer.schema.json.
+schema: 1
+layer: corpus
+toolchains: [node, git]
+os: [ubuntu-latest, windows-latest]
+paths: ["**"]
+always: true

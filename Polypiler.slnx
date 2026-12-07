@@ -22,6 +22,7 @@
   <Project Path="Polypiler.Core.Frontends.Batch/Polypiler.Core.Frontends.Batch.csproj" />
   <Project Path="Polypiler.Core.Frontends.Cpp/Polypiler.Core.Frontends.Cpp.csproj" />
   <Project Path="Polypiler.Core.Frontends.CSharp/Polypiler.Core.Frontends.CSharp.csproj" />
+  <Project Path="Polypiler.Core.Frontends.Elf/Polypiler.Core.Frontends.Elf.csproj" />
   <Project Path="Polypiler.Core.Frontends.Go/Polypiler.Core.Frontends.Go.csproj" />
   <Project Path="Polypiler.Core.Frontends.JavaScript/Polypiler.Core.Frontends.JavaScript.csproj" />
   <Project Path="Polypiler.Core.Frontends.Kotlin/Polypiler.Core.Frontends.Kotlin.csproj" />

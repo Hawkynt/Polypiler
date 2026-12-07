@@ -585,6 +585,43 @@ internal sealed partial class VbaLowerer {
             PlyVarHex = Hex(CLng(PlyVarDbl(v)))
         End If
     End Function
+
+    Private Function PlyVarRound(ByVal v As Variant, ByVal n As Long, ByVal p As Boolean) As Variant
+        Dim t As Integer, x As Double
+        t = PlyIrVarType(v)
+        If t = 1 Then Error 94
+        If t = 0 Then
+            PlyVarRound = CInt(0)
+        ElseIf t = 2 Or t = 3 Or t = 11 Or t = 17 Then
+            PlyVarRound = v
+        Else
+            x = PlyVarDbl(v)
+            If p Then
+                x = Round(x, n)
+            Else
+                x = Round(x)
+            End If
+            If t = 4 Then
+                PlyVarRound = CSng(x)
+            ElseIf t = 7 Then
+                PlyVarRound = PlyIrMkDate(x)
+            Else
+                PlyVarRound = x
+            End If
+        End If
+    End Function
+
+    Private Function PlyVarString(ByVal n As Variant, ByVal c As Variant) As Variant
+        Dim t As Integer, k As Integer
+        t = PlyIrVarType(c)
+        If PlyIrVarType(n) = 1 Or t = 1 Then Error 94
+        If t = 8 Then
+            PlyVarString = PlyRepeat(PlyVarLong(n), PlyIrVarStr(c))
+        Else
+            k = PlyVarLong(c)
+            PlyVarString = PlyRepeat(PlyVarLong(n), PlyChr(k And 255))
+        End If
+    End Function
     """;
 
 }
