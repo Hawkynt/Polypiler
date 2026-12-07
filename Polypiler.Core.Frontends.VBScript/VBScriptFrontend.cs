@@ -151,13 +151,20 @@ public static class VBScriptFrontend {
 
     // A script that creates a Scripting.Dictionary carries the class of one (#1846).
     var (withDictionary, dictionary) = VBScriptDictionary.Added(VBScriptClassic.Module(program, contracts), fileName);
-    // One that creates a Scripting.FileSystemObject carries the classes of it and of its text stream (#1852).
-    var (classic, fileSystem) = VBScriptFileSystem.Added(withDictionary, fileName);
+    // One that creates a Scripting.FileSystemObject carries the classes of it and of its text stream (#1852), its folders and files (#1942).
+    var (withFileSystem, fileSystem) = VBScriptFileSystem.Added(withDictionary, fileName);
+    // One that creates a System.Collections.ArrayList carries the class of one (#1890).
+    var (withArrayList, arrayList) = VBScriptArrayList.Added(withFileSystem, fileName);
+    // One that creates a VBScript.RegExp carries the classes of it, of its matches and of their groups (#1895).
+    var (classic, regExp) = VBScriptRegExp.Added(withArrayList, fileName);
     var lowerer = new VbaLowerer(fileName, diagnostics, VisualBasicLocale.Default, new VbaReporting(UnsupportedConstruct, UnresolvedSymbol)) {
       Script = true,
       Dictionary = dictionary,
       FileSystem = fileSystem?.System,
-      TextStream = fileSystem?.Stream
+      TextStream = fileSystem?.Stream,
+      FileObjects = fileSystem?.Objects,
+      ArrayList = arrayList,
+      RegExp = regExp
     };
     var module = lowerer.Lower(classic);
     return module is null ? null : module with { Name = ModuleName(fileName) };

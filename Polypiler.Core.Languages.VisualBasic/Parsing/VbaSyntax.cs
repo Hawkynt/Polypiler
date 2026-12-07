@@ -171,6 +171,9 @@ internal sealed record VbaEmpty(int Line) : VbaExpr(Line);
 /// <summary>The literal <c>Null</c>: the value of a <c>Variant</c> known to be missing.</summary>
 internal sealed record VbaNull(int Line) : VbaExpr(Line);
 
+/// <summary>An argument left out between commas: a built-in takes its default, a procedure of the script is refused (#1923).</summary>
+internal sealed record VbaOmitted(int Line) : VbaExpr(Line);
+
 /// <summary><c>New C</c>: a new object of a class of the module.</summary>
 internal sealed record VbaNew(string Class, int Line) : VbaExpr(Line);
 

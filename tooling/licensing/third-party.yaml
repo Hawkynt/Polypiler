@@ -67,6 +67,9 @@ notices:
   - path: Polypiler.Core.Frontends.VisualBasic/THIRD_PARTY_NOTICES.md
     components:
       - { name: 'Roslyn (Microsoft.CodeAnalysis.VisualBasic 5.3.0)', licence: MIT }
+  - path: Polypiler.Core.Languages.VisualBasic/THIRD-PARTY-NOTICE.Wine.txt
+    components:
+      - { name: 'Wine dlls/vbscript/global.c, the generator of Rnd and Randomize', licence: LGPL-2.1-or-later }
   - path: Polypiler.Core.Frontends.JavaScript/THIRD_PARTY_NOTICES.md
     components:
       - { name: 'Acornima 1.9.1', licence: BSD-3-Clause }

@@ -81,7 +81,32 @@ public enum IrHostOp {
   /// the process, not of the files: a translated program gives its own path, as a script host gives the
   /// script's.
   /// </summary>
-  Program
+  Program,
+
+  /// <summary>
+  /// Makes the directory its one string operand names, whose parent must exist (#1942); it raises
+  /// <see cref="IrExceptionClass.IoError"/> for a path that exists, a missing parent or one that is a file.
+  /// </summary>
+  MakeDirectory,
+
+  /// <summary>
+  /// Removes the empty directory its one string operand names (#1942); it raises
+  /// <see cref="IrExceptionClass.IoError"/> for a missing directory, a file, and one that is not empty.
+  /// </summary>
+  RemoveDirectory,
+
+  /// <summary>
+  /// The names of the entries of the directory its one string operand names, files and directories
+  /// alike, in ordinal order: a <c>list&lt;string&gt;</c> (#1942). It raises
+  /// <see cref="IrExceptionClass.IoError"/> for a missing directory and a file.
+  /// </summary>
+  List,
+
+  /// <summary>
+  /// The length in bytes of the file its one string operand names, an <c>f64</c>, exact up to 2^53
+  /// (#1942). It raises <see cref="IrExceptionClass.IoError"/> for a missing file and a directory.
+  /// </summary>
+  Size
 
 }
 
@@ -125,7 +150,8 @@ public static class IrHostOperations {
   /// <param name="op">The operation.</param>
   /// <returns>Its type; a text file for <see cref="IrHostOp.Open"/>, a string for a read.</returns>
   public static IrType TypeOf(IrHostOp op) => op switch {
-    IrHostOp.Arguments => IrType.List(IrType.String),
+    IrHostOp.Arguments or IrHostOp.List => IrType.List(IrType.String),
+    IrHostOp.Size => IrType.F64,
     IrHostOp.Environment or IrHostOp.Platform or IrHostOp.Program or IrHostOp.Read or IrHostOp.ReadLine => IrType.String,
     IrHostOp.Exists => IrType.Bool,
     IrHostOp.WallClock or IrHostOp.LocalOffset or IrHostOp.MonotonicClock => IrType.I64,
@@ -142,9 +168,9 @@ public static class IrHostOperations {
 
   /// <summary>Whether an operation is one of the files (#1760), which a target without a file system cannot express.</summary>
   /// <param name="op">The operation.</param>
-  /// <returns><see langword="true"/> for the open, read, write, close, test and removal of a file, and for standard input, which is read as one.</returns>
+  /// <returns><see langword="true"/> for the open, read, write, close, test and removal of a file, for standard input, which is read as one, and for the operations on directories.</returns>
   public static bool IsFile(IrHostOp op) => op is IrHostOp.Open or IrHostOp.Read or IrHostOp.ReadLine or IrHostOp.WriteFile or IrHostOp.Close
-    or IrHostOp.Exists or IrHostOp.Remove or IrHostOp.Input;
+    or IrHostOp.Exists or IrHostOp.Remove or IrHostOp.Input or IrHostOp.MakeDirectory or IrHostOp.RemoveDirectory or IrHostOp.List or IrHostOp.Size;
 
   /// <summary>Whether an operation is one of the clock (#2067), which reads or waits for the time.</summary>
   /// <param name="op">The operation.</param>

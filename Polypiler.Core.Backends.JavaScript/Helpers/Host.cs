@@ -19,7 +19,7 @@ internal static partial class JavaScriptHelpers {
   private static IEnumerable<string> HostOrder => [
     "$hostArgs", "$hostWrite", "$hostEnv", "$hostPlatform", "$hostProgram",
     "$fileKind", "$fileCheck", "$fileError", "$fileOpen", "$fileUsable", "$fileRest", "$fileLone", "$fileDecode", "$fileEncode",
-    "$fileRead", "$fileWrite", "$fileClose", "$fileExists", "$fileRemove", "$fileInput",
+    "$fileRead", "$fileWrite", "$fileClose", "$fileExists", "$fileRemove", "$fileInput", "$dirOf", "$dirMake", "$dirRemove", "$dirList", "$fileSize",
     "$clockNumber", "$clockMs", "$clockHalves", "$clockWall", "$clockOffset", "$clockMono", "$clockSleep"
   ];
 
@@ -68,7 +68,7 @@ internal static partial class JavaScriptHelpers {
     "$fileError" => """
       function $fileError(error, path) {
         @const code = error.code;
-        @const kind = code === "ENOENT" ? 1 : code === "EACCES" || code === "EPERM" ? 2 : code === "EEXIST" ? 3 : code === "EISDIR" ? 4 : code === "ENOTDIR" ? 5 : 0;
+        @const kind = code === "ENOENT" ? 1 : code === "EACCES" || code === "EPERM" ? 2 : code === "EEXIST" ? 3 : code === "EISDIR" ? 4 : code === "ENOTDIR" ? 5 : code === "ENOTEMPTY" ? 7 : 0;
         return new IoError(error.message, kind, path);
       }
       """,
@@ -306,6 +306,56 @@ internal static partial class JavaScriptHelpers {
       "  while (Date.now() < end) {",
       "  }",
       "}"]),
+    // A directory of the path is a file, or the path names no directory (#1942).
+    "$dirOf" => """
+      function $dirOf(path) {
+        for (@let index = 1; index < path.length; ++index) {
+          if ((path[index] === "/" || path[index] === "\\") && $fileKind(path.substring(0, index)) === 1) throw new IoError("Not a directory", 5, path);
+        }
+        @const kind = $fileKind(path);
+        if (kind === 1) throw new IoError("Not a directory", 5, path);
+        if (kind === 0) throw new IoError("No such file or directory", 1, path);
+      }
+      """,
+    "$dirMake" => """
+      function $dirMake(path) {
+        try {
+          process.getBuiltinModule("fs").mkdirSync(path);
+        } catch (error) {
+          throw $fileError(error, path);
+        }
+      }
+      """,
+    "$dirRemove" => """
+      function $dirRemove(path) {
+        $dirOf(path);
+        try {
+          process.getBuiltinModule("fs").rmdirSync(path);
+        } catch (error) {
+          throw $fileError(error, path);
+        }
+      }
+      """,
+    "$dirList" => """
+      function $dirList(path) {
+        $dirOf(path);
+        try {
+          return process.getBuiltinModule("fs").readdirSync(path).sort();
+        } catch (error) {
+          throw $fileError(error, path);
+        }
+      }
+      """,
+    "$fileSize" => """
+      function $fileSize(path) {
+        $fileCheck(path);
+        try {
+          return process.getBuiltinModule("fs").statSync(path).size;
+        } catch (error) {
+          throw $fileError(error, path);
+        }
+      }
+      """,
     _ => null
   };
 

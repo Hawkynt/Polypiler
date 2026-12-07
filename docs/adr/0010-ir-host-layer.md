@@ -79,6 +79,13 @@ the host reach each language's own exceptions?
      monotonic clock and a zone as a list of transitions, and a sleep advances both clocks. C# has the
      row `host clock` in every profile; JavaScript has the clock on every host and level, a sleep by
      `Atomics.wait` where the thread may block and a busy wait elsewhere (#2068).
+   - Directories (#1942):
+     - `HostMakeDirectory(path)`: the parent must exist.
+     - `HostRemoveDirectory(path)`: the directory must be empty.
+     - `HostList(path)`: the names of the entries, files and directories alike, as a `list<string>` in
+       ordinal order.
+     - `HostSize(path)`: the length of a file in bytes, an `f64`, exact up to 2^53. A directory is
+       `IsADirectory`.
 
    The verifier checks their operand types. The interpreter runs them against an `IIrHost` the caller
    supplies. The tests give it a fixed host: fixed arguments, environment, platform and clock, and an
@@ -107,7 +114,7 @@ the host reach each language's own exceptions?
    `IrExceptionClass.IoError`. Its fields are:
    - a `Kind` of `IrIoErrorKind`: `NotFound`, `PermissionDenied`, `AlreadyExists`, `IsADirectory`,
      `NotADirectory`, `InvalidData` (a byte that does not decode), `ValueTooLarge` (POSIX's
-     `EOVERFLOW`), `InvalidArgument` (POSIX's `EINVAL`) and `Other`;
+     `EOVERFLOW`), `InvalidArgument` (POSIX's `EINVAL`), `DirectoryNotEmpty` (#1942) and `Other`;
    - the `Path` it concerns, or none;
    - the platform's message.
 
@@ -115,7 +122,7 @@ the host reach each language's own exceptions?
    - C#: `FileNotFoundException` and `DirectoryNotFoundException` are `NotFound`,
      `UnauthorizedAccessException` is `PermissionDenied`, and `IOException` is decided by its
      `HResult`.
-   - node: `ENOENT`, `EACCES`/`EPERM`, `EEXIST`, `EISDIR`, `ENOTDIR`.
+   - node: `ENOENT`, `EACCES`/`EPERM`, `EEXIST`, `EISDIR`, `ENOTDIR`, `ENOTEMPTY`.
 
    Each language's semantics table maps the kind onto its own classes:
    - Python: `FileNotFoundError`, `PermissionError`, `FileExistsError`, `IsADirectoryError`,

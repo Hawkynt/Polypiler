@@ -140,7 +140,7 @@ public sealed class VBScriptStdInTests {
   }
 
   /// <summary>Runs the module's <c>Main</c> translated to C#, compiled against the running framework.</summary>
-  private static string RunCSharp(IrModule module, string input) {
+  internal static string RunCSharp(IrModule module, string input) {
     var text = CSharpEmitter.Emit(CSharpEmitter.Legalize(module, () => PrecomputedImplementations.Module, CSharpProfile.Net100, FloatMode.Accurate), CSharpProfile.Net100).Single().Content;
     var type = Regex.Match(text, @"\bclass (@?\w+)").Groups[1].Value;
     var source = text + $"\npublic static class PolypilerEntry {{ public static void Main() {{ {type}.Main(); }} }}\n";
@@ -163,7 +163,7 @@ public sealed class VBScriptStdInTests {
   }
 
   /// <summary>Runs the module's <c>Main</c> translated to an ES module on node.</summary>
-  private static string RunNode(IrModule module, string input) {
+  internal static string RunNode(IrModule module, string input) {
     var profile = JavaScriptProfile.Parse("es2022", "esm");
     var text = JavaScriptEmitter.Emit(JavaScriptEmitter.Legalize(module, () => PrecomputedImplementations.Module, profile, FloatMode.Accurate), profile).Single().Content;
     var build = Directory.CreateTempSubdirectory("polypiler-stdin-").FullName;

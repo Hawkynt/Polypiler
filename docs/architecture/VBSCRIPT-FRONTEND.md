@@ -51,7 +51,11 @@ counter starts in the widest kind of the start, the end and the step (`For i = 1
 counts with is one, declared or not. The loop reads and writes that variable itself, so a procedure the
 body calls sees the counter, and one that assigns it moves the loop on. Microsoft's cscript is the reference; where Wine's VBScript differs (13 for `CStr` of an
 object, no 94 for a `Null` bound, an `Integer` counter), the oracle tests compare on Windows only. `On Error Resume Next`,
-`On Error GoTo 0` and the `Err` object are the classic ones, and the error numbers are VBScript's.
+`On Error GoTo 0` and the `Err` object are the classic ones, and the error numbers are VBScript's. The bare `Err` read as a value is
+its default member `Number` ([#1935](https://github.com/Hawkynt/Polypiler/issues/1935)), so
+`If err = &h80070006& Then` compares the number. `TypeName`, `VarType` and `IsObject` see the object.
+Passing the object to a procedure or a member, or `Set` of it, is refused by name, because the
+translation keeps only the number.
 
 The operands of an expression, the arguments of a call and the parts of a `WScript.Echo` run left to
 right, as cscript runs them ([#1925](https://github.com/Hawkynt/Polypiler/issues/1925)). The lowering
@@ -133,11 +137,46 @@ The IR's host operations carry the members a command-line script uses (#1842):
 - `WScript.ScriptFullName` is `IrHostOp.Program`, the full path of the program that runs: in a translation
   the program the script became, as cscript gives the script it runs (#1874). `WScript.ScriptName` is
   its text after the last `\` or `/`. Both are read only.
+- `Timer` is the seconds since local midnight of the shared clock (#2067): `HostWallClock` read once, moved by `HostLocalOffset` of that instant, its nanoseconds of the day divided into seconds, a `Single`. `Rnd` and `Randomize`
+  are Visual Basic's own generator, converted from Wine's `dlls/vbscript/global.c` (LGPL-2.1-or-later)
+  with Microsoft's constants: a 24-bit state, `&H50000` at the start, stepped by
+  `state * &H43FD43FD + &HC39EC3`, the value `state / 2^24`. A negative argument seeds the state from its
+  bits as a `Single`, 0 repeats the last value; `Randomize n` mixes the high word of `n` as a `Double`
+  into the state and keeps its low byte, `Timer` where no number is given. A seed gives the numbers
+  cscript gives (#1885).
+- `Now`, `Date` and `Time` read the same clock
+  ([#1936](https://github.com/Hawkynt/Polypiler/issues/1936)). The local time is the wall clock `w`
+  read once and moved by the zone's offset at that instant, `w + HostLocalOffset(w) * 10^9`
+  nanoseconds, of which the whole seconds `s` are taken floored in `i64`. The translation applies no
+  time zone of its own: the host's zone and daylight saving are what the functions give, as cscript
+  gives the machine's. `Now` is `25569 + s / 86400`, a `Date` with whole seconds, because
+  1970-01-01 is day 25569. `Date` is that day without its time, and `Time` the time without its day. A
+  clock before 1970 counts back. An argument is refused; cscript raises 450 where such a call runs.
 
 The host's other members, its streams' other members, and `WScript` or `WScript.Arguments` as a value
 are refused by name instead of as an undeclared variable. Wine's cscript has no streams and no `For Each`
 over the arguments, and raises 5 for an index outside them, so those rows compare on Windows only. Wine's
 cscript has no `StdIn` either (445).
+
+`MsgBox` as a statement follows a host model, not cscript's output (#1923). cscript opens a modal
+dialog there, which a console translation has no form for. So the prompt is evaluated first, then
+the buttons, the title, the help file and the context, in order, and dropped, and the prompt is
+written to standard output as `WScript.Echo` writes a value. `MsgBox` or `InputBox` used as a value is
+refused by name: the button pressed or the text typed is an answer nobody gave, and a script must not
+branch on an invented one. An argument left out before a comma (`MsgBox x, , t`, `F(, 2)`) parses;
+the last one is never left out, as cscript's parser has it. A procedure of the script given one is
+refused, as cscript passes it a `Variant` of the subtype Error (`VarType` 10), which the IR has no
+form of, and so is a built-in function, which takes that value as it will. `FormatNumber` alone takes
+one after its number, as the regional setting (#1937).
+
+`FormatNumber` (#1937) writes the 15 significant digits `CStr` writes, rounded half away from zero
+at the digits asked for: `FormatNumber(1.005, 2)` is `1.01` and `FormatNumber(-2.5, 0)` is `-3`, where
+`Round` takes a tie to the even digit. The number is read as `CDbl` reads it. The digits and the three
+tristates (`IncludeLeadingDigit`, `UseParensForNegativeNumbers`, `GroupDigits`) take `0` as off, `-2`
+or an omitted argument as the regional setting, and any other value as on. The separators are the
+locale's (`VisualBasicLocale`), and every locale the frontend knows has 2 digits, a leading zero, a
+minus sign and groups of three. Wine's cscript leaves out the group separator after a carry into a new
+group (`FormatNumber(999.996, 2)` gives `1000.00`), so those rows compare on Windows only.
 
 A `Double` or `Single` negative zero is the text `-0` (#1814) through `CStr`, `&` and
 `WScript.Echo`, as Microsoft's cscript writes it (`WScript.Echo Fix(-0.5)` prints `-0`); an integer
@@ -241,6 +280,13 @@ first:
   never passed, never a `For Each` variable), a local whose assignments give none, and the result of
   a helper keep their narrower kinds. A module that makes no array keeps its tags and its code.
 
+A parameter is a `Variant` too, and takes a `ReDim` as a local of one does (#1909): `ReDim d(n)` gives
+it a new array of `Empty` elements, whatever it held, and `ReDim Preserve d(n)` copies what fits of
+the array it holds, error 13 where it holds none. A `ByRef` parameter writes the array back to the
+variable passed, a `ByVal` one does not. A dynamic array of the module (`Dim b()`) passed to such a
+parameter stays refused: cscript lets the procedure give it any value, a scalar too, which the typed
+array cannot hold.
+
 Wine's VBScript raises 458 where cscript raises 13 for an operator on an array, so those rows
 compare on Windows only. The VBScript backend writes a `Sequence` variant as the array itself
 (#1839, [the backend](VBSCRIPT-BACKEND.md#a-variant-that-holds-an-array)).
@@ -292,27 +338,115 @@ overwrite. `DeleteFile` takes an optional `force`, and `WriteLine` without an ar
 `CRLF`.
 
 The members raise cscript's errors:
-- 5 for a mode other than 1, 2 or 8, and for `WriteBlankLines` of a negative count.
+- 5 for a mode other than 1, 2 or 8, and for `WriteBlankLines`, `Read` or `Skip` of a negative count.
 - 53 for a missing file that is opened without `create`, and for `DeleteFile` of a missing file.
 - 58 for `CreateTextFile` without overwrite on an existing file.
 - 70 for a folder opened or created as a file, whatever the overwrite.
-- 62 for `ReadLine` or `ReadAll` at the end; an empty file is at its end at once.
+- 62 for `ReadLine`, `ReadAll`, `SkipLine`, or `Read` and `Skip` of a positive count, at the end; an empty
+  file is at its end at once. `Read(0)` gives an empty text there.
 - 54 for a stream used against its mode, which it keeps after `Close`, and 91 for one used after
   `Close` in its own mode; `AtEndOfStream` of a closed stream raises 91 in either. A second `Close`
   does nothing.
 
-`AtEndOfStream` peeks one line, which the next read returns. `GetFileName`, `GetExtensionName`,
+A stream holds the unread rest of its current line (#1939). `AtEndOfStream` and `AtEndOfLine` peek
+it, and `Read(n)` and `Skip n` take characters from it across line ends. `SkipLine` drops it up to its
+line feed. `Line` and `Column` count from 1 what was read or written: a line feed starts a new line,
+and every other character, a CR among them, is a column. `AtEndOfLine` is true before a CR LF or an LF,
+and at the end of the file. Wine's `scrrun` has `Read` alone and raises 445 for the other five, so
+their rows follow Microsoft's VBScript reference and compare on Windows only. `GetFileName`, `GetExtensionName`,
 `GetBaseName`, `GetParentFolderName` and `BuildPath` are pure VBScript and treat `\` and `/` as
 separators; a drive root keeps its separator (`C:\a` has the parent `C:\`), and `BuildPath` with an
 empty name gives the path as it is.
 
+Folders and files (#1942) are four more classes: a folder (`PlyFolder`), a file (`PlyFile`) and the
+collections of each (`PlyFolders`, `PlyFiles`), whose `TypeName`s are `Folder`, `File`, `Folders` and
+`Files`. They stand on the IR's host operations on directories (ADR 0010): `PlyIrFileMakeDir`,
+`PlyIrFileRemoveDir`, `PlyIrFileList` (the names in a folder, as an array of `Variant`s in ordinal
+order) and `PlyIrFileSize`.
+- `CreateFolder(path)` gives the new folder; 58 where the path exists, 76 where its parent is missing.
+- `GetFolder(path)` gives a folder, 76 where none is; `GetFile(path)` a file, 53 where none is.
+- `DeleteFolder(path [, force])` and a folder's `Delete` remove it with everything in it, 76 where it
+  is missing. A file's `Delete` removes it, 53 where it is missing.
+- A folder has `Name`, `Files` and `SubFolders`; a file has `Name` and `Size`, a `Long` up to
+  2147483647 and a `Double` beyond, as `scrrun` gives it. A collection has `Count` and `For Each`,
+  which walks the array its `PlyItems` gives, as for the regular expression's matches.
+
+A folder and a file hold the path they were reached by and their name, its last part. A folder's
+entries are reached by its path, a `/` and their name. cscript's `Path` and `ParentFolder` are absolute
+paths, and so is the name of a folder reached as `.`, `..` or a drive's root; the IR's host gives no
+absolute path, so `Path` and `ParentFolder` are refused by name and that name raises 5. Wine's
+`scrrun` answers four rows otherwise, which compare on Windows only: `CreateFolder` under a missing
+parent raises `0x80070003` instead of 76, `GetFile` of a folder `E_FAIL` instead of 53, `DeleteFolder`
+of a missing folder 53 instead of 76, and of a file nothing instead of 76.
+
 A Unicode file (`format` -1 or `True`, `unicode` `True`), `TristateUseDefault` (-2) and a format that
 is no literal of ANSI are refused by name. So is every member of cscript's objects that the classes
-lack, such as `GetFile`, `CopyFile`, `Skip`, `SkipLine` or `Line`, unless a class of the script has a
+lack, such as `CopyFile`, `MoveFile` or a file's `DateLastModified`, unless a class of the script has a
 member of that name. Wine's `scrrun` agrees on all of this except a few rows, which compare on Windows
 only: it reads `/` as no separator in `BuildPath` and adds one before an empty name, raises `E_FAIL`
 instead of 91 for a write after `Close` and 54 instead of 91 for `AtEndOfStream` after it, raises 58
 for a folder created without overwrite, and has no text for errors 54 and 62.
+
+`System.Collections.ArrayList` ([#1890](https://github.com/Hawkynt/Polypiler/issues/1890)) is the
+third ProgID. Its class, `PlyArrayList` in `Lowering/VBScriptArrayList.cs`, is plain VBScript: the
+elements live in a dynamic array field that its methods `ReDim`, which any class may now do with a
+field of its own. `TypeName` gives `ArrayList`. The members follow .NET's `ArrayList` as cscript
+reaches it through COM:
+- `Add` gives the new index. `Count`, and the default `Item` read and written with `Let` and `Set`.
+- `Insert`, `RemoveAt`, `RemoveRange`, `Remove` (nothing happens for a value absent), `Clear`,
+  `Reverse`, `Contains`.
+- `IndexOf` and `LastIndexOf`, whose left-out start the lowering gives as it gives the file system's
+  defaults: 0, and the last element.
+- `ToArray`, a `Sequence` variant. `For Each` walks a copy of the elements.
+
+Equality is `Object.Equals` of the values COM hands to .NET: the same subtype and an equal value, so
+`Integer` 5 is not `Long` 5. Strings compare with case, objects by identity, and `Empty` equals
+`Empty`. `Sort` orders numbers of one subtype and strings, the strings by text comparison with lower
+case first on a tie; that is an approximation of .NET's culture comparison, which the Windows job
+checks. An index outside the list raises -2146233086 (`ArgumentOutOfRangeException`), a range past
+its end -2147024809, and a `Sort` of elements of different subtypes -2146233079. Wine's cscript cannot
+create .NET objects, so these rows compare on Windows only.
+
+`VBScript.RegExp` ([#1895](https://github.com/Hawkynt/Polypiler/issues/1895)) is made by
+`CreateObject` and by `New RegExp`, unless the script has a class `RegExp` of its own. Its classes,
+in `Lowering/VBScriptRegExp.cs`, are VBScript too: `RegExp`, `PlyMatchCollection`, `PlyMatch` and
+`PlySubMatches`, which `TypeName` gives as `IRegExp2`, `IMatchCollection2`, `IMatch2` and `ISubMatches`.
+- `Pattern`, `Global`, `IgnoreCase` and `MultiLine`.
+- `Test`, `Execute` and `Replace`. `Replace` takes `$1`…`$99`, `$&`, `` $` ``, `$'` and `$$`, and leaves
+  any other `$` as text. An empty match under `Global` moves on by one character.
+- A collection of matches has `Count`, the default `Item` and `For Each`. A match has `Value` (the
+  default), `FirstIndex`, `Length` and `SubMatches`. A group that took part in no match is `Empty`.
+
+VBScript cannot declare a member named `Execute`, as it is a statement. The class declares
+`PlyExecute`, and the lowering lets a call by either name reach it. A property of a match that takes
+no arguments passes any it is given to the default member of its value, `m.SubMatches(0)`, as COM's
+objects do. A class of the script raises 450 there, as cscript does. A value called with arguments,
+such as `re.Execute(s)(0)`, is called by its default member.
+
+The expression translates its pattern when the program runs, in VBScript, from the syntax of JScript
+5.5 (ECMAScript 3) into the canonical form of `RegexExec` (see
+[string operations](../reference/string-operations.md#a-pattern-made-when-the-program-runs)). It
+caches the result until the pattern or a flag changes. Only the expression's own methods can call the
+built-in `PlyIrRegexExec`. The translation:
+- A letter under `IgnoreCase` is the class of its two cases, as `LCase` and `UCase` give them. A
+  character of 128 and above does not pair with an ASCII one, as ECMAScript's `Canonicalize` rules. A
+  range in a class adds the other case of its ASCII and Latin-1 letters.
+- `.` is every code unit but the line feed. `\s` is `[ \f\n\r\t\v]`. `\d` and `\w` are ASCII. All
+  three follow Microsoft's documentation. Wine's cscript follows ECMAScript 3 here (`.` also leaves out
+  the carriage return, and `\s` takes U+00A0), so these rows run on the Windows job only.
+- `$` is the end of the subject. Under `MultiLine`, `^` and `$` also match after and before `\n` and
+  `\r`. `\b` and `\B` are lookarounds over `[0-9A-Z_a-z]`.
+- A backreference is `\1`…`\9` where the pattern has that many groups. Otherwise, as in ECMAScript's
+  Annex B, the digits are an octal escape, and `\8` and `\9` are the digits themselves. A
+  backreference past `\9` raises 5017. Under `IgnoreCase` a backreference compares case and all.
+- `\xHH`, `\uHHHH` and `\cX` without their digits or letter are the letter itself, or the backslash
+  for `\c`, as Annex B reads them. So is a `{` that starts no quantifier.
+- What is outside the syntax raises 5017 (*Syntax error in regular expression*) where the expression
+  is used: an unbalanced group, an unterminated class, a quantifier with nothing to repeat or after
+  an assertion, a range out of order, `(?<…)` and any other `(?`. Wine raises -2147467259 instead.
+
+Wine's cscript is the oracle except for the rows above and two more: Wine never returns from an
+empty match under `Global`, and it has no `For Each` over `SubMatches`.
 
 An array variable may have more than one dimension
 ([#1871](https://github.com/Hawkynt/Polypiler/issues/1871), `Lowering/VbaLowerer.Multidimensional.cs`):

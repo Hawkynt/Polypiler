@@ -285,6 +285,11 @@ internal sealed partial class VbaLowerer {
   /// </summary>
   private VbaValue? Builtin(string name, IReadOnlyList<VbaExpr> arguments, int line) {
     var key = name.TrimEnd('$').ToLowerInvariant();
+    // cscript passes an omitted argument as a value of the subtype Error, which a built-in takes as it
+    // will: no oracle settles each one, so it is refused (#1923). FormatNumber takes one after its
+    // number as the regional setting (#1937).
+    if (arguments.Select((argument, index) => argument is VbaOmitted && (key != "formatnumber" || index == 0)).Any(omitted => omitted))
+      throw this.Unsupported(line, $"an omitted argument of the built-in function '{name}'");
     // VBScript has no Val, which Microsoft's cscript confirms (#1813): the name is the script's own.
     if (this.Script && key == "val")
       return null;
@@ -296,7 +301,7 @@ internal sealed partial class VbaLowerer {
         _ => new(new IrStrConst("Variant()"), VbaType.String)
       };
     // A Variant takes part only in the built-in functions that convert or look at one.
-    var aware = key is "cbool" or "cbyte" or "cint" or "clng" or "clnglng" or "csng" or "cdbl" or "cstr" or "iif" or "isempty" or "isnull" or "vartype" or "typename" or "isnumeric" or "cvar" or "isobject"
+    var aware = key is "cbool" or "cbyte" or "cint" or "clng" or "clnglng" or "csng" or "cdbl" or "cstr" or "formatnumber" or "iif" or "isempty" or "isnull" or "vartype" or "typename" or "isnumeric" or "cvar" or "isobject"
         or "ccur" or "cdate" or "dateserial" or "timeserial" or "year" or "month" or "day" or "weekday" or "hour" or "minute" or "second" or "datediff"
       || key.StartsWith("plyir", StringComparison.Ordinal);
     // A built-in that does not look at what a Variant holds takes an object's default member, as
@@ -387,11 +392,20 @@ internal sealed partial class VbaLowerer {
       return this.Primitive(key, arguments, line);
     if (key.StartsWith("plyirdict", StringComparison.Ordinal) && this.InDictionary)
       return this.DictionaryValue(key, arguments, line);
+    if (key == "plyirregexexec" && this.InRegExp)
+      return this.RegexExec(arguments, line);
     if (key.StartsWith("plyirfile", StringComparison.Ordinal) && this.InFileSystem)
       return this.FileValue(key, arguments, line);
     if (this.Script && key == "createobject")
       return this.CreateObject(arguments, line);
 
+    // The Err object itself is an object: of the class ErrObject in a standard module, Object in a script, as TypeName gives it (#1935).
+    if (key is "typename" or "isobject" or "vartype" && arguments is [var bare] && this.IsErrObject(bare))
+      return key switch {
+        "typename" => new(new IrStrConst(this.Script ? "Object" : "ErrObject"), VbaType.String),
+        "isobject" => new(new IrConst(IrType.Bool, 1), VbaType.Boolean),
+        _ => new(new IrConst(IrType.I16, 9), VbaType.Integer)
+      };
     // IsObject is VBScript's: a standard module has no objects to ask about.
     if (key is "isempty" or "isnull" or "vartype" or "typename" or "isnumeric" or "cvar" || key == "isobject" && this.Script) {
       Arity(1);
@@ -434,6 +448,13 @@ internal sealed partial class VbaLowerer {
           return new(this.HelperCall("PlyWeekday", dated, arguments.Count == 2 ? this.Coerce(Argument(1), VbaType.Integer, line) : I16(1)), VbaType.Integer);
         case "cdbl":
           return Convert(VbaType.Double);
+        case "formatnumber":
+          Arity(1, 2, 3, 4, 5);
+          // The number as CDbl reads it; an omitted digits or tristate is -1 or -2, the regional setting.
+          var formatted = this.Coerce(Argument(0), VbaType.Double, line);
+          var settings = Enumerable.Range(1, 4).Select(index => index < arguments.Count && arguments[index] is not VbaOmitted
+            ? this.Coerce(Argument(index), VbaType.Long, line) : I32(index == 1 ? -1 : -2));
+          return new(this.HelperCall("PlyFmtNum", [formatted, .. settings]), VbaType.String);
         case "cstr":
           Arity(1);
           return new(this.Text(Argument(0), line), VbaType.String);
@@ -638,7 +659,22 @@ internal sealed partial class VbaLowerer {
           if (!Pure(probed.Expr))
             this.Temporary(probed.Expr.Type, probed.Expr);
           return new(new IrConst(IrType.Bool, probed.Type.IsArray ? 1 : 0), VbaType.Boolean);
-        case "ismissing" or "isobject" or "format" or "now" or "date" or "time" or "timer" or "rnd" or "cdec"
+        case "timer":
+          Arity(0);
+          return Timer();
+        case "now":
+          Arity(0);
+          return this.Now();
+        case "date":
+          Arity(0);
+          return Today();
+        case "time":
+          Arity(0);
+          return this.TimeOfDay();
+        case "rnd":
+          Arity(0, 1);
+          return this.RandomNumber(arguments, line);
+        case "ismissing" or "isobject" or "format" or "cdec"
           or "strconv" or "doevents" or "environ" or "shell" or "createobject" or "getobject" or "msgbox" or "inputbox" or "error":
           throw this.Unsupported(line, name);
         default:

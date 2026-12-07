@@ -188,6 +188,7 @@ public sealed class JavaScriptCapabilitiesTests {
   [TestCase("async function", 2017, "$async")]
   [TestCase("Promise.allSettled", 2020, "Promise.all")]
   [TestCase(".test", 5, null)]
+  [TestCase("RegExp hasIndices", 2022, null)]
   [TestCase("Array.isArray", 5, null)]
   [TestCase("process", 5, null)]
   [TestCase("process.getBuiltinModule", 5, null)]
@@ -228,8 +229,9 @@ public sealed class JavaScriptCapabilitiesTests {
   /// <summary>Everything above ECMAScript 5 that the emitter writes has a replacement, so no module is refused today.</summary>
   [Test]
   public void Standard_ReplacesEverythingAboveEcmaScript5()
-    // The promises of the async functions of #1330 have no form at ECMAScript 5, which refuses them with PLY1152.
-    => Assert.That(_table.Entries.Where(entry => entry.Since > 5 && entry.Replacement is null).Select(entry => entry.Name), Is.EqualTo(new[] { "Promise", "Promise.resolve", "Promise.all", ".then" }));
+    // The promises of the async functions of #1330 have no form at ECMAScript 5, which refuses them with PLY1152,
+    // nor the indices of the groups of a match (#1895) before ECMAScript 2022.
+    => Assert.That(_table.Entries.Where(entry => entry.Since > 5 && entry.Replacement is null).Select(entry => entry.Name), Is.EqualTo(new[] { "Promise", "Promise.resolve", "Promise.all", ".then", "RegExp hasIndices" }));
 
   /// <summary>Test design 3, the boundary of every level: on it, just below it, just above it.</summary>
   [TestCase("var", "es5", true)]

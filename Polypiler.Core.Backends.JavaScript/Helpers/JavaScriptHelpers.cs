@@ -38,6 +38,7 @@ internal static partial class JavaScriptHelpers {
     "$get", "$set", "$new", "$fill",
     "$view", "$bits64", "$bits32", "$float64", "$float32", "$key64",
     "$copy", "$copya", "$step", "$stepi", "$stepf", "$stepck", "$len",
+    "$regexExec",
     .. ViewOrder,
     .. PointerOrder,
     .. StringOrder,
@@ -277,6 +278,24 @@ internal static partial class JavaScriptHelpers {
         return value.hi + ":" + value.lo;
       }
       """,
+
+    // The first match of a canonical pattern from a start on (#1895): start and length of the match and of each group, -1 and 0 for a group without a match.
+    "$regexExec" => Lines(
+      "function $regexExec(subject, pattern, start) {",
+      "  if (start < 0 || start > subject.length) return new Int32Array(0);",
+      "  // The global RegExp, which a class of the module may shadow by its name.",
+      "  @const expression = new globalThis.RegExp(pattern, \"dg\");",
+      "  expression.lastIndex = start;",
+      "  @const match = expression.exec(subject);",
+      "  if (match === null) return new Int32Array(0);",
+      "  @const result = new Int32Array(match.indices.length * 2);",
+      "  for (@let group = 0; group < match.indices.length; ++group) {",
+      "    @const span = match.indices[group];",
+      "    result[group * 2] = span === undefined ? -1 : span[0];",
+      "    result[group * 2 + 1] = span === undefined ? 0 : span[1] - span[0];",
+      "  }",
+      "  return result;",
+      "}"),
 
     // Whole arrays and steps of an element.
     "$copy" => Lines("function $copy(source, from, target, to, length) {", RangeOutOfRange, "  target.set(source.subarray(from, from + length), to);", "}"),

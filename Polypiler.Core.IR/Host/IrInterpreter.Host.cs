@@ -109,6 +109,18 @@ public static partial class IrInterpreter {
             return NullReference.Value;
           case IrHostOp.Input:
             return new OpenFile(host.Input(), IrHostOperations.InputFile);
+          case IrHostOp.MakeDirectory:
+            host.MakeDirectory((string)NotNull(operands[0]));
+            return NullReference.Value;
+          case IrHostOp.RemoveDirectory:
+            host.RemoveDirectory((string)NotNull(operands[0]));
+            return NullReference.Value;
+          case IrHostOp.List:
+            var names = new ListValue();
+            names.Items.AddRange(host.List((string)NotNull(operands[0])));
+            return names;
+          case IrHostOp.Size:
+            return (double)host.Size((string)NotNull(operands[0]));
         }
 
         var file = (OpenFile)NotNull(operands[0]);

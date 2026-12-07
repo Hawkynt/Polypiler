@@ -102,8 +102,8 @@ public static class CSharpHostFiles {
 
   /// <summary>
   /// The host-neutral error of the IR: an <c>IOException</c> with the kind - 0 other, 1 not found, 2
-  /// permission denied, 3 already exists, 4 is a directory, 5 not a directory, 6 invalid data - and the
-  /// path, with the three constructors every library class has.
+  /// permission denied, 3 already exists, 4 is a directory, 5 not a directory, 6 invalid data, 7 directory
+  /// not empty - and the path, with the three constructors every library class has.
   /// </summary>
   public const string IoError = """
     public sealed class IoError : global::System.IO.IOException {
@@ -214,11 +214,78 @@ public static class CSharpHostFiles {
         }
       }
 
-      private static void Check(string path) {
+      public static void MakeDirectory(string path) {
+        Parents(path);
+        if (Exists(path))
+          throw new IoError(3, path, "File exists");
+
+        string parent = global::System.IO.Path.GetDirectoryName(path);
+        if (parent != null && parent.Length > 0 && !global::System.IO.Directory.Exists(parent))
+          throw new IoError(1, path, "No such file or directory");
+
+        try {
+          global::System.IO.Directory.CreateDirectory(path);
+        } catch (global::System.UnauthorizedAccessException exception) {
+          throw new IoError(2, path, exception.Message);
+        } catch (global::System.IO.IOException exception) {
+          throw new IoError(0, path, exception.Message);
+        }
+      }
+
+      public static void RemoveDirectory(string path) {
+        Directory(path);
+        if (global::System.IO.Directory.GetFileSystemEntries(path).Length > 0)
+          throw new IoError(7, path, "Directory not empty");
+
+        try {
+          global::System.IO.Directory.Delete(path);
+        } catch (global::System.UnauthorizedAccessException exception) {
+          throw new IoError(2, path, exception.Message);
+        } catch (global::System.IO.IOException exception) {
+          throw new IoError(0, path, exception.Message);
+        }
+      }
+
+      public static global::System.Collections.Generic.List<string> List(string path) {
+        Directory(path);
+        string[] entries;
+        try {
+          entries = global::System.IO.Directory.GetFileSystemEntries(path);
+        } catch (global::System.UnauthorizedAccessException exception) {
+          throw new IoError(2, path, exception.Message);
+        }
+
+        for (int index = 0; index < entries.Length; ++index)
+          entries[index] = global::System.IO.Path.GetFileName(entries[index]);
+        global::System.Array.Sort(entries, global::System.StringComparer.Ordinal);
+        return new global::System.Collections.Generic.List<string>(entries);
+      }
+
+      public static double Size(string path) {
+        Check(path);
+        if (!global::System.IO.File.Exists(path))
+          throw new IoError(1, path, "No such file or directory");
+
+        return new global::System.IO.FileInfo(path).Length;
+      }
+
+      private static void Directory(string path) {
+        Parents(path);
+        if (global::System.IO.File.Exists(path))
+          throw new IoError(5, path, "Not a directory");
+
+        if (!global::System.IO.Directory.Exists(path))
+          throw new IoError(1, path, "No such file or directory");
+      }
+
+      private static void Parents(string path) {
         for (int index = 0; index < path.Length; ++index)
           if ((path[index] == 47 || path[index] == 92) && index > 0 && global::System.IO.File.Exists(path.Substring(0, index)))
             throw new IoError(5, path, "Not a directory");
+      }
 
+      private static void Check(string path) {
+        Parents(path);
         if (global::System.IO.Directory.Exists(path))
           throw new IoError(4, path, "Is a directory");
       }

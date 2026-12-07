@@ -1,0 +1,32 @@
+id: INTRINSICS.RegexExec
+title: The first match of a pattern made at run time
+version: 1
+status: draft
+owner: Hawkynt
+issue: "#1895"
+tests: [Polypiler.Tests/String/IrRegexExecTests.cs]
+introducedIn: P2
+compatibility: none
+reviewedRevision: 0
+normative: ""
+spec:
+  name: RegexExec
+  group: String
+  typeParameters: []
+  parameters: [{name: subject, type: TYPES.str}, {name: pattern, type: TYPES.str}, {name: start, type: TYPES.i32}]
+  returns: [{name: spans, type: "TYPES.i32[]"}]
+  legality:
+    - {id: pattern-canonical, text: "the pattern is in the canonical form of RegexRuntime: escapes and explicit classes, ( ) (?: ) (?= ) (?! ) (?<= ) (?<! ), |, the quantifiers greedy and lazy, ^ and backreferences \\1 to \\9; another pattern matches as .NET and ECMAScript each read it", fact: none}
+  effects: [pure]
+  exactness: {mode: exact}
+  reference:
+    algorithm: "RegExpBuiltinExec of the pattern without flags from lastIndex start: the start and length of the match and of each group by UTF-16 code unit, -1 and 0 for a group that took part in no match; an empty array where nothing matches or start lies outside the subject"
+    source: "ECMA-262 2022 §22.2.7.2 (RegExpBuiltinExec), §22.2.2.3.1 (RepeatMatcher), §22.2.2.7.4 (BackreferenceMatcher)"
+  mustSurviveUntil: IR.stage.legalized-target
+  requiresRuntime: true
+  vectors:
+    - {types: {}, inputs: [[120, 120, 97, 98], [40, 97, 41, 40, 99, 41, 63, 98], 0], outputs: [[2, 2, 2, 1, -1, 0]]}
+    - {types: {}, inputs: [[97, 98, 97, 98], [97, 98], 1], outputs: [[2, 2]]}
+    - {types: {}, inputs: [[97, 98, 99], [100], 0], outputs: [[]]}
+    - {types: {}, inputs: [[98, 99], [40, 97, 41, 63, 98, 92, 49, 99], 0], outputs: [[0, 2, -1, 0]]}
+    - {types: {}, inputs: [[97, 98], [40, 63, 58, 40, 97, 41, 124, 98, 41, 43], 0], outputs: [[0, 2, -1, 0]]}
