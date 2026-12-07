@@ -2,6 +2,7 @@ using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Linq;
+using Polypiler.Core.BinaryFormats.Dos;
 using Polypiler.Core.BinaryFormats.Elf;
 using Polypiler.Core.BinaryFormats.Pe;
 
@@ -28,13 +29,14 @@ public sealed class BinaryCodecRegistry {
 
   private readonly List<IBinaryCodec> _codecs = [];
 
-  /// <summary>A registry with the built-in raw, ELF, PE/COFF and explicit DOS COM codecs.</summary>
+  /// <summary>A registry with the built-in raw, ELF, PE/COFF, DOS MZ and explicit DOS COM codecs.</summary>
   /// <returns>The registry.</returns>
   public static BinaryCodecRegistry CreateDefault() {
     var registry = new BinaryCodecRegistry();
     registry.Register(new RawBinaryCodec());
     registry.Register(new ElfCodec());
     registry.Register(new PeCodec());
+    registry.Register(new MzCodec());
     registry.Register(new ComCodec());
     return registry;
   }

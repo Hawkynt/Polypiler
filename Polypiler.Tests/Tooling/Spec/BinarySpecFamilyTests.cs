@@ -92,7 +92,7 @@ public sealed class BinarySpecFamilyTests {
   [Test]
   public void RepositorySpecTree_HasNoBinaryErrors() {
     var validation = new SpecValidator(SpecFamilies.All).Run(SpecTree.Load(Path.Combine(_root, "spec"), _root), "binary");
-    Assert.That((validation.Documents, validation.Diagnostics.Count), Is.EqualTo((4, 0)));
+    Assert.That((validation.Documents, validation.Diagnostics.Count), Is.EqualTo((5, 0)));
   }
 
   /// <summary>The short token table holds rows of the full one of <c>spec/</c>, so the rule tests edit real tokens.</summary>

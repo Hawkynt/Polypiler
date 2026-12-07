@@ -19,13 +19,43 @@ dotnet test Polypiler.Tests.Acceptance -c Release \
   --filter 'FullyQualifiedName~VerifyNativeDOSExecutableLoadingFeature'
 ```
 
-The guest records the process status for each file. The relocation pair uses identical instructions and changes only the declaration of the relocation. [Loader fixtures](../../tests/fixtures/retro/x86-16/loader/README.md) · [Full DOS trace](../../tests/fixtures/retro/x86-16/loader/TRACE.TXT)
+The guest records the process status for each file. The relocation pair uses identical instructions and changes only the declaration of the relocation. [Loader fixtures](../../tests/fixtures/retro/x86-16/loader/README.md) · [MZ reader fixtures](../../tests/fixtures/retro/x86-16/mz-reader/README.md) · [Full DOS trace](../../tests/fixtures/retro/x86-16/loader/TRACE.TXT)
 
 ```text
 COM=42
 MZ=42
 RELOC=42
 NORELOC=1
+```
+
+`ImageBuilder.Load` reads `RELOC.EXE` passively through the DOS MZ codec with the [pinned manifest](../../tests/fixtures/retro/x86-16/mz-reader/manifest.json) at load address `0x1100`. The declared 19-byte load module stays untouched while its relocation is recorded as `SegmentBaseRelative`:
+
+```text
+container=mz isa=i8086/real16 section=mz@0x1100 size=19 entry=0x1100 fixup=0x1103 kind=SegmentBaseRelative stored=0x0000
+```
+
+### A DOS process status recovered to Python
+
+`DosComExitRecovery` follows a COM program from PSP:0100h through its immediate moves to `AX` up to
+`INT 21h` function 4Ch, and recovers the status in `AL` as a function `exit_status`. The Python
+backend writes it unchanged; the acceptance scenario loads that module with `runpy` and exits with
+what the function returns. For `ES42.COM` (`B8 2A 4C CD 21 90`, the last byte never decoded) it
+writes:
+
+```python
+def exit_status() -> int:
+    return 42
+```
+
+and CPython exits with status 42 and no output. A move to another register, another interrupt or
+service, or a near return is `PLY3647` with its address. The four
+[exit-status fixtures](../../tests/fixtures/retro/x86-16/exit-status/README.md) cover statuses 0, 1,
+255 and 42. `DosComExitNativeTests` runs them under the same MS-DOS 6.22 guest and compares the
+statuses DOS observes with [`EXPECTED.TXT`](../../tests/fixtures/retro/x86-16/exit-status/EXPECTED.TXT).
+
+```bash
+dotnet test Polypiler.Tests.Acceptance -c Release \
+  --filter 'FullyQualifiedName~RecoverADOSCOMProcessStatusToPythonFeature|FullyQualifiedName~DosComExitNativeTests'
 ```
 
 ## Linux ELF with one translation command
@@ -49,7 +79,6 @@ llvm-readelf --file-header elf64/kernel.elf
 
 The sample exits 42 in both profiles. The compiler and linker commands below also show how to
 build and inspect the separate C++ artifacts.
-
 ## C# input for Linux and Windows
 
 Save the following as `NativeSample.cs`. This is the original fixture proposed for direct executable emission. [Fixture source and SHA-256](https://github.com/Hawkynt/Polypiler/issues/1520)

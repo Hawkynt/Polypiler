@@ -198,7 +198,7 @@ The IR is typed, so the frontend gives every value a static type:
 | an `Enum` or `IntEnum` | an enum of `i64` |
 | `T \| None`, `Optional[T]` of a number or tuple | `T?` |
 | a generator | a single-pass `seq<T>` (#1327) |
-| a `range` | a restartable `seq<bigint>`, iterated anew by every loop (#1870) |
+| a `range` | a `list<bigint>` of its start, stop and step that nothing writes; iterated anew by every loop (#1870), its `len`, index, slice and `in` computed from the three (#780) |
 | the iterator `iter(x)` makes, `iter[T]` | `cursor<T>` (#1870) |
 | a module-level list of numbers | a global `T[]` nothing writes |
 
@@ -397,6 +397,20 @@ CPython are described under [semantics tables](../reference/variants.md#semantic
   - `next` of anything else is `PLY1802`, and so is a default of another type. A `range` is its own
     type, iterable but no iterator, so `next` of one is refused wherever a name, a parameter or a
     result holds it, where CPython raises `TypeError`.
+- A **`range` as a value** (#780) - held in a name, passed, returned, sliced - is its start, stop and
+  step, exact at any size, and its operations compute from them as CPython's `rangeobject.c` does:
+  `len(r)` (`OverflowError` beyond `sys.maxsize`), `r[i]` from either end (`IndexError`:
+  `range object index out of range`), `r[i:j:k]` a new range with the bounds clamped as
+  `slice.indices` clamps them (`ValueError`: `slice step cannot be zero`) and `x in r` of an `int` or a
+  `bool` by its bounds and step, not by iterating. `str`, `repr`, f-strings and `print` write it as
+  `range(0, 3)` (the step only where it is not 1); `==` compares two ranges as sequences
+  (`range(0) == range(2, 2)`, as CPython's `range_equals`), and a range equals no list or tuple.
+  `list`, `sum`, `sorted`, `min`, `max` and `extend` take its values; it is true when it has one. A `for` directly over
+  `range(...)` stays the counted loop. A range never passes for a list: a name or unannotated
+  parameter that both reach is `PLY1803` until they join to a variant (#2170), and a range where a
+  `list[int]` parameter is declared stays `PLY1803`. `in` of a float, a store into a range,
+  `tuple(r)` (#2170), `+`, `*` and `<` (which raise `TypeError`) and an index or slice bound of
+  another type are `PLY1820` and `PLY1802`.
 - **Comprehensions and generator expressions** are pipelines of the sequence operations of #1329: the
   first iterable evaluated in the enclosing scope, a `Where` per `if`, a `SelectMany` per further
   `for`, a `Select` of the element - pulled element by element in the order Python's nested loops run;

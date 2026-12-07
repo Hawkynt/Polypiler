@@ -56,7 +56,7 @@ public sealed class VisualBasicCurrencyDateTests {
   [TestCase("F = CStr(Weekday(#1/2/2000#, 0)) & \" \" & CStr(Weekday(#1/2/2000#, 7))", "1 2")]
   [TestCase("F = CStr(Weekday(#1/2/2000#, 8))", "!5")]
   [TestCase("F = CStr(CDbl(CDate(2958466)))", "!6")]
-  [TestCase("F = CStr(CDbl(CDate(\"1.5\")))", "1.5")]
+  [TestCase("F = CStr(CDbl(CDate(\"1.5\")))", "4.51388888888889E-02")]
   [TestCase("F = CStr(CDbl(DateSerial(2000, -1, 1)))", "36465")]
   [TestCase("Dim v\nv = #1/2/2000#\nIf n = 9 Then v = Null\nF = TypeName(v - #1/1/2000#) & \" \" & TypeName(v * 2) & \" \" & TypeName(v + 3000000) & \" \" & TypeName(-v)", "Double Double Double Date")]
   [TestCase("Dim v\nv = #1/2/2000#\nIf n = 9 Then v = Null\nDim d As Date\nd = v\nF = CStr(Year(d)) & \" \" & CStr(Year(v))", "2000 2000")]
@@ -91,6 +91,31 @@ public sealed class VisualBasicCurrencyDateTests {
   public void Locale_DecidesTheSeparators(string locale, string body, string expected) {
     VisualBasicLocale.TryParse(locale, out var parsed);
     Assert.That(Result(body, locale: parsed), Is.EqualTo(expected));
+  }
+
+  /// <summary>
+  /// A text read as a date (#1970), typed and in a <c>Variant</c>: month first in en-US, day first in
+  /// en-GB, each falling back to the other order where its own makes no day, as Microsoft's cscript reads them
+  /// (Wine's under en-GB); a text that is no date is read as a number.
+  /// </summary>
+  [TestCase("en-US", "F = CStr(CDbl(CDate(\"1/2/2026\"))) & \"|\" & CStr(Year(\"12/31/2025\")) & \"|\" & CStr(CDbl(CDate(\"1/13/2026\"))) & \"|\" & CStr(CDbl(CDate(\"1-Jan-26\")))", "46024|2025|46035|46023")]
+  [TestCase("en-GB", "F = CStr(CDbl(CDate(\"1/2/2026\"))) & \"|\" & CStr(Year(\"31/12/2025\")) & \"|\" & CStr(CDbl(CDate(\"1/13/2026\"))) & \"|\" & CStr(CDbl(CDate(\"1-Jan-26\")))", "46054|2025|46035|46023")]
+  [TestCase("en-US", "Dim v\nv = \"1/2/2026 3 PM\"\nIf n = 9 Then v = Null\nF = CStr(Month(v)) & \"|\" & CStr(Hour(v)) & \"|\" & CStr(CDbl(CDate(\"45000\")))", "1|15|45000")]
+  [TestCase("en-GB", "Dim v\nv = \"1/2/2026 3 PM\"\nIf n = 9 Then v = Null\nF = CStr(Month(v)) & \"|\" & CStr(Hour(v))", "2|15")]
+  [TestCase("en-US", "F = CStr(CDbl(CDate(\"13/45/2026\")))", "!13")]
+  [TestCase("en-US", "Dim d As Date\nd = \"1/1/2026,\"\nF = \"x\"", "!13")]
+  public void DateText_IsReadInTheRegionalSettings(string locale, string body, string expected) {
+    VisualBasicLocale.TryParse(locale, out var parsed);
+    Assert.That(Result(body, locale: parsed), Is.EqualTo(expected));
+  }
+
+  /// <summary>The names of the months and days of de-DE and fr-FR are not known, so a text read as a date there is refused by name.</summary>
+  [TestCase("de-DE", "F = CStr(Year(\"1.2.2026\"))")]
+  [TestCase("fr-FR", "Dim v\nv = \"1/2/2026\"\nIf n = 9 Then v = Null\nF = CStr(Year(v))")]
+  public void DateText_InAnotherLocale_IsRefused(string locale, string body) {
+    VisualBasicLocale.TryParse(locale, out var parsed);
+    var result = VisualBasicFrontend.Import("Test.bas", VisualBasicBitwiseTests.Function(body), new VisualBasicImportOptions { Locale = parsed! });
+    Assert.That(string.Join("\n", result.Diagnostics), Does.Contain($"the text of a Date, read in the regional settings of {locale}"));
   }
 
   [Test]

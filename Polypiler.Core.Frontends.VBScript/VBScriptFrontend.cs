@@ -186,7 +186,9 @@ public static class VBScriptFrontend {
     // One that creates a System.Collections.ArrayList carries the class of one (#1890).
     var (withArrayList, arrayList) = VBScriptArrayList.Added(withFileSystem, fileName);
     // One that creates a VBScript.RegExp carries the classes of it, of its matches and of their groups (#1895).
-    var (classic, regExp) = VBScriptRegExp.Added(withArrayList, fileName);
+    var (withRegExp, regExp) = VBScriptRegExp.Added(withArrayList, fileName);
+    // One that creates an ADODB.Stream carries the class of a text stream (#1924).
+    var (classic, adoStream) = VBScriptAdoStream.Added(withRegExp, fileName);
     var lowerer = new VbaLowerer(fileName, diagnostics, VisualBasicLocale.Default, new VbaReporting(UnsupportedConstruct, UnresolvedSymbol)) {
       Script = true,
       Dictionary = dictionary,
@@ -194,7 +196,8 @@ public static class VBScriptFrontend {
       TextStream = fileSystem?.Stream,
       FileObjects = fileSystem?.Objects,
       ArrayList = arrayList,
-      RegExp = regExp
+      RegExp = regExp,
+      AdoStream = adoStream
     };
     var module = lowerer.Lower(classic);
     return module is null ? null : module with { Name = ModuleName(fileName) };

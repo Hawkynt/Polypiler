@@ -14,7 +14,7 @@ namespace Polypiler.Core.Optimize;
 /// </summary>
 public static class RemarkReport {
 
-  /// <summary>The version of the JSON form.</summary>
+  /// <summary>The version of the JSON form, which <c>spec/schemas/remarks.schema.json</c> describes.</summary>
   public const int SchemaVersion = 1;
 
   /// <summary>

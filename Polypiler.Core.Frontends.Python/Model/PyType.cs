@@ -74,8 +74,9 @@ internal enum PyKind {
   Cursor,
 
   /// <summary>
-  /// A <c>range</c> (#1870): iterable anew by every <c>for</c>, a restartable sequence of the IR, and no
-  /// iterator, so <c>next</c> of one is CPython's <c>TypeError</c>. Its element is <c>int</c>.
+  /// A <c>range</c> (#1870): iterable anew by every <c>for</c>, and no iterator, so <c>next</c> of one is
+  /// CPython's <c>TypeError</c>. Held as its start, stop and step (#780), from which its length, items,
+  /// slices and membership are computed. Its element is <c>int</c>.
   /// </summary>
   Range,
 
@@ -319,7 +320,8 @@ internal static class PyTypes {
     PyKind.Optional => IsReference(type.Element!) ? Ir(type.Element!) : IrType.Optional(Held(type.Element!)),
     PyKind.Iterator => IrType.Sequence(Ir(type.Element!), false),
     PyKind.Cursor => IrType.Cursor(Ir(type.Element!)),
-    PyKind.Range => IrType.Sequence(IrType.BigInt, true),
+    // A range as a value is its start, stop and step (#780).
+    PyKind.Range => IrType.List(IrType.BigInt),
     PyKind.Table => IrType.Array(Held(type.Element!)),
     // A key and an element of a set are held as a field holds them: the IR keeps no bigint key.
     PyKind.Dict => IrType.Map(Held(type.Key!), Ir(type.Element!), MapOrder.Insertion),

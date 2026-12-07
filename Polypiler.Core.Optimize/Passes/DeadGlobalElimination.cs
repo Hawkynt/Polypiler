@@ -31,9 +31,10 @@ public sealed class DeadGlobalElimination : IIrPass {
   /// <param name="roots">Additional function entry points.</param>
   /// <param name="globalRoots">Global names a host or target profile retains.</param>
   /// <param name="functionApplied">When supplied, enables O0381 and receives its removals.</param>
+  /// <param name="remark">Receives the remark of each removal of both rules (#1998).</param>
   /// <returns>The swept module, with no dangling references between sweeps.</returns>
   public IrModule Run(IrModule module, Func<IrFunction, bool> scope, Action<string, string> applied, Action<string> note,
-    IEnumerable<string>? roots = null, IReadOnlySet<string>? globalRoots = null, Action<string, string>? functionApplied = null) {
+    IEnumerable<string>? roots = null, IReadOnlySet<string>? globalRoots = null, Action<string, string>? functionApplied = null, Action<RewriteRemark>? remark = null) {
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(scope);
     ArgumentNullException.ThrowIfNull(applied);
@@ -41,13 +42,15 @@ public sealed class DeadGlobalElimination : IIrPass {
     var live = ModuleReachability.Compute(module, roots, new ReachabilityOptions {
       AllGlobalsLive = false, AllFunctionsLive = functionApplied is null, GlobalRoots = globalRoots ?? new HashSet<string>()
     });
-    var result = functionApplied is null ? module : DeadFunctionElimination.Sweep(module, live.LiveFunctions, functionApplied, note);
+    var result = functionApplied is null ? module : DeadFunctionElimination.Sweep(module, live.LiveFunctions, functionApplied, note, remark);
     if (live.LiveGlobals.Count == module.Globals.Count)
       return result;
 
     foreach (var global in module.Globals.Where(global => !live.LiveGlobals.Contains(global))) {
       applied(global.Name, "module global");
-      note($"O0383 applied: global @{global.Name} removed ({DataBytes(global)} bytes): unreferenced [proof: structural]");
+      var detail = $"global @{global.Name} removed ({DataBytes(global)} bytes): unreferenced";
+      note($"O0383 applied: {detail} [proof: structural]");
+      remark?.Invoke(new AppliedRemark("O0383", new(global.Name, "module global"), "structural", detail));
     }
 
     return result with { Globals = [.. module.Globals.Where(live.LiveGlobals.Contains)] };
