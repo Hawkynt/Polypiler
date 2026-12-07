@@ -244,6 +244,8 @@ public sealed class PythonFilesTests {
   [TestCase(IrIoErrorKind.AlreadyExists, 17)]
   [TestCase(IrIoErrorKind.IsADirectory, 21)]
   [TestCase(IrIoErrorKind.NotADirectory, 20)]
+  [TestCase(IrIoErrorKind.ValueTooLarge, 75)]
+  [TestCase(IrIoErrorKind.InvalidArgument, 22)]
   [TestCase(IrIoErrorKind.Other, 0)]
   [TestCase(IrIoErrorKind.InvalidData, 0)]
   public void TheErrno_OfAKind_IsPosixs(IrIoErrorKind kind, long errno) => Assert.That(PyOsErrors.Errno(kind), Is.EqualTo(errno));

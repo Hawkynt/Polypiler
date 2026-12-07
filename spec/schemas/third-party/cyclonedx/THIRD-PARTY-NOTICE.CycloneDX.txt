@@ -1,0 +1,15 @@
+Origin: https://github.com/CycloneDX/specification/tree/e833d732337dd33aceb45ff1991f896796f1e5e7/schema
+Licence: Apache-2.0
+
+bom-1.6.schema.json, spdx.schema.json and jsf-0.82.schema.json are copied verbatim from the CycloneDX
+specification, CycloneDX/specification (https://github.com/CycloneDX/specification), tag 1.6.2, commit
+e833d732337dd33aceb45ff1991f896796f1e5e7:
+
+  schema/bom-1.6.schema.json
+  schema/spdx.schema.json      (the SPDX licence identifiers bom-1.6 refers to)
+  schema/jsf-0.82.schema.json  (the JSON Signature Format bom-1.6 refers to)
+
+They are the official JSON schema of CycloneDX 1.6, against which the tests of the SBOM writer
+(Polypiler.Tooling/Sbom) validate every bill of materials it writes. The schemas are published under
+the Apache License, version 2.0; LICENSE.txt beside this notice is the repository's licence file at
+that commit, unchanged.

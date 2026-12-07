@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 
 namespace Polypiler.Core.IR;
@@ -24,6 +25,8 @@ public interface IIrHost {
   /// <summary>The platform, one of <see cref="IrHostOperations.Platforms"/>.</summary>
   string Platform { get; }
 
+  /// <summary>The full path of the program that runs (#1874).</summary>
+  string Program { get; }
   /// <summary>The wall clock: nanoseconds since 1970-01-01T00:00Z (#2067).</summary>
   long WallClock { get; }
 
@@ -65,6 +68,32 @@ public interface IIrHost {
   /// <param name="path">The path.</param>
   /// <exception cref="IrIoException">The host cannot remove it.</exception>
   void Remove(string path);
+
+  /// <summary>Standard input as a file read as bytes (#1844); every call gives the same stream.</summary>
+  /// <returns>The stream.</returns>
+  IIrHostFile Input();
+
+  /// <summary>Makes a directory, whose parent must exist (#1942).</summary>
+  /// <param name="path">The path.</param>
+  /// <exception cref="IrIoException">The path exists, or its parent is missing or a file.</exception>
+  void MakeDirectory(string path);
+
+  /// <summary>Removes an empty directory (#1942).</summary>
+  /// <param name="path">The path.</param>
+  /// <exception cref="IrIoException">The directory is missing, a file or not empty.</exception>
+  void RemoveDirectory(string path);
+
+  /// <summary>The names of the entries of a directory, in ordinal order (#1942).</summary>
+  /// <param name="path">The path.</param>
+  /// <returns>The names.</returns>
+  /// <exception cref="IrIoException">The directory is missing or a file.</exception>
+  IReadOnlyList<string> List(string path);
+
+  /// <summary>The length of a file in bytes (#1942).</summary>
+  /// <param name="path">The path.</param>
+  /// <returns>The length.</returns>
+  /// <exception cref="IrIoException">The file is missing or a directory.</exception>
+  long Size(string path);
 
 }
 
@@ -108,6 +137,8 @@ public sealed class FixedHost(IReadOnlyList<string> arguments, IReadOnlyDictiona
   /// <inheritdoc />
   public string Platform { get; } = platform;
 
+  /// <summary>The full path of the program; <c>/fixed/program</c> unless a test gives one.</summary>
+  public string Program { get; init; } = "/fixed/program";
   private long _wallClock = 1767323045250000000;
   private long _monotonicClock;
   private readonly List<long> _slept = [];
@@ -153,6 +184,14 @@ public sealed class FixedHost(IReadOnlyList<string> arguments, IReadOnlyDictiona
 
   /// <summary>What was written to standard error.</summary>
   public string Error => this._error.ToString();
+
+  /// <summary>The text standard input holds, read as UTF-8; empty unless a test gives one.</summary>
+  public string StandardInput { get; init; } = "";
+
+  private MemoryFile? _input;
+
+  /// <inheritdoc />
+  public IIrHostFile Input() => this._input ??= new MemoryFile([.. Encoding.UTF8.GetBytes(this.StandardInput)]);
 
   /// <inheritdoc />
   public void Write(IrHostStream stream, string text) => (stream == IrHostStream.Output ? this._output : this._error).Append(text);
@@ -208,8 +247,70 @@ public sealed class FixedHost(IReadOnlyList<string> arguments, IReadOnlyDictiona
       throw Failure(IrIoErrorKind.NotFound, path);
   }
 
+  /// <inheritdoc />
+  public void MakeDirectory(string path) {
+    this.CheckParents(path);
+    if (this.Exists(path))
+      throw Failure(IrIoErrorKind.AlreadyExists, path);
+
+    if (this._denied.Contains(path))
+      throw Failure(IrIoErrorKind.PermissionDenied, path);
+
+    this._directories.Add(path);
+  }
+
+  /// <inheritdoc />
+  public void RemoveDirectory(string path) {
+    this.Directory(path);
+    if (this.Entries(path).Any())
+      throw Failure(IrIoErrorKind.DirectoryNotEmpty, path);
+
+    if (this._denied.Contains(path))
+      throw Failure(IrIoErrorKind.PermissionDenied, path);
+
+    this._directories.Remove(path);
+  }
+
+  /// <inheritdoc />
+  public IReadOnlyList<string> List(string path) {
+    this.Directory(path);
+    return [.. this.Entries(path).Select(entry => path == "." ? entry : entry[(path.Length + 1)..]).Order(StringComparer.Ordinal)];
+  }
+
+  /// <inheritdoc />
+  public long Size(string path) {
+    this.Check(path);
+    return this._files.TryGetValue(path, out var content) ? content.Count : throw Failure(IrIoErrorKind.NotFound, path);
+  }
+
+  /// <summary>Fails for a path that names no directory: a file, or nothing.</summary>
+  private void Directory(string path) {
+    this.CheckParents(path);
+    if (this._files.ContainsKey(path))
+      throw Failure(IrIoErrorKind.NotADirectory, path);
+
+    if (!this._directories.Contains(path))
+      throw Failure(IrIoErrorKind.NotFound, path);
+  }
+
+  /// <summary>The files and directories directly in a directory, by their paths; those of <c>.</c> have no <c>/</c>.</summary>
+  private IEnumerable<string> Entries(string path) {
+    var prefix = path == "." ? "" : path + "/";
+    return this._files.Keys.Concat(this._directories).Where(entry => entry != "." && entry.StartsWith(prefix, StringComparison.Ordinal) && entry.IndexOf('/', prefix.Length) < 0 && entry.Length > prefix.Length);
+  }
+
   /// <summary>Fails for a path whose directory is missing or a file, that names a directory, or that is denied.</summary>
   private void Check(string path) {
+    this.CheckParents(path);
+    if (this._directories.Contains(path))
+      throw Failure(IrIoErrorKind.IsADirectory, path);
+
+    if (this._denied.Contains(path))
+      throw Failure(IrIoErrorKind.PermissionDenied, path);
+  }
+
+  /// <summary>Fails for a path a directory of which is missing or a file.</summary>
+  private void CheckParents(string path) {
     for (var end = path.IndexOf('/'); end >= 0; end = path.IndexOf('/', end + 1)) {
       var directory = path[..end];
       if (this._files.ContainsKey(directory))
@@ -218,12 +319,6 @@ public sealed class FixedHost(IReadOnlyList<string> arguments, IReadOnlyDictiona
       if (!this._directories.Contains(directory))
         throw Failure(IrIoErrorKind.NotFound, path);
     }
-
-    if (this._directories.Contains(path))
-      throw Failure(IrIoErrorKind.IsADirectory, path);
-
-    if (this._denied.Contains(path))
-      throw Failure(IrIoErrorKind.PermissionDenied, path);
   }
 
   /// <summary>The failure of a path, with the message Linux gives it.</summary>
@@ -232,6 +327,7 @@ public sealed class FixedHost(IReadOnlyList<string> arguments, IReadOnlyDictiona
     IrIoErrorKind.AlreadyExists => "File exists",
     IrIoErrorKind.IsADirectory => "Is a directory",
     IrIoErrorKind.NotADirectory => "Not a directory",
+    IrIoErrorKind.DirectoryNotEmpty => "Directory not empty",
     _ => "Permission denied"
   });
 

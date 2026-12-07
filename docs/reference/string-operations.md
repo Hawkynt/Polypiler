@@ -110,7 +110,9 @@ numbers and text](number-text.md).
 Every operation is a row of `CSharpCapabilities` (`CSharpStringRows`); a row may hold a condition
 on the node, which chooses the form of a trim by its white-space set and of a split by its limit.
 Every search and comparison is written with its ordinal member; a code unit is a `ushort` and is
-cast to `char` where a member takes one.
+cast to `char` where a member takes one. C#'s own `char` (`u16'Char`, ADR 0011) stays a `char`: a
+code unit of a string is `s[i]`, `ToCharArray()` and `new string(char[])` are the framework's members,
+and `char.ToString(c)` takes it as it is.
 
 | IR | net2.0 · net3.5 | net4.6 · net4.8 · netstandard2.0 | netstandard2.1 and later |
 | --- | --- | --- | --- |
@@ -202,3 +204,29 @@ the expanded sets) and tests with `_PATTERN_N.search(s) is not None`. The Rust b
 distinct pattern and flags into static Thompson NFA bytecode and UTF-16 range tables (`PLY_REGEX_OPS_N`,
 `PLY_REGEX_RANGES_N`) executed by the dependency-free helper `ply_regex_test`, refusing oversized
 repetitions that exceed the instruction cap by name (`PLY1550`).
+
+### A pattern made when the program runs
+
+`RegexExec(subject, pattern, start) → i32[]` (#1895) finds the first match of a pattern that a program
+makes when it runs, from `start` on. It gives the start and the length of the match and of each group
+in pairs, -1 and 0 for a group that took part in no match, and an empty array where nothing matches
+or `start` lies outside the subject. Its pattern is in a canonical form, which a frontend writes and
+which .NET and ECMAScript read the same way:
+- Every character is a `\uHHHH` escape, and every set of characters an explicit class of such escapes.
+  There are no shorthand classes and no flags.
+- Groups are `( )`, `(?: )`, `(?= )`, `(?! )`, `(?<= )` and `(?<! )`, with `|` and the quantifiers
+  `* + ? {n} {n,} {n,m}`, greedy and lazy.
+- `^` is the start of the subject. A backreference is `\1` to `\9`.
+- A backreference to a group without a match matches the empty string, as in ECMAScript;
+  `RegexRuntime.ToDotNet` writes `\1` as `(?(1)\1|)` for .NET.
+- A group inside a repetition keeps its capture of an earlier repetition where a later one has none,
+  as .NET does and as Microsoft's VBScript does: `(?:(a)|b)+` on `ab` gives `a` for group 1, where
+  ECMAScript's `RepeatMatcher` (§22.2.2.3.1) forgets it.
+
+The interpreter runs the result with `Regex` (culture-invariant, cached by pattern), and the C# backend
+through a helper of its own that does the same, from .NET Framework 2.0 on. The JavaScript backend
+calls the helper `$regexExec`, which reads the indices of the groups through the flag `d` of
+ECMAScript 2022 and names the global `RegExp`, which a class of the module may shadow; the capability
+table refuses the operation on an older profile. Since ECMAScript forgets a group inside a repetition,
+the helper throws where a match leaves such a group without a capture, rather than give a result the
+canonical form does not. The other backends refuse the operation.

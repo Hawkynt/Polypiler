@@ -58,7 +58,7 @@ internal sealed class LoweringContext(IReadOnlyDictionary<PyNode, Variable> boun
   /// <summary>The names of the functions made for the special methods of classes (#1946), each made once.</summary>
   public HashSet<string> Specials { get; } = [];
 
-  /// <summary>The tables of the module the lowering made, global arrays nothing writes: module-level lists of numbers and the member lists of enums.</summary>
+  /// <summary>The globals the lowering made: module-level lists of numbers and the member lists of enums, which nothing writes, <c>sys.argv</c> and the offset of <c>mktime</c>.</summary>
   public List<IrGlobal> Tables { get; } = [];
 
   /// <summary>The types the module declares, in the order they were declared: classes, enums and the exceptions declared beside the library's.</summary>
@@ -75,5 +75,8 @@ internal sealed class LoweringContext(IReadOnlyDictionary<PyNode, Variable> boun
 
   /// <summary><c>sys.argv</c>, the global made on its first read (#1740).</summary>
   public IrGlobal? Argv { get; set; }
+
+  /// <summary>The offset <c>time.mktime</c> found last, which glibc keeps for its next call (#2069); made on the first <c>mktime</c>.</summary>
+  public IrGlobal? MktimeOffset { get; set; }
 
 }

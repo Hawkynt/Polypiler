@@ -1,4 +1,6 @@
+using System;
 using System.Linq;
+using Polypiler.Core.IR.Strings;
 
 namespace Polypiler.Core.IR;
 
@@ -148,6 +150,14 @@ public enum IrTypeKind {
   Union,
 
   /// <summary>
+  /// An immutable string of code units of an encoding, <c>string&lt;enc&gt;</c> (#379): its
+  /// <see cref="IrType.Encoding"/> says what the units are and <see cref="IrType.Validated"/> whether the
+  /// units are known to be well formed. It is a value, never <c>null</c>; every index and length of it
+  /// names its unit. <c>docs/reference/encoded-strings.md</c> states what its operations mean.
+  /// </summary>
+  EncodedString,
+
+  /// <summary>
   /// A cursor (#1870), <c>cursor&lt;T&gt;</c>: a reference to one position in a lazy sequence of
   /// values of its <see cref="IrType.Element"/> type, which stays where the last step left it and which
   /// no loop closes (<see cref="IrCursorOp"/>). C#'s <c>IEnumerator&lt;T&gt;</c>, an iterator object of
@@ -211,8 +221,25 @@ public sealed record IrType {
   /// </summary>
   public IrLogicalType? Logical { get; init; }
 
-  /// <summary>The type without its <see cref="Logical"/> tag: how its values are stored and computed.</summary>
-  public IrType Representation => this.Logical is null ? this : this with { Logical = null };
+  /// <summary>
+  /// Whether every load and store through a pointer or view of this type is a volatile access (#146): it
+  /// happens exactly as written, once each, in order, at its width. A qualifier of the type, as C's
+  /// <c>volatile int*</c>, and part of its identity; only pointers and views carry it.
+  /// </summary>
+  public bool IsVolatile { get; private init; }
+
+  /// <summary>The type without its <see cref="Logical"/> tag and its <see cref="IsVolatile"/> qualifier: how its values are stored and computed.</summary>
+  public IrType Representation => this.Logical is null && !this.IsVolatile ? this : this with { Logical = null, IsVolatile = false };
+
+  /// <summary>The type without its <see cref="IsVolatile"/> qualifier.</summary>
+  public IrType Unqualified => this.IsVolatile ? this with { IsVolatile = false } : this;
+
+  /// <summary>The pointer or view type whose accesses are volatile (#146).</summary>
+  /// <returns>The qualified type.</returns>
+  /// <exception cref="ArgumentException">The type is no pointer and no view.</exception>
+  public IrType Volatile() => this.IsPointer || this.IsView
+    ? this with { IsVolatile = true }
+    : throw new ArgumentException($"Only a pointer or a view is volatile, not {this}.");
 
   /// <summary>The type with this representation that a program observes as <paramref name="logical"/>.</summary>
   /// <param name="logical">The logical type.</param>
@@ -269,6 +296,21 @@ public sealed record IrType {
 
   /// <summary>An immutable sequence of UTF-16 code units, written <c>str</c>: a reference, which may be <c>null</c> (#1370).</summary>
   public static IrType String { get; } = new(IrTypeKind.String, null);
+
+  /// <summary>An immutable string of code units of an encoding (<see cref="IrTypeKind.EncodedString"/>): <c>string&lt;utf8&gt;</c>, or <c>string&lt;utf16le&gt;[unvalidated]</c> when its units need not be well formed.</summary>
+  /// <param name="encoding">The encoding.</param>
+  /// <param name="validated">Whether every value of the type is well formed in the encoding.</param>
+  /// <returns>The type.</returns>
+  public static IrType EncodedString(TextEncoding encoding, bool validated) => new(IrTypeKind.EncodedString, null) { Encoding = encoding, Validated = validated };
+
+  /// <summary>The encoding of an <see cref="IrTypeKind.EncodedString"/>, otherwise <see langword="null"/>.</summary>
+  public TextEncoding? Encoding { get; private init; }
+
+  /// <summary>Whether every value of an <see cref="IrTypeKind.EncodedString"/> is well formed; <see langword="false"/> of every other type.</summary>
+  public bool Validated { get; private init; }
+
+  /// <summary>Whether the type is a string of an encoding (<see cref="IrTypeKind.EncodedString"/>), not the UTF-16 <see cref="String"/>.</summary>
+  public bool IsEncodedString => this.Kind == IrTypeKind.EncodedString;
 
   /// <summary>The array type with the given element type.</summary>
   /// <param name="element">The type of every element.</param>
@@ -379,7 +421,8 @@ public sealed record IrType {
   /// <param name="target">The type the value goes to.</param>
   /// <returns><see langword="true"/> when the value can stand where the target type is expected.</returns>
   public bool IsAssignableTo(IrType? target) {
-    if (this == target)
+    // A pointer or view gains the volatile qualifier where it is assigned, as in C; it never loses it (#146).
+    if (this == target || target is { IsVolatile: true } && this == target.Unqualified)
       return true;
 
     if (!this.IsObject || target is not { IsObject: true })
@@ -582,12 +625,14 @@ public sealed record IrType {
 
   /// <summary>The name of the type as the IR writes it, for example <c>i32</c>, <c>u8[]</c>, <c>str</c>, <c>i32?</c>, <c>f64?{null|undefined}</c>, <c>i64'Currency</c> or the name of a struct.</summary>
   public override string ToString()
-    => this.Logical is { } logical ? $"{this.Representation}'{logical}"
+    => this.IsVolatile ? $"volatile {this.Unqualified}"
+      : this.Logical is { } logical ? $"{this.Representation}'{logical}"
       : this.Underlying is { } underlying ? (this.Missing == IrMissing.Null ? $"{underlying}?" : $"{underlying}?{{{IrMissings.Spell(this.Missing)}}}")
       : this.Declaration is { } declaration ? declaration.Name
       : this.Signature is { } signature ? signature.ToString()
       : this.UnionType is { } union ? union.ToString()
       : this.IsString ? "str"
+      : this.Encoding is { } encoding ? $"string<{TextEncodings.Name(encoding)}>{(this.Validated ? "" : "[unvalidated]")}"
       : this.Element is null ? this.Kind.ToString().ToLowerInvariant()
       : this.Kind == IrTypeKind.Span ? $"span<{this.Element}>"
       : this.Kind == IrTypeKind.ReadOnlySpan ? $"readonly span<{this.Element}>"

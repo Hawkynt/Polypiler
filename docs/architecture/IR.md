@@ -53,7 +53,8 @@ flowchart TB
 
 - **Built-in types:** the six rows of `spec/types/builtin.yaml` (`void`, `bool`, `iptr`, `uptr`, `exception` and `scope`). [`type.schema.json`](../../spec/types/type.schema.json) describes the file.
 - **The integer family:** `IntegerFamily` resolves `u<N>` and `i<N>` for every width from 1 to 65,536. It makes a descriptor only when a spelling is asked for. The storage is the width. The alignment is the next power of two of the width, at least 8 bits and at most 64; the layouts of wider integers wait for #895.
-- **Aliases:** the names in `spec/types/aliases.yaml`, grouped by namespace. Examples are `csharp:uint`, `c:uint32_t`, `pb:DWORD` and `bitbench:dword`, which all name `u32`.
+- **The string family:** `StringFamily` resolves `string<enc>` and `string<enc,unvalidated>` for the encodings `ascii`, `latin1`, `utf8` and `utf16le` (#379). `StringDescriptor` reads a spelling back. A string has no fixed storage; its alignment is that of a code unit. See [encoded strings](../reference/encoded-strings.md).
+- **Aliases:** the names in `spec/types/aliases.yaml`, grouped by namespace. Examples are `csharp:uint`, `c:uint32_t`, `pb:DWORD` and `bitbench:dword`, which all name `u32`. `csharp:string` names `string<utf16le,unvalidated>`, and `rust:str` and `python:str` name `string<utf8>`.
 
 Lookups are exact:
 
@@ -67,7 +68,7 @@ A conversion exists only where a `ConversionContract` was registered for that pa
 - how exact it is (`Exact`, `Rounded`, `Lossy`, `Partial`);
 - the operation that performs it.
 
-The registry carries no layers per type. The IR keeps a value's representation and the type a program observes as one `IrType` with a logical tag ([ADR 0011](../adr/0011-logical-type-tags.md)): `i64'Currency` is stored and computed as an `i64` and stays a `Currency` where it is printed, converted or boxed into a variant.
+The registry carries no layers per type. The IR keeps a value's representation and the type a program observes as one `IrType` with a logical tag ([ADR 0011](../adr/0011-logical-type-tags.md)): `i64'Currency` is stored and computed as an `i64` and stays a `Currency` where it is printed, converted or boxed into a variant. C#'s `char` is `u16'Char`: arithmetic computes on the `u16`, and the string operations take a character, or an array of them, as the code units they are; any other tag is no code unit.
 
 The registry refuses a request by throwing a `TypeRegistryException`, whose diagnostic gives the reason:
 
@@ -128,6 +129,22 @@ entry of that branch. Points compare by the identity of the block node, not by r
   `False` when every possible pointer leaves its region. A pointer bumped in a loop keeps its site but
   loses its offset to widening: narrowing by the loop's trip count is not done yet. The IR stores no
   pointer to memory and has no integer-to-pointer conversion, so those sources of the issue do not arise.
+- `KnownBitsAnalysis` (`Polypiler.Core.Analysis.KnownBits`, #89) knows, for every integer and truth
+  variable, the bits that are 0 and the bits that are 1 on every execution reaching a point
+  (`KnownBits(Width, Zeros, Ones)`, the bits of a signed value those of its two's complement, a truth value
+  one bit). Constants know every bit; `&`, `|`, `^`, `~`, shifts by a constant (the count masked as the
+  IR masks it, an arithmetic shift copying a known sign bit), conversions (truncation, zero or sign
+  extension by the source's signedness), rotations by a constant, `BitReverse` and `ByteSwap` move the
+  masks; a shift by an unknown count keeps only the low or high zeros every count keeps; a sum or
+  difference knows a bit where the operand bits and every possible carry are known (the tnum operations
+  of Vishwanathan et al., CGO 2022); a product keeps the sum of the operands' low zeros; a bit count
+  leaves the bits above its largest value 0. Branches join to the bits both sides agree on. The edge of
+  `v == c` gives `v` the bits of `c`, that of `(v & m) == c` the bits of `c` under the bits known 1 in
+  `m`; an equality a known bit contradicts is decided, and so is an unsigned ordering the smallest and
+  largest values the bits allow settle. `ValueFacts.KnownBitsAt` asks through the facade and
+  `KnownBitsAnalysis.Key` through the analysis manager. The tests hold every transfer function against
+  every member of every pair of abstract operands at width 4, and the facts against 10 000 seeded random
+  functions (seed 303) in the interpreter.
 - `ScalarEvolution` (`Polypiler.Core.Analysis.Scev`, #350) describes the loops of a function: an
   induction variable is one a loop writes exactly once, by `v = v ± s` or `v++` with an invariant `s`,
   directly in its body before any `continue`, or in an `IrFor`'s step. Read where a pass starts, it is an
@@ -198,7 +215,8 @@ IR semantics should distinguish:
 - floating-point format, exceptional values, fused versus non-fused operations, rounding and domain;
 - reversible **Encode/Decode** versus numerical **Convert/Quantize** versus bitwise **Reinterpret**;
 - arrays/views/iterators/tensors, including laziness, mutation, exceptions and iteration order;
-- bit routing/permutations and Boolean transforms (not every routing is invertible).
+- bit routing/permutations and Boolean transforms (not every routing is invertible);
+- strings with an explicit encoding and indexing unit, `string<enc>` (#379, [encoded strings](../reference/encoded-strings.md)), next to the UTF-16 `str` of the prototype.
 
 Canonical intrinsic names permit recognition and late target-specific decomposition. They are not permission to ignore runtime semantics.
 

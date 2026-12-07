@@ -87,6 +87,21 @@ public sealed class OptimizationOptionsTests {
     Assert.That(lines.Skip(3), Has.All.Matches<string>(line => System.Text.RegularExpressions.Regex.IsMatch(line, @"Snippet\.cs: opt O00(01|03|05|06|23) ")));
   }
 
+  /// <summary>
+  /// <c>--compat</c> chooses the compatibility contract (ADR 0014): under <c>semantic</c>, the default,
+  /// two byte stores merge into one; under <c>hardware</c> they stay, and <c>--explain-opt</c> names the contract.
+  /// </summary>
+  [TestCase(null, true)]
+  [TestCase("semantic", true)]
+  [TestCase("hardware", false)]
+  public void Compat_ChoosesTheContract(string? level, bool merged) {
+    const string stores = "public static byte[] F(byte[] b, int i, uint v) { b[i] = (byte)v; b[i + 1] = (byte)(v >> 8); return b; }";
+    var (exitCode, _, error) = level is null ? this.Translate(stores, "csharp", "--explain-opt") : this.Translate(stores, "csharp", "--explain-opt", "--compat", level);
+    Assert.That(exitCode, Is.EqualTo((int)ExitCode.Success));
+    Assert.That(error.Contains("Snippet.cs: opt O0141 endian store from byte stores", StringComparison.Ordinal), Is.EqualTo(merged));
+    Assert.That(error.Contains("Snippet.cs: opt O0141 not applied: the hardware compatibility contract keeps the width of every memory access ('F')", StringComparison.Ordinal), Is.EqualTo(!merged));
+  }
+
   [Test]
   public void WithoutExplainOpt_NothingIsListed() => Assert.That(this.Translate(Rotate, "javascript").Error, Is.Empty);
 
@@ -101,6 +116,9 @@ public sealed class OptimizationOptionsTests {
 
   [TestCase("--opt", "fast", "unknown optimization level 'fast'; the levels are none and default")]
   [TestCase("--opt", "None", "unknown optimization level 'None'")]
+  [TestCase("--compat", "fast", "unknown compatibility level 'fast'; the levels are semantic and hardware, and timing is reserved")]
+  [TestCase("--compat", "Hardware", "unknown compatibility level 'Hardware'")]
+  [TestCase("--compat", "timing", "the compatibility level 'timing' is reserved; the levels are semantic and hardware")]
   [TestCase("--disable-opt", "O9999x", "'O9999x' is not an optimization number of the form O####")]
   [TestCase("--disable-opt", "o0100", "'o0100' is not an optimization number")]
   [TestCase("--disable-opt", "O9999", "unknown optimization 'O9999'; the pipeline has O0001, O0002, O0003, O0005, O0006, O0023, O0062, O0100, O0101")]

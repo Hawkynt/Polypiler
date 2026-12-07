@@ -48,7 +48,8 @@ public sealed class IrStringTests {
 
   [Test]
   public void Operations_AreTheStrMembersOfTheEnumeration() {
-    var named = Enum.GetValues<IrIntrinsicOp>().Where(op => op.ToString().StartsWith("Str", StringComparison.Ordinal));
+    // The operations only the encoded strings of #379 have are theirs (Polypiler.Tests/IR/StringTests.cs).
+    var named = Enum.GetValues<IrIntrinsicOp>().Where(op => op.ToString().StartsWith("Str", StringComparison.Ordinal)).Except(Core.IR.Strings.StringOpcodes.Operations);
     Assert.That(StringOperations.Operations, Is.EquivalentTo(named));
     Assert.That(StringOperations.Operations.All(StringOperations.IsString), Is.True);
     Assert.That(StringOperations.IsString(IrIntrinsicOp.Abs), Is.False);

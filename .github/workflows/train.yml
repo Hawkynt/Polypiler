@@ -1,0 +1,63 @@
+name: Train
+
+# The merge train: the only way into main. Specification: RepositoryTemplate's CONTRIBUTING.md,
+# "The merge train". Wakes on a finished Smoke or CI run, on a `/merge` comment, on an explicit
+# dispatch from CI/Smoke (since GITHUB_TOKEN-dispatched runs do not emit workflow_run), and on an
+# off-peak schedule.
+on:
+  workflow_run:
+    workflows: [Smoke, CI]
+    types: [completed]
+  issue_comment:
+    types: [created]
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+    inputs:
+      wait_for_run:
+        description: 'Optional workflow run ID to wait for completion before ticking the train'
+        required: false
+        type: string
+
+permissions:
+  actions: write
+  contents: write
+  issues: write
+  pull-requests: write
+  statuses: write
+
+jobs:
+  wait:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.wait_for_run != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      WAIT_FOR_RUN: ${{ inputs.wait_for_run }}
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+    steps:
+      - name: Wait for triggering run to complete
+        run: |
+          if [[ ! "$WAIT_FOR_RUN" =~ ^[0-9]+$ ]]; then
+            echo "ignoring non-numeric wait_for_run: ${WAIT_FOR_RUN}"
+            exit 0
+          fi
+          for _ in $(seq 1 30); do
+            status=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${WAIT_FOR_RUN}" --jq '.status')
+            echo "run ${WAIT_FOR_RUN}: ${status}"
+            if [ "$status" = "completed" ]; then
+              exit 0
+            fi
+            sleep 2
+          done
+
+  train:
+    needs: wait
+    if: ${{ !cancelled() }}
+    uses: Hawkynt/RepositoryTemplate/.github/workflows/merge-train.yml@v1
+    secrets: inherit
+    with:
+      # Regenerate the derived documents on main after every landing.
+      refresh-workflows: refresh-showcase.yml
