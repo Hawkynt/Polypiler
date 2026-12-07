@@ -734,6 +734,7 @@ jobs:
       TOOLING: dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release --no-build --
       ARCHIVE: https://archive.archlinux.org/repos/2026/10/25
       PACKAGES: git icu gcc clang llvm lld python compiler-rt bubblewrap
+      QEMU_PACKAGE: qemu-user-static-11.1.3-1-x86_64.pkg.tar.zst
     defaults:
       run:
         shell: bash
@@ -746,7 +747,7 @@ jobs:
       - name: archive cache key
         if: runner.os == 'Linux'
         id: pacman-key
-        run: echo "key=pacman-$(printf '%s\n%s\n' "$ARCHIVE" "$PACKAGES" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+        run: echo "key=pacman-$(printf '%s\n%s\n%s\n' "$ARCHIVE" "$PACKAGES" "$QEMU_PACKAGE" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
       - name: archive cache
         if: runner.os == 'Linux'
         id: pacman-cache
@@ -776,6 +777,19 @@ jobs:
           }
           attempt pacman -S $refresh -uu --noconfirm
           attempt pacman -S --noconfirm --needed $PACKAGES
+          # The pinned QEMU was built after the compiler snapshot.
+          qemu_archive=https://archive.archlinux.org/packages/q/qemu-user-static
+          qemu_file=/var/cache/pacman/pkg/$QEMU_PACKAGE
+          if [ ! -s "$qemu_file" ] || [ ! -s "$qemu_file.sig" ]; then
+            attempt curl -fSL --connect-timeout 15 --max-time 180 -o "$qemu_file" "$qemu_archive/$QEMU_PACKAGE"
+            attempt curl -fSL --connect-timeout 15 --max-time 30 -o "$qemu_file.sig" "$qemu_archive/$QEMU_PACKAGE.sig"
+          fi
+          echo "2cc771423fa4c38d4f557dddf29d15c082a156f71e4f7af498318dbb7bd6b775  $qemu_file" | sha256sum --check
+          pacman-key --verify "$qemu_file.sig" "$qemu_file"
+          pacman -U --noconfirm "$qemu_file"
+          qemu_bin=$(mktemp -d /tmp/polypiler-qemu-bin.XXXXXX)
+          ln -s /usr/bin/qemu-x86_64-static "$qemu_bin/qemu-x86_64"
+          echo "$qemu_bin" >> "$GITHUB_PATH"
       - name: archive cache save
         if: runner.os == 'Linux' && steps.pacman-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
@@ -855,7 +869,7 @@ jobs:
       - name: toolchains
         run: |
           mkdir -p artifacts/layer-native
-          $TOOLING toolchains probe --only dotnet-sdk,gcc,clang,llvm,lld,bubblewrap,doctest | tee artifacts/layer-native/probe.txt
+          $TOOLING toolchains probe --only dotnet-sdk,gcc,clang,llvm,lld,bubblewrap,doctest,qemu-user | tee artifacts/layer-native/probe.txt
       - name: build
         run: dotnet build Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj -c Release -warnaserror
       - name: test
