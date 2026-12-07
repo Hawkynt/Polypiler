@@ -5437,7 +5437,6 @@ IF EXIST _PLY.BAT DEL _PLY.BAT
 .class public abstract sealed RecursionShowcase extends System.Object {
   .method public hidebysig static int32 Gcd(int32 a, int32 b) cil managed {
     .maxstack 64
-    .locals init ([0] int32, [1] int32)
     IL_0000: ldarg.1
     IL_0001: ldc.i4.0
     IL_0002: ceq
@@ -5502,55 +5501,51 @@ public class RecursionShowcase {
       1: invokespecial // Method java/lang/Object.<init>:()V
       4: return
   public static Gcd(II)I;
-    Code: stack=4, locals=6
+    Code: stack=4, locals=4
       0: iconst_0
       1: istore_2
       2: iconst_0
       3: istore_3
-      4: iconst_0
-      5: istore 4
-      7: iconst_0
-      8: istore 5
-      10: iload_1
-      11: iconst_0
-      12: if_icmpeq 19
-      15: iconst_0
-      16: goto 20
-      19: iconst_1
-      20: ifeq 43
-      23: iload_0
-      24: iconst_0
-      25: if_icmplt 32
-      28: iconst_0
-      29: goto 33
-      32: iconst_1
-      33: ifeq 41
-      36: iload_0
-      37: ineg
-      38: goto 42
-      41: iload_0
-      42: ireturn
-      43: iload_1
-      44: iload_0
-      45: iload_1
-      46: istore 4
-      48: istore 5
-      50: iload 5
-      52: ldc -2147483648
-      54: if_icmpne 73
-      57: iload 4
-      59: iconst_m1
-      60: if_icmpne 73
-      63: new // class java/lang/ArithmeticException
-      66: dup
-      67: ldc "Signed 32-bit division overflow."
-      69: invokespecial // Method java/lang/ArithmeticException.<init>:(Ljava/lang/String;)V
-      72: athrow
-      73: iload 5
-      75: iload 4
-      77: irem
-      78: invokestatic // Method RecursionShowcase.Gcd:(II)I
-      81: ireturn
+      4: iload_1
+      5: iconst_0
+      6: if_icmpeq 13
+      9: iconst_0
+      10: goto 14
+      13: iconst_1
+      14: ifeq 37
+      17: iload_0
+      18: iconst_0
+      19: if_icmplt 26
+      22: iconst_0
+      23: goto 27
+      26: iconst_1
+      27: ifeq 35
+      30: iload_0
+      31: ineg
+      32: goto 36
+      35: iload_0
+      36: ireturn
+      37: iload_1
+      38: iload_0
+      39: iload_1
+      40: istore_2
+      41: istore_3
+      42: iload_3
+      43: ldc -2147483648
+      45: if_icmpne 63
+      48: iload_2
+      49: iconst_m1
+      50: if_icmpne 63
+      53: new // class java/lang/ArithmeticException
+      56: dup
+      57: ldc "Signed 32-bit division overflow."
+      59: invokespecial // Method java/lang/ArithmeticException.<init>:(Ljava/lang/String;)V
+      62: athrow
+      63: iload_3
+      64: iload_2
+      65: irem
+      66: invokestatic // Method RecursionShowcase.Gcd:(II)I
+      69: ireturn
   public static Fib(I)I;
     Code: stack=3, locals=1
       0: iload_0
@@ -5661,7 +5656,7 @@ End Function
 
 
 Function Gcd(ByVal a, ByVal b)
-  Dim value, absWrap32, ply_c1
+  Dim ply_c1
   If ((b) = (0)) Then
     If ((a) < (0)) Then
       ply_c1 = ply_i32((-CDbl(a)))
@@ -5702,8 +5697,6 @@ Attribute VB_Name = "RecursionShowcase"
 Option Explicit
 
 Public Function Gcd(ByVal a As Long, ByVal b As Long) As Long
-    Dim value As Long
-    Dim absWrap32 As Long
     If b = 0 Then
         Gcd = CLng(IIf(a < 0, PlyNeg32(a), a))
         Exit Function
