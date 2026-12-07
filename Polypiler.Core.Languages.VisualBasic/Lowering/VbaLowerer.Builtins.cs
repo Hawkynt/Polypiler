@@ -616,6 +616,7 @@ internal sealed partial class VbaLowerer {
           Arity(1);
           this.RequireAllocated(arguments[0]);
           var array = Argument(0);
+          this.RequireSized(arguments[0], array.Expr);
           if (HoldsArray(array))
             array = new(new IrLocalRef(this.Temporary(_sequence.Ir, Payload(array.Expr))), _sequence);
           if (this.Script && !array.Type.IsArray)

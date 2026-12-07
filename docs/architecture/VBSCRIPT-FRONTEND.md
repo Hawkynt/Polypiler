@@ -501,6 +501,16 @@ the release back, and is refused. `Erase` of a variable that holds no array, `Em
 of a dynamic array of the module, whose release the object that holds it does not keep yet. The
 classic frontend keeps its own `Erase`: an array without elements, as its oracle has it.
 
+A dynamic array that no `ReDim` has sized yet is unsized as an erased one is
+([#1892](https://github.com/Hawkynt/Polypiler/issues/1892), `Lowering/VbaLowerer.UnsizedArrays.cs`):
+its `UBound` and `LBound` raise 9, and so does an element, where `ReDim a(-1)` sizes it with the upper
+bound -1. A local starts its Boolean unsized. A dynamic array field of a class gets a field beside it,
+`ply<name>Allocated`, which is `Empty` until a `ReDim` sizes the array, and public where the array is,
+so that `UBound(o.items)` from outside the class reads it late-bound as well; that check stands where
+every class with a public member of the name has it as such a field. A dynamic array of the module
+that a statement replaces has the same field in the module's object, and one that nothing replaces,
+nor passes to a procedure or a method that might size it, is always unsized.
+
 A variable the script declares an array, `Dim b()` or `Dim b(n)`, takes no whole value
 ([#1808](https://github.com/Hawkynt/Polypiler/issues/1808)). `b = c`, `b = 5` and `b = Empty` evaluate
 the value, then raise runtime error 13 as Microsoft's cscript does, and the array keeps its bounds
