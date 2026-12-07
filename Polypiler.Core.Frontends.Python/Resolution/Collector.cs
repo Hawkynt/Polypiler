@@ -17,7 +17,8 @@ internal sealed record ModuleSource(string Name, SourceFile File, PyNode Tree, b
 /// <summary>
 /// Collects what the statements of a module declare: its imports, functions, classes and module-level
 /// names, the modules of the import it imports, in the order they are written. A <c>try</c> that
-/// imports is decided here: the statements CPython runs are collected, the others are not. Everything
+/// imports is decided here: the statements CPython runs are collected, the others are not, and a
+/// <c>del</c> of names is recorded (#2076). Everything
 /// at module level other than these, a docstring, <c>pass</c>, <c>from __future__ import</c> and the
 /// block under <c>if __name__ == "__main__":</c>, which a translation does not run, is refused.
 /// </summary>
@@ -127,15 +128,43 @@ internal sealed class Collector(Func<string, ModuleSource?> locate, Dictionary<P
       case "AnnAssign" when statement.Node("target")!.Is("Name") && statement.Node("value") is not null:
       case "AugAssign" when statement.Node("target")!.Is("Name"):
         module.Statements.Add(statement);
-        foreach (var target in Assigned(statement))
+        foreach (var target in Assigned(statement)) {
           module.Names.Add(target.Text("id")!);
+          // A name bound again after its del (#2076) is a new binding from here on.
+          foreach (var deletion in module.Deletions.Where(deletion => deletion.Name == target.Text("id") && deletion.Rebound is null))
+            deletion.Rebound = statement;
+        }
 
+        break;
+      case "Delete" when statement.Nodes("targets").All(target => target.Is("Name")):
+        this.Delete(module, statement);
         break;
       default:
         this.Refuse(module, statement, PythonFrontend.UnsupportedStatementDescriptor, $"statement 'module-level {module.File.Quote(statement)}' is not supported by the Python frontend");
         break;
     }
   }
+
+  /// <summary>
+  /// A module-level <c>del</c> of names (#2076): each must be bound where it runs, as CPython raises
+  /// <c>NameError</c> otherwise. What reads a name after its <c>del</c> is checked once the whole import is
+  /// collected (<see cref="ModuleDeletions"/>); the statement itself emits nothing.
+  /// </summary>
+  private void Delete(ModuleModel module, PyNode statement) {
+    foreach (var name in statement.Nodes("targets").Select(target => target.Text("id")!)) {
+      if (!Bound(module, name)) {
+        this.Refuse(module, statement, PythonFrontend.UnsupportedStatementDescriptor,
+          $"statement 'module-level {module.File.Quote(statement)}', where {name} is not bound, raises NameError when the module is imported, and is not supported by the Python frontend");
+        continue;
+      }
+
+      module.Deletions.Add(new Deletion(statement, name));
+    }
+  }
+
+  /// <summary>Whether a name is bound at module level at this point of the collection: a function, a class, an assigned name or an import, not deleted since.</summary>
+  private static bool Bound(ModuleModel module, string name)
+    => !module.IsDeleted(name) && (module.Functions.ContainsKey(name) || module.Classes.ContainsKey(name) || module.Names.Contains(name) || module.Imports.ContainsKey(name));
 
   /// <summary>
   /// A module-level <c>try</c> that imports (#1753), as CPython runs it: the statements of its body up

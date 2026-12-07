@@ -81,6 +81,28 @@ combined by `CompositeNetwork.Assemble` - or of the terms, exclusive or with the
 the constant-one mask, as BitPerm assembles them - which first checks each term's contract on its own
 network.
 
+### Multiply routings (what exists)
+
+BitPerm finds multiply tricks by OR-ing shifted copies of the input (`mul.apply`): for 3 · 3 that gives
+7, the product is 9. `Polypiler.Permutation.Multiply` (#531) keeps that as analysis and decides every
+multiply routing by the product itself. A `MultiplyForm` is `((((x & PreMask) >> PreShift) · Multiplier)
+mod 2^w >> PostShift) & PostMask` - BitPerm's `mul_r` and `mul_l` - and `Evaluate` is its exact value.
+`MultiplyLanding.Analyze` lists, per product column, the partial products in it, and carries the
+largest column sums upwards as binary multiplication does (`sum(p) = count(p) + carry(p)`, `carry(p+1)
+= ⌊sum(p)/2⌋`): a carry passes an empty column when the sum below reaches 4, where BitPerm's carry risk
+stops. A column with at most one partial product and no carry is clean - its bit is that input bit, or 0,
+for every input. `MultiplyRoutingProof.Prove` accepts a claim, compared on its required bits, (1) when
+each required bit is a clean column naming the claimed input, or a column nothing reaches claimed 0
+(`carry-free-columns`), (2) otherwise when multiplying out every input over the free bits finds no
+mismatch (`exhaustive-<n>bit`, the first mismatch in ascending order refutes), (3) otherwise when the
+solver proves it (`smt-bitvector`, `SmtMultiplyRoutingSolver` in `Polypiler.Core.Verification`, handed in
+through `IMultiplyRoutingSolver` because the permutation layer is below the verifier). A refuted claim
+is `PLY0813` with its counterexample. All 151 claims BitPerm's `mul.findRoutings` makes on its 8-bit test
+mappings (`tooling/bitperm/mul-claims.mjs`, `tests/fixtures/permutation/mulfix/bitperm-claims.json`) are
+proved by step 1. Over every 8-bit form (pre-mask and multiplier 0 to 255) step 1 decides every
+single-bit claim exactly: no unclean column equals 0 or one input bit on all inputs, so there steps 2 and
+3 only ever refute.
+
 The first primitive is `ShiftMaskPrimitive` (`shift`, `Polypiler.Permutation.Primitives`, #539). For the
 outputs still to route it offers, in this order, `mask` (the outputs that read the input bit at their own
 position: `And(x, Routed)`, cost `and`), then `left n` and `right n` for `n = 1 … w−1` ascending (the

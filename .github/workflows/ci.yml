@@ -220,7 +220,7 @@ jobs:
           - part: acceptance-load
             project: Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 35
     permissions:
       contents: read
     env:
@@ -1241,3 +1241,51 @@ jobs:
           name: parser-bench
           path: artifacts/bench
           if-no-files-found: warn
+
+  # GITHUB_TOKEN-dispatched runs do not emit downstream workflow_run events, so Train never wakes
+  # when a merge-train CI run finishes unless CI dispatches it explicitly. Runs without checking out
+  # pull request code and passes the run id so Train waits for this run to reach `completed`.
+  wake-train:
+    name: wake merge train
+    if: ${{ always() && github.ref_name == 'merge-train' }}
+    needs:
+      - ci
+      - generated-docs
+      - licence-fence
+      - coverage-shard
+      - coverage-gate
+      - layer-core
+      - target-sweep
+      - golden-integrity
+      - bitperm-drift
+      - cipher-kat
+      - layer-basic
+      - layer-js
+      - layer-jvm
+      - layer-native
+      - layer-pyperl
+      - layer-go
+      - layer-rust
+      - layer-visualbasic
+      - rebuild-check
+      - parser-bench
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+    steps:
+      - name: Dispatch Train workflow
+        continue-on-error: true
+        run: |
+          for attempt in 1 2 3; do
+            if gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/train.yml/dispatches" \
+              -f ref=main \
+              -f "inputs[wait_for_run]=${GITHUB_RUN_ID}"; then
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1

@@ -502,6 +502,17 @@ public static class @control {
       }
     ]
   },
+  "compatibility": {
+    "level": "semantic",
+    "floatingPoint": "accurate",
+    "kept": [
+      "results",
+      "traps",
+      "memoryAtEffects",
+      "externalEffects",
+      "floatingPoint"
+    ]
+  },
   "warnings": [],
   "toolchains": [],
   "commands": {

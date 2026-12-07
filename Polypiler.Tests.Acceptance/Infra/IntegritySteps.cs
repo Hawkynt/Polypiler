@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
@@ -25,18 +26,18 @@ public sealed class IntegritySteps(ScenarioWorkspace workspace, CommandLog log) 
 
   private GoldenTree? _tree;
   private VectorFile? _file;
-  private string _savedLock = "";
+  private IReadOnlyList<GoldenLockEntry> _savedLock = [];
 
   private GoldenTree Tree => this._tree ??= new(workspace.Path);
 
   /// <summary>Puts the repository's vector file into the workspace with the lock entry the repository records for it.</summary>
   [Given("^the vector file " + StepText.Quoted + "$")]
   public void TheVectorFile(string path) {
-    var repositoryLock = GoldenLock.Load(Path.Combine(PrototypeFixture.RepositoryRoot, GoldenLock.RepositoryPath));
+    var repositoryLock = GoldenLock.Load(PrototypeFixture.RepositoryRoot);
     var entry = repositoryLock.Find(path);
     Assert.That(entry, Is.Not.Null, $"{path} is not in the repository's golden lock");
     this.Tree.Write(path, File.ReadAllText(Path.Combine(PrototypeFixture.RepositoryRoot, path.Replace('/', Path.DirectorySeparatorChar))));
-    this.Tree.Write(GoldenLock.RepositoryPath, new GoldenLock([entry!]).ToJson());
+    this.Tree.Write(GoldenLock.PathOf(path), GoldenLock.Text(entry!));
     this._file = VectorFile.Load(this.Tree.Resolve(path), path);
   }
 
@@ -101,7 +102,7 @@ public sealed class IntegritySteps(ScenarioWorkspace workspace, CommandLog log) 
   [Given("^a vector file whose provenance has generatedBy " + StepText.Quoted + "$")]
   public void GeneratedBy(string generator) {
     this.Tree.Write(GoldenTree.Adler32, GoldenTree.RepositoryAdler32).Seal(GoldenTree.Adler32);
-    this._savedLock = this.Tree.Read(GoldenLock.RepositoryPath);
+    this._savedLock = GoldenLock.Load(this.Tree.Root).Entries;
     this.Tree.Write("tests/fixtures/verify/self.vectors.json", GoldenTree.RepositoryAdler32.Replace("\"generatedBy\": \"python\"", $"\"generatedBy\": \"{generator}\"", StringComparison.Ordinal));
   }
 
@@ -111,8 +112,8 @@ public sealed class IntegritySteps(ScenarioWorkspace workspace, CommandLog log) 
     => log.Add(Toolchain.Tooling(workspace.Path, [.. CommandLine.Split(line), "tests/fixtures/verify/self.vectors.json"]));
 
   /// <summary>Checks that the lock is the one the scenario sealed.</summary>
-  [Then("^golden.lock.json is unchanged$")]
-  public void LockUnchanged() => Assert.That(this.Tree.Read(GoldenLock.RepositoryPath), Is.EqualTo(this._savedLock));
+  [Then("^the golden lock is unchanged$")]
+  public void LockUnchanged() => Assert.That(GoldenLock.Load(this.Tree.Root).Entries, Is.EqualTo(this._savedLock));
 
   /// <summary>Commits <c>c1</c> and changes the files a later step commits as <c>c2</c>.</summary>
   [Given("^a git history where commit \"c2\" changes " + StepText.Quoted + " and " + StepText.Quoted + "$")]
@@ -124,7 +125,7 @@ public sealed class IntegritySteps(ScenarioWorkspace workspace, CommandLog log) 
   /// <summary>Commits <c>c1</c> and changes the vector file a later step commits as <c>c2</c>.</summary>
   [Given("^a git history where commit \"c2\" changes only " + StepText.Quoted + ", " + StepText.Quoted + " and " + StepText.Quoted + "$")]
   public void IsolatedHistory(string vectors, string lockPath, string changeLog) {
-    Assert.That((vectors, lockPath, changeLog), Is.EqualTo((GoldenTree.Adler32, GoldenLock.RepositoryPath, GoldenTree.ChangeFile)));
+    Assert.That((vectors, lockPath, changeLog), Is.EqualTo((GoldenTree.Adler32, GoldenLock.PathOf(GoldenTree.Adler32), GoldenTree.ChangeFile)));
     this.Tree.History(changeCompiler: false);
   }
 
@@ -143,7 +144,7 @@ public sealed class IntegritySteps(ScenarioWorkspace workspace, CommandLog log) 
     Assert.That(fixture, Does.Contain($"\"{repository}@b3a8a8e92cbca83475986391c3cac56f0b185d29:Cipher/algorithms/checksum/adler.js\""));
     var text = fixture.Replace("Cipher/algorithms/checksum/adler.js", path, StringComparison.Ordinal);
     this.Tree.Write("tests/fixtures/verify/upstream.vectors.json", text);
-    this.Tree.Write(GoldenLock.RepositoryPath, new GoldenLock([GoldenLockEntry.For("tests/fixtures/verify/upstream.vectors.json", System.Text.Encoding.UTF8.GetBytes(text))]).ToJson());
+    this.Tree.Write(GoldenLock.PathOf("tests/fixtures/verify/upstream.vectors.json"), GoldenLock.Text(GoldenLockEntry.For("tests/fixtures/verify/upstream.vectors.json", System.Text.Encoding.UTF8.GetBytes(text))));
   }
 
   private void SealDeclareCommit(string line) => this.Tree.Seal(GoldenTree.Adler32).Declare(line).Commit("c2");

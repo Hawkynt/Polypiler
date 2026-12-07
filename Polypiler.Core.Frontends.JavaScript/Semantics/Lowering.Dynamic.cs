@@ -41,7 +41,14 @@ internal sealed partial class Lowering {
     if (type == IrType.Void)
       throw this.Unsupported(node, $"the undefined of {types.Text(node)} inside an expression");
 
-    // An optional of the IR has one absent value: one that both reach no longer says which it holds (#2029).
+    if (HoldsBoth(type)) {
+      // An optional of both missing values says which one it holds (#2029).
+      var (held, test) = this.Bound(expr);
+      return new IrConditional(IsNull(held), new IrVariantOf(IrVariantTag.Null, null),
+        new IrConditional(new IrIsNone(test), new IrVariantOf(IrVariantTag.Undefined, null), this.Boxed(new Typed(new IrUnwrap(test) { IsTested = true }, value.Type.Present), node)));
+    }
+
+    // A string both reach is a reference with one null: it no longer says which it holds.
     if (value.Type is { MayBeNull: true, MayBeUndefined: true })
       throw this.Refuse(node, JavaScriptFrontend.MixedKindsDescriptor, $"'{types.Text(node)}' holds both null and undefined");
 

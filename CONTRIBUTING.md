@@ -53,8 +53,10 @@ to claim issues. Once you're on the list, `/claim` works on every `state:ready` 
   `golden.provenance.json` marker covers (the MPFR vectors of `tests/vectors/float`, the node
   recordings of `tests/fixtures/prototype/js/recorded`). Each names an independent source - a
   published document, a toolchain of the lock, or a pinned upstream file - and never Polypiler.
-  [`tests/fixtures/golden.lock.json`](tests/fixtures/golden.lock.json) holds their hashes;
-  `polypiler-tooling integrity check` compares them, and in CI also refuses a commit that changes one
+  Each has a lock file of its own, `tests/fixtures/golden.lock/<path of the golden file>.sha256`,
+  holding `<sha256> <bytes>` and a line break, so two pull requests that change different golden
+  files never touch the same lock line (#2085; a branch made before then moves over with
+  `tooling/golden/migrate-lock.sh`); `polypiler-tooling integrity check` compares them, and in CI also refuses a commit that changes one
   together with code (`--base`). A deliberate change - regenerated with the reference tool, never
   edited to fit the output - is recorded with `integrity seal <path>...` and a line
   `- <path>: <reason> (source: <source>)` in a file of its own,
@@ -80,6 +82,15 @@ to claim issues. Once you're on the list, `/claim` works on every `state:ready` 
   its inputs and helpers - any GPL member makes it `GPL-3.0-or-later`, else any LGPL member
   `LGPL-3.0-or-later`, else the permissive identifiers joined by `AND` - fails when the manifest's
   `licensing.outputLicence` states less, and writes `artifacts/licenses/effective.json`.
+  `polypiler-tooling sbom generate (--manifest <file> | --inventory <file>) --out <dir>` writes what
+  such a package carries about what it is made of: `sbom.cdx.json` (CycloneDX 1.6, validated in the
+  tests against the official schema vendored in `spec/schemas/third-party/cyclonedx/`),
+  `THIRD_PARTY_NOTICES.md` (each upstream repository and licence, the files taken, and the full text
+  of every licence named) and `PROVENANCE.md` (one row per source file). All three come from one
+  inventory (`tests/fixtures/infra/sbom/*.inventory.json` shows the form), are byte-identical for equal
+  inventories and are written all or none: a shipped component without a licence is `PLY0037`, one the
+  policy does not allow in a distribution `PLY0024`, and the package's licence is its effective
+  licence, so a subject that states less is refused as above.
   `licenses scan --mode project` is the fence around the LGPL compiler: no file of a `Polypiler.*`
   folder may carry a GPL, reference-only or denied licence, by header, licence file or notice entry.
   Every entry of a `THIRD_PARTY_NOTICES.md` (one per `## ` section) or `THIRD-PARTY-NOTICE.<Name>.txt`

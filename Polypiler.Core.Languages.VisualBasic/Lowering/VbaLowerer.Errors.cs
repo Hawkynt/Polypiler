@@ -28,8 +28,16 @@ internal sealed partial class VbaLowerer {
     9 => "Subscript out of range",
     11 => "Division by zero",
     13 => "Type mismatch",
+    53 => "File not found",
+    54 => "Bad file mode",
+    58 => "File already exists",
+    62 => "Input past end of file",
+    70 => "Permission denied",
+    76 => "Path not found",
     91 => "Object variable or With block variable not set",
     94 => "Invalid use of Null",
+    457 => "This key is already associated with an element of this collection",
+    32811 => "Element not found",
     _ => "Application-defined or object-defined error"
   };
 
@@ -48,13 +56,27 @@ internal sealed partial class VbaLowerer {
     var statements = declarations.OfType<VbaProcedure>().Concat(declarations.OfType<VbaClassDeclaration>().SelectMany(type => type.Members)).SelectMany(procedure => All(procedure.Body)).ToList();
     if (statements.SelectMany(Roots).SelectMany(Expressions).Any(IsErrDescription))
       this._errDescription = new IrGlobal("ErrDescription", IrType.String, new IrStrConst(""));
-    // The errors of objects, and VBScript's 94 of a For loop's Null bound, are raised as the base exception too.
-    if (statements.OfType<VbaCallStatement>().Any(IsRaisedAsBase) || declarations.OfType<VbaClassDeclaration>().Any() || this.Script && statements.OfType<VbaFor>().Any())
+    this.PrepareStdIn(statements.SelectMany(Roots).SelectMany(Expressions));
+    // The errors of objects, VBScript's 94 of a For loop's Null bound and 62 of a read past the end of standard input are raised as the base exception too.
+    if (statements.OfType<VbaCallStatement>().Any(IsRaisedAsBase) || declarations.OfType<VbaClassDeclaration>().Any() || this.Script && statements.OfType<VbaFor>().Any() || this._stdIn is not null)
       this._errRaised = new IrGlobal("ErrRaised", IrType.I32, new IrConst(IrType.I32, 0));
     this.PreparePrint(statements);
   }
 
   private static bool IsErr(VbaExpr expression) => expression is VbaName { Name: var name } && string.Equals(name, "Err", StringComparison.OrdinalIgnoreCase);
+
+  /// <summary>Whether an expression is the <c>Err</c> object itself: the bare name, where no variable of the module has it.</summary>
+  private bool IsErrObject(VbaExpr expression) => IsErr(expression) && this.Lookup("Err") is null && !this._localConstants.ContainsKey("Err") && !this._constants.ContainsKey("Err");
+
+  /// <summary>
+  /// Refuses the <c>Err</c> object where it is passed as an object: as an argument of a procedure or a
+  /// member, or the value of a <c>Set</c> (#1935). The translation keeps <c>Err</c> as its number, which
+  /// is what a value, an operator and a built-in function read; a callee could ask the object for a member.
+  /// </summary>
+  private void RefuseErrObject(IReadOnlyList<VbaExpr> expressions, int line) {
+    if (expressions.Any(this.IsErrObject))
+      throw this.Unsupported(line, "the Err object passed as an object, to a procedure, to a member or by Set, where the translation keeps its number");
+  }
 
   private static bool IsErrDescription(VbaExpr expression) => expression is VbaMember { Name: var member } access && IsErr(access.Target) && string.Equals(member, "Description", StringComparison.OrdinalIgnoreCase);
 
@@ -75,6 +97,7 @@ internal sealed partial class VbaLowerer {
     VbaIf conditional => conditional.Branches.Select(branch => branch.Condition),
     VbaSelect select => [select.Value, .. select.Cases.SelectMany(section => section.Clauses).SelectMany(clause => clause.Upper is { } upper ? [clause.Value, upper] : new[] { clause.Value })],
     VbaFor loop => loop.Step is { } step ? [loop.Start, loop.End, step] : [loop.Start, loop.End],
+    VbaForEach each => [each.Collection],
     VbaDo { Condition: { } condition } => [condition],
     VbaError error => [error.Number],
     VbaLocalConst constant => [constant.Value],

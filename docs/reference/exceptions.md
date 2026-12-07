@@ -470,6 +470,17 @@ with "Failed requirement.", `check` and `error` `InvalidOperationException`. Kot
 needs no exception the IR's does not: the smallest value divided by -1 wraps, through a function of the
 module. `try`/`catch` is refused (#425).
 
+## TypeScript
+
+**The runner** ([#747](https://github.com/Hawkynt/Polypiler/issues/747), `TypeScriptTraps`) classifies
+what a function threw by its constructor name and message: `RangeError` with the message
+`Division by zero` (a `bigint` division) `divide-by-zero`; a `RangeError` for an invalid array, typed
+array or array buffer length `invalid-argument`; a `RangeError` that names bounds or an offset
+(`DataView` reads past the end, `set` with an offset past the end) `bounds`; every other error
+`other:` and its constructor name, so a class of the program's own stays itself; a thrown value that
+is no `Error` `other:` and its `typeof`. The driver prints the constructor name as the native name,
+as in `!invalid-argument RangeError`.
+
 ## Visual Basic
 
 Classic Visual Basic (VB6 / VBA) has no exception objects: an error is a number in `Err.Number`, raised

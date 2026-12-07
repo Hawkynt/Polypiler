@@ -102,19 +102,10 @@ public sealed class LicenceScanner(LicencePolicy policy, LicenceTexts texts) {
         continue;
       }
 
-      var full = Path.GetFullPath(Path.Combine(top, input.Path));
-      var (detectionRoot, rules) = full.StartsWith(top + Path.DirectorySeparatorChar, StringComparison.Ordinal) ? (top, declarations) : DetectionRoot(full);
-      var path = Relative(detectionRoot, full);
-      var detection = detector.Detect(detectionRoot, full, path, rules.For(path));
-      if (detection.Undetermined is not null || detection.Licence is null) {
-        bag.Report(LicenceDiagnostics.Unknown(input.Path, detection.Undetermined));
+      if (Detected(detector, declarations, top, input, bag) is { } licence)
+        members.Add(new(input.Path, licence));
+      else
         failed = true;
-      } else if (detection.Disagreement is { } disagreement) {
-        bag.Report(LicenceDiagnostics.Refused($"'{input.Path}': {disagreement}"));
-        failed = true;
-      } else {
-        members.Add(new(input.Path, detection.Licence));
-      }
     }
 
     members.AddRange(manifest.Helpers.Select(helper => new LicensedSource(helper.Symbol, helper.License)));
@@ -132,6 +123,45 @@ public sealed class LicenceScanner(LicencePolicy policy, LicenceTexts texts) {
     if (EffectiveLicence.Understates(stated, effective.Licence, policy))
       bag.Report(LicenceDiagnostics.Refused($"'{package}': output licence '{stated}' understates the effective licence '{effective.Licence}' (because of {string.Join(", ", effective.Because)})"));
     return new(stated, effective, bag.Items);
+  }
+
+  /// <summary>
+  /// The licence of an input of a generated package: the corpus's when the corpus pins it at the commit
+  /// its provenance names, otherwise the licence detected for its file.
+  /// </summary>
+  /// <param name="root">The package's folder, which holds its manifest.</param>
+  /// <param name="input">The input, as the manifest lists it.</param>
+  /// <param name="corpus">The corpus manifest, or <see langword="null"/>.</param>
+  /// <param name="sink">Receives <c>PLY0029</c> or <c>PLY0024</c> when no licence can be given.</param>
+  /// <returns>The licence, or <see langword="null"/> after a diagnostic.</returns>
+  public string? InputLicence(string root, ManifestInput input, CorpusManifest? corpus, IDiagnosticSink sink) {
+    ArgumentNullException.ThrowIfNull(root);
+    ArgumentNullException.ThrowIfNull(input);
+    ArgumentNullException.ThrowIfNull(sink);
+    if (Pinned(input, corpus) is { } pinned)
+      return pinned.Expression;
+
+    var top = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+    return Detected(new LicenceDetector(policy, texts), LicenceDeclarations.Load(top), top, input, sink);
+  }
+
+  /// <summary>The licence detected for the file of an input, or <see langword="null"/> after reporting why there is none.</summary>
+  private static string? Detected(LicenceDetector detector, LicenceDeclarations declarations, string top, ManifestInput input, IDiagnosticSink sink) {
+    var full = Path.GetFullPath(Path.Combine(top, input.Path));
+    var (detectionRoot, rules) = full.StartsWith(top + Path.DirectorySeparatorChar, StringComparison.Ordinal) ? (top, declarations) : DetectionRoot(full);
+    var path = Relative(detectionRoot, full);
+    var detection = detector.Detect(detectionRoot, full, path, rules.For(path));
+    if (detection.Undetermined is not null || detection.Licence is null) {
+      sink.Report(LicenceDiagnostics.Unknown(input.Path, detection.Undetermined));
+      return null;
+    }
+
+    if (detection.Disagreement is { } disagreement) {
+      sink.Report(LicenceDiagnostics.Refused($"'{input.Path}': {disagreement}"));
+      return null;
+    }
+
+    return detection.Licence;
   }
 
   /// <summary>The licence of an input the corpus pins at the commit its provenance names: the declared licence of a fixture that lists the file, else the repository's.</summary>

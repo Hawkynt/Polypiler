@@ -468,15 +468,48 @@ public static partial class PerlHelpers {
       Return(Truncated(IrType.I64, Use(x))));
   }
 
-  /// <summary>An NV's text: <c>%.15g</c>, <c>Inf</c>, <c>-Inf</c> and <c>NaN</c>, both zeros <c>0</c>.</summary>
+  /// <summary>
+  /// An NV's text: <c>%.15g</c>, <c>Inf</c>, <c>-Inf</c> and <c>NaN</c>, both zeros <c>0</c>.
+  /// <c>FormatVisualBasic</c> gives the same 15 digits, rounded alike, but lays them out by oleaut32's
+  /// rule, so the two forms are turned around where C's <c>%g</c> differs: an exponent from -1 to -4
+  /// is written fixed, and a fixed form below 1E-04 in the exponent form.
+  /// </summary>
   private static IrFunction BuildNumberText() {
     var x = Local("x", IrType.F64);
+    var magnitude = Local("magnitude", IrType.F64);
+    var sign = Local("sign", IrType.String);
+    var s = Local("s", IrType.String);
+    var at = Local("at", IrType.I32);
+    var k = Local("k", IrType.I32);
+    var d = Local("d", IrType.String);
+    IrExpr Sub(IrLocal text, IrExpr start) => Intrinsic(IrIntrinsicOp.StrSubstring, IrType.String, Use(text), start);
+    IrExpr Digit(IrExpr value) => Intrinsic(IrIntrinsicOp.StrFromCodeUnit, IrType.String, new IrConvert(IrType.U16, new IrBinary(IrBinaryOp.Add, value, I32('0')), IrConversion.Wrap));
+    IrExpr Plus(IrExpr left, int right) => new IrBinary(IrBinaryOp.Add, left, I32(right));
     return Function(NumberText, IrType.String, [x],
       If(Ne(Use(x), Use(x)), Return(Text("NaN"))),
       If(Eq(Use(x), F64(double.PositiveInfinity)), Return(Text("Inf"))),
       If(Eq(Use(x), F64(double.NegativeInfinity)), Return(Text("-Inf"))),
       If(Eq(Use(x), F64(0)), Return(Text("0"))),
-      Return(Intrinsic(IrIntrinsicOp.StrReplaceAll, IrType.String, NumberTextOperations.VisualBasic(Use(x), '.'), Text("E"), Text("e"))));
+      Declare(sign, Text("")),
+      Declare(magnitude, Use(x)),
+      If(Lt(Use(x), F64(0)), Assign(sign, Text("-")), Assign(magnitude, Neg(Use(x)))),
+      Declare(s, NumberTextOperations.VisualBasic(Use(magnitude), '.')),
+      Declare(at, Intrinsic(IrIntrinsicOp.StrIndexOf, IrType.I32, Use(s), Text("E"))),
+      If(Ge(Use(at), I32(0)),
+        If(Intrinsic(IrIntrinsicOp.StrStartsWith, IrType.Bool, Sub(s, Plus(Use(at), 1)), Text("-0")),
+          Declare(k, new IrBinary(IrBinaryOp.Subtract, CodeUnit(s, Plus(Use(at), 3)), I32('0'))),
+          If(Le(Use(k), I32(4)),
+            Return(Concat(Use(sign), Concat(Text("0."), Concat(Intrinsic(IrIntrinsicOp.StrRepeat, IrType.String, Text("0"), Plus(Use(k), -1)),
+              Intrinsic(IrIntrinsicOp.StrReplaceAll, IrType.String, Intrinsic(IrIntrinsicOp.StrSubstring, IrType.String, Use(s), I32(0), Use(at)), Text("."), Text("")))))))),
+        Return(Concat(Use(sign), Intrinsic(IrIntrinsicOp.StrReplaceAll, IrType.String, Use(s), Text("E"), Text("e"))))),
+      If(Intrinsic(IrIntrinsicOp.StrStartsWith, IrType.Bool, Use(s), Text("0.0000")),
+        Declare(k, I32(6)),
+        While(Eq(CodeUnit(s, Use(k)), I32('0')), Assign(k, Plus(Use(k), 1))),
+        Declare(d, Sub(s, Use(k))),
+        If(Gt(Length(Use(d)), I32(1)), Assign(d, Concat(Intrinsic(IrIntrinsicOp.StrSubstring, IrType.String, Use(d), I32(0), I32(1)), Concat(Text("."), Sub(d, I32(1)))))),
+        If(Lt(Use(k), I32(11)), Return(Concat(Use(sign), Concat(Use(d), Concat(Text("e-0"), Digit(Plus(Use(k), -1))))))),
+        Return(Concat(Use(sign), Concat(Use(d), Concat(Text("e-1"), Digit(Plus(Use(k), -11))))))),
+      Return(Concat(Use(sign), Use(s))));
   }
 
   /// <summary>A value's text: <c>undef</c> and a false comparison empty, a true one <c>1</c>, an IV's or a UV's decimal digits, an NV's text, a string itself; a reference refused.</summary>
