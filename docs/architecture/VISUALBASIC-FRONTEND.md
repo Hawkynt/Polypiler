@@ -111,7 +111,7 @@ already was.
 | `/`, `^`, floating-point `+ - *` | the IR's, checked by `PlyCheckD`/`PlyDivD`/`PlyPow`: error 6 for an infinite result, 11 for a zero divisor, 6 for 0/0 |
 | `\`, `Mod` | operands rounded half to even to integers, then truncating division and remainder |
 | `And`, `Or`, `Xor`, `Eqv`, `Imp`, `Not` | logical on two `Boolean`s, evaluating both operands; bitwise otherwise |
-| `&`, `CStr`, a number assigned to a `String` | concatenation; an integer in decimal, a `Single`/`Double` by `FormatVisualBasic` (15 or 7 significant digits, `1E+20`, `1E-05`, the locale's decimal separator), a `Currency` with up to four decimals |
+| `&`, `CStr`, a number assigned to a `String` | concatenation; an integer in decimal, a `Single`/`Double` by `FormatVisualBasic` (15 or 7 significant digits, `1E+20`, `0.00001` but `1.5E-07`, the locale's decimal separator), a `Currency` with up to four decimals |
 | `CDbl`/`CSng`/`CLng`/… of a `String`, a `String` with a number, a `String` condition, `IsNumeric` | `PlyNumText`: blanks, a sign, digits with the locale's group separator, its decimal separator, an exponent after `E` or `D`, `&H`/`&O`, to the canonical text `ParseDotNet` reads exactly; error 13 for no number, 6 beyond the range; `"True"`/`"False"` as a `Boolean` |
 | `Val` | `PlyVal`: blanks anywhere, a point in every locale, the longest number at the start, `&H`/`&O` as `Integer`/`Long` bits, 0 without one |
 | `CInt`, `CLng`, `CByte`, implicit conversion | half to even, trapping outside the type |

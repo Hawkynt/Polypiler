@@ -645,6 +645,9 @@ public static class CSharpPrinter {
         case CsStringLiteral text:
           this._text.Append('"').Append(CSharpLiterals.Escape(text.Value)).Append('"');
           break;
+        case CsCharLiteral unit:
+          this._text.Append('\'').Append(unit.Value == '\'' ? "\\'" : CSharpLiterals.Escape(unit.Value.ToString())).Append('\'');
+          break;
         case CsDefaultLiteral:
           this._text.Append("default");
           break;

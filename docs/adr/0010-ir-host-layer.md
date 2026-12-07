@@ -55,6 +55,13 @@ the host reach each language's own exceptions?
      - `HostWrite(file, value)`: a string or bytes.
      - `HostClose(file)`.
      - `HostExists(path)` and `HostRemove(path)`.
+   - Standard input (#1844):
+     - `HostInput`: standard input as a `host_file` of text, read as UTF-8 with its line ends
+       untranslated. `HostReadLine`, `HostRead` and `HostClose` apply to it. In C# it is
+       `Console.OpenStandardInput`, on node file descriptor 0, read whole at the first read.
+   - The program (#1874):
+     - `HostProgram`: the full path of the program that runs, a string, an operation of the process. In
+       C# it is `Path.GetFullPath(Environment.GetCommandLineArgs()[0])`, on node `process.argv[1]`.
    - The clock (#2067), one set for every frontend (Python's `time`, VBScript's `Timer` and `Now`):
      - `HostWallClock`: an `i64` count of nanoseconds since 1970-01-01T00:00Z. Nanoseconds rather than
        `f64` seconds, which resolve only about 0.24 µs near the present and would make Python's
@@ -72,6 +79,13 @@ the host reach each language's own exceptions?
      monotonic clock and a zone as a list of transitions, and a sleep advances both clocks. C# has the
      row `host clock` in every profile; JavaScript has the clock on every host and level, a sleep by
      `Atomics.wait` where the thread may block and a busy wait elsewhere (#2068).
+   - Directories (#1942):
+     - `HostMakeDirectory(path)`: the parent must exist.
+     - `HostRemoveDirectory(path)`: the directory must be empty.
+     - `HostList(path)`: the names of the entries, files and directories alike, as a `list<string>` in
+       ordinal order.
+     - `HostSize(path)`: the length of a file in bytes, an `f64`, exact up to 2^53. A directory is
+       `IsADirectory`.
 
    The verifier checks their operand types. The interpreter runs them against an `IIrHost` the caller
    supplies. The tests give it a fixed host: fixed arguments, environment, platform and clock, and an
@@ -100,7 +114,7 @@ the host reach each language's own exceptions?
    `IrExceptionClass.IoError`. Its fields are:
    - a `Kind` of `IrIoErrorKind`: `NotFound`, `PermissionDenied`, `AlreadyExists`, `IsADirectory`,
      `NotADirectory`, `InvalidData` (a byte that does not decode), `ValueTooLarge` (POSIX's
-     `EOVERFLOW`), `InvalidArgument` (POSIX's `EINVAL`) and `Other`;
+     `EOVERFLOW`), `InvalidArgument` (POSIX's `EINVAL`), `DirectoryNotEmpty` (#1942) and `Other`;
    - the `Path` it concerns, or none;
    - the platform's message.
 
@@ -108,7 +122,7 @@ the host reach each language's own exceptions?
    - C#: `FileNotFoundException` and `DirectoryNotFoundException` are `NotFound`,
      `UnauthorizedAccessException` is `PermissionDenied`, and `IOException` is decided by its
      `HResult`.
-   - node: `ENOENT`, `EACCES`/`EPERM`, `EEXIST`, `EISDIR`, `ENOTDIR`.
+   - node: `ENOENT`, `EACCES`/`EPERM`, `EEXIST`, `EISDIR`, `ENOTDIR`, `ENOTEMPTY`.
 
    Each language's semantics table maps the kind onto its own classes:
    - Python: `FileNotFoundError`, `PermissionError`, `FileExistsError`, `IsADirectoryError`,

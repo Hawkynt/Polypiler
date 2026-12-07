@@ -359,7 +359,8 @@ internal sealed record JsType {
   /// unbounded <c>BigInt</c>, a conflict, and a place nothing has reached.
   /// </summary>
   public IrType? Ir => this.IsAbsent && this.Kind is JsKind.Number or JsKind.Boolean or JsKind.BigInt
-    ? (this.Present.Ir is { } present ? IrType.Optional(present) : null)
+    // A place both absent values reach keeps them apart: an optional of both (#2029).
+    ? (this.Present.Ir is { } present ? IrType.Optional(present, this.MayBeNull && this.MayBeUndefined ? IrMissing.Null | IrMissing.Undefined : IrMissing.Null) : null)
     : this.Kind switch {
       JsKind.Undefined => IrType.Void,
       JsKind.Boolean => IrType.Bool,
@@ -543,6 +544,10 @@ internal sealed record JsType {
   private static JsType Absent(JsType present, bool isNull, bool isUndefined) {
     if (present.Kind is JsKind.Conflict or JsKind.Unknown && present.Kind != JsKind.Null)
       return present.Kind == JsKind.Unknown ? new(JsKind.Null) { MayBeNull = isNull, MayBeUndefined = isUndefined } : present;
+
+    // A string both reach is a reference with one null, which cannot say which it holds: a variant (ADR 0300, #2029).
+    if (isNull && isUndefined && present.Kind == JsKind.String)
+      return new(JsKind.Conflict) { Kinds = ("string", "null and undefined"), IsDynamic = true };
 
     var widened = isUndefined && present.Kind == JsKind.Number && present.Float == 0 ? F64 : present;
     return widened with { MayBeNull = isNull, MayBeUndefined = isUndefined };

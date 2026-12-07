@@ -40,6 +40,12 @@ internal sealed class EffectResourceTests {
     yield return new TestCaseData(IrHost.Of(IrHostOp.MonotonicClock), "reads reading Clock").SetName("Host_MonotonicClock");
     yield return new TestCaseData(IrHost.Of(IrHostOp.LocalOffset, instant), "reads reading Environment").SetName("Host_LocalOffset");
     yield return new TestCaseData(IrHost.Of(IrHostOp.Sleep, instant), "writes writing Clock").SetName("Host_Sleep");
+    yield return new TestCaseData(IrHost.Of(IrHostOp.Input), "reads, allocates reading ConsoleIn").SetName("Host_Input");
+    yield return new TestCaseData(IrHost.Of(IrHostOp.Program), "reads reading Environment").SetName("Host_Program");
+    yield return new TestCaseData(IrHost.Of(IrHostOp.MakeDirectory, S("d")), "writes, traps writing FileSystem").SetName("Host_MakeDirectory");
+    yield return new TestCaseData(IrHost.Of(IrHostOp.RemoveDirectory, S("d")), "writes, traps writing FileSystem").SetName("Host_RemoveDirectory");
+    yield return new TestCaseData(IrHost.Of(IrHostOp.List, S("d")), "reads, allocates, traps reading FileSystem").SetName("Host_List");
+    yield return new TestCaseData(IrHost.Of(IrHostOp.Size, S("f")), "reads, traps reading FileSystem").SetName("Host_Size");
   }
 
   /// <summary>Each operation touches what its row says, no more: none is the worst case.</summary>

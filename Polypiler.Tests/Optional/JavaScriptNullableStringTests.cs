@@ -74,12 +74,12 @@ public sealed class JavaScriptNullableStringTests {
   }
 
   /// <summary>
-  /// Test design 4: a place null and undefined both reach is refused (PLY1105), one only undefined
-  /// reaches - pop of an empty list, a missing argument - by name; a strict test for undefined of a
-  /// place only null reaches is false.
+  /// Test design 4: a place null and undefined both reach is a variant, which tells them apart
+  /// (ADR 0300, #2029); one only undefined reaches - pop of an empty list, a missing argument - is
+  /// refused by name; a strict test for undefined of a place only null reaches is false.
   /// </summary>
   [Test]
-  public void NullAndUndefinedToldApart_AreRefused() {
+  public void NullAndUndefinedToldApart_AreAVariant() {
     var module = Import("""
       class Box { constructor() { this.text = null; } name() { this.text = 'x'; } }
       export function f() { const box = new Box(); return box.text === undefined ? 1 : 0; }
@@ -89,8 +89,8 @@ public sealed class JavaScriptNullableStringTests {
       /** @param {int32} n */
       export function f(n) { let s = 'a'; if (n === 1) s = null; if (n === 2) s = undefined; return s === null ? 1 : 0; }
       """);
-    Assert.That(both.Diagnostics.Single().Code, Is.EqualTo(JavaScriptFrontend.MixedKinds));
-    Assert.That(both.Diagnostics.Single().Message, Is.EqualTo("'s' holds both null and undefined"));
+    Assert.That(both.Diagnostics, Is.Empty);
+    Assert.That(new[] { 0, 1, 2 }.Select(n => IrInterpreter.Call(both.Module!, "f", [n])), Is.EqualTo(new[] { 0, 1, 0 }));
     var undefinedOnly = JavaScriptFrontend.Import("m.mjs", "export function f() { const a = ['x']; a.push('y'); const s = a.pop(); return s.length; }");
     Assert.That(undefinedOnly.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("a string that may be undefined"));
   }

@@ -45,6 +45,9 @@ public static class IrResources {
   /// <summary>The identity of the memory a program cannot name, which overlaps every region.</summary>
   public const string UnknownMemory = "unknown";
 
+  /// <summary>The identity of a device a program cannot name, which overlaps every device.</summary>
+  public const string AnyDevice = "*";
+
   /// <summary>The place of a resource in an effect summary.</summary>
   /// <param name="kind">The kind.</param>
   /// <param name="identity">The region or the device of <see cref="IrResourceKind.Memory"/> and <see cref="IrResourceKind.Device"/>; none for the others.</param>
@@ -75,7 +78,7 @@ public static class IrResources {
 
   /// <summary>
   /// The targets an access of a resource orders against (ADR 0012 decision 2): the three console streams
-  /// are one, and <c>Memory unknown</c> overlaps every region.
+  /// are one, <c>Memory unknown</c> overlaps every region and <c>Device *</c> every device.
   /// </summary>
   internal static bool Overlap(IrPlace left, IrPlace right) {
     if (left == right)
@@ -88,8 +91,13 @@ public static class IrResources {
     if (IsConsole(a) && IsConsole(b))
       return true;
 
-    return a == IrResourceKind.Memory && b == IrResourceKind.Memory
-      && (left.Name.EndsWith(":" + UnknownMemory, StringComparison.Ordinal) || right.Name.EndsWith(":" + UnknownMemory, StringComparison.Ordinal));
+    if (a != b)
+      return false;
+
+    // Two places of one kind that differ have identities: memory or devices. Unknown memory may be any
+    // region, and every device stands behind the device of any name.
+    var any = a == IrResourceKind.Memory ? UnknownMemory : AnyDevice;
+    return left.Name.EndsWith(":" + any, StringComparison.Ordinal) || right.Name.EndsWith(":" + any, StringComparison.Ordinal);
   }
 
   /// <summary>Whether any place of one set overlaps one of the other.</summary>

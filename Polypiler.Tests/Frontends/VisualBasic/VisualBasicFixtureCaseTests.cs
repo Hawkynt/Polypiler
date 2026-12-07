@@ -43,7 +43,7 @@ public sealed class VisualBasicFixtureCaseTests {
     Assert.That(Polypiler.Tests.Backends.VisualBasic.VisualBasicFixtures.Translate(module, Polypiler.Core.Backends.VisualBasic.VisualBasicProfile.Vba7).Problems, Has.Some.Contains("LongLong"));
   }
 
-  [TestCase("Locale.expected.txt", "Locale.libreoffice-26.8.3.1.txt", 46)]
+  [TestCase("Locale.expected.txt", "Locale.libreoffice-26.8.3.1.txt", 47)]
   [TestCase("Locale.de-DE.expected.txt", "Locale.de-DE.libreoffice-26.8.3.1.txt", 12)]
   [TestCase("CurrencyDate.expected.txt", "CurrencyDate.libreoffice-26.8.3.1.txt", 25)]
   [TestCase("Bitwise.expected.txt", "Bitwise.libreoffice-26.8.3.1.txt", 4)]

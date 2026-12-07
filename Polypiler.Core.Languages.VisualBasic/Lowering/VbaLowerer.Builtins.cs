@@ -82,6 +82,16 @@ internal sealed partial class VbaLowerer {
         End If
     End Function
 
+    Private Function PlyFileName(ByVal p As String) As String
+        Dim i As Long
+        i = Len(p)
+        Do While i > 0
+            If PlyIrCodeUnit(p, i - 1) = 92 Or PlyIrCodeUnit(p, i - 1) = 47 Then Exit Do
+            i = i - 1
+        Loop
+        PlyFileName = PlyIrSubstring(p, i, Len(p) - i)
+    End Function
+
     Private Function PlyInStr(ByVal start As Long, ByVal s As String, ByVal find As String) As Long
         If start <= 0 Then Error 5
         If Len(s) = 0 Then
@@ -93,6 +103,29 @@ internal sealed partial class VbaLowerer {
         Else
             PlyInStr = PlyIrIndexOf(s, find, start - 1) + 1
         End If
+    End Function
+
+    Private Function PlyInStrRev(ByVal s As String, ByVal find As String, ByVal start As Long) As Long
+        If start = 0 Or start < -1 Then Error 5
+        If start = -1 Then start = Len(s)
+        If Len(s) = 0 Or start > Len(s) Then
+            PlyInStrRev = 0
+        ElseIf Len(find) = 0 Then
+            PlyInStrRev = start
+        ElseIf start < Len(find) Then
+            PlyInStrRev = 0
+        Else
+            PlyInStrRev = PlyIrLastIndexOf(s, find, start - Len(find)) + 1
+        End If
+    End Function
+
+    Private Function PlyStrReverse(ByVal s As String) As String
+        Dim i As Long
+        i = Len(s)
+        Do While i > 0
+            PlyStrReverse = PlyStrReverse & PlyIrSubstring(s, i - 1, 1)
+            i = i - 1
+        Loop
     End Function
 
     Private Function PlyAscW(ByVal s As String) As Long
@@ -252,6 +285,11 @@ internal sealed partial class VbaLowerer {
   /// </summary>
   private VbaValue? Builtin(string name, IReadOnlyList<VbaExpr> arguments, int line) {
     var key = name.TrimEnd('$').ToLowerInvariant();
+    // cscript passes an omitted argument as a value of the subtype Error, which Replace, InStr and Split
+    // reject with 13 in Microsoft's cscript; the form is refused (#1923). FormatNumber takes one after its
+    // number as the regional setting (#1937).
+    if (arguments.Select((argument, index) => argument is VbaOmitted && (key != "formatnumber" || index == 0)).Any(omitted => omitted))
+      throw this.Unsupported(line, $"an omitted argument of the built-in function '{name}'");
     // VBScript has no Val, which Microsoft's cscript confirms (#1813): the name is the script's own.
     if (this.Script && key == "val")
       return null;
@@ -263,7 +301,7 @@ internal sealed partial class VbaLowerer {
         _ => new(new IrStrConst("Variant()"), VbaType.String)
       };
     // A Variant takes part only in the built-in functions that convert or look at one.
-    var aware = key is "cbool" or "cbyte" or "cint" or "clng" or "clnglng" or "csng" or "cdbl" or "cstr" or "iif" or "isempty" or "isnull" or "vartype" or "typename" or "isnumeric" or "cvar" or "isobject"
+    var aware = key is "cbool" or "cbyte" or "cint" or "clng" or "clnglng" or "csng" or "cdbl" or "cstr" or "formatnumber" or "iif" or "isempty" or "isnull" or "vartype" or "typename" or "isnumeric" or "cvar" or "isobject"
         or "ccur" or "cdate" or "dateserial" or "timeserial" or "year" or "month" or "day" or "weekday" or "hour" or "minute" or "second" or "datediff"
       || key.StartsWith("plyir", StringComparison.Ordinal);
     // A built-in that does not look at what a Variant holds takes an object's default member, as
@@ -271,10 +309,12 @@ internal sealed partial class VbaLowerer {
     var inspects = key is "isempty" or "isnull" or "vartype" or "typename" or "isnumeric" or "cvar" or "isobject" or "isarray";
     // A built-in that converts a Variant of no proven kind as cscript does: as CDbl, CStr or CLng (#1806).
     var converts = key is "sqr" or "log" or "exp" or "sin" or "cos" or "tan" or "atn" or "sgn" or "int" or "fix" or "abs" or "hex"
-      or "len" or "left" or "right" or "mid" or "instr" or "ucase" or "lcase" or "trim" or "ltrim" or "rtrim" or "replace" or "split"
+      or "len" or "left" or "right" or "mid" or "instr" or "instrrev" or "strreverse" or "ucase" or "lcase" or "trim" or "ltrim" or "rtrim" or "replace" or "split"
       or "asc" or "ascw" or "chr" or "chrw" or "space" or "val" or "strcomp";
     // The ones that give Null for a Null string, as Microsoft's reference states; the others raise error 94.
-    var passesNull = key is "len" or "left" or "right" or "mid" or "instr" or "ucase" or "lcase" or "trim" or "ltrim" or "rtrim" or "strcomp";
+    // VBScript's InStrRev raises 94 for Null in Microsoft's cscript, whatever the reference says.
+    var passesNull = key is "len" or "left" or "right" or "mid" or "instr" or "ucase" or "lcase" or "trim" or "ltrim" or "rtrim" or "strcomp"
+      || key == "instrrev" && !this.Script;
     var nulls = new List<IrExpr>();
     VbaValue Argument(int index) {
       var value = index < arguments.Count ? this.Expression(arguments[index]) : throw this.Unresolved(line, $"{name} needs {index + 1} arguments");
@@ -350,7 +390,24 @@ internal sealed partial class VbaLowerer {
 
     if (this._raw && key.StartsWith("plyir", StringComparison.Ordinal))
       return this.Primitive(key, arguments, line);
+    if (key.StartsWith("plyirdict", StringComparison.Ordinal) && this.InDictionary)
+      return this.DictionaryValue(key, arguments, line);
+    if (key == "plyirregexexec" && this.InRegExp)
+      return this.RegexExec(arguments, line);
+    if (key.StartsWith("plyirfile", StringComparison.Ordinal) && this.InFileSystem)
+      return this.FileValue(key, arguments, line);
+    if (this.Script && key == "createobject")
+      return this.CreateObject(arguments, line);
 
+    // The Err object itself is an object: of the class ErrObject in a standard module, Object in a script, as TypeName gives it (#1935).
+    if (key is "typename" or "isobject" or "vartype" && arguments is [var bare] && this.IsErrObject(bare))
+      return key switch {
+        "typename" => new(new IrStrConst(this.Script ? "Object" : "ErrObject"), VbaType.String),
+        "isobject" => new(new IrConst(IrType.Bool, 1), VbaType.Boolean),
+        // VarType of an object with a default member is the type of its value: Microsoft's cscript gives 3,
+        // the Long of Err.Number.
+        _ => new(new IrConst(IrType.I16, this.Script ? 3 : 9), VbaType.Integer)
+      };
     // IsObject is VBScript's: a standard module has no objects to ask about.
     if (key is "isempty" or "isnull" or "vartype" or "typename" or "isnumeric" or "cvar" || key == "isobject" && this.Script) {
       Arity(1);
@@ -393,6 +450,13 @@ internal sealed partial class VbaLowerer {
           return new(this.HelperCall("PlyWeekday", dated, arguments.Count == 2 ? this.Coerce(Argument(1), VbaType.Integer, line) : I16(1)), VbaType.Integer);
         case "cdbl":
           return Convert(VbaType.Double);
+        case "formatnumber":
+          Arity(1, 2, 3, 4, 5);
+          // The number as CDbl reads it; an omitted digits or tristate is -1 or -2, the regional setting.
+          var formatted = this.Coerce(Argument(0), VbaType.Double, line);
+          var settings = Enumerable.Range(1, 4).Select(index => index < arguments.Count && arguments[index] is not VbaOmitted
+            ? this.Coerce(Argument(index), VbaType.Long, line) : I32(index == 1 ? -1 : -2));
+          return new(this.HelperCall("PlyFmtNum", [formatted, .. settings]), VbaType.String);
         case "cstr":
           Arity(1);
           return new(this.Text(Argument(0), line), VbaType.String);
@@ -480,6 +544,18 @@ internal sealed partial class VbaLowerer {
             return arguments.Count == 2 ? this.Helper("PlyInStr", new(I32(1), VbaType.Long), Text(0), Text(1)) : this.Helper("PlyInStr", Long(0), Text(1), Text(2));
           // vbTextCompare: the strings compared as their lower case.
           return this.Helper("PlyInStr", Long(0), this.Cased(Text(1), false), this.Cased(Text(2), false));
+        case "instrrev":
+          // InStrRev(string, find[, start[, compare]]): start -1, the default, is the end of the string.
+          Arity(2, 3, 4);
+          var (searched, sought) = (Text(0), Text(1));
+          var from = arguments.Count > 2 ? Long(2) : new(I32(-1), VbaType.Long);
+          return arguments.Count < 4 || this.Compare(arguments[3], name, line) == 0
+            ? this.Helper("PlyInStrRev", searched, sought, from)
+            // vbTextCompare: the strings compared as their lower case.
+            : this.Helper("PlyInStrRev", this.Cased(searched, false), this.Cased(sought, false), from);
+        case "strreverse":
+          Arity(1);
+          return this.Helper("PlyStrReverse", Text(0));
         case "ucase" or "lcase":
           Arity(1);
           return this.Cased(Text(0), key == "ucase");
@@ -585,8 +661,23 @@ internal sealed partial class VbaLowerer {
           if (!Pure(probed.Expr))
             this.Temporary(probed.Expr.Type, probed.Expr);
           return new(new IrConst(IrType.Bool, probed.Type.IsArray ? 1 : 0), VbaType.Boolean);
-        case "ismissing" or "isobject" or "format" or "now" or "date" or "time" or "timer" or "rnd" or "cdec"
-          or "strconv" or "strreverse" or "instrrev" or "doevents" or "environ" or "shell" or "createobject" or "getobject" or "msgbox" or "inputbox" or "error":
+        case "timer":
+          Arity(0);
+          return Timer();
+        case "now":
+          Arity(0);
+          return this.Now();
+        case "date":
+          Arity(0);
+          return Today();
+        case "time":
+          Arity(0);
+          return this.TimeOfDay();
+        case "rnd":
+          Arity(0, 1);
+          return this.RandomNumber(arguments, line);
+        case "ismissing" or "isobject" or "format" or "cdec"
+          or "strconv" or "doevents" or "environ" or "shell" or "createobject" or "getobject" or "msgbox" or "inputbox" or "error":
           throw this.Unsupported(line, name);
         default:
           return null;
@@ -594,7 +685,7 @@ internal sealed partial class VbaLowerer {
     }
   }
 
-  /// <summary>An operation of the IR as a helper names it: <c>PlyIrSubstring</c>, <c>PlyIrIndexOf</c>, <c>PlyIrCodeUnit</c>, <c>PlyIrFromCodeUnit</c>, <c>PlyIrRepeat</c>, <c>PlyIrPow</c>, <c>PlyIrSqrt</c>, <c>PlyIrLog</c>, <c>PlyIrExp</c>.</summary>
+  /// <summary>An operation of the IR as a helper names it: <c>PlyIrSubstring</c>, <c>PlyIrIndexOf</c>, <c>PlyIrLastIndexOf</c>, <c>PlyIrCodeUnit</c>, <c>PlyIrFromCodeUnit</c>, <c>PlyIrRepeat</c>, <c>PlyIrPow</c>, <c>PlyIrSqrt</c>, <c>PlyIrLog</c>, <c>PlyIrExp</c>.</summary>
   private VbaValue Primitive(string key, IReadOnlyList<VbaExpr> arguments, int line) {
     var values = arguments.Select(this.Expression).ToList();
     switch (key) {
@@ -617,6 +708,7 @@ internal sealed partial class VbaLowerer {
     return key switch {
       "plyirsubstring" => new(new IrIntrinsic(IrIntrinsicOp.StrSubstring, IrType.String, [values[0].Expr, Long(1), Long(2)]), VbaType.String),
       "plyirindexof" => new(new IrIntrinsic(IrIntrinsicOp.StrIndexOf, IrType.I32, [values[0].Expr, values[1].Expr, Long(2)]), VbaType.Long),
+      "plyirlastindexof" => new(new IrIntrinsic(IrIntrinsicOp.StrLastIndexOf, IrType.I32, [values[0].Expr, values[1].Expr, Long(2)]), VbaType.Long),
       "plyircodeunit" => new(new IrConvert(IrType.I32, new IrIntrinsic(IrIntrinsicOp.StrCodeUnitAt, IrType.U16, [values[0].Expr, Long(1)])), VbaType.Long),
       "plyirfromcodeunit" => new(new IrIntrinsic(IrIntrinsicOp.StrFromCodeUnit, IrType.String, [new IrConvert(IrType.U16, Long(0))]), VbaType.String),
       "plyirreplace" => new(new IrIntrinsic(IrIntrinsicOp.StrReplaceAll, IrType.String, [values[0].Expr, values[1].Expr, values[2].Expr]), VbaType.String),
