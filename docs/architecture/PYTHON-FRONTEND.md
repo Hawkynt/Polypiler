@@ -597,7 +597,9 @@ its handler does. `e.errno` is the number POSIX gives the kind (`ENOENT` 2, `EAC
 21, `ENOTDIR` 20; 0 for an error the host does not classify), `e.filename` the path, `e.strerror` the
 platform's message. `str(e)` (also of an optional error), `repr(e)`, `print(e)` and f-strings give CPython's text (#2097, #2083): `[Errno 2] No such
 file or directory: 'x'` and `FileNotFoundError(2, 'No such file or directory')` for an error of the
-host, the bare argument and `PermissionError('denied')` for one the program raises. A subclass the
+host, `[Errno 75] Value too large for defined data type` and `OSError(75, 'Value too large for defined data type')`
+for the overflow of `time.gmtime` and `time.localtime`, which is about no path, and the bare argument and
+`PermissionError('denied')` for one the program raises. A subclass the
 program raises, `FileNotFoundError('x')`, is of its kind, so its handler selects it. An OS error made
 with a number and a text, `OSError(22, 'bad')`, stays refused (`PLY1843`). A `try` one of whose handlers selects a kind is lowered as Python's handlers are:
 one clause that catches every exception and tests each handler in its order - its class, then the
