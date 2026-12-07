@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.Frontends.Python.Ast;
 using Polypiler.Core.Frontends.Python.Model;
+using Polypiler.Core.Frontends.Python.Semantics;
 using Polypiler.Core.Frontends.Python.Resolution;
 using Polypiler.Core.Frontends.Python.Typing;
 using Polypiler.Core.IR;
@@ -397,6 +398,12 @@ internal sealed partial class FunctionLowering {
         // in an import that decodes, ValueError is also the IR's error of invalid data, UnicodeDecodeError (#1854).
         test = value.Type.Class!.DerivesFrom(declared) ? Not(new IrIsNull(value.Value))
           : this.Handled(declared).Select(handled => Selecting(value.Value, handled.Class, handled.Selects)).Aggregate((any, next) => Binary(IrBinaryOp.LogicalOr, any, next));
+      } else if (value.Type.Kind == PyKind.Variant && named.Is("Name") && VariantKinds(named.Text("id")!) is { } kinds) {
+        // A variant holds a value of its own type (ADR 0300): the kind of that value answers (#2128).
+        if (value.Value is not IrLocalRef)
+          throw this.Unsupported(call, $"isinstance of {this.Quote(arguments[0])}, which has to be evaluated");
+
+        test = kinds.Select(kind => Binary(IrBinaryOp.Equal, this.Helper(PyHelpers.Kind, IrType.I32, value.Value), Int32(kind))).Aggregate((any, next) => Binary(IrBinaryOp.LogicalOr, any, next));
       } else if (!named.Is("Name")) {
         throw this.Unsupported(call, $"isinstance against {this.Quote(named)}");
       } else {
@@ -424,6 +431,17 @@ internal sealed partial class FunctionLowering {
 
     return (result!, PyType.Bool);
   }
+
+  /// <summary>The kinds of the semantics table a variant holds where <c>isinstance</c> against a built-in type is true: a <c>bool</c> is an <c>int</c> too.</summary>
+  private static int[]? VariantKinds(string type) => type switch {
+    "int" => [PyHelpers.KindBool, PyHelpers.KindInt],
+    "bool" => [PyHelpers.KindBool],
+    "float" => [PyHelpers.KindFloat],
+    "str" => [PyHelpers.KindStr],
+    "list" => [PyHelpers.KindList],
+    "tuple" => [PyHelpers.KindTuple],
+    _ => null
+  };
 
   /// <summary>
   /// The functions of the standard library's call map: <c>math.sqrt</c> and its kin, with the results
