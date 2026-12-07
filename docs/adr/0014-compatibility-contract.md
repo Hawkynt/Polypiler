@@ -64,11 +64,12 @@ width at every level, because ADR 0012 marks it volatile. The contract decides a
 ### 3. How a rewrite asks
 
 A rule calls `RuleContext.Forbids(id, dimension)` once it has a replacement and before it applies it.
-If the contract keeps the dimension, the rule does not apply. A note then names the rule, the
-contract, what the contract keeps and the function, and `--explain-opt` prints it:
+If the contract keeps the dimension, the rule does not apply. A refusal remark with the reason code
+`contract` (#1998) then names the rule, the site, the contract and what it keeps, and `--explain-opt`
+prints it:
 
 ```text
-O0141 not applied: the hardware compatibility contract keeps the width of every memory access ('F')
+O0141 not applied (contract): 'F' statement 1: the hardware compatibility contract keeps the width of every memory access
 ```
 
 The question is asked only after the rule has recognized its pattern, so a refusal is reported only

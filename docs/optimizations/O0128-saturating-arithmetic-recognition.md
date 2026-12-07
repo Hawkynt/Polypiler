@@ -40,7 +40,7 @@ Every form is confirmed by the equivalence obligation against the intrinsic.
 
 `exhaustive-8bit` over all 65 536 operand pairs for every form and all four
 intrinsics, plus `smt-bitvector` at 16, 32 and 64 bit. A failed, unknown or out-of-work obligation
-(a work budget each) leaves the IR unchanged and reports `not applied: proof work limit` or the failing
+(a work budget each) leaves the IR unchanged and reports a `not applied (proof)` remark with the detail `proof work limit` or the failing
 precondition.
 
 ## When it must not fire

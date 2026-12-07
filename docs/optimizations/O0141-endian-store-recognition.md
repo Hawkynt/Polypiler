@@ -78,8 +78,8 @@ The rule decides on the exact meaning of the IR, not on a likely one. Its fixtur
 - A JavaScript index `i + k`.
 - Under a compatibility contract that keeps the width of every memory access, `--compat hardware`
   ([ADR 0014](../adr/0014-compatibility-contract.md)): the byte stores stay as written, and
-  `--explain-opt` prints `O0141 not applied: the hardware compatibility contract keeps the width of
-  every memory access ('F')`.
+  `--explain-opt` prints `O0141 not applied (contract): 'F' statement 1: the hardware compatibility
+  contract keeps the width of every memory access`.
 
 ## Switching it off
 
