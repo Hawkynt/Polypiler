@@ -249,6 +249,10 @@ internal sealed partial class VBScriptParser {
     // A statement in parentheses calls what they hold.
     if (subject is VbsParenExpr { Inner: var inner })
       subject = inner;
+    // "S (1), 2" passes (1) and 2, as cscript reads it: the comma after the parentheses goes on with
+    // their one argument, which is no argument left out (#1923).
+    if (tail.Values is [VbsOmitted, .. var rest] && subject is VbsCallOrIndexExpr { Arguments: [var first] } parenthesized)
+      return new VbsCallStmt(parenthesized.Target, [Parenthesized(first), .. rest], start.Line, start.Column);
     if (tail.Values is { } arguments)
       return new VbsCallStmt(subject, arguments, start.Line, start.Column);
 

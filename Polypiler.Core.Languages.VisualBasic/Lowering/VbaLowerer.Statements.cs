@@ -620,6 +620,7 @@ internal sealed partial class VbaLowerer {
   /// variable, a field, an element or a property of an object.
   /// </summary>
   private IrStmt Set(VbaExpr target, VbaExpr value, int line) {
+    this.RefuseErrObject([value], line);
     switch (target) {
       case VbaName bare when this.IsClassName(bare.Name):
         return this.ClassStore(bare.Name, [], value, Access.Set, line, target);
@@ -771,6 +772,11 @@ internal sealed partial class VbaLowerer {
       return [WritingBack(new IrExprStmt(called), after)];
     }
 
+    if (call.Target is VbaName { Name: var randomize } && Is(randomize, "Randomize"))
+      return this.Randomize(call.Arguments, call.Line);
+    if (this.Script && call.Target is VbaName { Name: var dialog } && string.Equals(dialog, "MsgBox", StringComparison.OrdinalIgnoreCase) && this.Lookup(dialog) is null)
+      return this.MsgBox(call.Arguments, call.Line);
+
     throw call.Target is VbaName unknown
       ? this.Unresolved(call.Line, $"'{unknown.Name}' is no procedure of the module")
       : this.Unsupported(call.Line, "the call of a member");
@@ -905,9 +911,22 @@ internal sealed partial class VbaLowerer {
     if (holder.Type.IsArray)
       return [.. statements, .. this.Statement(each.Loop)];
 
-    // A dictionary is walked by the array of its keys (#1846).
-    if (holder.Type.IsVariant && this._dictionary is not null) {
-      statements.AddRange(this.DictionaryKeysOf(holder.Local!));
+    // A dictionary is walked by the array of its keys (#1846), an ArrayList by that of its elements (#1890).
+    // The matches of a regular expression and the groups of a match by the array their PlyItems gives (#1895).
+    // The folders and files of a folder by the array their PlyItems gives (#1942).
+    if (holder.Type.IsVariant && (this._dictionary is not null || this._arrayList is not null || this._regExp is not null || this._folders is not null)) {
+      if (this._dictionary is not null)
+        statements.AddRange(this.DictionaryKeysOf(holder.Local!));
+      if (this._arrayList is not null)
+        statements.AddRange(this.ItemsOf(holder.Local!, this._arrayList, "ToArray"));
+      if (this._regExp is not null) {
+        statements.AddRange(this.ItemsOf(holder.Local!, this._matches!, "PlyItems"));
+        statements.AddRange(this.ItemsOf(holder.Local!, this._subMatches!, "PlyItems"));
+      }
+      if (this._folders is not null) {
+        statements.AddRange(this.ItemsOf(holder.Local!, this._folders, "PlyItems"));
+        statements.AddRange(this.ItemsOf(holder.Local!, this._files!, "PlyItems"));
+      }
       this.Record(each.Holder, new(new IrLocalRef(holder.Local!), VbaType.Variant) { Tags = this.Name(new VbaName(each.Holder, "", each.Line)).Tags | VbaTags.ArrayFrom0 });
     }
 
@@ -996,15 +1015,28 @@ internal sealed partial class VbaLowerer {
       throw this.Unsupported(line, "a multidimensional array");
     if (this.VariantLocal(item.Target) is { } held)
       return this.VariantReDim(((VbaName)item.Target).Name, held, item, preserve, line);
+    // A parameter of a script is a Variant that ReDim gives an array, written back where it is passed by reference (#1909).
+    if (this.Script && item.Target is VbaName { Name: var named } && this._locals.TryGetValue(named, out var parameter) && parameter is { IsParameter: true, Type.IsVariant: true })
+      return this.VariantReDim(named, parameter.Local, item, preserve, line);
+    // A dynamic array that is a field of the class the procedure belongs to (#1890).
+    if (item.Target is VbaName bare && this.IsClassName(bare.Name) && this._class!.Fields.TryGetValue(bare.Name, out var own) && own.Type.IsArray) {
+      var me = new IrLocalRef(this._me!);
+      return this.Resized(own.Type, item, preserve, line, () => new IrFieldLoad(me, own.Field), created => new IrFieldStore(me, own.Field, created));
+    }
     if (item.Target is not VbaName name || this.Lookup(name.Name) is not { Type.IsArray: true } variable)
       throw this.Unresolved(line, "ReDim of something that is no array variable");
 
     if (variable.Global is not null)
       throw this.Unsupported(line, $"ReDim of the module-level array '{name.Name}', which the IR's globals cannot replace");
 
+    return [.. this.Resized(variable.Type, item, preserve, line, () => this.Read(variable), created => this.Write(variable, created)), .. this.Allocated(name.Name, true)];
+  }
+
+  /// <summary>The statements of a <c>ReDim</c> of an array of a type, read and written as given.</summary>
+  private List<IrStmt> Resized(VbaType type, VbaReDimItem item, bool preserve, int line, Func<IrExpr> old, Func<IrExpr, IrStmt> write) {
     var lower = item.Bounds[0].Lower is { } given ? this.ConstantValue(given, line) : this._optionBase;
-    if (lower != variable.Type.LowerBound)
-      throw this.Unsupported(line, $"ReDim with the lower bound {lower} of an array declared with {variable.Type.LowerBound}");
+    if (lower != type.LowerBound)
+      throw this.Unsupported(line, $"ReDim with the lower bound {lower} of an array declared with {type.LowerBound}");
 
     var upper = this.Coerce(this.Expression(item.Bounds[0].Upper), VbaType.Long, line);
     var length = this.Temporary(IrType.I32, new IrBinary(IrBinaryOp.AddChecked, new IrBinary(IrBinaryOp.SubtractChecked, upper, new IrConst(IrType.I32, lower)), new IrConst(IrType.I32, 1)));
@@ -1013,20 +1045,18 @@ internal sealed partial class VbaLowerer {
     // bound below that is error 9 there too, a hypothesis Wine's cscript cannot confirm.
     var least = this.Script ? 0 : 1;
     this._pending.Add(new IrIf(new IrBinary(IrBinaryOp.Less, new IrLocalRef(length), new IrConst(IrType.I32, least)), new IrBlock([Throw(IrExceptionClass.IndexOutOfRangeException)]), null));
-    var created = NewArray(variable.Type, new IrLocalRef(length));
-    IrExpr Old() => this.Read(variable);
+    var created = NewArray(type, new IrLocalRef(length));
     var statements = new List<IrStmt>();
     if (preserve) {
-      var fresh = this.Temporary(variable.Type.Ir, created);
-      if (variable.Type.Element!.Kind == VbaKind.Record)
+      var fresh = this.Temporary(type.Ir, created);
+      if (type.Element!.Kind == VbaKind.Record)
         throw this.Unsupported(line, "ReDim Preserve of an array of records");
-      var kept = new IrConditional(new IrBinary(IrBinaryOp.Less, new IrArrayLength(Old()), new IrLocalRef(length)), new IrArrayLength(Old()), new IrLocalRef(length));
-      statements.Add(this.CopyElements(variable.Type, Old(), new IrLocalRef(fresh), kept));
+      var kept = new IrConditional(new IrBinary(IrBinaryOp.Less, new IrArrayLength(old()), new IrLocalRef(length)), new IrArrayLength(old()), new IrLocalRef(length));
+      statements.Add(this.CopyElements(type, old(), new IrLocalRef(fresh), kept));
       created = new IrLocalRef(fresh);
     }
 
-    statements.Add(this.Write(variable, created));
-    statements.AddRange(this.Allocated(name.Name, true));
+    statements.Add(write(created));
     return statements;
   }
 
