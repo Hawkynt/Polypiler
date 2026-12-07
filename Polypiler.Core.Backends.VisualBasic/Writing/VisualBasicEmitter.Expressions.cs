@@ -171,6 +171,8 @@ public static partial class VisualBasicEmitter {
           var bound = this.Expression(bind.Value);
           this._out.Add(new VbAssign(new VbName(this.LocalName(bind.Local)), bound));
           return new VbName(this.LocalName(bind.Local));
+        case IrUnionOf or IrUnionTagOf or IrUnionValue:
+          return this.Union(expression);
         case IrVariantOf made:
           return this.VariantOf(made);
         case IrVariantTagOf tag:
@@ -286,6 +288,8 @@ public static partial class VisualBasicEmitter {
       var type = binary.Left.Type;
       var operands = this.Sequence([binary.Left, binary.Right]);
       var (left, right) = (operands[0], operands[1]);
+      if (type.UnionType is not null)
+        return this.UnionEquality(binary, left, right);
       // Of two truth values the IR compares only for equality.
       if (type.Representation == IrType.Bool)
         return new VbBinary(left, binary.Op == IrBinaryOp.Equal ? "=" : "<>", right);
