@@ -7503,8 +7503,8 @@
     },
     {
       "path": "tests/fixtures/perl/golden/translations/Checksum.pm.golden",
-      "sha256": "ce1135ae2a5ae346c34a764146ba4c8190e895234010aae6822ba48c713eec95",
-      "bytes": 447389
+      "sha256": "879e38067805761ef874292a2d6f91a75cd76eb53857981bd0bdc3283a7bd420",
+      "bytes": 451759
     },
     {
       "path": "tests/fixtures/perl/golden/translations/GcdMod.pm.golden",
@@ -7538,8 +7538,8 @@
     },
     {
       "path": "tests/fixtures/perl/golden/translations/bounds.pl.golden",
-      "sha256": "7d6b8c1265a0cbed87c16f2596dad79f52ac649a83620e77e4235ec0b6d0da7f",
-      "bytes": 513683
+      "sha256": "1e1caf79454460ea02cb85e7d648ce0b51d60fe3b87b16b3c29090d0e7bc345e",
+      "bytes": 518053
     },
     {
       "path": "tests/fixtures/perl/golden/translations/calc.pl.golden",
@@ -7548,8 +7548,8 @@
     },
     {
       "path": "tests/fixtures/perl/golden/translations/constructs.pl.golden",
-      "sha256": "161f555193f186f025e6ac592241d89a63ff28751ed6dfe39813adb3c70ef3ee",
-      "bytes": 529306
+      "sha256": "61bb3b10d2c221ee78c87d8ea78e4b1084c3004e8f79895646d8fd437396f197",
+      "bytes": 532934
     },
     {
       "path": "tests/fixtures/perl/golden/translations/control.pl.golden",
@@ -7573,18 +7573,18 @@
     },
     {
       "path": "tests/fixtures/perl/golden/translations/memory.pl.golden",
-      "sha256": "e7cfe70d5ae498c684a20d8c9f5cca17cfe376547512c720c37da7739b330c48",
-      "bytes": 457298
+      "sha256": "a8f7d494d5a4a7246ee6965586de86e4e48030a5cc2702e4b28be7f9abfb83c9",
+      "bytes": 461668
     },
     {
       "path": "tests/fixtures/perl/golden/translations/moose.pl.golden",
-      "sha256": "0edb54e2ac2a4e6a7443bb8537dc8e7a80a9adf91bffc92af923b8ad81aa2968",
-      "bytes": 492002
+      "sha256": "fcf4533afd97e0026b05b3349e3d21d5bb16d9ce3be6215afd7746ac36ffdba3",
+      "bytes": 496373
     },
     {
       "path": "tests/fixtures/perl/golden/translations/remaining.pl.golden",
-      "sha256": "b7e81712343007b759435b4b547138eba965971f0e6ecf7727559b2ef88511fe",
-      "bytes": 513714
+      "sha256": "451766bbafff4ab8cdee9f9dbe8b2fac40c061e6ae8fe91f8589ea663b08d8b5",
+      "bytes": 518085
     },
     {
       "path": "tests/fixtures/perl/golden/translations/roles.pl.golden",
@@ -8408,18 +8408,18 @@
     },
     {
       "path": "tests/fixtures/vbscript/golden/Arrays.golden",
-      "sha256": "4da76b0a58bd0a43d14aa646821492688354c636f201b8fef596e50feedf5862",
-      "bytes": 110432
+      "sha256": "102420f223eeb9cb9591151aaa1a01a78eda0ef8d4a8a9e009bebe8c69dcd4ad",
+      "bytes": 110503
     },
     {
       "path": "tests/fixtures/vbscript/golden/Builtins.golden",
-      "sha256": "5d322d687104457ff37800fb73dba73b071c744f6f31a2e249bbe1f5d047c9c3",
-      "bytes": 108212
+      "sha256": "0940286925ea81a04e38826937482bd7e3be0a17845a61c0c5847c0fed3354d2",
+      "bytes": 108258
     },
     {
       "path": "tests/fixtures/vbscript/golden/Classes.golden",
-      "sha256": "0221a6cb16c3233f715d3eaef7536c5d8f03446aad0f14bddbbf91532b2c0d21",
-      "bytes": 91824
+      "sha256": "4cd3d750b6571a5e96f9009bd875a514c13e974a7dfb0a0802b4ddd070709c06",
+      "bytes": 91895
     },
     {
       "path": "tests/fixtures/vbscript/golden/ControlFlow.golden",
@@ -8443,8 +8443,8 @@
     },
     {
       "path": "tests/fixtures/vbscript/golden/Operators.golden",
-      "sha256": "ceeaa5d3e85c9cb319cf532e3533771fd2f1b424ae14036595a3855db8ea40bc",
-      "bytes": 475325
+      "sha256": "0449a0ab52e5511f616cbf86c752a1a7086fe6950b1f334bc8486391d8d006f7",
+      "bytes": 475396
     },
     {
       "path": "tests/fixtures/verify/adler32.vectors.json",
@@ -8458,8 +8458,8 @@
     },
     {
       "path": "tests/fixtures/visualbasic/classic/golden/Bitwise.golden",
-      "sha256": "2697ae741abe7908f9665dd52d617afc0861954236b9ee7d4f23d6ba8d71bffc",
-      "bytes": 114752
+      "sha256": "cff3db49bd02242098e437824b64b880f4618a303a990d95c87033ac38180749",
+      "bytes": 114823
     },
     {
       "path": "tests/fixtures/visualbasic/classic/golden/ClassicProbe.golden",
@@ -8468,18 +8468,18 @@
     },
     {
       "path": "tests/fixtures/visualbasic/classic/golden/CurrencyDate.golden",
-      "sha256": "f15e784b3f49ed2e32804075ba022f6acc46ec81983a9488a8065c4dc6bff7ef",
-      "bytes": 155049
+      "sha256": "be35c9636af467f672b428673c9840064f1427e38d239c726144ae4eba161ea8",
+      "bytes": 155120
     },
     {
       "path": "tests/fixtures/visualbasic/classic/golden/Inference.golden",
-      "sha256": "61b960803733eb0de3964b5c5c2ec50d15c55a3a6e1cba22ad5ae60a16b5c561",
-      "bytes": 119695
+      "sha256": "1ae58c53b36fc0c5addcee0014dae70c51f038016e32d0cc1dad188000d933bc",
+      "bytes": 119766
     },
     {
       "path": "tests/fixtures/visualbasic/classic/golden/Locale.golden",
-      "sha256": "47d13a303cbdd04437df878866bb8beaf9742eb28a425af86f79269e87853bd0",
-      "bytes": 129781
+      "sha256": "4b3836942ac0d46f5cb15e3f3813914efb5d8b40ded471801edf4aefd6818c49",
+      "bytes": 129852
     },
     {
       "path": "tests/fixtures/visualbasic/classic/golden/Numeric.golden",
@@ -8493,8 +8493,8 @@
     },
     {
       "path": "tests/fixtures/visualbasic/classic/golden/Variants.golden",
-      "sha256": "405dae9d3c95c53db139f22be9638214b1c6cd49da878f129aaf5a03e48a9391",
-      "bytes": 155728
+      "sha256": "6f7df820dd8814b8b1204c81affe64c5a28692390b57e50aa87eb9eb6d828afa",
+      "bytes": 155799
     },
     {
       "path": "tests/fixtures/visualbasic/classic/golden/trees/Bitwise.bas.tree.golden",
