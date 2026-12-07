@@ -453,7 +453,9 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
     // An object whose __iter__ is not typed yet gives its elements in a later round (#1946).
     if (type.Kind == PyKind.Unknown && ExpressionTypes.Of(iterable, scope) is { IsIncomplete: false } whole && !(whole.Kind == PyKind.Object && whole.Class!.Method("__iter__") is not null)
         && this._conflicts.Add($"iteration {iterable.Line},{iterable.Column}")) {
-      diagnostics.Add(this.File.At(iterable, PythonFrontend.UnsupportedIterationDescriptor, $"iteration over '{this.File.Quote(iterable)}' of the type {whole} is not supported"));
+      diagnostics.Add(this.File.At(iterable, PythonFrontend.UnsupportedIterationDescriptor, whole is { Kind: PyKind.Object, Class: { Kind: ClassKind.NamedTuple } record }
+        ? $"iteration over '{this.File.Quote(iterable)}', {record.FieldTypes}, is not supported"
+        : $"iteration over '{this.File.Quote(iterable)}' of the type {whole} is not supported"));
       return;
     }
 
@@ -496,7 +498,8 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
         var names = target.Nodes("elts");
         var items = value.Kind is "Tuple" or "List" && value.Nodes("elts").Count == names.Count
           ? value.Nodes("elts").Select(element => ExpressionTypes.Of(element, scope)).ToList()
-          : assigned.Kind == PyKind.Tuple && assigned.Items.Count == names.Count ? [.. assigned.Items] : null;
+          : assigned.Kind == PyKind.Tuple && assigned.Items.Count == names.Count ? [.. assigned.Items]
+          : assigned is { Kind: PyKind.Object, Class: { Kind: ClassKind.NamedTuple } record } && record.Fields.Count == names.Count ? [.. record.Fields.Select(field => field.Type)] : null;
         if (items is not null)
           foreach (var (name, item) in names.Zip(items))
             this.Target(function, name, item);
@@ -588,6 +591,14 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
     }
   }
 
+  /// <summary>Why a member of the tuple protocol a named tuple lacks is refused (#2099); <see langword="null"/> for any other attribute or class.</summary>
+  private string? RecordMember(ClassModel type, PyNode attribute) => type.Kind != ClassKind.NamedTuple ? null : attribute.Text("attr") switch {
+    "_replace" => $"'{this.File.Quote(attribute)}', a call of _replace with keywords that are not constant, with arguments by position or outside the module of the named tuple, is not supported by the Python frontend; name each field by a keyword (#2099)",
+    "_fields" => $"'{this.File.Quote(attribute)}', a tuple of strs, is not supported by the Python frontend: a tuple holds numbers, bytes, enum members, objects and tuples of them (#2099)",
+    "_asdict" or "_make" => $"'{this.File.Quote(attribute)}', {type.FieldTypes}, is not supported by the Python frontend: a {(attribute.Text("attr") == "_make" ? "list" : "dict")} holds values of one type (#2099)",
+    _ => null
+  };
+
   /// <summary>An attribute read of an object or a class that has no such attribute: refused where it stands, before its unknown type would hide why.</summary>
   private void Attribute(PyNode attribute, Scope scope) {
     var owner = attribute.Node("value")!;
@@ -598,15 +609,19 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
       // A class attribute (#1933), and a method called through its class: a static one, or one of a base called with its object.
       if (!(type.IsEnum && type.Members.Any(member => member.Name == name)) && type.ClassAttribute(name) is null
           && type.Method(name) is not { IsStatic: true } && !(this._callees.Contains(attribute) && type.Method(name) is { IsProperty: false }))
-        problem = $"'{this.File.Quote(attribute)}, a class attribute,' is outside the first Python subset (dataclasses, simple final classes, enums); it is imported by #481";
+        problem = (type.Method(name) is null ? this.RecordMember(type, attribute) : null)
+          ?? $"'{this.File.Quote(attribute)}, a class attribute,' is outside the first Python subset (dataclasses, simple final classes, enums); it is imported by #481";
     } else if (ExpressionTypes.Of(owner, scope) is var value && (value.Kind == PyKind.Optional ? value.Element! : value) is var target) {
       if (target.Kind == PyKind.Enum && name is not ("value" or "name"))
         problem = $"'{name} of a member of an enum' is outside the first Python subset (dataclasses, simple final classes, enums); it is imported by #481";
 
       if (target.Kind == PyKind.Object && target.Class!.Field(name) is null && target.Class.Method(name) is null && target.Class.ClassAttribute(name) is null && !(target.Class.IsException && name == "args")
           && Files.OsErrorAttribute(target, name) is null && PySys.ExitAttribute(target, name) is null) {
-        descriptor = PythonFrontend.DynamicAttributeDescriptor;
-        problem = $"attribute '{name}' of class '{target.Class.Name}' is created dynamically; only attributes assigned in __init__ or declared as dataclass fields are imported";
+        problem = this.RecordMember(target.Class, attribute);
+        if (problem is null) {
+          descriptor = PythonFrontend.DynamicAttributeDescriptor;
+          problem = $"attribute '{name}' of class '{target.Class.Name}' is created dynamically; only attributes assigned in __init__ or declared as dataclass fields are imported";
+        }
       }
     }
 

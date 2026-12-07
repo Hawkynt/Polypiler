@@ -143,6 +143,18 @@ internal sealed class ClassModel {
   /// <summary>Whether objects of the class are records: a plain class, a dataclass or a named tuple.</summary>
   public bool IsRecord => this.Kind is ClassKind.Plain or ClassKind.Dataclass or ClassKind.NamedTuple;
 
+  /// <summary>The field a constant index of a named tuple reads, counted from the end where it is negative (#2099); <see langword="null"/> outside the fields or for any other class.</summary>
+  public FieldModel? Item(System.Numerics.BigInteger? index)
+    => this.Kind == ClassKind.NamedTuple && index is { } at && at >= -this.Fields.Count && at < this.Fields.Count ? this.Fields[(int)(at < 0 ? at + this.Fields.Count : at)] : null;
+
+  /// <summary>The types of the fields of a named tuple, in words, for a refusal of what needs them to be one: <c>of the fields of P, of the types int and str</c>.</summary>
+  public string FieldTypes {
+    get {
+      var types = this.Fields.Select(member => member.Type.ToString()).Distinct().ToList();
+      return $"of the fields of {this.Name}, of the types {(types.Count > 1 ? string.Join(", ", types.SkipLast(1)) + " and " + types[^1] : string.Join("", types))}";
+    }
+  }
+
   /// <summary>Whether the class is a plain class with a base or with subclasses: its methods are dispatched by the class of the object (#1933).</summary>
   public bool InHierarchy => this.Kind == ClassKind.Plain && (this.Base is not null || this.Subclasses.Count > 0);
 

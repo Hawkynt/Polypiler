@@ -59,7 +59,7 @@ non-volatile memory.
 — the last `i` for a descending loop — hold the original source elements, everything else unchanged),
 discharged by SMT for one symbolic iteration under the overlap classification; alias, bounds and
 effect preconditions as fact obligations; bounded `exhaustive` interpretation for `n` ∈ 0..4 over all
-placements of two ranges in a 6-element buffer. A failed, unknown or out-of-work obligation (a work budget each) leaves the IR unchanged and reports `not applied: proof work limit` or the failing precondition.
+placements of two ranges in a 6-element buffer. A failed, unknown or out-of-work obligation (a work budget each) leaves the IR unchanged and reports a `not applied (proof)` remark with the detail `proof work limit` or the failing precondition.
 
 ## When it must not fire
 

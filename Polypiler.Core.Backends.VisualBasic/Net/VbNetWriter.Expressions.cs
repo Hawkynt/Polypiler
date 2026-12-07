@@ -57,6 +57,8 @@ internal sealed partial class VbNetWriter {
         return new VnInvoke(this.Helper(VbNetHelpers.EqualsOf(this._typeNames[type])), [this.Expression(equals.Left), this.Expression(equals.Right)]);
       case IrIntrinsic intrinsic:
         return this.Intrinsic(intrinsic);
+      case IrUnionOf or IrUnionTagOf or IrUnionValue:
+        return this.Union(expression);
       case IrBind bind:
         return new VnInvoke(this.Helper(VbNetHelpers.Bind), [new VnName(this.LocalName(bind.Local)), this.Expression(bind.Value)]);
       case IrThrowExpression thrown:
@@ -180,6 +182,8 @@ internal sealed partial class VbNetWriter {
   }
 
   private VnExpression Binary(IrBinary binary) {
+    if (binary.Op is IrBinaryOp.Equal or IrBinaryOp.NotEqual && binary.Left.Type.IsUnion)
+      return this.UnionEquality(binary);
     var left = this.Expression(binary.Left);
     var right = this.Expression(binary.Right);
     var type = binary.Left.Type;

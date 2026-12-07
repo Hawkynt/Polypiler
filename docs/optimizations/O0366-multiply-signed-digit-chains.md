@@ -44,7 +44,7 @@ offered plan; the multiplication is listed first.
 
 ## How it is proven
 
-`exhaustive-16bit+smt-bitvector`: the plan of `c mod 2^16` over all 65 536 operands (and at 8 bit for 8-bit types), the emitted plan at 32 and 64 bit by [#71](https://github.com/Hawkynt/Polypiler/issues/71) (a work budget per plan, cached per `(c, w)`). Out of work, the multiplication stays (`not applied: proof work limit`).
+`exhaustive-16bit+smt-bitvector`: the plan of `c mod 2^16` over all 65 536 operands (and at 8 bit for 8-bit types), the emitted plan at 32 and 64 bit by [#71](https://github.com/Hawkynt/Polypiler/issues/71) (a work budget per plan, cached per `(c, w)`). Out of work, the multiplication stays (a `not applied (proof)` remark with the detail `proof work limit`).
 
 ## When it must not fire
 

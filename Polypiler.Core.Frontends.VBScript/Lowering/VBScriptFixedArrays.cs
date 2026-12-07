@@ -62,6 +62,7 @@ internal static class VBScriptFixedArrays {
     VbsForStmt loop => [loop.Body],
     VbsForEachStmt loop => [loop.Body],
     VbsDoLoopStmt loop => [loop.Body],
+    VbsWithStmt block => [block.Body],
     _ => []
   };
 
@@ -83,6 +84,7 @@ internal static class VBScriptFixedArrays {
     VbsForStmt loop => [loop with { Body = Statements(loop.Body, scope) }],
     VbsForEachStmt loop => [loop with { Body = Statements(loop.Body, scope) }],
     VbsDoLoopStmt loop => [loop with { Body = Statements(loop.Body, scope) }],
+    VbsWithStmt block => [block with { Body = Statements(block.Body, scope) }],
     _ => [statement]
   };
 

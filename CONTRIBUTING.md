@@ -70,7 +70,11 @@ to claim issues. Once you're on the list, `/claim` works on every `state:ready` 
   licences (`GPL-2.0-only`, AGPL) and model weights are refused. A file's licence is its
   `SPDX-License-Identifier` header, else a reviewed override of the policy, else its nearest
   `LICENSE`/`COPYING` file, recognized by the texts in `tooling/licensing/texts/`; a `licences.yaml`
-  at the root of a scanned tree says which variant (`-only`, `-or-later`) a shared text means. The
+  at the root of a scanned tree says which variant (`-only`, `-or-later`) a shared text means. In
+  the corpus, a fixture's declared licence that an adapter audit (`spec/adapters/*/licence-audit.yaml`)
+  records for the file, with a notice imported at the pin, takes the place of the licence file (source
+  `notice`); such a file under a licence the policy does not list is reference-only in corpus mode
+  while its audit keeps it unused (decision `blocked` or `reference-only`, no `usedBy`). The
   report goes to `artifacts/licenses/report.json`. `licenses inventory` checks that every
   `THIRD-PARTY-NOTICE.*` file and every NuGet package is listed in
   [`tooling/licensing/third-party.yaml`](tooling/licensing/third-party.yaml) with an allowed licence,
