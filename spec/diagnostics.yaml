@@ -1039,6 +1039,15 @@ codes:
     area: optimization
     owner: ANA-MANAGER
     surfaces: "the FactException of AnalysisManager.Get, ModuleAnalysisManager.Get and a cached fact of AnalysisManager.Facts read after Edit and before Invalidate, when CheckStaleReads is on, as it is by default in a debug build"
+  - code: PLY0353
+    severity: error
+    exit: InternalError
+    title: a pass produced invalid IR
+    message: "pass '<id>' produced invalid IR in '<function>': <verifier messages>"
+    rule: optimize.pass-verification
+    area: optimization
+    owner: "#157"
+    surfaces: "standard error of polypiler translate, when a rule of the rule fixpoint or a pass over the legalized module leaves a function the IR verifier rejects; only the functions the rule or pass changed or made are verified again, the verifier's own messages follow the colon, and no output is written; the PassVerificationException of Optimizer.Run and IrPassPipeline.Run with OptimizerOptions.Verify"
   - code: PLY0355
     severity: error
     exit: UnsupportedConstruct

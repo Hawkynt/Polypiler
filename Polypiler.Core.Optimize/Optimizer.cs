@@ -138,7 +138,7 @@ public static class Optimizer {
         return false;
 
       if (replacement.Type != expression.Type)
-        throw new InvalidOperationException($"{rule} replaced an expression of the type {expression.Type} by one of the type {replacement.Type}.");
+        throw new PassVerificationException(rule.Id, this._function.Name, [$"an expression of the type {expression.Type} replaced by one of the type {replacement.Type}"]);
 
       node.Replace(replacement);
       this.Applied(rule, this.Position(node));
@@ -153,9 +153,10 @@ public static class Optimizer {
 
       var functions = module.Functions.ToList();
       functions[index] = this.Current();
-      var problems = IrVerifier.Verify(module with { Functions = functions });
+      // Only the function the rule changed is checked again: the others are as the verifier last accepted them.
+      var problems = IrVerifier.Verify(module with { Functions = functions }, new HashSet<string>(StringComparer.Ordinal) { this._function.Name });
       if (problems.Count > 0)
-        throw new InvalidOperationException($"{rule} left '{this._function.Name}' ill-typed: {string.Join("; ", problems)}");
+        throw new PassVerificationException(rule.Id, this._function.Name, [.. problems.Select(problem => problem.Message)]);
     }
 
     /// <summary>The path of the statement a node belongs to, 1-based from the body inwards.</summary>
