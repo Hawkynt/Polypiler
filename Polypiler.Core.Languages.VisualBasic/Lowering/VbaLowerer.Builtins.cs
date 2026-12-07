@@ -217,7 +217,7 @@ internal sealed partial class VbaLowerer {
     if (this._helperProcedures is not null)
       return;
 
-    var parsed = VbaParser.Parse(HelperSource + "\n" + VariantHelperSource + "\n" + LocaleHelperSource + "\n" + CurrencyDateHelperSource + "\n" + PrintHelperSource);
+    var parsed = VbaParser.Parse(HelperSource + "\n" + VariantHelperSource + "\n" + LocaleHelperSource + "\n" + CurrencyDateHelperSource + "\n" + DateTextHelperSource + "\n" + PrintHelperSource);
     this._helperProcedures = parsed.Declarations.Cast<VbaProcedure>().ToDictionary(procedure => procedure.Name, StringComparer.Ordinal);
     foreach (var procedure in this._helperProcedures.Values)
       // A helper's result holds no array of the script's (#1822).
@@ -694,6 +694,8 @@ internal sealed partial class VbaLowerer {
         return new(I32(this._locale.Decimal), VbaType.Long);
       case "plyirgrp":
         return new(I32(this._locale.Group), VbaType.Long);
+      case "plyiridate":
+        return new(I32(this.DateOrder()), VbaType.Long);
       case "plyirformat":
         return new(this.FloatText(values[0].Expr), VbaType.String);
       case "plyirparse":

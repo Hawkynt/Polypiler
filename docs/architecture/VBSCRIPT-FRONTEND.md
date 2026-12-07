@@ -92,6 +92,19 @@ Get` takes parameters, and the `Property Let` or `Set` of the same name takes th
 does ([Visual Basic frontend](VISUALBASIC-FRONTEND.md)); its dates are converted as `CDate`, a `Null`
 one gives `Null`, and Wine's cscript, which implements it, agrees on every row.
 
+A text converted to a date (#1970), by `CDate`, the parts of a date, `DateDiff`, date arithmetic or a
+`Date` variable, is read as Microsoft's oleaut32 reads it. The reader is a conversion of Wine's
+`VarDateFromStr` (`Lowering/VbaLowerer.DateTextHelpers.cs`, LGPL-2.1-or-later), brought to Microsoft's
+cscript where Wine's differs: up to six numbers, a month name as any start of three letters or more
+(`Sept`), `AM`/`PM` or `A`/`P`, `:` and `.` between the fields of the time, `/` and `-` between those
+of the date; a day name is no date. The date takes the first order of month, day and year that makes
+a real day, month first in en-US, where a script always runs, then the others, never year, day,
+month for three numbers, and day, month, year first around a month name (`1-Jan-26` is 2026-01-01).
+A year of two digits up to 49 is 20xx and beyond it 19xx, and a date of two numbers lies in the
+current year. A text that is no date is read as a number (`CDate("45000")`, `Year("45000")`), and
+one that is neither raises 13. The classic dialect reads day first under `--vb-locale en-GB`; de-DE
+and fr-FR, whose names of months the frontend does not know, refuse a text read as a date by name.
+
 A built-in function takes a `Variant` whose kind nothing proved (#1806). While the module is analysed
 it keeps the value dynamic, so the framework sees the procedure and sends every call whose arguments
 it proves to a typed clone (`Twice(16)` calls `Twice_Integer`), whose built-ins are the typed ones.
