@@ -9,20 +9,18 @@ using Polypiler.Core.IR;
 namespace Polypiler.Tests.Frontends.VBScript;
 
 /// <summary>
-/// A variable named as a class, as cscript scopes the two (#1882): a variable the script assigns
-/// without declaring it lives beside a class of its name, in any letter case, while a name the top level
-/// declares twice, by <c>Dim</c>, <c>Const</c>, a procedure or a class, is the compile error "Name
-/// redefined". Microsoft's cscript is the reference; Wine's cscript answers every row alike.
+/// A variable named as a class, as cscript scopes the two (#1882): a name no declaration makes a
+/// variable stays the class's, in any letter case, so an assignment to it is Microsoft's run-time error
+/// 501 "Illegal assignment", which the frontend refuses; a local a procedure declares may take the name;
+/// and a name the top level declares twice, by <c>Dim</c>, <c>Const</c>, a procedure or a class, is the
+/// compile error "Name redefined". Microsoft's cscript is the reference.
 /// </summary>
 [TestFixture]
 public sealed class VBScriptNameScopeTests {
 
   /// <summary>The script and the lines cscript echoes.</summary>
   private static readonly object[] _scripts = [
-    new object[] { "Class P\n  Public X\nEnd Class\nSet p = New P\np.X = 3\nWScript.Echo p.X & TypeName(p)\n", "3P" },
-    new object[] { "Class Box\n  Public X\nEnd Class\nSet box = New Box\nbox.X = 4\nWScript.Echo box.X\n", "4" },
-    // A local of a procedure, implicit or declared, named as a class.
-    new object[] { "Class P\nEnd Class\nSub S\n  Set p = New P\n  WScript.Echo TypeName(p)\nEnd Sub\nS\n", "P" },
+    // A local a procedure declares, named as a class.
     new object[] { "Class P\nEnd Class\nSub S\n  Dim p\n  Set p = New P\n  WScript.Echo TypeName(p)\nEnd Sub\nS\n", "P" }
   ];
 
@@ -34,6 +32,28 @@ public sealed class VBScriptNameScopeTests {
   [Category("EndToEnd")]
   public void TheScript_PrintsWhatCScriptPrints(string script, string cscript)
     => Assert.That(CScriptHost.Lines(script, "vbs-names", keepEmpty: true), Is.EqualTo((0, cscript)));
+
+  /// <summary>An assignment to a name no declaration makes a variable, where a class has it, in any letter case.</summary>
+  private static readonly string[] _assignedClasses = [
+    "Class P\n  Public X\nEnd Class\nSet p = New P\nWScript.Echo TypeName(p)\n",
+    "Class Box\n  Public X\nEnd Class\nSet box = New Box\nWScript.Echo TypeName(box)\n",
+    "Class P\nEnd Class\nSub S\n  Set p = New P\n  WScript.Echo TypeName(p)\nEnd Sub\nS\n"
+  ];
+
+  /// <summary>The name stays the class's, so the frontend refuses the assignment.</summary>
+  [TestCaseSource(nameof(_assignedClasses))]
+  public void AnAssignmentToAClassName_IsRefused(string script)
+    => Assert.That(VBScriptFrontend.Import("t.vbs", script).Diagnostics, Is.Not.Empty);
+
+  /// <summary>Microsoft's cscript stops at it with run-time error 501, "Illegal assignment".</summary>
+  [TestCaseSource(nameof(_assignedClasses))]
+  [Category("EndToEnd")]
+  public void CScript_StopsAtAnAssignmentToAClassName(string script) {
+    if (!OperatingSystem.IsWindows())
+      Assert.Ignore("Wine's cscript makes the variable; Microsoft's cscript on Windows is the reference.");
+    // cscript reports a run-time error on its output and still exits with 0.
+    Assert.That(CScriptHost.Lines(script, "vbs-names").Output, Does.Contain("Illegal assignment"));
+  }
 
   /// <summary>A name declared twice at the top level is "Name redefined", at the class where there is one, at the second declaration otherwise.</summary>
   [TestCase("Class P\nEnd Class\nDim p\n", "t.vbs(1,1)", "p")]

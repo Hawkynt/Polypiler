@@ -177,8 +177,9 @@ lexer (`@literals`), so the parser compares kinds, not text. A single-line `If` 
 after its last statement or after a `:`, as cscript takes it (#1879); right after a call without
 arguments it is that call's first argument and a syntax error, as in Microsoft's cscript.
 A name the top level declares twice, by `Dim`, `Const`, a procedure or a class, in any letter case, is
-cscript's compile error "Name redefined" (#1882); a variable the script assigns without declaring it
-lives beside a class of its name.
+cscript's compile error "Name redefined" (#1882). A name no declaration makes a variable stays the
+class's, so an assignment to it, `Set p = New P`, is Microsoft's run-time error 501 "Illegal
+assignment" and the frontend refuses it; a local a procedure declares may take a class's name.
 `With subject … End With` (#1881) evaluates its subject once into a holder the block declares, unless
 the subject is a member of `WScript` or `Err`, which the frontend takes by name; a `.Member` with
 nothing before it is a member of the innermost subject. The lexer tells the two dots apart: a `.` after

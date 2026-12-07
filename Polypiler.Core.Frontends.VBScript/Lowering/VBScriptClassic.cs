@@ -53,10 +53,10 @@ internal static class VBScriptClassic {
     var body = program.TopLevelStatements.Where(statement => statement is not (VbsConstDecl or VbsDimDecl or VbsProcedureDecl or VbsClassDecl)).ToList();
     // Without Option Explicit a name a procedure assigns is a local of its own unless the script declares it.
     var outer = program.OptionExplicit ? null
-      : new HashSet<string>(program.TopLevelStatements.SelectMany(Variables).Concat(body.SelectMany(Assigned).Select(name => name.Name)), StringComparer.OrdinalIgnoreCase);
+      : new HashSet<string>(program.TopLevelStatements.SelectMany(Declared).Concat(body.SelectMany(Assigned).Select(name => name.Name)), StringComparer.OrdinalIgnoreCase);
     // A ReDim of a name no Dim declared declares a dynamic array, Option Explicit or not (#1891): one of
     // the script at the top of it, a local of a procedure in one.
-    var script = new HashSet<string>(program.TopLevelStatements.SelectMany(Variables), StringComparer.OrdinalIgnoreCase);
+    var script = new HashSet<string>(program.TopLevelStatements.SelectMany(Declared), StringComparer.OrdinalIgnoreCase);
     var resized = body.SelectMany(Resized).Where(name => script.Add(name.Name)).Select(name => new VbaVariable(name.Name, null, true, [], name.Line)).ToList();
     if (resized.Count > 0)
       declarations.Add(new VbaVariableDeclaration(true, resized, resized[0].Line));
@@ -84,12 +84,6 @@ internal static class VBScriptClassic {
 
     return new VbaModule(null, declarations);
   }
-
-  /// <summary>
-  /// The names a declaration of the script declares that a variable cannot take: a class's is not one, as
-  /// cscript makes a variable the script assigns beside a class of its name (#1882).
-  /// </summary>
-  private static IEnumerable<string> Variables(VbsStmt statement) => statement is VbsClassDecl ? [] : Declared(statement);
 
   /// <summary>The names a declaration of the script declares.</summary>
   private static IEnumerable<string> Declared(VbsStmt statement) => statement switch {
