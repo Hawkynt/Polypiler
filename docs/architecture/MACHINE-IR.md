@@ -193,6 +193,19 @@ for the PSP and mandatory stack word. A 26-byte or larger file beginning with MZ
 the EXE header path on MS-DOS 6.22 and is refused as COM. Recovering instructions requires a
 separate machine-profile and decoder path.
 
+`MzReader` and `MzCodec` (`Polypiler.Core.BinaryFormats.Dos`, `spec/binary/dos-mz/format.yaml`)
+read DOS `MZ` and legacy `ZM` executables passively without modifying load-module bytes. `MzReader`
+validates the 28-byte fixed header, 512-byte page extents, header paragraph bounds, relocation
+table extent and 16-bit target words (`PLY3640` for malformed headers or extents, `PLY3641` for an
+out-of-module relocation word, `PLY3644` for recognized PE/NE/LE/LX stubs, and warning `PLY3645`
+when trailing overlay bytes follow the declared extent). `MzCodec` registers container `mz` with
+the DOS-family classifier, requires `isa: i8086`, `mode: real16`, overlay number 0 and a
+paragraph-aligned `loadAddress` inside the 20-bit address space, maps the load module into one
+readable, writable, executable section with entry `loadAddress + CS*16 + IP`, keeps trailing bytes
+as a nonallocated `overlay` section, and records each relocation in order as
+`RelocationKind.SegmentBaseRelative` with its stored 16-bit word as `Addend`. The bounded fuzz
+target `dos-mz-read` exercises both the typed reader and the codec.
+
 `CbmBasicPrgLoader` (`Polypiler.Core.BinaryFormats.CbmBasic`,
 [#1005](https://github.com/Hawkynt/Polypiler/issues/1005)) splits a Commodore BASIC PRG into its lines
 (`spec/binary/c64-basic-v2/format.yaml`).

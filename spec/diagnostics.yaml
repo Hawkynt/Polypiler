@@ -3198,6 +3198,41 @@ codes:
     area: x86-16
     owner: "#1576"
     surfaces: return of the typed 8086 decoder when a required byte is absent
+  - code: PLY3640
+    severity: error
+    exit: InvalidSource
+    title: invalid DOS MZ header
+    message: "MZ header: <reason>"
+    rule: dos.mz.header
+    area: x86-16
+    owner: "#1657"
+    surfaces: "the failure of MzReader.Read for a short or malformed MZ header, invalid page or header extents, or a relocation table outside the header; and of MzCodec.Read for a nonzero overlay number"
+  - code: PLY3641
+    severity: error
+    exit: InvalidSource
+    title: DOS MZ relocation outside load module
+    message: "relocation <index> at <segment>:<offset> lies outside the load module"
+    rule: dos.mz.relocation
+    area: x86-16
+    owner: "#1657"
+    surfaces: "the failure of MzReader.Read when either byte of a 16-bit relocation target word lies outside the declared load module"
+  - code: PLY3644
+    severity: error
+    exit: UnsupportedConstruct
+    title: extended executable with DOS stub
+    message: "'<file>' is a <format> executable with a DOS stub; only the MZ format is supported"
+    rule: dos.mz.extended
+    area: x86-16
+    owner: "#1657"
+    surfaces: "the failure of MzReader.Read and MzCodec.Read when a PE, NE, LE or LX container is passed to the DOS MZ reader"
+  - code: PLY3645
+    severity: warning
+    title: DOS MZ trailing overlay bytes
+    message: "<count> byte(s) follow the load module and are kept as an overlay"
+    rule: dos.mz.overlay
+    area: x86-16
+    owner: "#1657"
+    surfaces: "the warning on MzReader.Read and MzCodec.Read when bytes follow the declared MZ file extent"
   - code: PLY3646
     severity: error
     exit: InvalidSource

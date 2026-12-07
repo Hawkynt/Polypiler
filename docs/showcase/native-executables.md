@@ -19,13 +19,19 @@ dotnet test Polypiler.Tests.Acceptance -c Release \
   --filter 'FullyQualifiedName~VerifyNativeDOSExecutableLoadingFeature'
 ```
 
-The guest records the process status for each file. The relocation pair uses identical instructions and changes only the declaration of the relocation. [Loader fixtures](../../tests/fixtures/retro/x86-16/loader/README.md) · [Full DOS trace](../../tests/fixtures/retro/x86-16/loader/TRACE.TXT)
+The guest records the process status for each file. The relocation pair uses identical instructions and changes only the declaration of the relocation. [Loader fixtures](../../tests/fixtures/retro/x86-16/loader/README.md) · [MZ reader fixtures](../../tests/fixtures/retro/x86-16/mz-reader/README.md) · [Full DOS trace](../../tests/fixtures/retro/x86-16/loader/TRACE.TXT)
 
 ```text
 COM=42
 MZ=42
 RELOC=42
 NORELOC=1
+```
+
+`ImageBuilder.Load` reads `RELOC.EXE` passively through the DOS MZ codec with the [pinned manifest](../../tests/fixtures/retro/x86-16/mz-reader/manifest.json) at load address `0x1100`. The declared 19-byte load module stays untouched while its relocation is recorded as `SegmentBaseRelative`:
+
+```text
+container=mz isa=i8086/real16 section=mz@0x1100 size=19 entry=0x1100 fixup=0x1103 kind=SegmentBaseRelative stored=0x0000
 ```
 
 ## Linux ELF with one translation command
@@ -49,7 +55,6 @@ llvm-readelf --file-header elf64/kernel.elf
 
 The sample exits 42 in both profiles. The compiler and linker commands below also show how to
 build and inspect the separate C++ artifacts.
-
 ## C# input for Linux and Windows
 
 Save the following as `NativeSample.cs`. This is the original fixture proposed for direct executable emission. [Fixture source and SHA-256](https://github.com/Hawkynt/Polypiler/issues/1520)
