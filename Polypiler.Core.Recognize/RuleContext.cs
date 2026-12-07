@@ -252,7 +252,7 @@ public sealed class RuleContext {
   /// <summary>
   /// Whether a rewrite would produce an operation the target has no native form of: an intrinsic or a
   /// binary operation of the replacement whose operator and type the replaced code did not hold already.
-  /// A refusal is reported with the reason <c>target-capability</c>, and the uncommitted proof report of
+  /// A refusal is reported as a note and a remark with the reason <c>target-capability</c>, and the uncommitted proof report of
   /// the attempt is dropped.
   /// </summary>
   /// <param name="id">The rule.</param>
@@ -269,7 +269,7 @@ public sealed class RuleContext {
       return false;
 
     this._proofNote = null;
-    this.Note?.Invoke($"{id} not applied: target-capability: the target has no native {RuleTarget.Describe(missing)} ('{this.Function.Name}')");
+    this.Refuse(id, RefusalReason.TargetCapability, $"the target has no native {RuleTarget.Describe(missing)} ('{this.Function.Name}')");
     return true;
   }
 
