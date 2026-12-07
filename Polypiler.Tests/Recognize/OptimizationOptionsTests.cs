@@ -78,9 +78,9 @@ public sealed class OptimizationOptionsTests {
     var (exitCode, _, error) = this.Translate(Rotate + " public static int G(int x) => x < 0 ? -x : x;", "javascript", "--explain-opt", "--disable-opt", "O0500,O0501");
     Assert.That(exitCode, Is.EqualTo((int)ExitCode.Success));
     var lines = error.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line.TrimEnd('\r')).ToList();
-    // The rules first, in the order they applied; then the notes, the refusals among them: JavaScript has no native rotate (#2162).
-    Assert.That(lines[0], Does.EndWith("Snippet.cs: opt O0121 wrapping absolute value from a sign mask or a selection: 'G' statement 1"));
-    Assert.That(lines[1], Does.EndWith("Snippet.cs: opt O0100 not applied: the target has no native RotateLeft of u32 ('F')"));
+    // Grouped by rule, in the order the rules first remarked: JavaScript has no native rotate, so O0100 is refused (#2162).
+    Assert.That(lines[0], Does.EndWith("Snippet.cs: opt O0100 not applied (target-capability): 'F' statement 1: the target has no native RotateLeft of u32 ('F')"));
+    Assert.That(lines[1], Does.EndWith("Snippet.cs: opt O0121 wrapping absolute value from a sign mask or a selection: 'G' statement 1"));
     Assert.That(lines[2], Does.EndWith("Snippet.cs: opt O0121 applied: Abs.i32[wrap] from compare-select [proof: smt-bitvector]"));
     Assert.That(lines.Skip(3), Has.All.Matches<string>(line => System.Text.RegularExpressions.Regex.IsMatch(line, @"Snippet\.cs: opt O00(01|03|05|06|23) ")));
   }
@@ -114,7 +114,8 @@ public sealed class OptimizationOptionsTests {
     var rotate = lines.FindIndex(line => line.EndsWith("Snippet.cs: opt O0100 rotate from a shift pair: 'F' statement 1", StringComparison.Ordinal));
     Assert.That(rotate, Is.Not.Negative);
     Assert.That(lines[rotate + 1], Does.EndWith("Snippet.cs: opt O0100 not applied (effects): 'G' statement 1: operand may trap or have effects"));
-    Assert.That(lines, Has.Some.EndsWith("Snippet.cs: opt O0121 applied: Abs.i32[wrap] from compare-select [proof: smt-bitvector]"));
+    // C# has no native wrapping absolute value in any profile (#2162); the application with its proof is shown on JavaScript above.
+    Assert.That(lines, Has.Some.EndsWith("Snippet.cs: opt O0121 not applied (target-capability): 'H' statement 1: the target has no native AbsWrap of i32 ('H')"));
   }
 
   /// <summary><c>--remarks</c> writes the remarks as JSON, to standard output for <c>-</c> or to a file, and the manifest's command line leaves it out.</summary>
