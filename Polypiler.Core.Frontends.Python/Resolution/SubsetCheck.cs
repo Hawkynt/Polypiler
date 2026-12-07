@@ -498,8 +498,12 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
       case "NamedExpr":
         this.Expression(expression.Node("value")!);
         break;
+      // A lambda as a value (#2059): typed by the fixpoint over where it goes and what calls it.
+      case "Lambda" when !Plain(expression.Node("args")!):
+        this.Refuse(expression, PythonFrontend.EscapingFunctionDescriptor, Escaping(this.Quote(expression)) + " (a lambda with defaults, * or ** parameters)");
+        break;
       case "Lambda":
-        this.Refuse(expression, PythonFrontend.EscapingFunctionDescriptor, Escaping(this.Quote(expression)) + " (escaping function values: #753)");
+        this.Expression(expression.Node("body")!);
         break;
       case "Yield" or "YieldFrom":
         this.Refuse(expression, PythonFrontend.EscapingFunctionDescriptor, Escaping(this._function!.Name) + " (a yield used as a value: #760)");
@@ -606,8 +610,9 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
   private void Name(PyNode name) {
     var id = name.Text("id")!;
     switch (this.Resolve(name)) {
-      case Binding.Function or Binding.Nested:
-        this.Refuse(name, PythonFrontend.EscapingFunctionDescriptor, Escaping(id) + " (escaping function values: #753)");
+      // A function of the import as a value (#2059): held, returned, stored or passed, called through what holds it. A generator is no such value.
+      case Binding.Function or Binding.Nested when this.Callees(this._function, name).Any(function => Yields(function.Body)):
+        this.Refuse(name, PythonFrontend.EscapingFunctionDescriptor, Escaping(id) + " (a generator function as a value)");
         break;
       case Binding.Unknown:
         this.Refuse(name, PythonFrontend.UnresolvedDescriptor, $"'{id}' is neither part of this import nor in the Python call map");
@@ -969,9 +974,9 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
       if (!this.Method(call, callee))
         return;
     } else if (name is null) {
-      this.Refuse(callee, PythonFrontend.UnresolvedDescriptor, $"'{this.Quote(callee)}' is neither part of this import nor in the Python call map");
-      return;
-    } else if (binding is Binding.Local or Binding.Captured or Binding.Constant or Binding.Global && !(binding == Binding.Local && this._function is { } function && this.Callback(function, name!))) {
+      // A call of a value (#2059): make(3)(n), ops['+'](a, b); the lowering refuses one that is no function.
+      this.Expression(callee);
+    } else if (binding is Binding.Constant or Binding.Global) {
       this.Refuse(callee, PythonFrontend.EscapingFunctionDescriptor, Escaping(name) + " (a function value held by a variable: #753)");
       return;
     }

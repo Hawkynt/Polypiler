@@ -216,7 +216,7 @@ public sealed class TypingCoverageTests {
     => Assert.That(PythonSnippet.Run(source, function, arguments), Is.EqualTo(expected));
 
   /// <summary>A module list without elements and a parameter of a function nothing calls have no type. Each is refused with exactly these diagnostics.</summary>
-  [TestCase("xs = []\n\ndef f(n: int) -> int:\n    return len(xs)\n", "snippet.py(1,6): error PLY1801: the type of the elements of '[]' is not known; add a type hint such as 'list[int]' to what holds it")]
+  [TestCase("xs = []\n\ndef f(n: int) -> int:\n    return len(xs)\n", "snippet.py(1,1): error PLY1801: the type of the module variable 'xs' is not known")]
   public void Unknowns_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 

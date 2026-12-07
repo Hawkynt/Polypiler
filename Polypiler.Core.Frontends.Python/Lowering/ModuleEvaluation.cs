@@ -66,7 +66,9 @@ internal sealed class ModuleEvaluation(LoweringContext context, Typing.TypeInfer
     var reads = ScopeResolver.Walk(value).Where(node => node.Is("Name") && module.DeferredNames.ContainsKey(node.Text("id")!)).ToList();
     var calls = SubsetCheck.ModuleCalls(module, value, name => ScopeResolver.Resolve(null, module, name.Text("id")!, context.Bound, name)).Any();
     var again = targets.Any(target => target.Is("Name") && module.DeferredNames.ContainsKey(target.Text("id")!));
-    if (!calls && reads.Count == 0 && !again)
+    // A statement of a branch, and the number of the branch taken, only the running module knows (#2039).
+    var guard = module.Guards.GetValueOrDefault(statement);
+    if (!calls && reads.Count == 0 && !again && guard is null && !module.Branches.Contains(statement) && !this.Container(module, value))
       return false;
 
     if (statement.Is("AugAssign") || targets.Count != 1 || !targets[0].Is("Name"))
@@ -79,11 +81,45 @@ internal sealed class ModuleEvaluation(LoweringContext context, Typing.TypeInfer
       throw module.File.Refuse(target, PythonFrontend.UnsupportedStatementDescriptor,
         $"statement 'module variable {name}, which functions assign through global and whose value calls code of the module,' is not supported by the Python frontend");
 
+    if (guard is not null && !module.DeferredNames.ContainsKey(name) && module.Constants.ContainsKey(name))
+      this.Earlier(module, name);
+
     module.DeferredNames.TryAdd(name, PyType.Unknown);
     module.Constants[name] = new ConstantValue(module.DeferredNames[name], null, null);
-    module.Deferred.Add(new DeferredValue(null, name, value, statement, this._at));
+    module.Deferred.Add(new DeferredValue(null, name, value, statement, this._at) { Guard = guard });
     return true;
   }
+
+  /// <summary>
+  /// Whether a value is a dict, or a list that is no table of ints, floats or members of an enum (#2057):
+  /// a variable of the module the initializer gives its value, which every function reads and changes.
+  /// </summary>
+  private bool Container(ModuleModel module, PyNode value) => typing.ModuleType(module, value) switch {
+    { Kind: PyKind.Dict } => true,
+    { Kind: PyKind.List } list => list.Element!.Kind is not (PyKind.Int or PyKind.Float or PyKind.Enum),
+    _ => false
+  };
+
+  /// <summary>
+  /// The value a name a branch assigns has before the module-level <c>if</c> (#2039): the branch not taken
+  /// leaves it, so the initializer gives the variable of the module that value first, where the module
+  /// assigned it. The assignment is one of one name; any other is refused.
+  /// </summary>
+  private void Earlier(ModuleModel module, string name) {
+    var position = Enumerable.Range(0, this._at).Last(position => Bound(module.Statements[position]).Contains(name));
+    var statement = module.Statements[position];
+    var targets = statement.Nodes("targets");
+    if (!statement.Is("AnnAssign") && !(statement.Is("Assign") && targets.Count == 1 && targets[0].Is("Name")))
+      throw module.File.Refuse(statement, PythonFrontend.UnsupportedStatementDescriptor,
+        $"statement 'module-level {module.File.Quote(statement)}, whose name a module-level if assigns again,' is not supported by the Python frontend");
+
+    // The number of the branch taken is given its value after it, so the value goes before the first value given after it.
+    module.Deferred.Insert(module.Deferred.FindIndex(deferred => deferred.Position > position), new DeferredValue(null, name, statement.Node("value")!, statement, position));
+  }
+
+  /// <summary>The names a module-level statement assigns: none for a def or a class.</summary>
+  private static IEnumerable<string> Bound(PyNode statement)
+    => statement.Kind is "Assign" or "AnnAssign" or "AugAssign" ? Collector.Assigned(statement).Select(target => target.Text("id")!) : [];
 
   /// <summary>
   /// Refuses a deferred value after which the module assigns a constant again: the code it calls reads
@@ -203,14 +239,22 @@ internal sealed class ModuleEvaluation(LoweringContext context, Typing.TypeInfer
       throw module.File.Refuse(expression, PythonFrontend.UnsupportedStatementDescriptor,
         $"statement 'module-level {module.File.Quote(expression)}' of the type {type} is not supported by the Python frontend: a module-level tuple that holds a str or a reference is a display of constants");
 
-    if (type.Kind is PyKind.Object or PyKind.Iterator or PyKind.Range or PyKind.None or PyKind.Optional or PyKind.Dict or PyKind.Set)
+    // A dict, and a list of other elements than a table holds, the initializer gives their values (#2057).
+    if (type.Kind is PyKind.Object or PyKind.Iterator or PyKind.Range or PyKind.None or PyKind.Optional or PyKind.Set)
       throw module.File.Refuse(expression, PythonFrontend.UnsupportedStatementDescriptor,
         $"statement 'module-level {module.File.Quote(expression)}' of the type {type} is not supported by the Python frontend");
 
     // A list is read back as an array: the table every function then reads. Only the interpreter runs it, so its ints stay exact.
     var result = type.Kind == PyKind.List ? new IrCollection(IrCollectionOp.ListCopyToArray, IrType.Array(PyTypes.Ir(type.Element!)), [value]) : value;
     var function = new IrFunction("__value", true, result.Type, [], locals, Block([.. prefix, Return(result)]));
-    var probe = new IrModule(module.Name, [function, .. context.Helpers.Functions, .. context.Made, .. Tuples.Current.Constructors]) { Types = [.. Tuples.Current.Structs, .. context.Types], Globals = [.. context.Tables] };
+    // The helpers of the semantics table it calls, as the module will hold them: a str method such as upper (the case tables) among them.
+    IrFunction[] own = [function, .. context.Helpers.Functions, .. context.Made, .. Tuples.Current.Constructors];
+    var made = own.Select(item => item.Name).ToHashSet();
+    var semantics = Semantics.PyHelpers.Closure(own.SelectMany(item => IrTree.Nodes(item.Body)).OfType<IrCall>().Select(call => call.Function)
+        .Where(called => called.StartsWith(Semantics.PyHelpers.Prefix, StringComparison.Ordinal)).Distinct()).Where(item => !made.Contains(item.Name)).ToList();
+    var probe = new IrModule(module.Name, [.. own, .. semantics], Semantics.PyHelpers.Constants(semantics)) {
+      Types = [.. Tuples.Current.Structs, .. context.Types, .. Semantics.PyHelpers.Types(semantics)], Globals = [.. context.Tables]
+    };
     object? host;
     try {
       host = IrInterpreter.Call(probe, "__value", []);
@@ -222,10 +266,6 @@ internal sealed class ModuleEvaluation(LoweringContext context, Typing.TypeInfer
     // A table read again, such as U = T, is a table of its own with the same values: no function writes one.
     if (type.Kind is PyKind.List or PyKind.Table) {
       var element = type.Element!;
-      if (element.Kind is not (PyKind.Int or PyKind.Float or PyKind.Enum))
-        throw module.File.Refuse(expression, PythonFrontend.UnsupportedStatementDescriptor,
-          $"statement 'module-level {module.File.Quote(expression)}' of the type {type} is not supported by the Python frontend: a module-level list holds ints, floats or members of an enum");
-
       var values = ((Array)host!).Cast<object>().Select(item => Fit(Constant(element, item), PyTypes.Held(element))).ToList();
       var array = IrType.Array(PyTypes.Held(element));
       var table = new IrGlobal(Unique(module, name), array, Intrinsic(IrIntrinsicOp.ArrayOf, array, values));

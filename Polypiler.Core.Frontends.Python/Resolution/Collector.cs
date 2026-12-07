@@ -17,12 +17,14 @@ internal sealed record ModuleSource(string Name, SourceFile File, PyNode Tree, b
 /// <summary>
 /// Collects what the statements of a module declare: its imports, functions, classes and module-level
 /// names, the modules of the import it imports, in the order they are written. A <c>try</c> that
-/// imports is decided here: the statements CPython runs are collected, the others are not, and a
-/// <c>del</c> of names is recorded (#2076). Everything
+/// imports is decided here: the statements CPython runs are collected, the others are not, a
+/// <c>del</c> of names is recorded (#2076), and an <c>if</c> of a constant condition is decided
+/// while one whose condition only the running module knows is made the statements the initializer
+/// runs (#2039). Everything
 /// at module level other than these, a docstring, <c>pass</c>, <c>from __future__ import</c> and the
 /// block under <c>if __name__ == "__main__":</c>, which a translation does not run, is refused.
 /// </summary>
-internal sealed class Collector(Func<string, ModuleSource?> locate, Dictionary<PyNode, Variable> bound, List<Diagnostic> diagnostics) {
+internal sealed partial class Collector(Func<string, ModuleSource?> locate, Dictionary<PyNode, Variable> bound, List<Diagnostic> diagnostics) {
 
   private readonly Dictionary<string, ModuleModel> _modules = [];
   private readonly HashSet<string> _loading = [];
@@ -114,6 +116,9 @@ internal sealed class Collector(Func<string, ModuleSource?> locate, Dictionary<P
         foreach (var inner in statement.Nodes(taken ? "body" : "orelse"))
           this.Statement(module, inner);
 
+        break;
+      case "If":
+        this.RuntimeIf(module, statement);
         break;
       case "Import":
         this.Import(module, statement);
@@ -427,7 +432,6 @@ internal sealed class Collector(Func<string, ModuleSource?> locate, Dictionary<P
       : null;
   }
 
-  /// <summary>Whether a statement is <c>if __name__ == "__main__":</c>.</summary>
   /// <summary>
   /// The truth of a module-level condition that is the same wherever the module runs (#2039):
   /// <c>True</c>, <c>False</c>, an int literal, <c>typing.TYPE_CHECKING</c> (false when the module
@@ -448,6 +452,7 @@ internal sealed class Collector(Func<string, ModuleSource?> locate, Dictionary<P
     _ => null
   };
 
+  /// <summary>Whether a statement is <c>if __name__ == "__main__":</c>.</summary>
   public static bool IsMainGuard(PyNode statement)
     => statement.Node("test") is { Kind: "Compare" } test && test.Nodes("ops") is [{ Kind: "Eq" }]
       && test.Node("left") is { Kind: "Name" } left && left.Text("id") == "__name__"

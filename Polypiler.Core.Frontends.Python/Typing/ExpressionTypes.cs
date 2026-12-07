@@ -138,8 +138,8 @@ internal static class ExpressionTypes {
         return Inner("value");
       case "List":
         var items = expression.Nodes("elts").Select(element => Of(element, scope)).ToList();
-        var joined = Joined(items, true);
-        // A display of str and None, which no optional holds, holds variants as a list of optionals does (#2139).
+        // A display makes a list of its own: elements of several scalar types or str/None are variants (#2057, #2139, ADR 0300).
+        var joined = Joined(items, true, true);
         return PyType.List(joined.Kind == PyKind.Unknown && items.Any(item => item.Kind == PyKind.None) && items.All(PyTypes.Dynamic) ? PyType.Variant : joined);
       case "Tuple":
         return PyType.Tuple([.. expression.Nodes("elts").Select(element => Of(element, scope))]);
@@ -150,7 +150,7 @@ internal static class ExpressionTypes {
       case "Dict":
         // A key of None, the ** of a display, the subset check refused.
         var keys = Enumerable.Range(0, expression.Nodes("values").Count).Select(index => Of(expression.Item("keys", index)!, scope));
-        return PyType.Dict(Joined(keys, true), Joined(expression.Nodes("values").Select(value => Of(value, scope)), true));
+        return PyType.Dict(Joined(keys, true), Joined(expression.Nodes("values").Select(value => Of(value, scope)), true, true));
       case "Set":
         return PyType.Set(Joined(expression.Nodes("elts").Select(element => Of(element, scope)), true));
       case "DictComp":
@@ -313,8 +313,9 @@ internal static class ExpressionTypes {
     if (callee.Is("Attribute"))
       return Method(call, callee, scope);
 
+    // A call of a value (#2059): what the functions it can hold return.
     if (!callee.Is("Name"))
-      return PyType.Unknown;
+      return Of(callee, scope) is { Kind: PyKind.Function } held ? held.Element! : PyType.Unknown;
 
     var name = callee.Text("id")!;
     var binding = scope.Resolve(callee);

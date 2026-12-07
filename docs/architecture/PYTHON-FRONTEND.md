@@ -145,8 +145,24 @@ A module-level `if` whose condition has the same truth wherever the module runs 
 module is read (#2039): `True`, `False`, an int literal, `typing.TYPE_CHECKING` (false, imported
 from `typing` or read as `typing.TYPE_CHECKING`), `__debug__` (true, as the subset runs `assert`) and
 `not` of one. The branch CPython takes stands at module level; the other is never read, so an import
-only a type checker needs is never loaded. Tests of the platform, such as `sys.platform == 'win32'`,
-are true or false only where the program runs and stay `PLY1810` for now.
+only a type checker needs is never loaded.
+
+Any other condition, such as `sys.platform == 'win32'` or a test of a value the module computes, is
+true or false only where the program runs. The initializer evaluates the conditions of the `if` and
+its `elif`s once, at import, into a variable of the module that holds the number of the branch taken,
+and runs the assignments of that branch only, in their order; a nested `if` is chosen the same way
+inside its branch, one of a constant condition is the branch it takes; a name a branch leaves alone keeps the
+value it had before the `if`. Every `def` of a branch is a function of its own, and the name it
+defines is a function of the module that calls the one of the branch taken with its arguments, so it
+is called, passed and read as any function. A parameter or a result every branch annotates alike
+keeps the annotation; the others are typed by the import's calls and the branches' results, a variant
+where the branches return values of several types. Refused by name with `PLY1810`: a branch that
+imports, defines a class or holds another statement than a `def`, an assignment of one name, a
+docstring, `pass` or a nested `if`; a name some path leaves unbound,
+whose read raises `NameError`; a name the module binds otherwise, by an import, a `def` or a class;
+a name the branches assign that the module bound before by a tuple, a chain or `+=`; a def one
+branch makes twice; defs of one name with other parameter names. Refused with `PLY1830`: a def of a
+branch with defaults, keyword-only or positional-only parameters, a decorator, or `yield`.
 
 A module-level `del` of names (#2076), such as `del _helper` or `del re, _names` once the module is
 built, emits nothing. Each name must be bound where the `del` runs: a function, a class, an import,
@@ -177,6 +193,13 @@ with `PLY1810` where CPython would differ or no variable can hold it:
 - it is assigned by `+=`, by a chained or a tuple target, or holds a tuple;
 - its value raises when the module is imported.
 
+A module-level dict, and a list of other elements than ints, floats and members of an enum, such as
+`NAMES = {'a': 1}`, `WORDS = 'a b'.split()` or `SEEN = {}`, is such a variable too (#2057), whatever
+makes it: a display, a comprehension or a call. Every function reads and changes that one object, so
+`ALIAS = NAMES` and a change through either name are CPython's. Its type joins its value with what
+functions store in it, `SEEN[k] = 1`; the elements of a display of several scalar types are variants,
+`[1, 'two', 3.0]` a `list[variant]`. A module of such tables and no function stays refused.
+
 A name functions assign through `global` is a global variable of the IR: a number, a truth value or a str,
 or a variant where functions assign it values of several of these types (#1985). One that starts as
 `None` is an optional of what functions assign it, a variant where they assign several types or
@@ -203,6 +226,7 @@ The IR is typed, so the frontend gives every value a static type:
 | a `range` | a restartable `seq<bigint>`, iterated anew by every loop (#1870) |
 | the iterator `iter(x)` makes, `iter[T]` | `cursor<T>` (#1870) |
 | a module-level list of numbers | a global `T[]` nothing writes |
+| a module-level dict, or list of other elements | a global `map<K, V>` or `list<T>` the initializer assigns |
 
 - A **parameter** has the type of its hint - `int`, `float`, `bool`, `str`, `bytes`, `bytearray`,
   `list[T]`, `tuple[...]`, `Optional[T]`, `T | None`, `Iterator[T]`, a class or an enum, also as a
@@ -785,9 +809,16 @@ the target has standard output: C# and JavaScript on node; every other backend r
   cells do. A nested function may read a variable of its function only where that variable is assigned
   on every path to its `def` (`PLY1811`), and is defined once, outside loops and conditionals
   (`PLY1830`).
-- **Lambdas** and functions of the import are values only as `key=` of `sorted`, `min` and `max`, as
-  the function of `map` and `filter`, and passed to a callback parameter; anything else that lets a
-  function value escape is `PLY1832`.
+- **Lambdas** and functions of the import are values as `key=` of `sorted`, `min` and `max`, as
+  the function of `map` and `filter`, passed to a callback parameter, and - since #2059 - wherever a
+  value goes: held by a local, returned, kept in a list or a dict, captured by a nested function and
+  called through what holds it (`op = add if n > 0 else sub`, `make(3)(n)`, `ops['+'](a, b)`). The
+  type is the function type of the callbacks, so two functions of one signature join and a variable
+  assigned both is typed by both; a call through any expression of a function type passes its
+  arguments' types to every function and lambda that can reach it. A returned nested function or
+  lambda is a closure with an environment of its own per call, as Python's cells are. A call of a
+  value of another type is `PLY1802`; a generator function as a value, a lambda with defaults,
+  `*args` or `**kwargs`, and a call through a module constant or `global` stay `PLY1832`.
 - **Callback parameters** (#1911): a parameter a function only calls, or passes on where another
   function takes a callback, takes the name of a function of the import, of the module, nested in the
   caller or imported, by position or by keyword. Its type is a function type (`PyKind.Function`): the
@@ -796,10 +827,9 @@ the target has standard output: C# and JavaScript on node; every other backend r
   function that can reach it, as a direct call does, so an unannotated function passed in is typed by
   the calls made through the parameter. `Callable[[A, B], R]` from `typing` or `collections.abc` gives
   the signature as a hint. The lowering passes an `IrFunctionRef`, or the local of a nested function,
-  and calls through the parameter with `IrInvoke`. A callback parameter that is rebound, read by a
-  nested function or lambda, stored, returned or compared is no callback, and the function passed to
-  it stays `PLY1832`, as do generators passed to a function of the module, a function as a default or
-  as a module value. A call through the parameter with keyword arguments or the wrong number of them
+  and calls through the parameter with `IrInvoke`. A callback parameter that is compared, or kept in
+  a tuple or a typed list, refuses the function passed to it with `PLY1832`, as do generators passed
+  to a function of the module, a function as a default or as a module value. A call through the parameter with keyword arguments or the wrong number of them
   is `PLY1830`.
 - **Lambdas, built-ins and bound methods as callbacks** (#1920): a lambda with plain parameters
   passed to a callback parameter is one more function that reaches it - the function type lists its

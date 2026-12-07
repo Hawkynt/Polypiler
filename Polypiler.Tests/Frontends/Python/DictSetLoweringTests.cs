@@ -237,8 +237,7 @@ public sealed class DictSetLoweringTests {
       + "def g(x: list[int]) -> int:\n    return 0\n\ndef f() -> int:\n" + body + "    return 0\n"),
       Has.Some.Contains(diagnostic));
 
-  /// <summary>A dict or a set at module level, as a default or as an attribute is refused: no table holds one, and a default would be shared across calls.</summary>
-  [TestCase("D = {1: 2}\n\ndef f() -> int:\n    return 0\n", "error PLY1810: statement 'module-level {1: 2}' of the type dict[int, int] is not supported")]
+  /// <summary>A set at module level, a dict or a set as a default or as an attribute is refused: a default would be shared across calls.</summary>
   [TestCase("S = {1}\n\ndef f() -> int:\n    return 0\n", "error PLY1810: statement 'module-level {1}' of the type set[int] is not supported")]
   [TestCase("def f(d={}) -> int:\n    return 0\n", "error PLY1834")]
   [TestCase("def f(d=dict()) -> int:\n    return 0\n", "error PLY1834")]

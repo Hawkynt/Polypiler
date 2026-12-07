@@ -418,6 +418,22 @@ internal sealed partial class FunctionLowering {
       return ops[0].Kind == "In" ? set : Not(set);
     }
 
+    // A value in a display of strs, sys.platform in ('linux', 'darwin') (#2039): equal to one of them, compared in order; no tuple is made.
+    var texts = operands[0].Nodes("elts");
+    if (ops.Count == 1 && ops[0].Kind is "In" or "NotIn" && operands[0].Is("Tuple") && texts.All(text => text.Is("Constant") && text.ConstantKind == "str")) {
+      var before = this._effects;
+      var probe = this.Kept(expression.Node("left")!, this.Operand(expression.Node("left")!, "Eq"), before);
+      IrExpr? found = null;
+      foreach (var text in texts) {
+        var equal = this.Comparison(expression, "Eq", probe, this.Lower(text));
+        found = found is null ? equal : Binary(IrBinaryOp.LogicalOr, found, equal);
+      }
+
+      // Nothing is in an empty tuple; the value was evaluated all the same, into a temporary where that can tell.
+      found ??= Bool(false);
+      return ops[0].Kind == "In" ? found : Not(found);
+    }
+
     var left = this.Operand(expression.Node("left")!, ops[0].Kind);
     IrExpr? result = null;
     for (var index = 0; index < ops.Count; ++index) {
