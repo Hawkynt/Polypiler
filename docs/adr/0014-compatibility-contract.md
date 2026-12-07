@@ -74,6 +74,23 @@ O0141 not applied: the hardware compatibility contract keeps the width of every 
 The question is asked only after the rule has recognized its pattern, so a refusal is reported only
 where the rule would otherwise have fired.
 
+A rule that replaces memory accesses asks about the accesses themselves (step 2). The effect query of
+ADR 0012 answers with the contract: `VolatileContract.MayResize(effects, contract)` and
+`VolatileContract.MayReorder(first, second, contract)`.
+
+- A volatile or device access keeps its width and its order at every level.
+- An access of ordinary memory keeps its width where the contract keeps `AccessWidths`.
+- Code that touches no storage has no width to keep.
+- Every available level keeps memory at effect points and the order of external effects, which the
+  effect model keeps already, so a reordering is allowed exactly where the effect model allows it.
+  Under `hardware`, the strictest available level, no device access moves past another access.
+
+O0140 and O0141 call `RuleContext.MayResize(id, accesses)` with the summary of the loads or stores
+they would replace (`IrEffectTable.Statements`). A refusal for a volatile access is reported as
+`O0141 not applied: a volatile access keeps its width ('F')`, and a refusal by the contract as above.
+The passes over the legalized module move only pure code and drop only removable code. The effect
+model keeps both under every contract, so those passes need no question of their own.
+
 ### 4. Where it comes from
 
 `translate --compat <semantic|hardware>` chooses the level. `OptimizerOptions.Contract` carries it,
