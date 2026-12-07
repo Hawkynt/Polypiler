@@ -37,6 +37,9 @@ public sealed record OptimizerOptions {
   /// <summary>The most passes over the module; the rules run until a pass changes nothing or this many have run.</summary>
   public int PassLimit { get; init; } = DefaultPassLimit;
 
+  /// <summary>The work each stage may spend on one function (#157); a function over it is left as it is for the rest of the stage.</summary>
+  public OptimizationBudget Budget { get; init; } = OptimizationBudget.Default;
+
   /// <summary>Whether the IR verifier checks the module after every rule application, failing loudly on a rule that breaks it.</summary>
   public bool Verify { get; init; } = DefaultVerify;
 

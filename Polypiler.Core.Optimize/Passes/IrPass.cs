@@ -105,6 +105,13 @@ public sealed class IrPassPipeline {
     var scope = module.Implementations.Select(pair => pair.Function).ToHashSet(StringComparer.Ordinal);
     HashSet<string>? dirty = null;
     var analyses = new PassContext(options.VerifyPreserved);
+    // A look at a function costs its size; a pass looks at a function only while the look fits in what
+    // is left of the function's budget, which is set by its size when the stage first meets it.
+    var budgets = new Dictionary<string, long>(StringComparer.Ordinal);
+    var spent = new Dictionary<string, long>(StringComparer.Ordinal);
+    var exhausted = new HashSet<string>(StringComparer.Ordinal);
+    var stops = new List<OptimizationStop>();
+    var changed = false;
     for (var round = 0; round < RoundLimit; ++round) {
       var before = applications.Count;
       var start = module.Functions;
@@ -116,7 +123,7 @@ public sealed class IrPassPipeline {
           continue;
 
         var everywhere = pass is O0463LambdaSpecialisation or O0006Inlining or O0464CallMerging or O0002CallEvaluation;
-        bool Looked(IrFunction function) => (dirty is null || dirty.Contains(function.Name)) && (everywhere || scope.Contains(function.Name));
+        bool Looked(IrFunction function) => (dirty is null || dirty.Contains(function.Name)) && (everywhere || scope.Contains(function.Name)) && Afforded(function);
         void Applied(string function, string position) {
           applications.Add(new(pass.Id, pass.Name, function, position));
           if (everywhere)
@@ -139,16 +146,36 @@ public sealed class IrPassPipeline {
           throw new InvalidOperationException($"{pass.Id} {pass.Name} left the module ill-typed: {string.Join("; ", problems)}");
       }
 
-      if (applications.Count == before)
+      changed = applications.Count > before;
+      if (!changed)
         break;
 
       dirty = Dirty(start, module.Functions);
     }
 
+    if (changed)
+      stops.Add(OptimizationStop.Cap(OptimizationStop.ModulePassesStage, RoundLimit));
+
     foreach (var known in module.ScopeFunctions)
       Note(Classification(known));
 
-    return new(module, applications) { Notes = notes };
+    return new(module, applications) { Notes = notes, Stops = stops };
+
+    bool Afforded(IrFunction function) {
+      if (exhausted.Contains(function.Name))
+        return false;
+
+      var budget = budgets.TryGetValue(function.Name, out var known) ? known : budgets[function.Name] = options.Budget.For(function);
+      var total = spent.GetValueOrDefault(function.Name) + IrPassSupport.Size(function.Body);
+      if (total <= budget) {
+        spent[function.Name] = total;
+        return true;
+      }
+
+      exhausted.Add(function.Name);
+      stops.Add(OptimizationStop.Budget(OptimizationStop.ModulePassesStage, function.Name));
+      return false;
+    }
 
     void Note(string note) {
       if (!notes.Contains(note))

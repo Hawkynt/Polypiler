@@ -1039,6 +1039,14 @@ codes:
     area: optimization
     owner: ANA-MANAGER
     surfaces: "the FactException of AnalysisManager.Get, ModuleAnalysisManager.Get and a cached fact of AnalysisManager.Facts read after Edit and before Invalidate, when CheckStaleReads is on, as it is by default in a debug build"
+  - code: PLY0352
+    severity: warning
+    title: optimizer stage ended before its fixed point
+    message: "stage '<stage>' stopped after <n> iterations without reaching a fixed point | function '<function>' exceeded its optimization budget in stage '<stage>'; it is left as it is"
+    rule: optimize.fixed-point
+    area: optimization
+    owner: "#157"
+    surfaces: "standard error of polypiler translate, when the rule fixpoint (stage 'rules', cap OptimizerOptions.PassLimit) or the passes over the legalized module (stage 'module passes', cap IrPassPipeline.RoundLimit) still changed the module in their last iteration, or when a function spent its work-unit budget (OptimizationBudget: 64 units per statement and expression node plus 10 000) and was left as it is for the rest of the stage; the output is valid and written"
   - code: PLY0354
     severity: error
     exit: InternalError
