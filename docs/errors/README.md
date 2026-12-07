@@ -207,6 +207,15 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY1194](PLY1194.md) | error | 5 (SemanticMismatch) | `call <index>: expected <values>, actual <values>` | #234 |
 | [PLY1195](PLY1195.md) | error | 7 (OracleFailure) | `<reason>` | #234 |
 
+## PLY1200–PLY1299 · powerbasic
+
+| Code | Severity | Exit code | Message | Owner |
+| --- | --- | --- | --- | --- |
+| [PLY1291](PLY1291.md) | error | 6 (TargetBuildFailure) | `PB-Compiler rejected the input: <file>(<line>,<column>): <message>` | #248 |
+| [PLY1292](PLY1292.md) | error | 7 (OracleFailure) | `the PowerBASIC program ended outside its error handler: <how>` | #248 |
+| [PLY1294](PLY1294.md) | error | 5 (SemanticMismatch) | `call <index>: expected <values>, actual <values>` | #248 |
+| [PLY1295](PLY1295.md) | error | 7 (OracleFailure) | `<reason>` | #248 |
+
 ## PLY1400–PLY1499 · cpp
 
 | Code | Severity | Exit code | Message | Owner |

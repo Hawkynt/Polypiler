@@ -1434,6 +1434,42 @@ codes:
     area: javascript
     owner: "#234"
     surfaces: "the diagnostics of NodeRunner: driver output that is no image or trap line or has the wrong line count, output written by the function under test, an input image the driver cannot read, a program without an entry module"
+  - code: PLY1291
+    severity: error
+    exit: TargetBuildFailure
+    title: PB-Compiler rejected the input
+    message: "PB-Compiler rejected the input: <file>(<line>,<column>): <message>"
+    rule: powerbasic.runner.compile
+    area: powerbasic
+    owner: "#248"
+    surfaces: the diagnostics of PowerBasicRunner.Compile and of a driver or test program that does not build, after PLY0030, one for each error line of pbc with the file named by its own name, not its DOS alias
+  - code: PLY1292
+    severity: error
+    exit: OracleFailure
+    title: PowerBASIC program ended outside its error handler
+    message: "the PowerBASIC program ended outside its error handler: <how>"
+    rule: powerbasic.runner.crash
+    area: powerbasic
+    owner: "#248"
+    surfaces: "the diagnostics of PowerBasicRunner: a driver that stopped before its last input line (an error outside the per-call handler, SYSTEM, an emulator fault), a test program whose [SUITE] has no [RESULT], a project without TESTS.BAS"
+  - code: PLY1294
+    severity: error
+    exit: SemanticMismatch
+    title: PowerBASIC call differs from its vector
+    message: "call <index>: expected <values>, actual <values>"
+    rule: powerbasic.runner.mismatch
+    area: powerbasic
+    owner: "#248"
+    surfaces: PowerBasicRunner.Explain, after the PLY0051 or PLY0052 of each vector that failed
+  - code: PLY1295
+    severity: error
+    exit: OracleFailure
+    title: PowerBASIC driver protocol error
+    message: "<reason>"
+    rule: powerbasic.runner.protocol
+    area: powerbasic
+    owner: "#248"
+    surfaces: "the diagnostics of PowerBasicRunner: driver output that is no image or trap line or has the wrong line count, an export without a DECLARE line, a DECLARE line that is not canonical, a signature that does not agree with it or uses opt or out, a profile that is not powerbasic/pb35 or powerbasic/pb36"
   - code: PLY1400
     severity: error
     exit: InvalidSource
