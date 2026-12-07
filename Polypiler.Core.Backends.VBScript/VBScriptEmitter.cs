@@ -61,9 +61,11 @@ public static partial class VBScriptEmitter {
   /// <param name="profile">The target VBScript profile, or <see langword="null"/> for default.</param>
   /// <param name="floatMode">The floating-point mode.</param>
   /// <returns>The legalized module.</returns>
+  /// <remarks>An optional of several missing values (#2029) or of one other than Null is written as the Variant it was in VBScript.</remarks>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, VBScriptProfile? profile = null, FloatMode floatMode = FloatMode.Accurate) {
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(implementations);
+    module = IrMissingSets.ToVariants(module, type => type.Missing == IrMissing.Null);
     _ = profile;
     _ = floatMode;
     var floats = FloatLegalization.Rewrite(VBScriptLibrary.WritesFloat);

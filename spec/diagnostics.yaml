@@ -787,7 +787,7 @@ codes:
     rule: ir.missing-set
     area: ir
     owner: "#2029"
-    surfaces: "standard error of polypiler translate, for a module that holds an optional of more than one of null, undefined and Empty (IrType.Missing) and a target other than javascript, csharp, python, rust and cpp, which write it"
+    surfaces: "standard error of polypiler translate, for a module that holds an optional of more than one of null, undefined and Empty (IrType.Missing) in a field of a declaration, or whose value has no tag of the variant, for a target other than javascript, csharp, python, rust and cpp, which write it natively or as a struct; every other target writes the rest as a variant"
   - code: PLY0115
     severity: error
     exit: InternalError

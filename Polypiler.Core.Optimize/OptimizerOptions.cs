@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Polypiler.Core.IR;
 using Polypiler.Core.Recognize;
 
 namespace Polypiler.Core.Optimize;
@@ -41,6 +42,9 @@ public sealed record OptimizerOptions {
 
   /// <summary>What the target says about the costs some rules ask for.</summary>
   public RuleTarget Target { get; init; } = RuleTarget.Neutral;
+
+  /// <summary>Which observable behaviour the translation keeps (ADR 0014): a rule that changes a dimension it keeps does not apply.</summary>
+  public CompatibilityContract Contract { get; init; } = CompatibilityContract.Default;
 
   /// <summary>The host's equivalence prover for proof-dependent recognition rules; absent refuses those rules.</summary>
   public IRecognitionProver? Prover { get; init; }

@@ -100,6 +100,7 @@ public sealed partial class TranslateCommand : ICliCommand {
   private const string Opt = "--opt";
   private const string DisableOpt = "--disable-opt";
   private const string ExplainOpt = "--explain-opt";
+  private const string Compat = "--compat";
   private const string TypeReportOption = "--type-report";
   private const string Instantiate = "--instantiate";
   private const string Bind = "--bind";
@@ -141,6 +142,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     [Opt] = "the optimization level",
     [DisableOpt] = "optimizations not to apply",
     [ExplainOpt] = "write every optimization applied to standard error",
+    [Compat] = "the compatibility contract: semantic (the default) keeps what the source language defines, hardware also the width of every memory access (ADR 0014)",
     [TypeReportOption] = "write how statically typed the translation is, as JSON, to a file or to standard output for -",
     [Export] = "JavaScript, MSIL and JVM: the functions or methods to translate",
     [ExplainTypes] = "JavaScript: write why every value has its type to standard output",
@@ -191,7 +193,7 @@ public sealed partial class TranslateCommand : ICliCommand {
   public string Description => "translate a source file into another language; a prototype for small subsets of its languages, see the README for the planned interface";
 
   /// <summary>The options of the pass pipeline, which every pair of languages takes.</summary>
-  private static readonly OptionSpec[] _pipeline = [new(Opt, "<none|default>"), new(DisableOpt, "<O####>[,<O####>...]"), new(ExplainOpt, null), new(TypeReportOption, "<path|->")];
+  private static readonly OptionSpec[] _pipeline = [new(Opt, "<none|default>"), new(DisableOpt, "<O####>[,<O####>...]"), new(ExplainOpt, null), new(Compat, "<semantic|hardware>"), new(TypeReportOption, "<path|->")];
 
   /// <summary>The source languages; another one is another entry.</summary>
   private static readonly Frontend[] _frontends = [
@@ -361,6 +363,12 @@ public sealed partial class TranslateCommand : ICliCommand {
     _ => null
   };
 
+  /// <summary>The contract of <c>--compat</c>, or <see langword="null"/> for a value that names no level.</summary>
+  private static CompatibilityContract? ContractOf(IReadOnlyDictionary<string, string> options) => CompatibilityContract.Named(options.GetValueOrDefault(Compat, CompatibilityContract.Default.Name));
+
+  /// <summary>The levels <c>--compat</c> takes: those that are not reserved.</summary>
+  private static string AvailableLevels() => string.Join(" and ", CompatibilityContract.Names.Where(name => !CompatibilityContract.Named(name)!.IsReserved));
+
   /// <summary>
   /// The optimization numbers of the pipeline: the rules of the IR optimizer, the passes over the
   /// legalized module and the target passes of every backend, which share one namespace, in the order
@@ -375,6 +383,13 @@ public sealed partial class TranslateCommand : ICliCommand {
   private static string? PipelineMisuse(IReadOnlyDictionary<string, string> options) {
     if (LevelOf(options) is null)
       return $"unknown optimization level '{options[Opt]}'; the levels are none and default";
+
+    switch (ContractOf(options)) {
+      case null:
+        return $"unknown compatibility level '{options[Compat]}'; the levels are {AvailableLevels()}, and {string.Join(" and ", CompatibilityContract.Names.Where(name => CompatibilityContract.Named(name)!.IsReserved))} is reserved";
+      case { IsReserved: true } reserved:
+        return $"the compatibility level '{reserved.Name}' is reserved; the levels are {AvailableLevels()}";
+    }
 
     if (!options.TryGetValue(DisableOpt, out var list))
       return null;
@@ -408,6 +423,7 @@ public sealed partial class TranslateCommand : ICliCommand {
       Level = LevelOf(options)!.Value,
       Disabled = disabled,
       Target = backend.Target,
+      Contract = ContractOf(options)!,
       Prover = new Polypiler.Core.Verification.Proofs.SmtRecognitionProver()
     });
     IReadOnlyList<RuleApplication> applications = [.. specialized.Applications, .. result.Applications];
@@ -483,15 +499,19 @@ public sealed partial class TranslateCommand : ICliCommand {
   /// every change of a target pass is written to the error stream as a note, as the rules are.
   /// </summary>
   private static int Emit(IrModule module, IReadOnlyDictionary<string, string> options, CliContext context, Backend backend, Record? record = null) {
-    // An optional of several missing values (#2029) only where the target writes it: natively or as a struct.
+    // An optional of several missing values (#2029) is written natively or as a struct where the target
+    // writes it, and as a variant, which holds the missing values as tags of their own, everywhere else.
     // A field of such a type is not lowered yet, so every backend refuses it.
-    var refusals = backend.WritesMissingSets ? IrMissingSets.FieldRefusals(module, backend.Name) : IrMissingSets.Refusals(module, backend.Name);
+    var refusals = backend.WritesMissingSets ? IrMissingSets.FieldRefusals(module, backend.Name) : IrMissingSets.VariantRefusals(module, backend.Name);
     if (refusals.Count > 0) {
       foreach (var refusal in refusals)
         context.Report(refusal);
 
       return UnsupportedConstruct;
     }
+
+    if (!backend.WritesMissingSets)
+      module = IrMissingSets.ToVariants(module);
 
     try {
       module = backend.Lower(module, options);

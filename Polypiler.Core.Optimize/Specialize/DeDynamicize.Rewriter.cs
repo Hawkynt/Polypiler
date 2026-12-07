@@ -47,7 +47,8 @@ public static partial class DeDynamicize {
       };
     }
 
-    private IrLocal Local(IrLocal local) => this.Retyped.TryGetValue(local, out var typed) ? typed.Local : this.Unioned.TryGetValue(local, out var union) ? union.Local : local;
+    private IrLocal Local(IrLocal local) => this.Retyped.TryGetValue(local, out var typed) ? typed.Local : this.Unioned.TryGetValue(local, out var union) ? union.Local
+      : this.Optionals.TryGetValue(local, out var optional) ? optional.Local : local;
 
     /// <summary>What a walk on the places of the function found: every parameter, local and result.</summary>
     public IEnumerable<DynamicPlace> Places(string name) {
@@ -64,11 +65,12 @@ public static partial class DeDynamicize {
       foreach (var local in this.Function.Locals.Where(local => !this.Function.Parameters.Contains(local))) {
         var fact = this.Retyped.TryGetValue(local, out var typed) ? DynamicFact.Proven(typed.Type)
           : this.Unioned.TryGetValue(local, out var union) ? DynamicFact.Proven(union.Type)
+          : this.Optionals.TryGetValue(local, out var optional) ? DynamicFact.Proven(optional.Element)
           : !local.Type.IsVariant ? Declared(local.Type)
           : this._escaping.Contains(local) ? this._domain.Unknown
           : this._reaching.TryGetValue(local, out var read) ? read : this._assigned.GetValueOrDefault(local, this._domain.Unreachable);
         string? reason = null;
-        if (local.Type.IsVariant && !this.Retyped.ContainsKey(local) && !this.Unioned.ContainsKey(local))
+        if (local.Type.IsVariant && !this.Retyped.ContainsKey(local) && !this.Unioned.ContainsKey(local) && !this.Optionals.ContainsKey(local))
           reason = this._escaping.Contains(local) ? "captured, bound or written where the analysis does not follow it"
             : this._reasons.GetValueOrDefault(local) ?? (fact.Type is DynamicNothing ? "never assigned nor read" : fact.Type is DynamicOptional { Missing: not DynamicMissing.None } ? "read where it may still be missing" : "holds more than one type");
         yield return new(name, local.Name, DynamicPlaceKind.Local, fact.Type is DynamicVariant ? this._domain.Unknown : fact, reason);
@@ -106,6 +108,16 @@ public static partial class DeDynamicize {
             return assign with { Local = union.Local, Value = stored };
           var lost = this.Rewritten(assign.Value, state);
           return IrShape.IsSideEffectFree(lost) && IrShape.IsTrapFree(lost) ? new IrBlock([]) { Origins = assign.Origins } : new IrExprStmt(lost) { Origins = assign.Origins };
+        case IrAssign assign when this.Optionals.TryGetValue(assign.Local, out var optional):
+          if (this.Holds(assign.Value, state, optional))
+            return assign with { Local = optional.Local, Value = this.Optional(assign.Value, state, optional) };
+          var unheld = this.Rewritten(assign.Value, state);
+          return IrShape.IsSideEffectFree(unheld) && IrShape.IsTrapFree(unheld) ? new IrBlock([]) { Origins = assign.Origins } : new IrExprStmt(unheld) { Origins = assign.Origins };
+        case IrDeclare declare when this.Optionals.TryGetValue(declare.Local, out var optional):
+          return declare with {
+            Local = optional.Local,
+            Initializer = declare.Initializer is null || !this.Holds(declare.Initializer, state, optional) ? Initial(optional) : this.Optional(declare.Initializer, state, optional)
+          };
         case IrDeclare declare when this.Unioned.TryGetValue(declare.Local, out var union):
           return declare with { Local = union.Local, Initializer = declare.Initializer is null ? null : this.Member(declare.Initializer, state, union.Type) };
         case IrDeclare declare when this.Retyped.TryGetValue(declare.Local, out var typed):
@@ -226,7 +238,8 @@ public static partial class DeDynamicize {
       var tag = type.BoxTag!.Value;
       if (rewritten is IrVariantOf { Value: { } payload } box && box.Tag == tag)
         return payload;
-      return new IrVariantValue(rewritten, tag) { IsTested = state is not null && this.Eval(value, state) is { IsStatic: true, Type: DynamicExact proven } && proven.BoxTag == tag };
+      var tested = state is not null && this.Eval(value, state) is { IsStatic: true, Type: DynamicExact proven } && proven.BoxTag == tag;
+      return tested ? this.Payload(rewritten, tag) : new IrVariantValue(rewritten, tag);
     }
 
     #endregion
@@ -254,6 +267,10 @@ public static partial class DeDynamicize {
           return new IrVariantOf(typed.Type.BoxTag!.Value, new IrLocalRef(typed.Local)) { Origins = reference.Origins };
         case IrLocalRef reference when this.Unioned.TryGetValue(reference.Local, out var union):
           return this.Boxed(new IrLocalRef(union.Local), union.Type);
+        case IrLocalRef reference when this.Optionals.TryGetValue(reference.Local, out var optional):
+          return this.Boxed(reference, optional);
+        case IrVariantValue value when this.Unwrapped(value) is { } unwrapped:
+          return unwrapped;
         case IrVariantValue { Value: IrVariantOf { Value: { } payload } box } value when box.Tag == value.Tag:
           return payload;
         case IrVariantValue { IsTested: false } value when state is not null && expression is IrVariantValue original
@@ -317,7 +334,7 @@ public static partial class DeDynamicize {
         return (rewritten, fact.Type is DynamicExact ? DynamicType.Variant : fact.Type);
       return rewritten is IrVariantOf { Value: { } payload } box && box.Tag == exact.BoxTag
         ? (payload, exact)
-        : (new IrVariantValue(rewritten, exact.BoxTag!.Value) { IsTested = true }, exact);
+        : (this.Payload(rewritten, exact.BoxTag!.Value), exact);
     }
 
     /// <summary>
@@ -338,7 +355,7 @@ public static partial class DeDynamicize {
         if (parameter is not DynamicExact exact)
           arguments.Add(rewritten);
         else
-          arguments.Add(rewritten is IrVariantOf { Value: { } payload } box && box.Tag == exact.BoxTag ? payload : new IrVariantValue(rewritten, exact.BoxTag!.Value) { IsTested = true });
+          arguments.Add(rewritten is IrVariantOf { Value: { } payload } box && box.Tag == exact.BoxTag ? payload : this.Payload(rewritten, exact.BoxTag!.Value));
       }
 
       var key = Program.Key(site.Function, site.Target);
