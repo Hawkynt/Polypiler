@@ -80,7 +80,7 @@ public static class Optimizer {
     return new(module with { Functions = functions }, applications) { Notes = [.. notes], Remarks = remarks.All };
   }
 
-  /// <summary>The remarks of a run, each once, in the order they first happened.</summary>
+  /// <summary>The remarks of a run: every application as it happened, and each refusal once, in order.</summary>
   private sealed class Remarks {
 
     private readonly HashSet<RewriteRemark> _seen = [];
@@ -89,7 +89,7 @@ public static class Optimizer {
     public IReadOnlyList<RewriteRemark> All => this._all;
 
     public void Add(RewriteRemark remark) {
-      if (this._seen.Add(remark))
+      if (remark is AppliedRemark || this._seen.Add(remark))
         this._all.Add(remark);
     }
 
@@ -193,7 +193,8 @@ public static class Optimizer {
 
     private void Applied(IrRule rule, string position) {
       applications.Add(new(rule.Id, rule.Name, this._function.Name, position));
-      remarks.Add(new AppliedRemark(rule.Id, new(this._function.Name, position), this._context.ReportApplication()));
+      var (proof, detail) = this._context.ReportApplication();
+      remarks.Add(new AppliedRemark(rule.Id, new(this._function.Name, position), proof, detail));
       if (!options.Verify)
         return;
 

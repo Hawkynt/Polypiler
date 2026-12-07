@@ -5,6 +5,7 @@ using System.Text;
 using NUnit.Framework;
 using Polypiler.Core.Verification.Running;
 using Polypiler.Prototype.Testing;
+using Polypiler.Tests.Acceptance.Prototype;
 using Polypiler.Tests.Support;
 using Polypiler.Tests.Verification.Running.Support;
 using Polypiler.Tooling.Corpus;
@@ -37,9 +38,15 @@ public sealed class CorpusMatrixTests {
   private static IEnumerable<TestCaseData> Entries()
     => Matrix().Entries.Select(entry => new TestCaseData(entry.Fixture).SetName($"TheEntry_PassesItsVectorsAndItsPairs({entry.Fixture})"));
 
-  /// <summary>An entry of the matrix: its vectors in its source language, then each of its pairs.</summary>
+  /// <summary>
+  /// An entry of the matrix: its vectors in its source language, then each of its pairs, whose gate
+  /// records go to the shared gate directory (<see cref="GateLog.Directory"/>). That directory exists
+  /// once an entry ran, even one with no pairs, since the layer's job holds it against the capability
+  /// report afterwards (<c>report capabilities --gates artifacts/gates --check</c>).
+  /// </summary>
   [TestCaseSource(nameof(Entries)), Category("EndToEnd"), RequiresToolchain("node")]
   public void TheEntry_PassesItsVectorsAndItsPairs(string fixture) {
+    Directory.CreateDirectory(GateLog.Directory);
     var entry = Matrix().Entries.Single(candidate => candidate.Fixture == fixture);
     var source = CorpusLayer.RunSource(entry);
     Assert.That(CorpusLayer.SourceFailure(source), Is.Null, Encoding.UTF8.GetString(source.Stdout.Span));
@@ -49,7 +56,7 @@ public sealed class CorpusMatrixTests {
     foreach (var pair in entry.Pairs) {
       var scratch = Directory.CreateTempSubdirectory("polypiler-corpus-pair-").FullName;
       try {
-        Assert.That(CorpusLayer.CheckPair(entry, pair, scratch, output => CorpusLayer.Translate(entry, pair, file, output)), Is.Null, $"{pair.To} {pair.TargetProfile}");
+        Assert.That(CorpusLayer.CheckPair(entry, pair, scratch, output => CorpusLayer.Translate(entry, pair, file, output), GateLog.Directory), Is.Null, $"{pair.To} {pair.TargetProfile}");
       } finally {
         Directory.Delete(scratch, true);
       }
