@@ -566,8 +566,8 @@ never read takes those three parameters instead. An `__exit__` that returns noth
 A file of `open()` is the one manager of the library: its `__exit__` closes it and never suppresses, so
 the expansion raises the exception again without a test and what the block assigns is bound after the
 `with`. Any other manager of a library (locks, `contextlib`), a target other than a name and a `with`
-at module level are refused with `PLY1843` or `PLY1810`, naming the `with`, a `yield` inside one as
-inside a `try` with `except` (#760). A function whose end a suppressed exception reaches returns `None`
+at module level are refused with `PLY1843` or `PLY1810`, naming the `with`; a `yield` inside one is
+lowered as one inside a `try` with `except` (#1883). A function whose end a suppressed exception reaches returns `None`
 there, as CPython does.
 
 The OS exceptions (#1761) are the IR's error of the host, `IoError` (ADR 0010): `OSError`, with
@@ -796,7 +796,16 @@ the target has standard output: C# and JavaScript on node; every other backend r
   of anything but one class of the module stay refused.
 - **Generators**: a function with `yield` or `yield from` is an iterator function of #1327 - its
   body runs when the sequence is enumerated, a bare `return` anywhere in it ends the sequence (#1973),
-  and a `for` that leaves early closes it. A `yield` inside a `try` with handlers and a nested generator are `PLY1832`.
+  and a `for` that leaves early closes it. A `yield` inside
+  a `try` with `except` or inside a `with` is lowered by
+  [`IteratorTries`](../reference/sequences.md#a-yield-inside-a-try-with-handlers) (#1883), for the
+  interpreter, C# and JavaScript. It stays `PLY1832` in a `finally` block, in a `match`, in a loop over a dict, and
+  wherever the try has a handler it cannot rebuild. A nested generator becomes a function of the module
+  whose first parameters are the variables it captures, and the nested name holds a lambda that calls
+  it. That keeps CPython's meaning only when those values cannot change after the `def`. So a nested
+  generator is `PLY1832` when it assigns a variable of the function around it, captures a variable of
+  a function further out, captures a variable assigned after the `def`, or calls a function nested
+  beside it. `send`, `throw` and `close` of a generator are outside the subset.
 - **The call map**: the built-ins above and `math.sqrt`, `isqrt`, `floor`, `ceil`, `trunc`, `fabs`,
   `copysign`, `gcd`, `isnan`, `isinf`, `isfinite`, `pi`, `e`, `tau`, `inf`, `nan`, each by the name its
   import binds; `math.sqrt` of a negative number raises `ValueError`, `math.floor` of a NaN `ValueError`
