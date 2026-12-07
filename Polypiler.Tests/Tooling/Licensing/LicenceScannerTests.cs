@@ -5,6 +5,7 @@ using NUnit.Framework;
 using Polypiler.Core;
 using Polypiler.Prototype.Testing;
 using Polypiler.Tests.Tooling.Corpus;
+using Polypiler.Tooling.Catalog.AdapterAudit;
 using Polypiler.Tooling.Corpus;
 using Polypiler.Tooling.Licensing;
 
@@ -305,6 +306,101 @@ public sealed class LicenceScannerTests {
     Assert.That(Messages(report), Is.EqualTo(new[] {
       $"PLY0023: corpus file 'Hawkynt/Hawkynt.github.io:Cipher/missing.js' cannot be read, the lock records {new string('0', 64)}: it is not imported; run 'corpus import'" }));
     Assert.That(report.ExitCode, Is.EqualTo(1));
+  }
+
+  private const string NoticeCommit = "7f8b6b995cbe54a6afb290a900748393bf01e272";
+
+  /// <summary>Imports files into the scratch corpus under a repository at <see cref="NoticeCommit"/> and returns their lock entries.</summary>
+  private List<CorpusLockEntry> Import(string repository, Dictionary<string, string> files) {
+    var entries = new List<CorpusLockEntry>();
+    foreach (var (path, text) in files) {
+      var content = System.Text.Encoding.UTF8.GetBytes(text);
+      Scratch.Write(this._root, $"corpus/upstream/{repository}@{NoticeCommit}/{path}", content);
+      entries.Add(new(repository, NoticeCommit, path, CorpusLockEntry.Hash(content), content.Length));
+    }
+
+    return entries;
+  }
+
+  /// <summary>An audit record of a lock entry; the digest is the entry's unless given.</summary>
+  private static string AuditRecordOf(CorpusLockEntry entry, string licence, string? notice = "NOTICE.txt", string decision = "usable", string usedBy = "[ADP-NCNN-SHIM]", string? sha256 = null) {
+    var origin = notice is null ? "own" : $"{{ project: up, url: 'https://example.org/up', licence: '{licence}', notice: {notice} }}";
+    var reason = decision == "usable" ? "" : "\n    reason: 'kept for the audit'";
+    return $"\n  - path: {entry.Path}\n    kind: code\n    sha256: '{sha256 ?? entry.Sha256}'\n    bytes: {entry.Bytes}\n    licence: '{licence}'\n    origin: {origin}\n    obligations: [attribution]\n    decision: {decision}\n    usedBy: {usedBy}\n    reviewer: owner\n    reviewedAt: 2026-11-14{reason}";
+  }
+
+  private static AdapterAudit AuditOf(string repository, string records, string commit = NoticeCommit)
+    => AdapterAudit.Parse($"schema: 1\nrepository: {repository}\ncommit: {commit}\nclearance: {{ status: pending, adr: null, date: null }}\nrecords:{records}\nexternal: []\n", "licence-audit.yaml");
+
+  /// <summary>A manifest of repositories under LGPL-3.0-or-later, each with one fixture that declares a licence for the listed files.</summary>
+  private static CorpusManifest NoticeManifest(string licence, params (string Repository, string[] Files)[] repositories) {
+    var text = new System.Text.StringBuilder("schema: 1\nrepositories:\n");
+    foreach (var (repository, _) in repositories)
+      text.Append($"  - {{ name: {repository}, url: 'https://example.invalid/r.git', commit: {NoticeCommit}, licence: LGPL-3.0-or-later, licenceFiles: [LICENSE] }}\n");
+    text.Append("fixtures:\n");
+    foreach (var (repository, files) in repositories)
+      text.Append($"  - id: {repository.Replace('/', '.')}.files\n    repository: {repository}\n    path: {files[0]}\n    export: x\n    dependencies: [{string.Join(", ", files.Skip(1))}]\n    run: [sha256sum, '{{file}}']\n    vectors: {{ kind: published, source: audit }}\n    licence: '{licence}'\n    determinism: deterministic\n    tolerance: exact\n    profiles: []\n");
+    return CorpusManifest.Parse(text.ToString(), "corpus.yaml");
+  }
+
+  [Test]
+  public void Corpus_ADeclarationAnAuditBacksWithANotice_WinsOverTheRepositorysLicenceFile_AndNothingWeakerDoes() {
+    var entries = this.Import("o/r", new() {
+      ["LICENSE"] = LicenceDetectorTests.Lgpl3Text,
+      ["NOTICE.txt"] = "the model is the upstream project's, under MIT\n",
+      ["m/model.bin"] = "weights\n",
+      ["h/header.c"] = "// SPDX-License-Identifier: MIT\nint h;\n",
+      ["u/unaudited.c"] = "int u;\n",
+      ["w/own.c"] = "int w;\n",
+      ["d/differs.c"] = "int d;\n",
+      ["n/no-notice.c"] = "int n;\n",
+      ["s/stale.c"] = "int s;\n"
+    });
+    entries.AddRange(this.Import("o/bare", new() { ["NOTICE.txt"] = "MIT\n", ["b/model.bin"] = "weights\n" }));
+    var at = entries.ToDictionary(entry => $"{entry.Repository}:{entry.Path}");
+    var audits = new[] {
+      AuditOf("o/r", AuditRecordOf(at["o/r:m/model.bin"], "Apache-2.0"), commit: new string('b', 40)),
+      AuditOf("o/r",
+        AuditRecordOf(at["o/r:m/model.bin"], "MIT") + AuditRecordOf(at["o/r:h/header.c"], "MIT") + AuditRecordOf(at["o/r:w/own.c"], "MIT", notice: null)
+        + AuditRecordOf(at["o/r:d/differs.c"], "Apache-2.0") + AuditRecordOf(at["o/r:n/no-notice.c"], "MIT", notice: "MISSING.txt")
+        + AuditRecordOf(at["o/r:s/stale.c"], "MIT", sha256: new string('c', 64))),
+      AuditOf("o/bare", AuditRecordOf(at["o/bare:b/model.bin"], "MIT"))
+    };
+    var manifest = NoticeManifest("MIT",
+      ("o/r", ["m/model.bin", "h/header.c", "u/unaudited.c", "w/own.c", "d/differs.c", "n/no-notice.c", "s/stale.c"]),
+      ("o/bare", ["b/model.bin"]));
+
+    var report = new LicenceScanner(_shipped, LicenceDetectorTests.ShippedTexts).ScanCorpus(this._root, manifest, new CorpusLock(entries), LicenceMode.Corpus, audits);
+
+    var r = $"o/r@{NoticeCommit}/";
+    Assert.That(Row(report, r + "m/model.bin"), Is.EqualTo(("MIT", "notice", "allowed")));
+    Assert.That(Row(report, $"o/bare@{NoticeCommit}/b/model.bin"), Is.EqualTo(("MIT", "notice", "allowed")));
+    Assert.That(Row(report, r + "h/header.c"), Is.EqualTo(("MIT", "header", "allowed")));
+    Assert.That(Messages(report), Is.EqualTo(new[] {
+      $"PLY0029: 'o/bare@{NoticeCommit}/NOTICE.txt': no licence could be determined",
+      $"PLY0024: '{r}d/differs.c': declared licence 'MIT' disagrees with detected 'LGPL-3.0'",
+      $"PLY0024: '{r}n/no-notice.c': declared licence 'MIT' disagrees with detected 'LGPL-3.0'",
+      $"PLY0024: '{r}s/stale.c': declared licence 'MIT' disagrees with detected 'LGPL-3.0'",
+      $"PLY0024: '{r}u/unaudited.c': declared licence 'MIT' disagrees with detected 'LGPL-3.0'",
+      $"PLY0024: '{r}w/own.c': declared licence 'MIT' disagrees with detected 'LGPL-3.0'" }));
+  }
+
+  [TestCase("blocked", "[]", LicenceMode.Corpus, "reference-only")]
+  [TestCase("reference-only", "[]", LicenceMode.Corpus, "reference-only")]
+  [TestCase("usable", "[]", LicenceMode.Corpus, "denied")]
+  [TestCase("blocked", "[ADP-NCNN-SHIM]", LicenceMode.Corpus, "denied")]
+  [TestCase("blocked", "[]", LicenceMode.Distribution, "denied")]
+  public void Corpus_ANoticeBackedLicenceThePolicyDoesNotList_IsReferenceOnlyOnlyWhileItsAuditKeepsItUnused(string decision, string usedBy, LicenceMode mode, string status) {
+    const string licence = "LicenseRef-Upstream-Research-Only";
+    var entries = this.Import("o/r", new() { ["LICENSE"] = LicenceDetectorTests.Lgpl3Text, ["NOTICE.txt"] = "research only\n", ["x.cpp"] = "int x;\n" });
+    var audit = AuditOf("o/r", AuditRecordOf(entries[2], licence, decision: decision, usedBy: usedBy));
+    var manifest = NoticeManifest(licence, ("o/r", ["x.cpp", "NOTICE.txt"]));
+
+    var report = new LicenceScanner(_shipped, LicenceDetectorTests.ShippedTexts).ScanCorpus(this._root, manifest, new CorpusLock(entries), mode, [audit]);
+
+    Assert.That(Row(report, $"o/r@{NoticeCommit}/x.cpp"), Is.EqualTo((licence, "notice", status)));
+    var refusal = $"PLY0024: 'o/r@{NoticeCommit}/x.cpp': licence '{licence}' is denied in {LicenceReport.Name(mode)} mode";
+    Assert.That(Messages(report).Contains(refusal), Is.EqualTo(status == "denied"), string.Join("\n", Messages(report)));
   }
 
 }

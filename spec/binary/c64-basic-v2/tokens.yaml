@@ -1,21 +1,102 @@
 id: BINARY.c64-basic-v2.tokens
 title: Commodore 64 BASIC V2 keyword tokens
 version: 1
-status: draft
+status: normative
 owner: Hawkynt
-issue: FMT-CBMBASIC
-tests: []
+issue: "#1008"
+tests:
+  - Polypiler.Tests/Retro/CbmBasic/TokenCodecTests.cs
+  - Polypiler.Tests.Acceptance/Retro/CbmBasicPetcatTests.cs
+  - tests/features/retro/fmt-cbmbasic-tokens.feature
 introducedIn: P3
 compatibility: none
-reviewedRevision: 0
-normative: ""
+reviewedRevision: 1
+normative: >-
+  The keyword tokens of BASIC V2 in the C64 ROM 901226-01, in ROM order, as the token appendix of the
+  Commodore 64 Programmer's Reference Guide lists them: 0x80 END to 0xCB GO, 76 keywords, and 0xFF,
+  pi, whose listing text is {pi}. A byte from 0xCC to 0xFE is no token of this dialect. Outside a
+  string, a REM remark and a DATA item the tokenizer MUST take, at each position, the first keyword of
+  this table in ROM order whose text follows, also inside an identifier (CRUNCH at $A579 in Leemon,
+  Mapping the Commodore 64). The order of the rows is the matching order.
 spec:
   kind: tokens
   dialect: c64-basic-v2
-  range: {min: "0x80", max: "0xCB"}
+  range: {min: "0x80", max: "0xFF"}
   tokens:
     - {value: "0x80", text: END}
     - {value: "0x81", text: FOR}
+    - {value: "0x82", text: NEXT}
+    - {value: "0x83", text: DATA}
+    - {value: "0x84", text: "INPUT#"}
+    - {value: "0x85", text: INPUT}
+    - {value: "0x86", text: DIM}
+    - {value: "0x87", text: READ}
+    - {value: "0x88", text: LET}
     - {value: "0x89", text: GOTO}
+    - {value: "0x8A", text: RUN}
+    - {value: "0x8B", text: IF}
+    - {value: "0x8C", text: RESTORE}
+    - {value: "0x8D", text: GOSUB}
+    - {value: "0x8E", text: RETURN}
     - {value: "0x8F", text: REM}
+    - {value: "0x90", text: STOP}
+    - {value: "0x91", text: "ON"}
+    - {value: "0x92", text: WAIT}
+    - {value: "0x93", text: LOAD}
+    - {value: "0x94", text: SAVE}
+    - {value: "0x95", text: VERIFY}
+    - {value: "0x96", text: DEF}
+    - {value: "0x97", text: POKE}
+    - {value: "0x98", text: "PRINT#"}
     - {value: "0x99", text: PRINT}
+    - {value: "0x9A", text: CONT}
+    - {value: "0x9B", text: LIST}
+    - {value: "0x9C", text: CLR}
+    - {value: "0x9D", text: CMD}
+    - {value: "0x9E", text: SYS}
+    - {value: "0x9F", text: OPEN}
+    - {value: "0xA0", text: CLOSE}
+    - {value: "0xA1", text: GET}
+    - {value: "0xA2", text: NEW}
+    - {value: "0xA3", text: "TAB("}
+    - {value: "0xA4", text: TO}
+    - {value: "0xA5", text: FN}
+    - {value: "0xA6", text: "SPC("}
+    - {value: "0xA7", text: THEN}
+    - {value: "0xA8", text: "NOT"}
+    - {value: "0xA9", text: STEP}
+    - {value: "0xAA", text: "+"}
+    - {value: "0xAB", text: "-"}
+    - {value: "0xAC", text: "*"}
+    - {value: "0xAD", text: "/"}
+    - {value: "0xAE", text: "^"}
+    - {value: "0xAF", text: AND}
+    - {value: "0xB0", text: "OR"}
+    - {value: "0xB1", text: ">"}
+    - {value: "0xB2", text: "="}
+    - {value: "0xB3", text: "<"}
+    - {value: "0xB4", text: SGN}
+    - {value: "0xB5", text: INT}
+    - {value: "0xB6", text: ABS}
+    - {value: "0xB7", text: USR}
+    - {value: "0xB8", text: FRE}
+    - {value: "0xB9", text: POS}
+    - {value: "0xBA", text: SQR}
+    - {value: "0xBB", text: RND}
+    - {value: "0xBC", text: LOG}
+    - {value: "0xBD", text: EXP}
+    - {value: "0xBE", text: COS}
+    - {value: "0xBF", text: SIN}
+    - {value: "0xC0", text: TAN}
+    - {value: "0xC1", text: ATN}
+    - {value: "0xC2", text: PEEK}
+    - {value: "0xC3", text: LEN}
+    - {value: "0xC4", text: "STR$"}
+    - {value: "0xC5", text: VAL}
+    - {value: "0xC6", text: ASC}
+    - {value: "0xC7", text: "CHR$"}
+    - {value: "0xC8", text: "LEFT$"}
+    - {value: "0xC9", text: "RIGHT$"}
+    - {value: "0xCA", text: "MID$"}
+    - {value: "0xCB", text: GO}
+    - {value: "0xFF", text: "{pi}"}

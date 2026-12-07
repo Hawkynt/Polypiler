@@ -7,9 +7,10 @@
 # holds it against the imported corpus (tooling/corpus/corpus.yaml, fixtures mediadroid.ncnn.*).
 # Every fact is read from the file's own header and the notice it names, at the pin; the digests are
 # sha256sum's of the imported files. The licence scanner (licenses scan --mode corpus) finds no
-# SPDX header in any of these files and falls back to the repository's LICENSE (LGPL-3.0) for all of
-# them; it reports the model files and xvfi.cpp, whose terms come from their notices, as disagreeing
-# with that LICENSE. Model weights are restricted assets of tooling/licensing/policy.yaml whatever
+# SPDX header in any of these files; where a record names the file's origin notice and its licence is
+# the one the corpus fixture declares, the scanner takes that licence from the notice (source
+# 'notice') instead of the repository's LICENSE (LGPL-3.0), so the model files are MIT and xvfi.cpp,
+# blocked and used by no issue, is reference-only in corpus mode. Model weights are restricted assets of tooling/licensing/policy.yaml whatever
 # their licence: kind 'model' marks them, and they may be touched only once ADP-NCNN-CLEARANCE
 # grants the clearance below.
 schema: 1

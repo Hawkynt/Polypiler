@@ -35,7 +35,7 @@ seed 2026), the special values, domain edges, overflow and underflow thresholds,
 cases for the trigonometric functions and up to 400 CORE-MATH worst cases. The generator is
 `tests/vectors/float/generate/vectors.c`; tool versions are in `generate/versions.txt`. The files are
 golden (`tests/vectors/float/golden.provenance.json`): `polypiler-tooling integrity check` holds them
-to `tests/fixtures/golden.lock.json`, and a regeneration is recorded with `integrity seal`.
+to their lock files below `tests/fixtures/golden.lock`, and a regeneration is recorded with `integrity seal`.
 
 ## Exact arithmetic
 

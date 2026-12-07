@@ -36,7 +36,7 @@
   "outputs": [
     {
       "path": "types.mjs",
-      "sha256": "ca5e95c03e7a4a0329fa48240e92c2b5e369dfc6c3fb124f66f93286544866dd",
+      "sha256": "7c46654a0b6c0d3aa0b7326f79414992b9322b97752105b43d225c869fe37b11",
       "role": "source"
     }
   ],
@@ -184,6 +184,8 @@
   ],
   "intrinsics": [
     "INTRINSICS.FloatBits",
+    "INTRINSICS.FormatEcma",
+    "INTRINSICS.StrConcat",
     "INTRINSICS.StrLength",
     "INTRINSICS.StrNextCodePoint"
   ],
@@ -286,7 +288,7 @@
       "symbol": "$urem64",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 2,
+      "callSites": 3,
       "size": 106,
       "dependsOn": [
         "DivideByZeroError"
@@ -352,7 +354,7 @@
       "symbol": "IndexOutOfRangeError",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 13,
+      "callSites": 14,
       "size": 0,
       "dependsOn": []
     },
@@ -360,7 +362,7 @@
       "symbol": "InvalidCastError",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 6,
+      "callSites": 7,
       "size": 0,
       "dependsOn": []
     },
@@ -420,6 +422,10 @@
         "proofClass": "unproven"
       },
       {
+        "id": "O0001",
+        "proofClass": "unproven"
+      },
+      {
         "id": "O0005",
         "proofClass": "unproven"
       }
@@ -449,6 +455,7 @@
 // JavaScript profile: es2022, esm.
 // Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
 // Caveats of the import: py-int-held-64.
+// A struct is an object of its fields, copied wherever the place it is read from can still be used.
 
 class ArithmeticError extends RangeError {
   constructor(message) {
@@ -693,6 +700,43 @@ export class Pair {
   constructor(left, right) {
     this.left = $bigfit(left, -9223372036854775808n, 9223372036854775807n);
     this.right = $bigfit(right, -9223372036854775808n, 9223372036854775807n);
+  }
+  __repr__() {
+    return ((((("Pair(" + "left=") + String(this.left)) + ", ") + "right=") + String(this.right)) + ")";
+  }
+  __len__() {
+    return 2n;
+  }
+  _as_tuple() {
+    return { Item0: this.left, Item1: this.right };
+  }
+  static _make(values) {
+    if (BigInt(values.length) !== 2n) {
+      throw new InvalidCastError("Expected 2 arguments, got " + String(BigInt(values.length)));
+    }
+    return new Pair(PyListGet_list_bigint(values, 0n), PyListGet_list_bigint(values, 1n));
+  }
+  _asdict() {
+    return PyDictOf2_map_str__bigint__insertion("left", this.left, "right", this.right);
+  }
+  __getitem__(i) {
+    if ((i === 0n) || (i === (-2n))) {
+      return this.left;
+    }
+    if ((i === 1n) || (i === (-1n))) {
+      return this.right;
+    }
+    throw new IndexOutOfRangeError("tuple index out of range");
+  }
+  __iter__() {
+    const $make = function* () {
+      yield this.left;
+      yield this.right;
+    };
+    return $make.call(this);
+  }
+  __hash__() {
+    return PyHashTuple_tuple_int__int_({ Item0: this.left, Item1: this.right });
   }
   __eq__(other) {
     return (this === other) || ((true && (this.left === other.left)) && (this.right === other.right));
@@ -1221,6 +1265,29 @@ function PyRich_types_Money_types_Money_Eq(v, w) {
   return v.__eq__(w);
 }
 
+// PyHashInt(x: bigint): bigint
+function PyHashInt(x) {
+  let m = BigInt.asIntN(64, $urem64((x < 0n) ? (-x) : x, 2305843009213693951n));
+  if (x < 0n) {
+    return (m === 1n) ? (-2n) : BigInt.asIntN(64, 0n - m);
+  }
+  return m;
+}
+
+// PyHashTuple_tuple_int__int_(t: Tuple1): bigint
+function PyHashTuple_tuple_int__int_(t) {
+  let acc = BigInt.asUintN(64, 2870177450012600261n + BigInt.asUintN(64, BigInt.asUintN(64, PyHashInt(t.Item0)) * 14029467366897019727n));
+  let value = acc;
+  acc = BigInt.asUintN(64, value << 31n) | (value >> 33n);
+  acc = BigInt.asUintN(64, acc * 11400714785074694791n);
+  acc = BigInt.asUintN(64, acc + BigInt.asUintN(64, BigInt.asUintN(64, PyHashInt(t.Item1)) * 14029467366897019727n));
+  let value2 = acc;
+  acc = BigInt.asUintN(64, value2 << 31n) | (value2 >> 33n);
+  acc = BigInt.asUintN(64, acc * 11400714785074694791n);
+  acc = BigInt.asUintN(64, acc + 2870177450013471924n);
+  return (acc === 18446744073709551615n) ? 1546275796n : BigInt.asIntN(64, acc);
+}
+
 // PyFloatOfInt(a: bigint): number
 function PyFloatOfInt(a) {
   let result = Number(a);
@@ -1452,22 +1519,30 @@ function PyByteArraySet(bytes, index, value) {
   }
   $set(bytes, Number(BigInt.asIntN(32, index)), Number(BigInt.asUintN(8, value)));
 }
+
+// PyDictOf2_map_str__bigint__insertion(k0: string, v0: bigint, k1: string, v1: bigint): Map<string, bigint>
+function PyDictOf2_map_str__bigint__insertion(k0, v0, k1, v1) {
+  let map = new Map();
+  map.set(k0, v0);
+  map.set(k1, v1);
+  return map;
+}
 === type report
 {
   "schemaVersion": 1,
   "module": "types",
   "summary": {
-    "places": 231,
+    "places": 260,
     "levels": {
-      "exact": 160,
-      "nominal": 61,
+      "exact": 179,
+      "nominal": 71,
       "shape": 0,
       "optional": 10,
       "union": 0,
       "variant": 0
     },
     "certainty": {
-      "proven": 231,
+      "proven": 260,
       "contextual": 0,
       "guarded": 0,
       "dynamic": 0
@@ -2576,6 +2651,182 @@ function PyByteArraySet(bytes, index, value) {
       "variants": []
     },
     {
+      "name": "Pair.__repr__",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Pair.__len__",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Pair._as_tuple",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 0,
+          "nominal": 2,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Pair._make",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Pair._asdict",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Pair.__getitem__",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 2,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Pair.__iter__",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Pair.__hash__",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
       "name": "MyError.__init__",
       "counts": {
         "places": 2,
@@ -2853,6 +3104,50 @@ function PyByteArraySet(bytes, index, value) {
         },
         "certainty": {
           "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyHashInt",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyHashTuple_tuple_int__int_",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 2,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 0
@@ -3205,6 +3500,28 @@ function PyByteArraySet(bytes, index, value) {
         },
         "certainty": {
           "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyDictOf2_map_str__bigint__insertion",
+      "counts": {
+        "places": 6,
+        "levels": {
+          "exact": 6,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 6,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 0

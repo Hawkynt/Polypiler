@@ -86,7 +86,7 @@ with the interpreter on the emitted JavaScript. No solver, no timeout path.
 
 - `2 ** n` for an unbounded `n` stays exact: `2 ** 64` is 18446744073709551616, not 0.
 - `(a // b) & 0xFFFFFFFF`: the low 32 bits of a quotient depend on the high bits of the dividend - the
-  division stays exact (`O0062 not applied: masked expression contains a call of 'PyFloorDivideInt'`);
+  division stays exact (`O0062 not applied (shape): 'F' statement 1: masked expression contains a call of 'PyFloorDivideInt'`);
   `(2**40 // 2) & 0xFFFFFFFF` is 0.
 - `(a >> 3) & 0xFF` for an unbounded `a`: the shift pulls in bits above the mask and stays exact
   (`... contains >>`).
@@ -105,7 +105,7 @@ refuses it with its own diagnostic - C# `net2.0` and `net3.5` with PLY1053, Java
 PLY1152 - rather than with PLY0505 of the plan. `--explain-opt` writes each decision as a note:
 `O0062 applied: & 0xFFFFFFFF -> u32 [wrap] (mask) [proof: range-facts]`, `O0062 applied: 'h' held in u64,
 its values proven in [0, 18446744073709551615] [proof: range-facts]`, `O0062 applied: 'n' kept as
-arbitrary-precision integer, ...`, `O0062 not applied: <reason>`.
+arbitrary-precision integer, ...`, `O0062 not applied (shape): 'F' statement 1: <reason>`.
 
 ## Interactions with other passes
 

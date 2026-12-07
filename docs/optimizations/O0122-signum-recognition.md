@@ -97,10 +97,10 @@ replacement.
 - An operand that may trap or act; floating-point sign.
 - A proof that cannot establish equivalence within its budget.
 
-These are refusal notes, not source errors: `O0122 not applied: not equivalent to Sign`,
-`O0122 not applied: unsigned comparison`, `O0122 not applied: operands differ`,
-`O0122 not applied: operand may trap or have effects` and
-`O0122 not applied: proof work limit`. A selection that does not separate the three
+These are refusal notes, not source errors: `O0122 not applied (proof): 'F' statement 1: not equivalent to Sign`,
+`O0122 not applied (shape): 'F' statement 1: unsigned comparison`, `O0122 not applied (shape): 'F' statement 1: operands differ`,
+`O0122 not applied (effects): 'F' statement 1: operand may trap or have effects` and
+`O0122 not applied (proof): 'F' statement 1: proof work limit`. A selection that does not separate the three
 classes — a step on the way to a sign, or an unrelated choice — is silent.
 
 ## Verification and interaction

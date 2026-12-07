@@ -46,6 +46,7 @@ public sealed class ModulesSteps {
     "Polypiler.Core.Backends.VisualBasic",
     "Polypiler.Core.Frontends.Batch",
     "Polypiler.Core.Frontends.Cpp",
+    "Polypiler.Core.Frontends.Elf",
     "Polypiler.Core.Frontends.Go",
     "Polypiler.Core.Frontends.Jvm",
     "Polypiler.Core.Frontends.Kotlin",

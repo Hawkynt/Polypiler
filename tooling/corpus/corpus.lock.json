@@ -38,6 +38,13 @@
     },
     {
       "repository": "Hawkynt/Hawkynt.github.io",
+      "commit": "b3a8a8e92cbca83475986391c3cac56f0b185d29",
+      "path": "Cipher/AlgorithmFramework.js",
+      "sha256": "5b369db41d7e5cbf8d9ac25eba7148bf0a2fe3e160a21f11b78d16c7279fc953",
+      "bytes": 41540
+    },
+    {
+      "repository": "Hawkynt/Hawkynt.github.io",
       "commit": "48928fc1013dc7d3d42f76b05d0f200dbae23dd1",
       "path": "Cipher/DebugConfig.js",
       "sha256": "d434636dbe95c9f6222cf97b7a40eb9f78b765d67624bb2da4ceed49c3dc6d34",

@@ -286,7 +286,7 @@ internal sealed partial class FunctionLowering {
     switch (value.Type.Kind) {
       case PyKind.Int or PyKind.Bool or PyKind.Tuple:
         return this.Effect(this.HashOf(at, value.Value, value.Type));
-      case PyKind.Object when value.Type.Class is { Kind: ClassKind.Plain } type:
+      case PyKind.Object when value.Type.Class is { Kind: ClassKind.Plain or ClassKind.NamedTuple } type:
         if (type.Method("__hash__") is not { } hash || Below(type).Prepend(type).Any(below => below.Methods.ContainsKey("__eq__") && !below.Methods.ContainsKey("__hash__")))
           throw this.Unsupported(at, $"hash() of an object of {type.Name}, whose class or a class below it defines no __hash__ or __eq__ without one,");
 

@@ -11,8 +11,7 @@ using Polypiler.Tooling.Integrity;
 namespace Polypiler.Tests.Tooling.Integrity;
 
 /// <summary>
-/// <c>spec/schemas/vectors.schema.json</c>, <c>golden.lock.schema.json</c> and
-/// <c>golden.provenance.schema.json</c> checked by JsonSchema.Net, which shares no code with the
+/// <c>spec/schemas/vectors.schema.json</c> and <c>golden.provenance.schema.json</c> checked by JsonSchema.Net, which shares no code with the
 /// loaders: the schemas against the meta-schema, the repository's golden files against them, and the
 /// malformed files the loader refuses refused by the schema too.
 /// </summary>
@@ -21,7 +20,7 @@ public sealed class GoldenSchemaTests {
 
   private static readonly string _root = PrototypeFixture.RepositoryRoot;
 
-  private static readonly Dictionary<string, JsonSchema> _schemas = new[] { "vectors.schema.json", "golden.lock.schema.json", "golden.provenance.schema.json" }
+  private static readonly Dictionary<string, JsonSchema> _schemas = new[] { "vectors.schema.json", "golden.provenance.schema.json" }
     .ToDictionary(name => name, name => JsonSchema.FromText(File.ReadAllText(Path.Combine(_root, "spec", "schemas", name))));
 
   private static JsonSchema Schema(string name) => _schemas[name];
@@ -32,7 +31,6 @@ public sealed class GoldenSchemaTests {
   }
 
   [TestCase("vectors.schema.json")]
-  [TestCase("golden.lock.schema.json")]
   [TestCase("golden.provenance.schema.json")]
   public void Schema_IsValidAgainstTheMetaSchema(string name) {
     using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(_root, "spec", "schemas", name)));
@@ -42,7 +40,6 @@ public sealed class GoldenSchemaTests {
   [Test]
   public void RepositoryGoldenFiles_ConformToTheSchemas() {
     var coverage = GoldenCoverage.Of(_root);
-    Assert.That(Valid("golden.lock.schema.json", File.ReadAllText(Path.Combine(_root, GoldenLock.RepositoryPath))), Is.True);
     var vectors = coverage.Files.Where(IntegrityChecker.IsVectorFile).ToList();
     Assert.That(vectors, Is.Not.Empty);
     foreach (var file in vectors)

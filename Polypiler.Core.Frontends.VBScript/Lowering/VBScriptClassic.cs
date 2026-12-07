@@ -54,10 +54,17 @@ internal static class VBScriptClassic {
     // Without Option Explicit a name a procedure assigns is a local of its own unless the script declares it.
     var outer = program.OptionExplicit ? null
       : new HashSet<string>(program.TopLevelStatements.SelectMany(Declared).Concat(body.SelectMany(Assigned).Select(name => name.Name)), StringComparer.OrdinalIgnoreCase);
+    // A ReDim of a name no Dim declared declares a dynamic array, Option Explicit or not (#1891): one of
+    // the script at the top of it, a local of a procedure in one.
+    var script = new HashSet<string>(program.TopLevelStatements.SelectMany(Declared), StringComparer.OrdinalIgnoreCase);
+    var resized = body.SelectMany(Resized).Where(name => script.Add(name.Name)).Select(name => new VbaVariable(name.Name, null, true, [], name.Line)).ToList();
+    if (resized.Count > 0)
+      declarations.Add(new VbaVariableDeclaration(true, resized, resized[0].Line));
+    outer?.UnionWith(script);
     foreach (var statement in program.TopLevelStatements) {
       switch (statement) {
         case VbsConstDecl or VbsDimDecl or VbsProcedureDecl or VbsClassDecl:
-          declarations.AddRange(Declared(() => Declarations(statement, contracts, outer)));
+          declarations.AddRange(Declared(() => Declarations(statement, contracts, outer, script)));
           break;
       }
     }
@@ -65,7 +72,7 @@ internal static class VBScriptClassic {
     if (body.Count > 0) {
       // A name the body assigns without declaring it is a variable of the script, as cscript makes it one.
       if (!program.OptionExplicit) {
-        var declared = new HashSet<string>(program.TopLevelStatements.SelectMany(Declared), StringComparer.OrdinalIgnoreCase);
+        var declared = new HashSet<string>(script, StringComparer.OrdinalIgnoreCase);
         var undeclared = body.SelectMany(Assigned).Where(name => declared.Add(name.Name)).Select(name => new VbaVariable(name.Name, null, false, [], name.Line)).ToList();
         if (undeclared.Count > 0)
           declarations.Add(new VbaVariableDeclaration(true, undeclared, undeclared[0].Line));
@@ -80,7 +87,7 @@ internal static class VBScriptClassic {
 
   /// <summary>The names a declaration of the script declares.</summary>
   private static IEnumerable<string> Declared(VbsStmt statement) => statement switch {
-    VbsConstDecl constant => [constant.Name],
+    VbsConstDecl constants => constants.Constants.Select(constant => constant.Name),
     VbsDimDecl dim => dim.Variables.Select(variable => variable.Name),
     VbsProcedureDecl procedure => [procedure.Name],
     VbsClassDecl type => [type.Name],
@@ -101,6 +108,10 @@ internal static class VBScriptClassic {
     return own.Concat(Inner(statement).SelectMany(Targets));
   }
 
+  /// <summary>The names a statement resizes with <c>ReDim</c>, in its blocks too, each with its line.</summary>
+  private static IEnumerable<(string Name, int Line)> Resized(VbsStmt statement)
+    => (statement is VbsReDimStmt resize ? resize.Variables.Select(variable => (variable.Name, variable.Line)) : []).Concat(Inner(statement).SelectMany(Resized));
+
   /// <summary>The names a statement declares as a local, a <c>Dim</c> or a <c>Const</c> in its blocks too.</summary>
   private static IEnumerable<string> Locals(VbsStmt statement)
     => (statement is VbsConstDecl or VbsDimDecl ? Declared(statement) : []).Concat(Inner(statement).SelectMany(Locals));
@@ -112,6 +123,7 @@ internal static class VBScriptClassic {
     VbsIfStmt conditional => conditional.ThenBody.Concat(conditional.ElseIfs.SelectMany(branch => branch.Body)).Concat(conditional.ElseBody ?? []),
     VbsSelectStmt choice => choice.Cases.SelectMany(section => section.Body).Concat(choice.ElseBody ?? []),
     VbsDoLoopStmt loop => loop.Body,
+    VbsWithStmt block => block.Body,
     _ => []
   };
 
@@ -124,26 +136,26 @@ internal static class VBScriptClassic {
     }
   }
 
-  private static IEnumerable<VbaDeclaration> Declarations(VbsStmt statement, VBScriptContracts contracts, HashSet<string>? outer) {
+  private static IEnumerable<VbaDeclaration> Declarations(VbsStmt statement, VBScriptContracts contracts, HashSet<string>? outer, HashSet<string> script) {
     switch (statement) {
-      case VbsConstDecl constant:
-        return [new VbaConstDeclaration(constant.IsPublic, constant.Name, null, Constant(constant.Value), constant.Line)];
+      case VbsConstDecl constants:
+        return [.. constants.Constants.Select(constant => new VbaConstDeclaration(constants.IsPublic, constant.Name, null, Constant(constant.Value), constant.Line))];
       case VbsDimDecl dim:
         return [new VbaVariableDeclaration(true, [.. dim.Variables.Select(variable => Variable(variable, Contract(contracts, variable.Name, variable.Line)))], dim.Line)];
       case VbsProcedureDecl { Kind: VbsProcedureKind.Function or VbsProcedureKind.Sub } procedure:
-        return [Procedure(procedure, procedure.Name, contracts, outer)];
+        return [Procedure(procedure, procedure.Name, contracts, outer, script)];
       case VbsProcedureDecl procedure:
         throw new Refused("a Property outside a Class", procedure.Line);
       default:
-        return Class((VbsClassDecl)statement, contracts, outer is null ? null : Members(outer, (VbsClassDecl)statement));
+        return Class((VbsClassDecl)statement, contracts, outer is null ? null : Members(outer, (VbsClassDecl)statement), Members(script, (VbsClassDecl)statement));
     }
   }
 
   /// <summary>A class: its variables its fields, its procedures and properties its members, the default one marked.</summary>
-  private static IEnumerable<VbaDeclaration> Class(VbsClassDecl type, VBScriptContracts contracts, HashSet<string>? outer) {
+  private static IEnumerable<VbaDeclaration> Class(VbsClassDecl type, VBScriptContracts contracts, HashSet<string>? outer, HashSet<string> seen) {
     var fields = type.Fields.Select(dim => new VbaVariableDeclaration(dim.IsPublic,
       [.. dim.Variables.Select(variable => Variable(variable, Contract(contracts, $"{type.Name}.{variable.Name}", variable.Line)))], dim.Line)).ToList();
-    var members = type.Members.Select(member => Procedure(member, $"{type.Name}.{member.Name}", contracts, outer) with {
+    var members = type.Members.Select(member => Procedure(member, $"{type.Name}.{member.Name}", contracts, outer, seen) with {
       Accessor = member.Kind switch {
         VbsProcedureKind.PropertyGet => VbaAccessor.Get,
         VbsProcedureKind.PropertyLet => VbaAccessor.Let,
@@ -175,19 +187,24 @@ internal static class VBScriptClassic {
   /// <param name="key">Its key among the contracts.</param>
   /// <param name="contracts">The contracts.</param>
   /// <param name="outer">The names the procedure sees outside itself, or <see langword="null"/> under <c>Option Explicit</c>: a name it assigns that is none of them nor its own is a local it declares first.</param>
-  private static VbaProcedure Procedure(VbsProcedureDecl procedure, string key, VBScriptContracts contracts, HashSet<string>? outer) {
+  /// <param name="seen">The names the procedure sees outside itself: a name it resizes that is none of them nor its own is a dynamic array it declares first.</param>
+  private static VbaProcedure Procedure(VbsProcedureDecl procedure, string key, VBScriptContracts contracts, HashSet<string>? outer, HashSet<string> seen) {
     var parameters = procedure.Parameters.Select(parameter => new VbaParameter(!parameter.ByRef, false, parameter.Name,
       Contract(contracts, $"{key}.{parameter.Name}", parameter.Line), false, null, parameter.Line)).ToList();
     var isFunction = procedure.Kind is VbsProcedureKind.Function or VbsProcedureKind.PropertyGet;
     var returns = isFunction ? Contract(contracts, $"{key}.return", procedure.Line) : null;
     var body = Statements(procedure.Body);
+    var own = new HashSet<string>(seen.Concat(procedure.Body.SelectMany(Locals)).Concat(procedure.Parameters.Select(parameter => parameter.Name)).Append(procedure.Name), StringComparer.OrdinalIgnoreCase);
+    var resized = procedure.Body.SelectMany(Resized).Where(name => own.Add(name.Name)).Select(name => new VbaVariable(name.Name, null, true, [], name.Line)).ToList();
     if (outer is not null) {
-      var known = new HashSet<string>(outer.Concat(procedure.Body.SelectMany(Locals)).Concat(procedure.Parameters.Select(parameter => parameter.Name)).Append(procedure.Name), StringComparer.OrdinalIgnoreCase);
+      var known = new HashSet<string>(outer.Concat(procedure.Body.SelectMany(Locals)).Concat(procedure.Parameters.Select(parameter => parameter.Name)).Append(procedure.Name).Concat(resized.Select(variable => variable.Name)), StringComparer.OrdinalIgnoreCase);
       var undeclared = procedure.Body.SelectMany(Assigned).Where(name => known.Add(name.Name)).Select(name => new VbaVariable(name.Name, null, false, [], name.Line)).ToList();
       if (undeclared.Count > 0)
         body.Insert(0, new VbaDim(undeclared, undeclared[0].Line));
     }
 
+    if (resized.Count > 0)
+      body.Insert(0, new VbaDim(resized, resized[0].Line));
     return new VbaProcedure(procedure.IsPublic, isFunction, procedure.Name, parameters, returns, false, body, procedure.Line);
   }
 
@@ -199,11 +216,54 @@ internal static class VBScriptClassic {
   /// <summary>A statement as the classic statements it is, or the unsupported one it refuses.</summary>
   private static IEnumerable<VbaStatement> Converted(VbsStmt statement) {
     try {
-      return statement is VbsForEachStmt loop ? ForEach(loop) : [Statement(statement)];
+      return statement switch {
+        VbsForEachStmt loop => ForEach(loop),
+        VbsConstDecl constants => [.. constants.Constants.Select(constant => new VbaLocalConst(constant.Name, null, Constant(constant.Value), constant.Line))],
+        VbsWithStmt block => With(block),
+        _ => [Statement(statement)]
+      };
     } catch (Refused refused) {
       return [new VbaUnsupported(refused.Construct, refused.Line)];
     }
   }
+
+  /// <summary>The subjects of the <c>With</c> blocks the conversion is in, the innermost on top (#1881).</summary>
+  [ThreadStatic]
+  private static Stack<VbaExpr>? _with;
+
+  /// <summary>
+  /// <c>With subject</c> (#1881): the statements of its body, in which a member with nothing before it is
+  /// one of the subject. A member of the host or of <c>Err</c>, which the frontend takes by name, is the
+  /// subject as written; any other subject is evaluated once, at the <c>With</c>, into a holder of the
+  /// procedure that the block declares.
+  /// </summary>
+  private static IEnumerable<VbaStatement> With(VbsWithStmt block) {
+    var subject = Expression(block.Subject);
+    var statements = new List<VbaStatement>();
+    if (!ByName(block.Subject)) {
+      var holder = $"plyWith{block.Line}_{block.Column}";
+      statements.Add(new VbaDim([new VbaVariable(holder, null, false, [], block.Line)], block.Line));
+      statements.Add(new VbaSet(new VbaName(holder, "", block.Line), subject, block.Line));
+      subject = new VbaName(holder, "", block.Line);
+    }
+
+    _with ??= new();
+    _with.Push(subject);
+    try {
+      statements.AddRange(Statements(block.Body));
+    } finally {
+      _with.Pop();
+    }
+
+    return statements;
+  }
+
+  /// <summary>Whether a subject is a member of <c>WScript</c> or <c>Err</c>, which the frontend takes by its name, not as a value.</summary>
+  private static bool ByName(VbsExpr subject) => subject switch {
+    VbsMemberExpr member => ByName(member.Target),
+    VbsIdentExpr name => name.Name.Equals("WScript", StringComparison.OrdinalIgnoreCase) || name.Name.Equals("Err", StringComparison.OrdinalIgnoreCase),
+    _ => false
+  };
 
   /// <summary><c>For Each item In collection</c>: the counter and the holder of the collection declared, then the loop over it.</summary>
   private static IEnumerable<VbaStatement> ForEach(VbsForEachStmt loop) {
@@ -216,7 +276,6 @@ internal static class VBScriptClassic {
   }
 
   private static VbaStatement Statement(VbsStmt statement) => statement switch {
-    VbsConstDecl constant => new VbaLocalConst(constant.Name, null, Constant(constant.Value), constant.Line),
     VbsDimDecl dim => new VbaDim([.. dim.Variables.Select(variable => Variable(variable))], dim.Line),
     // The parser reports a ReDim without a bound, as cscript does.
     VbsReDimStmt redim
@@ -266,6 +325,8 @@ internal static class VBScriptClassic {
     VbsCallOrIndexExpr call => new VbaCall(Expression(call.Target), [.. call.Arguments.Select(Expression)], call.Line),
     VbsMemberExpr member => new VbaMember(Expression(member.Target), member.Member, member.Line),
     VbsParenExpr parenthesized => new VbaParenthesized(Expression(parenthesized.Inner), parenthesized.Line),
+    // cscript refuses a member with nothing before it outside a With: "Invalid or unqualified reference".
+    VbsWithExpr outside => _with is { Count: > 0 } subjects ? subjects.Peek() : throw new Refused("a member with no object before it outside a With block", outside.Line),
     _ => new VbaNew(((VbsNewExpr)expression).ClassName, expression.Line)
   };
 

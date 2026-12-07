@@ -580,6 +580,10 @@ internal sealed partial class FunctionLowering {
     if (a.IsBytes && b.IsBytes)
       return this.Effect(this.Helpers.BytesEqual(left.Value, right.Value));
 
+    // A named tuple equals the tuple of its fields (#2099).
+    if (left.Type.Kind == PyKind.Tuple || right.Type.Kind == PyKind.Tuple)
+      (left, right) = (this.AsTuple(left), this.AsTuple(right));
+
     // A set equals a frozenset of the same elements.
     if (left.Type != right.Type && !(left.Type.Kind == PyKind.List && right.Type.Kind == PyKind.List && PyTypes.Join(left.Type, right.Type) is not null)
         && !(left.Type.Kind == PyKind.Set && right.Type.Kind == PyKind.Set && left.Type.Element == right.Type.Element))
@@ -587,6 +591,12 @@ internal sealed partial class FunctionLowering {
 
     return this.SameTypeEquality(node, left.Value, right.Value, left.Type);
   }
+
+  /// <summary>A named tuple as the tuple of its fields; any other value as it is.</summary>
+  private (IrExpr Value, PyType Type) AsTuple((IrExpr Value, PyType Type) value)
+    => value.Type is { Kind: PyKind.Object, Class: { Kind: ClassKind.NamedTuple } record } && record.Method(NamedTupleMembers.AsTuple) is { } fields
+      ? (this.Effect(MethodCall(PyTypes.Ir(fields.Returns), record.IrMethods[NamedTupleMembers.AsTuple], value.Value, [], false)), fields.Returns)
+      : value;
 
   /// <summary>Python's <c>==</c> of two values of one type.</summary>
   private IrExpr SameTypeEquality(PyNode node, IrExpr left, IrExpr right, PyType type) {
