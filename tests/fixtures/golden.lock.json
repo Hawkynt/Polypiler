@@ -8148,18 +8148,18 @@
     },
     {
       "path": "tests/fixtures/python/golden/translations/types.csharp.golden",
-      "sha256": "39445b2dfd6f753198f0c74c9d1ee4332ed6e0e1b10a7c13890385ec6f4d8450",
-      "bytes": 70498
+      "sha256": "42993832ee6c1f292e5a4bebdac5ebc750938e1c34e9b0558e0bbcbb7933daea",
+      "bytes": 79161
     },
     {
       "path": "tests/fixtures/python/golden/translations/types.javascript.golden",
-      "sha256": "b9558359b5b949765b840f1fe3747e1f950b8fc125e787c74c1b5e87560bddfa",
-      "bytes": 71029
+      "sha256": "47c1f973ad6f9f829136156e61ee1052151d02df42e1db3fab6317c04914ad4a",
+      "bytes": 78446
     },
     {
       "path": "tests/fixtures/python/golden/translations/types.python.golden",
-      "sha256": "42bd0cd4b88ccd520c9ff0d6619e5ce2a0dc5c427362afef2d38ecd445053cab",
-      "bytes": 66309
+      "sha256": "6eb69b6842490e7333e1352e207b5fcce0ba5e6bbde61d46aef8bb3bb6686b6c",
+      "bytes": 74150
     },
     {
       "path": "tests/fixtures/python/listmethods/golden/listmethods.golden",
