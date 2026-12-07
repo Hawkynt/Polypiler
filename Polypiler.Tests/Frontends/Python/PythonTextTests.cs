@@ -68,9 +68,9 @@ public sealed class PythonTextTests {
   [TestCase("repr(n, n)", "error PLY1822: string operation 'repr(n, n)' is not supported")]
   [TestCase("repr(s=n)", "error PLY1822: string operation 'repr(s=n)' is not supported")]
   [TestCase("ascii(n)", "error PLY1822: string operation 'ascii(n)' is not supported")]
-  [TestCase("repr([n])", "error PLY1822: string operation 'repr() of a value of the type list[int]' is not supported")]
-  [TestCase("str([n])", "error PLY1822: string operation 'str() of a value of the type list[int]' is not supported")]
-  [TestCase("f'{[n]}'", "error PLY1822: string operation 'str() of a value of the type list[int]' is not supported")]
+  [TestCase("repr({n: n})", "error PLY1822: string operation 'repr() of a value of the type dict[int, int]' is not supported")]
+  [TestCase("str({n: n})", "error PLY1822: string operation 'str() of a value of the type dict[int, int]' is not supported")]
+  [TestCase("f'{ {n: n} }'", "error PLY1822: string operation 'str() of a value of the type dict[int, int]' is not supported")]
   [TestCase("f'{(n, n)!r}'", "error PLY1822: string operation 'repr() of a value of the type tuple[int, int]' is not supported")]
   [TestCase("t'{n}'", "error PLY1822: string operation 't-string' is not supported")]
   public void AFormOutsideTheScope_IsRefused(string body, string diagnostic)
