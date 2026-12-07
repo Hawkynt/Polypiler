@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 using System.Collections.Generic;
+using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Backends.JavaScript;
 
@@ -65,10 +66,11 @@ internal static partial class JavaScriptHelpers {
         if ($fileKind(path) === 2) throw new IoError("Is a directory", 4, path);
       }
       """,
-    "$fileError" => """
+    // The kinds are the numbers of IrIoErrorKind, taken from it so that an appended kind cannot shift them.
+    "$fileError" => $$"""
       function $fileError(error, path) {
         @const code = error.code;
-        @const kind = code === "ENOENT" ? 1 : code === "EACCES" || code === "EPERM" ? 2 : code === "EEXIST" ? 3 : code === "EISDIR" ? 4 : code === "ENOTDIR" ? 5 : code === "ENOTEMPTY" ? 7 : 0;
+        @const kind = code === "ENOENT" ? {{(int)IrIoErrorKind.NotFound}} : code === "EACCES" || code === "EPERM" ? {{(int)IrIoErrorKind.PermissionDenied}} : code === "EEXIST" ? {{(int)IrIoErrorKind.AlreadyExists}} : code === "EISDIR" ? {{(int)IrIoErrorKind.IsADirectory}} : code === "ENOTDIR" ? {{(int)IrIoErrorKind.NotADirectory}} : code === "ENOTEMPTY" ? {{(int)IrIoErrorKind.DirectoryNotEmpty}} : {{(int)IrIoErrorKind.Other}};
         return new IoError(error.message, kind, path);
       }
       """,

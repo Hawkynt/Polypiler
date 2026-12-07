@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+using Polypiler.Core.IR;
+
 namespace Polypiler.Core.Backends.CSharp;
 
 /// <summary>
@@ -101,9 +103,8 @@ public static class CSharpHostFiles {
     """;
 
   /// <summary>
-  /// The host-neutral error of the IR: an <c>IOException</c> with the kind - 0 other, 1 not found, 2
-  /// permission denied, 3 already exists, 4 is a directory, 5 not a directory, 6 invalid data, 7 directory
-  /// not empty - and the path, with the three constructors every library class has.
+  /// The host-neutral error of the IR: an <c>IOException</c> with the kind, the number of its
+  /// <see cref="IrIoErrorKind"/>, and the path, with the three constructors every library class has.
   /// </summary>
   public const string IoError = """
     public sealed class IoError : global::System.IO.IOException {
@@ -141,7 +142,7 @@ public static class CSharpHostFiles {
   /// not allow <c>NotSupportedException</c>; every failure of the host is an <c>IoError</c>.
   /// <c>Input</c> is standard input, read as UTF-8 with its line ends untranslated (#1844).
   /// </summary>
-  public const string HostFile = """
+  public static readonly string HostFile = $$"""
     public sealed class HostFile {
 
       private readonly global::System.IO.Stream stream;
@@ -235,7 +236,7 @@ public static class CSharpHostFiles {
       public static void RemoveDirectory(string path) {
         Directory(path);
         if (global::System.IO.Directory.GetFileSystemEntries(path).Length > 0)
-          throw new IoError(7, path, "Directory not empty");
+          throw new IoError({{(int)IrIoErrorKind.DirectoryNotEmpty}}, path, "Directory not empty");
 
         try {
           global::System.IO.Directory.Delete(path);
