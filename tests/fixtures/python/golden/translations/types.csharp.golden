@@ -36,7 +36,7 @@
   "outputs": [
     {
       "path": "types.cs",
-      "sha256": "ac842061ea3c0db9bb34499482fff53f51f6e066cc3673314cafbc852d8deba4",
+      "sha256": "7277ce7428c5d9837f3a81ea62e00570a0bfd766423d58d9f6c56227abf000b4",
       "role": "source"
     }
   ],
@@ -183,8 +183,11 @@
     }
   ],
   "intrinsics": [
+    "INTRINSICS.FormatEcma",
     "INTRINSICS.IsFinite",
     "INTRINSICS.IsInfinity",
+    "INTRINSICS.RotateLeft",
+    "INTRINSICS.StrConcat",
     "INTRINSICS.StrLength",
     "INTRINSICS.StrNextCodePoint"
   ],
@@ -262,6 +265,8 @@ public enum Method : long {
   BWDIF = 1,
   GREEDY_HM = 2
 }
+
+public readonly record struct Tuple1(long Item0, long Item1);
 
 public sealed class Point {
 
@@ -375,6 +380,38 @@ public sealed class Pair {
     this.left = checked((long)left);
     this.right = checked((long)right);
   }
+
+  public string __repr__() => string.Concat(string.Concat(string.Concat(string.Concat(string.Concat(string.Concat("Pair(", "left="), this.left.ToString(global::System.Globalization.CultureInfo.InvariantCulture)), ", "), "right="), this.right.ToString(global::System.Globalization.CultureInfo.InvariantCulture)), ")");
+
+  public global::System.Numerics.BigInteger __len__() => (global::System.Numerics.BigInteger)2L;
+
+  public Tuple1 _as_tuple() => new Tuple1(this.left, this.right);
+
+  public static Pair _make(global::System.Collections.Generic.List<global::System.Numerics.BigInteger> values) {
+    if ((long)values.Count != 2L) {
+      throw new global::System.InvalidCastException(string.Concat("Expected 2 arguments, got ", ((long)values.Count).ToString(global::System.Globalization.CultureInfo.InvariantCulture)));
+    }
+    return new Pair(@types.PyListGet_list_bigint(values, 0), @types.PyListGet_list_bigint(values, 1));
+  }
+
+  public global::System.Collections.Generic.Dictionary<string, global::System.Numerics.BigInteger> _asdict() => @types.PyDictOf2_map_str__bigint__insertion("left", (global::System.Numerics.BigInteger)this.left, "right", (global::System.Numerics.BigInteger)this.right);
+
+  public global::System.Numerics.BigInteger __getitem__(global::System.Numerics.BigInteger i) {
+    if ((i == (global::System.Numerics.BigInteger)0L) || (i == (global::System.Numerics.BigInteger)(-2L))) {
+      return (global::System.Numerics.BigInteger)this.left;
+    }
+    if ((i == (global::System.Numerics.BigInteger)1L) || (i == (global::System.Numerics.BigInteger)(-1L))) {
+      return (global::System.Numerics.BigInteger)this.right;
+    }
+    throw new global::System.IndexOutOfRangeException("tuple index out of range");
+  }
+
+  public global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> __iter__() {
+    yield return (global::System.Numerics.BigInteger)this.left;
+    yield return (global::System.Numerics.BigInteger)this.right;
+  }
+
+  public global::System.Numerics.BigInteger __hash__() => (global::System.Numerics.BigInteger)@types.PyHashTuple_tuple_int__int_(new Tuple1(this.left, this.right));
 
   public bool __eq__(Pair other) => global::System.Object.ReferenceEquals(this, other) || ((true && (this.left == other.left)) && (this.right == other.right));
 
@@ -796,6 +833,30 @@ public static class @types {
 
   internal static bool PyRich_types_Money_types_Money_Eq(Money v, Money w) => v.__eq__(w);
 
+  internal static long PyHashInt(global::System.Numerics.BigInteger x) {
+    unchecked {
+      var m = (long)(ulong)((((x < (global::System.Numerics.BigInteger)0L) ? -x : x) % (global::System.Numerics.BigInteger)2305843009213693951L) & ulong.MaxValue);
+      if (x < (global::System.Numerics.BigInteger)0L) {
+        return (m == 1L) ? -2L : (0L - m);
+      }
+      return m;
+    }
+  }
+
+  internal static long PyHashTuple_tuple_int__int_(Tuple1 t) {
+    unchecked {
+      ulong acc = 2870177450012600261;
+      acc = acc + ((ulong)PyHashInt((global::System.Numerics.BigInteger)t.Item0) * 14029467366897019727UL);
+      acc = global::System.Numerics.BitOperations.RotateLeft(acc, 31);
+      acc = acc * 11400714785074694791UL;
+      acc = acc + ((ulong)PyHashInt((global::System.Numerics.BigInteger)t.Item1) * 14029467366897019727UL);
+      acc = global::System.Numerics.BitOperations.RotateLeft(acc, 31);
+      acc = acc * 11400714785074694791UL;
+      acc = acc + 2870177450013471924UL;
+      return (acc == 18446744073709551615UL) ? 1546275796L : (long)acc;
+    }
+  }
+
   internal static double PyFloatOfInt(global::System.Numerics.BigInteger a) {
     var result = BigToDouble(a);
     if (global::System.Double.IsInfinity(result)) {
@@ -1017,6 +1078,13 @@ public static class @types {
     }
   }
 
+  internal static global::System.Collections.Generic.Dictionary<string, global::System.Numerics.BigInteger> PyDictOf2_map_str__bigint__insertion(string k0, global::System.Numerics.BigInteger v0, string k1, global::System.Numerics.BigInteger v1) {
+    var map = new global::System.Collections.Generic.Dictionary<string, global::System.Numerics.BigInteger>();
+    map[k0] = v0;
+    map[k1] = v1;
+    return map;
+  }
+
   internal static double BigToDouble(global::System.Numerics.BigInteger value) {
     global::System.Numerics.BigInteger magnitude = global::System.Numerics.BigInteger.Abs(value);
     byte[] bytes = magnitude.ToByteArray();
@@ -1052,17 +1120,17 @@ public static class @types {
   "schemaVersion": 1,
   "module": "types",
   "summary": {
-    "places": 231,
+    "places": 260,
     "levels": {
-      "exact": 160,
-      "nominal": 61,
+      "exact": 179,
+      "nominal": 71,
       "shape": 0,
       "optional": 10,
       "union": 0,
       "variant": 0
     },
     "certainty": {
-      "proven": 231,
+      "proven": 260,
       "contextual": 0,
       "guarded": 0,
       "dynamic": 0
@@ -2171,6 +2239,182 @@ public static class @types {
       "variants": []
     },
     {
+      "name": "Pair.__repr__",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Pair.__len__",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Pair._as_tuple",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 0,
+          "nominal": 2,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Pair._make",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Pair._asdict",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Pair.__getitem__",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 2,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Pair.__iter__",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Pair.__hash__",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
       "name": "MyError.__init__",
       "counts": {
         "places": 2,
@@ -2448,6 +2692,50 @@ public static class @types {
         },
         "certainty": {
           "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyHashInt",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyHashTuple_tuple_int__int_",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 2,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 0
@@ -2800,6 +3088,28 @@ public static class @types {
         },
         "certainty": {
           "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyDictOf2_map_str__bigint__insertion",
+      "counts": {
+        "places": 6,
+        "levels": {
+          "exact": 6,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 6,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 0

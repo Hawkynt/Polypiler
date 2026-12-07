@@ -47,7 +47,7 @@ prices `Neg` above the original keeps the original.
 
 ## How it is proven
 
-`exhaustive-8bit+smt-bitvector`: every integer rule × contract × signedness over all 8-bit values, the same obligations at 16, 32 and 64 bit and the floating-point rules on `f32` by [#71](https://github.com/Hawkynt/Polypiler/issues/71) (a work budget per obligation). A rule whose obligation fails or times out is not registered for that type (`not applied: proof work limit`).
+`exhaustive-8bit+smt-bitvector`: every integer rule × contract × signedness over all 8-bit values, the same obligations at 16, 32 and 64 bit and the floating-point rules on `f32` by [#71](https://github.com/Hawkynt/Polypiler/issues/71) (a work budget per obligation). A rule whose obligation fails or times out is not registered for that type (a `not applied (proof)` remark with the detail `proof work limit`).
 
 ## When it must not fire
 

@@ -72,7 +72,7 @@ the index type. Nothing about the body's effects is required: the body is kept a
 equality of the exit conditions, discharged by SMT on one symbolic iteration under the provenance and
 divisibility facts (`RangeFact`, `AliasFact` obligations); bounded `exhaustive` interpretation for
 distances 0..4 elements. A failed, unknown or out-of-work obligation (a work budget each) leaves the IR
-unchanged and reports `not applied: proof work limit` or the failing precondition.
+unchanged and reports a `not applied (proof)` remark with the detail `proof work limit` or the failing precondition.
 
 ## When it must not fire
 

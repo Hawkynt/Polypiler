@@ -17,7 +17,13 @@ public enum LicenceSource {
   Override,
 
   /// <summary>The nearest licence file.</summary>
-  LicenceFile
+  LicenceFile,
+
+  /// <summary>
+  /// A declaration an adapter audit backs with a third-party notice of the file's repository: the
+  /// file's terms come from that notice, not from the repository's licence file.
+  /// </summary>
+  Notice
 
 }
 
@@ -125,6 +131,10 @@ public sealed class LicenceDetector(LicencePolicy policy, LicenceTexts texts) {
       return Parsed(entry.Licence, LicenceSource.Override);
     return this.FromLicenceFile(root, file, declared);
   }
+
+  /// <summary>The detection of a declared licence an adapter audit backs with a notice (<see cref="LicenceSource.Notice"/>).</summary>
+  /// <param name="licence">The declared licence, an SPDX expression.</param>
+  public static LicenceDetection FromNotice(string licence) => Parsed(licence, LicenceSource.Notice);
 
   private static LicenceDetection Parsed(string licence, LicenceSource source) {
     try {

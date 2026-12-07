@@ -28,11 +28,11 @@ public sealed class BinarySpecFamilyTests {
   private static readonly string _fixtures = Path.Combine(_root, "tests", "fixtures", "spec", "binary");
 
   /// <summary>
-  /// The base document the rule tests edit: the token table of <c>spec/</c>, and for the instruction table its
-  /// four-row form in <c>tests/fixtures/spec/binary/valid/</c>, whose line numbers do not move with the full
-  /// 256-row table of <c>spec/</c> (#1018).
+  /// The base document the rule tests edit: the short form of each table in <c>tests/fixtures/spec/binary/valid/</c>,
+  /// whose line numbers do not move with the full tables of <c>spec/</c> - the 256 instructions (#1018) and the
+  /// 77 tokens (#1008).
   /// </summary>
-  private static string Seed(string path) => File.ReadAllText(path == Instructions ? Path.Combine(_fixtures, "valid", path) : Repository(path));
+  private static string Seed(string path) => File.ReadAllText(Path.Combine(_fixtures, "valid", path));
 
   private static string Repository(string path) => Path.Combine(_root, "spec", path);
 
@@ -87,13 +87,16 @@ public sealed class BinarySpecFamilyTests {
     Assert.That((validation.Documents, validation.Diagnostics.Count), Is.EqualTo((3, 0)));
   }
 
+  /// <summary>The short token table holds rows of the full one of <c>spec/</c>, so the rule tests edit real tokens.</summary>
   [Test]
-  public void ValidTokenFixture_IsACopyOfTheSeedDocument()
-    => Assert.That(File.ReadAllText(Path.Combine(_fixtures, "valid", Tokens)), Is.EqualTo(File.ReadAllText(Repository(Tokens))));
+  public void ValidTokenFixture_RowsAreRowsOfTheRepositoryTable() {
+    static string[] Rows(string text) => [.. text.Split('\n').Where(line => line.StartsWith("    - {value:", StringComparison.Ordinal))];
+    Assert.That(Rows(Seed(Tokens)), Is.SubsetOf(Rows(File.ReadAllText(Repository(Tokens)))).And.Not.Empty);
+  }
 
   /// <summary>
-  /// Test design 1 and 2: the token table and the four-row instruction table the rule tests edit; the full table of
-  /// <c>spec/</c>, which names its tests, is validated in the repository by <see cref="RepositorySpecTree_HasNoBinaryErrors"/>.
+  /// Test design 1 and 2: the short token and instruction tables the rule tests edit; the full tables of
+  /// <c>spec/</c>, which name their tests, are validated in the repository by <see cref="RepositorySpecTree_HasNoBinaryErrors"/>.
   /// </summary>
   [TestCase(Instructions)]
   [TestCase(Tokens)]

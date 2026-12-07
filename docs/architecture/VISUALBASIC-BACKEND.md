@@ -125,6 +125,7 @@ chooses by language version and framework:
 | `Math.Min`, `Math.Max` ordering -0 before +0 | .NET Core 3.0 | `PlyMin`, `PlyMax` |
 | the shortest text of a `Double` (`ToString` in the invariant culture) | .NET Core 3.0 | refused, `PLY2657` |
 | `Trim`, `TrimStart`, `TrimEnd` of `Char.IsWhiteSpace` | .NET Framework 4 | refused, `PLY2657` |
+| a closed tagged union as an `Object` (`TypeOf … Is`, `DirectCast`) | every version | refused, `PLY2656` |
 
 | IR | Visual Basic .NET |
 | --- | --- |
@@ -135,6 +136,7 @@ chooses by language version and framework:
 | floating point to integer | `PlySat<T>` (truncated, saturated, 0 for a NaN) or `PlyFix<T>` (truncated, an `OverflowException` for a NaN or outside the type) |
 | a step or an assignment as a value, a throw as a value | `PlyStep`, `PlyStepChk`, `PlyBind`, `PlyThrow(Of T)` |
 | a test of an exception's class | `TypeOf e Is T` |
+| closed tagged union `union<…>` (#1604) | `Object` under `Option Strict On`: `IrUnionOf` is `CObj(v)`; the tag `PlyUnionTag<n>(u)`, the first member `TypeOf u Is T`, `Nothing` the member that may be `Nothing`; a tested payload `DirectCast(u, T)`, an untested one `PlyUnionAs<n>_<m>(u)`, which throws an `InvalidCastException` for another member; `=`/`<>` `PlyUnionEquals<n>` (the same member, a number by `=`, a string ordinally, an object by identity) |
 | `&&`, `||`, conditional | `AndAlso`, `OrElse`, `If(c, a, b)` |
 | loops, `continue` of a `for` with a step, switch, `break` | `Do … Loop`, a `GoTo` to a label before the step, `Select Case` with `Case Else` last, `Exit Do` / `Exit Select` |
 | try, catch with filter, finally, throw, rethrow | `Try`, `Catch e As T When c`, `Finally`, `Throw`, `Throw` |
@@ -148,7 +150,9 @@ conversion that keeps the low bits through `PlyWrap<T>` of the two's complement,
 shift of a signed value through `PlyShrU`, a step through `PlyStepWrap`.
 
 Refused: classes of the module's own and interfaces, the dynamic type, foreign functions, structs
-without fields (`PLY2656`), and the string operations of ECMA-262 (split, pad) (`PLY2657`).
+without fields, a union whose members an `Object` does not tell apart (two of one .NET type, or two
+that may be `Nothing`) (`PLY2656`), `=` of a union with a struct member, as in the C# backend, and
+the string operations of ECMA-262 (split, pad) (`PLY2657`).
 
 ### Verification of Visual Basic .NET
 
