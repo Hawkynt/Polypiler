@@ -160,6 +160,36 @@ internal sealed partial class VbaLowerer {
   };
 
   /// <summary>
+  /// Whether the module passes a fixed-size array to one of its procedures (#1886): its <c>Variant</c>
+  /// parameter then holds the array, as it holds a dynamic one.
+  /// </summary>
+  private static bool PassesFixedArray(VbaModule parsed) {
+    var procedures = parsed.Declarations.OfType<VbaProcedure>()
+      .Concat(parsed.Declarations.OfType<VbaClassDeclaration>().SelectMany(type => type.Members)).ToList();
+    var fixedArrays = new HashSet<string>(procedures.SelectMany(procedure => Dims(procedure.Body)).SelectMany(dim => dim.Variables)
+      .Concat(parsed.Declarations.OfType<VbaVariableDeclaration>().SelectMany(declaration => declaration.Variables))
+      .Where(variable => variable.Bounds.Count > 0).Select(variable => variable.Name), StringComparer.OrdinalIgnoreCase);
+    if (fixedArrays.Count == 0)
+      return false;
+    var names = new HashSet<string>(procedures.Select(procedure => procedure.Name), StringComparer.OrdinalIgnoreCase);
+    return Passes(parsed);
+
+    bool Calls(VbaExpr target) => target is VbaMember || target is VbaName { Name: var name } && names.Contains(name);
+
+    bool Passed(IReadOnlyList<VbaExpr> arguments) => arguments.Any(argument => argument is VbaName { Name: var name } && fixedArrays.Contains(name));
+
+    // A call of a procedure of the module, or of a member of an object, with a fixed array as an argument.
+    bool Passes(object? node) => node switch {
+      null or string => false,
+      VbaCallStatement call when Calls(call.Target) && Passed(call.Arguments) => true,
+      VbaCall call when Calls(call.Target) && Passed(call.Arguments) => true,
+      System.Collections.IEnumerable items => items.Cast<object?>().Any(Passes),
+      _ => node.GetType().Namespace == typeof(VbaNode).Namespace
+        && node.GetType().GetProperties().Any(property => property.GetIndexParameters().Length == 0 && Passes(property.GetValue(node)))
+    };
+  }
+
+  /// <summary>
   /// Whether a part of the module's syntax can make an array a <c>Variant</c> holds: a call of
   /// <c>Array</c> or <c>Split</c>, or a <c>ReDim</c>.
   /// </summary>

@@ -470,7 +470,19 @@ inserting a key present keeps the key and replaces the value.
 - A **plain class** without bases, or of `object` alone, has the attributes `__init__` assigns to its receiver; a
   **`@dataclass`** (with `frozen`, `eq`, `slots`, `repr`) the annotated fields with their defaults, a
   constructor made from them that binds keyword arguments, and a field-wise `__eq__` unless `eq=False`;
-  a **`NamedTuple`** is a frozen dataclass. `@staticmethod`, `@property` and the methods `__eq__`,
+  a **`NamedTuple`** is a frozen dataclass that is also a tuple (#2099): its text is
+  `P(x=1, y='b')`, `len` its count of fields, a constant index (from the end too) reads a field, and
+  `a, b = p` takes it apart. `p._replace(b=v, a=w)` calls a method made for each set of keywords
+  the module uses; a keyword that names no field raises CPython's `TypeError`. Where every field has
+  one type, `P._make(xs)` takes a list (`TypeError` for a length that differs), `_asdict()` gives the
+  dict of the fields, and `p[i]` takes any `int` (`IndexError` past either end) and `p` iterates.
+  Where every field is a number, `p == (1, 2)` compares it with a tuple. Where every field is an
+  `int` or a `bool`, `hash(p)` is the hash of that tuple. These members are written as methods of
+  the class, and a `__repr__` or `__hash__` the class defines wins. The following are refused by name:
+  a method named `_replace`, `_make`, `_asdict`, `_fields`, `__new__` or `__init__` (CPython raises
+  `AttributeError`), `_fields` (a tuple of strs), `_replace` with `**` or by position
+  or of a named tuple declared in another module of the import, and an index that is not constant,
+  iteration, `_make` and `_asdict` over fields of several types. `@staticmethod`, `@property` and the methods `__eq__`,
   `__len__`, `__getitem__`, `__setitem__` are what `==`, `len`, `obj[i]`, `obj[i] = v` and
   `obj[i] += v` call, `__enter__` and `__exit__` what `with` calls. An attribute of a class holds a
   number, a str, bytes, a list, a tuple of numbers, an enum member or an object (#1759); a list stored

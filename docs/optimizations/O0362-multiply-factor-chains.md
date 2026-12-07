@@ -42,7 +42,7 @@ contracts is refused: an intermediate step can leave the type where the product 
 
 ## How it is proven
 
-`exhaustive-8bit+smt-bitvector`: all 256 values for the plan of `c mod 256`, and the emitted plan at its width by [#71](https://github.com/Hawkynt/Polypiler/issues/71) (a work budget per plan; proven plans are cached per `(c, w)`). Out of work, the multiplication stays (`not applied: proof work limit`).
+`exhaustive-8bit+smt-bitvector`: all 256 values for the plan of `c mod 256`, and the emitted plan at its width by [#71](https://github.com/Hawkynt/Polypiler/issues/71) (a work budget per plan; proven plans are cached per `(c, w)`). Out of work, the multiplication stays (a `not applied (proof)` remark with the detail `proof work limit`).
 
 ## When it must not fire
 

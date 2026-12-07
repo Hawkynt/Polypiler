@@ -18,6 +18,12 @@ namespace Polypiler.Tooling.Catalog.AdapterAudit;
 /// </summary>
 public sealed class AdapterAudit {
 
+  /// <summary>The folder, relative to the repository root, that holds one folder per adapter.</summary>
+  public const string AdaptersFolder = "spec/adapters";
+
+  /// <summary>The name of an adapter's audit file in its folder.</summary>
+  public const string FileName = "licence-audit.yaml";
+
   /// <summary>The name under which the tooling assembly carries <c>spec/schemas/adapter-audit.schema.json</c>.</summary>
   public const string SchemaResource = "adapter-audit.schema.json";
 
@@ -58,6 +64,19 @@ public sealed class AdapterAudit {
 
   /// <summary>The record of a path, or <see langword="null"/>; where two share one, the first.</summary>
   public AuditRecord? Record(string path) => this.Records.FirstOrDefault(record => record.Path == path);
+
+  /// <summary>Every adapter's audit below a repository root, ordered by path; none when the root has no <see cref="AdaptersFolder"/>.</summary>
+  /// <exception cref="AdapterAuditException">An audit cannot be read, is not YAML or breaks the schema (<c>PLY0950</c>).</exception>
+  public static IReadOnlyList<AdapterAudit> LoadAll(string root) {
+    var folder = System.IO.Path.Combine(root, AdaptersFolder.Replace('/', System.IO.Path.DirectorySeparatorChar));
+    return !Directory.Exists(folder)
+      ? []
+      : [.. Directory.EnumerateDirectories(folder)
+          .Select(adapter => System.IO.Path.Combine(adapter, FileName))
+          .Where(System.IO.File.Exists)
+          .Order(StringComparer.Ordinal)
+          .Select(Load)];
+  }
 
   /// <summary>Reads and checks an audit file against its schema.</summary>
   /// <exception cref="AdapterAuditException">The file cannot be read, is not YAML or breaks the schema (<c>PLY0950</c>).</exception>

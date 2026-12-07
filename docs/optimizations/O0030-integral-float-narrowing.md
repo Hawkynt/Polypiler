@@ -70,7 +70,7 @@ web including boundary conversions.
 
 ## How it is proven
 
-`range-facts+smt-bitvector`: the per-operation lemma is proven once by [#71](https://github.com/Hawkynt/Polypiler/issues/71) for `f32` (10 s budget) and checked for `f64` against exact rational arithmetic in the test; each web then needs only its range facts. If the lemma proof times out the pass registers no rule (`not applied: proof work limit`).
+`range-facts+smt-bitvector`: the per-operation lemma is proven once by [#71](https://github.com/Hawkynt/Polypiler/issues/71) for `f32` (10 s budget) and checked for `f64` against exact rational arithmetic in the test; each web then needs only its range facts. If the lemma proof times out the pass registers no rule (a `not applied (proof)` remark with the detail `proof work limit`).
 
 ## When it must not fire
 

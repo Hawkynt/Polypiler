@@ -64,7 +64,7 @@ lists for `Memory.Find`.
 
 ## How it is proven
 
-`exhaustive-16bit+smt-bitvector+structural`: the word test and the position formula are exhaustive for two 8-bit lanes and proven by [#71](https://github.com/Hawkynt/Polypiler/issues/71) for the other shapes with a a work budget each; running out of work removes that shape from the rule table (`not applied: proof work limit`). That the loop visits words in ascending order and stops at the first hit is structural.
+`exhaustive-16bit+smt-bitvector+structural`: the word test and the position formula are exhaustive for two 8-bit lanes and proven by [#71](https://github.com/Hawkynt/Polypiler/issues/71) for the other shapes with a a work budget each; running out of work removes that shape from the rule table (a `not applied (proof)` remark with the detail `proof work limit`). That the loop visits words in ascending order and stops at the first hit is structural.
 
 ## When it must not fire
 

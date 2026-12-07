@@ -9,6 +9,11 @@
     <ProjectReference Include="..\Polypiler.Core\Polypiler.Core.csproj" />
     <ProjectReference Include="..\Polypiler.Core.MachineSemantics\Polypiler.Core.MachineSemantics.csproj" />
     <PackageReference Include="LibObjectFile" Version="2.3.1" />
+    <PackageReference Include="YamlDotNet" Version="18.1.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\spec\binary\c64-basic-v2\tokens.yaml" LogicalName="Polypiler.Core.BinaryFormats.CbmBasic.c64-basic-v2.tokens.yaml" Link="CbmBasic\c64-basic-v2.tokens.yaml" />
   </ItemGroup>
 
 </Project>

@@ -6,8 +6,8 @@ using System.Globalization;
 
 namespace Polypiler.Core.BinaryFormats.CbmBasic;
 
-/// <summary>The diagnostics of the PRG loader, as <c>spec/diagnostics.yaml</c> registers them.</summary>
-public static class CbmBasicDiagnostics {
+/// <summary>The diagnostics of the PRG loader and the token codec, as <c>spec/diagnostics.yaml</c> registers them.</summary>
+public static partial class CbmBasicDiagnostics {
 
   /// <summary><c>PLY3900</c>: fewer than four bytes. Arguments: the file name, the length.</summary>
   [Diagnostic]

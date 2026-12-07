@@ -39,7 +39,7 @@ entry:
 
 ## How it is proven
 
-`range-facts+smt-bitvector`: each record is discharged by [#71](https://github.com/Hawkynt/Polypiler/issues/71) with a work budget; out of work the check stays (`not applied: proof work limit`).
+`range-facts+smt-bitvector`: each record is discharged by [#71](https://github.com/Hawkynt/Polypiler/issues/71) with a work budget; out of work the check stays (a `not applied (proof)` remark with the detail `proof work limit`).
 
 ## When it must not fire
 

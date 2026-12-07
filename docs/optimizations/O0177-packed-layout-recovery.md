@@ -61,7 +61,7 @@ copies between cells of the same layout, or constants, which are decomposed into
 `KnownBitsFact`/`RangeFact` for 4, and `smt-bitvector` per rewritten access (the extraction or
 insertion on the layout equals the original shift-and-mask expression on the word); `exhaustive-8bit`
 over all word values and inserted values for the nibble layout. A failed, unknown or out-of-work
-obligation (a work budget each) leaves the IR unchanged and reports `not applied: proof work limit` or the
+obligation (a work budget each) leaves the IR unchanged and reports a `not applied (proof)` remark with the detail `proof work limit` or the
 failing precondition.
 
 ## When it must not fire
