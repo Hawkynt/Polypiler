@@ -88,7 +88,8 @@ ADR 0012 answers with the contract: `VolatileContract.MayResize(effects, contrac
 
 O0140 and O0141 call `RuleContext.MayResize(id, accesses)` with the summary of the loads or stores
 they would replace (`IrEffectTable.Statements`). A refusal for a volatile access is reported as
-`O0141 not applied: a volatile access keeps its width ('F')`, and a refusal by the contract as above.
+`O0141 not applied: a volatile access keeps its width` with the reason code `volatility`, and a refusal
+by the contract as above, with the reason code `contract`.
 The passes over the legalized module move only pure code and drop only removable code. The effect
 model keeps both under every contract, so those passes need no question of their own.
 
