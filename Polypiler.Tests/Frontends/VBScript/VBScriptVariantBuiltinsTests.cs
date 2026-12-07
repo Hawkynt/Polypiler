@@ -67,8 +67,9 @@ public sealed class VBScriptVariantBuiltinsTests {
     new object?[] { "For Each x In Array(\"ab\", \"-\", \"x\") : For Each n In Array(2, \"3\", 0, 2.5) : F = F & \"[\" & String(n, x) & \"]\" : Next : Next", "[aa][aaa][][aa][--][---][][--][xx][xxx][][xx]", null },
     new object?[] { "On Error Resume Next : x = Array(\"\", -1, \"a\")\n n = String(2, x(0)) : F = F & Err.Number : Err.Clear\n n = String(x(1), x(2)) : F = F & Err.Number : Err.Clear\n n = String(x(1), \"a\") : F = F & Err.Number", "555", null },
     // A number is the code of the character as an Integer, of which the low byte counts, and Null is error 94, as Microsoft's cscript gives it; Wine's String takes strings alone.
-    new object?[] { "For Each x In Array(65, 321, CByte(66), 67.5) : F = F & String(2, x) : Next\n F = F & String(2, 321) & String(1, 255)", "AAAABBDDAA\u00ff", "Wine's String of a number is error 445" },
-    new object?[] { "On Error Resume Next : x = Array(Null, -191, 3, 65601)\n n = String(x(2), x(0)) : F = F & Err.Number : Err.Clear\n n = String(x(0), \"a\") : F = F & Err.Number : Err.Clear\n F = F & String(2, x(1)) & String(1, -1) & AscW(String(1, -256))\n n = String(2, x(3)) : F = F & Err.Number", "9494AA\u00ff06", "Wine's String of Null is error 445, of a Null count error 13" }
+    // A character past ASCII is shown by its code: cscript writes it in the console's code page, which the test cannot read back as the character.
+    new object?[] { "For Each x In Array(65, 321, CByte(66), 67.5) : F = F & String(2, x) : Next\n F = F & String(2, 321) & AscW(String(1, 255))", "AAAABBDDAA255", "Wine's String of a number is error 445" },
+    new object?[] { "On Error Resume Next : x = Array(Null, -191, 3, 65601)\n n = String(x(2), x(0)) : F = F & Err.Number : Err.Clear\n n = String(x(0), \"a\") : F = F & Err.Number : Err.Clear\n F = F & String(2, x(1)) & AscW(String(1, -1)) & AscW(String(1, -256))\n n = String(2, x(3)) : F = F & Err.Number", "9494AA25506", "Wine's String of Null is error 445, of a Null count error 13" }
   ];
 
   [TestCaseSource(nameof(_converted))]
