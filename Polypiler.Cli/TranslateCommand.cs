@@ -427,6 +427,7 @@ public sealed partial class TranslateCommand : ICliCommand {
       Prover = new Polypiler.Core.Verification.Proofs.SmtRecognitionProver()
     });
     IReadOnlyList<RuleApplication> applications = [.. specialized.Applications, .. result.Applications];
+    ReportRuleFailures(result, context);
     if (options.ContainsKey(ExplainOpt)) {
       foreach (var application in applications)
         context.Note($"{file}: opt {application}");
@@ -436,6 +437,15 @@ public sealed partial class TranslateCommand : ICliCommand {
     }
 
     return (result.Module, applications);
+  }
+
+  /// <summary>
+  /// Reports every rule whose check failed as the warning <c>PLY0401</c> (#1998): the rule was refused there and
+  /// the translation went on, but the failure is an internal error the user sees.
+  /// </summary>
+  internal static void ReportRuleFailures(OptimizationResult result, CliContext context) {
+    foreach (var failure in result.Remarks.OfType<RefusedRemark>().Where(remark => remark.Reason == RefusalReason.Error))
+      context.Report(Diagnostic.Create(OptimizerDiagnostics.RuleFailed, null, failure.Rule, failure.Site, failure.Detail));
   }
 
   /// <summary>The semantics tables of the dynamic languages, by the language a module names (<see cref="IrModule.DynamicSemantics"/>) and by the source language of the command.</summary>
