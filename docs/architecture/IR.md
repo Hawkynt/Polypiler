@@ -68,7 +68,7 @@ A conversion exists only where a `ConversionContract` was registered for that pa
 - how exact it is (`Exact`, `Rounded`, `Lossy`, `Partial`);
 - the operation that performs it.
 
-The registry carries no layers per type. The IR keeps a value's representation and the type a program observes as one `IrType` with a logical tag ([ADR 0011](../adr/0011-logical-type-tags.md)): `i64'Currency` is stored and computed as an `i64` and stays a `Currency` where it is printed, converted or boxed into a variant.
+The registry carries no layers per type. The IR keeps a value's representation and the type a program observes as one `IrType` with a logical tag ([ADR 0011](../adr/0011-logical-type-tags.md)): `i64'Currency` is stored and computed as an `i64` and stays a `Currency` where it is printed, converted or boxed into a variant. C#'s `char` is `u16'Char`: arithmetic computes on the `u16`, and the string operations take a character, or an array of them, as the code units they are; any other tag is no code unit.
 
 The registry refuses a request by throwing a `TypeRegistryException`, whose diagnostic gives the reason:
 
