@@ -166,7 +166,6 @@ public sealed class PythonRangeValueTests {
   [TestCase("    return len(range(n)[::1.5])\n", "a slice bound of the type float, which raises TypeError")]
   [TestCase("    return next(range(n))\n", "next of a value of the type range, which is no iterator")]
   [TestCase("    return len(tuple(range(n)))\n", "tuple of a value of the type range, whose length is not known")]
-  [TestCase("    xs = [1]\n    xs = range(n)\n    return len(xs)\n", "'f.xs' holds values of the types list[int] and range")]
   [TestCase("    r = range(n)\n    r.append(3)\n    return len(r)\n", "sequence operation 'append' of a value of the type range")]
   [TestCase("    return len(range(n) + [1])\n", "+ of the types range and list[int], which raises TypeError")]
   [TestCase("    return len(range(n) * 2)\n", "* of the types range and int, which raises TypeError")]
@@ -174,10 +173,9 @@ public sealed class PythonRangeValueTests {
   public void FormsOutsideTheSubset_AreRefused(string body, string diagnostic)
     => Assert.That(PythonSnippet.Refusals("def f(n: int) -> int:\n" + body), Has.Some.Contains(diagnostic));
 
-  /// <summary>A range never passes for a list: a parameter both reach has no one type yet (#2170), and a list[int] parameter, a declared contract, takes no range.</summary>
-  [TestCase("def g(xs):\n    return len(xs)\n\ndef f(n: int) -> int:\n    return g([1, 2]) * 10 + g(range(n))\n", "'g.xs' holds values of the types list[int] and range")]
+  /// <summary>A range never passes for a list: a list[int] parameter, a declared contract, takes no range; a place both reach unannotated is their union (#2170).</summary>
   [TestCase("def g(xs: list[int]) -> int:\n    return len(xs)\n\ndef f(n: int) -> int:\n    return g(range(n))\n", "'g(range(n))' gives a value of the type range where one of the type list[int] is held")]
-  public void ARangeWhereAListIsHeld_IsRefused(string source, string diagnostic)
+  public void ARangeWhereAListIsDeclared_IsRefused(string source, string diagnostic)
     => Assert.That(PythonSnippet.Refusals(source), Has.Some.Contains(diagnostic));
 
 }
