@@ -99,7 +99,8 @@ the host reach each language's own exceptions?
 3. **Errors are host-neutral.** A host operation that fails raises the library exception class
    `IrExceptionClass.IoError`. Its fields are:
    - a `Kind` of `IrIoErrorKind`: `NotFound`, `PermissionDenied`, `AlreadyExists`, `IsADirectory`,
-     `NotADirectory`, `InvalidData` (a byte that does not decode) and `Other`;
+     `NotADirectory`, `InvalidData` (a byte that does not decode), `ValueTooLarge` (POSIX's
+     `EOVERFLOW`), `InvalidArgument` (POSIX's `EINVAL`) and `Other`;
    - the `Path` it concerns, or none;
    - the platform's message.
 

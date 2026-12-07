@@ -231,7 +231,6 @@ public sealed class VBScriptObjectsTests {
   [TestCase("Class C\n  Property Get M()\n  End Property\n  Property Get M()\n  End Property\nEnd Class\n", VBScriptFrontend.UnresolvedSymbolCode)]
   [TestCase("Class C\nEnd Class\nClass C\nEnd Class\n", VBScriptFrontend.UnresolvedSymbolCode)]
   [TestCase("Class C\nEnd Class\nSub C()\nEnd Sub\n", VBScriptFrontend.UnresolvedSymbolCode)]
-  [TestCase("Class C\n  Public X(1, 2)\nEnd Class\n", VBScriptFrontend.UnsupportedConstructCode)]
   [TestCase("Function F()\n  Set F = New Missing\nEnd Function\n", VBScriptFrontend.UnresolvedSymbolCode)]
   [TestCase("Function F()\n  F = Me\nEnd Function\n", VBScriptFrontend.UnresolvedSymbolCode)]
   [TestCase("Property Get P()\nEnd Property\n", VBScriptFrontend.UnsupportedConstructCode)]

@@ -88,8 +88,9 @@ internal sealed partial class FunctionLowering {
   /// <c>finally</c> around all of it.
   /// </summary>
   private IEnumerable<IrStmt> Try(PyNode statement) {
-    if (this.Function.IsGenerator && statement.Nodes("handlers").Count > 0 && ScopeResolver.ContainsYield(statement.Nodes("body")))
-      throw this.Refuse(statement, PythonFrontend.EscapingFunctionDescriptor, SubsetCheck.Escaping(this.Function.Name) + " (a yield inside a try with except: #760)");
+    // A yield inside a try with handlers is rewritten by IteratorTries (#1883); one in a finally block no target's iterator takes.
+    if (this.Function.IsGenerator && ScopeResolver.ContainsYield(statement.Nodes("finalbody")))
+      throw this.Refuse(statement, PythonFrontend.EscapingFunctionDescriptor, SubsetCheck.Escaping(this.Function.Name) + " (a yield inside a finally block: #760)");
 
     var body = this.Statements(statement.Nodes("body"));
     var orelse = statement.Nodes("orelse");
@@ -231,12 +232,74 @@ internal sealed partial class FunctionLowering {
   private IEnumerable<IrStmt> NestedDefinition(PyNode statement) {
     var nested = this.Function.Nested[statement.Text("name")!];
     if (nested.IsGenerator)
-      throw this.Refuse(statement, PythonFrontend.EscapingFunctionDescriptor, SubsetCheck.Escaping(nested.Name) + " (a nested generator: #760)");
+      return [Assign(this.NestedLocal(nested), this.LiftedGenerator(statement, nested))];
 
     var lowering = new FunctionLowering(this._context, this._module, nested, this);
     var (parameters, body) = lowering.Body();
     var lambda = IrLambda.Of(parameters, PyTypes.Ir(nested.Returns), lowering._locals, body);
     return [Assign(this.NestedLocal(nested), lambda)];
+  }
+
+  /// <summary>
+  /// A nested generator (#1883): no target's lambda yields, so it becomes a function of the module whose
+  /// first parameters are the variables it captures, and the nested function a lambda that calls it with
+  /// their values. That is the generator Python runs only where those values cannot change after the
+  /// <c>def</c>: each is assigned before it and never after - a <c>def</c> stands in no loop (PLY1830) -
+  /// and the generator assigns none of them. It must not need the functions nested beside it either.
+  /// </summary>
+  private IrLambda LiftedGenerator(PyNode statement, FunctionModel nested) {
+    System.Exception Refused(string reason) => this.Refuse(statement, PythonFrontend.EscapingFunctionDescriptor, SubsetCheck.Escaping(nested.Name) + $" ({reason}: #760)");
+
+    if (nested.Nonlocals.Count > 0)
+      throw Refused("a nested generator that assigns a variable of the function around it");
+
+    var captured = new List<Variable>();
+    // A name of a comprehension or a lambda is bound in Bound; every other one the function finds.
+    foreach (var read in Names(nested.Body).Where(node => node.Kind == "Name" && !this._context.Bound.ContainsKey(node))) {
+      if (nested.BindsOwn(read.Text("id")!) || nested.Find(read.Text("id")!) is not { } variable || captured.Contains(variable))
+        continue;
+
+      if (!ReferenceEquals(this.Function.Own(variable.Name), variable))
+        throw Refused("a nested generator over a variable of a function further out");
+
+      captured.Add(variable);
+    }
+
+    foreach (var variable in captured)
+      if (this.AssignedAfter(variable, statement))
+        throw Refused("a nested generator over a variable assigned after it");
+
+    var lowering = new FunctionLowering(this._context, this._module, nested, this);
+    var captures = captured.Select(variable => lowering._variables[variable] = new IrLocal(this.Unique(variable.Name), PyTypes.Ir(variable.Type))).ToList();
+    var (parameters, body) = lowering.Body();
+    var result = lowering.ResultType();
+    if (IrClosures.Free([.. captures, .. parameters], lowering._locals, body).Count > 0)
+      throw Refused("a nested generator that calls a function nested beside it");
+
+    var name = this.Unique($"{this.Function.IrName}${nested.Name}");
+    this._context.Made.Add(new IrFunction(name, false, result, [.. captures, .. parameters], lowering._locals, body));
+    var arguments = parameters.Select(parameter => new IrLocal(this.Unique(parameter.Name), parameter.Type)).ToList();
+    var call = new IrCall(name, result, [.. captured.Select(variable => (IrExpr)Ref(this.Local(variable))), .. arguments.Select(argument => (IrExpr)Ref(argument))]);
+    return IrLambda.Of(arguments, result, [], Block(Return(call)));
+  }
+
+  /// <summary>The blocks of statements a statement holds: its bodies, its handlers' and its cases'.</summary>
+  private static IEnumerable<IReadOnlyList<PyNode>> Blocks(PyNode statement)
+    => new[] { statement.Nodes("body"), statement.Nodes("orelse"), statement.Nodes("finalbody") }
+      .Concat(statement.Nodes("handlers").Select(handler => handler.Nodes("body")))
+      .Concat(statement.Nodes("cases").Select(matchCase => matchCase.Nodes("body")));
+
+  /// <summary>Every node of the expressions of statements, comprehensions and lambdas included, not those of the functions nested in them.</summary>
+  private static IEnumerable<PyNode> Names(IReadOnlyList<PyNode> statements)
+    => statements.Where(statement => statement.Kind != "FunctionDef")
+      .SelectMany(statement => ScopeResolver.Expressions(statement).SelectMany(expression => ScopeResolver.Walk(expression, true)).Concat(Blocks(statement).SelectMany(Names)));
+
+  /// <summary>Whether the function assigns a variable at or after a statement, or a function nested in it does through <c>nonlocal</c>.</summary>
+  private bool AssignedAfter(Variable variable, PyNode statement) {
+    bool After(PyNode node) => node.Line > statement.Line || (node.Line == statement.Line && node.Column >= statement.Column);
+    var stores = Names(this.Function.Body).Where(node => node.Kind == "Name" && node.Node("ctx")?.Kind is "Store" or "Del"
+      && node.Text("id") == variable.Name && !this._context.Bound.ContainsKey(node));
+    return stores.Any(After) || this.Function.Nested.Values.Any(other => other.Nonlocals.Contains(variable.Name));
   }
 
 }

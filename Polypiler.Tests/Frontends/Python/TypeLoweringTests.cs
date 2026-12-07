@@ -212,10 +212,10 @@ public sealed class TypeLoweringTests {
       Assert.That(PythonSnippet.Refusals(source), Has.Some.Contains(diagnostic));
   }
 
+  /// <summary>A yield inside a try with handlers is imported (#1883); the hinted iterator keeps its type.</summary>
   [Test]
-  public void YieldInsideATryWithHandlers_IsRefused()
-    => Assert.That(PythonSnippet.Refusals("from typing import Iterator\n\ndef g(n: int) -> Iterator[int]:\n    try:\n        yield n\n    except ValueError:\n        pass\n\ndef f(n: int) -> int:\n    return sum(g(n))\n"),
-      Has.Some.Contains("error PLY1832: the function value 'g' escapes, or 'g' is a generator or coroutine").And.Contains("(a yield inside a try with except: #760)"));
+  public void YieldInsideATryWithHandlers_IsImported()
+    => Assert.That(PythonSnippet.Run("from typing import Iterator\n\ndef g(n: int) -> Iterator[int]:\n    try:\n        yield n\n    except ValueError:\n        pass\n\ndef f(n: int) -> int:\n    return sum(g(n))\n", "f", 4L), Is.EqualTo("int 4"));
 
   [Test]
   public void UnsupportedFieldHint_IsRefused()
