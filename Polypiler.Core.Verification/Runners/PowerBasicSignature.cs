@@ -188,8 +188,8 @@ public static partial class PowerBasicSignature {
     return (declaration.Result?.Image, signature.Result) switch {
       (null, null) => null,
       (null, { } result) => $"the result is {result} in the signature, and '{name}' is a SUB",
-      ({ } declared, null) => $"the result is void in the signature, and '{name}' returns {declared}",
-      ({ } declared, { } result) when !declared.Equals(result) => $"the result is {result} in the signature, and '{name}' returns {declared}",
+      ( { } declared, null) => $"the result is void in the signature, and '{name}' returns {declared}",
+      ( { } declared, { } result) when !declared.Equals(result) => $"the result is {result} in the signature, and '{name}' returns {declared}",
       _ => null
     };
   }
