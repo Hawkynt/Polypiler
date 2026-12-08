@@ -212,7 +212,7 @@ public static partial class VisualBasicEmitter {
           this.Assign(assign.Local, assign.Value);
           break;
         case IrGlobalAssign assign:
-          this._out.Add(new VbAssign(new VbName(this._globals[assign.Global.Name]), this.Expression(assign.Value)));
+          this._out.Add(Put(new VbName(this._globals[assign.Global.Name]), this.Expression(assign.Value), assign.Value.Type));
           break;
         case IrStore store:
           this.Store(store);
@@ -292,7 +292,7 @@ public static partial class VisualBasicEmitter {
       }
 
       var written = this.Expression(value);
-      this._out.Add(new VbAssign(new VbName(this.LocalName(local)), written));
+      this._out.Add(Put(new VbName(this.LocalName(local)), written, value.Type));
     }
 
     /// <summary>The record parameters of the procedure, passed by reference.</summary>
@@ -344,7 +344,7 @@ public static partial class VisualBasicEmitter {
       }
 
       var value = this.Expression(store.Value);
-      this._out.Add(new VbAssign(new VbMember(target, this._fieldNames.GetValueOrDefault(store.Field, store.Field.Name)), value));
+      this._out.Add(Put(new VbMember(target, this._fieldNames.GetValueOrDefault(store.Field, store.Field.Name)), value, store.Value.Type));
     }
 
     private void If(IrIf conditional) {
@@ -468,7 +468,7 @@ public static partial class VisualBasicEmitter {
 
     private void Return(IrReturn ret, bool last) {
       if (ret.Value is { } value)
-        this._out.Add(new VbAssign(new VbName(this._procedure), this.Expression(value)));
+        this._out.Add(Put(new VbName(this._procedure), this.Expression(value), value.Type));
       if (!last)
         this._out.Add(new VbExit(this._isFunction ? "Function" : "Sub"));
     }

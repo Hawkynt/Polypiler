@@ -139,10 +139,19 @@ public sealed record VbDim(IReadOnlyList<VbVariable> Variables) : VbStatement;
 /// <param name="Variables">The variables.</param>
 public sealed record VbStatic(IReadOnlyList<VbVariable> Variables) : VbStatement;
 
-/// <summary><c>target = value</c>, where the target is a variable, an element or a field.</summary>
+/// <summary><c>target = value</c>, where the target is a variable, an element or a field; <c>Set target = value</c> for an object reference.</summary>
 /// <param name="Target">What is assigned.</param>
 /// <param name="Value">The value.</param>
-public sealed record VbAssign(VbExpression Target, VbExpression Value) : VbStatement;
+public sealed record VbAssign(VbExpression Target, VbExpression Value) : VbStatement {
+
+  /// <summary>Whether the value is an object reference, which Visual Basic assigns with <c>Set</c>.</summary>
+  public bool IsSet { get; init; }
+
+}
+
+/// <summary><c>New Name</c>: a new object of a class module.</summary>
+/// <param name="Type">The class.</param>
+public sealed record VbNew(string Type) : VbExpression;
 
 /// <summary><c>Name a, b</c>: the call of a procedure whose result, if any, is discarded.</summary>
 /// <param name="Target">The procedure, a name or a member such as <c>Err.Raise</c>.</param>
@@ -298,10 +307,15 @@ public sealed record VbProcedure(bool IsPublic, string Name, IReadOnlyList<VbPar
 
 }
 
-/// <summary>A standard module: <c>Attribute VB_Name</c>, a comment header and the declarations.</summary>
+/// <summary>A standard module or a class module: <c>Attribute VB_Name</c>, a comment header and the declarations.</summary>
 /// <param name="Name">The module name.</param>
 /// <param name="Header">The comment lines at the top, each without its apostrophe.</param>
 /// <param name="Declarations">The options and declarations in order.</param>
-public sealed record VbModule(string Name, IReadOnlyList<string> Header, IReadOnlyList<VbDeclaration> Declarations) : VbNode;
+public sealed record VbModule(string Name, IReadOnlyList<string> Header, IReadOnlyList<VbDeclaration> Declarations) : VbNode {
+
+  /// <summary>Whether the module is a class module (<c>.cls</c>), whose text starts with the <c>VERSION 1.0 CLASS</c> block.</summary>
+  public bool IsClass { get; init; }
+
+}
 
 #endregion

@@ -24,7 +24,7 @@ public static class VbPrinter {
     ["Mod"] = 10,
     ["+"] = 9, ["-"] = 9,
     ["&"] = 8,
-    ["="] = 7, ["<>"] = 7, ["<"] = 7, ["<="] = 7, [">"] = 7, [">="] = 7,
+    ["="] = 7, ["<>"] = 7, ["<"] = 7, ["<="] = 7, [">"] = 7, [">="] = 7, ["Is"] = 7,
     ["And"] = 5,
     ["Or"] = 4,
     ["Xor"] = 3,
@@ -58,7 +58,12 @@ public static class VbPrinter {
   public static string Print(VbModule module) {
     ArgumentNullException.ThrowIfNull(module);
     var text = new StringBuilder();
+    // A class module starts as the Visual Basic editor exports one: the block of its form and the attributes of a private class.
+    if (module.IsClass)
+      text.Append("VERSION 1.0 CLASS\nBEGIN\n  MultiUse = -1  'True\nEND\n");
     text.Append("Attribute VB_Name = \"").Append(module.Name).Append("\"\n");
+    if (module.IsClass)
+      text.Append("Attribute VB_GlobalNameSpace = False\nAttribute VB_Creatable = False\nAttribute VB_PredeclaredId = False\nAttribute VB_Exposed = False\n");
     foreach (var line in module.Header)
       text.Append('\'').Append(line.Length == 0 ? "" : " " + line).Append('\n');
 
@@ -169,7 +174,7 @@ public static class VbPrinter {
         Line(text, depth, "Static " + string.Join(", ", variables.Variables.Select(Variable)));
         break;
       case VbAssign assign:
-        Line(text, depth, Expression(assign.Target) + " = " + Expression(assign.Value));
+        Line(text, depth, (assign.IsSet ? "Set " : "") + Expression(assign.Target) + " = " + Expression(assign.Value));
         break;
       case VbCallStatement call:
         var arguments = call.Arguments.Select(Expression).ToList();
@@ -280,6 +285,8 @@ public static class VbPrinter {
         return boolean.Value ? "True" : "False";
       case VbName name:
         return name.Name;
+      case VbNew created:
+        return "New " + created.Type;
       case VbMember member:
         return Operand(member.Target, Primary) + "." + member.Name;
       case VbCall call:

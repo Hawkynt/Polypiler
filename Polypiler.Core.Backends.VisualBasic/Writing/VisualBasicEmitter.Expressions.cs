@@ -91,7 +91,7 @@ public static partial class VisualBasicEmitter {
         return written;
 
       var held = this.Hold(expression.Type);
-      this._out.Add(new VbAssign(new VbName(held), written));
+      this._out.Add(Put(new VbName(held), written, expression.Type));
       return new VbName(held);
     }
 
@@ -169,7 +169,7 @@ public static partial class VisualBasicEmitter {
           // An assignment as a value - an operand a pass evaluates once and reads twice - is the
           // assignment before the expression and the variable in it.
           var bound = this.Expression(bind.Value);
-          this._out.Add(new VbAssign(new VbName(this.LocalName(bind.Local)), bound));
+          this._out.Add(Put(new VbName(this.LocalName(bind.Local)), bound, bind.Local.Type));
           return new VbName(this.LocalName(bind.Local));
         case IrUnionOf or IrUnionTagOf or IrUnionValue:
           return this.Union(expression);
@@ -183,7 +183,7 @@ public static partial class VisualBasicEmitter {
           this.Throw(thrown.Exception);
           return thrown.Type.IsString ? new VbString("") : this.Literal(thrown.Type, 0);
         default:
-          return this.Optional(expression) ?? this.Inexpressible(expression.GetType().Name[2..]);
+          return this.ShapeObject(expression) ?? this.Optional(expression) ?? this.Inexpressible(expression.GetType().Name[2..]);
       }
     }
 
