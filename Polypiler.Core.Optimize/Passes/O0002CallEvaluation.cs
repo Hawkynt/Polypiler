@@ -43,13 +43,14 @@ public sealed class O0002CallEvaluation : IIrPass {
   /// <param name="scope">Whether the pass looks at a function.</param>
   /// <param name="applied">Receives every change: the function and the position of the statement it was made at.</param>
   /// <param name="note">Receives a note for every call the budget leaves as it is.</param>
+  /// <param name="remark">Receives the refusal of every call the budget leaves as it is (#1998).</param>
   /// <returns>The module, the same object when nothing changed.</returns>
-  public IrModule Run(IrModule module, Func<IrFunction, bool> scope, Action<string, string> applied, Action<string> note) {
+  public IrModule Run(IrModule module, Func<IrFunction, bool> scope, Action<string, string> applied, Action<string> note, Action<RewriteRemark>? remark = null) {
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(scope);
     ArgumentNullException.ThrowIfNull(applied);
     ArgumentNullException.ThrowIfNull(note);
-    var evaluation = new Evaluation(this, module, note);
+    var evaluation = new Evaluation(this, module, note, remark);
     var changed = false;
     var functions = module.Functions.Select(function => {
       if (!scope(function))
@@ -82,7 +83,7 @@ public sealed class O0002CallEvaluation : IIrPass {
   };
 
   /// <summary>The run of the pass over one module: its summaries, and the smallest module each function evaluated needs.</summary>
-  private sealed class Evaluation(O0002CallEvaluation pass, IrModule module, Action<string> note) {
+  private sealed class Evaluation(O0002CallEvaluation pass, IrModule module, Action<string> note, Action<RewriteRemark>? remark) {
 
     private readonly IrEffectTable _effects = IrEffectQuery.Of(module);
     private readonly Dictionary<string, IrFunction> _functions = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
@@ -128,7 +129,9 @@ public sealed class O0002CallEvaluation : IIrPass {
         // The trap happens at run time, where the program has it.
         return null;
       } catch (IrBudgetException) {
-        note($"{pass.Id} {pass.Name}: '{caller}' keeps its call of '{call.Function}': its evaluation needs more than {pass._steps} steps or nests calls deeper than {IrInterpreter.BudgetDepth}");
+        var detail = $"keeps its call of '{call.Function}': its evaluation needs more than {pass._steps} steps or nests calls deeper than {IrInterpreter.BudgetDepth}";
+        note($"{pass.Id} {pass.Name}: '{caller}' {detail}");
+        remark?.Invoke(new RefusedRemark(pass.Id, new(caller, ""), RefusalReason.Profitability, detail));
         return null;
       }
     }

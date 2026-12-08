@@ -40,6 +40,8 @@ internal sealed partial class FunctionLowering {
         return this.Effect(this.ObjectText(at, value.Value, type, repr));
       case PyKind.StructTime:
         return this.StructTimeText(at, value);
+      case PyKind.Range:
+        return this.RangeText(at, value);
       default:
         throw this.Refuse(at, PythonFrontend.UnsupportedStringDescriptor, $"string operation '{(repr ? "repr" : "str")}() of a value of the type {value.Type}' is not supported by the Python frontend");
     }
@@ -53,6 +55,16 @@ internal sealed partial class FunctionLowering {
     => this.Effect(this.Helpers.OptionalText(value.Value, none, held => this.Text(at, Exactly((new IrUnwrap(held), value.Type.Element!)), repr), repr));
 
   /// <summary>The decimal digits of an <c>int</c>: those of a constant here, those of a fixed width by the IR's own conversion, any other by the helper.</summary>
+  /// <summary>The text of a range, its <c>str</c> and its <c>repr</c> alike: <c>range(0, 3)</c>, the step written only where it is not 1.</summary>
+  private IrExpr RangeText(PyNode at, (IrExpr Value, PyType Type) value) {
+    var range = this.Kept(at, value, this._effects).Value;
+    var step = PythonHelpers.RangeStepOf(range);
+    return new IrIntrinsic(IrIntrinsicOp.StrConcat, IrType.String, [
+      new IrStrConst("range("), this.IntText(PythonHelpers.RangeStart(range)), new IrStrConst(", "), this.IntText(PythonHelpers.RangeStop(range)),
+      Choose(Equal(step, Big(1)), new IrStrConst(""), new IrIntrinsic(IrIntrinsicOp.StrConcat, IrType.String, [new IrStrConst(", "), this.IntText(step)])),
+      new IrStrConst(")")]);
+  }
+
   private IrExpr IntText(IrExpr value) => value switch {
     IrBigConst constant => new IrStrConst(constant.Value.ToString(CultureInfo.InvariantCulture)),
     IrConvert { Type.IsBigInt: true, Operand.Type.IsInteger: true } widened => new IrIntrinsic(IrIntrinsicOp.FormatEcma, IrType.String, [widened.Operand]),

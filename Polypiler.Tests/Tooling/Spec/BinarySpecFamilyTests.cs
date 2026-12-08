@@ -19,6 +19,8 @@ public sealed class BinarySpecFamilyTests {
 
   private const string Instructions = "binary/mos6502/instructions.yaml";
 
+  private const string CoreGroups = "binary/x86/instructions.yaml";
+
   private const string Tokens = "binary/c64-basic-v2/tokens.yaml";
 
   private const string Format = "binary/c64-prg/format.yaml";
@@ -38,6 +40,8 @@ public sealed class BinarySpecFamilyTests {
 
   private static string FormatText => File.ReadAllText(Path.Combine(_fixtures, "format", Format));
 
+  private static string CoreGroupsText => File.ReadAllText(Repository(CoreGroups));
+
   private static string Invalid(string name) => File.ReadAllText(Path.Combine(_fixtures, "invalid", name));
 
   /// <summary>A text with one occurrence of a part replaced.</summary>
@@ -50,6 +54,10 @@ public sealed class BinarySpecFamilyTests {
   private static string[] Lines(params (string Path, string Text)[] documents) {
     using var repository = new SpecRepository();
     repository.Write("spec/schemas/binary.schema.json", File.ReadAllText(Path.Combine(_root, "spec", "schemas", "binary.schema.json")));
+    if (documents.Any(document => document.Path == CoreGroups)) {
+      const string Feature = "tests/features/native/isa-x86-decode-core.feature";
+      repository.Write(Feature, File.ReadAllText(Path.Combine(_root, Feature)));
+    }
     foreach (var (path, text) in documents)
       repository.Document(path, text);
     return repository.Lines("binary");
@@ -84,7 +92,7 @@ public sealed class BinarySpecFamilyTests {
   [Test]
   public void RepositorySpecTree_HasNoBinaryErrors() {
     var validation = new SpecValidator(SpecFamilies.All).Run(SpecTree.Load(Path.Combine(_root, "spec"), _root), "binary");
-    Assert.That((validation.Documents, validation.Diagnostics.Count), Is.EqualTo((3, 0)));
+    Assert.That((validation.Documents, validation.Diagnostics.Count), Is.EqualTo((5, 0)));
   }
 
   /// <summary>The short token table holds rows of the full one of <c>spec/</c>, so the rule tests edit real tokens.</summary>
@@ -101,6 +109,17 @@ public sealed class BinarySpecFamilyTests {
   [TestCase(Instructions)]
   [TestCase(Tokens)]
   public void SeedDocument_IsValid(string path) => Assert.That(Lines((path, Seed(path))), Is.Empty);
+
+  [Test]
+  public void CoreGroupsDocument_IsValid() => Assert.That(Lines((CoreGroups, CoreGroupsText)), Is.Empty);
+
+  [TestCase("name: control", "name: integer", "group-unique")]
+  [TestCase("mnemonics: [jmp, call", "mnemonics: [mov, call", "group-mnemonic-unique")]
+  public void AGroupAndItsMnemonicsMustHaveUniqueNames(string original, string replacement, string rule) {
+    var changed = Replace(CoreGroupsText, original, replacement);
+    var diagnostic = Lines((CoreGroups, changed)).Single();
+    Assert.That(diagnostic, Does.Contain($"rule: {rule}"));
+  }
 
   /// <summary>Test design 3: each kind is valid.</summary>
   [Test]

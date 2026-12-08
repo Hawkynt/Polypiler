@@ -71,13 +71,14 @@ public sealed class O0463LambdaSpecialisation : IIrPass {
   /// <param name="scope">Whether the pass looks at a function.</param>
   /// <param name="applied">Receives every change: the function and the position of the statement it was made at.</param>
   /// <param name="note">Receives a note for every call the budget leaves as it is.</param>
+  /// <param name="remark">Receives the refusal of every call whose function values the limits leave as they are (#1998).</param>
   /// <returns>The module, the same object when nothing changed.</returns>
-  public IrModule Run(IrModule module, Func<IrFunction, bool> scope, Action<string, string> applied, Action<string> note) {
+  public IrModule Run(IrModule module, Func<IrFunction, bool> scope, Action<string, string> applied, Action<string> note, Action<RewriteRemark>? remark = null) {
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(scope);
     ArgumentNullException.ThrowIfNull(applied);
     ArgumentNullException.ThrowIfNull(note);
-    return new Specialisation(this, module, applied, note).Module(scope);
+    return new Specialisation(this, module, applied, note, remark).Module(scope);
   }
 
   /// <summary>Whether a variable of the type fits in a cell: a number or a truth value, whose default is the constant 0.</summary>
@@ -180,6 +181,7 @@ public sealed class O0463LambdaSpecialisation : IIrPass {
     private readonly IrModule _module;
     private readonly Action<string, string> _applied;
     private readonly Action<string> _note;
+    private readonly Action<RewriteRemark>? _remark;
     private readonly Dictionary<string, IrFunction> _functions;
     private readonly List<string> _order;
     private readonly HashSet<string> _library;
@@ -191,11 +193,12 @@ public sealed class O0463LambdaSpecialisation : IIrPass {
     private Dictionary<string, string>? _lifted;
     private bool _changed;
 
-    public Specialisation(O0463LambdaSpecialisation pass, IrModule module, Action<string, string> applied, Action<string> note) {
+    public Specialisation(O0463LambdaSpecialisation pass, IrModule module, Action<string, string> applied, Action<string> note, Action<RewriteRemark>? remark) {
       this._pass = pass;
       this._module = module;
       this._applied = applied;
       this._note = note;
+      this._remark = remark;
       this._functions = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
       this._order = [.. module.Functions.Select(function => function.Name)];
       this._library = new(module.Implementations.Select(pair => pair.Function), StringComparer.Ordinal);
@@ -658,7 +661,9 @@ public sealed class O0463LambdaSpecialisation : IIrPass {
           refused = $"the copies would grow the module by more than {this._pass._growthLimit} statements and nodes";
 
         if (refused is not null) {
-          this._note($"{this._pass.Id} {this._pass.Name}: '{function.Name}' passes its function values to '{call.Function}' as they are: {refused}");
+          var detail = $"passes its function values to '{call.Function}' as they are: {refused}";
+          this._note($"{this._pass.Id} {this._pass.Name}: '{function.Name}' {detail}");
+          this._remark?.Invoke(new RefusedRemark(this._pass.Id, new(function.Name, ""), RefusalReason.Profitability, detail));
           continue;
         }
 

@@ -1434,6 +1434,42 @@ codes:
     area: javascript
     owner: "#234"
     surfaces: "the diagnostics of NodeRunner: driver output that is no image or trap line or has the wrong line count, output written by the function under test, an input image the driver cannot read, a program without an entry module"
+  - code: PLY1291
+    severity: error
+    exit: TargetBuildFailure
+    title: PB-Compiler rejected the input
+    message: "PB-Compiler rejected the input: <file>(<line>,<column>): <message>"
+    rule: powerbasic.runner.compile
+    area: powerbasic
+    owner: "#248"
+    surfaces: the diagnostics of PowerBasicRunner.Compile and of a driver or test program that does not build, after PLY0030, one for each error line of pbc with the file named by its own name, not its DOS alias
+  - code: PLY1292
+    severity: error
+    exit: OracleFailure
+    title: PowerBASIC program ended outside its error handler
+    message: "the PowerBASIC program ended outside its error handler: <how>"
+    rule: powerbasic.runner.crash
+    area: powerbasic
+    owner: "#248"
+    surfaces: "the diagnostics of PowerBasicRunner: a driver that stopped before its last input line (an error outside the per-call handler, SYSTEM, an emulator fault), a test program whose [SUITE] has no [RESULT], a project without TESTS.BAS"
+  - code: PLY1294
+    severity: error
+    exit: SemanticMismatch
+    title: PowerBASIC call differs from its vector
+    message: "call <index>: expected <values>, actual <values>"
+    rule: powerbasic.runner.mismatch
+    area: powerbasic
+    owner: "#248"
+    surfaces: PowerBasicRunner.Explain, after the PLY0051 or PLY0052 of each vector that failed
+  - code: PLY1295
+    severity: error
+    exit: OracleFailure
+    title: PowerBASIC driver protocol error
+    message: "<reason>"
+    rule: powerbasic.runner.protocol
+    area: powerbasic
+    owner: "#248"
+    surfaces: "the diagnostics of PowerBasicRunner: driver output that is no image or trap line or has the wrong line count, an export without a DECLARE line, a DECLARE line that is not canonical, a signature that does not agree with it or uses opt or out, a profile that is not powerbasic/pb35 or powerbasic/pb36"
   - code: PLY1400
     severity: error
     exit: InvalidSource
@@ -1506,6 +1542,77 @@ codes:
     area: cpp
     owner: "#399"
     surfaces: standard error of polypiler translate --to cpp; stops emission
+  - code: PLY1491
+    severity: error
+    exit: TargetBuildFailure
+    title: C++ compiler rejected the input
+    message: "<compiler> (<configuration>) rejected the input: <first error line>"
+    rule: cpp.runner.compile
+    area: cpp
+    owner: "#412"
+    surfaces: "the diagnostics of CppRunner.Compile and RunTests, after PLY0030, once per compiler that rejects the sources or the driver"
+  - code: PLY1492
+    severity: error
+    exit: OracleFailure
+    title: C++ driver died outside a call
+    message: "the C++ driver died outside a call with <exit code or signal>: <standard error>"
+    rule: cpp.runner.crash
+    area: cpp
+    owner: "#412"
+    surfaces: "the diagnostics of CppRunner.ExecuteFunction for a driver that died before its first call, after its last line or without evidence of a trap; of RunTests for a test executable that wrote no report"
+  - code: PLY1494
+    severity: error
+    exit: OracleFailure
+    title: C++ call outcome differs
+    message: "tuple <index>: expected <expected>, actual <actual>"
+    rule: cpp.runner.mismatch
+    area: cpp
+    owner: "#412"
+    surfaces: "CppRunner.Explain, after the PLY0051 or PLY0052 of a vector that failed"
+  - code: PLY1495
+    severity: error
+    exit: OracleFailure
+    title: C++ driver protocol error
+    message: "<reason>"
+    rule: cpp.runner.protocol
+    area: cpp
+    owner: "#412"
+    surfaces: "the diagnostics of CppRunner.ExecuteFunction: driver output that is no image or trap line, an input image that does not decode completely under the signature"
+  - code: PLY1496
+    severity: error
+    exit: OracleFailure
+    title: C++ builds disagree
+    message: "tuple <index>: <build> gives <outcome>, <build> gives <outcome>"
+    rule: cpp.runner.disagreement
+    area: cpp
+    owner: "#412"
+    surfaces: "the diagnostics of CppRunner.ExecuteFunction when two compilers or configurations give different outcomes for a call that is not undefined"
+  - code: PLY1497
+    severity: error
+    exit: OracleFailure
+    title: C++ call has undefined behaviour
+    message: "tuple <index> has undefined behaviour: <first report line>"
+    rule: cpp.runner.undefined
+    area: cpp
+    owner: "#412"
+    surfaces: "the diagnostics of CppRunner.ExecuteFunction without AllowUndefinedBehaviour, and CppRunner.Explain for a vector expecting a value"
+  - code: PLY1498
+    severity: error
+    exit: OracleFailure
+    title: C++ declaration does not fit
+    message: "<reason>"
+    rule: cpp.runner.declaration
+    area: cpp
+    owner: "#412"
+    surfaces: "the diagnostics of CppRunner.Compile and Derive, before anything is built: an export that is not found or is overloaded, a type without an image, a signature that does not fit the declaration"
+  - code: PLY1499
+    severity: info
+    title: C++ sanitize build skipped
+    message: "the sanitize build of <compiler> was skipped: the platform has no sanitizers for it"
+    rule: cpp.runner.sanitizers
+    area: cpp
+    owner: "#412"
+    surfaces: "the diagnostics of a successful CppRunner.Compile on a platform whose row of native.sanitizers.yaml says none"
   - code: PLY1500
     severity: error
     exit: InvalidSource
@@ -2550,6 +2657,51 @@ codes:
     area: typescript
     owner: "#747"
     surfaces: 'the diagnostics of TypeScriptRunner.Compile, Derive and RunTests for a package.json with dependencies or devDependencies or without "type": "module", or a CommonJS module; nothing is built or installed'
+  - code: PLY2091
+    severity: error
+    exit: TargetBuildFailure
+    title: javac rejected the input
+    message: "javac rejected the input: <every error as file:line:column: javac key: text>"
+    rule: java.runner.compile
+    area: java
+    owner: "#713"
+    surfaces: "the diagnostics of JavaRunner.Compile and JavaRunner.RunTests, after PLY0030"
+  - code: PLY2092
+    severity: error
+    exit: OracleFailure
+    title: Java driver or test host died
+    message: "the Java driver died with exit code <code>: <standard error>"
+    rule: java.runner.crash
+    area: java
+    owner: "#713"
+    surfaces: "the diagnostics of JavaRunner.ExecuteFunction for a driver that ended outside a call, and of JavaRunner.RunTests for a launcher that wrote no report"
+  - code: PLY2094
+    severity: error
+    exit: OracleFailure
+    title: Java call outcome differs
+    message: "call <call>: expected <expected>, actual <actual>"
+    rule: java.runner.mismatch
+    area: java
+    owner: "#713"
+    surfaces: "the detail of a mismatching call of the Java runner, after the PLY0051 or PLY0052 of the comparer (JavaRunner.Explain)"
+  - code: PLY2095
+    severity: error
+    exit: OracleFailure
+    title: Java driver protocol error
+    message: "<reason>"
+    rule: java.runner.protocol
+    area: java
+    owner: "#713"
+    surfaces: "the diagnostics of JavaRunner: output that is no image or trap line, an image that does not fit the signature, a signature that contradicts the declaration, an export the unit does not define"
+  - code: PLY2096
+    severity: error
+    exit: OracleFailure
+    title: Java export ambiguous or dependency unsupported
+    message: "<reason>"
+    rule: java.runner.unsupported
+    area: java
+    owner: "#713"
+    surfaces: "the diagnostics of JavaRunner.Compile for an export two overloads with the same parameter count match, and of JavaRunner.RunTests for a pom.xml that needs a dependency other than JUnit"
   - code: PLY2100
     severity: error
     exit: InvalidSource
@@ -3198,6 +3350,41 @@ codes:
     area: x86-16
     owner: "#1576"
     surfaces: return of the typed 8086 decoder when a required byte is absent
+  - code: PLY3640
+    severity: error
+    exit: InvalidSource
+    title: invalid DOS MZ header
+    message: "MZ header: <reason>"
+    rule: dos.mz.header
+    area: x86-16
+    owner: "#1657"
+    surfaces: "the failure of MzReader.Read for a short or malformed MZ header, invalid page or header extents, or a relocation table outside the header; and of MzCodec.Read for a nonzero overlay number"
+  - code: PLY3641
+    severity: error
+    exit: InvalidSource
+    title: DOS MZ relocation outside load module
+    message: "relocation <index> at <segment>:<offset> lies outside the load module"
+    rule: dos.mz.relocation
+    area: x86-16
+    owner: "#1657"
+    surfaces: "the failure of MzReader.Read when either byte of a 16-bit relocation target word lies outside the declared load module"
+  - code: PLY3644
+    severity: error
+    exit: UnsupportedConstruct
+    title: extended executable with DOS stub
+    message: "'<file>' is a <format> executable with a DOS stub; only the MZ format is supported"
+    rule: dos.mz.extended
+    area: x86-16
+    owner: "#1657"
+    surfaces: "the failure of MzReader.Read and MzCodec.Read when a PE, NE, LE or LX container is passed to the DOS MZ reader"
+  - code: PLY3645
+    severity: warning
+    title: DOS MZ trailing overlay bytes
+    message: "<count> byte(s) follow the load module and are kept as an overlay"
+    rule: dos.mz.overlay
+    area: x86-16
+    owner: "#1657"
+    surfaces: "the warning on MzReader.Read and MzCodec.Read when bytes follow the declared MZ file extent"
   - code: PLY3646
     severity: error
     exit: InvalidSource
@@ -3207,6 +3394,59 @@ codes:
     area: x86-16
     owner: FMT-DOS-COM-READER
     surfaces: "the failure of ComCodec.Read for an empty or oversized COM image or a full DOS EXE signature"
+  - code: PLY3647
+    severity: error
+    exit: UnsupportedConstruct
+    title: instruction outside the DOS COM exit-status recovery
+    message: "<segment>:<offset>: <construct> is outside the DOS COM exit-status recovery profile"
+    rule: x86.dos.exit-status
+    area: x86-16
+    owner: "#1651"
+    surfaces: DosComExitRecovery.Recover for a reachable instruction other than an immediate move to AX or INT 21h function 4Ch
+  - code: PLY3700
+    severity: error
+    exit: UnsupportedConstruct
+    title: invalid x86 encoding
+    message: "bytes <bytes> at <address> are not a defined x86 instruction in mode <mode>"
+    rule: isa.x86.invalid
+    area: x86
+    owner: ISA-X86-DECODE-CORE
+    surfaces: X86Decoder.Decode for undefined or unlisted protected32 encodings
+  - code: PLY3701
+    severity: error
+    exit: UnsupportedConstruct
+    title: truncated x86 instruction
+    message: "instruction at <address> is truncated after <count> byte(s)"
+    rule: isa.x86.truncated
+    area: x86
+    owner: ISA-X86-DECODE-CORE
+    surfaces: X86Decoder.Decode when the input ends in an instruction
+  - code: PLY3702
+    severity: error
+    exit: UnsupportedConstruct
+    title: x86 instruction longer than 15 bytes
+    message: "instruction at <address> exceeds 15 bytes"
+    rule: isa.x86.length
+    area: x86
+    owner: ISA-X86-DECODE-CORE
+    surfaces: X86Decoder.Decode when an encoding requires more than 15 bytes
+  - code: PLY3703
+    severity: warning
+    title: x86 instruction in an opaque group
+    message: "'<mnemonic>' at <address> belongs to group '<group>', which is decoded but not lifted; it is kept as an opaque instruction"
+    rule: isa.x86.opaque
+    area: x86
+    owner: ISA-X86-DECODE-CORE
+    surfaces: X86Decoder.Decode when the instruction table marks the group opaque
+  - code: PLY3704
+    severity: error
+    exit: UnsupportedConstruct
+    title: x86 instruction or mode mismatch
+    message: "mode '<mode>' is not a mode of ISA 'x86'"
+    rule: isa.x86.mode
+    area: x86
+    owner: ISA-X86-DECODE-CORE
+    surfaces: X86Decoder.Decode for a mode other than protected32 or a complete long-mode-only instruction
   - code: PLY3900
     severity: error
     exit: InvalidSource

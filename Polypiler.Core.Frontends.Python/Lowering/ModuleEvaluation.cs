@@ -206,7 +206,7 @@ internal sealed class ModuleEvaluation(LoweringContext context, Typing.TypeInfer
     // A list is read back as an array: the table every function then reads. Only the interpreter runs it, so its ints stay exact.
     var result = type.Kind == PyKind.List ? new IrCollection(IrCollectionOp.ListCopyToArray, IrType.Array(PyTypes.Ir(type.Element!)), [value]) : value;
     var function = new IrFunction("__value", true, result.Type, [], locals, Block([.. prefix, Return(result)]));
-    var probe = new IrModule(module.Name, [function, .. context.Helpers.Functions, .. context.Made]) { Types = [.. Tuples.Current.Structs, .. context.Types], Globals = [.. context.Tables] };
+    var probe = new IrModule(module.Name, [function, .. context.Helpers.Functions, .. context.Made]) { Types = [.. Tuples.Current.Structs, .. Tuples.Current.Classes, .. context.Types], Globals = [.. context.Tables] };
     object? host;
     try {
       host = IrInterpreter.Call(probe, "__value", []);

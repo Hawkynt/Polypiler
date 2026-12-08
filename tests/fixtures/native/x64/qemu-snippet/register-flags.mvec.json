@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "fixture": "x64.qemu-snippet.register-flags",
+  "isa": "x64",
+  "provenance": {
+    "kind": "reference-run",
+    "producer": "qemu-user",
+    "source": "register-flags.s, QEMU 11.1.3 capture 4c76b6d7786f973820d43821d35643270024c404822a496668faec573921cc27"
+  },
+  "observe": {
+    "registers": [
+      "r8",
+      "rax",
+      "rdi"
+    ],
+    "flags": [
+      "af",
+      "cf",
+      "df",
+      "of",
+      "pf",
+      "sf",
+      "zf"
+    ],
+    "memory": [],
+    "events": [],
+    "cycles": false,
+    "mode": "semantic"
+  },
+  "vectors": [
+    {
+      "name": "clear-upper-eax-and-set-flags",
+      "initial": {
+        "registers": {
+          "r8": "0x1122334455667788",
+          "rax": "0xFFFFFFFFFFFFFFFF",
+          "rdi": "0x1234567880000001"
+        },
+        "flags": {},
+        "memory": []
+      },
+      "expected": {
+        "registers": {
+          "r8": "0x1122334455667788",
+          "rax": "0x80000001",
+          "rdi": "0x1234567880000001"
+        },
+        "flags": {
+          "af": false,
+          "cf": true,
+          "df": true,
+          "of": false,
+          "pf": false,
+          "sf": false,
+          "zf": false
+        },
+        "memory": [],
+        "events": [],
+        "outcome": "returned"
+      }
+    }
+  ]
+}

@@ -197,6 +197,8 @@ internal sealed partial class VbaLowerer {
     Private Function PlyVarDate(ByVal v As Variant) As Double
         If PlyIrVarType(v) = 7 Then
             PlyVarDate = PlyIrVarDate(v)
+        ElseIf PlyIrVarType(v) = 8 Then
+            PlyVarDate = PlyTextDate(PlyIrVarStr(v))
         Else
             PlyVarDate = PlyDateCheck(PlyVarDbl(v))
         End If
