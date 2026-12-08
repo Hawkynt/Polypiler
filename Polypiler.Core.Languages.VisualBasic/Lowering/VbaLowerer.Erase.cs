@@ -121,7 +121,10 @@ internal sealed partial class VbaLowerer {
   private IEnumerable<IrStmt> DeclareAllocated(VbaProcedure procedure) {
     if (!this.Script)
       yield break;
-    foreach (var name in Erased(procedure.Body).Concat(this.PassedToRelease(procedure.Body)).Distinct(StringComparer.OrdinalIgnoreCase)) {
+    // A dynamic array the procedure declares holds no array until a ReDim or an assignment gives it one (#1892).
+    var unsized = Dims(procedure.Body).SelectMany(dim => dim.Variables).Where(variable => variable.IsDynamicArray).Select(variable => variable.Name)
+      .ToHashSet(StringComparer.OrdinalIgnoreCase);
+    foreach (var name in Erased(procedure.Body).Concat(this.PassedToRelease(procedure.Body)).Concat(unsized).Distinct(StringComparer.OrdinalIgnoreCase)) {
       if (this._fixedArrays.Contains(name) || !this._locals.TryGetValue(name, out var local))
         continue;
       if (!local.Type.IsArray && this.VariantLocal(new VbaName(name, "", 0)) is null && this.VariantParameter(new VbaName(name, "", 0)) is null)
@@ -134,17 +137,19 @@ internal sealed partial class VbaLowerer {
       var index = procedure.Parameters.ToList().FindIndex(parameter => string.Equals(parameter.Name, name, StringComparison.OrdinalIgnoreCase));
       yield return new IrDeclare(flag, local.IsParameter && this.Releases(procedure.Name, index)
         ? new IrBinary(IrBinaryOp.Equal, new IrArrayLoad(new IrGlobalRef(this.Released(procedure.Name)), I32(index)), I32(0))
-        : new IrConst(IrType.Bool, 1));
+        : new IrConst(IrType.Bool, unsized.Contains(name) && !local.IsParameter ? 0 : 1));
     }
   }
 
   /// <summary>The store that says whether a local an <c>Erase</c> releases holds an array; none for any other variable.</summary>
   private IEnumerable<IrStmt> Allocated(string name, bool holds)
-    => this._allocated.TryGetValue(name, out var flag) ? [new IrAssign(flag, new IrConst(IrType.Bool, holds ? 1 : 0))] : [];
+    => this._allocated.TryGetValue(name, out var flag) ? [new IrAssign(flag, new IrConst(IrType.Bool, holds ? 1 : 0))]
+      : this.Lookup(name) is { Held: { } held } ? this.FieldAllocated(this.State(), held, holds)
+      : [];
 
-  /// <summary>A store of a whole value into a variable: a local an <c>Erase</c> releases holds what it is given.</summary>
+  /// <summary>A store of a whole value into a variable: a local an <c>Erase</c> releases, or an array of the module that is sized, holds what it is given.</summary>
   private IrStmt Holding(string name, IrStmt store)
-    => this._allocated.ContainsKey(name) ? new IrBlock([store, .. this.Allocated(name, true)]) : store;
+    => this.Allocated(name, true).ToList() is { Count: > 0 } marks ? new IrBlock([store, .. marks]) : store;
 
   /// <summary>Error 9 where the array an expression names is released, before its bounds or an element are read.</summary>
   private void RequireAllocated(VbaExpr array) {

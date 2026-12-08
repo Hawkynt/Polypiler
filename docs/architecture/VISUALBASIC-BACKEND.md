@@ -30,7 +30,7 @@ flowchart LR
 | --- | --- |
 | `Syntax/` | `VbSyntax.cs`, the tree of a standard module; `VbSyntaxRewriter` (walk, the shape two trees are compared by); `VbSyntaxReader`, which reads the printed subset back - keywords in any case, ` _` continuations, comments, the precedence of [MS-VBAL] 5.6.9 |
 | `Printing/` | `VbPrinter`: four spaces, LF, parentheses exactly where precedence needs them, a right operand that starts with a minus sign always in parentheses, literals in the form Visual Basic reads (`&H80000000`, `65535&`, `1E+20`, `3#`, `0.5!`) |
-| `Profiles/` | `VisualBasicProfile` (`visualbasic/vb6`, `vba6`, `vba7` - the default, which compiles on 32- and 64-bit Office - and `vba7-64`) and `VisualBasicCapabilities`: `LongLong` only on `vba7-64`, `LongPtr`/`PtrSafe` from VBA 7 |
+| `Profiles/` | `VisualBasicProfile` (`visualbasic/vb6`, `vba6`, `vba7` - the default, which compiles on 32- and 64-bit Office - and `vba7-64`) and `VisualBasicCapabilities`: `LongLong` only on `vba7-64`, `LongPtr`/`PtrSafe` from VBA 7, `UnionVariant` (a union as a `Variant`) in every dialect |
 | `Helpers/` | `VisualBasicHelpers`, the operations Visual Basic has no expression for, and `ArrayHelpers`, the length, creation, copy and fill of an array per element type (listed in [backends](BACKENDS.md#helpers-that-stay-with-a-backend)) |
 | `Writing/` | the writer: module, names, types, constants, globals; statements; expressions and conversions; exceptions |
 | `Passes/` | `VisualBasicTargetPasses`: O0501, which removes a helper nothing names |
@@ -52,6 +52,7 @@ flowchart LR
 | struct | a `Public Type`; a parameter by reference, copied field by field where the body changes it |
 | global, table | a module variable that `PlyInit` sets on the first call of a public procedure |
 | `variant` ([variants](../reference/variants.md)) | `Variant`: `Empty`, `Null`, or the payload through its conversion function (`CInt(x)`, `CLng(x)`, `CDbl(x)`, …), which gives it its subtype also where a literal would have another; the tag `VarType(v)`; a payload the frontend tested `CInt(v)`, …, one it did not a test that raises error 13 first; a date `CDate(x)` and `CDbl(v)`; a currency `CCur(CDec(x) / 10000)` and `CLngLng(CDec(v) * 10000)`, only where the profile has `LongLong`; arrays of it `Variant()` |
+| closed tagged union `union<…>` (#1604) | `Variant`: `IrUnionOf` is the member through its conversion function (`CLng(7)`, `CDbl(x)`), which gives the `Variant` the subtype of its type; the tag `PlyUnionTag<n>(u)`, a `Select Case VarType(u)` over the members, the last one for any other subtype; an untested payload `If VarType(u) <> k Then Err.Raise 13` and the conversion function, a tested one the conversion function alone; `=`/`<>` `PlyUnionEquals<n>` (one subtype, then Visual Basic's `=`). A member that is no value of a `Variant` of its own - a struct, an optional, an object, an array - and two members of one subtype (`i8` and `i16`, `u16`, `i32` and `u32`, `i64` and `u64`) are refused, `PLY2656` |
 | `FormatVisualBasic` | `PlyFmtR8(x, sep)`/`PlyFmtR4`: `CStr` with the run-time decimal separator replaced by the IR's and a three-digit exponent with a leading zero shortened, as LibreOffice writes `1E+020` |
 | `ParseDotNet` of `f64`/`f32` | `PlyParseR8`: blanks and group separators removed, error 13 for a character no number has, then `Val`, which reads a point in every locale |
 
@@ -91,6 +92,9 @@ every jump out of a try puts the enclosing handler in force again. A throw of a 
 - `VisualBasicOracleTests` (layer `visualbasic`): the prototype fixtures translated from C# print, on
   LibreOffice, what the IR interpreter computes for the same calls; the classic fixtures print their
   documented values after the round trip through the IR; Adler-32 and CRC-32 give their published values.
+- `VisualBasicUnionOracleTests` (layer `visualbasic`): the union cases of numbers, Booleans and strings
+  print, on LibreOffice and in every profile, what the IR interpreter computes, error 13 for a payload
+  of another member; `VisualBasicUnionTests` checks the text, the shape and every refusal.
 
 ## Visual Basic .NET
 
@@ -137,6 +141,7 @@ chooses by language version and framework:
 | a step or an assignment as a value, a throw as a value | `PlyStep`, `PlyStepChk`, `PlyBind`, `PlyThrow(Of T)` |
 | a test of an exception's class | `TypeOf e Is T` |
 | closed tagged union `union<…>` (#1604) | `Object` under `Option Strict On`: `IrUnionOf` is `CObj(v)`; the tag `PlyUnionTag<n>(u)`, the first member `TypeOf u Is T`, `Nothing` the member that may be `Nothing`; a tested payload `DirectCast(u, T)`, an untested one `PlyUnionAs<n>_<m>(u)`, which throws an `InvalidCastException` for another member; `=`/`<>` `PlyUnionEquals<n>` (the same member, a number by `=`, a string ordinally, an object by identity) |
+| the record of a shape (#1588, #1604) | `Public NotInheritable Class` with a public field per key, each starting with the default of its type; `IrNew` is `New T()`, the constructor that sets nothing the class's own `New`; a class keeps the source's reference semantics, so a record written through one variable is read through another |
 | `&&`, `||`, conditional | `AndAlso`, `OrElse`, `If(c, a, b)` |
 | loops, `continue` of a `for` with a step, switch, `break` | `Do … Loop`, a `GoTo` to a label before the step, `Select Case` with `Case Else` last, `Exit Do` / `Exit Select` |
 | try, catch with filter, finally, throw, rethrow | `Try`, `Catch e As T When c`, `Finally`, `Throw`, `Throw` |
@@ -149,7 +154,7 @@ helpers that cannot overflow: in the next wider type for 32 bits, in 32-bit halv
 conversion that keeps the low bits through `PlyWrap<T>` of the two's complement, the logical right
 shift of a signed value through `PlyShrU`, a step through `PlyStepWrap`.
 
-Refused: classes of the module's own and interfaces, the dynamic type, foreign functions, structs
+Refused: classes of the module's own other than the record of a shape, a shape whose constructor sets a field, interfaces, the dynamic type, foreign functions, structs
 without fields, a union whose members an `Object` does not tell apart (two of one .NET type, or two
 that may be `Nothing`) (`PLY2656`), `=` of a union with a struct member, as in the C# backend, and
 the string operations of ECMA-262 (split, pad) (`PLY2657`).

@@ -92,6 +92,19 @@ Get` takes parameters, and the `Property Let` or `Set` of the same name takes th
 does ([Visual Basic frontend](VISUALBASIC-FRONTEND.md)); its dates are converted as `CDate`, a `Null`
 one gives `Null`, and Wine's cscript, which implements it, agrees on every row.
 
+A text converted to a date (#1970), by `CDate`, the parts of a date, `DateDiff`, date arithmetic or a
+`Date` variable, is read as Microsoft's oleaut32 reads it. The reader is a conversion of Wine's
+`VarDateFromStr` (`Lowering/VbaLowerer.DateTextHelpers.cs`, LGPL-2.1-or-later), brought to Microsoft's
+cscript where Wine's differs: up to six numbers, a month name as any start of three letters or more
+(`Sept`), `AM`/`PM` or `A`/`P`, `:` and `.` between the fields of the time, `/` and `-` between those
+of the date; a day name is no date. The date takes the first order of month, day and year that makes
+a real day, month first in en-US, where a script always runs, then the others, never year, day,
+month for three numbers, and day, month, year first around a month name (`1-Jan-26` is 2026-01-01).
+A year of two digits up to 49 is 20xx and beyond it 19xx, and a date of two numbers lies in the
+current year. A text that is no date is read as a number (`CDate("45000")`, `Year("45000")`), and
+one that is neither raises 13. The classic dialect reads day first under `--vb-locale en-GB`; de-DE
+and fr-FR, whose names of months the frontend does not know, refuse a text read as a date by name.
+
 A built-in function takes a `Variant` whose kind nothing proved (#1806). While the module is analysed
 it keeps the value dynamic, so the framework sees the procedure and sends every call whose arguments
 it proves to a typed clone (`Twice(16)` calls `Twice_Integer`), whose built-ins are the typed ones.
@@ -492,6 +505,27 @@ Explicit` too, as cscript does ([#1891](https://github.com/Hawkynt/Polypiler/iss
 procedure or a method, a local of it, unless the script, the class or the procedure already has
 the name. A name both resized and assigned is declared once, as the array.
 
+`ADODB.Stream` ([#1924](https://github.com/Hawkynt/Polypiler/issues/1924)) is made by `CreateObject`
+as a text stream. Its class, in `Lowering/VBScriptAdoStream.cs`, is VBScript too, and `TypeName` gives
+it as `Stream`. It keeps the stream's text and the position of the next character in fields.
+- `Charset` is `Unicode` until it is set. A file is read and written in `utf-8`, with its byte order
+  mark skipped where it is read and written where the file is saved, in `iso-8859-1`, or in
+  `Unicode`, UTF-16 little-endian: the mark `FF FE` written, skipped where it is read, a last odd byte
+  dropped. Another charset raises 3001 where a file is loaded or saved; a literal one is refused by name.
+- `Type` is 2 (`adTypeText`); setting it to anything else raises 3001, a literal one is refused.
+- `Open`, `Close`, `State`, `EOS`, `LoadFromFile`, `ReadText` (all of it, -1 or a count),
+  `WriteText` (with `adWriteLine`, a CRLF) and `SaveToFile` (with `adSaveCreateOverWrite`).
+- A member of a closed stream raises 3704, `Open` of an open one 3705, a file that cannot be read
+  3002, and `SaveToFile` onto a file without `adSaveCreateOverWrite` 3004.
+- A line keeps its separator: nothing is translated.
+- `Read`, `Write`, `Position`, `Size`, `LineSeparator`, `SkipLine`, `CopyTo`, `Flush`, `SetEOS`,
+  `Mode`, `Cancel` and `ReadText` of a line (-2) are refused by name, unless a class of the script
+  has a member of that name.
+
+The members reach the host's files through `PlyIrFileKind`, `PlyIrFileLoad` and `PlyIrFileSave`,
+which only a member of the class can call. Wine's msado15 has no `LoadFromFile`, so the rows follow
+Microsoft's ADO reference and compare with cscript on the Windows job only.
+
 A dynamic array of the module (`Dim y()` outside a procedure) takes a `ReDim`, with or without
 `Preserve`, at the top of the script, in a procedure or in a method of a class
 ([#1768](https://github.com/Hawkynt/Polypiler/issues/1768)). A `ReDim` replaces such an array, but an
@@ -523,6 +557,16 @@ the release back, and is refused. `Erase` of a variable that holds no array, `Em
 13. Refused: `Erase a, b`, which cscript stops at with error 450, and `Erase`
 of a dynamic array of the module, whose release the object that holds it does not keep yet. The
 classic frontend keeps its own `Erase`: an array without elements, as its oracle has it.
+
+A dynamic array that no `ReDim` has sized yet is unsized as an erased one is
+([#1892](https://github.com/Hawkynt/Polypiler/issues/1892), `Lowering/VbaLowerer.UnsizedArrays.cs`):
+its `UBound` and `LBound` raise 9, and so does an element, where `ReDim a(-1)` sizes it with the upper
+bound -1. A local starts its Boolean unsized. A dynamic array field of a class gets a field beside it,
+`ply<name>Allocated`, which is `Empty` until a `ReDim` sizes the array, and public where the array is,
+so that `UBound(o.items)` from outside the class reads it late-bound as well; that check stands where
+every class with a public member of the name has it as such a field. A dynamic array of the module
+that a statement replaces has the same field in the module's object, and one that nothing replaces,
+nor passes to a procedure or a method that might size it, is always unsized.
 
 A variable the script declares an array, `Dim b()` or `Dim b(n)`, takes no whole value
 ([#1808](https://github.com/Hawkynt/Polypiler/issues/1808)). `b = c`, `b = 5` and `b = Empty` evaluate

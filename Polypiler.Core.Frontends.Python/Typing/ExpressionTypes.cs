@@ -216,7 +216,7 @@ internal static class ExpressionTypes {
 
   /// <summary>The element a value of a type gives when it is indexed or iterated - of a dict its keys; <see langword="null"/> for a type that is no sequence.</summary>
   public static PyType? Element(PyType type) => type.Kind switch {
-    PyKind.List or PyKind.Table or PyKind.Iterator or PyKind.Set or PyKind.File or PyKind.Cursor or PyKind.Range => type.Element,
+    PyKind.List or PyKind.Table or PyKind.Iterator or PyKind.Set or PyKind.File or PyKind.Cursor or PyKind.Range or PyKind.SequenceOf => type.Element,
     PyKind.Dict => type.Key,
     PyKind.Str => PyType.Str,
     PyKind.Bytes or PyKind.ByteArray => PyType.Int,
@@ -236,7 +236,7 @@ internal static class ExpressionTypes {
     var index = subscript.Node("slice")!;
     if (index.Is("Slice"))
       return target.Kind switch {
-        PyKind.List or PyKind.Str or PyKind.Bytes or PyKind.ByteArray => target,
+        PyKind.List or PyKind.Str or PyKind.Bytes or PyKind.ByteArray or PyKind.Range => target,
         PyKind.Table => PyType.List(target.Element!),
         PyKind.Tuple when index.Node("step") is { } step && Constants.Integer(step) is { IsZero: true } => PyType.Tuple([]),
         PyKind.Tuple when Constants.SlicePositions(index, target.Items.Count) is { } positions => PyType.Tuple([.. positions.Select(position => target.Items[position])]),

@@ -81,6 +81,7 @@ internal static class CppHelpers {
   public const string Pext = "ply_pext";
   public const string Pdep = "ply_pdep";
   public const string ListRemoveLastRef = "ply_list_pop_ref";
+  public const string UnionAs = "ply_union_as";
 
   public sealed record HelperSpec(string Code, string[] Headers);
 
@@ -90,7 +91,7 @@ internal static class CppHelpers {
     CheckedConv, FloatToInt, FloatMin, FloatMax, IntAbs, FloatSign, IntSign,
     BitCast17, Rotl17, Rotr17, Clz17, Ctz17, PopCount17, ByteSwap, Pext, Pdep,
     LoadEndian, StoreEndian, NewArray, ArrayAt, ArrayCopy,
-    Unwrap, NonNull, NonNullFn, Cast, ScopeGuard, WhenAll,
+    Unwrap, NonNull, NonNullFn, Cast, UnionAs, ScopeGuard, WhenAll,
     ViewOf, ViewSlice, ViewCopy, ViewTryCopy, ViewEqual, ViewReinterpret,
     Pin, PtrLoad, PtrStore, PtrAdd,
     StrCodeUnitAt, StrFromCodeUnits, StrToCodeUnits, StrRepeat, StrSubstring,
@@ -520,6 +521,15 @@ internal static class CppHelpers {
         return result;
       }
       """, ["<memory>", "<typeinfo>"]),
+
+    [UnionAs] = new("""
+      template <std::size_t I, typename V>
+      auto ply_union_as(const V& value) {
+        if (value.index() != I)
+          throw std::bad_cast();
+        return std::get<I>(value);
+      }
+      """, ["<cstddef>", "<typeinfo>", "<variant>"]),
 
     [ScopeGuard] = new("""
       template <typename F>
