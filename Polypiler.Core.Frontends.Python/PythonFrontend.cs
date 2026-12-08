@@ -477,7 +477,7 @@ public static class PythonFrontend {
 
     var imported = new IrModule(name, functions, Python.Semantics.PyHelpers.Constants(variants)) {
       Caveats = caveats,
-      Types = [.. Tuples.Current.Structs, .. context.Types, .. Python.Semantics.PyHelpers.Types(variants)],
+      Types = [.. Tuples.Current.Structs, .. Tuples.Current.Classes, .. context.Types, .. Python.Semantics.PyHelpers.Types(variants)],
       Globals = [.. context.Tables, .. globals],
       DynamicSemantics = dynamic ? Semantics.Language : null,
       Initializer = initializer

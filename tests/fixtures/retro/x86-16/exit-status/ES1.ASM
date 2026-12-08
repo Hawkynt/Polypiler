@@ -1,0 +1,7 @@
+cpu 8086
+bits 16
+org 0x100
+
+mov ax,0x4cff
+mov ax,0x4c01
+int 0x21

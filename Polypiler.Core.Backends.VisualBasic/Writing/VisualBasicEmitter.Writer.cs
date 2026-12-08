@@ -162,6 +162,11 @@ public static partial class VisualBasicEmitter {
           helpers.Add(new(procedure.Name, procedure.Name, EmittedHelper.OwnLicence, EmittedHelper.OriginOf(VisualBasicHelpers.Folder), ""));
         }
 
+      foreach (var procedure in this.UnionProcedures()) {
+        declarations.Add(procedure with { Leading = VbTrivia.Blank });
+        helpers.Add(new(procedure.Name, procedure.Name, EmittedHelper.OwnLicence, EmittedHelper.OriginOf(VisualBasicHelpers.Folder), ""));
+      }
+
       helpers.AddRange(module.Implementations.Select(pair => ImplementationSources.Helper(this._functions[pair.Function], pair.Implementation, "")));
       this.Helpers = helpers;
       var header = new List<string> {
@@ -267,6 +272,9 @@ public static partial class VisualBasicEmitter {
         case { IsString: true }:
           return new("String");
         case { IsVariant: true }:
+          return new("Variant");
+        case { UnionType: { } union }:
+          this.UnionOf(union);
           return new("Variant");
         case { IsOptional: true, Underlying: { IsString: true } or { IsArray: true } }:
           return new("Variant");

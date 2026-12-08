@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using Polypiler.Core.Frontends.Python.Model;
 using Polypiler.Core.IR;
 using static Polypiler.Core.Frontends.Python.Lowering.Ir;
 
@@ -510,12 +511,215 @@ internal sealed partial class PythonHelpers {
   /// <c>range(start, stop, step)</c> as a restartable sequence: <c>ValueError</c> for a zero step when it
   /// is made, the numbers from the start whenever it is enumerated, as a range object gives them.
   /// </summary>
-  public IrCall Range(IrExpr start, IrExpr stop, IrExpr step) {
-    // The step is checked where the range is made, as an argument: the iterator's body runs only when it is enumerated.
-    var checkedStep = step is IrBigConst { Value.IsZero: false } ? step : this.Call("PyRangeStep", IrType.BigInt, [step], name => {
+  public IrCall Range(IrExpr start, IrExpr stop, IrExpr step) => this.RangeSequence(start, stop, this.RangeStep(step));
+
+  /// <summary>The step of a range as <c>range()</c> takes it: zero raises <c>ValueError</c>, where the range is made.</summary>
+  private IrExpr RangeStep(IrExpr step)
+    => step is IrBigConst { Value.IsZero: false } ? step : this.Call("PyRangeStep", IrType.BigInt, [step], name => {
       var c = Local("step", IrType.BigInt);
       return Function(name, IrType.BigInt, [c], [], If(Equal(Ref(c), Big(0)), Raise(IrExceptionClass.ArgumentException, "range() arg 3 must not be zero")), Return(Ref(c)));
     });
+
+  /// <summary>
+  /// A range as a value (#780): its start, stop and step, exact, in a list of three that nothing writes
+  /// to. <c>len</c>, an index, a slice and <c>in</c> compute from them as CPython's <c>rangeobject.c</c>
+  /// does; iterating it is <see cref="RangeItems"/>.
+  /// </summary>
+  public IrCall RangeOf(IrExpr start, IrExpr stop, IrExpr step)
+    => this.Call("PyRangeOf", RangeType, [start, stop, this.RangeStep(step)], name => {
+      var (a, b, c, r) = (Local("start", IrType.BigInt), Local("stop", IrType.BigInt), Local("step", IrType.BigInt), Local("range", RangeType));
+      return Function(name, RangeType, [a, b, c], [r], new IrDeclare(r, NewList(RangeType)), Add(Ref(r), Ref(a)), Add(Ref(r), Ref(b)), Add(Ref(r), Ref(c)), Return(Ref(r)));
+    });
+
+  /// <summary>The IR type of a range as a value: its start, stop and step.</summary>
+  public static IrType RangeType { get; } = IrType.List(IrType.BigInt);
+
+  internal static IrExpr RangeStart(IrExpr range) => Get(range, Int32(0), IrType.BigInt);
+
+  internal static IrExpr RangeStop(IrExpr range) => Get(range, Int32(1), IrType.BigInt);
+
+  internal static IrExpr RangeStepOf(IrExpr range) => Get(range, Int32(2), IrType.BigInt);
+
+  /// <summary>
+  /// <c>r == s</c> of two ranges: equal as sequences, as CPython's <c>range_equals</c> decides - the same
+  /// length, and where that is not zero the same start, and where it is more than one the same step.
+  /// </summary>
+  public IrCall RangeEqual(IrExpr left, IrExpr right)
+    => this.Call("PyRangeEqual", IrType.Bool, [left, right], name => {
+      var (a, b, n) = (Local("left", RangeType), Local("right", RangeType), Local("n", IrType.BigInt));
+      return Function(name, IrType.Bool, [a, b], [n],
+        new IrDeclare(n, this.RangeCount(Ref(a))),
+        If(Not(Equal(Ref(n), this.RangeCount(Ref(b)))), Return(Bool(false))),
+        If(Equal(Ref(n), Big(0)), Return(Bool(true))),
+        If(Not(Equal(RangeStart(Ref(a)), RangeStart(Ref(b)))), Return(Bool(false))),
+        If(Equal(Ref(n), Big(1)), Return(Bool(true))),
+        Return(Equal(RangeStepOf(Ref(a)), RangeStepOf(Ref(b)))));
+    });
+
+  /// <summary>Whether a sequence union holds a range (#2170): its kind field, which <see cref="SequenceKinds"/> numbers.</summary>
+  private static IrExpr HoldsRange(IrExpr sequence, IrType type) => Equal(new IrFieldLoad(sequence, type.ClassType!.Fields[0]), Int(SequenceKinds.Range));
+
+  /// <summary>The list a sequence union holds: the list itself, or the start, stop and step of its range.</summary>
+  private static IrExpr SequenceList(IrExpr sequence, IrType type) => new IrFieldLoad(sequence, type.ClassType!.Fields[1]);
+
+  /// <summary>
+  /// A sequence union of a list or a range (#2170): a new object of its class, which holds the kind
+  /// and the list itself, so a write to the list stays seen through it.
+  /// </summary>
+  public IrNew Sequence(IrType type, long kind, IrExpr list) {
+    var declared = type.ClassType!;
+    var constructor = declared.Constructors[0];
+    if (!this._made.ContainsKey(constructor.Function)) {
+      var (self, k, items) = (Local("self", type), Local("kind", IrType.I64), Local("items", declared.Fields[1].Type));
+      this._made[constructor.Function] = new IrFunction(constructor.Function, false, IrType.Void, [self, k, items], [],
+        Block(new IrFieldStore(Ref(self), declared.Fields[0], Ref(k)), new IrFieldStore(Ref(self), declared.Fields[1], Ref(items))));
+    }
+
+    return new IrNew(type, constructor, [Int(kind), list]);
+  }
+
+  /// <summary><c>len(s)</c> of a sequence union (#2170): the length of the range or of the list it holds.</summary>
+  public IrCall SequenceLength(IrExpr sequence, IrType type)
+    => this.Call($"PySequenceLength_{Name(type)}", IrType.BigInt, [sequence], name => {
+      var q = Local("sequence", type);
+      return Function(name, IrType.BigInt, [q], [],
+        If(HoldsRange(Ref(q), type), Return(this.RangeLength(SequenceList(Ref(q), type)))),
+        Return(Convert(IrType.BigInt, Convert(IrType.I64, Count(SequenceList(Ref(q), type))))));
+    });
+
+  /// <summary>The truth of a sequence union: whether the range or the list it holds has a value.</summary>
+  public IrCall SequenceTruth(IrExpr sequence, IrType type)
+    => this.Call($"PySequenceTruth_{Name(type)}", IrType.Bool, [sequence], name => {
+      var q = Local("sequence", type);
+      return Function(name, IrType.Bool, [q], [],
+        If(HoldsRange(Ref(q), type), Return(Binary(IrBinaryOp.NotEqual, this.RangeCount(SequenceList(Ref(q), type)), Big(0)))),
+        Return(Binary(IrBinaryOp.NotEqual, Count(SequenceList(Ref(q), type)), Int32(0))));
+    });
+
+  /// <summary><c>s[i]</c> of a sequence union: the item of the range or of the list, each with its own <c>IndexError</c>.</summary>
+  public IrCall SequenceItem(IrExpr sequence, IrExpr index, IrType type)
+    => this.Call($"PySequenceItem_{Name(type)}", IrType.BigInt, [sequence, index], name => {
+      var (q, i) = (Local("sequence", type), Local("index", IrType.BigInt));
+      var list = type.ClassType!.Fields[1].Type;
+      return Function(name, IrType.BigInt, [q, i], [],
+        If(HoldsRange(Ref(q), type), Return(this.RangeItem(SequenceList(Ref(q), type), Ref(i)))),
+        Return(this.ListGet(SequenceList(Ref(q), type), Ref(i), list)));
+    });
+
+  /// <summary><c>x in s</c> of an <c>int</c> and a sequence union: computed from the bounds of a range, searched in a list.</summary>
+  public IrCall SequenceContains(IrExpr value, IrExpr sequence, IrType type)
+    => this.Call($"PySequenceContains_{Name(type)}", IrType.Bool, [value, sequence], name => {
+      var (x, q) = (Local("value", IrType.BigInt), Local("sequence", type));
+      var list = type.ClassType!.Fields[1].Type;
+      return Function(name, IrType.Bool, [x, q], [],
+        If(HoldsRange(Ref(q), type), Return(this.RangeContains(Ref(x), SequenceList(Ref(q), type)))),
+        Return(this.Contains(Ref(x), SequenceList(Ref(q), type), IrType.BigInt, list, Equal)));
+    });
+
+  /// <summary>The values of a sequence union, as <c>for</c> takes them: those of the range, or of the list against its current length.</summary>
+  public IrCall SequenceItems(IrExpr sequence, IrType type)
+    => this.Call($"PySequenceItems_{Name(type)}", IrType.Sequence(IrType.BigInt, false), [sequence], name => {
+      var q = Local("sequence", type);
+      var list = type.ClassType!.Fields[1].Type;
+      return Function(name, IrType.Sequence(IrType.BigInt, false), [q], [],
+        new IrIf(HoldsRange(Ref(q), type), Block(new IrYieldFrom(this.RangeItems(SequenceList(Ref(q), type)))), Block(new IrYieldFrom(this.ListIterator(SequenceList(Ref(q), type), list)))));
+    });
+
+  /// <summary>The values of a range, as <c>for</c> takes them.</summary>
+  public IrCall RangeItems(IrExpr range)
+    => this.Call("PyRangeItems", IrType.Sequence(IrType.BigInt, true), [range], name => {
+      var r = Local("range", RangeType);
+      return Function(name, IrType.Sequence(IrType.BigInt, true), [r], [], new IrYieldFrom(this.RangeSequence(RangeStart(Ref(r)), RangeStop(Ref(r)), RangeStepOf(Ref(r)))));
+    });
+
+  /// <summary>
+  /// The number of values of a range, exact: CPython's <c>compute_range_length</c>. Over the bounds in
+  /// the order of the step, <c>(hi - lo - 1) // step + 1</c>, and none where <c>lo &gt;= hi</c>.
+  /// </summary>
+  public IrCall RangeCount(IrExpr range)
+    => this.Call("PyRangeCount", IrType.BigInt, [range], name => {
+      var (r, lo, hi, step) = (Local("range", RangeType), Local("lo", IrType.BigInt), Local("hi", IrType.BigInt), Local("step", IrType.BigInt));
+      return Function(name, IrType.BigInt, [r], [lo, hi, step],
+        new IrDeclare(step, RangeStepOf(Ref(r))),
+        new IrDeclare(lo, RangeStart(Ref(r))),
+        new IrDeclare(hi, RangeStop(Ref(r))),
+        If(Less(Ref(step), Big(0)), Block(Assign(lo, RangeStop(Ref(r))), Assign(hi, RangeStart(Ref(r))), Assign(step, Binary(IrBinaryOp.Subtract, Big(0), Ref(step))))),
+        If(Binary(IrBinaryOp.GreaterOrEqual, Ref(lo), Ref(hi)), Return(Big(0))),
+        // Both operands are positive here: the IR's division is Python's floor division.
+        Return(Binary(IrBinaryOp.Add, Binary(IrBinaryOp.Divide, Binary(IrBinaryOp.Subtract, Binary(IrBinaryOp.Subtract, Ref(hi), Ref(lo)), Big(1)), Ref(step)), Big(1))));
+    });
+
+  /// <summary><c>len(r)</c>: the number of values, which raises <c>OverflowError</c> beyond <c>sys.maxsize</c> as CPython's <c>range_length</c> does.</summary>
+  public IrCall RangeLength(IrExpr range)
+    => this.Call("PyRangeLength", IrType.BigInt, [range], name => {
+      var (r, n) = (Local("range", RangeType), Local("n", IrType.BigInt));
+      return Function(name, IrType.BigInt, [r], [n],
+        new IrDeclare(n, this.RangeCount(Ref(r))),
+        If(Binary(IrBinaryOp.Greater, Ref(n), Big(long.MaxValue)), Raise(IrExceptionClass.OverflowException, "Python int too large to convert to C ssize_t")),
+        Return(Ref(n)));
+    });
+
+  /// <summary><c>r[i]</c>: a negative index counts from the end; one outside raises <c>IndexError</c> (CPython's <c>compute_range_item</c>).</summary>
+  public IrCall RangeItem(IrExpr range, IrExpr index)
+    => this.Call("PyRangeItem", IrType.BigInt, [range, index], name => {
+      var (r, i, n) = (Local("range", RangeType), Local("index", IrType.BigInt), Local("n", IrType.BigInt));
+      return Function(name, IrType.BigInt, [r, i], [n],
+        new IrDeclare(n, this.RangeCount(Ref(r))),
+        If(Less(Ref(i), Big(0)), Assign(i, Binary(IrBinaryOp.Add, Ref(i), Ref(n)))),
+        If(Or(Less(Ref(i), Big(0)), Binary(IrBinaryOp.GreaterOrEqual, Ref(i), Ref(n))), Raise(IrExceptionClass.IndexOutOfRangeException, "range object index out of range")),
+        Return(Binary(IrBinaryOp.Add, RangeStart(Ref(r)), Binary(IrBinaryOp.Multiply, Ref(i), RangeStepOf(Ref(r))))));
+    });
+
+  /// <summary>
+  /// <c>x in r</c> of an <c>int</c>: within the bounds in the order of the step, and a whole number of steps
+  /// from the start (CPython's <c>range_contains_long</c>).
+  /// </summary>
+  public IrCall RangeContains(IrExpr value, IrExpr range)
+    => this.Call("PyRangeContains", IrType.Bool, [value, range], name => {
+      var (x, r, a, b, c) = (Local("value", IrType.BigInt), Local("range", RangeType), Local("start", IrType.BigInt), Local("stop", IrType.BigInt), Local("step", IrType.BigInt));
+      return Function(name, IrType.Bool, [x, r], [a, b, c],
+        new IrDeclare(a, RangeStart(Ref(r))),
+        new IrDeclare(b, RangeStop(Ref(r))),
+        new IrDeclare(c, RangeStepOf(Ref(r))),
+        new IrIf(Binary(IrBinaryOp.Greater, Ref(c), Big(0)),
+          Block(If(Or(Less(Ref(x), Ref(a)), Binary(IrBinaryOp.GreaterOrEqual, Ref(x), Ref(b))), Return(Bool(false)))),
+          Block(If(Or(Binary(IrBinaryOp.Greater, Ref(x), Ref(a)), Binary(IrBinaryOp.LessOrEqual, Ref(x), Ref(b))), Return(Bool(false))))),
+        // Whether a remainder is zero does not depend on the sign rule of the division.
+        Return(Equal(Binary(IrBinaryOp.Remainder, Binary(IrBinaryOp.Subtract, Ref(x), Ref(a)), Ref(c)), Big(0))));
+    });
+
+  /// <summary>
+  /// <c>r[i:j:k]</c>: a new range (CPython's <c>compute_slice</c>). The bounds are clamped to the length as
+  /// <c>slice.indices</c> clamps them (<c>_PySlice_GetLongIndices</c>), then mapped to values of the range;
+  /// the step is the product of both. A zero step raises <c>ValueError</c>.
+  /// </summary>
+  public IrCall RangeSlice(IrExpr range, IReadOnlyList<IrExpr> bounds)
+    => this.Call("PyRangeSlice", RangeType, [range, .. bounds], name => {
+      var r = Local("range", RangeType);
+      var (hasStart, start, hasStop, stop, hasStep, step) = (Local("hasStart", IrType.Bool), Local("start", IrType.BigInt), Local("hasStop", IrType.Bool), Local("stop", IrType.BigInt), Local("hasStep", IrType.Bool), Local("step", IrType.BigInt));
+      var (length, lower, upper, result) = (Local("length", IrType.BigInt), Local("lower", IrType.BigInt), Local("upper", IrType.BigInt), Local("result", RangeType));
+      IrStmt Adjust(IrLocal bound, IrLocal given, IrExpr absent) => new IrIf(Not(Ref(given)), Block(Assign(bound, absent)),
+        Block(new IrIf(Less(Ref(bound), Big(0)),
+          Block(Assign(bound, Binary(IrBinaryOp.Add, Ref(bound), Ref(length))), If(Less(Ref(bound), Ref(lower)), Assign(bound, Ref(lower)))),
+          Block(If(Binary(IrBinaryOp.Greater, Ref(bound), Ref(upper)), Assign(bound, Ref(upper)))))));
+      IrExpr Value(IrLocal bound) => Binary(IrBinaryOp.Add, RangeStart(Ref(r)), Binary(IrBinaryOp.Multiply, Ref(bound), RangeStepOf(Ref(r))));
+      return Function(name, RangeType, [r, hasStart, start, hasStop, stop, hasStep, step], [length, lower, upper, result],
+        If(Not(Ref(hasStep)), Assign(step, Big(1))),
+        If(Equal(Ref(step), Big(0)), Raise(IrExceptionClass.ArgumentException, "slice step cannot be zero")),
+        new IrDeclare(length, this.RangeCount(Ref(r))),
+        new IrDeclare(lower, Choose(Less(Ref(step), Big(0)), Big(-1), Big(0))),
+        new IrDeclare(upper, Choose(Less(Ref(step), Big(0)), Binary(IrBinaryOp.Add, Ref(length), Big(-1)), Ref(length))),
+        Adjust(start, hasStart, Choose(Less(Ref(step), Big(0)), Ref(upper), Ref(lower))),
+        Adjust(stop, hasStop, Choose(Less(Ref(step), Big(0)), Ref(lower), Ref(upper))),
+        new IrDeclare(result, NewList(RangeType)),
+        Add(Ref(result), Value(start)),
+        Add(Ref(result), Value(stop)),
+        Add(Ref(result), Binary(IrBinaryOp.Multiply, Ref(step), RangeStepOf(Ref(r)))),
+        Return(Ref(result)));
+    });
+
+  /// <summary>The values from a start to a stop by a step that is not zero, as a sequence that starts anew on every enumeration.</summary>
+  private IrCall RangeSequence(IrExpr start, IrExpr stop, IrExpr checkedStep) {
     return this.Call("PyRange", IrType.Sequence(IrType.BigInt, true), [start, stop, checkedStep], name => {
       var (a, b, c, k, more) = (Local("start", IrType.BigInt), Local("stop", IrType.BigInt), Local("step", IrType.BigInt), Local("k", IrType.BigInt), Local("more", IrType.Bool));
       // The numbers are exact at every magnitude, so whether another one follows is the test of the bound by the sign of the step.

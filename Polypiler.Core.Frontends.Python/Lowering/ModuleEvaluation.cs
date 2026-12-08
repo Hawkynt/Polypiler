@@ -253,7 +253,7 @@ internal sealed class ModuleEvaluation(LoweringContext context, Typing.TypeInfer
     var semantics = Semantics.PyHelpers.Closure(own.SelectMany(item => IrTree.Nodes(item.Body)).OfType<IrCall>().Select(call => call.Function)
         .Where(called => called.StartsWith(Semantics.PyHelpers.Prefix, StringComparison.Ordinal)).Distinct()).Where(item => !made.Contains(item.Name)).ToList();
     var probe = new IrModule(module.Name, [.. own, .. semantics], Semantics.PyHelpers.Constants(semantics)) {
-      Types = [.. Tuples.Current.Structs, .. context.Types, .. Semantics.PyHelpers.Types(semantics)], Globals = [.. context.Tables]
+      Types = [.. Tuples.Current.Structs, .. Tuples.Current.Classes, .. context.Types, .. Semantics.PyHelpers.Types(semantics)], Globals = [.. context.Tables]
     };
     object? host;
     try {

@@ -308,7 +308,9 @@ internal sealed partial class FunctionLowering {
         return this.Next(call);
       case "divmod" when arguments.Count == 2:
         return this.DivModValue(call);
-      case "range" or "enumerate" or "zip" or "map" or "filter":
+      case "range":
+        return this.RangeValue(call);
+      case "enumerate" or "zip" or "map" or "filter":
         return this.Iterable(call);
       case "hash":
         return (this.Hash(call, this.Value(arguments[0])), PyType.Int);

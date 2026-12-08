@@ -52,6 +52,10 @@ public sealed class DeadGlobalEliminationTests {
     Assert.That(after.Applications.Count(a => a.Id == "O0383"), Is.EqualTo(2));
     Assert.That(after.Applications.Count(a => a.Id == "O0381"), Is.EqualTo(3));
     Assert.That(after.Notes, Does.Contain("O0383 applied: global @table removed (8 bytes): unreferenced [proof: structural]"));
+    // The removal is one remark with its structural proof, not a plain one beside it (#1998).
+    Assert.That(after.Remarks, Has.One.EqualTo(new AppliedRemark("O0383", new("table", "module global"), "structural", "global @table removed (8 bytes): unreferenced")));
+    Assert.That(after.Remarks.OfType<AppliedRemark>().Where(remark => remark.Rule == "O0381"), Has.All.Property(nameof(AppliedRemark.Proof)).EqualTo("structural"));
+    Assert.That(after.Remarks.OfType<AppliedRemark>().Count(remark => remark.Rule == "O0381"), Is.EqualTo(3));
   }
 
   [Test]

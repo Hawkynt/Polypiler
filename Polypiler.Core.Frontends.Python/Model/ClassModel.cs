@@ -222,6 +222,17 @@ internal sealed class Tuples {
   public IReadOnlyList<IrFunction> Constructors
     => [.. this._made.Where(made => made.Constructor is not null).Select(made => Constructor((IrClassType)made.Declared, made.Constructor!))];
 
+  private readonly List<(PyType Element, IrClassType Class)> _sequences = [];
+
+  /// <summary>The classes of the sequence unions made so far (#2170), in the order they were made.</summary>
+  public IReadOnlyList<IrClassType> Classes => [.. this._sequences.Select(made => made.Class)];
+
+  /// <summary>
+  /// The class of a sequence union of the import running (#2170): its kind and the list it holds,
+  /// a class rather than a struct since a struct holds no list, set once by its one constructor.
+  /// </summary>
+  public static IrClassType Sequence(PyType element) => Current.SequenceClass(element);
+
   /// <summary>Whether a tuple of these items is a struct of the IR: every item a number, bytes, an enum member, a table or a tuple that is one too, or an optional number.</summary>
   public static bool IsStruct(PyType tuple) => tuple.Items.All(item => item.IsNumber || item.IsBytes || item.Kind is PyKind.Enum or PyKind.Table
     || item.Kind == PyKind.Tuple && IsStruct(item) || item.Kind == PyKind.Optional && item.Element!.IsNumber);
@@ -237,6 +248,20 @@ internal sealed class Tuples {
 
   /// <summary>Whether an IR type is a tuple that is a class.</summary>
   public static bool IsClass(IrType type) => type.ClassType is { } declared && Current._made.Any(made => ReferenceEquals(made.Declared, declared));
+
+  private IrClassType SequenceClass(PyType element) {
+    foreach (var (type, made) in this._sequences)
+      if (type == element)
+        return made;
+
+    var name = "Sequence" + (this._sequences.Count + 1);
+    var declared = new IrClassType(name) { IsSealed = true };
+    declared.Inherit(null, []);
+    declared.Define([new IrField("Kind", IrType.I64, true), new IrField("Items", IrType.List(PyTypes.Ir(element)), true)]);
+    declared.DefineMembers([new IrConstructor(name + "..ctor")], [], [], []);
+    this._sequences.Add((element, declared));
+    return declared;
+  }
 
   private IrTypeDeclaration Declared(PyType tuple) {
     foreach (var (type, made, _) in this._made)

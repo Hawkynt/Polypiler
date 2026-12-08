@@ -100,14 +100,17 @@ internal sealed partial class VbaLowerer(string file, List<Diagnostic> diagnosti
     if (this._hasSequences)
       CollectArrayNames(parsed, this._arrayNames);
     parsed = this.HoldReplacedArrays(parsed);
+    parsed = this.AddAllocationFields(parsed);
     this.NameClasses(parsed.Declarations.OfType<VbaClassDeclaration>());
     this._dictionary = this.Dictionary is { } dictionary ? this._classes[dictionary] : null;
     this._fileSystem = this.FileSystem is { } system ? this._classes[system] : null;
     this._arrayList = this.ArrayList is { } arrayList ? this._classes[arrayList] : null;
     this._textStream = this.TextStream is { } stream ? this._classes[stream] : null;
     this.NameFileObjects();
+    this._adoStream = this.AdoStream is { } ado ? this._classes[ado] : null;
     this.NameRegExp();
     this.RefuseFileSystem(parsed);
+    this.RefuseAdoStream(parsed);
     this.PrepareErr(parsed.Declarations);
     var name = parsed.Name ?? Path.GetFileNameWithoutExtension(file);
     var procedures = new List<VbaProcedure>();

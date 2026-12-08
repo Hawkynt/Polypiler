@@ -38,8 +38,24 @@ internal sealed partial class VbaLowerer {
     }
   }
 
-  /// <summary>A number as a <c>Date</c>: its <c>Double</c>, error 6 outside the days a <c>Date</c> holds.</summary>
-  private IrExpr ToDate(VbaValue value) => value.Type.Kind == VbaKind.Date ? value.Expr : this.HelperCall("PlyDateCheck", this.ToFloat(this.AsNumber(value), IrType.F64));
+  /// <summary>
+  /// A number as a <c>Date</c>: its <c>Double</c>, error 6 outside the days a <c>Date</c> holds. A text
+  /// is read as a date in the regional settings, else as a number (#1970).
+  /// </summary>
+  private IrExpr ToDate(VbaValue value) => value.Type.Kind switch {
+    VbaKind.Date => value.Expr,
+    VbaKind.String when !value.IsVariant => this.HelperCall("PlyTextDate", value.Expr),
+    _ => this.HelperCall("PlyDateCheck", this.ToFloat(this.AsNumber(value), IrType.F64))
+  };
+
+  /// <summary>
+  /// The order of day, month and year a text of a date is read in: 0, month first, in <c>en-US</c>; 1,
+  /// day first, in <c>en-GB</c>. The names of the months and the days of the other locales are not
+  /// known, so a text read as a date there is refused by name.
+  /// </summary>
+  private int DateOrder() => this._locale == VisualBasicLocale.EnUs ? 0
+    : this._locale == VisualBasicLocale.EnGb ? 1
+    : throw this.Unsupported(0, $"the text of a Date, read in the regional settings of {this._locale.Name}");
 
   /// <summary><c>+</c>, <c>-</c> or <c>*</c> in <c>Currency</c> or <c>Date</c>, or <see langword="null"/> for any other type.</summary>
   private VbaValue? ScaledArithmetic(string op, VbaType type, VbaValue left, VbaValue right) {
