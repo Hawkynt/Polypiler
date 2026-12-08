@@ -507,6 +507,11 @@ internal sealed partial class PythonHelpers {
           Assign(at, Plus(Ref(at), Ref(width))))));
     });
 
+  /// <summary>A slice of a tuple by a step of zero: <c>ValueError</c>, as CPython raises it when the slice runs. The tuple it would make is <paramref name="type"/>.</summary>
+  public IrCall SliceStepZero(IrType type)
+    => this.Call($"PySliceStepZero_{Name(type)}", type, [], name =>
+      Function(name, type, [], [], Raise(IrExceptionClass.ArgumentException, "slice step cannot be zero")));
+
   /// <summary>
   /// <c>range(start, stop, step)</c> as a restartable sequence: <c>ValueError</c> for a zero step when it
   /// is made, the numbers from the start whenever it is enumerated, as a range object gives them.

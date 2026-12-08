@@ -335,8 +335,11 @@ CPython are described under [semantics tables](../reference/variants.md#semantic
   sequence; `a[i] = v` and `a[i] op= v` evaluate the sequence and the index once. A store into a
   `bytearray` raises `ValueError` outside 0 to 255.
 - **Slices** `a[i:j:k]` of lists, strs, bytes and tables clamp their bounds as `slice.indices` does and
-  never raise, except `ValueError` for a zero step; the result is new. Slice assignment and deletion
-  are `PLY1821`.
+  never raise, except `ValueError` for a zero step; the result is new. A slice of a tuple whose
+  bounds and step are constants (#780) is a new tuple of the items at the positions
+  `slice.indices` gives for its known length (`t[1:]`, `t[::-1]`, `t[-2:]`), the tuple evaluated
+  once; a step of zero raises `ValueError` (`slice step cannot be zero`) when the slice runs, and
+  bounds that are not constants are `PLY1821` (`its bounds are not known at compile time`). Slice assignment and deletion are `PLY1821`.
 - **`+` and `*`** make new sequences; `[[0] * w] * h` repeats the same row, a comprehension makes
   distinct ones. `b = a` aliases, `a[:]`, `list(a)` and `a.copy()` copy.
 - **Methods**: `append`, `pop()` (`IndexError` when empty), `extend` (of the elements the argument has

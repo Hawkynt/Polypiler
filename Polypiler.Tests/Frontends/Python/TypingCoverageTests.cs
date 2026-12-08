@@ -156,9 +156,9 @@ public sealed class TypingCoverageTests {
   public void Builtins_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 
-  /// <summary>A tuple is indexed by a constant within it, negative ones included; a slice of a tuple has no type the import holds. Each is refused with exactly these diagnostics.</summary>
-  [TestCase("T = (1, 2, 3)\n\ndef f(n: int) -> int:\n    return len(T[0:2])\n", "snippet.py(4,16): error PLY1821: slice form 'T[0:2]' of a value of the type tuple[int, int, int] is not supported; slices are imported as values only")]
-  [TestCase("def f(n: int) -> int:\n    t = (1, 2, 3)\n    s = t[0:2]\n    return 0\n", "snippet.py(3,5): error PLY1801: the type of 's' in 'f' is not known: no value of a known type reaches it")]
+  /// <summary>A tuple is indexed by a constant within it, negative ones included; a slice of a tuple whose bounds are not constants has no type the import holds. Each is refused with exactly these diagnostics.</summary>
+  [TestCase("T = (1, 2, 3)\n\ndef f(n: int) -> int:\n    return len(T[0:n])\n", "snippet.py(4,16): error PLY1821: slice form 'T[0:n]' of a tuple is not supported: its bounds are not known at compile time")]
+  [TestCase("def f(n: int) -> int:\n    t = (1, 2, 3)\n    s = t[0:n]\n    return 0\n", "snippet.py(3,5): error PLY1801: the type of 's' in 'f' is not known: no value of a known type reaches it")]
   [TestCase("def f(n: int) -> int:\n    t = (1, 2.5)\n    return t[n]\n", "snippet.py(3,12): error PLY1802: 'the index n of a tuple of 2 items; a tuple is indexed by a constant within it' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> int:\n    t = (1, 2.5)\n    return t[5]\n", "snippet.py(3,12): error PLY1802: 'the index 5 of a tuple of 2 items; a tuple is indexed by a constant within it' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> int:\n    t = (1, 2.5)\n    return t[-3]\n", "snippet.py(3,12): error PLY1802: 'the index -3 of a tuple of 2 items; a tuple is indexed by a constant within it' is not supported by the Python frontend")]
