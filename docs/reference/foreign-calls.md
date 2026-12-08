@@ -119,7 +119,8 @@ classes of the trap table for .NET's `DllNotFoundException` and `EntryPointNotFo
 | --- | --- |
 | number, enum | `c_int8` … `c_uint64`, `c_float`, `c_double`; `nint`/`nuint` `c_ssize_t`/`c_size_t` |
 | `bool` | `c_int32`, `c_uint8` or `c_int8` by its `MarshalAs`, the truth value as 0 or 1 |
-| string, ANSI or UTF-8 | `c_char_p` of its UTF-8 bytes |
+| string, ANSI | `c_char_p` of its bytes as .NET passes them: on Windows in the system code page, by `encode("mbcs", "replace")` - best fit, then `?` for what the code page cannot hold - and UTF-8 elsewhere, decided when the call is made (#2024) |
+| string, UTF-8 | `c_char_p` of its UTF-8 bytes |
 | string, UTF-16 | `c_char_p` of its UTF-16 bytes and two zero bytes, as .NET passes it everywhere, not the four-byte `wchar_t` of Linux (#1379) |
 | array | a `ctypes` array of a copy of the list, copied back unless the array is only `[In]` |
 | `out`, `ref`, `in` | `byref` of a `ctypes` value or `Structure`, copied back unless `in` |
@@ -130,8 +131,8 @@ The last error, `Marshal.GetLastWin32Error` or `Marshal.GetLastPInvokeError`, is
 Python has it and `ctypes.get_errno` elsewhere; a function declared with `SetLastError = true` loads its library with
 `use_last_error` and `use_errno`, so that `ctypes` keeps the value right after the call and a call of another function
 does not change it. `PythonInteropTests` runs the C library fixture of the operating system, `Missing.cs`, a UTF-16
-string and errno after a failing `close` under the pinned CPython and compares every call with what .NET does. On
-Windows an ANSI string is still written as UTF-8 where .NET uses the system code page (#2024).
+string and errno after a failing `close` under the pinned CPython and compares every call with what .NET does; its
+ANSI strings include a character the Windows code page holds only by best fit and one it does not hold.
 
 ## Not supported yet
 

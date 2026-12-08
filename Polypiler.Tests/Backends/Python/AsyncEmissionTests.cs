@@ -254,6 +254,27 @@ public sealed class AsyncEmissionTests {
     }
   }
 
+  /// <summary>
+  /// #2024: an ANSI string is encoded as .NET passes it - in the system code page with best fit and
+  /// the default character on Windows ("mbcs", "replace"), UTF-8 elsewhere - decided when it is called;
+  /// a UTF-8 string is UTF-8 everywhere, a UTF-16 one its little-endian bytes.
+  /// </summary>
+  [TestCase(IrStringEncoding.Ansi, "None if s is None else s.encode(\"mbcs\", \"replace\") if hasattr(ctypes, \"WinDLL\") else s.encode(\"utf-8\")")]
+  [TestCase(IrStringEncoding.Utf8, "None if s is None else s.encode(\"utf-8\")")]
+  [TestCase(IrStringEncoding.Unicode, "None if s is None else s.encode(\"utf-16-le\", \"surrogatepass\") + bytes(2)")]
+  public void AStringArgument_IsEncodedAsDotNetPassesIt(IrStringEncoding encoding, string expected) {
+    var strlen = new IrForeignFunction("StrLen", true, "msvcrt", IrType.U64, [new IrForeignParameter("s", IrType.String, new(IrMarshalKind.String) { Encoding = encoding })]) {
+      EntryPoint = "strlen", Result = new(IrMarshalKind.Blittable) { NativeSize = true }
+    };
+    var module = new IrModule("Strings", []) { ForeignFunctions = [strlen] };
+    foreach (var name in PythonProfile.Names) {
+      var profile = PythonProfile.Parse(name);
+      var source = PythonEmitter.Emit(module, profile)[0].Content;
+      Assert.That(source, Does.Contain(expected), name);
+      AssertRoundTrip(module, profile, source);
+    }
+  }
+
   [Test]
   public void Showcase19NativeInterop_TranslatesAndRoundTripsAcrossAllPythonProfiles() {
     var mod = ImportShowcase("19-native-interop.cs");

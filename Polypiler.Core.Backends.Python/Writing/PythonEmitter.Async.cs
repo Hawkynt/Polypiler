@@ -232,9 +232,17 @@ public static partial class PythonEmitter {
         case IrMarshalKind.Bool:
           return new PyConditional(arg, Integer(1), Integer(0));
         case IrMarshalKind.String:
-          return new PyConditional(Compare(arg, "is", new PyNone()), new PyNone(), marshal.Encoding == IrStringEncoding.Unicode
-            ? Binary(new PyCall(new PyAttribute(arg, "encode"), [new PyString("utf-16-le"), new PyString("surrogatepass")]), "+", new PyCall(Name("bytes"), [Integer(2)]))
-            : new PyCall(new PyAttribute(arg, "encode"), [new PyString("utf-8")]));
+          return new PyConditional(Compare(arg, "is", new PyNone()), new PyNone(), marshal.Encoding switch {
+            IrStringEncoding.Unicode => Binary(new PyCall(new PyAttribute(arg, "encode"), [new PyString("utf-16-le"), new PyString("surrogatepass")]), "+", new PyCall(Name("bytes"), [Integer(2)])),
+            // An ANSI string is what .NET passes (#2024): the system code page on Windows, where "mbcs" with
+            // "replace" calls WideCharToMultiByte(CP_ACP) without WC_NO_BEST_FIT_CHARS and with the default
+            // character, as .NET's marshaller does (BestFitMapping on, ThrowOnUnmappableChar off); UTF-8 elsewhere.
+            // The system is asked at run time, because one module runs on both: ctypes has WinDLL only on Windows.
+            IrStringEncoding.Ansi => new PyConditional(new PyCall(Name("hasattr"), [Name("ctypes"), new PyString("WinDLL")]),
+              new PyCall(new PyAttribute(arg, "encode"), [new PyString("mbcs"), new PyString("replace")]),
+              new PyCall(new PyAttribute(arg, "encode"), [new PyString("utf-8")])),
+            _ => new PyCall(new PyAttribute(arg, "encode"), [new PyString("utf-8")])
+          });
         case IrMarshalKind.Struct:
           return this.ToCStruct(parameter.Type.StructType!, arg);
         case IrMarshalKind.Array: {
