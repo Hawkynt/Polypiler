@@ -378,14 +378,23 @@ public sealed class RuleContext {
 
   /// <summary>
   /// What a stable local holds, as an expression that may stand for every read of it: its
-  /// initializer, when that has no effect, cannot trap and reads only stable variables. A
-  /// parameter has no definition; it is a value of its own.
+  /// initializer, or the value a usable fact gives it (<see cref="Facts"/>), when that has no effect, cannot
+  /// trap and reads only stable variables. A parameter has no definition but what a fact gives it.
   /// </summary>
   /// <param name="local">The variable.</param>
   /// <returns>The expression, or <see langword="null"/>.</returns>
   public IrExpr? Definition(IrLocal local)
-    => this.IsStable(local) && this._initializers.TryGetValue(local, out var value) && IrShape.IsTrapFree(value)
+    => this.IsStable(local) && (this._initializers.GetValueOrDefault(local) ?? this.Fact(local)) is { } value && IrShape.IsTrapFree(value)
       && IrShape.Locals(value).All(this.IsStable) ? value : null;
+
+  /// <summary>The facts about the values of variables that a frontend, a recovery or the user supplied (#1998).</summary>
+  public IReadOnlyList<IrValueFact> Facts { get; init; } = [];
+
+  /// <summary>The sources of assumed facts the run authorises; an assumed fact from any other source drives no rewrite.</summary>
+  public IReadOnlySet<string> Authorised { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+
+  /// <summary>The value a usable fact gives a variable: a proven one, or an assumed one whose source is authorised; never a hypothesised one.</summary>
+  private IrExpr? Fact(IrLocal local) => this.Facts.FirstOrDefault(fact => fact.Local == local && fact.Enables(this.Authorised))?.Value;
 
   /// <summary>Enters a block that a statement holds; the pipeline calls this as it descends.</summary>
   /// <param name="frame">The enclosing statements and the position of the statement that holds the block.</param>

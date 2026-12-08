@@ -1,0 +1,12 @@
+CppTranslationUnit(Declarations: [
+  CppNamespaceDecl(Declarations: [
+    CppFuncDecl(Body: CppBlockStmt(Span: 7:53-7:53, Statements: [
+      CppReturnStmt(Span: 7:55-7:60, Value: CppBinaryExpr(Left: CppIdentExpr(Name: "a", Span: 7:62-7:62), Op: "+", Right: CppIdentExpr(Name: "b", Span: 7:66-7:66), Span: 7:64-7:64))]), Name: "add", Params: [
+      CppParamDecl(Name: "a", Span: 7:19-7:21, Type: CppTypeRef(Name: "std::uint32_t", Span: 7:19-7:21))
+      CppParamDecl(Name: "b", Span: 7:36-7:38, Type: CppTypeRef(Name: "std::uint32_t", Span: 7:36-7:38))], ReturnType: CppTypeRef(Name: "std::uint32_t", Span: 7:1-7:3), Span: 7:1-7:3)
+    CppFuncDecl(Body: CppBlockStmt(Span: 9:50-9:50, Statements: [
+      CppIfStmt(Condition: CppBinaryExpr(Left: CppIdentExpr(Name: "b", Span: 10:7-10:7), Op: "==", Right: CppIntLiteral(Span: 10:12-10:12, Value: 0, WidthBits: 32), Span: 10:9-10:10), Span: 10:3-10:4, Then: CppThrowStmt(Span: 11:5-11:9, Value: CppCallExpr(Arguments: [
+        CppStringLiteral(Span: 11:29-11:44, Value: "division by zero")], Callee: CppIdentExpr(Name: "std::domain_error", Span: 11:11-11:13), Span: 11:11-11:13)))
+      CppReturnStmt(Span: 12:3-12:8, Value: CppBinaryExpr(Left: CppIdentExpr(Name: "a", Span: 12:10-12:10), Op: "/", Right: CppIdentExpr(Name: "b", Span: 12:14-12:14), Span: 12:12-12:12))]), Name: "div", Params: [
+      CppParamDecl(Name: "a", Span: 9:18-9:20, Type: CppTypeRef(Name: "std::int32_t", Span: 9:18-9:20))
+      CppParamDecl(Name: "b", Span: 9:34-9:36, Type: CppTypeRef(Name: "std::int32_t", Span: 9:34-9:36))], ReturnType: CppTypeRef(Name: "std::int32_t", Span: 9:1-9:3), Span: 9:1-9:3)], Name: "conformance", Span: 5:1-5:9)])

@@ -74,8 +74,9 @@ internal enum PyKind {
   Cursor,
 
   /// <summary>
-  /// A <c>range</c> (#1870): iterable anew by every <c>for</c>, a restartable sequence of the IR, and no
-  /// iterator, so <c>next</c> of one is CPython's <c>TypeError</c>. Its element is <c>int</c>.
+  /// A <c>range</c> (#1870): iterable anew by every <c>for</c>, and no iterator, so <c>next</c> of one is
+  /// CPython's <c>TypeError</c>. Held as its start, stop and step (#780), from which its length, items,
+  /// slices and membership are computed. Its element is <c>int</c>.
   /// </summary>
   Range,
 
@@ -92,7 +93,25 @@ internal enum PyKind {
   Class,
 
   /// <summary>A <c>time.struct_time</c> (#2069): nine <c>int</c> fields, and what its origin tells of its zone.</summary>
-  StructTime
+  StructTime,
+
+  /// <summary>
+  /// A place that a list and a range reach (#2170): a closed union of the frontend (ADR 0300 level 5),
+  /// held as the kind of the sequence it holds - <see cref="SequenceKinds"/> - and the one list it is,
+  /// so that a list keeps its identity. Every read dispatches on the kind; nothing writes through it.
+  /// </summary>
+  SequenceOf
+
+}
+
+/// <summary>The kinds of sequence a <see cref="PyKind.SequenceOf"/> holds, as its tag field holds them.</summary>
+internal static class SequenceKinds {
+
+  /// <summary>A <c>list</c>.</summary>
+  public const long List = 0;
+
+  /// <summary>A <c>range</c>, its items the start, stop and step.</summary>
+  public const long Range = 2;
 
 }
 
@@ -207,6 +226,9 @@ internal sealed class PyType : IEquatable<PyType> {
   /// <summary>A <c>range</c> of ints.</summary>
   public static PyType Range { get; } = new(PyKind.Range, Int);
 
+  /// <summary>A place that a list and a range of elements of a type reach (#2170).</summary>
+  public static PyType SequenceOf(PyType element) => new(PyKind.SequenceOf, element);
+
   /// <summary>A table of numbers of the module.</summary>
   public static PyType Table(PyType element) => new(PyKind.Table, element);
 
@@ -290,6 +312,7 @@ internal sealed class PyType : IEquatable<PyType> {
     PyKind.Function => $"Callable[[{string.Join(", ", this.Items)}], {this.Element}]",
     PyKind.Class => "type",
     PyKind.StructTime => "time.struct_time",
+    PyKind.SequenceOf => $"list[{this.Element}] | range",
     _ => "unknown"
   };
 
@@ -319,7 +342,8 @@ internal static class PyTypes {
     PyKind.Optional => IsReference(type.Element!) ? Ir(type.Element!) : IrType.Optional(Held(type.Element!)),
     PyKind.Iterator => IrType.Sequence(Ir(type.Element!), false),
     PyKind.Cursor => IrType.Cursor(Ir(type.Element!)),
-    PyKind.Range => IrType.Sequence(IrType.BigInt, true),
+    // A range as a value is its start, stop and step (#780).
+    PyKind.Range => IrType.List(IrType.BigInt),
     PyKind.Table => IrType.Array(Held(type.Element!)),
     // A key and an element of a set are held as a field holds them: the IR keeps no bigint key.
     PyKind.Dict => IrType.Map(Held(type.Key!), Ir(type.Element!), MapOrder.Insertion),
@@ -328,6 +352,7 @@ internal static class PyTypes {
     PyKind.File => IrType.Object(PyFileClass.Of(type.Element!.Kind == PyKind.Bytes).Type),
     PyKind.Function => IrType.Function(new IrFunctionType([.. type.Items.Select(Ir)], Ir(type.Element!))),
     PyKind.StructTime => IrType.Struct(Tuples.Of(StructTimeFields)),
+    PyKind.SequenceOf => IrType.Object(Tuples.Sequence(type.Element!)),
     _ => throw new ArgumentOutOfRangeException(nameof(type), type, "An unknown type has no IR type.")
   };
 
@@ -385,6 +410,10 @@ internal static class PyTypes {
       var inner = Join(first.Kind == PyKind.Optional ? first.Element! : first, second.Kind == PyKind.Optional ? second.Element! : second);
       return inner is not null && Optionable(inner) ? PyType.Optional(inner) : null;
     }
+
+    // A list and a range in one place are their sequence union (#2170), of the elements both have.
+    if (SequenceElement(first) is { } left && SequenceElement(second) is { } right && (first.Kind != second.Kind || first.Kind == PyKind.SequenceOf))
+      return Exact(left, right) is { } shared ? PyType.SequenceOf(shared) : null;
 
     if (first.Kind != second.Kind)
       return null;
@@ -448,6 +477,9 @@ internal static class PyTypes {
   /// </summary>
   public static PyType? Either(PyType first, PyType second)
     => Numeric(first) is { } a && Numeric(second) is { } b && a != b && Dynamic(first) && Dynamic(second) ? PyType.Variant : Unite(first, second);
+
+  /// <summary>The element of a type a sequence union holds a value of (#2170): a list, a range or the union itself; <see langword="null"/> for any other type.</summary>
+  private static PyType? SequenceElement(PyType type) => type.Kind is PyKind.List or PyKind.Range or PyKind.SequenceOf ? type.Element : null;
 
   /// <summary>The number a type holds, itself or as an optional; <see langword="null"/> for any other type.</summary>
   private static PyType? Numeric(PyType type) => (type.Kind == PyKind.Optional ? type.Element! : type) is { IsNumber: true } number ? number : null;

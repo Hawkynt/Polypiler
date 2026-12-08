@@ -83,7 +83,7 @@ internal sealed partial class VbNetWriter(VisualBasicProfile profile, VbNetCapab
 
     var copied = module.Implementations.Select(pair => pair.Function).ToHashSet(StringComparer.Ordinal);
     var helpers = new List<HelperText>();
-    foreach (var function in module.Functions) {
+    foreach (var function in module.Functions.Where(function => !this._shapeConstructors.Contains(function.Name))) {
       members.Add(this.Function(function));
       if (copied.Contains(function.Name))
         helpers.Add(ImplementationSources.Helper(this._functions[function.Name], module.Implementations.First(pair => pair.Function == function.Name).Implementation, ""));
@@ -125,14 +125,14 @@ internal sealed partial class VbNetWriter(VisualBasicProfile profile, VbNetCapab
         this._functions[function.Name] = name;
     }
 
-    foreach (var function in module.Functions.Where(function => !function.IsPublic))
+    foreach (var function in module.Functions.Where(function => !function.IsPublic && !this._shapeConstructors.Contains(function.Name)))
       this._functions[function.Name] = this.Take(VbNetNaming.Valid(function.Name, "Function"));
   }
 
   /// <summary>The structures of the module's structs, each with a constructor of every field; an enum is its underlying integer.</summary>
   private List<VnDeclaration> Types(IrModule module) {
     foreach (var declaration in module.Types) {
-      if (declaration is IrStructType)
+      if (declaration is IrStructType || IsShape(declaration))
         this._typeNames[declaration] = this.Take(VbNetNaming.Valid(declaration.Name, "Record"));
       else if (declaration is not IrEnumType)
         this.Refuse(VisualBasicEmitter.TypeUnsupportedDescriptor, $"the type '{declaration.Name}' ({declaration.GetType().Name[2..]}) has no Visual Basic representation in profile '{profile.Name}'");
@@ -158,13 +158,46 @@ internal sealed partial class VbNetWriter(VisualBasicProfile profile, VbNetCapab
       structures.Add(new VnStructure(name, members));
     }
 
+    foreach (var shape in module.Types.OfType<IrClassType>().Where(IsShape))
+      structures.Add(this.Shape(shape, module));
     return structures;
+  }
+
+  /// <summary>Whether a type is the record of a shape (#1588) this backend writes: a class of fields alone, made by its one constructor, which sets nothing.</summary>
+  private static bool IsShape(IrTypeDeclaration declaration) => declaration is IrClassType { IsShape: true, Base: null, Constructors: [_] };
+
+  /// <summary>The constructors of the shapes, which the class's own <c>New</c> stands for.</summary>
+  private readonly HashSet<string> _shapeConstructors = new(StringComparer.Ordinal);
+
+  /// <summary>
+  /// The record of a shape (#1588, #1604): a class, so that two variables hold the one record as the
+  /// map of its source does, with a public field per key, each starting with the default of its type.
+  /// </summary>
+  private VnStructure Shape(IrClassType shape, IrModule module) {
+    var name = this._typeNames[shape];
+    var constructor = shape.Constructors[0].Function;
+    this._shapeConstructors.Add(constructor);
+    if (module.Functions.FirstOrDefault(function => function.Name == constructor) is { Body.Statements.Count: > 0 })
+      this.Refuse(VisualBasicEmitter.TypeUnsupportedDescriptor, $"the constructor of the shape '{shape.Name}' does more than make its record, which a Visual Basic class of fields does not");
+
+    var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { name };
+    var members = new List<VnDeclaration>();
+    foreach (var field in shape.Fields) {
+      var fieldName = VbNetNaming.Free(VbNetNaming.Valid(field.Name, "Field"), taken.Contains);
+      taken.Add(fieldName);
+      this._fieldNames[field] = fieldName;
+      members.Add(new VnField("Public", fieldName, this.TypeName(field.Type), this.Default(field.Type)));
+    }
+
+    return new VnStructure(name, members) { IsClass = true };
   }
 
   /// <summary>The Visual Basic type of an IR type; <c>Integer</c> after reporting a type Visual Basic cannot carry.</summary>
   private string TypeName(IrType type) {
     switch (type) {
       case { IsStruct: true, Declaration: { } declaration } when this._typeNames.TryGetValue(declaration, out var name):
+        return name;
+      case { IsObject: true, Declaration: IrClassType shape } when this._typeNames.TryGetValue(shape, out var name):
         return name;
       case { IsArray: true, Element: { } element }:
         return this.TypeName(element) + "()";

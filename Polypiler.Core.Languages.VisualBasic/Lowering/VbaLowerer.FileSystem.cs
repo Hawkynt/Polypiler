@@ -61,7 +61,7 @@ internal sealed partial class VbaLowerer {
   ], StringComparer.OrdinalIgnoreCase);
 
   /// <summary>Whether the procedure being lowered is a member of a class of the file system, which alone names the built-ins of the host's files.</summary>
-  private bool InFileSystem => this._class is { } owner && (ReferenceEquals(owner, this._fileSystem) || ReferenceEquals(owner, this._textStream) || this.IsFileObject(owner));
+  private bool InFileSystem => this._class is { } owner && (ReferenceEquals(owner, this._fileSystem) || ReferenceEquals(owner, this._textStream) || this.IsFileObject(owner) || ReferenceEquals(owner, this._adoStream));
 
   /// <summary>Whether a class is that of a folder, a file or a collection of them (#1942).</summary>
   private bool IsFileObject(ClassInfo info)
@@ -101,7 +101,7 @@ internal sealed partial class VbaLowerer {
   /// <c>DeleteFolder</c> and the <c>Delete</c> of a folder or a file spare what is read-only (#1942).
   /// </summary>
   private IReadOnlyList<VbaValue> WithOptional(ClassInfo info, string name, IReadOnlyList<VbaValue> arguments) {
-    if (!ReferenceEquals(info, this._fileSystem) && !ReferenceEquals(info, this._textStream) && !ReferenceEquals(info, this._arrayList) && !this.IsFileObject(info))
+    if (!ReferenceEquals(info, this._fileSystem) && !ReferenceEquals(info, this._textStream) && !ReferenceEquals(info, this._arrayList) && !this.IsFileObject(info) && !ReferenceEquals(info, this._adoStream))
       return arguments;
     VbaValue Number(int value) => new(new IrConst(IrType.I16, value), VbaType.Integer);
     var empty = new VbaValue(new IrVariantOf(IrVariantTag.Empty, null), VbaType.Variant) { Tags = VbaTags.Empty };
@@ -114,6 +114,10 @@ internal sealed partial class VbaLowerer {
       "writeline" => (0, [new(new IrStrConst(""), VbaType.String)]),
       // The ArrayList's IndexOf without its start (#1890), which raises 5 as in Microsoft's cscript.
       "indexof" when ReferenceEquals(info, this._arrayList) => (1, [empty]),
+      // The stream's (#1924): ReadText reads the rest, WriteText writes no line separator, SaveToFile creates a file that does not exist.
+      "readtext" when ReferenceEquals(info, this._adoStream) => (0, [Number(-1)]),
+      "writetext" when ReferenceEquals(info, this._adoStream) => (1, [Number(0)]),
+      "savetofile" when ReferenceEquals(info, this._adoStream) => (1, [Number(1)]),
       _ => (0, [])
     };
     if (arguments.Count < member.Required || arguments.Count >= member.Required + member.Optional.Length)
@@ -136,6 +140,8 @@ internal sealed partial class VbaLowerer {
         return this.Names(this.Coerce(this.Expression(arguments[0]), VbaType.String, line));
       case "plyirfilesize":
         return new(IrHost.Of(IrHostOp.Size, this.Coerce(this.Expression(arguments[0]), VbaType.String, line)), VbaType.Double);
+      case "plyirfileload":
+        return this.LoadedFile(arguments, line);
       default:
         return new(IrHost.Of(IrHostOp.Read, this.File), VbaType.String);
     }
@@ -192,6 +198,8 @@ internal sealed partial class VbaLowerer {
         return [new IrExprStmt(IrHost.Of(IrHostOp.MakeDirectory, Text(0)))];
       case "plyirfileremovedir":
         return [new IrExprStmt(IrHost.Of(IrHostOp.RemoveDirectory, Text(0)))];
+      case "plyirfilesave":
+        return this.SavedFile(call);
       default:
         return [new IrExprStmt(IrHost.Of(IrHostOp.Remove, Text(0)))];
     }

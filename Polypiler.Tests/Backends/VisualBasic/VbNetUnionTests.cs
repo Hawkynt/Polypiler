@@ -17,14 +17,9 @@ namespace Polypiler.Tests.Backends.VisualBasic;
 [TestFixture]
 public sealed class VbNetUnionTests {
 
-  /// <summary>The functions of the cases over unions of numbers, Booleans and strings.</summary>
-  private static readonly string[] _functions = ["Tag", "Text", "Amount", "Tested", "Same", "Differs", "FourTag", "FourDouble"];
+  private static readonly string[] _functions = UnionCases.ScalarFunctions;
 
-  /// <summary>The cases without the members of a class or an optional number, which the backend does not write yet.</summary>
-  private static IrModule Module() {
-    var module = UnionCases.Module();
-    return module with { Functions = [.. module.Functions.Where(function => _functions.Contains(function.Name) || function.Name is "Make" or "Pick")], Types = [] };
-  }
+  private static IrModule Module() => UnionCases.ScalarModule();
 
   private static string Emitted(IrModule module, VisualBasicProfile? profile = null)
     => VisualBasicEmitter.Emit(module, profile ?? VisualBasicProfile.VbNetLatest).Single(file => file.Path.EndsWith(".vb", System.StringComparison.Ordinal)).Content;

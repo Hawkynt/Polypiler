@@ -52,6 +52,12 @@ public sealed record OptimizerOptions {
   /// <summary>Which observable behaviour the translation keeps (ADR 0014): a rule that changes a dimension it keeps does not apply.</summary>
   public CompatibilityContract Contract { get; init; } = CompatibilityContract.Default;
 
+  /// <summary>Facts about the values of variables, by function, that a frontend, a recovery or the user supplied (#1998).</summary>
+  public IReadOnlyDictionary<string, IReadOnlyList<IrValueFact>> Facts { get; init; } = new Dictionary<string, IReadOnlyList<IrValueFact>>();
+
+  /// <summary>The sources of assumed facts the run authorises, such as an option; only proven facts and assumed facts from these drive a rewrite.</summary>
+  public IReadOnlySet<string> Authorised { get; init; } = new HashSet<string>();
+
   /// <summary>The host's equivalence prover for proof-dependent recognition rules; absent refuses those rules.</summary>
   public IRecognitionProver? Prover { get; init; }
 

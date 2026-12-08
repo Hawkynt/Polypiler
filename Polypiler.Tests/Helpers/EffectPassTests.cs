@@ -112,6 +112,10 @@ internal sealed class EffectPassTests {
     Assert.That(Function(result.Module, "G").Body.Statements, Is.EqualTo(new IrStmt[] { new IrReturn(new IrConst(IrType.I32, 55)) }));
     Assert.That(Calls(result.Module, "G40", "Fib"), Is.EqualTo(1));
     Assert.That(result.Notes, Has.One.EqualTo($"O0002 compile-time evaluation: 'G40' keeps its call of 'Fib': its evaluation needs more than {O0002CallEvaluation.StepBudget} steps or nests calls deeper than {IrInterpreter.BudgetDepth}"));
+    // The same refusal as a remark (#1998): the budget is a matter of profitability.
+    Assert.That(result.Remarks, Has.One.EqualTo(new RefusedRemark("O0002", new("G40", ""), RefusalReason.Profitability,
+      $"keeps its call of 'Fib': its evaluation needs more than {O0002CallEvaluation.StepBudget} steps or nests calls deeper than {IrInterpreter.BudgetDepth}")));
+    Assert.That(result.Remarks.OfType<AppliedRemark>().Select(remark => (remark.Rule, remark.Site)), Is.EquivalentTo(result.Applications.Select(application => (application.Id, new RemarkSite(application.Function, application.Position))).Distinct()));
     SameOutcomes(methods, module, result.Module, new PrototypeCall("G", []));
   }
 
@@ -423,6 +427,7 @@ internal sealed class EffectPassTests {
     Assert.That(error, Does.Contain("opt O0463 lambda specialisation: 'inc' of 'W' is capturing, a closure, writes"));
     Assert.That(error, Does.Contain("opt O0463 lambda specialisation: 'T_at' of 'T' is static, lifted, reads, traps"));
     Assert.That(Regex.Matches(error, "'H_lim' of 'H'"), Has.Count.EqualTo(1));
+    Assert.That(error, Does.Not.Contain("not applied"), "a class is information, no refusal");
     Assert.That(error, Does.Match(@"opt O0464 call merging: 'H' statement [\d.]+"));
   }
 

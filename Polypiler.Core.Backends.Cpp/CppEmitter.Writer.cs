@@ -646,6 +646,10 @@ public static partial class CppEmitter {
         }
         case IrTypeKind.Pointer:
           return $"{Qualified(type, this.CppType(type.Element!, inHeader))}*";
+        case IrTypeKind.Union:
+          // A closed union (#1603) is std::variant of its members in their order: the tag is the index, so two members of one C++ type stay apart.
+          includes.Add("<variant>");
+          return $"std::variant<{string.Join(", ", type.UnionType!.Members.Select(member => this.CppType(member, inHeader)))}>";
         default:
           this.ReportUnsupportedType(type);
           return "int";
