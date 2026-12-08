@@ -58,6 +58,9 @@ public static partial class CppEmitter {
         IrAsync asyncExpr => this.EmitAsync(asyncExpr),
         IrArraySequence arraySeq => this.EmitArraySequence(arraySeq),
         IrForeignCall foreignCall => this.EmitForeignCall(foreignCall),
+        IrUnionOf made => $"{this.CppType(made.Union, inHeader: false)}(std::in_place_index<{made.Member}>, {this.EmitExpr(made.Value)})",
+        IrUnionTagOf tag => this.EmitUnionTag(tag),
+        IrUnionValue value => this.EmitUnionValue(value),
         _ => this.ReportUnsupportedConstruct(expression.GetType().Name)
       };
     }
@@ -158,7 +161,32 @@ public static partial class CppEmitter {
     private static bool ContainsMutation(IrExpr expr)
       => IrTree.Nodes(expr).Any(n => n is IrBind or IrStep);
 
+    /// <summary>The tag of a union: the index of the variant's alternative, as the IR's <c>i32</c>.</summary>
+    private string EmitUnionTag(IrUnionTagOf tag) {
+      this._sourceIncludes.Add("<cstdint>");
+      return $"static_cast<std::int32_t>(({this.EmitExpr(tag.Value)}).index())";
+    }
+
+    /// <summary>
+    /// The payload of a union: <c>std::get</c> of the member's index where the IR tested the tag, else
+    /// <c>ply_union_as</c>, which throws <c>std::bad_cast</c> - the IR's invalid cast in this backend -
+    /// for another member where <c>std::get</c> would throw <c>std::bad_variant_access</c>.
+    /// </summary>
+    private string EmitUnionValue(IrUnionValue value) {
+      var variant = this.EmitExpr(value.Value);
+      if (value.IsTested) {
+        this._sourceIncludes.Add("<variant>");
+        return $"std::get<{value.Member}>({variant})";
+      }
+
+      this.UseHelper(CppHelpers.UnionAs);
+      return $"ply_union_as<{value.Member}>({variant})";
+    }
+
     private string EmitBinaryOp(IrBinary binary, string left, string right) {
+      // Two unions compare as std::variant does, the same index and equal alternatives; a struct member is refused, as its own == counts a NaN field equal to a NaN where the union's equality compares it as IEEE 754 does.
+      if (binary.Left.Type.UnionType is { } union && union.Members.Any(member => (member.Underlying ?? member).IsStruct))
+        return this.ReportUnsupportedConstruct($"== of {binary.Left.Type}");
       if (TryComparisonOperator(binary.Op, out var cmp))
         return $"({left} {cmp} {right})";
 

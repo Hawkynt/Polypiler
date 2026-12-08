@@ -157,6 +157,20 @@ disagrees with one case. A fixture of another ISA or mode, or a vector whose `SP
 return address, is `PLY3450`. `Py65EmulatorOracle` is the same machine as an `IVerificationOracle`, and
 `EmulatorOracles.ForIsa` finds the oracle registered for an ISA.
 
+### x86-64 snippet oracle
+
+The Linux QEMU user-mode oracle runs a bounded raw `long64` snippet through the isolated
+cross-language runner. It loads the initial integer registers and modeled flags from a
+`MachineVectorFile`. It captures the projected state after the snippet reaches its declared
+fall-through, before the capture code writes its result. The native acceptance fixture records
+EAX zero-extension, preserved RDI and R8, and the carry and direction flags.
+[Fixture and commands](../../tests/fixtures/native/x64/qemu-snippet/README.md)
+
+The snippet starts at guest address `0x500000` and can contain up to 512 bytes. The wrapper owns
+the stack and instruction pointer. The supported projection covers full-width general-purpose
+registers other than RSP, and the seven modeled flags. ABI calls, memory and event observations,
+and instruction or cycle limits are outside the profile.
+
 ## Binary input
 
 A binary enters as a `BinaryImage` (sections with permissions, symbols, relocations, imports, entries,
@@ -192,6 +206,19 @@ with its entry at that address. The portable profile accepts 1 to 65,278 bytes a
 for the PSP and mandatory stack word. A 26-byte or larger file beginning with MZ or ZM goes through
 the EXE header path on MS-DOS 6.22 and is refused as COM. Recovering instructions requires a
 separate machine-profile and decoder path.
+
+`MzReader` and `MzCodec` (`Polypiler.Core.BinaryFormats.Dos`, `spec/binary/dos-mz/format.yaml`)
+read DOS `MZ` and legacy `ZM` executables passively without modifying load-module bytes. `MzReader`
+validates the 28-byte fixed header, 512-byte page extents, header paragraph bounds, relocation
+table extent and 16-bit target words (`PLY3640` for malformed headers or extents, `PLY3641` for an
+out-of-module relocation word, `PLY3644` for recognized PE/NE/LE/LX stubs, and warning `PLY3645`
+when trailing overlay bytes follow the declared extent). `MzCodec` registers container `mz` with
+the DOS-family classifier, requires `isa: i8086`, `mode: real16`, overlay number 0 and a
+paragraph-aligned `loadAddress` inside the 20-bit address space, maps the load module into one
+readable, writable, executable section with entry `loadAddress + CS*16 + IP`, keeps trailing bytes
+as a nonallocated `overlay` section, and records each relocation in order as
+`RelocationKind.SegmentBaseRelative` with its stored 16-bit word as `Addend`. The bounded fuzz
+target `dos-mz-read` exercises both the typed reader and the codec.
 
 `CbmBasicPrgLoader` (`Polypiler.Core.BinaryFormats.CbmBasic`,
 [#1005](https://github.com/Hawkynt/Polypiler/issues/1005)) splits a Commodore BASIC PRG into its lines
@@ -352,6 +379,15 @@ result is deterministic. `DiscoveryReport` writes it as the canonical JSON of th
 `tests/fixtures/native/mach-bin-discovery/*.expected.json`. Those files are derived by hand from the
 toy ISA of the tests (`Polypiler.Tooling/Fuzz/ToyIsa.cs`), and the fuzz target `discovery-toy`
 checks termination and determinism.
+
+The protected32 x86 decoder wraps Iced and produces an `X86Instruction` with the raw bytes, typed
+operands, operand and address widths, legacy prefixes, and direct targets. The decoder implements
+`IDisassembler`, so discovery can consume it from a machine-code source. The embedded
+[instruction group table](../../spec/binary/x86/instructions.yaml) distinguishes integer and
+control-flow forms from opaque system, segment, atomic, and floating-point forms. The
+[x86 register profile](../../spec/machine/x86.yaml) records sub-registers, EFLAGS bits, and
+the protected32 stack layout. The decoder accepts an explicit mode and records errors for
+undefined, truncated, overlong, or mode-mismatched encodings.
 
 ## Ports
 

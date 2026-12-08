@@ -66,6 +66,12 @@ public sealed class BinarySpecFamily : ISpecFamily {
     if (body["cpu"]!["parent"] is { } parent && tree.Resolve(document, "/spec/cpu/parent", (string)parent!) is { } unknown)
       yield return unknown;
 
+    if (body["groups"] is JsonArray groups) {
+      foreach (var problem in Groups(document, groups))
+        yield return problem;
+      yield break;
+    }
+
     var registers = new HashSet<string>(StringComparer.Ordinal);
     var registerList = (JsonArray)body["registers"]!;
     for (var index = 0; index < registerList.Count; ++index) {
@@ -104,6 +110,26 @@ public sealed class BinarySpecFamily : ISpecFamily {
       var length = (long)instruction["length"]!;
       if (length != opcodeBytes + operandBytes)
         yield return SpecDiagnostics.Rule(document, $"{at}/length", $"instruction {opcode} has length {length}, opcode ({opcodeBytes}) + mode '{mode}' ({operandBytes}) is {opcodeBytes + operandBytes}", "length-matches-mode");
+    }
+  }
+
+  private static IEnumerable<Diagnostic> Groups(SpecDocument document, JsonArray groups) {
+    var names = new HashSet<string>(StringComparer.Ordinal);
+    var mnemonics = new HashSet<string>(StringComparer.Ordinal);
+    for (var index = 0; index < groups.Count; ++index) {
+      var group = (JsonObject)groups[index]!;
+      var name = (string)group["name"]!;
+      var at = $"/spec/groups/{index}";
+      if (!names.Add(name))
+        yield return SpecDiagnostics.Rule(document, $"{at}/name", $"instruction group '{name}' is defined twice", "group-unique");
+      if (group["mnemonics"] is not JsonArray entries)
+        continue;
+      for (var mnemonicIndex = 0; mnemonicIndex < entries.Count; ++mnemonicIndex) {
+        var mnemonic = (string)entries[mnemonicIndex]!;
+        if (!mnemonics.Add(mnemonic))
+          yield return SpecDiagnostics.Rule(document, $"{at}/mnemonics/{mnemonicIndex}",
+            $"mnemonic '{mnemonic}' belongs to more than one group", "group-mnemonic-unique");
+      }
     }
   }
 

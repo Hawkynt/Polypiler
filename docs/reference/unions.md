@@ -70,15 +70,16 @@ line turns the option on for the backends that write unions: C#, JavaScript and 
 | C# (#1596) | a generated struct `Int32OrString` beside the class: a `byte` field `Tag`, one field `Value<i>` per member, made by `Of<i>(v)`; `readonly struct` from C# 7.2 | `(int)u.Tag` | `u.Value<i>` | `u.As<i>()`, which throws `InvalidCastException` | `operator ==` of the struct, declared where the module compares the union |
 | JavaScript (#1598) | the member's own value where `typeof` tells every member apart (`number`, `bigint`, `string`, `boolean`, `object`), else the pair `[tag, payload]` | `$unionTag(u, kinds)`, or `u[0]` | `u`, or `u[1]` | `$union(u, kinds, i)`, or `$variant(u, i)`, which throw the `InvalidCastError` | `===`, or `$unionEq` of two pairs |
 | Python (#1599) | the member's own value, hinted `A \| B`, where `type(value)` tells every member apart (`bool`, `int`, `float`, `str`, and one struct or object as what is none of them), else the tuple `(tag, payload)`, hinted `tuple` | `_ply_union_tag(u, kinds)`, or `u[0]` | `u`, or `u[1]` | `_ply_union(u, kinds, i)`, or `_ply_variant(u, i)`, which raise the `InvalidCastError` | `_ply_union_eq`, or `_ply_union_pair_eq` of two tuples |
+| C++ (#1603) | `std::variant<A, B>` of the members in the union's order, made by `std::in_place_index<i>`, so that two members of one C++ type stay apart | `static_cast<std::int32_t>(u.index())` | `std::get<i>(u)` | `ply_union_as<i>(u)`, which throws `std::bad_cast` | `==` of `std::variant` |
 
 An optional member always makes the pair or the tuple, as its missing value cannot be told from a
 member's by `typeof` or `type`. Every profile writes the same form: the C# struct compiles from
 .NET Framework 2.0 (C# 2) to .NET 10, the JavaScript helpers are ES5, the Python helpers every version.
 `==` of a union with a struct member, which would have to compare it field by field, is refused by all
-three (`PLY1052` in C#, the profile's `Inexpressible` in JavaScript and Python), as is in JavaScript `==`
+four (`PLY1052` in C#, the profile's `Inexpressible` in JavaScript and Python, `PLY1450` in C++), as is in JavaScript `==`
 of a union with a 64-bit integer written as its halves, where the profile has no `BigInt`.
-The cases of `Polypiler.Tests/Backends/Support/UnionCases.cs` run on .NET, node (ES5 and ES2022) and
+The cases of `Polypiler.Tests/Backends/Support/UnionCases.cs` run on .NET, node (ES5 and ES2022), g++ (C++17 to C++23) and
 CPython against the interpreter.
 
-The other backends (#1600 to #1604) have no lowering yet. Each refuses a module that uses a union where
+The other backends, Rust, JVM and Go among them (#1600 to #1602), have no lowering yet. Each refuses a module that uses a union where
 it refuses any type it does not know.

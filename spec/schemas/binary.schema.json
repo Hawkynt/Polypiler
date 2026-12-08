@@ -48,6 +48,22 @@
         }
       }
     },
+    "groups": {
+      "description": "Instruction groups for a variable-length ISA whose byte decoding comes from an external decoder.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "policy"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+          "policy": { "enum": ["semantic", "opaque"] },
+          "mnemonics": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9]*$" } },
+          "featurePrefixes": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" } }
+        }
+      }
+    },
     "instructions": {
       "type": "array",
       "minItems": 1,
@@ -111,7 +127,11 @@
     {
       "if": { "required": ["kind"], "properties": { "kind": { "const": "instructions" } } },
       "then": {
-        "required": ["cpu", "registers", "flags", "modes", "instructions"],
+        "required": ["cpu"],
+        "oneOf": [
+          { "required": ["registers", "flags", "modes", "instructions"], "properties": { "groups": false } },
+          { "required": ["groups"], "properties": { "registers": false, "flags": false, "modes": false, "instructions": false } }
+        ],
         "properties": { "dialect": false, "range": false, "tokens": false, "magic": false, "fields": false }
       }
     },
@@ -119,14 +139,14 @@
       "if": { "required": ["kind"], "properties": { "kind": { "const": "tokens" } } },
       "then": {
         "required": ["dialect", "range", "tokens"],
-        "properties": { "cpu": false, "registers": false, "flags": false, "modes": false, "instructions": false, "magic": false, "fields": false }
+        "properties": { "cpu": false, "registers": false, "flags": false, "modes": false, "instructions": false, "groups": false, "magic": false, "fields": false }
       }
     },
     {
       "if": { "required": ["kind"], "properties": { "kind": { "const": "format" } } },
       "then": {
         "required": ["fields"],
-        "properties": { "cpu": false, "registers": false, "flags": false, "modes": false, "instructions": false, "dialect": false, "range": false, "tokens": false }
+        "properties": { "cpu": false, "registers": false, "flags": false, "modes": false, "instructions": false, "groups": false, "dialect": false, "range": false, "tokens": false }
       }
     }
   ],

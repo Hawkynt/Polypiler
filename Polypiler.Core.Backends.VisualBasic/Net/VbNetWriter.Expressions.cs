@@ -63,6 +63,8 @@ internal sealed partial class VbNetWriter {
         return new VnInvoke(this.Helper(VbNetHelpers.Bind), [new VnName(this.LocalName(bind.Local)), this.Expression(bind.Value)]);
       case IrThrowExpression thrown:
         return new VnInvoke(new VnName($"{this.HelperName(VbNetHelpers.Throw)}(Of {this.TypeName(thrown.Type)})"), [this.Expression(thrown.Exception)]);
+      case IrNew created when created.Type.Declaration is IrClassType shape && this._typeNames.TryGetValue(shape, out var record):
+        return new VnNew(record, []);
       case IrNew created when created.Type.Declaration is IrClassType { IsLibrary: true } type:
         return new VnNew(this.ClassName(type), [.. created.Arguments.Select(this.Expression)]);
       case IrNull:

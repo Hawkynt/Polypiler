@@ -17,8 +17,10 @@ namespace Polypiler.Core.MachineSemantics;
 /// </summary>
 public static class ProfileLoader {
 
-  private static readonly string[] _bodyKeys = ["isa", "addressBits", "byteOrder", "interruptVectors", "registers", "flags"];
+  private static readonly string[] _bodyKeys = ["isa", "addressBits", "byteOrder", "interruptVectors", "registers", "flags", "stack"];
   private static readonly string[] _registerKeys = ["name", "bits", "parent", "offset", "write", "class"];
+  private static readonly string[] _stackKeys = ["pointer", "framePointer", "direction", "slotBytes", "redZoneBytes", "returnAddress"];
+  private static readonly string[] _stackReturnKeys = ["stackOffset"];
   private static readonly string[] _flagKeys = ["name", "register", "bit"];
 
   /// <summary>Reads and checks a profile file.</summary>
@@ -72,9 +74,30 @@ public static class ProfileLoader {
       ? reader.Sequence(flagNode, "flags").Select(node => Flag(reader, node)).ToImmutableArray()
       : [];
 
-    var profile = new IsaProfile(id, addressBits, byteOrder, registers, flags) { InterruptVectors = vectors };
+    var profile = new IsaProfile(id, addressBits, byteOrder, registers, flags) {
+      InterruptVectors = vectors,
+      Stack = fields.TryGetValue("stack", out var stackNode) ? Stack(reader, stackNode) : null
+    };
     var problems = profile.Validate(file);
     return problems.IsEmpty ? profile : throw new MachineException(problems[0]);
+  }
+
+  private static IsaStackLayout Stack(Reader reader, YamlNode node) {
+    var fields = reader.Properties(reader.Mapping(node, "stack"), "stack", _stackKeys);
+    var pointer = reader.Text(reader.Required(fields, "pointer"), "stack.pointer");
+    var frame = fields.TryGetValue("framePointer", out var frameNode) ? reader.Text(frameNode, "stack.framePointer") : null;
+    var growsDown = reader.Text(reader.Required(fields, "direction"), "stack.direction") switch {
+      "down" => true,
+      "up" => false,
+      var other => throw reader.Error($"stack.direction must be 'down' or 'up', not '{other}'")
+    };
+    var returnAddress = reader.Required(fields, "returnAddress");
+    var location = reader.Properties(reader.Mapping(returnAddress, "stack.returnAddress"), "stack.returnAddress", _stackReturnKeys);
+    int Count(Dictionary<string, YamlNode> values, string key) {
+      var value = reader.Integer(reader.Required(values, key), $"stack.{key}");
+      return value is >= 0 and <= int.MaxValue ? (int)value : throw reader.Error($"stack.{key} is outside the range of a nonnegative integer");
+    }
+    return new(pointer, frame, growsDown, Count(fields, "slotBytes"), Count(fields, "redZoneBytes"), Count(location, "stackOffset"));
   }
 
   private static RegisterDescriptor Register(Reader reader, YamlNode node) {
