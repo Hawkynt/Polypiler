@@ -28,7 +28,8 @@ public sealed class PythonInteropTests {
   /// <summary>
   /// The calls of the C library fixture, each function of the library reached: strlen in both string
   /// marshallings, div through a struct result, memset through an array marshalled in and out,
-  /// strtol through an <c>out</c> parameter and abs. The empty string, the empty fill and a fill of
+  /// strtol through an <c>out</c> parameter and abs. An ANSI string is UTF-8 on Linux and the code page of
+  /// Windows there, with .NET's best fit and replacement (#2024). The empty string, the empty fill and a fill of
   /// the whole array are the boundaries; memset is never asked to write past the array, which .NET
   /// does not bound either, and div is never asked to divide by zero, which ends the process.
   /// </summary>
@@ -36,6 +37,9 @@ public sealed class PythonInteropTests {
     new("Length", ["hello"]),
     new("Length", [""]),
     new("Length", ["Grüße"]),
+    // A character the code page of Windows holds only by best fit, and one it does not hold at all (#2024).
+    new("Length", ["\u0101"]),
+    new("Length", ["\u4e00"]),
     new("Quotient", [7, 2]),
     new("Quotient", [-7, 2]),
     new("Quotient", [0, 5]),

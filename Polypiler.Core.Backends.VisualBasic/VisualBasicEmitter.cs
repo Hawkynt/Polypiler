@@ -139,7 +139,7 @@ public static partial class VisualBasicEmitter {
   /// <param name="module">A legalized module that <see cref="Check"/> accepts.</param>
   /// <param name="profile">The dialect to write.</param>
   /// <param name="capabilities">The table the constructs are chosen from; the standard one when <see langword="null"/>.</param>
-  /// <returns>The generated file.</returns>
+  /// <returns>The generated standard module, and a class module per shape.</returns>
   /// <exception cref="ArgumentException">The module is ill-typed or cannot be written as Visual Basic.</exception>
   public static IReadOnlyList<GeneratedFile> Emit(IrModule module, VisualBasicProfile profile, VisualBasicCapabilities? capabilities = null)
     => Emit(module, profile, FloatMode.Accurate, capabilities, TargetPassOptions.None).Files;
@@ -158,9 +158,12 @@ public static partial class VisualBasicEmitter {
     if (profile.IsNet)
       return new(EmitNet(module, profile, mode, null), []);
 
-    var (result, helpers) = Built(module, profile, mode, capabilities, passes);
+    var (result, helpers, classes) = Built(module, profile, mode, capabilities, passes);
     var text = VbPrinter.Print(result.Tree);
-    return new([new GeneratedFile(FileName(module), text) { Helpers = Measured(result.Tree, helpers, text) }], result.Applications);
+    // A shape is a class module of its own beside the standard module (#1604).
+    var files = new List<GeneratedFile> { new(FileName(module), text) { Helpers = Measured(result.Tree, helpers, text) } };
+    files.AddRange(classes.Select(type => new GeneratedFile(type.Name + ".cls", VbPrinter.Print(type))));
+    return new(files, result.Applications);
   }
 
   /// <summary>
@@ -218,7 +221,7 @@ public static partial class VisualBasicEmitter {
   public static TargetPipelineResult<VbModule> Build(IrModule module, VisualBasicProfile profile, FloatMode mode, VisualBasicCapabilities? capabilities, TargetPassOptions passes)
     => Built(module, profile, mode, capabilities, passes).Result;
 
-  private static (TargetPipelineResult<VbModule> Result, IReadOnlyList<HelperText> Helpers) Built(IrModule module, VisualBasicProfile profile, FloatMode mode, VisualBasicCapabilities? capabilities, TargetPassOptions passes) {
+  private static (TargetPipelineResult<VbModule> Result, IReadOnlyList<HelperText> Helpers, IReadOnlyList<VbModule> Classes) Built(IrModule module, VisualBasicProfile profile, FloatMode mode, VisualBasicCapabilities? capabilities, TargetPassOptions passes) {
     ArgumentNullException.ThrowIfNull(profile);
     ArgumentNullException.ThrowIfNull(passes);
     module = SequenceFusion.Run(module);
@@ -228,7 +231,7 @@ public static partial class VisualBasicEmitter {
     if (problems.Concat(writer.Problems).FirstOrDefault() is { } problem)
       throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {problem.Message}.", nameof(module));
 
-    return (VisualBasicTargetPasses.Pipeline.Run(tree!, profile, passes), writer.Helpers);
+    return (VisualBasicTargetPasses.Pipeline.Run(tree!, profile, passes), writer.Helpers, writer.Classes);
   }
 
   /// <summary>The helpers of a file, measured in the text of their declarations; a helper the passes removed is listed with no text.</summary>

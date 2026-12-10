@@ -51,6 +51,7 @@ flowchart LR
 | array | a dynamic array from 0; an empty one has no bounds, so its length is `PlyLen_<T>` |
 | struct | a `Public Type`; a parameter by reference, copied field by field where the body changes it |
 | global, table | a module variable that `PlyInit` sets on the first call of a public procedure |
+| the record of a shape (#1588, #1604) | a class module `<Shape>.cls` beside the `.bas`, a public variable per key; `IrNew` is `New <Shape>`, every assignment of a record `Set`, `null` `Nothing`, identity and the test for none `Is`; the constructor, which sets nothing, is `New` itself. The source is a map its variables share, so the record is an object, not a `Type`. A shape whose constructor sets a field, and a field of an object, an array or a struct are refused, `PLY2656` |
 | `variant` ([variants](../reference/variants.md)) | `Variant`: `Empty`, `Null`, or the payload through its conversion function (`CInt(x)`, `CLng(x)`, `CDbl(x)`, …), which gives it its subtype also where a literal would have another; the tag `VarType(v)`; a payload the frontend tested `CInt(v)`, …, one it did not a test that raises error 13 first; a date `CDate(x)` and `CDbl(v)`; a currency `CCur(CDec(x) / 10000)` and `CLngLng(CDec(v) * 10000)`, only where the profile has `LongLong`; arrays of it `Variant()` |
 | closed tagged union `union<…>` (#1604) | `Variant`: `IrUnionOf` is the member through its conversion function (`CLng(7)`, `CDbl(x)`), which gives the `Variant` the subtype of its type; the tag `PlyUnionTag<n>(u)`, a `Select Case VarType(u)` over the members, the last one for any other subtype; an untested payload `If VarType(u) <> k Then Err.Raise 13` and the conversion function, a tested one the conversion function alone; `=`/`<>` `PlyUnionEquals<n>` (one subtype, then Visual Basic's `=`). A member that is no value of a `Variant` of its own - a struct, an optional, an object, an array - and two members of one subtype (`i8` and `i16`, `u16`, `i32` and `u32`, `i64` and `u64`) are refused, `PLY2656` |
 | `FormatVisualBasic` | `PlyFmtR8(x, sep)`/`PlyFmtR4`: `CStr` with the run-time decimal separator replaced by the IR's and a three-digit exponent with a leading zero shortened, as LibreOffice writes `1E+020` |
@@ -95,6 +96,9 @@ every jump out of a try puts the enclosing handler in force again. A throw of a 
 - `VisualBasicUnionOracleTests` (layer `visualbasic`): the union cases of numbers, Booleans and strings
   print, on LibreOffice and in every profile, what the IR interpreter computes, error 13 for a payload
   of another member; `VisualBasicUnionTests` checks the text, the shape and every refusal.
+- `VisualBasicShapeOracleTests` (layer `visualbasic`): the shape cases, the standard module and the class
+  modules loaded together, print on LibreOffice what the IR interpreter computes in every profile;
+  `VisualBasicRunner` loads a `.cls` as a class module (`Option ClassModule`).
 
 ## Visual Basic .NET
 

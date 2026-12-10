@@ -38,6 +38,9 @@ public sealed class VisualBasicRunnerTests {
   public void Prepare_DropsTheAttributesAndSetsVbaSupport() {
     Assert.That(VisualBasicRunner.Prepare("Attribute VB_Name = \"M\"\r\nOption Explicit\r\n  attribute x = 1\n"), Is.EqualTo("Option VBASupport 1\nOption Explicit\n"));
     Assert.That(() => VisualBasicRunner.Prepare(null!), Throws.ArgumentNullException);
+    // A class module loses the block of its form and is marked as one.
+    Assert.That(VisualBasicRunner.Prepare("VERSION 1.0 CLASS\nBEGIN\n  MultiUse = -1  'True\nEND\nAttribute VB_Name = \"C\"\nOption Explicit\nPublic x As Long\n"),
+      Is.EqualTo("Option VBASupport 1\nOption ClassModule\nOption Explicit\nPublic x As Long\n"));
   }
 
   [Test]
