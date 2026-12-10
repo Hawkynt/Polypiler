@@ -179,7 +179,7 @@ internal sealed partial class FunctionLowering {
     // A tuple whose items have one type where a tuple of any length of it is held (#780): a new list of its items.
     if (value.Type.Kind == PyKind.Tuple && type.Kind == PyKind.TupleOf && value.Type.Items.All(item => item == type.Element)) {
       var held = value.Type.Items.Count > 1 ? this.Kept(at, value, this._effects) : value;
-      IReadOnlyList<IrField> fields = value.Type.Items.Count == 0 ? [] : PyTypes.Ir(value.Type).StructType!.Fields;
+      IReadOnlyList<IrField> fields = value.Type.Items.Count == 0 ? [] : PyTypes.Ir(value.Type).Declaration!.Fields;
       return this.ListOf([.. fields.Select(field => Fit(new IrFieldLoad(held.Value, field), PyTypes.Ir(type.Element!)))], type);
     }
 

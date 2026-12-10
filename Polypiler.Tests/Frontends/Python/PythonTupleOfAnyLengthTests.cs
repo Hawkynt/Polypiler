@@ -56,6 +56,9 @@ public sealed class PythonTupleOfAnyLengthTests {
   ("TextOfFloats", "def f(n: int) -> str:\n    return f'{tuple([n / 2, 1e20])}'\n", 1L, "String (0.5, 1e+20)"),
   ("TextOfBools", "def f(n: int) -> str:\n    return str(tuple([n > 0]))\n", 1L, "String (True,)"),
   ("TextOfASlice", "def f(n: int) -> str:\n    t = (n, 2, 3)\n    return str(t[n:])\n", 1L, "String (2, 3)"),
+  ("FixedOfStrsWhereAnyLengthIsHeld", "def g(t: tuple[str, ...]) -> str:\n    return t[-1] + str(len(t))\n\ndef f(n: int) -> str:\n    return g(('a', 'b' * n))\n", 2L, "String bb2"),
+  ("EqualToAFixedTupleOfStrs", "def f(n: int) -> bool:\n    return tuple(['a' * n]) == ('aa',)\n", 2L, "bool True"),
+  ("RangeEqualToAnyLength", "def f(n: int) -> bool:\n    return range(n) == tuple(range(n))\n", 3L, "bool False"),
   ("SliceStepZero", "def f(n: int) -> str:\n    t = tuple([n, 2])\n    try:\n        return str(len(t[::n - n]))\n    except ValueError as e:\n        return str(e)\n", 4L, "String slice step cannot be zero")
   ];
 
