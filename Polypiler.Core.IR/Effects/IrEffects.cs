@@ -293,7 +293,7 @@ public sealed class IrEffectTable {
   /// <param name="statements">The statements, such as the accesses a rewrite would replace.</param>
   public IrEffects Statements(IEnumerable<IrStmt> statements) {
     ArgumentNullException.ThrowIfNull(statements);
-    return new Walker(this.Function, _ => true).Block(new IrBlock([.. statements])).Result;
+    return new Walker(this.Function, _ => true, this.Parameters).Block(new IrBlock([.. statements])).Result;
   }
 
   /// <summary>
