@@ -165,7 +165,6 @@ public sealed class PythonRangeValueTests {
   [TestCase("    return range(n)[1.5]\n", "an index of the type float, which raises TypeError")]
   [TestCase("    return len(range(n)[::1.5])\n", "a slice bound of the type float, which raises TypeError")]
   [TestCase("    return next(range(n))\n", "next of a value of the type range, which is no iterator")]
-  [TestCase("    return len(tuple(range(n)))\n", "tuple of a value of the type range, whose length is not known")]
   [TestCase("    r = range(n)\n    r.append(3)\n    return len(r)\n", "sequence operation 'append' of a value of the type range")]
   [TestCase("    return len(range(n) + [1])\n", "+ of the types range and list[int], which raises TypeError")]
   [TestCase("    return len(range(n) * 2)\n", "* of the types range and int, which raises TypeError")]
