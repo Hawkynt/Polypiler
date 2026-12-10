@@ -3,6 +3,7 @@ using System.Linq;
 using Polypiler.Core.Frontends.Python.Ast;
 using Polypiler.Core.Frontends.Python.Model;
 using Polypiler.Core.Frontends.Python.Semantics;
+using Polypiler.Core.Frontends.Python.Typing;
 using Polypiler.Core.IR;
 using static Polypiler.Core.Frontends.Python.Lowering.Ir;
 
@@ -36,10 +37,16 @@ internal sealed partial class FunctionLowering {
         return this.Helper(PyHelpers.FloatRepr, IrType.String, value.Value);
       case PyKind.Optional when value.Type.Element!.Kind is PyKind.Int or PyKind.Float or PyKind.Bool or PyKind.Str:
         return this.OptionalText(at, value, repr: repr);
+      // An OS exception as CPython's OSError_str and BaseException_repr write it (#2097).
+      case PyKind.Object when Files.IsOsError(value.Type):
+        return this.Effect(this.Helpers.OsErrorText(value.Value, repr));
       case PyKind.Object when value.Type.Class is { IsException: false, IsRecord: true } type:
         return this.Effect(this.ObjectText(at, value.Value, type, repr));
+      case PyKind.List:
+        // A list holds its items as its element type does; each is the repr of that type, refused by name where that is (#2134).
+        return this.Effect(this.Helpers.ListText(value.Value, item => this.Text(at, Exactly((item, value.Type.Element!)), true)));
       case PyKind.StructTime:
-        return this.StructTimeText(at, value);
+        return this.StructTimeText(value);
       case PyKind.Range:
         return this.RangeText(at, value);
       default:

@@ -462,6 +462,7 @@ public sealed class CSharpCapabilities {
     CSharpCapability.OfApi(CSharpHostRows.Files, CSharpProfile.Net20),
     CSharpCapability.OfApi(CSharpHostRows.Clock, CSharpProfile.Net20),
     CSharpCapability.OfApi(CSharpHostRows.RuntimeInformation, CSharpProfile.NetStandard20),
+    CSharpCapability.OfApi(CSharpHostRows.TimeZoneInfo, CSharpProfile.Net35),
 
     // The defects of the runtime. RyuJIT's shift-xor rotation was measured on .NET 8.0.31 and 10.0.12, x64, in
     // every tier; the runtimes of the older profiles were not, and the form written around it costs what the

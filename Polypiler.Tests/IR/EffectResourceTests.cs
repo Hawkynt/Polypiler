@@ -46,6 +46,8 @@ internal sealed class EffectResourceTests {
     yield return new TestCaseData(IrHost.Of(IrHostOp.RemoveDirectory, S("d")), "writes, traps writing FileSystem").SetName("Host_RemoveDirectory");
     yield return new TestCaseData(IrHost.Of(IrHostOp.List, S("d")), "reads, allocates, traps reading FileSystem").SetName("Host_List");
     yield return new TestCaseData(IrHost.Of(IrHostOp.Size, S("f")), "reads, traps reading FileSystem").SetName("Host_Size");
+    yield return new TestCaseData(IrHost.Of(IrHostOp.LocalIsDst, instant), "reads reading Environment").SetName("Host_LocalIsDst");
+    yield return new TestCaseData(IrHost.Of(IrHostOp.LocalAbbreviation, instant), "reads reading Environment").SetName("Host_LocalAbbreviation");
   }
 
   /// <summary>Each operation touches what its row says, no more: none is the worst case.</summary>

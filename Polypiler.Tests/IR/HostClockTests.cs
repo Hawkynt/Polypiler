@@ -34,7 +34,7 @@ public sealed class HostClockTests {
 
   private static IrConst L(long value) => new(IrType.I64, value);
 
-  private static FixedHost Host(IReadOnlyList<(long From, long Offset)>? zone = null) => new([], new Dictionary<string, string>()) { Zone = zone ?? [] };
+  private static FixedHost Host(IReadOnlyList<(long From, long Offset)>? zone = null) => new([], new Dictionary<string, string>()) { Zone = [.. zone ?? []] };
 
   /// <summary>
   /// The module of the clock: <c>Local</c> is the local time of one reading of the wall clock,
@@ -62,6 +62,25 @@ public sealed class HostClockTests {
     return new IrModule("HostClock", [local, offset, slept, wall, monotonic]);
   }
 
+  /// <summary>
+  /// Europe/Dublin about 2026 (CPython 3.14's zoneinfo): IST is the standard time of summer, GMT the
+  /// daylight time of winter, flagged so by the zone file although its offset is the lower one.
+  /// </summary>
+  private static readonly IReadOnlyList<IrZoneType> _dublin = [
+    new(long.MinValue, 0, true, "GMT"), new(Spring, 3600, false, "IST"), new(Autumn, 0, true, "GMT")
+  ];
+
+  /// <summary>
+  /// The module of the zone's type record (#2077): <c>IsDst(t)</c> and <c>Abbreviation(t)</c> of an
+  /// instant.
+  /// </summary>
+  internal static IrModule Zone() {
+    var instant = new IrLocal("t", IrType.I64);
+    var dst = new IrFunction("IsDst", true, IrType.Bool, [instant], [], new IrBlock([new IrReturn(IrHost.Of(IrHostOp.LocalIsDst, new IrLocalRef(instant)))]));
+    var abbreviation = new IrFunction("Abbreviation", true, IrType.String, [instant], [], new IrBlock([new IrReturn(IrHost.Of(IrHostOp.LocalAbbreviation, new IrLocalRef(instant)))]));
+    return new IrModule("HostZone", [dst, abbreviation]);
+  }
+
   private static object? Call(IrModule module, FixedHost host, string function, params object[] arguments) {
     Assert.That(IrVerifier.Verify(module), Is.Empty);
     return IrInterpreter.InstantiateHosted(module, host).Call(function, arguments);
@@ -83,6 +102,27 @@ public sealed class HostClockTests {
   [Test]
   public void BeforeTheFirstTransition_TheOffsetIsZero()
     => Assert.That(Call(Clock(), Host([(Spring, 7200)]), "Offset", Spring - 1), Is.Zero);
+
+  [TestCase(Spring - 1, true, "GMT")]
+  [TestCase(Spring, false, "IST")]
+  [TestCase(Autumn - 1, false, "IST")]
+  [TestCase(Autumn, true, "GMT")]
+  [TestCase(long.MinValue, true, "GMT")]
+  [TestCase(long.MaxValue, true, "GMT")]
+  public void TheTypeRecord_ChangesExactlyAtATransition(long instant, bool dst, string abbreviation) {
+    var host = new FixedHost([], new Dictionary<string, string>()) { Zone = _dublin };
+    Assert.That((Call(Zone(), host, "IsDst", instant), Call(Zone(), host, "Abbreviation", instant)), Is.EqualTo(((object)dst, (object)abbreviation)));
+  }
+
+  [Test]
+  public void BeforeTheFirstTransition_TheTypeIsUniversal() {
+    var host = new FixedHost([], new Dictionary<string, string>()) { Zone = [new(Spring, 3600, true, "IST")] };
+    Assert.That((Call(Zone(), host, "IsDst", Spring - 1), Call(Zone(), host, "Abbreviation", Spring - 1)), Is.EqualTo(((object)false, (object)"UTC")));
+  }
+
+  [Test]
+  public void AnOffsetGiven_IsAStandardTypeOfUniversalName()
+    => Assert.That((IrZoneType)(Spring, 7200), Is.EqualTo(new IrZoneType(Spring, 7200, false, "UTC")));
 
   [Test]
   public void WithoutAZone_LocalTimeIsUniversal()
@@ -132,6 +172,29 @@ public sealed class HostClockTests {
     => Assert.That(Problems(new IrExprStmt(new IrHost(IrHostOp.Sleep, IrType.Void, []))), Has.Some.Contains("HostSleep takes 1 operands, not 0"));
 
   [Test]
+  public void TheVerifier_RefusesAFlagWithoutAnInstant()
+    => Assert.That(Problems(new IrExprStmt(new IrHost(IrHostOp.LocalIsDst, IrType.Bool, []))), Has.Some.Contains("HostLocalIsDst takes 1 operands, not 0"));
+
+  [Test]
+  public void TheVerifier_RefusesAnAbbreviationOfAnInt32()
+    => Assert.That(Problems(new IrExprStmt(new IrHost(IrHostOp.LocalAbbreviation, IrType.String, [new IrConst(IrType.I32, 1)]))), Has.Some.Contains("HostLocalAbbreviation of a i32, expected a i64"));
+
+  [Test]
+  public void TheVerifier_RefusesAnAbbreviationOfAnotherType()
+    => Assert.That(Problems(new IrExprStmt(new IrHost(IrHostOp.LocalAbbreviation, IrType.I64, [L(1)]))), Has.Some.Contains("HostLocalAbbreviation has the type i64, expected str"));
+
+  [Test]
+  public void TheVerifier_AcceptsTheTypeRecord()
+    => Assert.That(IrVerifier.Verify(Zone()), Is.Empty);
+
+  [Test]
+  public void TheModuleFormat_KeepsTheTypeRecord() {
+    var host = new FixedHost([], new Dictionary<string, string>()) { Zone = _dublin };
+    var read = IrModuleFormat.Read(IrModuleFormat.Write(Zone()));
+    Assert.That((Call(read, host, "IsDst", Spring), Call(read, host, "Abbreviation", Spring)), Is.EqualTo(((object)false, (object)"IST")));
+  }
+
+  [Test]
   public void TheVerifier_RefusesAWallClockWithAnOperand()
     => Assert.That(Problems(new IrExprStmt(new IrHost(IrHostOp.WallClock, IrType.I64, [L(1)]))), Has.Some.Contains("HostWallClock takes 0 operands, not 1"));
 
@@ -158,6 +221,8 @@ public sealed class HostClockTests {
   [TestCase(IrHostOp.LocalOffset, "HostLocalOffset")]
   [TestCase(IrHostOp.MonotonicClock, "HostMonotonicClock")]
   [TestCase(IrHostOp.Sleep, "HostSleep")]
+  [TestCase(IrHostOp.LocalIsDst, "HostLocalIsDst")]
+  [TestCase(IrHostOp.LocalAbbreviation, "HostLocalAbbreviation")]
   public void AnOperation_IsNamedAsTheADRNamesIt(IrHostOp op, string name) => Assert.That(IrHostOperations.Name(op), Is.EqualTo(name));
 
   [TestCase(IrHostOp.Platform, false, false)]
@@ -165,8 +230,21 @@ public sealed class HostClockTests {
   [TestCase(IrHostOp.Remove, true, false)]
   [TestCase(IrHostOp.WallClock, false, true)]
   [TestCase(IrHostOp.Sleep, false, true)]
+  [TestCase(IrHostOp.LocalIsDst, false, true)]
+  [TestCase(IrHostOp.LocalAbbreviation, false, true)]
   public void AnOperation_IsOfTheFilesOrOfTheClock(IrHostOp op, bool file, bool clock)
     => Assert.That((IrHostOperations.IsFile(op), IrHostOperations.IsClock(op)), Is.EqualTo((file, clock)));
+
+  [TestCase(IrHostOp.LocalOffset, false)]
+  [TestCase(IrHostOp.Sleep, false)]
+  [TestCase(IrHostOp.LocalIsDst, true)]
+  [TestCase(IrHostOp.LocalAbbreviation, true)]
+  public void AnOperation_ReadsTheTypeRecordOrNot(IrHostOp op, bool record) => Assert.That(IrHostOperations.IsZoneRecord(op), Is.EqualTo(record));
+
+  [Test]
+  public void TheTypeRecord_IsReadAtAnInstant()
+    => Assert.That(new[] { IrHostOp.LocalIsDst, IrHostOp.LocalAbbreviation }.Select(op => (IrHostOperations.TypeOf(op), IrHostOperations.OperandsOf(op).Single())),
+      Is.EqualTo(new[] { (IrType.Bool, IrType.I64), (IrType.String, IrType.I64) }));
 
   private static readonly string[] _clock = ["HostWallClock", "HostLocalOffset", "HostMonotonicClock", "HostSleep"];
 
@@ -174,6 +252,18 @@ public sealed class HostClockTests {
   public void CSharp_WritesTheClockOfDotNet() {
     var text = CSharpEmitter.Emit(Clock(), CSharpProfile.Net100).Single().Content;
     Assert.That(text, Does.Contain("DateTime.UtcNow.Ticks").And.Contain("ToLocalTime()").And.Contain("Stopwatch.GetTimestamp()").And.Contain("Thread.Sleep"));
+  }
+
+  [Test]
+  public void CSharp_ReadsTheTypeRecordOfTheZoneFile() {
+    var text = CSharpEmitter.Emit(Zone(), CSharpProfile.Net100).Single().Content;
+    Assert.That(text, Does.Contain("HostClock.IsDst(").And.Contain("HostClock.Abbreviation(").And.Contain("/usr/share/zoneinfo").And.Contain("TimeZoneInfo.Local"));
+  }
+
+  [Test]
+  public void CSharp_BeforeTimeZoneInfo_ReadsTheZoneOfTheFramework() {
+    var text = CSharpEmitter.Emit(Zone(), CSharpProfile.Net20).Single().Content;
+    Assert.That((text.Contains("TimeZone.CurrentTimeZone"), text.Contains("TimeZoneInfo")), Is.EqualTo((true, false)));
   }
 
   [Test]
@@ -198,6 +288,19 @@ public sealed class HostClockTests {
     var text = CSharpEmitter.Emit(Clock(), profile).Single().Content;
     Assert.That(Polypiler.Prototype.Testing.GeneratedCSharp.ComplaintsFor(text, profile.Name, profile.LanguageVersionName), Is.Empty, text);
   }
+
+  /// <summary>The zone file's reader of <c>HostClock</c> is what the compiler of each profile accepts.</summary>
+  [TestCaseSource(nameof(CSharpProfiles))]
+  [Category("Slow")]
+  public void CSharp_EveryProfile_WritesTheTypeRecordItsCompilerAccepts(CSharpProfile profile) {
+    var text = CSharpEmitter.Emit(Zone(), profile).Single().Content;
+    Assert.That(Polypiler.Prototype.Testing.GeneratedCSharp.ComplaintsFor(text, profile.Name, profile.LanguageVersionName), Is.Empty, text);
+  }
+
+  [Test]
+  public void JavaScript_RefusesTheTypeRecordOnce()
+    => Assert.That(LegalizedJavaScript.Check(Zone(), JavaScriptProfile.Parse("es2022", "esm", null)).Select(problem => problem.Message),
+      Is.EquivalentTo(new[] { "HostLocalIsDst", "HostLocalAbbreviation" }.Select(name => $"host operation '{name}' cannot be expressed in profile 'es2022': it has no zone record")));
 
   [TestCase("es2022", "esm", null, true, true)]
   [TestCase("es2017", "cjs", null, false, true)]

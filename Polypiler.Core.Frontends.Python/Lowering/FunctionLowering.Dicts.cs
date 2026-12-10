@@ -333,13 +333,13 @@ internal sealed partial class FunctionLowering {
 
   /// <summary>
   /// The iterable of a clause of a comprehension: <c>d.items()</c> taken apart by two names, of keys or
-  /// values no tuple holds, is the keys of the dict, and the clause reads the value of each (<see cref="KeyedItems"/>);
+  /// values no struct holds (#2107), is the keys of the dict, and the clause reads the value of each (<see cref="KeyedItems"/>);
   /// any other iterable as <see cref="Iterable"/> makes it.
   /// </summary>
   private (IrExpr Value, PyType Type) ComprehensionSource(PyNode generator) {
     var iterable = generator.Node("iter")!;
     if (!(generator.Node("target") is { Kind: "Tuple" } target && target.Nodes("elts").Count == 2 && this.IsView(iterable, "items")
-        && this.TypeOf(iterable.Node("func")!.Node("value")!) is var type && !(IsTupleItem(type.Key!) && IsTupleItem(type.Element!))))
+        && this.TypeOf(iterable.Node("func")!.Node("value")!) is var type && !Tuples.IsStruct(PyType.Tuple([type.Key!, type.Element!]))))
       return this.Iterable(iterable);
 
     var before = this._effects;
@@ -395,10 +395,6 @@ internal sealed partial class FunctionLowering {
       "values" => value,
       _ => PyType.Tuple([key, value])
     };
-    // A struct holds no str, list or object: items() of those is taken apart only by a for of two names.
-    if (part == "items" && !(IsTupleItem(key) && IsTupleItem(value)))
-      throw this.DictRefusal(at, $"items() of a dict of the types {key} and {value} outside 'for k, v in d.items()'", ", as a tuple of the IR holds no str, list or object");
-
     var irElement = PyTypes.Ir(element);
     System.Func<IrExpr, IrExpr, IrExpr> make = part switch {
       "keys" => (k, _) => Fit(k, irElement),

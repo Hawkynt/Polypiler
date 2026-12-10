@@ -31,7 +31,13 @@ public static class CSharpHostFiles {
   /// an instant as <c>ToLocalTime</c> gives it, the instant held to the range of <c>DateTime</c>; the
   /// monotonic clock from <c>Stopwatch</c>, scaled to nanoseconds in whole seconds and remainder so that
   /// no product overflows; and a sleep of at least the count, rounded up to whole ticks, in pieces that
-  /// <c>Thread.Sleep</c> takes. C# 2 against .NET Framework 2.0, as every profile has it.
+  /// <c>Thread.Sleep</c> takes. The DST flag and the abbreviation of the zone type at an instant (#2077)
+  /// are glibc's on Linux and macOS: the type record of the zone file <c>TZ</c> names, or of
+  /// <c>/etc/localtime</c>, read as RFC 8536 lays out version 1 to 4 files, past the last transition
+  /// the rule of its footer, and a <c>TZ</c> that names no file read as that rule, as glibc's
+  /// <c>__tzfile_compute</c> and <c>__tz_compute</c> do; on Windows they are those of <c>TimeZone</c>,
+  /// whose names are the long ones, as CPython's on Windows are. C# 2 against .NET Framework 2.0, as
+  /// every profile has it.
   /// </summary>
   public const string HostClock = """
     public static class HostClock {
@@ -43,6 +49,26 @@ public static class CSharpHostFiles {
       }
 
       public static long Offset(long nanoseconds) {
+        global::System.DateTime utc = Utc(nanoseconds);
+        return (long)(utc.ToLocalTime() - utc).TotalSeconds;
+      }
+
+      public static bool IsDst(long nanoseconds) {
+        if (Zone.OnUnix())
+          return Zone.Dst(Zone.TypeAt(Seconds(nanoseconds)));
+
+        return global::System.TimeZoneInfo.Local.IsDaylightSavingTime(Utc(nanoseconds));
+      }
+
+      public static string Abbreviation(long nanoseconds) {
+        if (Zone.OnUnix())
+          return Zone.Name(Zone.TypeAt(Seconds(nanoseconds)));
+
+        global::System.TimeZoneInfo zone = global::System.TimeZoneInfo.Local;
+        return zone.IsDaylightSavingTime(Utc(nanoseconds)) ? zone.DaylightName : zone.StandardName;
+      }
+
+      private static global::System.DateTime Utc(long nanoseconds) {
         long ticks = nanoseconds / 100L;
         if (ticks < -Epoch)
           ticks = -Epoch;
@@ -50,8 +76,373 @@ public static class CSharpHostFiles {
         if (ticks > global::System.DateTime.MaxValue.Ticks - Epoch)
           ticks = global::System.DateTime.MaxValue.Ticks - Epoch;
 
-        global::System.DateTime utc = new global::System.DateTime(Epoch + ticks, global::System.DateTimeKind.Utc);
-        return (long)(utc.ToLocalTime() - utc).TotalSeconds;
+        return new global::System.DateTime(Epoch + ticks, global::System.DateTimeKind.Utc);
+      }
+
+      private static long Seconds(long nanoseconds) {
+        return nanoseconds / 1000000000L - (nanoseconds % 1000000000L < 0L ? 1L : 0L);
+      }
+
+      private static class Zone {
+
+        private static bool loaded;
+        private static long[] times = new long[0];
+        private static int[] kinds = new int[0];
+        private static long[] offsets = new long[] { 0L };
+        private static bool[] dsts = new bool[] { false };
+        private static string[] names = new string[] { "UTC" };
+        private static bool rule;
+        private static string standardName = "UTC";
+        private static string daylightName = "UTC";
+        private static long standardOffset;
+        private static long daylightOffset;
+        private static bool daylight;
+        private static int[] start = new int[5];
+        private static int[] end = new int[5];
+
+        public static bool OnUnix() {
+          int platform = (int)global::System.Environment.OSVersion.Platform;
+          return platform == 4 || platform == 6 || platform == 128;
+        }
+
+        public static bool Dst(int type) {
+          return type < 0 ? type == -2 : dsts[type];
+        }
+
+        public static string Name(int type) {
+          return type < 0 ? (type == -2 ? daylightName : standardName) : names[type];
+        }
+
+        public static int TypeAt(long t) {
+          global::System.Threading.Monitor.Enter(typeof(Zone));
+          try {
+            if (!loaded) {
+              Load();
+              loaded = true;
+            }
+          } finally {
+            global::System.Threading.Monitor.Exit(typeof(Zone));
+          }
+
+          if (times.Length == 0 || t < times[0]) {
+            if (times.Length == 0 && rule)
+              return Rule(t);
+
+            for (int i = 0; i < dsts.Length; i++)
+              if (!dsts[i])
+                return i;
+
+            return 0;
+          }
+
+          if (t >= times[times.Length - 1] && rule)
+            return Rule(t);
+
+          int low = 0;
+          int high = times.Length - 1;
+          while (low < high) {
+            int middle = low + (high - low + 1) / 2;
+            if (times[middle] <= t)
+              low = middle;
+            else
+              high = middle - 1;
+          }
+
+          return kinds[low];
+        }
+
+        private static int Rule(long t) {
+          if (!daylight)
+            return -1;
+
+          int year = new global::System.DateTime(1970, 1, 1).AddSeconds((double)t).Year;
+          long begins = Change(start, year, standardOffset);
+          long ends = Change(end, year, daylightOffset);
+          bool dst = begins > ends ? t < ends || t >= begins : t >= begins && t < ends;
+          return dst ? -2 : -1;
+        }
+
+        private static long Change(int[] date, int year, long offset) {
+          long first = (long)(new global::System.DateTime(year, 1, 1) - new global::System.DateTime(1970, 1, 1)).TotalDays;
+          bool leap = global::System.DateTime.IsLeapYear(year);
+          long day;
+          if (date[0] == 0)
+            day = date[1] - 1 + (leap && date[1] >= 60 ? 1 : 0);
+          else if (date[0] == 1)
+            day = date[1];
+          else {
+            int month = date[1];
+            int week = date[2];
+            int weekday = date[3];
+            long monthStart = (long)(new global::System.DateTime(year, month, 1) - new global::System.DateTime(year, 1, 1)).TotalDays;
+            int firstWeekday = (int)new global::System.DateTime(year, month, 1).DayOfWeek;
+            long d = (weekday - firstWeekday + 7) % 7 + (week - 1) * 7L;
+            while (d >= global::System.DateTime.DaysInMonth(year, month))
+              d -= 7;
+
+            day = monthStart + d;
+          }
+
+          return (first + day) * 86400L + date[4] - offset;
+        }
+
+        private static void Load() {
+          string tz = global::System.Environment.GetEnvironmentVariable("TZ");
+          string path = "/etc/localtime";
+          if (tz != null) {
+            if (tz.StartsWith(":"))
+              tz = tz.Substring(1);
+
+            if (tz.Length == 0)
+              return;
+
+            if (tz.StartsWith("/"))
+              path = tz;
+            else {
+              string directory = global::System.Environment.GetEnvironmentVariable("TZDIR");
+              path = (directory == null || directory.Length == 0 ? "/usr/share/zoneinfo" : directory) + "/" + tz;
+            }
+          }
+
+          byte[] data = null;
+          try {
+            if (global::System.IO.File.Exists(path))
+              data = global::System.IO.File.ReadAllBytes(path);
+          } catch (global::System.Exception) {
+            data = null;
+          }
+
+          if (data != null && data.Length >= 44 && data[0] == 84 && data[1] == 90 && data[2] == 105 && data[3] == 102) {
+            File(data);
+            return;
+          }
+
+          if (tz != null)
+            rule = Footer(tz);
+        }
+
+        private static long Number(byte[] data, int at, int size) {
+          long value = (sbyte)data[at];
+          for (int i = 1; i < size; i++)
+            value = (value << 8) | data[at + i];
+
+          return value;
+        }
+
+        private static void File(byte[] data) {
+          int at = 0;
+          int size = 4;
+          if (data[4] >= 50) {
+            at = 44 + Block(data, 0, 4);
+            size = 8;
+          }
+
+          int utc = (int)Number(data, at + 20, 4);
+          int standard = (int)Number(data, at + 24, 4);
+          int leaps = (int)Number(data, at + 28, 4);
+          int count = (int)Number(data, at + 32, 4);
+          int types = (int)Number(data, at + 36, 4);
+          int chars = (int)Number(data, at + 40, 4);
+          int position = at + 44;
+          times = new long[count];
+          kinds = new int[count];
+          for (int i = 0; i < count; i++)
+            times[i] = Number(data, position + i * size, size);
+
+          position += count * size;
+          for (int i = 0; i < count; i++)
+            kinds[i] = data[position + i];
+
+          position += count;
+          offsets = new long[types];
+          dsts = new bool[types];
+          names = new string[types];
+          int[] indexes = new int[types];
+          for (int i = 0; i < types; i++) {
+            offsets[i] = Number(data, position + i * 6, 4);
+            dsts[i] = data[position + i * 6 + 4] != 0;
+            indexes[i] = data[position + i * 6 + 5];
+          }
+
+          position += types * 6;
+          for (int i = 0; i < types; i++) {
+            int stop = position + indexes[i];
+            while (stop < position + chars && data[stop] != 0)
+              stop++;
+
+            names[i] = global::System.Text.Encoding.ASCII.GetString(data, position + indexes[i], stop - position - indexes[i]);
+          }
+
+          position += chars + leaps * (size + 4) + standard + utc;
+          if (size == 8 && position < data.Length && data[position] == 10) {
+            int stop = position + 1;
+            while (stop < data.Length && data[stop] != 10)
+              stop++;
+
+            rule = Footer(global::System.Text.Encoding.ASCII.GetString(data, position + 1, stop - position - 1));
+          }
+        }
+
+        private static int Block(byte[] data, int at, int size) {
+          int utc = (int)Number(data, at + 20, 4);
+          int standard = (int)Number(data, at + 24, 4);
+          int leaps = (int)Number(data, at + 28, 4);
+          int count = (int)Number(data, at + 32, 4);
+          int types = (int)Number(data, at + 36, 4);
+          int chars = (int)Number(data, at + 40, 4);
+          return count * size + count + types * 6 + chars + leaps * (size + 4) + standard + utc;
+        }
+
+        private static bool Footer(string text) {
+          int at = 0;
+          string first = Abbreviation(text, ref at);
+          long offset;
+          if (first == null || !Offset(text, ref at, out offset))
+            return false;
+
+          standardName = first;
+          daylightName = first;
+          standardOffset = -offset;
+          daylight = false;
+          if (at == text.Length)
+            return true;
+
+          string second = Abbreviation(text, ref at);
+          if (second == null)
+            return false;
+
+          daylightName = second;
+          daylightOffset = standardOffset + 3600L;
+          if (at < text.Length && !Is(text, at, ",")) {
+            if (!Offset(text, ref at, out offset))
+              return false;
+
+            daylightOffset = -offset;
+          }
+
+          start = new int[] { 2, 3, 2, 0, 7200 };
+          end = new int[] { 2, 11, 1, 0, 7200 };
+          if (at < text.Length) {
+            at++;
+            int[] parsed = Date(text, ref at);
+            if (parsed == null || at >= text.Length || !Is(text, at, ","))
+              return false;
+
+            start = parsed;
+            at++;
+            parsed = Date(text, ref at);
+            if (parsed == null || at != text.Length)
+              return false;
+
+            end = parsed;
+          }
+
+          daylight = true;
+          return true;
+        }
+
+        private static bool Is(string text, int at, string character) {
+          return at < text.Length && string.CompareOrdinal(text, at, character, 0, 1) == 0;
+        }
+
+        private static int Digit(char character) {
+          return (int)char.GetNumericValue(character);
+        }
+
+        private static string Abbreviation(string text, ref int at) {
+          int from = at;
+          if (at < text.Length && Is(text, at, "<")) {
+            int close = text.IndexOf(">", at, global::System.StringComparison.Ordinal);
+            if (close < 0)
+              return null;
+
+            at = close + 1;
+            return text.Substring(from + 1, close - from - 1);
+          }
+
+          while (at < text.Length && char.IsLetter(text[at]))
+            at++;
+
+          return at - from >= 3 ? text.Substring(from, at - from) : null;
+        }
+
+        private static bool Offset(string text, ref int at, out long seconds) {
+          int sign = 1;
+          seconds = 0L;
+          if (at < text.Length && (Is(text, at, "+") || Is(text, at, "-"))) {
+            sign = Is(text, at, "-") ? -1 : 1;
+            at++;
+          }
+
+          long[] parts = new long[3];
+          for (int part = 0; part < 3; part++) {
+            if (part > 0) {
+              if (at >= text.Length || !Is(text, at, ":"))
+                break;
+
+              at++;
+            }
+
+            int from = at;
+            while (at < text.Length && char.IsDigit(text[at]))
+              parts[part] = parts[part] * 10L + Digit(text[at++]);
+
+            if (at == from)
+              return false;
+          }
+
+          seconds = sign * (parts[0] * 3600L + parts[1] * 60L + parts[2]);
+          return true;
+        }
+
+        private static int[] Date(string text, ref int at) {
+          int[] date = new int[5];
+          if (at < text.Length && Is(text, at, "M")) {
+            at++;
+            date[0] = 2;
+            for (int part = 1; part <= 3; part++) {
+              if (part > 1) {
+                if (at >= text.Length || !Is(text, at, "."))
+                  return null;
+
+                at++;
+              }
+
+              int from = at;
+              while (at < text.Length && char.IsDigit(text[at]))
+                date[part] = date[part] * 10 + Digit(text[at++]);
+
+              if (at == from)
+                return null;
+            }
+          } else {
+            date[0] = 1;
+            if (at < text.Length && Is(text, at, "J")) {
+              date[0] = 0;
+              at++;
+            }
+
+            int from = at;
+            while (at < text.Length && char.IsDigit(text[at]))
+              date[1] = date[1] * 10 + Digit(text[at++]);
+
+            if (at == from)
+              return null;
+          }
+
+          date[4] = 7200;
+          if (at < text.Length && Is(text, at, "/")) {
+            at++;
+            long seconds;
+            if (!Offset(text, ref at, out seconds))
+              return null;
+
+            date[4] = (int)seconds;
+          }
+
+          return date;
+        }
+
       }
 
       public static long Monotonic() {
@@ -71,6 +462,17 @@ public static class CSharpHostFiles {
 
     }
     """;
+
+  /// <summary>
+  /// <see cref="HostClock"/> as a profile writes it: one without <c>TimeZoneInfo</c>, .NET Framework 2.0,
+  /// takes the flag and the names on Windows from <c>TimeZone</c>, which the later frameworks mark obsolete.
+  /// </summary>
+  /// <param name="timeZoneInfo">Whether the profile has <c>TimeZoneInfo</c>.</param>
+  /// <returns>The text of the class.</returns>
+  public static string Clock(bool timeZoneInfo) => timeZoneInfo ? HostClock : HostClock
+    .Replace("global::System.TimeZoneInfo.Local.IsDaylightSavingTime(Utc(nanoseconds))", "global::System.TimeZone.CurrentTimeZone.IsDaylightSavingTime(Utc(nanoseconds).ToLocalTime())", System.StringComparison.Ordinal)
+    .Replace("global::System.TimeZoneInfo zone = global::System.TimeZoneInfo.Local;", "global::System.TimeZone zone = global::System.TimeZone.CurrentTimeZone;", System.StringComparison.Ordinal)
+    .Replace("zone.IsDaylightSavingTime(Utc(nanoseconds))", "zone.IsDaylightSavingTime(Utc(nanoseconds).ToLocalTime())", System.StringComparison.Ordinal);
 
   /// <summary>
   /// The standard output and error of the host process (#1740), written in UTF-8 without a mark on every
@@ -107,7 +509,7 @@ public static class CSharpHostFiles {
   /// <see cref="IrIoErrorKind"/>, and the path, with the three constructors every library class has.
   /// </summary>
   public const string IoError = """
-    public sealed class IoError : global::System.IO.IOException {
+    public class IoError : global::System.IO.IOException {
 
       public readonly int Kind;
 

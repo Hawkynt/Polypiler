@@ -208,9 +208,6 @@ public sealed class DictSetLoweringTests {
   [TestCase("    s = {1}\n    x = min(s, key=lambda v: -v)\n", "error PLY1842: dict or set operation 'iteration over a set")]
   [TestCase("    s = {C()}\n    x = any(s)\n", "error PLY1842: dict or set operation 'iteration over a set")]
   [TestCase("    s = {1}\n    x = sum(v for v in s)\n", "error PLY1842: dict or set operation 'iteration over a set")]
-  [TestCase("    d = {'a': 1}\n    x = len(list(d.items()))\n", "error PLY1842: dict or set operation 'items() of a dict of the types str and int outside 'for k, v in d.items()'' is not supported by the Python frontend, as a tuple of the IR holds no str, list or object")]
-  [TestCase("    d = {'a': 1}\n    x = [kv[1] for kv in d.items()]\n", "error PLY1842: dict or set operation 'items() of a dict of the types str and int")]
-  [TestCase("    d = {1: [1]}\n    for kv in d.items():\n        pass\n", "error PLY1842: dict or set operation 'items() of a dict of the types int and list[int]")]
   [TestCase("    d = {1: 2}\n    for x in enumerate(d):\n        pass\n", "error PLY1813: iteration over 'enumerate(d)' is not supported: enumerate takes one sequence and a start, its target two names")]
   [TestCase("    d = {1: 2}\n    x = 'a' in d\n", "error PLY1803")]
   [TestCase("    s = {1}\n    t = {2}\n    x = len(s | t)\n", "error PLY1842: dict or set operation '| of the types set[int] and set[int]' is not supported")]
@@ -240,8 +237,7 @@ public sealed class DictSetLoweringTests {
       + "def g(x: list[int]) -> int:\n    return 0\n\ndef f() -> int:\n" + body + "    return 0\n"),
       Has.Some.Contains(diagnostic));
 
-  /// <summary>A dict or a set at module level, as a default or as an attribute is refused: no table holds one, and a default would be shared across calls.</summary>
-  [TestCase("D = {1: 2}\n\ndef f() -> int:\n    return 0\n", "error PLY1810: statement 'module-level {1: 2}' of the type dict[int, int] is not supported")]
+  /// <summary>A set at module level, a dict or a set as a default or as an attribute is refused: a default would be shared across calls.</summary>
   [TestCase("S = {1}\n\ndef f() -> int:\n    return 0\n", "error PLY1810: statement 'module-level {1}' of the type set[int] is not supported")]
   [TestCase("def f(d={}) -> int:\n    return 0\n", "error PLY1834")]
   [TestCase("def f(d=dict()) -> int:\n    return 0\n", "error PLY1834")]

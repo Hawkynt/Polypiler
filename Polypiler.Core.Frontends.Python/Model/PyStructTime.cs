@@ -6,8 +6,7 @@ namespace Polypiler.Core.Frontends.Python.Model;
 /// <summary>
 /// <c>time.struct_time</c> (#2069) as the import knows it: the nine <c>int</c> fields of the tuple, by
 /// name and by position, then <c>tm_gmtoff</c> and <c>tm_zone</c>, which CPython keeps as attributes
-/// only. What the zone file alone tells - the DST flag and the name of a local time - the IR does not
-/// know (#2077), so the import refuses to read them of a <see cref="TimeOrigin.Local"/> value.
+/// only; the DST flag and the name of a local time are those of the host's zone type record (#2077).
 /// </summary>
 internal static class PyStructTime {
 
@@ -32,10 +31,6 @@ internal static class PyStructTime {
     "tm_zone" => type.Origin == TimeOrigin.Sequence ? PyType.None : PyType.Str,
     _ => Position(name) >= 0 ? PyType.Int : null
   };
-
-  /// <summary>What reading a field of a value of the type needs that the IR does not know; <see langword="null"/> where it knows it.</summary>
-  public static string? Unknown(PyType type, string name)
-    => type.Origin == TimeOrigin.Local && name is "tm_isdst" or "tm_zone" ? $"time.localtime(...).{name}" : null;
 
   /// <summary>Whether a type can stand where CPython takes a time tuple: a <c>struct_time</c>, or a tuple of nine <c>int</c>s or <c>bool</c>s.</summary>
   public static bool IsTuple(PyType type)

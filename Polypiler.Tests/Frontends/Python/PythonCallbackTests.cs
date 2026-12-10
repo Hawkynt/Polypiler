@@ -77,12 +77,8 @@ public sealed class PythonCallbackTests {
     }
   }
 
-  /// <summary>A function value that is more than a callback - stored, returned, compared, rebound - and a callback whose functions disagree, refused.</summary>
-  [TestCase("def square(x: int) -> int:\n    return x * x\n\ndef pick(g, v: int) -> int:\n    h = g\n    return v\n\ndef f(n: int) -> int:\n    return pick(square, n)\n")]
-  [TestCase("def square(x: int) -> int:\n    return x * x\n\ndef keep(g, v: int) -> int:\n    gs = [g]\n    return v\n\ndef f(n: int) -> int:\n    return keep(square, n)\n")]
+  /// <summary>A function value compared, kept in a tuple or a typed list, or bound at module level, and a callback whose functions disagree, refused.</summary>
   [TestCase("def square(x: int) -> int:\n    return x * x\n\ndef same(g, v: int) -> bool:\n    return g == square\n\ndef f(n: int) -> bool:\n    return same(square, n)\n")]
-  [TestCase("def square(x: int) -> int:\n    return x * x\n\ndef pick(g):\n    return g\n\ndef f(n: int) -> int:\n    return pick(square)(n)\n")]
-  [TestCase("def square(x: int) -> int:\n    return x * x\n\ndef apply(g, v: int) -> int:\n    g = square\n    return g(v)\n\ndef f(n: int) -> int:\n    return apply(square, n)\n")]
   [TestCase("def square(x: int) -> int:\n    return x * x\n\ndef shout(s: str) -> str:\n    return s + '!'\n\ndef apply(g, v):\n    return g(v)\n\ndef f(n: int) -> int:\n    s = apply(shout, 'a')\n    return apply(square, n)\n")]
   [TestCase("def square(x: int) -> int:\n    return x * x\n\ndef add(x: int, y: int) -> int:\n    return x + y\n\ndef apply(g, v: int) -> int:\n    return g(v)\n\ndef f(n: int) -> int:\n    return apply(square, n) + apply(add, n)\n")]
   [TestCase("def apply(g, v: int) -> int:\n    return g(v)\n\ndef f(n: int) -> int:\n    return apply(n, n)\n")]
@@ -93,7 +89,6 @@ public sealed class PythonCallbackTests {
   [TestCase("def square(x: int) -> int:\n    return x * x\n\ndef apply(g, v: int) -> int:\n    try:\n        return g(v)\n    except ValueError as g:\n        return 0\n\ndef f(n: int) -> int:\n    return apply(square, n)\n")]
   [TestCase("def square(x: int) -> int:\n    return x * x\n\ndef apply(g, v: int) -> int:\n    import math as g\n    return v\n\ndef f(n: int) -> int:\n    return apply(square, n)\n")]
   [TestCase("def square(x: int) -> int:\n    return x * x\n\ndef apply(g, v: int) -> int:\n    match v:\n        case g:\n            pass\n    return 0\n\ndef f(n: int) -> int:\n    return apply(square, n)\n")]
-  [TestCase("def square(x: int) -> int:\n    return x * x\n\ndef apply(g, v: int) -> int:\n    def h() -> int:\n        return g(v)\n\n    return h()\n\ndef f(n: int) -> int:\n    return apply(square, n)\n")]
   [TestCase("def square(x: int) -> int:\n    return x * x\n\ndef apply(g, v: int) -> int:\n    return g(x=v)\n\ndef f(n: int) -> int:\n    return apply(square, n)\n")]
   [TestCase("class B:\n    def __init__(self) -> None:\n        self.v = 1\n\n    def m(self) -> int:\n        return self()\n")]
   [TestCase("def square(x: int) -> int:\n    return x * x\n\ndef f(n: int) -> int:\n    out: list[int] = []\n    out.append(square)\n    return n\n")]
@@ -106,7 +101,6 @@ public sealed class PythonCallbackTests {
   [TestCase("def square(x: int) -> int:\n    return x * x\n\ndef f(n: int) -> int:\n    def inner(v: int, g=square) -> int:\n        return v\n\n    return inner(n)\n")]
   [TestCase("def square(x: int) -> int:\n    return x * x\n\nclass B:\n    def m(self, v: int, g=square) -> int:\n        return v\n\ndef f(n: int) -> int:\n    return B().m(n)\n")]
   [TestCase("def square(x: int) -> int:\n    return x * x\n\nh = square\n\ndef f(n: int) -> int:\n    return n\n")]
-  [TestCase("def square(x: int) -> int:\n    return x * x\n\ndef apply(g, v: int) -> int:\n    return g(v)\n\ndef twice(g, v: int) -> int:\n    return [apply][0](g, v)\n\ndef f(n: int) -> int:\n    return twice(square, n)\n")]
   [TestCase("from math import sqrt\n\ndef apply(g, v: float) -> float:\n    return g(v)\n\ndef f(n: int) -> float:\n    return apply(sqrt, 4.0)\n")]
   public void AFunctionValueBeyondACallback_IsRefused(string source)
     => Assert.That(PythonSnippet.Refusals(source), Is.Not.Empty.And.None.Contains("PLY0001"));

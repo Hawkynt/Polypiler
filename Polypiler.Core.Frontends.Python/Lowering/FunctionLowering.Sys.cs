@@ -209,6 +209,7 @@ internal sealed partial class FunctionLowering {
     var value = this.Value(argument);
     return value.Type switch {
       { Kind: PyKind.Str } => value.Value,
+      _ when Files.IsOsError(value.Type) => this.Effect(this.Helpers.OsErrorText(value.Value, false)),
       { Kind: PyKind.Object, Class.IsException: true } => new IrFieldLoad(value.Value, IrExceptionClass.Message),
       _ => this.Text(argument, value, false)
     };
