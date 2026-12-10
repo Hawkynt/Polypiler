@@ -28,7 +28,9 @@ public sealed class PythonGeneratorValueTests {
   ("Passed_4", "def gen(n: int):\n    for i in range(n):\n        yield i * i\n\n\ndef evens(n: int):\n    yield from range(0, n, 2)\n\n\ndef total(make, n: int) -> int:\n    t = 0\n    for v in make(n):\n        t += v\n    return t\n\n\ndef f(n: int) -> int:\n    return total(gen, n) * 100 + total(evens, n)\n", 4L, "int 1402"),
   ("ABreakLeavesItEarly_5", "def gen(n: int):\n    for i in range(n):\n        yield i * i\n\n\ndef evens(n: int):\n    yield from range(0, n, 2)\n\n\ndef f(n: int) -> int:\n    g = gen if n > 0 else evens\n    t = 0\n    for v in g(n):\n        t += v\n        if v > 3:\n            break\n    return t\n", 5L, "int 5"),
   ("ListedAndJoined_3", "def gen(n: int):\n    for i in range(n):\n        yield i * i\n\n\ndef evens(n: int):\n    yield from range(0, n, 2)\n\n\ndef f(n: int) -> str:\n    g = evens\n    if n > 1:\n        g = gen\n    return ','.join([str(v) for v in g(n)])\n", 3L, "String 0,1,4"),
-  ("ListedAndJoined_1", "def gen(n: int):\n    for i in range(n):\n        yield i * i\n\n\ndef evens(n: int):\n    yield from range(0, n, 2)\n\n\ndef f(n: int) -> str:\n    g = evens\n    if n > 1:\n        g = gen\n    return ','.join([str(v) for v in g(n)])\n", 1L, "String 0")
+  ("ListedAndJoined_1", "def gen(n: int):\n    for i in range(n):\n        yield i * i\n\n\ndef evens(n: int):\n    yield from range(0, n, 2)\n\n\ndef f(n: int) -> str:\n    g = evens\n    if n > 1:\n        g = gen\n    return ','.join([str(v) for v in g(n)])\n", 1L, "String 0"),
+  // A nested generator function is lifted to the module (#1883), so it is a value as the module's are.
+  ("NestedAsAValue_4", "def f(n: int) -> int:\n    def inner(x: int):\n        yield x\n        yield x * 10\n    p = inner\n    return sum(p(n))\n", 4L, "int 44")
   ];
 
   private static IEnumerable<TestCaseData> Named(string method)
@@ -71,9 +73,8 @@ public sealed class PythonGeneratorValueTests {
     }
   }
 
-  /// <summary>A coroutine as a value, and a nested generator function (#1883), stay refused by name.</summary>
+  /// <summary>A coroutine as a value stays refused by name.</summary>
   [TestCase("async def co() -> int:\n    return 1\n\n\ndef f(n: int) -> int:\n    c = co\n    return n\n", "coroutines: #752")]
-  [TestCase("def f(n: int) -> int:\n    def inner(x: int):\n        yield x\n    p = inner\n    return sum(p(n))\n", "the function value 'inner' escapes, or 'inner' is a generator or coroutine")]
   public void BeyondTheSubset_IsRefused(string source, string named)
     => Assert.That(PythonSnippet.Refusals(source), Has.Some.Contains("PLY1832").And.Some.Contains(named).And.None.Contains("PLY0001"));
 

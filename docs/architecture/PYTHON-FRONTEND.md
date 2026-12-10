@@ -874,9 +874,9 @@ the target has standard output: C# and JavaScript on node; every other backend r
   lambda is a closure with an environment of its own per call, as Python's cells are. A call of a
   value of another type is `PLY1802`. A generator function of the module is such a value too (#2064):
   its type's result is the iterator it yields, so `g = gen if n > 2 else evens` or `[gen, evens]` joins
-  two generators of one element type, and a call through it gives the iterator a direct call gives. A
-  nested generator function as a value (#1883), a lambda with defaults, `*args` or `**kwargs`, and a
-  call through a module constant or `global` stay `PLY1832`.
+  two generators of one element type, and a call through it gives the iterator a direct call gives; a
+  nested generator function, lifted to the module (#1883), is one as well. A lambda with defaults,
+  `*args` or `**kwargs`, and a call through a module constant or `global` stay `PLY1832`.
 - **Callback parameters** (#1911): a parameter a function only calls, or passes on where another
   function takes a callback, takes the name of a function of the import, of the module, nested in the
   caller or imported, by position or by keyword. Its type is a function type (`PyKind.Function`): the
