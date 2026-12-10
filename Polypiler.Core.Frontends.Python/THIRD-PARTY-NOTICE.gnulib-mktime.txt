@@ -6,8 +6,13 @@ Library), under the GNU Lesser General Public License, version 2.1 or later:
 - Lowering/PythonHelpers.Calendar.cs: __mon_yday, ydhms_diff and the search of __mktime_internal
   (its six probes under _LIBC, the offset cache localtime_offset and the step past a skipped hour),
   written as IR helpers that the Python frontend gives `time.mktime`.
+- Lowering/PythonHelpers.Calendar.cs (#2077), from the GNU C Library 2.44's time/mktime.c
+  (https://sourceware.org/git/?p=glibc.git;a=blob;f=time/mktime.c;hb=refs/tags/glibc-2.44): the
+  tie-break of the oscillation by the probes' tm_isdst, isdst_differ, the search for a neighbouring
+  time of the requested tm_isdst with its stride and duration bound, and the one-hour DST difference
+  assumed where none is found.
 
-Copyright (C) 1993-2025 Free Software Foundation, Inc.
+Copyright (C) 1993-2026 Free Software Foundation, Inc.
 
 The GNU C Library is free software; you can redistribute it and/or modify it under the terms of
 the GNU Lesser General Public License as published by the Free Software Foundation; either version

@@ -32,6 +32,9 @@ internal sealed partial class FunctionLowering {
       if (library == "os" && LibraryCallMap.OsValue(name) is { } osType)
         return (this.OsValue(name), osType);
 
+      if (library == "time" && LibraryCallMap.TimeValue(name) is not null)
+        return this.TimeValue(attribute, name);
+
       return LibraryCallMap.Constant(this._module.Imports[owner.Text("id")!], name) is { } constant ? (constant.Value, constant.Type)
         : throw this.Refuse(attribute, PythonFrontend.EscapingFunctionDescriptor, SubsetCheck.Escaping(this.Quote(attribute)) + " (escaping function values: #753)");
     }
@@ -178,6 +181,10 @@ internal sealed partial class FunctionLowering {
 
   /// <summary>A new exception of a class with a message.</summary>
   private IrExpr NewException(ClassModel type, IrExpr message) {
+    // A subclass of OSError is the IR's error of the host of its kind (#2097), so that its handler catches it and its repr names it.
+    if (type.Kind == ClassKind.BuiltinException && PyOsErrors.Subclasses.TryGetValue(type.Name, out var kind))
+      return new IrNew(IrType.Object(IrExceptionClass.IoError), IrExceptionClass.IoErrorOfKind, [message, Int32((int)kind)]);
+
     if (type.Kind == ClassKind.BuiltinException && type.Ir is { IsLibrary: true } library)
       return new IrNew(IrType.Object(library), IrExceptionClass.Constructor(library, 1), [message]);
 

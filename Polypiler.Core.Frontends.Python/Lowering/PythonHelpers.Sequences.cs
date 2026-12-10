@@ -99,7 +99,9 @@ internal sealed partial class PythonHelpers {
   public IrCall OptionalExceptionText(IrExpr value)
     => this.Call($"PyStrOptional_{Name(value.Type)}", IrType.String, [value], name => {
       var v = Local("value", value.Type);
-      return Function(name, IrType.String, [v], [], Return(Choose(new IrIsNull(Ref(v)), new IrStrConst("None"), new IrFieldLoad(Ref(v), IrExceptionClass.Message))));
+      // An OS error reads as CPython's OSError_str (#2083), any other exception its message.
+      IrExpr text = value.Type.ClassType == IrExceptionClass.IoError ? this.OsErrorText(Ref(v), false) : new IrFieldLoad(Ref(v), IrExceptionClass.Message);
+      return Function(name, IrType.String, [v], [], Return(Choose(new IrIsNull(Ref(v)), new IrStrConst("None"), text)));
     });
 
   /// <summary>
@@ -112,6 +114,23 @@ internal sealed partial class PythonHelpers {
       var v = Local("value", value.Type);
       return Function(name, IrType.String, [v], [], Return(Choose(new IrIsNone(Ref(v)), new IrStrConst(none), text(Ref(v)))));
     });
+
+  /// <summary>
+  /// <c>repr</c> of a list (#2134), which is its <c>str</c> as well: <c>[</c>, the <c>repr</c> of each item
+  /// joined by <c>, </c>, <c>]</c>, as CPython's <c>list_repr</c> builds it.
+  /// </summary>
+  public IrCall ListText(IrExpr value, System.Func<IrExpr, IrExpr> item) {
+    // The text of an item is lowered first, so that an item without a repr is refused before the helper is named.
+    var (l, result, i) = (Local("list", value.Type), Local("result", IrType.String), Local("i", IrType.I32));
+    var text = item(Get(Ref(l), Ref(i), value.Type.Element!));
+    return this.Call($"PyReprList_{Name(value.Type)}", IrType.String, [value], name => Function(name, IrType.String, [l], [result, i],
+      new IrDeclare(result, new IrStrConst("[")),
+      new IrDeclare(i, Int32(0)),
+      Counted(i, Count(Ref(l)),
+        If(Binary(IrBinaryOp.Greater, Ref(i), Int32(0)), Append(result, new IrStrConst(", "))),
+        Append(result, text)),
+      Return(Concat(Ref(result), new IrStrConst("]")))));
+  }
 
   /// <summary>A new list of the values given, in order.</summary>
   public IrCall ListOf(IReadOnlyList<IrExpr> values, IrType listType)
@@ -227,8 +246,8 @@ internal sealed partial class PythonHelpers {
   /// <summary><c>x in t</c> of a tuple of one item type: the items tried in order.</summary>
   public IrCall TupleContains(IrExpr value, IrExpr tuple, IrType tupleType, Func<IrExpr, IrExpr, IrExpr> equal)
     => this.Call($"PyTupleContains_{Name(tupleType)}", IrType.Bool, [value, tuple], name => {
-      var (v, t) = (Local("value", tupleType.StructType!.Fields[0].Type), Local("tuple", tupleType));
-      var found = tupleType.StructType.Fields.Select(field => equal(Ref(v), new IrFieldLoad(Ref(t), field))).Aggregate((IrExpr)Bool(false), Or);
+      var (v, t) = (Local("value", tupleType.Declaration!.Fields[0].Type), Local("tuple", tupleType));
+      var found = tupleType.Declaration.Fields.Select(field => equal(Ref(v), new IrFieldLoad(Ref(t), field))).Aggregate((IrExpr)Bool(false), Or);
       return Function(name, IrType.Bool, [v, t], [], Return(found));
     });
 
@@ -487,6 +506,11 @@ internal sealed partial class PythonHelpers {
           new IrYield(Intrinsic(IrIntrinsicOp.StrSubstring, IrType.String, Ref(s), Ref(at), Ref(width))),
           Assign(at, Plus(Ref(at), Ref(width))))));
     });
+
+  /// <summary>A slice of a tuple by a step of zero: <c>ValueError</c>, as CPython raises it when the slice runs. The tuple it would make is <paramref name="type"/>.</summary>
+  public IrCall SliceStepZero(IrType type)
+    => this.Call($"PySliceStepZero_{Name(type)}", type, [], name =>
+      Function(name, type, [], [], Raise(IrExceptionClass.ArgumentException, "slice step cannot be zero")));
 
   /// <summary>
   /// <c>range(start, stop, step)</c> as a restartable sequence: <c>ValueError</c> for a zero step when it
@@ -866,16 +890,30 @@ internal sealed partial class PythonHelpers {
 
   /// <summary>Python's <c>a &lt; b</c> of two tuples of one type: by the first items that are not <c>==</c>.</summary>
   public IrCall TupleLess(IrExpr left, IrExpr right, IrType tupleType, IReadOnlyList<Func<IrExpr, IrExpr, IrExpr>> less, IReadOnlyList<Func<IrExpr, IrExpr, IrExpr>> equal)
-    => this.Call($"PyTupleLess_{Name(tupleType)}", IrType.Bool, [left, right], name => {
+    => this.TupleOrder(left, right, tupleType, "Lt", less, equal);
+
+  /// <summary>
+  /// Python's <c>&lt;</c>, <c>&gt;</c>, <c>&lt;=</c> or <c>&gt;=</c> of two tuples of one type (#2107): the
+  /// first items that are not <c>==</c> decide, by the item's <c>&lt;</c> one way or the other; where every
+  /// item is equal, the tuples are, so only <c>&lt;=</c> and <c>&gt;=</c> hold. No item is a float, whose NaN
+  /// orders neither way.
+  /// </summary>
+  public IrCall TupleOrder(IrExpr left, IrExpr right, IrType tupleType, string op, IReadOnlyList<Func<IrExpr, IrExpr, IrExpr>> less, IReadOnlyList<Func<IrExpr, IrExpr, IrExpr>> equal)
+    => this.Call($"{(op == "Lt" ? "PyTupleLess" : "PyTuple" + op)}_{Name(tupleType)}", IrType.Bool, [left, right], name => {
       var (a, b) = (Local("a", tupleType), Local("b", tupleType));
       var body = new List<IrStmt>();
-      var fields = tupleType.StructType!.Fields;
+      var fields = tupleType.Declaration!.Fields;
       for (var index = 0; index < fields.Count; ++index) {
         var (x, y) = (new IrFieldLoad(Ref(a), fields[index]), new IrFieldLoad(Ref(b), fields[index]));
-        body.Add(If(Not(equal[index](x, y)), Return(less[index](x, y))));
+        body.Add(If(Not(equal[index](x, y)), Return(op switch {
+          "Lt" => less[index](x, y),
+          "Gt" => less[index](y, x),
+          "LtE" => Not(less[index](y, x)),
+          _ => Not(less[index](x, y))
+        })));
       }
 
-      body.Add(Return(Bool(false)));
+      body.Add(Return(Bool(op is "LtE" or "GtE")));
       return Function(name, IrType.Bool, [a, b], [], body);
     });
 

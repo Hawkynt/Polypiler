@@ -157,34 +157,121 @@ internal sealed partial class PythonHelpers {
   private static IrExpr Remainder(IrExpr left, long right) => Binary(IrBinaryOp.Remainder, left, Int(right));
 
   /// <summary>
-  /// The offset of the zone at an instant in seconds, by <c>LocalOffset</c>, which takes nanoseconds: an
-  /// instant before 1677 takes the offset of 1677, which is the zone's first (its local mean time); one
-  /// after 2262 takes the offset of the same day of the first year from 2040 that has its calendar - leap
+  /// The instant in nanoseconds whose zone type stands for an instant in seconds, as the operations of the
+  /// zone take it: an instant before 1677 takes that of 1677, which is the zone's first (its local mean
+  /// time); one after 2262 that of the same day of the first year from 2040 that has its calendar - leap
   /// or not, and the weekday of 1 January - as a zone's rules beyond its table repeat by the calendar.
   /// </summary>
-  public IrCall TimeLocalOffset(IrExpr seconds)
-    => this.Call("PyTimeLocalOffset", IrType.I64, [seconds], made => {
+  private IrCall TimeZoneInstant(IrExpr seconds)
+    => this.Call("PyTimeZoneInstant", IrType.I64, [seconds], made => {
       var t = Local("t", IrType.I64);
       var (year, first, other) = (Local("year", IrType.I64), Local("first", IrType.I64), Local("other", IrType.I64));
-      IrExpr Offset(IrExpr instant) => IrHost.Of(IrHostOp.LocalOffset, Times(instant, Int(1_000_000_000)));
+      IrExpr Nanoseconds(IrExpr instant) => Times(instant, Int(1_000_000_000));
       IrExpr Weekday(IrExpr days) => FloorModulo(Plus(days, Int(3)), 7);
       return Function(made, IrType.I64, [t], [year, first, other],
-        If(Less(Ref(t), Int(-InstantSeconds)), Return(Offset(Int(-InstantSeconds)))),
-        If(Binary(IrBinaryOp.LessOrEqual, Ref(t), Int(InstantSeconds)), Return(Offset(Ref(t)))),
+        If(Less(Ref(t), Int(-InstantSeconds)), Return(Nanoseconds(Int(-InstantSeconds)))),
+        If(Binary(IrBinaryOp.LessOrEqual, Ref(t), Int(InstantSeconds)), Return(Nanoseconds(Ref(t)))),
         new IrDeclare(year, Field(this.TimeFields(Ref(t), Int(0), Int(0)), 0)),
         new IrDeclare(first, this.DaysFromCivil(Ref(year), Int(1), Int(1))),
         new IrDeclare(other, Int(2040)),
         new IrWhile(Not(And(Equal(Leap(Ref(other)), Leap(Ref(year))), Equal(Weekday(this.DaysFromCivil(Ref(other), Int(1), Int(1))), Weekday(Ref(first))))),
           Block(Assign(other, Plus(Ref(other), Int(1))))),
-        Return(Offset(Minus(Ref(t), Times(Minus(Ref(first), this.DaysFromCivil(Ref(other), Int(1), Int(1))), Int(Day))))));
+        Return(Nanoseconds(Minus(Ref(t), Times(Minus(Ref(first), this.DaysFromCivil(Ref(other), Int(1), Int(1))), Int(Day))))));
     });
 
-  /// <summary><c>localtime</c>: the instant broken down at the zone's offset at it; its DST flag, which the IR does not know, is -1.</summary>
+  /// <summary>The offset of the zone at an instant in seconds, by <c>LocalOffset</c> of the instant that stands for it.</summary>
+  public IrCall TimeLocalOffset(IrExpr seconds)
+    => this.Call("PyTimeLocalOffset", IrType.I64, [seconds], made => {
+      var t = Local("t", IrType.I64);
+      return Function(made, IrType.I64, [t], [], Return(IrHost.Of(IrHostOp.LocalOffset, this.TimeZoneInstant(Ref(t)))));
+    });
+
+  /// <summary>The DST flag of the zone type at an instant in seconds, by <c>LocalIsDst</c> (#2077).</summary>
+  public IrCall TimeLocalIsDst(IrExpr seconds)
+    => this.Call("PyTimeLocalIsDst", IrType.Bool, [seconds], made => {
+      var t = Local("t", IrType.I64);
+      return Function(made, IrType.Bool, [t], [], Return(IrHost.Of(IrHostOp.LocalIsDst, this.TimeZoneInstant(Ref(t)))));
+    });
+
+  /// <summary>The abbreviation of the zone type at an instant in seconds, by <c>LocalAbbreviation</c> (#2077).</summary>
+  public IrCall TimeLocalAbbreviation(IrExpr seconds)
+    => this.Call("PyTimeLocalAbbreviation", IrType.String, [seconds], made => {
+      var t = Local("t", IrType.I64);
+      return Function(made, IrType.String, [t], [], Return(IrHost.Of(IrHostOp.LocalAbbreviation, this.TimeZoneInstant(Ref(t)))));
+    });
+
+  /// <summary>
+  /// <c>tm_zone</c> of a <c>struct_time</c> <c>localtime</c> gave (#2077): the abbreviation of the zone type
+  /// at the instant its fields and <c>tm_gmtoff</c> name, which is the instant it was broken down from.
+  /// </summary>
+  public IrCall TimeZoneOf(IrExpr time)
+    => this.Call("PyTimeZoneOf", IrType.String, [time], made => {
+      var given = Local("t", StructTime);
+      return Function(made, IrType.String, [given], [], Return(this.TimeLocalAbbreviation(this.TimeInstant(Ref(given)))));
+    });
+
+  /// <summary>
+  /// <c>time.timezone</c>, <c>time.altzone</c> and <c>time.daylight</c> (#2077), as CPython 3.14's
+  /// <c>init_timezone</c> computes them on glibc: from the offsets of the local times at the start of the
+  /// current year in its average length, <c>(365 * 24 + 6) * 3600</c> seconds, and half a year later; the
+  /// higher offset is daylight time, so the southern hemisphere swaps the two.
+  /// </summary>
+  public IrCall TimeZoneValue(string name)
+    => this.Call($"PyTime{char.ToUpperInvariant(name[0])}{name[1..]}", IrType.I64, [], made => {
+      var (start, jan, jul) = (Local("start", IrType.I64), Local("janzone", IrType.I64), Local("julzone", IrType.I64));
+      return Function(made, IrType.I64, [], [start, jan, jul],
+        new IrDeclare(start, TimeStart()),
+        new IrDeclare(jan, Minus(Int(0), this.TimeLocalOffset(Ref(start)))),
+        new IrDeclare(jul, Minus(Int(0), this.TimeLocalOffset(Plus(Ref(start), Int(HalfYear))))),
+        Return(name switch {
+          "daylight" => One(Binary(IrBinaryOp.NotEqual, Ref(jan), Ref(jul))),
+          "timezone" => Choose(Less(Ref(jan), Ref(jul)), Ref(jul), Ref(jan)),
+          _ => Choose(Less(Ref(jan), Ref(jul)), Ref(jan), Ref(jul))
+        }));
+    });
+
+  /// <summary><c>time.tzname[i]</c> (#2077): the abbreviations of the two local times of <see cref="TimeZoneValue"/>, standard time first.</summary>
+  public IrCall TimeZoneName(bool daylight)
+    => this.Call($"PyTimeZoneName{(daylight ? 1 : 0)}", IrType.String, [], made => {
+      var start = Local("start", IrType.I64);
+      (IrExpr january, IrExpr july) = (Ref(start), Plus(Ref(start), Int(HalfYear)));
+      var swapped = Less(Minus(Int(0), this.TimeLocalOffset(january)), Minus(Int(0), this.TimeLocalOffset(july)));
+      var (first, second) = daylight ? (july, january) : (january, july);
+      return Function(made, IrType.String, [], [start],
+        new IrDeclare(start, TimeStart()),
+        Return(Choose(swapped, this.TimeLocalAbbreviation(second), this.TimeLocalAbbreviation(first))));
+    });
+
+  /// <summary>The average year of <c>init_timezone</c>, <c>(365 * 24 + 6) * 3600</c> seconds.</summary>
+  private const long AverageYear = (365 * 24 + 6) * 3600, HalfYear = AverageYear / 2;
+
+  /// <summary>The first instant of <c>init_timezone</c>: the clock's seconds rounded down to a multiple of the average year.</summary>
+  private static IrExpr TimeStart()
+    => Times(Over(Intrinsic(IrIntrinsicOp.DivFloor, IrType.I64, IrHost.Of(IrHostOp.WallClock), Int(1_000_000_000)), Int(AverageYear)), Int(AverageYear));
+
+  /// <summary>
+  /// <c>localtime</c>: the instant broken down at the zone's offset at it. Its DST flag is -1 here, and
+  /// read of the zone's type record where it is used (<see cref="TimeWithDst"/>, #2077), so that a host
+  /// without the record breaks local time down still.
+  /// </summary>
   public IrCall Localtime(IrExpr seconds)
     => this.Call("PyLocaltime", StructTime, [seconds], made => {
       var t = Local("t", IrType.I64);
       return Function(made, StructTime, [t], [], Return(this.TimeBroken(Ref(t), this.TimeLocalOffset(Ref(t)), Int(-1))));
     });
+
+  /// <summary>A <c>struct_time</c> of <c>localtime</c> with the DST flag of the zone type at its instant (#2077).</summary>
+  public IrCall TimeWithDst(IrExpr time)
+    => this.Call("PyTimeWithDst", StructTime, [time], made => {
+      var given = Local("t", StructTime);
+      return Function(made, StructTime, [given], [], Return(MakeStruct(StructTime, Enumerable.Range(0, 10)
+        .Select(index => index == PyStructTime.IsDst ? One(this.TimeLocalIsDst(this.TimeInstant(Ref(given)))) : Field(Ref(given), index)))));
+    });
+
+  /// <summary>The instant a <c>struct_time</c> of <c>localtime</c> was broken down from: its fields as UTC, less <c>tm_gmtoff</c>.</summary>
+  private IrExpr TimeInstant(IrExpr time)
+    => Minus(Plus(Times(this.DaysFromCivil(Field(time, 0), Field(time, 1), Field(time, 2)), Int(Day)),
+      Plus(Plus(Times(Field(time, 3), Int(3600)), Times(Field(time, 4), Int(60))), Field(time, 5))), Field(time, PyStructTime.GmtOff));
 
   /// <summary>A tuple of nine <c>int</c>s or <c>bool</c>s as a <c>struct_time</c> whose <c>tm_gmtoff</c> is 0, as C's <c>struct tm</c> starts zeroed.</summary>
   public IrCall TimeOfTuple(IrExpr tuple, IReadOnlyList<bool> bools)
@@ -194,21 +281,6 @@ internal sealed partial class PythonHelpers {
       return Function(made, StructTime, [given], [], Return(MakeStruct(StructTime, Enumerable.Range(0, bools.Count)
         .Select(index => bools[index] ? Choose(new IrFieldLoad(Ref(given), fields[index]), Int(1), Int(0)) : (IrExpr)new IrFieldLoad(Ref(given), fields[index]))
         .Append(Int(0)))));
-    });
-
-  /// <summary>
-  /// Whether the zone keeps daylight time at an instant, as far as the offsets tell: an offset above the
-  /// lowest of those two, four and six months before and after. glibc reads the flag from the zone file;
-  /// for a zone whose daylight time is the lower offset (Europe/Dublin), or whose standard offset changed
-  /// within the year (Europe/Moscow 2011), the two differ, which only the tie-break of <c>mktime</c> in a
-  /// skipped hour sees (#2077 gives the flag).
-  /// </summary>
-  private IrCall TimeIsDst(IrExpr seconds, IrExpr offset)
-    => this.Call("PyTimeIsDst", IrType.Bool, [seconds, offset], made => {
-      var (t, off) = (Local("t", IrType.I64), Local("offset", IrType.I64));
-      IrExpr Above(long days) => Greater(Ref(off), this.TimeLocalOffset(Plus(Ref(t), Int(days * Day))));
-      return Function(made, IrType.Bool, [t, off], [],
-        Return(Or(Or(Or(Above(-61), Above(61)), Or(Above(-122), Above(122))), Or(Above(-183), Above(183)))));
     });
 
   /// <summary>
@@ -321,11 +393,15 @@ internal sealed partial class PythonHelpers {
     });
 
   /// <summary>
-  /// <c>mktime</c> of a <c>struct tm</c> whose <c>tm_isdst</c> is -1: glibc's <c>__mktime_internal</c>
-  /// (gnulib <c>lib/mktime.c</c>), which starts from the offset the last call found, kept in the
-  /// <paramref name="cache"/> of the program as glibc keeps <c>localtime_offset</c>, and probes the
-  /// local time of its guess until the fields agree, at most six times; in a skipped hour it settles on
-  /// the later of the two times it oscillates between that keeps daylight time.
+  /// <c>mktime</c> of a <c>struct tm</c>: glibc's <c>__mktime_internal</c> (gnulib <c>lib/mktime.c</c>),
+  /// which starts from the offset the last call found, kept in the <paramref name="cache"/> of the
+  /// program as glibc keeps <c>localtime_offset</c>, and probes the local time of its guess until the
+  /// fields agree, at most six times. Oscillating about a skipped hour it settles as gnulib does, by the
+  /// zone's DST flag of the probes (#2077): with no flag asked for, on a time that keeps daylight time
+  /// unless the earlier probe did not; with one, on the time whose flag differs from it. A match whose
+  /// flag is not the one asked for takes the offset of the nearest time that has it, probed a week at a
+  /// time for up to seven years either side as glibc 2.44 probes (gnulib's own <c>mktime</c> stops at a
+  /// year), and where none has it, an hour of daylight time.
   /// </summary>
   public IrCall Mktime(IrExpr tm, IrGlobal cache)
     => this.Call("PyMktime", IrType.F64, [tm], made => {
@@ -334,11 +410,21 @@ internal sealed partial class PythonHelpers {
         Local("mon_remainder", IrType.I64), Local("negative", IrType.I64), Local("year", IrType.I64), Local("yday", IrType.I64), Local("sec", IrType.I64),
         Local("negative_offset_guess", IrType.I64), Local("t0", IrType.I64), Local("t", IrType.I64), Local("t1", IrType.I64), Local("t2", IrType.I64),
         Local("dst2", IrType.Bool), Local("probes", IrType.I64), Local("local", StructTime), Local("dt", IrType.I64), Local("isdst", IrType.Bool));
+      var (wanted, found, delta, direction, ot, gt) = (Local("wanted", IrType.I64), Local("found", IrType.Bool), Local("delta", IrType.I64),
+        Local("direction", IrType.I64), Local("ot", IrType.I64), Local("gt", IrType.I64));
       IrExpr Requested(IrExpr year0, IrExpr yday0, IrExpr hour0, IrExpr min0, IrExpr sec0)
         => this.YdhmsDiff([Ref(year), Ref(yday), Field(Ref(given), 3), Field(Ref(given), 4), Ref(sec), year0, yday0, hour0, min0, sec0]);
+      IrExpr Diff(IrLocal local) => Requested(Minus(Field(Ref(local), 0), Int(1900)), Minus(Field(Ref(local), 7), Int(1)), Field(Ref(local), 3), Field(Ref(local), 4), Field(Ref(local), 5));
+      // glibc's struct tm, whose tm_year does not wrap as CPython's struct_time does.
+      IrExpr Broken(IrExpr instant) => this.TimeFields(Plus(instant, this.TimeLocalOffset(instant)), Int(0), this.TimeLocalOffset(instant));
+      // isdst_differ: one flag zero and the other positive, neither negative.
+      IrExpr Differs(IrExpr flag) => And(Binary(IrBinaryOp.GreaterOrEqual, Ref(wanted), Int(0)), Binary(IrBinaryOp.NotEqual, Binary(IrBinaryOp.NotEqual, Ref(wanted), Int(0)), flag));
       var leapDays = Lookup<long>(Plus(Ref(monRemainder), Times(Int(12), Ref(negative))), _leapMonthDays, Int);
       var commonDays = Lookup<long>(Plus(Ref(monRemainder), Times(Int(12), Ref(negative))), _monthDays, Int);
-      return Function(made, IrType.F64, [given], [monRemainder, negative, year, yday, sec, guess, t0, t, t1, t2, dst2, probes, broken, dt, isDst],
+      // glibc 2.44's bound: half the longest run of one flag in TZDB 2021e whose difference is not an hour, and a stride.
+      const long Stride = 601200, Bound = 457243209 / 2 + Stride;
+      return Function(made, IrType.F64, [given], [monRemainder, negative, year, yday, sec, guess, t0, t, t1, t2, dst2, probes, broken, dt, isDst, wanted, found, delta, direction, ot, gt],
+        new IrDeclare(wanted, Field(Ref(given), PyStructTime.IsDst)),
         new IrDeclare(monRemainder, Remainder(Field(Ref(given), 1), 12)),
         new IrDeclare(negative, One(Less(Ref(monRemainder), Int(0)))),
         new IrDeclare(year, Plus(Field(Ref(given), 0), Minus(Over(Field(Ref(given), 1), Int(12)), Ref(negative)))),
@@ -356,22 +442,47 @@ internal sealed partial class PythonHelpers {
         new IrDeclare(broken, MakeStruct(StructTime, Enumerable.Repeat<IrExpr>(Int(0), 10))),
         new IrDeclare(dt, Int(0)),
         new IrDeclare(isDst, Bool(false)),
+        new IrDeclare(found, Bool(false)),
         new IrWhile(Bool(true), Block(
           Assign(t, this.TimeRanged(Ref(t))),
-          Assign(dt, this.TimeLocalOffset(Ref(t))),
-          // glibc's struct tm, whose tm_year does not wrap as CPython's struct_time does.
-          Assign(broken, this.TimeFields(Plus(Ref(t), Ref(dt)), Int(0), Ref(dt))),
-          Assign(dt, Requested(Minus(Field(Ref(broken), 0), Int(1900)), Minus(Field(Ref(broken), 7), Int(1)), Field(Ref(broken), 3), Field(Ref(broken), 4), Field(Ref(broken), 5))),
+          Assign(broken, Broken(Ref(t))),
+          Assign(isDst, this.TimeLocalIsDst(Ref(t))),
+          Assign(dt, Diff(broken)),
           If(Equal(Ref(dt), Int(0)), new IrBreak()),
-          Assign(isDst, this.TimeIsDst(Ref(t), Field(Ref(broken), PyStructTime.GmtOff))),
-          // Oscillating between two times about a skipped hour: the one that keeps daylight time, as glibc settles.
-          If(And(And(Equal(Ref(t), Ref(t1)), Binary(IrBinaryOp.NotEqual, Ref(t), Ref(t2))), Or(Not(Ref(dst2)), Ref(isDst))), new IrBreak()),
+          // Oscillating between two times about a skipped hour: gnulib's choice by the flags of the probes.
+          If(And(And(Equal(Ref(t), Ref(t1)), Binary(IrBinaryOp.NotEqual, Ref(t), Ref(t2))),
+            Choose(Less(Ref(wanted), Int(0)), Or(Not(Ref(dst2)), Ref(isDst)), Binary(IrBinaryOp.NotEqual, Binary(IrBinaryOp.NotEqual, Ref(wanted), Int(0)), Ref(isDst)))),
+            Block(Assign(found, Bool(true)), new IrBreak())),
           Assign(probes, Minus(Ref(probes), Int(1))),
           If(Equal(Ref(probes), Int(0)), Raise(IrExceptionClass.OverflowException, MktimeOverflow)),
           Assign(t1, Ref(t2)),
           Assign(t2, Ref(t)),
           Assign(t, Plus(Ref(t), Ref(dt))),
           Assign(dst2, Ref(isDst)))),
+        // A match whose flag is not the one asked for: the offset of the nearest probe that has it.
+        If(And(Not(Ref(found)), Differs(Ref(isDst))), Block(
+          new IrDeclare(delta, Int(Stride)),
+          new IrDeclare(direction, Int(-1)),
+          new IrDeclare(ot, Int(0)),
+          new IrDeclare(gt, Int(0)),
+          new IrWhile(And(Not(Ref(found)), Less(Ref(delta), Int(Bound))), Block(
+            Assign(direction, Int(-1)),
+            new IrWhile(And(Not(Ref(found)), Binary(IrBinaryOp.LessOrEqual, Ref(direction), Int(1))), Block(
+              Assign(ot, this.TimeRanged(Plus(Ref(t), Times(Ref(delta), Ref(direction))))),
+              If(Not(Differs(this.TimeLocalIsDst(Ref(ot)))), Block(
+                Assign(broken, Broken(Ref(ot))),
+                Assign(gt, Plus(Ref(ot), Diff(broken))),
+                If(this.TimeFits(Ref(gt)), Block(
+                  Assign(t, Ref(gt)),
+                  Assign(broken, Broken(Ref(gt))),
+                  Assign(found, Bool(true)))))),
+              Assign(direction, Plus(Ref(direction), Int(2))))),
+            Assign(delta, Plus(Ref(delta), Int(Stride))))),
+          // None nearby: an hour of daylight time, earlier for a flag asked for, later for none.
+          If(Not(Ref(found)), Block(
+            Assign(t, Plus(Ref(t), Choose(Equal(Ref(wanted), Int(0)), Int(3600), Int(-3600)))),
+            If(Not(this.TimeFits(Ref(t))), Raise(IrExceptionClass.OverflowException, MktimeOverflow)))))),
+        If(Not(Ref(found)), Assign(broken, Broken(Ref(t)))),
         new IrGlobalAssign(cache, Minus(Minus(Ref(t), Ref(t0)), Ref(guess))),
         // The seconds asked for rather than those clamped into a minute, at an instant localtime takes.
         If(Binary(IrBinaryOp.NotEqual, Field(Ref(given), 5), Field(Ref(broken), 5)), Block(
@@ -412,21 +523,21 @@ internal sealed partial class PythonHelpers {
         Return(Ref(ok)));
     });
 
-  /// <summary>The directives of <c>strftime</c> the import writes: C89's that the C locale fixes, and glibc's <c>%z</c>.</summary>
-  public const string StrftimeDirectives = "aAbBdHIjmMpSUwWyYz%";
+  /// <summary>The directives of <c>strftime</c> the import writes: C89's that the C locale fixes, glibc's <c>%z</c>, and <c>%Z</c> of a time that names its zone (#2077).</summary>
+  public const string StrftimeDirectives = "aAbBdHIjmMpSUwWyYzZ%";
 
   private readonly Dictionary<string, int> _formats = new(System.StringComparer.Ordinal);
 
   /// <summary>
   /// <c>strftime</c> of a format split into its literal text and its directives, of a checked
-  /// <c>struct tm</c>, each directive as glibc writes it in the C locale.
+  /// <c>struct tm</c>, each directive as glibc writes it in the C locale; <c>%Z</c> writes the zone given.
   /// </summary>
-  public IrCall Strftime(IrExpr tm, string format, IReadOnlyList<(string Text, bool IsDirective)> pieces) {
+  public IrCall Strftime(IrExpr tm, string format, IReadOnlyList<(string Text, bool IsDirective)> pieces, IrExpr? zone = null) {
     if (!this._formats.TryGetValue(format, out var index))
       this._formats[format] = index = this._formats.Count + 1;
 
-    return this.Call($"PyStrftime{index}", IrType.String, [tm], made => {
-      var given = Local("tm", StructTime);
+    return this.Call($"PyStrftime{index}", IrType.String, zone is null ? [tm] : [tm, zone], made => {
+      var (given, named) = (Local("tm", StructTime), Local("zone", IrType.String));
       IrExpr At(int field) => Field(Ref(given), field);
       IrExpr Text(IrExpr value) => Intrinsic(IrIntrinsicOp.FormatEcma, IrType.String, value);
       IrExpr Directive(char directive) => directive switch {
@@ -446,14 +557,27 @@ internal sealed partial class PythonHelpers {
         'y' => this.TimeDigits(FloorModulo(Plus(At(0), Int(1900)), 100), 2),
         'Y' => Text(Plus(At(0), Int(1900))),
         'z' => this.TimeZoneOffset(At(PyStructTime.GmtOff)),
+        'Z' => Ref(named),
         _ => new IrStrConst("%")
       };
       IrExpr[] parts = [.. pieces.Select(piece => piece.IsDirective ? Directive(piece.Text[0]) : new IrStrConst(piece.Text))];
-      return Function(made, IrType.String, [given], [], Return(parts.Length switch {
+      return Function(made, IrType.String, zone is null ? [given] : [given, named], [], Return(parts.Length switch {
         0 => new IrStrConst(""),
         1 => parts[0],
         _ => Intrinsic(IrIntrinsicOp.StrConcat, IrType.String, parts)
       }));
+    });
+  }
+
+  /// <summary><c>strftime</c> with <c>%Z</c> of a <c>struct_time</c> that names its zone (#2077): a local time's abbreviation, or gmtime's <c>GMT</c>.</summary>
+  public IrCall StrftimeZoned(IrExpr time, string format, IReadOnlyList<(string Text, bool IsDirective)> pieces, bool local) {
+    if (!this._formats.TryGetValue(format, out var index))
+      this._formats[format] = index = this._formats.Count + 1;
+
+    return this.Call($"PyStrftime{index}{(local ? "Local" : "Utc")}", IrType.String, [time], made => {
+      var given = Local("t", StructTime);
+      var zone = local ? this.TimeZoneOf(Ref(given)) : (IrExpr)new IrStrConst("GMT");
+      return Function(made, IrType.String, [given], [], Return(this.Strftime(this.TimeChecked(this.TimeTuple(Ref(given))), format, pieces, zone)));
     });
   }
 
@@ -473,7 +597,7 @@ internal sealed partial class PythonHelpers {
 
   /// <summary>
   /// A format of <c>strftime</c> split into literal text and directives; <see langword="null"/> and the
-  /// directive the import does not write - one the C locale does not fix, <c>%Z</c>, a flag or a width,
+  /// directive the import does not write - one the C locale does not fix, a flag or a width,
   /// a <c>%</c> that ends the format - where there is one.
   /// </summary>
   public static (IReadOnlyList<(string Text, bool IsDirective)>? Pieces, string? Refused) StrftimePieces(string format) {

@@ -94,14 +94,25 @@ internal sealed partial class FunctionLowering {
       : throw this.Unsupported(argument, $"a string method's argument of the type {value.Type}, which raises TypeError,");
   }
 
-  /// <summary><c>sep.join(xs)</c> of a <c>list[str]</c>, or of a tuple display of <c>str</c>, whose items are evaluated in order into a list.</summary>
+  /// <summary>
+  /// <c>sep.join(xs)</c> of a <c>list[str]</c>, of a tuple display of <c>str</c>, whose items are evaluated in
+  /// order into a list, or of any other iterable of <c>str</c> or of variants, collected into a list first as
+  /// CPython's <c>PySequence_Fast</c> does (#2135).
+  /// </summary>
   private IrExpr Join(PyNode call, (IrExpr Value, PyType Type) separator, PyNode argument) {
     if (this.Displayed(argument) is { } items)
       return this.Effect(this.Helpers.StrJoin(separator.Value, items));
 
-    var value = this.Value(argument);
-    return value.Type is { Kind: PyKind.List, Element.Kind: PyKind.Str } ? this.Effect(this.Helpers.StrJoin(separator.Value, value.Value))
-      : throw this.Unsupported(call, $"join() of a value of the type {value.Type}, which is no list of str,");
+    var type = this.TypeOf(argument);
+    if (type is { Kind: PyKind.List, Element.Kind: PyKind.Str })
+      return this.Effect(this.Helpers.StrJoin(separator.Value, this.Value(argument).Value));
+
+    if (ExpressionTypes.Element(type) is not { Kind: PyKind.Str or PyKind.Variant } element)
+      throw this.Unsupported(call, $"join() of a value of the type {type}, which is no iterable of str,");
+
+    var collected = new IrSequence(IrSequenceOp.ToList, IrType.List(PyTypes.Ir(element)), [this.Elements(argument).Value]);
+    return element.Kind == PyKind.Str ? this.Effect(this.Helpers.StrJoin(separator.Value, collected))
+      : this.Effect(this.Helpers.StrJoinVariants(separator.Value, collected, this.DeclaredException("TypeError")));
   }
 
   /// <summary>The items of a tuple display as a new list of <c>str</c>, each an argument that must be one; <see langword="null"/> for anything but a tuple display.</summary>
@@ -203,7 +214,7 @@ internal sealed partial class FunctionLowering {
   private static IrExpr Item((IrExpr Value, PyType Type) tuple, IrExpr held, int index)
     => tuple.Value.Type.IsList
       ? new IrCollection(IrCollectionOp.ListGet, IrType.String, [held, Int32(index)])
-      : new IrFieldLoad(held, PyTypes.Ir(tuple.Type).StructType!.Fields[index]);
+      : new IrFieldLoad(held, PyTypes.Ir(tuple.Type).Declaration!.Fields[index]);
 
   /// <summary>The text of a <c>str</c> constant, or <see langword="null"/> for any other argument.</summary>
   private static string? ConstantText(PyNode argument) => argument.Is("Constant") && argument.ConstantKind == "str" ? argument.Text("value") : null;

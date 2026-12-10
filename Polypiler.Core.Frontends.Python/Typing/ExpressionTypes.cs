@@ -137,7 +137,10 @@ internal static class ExpressionTypes {
       case "NamedExpr":
         return Inner("value");
       case "List":
-        return PyType.List(Joined(expression.Nodes("elts").Select(element => Of(element, scope)), true));
+        var items = expression.Nodes("elts").Select(element => Of(element, scope)).ToList();
+        // A display makes a list of its own: elements of several scalar types or str/None are variants (#2057, #2139, ADR 0300).
+        var joined = Joined(items, true, true);
+        return PyType.List(joined.Kind == PyKind.Unknown && items.Any(item => item.Kind == PyKind.None) && items.All(PyTypes.Dynamic) ? PyType.Variant : joined);
       case "Tuple":
         return PyType.Tuple([.. expression.Nodes("elts").Select(element => Of(element, scope))]);
       case "ListComp":
@@ -147,7 +150,7 @@ internal static class ExpressionTypes {
       case "Dict":
         // A key of None, the ** of a display, the subset check refused.
         var keys = Enumerable.Range(0, expression.Nodes("values").Count).Select(index => Of(expression.Item("keys", index)!, scope));
-        return PyType.Dict(Joined(keys, true), Joined(expression.Nodes("values").Select(value => Of(value, scope)), true));
+        return PyType.Dict(Joined(keys, true), Joined(expression.Nodes("values").Select(value => Of(value, scope)), true, true));
       case "Set":
         return PyType.Set(Joined(expression.Nodes("elts").Select(element => Of(element, scope)), true));
       case "DictComp":
@@ -238,6 +241,8 @@ internal static class ExpressionTypes {
       return target.Kind switch {
         PyKind.List or PyKind.Str or PyKind.Bytes or PyKind.ByteArray or PyKind.Range => target,
         PyKind.Table => PyType.List(target.Element!),
+        PyKind.Tuple when index.Node("step") is { } step && Constants.Integer(step) is { IsZero: true } => PyType.Tuple([]),
+        PyKind.Tuple when Constants.SlicePositions(index, target.Items.Count) is { } positions => PyType.Tuple([.. positions.Select(position => target.Items[position])]),
         _ => PyType.Unknown
       };
 
@@ -314,8 +319,9 @@ internal static class ExpressionTypes {
     if (callee.Is("Attribute"))
       return Method(call, callee, scope);
 
+    // A call of a value (#2059): what the functions it can hold return.
     if (!callee.Is("Name"))
-      return PyType.Unknown;
+      return Of(callee, scope) is { Kind: PyKind.Function } held ? held.Element! : PyType.Unknown;
 
     var name = callee.Text("id")!;
     var binding = scope.Resolve(callee);

@@ -142,7 +142,7 @@ public sealed class ModuleLoweringTests {
     const string source = "A = 2\nB = A * 3\nA += 1\nC, D = A, 'x'\nWEIGHTS = [0.5, 1.5]\nRAW = b'\\x01\\x02'\nPAIR = (1, 2.5)\n\n"
       + "def f(i: int) -> float:\n    return A + B + len(D) + WEIGHTS[i] + RAW[1] + PAIR[1] + C\n";
     Assert.That(PythonSnippet.Run(source, "f", 0L), Is.EqualTo("float 18.0"));
-    Assert.That(PythonSnippet.Refusals("FLAGS = [True]\n\ndef f() -> int:\n    return 0\n"), Has.Some.Contains("a module-level list holds ints, floats or members of an enum"));
+    Assert.That(PythonSnippet.Run("FLAGS = [True]\n\ndef f() -> int:\n    return len(FLAGS)\n", "f"), Is.EqualTo("int 1"));
   }
 
   [Test]
@@ -219,11 +219,9 @@ public sealed class ModuleLoweringTests {
   [TestCase("def f(x: int, acc: bytearray = bytearray(2)) -> int:\n    return x\n", "error PLY1834: the default of parameter 'acc' is a mutable object shared across calls")]
   [TestCase("def f(*args: int) -> int:\n    return 0\n", "error PLY1830: '*args of f' is not supported for functions")]
   [TestCase("def f(**kw: int) -> int:\n    return 0\n", "error PLY1830: '**kw of f' is not supported for functions")]
-  [TestCase("def f(x: int):\n    return lambda y: x + y\n", "error PLY1832: the function value 'lambda y: x + y' escapes")]
+  [TestCase("def f(x: int):\n    return lambda y: x + y\n", "error PLY1801: the result type of 'f' is not known")]
   [TestCase("import numpy\ndef f() -> int:\n    return 1\n", "error PLY1833: 'numpy' is neither part of this import nor in the Python call map")]
-  [TestCase("def g() -> int:\n    return 1\n\ndef f() -> int:\n    h = g\n    k = h\n    return k()\n", "error PLY1832: the function value 'g' escapes")]
-  [TestCase("def g(k: int) -> int:\n    return k\n\ndef f() -> int:\n    return g(g)\n", "error PLY1832: the function value 'g' escapes")]
-  [TestCase("def f() -> int:\n    def g() -> int:\n        return 1\n    return g\n", "error PLY1832: the function value 'g' escapes")]
+  [TestCase("def g(k: int) -> int:\n    return k\n\ndef f() -> int:\n    return g(g)\n", "error PLY1803: 'g(g)' gives a value of the type Callable[[int], int] where one of the type int is held")]
   [TestCase("def f() -> int:\n    for i in range(3):\n        def g() -> int:\n            return i\n    return 0\n", "error PLY1830: 'def g inside a loop or conditional'")]
   [TestCase("def f() -> int:\n    n = 1\n    def g():\n        yield n\n    n = 2\n    return sum(g())\n", "error PLY1832: the function value 'g' escapes, or 'g' is a generator or coroutine")]
   [TestCase("def f() -> int:\n    def g() -> int:\n        return 1\n    def g() -> int:\n        return 2\n    return g()\n", "error PLY1830: 'redefinition of g'")]
@@ -249,7 +247,6 @@ public sealed class ModuleLoweringTests {
   [TestCase("from typing import Optional\ndef f() -> int:\n    return Optional(1)\n", "error PLY1833: 'typing.Optional' is neither part of this import nor in the Python call map")]
   [TestCase("def f() -> int:\n    return undefined(1)\n", "error PLY1833: 'undefined' is neither part of this import nor in the Python call map")]
   [TestCase("def f() -> int:\n    return (f)(1)\n", "error PLY1830: 'more positional arguments than f takes")]
-  [TestCase("def f() -> int:\n    return [f][0]()\n", "error PLY1833: '[f][0]' is neither part of this import nor in the Python call map")]
   [TestCase("def f() -> int:\n    return map(str.upper, ['a'])\n", "error PLY1832: the function value 'map' escapes")]
   [TestCase("def f(x: int) -> int:\n    return list(map(lambda a, b: a, [x]))[0]\n", "error PLY1832: the function value 'lambda a, b: a' escapes")]
   [TestCase("def f(x: int) -> int:\n    return sorted([x], key=lambda a=1: a)[0]\n", "error PLY1832")]
@@ -274,7 +271,6 @@ public sealed class ModuleLoweringTests {
   [TestCase("X = 1 // 0\n\ndef f() -> int:\n    return X\n", "error PLY1810: statement 'module-level 1 // 0, which raises ZeroDivisionError when the module is imported,' is not supported")]
   [TestCase("X = b'a'\n\ndef f() -> int:\n    global X\n    X = b'b'\n    return 0\n", "error PLY1810: statement 'module variable X of the type bytes' is not supported")]
   [TestCase("X, Y = [1, 2]\n\ndef f() -> int:\n    return X\n", "error PLY1810: statement 'module-level unpacking of [1, 2]' is not supported")]
-  [TestCase("X = ['a']\n\ndef f() -> int:\n    return len(X)\n", "error PLY1810: statement 'module-level ['a']' of the type list[str] is not supported by the Python frontend: a module-level list holds ints, floats or members of an enum")]
   [TestCase("X = None\n\ndef f() -> int:\n    return 0\n", "error PLY1802: 'the value None of None' is not supported")]
   [TestCase("for i in range(3):\n    pass\n\ndef f() -> int:\n    return 0\n", "error PLY1810: statement 'module-level for i in range(3):…' is not supported")]
   [TestCase("X = [1]\n\ndef f() -> int:\n    X.append(2)\n    return 0\n", "error PLY1820: sequence operation 'append' of a value of the type tuple[int, ...] is not supported")]

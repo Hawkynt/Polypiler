@@ -98,11 +98,6 @@ public sealed class TypingCoverageTests {
   public void Optional_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 
-  /// <summary>Values of two branches join: a tuple of a list is refused, two generators of one element type and two lists of one element type join. Each is refused with exactly these diagnostics.</summary>
-  [TestCase("def f(n: int) -> int:\n    t = (n, [1]) if n > 0 else (n, [])\n    return len(t[1])\n", "snippet.py(2,9): error PLY1802: 'a tuple of the types int, list[int]; a tuple holds numbers, bytes, enum members, objects and tuples of them' is not supported by the Python frontend")]
-  public void Joins_AreRefused(string source, string expected)
-    => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
-
   /// <summary>Values of two branches join: a tuple of a list is refused, two generators of one element type and two lists of one element type join. Every value is the one CPython 3.14 gives.</summary>
   [TestCase("def g(n: int):\n    for i in range(n):\n        yield i\n\ndef f(n: int) -> int:\n    it = g(n) if n > 0 else g(1)\n    return sum(it)\n", "f", "int 1", 2L)]
   [TestCase("def g(n: int):\n    for i in range(n):\n        yield i\n\ndef f(n: int) -> int:\n    it = g(n) if n > 0 else g(1)\n    return sum(it)\n", "f", "int 0", -1L)]
@@ -158,13 +153,12 @@ public sealed class TypingCoverageTests {
   /// <summary>divmod, pow, list, sorted, reversed, zip, filter, map, sum, min, max, abs and str of exceptions are typed from their arguments. Each is refused with exactly these diagnostics.</summary>
   [TestCase("def f(n: int) -> int:\n    xs = list(b\"ab\")\n    ys = sorted(\"ba\")\n    zs = list((1, 2))\n    return xs[0] + len(ys) + zs[1] + len(list())\n", "snippet.py(5,42): error PLY1801: the type of the elements of 'list()' is not known; add a type hint such as 'list[int]' to what holds it")]
   [TestCase("def f(n: int) -> float:\n    return sum([1.5, 2.0]) + sum([True, True]) + sum([1, 2], 0.5) + min(1, 2.5) + abs(-n) + abs(-1.5) + abs(True)\n", "snippet.py(2,12): error PLY1820: sequence operation 'sum of float values', which CPython adds with compensation, is not supported by the Python frontend")]
-  [TestCase("def f(n: int) -> int:\n    return min([3, 1, 2]) + max(\"ab\" == \"ab\", False) + len(tuple((1, 2)))\n", "snippet.py(2,56): error PLY1802: 'len of a value of the type tuple[int, int], which raises TypeError,' is not supported by the Python frontend")]
   public void Builtins_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 
-  /// <summary>A tuple is indexed by a constant within it, negative ones included; a slice of a tuple has no type the import holds. Each is refused with exactly these diagnostics.</summary>
-  [TestCase("T = (1, 2, 3)\n\ndef f(n: int) -> int:\n    return len(T[0:2])\n", "snippet.py(4,16): error PLY1821: slice form 'T[0:2]' of a value of the type tuple[int, int, int] is not supported; slices are imported as values only")]
-  [TestCase("def f(n: int) -> int:\n    t = (1, 2, 3)\n    s = t[0:2]\n    return 0\n", "snippet.py(3,5): error PLY1801: the type of 's' in 'f' is not known: no value of a known type reaches it")]
+  /// <summary>A tuple is indexed by a constant within it, negative ones included; a slice of a tuple whose bounds are not constants has no type the import holds. Each is refused with exactly these diagnostics.</summary>
+  [TestCase("T = (1, 2, 3)\n\ndef f(n: int) -> int:\n    return len(T[0:n])\n", "snippet.py(4,16): error PLY1821: slice form 'T[0:n]' of a tuple is not supported: its bounds are not known at compile time")]
+  [TestCase("def f(n: int) -> int:\n    t = (1, 2, 3)\n    s = t[0:n]\n    return 0\n", "snippet.py(3,5): error PLY1801: the type of 's' in 'f' is not known: no value of a known type reaches it")]
   [TestCase("def f(n: int) -> int:\n    t = (1, 2.5)\n    return t[n]\n", "snippet.py(3,12): error PLY1802: 'the index n of a tuple of 2 items; a tuple is indexed by a constant within it' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> int:\n    t = (1, 2.5)\n    return t[5]\n", "snippet.py(3,12): error PLY1802: 'the index 5 of a tuple of 2 items; a tuple is indexed by a constant within it' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> int:\n    t = (1, 2.5)\n    return t[-3]\n", "snippet.py(3,12): error PLY1802: 'the index -3 of a tuple of 2 items; a tuple is indexed by a constant within it' is not supported by the Python frontend")]
@@ -222,12 +216,12 @@ public sealed class TypingCoverageTests {
     => Assert.That(PythonSnippet.Run(source, function, arguments), Is.EqualTo(expected));
 
   /// <summary>A module list without elements and a parameter of a function nothing calls have no type. Each is refused with exactly these diagnostics.</summary>
-  [TestCase("xs = []\n\ndef f(n: int) -> int:\n    return len(xs)\n", "snippet.py(1,6): error PLY1801: the type of the elements of '[]' is not known; add a type hint such as 'list[int]' to what holds it")]
+  [TestCase("xs = []\n\ndef f(n: int) -> int:\n    return len(xs)\n", "snippet.py(1,1): error PLY1801: the type of the module variable 'xs' is not known")]
   public void Unknowns_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 
   /// <summary>A field hinted None is refused. Each is refused with exactly these diagnostics.</summary>
-  [TestCase("from dataclasses import dataclass\n\n@dataclass\nclass D:\n    x: None\n\ndef f(n: int) -> int:\n    return 0\n", "snippet.py(5,8): error PLY1801: the type hint 'None' of the field 'x' of 'D' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K], frozenset[K] (K an int, a bool, a str or a plain class), T | None and the classes of the module")]
+  [TestCase("from dataclasses import dataclass\n\n@dataclass\nclass D:\n    x: None\n\ndef f(n: int) -> int:\n    return 0\n", "snippet.py(5,8): error PLY1801: the type hint 'None' of the field 'x' of 'D' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K], frozenset[K] (K an int, a bool, a str or a plain class), T | None, a union of None, bool, int, float and str, and the classes of the module")]
   public void Hints_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 

@@ -20,6 +20,9 @@ public static class CSharpHostRows {
   /// <summary><c>RuntimeInformation.IsOSPlatform</c>, which names the platform where <c>Environment.OSVersion</c> cannot tell Linux from macOS.</summary>
   public const string RuntimeInformation = "RuntimeInformation.IsOSPlatform";
 
+  /// <summary><c>TimeZoneInfo</c>, which gives the zone's DST flag and names on Windows (#2077) from .NET Framework 3.5 on.</summary>
+  public const string TimeZoneInfo = "TimeZoneInfo";
+
 }
 
 public static partial class CSharpEmitter {
@@ -90,6 +93,8 @@ public static partial class CSharpEmitter {
         IrHostOp.WallClock => "Wall",
         IrHostOp.LocalOffset => "Offset",
         IrHostOp.MonotonicClock => "Monotonic",
+        IrHostOp.LocalIsDst => "IsDst",
+        IrHostOp.LocalAbbreviation => "Abbreviation",
         _ => "Sleep"
       };
       return new CsInvocation(new CsMemberAccess(type, method), [.. operation.Arguments.Select(this.Stored)]);

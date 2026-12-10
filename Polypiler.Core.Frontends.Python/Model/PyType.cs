@@ -202,8 +202,12 @@ internal sealed class PyType : IEquatable<PyType> {
   /// <summary>A <c>bytearray</c>.</summary>
   public static PyType ByteArray { get; } = new(PyKind.ByteArray);
 
-  /// <summary>A list of elements of a type.</summary>
-  public static PyType List(PyType element) => new(PyKind.List, element);
+  /// <summary>
+  /// A list of elements of a type. A list of an optional <c>bool</c>, <c>int</c>, <c>float</c> or <c>str</c>
+  /// holds its items as variants, as no collection of the IR holds an optional (#2139, ADR 0300).
+  /// </summary>
+  public static PyType List(PyType element)
+    => new(PyKind.List, element is { Kind: PyKind.Optional, Element.Kind: PyKind.Bool or PyKind.Int or PyKind.Float or PyKind.Str } ? Variant : element);
 
   /// <summary>A tuple of values of the types, in order.</summary>
   public static PyType Tuple(IReadOnlyList<PyType> items) => new(PyKind.Tuple, items: items);
@@ -336,7 +340,7 @@ internal static class PyTypes {
     PyKind.Str => IrType.String,
     PyKind.Bytes or PyKind.ByteArray => IrType.Array(IrType.U8),
     PyKind.List => IrType.List(Ir(type.Element!)),
-    PyKind.Tuple => IrType.Struct(Tuples.Of(type)),
+    PyKind.Tuple => Tuples.Of(type),
     PyKind.Object => type.Class!.Reference,
     PyKind.Enum => type.Class!.EnumType!.Type,
     PyKind.Optional => IsReference(type.Element!) ? Ir(type.Element!) : IrType.Optional(Held(type.Element!)),
@@ -351,7 +355,7 @@ internal static class PyTypes {
     PyKind.Variant => IrType.Variant,
     PyKind.File => IrType.Object(PyFileClass.Of(type.Element!.Kind == PyKind.Bytes).Type),
     PyKind.Function => IrType.Function(new IrFunctionType([.. type.Items.Select(Ir)], Ir(type.Element!))),
-    PyKind.StructTime => IrType.Struct(Tuples.Of(StructTimeFields)),
+    PyKind.StructTime => Tuples.Of(StructTimeFields),
     PyKind.SequenceOf => IrType.Object(Tuples.Sequence(type.Element!)),
     _ => throw new ArgumentOutOfRangeException(nameof(type), type, "An unknown type has no IR type.")
   };
@@ -364,7 +368,7 @@ internal static class PyTypes {
   public static IrType Held(PyType type) => type.Kind == PyKind.Int ? IrType.I64 : Ir(type);
 
   /// <summary>Whether a value of the type is a reference the IR writes <c>null</c> for, so that an optional of it is the reference itself.</summary>
-  public static bool IsReference(PyType type) => type.Kind is PyKind.Object or PyKind.File;
+  public static bool IsReference(PyType type) => type.Kind is PyKind.Object or PyKind.File || type.Kind == PyKind.Tuple && !Tuples.IsStruct(type);
 
   /// <summary>Whether a type can be the type an optional holds: a number, a tuple, an enum member or an object.</summary>
   public static bool Optionable(PyType type) => type.IsNumber || type.Kind is PyKind.Tuple or PyKind.Enum or PyKind.Object;
@@ -384,6 +388,12 @@ internal static class PyTypes {
 
   /// <summary>Whether a type is a number: <c>bool</c>, <c>int</c> or <c>float</c>.</summary>
   public static bool IsNumber(PyType type) => type.IsNumber;
+
+  /// <summary>
+  /// Whether an object of a class is held where one of its base is: one of a plain class (#1933), and an
+  /// exception of the module or a built-in one (#2116).
+  /// </summary>
+  public static bool Upcasts(ClassModel model) => model.Kind is ClassKind.Plain or ClassKind.Exception or ClassKind.BuiltinException;
 
   /// <summary>
   /// The type that holds the values of two types: the wider of two numbers, since a <c>bool</c> is an
@@ -418,9 +428,9 @@ internal static class PyTypes {
     if (first.Kind != second.Kind)
       return null;
 
-    // Two objects of one hierarchy of plain classes: of the nearest class both derive from (#1933).
-    if (first.Kind == PyKind.Object && first.Class!.Kind == ClassKind.Plain && second.Class!.Kind == ClassKind.Plain)
-      return first.Class.Lineage.FirstOrDefault(second.Class.DerivesFrom) is { } common ? PyType.Object(common) : null;
+    // Two objects of one hierarchy of plain classes, or two exceptions: of the nearest class both derive from (#1933, #2116).
+    if (first.Kind == PyKind.Object && Upcasts(first.Class!) && Upcasts(second.Class!))
+      return first.Class!.Lineage.FirstOrDefault(second.Class!.DerivesFrom) is { } common ? PyType.Object(common) : null;
 
     switch (first.Kind) {
       case PyKind.List or PyKind.Iterator or PyKind.Table or PyKind.Cursor:

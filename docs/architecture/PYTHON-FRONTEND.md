@@ -123,7 +123,8 @@ turn - the functions see the last one - and a parameter's default is the value i
 where the `def` stands. The value of an expression is worked out by lowering it as a function would and
 running the IR in the interpreter; the source is never run. What the statements may hold is constant:
 numbers, strings, bytes, tuples, and lists of ints, floats or enum members built by displays or
-comprehensions, which become global arrays nothing writes. A module-level call of a function or a
+comprehensions, which become global arrays nothing writes. A tuple that holds a str or a reference is
+a display of constants there, such as `('m', 3)` (#2107). A module-level call of a function or a
 class of the module outside the value of an assignment to one name, an object, and a statement that
 raises at import are `PLY1810`. A default of a
 built-in call such as `abs(-3)`, or of an enum member by its value such as `E(2)`, is evaluated once.
@@ -144,8 +145,24 @@ A module-level `if` whose condition has the same truth wherever the module runs 
 module is read (#2039): `True`, `False`, an int literal, `typing.TYPE_CHECKING` (false, imported
 from `typing` or read as `typing.TYPE_CHECKING`), `__debug__` (true, as the subset runs `assert`) and
 `not` of one. The branch CPython takes stands at module level; the other is never read, so an import
-only a type checker needs is never loaded. Tests of the platform, such as `sys.platform == 'win32'`,
-are true or false only where the program runs and stay `PLY1810` for now.
+only a type checker needs is never loaded.
+
+Any other condition, such as `sys.platform == 'win32'` or a test of a value the module computes, is
+true or false only where the program runs. The initializer evaluates the conditions of the `if` and
+its `elif`s once, at import, into a variable of the module that holds the number of the branch taken,
+and runs the assignments of that branch only, in their order; a nested `if` is chosen the same way
+inside its branch, one of a constant condition is the branch it takes; a name a branch leaves alone keeps the
+value it had before the `if`. Every `def` of a branch is a function of its own, and the name it
+defines is a function of the module that calls the one of the branch taken with its arguments, so it
+is called, passed and read as any function. A parameter or a result every branch annotates alike
+keeps the annotation; the others are typed by the import's calls and the branches' results, a variant
+where the branches return values of several types. Refused by name with `PLY1810`: a branch that
+imports, defines a class or holds another statement than a `def`, an assignment of one name, a
+docstring, `pass` or a nested `if`; a name some path leaves unbound,
+whose read raises `NameError`; a name the module binds otherwise, by an import, a `def` or a class;
+a name the branches assign that the module bound before by a tuple, a chain or `+=`; a def one
+branch makes twice; defs of one name with other parameter names. Refused with `PLY1830`: a def of a
+branch with defaults, keyword-only or positional-only parameters, a decorator, or `yield`.
 
 A module-level `del` of names (#2076), such as `del _helper` or `del re, _names` once the module is
 built, emits nothing. Each name must be bound where the `del` runs: a function, a class, an import,
@@ -176,6 +193,13 @@ with `PLY1810` where CPython would differ or no variable can hold it:
 - it is assigned by `+=`, by a chained or a tuple target, or holds a tuple;
 - its value raises when the module is imported.
 
+A module-level dict, and a list of other elements than ints, floats and members of an enum, such as
+`NAMES = {'a': 1}`, `WORDS = 'a b'.split()` or `SEEN = {}`, is such a variable too (#2057), whatever
+makes it: a display, a comprehension or a call. Every function reads and changes that one object, so
+`ALIAS = NAMES` and a change through either name are CPython's. Its type joins its value with what
+functions store in it, `SEEN[k] = 1`; the elements of a display of several scalar types are variants,
+`[1, 'two', 3.0]` a `list[variant]`. A module of such tables and no function stays refused.
+
 A name functions assign through `global` is a global variable of the IR: a number, a truth value or a str,
 or a variant where functions assign it values of several of these types (#1985). One that starts as
 `None` is an optional of what functions assign it, a variant where they assign several types or
@@ -193,7 +217,8 @@ The IR is typed, so the frontend gives every value a static type:
 | `str` | `str`, read by code point (a pair of surrogates is one) |
 | `bytes`, `bytearray` | `u8[]`; a `bytes` is never written |
 | `list[T]` | `list<T>`, a reference with an identity |
-| `tuple[A, B]` of numbers, bytes, enum members and tuples, a number or `bool` also `\| None` (#1972) | a read-only struct |
+| `tuple[A, B]` of numbers, bytes, enum members and such tuples, a number or `bool` also `\| None` (#1972) | a read-only struct |
+| `tuple[A, B]` holding anything else (#2107): a str, an object, a list, dict or set, an optional value, a variant | a class of read-only fields, one per position |
 | a class of the module | a class, sealed unless a class of the module derives from it; `T \| None` of it a reference that may be `null` |
 | an `Enum` or `IntEnum` | an enum of `i64` |
 | `T \| None`, `Optional[T]` of a number or tuple | `T?` |
@@ -202,10 +227,15 @@ The IR is typed, so the frontend gives every value a static type:
 | a place a `list[int]` and a `range` both reach, `list[int] \| range` | an object of a sealed class of the kind it holds and the list or range itself, set once (#2170) |
 | the iterator `iter(x)` makes, `iter[T]` | `cursor<T>` (#1870) |
 | a module-level list of numbers | a global `T[]` nothing writes |
+| a module-level dict, or list of other elements | a global `map<K, V>` or `list<T>` the initializer assigns |
 
 - A **parameter** has the type of its hint - `int`, `float`, `bool`, `str`, `bytes`, `bytearray`,
   `list[T]`, `tuple[...]`, `Optional[T]`, `T | None`, `Iterator[T]`, a class or an enum, also as a
-  string forward reference. A parameter without a hint has the type of its default and of the
+  string forward reference. A union of two or more of `None`, `bool`, `int`, `float` and `str` -
+  `int | str`, `Union[int, float, str]`, `Optional[Union[int, str]]`, `int | str | None` - is a
+  variant (#2128), for a parameter, a result, an annotated local and a dataclass field alike. So is
+  `int | float`: the value keeps its own type, so `str(1)` stays `'1'`. A union with a container or a
+  class is refused (`PLY1801`). A parameter without a hint has the type of its default and of the
   arguments the import's calls pass it; where nothing types it at all, it is a variant (#1985), as is
   every place it reaches.
   The calls under `if __name__ == "__main__":` count too (#1738): the block is not translated, but
@@ -233,6 +263,12 @@ The IR is typed, so the frontend gives every value a static type:
   (`py-number-widened`): an `int` passed to a parameter hinted `float`; a
   list of `int` and a list of `float` join to nothing (`PLY1803`), and so does a variant where one
   type is held, an element of a list for one.
+- A **list of optionals** - hinted `list[int | None]` or `list[Optional[float]]`, or a display such as
+  `[n, None]` or `['a', None]` - holds its items as variants, as no collection of the IR holds an
+  optional (#2139): its items are read, written, iterated, compared with `None` and passed back as
+  optionals as CPython has them. Such a hint on a local is trusted over a display of values a
+  variant holds, so `xs: list[int | None] = [n]` can later take `None`. A list of an optional tuple,
+  which no variant holds, is `PLY1820`.
 - Every hint is recorded as a **source contract** in `PythonImportResult.Contracts`.
 
 ### `int` is exact
@@ -268,7 +304,7 @@ width of an `int` to that specialization.
 | `**`, `pow(a, b)` | `PyPowerInt` for an `int` exponent that is a non-negative constant or of unknown sign (`py-int-power-sign`), `PyPowerFloat` for a negative constant one and for floats: `ZeroDivisionError` for `0.0` to a negative power, `OverflowError`, and `ArithmeticError` where CPython gives a complex (`py-complex-power`) |
 | `<<`, `>>` | a constant count the IR's `ShiftLeft`, `ShiftRight`; otherwise `PyShiftLeft`, `PyShiftRight`: `ValueError` for a negative count, `OverflowError` for a left shift beyond 2^31 - 1 bits |
 | `&`, `\|`, `^`, `~` | `And`, `Or`, `Xor`, `BitNot` on the infinite two's complement; of two `bool`s a `bool` |
-| `< <= > >= == !=` | of numbers the comparison, an `int` with a `float` exactly; of strs and bytes their contents; of lists and tuples element by element; of dicts the same keys with `==` values, of sets the same elements, in any order; of objects the class's `__eq__`, else identity; of two optional objects of one class or two optional numbers of a tuple `None` equal only to `None`; an optional against another type refused (`PLY1802`) |
+| `< <= > >= == !=` | of numbers the comparison, an `int` with a `float` exactly; of strs and bytes their contents; of lists and tuples element by element, tuples of one type also ordered by their first items that differ (a float among them refused, as a NaN orders neither way); of dicts the same keys with `==` values, of sets the same elements, in any order; of objects the class's `__eq__`, else identity; of two optional objects of one class or two optional numbers of a tuple `None` equal only to `None`; an optional against another type refused (`PLY1802`) |
 | `is`, `is not` | `None` against an optional, identity of objects and bytes, members of an enum by value; lists, numbers and strs refused (`PLY1820`, `PLY1802`) |
 | `in`, `not in` | a substring of a str; an element of a list, tuple, table or bytes by Python's `==` from the start (`py-float-identity`); a key of a dict, an element of a set (`MapContainsKey`, `SetContains`) |
 | `and`, `or`, `not`, `x if c else y` | the short-circuit operators, a choice that gives an operand, the truth of the value (zero, empty and `None` are false) |
@@ -287,7 +323,9 @@ semantics table, `PythonFrontend.Semantics` (`PyHelpers`), which raise `TypeErro
 does. The module names the table (`IrModule.DynamicSemantics`), so the shared framework types every
 variant the program proves: an operation of known operands becomes typed IR, a local of two to four
 types a union where the backend writes one, and what stays a variant is counted by
-`translate --type-report`. `in` with a variant, a variant where one type is held and a container
+`translate --type-report`. `isinstance(v, T)` of a variant held in a name, `T` one of `int`, `bool`,
+`float`, `str`, `list` and `tuple`, tests the kind of the value it holds (#2128); it does not narrow
+`v`, so `v.upper()` after it is still refused. `in` with a variant, a variant where one type is held and a container
 of values of several types are refused (`PLY1802`, `PLY1803`). The table and how it is held to
 CPython are described under [semantics tables](../reference/variants.md#semantics-tables).
 
@@ -297,8 +335,11 @@ CPython are described under [semantics tables](../reference/variants.md#semantic
   sequence; `a[i] = v` and `a[i] op= v` evaluate the sequence and the index once. A store into a
   `bytearray` raises `ValueError` outside 0 to 255.
 - **Slices** `a[i:j:k]` of lists, strs, bytes and tables clamp their bounds as `slice.indices` does and
-  never raise, except `ValueError` for a zero step; the result is new. Slice assignment and deletion
-  are `PLY1821`.
+  never raise, except `ValueError` for a zero step; the result is new. A slice of a tuple whose
+  bounds and step are constants (#780) is a new tuple of the items at the positions
+  `slice.indices` gives for its known length (`t[1:]`, `t[::-1]`, `t[-2:]`), the tuple evaluated
+  once; a step of zero raises `ValueError` (`slice step cannot be zero`) when the slice runs, and
+  bounds that are not constants are `PLY1821` (`its bounds are not known at compile time`). Slice assignment and deletion are `PLY1821`.
 - **`+` and `*`** make new sequences; `[[0] * w] * h` repeats the same row, a comprehension makes
   distinct ones. `b = a` aliases, `a[:]`, `list(a)` and `a.copy()` copy.
 - **Methods**: `append`, `pop()` (`IndexError` when empty), `extend` (of the elements the argument has
@@ -325,7 +366,11 @@ CPython are described under [semantics tables](../reference/variants.md#semantic
   `bool`, and one beyond 64 bits raises `OverflowError` (`py-int-held-64`). Other arguments, keywords
   and methods are `PLY1820` (lists) or `PLY1822` (strings).
 - **`str` methods** (`PythonHelpers.Strings.cs`), each a helper that computes what CPython 3.14 does
-  over code points: `sep.join(xs)` of a `list[str]` or a tuple display of strs; `split` and `rsplit`
+  over code points: `sep.join(xs)` of a `list[str]`, a tuple display of strs, or any other iterable of
+  `str` or of variants - a generator expression, a generator, `map`, `filter`, `iter`, `reversed`, a
+  `str` - collected into a list first as CPython's `PySequence_Fast` does, a variant that holds no
+  `str` raising `TypeError('sequence item <i>: expected str instance, <type> found')` (#2135); a set
+  stays refused for its hash order and a tuple value of strs for the tuple; `split` and `rsplit`
   by a separator (`ValueError` for an empty one) or, without one or with `None`, at CPython's white
   space (`str.isspace`, U+001C to U+001F included), with `maxsplit` positional or by keyword, the
   arguments evaluated in the order they are written; `replace(old, new[, count])` (an empty `old`
@@ -346,8 +391,7 @@ CPython are described under [semantics tables](../reference/variants.md#semantic
   where a cased letter precedes it and none follows, case-ignorable code points skipped, as
   CPython's `_PyUnicode_FinalSigma` decides. An end-to-end test compares the tables with what
   CPython maps every code point to. `partition` and `rpartition` (`ValueError` for an empty separator) are taken apart
-  where they are called, by `a, sep, b = s.partition(x)` or a constant index: a struct of the IR
-  holds no str, so their tuple is not kept. A wrong argument count or type or a keyword CPython
+  where they are called, by `a, sep, b = s.partition(x)` or a constant index. A wrong argument count or type or a keyword CPython
   refuses, each of which raises `TypeError`, a constant that raises `ValueError` or `TypeError` when
   the call is made, and `replace(count=)`, which CPython takes from 3.13, are `PLY1802`; the methods of
   `bytes` stay `PLY1822`.
@@ -360,8 +404,11 @@ CPython are described under [semantics tables](../reference/variants.md#semantic
   `str.isprintable` refuses as `\xhh`, `\uhhhh` or `\Uhhhhhhhh` by a table of the Unicode Character
   Database 16.0.0 (`PlyPyNonPrintable`, a constant of the module that reads it). An f-string joins
   its parts in the order they are written, each field `str` or with `!r` (and the `=` of a
-  self-documenting field) `repr`. `!a`, `ascii()`, t-strings and the text of a list, a tuple, a
-  dict, bytes or an object stay `PLY1822`.
+  self-documenting field) `repr`. A list is its `repr` either way, as CPython's `list_repr` builds
+  it: `[`, the `repr` of each item joined by `, `, `]`, through a `PyReprList_<type>` helper per list
+  type, nested lists by the helper of theirs (#2134); a list of items without such a `repr` is refused
+  as that item's `repr` is. `!a`, `ascii()`, t-strings and the text of a tuple, a dict, bytes, an
+  enum member or an object stay `PLY1822`.
 - **Format specs** (#1750): `format(x)`, `format(x, spec)`, an f-string field with a spec (nested
   fields in it included, `f'{x:>{w}.{p}f}'`) and `str.format` on a constant template give CPython's
   text of an `int`, a `bool`, a `float`, a `str` and a value of several of them. The spec is read at
@@ -461,8 +508,7 @@ inserting a key present keeps the key and replaces the value.
   the last one, and a key removed and inserted again raises it when the walk meets it a second time; a
   value replaced is no change, and a `break` before the next step raises nothing. `for k, v in
   d.items()` and a comprehension `… for k, v in d.items()` read each value at its step, so keys and
-  values of any type are taken apart; other uses of `items()` make a tuple of the pair, which holds no
-  str, list or object.
+  values of any type are taken apart; other uses of `items()` make a tuple of the pair (#2107).
 - **A set has no order Python defines** - it iterates in the order of the hash - so a set is iterated
   only where no order can change the result: `sorted(s)`, `min(s)` and `max(s)` without a key of ints,
   bools and strs, `sum(s)` of integers, `any(s)` and `all(s)` of numbers and strs, `len`, `in`, `==`.
@@ -507,9 +553,9 @@ inserting a key present keeps the key and replaces the value.
   iteration, `_make` and `_asdict` over fields of several types. `@staticmethod`, `@property` and the methods `__eq__`,
   `__len__`, `__getitem__`, `__setitem__` are what `==`, `len`, `obj[i]`, `obj[i] = v` and
   `obj[i] += v` call, `__enter__` and `__exit__` what `with` calls. An attribute of a class holds a
-  number, a str, bytes, a list, a tuple of numbers, an enum member or an object (#1759); a list stored
+  number, a str, bytes, a list, a tuple, an enum member or an object (#1759, #2107); a list stored
   is the list given, shared as in CPython, and a dataclass compares str and list fields by value. An
-  optional str or list, a tuple holding a str, a dict or a set in an attribute is refused.
+  optional str or list, a dict or a set in an attribute is refused.
 - **Single inheritance** (#1933): a plain class may derive from one plain class of the module, to any
   depth, or of another module of the import (#1955), named `B` of `from m import B` (or `as C`) or `m.B`
   of `import m` (or `as x`, or `from pkg import m`); an exception class likewise from an exception class
@@ -599,8 +645,18 @@ of unrelated classes. Where only such clauses bind a name, and nothing but their
 each clause binds a variable of its own, of the class it catches (#1957). `except SystemExit as e`
 reads `e.code` beside `except Exception as e` in the same `try`. A name the function also assigns or
 deletes, one a nested function, lambda, comprehension or class reads, or one a clause inside another
-clause binds again keeps one variable for the function. Its handlers' classes must then join, or the
-function is refused with `PLY1803` as before.
+clause binds again keeps one variable for the function. Its handlers' classes join to the nearest
+exception class both derive from (#2116), so `except Missing as e` beside `except ValueError as e`
+holds an `Exception`; classes with none in common are refused with `PLY1803`. The name is unbound
+after every handler that binds it, also where the function bound it before the `try`, and a read
+there is refused with `PLY1811` as CPython raises `UnboundLocalError` (#2125).
+
+An exception goes where one of its base exception class is held, as an object of a plain class does
+(#2116): `describe(e: OSError)` takes the `FileNotFoundError` a failed `open` raised, or a
+`class MyOs(OSError)`, and `isinstance(e, FileNotFoundError)` inside it is still true. A function
+annotated `-> ValueError` returns a `MyErr(ValueError)`. A base where a class below it is held
+(`Exception` into a `ValueError` parameter) stays `PLY1803`. A class derived from `OSError` is a C#
+class derived from the `IoError` helper, which is open to subclasses.
 
 `with` (#1758) inside a function, over a context manager class of the module - a class with
 `__enter__` and `__exit__`, called in the statement or held in a name - is expanded before scopes and
@@ -629,7 +685,11 @@ The OS exceptions (#1761) are the IR's error of the host, `IoError` (ADR 0010): 
 variable of that handler is an `Exception`. `isinstance` against an OS exception tests the kind as
 its handler does. `e.errno` is the number POSIX gives the kind (`ENOENT` 2, `EACCES` 13, `EEXIST` 17, `EISDIR`
 21, `ENOTDIR` 20; 0 for an error the host does not classify), `e.filename` the path, `e.strerror` the
-platform's message. A `try` one of whose handlers selects a kind is lowered as Python's handlers are:
+platform's message. `str(e)` (also of an optional error), `repr(e)`, `print(e)` and f-strings give CPython's text (#2097, #2083): `[Errno 2] No such
+file or directory: 'x'` and `FileNotFoundError(2, 'No such file or directory')` for an error of the
+host, the bare argument and `PermissionError('denied')` for one the program raises. A subclass the
+program raises, `FileNotFoundError('x')`, is of its kind, so its handler selects it. An OS error made
+with a number and a text, `OSError(22, 'bad')`, stays refused (`PLY1843`). A `try` one of whose handlers selects a kind is lowered as Python's handlers are:
 one clause that catches every exception and tests each handler in its order - its class, then the
 kind - raising again what none selects, after the `finally` blocks inside the `try` have run.
 
@@ -690,9 +750,10 @@ backend refuses the clock.
 ### The calendar
 
 `time.gmtime`, `localtime`, `mktime`, `asctime`, `ctime`, `strftime` and `struct_time` (#2069) compute
-the calendar in the IR over the clock and the host's offset from UTC (`LocalOffset`, #2067). The
-reference is CPython 3.14 on Linux with glibc; on other platforms a run takes the platform's offsets,
-and what only glibc answers is refused.
+the calendar in the IR over the clock and the host's offset from UTC (`LocalOffset`, #2067), and read
+the type record of the host's zone, its DST flag and abbreviation, by `LocalIsDst` and
+`LocalAbbreviation` (#2077). The reference is CPython 3.14 on Linux with glibc 2.44; on other
+platforms a run takes the platform's offsets and names, and what only glibc answers is refused.
 
 - A `struct_time` is its nine fields and `tm_gmtoff`. `gmtime` and `localtime` take no argument,
   `None`, an `int` or a `float` (floored, `ValueError` for a NaN, `OverflowError` for a timestamp
@@ -703,23 +764,36 @@ and what only glibc answers is refused.
   from a tuple are `None`.
 - `localtime`'s offset comes from the host's zone rules. Before 1677 it is the offset of the earliest
   instant, after 2262 that of the first year from 2040 with the same leap-ness and weekday of
-  1 January. `tm_isdst` is the offset being above the lower of the offsets 183 days either side, as
-  the zone rules of the reference give it; `tm_zone`, and `tm_isdst` where the offset alone cannot
-  tell it (Dublin's winter, Moscow 2011), need the zone's own names and flags and are `PLY1833` (#2077).
+  1 January. `tm_isdst` and `tm_zone` are the flag and abbreviation of the zone's type in force, as
+  the zone file has them: Dublin's winter GMT is daylight time (`tm_isdst` 1) and its summer IST
+  standard, Moscow after March 2011 is MSK at both offsets. `str()` and `repr()` of a local time
+  carry the flag. A `struct_time` made of a tuple keeps the flag it was given.
   The offset of local mean time, before a zone's first change (Berlin before 1893: 3208 seconds), is
   whole minutes in C# and JavaScript (3240 and 3180), as .NET and `Date` read it; glibc, which
   CPython reads, and the interpreter keep the seconds.
 - `asctime`, `ctime` and `strftime` check a tuple as CPython's `gettmarg` and `checktm` do, with their
   messages. `strftime` takes a constant format of `%a %A %b %B %d %H %I %j %m %M %p %S %U %w %W %y %Y
-  %z %%` in the C locale; `%Z` and the other directives are `PLY1833`.
-- `mktime` takes a tuple whose `tm_isdst` is the constant -1 and searches for the instant as glibc does
-  (gnulib's `mktime.c`, converted, with its `ranged_convert`), its offset cache a global of the
+  %z %Z %%` in the C locale; the other directives are `PLY1833`. `%Z` is the zone's abbreviation for
+  no time or a local time, and `GMT` for `gmtime`'s; of a time tuple glibc writes `tzname[tm_isdst]`,
+  which each call of `localtime` sets again, and that is `PLY1833`.
+- `mktime` takes a tuple or `struct_time` of any `tm_isdst` and searches for the instant as glibc
+  2.44 does (its `mktime.c`, converted, with its `ranged_convert`), its offset cache a global of the
   program: a repeated hour gives the offset the previous call found, as on glibc, and no instant is
-  `OverflowError('mktime argument out of range')`. A known `tm_isdst` is `PLY1833` (#2077). In a
-  skipped hour glibc settles by the DST flag of its probes, which the import reads from the offsets
-  two, four and six months away; that agrees with glibc wherever daylight time is the higher offset
-  of the year, and #2077 brings the zone's own flag for the zones where it is not (Europe/Dublin,
-  Africa/Casablanca, Europe/Moscow in 2011).
+  `OverflowError('mktime argument out of range')`. A skipped hour is settled by the zone's DST flags
+  of the probes (#2077), so Europe/Dublin, Africa/Casablanca and Europe/Moscow in 2011 give glibc's
+  side of the gap. A flag of 0 or 1 that the time found does not have takes the offset of the nearest
+  time that has it, probed a week at a time up to about seven years either side; where none has it,
+  an hour of daylight time is assumed (UTC: `tm_isdst` 1 is an hour earlier). JavaScript has no zone
+  record, neither `Date` nor `Intl` gives glibc's flag, so it refuses `mktime` by name (`it has no
+  zone record`); #2142 tracks giving it back for the times outside a gap.
+
+- `time.tzname[0]` and `[1]` (also `[-1]` and `[-2]`), `daylight`, `timezone` and `altzone` are
+  computed at each read as CPython's `init_timezone` computes them at import: from the zone's types
+  in force on 1 January and 1 July of the clock's year (as an average year of 365.25 days rounds it),
+  swapped where January keeps the daylight time, as in Sydney. `tzname` as a value, or indexed by
+  anything else, is `PLY1833`: no tuple of str is held.
+- JavaScript refuses the zone record by name (`it has no zone record`): `tm_isdst` and `tm_zone` of a
+  local time, `str()` of one, `%Z`, `mktime`, `tzname`, `daylight`, `timezone` and `altzone`.
 
 ## The host process
 
@@ -748,7 +822,7 @@ the target has standard output: C# and JavaScript on node; every other backend r
   of the standard library for another `--python-version`, and any other receiver or name are refused.
 - `sys.version_info` is `(3, minor, 0)` of the version the source is written for
   (`--python-version`); compared with a tuple of `int` constants, `sys.version_info >= (3, 8)`, it is a
-  constant of the import, as tuples are not ordered otherwise.
+  constant of the import.
 - `sys.exit(code)` raises `SystemExit`, which derives from `BaseException` only: `except SystemExit`,
   `except BaseException` and a bare `except` catch it, `except Exception` passes it on - an import that
   can raise it (a module imports `sys` or names `SystemExit`) tests each such handler for it, after the
@@ -786,9 +860,16 @@ the target has standard output: C# and JavaScript on node; every other backend r
   cells do. A nested function may read a variable of its function only where that variable is assigned
   on every path to its `def` (`PLY1811`), and is defined once, outside loops and conditionals
   (`PLY1830`).
-- **Lambdas** and functions of the import are values only as `key=` of `sorted`, `min` and `max`, as
-  the function of `map` and `filter`, and passed to a callback parameter; anything else that lets a
-  function value escape is `PLY1832`.
+- **Lambdas** and functions of the import are values as `key=` of `sorted`, `min` and `max`, as
+  the function of `map` and `filter`, passed to a callback parameter, and - since #2059 - wherever a
+  value goes: held by a local, returned, kept in a list or a dict, captured by a nested function and
+  called through what holds it (`op = add if n > 0 else sub`, `make(3)(n)`, `ops['+'](a, b)`). The
+  type is the function type of the callbacks, so two functions of one signature join and a variable
+  assigned both is typed by both; a call through any expression of a function type passes its
+  arguments' types to every function and lambda that can reach it. A returned nested function or
+  lambda is a closure with an environment of its own per call, as Python's cells are. A call of a
+  value of another type is `PLY1802`; a generator function as a value, a lambda with defaults,
+  `*args` or `**kwargs`, and a call through a module constant or `global` stay `PLY1832`.
 - **Callback parameters** (#1911): a parameter a function only calls, or passes on where another
   function takes a callback, takes the name of a function of the import, of the module, nested in the
   caller or imported, by position or by keyword. Its type is a function type (`PyKind.Function`): the
@@ -797,10 +878,9 @@ the target has standard output: C# and JavaScript on node; every other backend r
   function that can reach it, as a direct call does, so an unannotated function passed in is typed by
   the calls made through the parameter. `Callable[[A, B], R]` from `typing` or `collections.abc` gives
   the signature as a hint. The lowering passes an `IrFunctionRef`, or the local of a nested function,
-  and calls through the parameter with `IrInvoke`. A callback parameter that is rebound, read by a
-  nested function or lambda, stored, returned or compared is no callback, and the function passed to
-  it stays `PLY1832`, as do generators passed to a function of the module, a function as a default or
-  as a module value. A call through the parameter with keyword arguments or the wrong number of them
+  and calls through the parameter with `IrInvoke`. A callback parameter that is compared, or kept in
+  a tuple or a typed list, refuses the function passed to it with `PLY1832`, as do generators passed
+  to a function of the module, a function as a default or as a module value. A call through the parameter with keyword arguments or the wrong number of them
   is `PLY1830`.
 - **Lambdas, built-ins and bound methods as callbacks** (#1920): a lambda with plain parameters
   passed to a callback parameter is one more function that reaches it - the function type lists its
@@ -904,8 +984,8 @@ Beside `py-number-widened`, `py-int-power-sign` and `py-complex-power`:
 - `py-str-surrogates`: a str is held as UTF-16, so a lone high surrogate followed by a lone low one,
   made with `chr`, is one code point where Python has two.
 - The OS exceptions are told apart by the kind of the IR's error: an `OSError` the program raises
-  itself, `FileNotFoundError("x")` included, is of no kind, so a handler of a subclass does not select
-  it, nor does `isinstance`; an import that cannot decode cannot raise `UnicodeDecodeError`, so only
+  itself is of no kind, so a handler of a subclass does not select it, nor does `isinstance`; its
+  `e.strerror` is its text where CPython's is `None`; an import that cannot decode cannot raise `UnicodeDecodeError`, so only
   an import that decodes treats it as a `ValueError` - in a handler and in `isinstance`, which tests
   the kind of the error as a handler does (#1854); and `e.errno` is 0, not `None`, for an
   error the host does not classify, `io.UnsupportedOperation` among them. Opening a directory raises

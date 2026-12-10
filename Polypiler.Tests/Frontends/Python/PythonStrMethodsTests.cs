@@ -72,8 +72,7 @@ public sealed class PythonStrMethodsTests {
   [TestCase("s.replace('a', 'b', 'c')", "a string method's argument of the type str, which raises TypeError,")]
   [TestCase("s.split(',', 1.5)", "a string method's argument of the type float, which raises TypeError,")]
   [TestCase("s.startswith(('a', 1))", "a string method's argument of the type int, which raises TypeError,")]
-  [TestCase("s.join([1])", "join() of a value of the type list[int], which is no list of str,")]
-  [TestCase("s.join(s)", "join() of a value of the type str, which is no list of str,")]
+  [TestCase("s.join([1])", "join() of a value of the type list[int], which is no iterable of str,")]
   public void AFormCPythonRefusesOrTheImportDoesNotTake_IsRefused(string body, string operation)
     => Assert.That(PythonSnippet.Refusals($"def f(s: str) -> str:\n  return {body}\n"), Has.Some.Contains($"error PLY1802: '{operation}' is not supported"));
 

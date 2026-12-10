@@ -88,6 +88,18 @@ internal static class PyOsErrors {
     ["NotADirectoryError"] = IrIoErrorKind.NotADirectory
   };
 
+  /// <summary>
+  /// <c>strerror</c> of a kind of <see cref="Subclasses"/>, as glibc's <c>strerror</c> words its number on Linux (#2097): the text
+  /// CPython puts in an error of the host, whatever the host's own message says.
+  /// </summary>
+  public static string Strerror(IrIoErrorKind kind) => kind switch {
+    IrIoErrorKind.NotFound => "No such file or directory",
+    IrIoErrorKind.PermissionDenied => "Permission denied",
+    IrIoErrorKind.AlreadyExists => "File exists",
+    IrIoErrorKind.IsADirectory => "Is a directory",
+    _ => "Not a directory"
+  };
+
   /// <summary>The kinds whose <c>errno</c> POSIX fixes: those of the subclasses, and <c>EOVERFLOW</c> and <c>EINVAL</c>, which a plain <c>OSError</c> carries.</summary>
   public static IReadOnlyList<IrIoErrorKind> Numbered { get; } = [.. Subclasses.Values, IrIoErrorKind.ValueTooLarge, IrIoErrorKind.InvalidArgument];
 

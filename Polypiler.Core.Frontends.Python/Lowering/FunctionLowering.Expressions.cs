@@ -114,7 +114,10 @@ internal sealed partial class FunctionLowering {
       case "bytes":
         return (this.BytesConstant((byte[])node.Value!), PyType.Bytes);
       case "none":
-        return expected is { Kind: PyKind.Optional } ? (this.None(expected), expected) : (new IrConst(IrType.Void, 0), PyType.None);
+        // None where a variant is held, a parameter hinted with a union of several types (#2128), is the variant's None.
+        return expected is { Kind: PyKind.Optional } ? (this.None(expected), expected)
+          : expected is { Kind: PyKind.Variant } ? (new IrVariantOf(IrVariantTag.Null, null), PyType.Variant)
+          : (new IrConst(IrType.Void, 0), PyType.None);
       default:
         return IntegerConstant(Constants.Integer(node)!.Value);
     }
@@ -139,6 +142,8 @@ internal sealed partial class FunctionLowering {
         return this.SysValue(name, member);
       case Binding.Import when this._module.Imports[id] is { User: null, Module: "os", Name: { } member } && LibraryCallMap.OsValue(member) is { } type:
         return (this.OsValue(member), type);
+      case Binding.Import when this._module.Imports[id] is { User: null, Module: "time", Name: { } member } && LibraryCallMap.TimeValue(member) is not null:
+        return this.TimeValue(name, member);
       case Binding.Import when LibraryCallMap.Constant(this._module.Imports[id], null) is { } constant:
         return (constant.Value, constant.Type);
       case Binding.Import when this._module.Imports[id] is { User: { } user, Name: { } imported } && user.Constants.TryGetValue(imported, out var held):
@@ -171,8 +176,9 @@ internal sealed partial class FunctionLowering {
     if (value.Type == type || (value.Type.IsIncomplete && value.Value.Type == PyTypes.Ir(type)))
       return value.Value;
 
-    // An object where one of its base is held (#1933): a reference to it is one to the base.
-    if (value.Type.Kind == PyKind.Object && type.Kind == PyKind.Object && value.Type.Class!.Kind == ClassKind.Plain && value.Type.Class.DerivesFrom(type.Class!))
+    // An object where one of its base is held (#1933), an exception where one of its base exception is
+    // (#2116): a reference to it is one to the base.
+    if (value.Type.Kind == PyKind.Object && type.Kind == PyKind.Object && PyTypes.Upcasts(value.Type.Class!) && value.Type.Class!.DerivesFrom(type.Class!))
       return value.Value;
 
     // One function where a parameter can hold several of its signature (#1911).
@@ -423,6 +429,22 @@ internal sealed partial class FunctionLowering {
       return ops[0].Kind == "In" ? set : Not(set);
     }
 
+    // A value in a display of strs, sys.platform in ('linux', 'darwin') (#2039): equal to one of them, compared in order; no tuple is made.
+    var texts = operands[0].Nodes("elts");
+    if (ops.Count == 1 && ops[0].Kind is "In" or "NotIn" && operands[0].Is("Tuple") && texts.All(text => text.Is("Constant") && text.ConstantKind == "str")) {
+      var before = this._effects;
+      var probe = this.Kept(expression.Node("left")!, this.Operand(expression.Node("left")!, "Eq"), before);
+      IrExpr? found = null;
+      foreach (var text in texts) {
+        var equal = this.Comparison(expression, "Eq", probe, this.Lower(text));
+        found = found is null ? equal : Binary(IrBinaryOp.LogicalOr, found, equal);
+      }
+
+      // Nothing is in an empty tuple; the value was evaluated all the same, into a temporary where that can tell.
+      found ??= Bool(false);
+      return ops[0].Kind == "In" ? found : Not(found);
+    }
+
     var left = this.Operand(expression.Node("left")!, ops[0].Kind);
     IrExpr? result = null;
     for (var index = 0; index < ops.Count; ++index) {
@@ -467,6 +489,9 @@ internal sealed partial class FunctionLowering {
     return (Ref(temporary), value.Type);
   }
 
+  /// <summary>Whether a type is a float or a tuple that holds one, at any depth.</summary>
+  private static bool HasFloat(PyType type) => type.Kind == PyKind.Float || type.Kind == PyKind.Tuple && type.Items.Any(HasFloat);
+
   /// <summary>One comparison of two values: ordering and equality, identity (<c>is</c>) and membership (<c>in</c>).</summary>
   private IrExpr Comparison(PyNode node, string op, (IrExpr Value, PyType Type) left, (IrExpr Value, PyType Type) right) {
     if (IsVariant(left) || IsVariant(right))
@@ -499,6 +524,11 @@ internal sealed partial class FunctionLowering {
 
     if (op is not ("Eq" or "NotEq") && (a.Kind is PyKind.Dict or PyKind.Set || b.Kind is PyKind.Dict or PyKind.Set))
       throw this.DictRefusal(node, $"{_symbols[op]} of the types {left.Type} and {right.Type}", ", which compares subsets");
+
+    // Two tuples of one type order by their first items that differ (#2107); a float among them could be a NaN, which orders neither way.
+    if (op is not ("Eq" or "NotEq") && left.Type.Kind == PyKind.Tuple && left.Type == right.Type && !HasFloat(left.Type))
+      return this.Effect(this.Helpers.TupleOrder(left.Value, right.Value, PyTypes.Ir(left.Type), op, [.. left.Type.Items.Select(item => this.LessThan(node, item))],
+        [.. left.Type.Items.Select(item => (System.Func<IrExpr, IrExpr, IrExpr>)((x, y) => this.ElementEquality(node, x, y, item)))]));
 
     if (op is not ("Eq" or "NotEq"))
       throw a.Kind == PyKind.Str && b.Kind == PyKind.Str
@@ -603,7 +633,7 @@ internal sealed partial class FunctionLowering {
         return this.Effect(this.Helpers.ListEqual(left, right, PyTypes.Ir(type), (x, y) => this.ElementEquality(node, x, y, type.Element!)));
       case PyKind.Tuple:
         return this.Effect(this.Helpers.TupleEqual(left, right, PyTypes.Ir(type), (x, y) => {
-          var fields = PyTypes.Ir(type).StructType!.Fields;
+          var fields = PyTypes.Ir(type).Declaration!.Fields;
           return fields.Select((field, index) => this.ElementEquality(node, new IrFieldLoad(x, field), new IrFieldLoad(y, field), type.Items[index]))
             .Aggregate((IrExpr)Bool(true), (all, next) => Binary(IrBinaryOp.LogicalAnd, all, next));
         }));
@@ -619,6 +649,9 @@ internal sealed partial class FunctionLowering {
         return type.Class!.IrMethods.TryGetValue("__eq__", out var equals)
           ? this.Effect(new IrMethodCall(IrType.Bool, equals, left, [right]))
           : new IrReferenceEquals(left, right);
+      case PyKind.Variant:
+        // A field that holds a variant (#2128), compared by the semantics table as == of two values of several types is.
+        return this.Helper(PyHelpers.Eq, IrType.Bool, left, right);
       default:
         throw this.Unsupported(node, $"== of the type {type}");
     }

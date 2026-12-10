@@ -53,8 +53,8 @@ public sealed class FunctionLoweringTests {
     Assert.That(PythonOutcome.Interpreted(result.Module!, new PythonCall("f", [3L])), Is.EqualTo("float 1.5"));
   }
 
-  [TestCase("x: list", "error PLY1801: the type hint 'list' of 'x' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K], frozenset[K] (K an int, a bool, a str or a plain class), T | None and the classes of the module")]
-  [TestCase("x: None", "error PLY1801: the type hint 'None' of 'x' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K], frozenset[K] (K an int, a bool, a str or a plain class), T | None and the classes of the module")]
+  [TestCase("x: list", "error PLY1801: the type hint 'list' of 'x' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K], frozenset[K] (K an int, a bool, a str or a plain class), T | None, a union of None, bool, int, float and str, and the classes of the module")]
+  [TestCase("x: None", "error PLY1801: the type hint 'None' of 'x' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K], frozenset[K] (K an int, a bool, a str or a plain class), T | None, a union of None, bool, int, float and str, and the classes of the module")]
   [TestCase("x: 'float'", null)]
   public void ParameterHints_AreTheSupportedTypes(string parameter, string? diagnostic) {
     var source = $"def f({parameter}) -> float:\n    return x + 1\n";
@@ -78,16 +78,22 @@ public sealed class FunctionLoweringTests {
   [TestCase("'list[int'", false)]
   [TestCase("'int float'", false)]
   [TestCase("'[int]'", false)]
-  [TestCase("'int | str'", false)]
+  [TestCase("'int | str'", true)]
+  [TestCase("'int | list[int]'", false)]
   [TestCase("math.pi", false)]
   [TestCase("3", false)]
   [TestCase("dict | None", false)]
   [TestCase("None | dict", false)]
-  [TestCase("int | str", false)]
+  [TestCase("int | str", true)]
+  [TestCase("int | str | None", true)]
+  [TestCase("int | int", true)]
+  [TestCase("Optional[Union[int, str]]", true)]
+  [TestCase("int | list[int]", false)]
   [TestCase("tuple[int, None]", false)]
   [TestCase("tuple[int, ...]", false)]
   [TestCase("list[int, int]", false)]
-  [TestCase("Union[int, str, float]", false)]
+  [TestCase("Union[int, str, float]", true)]
+  [TestCase("Union[int, list[int]]", false)]
   [TestCase("Optional[None]", false)]
   [TestCase("Iterator[...]", false)]
   [TestCase("Final[int]", false)]
@@ -104,7 +110,7 @@ public sealed class FunctionLoweringTests {
   [Test]
   public void UnsupportedReturnHint_IsRefused()
     => Assert.That(PythonSnippet.Refusals("def f(x: int) -> set[float]:\n    return x\n"),
-      Has.Some.Contains("error PLY1801: the return type hint 'set[float]' of 'f' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K], frozenset[K] (K an int, a bool, a str or a plain class), T | None and the classes of the module and None"));
+      Has.Some.Contains("error PLY1801: the return type hint 'set[float]' of 'f' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K], frozenset[K] (K an int, a bool, a str or a plain class), T | None, a union of None, bool, int, float and str, and the classes of the module and None"));
 
   [Test]
   public void ParameterOfTwoKindsOfCalls_KeepsEachValuesType() {
@@ -161,8 +167,7 @@ public sealed class FunctionLoweringTests {
     => Assert.That(PythonSnippet.Refusals(source), Has.Some.Contains($"error PLY1830: {feature} is not supported for functions by the Python frontend"));
 
   [Test]
-  public void EscapingLambdasAndUnboundNames_AreRefused() {
-    Assert.That(PythonSnippet.Refusals("def f() -> int:\n    return (lambda: 1)\n"), Has.Some.Contains("error PLY1832: the function value 'lambda: 1' escapes"));
+  public void UnboundNames_AreRefused() {
     Assert.That(PythonSnippet.Refusals("def f() -> int:\n    return math.floor(1.5)\n"), Has.Some.Contains("error PLY1833: 'math' is neither part of this import nor in the Python call map"));
     Assert.That(PythonSnippet.Refusals("def f() -> int:\n    return undefined_name\n"), Has.Some.Contains("error PLY1833: 'undefined_name' is neither part of this import nor in the Python call map"));
   }

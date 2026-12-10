@@ -329,10 +329,10 @@ internal sealed partial class FunctionLowering {
     const ulong prime1 = 11400714785074694791UL, prime2 = 14029467366897019727UL, prime5 = 2870177450012600261UL;
     var irType = PyTypes.Ir(type);
     var (tuple, acc) = (new IrLocal("t", irType), new IrLocal("acc", IrType.U64));
-    var key = "PyHashTuple_" + new string([.. type.ToString().Select(c => char.IsLetterOrDigit(c) ? c : '_')]);
+    var key = "PyHashTuple_" + Named(type);
     return this.Made(key, IrType.BigInt, [tuple], [acc], () => {
       var body = new List<IrStmt> { new IrDeclare(acc, UInt(prime5)) };
-      var fields = irType.StructType!.Fields;
+      var fields = irType.Declaration!.Fields;
       for (var index = 0; index < fields.Count; ++index) {
         var item = type.Items[index];
         var lane = Convert(IrType.U64, Convert(IrType.I64, this.HashOf(at, item.Kind == PyKind.Int ? Exact(new IrFieldLoad(Ref(tuple), fields[index])) : new IrFieldLoad(Ref(tuple), fields[index]), item)));
