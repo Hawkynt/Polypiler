@@ -21,7 +21,7 @@ families:
   - {name: x87 double-extended, family: BinaryFloat, spellings: [f80], resolves: [f80], issue: 131, status: pending}
   - {name: Microsoft Binary Format, family: LegacyFloat, spellings: [mbf32, mbf64], resolves: [mbf32, mbf64], issue: 132, status: pending}
   - {name: IEEE 754 binary16 and binary128, family: BinaryFloat, spellings: [f16, f128], resolves: [f16, f128], issue: 384, status: pending}
-  - {name: IBM hexadecimal and VAX floats, family: LegacyFloat, spellings: [ibm32, vaxf], resolves: [ibm32, vaxf], issue: 896, status: pending}
+  - {name: IBM hexadecimal and VAX floats, family: LegacyFloat, spellings: [ibm32, vaxf], resolves: [ibm32, vaxf], issue: 896, status: available}
   - {name: IEEE 754 decimal, family: DecimalFloat, spellings: [dec32, dec64, dec128], resolves: [dec32, dec64, dec128], issue: 892, status: pending}
   - {name: .NET decimal, family: DecimalFloat, spellings: [netdec], resolves: [netdec], issue: 897, status: pending}
   - {name: fixed-point Q formats, family: FixedPoint, spellings: ["q<i>.<f>"], resolves: [q7.8, q15.16], issue: 894, status: pending}

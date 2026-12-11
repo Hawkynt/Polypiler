@@ -995,6 +995,15 @@ codes:
     area: types
     owner: TYPE-REGISTRY
     surfaces: "TypeRegistryException of ITypeRegistry.ResolveAlias and RequireAlias without a namespace, for a name that names different types in different namespaces, listed in ordinal order of the namespaces"
+  - code: PLY0208
+    severity: error
+    exit: InvalidSource
+    title: VAX reserved operand constant
+    message: "vaxf constant <bits> is a reserved operand"
+    rule: types.legacyfloat.reserved-operand
+    area: types
+    owner: TYPE-LEGACYFLOAT
+    surfaces: "FloatEvaluator.VerifyConstant, for a vaxf constant whose exponent is 0 and whose sign is 1, whatever its fraction: the VAX reserved operand is no value. Loaded at run time, an operand of that encoding traps InvalidOperation instead"
   - code: PLY0250
     severity: error
     exit: InternalError

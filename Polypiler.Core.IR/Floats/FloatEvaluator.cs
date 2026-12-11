@@ -150,6 +150,20 @@ public static class FloatEvaluator {
     return own.Descriptor.Compute == ComputeClass.Arithmetic ? null : Diagnostic.Create(TypeDiagnostics.NoConversion, null, operation.Type, $"an arithmetic format for '{operation.Opcode}'");
   }
 
+  /// <summary>Checks a constant of a float format: <c>PLY0208</c> for a <c>vaxf</c> reserved operand.</summary>
+  /// <param name="constant">The constant.</param>
+  /// <returns>The diagnostic, or <see langword="null"/> for a value.</returns>
+  public static Diagnostic? VerifyConstant(FloatValue constant)
+    => FloatFormats.Find(constant.Type) is ICheckedFloatFormat format ? format.CheckConstant(constant.Bits) : null;
+
+  /// <summary>The trap of the first operand whose encoding is no value of its format, such as a VAX reserved operand.</summary>
+  private static string? OperandTrap(IReadOnlyList<FloatValue> operands) {
+    foreach (var operand in operands)
+      if (FloatFormats.Find(operand.Type) is ICheckedFloatFormat format && format.OperandTrap(operand.Bits) is { } trap)
+        return trap;
+    return null;
+  }
+
   private static Diagnostic Contract(string message) => Diagnostic.Create(FloatDiagnostics.MissingContract, null, message);
 
   private static Diagnostic? Known(string type) => FloatFormats.Find(type) is null && IntegerWidth(type) is null ? Diagnostic.Create(TypeDiagnostics.Unknown, null, type) : null;
@@ -167,6 +181,8 @@ public static class FloatEvaluator {
       throw new InvalidOperationException($"{problem.Code}: {problem.Message}");
     if (_byOpcode.TryGetValue(operation.Opcode, out var extension))
       return extension.Evaluate(operation, operands, nan);
+    if (operation.Opcode != "FloatBits" && OperandTrap(operands) is { } trap)
+      return FloatOutcome.Trapped(trap, FloatFlags.Invalid);
 
     switch (operation.Opcode) {
       case "FloatConvert":
