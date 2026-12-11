@@ -172,8 +172,11 @@ it under `forms` (#1205). `IsAvailable` then answers `true` for it in addition t
 other keys, so a pass holds no list of targets. Every listed name must be registered in
 [`spec/optimize/forms.yaml`](../../spec/optimize/forms.yaml) with its meaning and the issues that consume it;
 an unregistered, duplicate or non-text entry is `PLY0356`. A form never changes a cost and never makes a
-rewrite legal. No target ships a `cost.yaml` yet: each backend adds its own,
-and the two test profiles are `tests/fixtures/optimize/cost/wide.yaml` and `narrow.yaml`.
+rewrite legal. `csharp/net10.0`, `csharp/net2.0`, `javascript/es5` and `javascript/es2022` ship a
+`cost.yaml` measured by the cost harness and derived by `polypiler-tooling cost derive`; its key `source` cites
+the report under `docs/benchmarks/cost/` and the workflow run (#2201, [format](../../spec/targets/README.md#costyaml)).
+Every other backend adds its own the same way. The two test profiles are
+`tests/fixtures/optimize/cost/wide.yaml` and `narrow.yaml`.
 
 Do not infer target portability solely from the language name. PowerBASIC for Windows DLL imports and PowerBASIC DOS OMF linking are different targets; a Win64 library is not callable directly from a 32-bit DOS executable.
 

@@ -294,3 +294,10 @@ built after #1692's levers: `tests/fixtures/go/frontend/checksums.go` 476 agains
 (2.5 MiB) 826 against 959 ms (1.16×; about 300 ms of each is the process start shared by both). The
 cold start itself is no longer a gap. What remains on a long source is the warm gap of the code,
 which the cold round of the bench shows on top of the JIT.
+
+## Cost harnesses
+
+The cost profiles of the targets (`spec/targets/<language>/<profile>/cost.yaml`) are measured by harnesses of
+their own, not by `bench run`: `tests/benchmarks/cost/` holds one per language level, the workflow
+`cost-bench.yml` runs them on the reference runners, and `polypiler-tooling cost derive` turns a report into a
+profile (#2201). The reports the profiles cite are in [`cost/`](cost/README.md).
