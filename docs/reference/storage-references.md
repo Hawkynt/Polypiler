@@ -66,7 +66,8 @@ Both are checked against the interpreter on the same modules, results and traps 
   variable, an element of an array, a field of an object, a static field, or a parameter passed by
   reference, which is passed on as itself. `out var x` and `out T x` declare their variable at the
   start of the function, `out _` passes a variable of its own, and a value that is no place may only
-  be passed `in`, where the call reads a variable of its own. `ref` locals, `ref` returns and the
+  be passed `in`, where the call reads a variable of its own. A parameter of a struct type passed
+  by reference, `ref` locals, `ref` returns and the
   parameters of the methods of an object and of constructors ([#2150](https://github.com/Hawkynt/Polypiler/issues/2150))
   and of native calls ([#2151](https://github.com/Hawkynt/Polypiler/issues/2151)) are still refused by name.
 - **Perl** (#1997 step 3). `foreach` aliases its variable to each element: the loop variable is a
