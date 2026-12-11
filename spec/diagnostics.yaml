@@ -3304,6 +3304,33 @@ codes:
     area: jvm
     owner: "#831"
     surfaces: standard error of polypiler translate --to jvm; stops emission
+  - code: PLY3190
+    severity: error
+    exit: OracleFailure
+    title: JVM oracle failed
+    message: "JVM oracle failed for '<export>': <cause>"
+    rule: jvm.oracle
+    area: jvm
+    owner: "#843"
+    surfaces: the diagnostics of JvmOracle and JvmVerifyRunner for a fixture that does not compile, a harness that ends with a code of its own, a limit hit, or a load with no verdict
+  - code: PLY3191
+    severity: error
+    exit: OracleFailure
+    title: JVM harness cannot invoke the export
+    message: "the JVM harness cannot invoke '<export>': parameter <index> has type <descriptor>"
+    rule: jvm.harness
+    area: jvm
+    owner: "#843"
+    surfaces: the diagnostics of JvmOracle for an instance or generic method, an object, String or multi-dimensional array parameter
+  - code: PLY3192
+    severity: error
+    exit: TargetBuildFailure
+    title: the JVM rejects a class
+    message: "the JVM rejects class '<name>': <error class>: <message>"
+    rule: jvm.verify
+    area: jvm
+    owner: "#843"
+    surfaces: JvmVerifyReport.Diagnostics, for a class that fails verification or is malformed under java -Xverify:all
   - code: PLY3400
     severity: error
     exit: InvalidSource

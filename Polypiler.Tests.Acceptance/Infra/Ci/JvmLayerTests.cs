@@ -217,6 +217,24 @@ public sealed class JvmLayerTests {
     return home;
   }
 
+  /// <summary>The disassembler of the JVM oracle (#843) is found where the launcher is: beside <c>javac</c>; a JDK without it is <c>PLY0021</c>.</summary>
+  [Test]
+  public void Javap_IsTheDisassemblerBesideTheJdksJavac() {
+    var home = FakeJdk(withJava: true);
+    try {
+      var commands = new JvmCommands(new JdkOnly(Path.Combine(home, "bin", "javac")));
+      var missing = commands.Toolchains.Resolve(JvmCommands.Javap);
+      File.WriteAllText(Path.Combine(home, "bin", "javap"), "");
+      Assert.Multiple(() => {
+        Assert.That(missing.Problem!.Code, Is.EqualTo("PLY0021"));
+        Assert.That(missing.Problem.Message, Does.Contain("has no javap launcher"));
+        Assert.That(new JvmCommands(new JdkOnly(Path.Combine(home, "bin", "javac"))).Toolchains.Resolve(JvmCommands.Javap).Executable, Is.EqualTo(Path.Combine(home, "bin", "javap")));
+      });
+    } finally {
+      Directory.Delete(home, true);
+    }
+  }
+
   [Test]
   public void Java_IsTheLauncherBesideTheJdksJavac() {
     var home = FakeJdk(withJava: true);

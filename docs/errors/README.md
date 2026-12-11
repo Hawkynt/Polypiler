@@ -484,6 +484,9 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY3150](PLY3150.md) | error | 3 (UnsupportedConstruct) | `<detail>` | #831 |
 | [PLY3151](PLY3151.md) | error | 3 (UnsupportedConstruct) | `<detail>` | #831 |
 | [PLY3152](PLY3152.md) | error | 3 (UnsupportedConstruct) | `<detail>` | #831 |
+| [PLY3190](PLY3190.md) | error | 7 (OracleFailure) | `JVM oracle failed for '<export>': <cause>` | #843 |
+| [PLY3191](PLY3191.md) | error | 7 (OracleFailure) | `the JVM harness cannot invoke '<export>': parameter <index> has type <descriptor>` | #843 |
+| [PLY3192](PLY3192.md) | error | 6 (TargetBuildFailure) | `the JVM rejects class '<name>': <error class>: <message>` | #843 |
 
 ## PLY3400–PLY3499 · mos65xx
 
