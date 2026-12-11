@@ -145,6 +145,21 @@ entry of that branch. Points compare by the identity of the block node, not by r
   `KnownBitsAnalysis.Key` through the analysis manager. The tests hold every transfer function against
   every member of every pair of abstract operands at width 4, and the facts against 10 000 seeded random
   functions (seed 303) in the interpreter.
+- `CongruenceAnalysis` (`Polypiler.Core.Analysis.Congruence`, #84) knows, for every integer variable, a
+  modulus and a residue: `Congruence(Modulus, Residue)` says the value, read as unsigned, satisfies
+  `v ≡ Residue (mod Modulus)`; modulus 1 is `Unknown`, 0 a constant. Join is the smallest coset holding
+  both (`gcd(m1, m2, |r1 − r2|)`), meet the Chinese remainder theorem, so a loop head settles without
+  widening. Sums, differences and products follow Granger (1989), a shift left by a constant is a product
+  with `2^k`, a mask with `k` low zero bits gives `(2^k, 0)`, an unsigned remainder by a divisor of the
+  modulus a constant, a truncation keeps `gcd(m, 2^n)`. An operation the range analysis does not prove free
+  of wrapping in the unsigned view - a checked unsigned one never wraps - keeps only `gcd(m, 2^w)`: a
+  congruence modulo a power of two survives wrapping, any other does not. The edges of `v % c == k`
+  (unsigned) and `(v & (2^j − 1)) == k` meet `v` with `(c, k)` and `(2^j, k)`; an equality whose residues
+  modulo the gcd of the moduli differ is decided `False`. Signed division and remainder are not modelled.
+  `ValueFacts.CongruenceAt` asks through the facade and `CongruenceAnalysis.Key` through the analysis
+  manager. The tests hold every transfer function against every member of every pair of facts with a
+  modulus of at most 12 at width 6, the lattice laws on those facts, and the facts against 10 000 seeded
+  random functions (seed 304) in the interpreter.
 - `ScalarEvolution` (`Polypiler.Core.Analysis.Scev`, #350) describes the loops of a function: an
   induction variable is one a loop writes exactly once, by `v = v ± s` or `v++` with an invariant `s`,
   directly in its body before any `continue`, or in an `IrFor`'s step. Read where a pass starts, it is an
