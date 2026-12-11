@@ -59,6 +59,31 @@ public sealed class AdrNumberingTests {
       : Is.EqualTo(new[] { $"PLY0075: ADR file {file} lies outside the block 0300–0399 of its area 'legalization'" }));
   }
 
+  /// <summary>The edges of the recognition block and other areas of the legalization block (#2193, #2198): inside accepted, outside refused.</summary>
+  [TestCase(301, "legalization", null)]
+  [TestCase(399, "optimization", null)]
+  [TestCase(400, "recognition", null)]
+  [TestCase(499, "recovery", null)]
+  [TestCase(500, "recognition", "0400–0499")]
+  [TestCase(15, "recognition", "0400–0499")]
+  [TestCase(399, "recognition", "0400–0499")]
+  public void Record_AtTheEdgeOfItsBlock(int number, string area, string? block) {
+    using var tree = new CiTree();
+    var file = $"{number:D4}-edge.md";
+    tree.Write($"docs/adr/{file}", $"# ADR {number:D4} - Edge\n\nArea: {area}\n").Write("docs/adr/README.md", $"| [{number:D4}]({file}) | Edge |\n");
+    Assert.That(Check(tree), block is null ? Is.Empty : Is.EqualTo(new[] { $"PLY0075: ADR file {file} lies outside the block {block} of its area '{area}'" }));
+  }
+
+  /// <summary>Two records of one number are one finding that names both (#2198).</summary>
+  [Test]
+  public void TwoRecords_OfOneNumber_AreReported() {
+    using var tree = new CiTree();
+    tree.Write("docs/adr/0300-one.md", "# ADR 0300 - One\n\nArea: legalization\n")
+      .Write("docs/adr/0300-two.md", "# ADR 0300 - Two\n\nArea: legalization\n")
+      .Write("docs/adr/README.md", "| [0300](0300-one.md) | One |\n| [0300](0300-two.md) | Two |\n");
+    Assert.That(Check(tree), Is.EqualTo(new[] { "PLY0075: ADR number 0300 is used by 0300-one.md and 0300-two.md" }));
+  }
+
   [Test]
   public void NoIndex_ListsNothing() {
     using var tree = new CiTree();

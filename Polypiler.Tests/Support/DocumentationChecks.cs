@@ -73,6 +73,39 @@ internal static class DocumentationChecks {
     return missing;
   }
 
+  /// <summary>The texts of the Markdown headings of a text, without their <c>#</c> marks, in order.</summary>
+  public static List<string> Headings(string markdown)
+    => [.. Regex.Matches(markdown, @"(?m)^#{1,6} +(.+?)\s*$").Select(match => match.Groups[1].Value)];
+
+  /// <summary>
+  /// The first cells of the rows of the first table below a heading, header and separator left out; empty
+  /// when the heading or its table is missing. The table ends at the first line that is not a row.
+  /// </summary>
+  public static List<string> TableRows(string markdown, string heading) {
+    var lines = markdown.Replace("\r\n", "\n").Split('\n');
+    var start = Array.FindIndex(lines, line => Regex.IsMatch(line, @"^#{1,6} +" + Regex.Escape(heading) + @"\s*$"));
+    if (start < 0)
+      return [];
+
+    var rows = new List<string>();
+    var index = Array.FindIndex(lines, start + 1, line => line.StartsWith('|') || line.StartsWith('#'));
+    if (index < 0 || lines[index].StartsWith('#'))
+      return rows;
+
+    // The header and the separator under it.
+    for (index += 2; index < lines.Length && lines[index].StartsWith('|'); ++index)
+      rows.Add(lines[index].Split('|')[1].Trim());
+
+    return rows;
+  }
+
+  /// <summary>Every expected row the rows lack, as <c>missing row X</c>, and every row given more than once, as <c>duplicate row X</c>.</summary>
+  public static List<string> RowErrors(IReadOnlyList<string> rows, IEnumerable<string> expected) {
+    var errors = expected.Where(row => !rows.Contains(row)).Select(row => "missing row " + row).ToList();
+    errors.AddRange(rows.GroupBy(row => row).Where(group => group.Count() > 1).Select(group => "duplicate row " + group.Key));
+    return errors;
+  }
+
   private static string RepositoryRoot([CallerFilePath] string source = "")
     => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(source)!, "..", ".."));
 
