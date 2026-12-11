@@ -66,6 +66,12 @@ public static partial class PerlEmitter {
           this.EmitFieldStoreStatement(fieldStore, text, indent);
           break;
 
+        case IrExprStmt { Expression: IrArrayLoad or IrFieldLoad or IrCollection { Op: IrCollectionOp.ListGet } } check:
+          // A load kept only for its check, as a reference local's place form writes it; the empty
+          // list assignment keeps perl from warning of an element in void context.
+          text.Append(pad).Append("() = ").Append(this.EmitExpr(check.Expression)).Append(";\n");
+          break;
+
         case IrExprStmt exprStmt:
           text.Append(pad).Append(this.EmitExpr(exprStmt.Expression)).Append(";\n");
           break;
