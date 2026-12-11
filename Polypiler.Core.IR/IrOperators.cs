@@ -49,6 +49,10 @@ public static class IrOperators {
   /// <param name="arguments">The types of the arguments, in order.</param>
   /// <returns><see langword="true"/> when the operation applies.</returns>
   public static bool Accepts(IrIntrinsicOp op, IrType result, IReadOnlyList<IrType> arguments) {
+    // The packed loads and stores of #377.
+    if (IrPackedFields.Accepts(op, result, arguments) is { } packed)
+      return packed;
+
     // The bounded pointers, a stackalloc into a pointer among them.
     if (IrPointers.Accepts(op, result, arguments) is { } pointer)
       return pointer;

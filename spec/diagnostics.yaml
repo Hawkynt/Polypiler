@@ -896,6 +896,24 @@ codes:
     area: ir
     owner: "#375"
     surfaces: "IrVerifier.Verify, for a BitCast to bool or a BCD byte (BitCastValidated checks the pattern and traps InvalidCast), an overlay union field of such a type or of a pointer type (PtrToInt[expose] reads a pointer's address), and, in a module of aliasing(strict-c), a PointerLoad or PointerStore through a PointerCast or PointerReinterpret from an element of another representation that is neither a byte nor the same integer width"
+  - code: PLY0162
+    severity: error
+    exit: InvalidSource
+    title: bit field outside its unit
+    message: "bit field '<field>' (<bits> bits at offset <offset>) does not fit its <bits>-bit unit | bit fields '<field>' and '<field>' overlap"
+    rule: ir.packed.placement
+    area: ir
+    owner: "#377"
+    surfaces: "IrVerifier.Verify, for a field of a packed record or a PackedLoad, PackedStore or PackedStoreChecked whose bits reach past its storage unit, and for two fields of a packed record that share bits of one unit; a field never spans two units"
+  - code: PLY0163
+    severity: error
+    exit: InvalidSource
+    title: bit field width
+    message: "bit field width <width> is outside 1..<bits>"
+    rule: ir.packed.width
+    area: ir
+    owner: "#377"
+    surfaces: "IrVerifier.Verify, for a field of a packed record or a packed load or store of a width of 0 or of more bits than its unit or its own type has"
   - code: PLY0172
     severity: error
     exit: InternalError

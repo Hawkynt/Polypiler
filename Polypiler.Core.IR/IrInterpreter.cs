@@ -515,6 +515,9 @@ public static partial class IrInterpreter {
           var union = (Record)this.Place(store.Target, frame);
           OverlayStore(union, store.Field, store.Target.Type, this.Evaluate(store.Value, frame));
           return Flow.Next;
+        case IrFieldStore store when store.Target.Type.StructType?.Packing is not null:
+          PackedFieldStore((Record)this.Place(store.Target, frame), store.Field, store.Target.Type, this.Evaluate(store.Value, frame));
+          return Flow.Next;
         case IrFieldStore store:
           var place = (Record)this.Place(store.Target, frame);
           place.Fields[Position(store.Field, store.Target.Type)] = this.Evaluate(store.Value, frame);
@@ -583,6 +586,8 @@ public static partial class IrInterpreter {
           return Constant(constant.Type, constant.Value);
         case IrConstRef reference:
           return program.Constants[reference.Constant];
+        case IrIntrinsic { Op: IrIntrinsicOp.PackedLoad or IrIntrinsicOp.PackedStore or IrIntrinsicOp.PackedStoreChecked } intrinsic:
+          return this.Packed(intrinsic, frame)!;
         case IrIntrinsic intrinsic when IrPointers.IsPointerNode(intrinsic):
           return this.Pointer(intrinsic, frame)!;
         case IrIntrinsic { Op: IrIntrinsicOp.BitCast or IrIntrinsicOp.BitCastValidated or IrIntrinsicOp.PointerReinterpret } intrinsic:
@@ -656,6 +661,8 @@ public static partial class IrInterpreter {
           return this.ObjectField(load, frame);
         case IrFieldLoad load when load.Target.Type.StructType?.Overlay is not null:
           return OverlayField((Record)this.Place(load.Target, frame), load.Field, load.Target.Type);
+        case IrFieldLoad load when load.Target.Type.StructType?.Packing is not null:
+          return PackedFieldOf((Record)this.Place(load.Target, frame), load.Field, load.Target.Type);
         case IrFieldLoad load:
           return Copied(((Record)this.Place(load.Target, frame)).Fields[Position(load.Field, load.Target.Type)]);
         case IrStructEquals equality:

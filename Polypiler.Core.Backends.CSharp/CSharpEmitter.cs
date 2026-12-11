@@ -159,6 +159,10 @@ public static partial class CSharpEmitter {
     var overlays = IrOverlays.Of(module);
     if (overlays.Count > 0)
       return [.. overlays.Select(name => InexpressibleDescriptor.At($"'bit cast or overlay union' cannot be expressed in C# profile '{profile.Name}'") with { Cause = $"in {name}" })];
+    // The packed records and packed loads and stores of #377 have no target form yet (docs/reference/packed-bit-fields.md).
+    var packed = IrPackedFields.Of(module);
+    if (packed.Count > 0)
+      return [.. packed.Select(name => InexpressibleDescriptor.At($"'packed bit field' cannot be expressed in C# profile '{profile.Name}'") with { Cause = $"in {name}" })];
 
     var table = capabilities ?? CSharpCapabilities.Default;
     var unknown = new List<string>();

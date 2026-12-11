@@ -65,6 +65,10 @@ public static partial class IrModuleFormat {
 
   /// <summary>The byte before the aliasing rule of a module other than <see cref="IrAliasing.Bytes"/> (<see cref="IrModule.Aliasing"/>), last.</summary>
   private const byte AliasingTable = 0xF7;
+  /// The byte that opens the table of packed records (<see cref="IrStructType.Packing"/>, #377), last, of a module
+  /// that declares any; a module without one has none, so its bytes are those it always had.
+  /// </summary>
+  private const byte PackedTable = 0xF6;
 
   /// <summary>The kinds of origin, as the byte before each origin says.</summary>
   private enum OriginKind : byte {
@@ -301,6 +305,7 @@ public static partial class IrModuleFormat {
       }
 
       this.Overlays(module);
+      this.PackedRecords(module);
     }
 
     /// <summary>The origins of a node, after <see cref="Located"/>.</summary>
@@ -1327,13 +1332,15 @@ public static partial class IrModuleFormat {
         if (reader.ReadBoolean())
           template.Define(this.Class(), this.Types(), [.. this.List(this.Template).OfType<IrGenericTemplate>()]);
 
-      return new IrModule(name, functions, constants) {
+      var module = new IrModule(name, functions, constants) {
         Types = [.. this._declarations.Take(owned)], Globals = [.. this._globals], Caveats = caveats, ForeignFunctions = this.ForeignFunctions(),
         Initializer = reader.ReadBoolean() ? reader.ReadString() : null,
         Sources = this.Sources(),
         DynamicSemantics = this.Semantics(),
         Aliasing = this.Overlays()
       };
+      this.PackedRecords();
+      return module;
     }
 
     /// <summary>The language of the semantics table, when the bytes go on with one; any other byte is left for the check of the end.</summary>

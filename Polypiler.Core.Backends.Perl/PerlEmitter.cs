@@ -152,6 +152,10 @@ public static partial class PerlEmitter {
     var overlays = IrOverlays.Of(module);
     if (overlays.Count > 0)
       return [.. overlays.Select(name => Diagnostic.Create(OperationUnsupported, null, "bit cast or overlay union") with { Cause = $"in {name}" })];
+    // The packed records and packed loads and stores of #377 have no target form yet (docs/reference/packed-bit-fields.md).
+    var packed = IrPackedFields.Of(module);
+    if (packed.Count > 0)
+      return [.. packed.Select(name => Diagnostic.Create(OperationUnsupported, null, "packed bit field") with { Cause = $"in {name}" })];
 
     var writer = new Writer(profile ?? PerlProfile.Default, options ?? PerlEmitOptions.Default);
     writer.EmitModule(module);

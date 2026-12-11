@@ -1176,7 +1176,29 @@ public enum IrIntrinsicOp {
   /// <see cref="IrTrap.InvalidCast"/> unless the place is aligned to the size of <c>U</c> in its region and a
   /// whole <c>U</c> lies in the region from it.
   /// </summary>
-  PointerReinterpret
+  PointerReinterpret,
+
+  /// <summary>
+  /// <c>(pointer, offset, width)</c>: the bit field of <c>width</c> bits from bit <c>offset</c> on, counted from
+  /// the least significant bit, of the storage unit a pointer to an unsigned integer points at (#377); a signed
+  /// result sign-extends the field. The unit is read once. Offset and width are constants that lie within the
+  /// unit (PLY0162, PLY0163).
+  /// </summary>
+  PackedLoad,
+
+  /// <summary>
+  /// <c>(pointer, value, offset, width)</c>: the unit a pointer points at with the field replaced by the lowest
+  /// <c>width</c> bits of the value, every other bit kept (<c>fit=wrap</c>). The unit is read once and then
+  /// written once, so a volatile unit sees one read and one write.
+  /// </summary>
+  PackedStore,
+
+  /// <summary>
+  /// <see cref="PackedStore"/> with <c>fit=trap</c>: a value the field cannot hold exactly - outside 0 to
+  /// 2^w-1 for an unsigned value, -2^(w-1) to 2^(w-1)-1 for a signed one - traps with an integer overflow
+  /// before the unit is read.
+  /// </summary>
+  PackedStoreChecked
 
 }
 
