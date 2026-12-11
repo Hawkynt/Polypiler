@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using Microsoft.Z3;
 using YamlDotNet.RepresentationModel;
 
@@ -134,7 +135,7 @@ public sealed class Z3Solver : ISmtSolver {
     // Parse directly into the solver: ParseSMTLIB2String's ASTVector conversion in 4.11.2
     // leaves temporary AST wrappers for finalization even when the returned array is disposed.
     solver.FromString(script);
-    var status = solver.Check();
+    var status = CheckWithin(context, solver, timeout);
     var spent = Spent(solver);
     switch (status) {
       case Status.UNSATISFIABLE:
@@ -143,8 +144,37 @@ public sealed class Z3Solver : ISmtSolver {
         return new(SmtStatus.Sat, ModelValues(solver, constants)) { Work = spent };
       default:
         var reason = solver.ReasonUnknown;
-        reason = spent >= work ? SmtAnswer.WorkReason : reason is "timeout" or "canceled" ? SmtAnswer.TimeoutReason : reason;
+        reason = spent >= work ? SmtAnswer.WorkReason : reason is "timeout" or "canceled" or "interrupted" ? SmtAnswer.TimeoutReason : reason;
         return new(SmtStatus.Unknown, new Dictionary<string, ulong>(), reason) { Work = spent };
+    }
+  }
+
+  /// <summary>How often the watchdog of <see cref="CheckWithin"/> interrupts a check that is past its time.</summary>
+  private static readonly TimeSpan _interruptEvery = TimeSpan.FromMilliseconds(10);
+
+  /// <summary>
+  /// Runs the check and interrupts it from its deadline on, again every <see cref="_interruptEvery"/>
+  /// until it returns. Z3's own timer alone does not bound the check: Z3 4.11.2 starts it before it
+  /// resets the cancellation of the check (<c>api_solver.cpp</c> constructs <c>scoped_timer</c> before
+  /// <c>scoped_rlimit</c>, whose <c>reslimit::push</c> sets <c>m_cancel = 0</c>), so a timer that fires
+  /// first, as a short limit on a loaded machine does, is lost and the check runs without a time limit
+  /// (#2045). An interrupt that comes too early is lost the same way, the next one is not. Z3 answers an
+  /// interrupted check <c>interrupted</c>, which the caller reads as a timeout like <c>timeout</c> and <c>canceled</c>.
+  /// </summary>
+  private static Status CheckWithin(Context context, Solver solver, TimeSpan timeout) {
+    var gate = new Lock();
+    var running = true;
+    var due = timeout <= TimeSpan.Zero ? TimeSpan.Zero : timeout.TotalMilliseconds >= int.MaxValue ? Timeout.InfiniteTimeSpan : timeout;
+    using var watchdog = new Timer(_ => {
+      lock (gate)
+        if (running)
+          context.Interrupt();
+    }, null, due, _interruptEvery);
+    try {
+      return solver.Check();
+    } finally {
+      lock (gate)
+        running = false;
     }
   }
 
