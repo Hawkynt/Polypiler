@@ -105,25 +105,30 @@ public static partial class CSharpEmitter {
     /// module reads it (#1897). C# warns of such a field (CS0414, CS0169), so it is not declared and a
     /// store into it only evaluates what it stores.
     /// </summary>
-    private bool WriteOnly(IrField field) => this.WriteOnlyFields.Contains(field);
+    private bool WriteOnly(IrField field) => this.WriteOnlyFields.Contains(field.Name);
 
-    private HashSet<IrField>? _writeOnly;
+    private HashSet<string>? _writeOnly;
 
-    private HashSet<IrField> WriteOnlyFields {
+    // By name: a generic class gives each of its uses fields of its own, so a load and the field a class
+    // declares need not be the same object. A name that some field the rule does not cover shares stays.
+    private HashSet<string> WriteOnlyFields {
       get {
         if (this._writeOnly is not null)
           return this._writeOnly;
 
-        var read = new HashSet<IrField>(ReferenceEqualityComparer.Instance);
+        var read = new HashSet<string>(System.StringComparer.Ordinal);
         var nodes = this._module.Functions.SelectMany(function => IrTree.Nodes(function.Body))
           .Concat(this._module.Globals.Where(global => global.Initializer is not null).SelectMany(global => IrTree.Nodes(global.Initializer!)));
         foreach (var node in nodes)
           if (node is IrFieldLoad load)
-            read.Add(load.Field);
+            read.Add(load.Field.Name);
 
-        return this._writeOnly = [.. this._module.Types.OfType<IrClassType>()
-          .Where(type => !type.IsLibrary && !type.IsRecord)
-          .SelectMany(type => type.Fields.Where(member => member.Visibility == IrVisibility.Private && type.PropertyOf(member) is null && !read.Contains(member)))];
+        var types = this._module.Types.OfType<IrClassType>().ToList();
+        bool Covered(IrClassType type, IrField member)
+          => !type.IsLibrary && !type.IsRecord && member.Visibility == IrVisibility.Private && type.PropertyOf(member) is null;
+        var kept = types.SelectMany(type => type.Fields.Where(member => !Covered(type, member)).Select(member => member.Name)).ToHashSet(System.StringComparer.Ordinal);
+        return this._writeOnly = [.. types.SelectMany(type => type.Fields.Where(member => Covered(type, member)).Select(member => member.Name))
+          .Where(name => !read.Contains(name) && !kept.Contains(name))];
       }
     }
 
