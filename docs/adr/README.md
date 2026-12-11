@@ -27,6 +27,7 @@ Probe programs and recorded output a record measured live under `docs/adr/eviden
 | [0013](0013-storage-references.md) | References to storage: by-reference parameters and reference locals, never values | accepted | [#1997](https://github.com/Hawkynt/Polypiler/issues/1997) |
 | [0014](0014-compatibility-contract.md) | The compatibility contract: which observable behaviour a translation keeps | accepted | [#1999](https://github.com/Hawkynt/Polypiler/issues/1999) |
 | [0030](0030-cipher-source-licence.md) | Cipher source licence and its lowest pin | accepted | [#588](https://github.com/Hawkynt/Polypiler/issues/588) |
+| [0061](0061-65c816-routine-oracle.md) | The routine-level oracle of the 65C816: the m65c816 core behind a driver process | accepted | [#1037](https://github.com/Hawkynt/Polypiler/issues/1037) |
 | [0300](0300-static-types-first.md) | Static types first, dynamic last: one inference framework, semantics tables per language, `object` plus helpers before `dynamic` | accepted | [#1577](https://github.com/Hawkynt/Polypiler/issues/1577) |
 | [1000](1000-grammar-described-frontends.md) | Grammar-described frontends: our own PEG generator, overlays per dialect, hand lexers as token sources | accepted | [#1578](https://github.com/Hawkynt/Polypiler/issues/1578) |
 | [1001](1001-lr-engine.md) | An LR engine beside the PEG generator: LR where an operator-precedence grammar meets a stateful lexer, committed PEG elsewhere | accepted | [#1676](https://github.com/Hawkynt/Polypiler/issues/1676) |
