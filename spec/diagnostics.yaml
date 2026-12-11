@@ -95,7 +95,7 @@ codes:
     rule: adr-0004.grammar
     area: infrastructure
     owner: INFRA-TOOLCHAINS
-    surfaces: "standard error of polypiler, alone, for a command line the grammar of ADR 0004 refuses (unknown option, option without its value, flag given a value, option given more than once, value outside its set, empty list element, missing required option, missing or surplus operand, no command), and of polypiler translate for a language it does not know or an option that does not apply to the languages chosen; standard error of polypiler-tooling toolchains, diagnostics and fuzz as '<command>: error PLY0003: <reason>', for fuzz also an unknown target and a corpus directory that is missing or empty; standard error of polypiler-tooling rebuild check for '--runs' below 2 or not a number, a missing '--output' or '-- <toolchain key>', an '--output' that is absolute or contains '..', and an '--input' that does not exist, and of rebuild compare for a directory that does not exist"
+    surfaces: "standard error of polypiler, alone, for a command line the grammar of ADR 0004 refuses (unknown option, option without its value, flag given a value, option given more than once, value outside its set, empty list element, missing required option, missing or surplus operand, no command), and of polypiler translate for a language it does not know or an option that does not apply to the languages chosen; standard error of polypiler-tooling toolchains, diagnostics and fuzz as '<command>: error PLY0003: <reason>', for fuzz also an unknown target and a corpus directory that is missing or empty; standard error of polypiler-tooling rebuild check for '--runs' below 2 or not a number, a missing '--output' or '-- <toolchain key>', an '--output' that is absolute or contains '..', and an '--input' that does not exist, and of rebuild compare for a directory that does not exist; standard error of polypiler-tooling report dashboard for an unknown, repeated or missing option and a '--commit' that is not 40 lower-case hexadecimal digits"
   - code: PLY0004
     severity: error
     exit: EnvironmentError
@@ -104,7 +104,7 @@ codes:
     rule: io.read
     area: infrastructure
     owner: INFRA-TOOLCHAINS
-    surfaces: "standard error of polypiler-tooling toolchains validate and probe; standard error of polypiler as \"input '<path>' does not exist or is not readable\" for an input of the command line; standard error of polypiler-tooling ci as \"'<path>' cannot be read: <reason>\" for a workflow, category file, test listing, lock, changed-file list or test build it needs and cannot read; standard error of polypiler-tooling report capabilities as \"'<path>' cannot be read: the spec root does not exist\" or \"... the gate directory does not exist\"; standard error of polypiler-tooling report capability-matrix as \"'<path>' cannot be read: <reason>\" for a capability report it cannot read"
+    surfaces: "standard error of polypiler-tooling toolchains validate and probe; standard error of polypiler as \"input '<path>' does not exist or is not readable\" for an input of the command line; standard error of polypiler-tooling ci as \"'<path>' cannot be read: <reason>\" for a workflow, category file, test listing, lock, changed-file list or test build it needs and cannot read; standard error of polypiler-tooling report capabilities as \"'<path>' cannot be read: the spec root does not exist\" or \"... the gate directory does not exist\"; standard error of polypiler-tooling report capability-matrix as \"'<path>' cannot be read: <reason>\" for a capability report it cannot read; standard error of polypiler-tooling report dashboard as \"'<path>' cannot be read: the run tree does not exist\" or \"... the capability report does not exist\""
   - code: PLY0005
     severity: error
     exit: EnvironmentError
@@ -113,7 +113,7 @@ codes:
     rule: io.write
     area: infrastructure
     owner: CLI-FOUNDATION
-    surfaces: "standard error of polypiler for an output directory that is not empty without --force, and as \"output path '<path>' cannot be created: <reason>\" for one that is a file or cannot be created or written; standard error of polypiler-tooling report errors as \"the output directory '<path>' cannot be written: <reason>\" when the output directory cannot be created or a page cannot be written or deleted; standard error of polypiler-tooling fuzz run and fuzz minimize, in that form too, after the PLY0070 of a finding whose record under artifacts/fuzz/<target>/ cannot be written; standard error of polypiler-tooling report capabilities in that form when docs/capabilities.json or docs/capabilities.md cannot be written, leaving no partial file; standard error of polypiler-tooling report capability-matrix as \"the output '<path>' cannot be written: <reason>\" when the page cannot be written, leaving the previous page"
+    surfaces: "standard error of polypiler for an output directory that is not empty without --force, and as \"output path '<path>' cannot be created: <reason>\" for one that is a file or cannot be created or written; standard error of polypiler-tooling report errors as \"the output directory '<path>' cannot be written: <reason>\" when the output directory cannot be created or a page cannot be written or deleted; standard error of polypiler-tooling fuzz run and fuzz minimize, in that form too, after the PLY0070 of a finding whose record under artifacts/fuzz/<target>/ cannot be written; standard error of polypiler-tooling report capabilities in that form when docs/capabilities.json or docs/capabilities.md cannot be written, leaving no partial file; standard error of polypiler-tooling report capability-matrix as \"the output '<path>' cannot be written: <reason>\" when the page cannot be written, leaving the previous page; standard error of polypiler-tooling report dashboard as \"the output directory '<path>' cannot be written: <reason>\""
   - code: PLY0006
     severity: error
     exit: UsageError
@@ -399,7 +399,7 @@ codes:
     rule: spec.schema
     area: infrastructure
     owner: SPEC-META
-    surfaces: "standard error of polypiler-tooling spec validate as '<file>(<line>,<column>): error PLY0040: <message>', or one JSON line with --diagnostics json; standard error of polypiler-tooling report capabilities --check as 'docs/capabilities.json: <json pointer>: <message>' for a committed report that breaks spec/schemas/capabilities.schema.json; standard error of polypiler-tooling report capability-matrix as '<report>: <json pointer>: <message>' for a capability report the loader refuses for a reason other than a claim without evidence, or '<report>: not JSON: <reason>'; nothing is written"
+    surfaces: "standard error of polypiler-tooling spec validate as '<file>(<line>,<column>): error PLY0040: <message>', or one JSON line with --diagnostics json; standard error of polypiler-tooling report capabilities --check as 'docs/capabilities.json: <json pointer>: <message>' for a committed report that breaks spec/schemas/capabilities.schema.json; standard error of polypiler-tooling report capability-matrix as '<report>: <json pointer>: <message>' for a capability report the loader refuses for a reason other than a claim without evidence, or '<report>: not JSON: <reason>'; nothing is written; standard error of polypiler-tooling report dashboard as '<capabilities>: <json pointer>: <message>' for a capability report the loader refuses"
   - code: PLY0041
     severity: error
     exit: EnvironmentError
@@ -542,7 +542,7 @@ codes:
     rule: gates.record
     area: infrastructure
     owner: VER-GATES
-    surfaces: "the diagnostics of GateStore.Load, one per problem of a rejected gate record: evidence file missing, evidence hash differs, evidence kind '<k>' not accepted for this state, manifest state '<m>' is below '<required>', unknown state '<text>'; a record that is no JSON, fails spec/schemas/gate-record.schema.json or is named after another pair reads 'gate record '<file>': <reason>'"
+    surfaces: "the diagnostics of GateStore.Load, one per problem of a rejected gate record: evidence file missing, evidence hash differs, evidence kind '<k>' not accepted for this state, manifest state '<m>' is below '<required>', unknown state '<text>'; a record that is no JSON, fails spec/schemas/gate-record.schema.json or is named after another pair reads 'gate record '<file>': <reason>'; passed through by polypiler-tooling report dashboard for a record of any CI leg, and the dashboard is not written"
   - code: PLY0059
     severity: error
     exit: SemanticMismatch
@@ -739,10 +739,11 @@ codes:
     severity: error
     exit: EnvironmentError
     title: dashboard input invalid
-    message: "<reason>"
+    message: "dashboard evidence missing or stale: <reason>"
+    rule: dashboard.evidence
     area: infrastructure
     owner: INFRA-DASHBOARD
-    reserved: true
+    surfaces: "standard error of polypiler-tooling report dashboard, nothing written: 'no CI leg found in '<runs>'' for a run tree without a leg folder, 'leg '<folder>' has no run.json', 'leg '<folder>': run.json <JSON pointer>: <reason>' or '... run.json not JSON: <reason>' for a description that breaks spec/schemas/run-description.schema.json, 'leg '<leg>' ran commit <sha>' for a leg of another commit than --commit, 'two legs are named '<leg>'', and 'gate record '<folder>/gates/<file>' names commit <sha>, but leg '<leg>' ran <sha>' for a record of another commit than its leg"
   - code: PLY0091
     severity: error
     exit: EnvironmentError

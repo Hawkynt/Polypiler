@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Hawkynt/Polypiler/spec/schemas/run-description.schema.json",
+  "title": "CI run description",
+  "description": "run.json: what a CI leg of the corpus layer ran, uploaded beside its gate records by the workflow step 'describe run' and read by polypiler-tooling report dashboard (#637). The toolchain versions are those the toolchain probe reported.",
+  "type": "object",
+  "required": ["schemaVersion", "leg", "commit", "runId", "runUrl", "os", "finishedAt", "toolchains"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "leg": { "type": "string", "pattern": "^[a-z0-9]+-[a-z0-9]+$" },
+    "commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "runId": { "type": "string", "minLength": 1 },
+    "runUrl": { "type": "string", "pattern": "^https://" },
+    "os": { "type": "string", "minLength": 1 },
+    "finishedAt": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" },
+    "toolchains": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z0-9][a-z0-9.-]*$" },
+      "additionalProperties": { "type": "string", "minLength": 1 }
+    }
+  }
+}
