@@ -49,6 +49,7 @@ public static class Program {
       output.WriteLine($"       {Name} {DiagnosticsCommand.Verb} validate [--registry <path>]");
       output.WriteLine($"       {Name} {ErrorCatalogueCommand.Verb} {ErrorCatalogueCommand.Report} [--registry <file>] [--notes <dir>] [--out <dir>] [--check]");
       output.WriteLine($"       {Name} {ErrorCatalogueCommand.Verb} {ReportCapabilitiesCommand.Report} [--gates <dir>] [--spec <dir>] [--out <dir>] [--commit <sha>] [--check]");
+      output.WriteLine($"       {Name} {ErrorCatalogueCommand.Verb} {CapabilityMatrixCommand.Report} [--report <file>] [--out <file>] [--check]");
       output.WriteLine($"       {Name} {ErrorCatalogueCommand.Verb} {ShowcaseCommand.Report} [--examples <dir>] [--out <file>] [--polypiler <path>] [--targets <a,b,...>] [--check]");
       output.WriteLine($"       {Name} {SpecCommand.Verb} validate [--root <dir>] [--family <folder>] [--diagnostics text|json]");
       output.WriteLine($"       {Name} {SpecCommand.Verb} {SpecCommand.FeatureNames} [--check]");
@@ -101,6 +102,9 @@ public static class Program {
 
     if (args[0] == ErrorCatalogueCommand.Verb && args.Length > 1 && args[1] == ReportCapabilitiesCommand.Report)
       return ReportCapabilitiesCommand.Run(args[2..], output, error);
+
+    if (args[0] == ErrorCatalogueCommand.Verb && args.Length > 1 && args[1] == CapabilityMatrixCommand.Report)
+      return CapabilityMatrixCommand.Run(args[2..], output, error);
 
     if (args[0] == ErrorCatalogueCommand.Verb && args.Length > 1 && args[1] == ShowcaseCommand.Report)
       return ShowcaseCommand.Run(args[2..], output, error);

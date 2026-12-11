@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "generatedFrom": {
+    "commit": "1234567890abcdef1234567890abcdef12345678",
+    "gateRecords": 0
+  },
+  "states": [
+    "planned",
+    "parsed",
+    "lifted",
+    "recognized",
+    "proved",
+    "legalized",
+    "emitted",
+    "compiled",
+    "executed",
+    "verified",
+    "performance-validated"
+  ],
+  "pairs": [
+    {
+      "from": "csharp",
+      "sourceProfile": "net10",
+      "to": "csharp",
+      "targetProfile": "net10",
+      "state": "planned",
+      "fixtures": 0,
+      "evidence": null,
+      "limitations": []
+    }
+  ]
+}

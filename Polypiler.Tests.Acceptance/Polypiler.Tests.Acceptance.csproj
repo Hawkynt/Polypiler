@@ -66,6 +66,8 @@
     <Compile Include="..\Polypiler.Tests\Verification\Fuzzing\DemoTargets.cs" LinkBase="Infra\Support" />
     <Compile Include="..\Polypiler.Tests\Tooling\Integrity\GoldenTree.cs" LinkBase="Infra\Support" />
     <Compile Include="..\Polypiler.Tests\Tooling\Licensing\LicenceEffectTrees.cs" LinkBase="Infra\Support" />
+    <Compile Include="..\Polypiler.Tests\Tooling\Report\CapabilityMatrixFixtures.cs" LinkBase="Infra\Support" />
+    <Compile Include="..\Polypiler.Tests\Tooling\Report\CapabilityMatrixPage.cs" LinkBase="Infra\Support" />
     <Compile Include="..\Polypiler.Tests\BigInt\Support\*.cs" LinkBase="BigInt\Support" />
     <Compile Include="..\Polypiler.Tests\IR\Support\*.cs" LinkBase="IR\Support" />
     <Compile Include="..\Polypiler.Tests\MachineSemantics\Support\*.cs" LinkBase="MachineSemantics\Support" />
