@@ -58,7 +58,7 @@ public sealed class DecisionRecordContentTests {
 
   [Test]
   public void ParallelizationGuide_HasTheSixConditionsInOrder()
-    => Assert.That(Headings(Read("docs/architecture/PARALLELIZATION.md")).Where(ParallelizationConditions.Contains), Is.EqualTo(ParallelizationConditions));
+    => Assert.That(SectionHeadings(Read("docs/architecture/PARALLELIZATION.md")).Where(ParallelizationConditions.Contains), Is.EqualTo(ParallelizationConditions));
 
   [Test]
   public void MissingHeadings_NamesEachMissingSection()

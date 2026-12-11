@@ -160,13 +160,13 @@ internal static class DocumentationChecks {
   /// <summary>The six conditions of <c>docs/architecture/PARALLELIZATION.md</c> (#2246), each a section of its own.</summary>
   public static IReadOnlyList<string> ParallelizationConditions { get; } = ["Independence", "Exceptions", "Ordered effects", "Reductions", "Synchronization", "Placement"];
 
-  /// <summary>The section headings (<c>## …</c>) of a Markdown text, in order.</summary>
-  public static List<string> Headings(string markdown)
+  /// <summary>The section headings (<c>## …</c>, one level only, unlike <see cref="Headings"/>) of a Markdown text, in order.</summary>
+  public static List<string> SectionHeadings(string markdown)
     => [.. Regex.Matches(markdown, @"(?m)^## (.+?)\s*$").Select(match => match.Groups[1].Value)];
 
   /// <summary>The headings of <paramref name="required"/> that no section of a Markdown text has.</summary>
   public static List<string> MissingHeadings(string markdown, IEnumerable<string> required) {
-    var headings = Headings(markdown);
+    var headings = SectionHeadings(markdown);
     return [.. required.Where(heading => !headings.Contains(heading, StringComparer.Ordinal))];
   }
 

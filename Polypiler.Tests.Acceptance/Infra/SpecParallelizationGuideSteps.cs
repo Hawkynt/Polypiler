@@ -27,7 +27,7 @@ public sealed class SpecParallelizationGuideSteps {
   /// <summary>A copy of the guide whose section is renamed, so that no heading names it.</summary>
   [Given("^a fixture copy without \"([^\"]+)\"$")]
   public void CopyWithout(string heading) {
-    var text = Read(Guide);
+    var text = ReadLf(Guide);
     Assert.That(text, Does.Contain($"\n## {heading}\n"));
     this._text = text.Replace($"\n## {heading}\n", "\n## Something else\n");
   }
@@ -49,7 +49,7 @@ public sealed class SpecParallelizationGuideSteps {
     var expected = Regex.Matches(list, "\"([^\"]+)\"").Select(match => match.Groups[1].Value).ToArray();
     Assert.That(expected, Is.EqualTo(ParallelizationConditions));
     Assert.That(this._findings, Is.Empty);
-    Assert.That(Headings(this._text).Where(expected.Contains), Is.EqualTo(expected), "in this order");
+    Assert.That(SectionHeadings(this._text).Where(expected.Contains), Is.EqualTo(expected), "in this order");
   }
 
   [Then("^DocumentationChecks.LinkErrors returns no missing target for it and docs/README.md$")]
