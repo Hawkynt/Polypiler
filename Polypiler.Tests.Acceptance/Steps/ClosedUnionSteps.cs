@@ -6,6 +6,7 @@ using Polypiler.Core;
 using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.Backends.Go;
 using Polypiler.Core.Backends.JavaScript;
+using Polypiler.Core.Backends.Jvm;
 using Polypiler.Core.Backends.Python;
 using Polypiler.Core.IR;
 using Polypiler.Tests.Acceptance.Support;
@@ -44,11 +45,12 @@ public sealed class ClosedUnionSteps {
     this._module = new("Unions", [new IrFunction("F", true, IrType.Bool, [a, b], [], new IrBlock([new IrReturn(new IrBinary(IrBinaryOp.Equal, new IrLocalRef(a), new IrLocalRef(b)))]))]) { Types = [point] };
   }
 
-  [When("^the union module is checked for (csharp|javascript|python|go)$")]
+  [When("^the union module is checked for (csharp|javascript|python|go|jvm)$")]
   public void Checked(string backend) => this._problems = backend switch {
     "csharp" => CSharpEmitter.Check(this._module!, CSharpProfile.Default),
     "javascript" => JavaScriptEmitter.Check(this._module!, JavaScriptProfile.Default),
     "go" => GoEmitter.Check(this._module!, GoProfile.Default),
+    "jvm" => JvmEmitter.Check(this._module!, JvmProfile.Default),
     _ => PythonEmitter.Check(this._module!, PythonProfile.Default)
   };
 
