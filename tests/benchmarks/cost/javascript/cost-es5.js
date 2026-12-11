@@ -345,8 +345,8 @@ function size(form) {
   if (form.form !== "helper")
     return { size: bytes(form.statements.length > 0 ? form.statements + "\n" + form.result : form.result), allocations: form.allocations };
   return {
-    call: { size: bytes(form.result), allocations: 0 },
-    body: { size: form.helpers.map(function (helper) { return bytes(helper.toString()); }).reduce(function (a, b) { return a + b; }, 0), allocations: form.allocations }
+    call: { size: bytes(form.result), allocations: form.allocations },
+    body: { size: form.helpers.map(function (helper) { return bytes(helper.toString()); }).reduce(function (a, b) { return a + b; }, 0), allocations: 0 }
   };
 }
 
