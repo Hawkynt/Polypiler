@@ -75,7 +75,7 @@ public static class MsilEmitter {
     if (problems.Count > 0)
       return problems;
 
-    // No reference to storage is written yet: the C# frontend and the backends take them in step 2 of #1997 (ADR 0013).
+    // This target has no form of a reference to storage yet: C#, JavaScript and Python write them (#1997, ADR 0013).
     var references = IrReferences.Of(module);
     if (references.Count > 0)
       return [.. references.Select(function => Diagnostic.Create(UnsupportedConstruct, null, "reference to storage") with { Cause = $"function {function}" })];

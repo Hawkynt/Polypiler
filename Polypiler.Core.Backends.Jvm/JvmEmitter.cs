@@ -86,7 +86,7 @@ public static partial class JvmEmitter {
     if (volatiles.Count > 0 && (profile ?? JvmProfile.Default).MajorVersion < VarHandleMajorVersion)
       return [.. volatiles.Select(use => UnsupportedType.At($"type '{use.Type}' in function '{use.Function}' is not supported by the JVM backend"))];
 
-    // No reference to storage is written yet: the C# frontend and the backends take them in step 2 of #1997 (ADR 0013).
+    // This target has no form of a reference to storage yet: C#, JavaScript and Python write them (#1997, ADR 0013).
     var references = IrReferences.Of(module);
     if (references.Count > 0)
       return [.. references.Select(function => UnsupportedConstruct.At($"a reference to storage in function '{function}' is not supported by the JVM backend"))];

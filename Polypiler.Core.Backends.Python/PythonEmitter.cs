@@ -118,6 +118,9 @@ public static partial class PythonEmitter {
     ArgumentNullException.ThrowIfNull(passes);
     module = SequenceFusion.Run(module);
     var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "Python").Select(refusal => InexpressibleDescriptor.At(refusal))).Concat(IrCursors.Refusals(module, "Python").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
+    if (problems.Count == 0)
+      module = ReferenceLegalization.Exported(module);
+
     var writer = new Writer(profile, capabilities ?? PythonCapabilities.Standard, mode);
     var tree = problems.Count > 0 ? null : writer.Module(module);
     if (problems.Concat(writer.Problems).FirstOrDefault() is { } problem)
@@ -154,10 +157,13 @@ public static partial class PythonEmitter {
     if (volatiles.Count > 0)
       return [.. volatiles.Select(use => TypeUnsupportedDescriptor.At($"type '{use.Type}' has no Python representation in profile '{profile.Name}'") with { Cause = $"function {use.Function}" })];
 
-    // No reference to storage is written yet: the C# frontend and the backends take them in step 2 of #1997 (ADR 0013).
-    var references = IrReferences.Of(module);
-    if (references.Count > 0)
-      return [.. references.Select(function => InexpressibleDescriptor.At($"'reference to storage' cannot be expressed in Python profile '{profile.Name}'") with { Cause = $"function {function}" })];
+    // Python has no reference to storage: a parameter passed by reference is a box of two closures
+    // (#1997, ADR 0013), which a caller outside the module cannot pass to an exported function.
+    var exported = ReferenceLegalization.UnexportableReferences(module);
+    if (exported.Count > 0)
+      return [.. exported.Select(function => InexpressibleDescriptor.At($"'ref or out parameter of an exported function' cannot be expressed in Python profile '{profile.Name}'") with { Cause = $"function {function}" })];
+
+    module = ReferenceLegalization.Exported(module);
 
     // The bit casts, checked reinterpretations and overlay unions of #375 have no target form yet (docs/reference/overlays.md).
     var overlays = IrOverlays.Of(module);
