@@ -149,6 +149,24 @@ entry of that branch. Points compare by the identity of the block node, not by r
   `False` when every possible pointer leaves its region. A pointer bumped in a loop keeps its site but
   loses its offset to widening: narrowing by the loop's trip count is not done yet. The IR stores no
   pointer to memory and has no integer-to-pointer conversion, so those sources of the issue do not arise.
+- `FloatDomainAnalysis` (`Polypiler.Core.Analysis.FloatDomain`, #347) knows, for every `f32` and `f64`
+  variable, the IEEE 754 classes it may be in (NaN, the infinities, normal, subnormal and zero of each
+  sign), an interval of its numbers and whether they are integers (`FloatFact(Classes, Min, Max,
+  Integral)`), on every execution reaching a point. Every bound is rounded outward in the format of the
+  operation, with the exact sign of the rounding error where it is known. Constants are exact; `+`, `-`,
+  `*`, `/`, `%`, negation, `Abs`, `CopySign`, `Sqrt`, `FusedMultiplyAdd`, `Min`, `Max`, `MinNumber`,
+  `MaxNumber`, the roundings and the conversions between the formats move the facts; an integer converted to
+  a float has the range the range analysis knows at the point; the exponentials, `Cosh`, `Hypot` and `Acos`
+  are never negative; the other transcendentals are `Unknown`. Branches and loop heads join, loops widen.
+  The true edge of an ordered comparison makes both sides numbers and narrows a variable against the other
+  side; the false edge narrows only sides that cannot be NaN; class tests narrow the classes on both edges.
+  Ordered comparisons, `!=` and class tests are decided where the facts settle them; `IsNegative` of a
+  possible NaN is never decided, its sign bit is not known. `ValueFacts.FloatAt` asks through the facade,
+  `FloatDomainAnalysis.Key` through the analysis manager. An observed `f32` or `f64` value is an `IrConst`
+  of its bits, so `FactChecker` checks these facts too. The tests hold the class tables against every pair
+  of an 8-bit minifloat, the transfer functions against sampled numbers of both formats, and the facts
+  against seeded random functions (seed 316) in the interpreter; they port the cases of PB-Compiler's
+  `FpDomainSpecializationTests`.
 - `KnownBitsAnalysis` (`Polypiler.Core.Analysis.KnownBits`, #89) knows, for every integer and truth
   variable, the bits that are 0 and the bits that are 1 on every execution reaching a point
   (`KnownBits(Width, Zeros, Ones)`, the bits of a signed value those of its two's complement, a truth value

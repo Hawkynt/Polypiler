@@ -1,0 +1,16 @@
+Origin: https://github.com/Hawkynt/PB-Compiler/tree/0d73acbea185a2597357d53f7ce9acb44758ba76/PowerBasic.Compiler/Ir/Analysis
+Licence: LGPL-3.0-or-later
+
+FloatDomainAnalysis.cs takes its integer-backed facts from PB-Compiler, part of Hawkynt/PB-Compiler
+(https://github.com/Hawkynt/PB-Compiler), commit 0d73acbea185a2597357d53f7ce9acb44758ba76:
+
+  PowerBasic.Compiler/Ir/Analysis/FpDomainAnalysis.cs
+  PowerBasic.Compiler.Tests/Ir/FpDomainSpecializationTests.cs (the cases ported to FloatDomainAnalysisTests)
+
+PB-Compiler derives a finite interval, non-NaN and finite from the range of an integer converted to a
+floating-point value and carries it through simple affine arithmetic. The conversion keeps that source of
+facts, reading the range analysis at the point of the conversion, and widens it into a domain over the
+structured tree IR of IEEE 754 classes, intervals rounded outward in the format of each operation, and
+integrality, with transfer functions for the arithmetic, the conversions and the floating-point intrinsics
+and refinement on comparisons and class tests. PB-Compiler is licensed under the GNU Lesser General Public
+License, version 3 or later.
