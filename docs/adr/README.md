@@ -28,6 +28,7 @@ Probe programs and recorded output a record measured live under `docs/adr/eviden
 | [0014](0014-compatibility-contract.md) | The compatibility contract: which observable behaviour a translation keeps | accepted | [#1999](https://github.com/Hawkynt/Polypiler/issues/1999) |
 | [0030](0030-cipher-source-licence.md) | Cipher source licence and its lowest pin | accepted | [#588](https://github.com/Hawkynt/Polypiler/issues/588) |
 | [0032](0032-ncnn-provider-abi.md) | The NCNN provider ABI: our own C shim over ncnn's public C++ API, ncnn static inside, the shim dynamic to the crate | accepted | [#284](https://github.com/Hawkynt/Polypiler/issues/284) |
+| [0033](0033-ncnn-licence-clearance.md) | Licence clearance for the NCNN provider, the RIFE and IFRNet weights and the sample frames | proposed | [#285](https://github.com/Hawkynt/Polypiler/issues/285) |
 | [0061](0061-65c816-routine-oracle.md) | The routine-level oracle of the 65C816: the m65c816 core behind a driver process | accepted | [#1037](https://github.com/Hawkynt/Polypiler/issues/1037) |
 | [0300](0300-static-types-first.md) | Static types first, dynamic last: one inference framework, semantics tables per language, `object` plus helpers before `dynamic` | accepted | [#1577](https://github.com/Hawkynt/Polypiler/issues/1577) |
 | [0301](0301-runtime-synthesis.md) | Runtime synthesis in the middle end: backends declare primitives, representations, costs and conventions | accepted | [#2231](https://github.com/Hawkynt/Polypiler/issues/2231) |
