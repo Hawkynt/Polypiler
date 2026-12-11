@@ -1154,7 +1154,29 @@ public enum IrIntrinsicOp {
   /// and the length of the match and then of each group, -1 and 0 for a group that took part in no
   /// match; an empty array where nothing matches, or where <c>start</c> is past the subject.
   /// </summary>
-  RegexExec
+  RegexExec,
+
+  // The overlays of #375: docs/reference/overlays.md.
+
+  /// <summary>
+  /// <c>T → U</c>: the bits of a number or a truth value read as another type of the same storage width
+  /// (<see cref="IrOverlays.StorageBits"/>), every bit kept, a NaN's payload included. The destination has
+  /// no invalid bit pattern; <see cref="BitCastValidated"/> is the form for one that has.
+  /// </summary>
+  BitCast,
+
+  /// <summary>
+  /// <c>T → U</c>: <see cref="BitCast"/> to a type not every bit pattern is a value of - <c>bool</c>, a
+  /// <see cref="IrLogicalType.Bcd"/> byte - which traps <see cref="IrTrap.InvalidCast"/> for a pattern that is none.
+  /// </summary>
+  BitCastValidated,
+
+  /// <summary>
+  /// <c>(T*) → U*</c>: the same place read as another type, as <see cref="PointerCast"/>, checked: it traps
+  /// <see cref="IrTrap.InvalidCast"/> unless the place is aligned to the size of <c>U</c> in its region and a
+  /// whole <c>U</c> lies in the region from it.
+  /// </summary>
+  PointerReinterpret
 
 }
 
@@ -1420,5 +1442,13 @@ public sealed record IrModule(string Name, IReadOnlyList<IrFunction> Functions, 
   /// <see cref="Synthetic"/> (<see cref="SourceMapDiagnostics.MissingOrigin"/>); empty by default.
   /// </summary>
   public IReadOnlyList<SourceArtifact> Sources { get; init; } = [];
+
+  /// <summary>
+  /// Whether the source language allowed reading memory through a type other than the one it was stored as
+  /// (#375): <see cref="IrAliasing.Bytes"/> by default; <see cref="IrAliasing.StrictC"/> for C's effective-type
+  /// rule, under which the verifier refuses a load or store of a non-character type through a pointer cast from
+  /// an incompatible one (<see cref="IrVerifier.OverlayRefused"/>).
+  /// </summary>
+  public IrAliasing Aliasing { get; init; }
 
 }

@@ -73,6 +73,7 @@ public static partial class IrVerifier {
     Disposables(types, functions, diagnostics);
     Pointers(module, diagnostics);
     Volatiles(module, diagnostics);
+    Overlays(module, diagnostics);
     Timed(module, diagnostics);
 
     if (diagnostics.Count == 0)

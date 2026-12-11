@@ -91,6 +91,11 @@ public static partial class JvmEmitter {
     if (references.Count > 0)
       return [.. references.Select(function => UnsupportedConstruct.At($"a reference to storage in function '{function}' is not supported by the JVM backend"))];
 
+    // The bit casts, checked reinterpretations and overlay unions of #375 have no target form yet (docs/reference/overlays.md).
+    var overlays = IrOverlays.Of(module);
+    if (overlays.Count > 0)
+      return [.. overlays.Select(name => UnsupportedConstruct.At($"a bit cast or overlay union in '{name}' is not supported by the JVM backend"))];
+
     var emitter = new ModuleEmitter(module, profile ?? JvmProfile.Default, JvmEmitOptions.Default);
     return emitter.CheckOnly();
   }

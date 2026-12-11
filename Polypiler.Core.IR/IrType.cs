@@ -180,7 +180,13 @@ public enum IrLogicalType {
   Date,
 
   /// <summary>C#'s <c>char</c>: a <c>u16</c>, a UTF-16 code unit.</summary>
-  Char
+  Char,
+
+  /// <summary>
+  /// Packed binary-coded decimal, <c>bcd8</c> (#375): a <c>u8</c> of two decimal digits, one per nibble, so
+  /// that a byte with a nibble above 9 is no value of it.
+  /// </summary>
+  Bcd
 
 }
 

@@ -155,6 +155,11 @@ public static partial class CSharpEmitter {
     if (references.Count > 0)
       return [.. references.Select(function => InexpressibleDescriptor.At($"'reference to storage' cannot be expressed in C# profile '{profile.Name}'") with { Cause = $"function {function}" })];
 
+    // The bit casts, checked reinterpretations and overlay unions of #375 have no target form yet (docs/reference/overlays.md).
+    var overlays = IrOverlays.Of(module);
+    if (overlays.Count > 0)
+      return [.. overlays.Select(name => InexpressibleDescriptor.At($"'bit cast or overlay union' cannot be expressed in C# profile '{profile.Name}'") with { Cause = $"in {name}" })];
+
     var table = capabilities ?? CSharpCapabilities.Default;
     var unknown = new List<string>();
     foreach (var constant in module.Constants)

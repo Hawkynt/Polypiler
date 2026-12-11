@@ -45,6 +45,11 @@ public static partial class DosBatchEmitter {
     if (references.Count > 0)
       return ([], [.. references.Select(function => Diagnostic.Create(Unsupported, null, $"reference to storage in {function}"))]);
 
+    // The bit casts, checked reinterpretations and overlay unions of #375 have no target form yet (docs/reference/overlays.md).
+    var overlays = IrOverlays.Of(module);
+    if (overlays.Count > 0)
+      return ([], [.. overlays.Select(name => Diagnostic.Create(Unsupported, null, $"bit cast or overlay union in {name}"))]);
+
     try {
       var lowered = SequenceFusion.Run(module);
       var writer = new Writer(lowered);

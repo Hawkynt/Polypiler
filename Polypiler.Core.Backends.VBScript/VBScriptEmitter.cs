@@ -96,6 +96,11 @@ public static partial class VBScriptEmitter {
     if (references.Count > 0)
       return [.. references.Select(function => Diagnostic.Create(UnsupportedConstruct, null, "reference to storage") with { Cause = $"function {function}" })];
 
+    // The bit casts, checked reinterpretations and overlay unions of #375 have no target form yet (docs/reference/overlays.md).
+    var overlays = IrOverlays.Of(module);
+    if (overlays.Count > 0)
+      return [.. overlays.Select(name => Diagnostic.Create(UnsupportedConstruct, null, "bit cast or overlay union") with { Cause = $"in {name}" })];
+
     var writer = new Writer(profile ?? VBScriptProfile.Default, VBScriptEmitOptions.Default);
     writer.EmitModule(module);
     return writer.Problems;

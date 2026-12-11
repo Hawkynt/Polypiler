@@ -53,6 +53,10 @@ public static class IrOperators {
     if (IrPointers.Accepts(op, result, arguments) is { } pointer)
       return pointer;
 
+    // The bit casts and the checked reinterpretation of #375.
+    if (IrOverlays.Accepts(op, result, arguments) is { } overlay)
+      return overlay;
+
     // The stable sort and the range check of the sequence operations.
     if (IrSequenceOps.Accepts(op, result, arguments) is { } sequence)
       return sequence;
