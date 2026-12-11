@@ -351,12 +351,31 @@ public sealed partial class TranslateCommand : ICliCommand {
     if (UnusedBinding(module, options) is { } unused)
       return Refuse(context, unused);
 
-    var (optimized, applications, remarks) = Optimized(file, module, options, context, backend);
+    if (!Checked(() => Optimized(file, module, options, context, backend), context, out var optimizedResult))
+      return InternalError;
+
+    var (optimized, applications, remarks) = optimizedResult;
     if (options.TryGetValue(TypeReportOption, out var report) && !WriteTypeReport(report, optimized, frontend.Name, context))
       return (int)ExitCode.EnvironmentError;
     if (options.TryGetValue(RemarksOption, out var path) && !WriteReport(path, RemarkReport.Json(remarks), context))
       return (int)ExitCode.EnvironmentError;
     return Emit(optimized, options, context, backend, new Record(file, bytes, frontend.Name, caveats, applications, frontend.ImportBytes is not null));
+  }
+
+  /// <summary>
+  /// Runs a stage of the optimizer; a rule or pass that left a function the verifier rejects is the
+  /// internal error <c>PLY0353</c> (#157), reported, and nothing is written.
+  /// </summary>
+  /// <returns><see langword="false"/> when the stage failed the verifier.</returns>
+  internal static bool Checked<T>(Func<T> stage, CliContext context, out T result) {
+    try {
+      result = stage();
+      return true;
+    } catch (PassVerificationException failure) {
+      context.Report(failure.Diagnostic);
+      result = default!;
+      return false;
+    }
   }
 
   private static string ReadText(byte[] bytes) {
@@ -441,12 +460,15 @@ public sealed partial class TranslateCommand : ICliCommand {
     var result = Optimizer.Run(specialized.Module, new OptimizerOptions {
       Level = LevelOf(options)!.Value,
       Disabled = disabled,
-      Target = backend.Target,
+      Target = backend.Target.Legalized(probe => backend.Lower(probe, options), probe => backend.Check(probe, options).Count == 0),
       Contract = ContractOf(options),
-      Prover = new Polypiler.Core.Verification.Proofs.SmtRecognitionProver()
+      Prover = new Polypiler.Core.Verification.Proofs.SmtRecognitionProver(),
+      // A function a rule changed is checked again (#157); a module the frontend left invalid is the backend's to refuse, not a rule's fault.
+      Verify = IrVerifier.Verify(specialized.Module).Count == 0
     });
     IReadOnlyList<RuleApplication> applications = [.. specialized.Applications, .. result.Applications];
     ReportRuleFailures(result, context);
+    ReportStops(result, context);
     if (options.ContainsKey(ExplainOpt)) {
       foreach (var application in specialized.Applications)
         context.Note($"{file}: opt {application}");
@@ -465,6 +487,15 @@ public sealed partial class TranslateCommand : ICliCommand {
   internal static void ReportRuleFailures(OptimizationResult result, CliContext context) {
     foreach (var failure in result.Remarks.OfType<RefusedRemark>().Where(remark => remark.Reason == RefusalReason.Error))
       context.Report(Diagnostic.Create(OptimizerDiagnostics.RuleFailed, null, failure.Rule, failure.Site, failure.Detail));
+  }
+
+  /// <summary>
+  /// Reports every stage that ended before its fixed point as the warning <c>PLY0352</c> (#157): the
+  /// output is valid and written, but the optimizer was cut short by its cap or a function's budget.
+  /// </summary>
+  internal static void ReportStops(OptimizationResult result, CliContext context) {
+    foreach (var stop in result.Stops)
+      context.Report(Diagnostic.Create(OptimizationStop.Descriptor, null, stop));
   }
 
   /// <summary>The semantics tables of the dynamic languages, by the language a module names (<see cref="IrModule.DynamicSemantics"/>) and by the source language of the command.</summary>
@@ -566,13 +597,17 @@ public sealed partial class TranslateCommand : ICliCommand {
     // callee no longer in it. A module the verifier rejects gets no pass: the backend says why it
     // cannot be written, as it would of the passes' result.
     var disabled = options.TryGetValue(DisableOpt, out var names) ? names.Split(',').ToHashSet() : [];
-    var passes = IrVerifier.Verify(module).Count > 0 ? new OptimizationResult(module, [])
-      : IrPassPipeline.Default.Run(module, new OptimizerOptions {
-        Level = LevelOf(options) ?? OptimizationLevel.Default,
-        Roots = context.Layout?.Tests.ToHashSet(StringComparer.Ordinal) ?? [],
-        Disabled = disabled
-      });
+    var verified = IrVerifier.Verify(module).Count == 0;
+    if (!Checked(() => verified ? IrPassPipeline.Default.Run(module, new OptimizerOptions {
+      Level = LevelOf(options) ?? OptimizationLevel.Default,
+      Roots = context.Layout?.Tests.ToHashSet(StringComparer.Ordinal) ?? [],
+      Disabled = disabled,
+      Verify = true
+    }) : new OptimizationResult(module, []), context, out var passes))
+      return InternalError;
+
     module = passes.Module;
+    ReportStops(passes, context);
     var problems = backend.Check(module, options);
     if (problems.Count > 0) {
       foreach (var problem in problems)

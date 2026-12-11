@@ -590,7 +590,7 @@ public sealed class IrPassTests {
   [Test]
   public void Pipeline_StopsAtAPassThatBreaksTheTypes() {
     var pipeline = new IrPassPipeline([new Breaking()]);
-    Assert.That(() => pipeline.Run(Everything(), new OptimizerOptions { Verify = true }), Throws.InvalidOperationException.With.Message.Contains("O9999"));
+    Assert.That(() => pipeline.Run(Everything(), new OptimizerOptions { Verify = true }), Throws.TypeOf<PassVerificationException>().With.Message.Contains("O9999"));
   }
 
   /// <summary>A pass that makes <c>F</c> return a truth value.</summary>
