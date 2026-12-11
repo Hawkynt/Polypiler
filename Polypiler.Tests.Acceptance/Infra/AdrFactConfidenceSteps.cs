@@ -26,7 +26,7 @@ public sealed class AdrFactConfidenceSteps {
 
   /// <summary>The record exists and states its area.</summary>
   [Given("^docs/adr holds the record with \"([^\"]+)\"$")]
-  public void RecordWithArea(string area) => Assert.That(Read(Record), Does.Contain("\n" + area + "\n"));
+  public void RecordWithArea(string area) => Assert.That(Read(Record).ReplaceLineEndings("\n"), Does.Contain("\n" + area + "\n"));
 
   /// <summary>Checks the numbering of every record of the repository.</summary>
   [When("^AdrNumbering.Check runs over the repository$")]

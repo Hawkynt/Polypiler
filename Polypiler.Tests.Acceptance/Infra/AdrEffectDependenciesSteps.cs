@@ -24,7 +24,7 @@ public sealed class AdrEffectDependenciesSteps {
   /// <summary>The record exists and states its area and what it builds on.</summary>
   [Given("^docs/adr holds the record with \"([^\"]+)\" and \"Builds on: ([^\"]+)\"$")]
   public void RecordWithAreaAndBase(string area, string basis) {
-    var text = Read(Record);
+    var text = Read(Record).ReplaceLineEndings("\n");
     Assert.That(text, Does.Contain("\n" + area + "\n"));
     Assert.That(text, Does.Match(@"\| Builds on \| " + basis + @"\b"));
   }
