@@ -3241,6 +3241,33 @@ codes:
     area: msil
     owner: "#833"
     surfaces: standard error of polypiler translate --to msil; stops emission
+  - code: PLY3090
+    severity: error
+    exit: OracleFailure
+    title: CLR oracle failed
+    message: "CLR oracle failed for '<export>': <cause>"
+    rule: msil.oracle
+    area: msil
+    owner: "#867"
+    surfaces: the diagnostics of ClrOracle and IlVerifyRunner for a fixture that does not build, a harness that ends with a code of its own, a limit hit, or an ilverify run with no verdict
+  - code: PLY3091
+    severity: error
+    exit: TargetBuildFailure
+    title: ilverify rejects an assembly
+    message: "ilverify rejects '<assembly>': <method> at IL_<offset>: <message>"
+    rule: msil.ilverify
+    area: msil
+    owner: "#867"
+    surfaces: IlVerifyReport.Diagnostics, one per finding of ilverify
+  - code: PLY3092
+    severity: error
+    exit: OracleFailure
+    title: CLR harness cannot invoke the export
+    message: "the CLR harness cannot invoke '<export>': parameter <index> has type <type>"
+    rule: msil.harness
+    area: msil
+    owner: "#867"
+    surfaces: the diagnostics of ClrOracle for an instance or generic method, a string, a user type or a ref, out or in scalar parameter
   - code: PLY3100
     severity: error
     exit: InvalidSource

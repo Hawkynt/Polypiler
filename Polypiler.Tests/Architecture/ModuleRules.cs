@@ -58,14 +58,14 @@ public sealed record ProjectFile(string Name, IReadOnlyList<string> References) 
 
   /// <summary>
   /// Reads every project file below a directory. The <see cref="SkippedDirectories"/>, directories
-  /// whose name starts with a dot and the fixture tree <c>tests/fixtures</c> are not searched: what
-  /// lies there is data, not a project of the repository. A directory that vanishes while the walk
+  /// whose name starts with a dot, the fixture tree <c>tests/fixtures</c> and the harness sources of
+  /// <c>tests/support</c> are not searched: what lies there is data, not a project of the repository. A directory that vanishes while the walk
   /// runs is passed over, so the verdict depends only on the projects that stay (#2180).
   /// </summary>
   /// <param name="root">The directory to search.</param>
   /// <param name="entering">Called with each directory just before the walk lists it; lets a test remove one in that window.</param>
   public static IReadOnlyList<ProjectFile> Discover(string root, Action<string>? entering = null) {
-    var fixtures = Path.GetFullPath(Path.Combine(root, "tests", "fixtures"));
+    string[] outside = [Path.GetFullPath(Path.Combine(root, "tests", "fixtures")), Path.GetFullPath(Path.Combine(root, "tests", "support"))];
     var found = new List<ProjectFile>();
     var pending = new Stack<string>();
     pending.Push(Path.GetFullPath(root));
@@ -83,7 +83,7 @@ public sealed record ProjectFile(string Name, IReadOnlyList<string> References) 
       found.AddRange(files.Select(Read));
       foreach (var child in children) {
         var name = Path.GetFileName(child);
-        if (!name.StartsWith('.') && !SkippedDirectories.Contains(name) && child != fixtures)
+        if (!name.StartsWith('.') && !SkippedDirectories.Contains(name) && !outside.Contains(child))
           pending.Push(child);
       }
     }
