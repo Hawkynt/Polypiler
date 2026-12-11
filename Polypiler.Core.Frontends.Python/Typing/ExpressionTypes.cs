@@ -187,7 +187,7 @@ internal static class ExpressionTypes {
       return variable.Type;
 
     // A function of the import read as a value, which the subset check let through only as a callback (#1911).
-    if (scope.FunctionNamed(name) is { IsGenerator: false } function)
+    if (scope.FunctionNamed(name) is { } function)
       return FunctionValue(function);
 
     var id = name.Text("id")!;
