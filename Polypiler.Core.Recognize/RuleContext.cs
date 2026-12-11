@@ -35,6 +35,11 @@ public sealed record RuleTarget(bool RemainderFromQuotient) {
   /// check that refuses even the same function without the operation - a module that lacks an entry
   /// point, say - decides nothing, and neither does a legalization or a check that cannot take the
   /// function on its own: the operation counts as native. Each answer is asked once.
+  /// <para>
+  /// The translation asks the capability query of <c>Polypiler.Core.Legalize</c> instead (ADR 0302, #2200),
+  /// which this layer cannot reference; its Native answers are these, and this probe is what the query is
+  /// compared with until the gate goes (#2196).
+  /// </para>
   /// </summary>
   /// <param name="lower">The backend's legalization for the chosen profile.</param>
   /// <param name="accepts">The backend's check for the chosen profile, whether it can emit a legalized module; absent accepts every module.</param>

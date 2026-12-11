@@ -35,6 +35,7 @@ using Polypiler.Core.Frontends.VBScript;
 using Polypiler.Core.Frontends.VisualBasic;
 using Polypiler.Core.Frontends.VisualBasic.Net;
 using Polypiler.Core.IR;
+using Polypiler.Core.Legalize.Capabilities;
 using Polypiler.Core.Backends.CSharp.Passes;
 using Polypiler.Core.Backends.JavaScript.Passes;
 using Polypiler.Core.Backends.Python.Passes;
@@ -460,7 +461,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     var result = Optimizer.Run(specialized.Module, new OptimizerOptions {
       Level = LevelOf(options)!.Value,
       Disabled = disabled,
-      Target = backend.Target.Legalized(probe => backend.Lower(probe, options), probe => backend.Check(probe, options).Count == 0),
+      Target = backend.Target with { Native = CapabilityQuery(backend, options).Native },
       Contract = ContractOf(options),
       Prover = new Polypiler.Core.Verification.Proofs.SmtRecognitionProver(),
       // A function a rule changed is checked again (#157); a module the frontend left invalid is the backend's to refuse, not a rule's fault.
@@ -1004,6 +1005,29 @@ public sealed partial class TranslateCommand : ICliCommand {
   internal static IrModule Legalize(IrModule module, IReadOnlyDictionary<string, string> options) {
     var backend = _backends.First(candidate => candidate.Name == options[To]);
     return backend.Lower(backend.WritesMissingSets ? module : IrMissingSets.ToVariants(module), options);
+  }
+
+  /// <summary>
+  /// The capability query of the backend and the profile a command line names (ADR 0302): built once per
+  /// translation from the backend's legalization and check, which the optimizer asks what is native.
+  /// </summary>
+  /// <param name="options">The options: <c>--to</c> names the backend, <c>--profile</c> its profile.</param>
+  /// <returns>The query.</returns>
+  public static BackendCapabilityQuery CapabilityQuery(IReadOnlyDictionary<string, string> options)
+    => CapabilityQuery(_backends.First(candidate => candidate.Name == options[To]), options);
+
+  /// <summary>The legalization and the check a capability query probes with, for the backend and the profile of a command line.</summary>
+  /// <param name="options">The options, <c>--to</c> naming the backend.</param>
+  /// <returns>The legalization, and whether the check accepts a legalized module.</returns>
+  public static (Func<IrModule, IrModule> Lower, Func<IrModule, bool> Accepts) Probing(IReadOnlyDictionary<string, string> options)
+    => Probing(_backends.First(candidate => candidate.Name == options[To]), options);
+
+  private static (Func<IrModule, IrModule> Lower, Func<IrModule, bool> Accepts) Probing(Backend backend, IReadOnlyDictionary<string, string> options)
+    => (probe => backend.Lower(probe, options), probe => backend.Check(probe, options).Count == 0);
+
+  private static BackendCapabilityQuery CapabilityQuery(Backend backend, IReadOnlyDictionary<string, string> options) {
+    var (lower, accepts) = Probing(backend, options);
+    return BackendCapabilityQuery.For(lower, accepts);
   }
 
   internal static bool UsesExternalLinker(string target) => _backends.Any(backend => backend.Name == target && backend.LinksNativeExecutable);
