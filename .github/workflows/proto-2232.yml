@@ -24,12 +24,12 @@ jobs:
           sudo apt-get install -y -qq dosbox-x bc > /dev/null
           dpkg-query -W -f='dosbox-x ${Version}\n' dosbox-x
       - name: run
-        run: bash prototypes/batch/run-dosbox.sh prototypes/batch/out
+        run: bash prototypes/batch/run-dosbox.sh prototypes/batch/scripts
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: dosbox-x
-          path: prototypes/batch/out/
+          path: prototypes/batch/scripts/
 
   cmd:
     runs-on: windows-latest
@@ -40,9 +40,9 @@ jobs:
         shell: pwsh
         run: |
           cmd.exe /d /c ver
-          ./prototypes/batch/run-cmd.ps1 -Dir prototypes/batch/out
+          ./prototypes/batch/run-cmd.ps1 -Dir prototypes/batch/scripts
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: cmd
-          path: prototypes/batch/out/
+          path: prototypes/batch/scripts/
