@@ -73,6 +73,9 @@ internal static class DocumentationChecks {
     return missing;
   }
 
+  /// <summary>The text of a file of the repository with every line ending a line feed, as a checkout on any system gives it.</summary>
+  public static string ReadLf(string path) => Read(path).Replace("\r\n", "\n", StringComparison.Ordinal);
+
   /// <summary>The texts of the Markdown headings of a text, without their <c>#</c> marks, in order.</summary>
   public static List<string> Headings(string markdown)
     => [.. Regex.Matches(markdown, @"(?m)^#{1,6} +(.+?)\s*$").Select(match => match.Groups[1].Value)];

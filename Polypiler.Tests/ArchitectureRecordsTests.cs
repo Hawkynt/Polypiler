@@ -27,8 +27,8 @@ public sealed class ArchitectureRecordsTests {
   [TestCase("0400-recognition-and-selection.md", "recognition", 2193)]
   [TestCase("0302-capability-levels.md", "legalization", 2198)]
   public void Record_IsInItsArea_AndIndexedAsProposed(string file, string area, int issue) {
-    Assert.That(Read("docs/adr/" + file), Does.Match(@"\A[^\n]*\n\nArea: " + area + "\n"));
-    var row = Regex.Match(Read("docs/adr/README.md"), @"(?m)^\| \[\d{4}\]\(" + Regex.Escape(file) + @"\) \|[^|]+\| (?<status>[^|]+) \| (?<issue>[^|]+) \|$");
+    Assert.That(ReadLf("docs/adr/" + file), Does.Match(@"\A[^\n]*\n\nArea: " + area + "\n"));
+    var row = Regex.Match(ReadLf("docs/adr/README.md"), @"(?m)^\| \[\d{4}\]\(" + Regex.Escape(file) + @"\) \|[^|]+\| (?<status>[^|]+) \| (?<issue>[^|]+) \|$");
     Assert.That(row.Success, file);
     Assert.That(row.Groups["status"].Value.Trim(), Is.EqualTo("proposed"));
     Assert.That(row.Groups["issue"].Value, Does.Contain($"[#{issue}]"));
@@ -42,26 +42,26 @@ public sealed class ArchitectureRecordsTests {
   [TestCase("docs/architecture/SEMANTIC-RECOVERY.md")]
   [TestCase("docs/architecture/TARGETS.md")]
   [TestCase("spec/targets/README.md")]
-  public void ChangedDocument_LinksResolve(string path) => Assert.That(LinkErrors(path, Read(path)), Is.Empty);
+  public void ChangedDocument_LinksResolve(string path) => Assert.That(LinkErrors(path, ReadLf(path)), Is.Empty);
 
   [Test]
   public void Guides_PointAtTheRecord_AndDropTheGateSentence() {
-    var pipeline = Read("docs/architecture/PIPELINE.md");
+    var pipeline = ReadLf("docs/architecture/PIPELINE.md");
     Assert.That(pipeline, Does.Not.Contain("does not apply; `--explain-opt` reports it as"));
     Assert.That(pipeline, Does.Contain("../adr/0400-recognition-and-selection.md"));
-    Assert.That(Read("docs/architecture/SEMANTIC-RECOVERY.md"), Does.Contain("../adr/0400-recognition-and-selection.md"));
+    Assert.That(ReadLf("docs/architecture/SEMANTIC-RECOVERY.md"), Does.Contain("../adr/0400-recognition-and-selection.md"));
   }
 
   [Test]
   public void Targets_NamesTheSixLevels_AndLinksTheRecord() {
-    var targets = Read("docs/architecture/TARGETS.md");
+    var targets = ReadLf("docs/architecture/TARGETS.md");
     Assert.That(Headings(targets), Is.SupersetOf(Levels));
     Assert.That(targets, Does.Contain("../adr/0302-capability-levels.md"));
   }
 
   [Test]
   public void Targets_ListsEveryDimension_Once() {
-    var rows = TableRows(Read("docs/architecture/TARGETS.md"), ProfileHeading);
+    var rows = TableRows(ReadLf("docs/architecture/TARGETS.md"), ProfileHeading);
     Assert.That(RowErrors(rows, Dimensions), Is.Empty);
     Assert.That(rows, Is.EqualTo(Dimensions));
   }
@@ -69,7 +69,7 @@ public sealed class ArchitectureRecordsTests {
   /// <summary>Test design 5 of #2199: every dimension is stated for the source and for the target, or marked N/A with a reason.</summary>
   [Test]
   public void SourceProfile_StatesEveryDimension_ForBothSides() {
-    var targets = Read("docs/architecture/TARGETS.md");
+    var targets = ReadLf("docs/architecture/TARGETS.md");
     Assert.That(TableRows(targets, "The source is a profile too"), Is.EqualTo(Dimensions));
     var section = targets[targets.IndexOf("### The source is a profile too", StringComparison.Ordinal)..];
     foreach (var dimension in Dimensions) {
@@ -85,13 +85,13 @@ public sealed class ArchitectureRecordsTests {
 
   [Test]
   public void TargetYaml_HostByteOrder_IsExplainedAsTheRuntimesOrder() {
-    Assert.That(Read("docs/architecture/TARGETS.md"), Does.Contain("byteOrder: host").And.Contain("never means the machine Polypiler runs on"));
-    Assert.That(Read("spec/targets/README.md"), Does.Contain("It never names the machine Polypiler runs on"));
+    Assert.That(ReadLf("docs/architecture/TARGETS.md"), Does.Contain("byteOrder: host").And.Contain("never means the machine Polypiler runs on"));
+    Assert.That(ReadLf("spec/targets/README.md"), Does.Contain("It never names the machine Polypiler runs on"));
   }
 
   [Test]
   public void RowErrors_NameAMissingRow() {
-    var text = Read("docs/architecture/TARGETS.md");
+    var text = ReadLf("docs/architecture/TARGETS.md");
     var without = Regex.Replace(text, @"(?m)^\| Semantic contract \|[^\n]*\n", "", RegexOptions.None, TimeSpan.FromSeconds(1));
     Assert.That(without, Is.Not.EqualTo(text));
     Assert.That(RowErrors(TableRows(without, ProfileHeading), Dimensions), Is.EqualTo(new[] { "missing row Semantic contract" }));
@@ -99,7 +99,7 @@ public sealed class ArchitectureRecordsTests {
 
   [Test]
   public void RowErrors_NameADuplicateRow() {
-    var text = Read("docs/architecture/TARGETS.md");
+    var text = ReadLf("docs/architecture/TARGETS.md");
     var abi = Regex.Match(text, @"(?m)^\| ABI \|[^\n]*\n").Value;
     var twice = text.Replace(abi, abi + abi, StringComparison.Ordinal);
     Assert.That(RowErrors(TableRows(twice, ProfileHeading), Dimensions), Is.EqualTo(new[] { "duplicate row ABI" }));

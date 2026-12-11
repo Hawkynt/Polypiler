@@ -31,7 +31,7 @@ public sealed class ArchitectureRecordSteps(ScenarioWorkspace workspace) {
   [Given("^docs/adr holds the new record with the line " + StepText.Quoted + "$")]
   public void RecordWithLine(string line) {
     foreach (var path in Directory.GetFiles(Path.Combine(Root, "docs/adr"), "*.md").Order(StringComparer.Ordinal))
-      if (Regex.IsMatch(File.ReadAllText(path), @"\A[^\n]*\n\n" + Regex.Escape(line) + "\n"))
+      if (Regex.IsMatch(File.ReadAllText(path).Replace("\r\n", "\n", StringComparison.Ordinal), @"\A[^\n]*\n\n" + Regex.Escape(line) + "\n"))
         this._records.Add(Path.GetFileName(path));
 
     Assert.That(this._records, Is.Not.Empty, line);
@@ -52,7 +52,7 @@ public sealed class ArchitectureRecordSteps(ScenarioWorkspace workspace) {
   /// <summary>One of the records found has an index row with the status and the issue.</summary>
   [Then("^docs/adr/README.md lists the record with status " + StepText.Quoted + @" and issue #(\d+)$")]
   public void IndexRow(string status, int issue) {
-    var index = Read("docs/adr/README.md");
+    var index = ReadLf("docs/adr/README.md");
     var rows = this._records.Select(record => Regex.Match(index, @"(?m)^\| \[\d{4}\]\(" + Regex.Escape(record) + @"\) \|[^|]+\| (?<status>[^|]+) \| (?<issue>[^|]+) \|$"))
       .Where(row => row.Success).ToList();
     Assert.That(rows.Any(row => row.Groups["status"].Value.Trim() == status && row.Groups["issue"].Value.Contains($"[#{issue}]", StringComparison.Ordinal)),
@@ -78,7 +78,7 @@ public sealed class ArchitectureRecordSteps(ScenarioWorkspace workspace) {
   [When("^DocumentationChecks.LinkErrors runs over it$")]
   public void Links() {
     foreach (var path in this._documents)
-      this._linkErrors.AddRange(LinkErrors(path, Read(path)));
+      this._linkErrors.AddRange(LinkErrors(path, ReadLf(path)));
   }
 
   /// <summary>Every relative link resolves.</summary>
@@ -87,12 +87,12 @@ public sealed class ArchitectureRecordSteps(ScenarioWorkspace workspace) {
 
   /// <summary>The gate sentence of #2162 step A is gone from the pipeline guide.</summary>
   [Then("^PIPELINE.md no longer contains the sentence " + StepText.Quoted + "$")]
-  public void SentenceGone(string sentence) => Assert.That(Read("docs/architecture/PIPELINE.md"), Does.Not.Contain(StepText.Unescape(sentence)));
+  public void SentenceGone(string sentence) => Assert.That(ReadLf("docs/architecture/PIPELINE.md"), Does.Not.Contain(StepText.Unescape(sentence)));
 
   /// <summary>Every level is a heading of the targets guide.</summary>
   [Then("^the file contains the headings " + StepText.Quoted + ", " + StepText.Quoted + ", " + StepText.Quoted + ", " + StepText.Quoted + ", " + StepText.Quoted + " and " + StepText.Quoted + "$")]
   public void LevelHeadings(string first, string second, string third, string fourth, string fifth, string sixth)
-    => Assert.That(Headings(Read("docs/architecture/TARGETS.md")), Is.SupersetOf(new[] { first, second, third, fourth, fifth, sixth }));
+    => Assert.That(Headings(ReadLf("docs/architecture/TARGETS.md")), Is.SupersetOf(new[] { first, second, third, fourth, fifth, sixth }));
 
   /// <summary>A repository whose record 0015 names an area of another block.</summary>
   [Given(@"^a fixture repository whose record (\d{4}) says " + StepText.Quoted + "$")]

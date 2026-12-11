@@ -23,12 +23,12 @@ public sealed class TargetProfileDimensionSteps {
 
   /// <summary>The targets guide as it is.</summary>
   [Given("^docs/architecture/TARGETS.md after the change$")]
-  public void Targets() => this._text = Read("docs/architecture/TARGETS.md");
+  public void Targets() => this._text = ReadLf("docs/architecture/TARGETS.md");
 
   /// <summary>A copy of the targets guide without one row of the dimension table.</summary>
   [Given("^a fixture copy of TARGETS.md without the row " + StepText.Quoted + "$")]
   public void WithoutRow(string row) {
-    var text = Read("docs/architecture/TARGETS.md");
+    var text = ReadLf("docs/architecture/TARGETS.md");
     this._text = Regex.Replace(text, @"(?m)^\| " + Regex.Escape(row) + @" \|[^\n]*\n", "", RegexOptions.None, TimeSpan.FromSeconds(1));
     Assert.That(this._text, Is.Not.EqualTo(text));
   }
@@ -49,7 +49,7 @@ public sealed class TargetProfileDimensionSteps {
   [Then("^DocumentationChecks.LinkErrors returns no missing target for the file and for spec/targets/README.md$")]
   public void NoMissingTarget() {
     foreach (var path in new[] { "docs/architecture/TARGETS.md", "spec/targets/README.md" })
-      Assert.That(LinkErrors(path, Read(path)), Is.Empty, path);
+      Assert.That(LinkErrors(path, ReadLf(path)), Is.Empty, path);
   }
 
   /// <summary>The check names the row that is missing, and nothing else.</summary>
