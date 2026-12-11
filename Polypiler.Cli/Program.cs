@@ -13,8 +13,15 @@ namespace Polypiler.Cli;
 /// </summary>
 public static class Program {
 
-  /// <summary>Runs the command line and returns the process exit code.</summary>
-  public static int Main(string[] args) => Run(args, Console.Out, Console.Error);
+  /// <summary>
+  /// Runs the command line and returns the process exit code. A redirected stream gets UTF-8 without
+  /// a byte order mark: on Windows it would otherwise get the console's code page, and a character
+  /// such as the arrow of <c>search</c> would arrive as a substitute character.
+  /// </summary>
+  public static int Main(string[] args) => Run(args, Utf8WhenRedirected(Console.Out, Console.IsOutputRedirected, Console.OpenStandardOutput), Utf8WhenRedirected(Console.Error, Console.IsErrorRedirected, Console.OpenStandardError));
+
+  private static TextWriter Utf8WhenRedirected(TextWriter console, bool redirected, Func<Stream> open) =>
+    redirected ? TextWriter.Synchronized(new StreamWriter(open(), new System.Text.UTF8Encoding(false)) { AutoFlush = true }) : console;
 
   /// <summary>The commands of <c>polypiler</c>: the single place a command is registered.</summary>
   public static CommandRegistry CreateRegistry() {
