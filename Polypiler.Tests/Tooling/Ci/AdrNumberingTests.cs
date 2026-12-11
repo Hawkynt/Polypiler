@@ -42,6 +42,23 @@ public sealed class AdrNumberingTests {
     Assert.That(Check(tree), Does.Contain(problem));
   }
 
+  /// <summary>
+  /// The legalization block of ADR 0301 (#2231, test design 3): its first and last numbers are accepted,
+  /// the numbers just outside it are not.
+  /// </summary>
+  [TestCase(300, true)]
+  [TestCase(399, true)]
+  [TestCase(299, false)]
+  [TestCase(400, false)]
+  public void LegalizationRecord_AtTheEdgesOfItsBlock(int number, bool accepted) {
+    using var tree = new CiTree();
+    var file = $"{number:D4}-edge.md";
+    tree.Write($"docs/adr/{file}", $"# ADR {number:D4} - Edge\n\nArea: legalization\n").Write("docs/adr/README.md", $"| [{number:D4}]({file}) | Edge |\n");
+    Assert.That(Check(tree), accepted
+      ? Is.Empty
+      : Is.EqualTo(new[] { $"PLY0075: ADR file {file} lies outside the block 0300–0399 of its area 'legalization'" }));
+  }
+
   [Test]
   public void NoIndex_ListsNothing() {
     using var tree = new CiTree();
