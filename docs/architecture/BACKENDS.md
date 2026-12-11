@@ -151,6 +151,38 @@ anything is read or written, which a slice's own panics would report as an overf
 Under the trap policy `result` these return a `Result` instead of panicking, and `ply_trap(class)` makes
 the exception a trap of a class throws, with the class's default message (ADR 0008).
 
+## Runtime synthesis
+
+**Status:** decided by [ADR 0301](../adr/0301-runtime-synthesis.md); not implemented yet. The first
+migration is the integer arithmetic of the DOS Batch profile
+([#2233](https://github.com/Hawkynt/Polypiler/issues/2233), [#2234](https://github.com/Hawkynt/Polypiler/issues/2234)).
+
+The library above replaces an *operation* the profile lacks. A *feature* the profile lacks - classes
+and dispatch, closures, exceptions, coroutines, allocation, integers wider than the target's,
+arbitrary-precision integers, soft floating point, pointers, dynamic typing - is synthesized by the
+middle end too, never written by a backend. Legalization takes the features a module needs and gives
+each the first outcome that applies: **native** (the profile has it), **eliminated** (a proof shows it
+is not observable: no escape, no type test, one implementation), **synthesized** (the runtime library
+`Polypiler.Core.IR/Helpers/Runtime`, beside `Operations`, implements it in IR over the profile's
+primitives), **emulated** (a rung of the fallback ladder, reported as such) or **refused** with the
+backend's capability diagnostic. A synthesized feature keeps the source semantics exactly; one that
+cannot be synthesized exactly is refused, never approximated. The synthesized functions are IR, so
+inlining, folding, unrolling and dead-code removal make them the minimal runtime of the program.
+
+A backend declares four things per profile and writes no feature logic:
+
+| Declaration | What it states |
+| --- | --- |
+| Primitives (`IBackendPrimitives`) | the operations of the IR it computes natively, with their types |
+| Representations | how a value of each IR type is stored and moved |
+| Costs | `spec/targets/<language>/<profile>/cost.yaml` ([targets](TARGETS.md)) |
+| Output conventions | line length, identifiers, labels, file layout, encoding |
+
+The rule of [helpers that stay with a backend](#helpers-that-stay-with-a-backend) is unchanged: code
+that manipulates the target's own representation stays with the backend. The test is whether the
+helper could be written in IR over the primitives; if it could, it belongs to the library. The DOS
+Batch runtime, family by family, is the worked example of the record.
+
 ## Target passes
 
 A pass implements `ITargetPass<TTree, TProfile>` (`Polypiler.Core.Optimize.Target`): an optimization
