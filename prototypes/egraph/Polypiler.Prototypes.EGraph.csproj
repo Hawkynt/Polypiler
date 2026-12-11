@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The throw-away prototypes of the spike #2228; not part of Polypiler.slnx and never merged. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Polypiler.Core.IR\Polypiler.Core.IR.csproj" />
+    <ProjectReference Include="..\..\Polypiler.Core.Frontends.CSharp\Polypiler.Core.Frontends.CSharp.csproj" />
+    <ProjectReference Include="..\..\Polypiler.Core.Optimize\Polypiler.Core.Optimize.csproj" />
+    <ProjectReference Include="..\..\Polypiler.Core.Verification\Polypiler.Core.Verification.csproj" />
+  </ItemGroup>
+
+</Project>
