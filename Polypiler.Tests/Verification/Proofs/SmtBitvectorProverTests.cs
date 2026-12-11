@@ -376,12 +376,53 @@ public sealed class SmtBitvectorProverTests {
     });
   }
 
-  /// <summary>A query that runs out of time before its work is reported as out of time: the one verdict that depends on the machine.</summary>
-  [Test]
+  /// <summary>
+  /// No two factors below 2^32 multiply to the prime 2^61 - 1: the 64-bit form of <see cref="Factoring"/>.
+  /// Z3 4.11.2 had not shown it after 60 seconds and 20 million units, less than a two-hundredth of the
+  /// largest work budget, so no limit of these tests is met on any machine (#2045). The 32-bit query was not: Z3
+  /// answers it in about a second, and on a fast runner, or with its timer thread starved on a loaded
+  /// one, it answered before a limit of 1 ms took effect. A satisfiable 64-bit query is no better:
+  /// Z3 factors the product of the two largest 32-bit primes in under two seconds.
+  /// </summary>
+  private const string Unfactorable = "(declare-const x (_ BitVec 64))\n(declare-const y (_ BitVec 64))\n"
+    + "(assert (= (bvmul x y) #x1fffffffffffffff))\n(assert (bvugt x #x0000000000000001))\n(assert (bvugt y #x0000000000000001))\n"
+    + "(assert (bvult x #x0000000100000000))\n(assert (bvult y #x0000000100000000))\n(check-sat)";
+
+  /// <summary>
+  /// A query that runs out of time before its work is reported as out of time (#2045): the query cannot
+  /// be answered within the limit on any machine, and the work budget is the largest there is, which
+  /// Z3 needs far longer than the limit to spend. Run 100 times in a row, so that a verdict that
+  /// depends on the machine shows here and not as a rare red run elsewhere. On a loaded machine Z3's
+  /// own 1 ms timer fired before the check had reset its cancellation, and the check ran on for good;
+  /// the interrupts of <c>Z3Solver</c> end it.
+  /// </summary>
+  [Test, Repeat(100)]
   public void Z3_OutOfTimeBeforeItsWork_IsATimeout() {
-    var answer = new Z3Solver().Check(Factoring, ["x", "y"], uint.MaxValue, TimeSpan.FromMilliseconds(1));
+    var answer = new Z3Solver().Check(Unfactorable, ["x", "y"], uint.MaxValue, TimeSpan.FromMilliseconds(1));
     Assert.That((answer.Status, answer.Reason), Is.EqualTo((SmtStatus.Unknown, (string?)SmtAnswer.TimeoutReason)));
     Assert.That(answer.Work, Is.LessThan(uint.MaxValue));
+  }
+
+  /// <summary>A limit that has passed before Z3 starts, zero or negative, is the smallest limit Z3 takes, one millisecond: still a timeout (#2045).</summary>
+  [TestCase(0)]
+  [TestCase(-1)]
+  public void Z3_ALimitThatHasAlreadyPassed_IsATimeout(int milliseconds) {
+    var answer = new Z3Solver().Check(Unfactorable, ["x", "y"], uint.MaxValue, TimeSpan.FromMilliseconds(milliseconds));
+    Assert.That((answer.Status, answer.Reason), Is.EqualTo((SmtStatus.Unknown, (string?)SmtAnswer.TimeoutReason)));
+  }
+
+  /// <summary>A limit too long for a timer, up to the largest time span, leaves the check to its work budget (#2045).</summary>
+  [Test]
+  public void Z3_ALimitBeyondAnyTimer_IsNoLimit() {
+    var answer = new Z3Solver().Check(Unfactorable, ["x", "y"], 100_000, TimeSpan.MaxValue);
+    Assert.That((answer.Status, answer.Reason), Is.EqualTo((SmtStatus.Unknown, (string?)SmtAnswer.WorkReason)));
+  }
+
+  /// <summary>The same query with a work budget that runs out long before the time does is out of work, not out of time (#2045).</summary>
+  [Test]
+  public void Z3_OutOfWorkBeforeItsTime_IsNotATimeout() {
+    var answer = new Z3Solver().Check(Unfactorable, ["x", "y"], 100_000, TimeSpan.FromMinutes(1));
+    Assert.That((answer.Status, answer.Reason), Is.EqualTo((SmtStatus.Unknown, (string?)SmtAnswer.WorkReason)));
   }
 
   /// <summary>An answered query reports the work it spent, the same on every run.</summary>
