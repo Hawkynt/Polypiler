@@ -96,7 +96,7 @@ public sealed class CapabilityMatrixCommandTests {
   /// <summary>A claim with a reference but no fixture is unbacked too.</summary>
   [Test]
   public void AClaimWithoutFixtures_IsUnbacked() {
-    File.WriteAllText(this.At("zero.capabilities.json"), File.ReadAllText(PathOf("four-languages"))
+    File.WriteAllText(this.At("zero.capabilities.json"), File.ReadAllText(PathOf("four-languages")).ReplaceLineEndings("\n")
       .Replace("\"state\": \"compiled\",\n      \"fixtures\": 1", "\"state\": \"compiled\",\n      \"fixtures\": 0", StringComparison.Ordinal));
     var (exitCode, _, error) = this.Generate("zero");
     Assert.That((exitCode, error), Is.EqualTo((1, $"polypiler-tooling: error PLY0061: zero.capabilities.json: pair javascript/es2022 -> csharp/net10 claims 'compiled' without evidence{_newLine}")));
@@ -106,7 +106,7 @@ public sealed class CapabilityMatrixCommandTests {
   [TestCase("\"fixtures\": \"one\"")]
   [TestCase("\"samples\": 1")]
   public void AClaimWithoutACount_IsUnbacked(string replacement) {
-    File.WriteAllText(this.At("odd.capabilities.json"), File.ReadAllText(PathOf("four-languages"))
+    File.WriteAllText(this.At("odd.capabilities.json"), File.ReadAllText(PathOf("four-languages")).ReplaceLineEndings("\n")
       .Replace("\"state\": \"compiled\",\n      \"fixtures\": 1", "\"state\": \"compiled\",\n      " + replacement, StringComparison.Ordinal));
     Assert.That(this.Generate("odd").Error, Does.Contain("PLY0061: odd.capabilities.json: pair javascript/es2022 -> csharp/net10 claims 'compiled' without evidence"));
   }

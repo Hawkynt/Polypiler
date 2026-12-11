@@ -46,7 +46,7 @@ public static class CapabilityMatrixHtml {
     var states = Enum.GetValues<GateState>();
     var page = new StringBuilder();
     page.Append("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Polypiler capability matrix</title>\n<style>\n");
-    page.Append(Layout).Append('\n');
+    page.Append(Layout.ReplaceLineEndings("\n")).Append('\n');
     page.Append(StatePalette.Style(states.Select(GateStates.Name), selector => "td" + selector));
     foreach (var state in states) {
       var name = StatePalette.ClassOf(GateStates.Name(state));
