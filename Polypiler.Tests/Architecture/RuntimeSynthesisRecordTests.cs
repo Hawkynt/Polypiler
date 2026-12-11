@@ -21,7 +21,7 @@ public sealed class RuntimeSynthesisRecordTests {
   [TestCase("emulated", "virtual memory")]
   [TestCase("refused", "PLY2851")]
   public void EveryOutcome_HasAnExample(string outcome, string example) {
-    var item = Regex.Match(Read(Record), $@"(?ms)^   - \*\*{Regex.Escape(outcome)}\*\* — (?<text>.*?)(?=^   - \*\*|^\d+\. |\z)");
+    var item = Regex.Match(Read(Record).ReplaceLineEndings("\n"), $@"(?ms)^   - \*\*{Regex.Escape(outcome)}\*\* — (?<text>.*?)(?=^   - \*\*|^\d+\. |\z)");
     Assert.That(item.Success, Is.True, $"no outcome '{outcome}'");
     Assert.That(item.Groups["text"].Value, Does.Contain(example));
   }
@@ -29,7 +29,7 @@ public sealed class RuntimeSynthesisRecordTests {
   /// <summary>The worked example gives every runtime family of the DOS Batch backend one outcome of the record.</summary>
   [Test]
   public void WorkedExample_UsesOnlyTheOutcomesOfTheRecord() {
-    var rows = Regex.Matches(Read(Record), @"(?m)^\| [^|]+ \| (?<outcome>[^|]+) \| [^|]+ \|$")
+    var rows = Regex.Matches(Read(Record).ReplaceLineEndings("\n"), @"(?m)^\| [^|]+ \| (?<outcome>[^|]+) \| [^|]+ \|$")
       .Select(row => row.Groups["outcome"].Value.Trim())
       .SkipWhile(outcome => outcome != "Outcome").Skip(2).ToList();
     Assert.That(rows, Has.Count.GreaterThanOrEqualTo(10));

@@ -47,7 +47,7 @@ public sealed class RuntimeSynthesisRecordSteps {
   /// <summary>The section of BACKENDS.md links the record, and the link resolves.</summary>
   [Then("""^BACKENDS.md has the section "([^"]+)" linking the record$""")]
   public void SectionLinksTheRecord(string heading) {
-    var text = Read(Backends);
+    var text = Read(Backends).ReplaceLineEndings("\n");
     var section = Regex.Match(text, $@"(?ms)^## {Regex.Escape(heading)}\n(?<body>.*?)(?=^## |\z)");
     Assert.That(section.Success, Is.True, $"no section '## {heading}'");
     Assert.That(section.Groups["body"].Value, Does.Contain($"](../adr/{this._record})"));
