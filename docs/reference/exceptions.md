@@ -217,6 +217,7 @@ itself to Go; a panic is compared by its message, without the `runtime error: ` 
 | `IndexOutOfRangeException` (`IndexOutOfRange`) | Go's own `index out of range [i] with length n` |
 | `ArithmeticException` (`InvalidOperation`) | `"invalid operation"`: the sign of a NaN (`plySign`) |
 | `NullReferenceException` (`NullReference`) | Go's own `invalid memory address or nil pointer dereference` |
+| `InvalidCastException` (`InvalidCast`) | Go's own `interface conversion` error of a type assertion, `"invalid cast"` of the checked accessor of a union of scalars ([unions](unions.md)) |
 | a thrown library exception | its message, `panic("…")` |
 
 Handlers (`IrTry`) are not written yet (`PLY2160`); error results are #693.
