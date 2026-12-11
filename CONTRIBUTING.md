@@ -628,6 +628,11 @@ runner with the command lines of `Polypiler.Tests.Acceptance/Infra/Ci/PythonComm
 `PerlCommands.cs`: `python -I -B`, `unittest discover -s . -p <file>` (because `-I` keeps the working
 directory off `sys.path`), `perl -c`, `perl -I.` and `prove -I.`.
 
+`layer-js` also runs BitPerm's own 51 tests on the pinned page before its build (#266):
+`node tooling/bitperm/run-tests.mjs` fails the job when a test fails, when the page defines another
+number of tests, or when the audit `tests/fixtures/bitperm/audit.json` no longer names the tests it
+ran ([test audit](docs/bitperm/test-audit.md)).
+
 `layer-corpus` is the full cross-corpus layer (#30), run on every change: it imports the pinned corpus
 (the only step that reaches the network), `corpus verify`, `licenses scan --mode corpus` and
 `integrity check`, then runs `--filter "TestCategory=Layer.corpus"` - one test per entry of

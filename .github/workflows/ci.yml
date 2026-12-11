@@ -553,6 +553,14 @@ jobs:
         run: |
           mkdir -p artifacts
           $TOOLING toolchains probe --only node,typescript | tee artifacts/probe.txt
+      # BitPerm's own suite on the pinned page (#266): fails when a test fails, when the page no longer
+      # defines 51 tests or when tests/fixtures/bitperm/audit.json no longer matches the tests it ran.
+      - name: bitperm tests
+        env:
+          PAGE: corpus/upstream/Hawkynt/Hawkynt.github.io@b3a8a8e92cbca83475986391c3cac56f0b185d29/BitPerm/index.html
+        run: |
+          $TOOLING corpus import --fixture bitperm.page
+          node tooling/bitperm/run-tests.mjs --page "$PAGE" --audit tests/fixtures/bitperm/audit.json --json artifacts/bitperm-tests.json
       - name: build
         run: dotnet build Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj -c Release -warnaserror
       - name: test
