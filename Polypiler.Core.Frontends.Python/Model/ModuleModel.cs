@@ -61,6 +61,9 @@ internal sealed record GlobalModel(string Name, PyNode Node) {
   /// <summary>The first value, worked out where the module's statements run.</summary>
   public ConstantValue? Initial { get; set; }
 
+  /// <summary>Whether the initializer gives it its first value, a function value typed with the functions (#2066).</summary>
+  public bool Deferred { get; set; }
+
   /// <summary>The global of the IR.</summary>
   public IrGlobal? Ir { get; set; }
 

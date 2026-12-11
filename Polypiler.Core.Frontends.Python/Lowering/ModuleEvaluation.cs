@@ -77,9 +77,14 @@ internal sealed class ModuleEvaluation(LoweringContext context, Typing.TypeInfer
 
     var target = targets[0];
     var name = target.Text("id")!;
-    if (module.GlobalVariables.ContainsKey(name))
-      throw module.File.Refuse(target, PythonFrontend.UnsupportedStatementDescriptor,
-        $"statement 'module variable {name}, which functions assign through global and whose value calls code of the module,' is not supported by the Python frontend");
+    if (module.GlobalVariables.TryGetValue(name, out var global)) {
+      // A function value functions rebind through global (#2066) is given by the initializer, once the functions are typed.
+      if (calls || reads.Count > 0 || again || guard is not null || module.Branches.Contains(statement) || !this.Function(module, value))
+        throw module.File.Refuse(target, PythonFrontend.UnsupportedStatementDescriptor,
+          $"statement 'module variable {name}, which functions assign through global and whose value calls code of the module,' is not supported by the Python frontend");
+
+      global.Deferred = true;
+    }
 
     if (guard is not null && !module.DeferredNames.ContainsKey(name) && module.Constants.ContainsKey(name))
       this.Earlier(module, name);
@@ -96,9 +101,14 @@ internal sealed class ModuleEvaluation(LoweringContext context, Typing.TypeInfer
   /// </summary>
   private bool Container(ModuleModel module, PyNode value) => typing.ModuleType(module, value) switch {
     { Kind: PyKind.Dict } => true,
+    // A function value (#2066): its type is known only once the functions are typed.
+    { Kind: PyKind.Function } => true,
     { Kind: PyKind.List } list => list.Element!.Kind is not (PyKind.Int or PyKind.Float or PyKind.Enum),
     _ => false
   };
+
+  /// <summary>Whether a module-level value is a function value: a function of the module, a lambda, a choice of them (#2066).</summary>
+  private bool Function(ModuleModel module, PyNode value) => typing.ModuleType(module, value).Kind == PyKind.Function;
 
   /// <summary>
   /// The value a name a branch assigns has before the module-level <c>if</c> (#2039): the branch not taken

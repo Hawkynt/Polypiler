@@ -424,6 +424,13 @@ public static class PythonFrontend {
       foreach (var module in modules) {
         ClassDeclarations.Records(module, context, diagnostics);
         foreach (var global in module.GlobalVariables.Values) {
+          // A function value the initializer gives (#2066) starts as no function, which nothing reads before it runs.
+          if (global.Deferred) {
+            global.Ir = new IrGlobal(Unique(module, global.Name, globals), PyTypes.Held(global.Type), null);
+            globals.Add(global.Ir);
+            continue;
+          }
+
           var initial = global.Initial!;
           // A variable of the module holds an int as a field does (PyTypes.Held); a bool or an int a float variable starts with is that float.
           var value = initial.Type == global.Type ? initial.Value!
@@ -440,6 +447,11 @@ public static class PythonFrontend {
         foreach (var deferred in module.Deferred) {
           if (deferred.Name is { } known && module.Constants[known].Table is { } assigned) {
             deferred.Held = assigned;
+            continue;
+          }
+
+          if (deferred.Name is { } rebound && module.GlobalVariables.TryGetValue(rebound, out var variable) && variable.Deferred) {
+            deferred.Held = variable.Ir;
             continue;
           }
 

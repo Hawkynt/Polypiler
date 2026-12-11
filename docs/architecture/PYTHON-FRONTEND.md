@@ -200,6 +200,13 @@ makes it: a display, a comprehension or a call. Every function reads and changes
 functions store in it, `SEEN[k] = 1`; the elements of a display of several scalar types are variants,
 `[1, 'two', 3.0]` a `list[variant]`. A module of such tables and no function stays refused.
 
+A module-level name that holds a function value (#2066) - a function of the module, a lambda or a
+choice of them, `HANDLER = add` - is such a variable too, as is one that functions rebind through
+`global` (`current = add`, then `current = sub` in a function): its type, the function type joined
+over every value it holds, is known only once the functions are typed, so the initializer gives it its
+value. A call `HANDLER(n, 1)` reads the variable when it runs and calls what it holds; a call of a
+module name of another type is `PLY1802`.
+
 A module-level value calls the str methods of the semantics table (`upper`, `lower`, `casefold`)
 as a function does: the import evaluates it with those helpers and their case tables (#2121).
 

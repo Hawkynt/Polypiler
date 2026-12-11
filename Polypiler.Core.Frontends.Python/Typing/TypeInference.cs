@@ -281,6 +281,13 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
       // A name the initializer gives its value (#2028) has the type of its values, which the calls in them pass their arguments to.
       if (module.Deferred.Where(deferred => deferred.Statement == statement).Select(deferred => deferred.Name).FirstOrDefault() is { } deferred) {
         this.Expression(null, value);
+        if (module.GlobalVariables.TryGetValue(deferred, out var rebound)) {
+          // A function value functions rebind through global (#2066): the variable's type, every value it holds joined.
+          this.Merge($"{module.Name}.{deferred}", rebound.Type, ExpressionTypes.Of(value, scope), statement, joined => rebound.Type = joined);
+          module.DeferredNames[deferred] = rebound.Type;
+          continue;
+        }
+
         this.Deferred(deferred, ExpressionTypes.Of(value, scope), statement);
         continue;
       }
@@ -556,7 +563,11 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
 
   private void Global(string name, PyType type, PyNode at) {
     var global = this._module.GlobalVariables[name];
-    this.Merge($"{this._module.Name}.{name}", global.Type, type, at, joined => global.Type = joined);
+    this.Merge($"{this._module.Name}.{name}", global.Type, type, at, joined => {
+      global.Type = joined;
+      if (global.Deferred)
+        this._module.DeferredNames[name] = joined;
+    });
   }
 
   private void Field(PyNode target, PyType type, Scope scope) {
@@ -701,7 +712,10 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
     // A call through a callback parameter passes its arguments to every function the parameter can hold (#1911).
     // So does a call of any function value (#2059): make(3)(n), ops['+'](a, b).
     var callee = call.Node("func")!;
-    if ((callee.Is("Name") ? scope.Variable(callee)?.Type : callee.Is("Attribute") ? null : ExpressionTypes.Of(callee, scope)) is { Kind: PyKind.Function } value) {
+    // And a call through a module constant or a global variable (#2066).
+    var held = callee.Is("Name") ? scope.Resolve(callee) is Binding.Constant or Binding.Global ? ExpressionTypes.Of(callee, scope) : scope.Variable(callee)?.Type
+      : callee.Is("Attribute") ? null : ExpressionTypes.Of(callee, scope);
+    if (held is { Kind: PyKind.Function } value) {
       foreach (var function in value.Targets) {
         var accepting = function.Arguments.ToList();
         foreach (var (argument, parameter) in call.Nodes("args").Zip(accepting).Where(pair => pair.Second.Hint is null))

@@ -43,6 +43,12 @@ internal sealed partial class FunctionLowering {
     if (this.Scope.Variable(callee) is { } callback)
       return this.CallThrough(call, callback);
 
+    // A call through a module constant or a global variable that holds a function (#2066), read as it is when the call runs.
+    if (binding is Binding.Constant or Binding.Global) {
+      var held = this.Value(callee);
+      return this.Invoke(call, held.Value, held.Type);
+    }
+
     if (binding is Binding.Class or Binding.Import && this.Scope.Class(callee) is { } type)
       return this.Construct(call, type);
 

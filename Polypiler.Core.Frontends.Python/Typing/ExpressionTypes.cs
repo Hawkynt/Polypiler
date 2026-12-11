@@ -338,6 +338,10 @@ internal static class ExpressionTypes {
     if (binding is Binding.Class or Binding.Import && scope.Class(callee) is { } type)
       return type.IsEnum ? PyType.Enum(type) : PyType.Object(type);
 
+    // A call through a module constant or a global variable that holds a function (#2066).
+    if (binding is Binding.Constant or Binding.Global)
+      return Of(callee, scope) is { Kind: PyKind.Function } held ? held.Element! : PyType.Unknown;
+
     if (binding == Binding.Import && scope.Module.Imports[name] is { User: null } library)
       return library.Module == "math" && library.Name is { } mathName ? LibraryCallMap.MathResult(mathName) ?? PyType.Unknown
         : library.Module == "struct" ? StructResult(library.Name!, arguments) : HostCall(library.Module, library.Name!, arguments, scope);
