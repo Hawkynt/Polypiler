@@ -242,6 +242,11 @@ public static partial class GoEmitter {
     if (packed.Count > 0)
       return [.. packed.Select(name => InexpressibleDescriptor.At($"'packed bit field' cannot be expressed in Go profile '{profile.Name}'") with { Cause = $"in {name}" })];
 
+    // The streams of #378 have no target form yet (docs/reference/streams.md).
+    var streams = IrStreams.Of(module);
+    if (streams.Count > 0)
+      return [.. streams.Select(name => InexpressibleDescriptor.At($"'stream' cannot be expressed in Go profile '{profile.Name}'") with { Cause = $"in {name}" })];
+
     var settings = Settings(module, options).ToList();
     if (settings.Count > 0)
       return settings;

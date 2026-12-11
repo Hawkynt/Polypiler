@@ -914,6 +914,24 @@ codes:
     area: ir
     owner: "#377"
     surfaces: "IrVerifier.Verify, for a field of a packed record or a packed load or store of a width of 0 or of more bits than its unit or its own type has"
+  - code: PLY0170
+    severity: error
+    exit: InvalidSource
+    title: stream capability missing
+    message: "'<operation>' needs capability '<letter>', stream type is <type> | '<operation>' needs capability '<letter>', the view <type> is read-only"
+    rule: ir.stream.capability
+    area: ir
+    owner: "#378"
+    surfaces: "IrVerifier.Verify, for an operation on a stream whose type lacks a capability the operation needs (read r, write w, seek and position s, length l), a StreamRestrict to a capability its stream lacks, and a StreamOver stating w over a read-only view"
+  - code: PLY0171
+    severity: error
+    exit: InvalidSource
+    title: stream element mismatch
+    message: "'<operation>' transfers <type> elements through a stream of <type>"
+    rule: ir.stream.element
+    area: ir
+    owner: "#378"
+    surfaces: "IrVerifier.Verify, for a StreamRead, StreamReadExact or StreamWrite whose view holds values of another type than the stream, a StreamOver whose stream type is of another type than its view and a StreamRestrict that changes the type of the values"
   - code: PLY0172
     severity: error
     exit: InternalError

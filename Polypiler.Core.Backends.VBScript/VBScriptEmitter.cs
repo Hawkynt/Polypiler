@@ -105,6 +105,11 @@ public static partial class VBScriptEmitter {
     if (packed.Count > 0)
       return [.. packed.Select(name => Diagnostic.Create(UnsupportedConstruct, null, "packed bit field") with { Cause = $"in {name}" })];
 
+    // The streams of #378 have no target form yet (docs/reference/streams.md).
+    var streams = IrStreams.Of(module);
+    if (streams.Count > 0)
+      return [.. streams.Select(name => Diagnostic.Create(UnsupportedConstruct, null, "stream") with { Cause = $"in {name}" })];
+
     var writer = new Writer(profile ?? VBScriptProfile.Default, VBScriptEmitOptions.Default);
     writer.EmitModule(module);
     return writer.Problems;

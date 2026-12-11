@@ -336,6 +336,7 @@ public static class IrGenerics {
         IrTypeKind.Set => IrType.Set(Type(element), type.Order),
         IrTypeKind.Sequence => IrType.Sequence(Type(element), type.Restartable),
         IrTypeKind.Cursor => IrType.Cursor(Type(element)),
+        IrTypeKind.Stream => IrType.Stream(Type(element), type.Capabilities),
         _ => IrType.Array(Type(element))
       } : type;
 

@@ -1198,7 +1198,39 @@ public enum IrIntrinsicOp {
   /// 2^w-1 for an unsigned value, -2^(w-1) to 2^(w-1)-1 for a signed one - traps with an integer overflow
   /// before the unit is read.
   /// </summary>
-  PackedStoreChecked
+  PackedStoreChecked,
+
+  // The streams of #378: docs/reference/streams.md.
+
+  /// <summary><c>span&lt;T&gt; → stream&lt;T, rwsl&gt;</c>, <c>readonly span&lt;T&gt; → stream&lt;T, rsl&gt;</c>: a stream over the elements of a view, from its first on (#378); a write changes the view's elements. The result may state fewer capabilities.</summary>
+  StreamOver,
+
+  /// <summary><c>(stream&lt;T, r…&gt;, span&lt;T&gt;) → i64</c>: reads at most as many values as the view has into it and gives how many; 0 only at the end of the data or for an empty view, and may be fewer than asked while data remains.</summary>
+  StreamRead,
+
+  /// <summary><c>(stream&lt;T, r…&gt;, span&lt;T&gt;) → void</c>: reads until the view is full; <see cref="IrTrap.InvalidOperation"/> when the data ends first, what was read kept in the view.</summary>
+  StreamReadExact,
+
+  /// <summary><c>(stream&lt;T, w…&gt;, span&lt;T&gt; or readonly span&lt;T&gt;) → void</c>: writes every value of the view, or traps having written none.</summary>
+  StreamWrite,
+
+  /// <summary><c>(stream&lt;T, s…&gt;, i64) → void</c>: moves the position to a value from the start.</summary>
+  StreamSeek,
+
+  /// <summary><c>stream&lt;T, s…&gt; → u64</c>: the position, counted in values from the start.</summary>
+  StreamPos,
+
+  /// <summary><c>stream&lt;T, l…&gt; → u64</c>: how many values the stream holds.</summary>
+  StreamLen,
+
+  /// <summary><c>stream&lt;T, …&gt; → void</c>: hands what was written on to where the stream writes it.</summary>
+  StreamFlush,
+
+  /// <summary><c>stream&lt;T, …&gt; → void</c>: closes the stream; any later operation on it but another close traps with <see cref="IrTrap.InvalidOperation"/>.</summary>
+  StreamClose,
+
+  /// <summary><c>stream&lt;T, c&gt; → stream&lt;T, c'&gt;</c>: the same stream as a type with a subset <c>c'</c> of its capabilities.</summary>
+  StreamRestrict
 
 }
 

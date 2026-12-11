@@ -163,7 +163,16 @@ public enum IrTypeKind {
   /// no loop closes (<see cref="IrCursorOp"/>). C#'s <c>IEnumerator&lt;T&gt;</c>, an iterator object of
   /// ECMA-262. A cursor is a reference that is never <c>null</c>.
   /// </summary>
-  Cursor
+  Cursor,
+
+  /// <summary>
+  /// A stream (#378), <c>stream&lt;T, caps&gt;</c>: a sequential source or sink of values of its
+  /// <see cref="IrType.Element"/> type whose <see cref="IrType.Capabilities"/> say what may be done with
+  /// it - read, write, seek and know its length. C#'s <c>Stream</c>, Rust's <c>Read</c> and
+  /// <c>Write</c>. A stream is a reference that is never <c>null</c>; <c>docs/reference/streams.md</c>
+  /// states what its operations (<see cref="IrStreams"/>) mean.
+  /// </summary>
+  Stream
 }
 
 /// <summary>
@@ -382,6 +391,18 @@ public sealed record IrType {
 
   /// <summary>Whether the type is a cursor (<see cref="IrTypeKind.Cursor"/>).</summary>
   public bool IsCursor => this.Kind == IrTypeKind.Cursor;
+
+  /// <summary>A stream of values of a type that can do what its capabilities say (<see cref="IrTypeKind.Stream"/>, #378).</summary>
+  /// <param name="element">The type of the values, a number type.</param>
+  /// <param name="capabilities">What the stream may be used for.</param>
+  /// <returns>The stream type.</returns>
+  public static IrType Stream(IrType element, IrStreamCapabilities capabilities) => new(IrTypeKind.Stream, element) { Capabilities = capabilities };
+
+  /// <summary>What a stream type may be used for; <see cref="IrStreamCapabilities.None"/> for every other type.</summary>
+  public IrStreamCapabilities Capabilities { get; private init; }
+
+  /// <summary>Whether the type is a stream (<see cref="IrTypeKind.Stream"/>).</summary>
+  public bool IsStream => this.Kind == IrTypeKind.Stream;
 
   /// <summary>Whether the type is a lazy sequence (<see cref="IrTypeKind.Sequence"/>), not an array or a view.</summary>
   public bool IsLazySequence => this.Kind == IrTypeKind.Sequence;
@@ -618,13 +639,14 @@ public sealed record IrType {
 
   /// <summary>
   /// Whether the type can be the type of a local: not void, an array only of numbers, of structs, of
-  /// strings or of the dynamic type, a view or a memory only of numbers, a pointer only to a number or to <c>void</c>,
+  /// strings or of the dynamic type, a view, a memory or a stream only of numbers, a pointer only to a number or to <c>void</c>,
   /// and a union, whose members the verifier checks with reasons of their own (<see cref="IrUnions.Problems"/>).
   /// </summary>
   public bool IsStorable => this.IsOptional ? this.Underlying!.IsOptionalValue || this.Underlying.IsOptionalReference && this.Underlying.IsStorable
     : this.IsPointer ? this.Element!.IsNumeric || this.Element == Void
     : this.IsCollection ? IrCollections.IsElement(this)
     : this.IsLazySequence || this.IsCursor ? IrSequences.IsElement(this.Element!)
+    : this.IsStream ? this.Element!.IsNumeric
     : this.IsAsync ? false
     : this.IsUnion ? true
     : this.Kind != IrTypeKind.Void && (this.Element is null || this.Element.IsNumeric || (!this.IsView && !this.IsMemory && (this.Element.IsStruct || this.Element.IsString || this.Element.IsFunction || (this.IsArray && this.Element.IsVariant))));
@@ -649,6 +671,7 @@ public sealed record IrType {
       : this.Kind == IrTypeKind.ReadOnlyMemory ? $"readonly memory<{this.Element}>"
       : this.Kind == IrTypeKind.Sequence ? (this.Restartable ? $"seq<{this.Element}>" : $"seq<{this.Element}, single-pass>")
       : this.Kind == IrTypeKind.Cursor ? $"cursor<{this.Element}>"
+      : this.Kind == IrTypeKind.Stream ? IrStreams.Spell(this)
       : this.Kind == IrTypeKind.Pointer ? $"{this.Element}*"
       : this.Kind == IrTypeKind.Async ? (this.IsValueTask ? $"async<{this.Element}, value task>" : $"async<{this.Element}>")
       : $"{this.Element}[]";

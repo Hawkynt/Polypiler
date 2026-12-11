@@ -63,7 +63,7 @@ public sealed record IrPlace(IrPlaceKind Kind, string Name) {
 /// The summary is computed bottom-up over the calls of the module, the functions that call each other
 /// together until nothing changes (<see cref="IrEffectQuery.Of(IrModule, string)"/>); recursion counts as possibly
 /// running forever, and so does a loop the analysis finds no bound for. A call through a function value,
-/// a method, an iterator, an async function or an await, a native function, a sequence, a collection, a pointer and a function the module
+/// a method, an iterator, an async function or an await, a native function, a sequence, a collection, a pointer, a stream and a function the module
 /// does not have is the worst case: it may read and write everything, trap and run forever. Summaries
 /// are kept for as long as the list of functions of a module lives; a pass that rewrites a function
 /// makes a new list, and the summaries of the new one are computed again.
@@ -755,7 +755,9 @@ public sealed class IrEffectTable {
     /// </summary>
     private void Intrinsic(IrIntrinsic intrinsic) {
       this._mayTrap |= !IrPurity.IsTrapFreeNode(intrinsic);
-      if (intrinsic.Type.Representation == IrType.Void || intrinsic.Type.IsPointer || intrinsic.Arguments.Any(argument => argument.Type.IsView || argument.Type.IsMemory || argument.Type.IsPointer)) {
+      // A stream (#378) is state outside the analysis: an operation on one is the worst case, as a cursor is.
+      if (intrinsic.Type.Representation == IrType.Void || intrinsic.Type.IsPointer || IrStreams.Touches(intrinsic)
+          || intrinsic.Arguments.Any(argument => argument.Type.IsView || argument.Type.IsMemory || argument.Type.IsPointer)) {
         this.Worst();
         // A load or store through a volatile pointer or view is a volatile access besides (#146).
         foreach (var argument in intrinsic.Arguments.Where(argument => argument.Type.IsVolatile))
