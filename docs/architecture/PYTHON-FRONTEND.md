@@ -608,8 +608,15 @@ inserting a key present keeps the key and replaces the value.
   `namedtuple` refuse with CPython's messages: an invalid identifier, a keyword, a field starting
   with `_`, a duplicate, more defaults than fields. Also refused by name: `rename=True`, `module=`,
   a typename or field names that are not constant, a typename other than the name it is bound to,
-  a namedtuple anywhere else (in a function, a decorated class), and a field no call gives a value
-  or the calls give values of several types (a variant field). `@staticmethod`, `@property` and the methods `__eq__`,
+  and a namedtuple anywhere else (in a function, a decorated class).
+  A field of several types or none (#2120) is a variant field: one the calls give values of
+  several types, or one no call gives a value. So is a field of a `NamedTuple` or a dataclass
+  hinted with a union of several of `None`, `bool`, `int`, `float` and `str` (`int | str`,
+  `Union[int, str]`, `Optional[int | str]`). Such a field holds the value boxed, `None` included.
+  Its text, equality (the semantics table's `==`, so `P(1) == P(True)`), unpacking, a constant
+  index and `_replace` work as for any field. `_make`, `_asdict`, an index that is not constant,
+  iteration and `hash` stay refused over it, as over fields of several types. A union with any
+  other type stays refused by its hint. `@staticmethod`, `@property` and the methods `__eq__`,
   `__len__`, `__getitem__`, `__setitem__` are what `==`, `len`, `obj[i]`, `obj[i] = v` and
   `obj[i] += v` call, `__enter__` and `__exit__` what `with` calls. An attribute of a class holds a
   number, a str, bytes, a list, a tuple, an enum member or an object (#1759, #2107); a list stored
