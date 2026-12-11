@@ -14,3 +14,4 @@ operations:
     native: { latency: 1, size: 1 }
 loop: { overhead: 2 }
 swar: { registerBits: 64, setup: 4, perBlock: 1 }
+source: { kind: fixture, issue: "#155" }

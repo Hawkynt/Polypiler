@@ -8,7 +8,7 @@ Feature: The decision record on capability levels
     Given docs/adr holds the new record with the line "Area: legalization"
     When AdrNumbering.Check runs over the repository
     Then it reports no PLY0075
-    And docs/adr/README.md lists the record with status "proposed" and issue #2198
+    And docs/adr/README.md lists the record with status "accepted" and issue #2198
 
   Scenario: TARGETS.md names the six levels and links the record
     Given docs/architecture/TARGETS.md after the change

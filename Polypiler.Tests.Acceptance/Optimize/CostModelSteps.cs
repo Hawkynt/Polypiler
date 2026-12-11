@@ -109,7 +109,7 @@ public sealed class CostModelSteps {
 
   [Given("^a profile file whose RotateLeft\\.u32 native latency is (-?\\d+)$")]
   public void ProfileWithLatency(long latency)
-    => this._profileText = $"profile: p\nunknownTripCount: 16\ndefault: {{ latency: 2, size: 2 }}\noperations:\n  RotateLeft.u32:\n    native: {{ latency: {latency}, size: 1 }}\nloop: {{ overhead: 2 }}\n";
+    => this._profileText = $"profile: p\nunknownTripCount: 16\ndefault: {{ latency: 2, size: 2 }}\noperations:\n  RotateLeft.u32:\n    native: {{ latency: {latency}, size: 1 }}\nloop: {{ overhead: 2 }}\nsource: {{ kind: fixture, issue: \"#155\" }}\n";
 
   [When("^the profile is loaded$")]
   public void ProfileLoaded()

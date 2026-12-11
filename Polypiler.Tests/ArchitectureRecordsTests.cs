@@ -24,13 +24,14 @@ public sealed class ArchitectureRecordsTests {
 
   private const string ProfileHeading = "Target profile is a tuple";
 
-  [TestCase("0400-recognition-and-selection.md", "recognition", 2193)]
-  [TestCase("0302-capability-levels.md", "legalization", 2198)]
-  public void Record_IsInItsArea_AndIndexedAsProposed(string file, string area, int issue) {
+  [TestCase("0400-recognition-and-selection.md", "recognition", 2193, "proposed")]
+  [TestCase("0302-capability-levels.md", "legalization", 2198, "accepted")]
+  public void Record_IsInItsArea_AndIndexedWithItsStatus(string file, string area, int issue, string status) {
     Assert.That(ReadLf("docs/adr/" + file), Does.Match(@"\A[^\n]*\n\nArea: " + area + "\n"));
     var row = Regex.Match(ReadLf("docs/adr/README.md"), @"(?m)^\| \[\d{4}\]\(" + Regex.Escape(file) + @"\) \|[^|]+\| (?<status>[^|]+) \| (?<issue>[^|]+) \|$");
     Assert.That(row.Success, file);
-    Assert.That(row.Groups["status"].Value.Trim(), Is.EqualTo("proposed"));
+    Assert.That(row.Groups["status"].Value.Trim(), Is.EqualTo(status));
+    Assert.That(ReadLf("docs/adr/" + file), Does.Contain($"\n| Status | {status} |\n"));
     Assert.That(row.Groups["issue"].Value, Does.Contain($"[#{issue}]"));
     Assert.That(AdrNumbering.Check(Root), Is.Empty);
   }

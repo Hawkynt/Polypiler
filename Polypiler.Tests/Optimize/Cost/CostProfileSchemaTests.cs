@@ -54,6 +54,27 @@ public sealed class CostProfileSchemaTests {
   public void Fixture_ConformsToTheSchemaExactlyWhenTheLoaderAcceptsIt(string name, bool valid)
     => Assert.That(_schema.Evaluate(ToJson(File.ReadAllText(CostFixtures.PathOf(name)))).IsValid, Is.EqualTo(valid));
 
+  // #2201: the shipped profiles, and a source the loader takes or refuses.
+  [TestCaseSource(typeof(ShippedCostProfilesTests), nameof(ShippedCostProfilesTests.Targets))]
+  public void ShippedProfile_ConformsToTheSchema(string target)
+    => Assert.That(_schema.Evaluate(ToJson(File.ReadAllText(TargetCostProfile.PathOf(Path.Combine(PrototypeFixture.RepositoryRoot, "spec"), target)))).IsValid, Is.True);
+
+  [TestCase("source: { kind: fixture, issue: \"#1\" }\n", true)]
+  [TestCase("source: { kind: measured, report: r.json, run: u, machine: m, runtime: r }\n", true)]
+  [TestCase("", false)]
+  [TestCase("source: { kind: measured, run: u, machine: m, runtime: r }\n", false)]
+  [TestCase("source: { kind: fixture }\n", false)]
+  [TestCase("source: { kind: fixture, issue: \"#1\", report: r.json }\n", false)]
+  [TestCase("source: { kind: estimated, issue: \"#1\" }\n", false)]
+  public void Source_ConformsToTheSchemaExactlyWhenTheLoaderAcceptsIt(string source, bool valid) {
+    var yaml = "profile: x\nunknownTripCount: 16\ndefault: { latency: 2, size: 2 }\nloop: { overhead: 2 }\n" + source;
+    Assert.That(_schema.Evaluate(ToJson(yaml)).IsValid, Is.EqualTo(valid));
+    if (valid)
+      Assert.That(() => TargetCostProfile.Parse(yaml, "p.yaml"), Throws.Nothing);
+    else
+      Assert.That(() => TargetCostProfile.Parse(yaml, "p.yaml"), Throws.TypeOf<CostProfileException>());
+  }
+
   [Test]
   public void UnknownOperationName_IsLeftToTheLoader() {
     Assert.That(_schema.Evaluate(ToJson(File.ReadAllText(CostFixtures.PathOf("invalid-unknown-operation")))).IsValid, Is.True,

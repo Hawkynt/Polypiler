@@ -1,0 +1,77 @@
+# The cost profile of javascript/es2022, derived by `polypiler-tooling cost derive` from the report and run under
+# `source` (#2201): measure again with the workflow cost-bench.yml and derive, never edit by hand.
+# A latency is in tenths of Add.u32 on the same runtime; a size is in UTF-8 bytes.
+profile: es2022
+source:
+  kind: measured
+  report: "docs/benchmarks/cost/javascript-es2022.json"
+  run: "https://github.com/Hawkynt/Polypiler/actions/runs/48838786624"
+  machine: "ubuntu26 20261129.15.1, AMD EPYC 9V45 96-Core Processor"
+  runtime: "node@24.22.2, V8"
+unknownTripCount: 16
+default: { latency: 10, size: 13 }
+loop: { overhead: 1 }
+operations:
+  Add.u32:
+    native: { latency: 10, size: 13 }
+  Subtract.u32:
+    native: { latency: 10, size: 13 }
+  And.u32:
+    native: { latency: 1, size: 13 }
+  Or.u32:
+    native: { latency: 1, size: 13 }
+  Xor.u32:
+    native: { latency: 1, size: 13 }
+  ShiftLeft.u32:
+    native: { latency: 1, size: 14 }
+  ShiftRightLogical.u32:
+    native: { latency: 1, size: 7 }
+  Multiply.u32:
+    native: { latency: 2, size: 21 }
+  Add.u64:
+    native: { latency: 1, size: 25, allocations: 2 }
+  Subtract.u64:
+    native: { latency: 1, size: 25, allocations: 2 }
+  And.u64:
+    native: { latency: 22, size: 5, allocations: 1 }
+  Or.u64:
+    native: { latency: 24, size: 5, allocations: 1 }
+  Xor.u64:
+    native: { latency: 23, size: 5, allocations: 1 }
+  ShiftLeft.u64:
+    native: { latency: 6, size: 39, allocations: 3 }
+  ShiftRightLogical.u64:
+    native: { latency: 4, size: 19, allocations: 2 }
+  Multiply.u64:
+    native: { latency: 2, size: 25, allocations: 2 }
+  RotateLeft.u32:
+    sequence: { latency: 1, size: 50 }
+    helper:
+      call: { latency: 1, size: 18 }
+      body: { latency: 0, size: 114 }
+  RotateRight.u32:
+    sequence: { latency: 1, size: 50 }
+    helper:
+      call: { latency: 1, size: 19 }
+      body: { latency: 0, size: 115 }
+  PopCount.u32:
+    sequence: { latency: 9, size: 268 }
+    helper:
+      call: { latency: 11, size: 13 }
+      body: { latency: 0, size: 292 }
+  LeadingZeroCount.u32:
+    native: { latency: 1, size: 13 }
+    sequence: { latency: 2, size: 507 }
+    helper:
+      call: { latency: 5, size: 21 }
+      body: { latency: 0, size: 465 }
+  TrailingZeroCount.u32:
+    sequence: { latency: 2, size: 528 }
+    helper:
+      call: { latency: 5, size: 22 }
+      body: { latency: 0, size: 483 }
+  ByteSwap.u32:
+    sequence: { latency: 3, size: 125 }
+    helper:
+      call: { latency: 3, size: 13 }
+      body: { latency: 0, size: 180 }
