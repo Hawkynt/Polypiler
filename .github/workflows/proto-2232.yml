@@ -1,0 +1,48 @@
+# The measurement runs of the spike #2232. This workflow exists only on the throw-away branch
+# 2232-batch-prototypes and is never merged.
+name: Prototype 2232
+
+on:
+  push:
+    branches: [2232-batch-prototypes]
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
+jobs:
+  dosbox-x:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: install
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq dosbox-x bc > /dev/null
+          dpkg-query -W -f='dosbox-x ${Version}\n' dosbox-x
+      - name: run
+        run: bash prototypes/batch/run-dosbox.sh prototypes/batch/out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dosbox-x
+          path: prototypes/batch/out/
+
+  cmd:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: run
+        shell: pwsh
+        run: |
+          cmd.exe /d /c ver
+          ./prototypes/batch/run-cmd.ps1 -Dir prototypes/batch/out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cmd
+          path: prototypes/batch/out/
