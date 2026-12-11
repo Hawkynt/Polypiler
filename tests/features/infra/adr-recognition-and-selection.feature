@@ -8,7 +8,7 @@ Feature: The decision record on recognition and selection
     Given docs/adr holds the new record with the line "Area: recognition"
     When AdrNumbering.Check runs over the repository
     Then it reports no PLY0075
-    And docs/adr/README.md lists the record with status "proposed" and issue #2193
+    And docs/adr/README.md lists the record with status "accepted" and issue #2193
 
   Scenario: The changed guides link to the record
     Given docs/architecture/PIPELINE.md and docs/architecture/SEMANTIC-RECOVERY.md after the change
