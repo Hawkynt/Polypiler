@@ -19,12 +19,12 @@ public sealed class PassRegistryTests {
   private static PassEntry Entry(string id, PassStage stage = PassStage.Target, PassKind kind = PassKind.Optional) => new(id, "test " + id, stage, kind);
 
   [Test]
-  public void TheCore_HoldsEveryRuleEveryModulePassAndTheRequiredSpecialisation() {
+  public void TheCore_HoldsEveryRuleEveryModulePassAndTheRequiredSpecialisations() {
     var core = PassRegistry.Core;
     Assert.That(RuleTable.Default.Ids.Select(id => core.Find(id)!.Stage), Is.All.EqualTo(PassStage.Rules));
     Assert.That(IrPassPipeline.Default.Ids.Select(id => core.Find(id)!.Stage), Is.All.EqualTo(PassStage.ModulePasses));
     Assert.That(core.Find(PyIntSpecialization.Id), Is.EqualTo(new PassEntry(PyIntSpecialization.Id, PyIntSpecialization.Name, PassStage.Specialize, PassKind.Required)));
-    Assert.That(core.Entries.Where(entry => entry.Kind == PassKind.Required).Select(entry => entry.Id), Is.EqualTo(new[] { PyIntSpecialization.Id }));
+    Assert.That(core.Entries.Where(entry => entry.Kind == PassKind.Required).Select(entry => entry.Id), Is.EqualTo(new[] { PyIntSpecialization.Id, PyProtocolResolution.Id }));
   }
 
   [Test]

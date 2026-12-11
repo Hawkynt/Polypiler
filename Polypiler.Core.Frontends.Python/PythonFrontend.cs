@@ -34,6 +34,14 @@ public sealed record PythonImportOptions {
   public bool StripAssertions { get; init; }
 
   /// <summary>
+  /// Whether the protocols of the data model are resolved statically (O0063, #780): subscription,
+  /// <c>len</c>, iteration, <c>in</c> and attribute access call the one method the proven type has.
+  /// The frontend has no dynamic form of these operations, so without it the first one is refused with
+  /// <see cref="PythonFrontend.ProtocolsOff"/>; <c>--disable-opt O0063</c> switches it off.
+  /// </summary>
+  public bool ResolveProtocols { get; init; } = true;
+
+  /// <summary>
   /// How a module the source imports is found, by its name such as <c>pkg.helper</c>: its path and its
   /// text; <see langword="null"/> where there is no such module. Without a locator modules are files
   /// under the directory of the source (the profile key <c>searchPath</c>).
@@ -157,6 +165,13 @@ public static class PythonFrontend {
   /// <summary>The registered diagnostic of <see cref="UnsupportedSlice"/>, as <c>spec/diagnostics.yaml</c> records it.</summary>
   [Diagnostic]
   public static readonly DiagnosticDescriptor UnsupportedSliceDescriptor = new(UnsupportedSlice, DiagnosticSeverity.Error, ExitCode.UnsupportedConstruct, "{0}", "python.slices");
+
+  /// <summary>The code for a protocol operation while its static resolution, O0063, is switched off.</summary>
+  public const string ProtocolsOff = "PLY1824";
+
+  /// <summary>The registered diagnostic of <see cref="ProtocolsOff"/>, as <c>spec/diagnostics.yaml</c> records it.</summary>
+  [Diagnostic]
+  public static readonly DiagnosticDescriptor ProtocolsOffDescriptor = new(ProtocolsOff, DiagnosticSeverity.Error, ExitCode.UnsupportedConstruct, "{0}", "python.protocols");
 
   /// <summary>The code for a string operation outside the subset: f-strings, formatting, <c>join</c>, <c>split</c>, <c>decode</c>.</summary>
   public const string UnsupportedString = "PLY1822";

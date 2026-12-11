@@ -21,6 +21,7 @@ internal sealed partial class FunctionLowering {
   /// </summary>
   private IEnumerable<IrStmt> For(PyNode statement) {
     var iterable = statement.Node("iter")!;
+    this.Protocol(iterable, "__iter__");
     var body = statement.Nodes("body");
     if (this.BuiltinCall(iterable) == "range")
       return this.WithElse(statement, () => this.Range(statement.Node("target")!, iterable, () => this.Statements(body), statement));

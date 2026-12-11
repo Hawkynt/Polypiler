@@ -55,7 +55,19 @@ internal sealed partial class FunctionLowering {
       throw this.Refuse(attribute, PythonFrontend.UnsupportedClassDescriptor, $"'{this.Quote(attribute)}, a class attribute,' is outside the first Python subset (dataclasses, simple final classes, enums); it is imported by #481");
     }
 
+    this.Protocol(attribute, "__getattribute__");
     return this.ReadAttribute(attribute, this.Value(owner));
+  }
+
+  /// <summary>
+  /// Refuses a protocol operation of the data model while O0063, which resolves it statically, is
+  /// switched off: the frontend has no dynamic form of it, whatever the target.
+  /// </summary>
+  /// <param name="at">The operation.</param>
+  /// <param name="method">The special method Python calls for it.</param>
+  private void Protocol(PyNode at, string method) {
+    if (!this._context.Options.ResolveProtocols)
+      throw this.Refuse(at, PythonFrontend.ProtocolsOffDescriptor, $"the protocol operation '{this.Quote(at)}' ({method}) is not resolved: --disable-opt O0063 switches off its static resolution, and the Python frontend has no dynamic form of it");
   }
 
   /// <summary>An attribute of a value already evaluated: of an object or of a member of an enum; <c>None</c> raises <c>AttributeError</c>.</summary>
@@ -101,6 +113,7 @@ internal sealed partial class FunctionLowering {
 
   /// <summary><c>x.a = v</c>: the value first, then the object, then the store; a frozen dataclass or a named tuple refuses it, as it raises.</summary>
   private List<IrStmt> StoreAttribute(PyNode target, (IrExpr Value, PyType Type) value, (IrExpr Value, PyType Type)? heldOwner = null) {
+    this.Protocol(target, "__setattr__");
     var result = new List<IrStmt>();
     if (heldOwner is null && value.Value is not (IrConst or IrLocalRef or IrStrConst))
       value = this.Once(value, result);

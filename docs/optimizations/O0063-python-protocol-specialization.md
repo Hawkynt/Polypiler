@@ -1,7 +1,12 @@
 # O0063 — Resolve Python protocols, attributes, slices and iterators statically where proven
 
-<!-- status: planned -->
-> **Status: planned.** Not implemented yet — tracked in [#780](https://github.com/Hawkynt/Polypiler/issues/780). Once implemented it is switched off with `--disable-opt O0063`.
+<!-- status: implemented (prototype) -->
+> **Status: implemented (prototype).** The Python frontend resolves every protocol operation it imports
+> while it lowers ([#780](https://github.com/Hawkynt/Polypiler/issues/780)); `PyProtocolResolution`
+> (`Polypiler.Core.Optimize/Specialize`) registers the number as a required specialization. It runs at every
+> level, `--opt none` included, unless `--disable-opt O0063` switches it off. The receiver's type is the
+> frontend's own inference (ADR 0300), not yet a fact of [#253](https://github.com/Hawkynt/Polypiler/issues/253);
+> guarded specialization stays with [#778](https://github.com/Hawkynt/Polypiler/issues/778).
 
 ## What it does
 
@@ -33,6 +38,23 @@ protocols, dynamic attributes, descriptors, slices, iterators), §8 P3 ("type/sh
 %lo = Min.i64 1, %n
 %s  = Sequence.CopyRange %a, %lo, %hi          // a new list
 ```
+
+## What the frontend does
+
+- `list`, `bytes`, `bytearray`, `str`, a fixed `tuple` and a tuple of any length (`tuple[T, ...]`): an index
+  below zero counts from the end, an index outside raises `IndexError` with CPython's message, a slice
+  follows `slice.indices` for every step and is a new value, a zero step raises `ValueError`.
+- `range` is its own value of start, stop and step, never a list: `len`, indexing, slicing (a range again),
+  `in`, equality, truth and `repr` are computed from the three numbers, as CPython's `range` object does.
+- A tuple sliced with constant bounds is a fixed tuple of the selected items; with bounds known only at
+  run time a homogeneous tuple is sliced as a tuple of any length, a heterogeneous one is refused (PLY1821).
+- Unpacking a tuple of any length checks its length and raises `ValueError` with CPython's
+  `not enough values to unpack (expected n, got m)` or `too many values to unpack (expected n)`.
+- `for x in a` over a list is an index loop that re-reads the length on every pass, so an append in the
+  body extends the loop.
+- An attribute of a class instance is a field load or store, a `property` a call on every access; a class
+  that defines `__getattr__`, `__getattribute__` or `__setattr__` is refused, as is any other operator method
+  the frontend has no static form of.
 
 ## When it applies
 
@@ -66,7 +88,18 @@ if it returns `NotImplemented` the reflected method of the right operand is trie
 
 ## Switching it off
 
-`--disable-opt O0063`; `Kind = Required`, so it runs at every level including `--opt none`. With it disabled these operations stay dynamic and a typed target reports PLY0500 or PLY0506.
+`--disable-opt O0063`; `Kind = Required`, so it runs at every level including `--opt none`. The frontend has
+no dynamic form of these operations, so with it disabled the first subscription, slice, `len`, iteration,
+`in`, attribute load or attribute store is refused with [PLY1824](../errors/PLY1824.md), which names the
+operation, its special method and the switch:
+
+```
+snippet.py:3:12: error PLY1824: the protocol operation 'len(a)' (__len__) is not resolved: --disable-opt O0063 switches off its static resolution, and the Python frontend has no dynamic form of it
+```
+
+The refusal comes from the frontend, before any backend is chosen, so it holds for every target, the
+dynamic ones (JavaScript, Python) included. Module constants (`math.pi`) and class constants read through
+the class (`C.K`) are no protocol operations and import as before.
 
 ## Interactions with other passes
 

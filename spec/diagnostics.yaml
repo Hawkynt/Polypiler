@@ -2512,6 +2512,15 @@ codes:
     area: python
     owner: "#451"
     surfaces: "standard error of polypiler translate --from python, for struct formats of native byte order or size, letters outside x B b H h I i L l Q q f d ?, a format that is no constant, and a byte order that is no constant"
+  - code: PLY1824
+    severity: error
+    exit: UnsupportedConstruct
+    title: Python protocol operation while O0063 is switched off
+    message: "the protocol operation '<operation>' (<method>) is not resolved: --disable-opt O0063 switches off its static resolution, and the Python frontend has no dynamic form of it"
+    rule: python.protocols
+    area: python
+    owner: "#780"
+    surfaces: "standard error of polypiler translate --from python with --disable-opt O0063, for the first subscription, slice, len, iteration, in, attribute load or attribute store, whatever the target"
   - code: PLY1830
     severity: error
     exit: UnsupportedConstruct

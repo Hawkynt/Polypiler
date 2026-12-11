@@ -762,7 +762,12 @@ public sealed partial class TranslateCommand : ICliCommand {
   /// known to do differently from the original is written as a note, as it is for JavaScript.
   /// </summary>
   private static (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats) ImportPython(string file, string source, IReadOnlyDictionary<string, string> options, CliContext context) {
-    var imported = PythonFrontend.Import(file, source, new PythonImportOptions { Version = PythonVersionOf(options) ?? PythonFrontend.LatestVersion });
+    var disabled = options.TryGetValue(DisableOpt, out var list) ? list.Split(',').ToHashSet() : [];
+    var imported = PythonFrontend.Import(file, source, new PythonImportOptions {
+      Version = PythonVersionOf(options) ?? PythonFrontend.LatestVersion,
+      // The protocols are resolved while the frontend lowers (O0063); it is required, so only --disable-opt switches it off.
+      ResolveProtocols = Registry.Runs(PyProtocolResolution.Id, LevelOf(options)!.Value, disabled)
+    });
     foreach (var diagnostic in imported.Diagnostics)
       context.Report(diagnostic);
 

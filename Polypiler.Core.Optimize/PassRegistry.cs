@@ -74,12 +74,14 @@ public sealed class PassRegistry {
   }
 
   /// <summary>
-  /// The numbers of <c>Polypiler.Core.Optimize</c>: the specialisation of the Python integer (required),
+  /// The numbers of <c>Polypiler.Core.Optimize</c>: the specialisation of the Python integer and the
+  /// resolution of the Python protocols, which the frontend does (both required),
   /// the rules of <see cref="RuleTable.Default"/> and the passes of <see cref="IrPassPipeline.Default"/>.
   /// The backends add their target passes with <see cref="With"/>.
   /// </summary>
   public static PassRegistry Core { get; } = new([
     new(PyIntSpecialization.Id, PyIntSpecialization.Name, PassStage.Specialize, PassKind.Required),
+    new(PyProtocolResolution.Id, PyProtocolResolution.Name, PassStage.Specialize, PassKind.Required),
     .. RuleTable.Default.Rules.Select(rule => new PassEntry(rule.Id, rule.Name, PassStage.Rules, PassKind.Optional)),
     .. IrPassPipeline.Default.Passes.Select(pass => new PassEntry(pass.Id, pass.Name, PassStage.ModulePasses, PassKind.Optional))
   ]);
