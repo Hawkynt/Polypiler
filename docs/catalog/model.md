@@ -1,7 +1,7 @@
 # Catalogue model
 
-Status: implemented ([#291](https://github.com/Hawkynt/Polypiler/issues/291)). The commands `polypiler search` and
-`polypiler generate`, which read this model, are planned.
+Status: implemented ([#291](https://github.com/Hawkynt/Polypiler/issues/291)). `polypiler search` ([docs/cli/search.md](../cli/search.md)) reads this model;
+`polypiler generate` is planned.
 
 A catalogue directory holds `index.json` and the vector files it names. `CatalogLoader.Load`
 (`Polypiler.Catalog`) turns it into a `Catalog` of immutable `CatalogEntry` records, one per algorithm, sorted
