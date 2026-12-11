@@ -31,7 +31,7 @@ public static class CatalogReader {
   /// <returns>The catalogue.</returns>
   public static Polypiler.Catalog.Catalog? Load(string? path, CliContext context) {
     ArgumentNullException.ThrowIfNull(context);
-    var shown = path ?? CatalogLocator.Default() ?? DefaultPath;
+    var shown = path ?? CatalogLocator.Find(Environment.GetEnvironmentVariable(CatalogLocator.Variable), context.WorkingDirectory, AppContext.BaseDirectory) ?? DefaultPath;
     var full = context.Resolve(shown);
     if (!File.Exists(full) && !File.Exists(Path.Combine(full, CatalogLoader.IndexFile))) {
       context.Report(Diagnostic.Create(Unusable, null, string.Format(System.Globalization.CultureInfo.InvariantCulture, NotFound, shown)));

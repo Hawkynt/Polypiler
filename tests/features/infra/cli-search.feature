@@ -2,8 +2,9 @@
 Feature: polypiler search
 
   polypiler search turns a name somebody remembers into the catalogue ID generate takes (#636). Every
-  scenario runs in a workspace that holds tests/fixtures/cli/search and passes
-  --catalog tests/fixtures/cli/search/catalog unless its command line names a catalogue itself.
+  scenario runs in a workspace that holds tests/fixtures/cli/search and whose catalog/index.json is
+  tests/fixtures/cli/search/catalog/index.json, so a command line without --catalog reads the fixture
+  catalogue, as --catalog tests/fixtures/cli/search/catalog does.
 
   Scenario: A name finds its catalogue ID
     When I run "polypiler search Floyd-Steinberg --language rust"

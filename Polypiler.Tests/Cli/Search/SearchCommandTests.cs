@@ -130,6 +130,24 @@ public sealed class SearchCommandTests {
   }
 
   [Test]
+  public void WithoutCatalogOption_TheCatalogueOfTheWorkingDirectoryIsRead() {
+    var directory = Directory.CreateTempSubdirectory("polypiler-search-").FullName;
+    var before = Environment.GetEnvironmentVariable(CatalogLocator.Variable);
+    try {
+      Environment.SetEnvironmentVariable(CatalogLocator.Variable, null);
+      Directory.CreateDirectory(Path.Combine(directory, "catalog"));
+      File.Copy(Path.Combine(PrototypeFixture.RepositoryRoot, "tests", "fixtures", "cli", "search", "catalog", "index.json"), Path.Combine(directory, "catalog", "index.json"));
+      using var output = new StringWriter();
+      using var error = new StringWriter();
+      var exit = Program.Run(["search", "adler"], output, error, Program.CreateRegistry(), directory);
+      Assert.That((exit, output.ToString()), Is.EqualTo((0, "checksum.adler32  Adler-32  [javascript → csharp]\n1 result(s)\n")), error.ToString());
+    } finally {
+      Environment.SetEnvironmentVariable(CatalogLocator.Variable, before);
+      Directory.Delete(directory, true);
+    }
+  }
+
+  [Test]
   public void TheTextAndJsonWriters_CheckTheirArguments() {
     Assert.That(() => SearchCommand.Text(null!, []), Throws.ArgumentNullException);
     Assert.That(() => SearchCommand.Text("a", null!), Throws.ArgumentNullException);
