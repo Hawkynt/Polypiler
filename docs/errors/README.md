@@ -108,6 +108,8 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY0161](PLY0161.md) | error | 4 (InvalidSource) | `'<operation>' to <type> needs [validate …]: not every bit pattern is a <type> \| overlay read of <type> through <type> is not allowed under aliasing(strict-c)` | #375 |
 | [PLY0162](PLY0162.md) | error | 4 (InvalidSource) | `bit field '<field>' (<bits> bits at offset <offset>) does not fit its <bits>-bit unit \| bit fields '<field>' and '<field>' overlap` | #377 |
 | [PLY0163](PLY0163.md) | error | 4 (InvalidSource) | `bit field width <width> is outside 1..<bits>` | #377 |
+| [PLY0170](PLY0170.md) | error | 4 (InvalidSource) | `'<operation>' needs capability '<letter>', stream type is <type> \| '<operation>' needs capability '<letter>', the view <type> is read-only` | #378 |
+| [PLY0171](PLY0171.md) | error | 4 (InvalidSource) | `'<operation>' transfers <type> elements through a stream of <type>` | #378 |
 | [PLY0172](PLY0172.md) | error | 70 (InternalError) | `'<operation>' mixes strings of <encoding> and <encoding>; transcode first` | IR-STRING |
 | [PLY0173](PLY0173.md) | error | 70 (InternalError) | `string constant is not well-formed <encoding> at code unit <index>` | IR-STRING |
 
