@@ -38,3 +38,24 @@ Feature: Module projects and dependency direction
     And a project "Polypiler.Core.Legalize" that references "Polypiler.Core.Optimize"
     When the dependency rules are checked
     Then exactly 1 violation has rule "cycle"
+
+  Scenario Outline: Build output and test evidence are not scanned
+    Given a tree with the project "Polypiler.Core.IR"
+    And under "<directory>" of that tree a project "Polypiler.Core.Types" that references "Polypiler.Core.IR"
+    And every "*.csproj" under that tree
+    When the dependency rules are checked
+    Then <count> violations are reported
+
+    Examples:
+      | directory           | count |
+      | obj                 | 0     |
+      | bin                 | 0     |
+      | artifacts/evidence  | 0     |
+      | TestResults         | 0     |
+      | src                 | 1     |
+
+  Scenario: The verdict is stable while evidence directories come and go
+    Given a tree with the project "Polypiler.Core.IR"
+    And a writer that keeps creating and deleting directories under "artifacts/evidence" and "src/scratch" of that tree
+    When every "*.csproj" under that tree is read 20 times
+    Then every read finds exactly the project "Polypiler.Core.IR"
