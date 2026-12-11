@@ -9,7 +9,7 @@ Area: legalization
 | Date | 2026-12-11 |
 | Issue | [#2198](https://github.com/Hawkynt/Polypiler/issues/2198) (epic [#2197](https://github.com/Hawkynt/Polypiler/issues/2197)) |
 | Requirements | [PRD §4.8](../prd/02-core-architecture.md#s4-8), [§17.1](../prd/05-semantics-and-recovery.md#s17-1), [§21.3](../prd/05-semantics-and-recovery.md#s21-3) |
-| Builds on | [ADR 0014](0014-compatibility-contract.md) (the compatibility contract), [ADR 0400](0400-recognition-and-selection.md) (recognition and selection) |
+| Builds on | [ADR 0014](0014-compatibility-contract.md) (the compatibility contract), [ADR 0301](0301-runtime-synthesis.md) (runtime synthesis), [ADR 0400](0400-recognition-and-selection.md) (recognition and selection) |
 
 ## Question
 
@@ -134,6 +134,22 @@ A level never upgrades another:
 The legalization driver of [#259](https://github.com/Hawkynt/Polypiler/issues/259) and
 [#954](https://github.com/Hawkynt/Polypiler/issues/954) applies these outcomes. It asks the capability
 query, never a table of its own.
+
+### The outcomes of runtime synthesis (ADR 0301)
+
+ADR 0301 decides per required *feature* (a class, a closure, a 64-bit integer); this record decides per
+*operation* and *form*. The two vocabularies meet like this:
+
+| ADR 0301 outcome | Levels |
+| --- | --- |
+| native | Native |
+| eliminated by proof | none asked: the feature is gone before any level applies |
+| synthesized | Legalizable, the synthesized IR being the helper or sequence |
+| emulated | Representable only; never Native or Legalizable in a capability report |
+| refused | not Representable |
+
+Within a synthesized feature, the forms of each operation are still ranked by Profitable and
+filtered by Feasible.
 
 ### Components and names
 
