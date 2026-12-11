@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "provenance": {
+    "kind": "reference-run",
+    "source": "python",
+    "detail": "python generate_arith.py, with the softposit package 0.3.4.4 installed, writes arith.tsv.gz: SoftPosit's posit8, posit16 and posit32 add, sub, mul, div and conversion from f64 on 10 000 cases each, drawn by Python's random.Random(214); the decode and encode tables posit<n>.decode.tsv and posit<n>.encode.tsv are copied unchanged from Hawkynt/C--FrameworkExtensions@be3e13cbbe28dd54cc973c64b84cd71e1147f95f Tests/Corlib.Tests/TestData, written there by its generate_golden.py from-spec oracle",
+    "generatedBy": "python"
+  }
+}
