@@ -40,7 +40,7 @@ public static class DashboardHtml {
     ArgumentNullException.ThrowIfNull(model);
     var page = new StringBuilder();
     page.Append("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Polypiler compatibility dashboard</title>\n<style>\n");
-    page.Append(Layout).Append('\n');
+    page.Append(Layout.ReplaceLineEndings("\n")).Append('\n');
     page.Append(StatePalette.Style(StatePalette.Values, selector => "td" + selector));
     page.Append("</style>\n</head>\n<body>\n<h1>Compatibility dashboard</h1>\n");
     page.Append(CultureInfo.InvariantCulture, $"<p>{Provenance}</p>\n<p>Commit <code>{StatePalette.Escape(model.Commit)}</code>.</p>\n");
