@@ -56,4 +56,23 @@ public sealed class DecisionRecordContentTests {
       VerificationChainErrors("## Verification chain\n\n| Boundary | Check | Evidence class |\n| --- | --- | --- |\n| a→b | — | proved |\n| c→d | x | weak |\n\nAfter.\n\n| Boundary | Check | Evidence class |\n| --- | --- | --- |\n| e→f | | |\n"),
       Is.EqualTo(new[] { "row 'a→b' names no check", "row 'c→d' names no evidence class" }));
 
+  [Test]
+  public void ParallelizationGuide_HasTheSixConditionsInOrder()
+    => Assert.That(Headings(Read("docs/architecture/PARALLELIZATION.md")).Where(ParallelizationConditions.Contains), Is.EqualTo(ParallelizationConditions));
+
+  [Test]
+  public void MissingHeadings_NamesEachMissingSection()
+    => Assert.That(MissingHeadings("# Title\n\n## Independence\n\n### Reductions\n\nText ## Placement\n", ["Independence", "Reductions", "Placement"]),
+      Is.EqualTo(new[] { "Reductions", "Placement" }));
+
+  [Test]
+  public void Section_EndsAtTheNextSection() {
+    const string text = "## A\nfirst\n### A.1\nnested\n## B\nsecond\n";
+    Assert.Multiple(() => {
+      Assert.That(Section(text, "A"), Does.Contain("first").And.Contain("nested").And.Not.Contain("second"));
+      Assert.That(Section(text, "B"), Does.Contain("second"));
+      Assert.That(Section(text, "C"), Is.Empty);
+    });
+  }
+
 }
