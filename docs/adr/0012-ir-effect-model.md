@@ -99,7 +99,9 @@ also holds for resources, with three additions:
   and with every other volatile access, whatever its target: a command written to one device register
   and a status read from another never swap. It is never removed, merged or duplicated, and two
   identical volatile stores both stay. It may move only across non-volatile accesses of other
-  targets.
+  targets. *Narrowed by [ADR 0016](0016-effect-dependencies.md) §2 (#2216): observable events form one
+  ordered trace, so a volatile access no longer moves across an access of a console stream or a write of
+  the file system, the process or a device either.*
 
 A call whose value is not used **may go** when the call:
 
@@ -178,6 +180,9 @@ These stay the worst case and block every reordering around them.
 | `Device:console` (a trap service) | `ConsoleOut` write |
 | `Memory.ExecutableWrite:<range>` | `Memory` of the range, and a barrier: the code changes |
 | `Runtime.State:<runtime>` | `Process` |
+
+Registers and flags (`Machine.Registers:<isa>/<root>`, `Machine.Flags:<isa>/<flag>`) are `Machine`
+places, as [ADR 0016](0016-effect-dependencies.md) §3 decides (#2216).
 
 The machine lifter emits these targets on the IR operations it makes. The mapping is one table in
 `Polypiler.Core.MachineSemantics`, so a channel without a row there fails the lifter's own tests.
