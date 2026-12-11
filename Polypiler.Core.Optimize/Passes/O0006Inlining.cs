@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Polypiler.Core.IR;
 using Polypiler.Core.Recognize;
@@ -10,9 +11,10 @@ namespace Polypiler.Core.Optimize.Passes;
 /// O0006, inlining (prototype): a call of a function legalization copied in from the libraries - a
 /// helper or a portable floating-point implementation - or of one specialisation (O0463) made - a
 /// lifted lambda or a copy bound to function values - becomes the body of the function where the
-/// body is no larger than <see cref="Small"/>, or no larger than <see cref="Budget"/> where the call
-/// has a constant argument to specialise the copy with or is the only call of the function in the
-/// module - a larger body copied to many places costs more than the call -, never calls itself, directly or through others, and
+/// body is no larger than <see cref="Small"/> and its copies at every call together no larger than
+/// <see cref="Spread"/>, or no larger than <see cref="Budget"/> where the call is the only call of the
+/// function in the module or has a constant argument that folds the copy down to <see cref="Folded"/>
+/// - a larger body copied to many places costs more than the call -, never calls itself, directly or through others, and
 /// has a single way out once every return in a choice is made the end of its branch. The arguments
 /// become variables declared in their order, the returns assignments of a result variable, and the
 /// call a read of that variable. A call is inlined where its statement evaluates it first: nothing
@@ -27,6 +29,19 @@ public sealed class O0006Inlining : IIrPass {
 
   /// <summary>The largest body, in statements and expression nodes, that is inlined at every call.</summary>
   public const int Small = 24;
+
+  /// <summary>
+  /// The most nodes a body no larger than <see cref="Small"/> is copied into a module at its calls
+  /// together: a small helper called from many places, such as an operation on the limbs of a 64-bit
+  /// integer (O0075), costs more copied to every one of them than called.
+  /// </summary>
+  public const int Spread = 128;
+
+  /// <summary>
+  /// The largest body, its constant arguments folded in, that is inlined where a call has a constant
+  /// argument: the constant has to make the copy small, not merely different.
+  /// </summary>
+  public const int Folded = 12;
 
   /// <summary>The most calls inlined into one function in one run, a bound on a body that grows.</summary>
   public const int Limit = 256;
@@ -57,7 +72,23 @@ public sealed class O0006Inlining : IIrPass {
     var calls = module.Functions.SelectMany(function => IrPassSupport.Nodes(function.Body)).OfType<IrCall>()
       .GroupBy(call => call.Function, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
     var sizes = candidates.ToDictionary(pair => pair.Key, pair => IrPassSupport.Size(pair.Value.Body), StringComparer.Ordinal);
-    bool Worth(IrCall call) => sizes[call.Function] <= Small || calls.GetValueOrDefault(call.Function) == 1 || call.Arguments.Any(argument => argument is IrConst);
+    var specialised = new Dictionary<(string, string), int>();
+    bool Worth(IrCall call) {
+      var size = sizes[call.Function];
+      var count = calls.GetValueOrDefault(call.Function);
+      if (count == 1 || (size <= Small && size * count <= Spread))
+        return true;
+
+      if (!call.Arguments.Any(argument => argument is IrConst))
+        return false;
+
+      var key = (call.Function, string.Join(',', call.Arguments.Select(argument => argument is IrConst constant ? constant.Type + ":" + constant.Value.ToString(CultureInfo.InvariantCulture) : "_")));
+      if (!specialised.TryGetValue(key, out var folded))
+        specialised[key] = folded = Specialised(candidates[call.Function], call.Arguments);
+
+      return folded <= Folded;
+    }
+
     var inlined = new List<string>();
     var changed = false;
     var functions = module.Functions.Select(function => {
@@ -77,6 +108,41 @@ public sealed class O0006Inlining : IIrPass {
       return module;
 
     return module with { Functions = functions, Inlined = [.. module.Inlined.Concat(inlined).Distinct(StringComparer.Ordinal)] };
+  }
+
+  /// <summary>
+  /// The size of a body once the constant arguments of a call stand for the parameters they are bound
+  /// to and are folded: the size the copy at that call shrinks to.
+  /// </summary>
+  private static int Specialised(IrFunction function, IReadOnlyList<IrExpr> arguments) {
+    var writes = IrPassSupport.Writes(function.Body);
+    var constants = new Dictionary<IrLocal, IrConst>();
+    for (var index = 0; index < function.Parameters.Count && index < arguments.Count; ++index)
+      if (arguments[index] is IrConst constant && constant.Type == function.Parameters[index].Type && !writes.ContainsKey(function.Parameters[index]))
+        constants[function.Parameters[index]] = constant;
+
+    IrExpr Fold(IrExpr expression) => IrShape.Map(expression, node => node is IrLocalRef reference && constants.TryGetValue(reference.Local, out var value) ? value : O0001ConstantFolding.Fold(node));
+    IrBlock Block(IrBlock block) {
+      var statements = new List<IrStmt>();
+      foreach (var statement in block.Statements) {
+        var mapped = IrPassSupport.Map(statement, Fold, Block);
+        if (mapped is IrIf { Condition: IrConst condition } choice) {
+          if (condition.Value != 0)
+            statements.AddRange(choice.Then.Statements);
+          else if (choice.Else is { } otherwise)
+            statements.AddRange(otherwise.Statements);
+          continue;
+        }
+
+        statements.Add(mapped);
+      }
+
+      // What follows a return the constant made certain is never reached.
+      var end = statements.FindIndex(statement => statement is IrReturn or IrThrow);
+      return new IrBlock(end < 0 ? statements : statements[..(end + 1)]);
+    }
+
+    return IrPassSupport.Size(Block(function.Body));
   }
 
   /// <summary>The functions specialisation (O0463) made of the program's own code: the lifted lambdas and the copies bound to them.</summary>

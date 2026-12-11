@@ -112,6 +112,57 @@ public sealed class IrPassTests {
     SameOutcomes(module, result, _inputs);
   }
 
+  /// <summary>
+  /// The spread (#1358): a body of at most <see cref="O0006Inlining.Small"/> is copied to every call only
+  /// while the copies together stay within <see cref="O0006Inlining.Spread"/> nodes; past that, a call
+  /// without a constant argument keeps calling it.
+  /// </summary>
+  [TestCase(5, true)]
+  [TestCase(6, false)]
+  public void Inlining_CopiesASmallBodyEverywhereOnlyWhileTheCopiesStaySmall(int calls, bool inlined) {
+    IrExpr sum = P;
+    for (var index = 0; index < 10; ++index)
+      sum = Op(IrBinaryOp.Add, sum, Int(index));
+
+    var helper = Block(new IrReturn(sum));
+    var size = IrPassSupportProbe.Size(helper);
+    Assert.That(size, Is.LessThanOrEqualTo(O0006Inlining.Small));
+    Assert.That(size * calls <= O0006Inlining.Spread, Is.EqualTo(inlined));
+    IrExpr total = CallH(X);
+    for (var index = 1; index < calls; ++index)
+      total = Op(IrBinaryOp.Add, total, CallH(Op(IrBinaryOp.Add, X, Int(index))));
+
+    var module = Module(Block(new IrReturn(total)), helper);
+    var (result, _) = Run(new O0006Inlining(), module);
+    Assert.That(Calls(result, "F", "H"), Is.EqualTo(!inlined));
+    SameOutcomes(module, result, _inputs);
+  }
+
+  /// <summary>
+  /// A constant argument pays for a copy only where it folds the copy down to
+  /// <see cref="O0006Inlining.Folded"/> nodes (#1358): a choice it decides and the arithmetic on it go,
+  /// what does not depend on it stays.
+  /// </summary>
+  [TestCase(0, true)]
+  [TestCase(1, false)]
+  public void Inlining_CopiesAtAConstantOnlyWhatTheConstantMakesSmall(int constant, bool inlined) {
+    // H(p) = p == 0 ? 1 : <a long computation of G(p)>, with G the program's own function: at 0 the
+    // choice folds away, at 1 the computation stays, as nothing knows what G returns.
+    IrExpr large = new IrCall("G", IrType.I32, [P]);
+    for (var index = 0; index < 12; ++index)
+      large = Op(IrBinaryOp.Add, Op(IrBinaryOp.Multiply, large, Int(3)), Int(index));
+
+    var helper = Block(new IrIf(Op(IrBinaryOp.Equal, P, Int(0)), Block(new IrReturn(Int(1))), null), new IrReturn(large));
+    Assert.That(IrPassSupportProbe.Size(helper), Is.GreaterThan(O0006Inlining.Small).And.LessThanOrEqualTo(O0006Inlining.Budget));
+    var y = new IrLocal("y", IrType.I32);
+    var module = Module(Block(new IrReturn(Op(IrBinaryOp.Add, CallH(Int(constant)), CallH(X)))), helper);
+    module = module with { Functions = [.. module.Functions, new IrFunction("G", false, IrType.I32, [y], [], Block(new IrReturn(Op(IrBinaryOp.Add, new IrLocalRef(y), Int(7)))))] };
+    var (result, _) = Run(new O0006Inlining(), module);
+    var left = result.Functions[0].Body.Statements.SelectMany(IrTree.Nodes).OfType<IrCall>().Count(call => call.Function == "H");
+    Assert.That(left, Is.EqualTo(inlined ? 1 : 2));
+    SameOutcomes(module, result, _inputs);
+  }
+
   [Test]
   public void Inlining_NeverInlinesARecursiveHelper() {
     var module = Module(Block(new IrReturn(CallH(X))), Block(
