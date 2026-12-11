@@ -23,9 +23,16 @@ public sealed record X86Prefixes(ImmutableArray<byte> Bytes) {
   /// <summary>The applied repetition prefix, when present.</summary>
   public string? Repeat { get; init; }
 
+  /// <summary>
+  /// Whether an <c>F3</c> byte is in <see cref="Bytes"/> but ignored: <c>F3 0F BD</c>/<c>F3 0F BC</c> on a CPU without
+  /// <c>LZCNT</c>/<c>BMI1</c> are <c>BSR</c>/<c>BSF</c> (#933).
+  /// </summary>
+  public bool RepeatIgnored { get; init; }
+
   /// <inheritdoc/>
   public bool Equals(X86Prefixes? other)
-    => other is not null && this.Locked == other.Locked && this.Repeat == other.Repeat && this.Bytes.SequenceEqual(other.Bytes);
+    => other is not null && this.Locked == other.Locked && this.Repeat == other.Repeat && this.RepeatIgnored == other.RepeatIgnored
+      && this.Bytes.SequenceEqual(other.Bytes);
 
   /// <inheritdoc/>
   public override int GetHashCode() => HashCode.Combine(this.Bytes.Length, this.Locked, this.Repeat);
@@ -36,11 +43,25 @@ public sealed record X86Prefixes(ImmutableArray<byte> Bytes) {
 public sealed record X86Instruction(ulong Address, int Length, X86Mnemonic Mnemonic, ImmutableArray<X86Operand> Operands,
   X86Prefixes Prefixes, int OperandBits, int AddressBits, FlowKind Flow, ulong? Target, string Group, ImmutableArray<byte> Bytes) {
 
+  /// <summary>The repeat prefix of a string instruction (#933); <see cref="RepeatPrefix.None"/> for every other instruction.</summary>
+  public RepeatPrefix Repeat { get; init; }
+
+  /// <summary>The CPU feature that enabled this decoding (#933), or <see cref="X86Features.None"/>.</summary>
+  public X86Features RequiredFeature { get; init; }
+
   /// <inheritdoc/>
   public override string ToString() {
-    var prefix = (this.Prefixes.Locked ? "lock " : "") + (this.Prefixes.Repeat is { } repeat ? repeat + " " : "");
-    return prefix + this.Mnemonic + (this.Operands.IsEmpty ? "" : " " + string.Join(", ", this.Operands.Select(this.FormatOperand)));
+    var repeat = this.Group is "string" or "io-string"
+      ? this.Repeat switch { RepeatPrefix.Rep => "rep ", RepeatPrefix.RepE => "repe ", RepeatPrefix.RepNE => "repne ", _ => "" }
+      : this.Prefixes.Repeat is { } text ? text + " " : "";
+    var prefix = (this.Prefixes.Locked ? "lock " : "") + repeat;
+    var operands = this.Operands.IsEmpty || this.HasImplicitStringOperands ? "" : " " + string.Join(", ", this.Operands.Select(this.FormatOperand));
+    return prefix + this.Mnemonic + operands;
   }
+
+  // A string instruction on ESI/EDI without a segment override reads as its bare mnemonic, as in `rep movsb`.
+  private bool HasImplicitStringOperands => this.Group is "string" or "io-string" && this.AddressBits == 32
+    && this.Operands.All(operand => operand is X86Operand.Register or X86Operand.Memory { Segment: null, Base: "esi" } or X86Operand.Memory { Segment: "es", Base: "edi" });
 
   private string FormatOperand(X86Operand operand) => operand switch {
     X86Operand.Register(var name, _) => name,
@@ -77,7 +98,8 @@ public sealed record X86Instruction(ulong Address, int Length, X86Mnemonic Mnemo
   public bool Equals(X86Instruction? other) => other is not null && this.Address == other.Address && this.Length == other.Length
     && this.Mnemonic == other.Mnemonic && this.Operands.SequenceEqual(other.Operands) && this.Prefixes.Equals(other.Prefixes)
     && this.OperandBits == other.OperandBits && this.AddressBits == other.AddressBits && this.Flow == other.Flow
-    && this.Target == other.Target && this.Group == other.Group && this.Bytes.SequenceEqual(other.Bytes);
+    && this.Target == other.Target && this.Group == other.Group && this.Bytes.SequenceEqual(other.Bytes)
+    && this.Repeat == other.Repeat && this.RequiredFeature == other.RequiredFeature;
 
   /// <inheritdoc/>
   public override int GetHashCode() => HashCode.Combine(this.Address, this.Length, this.Mnemonic, this.Flow, this.Target, this.Group);

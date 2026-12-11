@@ -4,7 +4,7 @@ version: 1
 status: draft
 owner: Hawkynt
 issue: ISA-X86-DECODE-CORE
-tests: [tests/features/native/isa-x86-decode-core.feature]
+tests: [tests/features/native/isa-x86-decode-core.feature, tests/features/native/isa-x86-decode-ext.feature]
 introducedIn: P3
 compatibility: none
 reviewedRevision: 0
@@ -34,6 +34,26 @@ spec:
     - name: trap
       policy: semantic
       mnemonics: [int, int3, into, ud2, hlt, cli, sti]
+    - name: string
+      policy: semantic
+      mnemonics: [movsb, movsw, movsd, stosb, stosw, stosd, lodsb, lodsw, lodsd, cmpsb, cmpsw, cmpsd, scasb, scasw, scasd]
+    - name: bit
+      policy: semantic
+      mnemonics: [bswap, bsf, bsr, bt, bts, btr, btc, popcnt, lzcnt, movbe]
+    - name: bmi1
+      policy: semantic
+      mnemonics: [tzcnt, andn, bextr, blsi, blsmsk, blsr]
+    - name: bmi2
+      policy: semantic
+      mnemonics: [bzhi, pdep, pext, rorx, sarx, shlx, shrx, mulx]
+    - name: io-string
+      policy: opaque
+      mnemonics: [insb, insw, insd, outsb, outsw, outsd]
+    - {name: undefined-result, policy: opaque}
+    - {name: bit-string, policy: opaque}
+    - name: other-extension
+      policy: opaque
+      featurePrefixes: [XOP, TBM, ADX]
     - name: legacy
       policy: opaque
       mnemonics: [pushf, popf, pushfd, popfd, xlatb, bound]

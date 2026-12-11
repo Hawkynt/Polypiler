@@ -51,6 +51,28 @@ public sealed partial class X86DecoderDifferentialTests {
     }
   }
 
+  /// <summary>The string, bit and BMI forms of #933 under every feature, against llvm-objdump with the same features.</summary>
+  [Test]
+  public void EveryExtensionFormMatchesAnIndependentBuildUnderItsFeatures() {
+    using var scratch = new ScratchDirectory();
+    var fresh = Path.Combine(scratch.Path, "ext.expected.json");
+    Run(Python, Path.Combine(_tools, "x86-expected.py"), Path.Combine(_fixtures, "ext.hex.txt"), "--output", fresh,
+      "--mattr=+popcnt,+lzcnt,+bmi,+bmi2,+movbe");
+    using var recorded = JsonDocument.Parse(File.ReadAllText(Path.Combine(_fixtures, "ext.expected.json")));
+    using var oracle = JsonDocument.Parse(File.ReadAllText(fresh));
+    Assert.That(JsonElement.DeepEquals(oracle.RootElement, recorded.RootElement), Is.True, "pinned LLVM observations");
+    Assert.That(oracle.RootElement.GetArrayLength(), Is.EqualTo(62));
+    var all = X86Features.Popcnt | X86Features.Lzcnt | X86Features.Bmi1 | X86Features.Bmi2 | X86Features.Movbe;
+    foreach (var row in oracle.RootElement.EnumerateArray()) {
+      var bytes = row.GetProperty("bytes").GetString()!;
+      var result = new X86Decoder().Decode(ParseBytes(bytes), row.GetProperty("address").GetUInt64(), X86Mode.Protected32, all);
+      Assert.That(result.Diagnostics, Is.Empty, bytes);
+      var instruction = result.Instruction!;
+      Assert.That(instruction.Length, Is.EqualTo(row.GetProperty("length").GetInt32()), bytes);
+      Assert.That(Normalize(instruction.ToString(), instruction), Is.EqualTo(Normalize(row.GetProperty("text").GetString()!, instruction)), bytes);
+    }
+  }
+
   [Test]
   public void TheLlvmAssemblerAndDecoderAgreeOnAnIndexedRead() {
     using var scratch = new ScratchDirectory();
@@ -86,6 +108,12 @@ public sealed partial class X86DecoderDifferentialTests {
 
   private static string Normalize(string text, X86Instruction instruction) {
     var normalized = text.Trim().ToLowerInvariant().Replace(" ptr", "", StringComparison.Ordinal);
+    if (instruction.Group is "string" or "io-string" && instruction.AddressBits == 32) {
+      // LLVM spells the implicit ESI/EDI operands and writes REPE as rep; the decoder's text omits default operands.
+      var words = normalized.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+      var repeat = words[0] is "rep" or "repe" or "repne" ? (words[0] == "repne" ? "repne " : "rep ") : "";
+      normalized = repeat + words[repeat.Length == 0 ? 0 : 1];
+    }
     normalized = ScaleFirst().Replace(normalized, "$2*$1");
     normalized = SegmentOutside().Replace(normalized, "[$1:");
     normalized = Space().Replace(normalized, " ");

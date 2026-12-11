@@ -82,6 +82,7 @@ def main() -> None:
     parser.add_argument("input", type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--image", type=Path)
+    parser.add_argument("--mattr", help="LLVM target features, e.g. +popcnt,+lzcnt,+bmi,+bmi2,+movbe")
     args = parser.parse_args()
     rows = read_corpus(args.input)
     with TemporaryDirectory(prefix="polypiler-x86-") as temporary:
@@ -90,8 +91,9 @@ def main() -> None:
         source.write_text(assembly(rows), encoding="utf-8", newline="\n")
         subprocess.run([sys.executable, str(Path(__file__).with_name("build-fixture.py")), str(source),
                         "--triple", _TRIPLE, "--entry", "fixture_0", "--output", str(image)], check=True)
+        features = [f"--mattr={args.mattr}"] if args.mattr else []
         listing = subprocess.check_output(["llvm-objdump", "-d", "--disassemble-zeroes", "--x86-asm-syntax=intel",
-                                           "--no-symbolize-operands", str(image)], text=True)
+                                           "--no-symbolize-operands", *features, str(image)], text=True)
     values = observations(rows, listing)
     report = "[\n" + ",\n".join("  " + json.dumps(value) for value in values) + "\n]\n"
     args.output.write_text(report, encoding="utf-8", newline="\n")

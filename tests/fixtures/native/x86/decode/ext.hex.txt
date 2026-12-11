@@ -1,0 +1,64 @@
+# One instruction per line: the string, bit and BMI forms of #933, from Intel SDM volume 2 and the issue's test design.
+# Decoded with every feature of X86Features enabled (popcnt, lzcnt, bmi1, bmi2, movbe).
+A4
+A5
+66 A5
+AA
+AB
+66 AB
+AC
+AD
+A6
+A7
+AE
+AF
+F3 A4
+F3 A5
+F3 66 A5
+F3 AA
+F3 AB
+F3 AC
+F3 A6
+F3 A7
+F3 AE
+F3 AF
+F2 A6
+F2 AE
+F2 AF
+0F C8
+0F CB
+0F BC C1
+0F BD C1
+0F A3 C8
+0F AB C8
+0F B3 C8
+0F BB C8
+0F BA E0 00
+0F BA E0 1F
+0F BA E0 20
+0F BA E8 05
+0F BA F0 05
+0F BA F8 05
+0F BA 20 07
+F3 0F B8 C1
+F3 0F B8 01
+F3 0F BD C1
+F3 0F BC C1
+66 F3 0F B8 C1
+0F 38 F0 01
+0F 38 F1 01
+C4 E2 60 F2 C1
+C4 E2 70 F7 C3
+C4 E2 78 F3 D9
+C4 E2 78 F3 D1
+C4 E2 78 F3 C9
+C4 E2 70 F5 C3
+C4 E2 63 F5 C1
+C4 E2 62 F5 C1
+C4 E3 7B F0 C1 08
+C4 E2 72 F7 C3
+C4 E2 71 F7 C3
+C4 E2 73 F7 C3
+C4 E2 63 F6 C1
+C4 E2 60 F2 01
+C4 E2 62 F5 41 04
