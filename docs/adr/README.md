@@ -8,7 +8,7 @@ A record is `docs/adr/<nnnn>-<slug>.md`: a four-digit number and a lower-case hy
 line after its title is `Area: <area>`. Numbers are allocated in blocks per area — 0001–0029 is the
 foundation block, the catalog block starts at 0030, optimization and legalization take 0300–0399, recognition and recovery 0400–0499, the languages block spans 1000–2999 — and are never reused; a superseded record keeps
 its number and names its successor: a record whose header says `Supersedes: ADR <n>` or `Supersedes in part: ADR <n>` needs row <n> of this index to say `superseded by` or `superseded in part by` it. The pull request that adds a record adds its row here, which is how a number is claimed.
-Probe programs and recorded output a record measured live under `docs/adr/evidence/<nnnn>/`.
+Probe programs and recorded output a record measured live under `docs/adr/evidence/<nnnn>/`; every folder there is named after a record that exists, and no file lies outside such a folder.
 
 | Number | Title | Status | Issue |
 | --- | --- | --- | --- |
@@ -33,6 +33,7 @@ Probe programs and recorded output a record measured live under `docs/adr/eviden
 | [0033](0033-ncnn-licence-clearance.md) | Licence clearance for the NCNN provider, the RIFE and IFRNet weights and the sample frames | proposed | [#285](https://github.com/Hawkynt/Polypiler/issues/285) |
 | [0061](0061-65c816-routine-oracle.md) | The routine-level oracle of the 65C816: the m65c816 core behind a driver process | accepted | [#1037](https://github.com/Hawkynt/Polypiler/issues/1037) |
 | [0062](0062-z80-8080-routine-oracle.md) | The routine-level oracle of the Z80 and the Intel 8080: kosarev's `z80` package behind a driver process | accepted | [#1057](https://github.com/Hawkynt/Polypiler/issues/1057) |
+| [0100](0100-dir-representation.md) | DIR is block parameters in a mutable arena, one object model with BIR | accepted | [#2205](https://github.com/Hawkynt/Polypiler/issues/2205) |
 | [0200](0200-fact-confidence.md) | Fact confidence: Guarded and Observed, each scoped to where it holds | accepted | [#2219](https://github.com/Hawkynt/Polypiler/issues/2219) |
 | [0300](0300-static-types-first.md) | Static types first, dynamic last: one inference framework, semantics tables per language, `object` plus helpers before `dynamic` | accepted | [#1577](https://github.com/Hawkynt/Polypiler/issues/1577) |
 | [0301](0301-runtime-synthesis.md) | Runtime synthesis in the middle end: backends declare primitives, representations, costs and conventions | accepted | [#2231](https://github.com/Hawkynt/Polypiler/issues/2231) |
