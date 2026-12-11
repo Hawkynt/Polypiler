@@ -199,6 +199,21 @@ entry of that branch. Points compare by the identity of the block node, not by r
   carries the facts of the places at a point and joins them place by place. The tests check the lattice
   laws - commutative, associative, idempotent joins, bounds, monotone widening - over every pair and
   triple of 40 generated elements under two policies.
+- `DemandedBitsAnalysis` (`Polypiler.Core.Analysis.Demanded`, #85) knows, for every integer and truth
+  variable, the bits some user may observe (`DemandedBits(Width, Mask)`, the same at every point): a
+  backward fixpoint unites over the users what each needs given its own demanded bits. A mask by a constant
+  passes the bits under (`&`) or outside (`|`) the constant, `^` and `~` pass them on, a shift by a constant
+  moves them (an arithmetic right shift adds the sign bit when a shifted-in bit is demanded), a sum,
+  difference, product or negation demands every bit up to the highest demanded one, a truncation the low
+  bits, an extension the source bits (a sign extension the sign bit when a higher bit is demanded), a
+  conditional its branches as itself and its whole condition. A shift by an unknown count demands the low
+  bits up to the highest demanded one (left) or every bit (right) of its value and the low `log2(w)` bits
+  of its count, the bits the IR reads. Comparisons, division, remainder, intrinsics,
+  stores, arguments, returns, conditions and every operand of an effect demand all bits, and so does a
+  variable whose address is taken. A variable nobody reads demands nothing. `ValueFacts.DemandedBitsOf`
+  asks through the facade, `DemandedBitsAnalysis.Key` through the analysis manager. The tests flip the bits
+  a variable does not demand at each of its definitions in 2 000 seeded random functions (seed 306) and
+  compare every run with the unflipped one, and port the cases of PB-Compiler's `DemandedBitsTests`.
 - `FactChecker` holds every answered query against runs of the interpreter, which reports each point it
   reaches to an `IIrObserver`; a value a run observes outside its fact is PLY0302. The tests check the
   constant domain on 10 000 seeded random functions (`RandomIr`, seed 300) and on loops, switches and
