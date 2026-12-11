@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "fixture": "x86.oracle.adc",
+  "isa": "x86",
+  "provenance": {
+    "kind": "published",
+    "producer": "hand",
+    "source": "adc.s: ADC adds the carry; 0xFFFFFFFF + 0 + 1 wraps to 0 with CF and ZF set, hand-derived from the Intel SDM, volumes 1 and 2 (#941 self-test)"
+  },
+  "observe": {
+    "registers": [
+      "eax"
+    ],
+    "flags": [
+      "cf",
+      "zf"
+    ],
+    "memory": [],
+    "events": [],
+    "cycles": false,
+    "mode": "semantic"
+  },
+  "vectors": [
+    {
+      "name": "carry-in-wraps",
+      "initial": {
+        "registers": {
+          "eax": "0xFFFFFFFF",
+          "ebx": "0x0"
+        },
+        "flags": {
+          "cf": true
+        },
+        "memory": []
+      },
+      "expected": {
+        "registers": {
+          "eax": "0x0"
+        },
+        "flags": {
+          "cf": true,
+          "zf": true
+        },
+        "memory": [],
+        "events": [],
+        "outcome": "returned"
+      }
+    }
+  ]
+}

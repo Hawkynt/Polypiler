@@ -3518,6 +3518,33 @@ codes:
     area: x86
     owner: ISA-X86-DECODE-CORE
     surfaces: X86Decoder.Decode for a mode other than protected32 or a complete long-mode-only instruction
+  - code: PLY3730
+    severity: error
+    exit: OracleFailure
+    title: projection the x86 user-mode oracle cannot report
+    message: "fixture '<fixture>' observes <what>, which the x86 user-mode oracle cannot report"
+    rule: isa.x86.oracle.observable
+    area: x86
+    owner: "#941"
+    surfaces: "X86OracleHarness.Validate for a projection observing device events, memory writes as events, cycles, instruction counts, or a register other than the general registers and their 16- and 8-bit views; no process is started"
+  - code: PLY3731
+    severity: error
+    exit: OracleFailure
+    title: memory the x86 harness cannot map
+    message: "fixture '<fixture>' places memory at <first>..<last>, which is not available to the harness (<reason>)"
+    rule: isa.x86.oracle.memory
+    area: x86
+    owner: "#941"
+    surfaces: "X86OracleHarness.Validate for an initial block or observed range below 0x10000, over the harness at 0x7E000000..0x7FFFFFFF or over the code under test; X86OracleHarness.Parse when the emulator refuses the mapping"
+  - code: PLY3732
+    severity: error
+    exit: OracleFailure
+    title: native and emulated x86 runs differ
+    message: "native and emulated runs of '<fixture>' vector '<vector>' differ: <difference>"
+    rule: isa.x86.oracle.native
+    area: x86
+    owner: "#941"
+    surfaces: "X86EmulatorOracle.RunAsync with POLYPILER_NATIVE_ORACLE=1 on an x86 Linux host, when the harness program run directly ends another way or prints another capture than under qemu-i386"
   - code: PLY3900
     severity: error
     exit: InvalidSource

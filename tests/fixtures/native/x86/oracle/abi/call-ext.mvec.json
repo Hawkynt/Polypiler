@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "fixture": "x86.oracle.call-ext",
+  "isa": "x86",
+  "provenance": {
+    "kind": "published",
+    "producer": "hand",
+    "source": "call-ext.s: the routine calls ext1(7), whose scripted result 9 it returns, hand-derived from the Intel SDM, volumes 1 and 2 (#941 self-test)"
+  },
+  "observe": {
+    "registers": [
+      "eax",
+      "esp"
+    ],
+    "flags": [],
+    "memory": [],
+    "events": [
+      "external",
+      "return"
+    ],
+    "cycles": false,
+    "mode": "semantic"
+  },
+  "vectors": [
+    {
+      "name": "call",
+      "call": {
+        "contract": "cdecl () -> u32",
+        "arguments": []
+      },
+      "initial": {
+        "registers": {},
+        "flags": {},
+        "memory": []
+      },
+      "expected": {
+        "registers": {
+          "eax": "0x9",
+          "esp": "0x0"
+        },
+        "flags": {},
+        "memory": [],
+        "events": [
+          {
+            "kind": "external",
+            "symbol": "ext1",
+            "abi": "cdecl",
+            "arguments": [
+              "0x7"
+            ],
+            "result": "0x9"
+          },
+          {
+            "kind": "return",
+            "value": "0x9"
+          }
+        ],
+        "outcome": "returned"
+      }
+    }
+  ]
+}
