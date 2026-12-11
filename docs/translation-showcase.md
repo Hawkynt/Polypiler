@@ -65664,9 +65664,7 @@ extern "C" {
 #[allow(unsafe_code)]
 fn geom_norm(point: NativePoint) -> i32 {
     // SAFETY: calls foreign symbol 'geom_norm' in library 'geom' with marshalled arguments.
-    unsafe {
-        ply_ffi_geom_norm(point)
-    }
+    unsafe { ply_ffi_geom_norm(point) }
 }
 
 pub fn measure(x: i32, y: i32) -> i32 {
@@ -65720,9 +65718,7 @@ unsafe extern "C" {
 #[allow(unsafe_code)]
 fn geom_norm(point: NativePoint) -> i32 {
     // SAFETY: calls foreign symbol 'geom_norm' in library 'geom' with marshalled arguments.
-    unsafe {
-        ply_ffi_geom_norm(point)
-    }
+    unsafe { ply_ffi_geom_norm(point) }
 }
 
 pub fn measure(x: i32, y: i32) -> i32 {
