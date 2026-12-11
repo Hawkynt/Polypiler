@@ -3,7 +3,7 @@ Feature: BitPerm's own tests run in CI with an audited count
 
   Scenario: All tests of the pinned page pass under node
     Given the pinned BitPerm page from the corpus
-    When I run the test runner as "node tooling/bitperm/run-tests.mjs --page <page> --audit tests/fixtures/bitperm/audit.json"
+    When I run the test runner as "node tooling/bitperm/run-tests.mjs --page <page> --audit tests/fixtures/bitperm-audit/audit.json"
     Then stdout contains "bitperm tests: 51 passed, 0 failed, 51 total"
     And the exit code is 0
 
@@ -15,7 +15,7 @@ Feature: BitPerm's own tests run in CI with an audited count
     And test 1 of "result.json" is "shl.canRoute: bit 0->4 should be possible" and test 51 is "mul 16-bit: larger patterns"
 
   Scenario: The audit separates asserting from vacuous tests
-    Given "tests/fixtures/bitperm/audit.json"
+    Given "tests/fixtures/bitperm-audit/audit.json"
     Then 48 tests are classified "asserting" or "misnamed"
     And 3 tests are classified "vacuous"
     And the test "mul no collision: 5 * [bits 0,2]" is classified "misnamed"

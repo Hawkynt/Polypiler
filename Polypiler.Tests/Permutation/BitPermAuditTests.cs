@@ -10,7 +10,7 @@ namespace Polypiler.Tests.Permutation;
 
 /// <summary>
 /// The audit of BitPerm's own test suite (#266, <c>docs/bitperm/test-audit.md</c>):
-/// <c>tests/fixtures/bitperm/audit.json</c> classifies each test that <c>tests.json</c> (#269) lists as
+/// <c>tests/fixtures/bitperm-audit/audit.json</c> classifies each test that <c>tests.json</c> (#269) lists as
 /// <c>asserting</c>, <c>vacuous</c> or <c>misnamed</c>. Every test is classified, every classified test
 /// exists, and an asserting test names its assertion, which must be a line of the test's body. The suite
 /// itself runs under node in <c>tests/features/permutation/perm-harness.feature</c>.
@@ -18,15 +18,16 @@ namespace Polypiler.Tests.Permutation;
 [TestFixture]
 public sealed class BitPermAuditTests {
 
-  private static readonly string _directory = Path.Combine(PrototypeFixture.RepositoryRoot, "tests", "fixtures", "bitperm");
+  private static readonly string _fixtures = Path.Combine(PrototypeFixture.RepositoryRoot, "tests", "fixtures");
 
   private static readonly string[] _classes = ["asserting", "vacuous", "misnamed"];
 
-  private static JsonNode Load(string name) => JsonNode.Parse(File.ReadAllText(Path.Combine(_directory, name)))!;
+  private static JsonNode Load(string directory, string name) => JsonNode.Parse(File.ReadAllText(Path.Combine(_fixtures, directory, name)))!;
 
-  private static JsonArray Audit() => Load("audit.json")["tests"]!.AsArray();
+  // The audit lies beside the export's folder: export.mjs --check owns every file in tests/fixtures/bitperm.
+  private static JsonArray Audit() => Load("bitperm-audit", "audit.json")["tests"]!.AsArray();
 
-  private static JsonArray Tests() => Load("tests.json").AsArray();
+  private static JsonArray Tests() => Load("bitperm", "tests.json").AsArray();
 
   /// <summary>
   /// What is wrong between an audit and the tests of <c>tests.json</c>, in the words of

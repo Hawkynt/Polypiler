@@ -633,7 +633,7 @@ system code page, `WinDLL` and `get_last_error`; Perl and py65 are not installed
 
 `layer-js` also runs BitPerm's own 51 tests on the pinned page before its build (#266):
 `node tooling/bitperm/run-tests.mjs` fails the job when a test fails, when the page defines another
-number of tests, or when the audit `tests/fixtures/bitperm/audit.json` no longer names the tests it
+number of tests, or when the audit `tests/fixtures/bitperm-audit/audit.json` no longer names the tests it
 ran ([test audit](docs/bitperm/test-audit.md)).
 
 `layer-corpus` is the full cross-corpus layer (#30), run on every change: it imports the pinned corpus

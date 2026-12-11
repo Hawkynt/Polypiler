@@ -5,13 +5,13 @@ a browser console. `tooling/bitperm/run-tests.mjs` runs that suite unmodified un
 region the fixture exporter of #269 loads, and the job `layer-js` runs it on every change (#266). This
 page audits what each test actually checks, at the pin
 `Hawkynt/Hawkynt.github.io@b3a8a8e92cbca83475986391c3cac56f0b185d29:BitPerm/index.html` (suite at lines
-839–1443). The data is `tests/fixtures/bitperm/audit.json`; `BitPermAuditTests` holds it to
+839–1443). The data is `tests/fixtures/bitperm-audit/audit.json`; `BitPermAuditTests` holds it to
 `tests/fixtures/bitperm/tests.json`, and the runner's `--audit` option to the tests it executed.
 
 ## Running it
 
 ```bash
-node tooling/bitperm/run-tests.mjs --page <index.html> [--json <file>] [--expect-total 51] [--audit tests/fixtures/bitperm/audit.json] [--no-hoist]
+node tooling/bitperm/run-tests.mjs --page <index.html> [--json <file>] [--expect-total 51] [--audit tests/fixtures/bitperm-audit/audit.json] [--no-hoist]
 ```
 
 It prints `bitperm tests: <passed> passed, <failed> failed, <total> total` and exits 0 only when no test

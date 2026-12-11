@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.Json.Nodes;
 using NUnit.Framework;
 using Polypiler.Prototype.Testing;
@@ -20,7 +21,7 @@ namespace Polypiler.Tests.Acceptance.Permutation;
 /// <c>runBuildingBlockTests()</c> of the pinned page, run unmodified by <c>tooling/bitperm/run-tests.mjs</c>
 /// in a real <c>node</c>, and the audit of what its tests assert. The page is imported into the
 /// scenario's workspace by the real <c>polypiler-tooling corpus import</c>, as for the exporter; in a
-/// command line, <c>tooling/bitperm/run-tests.mjs</c> and <c>tests/fixtures/bitperm/audit.json</c> stand
+/// command line, <c>tooling/bitperm/run-tests.mjs</c> and <c>tests/fixtures/bitperm-audit/audit.json</c> stand
 /// for the repository's files and <c>&lt;page&gt;</c> for the imported page.
 /// </summary>
 [Binding, Scope(Feature = "BitPerm's own tests run in CI with an audited count")]
@@ -29,7 +30,7 @@ public sealed class PermHarnessSteps(ScenarioWorkspace workspace, CommandLog log
   private const string Repository = "Hawkynt/Hawkynt.github.io";
   private const string Pin = "b3a8a8e92cbca83475986391c3cac56f0b185d29";
   private const string Runner = "tooling/bitperm/run-tests.mjs";
-  private const string Audit = "tests/fixtures/bitperm/audit.json";
+  private const string Audit = "tests/fixtures/bitperm-audit/audit.json";
 
   private static readonly string _root = PrototypeFixture.RepositoryRoot;
 
@@ -59,6 +60,9 @@ public sealed class PermHarnessSteps(ScenarioWorkspace workspace, CommandLog log
       WorkingDirectory = workspace.Path,
       RedirectStandardOutput = true,
       RedirectStandardError = true,
+      // node writes UTF-8 ("✗"); the console code page of a Windows runner is not.
+      StandardOutputEncoding = Encoding.UTF8,
+      StandardErrorEncoding = Encoding.UTF8,
       UseShellExecute = false
     };
     foreach (var argument in arguments)
