@@ -150,11 +150,15 @@ public static class Optimizer {
       else if (node.Value is IrExpr && this.Expression(node))
         return;
 
+      var block = 0;
       for (var position = 0; position < node.Children.Count; ++position) {
         var child = node.Children[position];
         var nested = node.Value is IrBlock && IrStatements.Blocks((IrStmt)child.Value).Count > 0;
         if (nested)
           this._context.Enter(new RuleFrame(node.Children.Select(statement => (IrStmt)statement.Freeze()).ToList(), position));
+        else if (node.Value is IrStmt and not IrBlock && child.Value is IrBlock && node.Parent?.Value is IrBlock)
+          // The blocks of a statement are its parts that are blocks, in the order of IrStatements.Blocks.
+          this._context.Descend(block++);
 
         this.Visit(child);
         if (nested)
@@ -169,7 +173,7 @@ public static class Optimizer {
         StatementRewrite? rewrite = null;
         var at = block.Children[position];
         var rule = rules.FirstOrDefault(candidate => {
-          this._context.BeginAttempt(() => this.Position(at));
+          this._context.BeginAttempt(() => this.Position(at), candidate.Id);
           return this.Checked(candidate, () => candidate.TryApply(statements, position, this._context, out rewrite))
             && !this._context.Lacks(candidate.Id, statements.Skip(position).Take(rewrite!.Count).SelectMany(IrStatements.AllExpressions), rewrite.Statements.SelectMany(IrStatements.AllExpressions));
         });
@@ -194,7 +198,7 @@ public static class Optimizer {
       IrExpr? replacement = null;
       // A rule that would put back what is there - its own result, met again - does not apply.
       var rule = rules.FirstOrDefault(candidate => {
-        this._context.BeginAttempt(() => this.Position(node));
+        this._context.BeginAttempt(() => this.Position(node), candidate.Id);
         return this.Checked(candidate, () => candidate.TryApply(expression, this._context, out replacement)) && !IrShape.Same(replacement!, expression)
           && !this._context.Lacks(candidate.Id, [expression], [replacement!]);
       });

@@ -164,14 +164,24 @@ the region of the program where it holds:
 
 A rewrite takes the strongest fact it finds: `Proven`, then `Guarded` in its scope, then `Assumed` with
 an authorised source. A remark names the status of the fact it used, and `guarded:<site>` for a guarded
-one. Today's code has `Proven`, `Assumed` and `Hypothesised`; #2220 adds `Guarded`, `Observed` and the
-scope.
+one.
 
 `OptimizerOptions.Facts` supplies facts about the values of variables, as `IrValueFact`s by function.
-`RuleContext.Definition` uses one where the IR gives the variable no definition of its own. Only a
-proven fact, or an assumed one whose source is in `OptimizerOptions.Authorised`, can drive a rewrite. A
-hypothesised fact never does: it is for naming and presentation only. As with an initializer, the
-variable must be stable and the value must be free of traps.
+`RuleContext.Definition` uses one where the IR gives the variable no definition of its own. Each fact has
+an `IrFactScope` (#2220): the whole function, or the arm of an `if` whose condition is the fact's check,
+named with the site of that check. `IrFactScope.Entry` is a check at the function's entry, which guards
+all of it. The optimizer tells the rules which arm they are in (`RuleFrame.Block`, `RuleContext.Guards`),
+and `IrValueFact.Enables` takes those guards:
+
+- a proven fact drives a rewrite anywhere;
+- a guarded one drives a rewrite only in its scope, and only when the scope names a site;
+- an assumed one drives a rewrite when its source is in `OptimizerOptions.Authorised`;
+- an observed or a hypothesised one never does.
+
+A guarded fact out of its scope, or an observed one, is reported as a refusal of the rule that asked, with
+the reason `proof` and a detail such as "fact 'y' is guarded at '2' and not in scope here". The remark of a
+rewrite that relied on a fact other than a proven one ends in `[fact: y guarded:2]`. As with an
+initializer, the variable must be stable and the value must be free of traps.
 
 O0126 reciprocal division asks no solver: a 32-bit division by a constant does
 not finish within the budget and a 64-bit high product would need 128 bits.

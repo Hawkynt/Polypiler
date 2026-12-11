@@ -121,6 +121,16 @@ public sealed record RuleFrame(IReadOnlyList<IrStmt> Statements, int Index) {
   /// <summary>The statement that holds the inner block.</summary>
   public IrStmt Owner => this.Statements[this.Index];
 
+  /// <summary>
+  /// Which block of <see cref="Owner"/> the rule is asked about, as a position in <see cref="IrStatements.Blocks"/>
+  /// order (for an <c>if</c>: 0 the then-arm, 1 the else-arm); -1 while it is asked about the owner's own
+  /// expressions, or when the host does not say.
+  /// </summary>
+  public int Block { get; init; } = -1;
+
+  /// <summary>The check that holds inside the block: for the arm of an <c>if</c>, its condition and which arm; none otherwise.</summary>
+  public IrGuard? Guard => this.Owner is IrIf conditional && this.Block is 0 or 1 ? new IrGuard(conditional.Condition, this.Block == 0) : null;
+
 }
 
 /// <summary>
@@ -139,6 +149,8 @@ public sealed class RuleContext {
   private string? _proof;
   private string? _proven;
   private Func<string>? _position;
+  private string? _rule;
+  private readonly SortedSet<string> _facts = new(StringComparer.Ordinal);
 
   /// <summary>The reason codes of the refusals the rules state in words; a refusal not listed is one of <see cref="RefusalReason.Shape"/>.</summary>
   private static readonly Dictionary<string, RefusalReason> _reasons = new(StringComparer.Ordinal) {
@@ -308,23 +320,29 @@ public sealed class RuleContext {
 
   /// <summary>Starts a rule attempt, discarding any uncommitted proof report from the previous attempt.</summary>
   /// <param name="position">The path of the statement the attempt is at, computed only when a remark needs it; none outside a pipeline.</param>
-  public void BeginAttempt(Func<string>? position = null) {
+  /// <param name="rule">The rule attempting, named in the refusal of a fact it may not use here; none outside a pipeline.</param>
+  public void BeginAttempt(Func<string>? position = null, string? rule = null) {
     this._proofNote = null;
     this._proof = null;
     this._proven = null;
     this._position = position;
+    this._rule = rule;
+    this._facts.Clear();
   }
 
   /// <summary>Reports the proof of a replacement only after the host has committed that replacement.</summary>
-  /// <returns>The proof of the replacement and what it showed, or two <see langword="null"/>s for one that needed none.</returns>
+  /// <remarks>A fact other than a proven one that the replacement relied on is named after what was shown: <c>[fact: k=8 guarded:3]</c> (ADR 0200 §4).</remarks>
+  /// <returns>The proof of the replacement and what it showed, or two <see langword="null"/>s for one that needed neither a proof nor a fact.</returns>
   public (string? Proof, string? Detail) ReportApplication() {
+    var facts = this._facts.Count == 0 ? null : $"[fact: {string.Join(", ", this._facts)}]";
     if (this._proofNote is { } note)
-      this.Note?.Invoke(note);
+      this.Note?.Invoke(facts is null ? note : $"{note} {facts}");
 
-    var report = (this._proof, this._proven);
+    var report = (this._proof, this._proven is { } proven && facts is not null ? $"{proven} {facts}" : this._proven ?? facts);
     this._proofNote = null;
     this._proof = null;
     this._proven = null;
+    this._facts.Clear();
     return report;
   }
 
@@ -398,12 +416,54 @@ public sealed class RuleContext {
   /// <summary>The sources of assumed facts the run authorises; an assumed fact from any other source drives no rewrite.</summary>
   public IReadOnlySet<string> Authorised { get; init; } = new HashSet<string>(StringComparer.Ordinal);
 
-  /// <summary>The value a usable fact gives a variable: a proven one, or an assumed one whose source is authorised; never a hypothesised one.</summary>
-  private IrExpr? Fact(IrLocal local) => this.Facts.FirstOrDefault(fact => fact.Local == local && fact.Enables(this.Authorised))?.Value;
+  /// <summary>The checks that hold where the rule is asked: the arms of the enclosing <c>if</c>s, the outermost first.</summary>
+  public IReadOnlyList<IrGuard> Guards => [.. this._frames.Select(frame => frame.Guard).OfType<IrGuard>()];
+
+  /// <summary>
+  /// The value a usable fact gives a variable here (ADR 0200 §3): the strongest that enables a rewrite at this point
+  /// - a proven one, then a guarded one in its scope, then an assumed one whose source is authorised; never an
+  /// observed or a hypothesised one. A fact passed over because of its scope or its status is reported as a
+  /// refusal of the rule asking, with the reason <see cref="RefusalReason.Proof"/>.
+  /// </summary>
+  private IrExpr? Fact(IrLocal local) {
+    var guards = this.Guards;
+    IrValueFact? best = null;
+    foreach (var fact in this.Facts.Where(fact => fact.Local == local))
+      if (fact.Enables(this.Authorised, guards, IrShape.Comparer)) {
+        if (best is null || Rank(fact.Status) < Rank(best.Status))
+          best = fact;
+      } else if (Unused(fact) is { } detail) {
+        this.Refuse(this._rule ?? "fact", RefusalReason.Proof, detail);
+      }
+
+    if (best is not null && best.Status != FactStatus.Proven)
+      this._facts.Add(best.Describe());
+
+    return best?.Value;
+  }
+
+  /// <summary>The order of ADR 0200 §3 for statuses that may drive a rewrite: proven, then guarded, then assumed.</summary>
+  private static int Rank(FactStatus status) => status switch {
+    FactStatus.Proven => 0,
+    FactStatus.Guarded => 1,
+    _ => 2
+  };
+
+  /// <summary>Why a fact that exists does not drive a rewrite here, when that is not the run's choice: out of its scope, or only observed.</summary>
+  private static string? Unused(IrValueFact fact) => fact.Status switch {
+    FactStatus.Guarded when fact.Scope.Site is null => $"fact '{fact.Local.Name}' is guarded and names no site of its check",
+    FactStatus.Guarded => $"fact '{fact.Local.Name}' is guarded at '{fact.Scope.Site}' and not in scope here",
+    FactStatus.Observed => $"fact '{fact.Local.Name}' is Observed ({fact.Source}) and drives no rewrite",
+    _ => null
+  };
 
   /// <summary>Enters a block that a statement holds; the pipeline calls this as it descends.</summary>
   /// <param name="frame">The enclosing statements and the position of the statement that holds the block.</param>
   public void Enter(RuleFrame frame) => this._frames.Add(frame);
+
+  /// <summary>Says which block of the innermost entered statement the pipeline descends into next (<see cref="RuleFrame.Block"/>).</summary>
+  /// <param name="block">The position of the block in <see cref="IrStatements.Blocks"/> order.</param>
+  public void Descend(int block) => this._frames[^1] = this._frames[^1] with { Block = block };
 
   /// <summary>Leaves the innermost block entered.</summary>
   public void Leave() => this._frames.RemoveAt(this._frames.Count - 1);
