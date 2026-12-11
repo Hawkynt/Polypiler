@@ -62,15 +62,14 @@ public sealed class CatalogIndexBuilderTests {
     Assert.That(built.IndexJson, Is.EqualTo(_expected.Replace(Targets, "\"targets\": []", StringComparison.Ordinal)));
   }
 
-  private const string Targets = """
-    "targets": [
-            {
-              "language": "javascript",
-              "profile": "node-es2022",
-              "state": "verified"
-            }
-          ]
-    """;
+  // Joined with \n, not a raw literal: a Windows checkout gives the source file CRLF line ends.
+  private const string Targets = "\"targets\": [\n"
+    + "        {\n"
+    + "          \"language\": \"javascript\",\n"
+    + "          \"profile\": \"node-es2022\",\n"
+    + "          \"state\": \"verified\"\n"
+    + "        }\n"
+    + "      ]";
 
   [Test]
   public void Row3_TargetsFileWithoutRowsForTheEntry_TargetsAreEmpty() {
