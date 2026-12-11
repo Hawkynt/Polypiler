@@ -474,7 +474,7 @@ public sealed class AdapterAuditTests {
     Assert.That(this.Run(null, "audit-adapter", "--audit", Path.Combine(this._scratch, "spec/adapters/x/licence-audit.yaml")).ExitCode, Is.EqualTo(1));
   }
 
-  [TestCase(new string[0], "catalog needs 'audit-adapter' or 'check'")]
+  [TestCase(new string[0], "catalog needs 'audit-adapter', 'build' or 'check'")]
   [TestCase(new[] { "audit" }, "unknown catalog command 'audit'")]
   [TestCase(new[] { "audit-adapter" }, "catalog audit-adapter needs '--audit <file>'")]
   [TestCase(new[] { "audit-adapter", "--touch", "x" }, "catalog audit-adapter needs '--audit <file>'")]

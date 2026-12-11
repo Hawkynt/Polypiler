@@ -99,7 +99,7 @@ public sealed class CheckVerbTests {
     using var error = new StringWriter();
     Assert.That(new CatalogCommand(_root).Run(["check", "--catalog", "tests/fixtures/catalog/model/good"], output, error), Is.Zero);
     Assert.That(new CatalogCommand(_root).Run([], output, error), Is.EqualTo(Program.UsageError));
-    Assert.That(error.ToString(), Does.Contain("catalog needs 'audit-adapter' or 'check'"));
+    Assert.That(error.ToString(), Does.Contain("catalog needs 'audit-adapter', 'build' or 'check'"));
   }
 
   [Test]

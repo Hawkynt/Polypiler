@@ -191,6 +191,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | Code | Severity | Exit code | Message | Owner |
 | --- | --- | --- | --- | --- |
 | [PLY0900](PLY0900.md) | error | 1 (EnvironmentError) | `<subject> violates rule '<rule>': <detail>` | CAT-MODEL |
+| [PLY0902](PLY0902.md) | error | 1 (EnvironmentError) | `catalogue index '<path>' is stale or inconsistent: <reason>` | CAT-STORE |
 | [PLY0950](PLY0950.md) | error | 8 (LicenseBlocker) | `'<path>' has no licence audit record` | ADP-NCNN-LICENCE |
 
 ## PLY1000–PLY1099 · csharp

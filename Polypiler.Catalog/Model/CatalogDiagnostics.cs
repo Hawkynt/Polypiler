@@ -12,6 +12,13 @@ public static class CatalogDiagnostics {
   [Diagnostic]
   public static readonly DiagnosticDescriptor RuleViolated = new("PLY0900", DiagnosticSeverity.Error, ExitCode.EnvironmentError, "{0} violates rule '{1}': {2}", "catalog.model");
 
+  /// <summary>
+  /// <c>PLY0902</c>: an index that is not what the documents of <c>spec/catalog/</c> give, or a store that cannot give
+  /// one (#602). Arguments: the index file, the reason.
+  /// </summary>
+  [Diagnostic]
+  public static readonly DiagnosticDescriptor IndexStale = new("PLY0902", DiagnosticSeverity.Error, ExitCode.EnvironmentError, "catalogue index '{0}' is stale or inconsistent: {1}", "catalog.store");
+
 }
 
 /// <summary>One broken model rule.</summary>
