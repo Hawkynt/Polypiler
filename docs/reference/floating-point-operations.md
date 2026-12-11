@@ -36,6 +36,8 @@ cases for the trigonometric functions and up to 400 CORE-MATH worst cases. The g
 `tests/vectors/float/generate/vectors.c`; tool versions are in `generate/versions.txt`. The files are
 golden (`tests/vectors/float/golden.provenance.json`): `polypiler-tooling integrity check` holds them
 to their lock files below `tests/fixtures/golden.lock`, and a regeneration is recorded with `integrity seal`.
+mpmath re-derives them independently, and the ULP harness measures implementations against them:
+see [Floating-point accuracy](intrinsics-float-accuracy.md).
 
 ## Exact arithmetic
 

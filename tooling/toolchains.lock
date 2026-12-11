@@ -46,6 +46,10 @@
 #               release installed with pip into a virtual environment, whose folder PY65_HOME names; the
 #               probe is that environment's python3, which also runs the oracle's driver. Installed by
 #               the job layer-pyperl.
+#   mpmath      the arbitrary-precision oracle that re-derives the reference vectors of tests/vectors/float
+#               independently of MPFR (tests/vectors/float/generate/crosscheck.py, #650): the PyPI release
+#               installed with pip into a virtual environment, whose folder MPMATH_HOME names; the probe
+#               is that environment's python3, which runs the script. Installed by the job layer-pyperl.
 #   pcbasic     the GW-BASIC oracle (Polypiler.Core.Verification.Emulators.PcBasic): the PyPI release
 #               installed with pip into a virtual environment, whose folder PCBASIC_HOME names. Used
 #               only as an external process; none of its GPL code enters the repository.
@@ -318,6 +322,15 @@ toolchains:
     platforms: [linux]
     licence: LGPL-3.0-or-later
     source: https://www.mpfr.org/
+    oracleOnly: true
+  mpmath:
+    version: "1.4.1"
+    probe: [python3, -c, "import mpmath; print('mpmath', mpmath.__version__)"]
+    versionPattern: '^mpmath (?<version>\d+\.\d+\.\d+)$'
+    platforms: [linux, windows, macos]
+    licence: BSD-3-Clause
+    source: https://pypi.org/project/mpmath/
+    home: MPMATH_HOME
     oracleOnly: true
   mtools:
     version: "4.0.50"
