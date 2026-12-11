@@ -35,6 +35,7 @@ public sealed class ModulesSteps {
   private static readonly string[] _languages = [
     "Polypiler.Core.Backends.Batch",
     "Polypiler.Core.Backends.Cpp",
+    "Polypiler.Core.Backends.DosCom",
     "Polypiler.Core.Backends.Go",
     "Polypiler.Core.Backends.Jvm",
     "Polypiler.Core.Backends.Kotlin",
