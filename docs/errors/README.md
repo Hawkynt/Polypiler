@@ -102,6 +102,8 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY0122](PLY0122.md) | error | 70 (InternalError) | `<what>` | IR-INTERP |
 | [PLY0123](PLY0123.md) | error | 70 (InternalError) | `<what>` | IR-INTERP |
 | [PLY0124](PLY0124.md) | error | 70 (InternalError) | `module does not verify: <count> diagnostics` | IR-INTERP |
+| [PLY0138](PLY0138.md) | error | 70 (InternalError) | `'<operation>' mixes float formats <format> and <other>` | TYPE-HALFQUAD |
+| [PLY0141](PLY0141.md) | error | 70 (InternalError) | `<reason>` | TYPE-HALFQUAD |
 | [PLY0142](PLY0142.md) | error | 70 (InternalError) | `'<operation>' accesses <access>, outside its region` | IR-INTERP |
 | [PLY0159](PLY0159.md) | error | 4 (InvalidSource) | `'<operation>' from <type> (<bits> bits) to <type> (<bits> bits): widths differ` | #375 |
 | [PLY0160](PLY0160.md) | error | 4 (InvalidSource) | `overlay of <type> at offset <offset> exceeds the <size> bytes of '<union>'` | #375 |

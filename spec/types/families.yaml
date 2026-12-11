@@ -17,7 +17,7 @@ families:
   - {name: binary integers, family: Integer, spellings: ["u<N>", "i<N>"], resolves: [u1, u8, u17, i32, i64, u4096, u65536], issue: 133, status: available}
   - {name: pointer-sized integers, family: Integer, spellings: [iptr, uptr], resolves: [iptr, uptr], issue: 133, status: available}
   - {name: exceptions and scopes, family: Opaque, spellings: [exception, scope], resolves: [exception, scope], issue: 133, status: available}
-  - {name: IEEE 754 binary32 and binary64, family: BinaryFloat, spellings: [f32, f64], resolves: [f32, f64], issue: 116, status: pending}
+  - {name: IEEE 754 binary32 and binary64, family: BinaryFloat, spellings: [f32, f64], resolves: [f32, f64], issue: 116, status: available}
   - {name: x87 double-extended, family: BinaryFloat, spellings: [f80], resolves: [f80], issue: 131, status: pending}
   - {name: Microsoft Binary Format, family: LegacyFloat, spellings: [mbf32, mbf64], resolves: [mbf32, mbf64], issue: 132, status: pending}
   - {name: IEEE 754 binary16 and binary128, family: BinaryFloat, spellings: [f16, f128], resolves: [f16, f128], issue: 384, status: pending}

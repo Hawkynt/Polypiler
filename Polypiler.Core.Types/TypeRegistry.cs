@@ -20,7 +20,7 @@ public sealed class TypeRegistry : ITypeRegistry {
   private readonly AliasTable _aliases = new();
   private readonly Dictionary<(TypeId From, TypeId To), ConversionContract> _conversions = [];
 
-  /// <summary>The registry of the built-in types, the integer and the string families and the aliases of <c>spec/types</c>.</summary>
+  /// <summary>The registry of the built-in types, the integer and the string families, the float formats of <see cref="SoftFloat.FloatFormats"/> and the aliases of <c>spec/types</c>.</summary>
   /// <returns>A new registry, which the caller may extend.</returns>
   public static TypeRegistry CreateDefault() {
     var registry = new TypeRegistry();
@@ -28,6 +28,7 @@ public sealed class TypeRegistry : ITypeRegistry {
     registry.RegisterFamily(StringFamily.Instance);
     foreach (var descriptor in TypeSpec.Builtins())
       registry.Register(descriptor);
+    SoftFloat.FloatFormats.RegisterWith(registry);
     foreach (var (ns, name, target) in TypeSpec.Aliases())
       registry.RegisterAlias(ns, name, target);
     return registry;

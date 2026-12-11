@@ -860,6 +860,24 @@ codes:
     area: ir
     owner: IR-INTERP
     surfaces: "ExecutionResult.Diagnostics of IrInterpreter.Run, outcome Aborted, nothing executed, followed by the verifier's own diagnostics"
+  - code: PLY0138
+    severity: error
+    exit: InternalError
+    title: mixed float formats
+    message: "'<operation>' mixes float formats <format> and <other>"
+    rule: ir.float.format-identity
+    area: ir
+    owner: TYPE-HALFQUAD
+    surfaces: "FloatEvaluator.Verify, for a float operation one of whose operands is of another format than the operation's type suffix (a binary16 operand of FAdd.f32); a frontend converts with FloatConvert first"
+  - code: PLY0141
+    severity: error
+    exit: InternalError
+    title: conversion without its contract
+    message: "<reason>"
+    rule: ir.float.conversion-contract
+    area: ir
+    owner: TYPE-HALFQUAD
+    surfaces: "FloatEvaluator.Verify, for FloatToInt without a rounding mode or a range policy, IntToFloat or FloatConvert without a rounding mode, and FloatBits or BitsToFloat whose integer width is not the storage of the format"
   - code: PLY0142
     severity: error
     exit: InternalError
