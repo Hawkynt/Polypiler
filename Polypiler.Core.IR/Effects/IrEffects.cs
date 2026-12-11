@@ -27,7 +27,14 @@ public enum IrPlaceKind {
   /// The place a parameter passed by reference names (ADR 0013), by the parameter's name: whatever the caller
   /// passed, so it may be any place of the program. A call puts the place of its argument in its stead.
   /// </summary>
-  Referent
+  Referent,
+
+  /// <summary>
+  /// State of the machine a lifted function runs on (ADR 0016 §3): a root register (<c>Registers:&lt;isa&gt;/&lt;root&gt;</c>) or
+  /// one flag (<c>Flags:&lt;isa&gt;/&lt;flag&gt;</c>). It is no variable of the function, so a summary keeps it across a
+  /// call, and it overlaps only itself.
+  /// </summary>
+  Machine
 
 }
 
@@ -129,14 +136,23 @@ public sealed record IrEffects {
   /// Whether two pieces of code may swap (ADR 0012 decision 2): neither writes what the other reads or
   /// writes. The three console streams count as one target, and a write of the process - its exit - is a
   /// barrier to every access of every resource. A volatile access, which writes what it reads, keeps its
-  /// order with every access of its target and with every other volatile access, whatever its target (#146).
+  /// order with every access of its target (#146). Observable events form one ordered trace (ADR 0016 §2):
+  /// two pieces that each hold one never swap, so a volatile access keeps its order with every other volatile
+  /// access and with every access of a console stream and every write of a file, the process or a device.
   /// </summary>
   /// <param name="other">The summary of the other piece.</param>
   public bool Commutes(IrEffects other) {
     ArgumentNullException.ThrowIfNull(other);
     return !this.WritesWhatIsRead(other) && !other.WritesWhatIsRead(this) && !this.WritesWhatIsWritten(other) && !this.Bars(other) && !other.Bars(this)
-      && (this.Volatile.Count == 0 || other.Volatile.Count == 0);
+      && !(this.HasObservableEvent && other.HasObservableEvent);
   }
+
+  /// <summary>
+  /// Whether the code holds an observable event of ADR 0016 §2: a volatile access, an access of a console stream,
+  /// or a write of the file system, the process or a device.
+  /// </summary>
+  public bool HasObservableEvent
+    => this.Volatile.Count > 0 || this.Reads.Concat(this.Writes).Any(IrResources.IsConsole) || this.Writes.Any(IrResources.IsEventWhenWritten);
 
   private bool WritesWhatIsWritten(IrEffects other)
     => this.WritesAnything && other.WritesAnything && (this.WritesEverything || other.WritesEverything || IrResources.Overlap(this.Writes, other.Writes));

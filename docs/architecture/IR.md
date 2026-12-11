@@ -361,8 +361,18 @@ operations depend on each other by one of five kinds:
 Machine registers and flags are `Machine` places, one per root register (a sub-register is a byte
 range of its root) and one per flag. An unknown access is the worst case of its kind, never of all
 kinds: a load through an unknown pointer depends on every store to memory and on no console write. The
-summary stays the unit between functions; a call's accesses are its callee's summary. Status: the
-record is accepted; the per-operation query is #2216, the dependence graph #2217.
+summary stays the unit between functions; a call's accesses are its callee's summary.
+
+`IrAccessQuery` (in `Polypiler.Core.Analysis.Effects`, #2216) computes the accesses of a statement or
+an expression at a program point. An element of a managed array has the range of its index as its
+offset, in elements, since the array starts its allocation. A variable bound once to an array the
+function makes names that allocation and its length, so an index proven in bounds raises no fault. An
+element of a view or through a pointer has no offset; provenance names its allocation where it can. Every
+other operation takes the places its summary names, each as a whole. `IrAccess.Conflicts` gives the kind,
+or none. `IrAccessQuery.Summary` widens accesses back to a summary, and on every prototype fixture that
+gives the summary's own places. `IrEffects.Commutes` keeps two observable events in order, as the
+accesses do. Status: the accesses and the dependence kinds are implemented on the tree; the DIR half
+waits for #2206, the dependence graph is #2217.
 
 ## The reference interpreter
 
