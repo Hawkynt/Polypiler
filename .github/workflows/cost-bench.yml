@@ -70,11 +70,14 @@ jobs:
             </ItemGroup>
           </Project>
           EOF
-          dotnet build "$project/CostHarness.csproj" -c Release -o "$project/bin"
-          runtime=$(dotnet --list-runtimes | sed -n 's/^Microsoft.NETCore.App \([0-9.]*\) .*/\1/p' | tail -n 1)
+          # The SDK and runtime of .NET 10, which the image may carry beside a newer one.
+          echo '{ "sdk": { "version": "10.0.100", "rollForward": "latestFeature" } }' > "$project/global.json"
+          (cd "$project" && dotnet build CostHarness.csproj -c Release -o bin)
+          sdk=$(cd "$project" && dotnet --version)
+          runtime=$(dotnet --list-runtimes | sed -n 's/^Microsoft.NETCore.App \(10\.[0-9.]*\) .*/\1/p' | tail -n 1)
           dotnet "$project/bin/CostHarness.dll" "artifacts/csharp-net10.0.json" \
             --machine "${{ steps.machine.outputs.text }}" \
-            --runtime "dotnet-sdk@$(dotnet --version), Microsoft.NETCore.App $runtime" \
+            --runtime "dotnet-sdk@$sdk, Microsoft.NETCore.App $runtime" \
             --run "${{ steps.machine.outputs.run }}"
       - name: measure ${{ matrix.profile }}
         if: matrix.profile != 'net10.0'

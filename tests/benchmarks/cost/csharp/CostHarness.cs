@@ -5,7 +5,7 @@
 // Every form of an operation runs as a dependent chain: a loop of n iterations, each applying the form eight times
 // to the result of the one before. The time of one application, less that of the same loop with nothing in it, is
 // set against Add.u32 measured in the same process. A form whose operation returns a count or swaps bytes has its
-// result fed back with an Add.u32 (x = (uint)(form) + k); that add's time above the empty loop is taken off.
+// result fed back with an Xor.u32 (x = (uint)(form) ^ k); that xor's time above the empty loop is taken off.
 //
 // A launch measures every form over a number of rounds and writes the median of each; the report collects the
 // launches, which `cost derive` turns into one ratio each by their median. The size of a form is the number of IL
@@ -187,7 +187,7 @@ public static class CostHarness {
     }
 
     Form loop = Find(forms, "loop", "loop");
-    Form add = Find(forms, "Add.u32", "native");
+    Form xor = Find(forms, "Xor.u32", "native");
     Dictionary<Form, List<double>> times = new Dictionary<Form, List<double>>();
     foreach (Form form in forms)
       times[form] = new List<double>();
@@ -195,7 +195,7 @@ public static class CostHarness {
       Dictionary<Form, double> nanoseconds = new Dictionary<Form, double>();
       foreach (Form form in forms)
         nanoseconds[form] = Time(form, form.Count) * 1e6 / ((double)form.Count * Unroll);
-      double glue = nanoseconds[add] - nanoseconds[loop];
+      double glue = nanoseconds[xor] - nanoseconds[loop];
       foreach (Form form in forms)
         times[form].Add(form.Glue ? nanoseconds[form] - glue : nanoseconds[form]);
     }
@@ -288,7 +288,7 @@ public static class CostHarness {
         json.Append(",\n");
       }
       string spread = Number(Spread(results, form));
-      string glue = form.Glue ? ", \"glue\": \"Add.u32\"" : "";
+      string glue = form.Glue ? ", \"glue\": \"Xor.u32\"" : "";
       if (form.Helper != null)
         json.Append("      \"helper\": { \"call\": { \"size\": " + Size(form.Method) + ", \"allocations\": 0 }, \"body\": { \"size\": " + Size(form.Helper)
           + ", \"allocations\": 0 }, \"spread\": " + spread + glue + " }");
@@ -1472,28 +1472,28 @@ public static class CostHarness {
       uint k = (uint)key;
       for (int i = 0; i < n; i++) {
         {
-          x = (uint)(global::System.Numerics.BitOperations.PopCount(x)) + k;
+          x = (uint)(global::System.Numerics.BitOperations.PopCount(x)) ^ k;
         }
         {
-          x = (uint)(global::System.Numerics.BitOperations.PopCount(x)) + k;
+          x = (uint)(global::System.Numerics.BitOperations.PopCount(x)) ^ k;
         }
         {
-          x = (uint)(global::System.Numerics.BitOperations.PopCount(x)) + k;
+          x = (uint)(global::System.Numerics.BitOperations.PopCount(x)) ^ k;
         }
         {
-          x = (uint)(global::System.Numerics.BitOperations.PopCount(x)) + k;
+          x = (uint)(global::System.Numerics.BitOperations.PopCount(x)) ^ k;
         }
         {
-          x = (uint)(global::System.Numerics.BitOperations.PopCount(x)) + k;
+          x = (uint)(global::System.Numerics.BitOperations.PopCount(x)) ^ k;
         }
         {
-          x = (uint)(global::System.Numerics.BitOperations.PopCount(x)) + k;
+          x = (uint)(global::System.Numerics.BitOperations.PopCount(x)) ^ k;
         }
         {
-          x = (uint)(global::System.Numerics.BitOperations.PopCount(x)) + k;
+          x = (uint)(global::System.Numerics.BitOperations.PopCount(x)) ^ k;
         }
         {
-          x = (uint)(global::System.Numerics.BitOperations.PopCount(x)) + k;
+          x = (uint)(global::System.Numerics.BitOperations.PopCount(x)) ^ k;
         }
       }
       return x;
@@ -1510,56 +1510,56 @@ public static class CostHarness {
           value = value - ((value >> 1) & 1431655765u);
           value = (value & 858993459u) + ((value >> 2) & 858993459u);
           value = (value + (value >> 4)) & 252645135u;
-          x = (uint)((int)((value * 16843009u) >> 24)) + k;
+          x = (uint)((int)((value * 16843009u) >> 24)) ^ k;
         }
         {
           uint value = x;
           value = value - ((value >> 1) & 1431655765u);
           value = (value & 858993459u) + ((value >> 2) & 858993459u);
           value = (value + (value >> 4)) & 252645135u;
-          x = (uint)((int)((value * 16843009u) >> 24)) + k;
+          x = (uint)((int)((value * 16843009u) >> 24)) ^ k;
         }
         {
           uint value = x;
           value = value - ((value >> 1) & 1431655765u);
           value = (value & 858993459u) + ((value >> 2) & 858993459u);
           value = (value + (value >> 4)) & 252645135u;
-          x = (uint)((int)((value * 16843009u) >> 24)) + k;
+          x = (uint)((int)((value * 16843009u) >> 24)) ^ k;
         }
         {
           uint value = x;
           value = value - ((value >> 1) & 1431655765u);
           value = (value & 858993459u) + ((value >> 2) & 858993459u);
           value = (value + (value >> 4)) & 252645135u;
-          x = (uint)((int)((value * 16843009u) >> 24)) + k;
+          x = (uint)((int)((value * 16843009u) >> 24)) ^ k;
         }
         {
           uint value = x;
           value = value - ((value >> 1) & 1431655765u);
           value = (value & 858993459u) + ((value >> 2) & 858993459u);
           value = (value + (value >> 4)) & 252645135u;
-          x = (uint)((int)((value * 16843009u) >> 24)) + k;
+          x = (uint)((int)((value * 16843009u) >> 24)) ^ k;
         }
         {
           uint value = x;
           value = value - ((value >> 1) & 1431655765u);
           value = (value & 858993459u) + ((value >> 2) & 858993459u);
           value = (value + (value >> 4)) & 252645135u;
-          x = (uint)((int)((value * 16843009u) >> 24)) + k;
+          x = (uint)((int)((value * 16843009u) >> 24)) ^ k;
         }
         {
           uint value = x;
           value = value - ((value >> 1) & 1431655765u);
           value = (value & 858993459u) + ((value >> 2) & 858993459u);
           value = (value + (value >> 4)) & 252645135u;
-          x = (uint)((int)((value * 16843009u) >> 24)) + k;
+          x = (uint)((int)((value * 16843009u) >> 24)) ^ k;
         }
         {
           uint value = x;
           value = value - ((value >> 1) & 1431655765u);
           value = (value & 858993459u) + ((value >> 2) & 858993459u);
           value = (value + (value >> 4)) & 252645135u;
-          x = (uint)((int)((value * 16843009u) >> 24)) + k;
+          x = (uint)((int)((value * 16843009u) >> 24)) ^ k;
         }
       }
       return x;
@@ -1572,28 +1572,28 @@ public static class CostHarness {
       uint k = (uint)key;
       for (int i = 0; i < n; i++) {
         {
-          x = (uint)(PopCount32(x)) + k;
+          x = (uint)(PopCount32(x)) ^ k;
         }
         {
-          x = (uint)(PopCount32(x)) + k;
+          x = (uint)(PopCount32(x)) ^ k;
         }
         {
-          x = (uint)(PopCount32(x)) + k;
+          x = (uint)(PopCount32(x)) ^ k;
         }
         {
-          x = (uint)(PopCount32(x)) + k;
+          x = (uint)(PopCount32(x)) ^ k;
         }
         {
-          x = (uint)(PopCount32(x)) + k;
+          x = (uint)(PopCount32(x)) ^ k;
         }
         {
-          x = (uint)(PopCount32(x)) + k;
+          x = (uint)(PopCount32(x)) ^ k;
         }
         {
-          x = (uint)(PopCount32(x)) + k;
+          x = (uint)(PopCount32(x)) ^ k;
         }
         {
-          x = (uint)(PopCount32(x)) + k;
+          x = (uint)(PopCount32(x)) ^ k;
         }
       }
       return x;
@@ -1607,28 +1607,28 @@ public static class CostHarness {
       uint k = (uint)key;
       for (int i = 0; i < n; i++) {
         {
-          x = (uint)(global::System.Numerics.BitOperations.LeadingZeroCount(x)) + k;
+          x = (uint)(global::System.Numerics.BitOperations.LeadingZeroCount(x)) ^ k;
         }
         {
-          x = (uint)(global::System.Numerics.BitOperations.LeadingZeroCount(x)) + k;
+          x = (uint)(global::System.Numerics.BitOperations.LeadingZeroCount(x)) ^ k;
         }
         {
-          x = (uint)(global::System.Numerics.BitOperations.LeadingZeroCount(x)) + k;
+          x = (uint)(global::System.Numerics.BitOperations.LeadingZeroCount(x)) ^ k;
         }
         {
-          x = (uint)(global::System.Numerics.BitOperations.LeadingZeroCount(x)) + k;
+          x = (uint)(global::System.Numerics.BitOperations.LeadingZeroCount(x)) ^ k;
         }
         {
-          x = (uint)(global::System.Numerics.BitOperations.LeadingZeroCount(x)) + k;
+          x = (uint)(global::System.Numerics.BitOperations.LeadingZeroCount(x)) ^ k;
         }
         {
-          x = (uint)(global::System.Numerics.BitOperations.LeadingZeroCount(x)) + k;
+          x = (uint)(global::System.Numerics.BitOperations.LeadingZeroCount(x)) ^ k;
         }
         {
-          x = (uint)(global::System.Numerics.BitOperations.LeadingZeroCount(x)) + k;
+          x = (uint)(global::System.Numerics.BitOperations.LeadingZeroCount(x)) ^ k;
         }
         {
-          x = (uint)(global::System.Numerics.BitOperations.LeadingZeroCount(x)) + k;
+          x = (uint)(global::System.Numerics.BitOperations.LeadingZeroCount(x)) ^ k;
         }
       }
       return x;
@@ -1665,7 +1665,7 @@ public static class CostHarness {
             }
             leadingZeroCount32 = (value <= 2147483647u) ? (count + 1) : count;
           }
-          x = (uint)(leadingZeroCount32) + k;
+          x = (uint)(leadingZeroCount32) ^ k;
         }
         {
           int leadingZeroCount32;
@@ -1692,7 +1692,7 @@ public static class CostHarness {
             }
             leadingZeroCount32 = (value <= 2147483647u) ? (count + 1) : count;
           }
-          x = (uint)(leadingZeroCount32) + k;
+          x = (uint)(leadingZeroCount32) ^ k;
         }
         {
           int leadingZeroCount32;
@@ -1719,7 +1719,7 @@ public static class CostHarness {
             }
             leadingZeroCount32 = (value <= 2147483647u) ? (count + 1) : count;
           }
-          x = (uint)(leadingZeroCount32) + k;
+          x = (uint)(leadingZeroCount32) ^ k;
         }
         {
           int leadingZeroCount32;
@@ -1746,7 +1746,7 @@ public static class CostHarness {
             }
             leadingZeroCount32 = (value <= 2147483647u) ? (count + 1) : count;
           }
-          x = (uint)(leadingZeroCount32) + k;
+          x = (uint)(leadingZeroCount32) ^ k;
         }
         {
           int leadingZeroCount32;
@@ -1773,7 +1773,7 @@ public static class CostHarness {
             }
             leadingZeroCount32 = (value <= 2147483647u) ? (count + 1) : count;
           }
-          x = (uint)(leadingZeroCount32) + k;
+          x = (uint)(leadingZeroCount32) ^ k;
         }
         {
           int leadingZeroCount32;
@@ -1800,7 +1800,7 @@ public static class CostHarness {
             }
             leadingZeroCount32 = (value <= 2147483647u) ? (count + 1) : count;
           }
-          x = (uint)(leadingZeroCount32) + k;
+          x = (uint)(leadingZeroCount32) ^ k;
         }
         {
           int leadingZeroCount32;
@@ -1827,7 +1827,7 @@ public static class CostHarness {
             }
             leadingZeroCount32 = (value <= 2147483647u) ? (count + 1) : count;
           }
-          x = (uint)(leadingZeroCount32) + k;
+          x = (uint)(leadingZeroCount32) ^ k;
         }
         {
           int leadingZeroCount32;
@@ -1854,7 +1854,7 @@ public static class CostHarness {
             }
             leadingZeroCount32 = (value <= 2147483647u) ? (count + 1) : count;
           }
-          x = (uint)(leadingZeroCount32) + k;
+          x = (uint)(leadingZeroCount32) ^ k;
         }
       }
       return x;
@@ -1867,28 +1867,28 @@ public static class CostHarness {
       uint k = (uint)key;
       for (int i = 0; i < n; i++) {
         {
-          x = (uint)(LeadingZeroCount32(x)) + k;
+          x = (uint)(LeadingZeroCount32(x)) ^ k;
         }
         {
-          x = (uint)(LeadingZeroCount32(x)) + k;
+          x = (uint)(LeadingZeroCount32(x)) ^ k;
         }
         {
-          x = (uint)(LeadingZeroCount32(x)) + k;
+          x = (uint)(LeadingZeroCount32(x)) ^ k;
         }
         {
-          x = (uint)(LeadingZeroCount32(x)) + k;
+          x = (uint)(LeadingZeroCount32(x)) ^ k;
         }
         {
-          x = (uint)(LeadingZeroCount32(x)) + k;
+          x = (uint)(LeadingZeroCount32(x)) ^ k;
         }
         {
-          x = (uint)(LeadingZeroCount32(x)) + k;
+          x = (uint)(LeadingZeroCount32(x)) ^ k;
         }
         {
-          x = (uint)(LeadingZeroCount32(x)) + k;
+          x = (uint)(LeadingZeroCount32(x)) ^ k;
         }
         {
-          x = (uint)(LeadingZeroCount32(x)) + k;
+          x = (uint)(LeadingZeroCount32(x)) ^ k;
         }
       }
       return x;
@@ -1902,28 +1902,28 @@ public static class CostHarness {
       uint k = (uint)key;
       for (int i = 0; i < n; i++) {
         {
-          x = (uint)(global::System.Numerics.BitOperations.TrailingZeroCount(x)) + k;
+          x = (uint)(global::System.Numerics.BitOperations.TrailingZeroCount(x)) ^ k;
         }
         {
-          x = (uint)(global::System.Numerics.BitOperations.TrailingZeroCount(x)) + k;
+          x = (uint)(global::System.Numerics.BitOperations.TrailingZeroCount(x)) ^ k;
         }
         {
-          x = (uint)(global::System.Numerics.BitOperations.TrailingZeroCount(x)) + k;
+          x = (uint)(global::System.Numerics.BitOperations.TrailingZeroCount(x)) ^ k;
         }
         {
-          x = (uint)(global::System.Numerics.BitOperations.TrailingZeroCount(x)) + k;
+          x = (uint)(global::System.Numerics.BitOperations.TrailingZeroCount(x)) ^ k;
         }
         {
-          x = (uint)(global::System.Numerics.BitOperations.TrailingZeroCount(x)) + k;
+          x = (uint)(global::System.Numerics.BitOperations.TrailingZeroCount(x)) ^ k;
         }
         {
-          x = (uint)(global::System.Numerics.BitOperations.TrailingZeroCount(x)) + k;
+          x = (uint)(global::System.Numerics.BitOperations.TrailingZeroCount(x)) ^ k;
         }
         {
-          x = (uint)(global::System.Numerics.BitOperations.TrailingZeroCount(x)) + k;
+          x = (uint)(global::System.Numerics.BitOperations.TrailingZeroCount(x)) ^ k;
         }
         {
-          x = (uint)(global::System.Numerics.BitOperations.TrailingZeroCount(x)) + k;
+          x = (uint)(global::System.Numerics.BitOperations.TrailingZeroCount(x)) ^ k;
         }
       }
       return x;
@@ -1960,7 +1960,7 @@ public static class CostHarness {
             }
             trailingZeroCount32 = ((value & 1u) == 0u) ? (count + 1) : count;
           }
-          x = (uint)(trailingZeroCount32) + k;
+          x = (uint)(trailingZeroCount32) ^ k;
         }
         {
           int trailingZeroCount32;
@@ -1987,7 +1987,7 @@ public static class CostHarness {
             }
             trailingZeroCount32 = ((value & 1u) == 0u) ? (count + 1) : count;
           }
-          x = (uint)(trailingZeroCount32) + k;
+          x = (uint)(trailingZeroCount32) ^ k;
         }
         {
           int trailingZeroCount32;
@@ -2014,7 +2014,7 @@ public static class CostHarness {
             }
             trailingZeroCount32 = ((value & 1u) == 0u) ? (count + 1) : count;
           }
-          x = (uint)(trailingZeroCount32) + k;
+          x = (uint)(trailingZeroCount32) ^ k;
         }
         {
           int trailingZeroCount32;
@@ -2041,7 +2041,7 @@ public static class CostHarness {
             }
             trailingZeroCount32 = ((value & 1u) == 0u) ? (count + 1) : count;
           }
-          x = (uint)(trailingZeroCount32) + k;
+          x = (uint)(trailingZeroCount32) ^ k;
         }
         {
           int trailingZeroCount32;
@@ -2068,7 +2068,7 @@ public static class CostHarness {
             }
             trailingZeroCount32 = ((value & 1u) == 0u) ? (count + 1) : count;
           }
-          x = (uint)(trailingZeroCount32) + k;
+          x = (uint)(trailingZeroCount32) ^ k;
         }
         {
           int trailingZeroCount32;
@@ -2095,7 +2095,7 @@ public static class CostHarness {
             }
             trailingZeroCount32 = ((value & 1u) == 0u) ? (count + 1) : count;
           }
-          x = (uint)(trailingZeroCount32) + k;
+          x = (uint)(trailingZeroCount32) ^ k;
         }
         {
           int trailingZeroCount32;
@@ -2122,7 +2122,7 @@ public static class CostHarness {
             }
             trailingZeroCount32 = ((value & 1u) == 0u) ? (count + 1) : count;
           }
-          x = (uint)(trailingZeroCount32) + k;
+          x = (uint)(trailingZeroCount32) ^ k;
         }
         {
           int trailingZeroCount32;
@@ -2149,7 +2149,7 @@ public static class CostHarness {
             }
             trailingZeroCount32 = ((value & 1u) == 0u) ? (count + 1) : count;
           }
-          x = (uint)(trailingZeroCount32) + k;
+          x = (uint)(trailingZeroCount32) ^ k;
         }
       }
       return x;
@@ -2162,28 +2162,28 @@ public static class CostHarness {
       uint k = (uint)key;
       for (int i = 0; i < n; i++) {
         {
-          x = (uint)(TrailingZeroCount32(x)) + k;
+          x = (uint)(TrailingZeroCount32(x)) ^ k;
         }
         {
-          x = (uint)(TrailingZeroCount32(x)) + k;
+          x = (uint)(TrailingZeroCount32(x)) ^ k;
         }
         {
-          x = (uint)(TrailingZeroCount32(x)) + k;
+          x = (uint)(TrailingZeroCount32(x)) ^ k;
         }
         {
-          x = (uint)(TrailingZeroCount32(x)) + k;
+          x = (uint)(TrailingZeroCount32(x)) ^ k;
         }
         {
-          x = (uint)(TrailingZeroCount32(x)) + k;
+          x = (uint)(TrailingZeroCount32(x)) ^ k;
         }
         {
-          x = (uint)(TrailingZeroCount32(x)) + k;
+          x = (uint)(TrailingZeroCount32(x)) ^ k;
         }
         {
-          x = (uint)(TrailingZeroCount32(x)) + k;
+          x = (uint)(TrailingZeroCount32(x)) ^ k;
         }
         {
-          x = (uint)(TrailingZeroCount32(x)) + k;
+          x = (uint)(TrailingZeroCount32(x)) ^ k;
         }
       }
       return x;
@@ -2197,28 +2197,28 @@ public static class CostHarness {
       uint k = (uint)key;
       for (int i = 0; i < n; i++) {
         {
-          x = (uint)(global::System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(x)) + k;
+          x = (uint)(global::System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(x)) ^ k;
         }
         {
-          x = (uint)(global::System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(x)) + k;
+          x = (uint)(global::System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(x)) ^ k;
         }
         {
-          x = (uint)(global::System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(x)) + k;
+          x = (uint)(global::System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(x)) ^ k;
         }
         {
-          x = (uint)(global::System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(x)) + k;
+          x = (uint)(global::System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(x)) ^ k;
         }
         {
-          x = (uint)(global::System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(x)) + k;
+          x = (uint)(global::System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(x)) ^ k;
         }
         {
-          x = (uint)(global::System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(x)) + k;
+          x = (uint)(global::System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(x)) ^ k;
         }
         {
-          x = (uint)(global::System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(x)) + k;
+          x = (uint)(global::System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(x)) ^ k;
         }
         {
-          x = (uint)(global::System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(x)) + k;
+          x = (uint)(global::System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(x)) ^ k;
         }
       }
       return x;
@@ -2231,28 +2231,28 @@ public static class CostHarness {
       uint k = (uint)key;
       for (int i = 0; i < n; i++) {
         {
-          x = (uint)((((x << 24) | ((x & 65280u) << 8)) | ((x >> 8) & 65280u)) | (x >> 24)) + k;
+          x = (uint)((((x << 24) | ((x & 65280u) << 8)) | ((x >> 8) & 65280u)) | (x >> 24)) ^ k;
         }
         {
-          x = (uint)((((x << 24) | ((x & 65280u) << 8)) | ((x >> 8) & 65280u)) | (x >> 24)) + k;
+          x = (uint)((((x << 24) | ((x & 65280u) << 8)) | ((x >> 8) & 65280u)) | (x >> 24)) ^ k;
         }
         {
-          x = (uint)((((x << 24) | ((x & 65280u) << 8)) | ((x >> 8) & 65280u)) | (x >> 24)) + k;
+          x = (uint)((((x << 24) | ((x & 65280u) << 8)) | ((x >> 8) & 65280u)) | (x >> 24)) ^ k;
         }
         {
-          x = (uint)((((x << 24) | ((x & 65280u) << 8)) | ((x >> 8) & 65280u)) | (x >> 24)) + k;
+          x = (uint)((((x << 24) | ((x & 65280u) << 8)) | ((x >> 8) & 65280u)) | (x >> 24)) ^ k;
         }
         {
-          x = (uint)((((x << 24) | ((x & 65280u) << 8)) | ((x >> 8) & 65280u)) | (x >> 24)) + k;
+          x = (uint)((((x << 24) | ((x & 65280u) << 8)) | ((x >> 8) & 65280u)) | (x >> 24)) ^ k;
         }
         {
-          x = (uint)((((x << 24) | ((x & 65280u) << 8)) | ((x >> 8) & 65280u)) | (x >> 24)) + k;
+          x = (uint)((((x << 24) | ((x & 65280u) << 8)) | ((x >> 8) & 65280u)) | (x >> 24)) ^ k;
         }
         {
-          x = (uint)((((x << 24) | ((x & 65280u) << 8)) | ((x >> 8) & 65280u)) | (x >> 24)) + k;
+          x = (uint)((((x << 24) | ((x & 65280u) << 8)) | ((x >> 8) & 65280u)) | (x >> 24)) ^ k;
         }
         {
-          x = (uint)((((x << 24) | ((x & 65280u) << 8)) | ((x >> 8) & 65280u)) | (x >> 24)) + k;
+          x = (uint)((((x << 24) | ((x & 65280u) << 8)) | ((x >> 8) & 65280u)) | (x >> 24)) ^ k;
         }
       }
       return x;
@@ -2265,28 +2265,28 @@ public static class CostHarness {
       uint k = (uint)key;
       for (int i = 0; i < n; i++) {
         {
-          x = (uint)(ByteSwap32(x)) + k;
+          x = (uint)(ByteSwap32(x)) ^ k;
         }
         {
-          x = (uint)(ByteSwap32(x)) + k;
+          x = (uint)(ByteSwap32(x)) ^ k;
         }
         {
-          x = (uint)(ByteSwap32(x)) + k;
+          x = (uint)(ByteSwap32(x)) ^ k;
         }
         {
-          x = (uint)(ByteSwap32(x)) + k;
+          x = (uint)(ByteSwap32(x)) ^ k;
         }
         {
-          x = (uint)(ByteSwap32(x)) + k;
+          x = (uint)(ByteSwap32(x)) ^ k;
         }
         {
-          x = (uint)(ByteSwap32(x)) + k;
+          x = (uint)(ByteSwap32(x)) ^ k;
         }
         {
-          x = (uint)(ByteSwap32(x)) + k;
+          x = (uint)(ByteSwap32(x)) ^ k;
         }
         {
-          x = (uint)(ByteSwap32(x)) + k;
+          x = (uint)(ByteSwap32(x)) ^ k;
         }
       }
       return x;

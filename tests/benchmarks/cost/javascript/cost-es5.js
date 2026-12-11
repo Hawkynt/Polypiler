@@ -5,7 +5,7 @@
 // Every form of an operation runs as a dependent chain: a loop of n iterations, each applying the form eight times
 // to the result of the one before. The time of one application, less that of the same loop with nothing in it, is
 // set against Add.u32 measured in the same process. A form whose operation returns a count or swaps bytes has its
-// result fed back with an Add.u32 (x = ((form) + k) >>> 0); that add's time above the empty loop is taken off.
+// result fed back with an Xor.u32 (x = ((form) ^ k) >>> 0); that xor's time above the empty loop is taken off.
 // Each chain is compiled on its own (new Function), so that no two forms share a call site.
 //
 // A launch measures every form over a number of rounds and writes the median of each; the report collects the
@@ -232,7 +232,7 @@ function indent(text, pad) {
 }
 
 function step(form) {
-  var feed = form.kind === "glue" ? "x = ((" + form.result + ") + k) >>> 0;" : "x = " + form.result + ";";
+  var feed = form.kind === "glue" ? "x = ((" + form.result + ") ^ k) >>> 0;" : "x = " + form.result + ";";
   return form.statements.length > 0 ? form.statements + "\n" + feed : feed;
 }
 
@@ -318,10 +318,10 @@ function measure(rounds, targetMs) {
   for (var pass = 0; pass < 3; pass++)
     entries.forEach(function (entry) { time(entry, entry.count); });
   var loop = find(entries, "loop", "loop");
-  var add = find(entries, "Add.u32", "native");
+  var xor = find(entries, "Xor.u32", "native");
   for (var round = 0; round < rounds; round++) {
     var ns = entries.map(function (entry) { return time(entry, entry.count) * 1e6 / (entry.count * UNROLL); });
-    var glue = ns[entries.indexOf(add)] - ns[entries.indexOf(loop)];
+    var glue = ns[entries.indexOf(xor)] - ns[entries.indexOf(loop)];
     entries.forEach(function (entry, index) { entry.times.push(entry.form.kind === "glue" ? ns[index] - glue : ns[index]); });
   }
   var lines = entries.map(function (entry) { return entry.form.operation + "\t" + entry.form.form + "\t" + round4(median(entry.times)); });
@@ -370,7 +370,7 @@ function report(path, launches, rounds, targetMs, machine, runtime, run) {
     var entry = size(form);
     entry.spread = spread(results, form);
     if (form.kind === "glue")
-      entry.glue = "Add.u32";
+      entry.glue = "Xor.u32";
     (forms[form.operation] = forms[form.operation] || {})[form.form] = entry;
   });
   var document = {
