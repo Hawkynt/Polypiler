@@ -136,7 +136,11 @@ public sealed class Extended80Family : IFloatFormatFamily {
     new(new("f32"), new("f80"), Exactness.Exact, "FloatConvert"),
     new(new("f64"), new("f80"), Exactness.Exact, "FloatConvert"),
     new(new("f80"), new("f32"), Exactness.Rounded, "FloatConvert"),
-    new(new("f80"), new("f64"), Exactness.Rounded, "FloatConvert")
+    new(new("f80"), new("f64"), Exactness.Rounded, "FloatConvert"),
+    new(new("f16"), new("f80"), Exactness.Exact, "FloatConvert"),
+    new(new("f80"), new("f16"), Exactness.Rounded, "FloatConvert"),
+    new(new("f80"), new("f128"), Exactness.Exact, "FloatConvert"),
+    new(new("f128"), new("f80"), Exactness.Rounded, "FloatConvert")
   ];
 
   /// <inheritdoc />

@@ -100,8 +100,9 @@
 #               Used only as an external process.
 #   testfloat   Berkeley TestFloat 3e (BSD-3-Clause) at the pinned commit, built with make in
 #               build/Linux-x86_64-GCC against SoftFloat 3e at 7ba7965422693f5f45b41378481f25916673d3b1.
-#               Only its testfloat_gen made the binary16 and binary128 vectors of
-#               tests/fixtures/types/halfquad/testfloat (#384); no test runs it. testfloat_gen prints no
+#               Its testfloat_gen made the binary16, binary128 and f80 vectors of
+#               tests/fixtures/types/halfquad/testfloat (#384) and tests/fixtures/types/f80/testfloat
+#               (#131); only the full f80 sweep runs it, when POLYPILER_TESTFLOAT_GEN names it. testfloat_gen prints no
 #               version, so the probe is a wrapper that answers --version with the commit.
 #   others      no test runs them yet. Not installed: the latest stable upstream release
 #               (aflplusplus, fbc, fpc, ilspy-cli, nasm, php, qemu-user, wabt, wasmtime, z3).
