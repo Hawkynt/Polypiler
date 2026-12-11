@@ -5,3 +5,4 @@ operations:
   RotateLeft.u32:
     native: { latency: 1, size: 1 }
 loop: { overhead: 2 }
+source: { kind: fixture, issue: "#155" }

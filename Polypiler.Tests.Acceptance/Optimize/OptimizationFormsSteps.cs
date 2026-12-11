@@ -15,7 +15,7 @@ namespace Polypiler.Tests.Acceptance.Optimize;
 [Binding, Scope(Feature = "Target profiles declare optional forms")]
 public sealed class OptimizationFormsSteps {
 
-  private const string Minimal = "profile: p\nunknownTripCount: 16\ndefault: { latency: 2, size: 2 }\nloop: { overhead: 2 }\nsimd:\n  - { width: 128, setup: 4, perBlock: 1 }\n";
+  private const string Minimal = "profile: p\nunknownTripCount: 16\ndefault: { latency: 2, size: 2 }\nloop: { overhead: 2 }\nsource: { kind: fixture, issue: \"#1205\" }\nsimd:\n  - { width: 128, setup: 4, perBlock: 1 }\n";
 
   private string _text = "";
   private string _withoutForms = "";

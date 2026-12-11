@@ -4,3 +4,4 @@ unknownTripCount: 16
 default: { latency: 2, size: 2 }
 loop: { overhead: 2 }
 forms: [alloc.stack, alloc.stack]
+source: { kind: fixture, issue: "#1205" }

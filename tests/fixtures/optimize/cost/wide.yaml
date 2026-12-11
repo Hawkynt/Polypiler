@@ -19,3 +19,4 @@ simd:
   - { width: 128, setup: 4, perBlock: 1 }
 threads: { count: 4, spawn: 10000 }
 forms: [data.overlap, alloc.stack, storage.soa, storage.field-order, storage.hot-cold, storage.compressed-pointer, storage.transposed, expression.balanced, float.reciprocal-multiply]
+source: { kind: fixture, issue: "#155" }
