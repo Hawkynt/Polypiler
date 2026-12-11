@@ -32,7 +32,7 @@ public sealed class DashboardTests {
   public void CreateDirectory() {
     this._directory = Path.Combine(Path.GetTempPath(), "polypiler-dashboard-" + Guid.NewGuid().ToString("N"));
     Directory.CreateDirectory(this._directory);
-    File.Copy(Capabilities, this.At("capabilities.json"));
+    File.Copy(DashboardTrees.Capabilities, this.At("capabilities.json"));
   }
 
   [TearDown]
@@ -291,7 +291,7 @@ public sealed class DashboardTests {
   [Test]
   public void Markup_IsEscaped() {
     this.Tree("empty");
-    File.WriteAllText(this.At("odd.json"), File.ReadAllText(Capabilities).Replace("\"sourceProfile\": \"jvm17\"", "\"sourceProfile\": \"a<b&c\"", StringComparison.Ordinal));
+    File.WriteAllText(this.At("odd.json"), File.ReadAllText(DashboardTrees.Capabilities).Replace("\"sourceProfile\": \"jvm17\"", "\"sourceProfile\": \"a<b&c\"", StringComparison.Ordinal));
     Assert.That(this.Generate("empty", capabilities: "odd.json").ExitCode, Is.Zero);
     var text = File.ReadAllText(this.At("out/index.html"));
     Assert.That(text, Does.Contain("<td>a&lt;b&amp;c</td>").And.Contain("a\\u003cb\\u0026c"));
@@ -328,7 +328,7 @@ public sealed class DashboardTests {
         Assert.That((string?)record["commit"], Is.EqualTo(Commit));
       }
 
-    var declared = CapabilityReport.Load(File.OpenRead(Capabilities)).Pairs.Select(pair => (pair.From, pair.To, pair.SourceProfile, pair.TargetProfile));
+    var declared = CapabilityReport.Load(File.OpenRead(DashboardTrees.Capabilities)).Pairs.Select(pair => (pair.From, pair.To, pair.SourceProfile, pair.TargetProfile));
     var listed = dashboard["pairs"]!.AsArray().OfType<JsonObject>().Select(pair => ((string)pair["from"]!, (string)pair["to"]!, (string)pair["sourceProfile"]!, (string)pair["targetProfile"]!));
     Assert.That(declared.Except(listed), Is.Empty);
 
@@ -358,7 +358,7 @@ public sealed class DashboardTests {
     Assert.That(() => DashboardCommand.Run([], TextWriter.Null, TextWriter.Null, null!), Throws.ArgumentNullException);
     Assert.That(() => DashboardHtml.Render(null!), Throws.ArgumentNullException);
     Assert.That(() => RunDescription.Parse(null!, out _), Throws.ArgumentNullException);
-    var report = CapabilityReport.Load(File.OpenRead(Capabilities));
+    var report = CapabilityReport.Load(File.OpenRead(DashboardTrees.Capabilities));
     var sink = new DiagnosticBag();
     Assert.That(() => DashboardAggregator.Aggregate(null!, "", Commit, report, sink), Throws.ArgumentNullException);
     Assert.That(() => DashboardAggregator.Aggregate(".", null!, Commit, report, sink), Throws.ArgumentNullException);
