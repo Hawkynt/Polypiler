@@ -149,11 +149,11 @@ frontend. GCC GENERIC/GIMPLE requires a separate verified adapter.
 
 ## 📦 Installation
 
-Nothing has been released yet. Once the first alpha lands, self-contained `polypiler` binaries for Windows and Linux are published on the [releases page](https://github.com/Hawkynt/Polypiler/releases) — dated releases and automatic nightlies. Until then, build from source (see [🛠️ Building](#️-building)); the only requirement is the .NET 10 SDK.
+There is no stable release yet. Dated nightly prereleases carry self-contained `polypiler` binaries for Windows (`Polypiler-win-x64.zip`) and Linux (`Polypiler-linux-x64.tar.gz`) on the [releases page](https://github.com/Hawkynt/Polypiler/releases). Polypiler is not published on NuGet. To build from source (see [🛠️ Building](#️-building)), the only requirement is the .NET 10 SDK.
 
 ## 🚀 Quick start
 
-One public command name is planned: `polypiler`. Today it has two working commands: the `translate` prototype below and [`verify`](#verify-a-generated-directory). Every other example in this section establishes the product interface and **will not run until the corresponding features have been implemented and verified.**
+One public command name is planned: `polypiler`. Today it has four working commands: the `translate` prototype below, [`verify`](#verify-a-generated-directory), [`capabilities`](#see-what-is-supported) and `targets` (the target backends and their dialect profiles as JSON); `polypiler help exit-codes` prints [the exit-code table](docs/cli/exit-codes.md). Every other example in this section establishes the product interface and **will not run until the corresponding features have been implemented and verified.**
 
 ### Run the prototype: a small C# algorithm to a JavaScript module
 
