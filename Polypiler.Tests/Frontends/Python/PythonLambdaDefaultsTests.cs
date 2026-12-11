@@ -32,7 +32,7 @@ public sealed class PythonLambdaDefaultsTests {
 
   /// <summary>A call through a value with more arguments than the lambda takes, which raises TypeError in CPython, is refused by name.</summary>
   [TestCase("def f(n: int) -> int:\n    scale = lambda x, by=2: x * by\n    return scale(n, 2, 3)\n", "3 arguments for a function of 2")]
-  [TestCase("def f(n: int) -> int:\n    scale = lambda x, by=2: x * by\n    return scale(by=n)\n", "the argument x left out")]
+  [TestCase("def f(n: int) -> int:\n    scale = lambda x, by=2: x * by\n    return scale(n) + scale(by=n)\n", "the argument x left out")]
   [TestCase("def f(n: int) -> int:\n    scale = lambda x, by=2: x * by\n    return scale(n, z=1)\n", "the keyword z, which no parameter takes")]
   [TestCase("def f(n: int) -> int:\n    scale = lambda x, by=2: x * by\n    return scale(n, x=1)\n", "the argument x given twice")]
   [TestCase("def f(n: int) -> int:\n    g = lambda x, /, y=1: x + y\n    return g(n)\n", "positional-only or keyword-only")]
