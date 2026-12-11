@@ -8,7 +8,8 @@ namespace Polypiler.Core.Frontends.Perl.Lowering;
 
 internal sealed partial class PerlLowerer {
 
-  private sealed record MooseAttribute(string Name, string Is, string Isa, string Writer, string Reader, string DefaultKind);
+  /// <summary>One <c>has</c> of a Moose class: its options, the expression of its <c>default</c> and whether it is <c>required</c>.</summary>
+  private sealed record MooseAttribute(string Name, string Is, string Isa, string Writer, string Reader, string DefaultKind, PerlExpr? Default = null, bool Required = false);
 
   private sealed class PerlClassInfo(string package, IrClassType irClass, PerlClassKind kind) {
     public string Package { get; } = package;
@@ -21,6 +22,7 @@ internal sealed partial class PerlLowerer {
     public List<string> MooseExtends { get; } = [];
     public List<string> MooseWith { get; } = [];
     public List<MooseAttribute> MooseAttributes { get; } = [];
+    public Dictionary<IrField, MooseAttribute> MooseAttributeOf { get; } = new(ReferenceEqualityComparer.Instance);
   }
 
   private enum PerlClassKind { BlessedHash, InsideOut, Moose }
@@ -101,6 +103,8 @@ internal sealed partial class PerlLowerer {
 
   private static MooseAttribute ParseMooseAttribute(string attrName, List<PerlExpr> flatArgs) {
     string isMode = "rw", isa = "", writer = "", reader = "", defKind = "none";
+    PerlExpr? defaultExpr = null;
+    var required = false;
     for (var i = 1; i + 1 < flatArgs.Count; i += 2) {
       var key = ConstantStrings(flatArgs[i]).FirstOrDefault();
       var valOp = flatArgs[i + 1];
@@ -110,7 +114,11 @@ internal sealed partial class PerlLowerer {
         case "isa": isa = text!; break;
         case "writer": writer = text!; break;
         case "reader": reader = text!; break;
+        case "required":
+          required = valOp is PerlNumber number ? number.Value.Double != 0 : valOp is PerlString { Value: not ("" or "0") };
+          break;
         case "default":
+          defaultExpr = valOp;
           defKind = valOp switch {
             PerlNumber { Value.IsIntegral: true } => "integer",
             PerlNumber => "float",
@@ -120,7 +128,7 @@ internal sealed partial class PerlLowerer {
           break;
       }
     }
-    return new MooseAttribute(attrName, isMode, isa, writer, reader, defKind);
+    return new MooseAttribute(attrName, isMode, isa, writer, reader, defKind, defaultExpr, required);
   }
 
   private static List<PerlExpr> FlattenDirectiveArgs(IEnumerable<PerlExpr> args) {
@@ -348,6 +356,7 @@ internal sealed partial class PerlLowerer {
         var field = new IrField(attr.Name, ftype, isReadOnly) { Visibility = visibility };
         fields.Add(field);
         info.FieldsByName[attr.Name] = field;
+        info.MooseAttributeOf[field] = attr;
         var reader = string.IsNullOrEmpty(attr.Reader) ? attr.Name : attr.Reader;
         info.MooseReaders[reader] = field;
         if (attr.Is != "ro")
@@ -430,16 +439,20 @@ internal sealed partial class PerlLowerer {
   private IrType ResolveMooseAttrType(string pkg, MooseAttribute attr) {
     if (this._contracts.TryGetType(pkg, "field", attr.Name, out var ct))
       return ct;
-    return attr.Isa switch {
+    var declared = attr.Isa switch {
       "Int" => IrType.I64,
       "Num" => IrType.F64,
       "Str" => IrType.String,
       "Bool" => IrType.Bool,
-      _ => attr.DefaultKind switch {
-        "float" => IrType.F64,
-        "string" => IrType.String,
-        _ => IrType.I64
-      }
+      _ => null
+    };
+    // An attribute that may start without a value holds undef until it is given one (#1896).
+    if (attr is { Default: null, Required: false })
+      return declared is null ? IrType.Variant : IrType.Optional(declared);
+    return declared ?? attr.DefaultKind switch {
+      "float" => IrType.F64,
+      "string" => IrType.String,
+      _ => IrType.I64
     };
   }
 
@@ -667,10 +680,7 @@ internal sealed partial class PerlLowerer {
 
     // 1. Constructor call: `ClassName->new(args...)`
     if (methodName == "new" && call.Invocant is PerlString { } recvName && this._classesByPkg.TryGetValue(recvName.Value, out var newInfo)) {
-      var ctor = newInfo.IrClass.Constructors[0];
-      var ctorParamTypes = this._classMemberSigs[ctor.Function].ParamTypes;
-      var ctorArgs = this.BindConstructorArgs(newInfo, argOps, ctorParamTypes);
-      return new IrNew(IrType.Object(newInfo.IrClass), ctor, ctorArgs);
+      return this.BindConstructorCall(newInfo, newInfo.IrClass.Constructors[0], argOps);
     }
 
     var receiver = this.LiftExpr(call.Invocant, PerlWant.Scalar);
@@ -740,35 +750,80 @@ internal sealed partial class PerlLowerer {
     return false;
   }
 
-  private IrExpr[] BindConstructorArgs(PerlClassInfo info, IReadOnlyList<PerlExpr> argOps, List<IrType> ctorParamTypes) {
-    var expectedArgs = ctorParamTypes.Count - 1;
-    // Support Moose `Class->new(field => val, ...)` named arguments as well as positional arguments
-    if (info.Kind == PerlClassKind.Moose && argOps.Count > 0 && argOps.Count % 2 == 0
-        && argOps[0] is PerlString { Value: var firstKey }
-        && info.IrClass.AllFields.Any(f => f.Name.TrimStart('_') == firstKey || f.Name == firstKey)) {
-      var named = new Dictionary<string, PerlExpr>(StringComparer.Ordinal);
-      for (var i = 0; i + 1 < argOps.Count; i += 2)
-        if (argOps[i] is PerlString { Value: var k })
-          named[k] = argOps[i + 1];
+  private IrExpr BindConstructorCall(PerlClassInfo info, IrConstructor ctor, IReadOnlyList<PerlExpr> argOps) {
+    var ctorParamTypes = this._classMemberSigs[ctor.Function].ParamTypes;
+    var type = IrType.Object(info.IrClass);
+    if (info.Kind != PerlClassKind.Moose || ctorParamTypes.Count - 1 != info.IrClass.AllFields.Count)
+      return new IrNew(type, ctor, this.BindPositionalArgs(argOps, ctorParamTypes));
+    var effects = new List<IrStmt>();
+    var args = this.BindMooseArgs(info, argOps, ctorParamTypes, effects);
+    var created = new IrNew(type, ctor, args);
+    return effects.Count == 0 ? created : new IrBlockValue(new IrBlock(effects), created);
+  }
 
-      var allFields = info.IrClass.AllFields;
-      var result = new IrExpr[expectedArgs];
-      for (var i = 0; i < expectedArgs; ++i) {
-        var f = allFields[i];
-        var clean = f.Name.TrimStart('_');
-        result[i] = named.TryGetValue(f.Name, out var op) || named.TryGetValue(clean, out op)
-          ? this.ToType(this.LiftExpr(op, PerlWant.List), ctorParamTypes[i + 1])
-          : DefaultExpr(ctorParamTypes[i + 1]);
-      }
-      return result;
-    }
-
-    var positional = new IrExpr[expectedArgs];
-    for (var i = 0; i < expectedArgs; ++i)
+  private IrExpr[] BindPositionalArgs(IReadOnlyList<PerlExpr> argOps, List<IrType> ctorParamTypes) {
+    var positional = new IrExpr[ctorParamTypes.Count - 1];
+    for (var i = 0; i < positional.Length; ++i)
       positional[i] = i < argOps.Count
         ? this.ToType(this.LiftExpr(argOps[i], PerlWant.List), ctorParamTypes[i + 1])
         : DefaultExpr(ctorParamTypes[i + 1]);
     return positional;
+  }
+
+  /// <summary>
+  /// The arguments of a Moose class's <c>new</c> (Moose::Object's <c>BUILDARGS</c>): one hash reference, or
+  /// a list of <c>key =&gt; value</c> pairs, of which a later key overrides an earlier one and a key that names
+  /// no attribute is ignored. Every value is evaluated, left to right; an attribute no pair names takes its
+  /// <c>default</c>, or <c>undef</c>. An odd-sized list, a list whose length only the run decides, a key that is
+  /// not a constant and a missing <c>required</c> attribute are refused (Moose dies on the first and the last).
+  /// </summary>
+  private IrExpr[] BindMooseArgs(PerlClassInfo info, IReadOnlyList<PerlExpr> argOps, List<IrType> ctorParamTypes, List<IrStmt> effects) {
+    var className = info.Package;
+    var items = argOps is [PerlAnonHash hash] ? FlattenDirectiveArgs(hash.Items) : FlattenDirectiveArgs(argOps);
+    if (items.Any(item => item is PerlVariable { Sigil: '@' or '%' } or PerlDeref { Sigil: '@' or '%' }))
+      throw this.Fail(PerlFrontend.ObjectSystemUnsupported, $"{className}->new with a list whose length only the run decides", cause: "OBJ-CLASSES");
+    if (items.Count % 2 != 0)
+      throw this.Fail(PerlFrontend.ObjectSystemUnsupported, $"{className}->new with an odd number of arguments, where Moose expects key/value pairs", cause: "OBJ-CLASSES");
+
+    var fields = info.IrClass.AllFields;
+    var values = new IrExpr?[fields.Count];
+    var effectful = items.Where((_, index) => index % 2 == 1).Any(value => !IsPure(value));
+    for (var i = 0; i < items.Count; i += 2) {
+      var key = this.Fold(items[i])?.AsString()
+        ?? throw this.Fail(PerlFrontend.ObjectSystemUnsupported, $"{className}->new with a key that is not a constant", cause: "OBJ-CLASSES");
+      var index = fields.ToList().FindIndex(field => field.Name == key);
+      var value = this.LiftExpr(items[i + 1], PerlWant.Scalar);
+      if (index >= 0)
+        value = this.ToType(value, ctorParamTypes[index + 1]);
+      if (effectful && !IsPure(value)) {
+        var temp = this.TempLocal(value.Type, "_arg");
+        effects.Add(new IrDeclare(temp, value));
+        value = new IrLocalRef(temp);
+      }
+      if (index >= 0)
+        values[index] = value;
+    }
+
+    var result = new IrExpr[fields.Count];
+    for (var i = 0; i < fields.Count; ++i)
+      result[i] = values[i] ?? this.MooseDefault(className, fields[i], ctorParamTypes[i + 1]);
+    return result;
+  }
+
+  /// <summary>The value an attribute no argument names starts with: its <c>default</c> (a constant, or a sub that returns one), else <c>undef</c>.</summary>
+  private IrExpr MooseDefault(string className, IrField field, IrType type) {
+    var attribute = this._classesByIr.Values.Select(info => info.MooseAttributeOf.GetValueOrDefault(field)).FirstOrDefault(found => found is not null);
+    if (attribute is { Required: true, Default: null })
+      throw this.Fail(PerlFrontend.ObjectSystemUnsupported, $"{className}->new without the required attribute '{field.Name}'", cause: "OBJ-CLASSES");
+    var defaultExpr = attribute?.Default switch {
+      PerlAnonSub { Sub.Body.Statements: [PerlExpressionStatement { Expression: var only }] } => only is PerlJump { Keyword: "return", Value: { } returned } ? returned : only,
+      var other => other
+    };
+    if (defaultExpr is null)
+      return DefaultExpr(type);
+    if (this.Fold(defaultExpr) is null)
+      throw this.Fail(PerlFrontend.ObjectSystemUnsupported, $"the default of attribute '{field.Name}', which is not a constant", cause: "OBJ-CLASSES");
+    return this.ToType(this.LiftExpr(defaultExpr, PerlWant.Scalar), type);
   }
 
   private static IrMethod? FindMethodInLineage(IrClassType cls, string name) {
