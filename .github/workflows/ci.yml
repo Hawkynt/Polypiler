@@ -253,10 +253,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ steps.env.outputs.node }}
+      # ILVerify checks what the MSIL backend writes (#2050): the global tool at the version the lock pins.
+      - name: ilverify
+        run: |
+          dotnet tool install --global dotnet-ilverify --version "${{ steps.env.outputs.ilverify }}"
+          echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
       - name: toolchains
         run: |
           $TOOLING toolchains validate
-          $TOOLING toolchains probe --only dotnet-sdk,node,cmd
+          $TOOLING toolchains probe --only dotnet-sdk,node,cmd,ilverify
       - name: build
         run: dotnet build Polypiler.slnx -c Release -warnaserror
       - name: format

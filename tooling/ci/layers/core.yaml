@@ -1,9 +1,10 @@
 # The core layer (PRD §7.3): .NET build and test, warnings as errors, format, the IR verifier, spec
 # validation and the audit of the CI itself, run by the job layer-core of .github/workflows/ci.yml.
-# Format: spec/schemas/ci-layer.schema.json. node runs the generated JavaScript of the acceptance tests.
+# Format: spec/schemas/ci-layer.schema.json. node runs the generated JavaScript of the acceptance tests;
+# ilverify checks the assemblies of the MSIL backend (#2050).
 schema: 1
 layer: core
-toolchains: [dotnet-sdk, node, cmd]
+toolchains: [dotnet-sdk, node, cmd, ilverify]
 os: [ubuntu-latest, windows-2025]
 paths: ["**"]
 always: true
