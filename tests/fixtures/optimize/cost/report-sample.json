@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "language": "fixture",
+  "profile": "sample",
+  "machine": "no machine: the times are made up for the derivation tests of #2201",
+  "runtime": "none",
+  "run": "none",
+  "method": { "launches": 1, "rounds": 1, "targetMs": 10, "unroll": 8, "baseline": "Add.u32", "size": "UTF-8 bytes" },
+  "launches": [
+    { "loop": 0.25, "forms": { "Add.u32": { "native": 1.0 }, "RotateLeft.u32": { "sequence": 2.0, "helper": 0.25 }, "Multiply.u64": { "native": 1.9375 } } }
+  ],
+  "forms": {
+    "Add.u32": {
+      "native": { "size": 15, "allocations": 0, "spread": 0 }
+    },
+    "RotateLeft.u32": {
+      "sequence": { "size": 54, "allocations": 0, "spread": 0 },
+      "helper": { "call": { "size": 18, "allocations": 0 }, "body": { "size": 101, "allocations": 0 }, "spread": 0 }
+    },
+    "Multiply.u64": {
+      "native": { "size": 25, "allocations": 2, "spread": 0 }
+    }
+  }
+}
