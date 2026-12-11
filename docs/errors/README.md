@@ -523,6 +523,9 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY3702](PLY3702.md) | error | 3 (UnsupportedConstruct) | `instruction at <address> exceeds 15 bytes` | ISA-X86-DECODE-CORE |
 | [PLY3703](PLY3703.md) | warning | — | `'<mnemonic>' at <address> belongs to group '<group>', which is decoded but not lifted; it is kept as an opaque instruction` | ISA-X86-DECODE-CORE |
 | [PLY3704](PLY3704.md) | error | 3 (UnsupportedConstruct) | `mode '<mode>' is not a mode of ISA 'x86'` | ISA-X86-DECODE-CORE |
+| [PLY3730](PLY3730.md) | error | 7 (OracleFailure) | `fixture '<fixture>' observes <what>, which the x86 user-mode oracle cannot report` | #941 |
+| [PLY3731](PLY3731.md) | error | 7 (OracleFailure) | `fixture '<fixture>' places memory at <first>..<last>, which is not available to the harness (<reason>)` | #941 |
+| [PLY3732](PLY3732.md) | error | 7 (OracleFailure) | `native and emulated runs of '<fixture>' vector '<vector>' differ: <difference>` | #941 |
 
 ## PLY3900–PLY3999 · tokenized-basic
 

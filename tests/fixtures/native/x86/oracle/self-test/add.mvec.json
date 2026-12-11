@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "fixture": "x86.oracle.add",
+  "isa": "x86",
+  "provenance": {
+    "kind": "published",
+    "producer": "hand",
+    "source": "add.s: ADD of 0xFFFFFFFF and 2 is 1 modulo 2^32, as the cdecl routine abi/add2-cdecl.s computes, hand-derived from the Intel SDM, volumes 1 and 2 (#941 self-test)"
+  },
+  "observe": {
+    "registers": [
+      "eax"
+    ],
+    "flags": [],
+    "memory": [],
+    "events": [],
+    "cycles": false,
+    "mode": "semantic"
+  },
+  "vectors": [
+    {
+      "name": "wraps",
+      "initial": {
+        "registers": {
+          "eax": "0xFFFFFFFF",
+          "ebx": "0x2"
+        },
+        "flags": {},
+        "memory": []
+      },
+      "expected": {
+        "registers": {
+          "eax": "0x1"
+        },
+        "flags": {},
+        "memory": [],
+        "events": [],
+        "outcome": "returned"
+      }
+    }
+  ]
+}

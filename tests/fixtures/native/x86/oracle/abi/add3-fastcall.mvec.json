@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "fixture": "x86.oracle.add3-fastcall",
+  "isa": "x86",
+  "provenance": {
+    "kind": "published",
+    "producer": "hand",
+    "source": "add3-fastcall.s: the sum modulo 2^32 in EAX and no change of ESP across the call; the third argument is pushed and RET 4 removes it, hand-derived from the Intel SDM, volumes 1 and 2 (#941 self-test)"
+  },
+  "observe": {
+    "registers": [
+      "eax",
+      "esp"
+    ],
+    "flags": [],
+    "memory": [],
+    "events": [
+      "return"
+    ],
+    "cycles": false,
+    "mode": "semantic"
+  },
+  "vectors": [
+    {
+      "name": "call",
+      "call": {
+        "contract": "fastcall (u32, u32, u32) -> u32",
+        "arguments": [
+          "0x1",
+          "0x2",
+          "0x3"
+        ]
+      },
+      "initial": {
+        "registers": {},
+        "flags": {},
+        "memory": []
+      },
+      "expected": {
+        "registers": {
+          "eax": "0x6",
+          "esp": "0x0"
+        },
+        "flags": {},
+        "memory": [],
+        "events": [
+          {
+            "kind": "return",
+            "value": "0x6"
+          }
+        ],
+        "outcome": "returned"
+      }
+    }
+  ]
+}

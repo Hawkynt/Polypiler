@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "fixture": "x86.oracle.load-eax",
+  "isa": "x86",
+  "provenance": {
+    "kind": "published",
+    "producer": "hand",
+    "source": "load-eax.s: MOV r32, imm32 writes the immediate, hand-derived from the Intel SDM, volumes 1 and 2 (#941 self-test)"
+  },
+  "observe": {
+    "registers": [
+      "eax"
+    ],
+    "flags": [],
+    "memory": [],
+    "events": [],
+    "cycles": false,
+    "mode": "semantic"
+  },
+  "vectors": [
+    {
+      "name": "load",
+      "initial": {
+        "registers": {
+          "eax": "0x0"
+        },
+        "flags": {},
+        "memory": []
+      },
+      "expected": {
+        "registers": {
+          "eax": "0x12345678"
+        },
+        "flags": {},
+        "memory": [],
+        "events": [],
+        "outcome": "returned"
+      }
+    }
+  ]
+}

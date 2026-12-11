@@ -7,6 +7,7 @@ using Polypiler.Core.IR;
 using Polypiler.Tooling.Bench;
 using Polypiler.Tooling.Commands;
 using Polypiler.Tooling.Fuzz;
+using Polypiler.Tooling.Machine;
 using Polypiler.Tooling.Permutations;
 using Polypiler.Tooling.Rebuild;
 using Polypiler.Tooling.Report;
@@ -73,6 +74,7 @@ public static class Program {
       output.WriteLine($"       {Name} {CatalogCommand.Verb} audit-adapter --audit <file> [--touch <path>]... [--corpus <dir>]");
       output.WriteLine($"       {Name} {CatalogCommand.Verb} check [--catalog <path>]");
       output.WriteLine($"       {Name} {ImportBitPermCommand.Verb} {ImportBitPermCommand.Import} [--fixtures <dir>] [--out <dir>] [--check]");
+      output.WriteLine($"       {Name} {VectorsCommand.Verb} {VectorsCommand.Vectors} --isa x86 --fixture <dir> [--write]");
       output.WriteLine($"       {Name} {RebuildCommand.Verb} check --output <dir> [--runs <n>] [--input <path>]... [--wall-time <seconds>] [--memory <MiB>] -- <toolchain key> <args>");
       output.WriteLine($"       {Name} {RebuildCommand.Verb} compare <first dir> <second dir>");
       output.WriteLine($"       {Name} {GrammarCommand.Verb} generate <grammar> [--out <file.g.cs>] [--namespace <ns>] [--class <name>] [--profile <axis=value>]...");
@@ -129,6 +131,8 @@ public static class Program {
       return new CatalogCommand().Run(args[1..], output, error);
     if (args[0] == ImportBitPermCommand.Verb)
       return ImportBitPermCommand.Run(args[1..], output, error);
+    if (args[0] == VectorsCommand.Verb)
+      return new VectorsCommand().Run(args[1..], output, error);
 
     if (args[0] == CiCommand.Verb)
       return CiCommand.Run(args[1..], output, error);
