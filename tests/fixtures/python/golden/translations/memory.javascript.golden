@@ -1471,21 +1471,9 @@ function PyPack_LittleHSBI(v0, v1, v2) {
     throw new StructError("'I' format requires 0 <= number <= 4294967295");
   }
   let result = new Uint8Array($len(7));
-  let value = Number(BigInt.asUintN(16, v0));
-  if (0 > ((result.length - 2) | 0)) {
-    throw new IndexOutOfRangeError("index out of range");
-  }
-  $set(result, 0, value & 0xFF);
-  $set(result, 1, (value >>> 8) & 0xFF);
+  Store32(result, 0, Number(BigInt.asUintN(16, v0)), 2, true);
   $set(result, 2, Number(BigInt.asUintN(8, v1)));
-  let value2 = Number(BigInt.asUintN(32, v2));
-  if (3 > ((result.length - 4) | 0)) {
-    throw new IndexOutOfRangeError("index out of range");
-  }
-  $set(result, 3, value2 & 0xFF);
-  $set(result, 4, (value2 >>> 8) & 0xFF);
-  $set(result, 5, (value2 >>> 16) & 0xFF);
-  $set(result, 6, (value2 >>> 24) & 0xFF);
+  Store32(result, 3, Number(BigInt.asUintN(32, v2)), 4, true);
   return result;
 }
 
@@ -1508,50 +1496,23 @@ function PyPack_BigSHQ(v0, v1) {
     throw new StructError("'Q' format requires 0 <= number <= 18446744073709551615");
   }
   let result = new Uint8Array($len(10));
-  let value = Number(BigInt.asIntN(16, v0)) >>> 0;
-  if (0 > ((result.length - 2) | 0)) {
-    throw new IndexOutOfRangeError("index out of range");
-  }
-  $set(result, 1, value & 0xFF);
-  $set(result, 0, (value >>> 8) & 0xFF);
-  let value2 = BigInt.asUintN(64, v1);
-  if (2 > ((result.length - 8) | 0)) {
-    throw new IndexOutOfRangeError("index out of range");
-  }
-  $set(result, 9, Number(BigInt.asUintN(8, value2)));
-  $set(result, 8, Number(BigInt.asUintN(8, value2 >> 8n)));
-  $set(result, 7, Number(BigInt.asUintN(8, value2 >> 16n)));
-  $set(result, 6, Number(BigInt.asUintN(8, value2 >> 24n)));
-  $set(result, 5, Number(BigInt.asUintN(8, value2 >> 32n)));
-  $set(result, 4, Number(BigInt.asUintN(8, value2 >> 40n)));
-  $set(result, 3, Number(BigInt.asUintN(8, value2 >> 48n)));
-  $set(result, 2, Number(BigInt.asUintN(8, value2 >> 56n)));
+  Store32(result, 0, Number(BigInt.asIntN(16, v0)) >>> 0, 2, false);
+  Store64(result, 2, BigInt.asUintN(64, v1), false);
   return result;
 }
 
 // PyUnpack_BigSHQ(buffer: Uint8Array): Tuple2
 function PyUnpack_BigSHQ(buffer) {
   let length = BigInt(buffer.length);
+  let offset = 0n;
   if (length !== 10n) {
     throw new StructError("unpack requires a buffer of 10 bytes");
   }
-  if (2 > ((buffer.length - 8) | 0)) {
-    throw new IndexOutOfRangeError("index out of range");
-  }
-  let value = 0n;
-  value = BigInt($get(buffer, 2));
-  value = BigInt.asUintN(64, value << 8n) | BigInt($get(buffer, 3));
-  value = BigInt.asUintN(64, value << 8n) | BigInt($get(buffer, 4));
-  value = BigInt.asUintN(64, value << 8n) | BigInt($get(buffer, 5));
-  value = BigInt.asUintN(64, value << 8n) | BigInt($get(buffer, 6));
-  value = BigInt.asUintN(64, value << 8n) | BigInt($get(buffer, 7));
-  value = BigInt.asUintN(64, value << 8n) | BigInt($get(buffer, 8));
-  value = BigInt.asUintN(64, value << 8n) | BigInt($get(buffer, 9));
-  let q1 = value;
+  let q1 = Load64(buffer, Number(BigInt.asIntN(32, BigInt.asIntN(64, offset + 2n))), false);
   if (q1 > 9223372036854775807n) {
     throw new OverflowError("int too large");
   }
-  return { Item0: BigInt(Load32(buffer, 0, 2, false) << 16 >> 16), Item1: BigInt.asIntN(64, q1) };
+  return { Item0: BigInt(Load32(buffer, Number(BigInt.asIntN(32, BigInt.asIntN(64, offset + 0n))), 2, false) << 16 >> 16), Item1: BigInt.asIntN(64, q1) };
 }
 
 // PyUnpackFrom_BigQ(buffer: Uint8Array, offset: bigint): Tuple3
@@ -1566,20 +1527,7 @@ function PyUnpackFrom_BigQ(buffer, offset) {
   if (BigInt.asIntN(64, length - offset) < 8n) {
     throw new StructError("unpack_from requires a buffer of at least 8 bytes");
   }
-  let index = Number(BigInt.asIntN(32, offset));
-  if ((index < 0) || (index > ((buffer.length - 8) | 0))) {
-    throw new IndexOutOfRangeError("index out of range");
-  }
-  let value = 0n;
-  value = BigInt($get(buffer, index));
-  value = BigInt.asUintN(64, value << 8n) | BigInt($get(buffer, (index + 1) | 0));
-  value = BigInt.asUintN(64, value << 8n) | BigInt($get(buffer, (index + 2) | 0));
-  value = BigInt.asUintN(64, value << 8n) | BigInt($get(buffer, (index + 3) | 0));
-  value = BigInt.asUintN(64, value << 8n) | BigInt($get(buffer, (index + 4) | 0));
-  value = BigInt.asUintN(64, value << 8n) | BigInt($get(buffer, (index + 5) | 0));
-  value = BigInt.asUintN(64, value << 8n) | BigInt($get(buffer, (index + 6) | 0));
-  value = BigInt.asUintN(64, value << 8n) | BigInt($get(buffer, (index + 7) | 0));
-  let q0 = value;
+  let q0 = Load64(buffer, Number(BigInt.asIntN(32, BigInt.asIntN(64, offset + 0n))), false);
   if (q0 > 9223372036854775807n) {
     throw new OverflowError("int too large");
   }
@@ -1620,26 +1568,8 @@ function PyPack_LittleSFSDT(v0, v1, v2) {
     throw new OverflowError("float too large to pack with f format");
   }
   let result = new Uint8Array($len(13));
-  let value = $bits32(Math.fround(v0)) >>> 0;
-  if (0 > ((result.length - 4) | 0)) {
-    throw new IndexOutOfRangeError("index out of range");
-  }
-  $set(result, 0, value & 0xFF);
-  $set(result, 1, (value >>> 8) & 0xFF);
-  $set(result, 2, (value >>> 16) & 0xFF);
-  $set(result, 3, (value >>> 24) & 0xFF);
-  let value2 = BigInt.asUintN(64, $bits64(v1));
-  if (4 > ((result.length - 8) | 0)) {
-    throw new IndexOutOfRangeError("index out of range");
-  }
-  $set(result, 4, Number(BigInt.asUintN(8, value2)));
-  $set(result, 5, Number(BigInt.asUintN(8, value2 >> 8n)));
-  $set(result, 6, Number(BigInt.asUintN(8, value2 >> 16n)));
-  $set(result, 7, Number(BigInt.asUintN(8, value2 >> 24n)));
-  $set(result, 8, Number(BigInt.asUintN(8, value2 >> 32n)));
-  $set(result, 9, Number(BigInt.asUintN(8, value2 >> 40n)));
-  $set(result, 10, Number(BigInt.asUintN(8, value2 >> 48n)));
-  $set(result, 11, Number(BigInt.asUintN(8, value2 >> 56n)));
+  Store32(result, 0, $bits32(Math.fround(v0)) >>> 0, 4, true);
+  Store64(result, 4, BigInt.asUintN(64, $bits64(v1)), true);
   $set(result, 12, v2 ? 1 : 0);
   return result;
 }
@@ -2019,6 +1949,20 @@ function PySorted_bigint_By_bigint_seq_bigint__single_pass$ToList(source) {
   return list;
 }
 
+// Store32(array: Uint8Array, index: number, value: number, size: number, little: boolean): void
+function Store32(array, index, value, size, little) {
+  if ((index < 0) || (index > ((array.length - size) | 0))) {
+    throw new IndexOutOfRangeError("index out of range");
+  }
+  {
+    let offset = 0;
+    while (offset < size) {
+      $set(array, (index + (little ? offset : ((((size - 1) | 0) - offset) | 0))) | 0, (value >>> Math.imul(8, offset)) & 0xFF);
+      offset = (offset + 1) | 0;
+    }
+  }
+}
+
 // Load32(array: Uint8Array, index: number, size: number, little: boolean): number
 function Load32(array, index, size, little) {
   if ((index < 0) || (index > ((array.length - size) | 0))) {
@@ -2028,6 +1972,21 @@ function Load32(array, index, size, little) {
     return little ? (($get(array, index) | ($get(array, (index + 1) | 0) << 8)) >>> 0) : ((($get(array, index) << 8) | $get(array, (index + 1) | 0)) >>> 0);
   }
   return little ? (((($get(array, index) | ($get(array, (index + 1) | 0) << 8)) | ($get(array, (index + 2) | 0) << 16)) | ($get(array, (index + 3) | 0) << 24)) >>> 0) : ((((($get(array, index) << 24) | ($get(array, (index + 1) | 0) << 16)) | ($get(array, (index + 2) | 0) << 8)) | $get(array, (index + 3) | 0)) >>> 0);
+}
+
+// Store64(array: Uint8Array, index: number, value: bigint, little: boolean): void
+function Store64(array, index, value, little) {
+  if ((index < 0) || (index > ((array.length - 8) | 0))) {
+    throw new IndexOutOfRangeError("index out of range");
+  }
+  $set(array, (index + (little ? 0 : 7)) | 0, Number(BigInt.asUintN(8, value)));
+  $set(array, (index + (little ? 1 : 6)) | 0, Number(BigInt.asUintN(8, value >> 8n)));
+  $set(array, (index + (little ? 2 : 5)) | 0, Number(BigInt.asUintN(8, value >> 16n)));
+  $set(array, (index + (little ? 3 : 4)) | 0, Number(BigInt.asUintN(8, value >> 24n)));
+  $set(array, (index + (little ? 4 : 3)) | 0, Number(BigInt.asUintN(8, value >> 32n)));
+  $set(array, (index + (little ? 5 : 2)) | 0, Number(BigInt.asUintN(8, value >> 40n)));
+  $set(array, (index + (little ? 6 : 1)) | 0, Number(BigInt.asUintN(8, value >> 48n)));
+  $set(array, (index + (little ? 7 : 0)) | 0, Number(BigInt.asUintN(8, value >> 56n)));
 }
 
 // Load64(array: Uint8Array, index: number, little: boolean): bigint
@@ -2195,7 +2154,7 @@ function generator_any$All_Bound(source) {
   "outputs": [
     {
       "path": "memory.mjs",
-      "sha256": "209ae211d6291f012ea01f626edab12a9d9c9f491cd63bf1d4724472ff46507e",
+      "sha256": "9ac87796abed3b45bb3c4a781b1c591918910fdbed98da0aee2c57ff74cc0017",
       "role": "source"
     }
   ],
@@ -3058,7 +3017,7 @@ function generator_any$All_Bound(source) {
       "symbol": "$get",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 71,
+      "callSites": 55,
       "size": 151,
       "dependsOn": [
         "IndexOutOfRangeError"
@@ -3128,7 +3087,7 @@ function generator_any$All_Bound(source) {
       "symbol": "$set",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 58,
+      "callSites": 39,
       "size": 159,
       "dependsOn": [
         "IndexOutOfRangeError"
@@ -3218,7 +3177,7 @@ function generator_any$All_Bound(source) {
       "symbol": "IndexOutOfRangeError",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 26,
+      "callSites": 20,
       "size": 0,
       "dependsOn": []
     },
@@ -3245,7 +3204,7 @@ function generator_any$All_Bound(source) {
       "symbol": "Load64",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Helpers/Operations/EndianAccess.cs",
-      "callSites": 1,
+      "callSites": 3,
       "size": 939,
       "dependsOn": [
         "$get",
@@ -3259,6 +3218,28 @@ function generator_any$All_Bound(source) {
       "callSites": 28,
       "size": 0,
       "dependsOn": []
+    },
+    {
+      "symbol": "Store32",
+      "license": "MIT",
+      "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Helpers/Operations/EndianAccess.cs",
+      "callSites": 4,
+      "size": 404,
+      "dependsOn": [
+        "$set",
+        "IndexOutOfRangeError"
+      ]
+    },
+    {
+      "symbol": "Store64",
+      "license": "MIT",
+      "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Helpers/Operations/EndianAccess.cs",
+      "callSites": 2,
+      "size": 867,
+      "dependsOn": [
+        "$set",
+        "IndexOutOfRangeError"
+      ]
     }
   ],
   "nativeDependencies": [],
@@ -3304,15 +3285,15 @@ function generator_any$All_Bound(source) {
         "proofClass": "unproven"
       },
       {
-        "id": "O0001",
-        "proofClass": "unproven"
-      },
-      {
         "id": "O0005",
         "proofClass": "unproven"
       },
       {
         "id": "O0023",
+        "proofClass": "unproven"
+      },
+      {
+        "id": "O0001",
         "proofClass": "unproven"
       }
     ]
