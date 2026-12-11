@@ -4,7 +4,7 @@ Area: legalization
 
 | | |
 | --- | --- |
-| Status | proposed |
+| Status | accepted |
 | Index | [decision records](README.md) |
 | Date | 2026-12-11 |
 | Issue | [#2198](https://github.com/Hawkynt/Polypiler/issues/2198) (epic [#2197](https://github.com/Hawkynt/Polypiler/issues/2197)) |
