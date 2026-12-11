@@ -130,6 +130,23 @@ covered by the upstream MIT statements and that Vimeo-90K places no condition on
   docs/adr/0033-ncnn-licence-clearance.md`, `date:` the decision's date. The schema forbids filling `adr`
   and `date` while the status is `pending`, so they stay `null` until then.
 - If `package` is granted for any model file: reviewed overrides for `*.param` and `*.bin` in
-  `tooling/licensing/policy.yaml`, each naming the reviewer.
+  `tooling/licensing/policy.yaml`, each naming the reviewer — the entries below, which this record
+  proposes and does **not** apply (the restricted-asset rule stays in force until the owner signs them).
+
+### Proposed overrides, not applied
+
+Only for the items the owner grants `package`; an item granted no more than `ci-run` gets none. A glob
+with `/` matches the whole scanned path (`LicencePolicy.Matches`), hence the leading `**/`.
+
+```yaml
+  - glob: '**/app/src/main/assets/models/rife-4.25-lite/flownet.*'
+    licence: MIT
+    reason: RIFE 4.25 lite weights, stated MIT by Practical-RIFE (README line 16), converted unchanged by TNTwise/rife-ncnn-vulkan (MIT); ADR 0033
+    reviewer: <the owner, on granting package>
+  - glob: '**/app/src/main/assets/models/ifrnet-s/ifrnet.*'
+    licence: MIT
+    reason: IFRNet-S weights from nihui/ifrnet-ncnn-vulkan and ltkong218/IFRNet (both MIT, no weight-specific statement; trained on Vimeo-90K, which states no terms); ADR 0033
+    reviewer: <the owner, on granting package>
+```
 - #286 moves to ready with outcome A (`ci-run` granted) or is completed as outcome B (the blocker
   recorded); #796 records the terms of the pure-Rust path.
