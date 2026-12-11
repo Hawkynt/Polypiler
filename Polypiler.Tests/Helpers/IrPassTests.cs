@@ -345,6 +345,27 @@ public sealed class IrPassTests {
     Assert.That(O0001ConstantFolding.Fold(new IrConvert(IrType.U8, Op(IrBinaryOp.And, X, Int(0x7F)))), Is.Null, "a mask that clears a kept bit stays");
   }
 
+  /// <summary>
+  /// The limbs of a 64-bit integer made of two (O0075, #1358): the high limb of the joining is its high
+  /// operand, its low 32 bits are its low operand, and the other limb goes only when it has no effect.
+  /// </summary>
+  [Test]
+  public void Folding_TakesALimbOfTwoJoinedLimbs() {
+    var high = new IrLocalRef(new IrLocal("h", IrType.U32));
+    var low = new IrLocalRef(new IrLocal("l", IrType.U32));
+    var joined = new IrIntrinsic(IrIntrinsicOp.JoinWords, IrType.I64, [high, low]);
+    Assert.That(O0001ConstantFolding.Fold(new IrIntrinsic(IrIntrinsicOp.HighWord, IrType.U32, [joined])), Is.EqualTo(high));
+    Assert.That(O0001ConstantFolding.Fold(new IrIntrinsic(IrIntrinsicOp.HighWord, IrType.U32, [new IrConvert(IrType.U64, joined)])), Is.EqualTo(high), "through a change of signedness");
+    Assert.That(O0001ConstantFolding.Fold(new IrConvert(IrType.U32, joined)), Is.EqualTo(low));
+    Assert.That(O0001ConstantFolding.Fold(new IrConvert(IrType.I32, joined)), Is.EqualTo(new IrConvert(IrType.I32, low)));
+    var call = new IrCall("H", IrType.U32, [Int(1)]);
+    Assert.That(O0001ConstantFolding.Fold(new IrConvert(IrType.U32, new IrIntrinsic(IrIntrinsicOp.JoinWords, IrType.I64, [call, low]))), Is.Null, "a high limb with an effect stays");
+    Assert.That(O0001ConstantFolding.Fold(new IrIntrinsic(IrIntrinsicOp.HighWord, IrType.U32, [new IrIntrinsic(IrIntrinsicOp.JoinWords, IrType.I64, [high, call])])), Is.Null, "a low limb with an effect stays");
+    Assert.That(O0001ConstantFolding.Fold(new IrConvert(IrType.U16, joined)), Is.Null, "a narrower conversion is no limb");
+    Assert.That(O0001ConstantFolding.Fold(Op(IrBinaryOp.And, new IrIntrinsic(IrIntrinsicOp.HighWord, IrType.U32, [new IrLocalRef(new IrLocal("w", IrType.I64))]), new IrConst(IrType.U32, 0))),
+      Is.EqualTo(new IrConst(IrType.U32, 0)), "a limb never traps, so a mask of none drops it");
+  }
+
   // ---------------------------------------------------------------- O0005 dead code
 
   [Test]
