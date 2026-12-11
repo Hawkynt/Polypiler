@@ -116,6 +116,11 @@ public static partial class BatchEmitter {
     if (packed.Count > 0)
       return ([], [.. packed.Select(name => Diagnostic.Create(Unsupported, null, $"packed bit field in {name}"))]);
 
+    // The streams of #378 have no target form yet (docs/reference/streams.md).
+    var streams = IrStreams.Of(module);
+    if (streams.Count > 0)
+      return ([], [.. streams.Select(name => Diagnostic.Create(Unsupported, null, $"stream in {name}"))]);
+
     try {
       var lowered = SequenceFusion.Run(module);
       var emitter = new UnifiedEmitter(lowered);

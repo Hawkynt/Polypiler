@@ -164,6 +164,11 @@ public static partial class CSharpEmitter {
     if (packed.Count > 0)
       return [.. packed.Select(name => InexpressibleDescriptor.At($"'packed bit field' cannot be expressed in C# profile '{profile.Name}'") with { Cause = $"in {name}" })];
 
+    // The streams of #378 have no target form yet (docs/reference/streams.md).
+    var streams = IrStreams.Of(module);
+    if (streams.Count > 0)
+      return [.. streams.Select(name => InexpressibleDescriptor.At($"'stream' cannot be expressed in C# profile '{profile.Name}'") with { Cause = $"in {name}" })];
+
     var table = capabilities ?? CSharpCapabilities.Default;
     var unknown = new List<string>();
     foreach (var constant in module.Constants)

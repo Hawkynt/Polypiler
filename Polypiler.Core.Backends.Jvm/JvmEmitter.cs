@@ -100,6 +100,11 @@ public static partial class JvmEmitter {
     if (packed.Count > 0)
       return [.. packed.Select(name => UnsupportedConstruct.At($"a packed bit field in '{name}' is not supported by the JVM backend"))];
 
+    // The streams of #378 have no target form yet (docs/reference/streams.md).
+    var streams = IrStreams.Of(module);
+    if (streams.Count > 0)
+      return [.. streams.Select(name => UnsupportedConstruct.At($"a stream in '{name}' is not supported by the JVM backend"))];
+
     var emitter = new ModuleEmitter(module, profile ?? JvmProfile.Default, JvmEmitOptions.Default);
     return emitter.CheckOnly();
   }

@@ -53,6 +53,10 @@ public static class IrOperators {
     if (IrPackedFields.Accepts(op, result, arguments) is { } packed)
       return packed;
 
+    // The streams of #378.
+    if (IrStreams.Accepts(op, result, arguments) is { } stream)
+      return stream;
+
     // The bounded pointers, a stackalloc into a pointer among them.
     if (IrPointers.Accepts(op, result, arguments) is { } pointer)
       return pointer;

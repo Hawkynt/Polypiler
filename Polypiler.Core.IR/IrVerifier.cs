@@ -75,6 +75,7 @@ public static partial class IrVerifier {
     Volatiles(module, diagnostics);
     Overlays(module, diagnostics);
     PackedFields(module, diagnostics);
+    Streams(module, diagnostics);
     Timed(module, diagnostics);
 
     if (diagnostics.Count == 0)

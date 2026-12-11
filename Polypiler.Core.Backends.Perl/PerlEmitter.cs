@@ -157,6 +157,11 @@ public static partial class PerlEmitter {
     if (packed.Count > 0)
       return [.. packed.Select(name => Diagnostic.Create(OperationUnsupported, null, "packed bit field") with { Cause = $"in {name}" })];
 
+    // The streams of #378 have no target form yet (docs/reference/streams.md).
+    var streams = IrStreams.Of(module);
+    if (streams.Count > 0)
+      return [.. streams.Select(name => Diagnostic.Create(OperationUnsupported, null, "stream") with { Cause = $"in {name}" })];
+
     var writer = new Writer(profile ?? PerlProfile.Default, options ?? PerlEmitOptions.Default);
     writer.EmitModule(module);
     return writer.Problems;

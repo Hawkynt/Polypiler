@@ -674,6 +674,10 @@ public static partial class IrModuleFormat {
           this.Count((int)type.Encoding!.Value);
           writer.Write(type.Validated);
           break;
+        case IrTypeKind.Stream:
+          this.Type(type.Element!);
+          this.Count((int)type.Capabilities);
+          break;
       }
     }
 
@@ -1549,6 +1553,12 @@ public static partial class IrModuleFormat {
       return missing != IrMissing.None && IrMissings.IsDefined(missing) ? missing : throw new InvalidDataException($"{(int)missing} is no set of missing values.");
     }
 
+    /// <summary>The capabilities of a stream type (#378): a set of the four, no other bit.</summary>
+    private IrStreamCapabilities Capabilities() {
+      var capabilities = this.Count();
+      return (capabilities & ~(int)IrStreamCapabilities.All) == 0 ? (IrStreamCapabilities)capabilities : throw new InvalidDataException($"{capabilities} is no set of stream capabilities.");
+    }
+
     private IrType Type() {
       var marker = reader.ReadByte();
       if (marker == LogicalType) {
@@ -1591,6 +1601,7 @@ public static partial class IrModuleFormat {
         IrTypeKind.Sequence => IrType.Sequence(this.Type(), reader.ReadBoolean()),
         IrTypeKind.Pointer => IrType.Pointer(this.Type()),
         IrTypeKind.Cursor => IrType.Cursor(this.Type()),
+        IrTypeKind.Stream => IrType.Stream(this.Type(), this.Capabilities()),
         IrTypeKind.Async => IrType.Async(this.Type(), reader.ReadBoolean()),
         IrTypeKind.BigInt => IrType.BigInt,
         IrTypeKind.Variant => IrType.Variant,

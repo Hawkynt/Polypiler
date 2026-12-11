@@ -103,8 +103,9 @@ public static class IrPurity {
     IrFieldLoad load => !load.Target.Type.IsObject,
     // A load through a volatile view or pointer is an event of its own (#146): it never merges, moves or goes.
     IrArrayLoad load => !load.Array.Type.IsVolatile,
+    // An operation on a stream reads or moves the stream, whose state every other operation on it sees (#378).
     IrIntrinsic intrinsic => intrinsic.Type.Representation != IrType.Void && intrinsic.Op != IrIntrinsicOp.ArrayOf
-      && !intrinsic.Arguments.Any(argument => argument.Type.IsVolatile),
+      && !intrinsic.Arguments.Any(argument => argument.Type.IsVolatile) && !IrStreams.Touches(intrinsic),
     _ => true
   };
 

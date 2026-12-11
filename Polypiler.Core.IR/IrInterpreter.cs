@@ -262,6 +262,9 @@ public static partial class IrInterpreter {
     if (type.IsOptional)
       return AcceptedOptional(type, value);
 
+    if (type.IsStream)
+      return AcceptedStream(type, value);
+
     if (type.IsVariant)
       return AcceptedVariant(value);
 
@@ -373,7 +376,7 @@ public static partial class IrInterpreter {
     View view => ToArray(view),
     Record record => record.Fields.Select((field, index) => ToHost(type.StructType!.Fields[index].Type, field)).ToArray(),
     NullReference => null,
-    null or Array or bool or Instance or Strings.IrText => value,
+    null or Array or bool or Instance or Strings.IrText or IrStreamModel => value,
     _ => External(HostType(type), value)
   };
 
@@ -740,6 +743,8 @@ public static partial class IrInterpreter {
       // A null array or string traps; an element of a new array of function values may be null.
       if (intrinsic.Op != IrIntrinsicOp.ArrayOf)
         Array.ForEach(arguments, argument => NotNull(argument));
+      if (IrStreams.Operations.Contains(intrinsic.Op))
+        return Streams(intrinsic, arguments);
       if (IsView(intrinsic))
         return Views(intrinsic, arguments);
 
