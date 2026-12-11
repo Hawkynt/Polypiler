@@ -378,7 +378,7 @@ public static class GoSyntaxReader {
       return new GoFuncType(parameters, results);
     }
 
-    private bool StartsType() => this.Peek.Kind == Kind.Ident || this.Peek.Is("[") || this.Peek.Is("*") || this.Peek.Is("func") || this.Peek.Is("map") || this.Peek.Is("struct");
+    private bool StartsType() => this.Peek.Kind == Kind.Ident || this.Peek.Is("[") || this.Peek.Is("*") || this.Peek.Is("func") || this.Peek.Is("map") || this.Peek.Is("struct") || this.Peek.Is("interface");
 
     /// <summary>
     /// The fields of a parameter list or struct up to the closing token: <c>a, b T</c> groups, or types
@@ -426,6 +426,22 @@ public static class GoSyntaxReader {
       return fields;
     }
 
+    /// <summary>The methods of an interface type up to its closing brace, each a name and its signature.</summary>
+    private List<GoField> Methods() {
+      var methods = new List<GoField>();
+      while (!this.Accept("}")) {
+        if (this.Peek.Kind == Kind.Semicolon) {
+          ++this._position;
+          continue;
+        }
+
+        var name = this.Identifier();
+        methods.Add(new GoField([name], this.Signature()));
+      }
+
+      return methods;
+    }
+
     private GoExpr Type() {
       var token = this.Peek;
       switch (token.Text) {
@@ -452,6 +468,10 @@ public static class GoSyntaxReader {
           this.Next();
           this.Expect("{");
           return new GoStructType(this.Fields("}"));
+        case "interface" when token.Kind == Kind.Keyword:
+          this.Next();
+          this.Expect("{");
+          return new GoInterfaceType(this.Methods());
         case "(" when token.Kind == Kind.Operator: {
           this.Next();
           var inner = this.Type();
@@ -728,6 +748,13 @@ public static class GoSyntaxReader {
       var expression = this.Operand();
       while (true) {
         if (this.Accept(".")) {
+          if (this.Accept("(")) {
+            var asserted = this.Type();
+            this.Expect(")");
+            expression = new GoTypeAssert(expression, asserted);
+            continue;
+          }
+
           expression = new GoSelector(expression, this.Identifier());
           continue;
         }
@@ -854,7 +881,7 @@ public static class GoSyntaxReader {
         return new GoFuncLit(signature, body);
       }
 
-      if (token.Is("[") || token.Is("map") || token.Is("struct") || token.Is("*"))
+      if (token.Is("[") || token.Is("map") || token.Is("struct") || token.Is("interface") || token.Is("*"))
         return this.Type();
 
       throw this.Error("an expression");
