@@ -149,11 +149,23 @@ its limits leave as they are, both with the code `profitability`. The class of a
 no rewrite: it is `Information`, printed after the remarks.
 
 A fact has a status (`FactStatus`, #1998), and the same vocabulary serves recognition, recovery and the
-optimizer:
+optimizer. [ADR 0200](../adr/0200-fact-confidence.md) (#2219) decides five statuses, each with a scope,
+the region of the program where it holds:
 
-- `Proven`: shown by the IR, by a proof or by a checked certificate.
-- `Assumed`: taken on trust from an option or a contract, such as a calling convention.
+- `Proven`: shown by the IR, by a proof or by a checked certificate. It holds in the whole function.
+- `Guarded`: proven inside the region a runtime check of the fact dominates, with the check and the
+  fallback named, such as "the decimal flag is clear" behind `if (D == 0)`. Outside that region it is
+  unknown.
+- `Assumed`: taken on trust from an option or a contract, such as a calling convention. A contractual
+  fact (an ABI) is `Assumed` with an authorised source; there is no status of its own.
+- `Observed`: seen in a profile or a trace. It drives no rewrite. It may only justify building a guarded
+  version, inside which the same fact is `Guarded`.
 - `Hypothesised`: guessed, such as a name or a likely type.
+
+A rewrite takes the strongest fact it finds: `Proven`, then `Guarded` in its scope, then `Assumed` with
+an authorised source. A remark names the status of the fact it used, and `guarded:<site>` for a guarded
+one. Today's code has `Proven`, `Assumed` and `Hypothesised`; #2220 adds `Guarded`, `Observed` and the
+scope.
 
 `OptimizerOptions.Facts` supplies facts about the values of variables, as `IrValueFact`s by function.
 `RuleContext.Definition` uses one where the IR gives the variable no definition of its own. Only a

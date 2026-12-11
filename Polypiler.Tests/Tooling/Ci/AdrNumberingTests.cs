@@ -33,11 +33,14 @@ public sealed class AdrNumberingTests {
   }
 
   /// <summary>
-  /// The ends of the foundation block (#2214, test design 3): the last number of
-  /// the block is accepted, and the first number of the next block refused for the same area.
+  /// The ends of the foundation and the analysis blocks (#2214 and #2219, test design 3): the last number of
+  /// a block is accepted, and the first number of the next block refused for the same area.
   /// </summary>
   [TestCase("0029", "foundation", true)]
   [TestCase("0030", "foundation", false)]
+  [TestCase("0200", "analysis", true)]
+  [TestCase("0299", "analysis", true)]
+  [TestCase("0300", "analysis", false)]
   public void BlockEnd_IsTheLastNumberOfItsArea(string number, string area, bool accepted) {
     using var tree = new CiTree();
     tree.Write($"docs/adr/{number}-edge.md", $"# ADR {number} - Edge\n\nArea: {area}\n").Write("docs/adr/README.md", $"| [{number}]({number}-edge.md) | Edge |\n");

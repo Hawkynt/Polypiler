@@ -29,6 +29,7 @@ Probe programs and recorded output a record measured live under `docs/adr/eviden
 | [0016](0016-effect-dependencies.md) | Effect dependencies per operation: region, offset range, size, alignment, fault and order | accepted | [#2214](https://github.com/Hawkynt/Polypiler/issues/2214) |
 | [0030](0030-cipher-source-licence.md) | Cipher source licence and its lowest pin | accepted | [#588](https://github.com/Hawkynt/Polypiler/issues/588) |
 | [0061](0061-65c816-routine-oracle.md) | The routine-level oracle of the 65C816: the m65c816 core behind a driver process | accepted | [#1037](https://github.com/Hawkynt/Polypiler/issues/1037) |
+| [0200](0200-fact-confidence.md) | Fact confidence: Guarded and Observed, each scoped to where it holds | accepted | [#2219](https://github.com/Hawkynt/Polypiler/issues/2219) |
 | [0300](0300-static-types-first.md) | Static types first, dynamic last: one inference framework, semantics tables per language, `object` plus helpers before `dynamic` | accepted | [#1577](https://github.com/Hawkynt/Polypiler/issues/1577) |
 | [0301](0301-runtime-synthesis.md) | Runtime synthesis in the middle end: backends declare primitives, representations, costs and conventions | accepted | [#2231](https://github.com/Hawkynt/Polypiler/issues/2231) |
 | [0302](0302-capability-levels.md) | Six capability levels: representable, native, legalizable, profitable, feasible, observable | proposed | [#2198](https://github.com/Hawkynt/Polypiler/issues/2198) |
