@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "fixture": "x86.oracle.syntax-error",
+  "isa": "x86",
+  "provenance": {
+    "kind": "published",
+    "producer": "hand",
+    "source": "syntax-error.s: does not assemble; no expected value is ever produced, hand-derived from the Intel SDM, volumes 1 and 2 (#941 self-test)"
+  },
+  "observe": {
+    "registers": [
+      "eax"
+    ],
+    "flags": [],
+    "memory": [],
+    "events": [],
+    "cycles": false,
+    "mode": "semantic"
+  },
+  "vectors": [
+    {
+      "name": "load",
+      "initial": {
+        "registers": {},
+        "flags": {},
+        "memory": []
+      },
+      "expected": {
+        "registers": {
+          "eax": "0x1"
+        },
+        "flags": {},
+        "memory": [],
+        "events": [],
+        "outcome": "returned"
+      }
+    }
+  ]
+}

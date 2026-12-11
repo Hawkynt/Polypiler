@@ -1,0 +1,115 @@
+{
+  "schemaVersion": 1,
+  "fixture": "x86.oracle.nop",
+  "isa": "x86",
+  "provenance": {
+    "kind": "published",
+    "producer": "hand",
+    "source": "nop.s: NOP changes no flag and no memory; the one byte sits at the lowest address the harness maps, hand-derived from the Intel SDM, volumes 1 and 2 (#941 self-test)"
+  },
+  "observe": {
+    "registers": [],
+    "flags": [
+      "af",
+      "cf",
+      "df",
+      "of",
+      "pf",
+      "sf",
+      "zf"
+    ],
+    "memory": [
+      {
+        "address": "0x10000",
+        "length": 1
+      }
+    ],
+    "events": [],
+    "cycles": false,
+    "mode": "semantic"
+  },
+  "vectors": [
+    {
+      "name": "all-flags-clear",
+      "initial": {
+        "registers": {},
+        "flags": {
+          "af": false,
+          "cf": false,
+          "df": false,
+          "of": false,
+          "pf": false,
+          "sf": false,
+          "zf": false
+        },
+        "memory": [
+          {
+            "address": "0x10000",
+            "hex": "A5"
+          }
+        ]
+      },
+      "expected": {
+        "registers": {},
+        "flags": {
+          "af": false,
+          "cf": false,
+          "df": false,
+          "of": false,
+          "pf": false,
+          "sf": false,
+          "zf": false
+        },
+        "memory": [
+          {
+            "address": "0x10000",
+            "hex": "A5"
+          }
+        ],
+        "events": [],
+        "outcome": "returned"
+      }
+    },
+    {
+      "name": "all-flags-set",
+      "initial": {
+        "registers": {},
+        "flags": {
+          "af": true,
+          "cf": true,
+          "df": true,
+          "of": true,
+          "pf": true,
+          "sf": true,
+          "zf": true
+        },
+        "memory": [
+          {
+            "address": "0x10000",
+            "hex": "5A"
+          }
+        ]
+      },
+      "expected": {
+        "registers": {},
+        "flags": {
+          "af": true,
+          "cf": true,
+          "df": true,
+          "of": true,
+          "pf": true,
+          "sf": true,
+          "zf": true
+        },
+        "memory": [
+          {
+            "address": "0x10000",
+            "hex": "5A"
+          }
+        ],
+        "events": [],
+        "outcome": "returned"
+      }
+    }
+  ]
+}

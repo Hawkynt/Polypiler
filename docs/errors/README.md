@@ -556,6 +556,9 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 
 | Code | Severity | Exit code | Message | Owner |
 | --- | --- | --- | --- | --- |
+| [PLY3730](PLY3730.md) | error | 7 (OracleFailure) | `fixture '<fixture>' observes <what>, which the x86 user-mode oracle cannot report` | #941 |
+| [PLY3731](PLY3731.md) | error | 7 (OracleFailure) | `fixture '<fixture>' places memory at <first>..<last>, which is not available to the harness (<reason>)` | #941 |
+| [PLY3732](PLY3732.md) | error | 7 (OracleFailure) | `native and emulated runs of '<fixture>' vector '<vector>' differ: <difference>` | #941 |
 | [PLY3800](PLY3800.md) | error | 3 (UnsupportedConstruct) | `word <word> at <address> is not a defined <set> instruction` | ISA-ARM32-DECODE-A32 |
 | [PLY3801](PLY3801.md) | error | 3 (UnsupportedConstruct) | `instruction at <address> is truncated (<count> of <length> byte(s))` | ISA-ARM32-DECODE-A32 |
 | [PLY3802](PLY3802.md) | warning | — | `'<instruction>' at <address> belongs to group '<group>', which is decoded but not lifted; it is kept as an opaque instruction` | ISA-ARM32-DECODE-A32 |

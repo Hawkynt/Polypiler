@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "fixture": "x86.oracle.stc",
+  "isa": "x86",
+  "provenance": {
+    "kind": "published",
+    "producer": "hand",
+    "source": "stc.s: STC sets CF and no other flag, hand-derived from the Intel SDM, volumes 1 and 2 (#941 self-test)"
+  },
+  "observe": {
+    "registers": [],
+    "flags": [
+      "af",
+      "cf",
+      "df",
+      "of",
+      "pf",
+      "sf",
+      "zf"
+    ],
+    "memory": [],
+    "events": [],
+    "cycles": false,
+    "mode": "semantic"
+  },
+  "vectors": [
+    {
+      "name": "set-carry",
+      "initial": {
+        "registers": {},
+        "flags": {
+          "af": false,
+          "cf": false,
+          "df": false,
+          "of": false,
+          "pf": false,
+          "sf": false,
+          "zf": false
+        },
+        "memory": []
+      },
+      "expected": {
+        "registers": {},
+        "flags": {
+          "af": false,
+          "cf": true,
+          "df": false,
+          "of": false,
+          "pf": false,
+          "sf": false,
+          "zf": false
+        },
+        "memory": [],
+        "events": [],
+        "outcome": "returned"
+      }
+    }
+  ]
+}
