@@ -32,6 +32,7 @@ Probe programs and recorded output a record measured live under `docs/adr/eviden
 | [0301](0301-runtime-synthesis.md) | Runtime synthesis in the middle end: backends declare primitives, representations, costs and conventions | accepted | [#2231](https://github.com/Hawkynt/Polypiler/issues/2231) |
 | [0302](0302-capability-levels.md) | Six capability levels: representable, native, legalizable, profitable, feasible, observable | proposed | [#2198](https://github.com/Hawkynt/Polypiler/issues/2198) |
 | [0400](0400-recognition-and-selection.md) | Recognition never asks the target; legalization selects the implementation | proposed | [#2193](https://github.com/Hawkynt/Polypiler/issues/2193) |
+| [0500](0500-instruction-descriptions.md) | One instruction description per ISA drives decoding, encoding and semantics | accepted | [#2225](https://github.com/Hawkynt/Polypiler/issues/2225) |
 | [1000](1000-grammar-described-frontends.md) | Grammar-described frontends: our own PEG generator, overlays per dialect, hand lexers as token sources | accepted | [#1578](https://github.com/Hawkynt/Polypiler/issues/1578) |
 | [1001](1001-lr-engine.md) | An LR engine beside the PEG generator: LR where an operator-precedence grammar meets a stateful lexer, committed PEG elsewhere | accepted | [#1676](https://github.com/Hawkynt/Polypiler/issues/1676) |
 | [2600](2600-classic-visual-basic-oracle.md) | The oracle of classic Visual Basic: LibreOffice Basic in VBA mode | accepted | [#1097](https://github.com/Hawkynt/Polypiler/issues/1097) |

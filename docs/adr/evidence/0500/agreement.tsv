@@ -1,0 +1,152 @@
+opcode	mnemonic	mode	decode	encode	semantics-vs-hand-written	semantics-vs-vectors
+0x00	BRK	implied	agree	agree	200/200	200/200
+0x01	ORA	indexedIndirectX	agree	agree	200/200	200/200
+0x05	ORA	zeroPage	agree	agree	200/200	200/200
+0x06	ASL	zeroPage	agree	agree	200/200	200/200
+0x08	PHP	implied	agree	agree	200/200	200/200
+0x09	ORA	immediate	agree	agree	200/200	200/200
+0x0A	ASL	accumulator	agree	agree	200/200	200/200
+0x0D	ORA	absolute	agree	agree	200/200	200/200
+0x0E	ASL	absolute	agree	agree	200/200	200/200
+0x10	BPL	relative	agree	agree	200/200	200/200
+0x11	ORA	indirectIndexedY	agree	agree	200/200	200/200
+0x15	ORA	zeroPageX	agree	agree	200/200	200/200
+0x16	ASL	zeroPageX	agree	agree	200/200	200/200
+0x18	CLC	implied	agree	agree	200/200	200/200
+0x19	ORA	absoluteY	agree	agree	200/200	200/200
+0x1D	ORA	absoluteX	agree	agree	200/200	200/200
+0x1E	ASL	absoluteX	agree	agree	200/200	200/200
+0x20	JSR	absolute	agree	agree	200/200	200/200
+0x21	AND	indexedIndirectX	agree	agree	200/200	200/200
+0x24	BIT	zeroPage	agree	agree	200/200	200/200
+0x25	AND	zeroPage	agree	agree	200/200	200/200
+0x26	ROL	zeroPage	agree	agree	200/200	200/200
+0x28	PLP	implied	agree	agree	200/200	200/200
+0x29	AND	immediate	agree	agree	200/200	200/200
+0x2A	ROL	accumulator	agree	agree	200/200	200/200
+0x2C	BIT	absolute	agree	agree	200/200	200/200
+0x2D	AND	absolute	agree	agree	200/200	200/200
+0x2E	ROL	absolute	agree	agree	200/200	200/200
+0x30	BMI	relative	agree	agree	200/200	200/200
+0x31	AND	indirectIndexedY	agree	agree	200/200	200/200
+0x35	AND	zeroPageX	agree	agree	200/200	200/200
+0x36	ROL	zeroPageX	agree	agree	200/200	200/200
+0x38	SEC	implied	agree	agree	200/200	200/200
+0x39	AND	absoluteY	agree	agree	200/200	200/200
+0x3D	AND	absoluteX	agree	agree	200/200	200/200
+0x3E	ROL	absoluteX	agree	agree	200/200	200/200
+0x40	RTI	implied	agree	agree	200/200	200/200
+0x41	EOR	indexedIndirectX	agree	agree	200/200	200/200
+0x45	EOR	zeroPage	agree	agree	200/200	200/200
+0x46	LSR	zeroPage	agree	agree	200/200	200/200
+0x48	PHA	implied	agree	agree	200/200	200/200
+0x49	EOR	immediate	agree	agree	200/200	200/200
+0x4A	LSR	accumulator	agree	agree	200/200	200/200
+0x4C	JMP	absolute	agree	agree	200/200	200/200
+0x4D	EOR	absolute	agree	agree	200/200	200/200
+0x4E	LSR	absolute	agree	agree	200/200	200/200
+0x50	BVC	relative	agree	agree	200/200	200/200
+0x51	EOR	indirectIndexedY	agree	agree	200/200	200/200
+0x55	EOR	zeroPageX	agree	agree	200/200	200/200
+0x56	LSR	zeroPageX	agree	agree	200/200	200/200
+0x58	CLI	implied	agree	agree	200/200	200/200
+0x59	EOR	absoluteY	agree	agree	200/200	200/200
+0x5D	EOR	absoluteX	agree	agree	200/200	200/200
+0x5E	LSR	absoluteX	agree	agree	200/200	200/200
+0x60	RTS	implied	agree	agree	200/200	200/200
+0x61	ADC	indexedIndirectX	agree	agree	n/a (no hand-written semantics, #1026)	100/100
+0x65	ADC	zeroPage	agree	agree	n/a (no hand-written semantics, #1026)	100/100
+0x66	ROR	zeroPage	agree	agree	200/200	200/200
+0x68	PLA	implied	agree	agree	200/200	200/200
+0x69	ADC	immediate	agree	agree	n/a (no hand-written semantics, #1026)	100/100
+0x6A	ROR	accumulator	agree	agree	200/200	200/200
+0x6C	JMP	indirect	agree	agree	200/200	200/200
+0x6D	ADC	absolute	agree	agree	n/a (no hand-written semantics, #1026)	100/100
+0x6E	ROR	absolute	agree	agree	200/200	200/200
+0x70	BVS	relative	agree	agree	200/200	200/200
+0x71	ADC	indirectIndexedY	agree	agree	n/a (no hand-written semantics, #1026)	100/100
+0x75	ADC	zeroPageX	agree	agree	n/a (no hand-written semantics, #1026)	100/100
+0x76	ROR	zeroPageX	agree	agree	200/200	200/200
+0x78	SEI	implied	agree	agree	200/200	200/200
+0x79	ADC	absoluteY	agree	agree	n/a (no hand-written semantics, #1026)	100/100
+0x7D	ADC	absoluteX	agree	agree	n/a (no hand-written semantics, #1026)	100/100
+0x7E	ROR	absoluteX	agree	agree	200/200	200/200
+0x81	STA	indexedIndirectX	agree	agree	200/200	200/200
+0x84	STY	zeroPage	agree	agree	200/200	200/200
+0x85	STA	zeroPage	agree	agree	200/200	200/200
+0x86	STX	zeroPage	agree	agree	200/200	200/200
+0x88	DEY	implied	agree	agree	200/200	200/200
+0x8A	TXA	implied	agree	agree	200/200	200/200
+0x8C	STY	absolute	agree	agree	200/200	200/200
+0x8D	STA	absolute	agree	agree	200/200	200/200
+0x8E	STX	absolute	agree	agree	200/200	200/200
+0x90	BCC	relative	agree	agree	200/200	200/200
+0x91	STA	indirectIndexedY	agree	agree	200/200	200/200
+0x94	STY	zeroPageX	agree	agree	200/200	200/200
+0x95	STA	zeroPageX	agree	agree	200/200	200/200
+0x96	STX	zeroPageY	agree	agree	200/200	200/200
+0x98	TYA	implied	agree	agree	200/200	200/200
+0x99	STA	absoluteY	agree	agree	200/200	200/200
+0x9A	TXS	implied	agree	agree	200/200	200/200
+0x9D	STA	absoluteX	agree	agree	200/200	200/200
+0xA0	LDY	immediate	agree	agree	200/200	200/200
+0xA1	LDA	indexedIndirectX	agree	agree	200/200	200/200
+0xA2	LDX	immediate	agree	agree	200/200	200/200
+0xA4	LDY	zeroPage	agree	agree	200/200	200/200
+0xA5	LDA	zeroPage	agree	agree	200/200	200/200
+0xA6	LDX	zeroPage	agree	agree	200/200	200/200
+0xA8	TAY	implied	agree	agree	200/200	200/200
+0xA9	LDA	immediate	agree	agree	200/200	200/200
+0xAA	TAX	implied	agree	agree	200/200	200/200
+0xAC	LDY	absolute	agree	agree	200/200	200/200
+0xAD	LDA	absolute	agree	agree	200/200	200/200
+0xAE	LDX	absolute	agree	agree	200/200	200/200
+0xB0	BCS	relative	agree	agree	200/200	200/200
+0xB1	LDA	indirectIndexedY	agree	agree	200/200	200/200
+0xB4	LDY	zeroPageX	agree	agree	200/200	200/200
+0xB5	LDA	zeroPageX	agree	agree	200/200	200/200
+0xB6	LDX	zeroPageY	agree	agree	200/200	200/200
+0xB8	CLV	implied	agree	agree	200/200	200/200
+0xB9	LDA	absoluteY	agree	agree	200/200	200/200
+0xBA	TSX	implied	agree	agree	200/200	200/200
+0xBC	LDY	absoluteX	agree	agree	200/200	200/200
+0xBD	LDA	absoluteX	agree	agree	200/200	200/200
+0xBE	LDX	absoluteY	agree	agree	200/200	200/200
+0xC0	CPY	immediate	agree	agree	200/200	200/200
+0xC1	CMP	indexedIndirectX	agree	agree	200/200	200/200
+0xC4	CPY	zeroPage	agree	agree	200/200	200/200
+0xC5	CMP	zeroPage	agree	agree	200/200	200/200
+0xC6	DEC	zeroPage	agree	agree	200/200	200/200
+0xC8	INY	implied	agree	agree	200/200	200/200
+0xC9	CMP	immediate	agree	agree	200/200	200/200
+0xCA	DEX	implied	agree	agree	200/200	200/200
+0xCC	CPY	absolute	agree	agree	200/200	200/200
+0xCD	CMP	absolute	agree	agree	200/200	200/200
+0xCE	DEC	absolute	agree	agree	200/200	200/200
+0xD0	BNE	relative	agree	agree	200/200	200/200
+0xD1	CMP	indirectIndexedY	agree	agree	200/200	200/200
+0xD5	CMP	zeroPageX	agree	agree	200/200	200/200
+0xD6	DEC	zeroPageX	agree	agree	200/200	200/200
+0xD8	CLD	implied	agree	agree	200/200	200/200
+0xD9	CMP	absoluteY	agree	agree	200/200	200/200
+0xDD	CMP	absoluteX	agree	agree	200/200	200/200
+0xDE	DEC	absoluteX	agree	agree	200/200	200/200
+0xE0	CPX	immediate	agree	agree	200/200	200/200
+0xE1	SBC	indexedIndirectX	agree	agree	n/a (no hand-written semantics, #1026)	100/100
+0xE4	CPX	zeroPage	agree	agree	200/200	200/200
+0xE5	SBC	zeroPage	agree	agree	n/a (no hand-written semantics, #1026)	100/100
+0xE6	INC	zeroPage	agree	agree	200/200	200/200
+0xE8	INX	implied	agree	agree	200/200	200/200
+0xE9	SBC	immediate	agree	agree	n/a (no hand-written semantics, #1026)	100/100
+0xEA	NOP	implied	agree	agree	200/200	200/200
+0xEC	CPX	absolute	agree	agree	200/200	200/200
+0xED	SBC	absolute	agree	agree	n/a (no hand-written semantics, #1026)	100/100
+0xEE	INC	absolute	agree	agree	200/200	200/200
+0xF0	BEQ	relative	agree	agree	200/200	200/200
+0xF1	SBC	indirectIndexedY	agree	agree	n/a (no hand-written semantics, #1026)	100/100
+0xF5	SBC	zeroPageX	agree	agree	n/a (no hand-written semantics, #1026)	100/100
+0xF6	INC	zeroPageX	agree	agree	200/200	200/200
+0xF8	SED	implied	agree	agree	200/200	200/200
+0xF9	SBC	absoluteY	agree	agree	n/a (no hand-written semantics, #1026)	100/100
+0xFD	SBC	absoluteX	agree	agree	n/a (no hand-written semantics, #1026)	100/100
+0xFE	INC	absoluteX	agree	agree	200/200	200/200
