@@ -193,6 +193,8 @@ public sealed class JavaScriptCapabilitiesTests {
   [TestCase("process", 5, null)]
   [TestCase("process.getBuiltinModule", 5, null)]
   [TestCase("Atomics.wait", 2017, "a busy wait on Date.now")]
+  [TestCase("Atomics.load", 2017, null)]
+  [TestCase("Atomics.store", 2017, null)]
   public void Standard_ListsTheEntry(string name, int since, string? replacement) {
     var entry = _table[name];
     Assert.That((entry.Name, entry.Since, entry.Replacement), Is.EqualTo((name, since, replacement)));
@@ -230,8 +232,8 @@ public sealed class JavaScriptCapabilitiesTests {
   [Test]
   public void Standard_ReplacesEverythingAboveEcmaScript5()
     // The promises of the async functions of #1330 have no form at ECMAScript 5, which refuses them with PLY1152,
-    // nor the indices of the groups of a match (#1895) before ECMAScript 2022.
-    => Assert.That(_table.Entries.Where(entry => entry.Since > 5 && entry.Replacement is null).Select(entry => entry.Name), Is.EqualTo(new[] { "Promise", "Promise.resolve", "Promise.all", ".then", "RegExp hasIndices" }));
+    // nor the indices of the groups of a match (#1895) before ECMAScript 2022, nor a volatile access (#2051) before 2017.
+    => Assert.That(_table.Entries.Where(entry => entry.Since > 5 && entry.Replacement is null).Select(entry => entry.Name), Is.EqualTo(new[] { "Atomics.load", "Atomics.store", "Promise", "Promise.resolve", "Promise.all", ".then", "RegExp hasIndices" }));
 
   /// <summary>Test design 3, the boundary of every level: on it, just below it, just above it.</summary>
   [TestCase("var", "es5", true)]

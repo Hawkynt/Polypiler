@@ -34,8 +34,8 @@ public sealed class VolatileBackendTests {
   private static IrModule Module() => CppFrontend.Import("regs.cpp", Source).Module!;
 
   private static IEnumerable<TestCaseData> Refusals() {
-    yield return new TestCaseData((System.Func<IrModule, IReadOnlyList<Diagnostic>>)(module => JavaScriptEmitter.Check(module, JavaScriptProfile.Default)),
-      "PLY1152: 'volatile access through volatile span<i32>' cannot be expressed in JavaScript profile 'es2022'").SetName("Backend_JavaScriptRefuses");
+    yield return new TestCaseData((System.Func<IrModule, IReadOnlyList<Diagnostic>>)(module => JavaScriptEmitter.Check(module, JavaScriptProfile.Parse("es2015"))),
+      "PLY1152: 'volatile access through volatile span<i32>' cannot be expressed in JavaScript profile 'es2015'").SetName("Backend_JavaScriptBelowEs2017Refuses");
     yield return new TestCaseData((System.Func<IrModule, IReadOnlyList<Diagnostic>>)(module => PythonEmitter.Check(module, PythonProfile.Default)),
       $"PLY1850: type 'volatile span<i32>' has no Python representation in profile '{PythonProfile.Default.Name}'").SetName("Backend_PythonRefuses");
     yield return new TestCaseData((System.Func<IrModule, IReadOnlyList<Diagnostic>>)(module => RustEmitter.Check(module, RustProfile.Default)),
