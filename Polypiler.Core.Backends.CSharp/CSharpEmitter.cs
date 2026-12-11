@@ -150,10 +150,14 @@ public static partial class CSharpEmitter {
   /// </returns>
   public static IReadOnlyList<Diagnostic> Check(IrModule module, CSharpProfile profile, CSharpCapabilities? capabilities = null) {
     module = SequenceFusion.Run(module);
-    // No reference to storage is written yet: the C# frontend and the backends take them in step 2 of #1997 (ADR 0013).
-    var references = IrReferences.Of(module);
+    // A reference to storage is written natively (#1997, ADR 0013), but for what C# has no form of.
+    // A reference local is written as its place.
+    if (IrVerifier.Verify(module).Count == 0)
+      module = ReferenceLegalization.PlaceForm(module);
+
+    var references = ReferenceRefusals(module, profile);
     if (references.Count > 0)
-      return [.. references.Select(function => InexpressibleDescriptor.At($"'reference to storage' cannot be expressed in C# profile '{profile.Name}'") with { Cause = $"function {function}" })];
+      return references;
 
     // The bit casts, checked reinterpretations and overlay unions of #375 have no target form yet (docs/reference/overlays.md).
     var overlays = IrOverlays.Of(module);
@@ -390,7 +394,7 @@ public static partial class CSharpEmitter {
       throw new ArgumentException($"'{@namespace}' is not a namespace name.", nameof(@namespace));
 
     var table = capabilities ?? CSharpCapabilities.Default;
-    module = SequenceFusion.Run(module);
+    module = ReferenceLegalization.PlaceForm(SequenceFusion.Run(module));
     var problems = Check(module, profile, table);
     if (problems.Count > 0)
       throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {problems[0].Message}.", nameof(module));
@@ -483,6 +487,7 @@ public static partial class CSharpEmitter {
     IrStore store => ([store.Array, store.Index, store.Value], []),
     IrFieldStore store => ([store.Target, store.Value], []),
     IrExprStmt expression => ([expression.Expression], []),
+    IrRefStore store => ([store.Value], []),
     IrWriteLine write => ([write.Value], []),
     IrIf conditional => ([conditional.Condition], conditional.Else is null ? [conditional.Then] : [conditional.Then, conditional.Else]),
     IrWhile loop => ([loop.Condition], [loop.Body]),
@@ -499,7 +504,8 @@ public static partial class CSharpEmitter {
 
   /// <summary>The operands of an expression, or <see langword="null"/> for a kind this backend does not know.</summary>
   private static IReadOnlyList<IrExpr>? Operands(IrExpr expression) => expression switch {
-    IrConst or IrLocalRef or IrConstRef or IrGlobalRef or IrStrConst or IrBigConst => [],
+    IrConst or IrLocalRef or IrConstRef or IrGlobalRef or IrStrConst or IrBigConst or IrRefLoad => [],
+    IrRef reference => [reference.Place],
     IrUnary unary => [unary.Operand],
     IrBinary binary => [binary.Left, binary.Right],
     IrConvert conversion => [conversion.Operand],
@@ -920,7 +926,7 @@ public static partial class CSharpEmitter {
       this._iterator = IrSequences.IsIterator(function);
       this._scopes.Clear();
       this._scopes.Add(new Scope());
-      var parameters = function.Parameters.Skip(skipped).Select(parameter => new CsParameter(new CsType(this.TypeName(parameter.Type)), this.Declare(parameter))).ToList();
+      var parameters = function.Parameters.Skip(skipped).Select(parameter => new CsParameter(new CsType(this.TypeName(parameter.Type)), this.Declare(parameter), Keyword(parameter.Mode))).ToList();
       var wraps = Expressions(statements).Any(this.Wraps);
       if (arrow && statements.Statements is [IrReturn { Value: { } result }] && this.Has(CSharpFeature.ExpressionBody) && !Unawaited(function)) {
         // A result that is itself a checked expression sets the context of everything in it.
@@ -1016,7 +1022,7 @@ public static partial class CSharpEmitter {
         case IrFieldStore { Target: IrLocalRef, Value: IrConst or IrStrConst or IrLocalRef } store when this.WriteOnly(store.Field):
           // A store into a field nothing reads, of a value without effects, is nothing at all (#1897).
           break;
-        case IrAssign or IrGlobalAssign or IrStore or IrFieldStore or IrExprStmt:
+        case IrAssign or IrGlobalAssign or IrStore or IrFieldStore or IrExprStmt or IrRefStore:
           statements.Add(new CsExpressionStatement(this.Effect(statement)));
           break;
         case IrWriteLine write:
@@ -1104,6 +1110,8 @@ public static partial class CSharpEmitter {
         case IrAssign assign:
           var variable = this.Variable(assign.Local);
           return new CsAssignment(variable, "=", this.Stored(assign.Value));
+        case IrRefStore store:
+          return new CsAssignment(this.Variable(store.Reference), "=", this.Stored(store.Value));
         case IrGlobalAssign assign:
           var global = this.GlobalName(assign.Global);
           return new CsAssignment(global, "=", this.Stored(assign.Value));
@@ -1338,6 +1346,8 @@ public static partial class CSharpEmitter {
           return (new CsName("value") { Type = reference.Type }, Primary);
         case IrLocalRef reference:
           return (this.Variable(reference.Local), Primary);
+        case IrRefLoad load:
+          return (this.Variable(load.Reference), Primary);
         case IrGlobalRef reference:
           return (this.GlobalName(reference.Global), Primary);
         case IrNull or IrGenericEquals or IrGenericCompare or IrCall when this.GenericNode(expression) is { } generic:
@@ -1412,7 +1422,7 @@ public static partial class CSharpEmitter {
           return (new CsBinary(left, "==", this.Operand(equality.Right, Unary)), Loose);
         default:
           var call = (IrCall)expression;
-          return (new CsInvocation(this.Qualified(this._members[call.Function]), [.. call.Arguments.Select(this.Stored)]), Primary);
+          return (new CsInvocation(this.Qualified(this._members[call.Function]), [.. call.Arguments.Select((argument, index) => this.Passed(call, argument, index))]), Primary);
       }
     }
 
