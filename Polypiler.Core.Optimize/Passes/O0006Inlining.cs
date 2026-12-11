@@ -112,7 +112,9 @@ public sealed class O0006Inlining : IIrPass {
 
   /// <summary>
   /// The size of a body once the constant arguments of a call stand for the parameters they are bound
-  /// to and are folded: the size the copy at that call shrinks to.
+  /// to and are folded: the size the copy at that call shrinks to, or <see cref="int.MaxValue"/> where
+  /// the copy still throws - a check the constant does not decide, such as the bounds of an index
+  /// into a string whose length is not known.
   /// </summary>
   private static int Specialised(IrFunction function, IReadOnlyList<IrExpr> arguments) {
     var writes = IrPassSupport.Writes(function.Body);
@@ -142,7 +144,9 @@ public sealed class O0006Inlining : IIrPass {
       return new IrBlock(end < 0 ? statements : statements[..(end + 1)]);
     }
 
-    return IrPassSupport.Size(Block(function.Body));
+    // A check the constant leaves standing is copied with its throw, which costs more than the call.
+    var body = Block(function.Body);
+    return IrPassSupport.Statements(body).Any(statement => statement is IrThrow) ? int.MaxValue : IrPassSupport.Size(body);
   }
 
   /// <summary>The functions specialisation (O0463) made of the program's own code: the lifted lambdas and the copies bound to them.</summary>
