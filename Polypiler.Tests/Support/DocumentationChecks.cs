@@ -157,6 +157,25 @@ internal static class DocumentationChecks {
     return errors;
   }
 
+  /// <summary>The six conditions of <c>docs/architecture/PARALLELIZATION.md</c> (#2246), each a section of its own.</summary>
+  public static IReadOnlyList<string> ParallelizationConditions { get; } = ["Independence", "Exceptions", "Ordered effects", "Reductions", "Synchronization", "Placement"];
+
+  /// <summary>The section headings (<c>## …</c>, one level only, unlike <see cref="Headings"/>) of a Markdown text, in order.</summary>
+  public static List<string> SectionHeadings(string markdown)
+    => [.. Regex.Matches(markdown, @"(?m)^## (.+?)\s*$").Select(match => match.Groups[1].Value)];
+
+  /// <summary>The headings of <paramref name="required"/> that no section of a Markdown text has.</summary>
+  public static List<string> MissingHeadings(string markdown, IEnumerable<string> required) {
+    var headings = SectionHeadings(markdown);
+    return [.. required.Where(heading => !headings.Contains(heading, StringComparer.Ordinal))];
+  }
+
+  /// <summary>The text of a section (<c>## heading</c>) up to the next section, or empty when there is none.</summary>
+  public static string Section(string markdown, string heading) {
+    var match = Regex.Match(markdown, $@"(?ms)^## {Regex.Escape(heading)}\s*$(.*?)(?=^## |\z)");
+    return match.Success ? match.Groups[1].Value : "";
+  }
+
   private static string RepositoryRoot([CallerFilePath] string source = "")
     => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(source)!, "..", ".."));
 
