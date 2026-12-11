@@ -54,6 +54,17 @@ public sealed class CapabilitiesCommandTests {
     Assert.That(planned["evidence"], Is.Null);
   }
 
+  /// <summary>#2241: each row states the weakest fallback rung and evidence class of its pair's manifests, a dash where it has none.</summary>
+  [Test]
+  public void EveryRow_StatesItsRungAndEvidenceClass() {
+    var text = Rows(Run("--report", Fixture("two-pairs")).Stdout).Select(row => $"{row[0]}>{row[2]}:{row[5]}/{row[6]}");
+    var json = JsonNode.Parse(Run("--format", "json", "--all", "--from", "csharp", "--report", Fixture("two-pairs")).Stdout)!["pairs"]!.AsArray()
+      .Select(pair => $"{pair!["to"]}:{pair["fallbackRung"]?.GetValue<string>() ?? "null"}/{pair["evidenceClass"]?.GetValue<string>() ?? "null"}");
+
+    Assert.That((text, json), Is.EqualTo((new[] { "csharp>javascript:native/tested", "javascript>csharp:synthesized/bounded-checked" },
+      new[] { "csharp:null/null", "javascript:native/tested", "kotlin:null/null", "perl:null/null" })));
+  }
+
   [Test]
   public void WithoutReport_TheEmbeddedReportIsRead() {
     var (exit, stdout, _) = Run();
@@ -67,7 +78,7 @@ public sealed class CapabilitiesCommandTests {
   public void AReportWithoutEvidence_ListsTheHeaderAndTheSummary() {
     var (_, stdout, _) = Run("--report", Fixture("empty"));
 
-    Assert.That(stdout, Is.EqualTo("FROM  SOURCE-PROFILE  TO  TARGET-PROFILE  STATE  EVIDENCE\n\n0 pair(s) with evidence; every other pair is planned\n"));
+    Assert.That(stdout, Is.EqualTo("FROM  SOURCE-PROFILE  TO  TARGET-PROFILE  STATE  RUNG  EVIDENCE-CLASS  EVIDENCE\n\n0 pair(s) with evidence; every other pair is planned\n"));
   }
 
   [Test]
@@ -87,7 +98,7 @@ public sealed class CapabilitiesCommandTests {
 
   [Test]
   public void ALanguageWithItself_IsOnePlannedRow()
-    => Assert.That(Rows(Run("--from", "csharp", "--to", "csharp", "--report", Fixture("two-pairs")).Stdout).Single(), Is.EqualTo(new[] { "csharp", "-", "csharp", "-", "planned", "-" }));
+    => Assert.That(Rows(Run("--from", "csharp", "--to", "csharp", "--report", Fixture("two-pairs")).Stdout).Single(), Is.EqualTo(new[] { "csharp", "-", "csharp", "-", "planned", "-", "-", "-" }));
 
   [TestCase("--from", "klingon", "'klingon' is not a valid value for '--from'; expected one of: csharp, javascript, kotlin, perl")]
   [TestCase("--to", "klingon", "'klingon' is not a valid value for '--to'")]

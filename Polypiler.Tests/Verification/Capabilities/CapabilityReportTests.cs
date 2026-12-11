@@ -3,10 +3,12 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.Json.Nodes;
 using NUnit.Framework;
 using Polypiler.Core;
 using Polypiler.Core.Verification.Capabilities;
 using Polypiler.Core.Verification.Gates;
+using Polypiler.Core.Verification.Manifests;
 
 namespace Polypiler.Tests.Verification.Capabilities;
 
@@ -58,7 +60,9 @@ public sealed class CapabilityReportTests {
     Assert.That(diagnostics, Is.Empty);
     Assert.That(report.Pairs, Is.EqualTo(new[] {
       Planned("csharp", "net10", "csharp", "net10", _decimal),
-      new CapabilityPair("csharp", "net10", "javascript", "node-es2022", GateState.Verified, 1, "artifacts/gates/csharp--javascript--net10--node-es2022.json", [_decimal]),
+      new CapabilityPair("csharp", "net10", "javascript", "node-es2022", GateState.Verified, 1, "artifacts/gates/csharp--javascript--net10--node-es2022.json", [_decimal]) {
+        FallbackRung = FallbackRung.Native, EvidenceClass = EvidenceClass.Tested
+      },
       Planned("javascript", "node-es2022", "csharp", "net10"),
       Planned("javascript", "node-es2022", "javascript", "node-es2022")
     }).Using<CapabilityPair>((left, right) => left.SameAs(right)));
@@ -184,6 +188,8 @@ public sealed class CapabilityReportTests {
           "state": "verified",
           "fixtures": 1,
           "evidence": "artifacts/gates/csharp--javascript--net10--node-es2022.json",
+          "fallbackRung": "native",
+          "evidenceClass": "tested",
           "limitations": [
             {
               "construct": "decimal arithmetic",
@@ -209,7 +215,7 @@ public sealed class CapabilityReportTests {
 
       | Source profile | csharp/net10 | javascript/node-es2022 |
       | --- | --- | --- |
-      | net10 | planned | verified |
+      | net10 | planned | verified (native, tested) |
 
       Known limitations, the constructs a source profile diagnoses instead of translating:
 
@@ -228,6 +234,33 @@ public sealed class CapabilityReportTests {
     Assert.That(legend, Has.Count.EqualTo(11));
     Assert.That(legend[0], Is.EqualTo("1. `planned`: no gate record proves anything yet"));
     Assert.That(legend[^1], Is.EqualTo("11. `performance-validated`: the target code met its benchmark"));
+  }
+
+  /// <summary>
+  /// #2241: the rung of a pair is the weakest of the functions of its evidence manifests, so one emulated
+  /// function makes the pair emulated, never native; the class is the weakest boundary of their chains.
+  /// </summary>
+  [Test]
+  public void ThePair_TakesTheWeakestRungAndClass_OfItsManifests() {
+    using var workspace = new CapabilityWorkspace("one-verified");
+    var verified = workspace.PathOf("artifacts/evidence/manifests/verified.json");
+    var tree = JsonNode.Parse(File.ReadAllText(verified))!;
+    tree["functions"]![0]!["fallbackRung"] = "emulated";
+    tree["chain"]!.AsArray().Insert(1, new JsonObject { ["boundary"] = "recovered-optimized", ["check"] = "RecognitionFixtureTests", ["evidenceClass"] = "bounded-checked", ["bound"] = "every input of 8 bits" });
+    File.WriteAllText(verified, tree.ToJsonString());
+    workspace.Record(CapabilityWorkspace.CSharpToJavaScript, "add32", GateState.Verified);
+    var (report, diagnostics) = workspace.Build();
+    var pair = report.Find("csharp", "net10", "javascript", "node-es2022")!;
+    Assert.That((diagnostics, pair.FallbackRung, pair.EvidenceClass), Is.EqualTo((Array.Empty<string>(), (FallbackRung?)FallbackRung.Emulated, (EvidenceClass?)EvidenceClass.Tested)));
+  }
+
+  /// <summary>Evidence without a manifest, a lifted fixture's IR dump, gives neither a rung nor a class.</summary>
+  [Test]
+  public void APairWithoutManifestEvidence_HasNoRungAndNoClass() {
+    using var workspace = new CapabilityWorkspace("one-verified");
+    workspace.Record(CapabilityWorkspace.CSharpToJavaScript, "add32", GateState.Lifted);
+    var pair = workspace.Build().Report.Find("csharp", "net10", "javascript", "node-es2022")!;
+    Assert.That((pair.State, pair.FallbackRung, pair.EvidenceClass), Is.EqualTo((GateState.Lifted, (FallbackRung?)null, (EvidenceClass?)null)));
   }
 
   /// <summary>The Markdown of pairs that are not every combination: a missing cell is a dash; bars are escaped; a limitation without a code names none.</summary>

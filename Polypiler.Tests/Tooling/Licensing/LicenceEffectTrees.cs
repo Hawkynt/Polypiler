@@ -67,6 +67,7 @@ public static class LicenceEffectTrees {
       Target = new("javascript", "es2022, esm", "node", "any"),
       Outputs = [],
       Api = [],
+      Functions = [],
       Intrinsics = [],
       Helpers = helpers,
       NativeDependencies = [],
@@ -75,6 +76,7 @@ public static class LicenceEffectTrees {
       Optimization = new("default", [], []),
       Warnings = [],
       Toolchains = [],
+      Chain = [],
       Commands = new("polypiler translate x.c --from c --to javascript --output .", null)
     }, folder);
 

@@ -214,7 +214,7 @@ Placeholder paths and names in angle brackets are illustrative and **must be res
 <a id="s10-2"></a>
 ### 10.2 Generated manifest (minimum)
 
-Schema includes: compiler and IR versions, requested CLI/config, input hashes and provenance, frontend profile, outputs/API, target/runtime/platform profile, intrinsics, helpers, native dependencies, licensing and model/weight restrictions, source semantic caveats, optimization passes/proofs, warnings, toolchain versions, exact verification results, benchmarks when measured, build/run commands. Distinguish `generated`, `built`, `executed`, and `verified` states.
+Schema includes: compiler and IR versions, requested CLI/config, input hashes and provenance, frontend profile, outputs/API, target/runtime/platform profile, intrinsics, helpers, native dependencies, licensing and model/weight restrictions, source semantic caveats, optimization passes/proofs, warnings, toolchain versions, exact verification results, benchmarks when measured, build/run commands, the fallback rung of every function and the evidence class of every boundary of the verification chain crossed ([VERIFICATION.md](../quality/VERIFICATION.md#verification-chain)). Distinguish `generated`, `built`, `executed`, and `verified` states.
 
 ---
 

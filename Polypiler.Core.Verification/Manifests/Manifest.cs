@@ -59,6 +59,9 @@ public sealed record Manifest {
   /// <summary>The exported symbols, in the order of the output.</summary>
   public required IReadOnlyList<ManifestApiSymbol> Api { get; init; }
 
+  /// <summary>The functions of the output with their fallback rungs, in the order of the output; helpers are not among them.</summary>
+  public required IReadOnlyList<ManifestFunction> Functions { get; init; }
+
   /// <summary>The IDs of the intrinsics the output uses; sorted.</summary>
   public required IReadOnlyList<string> Intrinsics { get; init; }
 
@@ -88,6 +91,9 @@ public sealed record Manifest {
 
   /// <summary>The toolchains actually invoked; sorted by key.</summary>
   public required IReadOnlyList<ManifestToolchain> Toolchains { get; init; }
+
+  /// <summary>The boundaries of the verification chain the translation crossed, in the order of the chain, each with its check and evidence class.</summary>
+  public required IReadOnlyList<ManifestBoundary> Chain { get; init; }
 
   /// <summary>The build of the output, or <see langword="null"/> when none ran.</summary>
   public ManifestBuild? Build { get; init; }
@@ -195,6 +201,18 @@ public sealed record ManifestApiSymbol(string Name, string Signature) {
   public JsonNode? Representation { get; init; }
 
 }
+
+/// <summary>A function of the output and how it keeps the behaviour of its source.</summary>
+/// <param name="Name">The name of the function in the module.</param>
+/// <param name="FallbackRung">Its rung of the fallback ladder.</param>
+public sealed record ManifestFunction(string Name, FallbackRung FallbackRung);
+
+/// <summary>A boundary of the verification chain a translation crossed (#2239).</summary>
+/// <param name="Boundary">The boundary, for example <c>end-to-end</c>.</param>
+/// <param name="Check">The check behind it.</param>
+/// <param name="EvidenceClass">The class the check gives.</param>
+/// <param name="Bound">The bound of a <see cref="EvidenceClass.BoundedChecked"/> entry; <see langword="null"/> otherwise.</param>
+public sealed record ManifestBoundary(string Boundary, string Check, EvidenceClass EvidenceClass, string? Bound);
 
 /// <summary>The floating-point record of ADR 0005, as the header of every generated file carries it.</summary>
 /// <param name="Mode"><c>strict</c>, <c>accurate</c> or <c>fast</c>.</param>
