@@ -295,7 +295,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       var parameterSymbol = symbol.Parameters[index];
       if (index < syntax.Count) {
         var parameter = syntax[index];
-        if (parameter.Modifiers.Count > 0 && !this.TakesByReference(symbol, receiver, parameter))
+        if (parameter.Modifiers.Count > 0 && !this.TakesByReference(symbol, receiver, parameter, parameterSymbol))
           throw new UnsupportedException(parameter, parameter.Modifiers[0].Text);
 
         if (parameter.Default is not null)
