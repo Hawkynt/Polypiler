@@ -87,8 +87,11 @@ public sealed class DosComExitEmitterTests {
 
   /// <summary>Emission evaluates nothing: emitting twice gives equal artifacts.</summary>
   [Test]
-  public void Emission_IsDeterministic()
-    => Assert.That(DosComExitEmitter.Emit(Literal(7), "Run").Value, Is.EqualTo(DosComExitEmitter.Emit(Literal(7), "Run").Value));
+  public void Emission_IsDeterministic() {
+    var first = DosComExitEmitter.Emit(Literal(7), "Run").Value;
+    var second = DosComExitEmitter.Emit(Literal(7), "Run").Value;
+    Assert.That((first!.Path, first.BinaryContent), Is.EqualTo((second!.Path, second.BinaryContent)));
+  }
 
   #endregion
 
