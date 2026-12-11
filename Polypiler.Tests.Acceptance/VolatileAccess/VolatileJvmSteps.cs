@@ -35,7 +35,9 @@ public sealed class VolatileJvmSteps(VolatileSource source) {
       Assert.That(exitCode, Is.Zero, error);
       var start = output.IndexOf($" {source.Function.Name}(", StringComparison.Ordinal);
       var method = output[start..];
-      method = method[..Math.Max(method.IndexOf("\n\n", StringComparison.Ordinal), 0)];
+      // The last method of the listing ends at the class's closing brace, not at a blank line.
+      var end = method.IndexOf("\n\n", StringComparison.Ordinal);
+      method = end < 0 ? method : method[..end];
       Assert.That(Regex.Count(method, @"invokevirtual .*java/lang/invoke/VarHandle\.setVolatile"), Is.EqualTo(2), output);
     } finally {
       Directory.Delete(work, true);
