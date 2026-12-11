@@ -64,17 +64,19 @@ public static partial class CSharpEmitter {
         return names;
 
       var owner = this._typeNames[type.Name].TrimStart('@');
-      var sources = new List<(object Member, string Name)>();
-      foreach (var field in type.Fields)
-        sources.Add((field, type.PropertyOf(field) is { } property ? (this.AutoProperties ? property.Name : "_" + property.Name) : field.Name));
-
-      sources.AddRange(type.Properties.Where(property => property.BackingField is null || !this.AutoProperties).Select(property => ((object)property, property.Name)));
-      sources.AddRange(type.Methods.Where(method => method.Kind == IrMethodKind.Method).Select(method => ((object)method, method.Name)));
-      sources.AddRange(type.StaticFields.Select(global => ((object)global, global.Name[(type.Name.Length + 1)..])));
-      var spelled = Names(sources.Select(source => source.Name), [owner]);
+      var fields = type.Fields.Select(field => ((object)field, type.PropertyOf(field) is { } property ? (this.AutoProperties ? property.Name : "_" + property.Name) : field.Name)).ToList();
+      var others = new List<(object Member, string Name)>();
+      others.AddRange(type.Properties.Where(property => property.BackingField is null || !this.AutoProperties).Select(property => ((object)property, property.Name)));
+      others.AddRange(type.Methods.Where(method => method.Kind == IrMethodKind.Method).Select(method => ((object)method, method.Name)));
+      others.AddRange(type.StaticFields.Select(global => ((object)global, global.Name[(type.Name.Length + 1)..])));
+      // The members other than fields keep their names; a field that one of them already names takes a suffix (#1897).
+      var spelledOthers = Names(others.Select(source => source.Name), [owner]);
+      var spelledFields = Names(fields.Select(source => source.Item2), [owner, .. spelledOthers.Values.Select(name => name.TrimStart('@'))]);
       names = new Dictionary<object, string>(ReferenceEqualityComparer.Instance);
-      foreach (var (member, name) in sources)
-        names[member] = spelled[name];
+      foreach (var (member, name) in fields)
+        names[member] = spelledFields[name];
+      foreach (var (member, name) in others)
+        names[member] = spelledOthers[name];
 
       // An auto-property and its field are one name where the compiler declares the field.
       foreach (var property in type.Properties.Where(property => property.BackingField is not null && this.AutoProperties))
@@ -96,6 +98,33 @@ public static partial class CSharpEmitter {
       return !this.AutoProperties && owner.PropertyOf(field) is { } property && !(target is IrLocalRef reference && reference.Local == this._receiver)
         ? this.MemberNames(owner)[property]
         : this.MemberNames(owner)[field];
+    }
+
+    /// <summary>
+    /// Whether a field is private to its class, belongs to no property and no record, and nothing of the
+    /// module reads it (#1897). C# warns of such a field (CS0414, CS0169), so it is not declared and a
+    /// store into it only evaluates what it stores.
+    /// </summary>
+    private bool WriteOnly(IrField field) => this.WriteOnlyFields.Contains(field);
+
+    private HashSet<IrField>? _writeOnly;
+
+    private HashSet<IrField> WriteOnlyFields {
+      get {
+        if (this._writeOnly is not null)
+          return this._writeOnly;
+
+        var read = new HashSet<IrField>(ReferenceEqualityComparer.Instance);
+        var nodes = this._module.Functions.SelectMany(function => IrTree.Nodes(function.Body))
+          .Concat(this._module.Globals.Where(global => global.Initializer is not null).SelectMany(global => IrTree.Nodes(global.Initializer!)));
+        foreach (var node in nodes)
+          if (node is IrFieldLoad load)
+            read.Add(load.Field);
+
+        return this._writeOnly = [.. this._module.Types.OfType<IrClassType>()
+          .Where(type => !type.IsLibrary && !type.IsRecord)
+          .SelectMany(type => type.Fields.Where(member => member.Visibility == IrVisibility.Private && type.PropertyOf(member) is null && !read.Contains(member)))];
+      }
     }
 
     /// <summary>The C# name of a method or of the property of an accessor.</summary>
@@ -120,7 +149,7 @@ public static partial class CSharpEmitter {
         members.Add(this.Global(global) with { Modifiers = ["public", "static"], Name = names[global] });
 
       var positional = type.IsRecord && this.Has(CSharpFeature.Record) && this._table.HasApi("IsExternalInit", this._profile) ? this.Positional(type, functions) : null;
-      foreach (var field in type.Fields.Where(field => type.PropertyOf(field) is null || !this.AutoProperties))
+      foreach (var field in type.Fields.Where(field => (type.PropertyOf(field) is null || !this.AutoProperties) && !this.WriteOnly(field)))
         members.Add(new CsField([type.PropertyOf(field) is null ? Visibility(field.Visibility) : "private", .. field.IsReadOnly ? (string[])["readonly"] : []],
           new CsType(this.TypeName(field.Type)), names[field], this.EmptyMemory(field.Type)));
 
