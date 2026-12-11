@@ -28,6 +28,7 @@
     <EmbeddedResource Include="Emulators\Resources\drive.py" LogicalName="Polypiler.Core.Verification.Emulators.drive.py" />
     <EmbeddedResource Include="Runners\Node\images.mjs.txt" LogicalName="Polypiler.Core.Verification.Runners.Node.images.mjs.txt" />
     <EmbeddedResource Include="Runners\Perl\driver.txt" LogicalName="Polypiler.Core.Verification.Runners.Perl.driver.txt" />
+    <EmbeddedResource Include="Runners\Ruby\driver.txt" LogicalName="Polypiler.Core.Verification.Runners.Ruby.driver.txt" />
   </ItemGroup>
 
   <!-- The manifest schema and the sub-schemas of its sections travel with the validator. -->

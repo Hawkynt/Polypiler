@@ -1,0 +1,265 @@
+# The Polypiler driver of one Ruby method: the value images of the image codec (little-endian, counts
+# as u32), decoded into the Ruby values of the runner's image-type table and encoded back with the
+# exact class each image type takes; one line per call on standard output, the output image in
+# lower-case hexadecimal or "!<trap class> <native name>". The input lines come from the file named by
+# the first argument. Exit code 97 is a protocol error, 98 an export that is not defined; a file that
+# raises while it loads ends with ruby's own exit code. The generator puts REQUIRES, EXPORT, SIGNATURE,
+# KINDS and the method polypiler_call in front of this text.
+
+PROTOCOL_EXIT = 97
+MISSING_EXIT = 98
+
+class PolypilerProtocol < StandardError; end
+
+class PolypilerResultType < StandardError
+  attr_reader :native
+
+  def initialize(native)
+    super(native)
+    @native = native
+  end
+end
+
+OUT = STDOUT.dup
+OUT.binmode
+PolypilerCapture = Struct.new(:text) do
+  def write(*parts)
+    parts.sum { |part| text << part.to_s.b; part.to_s.bytesize }
+  end
+
+  def <<(part) = write(part) && self
+  def print(*parts) = write(*parts) && nil
+  def puts(*parts) = write(*(parts.empty? ? ["\n"] : parts.flatten.map { |part| part.to_s.end_with?("\n") ? part.to_s : "#{part}\n" })) && nil
+  def printf(format, *values) = write(format % values) && nil
+  def flush = self
+  def sync = true
+  def sync=(_value); end
+  def fileno = nil
+  def tty? = false
+  def isatty = false
+end
+$stdout = PolypilerCapture.new(+''.b)
+
+def polypiler_protocol(reason)
+  STDERR.puts(reason)
+  exit!(PROTOCOL_EXIT)
+end
+
+# ---- reading ----------------------------------------------------------------------------------------
+
+class PolypilerReader
+  INTEGER_FORMATS = { 1 => %w[C c], 2 => %w[S< s<], 4 => %w[L< l<], 8 => %w[Q< q<] }.freeze
+
+  def initialize(bytes)
+    @bytes = bytes
+    @at = 0
+  end
+
+  def rest = @bytes.bytesize - @at
+
+  def take(count)
+    raise PolypilerProtocol, 'the input image ends inside a value' if rest < count
+
+    taken = @bytes.byteslice(@at, count)
+    @at += count
+    taken
+  end
+
+  def count
+    value = take(4).unpack1('L<')
+    raise PolypilerProtocol, "a count of #{value} exceeds the rest of the input image" if value > rest
+
+    value
+  end
+
+  def value(type)
+    case type['k']
+    when 'int' then take(type['w']).unpack1(INTEGER_FORMATS[type['w']][type['s'] ? 1 : 0])
+    when 'enum' then value(type['e'])
+    when 'char16' then take(2).unpack1('S<')
+    when 'float' then type['w'] == 4 ? take(4).unpack1('e') : take(8).unpack1('E')
+    when 'bigint' then bigint(take(count))
+    when 'bool'
+      byte = take(1).ord
+      raise PolypilerProtocol, 'a bool is 00 or 01' if byte > 1
+
+      byte == 1
+    when 'bytes' then take(count).b
+    when 'utf8'
+      text = take(count).force_encoding(Encoding::UTF_8)
+      raise PolypilerProtocol, 'a utf8 value is not well-formed UTF-8' unless text.valid_encoding?
+
+      text
+    when 'seq' then Array.new(count) { value(type['e']) }
+    when 'opt'
+      present = take(1).ord
+      raise PolypilerProtocol, 'a presence byte is 00 or 01' if present > 1
+
+      present == 1 ? value(type['e']) : nil
+    when 'record'
+      fields = type['f'].map { |field| field[0].to_sym }
+      Data.define(*fields).new(**fields.zip(type['f'].map { |field| value(field[1]) }).to_h)
+    when 'tuple' then type['f'].map { |field| value(field) }
+    else raise PolypilerProtocol, "the image type #{type['k']} has no Ruby value"
+    end
+  end
+
+  # A two's-complement little-endian integer of any length; no bytes is zero.
+  def bigint(bytes)
+    return 0 if bytes.empty?
+
+    magnitude = bytes.reverse.unpack1('H*').to_i(16)
+    bytes.getbyte(-1) >= 0x80 ? magnitude - (1 << (8 * bytes.bytesize)) : magnitude
+  end
+end
+
+# ---- writing ----------------------------------------------------------------------------------------
+
+module PolypilerWriter
+  RANGES = {
+    'i8' => -(1 << 7)..((1 << 7) - 1), 'u8' => 0..((1 << 8) - 1),
+    'i16' => -(1 << 15)..((1 << 15) - 1), 'u16' => 0..((1 << 16) - 1),
+    'i32' => -(1 << 31)..((1 << 31) - 1), 'u32' => 0..((1 << 32) - 1),
+    'i64' => -(1 << 63)..((1 << 63) - 1), 'u64' => 0..((1 << 64) - 1)
+  }.freeze
+
+  module_function
+
+  def native(value) = value.class.name || value.class.to_s
+
+  def fail_result(value) = raise(PolypilerResultType, native(value))
+
+  def expect(value, *classes)
+    fail_result(value) unless classes.any? { |klass| value.instance_of?(klass) }
+  end
+
+  def count(value) = [value].pack('L<')
+
+  def integer(value, name, width)
+    expect(value, Integer)
+    fail_result(value) unless RANGES[name].cover?(value)
+
+    [value & ((1 << (8 * width)) - 1)].pack(PolypilerReader::INTEGER_FORMATS[width][0])
+  end
+
+  # The shortest two's-complement little-endian bytes of an integer; zero has none.
+  def bigint(value)
+    return '' if value.zero?
+
+    length = (value.bit_length / 8) + 1
+    [(value & ((1 << (8 * length)) - 1)).to_s(16).rjust(2 * length, '0')].pack('H*').reverse
+  end
+
+  def value(type, value)
+    case type['k']
+    when 'int' then integer(value, type['n'], type['w'])
+    when 'enum' then value(type['e'], value)
+    when 'char16' then integer(value, 'u16', 2)
+    when 'bigint'
+      expect(value, Integer)
+      encoded = bigint(value)
+      count(encoded.bytesize) + encoded
+    when 'float'
+      expect(value, Float)
+      return [value].pack('E') if type['w'] == 8
+
+      image = [value].pack('e')
+      back = image.unpack1('e')
+      fail_result(value) unless back.nan? || back == value
+      image
+    when 'bool'
+      expect(value, TrueClass, FalseClass)
+      value ? "\x01".b : "\x00".b
+    when 'bytes'
+      expect(value, String)
+      fail_result(value) unless value.encoding == Encoding::BINARY
+
+      count(value.bytesize) + value
+    when 'utf8'
+      expect(value, String)
+      fail_result(value) unless value.encoding == Encoding::UTF_8 && value.valid_encoding?
+
+      count(value.bytesize) + value.b
+    when 'seq'
+      expect(value, Array)
+      count(value.length) + value.map { |element| value(type['e'], element) }.join.b
+    when 'opt' then value.nil? ? "\x00".b : "\x01".b + value(type['e'], value)
+    when 'record'
+      names = type['f'].map { |field| field[0].to_sym }
+      fail_result(value) unless (value.is_a?(Struct) || value.is_a?(Data)) && value.class.members == names
+
+      members = value.to_h
+      type['f'].map { |field| value(field[1], members.fetch(field[0].to_sym)) }.join.b
+    when 'tuple'
+      expect(value, Array)
+      fail_result(value) unless value.length == type['f'].length
+
+      type['f'].each_with_index.map { |field, index| value(field, value[index]) }.join.b
+    else fail_result(value)
+    end
+  end
+end
+
+# ---- traps ------------------------------------------------------------------------------------------
+
+def polypiler_trap(error)
+  name = error.class.name || error.class.to_s
+  kind = KINDS[name] || "other:#{name.gsub(/\s/, '')}"
+  "!#{kind} #{name.gsub(/\s/, '')}"
+end
+
+# ---- the calls --------------------------------------------------------------------------------------
+
+polypiler_protocol('the driver expects the input file as its one argument') unless ARGV.length == 1
+input = File.binread(ARGV[0])
+
+REQUIRES.each { |file| require File.expand_path(file, __dir__) }
+polypiler_protocol('a file wrote to standard output while it loaded') unless $stdout.text.empty?
+
+unless polypiler_defined?
+  STDERR.puts("the export '#{EXPORT}' is not a defined method of #{REQUIRES.join(', ')}")
+  exit!(MISSING_EXIT)
+end
+
+# One line per call; an empty line is a call without arguments, so a lone newline is one call.
+lines = input.empty? ? [] : input.delete_suffix("\n").split("\n", -1)
+lines = [''] if !input.empty? && lines.empty?
+answers = lines.each_with_index.map do |line, index|
+  number = index + 1
+  polypiler_protocol("line #{number} is not an image in hexadecimal") unless line.match?(/\A(?:[0-9a-f]{2})*\z/)
+
+  reader = PolypilerReader.new([line].pack('H*'))
+  arguments = begin
+    values = SIGNATURE['p'].map { |parameter| parameter['m'] == 'out' ? nil : reader.value(parameter['t']) }
+    raise PolypilerProtocol, "the input image has #{reader.rest} byte(s) after the last argument" unless reader.rest.zero?
+
+    values
+  rescue PolypilerProtocol => e
+    polypiler_protocol("line #{number}: #{e.message}")
+  end
+
+  result = nil
+  error = nil
+  begin
+    result = polypiler_call(arguments)
+  rescue Exception => e
+    error = e
+  end
+  polypiler_protocol("call #{number}: the function under test wrote to standard output") unless $stdout.text.empty?
+
+  next polypiler_trap(error) if error
+
+  begin
+    image = SIGNATURE['r'] ? PolypilerWriter.value(SIGNATURE['r'], result) : ''.b
+    SIGNATURE['p'].each_with_index do |parameter, position|
+      image += PolypilerWriter.value(parameter['t'], arguments[position]) unless parameter['m'] == 'in'
+    end
+    image.unpack1('H*')
+  rescue PolypilerResultType => e
+    "!result-type #{e.native.gsub(/\s/, '')}"
+  end
+end
+
+OUT.write(answers.map { |answer| "#{answer}\n" }.join)
+OUT.flush
+exit!(0)

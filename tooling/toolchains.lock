@@ -66,9 +66,11 @@
 #               the components miri and rust-src; RUST_MIRI_HOME names its sysroot, whose folder name
 #               under rustup's toolchains carries the channel. The probe runs miri, so a nightly
 #               without the miri component is not installed (PLY0021).
-#   jdk, kotlinc, typescript, python, perl
+#   jdk, kotlinc, typescript, python, perl, ruby
 #               the versions the JVM, JS/TS and Python/Perl layers (tooling/ci/layers) install and
 #               probe in their jobs.
+#   minitest    the test library of a generated Ruby package (#733): the bundled gem of the pinned
+#               ruby (gems/bundled_gems of the tag v3_4_10), which the Ruby runner's RunTests loads.
 #   junit       the JUnit Platform Console Standalone jar from Maven Central (sha1
 #               bb65bef57072d36433e8a863016163858c926113), which the Java runner (#713) runs JUnit 5
 #               tests with. The JVM layer puts it in $JUNIT_HOME beside bin/junit, a launcher that runs
@@ -90,9 +92,8 @@
 #               fixtures of tests/fixtures/retro/mos6502. Pinned to 2.18 rather than the later tag
 #               V2.19, whose binaries still report 2.18, so that tag, probe and pin agree. Used only as
 #               an external process.
-#   others      no test runs them yet. Installed on the development host: read from the tool
-#               (ruby). Not installed: the latest stable upstream release (aflplusplus, fbc,
-#               fpc, ilspy-cli, ilverify, nasm, php, qemu-user, wabt, wasmtime, z3).
+#   others      no test runs them yet. Not installed: the latest stable upstream release
+#               (aflplusplus, fbc, fpc, ilspy-cli, ilverify, nasm, php, qemu-user, wabt, wasmtime, z3).
 schema: 1
 toolchains:
   acornima:
@@ -287,6 +288,15 @@ toolchains:
     platforms: [linux, windows, macos]
     licence: MIT
     source: https://www.nuget.org/packages/Microsoft.Z3
+  minitest:
+    version: "5.25.4"
+    kind: package
+    requires: ruby
+    probe: [ruby, -rminitest, -e, "puts Minitest::VERSION"]
+    versionPattern: '^(?<version>\d+\.\d+\.\d+)$'
+    platforms: [linux, windows, macos]
+    licence: MIT
+    source: https://rubygems.org/gems/minitest/versions/5.25.4
   mpfr:
     version: "4.2.2"
     kind: package
