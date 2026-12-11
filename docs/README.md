@@ -76,6 +76,7 @@ Original chapter numbers and section links are retained. The pages here are a re
 - [Cross-backend translation showcase](translation-showcase.md) — live C# high-level construct translations across every supported backend (with assembler-like disassembly for binary MSIL and JVM targets), generated from `docs/showcase/` by `polypiler-tooling report showcase`.
 - [x86 executable examples](showcase/native-executables.md) — DOS loader traces, C# to C++ with native ELF and PE linking, and executable inspection.
 - [Parallel and heterogeneous execution](architecture/PARALLELIZATION.md) — the six conditions a parallelizing or placing pass must meet: independence proven or guarded with a sequential fallback, the sequentially first exception, ordered effects kept in order, reductions only where associative at the exact type, the target's memory model, and a CPU fallback for every placed region.
+- [Recovery levels](architecture/RECOVERY-LEVELS.md) — the six levels of lifting machine code, what each delivers, may assume and falls back to, and the undefined values `undef`, `poison` and `freeze`.
 - [Backends: tree, passes, printer](architecture/BACKENDS.md) — the syntax tree each backend builds of its language, the target passes over it and the printer that writes it; how to add a capability row or a pass.
 
 ## Work-item readiness
