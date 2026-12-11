@@ -37,6 +37,9 @@ public static partial class GoEmitter {
           case IrCall call when this._functions.TryGetValue(call.Function, out var called):
             this._referenced.Add(called);
             break;
+          case IrNew created when this._functions.TryGetValue(created.Constructor.Function, out var constructor):
+            this._referenced.Add(constructor);
+            break;
           case IrConstRef reference:
             this._referenced.Add(this._constants[reference.Constant.Name]);
             break;
@@ -266,7 +269,7 @@ public static partial class GoEmitter {
       }
 
       var value = this.Expression(initializer);
-      if (IsUntyped(value) || value is GoIdent { Name: "true" or "false" or "nil" } || initializer is IrConstRef or IrStrConst)
+      if (IsUntyped(value) || value is GoIdent { Name: "true" or "false" or "nil" } || initializer is IrConstRef or IrStrConst || NeedsDeclaredType(local.Type))
         return [new GoVarStmt(new GoValueSpec([name], this.TypeOf(local.Type), IsZero(initializer) || initializer is IrNull or IrNone ? [] : [value]))];
 
       return [new GoAssign([Name(name)], ":=", [value])];
@@ -280,6 +283,7 @@ public static partial class GoEmitter {
       { IsNumeric: true } => new GoInt(0),
       { IsString: true } => new GoString(""),
       { IsStruct: true } => new GoComposite(this.TypeOf(type), []),
+      { UnionType: { } union } when IsTaggedStruct(union) => new GoComposite(this.TypeOf(type), []),
       _ => Name("nil")
     };
 

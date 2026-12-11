@@ -34,6 +34,7 @@ Feature: Closed tagged unions
       | csharp     | public readonly struct Int32OrString |
       | javascript | F(): number \| string               |
       | python     | -> int \| str:                       |
+      | go         | type Int32OrString interface {       |
 
   Scenario Outline: A backend refuses to compare a union with a struct member
     Given a comparison of two unions with a struct member
@@ -45,3 +46,4 @@ Feature: Closed tagged unions
       | csharp     |
       | javascript |
       | python     |
+      | go         |
