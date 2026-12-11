@@ -802,6 +802,7 @@ jobs:
           pacman -U --noconfirm "$qemu_file"
           qemu_bin=$(mktemp -d /tmp/polypiler-qemu-bin.XXXXXX)
           ln -s /usr/bin/qemu-x86_64-static "$qemu_bin/qemu-x86_64"
+          ln -s /usr/bin/qemu-i386-static "$qemu_bin/qemu-i386"
           echo "$qemu_bin" >> "$GITHUB_PATH"
       - name: archive cache save
         if: runner.os == 'Linux' && steps.pacman-cache.outputs.cache-hit != 'true'
