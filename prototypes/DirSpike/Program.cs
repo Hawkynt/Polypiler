@@ -33,7 +33,9 @@ public static class Program {
       }
       fixtures.Add((name, result.Module, result.Module.Functions.Sum(f => IrTree.Nodes(f.Body).Count())));
     }
-    var chosen = fixtures.OrderByDescending(f => f.Size).ThenBy(f => f.Name, StringComparer.Ordinal).Take(20).ToList();
+    // The 20 largest, and the smallest as the other boundary.
+    var chosen = fixtures.OrderByDescending(f => f.Size).ThenBy(f => f.Name, StringComparer.Ordinal).Take(20)
+      .Append(fixtures.OrderBy(f => f.Size).ThenBy(f => f.Name, StringComparer.Ordinal).First()).ToList();
 
     var forms = new Func<IDirForm>[] { () => new Arena(), () => new Records() };
     var table = new List<string> {
@@ -162,7 +164,7 @@ public static class Program {
       lines.Add($"| {file} | {role} | {File.ReadLines(Path.Combine(AppContext.BaseDirectory, "src", file)).Count(l => l.Trim().Length > 0)} |");
 
     File.WriteAllLines(Path.Combine(output, "measurements.md"), [
-      $"Runtime {Environment.Version}, {Environment.ProcessorCount} logical processors, load average {File.ReadAllText("/proc/loadavg").Split(' ')[0]} at the end of the run, {Runs} runs per fixture and option, medians.", "",
+      $"Fixtures: the 20 largest of {fixtures.Count} imported prototype fixtures by expression nodes, and the smallest (last row). Runtime {Environment.Version}, {Environment.ProcessorCount} logical processors, load average {File.ReadAllText("/proc/loadavg").Split(' ')[0]} at the end of the run, {Runs} runs per fixture and option, medians.", "",
       "## Per fixture", "", .. table, "", "## Totals", "", .. summary, "", "## Agreement with IrInterpreter", "", .. agreement, "",
       "## Functions not converted (by reason)", "", .. skipped.Select(pair => $"- {pair.Key}: {pair.Value}"), "",
       "## Fixtures the C# frontend refuses", "", .. refused.Select(r => "- " + r), "", "## Lines of code", "", .. lines
