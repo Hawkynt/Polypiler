@@ -20,7 +20,7 @@ internal static partial class JavaScriptLibrary {
   /// <param name="Build">The node, its operands legalized, as the call of its helper or as other operations.</param>
   private sealed record Row(Func<IrIntrinsic, JavaScriptLibraryContext, bool> Applies, Func<IrIntrinsic, LibraryCalls, IrExpr?> Build);
 
-  private static readonly ILookup<IrIntrinsicOp, Row> _rows = Register(IntegerRows, FloatRows);
+  private static readonly ILookup<IrIntrinsicOp, Row> _rows = Register(IntegerRows, FloatRows, StringRows);
 
   private static ILookup<IrIntrinsicOp, Row> Register(params IEnumerable<(IrIntrinsicOp Op, Row Row)>[] families)
     => families.SelectMany(family => family).ToLookup(entry => entry.Op, entry => entry.Row);

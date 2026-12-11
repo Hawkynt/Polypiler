@@ -39,29 +39,29 @@ public sealed class JavaScriptStringEmissionTests {
   }
 
   [TestCase("es5", "return a.length;")]
-  [TestCase("es5", "return $unitAt(a, i);")]
-  [TestCase("es5", "return a + b + $substr(a, 0, 0) + \"!\";")]
+  [TestCase("es5", "return StringUnitAt(a, i);")]
+  [TestCase("es5", "return a + b + StringSubstring(a, 0, 0) + \"!\";")]
   [TestCase("es5", "return a === b;")]
   [TestCase("es5", "return a < b ? -1 : a > b ? 1 : 0;")]
   [TestCase("es5", "return a < b;")]
-  [TestCase("es5", "return $indexOf(a, String.fromCharCode(c), i);")]
-  [TestCase("es5", "return $startsWith(a, b);")]
+  [TestCase("es5", "return StringIndexOfFrom(a, String.fromCharCode(c), i);")]
+  [TestCase("es5", "return StringStartsWith(a, b);")]
   [TestCase("es5", "return a.indexOf(b) !== -1;")]
-  [TestCase("es5", "return $replaceAll(a, b, \"$&$$\");")]
+  [TestCase("es5", "return StringReplaceAll(a, b, \"$&$$\");")]
   [TestCase("es5", "return a.split(String.fromCharCode(c)).join(String.fromCharCode(d));")]
-  [TestCase("es5", "return $replaceFirst(a, b, \"[$&$1$`]\");")]
+  [TestCase("es5", "return StringReplaceFirst(a, b, \"[$&$1$`]\");")]
   [TestCase("es5", "return a.split(String.fromCharCode(c));")]
   [TestCase("es5", "return a.split(b, i);")]
   [TestCase("es5", "return parts.join(a);")]
   [TestCase("es5", "return a.trim();")]
-  [TestCase("es5", "return $trimEcma(a, true, false);")]
-  [TestCase("es5", "return $trimNet(a, true, true);")]
-  [TestCase("es5", "return $pad(a, i, b, true);")]
+  [TestCase("es5", "return StringTrimEcma(a, true, false);")]
+  [TestCase("es5", "return StringTrimDotNet(a, true, true);")]
+  [TestCase("es5", "return StringPad(a, i, b, true);")]
   [TestCase("es5", "var Greeting = \"h\\u00E9llo \\\"\\\\\\u0001\\uD800\";")]
   [TestCase("es5", "var Names = [")]
   [TestCase("es2015", "return a.startsWith(b);")]
   [TestCase("es2015", "return a.includes(String.fromCharCode(c));")]
-  [TestCase("es2015", "return $trimEcma(a, false, true);")]
+  [TestCase("es2015", "return StringTrimEcma(a, false, true);")]
   [TestCase("es2017", "return a.padStart(i, b);")]
   [TestCase("es2017", "return a.padEnd(i, b);")]
   [TestCase("es2020", "return a.trimStart();")]
@@ -72,15 +72,16 @@ public sealed class JavaScriptStringEmissionTests {
 
   /// <summary>The methods of strings a level may lack, each with the function of <see cref="StringModules.Operations"/> that uses it.</summary>
   internal static readonly IReadOnlyDictionary<string, (string Function, string Native, string Replacement)> NativeMethods = new Dictionary<string, (string, string, string)> {
-    [".startsWith"] = ("StartsWith", "return a.startsWith(b);", "return $startsWith(a, b);"),
-    [".endsWith"] = ("EndsWith", "return a.endsWith(b);", "return $endsWith(a, b);"),
+    [".startsWith"] = ("StartsWith", "return a.startsWith(b);", "return StringStartsWith(a, b);"),
+    [".endsWith"] = ("EndsWith", "return a.endsWith(b);", "return StringEndsWith(a, b);"),
     [".includes"] = ("Contains", "return a.includes(b);", "return a.indexOf(b) !== -1;"),
-    [".repeat"] = ("Repeat", "return s.repeat(n);", "r += s;"),
-    [".codePointAt"] = ("CodePointAt", "return s.codePointAt(i);", "(high - 0xD800) * 0x400"),
-    [".padStart"] = ("PadStart", "return a.padStart(i, b);", "return $pad(a, i, b, true);"),
-    [".padEnd"] = ("PadEnd", "return a.padEnd(i, b);", "return $pad(a, i, b, false);"),
-    [".trimStart"] = ("TrimStartEcma", "return a.trimStart();", "return $trimEcma(a, true, false);"),
-    [".trimEnd"] = ("TrimEndEcma", "return a.trimEnd();", "return $trimEcma(a, false, true);"),
+    // The library repeats by doubling and reads a code point at every level: the helper checks what the methods do not (#1358).
+    [".repeat"] = ("Repeat", "", ""),
+    [".codePointAt"] = ("CodePointAt", "", ""),
+    [".padStart"] = ("PadStart", "return a.padStart(i, b);", "return StringPad(a, i, b, true);"),
+    [".padEnd"] = ("PadEnd", "return a.padEnd(i, b);", "return StringPad(a, i, b, false);"),
+    [".trimStart"] = ("TrimStartEcma", "return a.trimStart();", "return StringTrimEcma(a, true, false);"),
+    [".trimEnd"] = ("TrimEndEcma", "return a.trimEnd();", "return StringTrimEcma(a, false, true);"),
     [".replaceAll"] = ("ReplaceAll", "", "")
   };
 
@@ -111,7 +112,7 @@ public sealed class JavaScriptStringEmissionTests {
     Assert.That(Body(IrIntrinsicOp.StrReplaceFirst, new IrStrConst("b"), "es5"), Does.Contain("return s.replace(\"b\", \"$$&\");"));
     Assert.That(Body(IrIntrinsicOp.StrReplaceAll, new IrStrConst("b"), "es2022"), Does.Contain("return s.replaceAll(\"b\", \"$$&\");"));
     Assert.That(Body(IrIntrinsicOp.StrReplaceAll, new IrStrConst("b"), "es2020"), Does.Contain("return s.split(\"b\").join(\"$&\");"));
-    Assert.That(Body(IrIntrinsicOp.StrReplaceAll, new IrStrConst(""), "es2022"), Does.Contain("return $replaceAll(s, \"\", \"$&\");"));
+    Assert.That(Body(IrIntrinsicOp.StrReplaceAll, new IrStrConst(""), "es2022"), Does.Contain("return StringReplaceAll(s, \"\", \"$&\");"));
   }
 
   [Test]
@@ -122,7 +123,7 @@ public sealed class JavaScriptStringEmissionTests {
       new IrReturn(new IrIntrinsic(IrIntrinsicOp.StrLastIndexOf, IrType.I32, [new IrLocalRef(text), new IrStrConst("b"),
         new IrIntrinsic(IrIntrinsicOp.StrLength, IrType.I32, [new IrLocalRef(measured)])]))]))]), JavaScriptProfile.Default).Single().Content;
     Assert.That(Body(text), Does.Contain("return s.lastIndexOf(\"b\");"));
-    Assert.That(Body(other), Does.Contain("return $lastIndexOf(s, \"b\", t.length);"));
+    Assert.That(Body(other), Does.Contain("return StringLastIndexOf(s, \"b\", t.length);"));
   }
 
   [Test]
@@ -131,13 +132,28 @@ public sealed class JavaScriptStringEmissionTests {
     var computed = new IrIntrinsic(IrIntrinsicOp.StrConcat, IrType.String, [new IrLocalRef(text), new IrStrConst("x")]);
     var module = new IrModule("M", [new IrFunction("F", true, IrType.I32, [text], [], new IrBlock([
       new IrReturn(new IrIntrinsic(IrIntrinsicOp.StrCompareOrdinal, IrType.I32, [computed, new IrLocalRef(text)]))]))]);
-    Assert.That(LegalizedJavaScript.Emit(module, JavaScriptProfile.Default).Single().Content, Does.Contain("return $cmp(s + \"x\", s);"));
+    Assert.That(LegalizedJavaScript.Emit(module, JavaScriptProfile.Default).Single().Content, Does.Contain("return StringCompareOrdinal(s + \"x\", s);"));
   }
 
+  /// <summary>The string helpers are the library's (#1358): the backend writes no text of its own for any of them.</summary>
   [Test]
-  public void HelperSources_HaveEveryStringHelper() {
+  public void HelperSources_HaveNoStringHelper() {
     var names = JavaScriptEmitter.HelperSources(JavaScriptProfile.Parse("es5")).Select(helper => helper.Name).ToList();
-    Assert.That(names, Is.SupersetOf(new[] { "$unitAt", "$fromUnits", "$toUnits", "$repeat", "$substr", "$cmp", "$trimNet", "$trimEcma", "$pad", "$codePointAt", "$nextCodePoint" }));
+    Assert.That(names, Has.None.AnyOf("$unitAt", "$fromUnits", "$toUnits", "$repeat", "$substr", "$cmp", "$trimEcma", "$pad", "$codePointAt", "$nextCodePoint"));
+    Assert.That(Emit(JavaScriptProfile.Parse("es5")), Does.Contain("function StringUnitAt(text, index)").And.Contain("text.charCodeAt(index)"));
+  }
+
+  /// <summary>
+  /// The unchecked operations of the helpers (#1358) are the methods JavaScript has: a range from a
+  /// start read once is <c>substring</c> to its end, one from a computed start <c>substr</c>, and a
+  /// search from a position <c>indexOf</c> with it - the checks before them are the helpers' own.
+  /// </summary>
+  [Test]
+  public void UncheckedOperations_AreTheNativeMethods() {
+    var text = Emit(JavaScriptProfile.Parse("es5"));
+    Assert.That(text, Does.Contain("function StringSubstring(text, start, length)"));
+    Assert.That(text, Does.Match(@"text\.(substring\(start, start \+ length\)|substr\(start, length\))"));
+    Assert.That(text, Does.Contain("function StringIndexOfFrom(text, needle, from)").And.Contain("text.indexOf(needle, from)"));
   }
 
 }

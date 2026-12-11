@@ -164,8 +164,18 @@ public static partial class JavaScriptEmitter {
           return (this.Fill(arguments[0], this.Zero(arguments[0].Type.Element!)), true);
       }
 
+      // An operation the profile has only as a helper of the library reaches the writer only where the module was not legalized.
+      if (JavaScriptLibrary.Covers(intrinsic, this._profile, this._capabilities)) {
+        if (this._refused.Add(intrinsic.Op.ToString()))
+          this._problems.Add(InexpressibleDescriptor.At($"'{intrinsic.Op}' needs its helper of the library in JavaScript profile '{this._profile.LevelName}'; the module was not legalized"));
+
+        return (new JsNumber(double.NaN), true);
+      }
+
       if (StringOperations.IsString(intrinsic.Op))
         return this.StringOperation(intrinsic);
+      if (UncheckedStringOperations.IsUnchecked(intrinsic.Op))
+        return this.UncheckedStringOperation(intrinsic);
       if (NumberTextOperations.IsNumberText(intrinsic.Op))
         return this.NumberText(intrinsic);
       if (EnumOperations.IsEnum(intrinsic.Op))
@@ -180,14 +190,6 @@ public static partial class JavaScriptEmitter {
         var (pattern, flags) = RegexOperations.Of(intrinsic);
         this.Native(".test");
         return (new JsCall(new JsMember(new JsRegExp(pattern, flags), "test"), [this.Text(arguments[0])]), true);
-      }
-
-      // An operation the profile has only as a helper of the library reaches the writer only where the module was not legalized.
-      if (JavaScriptLibrary.Covers(intrinsic, this._profile, this._capabilities)) {
-        if (this._refused.Add(intrinsic.Op.ToString()))
-          this._problems.Add(InexpressibleDescriptor.At($"'{intrinsic.Op}' needs its helper of the library in JavaScript profile '{this._profile.LevelName}'; the module was not legalized"));
-
-        return (new JsNumber(double.NaN), true);
       }
 
       // The integer and bit operations, also those defined on floating-point numbers as well, are written by their families.
