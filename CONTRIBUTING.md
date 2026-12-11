@@ -627,6 +627,14 @@ the runner image's interpreters, and no package from PyPI or CPAN), probes them 
 runner with the command lines of `Polypiler.Tests.Acceptance/Infra/Ci/PythonCommands.cs` and
 `PerlCommands.cs`: `python -I -B`, `unittest discover -s . -p <file>` (because `-I` keeps the working
 directory off `sys.path`), `perl -c`, `perl -I.` and `prove -I.`.
+`python-interop-windows` runs `PythonInteropTests` of that layer on windows-latest under the same
+pinned CPython (#2182): the native calls of translated Python against msvcrt, an ANSI string in the
+system code page, `WinDLL` and `get_last_error`; Perl and py65 are not installed there.
+
+`layer-js` also runs BitPerm's own 51 tests on the pinned page before its build (#266):
+`node tooling/bitperm/run-tests.mjs` fails the job when a test fails, when the page defines another
+number of tests, or when the audit `tests/fixtures/bitperm-audit/audit.json` no longer names the tests it
+ran ([test audit](docs/bitperm/test-audit.md)).
 
 `layer-corpus` is the full cross-corpus layer (#30), run on every change: it imports the pinned corpus
 (the only step that reaches the network), `corpus verify`, `licenses scan --mode corpus` and

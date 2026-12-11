@@ -2,10 +2,10 @@
 # run by the job layer-js of .github/workflows/ci.yml on the tests tagged Layer.js. The generated
 # JavaScript of the prototype's acceptance tests stays in the core layer. Besides the paths of the
 # specification (#31), the layer's own fixtures, feature, tests and this file select it.
-# Format: spec/schemas/ci-layer.schema.json.
+# BitPerm's own test suite runs here too (#266). Format: spec/schemas/ci-layer.schema.json.
 schema: 1
 layer: js
 toolchains: [node, typescript]
 os: [ubuntu-latest, windows-latest]
-paths: ["Polypiler.Core.Frontends.JavaScript/**", "Polypiler.Core.Frontends.TypeScript/**", "Polypiler.Core.Backends.JavaScript/**", "Polypiler.Core.Backends.TypeScript/**", "tests/fixtures/**/*.js", "tests/fixtures/**/*.mjs", "tests/fixtures/**/*.cjs", "tests/fixtures/runner-javascript/**", "Polypiler.Core.Verification/Runners/Node*", "Polypiler.Core.Verification/Runners/Node/**", "Polypiler.Tests.Acceptance/Runners/Node*.cs", "tests/features/infra/infra-run-js.feature", "tests/fixtures/**/*.ts", "tests/fixtures/infra/ci/js/**", "tests/features/infra/infra-ci-js.feature", "Polypiler.Tests.Acceptance/Infra/Ci/Js*.cs", "tooling/ci/layers/js.yaml", "Polypiler.Core.Verification/Runners/TypeScript*", "Polypiler.Core.Verification/Runners/TapParser.cs", "Polypiler.Tests.Acceptance/Runners/TypeScript*.cs", "tests/features/infra/infra-run-ts.feature", "tests/fixtures/runner-typescript/**"]
+paths: ["Polypiler.Core.Frontends.JavaScript/**", "Polypiler.Core.Frontends.TypeScript/**", "Polypiler.Core.Backends.JavaScript/**", "Polypiler.Core.Backends.TypeScript/**", "tests/fixtures/**/*.js", "tests/fixtures/**/*.mjs", "tests/fixtures/**/*.cjs", "tests/fixtures/runner-javascript/**", "Polypiler.Core.Verification/Runners/Node*", "Polypiler.Core.Verification/Runners/Node/**", "Polypiler.Tests.Acceptance/Runners/Node*.cs", "tests/features/infra/infra-run-js.feature", "tests/fixtures/**/*.ts", "tests/fixtures/infra/ci/js/**", "tests/features/infra/infra-ci-js.feature", "Polypiler.Tests.Acceptance/Infra/Ci/Js*.cs", "tooling/ci/layers/js.yaml", "Polypiler.Core.Verification/Runners/TypeScript*", "Polypiler.Core.Verification/Runners/TapParser.cs", "Polypiler.Tests.Acceptance/Runners/TypeScript*.cs", "tests/features/infra/infra-run-ts.feature", "tests/fixtures/runner-typescript/**", "tooling/bitperm/**", "tests/fixtures/bitperm-audit/audit.json", "tests/features/permutation/perm-harness.feature", "Polypiler.Tests.Acceptance/Permutation/PermHarnessSteps.cs"]
 always: false
