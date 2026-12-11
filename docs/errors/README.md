@@ -523,6 +523,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY3702](PLY3702.md) | error | 3 (UnsupportedConstruct) | `instruction at <address> exceeds 15 bytes` | ISA-X86-DECODE-CORE |
 | [PLY3703](PLY3703.md) | warning | — | `'<mnemonic>' at <address> belongs to group '<group>', which is decoded but not lifted; it is kept as an opaque instruction` | ISA-X86-DECODE-CORE |
 | [PLY3704](PLY3704.md) | error | 3 (UnsupportedConstruct) | `mode '<mode>' is not a mode of ISA 'x86'` | ISA-X86-DECODE-CORE |
+| [PLY3705](PLY3705.md) | error | 3 (UnsupportedConstruct) | `'<mnemonic>' at <address> requires CPU feature '<feature>', which the profile does not enable` | ISA-X86-DECODE-EXT |
 
 ## PLY3900–PLY3999 · tokenized-basic
 

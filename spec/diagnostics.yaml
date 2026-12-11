@@ -3518,6 +3518,15 @@ codes:
     area: x86
     owner: ISA-X86-DECODE-CORE
     surfaces: X86Decoder.Decode for a mode other than protected32 or a complete long-mode-only instruction
+  - code: PLY3705
+    severity: error
+    exit: UnsupportedConstruct
+    title: x86 CPU feature not enabled
+    message: "'<mnemonic>' at <address> requires CPU feature '<feature>', which the profile does not enable"
+    rule: isa.x86.feature
+    area: x86
+    owner: ISA-X86-DECODE-EXT
+    surfaces: X86Decoder.Decode for POPCNT, a VEX BMI instruction or MOVBE outside the declared X86Features; X86Features.Parse for a feature name it does not know
   - code: PLY3900
     severity: error
     exit: InvalidSource

@@ -54,10 +54,9 @@ public sealed class BinarySpecFamilyTests {
   private static string[] Lines(params (string Path, string Text)[] documents) {
     using var repository = new SpecRepository();
     repository.Write("spec/schemas/binary.schema.json", File.ReadAllText(Path.Combine(_root, "spec", "schemas", "binary.schema.json")));
-    if (documents.Any(document => document.Path == CoreGroups)) {
-      const string Feature = "tests/features/native/isa-x86-decode-core.feature";
-      repository.Write(Feature, File.ReadAllText(Path.Combine(_root, Feature)));
-    }
+    if (documents.Any(document => document.Path == CoreGroups))
+      foreach (var feature in (string[])["tests/features/native/isa-x86-decode-core.feature", "tests/features/native/isa-x86-decode-ext.feature"])
+        repository.Write(feature, File.ReadAllText(Path.Combine(_root, feature)));
     foreach (var (path, text) in documents)
       repository.Document(path, text);
     return repository.Lines("binary");
