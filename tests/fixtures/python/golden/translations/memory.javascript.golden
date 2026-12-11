@@ -2413,6 +2413,556 @@ function generator_any$All_Bound(source) {
       "signature": "f64 float_list(f64 x)"
     }
   ],
+  "functions": [
+    {
+      "name": "index",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "store",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "augmented_store",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "slice_sum",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "slice_open",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "repeat",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "aliased_rows",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "append_pop",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "pop_empty",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "extend_self",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "concat_copy",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "contains",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "list_equal",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "iterate_growing",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "enumerated",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "zipped",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "reversed_loop",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "sorted_values",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "sorted_by_key",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "folds",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "min_empty",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "max_args",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "sum_start",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "comprehension",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "nested_comprehension",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "generator_any",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "list_of",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "bytes_index",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "bytes_slice",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "bytearray_store",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "bytes_of_list",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "bytes_ops",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "from_bytes",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "from_bytes_signed",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "to_bytes",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "to_bytes_unsigned",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "struct_unpack",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "struct_big",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "struct_from",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "struct_floats",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "struct_short",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "struct_range",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "adler32",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "tuples",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "swap_return",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "divmod_tuple",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "strings",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "string_iteration",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "encode",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "encode_surrogate",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "characters",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "string_in",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "float_list",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "StructError.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "UnicodeEncodeError.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListOf5_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListGet_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListOf3_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListSet_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PySlice_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListOf1_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyRepeat_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyRepeat_list_bigint_CountFirst",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListOf1_list_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyRepeat_list_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyRange",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyOnce_seq_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListGet_list_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyPop_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListOf2_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyExtend_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListConcat_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListCopy_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyContains_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListEqual_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListOf2_list_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListEqual_list_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListOf4_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListIterator_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PySorted_bigint_seq_bigint__single_pass",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PySum_seq_bigint__single_pass",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyMax_bigint_seq_bigint__single_pass",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyMin_bigint_seq_bigint__single_pass",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyReversedIterator_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyBytesGet",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PySlice_u8",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyZeroBytes",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyByteArraySet",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyBytesOf_seq_bigint__single_pass",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyBytesConcat",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyBytesCopy",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyBytesEqual",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyRepeat_u8",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyFromBytesLittle",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyFromBytesBig",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyFromBytesBigSigned",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyToBytesLittleSigned",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyToBytesBig",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyPack_LittleHSBI",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyUnpack_LittleHSBI",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyPack_BigSHQ",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyUnpack_BigSHQ",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyUnpackFrom_BigQ",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyFloorDivideInt",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyUnpackFrom_LittleH",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyPack_LittleSFSDT",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyUnpack_LittleSFSDT",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyUnpack_LittleI",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyPack_LittleB",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyModuloInt",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyTupleEqual_Tuple2",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyRepeat_str",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyStrLength",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PySlice_str",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyStrGet",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyOrd",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyEncodeUtf8",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyChr",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyStrContains",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListGet_list_f64",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListSet_list_f64",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListIterator_list_f64",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyMax_f64_seq_f64__single_pass",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyMin_f64_seq_f64__single_pass",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "sum_start$Select",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "nested_comprehension$Select",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "nested_comprehension$ToList",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "list_of$ToList",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "list_of$ToList2",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PySorted_bigint_seq_bigint__single_pass$ToList",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PySorted_bigint_By_bigint_seq_bigint__single_pass$ToList",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "aliased_rows$ToList_Bound",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PySorted_bigint_By_bigint_seq_bigint__single_pass_Bound",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "folds$AnyWhere_Bound",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "folds$All_Bound",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "generator_any$AnyWhere_Bound",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "generator_any$All_Bound",
+      "fallbackRung": "native"
+    }
+  ],
   "intrinsics": [
     "INTRINSICS.ArrayOf",
     "INTRINSICS.BitsFloat",
@@ -2780,6 +3330,38 @@ function generator_any$All_Bound(source) {
   },
   "warnings": [],
   "toolchains": [],
+  "chain": [
+    {
+      "boundary": "input-imported",
+      "check": "the differential tests of each frontend and the instruction-semantics vectors",
+      "evidenceClass": "tested",
+      "bound": null
+    },
+    {
+      "boundary": "recovered-optimized",
+      "check": "RecognitionFixtureTests",
+      "evidenceClass": "bounded-checked",
+      "bound": "every input of 8 and 16 bits; edges and 10 000 random tuples of wider ones"
+    },
+    {
+      "boundary": "optimized-legalized",
+      "check": "HelperHarness, the helper tests and the reference vectors of spec/intrinsics",
+      "evidenceClass": "tested",
+      "bound": null
+    },
+    {
+      "boundary": "legalized-artefact",
+      "check": "the backend tests that build and run each output with the profile's toolchain",
+      "evidenceClass": "tested",
+      "bound": null
+    },
+    {
+      "boundary": "end-to-end",
+      "check": "layer-corpus and the acceptance scenarios tagged @translation",
+      "evidenceClass": "tested",
+      "bound": null
+    }
+  ],
   "commands": {
     "build": "polypiler translate memory.py --from python --to javascript --output .",
     "run": null

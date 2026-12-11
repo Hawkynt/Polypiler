@@ -448,6 +448,112 @@ def _py_floor_divide_int(a: int, b: int) -> int:
       "signature": "bigint gcd(bigint a, bigint b)"
     }
   ],
+  "functions": [
+    {
+      "name": "sign",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "truth_branch",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "sum_to",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "digits_up",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "digits_down",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "stepped",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "last_value",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "range_once",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "is_prime",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "first_multiple",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "collatz",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "while_else",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "while_true",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "nested",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "classify",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "capture",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "match_bool",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "match_float",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "swap",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "rotate",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "chained_assign",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "checked",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "trap_in_loop",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "gcd",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyModuloInt",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyFloorDivideInt",
+      "fallbackRung": "native"
+    }
+  ],
   "intrinsics": [],
   "floatingPoint": {
     "mode": "accurate",
@@ -503,6 +609,38 @@ def _py_floor_divide_int(a: int, b: int) -> int:
   },
   "warnings": [],
   "toolchains": [],
+  "chain": [
+    {
+      "boundary": "input-imported",
+      "check": "the differential tests of each frontend and the instruction-semantics vectors",
+      "evidenceClass": "tested",
+      "bound": null
+    },
+    {
+      "boundary": "recovered-optimized",
+      "check": "RecognitionFixtureTests",
+      "evidenceClass": "bounded-checked",
+      "bound": "every input of 8 and 16 bits; edges and 10 000 random tuples of wider ones"
+    },
+    {
+      "boundary": "optimized-legalized",
+      "check": "HelperHarness, the helper tests and the reference vectors of spec/intrinsics",
+      "evidenceClass": "tested",
+      "bound": null
+    },
+    {
+      "boundary": "legalized-artefact",
+      "check": "the backend tests that build and run each output with the profile's toolchain",
+      "evidenceClass": "tested",
+      "bound": null
+    },
+    {
+      "boundary": "end-to-end",
+      "check": "layer-corpus and the acceptance scenarios tagged @translation",
+      "evidenceClass": "tested",
+      "bound": null
+    }
+  ],
   "commands": {
     "build": "polypiler translate control.py --from python --to python --output .",
     "run": null
