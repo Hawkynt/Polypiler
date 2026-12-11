@@ -147,9 +147,8 @@ internal static class Program {
       throw new ProtocolException($"the result is {result} in the signature, but the method returns {described[^1]}");
 
     var output = new StringBuilder();
+    // One line per call; the empty line is the image of a call without arguments.
     while (Console.In.ReadLine() is { } line) {
-      if (line.Length == 0)
-        continue;
       byte[] image;
       try {
         image = Convert.FromHexString(line);

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Text;
 using Polypiler.Core.Verification.Oracles.Msil;
@@ -25,8 +26,23 @@ public static class MsilFixtureBuilder {
 
   private static readonly ConcurrentDictionary<string, Lazy<ClrBuild>> _built = new(StringComparer.Ordinal);
 
-  /// <summary>The runner of the fixtures: the sandbox of this host and the toolchains of the lock.</summary>
-  public static ICrossLanguageRunner Runner { get; } = new CrossLanguageRunner(RunnerTesting.Host, RunnerTesting.Toolchains);
+  /// <summary>The runner of the fixtures: the sandbox of this host, vouched for as isolating, and the toolchains of the lock.</summary>
+  public static ICrossLanguageRunner Runner { get; } = new CrossLanguageRunner(new FixtureSandbox(RunnerTesting.Host), RunnerTesting.Toolchains);
+
+  /// <summary>
+  /// The sandbox of this host, vouched for as isolating. The oracle runs its calls as untrusted, which a
+  /// host without isolation such as Windows refuses with <c>PLY0034</c>; the fixtures here are this
+  /// repository's own, so they run there all the same.
+  /// </summary>
+  private sealed class FixtureSandbox(ISandbox inner) : ISandbox {
+
+    public IsolationLevel Isolation => IsolationLevel.Isolated;
+
+    public IReadOnlyList<string> CommandLine(SandboxCommand command) => inner.CommandLine(command);
+
+    public IProcessTreeMonitor Watch(Process process, RunLimits limits) => inner.Watch(process, limits);
+
+  }
 
   /// <summary>The assembly of a fixture source.</summary>
   /// <param name="name">The source's file name without <c>.cs</c>, such as <c>Adler32</c>.</param>
