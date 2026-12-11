@@ -37,6 +37,7 @@ namespaces:
       uintptr_t: uptr
       _Float16: f16
       __float128: f128
+      x87-long-double: f80
   csharp:
     source: "ECMA-334, simple, integral and decimal types; nint and nuint are native-sized; Half is System.Half, IEEE 754 binary16; string is UTF-16 that may hold a lone surrogate (#379)"
     aliases: {void: void, bool: bool, sbyte: i8, byte: u8, short: i16, ushort: u16, int: i32, uint: u32, long: i64, ulong: u64, nint: iptr, nuint: uptr, Half: f16, string: "string<utf16le,unvalidated>", decimal: netdec}
@@ -48,10 +49,10 @@ namespaces:
     aliases: {void: void, boolean: bool, byte: i8, short: i16, char: u16, int: i32, long: i64}
   pascal:
     source: "Delphi and Free Pascal (mode objfpc/delphi) ordinal types, as BitBench lists them; Integer is 32 bits there"
-    aliases: {Boolean: bool, ShortInt: i8, Byte: u8, SmallInt: i16, Word: u16, Integer: i32, Cardinal: u32, Int64: i64, QWord: u64}
+    aliases: {Boolean: bool, ShortInt: i8, Byte: u8, SmallInt: i16, Word: u16, Integer: i32, Cardinal: u32, Int64: i64, QWord: u64, Extended: f80}
   pb:
     source: "PowerBASIC scalar types, after PB-Compiler's IrType (Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76)"
-    aliases: {SBYTE: i8, BYTE: u8, INTEGER: i16, WORD: u16, LONG: i32, DWORD: u32, QUAD: i64, QWORD: u64}
+    aliases: {SBYTE: i8, BYTE: u8, INTEGER: i16, WORD: u16, LONG: i32, DWORD: u32, QUAD: i64, QWORD: u64, EXT: f80}
   python:
     source: "The Python Language Reference, 3.2 The standard type hierarchy: str is a sequence of code points, held here as UTF-8 and indexed by scalar (#379)"
     aliases: {str: "string<utf8>"}

@@ -99,10 +99,13 @@ The registry refuses a request by throwing a `TypeRegistryException`, whose diag
 | `PLY0202` | the descriptor, alias or contract is invalid |
 | `PLY0203` | no conversion is defined for the pair |
 | `PLY0204` | the alias is ambiguous without a namespace |
+| `PLY0206` | an `f80` constant is an unsupported x87 encoding |
 | `PLY0208` | a `vaxf` constant is the VAX reserved operand |
 | `PLY0211` | a `netdec` constant has a scale above 28 or a reserved flag bit set |
 
 `spec/types/families.yaml` lists every family of types and the issue that delivers it. Once a family's issue is closed and its entry is marked `available`, its spellings must resolve. The "Integer Types" table of BitBench's pinned ReadMe is the oracle for the names. Every row of an available family resolves under its own name and under each language name the table lists.
+
+`f80` is the x87 double-extended format: sign, 15-bit exponent in excess 16383 and a 64-bit significand with an explicit integer bit, stored in 10 bytes little-endian and written as 20 hex digits, so 1.0 is `0x3FFF8000000000000000` (`pb:EXT`, `pascal:Extended`, `c:x87-long-double`). Every float operation and conversion rounds once to 64 significand bits in any of the five modes, and every normal result has its integer bit set; an invalid operation gives the real indefinite `0xFFFFC000000000000000`. A pseudo-denormal (exponent 0, integer bit 1) is accepted and normalized. An unnormal, a pseudo-NaN or a pseudo-infinity (integer bit 0 under a non-zero exponent) is no value: as a constant it is `PLY0206`, as an operand it traps `InvalidOperation`. Padding to 12 or 16 bytes belongs to the ABI, not the type.
 
 The legacy floats `ibm32` (IBM System/360 hexadecimal, excess-64 radix-16 exponent, 24-bit fraction without a hidden bit) and `vaxf` (VAX F_floating in PDP-11 word order, held as the 32-bit integer whose little-endian bytes are the stored bytes, so 1.0 is `0x00004080`) are storage-only: `FloatConvert` to and from `f32` and `f64`, `FloatBits` and `BitsToFloat`; arithmetic on them is `PLY0203`. Decoding into `f64` is exact, unnormalized IBM encodings included. Encoding normalizes, rounds once in the stated mode and renormalizes on carry. Neither format has -0, NaN or infinity: a value without an image traps with `[trap <label>]`, becomes the largest finite value of its sign with `[clamp]` or `[sat]`, and traps `Overflow` when no policy is written (a NaN traps `InvalidOperation` under `clamp`). A magnitude below the smallest normalized one becomes zero with the underflow flag. A `vaxf` operand with exponent 0 and sign 1 traps `InvalidOperation`; as a constant it is `PLY0208`.
 
