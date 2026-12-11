@@ -187,7 +187,7 @@ internal static class ExpressionTypes {
       return variable.Type;
 
     // A function of the import read as a value, which the subset check let through only as a callback (#1911).
-    if (scope.FunctionNamed(name) is { IsGenerator: false } function)
+    if (scope.FunctionNamed(name) is { } function)
       return FunctionValue(function);
 
     var id = name.Text("id")!;
@@ -470,6 +470,10 @@ internal static class ExpressionTypes {
     var receiver = Of(owner, scope);
     if (receiver.Kind == PyKind.Optional)
       receiver = receiver.Element!;
+
+    // A method of one kind of a variant (#2133) is called on the value as that kind.
+    if (receiver.Kind == PyKind.Variant && VariantMethods.Owner(name) is { } kind)
+      receiver = kind;
 
     return (receiver.Kind, name) switch {
       (PyKind.List, "append" or "extend" or "insert" or "remove" or "clear" or "reverse" or "sort") => PyType.None,

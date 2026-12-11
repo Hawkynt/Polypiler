@@ -83,7 +83,6 @@ public sealed class PythonCallbackTests {
   [TestCase("def square(x: int) -> int:\n    return x * x\n\ndef add(x: int, y: int) -> int:\n    return x + y\n\ndef apply(g, v: int) -> int:\n    return g(v)\n\ndef f(n: int) -> int:\n    return apply(square, n) + apply(add, n)\n")]
   [TestCase("def apply(g, v: int) -> int:\n    return g(v)\n\ndef f(n: int) -> int:\n    return apply(n, n)\n")]
   [TestCase("def square(x: int) -> int:\n    return x * x\n\ndef f(n: int) -> int:\n    t = (square, n)\n    return n\n")]
-  [TestCase("def gen(x: int):\n    yield x\n\ndef apply(g, v: int) -> int:\n    return sum(g(v))\n\ndef f(n: int) -> int:\n    return apply(gen, n)\n")]
   [TestCase("def square(x: int) -> int:\n    return x * x\n\ndef apply(g, v: int) -> int:\n    return g(v, v)\n\ndef f(n: int) -> int:\n    return apply(square, n)\n")]
   [TestCase("def apply(g, v: int) -> int:\n    def g() -> int:\n        return 1\n\n    return g()\n\ndef square(x: int) -> int:\n    return x * x\n\ndef f(n: int) -> int:\n    return apply(square, n)\n")]
   [TestCase("def square(x: int) -> int:\n    return x * x\n\ndef apply(g, v: int) -> int:\n    try:\n        return g(v)\n    except ValueError as g:\n        return 0\n\ndef f(n: int) -> int:\n    return apply(square, n)\n")]

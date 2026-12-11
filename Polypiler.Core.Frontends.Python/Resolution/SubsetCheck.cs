@@ -610,10 +610,6 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
   private void Name(PyNode name) {
     var id = name.Text("id")!;
     switch (this.Resolve(name)) {
-      // A function of the import as a value (#2059): held, returned, stored or passed, called through what holds it. A generator is no such value.
-      case Binding.Function or Binding.Nested when this.Callees(this._function, name).Any(function => Yields(function.Body)):
-        this.Refuse(name, PythonFrontend.EscapingFunctionDescriptor, Escaping(id) + " (a generator function as a value)");
-        break;
       case Binding.Unknown:
         this.Refuse(name, PythonFrontend.UnresolvedDescriptor, $"'{id}' is neither part of this import nor in the Python call map");
         break;

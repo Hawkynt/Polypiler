@@ -76,8 +76,4 @@ public sealed class PythonFunctionValueTests {
     }
   }
 
-  /// <summary>A generator function is no function value: it stays refused.</summary>
-  public void BeyondTheSubset_IsRefused(string source, string named)
-    => Assert.That(PythonSnippet.Refusals(source), Has.Some.Contains(named).And.None.Contains("PLY0001"));
-
 }

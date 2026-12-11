@@ -230,6 +230,10 @@ internal sealed partial class FunctionLowering {
     if (receiver.Type.Kind == PyKind.Optional)
       receiver = (this.Effect(this.Helpers.Unwrap(receiver.Value, PyTypes.Held(receiver.Type.Element!), this.DeclaredException("AttributeError"), $"'NoneType' object has no attribute '{name}'")), receiver.Type.Element!);
 
+    // A method of one kind of a variant (#2133): the value as that kind, or CPython's AttributeError for another.
+    if (receiver.Type.Kind == PyKind.Variant && VariantMethods.Owner(name) is { } kind)
+      receiver = (this.Effect(this.Helpers.VariantAs(receiver.Value, kind, this.DeclaredException("AttributeError"), name)), kind);
+
     if (this.ListMethod(call, name, receiver) is { } listed)
       return listed;
 

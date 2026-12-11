@@ -148,7 +148,7 @@ internal sealed partial class FunctionLowering {
         return (constant.Value, constant.Type);
       case Binding.Import when this._module.Imports[id] is { User: { } user, Name: { } imported } && user.Constants.TryGetValue(imported, out var held):
         return this.ConstantValue(held);
-      case Binding.Function or Binding.Nested or Binding.Import when this.Scope.FunctionNamed(name) is { IsGenerator: false } function
+      case Binding.Function or Binding.Nested or Binding.Import when this.Scope.FunctionNamed(name) is { } function
           && ExpressionTypes.FunctionValue(function) is { IsIncomplete: false } type:
         // A function passed to a callback parameter (#1911): the subset check let no other through in a function. A
         // module value or a default is evaluated before the functions are typed, and stays refused below.

@@ -324,8 +324,12 @@ does. The module names the table (`IrModule.DynamicSemantics`), so the shared fr
 variant the program proves: an operation of known operands becomes typed IR, a local of two to four
 types a union where the backend writes one, and what stays a variant is counted by
 `translate --type-report`. `isinstance(v, T)` of a variant held in a name, `T` one of `int`, `bool`,
-`float`, `str`, `list` and `tuple`, tests the kind of the value it holds (#2128); it does not narrow
-`v`, so `v.upper()` after it is still refused. `in` with a variant, a variant where one type is held and a container
+`float`, `str`, `list` and `tuple`, tests the kind of the value it holds (#2128). A method whose name only one kind of a variant has
+(#2133) - a method of `str` such as `upper`, `split` or `startswith`, `to_bytes` of an `int` or `bool` -
+tests the kind of the value too: it raises CPython's `AttributeError: '<type>' object has no attribute
+'<name>'` for another kind and is the typed call of that kind otherwise, so `if isinstance(v, str):
+return v.upper()` runs as written without a narrowed type. `count` and `index`, which `str` shares with
+`list` and `tuple`, stay `PLY1820`. `in` with a variant, a variant where one type is held and a container
 of values of several types are refused (`PLY1802`, `PLY1803`). The table and how it is held to
 CPython are described under [semantics tables](../reference/variants.md#semantics-tables).
 
@@ -868,7 +872,10 @@ the target has standard output: C# and JavaScript on node; every other backend r
   assigned both is typed by both; a call through any expression of a function type passes its
   arguments' types to every function and lambda that can reach it. A returned nested function or
   lambda is a closure with an environment of its own per call, as Python's cells are. A call of a
-  value of another type is `PLY1802`; a generator function as a value, a lambda with defaults,
+  value of another type is `PLY1802`. A generator function of the module is such a value too (#2064):
+  its type's result is the iterator it yields, so `g = gen if n > 2 else evens` or `[gen, evens]` joins
+  two generators of one element type, and a call through it gives the iterator a direct call gives; a
+  nested generator function, lifted to the module (#1883), is one as well. A lambda with defaults,
   `*args` or `**kwargs`, and a call through a module constant or `global` stay `PLY1832`.
 - **Callback parameters** (#1911): a parameter a function only calls, or passes on where another
   function takes a callback, takes the name of a function of the import, of the module, nested in the
