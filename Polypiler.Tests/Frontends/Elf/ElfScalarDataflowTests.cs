@@ -141,7 +141,7 @@ public sealed class ElfScalarDataflowTests {
   public void ProfilesWithoutDefinedExecutableCodeAreRefused() {
     var image = Image(Leaf);
     Refused(image with { ObjectType = "ET_DYN" }, "ET_EXEC");
-    Refused(image with { Isa = "x86", Mode = "protected32" }, "x86-64");
+    Refused(image with { Isa = "x86", Mode = "protected32" }, "no protected32 x86 decoder");
     Refused(image with { ByteOrder = ByteOrder.Big }, "little-endian");
     Refused(image with { RequiresRuntimeLoader = true }, "dynamic");
     Refused(image with { Imports = [new(Address, "other", null, null)] }, "imports");

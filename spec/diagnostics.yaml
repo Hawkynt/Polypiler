@@ -3572,7 +3572,7 @@ codes:
     rule: isa.x86.invalid
     area: x86
     owner: ISA-X86-DECODE-CORE
-    surfaces: X86Decoder.Decode for undefined or unlisted protected32 encodings
+    surfaces: X86Decoder.Decode for undefined or unlisted protected32 encodings; the i386 ELF scalar recovery reports it with the file
   - code: PLY3701
     severity: error
     exit: UnsupportedConstruct
@@ -3581,7 +3581,7 @@ codes:
     rule: isa.x86.truncated
     area: x86
     owner: ISA-X86-DECODE-CORE
-    surfaces: X86Decoder.Decode when the input ends in an instruction
+    surfaces: X86Decoder.Decode when the input ends in an instruction; the i386 ELF scalar recovery reports it with the file for an instruction past its symbol
   - code: PLY3702
     severity: error
     exit: UnsupportedConstruct
@@ -4126,4 +4126,4 @@ codes:
     rule: machine.elf.scalar.contract
     area: machine
     owner: "#1575"
-    surfaces: ELF scalar recovery for an unsupported image, symbol, call, instruction, stack frame or register dataflow
+    surfaces: ELF scalar recovery (x86-64 and i386 cdecl) for an unsupported image, symbol, call, instruction, stack frame or register dataflow

@@ -18,7 +18,7 @@ public sealed partial class TranslateCommand {
 
   private static (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats) ImportElf(
     string file, byte[] bytes, IReadOnlyDictionary<string, string> options, CliContext context) {
-    var imported = ElfScalarFrontend.Import(file, bytes, options[Export]);
+    var imported = ElfScalarFrontend.Import(file, bytes, options[Export], new X86Protected32Decoder());
     foreach (var diagnostic in imported.Diagnostics)
       context.Report(diagnostic);
 

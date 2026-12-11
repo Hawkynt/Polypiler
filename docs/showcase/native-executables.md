@@ -334,3 +334,25 @@ cp recovered/RecoveredElf.cs readback-app/
 printf 'System.Console.WriteLine(RecoveredElf.Run());\n' > readback-app/Program.cs
 dotnet run --project readback-app --configuration Release
 ```
+
+## Read back a Linux i386 ELF function
+
+The same command reads a static ELF32 for i386 whose functions pass their Int32 arguments on the
+cdecl stack. The fixture is the linked writer's image of `NativeSample.cs` for `linux-i386`:
+`polypiler_run` calls `ply_kernel::run()`, which stores 20 and 22 at `[esp]` and `[esp+4]` and
+calls `ply_kernel::add(int, int)`, which reads them from `[ebp+8]` and `[ebp+12]`.
+[Fixture and build commands](../../tests/fixtures/native/elf-i386-scalar/README.md)
+
+```bash
+polypiler translate tests/fixtures/native/elf-i386-scalar/native-sample.elf \
+  --from elf --export polypiler_run --to csharp --opt none --output recovered
+```
+
+`RecoveredElf.Run()` returns `42`, the exit status of the native process. The x86 decoder supplies
+the instructions; the lifter admits `push ebp; mov ebp, esp` frames, the eight-byte outgoing area
+of a caller (`sub esp, 8` … `add esp, 8`), up to two parameters, and straight-line `mov`, wrapping
+`add` and direct `call` on EAX, ECX, EDX and those stack dwords. Any other access, such as the
+saved EBP, the return address, a third argument or a misaligned dword, is refused with `PLY4091`
+and the native address, and no C# file is written. The full-width fixture `cdecl-values.elf`
+returns `-33` and `Int32.MinValue` from its two entries in both the native process and the
+recovered C#.
