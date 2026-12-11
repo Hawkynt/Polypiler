@@ -53,7 +53,7 @@ depends on it is blocked with a diagnostic instead of guessed.
 | CPU extensions | the optional instructions of the ISA the output may use or the input does use | SSE4.2, AVX2, BMI2, NEON ([#772](https://github.com/Hawkynt/Polypiler/issues/772)); 65C02 over 6502 | `profile` section (#251) |
 | OS/environment | the host services the output may call: process, files, console, environment ([ADR 0010](../adr/0010-ir-host-layer.md)) | Windows, Linux, DOS, C64 KERNAL, a browser, freestanding | `target.platform` |
 | ABI | the call convention, data layout, byte order and pointer width at the boundary of the output | ECMA-335 for C#; Win32 cdecl/stdcall; System V; segmented DOS conventions | `profile` section (#251); `target.yaml` `abi` today |
-| Resource limits | the hard limits the output must fit, never traded against cost ([ADR 0301](../adr/0301-capability-levels.md), *Feasible*) | RAM, ROM, stack, time, table size, line length (127 characters in DOS Batch), environment space | `profile` section limits; the measured use in `budget` and `resources` |
+| Resource limits | the hard limits the output must fit, never traded against cost ([ADR 0302](../adr/0302-capability-levels.md), *Feasible*) | RAM, ROM, stack, time, table size, line length (127 characters in DOS Batch), environment space | `profile` section limits; the measured use in `budget` and `resources` |
 | Semantic contract | which observable behaviour a translation keeps ([ADR 0014](../adr/0014-compatibility-contract.md)) | `semantic` (functional equivalence, the default), `hardware` (exact access widths); `timing` reserved; an explicitly relaxed floating-point tolerance ([ADR 0005](../adr/0005-floating-point-tolerance.md)) | `compatibility.level`, `compatibility.floatingPoint`, `compatibility.kept` |
 | Objective | what the cost model minimises among equivalent forms ([cost model](#cost-model)) | `speed`, `size`, `memory`, `balanced` (PRD §4.8); `--opt default` ranks by `balanced` | `optimization.level` |
 
@@ -90,7 +90,7 @@ wherever the order is observable.
 ### Computational and environmental portability
 
 - A translation is **computationally portable** to a profile when every operation it computes is
-  *Representable* there ([ADR 0301](../adr/0301-capability-levels.md)): natively, through a helper or
+  *Representable* there ([ADR 0302](../adr/0302-capability-levels.md)): natively, through a helper or
   through a sequence.
 - It is **environmentally portable** when every host service it uses (ADR 0010) exists in the target
   profile's OS/environment.
@@ -100,7 +100,7 @@ wherever the order is observable.
 
 ### Capability levels
 
-"Does the target have it?" has six meanings, decided in [ADR 0301](../adr/0301-capability-levels.md).
+"Does the target have it?" has six meanings, decided in [ADR 0302](../adr/0302-capability-levels.md).
 Each is answered by one component.
 - Representable, Native, Legalizable and Observable are legality.
 - Profitable is preference.
@@ -150,7 +150,7 @@ Today the C# backend's capability table answers Native for its profiles. A profi
 The objective dimension has its numbers in a cost profile: `spec/targets/<language>/<profile>/cost.yaml`
 beside the target document, format in [`spec/targets/README.md`](../../spec/targets/README.md#costyaml). A pass that
 has proven several forms equivalent asks `ICostModel` (`Polypiler.Core.Optimize.Cost`) which is cheapest and
-carries no threshold of its own. It answers the level *Profitable* of [ADR 0301](../adr/0301-capability-levels.md) and nothing else. `CostModel` prices the six decision families from the profile: operation form
+carries no threshold of its own. It answers the level *Profitable* of [ADR 0302](../adr/0302-capability-levels.md) and nothing else. `CostModel` prices the six decision families from the profile: operation form
 (`OperationForms`: native, sequence, helper at a number of call sites), loop form (`LoopForms`: loop or fully
 unrolled), data path (`DataPaths`: scalar, `swar-<bits>`, `simd-<width>`), placement (`Placements`: `cpu`,
 `threads-<count>`, `gpu`, `npu`); storage (unpacked, packed) and evaluation (eager, lazy) are alternatives whose

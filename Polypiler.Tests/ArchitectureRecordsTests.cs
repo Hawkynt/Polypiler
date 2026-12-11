@@ -9,7 +9,7 @@ namespace Polypiler.Tests;
 
 /// <summary>
 /// The decision records on recognition and selection (ADR 0400, #2193) and on capability levels
-/// (ADR 0301, #2198), and the dimensions of a target profile in TARGETS.md (#2199).
+/// (ADR 0302, #2198), and the dimensions of a target profile in TARGETS.md (#2199).
 /// </summary>
 [TestFixture]
 public sealed class ArchitectureRecordsTests {
@@ -19,13 +19,13 @@ public sealed class ArchitectureRecordsTests {
     "Language/version", "Execution model", "ISA", "CPU extensions", "OS/environment", "ABI", "Resource limits", "Semantic contract", "Objective"
   ];
 
-  /// <summary>The six capability levels of ADR 0301.</summary>
+  /// <summary>The six capability levels of ADR 0302.</summary>
   public static readonly string[] Levels = ["Representable", "Native", "Legalizable", "Profitable", "Feasible", "Observable"];
 
   private const string ProfileHeading = "Target profile is a tuple";
 
   [TestCase("0400-recognition-and-selection.md", "recognition", 2193)]
-  [TestCase("0301-capability-levels.md", "legalization", 2198)]
+  [TestCase("0302-capability-levels.md", "legalization", 2198)]
   public void Record_IsInItsArea_AndIndexedAsProposed(string file, string area, int issue) {
     Assert.That(Read("docs/adr/" + file), Does.Match(@"\A[^\n]*\n\nArea: " + area + "\n"));
     var row = Regex.Match(Read("docs/adr/README.md"), @"(?m)^\| \[\d{4}\]\(" + Regex.Escape(file) + @"\) \|[^|]+\| (?<status>[^|]+) \| (?<issue>[^|]+) \|$");
@@ -36,7 +36,7 @@ public sealed class ArchitectureRecordsTests {
   }
 
   [TestCase("docs/adr/0400-recognition-and-selection.md")]
-  [TestCase("docs/adr/0301-capability-levels.md")]
+  [TestCase("docs/adr/0302-capability-levels.md")]
   [TestCase("docs/adr/README.md")]
   [TestCase("docs/architecture/PIPELINE.md")]
   [TestCase("docs/architecture/SEMANTIC-RECOVERY.md")]
@@ -56,7 +56,7 @@ public sealed class ArchitectureRecordsTests {
   public void Targets_NamesTheSixLevels_AndLinksTheRecord() {
     var targets = Read("docs/architecture/TARGETS.md");
     Assert.That(Headings(targets), Is.SupersetOf(Levels));
-    Assert.That(targets, Does.Contain("../adr/0301-capability-levels.md"));
+    Assert.That(targets, Does.Contain("../adr/0302-capability-levels.md"));
   }
 
   [Test]

@@ -1,7 +1,7 @@
 @Layer.core
 Feature: The decision record on capability levels
 
-  ADR 0301 (#2198) names six capability levels and the component that answers each: representable,
+  ADR 0302 (#2198) names six capability levels and the component that answers each: representable,
   native, legalizable and observable are legality, profitable is preference, feasible is a constraint.
 
   Scenario: The record is numbered in the legalization block and indexed

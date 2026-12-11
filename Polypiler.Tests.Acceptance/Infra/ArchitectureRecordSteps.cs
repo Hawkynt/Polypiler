@@ -13,7 +13,7 @@ namespace Polypiler.Tests.Acceptance.Infra;
 
 /// <summary>
 /// The steps of <c>tests/features/infra/adr-recognition-and-selection.feature</c> (ADR 0400, #2193) and
-/// <c>tests/features/infra/adr-capability-levels.feature</c> (ADR 0301, #2198): the records' numbering
+/// <c>tests/features/infra/adr-capability-levels.feature</c> (ADR 0302, #2198): the records' numbering
 /// and index rows, the guides that link them, and the numbering rule on fixture repositories.
 /// </summary>
 [Binding]

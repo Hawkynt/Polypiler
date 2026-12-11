@@ -9,7 +9,7 @@ Area: recognition
 | Date | 2026-12-11 |
 | Issue | [#2193](https://github.com/Hawkynt/Polypiler/issues/2193) (epic [#2192](https://github.com/Hawkynt/Polypiler/issues/2192)) |
 | Requirements | [PRD §4.3](../prd/02-core-architecture.md#s4-3), [§4.5](../prd/02-core-architecture.md#s4-5), [§4.8](../prd/02-core-architecture.md#s4-8), [§17.1](../prd/05-semantics-and-recovery.md#s17-1), [§19](../prd/05-semantics-and-recovery.md#s19) |
-| Builds on | [ADR 0014](0014-compatibility-contract.md) (the compatibility contract), [ADR 0301](0301-capability-levels.md) (the capability levels) |
+| Builds on | [ADR 0014](0014-compatibility-contract.md) (the compatibility contract), [ADR 0302](0302-capability-levels.md) (the capability levels) |
 
 ## Question
 
@@ -50,7 +50,7 @@ The rules of the `Rules` stage see the function, its facts, the prover and the c
 
 - `RuleTarget.Native` leaves `RuleContext`. So does `RuleContext.Lacks`, its only caller. The
   `Legalized` probe moves to the capability query of [#2200](https://github.com/Hawkynt/Polypiler/issues/2200)
-  (`Polypiler.Core.Legalize`); it answers the level *Native* of ADR 0301.
+  (`Polypiler.Core.Legalize`); it answers the level *Native* of ADR 0302.
 - [#2196](https://github.com/Hawkynt/Polypiler/issues/2196) removes the gate. Until then `RuleTarget.Legalized`
   delegates to the query.
 - `RuleTarget.RemainderFromQuotient` is a cost question, not a capability. It moves to selection once
@@ -90,11 +90,11 @@ every alternative it offers the cost model up to three forms:
 
 | Form | Offered when | Priced as |
 | --- | --- | --- |
-| `native` | the capability query says *Native* (ADR 0301) | the operation's `native` cost |
+| `native` | the capability query says *Native* (ADR 0302) | the operation's `native` cost |
 | `helper` | the query says *Legalizable* by a helper of the IR library (`LibraryLegalization`) | the operation's `helper` cost (call, plus body once per module) |
 | `original` | always; it was the input | straight-line code as the sum of its operations' costs; a loop by the loop formula of `CostFormulas`, its trip count from `CountFact` or the profile's `unknownTripCount` |
 
-- Legality comes from the levels *Representable*, *Native*, *Legalizable* and *Observable* of ADR 0301.
+- Legality comes from the levels *Representable*, *Native*, *Legalizable* and *Observable* of ADR 0302.
   *Feasible* (resources, [#2202](https://github.com/Hawkynt/Polypiler/issues/2202)) removes forms that
   do not fit. Only what remains is priced.
 - `ICostModel.Choose` of the profile ranks the remaining forms by the objective of `--opt`. A tie keeps
@@ -132,7 +132,7 @@ legality. This record does not change step C.
 
 - A profile without a cost profile reports `cost: no profile` in place of the scores.
 - The refusal code `target-capability` stays, for selection only. Selection uses it when the profile
-  cannot represent an operation in any form (ADR 0301, *Representable*).
+  cannot represent an operation in any form (ADR 0302, *Representable*).
 - The opt report therefore says separately what was recovered and what was emitted.
 
 ### What may never change
@@ -141,7 +141,7 @@ legality. This record does not change step C.
 - The original code is a valid selection whenever it was the input. Selection can therefore always
   fall back to it, and recognition can never make a translation impossible that was possible without it.
 - A selection never weakens the compatibility contract of ADR 0014. A form that loses a dimension the
-  contract keeps is not *Observable* (ADR 0301) and is not offered.
+  contract keeps is not *Observable* (ADR 0302) and is not offered.
 
 ## Consequences
 
@@ -161,4 +161,4 @@ where knowing them matters most. Option B, because it keeps a gate after all and
 the original code against the helper.
 
 Related: [semantic recovery](../architecture/SEMANTIC-RECOVERY.md) · [pipeline](../architecture/PIPELINE.md) ·
-[targets](../architecture/TARGETS.md) · [ADR 0301](0301-capability-levels.md).
+[targets](../architecture/TARGETS.md) · [ADR 0302](0302-capability-levels.md).

@@ -1,4 +1,4 @@
-# ADR 0301 — Six capability levels: representable, native, legalizable, profitable, feasible, observable
+# ADR 0302 — Six capability levels: representable, native, legalizable, profitable, feasible, observable
 
 Area: legalization
 
