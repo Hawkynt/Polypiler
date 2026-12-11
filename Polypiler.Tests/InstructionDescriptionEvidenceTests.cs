@@ -13,7 +13,7 @@ namespace Polypiler.Tests;
 [TestFixture]
 public sealed class InstructionDescriptionEvidenceTests {
 
-  private static string[][] Rows() => [.. Read("docs/adr/evidence/0500/agreement.tsv").Split('\n', StringSplitOptions.RemoveEmptyEntries).Skip(1).Select(line => line.Split('\t'))];
+  private static string[][] Rows() => [.. Read("docs/adr/evidence/0500/agreement.tsv").ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries).Skip(1).Select(line => line.Split('\t'))];
 
   private static bool Agrees(string[] row)
     => row[3] == "agree" && row[4] == "agree" && (row[5].StartsWith("n/a", StringComparison.Ordinal) || row[5] == "200/200") && row[6] is "200/200" or "100/100";

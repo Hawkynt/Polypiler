@@ -26,7 +26,7 @@ public sealed class AdrInstructionDescriptionsSteps(ScenarioWorkspace workspace)
 
   /// <summary>The record exists and states its area.</summary>
   [Given("^docs/adr holds the record with \"([^\"]+)\"$")]
-  public void RecordWithArea(string area) => Assert.That(Read(Record), Does.Contain("\n" + area + "\n"));
+  public void RecordWithArea(string area) => Assert.That(Read(Record).ReplaceLineEndings("\n"), Does.Contain("\n" + area + "\n"));
 
   /// <summary>Checks the numbering of every record of the repository.</summary>
   [When("^AdrNumbering.Check runs over the (repository|fixture)$")]
@@ -39,7 +39,7 @@ public sealed class AdrInstructionDescriptionsSteps(ScenarioWorkspace workspace)
   /// <summary>One row per documented opcode, in opcode order, each with the four results.</summary>
   [Then("^its evidence folder lists all (\\d+) documented 6502 opcodes with agreement results$")]
   public void AgreementTable(int count) {
-    var rows = Read("docs/adr/evidence/0500/agreement.tsv").Split('\n', StringSplitOptions.RemoveEmptyEntries).Skip(1).Select(line => line.Split('\t')).ToList();
+    var rows = Read("docs/adr/evidence/0500/agreement.tsv").ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries).Skip(1).Select(line => line.Split('\t')).ToList();
     Assert.That(rows, Has.Count.EqualTo(count));
     Assert.That(rows.Select(row => row[0]), Is.EqualTo(OpcodeTable.Documented.Select(info => $"0x{info.Opcode:X2}")));
     Assert.That(rows.Select(row => row[1]), Is.EqualTo(OpcodeTable.Documented.Select(info => info.Mnemonic.ToString())));
