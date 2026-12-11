@@ -503,6 +503,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY3645](PLY3645.md) | warning | — | `<count> byte(s) follow the load module and are kept as an overlay` | #1657 |
 | [PLY3646](PLY3646.md) | error | 4 (InvalidSource) | `invalid DOS COM file: <reason>` | FMT-DOS-COM-READER |
 | [PLY3647](PLY3647.md) | error | 3 (UnsupportedConstruct) | `<segment>:<offset>: <construct> is outside the DOS COM exit-status recovery profile` | #1651 |
+| [PLY3648](PLY3648.md) | error | 3 (UnsupportedConstruct) | `entry '<name>': <reason>; the DOS COM exit profile emits only a parameterless entry that returns one i32 literal from 0 to 255` | #1652 |
 
 ## PLY3700–PLY3799 · x86
 

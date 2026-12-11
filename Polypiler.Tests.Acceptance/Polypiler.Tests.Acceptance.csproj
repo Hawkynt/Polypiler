@@ -76,6 +76,7 @@
     <ProjectReference Include="..\Polypiler.Core.Analysis\Polypiler.Core.Analysis.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Backends.Cpp\Polypiler.Core.Backends.Cpp.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Backends.CSharp\Polypiler.Core.Backends.CSharp.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Backends.DosCom\Polypiler.Core.Backends.DosCom.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Backends.Jvm\Polypiler.Core.Backends.Jvm.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Backends.Kotlin\Polypiler.Core.Backends.Kotlin.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Backends.Msil\Polypiler.Core.Backends.Msil.csproj" />

@@ -58,6 +58,35 @@ dotnet test Polypiler.Tests.Acceptance -c Release \
   --filter 'FullyQualifiedName~RecoverADOSCOMProcessStatusToPythonFeature|FullyQualifiedName~DosComExitNativeTests'
 ```
 
+### A Perl process status emitted as a DOS COM program
+
+`DosComExitEmitter.Emit(module, "Run")` emits the declared status of a parameterless entry as the
+five bytes `MOV AX,4Cxxh` and `INT 21h` of a COM program, `program.com`, with no header and no
+relocation. The Perl input [`RUN.PL`](../../tests/fixtures/retro/x86-16/exit-emit/RUN.PL) under the
+contract `Run.return: i32`, imported through the Perl frontend,
+
+```perl
+use strict; use warnings; sub Run { return 42; }
+```
+
+is emitted as `B8 2A 4C CD 21`, the bytes NASM assembles from
+[`EXIT.ASM`](../../tests/fixtures/retro/x86-16/exit-emit/EXIT.ASM) with `-DSTATUS=42`. The typed
+decoder and NDISASM both read them as
+
+```text
+mov ax,0x4c2a
+int byte 0x21
+```
+
+and DOS ends the process with status 42. An entry outside the profile - absent, with parameters, a
+result other than `i32`, a status computed at run time or outside 0 to 255, a reachable side effect -
+is `PLY3648`, and no file is written.
+
+```bash
+dotnet test Polypiler.Tests.Acceptance -c Release \
+  --filter 'FullyQualifiedName~EmitAPerlProcessStatusAsAn8086DOSCOMProgramFeature|FullyQualifiedName~DosComExitEmitOracleTests'
+```
+
 ## Linux ELF with one translation command
 
 The linked ELF target accepts a C# kernel with a parameterless Int32 `Run`. It produces a static
