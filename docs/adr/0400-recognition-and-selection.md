@@ -51,8 +51,9 @@ The rules of the `Rules` stage see the function, its facts, the prover and the c
 - `RuleTarget.Native` leaves `RuleContext`. So does `RuleContext.Lacks`, its only caller. The
   `Legalized` probe moves to the capability query of [#2200](https://github.com/Hawkynt/Polypiler/issues/2200)
   (`Polypiler.Core.Legalize`); it answers the level *Native* of ADR 0302.
-- [#2196](https://github.com/Hawkynt/Polypiler/issues/2196) removes the gate. Until then `RuleTarget.Legalized`
-  delegates to the query.
+- [#2196](https://github.com/Hawkynt/Polypiler/issues/2196) removes the gate. Until then `translate` gives
+  the rules the query's Native answers. `Polypiler.Core.Recognize` cannot reference the query, so
+  `RuleTarget.Legalized` stays beside it as the probe its answers are compared with.
 - `RuleTarget.RemainderFromQuotient` is a cost question, not a capability. It moves to selection once
   a cost profile prices division against multiply-and-subtract. Until then it is the only answer left
   in `RuleTarget`, the cost-only remainder #2196 keeps.
@@ -148,7 +149,7 @@ legality. This record does not change step C.
 | Issue | What it does under this record |
 | --- | --- |
 | [#2194](https://github.com/Hawkynt/Polypiler/issues/2194) | the alternative nodes, their verifier, interpreter and format; the original recorded where a replacement is committed; backends refuse an alternative |
-| [#2200](https://github.com/Hawkynt/Polypiler/issues/2200) | the probe moves to `BackendCapabilityQuery`; `RuleTarget.Legalized` delegates |
+| [#2200](https://github.com/Hawkynt/Polypiler/issues/2200) | the probe moves to `BackendCapabilityQuery`, which `translate` asks; `RuleTarget.Legalized` is what it is compared with |
 | [#2195](https://github.com/Hawkynt/Polypiler/issues/2195) | `ImplementationSelection` in every backend's `Lower`; the selection remarks |
 | [#2196](https://github.com/Hawkynt/Polypiler/issues/2196) | `RuleContext.Lacks` and `RuleTarget.Native` leave the `Rules` stage; rule tests need no profile |
 | [#2162](https://github.com/Hawkynt/Polypiler/issues/2162) | step C unchanged; its sweeps select through the second `Lower` |
