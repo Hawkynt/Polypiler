@@ -165,7 +165,8 @@ public static class IrPurity {
     IrConditional or IrVariantOf or IrVariantTagOf or IrUnionOf or IrUnionTagOf => true,
     IrVariantValue value => value.IsTested,
     IrUnionValue value => value.IsTested,
-    IrIntrinsic { Op: IrIntrinsicOp.ToInt32 or IrIntrinsicOp.ToUint32 } => true,
+    // A bit cast keeps every bit and has a result for every operand (#375); its validated form traps.
+    IrIntrinsic { Op: IrIntrinsicOp.ToInt32 or IrIntrinsicOp.ToUint32 or IrIntrinsicOp.BitCast } => true,
     IrIntrinsic { Op: IrIntrinsicOp.TestBit or IrIntrinsicOp.SetBit or IrIntrinsicOp.ClearBit or IrIntrinsicOp.ToggleBit, Arguments: [{ Type.IsInteger: true } value, var position] }
       => IsPosition(position, value.Type.Bits),
     IrIntrinsic intrinsic => intrinsic.Arguments.Count > 0 && intrinsic.Arguments[0].Type.IsInteger && _total.Contains(intrinsic.Op),

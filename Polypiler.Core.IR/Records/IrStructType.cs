@@ -97,15 +97,28 @@ public sealed class IrStructType : IrTypeDeclaration {
 
   /// <summary>
   /// Whether the type has a default value: every field zero, false, or the default of its own
-  /// struct. A field that is an array has none, because the IR has no array that is not there. Asked
-  /// of a struct that contains itself, which the verifier refuses, it does not end.
+  /// struct. A field that is an array has none, because the IR has no array that is not there; an overlay
+  /// union always has one, all its bytes 0. Asked of a struct that contains itself, which the verifier
+  /// refuses, it does not end.
   /// </summary>
-  public bool HasDefault => this.Fields.All(member => member.Type.Declaration is IrStructType nested ? nested.HasDefault : !member.Type.IsArray && !member.Type.IsString);
+  public bool HasDefault => this.Overlay is not null || this.Fields.All(member => member.Type.Declaration is IrStructType nested ? nested.HasDefault : !member.Type.IsArray && !member.Type.IsString);
 
   /// <summary>
   /// The layout the source states for a struct that crosses the boundary of a foreign function (#1332), or
   /// <see langword="null"/> for none: the runtime's own.
   /// </summary>
   public IrStructLayout? Layout { get; init; }
+
+  /// <summary>
+  /// What makes the struct an overlay union (#375), or <see langword="null"/> for a struct: every field then starts
+  /// at the first byte, a store to one changes the bytes every other reads, and the struct is made only by its
+  /// default and written field by field.
+  /// </summary>
+  public IrOverlay? Overlay { get => this._overlay; init => this._overlay = value; }
+
+  private IrOverlay? _overlay;
+
+  /// <summary>Makes the struct an overlay union after it was made, as the reader of the module format finds the overlay after the declarations.</summary>
+  internal void Overlaid(IrOverlay overlay) => this._overlay = overlay;
 
 }

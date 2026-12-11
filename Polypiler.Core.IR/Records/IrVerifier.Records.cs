@@ -132,12 +132,15 @@ public static partial class IrVerifier {
       return false;
     }
 
-    /// <summary>Whether no struct a value of a struct consists of, itself included, has a field of an array type.</summary>
+    /// <summary>
+    /// Whether no struct a value of a struct consists of, itself included, has a field of an array type; an overlay
+    /// union keeps its arrays in its own bytes, all 0 by default.
+    /// </summary>
     public bool HasDefault(IrStructType type) {
       var seen = new HashSet<IrStructType>(ReferenceEqualityComparer.Instance) { type };
       var pending = new Stack<IrStructType>([type]);
       while (pending.TryPop(out var current))
-        foreach (var field in current.Fields) {
+        foreach (var field in current.Overlay is null ? current.Fields : []) {
           if (field.Type.IsArray || field.Type.IsString)
             return false;
 

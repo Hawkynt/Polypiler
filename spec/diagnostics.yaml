@@ -869,6 +869,33 @@ codes:
     area: ir
     owner: IR-INTERP
     surfaces: "ExecutionResult.Diagnostics of IrInterpreter.Run, outcome Aborted, never thrown, when an evaluator reports an access outside its region (EvaluationContext.OutOfBounds) under InterpreterOptions.Bounds = CheckAll; under Contract the access behaves as its contract says"
+  - code: PLY0159
+    severity: error
+    exit: InvalidSource
+    title: bit cast of two widths
+    message: "'<operation>' from <type> (<bits> bits) to <type> (<bits> bits): widths differ"
+    rule: ir.overlay.width
+    area: ir
+    owner: "#375"
+    surfaces: "IrVerifier.Verify, for a BitCast or BitCastValidated whose operand and result take different numbers of bits in storage (a bool takes 8)"
+  - code: PLY0160
+    severity: error
+    exit: InvalidSource
+    title: overlay beyond its union
+    message: "overlay of <type> at offset <offset> exceeds the <size> bytes of '<union>'"
+    rule: ir.overlay.bounds
+    area: ir
+    owner: "#375"
+    surfaces: "IrVerifier.Verify, for a field of an overlay union that takes more bytes than the size the union states; at run time a PointerReinterpret whose element does not lie in its region with all its bytes traps InvalidCast"
+  - code: PLY0161
+    severity: error
+    exit: InvalidSource
+    title: overlay read refused
+    message: "'<operation>' to <type> needs [validate …]: not every bit pattern is a <type> | overlay read of <type> through <type> is not allowed under aliasing(strict-c)"
+    rule: ir.overlay.read
+    area: ir
+    owner: "#375"
+    surfaces: "IrVerifier.Verify, for a BitCast to bool or a BCD byte (BitCastValidated checks the pattern and traps InvalidCast), an overlay union field of such a type or of a pointer type (PtrToInt[expose] reads a pointer's address), and, in a module of aliasing(strict-c), a PointerLoad or PointerStore through a PointerCast or PointerReinterpret from an element of another representation that is neither a byte nor the same integer width"
   - code: PLY0172
     severity: error
     exit: InternalError

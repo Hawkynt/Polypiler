@@ -511,6 +511,10 @@ public static partial class IrInterpreter {
         case IrFieldStore store when store.Target.Type.IsObject:
           this.StoreObjectField(store, frame);
           return Flow.Next;
+        case IrFieldStore store when store.Target.Type.StructType?.Overlay is not null:
+          var union = (Record)this.Place(store.Target, frame);
+          OverlayStore(union, store.Field, store.Target.Type, this.Evaluate(store.Value, frame));
+          return Flow.Next;
         case IrFieldStore store:
           var place = (Record)this.Place(store.Target, frame);
           place.Fields[Position(store.Field, store.Target.Type)] = this.Evaluate(store.Value, frame);
@@ -581,6 +585,8 @@ public static partial class IrInterpreter {
           return program.Constants[reference.Constant];
         case IrIntrinsic intrinsic when IrPointers.IsPointerNode(intrinsic):
           return this.Pointer(intrinsic, frame)!;
+        case IrIntrinsic { Op: IrIntrinsicOp.BitCast or IrIntrinsicOp.BitCastValidated or IrIntrinsicOp.PointerReinterpret } intrinsic:
+          return this.Overlay(intrinsic, frame);
         case IrIntrinsic { Op: IrIntrinsicOp.StableSort or IrIntrinsicOp.RangeCount } intrinsic:
           return this.SequenceIntrinsic(intrinsic, frame);
         case IrIntrinsic intrinsic:
@@ -648,6 +654,8 @@ public static partial class IrInterpreter {
           return Default(value.Type.StructType!);
         case IrFieldLoad load when load.Target.Type.IsObject:
           return this.ObjectField(load, frame);
+        case IrFieldLoad load when load.Target.Type.StructType?.Overlay is not null:
+          return OverlayField((Record)this.Place(load.Target, frame), load.Field, load.Target.Type);
         case IrFieldLoad load:
           return Copied(((Record)this.Place(load.Target, frame)).Fields[Position(load.Field, load.Target.Type)]);
         case IrStructEquals equality:

@@ -57,6 +57,15 @@ public static partial class IrModuleFormat {
   /// <summary>The byte before the language of the semantics table of a module that names one (<see cref="IrModule.DynamicSemantics"/>), after the table of sources.</summary>
   private const byte SemanticsTable = 0xFC;
 
+  /// <summary>
+  /// The byte that opens the table of overlay unions (<see cref="IrStructType.Overlay"/>, #375) after the semantics
+  /// table, of a module that declares any; a module without one has none, so its bytes are those it always had.
+  /// </summary>
+  private const byte OverlayTable = 0xF8;
+
+  /// <summary>The byte before the aliasing rule of a module other than <see cref="IrAliasing.Bytes"/> (<see cref="IrModule.Aliasing"/>), last.</summary>
+  private const byte AliasingTable = 0xF7;
+
   /// <summary>The kinds of origin, as the byte before each origin says.</summary>
   private enum OriginKind : byte {
     Span, Address, Synthetic
@@ -290,6 +299,8 @@ public static partial class IrModuleFormat {
         writer.Write(SemanticsTable);
         writer.Write(language);
       }
+
+      this.Overlays(module);
     }
 
     /// <summary>The origins of a node, after <see cref="Located"/>.</summary>
@@ -1320,7 +1331,8 @@ public static partial class IrModuleFormat {
         Types = [.. this._declarations.Take(owned)], Globals = [.. this._globals], Caveats = caveats, ForeignFunctions = this.ForeignFunctions(),
         Initializer = reader.ReadBoolean() ? reader.ReadString() : null,
         Sources = this.Sources(),
-        DynamicSemantics = this.Semantics()
+        DynamicSemantics = this.Semantics(),
+        Aliasing = this.Overlays()
       };
     }
 
