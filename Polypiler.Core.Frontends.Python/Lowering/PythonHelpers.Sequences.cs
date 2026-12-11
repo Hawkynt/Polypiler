@@ -176,6 +176,27 @@ internal sealed partial class PythonHelpers {
       return Function(name, listType.Element!, [l, i], [], [.. Normalised(i, Count(Ref(l)), "list index out of range"), Return(Get(Ref(l), Convert(IrType.I32, Ref(i)), listType.Element!))]);
     });
 
+  /// <summary><c>t[i]</c> of a tuple of any length (#780): as an index of a list, with the tuple's <c>IndexError</c>.</summary>
+  public IrCall TupleGet(IrExpr tuple, IrExpr index, IrType tupleType)
+    => this.Call($"PyTupleGet_{Name(tupleType)}", tupleType.Element!, [tuple, index], name => {
+      var (t, i) = (Local("tuple", tupleType), Local("index", IrType.I64));
+      return Function(name, tupleType.Element!, [t, i], [], [.. Normalised(i, Count(Ref(t)), "tuple index out of range"), Return(Get(Ref(t), Convert(IrType.I32, Ref(i)), tupleType.Element!))]);
+    });
+
+  /// <summary>
+  /// The length of a tuple of any length that <c>a, b = t</c> takes apart into <paramref name="expected"/>
+  /// names (#780): another raises CPython's <c>ValueError</c>, naming both counts.
+  /// </summary>
+  public IrCall UnpackCount(IrExpr count, int expected)
+    => this.Call($"PyUnpackCount_{expected}", IrType.Void, [count], name => {
+      var n = Local("count", IrType.I32);
+      IrStmt Raise(string text) => new IrThrow(new IrNew(IrType.Object(IrExceptionClass.ArgumentException), IrExceptionClass.Constructor(IrExceptionClass.ArgumentException, 1),
+        [Intrinsic(IrIntrinsicOp.StrConcat, IrType.String, new IrStrConst($"{text} values to unpack (expected {expected}, got "), Intrinsic(IrIntrinsicOp.FormatEcma, IrType.String, Ref(n)), new IrStrConst(")"))]));
+      return Function(name, IrType.Void, [n], [],
+        If(Less(Ref(n), Int32(expected)), Raise("not enough")),
+        If(Binary(IrBinaryOp.Greater, Ref(n), Int32(expected)), Raise("too many")));
+    });
+
   /// <summary><c>a[i] = v</c> of a list.</summary>
   public IrCall ListSet(IrExpr list, IrExpr index, IrExpr value, IrType listType)
     => this.Call($"PyListSet_{Name(listType)}", IrType.Void, [list, index, value], name => {

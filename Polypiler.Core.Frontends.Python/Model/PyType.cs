@@ -100,7 +100,15 @@ internal enum PyKind {
   /// held as the kind of the sequence it holds - <see cref="SequenceKinds"/> - and the one list it is,
   /// so that a list keeps its identity. Every read dispatches on the kind; nothing writes through it.
   /// </summary>
-  SequenceOf
+  SequenceOf,
+
+  /// <summary>
+  /// A tuple of any length whose items have one type, <c>tuple[T, ...]</c> (#780): a list of the IR
+  /// that nothing writes. It reads as a tuple - its length, an index with the tuple's
+  /// <c>IndexError</c>, slices that are tuples again, iteration, <c>in</c> and <c>==</c> - and never
+  /// passes for a list.
+  /// </summary>
+  TupleOf
 
 }
 
@@ -232,6 +240,8 @@ internal sealed class PyType : IEquatable<PyType> {
 
   /// <summary>A place that a list and a range of elements of a type reach (#2170).</summary>
   public static PyType SequenceOf(PyType element) => new(PyKind.SequenceOf, element);
+  /// <summary>A tuple of any length whose items have one type, <c>tuple[T, ...]</c> (#780).</summary>
+  public static PyType TupleOf(PyType element) => new(PyKind.TupleOf, element);
 
   /// <summary>A table of numbers of the module.</summary>
   public static PyType Table(PyType element) => new(PyKind.Table, element);
@@ -268,7 +278,7 @@ internal sealed class PyType : IEquatable<PyType> {
   public bool IsBytes => this.Kind is PyKind.Bytes or PyKind.ByteArray;
 
   /// <summary>Whether a value of the type is a sequence read by index: a list, a tuple, a str, bytes or a table.</summary>
-  public bool IsSequence => this.Kind is PyKind.List or PyKind.Str or PyKind.Bytes or PyKind.ByteArray or PyKind.Table or PyKind.Tuple;
+  public bool IsSequence => this.Kind is PyKind.List or PyKind.Str or PyKind.Bytes or PyKind.ByteArray or PyKind.Table or PyKind.Tuple or PyKind.TupleOf;
 
   /// <summary>Whether the type, or a type inside it, is not known yet.</summary>
   public bool IsIncomplete => this.Kind == PyKind.Unknown || (this.Element?.IsIncomplete ?? false) || (this.Key?.IsIncomplete ?? false) || this.Items.Any(item => item.IsIncomplete);
@@ -308,6 +318,7 @@ internal sealed class PyType : IEquatable<PyType> {
     PyKind.Iterator => $"Iterator[{this.Element}]",
     PyKind.Cursor => $"iter[{this.Element}]",
     PyKind.Range => "range",
+    PyKind.TupleOf => $"tuple[{this.Element}, ...]",
     PyKind.Table => $"tuple[{this.Element}, ...]",
     PyKind.Dict => $"dict[{this.Key}, {this.Element}]",
     PyKind.Set => $"{(this.IsFrozen ? "frozenset" : "set")}[{this.Element}]",
@@ -341,6 +352,8 @@ internal static class PyTypes {
     PyKind.Bytes or PyKind.ByteArray => IrType.Array(IrType.U8),
     PyKind.List => IrType.List(Ir(type.Element!)),
     PyKind.Tuple => Tuples.Of(type),
+    // A tuple of any length is a list nothing writes (#780).
+    PyKind.TupleOf => IrType.List(Ir(type.Element!)),
     PyKind.Object => type.Class!.Reference,
     PyKind.Enum => type.Class!.EnumType!.Type,
     PyKind.Optional => IsReference(type.Element!) ? Ir(type.Element!) : IrType.Optional(Held(type.Element!)),
@@ -425,6 +438,12 @@ internal static class PyTypes {
     if (SequenceElement(first) is { } left && SequenceElement(second) is { } right && (first.Kind != second.Kind || first.Kind == PyKind.SequenceOf))
       return Exact(left, right) is { } shared ? PyType.SequenceOf(shared) : null;
 
+    // A tuple whose items have one type joins a tuple of any length of that type (#780).
+    if (first.Kind == PyKind.Tuple && second.Kind == PyKind.TupleOf || first.Kind == PyKind.TupleOf && second.Kind == PyKind.Tuple) {
+      var (fixedLength, any) = first.Kind == PyKind.Tuple ? (first, second) : (second, first);
+      return fixedLength.Items.All(item => item == any.Element) ? any : null;
+    }
+
     if (first.Kind != second.Kind)
       return null;
 
@@ -433,10 +452,11 @@ internal static class PyTypes {
       return first.Class!.Lineage.FirstOrDefault(second.Class!.DerivesFrom) is { } common ? PyType.Object(common) : null;
 
     switch (first.Kind) {
-      case PyKind.List or PyKind.Iterator or PyKind.Table or PyKind.Cursor:
+      case PyKind.List or PyKind.Iterator or PyKind.Table or PyKind.Cursor or PyKind.TupleOf:
         // Elements are never converted: a list of int is no list of float.
         return Exact(first.Element!, second.Element!) is { } element ? first.Kind switch {
           PyKind.List => PyType.List(element),
+          PyKind.TupleOf => PyType.TupleOf(element),
           PyKind.Iterator => PyType.Iterator(element),
           PyKind.Cursor => PyType.Cursor(element),
           _ => PyType.Table(element)

@@ -219,6 +219,7 @@ The IR is typed, so the frontend gives every value a static type:
 | `list[T]` | `list<T>`, a reference with an identity |
 | `tuple[A, B]` of numbers, bytes, enum members and such tuples, a number or `bool` also `\| None` (#1972) | a read-only struct |
 | `tuple[A, B]` holding anything else (#2107): a str, an object, a list, dict or set, an optional value, a variant | a class of read-only fields, one per position |
+| `tuple[T, ...]`, a tuple of any length whose items have one type (#780) | a `list<T>` nothing writes |
 | a class of the module | a class, sealed unless a class of the module derives from it; `T \| None` of it a reference that may be `null` |
 | an `Enum` or `IntEnum` | an enum of `i64` |
 | `T \| None`, `Optional[T]` of a number or tuple | `T?` |
@@ -342,8 +343,18 @@ CPython are described under [semantics tables](../reference/variants.md#semantic
   never raise, except `ValueError` for a zero step; the result is new. A slice of a tuple whose
   bounds and step are constants (#780) is a new tuple of the items at the positions
   `slice.indices` gives for its known length (`t[1:]`, `t[::-1]`, `t[-2:]`), the tuple evaluated
-  once; a step of zero raises `ValueError` (`slice step cannot be zero`) when the slice runs, and
-  bounds that are not constants are `PLY1821` (`its bounds are not known at compile time`). Slice assignment and deletion are `PLY1821`.
+  once; a step of zero raises `ValueError` (`slice step cannot be zero`) when the slice runs. With
+  bounds known only when it runs, a tuple whose items have one type becomes a tuple of any length;
+  one of items of several types is `PLY1821` (`its bounds are not known at compile time`).
+- A **tuple of any length** whose items have one type, `tuple[T, ...]` (#780), comes from that hint,
+  from `tuple(x)` of any iterable (a list, a range, a generator, a str) and from such a slice; a
+  tuple of a known length whose items have its type joins it. It reads as a tuple: `len`, an index
+  from either end (`IndexError: tuple index out of range`), slices that are tuples again,
+  iteration, `in`, its truth, `==` (also against a tuple of a known length), `min`, `max`,
+  `sorted`, `sum`, and `str`/`repr` as `(1, 2)`, `(1,)` and `()`. `a, b = t` checks its length
+  when it runs: `ValueError: not enough values to unpack (expected 2, got 1)` or `too many values
+  to unpack (expected 2, got 3)`. It never passes for a list - a list where one is declared, a
+  name both reach, `append` and a store into it are refused - and a starred target stays refused. Slice assignment and deletion are `PLY1821`.
 - **`+` and `*`** make new sequences; `[[0] * w] * h` repeats the same row, a comprehension makes
   distinct ones. `b = a` aliases, `a[:]`, `list(a)` and `a.copy()` copy.
 - **Methods**: `append`, `pop()` (`IndexError` when empty), `extend` (of the elements the argument has

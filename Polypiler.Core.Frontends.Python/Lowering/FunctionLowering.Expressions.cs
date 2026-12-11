@@ -176,6 +176,13 @@ internal sealed partial class FunctionLowering {
     if (value.Type == type || (value.Type.IsIncomplete && value.Value.Type == PyTypes.Ir(type)))
       return value.Value;
 
+    // A tuple whose items have one type where a tuple of any length of it is held (#780): a new list of its items.
+    if (value.Type.Kind == PyKind.Tuple && type.Kind == PyKind.TupleOf && value.Type.Items.All(item => item == type.Element)) {
+      var held = value.Type.Items.Count > 1 ? this.Kept(at, value, this._effects) : value;
+      IReadOnlyList<IrField> fields = value.Type.Items.Count == 0 ? [] : PyTypes.Ir(value.Type).Declaration!.Fields;
+      return this.ListOf([.. fields.Select(field => Fit(new IrFieldLoad(held.Value, field), PyTypes.Ir(type.Element!)))], type);
+    }
+
     // An object where one of its base is held (#1933), an exception where one of its base exception is
     // (#2116): a reference to it is one to the base.
     if (value.Type.Kind == PyKind.Object && type.Kind == PyKind.Object && PyTypes.Upcasts(value.Type.Class!) && value.Type.Class!.DerivesFrom(type.Class!))
@@ -271,7 +278,7 @@ internal sealed partial class FunctionLowering {
         return Binary(IrBinaryOp.NotEqual, value.Value, Float(0));
       case PyKind.Int:
         return Binary(IrBinaryOp.NotEqual, value.Value, Big(0));
-      case PyKind.Str or PyKind.List or PyKind.Bytes or PyKind.ByteArray or PyKind.Table or PyKind.Dict or PyKind.Set:
+      case PyKind.Str or PyKind.List or PyKind.TupleOf or PyKind.Bytes or PyKind.ByteArray or PyKind.Table or PyKind.Dict or PyKind.Set:
         return Binary(IrBinaryOp.NotEqual, this.Length32(value), Int32(0));
       case PyKind.Enum when value.Type.Class!.Kind == ClassKind.IntEnum:
         return Binary(IrBinaryOp.NotEqual, Convert(IrType.I64, value.Value), Int(0));
@@ -590,7 +597,7 @@ internal sealed partial class FunctionLowering {
       return this.Effect(this.Helpers.BytesEqual(left.Value, right.Value));
 
     // A range equals no list and no tuple, whatever their elements (#780): both are evaluated, the answer is no.
-    if (left.Type.Kind == PyKind.Range != (right.Type.Kind == PyKind.Range) && (left.Type.Kind is PyKind.List or PyKind.Tuple || right.Type.Kind is PyKind.List or PyKind.Tuple)) {
+    if (left.Type.Kind == PyKind.Range != (right.Type.Kind == PyKind.Range) && (left.Type.Kind is PyKind.List or PyKind.Tuple or PyKind.TupleOf || right.Type.Kind is PyKind.List or PyKind.Tuple or PyKind.TupleOf)) {
       this.Kept(node, left, this._effects);
       this.Kept(node, right, this._effects);
       return Bool(false);
@@ -599,6 +606,10 @@ internal sealed partial class FunctionLowering {
     // A named tuple equals the tuple of its fields (#2099).
     if (left.Type.Kind == PyKind.Tuple || right.Type.Kind == PyKind.Tuple)
       (left, right) = (this.AsTuple(left), this.AsTuple(right));
+
+    // A tuple of any length and a tuple whose items have its type compare item by item (#780).
+    if (left.Type.Kind == PyKind.TupleOf != (right.Type.Kind == PyKind.TupleOf) && PyTypes.Join(left.Type, right.Type) is { Kind: PyKind.TupleOf } joined)
+      return this.SameTypeEquality(node, this.Coerce(left, joined, node), this.Coerce(right, joined, node), joined);
 
     // A set equals a frozenset of the same elements.
     if (left.Type != right.Type && !(left.Type.Kind == PyKind.List && right.Type.Kind == PyKind.List && PyTypes.Join(left.Type, right.Type) is not null)
@@ -629,7 +640,7 @@ internal sealed partial class FunctionLowering {
       case PyKind.Optional when type.Element!.IsNumber:
         // An item of a tuple that may be None (#1972): None equals only None, a number compares by value.
         return this.Effect(this.Helpers.OptionalValueEqual(left, right, PyTypes.Ir(type), (a, b) => this.ElementEquality(node, a, b, type.Element!)));
-      case PyKind.List:
+      case PyKind.List or PyKind.TupleOf:
         return this.Effect(this.Helpers.ListEqual(left, right, PyTypes.Ir(type), (x, y) => this.ElementEquality(node, x, y, type.Element!)));
       case PyKind.Tuple:
         return this.Effect(this.Helpers.TupleEqual(left, right, PyTypes.Ir(type), (x, y) => {
@@ -720,7 +731,7 @@ internal sealed partial class FunctionLowering {
         return this.Effect(this.Helpers.RangeContains(this.Integer(this.Plain(element, node)).Item1, sequence.Value));
       case PyKind.SequenceOf when ExpressionTypes.Value(element.Type) is { Kind: PyKind.Int or PyKind.Bool }:
         return this.Effect(this.Helpers.SequenceContains(this.Integer(this.Plain(element, node)).Item1, sequence.Value, PyTypes.Ir(sequence.Type)));
-      case PyKind.List or PyKind.Table:
+      case PyKind.List or PyKind.TupleOf or PyKind.Table:
         var type = sequence.Type.Element!;
         var probe = this.Coerce(element, type, node);
         if (type.Kind == PyKind.Float)

@@ -62,7 +62,7 @@ internal sealed partial class FunctionLowering {
       PyKind.Object => this.Each(target, (this.Sequence(iterable, sequence), PyType.Iterator(ExpressionTypes.Element(sequence.Type)!)), body),
       PyKind.Str => this.CodePoints(target, sequence, body),
       PyKind.File => this.Lines(target, sequence, body),
-      PyKind.List or PyKind.Tuple or PyKind.Bytes or PyKind.ByteArray or PyKind.Table => this.Indexed(target, sequence, body),
+      PyKind.List or PyKind.TupleOf or PyKind.Tuple or PyKind.Bytes or PyKind.ByteArray or PyKind.Table => this.Indexed(target, sequence, body),
       _ => throw this.Refuse(iterable, PythonFrontend.UnsupportedIterationDescriptor, $"iteration over '{this.Quote(iterable)}' of the type {sequence.Type} is not supported")
     };
   }

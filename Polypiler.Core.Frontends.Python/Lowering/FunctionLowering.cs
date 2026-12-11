@@ -428,6 +428,9 @@ internal sealed partial class FunctionLowering {
       return setup;
     }
 
+    if (tuple.Type.Kind == PyKind.TupleOf)
+      return this.UnpackAnyLength(names, tuple);
+
     if (tuple.Type.Kind != PyKind.Tuple || tuple.Type.Items.Count != names.Count)
       throw this.Unsupported(value, $"unpacking {this.Quote(value)} of the type {tuple.Type} into {names.Count} names");
 
@@ -436,6 +439,22 @@ internal sealed partial class FunctionLowering {
     result.Add(new IrDeclare(held, tuple.Value));
     for (var index = 0; index < names.Count; ++index)
       result.AddRange(this.Store(names[index], (Item(tuple, Ref(held), index), tuple.Type.Items[index])));
+
+    return result;
+  }
+
+  /// <summary>
+  /// <c>a, b = t</c> of a tuple of any length (#780): the tuple held, its length checked when it runs -
+  /// CPython's <c>ValueError</c> for too few or too many - then its items assigned in order.
+  /// </summary>
+  private IEnumerable<IrStmt> UnpackAnyLength(IReadOnlyList<PyNode> names, (IrExpr Value, PyType Type) tuple) {
+    var held = this.Fresh("unpacked", tuple.Value.Type);
+    var result = new List<IrStmt> {
+      new IrDeclare(held, tuple.Value),
+      new IrExprStmt(this.Effect(this.Helpers.UnpackCount(new IrCollection(IrCollectionOp.ListCount, IrType.I32, [Ref(held)]), names.Count)))
+    };
+    for (var index = 0; index < names.Count; ++index)
+      result.AddRange(this.Store(names[index], (new IrCollection(IrCollectionOp.ListGet, PyTypes.Ir(tuple.Type.Element!), [Ref(held), Int32(index)]), tuple.Type.Element!)));
 
     return result;
   }
