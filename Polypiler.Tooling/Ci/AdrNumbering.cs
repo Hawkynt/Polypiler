@@ -14,12 +14,16 @@ namespace Polypiler.Tooling.Ci;
 /// the block of the area its line <c>Area: &lt;area&gt;</c> names, and is listed in the index
 /// <c>docs/adr/README.md</c>, which lists no record that does not exist. A record whose header says
 /// <c>Supersedes: ADR &lt;n&gt;</c> or <c>Supersedes in part: ADR &lt;n&gt;</c> names a record that exists, and
-/// the index row of that record says <c>superseded by</c> or <c>superseded in part by</c> it.
+/// the index row of that record says <c>superseded by</c> or <c>superseded in part by</c> it. Every folder of
+/// <c>docs/adr/evidence</c> is named after the number of a record that exists, and holds that record's evidence.
 /// </summary>
 public static partial class AdrNumbering {
 
   /// <summary>The folder of the records, relative to the repository root.</summary>
   public const string Folder = "docs/adr";
+
+  /// <summary>The folder of the evidence of the records, relative to the repository root: one folder per record, named after its number.</summary>
+  public const string Evidence = "docs/adr/evidence";
 
   /// <summary>The index of the records, relative to the repository root.</summary>
   public const string Index = "docs/adr/README.md";
@@ -94,6 +98,7 @@ public static partial class AdrNumbering {
       problems.Add(CiDiagnostics.InconsistentWith($"{Index} lists {file}, which does not exist"));
 
     problems.AddRange(SupersessionProblems(supersessions, records, indexText));
+    problems.AddRange(EvidenceProblems(Path.Combine(root, Evidence), records));
     return problems;
   }
 
@@ -130,6 +135,22 @@ public static partial class AdrNumbering {
         yield return CiDiagnostics.InconsistentWith($"{claim}, but {superseded:D4}'s index row does not say so");
     }
   }
+
+  private static IEnumerable<Diagnostic> EvidenceProblems(string folder, IReadOnlyCollection<(int Number, string File)> records) {
+    if (!Directory.Exists(folder))
+      yield break;
+    foreach (var file in Directory.GetFiles(folder).Select(Path.GetFileName).Order(StringComparer.Ordinal))
+      yield return CiDiagnostics.InconsistentWith($"{Evidence}/{file} is not in a folder named after a record");
+    foreach (var name in Directory.GetDirectories(folder).Select(Path.GetFileName).Order(StringComparer.Ordinal)) {
+      if (!EvidenceName().IsMatch(name!))
+        yield return CiDiagnostics.InconsistentWith($"{Evidence}/{name} is not named after the four-digit number of a record");
+      else if (records.All(record => record.Number != int.Parse(name!, CultureInfo.InvariantCulture)))
+        yield return CiDiagnostics.InconsistentWith($"{Evidence}/{name} holds the evidence of no record: there is no record {name}");
+    }
+  }
+
+  [GeneratedRegex(@"^\d{4}$")]
+  private static partial Regex EvidenceName();
 
   [GeneratedRegex(@"^(?<number>\d{4})-[a-z0-9]+(-[a-z0-9]+)*\.md$")]
   private static partial Regex RecordName();
