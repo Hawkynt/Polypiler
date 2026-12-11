@@ -1,0 +1,145 @@
+name: cost bench
+
+# The cost harnesses of the C# and JavaScript profiles (#2201) on the reference runners: ubuntu-latest for
+# net10.0, es5 and es2022, windows-latest for net2.0, which runs on .NET Framework 4.8 (the toolchain key
+# netfx) standing in for CLR 2.0. Each job uploads the report `polypiler-tooling cost derive` turns into
+# spec/targets/<language>/<profile>/cost.yaml; the reports a cost file cites are committed under
+# docs/benchmarks/cost/. Time is record only (ADR 0006): nothing here gates on a measured value.
+
+on:
+  push:
+    paths:
+      - tests/benchmarks/cost/**
+      - .github/workflows/cost-bench.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+jobs:
+  linux:
+    name: cost bench (${{ matrix.profile }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [net10.0, es5, es2022]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        if: matrix.profile == 'net10.0'
+        with:
+          dotnet-version: '10.0.x'
+      - name: node version of tooling/toolchains.lock
+        id: node
+        run: echo "version=$(awk '/^  node:$/{found=1} found && /version:/{gsub(/"/, "", $2); print $2; exit}' tooling/toolchains.lock)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        if: matrix.profile != 'net10.0'
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+      - name: machine
+        id: machine
+        run: |
+          cpu=$(lscpu | sed -n 's/^Model name: *//p' | head -n 1)
+          echo "text=$ImageOS $ImageVersion, $cpu" >> "$GITHUB_OUTPUT"
+          echo "run=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
+      - name: measure net10.0
+        if: matrix.profile == 'net10.0'
+        run: |
+          project="$RUNNER_TEMP/harness"
+          mkdir -p "$project" artifacts
+          cat > "$project/CostHarness.csproj" <<EOF
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup>
+              <OutputType>Exe</OutputType>
+              <TargetFramework>net10.0</TargetFramework>
+              <DefineConstants>NATIVE</DefineConstants>
+              <Optimize>true</Optimize>
+              <Nullable>disable</Nullable>
+              <ImplicitUsings>disable</ImplicitUsings>
+              <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+            </PropertyGroup>
+            <ItemGroup>
+              <Compile Include="$GITHUB_WORKSPACE/tests/benchmarks/cost/csharp/CostHarness.cs" />
+            </ItemGroup>
+          </Project>
+          EOF
+          dotnet build "$project/CostHarness.csproj" -c Release -o "$project/bin"
+          runtime=$(dotnet --list-runtimes | sed -n 's/^Microsoft.NETCore.App \([0-9.]*\) .*/\1/p' | tail -n 1)
+          dotnet "$project/bin/CostHarness.dll" "artifacts/csharp-net10.0.json" \
+            --machine "${{ steps.machine.outputs.text }}" \
+            --runtime "dotnet-sdk@$(dotnet --version), Microsoft.NETCore.App $runtime" \
+            --run "${{ steps.machine.outputs.run }}"
+      - name: measure ${{ matrix.profile }}
+        if: matrix.profile != 'net10.0'
+        run: |
+          mkdir -p artifacts
+          node "tests/benchmarks/cost/javascript/cost-${{ matrix.profile }}.js" "artifacts/javascript-${{ matrix.profile }}.json" \
+            --machine "${{ steps.machine.outputs.text }}" \
+            --runtime "node@$(node --version | sed 's/^v//'), V8" \
+            --run "${{ steps.machine.outputs.run }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cost-${{ matrix.profile }}
+          path: artifacts/*.json
+          if-no-files-found: error
+
+  windows:
+    name: cost bench (net2.0)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: machine
+        id: machine
+        run: |
+          $cpu = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name.Trim()
+          "text=$env:ImageOS $env:ImageVersion, $cpu" >> $env:GITHUB_OUTPUT
+          "run=$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID" >> $env:GITHUB_OUTPUT
+          # The toolchain key netfx: the .NET Framework of Windows PowerShell, as its probe reads it.
+          $netfx = powershell.exe -NoProfile -Command '[System.Runtime.InteropServices.RuntimeInformation]::FrameworkDescription'
+          "netfx=$netfx" >> $env:GITHUB_OUTPUT
+          Write-Output "netfx: $netfx"
+      - name: build against ref-net2-0
+        run: |
+          $lock = Get-Content tooling/toolchains.lock
+          $index = [Array]::IndexOf($lock, '  ref-net2-0:')
+          $version = ($lock[$index + 1] -replace '^\s*version:\s*"?([^"]+)"?\s*$', '$1')
+          $package = Join-Path $env:RUNNER_TEMP 'ref-net2-0'
+          Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/microsoft.netframework.referenceassemblies.net20/$version/microsoft.netframework.referenceassemblies.net20.$version.nupkg" -OutFile "$package.zip"
+          Expand-Archive "$package.zip" -DestinationPath $package
+          $reference = Join-Path $package 'build/.NETFramework/v2.0'
+          $sdk = (dotnet --list-sdks | Select-Object -Last 1) -replace '^(\S+) \[(.+)\]$', '$2/$1'
+          $out = Join-Path $env:RUNNER_TEMP 'harness'
+          New-Item -ItemType Directory -Force $out | Out-Null
+          dotnet "$sdk/Roslyn/bincore/csc.dll" -nologo -noconfig -nostdlib+ -langversion:2 -optimize+ -target:exe `
+            "-r:$reference/mscorlib.dll" "-r:$reference/System.dll" "-out:$out/CostHarness.exe" tests/benchmarks/cost/csharp/CostHarness.cs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Built for CLR 2.0; CLR 4 runs it in its place.
+          Set-Content "$out/CostHarness.exe.config" '<?xml version="1.0"?><configuration><startup><supportedRuntime version="v4.0" /></startup></configuration>'
+      - name: measure net2.0
+        run: |
+          New-Item -ItemType Directory -Force artifacts | Out-Null
+          $netfx = '${{ steps.machine.outputs.netfx }}' -replace '^\.NET Framework ', ''
+          & "$env:RUNNER_TEMP/harness/CostHarness.exe" artifacts/csharp-net2.0.json `
+            --machine '${{ steps.machine.outputs.text }}' `
+            --runtime "netfx@$netfx standing in for CLR 2.0" `
+            --run '${{ steps.machine.outputs.run }}'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cost-net2.0
+          path: artifacts/*.json
+          if-no-files-found: error
