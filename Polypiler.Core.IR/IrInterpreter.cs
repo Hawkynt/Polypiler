@@ -578,6 +578,8 @@ public static partial class IrInterpreter {
           return Flow.Return;
         case IrUsing scope:
           return this.Using(scope, frame);
+        case IrAlternativeStmt alternative:
+          return this.Alternative(alternative, frame);
         default:
           return this.ExceptionStatement(statement, frame) ?? this.SequenceStatement(statement, frame) ?? throw IrTree.Unknown(statement);
       }
@@ -613,6 +615,8 @@ public static partial class IrInterpreter {
           return Copied(Through(load.Reference, frame).Value);
         case IrStrConst text:
           return text.Value;
+        case IrAlternative alternative:
+          return this.Alternative(alternative, frame);
         case IrBigConst big:
           return big.Value;
         case IrUnary unary:
@@ -1140,10 +1144,26 @@ public static partial class IrInterpreter {
     /// <summary>The cursor the body of an iterator function runs for, which its yields hand their values to; <see langword="null"/> in any other function.</summary>
     public BodyCursor? Cursor { get; init; }
 
-    public object Get(IrLocal local) => this.Locals[local].Value!;
+    /// <summary>
+    /// The variables the two parts of an alternative left with different values (<see cref="CheckAlternatives"/>),
+    /// with how they differ: a read of one before it is written again is a mismatch; <see langword="null"/> while none is.
+    /// </summary>
+    public Dictionary<IrLocal, string>? Disputed { get; set; }
+
+    public object Get(IrLocal local) {
+      this.Touch(local);
+      return this.Locals[local].Value!;
+    }
+
+    /// <summary>Fails when the variable is disputed: the parts of an alternative left it different and the code reads it.</summary>
+    public void Touch(IrLocal local) {
+      if (this.Disputed is { } disputed && disputed.TryGetValue(local, out var difference))
+        throw new AlternativeMismatchException(difference);
+    }
 
     /// <summary>Writes a variable: the cell it has, or a new one for a variable that has none yet.</summary>
     public void Set(IrLocal local, object value) {
+      this.Disputed?.Remove(local);
       if (this.Locals.TryGetValue(local, out var cell))
         cell.Value = value;
       else
@@ -1151,7 +1171,10 @@ public static partial class IrInterpreter {
     }
 
     /// <summary>A new variable, in a cell of its own.</summary>
-    public void Declare(IrLocal local, object? value) => this.Locals[local] = new Cell(value);
+    public void Declare(IrLocal local, object? value) {
+      this.Disputed?.Remove(local);
+      this.Locals[local] = new Cell(value);
+    }
 
     /// <summary>Gives each variable a new cell that starts with the value of its old one, which a closure made before keeps.</summary>
     public void Renew(IReadOnlyList<IrLocal> variables) {

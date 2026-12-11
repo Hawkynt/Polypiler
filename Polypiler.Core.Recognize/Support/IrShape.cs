@@ -64,6 +64,7 @@ public static class IrShape {
       (IrCollection a, IrCollection b) => a.Op == b.Op && a.Type == b.Type && All(a.Arguments, b.Arguments),
       (IrSequence a, IrSequence b) => a.Op == b.Op && a.Type == b.Type && All(a.Arguments, b.Arguments),
       (IrCursor a, IrCursor b) => a.Op == b.Op && a.Type == b.Type && All(a.Arguments, b.Arguments),
+      (IrAlternative a, IrAlternative b) => Same(a.Chosen, b.Chosen) && Same(a.Original, b.Original),
       _ => false
     };
   }
@@ -188,6 +189,7 @@ public static class IrShape {
     IrUnionTagOf => new IrUnionTagOf(operands[0]),
     IrUnionValue value => value with { Value = operands[0] },
     IrRef => new IrRef(operands[0]),
+    IrAlternative => new IrAlternative(operands[0], operands[1]),
     _ => expression
   };
 

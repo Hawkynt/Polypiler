@@ -498,6 +498,7 @@ public static class IrGenerics {
       IrYieldFrom delegated => new IrYieldFrom(this.Expression(delegated.Sequence)),
       IrForEachSequence loop => new IrForEachSequence(this.Local(loop.Element), this.Expression(loop.Sequence), this.Block(loop.Body)),
       IrRefStore store => new IrRefStore(this.Local(store.Reference), this.Expression(store.Value)),
+      IrAlternativeStmt alternative => new IrAlternativeStmt(this.Block(alternative.Chosen), this.Block(alternative.Original)),
       _ => statement
     };
 
@@ -559,6 +560,7 @@ public static class IrGenerics {
         IrHost operation => operation with { Arguments = this.Expressions(operation.Arguments) },
         IrRef reference => new IrRef(this.Expression(reference.Place)),
         IrRefLoad through => new IrRefLoad(this.Local(through.Reference)),
+        IrAlternative alternative => new IrAlternative(this.Expression(alternative.Chosen), this.Expression(alternative.Original)),
         _ => expression
       };
       var result = special(expression) is { } replaced ? replaced : rebuilt;

@@ -95,7 +95,8 @@ public static partial class IrModuleFormat {
     MissingNone, MissingSome, IsMissing,
     BlockValue,
     Cursor,
-    Ref, RefLoad, RefStore
+    Ref, RefLoad, RefStore,
+    Alternative, AlternativeStmt
   }
 
   /// <summary>The kinds of declaration, as the byte after the name of a declaration says.</summary>
@@ -881,6 +882,7 @@ public static partial class IrModuleFormat {
       IrBlockValue => Tag.BlockValue,
       IrRef => Tag.Ref,
       IrRefLoad => Tag.RefLoad,
+      IrAlternative => Tag.Alternative,
       _ => throw IrTree.Unknown(expression)
     };
 
@@ -911,6 +913,7 @@ public static partial class IrModuleFormat {
       IrYieldFrom => Tag.YieldFrom,
       IrForEachSequence => Tag.ForEachSequence,
       IrRefStore => Tag.RefStore,
+      IrAlternativeStmt => Tag.AlternativeStmt,
       _ => throw IrTree.Unknown(statement)
     };
 
@@ -1143,6 +1146,10 @@ public static partial class IrModuleFormat {
           this.Node(invocation.Callee);
           this.Nodes(invocation.Arguments);
           break;
+        case IrAlternative alternative:
+          this.Node(alternative.Chosen);
+          this.Node(alternative.Original);
+          break;
         default:
           throw IrTree.Unknown(expression);
       }
@@ -1152,6 +1159,10 @@ public static partial class IrModuleFormat {
       switch (statement) {
         case IrBlock block:
           this.Nodes(block.Statements);
+          break;
+        case IrAlternativeStmt alternative:
+          this.Node(alternative.Chosen);
+          this.Node(alternative.Original);
           break;
         case IrDeclare declaration:
           this.Local(declaration.Local);
@@ -1706,12 +1717,12 @@ public static partial class IrModuleFormat {
         return Of(this._nodes, index, "node") as T ?? throw new InvalidDataException($"The node {index} is no {typeof(T).Name}.");
       }
 
-      if (tag > Tag.RefStore)
+      if (tag > Tag.AlternativeStmt)
         throw new InvalidDataException($"{(int)tag} is no kind of node.");
 
       var slot = this._nodes.Count;
       this._nodes.Add(null);
-      object node = tag >= Tag.Block && tag is not (Tag.ArraySequence or Tag.Sequence or Tag.Await or Tag.Async or Tag.ForeignCall or Tag.LastError or Tag.BigConst or Tag.VariantOf or Tag.VariantTagOf or Tag.VariantValue or Tag.UnionOf or Tag.UnionTagOf or Tag.UnionValue or Tag.Host or Tag.MissingNone or Tag.MissingSome or Tag.IsMissing or Tag.BlockValue or Tag.Cursor or Tag.Ref or Tag.RefLoad) ? this.Statement(tag) : this.Expression(tag);
+      object node = tag >= Tag.Block && tag is not (Tag.ArraySequence or Tag.Sequence or Tag.Await or Tag.Async or Tag.ForeignCall or Tag.LastError or Tag.BigConst or Tag.VariantOf or Tag.VariantTagOf or Tag.VariantValue or Tag.UnionOf or Tag.UnionTagOf or Tag.UnionValue or Tag.Host or Tag.MissingNone or Tag.MissingSome or Tag.IsMissing or Tag.BlockValue or Tag.Cursor or Tag.Ref or Tag.RefLoad or Tag.Alternative) ? this.Statement(tag) : this.Expression(tag);
       if (origins is not null)
         node = node is IrExpr expression ? expression with { Origins = origins } : (IrStmt)node with { Origins = origins };
 
@@ -1783,6 +1794,7 @@ public static partial class IrModuleFormat {
         Tag.BlockValue => new IrBlockValue(this.Node<IrBlock>(), this.Node<IrExpr>()),
         Tag.Ref => new IrRef(this.Node<IrExpr>()),
         Tag.RefLoad => new IrRefLoad(this.Local()),
+        Tag.Alternative => new IrAlternative(this.Node<IrExpr>(), this.Node<IrExpr>()),
         _ => new IrInvoke(type, this.Node<IrExpr>(), this.Nodes<IrExpr>())
       };
       return expression.Type == type ? expression : expression with { Type = type };
@@ -1849,6 +1861,7 @@ public static partial class IrModuleFormat {
       Tag.YieldFrom => new IrYieldFrom(this.Node<IrExpr>()),
       Tag.ForEachSequence => new IrForEachSequence(this.Local(), this.Node<IrExpr>(), this.Node<IrBlock>()),
       Tag.RefStore => new IrRefStore(this.Local(), this.Node<IrExpr>()),
+      Tag.AlternativeStmt => new IrAlternativeStmt(this.Node<IrBlock>(), this.Node<IrBlock>()),
       _ => new IrForEachCollection(this.Node<IrExpr>(), this.Enum<EnumerationMode>(), this.OptionalLocal(), this.OptionalLocal(), this.Node<IrBlock>())
     };
 
