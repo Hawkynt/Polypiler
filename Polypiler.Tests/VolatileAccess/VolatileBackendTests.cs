@@ -8,7 +8,6 @@ using Polypiler.Core.Backends.JavaScript;
 using Polypiler.Core.Backends.Jvm;
 using Polypiler.Core.Backends.Perl;
 using Polypiler.Core.Backends.Python;
-using Polypiler.Core.Backends.Rust;
 using Polypiler.Core.Backends.VBScript;
 using Polypiler.Core.Frontends.Cpp;
 using Polypiler.Core.IR;
@@ -17,10 +16,10 @@ using Polypiler.Tests.Backends.Cpp;
 namespace Polypiler.Tests.VolatileAccess;
 
 /// <summary>
-/// What every backend does with a volatile view (#146): C# and C++ write volatile accesses their compilers
-/// keep; every backend without a form of one refuses each volatile type by name rather than write plain
-/// accesses its compiler or runtime may merge, hoist or drop. Go, Kotlin and Visual Basic have no view at
-/// all and refuse the type already.
+/// What every backend does with a volatile view (#146): C#, C++, Rust, MSIL, the JVM from Java 9 and JavaScript
+/// from ES2017 write volatile accesses their compilers keep (VolatileTargetTests); every backend or profile
+/// without a form of one refuses each volatile type by name rather than write plain accesses its compiler or
+/// runtime may merge, hoist or drop. Go, Kotlin and Visual Basic have no view at all and refuse the type already.
 /// </summary>
 [TestFixture]
 public sealed class VolatileBackendTests {
@@ -38,8 +37,6 @@ public sealed class VolatileBackendTests {
       "PLY1152: 'volatile access through volatile span<i32>' cannot be expressed in JavaScript profile 'es2015'").SetName("Backend_JavaScriptBelowEs2017Refuses");
     yield return new TestCaseData((System.Func<IrModule, IReadOnlyList<Diagnostic>>)(module => PythonEmitter.Check(module, PythonProfile.Default)),
       $"PLY1850: type 'volatile span<i32>' has no Python representation in profile '{PythonProfile.Default.Name}'").SetName("Backend_PythonRefuses");
-    yield return new TestCaseData((System.Func<IrModule, IReadOnlyList<Diagnostic>>)(module => RustEmitter.Check(module, RustProfile.Default)),
-      "PLY1550: 'volatile access through volatile span<i32>' cannot be expressed in Rust profile 'rust2024' (in function poll)").SetName("Backend_RustRefuses");
     yield return new TestCaseData((System.Func<IrModule, IReadOnlyList<Diagnostic>>)(module => PerlEmitter.Check(module)),
       "PLY1750: type 'volatile span<i32>' has no Perl representation in profile 'perl/5'").SetName("Backend_PerlRefuses");
     yield return new TestCaseData((System.Func<IrModule, IReadOnlyList<Diagnostic>>)BatchEmitter.Check,

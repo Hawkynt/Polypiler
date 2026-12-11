@@ -184,11 +184,6 @@ public static partial class RustEmitter {
     if (problems.Count > 0)
       return problems;
 
-    // ptr::read_volatile and ptr::write_volatile are unsafe, which the crate does not write for a view yet (#146, #2048).
-    var volatiles = IrVolatileTypes.Of(module);
-    if (volatiles.Count > 0)
-      return [.. volatiles.Select(use => InexpressibleDescriptor.At($"'volatile access through {use.Type}' cannot be expressed in Rust profile '{profile.Name}' (in function {use.Function})"))];
-
     // No reference to storage is written yet: the C# frontend and the backends take them in step 2 of #1997 (ADR 0013).
     var references = IrReferences.Of(module);
     if (references.Count > 0)

@@ -1939,12 +1939,12 @@ codes:
   - code: PLY1567
     severity: error
     exit: UnsupportedConstruct
-    title: mutable overlay view without unsafe Rust
-    message: "mutable overlay view in '<function>' requires unsafe Rust; the target profile sets allowUnsafe to false"
+    title: mutable overlay view or volatile access without unsafe Rust
+    message: "mutable overlay view in '<function>' requires unsafe Rust; the target profile sets allowUnsafe to false | volatile access in '<function>' requires unsafe Rust; the target profile sets allowUnsafe to false"
     rule: rust.backend.unsafe
     area: rust
     owner: "#460"
-    surfaces: standard error of polypiler translate --to rust, for a Reinterpret view that is written while the profile allows no unsafe code
+    surfaces: standard error of polypiler translate --to rust, for a Reinterpret view that is written, or a load or store through a volatile view (#2048), while the profile allows no unsafe code
   - code: PLY1574
     severity: error
     exit: UnsupportedConstruct
