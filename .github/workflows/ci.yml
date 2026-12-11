@@ -53,6 +53,9 @@ jobs:
           time dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release --no-build -- report capabilities --gates artifacts/gates --check
       - name: report capability-matrix --check
         run: dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release --no-build -- report capability-matrix --check
+      # The catalogue index is built from spec/catalog and must equal the committed one (PLY0902, #602).
+      - name: catalog build --check
+        run: dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release --no-build -- catalog build --check
       # The translation showcase is not checked here: it is regenerated from the build on every push and
       # after every landing (refresh-showcase.yml), and a batch of pull requests that are each current
       # alone can be stale together, which must not fail the train.

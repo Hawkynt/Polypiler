@@ -5,7 +5,7 @@ Status: implemented ([#291](https://github.com/Hawkynt/Polypiler/issues/291)). T
 
 A catalogue directory holds `index.json` and the vector files it names. `CatalogLoader.Load`
 (`Polypiler.Catalog`) turns it into a `Catalog` of immutable `CatalogEntry` records, one per algorithm, sorted
-ordinally by ID. Building `index.json` from `spec/catalog/` is [#602](https://github.com/Hawkynt/Polypiler/issues/602);
+ordinally by ID. `index.json` is built from `spec/catalog/` by `polypiler-tooling catalog build` ([store.md](store.md), #602);
 the document format of `spec/catalog/` is in [spec/README.md](../../spec/README.md).
 
 ## Identity
