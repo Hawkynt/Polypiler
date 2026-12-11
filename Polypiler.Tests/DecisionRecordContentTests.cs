@@ -7,7 +7,8 @@ namespace Polypiler.Tests;
 
 /// <summary>
 /// The content the issues of the decision records demand beyond their numbering: one worked example per
-/// dependence kind in ADR 0016 (#2214) and one example per fact status in ADR 0200 (#2219). Test design 4 of each.
+/// dependence kind in ADR 0016 (#2214), one example per fact status in ADR 0200 (#2219), and every
+/// evidence class in the table of the verification chain (#2239). Test design 4 of each.
 /// </summary>
 [TestFixture]
 public sealed class DecisionRecordContentTests {
@@ -38,5 +39,21 @@ public sealed class DecisionRecordContentTests {
   [TestCase("Hypothesised")]
   public void FactConfidence_HasAnExamplePerStatus(string status)
     => Assert.That(Labels("docs/adr/0200-fact-confidence.md", "5. Examples"), Has.Some.StartsWith($"`{status}`"));
+
+  [TestCase("tested")]
+  [TestCase("bounded-checked")]
+  [TestCase("proved")]
+  public void VerificationChain_UsesEveryEvidenceClass(string evidenceClass)
+    => Assert.That(VerificationChainRows(Read("docs/quality/VERIFICATION.md")).Select(row => row["Evidence class"]), Does.Contain(evidenceClass));
+
+  [Test]
+  public void VerificationChain_WithoutSection_HasNoRows()
+    => Assert.That(VerificationChainRows("# Guide\n\n## Other\n\n| Boundary | Check | Evidence class |\n| --- | --- | --- |\n| a | b | tested |\n"), Is.Empty);
+
+  [Test]
+  public void VerificationChain_RowWithoutCheck_IsNamed()
+    => Assert.That(
+      VerificationChainErrors("## Verification chain\n\n| Boundary | Check | Evidence class |\n| --- | --- | --- |\n| a→b | — | proved |\n| c→d | x | weak |\n\nAfter.\n\n| Boundary | Check | Evidence class |\n| --- | --- | --- |\n| e→f | | |\n"),
+      Is.EqualTo(new[] { "row 'a→b' names no check", "row 'c→d' names no evidence class" }));
 
 }
