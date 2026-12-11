@@ -79,8 +79,7 @@ public sealed class PythonCallbackValueTests {
     }
   }
 
-  /// <summary>A lambda with a default, a shadowed built-in, a bound method on a receiver that can change, and a function value passed where no callback is taken stay refused.</summary>
-  [TestCase("def apply(g, v: int) -> int:\n    return g(v)\n\ndef f(n: int) -> int:\n    return apply(lambda x, y=1: x + y, n)\n")]
+  /// <summary>A shadowed built-in, a bound method on a receiver that can change, and a function value passed where no callback is taken stay refused.</summary>
   [TestCase("def f(n: int) -> int:\n    len = 3\n    return sorted([n], key=len)[0]\n")]
   [TestCase("def f(n: int) -> int:\n    order = [3, 1, 2]\n    ys = sorted([1, 2, 3], key=order.index)\n    order = [1]\n    return ys[0]\n")]
   [TestCase("class Box:\n    def __init__(self) -> None:\n        self.items: list[int] = []\n\n    def fill(self, n: int) -> int:\n        return len(list(map(self.items.count, [n])))\n")]

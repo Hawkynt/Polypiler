@@ -615,6 +615,14 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
         case "Attribute":
           this.Attribute(node, scope);
           break;
+        case "Lambda":
+          // A parameter with a default holds its default too (#2065): the last parameters take the defaults.
+          var parameters = node.Node("args")!;
+          var defaulted = parameters.Nodes("args").TakeLast(parameters.Nodes("defaults").Count);
+          foreach (var (parameter, value) in defaulted.Zip(parameters.Nodes("defaults")))
+            this.Store(null, bound[parameter], ExpressionTypes.Of(value, scope), value);
+
+          break;
       }
     }
   }
@@ -707,6 +715,30 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
       this.Store(named, first, element, applied);
   }
 
+  /// <summary>
+  /// The types a call through a value passes a lambda it can hold: an argument by position its parameter,
+  /// or one more its <c>*args</c>; one by keyword the parameter of that name, or its <c>**kwargs</c> (#2065).
+  /// </summary>
+  private void LambdaArguments(PyNode call, PyNode lambda, Scope scope) {
+    var parameters = lambda.Node("args")!;
+    var named = parameters.Nodes("args");
+    var positional = call.Nodes("args");
+    foreach (var (argument, parameter) in positional.Zip(named))
+      this.Store(null, bound[parameter], ExpressionTypes.Of(argument, scope), argument);
+
+    if (parameters.Node("vararg") is { } vararg)
+      foreach (var argument in positional.Skip(named.Count))
+        this.Store(null, bound[vararg], PyType.TupleOf(ExpressionTypes.Of(argument, scope)), argument);
+
+    foreach (var keyword in call.Nodes("keywords").Where(keyword => keyword.Text("arg") is not null)) {
+      var value = keyword.Node("value")!;
+      if (named.FirstOrDefault(parameter => parameter.Text("arg") == keyword.Text("arg")) is { } parameter)
+        this.Store(null, bound[parameter], ExpressionTypes.Of(value, scope), value);
+      else if (parameters.Node("kwarg") is { } kwarg)
+        this.Store(null, bound[kwarg], PyType.Dict(PyType.Str, ExpressionTypes.Of(value, scope)), value);
+    }
+  }
+
   /// <summary>The types a call of a function of the import passes its parameters without a hint.</summary>
   private void Arguments(PyNode call, Scope scope) {
     // A call through a callback parameter passes its arguments to every function the parameter can hold (#1911).
@@ -723,8 +755,7 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
       }
 
       foreach (var lambda in value.Lambdas)
-        foreach (var (argument, parameter) in call.Nodes("args").Zip(lambda.Node("args")!.Nodes("args")))
-          this.Store(null, bound[parameter], ExpressionTypes.Of(argument, scope), argument);
+        this.LambdaArguments(call, lambda, scope);
 
       return;
     }

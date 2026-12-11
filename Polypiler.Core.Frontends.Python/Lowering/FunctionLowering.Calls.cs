@@ -127,10 +127,94 @@ internal sealed partial class FunctionLowering {
   private (IrExpr, PyType) CallThrough(PyNode call, Variable callback)
     => this.Invoke(call, Ref(this.Local(callback)), callback.Type);
 
+  /// <summary>
+  /// A call through a value of a function with defaults, <c>*args</c> or <c>**kwargs</c> (#2065): each argument
+  /// by position or by keyword goes to its parameter, the further ones by position into the list of its
+  /// <c>*args</c>, the further keywords into the dict of its <c>**kwargs</c>; the bits of the parameters with
+  /// defaults it gave tell the function which to take from its defaults. A call CPython answers with
+  /// <c>TypeError</c> - too many arguments, a keyword it does not take, one given twice, one missing - is
+  /// refused, as every function the value can hold raises it.
+  /// </summary>
+  private (IrExpr, PyType) InvokeVariadic(PyNode call, IrExpr callee, PyType type) {
+    var arguments = call.Nodes("args");
+    var keywords = call.Nodes("keywords");
+    string Refused(string what) => $"'{what} in {this.Quote(call)}' is not supported for functions by the Python frontend: CPython raises TypeError";
+    if (arguments.Any(argument => argument.Is("Starred")) || keywords.Any(keyword => keyword.Text("arg") is null))
+      throw this.Refuse(call, PythonFrontend.UnsupportedFunctionDescriptor, $"'* or ** in {this.Quote(call)}' is not supported for functions by the Python frontend");
+
+    if (arguments.Count > type.Items.Count && type.Rest is null)
+      throw this.Refuse(call, PythonFrontend.UnsupportedFunctionDescriptor, Refused($"{arguments.Count} arguments for a function of {type.Items.Count}"));
+
+    // The values in the order of the source, each held where several keywords could be evaluated out of it.
+    var before = this._effects;
+    (IrExpr Value, PyType Type) Given(PyNode node, PyType held) {
+      var value = (this.Coerce(this.Value(node, held), held, node), held);
+      return keywords.Count > 1 ? this.Kept(node, value, before) : value;
+    }
+
+    var slots = new IrExpr?[type.Items.Count];
+    var rest = new List<IrExpr>();
+    for (var index = 0; index < arguments.Count; ++index) {
+      if (index < slots.Length)
+        slots[index] = Given(arguments[index], type.Items[index]).Value;
+      else
+        rest.Add(Given(arguments[index], type.Rest!).Value);
+    }
+
+    var pairs = new List<IrExpr>();
+    foreach (var keyword in keywords) {
+      var name = keyword.Text("arg")!;
+      var at = type.Names.ToList().IndexOf(name);
+      if (at >= 0 && slots[at] is not null)
+        throw this.Refuse(call, PythonFrontend.UnsupportedFunctionDescriptor, Refused($"the argument {name} given twice"));
+
+      if (at >= 0) {
+        slots[at] = Given(keyword.Node("value")!, type.Items[at]).Value;
+      } else if (type.Keywords is { } kwValue) {
+        pairs.Add(new IrStrConst(name));
+        pairs.Add(Given(keyword.Node("value")!, kwValue).Value);
+      } else {
+        throw this.Refuse(call, PythonFrontend.UnsupportedFunctionDescriptor, Refused($"the keyword {name}, which no parameter takes,"));
+      }
+    }
+
+    if (System.Array.FindIndex(slots, slot => slot is null) is var missing && missing >= 0 && missing < type.Required)
+      throw this.Refuse(call, PythonFrontend.UnsupportedFunctionDescriptor, Refused($"the argument {(type.Names.Count > missing ? type.Names[missing] : missing.ToString(System.Globalization.CultureInfo.InvariantCulture))} left out"));
+
+    var values = new List<IrExpr>();
+    var bits = 0L;
+    for (var index = 0; index < slots.Length; ++index) {
+      if (slots[index] is { } slot && index >= type.Required)
+        bits |= 1L << index;
+
+      values.Add(slots[index] ?? this.Placeholder(type.Items[index]));
+    }
+
+    if (type.Rest is { } element)
+      values.Add(this.ListOf(rest, PyType.TupleOf(element)));
+
+    if (type.Keywords is { } held) {
+      var dict = PyTypes.Ir(PyType.Dict(PyType.Str, held));
+      values.Add(pairs.Count == 0 ? new IrCollection(IrCollectionOp.MapNew, dict, []) : this.Effect(this.Helpers.DictOf(pairs, dict)));
+    }
+
+    if (type.Required < type.Items.Count)
+      values.Add(new IrConst(IrType.I32, bits));
+
+    var result = type.Element!;
+    return (this.Effect(new IrInvoke(PyTypes.Ir(result), callee, values)), result);
+  }
+
+  /// <summary>The value given for a parameter a call leaves out, which the function replaces by its default before it reads it.</summary>
+  private IrExpr Placeholder(PyType type) => this.Zero(type) ?? (type.Kind == PyKind.Variant ? new IrVariantOf(IrVariantTag.Null, null) : new IrNull(PyTypes.Ir(type)));
+
   /// <summary>A call of a function value of a type: the arguments by position, each converted to the type the functions it can hold take.</summary>
   private (IrExpr, PyType) Invoke(PyNode call, IrExpr callee, PyType type) {
     if (type.Kind != PyKind.Function)
       throw this.Unsupported(call, $"{this.Quote(call)}, a call of a value of the type {type},");
+
+    if (type.IsVariadic)
+      return this.InvokeVariadic(call, callee, type);
 
     var arguments = call.Nodes("args");
     var parameters = type.Items;

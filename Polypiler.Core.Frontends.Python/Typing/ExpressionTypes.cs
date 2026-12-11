@@ -206,8 +206,24 @@ internal static class ExpressionTypes {
   /// The type of a lambda as a value (#1920), which the subset check let through only as a callback: its
   /// parameters' types, those of the calls through the parameter it is passed to, and its body's.
   /// </summary>
-  private static PyType LambdaValue(PyNode lambda, Scope scope)
-    => PyType.Function([.. lambda.Node("args")!.Nodes("args").Select(parameter => scope.Bound[parameter].Type)], Of(lambda.Node("body")!, scope), [], [lambda]);
+  private static PyType LambdaValue(PyNode lambda, Scope scope) {
+    var parameters = lambda.Node("args")!;
+    var items = parameters.Nodes("args").Select(parameter => scope.Bound[parameter].Type).ToList();
+    var result = Of(lambda.Node("body")!, scope);
+    if (Plain(parameters))
+      return PyType.Function(items, result, [], [lambda]);
+
+    // Defaults, *args and **kwargs (#2065): what a call may leave out, and the values the rest take.
+    var rest = parameters.Node("vararg") is { } vararg ? Element(scope.Bound[vararg].Type) ?? PyType.Unknown : null;
+    var keywords = parameters.Node("kwarg") is { } kwarg ? scope.Bound[kwarg].Type is { Kind: PyKind.Dict } dict ? dict.Element! : PyType.Unknown : null;
+    return PyType.Function(items, result, [], [lambda], items.Count - parameters.Nodes("defaults").Count, rest, keywords,
+      [.. parameters.Nodes("args").Select(parameter => parameter.Text("arg")!)]);
+  }
+
+  /// <summary>Whether a lambda's parameters are positional ones alone, without defaults, <c>*args</c> or <c>**kwargs</c>.</summary>
+  public static bool Plain(PyNode parameters)
+    => parameters.Nodes("defaults").Count == 0 && parameters.Node("vararg") is null && parameters.Node("kwarg") is null
+      && parameters.Nodes("posonlyargs").Count == 0 && parameters.Nodes("kwonlyargs").Count == 0;
 
   /// <summary>Whether a node is a call of the built-in <c>type</c> with one argument (#1927).</summary>
   public static bool IsTypeCall(PyNode node, Scope scope)

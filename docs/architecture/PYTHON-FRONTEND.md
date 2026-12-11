@@ -947,7 +947,15 @@ the target has standard output: C# and JavaScript on node; every other backend r
   assigned both is typed by both; a call through any expression of a function type passes its
   arguments' types to every function and lambda that can reach it. A returned nested function or
   lambda is a closure with an environment of its own per call, as Python's cells are. A call of a
-  value of another type is `PLY1802`. A generator function of the module is such a value too (#2064):
+  value of another type is `PLY1802`. A lambda value may have defaults, `*args` and `**kwargs` (#2065):
+  its defaults are evaluated once, where it is made, and held by it, so each lambda of
+  `[lambda x, k=k: x + k for k in range(3)]` keeps its own. A call through the value may leave out a
+  parameter with a default, give it by position or by keyword, give more values by position to its
+  `*args` (a `tuple[T, ...]` of the joined types) and more keywords to its `**kwargs` (a `dict[str, V]`).
+  The function type records which parameters have defaults and the call passes the bits of those it
+  gave, so the lambda the place holds fills the others from its own defaults. A call CPython answers
+  with `TypeError` (too many arguments, a keyword no parameter takes, one given twice, one left out
+  without a default) is refused by name, as are positional-only and keyword-only lambda parameters. A generator function of the module is such a value too (#2064):
   its type's result is the iterator it yields, so `g = gen if n > 2 else evens` or `[gen, evens]` joins
   two generators of one element type, and a call through it gives the iterator a direct call gives; a
   nested generator function, lifted to the module (#1883), is one as well. A lambda with defaults,
