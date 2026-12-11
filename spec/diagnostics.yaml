@@ -2809,6 +2809,42 @@ codes:
     area: go
     owner: "#690"
     surfaces: standard error of polypiler translate --to go --go-module <path>; stops emission, no file is written
+  - code: PLY2591
+    severity: error
+    exit: TargetBuildFailure
+    title: ruby rejected a file
+    message: "ruby rejected '<file>': <message>"
+    rule: ruby.runner.compile
+    area: ruby
+    owner: "#733"
+    surfaces: the diagnostics of RubyRunner.Compile, after PLY0030, when ruby -wc prints a syntax error or a warning for a file
+  - code: PLY2592
+    severity: error
+    exit: OracleFailure
+    title: Ruby driver crashed
+    message: "ruby driver exited with code <code>: <stderr>"
+    rule: ruby.runner.crash
+    area: ruby
+    owner: "#733"
+    surfaces: the diagnostics of RubyRunner for a driver that exited non-zero outside a per-call trap, such as a file that raised while it loaded or called exit!, and for a test run with no test file or no minitest summary
+  - code: PLY2594
+    severity: error
+    exit: SemanticMismatch
+    title: Ruby call differs from its vector
+    message: "call <index>: expected <values>, actual <values>"
+    rule: ruby.runner.mismatch
+    area: ruby
+    owner: "#733"
+    surfaces: RubyRunner.Explain, after the PLY0051 or PLY0052 of each vector that failed
+  - code: PLY2595
+    severity: error
+    exit: OracleFailure
+    title: Ruby driver protocol error
+    message: "<reason>"
+    rule: ruby.runner.protocol
+    area: ruby
+    owner: "#733"
+    surfaces: "the diagnostics of RubyRunner: driver output that is no image or trap line or has the wrong line count, output written by the method under test or by a file while it loads, an input image that does not fit the signature, a signature with a type the driver cannot carry (utf16, union), an export that is no defined method"
   - code: PLY2600
     severity: error
     exit: InvalidSource

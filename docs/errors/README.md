@@ -405,6 +405,15 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY2172](PLY2172.md) | error | 3 (UnsupportedConstruct) | `functions '<first>' and '<second>' collide as '<name>'` | #690 |
 | [PLY2173](PLY2173.md) | error | 3 (UnsupportedConstruct) | `profile setting '<setting>' is missing or invalid: <reason>` | #690 |
 
+## PLY2500–PLY2599 · ruby
+
+| Code | Severity | Exit code | Message | Owner |
+| --- | --- | --- | --- | --- |
+| [PLY2591](PLY2591.md) | error | 6 (TargetBuildFailure) | `ruby rejected '<file>': <message>` | #733 |
+| [PLY2592](PLY2592.md) | error | 7 (OracleFailure) | `ruby driver exited with code <code>: <stderr>` | #733 |
+| [PLY2594](PLY2594.md) | error | 5 (SemanticMismatch) | `call <index>: expected <values>, actual <values>` | #733 |
+| [PLY2595](PLY2595.md) | error | 7 (OracleFailure) | `<reason>` | #733 |
+
 ## PLY2600–PLY2699 · visualbasic
 
 | Code | Severity | Exit code | Message | Owner |

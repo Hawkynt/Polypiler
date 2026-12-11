@@ -963,6 +963,10 @@ jobs:
       - uses: shogo82148/actions-setup-perl@v1
         with:
           perl-version: ${{ steps.env.outputs.perl }}
+      # The Ruby runner (#733): the pinned ruby, whose bundled gems hold the pinned minitest.
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ steps.env.outputs.ruby }}
       - name: perl distribution
         run: |
           curl -sSfL -o "$RUNNER_TEMP/perl.tar.gz" "https://www.cpan.org/src/5.0/perl-${{ steps.env.outputs.perl }}.tar.gz"
@@ -976,7 +980,7 @@ jobs:
           "$RUNNER_TEMP/py65/bin/pip" install --quiet --disable-pip-version-check "py65==${{ steps.env.outputs.py65 }}"
           echo "PY65_HOME=$RUNNER_TEMP/py65" >> "$GITHUB_ENV"
       - name: toolchains
-        run: $TOOLING toolchains probe --only python,perl,py65
+        run: $TOOLING toolchains probe --only python,perl,py65,ruby,minitest
       - name: build
         run: dotnet build Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj -c Release -warnaserror
       - name: test
