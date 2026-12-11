@@ -59,6 +59,7 @@ public static class IrPurity {
     IrUnionOf made => [made.Value],
     IrUnionTagOf tag => [tag.Value],
     IrUnionValue value => [value.Value],
+    IrRef reference => [reference.Place],
     _ => []
   };
 
@@ -97,6 +98,8 @@ public static class IrPurity {
     IrCall or IrStep or IrNewArray or IrGlobalRef or IrNew or IrMethodCall or IrBind or IrThrowExpression or IrInvoke or IrLambda or IrBoundMethod or IrSequence or IrCursor or IrAwait or IrAsync => false,
     // A block value runs statements, which may write anything (#1994).
     IrForeignCall or IrLastError or IrBlockValue => false,
+    // A reference binds a place a call may write, and a read through one depends on every write of the program (ADR 0013).
+    IrRef or IrRefLoad => false,
     IrFieldLoad load => !load.Target.Type.IsObject,
     // A load through a volatile view or pointer is an event of its own (#146): it never merges, moves or goes.
     IrArrayLoad load => !load.Array.Type.IsVolatile,

@@ -68,6 +68,7 @@ public static partial class IrVerifier {
     foreach (var function in module.Functions.Where(function => bodies?.Contains(function.Name) ?? true))
       new FunctionCheck(function, functions, constants, types, diagnostics) { Globals = globals, Members = members, Signatures = signatures, ForeignFunctions = foreign }.Run();
 
+    References(module, members, diagnostics);
     Generics(module, diagnostics);
     Disposables(types, functions, diagnostics);
     Pointers(module, diagnostics);
@@ -138,6 +139,7 @@ public static partial class IrVerifier {
       this.Iterator();
       this.Constructed();
       this.Pointers();
+      this.OutParameters();
       this.Awaited();
     }
 
@@ -191,7 +193,9 @@ public static partial class IrVerifier {
         case IrDeclare declare:
           this.Require(this._locals.Contains(declare.Local),
             $"local '{declare.Local.Name}' is not among the locals of the function");
-          if (declare.Initializer is not null)
+          if (declare.Local.IsReference)
+            this.ReferenceDeclaration(declare);
+          else if (declare.Initializer is not null)
             this.Value(declare.Initializer, declare.Local.Type, $"the initializer of '{declare.Local.Name}'");
 
           if (this._visible.Add(declare.Local))
@@ -202,6 +206,7 @@ public static partial class IrVerifier {
           break;
         case IrAssign assign:
           this.Require(assign.Local != this.Receiver, "the receiver of a method is assigned");
+          this.Require(!assign.Local.IsReference, $"the reference '{assign.Local.Name}' is assigned, which binds it once only; a write through it is IrRefStore");
           this.InScope(assign.Local);
           this.Value(assign.Value, assign.Local.Type, $"the value assigned to '{assign.Local.Name}'");
           break;
@@ -275,6 +280,9 @@ public static partial class IrVerifier {
           break;
         case IrUsing scope:
           this.Using(scope);
+          break;
+        case IrRefStore store:
+          this.RefStore(store);
           break;
         default:
           if (!this.ExceptionStatement(statement) && !this.SequenceStatement(statement))
@@ -374,9 +382,13 @@ public static partial class IrVerifier {
           break;
         case IrLocalRef reference:
           this.InScope(reference.Local);
+          this.Require(!reference.Local.IsReference, $"the reference '{reference.Local.Name}' is read as a variable; a read through it is IrRefLoad");
           break;
         case IrGlobalRef reference:
           this.Global(reference.Global);
+          break;
+        case IrRef or IrRefLoad:
+          this.ReferenceExpression(expression);
           break;
         case IrStrConst or IrBigConst:
           break;
@@ -591,15 +603,14 @@ public static partial class IrVerifier {
     /// <summary>Whether an expression names a place a field can be written in: a variable, an array element, or a field of a place.</summary>
     private static bool IsPlace(IrExpr target) => target switch {
       IrLocalRef => true,
+      IrRefLoad load => load.Reference.Mode != IrLocalMode.In,
       IrArrayLoad load => load.Array is not IrConstRef,
       IrFieldLoad load => IsPlace(load.Target),
       _ => false
     };
 
     private void Call(IrCall call) {
-      foreach (var argument in call.Arguments)
-        this.Expression(argument);
-
+      this.Arguments(call.Arguments, functions.GetValueOrDefault(call.Function)?.Parameters, call.Function);
       if (!functions.TryGetValue(call.Function, out var target)) {
         this.Require(false, $"the called function '{call.Function}' does not exist");
         return;

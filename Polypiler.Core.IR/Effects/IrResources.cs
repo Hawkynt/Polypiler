@@ -84,6 +84,10 @@ public static class IrResources {
     if (left == right)
       return true;
 
+    // The place a parameter passed by reference names may be any storage of the program (ADR 0013).
+    if (left.Kind == IrPlaceKind.Referent || right.Kind == IrPlaceKind.Referent)
+      return left.Kind != IrPlaceKind.Resource && right.Kind != IrPlaceKind.Resource;
+
     if (left.Kind != IrPlaceKind.Resource || right.Kind != IrPlaceKind.Resource)
       return false;
 

@@ -189,6 +189,11 @@ public static partial class RustEmitter {
     if (volatiles.Count > 0)
       return [.. volatiles.Select(use => InexpressibleDescriptor.At($"'volatile access through {use.Type}' cannot be expressed in Rust profile '{profile.Name}' (in function {use.Function})"))];
 
+    // No reference to storage is written yet: the C# frontend and the backends take them in step 2 of #1997 (ADR 0013).
+    var references = IrReferences.Of(module);
+    if (references.Count > 0)
+      return [.. references.Select(function => InexpressibleDescriptor.At($"'reference to storage' cannot be expressed in Rust profile '{profile.Name}' (in function {function})"))];
+
     return Written(module, profile, capabilities ?? RustCapabilities.Default, options ?? RustEmitOptions.Default).Writer.Problems;
   }
 
