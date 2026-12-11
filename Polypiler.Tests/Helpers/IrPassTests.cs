@@ -163,6 +163,33 @@ public sealed class IrPassTests {
     SameOutcomes(module, result, _inputs);
   }
 
+  /// <summary>
+  /// A copy at a constant that keeps its check is no copy worth making (#1358): the bounds of an index
+  /// against a length nothing knows stay, throw and all, where the call was one line. A check the
+  /// constant decides goes, and the copy with it.
+  /// </summary>
+  [TestCase(false, true)]
+  [TestCase(true, false)]
+  public void Inlining_CopiesAtAConstantNoCheckItLeavesStanding(bool bounded, bool inlined) {
+    IrExpr large = P;
+    for (var index = 0; index < 12; ++index)
+      large = Op(IrBinaryOp.Add, Op(IrBinaryOp.Multiply, large, Int(3)), Int(index));
+
+    IrExpr check = Op(IrBinaryOp.Less, P, Int(0));
+    if (bounded)
+      check = Op(IrBinaryOp.GreaterOrEqual, P, new IrCall("G", IrType.I32, [P]));
+    var failure = new IrThrow(new IrNew(IrType.Object(IrExceptionClass.ArithmeticException), IrExceptionClass.Constructor(IrExceptionClass.ArithmeticException, 0), []));
+    var helper = Block(new IrIf(check, Block(failure), null), new IrReturn(large));
+    Assert.That(IrPassSupportProbe.Size(helper), Is.GreaterThan(O0006Inlining.Small).And.LessThanOrEqualTo(O0006Inlining.Budget));
+    var y = new IrLocal("y", IrType.I32);
+    var module = Module(Block(new IrReturn(Op(IrBinaryOp.Add, CallH(Int(1)), CallH(X)))), helper);
+    module = module with { Functions = [.. module.Functions, new IrFunction("G", false, IrType.I32, [y], [], Block(new IrReturn(Op(IrBinaryOp.Add, new IrLocalRef(y), Int(7)))))] };
+    var (result, _) = Run(new O0006Inlining(), module);
+    var left = result.Functions[0].Body.Statements.SelectMany(IrTree.Nodes).OfType<IrCall>().Count(call => call.Function == "H");
+    Assert.That(left, Is.EqualTo(inlined ? 1 : 2));
+    SameOutcomes(module, result, _inputs);
+  }
+
   [Test]
   public void Inlining_NeverInlinesARecursiveHelper() {
     var module = Module(Block(new IrReturn(CallH(X))), Block(
