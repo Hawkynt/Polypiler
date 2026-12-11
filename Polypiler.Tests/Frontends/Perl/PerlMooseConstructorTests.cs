@@ -98,7 +98,7 @@ public sealed class PerlMooseConstructorTests {
   [Test]
   public void ArgumentsThatNameNoAttribute_AreIgnored() {
     var path = System.IO.Path.Combine(PerlTypingGoldenTests.Folder, "moose.pl");
-    var source = System.IO.File.ReadAllText(path).Replace("1;\n", "sub ratio_of { return RichItem->new(1.0, 'a', 1, 2.0, 'b', 3)->ratio(); }\n1;\n");
+    var source = System.IO.File.ReadAllText(path).ReplaceLineEndings("\n").Replace("1;\n", "sub ratio_of { return RichItem->new(1.0, 'a', 1, 2.0, 'b', 3)->ratio(); }\n1;\n");
     var result = PerlFrontend.Import("moose.pl", source, new PerlImportOptions { Contracts = "ratio_of.return: f64\n" });
     Assert.That(result.Diagnostics, Is.Empty, string.Join("\n", result.Diagnostics));
     Assert.That(IrInterpreter.Call(result.Module!, "ratio_of", []), Is.EqualTo(1.5));
