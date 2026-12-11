@@ -79,6 +79,8 @@ public static partial class JavaScriptEmitter {
           var test = this.Operand(choice.Condition);
           var whenTrue = this.Operand(choice.WhenTrue);
           return (new JsConditional(test, whenTrue, this.Operand(choice.WhenFalse)), false);
+        case IrArrayLoad { Array.Type.IsVolatile: true } load:
+          return (this.Helper("$aload", load.Array, load.Index), true);
         case IrArrayLoad load when this.Plain(load.Array):
           return (this.ViewElement(load), true);
         case IrArrayLoad load:

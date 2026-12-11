@@ -128,6 +128,9 @@ public static partial class RustEmitter {
               var value => this.Expression(value)
             }));
           return false;
+        case IrStore { Array.Type.IsVolatile: true } store:
+          this.VolatileStore(store, into);
+          return false;
         case IrStore { Array: IrGlobalRef { Global: var locked } } store when IsLocked(locked):
           this.LockedStore(store, locked, into);
           return false;

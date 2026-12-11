@@ -159,8 +159,10 @@ public static partial class JavaScriptEmitter {
     if (problems.Count > 0)
       return problems;
 
-    // A typed array's element may be read once for the whole loop: JavaScript has no volatile access yet (#146, #2051).
-    var volatiles = IrVolatileTypes.Of(module);
+    // A volatile access is Atomics.load or Atomics.store on an integer typed array (#2051); where the profile has neither
+    // or the element is no integer, a plain read of a typed array's element might be made once for a whole loop.
+    var table = capabilities ?? JavaScriptCapabilities.Standard;
+    var volatiles = IrVolatileTypes.Of(module).Where(use => !HasVolatileAccess(use.Type, profile, table)).ToList();
     if (volatiles.Count > 0)
       return [.. volatiles.Select(use => InexpressibleDescriptor.At($"'volatile access through {use.Type}' cannot be expressed in JavaScript profile '{profile.LevelName}'") with { Cause = $"function {use.Function}" })];
 
@@ -199,6 +201,16 @@ public static partial class JavaScriptEmitter {
     IrTypeKind.F32 => "Float32Array",
     _ => "Float64Array"
   };
+
+  /// <summary>
+  /// Whether a profile writes the accesses through a volatile view as <c>Atomics.load</c> and <c>Atomics.store</c>
+  /// (#2051): the profile has both and stores the element type in a typed array of integers - up to 32 bits, or
+  /// 64 bits in a <c>BigInt64Array</c> where the profile has one. <c>Atomics</c> takes no floating-point array.
+  /// </summary>
+  internal static bool HasVolatileAccess(IrType view, JavaScriptProfile profile, JavaScriptCapabilities capabilities) {
+    var element = view.Element!.Representation;
+    return element.IsInteger && capabilities.Has("Atomics.load", profile) && capabilities.Has("Atomics.store", profile) && capabilities.Has(Storage(element), profile);
+  }
 
   /// <summary>A declaration of a helper, marked as one so that the target passes may inline or remove it.</summary>
   private static JsStatement AsHelper(JsStatement statement) => statement switch {
@@ -851,7 +863,8 @@ public static partial class JavaScriptEmitter {
 
     /// <summary>A store into an array element, through the helper that checks the index; a struct is stored as a value.</summary>
     private JsCall Stored(IrStore store)
-      => this.Plain(store.Array) ? this.ViewStore(store) : this.Helper("$set", [this.Text(store.Array), this.Text(store.Index), this.Value(store.Value)]);
+      => store.Array.Type.IsVolatile ? this.Helper("$astore", [this.Text(store.Array), this.Text(store.Index), this.Value(store.Value)])
+        : this.Plain(store.Array) ? this.ViewStore(store) : this.Helper("$set", [this.Text(store.Array), this.Text(store.Index), this.Value(store.Value)]);
 
     private JsCall Helper(string name, IEnumerable<JsExpression> arguments) {
       this._used.Add(name);

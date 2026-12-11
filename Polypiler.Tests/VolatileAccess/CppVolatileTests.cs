@@ -76,14 +76,9 @@ public sealed class CppVolatileTests {
   public void ACastToAVolatilePointer_MakesAVolatileAccess(string source)
     => Assert.That(IrTree.Nodes(Statements(Function(Imported(source), "f").Body).OfType<IrReturn>().Single().Value!).OfType<IrArrayLoad>().Single().Array.Type.IsVolatile, Is.True);
 
-  /// <summary>
-  /// A volatile object that is no pointer to a number has no form in the IR; a step through a volatile pointer
-  /// whose value is read would be one access the IR keeps as two.
-  /// </summary>
+  /// <summary>A volatile object that is no pointer to a number has no form in the IR.</summary>
   [TestCase("int f() { volatile int x = 1; return x; }", "PLY1402", "volatile int")]
   [TestCase("struct S { int a; }; int f(volatile S* s) { return 0; }", "PLY1402", "volatile S*")]
-  [TestCase("int f(volatile int* p) { return (*p)++; }", "PLY1401", "'++' through a volatile pointer whose value is used")]
-  [TestCase("int f(volatile int* p) { int a = --p[0]; return a; }", "PLY1401", "'--' through a volatile pointer whose value is used")]
   public void WhatTheIrCannotSay_IsRefused(string source, string code, string message) {
     var result = CppFrontend.Import("volatile.cpp", source);
     Assert.That(result.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Message)), Has.Some.Matches<(string Code, string Message)>(problem => problem.Code == code && problem.Message.Contains(message)),
@@ -111,6 +106,74 @@ public sealed class CppVolatileTests {
     IrInterpreter.Call(module, "bump", [array, 1]);
     Assert.That(array, Is.EqualTo(new[] { 2, 5 }));
   }
+
+  private static (int Loads, int Stores) VolatileAccesses(IrFunction function)
+    => (IrTree.Nodes(function.Body).OfType<IrArrayLoad>().Count(load => load.Array.Type.IsVolatile),
+        Statements(function.Body).Concat(IrTree.Nodes(function.Body).OfType<IrBlockValue>().SelectMany(value => Statements(value.Body)))
+          .OfType<IrStore>().Distinct().Count(store => store.Array.Type.IsVolatile));
+
+  /// <summary>
+  /// A step through a volatile pointer whose value is used (#2047) is a block value: one volatile load into a
+  /// temporary, one volatile store of the stepped value, and the old value (postfix) or the new one (prefix),
+  /// as ISO C++ [expr.post.incr] and [expr.pre.incr] define it and g++ -O2 performs it (one load, one store).
+  /// Test design rows 1 to 3; the index of row 4 is evaluated once.
+  /// </summary>
+  [TestCase("int f(volatile int* p) { return (*p)++; }", new[] { 4 }, 4, new[] { 5 })]
+  [TestCase("int f(volatile int* p) { return ++p[0]; }", new[] { 4 }, 5, new[] { 5 })]
+  [TestCase("int f(volatile int* p) { int a = p[1]--; return a; }", new[] { 4, 9 }, 9, new[] { 4, 8 })]
+  [TestCase("int f(volatile int* p) { return --(*p); }", new[] { 0 }, -1, new[] { -1 })]
+  [TestCase("int f(volatile int* p) { return (*p)++; }", new[] { int.MaxValue }, int.MaxValue, new[] { int.MinValue })]
+  public void AStepWhoseValueIsUsed_IsOneVolatileLoadAndOneStore(string source, int[] array, int result, int[] after) {
+    var module = Imported(source);
+    var function = Function(module, "f");
+    Assert.That(IrTree.Nodes(function.Body).OfType<IrBlockValue>(), Is.Not.Empty);
+    Assert.That(IrTree.Nodes(function.Body).OfType<IrStep>(), Is.Empty);
+    Assert.That(IrInterpreter.Call(module, "f", [array]), Is.EqualTo(result));
+    Assert.That(array, Is.EqualTo(after));
+  }
+
+  /// <summary>The scenario: one volatile load and one volatile store, in that order, also after the optimizer.</summary>
+  [Test]
+  public void TheOldValue_IsReturnedAfterOneLoadAndOneStore() {
+    var module = Imported("int f(volatile int* p) { return (*p)++; }");
+    var function = Function(module, "f");
+    Assert.That(VolatileAccesses(function), Is.EqualTo((1, 1)));
+    var block = IrTree.Nodes(function.Body).OfType<IrBlockValue>().Single();
+    Assert.That(block.Body.Statements.Select(statement => statement.GetType().Name), Is.EqualTo(new[] { "IrDeclare", "IrDeclare", "IrStore" }));
+    Assert.That(((IrDeclare)block.Body.Statements[0]).Initializer, Is.InstanceOf<IrArrayLoad>());
+    var optimized = Function(Optimized(module), "f");
+    Assert.That(VolatileAccesses(optimized), Is.EqualTo((1, 1)));
+    var array = new[] { 4 };
+    Assert.That(IrInterpreter.Call(Optimized(module), "f", [array]), Is.EqualTo(4));
+    Assert.That(array, Is.EqualTo(new[] { 5 }));
+  }
+
+  /// <summary>Test design row 4: an index with an effect is evaluated once, so <c>i</c> is stepped once.</summary>
+  [Test]
+  public void AnIndexWithAnEffect_IsEvaluatedOnce() {
+    var module = Imported("int f(volatile int* p, int i) { int a = p[i++]++; return a * 10 + i; }");
+    var array = new[] { 3, 7 };
+    Assert.That(IrInterpreter.Call(module, "f", [array, 0]), Is.EqualTo(31));
+    Assert.That(array, Is.EqualTo(new[] { 4, 7 }));
+    Assert.That(VolatileAccesses(Function(module, "f")), Is.EqualTo((1, 1)));
+  }
+
+  /// <summary>An element narrower than int steps in its own width, and a cast to a volatile pointer is held once.</summary>
+  [Test]
+  public void ANarrowElementAndACastPointer_StepInTheirOwnWidth() {
+    var module = Imported("int f(volatile unsigned char* r) { return (r[0])++; } int g(int* p) { return ++((volatile int*)p)[1]; }");
+    var bytes = new byte[] { 255 };
+    Assert.That(IrInterpreter.Call(module, "f", [bytes]), Is.EqualTo(255));
+    Assert.That(bytes, Is.EqualTo(new byte[] { 0 }));
+    var ints = new[] { 0, 41 };
+    Assert.That(IrInterpreter.Call(module, "g", [ints]), Is.EqualTo(42));
+    Assert.That(ints, Is.EqualTo(new[] { 0, 42 }));
+  }
+
+  /// <summary>Test design row 5: a step on its own as a statement keeps its lowering, the compound assignment.</summary>
+  [Test]
+  public void AStepAsAStatement_KeepsItsLowering()
+    => Assert.That(IrTree.Nodes(Function(Imported("void f(volatile int* p) { (*p)++; }"), "f").Body).OfType<IrBlockValue>(), Is.Empty);
 
   /// <summary>Test design 2 and the scenario "A polling loop on a volatile pointer is not hoisted".</summary>
   [Test]

@@ -57,6 +57,11 @@ public sealed class JavaScriptCapabilities {
     // The clock (#2068): a sleep blocks with Atomics.wait where the thread may, else waits busily.
     new("Atomics.wait", 2017, "a busy wait on Date.now"),
 
+    // A volatile access (#2051): Atomics.load and Atomics.store on an integer typed array are never merged or hoisted
+    // (ECMA-262 §25.4); a profile without them refuses the access by name.
+    new("Atomics.load", 2017),
+    new("Atomics.store", 2017),
+
     // Syntax.
     new("var", 5),
     new("function", 5),
