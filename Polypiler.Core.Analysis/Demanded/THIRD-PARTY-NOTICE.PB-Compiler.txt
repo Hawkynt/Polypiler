@@ -1,0 +1,16 @@
+Origin: https://github.com/Hawkynt/PB-Compiler/tree/0d73acbea185a2597357d53f7ce9acb44758ba76/PowerBasic.Compiler/Ir/Passes
+Licence: LGPL-3.0-or-later
+
+DemandedBits.cs, DemandedBitsDomain.cs and DemandedBitsAnalysis.cs are converted from PB-Compiler, part of
+Hawkynt/PB-Compiler (https://github.com/Hawkynt/PB-Compiler), commit
+0d73acbea185a2597357d53f7ce9acb44758ba76:
+
+  PowerBasic.Compiler/Ir/Passes/DemandedBits.cs
+  PowerBasic.Compiler.Tests/Ir/DemandedBitsTests.cs (the cases ported to DemandedBitsAnalysisTests)
+
+PB-Compiler drops operations whose only user is a truncation that discards the bits they change: the
+low bits of a sum, difference, product or bitwise operation depend only on the low bits of their
+operands. The conversion turns that rule into a backward analysis over the structured tree IR that
+knows, for every variable, the union of the bits each of its users needs, and adds the rules for
+masks by a constant, shifts, sign and zero extensions, conditionals and effects. PB-Compiler is
+licensed under the GNU Lesser General Public License, version 3 or later.
