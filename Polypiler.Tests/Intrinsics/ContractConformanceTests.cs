@@ -101,7 +101,10 @@ public sealed class ContractConformanceTests {
       if (!_registry.Value.TryGet(IntrinsicId.Of(op), out var contract))
         continue;
       foreach (var (result, arguments) in IntegerOperations.Signatures(op)) {
-        var node = new IrIntrinsic(op, result, [.. arguments.Select(type => (IrExpr)new IrLocalRef(new IrLocal("x", type)))]);
+        // An attribute is a constant, its least value, which divides every width.
+        var node = new IrIntrinsic(op, result, [.. arguments.Select((type, index) => index >= contract.Parameters.Count && index - contract.Parameters.Count < contract.Attributes.Count
+          ? new IrConst(type, contract.Attributes[index - contract.Parameters.Count].Low)
+          : (IrExpr)new IrLocalRef(new IrLocal("x", type)))]);
         if (contract.Check(node) is { } problem)
           refused.Add(problem.Message);
       }
@@ -110,10 +113,13 @@ public sealed class ContractConformanceTests {
     Assert.That(refused, Is.Empty);
   }
 
-  /// <summary>The types of result and operands a vector binds, or <see langword="null"/> for one this test cannot build: several results, attributes, or a value of another kind.</summary>
+  /// <summary>
+  /// The types of result and operands a vector binds, the attributes' after the parameters', or
+  /// <see langword="null"/> for one this test cannot build: several results, or a value of another kind.
+  /// </summary>
   private static (IrType Result, IrType[] Arguments)? Typed(IntrinsicContract contract, IntrinsicVector vector) {
     // The enum operations take declared enum types, which a contract names by their underlying integer.
-    if (contract.Returns.Count != 1 || contract.Attributes.Count > 0 || contract.Group == "Enum")
+    if (contract.Returns.Count != 1 || contract.Group == "Enum")
       return null;
 
     IrType? Type(IntrinsicValue value) {
@@ -123,7 +129,7 @@ public sealed class ContractConformanceTests {
       return value.IsArray ? IrType.Array(scalar) : scalar;
     }
 
-    var types = contract.Parameters.Select(Type).ToList();
+    var types = contract.Parameters.Select(Type).Concat(contract.Attributes.Select(attribute => ContractTypes.Scalar(attribute.Type))).ToList();
     // A store writes the array its contract returns in place: the node has no value.
     var op = IntrinsicCatalog.Operation(contract);
     if (contract.Returns[0] is { IsArray: true } written && IntegerOperations.Operations.Contains(op) && IntegerOperations.Signatures(op).All(signature => signature.Result == IrType.Void)

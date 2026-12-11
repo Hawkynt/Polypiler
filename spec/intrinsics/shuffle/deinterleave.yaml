@@ -1,0 +1,37 @@
+id: INTRINSICS.Deinterleave
+title: Deinterleave into the even and the odd groups of g bits
+version: 1
+status: draft
+owner: Hawkynt
+issue: INT-PERMUTE-INTERLEAVE
+tests: []
+introducedIn: P1
+compatibility: none
+reviewedRevision: 0
+normative: ""
+spec:
+  name: Deinterleave
+  group: Shuffle
+  typeParameters: [{name: T, constraint: unsigned}]
+  parameters: [{name: x, type: T}]
+  returns: [{name: halves, type: T}]
+  attributes: [{name: g, type: TYPES.i32, low: 1, high: 32, divides: x, parts: 2}]
+  legality:
+    - {id: halved, text: "T is TYPES.u16, TYPES.u32 or TYPES.u64: halves of 8, 16 or 32 bits", fact: none}
+    - {id: group, text: "g is 1, 2, 4, 8, 16 or 32 and divides half the bits of T; any other g is PLY0255", fact: range}
+  effects: [pure]
+  exactness: {mode: exact}
+  lowersTo: [INTRINSICS.ParallelBitExtract]
+  reference:
+    algorithm: "the inverse of Interleave: with w half the bits of T, the pair (a, b) with Interleave[g](a, b) = x, packed into one value of T because the IR has no tuples - a, the even groups (projection Even), in bits 0 to w-1, b, the odd groups (projection Odd), in bits w to 2w-1. With E the mask whose even groups are ones, a = ParallelBitExtract(x, E) and b = ParallelBitExtract(x, Not E)"
+    source: "H. S. Warren, Hacker's Delight, 2nd ed., section 7-2 (shuffling bits); vectors from tooling/golden/interleave-vectors.py, a group-by-group loop on Python integers, the pair packed"
+  mustSurviveUntil: IR.stage.legalized-target
+  vectors:
+    - {types: {T: TYPES.u16}, inputs: ["0x0F5A", 1], outputs: ["0x333C"]}
+    - {types: {T: TYPES.u16}, inputs: ["0x0A5F", 1], outputs: ["0x330F"]}
+    - {types: {T: TYPES.u16}, inputs: ["0x1E4C", 2], outputs: ["0x3760"]}
+    - {types: {T: TYPES.u16}, inputs: ["0x5555", 1], outputs: ["0x00FF"]}
+    - {types: {T: TYPES.u32}, inputs: ["0xAB12CD34", 8], outputs: ["0xABCD1234"]}
+    - {types: {T: TYPES.u32}, inputs: ["0xA1B2C3D4", 4], outputs: ["0xABCD1234"]}
+    - {types: {T: TYPES.u64}, inputs: ["0x9ABC1234DEF05678", 16], outputs: ["0x9ABCDEF012345678"]}
+    - {types: {T: TYPES.u64}, inputs: ["0xAAAAAAAAAAAAAAAA", 1], outputs: ["0xFFFFFFFF00000000"]}

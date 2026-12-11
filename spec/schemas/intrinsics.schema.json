@@ -115,10 +115,12 @@
           "name": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$" },
           "type": { "$ref": "#/$defs/typeId" },
           "low": { "type": "integer" },
-          "high": { "type": "integer" }
+          "high": { "type": "integer" },
+          "divides": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$", "description": "A scalar parameter whose width in bits, divided by parts, the value has to divide." },
+          "parts": { "type": "integer", "minimum": 1, "description": "The parts the width of the divides parameter is split into first; 1 when absent." }
         }
       },
-      "description": "Compile-time immediates with their inclusive range."
+      "description": "Compile-time immediates with their inclusive range, operands after the parameters; a vector lists their values after the inputs of the parameters."
     },
     "algebra": {
       "type": "array",

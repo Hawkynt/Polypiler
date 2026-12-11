@@ -110,6 +110,15 @@ internal static class IntegerCases {
 
     Each(IrIntrinsicOp.ByteShuffle, [IrType.U64], Same, type => [type, type, IrType.I32]);
     Each(IrIntrinsicOp.CrcUpdate, Unsigned, Same, type => [type, type, IrType.Bool, _bytes, IrType.I32, IrType.I32]);
+
+    // The interleaves of two halves and their inverses (#102): an interleave widens to twice the bits.
+    IrType[] halves = [IrType.U8, IrType.U16, IrType.U32];
+    IrType[] wholes = [IrType.U16, IrType.U32, IrType.U64];
+    static IrType Doubled(IrType type) => type.Bits == 8 ? IrType.U16 : type.Bits == 16 ? IrType.U32 : IrType.U64;
+    Each(IrIntrinsicOp.Interleave, halves, Doubled, type => [type, type, IrType.I32]);
+    Each(IrIntrinsicOp.Deinterleave, wholes, Same, type => [type, IrType.I32]);
+    Each(IrIntrinsicOp.PairwiseInterleave, halves, Doubled, type => [type, type]);
+    Each(IrIntrinsicOp.PairwiseDeinterleave, wholes, Same, type => [type]);
     return cases;
   }
 
@@ -211,6 +220,10 @@ internal static class IntegerCases {
     if (@case.Op == IrIntrinsicOp.ByteShuffle && index == 2)
       return [8, 16, 32, 64, 0, 7, 9, -8, int.MinValue, int.MaxValue];
 
+    // The group size of an interleave: every admitted one, and its neighbours and extremes, which trap.
+    if (IsGroupSize(@case, index))
+      return [1, 2, 4, 8, 16, 32, 0, 3, 64, -2, int.MinValue, int.MaxValue];
+
     var counted = type == IrType.I32 && (index > 0 || @case.Op == IrIntrinsicOp.LowMask) && !IsValue(@case, index);
     if (!counted)
       return Edges(type);
@@ -221,6 +234,10 @@ internal static class IntegerCases {
       : [-1, 0, 1, width - 1, width, width + 1, int.MinValue, int.MaxValue];
     return [.. counts.Distinct().Cast<object>()];
   }
+
+  /// <summary>Whether an argument is the group size of an interleave or a deinterleave.</summary>
+  private static bool IsGroupSize(IntegerCase @case, int index)
+    => (@case.Op == IrIntrinsicOp.Interleave && index == 2) || (@case.Op == IrIntrinsicOp.Deinterleave && index == 1);
 
   /// <summary>Whether an <c>i32</c> argument is a value the operation computes with rather than a count or a position.</summary>
   private static bool IsValue(IntegerCase @case, int index)
@@ -256,6 +273,10 @@ internal static class IntegerCases {
     // A byte shuffle with the group of 8 bytes but now and then, which traps.
     if (@case.Op == IrIntrinsicOp.ByteShuffle && index == 2)
       return generator.Next(16) == 0 ? 16 : 8;
+
+    // An interleave with a group size of 1 to 32 bits, mostly a power of two, which may not divide the width and trap.
+    if (IsGroupSize(@case, index))
+      return generator.Next(16) == 0 ? generator.Next(-1, 34) : 1 << generator.Next(6);
 
     if (type.IsArray) {
       var bytes = new byte[generator.Next(0, 13)];

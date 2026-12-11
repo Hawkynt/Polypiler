@@ -1081,6 +1081,31 @@ public enum IrIntrinsicOp {
   ByteShuffle,
 
   /// <summary>
+  /// <c>(T a, T b, i32 g) → 2T</c>, <c>u8</c>, <c>u16</c> and <c>u32</c>, the result twice as wide: with group
+  /// <c>j</c> of a value its bits <c>j·g</c> to <c>j·g + g − 1</c>, group <c>2j</c> of the result is group
+  /// <c>j</c> of <c>a</c> and group <c>2j + 1</c> group <c>j</c> of <c>b</c> - <c>a</c> gives the even,
+  /// lower groups (#102). <c>g = 1</c> is the Morton code of two coordinates, <c>g</c> = the width the
+  /// concatenation <c>b·2^w + a</c>. A group size that is not a divisor of the width of <c>T</c> traps as
+  /// an invalid operation; the contract wants it a constant.
+  /// </summary>
+  Interleave,
+
+  /// <summary>
+  /// <c>(T x, i32 g) → T</c>, <c>u16</c>, <c>u32</c> and <c>u64</c>: the inverse of <see cref="Interleave"/>.
+  /// The IR has no tuples, so the two halves come packed into one value of the operand's type: the even
+  /// groups of <c>x</c> - the <c>a</c> of <c>Interleave(a, b) = x</c>, the projection <c>Even</c> - in the
+  /// lower half, the odd ones - <c>b</c>, <c>Odd</c> - in the upper half (#102). A group size that is not
+  /// a divisor of half the width traps as an invalid operation.
+  /// </summary>
+  Deinterleave,
+
+  /// <summary><c>(T a, T b) → 2T</c>: <see cref="Interleave"/> with groups of 2 bits (#102).</summary>
+  PairwiseInterleave,
+
+  /// <summary><c>(T x) → T</c>: <see cref="Deinterleave"/> with groups of 2 bits, the halves packed as there (#102).</summary>
+  PairwiseDeinterleave,
+
+  /// <summary>
   /// <c>(T crc, T poly, bool reflected, u8[] data, i32 index, i32 count) → T</c>, every unsigned type:
   /// the register of a cyclic redundancy check of the width of <c>T</c> after the <c>count</c> bytes of
   /// the array from the index on, one bit at a time, with the generator polynomial in its normal form

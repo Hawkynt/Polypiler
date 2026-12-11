@@ -391,7 +391,19 @@ public sealed class IntrinsicsSpecFamilyTests {
   [TestCase("laneLiftable: true")]
   [TestCase("requiresRuntime: false")]
   [TestCase("spelling: Bits.PopCount")]
-  public void OptionalProperty_IsValid(string property) => Assert.That(PopCountLines(WithProperty(property)), Is.Empty);
+  public void OptionalProperty_IsValid(string property) => Assert.That(PopCountLines([WithProperty(property), .. AttributeValues(property)]), Is.Empty);
+
+  /// <summary>An attribute's value follows the inputs of the parameters in every vector (#102): one missing breaks vector-arity.</summary>
+  [Test]
+  public void VectorWithoutTheAttributeValue_BreaksVectorArity()
+    => Assert.That(PopCountLines(WithProperty("attributes: [{name: n, type: TYPES.u32, low: 0, high: 0}]"))[0],
+      Does.EndWith("vectors[0] has 1 inputs, the intrinsic declares 2 parameters (rule: vector-arity)"));
+
+  /// <summary>The changes that give every vector of <c>popcount.yaml</c> the value 0 of an attribute the property declares; none for another property.</summary>
+  private static (string Old, string New)[] AttributeValues(string property)
+    => property.StartsWith("attributes:", StringComparison.Ordinal)
+      ? [.. Enumerable.Range(0, 4).Select(index => (Vector(index), Vector(index).Replace("], outputs", ", 0], outputs", StringComparison.Ordinal)))]
+      : [];
 
   /// <summary>The change that gives <c>popcount.yaml</c> an optional property: the facts it states replaced, any other added before its vectors.</summary>
   private static (string Old, string New) WithProperty(string property)
@@ -425,7 +437,8 @@ public sealed class IntrinsicsSpecFamilyTests {
 
   [Test]
   public void AttributeTypeNamingNoDocument_IsABrokenReference()
-    => Assert.That(PopCountLines(("  vectors:\n", "  attributes: [{name: n, type: TYPES.u7, low: 0, high: 1}]\n  vectors:\n")).Single(), Does.EndWith("error PLY0043: unknown spec id 'TYPES.u7'"));
+    => Assert.That(PopCountLines([("  vectors:\n", "  attributes: [{name: n, type: TYPES.u7, low: 0, high: 1}]\n  vectors:\n"), .. AttributeValues("attributes:")]).Single(),
+      Does.EndWith("error PLY0043: unknown spec id 'TYPES.u7'"));
 
   /// <summary>Test design 12: two intrinsics with the same spelling.</summary>
   [Test]

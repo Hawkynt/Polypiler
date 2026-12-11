@@ -65,7 +65,7 @@ public static partial class ContractLoader {
       TypeParameters = typeParameters,
       Parameters = parameters,
       Returns = returns,
-      Attributes = body["attributes"] is null ? [] : reader.List(body, "attributes", (item, at) => reader.Attribute(item, at)),
+      Attributes = body["attributes"] is null ? [] : reader.List(body, "attributes", (item, at) => reader.Attribute(item, at, parameters)),
       Legality = body["legality"] is null ? [] : reader.List(body, "legality", (item, at) => reader.Text(reader.Object(item, at), "id", null, at)),
       Effects = effects,
       Exactness = mode == "exact" ? IntrinsicExactness.Exact : IntrinsicExactness.Tolerance,
@@ -152,12 +152,21 @@ public static partial class ContractLoader {
       return new(name, element, isArray);
     }
 
-    public IntrinsicAttribute Attribute(JsonNode? node, string at) {
+    public IntrinsicAttribute Attribute(JsonNode? node, string at, IReadOnlyList<IntrinsicValue> parameters) {
       var attribute = this.Object(node, at);
       var (low, high) = (this.Integer(attribute["low"], $"{at}.low"), this.Integer(attribute["high"], $"{at}.high"));
-      return low <= high
-        ? new(this.Text(attribute, "name", ValueNamePattern(), at), this.Text(attribute, "type", TypePattern(), at), low, high)
-        : throw this.Fail(at, $"the range [{low}, {high}] is empty");
+      if (low > high)
+        throw this.Fail(at, $"the range [{low}, {high}] is empty");
+
+      var divides = attribute["divides"] is null ? null : this.Text(attribute, "divides", ValueNamePattern(), at);
+      if (divides is not null && !parameters.Any(parameter => parameter.Name == divides && !parameter.IsArray))
+        throw this.Fail($"{at}.divides", $"'{divides}' is no scalar parameter of the intrinsic");
+
+      var parts = attribute["parts"] is null ? 1 : this.Integer(attribute["parts"], $"{at}.parts");
+      if (parts < 1 || (divides is null && attribute["parts"] is not null))
+        throw this.Fail($"{at}.parts", divides is null ? "parts without divides" : $"{parts} is not positive");
+
+      return new(this.Text(attribute, "name", ValueNamePattern(), at), this.Text(attribute, "type", TypePattern(), at), low, high) { Divides = divides, Parts = (int)parts };
     }
 
     public IntrinsicFacts Facts(JsonNode? node) {

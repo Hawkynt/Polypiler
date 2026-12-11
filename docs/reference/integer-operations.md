@@ -76,6 +76,9 @@ Related: [repository README](../../README.md) · [IR and analysis](../architectu
 | Bit permutation | `ParallelBitExtract` | `(T, mask) → T` | all | the bits at the ones of the mask, packed to the bottom in their order (x86 `PEXT`); signedness ignored |
 | | `ParallelBitDeposit` | `(T, mask) → T` | all | the lowest bits spread to the ones of the mask, zeros elsewhere (x86 `PDEP`) |
 | | `ByteShuffle` | `(T table, T indices, group) → T` | `u64` | `PSHUFB`: result byte `i` is 0 where bit 7 of index byte `i` is set, else table byte `base + (index mod group)` of the group of `group` bytes holding `i`; bytes count from the least significant; a group outside 8, 16, 32, 64 or not dividing the bytes traps |
+| Interleave | `Interleave` | `(T a, T b, g) → 2T` | `u8`, `u16`, `u32` | group `2j` of the result is group `j` (bits `j·g` to `j·g+g−1`) of `a`, group `2j+1` that of `b`: `a` gives the even, lower groups; `g = 1` is the Morton code, `g` = the width `b·2^w + a`; a `g` that does not divide the width traps, and the contract wants it a constant (`PLY0255`) |
+| | `Deinterleave` | `(T x, g) → T` | `u16`, `u32`, `u64` | the inverse, its two halves packed because the IR has no tuples: the even groups (`Even`) in the lower half, the odd ones (`Odd`) in the upper half; `g` divides half the width |
+| | `PairwiseInterleave`, `PairwiseDeinterleave` | `(T, T) → 2T`, `T → T` | as above | the same with `g = 2` |
 | CRC | `CrcUpdate` (`Crc.Update`) | `(T crc, T poly, bool reflected, u8[], index, count) → T` | unsigned | the register after `count` bytes from the index, one bit at a time; `poly` in normal form without its top bit, also when reflected; no initial value or final XOR; a span outside the array traps before any byte is read, a polynomial of 0 traps as an invalid operation |
 
 Truncating division and its remainder are the `Divide` and `Remainder` operators of the IR.
@@ -173,7 +176,7 @@ it. A form that C# writes with its own operators exists in every profile.
 | `LoadLittle`, `LoadBig` | `BinaryPrimitives.Read…LittleEndian`/`BigEndian` on a `ReadOnlySpan<byte>` | netstandard2.1 | helper |
 | `LoadLittle`, `LoadBig` of `f32`, `f64` | `BinaryPrimitives.ReadSingle…`/`ReadDouble…` on a `ReadOnlySpan<byte>` | net8.0 | the integer load of the width and its bit cast: `BitConverter.Int32BitsToSingle(BinaryPrimitives.ReadInt32…)` from netstandard2.1, the `Int32BitsToSingle` helper over the load helper before; `Int64BitsToDouble` likewise |
 | `StoreLittle`, `StoreBig` of `f32`, `f64` | — | — | the store helper of the integer of the width, of `BitConverter.SingleToInt32Bits` (a helper before netstandard2.1) or `DoubleToInt64Bits` |
-| `BitReverse`, `ReverseBitsInBytes`, `BitSelect`, `Majority`, `TernaryLogic`, `ExtractBitsSigned`, the floor and Euclidean divisions, `Clamp`, signed `AbsWrap`, saturation, the 64-bit carries, the remaining overflow tests, bit fields, masks, stores, `ParallelBitExtract`, `ParallelBitDeposit`, `ByteShuffle`, `CrcUpdate` | — | — | helper in every profile |
+| `BitReverse`, `ReverseBitsInBytes`, `BitSelect`, `Majority`, `TernaryLogic`, `ExtractBitsSigned`, the floor and Euclidean divisions, `Clamp`, signed `AbsWrap`, saturation, the 64-bit carries, the remaining overflow tests, bit fields, masks, stores, `ParallelBitExtract`, `ParallelBitDeposit`, `ByteShuffle`, `CrcUpdate`, the interleaves | — | — | helper in every profile; an interleave of a constant `g` is the deposits or extracts under the masks of its groups |
 
 `Math.Clamp` is not used: it throws `ArgumentException` for crossed bounds, where the IR traps with
 an invalid operation (`ArithmeticException` in generated C#). A store is a helper in every profile:
