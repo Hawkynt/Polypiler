@@ -18,11 +18,12 @@ public static partial class JvmEmitter {
   /// backend refuses for a union, and an optional float would be compared by <c>Double.equals</c>, for
   /// which a NaN equals a NaN.
   /// </summary>
-  internal static bool IsComparableMember(IrType member) => member switch {
-    { IsOptional: true, Underlying: { } held } => held.IsString || held.IsObject || (JvmTypeMapper.IsJvmPrimitive(held) && !held.Integral.IsFloat),
-    { IsString: true } or { IsObject: true } => true,
-    _ => JvmTypeMapper.IsJvmPrimitive(member)
-  };
+  internal static bool IsComparableMember(IrType member) {
+    if (member is { IsOptional: true, Underlying: { } held })
+      return held.IsString || held.IsObject || (JvmTypeMapper.IsJvmPrimitive(held) && !held.Integral.IsFloat);
+
+    return member.IsString || member.IsObject || JvmTypeMapper.IsJvmPrimitive(member);
+  }
 
   private sealed partial class ModuleEmitter {
 
