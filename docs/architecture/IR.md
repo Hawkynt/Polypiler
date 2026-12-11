@@ -322,6 +322,33 @@ An example IR fragment is illustrative, **not** a proposed parser grammar:
     Store8(program_ram, base + 2, %sum.value)
     ObserveFlags(%sum.flags)  // retained only if flags are live
 
+### Effects: summaries per function, accesses per operation
+
+[ADR 0012](../adr/0012-ir-effect-model.md) fixes what an effect is: an access of a place (a local a
+closure shares, a global, a field, the elements of an array type, a referent) or of a resource outside
+the program (the console, the files, the clock, the environment, the process, memory regions, devices),
+read or written, volatile or not. `IrEffects` is the summary of a function, and `IrEffectQuery.Of(module)`
+computes it once per function. Two summaries commute when neither writes what the other touches.
+
+[ADR 0016](../adr/0016-effect-dependencies.md) (#2214) refines that to one operation. An access
+(`IrAccess`, #2216) also has the allocation it touches, an offset range (`ValueRange`), a size, an
+alignment, the faults it may raise (bounds, null, alignment, device) and its atomic ordering. Two
+operations depend on each other by one of five kinds:
+
+- `ReadAfterWrite`, `WriteAfterRead` and `WriteAfterWrite` hold when the accesses overlap. Disjoint
+  offset ranges, or distinct allocations, make them independent: stores to `a[0..3]` and `a[4..7]` may
+  swap.
+- `Order` keeps observable events in their trace: volatile accesses, the console, writes of files,
+  the process and devices. A volatile device store and a line written to standard output never swap.
+- `Control` keeps the order of faults: a load that may fault is not hoisted above the branch that
+  guards it.
+
+Machine registers and flags are `Machine` places, one per root register (a sub-register is a byte
+range of its root) and one per flag. An unknown access is the worst case of its kind, never of all
+kinds: a load through an unknown pointer depends on every store to memory and on no console write. The
+summary stays the unit between functions; a call's accesses are its callee's summary. Status: the
+record is accepted; the per-operation query is #2216, the dependence graph #2217.
+
 ## The reference interpreter
 
 `IrInterpreter` is the executable definition of the IR and the oracle of the differential tests.
