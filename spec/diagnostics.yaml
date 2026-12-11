@@ -1022,6 +1022,15 @@ codes:
     area: types
     owner: TYPE-NETDECIMAL
     surfaces: "FloatEvaluator.VerifyConstant, for a netdec constant whose flags word has a scale above 28 or a bit set outside the scale (bits 16-23) and the sign (bit 31); loaded at run time, an operand of such an encoding traps InvalidOperation"
+  - code: PLY0214
+    severity: error
+    exit: InvalidSource
+    title: invalid posit parameters
+    message: "invalid posit parameters n=<n>, es=<es>"
+    rule: types.posit.parameters
+    area: types
+    owner: TYPE-POSIT
+    surfaces: "TypeRegistryException of ITypeRegistry.Require and of FloatFormats.Find, for a canonical spelling posit<n,es> whose width n is outside 2..64 or whose exponent size es is outside 0..4"
   - code: PLY0250
     severity: error
     exit: InternalError

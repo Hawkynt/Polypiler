@@ -85,7 +85,7 @@ public sealed class TypesSpecFamilyTests {
     var ids = SpecTree.Load(Path.Combine(PrototypeFixture.RepositoryRoot, "spec"), PrototypeFixture.RepositoryRoot).Documents
       .Where(document => document.Family == "types").Select(document => document.Id).Order(StringComparer.Ordinal);
     Assert.That(ids, Is.EqualTo(new[] {
-      "TYPES.bool", "TYPES.f128", "TYPES.f16", "TYPES.f32", "TYPES.f64", "TYPES.f80", "TYPES.i16", "TYPES.i32", "TYPES.i64", "TYPES.i8", "TYPES.ibm32", "TYPES.netdec", "TYPES.str", "TYPES.string_ascii", "TYPES.string_latin1", "TYPES.string_utf16le", "TYPES.string_utf8", "TYPES.u16", "TYPES.u32", "TYPES.u64", "TYPES.u8", "TYPES.vaxf"
+      "TYPES.bool", "TYPES.f128", "TYPES.f16", "TYPES.f32", "TYPES.f64", "TYPES.f80", "TYPES.i16", "TYPES.i32", "TYPES.i64", "TYPES.i8", "TYPES.ibm32", "TYPES.netdec", "TYPES.posit16", "TYPES.posit32", "TYPES.posit8", "TYPES.str", "TYPES.string_ascii", "TYPES.string_latin1", "TYPES.string_utf16le", "TYPES.string_utf8", "TYPES.u16", "TYPES.u32", "TYPES.u64", "TYPES.u8", "TYPES.vaxf"
     }));
   }
 

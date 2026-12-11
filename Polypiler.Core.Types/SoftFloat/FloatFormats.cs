@@ -74,7 +74,8 @@ public static class FloatFormats {
     Legacy.LegacyFloatFamily.Instance,
     IeeeHalfQuadFamily.Instance,
     Decimal.NetDecimalFamily.Instance,
-    Extended80Family.Instance
+    Extended80Family.Instance,
+    Posit.PositFamily.Instance
   ];
 
   private static readonly Dictionary<string, IFloatFormat> _fixed = Families
