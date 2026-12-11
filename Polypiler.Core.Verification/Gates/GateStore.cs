@@ -18,8 +18,11 @@ public sealed class GateStore {
 
   private readonly IReadOnlyDictionary<PairKey, IReadOnlyList<FixtureGate>> _records;
 
-  private GateStore(IReadOnlyDictionary<PairKey, IReadOnlyList<FixtureGate>> records) {
+  private readonly IReadOnlyDictionary<PairKey, string> _commits;
+
+  private GateStore(IReadOnlyDictionary<PairKey, IReadOnlyList<FixtureGate>> records, IReadOnlyDictionary<PairKey, string> commits) {
     this._records = records;
+    this._commits = commits;
     this.Pairs = [.. records.Keys.OrderBy(pair => pair.FileName, StringComparer.Ordinal)];
   }
 
@@ -35,21 +38,24 @@ public sealed class GateStore {
     ArgumentException.ThrowIfNullOrEmpty(directory);
     ArgumentNullException.ThrowIfNull(sink);
     var records = new Dictionary<PairKey, IReadOnlyList<FixtureGate>>();
+    var commits = new Dictionary<PairKey, string>();
     if (!Directory.Exists(directory))
-      return new(records);
+      return new(records, commits);
 
     var root = Path.GetDirectoryName(Path.GetFullPath(directory))!;
     foreach (var file in Directory.GetFiles(directory, "*" + PairKey.Extension).Order(StringComparer.Ordinal)) {
       var problems = new List<string>();
-      var fixtures = Check(file, root, problems, out var pair);
+      var fixtures = Check(file, root, problems, out var pair, out var commit);
       foreach (var problem in problems)
         sink.Report(GateDiagnostics.Invalid.At(string.Format(CultureInfo.InvariantCulture, GateDiagnostics.Invalid.MessageFormat, file, problem), file));
 
-      if (problems.Count == 0)
+      if (problems.Count == 0) {
         records[pair!] = fixtures!;
+        commits[pair!] = commit!;
+      }
     }
 
-    return new(records);
+    return new(records, commits);
   }
 
   /// <summary>The state of a pair: the lowest of its fixtures; <see cref="GateState.Planned"/> without a valid record or without fixtures.</summary>
@@ -68,6 +74,14 @@ public sealed class GateStore {
     return this._records.GetValueOrDefault(pair) ?? [];
   }
 
+  /// <summary>The commit a pair's valid record names: the commit its evidence was produced at.</summary>
+  /// <param name="pair">The pair.</param>
+  /// <returns>The commit, or <see langword="null"/> without a valid record.</returns>
+  public string? CommitOf(PairKey pair) {
+    ArgumentNullException.ThrowIfNull(pair);
+    return this._commits.GetValueOrDefault(pair);
+  }
+
   /// <summary>Every pair of a baseline whose state is lower here, or that has no valid record here any more.</summary>
   /// <param name="baseline">The store to compare with.</param>
   /// <returns>One regression per such pair, by the name of its file.</returns>
@@ -79,7 +93,8 @@ public sealed class GateStore {
   }
 
   /// <summary>Reads and checks one record; every problem is added to the list.</summary>
-  private static IReadOnlyList<FixtureGate>? Check(string file, string root, List<string> problems, out PairKey? pair) {
+  private static IReadOnlyList<FixtureGate>? Check(string file, string root, List<string> problems, out PairKey? pair, out string? commit) {
+    commit = null;
     if (!PairKey.TryParseFileName(Path.GetFileName(file), out pair)) {
       problems.Add("the file name is not <from>--<to>--<source-profile>--<target-profile>.json");
       return null;
@@ -89,6 +104,8 @@ public sealed class GateStore {
     problems.AddRange(errors);
     if (record is null)
       return null;
+
+    commit = record.Commit;
     if (record.Pair != pair)
       problems.Add($"the record is of {record.Pair}, the file name of {pair}");
 

@@ -34,6 +34,18 @@ public sealed class GateStoreTests {
     Assert.That(store.FixturesOf(new PairKey("kotlin", "perl", "jvm", "perl5")), Is.Empty);
   }
 
+  /// <summary>A valid record keeps the commit it names; a pair without a valid record has none.</summary>
+  [Test]
+  public void AValidRecord_KeepsItsCommit() {
+    var recorder = new GateRecorder(this._artifacts.Gates, "0123456789abcdef0123456789abcdef01234567");
+    recorder.Record(GateFixtures.CSharpToJavaScript, "add32", recorder.Evidence(GateState.Parsed, Path.Combine(recorder.Root, GateFixtures.EvidenceOf(GateState.Parsed))));
+    var (store, diagnostics) = GateFixtures.Load(this._artifacts.Gates);
+    Assert.That(diagnostics, Is.Empty);
+    Assert.That(store.CommitOf(GateFixtures.CSharpToJavaScript), Is.EqualTo("0123456789abcdef0123456789abcdef01234567"));
+    Assert.That(store.CommitOf(GateFixtures.JavaScriptToCSharp), Is.Null);
+    Assert.That(() => store.CommitOf(null!), Throws.ArgumentNullException);
+  }
+
   [Test]
   public void Loading_ChangesNoFile() {
     var path = this._artifacts.Place("valid/" + GateFixtures.CSharpToJavaScript.FileName, GateFixtures.CSharpToJavaScript);
