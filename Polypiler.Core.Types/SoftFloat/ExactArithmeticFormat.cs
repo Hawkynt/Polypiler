@@ -347,6 +347,10 @@ public static class FloatConversions {
   public static FloatResult Convert(IFloatFormat from, UInt128 bits, IFloatFormat to, FloatContext context) {
     ArgumentNullException.ThrowIfNull(from);
     ArgumentNullException.ThrowIfNull(to);
+    if (to is IConvertingFloatFormat target && target.ConvertFrom(from, bits, context) is { } into)
+      return into;
+    if (from is IConvertingFloatFormat source && source.ConvertTo(bits, to, context) is { } outOf)
+      return outOf;
     var value = from.Decode(bits);
     var result = to.Encode(value with { Signaling = false }, context);
     return value.IsNaN && value.Signaling ? result with { Flags = result.Flags | FloatFlags.Invalid } : result;

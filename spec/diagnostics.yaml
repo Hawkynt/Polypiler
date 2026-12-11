@@ -1004,6 +1004,15 @@ codes:
     area: types
     owner: TYPE-LEGACYFLOAT
     surfaces: "FloatEvaluator.VerifyConstant, for a vaxf constant whose exponent is 0 and whose sign is 1, whatever its fraction: the VAX reserved operand is no value. Loaded at run time, an operand of that encoding traps InvalidOperation instead"
+  - code: PLY0211
+    severity: error
+    exit: InvalidSource
+    title: invalid netdec constant
+    message: "netdec constant has scale <scale>, allowed 0..28 | reserved flag bits are set in netdec constant <bits>"
+    rule: types.netdecimal.flags
+    area: types
+    owner: TYPE-NETDECIMAL
+    surfaces: "FloatEvaluator.VerifyConstant, for a netdec constant whose flags word has a scale above 28 or a bit set outside the scale (bits 16-23) and the sign (bit 31); loaded at run time, an operand of such an encoding traps InvalidOperation"
   - code: PLY0250
     severity: error
     exit: InternalError

@@ -123,6 +123,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY0203](PLY0203.md) | error | 3 (UnsupportedConstruct) | `no conversion from <from> to <to> is defined` | TYPE-REGISTRY |
 | [PLY0204](PLY0204.md) | error | 4 (InvalidSource) | `alias '<name>' is ambiguous without a namespace: <namespace>:<name>, ...` | TYPE-REGISTRY |
 | [PLY0208](PLY0208.md) | error | 4 (InvalidSource) | `vaxf constant <bits> is a reserved operand` | TYPE-LEGACYFLOAT |
+| [PLY0211](PLY0211.md) | error | 4 (InvalidSource) | `netdec constant has scale <scale>, allowed 0..28 \| reserved flag bits are set in netdec constant <bits>` | TYPE-NETDECIMAL |
 | [PLY0250](PLY0250.md) | error | 70 (InternalError) | `unknown intrinsic '<name>'` | INT-REGISTRY |
 | [PLY0251](PLY0251.md) | error | 70 (InternalError) | `intrinsic contract '<file>': <finding>` | INT-REGISTRY |
 | [PLY0252](PLY0252.md) | error | 70 (InternalError) | `intrinsic '<name>' does not admit <type> as <position>` | INT-REGISTRY |

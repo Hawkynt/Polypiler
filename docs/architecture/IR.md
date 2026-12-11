@@ -100,10 +100,13 @@ The registry refuses a request by throwing a `TypeRegistryException`, whose diag
 | `PLY0203` | no conversion is defined for the pair |
 | `PLY0204` | the alias is ambiguous without a namespace |
 | `PLY0208` | a `vaxf` constant is the VAX reserved operand |
+| `PLY0211` | a `netdec` constant has a scale above 28 or a reserved flag bit set |
 
 `spec/types/families.yaml` lists every family of types and the issue that delivers it. Once a family's issue is closed and its entry is marked `available`, its spellings must resolve. The "Integer Types" table of BitBench's pinned ReadMe is the oracle for the names. Every row of an available family resolves under its own name and under each language name the table lists.
 
 The legacy floats `ibm32` (IBM System/360 hexadecimal, excess-64 radix-16 exponent, 24-bit fraction without a hidden bit) and `vaxf` (VAX F_floating in PDP-11 word order, held as the 32-bit integer whose little-endian bytes are the stored bytes, so 1.0 is `0x00004080`) are storage-only: `FloatConvert` to and from `f32` and `f64`, `FloatBits` and `BitsToFloat`; arithmetic on them is `PLY0203`. Decoding into `f64` is exact, unnormalized IBM encodings included. Encoding normalizes, rounds once in the stated mode and renormalizes on carry. Neither format has -0, NaN or infinity: a value without an image traps with `[trap <label>]`, becomes the largest finite value of its sign with `[clamp]` or `[sat]`, and traps `Overflow` when no policy is written (a NaN traps `InvalidOperation` under `clamp`). A magnitude below the smallest normalized one becomes zero with the underflow flag. A `vaxf` operand with exponent 0 and sign 1 traps `InvalidOperation`; as a constant it is `PLY0208`.
+
+`netdec` is the 96-bit scaled decimal of .NET (`csharp:decimal`, `vb:Decimal`), never folded into an IEEE decimal: a coefficient below 2^96, a sign and a scale 0..28, stored as the flags word over the `hi`, `mid` and `lo` words. `FAdd`, `FSub`, `FMul`, `FDiv`, `FRem`, `FNeg` and `FCmp` compute what `System.Decimal` computes: trailing zeros are kept (1.10 + 1.90 = 3.00), a result that does not fit is rounded half to even to the largest scale it fits at, an integer part beyond 96 bits traps `Overflow` and a division by zero traps `DivideByZero`. `FloatConvert` from `f32` and `f64` keeps the runtime's 7 and 15 significant digits; integers convert in exactly and out truncating with `[rtz, trap Overflow]`. A constant with a scale above 28 or a reserved flag bit is `PLY0211`.
 
 ## Abstract interpretation
 

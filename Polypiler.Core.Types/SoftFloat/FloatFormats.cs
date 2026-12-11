@@ -72,7 +72,8 @@ public static class FloatFormats {
   public static IReadOnlyList<IFloatFormatFamily> Families { get; } = [
     IeeeBinaryFamily.Instance,
     Legacy.LegacyFloatFamily.Instance,
-    IeeeHalfQuadFamily.Instance
+    IeeeHalfQuadFamily.Instance,
+    Decimal.NetDecimalFamily.Instance
   ];
 
   private static readonly Dictionary<string, IFloatFormat> _fixed = Families

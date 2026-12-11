@@ -23,7 +23,7 @@ families:
   - {name: IEEE 754 binary16 and binary128, family: BinaryFloat, spellings: [f16, f128], resolves: [f16, f128], issue: 384, status: available}
   - {name: IBM hexadecimal and VAX floats, family: LegacyFloat, spellings: [ibm32, vaxf], resolves: [ibm32, vaxf], issue: 896, status: available}
   - {name: IEEE 754 decimal, family: DecimalFloat, spellings: [dec32, dec64, dec128], resolves: [dec32, dec64, dec128], issue: 892, status: pending}
-  - {name: .NET decimal, family: DecimalFloat, spellings: [netdec], resolves: [netdec], issue: 897, status: pending}
+  - {name: .NET decimal, family: DecimalFloat, spellings: [netdec], resolves: [netdec], issue: 897, status: available}
   - {name: fixed-point Q formats, family: FixedPoint, spellings: ["q<i>.<f>"], resolves: [q7.8, q15.16], issue: 894, status: pending}
   - {name: posits, family: Posit, spellings: ["posit<n,es>"], resolves: ["posit<16,1>"], issue: 898, status: pending}
   - {name: reduced-precision floats, family: ReducedPrecisionFloat, spellings: [e4m3, e2m1, bf16], resolves: [e4m3, e2m1, bf16], issue: 889, status: pending}
