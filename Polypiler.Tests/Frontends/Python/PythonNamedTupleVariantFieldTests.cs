@@ -29,7 +29,9 @@ public sealed class PythonNamedTupleVariantFieldTests {
   ("Dataclass", "from dataclasses import dataclass\n\n\n@dataclass\nclass D:\n    x: int | float\n\n\ndef f(n: int) -> str:\n    return str(D(n).x) + str(D(2.5).x) + str(D(n) == D(1.0))\n",
     "String 12.5True"),
   ("NoneAndMixed", "from collections import namedtuple\n\nP = namedtuple('P', 'x y')\n\n\ndef f(n: int) -> str:\n    q = P('a', n)._replace(y=5)\n    a, b = P(2, 3)\n    return repr(q) + repr(P(None, n)) + str(a + b) + str(q.y + 1)\n",
-    "String P(x='a', y=5)P(x=None, y=1)56")
+    "String P(x='a', y=5)P(x=None, y=1)56"),
+  ("MakeOfAVariantField", "from collections import namedtuple\n\nP = namedtuple('P', 'x')\n\n\ndef f(n: int) -> str:\n    return repr(P(n)) + repr(P('a')) + repr(P._make([n]))\n",
+    "String P(x=1)P(x='a')P(x=1)")
   ];
 
   private static IEnumerable<TestCaseData> Named(string method)
@@ -71,10 +73,9 @@ public sealed class PythonNamedTupleVariantFieldTests {
     }
   }
 
-  /// <summary>The hash of a record with a variant field, a union with a type other than the five, and <c>_make</c> over a variant field are refused by name.</summary>
-  [TestCase("from typing import NamedTuple\n\n\nclass Q(NamedTuple):\n    v: int | str\n\n\ndef f(n: int) -> int:\n    return hash(Q(n))\n", "hash() of an object of Q, whose class or a class below it defines no __hash__")]
+  /// <summary>The hash of a record with a variant field and a union with a type other than the five are refused by name.</summary>
+  [TestCase("from typing import NamedTuple\n\n\nclass Q(NamedTuple):\n    v: int | str\n\n\ndef f(n: int) -> int:\n    return hash(Q(n))\n", "hash() of an object of Q, of the fields of Q")]
   [TestCase("from typing import NamedTuple\n\n\nclass Q(NamedTuple):\n    v: int | list[int]\n\n\ndef f(n: int) -> int:\n    return n\n", "the type hint 'int | list[int]' of the field 'v' of 'Q' is not supported")]
-  [TestCase("from collections import namedtuple\n\nP = namedtuple('P', 'x')\n\n\ndef f(n: int) -> str:\n    return repr(P(n)) + repr(P('a')) + repr(P._make([n]))\n", "'P._make', of the fields of P, of the types None | bool | int | float | str, is not supported")]
   [TestCase("from typing import NamedTuple, Union\n\n\nclass Q(NamedTuple):\n    v: Union[int, list[int]]\n\n\ndef f(n: int) -> int:\n    return n\n", "the type hint 'Union[int, list[int]]' of the field 'v' of 'Q' is not supported")]
   public void BeyondTheSubset_IsRefused(string source, string named)
     => Assert.That(PythonSnippet.Refusals(source), Has.Some.Contains(named).And.None.Contains("PLY0001"));

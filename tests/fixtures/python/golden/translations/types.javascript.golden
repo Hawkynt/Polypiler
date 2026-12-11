@@ -36,7 +36,7 @@
   "outputs": [
     {
       "path": "types.mjs",
-      "sha256": "7c46654a0b6c0d3aa0b7326f79414992b9322b97752105b43d225c869fe37b11",
+      "sha256": "8adc84e8764decfb9d3a113afabf8e0254fb1924f1ce03a9e0bff9b532682f70",
       "role": "source"
     }
   ],
@@ -602,6 +602,16 @@ export const Method = Object.freeze({ YADIF: 0n, BWDIF: 1n, GREEDY_HM: 2n });
 
 const ColorMembers = new BigInt64Array([Color.RED, Color.GREEN, Color.BLUE]);
 
+// class Tuple1
+export class Tuple1 {
+  Item0 = null;
+  Item1 = null;
+  constructor(item0, item1) {
+    this.Item0 = item0;
+    this.Item1 = item1;
+  }
+}
+
 // class Point
 export class Point {
   x = 0n;
@@ -737,6 +747,9 @@ export class Pair {
   }
   __hash__() {
     return PyHashTuple_tuple_int__int_({ Item0: this.left, Item1: this.right });
+  }
+  _fields() {
+    return new Tuple1("left", "right");
   }
   __eq__(other) {
     return (this === other) || ((true && (this.left === other.left)) && (this.right === other.right));
@@ -1274,7 +1287,7 @@ function PyHashInt(x) {
   return m;
 }
 
-// PyHashTuple_tuple_int__int_(t: Tuple1): bigint
+// PyHashTuple_tuple_int__int_(t: Tuple2): bigint
 function PyHashTuple_tuple_int__int_(t) {
   let acc = BigInt.asUintN(64, 2870177450012600261n + BigInt.asUintN(64, BigInt.asUintN(64, PyHashInt(t.Item0)) * 14029467366897019727n));
   let value = acc;
@@ -1532,17 +1545,17 @@ function PyDictOf2_map_str__bigint__insertion(k0, v0, k1, v1) {
   "schemaVersion": 1,
   "module": "types",
   "summary": {
-    "places": 260,
+    "places": 265,
     "levels": {
-      "exact": 179,
-      "nominal": 71,
+      "exact": 181,
+      "nominal": 74,
       "shape": 0,
       "optional": 10,
       "union": 0,
       "variant": 0
     },
     "certainty": {
-      "proven": 260,
+      "proven": 265,
       "contextual": 0,
       "guarded": 0,
       "dynamic": 0
@@ -2981,6 +2994,28 @@ function PyDictOf2_map_str__bigint__insertion(k0, v0, k1, v1) {
       "variants": []
     },
     {
+      "name": "Pair._fields",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 0,
+          "nominal": 2,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
       "name": "Pair.__init__",
       "counts": {
         "places": 3,
@@ -3522,6 +3557,28 @@ function PyDictOf2_map_str__bigint__insertion(k0, v0, k1, v1) {
         },
         "certainty": {
           "proven": 6,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Tuple1.__init__",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 2,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 0

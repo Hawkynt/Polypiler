@@ -1004,6 +1004,9 @@ public static partial class CSharpEmitter {
           // C# allows a throw expression only where it gives a value; one evaluated for its effect is a throw statement.
           statements.Add(new CsThrow(this.Stored(thrown.Exception)));
           break;
+        case IrFieldStore { Target: IrLocalRef, Value: IrConst or IrStrConst or IrLocalRef } store when this.WriteOnly(store.Field):
+          // A store into a field nothing reads, of a value without effects, is nothing at all (#1897).
+          break;
         case IrAssign or IrGlobalAssign or IrStore or IrFieldStore or IrExprStmt:
           statements.Add(new CsExpressionStatement(this.Effect(statement)));
           break;
@@ -1102,6 +1105,8 @@ public static partial class CSharpEmitter {
         case IrStore store:
           var element = this.Element(store.Array, store.Index);
           return new CsAssignment(element, "=", this.Stored(store.Value));
+        case IrFieldStore store when this.WriteOnly(store.Field):
+          return this.Discarded(store.Value);
         case IrFieldStore store:
           var name = store.Target.Type.IsObject ? this.ObjectFieldName(store.Field, store.Target) : this.FieldName(store.Field, store.Target.Type);
           var field = new CsMemberAccess(this.Operand(store.Target, Primary), name) { Type = store.Field.Type };

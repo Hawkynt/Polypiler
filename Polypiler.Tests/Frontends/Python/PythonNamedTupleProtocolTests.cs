@@ -78,16 +78,10 @@ public sealed class PythonNamedTupleProtocolTests {
     }
   }
 
-  /// <summary><c>_fields</c>, a tuple of strs, an index that is not constant, iteration over fields of several types, <c>_asdict</c> and <c>_make</c> of them, and <c>_replace</c> with <c>**</c> or by position, are refused by name.</summary>
-  [TestCase("def f(n: int) -> str:\n    return str(P(n)[n])\n", "of the fields of P, of the types int and str")]
-  [TestCase("def f(n: int) -> int:\n    t = 0\n    for v in P(n):\n        t += 1\n    return t\n", "of the fields of P, of the types int and str")]
+  /// <summary><c>_replace</c> with <c>**</c>, by position or with a keyword that is not a name of its own, and a member of the protocol defined again, are refused by name; the members over fields of several types are #2109's.</summary>
   [TestCase("def f(n: int) -> str:\n    d = {'x': 2}\n    return repr(P(n)._replace(**d))\n", "**kwargs in P(n)._replace(**d)")]
-  [TestCase("def f(n: int) -> str:\n    return str(Q._fields)\n", "'Q._fields', a tuple of strs, is not supported")]
-  [TestCase("def f(n: int) -> str:\n    return repr(P._make([n, n]))\n", "'P._make', of the fields of P, of the types int and str, is not supported")]
-  [TestCase("def f(n: int) -> str:\n    return str(P(n)._asdict())\n", "'P(n)._asdict', of the fields of P, of the types int and str, is not supported")]
   [TestCase("def f(n: int) -> str:\n    return repr(Q(n, 4)._replace(a__b=1))\n", "_replace with keywords that are not constant")]
   [TestCase("class S(NamedTuple):\n    a: int\n\n    def _replace(self, a: int) -> int:\n        return a\n\n\ndef f(n: int) -> int:\n    return n\n", "Cannot overwrite NamedTuple attribute _replace")]
-  [TestCase("def f(n: int) -> str:\n    return str(P(n)[2])\n", "the index 2 of P(n), of the fields of P, of the types int and str")]
   [TestCase("def f(n: int) -> str:\n    return repr(P(n)._replace(5))\n", "_replace with keywords that are not constant, with arguments by position")]
   public void BeyondTheSubset_IsRefused(string body, string named)
     => Assert.That(PythonSnippet.Refusals(Classes + body), Has.Some.Contains(named).And.None.Contains("PLY0001"));

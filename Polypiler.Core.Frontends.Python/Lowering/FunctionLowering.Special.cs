@@ -287,6 +287,10 @@ internal sealed partial class FunctionLowering {
       case PyKind.Int or PyKind.Bool or PyKind.Tuple:
         return this.Effect(this.HashOf(at, value.Value, value.Type));
       case PyKind.Object when value.Type.Class is { Kind: ClassKind.Plain or ClassKind.NamedTuple } type:
+        // A named tuple hashes as the tuple of its fields, which is hashed here where they are ints and bools; a str CPython hashes differently in every run (#2109).
+        if (type.Kind == ClassKind.NamedTuple && type.Method("__hash__") is null)
+          throw this.Unsupported(at, $"hash() of an object of {type.Name}, {type.FieldTypes}, a tuple of other items than ints and bools, which CPython hashes differently in every run or not at all,");
+
         if (type.Method("__hash__") is not { } hash || Below(type).Prepend(type).Any(below => below.Methods.ContainsKey("__eq__") && !below.Methods.ContainsKey("__hash__")))
           throw this.Unsupported(at, $"hash() of an object of {type.Name}, whose class or a class below it defines no __hash__ or __eq__ without one,");
 

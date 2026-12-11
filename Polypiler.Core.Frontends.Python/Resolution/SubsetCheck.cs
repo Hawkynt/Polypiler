@@ -498,11 +498,15 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
       case "NamedExpr":
         this.Expression(expression.Node("value")!);
         break;
-      // A lambda as a value (#2059): typed by the fixpoint over where it goes and what calls it.
-      case "Lambda" when !Plain(expression.Node("args")!):
-        this.Refuse(expression, PythonFrontend.EscapingFunctionDescriptor, Escaping(this.Quote(expression)) + " (a lambda with defaults, * or ** parameters)");
+      // A lambda as a value (#2059): typed by the fixpoint over where it goes and what calls it; with defaults,
+      // *args and **kwargs too (#2065), its defaults evaluated where it is made.
+      case "Lambda" when expression.Node("args")! is var parameters && (parameters.Nodes("posonlyargs").Count > 0 || parameters.Nodes("kwonlyargs").Count > 0):
+        this.Refuse(expression, PythonFrontend.EscapingFunctionDescriptor, Escaping(this.Quote(expression)) + " (a lambda with positional-only or keyword-only parameters)");
         break;
       case "Lambda":
+        foreach (var value in expression.Node("args")!.Nodes("defaults"))
+          this.Expression(value);
+
         this.Expression(expression.Node("body")!);
         break;
       case "Yield" or "YieldFrom":
@@ -969,12 +973,10 @@ internal sealed class SubsetCheck(ModuleModel module, IReadOnlyDictionary<PyNode
     } else if (name is null && callee.Is("Attribute")) {
       if (!this.Method(call, callee))
         return;
-    } else if (name is null) {
-      // A call of a value (#2059): make(3)(n), ops['+'](a, b); the lowering refuses one that is no function.
+    } else if (name is null || binding is Binding.Constant or Binding.Global) {
+      // A call of a value (#2059): make(3)(n), ops['+'](a, b), and through a module name (#2066), HANDLER(n);
+      // the lowering refuses one that is no function.
       this.Expression(callee);
-    } else if (binding is Binding.Constant or Binding.Global) {
-      this.Refuse(callee, PythonFrontend.EscapingFunctionDescriptor, Escaping(name) + " (a function value held by a variable: #753)");
-      return;
     }
 
     // A function of the import passed where the callee takes a callback is a value of a function type (#1911).

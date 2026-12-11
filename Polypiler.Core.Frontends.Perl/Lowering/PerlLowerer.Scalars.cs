@@ -87,6 +87,8 @@ internal sealed partial class PerlLowerer {
         return this.LowerEvalExpr(eval);
       case PerlComparisonChain:
         throw this.Fail(PerlFrontend.ScalarUnsupported, "chained comparison");
+      case PerlPattern { Kind: "s" } substitution:
+        return this.LowerSubstitutionExpr(substitution);
       case PerlPattern pattern:
         throw this.Fail(PerlFrontend.StringUnsupported, pattern.Kind switch { "m" => "match", "qr" => "qr", "s" => "subst", _ => "trans" });
       case PerlAssign assign when this.IsHoisted(assign):
@@ -123,6 +125,8 @@ internal sealed partial class PerlLowerer {
   }
 
   private IrExpr LowerVariable(PerlVariable variable, PerlWant want) {
+    if (this.TryLowerCaptureVariable(variable, out var captured))
+      return captured;
     switch (variable.Sigil) {
       case '$':
         if (variable.Lexical is { } lex && this.IsLexicalVariable(lex)) {

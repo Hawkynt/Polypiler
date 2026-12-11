@@ -313,6 +313,41 @@ internal sealed partial class Lowering(TypeInference types) {
     return new IrIf(condition, then, otherwise);
   }
 
+  /// <summary>
+  /// A conditional expression whose value is dropped (#1699): ECMA-262 evaluates the test and then the
+  /// chosen arm for its effects (13.15.4: the value of an expression statement is discarded), so it is a
+  /// branch, as if it were spelt with <c>if</c> and <c>else</c>; no value of either arm is made.
+  /// </summary>
+  private IrStmt Choice(ConditionalExpression choice) {
+    var condition = this.Condition(choice.Test);
+    var (whenTrue, whenFalse) = this.Narrowed(choice.Test);
+    var before = this._assigned;
+    var then = this.Within(whenTrue, choice.Consequent, () => this.Dropped(choice.Consequent));
+    var afterThen = this._assigned;
+    this._assigned = before;
+    var otherwise = this.Within(whenFalse, choice.Alternate, () => this.Dropped(choice.Alternate));
+    this._assigned = afterThen.Intersect(this._assigned).ToHashSet();
+    return new IrIf(condition, then, otherwise.Statements.Count == 0 ? null : otherwise);
+  }
+
+  /// <summary>An arm of a dropped conditional, evaluated for its effects: nothing for a literal, a name or <c>this</c>, which have none.</summary>
+  private IrBlock Dropped(Expression arm) {
+    var into = new List<IrStmt>();
+    switch (arm) {
+      case Acornima.Ast.Literal or Identifier or ThisExpression:
+        break;
+      case UnaryExpression { Operator: Operator.Void, Argument: Acornima.Ast.Literal }:
+        break;
+      case AssignmentExpression or UpdateExpression or CallExpression or AwaitExpression or SequenceExpression or ConditionalExpression:
+        this.Effect(arm, into);
+        break;
+      default:
+        into.Add(new IrExprStmt(this.Expression(arm)));
+        break;
+    }
+    return new IrBlock(into);
+  }
+
   /// <summary>Whether a statement always ends with a jump, so that nothing behind it runs after it.</summary>
   private static bool Leaves(Statement statement) => statement switch {
     ReturnStatement or BreakStatement or ContinueStatement => true,
@@ -562,6 +597,9 @@ internal sealed partial class Lowering(TypeInference types) {
         foreach (var part in sequence.Expressions)
           this.Effect(part, into);
 
+        break;
+      case ConditionalExpression choice:
+        into.Add(this.Choice(choice));
         break;
       default:
         throw this.Unsupported(expression, Describe(expression) ?? $"{types.Text(expression)} as a statement");

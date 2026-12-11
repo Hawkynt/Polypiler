@@ -281,6 +281,13 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
       // A name the initializer gives its value (#2028) has the type of its values, which the calls in them pass their arguments to.
       if (module.Deferred.Where(deferred => deferred.Statement == statement).Select(deferred => deferred.Name).FirstOrDefault() is { } deferred) {
         this.Expression(null, value);
+        if (module.GlobalVariables.TryGetValue(deferred, out var rebound)) {
+          // A function value functions rebind through global (#2066): the variable's type, every value it holds joined.
+          this.Merge($"{module.Name}.{deferred}", rebound.Type, ExpressionTypes.Of(value, scope), statement, joined => rebound.Type = joined);
+          module.DeferredNames[deferred] = rebound.Type;
+          continue;
+        }
+
         this.Deferred(deferred, ExpressionTypes.Of(value, scope), statement);
         continue;
       }
@@ -556,7 +563,11 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
 
   private void Global(string name, PyType type, PyNode at) {
     var global = this._module.GlobalVariables[name];
-    this.Merge($"{this._module.Name}.{name}", global.Type, type, at, joined => global.Type = joined);
+    this.Merge($"{this._module.Name}.{name}", global.Type, type, at, joined => {
+      global.Type = joined;
+      if (global.Deferred)
+        this._module.DeferredNames[name] = joined;
+    });
   }
 
   private void Field(PyNode target, PyType type, Scope scope) {
@@ -604,6 +615,14 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
         case "Attribute":
           this.Attribute(node, scope);
           break;
+        case "Lambda":
+          // A parameter with a default holds its default too (#2065): the last parameters take the defaults.
+          var parameters = node.Node("args")!;
+          var defaulted = parameters.Nodes("args").TakeLast(parameters.Nodes("defaults").Count);
+          foreach (var (parameter, value) in defaulted.Zip(parameters.Nodes("defaults")))
+            this.Store(null, bound[parameter], ExpressionTypes.Of(value, scope), value);
+
+          break;
       }
     }
   }
@@ -611,8 +630,9 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
   /// <summary>Why a member of the tuple protocol a named tuple lacks is refused (#2099); <see langword="null"/> for any other attribute or class.</summary>
   private string? RecordMember(ClassModel type, PyNode attribute) => type.Kind != ClassKind.NamedTuple ? null : attribute.Text("attr") switch {
     "_replace" => $"'{this.File.Quote(attribute)}', a call of _replace with keywords that are not constant, with arguments by position or outside the module of the named tuple, is not supported by the Python frontend; name each field by a keyword (#2099)",
-    "_fields" => $"'{this.File.Quote(attribute)}', a tuple of strs, is not supported by the Python frontend: a tuple holds numbers, bytes, enum members, objects and tuples of them (#2099)",
-    "_asdict" or "_make" => $"'{this.File.Quote(attribute)}', {type.FieldTypes}, is not supported by the Python frontend: a {(attribute.Text("attr") == "_make" ? "list" : "dict")} holds values of one type (#2099)",
+    string name when name.StartsWith(NamedTupleMembers.Make, System.StringComparison.Ordinal) => $"'{this.File.Quote(attribute.Node("value")!)}._make', a call of _make outside the module of the named tuple, is not supported by the Python frontend (#2109)",
+    "_make" => $"'{this.File.Quote(attribute)}', {type.FieldTypes}, of a list that is no display, is not supported by the Python frontend: a list holds values of one type, so fields of several are made from a display, {this.File.Quote(attribute)}([a, b]) (#2109)",
+    "_asdict" => $"'{this.File.Quote(attribute)}', {type.FieldTypes}, is not supported by the Python frontend: a dict holds values of one type, or scalars as the variant (#2109)",
     _ => null
   };
 
@@ -695,12 +715,39 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
       this.Store(named, first, element, applied);
   }
 
+  /// <summary>
+  /// The types a call through a value passes a lambda it can hold: an argument by position its parameter,
+  /// or one more its <c>*args</c>; one by keyword the parameter of that name, or its <c>**kwargs</c> (#2065).
+  /// </summary>
+  private void LambdaArguments(PyNode call, PyNode lambda, Scope scope) {
+    var parameters = lambda.Node("args")!;
+    var named = parameters.Nodes("args");
+    var positional = call.Nodes("args");
+    foreach (var (argument, parameter) in positional.Zip(named))
+      this.Store(null, bound[parameter], ExpressionTypes.Of(argument, scope), argument);
+
+    if (parameters.Node("vararg") is { } vararg)
+      foreach (var argument in positional.Skip(named.Count))
+        this.Store(null, bound[vararg], PyType.TupleOf(ExpressionTypes.Of(argument, scope)), argument);
+
+    foreach (var keyword in call.Nodes("keywords").Where(keyword => keyword.Text("arg") is not null)) {
+      var value = keyword.Node("value")!;
+      if (named.FirstOrDefault(parameter => parameter.Text("arg") == keyword.Text("arg")) is { } parameter)
+        this.Store(null, bound[parameter], ExpressionTypes.Of(value, scope), value);
+      else if (parameters.Node("kwarg") is { } kwarg)
+        this.Store(null, bound[kwarg], PyType.Dict(PyType.Str, ExpressionTypes.Of(value, scope)), value);
+    }
+  }
+
   /// <summary>The types a call of a function of the import passes its parameters without a hint.</summary>
   private void Arguments(PyNode call, Scope scope) {
     // A call through a callback parameter passes its arguments to every function the parameter can hold (#1911).
     // So does a call of any function value (#2059): make(3)(n), ops['+'](a, b).
     var callee = call.Node("func")!;
-    if ((callee.Is("Name") ? scope.Variable(callee)?.Type : callee.Is("Attribute") ? null : ExpressionTypes.Of(callee, scope)) is { Kind: PyKind.Function } value) {
+    // And a call through a module constant or a global variable (#2066).
+    var held = callee.Is("Name") ? scope.Resolve(callee) is Binding.Constant or Binding.Global ? ExpressionTypes.Of(callee, scope) : scope.Variable(callee)?.Type
+      : callee.Is("Attribute") ? null : ExpressionTypes.Of(callee, scope);
+    if (held is { Kind: PyKind.Function } value) {
       foreach (var function in value.Targets) {
         var accepting = function.Arguments.ToList();
         foreach (var (argument, parameter) in call.Nodes("args").Zip(accepting).Where(pair => pair.Second.Hint is null))
@@ -708,8 +755,7 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
       }
 
       foreach (var lambda in value.Lambdas)
-        foreach (var (argument, parameter) in call.Nodes("args").Zip(lambda.Node("args")!.Nodes("args")))
-          this.Store(null, bound[parameter], ExpressionTypes.Of(argument, scope), argument);
+        this.LambdaArguments(call, lambda, scope);
 
       return;
     }

@@ -620,10 +620,60 @@ internal sealed partial class FunctionLowering {
     var type = this.TypeOf(lambda);
     var variables = lambda.Node("args")!.Nodes("args").Select(argument => this._context.Bound[argument]).ToList();
     var body = lambda.Node("body")!;
+    if (type.IsVariadic)
+      return (this.VariadicLambda(lambda, type, variables), type);
+
     if (type.Element!.Kind != PyKind.None)
       return (this.LambdaOf(variables, () => this.Coerce(this.Value(body), type.Element, body), () => PyTypes.Ir(type.Element)), type);
 
     return (this.LambdaOf(variables, () => this.Lower(body).Value, () => IrType.Void, statement: true), type);
+  }
+
+  /// <summary>
+  /// A lambda with defaults, <c>*args</c> or <c>**kwargs</c> (#2065): its IR parameters are those of
+  /// <see cref="PyTypes.Parameters"/>, a list of the further values, a dict of the further keywords and the
+  /// bits of the parameters with defaults a call gave. Its defaults are evaluated where it is made, as
+  /// CPython evaluates them, and held by a function made for it at once, so that every lambda made - each
+  /// one of a comprehension - keeps its own; one a call leaves out takes its default.
+  /// </summary>
+  private IrExpr VariadicLambda(PyNode lambda, PyType type, List<Variable> variables) {
+    var parameters = lambda.Node("args")!;
+    if (parameters.Node("vararg") is { } vararg)
+      variables.Add(this._context.Bound[vararg]);
+
+    if (parameters.Node("kwarg") is { } kwarg)
+      variables.Add(this._context.Bound[kwarg]);
+
+    var defaults = parameters.Nodes("defaults");
+    var first = type.Required;
+    var values = defaults.Select((value, index) => this.Coerce(this.Value(value, type.Items[first + index]), type.Items[first + index], value)).ToList();
+    var held = defaults.Select((_, index) => new IrLocal(this.Unique("default"), PyTypes.Ir(type.Items[first + index]))).ToList();
+    var given = defaults.Count > 0 ? new IrLocal(this.Unique("given"), IrType.I32) : null;
+    var body = lambda.Node("body")!;
+
+    // A parameter the call did not give takes the default the lambda was made with.
+    void Defaults() {
+      for (var index = 0; index < held.Count; ++index) {
+        var bit = new IrConst(IrType.I32, 1L << (first + index));
+        this._prefix.Add(new IrIf(new IrBinary(IrBinaryOp.Equal, new IrBinary(IrBinaryOp.And, Ref(given!), bit), new IrConst(IrType.I32, 0)),
+          Block(new IrAssign(this._variables[variables[first + index]], Ref(held[index]))), null));
+      }
+    }
+
+    var made = type.Element!.Kind != PyKind.None
+      ? this.LambdaOf(variables, () => {
+        Defaults();
+        return this.Coerce(this.Value(body), type.Element, body);
+      }, () => PyTypes.Ir(type.Element), extra: given)
+      : this.LambdaOf(variables, () => {
+        Defaults();
+        return this.Lower(body).Value;
+      }, () => IrType.Void, statement: true, extra: given);
+    if (held.Count == 0)
+      return made;
+
+    var maker = IrLambda.Of(held, PyTypes.Ir(type), [], Block(Return(made)));
+    return this.Effect(new IrInvoke(PyTypes.Ir(type), maker, values));
   }
 
   /// <summary>A function of the import as a value: the local that holds a nested one, a reference to one of the module.</summary>
@@ -634,8 +684,9 @@ internal sealed partial class FunctionLowering {
   /// A lambda whose parameters are variables of the source - of a comprehension or a lambda - and whose
   /// body is an expression lowered inside it: its temporaries are its own locals.
   /// </summary>
-  private IrLambda LambdaOf(IReadOnlyList<Variable> variables, System.Func<IrExpr> body, System.Func<IrType> result, bool statement = false) {
+  private IrLambda LambdaOf(IReadOnlyList<Variable> variables, System.Func<IrExpr> body, System.Func<IrType> result, bool statement = false, IrLocal? extra = null) {
     var parameters = variables.Select(variable => new IrLocal(this.Unique(variable.Name), PyTypes.Ir(variable.Type))).ToList();
+    var all = extra is null ? parameters : [.. parameters, extra];
     var saved = (this._prefix, this._locals, this._effects, this._statementEffects, this._conditional, this._heldEffects);
     var previous = variables.Select(variable => this._variables.GetValueOrDefault(variable)).ToList();
     this._prefix = [];
@@ -649,7 +700,7 @@ internal sealed partial class FunctionLowering {
     try {
       var value = body();
       var statements = new List<IrStmt>(this._prefix) { statement ? new IrExprStmt(value) : Return(value) };
-      return IrLambda.Of(parameters, result(), this._locals, Block(statements));
+      return IrLambda.Of(all, result(), this._locals, Block(statements));
     } finally {
       for (var index = 0; index < variables.Count; ++index) {
         if (previous[index] is { } restored)
