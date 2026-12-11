@@ -183,7 +183,7 @@ public sealed class UnionAndShapeTests {
     var module = UnionCases.Module();
     var calls = UnionCases.Calls();
     var expected = calls.Select(call => UnionCases.Expected(module, call.Function, call.Arguments));
-    foreach (var profile in GoProfile.Names)
+    foreach (var profile in InstalledProfiles())
       Assert.That(Run(module, profile, calls.Select(call => (call.Function, call.Arguments.Select(argument => argument.ToString(System.Globalization.CultureInfo.InvariantCulture))))), Is.EqualTo(expected), profile);
   }
 
@@ -194,7 +194,7 @@ public sealed class UnionAndShapeTests {
     var calls = ScalarCalls();
     var expected = calls.Select(call => UnionCases.Expected(module, call.Function, call.Arguments)).ToList();
     Assert.That(expected, Has.Some.EqualTo("trap").And.Some.EqualTo("NaN"), "the cases reach the trap and the NaN");
-    foreach (var profile in GoProfile.Names)
+    foreach (var profile in InstalledProfiles())
       Assert.That(Run(module, profile, calls.Select(call => (call.Function, call.Arguments.Select(argument => argument.ToString(System.Globalization.CultureInfo.InvariantCulture))))), Is.EqualTo(expected), profile);
   }
 
@@ -203,8 +203,35 @@ public sealed class UnionAndShapeTests {
   public void TheShapes_ComputeWhatTheInterpreterComputes_OnEveryProfile() {
     var calls = ShapeCases.Calls();
     var expected = calls.Select(ShapeCases.Expected);
-    foreach (var profile in GoProfile.Names)
+    foreach (var profile in InstalledProfiles())
       Assert.That(Run(ShapeCases.Module(), profile, calls.Select(call => (call.Function, (IEnumerable<string>)[call.Argument is bool flag ? (flag ? "true" : "false") : Convert.ToString(call.Argument, System.Globalization.CultureInfo.InvariantCulture)!]))), Is.EqualTo(expected), profile);
+  }
+
+  /// <summary>
+  /// The profiles the installed <c>go</c> builds: a module's <c>go</c> line newer than the toolchain is
+  /// refused under <c>GOTOOLCHAIN=local</c>, so a profile past it is left to a host with a newer Go.
+  /// Inconclusive where no Go is installed.
+  /// </summary>
+  private static IEnumerable<string> InstalledProfiles() {
+    var installed = InstalledGo();
+    if (installed is null)
+      Assert.Inconclusive("no Go is installed");
+
+    var profiles = GoProfile.Names.Where(profile => Version.Parse(GoProfile.Parse(profile).Version) <= installed).ToList();
+    if (profiles.Count == 0)
+      Assert.Inconclusive($"go {installed} is older than every profile");
+
+    return profiles;
+  }
+
+  private static Version? InstalledGo() {
+    try {
+      var (exit, output) = Execute("go", Directory.GetCurrentDirectory(), "version");
+      var match = System.Text.RegularExpressions.Regex.Match(output, @"\bgo(\d+)\.(\d+)");
+      return exit == 0 && match.Success ? new Version(int.Parse(match.Groups[1].Value), int.Parse(match.Groups[2].Value)) : null;
+    } catch (System.ComponentModel.Win32Exception) {
+      return null;
+    }
   }
 
   private const string Driver = """
