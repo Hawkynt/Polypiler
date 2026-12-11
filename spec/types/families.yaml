@@ -26,7 +26,7 @@ families:
   - {name: .NET decimal, family: DecimalFloat, spellings: [netdec], resolves: [netdec], issue: 897, status: available}
   - {name: fixed-point Q formats, family: FixedPoint, spellings: ["q<i>.<f>"], resolves: [q7.8, q15.16], issue: 894, status: pending}
   - {name: posits, family: Posit, spellings: [posit8, posit16, posit32, "posit<n,es>"], resolves: [posit8, posit16, posit32, "posit<16,1>"], issue: 898, status: available}
-  - {name: reduced-precision floats, family: ReducedPrecisionFloat, spellings: [e4m3, e2m1, bf16], resolves: [e4m3, e2m1, bf16], issue: 889, status: pending}
+  - {name: reduced-precision floats, family: ReducedPrecisionFloat, spellings: [e4m3, e2m1, e8m0, bf16, bf8, bf32, bf64, quarter, tf32, "mxfp4<N>"], resolves: [e4m3, e2m1, e8m0, bf16, bf8, bf32, bf64, quarter, tf32, "mxfp4<1>", "mxfp4<32>", "mxfp4<65536>"], issue: 889, status: available}
   - {name: binary-coded decimals, family: DecimalInteger, spellings: ["bcd*"], resolves: [], issue: 891, status: pending}
   - {name: ZigZag and Gray encoded integers, family: EncodedInteger, spellings: ["zigzag*", "gray*"], resolves: [zigzag32, gray8], issue: 893, status: pending}
   - {name: 96- and 128-bit integer layouts, family: Integer, spellings: [i96, u96, i128, u128], resolves: [i96, u96, i128, u128], issue: 895, status: pending}

@@ -1,0 +1,27 @@
+id: TYPES.bf64
+title: FrameworkExtensions BFloat64 (1/15/48)
+version: 1
+status: draft
+owner: Hawkynt
+issue: TYPE-AIFLOAT
+tests: []
+introducedIn: P5
+compatibility: none
+reviewedRevision: 0
+normative: "Hawkynt/C--FrameworkExtensions BFloat64: the top 64 bits of IEEE 754 binary128, 1/15/48, bias 16383, IEEE 754 special values"
+spec:
+  family: float
+  parameters: []
+  bits: 64
+  signedness: signed
+  rounding: [nearest-even, nearest-away, toward-zero, toward-positive, toward-negative]
+  nan: quiet-and-signaling
+  subnormals: true
+  layout: {sizeBytes: 8, alignment: 8, byteOrder: target}
+  distinctFrom: []
+  values:
+    - {bits: "0x0000000000000000", value: "0"}
+    - {bits: "0x8000000000000000", value: "-0"}
+    - {bits: "0x3FFF000000000000", value: "1"}
+    - {bits: "0x7FFF000000000000", value: "+Infinity"}
+    - {bits: "0x7FFF800000000000", value: "NaN"}

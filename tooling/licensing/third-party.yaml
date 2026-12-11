@@ -193,6 +193,9 @@ notices:
   - path: tests/fixtures/rust/upstream/THIRD-PARTY-NOTICE.Cipher.txt
     components:
       - { name: 'Cipher validation harness (Hawkynt/Hawkynt.github.io b3a8a8e92cbca83475986391c3cac56f0b185d29)', licence: LGPL-3.0-or-later }
+  - path: tests/fixtures/types/aifloat/frameworkextensions/THIRD-PARTY-NOTICE.FrameworkExtensions.txt
+    components:
+      - { name: 'C--FrameworkExtensions AI float golden tables (Hawkynt/C--FrameworkExtensions be3e13cbbe28dd54cc973c64b84cd71e1147f95f)', licence: LGPL-3.0-or-later }
   - path: tests/fixtures/types/bitbench/THIRD-PARTY-NOTICE.BitBench.txt
     components:
       - { name: 'BitBench ReadMe (Hawkynt/Hawkynt.github.io b3a8a8e92cbca83475986391c3cac56f0b185d29)', licence: LGPL-3.0-or-later }

@@ -126,6 +126,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY0208](PLY0208.md) | error | 4 (InvalidSource) | `vaxf constant <bits> is a reserved operand` | TYPE-LEGACYFLOAT |
 | [PLY0211](PLY0211.md) | error | 4 (InvalidSource) | `netdec constant has scale <scale>, allowed 0..28 \| reserved flag bits are set in netdec constant <bits>` | TYPE-NETDECIMAL |
 | [PLY0214](PLY0214.md) | error | 4 (InvalidSource) | `invalid posit parameters n=<n>, es=<es>` | TYPE-POSIT |
+| [PLY0215](PLY0215.md) | error | 4 (InvalidSource) | `<reason>` | TYPE-AIFLOAT |
 | [PLY0250](PLY0250.md) | error | 70 (InternalError) | `unknown intrinsic '<name>'` | INT-REGISTRY |
 | [PLY0251](PLY0251.md) | error | 70 (InternalError) | `intrinsic contract '<file>': <finding>` | INT-REGISTRY |
 | [PLY0252](PLY0252.md) | error | 70 (InternalError) | `intrinsic '<name>' does not admit <type> as <position>` | INT-REGISTRY |

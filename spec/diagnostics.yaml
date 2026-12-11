@@ -1031,6 +1031,15 @@ codes:
     area: types
     owner: TYPE-POSIT
     surfaces: "TypeRegistryException of ITypeRegistry.Require and of FloatFormats.Find, for a canonical spelling posit<n,es> whose width n is outside 2..64 or whose exponent size es is outside 0..4"
+  - code: PLY0215
+    severity: error
+    exit: InvalidSource
+    title: MX block element without its scale
+    message: "<reason>"
+    rule: types.reducedprecision.block-scale
+    area: types
+    owner: TYPE-AIFLOAT
+    surfaces: "FloatEvaluator.Verify, for an operation other than MxDecode and MxEncode (FloatConvert, arithmetic, FloatBits) whose type or an operand's type is an mxfp4<N> block, \"'<operation>' needs a block scale: use MxDecode/MxEncode on <block>\": an element means something only with its shared e8m0 scale; and for an mxfp4<N> spelling whose count is outside 1..65536, \"mx block count <count> is outside 1..65536\""
   - code: PLY0250
     severity: error
     exit: InternalError

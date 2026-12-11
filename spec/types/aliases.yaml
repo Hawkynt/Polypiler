@@ -10,8 +10,8 @@
 schema: 1
 namespaces:
   bitbench:
-    source: "BitBench ReadMe.md, Complete Type Reference, Integer Types and Exotic Floating Point; names lower-cased as BitBench reads them"
-    aliases: {tiny: i8, byte: u8, short: i16, word: u16, int: i32, dword: u32, long: i64, qword: u64, ibm hfp: ibm32, vax f: vaxf, posit8: posit8, posit16: posit16, posit32: posit32}
+    source: "BitBench ReadMe.md, Complete Type Reference, Integer Types, AI/ML Floating Point and Exotic Floating Point; names lower-cased as BitBench reads them"
+    aliases: {tiny: i8, byte: u8, short: i16, word: u16, int: i32, dword: u32, long: i64, qword: u64, ibm hfp: ibm32, vax f: vaxf, posit8: posit8, posit16: posit16, posit32: posit32, bfloat16: bf16, fp8-e4m3: e4m3}
   c:
     source: "ISO/IEC 9899:2018 7.20.1.1 (exact-width integer types) and 6.2.5; the base types at the widths ILP32, LP64 and LLP64 share; _Float16 of ISO/IEC TS 18661-3 and GCC's __float128"
     aliases:

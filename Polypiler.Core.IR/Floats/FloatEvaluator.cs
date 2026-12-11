@@ -102,7 +102,9 @@ public static class FloatDiagnostics {
 public static class FloatEvaluator {
 
   /// <summary>The opcodes the numeric families add, one line each.</summary>
-  private static readonly IReadOnlyList<IFloatOperationExtension> _extensions = [];
+  private static readonly IReadOnlyList<IFloatOperationExtension> _extensions = [
+    MxOpcodes.Instance
+  ];
 
   private static readonly Dictionary<string, IFloatOperationExtension> _byOpcode = _extensions
     .SelectMany(extension => extension.Opcodes.Select(opcode => (opcode, extension)))
@@ -120,13 +122,15 @@ public static class FloatEvaluator {
   /// <returns>
   /// <c>PLY0138</c> for an operand of another format, <c>PLY0141</c> for a conversion without its
   /// contract, <c>PLY0203</c> for arithmetic on a storage-only format, <c>PLY0200</c> for an unknown
-  /// format; <see langword="null"/> when the operation is well formed.
+  /// format, <c>PLY0215</c> for an <c>mxfp4&lt;N&gt;</c> block outside <c>MxDecode</c> and <c>MxEncode</c>; <see langword="null"/> when the operation is well formed.
   /// </returns>
   public static Diagnostic? Verify(FloatOperation operation, IReadOnlyList<string> operandTypes) {
     ArgumentNullException.ThrowIfNull(operation);
     ArgumentNullException.ThrowIfNull(operandTypes);
     if (_byOpcode.TryGetValue(operation.Opcode, out var extension))
       return extension.Verify(operation, operandTypes);
+    if (MxOpcodes.Misuse(operation, operandTypes) is { } block)
+      return block;
 
     switch (operation.Opcode) {
       case "FloatToInt":
