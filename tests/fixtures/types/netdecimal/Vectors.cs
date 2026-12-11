@@ -76,7 +76,7 @@ static class Case {
   public static double Double(SplitMix64 random) {
     var draw = random.Next();
     if (draw % 32 == 0)
-      return (draw >> 8) % 5 switch { 0 => double.NaN, 1 => double.PositiveInfinity, 2 => -0.0, 3 => double.Epsilon * (draw >> 20), _ => 0.0 };
+      return ((draw >> 8) % 5) switch { 0 => double.NaN, 1 => double.PositiveInfinity, 2 => -0.0, 3 => double.Epsilon * (draw >> 20), _ => 0.0 };
     var exponent = (int)((draw >> 8) % 221) - 110;
     return BitConverter.UInt64BitsToDouble((draw & 0x8000000000000000UL) | ((ulong)(exponent + 1023) << 52) | (random.Next() >> 12));
   }
@@ -84,7 +84,7 @@ static class Case {
   public static float Single(SplitMix64 random) {
     var draw = random.Next();
     if (draw % 32 == 0)
-      return (draw >> 8) % 4 switch { 0 => float.NaN, 1 => float.NegativeInfinity, 2 => -0.0f, _ => float.Epsilon * ((draw >> 20) % 1000) };
+      return ((draw >> 8) % 4) switch { 0 => float.NaN, 1 => float.NegativeInfinity, 2 => -0.0f, _ => float.Epsilon * ((draw >> 20) % 1000) };
     var exponent = (int)((draw >> 8) % 211) - 110;
     return BitConverter.UInt32BitsToSingle((uint)(draw >> 63 << 31) | ((uint)(exponent + 127) << 23) | (uint)(random.Next() >> 41));
   }
