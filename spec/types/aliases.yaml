@@ -13,7 +13,7 @@ namespaces:
     source: "BitBench ReadMe.md, Complete Type Reference, Integer Types and Exotic Floating Point; names lower-cased as BitBench reads them"
     aliases: {tiny: i8, byte: u8, short: i16, word: u16, int: i32, dword: u32, long: i64, qword: u64, ibm hfp: ibm32, vax f: vaxf}
   c:
-    source: "ISO/IEC 9899:2018 7.20.1.1 (exact-width integer types) and 6.2.5; the base types at the widths ILP32, LP64 and LLP64 share"
+    source: "ISO/IEC 9899:2018 7.20.1.1 (exact-width integer types) and 6.2.5; the base types at the widths ILP32, LP64 and LLP64 share; _Float16 of ISO/IEC TS 18661-3 and GCC's __float128"
     aliases:
       void: void
       _Bool: bool
@@ -35,9 +35,11 @@ namespaces:
       unsigned long long: u64
       intptr_t: iptr
       uintptr_t: uptr
+      _Float16: f16
+      __float128: f128
   csharp:
-    source: "ECMA-334, simple and integral types; nint and nuint are native-sized; string is UTF-16 that may hold a lone surrogate (#379)"
-    aliases: {void: void, bool: bool, sbyte: i8, byte: u8, short: i16, ushort: u16, int: i32, uint: u32, long: i64, ulong: u64, nint: iptr, nuint: uptr, string: "string<utf16le,unvalidated>"}
+    source: "ECMA-334, simple and integral types; nint and nuint are native-sized; Half is System.Half, IEEE 754 binary16; string is UTF-16 that may hold a lone surrogate (#379)"
+    aliases: {void: void, bool: bool, sbyte: i8, byte: u8, short: i16, ushort: u16, int: i32, uint: u32, long: i64, ulong: u64, nint: iptr, nuint: uptr, Half: f16, string: "string<utf16le,unvalidated>"}
   go:
     source: "The Go Programming Language Specification, Numeric types and Boolean types"
     aliases: {bool: bool, int8: i8, uint8: u8, byte: u8, int16: i16, uint16: u16, int32: i32, uint32: u32, int64: i64, uint64: u64, uintptr: uptr}
@@ -54,5 +56,5 @@ namespaces:
     source: "The Python Language Reference, 3.2 The standard type hierarchy: str is a sequence of code points, held here as UTF-8 and indexed by scalar (#379)"
     aliases: {str: "string<utf8>"}
   rust:
-    source: "The Rust Reference, Numeric types, Boolean type, Machine-dependent integer types and Textual types (str is always valid UTF-8)"
-    aliases: {bool: bool, i8: i8, u8: u8, i16: i16, u16: u16, i32: i32, u32: u32, i64: i64, u64: u64, i128: i128, u128: u128, isize: iptr, usize: uptr, str: "string<utf8>"}
+    source: "The Rust Reference, Numeric types, Boolean type, Machine-dependent integer types and Textual types (str is always valid UTF-8); f16 and f128 of RFC 3453"
+    aliases: {bool: bool, i8: i8, u8: u8, i16: i16, u16: u16, i32: i32, u32: u32, i64: i64, u64: u64, i128: i128, u128: u128, isize: iptr, usize: uptr, f16: f16, f128: f128, str: "string<utf8>"}

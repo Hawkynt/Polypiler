@@ -1,0 +1,33 @@
+id: TYPES.f16
+title: IEEE 754 binary16 floating-point number
+version: 1
+status: draft
+owner: Hawkynt
+issue: TYPE-HALFQUAD
+tests: []
+introducedIn: P1
+compatibility: none
+reviewedRevision: 0
+normative: ""
+spec:
+  family: float
+  parameters: []
+  bits: 16
+  signedness: signed
+  rounding: [nearest-even]
+  nan: quiet-and-signaling
+  subnormals: true
+  layout: {sizeBytes: 2, alignment: 2, byteOrder: target}
+  distinctFrom: []
+  values:
+    - {bits: "0x0000", value: "0"}
+    - {bits: "0x8000", value: "-0"}
+    - {bits: "0x3C00", value: "1"}
+    - {bits: "0xBC00", value: "-1"}
+    - {bits: "0x3555", value: "0.333251953125"}
+    - {bits: "0x0001", value: "0.000000059604644775390625"}
+    - {bits: "0x0400", value: "0.00006103515625"}
+    - {bits: "0x7BFF", value: "65504"}
+    - {bits: "0x7C00", value: "+Infinity"}
+    - {bits: "0xFC00", value: "-Infinity"}
+    - {bits: "0x7E00", value: "NaN"}
