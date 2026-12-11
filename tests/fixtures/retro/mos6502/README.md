@@ -15,6 +15,7 @@ document (`spec/schemas/machine-profile.schema.json`).
 | `gaps.lst` | its listing: continuation lines and `xx` for the reserved bytes | `ca65 -l gaps.lst -o gaps.o gaps.s` |
 | `all-documented.s` | every documented NMOS opcode once, in opcode order, operands `$12` and `$3456`, branch offsets `$12`; `.org $C000` (#1018) | generated from `spec/binary/mos6502/instructions.yaml` |
 | `all-documented.bin` | its 321 bytes, 151 instructions | `ca65 -o all-documented.o all-documented.s`, `ld65 -C sum8.cfg -o all-documented.bin all-documented.o` |
+| `relax.items.json` | the relaxation case of the assembler (#1019): items in the feature's text form (`label: MNEMONIC operand`, `.org`, `.res`), with branches that stay short, become long, and become long only after another one did | written for this repository |
 | `pb-compiler-matrix.txt` | the 151 (opcode, mnemonic, mode) pairs of `M6502Isa` in `Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76:PowerBasic.Compiler/Backend/Mos6502/Mos6502Isa.cs` (LGPL-3.0-or-later), a cross-check of the decoder's table | extracted from that file; no code is taken |
 
 `ca65`, `ld65` and `da65` are those of cc65 2.18, the `cc65` key of `tooling/toolchains.lock`, built from the tag

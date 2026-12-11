@@ -3412,6 +3412,42 @@ codes:
     area: mos65xx
     owner: ISA-6502-SEM-CORE
     surfaces: "Mos6502Semantics.Expand for ADC and SBC, whose binary and decimal arithmetic is the extension of #1026"
+  - code: PLY3430
+    severity: error
+    exit: InternalError
+    title: 6502 instruction in a mode the chip lacks
+    message: "<mnemonic> has no <mode> addressing mode"
+    rule: mos6502.encode.mode
+    area: mos65xx
+    owner: ISA-6502-ENCODE
+    surfaces: "Mos6502Assembler.Assemble and AsmTextWriter sizing for an Instruction item whose mnemonic and mode, after the zero-page choice, have no opcode in spec/binary/mos6502/instructions.yaml (STX abs,X, JMP zp, a branch not in relative mode); the item's bytes are left out"
+  - code: PLY3431
+    severity: error
+    exit: InternalError
+    title: 6502 operand out of range
+    message: "operand <operand> does not fit <mode>"
+    rule: mos6502.encode.range
+    area: mos65xx
+    owner: ISA-6502-ENCODE
+    surfaces: "Mos6502Assembler.Assemble for an immediate or zero-page operand outside 0-255 after the low/high byte selection, a 16-bit operand outside 0-65535, or a branch target that is no label"
+  - code: PLY3432
+    severity: error
+    exit: InternalError
+    title: 6502 label not defined
+    message: "label '<label>' is not defined"
+    rule: mos6502.encode.undefined
+    area: mos65xx
+    owner: ISA-6502-ENCODE
+    surfaces: "Mos6502Assembler.Assemble for an operand naming a label no LabelDef item defines, once per label"
+  - code: PLY3433
+    severity: error
+    exit: InternalError
+    title: 6502 label defined twice
+    message: "label '<label>' is defined twice"
+    rule: mos6502.encode.duplicate
+    area: mos65xx
+    owner: ISA-6502-ENCODE
+    surfaces: "Mos6502Assembler.Assemble for a second LabelDef of a name; the first definition stays"
   - code: PLY3450
     severity: error
     exit: OracleFailure

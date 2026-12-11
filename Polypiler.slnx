@@ -13,6 +13,7 @@
   <Project Path="Polypiler.Core.Backends.JavaScript/Polypiler.Core.Backends.JavaScript.csproj" />
   <Project Path="Polypiler.Core.Backends.Kotlin/Polypiler.Core.Backends.Kotlin.csproj" />
   <Project Path="Polypiler.Core.Backends.Jvm/Polypiler.Core.Backends.Jvm.csproj" />
+  <Project Path="Polypiler.Core.Backends.Mos6502/Polypiler.Core.Backends.Mos6502.csproj" />
   <Project Path="Polypiler.Core.Backends.Msil/Polypiler.Core.Backends.Msil.csproj" />
   <Project Path="Polypiler.Core.Backends.Perl/Polypiler.Core.Backends.Perl.csproj" />
   <Project Path="Polypiler.Core.Backends.Python/Polypiler.Core.Backends.Python.csproj" />
