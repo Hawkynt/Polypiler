@@ -1,0 +1,12 @@
+# The pin table of this fixture tree: the one repository its catalogue documents name, at the pin of the
+# repository's own tooling/corpus/corpus.yaml.
+schema: 1
+
+repositories:
+  - name: Hawkynt/Hawkynt.github.io
+    url: https://github.com/Hawkynt/Hawkynt.github.io.git
+    commit: b3a8a8e92cbca83475986391c3cac56f0b185d29
+    licence: LGPL-3.0-or-later
+    licenceFiles: [LICENSE, Cipher/LICENSE]
+
+fixtures: []

@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "fixture": "catalog.demo.nothing",
+  "provenance": {
+    "kind": "reference-run",
+    "source": "python",
+    "detail": "python3 -c \"print('%08X' % 0)\" prints 00000000",
+    "generatedBy": "python"
+  },
+  "vectors": [
+    {
+      "name": "nothing",
+      "input": {
+        "hex": ""
+      },
+      "expected": {
+        "hex": "00000000"
+      }
+    }
+  ]
+}
