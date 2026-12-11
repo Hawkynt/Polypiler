@@ -1,0 +1,2 @@
+- tests/fixtures/runner-ruby/add.vectors.json: added for the Ruby runner (#733), add(2, 3) = 5 and add(-1, 1) = 0 as two's-complement little-endian i32 images written by hand (source: Ruby core reference, Integer#+)
+- tests/fixtures/runner-ruby/mismatch.vectors.json: added for the Ruby runner (#733), add(2, 3) expected as 6 on purpose so that a mismatch report names the vector, images written by hand (source: Ruby core reference, Integer#+)
