@@ -9,7 +9,7 @@ using Reqnroll;
 namespace Polypiler.Tests.Acceptance.Cli;
 
 /// <summary>
-/// The steps of <c>tests/features/cli/cli-search.feature</c> (#636): the fixtures of <c>tests/fixtures/cli/search</c> are
+/// The steps of <c>tests/features/infra/cli-search.feature</c> (#636): the fixtures of <c>tests/fixtures/cli/search</c> are
 /// copied into the workspace under the same path, and a <c>polypiler search</c> line that names no catalogue gets
 /// <c>--catalog tests/fixtures/cli/search/catalog</c> right after the command word, before any <c>--</c>.
 /// </summary>
