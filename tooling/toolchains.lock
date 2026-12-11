@@ -92,6 +92,9 @@
 #               fixtures of tests/fixtures/retro/mos6502. Pinned to 2.18 rather than the later tag
 #               V2.19, whose binaries still report 2.18, so that tag, probe and pin agree. Used only as
 #               an external process.
+#   netfx       the .NET Framework of the windows-latest runner (windows-2025-vs2026 image 20261207.335.1:
+#               4.8.9363.0), as Windows PowerShell's RuntimeInformation.FrameworkDescription names it. The
+#               workflow cost-bench.yml runs the net2.0 cost harness on it, standing in for CLR 2.0 (#2201).
 #   others      no test runs them yet. Not installed: the latest stable upstream release
 #               (aflplusplus, fbc, fpc, ilspy-cli, ilverify, nasm, php, qemu-user, wabt, wasmtime, z3).
 schema: 1
@@ -322,6 +325,13 @@ toolchains:
     platforms: [linux, windows, macos]
     licence: BSD-2-Clause
     source: https://www.nasm.us/pub/nasm/releasebuilds/
+  netfx:
+    version: "4.8.9363.0"
+    probe: [powershell, -NoProfile, -Command, "[System.Runtime.InteropServices.RuntimeInformation]::FrameworkDescription"]
+    versionPattern: '^\.NET Framework (?<version>\d+(?:\.\d+)+)$'
+    platforms: [windows]
+    licence: LicenseRef-Microsoft-Windows
+    source: https://dotnet.microsoft.com/download/dotnet-framework/net48
   node:
     version: "24.22.2"
     probe: [node, --version]
