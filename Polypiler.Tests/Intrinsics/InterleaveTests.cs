@@ -354,9 +354,14 @@ public sealed class InterleaveTests {
       ++count;
     }
 
-    var wanted = (from width in new[] { 8, 16, 32 } from @group in _groups where @group <= width
-                  from form in new[] { $"Interleave.u{width}[g={@group}]", $"Deinterleave.u{2 * width}[g={@group}]" } select form)
-      .Concat(new[] { 8, 16, 32 }.SelectMany(width => new[] { $"PairwiseInterleave.u{width}", $"PairwiseDeinterleave.u{2 * width}" })).ToList();
+    var wanted = new List<string>();
+    foreach (var width in new[] { 8, 16, 32 }) {
+      foreach (var @group in _groups.Where(@group => @group <= width))
+        wanted.AddRange([$"Interleave.u{width}[g={@group}]", $"Deinterleave.u{2 * width}[g={@group}]"]);
+    }
+
+    foreach (var width in new[] { 8, 16, 32 })
+      wanted.AddRange([$"PairwiseInterleave.u{width}", $"PairwiseDeinterleave.u{2 * width}"]);
     TestContext.Out.WriteLine($"{count} vectors, {partitions.Count} of {wanted.Count} partitions");
     Assert.That(partitions, Is.EquivalentTo(wanted));
   }
