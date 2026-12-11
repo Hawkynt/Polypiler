@@ -107,7 +107,7 @@ public sealed class NetDecimalTests {
   private static double DrawDouble(SeededRandom random) {
     var draw = random.NextUInt64();
     if (draw % 32 == 0)
-      return (draw >> 8) % 5 switch { 0 => double.NaN, 1 => double.PositiveInfinity, 2 => -0.0, 3 => double.Epsilon * (draw >> 20), _ => 0.0 };
+      return ((draw >> 8) % 5) switch { 0 => double.NaN, 1 => double.PositiveInfinity, 2 => -0.0, 3 => double.Epsilon * (draw >> 20), _ => 0.0 };
     var exponent = (int)((draw >> 8) % 221) - 110;
     return BitConverter.UInt64BitsToDouble((draw & 0x8000000000000000UL) | ((ulong)(exponent + 1023) << 52) | (random.NextUInt64() >> 12));
   }
@@ -115,7 +115,7 @@ public sealed class NetDecimalTests {
   private static float DrawSingle(SeededRandom random) {
     var draw = random.NextUInt64();
     if (draw % 32 == 0)
-      return (draw >> 8) % 4 switch { 0 => float.NaN, 1 => float.NegativeInfinity, 2 => -0.0f, _ => float.Epsilon * ((draw >> 20) % 1000) };
+      return ((draw >> 8) % 4) switch { 0 => float.NaN, 1 => float.NegativeInfinity, 2 => -0.0f, _ => float.Epsilon * ((draw >> 20) % 1000) };
     var exponent = (int)((draw >> 8) % 211) - 110;
     return BitConverter.UInt32BitsToSingle((uint)(draw >> 63 << 31) | ((uint)(exponent + 127) << 23) | (uint)(random.NextUInt64() >> 41));
   }
@@ -198,22 +198,29 @@ public sealed class NetDecimalTests {
     var expected = new StringBuilder();
     var mismatches = new List<string>();
     var operations = new Dictionary<string, int>();
+    var perOperation = new SortedDictionary<string, StringBuilder>(StringComparer.Ordinal);
     for (var i = 0; i < Count; ++i) {
       var (op, operands, result) = Draw(random);
+      var actual = Actual(op, operands);
       var line = $"{op}\t{string.Join("\t", operands)}\t{result}";
       expected.Append(line).Append('\n');
       operations[op] = operations.GetValueOrDefault(op) + 1;
-      var actual = Actual(op, operands);
+      if (!perOperation.TryGetValue(op, out var lines))
+        perOperation[op] = lines = new StringBuilder();
+      lines.Append(line).Append('\n');
       if (actual != result && mismatches.Count < 20)
         mismatches.Add($"{line.Replace('\t', ' ')} but {actual}");
     }
 
+    // The digest of each operation's lines names which one a machine computes differently.
+    var byOperation = string.Join(" ", perOperation.Select(pair => $"{pair.Key}={Convert.ToHexStringLower(SHA256.HashData(Encoding.ASCII.GetBytes(pair.Value.ToString())))[..12]}"));
+    TestContext.Out.WriteLine(byOperation);
     var digest = Rows().Single(row => row[0] == "digest");
     Assert.Multiple(() => {
       Assert.That(mismatches, Is.Empty);
       Assert.That(operations.Keys, Is.EquivalentTo(_operations), "every operation is drawn");
       Assert.That(int.Parse(digest[1], CultureInfo.InvariantCulture), Is.EqualTo(Count));
-      Assert.That(Convert.ToHexStringLower(SHA256.HashData(Encoding.ASCII.GetBytes(expected.ToString()))), Is.EqualTo(digest[2]), "the runtime here computes what the recorded one did");
+      Assert.That(Convert.ToHexStringLower(SHA256.HashData(Encoding.ASCII.GetBytes(expected.ToString()))), Is.EqualTo(digest[2]), $"the runtime here computes what the recorded one did; per operation: {byOperation}");
     });
   }
 
@@ -291,6 +298,14 @@ public sealed class NetDecimalTests {
   public void FloatValuesOutOfRange_TrapOverflow(string value) {
     var bits = FloatLiteral.Encode(value, FloatFormats.Require("f64"));
     Assert.That(Run("FloatConvert.netdec[rne, trap Overflow]", "f64", bits).Trap, Is.EqualTo("Overflow"));
+  }
+
+  [Test]
+  public void TheLow64BitsConvert_CorrectlyRounded_OnEveryMachine() {
+    // 2^63 + 1025 lies above the midpoint of 2^63 and 2^63 + 2048; converting it through a signed
+    // long and adding 2^64, as x64 code without AVX-512 does, rounds twice and gives 2^63.
+    var value = new NetDecimalFormat.Parts(false, (BigInteger)0x8000000000000401UL, 0);
+    Assert.That(NetDecimalConversions.ToDouble(value), Is.EqualTo(9223372036854777856.0));
   }
 
   [Test]

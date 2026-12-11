@@ -77,14 +77,23 @@ public static class NetDecimalConversions {
     return new(negative, mantissa, power);
   }
 
-  /// <summary><c>VarR8FromDec</c>: <c>(lo64 + hi · 2^64) / 10^scale</c> in double arithmetic, the sign bit copied (−0 stays −0).</summary>
+  /// <summary>
+  /// <c>VarR8FromDec</c>: <c>(lo64 + hi · 2^64) / 10^scale</c> in double arithmetic, the sign bit copied
+  /// (−0 stays −0). The low 64 bits convert correctly rounded on every machine; the runtime's own
+  /// <c>(double)ulong</c> rounds twice above 2^63 on x64 without AVX-512.
+  /// </summary>
   /// <param name="value">The decimal.</param>
   /// <returns>The double.</returns>
   public static double ToDouble(NetDecimalFormat.Parts value) {
     var low = (ulong)(value.Coefficient & ulong.MaxValue);
     var high = (uint)(value.Coefficient >> 64);
-    var dbl = ((double)low + (double)high * 1.8446744073709552e+019) / _powers[value.Scale];
+    var dbl = (RoundedToDouble(low) + high * 1.8446744073709552e+019) / _powers[value.Scale];
     return value.Negative ? -dbl : dbl;
   }
+
+  /// <summary>An unsigned 64-bit value rounded once to the nearest double, ties to even.</summary>
+  /// <remarks>Above 2^63 the value is halved with its lowest bit kept as a sticky bit, converted exactly-signed and doubled.</remarks>
+  internal static double RoundedToDouble(ulong value)
+    => value <= long.MaxValue ? (long)value : (double)(long)((value >> 1) | (value & 1)) * 2.0;
 
 }
