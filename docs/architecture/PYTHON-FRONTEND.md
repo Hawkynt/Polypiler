@@ -587,16 +587,22 @@ inserting a key present keeps the key and replaces the value.
   a **`NamedTuple`** is a frozen dataclass that is also a tuple (#2099): its text is
   `P(x=1, y='b')`, `len` its count of fields, a constant index (from the end too) reads a field, and
   `a, b = p` takes it apart. `p._replace(b=v, a=w)` calls a method made for each set of keywords
-  the module uses; a keyword that names no field raises CPython's `TypeError`. Where every field has
-  one type, `P._make(xs)` takes a list (`TypeError` for a length that differs), `_asdict()` gives the
-  dict of the fields, and `p[i]` takes any `int` (`IndexError` past either end) and `p` iterates.
-  Where every field is a number, `p == (1, 2)` compares it with a tuple. Where every field is an
-  `int` or a `bool`, `hash(p)` is the hash of that tuple. These members are written as methods of
-  the class, and a `__repr__` or `__hash__` the class defines wins. The following are refused by name:
-  a method named `_replace`, `_make`, `_asdict`, `_fields`, `__new__` or `__init__` (CPython raises
-  `AttributeError`), `_fields` (a tuple of strs), `_replace` with `**` or by position
-  or of a named tuple declared in another module of the import, and an index that is not constant,
-  iteration, `_make` and `_asdict` over fields of several types.
+  the module uses; a keyword that names no field raises CPython's `TypeError`. `P._fields` is the
+  tuple of the names of its fields, through the class or an object (#2109). `P._make([a, b])` and
+  `P._make((a, b))` of a display call a method made for that many values, each of the type of its
+  field (`TypeError` for a count that differs); where every field has one type, `P._make(xs)` also
+  takes any list of it. `_asdict()` gives the dict of the fields, `p[i]` takes any `int`
+  (`IndexError` past either end) and `p` iterates, where the fields share one type or each is one of
+  `None`, `bool`, `int`, `float` and `str`: the item is then their join, the variant where they
+  differ (#2109). Where no field is a variant, `p == (1, 'b')` compares it with a tuple. Where every
+  field is an `int` or a `bool`, `hash(p)` is the hash of that tuple. These members are written as
+  methods of the class, and a `__repr__` or `__hash__` the class defines wins. The following are
+  refused by name: a method named `_replace`, `_make`, `_asdict`, `_fields`, `__new__` or `__init__`
+  (CPython raises `AttributeError`), `_replace` with `**` or by position or of a named tuple declared
+  in another module of the import, `_make` of a list that is no display over fields of several
+  types, and `hash(p)` where a field is a str, a float, an object or a variant (CPython hashes a str
+  differently in every run). Over fields of an object type mixed with others, `_asdict`, a
+  non-constant index and iteration stay refused.
   **`collections.namedtuple`** (#2081), assigned to a name of the module (`P = namedtuple('P', 'x y')`,
   `collections.namedtuple`, an alias of either) or as the one base of a class (`class R(namedtuple('R',
   'url fragment')): ...`, its methods kept, a docstring and `__slots__ = ()` dropped), is the
@@ -614,8 +620,8 @@ inserting a key present keeps the key and replaces the value.
   hinted with a union of several of `None`, `bool`, `int`, `float` and `str` (`int | str`,
   `Union[int, str]`, `Optional[int | str]`). Such a field holds the value boxed, `None` included.
   Its text, equality (the semantics table's `==`, so `P(1) == P(True)`), unpacking, a constant
-  index and `_replace` work as for any field. `_make`, `_asdict`, an index that is not constant,
-  iteration and `hash` stay refused over it, as over fields of several types. A union with any
+  index, `_replace`, `_make` of a display, `_asdict`, any index and iteration work as for any
+  field; `hash` stays refused over it. A union with any
   other type stays refused by its hint. `@staticmethod`, `@property` and the methods `__eq__`,
   `__len__`, `__getitem__`, `__setitem__` are what `==`, `len`, `obj[i]`, `obj[i] = v` and
   `obj[i] += v` call, `__enter__` and `__exit__` what `with` calls. An attribute of a class holds a
