@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "provenance": {
+    "kind": "reference-run",
+    "source": "python",
+    "detail": "tests/fixtures/types/aifloat/bf16/generate/regenerate.sh: generate/generate.py under the python generate/versions.txt records, computing bf16 FAdd, FSub, FMul and FDiv with ml_dtypes bfloat16 on 10 000 SplitMix64 operand pairs per operation from the seed 215",
+    "generatedBy": "ml_dtypes"
+  }
+}
