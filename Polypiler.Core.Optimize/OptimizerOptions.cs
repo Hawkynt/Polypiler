@@ -43,6 +43,14 @@ public sealed record OptimizerOptions {
   /// <summary>Whether the IR verifier checks the module after every rule application, failing loudly on a rule that breaks it.</summary>
   public bool Verify { get; init; } = DefaultVerify;
 
+  /// <summary>
+  /// Whether the rules stage hands back the alternatives it recorded (ADR 0400): every rule application keeps
+  /// the code it replaced as the original part of an <see cref="IrAlternative"/> or <see cref="IrAlternativeStmt"/>.
+  /// Off, the default, every alternative is replaced by its chosen part before <see cref="Optimizer.Run"/>
+  /// returns, so a caller that writes the module without legalizing it meets none.
+  /// </summary>
+  public bool KeepAlternatives { get; init; }
+
   /// <summary>Whether, after a pass over the legalized module, every analysis result it declared preserved is computed again and compared (#157, <c>PLY0354</c>).</summary>
   public bool VerifyPreserved { get; init; } = DefaultVerify;
 
