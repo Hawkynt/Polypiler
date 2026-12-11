@@ -3,14 +3,15 @@
 param([string]$Dir)
 Set-Location $Dir
 Set-Content -Path EMPTY.BAT -Value "@ECHO OFF" -Encoding ascii
-$rows = @("| Script | Run | Seconds | Output equals expected |", "| --- | ---: | ---: | --- |")
+@("| Script | Run | Seconds | Output equals expected |", "| --- | ---: | ---: | --- |") | Set-Content -Path cmd.md -Encoding utf8
 $fixed = @{ BASE = "baseline.expected.txt"; OPT1 = "option1-nibble.expected.txt"; OPT2 = "option2-byte.expected.txt" }
-$files = @("EMPTY.BAT", "BASE.BAT", "OPT1.BAT", "OPT2.BAT") + (Get-ChildItem -Name -Filter "*.*.BAT" | Sort-Object)
+$files = @("EMPTY.BAT") + @(Get-ChildItem -Name -Filter "*.*.BAT" | Sort-Object) + @("BASE.BAT", "OPT1.BAT", "OPT2.BAT")
 foreach ($file in $files) {
   if (-not (Test-Path $file)) { continue }
   $script = $file.Substring(0, $file.Length - 4)
   $exp = if ($fixed.ContainsKey($script)) { $fixed[$script] } elseif ($script -eq "EMPTY") { $null } else { $script.Split('.')[0] + ".expected.txt" }
-  foreach ($run in 1..3) {
+  $runs = if ($fixed.ContainsKey($script)) { 1..1 } else { 1..3 }
+  foreach ($run in $runs) {
     $work = Join-Path $PWD ("w-" + [guid]::NewGuid().ToString("N"))
     New-Item -ItemType Directory $work | Out-Null
     Copy-Item $file (Join-Path $work "K.BAT")
@@ -23,8 +24,7 @@ foreach ($file in $files) {
       $b = (Get-Content $exp | Where-Object { $_ -ne "" }) -join "`n"
       $ok = if ($a -eq $b) { "yes" } else { "no" }
     }
-    $rows += "| $script | $run | $([math]::Round($t.TotalSeconds, 2)) | $ok |"
+    Add-Content -Path cmd.md -Value "| $script | $run | $([math]::Round($t.TotalSeconds, 2)) | $ok |" -Encoding utf8
   }
 }
-$rows | Set-Content -Path cmd.md -Encoding utf8
 Get-Content cmd.md

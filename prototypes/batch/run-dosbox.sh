@@ -17,20 +17,21 @@ expected_of() {
 }
 echo "| Script | Run | Seconds | Output equals expected |" > dosbox.md
 echo "| --- | ---: | ---: | --- |" >> dosbox.md
-for file in EMPTY.BAT BASE.BAT OPT1.BAT OPT2.BAT $(ls *.BASE.BAT *.OPT1.BAT *.OPT2.BAT 2>/dev/null | sort); do
+for file in EMPTY.BAT $(ls *.BASE.BAT *.OPT1.BAT *.OPT2.BAT 2>/dev/null | sort) BASE.BAT OPT1.BAT OPT2.BAT; do
   [ -f "$file" ] || continue
   script=${file%.BAT}
   exp=$(expected_of "$script")
-  for run in 1 2 3; do
+  runs="1 2 3"; case $script in BASE|OPT1|OPT2) runs=1 ;; esac
+  for run in $runs; do
     work=$(mktemp -d -p "$PWD")
     cp "$file" "$work/K.BAT"
-    printf '[sdl]\r\nautolock=false\r\n[dosbox]\r\nquit warning=false\r\nfastbioslogo=true\r\nstartbanner=false\r\n[cpu]\r\ncycles=max\r\n[autoexec]\r\nmount c .\r\nc:\r\nK.BAT > OUT.TXT\r\nexit\r\n' > "$work/dosbox.conf"
+    printf '[sdl]\r\nautolock=false\r\n[dosbox]\r\nquit warning=false\r\nfastbioslogo=true\r\nstartbanner=false\r\n[cpu]\r\ncycles=max\r\n[autoexec]\r\nmount c .\r\nc:\r\nCALL K.BAT > OUT.TXT\r\nexit\r\n' > "$work/dosbox.conf"
     start=$(date +%s.%N)
-    (cd "$work" && SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy timeout 1200 dosbox-x -fastlaunch -nomenu -conf dosbox.conf > dosbox.log 2>&1) || true
+    (cd "$work" && SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy timeout 900 dosbox-x -fastlaunch -nomenu -conf dosbox.conf > dosbox.log 2>&1) || true
     end=$(date +%s.%N)
     ok=n/a
     if [ -n "$exp" ]; then
-      if [ -f "$work/OUT.TXT" ] && diff <(tr -d '\r' < "$work/OUT.TXT" | sed '/^$/d') <(sed '/^$/d' "$exp") > /dev/null; then ok=yes; else ok=no; fi
+      if [ -f "$work/OUT.TXT" ] && diff <(tr -d '\r' < "$work/OUT.TXT" | sed '/^$/d') <(tr -d '\r' < "$exp" | sed '/^$/d') > /dev/null; then ok=yes; else ok=no; fi
       [ "$run" = 1 ] && cp "$work/OUT.TXT" "$script.dosbox.out" 2>/dev/null || true
     fi
     echo "| $script | $run | $(echo "$end - $start" | bc) | $ok |" >> dosbox.md

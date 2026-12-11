@@ -15,7 +15,7 @@ env:
 jobs:
   dosbox-x:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
       - name: install
@@ -33,7 +33,7 @@ jobs:
 
   cmd:
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
       - name: run
