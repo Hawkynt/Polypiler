@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "provenance": {
+    "kind": "reference-run",
+    "source": "dotnet-sdk",
+    "detail": "tests/fixtures/types/f80/pb/generate/regenerate.sh <PB-Compiler checkout at 0d73acbea185a2597357d53f7ce9acb44758ba76> <work directory>: Extended80.cs and FloatRounding.cs compiled unmodified next to generate/PbVectors.cs with the SDK generate/versions.txt records",
+    "generatedBy": "dotnet-sdk"
+  }
+}
