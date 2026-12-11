@@ -1,0 +1,24 @@
+# A test profile of the spike #2228 only: a machine whose multiplication is slow, as on an 8-bit CPU
+# with a software multiply. The numbers are made up to show that extraction keeps the shift-add form
+# where it is cheaper; they are no measurement.
+profile: slowmul
+unknownTripCount: 16
+default: { latency: 2, size: 2 }
+operations:
+  Multiply.u32:
+    helper:
+      call: { latency: 12, size: 3 }
+      body: { latency: 60, size: 40 }
+  Multiply.i32:
+    helper:
+      call: { latency: 12, size: 3 }
+      body: { latency: 60, size: 40 }
+  Multiply.u64:
+    helper:
+      call: { latency: 12, size: 3 }
+      body: { latency: 200, size: 80 }
+  Multiply.i64:
+    helper:
+      call: { latency: 12, size: 3 }
+      body: { latency: 200, size: 80 }
+loop: { overhead: 2 }
