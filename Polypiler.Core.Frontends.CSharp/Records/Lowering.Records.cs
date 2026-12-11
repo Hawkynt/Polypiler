@@ -326,8 +326,8 @@ internal sealed partial class Lowering {
     switch (expression) {
       case ParenthesizedExpressionSyntax parenthesized:
         return this.Place(parenthesized.Expression, into, alsoRead);
-      case IdentifierNameSyntax when this.Value(expression) is IrLocalRef variable:
-        return variable;
+      case IdentifierNameSyntax when this.Value(expression) is IrLocalRef or IrRefLoad:
+        return this.Value(expression);
       case ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element:
         var array = this.Written(element.Expression);
         var index = this.Index(element.ArgumentList.Arguments[0].Expression);
