@@ -6,7 +6,7 @@ open and is cited by the issues that implement it.
 
 A record is `docs/adr/<nnnn>-<slug>.md`: a four-digit number and a lower-case hyphenated slug. The
 line after its title is `Area: <area>`. Numbers are allocated in blocks per area — 0001–0029 is the
-foundation block, the catalog block starts at 0030, the languages block spans 1000–2999 — and are never reused; a superseded record keeps
+foundation block, the catalog block starts at 0030, optimization and legalization take 0300–0399, recognition and recovery 0400–0499, the languages block spans 1000–2999 — and are never reused; a superseded record keeps
 its number and names its successor. The pull request that adds a record adds its row here, which is how a number is claimed.
 Probe programs and recorded output a record measured live under `docs/adr/evidence/<nnnn>/`.
 
@@ -30,6 +30,8 @@ Probe programs and recorded output a record measured live under `docs/adr/eviden
 | [0061](0061-65c816-routine-oracle.md) | The routine-level oracle of the 65C816: the m65c816 core behind a driver process | accepted | [#1037](https://github.com/Hawkynt/Polypiler/issues/1037) |
 | [0300](0300-static-types-first.md) | Static types first, dynamic last: one inference framework, semantics tables per language, `object` plus helpers before `dynamic` | accepted | [#1577](https://github.com/Hawkynt/Polypiler/issues/1577) |
 | [0301](0301-runtime-synthesis.md) | Runtime synthesis in the middle end: backends declare primitives, representations, costs and conventions | accepted | [#2231](https://github.com/Hawkynt/Polypiler/issues/2231) |
+| [0302](0302-capability-levels.md) | Six capability levels: representable, native, legalizable, profitable, feasible, observable | proposed | [#2198](https://github.com/Hawkynt/Polypiler/issues/2198) |
+| [0400](0400-recognition-and-selection.md) | Recognition never asks the target; legalization selects the implementation | proposed | [#2193](https://github.com/Hawkynt/Polypiler/issues/2193) |
 | [1000](1000-grammar-described-frontends.md) | Grammar-described frontends: our own PEG generator, overlays per dialect, hand lexers as token sources | accepted | [#1578](https://github.com/Hawkynt/Polypiler/issues/1578) |
 | [1001](1001-lr-engine.md) | An LR engine beside the PEG generator: LR where an operator-precedence grammar meets a stateful lexer, committed PEG elsewhere | accepted | [#1676](https://github.com/Hawkynt/Polypiler/issues/1676) |
 | [2600](2600-classic-visual-basic-oracle.md) | The oracle of classic Visual Basic: LibreOffice Basic in VBA mode | accepted | [#1097](https://github.com/Hawkynt/Polypiler/issues/1097) |

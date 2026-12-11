@@ -4,6 +4,28 @@ One folder per target profile, `spec/targets/<language identifier>/<profile>/`. 
 document of the family `targets` ([spec/README.md](../README.md#family-targets)); `cost.yaml` beside it is the
 profile's cost profile, which the spec validator skips and the cost model checks.
 
+## Dimensions
+
+A profile states the dimensions of [TARGETS.md](../../docs/architecture/TARGETS.md#target-profile-is-a-tuple).
+The mechanism that composes them from axis files is [#251](https://github.com/Hawkynt/Polypiler/issues/251).
+No dimension is taken from the machine Polypiler runs on; an unstated one is `unknown` and blocks what
+depends on it.
+
+| Dimension | Stated today by | Planned |
+| --- | --- | --- |
+| Language/version | the folder names (`<language identifier>/<profile>`) and `spec.language`, `spec.profile` | — |
+| Execution model | the language: C# runs on the CLR, JavaScript in an engine | an axis of #251 |
+| ISA | N/A for both seeded languages: their output is source | an axis of #251 for native targets |
+| CPU extensions | `spec.simd` (the vector widths the runtime offers) | the CPU feature axis, #772 |
+| OS/environment | the host capability of each profile (ADR 0010), in the backend | an axis of #251 |
+| ABI | `spec.abi` (`name`, `byteOrder`, `pointerBits`), `spec.alignment`, `spec.pointers`, `spec.unions` | — |
+| Resource limits | `spec.limits` (integer widths only) | `rom`, `ram`, `stack`, `tableBytes`, `lineLength`, `environmentBytes`: #2202, budgets #770 |
+| Semantic contract | `--compat` (ADR 0014), recorded in the manifest | a profile default through #251 |
+| Objective | `--opt` and `cost.yaml` | the objectives `speed`, `size`, `memory`, `balanced` as options |
+
+`byteOrder: host` names the byte order of the machine the generated program runs on, a fact of the
+target runtime. It never names the machine Polypiler runs on.
+
 ## `cost.yaml`
 
 The abstract costs the cost model (`Polypiler.Core.Optimize.Cost`, [TARGETS.md](../../docs/architecture/TARGETS.md#cost-model))
