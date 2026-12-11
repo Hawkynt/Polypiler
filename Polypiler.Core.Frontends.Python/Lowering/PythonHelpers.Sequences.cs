@@ -84,6 +84,26 @@ internal sealed partial class PythonHelpers {
     });
   }
 
+  /// <summary>
+  /// A variant as the one kind a method belongs to (#2133): its <c>str</c> or <c>float</c>, or the integer of an
+  /// <c>int</c> or a <c>bool</c>; for a value of another kind the raise of CPython's
+  /// <c>'&lt;type&gt;' object has no attribute '&lt;name&gt;'</c>.
+  /// </summary>
+  public IrCall VariantAs(IrExpr value, Model.PyType kind, DeclaredException error, string attribute) {
+    var type = Model.PyTypes.Ir(kind);
+    return this.Call($"PyVariantAs_{Name(type)}_{error.Type.Name}", type, [value, new IrStrConst(attribute)], name => {
+      var (v, text, k) = (Local("value", IrType.Variant), Local("attribute", IrType.String), Local("kind", IrType.I32));
+      IrExpr Is(int expected) => Binary(IrBinaryOp.Equal, Ref(k), Int32(expected));
+      var (held, result) = kind.Kind switch {
+        Model.PyKind.Str => (Is(Semantics.PyHelpers.KindStr), (IrExpr)new IrVariantValue(Ref(v), IrVariantTag.String)),
+        Model.PyKind.Float => (Is(Semantics.PyHelpers.KindFloat), new IrVariantValue(Ref(v), IrVariantTag.F64)),
+        _ => (Or(Is(Semantics.PyHelpers.KindBool), Is(Semantics.PyHelpers.KindInt)), new IrCall(Semantics.PyHelpers.ToInt, type, [Ref(v)]))
+      };
+      var message = Concat(Concat(Concat(new IrStrConst("'"), new IrCall(Semantics.PyHelpers.TypeName, IrType.String, [Ref(v)])), new IrStrConst("' object has no attribute '")), Concat(Ref(text), new IrStrConst("'")));
+      return Function(name, type, [v, text], [k], new IrDeclare(k, new IrCall(Semantics.PyHelpers.Kind, IrType.I32, [Ref(v)])), If(Not(held), error.Raise(message)), Return(result));
+    });
+  }
+
   /// <summary>The truth of an optional: it holds a value, and that value is true.</summary>
   public IrCall OptionalTruth(IrExpr value, IrType underlying, Func<IrExpr, IrExpr> truth) {
     var reference = underlying.IsNullable;
