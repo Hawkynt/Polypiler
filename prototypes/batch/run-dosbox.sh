@@ -25,7 +25,7 @@ for file in EMPTY.BAT $(ls *.BASE.BAT *.OPT1.BAT *.OPT2.BAT 2>/dev/null | sort) 
   for run in $runs; do
     work=$(mktemp -d -p "$PWD")
     cp "$file" "$work/K.BAT"
-    printf '[sdl]\r\nautolock=false\r\n[dosbox]\r\nquit warning=false\r\nfastbioslogo=true\r\nstartbanner=false\r\n[cpu]\r\ncycles=max\r\n[autoexec]\r\nmount c .\r\nc:\r\nCALL K.BAT > OUT.TXT\r\nexit\r\n' > "$work/dosbox.conf"
+    printf '[sdl]\r\nautolock=false\r\n[dosbox]\r\nquit warning=false\r\nfastbioslogo=true\r\nstartbanner=false\r\n[cpu]\r\ncycles=max\r\n[autoexec]\r\nmount c .\r\nc:\r\nCOMMAND /E:32768 /C K.BAT > OUT.TXT\r\nexit\r\n' > "$work/dosbox.conf"
     start=$(date +%s.%N)
     (cd "$work" && SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy timeout 900 dosbox-x -fastlaunch -nomenu -conf dosbox.conf > dosbox.log 2>&1) || true
     end=$(date +%s.%N)
