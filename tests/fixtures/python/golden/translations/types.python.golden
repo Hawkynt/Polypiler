@@ -36,7 +36,7 @@
   "outputs": [
     {
       "path": "types.py",
-      "sha256": "5a26235608a0dd0eccf83a30f9f999d1536d04b9aa049cf44451541adab62c04",
+      "sha256": "b20e469862493e08d709be72ed480688c19c972d689f146944f61e61f9d1c882",
       "role": "source"
     }
   ],
@@ -370,7 +370,7 @@ import struct
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-__all__ = ["Color", "Counter", "DeepError", "Frozen", "Grid", "Identity", "Method", "Money", "MyError", "Pair", "Point", "Tuple1", "bare_except", "catches", "counter", "dataclass_equality", "else_finally", "enum_compare", "enum_iteration", "enum_value", "frozen", "grid", "handlers", "identity", "instance_check", "int_enum", "lookup", "loop_finally", "maybe", "money", "named_tuple", "nested_try", "none_attribute", "not_implemented", "optional_arithmetic", "optional_object", "optional_truth", "optional_value", "plain_equality", "point", "raise_in_handler", "raised_object", "raises", "reraise", "sharing", "uncaught", "user_errors"]
+__all__ = ["Color", "Counter", "DeepError", "Frozen", "Grid", "Identity", "Method", "Money", "MyError", "Pair", "Point", "Tuple1", "Tuple2", "bare_except", "catches", "counter", "dataclass_equality", "else_finally", "enum_compare", "enum_iteration", "enum_value", "frozen", "grid", "handlers", "identity", "instance_check", "int_enum", "lookup", "loop_finally", "maybe", "money", "named_tuple", "nested_try", "none_attribute", "not_implemented", "optional_arithmetic", "optional_object", "optional_truth", "optional_value", "plain_equality", "point", "raise_in_handler", "raised_object", "raises", "reraise", "sharing", "uncaught", "user_errors"]
 
 
 def _ply_checked(value: int, low: int, high: int) -> int:
@@ -474,15 +474,23 @@ class Method(enum.IntEnum):
 
 
 @dataclass(eq=False, frozen=True)
-class Tuple1:
+class Tuple2:
     item0: int = 0
     item1: int = 0
 
     def __eq__(self, other: object) -> bool:
-        return isinstance(other, Tuple1) and self.item0 == other.item0 and self.item1 == other.item1
+        return isinstance(other, Tuple2) and self.item0 == other.item0 and self.item1 == other.item1
 
     def __hash__(self) -> int:
         return hash((self.item0, self.item1))
+
+
+class Tuple1:
+    def __init__(self, item0: str, item1: str) -> None:
+        self.item0 = None
+        self.item1 = None
+        self.item0 = item0
+        self.item1 = item1
 
 
 class Point:
@@ -578,8 +586,8 @@ class Pair:
     def len(self) -> int:
         return 2
 
-    def as_tuple(self) -> Tuple1:
-        return Tuple1(self.left, self.right)
+    def as_tuple(self) -> Tuple2:
+        return Tuple2(self.left, self.right)
 
     @staticmethod
     def make(values: list[int]) -> Pair:
@@ -602,7 +610,10 @@ class Pair:
         yield self.right
 
     def hash(self) -> int:
-        return _py_hash_tuple_tuple_int__int(Tuple1(self.left, self.right))
+        return _py_hash_tuple_tuple_int__int(Tuple2(self.left, self.right))
+
+    def fields(self) -> Tuple1:
+        return Tuple1("left", "right")
 
     def eq(self, other: Pair) -> bool:
         return self is other or True and self.left == other.left and self.right == other.right
@@ -979,7 +990,7 @@ def _py_hash_int(x: int) -> int:
     return m
 
 
-def _py_hash_tuple_tuple_int__int(t: Tuple1) -> int:
+def _py_hash_tuple_tuple_int__int(t: Tuple2) -> int:
     acc: int = (2870177450012600261 + (((_py_hash_int(t.item0) & 0xFFFF_FFFF_FFFF_FFFF) * 14029467366897019727) & 0xFFFF_FFFF_FFFF_FFFF)) & 0xFFFF_FFFF_FFFF_FFFF
     value: int = acc
     acc = ((value << 31) & 0xFFFF_FFFF_FFFF_FFFF) | (value >> 33)
@@ -1194,17 +1205,17 @@ _color_members: list[Color] = [Color.RED, Color.GREEN, Color.BLUE]
   "schemaVersion": 1,
   "module": "types",
   "summary": {
-    "places": 260,
+    "places": 265,
     "levels": {
-      "exact": 179,
-      "nominal": 71,
+      "exact": 181,
+      "nominal": 74,
       "shape": 0,
       "optional": 10,
       "union": 0,
       "variant": 0
     },
     "certainty": {
-      "proven": 260,
+      "proven": 265,
       "contextual": 0,
       "guarded": 0,
       "dynamic": 0
@@ -2643,6 +2654,28 @@ _color_members: list[Color] = [Color.RED, Color.GREEN, Color.BLUE]
       "variants": []
     },
     {
+      "name": "Pair._fields",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 0,
+          "nominal": 2,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
       "name": "Pair.__init__",
       "counts": {
         "places": 3,
@@ -3184,6 +3217,28 @@ _color_members: list[Color] = [Color.RED, Color.GREEN, Color.BLUE]
         },
         "certainty": {
           "proven": 6,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Tuple1.__init__",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 2,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 0

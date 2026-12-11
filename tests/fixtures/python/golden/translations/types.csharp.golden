@@ -36,7 +36,7 @@
   "outputs": [
     {
       "path": "types.cs",
-      "sha256": "7277ce7428c5d9837f3a81ea62e00570a0bfd766423d58d9f6c56227abf000b4",
+      "sha256": "5377cd6cd522e087b730b048367dfdfecaf75ddeff960ecdf1e9db92d34cca3d",
       "role": "source"
     }
   ],
@@ -266,7 +266,20 @@ public enum Method : long {
   GREEDY_HM = 2
 }
 
-public readonly record struct Tuple1(long Item0, long Item1);
+public readonly record struct Tuple2(long Item0, long Item1);
+
+public sealed class Tuple1 {
+
+  public readonly string Item0;
+
+  public readonly string Item1;
+
+  public Tuple1(string item0, string item1) {
+    this.Item0 = item0;
+    this.Item1 = item1;
+  }
+
+}
 
 public sealed class Point {
 
@@ -385,7 +398,7 @@ public sealed class Pair {
 
   public global::System.Numerics.BigInteger __len__() => (global::System.Numerics.BigInteger)2L;
 
-  public Tuple1 _as_tuple() => new Tuple1(this.left, this.right);
+  public Tuple2 _as_tuple() => new Tuple2(this.left, this.right);
 
   public static Pair _make(global::System.Collections.Generic.List<global::System.Numerics.BigInteger> values) {
     if ((long)values.Count != 2L) {
@@ -411,7 +424,9 @@ public sealed class Pair {
     yield return (global::System.Numerics.BigInteger)this.right;
   }
 
-  public global::System.Numerics.BigInteger __hash__() => (global::System.Numerics.BigInteger)@types.PyHashTuple_tuple_int__int_(new Tuple1(this.left, this.right));
+  public global::System.Numerics.BigInteger __hash__() => (global::System.Numerics.BigInteger)@types.PyHashTuple_tuple_int__int_(new Tuple2(this.left, this.right));
+
+  public Tuple1 _fields() => new Tuple1("left", "right");
 
   public bool __eq__(Pair other) => global::System.Object.ReferenceEquals(this, other) || ((true && (this.left == other.left)) && (this.right == other.right));
 
@@ -843,7 +858,7 @@ public static class @types {
     }
   }
 
-  internal static long PyHashTuple_tuple_int__int_(Tuple1 t) {
+  internal static long PyHashTuple_tuple_int__int_(Tuple2 t) {
     unchecked {
       ulong acc = 2870177450012600261;
       acc = acc + ((ulong)PyHashInt((global::System.Numerics.BigInteger)t.Item0) * 14029467366897019727UL);
@@ -1120,17 +1135,17 @@ public static class @types {
   "schemaVersion": 1,
   "module": "types",
   "summary": {
-    "places": 260,
+    "places": 265,
     "levels": {
-      "exact": 179,
-      "nominal": 71,
+      "exact": 181,
+      "nominal": 74,
       "shape": 0,
       "optional": 10,
       "union": 0,
       "variant": 0
     },
     "certainty": {
-      "proven": 260,
+      "proven": 265,
       "contextual": 0,
       "guarded": 0,
       "dynamic": 0
@@ -2569,6 +2584,28 @@ public static class @types {
       "variants": []
     },
     {
+      "name": "Pair._fields",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 0,
+          "nominal": 2,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
       "name": "Pair.__init__",
       "counts": {
         "places": 3,
@@ -3110,6 +3147,28 @@ public static class @types {
         },
         "certainty": {
           "proven": 6,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Tuple1.__init__",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 2,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 0
