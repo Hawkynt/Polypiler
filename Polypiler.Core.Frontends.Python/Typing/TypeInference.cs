@@ -630,7 +630,7 @@ internal sealed class TypeInference(IReadOnlyList<ModuleModel> modules, IReadOnl
   /// <summary>Why a member of the tuple protocol a named tuple lacks is refused (#2099); <see langword="null"/> for any other attribute or class.</summary>
   private string? RecordMember(ClassModel type, PyNode attribute) => type.Kind != ClassKind.NamedTuple ? null : attribute.Text("attr") switch {
     "_replace" => $"'{this.File.Quote(attribute)}', a call of _replace with keywords that are not constant, with arguments by position or outside the module of the named tuple, is not supported by the Python frontend; name each field by a keyword (#2099)",
-    var name when name.StartsWith(NamedTupleMembers.Make, System.StringComparison.Ordinal) => $"'{this.File.Quote(attribute.Node("value")!)}._make', a call of _make outside the module of the named tuple, is not supported by the Python frontend (#2109)",
+    string name when name.StartsWith(NamedTupleMembers.Make, System.StringComparison.Ordinal) => $"'{this.File.Quote(attribute.Node("value")!)}._make', a call of _make outside the module of the named tuple, is not supported by the Python frontend (#2109)",
     "_make" => $"'{this.File.Quote(attribute)}', {type.FieldTypes}, of a list that is no display, is not supported by the Python frontend: a list holds values of one type, so fields of several are made from a display, {this.File.Quote(attribute)}([a, b]) (#2109)",
     "_asdict" => $"'{this.File.Quote(attribute)}', {type.FieldTypes}, is not supported by the Python frontend: a dict holds values of one type, or scalars as the variant (#2109)",
     _ => null
