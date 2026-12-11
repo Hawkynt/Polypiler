@@ -6,7 +6,6 @@ using Polypiler.Core;
 using Polypiler.Core.Backends.Batch;
 using Polypiler.Core.Backends.Cpp;
 using Polypiler.Core.Backends.CSharp;
-using Polypiler.Core.Backends.Go;
 using Polypiler.Core.Backends.JavaScript;
 using Polypiler.Core.Backends.Jvm;
 using Polypiler.Core.Backends.Msil;
@@ -338,7 +337,6 @@ public sealed class UnionTests {
 
   private static IEnumerable<TestCaseData> Backends() {
     yield return new TestCaseData("rust", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => RustEmitter.Check(module, RustProfile.Default)));
-    yield return new TestCaseData("go", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => GoEmitter.Check(module, GoProfile.Default)));
     yield return new TestCaseData("jvm", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => JvmEmitter.Check(module, JvmProfile.Default)));
     yield return new TestCaseData("msil", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => MsilEmitter.Check(module, MsilProfile.Default)));
     yield return new TestCaseData("perl", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => PerlEmitter.Check(module, PerlProfile.Default)));

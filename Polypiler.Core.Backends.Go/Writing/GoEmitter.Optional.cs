@@ -11,13 +11,18 @@ public static partial class GoEmitter {
     private const string MissingValue = "missing value";
 
     /// <summary>
-    /// Whether a type is an optional reference (#1756). A slice and a function value are <c>nil</c> for
-    /// none and themselves for some; a string has no <c>nil</c>, so its optional is a <c>*string</c>.
+    /// Whether a type is an optional Go writes as a value that may be <c>nil</c>: an optional reference
+    /// (#1756) - a slice, a function value and an object are <c>nil</c> for none and themselves for
+    /// some - or an optional string, number or truth value, which have no <c>nil</c>, so that their
+    /// optional is a pointer, <c>*string</c> or <c>*int32</c>.
     /// </summary>
-    private static bool IsOptionalReference(IrType type) => type.Underlying is { IsOptionalReference: true };
+    private static bool IsOptionalReference(IrType type) => type.Underlying is { IsOptionalReference: true } || (type.IsOptional && type.Underlying is { } held && IsScalar(held));
 
-    /// <summary>The Go type of an optional reference: <c>*string</c>, or the type of what it holds.</summary>
-    private GoExpr OptionalTypeOf(IrType held) => held.IsString ? new GoStar(new GoIdent("string")) : this.TypeOf(held);
+    /// <summary>Whether an optional of a type holds it through a pointer: a string, a number or a truth value.</summary>
+    private static bool IsHeldByPointer(IrType held) => held.IsString || IsScalar(held);
+
+    /// <summary>The Go type of an optional: a pointer to a string, number or truth value, or the type of the reference it holds.</summary>
+    private GoExpr OptionalTypeOf(IrType held) => IsHeldByPointer(held) ? new GoStar(this.TypeOf(held)) : this.TypeOf(held);
 
     /// <summary>The operations of optional references; <see langword="null"/> for any other expression.</summary>
     private GoExpr? Optional(IrExpr expression) => expression switch {
@@ -29,13 +34,13 @@ public static partial class GoEmitter {
       _ => null
     };
 
-    /// <summary>Some of a reference is the reference; of a string, a pointer to a copy of it, <c>&amp;[]string{x}[0]</c>, which cannot be told apart.</summary>
+    /// <summary>Some of a reference is the reference; of a string, number or truth value a pointer to a copy of it, <c>&amp;[]string{x}[0]</c>, which cannot be told apart.</summary>
     private GoExpr Some(IrSome some) {
       var value = this.Expression(some.Value);
-      if (!some.Value.Type.IsString)
+      if (!IsHeldByPointer(some.Value.Type))
         return value with { Type = some.Type };
 
-      var array = new GoComposite(new GoArrayType(null, new GoIdent("string")), [value]);
+      var array = new GoComposite(new GoArrayType(null, this.TypeOf(some.Value.Type)), [value]);
       return new GoUnary("&", new GoIndex(array, new GoInt(0))) { Type = some.Type };
     }
 
@@ -61,9 +66,9 @@ public static partial class GoEmitter {
       return Name(name);
     }
 
-    /// <summary>The value of an optional known to hold one: <c>*x</c> of a string, the reference itself otherwise.</summary>
+    /// <summary>The value of an optional known to hold one: <c>*x</c> of a string, number or truth value, the reference itself otherwise.</summary>
     private static GoExpr Held(GoExpr value, IrType optional, IrType type)
-      => optional.Underlying!.IsString ? new GoStar(value) { Type = type } : value with { Type = type };
+      => IsHeldByPointer(optional.Underlying!) ? new GoStar(value) { Type = type } : value with { Type = type };
 
     /// <summary>
     /// <c>x ?? fallback</c>: the optional once in a temporary, then the fallback, written in its own

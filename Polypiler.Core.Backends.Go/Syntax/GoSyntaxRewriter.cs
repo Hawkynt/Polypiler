@@ -43,6 +43,8 @@ public static class GoSyntaxRewriter {
       GoMapType map => [map.Key, map.Value],
       GoFuncType function => [.. function.Parameters, .. function.Results],
       GoStructType structure => structure.Fields,
+      GoInterfaceType type => type.Methods,
+      GoTypeAssert assertion => [assertion.Target, assertion.AssertedType],
       GoField field => [field.FieldType],
       GoBlock block => block.Statements,
       GoExprStmt statement => [statement.Expression],

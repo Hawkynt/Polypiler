@@ -140,6 +140,15 @@ public sealed record GoFuncType(IReadOnlyList<GoField> Parameters, IReadOnlyList
 /// <param name="Fields">The fields, in declaration order.</param>
 public sealed record GoStructType(IReadOnlyList<GoField> Fields) : GoExpr;
 
+/// <summary><c>interface { method(parameters) results; … }</c>: an interface type of methods alone.</summary>
+/// <param name="Methods">The methods, each a field of one name whose type is its signature.</param>
+public sealed record GoInterfaceType(IReadOnlyList<GoField> Methods) : GoExpr;
+
+/// <summary><c>x.(T)</c>: the type assertion, which panics when the interface holds another type.</summary>
+/// <param name="Target">The interface value.</param>
+/// <param name="AssertedType">The type asserted.</param>
+public sealed record GoTypeAssert(GoExpr Target, GoExpr AssertedType) : GoExpr;
+
 /// <summary>Names of one type: a group of parameters, results or fields; no names for an unnamed parameter or result.</summary>
 /// <param name="Names">The names; empty for a type alone.</param>
 /// <param name="FieldType">The type.</param>

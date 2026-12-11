@@ -42,10 +42,13 @@ public static partial class GoEmitter {
     /// <summary>An expression with the Go type of its IR type also where Go would give a constant another: an untyped literal is converted.</summary>
     private GoExpr Typed(GoExpr expression, IrType type) => IsUntyped(expression) ? this.Conversion(type, expression) : expression;
 
+    /// <summary>Whether a variable of a type is declared with the type: a union written as an interface, whose value would give <c>:=</c> the type of a member.</summary>
+    private static bool NeedsDeclaredType(IrType type) => type.UnionType is { } union && !IsTaggedStruct(union);
+
     /// <summary>A temporary of the function, declared with its value in the prelude.</summary>
     private GoIdent Hoist(GoExpr value, IrType type) {
       var name = this.Temporary();
-      this._prelude.Add(IsUntyped(value)
+      this._prelude.Add(IsUntyped(value) || NeedsDeclaredType(type)
         ? new GoVarStmt(new GoValueSpec([name], this.TypeOf(type), [value]))
         : new GoAssign([Name(name)], ":=", [value]));
       return Name(name);
@@ -91,7 +94,7 @@ public static partial class GoEmitter {
         IrBind bind => this.Bind(bind),
         IrNull { Type.IsFunction: true } => Name("nil"),
         IrThrowExpression thrown => new GoCall(new GoFuncLit(new GoFuncType([], [new GoField([], this.TypeOf(thrown.Type))]), new GoBlock([this.Panic(thrown.Exception)])), []),
-        _ => this.Optional(expression) ?? this.Inexpressible(KindOf(expression))
+        _ => this.Optional(expression) ?? this.Union(expression) ?? this.Objects(expression) ?? this.Inexpressible(KindOf(expression))
       };
     }
 
@@ -283,6 +286,14 @@ public static partial class GoEmitter {
       var type = binary.Left.Type;
       if (binary.Op is IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr)
         return this.ShortCircuit(binary);
+
+      if (type.IsUnion && binary.Op is IrBinaryOp.Equal or IrBinaryOp.NotEqual)
+        return this.UnionEquality(binary);
+
+      if (type.IsObject && binary.Op is IrBinaryOp.Equal or IrBinaryOp.NotEqual) {
+        var operands = this.Operands(binary.Left, binary.Right);
+        return new GoBinary(operands[0], OperatorOf(binary.Op)!, operands[1]) { Type = IrType.Bool };
+      }
 
       if (type.IsBigInt || !(type.IsNumeric || type.Representation == IrType.Bool || (type.IsString && binary.Op is IrBinaryOp.Equal or IrBinaryOp.NotEqual)))
         return this.Inexpressible($"{binary.Op} of {type}");

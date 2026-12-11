@@ -71,15 +71,18 @@ line turns the option on for the backends that write unions: C#, JavaScript and 
 | JavaScript (#1598) | the member's own value where `typeof` tells every member apart (`number`, `bigint`, `string`, `boolean`, `object`), else the pair `[tag, payload]` | `$unionTag(u, kinds)`, or `u[0]` | `u`, or `u[1]` | `$union(u, kinds, i)`, or `$variant(u, i)`, which throw the `InvalidCastError` | `===`, or `$unionEq` of two pairs |
 | Python (#1599) | the member's own value, hinted `A \| B`, where `type(value)` tells every member apart (`bool`, `int`, `float`, `str`, and one struct or object as what is none of them), else the tuple `(tag, payload)`, hinted `tuple` | `_ply_union_tag(u, kinds)`, or `u[0]` | `u`, or `u[1]` | `_ply_union(u, kinds, i)`, or `_ply_variant(u, i)`, which raise the `InvalidCastError` | `_ply_union_eq`, or `_ply_union_pair_eq` of two tuples |
 | C++ (#1603) | `std::variant<A, B>` of the members in the union's order, made by `std::in_place_index<i>`, so that two members of one C++ type stay apart | `static_cast<std::int32_t>(u.index())` | `std::get<i>(u)` | `ply_union_as<i>(u)`, which throws `std::bad_cast` | `==` of `std::variant` |
+| Go (#1601) | of numbers and truth values a struct `Float64OrInt32{Tag: 1, Value1: v}`; otherwise an interface `Int32OrString` with the unexported method `int32OrStringTag()` and a struct per member, `Int32OrStringString{Value: v}` | `int32(u.Tag)`, or `u.int32OrStringTag()` | `u.Value1`, or `u.(Int32OrStringString).Value` | `u.As1()`, which panics with `invalid cast`, or the type assertion, which panics with Go's `interface conversion` error | Go's `==`, or `plyEqual<U>` where an optional member is held through a pointer |
 
 An optional member always makes the pair or the tuple, as its missing value cannot be told from a
 member's by `typeof` or `type`. Every profile writes the same form: the C# struct compiles from
-.NET Framework 2.0 (C# 2) to .NET 10, the JavaScript helpers are ES5, the Python helpers every version.
+.NET Framework 2.0 (C# 2) to .NET 10, the JavaScript helpers are ES5, the Python helpers every version,
+the Go forms every Go from 1.18.
 `==` of a union with a struct member, which would have to compare it field by field, is refused by all
-four (`PLY1052` in C#, the profile's `Inexpressible` in JavaScript and Python, `PLY1450` in C++), as is in JavaScript `==`
+five (`PLY1052` in C#, the profile's `Inexpressible` in JavaScript and Python, `PLY1450` in C++,
+`PLY2151` in Go), as is in Go `==` of a union with an optional slice or function value, which Go cannot compare, and in JavaScript `==`
 of a union with a 64-bit integer written as its halves, where the profile has no `BigInt`.
-The cases of `Polypiler.Tests/Backends/Support/UnionCases.cs` run on .NET, node (ES5 and ES2022), g++ (C++17 to C++23) and
-CPython against the interpreter.
+The cases of `Polypiler.Tests/Backends/Support/UnionCases.cs` run on .NET, node (ES5 and ES2022), g++ (C++17 to C++23),
+go (every listed profile, after `gofmt -l` and `go vet`) and CPython against the interpreter.
 
-The other backends, Rust, JVM and Go among them (#1600 to #1602), have no lowering yet. Each refuses a module that uses a union where
+The other backends, Rust and JVM among them (#1600, #1602), have no lowering yet. Each refuses a module that uses a union where
 it refuses any type it does not know.

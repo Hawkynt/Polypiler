@@ -209,3 +209,4 @@ by another typing of the fields it reads).
 | JavaScript (#1598) | a plain object of every key at its default, made by a factory `function FPShape() { return { x: 0, y: 0 }; }`, at every level |
 | Python (#1599) | `@dataclass(slots=True, eq=False)` from Python 3.10, a class with `__slots__` and an `__init__` before; both compare by identity, as the dict does |
 | C++ (#1603) | a class with a public field per key at its default, held by `std::shared_ptr` and made by `std::make_shared<FPShape>()`, so that two variables share one record |
+| Go (#1601) | a struct with an exported field per key at its zero value, held through a pointer `*FPShape` and made by `&FPShape{}`, so that two variables share one record |
