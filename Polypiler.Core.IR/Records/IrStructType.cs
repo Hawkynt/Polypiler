@@ -121,4 +121,15 @@ public sealed class IrStructType : IrTypeDeclaration {
   /// <summary>Makes the struct an overlay union after it was made, as the reader of the module format finds the overlay after the declarations.</summary>
   internal void Overlaid(IrOverlay overlay) => this._overlay = overlay;
 
+  /// <summary>
+  /// What makes the struct a record of packed bit fields (#377), or <see langword="null"/> for a struct: its fields
+  /// then lie in storage units of one unsigned type, each at a placement of its own.
+  /// </summary>
+  public IrPacking? Packing { get => this._packing; init => this._packing = value; }
+
+  private IrPacking? _packing;
+
+  /// <summary>Makes the struct a packed record after it was made, as the reader of the module format finds the packing after the declarations.</summary>
+  internal void Packed(IrPacking packing) => this._packing = packing;
+
 }

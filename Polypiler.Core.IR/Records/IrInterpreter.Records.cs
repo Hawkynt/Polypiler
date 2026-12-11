@@ -23,7 +23,7 @@ public static partial class IrInterpreter {
 
   /// <summary>The default value of a struct: zero, false, and the default of every struct field.</summary>
   private static Record Default(IrStructType type)
-    => type.Overlay is not null ? OverlayDefault(type) : new(Array.ConvertAll([.. type.Fields], field => field.Type.StructType is { } nested ? Default(nested) : Constant(field.Type, 0)));
+    => type.Overlay is not null ? OverlayDefault(type) : type.Packing is not null ? PackedDefault(type) : new(Array.ConvertAll([.. type.Fields], field => field.Type.StructType is { } nested ? Default(nested) : Constant(field.Type, 0)));
 
   /// <summary>
   /// The position of a field among the fields of the struct it belongs to, which the verifier made

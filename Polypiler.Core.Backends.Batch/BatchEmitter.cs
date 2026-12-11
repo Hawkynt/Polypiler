@@ -111,6 +111,10 @@ public static partial class BatchEmitter {
     var overlays = IrOverlays.Of(module);
     if (overlays.Count > 0)
       return ([], [.. overlays.Select(name => Diagnostic.Create(Unsupported, null, $"bit cast or overlay union in {name}"))]);
+    // The packed records and packed loads and stores of #377 have no target form yet (docs/reference/packed-bit-fields.md).
+    var packed = IrPackedFields.Of(module);
+    if (packed.Count > 0)
+      return ([], [.. packed.Select(name => Diagnostic.Create(Unsupported, null, $"packed bit field in {name}"))]);
 
     try {
       var lowered = SequenceFusion.Run(module);
