@@ -32,6 +32,21 @@ public sealed class AdrNumberingTests {
     Assert.That(Check(tree), Is.Empty);
   }
 
+  /// <summary>
+  /// The ends of the foundation and the analysis blocks (#2214 and #2219, test design 3): the last number of
+  /// a block is accepted, and the first number of the next block refused for the same area.
+  /// </summary>
+  [TestCase("0029", "foundation", true)]
+  [TestCase("0030", "foundation", false)]
+  [TestCase("0200", "analysis", true)]
+  [TestCase("0299", "analysis", true)]
+  [TestCase("0300", "analysis", false)]
+  public void BlockEnd_IsTheLastNumberOfItsArea(string number, string area, bool accepted) {
+    using var tree = new CiTree();
+    tree.Write($"docs/adr/{number}-edge.md", $"# ADR {number} - Edge\n\nArea: {area}\n").Write("docs/adr/README.md", $"| [{number}]({number}-edge.md) | Edge |\n");
+    Assert.That(Check(tree), accepted ? Is.Empty : Has.Some.Contains($"{number}-edge.md lies outside the block"));
+  }
+
   [TestCase("docs/adr/1-short.md", "# ADR\n\nArea: foundation\n", "PLY0075: ADR file 1-short.md does not follow <nnnn>-<slug>.md")]
   [TestCase("docs/adr/0002-two.md", "# ADR 0002\n\nThe decision.\n", "PLY0075: ADR file 0002-two.md has no line 'Area: <area>' after its title")]
   [TestCase("docs/adr/0002-two.md", "# ADR 0002\n\nArea: weather\n", "PLY0075: ADR file 0002-two.md names the unknown area 'weather'")]

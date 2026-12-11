@@ -125,6 +125,54 @@ machine, and the time is a safety net. The proof classes are spec documents,
 [`spec/verification/proofs/`](../../spec/verification/proofs/); the obligations of the tests are
 `tests/fixtures/verify/exhaustive/` and `tests/fixtures/verify/smt/`.
 
+## Verification chain
+
+A translation crosses up to six boundaries, and each one is checked on its own, so that a claim can be
+traced to the check behind it (#2239). The table names, per boundary, what the two sides must agree
+on, the check that runs **today** and the evidence class that check gives. A check an issue only plans
+is named under *Planned*, never as running.
+
+The **evidence classes**, from weakest to strongest:
+
+- `tested`: the two sides agree on a finite set of inputs (fixtures, vectors, random inputs with a fixed
+  seed).
+- `bounded-checked`: they agree on every input within a stated bound (every value of an 8- or 16-bit
+  domain, every path up to an unrolling depth), by exhaustive enumeration or bounded model checking.
+  The bound is part of the class and is reported with it.
+- `proved`: they agree on every input, by a complete proof: an SMT proof of the obligation at every
+  width it is used at, or exhaustive enumeration of the obligation's whole domain.
+
+A round trip (source → IR → the same source, or target → lifted IR → source) is **secondary evidence
+only**. It shows that nothing was lost in a representation, not that either side means what the source
+means, so it never raises a boundary's class. A proof timeout, an `unknown` from the solver or a missing
+toolchain gives no class at all, not `tested`.
+
+| Boundary | Compares | Check | Evidence class | Planned |
+| --- | --- | --- | --- | --- |
+| input→imported | the source run by its own runtime or an emulator against the imported IR run by `IrInterpreter`: returns, traps, output, memory at effects | the differential tests of each frontend (`JavaScriptDifferentialTests`, `PythonDifferentialTests`, `RustDifferentialTests`, `CppOracleDifferentialTests`, `VBScriptOracleTests`) and, for machine code, the instruction semantics against the SingleStepTests vectors (`SingleStepVectorTests`) and the py65 and x64 snippet oracles | tested | — |
+| imported→recovered | each recognized operation against the code it replaces: result bits, traps, and that the replaced code had no effect besides its value | the rule's `ProofObligation`, answered by `ExhaustiveProver` at 8 bits and `SmtBitvectorProver` at 16, 32 and 64 bits; only `Proved` lets the rule fire | proved | the effects of a recovered operation of lifted code (flags, memory) through ADR 0016's accesses: #2216, #2224 |
+| recovered→optimized | the optimized IR against the IR before the optimizer: returns, traps, the arrays a trap leaves behind | `RecognitionFixtureTests`: every function of the recognition fixtures, both modules in `IrInterpreter`, exhaustively over 8- and 16-bit inputs; edges and 10 000 random tuples where the inputs are wider (bound: up to 2^19 calls per case) | bounded-checked | translation validation of every rewrite of a pure loop-free region by SMT in the test tiers (#2240): `proved` for those regions |
+| optimized→legalized | an operation as the intrinsic the interpreter evaluates against the helper call legalization makes of it, and that call after the passes over the legalized module: value, or the kind of the trap | `HelperHarness` and the helper tests (`WideIntegerLegalizationTests`, `TrapLegalizationTests`), and the reference vectors of `spec/intrinsics/` (`ContractConformanceTests`) | tested | — |
+| legalized→artefact | the generated file under the destination's real toolchain against the legalized IR: compiles with warnings as errors, returns, output, exit status | the backend tests that build each output with the profile's toolchain (C# against the reference assemblies of its framework, `node`, `javac`, `rustc`, …) and run it on the fixture inputs | tested | — |
+| end to end | the source's own harness and vectors against the artefact, through the cross-language runner | `layer-corpus`: each registered pair translated, built, run on the fixture's vectors and held to the manifest state `verified`; the acceptance scenarios tagged `@translation` | tested | — |
+
+**What a boundary compares** is the compatibility contract of the translation ([ADR
+0014](../adr/0014-compatibility-contract.md)), not a fixed list: returns, memory, aliasing, exceptions and
+traps, termination, ordered I/O, synchronization, floating-point precision, flags and ABI where the
+contract keeps them, and timing only where it is promised. A boundary whose check does not compare a
+dimension the contract keeps gives no class for that dimension.
+
+**Field names for the manifest and the capability report** (PRD §10.2), implemented by #2241:
+
+- the manifest gains `verification.chain`, one entry per boundary crossed:
+  `{ "boundary": "imported-recovered", "check": "<the check>", "evidenceClass": "proved", "bound": null }`.
+  `boundary` is one of `input-imported`, `imported-recovered`, `recovered-optimized`,
+  `optimized-legalized`, `legalized-artefact` and `end-to-end`. `evidenceClass` is one of `tested`,
+  `bounded-checked` and `proved`. `bound` states the bound of a `bounded-checked` entry and is `null`
+  otherwise.
+- the capability report gains `evidenceClass` per source and target pair: the weakest class of the
+  chain, because a translation is only as strong as its weakest boundary.
+
 ## CI and PR requirements
 
 - Documentation-only changes: link/structure review and consistency with the PRD; no fictitious build or test claims.

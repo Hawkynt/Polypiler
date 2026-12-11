@@ -23,7 +23,7 @@ Optimization decisions SHALL distinguish: (1) instruction/operation semantics kn
 <a id="s17-2"></a>
 ### 17.2 Effects are data dependencies, not giant barriers
 
-Represent partial state explicitly, as per-function effect summaries over places and effect classes ([ADR 0009](../adr/0009-structured-tree-ir.md)); a pass that reorders proves non-interference from them. Core effect dimensions:
+Represent partial state explicitly, as per-function effect summaries over places and effect classes ([ADR 0009](../adr/0009-structured-tree-ir.md)); a pass that reorders proves non-interference from them. A pass that moves one operation asks for that operation's accesses instead: allocation, offset range, size, alignment, fault and order, and the dependence kinds between two of them ([ADR 0016](../adr/0016-effect-dependencies.md)); the summaries stay the unit across calls. Core effect dimensions:
 
 | Effect | Must describe | Required behavior |
 |---|---|---|
