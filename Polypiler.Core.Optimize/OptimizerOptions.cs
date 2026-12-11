@@ -61,6 +61,12 @@ public sealed record OptimizerOptions {
   /// <summary>The host's equivalence prover for proof-dependent recognition rules; absent refuses those rules.</summary>
   public IRecognitionProver? Prover { get; init; }
 
+  /// <summary>
+  /// The validator that checks every rewrite of a rule or a pass against the function before it (#2240): on in the
+  /// test tiers, absent in a release, where it would cost a solver call per change. It never changes the output.
+  /// </summary>
+  public IRewriteValidator? ValidateRewrites { get; init; }
+
   /// <summary>The rules.</summary>
   public RuleTable Rules { get; init; } = RuleTable.Default;
 

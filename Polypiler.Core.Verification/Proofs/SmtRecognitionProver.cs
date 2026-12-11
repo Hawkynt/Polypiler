@@ -77,15 +77,45 @@ public sealed class SmtRecognitionProver : IRecognitionProver {
   /// <param name="after">The replacement of the same type.</param>
   /// <param name="context">The stable definitions in scope.</param>
   /// <returns>The obligation, or null for an unsupported type or trapping expression.</returns>
-  public static ProofObligation? CreateObligation(string id, IrExpr before, IrExpr after, RuleContext context) {
-    if (before.Type != after.Type)
-      return null;
+  public static ProofObligation? CreateObligation(string id, IrExpr before, IrExpr after, RuleContext context)
+    => CreateObligation(id, before, after, [], context).Obligation;
 
+  /// <summary>
+  /// The obligation with preconditions under which the two sides must agree, and the expression each input stands
+  /// for, in the order of <see cref="ProofObligation.Inputs"/>. A precondition outside the encoding is left out and
+  /// counted, so that a caller knows the obligation asks more than the program does.
+  /// </summary>
+  /// <param name="id">The rule.</param>
+  /// <param name="before">The candidate.</param>
+  /// <param name="after">The replacement of the same type.</param>
+  /// <param name="preconditions">Truth values that hold where the two sides are evaluated.</param>
+  /// <param name="context">The stable definitions in scope.</param>
+  /// <returns>The obligation, or null for an unsupported type or trapping expression; the atoms; how many preconditions were left out.</returns>
+  internal static (ProofObligation? Obligation, IReadOnlyList<IrExpr> Atoms, int Dropped) CreateObligation(string id, IrExpr before, IrExpr after, IReadOnlyList<IrExpr> preconditions, RuleContext context) {
     var atoms = new Dictionary<IrExpr, string>(IrShape.Comparer);
     var inputs = new List<ProofInput>();
+    if (before.Type != after.Type)
+      return (null, [], 0);
+
     var left = new Fragment(atoms, inputs, context).Encode(before);
     var right = new Fragment(atoms, inputs, context).Encode(after);
-    return left is null || right is null ? null : new(id, left, right, inputs);
+    if (left is null || right is null)
+      return (null, [], 0);
+
+    var conditions = new List<string>();
+    var dropped = 0;
+    foreach (var precondition in preconditions) {
+      var encoded = precondition.Type.Representation == IrType.Bool ? new Fragment(atoms, inputs, context).Encode(precondition) : null;
+      if (encoded is null) {
+        ++dropped;
+        continue;
+      }
+
+      conditions.Add(encoded);
+    }
+
+    var order = atoms.OrderBy(pair => int.Parse(pair.Value.AsSpan(1), CultureInfo.InvariantCulture)).Select(pair => pair.Key).ToList();
+    return (new(id, left, right, inputs, conditions, "r"), order, dropped);
   }
 
   /// <summary>One fragment, sharing its free inputs with the opposite side.</summary>
