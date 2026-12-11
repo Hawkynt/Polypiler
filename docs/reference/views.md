@@ -53,10 +53,19 @@ as `IrTypeKind.Memory` and `IrTypeKind.ReadOnlyMemory`.
   `PLY4024`; a `Reinterpret`, `PointerCast` or endian load or store that reads the elements at another
   width is `PLY4023`. A pointer is volatile the same way (`volatile i32*`). C# writes each access with
   `Volatile.Read`/`Volatile.Write` (below), C++ a span of volatile elements (`std::span<volatile T>`,
-  `PlySpan<volatile T>` on C++17). JavaScript, Python, Rust, Perl, Batch, MSIL, the JVM and VBScript have
-  no volatile access in their backends yet and refuse each volatile type by name, rather than write plain
-  accesses their compilers may merge or hoist. C++'s `p[i]++` through a volatile pointer, on its own as a
-  statement, is one volatile read and one volatile write; one whose value is used is refused.
+  `PlySpan<volatile T>` on C++17). Rust calls `ply_volatile_get`/`ply_volatile_set`, which check the index
+  and then call `core::ptr::read_volatile`/`write_volatile` in the crate's only unsafe blocks, each use a line
+  of the unsafe ledger; like a mutable overlay it needs `--allow-unsafe` and is `PLY1567` without (#2048).
+  The JVM calls `getVolatile`/`setVolatile` of a static final `VarHandle` per array type from Java 9 on
+  (`PLY3151` on `jvm/8`, #2049). MSIL reaches the element by `ldelema` and reads or writes it with
+  `volatile. ldind`/`volatile. stind` (#2050). JavaScript calls `Atomics.load`/`Atomics.store` on an integer
+  typed array from ES2017 (64-bit elements from ES2020); a floating-point element and an older profile stay
+  `PLY1152` (#2051). Every one of them checks the index as a plain access does. Python, Perl, Batch and
+  VBScript have no volatile access and refuse each volatile type by name, rather than write plain accesses
+  their runtimes may merge or hoist. C++'s `p[i]++` through a volatile pointer, on its own as a statement,
+  is one volatile read and one volatile write; one whose value is used is a block value that reads once into
+  a temporary, writes the stepped value once and yields the old or the new value, the index evaluated once
+  (#2047).
 
 ## Operations
 
