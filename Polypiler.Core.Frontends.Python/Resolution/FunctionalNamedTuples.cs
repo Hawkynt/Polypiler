@@ -106,7 +106,10 @@ internal static class FunctionalNamedTuples {
         continue;
       }
 
-      rewritten.Add(Declare(name!, shape, members, shapes.Probing ? null : hints, statement));
+      var docstring = statement.Is("ClassDef") && statement.Nodes("body") is [{ } head, ..] && IsDocstring(head) ? head.Node("value")!.Value as string : null;
+      var made = Declare(name!, shape, members, shapes.Probing ? null : hints, statement);
+      rewritten.Add(new PyNode(made.Kind, made.Range, [.. made.Fields,
+        (Kind, statement.Is("Assign") ? Assigned : Derived), (FieldNames, shape.Fields.ToList()), (Docstring, docstring)]));
     }
 
     // A namedtuple bound to no name of the module, or called inside a function, declares no class of the import.
@@ -230,6 +233,21 @@ internal static class FunctionalNamedTuples {
     body.AddRange(members);
     return declared.With("body", body);
   }
+
+  /// <summary>The mark of a class a namedtuple declares: <see cref="Assigned"/> or <see cref="Derived"/>.</summary>
+  public const string Kind = "#namedtuple";
+
+  /// <summary>A class declared by an assignment, <c>P = namedtuple('P', ...)</c>.</summary>
+  public const string Assigned = "assigned";
+
+  /// <summary>A class derived from a namedtuple, <c>class R(namedtuple('R', ...))</c>.</summary>
+  public const string Derived = "derived";
+
+  /// <summary>The names of the fields of a class a namedtuple declares, in their order.</summary>
+  public const string FieldNames = "#fields";
+
+  /// <summary>The docstring of a class derived from a namedtuple, or <see langword="null"/>.</summary>
+  public const string Docstring = "#docstring";
 
   /// <summary>The text of the hint a namedtuple's field is declared with, which <see cref="NamedTupleMembers"/> writes its members with.</summary>
   public const string HintText = "#hint";

@@ -200,6 +200,31 @@ makes it: a display, a comprehension or a call. Every function reads and changes
 functions store in it, `SEEN[k] = 1`; the elements of a display of several scalar types are variants,
 `[1, 'two', 3.0]` a `list[variant]`. A module of such tables and no function stays refused.
 
+A module-level value calls the str methods of the semantics table (`upper`, `lower`, `casefold`)
+as a function does: the import evaluates it with those helpers and their case tables (#2121).
+
+`X.__doc__` of a function, a class or a field of a named tuple is known when the module is
+imported (#2082). `X` is a function or class of the module, `C.field` of a `NamedTuple` or
+`collections.namedtuple` class, or a function or class of another module of the import
+(`m.f`, `from m import f`).
+- **Default values.** Without an assignment, `X.__doc__` is CPython's own value:
+  - the docstring, its indentation removed as CPython 3.13 compiles it (`_PyCompile_CleanDoc`; the
+    text as written under `--python-version` 3.12 and before);
+  - `None` where there is none;
+  - `'P(x, y)'` for a named tuple (a class derived from `namedtuple` keeps its own docstring or `None`);
+  - `'Alias for field number 0'` for a field.
+- **Assignments.** A module-level `X.__doc__ = value` for an `X` of the module makes a name of the
+  module of its own, which the import evaluates as any. A name of the module bound once to a str
+  literal reads as that literal there, so `_T.format(...)` is a format of a constant template. A
+  `None` value is the constant `None` wherever it is read.
+- **Reads.** A read at module level takes the value in force at its statement. A read in a function
+  takes the value after the import, since the function runs after it. A name the function binds
+  itself, such as a parameter called `g`, is not the module's `g`.
+- **Refused by name.** A value of a type other than str or `None` (`PLY1810`). An assignment to
+  another module's function or to anything else (`PLY1810`). A read of the `__doc__` CPython
+  generates for a dataclass or an enum without a docstring, or of a function or class of another
+  module that the module assigns itself (`PLY1833`).
+
 A name functions assign through `global` is a global variable of the IR: a number, a truth value or a str,
 or a variant where functions assign it values of several of these types (#1985). One that starts as
 `None` is an optional of what functions assign it, a variant where they assign several types or
