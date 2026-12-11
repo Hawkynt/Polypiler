@@ -51,7 +51,7 @@ public sealed class BasicLayerTests {
   [Test]
   public void Table_OfTheRepository_GivesEveryOracleAnAvailabilityAndNoPassToTheGenuineCompiler() {
     var oracles = BasicOracleTable.Load(PrototypeFixture.RepositoryRoot);
-    Assert.That(oracles.Select(oracle => (oracle.Oracle, oracle.CanPass)), Is.EqualTo(new[] { ("pb-compiler", true), ("dosbox-x", true), ("powerbasic-genuine", false), ("vice", true), ("vice-x128", true), ("vice-xvic", true), ("petcat", true), ("pcbasic", true), ("gwbasic-genuine", false), ("cc65", true) }));
+    Assert.That(oracles.Select(oracle => (oracle.Oracle, oracle.CanPass)), Is.EqualTo(new[] { ("pb-compiler", true), ("dosbox-x", true), ("powerbasic-genuine", false), ("vice", true), ("vice-x128", true), ("vice-xvic", true), ("petcat", true), ("pcbasic", true), ("gwbasic-genuine", false), ("cc65", true), ("nasm", true), ("msdos622-genuine", false) }));
   }
 
   [Test]

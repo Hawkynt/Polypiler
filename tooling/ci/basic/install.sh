@@ -23,8 +23,10 @@
 #   cc65         ca65, ld65 and da65 built from the source archive of the release tag V<version>, the
 #                independent assembler, linker and disassembler the MOS 6502 loaders and decoder are
 #                compared with.
+#   nasm         nasm and ndisasm built from the release source archive of the pinned version, the
+#                independent assembler and disassembler the 8086 DOS COM emitter is compared with.
 #
-# llvm, the VICE build, the pcbasic environment and the cc65 build are kept in <cache>, which the job
+# llvm, the VICE build, the pcbasic environment, the cc65 and the nasm build are kept in <cache>, which the job
 # restores and saves with actions/cache under a key of their versions; a filled cache is used as it is.
 #
 # Usage: install.sh <env file> <prefix> <cache>
@@ -145,3 +147,19 @@ fi
 ln -sfn "$cc65_root/bin/ca65" "$prefix/bin/ca65"
 ln -sfn "$cc65_root/bin/ld65" "$prefix/bin/ld65"
 ln -sfn "$cc65_root/bin/da65" "$prefix/bin/da65"
+
+# nasm: nasm and ndisasm only, built once per version into <cache>/nasm-<version>.
+nasm=$(version nasm)
+nasm_root="$cache/nasm-$nasm"
+if [ ! -x "$nasm_root/bin/ndisasm" ]; then
+  build="$prefix/nasm-src"
+  rm -rf "$build" && mkdir -p "$build"
+  curl -fsSL --retry 3 -o "$prefix/nasm.tar.xz" "https://www.nasm.us/pub/nasm/releasebuilds/$nasm/nasm-$nasm.tar.xz"
+  tar -xJf "$prefix/nasm.tar.xz" -C "$build" --strip-components 1
+  rm "$prefix/nasm.tar.xz"
+  (cd "$build" && ./configure --prefix="$nasm_root" > /dev/null && make -j"$(nproc)" nasm ndisasm > /dev/null)
+  mkdir -p "$nasm_root/bin"
+  cp "$build/nasm" "$build/ndisasm" "$nasm_root/bin/"
+fi
+ln -sfn "$nasm_root/bin/nasm" "$prefix/bin/nasm"
+ln -sfn "$nasm_root/bin/ndisasm" "$prefix/bin/ndisasm"

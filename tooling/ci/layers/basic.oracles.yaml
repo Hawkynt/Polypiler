@@ -29,3 +29,7 @@ oracles:
   # ca65, ld65 and da65 of cc65, the independent assembler, linker and disassembler of the MOS 6502 loaders
   # (ISA-6502-PROFILE) and decoder (ISA-6502-DECODE).
   - { oracle: cc65, toolchain: cc65, availability: ci }
+  # NASM and NDISASM, the independent assembler and disassembler of the 8086 DOS COM emitter (#1652); the
+  # licensed MS-DOS 6.22 guest that runs its programs natively cannot be redistributed to a hosted runner.
+  - { oracle: nasm, toolchain: nasm, availability: ci }
+  - { oracle: msdos622-genuine, availability: external }
