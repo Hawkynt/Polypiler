@@ -91,6 +91,8 @@ internal sealed partial class PerlLowerer {
       return;
     if (this.TryLowerMooseSetterStmt(expression, statements))
       return;
+    if (want == PerlWant.Void && this.TryLowerSubstitutionStatement(expression, statements))
+      return;
 
     switch (expression) {
       case PerlJump { Keyword: "goto" or "redo" or "dump" } jump:
