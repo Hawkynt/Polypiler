@@ -489,6 +489,10 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY3411](PLY3411.md) | error | 4 (InvalidSource) | `$<address>: <mnemonic> needs <needed> operand byte(s), <available> available` | ISA-6502-DECODE |
 | [PLY3412](PLY3412.md) | error | 4 (InvalidSource) | `$<address>: no byte to decode` | ISA-6502-DECODE |
 | [PLY3415](PLY3415.md) | error | 3 (UnsupportedConstruct) | `$<address>: <mnemonic> has no semantics in this profile` | ISA-6502-SEM-CORE |
+| [PLY3430](PLY3430.md) | error | 70 (InternalError) | `<mnemonic> has no <mode> addressing mode` | ISA-6502-ENCODE |
+| [PLY3431](PLY3431.md) | error | 70 (InternalError) | `operand <operand> does not fit <mode>` | ISA-6502-ENCODE |
+| [PLY3432](PLY3432.md) | error | 70 (InternalError) | `label '<label>' is not defined` | ISA-6502-ENCODE |
+| [PLY3433](PLY3433.md) | error | 70 (InternalError) | `label '<label>' is defined twice` | ISA-6502-ENCODE |
 | [PLY3450](PLY3450.md) | error | 7 (OracleFailure) | `fixture '<fixture>' cannot be run by the <oracle> oracle: <reason>` | ISA-6502-ORACLE |
 
 ## PLY3600–PLY3699 · x86-16

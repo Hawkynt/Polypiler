@@ -39,6 +39,7 @@ public sealed class ModulesSteps {
     "Polypiler.Core.Backends.Go",
     "Polypiler.Core.Backends.Jvm",
     "Polypiler.Core.Backends.Kotlin",
+    "Polypiler.Core.Backends.Mos6502",
     "Polypiler.Core.Backends.Msil",
     "Polypiler.Core.Backends.Perl",
     "Polypiler.Core.Backends.Python",

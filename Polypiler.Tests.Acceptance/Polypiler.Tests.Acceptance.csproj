@@ -79,6 +79,7 @@
     <ProjectReference Include="..\Polypiler.Core.Backends.DosCom\Polypiler.Core.Backends.DosCom.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Backends.Jvm\Polypiler.Core.Backends.Jvm.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Backends.Kotlin\Polypiler.Core.Backends.Kotlin.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Backends.Mos6502\Polypiler.Core.Backends.Mos6502.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Backends.Msil\Polypiler.Core.Backends.Msil.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Backends.Perl\Polypiler.Core.Backends.Perl.csproj" />
     <ProjectReference Include="..\Polypiler.Core.BinaryFormats\Polypiler.Core.BinaryFormats.csproj" />
