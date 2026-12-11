@@ -233,6 +233,22 @@ public sealed class AiFloatTests {
     Assert.That(outcome.Trap, Is.EqualTo(SmallFloatFormat.InvalidOperationTrap));
   }
 
+  [TestCase("FloatConvert.e4m3[rne]", "f32")]
+  [TestCase("FloatConvert.e2m1[rne]", "f64")]
+  [TestCase("IntToFloat.bf16[rne]", "i32")]
+  public void AnEncodeIntoAReducedFormat_WithoutARangePolicy_IsRefused(string text, string operand) {
+    var diagnostic = FloatEvaluator.Verify(FloatOperation.Parse(text), [operand]);
+    Assert.That(diagnostic?.Code, Is.EqualTo(FloatDiagnostics.MissingContract.Code));
+    Assert.That(diagnostic!.Message, Does.Contain("range policy"));
+  }
+
+  [TestCase("FloatConvert.e4m3[rne, sat]", "f32")]
+  [TestCase("FloatConvert.e2m1[rne, ieee]", "f64")]
+  [TestCase("FloatConvert.e4m3[rtz, trap Overflow]", "f32")]
+  [TestCase("FloatConvert.f32[rne]", "e4m3")]
+  public void AnEncodeWithARangePolicy_OrADecode_IsAccepted(string text, string operand)
+    => Assert.That(FloatEvaluator.Verify(FloatOperation.Parse(text), [operand]), Is.Null);
+
   [Test]
   public void AnInfinity_IntoE2M1_Saturates()
     => Assert.That(FromDouble("e2m1", double.NegativeInfinity, Ieee).Bits, Is.EqualTo((UInt128)0xF));

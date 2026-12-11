@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using Polypiler.Core.Types;
+using Polypiler.Core.Types.ReducedPrecision;
 using Polypiler.Core.Types.SoftFloat;
 
 namespace Polypiler.Core.IR.Floats;
@@ -138,7 +139,11 @@ public static class FloatEvaluator {
           ? Contract("'FloatToInt' requires a contract: a rounding mode, a range policy (trap, sat, wrap, sentinel, undefined) or both")
           : Known(operandTypes[0]);
       case "IntToFloat" or "FloatConvert":
-        return operation.Mode is null ? Contract($"'{operation.Opcode}' requires a rounding mode") : Known(operation.Type);
+        if (operation.Mode is null)
+          return Contract($"'{operation.Opcode}' requires a rounding mode");
+        return FloatFormats.Find(operation.Type) is SmallFloatFormat && !operation.Attributes.Any(IsRangePolicy)
+          ? Contract($"'{operation}' encodes into {operation.Type}, which requires a range policy (sat, ieee, clamp or trap)")
+          : Known(operation.Type);
       case "FloatBits" or "BitsToFloat": {
         var (bits, format) = operation.Opcode == "FloatBits" ? (operation.Type, operandTypes[0]) : (operandTypes[0], operation.Type);
         if (FloatFormats.Find(format) is not { } model)
@@ -167,6 +172,10 @@ public static class FloatEvaluator {
         return trap;
     return null;
   }
+
+  /// <summary>Whether an attribute states what happens above the largest finite value.</summary>
+  private static bool IsRangePolicy(string attribute)
+    => attribute is "sat" or "saturate" or "ieee" or "clamp" or "trap" || attribute.StartsWith("trap ", StringComparison.Ordinal);
 
   private static Diagnostic Contract(string message) => Diagnostic.Create(FloatDiagnostics.MissingContract, null, message);
 
