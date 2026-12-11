@@ -95,8 +95,11 @@
 #   netfx       the .NET Framework of the windows-latest runner (windows-2025-vs2026 image 20261207.335.1:
 #               4.8.9363.0), as Windows PowerShell's RuntimeInformation.FrameworkDescription names it. The
 #               workflow cost-bench.yml runs the net2.0 cost harness on it, standing in for CLR 2.0 (#2201).
+#   ilverify    the IL verifier of the MSIL backend (#2050) and of the CLR oracle (#867): the dotnet tool
+#               dotnet-ilverify, which the core layer installs with `dotnet tool install` at this version.
+#               Used only as an external process.
 #   others      no test runs them yet. Not installed: the latest stable upstream release
-#               (aflplusplus, fbc, fpc, ilspy-cli, ilverify, nasm, php, qemu-user, wabt, wasmtime, z3).
+#               (aflplusplus, fbc, fpc, ilspy-cli, nasm, php, qemu-user, wabt, wasmtime, z3).
 schema: 1
 toolchains:
   acornima:

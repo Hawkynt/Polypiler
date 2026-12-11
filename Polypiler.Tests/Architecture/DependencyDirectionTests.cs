@@ -339,7 +339,7 @@ public sealed class DependencyDirectionTests {
       @"PLY0038: Polypiler.Core.Analysis references ..\Missing\Missing.csproj: reference target not found"));
   }
 
-  /// <summary>Project references are read with either path separator; fixtures and build output are not searched.</summary>
+  /// <summary>Project references are read with either path separator; fixtures, harness sources and build output are not searched.</summary>
   [Test]
   public void Discover_ReadsTheRepositoryProjects() {
     var projects = ProjectFile.Discover(_root).ToDictionary(project => project.Name);
@@ -350,6 +350,9 @@ public sealed class DependencyDirectionTests {
       Is.EquivalentTo(_projects.Except(["Polypiler.Tests", "Polypiler.Tests.Acceptance", "Polypiler.Benchmarks", "Polypiler.Tests.Generator"])));
     Assert.That(projects.Values.SelectMany(project => project.MissingReferences), Is.Empty);
     Assert.That(projects.Keys, Has.None.EqualTo("Polypiler.A"));
+    // tests/support/MsilHarness/MsilHarness.csproj is the source of the CLR oracle's harness (#867), built alone in the sandbox.
+    Assert.That(File.Exists(Path.Combine(_root, "tests", "support", "MsilHarness", "MsilHarness.csproj")), Is.True);
+    Assert.That(projects.Keys, Has.None.EqualTo("MsilHarness"));
   }
 
   /// <summary>

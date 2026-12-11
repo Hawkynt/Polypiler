@@ -470,6 +470,9 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY3050](PLY3050.md) | error | 3 (UnsupportedConstruct) | `construct '<construct>' is not supported by the MSIL backend` | #833 |
 | [PLY3051](PLY3051.md) | error | 3 (UnsupportedConstruct) | `type '<type>' is not supported by the MSIL backend` | #833 |
 | [PLY3052](PLY3052.md) | error | 3 (UnsupportedConstruct) | `intrinsic '<intrinsic>' is not supported by the MSIL backend` | #833 |
+| [PLY3090](PLY3090.md) | error | 7 (OracleFailure) | `CLR oracle failed for '<export>': <cause>` | #867 |
+| [PLY3091](PLY3091.md) | error | 6 (TargetBuildFailure) | `ilverify rejects '<assembly>': <method> at IL_<offset>: <message>` | #867 |
+| [PLY3092](PLY3092.md) | error | 7 (OracleFailure) | `the CLR harness cannot invoke '<export>': parameter <index> has type <type>` | #867 |
 
 ## PLY3100–PLY3199 · jvm
 

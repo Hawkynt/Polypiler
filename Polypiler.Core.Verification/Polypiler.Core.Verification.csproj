@@ -32,6 +32,12 @@
     <EmbeddedResource Include="..\tests\support\JvmHarness\JvmHarness.java" LogicalName="Polypiler.Core.Verification.Oracles.Jvm.Harness.JvmHarness.java" Link="Oracles\Jvm\Harness\JvmHarness.java" />
   </ItemGroup>
 
+  <!-- The CLR oracle's harness (#867) is built in the sandbox from the sources it travels with. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\tests\support\MsilHarness\MsilHarness.csproj" LogicalName="Polypiler.Core.Verification.Oracles.Msil.Harness.MsilHarness.csproj" Link="Oracles\Msil\Harness\MsilHarness.csproj" />
+    <EmbeddedResource Include="..\tests\support\MsilHarness\Program.cs" LogicalName="Polypiler.Core.Verification.Oracles.Msil.Harness.Program.cs" Link="Oracles\Msil\Harness\Program.cs" />
+  </ItemGroup>
+
   <!-- The manifest schema and the sub-schemas of its sections travel with the validator. -->
   <ItemGroup>
     <EmbeddedResource Include="..\spec\schemas\manifest*.schema.json" LogicalName="Polypiler.Core.Verification.Manifests.%(Filename)%(Extension)" Link="Manifests\%(Filename)%(Extension)" />
