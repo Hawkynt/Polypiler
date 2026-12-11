@@ -32,6 +32,7 @@ Probe programs and recorded output a record measured live under `docs/adr/eviden
 | [0032](0032-ncnn-provider-abi.md) | The NCNN provider ABI: our own C shim over ncnn's public C++ API, ncnn static inside, the shim dynamic to the crate | accepted | [#284](https://github.com/Hawkynt/Polypiler/issues/284) |
 | [0033](0033-ncnn-licence-clearance.md) | Licence clearance for the NCNN provider, the RIFE and IFRNet weights and the sample frames | proposed | [#285](https://github.com/Hawkynt/Polypiler/issues/285) |
 | [0061](0061-65c816-routine-oracle.md) | The routine-level oracle of the 65C816: the m65c816 core behind a driver process | accepted | [#1037](https://github.com/Hawkynt/Polypiler/issues/1037) |
+| [0062](0062-z80-8080-routine-oracle.md) | The routine-level oracle of the Z80 and the Intel 8080: kosarev's `z80` package behind a driver process | accepted | [#1057](https://github.com/Hawkynt/Polypiler/issues/1057) |
 | [0200](0200-fact-confidence.md) | Fact confidence: Guarded and Observed, each scoped to where it holds | accepted | [#2219](https://github.com/Hawkynt/Polypiler/issues/2219) |
 | [0300](0300-static-types-first.md) | Static types first, dynamic last: one inference framework, semantics tables per language, `object` plus helpers before `dynamic` | accepted | [#1577](https://github.com/Hawkynt/Polypiler/issues/1577) |
 | [0301](0301-runtime-synthesis.md) | Runtime synthesis in the middle end: backends declare primitives, representations, costs and conventions | accepted | [#2231](https://github.com/Hawkynt/Polypiler/issues/2231) |
