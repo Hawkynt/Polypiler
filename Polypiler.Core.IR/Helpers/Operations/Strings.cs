@@ -47,6 +47,42 @@ public static partial class HelperOperations {
     return new string(text);
   }
 
+  /// <summary>The string of a range of an array of C#'s <c>char</c>, built a code unit at a time.</summary>
+  /// <param name="units">The code units.</param>
+  /// <param name="start">The first code unit of the range.</param>
+  /// <param name="length">The number of code units.</param>
+  /// <exception cref="IndexOutOfRangeException">The range does not lie in the array.</exception>
+  public static string StringOfChars(char[] units, int start, int length) {
+    if (start < 0 || length < 0 || start > units.Length - length)
+      throw new IndexOutOfRangeException();
+
+    var text = "";
+    for (var index = start; index < start + length; ++index)
+      text += units[index];
+
+    return text;
+  }
+
+  /// <summary>The string of every element of an array of C#'s <c>char</c>, built a code unit at a time.</summary>
+  /// <param name="units">The code units.</param>
+  public static string StringOfAllChars(char[] units) {
+    var text = "";
+    for (var index = 0; index < units.Length; ++index)
+      text += units[index];
+
+    return text;
+  }
+
+  /// <summary>A new array of C#'s <c>char</c> of the code units of a string.</summary>
+  /// <param name="text">The string.</param>
+  public static char[] StringToChars(string text) {
+    var units = new char[text.Length];
+    for (var index = 0; index < text.Length; ++index)
+      units[index] = text[index];
+
+    return units;
+  }
+
   /// <summary>A new array of the code units of a string.</summary>
   /// <param name="text">The string.</param>
   public static ushort[] StringToCodeUnits(string text) {
@@ -227,6 +263,100 @@ public static partial class HelperOperations {
 
     padding = padding.Substring(0, missing);
     return atStart ? padding + text : text + padding;
+  }
+
+  /// <summary>The code unit at an index: the check of the IR, then a read that makes none.</summary>
+  /// <param name="text">The string.</param>
+  /// <param name="index">The index.</param>
+  /// <exception cref="IndexOutOfRangeException">The index lies outside the string.</exception>
+  public static ushort StringUnitAt(string text, int index) {
+    if (index < 0 || index >= text.Length)
+      throw new IndexOutOfRangeException();
+
+    return IntrinsicCodeUnitAt(text, index);
+  }
+
+  /// <summary>The code units of a range: the check of the IR, then a cut that makes none.</summary>
+  /// <param name="text">The string.</param>
+  /// <param name="start">The first code unit.</param>
+  /// <param name="length">The number of code units.</param>
+  /// <exception cref="IndexOutOfRangeException">The range does not lie in the string.</exception>
+  public static string StringSubstring(string text, int start, int length) {
+    if (start < 0 || length < 0 || start > text.Length - length)
+      throw new IndexOutOfRangeException();
+
+    return IntrinsicSubstring(text, start, length);
+  }
+
+  /// <summary>The code units from a start to the end: the check of the IR, then a cut that makes none.</summary>
+  /// <param name="text">The string.</param>
+  /// <param name="start">The first code unit.</param>
+  /// <exception cref="IndexOutOfRangeException">The start lies outside <c>[0, length]</c>.</exception>
+  public static string StringSubstringFrom(string text, int start) {
+    if (start < 0 || start > text.Length)
+      throw new IndexOutOfRangeException();
+
+    return IntrinsicSubstring(text, start, text.Length - start);
+  }
+
+  /// <summary>The first start at or after a position of a needle: the check of the IR, then a search that makes none.</summary>
+  /// <param name="text">The string searched.</param>
+  /// <param name="needle">The string sought.</param>
+  /// <param name="from">The first start looked at.</param>
+  /// <returns>The start, or -1.</returns>
+  /// <exception cref="IndexOutOfRangeException">The position lies outside <c>[0, length]</c>.</exception>
+  public static int StringIndexOfFrom(string text, string needle, int from) {
+    if (from < 0 || from > text.Length)
+      throw new IndexOutOfRangeException();
+
+    return IntrinsicIndexOf(text, needle, from);
+  }
+
+  /// <summary>-1, 0 or 1 by the first code unit that differs, a proper prefix first.</summary>
+  /// <param name="left">The first string.</param>
+  /// <param name="right">The second string.</param>
+  public static int StringCompareOrdinal(string left, string right) {
+    var length = Math.Min(left.Length, right.Length);
+    for (var index = 0; index < length; ++index)
+      if (left[index] != right[index])
+        return left[index] < right[index] ? -1 : 1;
+
+    return left.Length == right.Length ? 0 : left.Length < right.Length ? -1 : 1;
+  }
+
+  /// <summary>Whether a string begins with a needle.</summary>
+  /// <param name="text">The string.</param>
+  /// <param name="needle">The needle.</param>
+  public static bool StringStartsWith(string text, string needle) => needle.Length <= text.Length && StringMatchesAt(text, 0, needle);
+
+  /// <summary>Whether a string ends with a needle.</summary>
+  /// <param name="text">The string.</param>
+  /// <param name="needle">The needle.</param>
+  public static bool StringEndsWith(string text, string needle) => needle.Length <= text.Length && StringMatchesAt(text, text.Length - needle.Length, needle);
+
+  /// <summary>Every occurrence of a needle replaced; an empty needle has no occurrences to count, which the IR refuses.</summary>
+  /// <param name="text">The string.</param>
+  /// <param name="needle">The string replaced.</param>
+  /// <param name="replacement">What replaces it.</param>
+  /// <exception cref="ArithmeticException">The needle is empty: the class of the IR's invalid operation.</exception>
+  public static string StringReplaceAll(string text, string needle, string replacement) {
+    if (needle.Length == 0)
+      throw new ArithmeticException("invalid operation");
+
+    return string.Join(replacement, StringSplit(text, needle, -1));
+  }
+
+  /// <summary>How many code units the code point at an index takes: 2 for a pair of surrogates, 1 for any other code unit.</summary>
+  /// <param name="text">The string.</param>
+  /// <param name="index">The position of the first code unit.</param>
+  /// <exception cref="IndexOutOfRangeException">The position lies outside the string.</exception>
+  public static int StringNextCodePoint(string text, int index) {
+    int high = text[index];
+    if (high < 0xD800 || high > 0xDBFF || index + 1 >= text.Length)
+      return 1;
+
+    int low = text[index + 1];
+    return low < 0xDC00 || low > 0xDFFF ? 1 : 2;
   }
 
   /// <summary>ECMA-262's <c>codePointAt</c>: a pair of surrogates as its code point, any other code unit, a lone surrogate too, as itself.</summary>

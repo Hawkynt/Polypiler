@@ -26,7 +26,10 @@ public static class HelperOperationSources {
     [nameof(HelperOperations.IntrinsicToInt32)] = IrIntrinsicOp.ToInt32,
     [nameof(HelperOperations.IntrinsicToUint32)] = IrIntrinsicOp.ToUint32,
     [nameof(HelperOperations.IntrinsicHighWord)] = IrIntrinsicOp.HighWord,
-    [nameof(HelperOperations.IntrinsicJoinWords)] = IrIntrinsicOp.JoinWords
+    [nameof(HelperOperations.IntrinsicJoinWords)] = IrIntrinsicOp.JoinWords,
+    [nameof(HelperOperations.IntrinsicCodeUnitAt)] = IrIntrinsicOp.UnitAtUnchecked,
+    [nameof(HelperOperations.IntrinsicSubstring)] = IrIntrinsicOp.SubstringUnchecked,
+    [nameof(HelperOperations.IntrinsicIndexOf)] = IrIntrinsicOp.IndexOfUnchecked
   };
 
   /// <summary>Every file as its name and its text, in the order of the names.</summary>
