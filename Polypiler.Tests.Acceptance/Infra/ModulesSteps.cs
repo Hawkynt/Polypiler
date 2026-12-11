@@ -1,6 +1,9 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Xml.Linq;
 using NUnit.Framework;
 using Polypiler.Prototype.Testing;
@@ -70,6 +73,87 @@ public sealed class ModulesSteps {
   private readonly List<ProjectFile> _projects = [];
   private ModuleRules _rules = ModuleRules.Load(Path.Combine(_root, Rules));
   private IReadOnlyList<RuleViolation> _violations = [];
+  private string? _tree;
+  private CancellationTokenSource? _stopWriter;
+  private Task? _writer;
+  private readonly List<IReadOnlyList<ProjectFile>> _reads = [];
+
+  /// <summary>Stops the writer and removes the temporary tree of the scenario.</summary>
+  [AfterScenario]
+  public void RemoveTree() {
+    this._stopWriter?.Cancel();
+    this._writer?.GetAwaiter().GetResult();
+    this._stopWriter?.Dispose();
+    if (this._tree is not null && Directory.Exists(this._tree))
+      Directory.Delete(this._tree, true);
+  }
+
+  /// <summary>Creates a temporary tree, outside the repository, whose root holds one project without references.</summary>
+  [Given("^a tree with the project " + StepText.Quoted + "$")]
+  public void TreeWithProject(string name) {
+    this._tree = Path.Combine(Path.GetTempPath(), "polypiler-modules-" + Path.GetRandomFileName());
+    WriteProject(this._tree, name, []);
+  }
+
+  /// <summary>Writes a project into a directory of the tree, referencing a project at the tree's root.</summary>
+  [Given("^under " + StepText.Quoted + " of that tree a project " + StepText.Quoted + " that references " + StepText.Quoted + "$")]
+  public void ProjectUnderDirectory(string directory, string name, string reference) {
+    var folder = Path.Combine(this.Tree, directory);
+    WriteProject(folder, name, [Path.GetRelativePath(folder, Path.Combine(this.Tree, reference + ".csproj"))]);
+  }
+
+  /// <summary>Reads every project file of the tree.</summary>
+  [Given("^every " + StepText.Quoted + " under that tree$")]
+  public void EveryProjectOfTheTree(string pattern) {
+    Assert.That(pattern, Is.EqualTo("*.csproj"));
+    this._projects.AddRange(ProjectFile.Discover(this.Tree));
+  }
+
+  /// <summary>Starts a writer that creates and deletes nested directories, the way the command-line scenarios leave and clean their evidence.</summary>
+  [Given("^a writer that keeps creating and deleting directories under " + StepText.Quoted + " and " + StepText.Quoted + " of that tree$")]
+  public void Writer(string first, string second) {
+    var tree = this.Tree;
+    this._stopWriter = new CancellationTokenSource();
+    var stop = this._stopWriter.Token;
+    this._writer = Task.Run(() => {
+      for (var round = 0; !stop.IsCancellationRequested; ++round)
+        foreach (var parent in new[] { first, second }) {
+          var run = Path.Combine(tree, parent, "run-" + round);
+          Directory.CreateDirectory(Path.Combine(run, "step"));
+          Directory.Delete(run, true);
+        }
+    });
+  }
+
+  /// <summary>Reads the project files of the tree several times while the writer runs.</summary>
+  [When(@"^every " + StepText.Quoted + @" under that tree is read (\d+) times$")]
+  public void ReadRepeatedly(string pattern, int times) {
+    Assert.That(pattern, Is.EqualTo("*.csproj"));
+    for (var read = 0; read < times; ++read)
+      this._reads.Add(ProjectFile.Discover(this.Tree));
+  }
+
+  /// <summary>Every read found the one project and nothing else.</summary>
+  [Then("^every read finds exactly the project " + StepText.Quoted + "$")]
+  public void EveryReadFinds(string name) {
+    Assert.That(this._reads, Is.Not.Empty);
+    Assert.That(this._reads.Select(projects => string.Join(",", projects.Select(project => project.Name))), Has.All.EqualTo(name));
+  }
+
+  /// <summary>The number of violations, each one a reference that breaks a layer rule.</summary>
+  [Then(@"^(\d+) violations are reported$")]
+  public void ViolationsAreReported(int count) {
+    Assert.That(this._violations, Has.Count.EqualTo(count));
+    Assert.That(this._violations.Select(violation => violation.Message), Has.All.StartWith(ModuleRules.Code + ": "));
+  }
+
+  private string Tree => this._tree ?? throw new InvalidOperationException("No tree: the scenario has no \"a tree with the project\" step.");
+
+  private static void WriteProject(string directory, string name, string[] references) {
+    Directory.CreateDirectory(directory);
+    var items = string.Concat(references.Select(reference => $"<ProjectReference Include=\"{reference}\" />"));
+    File.WriteAllText(Path.Combine(directory, name + ".csproj"), $"<Project><ItemGroup>{items}</ItemGroup></Project>");
+  }
 
   /// <summary>Loads a rule file of the repository.</summary>
   [Given("^the rule file " + StepText.Quoted + "$")]
