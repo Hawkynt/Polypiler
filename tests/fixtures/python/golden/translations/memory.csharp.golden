@@ -1507,7 +1507,7 @@ public static class @memory {
       if ((length > 0L) && (times > (2147483647L / length))) {
         throw new global::System.OverflowException("repeated sequence is too long");
       }
-      return (times == 0L) ? "" : Repeat(sequence, ((int)times));
+      return (times == 0L) ? "" : StringRepeat(sequence, (int)times);
     }
   }
 
@@ -1603,10 +1603,20 @@ public static class @memory {
   }
 
   internal static long PyOrd(string text) {
-    if (PyStrLength(text) != 1L) {
-      throw new global::System.InvalidCastException("ord() expected a character");
+    unchecked {
+      if (PyStrLength(text) != 1L) {
+        throw new global::System.InvalidCastException("ord() expected a character");
+      }
+      int stringCodePointAt;
+      int high = text[0];
+      if (((high < 55296) || (high > 56319)) || (1 >= text.Length)) {
+        stringCodePointAt = high;
+      } else {
+        int low = text[1];
+        stringCodePointAt = ((low < 56320) || (low > 57343)) ? high : ((((high - 55296) << 10) + (low - 56320)) + 65536);
+      }
+      return (long)stringCodePointAt;
     }
-    return (long)CodePointAt(text, 0);
   }
 
   internal static byte[] PyEncodeUtf8(string text) {
@@ -1615,7 +1625,7 @@ public static class @memory {
       int point = 0;
       int size = 0;
       while (at < text.Length) {
-        point = CodePointAt(text, at);
+        point = StringCodePointAt(text, at);
         if ((point >= 55296) && (point <= 57343)) {
           throw new UnicodeEncodeError("'utf-8' codec can't encode character: surrogates not allowed");
         }
@@ -1626,7 +1636,7 @@ public static class @memory {
       int k = 0;
       at = 0;
       while (at < text.Length) {
-        point = CodePointAt(text, at);
+        point = StringCodePointAt(text, at);
         if (point < 128) {
           {
             result[k] = (byte)point;
@@ -1821,6 +1831,35 @@ public static class @memory {
     return list;
   }
 
+  internal static string StringRepeat(string text, int count) {
+    if (count < 0) {
+      throw new global::System.OverflowException();
+    }
+    var result = "";
+    var piece = text;
+    while (count > 0) {
+      if ((count & 1) != 0) {
+        result = string.Concat(result, piece);
+      }
+      count = count >> 1;
+      if (count > 0) {
+        piece = string.Concat(piece, piece);
+      }
+    }
+    return result;
+  }
+
+  internal static int StringCodePointAt(string text, int index_) {
+    unchecked {
+      int high = text[index_];
+      if (((high < 55296) || (high > 56319)) || ((index_ + 1) >= text.Length)) {
+        return high;
+      }
+      int low = text[(index_ + 1)];
+      return ((low < 56320) || (low > 57343)) ? high : ((((high - 55296) << 10) + (low - 56320)) + 65536);
+    }
+  }
+
   internal static global::System.Collections.Generic.List<global::System.Collections.Generic.List<global::System.Numerics.BigInteger>> aliased_rows_ToList_Bound(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> source) {
     var list = new global::System.Collections.Generic.List<global::System.Collections.Generic.List<global::System.Numerics.BigInteger>>();
     foreach (global::System.Numerics.BigInteger x in source) {
@@ -1923,19 +1962,6 @@ public static class @memory {
     return true;
   }
 
-  internal static string Repeat(string text, int count) {
-    if (count < 0) throw new global::System.OverflowException();
-    global::System.Text.StringBuilder result = new global::System.Text.StringBuilder();
-    for (int pass = 0; pass < count; ++pass) result.Append(text);
-    return result.ToString();
-  }
-
-  internal static int CodePointAt(string text, int index) {
-    char unit = text[index];
-    if (char.IsHighSurrogate(unit) && index + 1 < text.Length && char.IsLowSurrogate(text[index + 1])) return char.ConvertToUtf32(unit, text[index + 1]);
-    return unit;
-  }
-
   internal static global::System.Collections.Generic.IEnumerable<T> SinglePass<T>(global::System.Collections.Generic.IEnumerator<T> cursor) {
     try {
       while (cursor.MoveNext()) {
@@ -1985,7 +2011,7 @@ public static class @memory {
   "outputs": [
     {
       "path": "memory.cs",
-      "sha256": "8b3f534f16464cc89c246e7efe48f9485111b9089dadf53996b413da0fb0a528",
+      "sha256": "673a20bfc12ba7d913b24b607d5920e3110d12de371c81f4218c46b738fb738d",
       "role": "source"
     }
   ],
@@ -2390,27 +2416,27 @@ public static class @memory {
     },
     {
       "name": "strings",
-      "fallbackRung": "native"
+      "fallbackRung": "synthesized"
     },
     {
       "name": "string_iteration",
-      "fallbackRung": "native"
+      "fallbackRung": "synthesized"
     },
     {
       "name": "encode",
-      "fallbackRung": "native"
+      "fallbackRung": "synthesized"
     },
     {
       "name": "encode_surrogate",
-      "fallbackRung": "native"
+      "fallbackRung": "synthesized"
     },
     {
       "name": "characters",
-      "fallbackRung": "native"
+      "fallbackRung": "synthesized"
     },
     {
       "name": "string_in",
-      "fallbackRung": "native"
+      "fallbackRung": "synthesized"
     },
     {
       "name": "float_list",
@@ -2650,7 +2676,7 @@ public static class @memory {
     },
     {
       "name": "PyRepeat_str",
-      "fallbackRung": "native"
+      "fallbackRung": "synthesized"
     },
     {
       "name": "PyStrLength",
@@ -2666,11 +2692,11 @@ public static class @memory {
     },
     {
       "name": "PyOrd",
-      "fallbackRung": "native"
+      "fallbackRung": "synthesized"
     },
     {
       "name": "PyEncodeUtf8",
-      "fallbackRung": "native"
+      "fallbackRung": "synthesized"
     },
     {
       "name": "PyChr",
@@ -2760,14 +2786,13 @@ public static class @memory {
     "INTRINSICS.LoadBig",
     "INTRINSICS.LoadLittle",
     "INTRINSICS.Min",
-    "INTRINSICS.StrCodePointAt",
+    "INTRINSICS.StrCodeUnitAt",
     "INTRINSICS.StrConcat",
     "INTRINSICS.StrContains",
     "INTRINSICS.StrEquals",
     "INTRINSICS.StrFromCodeUnit",
     "INTRINSICS.StrLength",
     "INTRINSICS.StrNextCodePoint",
-    "INTRINSICS.StrRepeat",
     "INTRINSICS.StrSubstring"
   ],
   "floatingPoint": {
@@ -2776,27 +2801,27 @@ public static class @memory {
   },
   "helpers": [
     {
-      "symbol": "CodePointAt(string text, int index)",
-      "license": "MIT",
-      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.CSharp/Helpers",
-      "callSites": 3,
-      "size": 254,
-      "dependsOn": []
-    },
-    {
-      "symbol": "Repeat(string text, int count)",
-      "license": "MIT",
-      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.CSharp/Helpers",
-      "callSites": 1,
-      "size": 299,
-      "dependsOn": []
-    },
-    {
       "symbol": "SinglePass<T>(global::System.Collections.Generic.IEnumerator<T> cursor)",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.CSharp/Helpers",
       "callSites": 26,
       "size": 263,
+      "dependsOn": []
+    },
+    {
+      "symbol": "StringCodePointAt",
+      "license": "MIT",
+      "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Helpers/Operations/Strings.cs",
+      "callSites": 2,
+      "size": 357,
+      "dependsOn": []
+    },
+    {
+      "symbol": "StringRepeat",
+      "license": "MIT",
+      "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Helpers/Operations/Strings.cs",
+      "callSites": 1,
+      "size": 392,
       "dependsOn": []
     }
   ],
