@@ -9,7 +9,9 @@ the one exception: lifters produce **MachineIR**, a separate level whose vocabul
 sub-registers, flags and machine memory. It is lowered to and raised from the tree IR; it is never a set
 of extra opcodes in the tree IR. In the terms of [ADR 0009](../adr/0009-structured-tree-ir.md), MachineIR is the working form of
 a lifter, an assembler and a machine oracle: what a lifter delivers to the pipeline is the tree, and no
-pass between import and emission sees MachineIR.
+pass between import and emission sees MachineIR. [ADR 0015](../adr/0015-ir-levels.md) keeps MachineIR
+unchanged as the level MIR and lets a lifter deliver the data-flow IR (DIR) instead of a tree once
+[#2222](https://github.com/Hawkynt/Polypiler/issues/2222) lands.
 
 ```mermaid
 flowchart LR
@@ -69,11 +71,13 @@ entry:
 
 `MachineSyntax` prints and parses the text with an exact round trip (`PLY4006` for bad text).
 
-### No SSA, by decision
+### No SSA in MachineIR, by decision
 
 Registers and flags stay storage; MachineIR builds no SSA form and has no phis. The raise to the tree IR
 maps every root register and flag to a mutable local, which the tree IR has, so phis would only be
-undone again. `MachineInterface.Of` states what a routine exchanges with its caller: the root registers
+undone again. SSA over registers and flags is the business of the next level up: under
+[ADR 0015](../adr/0015-ir-levels.md) the lifter of [#2222](https://github.com/Hawkynt/Polypiler/issues/2222) turns MachineIR into DIR, where registers and
+flags become SSA values; MachineIR itself stays as it is. `MachineInterface.Of` states what a routine exchanges with its caller: the root registers
 and flags it may read before writing them (inputs) and those it writes (outputs). A flag is an explicit
 tri-state value: set, cleared, or undefined after `FlagUndef`; nothing undefined is ever given a value.
 

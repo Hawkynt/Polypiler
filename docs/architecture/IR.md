@@ -4,9 +4,29 @@
 
 The IR is language-independent **without erasing source-language behavior**. Some source rules must remain as explicit operations or policies until they are legally lowered. The IR is the structured typed tree of `Polypiler.Core.IR` ([ADR 0009](../adr/0009-structured-tree-ir.md), superseding the SSA parts of [ADR 0001](../adr/0001-ir-stage-invariants.md)); the verifier runs on every module before it is interpreted or emitted, and target legality is checked per profile by legalization and the backend's capability table.
 
+## IR levels
+
+[ADR 0015](../adr/0015-ir-levels.md) makes the IR a family of logical levels that share one semantic
+specification — `IrType`, the operation vocabulary of `IrOperators` and `IrIntrinsicOp`, the effects of
+[ADR 0012](../adr/0012-ir-effect-model.md) and the contracts of [ADR 0002](../adr/0002-numeric-contracts.md)
+and [ADR 0014](../adr/0014-compatibility-contract.md). A level adds structure, never a second meaning of an
+operation.
+
+| Level | Kind | Status on `main` |
+| --- | --- | --- |
+| SIR, the structured tree | stored form | implemented: every frontend, pass and backend |
+| DIR, SSA values in blocks with block parameters and arbitrary control flow | stored form | decided; built by the issues of [#2203](https://github.com/Hawkynt/Polypiler/issues/2203) in `Polypiler.Core.DataFlow` |
+| BIR, behaviour before recovery: indirect transfers, flags, undefined values | legality set over DIR | decided; [#2221](https://github.com/Hawkynt/Polypiler/issues/2221) |
+| AIR, algorithmic operations (the intrinsics and recognitions) | legality set over SIR and DIR | the intrinsics and recognition rules of today |
+| TIR, target execution decisions | legality set over SIR and DIR | legalization and capability tables; [#2236](https://github.com/Hawkynt/Polypiler/issues/2236) |
+| MIR, [MachineIR](MACHINE-IR.md) | stored form | implemented in `Polypiler.Core.MachineSemantics` |
+
+The tree enters DIR by SSA construction and leaves it by structuring, irreducible regions through a
+dispatch loop; the round trip of [#2210](https://github.com/Hawkynt/Polypiler/issues/2210) verifies both. Frontends and backends keep the tree.
+
 ## Core data model
 
-- **Values and control:** typed expressions over named locals in structured statements (blocks, `if`, loops, `switch`, `break`/`continue`, `return`), explicit source locations. No SSA storage form; an analysis may derive an SSA view and map its results back to tree nodes.
+- **Values and control:** typed expressions over named locals in structured statements (blocks, `if`, loops, `switch`, `break`/`continue`, `return`), explicit source locations. On `main` the tree is the only stored form of the semantic IR; an analysis may derive an SSA view and map its results back to tree nodes. A persistent data-flow form beside it is decided (see [IR levels](#ir-levels)) and not yet built.
 - **Semantic types:** sized integers, arbitrary precision when required, floats with format and rounding, fixed point, encoded values, structures, variants, closed tagged unions ([unions](../reference/unions.md)), functions, ownership and dynamic shapes.
 - **Memory:** allocations, address spaces, provenance, alias classes, byte/bit offsets, alignment, lifetime and storage identity.
 - **Effects:** per-function summaries (`IrEffects`) of writes/reads, potential faults, exceptions, synchronization, device I/O, external calls, stack/register/flag state and dynamic control flow.

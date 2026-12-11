@@ -29,7 +29,7 @@ flowchart TB
   Verify --> Manifest["Manifest and precise support status"]
 ```
 
-These are **conceptual stages**, not necessarily separate serialized IR formats. Facts may flow back into earlier passes; iterative passes must converge or stop at a deterministic budget with conservative fallback. The [IR contracts](IR.md) define the representation boundaries and [ADR 0009](../adr/0009-structured-tree-ir.md) the tree IR and its legality checks; [semantic recovery](SEMANTIC-RECOVERY.md) explains recognition and proof obligations.
+These are **conceptual stages**, not necessarily separate serialized IR formats. Facts may flow back into earlier passes; iterative passes must converge or stop at a deterministic budget with conservative fallback. The [IR contracts](IR.md) define the representation boundaries [ADR 0009](../adr/0009-structured-tree-ir.md) the tree IR and its legality checks, and [ADR 0015](../adr/0015-ir-levels.md) the levels of the IR: the tree stays the form every frontend and backend uses, and a persistent data-flow IR (DIR, planned in [#2203](https://github.com/Hawkynt/Polypiler/issues/2203)) will be entered and left inside the pipeline for the functions a DIR pass asks for; [semantic recovery](SEMANTIC-RECOVERY.md) explains recognition and proof obligations.
 
 Two passes run on every translation before the optional ones, at every optimization level: the
 specialization of Python's arbitrary-precision integer (O0062) and the de-dynamicization of
@@ -56,7 +56,7 @@ A **required** pass, such as O0062, runs at every level. An **optional** one run
 | 1. Parse/lift | Language syntax, bytecode, instructions, metadata | Structured source semantics and CFG | Dialect quirks, overflow, exception and order rules |
 | 2. Bind/normalize | Modules, names, types, calls, external symbols | Typed references and explicit semantic operations | Dynamic dispatch, overload choices, API identities |
 | 3. Construct IR | Bound code and memory model | Typed tree of structured statements and expressions, effect summaries, provenance | All observable state, control flow, traps |
-| 4. Analyze | The tree (an SSA view derived where an analysis needs one), interprocedural summaries, target facts | Ranges, known bits, shape, ownership, alias and effects | Soundness at each program point |
+| 4. Analyze | The tree (an SSA view derived where an analysis needs one; DIR once [#2212](https://github.com/Hawkynt/Polypiler/issues/2212) lands), interprocedural summaries, target facts | Ranges, known bits, shape, ownership, alias and effects | Soundness at each program point |
 | 5. Recognize | Expressions, loops, library calls, mixed ASM | Canonical operations and proof obligations | Exact bit, floating-point and memory semantics |
 | 6. Optimize | Semantic operations and proven facts | Optimized IR, proof/decision log | Behavioral equivalence under selected contract |
 | 7. Legalize | Optimized IR and target capabilities | Target IR, type layouts, runtime closure, ABI adapters | Target instruction, runtime and FFI legality |
