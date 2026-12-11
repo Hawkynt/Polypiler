@@ -218,9 +218,10 @@ codes:
     exit: EnvironmentError
     title: catalogue index unreadable
     message: "catalogue index '<path>' not found"
+    rule: catalog.index
     area: infrastructure
     owner: CLI-SEARCH
-    reserved: true
+    surfaces: "standard error of polypiler search for a --catalog path (or the catalogue CatalogLocator finds) without an index; also \"catalogue index '<path>' is not valid: <problems>\" for an index CatalogLoader does not load"
   - code: PLY0019
     severity: error
     exit: UsageError

@@ -20,6 +20,7 @@ public static class Program {
   public static CommandRegistry CreateRegistry() {
     var registry = new CommandRegistry();
     registry.Add(new Polypiler.Cli.Capabilities.CapabilitiesCommand());
+    registry.Add(new Polypiler.Cli.Search.SearchCommand());
     registry.Add(new TargetsCommand());
     registry.Add(new TranslateCommand());
     registry.Add(new VerifyCommand());
