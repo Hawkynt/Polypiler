@@ -208,6 +208,26 @@ multiplication by a constant as the sum of the other operand shifted to the
 constant's set bits (or the negation of that sum for `-c`), derived from the
 constant alone: a bit-blasted 64-bit multiplier would take the solver seconds.
 
+Translation validation (#2240) checks each rewrite as it happened, independently of the rule's own
+proof. With `OptimizerOptions.ValidateRewrites`, `Optimizer.Run` and `IrPassPipeline.Run` hand each
+function, before and after a rule application or a pass, to the host's `IRewriteValidator`.
+`TranslationValidator` in `Polypiler.Core.Verification` walks the two sides in step. It encodes each
+changed expression of a pure, loop-free region with the encoding of `SmtRecognitionProver`, substitutes
+the values variables got earlier in the region, and takes the conditions of the enclosing branches as
+preconditions. Z3 then decides the region under `ProofBudget.SolverWork`.
+
+A refutation over the parameters of the function is `PLY0309`, with the smallest counterexample. Some
+regions leave the rewrite with the evidence of its tests (`RewriteEvidence.Tested`):
+
+- a refutation over an input the walk abstracted, such as a variable a loop writes, memory, a statement
+  added or removed, or a fact assumed rather than proved;
+- an unknown from the solver;
+- an expression outside the encoding.
+
+The test tiers turn validation on: `TranslationValidatorTests` runs over the prototype set. A release
+leaves it off. Loops and memory are out of scope; validating them by bounded unrolling is a follow-up
+with no issue filed yet.
+
 Each solver query releases its native wrappers before closing the context. The
 pinned Z3 binding's array parser retains temporary AST wrappers until collection,
 so the integration loads assertions directly into the solver. The resource

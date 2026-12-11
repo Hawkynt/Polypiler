@@ -1084,6 +1084,15 @@ codes:
     area: optimization
     owner: ANA-MANAGER
     surfaces: "the FactException of AnalysisManager.Get, ModuleAnalysisManager.Get and a cached fact of AnalysisManager.Facts read after Edit and before Invalidate, when CheckStaleReads is on, as it is by default in a debug build"
+  - code: PLY0309
+    severity: error
+    exit: InternalError
+    title: rewrite not equivalent
+    message: "rewrite by '<rule>' in '<function>' is not equivalent: <counterexample>"
+    rule: optimization.translation-validation
+    area: optimization
+    owner: "#2240"
+    surfaces: "the TranslationValidationException of TranslationValidator.Validate, through Optimizer.Run and IrPassPipeline.Run with OptimizerOptions.ValidateRewrites, when the solver finds parameters for which a changed pure, loop-free region gives another value after the rewrite than before; the counterexample names each parameter and its value and the two values"
   - code: PLY0352
     severity: warning
     title: optimizer stage ended before its fixed point

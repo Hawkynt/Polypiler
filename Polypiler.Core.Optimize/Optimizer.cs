@@ -40,6 +40,9 @@ public sealed record OptimizationResult(IrModule Module, IReadOnlyList<RuleAppli
   /// <summary>Where a stage ended before its fixed point (#157), in the order it happened.</summary>
   public IReadOnlyList<OptimizationStop> Stops { get; init; } = [];
 
+  /// <summary>With <see cref="OptimizerOptions.ValidateRewrites"/>: the verdict on every changed region, in the order the changes happened (#2240).</summary>
+  public IReadOnlyList<RewriteValidation> Validations { get; init; } = [];
+
 }
 
 /// <summary>
@@ -66,6 +69,7 @@ public static class Optimizer {
     var applications = new List<RuleApplication>();
     var notes = new HashSet<string>(StringComparer.Ordinal);
     var remarks = new Remarks();
+    var validations = new List<RewriteValidation>();
     if (options.Level == OptimizationLevel.None)
       return new(module, applications);
 
@@ -92,7 +96,7 @@ public static class Optimizer {
           continue;
         }
 
-        var run = new Pass(module with { Functions = functions }, index, rules, options, applications, notes, remarks);
+        var run = new Pass(module with { Functions = functions }, index, rules, options, applications, notes, remarks, validations);
         functions[index] = run.Run();
         spent[index] += run.Units;
       }
@@ -105,7 +109,7 @@ public static class Optimizer {
     if (changed)
       stops.Add(OptimizationStop.Cap(OptimizationStop.RulesStage, options.PassLimit));
 
-    return new(module with { Functions = functions }, applications) { Notes = [.. notes], Remarks = remarks.All, Stops = stops };
+    return new(module with { Functions = functions }, applications) { Notes = [.. notes], Remarks = remarks.All, Stops = stops, Validations = validations };
   }
 
   /// <summary>The remarks of a run: every application as it happened, and each refusal once, in order.</summary>
@@ -124,7 +128,7 @@ public static class Optimizer {
   }
 
   /// <summary>One pass over one function, on a mirror of its tree that can be changed in place and read back at any time.</summary>
-  private sealed class Pass(IrModule module, int index, IReadOnlyList<IrRule> rules, OptimizerOptions options, List<RuleApplication> applications, HashSet<string> notes, Remarks remarks) {
+  private sealed class Pass(IrModule module, int index, IReadOnlyList<IrRule> rules, OptimizerOptions options, List<RuleApplication> applications, HashSet<string> notes, Remarks remarks, List<RewriteValidation> validations) {
 
     private readonly IrFunction _function = module.Functions[index];
     private readonly RuleContext _context = new(module.Functions[index], options.Target) {
@@ -179,10 +183,11 @@ public static class Optimizer {
         }
 
         var where = this.Position(block.Children[position]);
+        var previous = this.Before();
         block.Children.RemoveRange(position, rewrite.Count);
         block.Children.InsertRange(position, rewrite.Statements.Select(statement => Node.Of(statement, block)));
         block.Invalidate();
-        this.Applied(rule, where);
+        this.Applied(rule, where, previous);
         position += rewrite.Statements.Count;
       }
     }
@@ -204,8 +209,9 @@ public static class Optimizer {
       if (replacement.Type != expression.Type)
         throw new PassVerificationException(rule.Id, this._function.Name, [$"an expression of the type {expression.Type} replaced by one of the type {replacement.Type}"]);
 
+      var previous = this.Before();
       node.Replace(replacement);
-      this.Applied(rule, this.Position(node));
+      this.Applied(rule, this.Position(node), previous);
       return true;
     }
 
@@ -225,10 +231,15 @@ public static class Optimizer {
       }
     }
 
-    private void Applied(IrRule rule, string position) {
+    /// <summary>The function as it is before a rule changes it, when the rewrites are validated; otherwise nothing is built.</summary>
+    private IrFunction? Before() => options.ValidateRewrites is null ? null : this.Current();
+
+    private void Applied(IrRule rule, string position, IrFunction? previous) {
       applications.Add(new(rule.Id, rule.Name, this._function.Name, position));
       var (proof, detail) = this._context.ReportApplication();
       remarks.Add(new AppliedRemark(rule.Id, new(this._function.Name, position), proof, detail));
+      if (options.ValidateRewrites is { } validator && previous is not null)
+        validations.AddRange(validator.Validate(rule.Id, previous, this.Current(), options.Facts.ContainsKey(this._function.Name)));
       if (!options.Verify)
         return;
 
