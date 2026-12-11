@@ -38,7 +38,10 @@ public static class HelperOperationSources {
     [nameof(HelperOperations.IntrinsicLimb32)] = IrIntrinsicOp.Limb,
     [nameof(HelperOperations.IntrinsicLimb64)] = IrIntrinsicOp.Limb,
     [nameof(HelperOperations.IntrinsicWithLimb32)] = IrIntrinsicOp.WithLimb,
-    [nameof(HelperOperations.IntrinsicWithLimb64)] = IrIntrinsicOp.WithLimb
+    [nameof(HelperOperations.IntrinsicWithLimb64)] = IrIntrinsicOp.WithLimb,
+    [nameof(HelperOperations.IntrinsicCodeUnitAt)] = IrIntrinsicOp.UnitAtUnchecked,
+    [nameof(HelperOperations.IntrinsicSubstring)] = IrIntrinsicOp.SubstringUnchecked,
+    [nameof(HelperOperations.IntrinsicIndexOf)] = IrIntrinsicOp.IndexOfUnchecked
   };
 
   /// <summary>Every file as its name and its text: those of the operations in the order of the names, then those of the runtime library.</summary>

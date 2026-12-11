@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using Polypiler.Core;
 using Polypiler.Core.IR;
 
@@ -38,7 +39,9 @@ public static class PrecomputedImplementations {
     using var stream = open() ?? throw new InvalidDataException($"The executable carries no '{ResourceName}'; it was built without its precomputed float implementations.");
     using var bytes = new MemoryStream();
     stream.CopyTo(bytes);
-    return IrModuleFormat.Read(bytes.GetBuffer().AsSpan(0, (int)bytes.Length));
+    // The bytes keep no list of implementations: the library implements every function it declares (#1358).
+    var module = IrModuleFormat.Read(bytes.GetBuffer().AsSpan(0, (int)bytes.Length));
+    return module with { Implementations = [.. module.Functions.Select(function => (function.Name, function.Name))] };
   }
 
 }

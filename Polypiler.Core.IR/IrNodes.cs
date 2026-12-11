@@ -1271,7 +1271,21 @@ public enum IrIntrinsicOp {
   /// <c>limb</c>, the inverse of <see cref="Limb"/>; bits above the type are dropped, and a position
   /// outside the type or a width outside 1 to 8 gives the value unchanged. It never traps.
   /// </summary>
-  WithLimb
+  WithLimb,
+
+  /// <summary>
+  /// <c>(str, i32) → u16</c>: the code unit at an index the caller has checked lies in <c>[0, length)</c>
+  /// (#1358). Only a helper of the library writes it, right after the check that
+  /// <see cref="StrCodeUnitAt"/> makes, so that a target whose own operation does not trap writes the
+  /// check once and its operation as it is; <see cref="UncheckedStringOperations"/> says where it may stand.
+  /// </summary>
+  UnitAtUnchecked,
+
+  /// <summary><c>(str, i32 start, i32 length) → str</c>: the code units of a range the caller has checked lies in the string; the unchecked form of <see cref="StrSubstring"/> (#1358).</summary>
+  SubstringUnchecked,
+
+  /// <summary><c>(str, str, i32 from) → i32</c>: the first start at or after a position the caller has checked lies in <c>[0, length]</c>; the unchecked form of <see cref="StrIndexOf"/> (#1358).</summary>
+  IndexOfUnchecked
 
 }
 
