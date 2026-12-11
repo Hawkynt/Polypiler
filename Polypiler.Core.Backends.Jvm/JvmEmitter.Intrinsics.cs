@@ -531,13 +531,19 @@ public static partial class JvmEmitter {
         this.Code.EmitStore(idxSlot, VType.Int);
         this.EmitSpanIndexCheck(spanSlot, spanVType, spanClass, idxSlot);
 
+        var isVolatile = viewExpr.Type.IsVolatile;
+        if (isVolatile)
+          this.EmitVarHandle(arrDesc);
         this.Code.EmitLoad(spanSlot, spanVType);
         this.Code.EmitField(JvmOpcode.Getfield, spanClass, "array", arrDesc, arrVType);
         this.Code.EmitLoad(spanSlot, spanVType);
         this.Code.EmitField(JvmOpcode.Getfield, spanClass, "offset", "I", VType.Int);
         this.Code.EmitLoad(idxSlot, VType.Int);
         this.Code.EmitOp(JvmOpcode.Iadd, 2, VType.Int);
-        this.Code.EmitOp(JvmTypeMapper.ArrayLoadOpcode(elem), 2, this.VTypeOf(elem));
+        if (isVolatile)
+          this.Code.EmitInvoke(JvmOpcode.Invokevirtual, VarHandleClass, "getVolatile", $"({arrDesc}I){this.Names.Descriptor(elem)}", 2, this.VTypeOf(elem));
+        else
+          this.Code.EmitOp(JvmTypeMapper.ArrayLoadOpcode(elem), 2, this.VTypeOf(elem));
         if (elem.Integral.Representation == IrType.U8) {
           this.Code.EmitConstInt(0xFF);
           this.Code.EmitOp(JvmOpcode.Iand, 2, VType.Int);
@@ -563,6 +569,9 @@ public static partial class JvmEmitter {
         this.Code.EmitStore(valSlot, elemVType);
         this.EmitSpanIndexCheck(spanSlot, spanVType, spanClass, idxSlot);
 
+        var isVolatile = viewExpr.Type.IsVolatile;
+        if (isVolatile)
+          this.EmitVarHandle(arrDesc);
         this.Code.EmitLoad(spanSlot, spanVType);
         this.Code.EmitField(JvmOpcode.Getfield, spanClass, "array", arrDesc, arrVType);
         this.Code.EmitLoad(spanSlot, spanVType);
@@ -570,8 +579,19 @@ public static partial class JvmEmitter {
         this.Code.EmitLoad(idxSlot, VType.Int);
         this.Code.EmitOp(JvmOpcode.Iadd, 2, VType.Int);
         this.Code.EmitLoad(valSlot, elemVType);
-        this.Code.EmitOp(JvmTypeMapper.ArrayStoreOpcode(elem), 3);
+        if (isVolatile)
+          this.Code.EmitInvoke(JvmOpcode.Invokevirtual, VarHandleClass, "setVolatile", $"({arrDesc}I{this.Names.Descriptor(elem)})V", 3);
+        else
+          this.Code.EmitOp(JvmTypeMapper.ArrayStoreOpcode(elem), 3);
       }
+
+      /// <summary>
+      /// Pushes the <c>VarHandle</c> of an array type (#2049), the static final field the class initializer made
+      /// with <c>MethodHandles.arrayElementVarHandle</c>: its <c>getVolatile</c> and <c>setVolatile</c> are the
+      /// volatile access to an array element (JLS §17.4, the access modes of <c>VarHandle</c>).
+      /// </summary>
+      private void EmitVarHandle(string arrayDescriptor)
+        => this.Code.EmitStaticField(JvmOpcode.Getstatic, this._owner._internalClassName, this._owner._varHandleFields[arrayDescriptor], VarHandleDescriptor, VType.Object(this.Pool.AddClass(VarHandleClass)));
 
       private void EmitSpanIndexCheck(ushort spanSlot, VType spanVType, string spanClass, ushort idxSlot) {
         var trapLabel = this.Code.DefineLabel();

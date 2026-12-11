@@ -46,8 +46,8 @@ public sealed class VolatileBackendTests {
       "PLY2850: 'volatile access through volatile span<i32> in poll' cannot be emitted for the cmd Batch profile").SetName("Backend_BatchRefuses");
     yield return new TestCaseData((System.Func<IrModule, IReadOnlyList<Diagnostic>>)DosBatchEmitter.Check,
       "PLY2851: 'volatile access through volatile span<i32> in poll' cannot be emitted for the dos622 Batch profile").SetName("Backend_DosBatchRefuses");
-    yield return new TestCaseData((System.Func<IrModule, IReadOnlyList<Diagnostic>>)(module => JvmEmitter.Check(module)),
-      "PLY3151: type 'volatile span<i32>' in function 'poll' is not supported by the JVM backend").SetName("Backend_JvmRefuses");
+    yield return new TestCaseData((System.Func<IrModule, IReadOnlyList<Diagnostic>>)(module => JvmEmitter.Check(module, JvmProfile.Java8)),
+      "PLY3151: type 'volatile span<i32>' in function 'poll' is not supported by the JVM backend").SetName("Backend_JvmBelowJava9Refuses");
     yield return new TestCaseData((System.Func<IrModule, IReadOnlyList<Diagnostic>>)(module => VBScriptEmitter.Check(module)),
       "PLY2651: type 'volatile span<i32>' has no VBScript representation in profile 'vbscript/5.8'").SetName("Backend_VBScriptRefuses");
   }

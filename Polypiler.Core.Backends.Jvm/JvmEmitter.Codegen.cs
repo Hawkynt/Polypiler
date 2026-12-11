@@ -23,6 +23,9 @@ public static partial class JvmEmitter {
     private readonly Dictionary<string, IrClassType> _ctorOwners = new(StringComparer.Ordinal);
     private readonly HashSet<string> _memberFunctions = new(StringComparer.Ordinal);
     private readonly Dictionary<IrModuleConst, string> _constFieldNames = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The static final <c>VarHandle</c> field of each array descriptor a volatile view accesses (#2049).</summary>
+    private readonly SortedDictionary<string, string> _varHandleFields = new(StringComparer.Ordinal);
     private readonly Dictionary<IrGlobal, string> _globalFieldNames = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, byte[]> _extraClasses = new(StringComparer.Ordinal);
     private readonly List<JvmMethodDef> _moduleHelpers = [];
@@ -126,6 +129,17 @@ public static partial class JvmEmitter {
         writer.AddField(new JvmFieldDef(ClassFileWriter.AccStatic | ClassFileWriter.AccFinal, fieldName, this._names.Descriptor(constant.Type)));
       }
 
+      // One VarHandle per element type of a volatile view, made in the class initializer (#2049).
+      foreach (var (_, type) in IrVolatileTypes.Of(this._module)) {
+        var arrayDescriptor = this._names.Descriptor(IrType.Array(type.Element!));
+        if (this._varHandleFields.ContainsKey(arrayDescriptor))
+          continue;
+
+        var fieldName = "$vh_" + arrayDescriptor.TrimStart('[');
+        this._varHandleFields[arrayDescriptor] = fieldName;
+        writer.AddField(new JvmFieldDef(ClassFileWriter.AccStatic | ClassFileWriter.AccFinal, fieldName, VarHandleDescriptor));
+      }
+
       foreach (var global in this._module.Globals) {
         var fieldName = JvmTypeMapper.SanitizeIdentifier(global.Name);
         this._globalFieldNames[global] = fieldName;
@@ -147,10 +161,16 @@ public static partial class JvmEmitter {
       var hasArrayConsts = this._constFieldNames.Count > 0;
       var hasInitializedGlobals = this._module.Globals.Any(g => g.Initializer is not null);
       var hasModuleInit = this._module.Initializer is not null;
-      if (!hasArrayConsts && !hasInitializedGlobals && !hasModuleInit)
+      if (!hasArrayConsts && !hasInitializedGlobals && !hasModuleInit && this._varHandleFields.Count == 0)
         return;
 
       var ctx = new MethodContext(this, this._pool, [], IrType.Void);
+      foreach (var (arrayDescriptor, fieldName) in this._varHandleFields) {
+        ctx.Code.EmitConstClass(arrayDescriptor);
+        ctx.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/invoke/MethodHandles", "arrayElementVarHandle", "(Ljava/lang/Class;)" + VarHandleDescriptor, 1, VType.Object(this._pool.AddClass(VarHandleClass)));
+        ctx.Code.EmitStaticField(JvmOpcode.Putstatic, this._internalClassName, fieldName, VarHandleDescriptor, VType.Object(this._pool.AddClass(VarHandleClass)));
+      }
+
       foreach (var constant in this._module.Constants) {
         if (!this._constFieldNames.TryGetValue(constant, out var fieldName))
           continue;

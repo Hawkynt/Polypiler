@@ -64,6 +64,13 @@ public static partial class JvmEmitter {
       (expression, calls) => floats(expression, calls) ?? ecma(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
 
+  /// <summary>The classfile version of Java 9, the first with <c>java.lang.invoke.VarHandle</c> (#2049).</summary>
+  private const int VarHandleMajorVersion = 53;
+
+  private const string VarHandleClass = "java/lang/invoke/VarHandle";
+
+  private const string VarHandleDescriptor = "L" + VarHandleClass + ";";
+
   /// <summary>Checks whether an IR module can be emitted for the chosen JVM profile.</summary>
   /// <param name="module">The IR module to check.</param>
   /// <param name="profile">The target JVM profile, or <see langword="null"/> for default.</param>
@@ -74,9 +81,9 @@ public static partial class JvmEmitter {
     if (problems.Count > 0)
       return problems;
 
-    // An array element is volatile on the JVM only through a VarHandle, which the backend does not write yet (#146, #2049).
+    // An array element is volatile on the JVM only through a VarHandle (#2049), which Java 9 (classfile 53) brought.
     var volatiles = IrVolatileTypes.Of(module);
-    if (volatiles.Count > 0)
+    if (volatiles.Count > 0 && (profile ?? JvmProfile.Default).MajorVersion < VarHandleMajorVersion)
       return [.. volatiles.Select(use => UnsupportedType.At($"type '{use.Type}' in function '{use.Function}' is not supported by the JVM backend"))];
 
     // No reference to storage is written yet: the C# frontend and the backends take them in step 2 of #1997 (ADR 0013).
