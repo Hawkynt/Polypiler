@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using Polypiler.Core.IR;
+using Polypiler.Core.Legalize;
 
 namespace Polypiler.Core.Backends.Batch;
 
@@ -19,7 +20,8 @@ public static partial class DosBatchEmitter {
     ExitCode.UnsupportedConstruct, "'{0}' cannot be emitted for the dos622 Batch profile", "batch.backend.dos622");
 
   /// <summary>Checks that a verified module can be emitted under the DOS profile.</summary>
-  public static IReadOnlyList<Diagnostic> Check(IrModule module) => Build(module).Diagnostics;
+  public static IReadOnlyList<Diagnostic> Check(IrModule module)
+    => AlternativeSelection.Refusals(module, "MS-DOS Batch") is { Count: > 0 } alternatives ? alternatives : Build(module).Diagnostics;
 
   /// <summary>Emits one ASCII CRLF batch file for a module accepted by <see cref="Check"/>.</summary>
   public static IReadOnlyList<GeneratedFile> Emit(IrModule module) {

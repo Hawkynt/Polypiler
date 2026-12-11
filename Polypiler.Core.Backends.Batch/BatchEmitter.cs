@@ -34,6 +34,8 @@ public static partial class BatchEmitter {
   /// <param name="implementations">Supplies the precomputed library module on demand.</param>
   /// <returns>The legalized IR module.</returns>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations) {
+    // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
+    module = AlternativeSelection.Select(module);
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(implementations);
     LibraryRewrite integers = static (expression, calls) =>
@@ -77,7 +79,8 @@ public static partial class BatchEmitter {
   /// <summary>Checks that a verified module can be emitted as Windows cmd.exe Batch.</summary>
   /// <param name="module">The IR module to check.</param>
   /// <returns>The verification and backend diagnostics; empty when emission will succeed.</returns>
-  public static IReadOnlyList<Diagnostic> Check(IrModule module) => Build(module).Diagnostics;
+  public static IReadOnlyList<Diagnostic> Check(IrModule module)
+    => AlternativeSelection.Refusals(module, "Batch") is { Count: > 0 } alternatives ? alternatives : Build(module).Diagnostics;
 
   /// <summary>Emits a single standalone batch file for a module accepted by <see cref="Check"/>.</summary>
   /// <param name="module">The IR module to emit.</param>

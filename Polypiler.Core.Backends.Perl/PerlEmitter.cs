@@ -117,6 +117,8 @@ public static partial class PerlEmitter {
   /// <param name="mode">The floating-point mode.</param>
   /// <returns>The legalized module.</returns>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, PerlProfile? profile = null, FloatMode mode = FloatMode.Accurate) {
+    // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
+    module = AlternativeSelection.Select(module);
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(implementations);
     _ = profile;
@@ -133,6 +135,9 @@ public static partial class PerlEmitter {
   /// <param name="options">Optional emission options.</param>
   /// <returns>The verification and backend diagnostics; empty when emission will succeed.</returns>
   public static IReadOnlyList<Diagnostic> Check(IrModule module, PerlProfile? profile = null, PerlEmitOptions? options = null) {
+    if (AlternativeSelection.Refusals(module, "Perl") is { Count: > 0 } alternatives)
+      return alternatives;
+
     ArgumentNullException.ThrowIfNull(module);
     var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "Perl").Select(refusal => OperationUnsupported.At(refusal))).Concat(IrCursors.Refusals(module, "Perl").Select(refusal => OperationUnsupported.At(refusal))).ToList();
     if (problems.Count > 0)

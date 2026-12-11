@@ -179,6 +179,9 @@ public static partial class RustEmitter {
   /// <param name="options">The package and its tests.</param>
   /// <returns>The findings of <see cref="IrVerifier"/>, or one diagnostic per construct the profile cannot write.</returns>
   public static IReadOnlyList<Diagnostic> Check(IrModule module, RustProfile profile, RustCapabilities? capabilities = null, RustEmitOptions? options = null) {
+    if (AlternativeSelection.Refusals(module, "Rust") is { Count: > 0 } alternatives)
+      return alternatives;
+
     ArgumentNullException.ThrowIfNull(module);
     var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "Rust").Select(refusal => InexpressibleDescriptor.At(refusal))).Concat(IrCursors.Refusals(module, "Rust").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
     if (problems.Count > 0)
@@ -295,6 +298,8 @@ public static partial class RustEmitter {
   /// <param name="capabilities">The table; the default one when <see langword="null"/>.</param>
   /// <returns>The module to emit.</returns>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, RustProfile profile, RustCapabilities? capabilities = null) {
+    // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
+    module = AlternativeSelection.Select(module);
     ArgumentNullException.ThrowIfNull(module);
     var table = capabilities ?? RustCapabilities.Default;
     // An optional of an array, a string, an object or a function value is the Option the reference

@@ -35,6 +35,7 @@ using Polypiler.Core.Frontends.VBScript;
 using Polypiler.Core.Frontends.VisualBasic;
 using Polypiler.Core.Frontends.VisualBasic.Net;
 using Polypiler.Core.IR;
+using Polypiler.Core.Legalize;
 using Polypiler.Core.Legalize.Capabilities;
 using Polypiler.Core.Backends.CSharp.Passes;
 using Polypiler.Core.Backends.JavaScript.Passes;
@@ -465,7 +466,9 @@ public sealed partial class TranslateCommand : ICliCommand {
       Contract = ContractOf(options),
       Prover = new Polypiler.Core.Verification.Proofs.SmtRecognitionProver(),
       // A function a rule changed is checked again (#157); a module the frontend left invalid is the backend's to refuse, not a rule's fault.
-      Verify = IrVerifier.Verify(specialized.Module).Count == 0
+      Verify = IrVerifier.Verify(specialized.Module).Count == 0,
+      // The alternatives go on to the backend, whose legalization selects a part of each (ADR 0400).
+      KeepAlternatives = true
     });
     IReadOnlyList<RuleApplication> applications = [.. specialized.Applications, .. result.Applications];
     ReportRuleFailures(result, context);
@@ -1041,8 +1044,8 @@ public sealed partial class TranslateCommand : ICliCommand {
     options => options.GetValueOrDefault(Profile, LinkedElf.DefaultProfile), RuleTarget.Neutral,
     [new(Profile, Choice(LinkedElf.Profiles))],
     options => options.GetValueOrDefault(Profile) is { } profile && !LinkedElf.Profiles.Contains(profile) ? $"unknown ELF profile '{profile}'" : null,
-    (module, _) => module,
-    (module, _) => LinkedElf.Check(module),
+    (module, _) => AlternativeSelection.Select(module),
+    (module, _) => AlternativeSelection.Refusals(module, "ELF") is { Count: > 0 } alternatives ? alternatives : LinkedElf.Check(module),
     (module, options, _, _) => LinkedElf.Emit(module, options.GetValueOrDefault(Profile, LinkedElf.DefaultProfile)),
     LinkedElf.Profiles, LinksNativeExecutable: true);
 
@@ -1090,7 +1093,7 @@ public sealed partial class TranslateCommand : ICliCommand {
   private static Backend Batch(Func<IrModule> implementations) => new("batch", "cmd", options => options.GetValueOrDefault(Profile, BatchEmitter.Profile), RuleTarget.Neutral,
     [new(Profile, "<cmd|dos622>")],
     options => options.GetValueOrDefault(Profile) is null or BatchEmitter.Profile or DosBatchEmitter.Profile ? null : $"unknown Batch profile '{options[Profile]}'",
-    (module, options) => IsDosBatch(options) ? module : BatchEmitter.Legalize(module, implementations),
+    (module, options) => IsDosBatch(options) ? AlternativeSelection.Select(module) : BatchEmitter.Legalize(module, implementations),
     (module, options) => IsDosBatch(options) ? DosBatchEmitter.Check(module) : BatchEmitter.Check(module),
     (module, options, _, _) => new(IsDosBatch(options) ? DosBatchEmitter.Emit(module) : BatchEmitter.Emit(module), []),
     [BatchEmitter.Profile, DosBatchEmitter.Profile],
