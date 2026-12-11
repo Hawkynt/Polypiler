@@ -1,0 +1,15 @@
+Origin: https://github.com/Hawkynt/PB-Compiler/tree/0d73acbea185a2597357d53f7ce9acb44758ba76/docs/optimizations
+Licence: LGPL-3.0-or-later
+
+RelationalAnalysis.cs follows the relational range propagation of PB-Compiler, part of Hawkynt/PB-Compiler
+(https://github.com/Hawkynt/PB-Compiler), commit 0d73acbea185a2597357d53f7ce9acb44758ba76:
+
+  docs/optimizations/O0157-relational-range-propagation.md (its example ported to RelationalAnalysisTests)
+  docs/optimizations/O0217-bounds-check-elimination.md
+
+PB-Compiler carries the bound a guard puts on a loop limit over to the loop's counter. The conversion
+states that as difference bounds x - y <= c between two values in a signed or an unsigned view, taken
+from the guards and the definitions of a point in the structured tree IR and closed transitively after
+Mine, "A new numerical abstract domain based on difference-bound matrices" (PADO 2001), through at most
+two intermediate values. PB-Compiler is licensed under the GNU Lesser General Public License, version 3
+or later.

@@ -174,6 +174,19 @@ entry of that branch. Points compare by the identity of the block node, not by r
   has recurrences but no count. `ValueFacts.EvolutionOf` and `TripCountOf` ask through the facade. The
   tests hold the analysis against the iteration traces of 2 000 seeded loops (seed 315) in the
   interpreter, and the PB-Compiler cases it is converted from.
+- `RelationalAnalysis` (`Polypiler.Core.Analysis.Relational`, #349) knows, at a point, difference bounds
+  `x - y <= c` between two values in a signed or an unsigned view (`DifferenceBound(X, Y, C, View)`). A
+  value is a local, a local plus or minus a constant when the operation is checked or the range analysis
+  proves it does not wrap, a conversion that keeps the order of the view, or else the whole pure expression
+  as one opaque value. Bounds come from the conditions that guard a point - the branch of an `if`, the body
+  of a loop, an `if` whose other branch cannot fall through, the exit of a loop without `break` - and from
+  definitions `v = w + c`; an assignment to a local drops every bound that mentions it. A `ConstraintClosure`
+  closes the bounds through at most two intermediate values, keeping at most 16 per value. A comparison its
+  bounds settle is decided, a contradictory set of bounds makes the point unreachable. `RelationalFact` is the
+  domain (join keeps the bounds both sides have at the looser constant, meet all at the tighter).
+  `ValueFacts.RelationalAt`, `MaxDifference` and `Relation` ask through the facade, `RelationalAnalysis.Key`
+  through the analysis manager. The tests hold every bound and every decided comparison against 5 000
+  seeded random functions (seed 314) in the interpreter, and against every 12-bit input of 40 of them.
 - `DynamicFacts` (`Polypiler.Core.Analysis.Dynamic`, #1581) is the domain of what a dynamic place may
   hold ([ADR 0300](../adr/0300-static-types-first.md) decision 2): a `DynamicType` - `Nothing`, `Exact`
   (one IR type, with the language's kind where two kinds share one IR type and no logical type tells
