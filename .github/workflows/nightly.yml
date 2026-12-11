@@ -73,6 +73,52 @@ jobs:
           files: dist/*
           body_path: RELEASE_NOTES.md            # commit-message changelog, not GitHub's PR notes
 
+  # The compatibility dashboard (#637, PRD §8 P4): built only from the gate records the corpus layer's
+  # legs uploaded. A merge-train run tests a batch commit and the train then squash-merges it, so the
+  # legs are taken from the latest CI run whose commit has exactly this commit's tree, and the dashboard
+  # names that run's commit. Without such a run there is no dashboard; nothing is treated as passing.
+  dashboard:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: find the CI run of this tree
+        id: run
+        run: |
+          tree=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq .commit.tree.sha)
+          for entry in $(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --limit 40 --json databaseId,headSha --jq '.[] | "\(.databaseId):\(.headSha)"'); do
+            id=${entry%%:*}; sha=${entry#*:}
+            if [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha" --jq .commit.tree.sha 2>/dev/null)" = "$tree" ]; then
+              echo "id=$id" >> "$GITHUB_OUTPUT"
+              echo "sha=$sha" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "::warning::no CI run tested the tree of $GITHUB_SHA; no compatibility dashboard"
+      - name: download the legs
+        if: steps.run.outputs.id != ''
+        run: gh run download "${{ steps.run.outputs.id }}" --repo "$GITHUB_REPOSITORY" --pattern 'layer-corpus-*' --dir runs
+      - name: report dashboard
+        if: steps.run.outputs.id != ''
+        run: |
+          time dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- report dashboard --runs runs --commit "${{ steps.run.outputs.sha }}" --capabilities docs/capabilities.json --out compatibility-dashboard
+      - uses: actions/upload-artifact@v4
+        if: steps.run.outputs.id != ''
+        with:
+          name: compatibility-dashboard
+          path: compatibility-dashboard/
+
   prune:
     needs: publish
     runs-on: ubuntu-latest
