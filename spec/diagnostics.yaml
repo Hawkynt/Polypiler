@@ -3429,6 +3429,15 @@ codes:
     area: x86-16
     owner: "#1651"
     surfaces: DosComExitRecovery.Recover for a reachable instruction other than an immediate move to AX or INT 21h function 4Ch
+  - code: PLY3648
+    severity: error
+    exit: UnsupportedConstruct
+    title: entry outside the DOS COM exit emission
+    message: "entry '<name>': <reason>; the DOS COM exit profile emits only a parameterless entry that returns one i32 literal from 0 to 255"
+    rule: x86.dos.exit-emit
+    area: x86-16
+    owner: "#1652"
+    surfaces: "DosComExitEmitter.Emit for an absent entry, an entry with parameters, a module initializer, a result other than i32, a body other than one literal return, or a status outside 0 to 255; no artifact is made"
   - code: PLY3700
     severity: error
     exit: UnsupportedConstruct

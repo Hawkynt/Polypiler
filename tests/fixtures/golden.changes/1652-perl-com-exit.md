@@ -1,0 +1,1 @@
+- tests/fixtures/retro/x86-16/exit-emit/golden/nasm-statuses.txt: added for the DOS COM exit emitter (#1652), the bytes NASM 3.02 assembles from EXIT.ASM with -DSTATUS=0 to 255, one line per status, made with the command of the fixture README (source: nasm 3.02 of tooling/toolchains.lock)
