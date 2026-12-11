@@ -3276,7 +3276,7 @@ codes:
     rule: mos6502.profile
     area: mos65xx
     owner: ISA-6502-PROFILE
-    surfaces: "MachineProfiles.Load for a document that is not JSON, lacks id, cpu, entryPoints or regions, has an unknown property, an address that is no address, an unknown region kind, regions that overlap or end before they start; and the 6502 image loaders for a profile of another cpu, without entry points, or without loadAddress for a raw image"
+    surfaces: "MachineProfiles.Load for a document that is not JSON, lacks id, cpu, entryPoints or regions, has an unknown property, an address that is no address, an unknown region kind, regions that overlap or end before they start; the 6502 image loaders for a profile of another cpu (a 65C02 variant included), without entry points, or without loadAddress for a raw image; and Mos6502Decoder or Cmos65C02Decoder.Disassemble in a decoding mode other than its own"
   - code: PLY3401
     severity: error
     exit: InvalidSource
@@ -3330,7 +3330,7 @@ codes:
     rule: mos6502.decode.truncated
     area: mos65xx
     owner: ISA-6502-DECODE
-    surfaces: "Mos6502Decoder.Decode, Disassemble and Sweep at an instruction whose operand bytes run past the end of the image's bytes"
+    surfaces: "Mos6502Decoder and Cmos65C02Decoder Decode, Disassemble and Sweep at an instruction whose operand bytes run past the end of the image's bytes"
   - code: PLY3412
     severity: error
     exit: InvalidSource
@@ -3339,7 +3339,7 @@ codes:
     rule: mos6502.decode.no-byte
     area: mos65xx
     owner: ISA-6502-DECODE
-    surfaces: "Mos6502Decoder.Decode and Disassemble at an address without a byte, or Disassemble at an address beyond $FFFF"
+    surfaces: "Mos6502Decoder and Cmos65C02Decoder Decode and Disassemble at an address without a byte, or Disassemble at an address beyond $FFFF"
   - code: PLY3415
     severity: error
     exit: UnsupportedConstruct
@@ -3358,6 +3358,14 @@ codes:
     area: mos65xx
     owner: ISA-6502-ORACLE
     surfaces: "Py65Oracle.Run for a machine vector file whose isa is not mos6502, a program whose mode is not nmos, or a vector whose initial SP leaves no room for the return address the driver pushes"
+  - code: PLY3460
+    severity: warning
+    title: reserved 65C02 opcode decoded as NOP
+    message: "$<address>: opcode $<opcode> is a reserved <length>-byte NOP on <cpu>"
+    rule: wdc65c02.decode.reserved
+    area: mos65xx
+    owner: ISA-65C02-DECODE
+    surfaces: "Cmos65C02Decoder.Decode, Disassemble and Sweep at a byte value spec/binary/<cpu>/instructions.yaml marks reserved: the instruction is returned as a NOP of that length, marked Reserved"
   - code: PLY3602
     severity: error
     exit: UnsupportedConstruct

@@ -23,7 +23,7 @@ public static class DisassemblyFormatter {
     return $"{instruction.Address:X4}  {bytes,-8}  {Operation(instruction)}";
   }
 
-  /// <summary>The mnemonic and the operand: <c>ADC ($FB),Y</c>, <c>ASL A</c>, <c>BNE $C003</c>, <c>RTS</c>.</summary>
+  /// <summary>The mnemonic and the operand: <c>ADC ($FB),Y</c>, <c>ASL A</c>, <c>BNE $C003</c>, <c>RTS</c>; for the 65C02 (#1029) also <c>LDA ($10)</c>, <c>JMP ($2000,X)</c>, <c>RMB3 $10</c>, <c>BBR0 $10,$C008</c>.</summary>
   /// <param name="instruction">The instruction.</param>
   /// <returns>The text.</returns>
   public static string Operation(Mos6502Instruction instruction) {
@@ -40,9 +40,13 @@ public static class DisassemblyFormatter {
       AddressingMode.Indirect => $"(${instruction.Operand:X4})",
       AddressingMode.IndexedIndirectX => $"(${instruction.Operand:X2},X)",
       AddressingMode.IndirectIndexedY => $"(${instruction.Operand:X2}),Y",
+      AddressingMode.ZeroPageIndirect => $"(${instruction.Operand:X2})",
+      AddressingMode.AbsoluteIndexedIndirect => $"(${instruction.Operand:X4},X)",
+      AddressingMode.ZeroPageRelative => $"${instruction.Operand:X2},${instruction.BranchTarget:X4}",
       _ => $"${instruction.BranchTarget:X4}"
     };
-    return operand.Length == 0 ? instruction.Mnemonic.ToString() : $"{instruction.Mnemonic} {operand}";
+    var mnemonic = instruction.BitIndex is { } bit ? $"{instruction.Mnemonic}{bit}" : instruction.Mnemonic.ToString();
+    return operand.Length == 0 ? mnemonic : $"{mnemonic} {operand}";
   }
 
 }
