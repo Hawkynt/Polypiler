@@ -281,6 +281,26 @@ public sealed class IrPassTests {
     SameOutcomes(module, result, _inputs);
   }
 
+  /// <summary>
+  /// A copy that only changes the signedness of an integer of its width keeps every bit: it is the
+  /// source read converted (#1358); a copy that narrows is a value of its own and stays.
+  /// </summary>
+  [Test]
+  public void Propagation_MakesACopyOfTheOtherSignednessTheOriginalConverted() {
+    var unsigned = new IrLocal("u", IrType.U64);
+    var copy = new IrLocal("c", IrType.I64);
+    var narrow = new IrLocal("n", IrType.I32);
+    var module = Module(Block(
+      new IrDeclare(unsigned, new IrConvert(IrType.U64, X)),
+      new IrDeclare(copy, new IrConvert(IrType.I64, new IrLocalRef(unsigned))),
+      new IrDeclare(narrow, new IrConvert(IrType.I32, new IrLocalRef(copy))),
+      new IrReturn(Op(IrBinaryOp.Add, new IrLocalRef(narrow), new IrConvert(IrType.I32, new IrLocalRef(copy))))), Block(new IrReturn(P)), [unsigned, copy, narrow]);
+    var (result, _) = Run(new O0003ConstantPropagation(), module);
+    var declared = result.Functions[0].Body.Statements.OfType<IrDeclare>().Select(declare => declare.Local).ToList();
+    Assert.That(declared, Has.No.Member(copy));
+    SameOutcomes(module, result, _inputs);
+  }
+
   [Test]
   public void Propagation_LeavesAVariableALambdaNames() {
     var y = new IrLocal("y", IrType.I32);
