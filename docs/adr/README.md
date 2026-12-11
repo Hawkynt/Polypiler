@@ -7,7 +7,7 @@ open and is cited by the issues that implement it.
 A record is `docs/adr/<nnnn>-<slug>.md`: a four-digit number and a lower-case hyphenated slug. The
 line after its title is `Area: <area>`. Numbers are allocated in blocks per area — 0001–0029 is the
 foundation block, the catalog block starts at 0030, optimization and legalization take 0300–0399, recognition and recovery 0400–0499, the languages block spans 1000–2999 — and are never reused; a superseded record keeps
-its number and names its successor. The pull request that adds a record adds its row here, which is how a number is claimed.
+its number and names its successor: a record whose header says `Supersedes: ADR <n>` or `Supersedes in part: ADR <n>` needs row <n> of this index to say `superseded by` or `superseded in part by` it. The pull request that adds a record adds its row here, which is how a number is claimed.
 Probe programs and recorded output a record measured live under `docs/adr/evidence/<nnnn>/`.
 
 | Number | Title | Status | Issue |
@@ -20,12 +20,13 @@ Probe programs and recorded output a record measured live under `docs/adr/eviden
 | [0006](0006-performance-budgets.md) | Performance budgets | accepted | [#22](https://github.com/Hawkynt/Polypiler/issues/22) |
 | [0007](0007-javascript-native-calls.md) | Native calls in JavaScript through a user-supplied binding | accepted | [#1332](https://github.com/Hawkynt/Polypiler/issues/1332) |
 | [0008](0008-rust-trap-policy.md) | Traps in generated Rust: a trap policy of panics or error values | accepted | [#1392](https://github.com/Hawkynt/Polypiler/issues/1392) |
-| [0009](0009-structured-tree-ir.md) | The structured typed tree IR is the IR | accepted | — |
+| [0009](0009-structured-tree-ir.md) | The structured typed tree IR is the IR | superseded in part by [0015](0015-ir-levels.md) | — |
 | [0010](0010-ir-host-layer.md) | The IR host layer: the process and its files as intrinsics with a capability per target profile | accepted | [#1739](https://github.com/Hawkynt/Polypiler/issues/1739) |
 | [0011](0011-logical-type-tags.md) | Logical types survive lowering as a tag on the IR type | accepted | [#1996](https://github.com/Hawkynt/Polypiler/issues/1996) |
 | [0012](0012-ir-effect-model.md) | The effect model of the IR: places, resources, volatile access and ordering | proposed | [#1995](https://github.com/Hawkynt/Polypiler/issues/1995) |
 | [0013](0013-storage-references.md) | References to storage: by-reference parameters and reference locals, never values | accepted | [#1997](https://github.com/Hawkynt/Polypiler/issues/1997) |
 | [0014](0014-compatibility-contract.md) | The compatibility contract: which observable behaviour a translation keeps | accepted | [#1999](https://github.com/Hawkynt/Polypiler/issues/1999) |
+| [0015](0015-ir-levels.md) | The IR is a family of logical levels sharing one semantic specification | accepted | [#2204](https://github.com/Hawkynt/Polypiler/issues/2204) |
 | [0016](0016-effect-dependencies.md) | Effect dependencies per operation: region, offset range, size, alignment, fault and order | accepted | [#2214](https://github.com/Hawkynt/Polypiler/issues/2214) |
 | [0030](0030-cipher-source-licence.md) | Cipher source licence and its lowest pin | accepted | [#588](https://github.com/Hawkynt/Polypiler/issues/588) |
 | [0032](0032-ncnn-provider-abi.md) | The NCNN provider ABI: our own C shim over ncnn's public C++ API, ncnn static inside, the shim dynamic to the crate | accepted | [#284](https://github.com/Hawkynt/Polypiler/issues/284) |
