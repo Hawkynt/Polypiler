@@ -76,3 +76,5 @@ tests/fixtures/python/decode/golden/* text eol=lf
 tests/fixtures/python/dictupdate/golden/* text eol=lf
 # CPython's runs of the sys fixture (#1740) are a sealed golden file; its hash is over LF bytes.
 tests/fixtures/python/sys/golden/* text eol=lf
+# The NASM bytes of every DOS COM exit status (#1652) are a sealed golden file; its hash is over LF bytes.
+tests/fixtures/retro/x86-16/exit-emit/golden/* text eol=lf
