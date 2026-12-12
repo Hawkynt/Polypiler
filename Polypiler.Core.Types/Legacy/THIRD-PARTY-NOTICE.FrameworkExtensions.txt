@@ -1,0 +1,18 @@
+Origin: https://github.com/Hawkynt/C--FrameworkExtensions/tree/be3e13cbbe28dd54cc973c64b84cd71e1147f95f/Corlib.Extensions/System/DataTypes
+Licence: LGPL-3.0-or-later
+
+IbmHexFloatFormat.cs and VaxFFormat.cs are converted from C--FrameworkExtensions, part of
+Hawkynt/C--FrameworkExtensions (https://github.com/Hawkynt/C--FrameworkExtensions), commit
+be3e13cbbe28dd54cc973c64b84cd71e1147f95f:
+
+  Corlib.Extensions/System/DataTypes/IbmFloat32.cs
+  Corlib.Extensions/System/DataTypes/VaxFloat.cs
+
+The conversion keeps the field layouts (the IBM excess-64 hexadecimal exponent and 24-bit fraction
+without a hidden bit; the VAX excess-128 exponent with a 0.1f significand in PDP-11 word order), the
+decoding formulas and the normalization with its renormalization on carry. It replaces the double
+arithmetic by exact decoding and a single correct rounding in any of the five rounding modes, and
+replaces the silent mappings of NaN, infinity, overflow and the VAX reserved operand to zero or to a
+clamped exponent by the range policy of the conversion and an InvalidOperation trap.
+tests/fixtures/types/legacyfloat/vectors.tsv holds the outputs of the unmodified sources.
+C--FrameworkExtensions is licensed under the GNU Lesser General Public License, version 3 or later.

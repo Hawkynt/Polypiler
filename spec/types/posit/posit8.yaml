@@ -1,0 +1,28 @@
+id: TYPES.posit8
+title: Posit of 8 bits with es 0 (unum type III)
+version: 1
+status: draft
+owner: Hawkynt
+issue: TYPE-POSIT
+tests: []
+introducedIn: P5
+compatibility: none
+reviewedRevision: 0
+normative: ""
+spec:
+  family: posit
+  parameters: []
+  bits: 8
+  signedness: signed
+  rounding: [nearest-even]
+  nan: quiet-only
+  layout: {sizeBytes: 1, alignment: 1, byteOrder: target}
+  distinctFrom: []
+  values:
+    - {bits: "0x00", value: "0"}
+    - {bits: "0x40", value: "1"}
+    - {bits: "0x60", value: "2"}
+    - {bits: "0x7F", value: "64"}
+    - {bits: "0x01", value: "0.015625"}
+    - {bits: "0xC0", value: "-1"}
+    - {bits: "0x80", value: "NaN"}

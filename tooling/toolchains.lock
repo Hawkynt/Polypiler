@@ -98,6 +98,12 @@
 #   ilverify    the IL verifier of the MSIL backend (#2050) and of the CLR oracle (#867): the dotnet tool
 #               dotnet-ilverify, which the core layer installs with `dotnet tool install` at this version.
 #               Used only as an external process.
+#   testfloat   Berkeley TestFloat 3e (BSD-3-Clause) at the pinned commit, built with make in
+#               build/Linux-x86_64-GCC against SoftFloat 3e at 7ba7965422693f5f45b41378481f25916673d3b1.
+#               Its testfloat_gen made the binary16, binary128 and f80 vectors of
+#               tests/fixtures/types/halfquad/testfloat (#384) and tests/fixtures/types/f80/testfloat
+#               (#131); only the full f80 sweep runs it, when POLYPILER_TESTFLOAT_GEN names it. testfloat_gen prints no
+#               version, so the probe is a wrapper that answers --version with the commit.
 #   others      no test runs them yet. Not installed: the latest stable upstream release
 #               (aflplusplus, fbc, fpc, ilspy-cli, nasm, php, qemu-user, wabt, wasmtime, z3).
 schema: 1
@@ -536,6 +542,15 @@ toolchains:
     source: https://static.rust-lang.org/dist/2026-11-01/channel-rust-nightly.toml
     home: RUST_MIRI_HOME
     roots: [RUST_MIRI_HOME]
+  testfloat:
+    version: "a9c849f1b0eb0264b626d9686ffae167d996e3be"
+    kind: external
+    probe: [testfloat_gen, --version]
+    versionPattern: '(?<version>[0-9a-f]{40})'
+    platforms: [linux]
+    licence: BSD-3-Clause
+    source: https://github.com/ucb-bar/berkeley-testfloat-3
+    oracleOnly: true
   typescript:
     version: "7.0.2"
     probe: [tsc, --version]

@@ -141,6 +141,15 @@ notices:
   - path: Polypiler.Core.Types/THIRD-PARTY-NOTICE.PB-Compiler.txt
     components:
       - { name: 'PB-Compiler IrType (Hawkynt/PB-Compiler 0d73acbea185a2597357d53f7ce9acb44758ba76)', licence: LGPL-3.0-or-later }
+  - path: Polypiler.Core.Types/Decimal/THIRD-PARTY-NOTICE.DotNetRuntime.txt
+    components:
+      - { name: 'dotnet/runtime Decimal.DecCalc.cs (dotnet/runtime 60629d14374c56f1cb51819049ad1fa529307f8d)', licence: MIT }
+  - path: Polypiler.Core.Types/Legacy/THIRD-PARTY-NOTICE.FrameworkExtensions.txt
+    components:
+      - { name: 'C--FrameworkExtensions IbmFloat32 and VaxFloat (Hawkynt/C--FrameworkExtensions be3e13cbbe28dd54cc973c64b84cd71e1147f95f)', licence: LGPL-3.0-or-later }
+  - path: Polypiler.Core.Types/SoftFloat/THIRD-PARTY-NOTICE.SoftFloat.txt
+    components:
+      - { name: 'Berkeley SoftFloat 3e (ucb-bar/berkeley-softfloat-3 7ba7965422693f5f45b41378481f25916673d3b1)', licence: BSD-3-Clause }
   - path: Polypiler.Core.Verification/Emulators/THIRD-PARTY-NOTICE.ViceDriver.txt
     components:
       - { name: 'PB-Compiler VICE test driver (Hawkynt/PB-Compiler 0d73acbea185a2597357d53f7ce9acb44758ba76)', licence: LGPL-3.0-or-later }
@@ -187,9 +196,21 @@ notices:
   - path: tests/fixtures/rust/upstream/THIRD-PARTY-NOTICE.Cipher.txt
     components:
       - { name: 'Cipher validation harness (Hawkynt/Hawkynt.github.io b3a8a8e92cbca83475986391c3cac56f0b185d29)', licence: LGPL-3.0-or-later }
+  - path: tests/fixtures/types/aifloat/frameworkextensions/THIRD-PARTY-NOTICE.FrameworkExtensions.txt
+    components:
+      - { name: 'C--FrameworkExtensions AI float golden tables (Hawkynt/C--FrameworkExtensions be3e13cbbe28dd54cc973c64b84cd71e1147f95f)', licence: LGPL-3.0-or-later }
   - path: tests/fixtures/types/bitbench/THIRD-PARTY-NOTICE.BitBench.txt
     components:
       - { name: 'BitBench ReadMe (Hawkynt/Hawkynt.github.io b3a8a8e92cbca83475986391c3cac56f0b185d29)', licence: LGPL-3.0-or-later }
+  - path: tests/fixtures/types/halfquad/testfloat/THIRD-PARTY-NOTICE.TestFloat.txt
+    components:
+      - { name: 'Berkeley TestFloat 3e test cases (ucb-bar/berkeley-testfloat-3 a9c849f1b0eb0264b626d9686ffae167d996e3be)', licence: BSD-3-Clause }
+  - path: tests/fixtures/types/posit/THIRD-PARTY-NOTICE.FrameworkExtensions.txt
+    components:
+      - { name: 'C--FrameworkExtensions posit decode and encode tables (Hawkynt/C--FrameworkExtensions be3e13cbbe28dd54cc973c64b84cd71e1147f95f)', licence: LGPL-3.0-or-later }
+  - path: tests/fixtures/types/posit/THIRD-PARTY-NOTICE.SoftPosit.txt
+    components:
+      - { name: 'SoftPosit results (softposit 0.3.4.4)', licence: CC0-1.0 }
   - path: tests/vectors/float/THIRD-PARTY-NOTICE.CORE-MATH.txt
     components:
       - { name: 'CORE-MATH worst-case inputs 018fa97cbdacf59924b899a9dfa422d532cb2bb7', licence: MIT }

@@ -77,8 +77,8 @@ public sealed class RegistryTests {
   public void EveryAliasOfTheFile_ResolvesToItsTarget() {
     var registry = TypeRegistry.CreateDefault();
     var aliases = TypeSpec.Aliases();
-    Assert.That(aliases.Select(alias => alias.Namespace).Distinct(), Is.EquivalentTo(new[] { "bitbench", "c", "csharp", "go", "java", "pascal", "pb", "python", "rust" }));
-    Assert.That(registry.Namespaces, Is.EqualTo(new[] { "bitbench", "c", "csharp", "go", "java", "pascal", "pb", "python", "rust" }));
+    Assert.That(aliases.Select(alias => alias.Namespace).Distinct(), Is.EquivalentTo(new[] { "bitbench", "c", "csharp", "go", "java", "pascal", "pb", "python", "rust", "vb" }));
+    Assert.That(registry.Namespaces, Is.EqualTo(new[] { "bitbench", "c", "csharp", "go", "java", "pascal", "pb", "python", "rust", "vb" }));
     Assert.Multiple(() => {
       foreach (var (ns, name, target) in aliases)
         Assert.That(registry.ResolveAlias(ns, name)?.Id, Is.EqualTo(target), $"{ns}:{name}");

@@ -1,0 +1,29 @@
+id: TYPES.ibm32
+title: IBM System/360 hexadecimal floating-point number (HFP short)
+version: 1
+status: draft
+owner: Hawkynt
+issue: TYPE-LEGACYFLOAT
+tests: []
+introducedIn: P5
+compatibility: none
+reviewedRevision: 0
+normative: ""
+spec:
+  family: float
+  parameters: []
+  bits: 32
+  signedness: signed
+  rounding: [nearest-even, nearest-away, toward-zero, toward-positive, toward-negative]
+  nan: none
+  subnormals: false
+  layout: {sizeBytes: 4, alignment: 4, byteOrder: big}
+  distinctFrom: []
+  values:
+    - {bits: "0x00000000", value: "0"}
+    - {bits: "0x41100000", value: "1"}
+    - {bits: "0xC276A000", value: "-118.625"}
+    - {bits: "0x40280000", value: "0.15625"}
+    - {bits: "0x42010000", value: "1"}
+    - {bits: "0x00100000", value: "0.00000000000000000000000000000000000000000000000000000000000000000000000000000053976053469340278908664699142502497319475002277726758656398146688553698769765169112321921896701801416003420587163435397481219368417699666835331273606612967341789044439792633056640625"}
+    - {bits: "0x7FFFFFFF", value: "7237005145973115539562949848370752848515283263408224491816939302836806615040"}

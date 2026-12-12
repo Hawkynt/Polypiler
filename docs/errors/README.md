@@ -102,6 +102,8 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY0122](PLY0122.md) | error | 70 (InternalError) | `<what>` | IR-INTERP |
 | [PLY0123](PLY0123.md) | error | 70 (InternalError) | `<what>` | IR-INTERP |
 | [PLY0124](PLY0124.md) | error | 70 (InternalError) | `module does not verify: <count> diagnostics` | IR-INTERP |
+| [PLY0138](PLY0138.md) | error | 70 (InternalError) | `'<operation>' mixes float formats <format> and <other>` | TYPE-HALFQUAD |
+| [PLY0141](PLY0141.md) | error | 70 (InternalError) | `<reason>` | TYPE-HALFQUAD |
 | [PLY0142](PLY0142.md) | error | 70 (InternalError) | `'<operation>' accesses <access>, outside its region` | IR-INTERP |
 | [PLY0159](PLY0159.md) | error | 4 (InvalidSource) | `'<operation>' from <type> (<bits> bits) to <type> (<bits> bits): widths differ` | #375 |
 | [PLY0160](PLY0160.md) | error | 4 (InvalidSource) | `overlay of <type> at offset <offset> exceeds the <size> bytes of '<union>'` | #375 |
@@ -122,6 +124,11 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY0202](PLY0202.md) | error | 70 (InternalError) | `invalid descriptor for '<spelling>': <reason>` | TYPE-REGISTRY |
 | [PLY0203](PLY0203.md) | error | 3 (UnsupportedConstruct) | `no conversion from <from> to <to> is defined` | TYPE-REGISTRY |
 | [PLY0204](PLY0204.md) | error | 4 (InvalidSource) | `alias '<name>' is ambiguous without a namespace: <namespace>:<name>, ...` | TYPE-REGISTRY |
+| [PLY0206](PLY0206.md) | error | 4 (InvalidSource) | `f80 constant <bits> is an unsupported x87 encoding (<kind>)` | TYPE-EXTENDED80 |
+| [PLY0208](PLY0208.md) | error | 4 (InvalidSource) | `vaxf constant <bits> is a reserved operand` | TYPE-LEGACYFLOAT |
+| [PLY0211](PLY0211.md) | error | 4 (InvalidSource) | `netdec constant has scale <scale>, allowed 0..28 \| reserved flag bits are set in netdec constant <bits>` | TYPE-NETDECIMAL |
+| [PLY0214](PLY0214.md) | error | 4 (InvalidSource) | `invalid posit parameters n=<n>, es=<es>` | TYPE-POSIT |
+| [PLY0215](PLY0215.md) | error | 4 (InvalidSource) | `<reason>` | TYPE-AIFLOAT |
 | [PLY0250](PLY0250.md) | error | 70 (InternalError) | `unknown intrinsic '<name>'` | INT-REGISTRY |
 | [PLY0251](PLY0251.md) | error | 70 (InternalError) | `intrinsic contract '<file>': <finding>` | INT-REGISTRY |
 | [PLY0252](PLY0252.md) | error | 70 (InternalError) | `intrinsic '<name>' does not admit <type> as <position>` | INT-REGISTRY |

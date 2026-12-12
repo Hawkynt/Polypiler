@@ -861,6 +861,24 @@ codes:
     area: ir
     owner: IR-INTERP
     surfaces: "ExecutionResult.Diagnostics of IrInterpreter.Run, outcome Aborted, nothing executed, followed by the verifier's own diagnostics"
+  - code: PLY0138
+    severity: error
+    exit: InternalError
+    title: mixed float formats
+    message: "'<operation>' mixes float formats <format> and <other>"
+    rule: ir.float.format-identity
+    area: ir
+    owner: TYPE-HALFQUAD
+    surfaces: "FloatEvaluator.Verify, for a float operation one of whose operands is of another format than the operation's type suffix (a binary16 operand of FAdd.f32); a frontend converts with FloatConvert first"
+  - code: PLY0141
+    severity: error
+    exit: InternalError
+    title: conversion without its contract
+    message: "<reason>"
+    rule: ir.float.conversion-contract
+    area: ir
+    owner: TYPE-HALFQUAD
+    surfaces: "FloatEvaluator.Verify, for FloatToInt without a rounding mode or a range policy, IntToFloat or FloatConvert without a rounding mode, and FloatBits or BitsToFloat whose integer width is not the storage of the format"
   - code: PLY0142
     severity: error
     exit: InternalError
@@ -996,6 +1014,51 @@ codes:
     area: types
     owner: TYPE-REGISTRY
     surfaces: "TypeRegistryException of ITypeRegistry.ResolveAlias and RequireAlias without a namespace, for a name that names different types in different namespaces, listed in ordinal order of the namespaces"
+  - code: PLY0206
+    severity: error
+    exit: InvalidSource
+    title: unsupported x87 encoding
+    message: "f80 constant <bits> is an unsupported x87 encoding (<kind>)"
+    rule: types.f80.unsupported-encoding
+    area: types
+    owner: TYPE-EXTENDED80
+    surfaces: "FloatEvaluator.VerifyConstant, for an f80 constant whose integer bit is clear under a non-zero exponent: an unnormal, a pseudo-NaN or a pseudo-infinity (Intel SDM vol. 1 §8.2.2). Loaded at run time, an operand of such an encoding traps InvalidOperation instead; a pseudo-denormal is accepted and normalized"
+  - code: PLY0208
+    severity: error
+    exit: InvalidSource
+    title: VAX reserved operand constant
+    message: "vaxf constant <bits> is a reserved operand"
+    rule: types.legacyfloat.reserved-operand
+    area: types
+    owner: TYPE-LEGACYFLOAT
+    surfaces: "FloatEvaluator.VerifyConstant, for a vaxf constant whose exponent is 0 and whose sign is 1, whatever its fraction: the VAX reserved operand is no value. Loaded at run time, an operand of that encoding traps InvalidOperation instead"
+  - code: PLY0211
+    severity: error
+    exit: InvalidSource
+    title: invalid netdec constant
+    message: "netdec constant has scale <scale>, allowed 0..28 | reserved flag bits are set in netdec constant <bits>"
+    rule: types.netdecimal.flags
+    area: types
+    owner: TYPE-NETDECIMAL
+    surfaces: "FloatEvaluator.VerifyConstant, for a netdec constant whose flags word has a scale above 28 or a bit set outside the scale (bits 16-23) and the sign (bit 31); loaded at run time, an operand of such an encoding traps InvalidOperation"
+  - code: PLY0214
+    severity: error
+    exit: InvalidSource
+    title: invalid posit parameters
+    message: "invalid posit parameters n=<n>, es=<es>"
+    rule: types.posit.parameters
+    area: types
+    owner: TYPE-POSIT
+    surfaces: "TypeRegistryException of ITypeRegistry.Require and of FloatFormats.Find, for a canonical spelling posit<n,es> whose width n is outside 2..64 or whose exponent size es is outside 0..4"
+  - code: PLY0215
+    severity: error
+    exit: InvalidSource
+    title: MX block element without its scale
+    message: "<reason>"
+    rule: types.reducedprecision.block-scale
+    area: types
+    owner: TYPE-AIFLOAT
+    surfaces: "FloatEvaluator.Verify, for an operation other than MxDecode and MxEncode (FloatConvert, arithmetic, FloatBits) whose type or an operand's type is an mxfp4<N> block, \"'<operation>' needs a block scale: use MxDecode/MxEncode on <block>\": an element means something only with its shared e8m0 scale; and for an mxfp4<N> spelling whose count is outside 1..65536, \"mx block count <count> is outside 1..65536\""
   - code: PLY0250
     severity: error
     exit: InternalError

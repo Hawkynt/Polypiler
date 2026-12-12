@@ -1,0 +1,28 @@
+id: TYPES.bf32
+title: FrameworkExtensions BFloat32 (1/11/20)
+version: 1
+status: draft
+owner: Hawkynt
+issue: TYPE-AIFLOAT
+tests: []
+introducedIn: P5
+compatibility: none
+reviewedRevision: 0
+normative: "Hawkynt/C--FrameworkExtensions BFloat32: the top 32 bits of IEEE 754 binary64, 1/11/20, bias 1023, IEEE 754 special values"
+spec:
+  family: float
+  parameters: []
+  bits: 32
+  signedness: signed
+  rounding: [nearest-even, nearest-away, toward-zero, toward-positive, toward-negative]
+  nan: quiet-and-signaling
+  subnormals: true
+  layout: {sizeBytes: 4, alignment: 4, byteOrder: target}
+  distinctFrom: []
+  values:
+    - {bits: "0x00000000", value: "0"}
+    - {bits: "0x80000000", value: "-0"}
+    - {bits: "0x3FF00000", value: "1"}
+    - {bits: "0x7FEFFFFF", value: "179769227765543015871544843204898548561652852981845720830741485657701606177416873137818677866537230765451463672297559953407043753842793767107723942762853526789169461948323286682454336232649253620483947928451548544466350813686932742283772637216475668546847194115014476747609904655041063083840261631978879582208"}
+    - {bits: "0x7FF00000", value: "+Infinity"}
+    - {bits: "0x7FF80000", value: "NaN"}
