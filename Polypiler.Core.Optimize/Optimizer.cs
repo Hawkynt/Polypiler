@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.IR;
+using Polypiler.Core.Optimize.Cost;
+using Polypiler.Core.Optimize.Saturation;
 using Polypiler.Core.Recognize;
 
 namespace Polypiler.Core.Optimize;
@@ -117,10 +119,45 @@ public static class Optimizer {
     if (changed)
       stops.Add(OptimizationStop.Cap(OptimizationStop.RulesStage, options.PassLimit));
 
+    if (options.Costs is { } costs && !options.Disabled.Contains(O0602EqualitySaturation.Id))
+      Saturate(module, functions, costs, rules, options, applications, notes, remarks, stops);
+
     if (!options.KeepAlternatives)
       functions = [.. functions.Select(IrAlternatives.Chosen)];
 
     return new(module with { Functions = functions }, applications) { Notes = [.. notes], Remarks = remarks.All, Stops = stops, Validations = validations };
+  }
+
+  /// <summary>
+  /// The saturation stage (O0602, ADR 0304): after the rule fixpoint, every function a stage may change
+  /// has its pure expression regions saturated and extracted under the cost model, the rules of the
+  /// table offered as recognizers, within the function's budget.
+  /// </summary>
+  private static void Saturate(IrModule module, List<IrFunction> functions, ICostModel costs, IReadOnlyList<IrRule> rules, OptimizerOptions options,
+    List<RuleApplication> applications, HashSet<string> notes, Remarks remarks, List<OptimizationStop> stops) {
+    for (var index = 0; index < functions.Count; ++index) {
+      var function = functions[index];
+      if (IrBlockValues.Holds(function))
+        continue;
+
+      var result = O0602EqualitySaturation.Run(function, costs, options.Objective, options.Budget.For(function), rules, () => new RuleContext(IrAlternatives.Chosen(function), options.Target) {
+        Prover = options.Prover, Contract = options.Contract, Note = note => notes.Add(note),
+        Facts = options.Facts.GetValueOrDefault(function.Name) ?? [], Authorised = options.Authorised
+      });
+      if (result.Stopped > 0)
+        stops.Add(OptimizationStop.Budget(OptimizationStop.SaturationStage, function.Name));
+      if (result.Regions.Count == 0)
+        continue;
+
+      foreach (var region in result.Regions) {
+        applications.Add(new(O0602EqualitySaturation.Id, O0602EqualitySaturation.Name, function.Name, region.Position));
+        remarks.Add(new AppliedRemark(O0602EqualitySaturation.Id, new(function.Name, region.Position), region.Proof, region.Detail));
+      }
+
+      functions[index] = result.Function;
+      if (options.Verify && IrVerifier.Verify(module with { Functions = functions }, new HashSet<string>(StringComparer.Ordinal) { function.Name }) is { Count: > 0 } problems)
+        throw new PassVerificationException(O0602EqualitySaturation.Id, function.Name, [.. problems.Select(problem => problem.Message)]);
+    }
   }
 
   /// <summary>The remarks of a run: every application as it happened, and each refusal once, in order.</summary>

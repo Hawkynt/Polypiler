@@ -148,7 +148,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY0303](PLY0303.md) | error | 70 (InternalError) | `analysis '<analysis>' depends on itself through <path>` | ANA-MANAGER |
 | [PLY0304](PLY0304.md) | error | 70 (InternalError) | `stale fact: '<analysis>' result for '<function>' was read after the IR changed without invalidation` | ANA-MANAGER |
 | [PLY0309](PLY0309.md) | error | 70 (InternalError) | `rewrite by '<rule>' in '<function>' is not equivalent: <counterexample>` | #2240 |
-| [PLY0352](PLY0352.md) | warning | — | `stage '<stage>' stopped after <n> iterations without reaching a fixed point \| function '<function>' exceeded its optimization budget in stage '<stage>'; it is left as it is` | #157 |
+| [PLY0352](PLY0352.md) | warning | — | `stage '<stage>' stopped after <n> iterations without reaching a fixed point \| function '<function>' exceeded its optimization budget in stage '<stage>'; it is left as it is \| function '<function>' exceeded its optimization budget in stage 'saturation'; its regions keep the cheapest form found so far` | #157 |
 | [PLY0353](PLY0353.md) | error | 70 (InternalError) | `pass '<id>' produced invalid IR in '<function>': <verifier messages>` | #157 |
 | [PLY0354](PLY0354.md) | error | 70 (InternalError) | `pass '<id>' declared analysis '<analysis>' preserved but changed its result in '<function>'` | #157 |
 | [PLY0355](PLY0355.md) | error | 3 (UnsupportedConstruct) | `target profile '<language>/<profile>' has no cost profile` | OPT-COST |
